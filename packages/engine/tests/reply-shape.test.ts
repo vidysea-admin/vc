@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { BUDGET_TWO_WAYS_BY_LANG, groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance } from "../src/student/lang.js";
-import { CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, plainReplyText, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
+import { CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, plainReplyText, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, MOVES, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
 import { type NavCatalogue } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
@@ -728,4 +728,19 @@ test("decide: a search text that is itself a question leaves one question mark a
   const text = "which universities have masters in data science in Germany?";
   const out = await vidysea(text, dec({ move: "open_page", searchText: text, countries: ["Germany"], question: "Which intake do you want?" }));
   assert.equal(marks(out.response.message), 1, out.response.message);
+});
+
+test("decide: every kind of move asks one question at most, whatever the model puts in the question", async () => {
+  const page = { v: 1, at: "search", state: "ready", q: MG, shown: 3, rows: [{ name: "Technical University of Munich", city: "Munich", rank: "28" }, { name: "Heidelberg University", city: "Heidelberg" }, { name: "University of Bonn", city: "Bonn" }] };
+  const alternatives = { options: ["Statistics", "Economics", "Computer Science", "Physics"], reasons: ["keeps the maths side", "uses data to study people", "builds the tools behind it", "asks why things work"] };
+  let asked = 0;
+  for (const move of MOVES) for (const question of [null, "Which intake do you want?", "Which intake? Which city?", "Is Statistics better than Economics?"])
+    for (const extra of [{}, { page }, { page: { v: 1, at: "shortlist", state: "ready" } }, { page, ...said([MG, `Opening the university search for "${MG}".`]) }]) {
+      const text = move === "help_conclude" ? "Munich or Bonn, help me choose" : "I am not sure about data science, what now";
+      const out = await vidysea(text, dec({ move, question, searchText: move === "open_page" ? MG : null, countries: [], ...(move === "suggest_alternatives" ? alternatives : {}), picks: move === "save_to_pathlynks" ? ["University of Bonn"] : [] }), extra);
+      if (move === "answer") continue; // the path before this change, checked by its own tests
+      assert.ok(marks(out.response.message) <= 1, `${move} / ${question}: ${out.response.message}`);
+      asked += marks(out.response.message);
+    }
+  assert.ok(asked > 0, "the check has something to count");
 });

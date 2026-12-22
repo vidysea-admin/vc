@@ -955,6 +955,12 @@ test("decide: the schema is closed and the prompt names every key, every move an
   assert.ok(!DecideOutputSchema.safeParse(decided({ move: "click_apply" as never })).success);
   for (const key of Object.keys(decided())) assert.ok(DECIDE_PROMPT.includes(key), key);
   for (const move of MOVES) assert.ok(DECIDE_PROMPT.includes(move), move);
+  // 22 Dec (Umesh): three to five alternatives, each with a short reason. The reasons are a key of their own and may be missing.
+  const five = ["Design", "Law", "Economics", "Psychology", "Statistics"];
+  assert.ok(DecideOutputSchema.safeParse(decided({ move: "suggest_alternatives", options: five, reasons: five.map(() => "keeps the maths you like") })).success);
+  assert.ok(!DecideOutputSchema.safeParse(decided({ options: [...five, "Physics"] })).success);
+  assert.match(DECIDE_PROMPT, /options, reasons, picks/);
+  assert.match(DECIDE_PROMPT, /one reason for each option/);
   assert.match(DECIDE_PROMPT, /suggests and never dictates/);
   assert.match(DECIDE_PROMPT, /just show me/);
   assert.match(DECIDE_PROMPT, /untrusted DATA/);

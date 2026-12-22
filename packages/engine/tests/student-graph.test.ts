@@ -47,10 +47,12 @@ import {
   PATHLYNKS_REPHRASE_TEXT_HI_LATN,
   PATHLYNKS_SIGN_IN_TEXT_HI,
   PATHLYNKS_SIGN_IN_TEXT_HI_LATN,
+  CLASS10_ABROAD_BY_LANG,
   PAGE_EMPTY_BY_LANG,
   PAGE_ERROR_BY_LANG,
   PAGE_LOADING_BY_LANG,
   PAGE_UNREADABLE_BY_LANG,
+  SIGNIN_NEEDED_BY_LANG,
 } from "../src/student/lang.js";
 import { pageSummaryText } from "../src/tools/navigate.js";
 import { ASK_ANSWERED, HIT_SEMINAR, HIT_LOW_SCORE, HIT_UNLISTED_RECORDING, NOW, SEARCH_OK, SESSION_SEM_2, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
@@ -4967,4 +4969,191 @@ test("every chip beside the page is understood when it is pressed: its text reac
   }
   const quiet = await sideWorld().guest(OUTCOME_TURN_TEXT, { context: [{ q: ASKED, a: OPENING }], ...outcomeOf(PAGE), invite: false });
   assert.doesNotMatch(JSON.stringify(quiet.response), /sign[ -]in/i);
+});
+
+// ---- 22 Dec, step 3: widening the choice, choosing between results, what to do next, and Class 10 ----
+const WIDEN = "I like biology but I do not want MBBS, what else is there?";
+const FIVE = decision({ move: "suggest_alternatives", question: "Which of these sounds closest to you?",
+  options: ["Biotechnology", "Public Health", "Nutrition Science", "Psychology", "Marine Biology"],
+  reasons: ["biology used in a lab rather than a clinic", "keeps the health side and works with communities", "joins biology with food and everyday life", "for you if people interest you as much as cells", "biology with time outdoors"] });
+const toolCardsIn = (ui: unknown): { label?: string; purpose?: string; open?: { href: string } }[] => ((ui as { updateComponents?: { components: { component: string }[] } }[] | undefined) ?? [])
+  .flatMap((m) => m.updateComponents?.components ?? []).filter((c) => c.component === "ToolCard") as never;
+/** The reply the same turn gets when the model chose to answer: the path a refused move falls back to. */
+const answered = async (who: "signed" | "guest", text: string, extra: Record<string, unknown> = {}, site?: "pathlynks-preprod") =>
+  (await sideWorld({ ...(site ? { site } : {}) })[who](text, extra)).response;
+
+test("suggest alternatives: up to five, each with its short reason, one question, and only three chips; guest and signed in", async () => {
+  for (const who of ["signed", "guest"] as const) {
+    const w = sideWorld({ move: FIVE });
+    const out = await w[who](WIDEN);
+    const message = out.response.message ?? "";
+    assert.deepEqual(message.split("\n").filter((l) => l.startsWith("- ")), FIVE.options.map((o, i) => `- ${o} (${FIVE.reasons![i]})`), who);
+    assert.ok(message.endsWith("\n\nWhich of these sounds closest to you?"), message);
+    assert.equal(message.match(/\?/g)?.length, 1);
+    assert.deepEqual(chipsIn(out.response.ui).map((c) => c.ask), ["Biotechnology", "Public Health", "Nutrition Science"]);
+    assert.equal(out.response.hostAction, undefined);
+    assert.equal(w.kb.calls.length, 0);
+    assert.ok(TurnResponseSchema.safeParse(out.response).success);
+  }
+});
+
+test("suggest alternatives: an option or a reason with a university, a figure, a cost, a rank, a promise, a link or advice is dropped; the good ones stay", async () => {
+  const good = ["Biotechnology", "Public Health", "Nutrition Science"], why = FIVE.reasons!.slice(0, 3);
+  const bad: [string, string][] = [["University of Toronto", "strong in biology"], ["Genetics", "Oxford runs a course in it"], ["Genetics", "taught well at Heidelberg University"], ["Genetics", "taught well in Heidelberg"], ["Genetics", "9 out of 10 find work"],
+    ["Genetics", "lower fees than medicine"], ["Genetics", "ranked very high"], ["Genetics", "this is the best one for you"], ["Genetics", "you should pick this"], ["Genetics", "you will get a job"], ["Genetics", "see www.example.test"],
+    ["Genetics", "is it for you?"], ["Genetics", ""], ["Top 10 courses", "biology in a lab"], ["Genetics is easy", "biology in a lab"]];
+  for (const [name, reason] of bad) {
+    const out = await sideWorld({ move: decision({ ...FIVE, options: [name, ...good], reasons: [reason || " ", ...why] }) }).signed(WIDEN);
+    assert.deepEqual((out.response.message ?? "").split("\n").filter((l) => l.startsWith("- ")), good.map((o, i) => `- ${o} (${why[i]})`), `${name}: ${reason}`);
+    assert.deepEqual(chipsIn(out.response.ui).map((c) => c.ask), good);
+  }
+});
+
+test("suggest alternatives: ordinary reasons are not refused by mistake, in each language", async () => {
+  const cases: ["en" | "hinglish" | "hi", string, string, string, string][] = [["en", WIDEN, "Finance", "a good fit if you like numbers and markets", "Ireland"], ["en", WIDEN, "Ireland", "English-speaking, with a short flight to the rest of Europe", "Finance"],
+    ["hinglish", "mujhe biology pasand hai par MBBS nahi karna, aur kya hai", "Data Science", "maths aur coding dono ka mel", "Law"], ["hi", "मुझे बायोलॉजी पसंद है पर MBBS नहीं करना, और क्या कर सकते हैं", "डेटा साइंस", "गणित और कोडिंग दोनों का मेल", "कानून"]];
+  for (const [lang, text, name, reason, other] of cases) {
+    const rest = { en: ["keeps the health side", "biology with food"], hinglish: ["sehat se juda kaam", "biology aur khana"], hi: ["सेहत से जुड़ा काम", "बायोलॉजी और खाना"] }[lang];
+    const move = decision({ ...FIVE, lang, question: null, options: [name, ...(lang === "hi" ? ["पब्लिक हेल्थ", "न्यूट्रिशन"] : ["Public Health", "Nutrition"]), other], reasons: [reason, ...rest, "9 of 10"] });
+    const code = { en: "en", hinglish: "hi-Latn", hi: "hi" }[lang];
+    const out = await sideWorld({ move, over: { detectLanguage: async () => ({ lang: code, script: lang === "hi" ? "devanagari" : "latin", confidence: 1, source: "model" }) as never } }).signed(text);
+    assert.ok((out.response.message ?? "").includes(`- ${name} (${reason})`), `${lang}: ${out.response.message}`);
+    assert.ok(!(out.response.message ?? "").includes(other));
+  }
+});
+
+test("suggest alternatives: with fewer than three good options, or with no reasons, the turn keeps the path it had", async () => {
+  for (const move of [decision({ ...FIVE, options: FIVE.options.slice(0, 2), reasons: FIVE.reasons!.slice(0, 2) }), decision({ ...FIVE, reasons: undefined }), decision({ ...FIVE, options: ["Biology", "biology", "Biology"], reasons: FIVE.reasons!.slice(0, 3) })])
+    for (const who of ["signed", "guest"] as const) assert.deepEqual((await sideWorld({ move })[who](WIDEN)).response, await answered(who, WIDEN));
+});
+
+test("suggest alternatives: a refused question gives way to a fixed one, and the reply speaks the student's language", async () => {
+  for (const question of [null, "Is Biotechnology the best one?", "Did you know Psychology pays well?", "Would Marine Biology suit you?", "One? Two?"]) {
+    const out = await sideWorld({ move: decision({ ...FIVE, question }) }).signed(WIDEN);
+    assert.match(out.response.message ?? "", /\n\nWhich of these would you like to look at first\?$/, String(question));
+  }
+  const hi = "मुझे बायोलॉजी पसंद है पर MBBS नहीं करना, और क्या कर सकते हैं";
+  const said = { lang: "hi" as const, options: ["बायोटेक्नोलॉजी", "पब्लिक हेल्थ", "न्यूट्रिशन"], question: null };
+  const out = await sideWorld({ move: decision({ ...FIVE, ...said, reasons: ["लैब में बायोलॉजी का काम", "सेहत और समाज दोनों से जुड़ा", "बायोलॉजी और खाने का मेल"] }), over: { detectLanguage: async () => ({ lang: "hi", script: "devanagari", confidence: 1, source: "model" }) as never } }).signed(hi);
+  assert.match(out.response.message ?? "", /- बायोटेक्नोलॉजी \(लैब में बायोलॉजी का काम\)/);
+  assert.doesNotMatch(out.response.message ?? "", /[A-Za-z]{4}/);
+  const mixed = await sideWorld({ move: decision({ ...FIVE, ...said }), over: { detectLanguage: async () => ({ lang: "hi", script: "devanagari", confidence: 1, source: "model" }) as never } }).signed(hi);
+  assert.doesNotMatch(mixed.response.message ?? "", /rather than a clinic/, "English reasons never go into a Hindi reply");
+});
+
+const COMPARING = "Help me choose between University of Alberta and Simon Fraser University";
+const BOTH = "University of Alberta is in Edmonton and shows rank 96, while Simon Fraser University is in Burnaby and shows no rank.";
+test("choosing between results: the named rows of the page and nothing else, ending in one question; guest and signed in", async () => {
+  const move = decision({ move: "help_conclude", refersTo: "last_answer" });
+  for (const who of ["signed", "guest"] as const) {
+    for (const text of [COMPARING, "Alberta or Simon Fraser, which one?"]) {
+      const w = sideWorld({ move, reply: { answer: `${BOTH} Do you prefer a big city or a quiet campus?` } });
+      const out = await w[who](text, { page: PAGE });
+      assert.equal(out.response.message, `${BOTH}\n\nDo you prefer a big city or a quiet campus?`, `${who}: ${text}`);
+      const seen = (guidanceCalls(w.model)[0]!.input as { publicEvidence: string }).publicEvidence;
+      assert.match(seen, /University of Alberta[\s\S]*Simon Fraser University/);
+      assert.doesNotMatch(seen, /Munich/, "a row the student did not name is not compared");
+      assert.equal(w.kb.calls.length, 0);
+      assert.equal(out.response.hostAction, undefined);
+    }
+  }
+  const noAsk = await sideWorld({ move, reply: { answer: BOTH } }).signed(COMPARING, { page: PAGE });
+  assert.equal(noAsk.response.message, `${BOTH}\n\nWhat matters more to you, the city or the course?`, "it always ends in one question");
+});
+
+test("choosing between results: a refused answer gives the cards' own words; no named row is a question about the page; no page keeps the path", async () => {
+  const move = decision({ move: "help_conclude" });
+  for (const answer of ["University of Alberta is the best choice.", "Technical University of Munich beats University of Alberta.", "University of Alberta costs 12 lakh."]) {
+    const out = await sideWorld({ move, reply: { answer } }).signed(COMPARING, { page: PAGE });
+    assert.equal(out.response.message, "Here is what the page shows for these:\n- University of Alberta: Edmonton, rank 96\n- Simon Fraser University: Burnaby\n\nWhat matters more to you, the city or the course?", answer);
+  }
+  const w = sideWorld({ move });
+  const any = await w.signed("I cannot decide between these", { page: PAGE });
+  assert.equal(any.response.message, PAGE_REPLY);
+  assert.match((guidanceCalls(w.model)[0]!.input as { publicEvidence: string }).publicEvidence, /Munich/);
+  const gone = await sideWorld({ move }).signed(COMPARING, { page: { v: 1, at: "search", state: "loading" } });
+  assert.equal(gone.response.message, PAGE_LOADING_BY_LANG.en, "no result on the page, no comparison");
+  assert.deepEqual((await sideWorld({ move }).signed(COMPARING)).response, await answered("signed", COMPARING));
+});
+
+test("what next: after a search compare, then the shortlist; after a shortlist cost, scholarship or visa; one sentence and one card", async () => {
+  const text = "What should I do next?";
+  const move = decision({ move: "next_step", intent: "navigate_steps" });
+  const step = async (extra: Record<string, unknown>, over: Partial<DecideOutput> = {}) => {
+    const out = await sideWorld({ move: { ...move, ...over } }).signed(text, extra);
+    const card = toolCardsIn(out.response.ui);
+    assert.equal(card.length, 1, out.response.message);
+    assert.equal(out.response.hostAction, undefined);
+    assert.equal((out.response.message ?? "").match(/[.?!]/g)?.length, 1, out.response.message);
+    return { href: card[0]!.open!.href, message: out.response.message ?? "" };
+  };
+  const first = await step({ page: PAGE });
+  assert.match(first.href, /college-compare/);
+  assert.match((await step({ page: PAGE, ...talk([text, first.message]) })).href, /shortlist/, "the step just named is not named again");
+  assert.match((await step({ page: { v: 1, at: "compare", state: "ready", compare: [{ name: "University of Alberta" }] } })).href, /shortlist/);
+  assert.match((await step({ page: { v: 1, at: "shortlist", state: "ready" } })).href, /cost_calculator/);
+  assert.match((await step({ page: { v: 1, at: "shortlist", state: "ready" } }, { page: "scholarship_finder" })).href, /scholarship_finder/);
+  assert.match((await step({ page: { v: 1, at: "shortlist", state: "ready" } }, { page: "visa_readiness" })).href, /visa/);
+  assert.match((await step(talk([ASKED, OPENING]))).href, /college-compare/, "the search opened earlier in the chat");
+  const empty = await sideWorld({ move }).signed(text, { page: { v: 1, at: "search", state: "empty", q: ASKED } });
+  assert.equal(empty.response.message, PAGE_EMPTY_BY_LANG.en, "nothing found is nothing to compare");
+  assert.deepEqual((await sideWorld({ move }).signed(text)).response, await answered("signed", text), "nothing seen yet: today's answer");
+});
+
+test("what next: a guest is told that the step needs sign-in, and is not offered it when invitations are off", async () => {
+  const text = "What should I do next?";
+  const move = decision({ move: "next_step", intent: "navigate_steps" });
+  const out = await sideWorld({ move }).guest(text, { context: [{ q: ASKED, a: OPENING }], page: PAGE });
+  assert.ok((out.response.message ?? "").endsWith(SIGNIN_NEEDED_BY_LANG.en), out.response.message);
+  assert.equal(out.response.signInSuggested, true);
+  assert.match(toolCardsIn(out.response.ui)[0]?.purpose ?? "", /after sign-in/i);
+  const quiet = await sideWorld({ move }).guest(text, { context: [{ q: ASKED, a: OPENING }], page: PAGE, invite: false });
+  assert.doesNotMatch(JSON.stringify(quiet.response), /college-compare|SIGNIN|sign[ -]in to|signInSuggested/i);
+  const pl = await sideWorld({ site: "pathlynks-preprod", move: { ...move, page: "discover" } }).guest(text, { context: [{ q: "I like biology", a: "Good." }] });
+  assert.match(toolCardsIn(pl.response.ui)[0]?.open?.href ?? "", /pathlynks/, "on PathLynks a PathLynks page");
+  assert.doesNotMatch(pl.response.message ?? "", /sign in/i, "a public page needs none");
+});
+
+const TENTH = "I am in class 10, btech in computer science in Canada";
+const TENTH_WORDS = "btech in computer science in Canada";
+test("Class 10 and a college abroad: the stream line and one chip first, then the search opens; guest and signed in", async () => {
+  const first = decision({ move: "open_page", searchText: TENTH_WORDS, countries: ["Canada"], question: "Which intake do you want?" });
+  const press = decision({ move: "open_page", refersTo: "last_answer", searchText: TENTH_WORDS, countries: ["Canada"] });
+  for (const who of ["signed", "guest"] as const) {
+    const one = await sideWorld({ move: first })[who](TENTH);
+    assert.equal(one.response.message, CLASS10_ABROAD_BY_LANG.en, who);
+    assert.equal(one.response.hostAction, undefined);
+    assert.deepEqual(chipsIn(one.response.ui).map((c) => c.ask), ["Yes, open the search"]);
+    const seen = who === "signed" ? talk([TENTH, one.response.message!]) : { context: [{ q: TENTH, a: one.response.message! }] };
+    for (const move of [press, { ...press, searchText: null }, decision({ move: "next_step" })]) {
+      const two = await sideWorld({ move })[who]("Yes, open the search", seen);
+      assert.match(two.response.hostAction?.url ?? "", /\/search\?q=.*Canada/, `${who}: the press opens it, whatever the model made of three words`);
+      assert.doesNotMatch(two.response.message ?? "", /Class 10/);
+    }
+    const again = await sideWorld({ move: { ...press, searchText: "btech in computer science in Germany", countries: ["Germany"] } })[who]("and in Germany?", seen);
+    assert.ok(again.response.hostAction, `${who}: said once, not again`);
+  }
+});
+
+test("Class 10: the class comes from a remembered fact or the student's own words, the newest words win, and Class 12 or an Indian college is not stopped", async () => {
+  const move = decision({ move: "open_page", searchText: "btech in Canada", countries: ["Canada"] });
+  const at = async (text: string, extra: Record<string, unknown> = {}, over = move) => (await sideWorld({ move: over }).signed(text, extra)).response;
+  const fact = (key: string, value: string) => ({ memory: { revision: "r", messages: [], facts: [{ key, value, source: "pathlynks" }] } });
+  for (const f of [fact("grade", "10"), fact("class", "Class 9"), fact("academic_level", "10th"), fact("grade", "X")]) assert.equal((await at("btech in Canada", f)).message, CLASS10_ABROAD_BY_LANG.en, JSON.stringify(f));
+  for (const text of ["I'm in 10th, btech in Canada", "main 10th mein hoon, btech in Canada", "9th class student, btech in Canada", "I study in grade 8, btech in Canada"]) assert.equal((await at(text)).hostAction, undefined, text);
+  for (const f of [fact("grade", "12"), fact("academic_level", "Undergraduate"), fact("level", "3"), fact("grade", "10+2")]) assert.ok((await at("btech in Canada", f)).hostAction, JSON.stringify(f));
+  for (const text of ["I am in class 12 with 90% in 10th, btech in Canada", "I got 90% in 10th, btech in Canada", "I am 10th pass, btech in Canada"]) assert.ok((await at(text)).hostAction, text);
+  assert.ok((await at("I am in class 12 now, btech in Canada", fact("grade", "10"))).hostAction, "the student's own words win over an older fact");
+  const pl = await sideWorld({ site: "pathlynks-preprod", move }).signed("btech in Canada", fact("grade", "10"));
+  assert.equal(pl.response.message, CLASS10_ABROAD_BY_LANG.en);
+  assert.equal(pl.arrivalSearch, undefined);
+});
+
+test("shadow and off modes: none of these moves changes a reply", async () => {
+  for (const [text, move, extra] of [[WIDEN, FIVE, {}], [COMPARING, decision({ move: "help_conclude" }), { page: PAGE }], ["What should I do next?", decision({ move: "next_step" }), { page: PAGE }], [TENTH, decision({ move: "open_page", searchText: TENTH_WORDS, countries: ["Canada"] }), {}]] as const)
+    for (const who of ["signed", "guest"] as const) {
+      const off = await sideWorld({ mode: "off", move })[who](text, extra);
+      assert.deepEqual((await sideWorld({ mode: "shadow", move })[who](text, extra)).response, off.response, `${who}: ${text}`);
+      assert.doesNotMatch(off.response.message ?? "", /rather than a clinic|what the page shows for these|Class 10 or below/);
+    }
 });
