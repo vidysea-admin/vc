@@ -5,6 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COLLECTION_NAMES } from "@vc/db";
+import { MockProvider } from "@vc/providers";
+import { OUTCOME_TURN_TEXT } from "@vc/schemas";
 import type { StudentGraphDeps } from "@vc/engine";
 import { DEFAULT_MEMORY_POLICY } from "../src/partners.js";
 import { GERMANY_QUESTION, adult, call, chatWorld, minor, newThread, settle, studentToken, threadsPath, turnsPath } from "./chat-fixtures.js";
@@ -497,7 +499,7 @@ test("G6 2B: a note left before the accounts were linked is read once by the acc
     const res = await askOnPl(w);
     assert.equal(res.status, 200);
     const vt = await tokenFor(VID, VT);
-    if (notes(w).length === 0) return; // no card without a link: nothing to read later (the rule is about notes that exist)
+    assert.equal(notes(w).length, 1, "the note is left although the accounts are not linked yet");
     assert.equal((await listIds(w, vt, VID)).json.arrival, undefined, "not linked yet: nothing is read, nothing is spent");
     assert.equal(notes(w).length, 1);
     map.toPl[VID] = PL; map.toVid[PL] = VID;
@@ -690,4 +692,122 @@ test("arm route: an oversized body is refused and a database error is a text-fre
       assert.doesNotMatch(res.body, /secret-host|ECONNREFUSED/);
     } finally { col.findOne = real; }
   } finally { w.cleanup(); }
+});
+
+// ---------------------------------------------------------------------------
+// Side-by-side repairs (22 Dec): names, threads that keep no text, a stale note, the page and the outcome flag on the signed route.
+// ---------------------------------------------------------------------------
+const decideOut = (over: Record<string, unknown> = {}) => ({ intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "open_page", searchText: null, countries: [], question: null, options: [], picks: [], ...over });
+function decideWorld(out: unknown, extra: Record<string, unknown> = {}) {
+  const provider = new MockProvider({ responses: { "student-turn-decide": out as never } });
+  const w = world(fakePairing(), { graph: { understand: { provider, env: {}, onTurn: () => undefined } }, ...extra });
+  return { w, provider };
+}
+const switchDest = (res: { json: any }) => res.json?.ui?.[1]?.updateComponents?.components?.[3]?.action?.event?.context?.destination;
+const NAME_RE = /riya|sharma/i;
+const nameFacts = (key: string, value: string, source: string) => ({ profile: { facts: async () => [{ key, value, source }], getFacts: async () => [] } as never });
+
+test("the student's own profile name never reaches the note's path (PathLynks) or the open-page address (Vidysea)", async () => {
+  for (const text of ["masters in canada for riya under 10 lakh", "I am riya, masters in canada under 10 lakh", "masters in canada for Riya under 10 lakh", "Riya Sharma masters in canada", "masters in canada for RIYA SHARMA"]) {
+    const pl = decideWorld(decideOut({ countries: ["Canada"] }), nameFacts("student_name", "Riya Sharma", "pathlynks"));
+    try {
+      const pt = await tokenFor(PL, PT); const th = await newThread(pl.w, pt, PL);
+      const res = await call(pl.w, "POST", turnsPath(PL, th), { token: pt, body: { text } }); await settle();
+      assert.equal(res.status, 200, res.body);
+      assert.equal(notes(pl.w).length, 1, `PathLynks note is still left (with the label words): ${text}`);
+      assert.doesNotMatch(JSON.stringify(notes(pl.w)), NAME_RE, `PathLynks note: ${text}`);
+      assert.doesNotMatch(res.body, NAME_RE, `PathLynks reply: ${text} ${res.body.slice(Math.max(0, res.body.search(NAME_RE) - 80), res.body.search(NAME_RE) + 60)}`);
+    } finally { pl.w.cleanup(); }
+    for (const name of ["Riya Sharma", "riya sharma", "RIYA"]) {
+      const vy = decideWorld(decideOut({ countries: ["Canada"] }), nameFacts("name", name, "vidysea"));
+      try {
+        const vt = await tokenFor(VID, VT); const th = await newThread(vy.w, vt, VID);
+        const res = await call(vy.w, "POST", turnsPath(VID, th), { token: vt, body: { text } }); await settle();
+        assert.equal(res.status, 200, res.body);
+        assert.doesNotMatch(JSON.stringify(res.json.hostAction ?? null), NAME_RE, `Vidysea hostAction (${name}): ${text}`);
+        assert.doesNotMatch(res.body, NAME_RE, `Vidysea reply (${name}): ${text}`);
+      } finally { vy.w.cleanup(); }
+    }
+  }
+});
+
+test("a search without a name still opens with the student's own words (the name guard does not remove the feature)", async () => {
+  const pl = decideWorld(decideOut({ countries: ["Canada"] }), nameFacts("student_name", "Riya Sharma", "pathlynks"));
+  try {
+    const pt = await tokenFor(PL, PT); const th = await newThread(pl.w, pt, PL);
+    const res = await call(pl.w, "POST", turnsPath(PL, th), { token: pt, body: { text: "masters in canada under 10 lakh" } }); await settle();
+    assert.equal(switchDest(res), "vy_search", res.body);
+    assert.equal(notes(pl.w).length, 1);
+    assert.match(String(notes(pl.w)[0]!.path), /under%2010%20lakh/);
+  } finally { pl.w.cleanup(); }
+});
+
+test("a thread that keeps no text leaves no sentence of the student in the note", async () => {
+  const { w } = decideWorld(decideOut({ countries: ["Canada"] }));
+  try {
+    const mt = await studentToken(minor(PL, PT)); const th = await newThread(w, mt, PL);
+    const pt = await tokenFor(PL, PT);
+    const res = await call(w, "POST", turnsPath(PL, th), { token: pt, body: { text: "masters in canada under 10 lakh" } }); await settle();
+    assert.equal(res.status, 200, res.body);
+    assert.equal(all(w, COLLECTION_NAMES.chat_turns).length, 0, "the thread keeps no text");
+    assert.doesNotMatch(JSON.stringify(notes(w)), /lakh|under/i, "and the note holds no typed word either");
+  } finally { w.cleanup(); }
+});
+
+test("a search-switch card with no search of its own removes the older note; pressing it arms nothing", async () => {
+  for (const second of ["open the vidysea university search", "open university search on vidysea"]) {
+    let n = 0;
+    const provider = new MockProvider({ responses: { "student-turn-decide": (() => decideOut({ intent: n ? "navigate_steps" : "search_kb", move: n++ ? "answer" : "open_page", countries: n > 1 ? [] : ["Germany"] })) as never } });
+    const w = world(fakePairing(), { graph: { understand: { provider, env: {}, onTurn: () => undefined } } });
+    try {
+      const pt = await tokenFor(PL, PT); const th = await newThread(w, pt, PL);
+      const r1 = await call(w, "POST", turnsPath(PL, th), { token: pt, body: { text: SEARCH } }); await settle();
+      assert.equal(notes(w).length, 1, "the first card leaves a note");
+      w.clock.ms += 5 * 60_000;
+      const r2 = await call(w, "POST", turnsPath(PL, th), { token: pt, body: { text: second } }); await settle();
+      assert.equal(r1.status, 200); assert.equal(r2.status, 200, r2.body);
+      if (switchDest(r2) === "vy_search") {
+        assert.equal(notes(w).length, 0, `${second}: the older search is gone`);
+        assert.deepEqual((await call(w, "POST", armPath(PL), { token: pt, body: {} })).json, { armed: false });
+        assert.equal((await listIds(w, await tokenFor(VID, VT), VID)).json.arrival, undefined);
+      }
+    } finally { w.cleanup(); }
+  }
+});
+
+test("a search-switch card with no search of its own removes the older note (default mode)", async () => {
+  const w = world(fakePairing());
+  try {
+    const pt = await tokenFor(PL, PT); const th = await newThread(w, pt, PL);
+    await call(w, "POST", turnsPath(PL, th), { token: pt, body: { text: SEARCH } }); await settle();
+    assert.equal(notes(w).length, 1);
+    w.clock.ms += 5 * 60_000;
+    const r2 = await call(w, "POST", turnsPath(PL, th), { token: pt, body: { text: "switch to vidysea university search" } }); await settle();
+    assert.equal(r2.status, 200, r2.body);
+    if (switchDest(r2) === "vy_search") {
+      assert.equal(notes(w).length, 0);
+      assert.deepEqual((await call(w, "POST", armPath(PL), { token: pt, body: {} })).json, { armed: false });
+    }
+  } finally { w.cleanup(); }
+});
+
+const SBS_PAGE = { v: 1, at: "search", state: "ready", q: "QMARKER masters", shown: 1, rows: [{ name: "Sentinel University Alpha", city: "Toronto" }] };
+test("signed route: a good page and outcome:true reach the engine; a bad page does not; the fixed text without the flag is an ordinary turn", async () => {
+  const run = async (body: Record<string, unknown>) => {
+    const { w, provider } = decideWorld(decideOut({ move: "answer" }));
+    try {
+      const vt = await tokenFor(VID, VT); const th = await newThread(w, vt, VID);
+      const res = await call(w, "POST", turnsPath(VID, th), { token: vt, body }); await settle();
+      assert.equal(res.status, 200, res.body);
+      return { message: String(res.json.message), decideSaw: JSON.stringify(provider.calls) };
+    } finally { w.cleanup(); }
+  };
+  const good = await run({ text: OUTCOME_TURN_TEXT, outcome: true, page: SBS_PAGE });
+  assert.match(good.message, /Sentinel University Alpha/, "the page and the flag reached the engine");
+  assert.doesNotMatch((await run({ text: OUTCOME_TURN_TEXT, outcome: true })).message, /Sentinel University/);
+  assert.doesNotMatch((await run({ text: OUTCOME_TURN_TEXT, outcome: true, page: { ...SBS_PAGE, extra: 1 } })).message, /Sentinel University/, "a bad page is dropped");
+  assert.doesNotMatch((await run({ text: OUTCOME_TURN_TEXT, page: SBS_PAGE })).message, /Sentinel University Alpha/, "without the flag it is an ordinary turn");
+  // An ordinary turn: the decide step sees a good page and never a bad one.
+  assert.match((await run({ text: "Which of these is the cheapest option for me?", page: SBS_PAGE })).decideSaw, /QMARKER|Sentinel University Alpha/);
+  assert.doesNotMatch((await run({ text: "Which of these is the cheapest option for me?", page: { ...SBS_PAGE, extra: 1 } })).decideSaw, /QMARKER|Sentinel University Alpha/);
 });

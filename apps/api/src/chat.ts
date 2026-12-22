@@ -76,6 +76,7 @@ import {
   isPersonSubject,
   mergePersonHistory,
   armArrival,
+  dropArrival,
   leaveArrival,
   takeArrival,
   resolvePerson,
@@ -1936,6 +1937,16 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           !memory?.facts.some(f=>f.source==="vidysea" && f.key==="shortlist") && missingDevShortlist(response)) {
         response = { ...response, shortlistCheck:"visible" };
       }
+      // The address the page opens (and the note's path) holds the student's own search words; a name this chat knows (profile or stated) is never in
+      // them. The reply that repeats those words gets the closed-list label in their place.
+      {
+        const opened = response.hostAction ? { url: response.hostAction.url, label: response.hostAction.label } : "arrivalSearch" in result && result.arrivalSearch ? { url: result.arrivalSearch.path, label: result.arrivalSearch.label } : undefined;
+        const nameWords = opened ? nameInSearch(opened.url, redact, allNames) : undefined;
+        if (opened && nameWords !== undefined) {
+          try { response = JSON.parse(JSON.stringify(response).split(JSON.stringify(nameWords).slice(1, -1)).join(opened.label)) as typeof response; } catch { /* the address below is still cleaned */ }
+          if (response.hostAction) response = { ...response, hostAction: { ...response.hostAction, url: searchQueryAs(response.hostAction.url, opened.label) } };
+        }
+      }
       if (journeyOwner && response.state === "ok" && !response.hostAction && controls.length === 1) {
         if (switchCard && result.selectedTool === "navigate_steps") {
           // The closed schema excludes all URLs and arbitrary commands. The
@@ -1947,9 +1958,17 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             const search = destination === "vy_search" && "arrivalSearch" in result ? result.arrivalSearch : undefined;
             // The note sits in the SENDER's own tenant database under the sender's id (no link is needed to leave it: the account linked when it is
             // read gets it). A signed student, or a hosted PathLynks session of a proxy tenant (the server key names the student), may leave one.
-            if (search && portalOwner && deps.persons && (who.signedStudent || deps.persons.proxyTenants?.includes(ctx.tenantId)))
-              await leaveArrival(deps.dbForTenant(ctx.tenantId), { studentId: ctx.studentId, label: search.label, path: search.path, now: who.now })
-                .catch(() => logEvent("chat_arrival_failed"));
+            if (destination === "vy_search" && portalOwner && deps.persons && (who.signedStudent || deps.persons.proxyTenants?.includes(ctx.tenantId))) {
+              const noteDb = deps.dbForTenant(ctx.tenantId);
+              let left = false;
+              if (search) {
+                // The words of the note are the student's own only when the thread keeps text; a name this chat knows is never in them.
+                const path = persistText ? searchPathWithoutName(search.path, search.label, redact, allNames) : searchQueryAs(search.path, search.label);
+                left = await leaveArrival(noteDb, { studentId: ctx.studentId, label: search.label, path, now: who.now }).catch(() => { logEvent("chat_arrival_failed"); return false; });
+              }
+              // A card with no search of its own (or whose note was refused) must not leave an older search to be armed by this press.
+              if (!left) await dropArrival(noteDb, { studentId: ctx.studentId }).catch(() => logEvent("chat_arrival_failed"));
+            }
           }
         } else if (portalOwner) {
           if (activityCheck && result.selectedTool === "pathlynks_year_plan") response = { ...response, activityCheck };
@@ -2225,4 +2244,26 @@ export async function loadStudentMemoryContext(db:Db,input:{studentId:string;thr
  if(revision!==await readStudentMemoryRevision(db,input.studentId))return {messages:[],facts:[],revision:await readStudentMemoryRevision(db,input.studentId)};
  await assertStudentNotFenced(db,input.studentId);
  return {messages:permittedTurns(rows,input.linkedTag).map(r=>({role:r.role,text:r.text})),facts,revision};
+}
+
+/** The same address with its `q` words replaced by `q` (percent-encoded the way the engine writes them); an address with no `q` is returned as it is. */
+function searchQueryAs(address: string, q: string): string {
+  const at = address.indexOf("?");
+  if (at < 0) return address;
+  return address.slice(0, at + 1) + address.slice(at + 1).split("&").map((part) => (part.startsWith("q=") ? `q=${encodeURIComponent(q)}` : part)).join("&");
+}
+/** The decoded `q` words of a search address when they hold a name the chat knows the student by (or anything the redactor would change), else undefined. */
+export function nameInSearch(address: string, redact: (s: string) => string, names: readonly string[]): string | undefined {
+  const at = address.indexOf("?");
+  const raw = at < 0 ? undefined : address.slice(at + 1).split("&").find((part) => part.startsWith("q="))?.slice(2);
+  if (raw === undefined) return undefined;
+  let q: string;
+  try { q = decodeURIComponent(raw); } catch { return raw; }
+  const words = (s: string): string[] => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const said = new Set(words(q));
+  return redact(q) !== q || names.some((n) => words(n).some((t) => t.length > 2 && said.has(t))) ? q : undefined;
+}
+/** A search address whose `q` words hold a known name goes out with the closed-list `label` as its words instead. */
+export function searchPathWithoutName(address: string, label: string, redact: (s: string) => string, names: readonly string[]): string {
+  return nameInSearch(address, redact, names) === undefined ? address : searchQueryAs(address, label);
 }

@@ -1553,3 +1553,33 @@ test("page text is never logged or stored: no collection changes because of it a
     assert.doesNotMatch(everything, /Sentinel University|Toronto|masters in data science/);
   } finally { w0.cleanup(); w1.cleanup(); }
 });
+
+// The page and the outcome flag must reach the engine on the guest route: the fixed outcome turn is answered from the page alone.
+test("guest outcome turn: a good page reaches the engine (the reply holds its rows); no page gives the unreadable line; without the flag the page is not read out", async () => {
+  const fake = createFakeMongoClient();
+  const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
+  const pepper = "synthetic-fixture-pepper-for-outcome";
+  const origin = "https://vidysea.synthetic.test";
+  const partner = await addPartner(store, { id: "vidysea-dev", name: "Vidysea dev", origins: [origin] }, { pepper });
+  const headers = { "x-vc-key": partner.keys.pub, origin };
+  const { OUTCOME_TURN_TEXT } = await import("@vc/schemas");
+  const decideOut = { intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [] };
+  const run = async (body: Record<string, unknown>) => {
+    const provider = new MockProvider({ responses: { "student-turn-decide": decideOut } });
+    const w = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }), understand: { provider: provider as never, env: { VC_UNDERSTAND_MODE: "decide" } } } });
+    try {
+      const res = await w.handler(anonRequest({ invite: false, ...body }, { headers, ip: "203.0.113.31" }));
+      assert.equal(res.status, 200, res.body);
+      return JSON.parse(res.body) as { message?: string };
+    } finally { w.cleanup(); }
+  };
+  const withPage = await run({ text: OUTCOME_TURN_TEXT, outcome: true, page: GOOD_PAGE });
+  assert.match(String(withPage.message), /Sentinel University Alpha/, "the good page was read by the engine");
+  const noPage = await run({ text: OUTCOME_TURN_TEXT, outcome: true });
+  assert.doesNotMatch(String(noPage.message), /Sentinel University/);
+  const badPage = await run({ text: OUTCOME_TURN_TEXT, outcome: true, page: { ...GOOD_PAGE, extra: 1 } });
+  assert.doesNotMatch(String(badPage.message), /Sentinel University/, "a bad page is dropped");
+  assert.notEqual(String(badPage.message), String(withPage.message));
+  const noFlag = await run({ text: OUTCOME_TURN_TEXT, page: GOOD_PAGE });
+  assert.doesNotMatch(String(noFlag.message), /Sentinel University Alpha/, "without outcome:true the fixed text is an ordinary turn");
+});
