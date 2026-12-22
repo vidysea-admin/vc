@@ -5298,6 +5298,9 @@ function ownDetailsIn(text: string): boolean {
   if (SENSITIVE_WORD_RE.test(low) || isStoredDataAsk(low.replace(/,/gu, " ;").replace(/\band\b/gu, "&").replace(/\bnear\b/gu, "by"))) return true;
   const plain = low.replace(/\bi'?m\b/gu, "i am").replace(/\bi'?ve\b/gu, "i have").replace(/\bi'(?:d|ll)\b/gu, "i would");
   if (OWN_OTHER_VERB_RE.test(plain) || /\b(?:currently|presently|now)\s+(?:in|at|from)\b/u.test(plain)) return true;
+  // "delhi ka student hoon", "hoon patna se": a home named without "main".
+  const home = /\b(\p{L}+)\s+k[aie]\s+(?:student|ladk[aie]|reh?ne\s+wal[aie])\b|\b(?:hoo?n?|hun)\s+(\p{L}+)\s+se\b/u.exec(plain);
+  if (home && !OWN_STUDY_WORDS.has((home[1] ?? home[2])!) && !saysStudy((home[1] ?? home[2])!)) return true;
   for (const m of plain.matchAll(/\bi\s+(?:am|was|have|had|got)\s+([^,;.!?]*)|\b(?:my|mera|meri|mere)\s+([^,;.!?]*)|\b(?:mai|main|mujhe|mujhko)\s+([^,;.!?]*?)\s+(?:hoo?n?|hun|hain?|tha|thi)\b/gu)) {
     if (m[3] === undefined ? !ownStudyStatement(m[1] ?? m[2] ?? "") : !m[3].split(" ").some((w) => OWN_STUDY_WORDS.has(w)) && !saysStudy(m[3]) && m[3].trim() !== "") return true;
   }
