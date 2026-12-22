@@ -2252,6 +2252,7 @@ function searchQueryAs(address: string, q: string): string {
   if (at < 0) return address;
   return address.slice(0, at + 1) + address.slice(at + 1).split("&").map((part) => (part.startsWith("q=") ? `q=${encodeURIComponent(q)}` : part)).join("&");
 }
+const SHORT_SEARCH_WORDS = new Set("ai am an as at ba be bs by ca cs do ee eu go hi if in is it ka ke ki ko la ma md me ml ms my no of on or pg se so to ug uk up us we ya".split(" "));
 /** The decoded `q` words of a search address when they hold a name the chat knows the student by (or anything the redactor would change), else undefined. */
 export function nameInSearch(address: string, redact: (s: string) => string, names: readonly string[]): string | undefined {
   const at = address.indexOf("?");
@@ -2261,9 +2262,8 @@ export function nameInSearch(address: string, redact: (s: string) => string, nam
   try { q = decodeURIComponent(raw); } catch { return raw; }
   const words = (s: string): string[] => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const said = new Set(words(q));
-  // A two-letter part counts only when the name has nothing longer ("Bo"): in "Om Prakash Rao" it is the longer parts that tell.
-  const parts = (n: string): string[] => { const all = words(n), long = all.filter((t) => t.length > 2); return long.length > 0 ? long : all.filter((t) => t.length === 2); };
-  return redact(q) !== q || names.some((n) => parts(n).some((t) => said.has(t))) ? q : undefined;
+  // A two-letter part of a name counts too ("Om", "Bo"), unless it is an ordinary word of a search ("ai", "in", "uk").
+  return redact(q) !== q || names.some((n) => words(n).some((t) => (t.length > 2 || (t.length === 2 && !SHORT_SEARCH_WORDS.has(t))) && said.has(t))) ? q : undefined;
 }
 /** A search address whose `q` words hold a known name goes out with the closed-list `label` as its words instead. */
 export function searchPathWithoutName(address: string, label: string, redact: (s: string) => string, names: readonly string[]): string {

@@ -981,6 +981,8 @@ test("decide: a broken side field is dropped and the move stays; a key of no lis
   assert.deepEqual(read({ url: "https://x.test" }), decided({ move: "open_page", searchText: "masters in Canada", countries: ["Canada"] }));
   assert.equal(read({ lang: "hingilsh" }).lang, "hinglish");
   assert.equal(read({ lang: "Hinglish" }).lang, "hinglish");
+  for (const lang of ["Hindi", "hindi", "hi-IN"]) assert.equal(read({ lang }).lang, "hi", lang);
+  assert.equal(read({ lang: "hi-Latn" }).lang, "hinglish");
   assert.equal(read({ lang: 7 }).lang, "en");
   assert.equal(read({ page: "explore" }).page, null);
   assert.equal(read({ page: "shortlist" }).page, "shortlist");

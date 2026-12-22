@@ -1308,7 +1308,7 @@ function repairDecision(raw: unknown): unknown {
     readers: [...new Set(listOf(d["readers"], idOf(READER_IDS), 3))],
     page: idOf(PAGE_IDS)(d["page"]) ?? null,
     refersTo: idOf(REFERS_TO)(d["refersTo"]) ?? "none",
-    lang: idOf(UNDERSTAND_LANGS)(lang) ?? (/^hi?ng/u.test(lang) ? "hinglish" : "en"),
+    lang: idOf(UNDERSTAND_LANGS)(lang) ?? (/^hi?ng|latn|roman/u.test(lang) ? "hinglish" : /^hi/u.test(lang) ? "hi" : "en"),
     move: typeof d["move"] === "string" ? d["move"].trim() : d["move"],
     searchText: textOf(d["searchText"], 200) ?? null,
     countries: listOf(d["countries"], (c) => { const t = textOf(c, 40); return t !== undefined && t.length >= 2 ? t : undefined; }, 3),
@@ -1403,7 +1403,7 @@ export const DECIDE_PROMPT = [
   "countries = only the countries the student named for this search, with the full English name (United Kingdom, United States), at most 3; empty list when none.",
   "question = null, or one plain sentence of 8 to 220 characters in the student's language that ends with '?'. It states no fact, figure, rank or opinion, gives no advice, and has no colon, dash, bracket or side clause; a budget amount may stand in it only as the student wrote it, and a period is 'per year' or 'full course', never counted in years. ask_why, cross_question and suggest_alternatives need it; open_page may have one; null otherwise.",
   "options = at most 3 short answers to that question, or for suggest_alternatives 4 or 5 alternatives (never fewer than 3) that are courses, fields or countries and never a university; each at most 60 characters, plain names or words with no figure, link or claim; empty list when none.",
-  "reasons = for suggest_alternatives only: one reason for each option, in the same order, in the student's language, 3 to 14 plain words. It says how the option ties to what the student said, or gives general guidance on what the study is like. No figure, cost, rank, salary, job claim, demand, promise, comparison word (better, more, lower) or link, and nothing about a named university. Empty list for every other move.",
+  "reasons = for suggest_alternatives only: one reason for each option, in the same order, in the student's language, 3 to 14 plain words. It says how the option ties to what the student said, or gives general guidance on what the study is like. No figure, cost, rank, salary, job claim, demand, promise, comparison word (better, more, lower) or link, nothing about a named university, and nothing about the student's background, marks, skills or goals unless they told it. Empty list for every other move.",
   "picks = for save_to_pathlynks only: at most 3 university names the student named, exactly as written; empty list otherwise.",
   `intent ids: ${describeIds(INTENTS, UNDERSTAND_GLOSS)}.`,
   `reader ids: ${describeIds(READER_IDS, UNDERSTAND_READER_GLOSS)}.`,
@@ -5240,7 +5240,9 @@ const saysBudget = (s: string): boolean => MESSAGE_TOPICS.budget!.test(s) || BUD
 /** The student's own words the chat can see: this turn first, then the earlier ones. */
 const ownWords = (t: MoveTurn): string[] => [t.input.text, ...t.seen.map((x) => x.q)].filter((x) => x !== "");
 
-const COUNTRY_RULED_OUT_RE = /\b(?:except|excluding|other than|apart from|but not|not|besides|instead of|without|ke alawa|nahi|nahin|chhod)\b|के अलावा|नहीं|छोड़/iu;
+const COUNTRY_RULED_OUT_RE = /\b(?:except|exclud(?:e|es|ing)|other than|apart from|rather than|not|no|never|don['’]?t|dont|avoid(?:ing)?|skip(?:ping)?|besides|instead of|without|ke (?:alawa|siva\w*|bina)|bina|nahi|nahin|nai|mat|chh?od\w*|hata\w*)\b|के अलावा|के सिवा|बिना|नहीं|मत(?![\p{L}\p{M}])|छोड़|हटा/iu;
+/** "Above 10 lakh" must never be searched as "under 10 lakh": such a sentence is searched as it stands. */
+const ABOVE_SAID_RE = /\b(?:above|over|more than|greater than|at ?least|minimum|exceed\w*|beyond|se (?:zyada|jyada|upar|oopar)|kam se kam)\b|से (?:ज़्यादा|ज्यादा|अधिक|ऊपर)|कम से कम/iu;
 /** Words a short search phrase may hold though the student did not type them: they add nothing to the search. */
 const SEARCH_JOIN_WORDS = new Set("in from of for at the a an and or with under within below upto up to per year course courses degree college colleges university universities programme programmes program programs".split(" "));
 /** The words for the search address: the student's own sentence (its short form when it is long), else the model's Latin rewording of it, else undefined (the closed-list label is used). */
@@ -5256,7 +5258,7 @@ function searchWordsOf(d: DecideOutput, t: MoveTurn): string | undefined {
   const repeats = reworded !== "" && searchWordsAreSafe(reworded, t.input) && numbers(reworded).every((n) => typed.has(n)) && countriesInLocalized(reworded).every((c) => named.has(c));
   if (ownOk && namesProgramme(sentence)) {
     // A long or Hindi sentence searches badly as it stands. The short form is used only when it holds the student's own words and loses nothing they asked for.
-    const short = repeats && !COUNTRY_RULED_OUT_RE.test(sentence) && namesProgramme(reworded)
+    const short = repeats && !COUNTRY_RULED_OUT_RE.test(sentence) && !ABOVE_SAID_RE.test(sentence) && namesProgramme(reworded)
       && sentence.split(" ").length - reworded.split(" ").length >= (d.lang !== "en" || HINGLISH_MARKER_RE.test(sentence) ? 1 : 3)
       && numbers(sentence).every((n) => numbers(reworded).includes(n)) && countriesInLocalized(sentence).every((c) => countriesInLocalized(reworded).includes(c))
       && (!saysBudget(sentence) || saysBudget(reworded))
@@ -5384,6 +5386,8 @@ const UNIVERSITY_LETTERS_RE = /\b(?:MIT|ETH|TUM|TU|ANU|UBC|NUS|NTU|BITS)\b/u;
 const namesUniversity = (s: string): boolean => UNIVERSITY_NAMED_RE.test(s) || UNIVERSITY_LETTERS_RE.test(s);
 const GENERAL_UNIVERSITIES_RE = /(?<![\p{L}\p{M}])(?:many|most|some|several|kai|bahut\s+si|कई|बहुत\s+सी)\s+(?:universities|colleges|यूनिवर्सिटी|कॉलेज)(?![\p{L}\p{M}])/giu;
 const LANGUAGE_WORDS = new Set("english french german spanish italian dutch japanese korean hindi indian european asian europe asia".split(" "));
+/** A claim about the student themselves ("match your academic background"). It may stand only when the student spoke of that thing. */
+const OWN_CLAIM_RE = /(?<![\p{L}\p{M}])(?:your|aap(?:ke|ki|ka)|आपक[ेीा])\s+(?:[\p{L}\p{M}]+\s+){0,2}?(background|profile|qualifications?|marks|grades|strengths?|skills?|abilit(?:y|ies)|experience|personality|career|goals?|anubhav|yogyata|बैकग्राउंड|प्रोफ़ाइल|प्रोफाइल|मार्क्स|कौशल|अनुभव|योग्यता|पृष्ठभूमि|करियर|लक्ष्य)(?![\p{L}\p{M}])/iu;
 /** The reason as it may be shown beside its option, or undefined. `known` = the words the student or the options hold: any other capitalised word reads as a name. */
 function alternativeReason(raw: string | undefined, known: string): string | undefined {
   if (raw === undefined || hasHiddenChars(raw)) return undefined;
@@ -5394,6 +5398,8 @@ function alternativeReason(raw: string | undefined, known: string): string | und
   // The masker's guess at a name or a home city misreads plain words ("dono", "if") and is not used: a name shows as the unknown capitalised word below.
   if (maskGuestIdentifiers(reason).spans.some((span) => span.tag !== "NAME" && span.tag !== "CITY")) return undefined;
   if (namesUniversity(reason.replace(GENERAL_UNIVERSITIES_RE, " "))) return undefined;
+  const claimed = OWN_CLAIM_RE.exec(reason)?.[1]?.toLowerCase();
+  if (claimed !== undefined && !known.includes(` ${claimed} `)) return undefined;
   for (const m of reason.matchAll(/(?<=[\p{L}\p{M},]\s)\p{Lu}\p{L}*/gu)) {
     const w = m[0];
     if (!(w === w.toUpperCase() && w.length <= 5) && !LANGUAGE_WORDS.has(w.toLowerCase()) && !known.includes(` ${w.toLowerCase()} `) && countriesInLocalized(w).length === 0) return undefined;
@@ -5445,25 +5451,35 @@ function inClassTenOrBelow(t: MoveTurn): boolean {
   });
 }
 /** The fixed words around the moves of step 3. The Hindi and Hinglish texts are NOT human-vetted yet. `{label}` is a page name of the closed catalog. */
-const MOVE_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"openIt" | "showFirst" | "whichFirst" | "shows" | "rank" | "fee" | "matters" | "college_compare" | "shortlist" | "cost_calculator" | "scholarship_finder" | "visa_readiness" | "tool", string>>>> = {
-  en: { openIt: "Yes, open the search", showFirst: "Show me the colleges first", whichFirst: "Which of these would you like to look at first?", shows: "Here is what the page shows for these:", rank: "rank", fee: "fee", matters: "What matters more to you, the city or the course?",
+const MOVE_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"openIt" | "showFirst" | "whichFirst" | "shows" | "rank" | "fee" | "matters" | "mattersMost" | "college_compare" | "shortlist" | "cost_calculator" | "scholarship_finder" | "visa_readiness" | "tool", string>>>> = {
+  en: { openIt: "Yes, open the search", showFirst: "Show me the colleges first", whichFirst: "Which of these would you like to look at first?", shows: "Here is what the page shows for these:", rank: "rank", fee: "fee", matters: "What matters more to you, the city or the course?", mattersMost: "What matters most to you here, the rank, the city or the cost?",
     college_compare: "One way to go on from here is to put two or three of these universities side by side.", shortlist: "The ones you like can go on your shortlist now, so they are easy to find again.",
     cost_calculator: "With a few universities picked out, you could look at what studying there may cost in total.", scholarship_finder: "With a few universities picked out, you could look for scholarships next.",
     visa_readiness: "With a few universities picked out, you could look at what the visa asks for.", tool: "One page you could open next is {label}." },
-  hi: { openIt: "हाँ, सर्च खोलिए", showFirst: "पहले कॉलेज दिखाइए", whichFirst: "इनमें से पहले क्या देखना है?", shows: "पेज पर इनके बारे में यह दिख रहा है:", rank: "रैंक", fee: "फीस", matters: "आपके लिए क्या ज़्यादा ज़रूरी है, शहर या कोर्स?",
+  hi: { openIt: "हाँ, सर्च खोलिए", showFirst: "पहले कॉलेज दिखाइए", whichFirst: "इनमें से पहले क्या देखना है?", shows: "पेज पर इनके बारे में यह दिख रहा है:", rank: "रैंक", fee: "फीस", matters: "आपके लिए क्या ज़्यादा ज़रूरी है, शहर या कोर्स?", mattersMost: "यहाँ आपके लिए सबसे ज़रूरी क्या है, रैंक, शहर या खर्च?",
     college_compare: "यहाँ से आगे दो-तीन यूनिवर्सिटी को साथ-साथ रखकर देखा जा सकता है।", shortlist: "जो यूनिवर्सिटी पसंद आएँ, उन्हें अब शॉर्टलिस्ट में रखा जा सकता है, ताकि बाद में आसानी से मिल जाएँ।",
     cost_calculator: "कुछ यूनिवर्सिटी चुन लेने के बाद, वहाँ पढ़ने का कुल खर्च देखा जा सकता है।", scholarship_finder: "कुछ यूनिवर्सिटी चुन लेने के बाद, आगे स्कॉलरशिप देखी जा सकती है।",
     visa_readiness: "कुछ यूनिवर्सिटी चुन लेने के बाद, वीज़ा के लिए क्या चाहिए यह देखा जा सकता है।", tool: "आगे {label} पेज खोलकर देखा जा सकता है।" },
-  "hi-Latn": { openIt: "Haan, search kholiye", showFirst: "Pehle colleges dikhaiye", whichFirst: "Inmein se pehle kya dekhna hai?", shows: "Page par inke baare mein yeh dikh raha hai:", rank: "rank", fee: "fees", matters: "Aapke liye kya zyada zaroori hai, sheher ya course?",
+  "hi-Latn": { openIt: "Haan, search kholiye", showFirst: "Pehle colleges dikhaiye", whichFirst: "Inmein se pehle kya dekhna hai?", shows: "Page par inke baare mein yeh dikh raha hai:", rank: "rank", fee: "fees", matters: "Aapke liye kya zyada zaroori hai, sheher ya course?", mattersMost: "Yahan aapke liye sabse zaroori kya hai, rank, sheher ya kharch?",
     college_compare: "Yahan se aage do-teen university ko saath-saath rakhkar dekha ja sakta hai.", shortlist: "Jo university pasand aayein, unhe ab shortlist mein rakha ja sakta hai, taaki baad mein aasani se mil jaayein.",
     cost_calculator: "Kuch university chun lene ke baad, wahan padhne ka kul kharch dekha ja sakta hai.", scholarship_finder: "Kuch university chun lene ke baad, aage scholarship dekhi ja sakti hai.",
     visa_readiness: "Kuch university chun lene ke baad, visa ke liye kya chahiye yeh dekha ja sakta hai.", tool: "Aage {label} page kholkar dekha ja sakta hai." },
+};
+/** The short answers to `mattersMost`; the press asks the page that one thing. Hindi and Hinglish not human-vetted yet. */
+const MATTERS_CHIPS: Readonly<Record<ReplyLang, readonly { label: string; ask: string }[]>> = {
+  en: [{ label: "The rank", ask: "Which of these has the best rank?" }, { label: "The city", ask: "Which cities are these in?" }, { label: "The cost", ask: "Which of these is the cheapest?" }],
+  hi: [{ label: "रैंक", ask: "इनमें से सबसे अच्छी रैंक किसकी है?" }, { label: "शहर", ask: "ये किन शहरों में हैं?" }, { label: "खर्च", ask: "इनमें से सबसे सस्ती कौन सी है?" }],
+  "hi-Latn": [{ label: "Rank", ask: "Inmein se sabse achhi rank kiski hai?" }, { label: "Sheher", ask: "Yeh kin sheharon mein hain?" }, { label: "Kharch", ask: "Inmein se sabse sasti kaun si hai?" }],
 };
 /** What follows a search, in order. The step the chat named in the turns it can see is not named again. */
 const NEXT_STEPS = ["college_compare", "shortlist", "cost_calculator", "scholarship_finder", "visa_readiness"] as const;
 const stepShown = (id: (typeof NEXT_STEPS)[number], seen: readonly SeenTurn[]): boolean => seen.some((x) => Object.values(MOVE_WORDS).some((w) => x.a.includes(w[id])));
 /** Words that point at the results beside the chat. Read only when the decide call gave nothing, so that a question about the page is never answered without it. */
 const PAGE_POINT_RE = /(?<![\p{L}\p{M}])(?:these|those|them|which\s+(?:ones?|of)|this\s+(?:page|list)|(?:on|in)\s+(?:the|this)\s+(?:page|list)|cheapest|costliest|most\s+expensive|(?:best|highest|top)\s+rank\w*|inme(?:in|n|i)?|in\s+mein|ink[aei]|in\s+sab|yeh?\s+sab|sabse\s+(?:sast|mehng)[aei]|इनमें|इनक[ाीे]|इन\s+सब|ये\s+सब|इस\s+पेज|सबसे\s+(?:सस्त|महंग)[ाीे])(?![\p{L}\p{M}])/iu;
+/** What a card on the page can answer: rank, cost, place, number. "Is there a visa for these?" is not a question about the page. */
+const PAGE_FACT_RE = /(?<![\p{L}\p{M}])(?:cheap\w*|costl\w*|expensive|costs?|fees?|rank\w*|city|cities|where|how\s+many|on\s+(?:the|this)\s+(?:page|list)|sast[aei]|mehng[aei]|kharch\w*|she?har\w*|kahan|kitn[aei]|रैंक\S*|सस्त[ाेी]|महंग[ाेी]|खर्च|फीस|फ़ीस|शहर\S*|कहाँ|कहां|कितन[ाेी])(?![\p{L}\p{M}])/iu;
+/** Words of someone who may not be well: with no decision, the turn keeps its own path, where the support reply is. */
+const LOW_WORDS_RE = /(?<![\p{L}\p{M}])(?:khatam|khatm|marna|mar\s+ja\w*|jeena|jina|thak\w*|akel[aei]|dar\s+lag\w*|die|dying|hopeless|scared|afraid|give\s+up|खत्म|ख़त्म|मरना|जीना|थक\S*|अकेल[ाेी]|डर)(?![\p{L}\p{M}])/iu;
 const NO_DECISION: DecideOutput = { intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [] };
 /** The decided move of this turn. A failed call decides nothing, except that a question which points at the open results is read as one about the page. */
 function decisionOf(ran: DecideRun | undefined, text: string, input: StudentTurnInput): DecideOutput | undefined {
@@ -5471,7 +5487,7 @@ function decisionOf(ran: DecideRun | undefined, text: string, input: StudentTurn
   if (ran === undefined) return undefined;
   if (isOpenPress(text)) return pressedMove(NO_DECISION, text);
   const onPage = input.page?.state === "ready" && (input.page.rows?.length ?? 0) > 0;
-  return onPage && text.length <= 160 && PAGE_POINT_RE.test(text) && countriesInLocalized(text).length === 0 && !namesProgramme(text) ? { ...NO_DECISION, move: "summarise_page" } : undefined;
+  return onPage && text.length <= 160 && PAGE_POINT_RE.test(text) && PAGE_FACT_RE.test(text) && !LOW_WORDS_RE.test(text) && countriesInLocalized(text).length === 0 && !namesProgramme(text) ? { ...NO_DECISION, move: "summarise_page" } : undefined;
 }
 /** Did the chat open the search, or read its page, in the turns it can see? */
 const searchSeen = (seen: readonly SeenTurn[]): boolean => seen.some((x) => x.q === "" || Object.values(PAGE_OPENING_BY_LANG).some((line) => line.split("{q}").every((part) => x.a.includes(part))));
@@ -7987,7 +8003,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       case "open_page": {
         // The press of the "open the search" chip means the search the student asked for before it.
         const earlier = d.searchText === null && isOpenPress(t.input.text) ? t.seen.map((x) => x.q).filter((q) => q !== "" && !isOpenPress(q)) : [];
-        const before = earlier.filter(namesProgramme).at(-1) ?? earlier.at(-1);
+        const before = earlier.filter((q) => namesProgramme(q) || countriesInLocalized(q).length > 0).at(-1) ?? earlier.at(-1);
         return openSearchMove(before === undefined ? d : { ...d, searchText: before.slice(0, 200) }, t);
       }
       case "ask_why":
@@ -8048,7 +8064,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const words = MOVE_WORDS[lang];
     const rows = page.rows ?? [], compare = page.compare ?? [];
     const names = namedOnPage(`${t.typed} ${input.text}`, [...new Set([...rows, ...compare].map((r) => r.name))]).slice(0, 3);
-    if (page.state !== "ready" || names.length < 2) return pageReply(page, t);
+    if (page.state !== "ready" || names.length < 2) {
+      // "Help me decide" with nothing named: what the page shows, then the one question that would settle it, asked once.
+      const about = await pageReply(page, t);
+      const message = (about.response.message ?? "").replace(/\n\n[^\n]*[?？]$/u, "");
+      const asked = t.seen.some((x) => Object.values(MOVE_WORDS).some((w) => x.a.includes(w.mattersMost)));
+      return page.state !== "ready" || rows.length < 2 || asked || countQuestionMarks(message) > 0 ? about : movedReply(input, `${message}\n\n${words.mattersMost}`, { nextChips: [...MATTERS_CHIPS[lang]] });
+    }
     const { shown: _shown, more: _more, ...rest } = page;
     const named: PageState = { ...rest, ...(page.rows ? { rows: rows.filter((r) => names.includes(r.name)) } : {}), ...(page.compare ? { compare: compare.filter((c) => names.includes(c.name)) } : {}) };
     const written = await askAboutPage(named, t, input.text, "The student is choosing between the universities in publicEvidence. Put them side by side in one or two short sentences: what the page shows for each.");

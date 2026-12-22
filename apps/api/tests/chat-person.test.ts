@@ -732,12 +732,13 @@ test("the student's own profile name never reaches the note's path (PathLynks) o
   }
 });
 
-test("a name of two letters is held back too, and a short part of a longer name does not spoil the search", () => {
+test("a name part of two letters is held back too, and one that is an ordinary search word does not spoil the search", () => {
   const same = (s: string) => s;
   const at = "/search?q=masters%20in%20ai%20for%20bo&countries=Canada";
   assert.equal(nameInSearch(at, same, ["Bo"]), "masters in ai for bo");
   assert.equal(nameInSearch(at, same, ["Ai Tanaka"]), undefined);
   assert.equal(nameInSearch(at, same, ["B O"]), undefined);
+  assert.equal(nameInSearch("/search?q=mba%20in%20uk%20for%20om", same, ["Om Kumar"]), "mba in uk for om");
   assert.equal(searchPathWithoutName(at, "Master programmes in Canada", same, ["bo"]), "/search?q=Master%20programmes%20in%20Canada&countries=Canada");
 });
 

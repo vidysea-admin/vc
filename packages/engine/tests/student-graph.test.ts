@@ -5001,7 +5001,7 @@ test("suggest alternatives: an option or a reason with a university, a figure, a
   const good = ["Biotechnology", "Public Health", "Nutrition Science"], why = FIVE.reasons!.slice(0, 3);
   const bad: [string, string][] = [["University of Toronto", "strong in biology"], ["Genetics", "Oxford runs a course in it"], ["Genetics", "taught well at Heidelberg University"], ["Genetics", "taught well in Heidelberg"], ["Genetics", "9 out of 10 find work"],
     ["Genetics", "lower fees than medicine"], ["Genetics", "ranked very high"], ["Genetics", "this is the best one for you"], ["Genetics", "you should pick this"], ["Genetics", "you will get a job"], ["Genetics", "see www.example.test"],
-    ["Genetics", "is it for you?"], ["Genetics", ""], ["Top 10 courses", "biology in a lab"], ["Genetics is easy", "biology in a lab"]];
+    ["Genetics", "is it for you?"], ["Genetics", "goes well with your academic background"], ["Genetics", "supports your career path"], ["Genetics", ""], ["Top 10 courses", "biology in a lab"], ["Genetics is easy", "biology in a lab"]];
   for (const [name, reason] of bad) {
     const out = await sideWorld({ move: decision({ ...FIVE, options: [name, ...good], reasons: [reason || " ", ...why] }) }).signed(WIDEN);
     assert.deepEqual((out.response.message ?? "").split("\n").filter((l) => l.startsWith("- ")), good.map((o, i) => `- ${o} (${why[i]})`), `${name}: ${reason}`);
@@ -5020,6 +5020,12 @@ test("suggest alternatives: ordinary reasons are not refused by mistake, in each
     assert.ok((out.response.message ?? "").includes(`- ${name} (${reason})`), `${lang}: ${out.response.message}`);
     assert.ok(!(out.response.message ?? "").includes(other));
   }
+});
+
+test("suggest alternatives: a reason may speak of the student's own skills only when the student did", async () => {
+  const move = decision({ ...FIVE, reasons: ["uses your lab skills every day", ...FIVE.reasons!.slice(1)] });
+  assert.match((await sideWorld({ move }).signed("I have good lab skills but I do not want MBBS, what else is there?")).response.message ?? "", /- Biotechnology \(uses your lab skills every day\)/);
+  assert.doesNotMatch((await sideWorld({ move }).signed(WIDEN)).response.message ?? "", /Biotechnology/);
 });
 
 test("suggest alternatives: with fewer than three good options, or with no reasons, the turn keeps the path it had", async () => {
@@ -5069,8 +5075,13 @@ test("choosing between results: a refused answer gives the cards' own words; no 
   }
   const w = sideWorld({ move });
   const any = await w.signed("I cannot decide between these", { page: PAGE });
-  assert.equal(any.response.message, PAGE_REPLY);
+  assert.equal(any.response.message, `${PAGE_REPLY.split("\n\n")[0]}\n\nWhat matters most to you here, the rank, the city or the cost?`);
+  assert.deepEqual(chipsIn(any.response.ui).map((c) => c.ask), ["Which of these has the best rank?", "Which cities are these in?", "Which of these is the cheapest?"]);
   assert.match((guidanceCalls(w.model)[0]!.input as { publicEvidence: string }).publicEvidence, /Munich/);
+  const again = await sideWorld({ move }).signed("I still cannot decide between these", { ...talk(["I cannot decide between these", any.response.message!]), page: PAGE });
+  assert.equal(again.response.message, PAGE_REPLY, "the same question is not asked twice");
+  const guest = await sideWorld({ move }).guest("I cannot decide between these", { context: [], page: PAGE });
+  assert.match(guest.response.message ?? "", /What matters most to you here/);
   const gone = await sideWorld({ move }).signed(COMPARING, { page: { v: 1, at: "search", state: "loading" } });
   assert.equal(gone.response.message, PAGE_LOADING_BY_LANG.en, "no result on the page, no comparison");
   assert.deepEqual((await sideWorld({ move }).signed(COMPARING)).response, await answered("signed", COMPARING));
@@ -5179,6 +5190,10 @@ test("a counsellor's question is never a gate: its last chip opens the search as
     const later = who === "signed" ? talk([wish, question], ["I like coding", "Do you want a big city?"]) : { context: [{ q: wish, a: question }, { q: "I like coding", a: "Do you want a big city?" }] };
     assert.match(decodeURIComponent((await sideWorld({ move: decision(), over })[who](chip, later)).response.hostAction?.url ?? ""), /Canada/, `${who} ${chip}: two turns later`);
   }
+  // A later wish that names only a country is the one the chip stands beside; an older programme does not come back.
+  const country = await sideWorld({ move: decision() }).signed("Show me the colleges first", talk(["I want an MBA in Germany", OPENING], ["Actually I want to study in Canada", "What draws you to Canada?"]));
+  assert.match(decodeURIComponent(country.response.hostAction?.url ?? ""), /Canada/);
+  assert.doesNotMatch(decodeURIComponent(country.response.hostAction?.url ?? ""), /Germany/);
   // The press opens the search even when the decide call fails.
   const failed = await sideWorld({ move: { nope: 1 } as never }).signed("Show me the colleges first", talk([wish, "What draws you to computer science?"]));
   assert.match(decodeURIComponent(failed.response.hostAction?.url ?? ""), /Canada/);
@@ -5203,7 +5218,11 @@ test("the search words: a long or Hinglish sentence is searched by its short for
     ["the amount is changed", "masters in computer science in Canada under 20 lakh"], ["a country is added", "masters in computer science in Canada and Germany under 10 lakh"], ["the course is lost", "Canada under 10 lakh"],
   ] as const) assert.equal(await q(long, bad), long, why);
   const not = "please show me masters in computer science in any country but not Canada";
-  assert.notEqual(await q(not, "masters in computer science in Canada"), "masters in computer science in Canada", "a country that is ruled out is not searched for");
+  for (const text of [not, "please show me masters in computer science in Europe but I don't want Canada", "show me masters in computer science in Europe please avoid Canada", "masters in computer science anywhere in the world no Canada please",
+    "Canada chhodkar koi aur country mein masters in computer science dikhao", "mujhe Canada mat dikhana masters in computer science chahiye"])
+    assert.notEqual(await q(text, "masters in computer science in Canada", { countries: [] }), "masters in computer science in Canada", `a country that is ruled out is not searched for: ${text}`);
+  for (const text of ["Can you please show me masters in computer science in Canada above 10 lakh", "Can you please show me masters in computer science in Canada over 10 lakh per year", "mujhe Canada mein masters in computer science chahiye 10 lakh se zyada"])
+    assert.equal(await q(text, ASKED), text, `above is never searched as under: ${text}`);
 });
 
 test("no decision and a question about the open results: the page answers, never general knowledge; anything else keeps the old path", async () => {
@@ -5214,7 +5233,8 @@ test("no decision and a question about the open results: the page answers, never
     assert.match(out.response.message ?? "", /University of Alberta/, `${who}: ${text}`);
     assert.ok(w.model.calls.every((c) => /University of Alberta/.test(JSON.stringify(c.input))), "no call without the page");
   }
-  for (const [text, page] of [["Which of these is the cheapest?", undefined], ["Which of these is the cheapest?", { v: 1, at: "search", state: "empty", q: ASKED }], ["cheapest masters in Germany", PAGE], ["what is a gap year", PAGE]] as const) {
+  for (const [text, page] of [["Which of these is the cheapest?", undefined], ["Which of these is the cheapest?", { v: 1, at: "search", state: "empty", q: ASKED }], ["cheapest masters in Germany", PAGE], ["what is a gap year", PAGE], ["Is there a visa for these?", PAGE],
+    ["how do I apply to them?", PAGE], ["thanks, these look good", PAGE], ["what is the capital of France, these", PAGE], ["mai sab khatam karna chahta hu, inme se kaun sa sasta", PAGE]] as const) {
     const extra = { ...talk([ASKED, OPENING]), ...(page ? { page } : {}) };
     assert.deepEqual((await sideWorld({ move: bad }).signed(text, extra)).response, (await sideWorld({ mode: "off" }).signed(text, extra)).response, text);
   }
