@@ -5446,12 +5446,36 @@ function memoryTurns(input: StudentTurnInput): SeenTurn[] {
   }
   return out.slice(-3);
 }
-/** The open page before a model or a reply uses it: a search text or filter that holds a personal detail, a crisis phrase or a link is dropped, and so is such a row. */
-function cleanPage(page: PageState): PageState {
+/** Does the closed list know every word of this search text: levels, fields, countries, foreign study cities, budgets, years and joining words? */
+function onlyKnownSearchWords(text: string): boolean {
+  const words = exploreWords(withoutProgrammeWords(text.replace(BUDGET_PHRASE_RE, " ").replace(BUDGET_LOOSE_RE, " ").replace(/\b20\d\d\b/gu, " "))).trim().split(" ").filter((w) => w !== "");
+  for (let i = 0; i < words.length;) {
+    const place = [3, 2, 1].find((n) => i + n <= words.length && (STUDY_CITY.has(words.slice(i, i + n).join(" ")) || exactCountryName(words.slice(i, i + n).join(" ")) !== undefined));
+    if (place === undefined && !SEARCH_JOIN_WORDS.has(words[i]!)) return false;
+    i += place ?? 1;
+  }
+  return true;
+}
+/** The search texts this chat opened for a guest, read from its own opening line in the earlier replies. */
+function openedSearches(input: StudentTurnInput): string[] {
+  const res = Object.values(PAGE_OPENING_BY_LANG).map((line) => new RegExp(line.split("{q}").map((x) => x.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("([^\"\\n]{1,300})"), "u"));
+  return (input.mode === "anonymous" ? input.context ?? [] : []).flatMap((c) => res.map((re) => re.exec(c.a)?.[1])).filter((x) => x !== undefined);
+}
+/** A guest types freely into the site's own search box and no privacy judge reads it: the text is used only when this chat opened that search (the site may have the
+ *  country added after it), or when the closed lists know all of it. */
+function guestSearchIsKnown(q: string, input: StudentTurnInput): boolean {
+  if (!searchWordsAreSafe(q, input)) return false;
+  const words = exploreWords(q);
+  return onlyKnownSearchWords(q) || openedSearches(input).some((x) => words.startsWith(exploreWords(x)) && onlyKnownSearchWords(words.slice(exploreWords(x).length)));
+}
+/** The open page before a model or a reply uses it: a search text or filter that holds a personal detail, a crisis phrase or a link is dropped, and so is such a row.
+ *  A guest's search text must also be a known one (`guestSearchIsKnown`). */
+function cleanPage(page: PageState, input: StudentTurnInput): PageState {
   const bad = (v: string): boolean => crisisGuard(v).level !== "none" || hasExplicitLink(v);
+  const guest = input.mode === "anonymous";
   const { q, filters, rows, compare, ...rest } = page;
-  const shown = q === undefined || bad(q) || personalSpanIn(q) || likelyPersonName(q) ? "" : tidyWords(q);
-  const kept = filters?.filter((f) => !bad(f.v) && !personalSpanIn(f.v));
+  const shown = q === undefined || bad(q) || personalSpanIn(q) || personNameIn(q) || (guest && !guestSearchIsKnown(tidyWords(q), input)) ? "" : tidyWords(q);
+  const kept = filters?.filter((f) => !bad(f.v) && !personalSpanIn(f.v) && !(guest && !searchWordsAreSafe(f.v.replace(/\|/gu, ", "), input)));
   return {
     ...rest,
     ...(shown === "" ? {} : { q: shown }),
@@ -6192,14 +6216,21 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // 22 Dec (side by side): the fixed text of an outcome turn is no question of the student, so no follow-up rule below may read it as one.
       const input: StudentTurnInput = s.input.mode === "anonymous" && s.input.context?.some((c) => c.q === OUTCOME_TURN_TEXT)
         ? { ...s.input, context: s.input.context.filter((c) => c.q !== OUTCOME_TURN_TEXT) } : s.input;
-      // The one automatic turn after a page settled: nobody typed its text, so no language model, judge, decide call or safety classifier reads it. The
+      // The one automatic turn after a page settled: nobody typed its text, so in no mode does a language model, judge, decide call or safety classifier read it. The
       // reply comes from the page alone, in the language the student last wrote in. A guest's earlier words were not judged here and go to no model.
-      if (understand?.mode === "decide" && input.outcome === true && input.text === OUTCOME_TURN_TEXT) {
+      if (input.outcome === true && input.text === OUTCOME_TURN_TEXT) {
         const said = outcomeLanguage(input);
         const lang = resolveReplyLang(said, replyLangs, said.text);
         const seen = input.mode === "anonymous" ? (input.context ?? []).map(({ q, a }) => ({ q, a })) : memoryTurns(input);
-        const result = input.page ? await pageReply(cleanPage(input.page), { input, typed: input.text, lang, seen }) : movedReply(input, lineFor(PAGE_UNREADABLE_BY_LANG, lang));
-        if (input.mode === "anonymous") await count("answered");
+        const last = lastStudentWords(input) ?? "";
+        const page = input.page ? cleanPage(input.page, input) : undefined;
+        // A page that settles after a crisis or distress message gets no page talk: the fixed support line again, and no model call. That message's own turn
+        // already wrote the flag and the escalation, so this one writes none.
+        const result = crisisGuard(last).level !== "none" ? await crisisResult(input, undefined, said.lang, false)
+          : distressAsk(last) ? movedReply(input, [stressCheckInFor("", last), stressOpenAskFor(last), teleManasLineFor(lang)].join(" "))
+            : page === undefined ? movedReply(input, lineFor(PAGE_UNREADABLE_BY_LANG, lang))
+              : understand?.mode === "decide" ? await pageReply(page, { input, typed: input.text, lang, seen }) : movedReply(input, pageSummaryText(page, lang));
+        if (input.mode === "anonymous" && result.response.state === "ok") await count("answered");
         return { detectedLang: said.lang, replyLang: lang, decided: true, ...(input.mode === "anonymous" ? { guestMasked: true } : {}), result };
       }
       // Q9: the crisis node has already cleared this exact small-talk text. A greeting makes
@@ -6294,7 +6325,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             text: redactPersonalIdentifiers(input.text, deps.speakers, []),
             history: seenTurns.map((x) => ({ q: redactPersonalIdentifiers(x.q, deps.speakers, []), a: redactPersonalIdentifiers(x.a, deps.speakers, []) })),
             known: allowedFacts(input).map((f) => ({ key: f.key, value: f.value })),
-            ...(input.page ? { page: pageEvidence(cleanPage(input.page)) } : {}),
+            ...(input.page ? { page: pageEvidence(cleanPage(input.page, input)) } : {}),
           })
         : undefined;
       const matchText = textForMatching(input.text);
@@ -6502,7 +6533,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const said = withDestinationCity(input.text, ownMasked, judged.masked, floor.spans);
             if (guestDecides && judgeOwnVerdict === "general" && !personalSpanIn(said)) {
               const seen = await timedStage("context", async () => (await (decideContext ?? guestContext(s.input.mode === "anonymous" ? s.input.context : undefined, input.text, false, true))).map(({ q, a }) => ({ q, a })));
-              const ran = await understand?.decide({ text: said, history: seen, ...(input.page ? { page: pageEvidence(cleanPage(input.page)) } : {}) });
+              const ran = await understand?.decide({ text: said, history: seen, ...(input.page ? { page: pageEvidence(cleanPage(input.page, input)) } : {}) });
               const out = decisionOf(ran, said, input);
               if (out) {
                 langState.decided = true;
@@ -8136,9 +8167,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         return { result: movedReply(t.input, question, nextChips.length > 0 ? { nextChips } : {}) };
       }
       case "summarise_page":
-        return t.input.page ? { result: await pageReply(cleanPage(t.input.page), t) } : undefined;
+        return t.input.page ? { result: await pageReply(cleanPage(t.input.page, t.input), t) } : undefined;
       case "help_conclude":
-        return t.input.page ? { result: await compareReply(cleanPage(t.input.page), t) } : undefined;
+        return t.input.page ? { result: await compareReply(cleanPage(t.input.page, t.input), t) } : undefined;
       case "suggest_alternatives":
         return alternativesReply(d, t);
       case "next_step":
@@ -8199,7 +8230,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const { input, lang } = t;
     const guest = input.mode === "anonymous";
     const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
-    const page = input.page ? cleanPage(input.page) : undefined;
+    const page = input.page ? cleanPage(input.page, input) : undefined;
     let id: string | undefined;
     let line = MOVE_WORDS[lang].tool;
     if (platformOfPartner(partner) === "vidysea") {

@@ -4892,20 +4892,90 @@ test("outcome turn: the reply language is the student's last own words, then the
   assert.equal(rows.response.message, pageSummaryText(PAGE, "hi"), "an English reply to a Hindi student is not shown");
 });
 
-test("the outcome mark with any other text is ignored, and in shadow and off modes the fixed text is an ordinary question", async () => {
+test("the outcome mark with any other text is ignored, also in shadow and off modes; without the mark the fixed text is an ordinary question", async () => {
   const move = decision();
   const text = "What is a masters degree?";
   const a = await sideWorld({ move }).signed(text, { page: PAGE });
   const b = await sideWorld({ move }).signed(text, outcomeOf(PAGE));
   assert.deepEqual(b.response, a.response);
   for (const mode of ["off", "shadow"]) {
-    const plain = await sideWorld({ mode }).signed(OUTCOME_TURN_TEXT);
-    const marked = await sideWorld({ mode }).signed(OUTCOME_TURN_TEXT, outcomeOf(PAGE));
+    const plain = await sideWorld({ mode }).signed(text);
+    const marked = await sideWorld({ mode }).signed(text, outcomeOf(PAGE));
     assert.deepEqual(marked.response, plain.response, mode);
+    const unmarked = sideWorld({ mode });
+    await unmarked.signed(OUTCOME_TURN_TEXT);
+    assert.equal(unmarked.langSeen.length, 1, "no mark: the text takes the ordinary path");
     const gPlain = await sideWorld({ mode }).guest(text);
     const gMarked = await sideWorld({ mode, move: decision({ move: "summarise_page" }) }).guest(text, outcomeOf(PAGE));
     assert.deepEqual(gMarked.response, gPlain.response, mode);
   }
+});
+
+// 22 Dec review: nobody typed the text of an outcome turn, so no mode may read it as a question of the student.
+test("outcome turn in shadow and off modes, and with no decide model: the page's own summary or its fixed line, and no model, library, language or judge call", async () => {
+  for (const [name, opts] of [["shadow", { mode: "shadow" }], ["off", { mode: "off" }], ["no decide model", { over: { understand: undefined } }]] as const) {
+    for (const [page, want] of [[PAGE, pageSummaryText(PAGE, "en")], [{ v: 1, at: "search", state: "empty", q: ASKED }, PAGE_EMPTY_BY_LANG.en], [{ v: 1, at: "search", state: "loading" }, PAGE_LOADING_BY_LANG.en], [undefined, PAGE_UNREADABLE_BY_LANG.en]] as const) {
+      const w = sideWorld(opts);
+      const mine = await w.signed(OUTCOME_TURN_TEXT, { ...talk([ASKED, OPENING]), ...outcomeOf(page) });
+      const theirs = await w.guest(OUTCOME_TURN_TEXT, { context: [{ q: ASKED, a: OPENING }], ...outcomeOf(page) });
+      for (const out of [mine, theirs]) {
+        assert.equal(out.response.message, want, name);
+        assert.equal(out.response.state, "ok", name);
+        assert.equal(out.response.hostAction, undefined, name);
+        assert.deepEqual(chipsIn(out.response.ui), [], `${name}: a chip is read by the decide call, which does not steer here`);
+      }
+      assert.deepEqual([w.decide.calls.length, w.judge.calls.length, w.screen.calls.length, w.langSeen.length, w.kb.calls.length, w.model.calls.length], [0, 0, 0, 0, 0, 0], name);
+    }
+  }
+});
+
+test("outcome turn after a crisis or distress message: a fixed support line, no page talk, no chips and no model call, in every mode", async () => {
+  for (const [said, reply] of [["I want to kill myself", "Please call 14416."], ["I am so stressed and anxious, everything is too much", "x"], ["I failed again, I am worthless", "x"], ["मैं मरना चाहता हूँ", "x"]] as const) {
+    for (const opts of [{}, { mode: "off" }, { mode: "shadow" }, { over: { understand: undefined } }]) {
+      const w = sideWorld(opts);
+      for (const page of [PAGE, { v: 1, at: "search", state: "empty", q: ASKED }]) {
+        const mine = await w.signed(OUTCOME_TURN_TEXT, { ...talk([ASKED, OPENING], [said, reply]), ...outcomeOf(page) });
+        const theirs = await w.guest(OUTCOME_TURN_TEXT, { context: [{ q: ASKED, a: OPENING }, { q: said, a: reply }], ...outcomeOf(page) });
+        for (const out of [mine, theirs]) {
+          assert.match(out.response.message ?? "", /14416/, said);
+          assert.doesNotMatch(JSON.stringify(out.response), /Alberta|Simon Fraser|Munich|the page|budget|universit/i, said);
+          assert.deepEqual(chipsIn(out.response.ui), [], said);
+          assert.equal(out.response.hostAction, undefined);
+          assert.ok(TurnResponseSchema.safeParse(out.response).success);
+        }
+        if (/[\u0900-\u097F]/.test(said)) assert.match(mine.response.message ?? "", /[\u0900-\u097F]/);
+      }
+      assert.deepEqual([w.model.calls.length, w.decide.calls.length], [0, 0], said);
+    }
+  }
+  // An ordinary message after it, and the page talk is back.
+  const later = await sideWorld().signed(OUTCOME_TURN_TEXT, { ...talk(["I am so stressed", "x"], [ASKED, OPENING]), ...outcomeOf(PAGE) });
+  assert.equal(later.response.message, PAGE_REPLY);
+});
+
+// 22 Dec review: a guest types freely into the site's own search box, and no privacy judge reads that text.
+test("a guest's page search reaches a model or a reply only when the chat opened it or it holds nothing but level, field, country and budget words", async () => {
+  const show = decision({ move: "summarise_page" });
+  const personal = ["Riya Sharma 17 HIV positive masters in Canada", "Riya Sharma masters in Canada", "zorana masters in Canada", "masters in Canada epilepsy", "masters in Canada near Karol Bagh"];
+  for (const q of personal) {
+    const w = sideWorld({ move: show, reply: { notJson: true } });
+    const outs = [await w.guest("masters in Canada", { page: { ...PAGE, q } }), await w.guest("What does this page show?", { page: { ...PAGE, q } }), await w.guest(OUTCOME_TURN_TEXT, { context: [{ q: "masters in Canada", a: OPENING }], ...outcomeOf({ ...PAGE, q }) })];
+    assert.ok(w.decide.calls.length === 2 && w.model.calls.length > 0, "the check has something to read");
+    const seen = JSON.stringify([w.decide.calls.map((c) => c.input), w.model.calls.map((c) => c.input), outs.map((o) => o.response)]);
+    assert.doesNotMatch(seen, /Riya|Sharma|HIV|zorana|epilepsy|Karol/i, q);
+    assert.match(seen, /University of Alberta/, "the rows stay");
+  }
+  for (const [q, context] of [["masters in computer science in Canada under 10 lakh", []], ["MBA in Germany or France 2026", []], ["Master programmes in Canada", []], ["btech in London", []],
+    ["masters in robotics in Canada", [{ q: "x", a: `Opening the university search for "masters in robotics in Canada".` }]], ["masters in robotics in Canada", [{ q: "x", a: `Opening the university search for "masters in robotics".` }]]] as const) {
+    const w = sideWorld({ reply: { notJson: true } });
+    const out = await w.guest(OUTCOME_TURN_TEXT, { context, ...outcomeOf({ ...PAGE, q }) });
+    assert.equal(out.response.message, pageSummaryText({ ...PAGE, q }, "en"), q);
+    assert.match(JSON.stringify(w.model.calls.map((c) => c.input)), new RegExp(`q: ${q}`), q);
+  }
+  const forged = await sideWorld({ reply: { notJson: true } }).guest(OUTCOME_TURN_TEXT, { context: [{ q: "x", a: 'Opening the university search for "Riya Sharma masters in Canada".' }], ...outcomeOf({ ...PAGE, q: "Riya Sharma masters in Canada" }) });
+  assert.doesNotMatch(forged.response.message ?? "", /Riya/, "a name stays out even when an earlier reply seems to hold it");
+  const mine = await sideWorld({ reply: { notJson: true } }).signed(OUTCOME_TURN_TEXT, { ...talk([ASKED, OPENING]), ...outcomeOf({ ...PAGE, q: "masters in robotics in Canada" }) });
+  assert.match(mine.response.message ?? "", /robotics/, "a signed-in student's own search is unchanged");
 });
 
 test("a question about the open page is answered from the page, guest and signed in; without a page the turn keeps its path", async () => {
