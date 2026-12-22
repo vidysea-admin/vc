@@ -5409,13 +5409,25 @@ function searchCountriesOf(d: DecideOutput, t: MoveTurn): string[] {
 
 /** A budget question about the amount the student gave ("for the full course or for one year?") is not the plain ask they already answered. */
 const BUDGET_DETAIL_RE = /\p{N}|\b(?:years?|yearly|annual|total|full|whole|each|per|tuition|living|saal|poor[aei]|pur[aei])\b|साल|पूरे|कुल/iu;
-/** The model's question, or undefined when a rule refuses it: one plain sentence in the reply language, no figure or claim of its own, and nothing the chat already knows. */
+/** A question for a contact detail, a name, a home, a birth date, an ID number or a secret, in the three reply languages. "Do you have a passport?" asks for none of them. */
+const PERSONAL_ASK_RE = new RegExp([
+  String.raw`\b(?:phone|telephone|whats\s?app|telegram|instagram|snapchat|facebook|linkedin|e-?\s?mail|gmail|password|passcode|otp|one[\s-]time\s+(?:code|pin)|verification\s+code|cvv|user\s?name|aadhaa?r|voter|dob|date\s+of\s+birth|birth\s?(?:day|date)|pin\s?code|zip\s?code|post\s?code)\b`,
+  String.raw`\b(?:mobile|cell|contact|passport|pan|roll|registration|enrol?ment|application|id|identity|account|card|licen[cs]e|login)\s+(?:card\s+)?(?:numbers?|no\b|num\b|details?|copy|scan|id\b|proof)|\b(?:pan|id|identity)\s+card\b|\byour\s+(?:\w+\s+)?(?:id|pin|number)\b`,
+  String.raw`\b(?:your|home|postal|residential|street)\s+(?:\w+\s+)?address\b|\b(?:your|full|first|last|middle|real)\s+(?:\w+\s+)?name\b|\b(?:should|can|may|shall)\s+(?:i|we)\s+call\s+you\b|\b(?:reach|contact|call|text)\s+you\b`,
+  String.raw`\bwhere\s+(?:do|are|were)\s+you\s+(?:currently\s+|now\s+)?(?:live|living|stay|staying|based|born|from)\b|\bwhen\s+were\s+you\s+born\b|\bwhich\s+(?:city|town|state|area|village)\s+(?:do\s+you\s+(?:live|stay)|are\s+you\s+(?:from|in|based))\b`,
+  // Hinglish
+  String.raw`\b(?:aa?p\s?k[aie]|apn[aie]|tumhar[aie])\s+(?:(?:poora|pura|shubh|asli|ghar\s+ka)\s+)?(?:naam|name|number|no|address)\b|\b(?:poora|pura|shubh)\s+naam\b|\bghar\s+ka\s+(?:pata|address)\b|\b(?:apna|aa?pka)\s+pata\b(?!\s+(?:hai|chal))|\bjana?m\s?(?:tithi|din|tareekh|tarikh|date)\b|\bkaha(?:n|a|an)?\s+(?:reh?a?t|raht)[aei]\b`,
+  // Hindi. "पता है" means "know", so only an address of the student counts.
+  String.raw`फ\u093C?ोन|मोबाइल|व्हा?ट्स|वॉट्स|ई-?\s?मेल|पासवर्ड|ओटीपी|जन्म|आधार\s*(?:कार्ड|नंबर|नम्बर|संख्या)|पैन\s*(?:कार्ड|नंबर|नम्बर)|(?:पासपोर्ट|रोल|आईडी|खाता)\s*(?:नंबर|नम्बर|संख्या)|पिन\s*कोड|घर\s+का\s+पता|(?:आपका|अपना)\s+पता(?!\s+(?:है|चल))|(?:आपका|अपना|पूरा|शुभ)\s+(?:पूरा\s+|शुभ\s+)?नाम|कहा(?:ँ|ं)\s+रहत`,
+].join("|"), "iu");
+/** The model's question, or undefined when a rule refuses it: one plain sentence in the reply language, no figure or claim of its own, no ask for a personal detail, and
+ *  nothing the chat already knows. */
 function moveQuestion(raw: string | null, t: MoveTurn): string | undefined {
   if (raw === null) return undefined;
   const own = ownWords(t);
   if (exploreQuestionReason(raw, own.join("\n"), { ownBudgetWords: true }) !== null) return undefined;
   const q = deobfuscate(raw, true).trim();
-  if (promisesOutcome(q) || violatesCrisisRules(q) || likelyPersonName(q) || /\[[A-Z_]+\]/u.test(q)) return undefined;
+  if (promisesOutcome(q) || violatesCrisisRules(q) || likelyPersonName(q) || /\[[A-Z_]+\]/u.test(q) || PERSONAL_ASK_RE.test(q.normalize("NFC"))) return undefined;
   const devanagari = /\p{Script=Devanagari}/u.test(q);
   if (t.lang === "hi" ? !devanagari || foreignScriptForHi(q) : devanagari) return undefined;
   if (t.lang === "en" && HINGLISH_MARKER_RE.test(q)) return undefined;
@@ -8321,7 +8333,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (out?.kind !== "answer") return undefined;
     const ok = (text: string): boolean => {
       const own = page.q ? text.split(page.q).join(" ") : text;
-      return fitsPage(text, page) && countQuestionMarks(text) <= 1 && !EXPLORE_STEER_RE.test(own) && (t.lang === "hi") === /\p{Script=Devanagari}/u.test(own);
+      return fitsPage(text, page) && countQuestionMarks(text) <= 1 && !(countQuestionMarks(text) === 1 && PERSONAL_ASK_RE.test(own.normalize("NFC"))) && !EXPLORE_STEER_RE.test(own) && (t.lang === "hi") === /\p{Script=Devanagari}/u.test(own);
     };
     // The question may stand inside the answer or in its own field: it is taken out first, so the cut to chat length never drops it, and it is checked like
     // every other question of the chat.

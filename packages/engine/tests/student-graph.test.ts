@@ -4846,6 +4846,10 @@ test("outcome turn: the model's own question back is added once, when it passes 
   assert.equal(good.response.message, `${answer}\n\nDo you want a big city or a quiet campus?`);
   const bad = await sideWorld({ reply: { answer, ask: "Did you know McGill is the best one?" } }).signed(OUTCOME_TURN_TEXT, { ...talk([ASKED, OPENING]), ...outcomeOf(PAGE) });
   assert.equal(bad.response.message, answer);
+  for (const reply of [{ answer, ask: "What is your phone number?" }, { answer: `${answer} What is your phone number?` }]) {
+    const asks = await sideWorld({ reply }).signed(OUTCOME_TURN_TEXT, { ...talk([ASKED, OPENING]), ...outcomeOf(PAGE) });
+    assert.doesNotMatch(asks.response.message ?? "", /phone/, "no contact detail is asked for beside the page");
+  }
   const steers = await sideWorld({ reply: { answer: "University of Alberta in Edmonton is on the page. You should choose it." } }).signed(OUTCOME_TURN_TEXT, { ...talk([ASKED, OPENING]), ...outcomeOf(PAGE) });
   assert.equal(steers.response.message, pageSummaryText(PAGE, "en"), "the chat suggests and never dictates");
 });
