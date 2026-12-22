@@ -1510,7 +1510,7 @@ function vidyseaProfileFacts(raw: Row, uuid: string, source: "pathlynks" | "vidy
   add("preferred_courses", listText(p.preferred_courses));
   add("target_intake", scalarText(p.target_intake));
   add("budget", scalarText(p.budget_range_text) || [scalarText(p.budget_min), scalarText(p.budget_max)].filter(Boolean).join("-") + (scalarText(p.budget_min) || scalarText(p.budget_max) ? ` ${scalarText(p.budget_currency)}` : ""));
-  add("journey_stage", scalarText(p.current_journey_stage));
+  // S-31 (v3, 20 Dec): current_journey_stage is the team's own sales stage ("lead"), not the student's; it is never a fact ("your saved journey stage is lead").
   const cut = new Set((o.truncated as string[]).map((t) => t.split(".")[0]));
   const list = (key: string, section: (typeof VIDYSEA_LISTS)[number], fmt: (r: Row) => string, keep: (r: Row) => boolean = () => true) => {
     const rows = rowsOf(o[section]).filter(keep);

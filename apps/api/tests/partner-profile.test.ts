@@ -939,3 +939,15 @@ test("G6: only the Vidysea test reader offers a pairing", async () => {
   const strict = createPartnerProfileReader({ tenantId: "vidysea", url: VBASE, audience: "vidysea-profile", privateKeyPem: PRIV, source: "vidysea", shape: "vidysea", fetch: f });
   assert.equal(strict.pairedAccount, undefined);
 });
+
+// S-31 (v3 scorecard, 20 Dec): "since your saved journey stage is lead" reached a student. current_journey_stage is the team's own sales
+// stage (lead, shortlisting, ...), not something the student set, so it never becomes a fact the model or the panel can see.
+test("S-31: the Vidysea journey stage (an internal sales stage) never becomes a student fact", async () => {
+  for (const stage of ["lead", "shortlisting", "Prospect", "converted"]) {
+    const { f } = fakeFetch(() => new Response(body(vbody({ profile: { ...(vbody().profile as Record<string, unknown>), current_journey_stage: stage } })), { status: 200 }));
+    const facts = await vreader(f).facts(SID);
+    assert.ok(!facts.some((x) => x.key === "journey_stage"), stage);
+    assert.ok(!facts.some((x) => x.value === stage), stage);
+    assert.ok(facts.some((x) => x.key === "interest"), "the other profile facts stay");
+  }
+});
