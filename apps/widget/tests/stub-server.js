@@ -106,7 +106,103 @@ function start(port) {
   return new Promise((resolve) => server.listen(port, "127.0.0.1", () => resolve(server)));
 }
 
-module.exports = { start, KEY };
+// 22 Dec 2026 (side by side): a small page DOM for the tests that read the site's own pages. No jsdom. The markup copies what was seen on the
+// live search page: the results column is MISSING while the page loads, a card has a name, a place and a rank and NO fee or link, and pulsing
+// placeholders are there on a finished page too.
+class PageNode {
+  constructor(tag, attrs, kids) {
+    this.tagName = String(tag).toUpperCase(); this.attrs = Object.assign({}, attrs); this.kids = []; this.parentNode = null; this.handlers = {}; this.clicks = 0;
+    for (const k of [].concat(kids === undefined ? [] : kids)) this.append(k);
+  }
+  append(k) { if (typeof k !== "string") k.parentNode = this; this.kids.push(k); return this; }
+  get children() { return this.kids.filter((k) => typeof k !== "string"); }
+  get parentElement() { return this.parentNode; }
+  get nextElementSibling() { const s = this.parentNode ? this.parentNode.children : []; return s[s.indexOf(this) + 1] || null; }
+  get id() { return this.attrs.id || ""; }
+  get type() { return this.attrs.type || ""; }
+  get value() { return this.attrs.value; }
+  get hidden() { return "hidden" in this.attrs; }
+  get isConnected() { return true; }
+  get textContent() { return this.kids.map((k) => (typeof k === "string" ? k : k.textContent)).join(""); }
+  getAttribute(k) { return k in this.attrs ? String(this.attrs[k]) : null; }
+  hasAttribute(k) { return k in this.attrs; }
+  // "gone": display none; "unseen": visibility hidden (it keeps its box)
+  is(flag) { for (let n = this; n; n = n.parentNode) if (n[flag]) return true; return false; }
+  getClientRects() { return this.is("gone") || this.closest("[hidden]") ? [] : [this.box || { width: 10, height: 10 }]; }
+  getBoundingClientRect() { const b = this.getClientRects()[0] || {}; return Object.assign({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }, b); }
+  checkVisibility(o) { return !this.is("gone") && !this.closest("[hidden]") && !(o && o.checkVisibilityCSS && this.is("unseen")); }
+  matches(sel) { return sel.split(",").some((s) => pageMatch(this, pageSteps(s.trim()))); }
+  closest(sel) { for (let n = this; n; n = n.parentNode) if (n.matches(sel)) return n; return null; }
+  querySelectorAll(sel) { const out = []; const go = (n) => n.children.forEach((c) => { if (c.matches(sel)) out.push(c); go(c); }); go(this); return out; }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  addEventListener(t, fn) { (this.handlers[t] = this.handlers[t] || []).push(fn); }
+  removeEventListener(t, fn) { this.handlers[t] = (this.handlers[t] || []).filter((f) => f !== fn); }
+  click() { this.clicks += 1; (this.handlers.click || []).slice().forEach((f) => f({ type: "click", target: this, isTrusted: false })); }
+}
+// One selector as steps [{part, child}], last first. Knows tag, #id, .class, [attr] and [attr="v"], a space and >.
+function pageSteps(sel) {
+  const parts = sel.match(/(?:\[[^\]]*\]|[^\s>[])+|>/g) || [], out = [];
+  let child = false;
+  for (const p of parts) { if (p === ">") { child = true; continue; } out.push({ part: p, child }); child = false; }
+  return out.reverse();
+}
+function pagePart(n, part) {
+  const bits = part.match(/\[[^\]]*\]|[#.]?[A-Za-z0-9_-]+|\*/g) || [];
+  return bits.length > 0 && bits.every((b) => {
+    if (b === "*") return true;
+    if (b[0] === "#") return n.id === b.slice(1);
+    if (b[0] === ".") return (" " + (n.attrs.class || "") + " ").includes(" " + b.slice(1) + " ");
+    if (b[0] === "[") { const m = /^\[([^=\]]+)(?:=["']?([^"'\]]*)["']?)?\]$/.exec(b); return !!m && n.hasAttribute(m[1]) && (m[2] === undefined || n.getAttribute(m[1]) === m[2]); }
+    return n.tagName === b.toUpperCase();
+  });
+}
+function pageMatch(n, steps) {
+  if (!steps.length || !pagePart(n, steps[0].part)) return false;
+  if (steps.length === 1) return true;
+  for (let p = n.parentNode; p; p = p.parentNode) { if (pageMatch(p, steps.slice(1))) return true; if (steps[0].child) return false; }
+  return false;
+}
+const h = (tag, attrs, ...kids) => new PageNode(tag, attrs, kids);
+const PAGE_LOADING = "Vidysea Engine - crunching live data";
+function searchCard(c) {
+  const kids = [
+    h("h3", c.title === undefined ? { title: c.name } : c.title === null ? {} : { title: c.title }, c.shownName || c.name),
+    h("p", {}, h("svg", { class: "lucide lucide-map-pin" }), h("span", { class: "truncate" }, c.city || "Regensburg, Germany")),
+    h("div", {}, h("p", { title: "QS World Ranking", class: "uppercase" }, c.rankLabel || "QS World Ranking"), h("span", {}, c.rank || "Not ranked")),
+  ];
+  if (c.fee) kids.push(h("div", {}, h("p", {}, c.feeLabel || "Annual fee"), h("span", {}, c.fee)));
+  kids.push(h("button", { type: "button" }, "View"), h("button", { type: "button" }, "+ Compare"));
+  const card = h("div", { "data-search-university-card": "true" }, ...kids);
+  if (c.gone) card.gone = true;
+  if (c.unseen) card.unseen = true;
+  return card;
+}
+/** The live search page in one of its states: { loading, cards, column, more, spin, error, noResults, gate }. Returns the body node. */
+function searchPage(o) {
+  const kids = [h("header", {}, h("input", { type: "search", value: o.box || "" }))];
+  if (o.loading) kids.push(h("h2", {}, PAGE_LOADING), h("div", { class: "animate-pulse" }));
+  if (o.error) kids.push(h("h2", {}, "Something went wrong"), h("button", { type: "button", "data-retry": "" }, h("svg", { class: "lucide lucide-refresh-cw h-4 w-4" }), "Retry"));
+  if (o.noResults) kids.push(h("p", {}, "No results for \u201c" + o.noResults + "\u201d"));
+  if (o.engine) kids.push(h("h2", {}, "We're building a powerful Recommendation Engine to help you find your best-fit school"));
+  if (o.gate) kids.push(h("h2", {}, "Create your free account"));
+  if (o.cards || o.column) {
+    const col = [h("div", { "aria-busy": "true", "aria-label": "Loading summary" }, h("div", { class: "animate-pulse" })), h("h3", {}, "Tuition Fees"), h("h3", {}, "Top Similar Results for you"), ...(o.cards || []).map(searchCard)];
+    if (o.spin) col.push(h("p", {}, h("svg", { class: "animate-spin" }), "Finding universities and programmes for you\u2026 cards appear as they load."));
+    if (o.more) col.push(h("button", { type: "button" }, "Load more universities"));
+    kids.push(h("div", { id: "open-search-results-col", role: "region", "aria-label": "Search results" }, ...col));
+  }
+  return h("main", {}, ...kids);
+}
+/** Puts a page (one node, or a function that returns it) behind a fake document's own lookups. */
+function attachPage(doc, page) {
+  const now = () => (typeof page === "function" ? page() : page);
+  doc.querySelectorAll = (sel) => { const n = now(); return n ? h("body", {}, n).querySelectorAll(sel) : []; };
+  doc.querySelector = (sel) => doc.querySelectorAll(sel)[0] || null;
+  doc.getElementById = (id) => doc.querySelectorAll("#" + id)[0] || null;
+  return doc;
+}
+
+module.exports = { start, KEY, pageNode: h, searchPage, attachPage };
 
 if (require.main === module) {
   const port = Number(process.argv[2] || 5174);

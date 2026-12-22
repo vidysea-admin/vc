@@ -42,3 +42,14 @@ test("S13 release URLs keep the widget and voice on one immutable commit and rej
   const deployed=fs.readFileSync(path.join(__dirname,'../../../infra/ubuntu/nginx-vc.conf'),'utf8');
   assert.ok(deployed.includes('location ~ "'+pattern+'"'));
 });
+
+// 22 Dec 2026 (side by side): the widget has no build step, so it carries copies of three shared values. They must stay the ones the API checks.
+test("side by side: the search path rule, the outcome text and the size limit are the schema file's own", () => {
+  const schema = fs.readFileSync(path.join(__dirname, "../../../packages/schemas/src/student-api.ts"), "utf8");
+  const re = schema.match(/export const SITE_SEARCH_PATH_RE\s*=\s*\/(.+)\/;/);
+  assert.ok(re, "the schema file still has the rule");
+  assert.equal(W.SITE_SEARCH_PATH_RE.source, new RegExp(re[1]).source);
+  assert.equal(W.SITE_SEARCH_PATH_RE.flags, "");
+  assert.equal(W.OUTCOME_TURN_TEXT, JSON.parse(schema.match(/export const OUTCOME_TURN_TEXT\s*=\s*("[^"\n]+")/)[1]));
+  assert.equal(W.PAGE_STATE_MAX_CHARS, Number(schema.match(/export const PAGE_STATE_MAX_CHARS\s*=\s*([\d_]+)/)[1].replace(/_/g, "")));
+});

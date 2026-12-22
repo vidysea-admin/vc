@@ -314,3 +314,15 @@ test("config: data-vc-greet false turns the greeting off; absent, empty or true 
   const odd = W.parseConfig({ vcKey: "vck_pub_acme_x", vcGreet: "maybe" }, SRC);
   assert.equal("greet" in odd, false); assert.ok(odd.warnings.some((w) => /data-vc-greet/.test(w)));
 });
+
+// 22 Dec 2026 (side by side): data-vc-side-by-side="off" gives the site back today's chat; absent or "on" adds no field, so other configs stay exact.
+test("config: data-vc-side-by-side off is the opt-out; absent, empty or on keeps the config fields exactly; anything else warns", () => {
+  for (const v of ["off", " OFF "]) {
+    const c = W.parseConfig({ vcKey: "vck_pub_acme_x", vcSideBySide: v }, SRC);
+    assert.equal(c.sideBySide, false, JSON.stringify(v)); assert.equal(c.warnings.length, 0);
+  }
+  for (const v of [undefined, "", "on", "ON"]) assert.equal("sideBySide" in W.parseConfig({ vcKey: "vck_pub_acme_x", vcSideBySide: v }, SRC), false, JSON.stringify(v));
+  const odd = W.parseConfig({ vcKey: "vck_pub_acme_x", vcSideBySide: "sometimes" }, SRC);
+  assert.equal("sideBySide" in odd, false); assert.equal(odd.warnings.length, 1);
+  assert.match(odd.warnings[0], /data-vc-side-by-side/); assert.ok(!odd.warnings[0].includes("sometimes"), "the warning never repeats the value");
+});

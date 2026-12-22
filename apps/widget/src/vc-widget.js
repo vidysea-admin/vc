@@ -11,6 +11,11 @@
  * sessionStorage under the key "vc-guest-chat", so a guest chat can follow the visitor into the account on sign-in (D-177). A second key, "vc-reopen", holds
  * a time stamp (no text) for at most 2 minutes: an Open on a card that loads a page of the same site leaves it, and the next page's chat box opens by itself.
  * A third, "vc-guest-crisis", holds "1" once a crisis reply was shown in the tab: the chat is then never read back in that tab.
+ * A fourth, "vc-outcome", is written only when the chat itself opens the site's search on another page: a time stamp, that search address and the id of
+ * this chat, for at most 2 minutes, taken out by the next page before anything else. It lets one turn say what the page shows.
+ * Side by side (22 Dec 2026): on the two test sites the chat sits beside the site's own pages. It reads what an open search, compare or shortlist page
+ * shows (names, places, ranks, the search words and filters; never a form field, an id or a link) and sends that with a question, never stores it.
+ * data-vc-side-by-side="off" turns all of this off for a page; on every other site it is off always.
  * Nothing is written to cookies. One cookie is read, at one moment: the dev site's own login, when a signed-in student confirms Save on a programme card (D-178).
  */
 (function (root) {
@@ -153,6 +158,8 @@
     if (!greetOff && greetRaw !== undefined && greetRaw !== true && !(typeof greetRaw === "string" && /^(?:|true)$/i.test(greetRaw.trim()))) warnings.push("data-vc-greet must be true or false; using true");
     var theme = choice("vcTheme", "data-vc-theme", ["light", "dark", "auto"], "light");
     var layout = choice("vcLayout", "data-vc-layout", ["float", "page"], "float");
+    // 22 Dec: data-vc-side-by-side="off" gives the page the chat as it was before (no page reading, no dock). It only means something on the two test sites.
+    var sideOff = choice("vcSideBySide", "data-vc-side-by-side", ["on", "off"], "on") === "off";
     var mode, turnUrl = "", apiBase = "";
     if (proxy && tokenUrl) warnings.push("data-vc-token-url is ignored when data-vc-proxy is set");
     function apiOrigin(needSecure) { // data-vc-api, else the origin the script came from; "" when neither is usable. needSecure (signed-in mode): https, or http on this machine only
@@ -197,6 +204,7 @@
     if (signInUrl) out.signInUrl = signInUrl; // present only when set, so configs without it keep their fields exactly
     if (inviteOff) out.signinInvite = false; // present only when turned off, likewise
     if (greetOff) out.greet = false; // likewise
+    if (sideOff) out.sideBySide = false; // likewise
     if (mode === "token") { out.tokenUrl = tokenUrl; out.apiBase = apiBase; } // only token mode carries these, so the other modes keep their fields exactly
     return out;
   }
@@ -395,7 +403,229 @@
   function markSignedTab(w) { tabWrite(w, SIGNED_TAB_KEY, "1"); }
   function guestWindowOpens(w) { if (tabRead(w, SIGNED_TAB_KEY) === "1") { dropGuestChatId(w); tabRemove(w, SIGNED_TAB_KEY); } }
 
-  function buildRequest(cfg, text, pagePath, context, chatId) {
+  // ---- the page beside the chat (22 Dec 2026, side by side) ---------------------------------------------------
+  // On the two test sites the chat sits beside the site's own pages. The site's search does the work and shows the results; the chat only reads what
+  // the page shows. These three values are copies of packages/schemas/src/student-api.ts (tests/hosting.test.js compares them).
+  var SITE_SEARCH_PATH_RE = /^\/search\?q=[A-Za-z0-9%._-]{1,400}(?:&countries=[A-Za-z0-9%._-]{1,120})?(?:&degree_level=(?:Bachelor|Master|Doctorate|Diploma))?$/;
+  var OUTCOME_TURN_TEXT = "Read the page that just opened and tell me what it shows.";
+  var PAGE_STATE_MAX_CHARS = 4000;
+  var PATHLYNKS_SITE = "https:" + "//preprodpathlynks.vidysea.com", VIDYSEA_SITE = "https:" + "//dev-new.vidysea.com";
+  var OUTCOME_KEY = "vc-outcome", OUTCOME_MAX_MS = 120000;
+  // The fixed lines about the page. The English and Hindi of the first five are the engine's own (packages/engine/src/student/lang.ts). Hindi is not human-vetted yet.
+  var PAGE_LINES = {
+    en: {
+      loading: "The site is still searching. I'll tell you what it shows when it finishes.",
+      empty: "The site found nothing for this search. You can try it again, or change one thing: the country, the course or the budget.",
+      error: "The search page could not load. Please try again.",
+      unreadable: "The page is open, but I can't read its results from here. Tell me which ones interest you.",
+      notMoved: "The search has not opened yet. Press the button to open it.",
+      openBtn: "Open the search", tellBtn: "Tell me what the site found", againBtn: "Check again", retryBtn: "Retry",
+      opened: "Opened on the site: ", kept: "Kept your other filters: ", openedPage: "Opened on the site. Tap to keep talking.",
+      shows: function (n) { return n === 1 ? "The page shows 1 university. Tap to talk about it." : "The page shows " + n + " universities. Tap to talk about them."; },
+      ready: "The page is open. Tap to talk about it."
+    },
+    hi: {
+      loading: "साइट अभी खोज रही है। खोज पूरी होते ही यहाँ बताया जाएगा कि पेज पर क्या दिख रहा है।",
+      empty: "साइट को इस खोज के लिए कुछ नहीं मिला। आप इसे दोबारा आज़मा सकते हैं, या एक चीज़ बदल सकते हैं: देश, कोर्स या बजट।",
+      error: "सर्च पेज खुल नहीं पाया। कृपया दोबारा कोशिश करें।",
+      unreadable: "पेज खुला है, पर उसके नतीजे यहाँ से पढ़े नहीं जा रहे। बताइए, आपको कौन से विकल्प अच्छे लग रहे हैं।",
+      notMoved: "सर्च अभी खुली नहीं है। उसे खोलने के लिए बटन दबाइए।",
+      openBtn: "सर्च खोलें", tellBtn: "बताइए साइट को क्या मिला", againBtn: "फिर देखें", retryBtn: "दोबारा कोशिश करें",
+      opened: "साइट पर खोला: ", kept: "आपके बाकी फ़िल्टर वैसे ही रखे: ", openedPage: "साइट पर खोला। बात जारी रखने के लिए टैप करें।",
+      shows: function (n) { return "पेज पर " + n + " यूनिवर्सिटी दिख " + (n === 1 ? "रही है" : "रही हैं") + "। बात करने के लिए टैप करें।"; },
+      ready: "पेज खुला है। बात करने के लिए टैप करें।"
+    }
+  };
+  // Address keys that are not a filter the student chose: the words, paging and the site's own menu state. Ids are never read either.
+  var NOT_FILTERS = /^(?:q|through_scanner|page|limit|offset|section|tab|hubtab|tool|phase|ru|os|welcome)$|(?:^|_)ids?$/;
+  var UNSEEN_CHARS = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\u3164\ufeff\ufff9-\ufffb]/g; // the joiners Hindi needs stay
+  function pageText(v, max) {
+    var t = cut(String(v === null || v === undefined ? "" : v).slice(0, 2000).replace(UNSEEN_CHARS, "").replace(/\s+/g, " ").trim(), max).trim();
+    return /\S/.test(t.replace(INVIS, "")) ? t : "";
+  }
+  function attrOf(n, k) { return n && n.getAttribute ? n.getAttribute(k) : null; }
+  // Drawn on the page, or not. An open filter window marks the page behind it aria-hidden: those cards are still what the student searched for.
+  function onPage(n) {
+    try {
+      if (!n || n.isConnected === false || (n.closest && n.closest("[hidden]"))) return false;
+      if (n.checkVisibility && !n.checkVisibility({ checkVisibilityCSS: true })) return false;
+      return Array.prototype.some.call(n.getClientRects(), function (r) { return r.width > 0 && r.height > 0; });
+    } catch (e) { return false; }
+  }
+  // Every match is checked again by `is`, so a page (or a test double) with odd lookups can never put a wrong node in.
+  function pick(root, sel, is) {
+    try { return Array.prototype.filter.call(root.querySelectorAll(sel), is); } catch (e) { return []; }
+  }
+  function says(root, sel, re) { return pick(root, sel, function (n) { return re.test(String(n.textContent || "").trim()) && onPage(n); }).length > 0; }
+  function hasClass(n, c) { return (" " + String(attrOf(n, "class") || "") + " ").indexOf(" " + c + " ") >= 0; }
+  // The value a card shows beside one of its own labels ("QS World Ranking" -> "154 (2024)"); "" when the card has no such label.
+  function besideLabel(card, re, max) {
+    var label = pick(card, "p, span, dt", function (n) { return re.test(String(n.textContent || "").trim()) && onPage(n); })[0];
+    var v = label && label.nextElementSibling;
+    return v && onPage(v) ? pageText(v.textContent, max) : "";
+  }
+  function searchRow(card) {
+    var h = pick(card, "h3", onPage)[0], name = h ? pageText(attrOf(h, "title"), 120) || pageText(h.textContent, 120) : "";
+    if (!name) return null;
+    var place = pick(card, "span.truncate", function (n) { return hasClass(n, "truncate") && onPage(n); })[0];
+    var city = place ? pageText(place.textContent, 80) : "", rank = besideLabel(card, /^QS World Ranking$/i, 40);
+    var fee = besideLabel(card, /^(?:(?:annual|yearly|tuition|programme|program|course|total) )*(?:fees?|tuition)(?: \([^)]{1,30}\))?:?$/i, 60);
+    var row = { name: name };
+    if (city) row.city = city;
+    if (rank) row.rank = rank;
+    if (fee && /\d|free/i.test(fee)) row.fee = fee;
+    return row;
+  }
+  function searchColumn(doc) { return pick(doc, "#open-search-results-col", function (n) { return attrOf(n, "id") === "open-search-results-col"; })[0] || null; }
+  function searchRetry(doc) { // the button of the site's own "Something went wrong"
+    return pick(doc, "button", function (b) { return onPage(b) && pick(b, "svg.lucide-refresh-cw", function (s) { return hasClass(s, "lucide-refresh-cw"); }).length > 0; })[0] || null;
+  }
+  // The states as seen on the live page: while the site searches the results column is MISSING and a heading says so; pulsing placeholders are on a
+  // finished page too, so they say nothing. A column with no card yet reads "empty" here; the watcher waits before it believes that.
+  function readSearch(doc, params, p) {
+    p.at = "search";
+    var q = pageText(params.get("q"), 200), filters = [];
+    if (q) p.q = q;
+    params.forEach(function (raw, k) {
+      var v = pageText(raw, 120);
+      if (filters.length < 12 && v && /^[a-z_]{1,40}$/.test(k) && !NOT_FILTERS.test(k) && !/:\/\/|^[a-f0-9]{24}$/i.test(v)) filters.push({ k: k, v: v });
+    });
+    if (filters.length) p.filters = filters;
+    var col = searchColumn(doc);
+    var cards = col ? pick(col, "[data-search-university-card]", function (n) { return attrOf(n, "data-search-university-card") !== null && onPage(n); }) : [];
+    var loading = says(doc, "h1, h2, h3", /crunching live data/i);
+    var spin = !!col && pick(col, ".animate-spin", function (n) { return hasClass(n, "animate-spin") && onPage(n); }).length > 0;
+    if (cards.length) {
+      var rows = cards.slice(0, 8).map(searchRow).filter(Boolean);
+      p.state = loading || spin ? "loading" : rows.length ? "ready" : "unreadable";
+      p.shown = Math.min(200, cards.length);
+      if (loading || spin || says(col, "button", /^(?:load more|finding more|show more|next)\b/i)) p.more = true;
+      if (rows.length) p.rows = rows;
+    } else if (loading) p.state = "loading";
+    else if (searchRetry(doc)) p.state = "error";
+    else if (says(doc, "h1, h2, h3", /^Create your free account$/i)) p.state = "unreadable";
+    else if (says(doc, "p, h1, h2, h3", /^No results for\b|Recommendation Engine\b/i)) p.state = "empty";
+    else p.state = col && !spin ? "empty" : "loading";
+  }
+  function readCompare(doc, p) {
+    p.at = "compare";
+    var list = [], busy = false;
+    pick(doc, "tbody > tr", function (tr) {
+      if (attrOf(tr, "aria-hidden") === "true") { busy = true; return false; } // the site's placeholder rows
+      if (list.length >= 8 || !onPage(tr)) return false;
+      var names = pick(tr, 'p[translate="no"]', function (n) { return attrOf(n, "translate") === "no" && onPage(n); });
+      var uni = names[0] ? pageText(names[0].textContent, 120) : "", name = names[1] ? pageText(names[1].textContent, 120) : "";
+      if (name) list.push(uni && uni !== "-" ? { name: name, uni: uni } : { name: name });
+      return false;
+    });
+    if (list.length) { p.state = "ready"; p.compare = list; }
+    else if (busy) p.state = "loading";
+  }
+  // The readers of the site's own panels, shared by the signed-in evidence cards and the page state above.
+  function portalVisible(node) {
+    if (!node || node.hidden || node.isConnected === false || node.disabled ||
+        (node.closest && node.closest('[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"]'))) return false;
+    if (node.checkVisibility && !node.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})) return false;
+    return Array.prototype.some.call(node.getClientRects(), function (r) { return r.width > 0 && r.height > 0; });
+  }
+  function visibleControls(container,selector,pattern) {
+    return Array.prototype.filter.call(container.querySelectorAll(selector),function(node){
+      return portalVisible(node) && (!pattern || pattern.test(node.textContent.replace(/\s+/g," ").trim()));
+    });
+  }
+  function oneVisible(container,selector,pattern) {
+    var rows = visibleControls(container,selector,pattern);
+    return rows.length===1 ? rows[0] : null;
+  }
+  function shortlistSection(doc,box) {
+    if (doc.querySelectorAll("#shortlist-scope").length!==1) return;
+    var h=oneVisible(box,"h3",/^Your Shortlist\s*\(\s*[1-9]\d{0,2}\s*\)$/);
+    var hint=h && h.nextElementSibling;
+    if (!hint || hint.tagName!=="P" || !portalVisible(hint) ||
+        hint.textContent.trim()!=="Programmes you added yourself.") return;
+    // Counsellor picks and the priority preview precede this section.
+    var grid=h.parentElement.parentElement.nextElementSibling;
+    if (!portalVisible(grid)) return;
+    return {grid:grid,count:Number(h.textContent.match(/\d+/)[0])};
+  }
+  function shortlistCell(node) {
+    if (!portalVisible(node)) return;
+    var value=node.textContent.trim();
+    if (value.length<2 || value.length>200 || /^(?:unknown|n\/a)\b|[<>\p{C}@]|https?:|www\.|:\/\//iu.test(value)) return;
+    return value;
+  }
+  function visibleShortlist(doc,scope) {
+    var section=shortlistSection(doc,scope.panel);
+    if (!section || section.grid!==scope.grid || section.count!==scope.count) return;
+    var grid=section.grid, cards=grid.classList.contains("comm-grid");
+    if (!cards && !grid.classList.contains("comm-box")) return;
+    var items=visibleControls(grid,cards?".comm-box.line":"table.table-box > tbody.table-body > tr");
+    if (items.length!==section.count) return;
+    var rows=[];
+    for (var i=0;i<Math.min(10,items.length);i++) {
+      var programme, school;
+      if (cards) {
+        programme=oneVisible(items[i],"h6.font16r");
+        school=programme && programme.nextElementSibling;
+        if (!school || school.tagName!=="P") return;
+      } else {
+        var cells=items[i].children;
+        if (cells.length<2 || cells[0].tagName!=="TD" || cells[1].tagName!=="TD") return;
+        programme=oneVisible(cells[0],"p.font14r");
+        school=oneVisible(cells[1],"p.font14r");
+      }
+      var a=shortlistCell(school), b=shortlistCell(programme);
+      if (!a || !b) return;
+      rows.push([a,b]);
+    }
+    return {title:"Your shortlist",headers:["University","Programme"],rows:rows,
+      note:section.count>10?"Showing 10 of "+section.count+" programmes.":"From your open Vidysea shortlist."};
+  }
+  function readShortlist(doc, p) {
+    var box = pick(doc, "#shortlist-scope", function (n) { return attrOf(n, "id") === "shortlist-scope"; })[0], sec = box && shortlistSection(doc, box);
+    var list = sec && visibleShortlist(doc, { panel: box, grid: sec.grid, count: sec.count });
+    if (!list) return;
+    p.at = "shortlist"; p.state = "ready"; p.shown = Math.min(200, sec.count);
+    p.rows = list.rows.slice(0, 8).map(function (r) { return { name: pageText(r[1] + ", " + r[0], 120) }; }).filter(function (r) { return r.name; });
+  }
+  // What the open page shows, as short text: names, places, ranks and the search's own words. Never a field the student typed in, an id, a link or a
+  // total. Any page that is not a search, a compare or a shortlist gives its kind and nothing else. null = no page to speak of.
+  function readPageSnapshot(doc, win) {
+    try {
+      var path = String(win.location.pathname || "").replace(/(.)\/+$/, "$1"), p = { v: 1, at: "other", state: "unreadable" };
+      if (path === "/search") readSearch(doc, new URLSearchParams(win.location.search || ""), p);
+      else if (path === "/course-compare" || path === "/college-compare") readCompare(doc, p);
+      else if (path === "/student/shortlisted-programmes" || path === "/student/journey-details") readShortlist(doc, p);
+      while (JSON.stringify(p).length > PAGE_STATE_MAX_CHARS && p.rows && p.rows.length > 1) p.rows.pop();
+      return p;
+    } catch (e) { return null; }
+  }
+  // A new search keeps the filters the student set on the page. The words, the country and the level are the new search's own; a new country also
+  // drops the state and the city, and paging and the site's menu state never travel. Returns the text to add to the address, and what was kept.
+  function keptFilters(search, address) {
+    var cur = new URLSearchParams(search), next = new URLSearchParams(address.slice(address.indexOf("?") + 1)), names = [], query = "";
+    var moved = String(cur.get("countries") || "") !== String(next.get("countries") || "");
+    cur.forEach(function (v, k) {
+      if (/^(?:countries|country|degree_level)$/.test(k) || NOT_FILTERS.test(k) || !/^[A-Za-z_]{1,40}$/.test(k) || !v.trim()) return;
+      if (moved && /^(?:states?|cit(?:y|ies))$/.test(k)) return;
+      query += "&" + encodeURIComponent(k) + "=" + encodeURIComponent(v);
+      names.push(k.replace(/_/g, " ") + ": " + pageText(v, 60).replace(/\|/g, ", "));
+    });
+    return { query: query, names: names };
+  }
+  // The outcome answer joins the answer of the search turn before it: the follow-up question then has both, inside the server's own limit.
+  function joinAnswer(before, more) {
+    var b = String(before || "").trim(), m = cut(String(more || "").trim(), CONTEXT_A_MAX), room = CONTEXT_A_MAX - m.length - 1;
+    return b && room > 0 ? cut(b, room) + "\n" + m : m || cut(b, CONTEXT_A_MAX);
+  }
+  // The two optional parts of a turn: what the page shows, and the mark of the one automatic turn after a page settled. Nothing is added otherwise.
+  function addPage(body, extra) {
+    if (extra && extra.page && JSON.stringify(extra.page).length <= PAGE_STATE_MAX_CHARS) body.page = extra.page;
+    if (extra && extra.outcome === true) body.outcome = true;
+    return body;
+  }
+
+  function buildRequest(cfg, text, pagePath, context, chatId, extra) {
     var headers = { "content-type": "application/json" };
     if (cfg.mode === "key") headers["X-VC-Key"] = cfg.key;
     var url = cfg.turnUrl;
@@ -417,7 +647,7 @@
           var ctx = contextBody(context);
           if (ctx) body.context = ctx;
           if (typeof chatId === "string" && GUEST_CHAT_RE.test(chatId)) body.chatId = chatId;
-          return body;
+          return addPage(body, extra);
         })()),
         credentials: cfg.mode === "proxy" ? "same-origin" : "omit"
       }
@@ -735,9 +965,9 @@
     parseSse((await res.text()) + "\n\n").events.forEach(onEvent);
   }
 
-  async function send(cfg, text, fetchImpl, signal, pagePath, context, chatId, onLead) {
+  async function send(cfg, text, fetchImpl, signal, pagePath, context, chatId, onLead, extra) {
     if (cfg && cfg.mode === "token") return { kind: "unavailable" }; // signed-in direct mode never uses the anonymous route
-    var req = buildRequest(cfg, text, pagePath, context, chatId);
+    var req = buildRequest(cfg, text, pagePath, context, chatId, extra);
     req.init.headers["Accept"] = "text/event-stream, application/json";
     var f = fetchImpl || (root.fetch && root.fetch.bind(root));
     var ctl = typeof AbortController === "function" ? new AbortController() : null;
@@ -1196,9 +1426,9 @@
     if (auth && authValid) markSignedTab(win); else guestWindowOpens(win);
     var destroyed = false, listeners = [], memoryListeners = [], controllers = new Set(), observer = null;
     var consentNeeded = false, listConsent = false, selectedThread = "", ownedThreads = [], pendingTurn = null, pendingChoice = null, profileEpoch = 0, threadEpoch = 0;
-    function listen(node, type, fn, list) {
-      node.addEventListener(type, fn);
-      (list || listeners).push(function () { node.removeEventListener(type, fn); });
+    function listen(node, type, fn, list, capture) {
+      if (capture) node.addEventListener(type, fn, true); else node.addEventListener(type, fn);
+      (list || listeners).push(function () { if (capture) node.removeEventListener(type, fn, true); else node.removeEventListener(type, fn); });
     }
     var pageOrigin = "";
     try { pageOrigin = (win.location && win.location.origin) || ""; } catch (e) { /* no location */ }
@@ -1223,6 +1453,7 @@
     function carryWho() { try { return direct && direct.tokens && typeof direct.tokens.who === "function" ? String(direct.tokens.who() || "") : ""; } catch (e) { return ""; } }
     function carryPath() { try { return String((win.location || {}).pathname || ""); } catch (e) { return ""; } } // R37-12: same page only
     var page = layout === "page"; // T-073: one page, open from mount and filling the viewport: nothing to open, close, move or resize
+    var sideBySide = !page && cfg.sideBySide !== false && (pageOrigin === PATHLYNKS_SITE || pageOrigin === VIDYSEA_SITE);
 
     var bubble = el(doc, "button", "bubble");
     bubble.type = "button";
@@ -1568,6 +1799,7 @@
     }
     // 3 Dec: a guest's chat read back from the server by this tab's chat id (key mode only: the page key opens the read-back route). Each turn is drawn as a
     // plain question and answer and becomes context for the next question, as a live turn would. Any failure = nothing drawn (returns 0).
+    var guestCrisis = false;
     async function restoreGuest() {
       var id = peekGuestChatId(win);
       if (!id || cfg.mode !== "key" || tabRead(win, NO_RESTORE_KEY) === "1") return 0;
@@ -1590,18 +1822,21 @@
       if (destroyed || guestAsked || !body || !Array.isArray(body.turns)) return 0;
       var n = 0;
       var list = body.turns.slice(-GUEST_HISTORY_MAX);
+      guestCrisis = !!list.length && !!list[list.length - 1] && list[list.length - 1].state === "escalated"; // not drawn, but the chat's own turn stays away
       // vidyax retest (3 Dec): each answer is drawn as the live reply was (page buttons, links, a note as a note) from its state and sources, and only an
       // answer counts as context; an unanswered turn keeps its question with an empty answer, the newest one only, as live turns do.
       list.forEach(function (t, i) {
         if (!t || typeof t.q !== "string" || typeof t.a !== "string" || !t.q || t.state === "escalated") return;
-        var question = t.q.slice(0, MAX_TEXT);
-        if (hindiLetter.test(question)) guestHindi = true;
+        var question = t.q.slice(0, MAX_TEXT), automatic = question === OUTCOME_TURN_TEXT; // 22 Dec: the chat's own turn about the page; nobody typed it
+        if (automatic) { /* its answer is drawn, its text is not */ }
+        else if (hindiLetter.test(question)) guestHindi = true;
         else if (latinLetter.test(question)) guestHindi = false;
-        add("me", question);
+        if (!automatic) add("me", question);
         var r = normalizeReply({ state: t.state, message: t.a.slice(0, 8000), sources: t.sources, claims: [] });
         if (t.a || r.state !== "ok") showReply(r);
         var answered = !!t.a && typeof t.state === "string" && (r.state === "ok" || (r.state === "no_sourced_answer" && r.sources.some(function (s) { return s.href && !s.page; })));
-        if (answered) guestTurns.push({ q: cut(t.q, CONTEXT_Q_MAX), a: cut(t.a, CONTEXT_A_MAX) });
+        if (automatic) { if (answered) joinOutcome(t.a); }
+        else if (answered) guestTurns.push({ q: cut(t.q, CONTEXT_Q_MAX), a: cut(t.a, CONTEXT_A_MAX) });
         else if (i === list.length - 1 && r.state === "no_sourced_answer") guestTurns.push({ q: cut(t.q, CONTEXT_Q_MAX), a: "" });
         n += 1;
       });
@@ -1869,8 +2104,8 @@
     // T-055. Only a live signed-in command and a matching typed action may move the page.
     // These selectors refer to the host's fixed panels. No host content is copied into chat.
     var portalPages = [
-      { origin: "https:" + "//preprodpathlynks.vidysea.com", path: "/career-quest/know-yourself", id: "tour-ky-psychometric", label: "Assessments", noun: /^(?:assessments?|know yourself|असेसमेंट(?:्स)?)$/i },
-      { origin: "https:" + "//dev-new.vidysea.com", path: "/student/journey-details?section=shortlisted", id: "shortlist-scope", label: "Shortlist", noun: /^(?:shortlist|shortlisted programmes?|शॉर्टलिस्ट)$/i }
+      { origin: PATHLYNKS_SITE, path: "/career-quest/know-yourself", id: "tour-ky-psychometric", label: "Assessments", noun: /^(?:assessments?|know yourself|असेसमेंट(?:्स)?)$/i },
+      { origin: VIDYSEA_SITE, path: "/student/journey-details?section=shortlisted", id: "shortlist-scope", label: "Shortlist", noun: /^(?:shortlist|shortlisted programmes?|शॉर्टलिस्ट)$/i }
     ];
     var portalTimer;
     var subjectsPage = {origin:portalPages[0].origin,path:"/career-quest/career-selection",label:"Subject Selection"};
@@ -1940,15 +2175,6 @@
       try {
         return Array.prototype.some.call(doc.querySelectorAll('input[type="file"]'),function(n){return !!(n.files && n.files.length);});
       } catch (ignore) {return true;}
-    }
-    function visibleControls(container,selector,pattern) {
-      return Array.prototype.filter.call(container.querySelectorAll(selector),function(node){
-        return portalVisible(node) && (!pattern || pattern.test(node.textContent.replace(/\s+/g," ").trim()));
-      });
-    }
-    function oneVisible(container,selector,pattern) {
-      var rows = visibleControls(container,selector,pattern);
-      return rows.length===1 ? rows[0] : null;
     }
     function plainRequest(s) {
       return s.trim().toLowerCase().replace(/\s+/g," ").replace(/[.!?]+$/,"")
@@ -2256,16 +2482,12 @@
       });
       line.appendChild(link); bubbleEl.appendChild(line);
     }
-    function portalVisible(node) {
-      if (!node || node.hidden || node.isConnected === false || node.disabled ||
-          (node.closest && node.closest('[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"]'))) return false;
-      if (node.checkVisibility && !node.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})) return false;
-      return Array.prototype.some.call(node.getClientRects(), function (r) { return r.width > 0 && r.height > 0; });
-    }
     // T-055.6. The API decides whether an owner read is permitted. Only the
     // signed-in UI can supplement missing fields, with fixed vocabulary,
     // from a mounted Know Yourself panel. No report text, URL or student ID
-    // is sent to VC, cached, or copied into the chat transcript.
+    // is sent to VC, cached, or copied into the chat transcript. (22 Dec: the
+    // side-by-side page state is separate: readPageSnapshot sends only what a
+    // search, compare or shortlist page shows, and never reads this panel.)
     // An ongoing conversation may show several checked answers. Keep only
     // DOM references and the original server lines for revocation, never a
     // copy of the displayed values for another turn, thread or history.
@@ -2296,7 +2518,7 @@
       var p = portalPages[held && held.shortlist ? 1 : 0];
       try {
         if (held && held.shortlist) {
-          var section=shortlistSection(held.panel);
+          var section=shortlistSection(doc,held.panel);
           if (!section || section.grid!==held.grid || section.count!==held.count) return false;
         }
         return held && !destroyed && !dead && authValid && !panel.hidden && !readOnlyChat &&
@@ -2402,55 +2624,11 @@
         new RegExp("^(?:(?:maine|mene) (?:vidysea (?:par|pe) )?"+hindiItem+" shortlist (?:ki|kiya|kiye)(?: hai| hain)?|meri (?:vidysea )?shortlist (?:dikhao|batao|(?:mein|me) "+hindiItem+" (?:hai|hain)))$").test(s) ||
         /^(?:(?:मैंने (?:vidysea पर )?कौन ?(?:सी|सा|से) (?:यूनिवर्सिटी|विश्वविद्यालय|कॉलेज|कोर्स) शॉर्टलिस्ट (?:की|किया|किए)|मेरी (?:vidysea )?शॉर्टलिस्ट में कौन ?(?:सी|सा|से) (?:यूनिवर्सिटी|विश्वविद्यालय|कॉलेज|कोर्स)) (?:है|हैं)|मेरी शॉर्टलिस्ट दिखाओ)$/u.test(s);
     }
-    function shortlistSection(box) {
-      if (doc.querySelectorAll("#shortlist-scope").length!==1) return;
-      var h=oneVisible(box,"h3",/^Your Shortlist\s*\(\s*[1-9]\d{0,2}\s*\)$/);
-      var hint=h && h.nextElementSibling;
-      if (!hint || hint.tagName!=="P" || !portalVisible(hint) ||
-          hint.textContent.trim()!=="Programmes you added yourself.") return;
-      // Counsellor picks and the priority preview precede this section.
-      var grid=h.parentElement.parentElement.nextElementSibling;
-      if (!portalVisible(grid)) return;
-      return {grid:grid,count:Number(h.textContent.match(/\d+/)[0])};
-    }
-    function shortlistCell(node) {
-      if (!portalVisible(node)) return;
-      var value=node.textContent.trim();
-      if (value.length<2 || value.length>200 || /^(?:unknown|n\/a)\b|[<>\p{C}@]|https?:|www\.|:\/\//iu.test(value)) return;
-      return value;
-    }
-    function visibleShortlist(scope) {
-      var section=shortlistSection(scope.panel);
-      if (!section || section.grid!==scope.grid || section.count!==scope.count) return;
-      var grid=section.grid, cards=grid.classList.contains("comm-grid");
-      if (!cards && !grid.classList.contains("comm-box")) return;
-      var items=visibleControls(grid,cards?".comm-box.line":"table.table-box > tbody.table-body > tr");
-      if (items.length!==section.count) return;
-      var rows=[];
-      for (var i=0;i<Math.min(10,items.length);i++) {
-        var programme, school;
-        if (cards) {
-          programme=oneVisible(items[i],"h6.font16r");
-          school=programme && programme.nextElementSibling;
-          if (!school || school.tagName!=="P") return;
-        } else {
-          var cells=items[i].children;
-          if (cells.length<2 || cells[0].tagName!=="TD" || cells[1].tagName!=="TD") return;
-          programme=oneVisible(cells[0],"p.font14r");
-          school=oneVisible(cells[1],"p.font14r");
-        }
-        var a=shortlistCell(school), b=shortlistCell(programme);
-        if (!a || !b) return;
-        rows.push([a,b]);
-      }
-      return {title:"Your shortlist",headers:["University","Programme"],rows:rows,
-        note:section.count>10?"Showing 10 of "+section.count+" programmes.":"From your open Vidysea shortlist."};
-    }
     function currentShortlistPanel(text) {
       var p=portalPages[1];
       if (!auth || !selectedThread || !portalHere(p) || !ownShortlistRequest(text,true)) return null;
       try {
-        var panelNode=doc.getElementById(p.id), section=panelNode && shortlistSection(panelNode);
+        var panelNode=doc.getElementById(p.id), section=panelNode && shortlistSection(doc,panelNode);
         if (!section) return null;
         var scope={shortlist:true,panel:panelNode,grid:section.grid,count:section.count,epoch:threadEpoch,ownerThread:selectedThread};
         return evidenceInScope(scope)?scope:null;
@@ -2458,7 +2636,7 @@
     }
     function offerShortlist(scope,line) {
       if (!evidenceInScope(scope)) return;
-      var result=visibleShortlist(scope);
+      var result=visibleShortlist(doc,scope);
       if (!result) return;
       var original=line.textContent;
       evidenceLines.push({line:line,original:original});
@@ -2788,7 +2966,11 @@
       return false;
     }
     function runHostAction(h, bubbleEl, message, requestText, composerAction) {
-      if (destroyed || panel.hidden) return false; // review (5 Dec): a reply that lands after the chat was closed never moves the page
+      if (destroyed) return false;
+      if (panel.hidden) { // review (5 Dec): a reply that lands after the chat was closed never moves the page
+        if (sideBySide && searchAddress(h.url)) searchButton(h, bubbleEl); // 22 Dec: the button waits in the reply for when the chat is opened again
+        return false;
+      }
       var u;
       try { u = new URL(h.url); } catch (e) { return false; }
       if (u.protocol !== "https:" || !pageOrigin || u.origin !== pageOrigin || u.username !== "" || u.password !== "") return false;
@@ -2805,6 +2987,8 @@
       // 7 Dec (Umesh: the tool must open): besides the search, only the pages of VC's own catalog, exact path and query, no hash.
       var isSearch = u.pathname === "/search";
       if (!isSearch && (u.hash !== "" || OPEN_PAGES.indexOf(u.pathname + u.search) < 0)) return false;
+      if (sideBySide && isSearch) return openSearch(h, bubbleEl);
+      if (sideBySide && mustAsk()) return false; // the reply's own Open button stays
       var loc = win.location || {};
       var here = "";
       try { here = String(loc.pathname || ""); } catch (e) { here = ""; }
@@ -2822,6 +3006,222 @@
       if (done && bubbleEl) bubbleEl.appendChild(el(doc, "p", "uitext caption opened", (/[ऀ-ॿ]/.test(message || "") ? "साइट पर खोला: " : "Opened on the site: ") + h.label));
       return done;
     }
+    // ---- side by side (22 Dec 2026) ----
+    // On the two test sites the chat is a counsellor beside the site's own pages: it opens the site's search, waits until the page shows its results,
+    // and then ONE turn says what the page shows. It makes no search of its own there, and a page with no result gets a fixed line, never a summary.
+    var SIDE_MS = { poll: 400, inTab: 30000, afterLoad: 90000, say: 8000, hold: 3000, notMoved: 1500 };
+    if (env && env.sideMs) SIDE_MS = Object.assign({}, SIDE_MS, env.sideMs);
+    function herePath() { try { return String((win.location || {}).pathname || ""); } catch (e) { return ""; } }
+    function hereSearch() { try { return String((win.location || {}).search || ""); } catch (e) { return ""; } }
+    function wordsOf(search) { try { return String(new URLSearchParams(search).get("q") || "").trim(); } catch (e) { return ""; } }
+    function pageNow() { return sideBySide ? readPageSnapshot(doc, win) : null; }
+    function later(fn, ms) { var t = setTimeout(fn, ms); if (t && typeof t.unref === "function") t.unref(); return t; }
+    function voiceActive() { return !!voiceCtl && typeof voiceCtl.state === "function" && voiceCtl.state() !== "idle"; }
+    // The language of the newest line in the chat: these lines are drawn here, without a reply to follow.
+    function sideText() {
+      for (var i = hist.length - 1; i >= 0; i--) if (hist[i].cls === "bot" || hist[i].cls === "me" || hist[i].cls === "note") return /[ऀ-ॿ]/.test(hist[i].text || "") ? PAGE_LINES.hi : PAGE_LINES.en;
+      return guestHindi ? PAGE_LINES.hi : PAGE_LINES.en;
+    }
+    // The page holds work of the student's: text in a field, or something typed or chosen on this page. A click alone is not work: a student who looked
+    // around must still get the search. "Touched" is the looser question the outcome turn asks: did the student go on by themselves?
+    var typedOn = null, touched = false, askedOn = null;
+    function fromStudent(ev) {
+      var t = ev && ev.target;
+      return !!ev && ev.isTrusted === true && t !== host && !(t && typeof host.contains === "function" && host.contains(t));
+    }
+    function pageInUse() { return pageHasTypedText() || (typedOn !== null && typedOn === herePath()); }
+    if (sideBySide && typeof doc.addEventListener === "function") {
+      ["input", "change"].forEach(function (type) { listen(doc, type, function (ev) { if (fromStudent(ev)) { typedOn = herePath(); touched = true; } }, null, true); });
+      ["click", "keydown"].forEach(function (type) { listen(doc, type, function (ev) { if (fromStudent(ev)) touched = true; }, null, true); });
+    }
+    // The one check of an address the chat may open as a search: this page's own origin, then exactly the shared path rule. Returns the path or "".
+    function searchAddress(url) {
+      var path = typeof url === "string" && pageOrigin && url.indexOf(pageOrigin + "/") === 0 ? url.slice(pageOrigin.length) : "";
+      return SITE_SEARCH_PATH_RE.test(path) ? path : "";
+    }
+    // The page never moves by itself over work in progress, a voice call, a draft in the chat, or after the student went to another page.
+    function mustAsk() {
+      return (herePath() !== "/search" && pageInUse()) || voiceActive() || input.value.trim() !== "" || (askedOn !== null && askedOn !== herePath());
+    }
+    function searchButton(h, bubbleEl, line) {
+      if (!bubbleEl) return;
+      dropRow(bubbleEl.vcOpenRow);
+      var T = sideText(), row = el(doc, "div", "pagebtns openrow"), b = el(doc, "button", "pagebtn", T.openBtn);
+      if (line) row.appendChild(el(doc, "p", "uitext caption", line));
+      b.type = "button";
+      b.addEventListener("click", function () {
+        if (destroyed || dead || !row.parentNode) return;
+        dropRow(row);
+        moveToSearch(h, bubbleEl, true);
+      });
+      row.appendChild(b); bubbleEl.appendChild(row); bubbleEl.vcOpenRow = row;
+      log.scrollTop = log.scrollHeight;
+    }
+    function dropRow(n) { if (n && n.parentNode) n.parentNode.removeChild(n); }
+    function openSearch(h, bubbleEl) {
+      if (!searchAddress(h.url)) return false;
+      if (mustAsk()) { searchButton(h, bubbleEl); return false; }
+      return moveToSearch(h, bubbleEl, false);
+    }
+    function chatNow() { return (auth ? selectedThread : peekGuestChatId(win)) || ""; }
+    // Leaves the marks the next page needs: open again (REOPEN_KEY), and read the outcome of this search once, in this tab and this chat only.
+    function markMove(path, tries) {
+      if (!(auth || peekGuestChatId(win)) || !tabWrite(win, REOPEN_KEY, String(Date.now()) + "s")) return false;
+      if (chatNow()) tabWrite(win, OUTCOME_KEY, JSON.stringify({ t: Date.now(), path: path, chat: chatNow(), n: tries || 0 }));
+      return true;
+    }
+    function unmarkMove() { tabRemove(win, REOPEN_KEY); tabRemove(win, OUTCOME_KEY); }
+    function moveToSearch(h, bubbleEl, pressed) {
+      var path = searchAddress(h.url), loc = win.location || {}, before = herePath() + hereSearch(), T = sideText(), target = path, kept = [], done = false;
+      if (!path) return false;
+      stopOutcome(); clearOutcomeLine(); touched = false;
+      if (herePath() === "/search" && win.history && typeof win.history.pushState === "function") {
+        // Seen live: the changed address alone makes the site search again in this tab, and the chat stays as it is.
+        var k = keptFilters(hereSearch(), path), was = pageLook(pageNow());
+        target = path + k.query; kept = k.names;
+        if (target === before) { done = true; was = ""; } // already the open search: nothing to move, only to read
+        else { try { win.history.pushState({}, "", target); done = true; } catch (e) { done = false; } }
+        if (done && herePath() + hereSearch() === target) watchPage({ words: wordsOf(hereSearch()), limit: SIDE_MS.inTab, was: was, tries: 0 });
+      } else if (typeof loc.assign === "function") {
+        // A guest's turns come back on the new page only through the chat id of this tab; without it only the student's own press moves the page.
+        if (!markMove(path, 0) && !pressed) { searchButton(h, bubbleEl); return false; }
+        try { loc.assign(pageOrigin + path); done = true; hostLeaving = true; } catch (e) { done = false; unmarkMove(); }
+      }
+      var said = [];
+      if (done && bubbleEl) {
+        said.push(el(doc, "p", "uitext caption opened", T.opened + h.label));
+        if (kept.length) said.push(el(doc, "p", "uitext caption kept", T.kept + kept.join("; ")));
+        said.forEach(function (n) { bubbleEl.appendChild(n); });
+      }
+      if (done && !hostLeaving && narrow()) { shut(); showOpenedNote(T.opened + h.label); } // a phone shows the chat or the page, not both
+      // A slow or blocked page change: say so and give the button. The marks stay, so a page that comes late still gets its outcome.
+      if (target !== before) moveTimer = later(function () {
+        if (destroyed || herePath() + hereSearch() !== before) return;
+        said.forEach(dropRow);
+        searchButton(h, bubbleEl, T.notMoved);
+      }, SIDE_MS.notMoved);
+      return done;
+    }
+    // The watch over one search the chat opened: one timer, one page, at most one turn.
+    var outcome = null, outcomeTimer = null, moveTimer = null, outcomeLine = null;
+    function stopOutcome() { clearTimeout(outcomeTimer); clearTimeout(moveTimer); outcomeTimer = moveTimer = null; outcome = null; }
+    function clearOutcomeLine() { dropRow(outcomeLine); outcomeLine = null; }
+    // A line of the window itself (not a reply, not in the history either mode shares): text, a button, or both.
+    function sayOutcome(text, label, press) {
+      clearOutcomeLine();
+      var d = el(doc, "div", "m note outcome", text || "");
+      if (label) {
+        var row = el(doc, "div", "pagebtns"), b = el(doc, "button", "pagebtn", label);
+        b.type = "button"; b.addEventListener("click", function () { if (!destroyed && !dead && !busy && !waitTimer && d.parentNode) press(); });
+        row.appendChild(b); d.appendChild(row);
+      }
+      log.insertBefore(d, typing); log.scrollTop = log.scrollHeight;
+      outcomeLine = d;
+    }
+    // The page is read again with every question, so what the last search showed is not told after it, also when a slow page change still comes.
+    function newQuestion() { stopOutcome(); clearOutcomeLine(); askedOn = herePath(); if (sideBySide) tabRemove(win, OUTCOME_KEY); }
+    function pageLook(p) { return p ? JSON.stringify([p.state, p.shown || 0, p.rows || []]) : ""; }
+    function sameSearch(o) { return herePath() === "/search" && wordsOf(hereSearch()) === o.words; }
+    // o: {words, limit, was, tries}. was = how the page looked before the move: for about half a second the OLD results are still there.
+    function watchPage(o) {
+      stopOutcome();
+      outcome = o; o.from = Date.now(); o.key = ""; o.seen = 0;
+      outcomeTimer = later(lookAtPage, SIDE_MS.poll);
+    }
+    function lookAtPage() {
+      var o = outcome;
+      if (!o || destroyed) return;
+      if (!sameSearch(o)) { stopOutcome(); clearOutcomeLine(); return; } // the student went on; nothing to say about this search any more
+      var now = Date.now(), p = pageNow() || { state: "loading" };
+      if (o.was && (p.state === "loading" || pageLook(p) !== o.was)) { o.was = ""; o.key = ""; }
+      var key = p.state + ":" + (p.shown || 0);
+      if (key !== o.key) { o.key = key; o.since = now; o.seen = 0; }
+      o.seen += 1;
+      // Cards arrive one by one, and a results column appears before its first card: the same picture twice, and an empty one for longer.
+      var settled = !o.was && p.state !== "loading" && o.seen >= 2 && (p.state !== "empty" || now - o.since >= SIDE_MS.hold);
+      var over = now - o.from >= o.limit;
+      if (settled && (!busy || over)) { pageSettled(o, p); return; } // busy: the turn that opened the search is still finishing
+      if (over) {
+        if (!o.was && p.rows && p.rows.length) { p.state = "ready"; p.more = true; pageSettled(o, p); return; }
+        stopOutcome();
+        sayOutcome(sideText().loading, sideText().againBtn, function () { if (sameSearch(o)) { clearOutcomeLine(); watchPage({ words: o.words, limit: SIDE_MS.inTab, was: "", tries: o.tries }); } else clearOutcomeLine(); });
+        return;
+      }
+      if (now - o.from >= SIDE_MS.say && !o.said) { o.said = true; sayOutcome(sideText().loading); }
+      outcomeTimer = later(lookAtPage, SIDE_MS.poll);
+    }
+    function pageSettled(o, p) {
+      var T = sideText();
+      stopOutcome(); clearOutcomeLine();
+      if (p.state === "empty" || p.state === "error") { // nothing on the page: a fixed line, no turn, and at most two more tries
+        sayOutcome(T[p.state], o.tries < 2 ? T.retryBtn : "", function () { retrySearch(o); });
+        noteOutcome(T[p.state]);
+        return;
+      }
+      if (panel.hidden) { outcome = o; o.held = true; noteOutcome(p.state === "ready" ? T.shows(p.shown) : T.ready); return; } // said when the student opens the chat
+      if (mayTell(false)) tellOutcome(o, p); else offerTell(o);
+    }
+    function crisisLast() { var last = hist[hist.length - 1]; return (guestCrisis && !guestAsked) || !!last && (last.cls === "crisis" || /14416|Tele-MANAS/i.test(last.text || "")); }
+    function mayTell(opened) {
+      return !busy && !dead && !waitTimer && !readOnlyChat && !panel.hidden && !doc.hidden && !input.value.trim() && !voiceActive() && (opened || !touched) &&
+        !crisisLast() && (!auth || (authValid && !!selectedThread && !pendingTurn));
+    }
+    // The one automatic turn: the fixed text, marked, with what the page shows. It never touches the box, and a failure leaves only the button.
+    async function tellOutcome(o, p) {
+      var chat = chatNow(), ok = false;
+      stopOutcome(); clearOutcomeLine();
+      try { ok = await submit(false, { text: OUTCOME_TURN_TEXT, silent: true, outcome: true, page: p }) === true; } catch (e) { ok = false; }
+      if (!ok && !destroyed && !dead && chat === chatNow() && sameSearch(o)) offerTell(o);
+    }
+    function offerTell(o) {
+      sayOutcome("", sideText().tellBtn, function () {
+        var p = sameSearch(o) ? pageNow() : null;
+        if (voiceActive()) return;
+        clearOutcomeLine();
+        if (!p) return;
+        if (p.state === "ready" || p.state === "unreadable") tellOutcome(o, p);
+        else watchPage({ words: o.words, limit: SIDE_MS.inTab, was: "", tries: o.tries });
+      });
+    }
+    // The chat was closed when the page settled (a phone, or the student closed it): opening it is asking.
+    function tellHeld() {
+      var o = outcome, p = o && sameSearch(o) ? pageNow() : null;
+      stopOutcome();
+      if (!p) return;
+      if (p.state !== "ready" && p.state !== "unreadable") watchPage({ words: o.words, limit: SIDE_MS.inTab, was: "", tries: o.tries });
+      else if (mayTell(true)) tellOutcome(o, p);
+      else offerTell(o);
+    }
+    // The site's own Retry when it shows one; otherwise the same search is loaded once more.
+    function retrySearch(o) {
+      if (o.tries >= 2 || !sameSearch(o)) return;
+      var own = searchRetry(doc), again = { words: o.words, limit: SIDE_MS.inTab, was: "", tries: o.tries + 1 }, path = herePath() + hereSearch();
+      clearOutcomeLine(); touched = false;
+      if (own) { again.was = pageLook(pageNow()); own.click(); watchPage(again); return; }
+      markMove(path, again.tries);
+      try { win.location.assign(pageOrigin + path); } catch (e) { unmarkMove(); sayOutcome(sideText().error); }
+    }
+    // The page the chat opened, after a full load. The mark is taken out first, whatever it holds, so it counts once and in this tab only.
+    var outcomeMark = null;
+    function takeOutcomeMark() {
+      var raw = tabRead(win, OUTCOME_KEY), n = null;
+      if (raw === null) return null;
+      tabRemove(win, OUTCOME_KEY);
+      try { n = raw.length <= 2000 ? JSON.parse(raw) : null; } catch (e) { n = null; }
+      if (!n || typeof n !== "object" || typeof n.t !== "number" || typeof n.path !== "string" || typeof n.chat !== "string" || !n.chat) return null;
+      var age = Date.now() - n.t;
+      if (!(age >= 0 && age < OUTCOME_MAX_MS) || herePath() !== "/search" || n.path.indexOf("/search?") !== 0 || wordsOf(n.path.slice(7)) !== wordsOf(hereSearch())) return null;
+      return { chat: n.chat, tries: n.n === 1 || n.n === 2 ? n.n : 0 };
+    }
+    function resumeOutcome() {
+      var m = outcomeMark;
+      outcomeMark = null;
+      if (m && !destroyed && !dead && m.chat === chatNow()) watchPage({ words: wordsOf(hereSearch()), limit: SIDE_MS.afterLoad, was: "", tries: m.tries });
+    }
+    function narrow() { return !page && !!nudge && vp().w > 0 && vp().w <= 480; }
+    // The note above the button follows the page while the chat stays closed; a note the student dismissed stays away.
+    function noteOutcome(line) { if (panel.hidden && nudge && openedNote && !nudge.hidden) showOpenedNote(line); }
+    function joinOutcome(answer) { var last = guestTurns[guestTurns.length - 1]; if (last) last.a = joinAnswer(last.a, answer); }
     // 6 Dec: programme cards from the site's OWN search API under a fresh site-search reply (read-only). Closed map: page origin -> API origin.
     var hostLeaving = false;
     // Built from host names (no URL literal in this file: a source rule forbids them); the map is still closed.
@@ -3052,7 +3452,7 @@
     function afterHostAction(h, bubbleEl, message, requestText, composerAction) {
       hostLeaving = false;
       runHostAction(h, bubbleEl, message, requestText, composerAction);
-      if (!hostLeaving) showProgrammeCards(h, bubbleEl, message);
+      if (!hostLeaving && !sideBySide) showProgrammeCards(h, bubbleEl, message); // 22 Dec: side by side the site's own page shows the results
     }
     // SS-2 (vidysea-69, 5 Dec): after the chat moved the page to /search, the line was drawn on the page that was left and lost. On the new page the
     // line is drawn again under the newest reply, from this page's own address (q holds only the closed-list label VC built). Plain words only.
@@ -3063,7 +3463,8 @@
       if (path !== "/search") return false;
       var q = "";
       try { q = String(new URLSearchParams(search).get("q") || "").trim(); } catch (e) { return false; }
-      if (!q || q.length > 120 || !/^[A-Za-z0-9 .&,'-]+$/.test(q)) return false;
+      // Side by side q holds the student's own words over the chat, in any script: any text without control characters, drawn as text only.
+      if (!q || (sideBySide ? q.length > 200 || !NO_CTL.test(q) : q.length > 120 || !/^[A-Za-z0-9 .&,'-]+$/.test(q))) return false;
       for (var i = hist.length - 1; i >= 0; i--) {
         var h = hist[i];
         if (h.cls === "me") return false; // the newest line is a question: no reply to put it under
@@ -3071,7 +3472,7 @@
           var line = (/[ऀ-ॿ]/.test(h.text || "") ? "साइट पर खोला: " : "Opened on the site: ") + q;
           h.node.appendChild(el(doc, "p", "uitext caption opened", line));
           // G4 (15 Dec): the cards were skipped when the reply moved the page; draw them here once, from this page's own search address.
-          if (pageOrigin) showProgrammeCards({ url: pageOrigin + "/search" + search }, h.node, h.text);
+          if (pageOrigin && !sideBySide) showProgrammeCards({ url: pageOrigin + "/search" + search }, h.node, h.text);
           return line; // SS-4: the same line is the note above the button on a narrow screen
         }
       }
@@ -3188,6 +3589,7 @@
     }
     function validId(id) { return typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id); }
     function clearHistory() {
+      stopOutcome(); clearOutcomeLine();
       removeLanding();
       clearEvidence();
       clearReportHint();
@@ -3675,7 +4077,7 @@
           !own(t,"liveRecord") && !own(t,"liveTable") &&
           t.status !== 'pending' && t.publicationState !== 'pending' && t.published !== false;
       }).sort(function (a,b) { return String(a.at).localeCompare(String(b.at)); }).slice(-200).forEach(function (t) {
-        if (t.role === 'user') add('me',t.text.slice(0,8000));
+        if (t.role === 'user') { if (t.text !== OUTCOME_TURN_TEXT) add('me',t.text.slice(0,8000)); } // the chat's own turn about the page is never drawn as the student's
         else showReply(normalizeReply({state:'ok',message:t.text,claims:t.claims,sources:t.sources,profileFactsUsed:t.profileFactsUsed,answerBasis:t.answerBasis}));
       });
       if (r.body.readOnlySite) showReadOnlyChat(r.body.readOnlySite, false);
@@ -3823,15 +4225,18 @@
       profileCheckedAt=profileNow();
       return true;
     }
-    async function submitAuthenticated(fromComposer,restoredRead) {
-      var text = input.value.trim();
-      if (!text || busy || dead || destroyed || readOnlyChat) return;
+    // o (22 Dec, side by side): {text, silent, outcome, page}, the chat's own turn about the page that just opened. It never reads or writes the
+    // box, draws no question, keeps no Retry, and answers true only when a reply was drawn; every failure is the caller's to show.
+    async function submitAuthenticated(fromComposer,restoredRead,o) {
+      var silent = !!(o && o.silent), text = silent ? o.text : input.value.trim(), answered = false;
+      if (!text || busy || dead || destroyed || readOnlyChat || (silent && !selectedThread)) return;
       if (text.length > MAX_TEXT) { add('err', TOO_LONG_TEXT); return; } // never sent, never cleared: the server would answer 400
       // Bind at Send, before a reply can arrive on a different panel or
       // account. Suggested questions from cards do not authorise a UI read.
       var submittedScope = fromComposer === true ? currentAssessmentPanel(text) || currentShortlistPanel(text) : null;
       // 30 Nov: with no open chat (the list failed to load, or the student needs a guardian's consent to see past chats) the first Send starts one;
       // before, this returned silently and Send looked dead. newThread keeps the draft on failure and says "Could not start a chat".
+      if (!silent) newQuestion();
       if (!selectedThread) {
         // `text` stays the message that was sent; anything typed while the chat was being created is a new draft and stays in the box
         await newThread();
@@ -3870,11 +4275,11 @@
         }
       }
       // The same intentional transport Retry keeps its id and bubble; changing text starts a new attempt.
-      if (!pendingTurn || pendingTurn.text !== text || pendingTurn.threadId !== selectedThread) {
+      if (!silent && (!pendingTurn || pendingTurn.text !== text || pendingTurn.threadId !== selectedThread)) {
         pendingTurn = {text:text,threadId:selectedThread,id:(root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : 'turn-' + Date.now() + '-' + Math.random().toString(36).slice(2))};
         add('me',text);
       }
-      var turn = pendingTurn;
+      var turn = silent ? {text:text,threadId:selectedThread,id:(root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : 'turn-' + Date.now() + '-' + Math.random().toString(36).slice(2))} : pendingTurn;
       resetJourney();
       // G3 (15 Dec): drop an earlier answer's stale hold BEFORE this turn notes its scope. clearEvidence bumps scopeVersion; done after,
       // it failed this turn's own account checks ("I couldn't verify this account") on the first ask after the shortlist or page changed.
@@ -3888,17 +4293,18 @@
       pendingEvidence = !turn.attempted ? submittedScope : null;
       turn.attempted = true;
       if (turn.freshOnRetry) { turn.id = (root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : 'turn-' + Date.now() + '-' + Math.random().toString(36).slice(2)); delete turn.freshOnRetry; }
-      if (input.value.trim() === text) { input.value = ''; updateCount(); } // not a draft typed while the chat was being created
+      if (!silent && input.value.trim() === text) { input.value = ''; updateCount(); } // not a draft typed while the chat was being created
       setBusy(true, LOOKING_TEXT);
       // D-177: the guest chat id goes with every signed-in turn until a reply says guestChatCarried (then it is removed).
       var turnBody = {text:text,clientTurnId:turn.id}, carryId = peekGuestChatId(win);
       if (carryId) turnBody.guestChatId = carryId;
+      addPage(turnBody, silent ? o : {page:pageNow()});
       var r = await resource('/threads/' + encodeURIComponent(selectedThread) + '/turns','POST',turnBody);
       if (signedPortal() && r.ok && r.body && r.body.state==="ok" && own(r.body,"liveRecord")) checkingPortal=true;
       if (checkingPortal && (r.status===401 || r.status===403 || r.status===404 ||
           (r.ok && r.body && r.body.state!=="escalated" && !await samePortalOwner()))) {
         if (r.ok && ownerBusy && !destroyed) { // the reply is held back (nothing unverified is shown); Retry replays the same turn
-          ownerBusy=false; clearEvidence(); restoreDraft(text); add('err',BUSY_TEXT); setBusy(false); return;
+          ownerBusy=false; clearEvidence(); if (!silent) { restoreDraft(text); add('err',BUSY_TEXT); } setBusy(false); return;
         }
         revokePortal(); if(!destroyed)setBusy(false); return;
       }
@@ -4001,13 +4407,15 @@
             evidence.recordKind="shortlist";
           if (evidence.recordKind) evidence.table=r.body.liveTable;
         }
-        var signedEl = showReply(signedReply,evidence); pendingTurn = null;
+        var signedEl = showReply(signedReply,evidence); answered = true; if (!silent) pendingTurn = null;
         // 5 Dec (Umesh, signed in: "search krna chaiyee frontend mai"): the same page action as a guest's, for this live reply only.
-        if ((signedReply.state === 'ok' || signedReply.state === 'no_sourced_answer') && signedReply.hostAction) {
+        if (!silent && (signedReply.state === 'ok' || signedReply.state === 'no_sourced_answer') && signedReply.hostAction) {
           var subjectAction = composerAction && r.body.state==="ok" && actionScope===scopeVersion && wantsSubjects(turn.text) &&
             signedReply.hostAction.url===subjectsPage.origin+"/subject-selection" && await refreshProfile() && await refreshThreads() && actionScope===scopeVersion;
           afterHostAction(signedReply.hostAction, signedEl, signedReply.message, turn.text, subjectAction);
         }
+      } else if (silent) {
+        clearEvidence();
       } else {
         clearEvidence();
         restoreDraft(text);
@@ -4064,11 +4472,13 @@
           !doc.querySelectorAll('[role="dialog"][aria-label="Learning Style report"]').length) request();
       pollProfileAfterTurn();
       if (destroyed) return;
-      setBusy(false); input.focus();
+      setBusy(false); if (!silent) input.focus();
+      return answered;
     }
     function destroy() {
       if (destroyed) return;
       clearEvidence();
+      stopOutcome();
       destroyed = true; ++threadEpoch; ++profileEpoch; forgetGuestChat();
       clearTimeout(portalTimer);
       if (direct) direct.tokens.clear();
@@ -4094,15 +4504,19 @@
     // immediately before a score target can establish which test it means.
     var liveScoreContext = false;
     var guestAsked = false; // 3 Dec review A: the visitor sent a question on this page (a late read-back is then dropped)
-    async function submit(fromComposer) {
-      if (auth) return submitAuthenticated(fromComposer);
-      var text = input.value.trim();
+    async function submit(fromComposer, o) { // o: the chat's own turn about the page (see submitAuthenticated)
+      if (auth) return submitAuthenticated(fromComposer, false, o);
+      var silent = !!(o && o.silent), text = silent ? o.text : input.value.trim();
       if (!text || busy || dead || waitTimer) return;
       if (text.length > MAX_TEXT) { add("err", TOO_LONG_TEXT); return; } // the API rejects over 4000 with a 400; keep the text in the box
-      if (hindiLetter.test(text)) guestHindi = true;
-      else if (latinLetter.test(text)) guestHindi = false;
-      add("me", text);
-      input.value = ""; updateCount();
+      if (!silent) {
+        if (hindiLetter.test(text)) guestHindi = true;
+        else if (latinLetter.test(text)) guestHindi = false;
+        newQuestion();
+        add("me", text);
+        input.value = ""; updateCount();
+      }
+      var shows = silent ? o : { page: pageNow() };
       setBusy(true, LOOKING_TEXT);
       status.textContent = "Waiting for a reply...";
       var r;
@@ -4111,17 +4525,17 @@
       var target = /^(?:(?:and |aur )?(?:(?:what|which|how many) (?:is )?(?:the )?)?(?:minimum |target |overall |min )?(?:scores?|bands?)(?: (?:(?:is|are) (?:enough|required|needed)|(?:do i|will i) need|should i (?:get|target|aim for)|to aim for|to target|required|needed))?|(?:kitn[aei] |minimum )?(?:score|bands?)(?: kitn[aei])? (?:chahiye|chahie|lagega|chahiye h(?:ai|ain))|(?:कितन[ेीा] |न्यूनतम )?(?:स्कोर|बैंड)(?: कितन[ेीा])? (?:चाहिए|ज़रूरी है|जरूरी है))[?!.।]*$/i.test(text.normalize("NFKC").replace(/\s+/g," "));
       var gap = target && !liveScoreContext && (guestAsked || guestTurns.length || hist.slice(0,-1).some(function (row) {return row.cls === "me";}));
       var context = target ? (liveScoreContext ? guestTurns.slice(-1) : []) : guestTurns.slice();
-      liveScoreContext = false;
-      guestAsked = true;
+      if (!silent) { liveScoreContext = false; guestAsked = true; }
       var leadEl = null;
-      try { r = await send(gap ? Object.assign({},cfg,{signinInvite:false}) : cfg, text, fetchImpl, ctl && ctl.signal, win.location && win.location.pathname, context, guestChatId(win), function (lead) { if (!leadEl) leadEl = addLead(lead); }); } finally { if (ctl) controllers.delete(ctl); removeLead(leadEl); if (!destroyed) setBusy(false); }
-      if (destroyed) return;
+      try { r = await send(gap ? Object.assign({},cfg,{signinInvite:false}) : cfg, text, fetchImpl, ctl && ctl.signal, win.location && win.location.pathname, context, guestChatId(win), function (lead) { if (!leadEl) leadEl = addLead(lead); }, shows); } finally { if (ctl) controllers.delete(ctl); removeLead(leadEl); if (!destroyed) setBusy(false); }
+      if (destroyed || (silent && r.kind !== "reply")) return false;
       if (r.kind === "reply") {
         var shownEl = showReply(r);
         // Unit 3: memory only (never localStorage or sessionStorage; gone on reload). An answered turn is kept; a crisis turn clears it.
         if (r.state === "escalated") { guestTurns = []; tabWrite(win, NO_RESTORE_KEY, "1"); }
         // PL-03 (vidyax R4, 1 Dec): a web answer (no_sourced_answer with linked web sources, shown as an answer) is context too.
         // F12 browser (Vidysea retest of 1017ecc5, 4 Dec): an answer from the model's own knowledge (no sources) is an answer too; the no-answer note never has that basis.
+        else if (silent) { if (r.state === "ok" && r.message) joinOutcome(r.message); } // the fixed text is never a context question; its answer belongs to the search turn
         else if (r.state === "ok" || (r.state === "no_sourced_answer" && !!r.message && (r.modelKnowledge || (r.sources || []).some(function (s) { return s && s.href && !s.page; })))) {
           guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: cut(r.message || "", CONTEXT_A_MAX) });
           guestTurns = guestTurns.slice(-CONTEXT_TURNS);
@@ -4131,6 +4545,7 @@
         // Two blind reviews: at most one unanswered turn is kept (the newest), so unanswered turns never push an answered list out of the window.
         else if (r.state === "no_sourced_answer") { guestTurns = guestTurns.filter(function (t) { return t.a !== ""; }); guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: "" }); guestTurns = guestTurns.slice(-CONTEXT_TURNS); }
         // 5 Dec: the page action runs once, for this live reply only (never for a reply drawn from history), after the context above is kept.
+        if (silent) return true;
         if ((r.state === "ok" || r.state === "no_sourced_answer") && r.hostAction) afterHostAction(r.hostAction, shownEl, r.message);
       }
       else if (r.kind === "unavailable") {
@@ -4268,6 +4683,7 @@
         w.appendChild(el(doc, "span", "", GREETING_BODY));
       }
       if (takeFocus) { if (!input.disabled) input.focus(); else close.focus(); }
+      if (outcome && outcome.held) tellHeld();
     }
     // pc-voice V3: the mic button. Added only when the add-on has loaded (voice.js) and the config allows voice; the text chat works either way.
     var voiceCtl = null, micBtn = null, liveLine = { user: null, assistant: null }, liveText = { user: "", assistant: "" }, lastBot = null, crisisLine = null, crisisHasMsg = false;
@@ -4491,7 +4907,11 @@
     // and the "Opened on the site" line shows as a note above the button; tapping the button or the note opens the chat. Needs the note element.
     var onSearch = false;
     try { onSearch = String((win.location || {}).pathname || "") === "/search"; } catch (e) { onSearch = false; }
-    var keepClosed = reopenSearch && onSearch && !page && !!nudge && vp().w > 0 && vp().w <= 480;
+    // 22 Dec: side by side that holds for every page an Open in the chat led to, not only the search. The account pages the chat checks after it
+    // opens them (assessments, shortlist, subjects, activity) still open the chat: their check needs the open window.
+    var keepClosed = narrow() && ((reopenSearch && onSearch) || (sideBySide && reopen && !activityArrival && (reopenSearch || reopenM[2] === "")));
+    if (sideBySide) outcomeMark = takeOutcomeMark();
+    function openedLine() { var line = reopenSearch && showOpenedHere(); return line || (keepClosed && !(reopenSearch && onSearch) ? sideText().openedPage : false); }
     function showOpenedNote(line) {
       if (destroyed || !panel.hidden) return;
       // Review (6 Dec): no note to show (no label, or the newest line is a question): open the chat as before, never leave nothing.
@@ -4509,7 +4929,8 @@
         if (!keepClosed) reveal(false);
         restoreGuest().then(function (n) {
           if (!destroyed && !n && !hist.length) { greeted = false; reveal(false); }
-          else if (n && reopenSearch) { var line = showOpenedHere(); if (keepClosed) showOpenedNote(line); }
+          else if (n && (reopenSearch || keepClosed)) { var line = openedLine(); if (keepClosed) showOpenedNote(line); }
+          resumeOutcome();
         }, function () { /* never thrown: restoreGuest catches */ });
       }
     }
@@ -4581,7 +5002,8 @@
             await refreshProfile() && await refreshThreads() && arrivalScope===scopeVersion) checkSubjectTab();
       }
       if (shown && reopenPortal) verifyPortal(portalPages.find(function (p) { return p.origin === pageOrigin; }));
-      if (shown && reopenSearch && !page) { var line = showOpenedHere(); if (keepClosed) showOpenedNote(line); } else if (keepClosed) reveal(false); // SS-2: after the newest turns are drawn (SS-1)
+      if (shown && (reopenSearch || keepClosed) && !page) { var line = openedLine(); if (keepClosed) showOpenedNote(line); } else if (keepClosed) reveal(false); // SS-2: after the newest turns are drawn (SS-1)
+      if (shown) resumeOutcome();
       return shown;
     })();
     // R37-12: a signed-in chat loads its thread first (which empties the box); the carried text goes back after that, into an empty box only.
@@ -4595,7 +5017,7 @@
     return {
       host: host, open: open, close: shut, attachVoice: attachVoice, setMode: setMode, voiceFailed: voiceFailed,
       ready: ready, destroy: destroy, refreshProfile: refreshProfile, refreshThreads: refreshThreads, selectThread: selectThread, newThread: newThread,
-      mode: function () { return mode; },
+      mode: function () { return mode; }, pageInUse: pageInUse,
       history: function () { return hist.map(function (h) { return { kind: h.cls, text: h.text }; }); }
     };
   }
@@ -4638,6 +5060,7 @@
   var api = {
     VERSION: VERSION, HELP: HELP, FOOTER: FOOTER, UNAVAILABLE_TEXT: UNAVAILABLE_TEXT, VOICE_RENDERED: VOICE_RENDERED,
     MIN_W: MIN_W, MIN_H: MIN_H, THEME: THEME, clampRect: clampRect, popoutUrl: popoutUrl,
+    SITE_SEARCH_PATH_RE: SITE_SEARCH_PATH_RE, OUTCOME_TURN_TEXT: OUTCOME_TURN_TEXT, PAGE_STATE_MAX_CHARS: PAGE_STATE_MAX_CHARS, readPageSnapshot: readPageSnapshot,
     parseConfig: parseConfig, buildRequest: buildRequest, parseRetryAfter: parseRetryAfter, sanitizeUrl: sanitizeUrl,
     GUEST_CHAT_KEY: GUEST_CHAT_KEY, guestChatId: guestChatId, peekGuestChatId: peekGuestChatId, dropGuestChatId: dropGuestChatId,
     normalizeReply: normalizeReply, send: send, contrastText: contrastText, mount: mount, init: init,

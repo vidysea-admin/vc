@@ -84,6 +84,7 @@ function page(o) {
     return resp(200, Object.assign({ state: o.state, message: o.message, claims: [], sources: o.sources || [], ui: o.ui }, o.hostAction ? { hostAction: o.hostAction } : {}));
   };
   const base = { ok: true, errors: [], title: "Career Counsellor", color: "#1f5fbf", voice: false, warnings: [], theme: "light", layout: "float" };
+  if (o.sideBySide === false) base.sideBySide = false;
   const cfg = o.signed
     ? Object.assign(base, { mode: "token", key: "", turnUrl: "", tokenUrl: "/student/vc-token", apiBase: "https://vc.example.org", voiceProxy: "", site: "" })
     : Object.assign(base, { mode: "key", key: "vck_pub_acme_SECRETSECRETSECRET", turnUrl: "https://vc.example.org/v1/public/chat/turns", site: "acme" });
@@ -246,7 +247,8 @@ test("C1 widget: ConfirmCard act: nothing runs before the press, a tick box gate
 
 const ticks = (q) => q.log.findAll((n) => n.tagName === "INPUT");
 async function programmePress(o) {
-  const q = page(Object.assign({ signed: true, search: "?vc_save=1", hostAction: { type: "open", url: DE_URL, label: "Bachelor engineering programmes in Germany" } }, o || {}));
+  // 22 Dec: the chat draws its own programme cards only with side by side off; there the site's page shows the results.
+  const q = page(Object.assign({ signed: true, sideBySide: false, search: "?vc_save=1", hostAction: { type: "open", url: DE_URL, label: "Bachelor engineering programmes in Germany" } }, o || {}));
   await q.ask("i want btech from germany");
   return q;
 }

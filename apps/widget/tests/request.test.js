@@ -677,3 +677,23 @@ test("D-177 guest chat id: storage or crypto that is missing or throws means not
   assert.equal(W.peekGuestChatId(t2.win), undefined, "a stored value that is not a well-formed id is ignored");
   assert.match(W.guestChatId(t2.win), /^[A-Za-z0-9_-]{22,64}$/, "and replaced by a fresh one");
 });
+
+// 22 Dec 2026 (side by side): what the open page shows goes with a guest question on the two test sites; every other request stays exactly as it was.
+test("side by side: buildRequest adds page and outcome only when given, and never a page that is null or too large", () => {
+  const page = { v: 1, at: "search", state: "ready", q: "btech in germany", shown: 1, rows: [{ name: "Test University", city: "Berlin, Germany" }] };
+  const body = (cfg, extra) => JSON.parse(W.buildRequest(cfg, "hi", undefined, undefined, undefined, extra).init.body);
+  for (const cfg of [keyCfg(), proxyCfg()]) {
+    assert.deepEqual(body(cfg, { page }), { text: "hi", page });
+    assert.deepEqual(body(cfg, { page, outcome: true }), { text: "hi", page, outcome: true });
+    for (const none of [undefined, {}, { page: null }, { page: Object.assign({}, page, { q: "x".repeat(4000) }) }]) assert.deepEqual(body(cfg, none), { text: "hi" });
+    assert.equal(W.buildRequest(cfg, "hi").init.body, '{"text":"hi"}');
+  }
+});
+
+test("side by side: send passes the page on, and the page travels in the body only", async () => {
+  const f = fakeFetch(resp(200, okBody));
+  const page = { v: 1, at: "other", state: "unreadable" };
+  await W.send(keyCfg(), "which course?", f, null, undefined, undefined, undefined, undefined, { page });
+  assert.deepEqual(JSON.parse(f.calls[0].init.body), { text: "which course?", page });
+  assert.ok(!f.calls[0].url.includes("page=") && !JSON.stringify(f.calls[0].init.headers).includes("unreadable"));
+});

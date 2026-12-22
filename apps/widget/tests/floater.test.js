@@ -121,8 +121,9 @@ function setup(cfgOver, opts) {
   if (opts.origin) win.location = { origin: opts.origin }; // 1 Dec: the host page origin (page buttons, same-site pop-out)
   if (opts.location) win.location = opts.location; // 5 Dec: a full fake location (origin, pathname, assign) for the site search
   if (opts.history) win.history = opts.history;
+  if (opts.dress) opts.dress(doc, win); // 22 Dec: the page around the chat, in place before the chat starts
   const fetchImpl = opts.fetch || (async () => okReply("Hello from VC."));
-  const h = W.mount(KEY_CFG(cfgOver), doc, fetchImpl, { win: win, now: opts.now, profilePollMs: opts.profilePollMs, listRetryMs: opts.listRetryMs, freshMs: opts.freshMs === undefined ? 0 : opts.freshMs, nudgeMs: opts.nudgeMs || [0, 0] });
+  const h = W.mount(KEY_CFG(cfgOver), doc, fetchImpl, { win: win, now: opts.now, profilePollMs: opts.profilePollMs, listRetryMs: opts.listRetryMs, freshMs: opts.freshMs === undefined ? 0 : opts.freshMs, nudgeMs: opts.nudgeMs || [0, 0], sideMs: opts.sideMs });
   const shadow = h.host.shadowRoot;
   const q = {
     h, doc, win, shadow,
@@ -5850,7 +5851,8 @@ test("SS-2: no line for a plain reopen (an Open link), a page other than /search
   for (const [marker, path, search] of [["", "/search", DE_SEARCH], ["s", "/course/1", DE_SEARCH], ["s", "/search", "?q=%3Cimg%20src%3Dx%3E"], ["s", "/search", ""], ["s", "/search", "?q=" + "a".repeat(121)]]) {
     const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()) + marker);
     const page = sitePage(path); page.loc.search = search;
-    const q = siteSetup(page, async (url) => (url.endsWith("/history") ? resp(200, { turns: [{ q: "hi", a: "Hello.", state: "ok" }] }) : okReply("x")), tab);
+    // 22 Dec: the closed-list word rule is the rule with side by side off; the new rule (any plain text) has its own test below.
+    const q = siteSetup(page, async (url) => (url.endsWith("/history") ? resp(200, { turns: [{ q: "hi", a: "Hello.", state: "ok" }] }) : okReply("x")), tab, { sideBySide: false });
     await tick(20);
     assert.equal(q.panel.hidden, false, marker + path + search);
     assert.doesNotMatch(q.log.textContent, /Opened on the site|साइट पर खोला/, marker + path + search);
@@ -5868,7 +5870,7 @@ test("G4: landing on the search the chat opened draws the programme cards once u
     const q = siteSetup(page, async (url, init) => {
       if (String(url).indexOf("/api/v1/exploration/college_results_v2") >= 0) { calls.push(JSON.parse(init.body)); return resp(200, { success: true, data: { universities: [uni], total: 7 } }); }
       return url.endsWith("/history") ? resp(200, { turns: [{ q: "i want btech from germany", a: "Germany has many public universities.", state: "ok" }] }) : okReply("x");
-    }, tab);
+    }, tab, { sideBySide: false }); // 22 Dec: the chat's own cards are drawn only with side by side off
     await tick(40);
     const cards = q.log.findAll((n) => hasCls(n, "prog"));
     if (marker === "s") {
@@ -5937,7 +5939,8 @@ test("SS-4: a Hindi answer gets the Hindi note; a plain reopen, another page, or
   for (const [vw, marker, path] of [[375, "", "/search"], [375, "s", "/course/1"], [1280, "s", "/search"]]) {
     const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()) + marker);
     const page = sitePage(path); page.loc.search = DE_SEARCH;
-    const q = setup({}, { vw, fetch: async (url) => (url.endsWith("/history") ? resp(200, { turns: [{ q: "hi", a: "Hello.", state: "ok" }] }) : okReply("x")), location: page.loc, history: page.hist, sessionStorage: tab.storage });
+    // 22 Dec: with side by side on, a phone keeps the chat closed after every page the chat opened (its own test below).
+    const q = setup({ sideBySide: false }, { vw, fetch: async (url) => (url.endsWith("/history") ? resp(200, { turns: [{ q: "hi", a: "Hello.", state: "ok" }] }) : okReply("x")), location: page.loc, history: page.hist, sessionStorage: tab.storage });
     q.doc.querySelectorAll = () => page.fields;
     await tick(20);
     assert.equal(q.panel.hidden, false, `${vw} ${marker} ${path}`);
@@ -6906,4 +6909,269 @@ test('R37-12 remount: nothing is carried after a guest crisis reply, or in the p
   const p=W.mount(KEY_CFG({layout:'page'}),makeDoc(),async()=>okReply('x'),{win,now,nudgeMs:[0,0]});
   TA(p).value='page draft';p.destroy();
   assert.equal(win.__vcWidgetCarry,null,'page layout: nothing is left on the window');
+});
+
+// ---- 22 Dec 2026 (side by side): the chat opens the site's own search, waits for the page, and one turn says what the page shows ----
+const { searchPage: livePage, attachPage: putPage, pageNode: pn } = require("./stub-server.js");
+const OUTCOME = W.OUTCOME_TURN_TEXT, PL_SITE = "https://preprodpathlynks.vidysea.com";
+const FAST = { poll: 4, inTab: 160, afterLoad: 240, say: 60, hold: 24, notMoved: 5000 };
+const uniCard = (n) => ({ name: "University " + n, city: "City " + n + ", Germany", rank: String(100 + n) + " (2024)" });
+const cardsPage = (n, over) => livePage(Object.assign({ cards: Array.from({ length: n }, (_, i) => uniCard(i + 1)) }, over || {}));
+const searchUrl = (tail) => SITE + "/search?q=" + tail;
+/** One tab: a location that really changes on pushState, a page that can be swapped, trusted events, and every call kept. o.auth: signed in. */
+function sideTab(o) {
+  o = Object.assign({ path: "/", search: "", page: () => pn("main", {}), origin: SITE, act: DE_ACT, reply: "Opening the university search." }, o || {});
+  const w = { o, page: o.page, turns: [], calls: [], loads: [] };
+  w.loc = { origin: o.origin, pathname: o.path, search: o.search, assigned: w.loads, assign(u) { w.loads.push(u); } };
+  w.hist = { pushed: [], pushState(s, t, u) { this.pushed.push([s, u]); if (o.stuck) return; const i = u.indexOf("?"); w.loc.pathname = u.slice(0, i); w.loc.search = u.slice(i); if (w.moved) w.moved(); } };
+  w.tab = o.tab || tabSession(o.auth ? undefined : REOPEN_ID);
+  const turn = async (init) => {
+    const body = JSON.parse(init.body); w.turns.push(body);
+    if (o.turn) { const r = await o.turn(body, w); if (r) return r; }
+    return body.outcome ? okReply("The page shows 3 universities: University 1, University 2 and University 3.") : actReply(o.act, { message: o.reply });
+  };
+  const guest = async (url, init) => {
+    w.calls.push(String(url));
+    if (String(url).endsWith("/history")) return resp(200, { turns: o.guestLog || [{ q: "i want btech from germany", a: "Opening the university search.", state: "ok" }] });
+    if (String(url).endsWith("/chat/turns")) return turn(init);
+    return resp(404, {});
+  };
+  const signed = authFetch((url, init) => { w.calls.push(String(url)); return url.endsWith("/turns") ? turn(init) : o.fetch ? o.fetch(url, init) : null; });
+  w.q = setup(Object.assign(o.auth ? AUTH_CFG() : {}, o.cfg || {}), { vw: o.vw, vh: o.vh, fetch: o.auth ? signed : guest, location: w.loc, history: w.hist, sessionStorage: w.tab.storage, sideMs: Object.assign({}, FAST, o.sideMs), nudgeMs: o.nudgeMs,
+    dress(doc, win) {
+      putPage(doc, () => w.page());
+      doc.handlers = {}; doc.hidden = !!o.hiddenTab;
+      doc.addEventListener = (t, fn) => { (doc.handlers[t] = doc.handlers[t] || []).push(fn); };
+      doc.removeEventListener = (t, fn) => { doc.handlers[t] = (doc.handlers[t] || []).filter((f) => f !== fn); };
+      if (o.dress) o.dress(doc, win);
+    } });
+  w.student = (type, target) => (w.q.doc.handlers[type] || []).slice().forEach((f) => f({ type, isTrusted: true, target: target || pn("div", {}) }));
+  w.outcomes = () => w.turns.filter((t) => t.outcome);
+  w.button = (label) => w.q.log.find((n) => n.tagName === "BUTTON" && n.textContent === label);
+  w.until = async (fn, ms) => { const end = Date.now() + (ms || 600); while (Date.now() < end && !fn()) await tick(4); return fn(); };
+  return w;
+}
+async function askSide(w, text) { await w.q.h.ready; w.q.h.open(); await tick(5); await sendText(w.q, text || "btech from germany under 20 lakh"); await tick(10); }
+
+test("side by side: on /search the address alone changes, the page's own search runs, and one marked turn tells what the page shows", async () => {
+  const w = sideTab({ path: "/search", search: "?q=old", page: () => cardsPage(5) });
+  w.moved = () => { setTimeout(() => { w.page = () => livePage({ loading: true }); }, 12); setTimeout(() => { w.page = () => cardsPage(3); }, 40); }; // seen live: the OLD cards stay for a moment
+  await askSide(w);
+  assert.deepEqual(w.hist.pushed, [[{}, DE_URL.slice(SITE.length)]]); assert.deepEqual(w.loads, [], "no reload");
+  assert.ok(await w.until(() => w.outcomes().length)); await tick(60);
+  assert.equal(w.outcomes().length, 1, "exactly one");
+  const [asked, told] = w.turns;
+  assert.equal(asked.page.q, "old", "a question carries what the student sees"); assert.equal(asked.outcome, undefined);
+  assert.equal(told.text === undefined ? told.message : told.text, OUTCOME); assert.equal(told.outcome, true);
+  assert.equal(told.page.state, "ready"); assert.equal(told.page.shown, 3, "never the old five"); assert.equal(told.page.rows.length, 3);
+  assert.match(w.q.log.textContent, /The page shows 3 universities/); assert.doesNotMatch(w.q.log.textContent, /Read the page that just opened/, "the fixed text is not drawn");
+  assert.deepEqual(w.calls.filter((u) => /exploration/.test(u)), [], "no search of the chat's own");
+  w.q.h.destroy();
+});
+test("side by side: the student's other filters stay and are named; a new country drops the state and the city; the same country keeps them", async () => {
+  for (const [before, want, kept, not] of [
+    ["?q=old&countries=Canada&state=Ontario&city=Toronto&budget_max=20&degree_level=Bachelor&page=3", { countries: "Germany", budget_max: "20" }, /Kept your other filters: .*20/, ["state", "city", "page", "degree_level"]],
+    ["?q=old&countries=Germany&state=Bavaria&ownership=Public%7CPrivate", { countries: "Germany", state: "Bavaria", ownership: "Public|Private" }, /Kept your other filters: /, []],
+    ["?q=old&countries=Canada", { countries: "Germany" }, null, ["state"]],
+  ]) {
+    const w = sideTab({ path: "/search", search: before, page: () => livePage({ loading: true }) });
+    await askSide(w);
+    const got = new URLSearchParams(w.loc.search);
+    assert.equal(got.get("q"), "Bachelor engineering programmes in Germany", before);
+    for (const k of Object.keys(want)) assert.equal(got.get(k), want[k], before + " " + k);
+    for (const k of not) assert.equal(got.has(k), false, before + " " + k);
+    if (kept) assert.match(w.q.log.textContent, kept); else assert.doesNotMatch(w.q.log.textContent, /Kept your other/);
+    w.q.h.destroy();
+  }
+});
+test("side by side: from another page the search loads in this tab; work on the page, a draft in the chat or a page change gives a button that makes the same move", async () => {
+  const free = sideTab(); await askSide(free);
+  assert.deepEqual(free.loads, [DE_URL]); assert.ok(!free.button("Open the search"));
+  assert.deepEqual(Object.keys(JSON.parse(free.tab.store.get("vc-outcome"))).sort(), ["chat", "n", "path", "t"], "the note names the chat and the search, nothing the student wrote");
+  free.q.h.destroy();
+  const clicked = sideTab(); await clicked.q.h.ready; clicked.q.h.open(); clicked.student("click"); clicked.student("keydown"); await sendText(clicked.q, "btech in germany"); await tick(10);
+  assert.deepEqual(clicked.loads, [DE_URL], "looking around is not work in progress"); clicked.q.h.destroy();
+  for (const [name, o, before] of [
+    ["text in a field of the page", { page: () => pn("main", {}, pn("input", { type: "text", value: "my notes" })) }],
+    ["something typed on this page", {}, (w) => w.student("input")],
+    ["something chosen on this page", {}, (w) => w.student("change")],
+  ]) {
+    const w = sideTab(o); await w.q.h.ready; w.q.h.open(); if (before) before(w);
+    await sendText(w.q, "btech in germany"); await tick(10);
+    assert.deepEqual(w.loads, [], name);
+    const b = w.button("Open the search"); assert.ok(b, name);
+    b.fire("click"); assert.deepEqual(w.loads, [DE_URL], name + ": the student's own press moves"); assert.ok(!w.button("Open the search"), name);
+    w.q.h.destroy();
+  }
+  // the reply lands while the student types the next message, or after the site changed the page
+  for (const during of [(w) => { w.q.input.value = "and one more thing"; }, (w) => { w.loc.pathname = "/scholarships"; }]) {
+    const w = sideTab({ turn: async (b, t) => { during(t); return null; } }); await askSide(w);
+    assert.deepEqual(w.loads, []); assert.ok(w.button("Open the search")); w.q.h.destroy();
+  }
+  // a page change that is slow to come: the next question takes the note of the first search away
+  const slow = sideTab({ turn: (b, t) => (t.turns.length > 1 ? okReply("Yes, in winter.") : null) }); await askSide(slow); assert.equal(slow.tab.store.has("vc-outcome"), true);
+  await sendText(slow.q, "is it cold there?"); await tick(10); assert.equal(slow.tab.store.has("vc-outcome"), false); slow.q.h.destroy();
+  // typed on one page, then moved on by the site itself: the new page holds nothing
+  const moved = sideTab(); await moved.q.h.ready; moved.q.h.open(); moved.student("input"); moved.loc.pathname = "/courses"; await sendText(moved.q, "btech in germany"); await tick(10);
+  assert.deepEqual(moved.loads, [DE_URL]); moved.q.h.destroy();
+});
+test("side by side: an address the shared rule does not know opens nothing", async () => {
+  for (const url of [SITE + "/search?q=a&countries=Germany&x=1", SITE + "/search?q=a#b", SITE + "/search?countries=Germany", SITE + "/search?q=%3Cb%3E&degree_level=Bachelor&countries=Germany", "https://dev-new.vidysea.com.evil.example/search?q=a", PL_SITE + "/search?q=a"]) {
+    const w = sideTab({ act: { type: "open", url, label: "Search" } }); await askSide(w);
+    assert.deepEqual(w.loads, [], url); assert.deepEqual(w.hist.pushed, [], url); w.q.h.destroy();
+  }
+});
+test("side by side: a page that does not move is said, with the button and no count", async () => {
+  for (const o of [{}, { path: "/search", search: "?q=old", stuck: true, page: () => cardsPage(4) }]) {
+    const w = sideTab(Object.assign({ sideMs: { notMoved: 24 } }, o)); await askSide(w); await tick(50);
+    assert.match(w.q.log.textContent, /The search has not opened yet\. Press the button to open it\./);
+    assert.doesNotMatch(w.q.log.textContent, /Opened on the site/, "what did not open is not called open");
+    assert.ok(w.button("Open the search")); assert.equal(w.outcomes().length, 0);
+    w.q.h.destroy();
+  }
+});
+const outcomeNote = (over) => JSON.stringify(Object.assign({ t: Date.now(), path: "/search" + DE_SEARCH, chat: REOPEN_ID, n: 0 }, over || {}));
+/** The page the chat opened, after a full load. */
+function landed(o) {
+  o = o || {};
+  const tab = o.tab || tabSession(o.auth ? undefined : REOPEN_ID);
+  tab.store.set("vc-reopen", String(Date.now()) + "s");
+  if (o.note !== null) tab.store.set("vc-outcome", o.note || outcomeNote(o.auth ? { chat: "owned-1" } : {}));
+  return sideTab(Object.assign({ path: "/search", search: DE_SEARCH, page: () => cardsPage(3) }, o, { tab }));
+}
+test("side by side: after a full load the outcome is told exactly once, guest and signed in, and never in a second tab or on a second load", async () => {
+  for (const auth of [false, true]) {
+    let shown = false;
+    const w = landed({ auth, page: () => (shown ? cardsPage(3) : livePage({ loading: true })) });
+    await w.q.h.ready; await tick(40); assert.equal(w.outcomes().length, 0, "not while the page loads"); assert.equal(w.tab.store.has("vc-outcome"), false, "taken out first");
+    shown = true;
+    assert.ok(await w.until(() => w.outcomes().length), "auth " + auth); await tick(60);
+    assert.equal(w.outcomes().length, 1); assert.equal(w.outcomes()[0].page.shown, 3);
+    if (auth) { assert.equal(w.outcomes()[0].text, OUTCOME); assert.ok(w.outcomes()[0].clientTurnId); }
+    assert.match(w.q.log.textContent, /The page shows 3 universities/); assert.doesNotMatch(w.q.log.textContent, /Read the page that just opened/);
+    w.q.h.destroy();
+    const again = sideTab({ auth, path: "/search", search: DE_SEARCH, page: () => cardsPage(3), tab: w.tab }); await again.q.h.ready; again.q.h.open(); await tick(80);
+    assert.equal(again.outcomes().length, 0, "a reload of the same page tells nothing again"); again.q.h.destroy();
+    const other = sideTab({ auth, path: "/search", search: DE_SEARCH, page: () => cardsPage(3) }); await other.q.h.ready; other.q.h.open(); await tick(80);
+    assert.equal(other.outcomes().length, 0, "another tab has no note"); other.q.h.destroy();
+  }
+});
+test("side by side: a note that is old, of another chat, of another search or malformed tells nothing", async () => {
+  for (const note of [outcomeNote({ t: Date.now() - 130000 }), outcomeNote({ t: Date.now() + 60000 }), outcomeNote({ chat: "Zzzzefghij0123456789_-xy" }), outcomeNote({ path: "/search?q=other" }), outcomeNote({ path: "/course/1" }), "{", "null", "[]", '"x"', outcomeNote({ chat: "" })]) {
+    const w = landed({ note }); await tick(80);
+    assert.equal(w.outcomes().length, 0, note); assert.equal(w.tab.store.has("vc-outcome"), false, note); w.q.h.destroy();
+  }
+});
+test("side by side: no turn by itself under a voice call, a draft, a hidden tab, a page the student went on with, or after a crisis line; the button asks instead", async () => {
+  const label = "Tell me what the site found", crisis = [{ q: "x", a: "If you are in crisis, call Tele-MANAS on 14416.", state: "escalated" }];
+  for (const [name, o, before, asks] of [
+    ["draft", {}, (w) => { w.q.input.value = "half a question"; }, true],
+    ["hidden tab", { hiddenTab: true }, null, true],
+    ["the student went on", {}, (w) => w.student("click"), true],
+    ["voice", { cfg: { voice: true } }, (w) => w.q.h.attachVoice({ create() { return { state: () => "live", start() {}, stop() {} }; } }), true],
+    ["crisis line drawn", { guestLog: [{ q: "x", a: "If you are in crisis, call Tele-MANAS on 14416.", state: "ok" }] }, null, true],
+    ["crisis turn last in the guest log", { guestLog: crisis }, null, true],
+  ]) {
+    let shown = false;
+    const w = landed(Object.assign({ page: () => (shown ? cardsPage(3) : livePage({ loading: true })) }, o));
+    await tick(15); if (before) before(w); shown = true; await tick(90);
+    assert.equal(w.outcomes().length, 0, name);
+    if (asks) assert.ok(w.button(label), name + ": the button");
+    if (name === "the student went on") { w.button(label).fire("click"); await tick(20); assert.equal(w.outcomes().length, 1, "the press asks"); }
+    if (name === "draft") assert.equal(w.q.input.value, "half a question");
+    w.q.h.destroy();
+  }
+});
+test("side by side: a slow page is said after a while; at the limit there is a Check again button and no turn; cards that are there are used, marked as not all", async () => {
+  const w = landed({ page: () => livePage({ loading: true }) });
+  assert.ok(await w.until(() => /The site is still searching\. I'll tell you/.test(w.q.log.textContent))); assert.ok(!w.button("Check again"));
+  assert.ok(await w.until(() => w.button("Check again"))); assert.equal(w.outcomes().length, 0);
+  await tick(60); assert.equal(w.outcomes().length, 0, "no repeat by itself");
+  w.page = () => cardsPage(2); w.button("Check again").fire("click");
+  assert.ok(await w.until(() => w.outcomes().length)); assert.equal(w.outcomes()[0].page.shown, 2); w.q.h.destroy();
+  const s = landed({ page: () => cardsPage(2, { spin: true }) }); // cards came, the page still turns
+  assert.ok(await s.until(() => s.outcomes().length)); assert.equal(s.outcomes()[0].page.state, "ready"); assert.equal(s.outcomes()[0].page.more, true); s.q.h.destroy();
+});
+test("side by side: a 429, a server error and no network leave the chat box untouched and show only the button, on both routes", async () => {
+  for (const auth of [false, true]) for (const [name, fail] of [["429", () => resp(429, { code: "rate_limited" }, { "retry-after": "30" })], ["500", () => resp(500, {})], ["network", () => { throw new Error("offline"); }]]) {
+    let broken = true;
+    const w = landed({ auth, turn: (b) => (b.outcome && broken ? fail() : null) });
+    assert.ok(await w.until(() => w.button("Tell me what the site found")), auth + " " + name); await tick(20);
+    assert.equal(w.outcomes().length, 1, "no repeat by itself"); assert.equal(w.q.input.value, "", auth + " " + name);
+    assert.doesNotMatch(w.q.log.textContent, /Read the page that just opened|too fast|Could not reach|Something went wrong/, auth + " " + name);
+    assert.equal(w.q.input.disabled, false, "the student can type");
+    broken = false; w.button("Tell me what the site found").fire("click"); assert.ok(await w.until(() => w.outcomes().length === 2));
+    assert.ok(await w.until(() => /The page shows 3 universities/.test(w.q.log.textContent))); assert.ok(!w.button("Tell me what the site found")); w.q.h.destroy();
+  }
+});
+test("side by side: nothing found and a failed page are fixed lines with no turn; Retry presses the site's own button, or loads the search again, at most twice", async () => {
+  const errorPage = livePage({ error: true }), own = errorPage.querySelector("[data-retry]");
+  const w = landed({ page: () => errorPage, sideMs: { inTab: 900, afterLoad: 900 } });
+  const searchesAgain = async () => { let seen = 0; w.page = () => { seen++; return livePage({ loading: true }); }; assert.ok(await w.until(() => seen > 0, 900)); w.page = () => errorPage; }; // until the watch has seen it
+  for (let i = 1; i <= 2; i++) {
+    assert.ok(await w.until(() => w.button("Retry")), "try " + i); assert.match(w.q.log.textContent, /The search page could not load\. Please try again\./);
+    w.button("Retry").fire("click"); assert.equal(own.clicks, i);
+    if (i === 1) await searchesAgain();
+  }
+  await searchesAgain();
+  assert.ok(await w.until(() => /could not load/.test(w.q.log.textContent))); await tick(30);
+  assert.ok(!w.button("Retry"), "two tries are enough"); assert.equal(own.clicks, 2); assert.equal(w.outcomes().length, 0); assert.deepEqual(w.loads, []); w.q.h.destroy();
+  const e = landed({ page: () => livePage({ noResults: "btech" }) });
+  assert.ok(await e.until(() => e.button("Retry"))); assert.match(e.q.log.textContent, /The site found nothing for this search\./); assert.equal(e.outcomes().length, 0);
+  e.button("Retry").fire("click"); assert.deepEqual(e.loads, [SITE + "/search" + DE_SEARCH]);
+  assert.equal(JSON.parse(e.tab.store.get("vc-outcome")).n, 1, "the next page knows it is a second try"); e.q.h.destroy();
+  const last = landed({ page: () => livePage({ noResults: "btech" }), note: outcomeNote({ n: 2 }) });
+  assert.ok(await last.until(() => /found nothing/.test(last.q.log.textContent))); assert.ok(!last.button("Retry")); last.q.h.destroy();
+});
+test("side by side: a new message, another page or closing the site's search stops the watch", async () => {
+  for (const stop of [async (w) => { w.o.act = undefined; await sendText(w.q, "is it cold there?"); }, async (w) => { w.loc.pathname = "/course/1"; w.loc.search = ""; }, async (w) => { w.loc.search = "?q=my+own+search"; }, async (w) => { w.q.h.destroy(); }]) {
+    let shown = false;
+    const w = landed({ page: () => (shown ? cardsPage(3) : livePage({ loading: true })), turn: (b) => (b.outcome ? null : okReply("Yes, in winter.")) });
+    await tick(15); await stop(w); shown = true; await tick(90);
+    assert.equal(w.outcomes().length, 0, String(stop)); w.q.h.destroy();
+  }
+});
+test("side by side: the fixed text is never shown again: not in a stored thread, not in the guest log, and its answer joins the search turn a follow-up is read with", async () => {
+  const s = sideTab({ auth: true, fetch: (url) => (url.endsWith("/threads/owned-1") ? resp(200, { threadId: "owned-1", turns: [
+    { turnId: "a", role: "user", text: "btech in germany", at: "2026-10-27T10:00:00Z" }, { turnId: "b", role: "assistant", text: "Opening the university search.", at: "2026-10-27T10:00:01Z" },
+    { turnId: "c", role: "user", text: OUTCOME, at: "2026-10-27T10:00:02Z" }, { turnId: "d", role: "assistant", text: "The page shows 8 universities.", at: "2026-10-27T10:00:03Z" }] }) : null) });
+  await s.q.h.ready; s.q.h.open(); await tick(10);
+  assert.match(s.q.log.textContent, /btech in germany[\s\S]*Opening the university search[\s\S]*The page shows 8 universities/); assert.doesNotMatch(s.q.log.textContent, /Read the page that just opened/); s.q.h.destroy();
+  const g = landed({ note: null, act: undefined, turn: () => okReply("Heidelberg."), guestLog: [{ q: "btech in germany", a: "Opening the university search.", state: "ok" }, { q: OUTCOME, a: "The page shows 8 universities.", state: "ok" }] });
+  await tick(20); assert.doesNotMatch(g.q.log.textContent, /Read the page that just opened/); assert.match(g.q.log.textContent, /The page shows 8 universities/);
+  await sendText(g.q, "which is the oldest?"); await tick(10);
+  const ctx = JSON.stringify(g.turns[0]); assert.doesNotMatch(ctx, /Read the page that just opened/); assert.match(ctx, /Opening the university search\.\s*(?:\\n)?\s*The page shows 8 universities/); g.q.h.destroy();
+  // live, in one window
+  const l = landed({ turn: (b) => (b.outcome ? null : okReply("The second one.")) }); assert.ok(await l.until(() => /The page shows 3 universities/.test(l.q.log.textContent)));
+  await sendText(l.q, "which is the oldest?"); await tick(10);
+  const sent = JSON.stringify(l.turns.at(-1)); assert.doesNotMatch(sent, /Read the page that just opened/); assert.match(sent, /The page shows 3 universities/); l.q.h.destroy();
+});
+test("side by side, phone: the chat stays closed over the page it opened; the note says what opened, then what the page shows; the turn waits for the tap", async () => {
+  let shown = false;
+  const w = landed({ vw: 390, vh: 800, nudgeMs: [100000, 100000], page: () => (shown ? cardsPage(8) : livePage({ loading: true })) });
+  await tick(20); const note = () => w.q.shadow.find((n) => n.tagName === "BUTTON" && /Opened on the site|The page shows/.test(n.textContent) && !n.hidden);
+  assert.equal(w.q.panel.hidden, true); assert.match(note().textContent, /Opened on the site: Bachelor engineering programmes in Germany/);
+  shown = true; assert.ok(await w.until(() => /The page shows 8 universities\. Tap to talk about them\./.test(note().textContent)));
+  await tick(40); assert.equal(w.outcomes().length, 0, "nothing is sent while the chat is closed");
+  note().fire("click"); assert.ok(await w.until(() => w.outcomes().length)); await tick(30); assert.equal(w.outcomes().length, 1); assert.equal(w.q.panel.hidden, false); w.q.h.destroy();
+  // the same-page change tucks the chat away as well
+  const s = sideTab({ vw: 390, vh: 800, nudgeMs: [100000, 100000], path: "/search", search: "?q=old", page: () => livePage({ loading: true }) }); await askSide(s);
+  assert.equal(s.hist.pushed.length, 1); assert.equal(s.q.panel.hidden, true); s.q.h.destroy();
+  // a page other than the search, opened by the chat: closed too, with a line
+  const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()));
+  const c = sideTab({ vw: 390, vh: 800, nudgeMs: [100000, 100000], path: "/scholarships", tab }); await tick(20);
+  assert.equal(c.q.panel.hidden, true); assert.ok(c.q.shadow.find((n) => n.tagName === "BUTTON" && /Opened on the site\. Tap to keep talking\./.test(n.textContent))); c.q.h.destroy();
+});
+test("side by side: the landing line takes the student's own words up to 200 characters, as text", async () => {
+  const words = "btech in Germany under ₹20 lakh, with <b>scholarship</b> & hostel";
+  const w = landed({ note: null, search: "?q=" + encodeURIComponent(words) }); await tick(20);
+  const line = w.q.log.find((n) => hasCls(n, "opened")); assert.equal(line.textContent, "Opened on the site: " + words); assert.equal(line.children.length, 0); w.q.h.destroy();
+  for (const bad of ["a".repeat(201), "a\u0007b"]) { const b = landed({ note: null, search: "?q=" + encodeURIComponent(bad) }); await tick(20); assert.equal(b.q.log.findAll((n) => hasCls(n, "opened")).length, 0); b.q.h.destroy(); }
+});
+test("side by side: the page goes with a message on the two test sites only, guest and signed in, and never when it is switched off", async () => {
+  for (const auth of [false, true]) for (const [origin, cfg, want] of [[SITE, {}, true], [PL_SITE, {}, true], [SITE, { sideBySide: false }, false], ["https://www.vidysea.com", {}, false], ["https://pathlynks.vidysea.com", {}, false]]) {
+    const w = sideTab({ auth, origin, cfg, path: "/search", search: "?q=x", act: undefined, page: () => cardsPage(1) }); await askSide(w, "is it cold there?");
+    assert.equal(w.turns.length, 1, origin); assert.equal("page" in w.turns[0], want, auth + " " + origin + " " + JSON.stringify(cfg)); assert.equal("outcome" in w.turns[0], false);
+    w.q.h.destroy();
+  }
 });

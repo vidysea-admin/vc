@@ -71,6 +71,7 @@ function setup(opts) {
     return resp(200, Object.assign({ state: "ok", message: opts.message || "Germany has many public universities.", claims: [], sources: [], hostAction: opts.act === undefined ? act(DE_URL) : opts.act }, opts.reply || {}));
   };
   const cfg = { ok: true, errors: [], mode: "key", key: "vck_pub_acme_SECRETSECRETSECRET", turnUrl: "https://vc.example.org/v1/public/chat/turns", title: "Career Counsellor", color: "#1f5fbf", voice: false, site: "acme" };
+  if (!opts.sideBySide) cfg.sideBySide = false; // 22 Dec: these cards are the chat's own search; it is made only with side by side off (the tests at the end turn it on)
   const h = W.mount(cfg, doc, fetchImpl, { win, nudgeMs: [0, 0] });
   const shadow = h.host.shadowRoot;
   const q = { h, doc, win, loc, calls, shadow, log: byClass(shadow, "log"), input: shadow.find((n) => n.tagName === "TEXTAREA") };
@@ -263,7 +264,7 @@ function savePage(o) {
     if (String(u).endsWith("/threads")) return init && init.method === "POST" ? resp(201, { threadId: "owned-1" }) : resp(200, { threads: [] });
     return resp(200, { state: "ok", message: o.message || "Germany has many public universities.", claims: [], sources: [], hostAction: act(DE_URL) });
   };
-  const base = { ok: true, errors: [], title: "Career Counsellor", color: "#1f5fbf", voice: false, warnings: [], theme: "light", layout: "float" };
+  const base = { ok: true, errors: [], title: "Career Counsellor", color: "#1f5fbf", voice: false, warnings: [], theme: "light", layout: "float", sideBySide: false }; // Save sits on the chat's own cards
   const cfg = o.signed
     ? Object.assign(base, { mode: "token", key: "", turnUrl: "", tokenUrl: "/student/vc-token", apiBase: "https://vc.example.org", voiceProxy: "", site: "" })
     : Object.assign(base, { mode: "key", key: "vck_pub_acme_SECRETSECRETSECRET", turnUrl: "https://vc.example.org/v1/public/chat/turns", site: "acme" });
@@ -364,4 +365,122 @@ test("save: a card with no valid id has no Save; a university-only card saves th
 test("save: the lines are in Hindi under a Hindi reply", async () => {
   const q = savePage({ message: "जर्मनी में कई विश्वविद्यालय हैं।" }); await q.ask(); await q.press("सेव करें"); await q.press("हाँ, सेव करें");
   assert.match(q.log.textContent, /पसंदीदा में सेव हो गया/);
+});
+
+// ---- 22 Dec 2026 (side by side): what the open page shows, read from the page itself ----
+const { pageNode: h, searchPage, attachPage } = require("./stub-server.js");
+// The shared PageState shape written out again (the schema file is TypeScript and this package has no build): exact keys, exact limits.
+const okText = (v, max) => typeof v === "string" && v.length > 0 && v.length <= max && v === v.trim() && !/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\u3164\ufeff\ufff9-\ufffb]/.test(v);
+const only = (o, keys) => Object.keys(o).every((k) => keys.includes(k));
+const validPage = (p) => only(p, ["v", "at", "state", "q", "filters", "shown", "more", "rows", "compare"]) && p.v === 1 && ["search", "compare", "shortlist", "other"].includes(p.at) &&
+  ["loading", "ready", "empty", "error", "unreadable"].includes(p.state) && (!("q" in p) || okText(p.q, 200)) && (!("more" in p) || typeof p.more === "boolean") &&
+  (!("filters" in p) || (p.filters.length <= 12 && p.filters.every((f) => only(f, ["k", "v"]) && /^[a-z_]{1,40}$/.test(f.k) && okText(f.v, 120)))) &&
+  (!("shown" in p) || (Number.isInteger(p.shown) && p.shown >= 0 && p.shown <= 200)) &&
+  (!("rows" in p) || (p.rows.length <= 8 && p.rows.every((r) => only(r, ["name", "city", "rank", "fee"]) && okText(r.name, 120) && (!("city" in r) || okText(r.city, 80)) && (!("rank" in r) || okText(r.rank, 40)) && (!("fee" in r) || okText(r.fee, 60))))) &&
+  (!("compare" in p) || (p.compare.length <= 8 && p.compare.every((c) => only(c, ["name", "uni"]) && okText(c.name, 120) && (!("uni" in c) || okText(c.uni, 120)))));
+const at = (path, search) => ({ location: { origin: SITE, pathname: path, search: search || "" } });
+const read = (page, search, path) => {
+  const p = W.readPageSnapshot(attachPage({}, page), at(path || "/search", search === undefined ? "?q=btech%20in%20germany" : search));
+  if (p) { assert.ok(validPage(p), "the shared shape accepts it: " + JSON.stringify(p)); assert.ok(JSON.stringify(p).length <= W.PAGE_STATE_MAX_CHARS); }
+  return p;
+};
+const uniCards = (n, extra) => Array.from({ length: n }, (_, i) => Object.assign({ name: "University " + (i + 1) }, extra));
+
+test("side by side: a finished results page is read as names, places and ranks, with no fee, id, link or total", () => {
+  const p = read(searchPage({ cards: [{ name: "Technical University of Test", shownName: "Technical Univ...", city: "Regensburg, Germany", rank: "154 (2024)" }, { name: "Second University", city: "Berlin, Germany" }] }));
+  assert.deepEqual(p, { v: 1, at: "search", state: "ready", q: "btech in germany", shown: 2, rows: [
+    { name: "Technical University of Test", city: "Regensburg, Germany", rank: "154 (2024)" }, { name: "Second University", city: "Berlin, Germany", rank: "Not ranked" }] });
+});
+
+test("side by side: 24 cards are counted, 8 are named, and more is said only when the page offers more", () => {
+  const p = read(searchPage({ cards: uniCards(24), more: true }));
+  assert.equal(p.shown, 24); assert.equal(p.rows.length, 8); assert.equal(p.more, true); assert.ok(!("total" in p));
+  assert.equal("more" in read(searchPage({ cards: uniCards(3) })), false);
+});
+
+test("side by side: the filters are the address keys without q, paging, ids and the site's own menu keys; | stays in the value", () => {
+  const p = read(searchPage({ cards: uniCards(1) }), "?q=btech&through_scanner=1&countries=Germany%7CCanada&degree_level=Bachelor&page=2&tab=x&section=y&course_ids=aa&university_id=" + H24("a") + "&Odd-Key=1&city=");
+  assert.deepEqual(p.filters, [{ k: "countries", v: "Germany|Canada" }, { k: "degree_level", v: "Bachelor" }]);
+});
+
+test("side by side: loading is the missing column or the page's own loading heading, never ready and never empty", () => {
+  for (const page of [searchPage({ loading: true }), searchPage({ loading: true, column: true }), searchPage({}), searchPage({ column: true, spin: true })])
+    assert.equal(read(page).state, "loading");
+  const arriving = read(searchPage({ cards: uniCards(3), spin: true }));
+  assert.equal(arriving.state, "loading"); assert.equal(arriving.shown, 3); assert.equal(arriving.more, true);
+});
+
+test("side by side: pulsing placeholders and the summary skeleton do not hold back a ready page", () => {
+  assert.equal(read(searchPage({ cards: uniCards(1) })).state, "ready");
+});
+
+test("side by side: error, empty (three forms), and the sign-up wall", () => {
+  assert.equal(read(searchPage({ error: true })).state, "error");
+  assert.equal(read(searchPage({ column: true })).state, "empty");
+  assert.equal(read(searchPage({ noResults: "asdf qwer" })).state, "empty");
+  assert.equal(read(searchPage({ engine: true })).state, "empty");
+  assert.equal(read(searchPage({ gate: true })).state, "unreadable");
+  assert.equal(read(searchPage({ gate: true, column: true })).state, "unreadable", "behind the wall is not the same as nothing found");
+  for (const p of [read(searchPage({ error: true })), read(searchPage({ column: true }))]) assert.equal("shown" in p || "rows" in p, false);
+});
+
+test("side by side: hidden cards are not read; cards under an open filter window (aria-hidden page) are", () => {
+  const p = read(searchPage({ cards: [{ name: "Shown University" }, { name: "Gone University", gone: true }, { name: "Unseen University", unseen: true }] }));
+  assert.equal(p.shown, 1); assert.deepEqual(p.rows.map((r) => r.name), ["Shown University"]);
+  const under = h("div", { "aria-hidden": "true" }, searchPage({ cards: uniCards(2) }));
+  assert.equal(read(under).shown, 2);
+});
+
+test("side by side: a labelled fee on a card is read as it stands; another ranking list is not called the QS rank", () => {
+  const p = read(searchPage({ cards: [{ name: "A", fee: "EUR 3,000 a year" }, { name: "B", rank: "5 (2025)", rankLabel: "Times Ranking" }] }));
+  assert.equal(p.rows[0].fee, "EUR 3,000 a year"); assert.equal("fee" in p.rows[1], false); assert.equal("rank" in p.rows[1], false);
+});
+
+test("side by side: page text is cut and cleaned, Hindi joiners stay, and the state stays under its size limit", () => {
+  const hindi = "\u0932\u0915\u094d\u200d\u0937\u094d\u092e\u0940 \u092f\u0942\u0928\u093f\u0935\u0930\u094d\u0938\u093f\u091f\u0940";
+  const p = read(searchPage({ cards: [{ name: "Uni\u202eversity\u0000 of\n  Test" }, { name: hindi }, { name: "N".repeat(500), city: "C".repeat(500) }, { name: "\u200b\u00ad" }] }), "?q=" + encodeURIComponent("w ".repeat(300)));
+  assert.equal(p.rows[0].name, "University of Test"); assert.equal(p.rows[1].name, hindi);
+  assert.equal(p.rows[2].name.length, 120); assert.equal(p.rows[2].city.length, 80); assert.equal(p.rows.length, 3); assert.equal(p.shown, 4);
+  assert.ok(p.q.length <= 200);
+  const many = "?q=" + "a".repeat(200) + Array.from({ length: 12 }, (_, i) => "&filter_" + "abcdefghijkl"[i] + "=" + "v".repeat(120)).join("");
+  const big = read(searchPage({ cards: uniCards(8, { name: "N".repeat(120), city: "C".repeat(80), rank: "R".repeat(40), fee: "9".repeat(60) }) }), many);
+  assert.ok(big.rows.length < 8 && big.rows.length > 0, "rows give way first"); assert.equal(big.shown, 8);
+});
+
+test("side by side: cards whose names cannot be read make the page unreadable, not empty", () => {
+  const p = read(searchPage({ cards: [{ name: "", title: null }] }));
+  assert.equal(p.state, "unreadable"); assert.equal(p.shown, 1);
+});
+
+const compareRow = (uni, course) => h("tr", {}, h("td", {}, h("input", { type: "checkbox" })), h("td", {}, h("div", {}, h("p", { translate: "no" }, uni), h("p", { translate: "no" }, course))), h("td", {}, "EUR 100"));
+test("side by side: the compare pages give programme and university names, or say they cannot be read", () => {
+  const table = (...rows) => h("main", {}, h("table", {}, h("tbody", { class: "dos-table-body" }, ...rows)));
+  for (const path of ["/course-compare", "/college-compare", "/course-compare/"]) {
+    assert.deepEqual(read(table(compareRow("Test University", "MSc Data"), compareRow("Other University", "MSc AI")), "?course_ids=" + H24("a"), path),
+      { v: 1, at: "compare", state: "ready", compare: [{ name: "MSc Data", uni: "Test University" }, { name: "MSc AI", uni: "Other University" }] });
+  }
+  assert.equal(read(table(h("tr", { "aria-hidden": "true" }, h("td", {}, ""))), "", "/course-compare").state, "loading");
+  assert.equal(read(table(h("tr", {}, h("td", {}, "No results."))), "", "/course-compare").state, "unreadable");
+  assert.equal(read(h("main", {}, h("p", {}, "Log in to compare programmes & colleges")), "", "/college-compare").state, "unreadable");
+});
+
+const shortlistPage = (n) => {
+  const row = (i) => h("tr", {}, h("td", {}, h("p", { class: "font14r" }, "MSc Course " + i)), h("td", {}, h("p", { class: "font14r" }, "University " + i)));
+  const grid = h("div", { class: "comm-box" }, h("table", { class: "table-box" }, h("tbody", { class: "table-body" }, ...Array.from({ length: n }, (_, i) => row(i + 1)))));
+  grid.classList = { contains: (c) => (" " + grid.attrs.class + " ").includes(" " + c + " ") };
+  return h("main", {}, h("section", { id: "shortlist-scope" }, h("div", {}, h("div", {}, h("h3", {}, "Your Shortlist (" + n + ")"), h("p", {}, "Programmes you added yourself."))), grid));
+};
+test("side by side: visible shortlist rows are read on both shortlist pages; without them the page is just another page", () => {
+  for (const path of ["/student/shortlisted-programmes", "/student/journey-details"]) {
+    assert.deepEqual(read(shortlistPage(2), "?section=shortlisted", path), { v: 1, at: "shortlist", state: "ready", shown: 2, rows: [{ name: "MSc Course 1, University 1" }, { name: "MSc Course 2, University 2" }] });
+    assert.deepEqual(read(h("main", {}), "", path), { v: 1, at: "other", state: "unreadable" });
+  }
+});
+
+test("side by side: any other page gives its kind only (no address, no words, no field), and a page that cannot be read gives nothing", () => {
+  const p = read(h("main", {}, h("h1", {}, "My report"), h("input", { type: "text", value: "SECRET-FIELD" })), "?token=SECRET&q=SECRET", "/my-report");
+  assert.deepEqual(p, { v: 1, at: "other", state: "unreadable" });
+  assert.ok(!JSON.stringify(read(searchPage({ cards: uniCards(1), box: "SECRET-FIELD" }))).includes("SECRET"));
+  assert.equal(W.readPageSnapshot(null, null), null);
+  assert.equal(W.readPageSnapshot({ querySelectorAll() { throw new Error("no"); } }, at("/search")).state, "loading");
 });

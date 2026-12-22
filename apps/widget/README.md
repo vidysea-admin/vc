@@ -34,6 +34,7 @@ Authenticated proxy voice is an explicit opt-in; the mint path must be on the em
 | `data-vc-site` | Site id (`a-z`, `0-9`, `-`, 2 to 32 chars) used by the pop-out window address. Default: the partner id inside a `vck_pub_<partnerId>_...` key. With neither, the pop-out button is not shown. |
 | `data-vc-theme` | `light` (default), `dark`, or `auto` (follows the system setting live, with one CSS media query and no script). Anything else is `light`, with one console warning. Your `data-vc-color` is the same in every theme. |
 | `data-vc-layout` | `float` (default) or `page`. `page` fills the page: open from the start without taking focus, no bubble, no Close button, no drag, no resize, Esc does nothing. Anything else is `float`, with one console warning. |
+| `data-vc-side-by-side` | `off` gives the page the chat as it was before 22 Dec 2026 (no page reading, no search opened beside the chat). It only means something on the two test sites (`preprodpathlynks.vidysea.com`, `dev-new.vidysea.com`); on every other site side by side is always off. In a JS config use `vcSideBySide: "off"`. Default `on`; any other value is the default with one console warning. |
 | `data-vc-voice` | `on` adds a mic button in key mode or with an explicit proxy mint path: tap to talk, live transcript, the reply, a crisis notice with the helpline. Denied/unavailable voice returns to Chat. The widget loads `vc-widget-voice.v1.js` from its own folder (see `nginx-widget.conf.snippet`). |
 | `data-vc-voice-proxy` | Explicit root-relative session mint path in proxy mode. Rejects absolute/protocol-relative URLs, backslashes, controls, query and fragment. Sends POST with same-origin credentials, no key or identity/body, and rejects redirects. Host must authenticate, check origin/CSRF as appropriate, resolve the verified student's owned text thread and return `{token,wsUrl,expiresAt,threadId}` with HTTP 200 or 201. No browser identity/thread attributes are accepted. |
 
@@ -129,6 +130,16 @@ On the old Ubuntu plan nginx did the same:
     node apps/widget/tests/stub-server.js 5174       # stub API + demo at http://127.0.0.1:5174/demo.html (?mode=proxy for proxy mode)
 
 The stub is a fixture, not the API. Trigger words in a message: `crisis`, `nosource`, `xss`, `ratelimit`, `revoke`, `slow`, `boom`.
+
+## Side by side (22 Dec 2026, the two test sites only)
+
+The chat suggests; the site's own search does the work and shows the results; the chat speaks only about what the page shows.
+
+- **What is read.** With each question the widget adds `page`: the kind of page (search, compare, shortlist, other), its state, the search words and filters in the address, and up to 8 visible rows (name, place, rank, a fee only when the card itself labels one). Never a form field, an id, a link or a total. Over 4000 characters it is left out. It is not stored by the widget.
+- **Opening a search.** Only this site's own `/search` address that matches the shared rule (`SITE_SEARCH_PATH_RE`, a copy of the schema package's). On `/search` the address changes in the open tab and the student's other filters stay; a new country drops the state and the city. The page is never moved by itself over typed work, a draft in the chat, a voice call, or after the student went to another page: a button "Open the search" waits instead.
+- **The outcome.** After a search the chat opened, the widget watches the page and sends one turn (`outcome: true`, a fixed text that is never drawn) when the results have settled. Nothing found and a failed page are fixed lines with Retry (at most twice) and no turn. A slow page is said after 8 s and gets "Check again" at the limit. If the student is typing, talking, went on with the page, or a crisis line is last, a button "Tell me what the site found" waits instead.
+- **No second search.** The programme cards below are not drawn while side by side is on.
+- **Phone (480 px and below).** The chat stays closed over a page it opened. The note above the button says what opened, then what the page shows; the outcome turn is sent when the student opens the chat.
 
 ## Programme cards under a site-search reply
 
