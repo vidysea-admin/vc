@@ -18,6 +18,7 @@ import {
   PARTNER_OPENAPI_PATH,
   STUDENT_AGE_HEADER,
   STUDENT_ID_HEADER,
+  isStudentChatPath,
   withPartnerRoutes,
 } from "../src/partners.js";
 
@@ -342,4 +343,28 @@ test("side-by-side: the partner document carries the arm route, the page and out
   }
   assert.equal((schemas as any).ThreadList.properties.arrival.properties.armed.const, true);
   assert.equal((schemas as any).ThreadList.properties.arrival.properties.path.pattern, S.SITE_SEARCH_PATH_RE.source);
+});
+
+test("22 Dec: every student chat route is one the signed-in student's browser may call: the preflight is granted, and the token is bound to its own site's address on each of them", async () => {
+  const SITE = "https://site-a.example";
+  const inner: string[] = [];
+  const registry = { originAllowedByAnyPartner: async (o: string) => o === SITE } as never;
+  const tokens = { verifyPartner: async () => ({ allowedOrigins: [SITE] }) } as never;
+  const h = withPartnerRoutes(async (req) => { inner.push(`${req.method} ${req.url}`); return { status: 200, headers: {}, body: "{}" }; }, registry, tokens);
+  const send = (method: string, url: string, headers: Record<string, string>) => h({ method, url, headers, body: "{}" } as unknown as ApiRequest);
+  for (const r of CHAT_ROUTES) {
+    const path = r.path.replace("{studentId}", "stu-1").replace("{threadId}", "th-1").replace("{factId}", "f-1");
+    assert.equal(isStudentChatPath(path), true, r.path);
+    const pre = await send("OPTIONS", path, { origin: SITE, "access-control-request-method": r.method });
+    assert.equal(pre.status, 204, r.path);
+    assert.equal(pre.headers["access-control-allow-origin"], SITE, r.path);
+    const own = await send(r.method, path, { origin: SITE, authorization: "Bearer a.b.c" });
+    assert.equal(own.status, 200, r.path);
+    assert.equal(own.headers["access-control-allow-origin"], SITE, r.path);
+    const before = inner.length;
+    const other = await send(r.method, path, { origin: "https://evil.example", authorization: "Bearer a.b.c" });
+    assert.equal(other.status, 401, r.path);
+    assert.equal(inner.length, before, `${r.path}: a token sent from another site's page never reaches the route`);
+  }
+  for (const path of ["/v1/students/stu-1/chat/arrival", "/v1/students/stu-1/chat/arrival/other", "/v1/students/stu-1/chat/arrival/arm/x", "/v1/students/stu-1/arrival/arm"]) assert.equal(isStudentChatPath(path), false, path);
 });

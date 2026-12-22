@@ -1014,8 +1014,8 @@ const CORS_HEADERS = "Content-Type,X-VC-Key,Authorization";
 export const PUBLIC_VOICE_SESSIONS_PATH = "/v1/public/voice/sessions";
 
 /**
- * signed-in-token-hook: the student chat routes a partner's signed-in student calls from the browser: threads, one thread, its turns, its voice session, the profile
- * and one profile fact's decision. Nothing else under /v1/students (the voice stream, scribe, erasure, openapi) is ever here.
+ * signed-in-token-hook: the student chat routes a partner's signed-in student calls from the browser: threads, one thread, its turns, its voice session, the profile,
+ * one profile fact's decision and the press that arms the hand-over note (arrival/arm). Nothing else under /v1/students (the voice stream, scribe, erasure, openapi) is ever here.
  */
 export function isStudentChatPath(pathname: string): boolean {
   const seg = pathname.split("/");
@@ -1027,6 +1027,7 @@ export function isStudentChatPath(pathname: string): boolean {
     if (!id(rest[1])) return false;
     return rest.length === 2 || (rest.length === 3 && rest[2] === "turns") || (rest.length === 4 && rest[2] === "voice" && rest[3] === "sessions");
   }
+  if (rest[0] === "arrival") return rest.length === 2 && rest[1] === "arm";
   if (rest[0] === "profile") return rest.length === 1 || (rest.length === 4 && rest[1] === "facts" && id(rest[2]) && rest[3] === "decision");
   return false;
 }
