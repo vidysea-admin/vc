@@ -751,3 +751,41 @@ test("C1 chips: never on a no_sourced_answer reply", async () => {
   assert.notEqual(r.out.response.state, "ok");
   assert.equal(chipsOf(r.out.response.ui).length, 0, `state ${r.out.response.state}`);
 });
+
+// 22 Dec (side by side, U4): one confirm card for a save that needs the student's own tick and press.
+test("confirmCardUi: a card with a tick box validates for both acts and carries surface id vc_tools", async () => {
+  const { confirmCardUi } = await import("../src/tools/catalog.js");
+  const { UiSurfaceSchema } = await import("@vc/schemas");
+  const pl = confirmCardUi({
+    title: "Add this university to your PathLynks list?",
+    fields: [{ label: "University", value: "McGill University" }],
+    tickBox: "Adding this means your roadmap has to be built again.",
+    button: { label: "Add", action: { type: "act", id: "pl.university.add", inputs: { university_name: "McGill University" } } },
+  });
+  assert.ok(pl);
+  assert.ok(UiSurfaceSchema.safeParse(pl).success);
+  const msgs = pl as unknown as { createSurface?: { surfaceId: string }; updateComponents?: { surfaceId: string; components: { id: string; component: string; children?: string[] }[] } }[];
+  assert.equal(msgs[0]!.createSurface!.surfaceId, "vc_tools");
+  const comps = msgs[1]!.updateComponents!.components;
+  assert.equal(comps[0]!.id, "root");
+  assert.equal(comps[0]!.component, "Column");
+  assert.equal(comps.filter((c) => c.component === "ConfirmCard").length, 1);
+  assert.deepEqual(comps[0]!.children, [comps.find((c) => c.component === "ConfirmCard")!.id]);
+  const sl = confirmCardUi({
+    title: "Save this programme to your shortlist?", fields: [{ label: "Programme", value: "BSc Physics" }], tickBox: "Yes, save it.",
+    button: { label: "Save", action: { type: "act", id: "shortlist.add", inputs: { programme_id: "a".repeat(24), university_id: "b".repeat(24), programme_name: "BSc Physics", university_name: "McGill University" } } },
+  });
+  assert.ok(sl && UiSurfaceSchema.safeParse(sl).success);
+});
+test("confirmCardUi: an act without a tick box, a bad action, too many fields or an invisible character give undefined", async () => {
+  const { confirmCardUi } = await import("../src/tools/catalog.js");
+  const act = { type: "act", id: "pl.university.add", inputs: { university_name: "McGill University" } } as const;
+  assert.equal(confirmCardUi({ title: "Add it?", fields: [], button: { label: "Add", action: act } }), undefined);
+  // a plain ask button needs no tick box
+  assert.ok(confirmCardUi({ title: "Open it?", fields: [], button: { label: "Yes", action: { type: "ask", text: "Yes, open the search" } } }));
+  assert.equal(confirmCardUi({ title: "Add it?", fields: [], tickBox: "ok", button: { label: "Add", action: { type: "act", id: "pl.university.add", inputs: { university_name: "A" }, extra: 1 } as never } }), undefined);
+  assert.equal(confirmCardUi({ title: "Add it?", fields: [], tickBox: "ok", button: { label: "Add", action: { type: "act", id: "pl.university.add", inputs: { programme_name: "A" } } as never } }), undefined);
+  assert.equal(confirmCardUi({ title: "Add it?", fields: Array.from({ length: 9 }, (_, i) => ({ label: `L${i}`, value: "v" })), tickBox: "ok", button: { label: "Add", action: act } }), undefined);
+  assert.equal(confirmCardUi({ title: "Add\u202E it?", fields: [], tickBox: "ok", button: { label: "Add", action: act } }), undefined);
+  assert.equal(confirmCardUi({ title: "", fields: [], tickBox: "ok", button: { label: "Add", action: act } }), undefined);
+});

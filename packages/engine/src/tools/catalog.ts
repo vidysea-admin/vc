@@ -1967,7 +1967,16 @@ function hindiJoiner(text: string, lang: Lang): string {
 }
 
 /** 22 Dec (side by side): one confirm card, for a save that needs the student's own tick and press. Undefined when it would not validate. */
-export function confirmCardUi(_card: { title: string; fields: readonly { label: string; value: string }[]; tickBox?: string;
+export function confirmCardUi(card: { title: string; fields: readonly { label: string; value: string }[]; tickBox?: string;
   button: { label: string; action: UiAction } }): UiSurface | undefined {
-  return undefined;
+  const components: UiComponent[] = [
+    { id: "root", component: "Column", children: ["confirm"] },
+    { id: "confirm", component: "ConfirmCard", title: card.title, fields: card.fields.map((f) => ({ label: f.label, value: f.value })),
+      ...(card.tickBox === undefined ? {} : { tickBox: card.tickBox }), button: { label: card.button.label, action: card.button.action } },
+  ];
+  const parsed = UiSurfaceSchema.safeParse([
+    { version: A2UI_VERSION, createSurface: { surfaceId: "vc_tools", catalogId: A2UI_VC_CATALOG_V1 } },
+    { version: A2UI_VERSION, updateComponents: { surfaceId: "vc_tools", components } },
+  ]);
+  return parsed.success ? parsed.data : undefined;
 }
