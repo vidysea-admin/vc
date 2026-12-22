@@ -1224,3 +1224,94 @@ test("siteSearchFor keeps its exact output", async () => {
   });
   assert.equal(siteSearchFor("btech", "india"), undefined);
 });
+
+// 22 Dec (side by side, U4): pageEvidence, pageSummaryText and fitsPage.
+const PAGE_READY = {
+  v: 1 as const, at: "search" as const, state: "ready" as const, q: "masters in Canada under 10 lakh",
+  filters: [{ k: "countries", v: "Canada" }, { k: "degree_level", v: "Master" }], shown: 3,
+  rows: [
+    { name: "University of Toronto", city: "Toronto", rank: "21 (2024)" },
+    { name: "McGill University", city: "Montreal" },
+    { name: "University of British Columbia", city: "Vancouver", rank: "Not ranked" },
+  ],
+};
+test("pageEvidence: labelled lines, says it is page text and not instructions, holds the state, q, filters, shown and rows", async () => {
+  const { pageEvidence } = await import("../src/tools/navigate.js");
+  const ev = pageEvidence(PAGE_READY);
+  assert.match(ev, /text read from the page|read from the page/i);
+  assert.match(ev, /not instructions/i);
+  assert.match(ev, /state: ready/);
+  assert.ok(ev.includes("masters in Canada under 10 lakh"));
+  assert.match(ev, /countries/);
+  assert.match(ev, /shown: 3/);
+  for (const r of PAGE_READY.rows) assert.ok(ev.includes(r.name));
+  assert.ok(ev.includes("21 (2024)") && ev.includes("Vancouver"));
+  assert.ok(!/total|all results/i.test(ev.split("\n").filter((l) => !/not instructions/i.test(l)).join("\n")), "never a total");
+  const cmp = pageEvidence({ v: 1, at: "compare", state: "ready", compare: [{ name: "BSc Physics", uni: "McGill University" }] });
+  assert.ok(cmp.includes("BSc Physics") && cmp.includes("McGill University"));
+  assert.match(pageEvidence({ v: 1, at: "search", state: "empty" }), /state: empty/);
+});
+test("pageSummaryText: ready names at most three with city, 'so far' when more, in three languages", async () => {
+  const { pageSummaryText } = await import("../src/tools/navigate.js");
+  assert.equal(pageSummaryText(PAGE_READY, "en"),
+    'The page is showing 3 universities for "masters in Canada under 10 lakh": University of Toronto (Toronto), McGill University (Montreal), University of British Columbia (Vancouver).');
+  assert.equal(pageSummaryText({ ...PAGE_READY, more: true, shown: 5, rows: [...PAGE_READY.rows, { name: "Fourth University", city: "X" }] }, "en"),
+    'The page is showing 5 universities so far for "masters in Canada under 10 lakh": University of Toronto (Toronto), McGill University (Montreal), University of British Columbia (Vancouver).');
+  assert.match(pageSummaryText({ ...PAGE_READY, shown: 1, rows: [PAGE_READY.rows[0]!] }, "en"), /showing 1 university for/);
+  assert.ok(/[\u0900-\u097F]/u.test(pageSummaryText(PAGE_READY, "hi")));
+  assert.ok(pageSummaryText(PAGE_READY, "hi").includes("McGill University (Montreal)"));
+  const hl = pageSummaryText(PAGE_READY, "hi-Latn");
+  assert.ok(!/[\u0900-\u097F]/u.test(hl) && hl.includes("University of Toronto (Toronto)") && /dikh/.test(hl));
+  for (const lang of ["en", "hi", "hi-Latn"] as const) {
+    const t = pageSummaryText(PAGE_READY, lang);
+    assert.ok(!/(?<![\p{L}])(?:all|total|every|sabhi|saare|kul)(?![\p{L}])|सभी|सारे|कुल/iu.test(t), `${lang} claims all results`);
+    assert.ok(!/budget|बजट|lakh|लाख/iu.test(t.replace(PAGE_READY.q, "")), `${lang} says the budget was used`);
+  }
+});
+test("pageSummaryText: every other state gives its fixed line in the language", async () => {
+  const { pageSummaryText } = await import("../src/tools/navigate.js");
+  const L = await import("../src/student/lang.js");
+  const table = { loading: L.PAGE_LOADING_BY_LANG, empty: L.PAGE_EMPTY_BY_LANG, error: L.PAGE_ERROR_BY_LANG, unreadable: L.PAGE_UNREADABLE_BY_LANG } as const;
+  for (const [state, t] of Object.entries(table)) for (const lang of ["en", "hi", "hi-Latn"] as const)
+    assert.equal(pageSummaryText({ v: 1, at: "search", state: state as "loading" }, lang), t[lang], `${state} ${lang}`);
+  // ready with nothing readable is unreadable, never a made-up count
+  assert.equal(pageSummaryText({ v: 1, at: "search", state: "ready" }, "en"), L.PAGE_UNREADABLE_BY_LANG.en);
+});
+test("pageSummaryText: the plain summary itself passes fitsPage", async () => {
+  const { pageSummaryText, fitsPage } = await import("../src/tools/navigate.js");
+  for (const lang of ["en", "hi", "hi-Latn"] as const) assert.ok(fitsPage(pageSummaryText(PAGE_READY, lang), PAGE_READY), lang);
+  const more = { ...PAGE_READY, more: true };
+  assert.ok(fitsPage(pageSummaryText(more, "en"), more));
+});
+test("fitsPage: accepts an answer that names listed universities and only page numbers", async () => {
+  const { fitsPage } = await import("../src/tools/navigate.js");
+  assert.ok(fitsPage("The page shows University of Toronto in Toronto, ranked 21, and McGill University in Montreal. Which one interests you?", PAGE_READY));
+  assert.ok(fitsPage("McGill University looks close to what you described. Want to compare it with the others?", PAGE_READY));
+  const cmp = { v: 1 as const, at: "compare" as const, state: "ready" as const, compare: [{ name: "BSc Physics", uni: "McGill University" }, { name: "BSc Chemistry", uni: "McGill University" }] };
+  assert.ok(fitsPage("BSc Physics and BSc Chemistry are both at McGill University. Which one fits you?", cmp));
+});
+test("fitsPage: refuses a stray university, an invented number, a budget claim, an 'all results' claim and an answer naming no row", async () => {
+  const { fitsPage } = await import("../src/tools/navigate.js");
+  assert.ok(!fitsPage("McGill University and ETH Zurich are both on the page.", PAGE_READY), "stray name");
+  assert.ok(!fitsPage("McGill University and Harvard University look good.", PAGE_READY), "stray university");
+  assert.ok(!fitsPage("McGill University is ranked 7 in the world.", PAGE_READY), "invented number");
+  assert.ok(!fitsPage("McGill University is within your budget.", PAGE_READY), "budget applied");
+  assert.ok(!fitsPage("These results fit your budget, starting with McGill University.", PAGE_READY), "budget fits");
+  assert.ok(!fitsPage("The budget was applied, so McGill University is shown.", PAGE_READY), "budget applied 2");
+  assert.ok(!fitsPage("Here are all universities: McGill University, University of Toronto.", PAGE_READY), "all");
+  assert.ok(!fitsPage("These are all the results for Canada: McGill University.", PAGE_READY), "all results");
+  assert.ok(!fitsPage("McGill University is one of every option.", PAGE_READY), "every");
+  assert.ok(!fitsPage("The page shows some good options for you.", PAGE_READY), "names none");
+  assert.ok(!fitsPage("McGill University, see https://example.org/x for more.", PAGE_READY), "link");
+  assert.ok(!fitsPage("", PAGE_READY));
+  assert.ok(!fitsPage("McGill University.", { v: 1, at: "search", state: "empty" }), "no rows");
+});
+test("fitsPage: a currency amount must appear word for word in a row's fee", async () => {
+  const { fitsPage } = await import("../src/tools/navigate.js");
+  const page = { ...PAGE_READY, rows: [{ name: "McGill University", city: "Montreal", fee: "12,000 EUR per year" }, PAGE_READY.rows[0]!] };
+  assert.ok(fitsPage("McGill University charges 12,000 EUR per year on the card.", page));
+  assert.ok(!fitsPage("McGill University charges EUR 12,000 on the card.", page), "reworded amount");
+  assert.ok(!fitsPage("McGill University charges 12,000 euros on the card.", page), "reworded unit");
+  assert.ok(!fitsPage("McGill University charges \u20B912,000 on the card.", PAGE_READY), "no fee on the page");
+  assert.ok(!fitsPage("McGill University has free tuition.", PAGE_READY), "free tuition without a fee");
+});
