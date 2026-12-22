@@ -80,7 +80,7 @@ The widget's signed-in mode (past chats, "What I remember", voice, and the switc
 | `GET /profile` (optional `?cursor=`) | `GET .../profile` |
 | `POST /profile/facts/{fid}/decision` | `POST .../profile/facts/{fid}/decision` |
 | `POST /voice/session` with `{threadId}` | `POST .../threads/{tid}/voice/sessions` (empty body) |
-| `POST /arrival/arm` with `{path}` (only on a switch the student pressed) | `POST .../arrival/arm` with `{path}` |
+| `POST /arrival/arm` (empty body `{}`, only when the student presses a switch to the other site) | `POST .../arrival/arm` (empty body `{}`) |
 
 Wire it up (the page side sets the widget to signed-in mode in script, because this proxy mode has no script attribute; the proxy-free mode of section 2b does, `data-vc-token-url`):
 
