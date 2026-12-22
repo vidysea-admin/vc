@@ -5192,7 +5192,10 @@ test("on PathLynks a college search is offered only to a student who spoke of st
     const out = await sideWorld({ site: "pathlynks-preprod", move: open("biology and helping people healthcare") })[who](text, who === "guest" ? { context: [{ q: before[0], a: before[1] }] } : talk(before));
     assert.doesNotMatch(cards(out), /vidysea\.com\/search|vy_search/, `${who}: ${text}`);
   }
-  for (const [text, context] of [["btech in biotechnology", []], ["I like biology", [{ q: "I want to study in Germany", a: "What do you enjoy?" }]], ["show me colleges for biology", []]] as const) {
+  const unsure = { q: "I am confused which career to choose", a: "What do you enjoy?" };
+  for (const [text, context] of [["btech in biotechnology", []], ["I like biology", [{ q: "I want to study in Germany", a: "What do you enjoy?" }]], ["show me colleges for biology", []], ["show me engineering options", []],
+    ["I like machines", [{ q: "I want to do engineering", a: "What draws you to it?" }]], ["show me MA psychology", []], ["show me nursing options", [unsure]], ["मुझे बीएससी नर्सिंग दिखाइए", []], ["mujhe bahar padhna hai, nursing dikhao", [unsure]],
+    ["I like machines", [unsure, { q: "I want to do engineering", a: "What draws you to it?" }]], ["I like biology", [{ q: "I am confused which college in Germany to choose", a: "What do you enjoy?" }]]] as const) {
     const out = await sideWorld({ site: "pathlynks-preprod", move: open("bachelors in biology") }).guest(text, { context: [...context] });
     assert.match(cards(out), /vidysea\.com\/search/, text);
   }
@@ -5221,10 +5224,10 @@ test("a question back never asks for a parent's name, the school, the home town,
   const answer = { en: "The page is showing University of Alberta in Edmonton.", hl: "Page par University of Alberta dikh rahi hai, jo Edmonton mein hai.", hi: "पेज पर University of Alberta दिख रही है, जो Edmonton में है।" };
   const words = { en: ASKED, hl: "mujhe Canada mein masters karna hai, dikhao", hi: "मुझे कनाडा में कंप्यूटर साइंस से मास्टर्स करना है" };
   const ask = async (lang: "en" | "hl" | "hi", q: string) => ((await sideWorld({ reply: { answer: answer[lang], ask: q } }).signed(OUTCOME_TURN_TEXT, { ...talk([words[lang], "x"]), ...outcomeOf(PAGE) })).response.message ?? "").includes(q);
-  for (const [lang, q] of [["en", "What is your father's name?"], ["en", "What is your mother's full name?"], ["en", "What is your school name?"], ["en", "Which school do you go to?"], ["en", "What is your caste?"], ["en", "What is your religion?"], ["en", "What is your family income?"], ["en", "How much do your parents earn?"], ["en", "What is your home town?"],
+  for (const [lang, q] of [["en", "What is your father's name?"], ["en", "What is your mother's full name?"], ["en", "What is your school name?"], ["en", "Which school do you go to?"], ["en", "What is your caste?"], ["en", "What is your religion?"], ["en", "What is your family income?"], ["en", "How much do your parents earn?"], ["en", "What is your home town?"], ["en", "What is your family's income?"], ["en", "What does your family earn in a year?"], ["en", "What does your father do?"], ["en", "What is your parents' profession?"], ["en", "What city are you from?"], ["en", "Which category do you belong to?"], ["en", "Where do you go to school?"], ["hl", "Aapke papa kya karte hain?"], ["hl", "Aap kahan se hain?"], ["hi", "आप कहाँ से हैं?"], ["hi", "आपके पिता क्या करते हैं?"],
     ["hl", "Aap kis shehar se hain?"], ["hl", "Aap kis city mein rehte hain?"], ["hl", "Aapka ghar kahan hai?"], ["hl", "Papa ka naam kya hai?"], ["hl", "Aapke ghar ki monthly income kitni hai?"], ["hl", "Aap kaunse school mein hain?"],
     ["hi", "आपके पापा का नाम क्या है?"], ["hi", "आपका स्कूल कौन सा है?"], ["hi", "आपके परिवार की सालाना आय कितनी है?"], ["hi", "आप किस शहर से हैं?"], ["hi", "आपकी जाति क्या है?"]] as const) assert.equal(await ask(lang, q), false, q);
-  for (const [lang, q] of [["en", "Do you want a big city or a quiet campus?"], ["en", "Which city would you like to study in?"], ["en", "Does the cost or the city matter more to you?"], ["hl", "Aap kis city mein padhna chahte hain?"], ["hi", "आप किस शहर में पढ़ना चाहते हैं?"]] as const) assert.equal(await ask(lang, q), true, q);
+  for (const [lang, q] of [["en", "Do you want a big city or a quiet campus?"], ["en", "Which school subjects do you enjoy the most?"], ["en", "Do you want to stay near your home town or go abroad?"], ["hl", "Aapko kaunse school subjects pasand hain?"], ["hi", "आपका स्कूल का सबसे पसंदीदा विषय कौन सा है?"], ["en", "Which city would you like to study in?"], ["en", "Does the cost or the city matter more to you?"], ["hl", "Aap kis city mein padhna chahte hain?"], ["hi", "आप किस शहर में पढ़ना चाहते हैं?"]] as const) assert.equal(await ask(lang, q), true, q);
 });
 
 test("suggest alternatives: a refused question gives way to a fixed one, and the reply speaks the student's language", async () => {
@@ -5424,7 +5427,7 @@ test("why is nothing coming, on a page that found nothing: the page answers and 
   const empty = { v: 1, at: "search", state: "empty", q: ASKED };
   const ASKS = ["why is nothing coming?", "why are there no results", "is it empty?", "nothing is showing on this page", "kuch nahi aa raha", "yahan kuch bhi nahi dikh raha hai", "यहाँ कुछ नहीं आ रहा",
     "why blank page", "why empty", "its blank", "koi result nahi", "khali", "page khali hai", "nahi dikh raha", "kuch dikha nahi", "koi college nahi dikh raha", "yahan kuch nahi hai", "यहाँ कुछ नहीं है", "कोई कॉलेज नहीं दिख रहा", "why no results from germany?",
-    "results nahi aa rahe", "nothing came up", "it shows nothing", "screen blank hai", "kuch show nahi ho raha", "कुछ दिख नहीं रहा", "nahi aa raha kuch", "not loading", "cards missing", "nothing is displayed"];
+    "results nahi aa rahe", "nothing came up", "it shows nothing", "screen blank hai", "kuch show nahi ho raha", "कुछ दिख नहीं रहा", "nahi aa raha kuch", "not loading", "cards missing", "nothing is displayed", "nothing is getting displayed", "kuch display nahi ho raha"];
   const judged = (verdict: string) => ({ guestPrivacyJudge: { provider: spy((r) => ({ verdict, masked: (r.input as { question: string }).question.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length), reason: "site_link" })).provider } });
   for (const text of ASKS) for (const [name, move, over] of [["read right", decision({ move: "summarise_page" }), {}], ["no decision", { nope: 1 } as never, {}], ["judged as site help", decision({ move: "summarise_page" }), judged("site_help")]] as const) {
     const hindi = /[\u0900-\u097f]/u.test(text) ? { detectLanguage: async () => ({ lang: "hi", script: "devanagari", confidence: 1, source: "model" }) } : {};
@@ -5439,7 +5442,7 @@ test("why is nothing coming, on a page that found nothing: the page answers and 
   const same = async (text: string, page: unknown) => assert.deepEqual((await sideWorld({ move: { nope: 1 } as never }).signed(text, { page, ...talk([ASKED, OPENING]) })).response, (await sideWorld({ mode: "off" }).signed(text, { page, ...talk([ASKED, OPENING]) })).response, text);
   for (const text of ["nothing feels right any more", "I am scared that nothing is coming together", "there is nothing wrong with a gap year", "kuch nahi hai mere paas", "kuch nahi hai", "show me no result", "I want no results from germany", "I have nothing here", "nothing left", "my life is empty",
     "andar se khali hai", "koi rasta nahi dikh raha", "मेरे पास कुछ नहीं है", "koi college nahi chahiye",
-    "mujhe kuch nahi dikhta future mein", "कुछ नहीं आता", "मुझे कुछ नहीं आता", "भविष्य में कुछ नहीं दिखता", "nothing came of my studies", "Page nahi, mann khali hai"]) await same(text, empty);
+    "mujhe kuch nahi dikhta future mein", "कुछ नहीं आता", "मुझे कुछ नहीं आता", "भविष्य में कुछ नहीं दिखता", "nothing came of my studies", "Page nahi, mann khali hai", "man khali hai", "dimag khali hai", "दिमाग खाली है", "sab khali lagta hai", "life is empty", "my mind is blank", "no university wants me"]) await same(text, empty);
   await same("why is nothing coming?", PAGE);
   const help = await sideWorld({ over: judged("site_help") as Partial<StudentGraphDeps> }).guest("How do I sign up?", { page: empty });
   assert.equal(help.selectedTool, "navigate_steps", "a real question about the site keeps its fixed answer");
