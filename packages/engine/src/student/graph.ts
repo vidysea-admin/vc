@@ -52,9 +52,9 @@ import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
 import { portalMatchRequest, portalPlan, readConfirmedGoal, type PreferenceKey } from "../tools/portal-index.js";
-import { journeyReply, portalJourney, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
+import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, TOOL_CATALOG, counsellorPackagesPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, TOOL_CATALOG, confirmCardUi, counsellorPackagesPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -130,6 +130,7 @@ import {
   CLASS10_ABROAD_BY_LANG,
   PAGE_OPENING_BY_LANG,
   PAGE_UNREADABLE_BY_LANG,
+  ROADMAP_WARNING_BY_LANG,
   SIGNIN_NEEDED_BY_LANG,
   lineFor,
   type ReplyLang,
@@ -5416,6 +5417,75 @@ const searchSeen = (seen: readonly SeenTurn[]): boolean => seen.some((x) => x.q 
 const isOpenPress = (text: string): boolean => Object.values(MOVE_WORDS).some((w) => tidyWords(text) === tidyWords(w.openIt));
 /** That chip says what it does, so its press opens the search however the model read three words. */
 const pressedMove = (d: DecideOutput, text: string): DecideOutput => (isOpenPress(text) ? { ...d, move: "open_page", refersTo: "last_answer", readers: [], searchText: d.move === "open_page" ? d.searchText : null } : d);
+/** The words around a save to PathLynks. The Hindi and Hinglish lines are NOT human-vetted yet, like the fixed lines beside the page in lang.ts. */
+const SAVE_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"title" | "field" | "button" | "add" | "which" | "choose" | "type" | "noList" | "there", string>>>> = {
+  en: { title: "Add this university to your PathLynks list", field: "University", button: "Add", add: "Add {name} to PathLynks",
+    which: "Which university should be added to your PathLynks list?", choose: "Choose one below or type its full name.", type: "Type its full name.",
+    noList: "No university from your Vidysea shortlist can be seen here right now.", there: "A university is added to your PathLynks list on PathLynks itself. Once you are there, ask in this chat to add it." },
+  hi: { title: "इस यूनिवर्सिटी को अपनी PathLynks लिस्ट में जोड़ें", field: "यूनिवर्सिटी", button: "जोड़ें", add: "{name} को PathLynks में जोड़ें",
+    which: "आपकी PathLynks लिस्ट में कौन सी यूनिवर्सिटी जोड़नी है?", choose: "नीचे से एक चुनिए या उसका पूरा नाम लिखिए।", type: "उसका पूरा नाम लिखिए।",
+    noList: "आपकी Vidysea शॉर्टलिस्ट की कोई यूनिवर्सिटी अभी यहाँ नहीं दिख रही है।", there: "यूनिवर्सिटी आपकी PathLynks लिस्ट में PathLynks पर ही जोड़ी जाती है। वहाँ पहुँचकर इसी चैट में उसे जोड़ने के लिए कहिए।" },
+  "hi-Latn": { title: "Is university ko apni PathLynks list mein jodein", field: "University", button: "Jodein", add: "{name} ko PathLynks mein jodein",
+    which: "Kaun si university aapki PathLynks list mein jodni hai?", choose: "Neeche se ek chuniye ya uska poora naam likhiye.", type: "Uska poora naam likhiye.",
+    noList: "Aapki Vidysea shortlist ki koi university abhi yahan nahi dikh rahi hai.", there: "University aapki PathLynks list mein PathLynks par hi jodi jaati hai. Wahan pahunchkar isi chat mein use jodne ke liye kahiye." },
+};
+/** What the widget's landing choice on PathLynks sends. */
+const SAVE_SHORTLIST_ASK = "Add my Vidysea shortlist here";
+const SAVE_ASK_RE = /\b(?:add|save|put|jod\w*|daal\w*|dal)\b|जोड़|सेव|डाल/iu;
+/** The student's Vidysea shortlist as it reached this site: the one fact with that key and source, and only when it holds no link, address or control character. */
+function linkedShortlist(facts: readonly { key: string; source: string; value: string }[]): string | undefined {
+  const own = facts.filter((f) => f.source === "vidysea" && f.key === "Vidysea shortlisted programmes");
+  const value = own.length === 1 ? own[0]!.value.trim() : "";
+  return value === "" || /[\u0000-\u001f\u007f<>@]|https?:|www\.|:\/\//i.test(value) ? undefined : value;
+}
+/** The university names in that fact, once each. A row reads "programme (at: university, decision: …)" from the site's signed profile, "programme name: …, university
+ *  name: …" from its tables, or "programme at university". A row that was cut gives no name: half a name must never be saved. */
+function shortlistedUniversities(value: string | undefined): string[] {
+  const rows = (value ?? "").split(/;\s+/u).map((r) => r.trim());
+  if ((value ?? "").length >= 900) rows.pop();
+  const names = rows.map((row) => {
+    if (row.endsWith("...")) return undefined;
+    if (/(?:^|\()at:\s/u.test(row)) return (/\(at:\s+(.+?)(?:,\s+(?:decision|fit):\s.*)?\)$/u.exec(row) ?? /^at:\s+(.+?)(?:,\s+(?:decision|fit):\s.*)?$/u.exec(row))?.[1];
+    if (/(?:^|,\s)[a-z]+ name:\s/u.test(row)) return /(?:^|,\s)university name:\s+(.+?)(?=,\s+(?:programme name|verification status|application started|is finalized):|$)/u.exec(row)?.[1];
+    return / at (.+)$/u.exec(row)?.[1] ?? (namesUniversity(row) ? row : undefined);
+  });
+  return names.filter((n, i): n is string => n !== undefined && n.length <= 120 && names.findIndex((x) => x !== undefined && exploreWords(x) === exploreWords(n)) === i);
+}
+/** Words that name no university by themselves ("my shortlist", "a good university here"). */
+const NO_NAME_RE = /^(?:an?|any|the|my|mer[aei]|apn[aei]|this|that|these|those|yeh?|woh?|some|one|first|second|third|last|next|other|another|good|best|top|new|all|it|i|in|from|for|of|on|to|and|or|here|there|yahan|please|add|save|universit\w*|colleges?|institutes?|schools?|shortlist\w*|list|vidysea|pathlynks|programmes?|programs?|courses?|degrees?|abroad)$/u;
+const readsAsUniversity = (name: string): boolean => {
+  const own = exploreWords(name).trim().split(" ").filter((w) => !NO_NAME_RE.test(w));
+  if (own.length === 0 || !/^[\p{L}\p{M}\p{N} .,&'’()\-/]+$/u.test(name)) return false;
+  if (own.every((w) => countriesInLocalized(w).length > 0)) return /\buniversit\w* of \p{L}/iu.test(name); // "University of Ireland", never "Canada" or "a university in Canada"
+  return namesUniversity(name) || fieldIn(name) === undefined;
+};
+/** The one university a save card may name: the first pick that stands in the linked shortlist or in the words the student wrote. `near` = the names of the list a
+ *  pick fits when it fits more than one ("Toronto"). The model's word alone is never enough. */
+function universityToSave(picks: readonly string[], said: readonly string[], value: string | undefined, listed: readonly string[]): { name?: string; near: string[] } {
+  const near: string[] = [];
+  for (const raw of picks) {
+    const pick = raw.normalize("NFC").replace(/\s+/gu, " ").trim();
+    const words = exploreWords(pick);
+    const same = listed.find((n) => exploreWords(n) === words);
+    if (same !== undefined) return { name: same, near };
+    if (!readsAsUniversity(pick)) continue;
+    const fits = listed.filter((n) => exploreWords(n).includes(words));
+    if (fits.length === 1) return { name: fits[0]!, near };
+    near.push(...fits);
+    if (fits.length === 0 && (said.some((s) => exploreWords(s).includes(words)) || (namesUniversity(pick) && exploreWords(value ?? "").includes(words)))) return { name: pick, near };
+  }
+  return { near };
+}
+/** The fixed ask of the landing choice, or a press on a name this chat offered: the picks of the save it means, and the language of the chip. No model is needed to read either. */
+function pressedSave(text: string, listed: readonly string[]): { picks: string[]; lang?: ReplyLang } | undefined {
+  const said = exploreWords(text);
+  if (said === exploreWords(SAVE_SHORTLIST_ASK)) return { picks: [] };
+  for (const lang of Object.keys(SAVE_WORDS) as ReplyLang[]) {
+    const name = listed.find((n) => said === exploreWords(SAVE_WORDS[lang].add.replace("{name}", () => n)));
+    if (name !== undefined) return { picks: [name], lang };
+  }
+  return undefined;
+}
 /** A PathLynks guest: the search opens on Vidysea's public site, where this chat does not go. The second line is left out when the host turned sign-in
  *  invitations off. The Hindi and Hinglish lines are NOT human-vetted yet, like the fixed lines beside the page in lang.ts. */
 const PUBLIC_SEARCH_BY_LANG: Readonly<Record<ReplyLang, readonly [string, string]>> = {
@@ -6022,7 +6092,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // 22 Dec (side by side): a signed-in turn asks for the decision here, beside the language model. A stress text, an off-topic ask and an explicit
       // cross-site command have their own replies and make no call.
       const seenTurns = memoryTurns(input);
-      const signedDecision = input.mode === "authenticated" && understand?.mode === "decide" && !distressAsk(s.typedText ?? input.text) && !distressAsk(input.text) &&
+      const savePress = input.mode === "authenticated" && understand?.mode === "decide" && !deps.blockPortalJourney && platformOfPartner(input.auth.tenantId) === "pathlynks"
+        ? pressedSave(input.text, shortlistedUniversities(linkedShortlist(input.memory?.facts ?? []))) : undefined;
+      const signedDecision = savePress === undefined && input.mode === "authenticated" && understand?.mode === "decide" && !distressAsk(s.typedText ?? input.text) && !distressAsk(input.text) &&
         !isOutOfScopeQuestion(input.text) && portalJourney(input.auth.tenantId, s.typedText ?? input.text) === undefined
         ? understand.decide({
             text: redactPersonalIdentifiers(input.text, deps.speakers, []),
@@ -6491,6 +6563,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // 2 Dec (PathLynks r20, Vidysea S1): a signed-in student on a partner tenant asking WHERE a platform tool is gets the tool's page from the
       // closed catalog (fixed text, no sign-in note). Runs after the crisis node; the tenant is the verified one, never the text.
       if (input.mode === "authenticated" && platformOfPartner(input.auth.tenantId)) {
+        // 22 Dec (side by side): a pressed save says what it does, so it needs no decide call.
+        const pressLang = savePress?.lang ?? langState.replyLang;
+        const pressed = savePress && await applyMove({ intent: "navigate_steps", readers: [], page: null, refersTo: "none", lang: "en", move: "save_to_pathlynks", searchText: null, countries: [],
+          question: null, options: [], picks: savePress.picks }, { input, typed: s.typedText ?? input.text, lang: pressLang, seen: seenTurns });
+        if (pressed) return { ...langState, replyLang: pressLang, decided: true as const, ...pressed };
         // r37 (15 Dec): the student's own deadlines, from the dates the Vidysea site sent in its signed profile (ownDeadlinesReply).
         if (platformOfPartner(input.auth.tenantId) === "vidysea" && !deps.blockPortalJourney && isOwnDeadlineAsk(input.text) && !stressSignal(input.text)) {
           const lang = dataPageLang(input.text);
@@ -6553,7 +6630,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const shown = renderToolLocation(located, langState.replyLang ?? "en", true, platformOfPartner(input.auth.tenantId));
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
         }
-        if (plan?.kind === "read") return { ...langState, tool: plan.tool, priorFlag: await readPriorFlag(input) };
+        if (plan?.kind === "read") {
+          // 22 Dec (side by side): "add … to my PathLynks" is a save, not a read of the PathLynks profile. The model says which one it is.
+          const ran = SAVE_ASK_RE.test(input.text) ? await signedDecision : undefined;
+          const saved = ran?.status === "ok" && ran.out.move === "save_to_pathlynks"
+            ? await applyMove(ran.out, { input, typed: s.typedText ?? input.text, lang: langState.replyLang, seen: seenTurns }) : undefined;
+          if (saved) {
+            understand?.markApplied();
+            return { ...langState, decided: true as const, ...saved };
+          }
+          return { ...langState, tool: plan.tool, priorFlag: await readPriorFlag(input) };
+        }
         // G6 part 2 (15 Dec, Umesh): a programme search on PathLynks pre-prod offers the switch to Vidysea's university search. It runs after every
         // PathLynks answer above, so own matches, plans and pages win. The label comes from the closed lists of `siteSearchFor`, never the
         // student's words. Only the student's own wish or a general ask (the classifier refuses a name, a relative or "my matches"); stressed,
@@ -7831,7 +7918,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   async function applyMove(d: DecideOutput, t: MoveTurn): Promise<Moved | undefined> {
     const site = platformOfPartner(t.input.mode === "anonymous" ? t.input.publicPartner : t.input.auth.tenantId);
     if (!site || d.move === "answer" || distressAsk(t.typed) || distressAsk(t.input.text) || isOutOfScopeQuestion(t.typed) || DECIDE_BLOCKED_INTENTS.has(d.intent)) return undefined;
-    if (d.readers.length > 0) return undefined; // the student's own records have their own readers
+    if (d.readers.length > 0 && d.move !== "save_to_pathlynks") return undefined; // the student's own records have their own readers
     switch (d.move) {
       case "open_page": {
         // The press of the "open the search" chip means the search the student asked for before it.
@@ -7856,6 +7943,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         return alternativesReply(d, t);
       case "next_step":
         return nextStepReply(d, t);
+      case "save_to_pathlynks":
+        return saveReply(d, t);
       default:
         return undefined;
     }
@@ -7931,6 +8020,32 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const message = [line.replace("{label}", () => tool.label), ...(locked ? [lineFor(SIGNIN_NEEDED_BY_LANG, lang)] : [])].join("\n\n");
     const result = movedReply(input, message, { selectedTool: "navigate_steps", cardUi: card });
     return { result: locked ? { ...result, response: { ...result.response, signInSuggested: true } } : result };
+  }
+  /** Save a university to the student's PathLynks list. Nothing is saved here: the card has a tick box and a button, and names only a university the student wrote or
+   *  shortlisted on Vidysea. Without one it asks which, with the names of that shortlist. On Vidysea it is the switch to PathLynks, where the list is. */
+  function saveReply(d: DecideOutput, t: MoveTurn): Moved | undefined {
+    const { input, lang } = t;
+    const words = SAVE_WORDS[lang];
+    if (input.mode === "anonymous") {
+      if (input.invite === false) return undefined;
+      const result = movedReply(input, lineFor(SIGNIN_NEEDED_BY_LANG, lang));
+      return { result: { ...result, response: { ...result.response, signInSuggested: true } } };
+    }
+    if (deps.blockPortalJourney) return undefined; // an unverified session changes nothing
+    if (platformOfPartner(input.auth.tenantId) === "vidysea") {
+      const { message, ui } = portalSwitch("pl_dashboard", lang);
+      return { result: movedReply(input, `${words.there}\n\n${message}`, { selectedTool: "navigate_steps", journeyAction: { ui } }) };
+    }
+    const value = linkedShortlist(input.memory?.facts ?? []);
+    const listed = shortlistedUniversities(value);
+    const { name, near } = universityToSave(d.picks, ownWords(t), value, listed);
+    const warning = lineFor(ROADMAP_WARNING_BY_LANG, lang);
+    const card = name === undefined ? undefined : confirmCardUi({ title: words.title, fields: [{ label: words.field, value: name }], tickBox: warning,
+      button: { label: words.button, action: { type: "act", id: "pl.university.add", inputs: { university_name: name } } } });
+    if (card) return { result: movedReply(input, warning, { selectedTool: "navigate_steps", cardUi: card }) };
+    const nextChips = [...new Set([...near, ...listed])].filter((n) => n.length <= 60).slice(0, 3).map((n) => ({ label: n, ask: words.add.replace("{name}", () => n) }));
+    const noList = nextChips.length === 0 && exploreWords(input.text) === exploreWords(SAVE_SHORTLIST_ASK) ? `${words.noList} ` : "";
+    return { result: movedReply(input, `${noList}${words.which} ${nextChips.length > 0 ? words.choose : words.type}`, nextChips.length > 0 ? { nextChips } : {}) };
   }
   /** Model text about the open page, checked: only what the page shows (`fitsPage`, before and after the output guards), in the reply language, no pick made for the
    *  student and one question at most. The model's separate question back is added when it passes the same rules. Undefined = use the fixed text. */

@@ -232,3 +232,147 @@ test("decide: a PathLynks guest gets the public link card and the sign-in choice
   assert.doesNotMatch(quiet.response.message ?? "", /sign in/i);
   assert.ok(cards(quiet.response.ui).some((c) => c.component === "ToolCard"), "the public link stays");
 });
+
+// ---------------------------------------------------------------------------
+// 22 Dec (side by side): a save to PathLynks. The card names only a university the student named or shortlisted; the tick and the press are the student's.
+// ---------------------------------------------------------------------------
+const WARNING = "Adding this means your roadmap has to be built again.";
+const LIST_ASK = "Add my Vidysea shortlist here";
+/** The linked shortlist in the shape the site's signed profile sends it. */
+const LISTED = "MSc Computer Science (at: University of Toronto, decision: interested, fit: reach); MSc Data Science (at: McGill University); "
+  + "MEng (at: Indian Institute of Science (IISc), fit: match); MSc AI (at: University of Alberta); +2 more; more not shown";
+const holding = (value: string, messages: { role: string; text: string }[] = []) => ({ memory: { revision: "r", messages, facts: [{ ...linked, value }] } });
+const saving = (picks: string[], over: Partial<DecideOutput> = {}) => dec({ intent: "navigate_steps", move: "save_to_pathlynks", picks, ...over });
+type Confirm = { component: string; title?: string; fields?: { label: string; value: string }[]; tickBox?: string; button?: { label: string; action: unknown }; items?: { label: string; ask: string }[] };
+const confirmIn = (ui: unknown) => (cards(ui) as Confirm[]).find((c) => c.component === "ConfirmCard");
+const chipItems = (ui: unknown) => (cards(ui) as Confirm[]).find((c) => c.component === "Chips")?.items ?? [];
+
+test("save card only for a known name: in the linked shortlist or in the student's own words", async () => {
+  for (const [text, picks, extra, name] of [
+    ["add University of Toronto to my list here", ["University of Toronto"], {}, "University of Toronto"],
+    ["add monash university here please", ["Monash University"], {}, "Monash University"],
+    ["add National University of Singapore here", ["National University of Singapore"], {}, "National University of Singapore"],
+    ["add the canadian one here", ["university of toronto"], holding(LISTED), "University of Toronto"],
+    ["add McGill here", ["McGill"], holding(LISTED), "McGill University"],
+    ["add the first and the IISc one here", ["Oxford Brookes University", "Indian Institute of Science (IISc)"], holding(LISTED), "Indian Institute of Science (IISc)"],
+    ["add it here", ["University A"], holding(linked.value), "University A"],
+    ["add it here", ["University of Bonn"], holding("programme name: MSc Physics, university name: University of Bonn, verification status: verified, application started: false"), "University of Bonn"],
+    ["yes add that one here", ["University of Leeds"], { memory: { revision: "r", facts: [], messages: [{ role: "user", text: "tell me about University of Leeds" }, { role: "assistant", text: "It is in England." }] } }, "University of Leeds"],
+  ] as const) {
+    const out = await student(text, deciding(saving([...picks])), extra);
+    const card = confirmIn(out.response.ui);
+    assert.ok(card, text);
+    assert.deepEqual(card.fields, [{ label: "University", value: name }], text);
+    assert.deepEqual(card.button?.action, { type: "act", id: "pl.university.add", inputs: { university_name: name } }, text);
+    assert.equal(card.tickBox, WARNING);
+    assert.equal(out.response.message, WARNING);
+    assert.equal(out.response.hostAction, undefined);
+    assert.ok(TurnResponseSchema.safeParse(out.response).success);
+  }
+  // Anything else gets no card: a name nobody gave, a word that is no name, a country, a subject, a programme of the list, a name the list holds twice.
+  const twice = "MSc (at: University of Toronto); MBA (at: Toronto Metropolitan University)";
+  for (const [text, picks, extra] of [
+    ["add a university here", ["Harvard University"], {}], ["add a university here", ["university"], {}], ["add my shortlist here", ["my shortlist"], {}],
+    ["add a university in Canada here", ["university in Canada"], {}], ["add Canada here", ["Canada"], {}], ["add computer science here", ["computer science"], {}],
+    ["add Data Science here", ["Data Science"], holding(LISTED)], ["add Toronto here", ["Toronto"], holding(twice)], ["add one here", [], holding(LISTED)],
+    ["add it here", ["University of Oxford"], { memory: { revision: "r", facts: [], messages: [{ role: "user", text: "which one?" }, { role: "assistant", text: "University of Oxford is one." }] } }],
+  ] as const) {
+    const out = await student(text, deciding(saving([...picks])), extra);
+    assert.equal(confirmIn(out.response.ui), undefined, text);
+    assert.match(out.response.message ?? "", /Which university should be added/, text);
+    assert.equal((out.response.message ?? "").split("?").length - 1, 1, text);
+  }
+});
+
+test("save: without a name it asks which one, with up to three names of the linked shortlist; a pressed chip brings the card, with no decide call", async () => {
+  // The model may also name the shortlist reader: the ask is still a save.
+  for (const [ask, over] of [["add my shortlist here", deciding(saving([], { readers: ["vidysea_shortlisted_programmes"] }))], [LIST_ASK, deciding(dec())]] as const) {
+    const out = await student(ask, over, holding(LISTED));
+    assert.deepEqual(chipItems(out.response.ui).map((c) => c.label), ["University of Toronto", "McGill University", "Indian Institute of Science (IISc)"], ask);
+    assert.equal(confirmIn(out.response.ui), undefined);
+    for (const chip of chipItems(out.response.ui)) {
+      const seen: unknown[] = [];
+      const pressed = await student(chip.ask, deciding(dec(), seen), holding(LISTED));
+      assert.equal(confirmIn(pressed.response.ui)?.fields?.[0]?.value, chip.label);
+      assert.equal(seen.length, 0, "the chip says what it does");
+    }
+  }
+  // The two names a word fits come first.
+  const near = await student("add Toronto here", deciding(saving(["Toronto"])), holding("MA (at: McGill University); MA (at: University of Bonn); MA (at: University of Leeds); MA (at: University of Toronto); MA (at: Toronto Metropolitan University)"));
+  assert.deepEqual(chipItems(near.response.ui).map((c) => c.label), ["University of Toronto", "Toronto Metropolitan University", "McGill University"]);
+  // No list, a cut row, a list from another source, or one with a link in it: no names from it.
+  const facts = (fact: Record<string, string>) => ({ memory: { revision: "r", messages: [], facts: [{ ...linked, ...fact }] } });
+  for (const extra of [{}, facts({ value: "MSc (at: University of Tor..." }), facts({ value: LISTED, source: "student-confirmed" }), facts({ value: "MSc (at: University of Bonn https://untrusted.example)" }), facts({ value: "Private Programme" })]) {
+    const out = await student(LIST_ASK, deciding(dec()), extra);
+    assert.deepEqual(chipItems(out.response.ui), []);
+    assert.equal(confirmIn(out.response.ui), undefined);
+    assert.match(out.response.message ?? "", /Which university should be added/);
+    assert.match(out.response.message ?? "", /can be seen here/);
+  }
+});
+
+test("save: Hindi and Hinglish asks get the warning, the card and the question in their own language", async () => {
+  const reads = (lang: "hi" | "hi-Latn"): Partial<StudentGraphDeps> => ({ detectLanguage: async () => ({ lang, script: lang === "hi" ? "devanagari" : "latin", confidence: 1, source: "model" }) as never });
+  for (const [lang, ask, warning, question] of [
+    ["hi", "मेरी शॉर्टलिस्ट यहाँ जोड़ दो", "इसे जोड़ने पर आपका रोडमैप दोबारा बनाना पड़ेगा।", /कौन सी यूनिवर्सिटी/],
+    ["hi-Latn", "mujhe apni shortlist yahan add karni hai", "Isse jodne par aapka roadmap dobara banana padega.", /Kaun si university/],
+  ] as const) {
+    const named = await student(`${ask} University of Toronto`, { ...deciding(saving(["University of Toronto"])), ...reads(lang) });
+    assert.deepEqual([named.response.message, confirmIn(named.response.ui)?.tickBox], [warning, warning]);
+    const asked = await student(ask, { ...deciding(saving([])), ...reads(lang) }, holding(LISTED));
+    assert.match(asked.response.message ?? "", question);
+    // The chip was written in that language, so its card is too, whatever the detector makes of a university name in Latin letters.
+    const pressed = await student(chipItems(asked.response.ui)[0]!.ask, deciding(dec()), holding(LISTED));
+    assert.equal(confirmIn(pressed.response.ui)?.fields?.[0]?.value, "University of Toronto");
+    assert.deepEqual([pressed.response.message, pressed.replyLang], [warning, lang]);
+  }
+});
+
+test("save: asked as 'my PathLynks' it is a save, not a read of the profile; a read stays a read", async () => {
+  const text = "Add the University of Alberta to my PathLynks";
+  assert.equal(confirmIn((await student(text, deciding(saving(["University of Alberta"])))).response.ui)?.fields?.[0]?.value, "University of Alberta");
+  const today = await student(text, {});
+  const read = await student(text, deciding(dec()));
+  assert.deepEqual([read.selectedTool, read.response.message], [today.selectedTool, today.response.message]);
+  const blocked = await student(text, { ...deciding(saving(["University of Alberta"])), blockPortalJourney: true });
+  assert.deepEqual([blocked.selectedTool, blocked.response.message], [today.selectedTool, (await student(text, { blockPortalJourney: true })).response.message]);
+});
+
+test("save: on Vidysea it is the switch to PathLynks and says it is added there; never a card that would write", async () => {
+  const out = await student("save University of Toronto in PathLynks", deciding(saving(["University of Toronto"])), {}, vy);
+  assert.equal(out.response.ui?.[0].createSurface.surfaceId, "vc_switch");
+  const go = out.response.ui?.[1].updateComponents.components.find((c) => c.component === "Button");
+  assert.deepEqual(go?.component === "Button" && go.action, { event: { name: "vc_switch", context: { destination: "pl_dashboard" } } });
+  assert.match(out.response.message ?? "", /added .*on PathLynks itself/);
+  assert.equal(confirmIn(out.response.ui), undefined);
+  assert.equal(out.response.hostAction, undefined);
+});
+
+test("save: an unverified session, a guest and the older modes get no save card", async () => {
+  const text = "add University of Toronto to my list here", save = deciding(saving(["University of Toronto"]));
+  for (const tenant of [pl, vy]) {
+    const blocked = await student(text, { ...save, blockPortalJourney: true }, holding(LISTED), tenant);
+    assert.equal(confirmIn(blocked.response.ui), undefined, tenant);
+    assert.notEqual(blocked.response.ui?.[0].createSurface.surfaceId, "vc_switch", tenant);
+  }
+  const guest = await visitor("add University of Toronto to my list here", save);
+  assert.equal(confirmIn(guest.response.ui), undefined);
+  assert.equal(guest.response.signInSuggested, true);
+  assert.match(guest.response.message ?? "", /saving need you to sign in first/);
+  const quiet = await visitor("add University of Toronto to my list here", save, { invite: false });
+  assert.equal(confirmIn(quiet.response.ui), undefined);
+  assert.notEqual(quiet.response.signInSuggested, true);
+  for (const ask of [text, LIST_ASK]) {
+    const today = await student(ask, {}, holding(LISTED));
+    for (const mode of ["shadow", "off"]) {
+      const old = await student(ask, { understand: { ...save.understand!, env: { VC_UNDERSTAND_MODE: mode } } }, holding(LISTED));
+      assert.deepEqual(old.response, today.response, `${mode}: ${ask}`);
+      assert.equal(confirmIn(old.response.ui), undefined);
+    }
+  }
+});
+
+test("save: stress words come before the save", async () => {
+  const out = await student("I am so stressed, just add University of Toronto here", deciding(saving(["University of Toronto"])));
+  assert.equal(confirmIn(out.response.ui), undefined);
+});
