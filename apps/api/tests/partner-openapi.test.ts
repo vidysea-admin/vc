@@ -334,6 +334,8 @@ test("side-by-side: the partner document carries the arm route, the page and out
   assert.deepEqual(arm.security, [{ serverKey: [] }]);
   assert.deepEqual(arm.responses["200"].content["application/json"].schema, { $ref: "#/components/schemas/ArrivalArmed" });
   assert.equal(arm.requestBody.required, false);
+  assert.equal(arm.requestBody.content["application/json"].schema.maxProperties, undefined, "any object is accepted and ignored");
+  assert.match(arm.requestBody.content["application/json"].schema.description, /ignored/i);
   for (const name of ["TurnRequest", "AnonymousTurnRequest"]) {
     assert.deepEqual((schemas as any)[name].properties.page, { $ref: "#/components/schemas/PageState" }, name);
     assert.equal((schemas as any)[name].properties.outcome.const, true, name);

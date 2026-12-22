@@ -208,6 +208,9 @@ test("side-by-side: page and outcome are on both turn requests; the arm route an
   assert.deepEqual(arm["x-roles"], ["student"]);
   assert.deepEqual(arm.responses["200"].content["application/json"].schema, { $ref: "#/components/schemas/ArrivalArmed" });
   assert.equal(arm.requestBody.required, false);
+  const armBody = arm.requestBody.content["application/json"].schema;
+  assert.equal(armBody.maxProperties, undefined, "the handler accepts any object, so the body schema does not forbid one");
+  assert.match(armBody.description, /ignored/i);
   assert.ok(arm.responses["429"] && arm.responses["401"], "the same errors as the other student routes");
 });
 
