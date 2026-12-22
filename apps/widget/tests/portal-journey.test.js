@@ -86,14 +86,15 @@ async function world(response,o={}) {
       if (o.change==="background") doc.hidden=true;
     }
     if(url.endsWith("/threads") && o.busy && o.busy.left!==0){if(o.busy.left>0)o.busy.left--;return {ok:false,status:o.busy.status||429,headers:{get(k){return /retry-after/i.test(k)&&o.busy.retryAfter?String(o.busy.retryAfter):null;}},json:async()=>({error:"rate_limited"})};}
+    if(url.endsWith("/arrival/arm") && o.arm)return o.arm();
     if(url.endsWith("/profile") && o.profile401){return {ok:false,status:401,headers:{get(){return null;}},json:async()=>({})};}
     if(url.endsWith("/profile") && o.busyProfile && o.busyProfile.left!==0){if(o.busyProfile.left>0)o.busyProfile.left--;return {ok:false,status:429,headers:{get(){return null;}},json:async()=>({error:"rate_limited"})};}
     if(url.endsWith("/turns") && o.turn429){return {ok:false,status:429,headers:{get(){return null;}},json:async()=>({error:"rate_limited"})};}
     const body=url.endsWith("/profile")?{memory:{items:[]}}:url.endsWith("/threads")?{threads:[{threadId:o.lost?"else":id}]}:
-      url.endsWith("/turns")?{state:"ok",claims:[],sources:[],...response}:{threadId:id,turns:o.history||[]};
+      url.endsWith("/turns")?{state:"ok",claims:[],sources:[],...(typeof response==="function"?response(JSON.parse(init.body).text):response)}:{threadId:id,turns:o.history||[]};
     return {ok:true,status:200,headers:{get(){return null;}},json:async()=>body};
   };
-  const h=W.mount({ok:true,mode:"proxy",turnUrl:base+"/threads",authenticated:{basePath:base},title:"VC",color:"#1f5fbf",voice:false},doc,fetcher,{win,profilePollMs:[],nudgeMs:[0,0],listRetryMs:[1,1],freshMs:0,...(o.env||{})});
+  const h=W.mount({ok:true,mode:"proxy",turnUrl:base+"/threads",authenticated:{basePath:base},title:"VC",color:"#1f5fbf",voice:false,...(o.cfg||{})},doc,fetcher,{win,profilePollMs:[],nudgeMs:[0,0],listRetryMs:[1,1],freshMs:0,...(o.env||{})});
   if(o.onMount)o.onMount(h);
   await h.ready; if(!o.destroyDuringWait)h.open();
   const tree=h.host.shadowRoot,input=tree.find(n=>n.tagName==="TEXTAREA"),out=tree.find(n=>n.className==="log");
@@ -201,11 +202,64 @@ test("G6: an implicit university-search switch is shown on PathLynks only, still
     await w.go().fire("click");assert.deepEqual(w.switches,[],text);
     w.ack().checked=true;await w.ack().fire("change");await w.go().fire("click");assert.deepEqual(w.switches,["native"],text);w.h.destroy();
   }
-  for(const [reply,text,origin] of [[handoff(true,"vy_search"),"i want btech from germany",VY],[handoff(true,"vy_search"),"my friend wants btech in germany"],
-    [handoff(true,"vy_search"),"their son wants masters in canada"],[handoff(true,"vy_search"),"my mom wants a masters in canada"],[handoff(true,"vy_search"),"Rahul's btech in germany"],
-    [handoff(true,"vy_search"),"mere bhai ko germany mein btech karna hai"],[handoff(true),"Open Rahul's Vidysea shortlist"],[handoff(true,"vy_journey"),"i want btech from germany"],[handoff(true),"i want btech from germany"]]){
-    const w=await world(reply,{origin});await w.ask(text);assert.equal(!!w.ack(),false,text);w.h.destroy();
+  // 22 Dec: with side by side on, whose search it is was settled by the server (the test below); switched off, the words here still decide.
+  for(const cfg of [{sideBySide:false},{}]) for(const [reply,text,origin,words] of [[handoff(true,"vy_search"),"i want btech from germany",VY],[handoff(true,"vy_search"),"my friend wants btech in germany",PL,1],
+    [handoff(true,"vy_search"),"their son wants masters in canada",PL,1],[handoff(true,"vy_search"),"my mom wants a masters in canada",PL,1],[handoff(true,"vy_search"),"Rahul's btech in germany",PL,1],
+    [handoff(true,"vy_search"),"mere bhai ko germany mein btech karna hai",PL,1],[handoff(true),"Open Rahul's Vidysea shortlist"],[handoff(true,"vy_journey"),"i want btech from germany"],[handoff(true),"i want btech from germany"]]){
+    if(words && cfg.sideBySide!==false)continue;
+    const w=await world(reply,{origin,cfg});await w.ask(text);assert.equal(!!w.ack(),false,text);w.h.destroy();
   }
+});
+// 22 Dec (side by side): the hand-over between the two test sites.
+const quoted=text=>({...handoff(true,"vy_search"),message:'I can open Vidysea\'s university search for "'+text+'". This chat continues there.'});
+test("hand-over: the reply that quotes the student's search gets the card, also when it names a family member; a records switch still needs plain own words",async()=>{
+  for(const text of ["masters in Canada, my dad's budget is 10 lakh","my parents can pay 10 lakh for a masters in Canada","masters in data science in Canada under 10 lakh"]){
+    const w=await world(quoted(text));await w.ask(text);assert.ok(w.ack(),text);assert.match(w.out.textContent,/This chat continues there\./);w.h.destroy();
+  }
+  for(const text of ["add Heidelberg to my PathLynks universities","save Heidelberg for me"]){
+    const w=await world(handoff(false,"pl_dashboard"),{origin:VY});await w.ask(text);assert.ok(w.ack(),text);
+    w.ack().checked=true;await w.ack().fire("change");await w.go().fire("click");assert.deepEqual(w.switches,["native"],text);
+    assert.equal(w.calls.filter(c=>c[0].endsWith("/arrival/arm")).length,0,"only a search is handed over");w.h.destroy();
+  }
+  for(const [reply,text,origin,cfg] of [[handoff(false,"pl_dashboard"),"add Heidelberg to my brother's PathLynks universities",VY],[handoff(false,"pl_dashboard"),"Open my PathLynks assessments",VY],
+    [handoff(false,"pl_assessments"),"add Heidelberg to my PathLynks universities",VY],[handoff(false,"pl_dashboard"),"add Heidelberg to my PathLynks universities",PL],
+    [handoff(false,"pl_dashboard"),"add Heidelberg to my PathLynks universities",VY,{sideBySide:false}],[handoff(true,"vy_dashboard"),"save Heidelberg for me",PL]]){
+    const w=await world(reply,{origin,cfg});await w.ask(text);assert.equal(!!w.ack(),false,text);w.h.destroy();
+  }
+});
+test("hand-over: the press tells the server first and then presses the site's own switch; when that call fails the switch still works",async()=>{
+  const press=async w=>{w.ack().checked=true;await w.ack().fire("change");await w.go().fire("click");await tick();};
+  const arms=w=>w.calls.filter(c=>c[0].endsWith("/arrival/arm"));
+  for(const [name,arm] of [["ok",undefined],["404",()=>({ok:false,status:404,headers:{get(){return null;}},json:async()=>({})})],["offline",()=>{throw new Error("offline");}],["slow",()=>new Promise(()=>{})]]){
+    const w=await world(handoff(true,"vy_search"),{arm});let before=-1;w.host.click=()=>{before=arms(w).length;w.switches.push("native");};
+    await w.ask("i want btech from germany");assert.equal(arms(w).length,0,"nothing before the press");
+    await press(w);
+    assert.deepEqual(w.switches,["native"],name);assert.equal(before,1,name+": the call went out before the site's switch");
+    assert.deepEqual(arms(w).map(c=>c[1]),["{}"],name);assert.match(w.out.textContent,/Choose Continue in the Further Studies window\./,name);assert.doesNotMatch(w.out.textContent,/verify|sign in/i,name);w.h.destroy();
+  }
+  for(const [reply,text,cfg] of [[handoff(true),"Open my Vidysea shortlist."],[handoff(true,"vy_search"),"i want btech from germany",{sideBySide:false}]]){
+    const w=await world(reply,{cfg});await w.ask(text);await press(w);assert.deepEqual(w.switches,["native"]);assert.equal(arms(w).length,0,text);w.h.destroy();
+  }
+});
+const chipReply={message:"Is it for this year?",ui:[{version:"v0.9",createSurface:{surfaceId:"vc_cards",catalogId:"https://vidysea.com/a2ui/vc-catalog/v1.json"}},
+  {version:"v0.9",updateComponents:{surfaceId:"vc_cards",components:[{id:"root",component:"Column",children:["ch"]},{id:"ch",component:"Chips",items:[{label:"Yes",ask:"Yes, open the search"}]}]}}]};
+test("hand-over: a chip the student really pressed can draw the switch card, and nothing else that needs a typed question",async()=>{
+  const chip=w=>w.out.find(n=>n.tagName==="BUTTON"&&n.textContent==="Yes");
+  for(const [name,event,second,cfg,want] of [["pressed",{isTrusted:true},handoff(true,"vy_search"),{},true],["a script's press",{},handoff(true,"vy_search"),{},false],
+    ["switched off",{isTrusted:true},handoff(true,"vy_search"),{sideBySide:false},false],["another switch",{isTrusted:true},handoff(true,"vy_shortlist"),{},false]]){
+    const w=await world(text=>text==="Yes, open the search"?second:chipReply,{cfg});await w.ask("masters in canada");
+    assert.ok(chip(w),name);await chip(w).fire("click",event);await tick();assert.equal(!!w.ack(),want,name);w.h.destroy();
+  }
+  const act=await world(text=>text===prompts.log?activity("log"):{...chipReply,ui:JSON.parse(JSON.stringify(chipReply.ui).replace("Yes, open the search",prompts.log))});
+  await act.ask("masters in canada");await chip(act).fire("click",{isTrusted:true});await tick();assert.deepEqual(act.actions,[]);assert.equal(act.offer(),undefined,"an activity still needs the student's own typed words");act.h.destroy();
+});
+test("hand-over: the PathLynks landing offers to add the Vidysea shortlist, and the press only sends that sentence",async()=>{
+  const line="Add my Vidysea shortlist here",find=w=>w.out.find(n=>n.tagName==="BUTTON"&&n.textContent===line);
+  const w=await world({message:"Which one would you like to add?"},{path:"/dashboard"});
+  assert.ok(find(w));assert.equal(w.calls.filter(c=>c[0].endsWith("/turns")).length,0,"an offer, nothing is sent");
+  await find(w).fire("click");await tick();
+  const turns=w.calls.filter(c=>c[0].endsWith("/turns"));assert.equal(turns.length,1);assert.equal(JSON.parse(turns[0][1]).text,line);assert.deepEqual(w.assigns,[]);w.h.destroy();
+  for(const o of [{path:"/dashboard",cfg:{sideBySide:false}},{origin:VY,path:"/student/journey-details"}]){const n=await world({},o);assert.equal(find(n),undefined);n.h.destroy();}
 });
 test("shortlist verification is never a combined switch or activity control",async()=>{
   for(const [reply,text] of [[handoff(true),"Open my Vidysea shortlist"],[activity("form"),prompts.form]]){

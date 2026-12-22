@@ -7175,3 +7175,93 @@ test("side by side: the page goes with a message on the two test sites only, gue
     w.q.h.destroy();
   }
 });
+
+// ---- 22 Dec 2026, hand-over: the student pressed the switch on PathLynks, and Vidysea opens on exactly that search ----
+const ARMED = { label: "Bachelor engineering programmes in Germany", path: "/search" + DE_SEARCH, armed: true };
+/** Signed in on Vidysea, with a one-time note on the first thread list. o.site: the newest chat belongs to that other site. */
+function arrivalTab(arrival, o) {
+  o = o || {};
+  let first = true, made = 0;
+  const w = sideTab(Object.assign({ auth: true, path: "/student/journey-details", fetch(url, init) {
+    if (url.endsWith("/threads") && init.method === "GET") { const list = made ? [{ threadId: "owned-2" }, { threadId: "owned-1" }] : [{ threadId: "owned-1" }], b = first && arrival ? { threads: list, arrival } : { threads: list }; first = false; return resp(200, b); }
+    if (url.endsWith("/threads") && init.method === "POST") { made += 1; return resp(201, { threadId: "owned-2" }); }
+    if (url.endsWith("/threads/owned-1") && (o.site || o.last)) return resp(200, Object.assign({ threadId: "owned-1", turns: [{ turnId: "a", role: "user", text: "btech in germany", at: "2026-10-27T10:00:00Z" }, { turnId: "b", role: "assistant", text: o.last || "I can open Vidysea's university search.", at: "2026-10-27T10:00:01Z" }] }, o.site ? { readOnlySite: o.site } : {}));
+    return null;
+  } }, o));
+  w.made = () => made;
+  w.card = () => w.button("Open university search");
+  return w;
+}
+test("hand-over: an armed note opens the search by itself, once, says so in one line, and the next page tells the outcome in this chat", async () => {
+  const w = arrivalTab(ARMED); await w.q.h.ready; await tick(10);
+  assert.deepEqual(w.loads, [SITE + ARMED.path]); assert.ok(!w.card(), "no card to press");
+  assert.equal(w.q.log.textContent.split("Opening the search you asked for on PathLynks: Bachelor engineering programmes in Germany").length, 2);
+  assert.doesNotMatch(w.q.log.textContent, /Opened on the site/, "one line, not two");
+  assert.equal(JSON.parse(w.tab.store.get("vc-outcome")).chat, "owned-1"); assert.match(w.tab.store.get("vc-reopen"), /s$/);
+  await w.q.h.refreshThreads(); await w.q.h.refreshThreads(); assert.equal(w.loads.length, 1, "once per page load"); assert.equal(w.turns.length, 0, "nothing is asked for the student"); w.q.h.destroy();
+  const next = sideTab({ auth: true, path: "/search", search: DE_SEARCH, page: () => cardsPage(3), tab: w.tab });
+  assert.ok(await next.until(() => next.outcomes().length)); await tick(30); assert.equal(next.outcomes().length, 1); next.q.h.destroy();
+  // already on the search page: the address changes in the open tab, and the same watch runs
+  const here = arrivalTab(ARMED, { path: "/search", search: "?q=old", page: () => cardsPage(3) }); here.moved = () => { here.page = () => livePage({ loading: true }); setTimeout(() => { here.page = () => cardsPage(2); }, 20); }; here.q.h.open();
+  assert.ok(await here.until(() => here.outcomes().length)); assert.equal(here.hist.pushed.length, 1); assert.deepEqual(here.loads, []); assert.equal(here.outcomes()[0].page.shown, 2); here.q.h.destroy();
+});
+test("hand-over: a search without a country opens too; an address or a label outside the shared rules shows and opens nothing, armed or not", async () => {
+  const plain = arrivalTab({ label: "University search", path: "/search?q=masters%20in%20data%20science", armed: true }); await plain.q.h.ready; await tick(5);
+  assert.deepEqual(plain.loads, [SITE + "/search?q=masters%20in%20data%20science"]); plain.q.h.destroy();
+  for (const bad of [{ path: "//evil.example/search?q=x" }, { path: "/settings?q=x" }, { path: "/search?q=x#frag" }, { path: "/search?q=x&next=/settings" }, { path: "/search?q=x&q=y" }, { path: "/search?q=" + "a".repeat(401) }, { label: "<img src=x>" }, { label: "" }]) for (const armed of [true, undefined]) {
+    const w = arrivalTab(Object.assign({}, ARMED, bad, { armed })); await w.q.h.ready; await tick(5);
+    assert.deepEqual(w.loads, [], JSON.stringify(bad)); assert.ok(!w.card(), JSON.stringify(bad)); w.q.h.destroy();
+  }
+});
+test("hand-over: a note that is not armed, or any other mark, gives today's card; armed over typed work, a draft, a voice call or with side by side off gives the card too", async () => {
+  const typed = { page: () => pn("main", {}, pn("input", { type: "text", value: "my notes" })) };
+  for (const [name, note, o] of [["not armed", { armed: undefined }, {}], ["armed as text", { armed: "true" }, {}], ["armed false", { armed: false }, {}], ["typed work", {}, typed], ["typed work on a search page", {}, Object.assign({ path: "/search", search: "?q=old" }, typed)], ["switched off", {}, { cfg: { sideBySide: false } }]]) {
+    const w = arrivalTab(Object.assign({}, ARMED, note), o); await w.q.h.ready; await tick(10);
+    assert.deepEqual(w.loads, [], name); assert.deepEqual(w.hist.pushed, [], name); assert.ok(w.card(), name);
+    w.card().fire("click"); assert.deepEqual(w.loads, [SITE + ARMED.path], name + ": the press opens it"); w.q.h.destroy();
+  }
+  const seen = arrivalTab(ARMED, { last: "If you are in crisis, call Tele-MANAS on 14416." }); await seen.q.h.ready; await tick(10);
+  assert.deepEqual(seen.loads, [], "never after a crisis line"); assert.ok(!seen.card()); seen.q.h.destroy();
+});
+test("hand-over: when the newest chat belongs to PathLynks a new chat is started first, so the student can type; never after a crisis line there", async () => {
+  const w = arrivalTab(ARMED, { site: "PathLynks" }); await w.q.h.ready; await tick(10);
+  assert.equal(w.made(), 1); assert.equal(w.q.input.readOnly, false); assert.deepEqual(w.loads, [SITE + ARMED.path]);
+  assert.equal(JSON.parse(w.tab.store.get("vc-outcome")).chat, "owned-2", "the outcome belongs to the chat the student can type in"); w.q.h.destroy();
+  const card = arrivalTab(Object.assign({}, ARMED, { armed: undefined }), { site: "PathLynks" }); await card.q.h.ready; await tick(10);
+  assert.equal(card.made(), 1); assert.equal(card.q.input.readOnly, false); assert.ok(card.card()); assert.deepEqual(card.loads, []); card.q.h.destroy();
+  for (const [name, note, o] of [["crisis line", ARMED, { site: "PathLynks", last: "Call Tele-MANAS on 14416." }], ["no note", null, { site: "PathLynks" }], ["switched off", ARMED, { site: "PathLynks", cfg: { sideBySide: false } }]]) {
+    const n = arrivalTab(note, o); await n.q.h.ready; await tick(10);
+    assert.equal(n.made(), 0, name); assert.equal(n.q.input.readOnly, true, name); assert.deepEqual(n.loads, [], name); n.q.h.destroy();
+  }
+});
+test("hand-over: with the chat closed the line shows above the button; on a phone the opened search stays in view, also in a chat with no line yet", async () => {
+  const note = (w) => w.q.shadow.find((n) => n.tagName === "BUTTON" && n.className === "nudge-open"), shown = (w) => !byClass(w.q.shadow, "nudge").hidden;
+  const w = arrivalTab(ARMED, { nudgeMs: [100000, 100000] }); await w.q.h.ready; await tick(10);
+  assert.equal(w.q.panel.hidden, true, "the chat does not open over the page by itself"); assert.ok(shown(w)); assert.match(note(w).textContent, /^Opening the search you asked for on PathLynks: /); w.q.h.destroy();
+  const p = landed({ auth: true, vw: 390, vh: 800, nudgeMs: [100000, 100000], fetch: (url) => (url.endsWith("/threads/owned-1") ? resp(200, { threadId: "owned-1", turns: [] }) : null), page: () => livePage({ loading: true }) });
+  await p.q.h.ready; await tick(10); assert.equal(p.q.panel.hidden, true); assert.ok(shown(p)); assert.match(note(p).textContent, /^Opened on the site: Bachelor engineering programmes in Germany$/); p.q.h.destroy();
+});
+test("side by side: a guest's chat is read back on every page of the tab without opening it, so the next question has its context", async () => {
+  const w = sideTab({ path: "/courses", tab: tabSession(REOPEN_ID), act: undefined }); await tick(20);
+  assert.equal(w.calls.filter((u) => u.endsWith("/history")).length, 1); assert.equal(w.q.panel.hidden, true, "it stays closed");
+  w.q.h.open(); assert.match(w.q.log.textContent, /i want btech from germany[\s\S]*Opening the university search/); assert.doesNotMatch(w.q.log.textContent, /Hi, I am/, "no second greeting");
+  await sendText(w.q, "is it cold there?"); await tick(10); assert.match(JSON.stringify(w.turns[0].context), /i want btech from germany/); w.q.h.destroy();
+  const crisis = tabSession(REOPEN_ID); crisis.store.set("vc-guest-crisis", "1");
+  for (const [name, o] of [["no chat in this tab", { tab: tabSession() }], ["after a crisis reply in this tab", { tab: crisis }], ["switched off", { tab: tabSession(REOPEN_ID), cfg: { sideBySide: false } }], ["another site", { tab: tabSession(REOPEN_ID), origin: "https://www.vidysea.com" }]]) {
+    const n = sideTab(Object.assign({ path: "/courses" }, o)); await tick(20); assert.equal(n.calls.length, 0, name); n.q.h.open(); assert.match(n.q.log.textContent, /Virtual Counsellor/, name); n.q.h.destroy();
+  }
+  const empty = sideTab({ path: "/courses", tab: tabSession(REOPEN_ID), guestLog: [] }); await tick(20); empty.q.h.open(); assert.match(empty.q.log.textContent, /Virtual Counsellor/, "nothing to read back: the greeting"); empty.q.h.destroy();
+});
+test("hand-over: on Vidysea's own signed-in route a newest chat of PathLynks is shown to read, not refused, and an armed search starts a chat to type in", async () => {
+  const turns = [{ turnId: "a", role: "user", text: "btech in germany", at: "2026-10-27T10:00:00Z" }, { turnId: "b", role: "assistant", text: "I can open the search.", at: "2026-10-27T10:00:01Z" }];
+  for (const arrival of [undefined, ARMED]) {
+    const world = dxWorld({ vc: (url, init) => (url === DX_CHAT + "/threads/owned-1" ? resp(200, { threadId: "owned-1", readOnlySite: "PathLynks", turns }) : url === DX_CHAT + "/threads" && init.method === "GET" ? resp(200, Object.assign({}, threadList, arrival ? { arrival } : {})) : undefined) });
+    const site = sitePage("/student/journey-details"), tab = tabSession();
+    const q = setup(DX_CFG(), { fetch: world.fetch, location: site.loc, history: site.hist, sessionStorage: tab.storage, now: () => world.now, profilePollMs: [] });
+    q.doc.querySelectorAll = () => []; await q.h.ready; q.h.open();
+    assert.doesNotMatch(q.log.textContent, /couldn't verify/);
+    if (arrival) { assert.equal(q.input.readOnly, false); assert.deepEqual(site.loc.assigned, [SITE + ARMED.path]); assert.equal(JSON.parse(tab.store.get("vc-outcome")).chat, "owned-2"); }
+    else { assert.match(q.log.textContent, /btech in germany[\s\S]*Continue this conversation on PathLynks/); assert.equal(q.input.readOnly, true); assert.deepEqual(site.loc.assigned, []); }
+    q.h.destroy();
+  }
+});

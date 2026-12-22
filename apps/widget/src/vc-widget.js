@@ -422,7 +422,8 @@
       openBtn: "Open the search", tellBtn: "Tell me what the site found", againBtn: "Check again", retryBtn: "Retry",
       opened: "Opened on the site: ", kept: "Kept your other filters: ", openedPage: "Opened on the site. Tap to keep talking.",
       shows: function (n) { return n === 1 ? "The page shows 1 university. Tap to talk about it." : "The page shows " + n + " universities. Tap to talk about them."; },
-      ready: "The page is open. Tap to talk about it."
+      ready: "The page is open. Tap to talk about it.",
+      arrival: "Opening the search you asked for on PathLynks: "
     },
     hi: {
       loading: "साइट अभी खोज रही है। खोज पूरी होते ही यहाँ बताया जाएगा कि पेज पर क्या दिख रहा है।",
@@ -433,7 +434,8 @@
       openBtn: "सर्च खोलें", tellBtn: "बताइए साइट को क्या मिला", againBtn: "फिर देखें", retryBtn: "दोबारा कोशिश करें",
       opened: "साइट पर खोला: ", kept: "आपके बाकी फ़िल्टर वैसे ही रखे: ", openedPage: "साइट पर खोला। बात जारी रखने के लिए टैप करें।",
       shows: function (n) { return "पेज पर " + n + " यूनिवर्सिटी दिख " + (n === 1 ? "रही है" : "रही हैं") + "। बात करने के लिए टैप करें।"; },
-      ready: "पेज खुला है। बात करने के लिए टैप करें।"
+      ready: "पेज खुला है। बात करने के लिए टैप करें।",
+      arrival: "आपने PathLynks पर जो सर्च माँगी थी, वह खुल रही है: "
     }
   };
   // Address keys that are not a filter the student chose: the words, paging and the site's own menu state. Ids are never read either.
@@ -1846,11 +1848,11 @@
     }
     // Unit C1: draw a checked A2UI tree (normalizeUi). Text only through textContent. vc_open: a link; this site's own pages open in the same
     // tab, any other site in a new tab with no opener. vc_ask: sends its text as the visitor's next question.
-    function askNow(text) { // as if the visitor typed it; a draft in the box stays
+    function askNow(text, chipPressed) { // as if the visitor typed it; a draft in the box stays
       if (busy || dead || destroyed || waitTimer) return;
       var draft = input.value;
       input.value = text;
-      var p = submit();
+      var p = submit(false, chipPressed === true ? { chip: true } : undefined);
       if (!input.value) input.value = draft;
       updateCount();
       return p;
@@ -1886,7 +1888,7 @@
         n.items.forEach(function (c) {
           var cb = el(doc, "button", "uibtn chip", c.label);
           cb.type = "button";
-          cb.addEventListener("click", function () { if (cb.disabled || busy || dead || destroyed || waitTimer) return; var m0 = meCount, p = askNow(c.ask); if (meCount > m0) cb.disabled = true; return Promise.resolve(p).then(function () { if (meCount > m0) cb.disabled = true; }); });
+          cb.addEventListener("click", function (ev) { if (cb.disabled || busy || dead || destroyed || waitTimer) return; var m0 = meCount, p = askNow(c.ask, !!ev && ev.isTrusted === true); if (meCount > m0) cb.disabled = true; return Promise.resolve(p).then(function () { if (meCount > m0) cb.disabled = true; }); });
           cr.appendChild(cb);
         });
         return cr;
@@ -2229,14 +2231,18 @@
       var vy=pageOrigin===portalPages[0].origin, site=vy?"Vidysea":"PathLynks", q=plainRequest(question);
       // G6 part 2 (15 Dec): a programme search asked on PathLynks may get Vidysea's university search without naming Vidysea. Only that one
       // destination, only on the PathLynks page and only when the question asks for no other switch; never for someone else's search.
-      var implicit=vy && ctx.destination==="vy_search" && requestedSwitch(q,vy)===undefined;
+      // 22 Dec: side by side the server has already settled whose search it is, so "my dad's budget is 10 lakh" does not refuse the search card; and on
+      // the Vidysea page "add Heidelberg to my PathLynks universities" may get the PathLynks dashboard. Every other destination shows the
+      // student's own records and keeps all the checks.
+      var asked=requestedSwitch(q,vy), search=vy && ctx.destination==="vy_search";
+      var implicit=asked===undefined && (search || (sideBySide && !vy && ctx.destination==="pl_dashboard")), settled=sideBySide && implicit && search;
       if ((!vy && pageOrigin!==portalPages[1].origin) ||
-          (!implicit && requestedSwitch(q,vy)!==ctx.destination) ||
+          (!implicit && asked!==ctx.destination) ||
           (!implicit && !(vy?/\bvidysea\b/:/\bpathlynks\b/).test(q)) ||
-          /\b(?!(?:master|bachelor|doctor|what|who|where|that|there|here|it|let)['’]s\b)\w+['’]s\b/.test(q) ||
-          /\b(?:someone|another|his|her|their|friend|dost|son|daughter|beta|beti|brother|bhai|sister|behen|cousin|mom|mother|mummy|dad|father|papa|parents?|uncle|aunt|wife|husband|child|kid)\b/.test(q) ||
+          !settled && (/\b(?!(?:master|bachelor|doctor|what|who|where|that|there|here|it|let)['’]s\b)\w+['’]s\b/.test(q) ||
+          /\b(?:someone|another|his|her|their|friend|dost|son|daughter|beta|beti|brother|bhai|sister|behen|cousin|mom|mother|mummy|dad|father|papa|parents?|uncle|aunt|wife|husband|child|kid)\b/.test(q)) ||
           a[2].label!=="I want to continue on "+site+"." || a[4].text!=="Switch to "+site) return;
-      return {vy:vy,label:a[2].label,caption:a[4].text};
+      return {vy:vy,search:search,label:a[2].label,caption:a[4].text};
     }
     // The one tick-box drawing: an unchecked checkbox in a label (the switch card and the ConfirmCard both use it).
     function tickBox(cls,text) {
@@ -2265,6 +2271,8 @@
             oneVisible(doc,'button[type="button"][title="Explore Further Studies on Vidysea"]',/^Explore Further Studies(?:Further Studies)?$/) :
             oneVisible(doc,'header button[type="button"][title="Switch to Career Guidance (PathLynks)"]',/^Career Guidance$/);
           if (nativeButton && !nativeButton.form && journeyCurrent(j)) {
+            // 22 Dec: the student pressed, so Vidysea may open this search by itself. Not waited for; without it Vidysea shows a button instead.
+            if (sideBySide && card.search) resource('/arrival/arm', 'POST', {}).catch(function () { /* the button is there */ });
             nativeButton.click();
             note.textContent=card.vy ? "Choose Continue in the Further Studies window." : "Follow the Career Guidance prompt on Vidysea.";
             box.disabled=true;
@@ -3089,16 +3097,16 @@
       }
       var said = [];
       if (done && bubbleEl) {
-        said.push(el(doc, "p", "uitext caption opened", T.opened + h.label));
+        if (!h.said) said.push(el(doc, "p", "uitext caption opened", T.opened + h.label)); // said: the line above already names this search
         if (kept.length) said.push(el(doc, "p", "uitext caption kept", T.kept + kept.join("; ")));
         said.forEach(function (n) { bubbleEl.appendChild(n); });
       }
-      if (done && !hostLeaving && narrow()) { shut(); showOpenedNote(T.opened + h.label); } // a phone shows the chat or the page, not both
+      if (done && !hostLeaving && narrow()) { if (!panel.hidden) shut(); showOpenedNote(h.said || T.opened + h.label); } // a phone shows the chat or the page, not both
       // A slow or blocked page change: say so and give the button. The marks stay, so a page that comes late still gets its outcome.
       if (target !== before) moveTimer = later(function () {
         if (destroyed || herePath() + hereSearch() !== before) return;
         said.forEach(dropRow);
-        searchButton(h, bubbleEl, T.notMoved);
+        searchButton(h, bubbleEl, T.notMoved); noteOutcome(T.notMoved);
       }, SIDE_MS.notMoved);
       return done;
     }
@@ -3456,6 +3464,8 @@
     }
     // SS-2 (vidysea-69, 5 Dec): after the chat moved the page to /search, the line was drawn on the page that was left and lost. On the new page the
     // line is drawn again under the newest reply, from this page's own address (q holds only the closed-list label VC built). Plain words only.
+    // Side by side q holds the student's own words over the chat, in any script: any text without control characters, drawn as text only.
+    function openedWords() { var q = herePath() === "/search" ? wordsOf(hereSearch()) : ""; return q.length <= 200 && NO_CTL.test(q) ? q : ""; }
     function showOpenedHere() {
       if (destroyed) return false;
       var path = "", search = "";
@@ -3463,8 +3473,9 @@
       if (path !== "/search") return false;
       var q = "";
       try { q = String(new URLSearchParams(search).get("q") || "").trim(); } catch (e) { return false; }
-      // Side by side q holds the student's own words over the chat, in any script: any text without control characters, drawn as text only.
-      if (!q || (sideBySide ? q.length > 200 || !NO_CTL.test(q) : q.length > 120 || !/^[A-Za-z0-9 .&,'-]+$/.test(q))) return false;
+      if (sideBySide) q = openedWords();
+      else if (q.length > 120 || !/^[A-Za-z0-9 .&,'-]+$/.test(q)) q = "";
+      if (!q) return false;
       for (var i = hist.length - 1; i >= 0; i--) {
         var h = hist[i];
         if (h.cls === "me") return false; // the newest line is a question: no reply to put it under
@@ -3865,11 +3876,22 @@
     // G6 part 2B (15 Dec): after a switch from PathLynks, one fixed line and one button. The search opens only on the press,
     // only on this Vidysea origin, and only for a path of the closed shape; the label is shown as text, never as markup.
     var arrivalSearch=null, arrivalReady=false, arrivalOffered=false; // one card per page load
-    var ARRIVAL_PATH=/^\/search\?q=[A-Za-z0-9%._-]{1,300}&countries=[A-Za-z0-9%._-]{1,80}(?:&degree_level=(?:Bachelor|Master|Doctorate|Diploma))?$/;
     function arrivalNote(a) {
       if (!a || typeof a!=="object" || typeof a.label!=="string" || typeof a.path!=="string") return null;
-      if (!/^[A-Za-z][A-Za-z0-9 .&'()-]{0,159}$/.test(a.label) || !ARRIVAL_PATH.test(a.path)) return null;
-      return {label:a.label,path:a.path};
+      if (!/^[A-Za-z][A-Za-z0-9 .&'()-]{0,159}$/.test(a.label) || !SITE_SEARCH_PATH_RE.test(a.path)) return null;
+      return {label:a.label,path:a.path,armed:a.armed===true};
+    }
+    // 22 Dec: the student pressed the switch on PathLynks for exactly this search, so it opens by itself, with one line. The same move and the
+    // same watch as a search opened from a question.
+    function openArrival(note) {
+      var line=sideText().arrival+note.label, node=add("note",line);
+      moveToSearch({url:portalPages[1].origin+note.path,label:note.label,said:line},node,false);
+      if (panel.hidden && nudge) showOpenedNote(line);
+    }
+    // The newest line that was said, past the window's own notes: a crisis line there keeps everything as it is.
+    function crisisNewest() {
+      for (var i=hist.length-1;i>=0;i--) if (hist[i].cls!=="note") return hist[i].cls==="crisis" || /14416|Tele-MANAS/i.test(hist[i].text||"");
+      return false;
     }
     function offerArrival(replace) {
       var vy=portalPages[1], note=arrivalSearch;
@@ -3880,6 +3902,7 @@
       if (landingMenu && !replace) return false;
       if (landingMenu) removeLanding(); // a later note takes the welcome menu's place, only once every guard has passed
       arrivalSearch=null; arrivalOffered=true;
+      if (note.armed && sideBySide && !pageInUse() && !mustAsk()) { openArrival(note); return true; }
       var card=el(doc,"div","uicard");
       card.appendChild(el(doc,"p","uitext","You asked on PathLynks about "+note.label+"."));
       var btn=el(doc,"button","pagebtn","Open university search"), pressed=false;
@@ -3908,7 +3931,7 @@
       var id=selectedThread,epoch=threadEpoch,pressing=false;
       menu.appendChild(prompt);
       var choices=isPl?[["Open assessments",pl],["Open Subject Selection","Open my Subject Selection."],
-        ["Check next activity","What is my next activity on PathLynks?"]]:
+        ["Check next activity","What is my next activity on PathLynks?"]].concat(sideBySide?[["Add my Vidysea shortlist here","Add my Vidysea shortlist here"]]:[]):
         [["Open shortlist",vy],["Open applications","/student/journey-details?section=applications"],
          ["Open journey maps","/student/journey-details?section=journey"]];
       choices.forEach(function(choice) {
@@ -4063,6 +4086,7 @@
       setBusy(true);
       var r = await resource('/threads/' + encodeURIComponent(id));
       if (destroyed || epoch !== threadEpoch) return false;
+      otherSiteThread = r.ok && r.body && r.body.threadId === id && r.body.readOnlySite ? id : "";
       if (checkingPortal && !await samePortalOwner(!!(r.body && r.body.readOnlySite))) {
         if (ownerBusy) { ownerBusy=false; selectedThread=''; threadSelect.value=''; if(!destroyed){setBusy(false);add('err',BUSY_TEXT);} return false; } // a 429 list proves nothing about the login
         revokePortal(); if(!destroyed)setBusy(false); return false;
@@ -4186,6 +4210,8 @@
         candidate.value===choice.value && candidate.oldValue===choice.oldValue && candidate.key===choice.key;
     }
     var ownerBusy = false; // the last samePortalOwner failed only because the list answered 429
+    // The thread list says which chats are this login's; that one of them belongs to the other site is said only by the chat itself when it is read.
+    var otherSiteThread = "";
     async function samePortalOwner(readOnly) {
       ownerBusy = false;
       if (destroyed || !signedPortal()) return false;
@@ -4193,7 +4219,7 @@
         try { await direct.tokens.renew(); } catch (err) { return false; }
       } else if (!await refreshThreads()) { ownerBusy = lastListStatus === 429; return false; }
       return !destroyed && !listConsent && (readOnly ?
-        ownedThreads.some(function(t){return t.threadId===selectedThread && !!t.readOnlySite;}) :
+        ownedThreads.some(function(t){return t.threadId===selectedThread && (!!t.readOnlySite || t.threadId===otherSiteThread);}) :
         !readOnlyChat && ownsSelectedThread());
     }
     // T-055.13. The signed profile cache can expire while this panel stays
@@ -4287,6 +4313,8 @@
       else retireEvidenceControl();
       var composerAction = fromComposer === true && !turn.attempted, actionScope = scopeVersion;
       var actionOwner = composerAction && win.location && (pageOrigin===portalPages[0].origin || pageOrigin===portalPages[1].origin) ? journeyScope() : null;
+      // 22 Dec: a chip the student pressed stands for typed words for ONE thing only, the switch card. Records, activities and sheets still need typed words.
+      var switchOwner = actionOwner || (sideBySide && o && o.chip === true && !turn.attempted && win.location ? journeyScope() : null);
       if (actionOwner && portalHere(activityPage) && activityIntent(turn.text)) {
         try {actionOwner.station=activitySnapshot(activityIntent(turn.text));} catch (ignore) {actionOwner=null;}
       }
@@ -4452,15 +4480,15 @@
         }
         return;
       }
-      if (actionOwner && profileOK && actionScope===scopeVersion && signedEl && r.ok && r.body.state==="ok" &&
+      if (switchOwner && profileOK && actionScope===scopeVersion && signedEl && r.ok && r.body.state==="ok" &&
           !("hostAction" in r.body) && !("shortlistCheck" in r.body) && !("assessmentCheck" in r.body) && !("matchCheck" in r.body)) {
         var switchUi=!("activityCheck" in r.body) && switchCard(r.body.ui,turn.text);
-        var activity=!("ui" in r.body) && pageOrigin===activityPage.origin && typeof r.body.activityCheck==="string" &&
+        var activity=!!actionOwner && !("ui" in r.body) && pageOrigin===activityPage.origin && typeof r.body.activityCheck==="string" &&
           activityIntent(turn.text)===r.body.activityCheck && r.body.message===activityHints[r.body.activityCheck] && r.body.activityCheck;
         if ((switchUi || activity) && await refreshThreads() && actionScope===scopeVersion) {
-          journey=actionOwner;
-          if (journeyCurrent(actionOwner)) {
-            if (switchUi) offerSwitch(actionOwner,switchUi,signedEl);
+          journey=switchOwner;
+          if (journeyCurrent(switchOwner)) {
+            if (switchUi) offerSwitch(switchOwner,switchUi,signedEl);
             else if (needsActivityChoice(turn.text,activity)) offerActivity(actionOwner,activity,signedEl);
             else await openActivity(actionOwner,activity,signedEl);
           }
@@ -4911,7 +4939,12 @@
     // opens them (assessments, shortlist, subjects, activity) still open the chat: their check needs the open window.
     var keepClosed = narrow() && ((reopenSearch && onSearch) || (sideBySide && reopen && !activityArrival && (reopenSearch || reopenM[2] === "")));
     if (sideBySide) outcomeMark = takeOutcomeMark();
-    function openedLine() { var line = reopenSearch && showOpenedHere(); return line || (keepClosed && !(reopenSearch && onSearch) ? sideText().openedPage : false); }
+    function openedLine() {
+      var line = reopenSearch && showOpenedHere();
+      if (line || !keepClosed) return line;
+      if (!(reopenSearch && onSearch)) return sideText().openedPage;
+      return sideBySide && !hist.length && openedWords() ? sideText().opened + openedWords() : false; // a chat with no line yet (a search handed over from PathLynks)
+    }
     function showOpenedNote(line) {
       if (destroyed || !panel.hidden) return;
       // Review (6 Dec): no note to show (no label, or the newest line is a question): open the chat as before, never leave nothing.
@@ -4933,6 +4966,10 @@
           resumeOutcome();
         }, function () { /* never thrown: restoreGuest catches */ });
       }
+    } else if (sideBySide && !auth && !dead && peekGuestChatId(win)) {
+      // 22 Dec: the visitor moves between the site's pages with the chat beside them. Their turns come back on every page (never after a crisis reply:
+      // restoreGuest checks that), quietly: the chat stays closed.
+      restoreGuest().then(function (n) { if (n) greeted = true; resumeOutcome(); }, function () { /* never thrown */ });
     }
     // R37-12: take what the chat before this one left (one use). It comes back only within CARRY_MS, never from a signed-in chat into a
     // guest one (sign-out drops it), and only for the floating layout. The student still presses Send; nothing is sent by itself.
@@ -4980,6 +5017,9 @@
         return created;
       }
       var shown = await selectThread(ownedThreads[0].threadId);
+      // 22 Dec: the newest chat is the PathLynks one and can only be read here. A search handed over from there needs a chat the student can type in.
+      if (shown && readOnlyChat && sideBySide && arrivalSearch && !crisisNewest()) await newThread();
+      if (destroyed) return false;
       arrivalReady=true;
       if (shown && !offerArrival() && !reopen) offerLanding();
       if (shown && activityArrival && ownsSelectedThread() && hist.length>=2) {
