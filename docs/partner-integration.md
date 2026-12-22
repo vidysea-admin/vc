@@ -65,11 +65,11 @@ app.post("/api/vc", express.json({ limit: "64kb" }), requireLogin, async (req, r
 app.listen(3000);
 ```
 
-The Express sample above serves the older `data-vc-proxy` mode only: one text route that starts a thread and sends a turn. Past chats, memory and voice need the seven routes of section 2a.
+The Express sample above serves the older `data-vc-proxy` mode only: one text route that starts a thread and sends a turn. Past chats, memory and voice need the eight routes of section 2a.
 
-### 2a. Signed-in mode: the seven host routes
+### 2a. Signed-in mode: the eight host routes
 
-The widget's signed-in mode (past chats, "What I remember", voice) calls seven routes on YOUR site, with your session cookie. Your server forwards each one to the VC API with the partner SERVER key. A reference handler for all seven is in `apps/widget/host-proxy/vc-host-proxy.js`: plain CommonJS, no dependency, meant to be copied into your own server code (VC does not serve or package it).
+The widget's signed-in mode (past chats, "What I remember", voice, and the switch between the two sites) calls eight routes on YOUR site, with your session cookie. Your server forwards each one to the VC API with the partner SERVER key. A reference handler for all eight is in `apps/widget/host-proxy/vc-host-proxy.js`: plain CommonJS, no dependency, meant to be copied into your own server code (VC does not serve or package it).
 
 | Your route (under your `basePath`) | Forwarded to VC (`/v1/students/{studentId}/chat/...`) |
 |---|---|
@@ -80,6 +80,7 @@ The widget's signed-in mode (past chats, "What I remember", voice) calls seven r
 | `GET /profile` (optional `?cursor=`) | `GET .../profile` |
 | `POST /profile/facts/{fid}/decision` | `POST .../profile/facts/{fid}/decision` |
 | `POST /voice/session` with `{threadId}` | `POST .../threads/{tid}/voice/sessions` (empty body) |
+| `POST /arrival/arm` with `{path}` (only on a switch the student pressed) | `POST .../arrival/arm` with `{path}` |
 
 Wire it up (the page side sets the widget to signed-in mode in script, because this proxy mode has no script attribute; the proxy-free mode of section 2b does, `data-vc-token-url`):
 

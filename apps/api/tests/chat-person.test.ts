@@ -8,6 +8,7 @@ import { COLLECTION_NAMES } from "@vc/db";
 import { MockProvider } from "@vc/providers";
 import { OUTCOME_TURN_TEXT } from "@vc/schemas";
 import type { StudentGraphDeps } from "@vc/engine";
+import { nameInSearch, searchPathWithoutName } from "../src/chat.js";
 import { DEFAULT_MEMORY_POLICY } from "../src/partners.js";
 import { GERMANY_QUESTION, adult, call, chatWorld, minor, newThread, settle, studentToken, threadsPath, turnsPath } from "./chat-fixtures.js";
 
@@ -729,6 +730,15 @@ test("the student's own profile name never reaches the note's path (PathLynks) o
       } finally { vy.w.cleanup(); }
     }
   }
+});
+
+test("a name of two letters is held back too, and a short part of a longer name does not spoil the search", () => {
+  const same = (s: string) => s;
+  const at = "/search?q=masters%20in%20ai%20for%20bo&countries=Canada";
+  assert.equal(nameInSearch(at, same, ["Bo"]), "masters in ai for bo");
+  assert.equal(nameInSearch(at, same, ["Ai Tanaka"]), undefined);
+  assert.equal(nameInSearch(at, same, ["B O"]), undefined);
+  assert.equal(searchPathWithoutName(at, "Master programmes in Canada", same, ["bo"]), "/search?q=Master%20programmes%20in%20Canada&countries=Canada");
 });
 
 test("a search without a name still opens with the student's own words (the name guard does not remove the feature)", async () => {

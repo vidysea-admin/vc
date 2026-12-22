@@ -2261,7 +2261,9 @@ export function nameInSearch(address: string, redact: (s: string) => string, nam
   try { q = decodeURIComponent(raw); } catch { return raw; }
   const words = (s: string): string[] => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const said = new Set(words(q));
-  return redact(q) !== q || names.some((n) => words(n).some((t) => t.length > 2 && said.has(t))) ? q : undefined;
+  // A two-letter part counts only when the name has nothing longer ("Bo"): in "Om Prakash Rao" it is the longer parts that tell.
+  const parts = (n: string): string[] => { const all = words(n), long = all.filter((t) => t.length > 2); return long.length > 0 ? long : all.filter((t) => t.length === 2); };
+  return redact(q) !== q || names.some((n) => parts(n).some((t) => said.has(t))) ? q : undefined;
 }
 /** A search address whose `q` words hold a known name goes out with the closed-list `label` as its words instead. */
 export function searchPathWithoutName(address: string, label: string, redact: (s: string) => string, names: readonly string[]): string {
