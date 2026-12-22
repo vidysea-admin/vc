@@ -207,6 +207,27 @@ test("decide: a name and a phone number leave no trace in the arrival path, the 
   }
 });
 
+// 22 Dec review: the arrival address and the guest's public link hold no home city, name, phone number or statement about the student.
+test("decide: a home city, a name, a phone number or a health statement never reaches the arrival path or the public link; a destination city does", async () => {
+  for (const [text, searchText, country, want, never] of [
+    ["I am from Delhi, engineering student, want masters in Germany", null, "Germany", "Master engineering programmes in Germany", /Delhi/i],
+    ["I live in Jaipur computer science student and I want masters in Canada", null, "Canada", "Master computer science programmes in Canada", /Jaipur/i],
+    ["Riya Sharma masters in Canada", "masters in Canada", "Canada", "masters in Canada", /Riya|Sharma/i],
+    ["my number 98765/43210 masters in canada", null, "Canada", "Master programmes in Canada", /98765|43210/],
+    ["I have epilepsy, MS in CS in UK", "masters in computer science in UK", "United Kingdom", "masters in computer science in UK", /epilepsy/i],
+    ["masters in London", null, "United Kingdom", "masters in London in United Kingdom", /\[CITY\]/],
+  ] as const) {
+    const move = openIt({ searchText, countries: [country] });
+    const mine = await student(text, deciding(move));
+    assert.match(mine.arrivalSearch?.path ?? "", SITE_SEARCH_PATH_RE, text);
+    assert.equal(new URL(mine.arrivalSearch!.path, "https://www.example.test").searchParams.get("q"), want, text);
+    assert.equal(new URL(mine.arrivalSearch!.path, "https://www.example.test").searchParams.get("countries"), country, text);
+    assert.doesNotMatch(JSON.stringify([mine.arrivalSearch, mine.response]), never, text);
+    const theirs = await visitor(text, deciding(move));
+    assert.doesNotMatch(JSON.stringify(theirs.response), never, `guest: ${text}`);
+  }
+});
+
 test("decide: an unverified session and an Indian-college ask keep today's path; 'answer' stops the word-list switch", async () => {
   assert.equal((await student(CA, { ...deciding(openIt()), blockPortalJourney: true })).arrivalSearch, undefined);
   for (const text of ["btech in computer science in India", "which IIT is best for computer science"]) {
