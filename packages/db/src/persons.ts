@@ -275,6 +275,13 @@ export async function leaveArrival(db: Db, input: { studentId: string; label: st
   return true;
 }
 
+/** Removes the account's own note, armed or not (the chat sent a search card that carries no search of its own, so an older note must not open). Returns whether one was there. */
+export async function dropArrival(db: Db, input: { studentId: string }): Promise<boolean> {
+  if (!input.studentId) return false;
+  const gone = await db.collection<ArrivalDoc>(COLLECTION_NAMES.vc_arrivals).deleteMany({ _id: input.studentId, studentId: input.studentId } as never) as { deletedCount?: number };
+  return (gone.deletedCount ?? 0) > 0;
+}
+
 /** Arms an unexpired note of `studentId`: records the press and lengthens the life to ARRIVAL_ARMED_TTL_MS from now. Repeating it changes nothing more.
  *  Returns whether an unexpired note was there. Creates nothing. */
 export async function armArrival(db: Db, input: { studentId: string; now: Date }): Promise<boolean> {

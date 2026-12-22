@@ -456,3 +456,17 @@ test("arrival: a note is read only through the tenant it was written in", async 
   assert.equal(await takeArrival(deps.dbForTenant(VID.tenantId), { studentId: PL.studentId, now }), null);
   assert.deepEqual(await takeArrival(deps.dbForTenant(PL.tenantId), { studentId: PL.studentId, now }), NOTE);
 });
+
+test("dropArrival removes only the asking account's own note, armed or not, and is harmless when there is none", async () => {
+  const { leaveArrival, armArrival, dropArrival, takeArrival } = await import("../src/index.js");
+  const { deps } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId), now = new Date("2026-12-01T00:00:00Z");
+  const OTHER = "pl-student-7002";
+  assert.equal(await dropArrival(sdb, { studentId: PL.studentId }), false, "nothing to drop");
+  await leaveArrival(sdb, { studentId: PL.studentId, ...NOTE, now });
+  await leaveArrival(sdb, { studentId: OTHER, ...NOTE, now });
+  await armArrival(sdb, { studentId: PL.studentId, now });
+  assert.equal(await dropArrival(sdb, { studentId: PL.studentId }), true);
+  assert.equal(await takeArrival(sdb, { studentId: PL.studentId, now }), null, "gone");
+  assert.notEqual(await takeArrival(sdb, { studentId: OTHER, now }), null, "another student's note stays");
+});
