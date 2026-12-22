@@ -8416,7 +8416,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     }
     const budgetLine = question === undefined && ownWords(t).some(saysBudget) && !lineShown(BUDGET_TWO_WAYS_BY_LANG, t.seen) ? lineFor(BUDGET_TWO_WAYS_BY_LANG, lang) : undefined;
     const message = [lineFor(PAGE_OPENING_BY_LANG, lang).replace("{q}", () => shown), question ?? budgetLine].filter((x) => x !== undefined).join("\n\n");
-    return { result: movedReply(input, message, { selectedTool: "navigate_steps", ...(question === undefined ? {} : moveChips(d.options, lang)) }), openSearch: search };
+    return { result: movedReply(input, message, { selectedTool: "navigate_steps", ...(question === undefined ? {} : moveChips(d.options, lang)) }), openSearch: { ...search, label: shown.slice(0, 200) } };
   }
   /** G5: the no-source safety screen of an anonymous turn, on the (judge-masked) text it is given, as its own timed stage. */
   function noSourceScreen(text: string): Promise<SafetyScreenVerdict> {

@@ -254,7 +254,7 @@ const signedIn = (text: string, over: Partial<StudentGraphDeps>, extra: Record<s
 test("decide: the student's whole sentence, budget included, is the search; one action, no server search, no library, no web, no model answer", async () => {
   const { ask, seen } = synced(GOOD, API_BODY, deciding(open()));
   const out = await ask(CA);
-  assert.deepEqual(out.response.hostAction, { type: "open", url: CA_URL, label: "Master computer science programmes in Canada" });
+  assert.deepEqual(out.response.hostAction, { type: "open", url: CA_URL, label: CA });
   assert.ok((out.response.message ?? "").startsWith(`Opening the university search for "${CA}".`), out.response.message);
   assert.equal(out.response.state, "ok");
   assert.deepEqual(out.response.sources, []);
