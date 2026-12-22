@@ -6973,7 +6973,7 @@ test("side by side: the student's other filters stay and are named; a new countr
     ["?q=old&countries=Canada&state=Ontario&city=Toronto&intakes=winter&degree_level=Bachelor&page=3", { countries: "Germany", intakes: "winter" }, /Kept your other filters: .*winter/, ["state", "city", "page", "degree_level"]],
     ["?q=old&countries=Germany&state=Bavaria&university_type=Public%7CPrivate", { countries: "Germany", state: "Bavaria", university_type: "Public|Private" }, /Kept your other filters: /, []],
     // "locations" is the city of the filter window; the programme names and the level belong to the search before
-    ["?q=old&countries=Canada&locations=Toronto&qs_ranking=1-100&programs=MSc%20Physics&programme_level=Master", { countries: "Germany", qs_ranking: "1-100" }, /Kept your other filters: qs ranking: 1-100$/m, ["locations", "programs", "programme_level"]],
+    ["?q=old&countries=Canada&locations=Toronto&qs_ranking=1-100&programs=MSc%20Physics&programme_level=Master", { countries: "Germany", qs_ranking: "1-100" }, /Kept your other filters: qs ranking: 1-100(?!\d)/, ["locations", "programs", "programme_level"]],
     ["?q=old&countries=Germany&locations=Berlin", { countries: "Germany", locations: "Berlin" }, /Kept your other filters: locations: Berlin/, []],
     ["?q=old&utm_source=mail&fbclid=IwAR0abc&gclid=Cj0K", { countries: "Germany" }, null, ["utm_source", "fbclid", "gclid"]],
     ["?q=old&countries=Canada", { countries: "Germany" }, null, ["state"]],
@@ -7190,6 +7190,13 @@ test("side by side: nothing found is told by one turn, so the reply can offer a 
   assert.ok(await w.until(() => /The site found nothing for this search\./.test(w.q.log.textContent))); await tick(40);
   assert.equal(w.outcomes().length, 1); assert.equal(w.outcomes()[0].page.state, "empty"); assert.ok(!w.button("Retry"), "said once");
   assert.equal(w.q.log.textContent.split("found nothing").length, 2, "one line, not two"); w.q.h.destroy();
+  // An empty page keeps nobody busy: a click on the page (a cookie notice) does not take the way on. In a hidden tab it waits until the student is back.
+  let empty = false; const late = () => (empty ? nothing() : livePage({ loading: true }));
+  const clicked = landed({ page: late, turn: nothingFound }); await tick(15); clicked.student("click"); empty = true;
+  assert.ok(await clicked.until(() => clicked.outcomes().length === 1, 3000), "told after a click on the page"); assert.ok(!clicked.button("Retry")); clicked.q.h.destroy();
+  const away = landed({ page: nothing, turn: nothingFound, hiddenTab: true, sideMs: { inTab: 60, afterLoad: 60 } }); await tick(150);
+  assert.equal(away.outcomes().length, 0, "nobody is looking"); assert.ok(!away.button("Retry") && !/found nothing/.test(away.q.log.textContent), "and nothing is settled yet");
+  away.q.doc.hidden = false; assert.ok(await away.until(() => away.outcomes().length === 1, 3000), "told when the tab is back"); away.q.h.destroy();
   const busyBox = landed({ page: nothing, turn: nothingFound });
   busyBox.q.h.open(); busyBox.q.input.value = "half a question";
   assert.ok(await busyBox.until(() => busyBox.button("Retry"))); assert.equal(busyBox.outcomes().length, 0, "the student is writing"); busyBox.q.h.destroy();

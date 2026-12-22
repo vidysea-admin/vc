@@ -3199,6 +3199,7 @@
       o.seen += 1;
       // Cards arrive one by one, and a results column appears before its first card: the same picture twice, and an empty one for longer.
       var settled = !o.was && p.state !== "loading" && o.seen >= 2 && (p.state !== "empty" || now - o.since >= SIDE_MS.hold);
+      if (settled && p.state === "empty" && doc.hidden) { o.from = now; outcomeTimer = later(lookAtPage, SIDE_MS.poll); return; } // nobody is looking: told, with its ways on, when the tab is back
       var over = now - o.from >= o.limit;
       if (settled && (!busy || over)) { pageSettled(o, p); return; } // busy: the turn that opened the search is still finishing
       if (over) {
@@ -3215,8 +3216,9 @@
       stopOutcome(); clearOutcomeLine();
       if (p.state === "empty" || p.state === "error") { // nothing on the page: a fixed line and at most two more tries
         var fixedLine = function () { sayOutcome(T[p.state], o.tries < 2 ? T.retryBtn : "", function () { retrySearch(o); }); noteOutcome(T[p.state]); };
-        // Nothing found: the server says the same line with ways on (no budget, another country). A failed page starts no turn.
-        if (p.state === "empty" && mayTell(false)) tellOutcome(o, p, fixedLine); else fixedLine();
+        // Nothing found: the server says the same line with ways on (no budget, another country), also after a click on the page: there is nothing there to be busy with.
+        // A failed page starts no turn.
+        if (p.state === "empty" && mayTell(true)) tellOutcome(o, p, fixedLine); else fixedLine();
         return;
       }
       if (panel.hidden) { outcome = o; o.held = true; noteOutcome(p.state === "ready" ? T.shows(p.shown) : T.ready); return; } // said when the student opens the chat

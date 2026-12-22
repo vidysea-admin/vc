@@ -414,7 +414,7 @@ const PAGE_STATE_DOC = {
   type: "object",
   additionalProperties: false,
   required: ["v", "state", "at"],
-  description: "Untrusted display data: the visible text of the site page that is open now (never form values, ids or links), read by the widget and sent with a message so the chat can speak only about what the page shows. A malformed one is dropped and never fails the turn. It is masked before any model sees it, never stored, cached or logged, and never grants access to anything. At most 4000 characters as JSON.",
+  description: "Untrusted display data: the visible text of the site page that is open now (never form values, ids or links), read by the widget and sent with a message so the chat can speak only about what the page shows. A malformed one is dropped and never fails the turn. It is masked before any model sees it. The page itself is never stored, cached or logged; a reply that names what it shows is kept like any other message. It never grants access to anything. At most 4000 characters as JSON.",
   properties: {
     v: { const: 1 },
     at: { enum: ["search", "compare", "shortlist", "other"] },

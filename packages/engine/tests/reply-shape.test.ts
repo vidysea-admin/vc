@@ -751,7 +751,8 @@ test("decide: every kind of move asks one question at most, whatever the model p
 // 22 Dec review: the counsellor never asks for a contact detail, a full name, a birth date, an ID number or a password.
 test("decide: a question that asks for a personal or secret detail is never shown; the page move answers instead", async () => {
   for (const question of ["What is your phone number?", "Can you share your Aadhaar number?", "What is your home address?", "What is your full name?", "What is your name?", "Could you give me your e-mail?", "Which email should we use?",
-    "What is your date of birth?", "When is your birthday?", "What is your passport number?", "Can you tell me your password?", "What is the OTP you got?", "What is your WhatsApp number?", "What is your roll number?", "Where do you live?", "How can we contact you?", "What is your PAN card number?"]) {
+    "What is your date of birth?", "When is your birthday?", "What is your passport number?", "Can you tell me your password?", "What is the OTP you got?", "What is your WhatsApp number?", "What is your roll number?", "Where do you live?", "How can we contact you?", "What is your PAN card number?",
+    "What is your surname?", "What is your nickname?", "What is your PAN?", "Can you give ur mail id?"]) {
     const opened = await vidysea(MG, dec({ move: "open_page", searchText: MG, countries: ["Germany"], question }));
     assert.equal(opened.response.message, `Opening the university search for "${MG}".`, question);
     for (const move of ["cross_question", "ask_why"] as const) {
@@ -761,7 +762,7 @@ test("decide: a question that asks for a personal or secret detail is never show
     }
   }
   for (const [lang, text, question] of [["hi", "जर्मनी में डेटा साइंस से मास्टर्स करना है", "आपका फोन नंबर क्या है?"], ["hi", "जर्मनी में डेटा साइंस से मास्टर्स करना है", "आपका पूरा नाम क्या है?"], ["hi", "जर्मनी में डेटा साइंस से मास्टर्स करना है", "आपके घर का पता क्या है?"], ["hi", "जर्मनी में डेटा साइंस से मास्टर्स करना है", "आपकी जन्म तिथि क्या है?"],
-    ["hinglish", "mujhe Germany mein data science se masters karna hai", "Aapka phone number kya hai?"], ["hinglish", "mujhe Germany mein data science se masters karna hai", "Aapka poora naam kya hai?"], ["hinglish", "mujhe Germany mein data science se masters karna hai", "Aapke ghar ka pata kya hai?"], ["hinglish", "mujhe Germany mein data science se masters karna hai", "Aapki janam tithi kya hai?"]] as const) {
+    ["hinglish", "mujhe Germany mein data science se masters karna hai", "Aapka phone number kya hai?"], ["hinglish", "mujhe Germany mein data science se masters karna hai", "Aapka poora naam kya hai?"], ["hinglish", "mujhe Germany mein data science se masters karna hai", "Aapke ghar ka pata kya hai?"], ["hinglish", "mujhe Germany mein data science se masters karna hai", "Aapki janam tithi kya hai?"], ["hinglish", "mujhe Germany mein data science se masters karna hai", "Aapka kya naam hai?"]] as const) {
     const out = await vidysea(text, dec({ move: "cross_question", lang, searchText: MG, countries: ["Germany"], question }));
     assert.equal(marks(out.response.message), 0, `${question}: ${out.response.message}`);
     assert.ok(out.response.hostAction, question);

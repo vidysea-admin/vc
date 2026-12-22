@@ -761,14 +761,18 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   type Redactors = { full: (s: string) => string; minimal: (s: string) => string; escalated?: boolean; /** S13 fix A3: the graph reported a content gap; it is counted once, after the answer is released. */ gapPending?: boolean };
   const redactionScope = new AsyncLocalStorage<Redactors>();
   const memoryUseScope=new AsyncLocalStorage<(use?:"match")=>Promise<boolean>>();
-  const memoryProvider:LlmProvider={kind:deps.provider.kind,model:deps.provider.model,async generate<T>(request:GenerateRequest<T>):Promise<T>{
-    const hasMemory=typeof request.input==="object"&&request.input!==null&&("memory" in request.input||"memoryDerived" in request.input);
+  /** 22 Dec: the deciding step carries the student's remembered facts as `known` and earlier turns as `history`; the same check stands in front of it. */
+  const filled=(v:unknown):boolean=>Array.isArray(v)&&v.length>0;
+  const memoryGuarded=(provider:LlmProvider):LlmProvider=>({kind:provider.kind,model:provider.model,async generate<T>(request:GenerateRequest<T>):Promise<T>{
+    const input=request.input as Record<string,unknown>|null;
+    const hasMemory=typeof input==="object"&&input!==null&&("memory" in input||"memoryDerived" in input||(memoryUseScope.getStore()!==undefined&&(filled(input.known)||filled(input.history))));
     const valid=memoryUseScope.getStore();
     if(hasMemory&&(!valid||!await valid()))throw new Error("StudentMemoryChanged");
-    const result=await deps.provider.generate(request);
+    const result=await provider.generate(request);
     if(hasMemory&&(!valid||!await valid()))throw new Error("StudentMemoryChanged");
     return result;
-  }};
+  }});
+  const memoryProvider=memoryGuarded(deps.provider);
   const groundingThread = new AsyncLocalStorage<string>();
   /** The most redacted text that the crisis guard still reads as at least as serious as the original; the original only as a last resort. */
   const escalationText = (raw: string): string => {
@@ -809,7 +813,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         ...(deps.graph?.safetyScreen ? { safetyScreen: deps.graph.safetyScreen } : {}),
         ...(deps.graph?.siteSearchTenants ? { siteSearchTenants: deps.graph.siteSearchTenants } : {}),
         ...(deps.graph?.siteSearch ? { siteSearch: deps.graph.siteSearch } : {}),
-        ...(deps.graph?.understand ? { understand: deps.graph.understand } : {}),
+        ...(deps.graph?.understand ? { understand: { ...deps.graph.understand, provider: memoryGuarded(deps.graph.understand.provider) } } : {}),
         ...(deps.graph?.grounding
           ? { grounding: deps.groundingBudget ? deps.groundingBudget.bind(deps.graph.grounding, () => groundingThread.getStore() ?? "unknown") : deps.graph.grounding }
           : {}),
@@ -1279,7 +1283,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const bounded = overlong ? text.slice(0, MAX_TURN_TEXT_LENGTH) : text;
     // D-177: the guest chat id is read here and kept out of the schema parse, so a malformed one is ignored and never turns a turn into a 400.
     // Side-by-side: `page` (what the widget read from the open site page) is read apart too: a bad one is dropped and never fails the turn; a good one is
-    // display data for this reply only: it is never stored, cached or logged.
+    // display data for this reply only: the page itself is never stored, cached or logged (a reply that names what it shows is kept like any other message).
     const { guestChatId: suppliedGuestChatId, ...objWithPage } = obj as { guestChatId?: unknown } & Record<string, unknown>;
     const { rest: objRest, page: turnPage } = splitPageField(objWithPage);
     const guestChatId = typeof suppliedGuestChatId === "string" && GUEST_CHAT_ID_PATTERN.test(suppliedGuestChatId) ? suppliedGuestChatId : undefined;
@@ -2265,10 +2269,11 @@ export function nameInSearch(address: string, redact: (s: string) => string, nam
   if (raw === undefined) return undefined;
   let q: string;
   try { q = decodeURIComponent(raw); } catch { return raw; }
-  const words = (s: string): string[] => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const words = (s: string): string[] => s.normalize("NFD").replace(/[\u0300-\u036f]/gu, "").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
   const said = new Set(words(q));
+  const joined = (n: string): boolean => { const w = words(n); return w.length > 1 && w.join("").length > 3 && (said.has(w.join("")) || said.has([...w].reverse().join(""))); };
   // A two-letter part of a name counts too ("Om", "Bo"), unless it is an ordinary word of a search ("ai", "in", "uk").
-  return redact(q) !== q || names.some((n) => words(n).some((t) => (t.length > 2 || (t.length === 2 && !SHORT_SEARCH_WORDS.has(t))) && said.has(t))) ? q : undefined;
+  return redact(q) !== q || names.some((n) => joined(n) || words(n).some((t) => (t.length > 2 || (t.length === 2 && !SHORT_SEARCH_WORDS.has(t))) && said.has(t))) ? q : undefined;
 }
 /** A search address whose `q` words hold a known name goes out with the closed-list `label` as its words instead. */
 export function searchPathWithoutName(address: string, label: string, redact: (s: string) => string, names: readonly string[]): string {

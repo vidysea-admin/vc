@@ -9,7 +9,7 @@ import { MockProvider } from "@vc/providers";
 import { OUTCOME_TURN_TEXT } from "@vc/schemas";
 import type { StudentGraphDeps } from "@vc/engine";
 import { nameInSearch, searchPathWithoutName } from "../src/chat.js";
-import { DEFAULT_MEMORY_POLICY } from "../src/partners.js";
+import { DEFAULT_MEMORY_POLICY, NO_MEMORY_POLICY } from "../src/partners.js";
 import { GERMANY_QUESTION, adult, call, chatWorld, minor, newThread, settle, studentToken, threadsPath, turnsPath } from "./chat-fixtures.js";
 
 const VID = "11111111-aaaa-bbbb-cccc-000000000001";
@@ -743,7 +743,30 @@ test("a name part of two letters is held back too, and one that is an ordinary s
   assert.equal(nameInSearch(at, same, ["Ai Tanaka"]), undefined);
   assert.equal(nameInSearch(at, same, ["B O"]), undefined);
   assert.equal(nameInSearch("/search?q=mba%20in%20uk%20for%20om", same, ["Om Kumar"]), "mba in uk for om");
+  // Written without its accent, with one, or run together.
+  assert.equal(nameInSearch("/search?q=btech%20for%20jose", same, ["Jos\u00e9"]), "btech for jose");
+  assert.equal(nameInSearch("/search?q=btech%20for%20jos%C3%A9", same, ["Jose"]), "btech for jos\u00e9");
+  assert.equal(nameInSearch("/search?q=anitarao%20mba", same, ["Anita Rao"]), "anitarao mba");
+  assert.equal(nameInSearch("/search?q=raoanita%20mba", same, ["Anita Rao"]), "raoanita mba");
+  assert.equal(nameInSearch("/search?q=masters%20in%20marketing", same, ["Mark Eton"]), undefined);
   assert.equal(searchPathWithoutName(at, "Master programmes in Canada", same, ["bo"]), "/search?q=Master%20programmes%20in%20Canada&countries=Canada");
+});
+
+test("the deciding step gets no remembered fact when the site's memory setting was switched off after the turn's last check", async () => {
+  const text = "Which subjects suit me for a master's abroad?";
+  for (const [flipAt, wanted] of [[99, true], [3, false]] as const) {
+    let reads = 0;
+    const seen: unknown[] = [];
+    const provider = { kind: "mock", model: "mock", generate: async (r: { input: unknown }) => { seen.push(r.input); return decideOut({ move: "answer", searchText: null, countries: [] }); } };
+    const w = world(fakePairing(), { ...nameFacts("interest", "CANARYFACT biology", "vidysea"), graph: { understand: { provider: provider as never, env: {}, onTurn: () => undefined } },
+      memoryPolicyForTenant: async () => (++reads > flipAt ? { ...NO_MEMORY_POLICY } : { ...DEFAULT_MEMORY_POLICY }) } as never);
+    try {
+      const vt = await tokenFor(VID, VT); const th = await newThread(w, vt, VID); reads = 0;
+      const res = await call(w, "POST", turnsPath(VID, th), { token: vt, body: { text } }); await settle();
+      assert.equal(res.status, 200, res.body);
+      assert.equal(JSON.stringify(seen).includes("CANARYFACT"), wanted, `switched off after read ${flipAt}`);
+    } finally { w.cleanup(); }
+  }
 });
 
 test("a search without a name still opens with the student's own words (the name guard does not remove the feature)", async () => {

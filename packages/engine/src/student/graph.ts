@@ -5431,14 +5431,14 @@ function searchCountriesOf(d: DecideOutput, t: MoveTurn): string[] {
 const BUDGET_DETAIL_RE = /\p{N}|\b(?:years?|yearly|annual|total|full|whole|each|per|tuition|living|saal|poor[aei]|pur[aei])\b|साल|पूरे|कुल/iu;
 /** A question for a contact detail, a name, a home, a birth date, an ID number or a secret, in the three reply languages. "Do you have a passport?" asks for none of them. */
 const PERSONAL_ASK_RE = new RegExp([
-  String.raw`\b(?:phone|telephone|whats\s?app|telegram|instagram|snapchat|facebook|linkedin|e-?\s?mail|gmail|password|passcode|otp|one[\s-]time\s+(?:code|pin)|verification\s+code|cvv|user\s?name|aadhaa?r|voter|dob|date\s+of\s+birth|birth\s?(?:day|date)|pin\s?code|zip\s?code|post\s?code)\b`,
-  String.raw`\b(?:mobile|cell|contact|passport|pan|roll|registration|enrol?ment|application|id|identity|account|card|licen[cs]e|login)\s+(?:card\s+)?(?:numbers?|no\b|num\b|details?|copy|scan|id\b|proof)|\b(?:pan|id|identity)\s+card\b|\byour\s+(?:\w+\s+)?(?:id|pin|number)\b`,
+  String.raw`\b(?:phone|telephone|whats\s?app|telegram|instagram|snapchat|facebook|linkedin|e-?\s?mail|gmail|password|passcode|otp|one[\s-]time\s+(?:code|pin)|verification\s+code|cvv|user\s?name|aadhaa?r|voter|dob|date\s+of\s+birth|birth\s?(?:day|date)|sur\s?name|nick\s?name|mail\s+id|pin\s?code|zip\s?code|post\s?code)\b`,
+  String.raw`\b(?:mobile|cell|contact|passport|pan|roll|registration|enrol?ment|application|id|identity|account|card|licen[cs]e|login)\s+(?:card\s+)?(?:numbers?|no\b|num\b|details?|copy|scan|id\b|proof)|\b(?:pan|id|identity)\s+card\b|\b(?:your|ur|yr)\s+(?:\w+\s+)?(?:id|pin|pan|number|mail)\b`,
   String.raw`\b(?:your|home|postal|residential|street)\s+(?:\w+\s+)?address\b|\b(?:your|full|first|last|middle|real)\s+(?:\w+\s+)?name\b|\b(?:should|can|may|shall)\s+(?:i|we)\s+call\s+you\b|\b(?:reach|contact|call|text)\s+you\b`,
   String.raw`\bwhere\s+(?:do|are|were)\s+you\s+(?:currently\s+|now\s+)?(?:live|living|stay|staying|based|born|from)\b|\bwhen\s+were\s+you\s+born\b|\bwhich\s+(?:city|town|state|area|village)\s+(?:do\s+you\s+(?:live|stay)|are\s+you\s+(?:from|in|based))\b`,
   // Hinglish
-  String.raw`\b(?:aa?p\s?k[aie]|apn[aie]|tumhar[aie])\s+(?:(?:poora|pura|shubh|asli|ghar\s+ka)\s+)?(?:naam|name|number|no|address)\b|\b(?:poora|pura|shubh)\s+naam\b|\bghar\s+ka\s+(?:pata|address)\b|\b(?:apna|aa?pka)\s+pata\b(?!\s+(?:hai|chal))|\bjana?m\s?(?:tithi|din|tareekh|tarikh|date)\b|\bkaha(?:n|a|an)?\s+(?:reh?a?t|raht)[aei]\b`,
+  String.raw`\b(?:aa?p\s?k[aie]|apn[aie]|tumhar[aie])\s+(?:(?:poora|pura|shubh|asli|ghar\s+ka)\s+)?(?:naam|name|number|no|address)\b|\b(?:poora|pura|shubh)\s+naam\b|\b(?:aa?p\s?k[aie]|tumhar[aie])\s+kya\s+(?:naam|name|number)\b|\bghar\s+ka\s+(?:pata|address)\b|\b(?:apna|aa?pka)\s+pata\b(?!\s+(?:hai|chal))|\bjana?m\s?(?:tithi|din|tareekh|tarikh|date)\b|\bkaha(?:n|a|an)?\s+(?:reh?a?t|raht)[aei]\b`,
   // Hindi. "पता है" means "know", so only an address of the student counts.
-  String.raw`फ\u093C?ोन|मोबाइल|व्हा?ट्स|वॉट्स|ई-?\s?मेल|पासवर्ड|ओटीपी|जन्म|आधार\s*(?:कार्ड|नंबर|नम्बर|संख्या)|पैन\s*(?:कार्ड|नंबर|नम्बर)|(?:पासपोर्ट|रोल|आईडी|खाता)\s*(?:नंबर|नम्बर|संख्या)|पिन\s*कोड|घर\s+का\s+पता|(?:आपका|अपना)\s+पता(?!\s+(?:है|चल))|(?:आपका|अपना|पूरा|शुभ)\s+(?:पूरा\s+|शुभ\s+)?नाम|कहा(?:ँ|ं)\s+रहत`,
+  String.raw`फ\u093C?ोन|मोबाइल|व्हा?ट्स|वॉट्स|ई-?\s?मेल|पासवर्ड|ओटीपी|जन्म|आधार\s*(?:कार्ड|नंबर|नम्बर|संख्या)|पैन\s*(?:कार्ड|नंबर|नम्बर)|(?:पासपोर्ट|रोल|आईडी|खाता)\s*(?:नंबर|नम्बर|संख्या)|पिन\s*कोड|घर\s+का\s+पता|(?:आपका|अपना)\s+पता(?!\s+(?:है|चल))|(?:आपका|अपना|पूरा|शुभ)\s+(?:पूरा\s+|शुभ\s+)?नाम|(?:आपका|तुम्हारा)\s+क्या\s+नाम|कहा(?:ँ|ं)\s+रहत`,
 ].join("|"), "iu");
 /** The model's question, or undefined when a rule refuses it: one plain sentence in the reply language, no figure or claim of its own, no ask for a personal detail, and
  *  nothing the chat already knows. */
@@ -5506,6 +5506,8 @@ function guestSearchIsKnown(q: string, input: StudentTurnInput): boolean {
  *  A guest's search text must also be a known one (`guestSearchIsKnown`). */
 /** The filters of the site's own filter window, a closed list (the widget reads the same one): a key of the site's MBBS form (category, gender, score) is never read. */
 const PAGE_FILTER_RE = /^(?:countries|country|states?|cities|city|locations|degree_level|programme_level|programs|durations?|university_type|qs_ranking|acceptance_rate|intakes|medium_of_instruction|post_study_work|work_while_study|scholarships_available|living_cost|on_campus_accommodation_cost)$/;
+/** A phone number, an address or an ID in a card of the page. A guessed name or city is not one: a card is made of names and cities. */
+const contactIn = (v: string): boolean => maskGuestIdentifiers(v.normalize("NFKC")).spans.some((s) => s.tag !== "NAME" && s.tag !== "CITY");
 function cleanPage(page: PageState, input: StudentTurnInput): PageState {
   const bad = (v: string): boolean => crisisGuard(v).level !== "none" || hasExplicitLink(v);
   const guest = input.mode === "anonymous";
@@ -5516,8 +5518,8 @@ function cleanPage(page: PageState, input: StudentTurnInput): PageState {
     ...rest,
     ...(shown === "" ? {} : { q: shown }),
     ...(kept?.length ? { filters: kept } : {}),
-    ...(rows ? { rows: rows.filter((r) => ![r.name, r.city, r.rank, r.fee].some((v) => v !== undefined && bad(v))) } : {}),
-    ...(compare ? { compare: compare.filter((c) => ![c.name, c.uni].some((v) => v !== undefined && bad(v))) } : {}),
+    ...(rows ? { rows: rows.filter((r) => ![r.name, r.city, r.rank, r.fee].some((v) => v !== undefined && (bad(v) || contactIn(v)))) } : {}),
+    ...(compare ? { compare: compare.filter((c) => ![c.name, c.uni].some((v) => v !== undefined && (bad(v) || contactIn(v)))) } : {}),
   };
 }
 /** The last words the student wrote in the chat, before the automatic outcome turn. Undefined when the chat cannot see any. */
@@ -5581,11 +5583,28 @@ const OWN_CLAIM_RE = /(?<![\p{L}\p{M}])(?:your|aap(?:ke|ki|ka)|आपक[ेी�
 const COUNTRY_CLAIM_RE = /(?<![\p{L}\p{M}])(?:immigra\w*|visas?|permits?|work\w*|careers?|opportunit\w*|industr\w*|sectors?|econom\w*|hubs?|tech|post[\s-]?study|pathways?|scholarships?|renowned|reput\w*|recogni[sz]ed|prestig\w*|qualit\w*|strong|great|excellent|good|vibrant|diverse|extensive|popular|known|welcom\w*|friendly|safe\w*|world[\s-]?class|research|institut\w*|prospects?|rojgar|rozgar|mauk[ei]|avsar|mashhoor|achh?[aei]|वीज़ा|वीजा|रोज़गार|रोजगार|अवसर|मौक[ाेों]+|प्रसिद्ध|मशहूर|अच्छ[ाेी]|बेहतरीन|बढ़िया|संसाधन|सुविधा\S*|स्कॉलरशिप|छात्रवृत्ति\S*|इंडस्ट्री|काम)(?![\p{L}\p{M}])/iu;
 /** What needs a source whatever the option: staying on, how others see the degree, entry rules, how a field is doing. */
 const UNSOURCED_CLAIM_RE = new RegExp([
-  String.raw`(?<![\p{L}\p{M}])(?:scope|boom\w*|expand\w*|openings?|vacanc\w*|employ\w*|compan(?:y|ies)|hir(?:e|es|ed|ing)|recruit\w*|placements?|future|opportunit\w*|prospects?|accept\w*|regard(?:ed)?|recogni[sz]\w*|valid\w*|respected|reput\w*|prestig\w*|sought|trend\w*|shortage`,
+  String.raw`(?<![\p{L}\p{M}])(?:scope|boom\w*|expand\w*|openings?|vacanc\w*|employ\w*|compan(?:y|ies)|hir(?:e|es|ed|ing)|recruit\w*|placements?|future|opportunit\w*|prospects?|accept\w*|regard(?:ed)?|recogni[sz]\w*|valid\w*|respected|reput\w*|prestig\w*|sought|(?<!markets?\s)trend\w*|shortage`,
   String.raw`entrance|exams?|ielts|toefl|gre|gmat|pte|sat|admissions?|eligib\w*|require\w*|stay\w*|settl\w*|residen\w*|immigra\w*|permits?|everywhere|worldwide|globally|crime|always\s+needed`,
   String.raw`reh?n[ae]|ru[ko]\w*|ijaz?a[tz]\w*|bas\s+ja\w*|kampan\w*|pariksha|dakhil\w*|bhavishya|dun(?:iy|y)a\w*|maany\w*|many(?:a|ata)|tarakki|naukri\w*|avsar|mauk[aei]|(?:sab|har)\s+jagah|kaam\s+mil\w*|badh\s+rah\w*`,
   String.raw`रुक\S*|रोक\S*|रहन[ाे]|बसन[ाे]|इजाज़?त|कंपन\S*|कम्पन\S*|परीक्षा\S*|एंट्रेंस|एग्ज़?ाम|दाख़?िल\S*|भविष्य|दुनिया|मान्य\S*|स्कोप|नौकरिय\S*|नौकरी|अवसर\S*|मौक\S*|(?:सब|हर)\s+जगह|काम\s+मिल\S*|बढ़\s+रह\S*|तरक्की)(?![\p{L}\p{M}])`,
 ].join("|"), "iu");
+/** The same for a course: how much it is wanted, what it earns, a residence permit, safety, the weather, what comes after it, in the three reply languages. */
+const COURSE_CLAIM_RE = new RegExp([
+  String.raw`(?<![\p{L}\p{M}])(?:hot(?:test)?|rising|lucrative|thriv\w*|flourish\w*|promising|in-demand|loves?|wants?|needed|wanted|pr|citizenship|green\s?card|abroad|countr(?:y|ies)|weather|climate|safety|stable|comfortable|(?<!you\s)enjoy\w*|parents?|firms?|secure|friendly|(?<!your\s)careers?|professions?|industry\s+(?:standard|ready|loves?|needs?|wants?)|widely|available|availability`,
+  String.raw`(?:can|could|will|may|get|getting|find|to|lets?\s+you|allow\w*)\s+(?:\p{L}+\s+){0,2}?work|work(?:ing)?\s+(?:there|here|abroad|anywhere|after\w*|later)|after\s+(?:study\w*|graduat\w*|(?:the|this|your)\s+(?:course|degree|studies))`,
+  String.raw`demand|dimaa?nd|izz?at|samm?aa?n|desh|log|kaam\s+kar\s+sak\w*|aa?saa?n[iy]?\w*|surakshit|mausam|mil(?:ta|ti|te|t[ae]|eg[aei]|\s+ja\w*)\s+(?:hai|hain|he)|(?:ke|iske|uske)\s+baa?d`,
+  String.raw`डिमांड|इज़्ज़त|इज्जत|सम्मान|देश\S*|लोग|काम\s+कर\s+सक\S*|डिमान्ड|पीआर|पी\.?\s?आर|एडमिशन|प्रवेश|आसानी|सुरक्षित|सुरक्षा|मौसम|मिल(?:त[ाेी]|\s+जात[ाेी]|ेग[ाेी])\s+है[ंँ]?|के\s+बाद|इंडस्ट्री|रोज़?गार\S*)(?![\p{L}\p{M}])`,
+].join("|").normalize("NFC"), "iu");
+/** The shape of a reason beside a course: it says what the subject is made of ("combines design with engineering", "sehat se juda kaam"). Any other sentence is a claim the
+ *  chat has no source for, and the option stands by its name alone. */
+const COURSE_CONTENT_RE = new RegExp([
+  String.raw`(?<![\p{L}\p{M}])(?:focus\w*|combin\w*|blend\w*|mix\w*|merg\w*|integrat\w*|involv\w*|explor\w*|appl(?:y|ies|ied|ying)|deals?|dealing|covers?|covering|us(?:e|es|ing)|stud(?:y|ies|ying)|learn\w*|teach\w*|about|link\w*|connect\w*|relat(?:es|ed|ing)|bridg\w*|joins?|shapes?|shaping|looks?\s+at|understand\w*|analy\w*|examin\w*|cent(?:re|er)(?:s|ed)|concentrat\w*|emphasi\w*|balanc\w*|build(?:s|ing)?|develop\w*|design(?:s|ing)|protect\w*|investigat\w*|brings?|bringing|shares?|relies|rely|manages|managing|maintain\w*|between|side\s+of|keeps?|works?\s+with|if\s+you\s+(?:like|enjoy|prefer|love)|interests?\s+you|your\s+interest`,
+  String.raw`jud[aei]\w*|jod\w*|mel|prayog|based|kaam\s+(?:hai|hain|ho\w*|karte|karta|karna)|role|mila\w*|padhaa?i|padhn\w*|baa?re|samajh\w*|see?kh\w*|istem\w*|upyog|dono`,
+  String.raw`जुड़\S*|जुड\S*|जोड़\S*|जोड\S*|मेल|प्रयोग|भूमिका|काम\s+(?:है|हैं|हो\S*|करते|करता|करना)|मिश्रण|मिला\S*|अध्ययन|पढ़ाई|पढाई|सीख\S*|समझ\S*|केंद्रित|केन्द्रित|फोकस|फ़ोकस|उपयोग|इस्तेमाल|दोनों|बारे|आधारित)(?![\p{L}\p{M}])`,
+].join("|").normalize("NFC"), "iu");
+/** Words that tie nothing: a reason that shares only these with the student's words says nothing about what they told. */
+const REASON_FILLER = new Set("a an the of in on at to with from for and or as is it its be are you your i my me this that have has want like good nice more very great course courses study studies field degree country people time hai hain ka ki ke ko se me mein aur ya bhi ye yeh wo है हैं का की के को से में और या भी यह वह".split(" "));
+const tiesToStudent = (reason: string, typed: string): boolean => exploreWords(reason).trim().split(" ").some((w) => w.length > 2 && !REASON_FILLER.has(w) && typed.includes(` ${w} `));
 /** All the words a reason beside a country may be made of: its teaching language, its place, that there are many courses, and how it ties to what the student said. Any
  *  other word (climate, culture, crime, staying on) is a claim about the country, and the option stands by its name alone. */
 const COUNTRY_REASON_WORDS = new Set((
@@ -5601,11 +5620,12 @@ function countryReasonOk(reason: string, known: string): boolean {
     .every((w) => COUNTRY_REASON_WORDS.has(w) || LANGUAGE_WORDS.has(w) || countriesInLocalized(w).length > 0 || known.includes(` ${w} `));
 }
 /** The reason as it may be shown beside its option, or undefined. `known` = the words the student or the options hold: any other capitalised word reads as a name. */
-function alternativeReason(raw: string | undefined, known: string, ofCountry: boolean): string | undefined {
+function alternativeReason(raw: string | undefined, known: string, ofCountry: boolean, typed: string): string | undefined {
   if (raw === undefined || hasHiddenChars(raw)) return undefined;
   const reason = deobfuscate(raw, true).trim().replace(/[.।]+$/u, "");
   if (reason.length < 8 || reason.length > 110 || /[()[\]{}<>"“”:;\n]/u.test(reason) || /[.!।]\s/u.test(reason) || countQuestionMarks(reason) > 0) return undefined;
   if (UNSOURCED_CLAIM_RE.test(reason) || (ofCountry && (COUNTRY_CLAIM_RE.test(reason) || !countryReasonOk(reason, known)))) return undefined;
+  if (!ofCountry && (COURSE_CLAIM_RE.test(reason.normalize("NFC")) || !(COURSE_CONTENT_RE.test(reason.normalize("NFC")) || tiesToStudent(reason, typed)))) return undefined;
   if (EXPLORE_REASON_BAD_RE.test(reason.replace(/\brather\s+than\b/giu, " ")) || REASON_CLAIM_RE.test(reason) || EXPLORE_STEER_RE.test(reason) || numberMentions(reason).length > 0) return undefined;
   if (LINK_RE.test(reason) || hasExplicitLink(reason) || promisesOutcome(reason) || violatesCrisisRules(reason) || likelyPersonName(reason)) return undefined;
   // The masker's guess at a name or a home city misreads plain words ("dono", "if") and is not used: a name shows as the unknown capitalised word below.
@@ -5695,14 +5715,14 @@ const PAGE_FACT_RE = /(?<![\p{L}\p{M}])(?:cheap\w*|costl\w*|expensive|costs?|fee
 const LOW_WORDS_RE = /(?<![\p{L}\p{M}])(?:khatam|khatm|marna|mar\s+ja\w*|jeena|jina|thak\w*|akel[aei]|dar\s+lag\w*|die|dying|hopeless|scared|afraid|give\s+up|खत्म|ख़त्म|मरना|जीना|थक\S*|अकेल[ाेी]|डर)(?![\p{L}\p{M}])/iu;
 /** "Why is nothing coming?", asked beside a search that brought nothing. */
 const NOTHING_SHOWN_RE = new RegExp([
-  String.raw`(?<![\p{L}\p{M}])(?:nothing(?:\s+is|'s|\s+was)?\s+(?:coming(?!\s+together)|showing|shown|here|there|found|loading|appearing|on\s+(?:the|this)\s+page)|(?:is|was|are|came|comes|coming|page|its?|it's|list|why|still)\s+(?:\p{L}+\s+){0,2}(?:empty|blank)|(?:blank|empty)\s+(?:page|screen|list)`,
+  String.raw`(?<![\p{L}\p{M}])(?:nothing(?:\s+is|'s|\s+was)?\s+(?:coming(?!\s+together)|came\s+up|comes\s+up|shows(?:\s+up)?|showing|shown|here|there|found|loading|appearing|on\s+(?:the|this)\s+page)|(?:is|was|are|came|comes|coming|page|its?|it's|list|why|still)\s+(?:\p{L}+\s+){0,2}(?:empty|blank)|(?:blank|empty)\s+(?:page|screen|list)|(?:page|screen|list)\s+(?:blank|empty)|(?:it|page|site|this)\s+shows?\s+nothing|not\s+loading|(?:results?|cards?|universities|colleges)\s+(?:(?:are|is)\s+)?missing`,
   String.raw`(?<!\b(?:show|show\s+me|give|give\s+me|want|need|prefer|like)\s)(?:no|zero)\s+(?:results?|universit(?:y|ies)|colleges?|courses?|cards?)|(?:results?|universit(?:y|ies)|colleges?|page)\s+(?:is|are)?\s*(?:not|n't)\s+(?:showing|coming|loading|opening)`,
   String.raw`ku?ch+h?\s+(?:bhi\s+)?(?:nahi+n?|nhi)\s+(?:aa?|aay[aei]|dikh\w*|mil\w*|khul\w*)|ku?ch+h?\s+(?:bhi\s+)?(?:dikh\w*|aa?y[aei]|mil[aei]|khul[aei])\s+(?:hi\s+)?(?:nahi+n?|nhi)|(?:yaha+n?|idhar|page|screen|list|isme\w*)\s+(?:\p{L}+\s+){0,2}?ku?ch+h?\s+(?:bhi\s+)?(?:nahi+n?|nhi)`,
-  String.raw`koi\s+(?:bhi\s+)?(?:results?|colleges?|universit(?:y|ies)|courses?|cards?)\s+(?:nahi+n?|nhi)(?!\s+(?:cha|leni|lena|pasand))|(?:nahi+n?|nhi)\s+dikh\s+rah\w*|khali\s+(?:kyu?n?|kyon|hai|aa|page|dikh)|(?:page|screen|list|sab)\s+khali|^\W*khali\W*$`,
-  String.raw`कुछ\s+(?:भी\s+)?नहीं\s+(?:आ|दिख|मिल|खुल)[\p{L}\p{M}]*|(?:यहाँ|यहां|पेज|स्क्रीन|लिस्ट|इसमें)\s+(?:[\p{L}\p{M}]+\s+){0,2}?कुछ\s+(?:भी\s+)?नहीं|कोई\s+(?:भी\s+)?(?:रिज़ल्ट|रिजल्ट|कॉलेज|यूनिवर्सिटी|कोर्स)\s+नहीं(?!\s+चाह)|नहीं\s+दिख\s+रह[\p{L}\p{M}]*|(?:पेज|सब)\s+खाली|खाली\s+(?:क्यों|है|आ))(?![\p{L}\p{M}])`,
+  String.raw`koi\s+(?:bhi\s+)?(?:results?|colleges?|universit(?:y|ies)|courses?|cards?)\s+(?:nahi+n?|nhi)(?!\s+(?:cha|leni|lena|pasand))|(?:nahi+n?|nhi)\s+dikh\s+rah\w*|(?:nahi+n?|nhi)\s+aa\s+rah\w*\s+ku?ch+h?|ku?ch+h?\s+show\s+(?:nahi+n?|nhi)|(?:results?|colleges?|universit(?:y|ies)|courses?|cards?)\s+(?:nahi+n?|nhi)\s+(?:aa|dikh|mil|khul)\w*|khali\s+(?:kyu?n?|kyon|hai|aa|page|dikh)|(?:page|screen|list|sab)\s+khali|^\W*khali\W*$`,
+  String.raw`कुछ\s+(?:भी\s+)?नहीं\s+(?:आ(?!त)|दिख|मिल|खुल)[\p{L}\p{M}]*|कुछ\s+(?:भी\s+)?(?:आ|दिख|मिल|खुल)\s+नहीं|(?:यहाँ|यहां|पेज|स्क्रीन|लिस्ट|इसमें)\s+(?:[\p{L}\p{M}]+\s+){0,2}?कुछ\s+(?:भी\s+)?नहीं|कोई\s+(?:भी\s+)?(?:रिज़ल्ट|रिजल्ट|कॉलेज|यूनिवर्सिटी|कोर्स)\s+नहीं(?!\s+चाह)|नहीं\s+दिख\s+रह[\p{L}\p{M}]*|(?:पेज|सब)\s+खाली|खाली\s+(?:क्यों|है|आ))(?![\p{L}\p{M}])`,
 ].join("|").normalize("NFKC"), "iu");
 /** "Nothing" said of a life and not of a page: the words that keep such a message away from the page. */
-const NOTHING_IN_LIFE_RE = /(?<![\p{L}\p{M}])(?:nothing\s+left|i\s+have\s+nothing|i\s+have\s+no\s?(?:one|body)|feel\w*|(?:my|mera|meri)\s+(?:mind|head|heart|life|dil|zindagi|dimaa?g)|zindagi|andar|dil|raa?sta|(?:mere|mujhme\w*)\s+paas|मेरे\s+पास|अंदर|ज़?िंदगी|दिल|रास्ता|महसूस)(?![\p{L}\p{M}])/iu;
+const NOTHING_IN_LIFE_RE = /(?<![\p{L}\p{M}])(?:nothing\s+left|i\s+have\s+nothing|i\s+have\s+no\s?(?:one|body)|feel\w*|(?:my|mera|meri)\s+(?:mind|head|heart|life|dil|zindagi|dimaa?g)|zindagi|andar|dil|raa?sta|future|bhavi[sh]\w*|(?:mere|mujhme\w*)\s+paas|भविष्य|मेरे\s+पास|अंदर|ज़?िंदगी|दिल|रास्ता|महसूस)(?![\p{L}\p{M}])/iu;
 const asksWhyNothing = ({ page, text }: StudentTurnInput): boolean => {
   const said = text.normalize("NFKC");
   return page !== undefined && page.state !== "ready" && text.length <= 120 && NOTHING_SHOWN_RE.test(said) && !LOW_WORDS_RE.test(text) && !NOTHING_IN_LIFE_RE.test(said);
@@ -8285,7 +8305,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (name === undefined || moveChips([name], lang).nextChips === undefined || (lang !== "hi" && /\p{Script=Devanagari}/u.test(name))) return;
       const countries = countriesInLocalized(name);
       if (countries.some((c) => ruledOut.includes(c))) return;
-      const reason = alternativeReason(d.reasons?.[i], known, countries.length > 0);
+      const reason = alternativeReason(d.reasons?.[i], known, countries.length > 0, typed);
       const readable = reason !== undefined && (lang === "hi" ? /\p{Script=Devanagari}/u.test(reason) && !foreignScriptForHi(`${name} ${reason}`)
         : !/\p{Script=Devanagari}/u.test(reason) && !(lang === "en" && HINGLISH_MARKER_RE.test(reason)));
       const key = name.replace(/[^\p{L}\p{M}]/gu, "").toLowerCase();

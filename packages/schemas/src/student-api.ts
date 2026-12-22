@@ -157,8 +157,8 @@ export const ThreadCreateRequestSchema=z.object({quest:QuestContextSchema.option
 export const ThreadMetadataSchema=z.object({threadId:z.string().min(1).max(128),createdAt:z.string().datetime(),lastActivityAt:z.string().datetime(),textStored:z.boolean(),quest:QuestContextSchema.optional()}).strict();
 /**
  * 22 Dec 2026 (side by side): what the page beside the chat shows at the moment a message is sent, on the two test sites only. It is
- * untrusted display data: a bad one is dropped and never fails the turn, it is masked before a model sees it, it is never stored, cached
- * or logged, and it never grants access to anything.
+ * untrusted display data: a bad one is dropped and never fails the turn, it is masked before a model sees it, the page itself is never stored,
+ * cached or logged (a reply that names what it shows is kept like any other message), and it never grants access to anything.
  */
 export const PAGE_STATE_MAX_CHARS = 4000;
 export const PageStateSchema = z.object({
