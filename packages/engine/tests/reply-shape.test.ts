@@ -5,8 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
-import { groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance } from "../src/student/lang.js";
-import { CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, plainReplyText, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { BUDGET_TWO_WAYS_BY_LANG, groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance } from "../src/student/lang.js";
+import { CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, plainReplyText, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
 import { type NavCatalogue } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
@@ -659,4 +659,73 @@ test("S-13: a note about the prompt or the instructions never reaches the studen
     "Answer (as requested) is yes.",
     "Do it as required by the instructions on the form.",
   ]) assert.equal(plainReplyText(keep), keep, keep);
+});
+
+// ---------------------------------------------------------------------------
+// 22 Dec (side by side): the questions of a decided move
+// ---------------------------------------------------------------------------
+const dec = (over: Partial<DecideOutput> = {}): DecideOutput =>
+  ({ intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [], ...over });
+const deciding = (out: DecideOutput, seen: unknown[] = []): Partial<StudentGraphDeps> => ({
+  understand: { provider: { kind: "mock", model: "decide-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => { seen.push(req.input); return out as T; } }, env: { VC_UNDERSTAND_MODE: "decide" }, onTurn: () => undefined },
+});
+const marks = (m: string | undefined) => (m ?? "").match(/[?？]/gu)?.length ?? 0;
+const vidysea = (text: string, out: DecideOutput, extra: Record<string, unknown> = {}) =>
+  runStudentTurn({ kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, ...deciding(out) } as unknown as StudentGraphDeps,
+    { mode: "authenticated", auth: { ...AUTH, tenantId: "vidysea-dev" }, threadId: "th", turnId: "tu", text, ...extra } as never);
+const said = (...pairs: [string, string][]) => ({ memory: { revision: "r", facts: [], messages: pairs.flatMap(([q, a]) => [{ role: "user", text: q }, { role: "assistant", text: a }]) } });
+const MG = "masters in data science in Germany";
+
+test("decide: ask_why is one question with its options as chips, and opens nothing", async () => {
+  const out = await vidysea(MG, dec({ move: "ask_why", searchText: MG, countries: ["Germany"], question: "What draws you to data science?", options: ["Good jobs", "I like maths", "My friends chose it"] }));
+  assert.equal(out.response.message, "What draws you to data science?");
+  assert.equal(out.response.hostAction, undefined);
+  assert.deepEqual(chipsOf(out.response.ui), [{ label: "Good jobs", ask: "Good jobs" }, { label: "I like maths", ask: "I like maths" }, { label: "My friends chose it", ask: "My friends chose it" }]);
+});
+
+test("decide: a question may hold the budget the student typed, never one they did not", async () => {
+  const text = MG + " under 10 lakh";
+  const ok = await vidysea(text, dec({ move: "cross_question", searchText: text, countries: ["Germany"], question: "Is 10 lakh your budget per year or for the full course?", options: ["Per year", "Full course"] }));
+  assert.equal(ok.response.message, "Is 10 lakh your budget per year or for the full course?");
+  assert.equal(ok.response.hostAction, undefined);
+  const invented = await vidysea(text, dec({ move: "cross_question", searchText: text, countries: ["Germany"], question: "Can you go up to 20 lakh for the full course?" }));
+  assert.doesNotMatch(invented.response.message ?? "", /20/);
+  assert.match(invented.response.hostAction?.url ?? "", /\/search\?q=masters/, "a refused question becomes the search");
+});
+
+test("decide: a question the chat can already answer, a second question, a claim or advice is never shown", async () => {
+  for (const question of ["Which country do you want to study in?", "Why data science? And why now?", "Did you know Germany is the cheapest country?", "You should pick Munich, right?", "See www.example.test for more, ok?", "क्या आपको जर्मनी पसंद है?"]) {
+    const out = await vidysea(MG, dec({ move: "open_page", searchText: MG, countries: ["Germany"], question }));
+    assert.equal(out.response.message, `Opening the university search for "${MG}".`, question);
+    assert.ok(out.response.hostAction, question);
+  }
+});
+
+test("decide: 'just show me' opens the search, and after two questions in a row the chat stops asking", async () => {
+  const earlier = said([MG, "What draws you to data science?"], ["good jobs", "Do you want a taught course or a research one?"]);
+  const ask = dec({ move: "cross_question", refersTo: "last_answer", searchText: MG, countries: ["Germany"], question: "Which intake do you want?" });
+  const third = await vidysea("taught", ask, earlier);
+  assert.match(third.response.hostAction?.url ?? "", /\/search\?q=masters%20in%20data%20science%20in%20Germany/);
+  assert.equal(marks(third.response.message), 0);
+  const second = await vidysea("good jobs", ask, said([MG, "What draws you to data science?"]));
+  assert.equal(second.response.message, "Which intake do you want?", "one earlier question leaves room for one more");
+  const show = await vidysea("just show me", dec({ move: "open_page", refersTo: "last_answer", searchText: MG, countries: ["Germany"] }), said([MG, "What draws you to data science?"]));
+  assert.ok(show.response.hostAction);
+});
+
+test("decide: the budget choice is said once, and never beside a question", async () => {
+  const text = MG + " under 10 lakh";
+  const one = await vidysea(text, dec({ move: "open_page", searchText: text, countries: ["Germany"] }));
+  assert.ok((one.response.message ?? "").endsWith(BUDGET_TWO_WAYS_BY_LANG.en), one.response.message);
+  const asked = await vidysea(text, dec({ move: "open_page", searchText: text, countries: ["Germany"], question: "Which intake do you want?" }));
+  assert.doesNotMatch(asked.response.message ?? "", /keep the budget/);
+  assert.equal(marks(asked.response.message), 1);
+  const again = await vidysea("in France then", dec({ move: "open_page", refersTo: "last_answer", searchText: "masters in data science in France under 10 lakh", countries: ["France"] }), said([text, one.response.message!]));
+  assert.doesNotMatch(again.response.message ?? "", /keep the budget/);
+});
+
+test("decide: a search text that is itself a question leaves one question mark at most", async () => {
+  const text = "which universities have masters in data science in Germany?";
+  const out = await vidysea(text, dec({ move: "open_page", searchText: text, countries: ["Germany"], question: "Which intake do you want?" }));
+  assert.equal(marks(out.response.message), 1, out.response.message);
 });

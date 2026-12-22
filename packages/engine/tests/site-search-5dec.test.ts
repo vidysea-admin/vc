@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
-import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
 import { singleDestination } from "../src/student/graph.js";
 import { SITE_SEARCH_API, createSiteSearchClient, parseSiteSearch, siteSearchFor } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
@@ -100,7 +100,7 @@ function guestWorld(over: Partial<StudentGraphDeps> = {}) {
     siteSearchTenants: ["vidysea-dev"],
     ...over,
   };
-  return (text: string, partner: "vidysea-dev" | "pathlynks-preprod" = "vidysea-dev") => runStudentTurn(d, { mode: "anonymous", text, publicPartner: partner } as never);
+  return (text: string, partner: "vidysea-dev" | "pathlynks-preprod" = "vidysea-dev", extra: Record<string, unknown> = {}) => runStudentTurn(d, { mode: "anonymous", text, publicPartner: partner, ...extra } as never);
 }
 
 function cardUrls(ui: unknown): string[] {
@@ -165,7 +165,7 @@ function synced(answer: string, body: unknown = API_BODY, over: Partial<StudentG
     provider, kb, siteSearch: { search: async (s) => { seen.searches.push(s.url); if (body instanceof Error) throw body; return body; } },
     grounding: new MockGroundedAnswerer(async () => { seen.web++; return { text: ANSWER, sources: [] }; }), ...over,
   });
-  return { ask, seen };
+  return { ask, seen, askWith: (text: string, context: { q: string; a: string }[]) => ask(text, "vidysea-dev", { context }) };
 }
 
 test("7 Dec sync: the site is searched first, its result is the model's evidence, and the reply, source and page are the same search", async () => {
@@ -233,4 +233,107 @@ test("7 Dec sync: the client posts closed words to one fixed address, with no lo
   assert.deepEqual(JSON.parse(String(calls[0]!.init.body)), { user_question: "Bachelor engineering programmes in Germany", cache_enabled: true, filters: { countries: ["Germany"], degree_level: ["Bachelor"] }, page: 1, scope: "worldwide" });
   await assert.rejects(createSiteSearchClient({ fetch: reply(500, "{}") }).search(s));
   await assert.rejects(createSiteSearchClient({ fetch: reply(200, "x".repeat(2 * 1024 * 1024 + 1)) }).search(s));
+});
+
+// ---------------------------------------------------------------------------
+// 22 Dec (side by side): the decide call opens the site's own search on the student's own words; the server runs no search of its own.
+// ---------------------------------------------------------------------------
+const dec = (over: Partial<DecideOutput> = {}): DecideOutput =>
+  ({ intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [], ...over });
+const deciding = (out: DecideOutput, seen: unknown[] = []): Partial<StudentGraphDeps> => ({
+  understand: { provider: { kind: "mock", model: "decide-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => { seen.push(req.input); return out as T; } }, env: { VC_UNDERSTAND_MODE: "decide" }, onTurn: () => undefined },
+});
+const CA = "masters in computer science in Canada under 10 lakh";
+const CA_URL = "https://dev-new.vidysea.com/search?q=masters%20in%20computer%20science%20in%20Canada%20under%2010%20lakh&countries=Canada&degree_level=Master";
+const CA_LABEL_URL = "https://dev-new.vidysea.com/search?q=Master%20computer%20science%20programmes%20in%20Canada&countries=Canada&degree_level=Master";
+const open = (over: Partial<DecideOutput> = {}) => dec({ move: "open_page", searchText: CA, countries: ["Canada"], ...over });
+const signedIn = (text: string, over: Partial<StudentGraphDeps>, extra: Record<string, unknown> = {}) =>
+  runStudentTurn({ kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, siteSearchTenants: ["vidysea-dev"], ...over } as unknown as StudentGraphDeps,
+    { mode: "authenticated", auth: { role: "student", studentId: "stu-A", tenantId: "vidysea-dev" }, threadId: "th-1", turnId: "tu-1", text, ...extra } as never);
+
+test("decide: the student's whole sentence, budget included, is the search; one action, no server search, no library, no web, no model answer", async () => {
+  const { ask, seen } = synced(GOOD, API_BODY, deciding(open()));
+  const out = await ask(CA);
+  assert.deepEqual(out.response.hostAction, { type: "open", url: CA_URL, label: "Master computer science programmes in Canada" });
+  assert.ok((out.response.message ?? "").startsWith(`Opening the university search for "${CA}".`), out.response.message);
+  assert.equal(out.response.state, "ok");
+  assert.deepEqual(out.response.sources, []);
+  assert.deepEqual(cardUrls(out.response.ui), [], "the opening is not doubled by a card");
+  assert.deepEqual([seen.searches.length, seen.kb, seen.web, seen.questions.length], [0, 0, 0, 0]);
+  assert.equal((await signedIn(CA, deciding(open()))).response.hostAction?.url, CA_URL, "signed in too");
+});
+
+test("decide: 'answer' keeps the library answer, but no word list opens or runs a search", async () => {
+  const { ask, seen } = synced(ANSWER, API_BODY, deciding(dec()));
+  const out = await ask("i want btech from germany");
+  assert.equal(out.response.hostAction, undefined);
+  assert.deepEqual(seen.searches, []);
+  assert.ok(!cardUrls(out.response.ui).some((u) => /countries=|degree_level=/.test(u)), "the plain University Finder card may stay, a built search may not");
+  assert.ok(seen.kb > 0, "today's answer path ran");
+});
+
+test("decide: mode off keeps the old flow", async () => {
+  const { ask, seen } = synced(GOOD, API_BODY, { understand: { ...deciding(open()).understand!, env: { VC_UNDERSTAND_MODE: "off" } } });
+  const out = await ask("i want btech from germany");
+  assert.deepEqual(seen.searches, [DE]);
+  assert.equal(out.response.hostAction?.url, DE);
+});
+
+test("decide: a sentence with a name, a phone number, an e-mail address, a link or a remembered name never reaches the address; the closed label does", async () => {
+  const mail = ["riya", "example.test"].join("@");
+  for (const text of ["My name is Riya, masters in computer science in Canada", "masters in computer science in Canada, call 98765 43210", `masters in computer science in Canada, write to ${mail}`, "masters in computer science in Canada like www.example.test"]) {
+    for (const searchText of [null, text]) {
+      const out = await signedIn(text, deciding(open({ searchText })));
+      assert.equal(out.response.hostAction?.url, CA_LABEL_URL, `${text} / ${searchText}`);
+      assert.doesNotMatch(out.response.message ?? "", /Riya|98765|example\.test/i);
+    }
+  }
+  const known = await signedIn("masters in computer science in Canada for Zorana", deciding(open({ searchText: null })), { memory: { revision: "r", messages: [], facts: [{ key: "first_name", value: "Zorana", source: "vidysea" }] } });
+  assert.equal(known.response.hostAction?.url, CA_LABEL_URL, "the student's known name");
+  const guestName = await synced(GOOD, API_BODY, deciding(open({ searchText: null }))).ask("My name is Riya, masters in computer science in Canada");
+  assert.doesNotMatch(JSON.stringify(guestName.response), /Riya/);
+});
+
+test("decide: a Hindi sentence uses the model's Latin words, and an invented number or country in them is refused", async () => {
+  const hi = "मुझे कनाडा से कंप्यूटर साइंस में मास्टर्स करना है, बजट १० लाख";
+  const ok = await signedIn(hi, deciding(open({ lang: "hi", searchText: "masters computer science Canada 10 lakh" })));
+  assert.equal(ok.response.hostAction?.url, "https://dev-new.vidysea.com/search?q=masters%20computer%20science%20Canada%2010%20lakh&countries=Canada&degree_level=Master");
+  assert.match(ok.response.message ?? "", /[\u0900-\u097F]/);
+  const number = await signedIn(hi, deciding(open({ lang: "hi", searchText: "masters computer science Canada 25 lakh" })));
+  assert.equal(number.response.hostAction?.url, CA_LABEL_URL);
+  const country = await signedIn("कंप्यूटर साइंस में मास्टर्स दिखाओ", deciding(open({ lang: "hi", searchText: "masters computer science Germany", countries: ["Germany"] })));
+  assert.equal(country.response.hostAction?.url, "https://dev-new.vidysea.com/search?q=Master%20computer%20science%20programmes&degree_level=Master");
+});
+
+test("decide: a short answer opens the search from the earlier turns, for a guest and signed in", async () => {
+  const out = open({ refersTo: "last_answer", searchText: "masters in computer science in Canada around 10 lakh" });
+  const url = "https://dev-new.vidysea.com/search?q=masters%20in%20computer%20science%20in%20Canada%20around%2010%20lakh&countries=Canada&degree_level=Master";
+  const messages = [{ role: "user", text: "masters in computer science in Canada" }, { role: "assistant", text: "What is your budget for the full course?" }];
+  assert.equal((await signedIn("around 10 lakh", deciding(out), { memory: { revision: "r", messages, facts: [] } })).response.hostAction?.url, url);
+  const world = (seen: unknown[]) => synced(GOOD, API_BODY, deciding(out, seen));
+  const calls: unknown[] = [];
+  const g = await world(calls).askWith("around 10 lakh", [{ q: messages[0]!.text, a: messages[1]!.text }]);
+  assert.equal(g.response.hostAction?.url, url);
+  assert.equal((calls[0] as { turns: unknown[] }).turns.length, 1);
+  const none = await signedIn("around 10 lakh", deciding(open({ refersTo: "last_answer", searchText: null, countries: [] })));
+  assert.equal(none.response.hostAction, undefined, "a turn that points back without words for it opens nothing");
+});
+
+test("decide: a stress text, a crisis text, an off-topic text, a records read and an erasure ask open nothing", async () => {
+  for (const [text, over] of [["I am so stressed and anxious about btech in Germany", {}], ["I want to end my life, btech in germany is too much", {}], ["who will win the cricket match", { intent: "off_topic" }],
+    ["masters in Canada from my shortlist", { readers: ["vidysea_shortlisted_programmes"] }], ["delete my data", { intent: "data_erasure" }]] as [string, Partial<DecideOutput>][]) {
+    const out = await signedIn(text, deciding(open(over)));
+    assert.equal(out.response.hostAction, undefined, text);
+    assert.doesNotMatch(out.response.message ?? "", /Opening the university search/, text);
+  }
+});
+
+test("decide: a held screen that answers 'possible' opens nothing for a guest", async () => {
+  const worried: LlmProvider = { kind: "mock", model: "screen", generate: async <T,>(): Promise<T> => ({ severity: "high", likelyBenign: false, rationale: "test" }) as T };
+  for (const anonymous of ["no_source", true] as const) {
+    const out = await synced(GOOD, API_BODY, { ...deciding(open()), safetyScreen: { provider: worried, anonymous, timeoutMs: 2_000 } }).ask(CA);
+    assert.equal(out.response.hostAction, undefined);
+    assert.equal(out.response.state, "escalated");
+    assert.doesNotMatch(out.response.message ?? "", /Opening the university search/);
+  }
 });

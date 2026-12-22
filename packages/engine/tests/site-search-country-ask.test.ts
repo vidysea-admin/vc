@@ -3,8 +3,8 @@
 // level + field with the country, closed-list words only. A country-named ask is unchanged (site-search-5dec.test.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MockGroundedAnswerer } from "@vc/providers";
-import { runStudentTurn, singleDestination, type StudentGraphDeps } from "../src/student/graph.js";
+import { MockGroundedAnswerer, type GenerateRequest } from "@vc/providers";
+import { runStudentTurn, singleDestination, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
 import { programmeCountryChoice, siteSearchFor } from "../src/tools/navigate.js";
 import { NOW, studentProvider, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
@@ -100,4 +100,30 @@ test("review 2: a level with a search word but an own-context ask (notes, thesis
   for (const t of ["show me masters", "btech colleges", "I want to do my masters in computer science", "mujhe masters ke liye university dikhao", "find mba programs"]) {
     assert.ok(programmeCountryChoice(t), t);
   }
+});
+
+// 22 Dec (side by side): in decide mode the missing country no longer holds the search back; the chat may still ask about it beside the open page.
+const dec = (over: Partial<DecideOutput> = {}): DecideOutput =>
+  ({ intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [], ...over });
+const deciding = (out: DecideOutput, seen: unknown[] = []): Partial<StudentGraphDeps> => ({
+  understand: { provider: { kind: "mock", model: "decide-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => { seen.push(req.input); return out as T; } }, env: { VC_UNDERSTAND_MODE: "decide" }, onTurn: () => undefined },
+});
+
+test("decide: no country still opens the search, with at most one question beside it", async () => {
+  const text = "show me btech in computer science programs";
+  const out = await signedIn(text, "vidysea-dev", deciding(dec({ move: "open_page", searchText: text, question: "Which country do you want to study in?", options: ["Canada", "Germany", "Ireland"] })));
+  assert.equal(out.response.hostAction?.url, "https://dev-new.vidysea.com/search?q=show%20me%20btech%20in%20computer%20science%20programs&degree_level=Bachelor");
+  assert.equal(out.response.message, `Opening the university search for "${text}".\n\nWhich country do you want to study in?`);
+  assert.deepEqual(chips(out.response.ui).map((c) => c.ask), ["Canada", "Germany", "Ireland"]);
+});
+
+test("decide: two countries give one countries value joined by %7C, and an unknown or unnamed one is dropped", async () => {
+  const text = "MBA in Canada or Germany";
+  const url = (await signedIn(text, "vidysea-dev", deciding(dec({ move: "open_page", searchText: text, countries: ["Canada", "Germany", "Atlantis"] })))).response.hostAction?.url ?? "";
+  assert.match(url, /&countries=Canada%7CGermany(?:&|$)/);
+  assert.equal(url.match(/countries=/g)?.length, 1);
+  const invented = (await signedIn("MBA in Canada", "vidysea-dev", deciding(dec({ move: "open_page", searchText: "MBA in Canada", countries: ["Canada", "France"] })))).response.hostAction?.url ?? "";
+  assert.match(invented, /&countries=Canada(?:&|$)/);
+  const not = (await signedIn("MBA anywhere except Canada", "vidysea-dev", deciding(dec({ move: "open_page", searchText: "MBA anywhere except Canada", countries: [] })))).response.hostAction?.url ?? "";
+  assert.doesNotMatch(not, /countries=/, "a country the student ruled out is not a filter");
 });

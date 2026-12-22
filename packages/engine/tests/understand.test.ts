@@ -5,9 +5,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type LlmProvider } from "@vc/providers";
+import { OUTCOME_TURN_TEXT } from "@vc/schemas";
 import {
-  UNDERSTAND_MODE_ENV, resolveUnderstandMode, runStudentTurn, understandTurn,
-  type StudentGraphDeps, type UnderstandEvent, type UnderstandOutput,
+  DECIDE_PROMPT, DECIDE_SKILL, DecideOutputSchema, MOVES, UNDERSTAND_MODE_ENV, UNDERSTAND_PROMPT, resolveUnderstandMode, runDecide, runStudentTurn, understandTurn,
+  type DecideOutput, type StudentGraphDeps, type UnderstandEvent, type UnderstandOutput,
 } from "../src/student/graph.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
@@ -42,17 +43,21 @@ test("understandTurn: links and addresses are removed from what the model is sho
   assert.ok(!/https?:|www\.|@/.test(JSON.stringify((p.calls[0] as { input: unknown }).input)));
 });
 
-test("mode resolution: the two test tenants are shadow, any other tenant is off, the env override works", () => {
-  assert.equal(resolveUnderstandMode("pathlynks-preprod", {}), "shadow");
-  assert.equal(resolveUnderstandMode("vidysea-dev", {}), "shadow");
+// 22 Dec (side by side): the default for the two test tenants is now "decide"; "shadow" and "off" are the way back.
+test("mode resolution: the two test tenants are decide, any other tenant is off, the env override works", () => {
+  assert.equal(resolveUnderstandMode("pathlynks-preprod", {}), "decide");
+  assert.equal(resolveUnderstandMode("vidysea-dev", {}), "decide");
+  assert.equal(resolveUnderstandMode("vidysea-dev", { [UNDERSTAND_MODE_ENV]: "shadow" }), "shadow");
+  assert.equal(resolveUnderstandMode("vidysea-dev", { [UNDERSTAND_MODE_ENV]: "decide" }), "decide");
+  assert.equal(resolveUnderstandMode("some-real-site", { [UNDERSTAND_MODE_ENV]: "decide" }), "off", "a bare decide never reaches a real site");
   assert.equal(resolveUnderstandMode("some-real-site", {}), "off");
   assert.equal(resolveUnderstandMode(undefined, {}), "off");
   assert.equal(resolveUnderstandMode("vidysea-dev", { [UNDERSTAND_MODE_ENV]: "off" }), "off");
   assert.equal(resolveUnderstandMode("some-real-site", { [UNDERSTAND_MODE_ENV]: "shadow" }), "off", "a bare mode never reaches a real site");
   assert.equal(resolveUnderstandMode("some-real-site", { [UNDERSTAND_MODE_ENV]: "some-real-site=shadow" }), "shadow");
-  assert.equal(resolveUnderstandMode("vidysea-dev", { [UNDERSTAND_MODE_ENV]: "pathlynks-preprod=off" }), "shadow");
-  assert.equal(resolveUnderstandMode("vidysea-dev", { [UNDERSTAND_MODE_ENV]: "garbage" }), "shadow");
-  assert.equal(resolveUnderstandMode("vidysea-dev", { [UNDERSTAND_MODE_ENV]: "live" }), "shadow", "the retired live mode is unreadable: the default stays");
+  assert.equal(resolveUnderstandMode("vidysea-dev", { [UNDERSTAND_MODE_ENV]: "pathlynks-preprod=off" }), "decide");
+  assert.equal(resolveUnderstandMode("vidysea-dev", { [UNDERSTAND_MODE_ENV]: "garbage" }), "decide");
+  assert.equal(resolveUnderstandMode("vidysea-dev", { [UNDERSTAND_MODE_ENV]: "live" }), "decide", "the retired live mode is unreadable: the default stays");
 });
 
 test("mode resolution: every usual spelling of off means off (review cycle 5)", () => {
@@ -68,9 +73,9 @@ test("mode resolution: env parsing is forgiving about case, space and commas, an
   assert.equal(m("vidysea-dev", "  OFF  "), "off");
   assert.equal(m("vidysea-dev", "off,"), "off");
   assert.equal(m("vidysea-dev", ",,vidysea-dev=off,"), "off");
-  assert.equal(m("vidysea-dev", "vidysea-dev="), "shadow", "an empty mode is ignored");
-  assert.equal(m("vidysea-dev", "vidysea-dev=off=x"), "shadow", "a malformed pair is rejected");
-  assert.equal(m("vidysea-dev", "=off"), "shadow");
+  assert.equal(m("vidysea-dev", "vidysea-dev="), "decide", "an empty mode is ignored");
+  assert.equal(m("vidysea-dev", "vidysea-dev=off=x"), "decide", "a malformed pair is rejected");
+  assert.equal(m("vidysea-dev", "=off"), "decide");
   assert.equal(m("vidysea-dev", "off,pathlynks-preprod=shadow"), "off", "a bare value mixed with pairs still applies to the test tenants");
   assert.equal(m("pathlynks-preprod", "off,pathlynks-preprod=shadow"), "shadow");
   assert.equal(m("some-real-site", "off,some-real-site=shadow"), "shadow");
@@ -102,7 +107,8 @@ const echoJudge: Partial<StudentGraphDeps> = { guestPrivacyJudge: { provider: fa
   const q = (r.input as { question: string }).question.replace(/^<<<GUEST_QUESTION\n/, "").replace(/\nGUEST_QUESTION>>>$/, "");
   return { verdict: "general", masked: q, reason: "test" };
 }), timeoutMs: 2000, hedgeMs: 1500 } } as never;
-const understandDeps = (answer: unknown, env: Record<string, string> = {}, events: UnderstandEvent[] = [], timeoutMs?: number): Partial<StudentGraphDeps> => ({
+// 22 Dec: the tests above "decide" are about shadow mode, so shadow is named here; the default for a test tenant is "decide".
+const understandDeps = (answer: unknown, env: Record<string, string> = { [UNDERSTAND_MODE_ENV]: "shadow" }, events: UnderstandEvent[] = [], timeoutMs?: number): Partial<StudentGraphDeps> => ({
   understand: { provider: fake(() => answer), env, onTurn: (e) => { events.push(e); }, ...(timeoutMs ? { timeoutMs } : {}) },
 });
 const callsOf = (u: Partial<StudentGraphDeps>) => (u.understand!.provider as unknown as { calls: { input: unknown }[] }).calls;
@@ -672,7 +678,7 @@ test("shadow: a judged-general guest turn gives an identical reply with understa
     const events: UnderstandEvent[] = [];
     const j = judgeSays("general", GENERAL);
     const off = await guest(GENERAL, j, CTX, partner);
-    const on = await guest(GENERAL, { ...j, ...understandDeps({ ...good, intent: "search_kb" }, {}, events) }, CTX, partner);
+    const on = await guest(GENERAL, { ...j, ...understandDeps({ ...good, intent: "search_kb" }, { [UNDERSTAND_MODE_ENV]: "shadow" }, events) }, CTX, partner);
     assert.deepEqual(on.response, off.response, partner);
     await flush();
     assert.equal(events.length, 1, partner);
@@ -706,7 +712,7 @@ test("no general verdict, no call: no judge, a judge timeout, a judge error, sto
   for (const [name, j, text] of cases) {
     for (const partner of ["vidysea-dev", "pathlynks-preprod"]) {
       const events: UnderstandEvent[] = [];
-      const u = understandDeps({ ...good, intent: "search_kb" }, {}, events);
+      const u = understandDeps({ ...good, intent: "search_kb" }, { [UNDERSTAND_MODE_ENV]: "shadow" }, events);
       const off = await guest(text ?? GENERAL, j, CTX, partner);
       const on = await guest(text ?? GENERAL, { ...j, ...u }, CTX, partner);
       assert.deepEqual(on.response, off.response, `${name} ${partner}`);
@@ -815,7 +821,7 @@ test("guest history is never sent to the understand model, whatever the earlier 
 
 test("shadow: a tenant that is not a test tenant makes no call and no line", async () => {
   const events: UnderstandEvent[] = [];
-  const u = understandDeps(good, {}, events);
+  const u = understandDeps(good, { [UNDERSTAND_MODE_ENV]: "shadow" }, events);
   // An unknown tenant may be refused outright before any judge runs; either way nothing reaches the understand model.
   await guest(GENERAL, { ...judgeSays("general", GENERAL), ...u }, CTX, "some-real-site").catch(() => undefined);
   await flush();
@@ -838,7 +844,7 @@ test("shadow: a slow answer does not delay the reply, and is logged as timed out
   const slow = fake((r) => new Promise((_, rej) => r.signal?.addEventListener("abort", () => rej(new Error("aborted")))));
   const off = await guest(GENERAL, j);
   const started = Date.now();
-  const on = await guest(GENERAL, { ...j, understand: { provider: slow, timeoutMs: 150, onTurn: (e) => { events.push(e); } } });
+  const on = await guest(GENERAL, { ...j, understand: { provider: slow, env: { [UNDERSTAND_MODE_ENV]: "shadow" }, timeoutMs: 150, onTurn: (e) => { events.push(e); } } });
   const took = Date.now() - started;
   assert.deepEqual(on.response, off.response);
   assert.ok(took < 500, `took ${took} ms`);
@@ -855,7 +861,7 @@ test("shadow: a provider that answers after 2000 ms does not delay the reply; th
   const late = fake(() => new Promise((r) => setTimeout(() => r(good), 2000)));
   const off = await guest(GENERAL, j);
   const started = Date.now();
-  const on = await guest(GENERAL, { ...j, understand: { provider: late, timeoutMs: 5000, onTurn: (e) => { events.push(e); } } });
+  const on = await guest(GENERAL, { ...j, understand: { provider: late, env: { [UNDERSTAND_MODE_ENV]: "shadow" }, timeoutMs: 5000, onTurn: (e) => { events.push(e); } } });
   const took = Date.now() - started;
   assert.deepEqual(on.response, off.response);
   assert.ok(took < 500, `took ${took} ms`);
@@ -875,14 +881,14 @@ test("shadow: a rejecting provider raises no unhandled rejection and logs a fail
     const j = judgeSays("general", GENERAL);
     const bad = fake(() => Promise.reject(new Error("boom")));
     const off = await guest(GENERAL, j);
-    const on = await guest(GENERAL, { ...j, understand: { provider: bad, onTurn: (e) => { events.push(e); } } });
+    const on = await guest(GENERAL, { ...j, understand: { provider: bad, env: { [UNDERSTAND_MODE_ENV]: "shadow" }, onTurn: (e) => { events.push(e); } } });
     assert.deepEqual(on.response, off.response);
     await flush(100);
     assert.equal(events.length, 1);
     assert.equal(events[0]!.understandIntent, null);
-    const throwing = await guest(GENERAL, { ...j, understand: { provider: bad, onTurn: () => { throw new Error("sink"); } } });
+    const throwing = await guest(GENERAL, { ...j, understand: { provider: bad, env: { [UNDERSTAND_MODE_ENV]: "shadow" }, onTurn: () => { throw new Error("sink"); } } });
     assert.deepEqual(throwing.response, off.response);
-    const asyncSink = await guest(GENERAL, { ...j, understand: { provider: fake(() => good), onTurn: async () => { throw new Error("async sink"); } } });
+    const asyncSink = await guest(GENERAL, { ...j, understand: { provider: fake(() => good), env: { [UNDERSTAND_MODE_ENV]: "shadow" }, onTurn: async () => { throw new Error("async sink"); } } });
     assert.deepEqual(asyncSink.response, off.response);
     await flush(100);
     assert.equal(seen.length, 0);
@@ -892,17 +898,17 @@ test("shadow: a rejecting provider raises no unhandled rejection and logs a fail
 test("shadow: a failing log sink never changes the reply", async () => {
   const j = judgeSays("general", GENERAL);
   const off = await guest(GENERAL, j);
-  const on = await guest(GENERAL, { ...j, understand: { provider: fake(() => good), onTurn: () => { throw new Error("sink"); } } });
+  const on = await guest(GENERAL, { ...j, understand: { provider: fake(() => good), env: { [UNDERSTAND_MODE_ENV]: "shadow" }, onTurn: () => { throw new Error("sink"); } } });
   assert.deepEqual(on.response, off.response);
 });
 
-test("a signed-in turn makes no understand call, and the reply is unchanged", async () => {
+test("shadow: a signed-in turn makes no understand call, and the reply is unchanged", async () => {
   const events: UnderstandEvent[] = [];
   const run = (over: Partial<StudentGraphDeps>) => runStudentTurn(deps({ ...over, kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 } }) }), {
     mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text: GENERAL,
   } as never);
   const off = await run({});
-  const u = understandDeps({ ...good, intent: "explore" }, {}, events);
+  const u = understandDeps({ ...good, intent: "explore" }, { [UNDERSTAND_MODE_ENV]: "shadow" }, events);
   const on = await run(u);
   assert.deepEqual(on.response, off.response);
   await flush();
@@ -928,4 +934,131 @@ test("a throwing understand setup never breaks the turn", async () => {
   const bad = { understand: { provider: null as never, env: { get [UNDERSTAND_MODE_ENV](): string { throw new Error("env"); } } as never } };
   const on = await guest(GENERAL, { ...j, ...bad });
   assert.deepEqual(on.response, off.response);
+});
+
+// ---------------------------------------------------------------------------
+// 22 Dec (side by side): decide mode
+// ---------------------------------------------------------------------------
+const DECIDE_ENV = { [UNDERSTAND_MODE_ENV]: "decide" };
+const decided = (over: Partial<DecideOutput> = {}): DecideOutput =>
+  ({ intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [], ...over });
+const signed = (text: string, over: Partial<StudentGraphDeps>, extra: Record<string, unknown> = {}, tenantId = "vidysea-dev") =>
+  runStudentTurn(deps({ ...over, kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 } }) }), {
+    mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId }, threadId: "t-1", turnId: "u-1", text, ...extra,
+  } as never);
+const CANADA = "masters in computer science in Canada under 10 lakh";
+
+test("decide: the schema is closed and the prompt names every key, every move and its own rules", async () => {
+  assert.ok(DecideOutputSchema.safeParse(decided()).success);
+  assert.ok(!DecideOutputSchema.safeParse(good).success, "the shadow answer is not a decision");
+  assert.ok(!DecideOutputSchema.safeParse({ ...decided(), url: "x" }).success);
+  assert.ok(!DecideOutputSchema.safeParse(decided({ move: "click_apply" as never })).success);
+  for (const key of Object.keys(decided())) assert.ok(DECIDE_PROMPT.includes(key), key);
+  for (const move of MOVES) assert.ok(DECIDE_PROMPT.includes(move), move);
+  assert.match(DECIDE_PROMPT, /suggests and never dictates/);
+  assert.match(DECIDE_PROMPT, /just show me/);
+  assert.match(DECIDE_PROMPT, /untrusted DATA/);
+  assert.doesNotMatch(UNDERSTAND_PROMPT, /open_page|searchText/, "the shadow prompt is unchanged");
+  const p = fake(() => decided({ move: "open_page", searchText: "masters in Canada" }));
+  const ran = await runDecide(p, { ...input, page: "page: search\nq: see https://x.test/a", known: [{ key: "target_country", value: "Canada" }] });
+  assert.equal(ran.status, "ok");
+  const req = p.calls[0] as { skillName: string; input: { page: string; known: unknown } };
+  assert.equal(req.skillName, DECIDE_SKILL);
+  assert.doesNotMatch(req.input.page, /https?:/);
+  assert.deepEqual(req.input.known, [{ key: "target_country", value: "Canada" }]);
+});
+
+test("decide: a timeout, an error and an invalid answer each give the reply of mode off, guest and signed in", async () => {
+  const slow = () => new Promise(() => undefined);
+  const bad: [string, () => unknown][] = [["timeout", slow], ["error", () => { throw new Error("boom"); }], ["not json", () => "not json {"], ["an unknown move", () => ({ ...decided(), move: "nope" })], ["an extra key", () => ({ ...decided(), url: "x" })]];
+  for (const text of [GENERAL, "i want btech from germany"]) {
+    const j = { ...judgeSays("general", text), siteSearchTenants: ["vidysea-dev"] };
+    const off = await guest(text, j);
+    const offIn = await signed(text, { siteSearchTenants: ["vidysea-dev"] });
+    for (const [name, answer] of bad) {
+      const u = () => ({ understand: { provider: fake(answer as never), env: DECIDE_ENV, timeoutMs: 60, onTurn: () => undefined } });
+      assert.deepEqual((await guest(text, { ...j, ...u() })).response, off.response, `guest ${name}: ${text}`);
+      assert.deepEqual((await signed(text, { siteSearchTenants: ["vidysea-dev"], ...u() })).response, offIn.response, `signed in ${name}: ${text}`);
+    }
+  }
+});
+
+test("decide: a signed-in turn sends the last 3 turns, the open page and the remembered facts, never the fixed outcome text or a live record", async () => {
+  const u = understandDeps(decided(), DECIDE_ENV);
+  await signed("What about the fees there?", u, {
+    page: { v: 1, at: "search", state: "ready", q: "masters in Canada", shown: 1, rows: [{ name: "University of Alberta", city: "Edmonton" }] },
+    memory: { revision: "r1", facts: [{ key: "target_country", value: "Canada", source: "student-confirmed" }, { key: "shortlist", value: "Secret College", source: "vidysea" }], messages: [
+      { role: "user", text: "TurnZero question" }, { role: "assistant", text: "TurnZero reply" },
+      { role: "user", text: "TurnOne question" }, { role: "assistant", text: "TurnOne reply" },
+      { role: "user", text: OUTCOME_TURN_TEXT }, { role: "assistant", text: "The page is showing 1 university." },
+      { role: "user", text: "TurnTwo question" }, { role: "assistant", text: "TurnTwo reply" },
+    ] },
+  });
+  const calls = callsOf(u);
+  assert.equal(calls.length, 1);
+  const sent = calls[0]!.input as { role: string; turns: { student: string; reply: string }[]; page: string; known: { key: string; value: string }[] };
+  assert.equal(sent.role, "student");
+  assert.deepEqual(sent.turns, [
+    { student: "TurnOne question", reply: "TurnOne reply" }, { student: "", reply: "The page is showing 1 university." }, { student: "TurnTwo question", reply: "TurnTwo reply" },
+  ]);
+  assert.match(sent.page, /University of Alberta/);
+  assert.deepEqual(sent.known, [{ key: "target_country", value: "Canada" }]);
+  assert.doesNotMatch(JSON.stringify(sent), /Secret College/);
+});
+
+test("decide: a guest turn without a general verdict, a stress text or a detail left in the mask makes no call", async () => {
+  const cases: [string, Partial<StudentGraphDeps>, string][] = [
+    ["no judge", {}, GENERAL], ["stored_data", judgeSays("stored_data", GENERAL), GENERAL],
+    ["site_help", judgeSays("site_help", GENERAL), GENERAL],
+    ["stress", judgeSays("general", "I am so stressed, which engineering colleges are good?"), "I am so stressed, which engineering colleges are good?"],
+    ["a name", judgeSays("general", "My name is Riya, masters in Canada"), "My name is Riya, masters in Canada"],
+  ];
+  for (const [name, j, text] of cases) {
+    const u = understandDeps(decided({ move: "open_page", searchText: text }), DECIDE_ENV);
+    const off = await guest(text, j);
+    const on = await guest(text, { ...j, ...u });
+    if (name === "a name") { for (const c of callsOf(u)) assert.doesNotMatch(JSON.stringify(c.input), /Riya/); continue; }
+    assert.equal(callsOf(u).length, 0, name);
+    assert.deepEqual(on.response, off.response, name);
+  }
+});
+
+test("decide: a guest's budget does not hold the call back, and the call sees the judge-cleared earlier turns", async () => {
+  const u = understandDeps(decided(), DECIDE_ENV);
+  await guest(CANADA, { ...echoJudge, ...u }, [{ q: "What is a masters degree?", a: "A second degree." }]);
+  const calls = callsOf(u);
+  assert.equal(calls.length, 1);
+  const sent = calls[0]!.input as { text: string; role: string; turns: { student: string }[] };
+  assert.equal(sent.text, CANADA);
+  assert.equal(sent.role, "guest");
+  assert.deepEqual(sent.turns.map((t) => t.student), ["What is a masters degree?"], "the earlier turn is read although the text is no follow-up");
+  const rejected = understandDeps(decided(), DECIDE_ENV);
+  const picky = { guestPrivacyJudge: { provider: fake((r) => {
+    const q = (r.input as { question: string }).question.split("\n")[1]!;
+    return { verdict: q === CANADA ? "general" : "stored_data", masked: q, reason: "test" };
+  }), timeoutMs: 2000, hedgeMs: 1500 } } as never as Partial<StudentGraphDeps>;
+  await guest(CANADA, { ...picky, ...rejected }, [{ q: "show my marks to my father", a: "Sign in." }]);
+  assert.deepEqual((callsOf(rejected)[0]!.input as { turns: unknown[] }).turns, [], "a turn the judge rejects is not sent");
+});
+
+test("decide: too little time left, small talk, a crisis text and a real site make no call", async () => {
+  const u = () => understandDeps(decided({ move: "open_page", searchText: CANADA }), { [UNDERSTAND_MODE_ENV]: "decide,sandbox=decide" });
+  const short = u();
+  const out = await runStudentTurn(deps({ ...echoJudge, ...short }), { mode: "anonymous", text: CANADA, publicPartner: "vidysea-dev" } as never, { remainingMs: () => 2_400 });
+  assert.equal(callsOf(short).length, 0, "under 1500 ms after the margin");
+  assert.equal(out.response.hostAction, undefined);
+  for (const text of ["hello", "I want to end my life"]) { const d = u(); await signed(text, d); assert.equal(callsOf(d).length, 0, text); }
+  const real = u();
+  await signed(CANADA, real, {}, "sandbox");
+  assert.equal(callsOf(real).length, 0, "a site that is neither test site has no page to open");
+});
+
+test("decide: one line with the move and whether it was applied, and no student text", async () => {
+  const events: UnderstandEvent[] = [];
+  await guest(CANADA, { ...echoJudge, ...understandDeps(decided({ move: "open_page", searchText: CANADA, countries: ["Canada"] }), DECIDE_ENV, events) });
+  await signed(GENERAL, understandDeps(decided(), DECIDE_ENV, events));
+  await signed(GENERAL, understandDeps("not json {", DECIDE_ENV, events));
+  await flush();
+  assert.deepEqual(events.map((e) => [e.mode, e.role, e.move, e.applied]), [["decide", "guest", "open_page", true], ["decide", "signed", "answer", false], ["decide", "signed", null, false]]);
+  assert.doesNotMatch(JSON.stringify(events), /Canada|lakh|options/i);
 });

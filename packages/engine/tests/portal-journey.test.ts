@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TurnResponseSchema } from "@vc/schemas";
-import { runStudentTurn } from "../src/student/graph.js";
+import { type GenerateRequest } from "@vc/providers";
+import { SITE_SEARCH_PATH_RE, TurnResponseSchema } from "@vc/schemas";
+import { runStudentTurn, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
 import { portalJourney } from "../src/tools/portal-journey.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
@@ -163,4 +164,71 @@ test("G6 2B: the vy_search card carries the closed-list search path; nothing els
   for (const [site,text] of [[pl,"What is my next activity?"],[pl,"my brother wants btech in germany"],[vy,"i want btech from germany"]] as const)
     assert.equal((await anyTurn(site,text)).arrivalSearch,undefined,text);
   assert.equal((await anyTurn(pl,"i want btech from germany",true)).arrivalSearch,undefined);
+});
+
+// ---------------------------------------------------------------------------
+// 22 Dec (side by side): PathLynks hands the search to Vidysea; it never opens Vidysea's search by itself.
+// ---------------------------------------------------------------------------
+const dec = (over: Partial<DecideOutput> = {}): DecideOutput =>
+  ({ intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [], ...over });
+const deciding = (out: DecideOutput, seen: unknown[] = []): Partial<StudentGraphDeps> => ({
+  understand: { provider: { kind: "mock", model: "decide-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => { seen.push(req.input); return out as T; } }, env: { VC_UNDERSTAND_MODE: "decide" }, onTurn: () => undefined },
+});
+const CA = "masters in computer science in Canada under 10 lakh";
+const openIt = (over: Partial<DecideOutput> = {}) => dec({ move: "open_page", searchText: CA, countries: ["Canada"], ...over });
+const guestJudge = { provider: { kind: "mock" as const, model: "judge-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+  const q = (req.input as { question: string }).question.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length);
+  return { verdict: "general", masked: q, reason: "career_question" } as T;
+} } };
+const world = (over: Partial<StudentGraphDeps>): StudentGraphDeps => ({ kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW,
+  hasPriorFlag: NO_PRIOR_FLAG, guestPrivacyJudge: guestJudge, ...over }) as StudentGraphDeps;
+const student = (text: string, over: Partial<StudentGraphDeps>, extra: Record<string, unknown> = {}, tenantId = pl) =>
+  runStudentTurn(world(over), { mode: "authenticated", auth: { role: "student", tenantId, studentId: "syn-owner" }, threadId: "t", turnId: "r", text, memory: { revision: "r", messages: [], facts: [] }, ...extra } as never);
+const visitor = (text: string, over: Partial<StudentGraphDeps>, extra: Record<string, unknown> = {}) => runStudentTurn(world(over), { mode: "anonymous", publicPartner: pl, text, ...extra } as never);
+const cards = (ui: unknown): { component: string; open?: { href: string } }[] => ((ui as { updateComponents?: { components: { component: string; open?: { href: string } }[] } }[] | undefined) ?? []).flatMap((m) => m.updateComponents?.components ?? []);
+
+test("decide: PathLynks signed in gets the switch card and the search for the arrival, never a host action", async () => {
+  const out = await student(CA, deciding(openIt({ question: "Which intake do you want?" })));
+  assert.equal(out.response.hostAction, undefined);
+  assert.equal(out.response.ui?.[0].createSurface.surfaceId, "vc_switch");
+  assert.ok((out.response.message ?? "").includes(CA));
+  assert.match(out.arrivalSearch?.path ?? "", SITE_SEARCH_PATH_RE);
+  assert.equal(out.arrivalSearch?.path, "/search?q=masters%20in%20computer%20science%20in%20Canada%20under%2010%20lakh&countries=Canada&degree_level=Master");
+  assert.equal(out.arrivalSearch?.label, "Master computer science programmes in Canada");
+  assert.ok(TurnResponseSchema.safeParse(out.response).success);
+});
+
+test("decide: a name and a phone number leave no trace in the arrival path, the label or the reply", async () => {
+  const text = "I am Riya, masters in computer science in Canada, call 9876543210";
+  for (const searchText of [null, text]) {
+    const out = await student(text, deciding(openIt({ searchText })));
+    assert.match(out.arrivalSearch?.path ?? "", SITE_SEARCH_PATH_RE);
+    assert.doesNotMatch(JSON.stringify([out.arrivalSearch, out.response]), /Riya|98765/i);
+  }
+});
+
+test("decide: an unverified session and an Indian-college ask keep today's path; 'answer' stops the word-list switch", async () => {
+  assert.equal((await student(CA, { ...deciding(openIt()), blockPortalJourney: true })).arrivalSearch, undefined);
+  for (const text of ["btech in computer science in India", "which IIT is best for computer science"]) {
+    const out = await student(text, deciding(openIt({ searchText: text, countries: ["India"] })));
+    assert.equal(out.arrivalSearch, undefined, text);
+    assert.equal(out.response.hostAction, undefined, text);
+  }
+  assert.ok((await student("i want btech from germany", {})).arrivalSearch, "the word lists switch without a decision");
+  assert.equal((await student("i want btech from germany", deciding(dec()))).arrivalSearch, undefined, "and not after the model chose to answer");
+});
+
+test("decide: a PathLynks guest gets the public link card and the sign-in choice, and is told that the chat does not follow", async () => {
+  const out = await visitor(CA, deciding(openIt()));
+  assert.equal(out.response.hostAction, undefined);
+  assert.equal(out.arrivalSearch, undefined);
+  const link = cards(out.response.ui).find((c) => c.component === "ToolCard")?.open?.href ?? "";
+  assert.match(link, /^https:\/\/www\.vidysea\.com\/search\?q=masters%20in%20computer%20science%20in%20Canada%20under%2010%20lakh&countries=Canada/);
+  assert.equal(out.response.signInSuggested, true);
+  assert.match(out.response.message ?? "", /does not/);
+  assert.match(out.response.message ?? "", /[Ss]ign in/);
+  const quiet = await visitor(CA, deciding(openIt()), { invite: false });
+  assert.notEqual(quiet.response.signInSuggested, true);
+  assert.doesNotMatch(quiet.response.message ?? "", /sign in/i);
+  assert.ok(cards(quiet.response.ui).some((c) => c.component === "ToolCard"), "the public link stays");
 });
