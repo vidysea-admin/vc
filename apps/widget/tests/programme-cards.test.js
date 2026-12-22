@@ -403,6 +403,40 @@ test("side by side: the filters are the address keys without q, paging, ids and 
   assert.deepEqual(p.filters, [{ k: "countries", v: "Germany|Canada" }, { k: "degree_level", v: "Bachelor" }]);
 });
 
+// The address the site's MBBS form builds (LeadForm.tsx): what the student typed into the form, and a sentence made of it.
+const MBBS_INDIA = "?q=" + encodeURIComponent("top MBBS colleges in India for NEET score 612 SC category Bihar domicile") + "&mbbs=1&destination=india&neet_score=612&category=SC&state=Bihar&gender=Female";
+const MBBS_ABROAD = "?q=" + encodeURIComponent("top MBBS colleges in Georgia for NEET rank 41000 OBC category Bihar domicile budget 5 lakh per year") + "&mbbs=1&destination=abroad&neet_rank=41000&category=OBC&state=Bihar&gender=Male&budget_idx=2&countries=Georgia";
+test("side by side: what the student typed into the site's MBBS form is never part of the page state, neither its keys nor the sentence it writes", () => {
+  const typed = /612|41000|SC\b|OBC|Bihar|Male|Female|neet|gender|category|domicile|budget/i;
+  const india = read(searchPage({ neet: ["AIIMS"] }), MBBS_INDIA);
+  assert.doesNotMatch(JSON.stringify(india), typed); assert.equal("q" in india || "filters" in india, false);
+  const abroad = read(searchPage({ cards: uniCards(2) }), MBBS_ABROAD);
+  assert.doesNotMatch(JSON.stringify(abroad), typed); assert.deepEqual(abroad.filters, [{ k: "countries", v: "Georgia" }]); assert.equal(abroad.shown, 2, "the page itself is still read");
+  // the site's own "reset filters" takes the keys away and leaves the sentence; its chips take one key away and leave the rest
+  const reset = read(searchPage({ cards: uniCards(2) }), MBBS_ABROAD.slice(0, MBBS_ABROAD.indexOf("&"))); assert.equal("q" in reset, false); assert.doesNotMatch(JSON.stringify(reset), typed);
+  const chip = read(searchPage({ cards: uniCards(2) }), MBBS_ABROAD.replace("&mbbs=1", "")); assert.doesNotMatch(JSON.stringify(chip), typed);
+  assert.equal(read(searchPage({ cards: uniCards(1) }), "?q=top%20MBBS%20colleges%20in%20Georgia").q, "top MBBS colleges in Georgia", "the student's own words stay");
+});
+
+test("side by side: only the filters of the site's own filter window are read; click tracking and unknown keys are not", () => {
+  const p = read(searchPage({ cards: uniCards(1) }), "?q=old&utm_source=mail&fbclid=IwAR0abc&gclid=Cj0K&email=a&name=Riya&budget=9&countries=Germany&university_type=Public%7CPrivate&qs_ranking=1-100&intakes=winter&locations=Berlin");
+  assert.deepEqual(p.filters, [{ k: "countries", v: "Germany" }, { k: "university_type", v: "Public|Private" }, { k: "qs_ranking", v: "1-100" }, { k: "intakes", v: "winter" }, { k: "locations", v: "Berlin" }]);
+});
+
+test("side by side: the finished India NEET page is open but not readable; it is not a page that still loads", () => {
+  assert.equal(read(searchPage({ neet: ["AIIMS Patna"] }), MBBS_INDIA).state, "unreadable");
+  assert.equal(read(searchPage({ neet: ["AIIMS Patna"] })).state, "unreadable", "by its heading too");
+  assert.equal(read(searchPage({}), MBBS_INDIA).state, "unreadable", "that address never gets a results column");
+  assert.equal(read(searchPage({ loading: true }), MBBS_ABROAD).state, "loading", "the abroad list is an ordinary results page");
+});
+
+test("side by side: only the search's own Retry says the page failed; another button with the same icon does not", () => {
+  const icon = () => h("svg", { class: "lucide lucide-refresh-cw" });
+  for (const other of [h("button", { type: "button", "aria-label": "Refresh notifications" }, icon()), h("button", { type: "button" }, icon(), "Refresh"), h("button", { type: "button", "aria-label": "Retry the translation" }, icon())])
+    assert.equal(read(h("main", {}, other)).state, "loading");
+  for (const label of [true, "दोबारा कोशिश करें", "Erneut versuchen", "Opnieuw proberen"]) assert.equal(read(searchPage({ error: label })).state, "error", String(label)); // the site's four languages
+});
+
 test("side by side: loading is the missing column or the page's own loading heading, never ready and never empty", () => {
   for (const page of [searchPage({ loading: true }), searchPage({ loading: true, column: true }), searchPage({}), searchPage({ column: true, spin: true })])
     assert.equal(read(page).state, "loading");
@@ -442,9 +476,9 @@ test("side by side: page text is cut and cleaned, Hindi joiners stay, and the st
   assert.equal(p.rows[0].name, "University of Test"); assert.equal(p.rows[1].name, hindi);
   assert.equal(p.rows[2].name.length, 120); assert.equal(p.rows[2].city.length, 80); assert.equal(p.rows.length, 3); assert.equal(p.shown, 4);
   assert.ok(p.q.length <= 200);
-  const many = "?q=" + "a".repeat(200) + Array.from({ length: 12 }, (_, i) => "&filter_" + "abcdefghijkl"[i] + "=" + "v".repeat(120)).join("");
+  const many = "?q=" + "a".repeat(200) + ["countries", "states", "cities", "locations", "degree_level", "programme_level", "programs", "durations", "university_type", "qs_ranking", "acceptance_rate", "intakes"].map((k) => "&" + k + "=" + "v".repeat(120)).join("");
   const big = read(searchPage({ cards: uniCards(8, { name: "N".repeat(120), city: "C".repeat(80), rank: "R".repeat(40), fee: "9".repeat(60) }) }), many);
-  assert.ok(big.rows.length < 8 && big.rows.length > 0, "rows give way first"); assert.equal(big.shown, 8);
+  assert.ok(big.rows.length < 8 && big.rows.length > 0, "rows give way first"); assert.equal(big.shown, 8); assert.equal(big.filters.length, 12);
 });
 
 test("side by side: cards whose names cannot be read make the page unreadable, not empty", () => {

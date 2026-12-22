@@ -159,7 +159,9 @@
     var theme = choice("vcTheme", "data-vc-theme", ["light", "dark", "auto"], "light");
     var layout = choice("vcLayout", "data-vc-layout", ["float", "page"], "float");
     // 22 Dec: data-vc-side-by-side="off" gives the page the chat as it was before (no page reading, no dock). It only means something on the two test sites.
-    var sideOff = choice("vcSideBySide", "data-vc-side-by-side", ["on", "off"], "on") === "off";
+    // An opt-out counts in any common spelling (false, 0, no); a value that says neither keeps it on, with one warning.
+    var sideRaw = d.vcSideBySide, sideWord = sideRaw === undefined ? "" : String(sideRaw).trim().toLowerCase(), sideOff = /^(?:off|false|0|no)$/.test(sideWord);
+    if (!sideOff && !/^(?:|on|true|1|yes)$/.test(sideWord)) warnings.push("data-vc-side-by-side must be on or off; using on");
     var mode, turnUrl = "", apiBase = "";
     if (proxy && tokenUrl) warnings.push("data-vc-token-url is ignored when data-vc-proxy is set");
     function apiOrigin(needSecure) { // data-vc-api, else the origin the script came from; "" when neither is usable. needSecure (signed-in mode): https, or http on this machine only
@@ -440,8 +442,20 @@
       compare: 'इनकी तुलना करने के लिए पेज पर इनके कार्ड का "+ Compare" बटन दबाइए।'
     }
   };
-  // Address keys that are not a filter the student chose: the words, paging and the site's own menu state. Ids are never read either.
-  var NOT_FILTERS = /^(?:q|through_scanner|page|limit|offset|section|tab|hubtab|tool|phase|ru|os|welcome)$|(?:^|_)ids?$/;
+  // The filters of the site's own filter window, a closed list: the only address keys that are read or kept. Ids, paging, menu state, click tracking
+  // and the MBBS form's own keys are never in it, and a key nobody has looked at yet is not either.
+  var FILTER_KEYS = /^(?:countries|country|states?|cities|city|locations|degree_level|programme_level|programs|durations?|university_type|qs_ranking|acceptance_rate|intakes|medium_of_instruction|post_study_work|work_while_study|scholarships_available|living_cost|on_campus_accommodation_cost)$/;
+  // The site's MBBS form puts what the student typed (score or rank, category, gender, home state) into the address and writes a sentence of it into q.
+  // The sentence stays when the site's own filter reset takes the keys away, so it is known by its words as well.
+  var MBBS_FORM_KEYS = ["mbbs", "destination", "neet_score", "neet_rank", "category", "gender", "budget_idx"];
+  function fromMbbsForm(params) {
+    return MBBS_FORM_KEYS.some(function (k) { return params.has(k); }) || /^top MBBS colleges in .*\b(?:NEET (?:score|rank)|category|domicile)\b/i.test(params.get("q") || "");
+  }
+  function addressFilters(params) { // [[key, value]]; "state" of the MBBS form is the home state, not a filter
+    var out = [], form = fromMbbsForm(params);
+    params.forEach(function (v, k) { if (FILTER_KEYS.test(k) && !(form && k === "state") && v.trim()) out.push([k, v]); });
+    return out;
+  }
   var UNSEEN_CHARS = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\u3164\ufeff\ufff9-\ufffb]/g; // the joiners Hindi needs stay
   function pageText(v, max) {
     var t = cut(String(v === null || v === undefined ? "" : v).slice(0, 2000).replace(UNSEEN_CHARS, "").replace(/\s+/g, " ").trim(), max).trim();
@@ -481,20 +495,25 @@
     return row;
   }
   function searchColumn(doc) { return pick(doc, "#open-search-results-col", function (n) { return attrOf(n, "id") === "open-search-results-col"; })[0] || null; }
-  function searchRetry(doc) { // the button of the site's own "Something went wrong"
-    return pick(doc, "button", function (b) { return onPage(b) && pick(b, "svg.lucide-refresh-cw", function (s) { return hasClass(s, "lucide-refresh-cw"); }).length > 0; })[0] || null;
+  // The button of the search's own "Something went wrong": its icon AND its label, in the site's four languages. The notification list and the
+  // translation switch have buttons with the same icon, and those say nothing about the search.
+  var RETRY_LABEL = /^(?:Retry|दोबारा कोशिश करें|Erneut versuchen|Opnieuw proberen)$/i;
+  function searchRetry(doc) {
+    return pick(doc, "button", function (b) { return RETRY_LABEL.test(String(b.textContent || "").trim()) && onPage(b) && pick(b, "svg.lucide-refresh-cw", function (s) { return hasClass(s, "lucide-refresh-cw"); }).length > 0; })[0] || null;
   }
   // The states as seen on the live page: while the site searches the results column is MISSING and a heading says so; pulsing placeholders are on a
   // finished page too, so they say nothing. A column with no card yet reads "empty" here; the watcher waits before it believes that.
   function readSearch(doc, params, p) {
     p.at = "search";
-    var q = pageText(params.get("q"), 200), filters = [];
+    var q = fromMbbsForm(params) ? "" : pageText(params.get("q"), 200), filters = [];
     if (q) p.q = q;
-    params.forEach(function (raw, k) {
-      var v = pageText(raw, 120);
-      if (filters.length < 12 && v && /^[a-z_]{1,40}$/.test(k) && !NOT_FILTERS.test(k) && !/:\/\/|^[a-f0-9]{24}$/i.test(v)) filters.push({ k: k, v: v });
+    addressFilters(params).forEach(function (f) {
+      var v = pageText(f[1], 120);
+      if (filters.length < 12 && v && !/:\/\/|^[a-f0-9]{24}$/i.test(v)) filters.push({ k: f[0], v: v });
     });
     if (filters.length) p.filters = filters;
+    // The India NEET page has its own list, with no results column and no search card: open, but not readable from here.
+    if ((params.get("mbbs") === "1" && params.get("destination") === "india") || says(doc, "h1, h2, h3", /^Your MBBS college prediction$/i)) { p.state = "unreadable"; return; }
     var col = searchColumn(doc);
     var cards = col ? pick(col, "[data-search-university-card]", function (n) { return attrOf(n, "data-search-university-card") !== null && onPage(n); }) : [];
     var loading = says(doc, "h1, h2, h3", /crunching live data/i);
@@ -604,14 +623,15 @@
       return p;
     } catch (e) { return null; }
   }
-  // A new search keeps the filters the student set on the page. The words, the country and the level are the new search's own; a new country also
-  // drops the state and the city, and paging and the site's menu state never travel. Returns the text to add to the address, and what was kept.
+  // A new search keeps the filters the student set in the site's filter window. The words, the programmes, the country and the level are the new
+  // search's own; a new country also drops the state and the city ("locations" is a city list), and no other key of the address travels: the MBBS
+  // form's keys would make the site ignore the new words. Returns the text to add to the address, and what was kept.
   function keptFilters(search, address) {
     var cur = new URLSearchParams(search), next = new URLSearchParams(address.slice(address.indexOf("?") + 1)), names = [], query = "";
     var moved = String(cur.get("countries") || "") !== String(next.get("countries") || "");
-    cur.forEach(function (v, k) {
-      if (/^(?:countries|country|degree_level)$/.test(k) || NOT_FILTERS.test(k) || !/^[A-Za-z_]{1,40}$/.test(k) || !v.trim()) return;
-      if (moved && /^(?:states?|cit(?:y|ies))$/.test(k)) return;
+    addressFilters(cur).forEach(function (f) {
+      var k = f[0], v = f[1];
+      if (/^(?:countries|country|degree_level|programme_level|programs)$/.test(k) || (moved && /^(?:states?|cities|city|locations)$/.test(k))) return;
       query += "&" + encodeURIComponent(k) + "=" + encodeURIComponent(v);
       names.push(k.replace(/_/g, " ") + ": " + pageText(v, 60).replace(/\|/g, ", "));
     });
@@ -3158,6 +3178,7 @@
       outcomeLine = d;
     }
     // The page is read again with every question, so what the last search showed is not told after it, also when a slow page change still comes.
+    // A crisis in a voice call ends the watch the same way.
     function newQuestion() { stopOutcome(); clearOutcomeLine(); askedOn = herePath(); if (sideBySide) tabRemove(win, OUTCOME_KEY); }
     function pageLook(p) { return p ? JSON.stringify([p.state, p.shown || 0, p.rows || []]) : ""; }
     function sameSearch(o) { return herePath() === "/search" && wordsOf(hereSearch()) === o.words; }
@@ -3200,10 +3221,17 @@
       if (panel.hidden) { outcome = o; o.held = true; noteOutcome(p.state === "ready" ? T.shows(p.shown) : T.ready); return; } // said when the student opens the chat
       if (mayTell(false)) tellOutcome(o, p); else offerTell(o);
     }
-    function crisisLast() { var last = hist[hist.length - 1]; return (guestCrisis && !guestAsked) || !!last && (last.cls === "crisis" || /14416|Tele-MANAS/i.test(last.text || "")); }
+    // The newest reply is a crisis reply. Notes, errors and the student's own lines after it are no reply, so they do not hide it: nothing starts by itself.
+    function crisisNewest() {
+      for (var i = hist.length - 1; i >= 0; i--) {
+        if (hist[i].cls === "crisis" || /14416|Tele-MANAS/i.test(hist[i].text || "")) return true;
+        if (hist[i].cls === "bot") return false;
+      }
+      return false;
+    }
     function mayTell(opened) {
       return !busy && !dead && !waitTimer && !readOnlyChat && !panel.hidden && !doc.hidden && !input.value.trim() && !voiceActive() && (opened || !touched) &&
-        !crisisLast() && (!auth || (authValid && !!selectedThread && !pendingTurn));
+        !(guestCrisis && !guestAsked) && !crisisNewest() && (!auth || (authValid && !!selectedThread && !pendingTurn));
     }
     // The one automatic turn: the fixed text, marked, with what the page shows. It never touches the box, and a failure leaves only the button.
     async function tellOutcome(o, p) {
@@ -3969,17 +3997,11 @@
       moveToSearch({url:portalPages[1].origin+note.path,label:note.label,said:line},node,false);
       if (panel.hidden && nudge) showOpenedNote(line);
     }
-    // The newest line that was said, past the window's own notes: a crisis line there keeps everything as it is.
-    function crisisNewest() {
-      for (var i=hist.length-1;i>=0;i--) if (hist[i].cls!=="note") return hist[i].cls==="crisis" || /14416|Tele-MANAS/i.test(hist[i].text||"");
-      return false;
-    }
     function offerArrival(replace) {
       var vy=portalPages[1], note=arrivalSearch;
       if (!note || arrivalOffered || !auth || !authValid || dead || destroyed || pendingTurn || readOnlyChat || listConsent || consentNeeded ||
           !win.location || pageOrigin!==vy.origin) return false;
-      var latest=hist[hist.length-1];
-      if (latest && (latest.cls==="crisis" || /14416|Tele-MANAS/i.test(latest.text))) return false; // never under a crisis reply
+      if (crisisNewest()) return false; // never under a crisis reply
       if (landingMenu && !replace) return false;
       if (landingMenu) removeLanding(); // a later note takes the welcome menu's place, only once every guard has passed
       arrivalSearch=null; arrivalOffered=true;
@@ -4893,7 +4915,7 @@
           liveLine.user = null; liveText.user = "";
           if (auth) refreshProfile();
         },
-        crisis: function (c) { var t = c.message ? c.message + "\n" + c.help : c.help; if (crisisLine && !crisisHasMsg) setLine(crisisLine, t); else crisisLine = add("crisis", t); crisisHasMsg = !!c.message; },
+        crisis: function (c) { var t = c.message ? c.message + "\n" + c.help : c.help; if (crisisLine && !crisisHasMsg) setLine(crisisLine, t); else crisisLine = add("crisis", t); crisisHasMsg = !!c.message; newQuestion(); },
         error: function (e) {
           if (auth && e && /^(memory_changed|policy_changed|stale_memory|stale_response)$/.test(e.code || '')) {
             if (voiceCtl) voiceCtl.stop();
