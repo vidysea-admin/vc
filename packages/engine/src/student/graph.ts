@@ -129,6 +129,7 @@ import {
   BUDGET_TWO_WAYS_BY_LANG,
   CLASS10_ABROAD_BY_LANG,
   PAGE_OPENING_BY_LANG,
+  PAGE_UNREADABLE_BY_LANG,
   lineFor,
   type ReplyLang,
   DEVANAGARI_CHAR_CLASS,
@@ -138,7 +139,7 @@ import {
   HI_SCRIPT_RULE,
 } from "./lang.js";
 import { OWN_PROGRAMME_UNIVERSITIES, REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isNextStepAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, fieldOptionItems, firstFieldOptions, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, pageEvidence, type SiteSearch } from "../tools/navigate.js";
+import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, fitsPage, pageEvidence, pageSummaryText, type SiteSearch } from "../tools/navigate.js";
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
 export const withProductionVidyseaLinks = (text: string): string => text.replace(DEV_VIDYSEA_ORIGIN, VIDYSEA_PRODUCTION);
@@ -5272,6 +5273,52 @@ function cleanPage(page: PageState): PageState {
     ...(compare ? { compare: compare.filter((c) => ![c.name, c.uni].some((v) => v !== undefined && bad(v))) } : {}),
   };
 }
+/** The last words the student wrote in the chat, before the automatic outcome turn. Undefined when the chat cannot see any. */
+function lastStudentWords(input: StudentTurnInput): string | undefined {
+  if (input.mode === "anonymous") return input.context?.filter((c) => c.q !== OUTCOME_TURN_TEXT).at(-1)?.q;
+  return input.memory?.messages.filter((m) => m.role === "user" && m.text !== OUTCOME_TURN_TEXT).at(-1)?.text;
+}
+/** The language of an outcome turn: the student's last own words, then the page's search words, then English. Offline, so an unjudged guest text goes nowhere. */
+function outcomeLanguage(input: StudentTurnInput): { lang: string; text: string } {
+  for (const text of [lastStudentWords(input), input.page?.q]) {
+    const read = text === undefined ? undefined : detectLanguageOffline(text);
+    if (text !== undefined && read && read.script !== "other") return { lang: read.lang, text };
+  }
+  return { lang: "en", text: "" };
+}
+const MONEY_UNIT = String.raw`(?:k|l|lpa|lakhs?|lacs?|crores?|cr|rs|rupees?|inr|usd|eur|euros?|dollars?|pounds?|gbp|cad|aud|लाख|करोड़|रुपये|रुपए)(?![\p{L}\p{M}])`;
+const MONEY_SPAN = String.raw`(?:(?:rs\.?|inr|usd|eur|gbp|cad|aud|[₹$€£])\s?\d[\d,.]*(?:\s?${MONEY_UNIT})*|\d[\d,.]*(?:\s?(?:to|-|–|se)\s?\d[\d,.]*)?(?:\s?${MONEY_UNIT})+)`;
+/** An amount with the words around it: "with a budget of 15 lakhs", "10 lakh ke andar", "under Rs 12,00,000 per year". */
+const BUDGET_PHRASE_RE = new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])(?:(?:with|and|a|an|my|the|total|max|maximum|budget|of|is|under|below|within|around|about|approx|approximately|upto|up|to|less|than|at|most|for|in|near|mera|aur|बजट|मेरा|और)[\s:]+)*${MONEY_SPAN}(?:\s*(?:per\s+year|per\s+annum|a\s+year|yearly|total|max|ke\s+andar|tak|se\s+kam|mein|budget|for\s+the\s+(?:full|whole)\s+course|के\s*अंदर|तक|से\s*कम|में|बजट)(?![\p{L}\p{M}]))*`, "giu");
+const BUDGET_LOOSE_RE = /(?<![\p{L}\p{M}])(?:(?:with|within|in|under|on)\s+(?:(?:a|my|the|low|small|tight)\s+)*budget|(?:low|small|tight)\s+budget|budget[\s-]friendly|low[\s-]cost|cheap(?:er|est)?|affordable|sast[aei]|सस्त[ाेी])(?![\p{L}\p{M}])/giu;
+/** The same search words without the budget, or undefined when they hold none, or nothing searchable is left. */
+function withoutBudget(q: string): string | undefined {
+  const left = tidyWords(q.replace(BUDGET_PHRASE_RE, " ").replace(BUDGET_LOOSE_RE, " ").replace(/\s+,/gu, ",").replace(/^[\s,]+/u, ""));
+  return left === tidyWords(q) || saysBudget(left) || (!namesProgramme(left) && countriesInLocalized(left).length === 0) ? undefined : left;
+}
+/** Does the student ask about money? The cards of the search page show no fee, so the reply says that instead of leaving the question out. */
+const COST_ASK_RE = /(?<![\p{L}\p{M}])(?:cheap(?:er|est)?|costs?|costly|fees?|afford\w*|expensive|prices?|budget|sast[aei]|mehng[aei]|kharch\w*|फीस|फ़ीस|सस्त[ाेी]|महंग[ाेी]|खर्च|बजट)(?![\p{L}\p{M}])/iu;
+/** What the chat offers beside the open page. `{a}` and `{b}` are names from its cards. The Hindi and Hinglish texts are NOT human-vetted yet. */
+const PAGE_CHIPS_BY_LANG: Readonly<Record<ReplyLang, Readonly<Record<"compare" | "budget" | "country", readonly [string, string]> & Record<"compareGuest" | "noBudget" | "noFee", string>>>> = {
+  en: { compare: ["Compare these", "Help me choose between {a} and {b}"], budget: ["Add my budget", "I want to add my budget to these results"], country: ["Another country", "I want the same course in another country"],
+    compareGuest: "Compare (after sign-in)", noBudget: "Search without the budget", noFee: "The cards on this page show no fee, so the page alone can't say which one costs less." },
+  hi: { compare: ["इनकी तुलना", "{a} और {b} में से चुनने में मदद कीजिए"], budget: ["बजट जोड़ें", "मुझे इन नतीजों में अपना बजट जोड़ना है"], country: ["दूसरा देश", "मुझे यही कोर्स किसी दूसरे देश में चाहिए"],
+    compareGuest: "तुलना (साइन इन के बाद)", noBudget: "बजट के बिना सर्च", noFee: "इस पेज के कार्ड पर फीस नहीं दिखती, इसलिए सिर्फ़ पेज से यह नहीं कहा जा सकता कि किसमें खर्च कम है।" },
+  "hi-Latn": { compare: ["Inki tulna", "{a} aur {b} mein se chunne mein madad kijiye"], budget: ["Budget jodein", "Mujhe in results mein apna budget jodna hai"], country: ["Doosra desh", "Mujhe yahi course kisi doosre desh mein chahiye"],
+    compareGuest: "Tulna (sign in ke baad)", noBudget: "Budget ke bina search", noFee: "Is page ke cards par fees nahi dikhti, isliye sirf page se yeh nahi kaha ja sakta ki kismein kharch kam hai." },
+};
+/** At most three next steps for the results on the page: compare two of them, add the budget, another country. */
+function pageChips(page: PageState, t: MoveTurn): { label: string; ask: string }[] {
+  const words = PAGE_CHIPS_BY_LANG[t.lang];
+  const [a, b] = page.rows?.length ? page.rows.map((r) => r.name) : (page.compare ?? []).map((c) => c.name);
+  const guest = t.input.mode === "anonymous";
+  // With sign-in invitations off, a guest is not offered a step that needs one.
+  const compare = a !== undefined && b !== undefined && !(t.input.mode === "anonymous" && t.input.invite === false)
+    ? [{ label: guest ? words.compareGuest : words.compare[0], ask: words.compare[1].replace("{a}", () => a).replace("{b}", () => b) }] : [];
+  if (page.at !== "search") return compare;
+  const budget = saysBudget(page.q ?? "") || ownWords(t).some(saysBudget) ? [] : [{ label: words.budget[0], ask: words.budget[1] }];
+  return [...compare, ...budget, { label: words.country[0], ask: words.country[1] }];
+}
 /** A PathLynks guest: the search opens on Vidysea's public site, where this chat does not go. The second line is left out when the host turned sign-in
  *  invitations off. The Hindi and Hinglish lines are NOT human-vetted yet, like the fixed lines beside the page in lang.ts. */
 const PUBLIC_SEARCH_BY_LANG: Readonly<Record<ReplyLang, readonly [string, string]>> = {
@@ -5784,6 +5831,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // 22 Dec (side by side): the fixed text of an outcome turn is no question of the student, so no follow-up rule below may read it as one.
       const input: StudentTurnInput = s.input.mode === "anonymous" && s.input.context?.some((c) => c.q === OUTCOME_TURN_TEXT)
         ? { ...s.input, context: s.input.context.filter((c) => c.q !== OUTCOME_TURN_TEXT) } : s.input;
+      // The one automatic turn after a page settled: nobody typed its text, so no language model, judge, decide call or safety classifier reads it. The
+      // reply comes from the page alone, in the language the student last wrote in. A guest's earlier words were not judged here and go to no model.
+      if (understand?.mode === "decide" && input.outcome === true && input.text === OUTCOME_TURN_TEXT) {
+        const said = outcomeLanguage(input);
+        const lang = resolveReplyLang(said, replyLangs, said.text);
+        const seen = input.mode === "anonymous" ? (input.context ?? []).map(({ q, a }) => ({ q, a })) : memoryTurns(input);
+        const result = input.page ? await pageReply(cleanPage(input.page), { input, typed: input.text, lang, seen }) : movedReply(input, lineFor(PAGE_UNREADABLE_BY_LANG, lang));
+        if (input.mode === "anonymous") await count("answered");
+        return { detectedLang: said.lang, replyLang: lang, decided: true, ...(input.mode === "anonymous" ? { guestMasked: true } : {}), result };
+      }
       // Q9: the crisis node has already cleared this exact small-talk text. A greeting makes
       // no factual claim and needs neither sign-in, KB retrieval nor any model (including detection).
       // 1 Dec live: a PathLynks or Vidysea guest asking about VC itself gets that site's fixed product answer (route below), not the generic line;
@@ -7690,9 +7747,58 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         }
         return question === undefined ? undefined : { result: movedReply(t.input, question, moveChips(d.options, t.lang)) };
       }
+      case "summarise_page":
+        return t.input.page ? { result: await pageReply(cleanPage(t.input.page), t) } : undefined;
       default:
         return undefined;
     }
+  }
+  /** Model text about the open page, checked: only what the page shows (`fitsPage`, before and after the output guards), in the reply language, no pick made for the
+   *  student and one question at most. The model's separate question back is added when it passes the same rules. Undefined = use the fixed text. */
+  function pageWording(out: GuidanceOutcome | undefined, page: PageState, t: MoveTurn, priorFlag: boolean): string | undefined {
+    if (out?.kind !== "answer") return undefined;
+    const ok = (text: string): boolean => {
+      const own = page.q ? text.split(page.q).join(" ") : text;
+      return fitsPage(text, page) && countQuestionMarks(text) <= 1 && !EXPLORE_STEER_RE.test(own) && (t.lang === "hi") === /\p{Script=Devanagari}/u.test(own);
+    };
+    // The question may stand inside the answer or in its own field: it is taken out first, so the cut to chat length never drops it, and it is checked like
+    // every other question of the chat.
+    const inline = /^([\s\S]*?[.!।])\s+([^.!?।\n]+[?？])\s*$/u.exec(out.text.trim());
+    const said = inline?.[1] ?? out.text;
+    const text = ok(out.text) && ok(said) ? guardedGuidance(said, t.input, priorFlag, t.lang) : undefined;
+    if (text === undefined || !ok(text)) return undefined;
+    const ask = countQuestionMarks(text) > 0 ? undefined : moveQuestion(inline?.[2] ?? out.next?.ask ?? null, t);
+    return ask !== undefined && ok(`${text}\n\n${ask}`) ? `${text}\n\n${ask}` : text;
+  }
+  /** One general-guidance call that sees the open page as evidence and nothing from the library, the web or the site. */
+  async function askAboutPage(page: PageState, t: MoveTurn, asked: string, task: string): Promise<string | undefined> {
+    const { input, lang } = t;
+    const budget = Math.min(deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS);
+    if (budget < GROUNDED_MIN_CALL_MS) return undefined;
+    const said = asked === "" ? "" : `${(pathlynksGuestTurn(input) ? modelQuestion(asked) : asked).slice(0, MAX_STUDENT_TEXT)} `;
+    const noFee = page.rows?.some((r) => r.fee) ? "" : " No fee is on the page: if cost matters to the student, say only that the page shows no fee.";
+    const question = `${said}(The page the student has open on the site is in publicEvidence. ${task} Write every university name exactly as it is on the page, with the place from its own card and the rank when its card has one. Name no other university and give no figure that is not on the page.${noFee} Do not say that the results are all in one country, that they fit a budget or that they are all there is. Do not call one the best and do not choose for the student. Ask one short question that helps them narrow the choice.)`;
+    const [out, priorFlag] = await Promise.all([
+      timedStage("model", () => generalGuidance(deps.provider, { question, replyLang: lang, ...memoryData(input), groundedEvidence: pageEvidence(page) }, budget)).catch(() => undefined),
+      readPriorFlag(input),
+    ]);
+    return pageWording(out, page, t, priorFlag);
+  }
+  /** What the open page shows, from the page alone (the caller cleaned it). A page that is still loading, empty, broken or unreadable gets its fixed line and no model
+   *  call. An empty page whose search held a budget offers the same search without it. */
+  async function pageReply(page: PageState, t: MoveTurn): Promise<StudentTurnResult> {
+    const { input, lang } = t;
+    const fixed = pageSummaryText(page, lang);
+    if (page.state !== "ready" || fixed === lineFor(PAGE_UNREADABLE_BY_LANG, lang)) {
+      const again = page.state === "empty" && page.q !== undefined ? withoutBudget(page.q) : undefined;
+      return movedReply(input, fixed, again === undefined ? {} : { nextChips: [{ label: PAGE_CHIPS_BY_LANG[lang].noBudget, ask: again }] });
+    }
+    const automatic = input.text === OUTCOME_TURN_TEXT;
+    const asked = !automatic ? input.text : input.mode === "authenticated" ? lastStudentWords(input) ?? "" : page.q ?? "";
+    const written = await askAboutPage(page, t, asked, automatic ? "Say in one or two short sentences what the page is showing now, name two or three of the universities, and relate them to what the student said."
+      : "Answer the student from that page alone, in one or two short sentences, naming two or three of the universities.");
+    const noFee = !automatic && COST_ASK_RE.test(input.text) && !page.rows?.some((r) => r.fee) ? ` ${PAGE_CHIPS_BY_LANG[lang].noFee}` : "";
+    return movedReply(input, written ?? fixed + noFee, { nextChips: pageChips(page, t) });
   }
   /** Open the site's own search. `named` = only when a level, a field or a country is known, for a turn that did not ask to see anything. */
   function openSearchMove(d: DecideOutput, t: MoveTurn, named = false): Moved | undefined {
