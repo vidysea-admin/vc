@@ -1315,3 +1315,51 @@ test("fitsPage: a currency amount must appear word for word in a row's fee", asy
   assert.ok(!fitsPage("McGill University charges \u20B912,000 on the card.", PAGE_READY), "no fee on the page");
   assert.ok(!fitsPage("McGill University has free tuition.", PAGE_READY), "free tuition without a fee");
 });
+
+// 22 Dec (side by side, U4): the switch text. U1's portal-journey tests cover it in the graph; the wording is fixed here.
+test("vidyseaSearchSwitch: without a quote the text is today's text exactly", async () => {
+  const { vidyseaSearchSwitch } = await import("../src/tools/portal-journey.js");
+  assert.equal(vidyseaSearchSwitch("Bachelor engineering programmes in Germany", "en").message,
+    "University search for Bachelor engineering programmes in Germany is on Vidysea. You can switch to Vidysea to see it there.");
+  assert.equal(vidyseaSearchSwitch("Bachelor engineering programmes in Germany", "hi-Latn").message,
+    "Bachelor engineering programmes in Germany ke liye university search Vidysea par hai. Wahan switch karke dekh sakte hain.");
+  assert.equal(vidyseaSearchSwitch("X programmes", "hi", "").message, vidyseaSearchSwitch("X programmes", "hi").message);
+  assert.equal(vidyseaSearchSwitch("X programmes", "en", "   ").message, vidyseaSearchSwitch("X programmes", "en").message);
+});
+test("vidyseaSearchSwitch: with a quote it says what will open and that the chat continues there, in three languages", async () => {
+  const { vidyseaSearchSwitch } = await import("../src/tools/portal-journey.js");
+  const q = "masters in Canada under 10 lakh";
+  const en = vidyseaSearchSwitch("Master programmes in Canada", "en", q);
+  assert.equal(en.message, `I can open Vidysea's university search for "${q}". This chat continues there.`);
+  const hi = vidyseaSearchSwitch("Master programmes in Canada", "hi", q);
+  assert.ok(hi.message.includes(`"${q}"`) && /[\u0900-\u097F]/u.test(hi.message));
+  assert.ok(!/(?:सकता|सकती) ?(?:हूँ|हूं)/u.test(hi.message));
+  const hl = vidyseaSearchSwitch("Master programmes in Canada", "hi-Latn", q);
+  assert.ok(hl.message.includes(`"${q}"`) && !/[\u0900-\u097F]/u.test(hl.message));
+  assert.ok(!/\b(?:sakta|sakti) hoon\b/iu.test(hl.message));
+  // the same switch card as without a quote
+  assert.deepEqual(en.ui, vidyseaSearchSwitch("Master programmes in Canada", "en").ui);
+});
+test("vidyseaSearchSwitch: the quote is cut to 160 characters, loses quotes and line breaks, and the card stays", async () => {
+  const { vidyseaSearchSwitch } = await import("../src/tools/portal-journey.js");
+  const long = "masters ".repeat(40);
+  const m = vidyseaSearchSwitch("Master programmes", "en", long).message;
+  const quoted = /for "([^"]*)"\./u.exec(m)![1]!;
+  assert.ok(quoted.length <= 160 && quoted.length > 100);
+  const messy = vidyseaSearchSwitch("Master programmes", "en", 'masters "in"\nCanada\t\u0000now').message;
+  assert.equal(messy, `I can open Vidysea's university search for "masters in Canada now". This chat continues there.`);
+});
+test("portalSwitch: one line in the language plus the switch card for the destination", async () => {
+  const { portalSwitch, vidyseaSearchSwitch } = await import("../src/tools/portal-journey.js");
+  const en = portalSwitch("pl_dashboard", "en");
+  assert.equal(en.message, "Switch to PathLynks to open your dashboard.");
+  assert.ok(!en.message.includes("\n"));
+  const hi = portalSwitch("pl_dashboard", "hi");
+  assert.ok(/[\u0900-\u097F]/u.test(hi.message) && hi.message.includes("PathLynks") && !hi.message.includes("\n"));
+  const hl = portalSwitch("vy_shortlist", "hi-Latn");
+  assert.ok(!/[\u0900-\u097F]/u.test(hl.message) && hl.message.includes("Vidysea"));
+  assert.deepEqual(portalSwitch("vy_search", "en").ui, vidyseaSearchSwitch("x", "en").ui);
+  assert.notDeepEqual(en.ui, portalSwitch("vy_search", "en").ui);
+  for (const d of ["vy_shortlist", "vy_journey", "vy_applications", "vy_scholarships", "vy_search", "vy_dashboard", "pl_assessments", "pl_activities", "pl_subjects", "pl_matches", "pl_dashboard"] as const)
+    for (const lang of ["en", "hi", "hi-Latn"] as const) assert.ok(portalSwitch(d, lang).message.length > 15, `${d} ${lang}`);
+});

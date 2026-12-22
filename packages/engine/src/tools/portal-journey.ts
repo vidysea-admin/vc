@@ -162,7 +162,15 @@ function switchUi(destination: Destination): NonNullable<TurnResponse["ui"]> {
  * names the search (closed-list words only, from `siteSearchFor`) and the same switch card as an explicit switch ask, to `vy_search`. No link:
  * the student ticks the box and presses Switch; nothing opens by itself (2 Dec, Q3a).
  */
-export function vidyseaSearchSwitch(label: string, lang: "en"|"hi"|"hi-Latn", _quote?: string): {message:string; ui:NonNullable<TurnResponse["ui"]>} {
+export function vidyseaSearchSwitch(label: string, lang: "en"|"hi"|"hi-Latn", quote?: string): {message:string; ui:NonNullable<TurnResponse["ui"]>} {
+  // 22 Dec: with the student's own search words (already cleared by the caller) the line says what will open; the quote loses quotes, controls and line breaks, and is cut to 160 characters.
+  const q = quote === undefined ? "" : Array.from(quote.normalize("NFC").replace(/[\p{Cc}\u2028\u2029"\u201C\u201D]/gu, " ").replace(/\s+/gu, " ").trim()).slice(0, 160).join("").trim();
+  if (q !== "") {
+    const message = lang==="hi-Latn" ? "Vidysea ki university search \""+q+"\" ke liye khul sakti hai. Yeh chat wahan bhi chalti rahegi."
+      : lang==="hi" ? "Vidysea की यूनिवर्सिटी सर्च \""+q+"\" के लिए खुल सकती है। यह चैट वहाँ भी चलती रहेगी।"
+      : "I can open Vidysea's university search for \""+q+"\". This chat continues there.";
+    return {message,ui:switchUi("vy_search")};
+  }
   // The line never promises the card: the API or the widget may still withhold it (no box is named).
   const message = lang==="hi-Latn" ? label+" ke liye university search Vidysea par hai. Wahan switch karke dekh sakte hain."
     : lang==="hi" ? label+" के लिए यूनिवर्सिटी सर्च Vidysea पर है। वहाँ स्विच करके देख सकते हैं।"
@@ -170,8 +178,21 @@ export function vidyseaSearchSwitch(label: string, lang: "en"|"hi"|"hi-Latn", _q
   return {message,ui:switchUi("vy_search")};
 }
 
+const DESTINATIONS_HI: Record<Destination,string> = {
+  vy_shortlist: "आपकी शॉर्टलिस्ट", vy_journey: "आपका जर्नी मैप", vy_applications: "आपके आवेदन", vy_scholarships: "स्कॉलरशिप",
+  vy_search: "यूनिवर्सिटी सर्च", vy_dashboard: "आपका डैशबोर्ड", pl_assessments: "आपके असेसमेंट", pl_activities: "आपकी एक्टिविटीज़",
+  pl_subjects: "सब्जेक्ट सिलेक्शन", pl_matches: "आपके करियर मैच", pl_dashboard: "आपका डैशबोर्ड",
+};
+const DESTINATIONS_HL: Record<Destination,string> = {
+  vy_shortlist: "aapki shortlist", vy_journey: "aapka Journey Map", vy_applications: "aapke applications", vy_scholarships: "scholarships",
+  vy_search: "university search", vy_dashboard: "aapka dashboard", pl_assessments: "aapke assessments", pl_activities: "aapki activities",
+  pl_subjects: "Subject Selection", pl_matches: "aapke career matches", pl_dashboard: "aapka dashboard",
+};
 /** 22 Dec (side by side): one line plus the switch card, for a page of the other site. */
-export function portalSwitch(destination: SwitchDestination, _lang: "en"|"hi"|"hi-Latn"): {message:string; ui:NonNullable<TurnResponse["ui"]>} {
+export function portalSwitch(destination: SwitchDestination, lang: "en"|"hi"|"hi-Latn"): {message:string; ui:NonNullable<TurnResponse["ui"]>} {
   const site = destination.startsWith("vy_") ? "Vidysea" : "PathLynks";
-  return {message:"Switch to "+site+" to open "+DESTINATIONS[destination]+".",ui:switchUi(destination)};
+  const message = lang==="hi-Latn" ? DESTINATIONS_HL[destination]+" kholne ke liye "+site+" par switch karein."
+    : lang==="hi" ? DESTINATIONS_HI[destination]+" खोलने के लिए "+site+" पर स्विच करें।"
+    : "Switch to "+site+" to open "+DESTINATIONS[destination]+".";
+  return {message,ui:switchUi(destination)};
 }
