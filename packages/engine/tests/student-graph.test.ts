@@ -5252,6 +5252,26 @@ test("the search words: a long or Hinglish sentence is searched by its short for
     assert.equal(await q(text, ASKED), text, `above is never searched as under: ${text}`);
 });
 
+test("why is nothing coming, on a page that found nothing: the page answers and the search without the budget is one press away, also when the judge or the decide call misreads it", async () => {
+  const empty = { v: 1, at: "search", state: "empty", q: ASKED };
+  const ASKS = ["why is nothing coming?", "why are there no results", "is it empty?", "nothing is showing on this page", "kuch nahi aa raha", "yahan kuch bhi nahi dikh raha hai", "यहाँ कुछ नहीं आ रहा"];
+  const judged = (verdict: string) => ({ guestPrivacyJudge: { provider: spy((r) => ({ verdict, masked: (r.input as { question: string }).question.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length), reason: "site_link" })).provider } });
+  for (const text of ASKS) for (const [name, move, over] of [["read right", decision({ move: "summarise_page" }), {}], ["no decision", { nope: 1 } as never, {}], ["judged as site help", decision({ move: "summarise_page" }), judged("site_help")]] as const) {
+    const hindi = /[\u0900-\u097f]/u.test(text) ? { detectLanguage: async () => ({ lang: "hi", script: "devanagari", confidence: 1, source: "model" }) } : {};
+    const w = sideWorld({ move, over: { ...hindi, ...over } as unknown as Partial<StudentGraphDeps> });
+    const out = await w.guest(text, { context: [{ q: ASKED, a: OPENING }], page: empty });
+    assert.equal(out.response.message, PAGE_EMPTY_BY_LANG[/[\u0900-\u097f]/u.test(text) ? "hi" : /kuch/.test(text) ? "hi-Latn" : "en"], `${name}: ${text}`);
+    assert.deepEqual(chipsIn(out.response.ui).map((c) => c.ask), ["masters in computer science in Canada"], `${name}: ${text}`);
+    assert.equal(w.kb.calls.length, 0, `${name}: ${text}`);
+  }
+  // Said by someone who may not be well, about something else, or beside results that are there: the path it had.
+  const same = async (text: string, page: unknown) => assert.deepEqual((await sideWorld({ move: { nope: 1 } as never }).signed(text, { page, ...talk([ASKED, OPENING]) })).response, (await sideWorld({ mode: "off" }).signed(text, { page, ...talk([ASKED, OPENING]) })).response, text);
+  for (const text of ["nothing feels right any more", "I am scared that nothing is coming together", "there is nothing wrong with a gap year"]) await same(text, empty);
+  await same("why is nothing coming?", PAGE);
+  const help = await sideWorld({ over: judged("site_help") as Partial<StudentGraphDeps> }).guest("How do I sign up?", { page: empty });
+  assert.equal(help.selectedTool, "navigate_steps", "a real question about the site keeps its fixed answer");
+});
+
 test("no decision and a question about the open results: the page answers, never general knowledge; anything else keeps the old path", async () => {
   const bad = { nope: 1 } as never;
   for (const who of ["signed", "guest"] as const) for (const text of ["Which of these is the cheapest?", "which one has the best rank?", "inme se sabse sasta kaun sa hai", "इनमें से सबसे सस्ता कौन सा है?"]) {

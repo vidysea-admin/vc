@@ -5483,12 +5483,16 @@ const PAGE_POINT_RE = /(?<![\p{L}\p{M}])(?:these|those|them|which\s+(?:ones?|of)
 const PAGE_FACT_RE = /(?<![\p{L}\p{M}])(?:cheap\w*|costl\w*|expensive|costs?|fees?|rank\w*|city|cities|where|how\s+many|on\s+(?:the|this)\s+(?:page|list)|sast[aei]|mehng[aei]|kharch\w*|she?har\w*|kahan|kitn[aei]|रैंक\S*|सस्त[ाेी]|महंग[ाेी]|खर्च|फीस|फ़ीस|शहर\S*|कहाँ|कहां|कितन[ाेी])(?![\p{L}\p{M}])/iu;
 /** Words of someone who may not be well: with no decision, the turn keeps its own path, where the support reply is. */
 const LOW_WORDS_RE = /(?<![\p{L}\p{M}])(?:khatam|khatm|marna|mar\s+ja\w*|jeena|jina|thak\w*|akel[aei]|dar\s+lag\w*|die|dying|hopeless|scared|afraid|give\s+up|खत्म|ख़त्म|मरना|जीना|थक\S*|अकेल[ाेी]|डर)(?![\p{L}\p{M}])/iu;
+/** "Why is nothing coming?", asked beside a search that brought nothing. */
+const NOTHING_SHOWN_RE = /(?<![\p{L}\p{M}])(?:nothing(?:\s+is|'s|\s+was)?\s+(?:coming(?!\s+together)|showing|shown|here|there|found|loading|appearing|on\s+(?:the|this)\s+page)|(?:is|was|are|came|comes|coming|page|it|list)\s+(?:\p{L}+\s+){0,2}(?:empty|blank)|(?:no|zero)\s+(?:results?|universit(?:y|ies)|colleges?|courses?|cards?)|(?:results?|universit(?:y|ies)|colleges?|page)\s+(?:is|are)?\s*(?:not|n't)\s+(?:showing|coming|loading|opening)|ku?ch+h?\s+(?:bhi\s+)?(?:nahi+n?|nhi)\s+(?:aa?|aay[aei]|dikh\w*|mil\w*|khul\w*|hai)|khali\s+(?:kyu?n?|kyon|hai|aa)|कुछ\s+(?:भी\s+)?नहीं\s+(?:आ|दिख|मिल|खुल|है)[\p{L}\p{M}]*|खाली\s+(?:क्यों|है|आ))(?![\p{L}\p{M}])/iu;
+const asksWhyNothing = ({ page, text }: StudentTurnInput): boolean => page !== undefined && page.state !== "ready" && text.length <= 120 && NOTHING_SHOWN_RE.test(text.normalize("NFKC")) && !LOW_WORDS_RE.test(text);
 const NO_DECISION: DecideOutput = { intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [] };
 /** The decided move of this turn. A failed call decides nothing, except that a question which points at the open results is read as one about the page. */
 function decisionOf(ran: DecideRun | undefined, text: string, input: StudentTurnInput): DecideOutput | undefined {
   if (ran?.status === "ok") return pressedMove(ran.out, text);
   if (ran === undefined) return undefined;
   if (isOpenPress(text)) return pressedMove(NO_DECISION, text);
+  if (asksWhyNothing(input)) return { ...NO_DECISION, move: "summarise_page" };
   const onPage = input.page?.state === "ready" && (input.page.rows?.length ?? 0) > 0;
   return onPage && text.length <= 160 && PAGE_POINT_RE.test(text) && PAGE_FACT_RE.test(text) && !LOW_WORDS_RE.test(text) && countriesInLocalized(text).length === 0 && !namesProgramme(text) ? { ...NO_DECISION, move: "summarise_page" } : undefined;
 }
@@ -6350,6 +6354,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           let judged = judgedWithReason.verdict;
           // W14 review cycle 6: the understand call keys on the judge's own verdict, never on a site_help verdict downgraded below.
           const judgeOwnVerdict = judged?.verdict;
+          const whyNothing = guestDecides && asksWhyNothing(input);
           // FU-5 live 1 Dec (rev 00039): site_help with no site cue in the question is a misjudged general ask. It is downgraded only when its
           // mask passes the same guard as a "general" verdict (placeholders only); otherwise it is the fail-closed fallback below.
           // Vidysea retest f9d5fa3b (4 Dec, F3): "How do I become an architect?" then "How much does it cost?" got Vidysea's package prices.
@@ -6359,7 +6364,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const scoreTarget = BARE_SCORE_TARGET.test(input.text.normalize("NFKC").trim().replace(/\s+/gu, " "));
           const carryFollowUp = !scoreTarget && lastQ !== "" && (guestCarryShapeBase(fixListTypos(input.text)) || topicAskCarries(fixListTypos(input.text), lastQ, input.context?.slice(0, -1) ?? [])) && !SITE_NAMED_RE.test(input.text) &&
             !SITE_NAMED_RE.test(lastQ) && !siteHelpCue(lastQ, input.publicPage);
-          if (judged?.verdict === "site_help" && (!siteHelpCue(input.text, input.publicPage) || carryFollowUp)) {
+          if (judged?.verdict === "site_help" && (!siteHelpCue(input.text, input.publicPage) || carryFollowUp || whyNothing)) {
             judged = judged.masked !== "" && maskedOnlyReplaces(input.text, judged.masked) ? { ...judged, verdict: "general" } : undefined;
             if (!judged) judgeReason = "mask_guard";
           }
@@ -6387,7 +6392,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const redactItem = (s: string) => (pathlynksGuest ? guestModelQuestion(s, deps.speakers) : redactPersonalIdentifiers(s, deps.speakers, []));
             // 22 Dec (side by side): the judge said "general" and its mask holds no identifier, so the chat may decide its next move here, before the
             // older follow-up rules ("Which of these is the cheapest?" is about the open page when there is one).
-            if (guestDecides && judgeOwnVerdict === "general" && !personalSpanIn(ownMasked)) {
+            // Beside an open page a "site_help" with no site cue is about that page; its mask passed the same guard as a "general" one just above.
+            if (guestDecides && (judgeOwnVerdict === "general" || input.page !== undefined) && !personalSpanIn(ownMasked)) {
               const seen = await timedStage("context", async () => (await (decideContext ?? guestContext(s.input.mode === "anonymous" ? s.input.context : undefined, input.text, false, true))).map(({ q, a }) => ({ q, a })));
               const ran = await understand?.decide({ text: ownMasked, history: seen, ...(input.page ? { page: pageEvidence(cleanPage(input.page)) } : {}) });
               const out = decisionOf(ran, ownMasked, input);
