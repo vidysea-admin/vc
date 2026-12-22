@@ -423,7 +423,8 @@
       opened: "Opened on the site: ", kept: "Kept your other filters: ", openedPage: "Opened on the site. Tap to keep talking.",
       shows: function (n) { return n === 1 ? "The page shows 1 university. Tap to talk about it." : "The page shows " + n + " universities. Tap to talk about them."; },
       ready: "The page is open. Tap to talk about it.",
-      arrival: "Opening the search you asked for on PathLynks: "
+      arrival: "Opening the search you asked for on PathLynks: ",
+      compare: 'To compare them, press "+ Compare" on their cards on the page.'
     },
     hi: {
       loading: "साइट अभी खोज रही है। खोज पूरी होते ही यहाँ बताया जाएगा कि पेज पर क्या दिख रहा है।",
@@ -435,7 +436,8 @@
       opened: "साइट पर खोला: ", kept: "आपके बाकी फ़िल्टर वैसे ही रखे: ", openedPage: "साइट पर खोला। बात जारी रखने के लिए टैप करें।",
       shows: function (n) { return "पेज पर " + n + " यूनिवर्सिटी दिख " + (n === 1 ? "रही है" : "रही हैं") + "। बात करने के लिए टैप करें।"; },
       ready: "पेज खुला है। बात करने के लिए टैप करें।",
-      arrival: "आपने PathLynks पर जो सर्च माँगी थी, वह खुल रही है: "
+      arrival: "आपने PathLynks पर जो सर्च माँगी थी, वह खुल रही है: ",
+      compare: 'इनकी तुलना करने के लिए पेज पर इनके कार्ड का "+ Compare" बटन दबाइए।'
     }
   };
   // Address keys that are not a filter the student chose: the words, paging and the site's own menu state. Ids are never read either.
@@ -698,7 +700,18 @@
     "shortlist.add": {
       path: "/api/v1/student/shortlist", page: "/student/shortlisted-programmes",
       fields: ["programme_id", "university_id", "programme_name", "university_name"],
-      valid: function (i) { return HEX24.test(i.programme_id) && HEX24.test(i.university_id) && nameOk(i.programme_name) && nameOk(i.university_name); }
+      valid: function (i) { return HEX24.test(i.programme_id) && HEX24.test(i.university_id) && nameOk(i.programme_name) && nameOk(i.university_name); },
+      lines: function (i, hi) { return [{ label: hi ? "कोर्स" : "Programme", value: i.programme_name }, { label: hi ? "विश्वविद्यालय" : "University", value: i.university_name }]; }
+    },
+    // 22 Dec (side by side): one name into "Your selected universities". site: the only page origin it runs on, and the origin it is sent to. The site keeps
+    // at most 8 and answers 400 to a ninth; it answers 403 to a sign-in that has run out; adding makes it drop the roadmap it had built.
+    "pl.university.add": {
+      site: PATHLYNKS_SITE, path: "/api/pathlynks-quest/university/select", page: "/career-quest/university-selection",
+      fields: ["university_name"],
+      valid: function (i) { return nameOk(i.university_name); },
+      lines: function (i, hi) { return [{ label: hi ? "विश्वविद्यालय" : "University", value: i.university_name }]; },
+      body: function (i) { return { action: "add", name: i.university_name, location: "", type: "Other", source: "own" }; },
+      says: function (status) { return status === 400 || status === 409 ? "full" : status === 401 || status === 403 ? "signin" : status === 0 || status >= 500 ? "unsure" : "fail"; }
     }
   };
   function actionOk(a) {
@@ -1170,6 +1183,9 @@
       // T-073 page layout: the panel is the viewport; the footer, composer and crisis rules are the same rules as in the floater
       ".root[data-layout=page] .panel{position:fixed;top:0;right:0;bottom:0;left:0;width:auto;height:auto;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none}",
       ".root[data-layout=page] .grip,.root[data-layout=page] .grip-tl{display:none}",
+      // 22 Dec (side by side): the open chat as a column beside the page (layoutDock makes the room). The round button would sit on the message box; the header has the close button.
+      ".root.docked .panel{top:70px;right:0;bottom:var(--lift,0px);left:auto;width:360px;height:auto;max-width:none;border-width:0 0 0 1px;border-radius:0}",
+      ".root.docked .bubble,.root.docked .grip{display:none}",
       ".root[data-layout=page] .head{cursor:default}",
       ".root[data-layout=page] .log{overscroll-behavior:contain}",
       ".head{flex:none;position:relative;display:flex;align-items:center;gap:6px;padding:8px 6px 11px 12px;background:var(--c);color:var(--ct);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}",
@@ -1429,8 +1445,8 @@
     var destroyed = false, listeners = [], memoryListeners = [], controllers = new Set(), observer = null;
     var consentNeeded = false, listConsent = false, selectedThread = "", ownedThreads = [], pendingTurn = null, pendingChoice = null, profileEpoch = 0, threadEpoch = 0;
     function listen(node, type, fn, list, capture) {
-      if (capture) node.addEventListener(type, fn, true); else node.addEventListener(type, fn);
-      (list || listeners).push(function () { if (capture) node.removeEventListener(type, fn, true); else node.removeEventListener(type, fn); });
+      if (capture) node.addEventListener(type, fn, capture); else node.addEventListener(type, fn); // capture: true, or listener options
+      (list || listeners).push(function () { if (capture) node.removeEventListener(type, fn, capture); else node.removeEventListener(type, fn); });
     }
     var pageOrigin = "";
     try { pageOrigin = (win.location && win.location.origin) || ""; } catch (e) { /* no location */ }
@@ -1456,6 +1472,21 @@
     function carryPath() { try { return String((win.location || {}).pathname || ""); } catch (e) { return ""; } } // R37-12: same page only
     var page = layout === "page"; // T-073: one page, open from mount and filling the viewport: nothing to open, close, move or resize
     var sideBySide = !page && cfg.sideBySide !== false && (pageOrigin === PATHLYNKS_SITE || pageOrigin === VIDYSEA_SITE);
+
+    // 22 Dec (seen live): with the site's filter window open, a press or the focus in the chat closed that window, because the site listens on the whole
+    // document. Side by side these events end at the chat's own element, after the chat has handled them; the press itself still works.
+    function pageSwitchedOff() { try { return win.getComputedStyle(doc.body).pointerEvents === "none"; } catch (e) { return false; } } // the site does this behind an open window
+    if (sideBySide) {
+      host.style.setProperty("pointer-events", "auto");
+      ["pointerdown", "mousedown", "touchstart", "click", "focusin", "wheel", "touchmove"].forEach(function (type) {
+        listen(host, type, function (ev) { ev.stopPropagation(); }, null, { passive: true });
+      });
+      // Such a window also pulls the focus back when it goes elsewhere. Only that one event is held, and only on the way into the chat.
+      if (typeof win.addEventListener === "function") listen(win, "focusout", function (ev) {
+        var t = ev.target;
+        if (ev.relatedTarget === host && (pageSwitchedOff() || (t && typeof t.closest === "function" && t.closest('[role="dialog"],[role="alertdialog"]')))) ev.stopPropagation();
+      }, null, true);
+    }
 
     var bubble = el(doc, "button", "bubble");
     bubble.type = "button";
@@ -1899,12 +1930,12 @@
         return ol;
       }
       if (n.t === "ConfirmCard") {
+        if (n.act && ACTIONS[n.act.id].site && !mayAct(n.act.id)) return el(doc, "div"); // not here: no card with a button that is missing
         var cf = el(doc, "div", "uicard confirm");
         cf.appendChild(el(doc, "p", "uitext h5", n.title));
         var lines = n.fields;
         if (!n.open && !n.ask && n.act) { // an action card shows only what will be sent
-          var hiC = /[\u0900-\u097f]/.test(n.title);
-          lines = [{ label: hiC ? "कोर्स" : "Programme", value: n.act.inputs.programme_name }, { label: hiC ? "विश्वविद्यालय" : "University", value: n.act.inputs.university_name }];
+          lines = ACTIONS[n.act.id].lines(n.act.inputs, /[\u0900-\u097f]/.test(n.title));
         }
         lines.forEach(function (f) { cf.appendChild(el(doc, "p", "uitext body", f.label + ": " + f.value)); });
         var tick = null;
@@ -3191,6 +3222,18 @@
         else watchPage({ words: o.words, limit: SIDE_MS.inTab, was: "", tries: o.tries });
       });
     }
+    // The chat never presses Compare. After a reply that names two or more universities of the page it points, once for a search, to the button on their cards.
+    var comparePointed = null;
+    function pointToCompare(bubbleEl, r, p) {
+      if (!sideBySide || !bubbleEl || r.state !== "ok" || r.hostAction || !p || p.at !== "search" || p.state !== "ready" || !p.rows || herePath() !== "/search") return;
+      var left = String(r.message || ""), named = 0, words = wordsOf(hereSearch());
+      if (comparePointed === words || /compare|तुलना/i.test(left)) return;
+      p.rows.map(function (x) { return x.name; }).sort(function (a, b) { return b.length - a.length; }).forEach(function (n) { if (left.indexOf(n) >= 0) { named += 1; left = left.split(n).join(" "); } });
+      if (named < 2 || !says(doc, "[data-search-university-card] button", /^\+?\s*Compare$/i)) return;
+      comparePointed = words;
+      bubbleEl.appendChild(el(doc, "p", "uitext caption", (/[ऀ-ॿ]/.test(r.message) ? PAGE_LINES.hi : PAGE_LINES.en).compare));
+      log.scrollTop = log.scrollHeight;
+    }
     // The chat was closed when the page settled (a phone, or the student closed it): opening it is asking.
     function tellHeld() {
       var o = outcome, p = o && sameSearch(o) ? pageNow() : null;
@@ -3253,6 +3296,12 @@
     // Shortlist action needs only a signed-in window on the dev site. Save keeps the vc_save=1 gate until its own press is checked.
     var actOn = false;
     try { actOn = authValid && Object.prototype.hasOwnProperty.call(SEARCH_API, pageOrigin); } catch (e) { actOn = false; }
+    // An action with a site of its own runs on that site only (side by side), for a signed-in student whose login the site hands to this chat; the others
+    // where Shortlist does.
+    function mayAct(id) {
+      var t = own(ACTIONS, id) ? ACTIONS[id] : null;
+      return !!t && (t.site ? authValid && sideBySide && pageOrigin === t.site && !!auth && typeof auth.getHeaders === "function" : actOn);
+    }
     // The closed fields of the call, from the search data: ids are 24 hex characters, names are the card's own short text.
     function saveItem(c, u, cname, uname) {
       var hex = /^[a-f0-9]{24}$/, cid = typeof c.course_id === "string" && hex.test(c.course_id) ? c.course_id : "", uid = typeof u.id === "string" && hex.test(u.id) ? u.id : "";
@@ -3274,22 +3323,35 @@
           if (v.indexOf("access_token=") === 0) { v = v.slice(13); if (v && found.indexOf(v) < 0) found.push(v); }
         });
       } catch (e) { return ""; }
-      return found.length === 1 && found[0].length <= 8192 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(found[0]) ? found[0] : "";
+      return found.length === 1 && loginOk(found[0]) ? found[0] : "";
+    }
+    function loginOk(v) { return typeof v === "string" && v.length <= 8192 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(v); }
+    // PathLynks hands its login to this chat through authenticated.getHeaders, and only while it is still this student's (the site checks that itself). The
+    // same rule: asked for at the press, used for that one call to the site, never kept. This file reads no browser storage for it.
+    async function hostLogin() {
+      var timer = null;
+      try {
+        var given = await Promise.race([auth.getHeaders(), new Promise(function (resolve) { timer = setTimeout(function () { resolve(null); }, 10000); })]);
+        var m = /^Bearer (\S+)$/i.exec(new Headers(given || {}).get("authorization") || "");
+        return m && loginOk(m[1]) ? m[1] : "";
+      } catch (e) { return ""; }
+      finally { clearTimeout(timer); }
     }
     // The site's status code, 0 for no answer, 401 when there is no usable login.
     async function sendSave(item) { return sendCall("/api/v1/student/favourites/", item); }
     // One call from this browser to the site's own API (closed origin map) with the student's own login, read now and used only for this call: it goes to
     // that API in the Authorization header and nowhere else (never to VC, never logged, never kept).
-    async function sendCall(path, item) {
+    // to: an action's own origin and login reader; without it the Vidysea API and login.
+    async function sendCall(path, item, to) {
       var timer = null;
       try {
-        var f = fetchImpl || (root.fetch && root.fetch.bind(root)), login = siteLogin();
+        var f = fetchImpl || (root.fetch && root.fetch.bind(root)), login = to ? await to.login() : siteLogin();
         if (!login) return 401;
         var ctl = typeof AbortController === "function" ? new AbortController() : null;
         var late = new Promise(function (resolve) { timer = setTimeout(function () { if (ctl) ctl.abort(); resolve(null); }, 10000); });
         var init = { method: "POST", credentials: "omit", redirect: "error", cache: "no-store", headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: "Bearer " + login }, body: JSON.stringify(item) };
         if (ctl) init.signal = ctl.signal;
-        var res = await Promise.race([f(SEARCH_API[pageOrigin] + path, init), late]);
+        var res = await Promise.race([f((to ? to.origin : SEARCH_API[pageOrigin]) + path, init), late]);
         return res && typeof res.status === "number" ? res.status : 0;
       } catch (e) { return 0; } // the error is dropped: it may name the request
       finally { if (timer) clearTimeout(timer); }
@@ -3337,6 +3399,10 @@
         hi: { label: "शॉर्टलिस्ट करें", busy: "शॉर्टलिस्ट में जोड़ रहा हूँ...", done: "शॉर्टलिस्ट हो गया", dup: "यह पहले से आपकी शॉर्टलिस्ट में है।", signin: "यह करने के लिए साइट पर साइन इन करें।", fail: "यहाँ यह नहीं हो सका।", page: "पेज खोलें", tick: "मैं इसे अपनी शॉर्टलिस्ट में जोड़ना चाहता/चाहती हूँ" }
       }
     };
+    ACT_TEXT["pl.university.add"] = {
+      en: { label: "Add", busy: "Adding to your universities...", done: "Added", after: "Added. Your roadmap has to be built again.", reload: "Reload the page", full: "The site did not add it. You can have up to 8.", signin: "Sign in on the site to do this.", unsure: "The site did not answer. Open your list to see if it was added.", fail: "Could not do this here.", page: "Open your list", tick: "I want to add this university" },
+      hi: { label: "जोड़ें", busy: "आपकी यूनिवर्सिटी सूची में जोड़ा जा रहा है...", done: "जुड़ गया", after: "जुड़ गया। आपका रोडमैप फिर से बनाना होगा।", reload: "पेज दोबारा लोड करें", full: "साइट ने इसे नहीं जोड़ा। आप ज़्यादा से ज़्यादा 8 रख सकते हैं।", signin: "यह करने के लिए साइट पर साइन इन करें।", unsure: "साइट से जवाब नहीं आया। अपनी सूची खोलकर देख लें कि यह जुड़ा या नहीं।", fail: "यहाँ यह नहीं हो सका।", page: "अपनी सूची खोलें", tick: "मैं यह विश्वविद्यालय जोड़ना चाहता/चाहती हूँ" }
+    };
     function raiseHostAction(id, status) {
       try {
         var C = win.CustomEvent || root.CustomEvent, d = doc.dispatchEvent ? doc : win.dispatchEvent ? win : null;
@@ -3344,30 +3410,45 @@
       } catch (e) { /* the signal is optional */ }
     }
     function addAct(card, label, id, inputs, allowed, lang) {
-      // A signed-in window on the dev site (G1, 15 Dec).
-      if (!actOn) return;
+      if (!mayAct(id)) return; // a signed-in window on the action's own test site (G1, 15 Dec; 22 Dec)
       var t = own(ACTIONS, id) ? ACTIONS[id] : null, say = el(doc, "p", "uitext caption", "");
       if (!t || !actionOk({ type: "act", id: id, inputs: inputs })) return;
       var text = ACT_TEXT[id][lang] || ACT_TEXT[id].en;
       say.setAttribute("role", "status");
       if (!allowed) { var tbx = tickBox("uitick", text.tick), tbox = tbx.box; card.appendChild(tbx.label); allowed = function () { return !!tbox.checked; }; }
       var btn = el(doc, "button", "uibtn primary", label), row = el(doc, "div", "actrow"), pageLink = null, working = false, finished = false;
+      function link(label, path) { var a = el(doc, "a", "uibtn", label); a.href = pageOrigin + path; a.addEventListener("click", markReopen); row.appendChild(a); return a; }
       btn.type = "button";
       row.appendChild(btn); row.appendChild(say); card.appendChild(row);
       btn.addEventListener("click", async function () {
         if (working || finished || destroyed || (allowed && !allowed())) return;
         working = true; say.textContent = text.busy;
-        var body = {};
-        t.fields.forEach(function (f) { body[f] = inputs[f]; });
-        var status = Object.prototype.hasOwnProperty.call(SEARCH_API, pageOrigin) ? await sendCall(t.path, body) : 0;
+        var body = {}, status;
+        if (t.site) {
+          // Another tab may have signed in as someone else: first make sure this chat still belongs to whoever is signed in on the site now.
+          if (await samePortalOwner(readOnlyChat, true)) status = destroyed ? 0 : await sendCall(t.path, t.body(inputs), { origin: t.site, login: hostLogin });
+          else status = ownerBusy ? 429 : 401;
+        } else {
+          t.fields.forEach(function (f) { body[f] = inputs[f]; });
+          status = Object.prototype.hasOwnProperty.call(SEARCH_API, pageOrigin) ? await sendCall(t.path, body) : 0;
+        }
         working = false;
         if (destroyed) return;
-        if (status >= 200 && status < 300) { finished = true; btn.textContent = text.done; btn.disabled = true; say.textContent = ""; }
+        var says = t.says && !(status >= 200 && status < 300) ? t.says(status) : "";
+        if (status >= 200 && status < 300) {
+          finished = true; btn.textContent = text.done; btn.disabled = true; say.textContent = text.after || "";
+          if (pageLink && text.reload) { row.removeChild(pageLink); pageLink = null; }
+          if (text.reload) link(text.reload, herePath() + hereSearch());
+        }
+        else if (says && says !== "signin") {
+          say.textContent = text[says];
+          if (!pageLink) pageLink = link(text.page, t.page);
+        }
         else if (status === 409) { finished = true; say.textContent = text.dup; btn.disabled = true; }
-        else if (status === 401) { finished = true; row.removeChild(btn); say.textContent = text.signin; addSignIn(row); }
+        else if (status === 401 || says) { finished = true; row.removeChild(btn); say.textContent = text.signin; addSignIn(row); }
         else {
           say.textContent = text.fail;
-          if (!pageLink && pageOrigin) { pageLink = el(doc, "a", "uibtn", text.page); pageLink.href = pageOrigin + t.page; pageLink.addEventListener("click", markReopen); row.appendChild(pageLink); }
+          if (!pageLink && pageOrigin) pageLink = link(text.page, t.page);
         }
         raiseHostAction(id, status);
       });
@@ -4212,12 +4293,12 @@
     var ownerBusy = false; // the last samePortalOwner failed only because the list answered 429
     // The thread list says which chats are this login's; that one of them belongs to the other site is said only by the chat itself when it is read.
     var otherSiteThread = "";
-    async function samePortalOwner(readOnly) {
+    async function samePortalOwner(readOnly, fresh) { // fresh: a list read now, not one from the freshness window
       ownerBusy = false;
       if (destroyed || !signedPortal()) return false;
       if (direct) {
         try { await direct.tokens.renew(); } catch (err) { return false; }
-      } else if (!await refreshThreads()) { ownerBusy = lastListStatus === 429; return false; }
+      } else if (!await refreshThreads(false, !!fresh)) { ownerBusy = lastListStatus === 429; return false; }
       return !destroyed && !listConsent && (readOnly ?
         ownedThreads.some(function(t){return t.threadId===selectedThread && (!!t.readOnlySite || t.threadId===otherSiteThread);}) :
         !readOnlyChat && ownsSelectedThread());
@@ -4436,6 +4517,7 @@
           if (evidence.recordKind) evidence.table=r.body.liveTable;
         }
         var signedEl = showReply(signedReply,evidence); answered = true; if (!silent) pendingTurn = null;
+        if (!evidence) pointToCompare(signedEl, signedReply, turnBody.page);
         // 5 Dec (Umesh, signed in: "search krna chaiyee frontend mai"): the same page action as a guest's, for this live reply only.
         if (!silent && (signedReply.state === 'ok' || signedReply.state === 'no_sourced_answer') && signedReply.hostAction) {
           var subjectAction = composerAction && r.body.state==="ok" && actionScope===scopeVersion && wantsSubjects(turn.text) &&
@@ -4508,6 +4590,7 @@
       clearEvidence();
       stopOutcome();
       destroyed = true; ++threadEpoch; ++profileEpoch; forgetGuestChat();
+      layoutDock(); // the page gets its width back
       clearTimeout(portalTimer);
       if (direct) direct.tokens.clear();
       controllers.forEach(function (c) { c.abort(); }); controllers.clear();
@@ -4559,6 +4642,7 @@
       if (destroyed || (silent && r.kind !== "reply")) return false;
       if (r.kind === "reply") {
         var shownEl = showReply(r);
+        pointToCompare(shownEl, r, shows.page);
         // Unit 3: memory only (never localStorage or sessionStorage; gone on reload). An answered turn is kept; a crisis turn clears it.
         if (r.state === "escalated") { guestTurns = []; tabWrite(win, NO_RESTORE_KEY, "1"); }
         // PL-03 (vidyax R4, 1 Dec): a web answer (no_sourced_answer with linked web sources, shown as an answer) is context too.
@@ -4601,6 +4685,8 @@
     }
     function applyGeom(g) {
       geom = g;
+      layoutDock(); // a place or a size the student chose wins over the column
+      if (panel.style.maxHeight) panel.style.maxHeight = "";
       panel.style.left = g.left + "px";
       panel.style.top = g.top + "px";
       panel.style.width = g.width + "px";
@@ -4609,10 +4695,12 @@
       panel.style.bottom = "auto";
     }
     function pin() { // freeze the current on-screen rectangle as explicit numbers (first drag or resize)
-      if (geom) return geom;
-      var r = panel.getBoundingClientRect(), v = vp();
-      applyGeom(clampRect({ left: r.left, top: r.top, width: r.width, height: r.height }, v.w, v.h));
+      if (!geom) applyGeom(shownRect());
       return geom;
+    }
+    function shownRect() {
+      var r = panel.getBoundingClientRect(), v = vp();
+      return clampRect({ left: r.left, top: r.top, width: r.width, height: r.height }, v.w, v.h);
     }
     function isControl(n) {
       while (n && n !== head) { if (n.tagName === "BUTTON") return true; n = n.parentNode; }
@@ -4628,13 +4716,16 @@
       }
       listen(handle, "pointerdown", function (ev) {
         if (ev.button > 0 || ev.isPrimary === false || !accept(ev)) return;
-        var g = pin();
+        // As a column beside the page a press alone changes nothing: the first real move makes a window of it again, small enough to move about.
+        var g = dockStyle ? shownRect() : pin();
+        if (dockStyle && handle === head) g.height = Math.min(g.height, 560);
         cur = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, g: { left: g.left, top: g.top, width: g.width, height: g.height } };
         try { handle.setPointerCapture(ev.pointerId); } catch (e) { /* capture unsupported: moves still arrive while over the handle */ }
       });
       listen(handle, "pointermove", function (ev) {
         if (!cur || ev.pointerId !== cur.id) return;
         if (ev.buttons === 0) { end(ev); return; } // the button was released where no pointerup reached us (outside the window)
+        if (dockStyle && Math.abs(ev.clientX - cur.x) + Math.abs(ev.clientY - cur.y) < 6) return;
         var v = vp();
         applyGeom(clampRect(onMove(ev.clientX - cur.x, ev.clientY - cur.y, cur.g, v), v.w, v.h));
       });
@@ -4661,6 +4752,42 @@
         var v = vp();
         applyGeom(clampRect(geom, v.w, v.h));
       });
+    }
+
+    // 22 Dec (side by side): from 1280 px the open chat is a column at the right, below the site's fixed header, and the page gives up that width. (Tried
+    // live: a margin on html does not make this site narrower, a width does.) One style element on the page holds all of it: taking it out undoes all.
+    var DOCK_FROM = 1280, DOCK_W = 360, COMPARE_BTN = "button[data-search-compare-fab]", dockStyle = null, dockTop = -1;
+    function layoutDock() {
+      var on = sideBySide && !destroyed && !panel.hidden && !geom && win.innerWidth >= DOCK_FROM;
+      if (on && (!dockStyle || dockStyle.isConnected === false)) {
+        dockStyle = doc.createElement("style");
+        dockStyle.setAttribute("data-vc-dock", "");
+        dockStyle.textContent = "html{width:calc(100% - " + DOCK_W + "px)!important;min-width:0!important}" + COMPARE_BTN + "{translate:-" + DOCK_W + "px 0!important}";
+        (doc.head || doc.documentElement).appendChild(dockStyle);
+        wrap.className = "root docked";
+      } else if (!on && dockStyle) {
+        if (dockStyle.parentNode) dockStyle.parentNode.removeChild(dockStyle);
+        dockStyle = null; dockTop = -1;
+        wrap.className = "root"; panel.style.top = "";
+      }
+      if (!on) return;
+      var end = headerEnd(vp().w - DOCK_W / 2), top = end > 0 ? end + 4 : end;
+      if (top >= 0 && top !== dockTop) { dockTop = top; panel.style.top = top + "px"; }
+    }
+    if (sideBySide && win.addEventListener) listen(win, "resize", layoutDock);
+    // The lower edge of the site's fixed header at this x: 0 for none, -1 when it cannot be measured now (behind an open window of the site).
+    function headerEnd(x) {
+      if (!canLift || pageSwitchedOff()) return -1;
+      var end = 0;
+      [12, 36].forEach(function (y) {
+        (doc.elementsFromPoint(x, y) || []).forEach(function (n) {
+          for (var e = n; e && e !== host && e !== doc.body && e !== doc.documentElement; e = e.parentElement) {
+            var cs = win.getComputedStyle(e), r = e.getBoundingClientRect();
+            if ((cs.position === "fixed" || cs.position === "sticky") && r.top <= 24 && r.height <= 160 && r.width >= win.innerWidth / 2 && cs.visibility !== "hidden" && Number(cs.opacity) !== 0) end = Math.max(end, r.bottom);
+          }
+        });
+      });
+      return Math.ceil(end);
     }
 
     var mode = "chat", voiceOk = voiceAvailable(cfg);
@@ -4694,6 +4821,7 @@
       if (destroyed) return;
       if (geom) { var v0 = vp(); applyGeom(clampRect(geom, v0.w, v0.h)); }
       panel.hidden = false;
+      if (sideBySide) { layoutDock(); queueLift(); }
       foldAskIfCramped();
       // PL-65: history drawn while the panel was hidden had no height to scroll to; the first open, or a log left at the bottom, shows the latest
       // message. A student who scrolled up to older messages and closed the panel is not jumped down on reopen.
@@ -4813,6 +4941,7 @@
       clearReportHint();
       if (voiceCtl) voiceCtl.stop(); // closing the panel ends the call and releases the mic
       panel.hidden = true;
+      if (sideBySide) { layoutDock(); queueLift(); }
       bubble.setAttribute("aria-expanded", "false");
       bubble.setAttribute("aria-label", "Open chat: " + cfg.title);
       bubble.focus();
@@ -4875,8 +5004,54 @@
           }
         });
       });
-    var lift = top < h ? Math.ceil(h - top) + 8 : 0;
+      var lift = top < h ? Math.ceil(h - top) + 8 : 0;
+      if (sideBySide) lift = aboveCompare(lift);
       if (lift !== liftPx) { liftPx = lift; wrap.style.setProperty('--lift', lift + 'px'); }
+      if (sideBySide) { layoutDock(); fitPanel(lift); }
+    }
+    // 22 Dec (side by side): nothing of the site's own that floats is covered. compareBox: the site's Compare button, when it is drawn.
+    function compareBox() {
+      var n = null;
+      try { n = doc.querySelector ? doc.querySelector(COMPARE_BTN) : null; } catch (e) { n = null; }
+      return n && onPage(n) ? n.getBoundingClientRect() : null;
+    }
+    // The round button normally sits below Compare and touches nothing. A banner that lifts it onto Compare sends it above both.
+    function aboveCompare(lift) {
+      var c = dockStyle ? null : compareBox(), edge = win.innerWidth <= 480 ? 12 : 16, right = vp().w - edge, bottom = win.innerHeight - edge - lift;
+      return c && c.right > right - 56 && c.left < right && c.bottom > bottom - 56 && c.top < bottom ? Math.ceil(win.innerHeight - c.top) + 8 : lift;
+    }
+    // The height of the keyboard on a phone or a tablet, while the student types in the chat: the browser lays it over the page without a resize.
+    function keyboardPx() {
+      var vv = win.visualViewport, ae = shadow.activeElement;
+      if (!vv || vv.scale > 1.01 || !ae || !/^(?:INPUT|TEXTAREA)$/.test(ae.tagName)) return 0;
+      var px = Math.round(win.innerHeight - vv.offsetTop - vv.height);
+      return px > 100 ? px : 0; // less is the browser's own bar
+    }
+    // Below 1280 px the open panel has its own --lift: above Compare and above any fixed bar of the site (up to 80 px high) in the lower half, and not over
+    // the site's header; or on top of the keyboard. A window too low for that keeps the panel where it was.
+    var panelLift = "", panelMax = "";
+    function fitPanel(lift) {
+      var h = win.innerHeight, base = win.innerWidth <= 480 ? 80 : 84, up = lift, max = "", key;
+      if (!panel.hidden && !geom && !dockStyle) {
+        key = keyboardPx();
+        if (key) { up = Math.max(0, key + 8 - base); max = Math.floor(win.visualViewport.height - 16) + "px"; }
+        else {
+          var r = panel.getBoundingClientRect(), c = compareBox(), mid = win.innerWidth / 2, end;
+          var clear = function (b) { if (b.right > r.left && b.left < r.right) up = Math.max(up, Math.ceil(h - b.top) + 8 - base); };
+          if (c) clear(c);
+          for (var y = h - 20; y > h / 2; y -= 32) (doc.elementsFromPoint(mid, y) || []).forEach(function (n) {
+            for (var e = n; e && e !== host && e !== doc.body && e !== doc.documentElement; e = e.parentElement) {
+              var cs = win.getComputedStyle(e), b = e.getBoundingClientRect();
+              if (cs.position === "fixed" && b.height > 0 && b.height <= 80 && b.top >= h / 2 && b.width >= mid && cs.visibility !== "hidden" && Number(cs.opacity) !== 0) clear(b);
+            }
+          });
+          if (up > lift && up > h - base - 248) up = lift;
+          end = up > 0 ? headerEnd((r.left + r.right) / 2) : 0;
+          if (end > 0 && h - base - up - end - 4 >= 240) max = h - base - up - end - 4 + "px";
+        }
+      }
+      if (panelLift !== up + "px") { panelLift = up + "px"; panel.style.setProperty("--lift", panelLift); }
+      if (panelMax !== max || (max && panel.style.maxHeight !== max)) { panelMax = max; panel.style.maxHeight = max; }
     }
     function queueLift() {
       if (liftQueued || destroyed || !canLift) return;
@@ -4888,6 +5063,7 @@
     if (canLift) {
       // a banner that slides in or appears on scroll is measured again when it settles
       listen(win, 'resize', queueLift); listen(win, 'scroll', queueLift);
+      if (sideBySide && win.visualViewport && win.visualViewport.addEventListener) { listen(win.visualViewport, 'resize', queueLift); listen(win.visualViewport, 'scroll', queueLift); }
       if (typeof doc.addEventListener === 'function') { listen(doc, 'transitionend', queueLift); listen(doc, 'animationend', queueLift); }
     }
     (doc.body || doc.documentElement).appendChild(host);

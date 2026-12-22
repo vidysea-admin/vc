@@ -72,11 +72,15 @@ function page(o) {
   let cookie = o.cookie, reads = 0;
   Object.defineProperty(doc, "cookie", { configurable: true, get() { reads += 1; return cookie; }, set() { throw new Error("cookie write"); } });
   doc.dispatchEvent = (e) => { events.push(e); return true; };
+  // 22 Dec: PathLynks hands its login to the chat through authenticated.getHeaders, as its own page code does
+  const getHeaders = async () => { const v = "login" in o ? o.login : { Authorization: "Bearer " + JWT }; if (v instanceof Error) throw v; return v; };
   const win = { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {}, open() { return null; }, resizeTo() {}, history: { pushState() {} },
-    location: { origin: o.origin, pathname: "/", search: o.search, assign() {} }, CustomEvent: function (type, init) { this.type = type; this.detail = init && init.detail; this.bubbles = init && init.bubbles; } };
+    location: { origin: o.origin, pathname: o.path || "/", search: o.search, assign() {} }, CustomEvent: function (type, init) { this.type = type; this.detail = init && init.detail; this.bubbles = init && init.bubbles; } };
   const fetchImpl = async (u, init) => {
     all.push({ u: String(u), init });
     if (String(u) === SHORT) return o.short(u, init);
+    if (o.signed === "proxy" && String(u).endsWith("/threads")) { if (init && init.method === "POST") { o.made = true; return resp(201, { threadId: "owned-1" }); } return o.busy ? resp(429, {}) : resp(200, { threads: o.made && !o.gone ? [{ threadId: "owned-1" }] : [] }); }
+    if (String(u).endsWith("/university/select")) return o.add ? o.add(u, init) : resp(200, { status: true });
     if (String(u).indexOf("/api/v1/exploration/") >= 0) return resp(200, { data: { universities: [uni(1), uni(2)], total: 2 } });
     if (u === "/student/vc-token") return resp(200, { token: "site.tok.A", expiresAt: new Date(Date.now() + 600000).toISOString(), studentId: "stu-1" });
     if (String(u).endsWith("/profile")) return resp(200, { memory: { items: [] } });
@@ -86,7 +90,8 @@ function page(o) {
   const base = { ok: true, errors: [], title: "Career Counsellor", color: "#1f5fbf", voice: false, warnings: [], theme: "light", layout: "float" };
   if (o.sideBySide === false) base.sideBySide = false;
   const cfg = o.signed
-    ? Object.assign(base, { mode: "token", key: "", turnUrl: "", tokenUrl: "/student/vc-token", apiBase: "https://vc.example.org", voiceProxy: "", site: "" })
+    ? o.signed === "proxy" ? Object.assign(base, { mode: "proxy", key: "", turnUrl: "/api/v1/student/ai-counsellor/vc/threads", authenticated: Object.assign({ basePath: "/api/v1/student/ai-counsellor/vc" }, o.login === null ? {} : { getHeaders }), site: "" })
+    : Object.assign(base, { mode: "token", key: "", turnUrl: "", tokenUrl: "/student/vc-token", apiBase: "https://vc.example.org", voiceProxy: "", site: "" })
     : Object.assign(base, { mode: "key", key: "vck_pub_acme_SECRETSECRETSECRET", turnUrl: "https://vc.example.org/v1/public/chat/turns", site: "acme" });
   const h = W.mount(cfg, doc, fetchImpl, { win, nudgeMs: [0, 0], profilePollMs: [] });
   const shadow = h.host.shadowRoot;
@@ -95,6 +100,7 @@ function page(o) {
   q.ask = async (text) => { q.h.open(); await tick(20); q.input.value = text || "hello"; q.input.fire("keydown", { key: "Enter", shiftKey: false, isComposing: false }); await tick(40); };
   q.press = async (label) => { const b = q.btn(label); assert.ok(b, "button " + label); b.fire("click"); await tick(25); };
   q.shortCalls = () => q.all.filter((c) => c.u === SHORT);
+  q.o = o; q.addCalls = () => q.all.filter((c) => /university\/select/.test(c.u));
   return q;
 }
 
@@ -539,4 +545,77 @@ test("R37-12 remount: a signed-in draft returns for the same student and never f
   c.h.destroy(); assert.equal(win.__vcWidgetCarry && win.__vcWidgetCarry.draft, "", "c left an empty draft");
   win.location.pathname = "/student/reports";
   const d = await mk(); assert.equal(d.panel.hidden, true, "another page: the panel stays closed"); d.h.destroy();
+});
+
+// ---- 22 Dec 2026 (side by side): adding a university to "Your selected universities" on PathLynks ----
+const PL = "https://preprodpathlynks.vidysea.com", PL_ADD = PL + "/api/pathlynks-quest/university/select", PL_LIST = PL + "/career-quest/university-selection";
+const UNI = "Heidelberg University", PL_PROXY = "/api/v1/student/ai-counsellor/vc/";
+const addCard = (inputs, over) => Object.assign(confirm({ type: "act", id: "pl.university.add", inputs: inputs || { university_name: UNI } }, { title: "Add this university to your PathLynks list?", fields: [{ label: "University", value: "something else" }], tickBox: "Adding this means your roadmap has to be built again." }), { button: { label: "Add", action: { type: "act", id: "pl.university.add", inputs: inputs || { university_name: UNI } } } }, over || {});
+async function addPage(o) { const q = page(Object.assign({ signed: "proxy", origin: PL, path: "/career-quest/roadmap", ui: surface([addCard()]) }, o || {})); await q.ask("add Heidelberg University to my list"); return q; }
+const tickIt = (q) => { q.log.find((n) => n.tagName === "INPUT").checked = true; };
+const linkTo = (q, label) => q.log.findAll((n) => n.tagName === "A" && n.textContent === label).map((n) => n.href);
+
+test("C5: the PathLynks add needs the tick and the press, sends one exact call to the page's own site, and says Added only then", async () => {
+    const q = await addPage();
+    assert.match(q.log.textContent, /University: Heidelberg University/, "the card shows exactly what will be sent"); assert.doesNotMatch(q.log.textContent, /something else|Programme:/);
+    await q.press("Add"); assert.equal(q.addCalls().length, 0, "the tick box is still empty");
+    tickIt(q); await q.press("Add");
+    const calls = q.addCalls(); assert.deepEqual(calls.map((c) => c.u), [PL_ADD]);
+    assert.equal(calls[0].init.method, "POST"); assert.equal(calls[0].init.redirect, "error"); assert.equal(calls[0].init.credentials, "omit");
+    assert.deepEqual(JSON.parse(calls[0].init.body), { action: "add", name: UNI, location: "", type: "Other", source: "own" });
+    assert.equal(calls[0].init.headers.Authorization, "Bearer " + JWT);
+    for (const c of q.all) if (c.u !== PL_ADD) { assert.ok(c.u.startsWith(PL_PROXY), "every other call is the site's own chat route: " + c.u); assert.equal(String(c.init && c.init.body).indexOf(JWT), -1, "and carries no login in its body"); }
+    assert.equal(q.shadow.textContent.indexOf(JWT), -1); assert.equal(q.reads(), 0, "no cookie is read");
+    assert.match(q.log.textContent, /Added\. Your roadmap has to be built again\./); assert.deepEqual(linkTo(q, "Reload the page"), [PL + "/career-quest/roadmap"]);
+    assert.ok(q.btn("Added").disabled); q.btn("Added").fire("click"); await tick(25); assert.equal(q.addCalls().length, 1, "never twice");
+    assert.deepEqual(q.events.map((e) => e.detail), [{ id: "pl.university.add", ok: true, status: 200 }]);
+    q.h.destroy();
+});
+test("C5: any other answer never says Added; a full list, no sign-in and no answer each have their own words", async () => {
+  const no = (code) => () => resp(code, { status: false });
+  for (const [name, o, want, link, again] of [
+    ["400", { add: no(400) }, /The site did not add it\. You can have up to 8\./, true, true],
+    ["409", { add: no(409) }, /The site did not add it\. You can have up to 8\./, true, true],
+    ["401", { add: no(401) }, /Sign in on the site to do this\./, false, false],
+    ["403: the site's own code for an expired sign-in", { add: no(403) }, /Sign in on the site to do this\./, false, false],
+    ["404", { add: no(404) }, /Could not do this here\./, true, true],
+    ["500", { add: no(500) }, /The site did not answer\. Open your list to see if it was added\./, true, true],
+    ["lost connection", { add: () => { throw new Error("net"); } }, /The site did not answer\. Open your list to see if it was added\./, true, true],
+    ["the site says the session is over", { late: new Error("Session unavailable") }, /^I couldn't verify this chat\. Please check your login and try again\.$/, false, false],
+    ["no login handed over", { late: {} }, /Sign in on the site to do this\./, false, false],
+    ["a login of another shape", { late: { Authorization: "Bearer not-a-login" } }, /Sign in on the site to do this\./, false, false],
+    ["another kind of login", { late: { Authorization: "Basic " + JWT } }, /Sign in on the site to do this\./, false, false],
+  ]) {
+    const q = await addPage(o); tickIt(q); if (o.late) q.o.login = o.late; await q.press("Add");
+    assert.match(q.log.textContent, want, name); assert.doesNotMatch(q.log.textContent, /Added|roadmap has to be built again\.Reload/, name);
+    assert.equal(q.addCalls().length, o.late ? 0 : 1, name);
+    assert.deepEqual(linkTo(q, "Open your list"), link ? [PL_LIST] : [], name); assert.equal(!!q.btn("Add"), again, name + ": can be pressed again");
+    assert.deepEqual(linkTo(q, "Reload the page"), [], name);
+    if (again) { await q.press("Add"); assert.deepEqual(linkTo(q, "Open your list"), [PL_LIST], name + ": one link"); }
+    q.h.destroy();
+  }
+});
+test("C5: when this chat is no longer the signed-in student's (another account in another tab), nothing is sent", async () => {
+  const q = await addPage(); tickIt(q); q.o.gone = true; await q.press("Add");
+  assert.equal(q.addCalls().length, 0); assert.match(q.log.textContent, /^I couldn't verify this chat\. Please check your login and try again\.$/, "the other student's chat and its card are gone"); q.h.destroy();
+  const busy = await addPage(); tickIt(busy); busy.o.busy = true; await busy.press("Add"); await tick(400);
+  assert.equal(busy.addCalls().length, 0, "ownership not proven: nothing is sent"); assert.doesNotMatch(busy.log.textContent, /Added/); busy.h.destroy();
+});
+test("C5: the card is drawn only for a signed-in student on the PathLynks test site; the shortlist button stays on Vidysea's", async () => {
+  for (const [name, o] of [["a guest", { signed: false }], ["the Vidysea test site", { origin: SITE }], ["the real PathLynks", { origin: "https://pathlynks.vidysea.com" }], ["switched off", { sideBySide: false }], ["a page that hands over no login", { login: null }], ["the token route", { signed: true }]]) {
+    const q = await addPage(o); assert.equal(q.btn("Add"), null, name); assert.equal(q.log.find((n) => n.tagName === "INPUT"), null, name + ": no tick box that leads nowhere");
+    assert.equal(q.addCalls().length, 0, name); assert.match(q.log.textContent, /Here is what I found/, name); q.h.destroy();
+  }
+  const s = await addPage({ ui: surface([confirm(actShort(), { tickBox: "ok" })]) }); assert.equal(s.btn("Shortlist"), null, "no Shortlist call from PathLynks"); assert.equal(s.shortCalls().length, 0); s.h.destroy();
+});
+test("C5: only one university name goes in; anything else drops the card", async () => {
+  for (const inputs of [{ university_name: "" }, { university_name: "   " }, { university_name: "A\u202eB" }, { university_name: "x".repeat(121) }, { university_name: 5 }, { name: UNI }, { university_name: UNI, action: "remove" }, { university_name: UNI, url: PL_ADD }, {}]) {
+    const q = await addPage({ ui: surface([addCard(inputs)]) }); assert.equal(q.log.findAll((n) => /uicard/.test(n.className)).length, 0, JSON.stringify(inputs)); assert.equal(q.btn("Add"), null); q.h.destroy();
+  }
+  const q = await addPage({ ui: surface([addCard(undefined, { tickBox: undefined })]) }); assert.equal(q.btn("Add"), null, "no tick box, no card"); q.h.destroy();
+});
+test("C5: the card and its answers in Hindi", async () => {
+  const ui = surface([addCard(undefined, { title: "क्या इस विश्वविद्यालय को आपकी PathLynks सूची में जोड़ें?" })]);
+  const q = await addPage({ ui }); assert.match(q.log.textContent, /विश्वविद्यालय: Heidelberg University/); tickIt(q); await q.press("Add"); assert.ok(q.btn("जुड़ गया")); assert.match(q.log.textContent, /जुड़ गया। आपका रोडमैप फिर से बनाना होगा।/); assert.deepEqual(linkTo(q, "पेज दोबारा लोड करें"), [PL + "/career-quest/roadmap"]); q.h.destroy();
+  const full = await addPage({ ui, add: () => resp(400, {}) }); tickIt(full); await full.press("Add"); assert.match(full.log.textContent, /साइट ने इसे नहीं जोड़ा। आप ज़्यादा से ज़्यादा 8 रख सकते हैं।/); full.h.destroy();
 });
