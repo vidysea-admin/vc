@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { portalMatchRequest, portalPlan, readConfirmedGoal, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, TOOL_CATALOG, confirmCardUi, counsellorPackagesPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -1262,7 +1262,7 @@ export const DECIDE_SKILL = "student-turn-decide";
 export const UNDERSTAND_DECIDE_TIMEOUT_MS = 5_000;
 /** With less than this left of the turn budget the decide call is not made. */
 const DECIDE_MIN_CALL_MS = 1_500;
-export const MOVES = ["answer", "ask_why", "cross_question", "suggest_alternatives", "open_page", "summarise_page", "help_conclude", "next_step", "save_to_pathlynks"] as const;
+export const MOVES = ["answer", "ask_why", "cross_question", "suggest_alternatives", "open_page", "summarise_page", "help_conclude", "next_step", "save_to_pathlynks", "switch_site"] as const;
 const DecideStrictSchema = UnderstandOutputSchema.extend({
   move: z.enum(MOVES),
   /** The student's own words over the chat, in Latin script. */
@@ -1386,6 +1386,7 @@ const DECIDE_MOVE_GLOSS: Readonly<Record<(typeof MOVES)[number], string>> = {
   help_conclude: "the student is choosing between universities or courses they name or have already seen, or asks which of two is better",
   next_step: "the student asks what to do now or next",
   save_to_pathlynks: "the student asks to add or save a university, or their Vidysea shortlist, in PathLynks",
+  switch_site: "the student only asks to be taken to, back to or over to the other website (PathLynks or Vidysea) itself",
 };
 
 export const DECIDE_PROMPT = [
@@ -1397,7 +1398,7 @@ export const DECIDE_PROMPT = [
   "page = the one id from the page ids below that the student wants to find or open, never an intent id or a reader id, or null; refersTo = last_answer when 'it / these / that / the second one' or a short answer points at the last reply,",
   "earlier_turn when it points at an earlier turn, else none; lang = en, hi (Devanagari script) or hinglish (Hindi in Roman letters).",
   `move = one of: ${MOVES.map((m) => `${m} (${DECIDE_MOVE_GLOSS[m]})`).join("; ")}.`,
-  "How to choose the move, the first line that fits wins: (1) stress or distress: answer. (2) the text names two or more universities or courses to choose between: help_conclude. (3) page is given and the text asks about its results ('which one is cheapest', 'which has the best rank', 'why only 7', 'what is on this page', 'why is it empty'): summarise_page, whatever the page says about itself. (4) the text asks what to do now or next ('what next', 'ab kya karu'): next_step. (5) an earlier turn shows a student who does not know what to study or become ('confused which career', 'samajh nahi aa raha kya karu'), no course was chosen since, and the text tells only what they like, enjoy or are good at, a school subject included ('biology', 'I am good at drawing'): suggest_alternatives, because a liking is not a course to search for. (6) the text answers the counsellor's last question, however short ('job chances after it', 'my cousin is there'), and a course, field or level is known: open_page. (7) a question for a fact, a rule, an exam, a visa, a loan, a career, the student's own saved records or how a tool works: answer. (8) the student does not know what to study, or the text turns down a country or a course and names no other ('not Germany', 'Germany nahi, koi aur desh', 'other courses than this'), or asks which other countries or courses there are: suggest_alternatives. (9) the text asks for colleges, universities or courses in any words ('show', 'find me', 'list', 'universities offering X', 'colleges in Y', a course with a budget), says 'just show me' or 'open it', or changes the last search: open_page, on the first turn too, never a question first. (10) the text only tells a wish or a plan ('I want to do BTech from Germany', 'mujhe Canada se masters karna hai'): ask_why, because a counsellor first learns the reason and the student can still open the search with one press; when the reason is already in the text ('because ...'), open_page. (11) otherwise the move whose description fits.",
+  "How to choose the move, the first line that fits wins: (1) stress or distress: answer. (2) the text only asks to be taken to, back to or over to one of the two websites ('take me back to PathLynks', 'Vidysea par le chalo', 'return to the career site') and names no course, university or page: switch_site, never off_topic; a text that asks to save, add or send something there is save_to_pathlynks instead. (3) the text names two or more universities or courses to choose between: help_conclude. (4) page is given and the text asks about its results ('which one is cheapest', 'which has the best rank', 'why only 7', 'what is on this page', 'why is it empty'): summarise_page, whatever the page says about itself. (5) the text asks what to do now or next ('what next', 'ab kya karu'): next_step. (6) an earlier turn shows a student who does not know what to study or become ('confused which career', 'samajh nahi aa raha kya karu'), no course was chosen since, and the text tells only what they like, enjoy or are good at, a school subject included ('biology', 'I am good at drawing'): suggest_alternatives, because a liking is not a course to search for. (7) the text answers the counsellor's last question, however short ('job chances after it', 'my cousin is there'), and a course, field or level is known: open_page. (8) a question for a fact, a rule, an exam, a visa, a loan, a career, the student's own saved records or how a tool works: answer. (9) the student does not know what to study, or the text turns down a country or a course and names no other ('not Germany', 'Germany nahi, koi aur desh', 'other courses than this'), or asks which other countries or courses there are: suggest_alternatives. (10) the text asks for colleges, universities or courses in any words ('show', 'find me', 'list', 'universities offering X', 'colleges in Y', a course with a budget), says 'just show me' or 'open it', or changes the last search: open_page, on the first turn too, never a question first. (11) the text only tells a wish or a plan ('I want to do BTech from Germany', 'mujhe Canada se masters karna hai'): ask_why, because a counsellor first learns the reason and the student can still open the search with one press; when the reason is already in the text ('because ...'), open_page. (12) otherwise the move whose description fits.",
   "Ask only when the answer would change what is shown or advised, and never ask for something the text, the turns, known or the page already say. Never more than one question. Stress or distress is always answer with intent distress_support.",
   "searchText = for open_page and for a question about a search: the student's own words over the whole chat as one short search phrase in Latin script (translate Hindi), with the course, the level, the country and the budget they gave, adding nothing they did not say and leaving out their reasons and any country they turned down; at most 200 characters; no name of a person, no contact detail, no link. Null for every other move.",
   "countries = only the countries the student named for this search, with the full English name (United Kingdom, United States), at most 3; empty list when none.",
@@ -5851,6 +5852,16 @@ const PUBLIC_SEARCH_BY_LANG: Readonly<Record<ReplyLang, readonly [string, string
   hi: ["नीचे के कार्ड से \"{q}\" के लिए Vidysea की सार्वजनिक सर्च खोली जा सकती है। यह चैट वहाँ साथ नहीं जाती।", "चैट को साथ रखना हो तो पहले साइन इन कीजिए।"],
   "hi-Latn": ["Neeche ke card se \"{q}\" ke liye Vidysea ki public search kholi ja sakti hai. Yeh chat wahan saath nahi jaati.", "Chat ko saath rakhna ho to pehle sign in kijiye."],
 };
+/** A second check on the AI's switch_site pick, never the reason to pick it: a word of going or a site, a name of one of the two sites, and a word of saving. */
+const GOING_WORDS = /\b(?:back|return|send|redirect|head|navigate|go(?:ing)?|take|bring|switch|move|open|visit|leave|exit|site|website|platform|portal|[wv]ap[ai]s|laut\w*|chal\w*|jaa?na|jaa?o|jaa?u|jaa?ye|le ?jaa?\w*|khol\w*|bhej\w*|ja[iy]+e|bahar)\b|वापस|वापिस|लौट|चल|जाना|जाओ|जाऊ|ले जा|खोल|भेज|जाइ|साइट|बाहर/iu;
+const SITE_NAMES = /path ?lynks|vidysea|पाथ ?लिंक|विद[िी]सी|विद्यासी/iu;
+const SAVING_WORDS = /\b(?:save|add|daal\w*|jod\w*)\b|सेव|जोड़|डाल/iu;
+/** The words around a change of site. The Hindi and Hinglish lines are NOT human-vetted yet. */
+const SWITCH_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"here" | "guest", string>>>> = {
+  en: { here: "You are on {site} now.", guest: "You can open {site} from the card below. This chat does not move there with you." },
+  hi: { here: "अभी आप {site} पर हैं।", guest: "नीचे के कार्ड से {site} खोला जा सकता है। यह चैट वहाँ साथ नहीं जाती।" },
+  "hi-Latn": { here: "Aap abhi {site} par hain.", guest: "Neeche ke card se {site} khola ja sakta hai. Yeh chat wahan saath nahi jaati." },
+};
 /** An Indian college ask is PathLynks' own subject: it is never handed to the abroad search. */
 const INDIA_COLLEGE_RE = /\b(?:iits?|nits?|iiits?|aiims|jee|neet|cuet|josaa|gate exam)\b|आईआईटी|एनआईटी|नीट/iu;
 
@@ -8286,8 +8297,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    */
   async function applyMove(d: DecideOutput, t: MoveTurn): Promise<Moved | undefined> {
     const site = platformOfPartner(t.input.mode === "anonymous" ? t.input.publicPartner : t.input.auth.tenantId);
-    if (!site || d.move === "answer" || distressAsk(t.typed) || distressAsk(t.input.text) || isOutOfScopeQuestion(t.typed) || DECIDE_BLOCKED_INTENTS.has(d.intent)) return undefined;
-    if (d.readers.length > 0 && d.move !== "save_to_pathlynks") return undefined; // the student's own records have their own readers
+    if (!site || d.move === "answer" || distressAsk(t.typed) || distressAsk(t.input.text) || isOutOfScopeQuestion(t.typed) || (DECIDE_BLOCKED_INTENTS.has(d.intent) && !(d.move === "switch_site" && d.intent === "off_topic"))) return undefined;
+    if (d.readers.length > 0 && d.move !== "save_to_pathlynks" && d.move !== "switch_site") return undefined; // the student's own records have their own readers
     switch (d.move) {
       case "open_page": {
         // The press of the "open the search" chip means the search the student asked for before it.
@@ -8320,6 +8331,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         return nextStepReply(d, t);
       case "save_to_pathlynks":
         return saveReply(d, t);
+      case "switch_site":
+        return switchReply(t, d.readers.length > 0);
       default:
         return undefined;
     }
@@ -8407,6 +8420,30 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const message = [line.replace("{label}", () => tool.label), ...(locked ? [lineFor(SIGNIN_NEEDED_BY_LANG, lang)] : [])].join("\n\n");
     const result = movedReply(input, message, { selectedTool: "navigate_steps", cardUi: card });
     return { result: locked ? { ...result, response: { ...result.response, signInSuggested: true } } : result };
+  }
+  /** "Take me back to PathLynks", in any words: the switch card to the other site (the tick and the press are the student's). A text that names only the site it is on is
+   *  told so first. A guest has no switch: an open page of the other site as a card, and the line that the chat does not go along. */
+  function switchReply(t: MoveTurn, reads: boolean): Moved | undefined {
+    // The AI picked the move. Only a clear wrong pick is dropped: no going word and no site named, something to save, or the student's own record asked for.
+    if (SAVING_WORDS.test(t.typed) || !GOING_WORDS.test(t.typed) && (reads || !SITE_NAMES.test(t.typed))) return undefined;
+    const { input, lang } = t;
+    const onVidysea = platformOfPartner(input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId) === "vidysea";
+    const [here, there] = onVidysea ? ["Vidysea", "PathLynks"] : ["PathLynks", "Vidysea"];
+    const words = SWITCH_WORDS[lang];
+    if (input.mode === "anonymous") {
+      const page = catalogTool(onVidysea ? "career_library" : "university_finder");
+      const card = page && toolCardsUi([page], lang, true);
+      if (!card) return undefined;
+      const invited = input.invite !== false;
+      const message = `${words.guest.replace("{site}", there!)}${invited ? `\n\n${PUBLIC_SEARCH_BY_LANG[lang][1]}` : ""}`;
+      const result = movedReply(input, message, { selectedTool: "navigate_steps", cardUi: card });
+      return { result: invited ? { ...result, response: { ...result.response, signInSuggested: true } } : result };
+    }
+    if (deps.blockPortalJourney) return { result: movedReply(input, "I couldn't verify this student session. Please sign in again.") };
+    const { message, ui } = portalSwitch(onVidysea ? "pl_dashboard" : "vy_dashboard", lang);
+    const names = (site: string) => t.typed.toLowerCase().includes(site.toLowerCase());
+    const shown = names(here!) && !names(there!) ? `${words.here.replace("{site}", here!)}\n\n${message}` : message;
+    return { result: movedReply(input, shown, { selectedTool: "navigate_steps", journeyAction: { ui } }) };
   }
   /** Save a university to the student's PathLynks list. Nothing is saved here: the card has a tick box and a button, and names only a university the student wrote or
    *  shortlisted on Vidysea. Without one it asks which, with the names of that shortlist. On Vidysea it is the switch to PathLynks, where the list is. */

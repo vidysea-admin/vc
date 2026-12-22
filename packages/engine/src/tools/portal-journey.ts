@@ -71,7 +71,7 @@ export function shortlistFollowUp(text:string,messages:readonly {role:string;tex
 // Nothing captured from student text is used as a URL, subject or control.
 function switchPlan(q:string, fromPL:boolean): Plan | undefined {
   const other = fromPL ? "vidysea" : "pathlynks";
-  if (["switch to ","go to ","open ","take me to "].some(lead=>q===lead+other) ||
+  if (["switch to ","go to ","open ","take me to ","switch back to ","go back to ","take me back to "].some(lead=>q===lead+other) ||
       [" kholo"," par chalo"," pe chalo"," pe le chalo"].some(end=>q===other+end)) {
     return {kind:"switch",destination:fromPL?"vy_dashboard":"pl_dashboard",read:false};
   }
@@ -166,9 +166,9 @@ export function vidyseaSearchSwitch(label: string, lang: "en"|"hi"|"hi-Latn", qu
   // 22 Dec: with the student's own search words (already cleared by the caller) the line says what will open; the quote loses quotes, controls and line breaks, and is cut to 160 characters.
   const q = quote === undefined ? "" : Array.from(quote.normalize("NFC").replace(/[\p{Cc}\p{Cf}\u2028\u2029"\u201C\u201D]/gu, " ").replace(/\s+/gu, " ").trim()).slice(0, 160).join("").trim();
   if (q !== "") {
-    const message = lang==="hi-Latn" ? "Vidysea ki university search \""+q+"\" ke liye khul sakti hai. Yeh chat wahan bhi chalti rahegi."
-      : lang==="hi" ? "Vidysea की यूनिवर्सिटी सर्च \""+q+"\" के लिए खुल सकती है। यह चैट वहाँ भी चलती रहेगी।"
-      : "I can open Vidysea's university search for \""+q+"\". This chat continues there.";
+    const message = lang==="hi-Latn" ? "Vidysea ki university search \""+q+"\" ke liye khul sakti hai. Agar wahan search apne aap na khule, to Vidysea par chat mein dobara pooch lijiye."
+      : lang==="hi" ? "Vidysea की यूनिवर्सिटी सर्च \""+q+"\" के लिए खुल सकती है। अगर वहाँ सर्च अपने-आप न खुले, तो Vidysea पर चैट में फिर से पूछ लीजिए।"
+      : "I can open Vidysea's university search for \""+q+"\". If it does not open there by itself, ask me again in the chat on Vidysea.";
     return {message,ui:switchUi("vy_search")};
   }
   // The line never promises the card: the API or the widget may still withhold it (no box is named).

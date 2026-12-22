@@ -1326,11 +1326,11 @@ test("vidyseaSearchSwitch: without a quote the text is today's text exactly", as
   assert.equal(vidyseaSearchSwitch("X programmes", "hi", "").message, vidyseaSearchSwitch("X programmes", "hi").message);
   assert.equal(vidyseaSearchSwitch("X programmes", "en", "   ").message, vidyseaSearchSwitch("X programmes", "en").message);
 });
-test("vidyseaSearchSwitch: with a quote it says what will open and that the chat continues there, in three languages", async () => {
+test("vidyseaSearchSwitch: with a quote it says what will open and what to do when it does not, in three languages", async () => {
   const { vidyseaSearchSwitch } = await import("../src/tools/portal-journey.js");
   const q = "masters in Canada under 10 lakh";
   const en = vidyseaSearchSwitch("Master programmes in Canada", "en", q);
-  assert.equal(en.message, `I can open Vidysea's university search for "${q}". This chat continues there.`);
+  assert.equal(en.message, `I can open Vidysea's university search for "${q}". If it does not open there by itself, ask me again in the chat on Vidysea.`);
   const hi = vidyseaSearchSwitch("Master programmes in Canada", "hi", q);
   assert.ok(hi.message.includes(`"${q}"`) && /[\u0900-\u097F]/u.test(hi.message));
   assert.ok(!/(?:सकता|सकती) ?(?:हूँ|हूं)/u.test(hi.message));
@@ -1347,7 +1347,7 @@ test("vidyseaSearchSwitch: the quote is cut to 160 characters, loses quotes and 
   const quoted = /for "([^"]*)"\./u.exec(m)![1]!;
   assert.ok(quoted.length <= 160 && quoted.length > 100);
   const messy = vidyseaSearchSwitch("Master programmes", "en", 'masters "in"\nCanada\t\u0000now').message;
-  assert.equal(messy, `I can open Vidysea's university search for "masters in Canada now". This chat continues there.`);
+  assert.equal(messy, `I can open Vidysea's university search for "masters in Canada now". If it does not open there by itself, ask me again in the chat on Vidysea.`);
 });
 test("portalSwitch: one line in the language plus the switch card for the destination", async () => {
   const { portalSwitch, vidyseaSearchSwitch } = await import("../src/tools/portal-journey.js");

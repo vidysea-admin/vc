@@ -7194,7 +7194,7 @@ test("side by side: nothing found is told by one turn, so the reply can offer a 
   let empty = false; const late = () => (empty ? nothing() : livePage({ loading: true }));
   const clicked = landed({ page: late, turn: nothingFound }); await tick(15); clicked.student("click"); empty = true;
   assert.ok(await clicked.until(() => clicked.outcomes().length === 1, 3000), "told after a click on the page"); assert.ok(!clicked.button("Retry")); clicked.q.h.destroy();
-  const away = landed({ page: nothing, turn: nothingFound, hiddenTab: true, sideMs: { inTab: 60, afterLoad: 60 } }); await tick(150);
+  const away = landed({ page: nothing, turn: nothingFound, hiddenTab: true, sideMs: { inTab: 500, afterLoad: 500 } }); await tick(900);
   assert.equal(away.outcomes().length, 0, "nobody is looking"); assert.ok(!away.button("Retry") && !/found nothing/.test(away.q.log.textContent), "and nothing is settled yet");
   away.q.doc.hidden = false; assert.ok(await away.until(() => away.outcomes().length === 1, 3000), "told when the tab is back"); away.q.h.destroy();
   const busyBox = landed({ page: nothing, turn: nothingFound });

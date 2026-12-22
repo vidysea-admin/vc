@@ -2238,7 +2238,7 @@
     function requestedSwitch(q,vy) {
       var site=vy?"vidysea":"pathlynks";
       if (q.length>220) return;
-      if (["switch to ","go to ","open ","take me to "].some(function(x){return q===x+site;}) ||
+      if (["switch to ","go to ","open ","take me to ","switch back to ","go back to ","take me back to "].some(function(x){return q===x+site;}) ||
           [" kholo"," par chalo"," pe chalo"," pe le chalo"].some(function(x){return q===site+x;}))
         return vy?"vy_dashboard":"pl_dashboard";
       if (vy && /\bvidysea\b/.test(q) && /\bshortlist(?:ed)?\b/.test(q) && ownShortlistRequest(q)) return "vy_shortlist";
@@ -2260,6 +2260,8 @@
       };
       return Object.keys(pages).find(function(key){return pages[key].test(noun);});
     }
+    // Text in Hindi script passes here: the server has checked its words.
+    var GOING_WORDS=/\b(?:back|return|send|redirect|head|navigate|go(?:ing)?|take|bring|switch|move|open|visit|leave|exit|site|website|platform|portal|[wv]ap[ai]s|laut\w*|chal\w*|jaa?na|jaa?o|jaa?u|jaa?ye|le ?jaa?\w*|khol\w*|bhej\w*|ja[iy]+e|bahar)\b|path ?lynks|vidysea|[\u0900-\u097F]/;
     function switchCard(ui,question) {
       if (!Array.isArray(ui) || ui.length!==2) return;
       var c=ui[0], u=ui[1], cs=c && c.createSurface, uc=u && u.updateComponents;
@@ -2283,10 +2285,10 @@
       // G6 part 2 (15 Dec): a programme search asked on PathLynks may get Vidysea's university search without naming Vidysea. Only that one
       // destination, only on the PathLynks page and only when the question asks for no other switch; never for someone else's search.
       // 22 Dec: side by side the server has already settled whose search it is, so "my dad's budget is 10 lakh" does not refuse the search card; and on
-      // the Vidysea page "add Heidelberg to my PathLynks universities" may get the PathLynks dashboard. Every other destination shows the
-      // student's own records and keeps all the checks.
+      // the Vidysea page "add Heidelberg to my PathLynks universities" may get the PathLynks dashboard; "take me back" in any words gets the other
+      // site's front page, on PathLynks only for a text with a word of going or a site's name. Every other destination shows the student's own records and keeps all the checks.
       var asked=requestedSwitch(q,vy), search=vy && ctx.destination==="vy_search";
-      var implicit=asked===undefined && (search || (sideBySide && !vy && ctx.destination==="pl_dashboard")), settled=sideBySide && implicit && search;
+      var implicit=asked===undefined && (search || (sideBySide && (vy?ctx.destination==="vy_dashboard" && GOING_WORDS.test(q):ctx.destination==="pl_dashboard"))), settled=sideBySide && implicit && search;
       if ((!vy && pageOrigin!==portalPages[1].origin) ||
           (!implicit && asked!==ctx.destination) ||
           (!implicit && !(vy?/\bvidysea\b/:/\bpathlynks\b/).test(q)) ||

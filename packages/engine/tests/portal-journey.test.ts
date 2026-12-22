@@ -397,3 +397,79 @@ test("save: stress words come before the save", async () => {
   const out = await student("I am so stressed, just add University of Toronto here", deciding(saving(["University of Toronto"])));
   assert.equal(confirmIn(out.response.ui), undefined);
 });
+
+// ---------------------------------------------------------------------------
+// 22 Dec (side by side): "take me back to PathLynks" is asked by meaning, in any words, on either site.
+// ---------------------------------------------------------------------------
+const switching = (over: Partial<DecideOutput> = {}) => dec({ intent: "navigate_steps", move: "switch_site", ...over });
+const goesTo = (ui: unknown) => (cards(ui) as { component: string; action?: { event?: { context?: { destination?: string } } } }[]).find((c) => c.component === "Button")?.action?.event?.context?.destination;
+
+test("switch site: the student is offered the other site in any words, on both sites; nothing opens by itself", async () => {
+  for (const [tenant, text, over, dest, site] of [
+    [vy, "take me to where my career plan is", {}, "pl_dashboard", "PathLynks"],
+    [vy, "I want to return to PathLynks now", { intent: "off_topic" }, "pl_dashboard", "PathLynks"],
+    [vy, "mujhe PathLynks par wapas jana hai", { lang: "hinglish", readers: ["pathlynks_profile"] }, "pl_dashboard", "PathLynks"],
+    [vy, "वापस PathLynks ले चलो", { lang: "hi" }, "pl_dashboard", "PathLynks"],
+    [pl, "Vidysea par wapas le chalo", { lang: "hinglish" }, "vy_dashboard", "Vidysea"],
+    [vy, "send me to PathLynks", {}, "pl_dashboard", "PathLynks"],
+    [vy, "मुझे पाथलिंक्स चाहिए", { lang: "hi" }, "pl_dashboard", "PathLynks"],
+    [pl, "I want to see Vidysea", {}, "vy_dashboard", "Vidysea"],
+    [pl, "Vidysea pe bhejo", { lang: "hinglish", readers: ["pathlynks_profile"] }, "vy_dashboard", "Vidysea"],
+  ] as const) {
+    const out = await student(text, deciding(switching(over as Partial<DecideOutput>)), {}, tenant);
+    assert.equal(out.response.ui?.[0].createSurface.surfaceId, "vc_switch", text);
+    assert.equal(goesTo(out.response.ui), dest, text);
+    assert.ok((out.response.message ?? "").includes(site), text);
+    assert.equal(out.response.hostAction, undefined, text);
+    assert.equal(out.arrivalSearch, undefined, text);
+    assert.ok(TurnResponseSchema.safeParse(out.response).success, text);
+  }
+  assert.match((await student("वापस PathLynks ले चलो", deciding(switching({ lang: "hi" })), {}, vy)).response.message ?? "", /[\u0900-\u097F]/u);
+});
+
+test("switch site: a wrong pick of the model for a text that asks to go nowhere makes no card", async () => {
+  for (const [tenant, text, over] of [[vy, "save my shortlist to PathLynks", {}], [vy, "show my PathLynks profile", { readers: ["pathlynks_profile"] }], [pl, "which course is cheapest", {}], [pl, "hello", { intent: "off_topic" }],
+    [pl, "मेरा शहर जयपुर है", { lang: "hi" }]] as const) {
+    const out = await student(text, deciding(switching(over as Partial<DecideOutput>)), {}, tenant);
+    assert.notEqual(goesTo(out.response.ui), tenant === vy ? "pl_dashboard" : "vy_dashboard", text);
+  }
+});
+
+test("switch site: a text that names only the site it is on is told so, and the other site is still offered", async () => {
+  for (const [tenant, text, here, dest] of [[pl, "take me to the PathLynks site please", "PathLynks", "vy_dashboard"], [vy, "Vidysea se bahar le chalo", "Vidysea", "pl_dashboard"]] as const) {
+    const out = await student(text, deciding(switching()), {}, tenant);
+    assert.match(out.response.message ?? "", new RegExp(`(?:You are on|Aap abhi) ${here}`), text);
+    assert.equal(goesTo(out.response.ui), dest, text);
+  }
+});
+
+test("switch site: an unverified session and a stressed student get no card", async () => {
+  const blocked = await student("take me back to my career plan site", { ...deciding(switching()), blockPortalJourney: true }, {}, vy);
+  assert.equal(blocked.response.ui, undefined);
+  assert.match(blocked.response.message ?? "", /sign in again/);
+  const low = await student("I feel hopeless, take me back to PathLynks", deciding(switching()), {}, vy);
+  assert.notEqual(low.response.ui?.[0].createSurface.surfaceId, "vc_switch");
+});
+
+test("switch site: a guest gets the open page of the other site as a card and is told that the chat does not go along", async () => {
+  for (const [partner, text, host, site] of [[vy, "take me back to PathLynks", "preprodpathlynks.vidysea.com", "PathLynks"], [pl, "take me to the site for studying abroad", "vidysea.com", "Vidysea"]] as const) {
+    const out = await visitor(text, deciding(switching()), { publicPartner: partner });
+    const link = cards(out.response.ui).find((c) => c.component === "ToolCard")?.open?.href ?? "";
+    assert.ok(link !== "" && new URL(link).hostname.endsWith(host), `${text}: ${link}`);
+    assert.ok((out.response.message ?? "").includes(site) && /does not/.test(out.response.message ?? ""), text);
+    assert.equal(out.response.signInSuggested, true, text);
+    assert.notEqual(out.response.ui?.[0].createSurface.surfaceId, "vc_switch", text);
+    const quiet = await visitor(text, deciding(switching()), { publicPartner: partner, invite: false });
+    assert.notEqual(quiet.response.signInSuggested, true, text);
+    assert.doesNotMatch(quiet.response.message ?? "", /sign in/i, text);
+  }
+});
+
+test("switch site: the plain 'back to' words need no model, on both sites", () => {
+  for (const lead of ["take me back to ", "go back to ", "switch back to ", "please take me back to "]) {
+    assert.deepEqual(portalJourney(vy, `${lead}PathLynks.`), { kind: "switch", destination: "pl_dashboard", read: false }, lead);
+    assert.deepEqual(portalJourney(pl, `${lead}Vidysea`), { kind: "switch", destination: "vy_dashboard", read: false }, lead);
+    assert.equal(portalJourney(vy, `${lead}Vidysea`), undefined, lead);
+  }
+  assert.equal(portalJourney(vy, "take me back to PathLynks and delete my list"), undefined);
+});

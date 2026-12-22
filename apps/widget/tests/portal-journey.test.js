@@ -211,19 +211,27 @@ test("G6: an implicit university-search switch is shown on PathLynks only, still
   }
 });
 // 22 Dec (side by side): the hand-over between the two test sites.
-const quoted=text=>({...handoff(true,"vy_search"),message:'I can open Vidysea\'s university search for "'+text+'". This chat continues there.'});
+const quoted=text=>({...handoff(true,"vy_search"),message:'I can open Vidysea\'s university search for "'+text+'". If it does not open there by itself, ask me again in the chat on Vidysea.'});
 test("hand-over: the reply that quotes the student's search gets the card, also when it names a family member; a records switch still needs plain own words",async()=>{
   for(const text of ["masters in Canada, my dad's budget is 10 lakh","my parents can pay 10 lakh for a masters in Canada","masters in data science in Canada under 10 lakh"]){
-    const w=await world(quoted(text));await w.ask(text);assert.ok(w.ack(),text);assert.match(w.out.textContent,/This chat continues there\./);w.h.destroy();
+    const w=await world(quoted(text));await w.ask(text);assert.ok(w.ack(),text);assert.match(w.out.textContent,/ask me again in the chat on Vidysea\./);w.h.destroy();
   }
   for(const text of ["add Heidelberg to my PathLynks universities","save Heidelberg for me"]){
     const w=await world(handoff(false,"pl_dashboard"),{origin:VY});await w.ask(text);assert.ok(w.ack(),text);
     w.ack().checked=true;await w.ack().fire("change");await w.go().fire("click");assert.deepEqual(w.switches,["native"],text);
     assert.equal(w.calls.filter(c=>c[0].endsWith("/arrival/arm")).length,0,"only a search is handed over");w.h.destroy();
   }
+  // "Take me back" in any words, on both sites; the plain "back to" words also with side by side off.
+  for(const [reply,text,origin,cfg] of [[handoff(true,"vy_dashboard"),"mujhe Vidysea par wapas le chalo",PL],[handoff(false,"pl_dashboard"),"I want to return to PathLynks now",VY],
+    [handoff(true,"vy_dashboard"),"मुझे Vidysea चाहिए",PL],[handoff(true,"vy_dashboard"),"redirect me to the abroad one",PL],[handoff(true,"vy_dashboard"),"take me back to Vidysea",PL,{sideBySide:false}],[handoff(false,"pl_dashboard"),"go back to PathLynks",VY,{sideBySide:false}]]){
+    const w=await world(reply,{origin,cfg});await w.ask(text);assert.ok(w.ack(),text);
+    w.ack().checked=true;await w.ack().fire("change");await w.go().fire("click");assert.deepEqual(w.switches,["native"],text);w.h.destroy();
+  }
   for(const [reply,text,origin,cfg] of [[handoff(false,"pl_dashboard"),"add Heidelberg to my brother's PathLynks universities",VY],[handoff(false,"pl_dashboard"),"Open my PathLynks assessments",VY],
     [handoff(false,"pl_assessments"),"add Heidelberg to my PathLynks universities",VY],[handoff(false,"pl_dashboard"),"add Heidelberg to my PathLynks universities",PL],
-    [handoff(false,"pl_dashboard"),"add Heidelberg to my PathLynks universities",VY,{sideBySide:false}],[handoff(true,"vy_dashboard"),"save Heidelberg for me",PL]]){
+    [handoff(false,"pl_dashboard"),"add Heidelberg to my PathLynks universities",VY,{sideBySide:false}],[handoff(true,"vy_shortlist"),"take me to Vidysea again",PL],
+    [handoff(true,"vy_dashboard"),"take my brother to Vidysea again",PL],[handoff(true,"vy_dashboard"),"which course is cheapest",PL],[handoff(true,"vy_dashboard"),"hello",PL],
+    [handoff(true,"vy_dashboard"),"mujhe Vidysea par wapas le chalo",PL,{sideBySide:false}]]){
     const w=await world(reply,{origin,cfg});await w.ask(text);assert.equal(!!w.ack(),false,text);w.h.destroy();
   }
 });
