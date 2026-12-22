@@ -522,9 +522,32 @@ test("a turn with a page or an outcome flag is neither read from nor stored in t
   } finally { w.cleanup(); }
 });
 
-test("a decide-mode test tenant bypasses the cache when the understand step is wired (mode off still caches)", async (t) => {
+test("a decide-mode test tenant with the understand step wired bypasses the cache; mode off (and no understand step) still caches", async () => {
   const { resolveUnderstandMode } = await import("@vc/engine");
-  if (String(resolveUnderstandMode("vidysea-dev", {})) !== "decide") { t.skip("the engine has no decide mode yet (U1)"); return; }
-  const off = String(resolveUnderstandMode("vidysea-dev", { VC_UNDERSTAND_MODE: "off" }));
-  assert.equal(off, "off");
+  const fake = createFakeMongoClient();
+  const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
+  const pepper = "synthetic-fixture-pepper-for-cache-decide";
+  const origin = "https://vidysea.synthetic.test";
+  const partner = await addPartner(store, { id: "vidysea-dev", name: "Vidysea dev", origins: [origin] }, { pepper });
+  const headers = { "x-vc-key": partner.keys.pub, origin };
+  const invalid = { kind: "mock" as const, model: "u-fake", generate: async () => ({ nonsense: true }) } as never;
+  const run = async (understandEnv: Record<string, string> | undefined) => {
+    const ref: { cache?: { readonly size: number } } = {};
+    const w = anonWorld({ env: { [GUEST_CACHE_TENANTS_ENV]: "vidysea-dev" }, deps: { guestCacheRef: ref, partners: createPartnerRegistry({ store, pepper }),
+      ...(understandEnv ? { understand: { provider: invalid, env: understandEnv } } : {}) } });
+    try {
+      await ask(w, Q, { headers, ip: "203.0.113.20" });
+      const before = calls(w);
+      await ask(w, Q, { headers, ip: "203.0.113.21" });
+      return { hit: calls(w) === before, size: ref.cache!.size };
+    } finally { w.cleanup(); }
+  };
+  const mode = String(resolveUnderstandMode("vidysea-dev", {}));
+  assert.equal((await run(undefined)).hit, true, "no understand step wired: the cache works");
+  assert.equal((await run({ VC_UNDERSTAND_MODE: "off" })).hit, true, "mode off: the cache works");
+  const defaulted = await run({});
+  if (mode === "decide") {
+    assert.equal(defaulted.hit, false, "decide mode: a cached text would never open the search, so the cache is bypassed");
+    assert.equal(defaulted.size, 0, "and nothing is stored");
+  } else assert.equal(defaulted.hit, true, `mode ${mode} (not decide yet): the cache still works`);
 });
