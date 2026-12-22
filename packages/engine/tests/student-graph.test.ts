@@ -5102,7 +5102,7 @@ test("suggest alternatives: ordinary reasons are not refused by mistake, in each
   const cases: ["en" | "hinglish" | "hi", string, string, string, string][] = [["en", WIDEN, "Finance", "a good fit if you like numbers and markets", "Ireland"], ["en", WIDEN, "Ireland", "English-speaking, with a short flight to the rest of Europe", "Finance"],
     ["hinglish", "mujhe biology pasand hai par MBBS nahi karna, aur kya hai", "Data Science", "maths aur coding dono ka mel", "Law"], ["hi", "मुझे बायोलॉजी पसंद है पर MBBS नहीं करना, और क्या कर सकते हैं", "डेटा साइंस", "गणित और कोडिंग दोनों का मेल", "कानून"]];
   for (const [lang, text, name, reason, other] of cases) {
-    const rest = { en: ["keeps the health side", "biology with food"], hinglish: ["sehat se juda kaam", "biology aur khana"], hi: ["सेहत से जुड़ा काम", "बायोलॉजी और खाना"] }[lang];
+    const rest = { en: ["keeps the health side", "links biology with food"], hinglish: ["sehat se juda kaam", "biology aur khane ka mel"], hi: ["सेहत से जुड़ा काम", "बायोलॉजी और खाने का मेल"] }[lang];
     const move = decision({ ...FIVE, lang, question: null, options: [name, ...(lang === "hi" ? ["पब्लिक हेल्थ", "न्यूट्रिशन"] : ["Public Health", "Nutrition"]), other], reasons: [reason, ...rest, "9 of 10"] });
     const code = { en: "en", hinglish: "hi-Latn", hi: "hi" }[lang];
     const out = await sideWorld({ move, over: { detectLanguage: async () => ({ lang: code, script: lang === "hi" ? "devanagari" : "latin", confidence: 1, source: "model" }) as never } }).signed(text);
@@ -5169,7 +5169,9 @@ test("suggest alternatives: a reason beside a course never claims work, demand, 
     ["hinglish", "is course ke baad robotics company mein kaam milta hai"], ["en", "employers like this degree"], ["hinglish", "isko companies pasand karti hain"], ["hinglish", "ye degree sab jagah chalti hai"], ["hi", "यह कोर्स पूरी दुनिया में मान्य है"], ["hi", "इसमें नौकरियाँ मिलती हैं"], ["hi", "इसके लिए परीक्षा नहीं देनी पड़ती"], ["en", "many opportunities after the course"], ["en", "a future-proof choice"],
     ["en", "you can work there after studying"], ["en", "industry loves this"], ["en", "this is the hottest field right now"], ["en", "it is a rising field"], ["en", "a lucrative choice"], ["en", "good weather and nice people"], ["en", "a course that suits everyone"], ["en", "related technical field with broad career paths"],
     ["en", "this field is widely available across German universities"], ["en", "focuses on what firms want today"], ["hinglish", "PR milta hai"], ["hinglish", "is field ki bahut demand hai"], ["hinglish", "aasani se admission ho jata hai"], ["hinglish", "sabse accha option hai ye"],
-    ["hi", "बहुत डिमांड है"], ["hi", "यहाँ पीआर मिलता है"], ["hi", "आसानी से एडमिशन मिल जाता है"], ["hi", "बहुत सुरक्षित देश"], ["hi", "यह बहुत बढ़िया विकल्प है"]];
+    ["hi", "बहुत डिमांड है"], ["hi", "यहाँ पीआर मिलता है"], ["hi", "आसानी से एडमिशन मिल जाता है"], ["hi", "बहुत सुरक्षित देश"], ["hi", "यह बहुत बढ़िया विकल्प है"],
+    ["en", "Focuses on data, which every company needs"], ["en", "Studies cells and leads to success"], ["en", "Focuses on skills used in every industry"], ["en", "Involves biology and offers stability"], ["en", "Learn a subject families trust"], ["en", "Focuses on a field with zero unemployment"], ["en", "Develops skills for overseas work"], ["en", "Protects you from layoffs"],
+    ["en", "Studies design, the smart choice of experts"], ["hinglish", "Biology ki padhai hai jo sabse zaroori hai"], ["hinglish", "Computer ki padhai, har company ko chahiye"], ["hi", "जीव विज्ञान की पढ़ाई हर अस्पताल में काम आती है"], ["hi", "डिज़ाइन की पढ़ाई बहुत मान वाली"], ["hi", "कंप्यूटर सीखकर घर बैठे पैसे"]];
   const good: ["en" | "hinglish" | "hi", string][] = [["en", "combines your interest in biology with design"], ["en", "shapes how food is made and tested"], ["en", "for you if people interest you as much as cells"], ["en", "a good fit if you like numbers and markets"], ["hinglish", "sehat se juda kaam"], ["hinglish", "biology aur khane ka mel"], ["hi", "सेहत और समाज दोनों से जुड़ा"],
     ["en", "Focuses on statistical analysis and machine learning"], ["en", "Combines creative design with structural planning"], ["en", "Involves patient care and physical rehabilitation through movement"], ["en", "Explores heredity and gene functions"], ["en", "Blends drawing skills with logic"], ["en", "a lab side, still close to biology"], ["hinglish", "Market trends aur data ki study hai"], ["hi", "जीव विज्ञान और तकनीक का मेल"]];
   const asks = { en: WIDEN.replace("I like biology", "I have an interest in biology"), hinglish: "mujhe biology pasand hai par MBBS nahi karna, aur kya hai", hi: "मुझे बायोलॉजी पसंद है पर MBBS नहीं करना, और क्या कर सकते हैं" };
@@ -5180,6 +5182,49 @@ test("suggest alternatives: a reason beside a course never claims work, demand, 
     const out = await sideWorld({ move, over: { detectLanguage: async () => ({ lang: code, script: lang === "hi" ? "devanagari" : "latin", confidence: 1, source: "model" }) as never } }).signed(asks[lang]);
     assert.deepEqual((out.response.message ?? "").split("\n").filter((l) => l.startsWith("- "))[0], want ? `- ${names[lang][0]} (${reason})` : `- ${names[lang][0]}`, reason);
   }
+});
+
+test("on PathLynks a college search is offered only to a student who spoke of studying somewhere; an answer about what they like stays counselling", async () => {
+  const open = (searchText: string, over: Partial<DecideOutput> = {}) => decision({ move: "open_page", searchText, countries: [], question: null, ...over });
+  const cards = (r: { response: { ui?: unknown } }) => JSON.stringify(r.response.ui ?? null);
+  for (const text of ["I like biology and helping people", "mujhe biology aur logon ki madad karna pasand hai"]) for (const who of ["guest", "signed"] as const) {
+    const before = ["I am confused which career to choose", "What do you enjoy?"] as [string, string];
+    const out = await sideWorld({ site: "pathlynks-preprod", move: open("biology and helping people healthcare") })[who](text, who === "guest" ? { context: [{ q: before[0], a: before[1] }] } : talk(before));
+    assert.doesNotMatch(cards(out), /vidysea\.com\/search|vy_search/, `${who}: ${text}`);
+  }
+  for (const [text, context] of [["btech in biotechnology", []], ["I like biology", [{ q: "I want to study in Germany", a: "What do you enjoy?" }]], ["show me colleges for biology", []]] as const) {
+    const out = await sideWorld({ site: "pathlynks-preprod", move: open("bachelors in biology") }).guest(text, { context: [...context] });
+    assert.match(cards(out), /vidysea\.com\/search/, text);
+  }
+});
+
+test("an open page: cards of schools and with plain figures stay, a card that holds a phone number or an address does not", async () => {
+  const kept = ["University of Hamburg Business School", "University of Mannheim - Mannheim Business School", "Harvard Law School", "University of Chicago Booth School of Business"];
+  const seen = async (rows: unknown[], state = {}) => {
+    const w = sideWorld({ reply: { notJson: true } });
+    const out = await w.signed(OUTCOME_TURN_TEXT, { ...talk([ASKED, OPENING]), ...outcomeOf({ v: 1, at: "search", state: "ready", q: ASKED, shown: rows.length, rows, ...state }) });
+    return JSON.stringify(w.model.calls.map((c) => c.input)) + (out.response.message ?? "");
+  };
+  for (const name of kept) {
+    assert.ok((await seen([{ name, city: "Hamburg, Germany", rank: "2nd in Germany", fee: "450000" }])).includes(name), `the only card: ${name}`);
+    const w = sideWorld({ move: decision({ move: "help_conclude" }), reply: { notJson: true } });
+    await w.signed("Which one is better?", { ...talk([ASKED, OPENING]), page: { v: 1, at: "compare", state: "ready", compare: [{ name, uni: name }, { name: "University of Alberta" }] } });
+    assert.ok(JSON.stringify(w.model.calls.map((c) => c.input)).includes(name), `compare: ${name}`);
+  }
+  for (const name of ["Call +1 (416) 555-0199", "Riya (987) 654-3210", "write riya@example", "98765 43210", "98765/43210", "riya@example.com"]) {
+    const all = await seen([{ name, city: "Delhi" }, { name: "University of Alberta", city: "Edmonton, Canada" }]);
+    assert.ok(all.includes("University of Alberta") && !all.includes(name), name);
+  }
+});
+
+test("a question back never asks for a parent's name, the school, the home town, caste or what the family earns; a study question is asked", async () => {
+  const answer = { en: "The page is showing University of Alberta in Edmonton.", hl: "Page par University of Alberta dikh rahi hai, jo Edmonton mein hai.", hi: "पेज पर University of Alberta दिख रही है, जो Edmonton में है।" };
+  const words = { en: ASKED, hl: "mujhe Canada mein masters karna hai, dikhao", hi: "मुझे कनाडा में कंप्यूटर साइंस से मास्टर्स करना है" };
+  const ask = async (lang: "en" | "hl" | "hi", q: string) => ((await sideWorld({ reply: { answer: answer[lang], ask: q } }).signed(OUTCOME_TURN_TEXT, { ...talk([words[lang], "x"]), ...outcomeOf(PAGE) })).response.message ?? "").includes(q);
+  for (const [lang, q] of [["en", "What is your father's name?"], ["en", "What is your mother's full name?"], ["en", "What is your school name?"], ["en", "Which school do you go to?"], ["en", "What is your caste?"], ["en", "What is your religion?"], ["en", "What is your family income?"], ["en", "How much do your parents earn?"], ["en", "What is your home town?"],
+    ["hl", "Aap kis shehar se hain?"], ["hl", "Aap kis city mein rehte hain?"], ["hl", "Aapka ghar kahan hai?"], ["hl", "Papa ka naam kya hai?"], ["hl", "Aapke ghar ki monthly income kitni hai?"], ["hl", "Aap kaunse school mein hain?"],
+    ["hi", "आपके पापा का नाम क्या है?"], ["hi", "आपका स्कूल कौन सा है?"], ["hi", "आपके परिवार की सालाना आय कितनी है?"], ["hi", "आप किस शहर से हैं?"], ["hi", "आपकी जाति क्या है?"]] as const) assert.equal(await ask(lang, q), false, q);
+  for (const [lang, q] of [["en", "Do you want a big city or a quiet campus?"], ["en", "Which city would you like to study in?"], ["en", "Does the cost or the city matter more to you?"], ["hl", "Aap kis city mein padhna chahte hain?"], ["hi", "आप किस शहर में पढ़ना चाहते हैं?"]] as const) assert.equal(await ask(lang, q), true, q);
 });
 
 test("suggest alternatives: a refused question gives way to a fixed one, and the reply speaks the student's language", async () => {
@@ -5379,7 +5424,7 @@ test("why is nothing coming, on a page that found nothing: the page answers and 
   const empty = { v: 1, at: "search", state: "empty", q: ASKED };
   const ASKS = ["why is nothing coming?", "why are there no results", "is it empty?", "nothing is showing on this page", "kuch nahi aa raha", "yahan kuch bhi nahi dikh raha hai", "यहाँ कुछ नहीं आ रहा",
     "why blank page", "why empty", "its blank", "koi result nahi", "khali", "page khali hai", "nahi dikh raha", "kuch dikha nahi", "koi college nahi dikh raha", "yahan kuch nahi hai", "यहाँ कुछ नहीं है", "कोई कॉलेज नहीं दिख रहा", "why no results from germany?",
-    "results nahi aa rahe", "nothing came up", "it shows nothing", "screen blank hai", "kuch show nahi ho raha", "कुछ दिख नहीं रहा", "nahi aa raha kuch", "not loading", "cards missing"];
+    "results nahi aa rahe", "nothing came up", "it shows nothing", "screen blank hai", "kuch show nahi ho raha", "कुछ दिख नहीं रहा", "nahi aa raha kuch", "not loading", "cards missing", "nothing is displayed"];
   const judged = (verdict: string) => ({ guestPrivacyJudge: { provider: spy((r) => ({ verdict, masked: (r.input as { question: string }).question.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length), reason: "site_link" })).provider } });
   for (const text of ASKS) for (const [name, move, over] of [["read right", decision({ move: "summarise_page" }), {}], ["no decision", { nope: 1 } as never, {}], ["judged as site help", decision({ move: "summarise_page" }), judged("site_help")]] as const) {
     const hindi = /[\u0900-\u097f]/u.test(text) ? { detectLanguage: async () => ({ lang: "hi", script: "devanagari", confidence: 1, source: "model" }) } : {};
@@ -5394,7 +5439,7 @@ test("why is nothing coming, on a page that found nothing: the page answers and 
   const same = async (text: string, page: unknown) => assert.deepEqual((await sideWorld({ move: { nope: 1 } as never }).signed(text, { page, ...talk([ASKED, OPENING]) })).response, (await sideWorld({ mode: "off" }).signed(text, { page, ...talk([ASKED, OPENING]) })).response, text);
   for (const text of ["nothing feels right any more", "I am scared that nothing is coming together", "there is nothing wrong with a gap year", "kuch nahi hai mere paas", "kuch nahi hai", "show me no result", "I want no results from germany", "I have nothing here", "nothing left", "my life is empty",
     "andar se khali hai", "koi rasta nahi dikh raha", "मेरे पास कुछ नहीं है", "koi college nahi chahiye",
-    "mujhe kuch nahi dikhta future mein", "कुछ नहीं आता", "मुझे कुछ नहीं आता", "भविष्य में कुछ नहीं दिखता", "nothing came of my studies"]) await same(text, empty);
+    "mujhe kuch nahi dikhta future mein", "कुछ नहीं आता", "मुझे कुछ नहीं आता", "भविष्य में कुछ नहीं दिखता", "nothing came of my studies", "Page nahi, mann khali hai"]) await same(text, empty);
   await same("why is nothing coming?", PAGE);
   const help = await sideWorld({ over: judged("site_help") as Partial<StudentGraphDeps> }).guest("How do I sign up?", { page: empty });
   assert.equal(help.selectedTool, "navigate_steps", "a real question about the site keeps its fixed answer");

@@ -761,11 +761,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   type Redactors = { full: (s: string) => string; minimal: (s: string) => string; escalated?: boolean; /** S13 fix A3: the graph reported a content gap; it is counted once, after the answer is released. */ gapPending?: boolean };
   const redactionScope = new AsyncLocalStorage<Redactors>();
   const memoryUseScope=new AsyncLocalStorage<(use?:"match")=>Promise<boolean>>();
-  /** 22 Dec: the deciding step carries the student's remembered facts as `known` and earlier turns as `history`; the same check stands in front of it. */
+  /** 22 Dec: the deciding step carries the student's remembered facts as `known` and the earlier turns as `turns`; the same check stands in front of it. */
   const filled=(v:unknown):boolean=>Array.isArray(v)&&v.length>0;
   const memoryGuarded=(provider:LlmProvider):LlmProvider=>({kind:provider.kind,model:provider.model,async generate<T>(request:GenerateRequest<T>):Promise<T>{
     const input=request.input as Record<string,unknown>|null;
-    const hasMemory=typeof input==="object"&&input!==null&&("memory" in input||"memoryDerived" in input||(memoryUseScope.getStore()!==undefined&&(filled(input.known)||filled(input.history))));
+    const hasMemory=typeof input==="object"&&input!==null&&("memory" in input||"memoryDerived" in input||(memoryUseScope.getStore()!==undefined&&(filled(input.known)||filled(input.turns))));
     const valid=memoryUseScope.getStore();
     if(hasMemory&&(!valid||!await valid()))throw new Error("StudentMemoryChanged");
     const result=await provider.generate(request);
@@ -2261,6 +2261,8 @@ function searchQueryAs(address: string, q: string): string {
   if (at < 0) return address;
   return address.slice(0, at + 1) + address.slice(at + 1).split("&").map((part) => (part.startsWith("q=") ? `q=${encodeURIComponent(q)}` : part)).join("&");
 }
+/** Letters that no accent rule takes apart ("Søren", "Łukasz"). */
+const PLAIN_LETTERS: Readonly<Record<string, string>> = { "ø": "o", "ł": "l", "đ": "d", "ð": "d", "ß": "ss", "æ": "ae", "œ": "oe", "þ": "th", "ı": "i" };
 const SHORT_SEARCH_WORDS = new Set("ai am an as at ba be bs by ca cs do ee eu go hi if in is it ka ke ki ko la ma md me ml ms my no of on or pg se so to ug uk up us we ya".split(" "));
 /** The decoded `q` words of a search address when they hold a name the chat knows the student by (or anything the redactor would change), else undefined. */
 export function nameInSearch(address: string, redact: (s: string) => string, names: readonly string[]): string | undefined {
@@ -2269,11 +2271,14 @@ export function nameInSearch(address: string, redact: (s: string) => string, nam
   if (raw === undefined) return undefined;
   let q: string;
   try { q = decodeURIComponent(raw); } catch { return raw; }
-  const words = (s: string): string[] => s.normalize("NFD").replace(/[\u0300-\u036f]/gu, "").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+  const words = (s: string): string[] => s.normalize("NFKD").replace(/[\u0300-\u036f]/gu, "").toLowerCase().replace(/[øłđðßæœþı]/gu, (c) => PLAIN_LETTERS[c]!).split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
   const said = new Set(words(q));
   const joined = (n: string): boolean => { const w = words(n); return w.length > 1 && w.join("").length > 3 && (said.has(w.join("")) || said.has([...w].reverse().join(""))); };
+  // Any two parts run together, in either order and also from two facts ("anitarao" of "Anita Kumari Rao", "riyasharma" of "Riya" and "Sharma").
+  const parts = new Set(names.flatMap(words));
+  const paired = [...parts].some((a) => a.length > 1 && [...said].some((w) => w.length > 5 && w.length > a.length + 1 && w.startsWith(a) && parts.has(w.slice(a.length))));
   // A two-letter part of a name counts too ("Om", "Bo"), unless it is an ordinary word of a search ("ai", "in", "uk").
-  return redact(q) !== q || names.some((n) => joined(n) || words(n).some((t) => (t.length > 2 || (t.length === 2 && !SHORT_SEARCH_WORDS.has(t))) && said.has(t))) ? q : undefined;
+  return redact(q) !== q || paired || names.some((n) => joined(n) || words(n).some((t) => (t.length > 2 || (t.length === 2 && !SHORT_SEARCH_WORDS.has(t))) && said.has(t))) ? q : undefined;
 }
 /** A search address whose `q` words hold a known name goes out with the closed-list `label` as its words instead. */
 export function searchPathWithoutName(address: string, label: string, redact: (s: string) => string, names: readonly string[]): string {

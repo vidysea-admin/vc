@@ -749,7 +749,30 @@ test("a name part of two letters is held back too, and one that is an ordinary s
   assert.equal(nameInSearch("/search?q=anitarao%20mba", same, ["Anita Rao"]), "anitarao mba");
   assert.equal(nameInSearch("/search?q=raoanita%20mba", same, ["Anita Rao"]), "raoanita mba");
   assert.equal(nameInSearch("/search?q=masters%20in%20marketing", same, ["Mark Eton"]), undefined);
+  // Two parts of a longer name, or of two facts, run together; letters that are no accents; full-width letters.
+  for (const [said, names] of [["anitarao mba", ["Anita Kumari Rao"]], ["anitakumari mba", ["Anita Kumari Rao"]], ["riyasharma mba", ["Riya", "Sharma"]], ["mba for soren", ["S\u00f8ren"]], ["mba for s\u00f8ren", ["Soren"]], ["mba for lukasz", ["\u0141ukasz"]], ["mba for \uff32\uff49\uff59\uff41", ["Riya"]]] as const) {
+    assert.equal(nameInSearch(`/search?q=${encodeURIComponent(said)}`, same, names), said, said);
+  }
+  for (const said of ["masters in data science", "btech in computer engineering", "mba in international business"]) assert.equal(nameInSearch(`/search?q=${encodeURIComponent(said)}`, same, ["Anita Kumari Rao", "Om", "Ann"]), undefined, said);
   assert.equal(searchPathWithoutName(at, "Master programmes in Canada", same, ["bo"]), "/search?q=Master%20programmes%20in%20Canada&countries=Canada");
+});
+
+test("the deciding step gets no earlier turn when the site's memory setting was switched off after the turn's last check", async () => {
+  for (const [flipAt, wanted] of [[99, true], [3, false]] as const) {
+    let reads = 0;
+    const seen: unknown[] = [];
+    const provider = { kind: "mock", model: "mock", generate: async (r: { input: unknown }) => { seen.push(r.input); return decideOut({ move: "answer", searchText: null, countries: [] }); } };
+    const w = world(fakePairing(), { graph: { understand: { provider: provider as never, env: {}, onTurn: () => undefined } },
+      memoryPolicyForTenant: async () => (++reads > flipAt ? { ...NO_MEMORY_POLICY } : { ...DEFAULT_MEMORY_POLICY }) } as never);
+    try {
+      const vt = await tokenFor(VID, VT); const th = await newThread(w, vt, VID);
+      assert.equal((await call(w, "POST", turnsPath(VID, th), { token: vt, body: { text: "Which subjects are close to zoology CANARYTURN?" } })).status, 200); await settle();
+      w.clock.ms += 60_000; reads = 0; seen.length = 0;
+      const res = await call(w, "POST", turnsPath(VID, th), { token: vt, body: { text: "Which subjects suit me for a master's abroad?" } }); await settle();
+      assert.equal(res.status, 200, res.body);
+      assert.equal(JSON.stringify(seen).includes("CANARYTURN"), wanted, `switched off after read ${flipAt}`);
+    } finally { w.cleanup(); }
+  }
 });
 
 test("the deciding step gets no remembered fact when the site's memory setting was switched off after the turn's last check", async () => {
