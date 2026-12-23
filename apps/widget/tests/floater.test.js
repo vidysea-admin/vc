@@ -5037,6 +5037,23 @@ function portalSetup(route, opts = {}) {
   q.doc.getElementById = id => id === route.id && opts.node || null;
   return {q, page, tab, fetcher};
 }
+test("row 12: an answer about a student's papers opens Vidysea's Document Vault in the same tab; the page already open and any other address change nothing", async () => {
+  const VAULT = { origin: SITE, path: "/student/journey-details?section=documents" };
+  for (const text of ["open Document Vault", "where can I upload my transcript?", "mera marksheet kahan upload karu", "डॉक्यूमेंट वॉल्ट खोलो"]) {
+    const w = portalSetup(VAULT, { path: "/student/journey-details", search: "?section=shortlisted" });
+    await w.q.h.ready; w.q.h.open();
+    await sendText(w.q, text);
+    assert.deepEqual(w.page.loc.assigned, [VAULT.origin + VAULT.path], text);
+    w.q.h.destroy();
+  }
+  for (const o of [{ search: "?section=documents", path: "/student/journey-details" }, { url: SITE + "/student/journey-details?section=documents&x=1" }, { url: "https://vidysea.com" + VAULT.path }]) {
+    const w = portalSetup(VAULT, o);
+    await w.q.h.ready; w.q.h.open();
+    await sendText(w.q, "open Document Vault");
+    assert.deepEqual(w.page.loc.assigned, [], JSON.stringify(o));
+    w.q.h.destroy();
+  }
+});
 // T-055.6: browser evidence is transient. A report icon alone is never a completion.
 const checkQuestion = "Which assessments have I completed, and how should I use my learning style to study biology?";
 const checkMessage = "I can't verify the names of your completed assessments yet.\nI can't verify your learning-style result yet.\nWhile you check, try a generic exercise.";

@@ -736,7 +736,9 @@
       path: "/api/v1/student/shortlist", page: "/student/shortlisted-programmes",
       fields: ["programme_id", "university_id", "programme_name", "university_name"],
       valid: function (i) { return HEX24.test(i.programme_id) && HEX24.test(i.university_id) && nameOk(i.programme_name) && nameOk(i.university_name); },
-      lines: function (i, hi) { return [{ label: hi ? "कोर्स" : "Programme", value: i.programme_name }, { label: hi ? "विश्वविद्यालय" : "University", value: i.university_name }]; }
+      lines: function (i, hi) { return [{ label: hi ? "कोर्स" : "Programme", value: i.programme_name }, { label: hi ? "विश्वविद्यालय" : "University", value: i.university_name }]; },
+      // 23 Dec: after a press the student's own list is read back once (the same address, a list of rows): "Shortlisted" is said only of a programme that stands in it.
+      listed: function (b, i) { var rows = Array.isArray(b) ? b : b && Array.isArray(b.data) ? b.data : []; return rows.some(function (r) { return !!r && typeof r === "object" && r.programme_id === i.programme_id; }); }
     },
     // 22 Dec (side by side): one name into "Your selected universities". site: the only page origin it runs on, and the origin it is sent to. The site keeps
     // at most 8 and answers 400 to a ninth; it answers 403 to a sign-in that has run out; adding makes it drop the roadmap it had built.
@@ -3425,7 +3427,7 @@
     async function sendSave(item) { return sendCall("/api/v1/student/favourites/", item); }
     // One call from this browser to the site's own API (closed origin map) with the student's own login, read now and used only for this call: it goes to
     // that API in the Authorization header and nowhere else (never to VC, never logged, never kept).
-    // to: an action's own origin and login reader; without it the Vidysea API and login.
+    // to: an action's own origin and login reader; without it the Vidysea API and login. No item: a read; the answer is then the body, or null.
     async function sendCall(path, item, to) {
       var timer = null;
       try {
@@ -3433,9 +3435,11 @@
         if (!login) return 401;
         var ctl = typeof AbortController === "function" ? new AbortController() : null;
         var late = new Promise(function (resolve) { timer = setTimeout(function () { if (ctl) ctl.abort(); resolve(null); }, 10000); });
-        var init = { method: "POST", credentials: "omit", redirect: "error", cache: "no-store", headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: "Bearer " + login }, body: JSON.stringify(item) };
+        var init = { method: item ? "POST" : "GET", credentials: "omit", redirect: "error", cache: "no-store", headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: "Bearer " + login } };
+        if (item) init.body = JSON.stringify(item);
         if (ctl) init.signal = ctl.signal;
         var res = await Promise.race([f((to ? to.origin : SEARCH_API[pageOrigin]) + path, init), late]);
+        if (!item) return res && res.status === 200 ? await Promise.race([res.json(), late]) : null;
         return res && typeof res.status === "number" ? res.status : 0;
       } catch (e) { return 0; } // the error is dropped: it may name the request
       finally { if (timer) clearTimeout(timer); }
@@ -3476,11 +3480,11 @@
       show("", [saveBtn()]);
     }
     // Unit C1: a button that runs one action of the table (ACTIONS) when pressed, and never before. The status line stays in place; the answer is
-    // 2xx "done", 409 "already there", 401 or no login the sign-in line, anything else "could not do this here" with the page link.
+    // 2xx "done" (for the shortlist once the list shows it), 409 "already there", 401 or no login the sign-in line, anything else "could not do this here" with the page link.
     var ACT_TEXT = {
       "shortlist.add": {
-        en: { label: "Shortlist", busy: "Adding to your shortlist...", done: "Shortlisted", dup: "Already in your shortlist.", signin: "Sign in on the site to do this.", fail: "Could not do this here.", page: "Open the page", tick: "I want to add this to my shortlist" },
-        hi: { label: "शॉर्टलिस्ट करें", busy: "शॉर्टलिस्ट में जोड़ रहा हूँ...", done: "शॉर्टलिस्ट हो गया", dup: "यह पहले से आपकी शॉर्टलिस्ट में है।", signin: "यह करने के लिए साइट पर साइन इन करें।", fail: "यहाँ यह नहीं हो सका।", page: "पेज खोलें", tick: "मैं इसे अपनी शॉर्टलिस्ट में जोड़ना चाहता/चाहती हूँ" }
+        en: { label: "Shortlist", busy: "Adding to your shortlist...", done: "Shortlisted", dup: "Already in your shortlist.", signin: "Sign in on the site to do this.", fail: "Could not do this here. It was not added.", unsure: "Could not do this here: the site did not answer. Open your list to see if it was added.", unseen: "The site answered, but this is not showing on your list yet. Open your list to check.", page: "Open the page", tick: "I want to add this to my shortlist" },
+        hi: { label: "शॉर्टलिस्ट करें", busy: "शॉर्टलिस्ट में जोड़ रहा हूँ...", done: "शॉर्टलिस्ट हो गया", dup: "यह पहले से आपकी शॉर्टलिस्ट में है।", signin: "यह करने के लिए साइट पर साइन इन करें।", fail: "यहाँ यह नहीं हो सका। इसे जोड़ा नहीं गया।", unsure: "यहाँ यह नहीं हो सका: साइट से जवाब नहीं आया। जुड़ा या नहीं, यह अपनी सूची खोलकर देख लें।", unseen: "साइट से जवाब आया, पर यह अभी आपकी सूची में नहीं दिख रहा। अपनी सूची खोलकर देख लें।", page: "पेज खोलें", tick: "मैं इसे अपनी शॉर्टलिस्ट में जोड़ना चाहता/चाहती हूँ" }
       }
     };
     ACT_TEXT["pl.university.add"] = {
@@ -3516,10 +3520,15 @@
           t.fields.forEach(function (f) { body[f] = inputs[f]; });
           status = Object.prototype.hasOwnProperty.call(SEARCH_API, pageOrigin) ? await sendCall(t.path, body) : 0;
         }
+        var added = status >= 200 && status < 300, seen = !added || !t.listed || t.listed(await sendCall(t.path), inputs);
         working = false;
         if (destroyed) return;
-        var says = t.says && !(status >= 200 && status < 300) ? t.says(status) : "";
-        if (status >= 200 && status < 300) {
+        var says = t.says && !added ? t.says(status) : "";
+        if (!seen) { // the site took it: no second press, and no word that it is there
+          finished = true; btn.disabled = true; say.textContent = text.unseen;
+          if (!pageLink) pageLink = link(text.page, t.page);
+        }
+        else if (added) {
           finished = true; btn.textContent = text.done; btn.disabled = true; say.textContent = text.after || "";
           if (pageLink && text.reload) { row.removeChild(pageLink); pageLink = null; }
           if (text.reload) link(text.reload, herePath() + hereSearch());
@@ -3531,7 +3540,7 @@
         else if (status === 409) { finished = true; say.textContent = text.dup; btn.disabled = true; }
         else if (status === 401 || says) { finished = true; row.removeChild(btn); say.textContent = text.signin; addSignIn(row); }
         else {
-          say.textContent = text.fail;
+          say.textContent = status === 0 || status >= 500 ? text.unsure : text.fail;
           if (!pageLink && pageOrigin) pageLink = link(text.page, t.page);
         }
         raiseHostAction(id, status);

@@ -1221,6 +1221,8 @@ const OPEN_PAGES: readonly (readonly [string, string, string | undefined, string
   [OWN("shortlist"), "(?!)", "shortlist", undefined],
   [...both("applications?"), "applications", undefined],
   [...both("documents?"), "documents", undefined],
+  // 23 Dec (live, refused as off-topic): the page by its own printed name. PathLynks has none, so it names Vidysea's, like the comparison tools.
+  ["doc(?:ument)?s?\\s+vault", "doc(?:ument)?s?\\s+vault", "documents", "documents"],
   [...both("visa"), "visa", undefined],
   [...both("scholarships?"), "scholarships", undefined],
   [...both("offers"), "page_offers", undefined],
@@ -1262,11 +1264,26 @@ const OPEN_PAGE_RES = OPEN_PAGES.map(([en, hl, vidysea, pathlynks]) => ({
 // yet". A page-location cue like the ones above (not an understanding pattern): anchored at both ends, the student's own noun only ("my", or the
 // upload verb for documents), so "what documents do I need?" or "a report on careers" keeps its own answer. Hindi and Hinglish not human-vetted.
 const SEE = String.raw`(?:find|see|view|check|get)`;
+// 23 Dec (live on Vidysea dev): "where can I upload my transcript?" got general advice and no page. Where a student's own paper goes, by any of its
+// names, is one page (Document Vault). Anchored at both ends like the rest; "what documents do I need", an activity or an application is no such ask.
+const UP_PAPER = String.raw`(?:(?:(?:1[02](?:th)?|class\s+1[02]|academic|school|college|degree|bachelor'?s?|ielts|toefl|semester)\s+)?(?:documents?|docs|transcripts?|mark\s?sheets?|passport|sops?|statement\s+of\s+purpose|lors?|letters?\s+of\s+recommendation|recommendation\s+letters?|certificates?|score\s?cards?|resume|cv))`;
+const UP_PAPERS = String.raw`${UP_PAPER}(?:(?:\s*(?:,|&|/)\s*|\s+(?:and|or|aur|ya)\s+)(?:my\s+)?${UP_PAPER}){0,4}`;
+const UP_VERB = String.raw`(?:upload|submit|add|attach)`;
+const UP_HL_TAIL = String.raw`(?:karu|karun|karoon|karein|kare|karo|hoga|hogi|honge|hota\s+hai|hoti\s+hai|hote\s+hain|kar(?:na|ni|ne)\s+(?:hai|hain|hoga|hogi)|kar\s+(?:sakta|sakti|sakte)\s+(?:hoon|hu|hun|hain))`;
+const UP_HI_PAPER = String.raw`(?:डॉक्यूमेंट्स|डॉक्यूमेंट|दस्तावेज़|दस्तावेज|मार्क\s?शीट्स|मार्क\s?शीट|ट्रांसक्रिप्ट्स|ट्रांसक्रिप्ट|पासपोर्ट|सर्टिफिकेट्स|सर्टिफिकेट|प्रमाण\s?पत्र|रिज़्यूमे|रिज्यूमे|एसओपी|एलओआर|SOP|LOR|CV)`;
+const UPLOAD_ASKS: readonly RegExp[] = [
+  new RegExp(String.raw`${NAV_LEAD}where\s+(?:(?:do|can|should|will|must|could)\s+i|to)\s+${UP_VERB}\s+(?:(?:my|the|all\s+my)\s+)?${UP_PAPERS}(?:\s+for\s+my\s+applications?)?(?:\s+here)?${NAV_PAGE}${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:(?:can|could)\s+i\s+|i\s+(?:want|need)\s+to\s+)upload\s+(?:(?:my|the|all\s+my)\s+)?${UP_PAPERS}(?:\s+(?:here|somewhere))?${NAV_PAGE}${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:(?:main|mai|mujhe)\s+)?(?:(?:mera|meri|mere|apna|apni|apne)\s+)?${UP_PAPERS}\s+(?:ko\s+)?(?:(?:kahan|kaha|kahaan|kidhar)(?:\s+(?:par|pe))?\s+${UP_VERB}|${UP_VERB}\s+(?:kahan|kaha|kahaan|kidhar))\s+${UP_HL_TAIL}${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`^\s*(?:(?:मैं|मुझे)\s+)?(?:(?:मेरा|मेरी|मेरे|अपना|अपनी|अपने)\s+)?${UP_HI_PAPER}(?:\s+(?:और|या)\s+${UP_HI_PAPER}){0,3}\s+(?:को\s+)?${HI_WHERE}\s+(?:पर\s+)?(?:अपलोड|सबमिट|जमा)\s+(?:${HI_CAN}|करनी\s+है|करने\s+हैं|होगा|होगी|होंगे)[\s?.!।]*$`.normalize("NFC"), "iu"),
+];
+/** 23 Dec: true for an ask where (or whether) the student's own papers are uploaded. The page it means is Vidysea's Document Vault. */
+export function isUploadAsk(text: string): boolean {
+  const t = (text ?? "").normalize("NFC");
+  return t.length <= 300 && UPLOAD_ASKS.some((re) => re.test(t));
+}
 const OWN_WHERE: readonly { re: RegExp; vidysea?: string; pathlynks?: string }[] = [
-  { re: new RegExp(String.raw`${NAV_LEAD}where\s+(?:do|can|should|will)\s+i\s+(?:upload|submit|add)\s+(?:my\s+)?documents?(?:\s+for\s+my\s+applications?)?${NAV_PAGE}${NAV_TAIL}`, "iu"), vidysea: "documents" },
   { re: new RegExp(String.raw`${NAV_LEAD}where\s+(?:are|(?:can|do)\s+i\s+${SEE})\s+my\s+(?:uploaded\s+)?documents?${NAV_PAGE}${NAV_TAIL}`, "iu"), vidysea: "documents" },
-  { re: new RegExp(String.raw`${NAV_LEAD}(?:(?:mera|meri|mere|apna|apni|apne)\s+)?documents?\s+(?:kahan|kaha|kidhar)\s+upload\s+(?:karu|karun|karoon|karein|kare|kar(?:na|ni|ne)\s+(?:hai|hain)|kar\s+(?:sakta|sakti|sakte)\s+(?:hoon|hu|hain))${NAV_TAIL}`, "iu"), vidysea: "documents" },
-  { re: new RegExp(String.raw`^\s*(?:(?:मेरे|अपने)\s+)?(?:डॉक्यूमेंट|डॉक्यूमेंट्स|दस्तावेज़|दस्तावेज)\s+${HI_WHERE}\s+अपलोड\s+${HI_CAN}[\s?.!।]*$`, "u"), vidysea: "documents" },
   { re: new RegExp(String.raw`${NAV_LEAD}where\s+(?:is|are|(?:can|do)\s+i\s+${SEE})\s+my\s+(?:(?:assessment|combined|career)\s+)?reports?${NAV_PAGE}${NAV_TAIL}`, "iu"), pathlynks: "page_report" },
   { re: new RegExp(String.raw`${NAV_LEAD}(?:mera|meri|apna|apni)\s+(?:(?:assessment|combined|career)\s+)?report\s+(?:kahan|kaha|kidhar)\s+(?:hai|milegi|milega|dekhu|dekhun|dekh\s+sakta\s+hoon|dekh\s+sakti\s+hoon)${NAV_TAIL}`, "iu"), pathlynks: "page_report" },
 ];
@@ -1283,11 +1300,13 @@ const BARE_OPEN: readonly (readonly [string, string, string | undefined, string 
   ["shortlist", "शॉर्टलिस्ट", "shortlist", undefined],
   ["applications?", "एप्लीकेशन|एप्लिकेशन", "applications", undefined],
   ["documents?", "डॉक्यूमेंट|डॉक्यूमेंट्स|दस्तावेज़|दस्तावेज", "documents", undefined],
+  ["doc(?:ument)?s?\\s+vault", "डॉक्यूमेंट\\s+(?:वॉल्ट|वाल्ट)", "documents", "documents"],
 ];
 const BARE_OPEN_RES = BARE_OPEN.map(([hl, hi, vidysea, pathlynks]) => ({
   res: [
     new RegExp(String.raw`${NAV_LEAD}(?:(?:mera|meri|mere|apna|apni|apne|my)\s+)?(?:${hl})(?:\s+(?:ka\s+|wala\s+)?page)?\s+${HL_OPEN}${NAV_TAIL}`, "iu"),
-    new RegExp(String.raw`^\s*(?:(?:मेरा|मेरी|मेरे|अपना|अपनी|अपने)\s+)?(?:${hi})(?:\s+पेज)?\s+${HI_OPEN}[\s?.!।]*$`, "u"),
+    // 23 Dec (review): the page name may stand in Roman letters before the Hindi verb ("Document Vault खोलो", "profile खोलो").
+    new RegExp(String.raw`^\s*(?:(?:मेरा|मेरी|मेरे|अपना|अपनी|अपने)\s+)?(?:${hi}|${hl})(?:\s+(?:पेज|page))?\s+${HI_OPEN}[\s?.!।]*$`, "iu"),
   ],
   vidysea,
   pathlynks,
@@ -1320,10 +1339,22 @@ export function pageToOpen(text: string, partner: string | undefined): CatalogTo
   if (!platform || t.length > 300) return undefined;
   if (platform === "pathlynks" && START_SUBJECT_SELECTION.test(t)) return catalogTool("subject_selection");
   if (isCompareUniversitiesAsk(t)) return catalogTool("college_compare");
+  if (isUploadAsk(t)) return catalogTool("documents");
   const own = OWN_WHERE.find((e) => e[platform] !== undefined && e.re.test(t.normalize("NFC")))?.[platform];
   if (own !== undefined) return catalogTool(own) ?? PAGES.get(own);
   const id = [...OPEN_PAGE_RES, ...BARE_OPEN_RES].find((e) => e[platform] !== undefined && e.res.some((re) => re.test(t)))?.[platform];
-  return id === undefined ? undefined : catalogTool(id) ?? PAGES.get(id);
+  if (id !== undefined) return catalogTool(id) ?? PAGES.get(id);
+  // 23 Dec: "open <a page the site has>" is never off-topic. Last, so a rule above keeps its own page: the exact printed name (English or Hindi).
+  const named = (OPEN_BY_NAME.exec(t) ?? HL_OPEN_BY_NAME.exec(t) ?? HI_OPEN_BY_NAME.exec(t))?.[1];
+  return named === undefined ? undefined : openableTools(platform).find((p) => [p.label, HINDI_TOOL_NAMES[p.id] ?? p.label].some((l) => plainName(l) === plainName(named)));
+}
+const OPEN_BY_NAME = new RegExp(String.raw`${NAV_LEAD}(?:(?:(?:can|could)\s+you\s+)?(?:take\s+me\s+to|open|go\s+to)|i\s+want\s+to\s+(?:open|go\s+to))\s+${DET}([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}&' -]{1,60}?)${NAV_PAGE}${NAV_TAIL}`, "iu");
+const HL_OPEN_BY_NAME = new RegExp(String.raw`${NAV_LEAD}([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}&' -]{1,60}?)(?:\s+page)?\s+${HL_OPEN}${NAV_TAIL}`, "iu");
+const HI_OPEN_BY_NAME = new RegExp(String.raw`^\s*([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}&' -]{1,60}?)(?:\s+पेज)?\s+${HI_OPEN}[\s?.!।]*$`, "iu");
+const plainName = (s: string): string => s.normalize("NFC").toLowerCase().replace(/^(?:the|my)\s+/u, "").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").replace(/ (?:page|tools?|section)$/u, "").trim();
+/** Every page of one site that VC may open. */
+export function openableTools(platform: CatalogPlatform): CatalogTool[] {
+  return [...TOOL_CATALOG, ...PAGES.values()].filter((t) => t.widgetMounted !== false && t.platform === platform);
 }
 // 7 Dec (Umesh, live PathLynks): an ask to OPEN a page opens it; "where is ..." and "how do I get to ..." only name it.
 const OPEN_VERB = new RegExp(String.raw`${NAV_LEAD}(?:(?:(?:can|could)\s+you\s+)?(?:take\s+me\s+to|open|go\s+to)|i\s+want\s+to\s+(?:open|go\s+to))\s|\s${HL_OPEN}${NAV_TAIL}`, "iu");
@@ -1331,7 +1362,23 @@ const HI_OPEN_VERB = new RegExp(String.raw`\s${HI_OPEN}[\s?.!।]*$`, "u");
 /** True when the message tells VC to open the page (`toolLocation` decides which). */
 export function isOpenCommand(text: string): boolean {
   const t = text ?? "";
-  return t.length <= 300 && (OPEN_VERB.test(t) || HI_OPEN_VERB.test(t) || START_SUBJECT_SELECTION.test(t) || isCompareUniversitiesAsk(t));
+  return t.length <= 300 && (OPEN_VERB.test(t) || HI_OPEN_VERB.test(t) || START_SUBJECT_SELECTION.test(t) || isCompareUniversitiesAsk(t) || isUploadAsk(t));
+}
+// 23 Dec (review): "I want to go to Germany, which documents do I need?" starts like "go to <page>" and was answered with a page. For a page that only the
+// decide call names, the ask itself must be the opening of something: one clause, no question in it and no second wish.
+const OPEN_ORDER = new RegExp(String.raw`${NAV_LEAD}(?:(?:can|could)\s+you\s+(?:please\s+)?)?open\s|\s${HL_OPEN}${NAV_TAIL}`, "iu");
+const GO_ORDER = new RegExp(String.raw`${NAV_LEAD}(?:(?:(?:can|could)\s+you\s+)?(?:take\s+me\s+to|go\s+to)|i\s+want\s+to\s+(?:open|go\s+to))\s`, "iu");
+const MORE_THAN_OPEN = new RegExp([
+  String.raw`[,;:?.!।]\s+(?!(?:please|pls|plz|thanks|thank\s+you|bhai|yaar|sir|mam|madam)(?!\p{L}))[\p{L}\p{N}]`,
+  // "the applications and offers page" is one name; "documents and tell me what is missing" is not.
+  String.raw`(?<![\p{L}\p{M}])(?:and|then|aur|phir|और|फिर)\s+(?!(?:(?:the|my)\s+)?[\p{L}\p{M}]+\s+(?:page|section|tab|area|tool|पेज)[\s?.!।]*$)`,
+  String.raw`(?<![\p{L}\p{M}])(?:what|how|why|when|whether|which(?!\s+(?:has|have|holds?|shows?|keeps?|is|lists?|takes?)(?!\p{L}))|tell\s+me|explain|delete|erase|kya|kaise|kyu\p{L}*|kab|kaun\p{L}*|kitn\p{L}*|batao|bataiye|क्या|कैसे|क्यों|कब|कौन|कितना|कितने|कितनी|बताओ|बताइए|बताइये)(?![\p{L}\p{M}])`,
+].join("|"), "iu");
+/** How the text asks to be shown a page: "open" ("open the place where …", "… kholo") or "go" ("take me to …", which is said of a country and a university too). */
+export function openOrder(text: string): "open" | "go" | undefined {
+  const t = (text ?? "").normalize("NFC");
+  if (t.length > 300 || MORE_THAN_OPEN.test(t.replace(new RegExp(NAV_LEAD, "iu"), ""))) return undefined;
+  return OPEN_ORDER.test(t) || HI_OPEN_VERB.test(t) ? "open" : GO_ORDER.test(t) ? "go" : undefined;
 }
 // 7 Dec (Umesh): "Which subjects should I choose in class 11?" from a signed-in PathLynks student opens Subject Selection instead of general advice.
 // Anchored at both ends: an ask that adds a goal, marks or any other words ("... to become a doctor", "... I got 60%") keeps its own answer.
@@ -2002,13 +2049,18 @@ function hindiJoiner(text: string, lang: Lang): string {
   return lang === "hi" ? text.replace(HI_RANGE_TO, (_m: string, first: string) => `${first} से `) : text;
 }
 
-/** 22 Dec (side by side): one confirm card, for a save that needs the student's own tick and press. Undefined when it would not validate. */
-export function confirmCardUi(card: { title: string; fields: readonly { label: string; value: string }[]; tickBox?: string;
-  button: { label: string; action: UiAction } }): UiSurface | undefined {
+export interface ConfirmCard { title: string; fields: readonly { label: string; value: string }[]; tickBox?: string; button: { label: string; action: UiAction } }
+/**
+ * 22 Dec (side by side): one confirm card, for a save that needs the student's own tick and press. 23 Dec: `more` = further cards to pick from (one per found
+ * programme, each with its own tick and press), and `link` = one page card under them. Undefined when it would not validate.
+ */
+export function confirmCardUi(card: ConfirmCard, more: readonly ConfirmCard[] = [], link?: { label: string; purpose: string; url: string; open: string }): UiSurface | undefined {
+  const cards = [card, ...more].map((c, i) => ({ id: i === 0 ? "confirm" : `confirm${i}`, component: "ConfirmCard" as const, title: c.title, fields: c.fields.map((f) => ({ label: f.label, value: f.value })),
+    ...(c.tickBox === undefined ? {} : { tickBox: c.tickBox }), button: { label: c.button.label, action: c.button.action } }));
   const components: UiComponent[] = [
-    { id: "root", component: "Column", children: ["confirm"] },
-    { id: "confirm", component: "ConfirmCard", title: card.title, fields: card.fields.map((f) => ({ label: f.label, value: f.value })),
-      ...(card.tickBox === undefined ? {} : { tickBox: card.tickBox }), button: { label: card.button.label, action: card.button.action } },
+    { id: "root", component: "Column", children: [...cards.map((c) => c.id), ...(link ? ["link"] : [])] },
+    ...cards,
+    ...(link ? [{ id: "link", component: "ToolCard" as const, label: link.label, purpose: link.purpose, open: { href: link.url, label: link.open } }] : []),
   ];
   const parsed = UiSurfaceSchema.safeParse([
     { version: A2UI_VERSION, createSurface: { surfaceId: "vc_tools", catalogId: A2UI_VC_CATALOG_V1 } },

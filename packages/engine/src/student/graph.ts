@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -147,7 +147,7 @@ import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, fitsPage, pageEvi
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
 export const withProductionVidyseaLinks = (text: string): string => text.replace(DEV_VIDYSEA_ORIGIN, VIDYSEA_PRODUCTION);
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchBroadMatch, siteSearchBroadText, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, withoutProgrammeWords, siteSearchFor, programmeCountryChoice, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPricingGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchBroadMatch, siteSearchBroadText, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, matchSeveral, matchShortlist, namesAPick, refusesChange, type SeveralPicks, shortlistChangeAsk, shortlistItem, shortlistNamesIn, shortlistRows, type ShortlistPick, withoutProgrammeWords, siteSearchFor, programmeCountryChoice, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPricingGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -160,6 +160,10 @@ import {
   type SourceKind,
   type StudentKbPort,
 } from "./claims.js";
+
+// 23 Dec: the reply wording tables live in ./lang.ts too (this file is at the repository's 1 MB limit for one file).
+import { BIOLOGY_TRIALS, COACH_FALLBACK, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA } from "./lang.js";
+export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
 // ---------------------------------------------------------------------------
 // Fixed texts (B24.2, B24.7, A12)
@@ -239,12 +243,6 @@ const EXPLICIT_PAGE_REQUEST_RE =
   /\bwhere\s+(?:do|can|could|should|would)\s+i\s+(?:find|see|get|go|access|open|view|check|locate)\b|\bwhere(?:'s|\s+is|\s+are)\s+(?:the|my)\b|\btake\s+me\s+to\b|\b(?:go|navigate|jump)\s+to\b|\bhow\s+(?:do|can|could|would)\s+i\s+(?:get|go|find|reach|open|access)\b|\bwhich\s+(?:page|tab|menu|section)\b|\b(?:page|tab|screen|menu)\b/i;
 
 const violatesCrisisRules = (text: string) => CRISIS_FORBIDDEN_PATTERNS.some((p) => p.test(text));
-
-const COACH_FALLBACK =
-  "I can't write it for you, but I can help you write a strong one yourself. Let's start with your own material: " +
-  "What moment or experience made you choose this field? Which project or achievement are you proudest of, and what " +
-  "exactly did you do in it? What do you want to do after this course, and how does this programme get you there? " +
-  "Send me your answers or your own draft and I'll give feedback on structure and clarity.";
 
 /**
  * 3 Dec (T-SI-4): the first line of the reply to "add X to my shortlist" / "remove X from my shortlist". The chat reads the shortlist and never
@@ -332,18 +330,6 @@ const PATHLYNKS_DEFAULT_TIMEOUT_MS = 5_000;
 const PATHLYNKS_MAX_ROWS_SHOWN = 10;
 const PATHLYNKS_VALUE_MAX_CHARS = 120;
 const PATHLYNKS_MESSAGE_MAX = 3_000;
-/** 14 Dec (G5, reply shape): the one fixed question that ends a non-empty Vidysea shortlist reply, per reply language. */
-export const SHORTLIST_NEXT_QUESTION = {
-  en: "Which matters most to you when choosing among these: fees, deadlines or documents?",
-  "hi-Latn": "In mein se chunte waqt aapke liye sabse zyada kya matter karta hai: fees, deadlines ya documents?",
-  hi: "इनमें से चुनते समय आपके लिए सबसे ज़रूरी क्या है: फीस, डेडलाइन या दस्तावेज़?",
-} as const;
-/** The 3 fixed chips (label, ask) beside it. Each ask is an existing fixed next-question ask (tools/catalog.ts NEXT_QUESTIONS), so it already routes to a reply. */
-export const SHORTLIST_NEXT_CHIPS = {
-  en: [["Fees", "How do I compare the tuition fees of two universities?"], ["Deadlines", "What are the usual application deadlines?"], ["Documents", "What documents do I need to apply to a university?"]],
-  "hi-Latn": [["Fees", "Do universities ki tuition fees kaise compare karun?"], ["Deadlines", "Application ki aam deadlines kya hoti hain?"], ["Documents", "University mein apply karne ke liye kaun se documents chahiye?"]],
-  hi: [["फीस", "दो विश्वविद्यालयों की ट्यूशन फीस की तुलना कैसे करूँ?"], ["डेडलाइन", "आवेदन की आम डेडलाइन क्या होती हैं?"], ["दस्तावेज़", "विश्वविद्यालय में आवेदन के लिए कौन से दस्तावेज़ चाहिए?"]],
-} as const satisfies Record<"en" | "hi-Latn" | "hi", readonly (readonly [string, string])[]>;
 /** Columns never shown back, whatever the table holds. */
 const PATHLYNKS_HIDDEN_KEYS = /pass|secret|token|hash|salt|student_?id|tenant|^id$|_id$/i;
 const ESCAPE_REGEX = /[.*+?^${}()|[\]\\]/g;
@@ -760,34 +746,6 @@ export function careerFitReason(lang: "en" | "hi-Latn" | "hi", top: { name: stri
     hi: `आपका सबसे मज़बूत मैच ${name} है (फिट ${fit})${close ? "; अगले कुछ भी करीब हैं, इसलिए आपकी रुचि ही तय करेगी" : ""}।`,
   }[lang];
 }
-// A recorded preference suggests an experiment, never a fixed ability or diagnosis.
-const LEARNING_TRIALS = new Map([
-  ["Visual", "Try drawing a diagram of one topic, then redraw it from memory and check what you missed."],
-  ["Auditory", "Try explaining one topic aloud without your notes, then check what you missed."],
-  ["Reading/Writing", "Try writing a short summary from memory, then compare it with your notes."],
-  ["Kinesthetic", "Try working through one hands-on example, then repeat it without the instructions."],
-  ["Multimodal", "Try sketching one topic and explaining it aloud, then check what you missed."],
-]);
-const BIOLOGY_TRIALS = new Map([
-  ["Visual", "Draw a labelled diagram of a plant cell, hide it, then redraw it from memory and check which labels you missed."],
-  ["Auditory", "Explain how blood moves through the heart aloud. Check your explanation against your textbook, then repeat it without notes."],
-  ["Reading/Writing", "Write the route blood takes through the heart in five steps. Close your notes, rewrite it and check the sequence."],
-  ["Kinesthetic", "Make cards for the heart chambers and blood vessels. Arrange them in blood-flow order, shuffle and try again."],
-  ["Multimodal", "Sketch the heart, explain blood flow aloud and write one sentence about each chamber. Check the sequence against your textbook."],
-]);
-/** The recorded style in plain words, and one step to try with it. Hindi and Hinglish not human-vetted. */
-const LEARNING_STEPS: Readonly<Record<string, Readonly<Record<"en" | "hi-Latn" | "hi", readonly [way: string, step: string]>>>> = {
-  Visual: { en: ["seeing things", "Draw a diagram of one topic, then redraw it from memory and check what you missed."],
-    "hi-Latn": ["dekhkar", "Ek topic ka diagram banaiye, phir bina dekhe dobara banaiye aur dekhiye kya chhoot gaya."], hi: ["देखकर", "एक टॉपिक का चित्र बनाइए, फिर बिना देखे दोबारा बनाइए और देखिए क्या छूट गया।"] },
-  Auditory: { en: ["listening and talking", "Explain one topic aloud without your notes, then check what you missed."],
-    "hi-Latn": ["sunkar aur bolkar", "Ek topic bina notes ke bolkar samjhaiye, phir dekhiye kya chhoot gaya."], hi: ["सुनकर और बोलकर", "एक टॉपिक बिना नोट्स के बोलकर समझाइए, फिर देखिए क्या छूट गया।"] },
-  "Reading/Writing": { en: ["reading and writing", "Write a short summary of one topic from memory, then compare it with your notes."],
-    "hi-Latn": ["padhkar aur likhkar", "Ek topic ka chhota summary yaad se likhiye, phir notes se milaiye."], hi: ["पढ़कर और लिखकर", "एक टॉपिक का छोटा सारांश याद से लिखिए, फिर नोट्स से मिलाइए।"] },
-  Kinesthetic: { en: ["doing things yourself", "Work through one hands-on example, then repeat it without the instructions."],
-    "hi-Latn": ["khud karke", "Ek example khud karke dekhiye, phir bina instructions ke dobara kariye."], hi: ["खुद करके", "एक उदाहरण खुद करके देखिए, फिर बिना निर्देश के दोबारा कीजिए।"] },
-  Multimodal: { en: ["mixing several ways", "Sketch one topic and explain it aloud, then check what you missed."],
-    "hi-Latn": ["kai tareekon ko milakar", "Ek topic ka sketch banaiye aur use bolkar samjhaiye, phir dekhiye kya chhoot gaya."], hi: ["कई तरीकों को मिलाकर", "एक टॉपिक का स्केच बनाइए और उसे बोलकर समझाइए, फिर देखिए क्या छूट गया।"] },
-};
 const styleMeaning = (lang: "en" | "hi-Latn" | "hi", way: string): string =>
   lang === "hi" ? `आपका झुकाव ${way} सीखने की ओर है।` : lang === "hi-Latn" ? `Aapka jhukaav ${way} seekhne ki taraf hai.` : `You lean towards learning by ${way}.`;
 /** "None finished yet" and "started, not finished": the two states in which there are no results to read. The site counts what the student started,
@@ -804,9 +762,6 @@ function noResultsLine(lang: "en" | "hi-Latn" | "hi", started: { count: number }
 // The widget can replace these standalone lines only on a live, owner-matched check.
 const MISSING_ASSESSMENT_NAMES = "I can't verify the names of your completed assessments yet.";
 const MISSING_LEARNING_STYLE = "I can't verify your learning-style result yet.";
-/** The widget's live check knows the English line only, so in Hindi and Hinglish the answer stands as it is. Not human-vetted. */
-const STYLE_UNREAD = { "hi-Latn": "Main abhi aapka learning style result nahi padh sakta, isliye andaaza nahi lagaunga. Aap use yahan khud dekh sakte hain.",
-  hi: "मैं अभी आपकी सीखने की शैली का नतीजा नहीं पढ़ सकता, इसलिए अंदाज़ा नहीं लगाऊँगा। आप उसे यहाँ खुद देख सकते हैं।" } as const;
 const BIOLOGY_PRACTICE = "While you check, try this 15-minute exercise. Spend five minutes drawing the heart and marking blood flow, five explaining the route aloud without notes, then five checking your textbook and correcting mistakes.";
 function signedLearningResult(text: string, memory: ExploreMemory, explain = false): string | undefined {
   const interpret = /\bhow\s+i\s+learn\b|\blearn\s+best\b|\b(?:explain|interpret|use|apply)\s+my\s+(?:preferred\s+)?learning\s+style\b/i.test(text);
@@ -1508,7 +1463,7 @@ export const DECIDE_SKILL = "student-turn-decide";
 export const UNDERSTAND_DECIDE_TIMEOUT_MS = 5_000;
 /** With less than this left of the turn budget the decide call is not made. */
 const DECIDE_MIN_CALL_MS = 1_500;
-export const MOVES = ["answer", "ask_why", "cross_question", "suggest_alternatives", "open_page", "summarise_page", "help_conclude", "next_step", "save_to_pathlynks", "switch_site"] as const;
+export const MOVES = ["answer", "ask_why", "cross_question", "suggest_alternatives", "open_page", "summarise_page", "help_conclude", "next_step", "save_to_pathlynks", "add_to_shortlist", "switch_site"] as const;
 /**
  * 22 Dec (freeze list row 1): is this turn about the student's own remembered details? Left out of the answer when it is not. 23 Dec: "explain" = why one of
  * their own matches is there, or what their own results mean; "other_person" = the records of somebody else are asked for.
@@ -1525,7 +1480,7 @@ const DecideStrictSchema = UnderstandOutputSchema.extend({
   options: z.array(z.string().min(1).max(60)).max(5),
   /** For suggest_alternatives: why each option is worth a look, in the order of `options`. Checked in code; an option without a good reason is not shown. */
   reasons: z.array(z.string().max(160)).max(5).optional(),
-  /** University names, for save_to_pathlynks only. */
+  /** University names, for save_to_pathlynks and add_to_shortlist only. */
   picks: z.array(z.string().min(1).max(120)).max(3),
   about: z.enum(ABOUT).optional(),
   /** 23 Dec: with `recall`, the details asked back ("what was my budget?"). Left out when everything is asked. Matched to the saved keys in code, never shown. */
@@ -1644,6 +1599,7 @@ const DECIDE_MOVE_GLOSS: Readonly<Record<(typeof MOVES)[number], string>> = {
   help_conclude: "the student is choosing between universities or courses they name or have already seen, or asks which of two is better; for two countries, or a wish about them (English medium, a budget), answer",
   next_step: "the student asks what to do now or next",
   save_to_pathlynks: "the student asks to add or save a university, or their Vidysea shortlist, in PathLynks",
+  add_to_shortlist: "the student asks to add, put or save a course or a university on their shortlist or their list here, or just to save it, and does not name PathLynks as the place",
   switch_site: "the student only asks to be taken to, back to or over to the other website (PathLynks or Vidysea) itself",
 };
 
@@ -1656,14 +1612,14 @@ export const DECIDE_PROMPT = [
   "page = the one id from the page ids below that the student wants to find or open, never an intent id or a reader id, or null; refersTo = last_answer when 'it / these / that / the second one' or a short answer points at the last reply,",
   "earlier_turn when it points at an earlier turn, else none; lang = en, hi (Devanagari script) or hinglish (Hindi in Roman letters).",
   `move = one of: ${MOVES.map((m) => `${m} (${DECIDE_MOVE_GLOSS[m]})`).join("; ")}.`,
-  "How to choose the move, the first line that fits wins: (1) stress or distress: answer. (2) the text only asks to be taken to, back to or over to one of the two websites ('take me back to PathLynks', 'Vidysea par le chalo', 'return to the career site') and names no course, university or page: switch_site, never off_topic; a text that asks to save, add or send something there is save_to_pathlynks instead. (3) the text names two or more universities or courses to choose between: help_conclude; two countries to choose between, or the cost, exam, visa or scholarship there ('Canada or Ireland, which is better', 'wahan total kharcha kitna hoga'): answer. (4) page is given and the text asks about its results ('which one is cheapest', 'which has the best rank', 'why only 7', 'what is on this page', 'why is it empty'): summarise_page, whatever the page says about itself. (5) the text asks what to do now or next ('what next', 'ab kya karu'): next_step. (6) an earlier turn shows a student who does not know what to study or become ('confused which career', 'samajh nahi aa raha kya karu'), no course was chosen since, and the text tells only what they like, enjoy or are good at, a school subject included ('biology', 'I am good at drawing'): suggest_alternatives, because a liking is not a course to search for. (7) the text answers the counsellor's last question, however short ('job chances after it', 'my cousin is there'), and a course, field or level is known: open_page. (8) a question for a fact, a rule, an exam, a visa, a loan, a career, the student's own saved records or how a tool works: answer. (9) the student does not know what to study, or the text turns down a country or a course and names no other ('not Germany', 'Germany nahi, koi aur desh', 'other courses than this'), or asks which other countries or courses there are: suggest_alternatives. (10) the text asks for colleges, universities or courses in any words ('show', 'find me', 'list', 'universities offering X', 'colleges in Y', a course with a budget), says 'just show me' or 'open it', or changes the last search: open_page, on the first turn too, never a question first. (11) the text only tells a wish or a plan ('I want to do BTech from Germany', 'mujhe Canada se masters karna hai'): ask_why, because a counsellor first learns the reason and the student can still open the search with one press; when the reason is already in the text ('because ...'), open_page. (12) otherwise the move whose description fits.",
+  "How to choose the move, the first line that fits wins: (1) stress or distress: answer. (2) the text only asks to be taken to, back to or over to one of the two websites ('take me back to PathLynks', 'Vidysea par le chalo', 'return to the career site') and names no course, university or page: switch_site, never off_topic; a text that asks to save, add or send something there is save_to_pathlynks instead, and one that asks to add or save a course or a university without naming PathLynks as the place is add_to_shortlist, whatever site it is on. (3) the text names two or more universities or courses to choose between: help_conclude; two countries to choose between, or the cost, exam, visa or scholarship there ('Canada or Ireland, which is better', 'wahan total kharcha kitna hoga'): answer. (4) page is given and the text asks about its results ('which one is cheapest', 'which has the best rank', 'why only 7', 'what is on this page', 'why is it empty'): summarise_page, whatever the page says about itself. (5) the text asks what to do now or next ('what next', 'ab kya karu'): next_step. (6) an earlier turn shows a student who does not know what to study or become ('confused which career', 'samajh nahi aa raha kya karu'), no course was chosen since, and the text tells only what they like, enjoy or are good at, a school subject included ('biology', 'I am good at drawing'): suggest_alternatives, because a liking is not a course to search for. (7) the text answers the counsellor's last question, however short ('job chances after it', 'my cousin is there'), and a course, field or level is known: open_page. (8) a question for a fact, a rule, an exam, a visa, a loan, a career, the student's own saved records or how a tool works: answer. (9) the student does not know what to study, or the text turns down a country or a course and names no other ('not Germany', 'Germany nahi, koi aur desh', 'other courses than this'), or asks which other countries or courses there are: suggest_alternatives. (10) the text asks for colleges, universities or courses in any words ('show', 'find me', 'list', 'universities offering X', 'colleges in Y', a course with a budget), says 'just show me' or 'open it', or changes the last search: open_page, on the first turn too, never a question first. (11) the text only tells a wish or a plan ('I want to do BTech from Germany', 'mujhe Canada se masters karna hai'): ask_why, because a counsellor first learns the reason and the student can still open the search with one press; when the reason is already in the text ('because ...'), open_page. (12) otherwise the move whose description fits.",
   "Ask only when the answer would change what is shown or advised, and never ask for something the text, the turns, known or the page already say. Never more than one question. Stress or distress is always answer with intent distress_support.",
-  "searchText = for open_page and for a question about a search: the student's own words over the whole chat as one short search phrase in Latin script (translate Hindi), with the course, the level, the country and the budget they gave, adding nothing they did not say and leaving out their reasons and any country they turned down; at most 200 characters; no name of a person, no contact detail, no link. Null for every other move.",
+  "searchText = for open_page and for a question about a search: the student's own words over the whole chat as one short search phrase in Latin script (translate Hindi), with the course, the level, the country and the budget they gave, adding nothing they did not say and leaving out their reasons and any country they turned down; at most 200 characters; no name of a person, no contact detail, no link. For add_to_shortlist: only the course with its level and the university or country to add, in Latin script, taken from the turns when the text points back ('add the second one'); null when neither says which. Null for every other move.",
   "countries = only the countries the student named for this search, with the full English name (United Kingdom, United States), at most 3; empty list when none.",
   "question = null, or one plain sentence of 8 to 220 characters in the student's language that ends with '?'. It states no fact, figure, rank or opinion, gives no advice, and has no colon, dash, bracket or side clause; a budget amount may stand in it only as the student wrote it, and a period is 'per year' or 'full course', never counted in years. ask_why, cross_question and suggest_alternatives need it; open_page may have one; null otherwise.",
   "options = at most 3 short answers to that question, or for suggest_alternatives 4 or 5 alternatives (never fewer than 3) that are courses, fields or countries and never a university; each at most 60 characters, plain names or words with no figure, link or claim; empty list when none.",
   "reasons = for suggest_alternatives only: one reason for each option, in the same order, in the student's language, 3 to 14 plain words. It says how the option ties to what the student said, or gives general guidance on what the study is like. For a country it says only its teaching language, where it lies, or how it ties to what the student said, and nothing on visas, work, industry, quality or reputation. No figure, cost, rank, salary, job claim, demand, promise, comparison word (better, more, lower) or link, nothing about a named university, and nothing about the student's background, marks, skills or goals unless they told it. Empty list for every other move.",
-  "picks = for save_to_pathlynks only: at most 3 university names the student named, exactly as written; empty list otherwise.",
+  "picks = for save_to_pathlynks and add_to_shortlist only: at most 3 university names the student named, exactly as written; empty list otherwise.",
   "about = recall when the text asks what you know or remember about the student, or asks back a detail about themselves that they told you or that stands in known (their class, interest, goal, country, budget, activity). advice when they ask what would suit THEM or what they should choose, study, join, build, improve or work on, so that known should shape the answer, and they ask for no official fact (a fee, a visa rule, a date, a cut-off, a requirement). remember when they tell you to remember, note or keep a detail about themselves, or correct one you hold ('remember that ...', 'yaad rakhna ...', 'please note that my ...', 'correction: it is ...'), and ask nothing else; then move = answer. remember_too when they do that and also ask a question or a search in the same text; move follows the question or the search. explain when they ask why one of their own career matches is there or fits them, or what their own results, scores, report or learning style mean or what to do with them, in any words; then move = answer and readers names that record (pathlynks_career_fit for a match, pathlynks_report for the rest). other_person when the results, marks, matches, report, shortlist or profile they ask for belong to somebody else (a friend, a relative, a named student); a friend or relative who is only mentioned while they ask for their own record is not other_person, and neither is a public person. none for everything else: a wish or a plan told without asking to keep it, a changed search, a university to save, and a plain look at the results, matches, shortlist, applications or plans that the website keeps, which are reader records.",
   "details = only when about is recall: the details asked back, three at most, each named by its key in known, or in one or two English words when known does not hold it ('what was my budget' gives [\"budget\"], 'which club did I say I joined' gives [\"extracurricular\"]). Leave it out when the text asks for everything you know about them.",
   `intent ids: ${describeIds(INTENTS, UNDERSTAND_GLOSS)}.`,
@@ -2919,25 +2875,6 @@ export function guestInviteLines(replyLang: ReplyLang): readonly [string, string
   if (replyLang === "hi") return ["करियर लाइब्रेरी मुफ़्त है: /career-library", "आपके लिए सही सलाह के लिए साइन इन करें।"];
   return [CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE];
 }
-/**
- * 30 Nov: the anonymous sign-in copy per partner. PathLynks gets a career example, in the reply language (review J: Roman Hinglish and
- * Devanagari each carry an example in that script); every other partner (Vidysea included) keeps the general English one.
- */
-/**
- * VC-66 / T-5 (00049): a guest who asks for their own saved data ("Show me my saved grades", "mere marks dikhao") is told plainly that their
- * grades, reports and results show after sign-in, instead of the generic personal-details line. Fixed text, no model call, both partners.
- */
-export const GUEST_OWN_DATA_SIGN_IN_TEXT: Readonly<Record<ReplyLang, string>> = Object.freeze({
-  en: "Your saved grades, reports and results show only after you sign in. Sign in to see them, or ask me a general question in the meantime.",
-  "hi-Latn": "Aapke saved grades, reports aur results sign in ke baad hi dikhte hain. Unhe dekhne ke liye sign in karein, ya tab tak koi general sawaal poochhiye.",
-  hi: "आपके सेव किए गए ग्रेड, रिपोर्ट और नतीजे साइन इन के बाद ही दिखते हैं। उन्हें देखने के लिए साइन इन करें, या तब तक कोई सामान्य सवाल पूछिए।",
-});
-/** VC-82 (2 Dec retest): an ask for saved universities or the shortlist names those, not grades. Hindi and Hinglish lines NOT human-vetted yet. */
-export const GUEST_SAVED_UNIS_SIGN_IN_TEXT: Readonly<Record<ReplyLang, string>> = Object.freeze({
-  en: "Your saved universities and shortlist show only after you sign in. Sign in to see them, or ask me a general question in the meantime.",
-  "hi-Latn": "Aapki saved universities aur shortlist sign in ke baad hi dikhti hain. Unhe dekhne ke liye sign in karein, ya tab tak koi general sawaal poochhiye.",
-  hi: "आपकी सेव की हुई यूनिवर्सिटी और शॉर्टलिस्ट साइन इन के बाद ही दिखती हैं। उन्हें देखने के लिए साइन इन करें, या तब तक कोई सामान्य सवाल पूछिए।",
-});
 // Review A: only universities, the shortlist, or colleges right after saved/shortlisted ("my saved grades for college" keeps the grades line).
 const SAVED_UNIS_NOUN = /(?:^|[^\p{L}])(?:universit(?:y|ies)|shortlist\w*|(?:saved|shortlisted)\s+colleges?)(?=[^\p{L}]|$)|यूनिवर्सिटी|विश्वविद्यालय|शॉर्टलिस्ट|(?:सेव्ड|सेव\s+(?:किए|की|किये)\s+(?:हुए|हुई|गए|गये))\s+कॉलेज/iu;
 /** The own-data sign-in line, with the nouns the guest asked about. */
@@ -5244,11 +5181,6 @@ const isSaveClaim = (part: string): boolean => {
   const t = part.normalize("NFKC");
   return SAVE_CLAIM_RES.some((re) => re.test(t)) || (!BY_OTHER_RE.test(t) && OWN_PASSIVE_RES.some((re) => re.test(t)));
 };
-const UNSAVED_OFFER_BY_LANG = {
-  en: "I haven't saved or changed anything yet. If you want me to remember it, say \"remember that\" and I'll ask you to confirm.",
-  "hi-Latn": "Maine abhi kuch save ya change nahi kiya hai. Agar aap chahein to bataiye ki ise yaad rakhna hai; aapse confirm kiya jayega.",
-  hi: "अभी मैंने कुछ सेव या बदला नहीं है। अगर आप चाहें तो बताइए कि इसे याद रखना है; आपसे पुष्टि ली जाएगी।",
-} as const;
 const NOTHING_SAVED_BY_LANG = {
   en: "I haven't saved anything yet.",
   "hi-Latn": "Maine abhi kuch save nahi kiya hai.",
@@ -6392,15 +6324,6 @@ function withoutBudget(q: string): string | undefined {
 }
 /** Does the student ask about money? The cards of the search page show no fee, so the reply says that instead of leaving the question out. */
 const COST_ASK_RE = /(?<![\p{L}\p{M}])(?:cheap(?:er|est)?|costs?|costly|fees?|afford\w*|expensive|prices?|budget|sast[aei]|mehng[aei]|kharch\w*|फीस|फ़ीस|सस्त[ाेी]|महंग[ाेी]|खर्च|बजट)(?![\p{L}\p{M}])/iu;
-/** What the chat offers beside the open page. `{a}` and `{b}` are names from its cards. The Hindi and Hinglish texts are NOT human-vetted yet. */
-const PAGE_CHIPS_BY_LANG: Readonly<Record<ReplyLang, Readonly<Record<"compare" | "budget" | "country", readonly [string, string]> & Record<"compareGuest" | "noBudget" | "noFee", string>>>> = {
-  en: { compare: ["Compare these", "Help me choose between {a} and {b}"], budget: ["Add my budget", "I want to add my budget to these results"], country: ["Another country", "I want the same course in another country"],
-    compareGuest: "Compare (after sign-in)", noBudget: "Search without the budget", noFee: "The cards on this page show no fee, so the page alone can't say which one costs less." },
-  hi: { compare: ["इनकी तुलना", "{a} और {b} में से चुनने में मदद कीजिए"], budget: ["बजट जोड़ें", "मुझे इन नतीजों में अपना बजट जोड़ना है"], country: ["दूसरा देश", "मुझे यही कोर्स किसी दूसरे देश में चाहिए"],
-    compareGuest: "तुलना (साइन इन के बाद)", noBudget: "बजट के बिना सर्च", noFee: "इस पेज के कार्ड पर फीस नहीं दिखती, इसलिए सिर्फ़ पेज से यह नहीं कहा जा सकता कि किसमें खर्च कम है।" },
-  "hi-Latn": { compare: ["Inki tulna", "{a} aur {b} mein se chunne mein madad kijiye"], budget: ["Budget jodein", "Mujhe in results mein apna budget jodna hai"], country: ["Doosra desh", "Mujhe yahi course kisi doosre desh mein chahiye"],
-    compareGuest: "Tulna (sign in ke baad)", noBudget: "Budget ke bina search", noFee: "Is page ke cards par fees nahi dikhti, isliye sirf page se yeh nahi kaha ja sakta ki kismein kharch kam hai." },
-};
 /** At most three next steps for the results on the page: compare two of them, add the budget, another country. */
 function pageChips(page: PageState, t: MoveTurn): { label: string; ask: string }[] {
   const words = PAGE_CHIPS_BY_LANG[t.lang];
@@ -6544,27 +6467,6 @@ function inClassTenOrBelow(t: MoveTurn): boolean {
     return n !== undefined && n >= 1 && n <= 10;
   });
 }
-/** The fixed words around the moves of step 3. The Hindi and Hinglish texts are NOT human-vetted yet. `{label}` is a page name of the closed catalog. */
-const MOVE_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"openIt" | "showFirst" | "whichFirst" | "shows" | "rank" | "fee" | "matters" | "mattersMost" | "college_compare" | "shortlist" | "cost_calculator" | "scholarship_finder" | "visa_readiness" | "tool", string>>>> = {
-  en: { openIt: "Yes, open the search", showFirst: "Show me the colleges first", whichFirst: "Which of these would you like to look at first?", shows: "Here is what the page shows for these:", rank: "rank", fee: "fee", matters: "What matters more to you, the city or the course?", mattersMost: "What matters most to you here, the rank, the city or the cost?",
-    college_compare: "One way to go on from here is to put two or three of these universities side by side.", shortlist: "The ones you like can go on your shortlist now, so they are easy to find again.",
-    cost_calculator: "With a few universities picked out, you could look at what studying there may cost in total.", scholarship_finder: "With a few universities picked out, you could look for scholarships next.",
-    visa_readiness: "With a few universities picked out, you could look at what the visa asks for.", tool: "One page you could open next is {label}." },
-  hi: { openIt: "हाँ, सर्च खोलिए", showFirst: "पहले कॉलेज दिखाइए", whichFirst: "इनमें से पहले क्या देखना है?", shows: "पेज पर इनके बारे में यह दिख रहा है:", rank: "रैंक", fee: "फीस", matters: "आपके लिए क्या ज़्यादा ज़रूरी है, शहर या कोर्स?", mattersMost: "यहाँ आपके लिए सबसे ज़रूरी क्या है, रैंक, शहर या खर्च?",
-    college_compare: "यहाँ से आगे दो-तीन यूनिवर्सिटी को साथ-साथ रखकर देखा जा सकता है।", shortlist: "जो यूनिवर्सिटी पसंद आएँ, उन्हें अब शॉर्टलिस्ट में रखा जा सकता है, ताकि बाद में आसानी से मिल जाएँ।",
-    cost_calculator: "कुछ यूनिवर्सिटी चुन लेने के बाद, वहाँ पढ़ने का कुल खर्च देखा जा सकता है।", scholarship_finder: "कुछ यूनिवर्सिटी चुन लेने के बाद, आगे स्कॉलरशिप देखी जा सकती है।",
-    visa_readiness: "कुछ यूनिवर्सिटी चुन लेने के बाद, वीज़ा के लिए क्या चाहिए यह देखा जा सकता है।", tool: "आगे {label} पेज खोलकर देखा जा सकता है।" },
-  "hi-Latn": { openIt: "Haan, search kholiye", showFirst: "Pehle colleges dikhaiye", whichFirst: "Inmein se pehle kya dekhna hai?", shows: "Page par inke baare mein yeh dikh raha hai:", rank: "rank", fee: "fees", matters: "Aapke liye kya zyada zaroori hai, sheher ya course?", mattersMost: "Yahan aapke liye sabse zaroori kya hai, rank, sheher ya kharch?",
-    college_compare: "Yahan se aage do-teen university ko saath-saath rakhkar dekha ja sakta hai.", shortlist: "Jo university pasand aayein, unhe ab shortlist mein rakha ja sakta hai, taaki baad mein aasani se mil jaayein.",
-    cost_calculator: "Kuch university chun lene ke baad, wahan padhne ka kul kharch dekha ja sakta hai.", scholarship_finder: "Kuch university chun lene ke baad, aage scholarship dekhi ja sakti hai.",
-    visa_readiness: "Kuch university chun lene ke baad, visa ke liye kya chahiye yeh dekha ja sakta hai.", tool: "Aage {label} page kholkar dekha ja sakta hai." },
-};
-/** The short answers to `mattersMost`; the press asks the page that one thing. Hindi and Hinglish not human-vetted yet. */
-const MATTERS_CHIPS: Readonly<Record<ReplyLang, readonly { label: string; ask: string }[]>> = {
-  en: [{ label: "The rank", ask: "Which of these has the best rank?" }, { label: "The city", ask: "Which cities are these in?" }, { label: "The cost", ask: "Which of these is the cheapest?" }],
-  hi: [{ label: "रैंक", ask: "इनमें से सबसे अच्छी रैंक किसकी है?" }, { label: "शहर", ask: "ये किन शहरों में हैं?" }, { label: "खर्च", ask: "इनमें से सबसे सस्ती कौन सी है?" }],
-  "hi-Latn": [{ label: "Rank", ask: "Inmein se sabse achhi rank kiski hai?" }, { label: "Sheher", ask: "Yeh kin sheharon mein hain?" }, { label: "Kharch", ask: "Inmein se sabse sasti kaun si hai?" }],
-};
 /** What follows a search, in order. The step the chat named in the turns it can see is not named again. */
 const NEXT_STEPS = ["college_compare", "shortlist", "cost_calculator", "scholarship_finder", "visa_readiness"] as const;
 const stepShown = (id: (typeof NEXT_STEPS)[number], seen: readonly SeenTurn[]): boolean => seen.some((x) => Object.values(MOVE_WORDS).some((w) => x.a.includes(w[id])));
@@ -6656,13 +6558,7 @@ function decisionOf(ran: DecideRun | undefined, text: string, input: StudentTurn
   return onPage && text.length <= 160 && PAGE_POINT_RE.test(text) && PAGE_FACT_RE.test(text) && !LOW_WORDS_RE.test(text) && countriesInLocalized(text).length === 0 && !namesProgramme(text) ? { ...NO_DECISION, move: "summarise_page" } : undefined;
 }
 /** Moves that do something the student asked for: they win over a list of what is remembered. */
-const ABOUT_ACTING_MOVES: ReadonlySet<string> = new Set(["open_page", "summarise_page", "help_conclude", "save_to_pathlynks", "switch_site"]);
-/** Shown when "remember that ..." held no detail that can be kept. NOT human-vetted in Hindi and Hinglish yet, like the lines in lang.ts. */
-const NO_DETAIL_BY_LANG: Readonly<Record<ReplyLang, string>> = {
-  en: "I could not find a detail to keep in that message. Tell me one thing about yourself, such as your target country, subject or budget, and I will ask you to confirm it.",
-  "hi-Latn": "Is message mein mujhe yaad rakhne layak koi detail nahi mili. Apne baare mein ek baat likhiye, jaise target country, subject ya budget, save karne se pehle aapse poocha jayega.",
-  hi: "इस संदेश में मुझे याद रखने लायक कोई जानकारी नहीं मिली। अपने बारे में एक बात लिखिए, जैसे लक्ष्य देश, विषय या बजट, सेव करने से पहले आपसे पूछा जाएगा।",
-};
+const ABOUT_ACTING_MOVES: ReadonlySet<string> = new Set(["open_page", "summarise_page", "help_conclude", "save_to_pathlynks", "add_to_shortlist", "switch_site"]);
 /**
  * A web answer that says it knows nothing about the student: false on a turn that has their facts. Only a sentence of the assistant about itself and the
  * student's own details counts, so "you can't see your result until the 30th" or "without access to your documents" is ordinary advice.
@@ -6690,21 +6586,70 @@ const isChipPress = (text: string, chip: "openIt" | "showFirst"): boolean => Obj
 const isOpenPress = (text: string): boolean => isChipPress(text, "openIt") || isChipPress(text, "showFirst");
 /** Such a chip says what it does, so its press opens the search however the model read a few words. */
 const pressedMove = (d: DecideOutput, text: string): DecideOutput => (isOpenPress(text) ? { ...d, move: "open_page", refersTo: "last_answer", readers: [], searchText: d.move === "open_page" ? d.searchText : null } : d);
-/** The words around a save to PathLynks. The Hindi and Hinglish lines are NOT human-vetted yet, like the fixed lines beside the page in lang.ts. */
-const SAVE_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"title" | "field" | "button" | "add" | "which" | "choose" | "type" | "noList" | "there", string>>>> = {
-  en: { title: "Add this university to your PathLynks list", field: "University", button: "Add", add: "Add {name} to PathLynks",
-    which: "Which university should be added to your PathLynks list?", choose: "Choose one below or type its full name.", type: "Type its full name.",
-    noList: "No university from your Vidysea shortlist can be seen here right now.", there: "A university is added to your PathLynks list on PathLynks itself. Once you are there, ask in this chat to add it." },
-  hi: { title: "इस यूनिवर्सिटी को अपनी PathLynks लिस्ट में जोड़ें", field: "यूनिवर्सिटी", button: "जोड़ें", add: "{name} को PathLynks में जोड़ें",
-    which: "आपकी PathLynks लिस्ट में कौन सी यूनिवर्सिटी जोड़नी है?", choose: "नीचे से एक चुनिए या उसका पूरा नाम लिखिए।", type: "उसका पूरा नाम लिखिए।",
-    noList: "आपकी Vidysea शॉर्टलिस्ट की कोई यूनिवर्सिटी अभी यहाँ नहीं दिख रही है।", there: "यूनिवर्सिटी आपकी PathLynks लिस्ट में PathLynks पर ही जोड़ी जाती है। वहाँ पहुँचकर इसी चैट में उसे जोड़ने के लिए कहिए।" },
-  "hi-Latn": { title: "Is university ko apni PathLynks list mein jodein", field: "University", button: "Jodein", add: "{name} ko PathLynks mein jodein",
-    which: "Kaun si university aapki PathLynks list mein jodni hai?", choose: "Neeche se ek chuniye ya uska poora naam likhiye.", type: "Uska poora naam likhiye.",
-    noList: "Aapki Vidysea shortlist ki koi university abhi yahan nahi dikh rahi hai.", there: "University aapki PathLynks list mein PathLynks par hi jodi jaati hai. Wahan pahunchkar isi chat mein use jodne ke liye kahiye." },
-};
 /** What the widget's landing choice on PathLynks sends. */
 const SAVE_SHORTLIST_ASK = "Add my Vidysea shortlist here";
-const SAVE_ASK_RE = /\b(?:add|save|put|jod\w*|daal\w*|dal)\b|जोड़|सेव|डाल/iu;
+const SAVE_ASK_RE = /\b(?:add|save|put|include|jod\w*|daal\w*|dal|rakh\w*|shortlist\s+kar\w*)\b|जोड़|सेव|डाल|शामिल|रख/iu;
+/** PathLynks named in a text, and PathLynks named as the place to add to ("to my PathLynks list", "PathLynks mein"), not only as where something was seen. */
+const PATHLYNKS_NAMED_RE = /path ?l[yi]nks?|पाथ ?लिंक/iu;
+const PL_NAME = String.raw`(?:path ?l[yi]nks?|पाथ ?लिंक्?स?)`;
+const TO_PATHLYNKS_RE = new RegExp([
+  String.raw`\b(?:to|into)\s+(?:my\s+|the\s+)?${PL_NAME}`, String.raw`${PL_NAME}\s+(?:(?:ki|wali)\s+)?(?:short)?list`,
+  // 23 Dec (review): "… to my shortlist on PathLynks", "save it on PathLynks"; not "the one I saw on PathLynks".
+  String.raw`(?<!\b(?:saw|seen|see|found|find|liked?|loved?|noticed|viewed|visited|looked|checked|read|came|got|shown|showed|listed|was|were|is|are)\b[^.?!,]{0,40})\b(?:in|on)\s+(?:my\s+)?${PL_NAME}(?:\s+(?:too|also|please|pls|account|(?:short)?list))*[\s?.!]*$`,
+  // "PathLynks par add karo", "PathLynks पर जोड़ो"; not "PathLynks par dekha …" or "jo PathLynks mein hai".
+  String.raw`${PL_NAME}\s+(?:mein|me|main|par|pe|में|पर)(?![\p{L}\p{M}])(?!(?:\s+(?!add|save|jod|daal|dal|rakh|जोड़|डाल|सेव|रख)[^\s.?!,]+){0,2}\s+(?:dekh|dikh|mil[aie]|hai|tha|thi|pasand|likh|देख|दिख|मिल|है|हैं|था|थी|पसंद))`,
+].join("|").normalize("NFC"), "iu");
+const toPathlynks = (text: string): boolean => TO_PATHLYNKS_RE.test(text.normalize("NFC"));
+/** 23 Dec: is this add meant for Vidysea's own shortlist? PathLynks is the place only when the student says so, or answers a turn that was about it. */
+function ownShortlistMeant(d: DecideOutput, t: MoveTurn): boolean {
+  if (d.move === "add_to_shortlist") return !toPathlynks(t.typed);
+  const last = t.seen.at(-1);
+  return !PATHLYNKS_NAMED_RE.test(t.typed) && !(d.refersTo !== "none" && last !== undefined && PATHLYNKS_NAMED_RE.test(`${last.q} ${last.a}`));
+}
+/** A plain "add … to my shortlist" on Vidysea is that, whatever the decide call read in it, or when it did not answer. What it points back to stays as it was read. */
+function plainAdd(d: DecideOutput | undefined, partner: string | undefined, text: string): DecideOutput | undefined {
+  if (platformOfPartner(partner) !== "vidysea" || shortlistChangeAsk(text) !== "add" || toPathlynks(text) || d?.intent === "distress_support" || d?.move === "add_to_shortlist" || d?.move === "save_to_pathlynks") return d;
+  return { ...NO_DECISION, intent: "navigate_steps", move: "add_to_shortlist", ...(d ? { lang: d.lang, refersTo: d.refersTo } : {}) };
+}
+/** Hinglish words of an ask for a page or a list ("passport kidhar upload karein", "document vault kholo") that the language rules are too careful to count. */
+const HL_ASK_RE = /\b(?:kahan|kahaan|kaha|kidhar|khol(?:o|iye|na)|khol\s+(?:do|dijiye)|kar(?:o|u|un|oon|e|ein|na|ni|ne|iye)|kar\s+do|mera|meri|apna|apni|apne|mujhe|hoga|hogi|honge|hai|hain|mein|daal(?:o|na)|daal\s+do|jod(?:o|na)|jod\s+do)\b/iu;
+/** The language of a fixed reply: the turn's own; a short ask that the language rules took for English follows its script and those words. */
+const askLang = (lang: ReplyLang | undefined, text: string): ReplyLang => (lang !== undefined && lang !== "en" ? lang : /\p{Script=Devanagari}/u.test(text) ? "hi" : HL_ASK_RE.test(text) ? "hi-Latn" : "en");
+/** The same with the decide call's reading beside it. */
+const wordsLang = (d: DecideOutput, t: MoveTurn): ReplyLang => { const lang = askLang(t.lang, t.typed); return lang === "en" && d.lang === "hinglish" ? "hi-Latn" : lang; };
+/** "The cheaper one", "that one", "in dono ko": such words point at something said before. */
+const POINTS_BACK_RE = /(?<![\p{L}\p{M}])(?:ones?|it|this|that|these|those|them|both|all|first|second|third|last|other|w[ao]l[aie]|ye|yeh|wo|woh|dono|teeno|sab|isko|usko|inko|unko|यह|ये|वह|वो|इस|उस|इन|उन|इसको|उसको|इनको|उनको|दोनों|तीनों|सब|वाला|वाली|वाले)(?![\p{L}\p{M}])/iu;
+/** What to look for: the student's own words between "add" and "to my shortlist", and the decide call's short form of them. The short form counts only when every name in
+ *  it stands in what the student wrote or the chat said (a text in Devanagari cannot hold the Latin names, so there it must name something itself): a name out of the
+ *  model's memory is never looked up. With neither, the universities the decide call took from the text. */
+function shortlistNames(d: DecideOutput, t: MoveTurn): string[] {
+  const own = tidyWords((shortlistItem(t.input.text) ?? "").replace(/(?<![\p{L}\p{M}])(?:ka|ki|ke|ko|mein|wala|wali|का|की|के|को|में|वाला|वाली)(?![\p{L}\p{M}])/giu, " "));
+  const short = tidyWords(d.searchText ?? "");
+  const said = [...ownWords(t), ...t.seen.map((x) => x.a), ...(t.input.page?.rows ?? []).map((r) => r.name)].join(" ");
+  const known = short !== "" && (shortlistNamesIn(short, said) || (/\p{Script=Devanagari}/u.test(t.input.text) && namesAPick(own || t.input.text)));
+  // Words that point back name nothing by themselves; a programme or a university beside them still does.
+  const names = [...(known ? [short] : []), ...(d.refersTo === "none" || !POINTS_BACK_RE.test(own) || namesProgramme(own) ? [own] : [])].filter((x, i, all) => x !== "" && namesAPick(x) && all.indexOf(x) === i);
+  return names.length > 0 ? names : d.picks.map(tidyWords).filter((x) => namesAPick(x) && shortlistNamesIn(x, said)).slice(0, 1);
+}
+/** The rows of the student's own Vidysea shortlist in this turn's signed facts ("programme (at: university, decision: …)"). A cut row is left out. No ids: they are only compared. */
+function ownShortlist(facts: readonly { key: string; source: string; value: string }[]): ShortlistPick[] {
+  const own = facts.filter((f) => f.source === "vidysea" && f.key === "shortlist");
+  return (own.length === 1 ? own[0]!.value : "").split(/;\s+/u).flatMap((row) => {
+    const m = row.endsWith("...") ? null : /^(.+?)\s\(at:\s*(.+?)(?:,\s*(?:decision|fit):\s.*)?\)$/u.exec(row.trim());
+    return m ? [{ programme: m[1]!, university: m[2]!, programmeId: "", universityId: "" }] : [];
+  });
+}
+/** What papers are needed, or what is missing: a question about documents, not an ask for the place they go to. */
+const PAPERS_QUESTION_RE = /(?<![\p{L}\p{M}])(?:(?:which|what|kaun\p{L}*|kya)\s+(?:[\p{L}\p{M}]+\s+){0,2}?(?:documents?|docs|papers?|certificates?)|need(?:ed)?(?!\s+to(?!\p{L}))|requir\p{L}*|missing|tell\s+me(?!\s+where)|delete|erase|chahiye|lagte|lagenge|zaroori|चाहिए|लगते|लगेंगे|ज़रूरी|जरूरी)(?![\p{L}\p{M}])/iu;
+const PAPER_PLACE_RE = /(?<![\p{L}\p{M}])(?:upload\p{L}*|submit\p{L}*|attach\p{L}*|scan\p{L}*|store|keep|kept|put|send|page|section|site|vault|where|place|kahan|kahaan|kaha|kidhar|chadh\p{L}*|daal\p{L}*|अपलोड|जमा|कहाँ|कहां|किधर|पेज|साइट)(?![\p{L}\p{M}])/iu;
+/** 23 Dec: the decide call read the turn as an ask for a page: where papers go (Document Vault), or an order to open a page that it then called off-topic. A question about
+ *  documents, a wish to go to a country and an ask to export or erase data are none (review): they keep their own answer. */
+function asksForPage(d: DecideOutput, text: string): boolean {
+  if (d.page === null || d.move !== "answer" || d.readers.length > 0 || (d.intent !== "off_topic" && DECIDE_BLOCKED_INTENTS.has(d.intent))) return false;
+  const order = openOrder(text), abroad = countriesInLocalized(text).length > 0;
+  if (order === "open" || isUploadAsk(text) || (order === "go" && !abroad && (d.intent === "navigate_steps" || d.intent === "off_topic"))) return true;
+  return d.page === "documents" && d.intent === "navigate_steps" && !PAPERS_QUESTION_RE.test(text) && (!abroad || PAPER_PLACE_RE.test(text));
+}
 /** The student's Vidysea shortlist as it reached this site: the one fact with that key and source, and only when it holds no link, address or control character. */
 function linkedShortlist(facts: readonly { key: string; source: string; value: string }[]): string | undefined {
   const own = facts.filter((f) => f.source === "vidysea" && f.key === "Vidysea shortlisted programmes");
@@ -6759,23 +6704,10 @@ function pressedSave(text: string, listed: readonly string[]): { picks: string[]
   }
   return undefined;
 }
-/** A PathLynks guest: the search opens on Vidysea's public site, where this chat does not go. The second line is left out when the host turned sign-in
- *  invitations off. The Hindi and Hinglish lines are NOT human-vetted yet, like the fixed lines beside the page in lang.ts. */
-const PUBLIC_SEARCH_BY_LANG: Readonly<Record<ReplyLang, readonly [string, string]>> = {
-  en: ["You can open Vidysea's public search for \"{q}\" from the card below. This chat does not move there with you.", "Sign in first if you want this chat to go along."],
-  hi: ["नीचे के कार्ड से \"{q}\" के लिए Vidysea की सार्वजनिक सर्च खोली जा सकती है। यह चैट वहाँ साथ नहीं जाती।", "चैट को साथ रखना हो तो पहले साइन इन कीजिए।"],
-  "hi-Latn": ["Neeche ke card se \"{q}\" ke liye Vidysea ki public search kholi ja sakti hai. Yeh chat wahan saath nahi jaati.", "Chat ko saath rakhna ho to pehle sign in kijiye."],
-};
 /** A second check on the AI's switch_site pick, never the reason to pick it: a word of going or a site, a name of one of the two sites, and a word of saving. */
 const GOING_WORDS = /\b(?:back|return|send|redirect|head|navigate|go(?:ing)?|take|bring|switch|move|open|visit|leave|exit|site|website|platform|portal|[wv]ap[ai]s|laut\w*|chal\w*|jaa?na|jaa?o|jaa?u|jaa?ye|le ?jaa?\w*|khol\w*|bhej\w*|ja[iy]+e|bahar)\b|वापस|वापिस|लौट|चल|जाना|जाओ|जाऊ|ले जा|खोल|भेज|जाइ|साइट|बाहर/iu;
 const SITE_NAMES = /path ?lynks|vidysea|पाथ ?लिंक|विद[िी]सी|विद्यासी/iu;
 const SAVING_WORDS = /\b(?:save|add|daal\w*|jod\w*)\b|सेव|जोड़|डाल/iu;
-/** The words around a change of site. The Hindi and Hinglish lines are NOT human-vetted yet. */
-const SWITCH_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"here" | "guest", string>>>> = {
-  en: { here: "You are on {site} now.", guest: "You can open {site} from the card below. This chat does not move there with you." },
-  hi: { here: "अभी आप {site} पर हैं।", guest: "नीचे के कार्ड से {site} खोला जा सकता है। यह चैट वहाँ साथ नहीं जाती।" },
-  "hi-Latn": { here: "Aap abhi {site} par hain.", guest: "Neeche ke card se {site} khola ja sakta hai. Yeh chat wahan saath nahi jaati." },
-};
 /** An Indian college ask is PathLynks' own subject: it is never handed to the abroad search. */
 const INDIA_COLLEGE_RE = /\b(?:iits?|nits?|iiits?|aiims|jee|neet|cuet|josaa|gate exam)\b|आईआईटी|एनआईटी|नीट/iu;
 
@@ -7490,7 +7422,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           /\b(?:write|writing|draft|drafting|check|checking|review|reviewing|improve|edit|correct|proofread)\b[^?.!]{0,30}?\b(?:sops?|statement\s+of\s+purpose)\b/i.test(asked.text);
         const signInTool = sopDraft
           ? signInToolReply(await readNavCatalogue(), "SOP checker")
-          : isSignInToolAsk(asked.text) && !hasOwnNumbers(input.text) ? signInToolReply(await readNavCatalogue(), asked.text) : undefined;
+          : isSignInToolAsk(asked.text) && !isUploadAsk(asked.text) && !(deps.siteSearch && plainAdd(undefined, input.publicPartner, input.text)) && !hasOwnNumbers(input.text) ? signInToolReply(await readNavCatalogue(), asked.text) : undefined;
         if (signInTool) {
           await count("sign_in_required");
           return { ...langState, result: { response: emptyResponse(input, "sign_in_required", signInTool), selectedTool: "navigate_steps", claimSourceKinds: [] } };
@@ -7538,8 +7470,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (toOpen) {
             gateLog("no_judge", "answer");
             await count("answered");
-            const shown = renderToolLocation(toOpen, langState.replyLang ?? "en", false, platformOfPartner(input.publicPartner));
+            const shown = renderToolLocation(toOpen, askLang(langState.replyLang, input.text), false, platformOfPartner(input.publicPartner));
             return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && toOpen.widgetMounted !== false ? { openPage: toOpen } : {}) } };
+          }
+          // 23 Dec: "add … to my shortlist" from a guest: the sign-in line and the search, no model call.
+          const guestAdd = floor.spans.every((x) => x.tag === "NAME") ? plainAdd(undefined, input.publicPartner, input.text) : undefined;
+          const addReply = guestAdd && await shortlistReply(guestAdd, { input, typed: s.typedText ?? input.text, lang: langState.replyLang, seen: [] });
+          if (addReply) {
+            gateLog("no_judge", "sign_in");
+            await count("sign_in_required");
+            return { ...langState, ...addReply };
           }
           if (isSavedDataAsk(input.text)) {
             gateLog("no_judge", "sign_in");
@@ -7552,7 +7492,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             if (located) {
               gateLog("no_judge", "answer");
               await count("answered");
-              const shown = renderToolLocation(located, langState.replyLang ?? "en", false, platformOfPartner(input.publicPartner));
+              const shown = renderToolLocation(located, askLang(langState.replyLang, input.text), false, platformOfPartner(input.publicPartner));
               return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
             }
           }
@@ -7607,7 +7547,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             if (!out || (only && out.move !== only)) return undefined;
             langState.decided = true;
             pointsBack = out.refersTo !== "none" || out.move === "next_step"; // "what now?" goes on with the talk, whatever it was read to point at
-            if (out.move === "answer") return undefined;
+            if (out.move === "answer" && !asksForPage(out, said)) return undefined;
             // Nothing made here is released, and no further model is asked, before the safety screen has answered.
             const held = screen ?? (screenCfg?.anonymous === "no_source" ? noSourceScreen(ownMasked) : undefined);
             const safety = await held;
@@ -7994,14 +7934,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         }
         const located = plan?.kind === "open" ? plan.page : toolLocation(input.text, input.auth.tenantId);
         if (located) {
-          const shown = renderToolLocation(located, langState.replyLang ?? "en", true, platformOfPartner(input.auth.tenantId));
+          const lang = askLang(langState.replyLang, input.text);
+          const vault = located.id === "documents" ? vaultSwitch(input, lang) : undefined;
+          if (vault) return { ...langState, result: vault };
+          const shown = renderToolLocation(located, lang, true, platformOfPartner(input.auth.tenantId));
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
         }
         if (plan?.kind === "read") {
           // 22 Dec (side by side): "add … to my PathLynks" is a save, not a read of the PathLynks profile. The model says which one it is.
           const ran = SAVE_ASK_RE.test(input.text) ? await signedDecision : undefined;
-          const saved = ran?.status === "ok" && ran.out.move === "save_to_pathlynks"
-            ? await applyMove(ran.out, { input, typed: s.typedText ?? input.text, lang: langState.replyLang, seen: seenTurns }) : undefined;
+          const toSave = plainAdd(ran?.status === "ok" ? ran.out : undefined, input.auth.tenantId, input.text);
+          const saved = toSave?.move === "save_to_pathlynks" || toSave?.move === "add_to_shortlist"
+            ? await applyMove(toSave, { input, typed: s.typedText ?? input.text, lang: langState.replyLang, seen: seenTurns }) : undefined;
           if (saved) {
             understand?.markApplied();
             return { ...langState, decided: true as const, ...saved };
@@ -8017,7 +7961,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const typed = s.typedText ?? input.text;
         // 22 Dec (side by side): the decided move, after every fixed answer above. Its valid answer also ends the word-list searches below.
         const ran = await signedDecision;
-        const out = decisionOf(ran, input.text, input);
+        const read = decisionOf(ran, input.text, input);
+        const out = read && plainAdd(read, input.auth.tenantId, input.text);
         if (out) {
           langState.decided = true;
           pointsBack = (out.refersTo !== "none" || out.move === "next_step") && out.readers.length === 0;
@@ -9028,6 +8973,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const { steps, routes } = navigateSteps(catalogue, input.text);
     // 3 Dec (T-SI-4): an ask to change the shortlist gets the honest line first. "Remove" gets the page only: the steps describe adding.
     const change = shortlistChangeAsk(input.text);
+    // 23 Dec: with the site's search at hand the programme itself is found and shown with its Shortlist button.
+    const add = plainAdd(undefined, input.auth.tenantId, input.text);
+    const found = add && await shortlistReply(add, { input, typed: lang.typed ?? input.text, lang: lang.reply, seen: memoryTurns(input) });
+    if (found) return found.result;
     // G2 (15 Dec, live): an add ask that names a programme and one country, on a partner with the site search on, opens that search (the finish
     // node adds the action from the same closed-list words) and points to the cards' Shortlist button. The chat itself still changes nothing.
     if (change === "add" && platformOfPartner(input.auth.tenantId) === "vidysea" && (deps.siteSearchTenants ?? []).includes(input.auth.tenantId)
@@ -9375,8 +9324,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    */
   async function applyMove(d: DecideOutput, t: MoveTurn): Promise<Moved | undefined> {
     const site = platformOfPartner(t.input.mode === "anonymous" ? t.input.publicPartner : t.input.auth.tenantId);
-    if (!site || d.move === "answer" || distressAsk(t.typed) || distressAsk(t.input.text) || isOutOfScopeQuestion(t.typed) || (DECIDE_BLOCKED_INTENTS.has(d.intent) && !(d.move === "switch_site" && d.intent === "off_topic"))) return undefined;
-    if (d.readers.length > 0 && d.move !== "save_to_pathlynks" && d.move !== "switch_site") return undefined; // the student's own records have their own readers
+    if (!site || distressAsk(t.typed) || distressAsk(t.input.text) || isOutOfScopeQuestion(t.typed)) return undefined;
+    if (asksForPage(d, t.input.text)) return pagePlace(d, t);
+    if (d.move === "answer" || (DECIDE_BLOCKED_INTENTS.has(d.intent) && !(d.move === "switch_site" && d.intent === "off_topic"))) return undefined;
+    if (d.readers.length > 0 && d.move !== "save_to_pathlynks" && d.move !== "add_to_shortlist" && d.move !== "switch_site") return undefined; // the student's own records have their own readers
     switch (d.move) {
       case "open_page": {
         // The press of the "open the search" chip means the search the student asked for before it.
@@ -9410,8 +9361,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         return alternativesReply(d, t);
       case "next_step":
         return nextStepReply(d, t);
-      case "save_to_pathlynks":
-        return saveReply(d, t);
+      case "add_to_shortlist":
+      case "save_to_pathlynks": // 23 Dec: on Vidysea "my shortlist" is Vidysea's own, unless PathLynks is named as the place
+        return site === "vidysea" && ownShortlistMeant(d, t) ? shortlistReply(d, t) : saveReply(d, t);
       case "switch_site":
         return switchReply(d, t);
       default:
@@ -9532,7 +9484,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   /** Save a university to the student's PathLynks list. Nothing is saved here: the card has a tick box and a button, and names only a university the student wrote or
    *  shortlisted on Vidysea. Without one it asks which, with the names of that shortlist. On Vidysea it is the switch to PathLynks, where the list is. */
   function saveReply(d: DecideOutput, t: MoveTurn): Moved | undefined {
-    const { input, lang } = t;
+    const { input } = t;
+    const lang = wordsLang(d, t); // "… को PathLynks पर जोड़ो" is too short for the word check
     const words = SAVE_WORDS[lang];
     if (input.mode === "anonymous") {
       if (input.invite === false) return undefined;
@@ -9554,6 +9507,105 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const nextChips = [...new Set([...near, ...listed])].filter((n) => n.length <= 60).slice(0, 3).map((n) => ({ label: n, ask: words.add.replace("{name}", () => n) }));
     const noList = nextChips.length === 0 && exploreWords(input.text) === exploreWords(SAVE_SHORTLIST_ASK) ? `${words.noList} ` : "";
     return { result: movedReply(input, `${noList}${words.which} ${nextChips.length > 0 ? words.choose : words.type}`, nextChips.length > 0 ? { nextChips } : {}) };
+  }
+  /** 23 Dec: "add <programme / university> to my shortlist" on Vidysea. The site's own search finds the programme; up to three that fit come as cards whose Shortlist button the
+   *  student presses (the widget saves it with their own session, and reads the list back). Nothing is saved here and no name comes from the model. A guest is asked to
+   *  sign in and keeps the search. Undefined = the path the turn had (no search on this site, or an unverified session). */
+  async function shortlistReply(d: DecideOutput, t: MoveTurn): Promise<Moved | undefined> {
+    const { input } = t;
+    const guest = input.mode === "anonymous";
+    const partner = guest ? input.publicPartner : input.auth.tenantId;
+    const site = deps.siteSearch;
+    if (!site || partner === undefined || !(deps.siteSearchTenants ?? []).includes(partner) || stressSignal(t.typed) || refusesChange(input.text) || (guest ? input.invite === false : deps.blockPortalJourney)) return undefined;
+    const lang = wordsLang(d, t);
+    const words = SHORTLIST_WORDS[lang];
+    const names = shortlistNames(d, t);
+    // "McGill ka MBA": the guest name rule takes the university for a person; such a text gives the search only the words the closed lists know.
+    const known = guest && maskGuestIdentifiers(t.typed).spans.length > 0;
+    const safe = names.find((n) => searchWordsAreSafe(n, input) && (!known || onlyKnownSearchWords(n)));
+    const context = names.join(" ");
+    const searchFor = (q: string | undefined, about: string): SiteSearch | undefined => buildSiteSearch({ ...(q === undefined ? {} : { words: q }), context: about, countries: [...new Set(countriesInLocalized(about))].slice(0, 3) });
+    const search = names.length === 0 ? undefined : searchFor(safe, context);
+    const page = search && toolCardsUi([], lang, guest, search);
+    if (guest) {
+      if (!page) return undefined;
+      const result = movedReply(input, words.guest, { selectedTool: "navigate_steps", cardUi: page });
+      return { result: { ...result, response: { ...result.response, signInSuggested: true } } };
+    }
+    if (!search || !page) return { result: movedReply(input, words.which) };
+    // Several programmes in one ask are matched one by one; one programme as a whole.
+    const look = (rows: readonly ShortlistPick[]): SeveralPicks => {
+      const read = names.map((n) => ({ several: matchSeveral(n, rows), one: matchShortlist(n, rows) }));
+      const many = (x: SeveralPicks | undefined): boolean => x !== undefined && (x.found.length > 1 || x.sure);
+      const hit = read.find((x) => many(x.several) || x.one.length > 0) ?? read.find((x) => x.several);
+      return hit?.several && (many(hit.several) || hit.one.length === 0) ? hit.several : { found: hit?.one ?? [], missed: [], more: false, sure: false };
+    };
+    const called = (r: ShortlistPick): string => `${r.programme} (${r.university})`;
+    const same = (a: ShortlistPick, b: ShortlistPick): boolean => exploreWords(called(a)) === exploreWords(called(b));
+    const listed = ownShortlist(input.memory?.facts ?? []);
+    const ask = async (q: SiteSearch): Promise<ShortlistPick[] | undefined> => (turnRemainingMs() - TURN_BUDGET_MARGIN_MS >= SITE_SEARCH_TIMEOUT_MS
+      ? timedStage("site_search", async () => shortlistRows(await site.search(q))).catch(() => undefined) : undefined);
+    let rows = await ask(search);
+    let seen = look(rows ?? []);
+    // One search for several names may hold only some of them: each one that is missing gets a search of its own before the chat says that it is not there.
+    const unread = new Set<string>();
+    if (rows !== undefined && seen.missed.length > 0) {
+      const extra = await Promise.all(seen.missed.map(async (q, i) => {
+        const own = i < 3 && searchWordsAreSafe(q, input) ? searchFor(q, q) : undefined;
+        const got = own && await ask(own);
+        if (!got) unread.add(exploreWords(q));
+        return got ?? [];
+      }));
+      const first = rows;
+      rows = [...first, ...extra.flat().filter((x, i, all) => all.findIndex((y) => y.programmeId === x.programmeId) === i && !first.some((y) => y.programmeId === x.programmeId))];
+      seen = look(rows);
+    }
+    if (rows === undefined) seen = look(listed);
+    const fits = seen.found.length > 0 ? seen.found : look(listed).found;
+    const lost = seen.missed.map((q) => ({ q, own: matchShortlist(q, listed)[0] }));
+    const there = [...fits.filter((f) => listed.some((l) => same(f, l))), ...lost.flatMap((x) => x.own ?? [])].filter((x, i, all) => all.findIndex((y) => same(x, y)) === i);
+    const open = fits.filter((f) => !there.includes(f));
+    const missed = lost.filter((x) => x.own === undefined).map((x) => x.q);
+    const quoted = (q: string): string => (searchWordsAreSafe(q, input) ? `"${q}"` : words.it);
+    const gone = missed.map((q) => (rows === undefined || unread.has(exploreWords(q)) ? words.unread : words.missed).replace("{q}", () => quoted(q)));
+    const dup = there.map((r) => words.dup.replace("{name}", () => called(r)));
+    if (open.length === 0) {
+      if (there.length > 0) {
+        const list = catalogTool("shortlist"), card = list && toolCardsUi([list], lang, false);
+        return { result: movedReply(input, [...dup, ...gone].join("\n"), { selectedTool: "navigate_steps", ...(card ? { cardUi: card } : {}) }) };
+      }
+      const none = words.none.replace("{q}", () => (safe === undefined ? words.it : `"${safe}"`));
+      return { result: movedReply(input, rows === undefined || unread.size > 0 ? words.down : none, { selectedTool: "navigate_steps", cardUi: page }) };
+    }
+    const [first, ...more] = open.map((r) => ({
+      title: words.title, tickBox: words.tick,
+      fields: [{ label: words.programme, value: r.programme }, { label: words.university, value: r.university }, ...(r.city ?? r.country ? [{ label: words.place, value: [r.city, r.country].filter(Boolean).join(", ") }] : [])],
+      button: { label: words.button, action: { type: "act" as const, id: "shortlist.add" as const, inputs: { programme_id: r.programmeId, university_id: r.universityId, programme_name: r.programme, university_name: r.university } } },
+    }));
+    const next = missed.length === 1 && searchWordsAreSafe(missed[0]!, input) ? searchFor(missed[0], missed[0]!) ?? search : search;
+    const card = confirmCardUi(first!, more, more.length > 0 || gone.length > 0 ? { label: words.search, purpose: next.label, url: next.url, open: words.open } : undefined);
+    if (!card) return { result: movedReply(input, words.down, { selectedTool: "navigate_steps", cardUi: page }) };
+    const said = open.length === 1 ? words.one.replace("{name}", () => called(open[0]!)) : words.many;
+    return { result: movedReply(input, [dup.join("\n"), said, [...gone, ...(seen.more ? [words.rest] : [])].join("\n")].filter((x) => x !== "").join("\n\n"), { selectedTool: "navigate_steps", cardUi: card }) };
+  }
+  /** Document Vault is Vidysea's: a signed-in PathLynks student gets the switch, with the line that says where papers go. The switch has no documents target of its own. */
+  function vaultSwitch(input: StudentTurnInput, lang: ReplyLang): StudentTurnResult | undefined {
+    if (input.mode === "anonymous" || deps.blockPortalJourney || platformOfPartner(input.auth.tenantId) !== "pathlynks") return undefined;
+    return movedReply(input, VAULT_ON_VIDYSEA[lang], { selectedTool: "navigate_steps", journeyAction: { ui: portalSwitch("vy_dashboard", lang).ui } });
+  }
+  /** The page the decide call named, as the word rules name it: its place, and the page itself opens for a signed-in student on their own site. */
+  function pagePlace(d: DecideOutput, t: MoveTurn): Moved | undefined {
+    const { input } = t;
+    const signedIn = input.mode !== "anonymous";
+    const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
+    const lang = wordsLang(d, t);
+    const page = d.page === "documents" ? catalogTool("documents") : toolsForSite([d.page ?? ""], partner)[0];
+    if (!page) return undefined;
+    const vault = page.id === "documents" ? vaultSwitch(input, lang) : undefined;
+    if (vault) return { result: vault };
+    const shown = renderToolLocation(page, lang, signedIn, platformOfPartner(partner));
+    const result = movedReply(input, shown.message, { selectedTool: "navigate_steps", openPage: page });
+    return { result: { ...result, response: { ...result.response, sources: shown.sources } } };
   }
   /** Model text about the open page, checked: only what the page shows (`fitsPage`, before and after the output guards), in the reply language, no pick made for the
    *  student and one question at most. The model's separate question back is added when it passes the same rules. Undefined = use the fixed text. */

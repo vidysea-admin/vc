@@ -259,6 +259,11 @@ test("TF-1: 'best universities in Canada' gives label, purpose, 3-6 numbered con
   assert.doesNotMatch(out.steps.join("\n"), /https?:|www\.|\/\//);
 });
 
+test("23 Dec: 'how do I upload my transcript / marksheet / passport / SOP' gets the Document Vault steps, and a question about papers does not", () => {
+  for (const ask of ["how do I upload my transcript", "how can I upload my marksheet", "how to upload my passport", "how do I upload my SOP"]) assert.deepEqual(navigateSteps(VIDYSEA_CATALOGUE, ask).routes, [`${HUB}?section=documents`], ask);
+  for (const ask of ["is my transcript enough for Canada", "how long is a passport valid", "how do I write my SOP"]) assert.ok(!navigateSteps(VIDYSEA_CATALOGUE, ask).routes.includes(`${HUB}?section=documents`), ask);
+});
+
 test("TF-1: the country is echoed only from the closed list and only when its /country page is in the catalogue", () => {
   const withCountry = navigateSteps(VIDYSEA_CATALOGUE, "best universities in Canada").steps.join("\n");
   assert.match(withCountry, /best universities in Canada/);

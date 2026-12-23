@@ -119,7 +119,7 @@ const V_PLACE = String.raw`(?:${V_SLOT}){0,2}${V_BUDGET}`;
 const V_ON = String.raw`(?:\s+(?:on|in|at|to)\s+(?:the\s+)?(?:vidysea|portal|platform|site|website|vault))?`;
 const V_UNI = String.raw`(?:universit(?:y|ies)|colleges?)`;
 const V_PROG = String.raw`(?:universit(?:y|ies)|colleges?|courses?|programmes?|programs?)`;
-const V_DOCS = String.raw`(?:documents?|docs|certificates|transcripts|marksheets?)`;
+const V_DOCS = String.raw`(?:documents?|docs|certificates?|transcripts?|mark\s?sheets?|passport|sop|lor)`;
 const V_DEV = String.raw`[ऀ-ॿ]`;
 const V_DEV_END = String.raw`[\s?.!।]*$`;
 const anyOf = (...parts: string[]): RegExp => new RegExp(parts.map((p) => `(?:${p})`).join("|"), "i");
@@ -127,14 +127,21 @@ const anyOf = (...parts: string[]): RegExp => new RegExp(parts.map((p) => `(?:${
 // followed by a space, so a long input fails after six steps. Hinglish: "isko meri shortlist mein add karo", "shortlist me X daal do", "X ko shortlist se hatao".
 // Review (3 Dec): accented Latin letters (U+00C0-U+024F: "München", "Universität") and brackets / commas ("Univ. of Toronto (Canada),") are name
 // letters too. Written as \u escapes so the recipes keep their plain "i" flag.
-const V_ITEM_W = String.raw`[a-z0-9À-ɏ("“'][a-z0-9À-ɏ'.&(),"“”’-]*`;
-const V_ITEM = String.raw`(?:${V_ITEM_W}\s+){1,10}`;
-const V_ITEM0 = String.raw`(?:${V_ITEM_W}\s+){0,10}`;
+// 23 Dec: up to 18 words, so that two programmes with their universities fit; "&", ";" and "/" may stand between them.
+const V_ITEM_W = String.raw`[a-z0-9À-ɏ("“'&][a-z0-9À-ɏ'.&(),;/"“”’-]*`;
+const V_ITEM = String.raw`(?:${V_ITEM_W}\s+){1,18}`;
+const V_ITEM0 = String.raw`(?:${V_ITEM_W}\s+){0,18}`;
 const V_MY_LIST = String.raw`(?:(?:meri|apni|my)\s+)?shortlist`;
 const V_KARO = String.raw`(?:\s+(?:karo|kar\s+do|kardo|karna|do|dijiye|kijiye|dena))?`;
 const V_ADD_HI = String.raw`(?:add|daal|dal|jod|save|rakh)${V_KARO}`;
+const V_HI_LIST = String.raw`(?:(?:मेरी|अपनी)\s+)?(?:शॉर्टलिस्ट|शार्टलिस्ट|शॉर्ट\s+लिस्ट)`;
+const V_HI_ITEM = String.raw`(?:[ऀ-ॿa-z0-9À-ɏ&][ऀ-ॿa-z0-9À-ɏ'.&(),;/-]*\s+){1,18}?`;
+const V_HI_ADD = String.raw`(?:जोड़|डाल|ऐड\s+कर|एड\s+कर|शामिल\s+कर|सेव\s+कर|add\s+कर)(?:ो|ें|िए|िये|ना|\s+(?:दो|दें|दीजिए|दीजिये|लो))?`.normalize("NFC");
 const SHORTLIST_ADD_PARTS = [
-  String.raw`${V_LEAD}${V_CAN}(?:add|put|save)\s+${V_ITEM}(?:to|in|into|on)\s+(?:my|the)\s+shortlist${V_TAIL}`,
+  String.raw`${V_LEAD}${V_CAN}(?:add|put|save|include)\s+${V_ITEM}(?:to|in|into|on)\s+(?:my|the)\s+(?:vidysea\s+)?shortlist${V_TAIL}`,
+  // 23 Dec: "मेरी शॉर्टलिस्ट में … जोड़ दो" and "… को मेरी शॉर्टलिस्ट में जोड़ो". Not human-vetted.
+  String.raw`^\s*(?:कृपया\s+)?${V_HI_LIST}\s+में\s+${V_HI_ITEM}(?:को\s+)?${V_HI_ADD}${V_DEV_END}`,
+  String.raw`^\s*(?:कृपया\s+)?${V_HI_ITEM}(?:को\s+)?${V_HI_LIST}\s+में\s+${V_HI_ADD}${V_DEV_END}`,
   String.raw`${V_LEAD}${V_ITEM}${V_MY_LIST}\s+(?:mein|me|mai|main|par|pe)\s+${V_ADD_HI}${V_TAIL}`,
   String.raw`${V_LEAD}${V_MY_LIST}\s+(?:mein|me|mai|main|par|pe)\s+${V_ITEM0}${V_ADD_HI}${V_TAIL}`,
 ];
@@ -150,10 +157,14 @@ const SHORTLIST_HOWTO_PARTS = [
 ];
 const SHORTLIST_ADD_RE = anyOf(...SHORTLIST_ADD_PARTS);
 const SHORTLIST_REMOVE_RE = anyOf(...SHORTLIST_REMOVE_PARTS);
+/** 23 Dec (review): "mat add karo", "मत जोड़ो", "do not remove": a no right before the verb is no ask to change anything ("why not add …" is one). */
+const SHORTLIST_NOT_RE = new RegExp(String.raw`(?<![\p{L}\p{M}])(?<!\bwhy\s+)(?:do\s+not|don['’]?t|not|never|mat|na|nahi+n?|nai|nhi|मत|न|ना|नहीं|नही)\s+(?:add|put|save|include|daal|dal|jod|rakh|hata|nikal|remove|delete|drop|जोड़|डाल|ऐड|एड|शामिल|सेव|रख|हटा|निकाल)`.normalize("NFC"), "iu");
+export const refusesChange = (text: string): boolean => SHORTLIST_NOT_RE.test(text.slice(0, 500).normalize("NFKC"));
 /** Whether the text asks the chat to add to or remove from the shortlist (same match window and normalisation as the recipes). */
 export function shortlistChangeAsk(text: unknown): "add" | "remove" | undefined {
   if (typeof text !== "string") return undefined;
   const bounded = text.slice(0, 500).normalize("NFKC");
+  if (refusesChange(bounded)) return undefined;
   return SHORTLIST_ADD_RE.test(bounded) ? "add" : SHORTLIST_REMOVE_RE.test(bounded) ? "remove" : undefined;
 }
 // tool-first refresh (28 Nov 2026) fragments. Same rules: every pattern is anchored, repeated groups start with a literal word, free-word slots are capped.
@@ -2369,13 +2380,13 @@ export function createSiteSearchClient(opts: { fetch?: typeof fetch; timeoutMs?:
   return {
     async search(search: SiteSearch): Promise<unknown> {
       const p = new URL(search.url).searchParams;
-      const level = p.get("degree_level");
+      const level = p.get("degree_level"), countries = p.get("countries");
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? SITE_SEARCH_TIMEOUT_MS);
       try {
         const res = await doFetch(SITE_SEARCH_API, {
           method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, redirect: "error", credentials: "omit", signal: ctrl.signal,
-          body: JSON.stringify({ user_question: p.get("q"), cache_enabled: true, filters: { countries: [p.get("countries")], ...(level ? { degree_level: [level] } : {}) }, page: 1, scope: "worldwide" }),
+          body: JSON.stringify({ user_question: p.get("q"), cache_enabled: true, filters: { ...(countries ? { countries: countries.split("|") } : {}), ...(level ? { degree_level: [level] } : {}) }, page: 1, scope: "worldwide" }),
         });
         if (!res.ok) throw new Error("site search status " + res.status);
         if (Number(res.headers.get("content-length") ?? "0") > SITE_SEARCH_MAX_BYTES) throw new Error("site search response too large");
@@ -2410,6 +2421,278 @@ export function parseSiteSearch(body: unknown): SiteSearchResult | undefined {
   const total = data.total;
   if (rows.length === 0 || typeof total !== "number" || !Number.isSafeInteger(total) || total < rows.length) return undefined;
   return { total, rows };
+}
+// ---- 23 Dec (live, Vidysea dev): "add MSc Computer Science at University of Toronto to my shortlist" was sent to PathLynks. The programme is found with
+// the site's own search; its ids go into the card's Shortlist button and nowhere else (never to a model, never into the text). ----
+export interface ShortlistPick { readonly programme: string; readonly university: string; readonly programmeId: string; readonly universityId: string; readonly city?: string; readonly country?: string }
+/** Every programme of the search reply the site's Shortlist action can save, in page order. Undefined for a malformed reply. */
+export function shortlistRows(body: unknown): ShortlistPick[] | undefined {
+  const list = ((body as { data?: unknown } | null | undefined)?.data as { universities?: unknown } | null | undefined)?.universities;
+  if (!Array.isArray(list)) return undefined;
+  const id = (v: unknown): string | undefined => (typeof v === "string" && /^[a-f0-9]{24}$/.test(v) ? v : undefined);
+  const out: ShortlistPick[] = [];
+  for (const u of list.slice(0, 40) as { id?: unknown; name?: unknown; city?: unknown; country?: unknown; courses?: unknown }[]) {
+    const universityId = id(u?.id), university = cleanLibraryText(u?.name, 120);
+    if (!universityId || !university || !Array.isArray(u.courses)) continue;
+    const city = cleanLibraryText(u.city, 60), country = cleanLibraryText(u.country, 60);
+    for (const c of u.courses.slice(0, 20) as { course_id?: unknown; course_name?: unknown }[]) {
+      const programmeId = id(c?.course_id), programme = cleanLibraryText(c?.course_name, 120);
+      if (!programmeId || !programme || out.some((r) => r.programmeId === programmeId)) continue;
+      out.push({ programme, university, programmeId, universityId, ...(city ? { city } : {}), ...(country ? { country } : {}) });
+    }
+  }
+  return out;
+}
+const PICK_STOP = new Set(("a an the of in at for from to on and with my this that it its please pls add put save include shortlist programme programmes program programs course courses degree degrees university universities uni univ college colleges institute school " +
+  "ko ka ki ke wala wali wale mein me se par pe aur ye yeh yah wo woh isko ise usko is us apni apna meri mera one first second third last same honours hons " +
+  "good nice great best better any some something koi ek accha achha acha अच्छा अच्छी कोई एक यह ये वह वो इसे उसे इसको उसको इस उस का की के को में से पर और वाला वाली मेरा मेरी अपना अपनी कोर्स यूनिवर्सिटी विश्वविद्यालय कॉलेज " +
+  "शॉर्टलिस्ट शार्टलिस्ट लिस्ट सूची जोड़ जोड़ो जोड़ना डाल डालो डालना रख रखो सेव शामिल ऐड एड कर करो करें करना दो दें दीजिए दीजिये लो कृपया मुझे " +
+  // 23 Dec (review): words that only point ("add both", "in dono ko", "इन दोनों को") are never a name to look up.
+  "these those them they both all each every everything two three four five 1 2 3 4 5 1st 2nd 3rd 4th 5th fourth fifth other others ones another above below earlier previous top cheaper cheapest " +
+  "you i me suggested showed shown told listed gave mentioned recommended said offer offers offered " +
+  "dono donon teeno teenon charo charon sab sabhi sabko saare sare in un inko unko inhe inhen inhein unhe unhen unhein pehla pehle pehli doosra doosre doosri dusra dusre dusri teesra teesre teesri aakhri akhri upar neeche sasta sasti saste " +
+  "ये वे इन उन इनको उनको इन्हें उन्हें दोनों दोनो तीनों चारों सब सभी सबको सारे सारी पहला पहले पहली दूसरा दूसरे दूसरी तीसरा तीसरे तीसरी आखिरी आख़िरी ऊपर नीचे वाले सस्ता सस्ती सस्ते").normalize("NFC").split(" "));
+/** A degree by its short and its full name. own = the subject the name itself holds; `kind` = only the kind of study beside a subject ("BTech Computer Science" may be printed as a BSc). */
+interface Degree { readonly re: RegExp; readonly code: string; readonly level: StudyLevel; readonly own?: string; readonly kind?: true }
+const degree = (alts: string, code: string, level: StudyLevel, own?: string, kind?: true): Degree => ({ re: new RegExp(`${B}(?:${alts})${A}`, "giu"), code, level, ...(own ? { own } : {}), ...(kind ? { kind } : {}) });
+const DEGREES: readonly Degree[] = [
+  degree("masters? (?:of|in) business administration|mba|एमबीए", "mba", "Master", "business administration"),
+  degree("bachelors? (?:of|in) business administration|bba|बीबीए", "bba", "Bachelor", "business administration"),
+  degree("masters? of laws?|llm|एलएलएम", "llm", "Master", "law"),
+  degree("bachelors? of laws?|llb|एलएलबी", "llb", "Bachelor", "law"),
+  degree("bachelors? of medicine(?: and)?(?: bachelors? of)? surgery|mb ?bs|bm ?bs|mb ?ch ?b|एमबीबीएस", "mbbs", "Bachelor", "medicine"),
+  degree("bachelors? of dental surgery|bds", "bds", "Bachelor", "dentistry"),
+  degree("bachelors? of computer applications?|bca|बीसीए", "bca", "Bachelor", "computer applications"),
+  degree("masters? of computer applications?|mca|एमसीए", "mca", "Master", "computer applications"),
+  degree("bachelors? of commerce|b ?com|बीकॉम", "bcom", "Bachelor", "commerce"),
+  degree("masters? of commerce|m ?com|एमकॉम", "mcom", "Master", "commerce"),
+  degree("bachelors? of design|b ?des", "bdes", "Bachelor", "design"),
+  degree("masters? of design|m ?des", "mdes", "Master", "design"),
+  degree("bachelors? of architecture|b ?arch", "barch", "Bachelor", "architecture"),
+  degree("bachelors? of pharmacy|b ?pharm", "bpharm", "Bachelor", "pharmacy"),
+  degree("masters? of pharmacy|m ?pharm", "mpharm", "Master", "pharmacy"),
+  degree("bachelors? of (?:engineering|technology)|b ?tech|beng|बीटेक|बी टेक", "btech", "Bachelor", "engineering", true),
+  degree("masters? of (?:engineering|technology)|m ?tech|meng|एमटेक|एम टेक", "mtech", "Master", "engineering", true),
+  degree("masters? of science|m ?sc|msci|ms|एमएससी", "msc", "Master"),
+  degree("bachelors? of science|b ?sc|bs|बीएससी", "bsc", "Bachelor"),
+  degree("masters? of arts|ma", "ma", "Master"),
+  degree("bachelors? of arts|ba", "ba", "Bachelor"),
+  degree("masters? of research|mres", "mres", "Master"),
+  degree("masters? of philosophy|mphil", "mphil", "Master"),
+  degree("doctor(?:ate)? of philosophy|ph ?d|dphil|doctorate|doctoral|पीएचडी", "phd", "Doctorate"),
+  degree("bachelors?|undergraduate|undergrad|बैचलर|बैचलर्स|स्नातक", "", "Bachelor"),
+  degree("masters?|postgraduate|post graduate|मास्टर|मास्टर्स|परास्नातक", "", "Master"),
+];
+const pickText = (s: string): string => s.normalize("NFKD").replace(/[\u0300-\u036f]/gu, "").normalize("NFC").toLowerCase().replace(/&/gu, " and ").replace(/(?<=\p{L})\.(?=\s?\p{L})/gu, "")
+  .replace(/(?<=\p{L})['’](?=s(?!\p{L}))/gu, "").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+// 23 Dec (review): a course code that is also a small word is spelled out before the text is lower-cased. "IT" counts by its capitals or right beside a level word ("msc it",
+// "masters in it", never "the MSc it offers"); ME, SE and IS only by their capitals and beside a level word ("MSc ME", never "msc me", which is Hinglish for "in MSc").
+const SMALL_CODES: Readonly<Record<string, string>> = { IT: "information technology", ME: "mechanical engineering", SE: "software engineering", IS: "information systems" };
+const CODE_LEVEL = String.raw`(?:b\.?\s?tech|m\.?\s?tech|b\.?eng|m\.?eng|b\.?\s?sc|m\.?\s?sc|b\.?s|m\.?s|b\.?a|m\.?a|b\.e|m\.e|bachelor(?:['’]?s)?|master(?:['’]?s)?|ph\.?d|diploma|एमएससी|बीएससी|बीटेक|एमटेक|मास्टर्स?|बैचलर्स?)`;
+const CODE_AFTER_LEVEL = new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])(${CODE_LEVEL}\.?\s*(?:(?:in|of)\s+)?\(?)(it|me|se|is)(?![\p{L}\p{M}\p{N}])(?!\s+(?:offers?|has|have|had|is|was|gives?|shows?|lists?|runs?|teaches|provides?|says?|said)(?!\p{L}))`, "giu");
+const IT_BEFORE_LEVEL = /(?<![\p{L}\p{M}\p{N}])it(?=\s+(?:masters?|bachelors?|m\.?sc|b\.?sc|b\.?tech|m\.?tech)(?!\p{L}))/giu;
+const spellCodes = (s: string): string => s.normalize("NFC")
+  .replace(/(?<![\p{L}\p{M}\p{N}])(?:IT|I\.\s?T\.?|आई\s?टी)(?![\p{L}\p{M}\p{N}])/gu, " information technology ")
+  .replace(CODE_AFTER_LEVEL, (all: string, lead: string, code: string) => (/^it$/iu.test(code) || code === code.toUpperCase() ? `${lead} ${SMALL_CODES[code.toUpperCase()]!} ` : all))
+  .replace(IT_BEFORE_LEVEL, " information technology ");
+const pickWords = (s: string): string => pickText(spellCodes(s));
+/** The degrees and the level the words name, and the words left over: what a programme must hold to be the one meant. `plain` = the text after `pickWords`. */
+interface PickRead { readonly level?: StudyLevel; readonly degrees: readonly Degree[]; readonly words: readonly string[] }
+function readPlain(plain: string): PickRead {
+  let rest = plain;
+  const levels = new Set<StudyLevel>();
+  const degrees: Degree[] = [];
+  for (const d of DEGREES) {
+    const next = rest.replace(d.re, " ");
+    if (next === rest) continue;
+    rest = next;
+    levels.add(d.level);
+    if (d.code !== "") degrees.push(d);
+  }
+  return { ...(levels.size === 1 ? { level: [...levels][0]! } : {}), degrees, words: [...new Set(rest.split(/\s+/u).filter((w) => w !== "" && !PICK_STOP.has(w)))] };
+}
+const readPick = (text: string): PickRead => readPlain(pickWords(text));
+/** A degree that says what is studied ("MBA", "LLM"); "MSc" and "BTech" alone do not. */
+const saysSubject = (d: Degree): boolean => d.own !== undefined && d.kind === undefined;
+/** Does the text name a programme or a university at all? "add it to my shortlist" and "add both" do not. */
+export const namesAPick = (text: string): boolean => { const p = readPick(text); return p.words.length > 0 || p.degrees.some(saysSubject); };
+const initials = (name: string): string => pickText(name).split(" ").filter((w) => !/^(?:of|the|and|for|in|at)$/u.test(w)).map((w) => w[0] ?? "").join("");
+const sameWord = (a: string, b: string): boolean => a === b || a === `${b}s` || b === `${a}s` || (a.length >= 5 && b.length >= 5 && (a.startsWith(b) || b.startsWith(a)));
+const isIn = (w: string, words: readonly string[]): boolean => words.some((h) => sameWord(h, w));
+/** Is this degree said: by its own name, short or full, or by its subject in words ("business administration masters")? */
+const degreeSaid = (d: Degree, codes: readonly Degree[], words: readonly string[]): boolean => codes.some((x) => x.code === d.code) || (d.own ?? "-").split(" ").every((w) => isIn(w, words));
+/** Every name in `text` stands in `said` too (joining words and plain kinds of study aside). */
+export function shortlistNamesIn(text: string, said: string): boolean {
+  const have = pickWords(said).split(" "), codes = readPick(said).degrees, asked = readPick(text);
+  return asked.words.every((w) => isIn(w, have)) && asked.degrees.filter(saysSubject).every((d) => degreeSaid(d, codes, have));
+}
+const PLACE_PART = /^(?:united|states|kingdom|america|arab|emirates|new|zealand|south|korea)$/u;
+/** One row that fits. whole = everything the programme's name says was said; full = and its university was written in full. */
+interface PickFit { readonly row: ShortlistPick; readonly whole: boolean; readonly full: boolean }
+function pickFits(text: string, rows: readonly ShortlistPick[]): PickFit[] {
+  const plain = ` ${pickWords(text)} `;
+  const said = readPlain(plain);
+  if (said.words.length === 0 && !said.degrees.some(saysSubject)) return [];
+  const places = countriesInLocalized(text);
+  const isLand = new Map(said.words.map((w) => { const c = countriesInLocalized(w); return [w, c.length > 0 && c.every((x) => places.includes(x))]; }));
+  return rows.flatMap((row): PickFit[] => {
+    const own = readPick(row.programme);
+    if (said.level !== undefined && own.level !== undefined && said.level !== own.level) return [];
+    const country = row.country === undefined ? [] : countriesInLocalized(row.country);
+    if (places.length > 0 && country.length > 0 && !places.some((p) => country.includes(p))) return [];
+    const uni = ` ${pickText(row.university)} `;
+    // "University of York" is not "York University".
+    const of = / university of (\S+)/u.exec(plain)?.[1];
+    if (of !== undefined && of !== "the" && !uni.includes(` of ${of} `) && !uni.includes(` of the ${of} `)) return [];
+    // The words of a university written in full are its name and no subject: "University of Law" asks for no law programme.
+    const named = plain.includes(uni);
+    const words = named ? readPlain(plain.replace(uni, " ")).words : said.words;
+    const near = [...pickText(`${row.city ?? ""} ${row.country ?? ""}`).split(" "), ...(named ? [] : uni.trim().split(" "))];
+    const programme = [...pickWords(row.programme).split(" "), ...own.degrees.flatMap((d) => (d.own ?? "").split(" "))];
+    const short = initials(own.words.join(" "));
+    const brief = (w: string): boolean => w.length >= 2 && w.length <= 6;
+    const inPlace = (w: string): boolean => isIn(w, near) || (/^uof\p{L}/u.test(w) && uni.includes(` university of ${w.slice(3)}`)) || (brief(w) && initials(row.university).startsWith(w))
+      || isLand.get(w) === true || (places.length > 0 && PLACE_PART.test(w));
+    const inProgramme = (w: string): boolean => isIn(w, programme) || (brief(w) && (short.startsWith(w) || short === /^(?:ms|bs|ma|ba|me)(\p{L}{2,3})$/u.exec(w)?.[1]));
+    if (!words.every((w) => inPlace(w) || inProgramme(w))) return [];
+    // A degree is that degree and no other: an "MSc Business Analytics" is no MBA. A row that prints no degree may be it when it holds the subject.
+    const printed = own.degrees.map((d) => d.code);
+    if (!said.degrees.filter(saysSubject).every((d) => printed.includes(d.code) || (printed.length === 0 && d.own!.split(" ").every((w) => isIn(w, programme))))) return [];
+    // Without a subject the kind of study is all that was said: "MA at Leeds" is no MSc there, and "MEng at Leeds" needs engineering.
+    if (said.degrees.length > 0 && !said.degrees.some(saysSubject) && words.every(inPlace) &&
+      !said.degrees.some((d) => printed.includes(d.code) || (d.kind ? isIn("engineering", programme) : printed.length === 0))) return [];
+    // A row printed as a bare degree ("LLM") is said by that degree only, never by saying nothing.
+    const degreesSaid = own.degrees.filter((d) => d.own !== undefined).every((d) => degreeSaid(d, said.degrees, words));
+    const whole = degreesSaid && (own.words.length > 0 ? own.words.every((w) => isIn(w, words)) || (short.length >= 2 && words.includes(short)) : own.degrees.some((d) => d.own !== undefined));
+    return [{ row, whole, full: whole && named }];
+  });
+}
+/**
+ * The programmes of the site's reply that fit what the student named, at most three: every word they wrote stands in the row (or is its short name, "TU Munich", "UCL"),
+ * the degree, the level and the country agree. A row they named in full wins over the others. Nothing fits = empty; the caller says so and never shows a near miss as theirs.
+ */
+export function matchShortlist(text: string, rows: readonly ShortlistPick[]): ShortlistPick[] {
+  const fits = pickFits(text, rows), full = fits.filter((f) => f.full);
+  return (full.length > 0 ? full : fits).slice(0, 3).map((f) => f.row);
+}
+// ---- 23 Dec (review): "add both", "MSc Informatics and MSc Data Science at TUM", "University of Toronto and INSEAD": each one is looked for on its own. ----
+const PICK_CUT = /\s*[,;\n|]+\s*(?:(?:and|or|aur|ya|और|या)\s+)?|\s+(?:and|or|plus|aur|ya|और|या|तथा|एवं|&|\+)\s+/giu;
+/** "University of Science and Technology" is one name. */
+const JOINED_NAME = /(?<!\p{L})of\s+(\p{L}+)\s+(?:and|&)\s+(\p{L}+)(?!\p{L})/giu;
+const JOINED_WORD = /^(?:sciences?|arts?|technology|technologies|engineering|economics|political|business|management|law|medicine|health|humanities|letters|commerce|design|agriculture|mechanical|life)$/iu;
+const PLACE_NOUN = /(?<!\p{L})(?:universit\p{L}*|colleges?|institut\p{L}*|school|academy|polytechnic)(?!\p{L})|यूनिवर्सिटी|विश्वविद्यालय|कॉलेज/iu;
+/** The words of a printed name as they may stand in a text: "&" for "and", any spaces and points between them. */
+const nameRe = (name: string): RegExp => new RegExp(`(?<!\\p{L})${pickText(name).split(" ").map((w) => (w === "and" ? "(?:and|&)" : w)).join("[^\\p{L}\\p{N}]+")}(?!\\p{L})`, "giu");
+export interface SeveralPicks { found: ShortlistPick[]; missed: string[]; /** Some that were found are not among the three shown. */ more: boolean; /** Each one is written with its own degree or level ("MSc … and MSc …"). */ sure: boolean }
+/**
+ * Several programmes (or universities) in one ask, each matched on its own, or undefined when the text names one. A programme without a place of its own takes the next one in
+ * the text, else the one before. Only a row named whole stands for one of them, unless every one of them has a row that fits. missed = the ones without a row, as the student
+ * wrote them, each with its place, so that each can be searched and named.
+ */
+export function matchSeveral(text: string, rows: readonly ShortlistPick[]): SeveralPicks | undefined {
+  const t = text.normalize("NFC").replace(/\s+/gu, " ").trim();
+  if (t === "" || t.length > 300) return undefined;
+  const unis = [...new Set(rows.map((r) => r.university))].sort((a, b) => b.length - a.length);
+  // An "and" or a comma inside a name of the site's reply, of a known field or of a university is no cut.
+  const kept: [number, number][] = [];
+  const keep = (m: RegExpMatchArray): void => { kept.push([m.index!, m.index! + m[0].length]); };
+  for (const m of t.matchAll(JOINED_NAME)) if (JOINED_WORD.test(m[1]!) && JOINED_WORD.test(m[2]!)) keep(m);
+  for (const [re] of FIELD_WORDS) for (const m of t.matchAll(new RegExp(re.source, "giu"))) keep(m);
+  for (const name of [...unis, ...new Set(rows.map((r) => r.programme))]) {
+    if (!/[,;|&]|\b(?:and|or)\b/iu.test(name)) continue;
+    const bare = DEGREES.reduce((x, d) => x.replace(d.re, " "), pickText(name)).trim().split(/\s+/u);
+    while (bare.length > 0 && PICK_STOP.has(bare[0]!)) bare.shift();
+    if (bare.length > 1) for (const m of t.matchAll(nameRe(bare.join(" ")))) keep(m);
+  }
+  const parts: string[] = [];
+  let from = 0;
+  for (const m of t.matchAll(PICK_CUT)) {
+    if (kept.some(([a, b]) => m.index >= a && m.index + m[0].length <= b)) continue;
+    parts.push(t.slice(from, m.index));
+    from = m.index + m[0].length;
+  }
+  parts.push(t.slice(from));
+  const programmeWords = new Set(rows.flatMap((r) => pickWords(r.programme).split(" ")));
+  const cityWords = new Set(rows.flatMap((r) => pickText(`${r.city ?? ""} ${r.country ?? ""}`).split(" ")));
+  const uniWords = new Set(unis.flatMap((u) => pickText(u).split(" ")));
+  const uniShort = new Set(unis.map(initials).filter((x) => x.length >= 2));
+  /** Of one part: the place it names, whether that is a university, and the programme words beside it. */
+  const read = (part: string): { text: string; place?: string; uni: boolean; programme: string } | undefined => {
+    const bare = (s: string): string => s.replace(/^[\s,;.]+|(?:\s+(?:at|from|in|of|ka|ki|ke|का|की|के))?[\s,;.]*$/giu, "").trim();
+    const full = unis.find((u) => ` ${pickText(part)} `.includes(` ${pickText(u)} `));
+    if (full) {
+      const left = part.replace(nameRe(full), " ").replace(/\s+/gu, " ");
+      return { text: part, place: full, uni: true, programme: bare(left === part ? pickText(part).replace(pickText(full), " ") : left) };
+    }
+    const tail = /(?:^|\s)(?:at|from)\s+(.+)$/iu.exec(part);
+    if (tail) return { text: part, place: tail[1]!, uni: true, programme: bare(part.slice(0, tail.index)) };
+    const noun = /(?:^|\s)((?:universit\p{L}*|college|institute|school)\s+of\s+.+)$/iu.exec(part) ?? /(?:^|\s)(\S+\s+(?:universit\p{L}*|college|institute|school))$/iu.exec(part);
+    if (noun) return { text: part, place: noun[1]!, uni: true, programme: bare(part.slice(0, noun.index)) };
+    if (PLACE_NOUN.test(part)) return undefined; // a university that cannot be told from the programme
+    const tokens = part.split(" "), key = tokens.map(pickText);
+    const at = (w: string): boolean => w !== "" && !PICK_STOP.has(w) && !programmeWords.has(w) && (cityWords.has(w) || uniWords.has(w) || uniShort.has(w) || PLACE_PART.test(w) || countriesInLocalized(w).length > 0);
+    const place = tokens.filter((_, i) => at(key[i]!)).join(" ").replace(/[\s,;.]+$/u, "");
+    if (place === "") return { text: part, uni: false, programme: bare(part) };
+    return { text: part, place, uni: key.some((w) => at(w) && (uniWords.has(w) || uniShort.has(w)) && !cityWords.has(w)), programme: bare(tokens.filter((_, i) => !at(key[i]!)).join(" ")) };
+  };
+  const all = parts.map((p) => p.trim()).filter((p) => p !== "").map(read);
+  if (all.some((p) => p === undefined)) return undefined;
+  const list = all as NonNullable<ReturnType<typeof read>>[];
+  const studies = (p: { programme: string }): boolean => { const x = readPick(p.programme); return x.words.length > 0 || x.degrees.length > 0 || x.level !== undefined; };
+  const asked = list.filter(studies), places = list.filter((p) => !studies(p) && p.place !== undefined);
+  let items: string[] = [];
+  if (asked.length >= 2) {
+    items = asked.map((p) => {
+      if (p.place !== undefined) return p.text;
+      const i = list.indexOf(p), place = (list.slice(i + 1).find((x) => x.place !== undefined) ?? list.slice(0, i).reverse().find((x) => x.place !== undefined))?.place;
+      return place === undefined ? p.text : `${p.text}, ${place}`;
+    });
+  } else {
+    const own = asked[0], others = places.filter((p) => p.uni).map((p) => p.place!);
+    items = own ? [...(own.uni ? [own.text] : []), ...others.map((x) => `${own.programme}, ${x}`)] : others;
+  }
+  if (new Set(items.map(pickText)).size < 2) return severalInARow(t, rows);
+  const fits = items.map((item) => pickFits(item, rows));
+  const loose = asked.length === 0 || fits.every((f) => f.length > 0);
+  const each = fits.map((f) => { const full = f.filter((x) => x.full), whole = f.filter((x) => x.whole); return (full.length > 0 ? full : whole.length > 0 ? whole : loose ? f : []).map((x) => x.row); });
+  const found: ShortlistPick[] = [];
+  for (let k = 0; k < 3; k += 1) for (const f of each) if (found.length < 3 && f[k] && !found.includes(f[k]!)) found.push(f[k]!);
+  return { found, missed: items.filter((_, i) => each[i]!.length === 0), more: each.some((f) => f.length > 0 && !f.some((r) => found.includes(r))),
+    sure: asked.length >= 2 && asked.every((p) => { const x = readPick(p.programme); return x.level !== undefined || x.degrees.length > 0; }) };
+}
+/** Names that follow each other with nothing between them ("Informatics Data Science Technical University of Munich"): only when the programmes of one university use up every word. */
+function severalInARow(t: string, rows: readonly ShortlistPick[]): SeveralPicks | undefined {
+  const inOrder = (plain: string): string[] => {
+    let s = plain;
+    for (const d of DEGREES) s = s.replace(d.re, saysSubject(d) ? ` ${d.code}_ ` : " ");
+    return s.split(/\s+/u).filter((w, i, all) => w !== "" && !PICK_STOP.has(w) && w !== all[i - 1]);
+  };
+  const plain = ` ${pickWords(t)} `;
+  for (const uni of new Set(rows.map((r) => r.university))) {
+    const at = [` ${pickText(uni)} `, ` ${initials(uni)} `].find((n) => n.length > 3 && plain.includes(n));
+    if (at === undefined) continue;
+    const words = inOrder(plain.replace(at, " "));
+    const names = rows.filter((r) => r.university === uni).map((row) => ({ row, words: inOrder(pickWords(row.programme)) })).filter((x) => x.words.length > 0).sort((a, b) => b.words.length - a.words.length);
+    const found: ShortlistPick[] = [];
+    let i = 0;
+    for (let hit: (typeof names)[number] | undefined = names[0]; hit && i < words.length; i += hit?.words.length ?? 0) {
+      hit = names.find((x) => x.words.every((w, k) => words[i + k] === w));
+      if (hit) found.push(hit.row);
+    }
+    if (i >= words.length && new Set(found).size >= 2) return { found: [...new Set(found)].slice(0, 3), missed: [], more: new Set(found).size > 3, sure: false };
+  }
+  return undefined;
+}
+/** What an add ask names: the words between "add" and "to my shortlist", in any of the three languages. Undefined when the text is no such ask. */
+export function shortlistItem(text: string): string | undefined {
+  if (shortlistChangeAsk(text) !== "add") return undefined;
+  const list = String.raw`(?:(?:to|in|into|on)\s+)?(?:(?:my|the|meri|apni|मेरी|अपनी)\s+)?(?:vidysea\s+)?(?:shortlist|शॉर्टलिस्ट|शार्टलिस्ट|शॉर्ट\s+लिस्ट)(?:\s+(?:mein|me|mai|main|par|pe|में))?`;
+  const act = String.raw`(?:add|put|save|include|(?:daal|dal|jod|rakh)(?:o|na|ne|do|iye|iyega)?|(?:जोड़|डाल|ऐड|एड|शामिल|सेव)\S*)(?![\p{L}\p{M}])(?:\s+(?:karo|kar|kardo|karna|do|dijiye|kijiye|dena|कर\S*|दो|दें|दीजिए|दीजिये|लो))*`.normalize("NFC");
+  const typed = text.slice(0, 500).normalize("NFC").replace(/\s+/gu, " ").trim().replace(/[?.!।]+$/u, "");
+  const t = /\p{Lu}/u.test(typed) && !/\p{Ll}|\p{Lo}/u.test(typed) ? typed.toLowerCase() : typed; // in a text all in capitals "IT" is no course code by its capitals
+  const rest = t.replace(new RegExp(`(?<![\\p{L}\\p{M}])${list}(?![\\p{L}\\p{M}])`, "iu"), " ").replace(new RegExp(`(?<![\\p{L}\\p{M}])${act}`, "iu"), " ")
+    .replace(/^\s*(?:(?:hi|hello|hey|ok|okay|please|pls|plz|kindly|can|could|will|would|you|कृपया)[,\s]+)*/iu, "").replace(/(?:[,\s]+(?:please|pls|plz|ko|को|for me))+\s*$/iu, "");
+  return rest.replace(/\s+/gu, " ").trim();
 }
 /** VY-G-097: the site answered and lists nothing (total 0, no rows), as opposed to a failed or malformed reply. */
 export function isEmptySiteSearch(body: unknown): boolean {

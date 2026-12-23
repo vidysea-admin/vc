@@ -584,3 +584,345 @@ test("switch site: the plain 'back to' words need no model, on both sites", () =
   }
   assert.equal(portalJourney(vy, "take me back to PathLynks and delete my list"), undefined);
 });
+
+// ---------------------------------------------------------------------------
+// 23 Dec (live on Vidysea dev, signed in): "add MSc Computer Science at University of Toronto to my shortlist" was told to switch to PathLynks. On Vidysea the
+// shortlist is Vidysea's own: the site's search finds the programme, the card's Shortlist button is pressed by the student, and nothing is saved before that.
+// ---------------------------------------------------------------------------
+const hex = (n: number) => String(n).padStart(24, "a");
+const course = (n: number, course_name: string) => ({ course_id: hex(n), course_name, course_slug: `c-${n}` });
+const FOUND = { data: { total: 40, universities: [
+  { id: hex(1), name: "University of Toronto", city: "Toronto", country: "Canada", slug: "u-1", courses: [course(11, "Master of Science in Computer Science"), course(12, "Bachelor of Science in Computer Science"), course(13, "Master of Science in Applied Computing")] },
+  { id: hex(2), name: "Technical University of Munich", city: "Munich", country: "Germany", courses: [course(21, "Master of Science in Informatics"), course(22, "Master of Science in Data Science")] },
+  { id: hex(3), name: "McGill University", city: "Montreal", country: "Canada", courses: [course(31, "Master of Science in Computer Science"), course(32, "Master of Business Administration (MBA)")] },
+  { id: hex(4), name: "York University", city: "Toronto", country: "Canada", courses: [course(41, "Master of Science in Computer Science")] },
+  { id: hex(5), name: "University of Alberta", city: "Edmonton", country: "Canada", courses: [course(51, "Master of Science in Computer Science")] },
+] } };
+const ADD = "add MSc Computer Science at University of Toronto to my shortlist";
+const adding = (searchText: string | null, over: Partial<DecideOutput> = {}) => dec({ intent: "navigate_steps", move: "add_to_shortlist" as DecideOutput["move"], searchText, ...over });
+/** Vidysea with its search: what was asked of it, and its answer. */
+const vySite = (body: unknown = FOUND) => {
+  const asked: string[] = [];
+  return { asked, deps: { siteSearchTenants: [vy], siteSearch: { search: async (s: { url: string }) => { asked.push(decodeURIComponent(s.url)); if (body instanceof Error) throw body; return body; } } } as unknown as Partial<StudentGraphDeps> };
+};
+const mine = (value: string) => ({ memory: { revision: "r", messages: [], facts: [{ key: "shortlist", source: "vidysea", value }] } });
+const picksIn = (ui: unknown) => (cards(ui) as Confirm[]).filter((c) => c.component === "ConfirmCard");
+const actOf = (c: Confirm | undefined) => c?.button?.action as { type: string; id: string; inputs: Record<string, string> } | undefined;
+const searchCard = (ui: unknown) => cards(ui).find((c) => c.component === "ToolCard" && (c.open?.href ?? "").includes("/search?q="));
+const SAYS_ADDED = /(?:has been|have been|was|is now|successfully) (?:added|saved|shortlisted)|I(?:'ve| have)? added|jod diya|add kar diya|जोड़ दिया/i;
+
+test("shortlist: 'add <programme> at <university>' on Vidysea shows that programme with its Shortlist button, in three languages, whatever the model read", async () => {
+  for (const [text, decided] of [
+    [ADD, adding("MSc Computer Science University of Toronto", { picks: ["University of Toronto"] })],
+    [ADD, saving(["University of Toronto"])], // the live defect: read as a save to PathLynks
+    [ADD, dec()], [ADD, dec({ intent: "off_topic" })], [ADD, undefined],
+    ["please save MS in Computer Science, University of Toronto to my Vidysea shortlist", adding("MS in Computer Science University of Toronto")],
+    ["put computer science masters of University of Toronto on my list", adding("computer science masters University of Toronto")],
+    ["University of Toronto ka MSc Computer Science meri shortlist mein add karo", adding("MSc Computer Science University of Toronto", { lang: "hinglish" })],
+    ["University of Toronto ka MSc Computer Science meri shortlist mein add karo", undefined],
+    ["मेरी शॉर्टलिस्ट में यूनिवर्सिटी ऑफ टोरंटो का एमएससी कंप्यूटर साइंस जोड़ दो", adding("MSc Computer Science University of Toronto", { lang: "hi" })],
+    ["University of Toronto का MSc Computer Science मेरी शॉर्टलिस्ट में जोड़ो", dec({ lang: "hi" })],
+    ["add the MSc Computer Science at University of Toronto I saw in PathLynks to my shortlist", adding("MSc Computer Science University of Toronto")],
+  ] as const) {
+    const site = vySite();
+    const out = await student(text, { ...site.deps, ...(decided ? deciding(decided) : {}) }, {}, vy);
+    const label = `${text} (${decided?.move ?? "no decision"})`;
+    const picked = picksIn(out.response.ui);
+    assert.equal(picked.length, 1, `${label}: ${out.response.message}`);
+    assert.deepEqual(actOf(picked[0]), { type: "act", id: "shortlist.add", inputs: { programme_id: hex(11), university_id: hex(1), programme_name: "Master of Science in Computer Science", university_name: "University of Toronto" } }, label);
+    assert.ok(picked[0]!.tickBox, label);
+    assert.ok(picked[0]!.fields?.some((f) => f.value === "University of Toronto"), label);
+    assert.equal(out.response.hostAction, undefined, label);
+    assert.doesNotMatch(JSON.stringify(out.response.ui), /vc_switch/, label);
+    assert.doesNotMatch(out.response.message ?? "", /PathLynks/, label);
+    assert.doesNotMatch(out.response.message ?? "", SAYS_ADDED, label);
+    assert.doesNotMatch(out.response.message ?? "", /a{10}/, label);
+    assert.equal(/\p{Script=Devanagari}/u.test(out.response.message ?? ""), /\p{Script=Devanagari}/u.test(text), label);
+    assert.equal(site.asked.length, 1, label);
+    assert.ok(TurnResponseSchema.safeParse(out.response).success, label);
+  }
+});
+
+test("shortlist: several programmes fit: three at most, each with its own tick and press; the level and the university stay the student's", async () => {
+  const site = vySite();
+  const many = await student("add MSc Computer Science in Canada to my shortlist", { ...site.deps, ...deciding(adding("MSc Computer Science in Canada", { countries: ["Canada"] })) }, {}, vy);
+  assert.deepEqual(picksIn(many.response.ui).map((c) => actOf(c)?.inputs["programme_id"]), [hex(11), hex(31), hex(41)]);
+  assert.ok(picksIn(many.response.ui).every((c) => c.tickBox));
+  assert.ok(searchCard(many.response.ui), "the whole search is one press away");
+  assert.ok(TurnResponseSchema.safeParse(many.response).success);
+  const uni = await student("add University of Toronto to my shortlist", { ...vySite().deps, ...deciding(adding("University of Toronto")) }, {}, vy);
+  assert.deepEqual(picksIn(uni.response.ui).map((c) => actOf(c)?.inputs["university_name"]), ["University of Toronto", "University of Toronto", "University of Toronto"]);
+  // The decide call gave no search words: the university the student named is still looked up.
+  const picked = await student("save University of Toronto please", { ...vySite().deps, ...deciding(saving(["University of Toronto"])) }, {}, vy);
+  assert.deepEqual(picksIn(picked.response.ui).map((c) => actOf(c)?.inputs["university_id"]), [hex(1), hex(1), hex(1)]);
+  for (const [text, want] of [["add BSc Computer Science at University of Toronto to my shortlist", [hex(12)]], ["add data science at TU Munich to my shortlist", [hex(22)]], ["add MBA at McGill to my shortlist", [hex(32)]]] as const) {
+    const out = await student(text, { ...vySite().deps, ...deciding(adding(text.replace(/^add | to my shortlist$/g, ""))) }, {}, vy);
+    assert.deepEqual(picksIn(out.response.ui).map((c) => actOf(c)?.inputs["programme_id"]), want, text);
+  }
+});
+
+test("shortlist: no match, no answer of the search and no name each say so; the search is offered and nothing is invented", async () => {
+  const asks = "add MSc Marine Biology at University of Toronto to my shortlist", decided = deciding(adding("MSc Marine Biology University of Toronto"));
+  const none = await student(asks, { ...vySite().deps, ...decided }, {}, vy);
+  assert.equal(picksIn(none.response.ui).length, 0);
+  assert.match(none.response.message ?? "", /could not find/i);
+  assert.ok(searchCard(none.response.ui));
+  for (const body of [new Error("down"), {}, null, "x"]) {
+    const down = await student(asks, { ...vySite(body).deps, ...decided }, {}, vy);
+    assert.equal(picksIn(down.response.ui).length, 0);
+    assert.match(down.response.message ?? "", /did not answer/i);
+    assert.match(down.response.message ?? "", /nothing (?:has been|was) added/i);
+    assert.ok(searchCard(down.response.ui));
+  }
+  for (const [text, over] of [["add it to my shortlist", adding(null, { refersTo: "last_answer" })], ["add a good one to my shortlist", adding("MSc Data Science Technical University of Munich")], ["isko meri shortlist mein add karo", adding(null, { lang: "hinglish" })],
+    ["इसे मेरी शॉर्टलिस्ट में जोड़ दो", adding("MSc Data Science Technical University of Munich", { lang: "hi" })]] as const) {
+    const site = vySite();
+    const out = await student(text, { ...site.deps, ...deciding(over) }, {}, vy);
+    assert.equal(picksIn(out.response.ui).length, 0, text);
+    assert.match(out.response.message ?? "", /which programme|kaun sa programme|कौन सा कोर्स/i, text);
+    assert.deepEqual(site.asked, [], text);
+  }
+  // "Add the second one": the name stands in the chat's own last reply.
+  const back = await student("add the second one to my shortlist", { ...vySite().deps, ...deciding(adding("Data Science Technical University of Munich", { refersTo: "last_answer" })) },
+    { memory: { revision: "r", facts: [], messages: [{ role: "user", text: "masters in Germany" }, { role: "assistant", text: "1. Informatics at Technical University of Munich. 2. Data Science at Technical University of Munich." }] } }, vy);
+  assert.deepEqual(picksIn(back.response.ui).map((c) => actOf(c)?.inputs["programme_id"]), [hex(22)]);
+});
+
+test("shortlist: a programme that is on the list already is said so, with no button to add it again", async () => {
+  const list = "Master of Science in Computer Science (at: University of Toronto, decision: interested, fit: reach); MBA (at: McGill University)";
+  for (const [text, decided, said] of [[ADD, adding("MSc Computer Science University of Toronto"), /already on your Vidysea shortlist/i], ["University of Toronto ka MSc Computer Science meri shortlist mein add karo", undefined, /pehle se/i],
+    ["University of Toronto का MSc Computer Science मेरी शॉर्टलिस्ट में जोड़ो", dec({ lang: "hi" }), /पहले से/]] as const) {
+    const out = await student(text, { ...vySite().deps, ...(decided ? deciding(decided) : {}) }, mine(list), vy);
+    assert.equal(picksIn(out.response.ui).length, 0, text);
+    assert.match(out.response.message ?? "", said, text);
+    assert.ok((out.response.message ?? "").includes("Master of Science in Computer Science"), text);
+  }
+  // Also when the search does not answer: the list itself knows it.
+  const down = await student(ADD, { ...vySite(new Error("down")).deps, ...deciding(adding("MSc Computer Science University of Toronto")) }, mine(list), vy);
+  assert.match(down.response.message ?? "", /already on your Vidysea shortlist/i);
+  // Another one of the matches is on the list: the rest can still be added.
+  const rest = await student("add MSc Computer Science in Canada to my shortlist", { ...vySite().deps, ...deciding(adding("MSc Computer Science in Canada", { countries: ["Canada"] })) }, mine(list), vy);
+  assert.ok(!picksIn(rest.response.ui).some((c) => actOf(c)?.inputs["programme_id"] === hex(11)));
+  assert.ok(picksIn(rest.response.ui).length > 0);
+  assert.match(rest.response.message ?? "", /already on your Vidysea shortlist/i);
+});
+
+test("shortlist: a guest is asked to sign in in one sentence and keeps the search; no card that saves", async () => {
+  for (const [text, over, signIn] of [[ADD, adding("MSc Computer Science University of Toronto"), /sign in/i], ["University of Toronto ka MSc Computer Science meri shortlist mein add karo", adding("MSc Computer Science University of Toronto", { lang: "hinglish" }), /sign in/i],
+    ["University of Toronto का MSc Computer Science मेरी शॉर्टलिस्ट में जोड़ो", dec({ lang: "hi" }), /साइन इन/], ["save MSc Computer Science at University of Toronto", saving(["University of Toronto"], { searchText: "MSc Computer Science University of Toronto" }), /sign in/i]] as const) {
+    const site = vySite();
+    const out = await visitor(text, { ...site.deps, ...deciding(over) }, { publicPartner: vy });
+    assert.equal(out.response.state, "ok", `${text}: ${out.response.message}`);
+    assert.equal(picksIn(out.response.ui).length, 0, text);
+    assert.match(out.response.message ?? "", signIn, text);
+    assert.equal((out.response.message ?? "").split(/[.!?।](?:\s|$)/u).filter((x) => x.trim() !== "").length, 1, text);
+    assert.ok(searchCard(out.response.ui), text);
+    assert.equal(out.response.signInSuggested, true, text);
+    assert.equal(out.response.hostAction, undefined, text);
+    assert.deepEqual(site.asked, [], text);
+    const quiet = await visitor(text, { ...vySite().deps, ...deciding(over) }, { publicPartner: vy, invite: false });
+    assert.notEqual(quiet.response.signInSuggested, true, text);
+  }
+});
+
+test("shortlist: a guest's ask that names a person gives the search no name, and one with a phone number keeps the personal-details line", async () => {
+  for (const text of ["add MSc Computer Science for my friend Rahul Sharma to my shortlist", "Rahul Sharma ka MSc Computer Science meri shortlist mein add karo"]) {
+    const out = await visitor(text, vySite().deps, { publicPartner: vy });
+    assert.doesNotMatch(JSON.stringify(out.response), /Rahul|Sharma/i, text);
+    assert.equal(picksIn(out.response.ui).length, 0, text);
+  }
+  const phone = await visitor("my number is 98765 43210, add MSc Computer Science at University of Toronto to my shortlist", vySite().deps, { publicPartner: vy });
+  assert.equal(phone.response.state, "sign_in_required");
+  assert.doesNotMatch(JSON.stringify(phone.response), /98765/);
+});
+
+test("shortlist: PathLynks keeps its own path: named on Vidysea it is the switch, on PathLynks itself the ask first; a blocked or stressed turn gets no card", async () => {
+  for (const [text, over] of [["add University of Toronto to my PathLynks list", adding("University of Toronto")], ["send University of Toronto to PathLynks", saving(["University of Toronto"])], ["University of Toronto ko PathLynks mein add karo", adding("University of Toronto", { lang: "hinglish" })]] as const) {
+    const site = vySite();
+    const out = await student(text, { ...site.deps, ...deciding(over) }, {}, vy);
+    assert.equal(goesTo(out.response.ui), "pl_dashboard", text);
+    assert.deepEqual(site.asked, [], text);
+  }
+  const here = await student("add University of Toronto to my list here", { ...vySite().deps, ...deciding(adding(null, { picks: ["University of Toronto"] })) });
+  assert.equal((actOf(confirmIn(here.response.ui)))?.id, "pl.university.add");
+  for (const [text, over] of [[ADD, { blockPortalJourney: true }], ["I am so stressed, add MSc Computer Science at University of Toronto to my shortlist", {}], ["I feel hopeless. " + ADD, {}]] as const) {
+    const out = await student(text, { ...vySite().deps, ...deciding(adding("MSc Computer Science University of Toronto")), ...over }, {}, vy);
+    assert.equal(picksIn(out.response.ui).length, 0, text);
+  }
+  // A read of the list stays a read, and a removal is not an add.
+  for (const text of ["show my shortlist", "remove University of Toronto from my shortlist"]) {
+    const out = await student(text, { ...vySite().deps, ...deciding(dec({ intent: "saved_programmes" as DecideOutput["intent"] })) }, mine("MSc A (at: University B)"), vy);
+    assert.equal(picksIn(out.response.ui).length, 0, text);
+  }
+});
+
+test("shortlist: a person's name, a phone number or an email in the ask never reaches the site's search", async () => {
+  for (const text of ["add MSc Computer Science at University of Toronto for my friend Rahul Sharma 98765 43210 to my shortlist", "my email is student at example.com, add MSc Computer Science at University of Toronto to my shortlist"]) {
+    const site = vySite();
+    await student(text, { ...site.deps, ...deciding(adding("MSc Computer Science University of Toronto Rahul Sharma 9876543210")) }, {}, vy);
+    assert.doesNotMatch(site.asked.join(" "), /Rahul|Sharma|98765|example/i, text);
+  }
+});
+
+test("documents: the model reads an unusual ask for the documents page, or an off-topic 'open' of a page the site has; the page answers", async () => {
+  const DOCS = "/student/journey-details?section=documents";
+  for (const [text, over] of [
+    ["I scanned my class 12 result, which place on the site takes it?", { intent: "navigate_steps", page: "documents" }],
+    ["mujhe apna degree wala kagaz site par chadhana hai", { intent: "navigate_steps", page: "documents", lang: "hinglish" }],
+    ["open that vault for my papers", { intent: "off_topic", page: "documents" }],
+  ] as const) {
+    const out = await student(text, deciding(dec(over as Partial<DecideOutput>)), {}, vy);
+    assert.equal(out.response.state, "ok", text);
+    assert.match(out.response.message ?? "", /Document Vault/, text);
+    assert.ok(out.response.hostAction?.url.endsWith(DOCS), text);
+    const guest = await visitor(text, deciding(dec(over as Partial<DecideOutput>)), { publicPartner: vy });
+    assert.match(guest.response.message ?? "", /Document Vault/, text);
+    assert.equal(guest.response.hostAction, undefined, text);
+    const there = await student(text, deciding(dec(over as Partial<DecideOutput>)));
+    assert.equal(goesTo(there.response.ui), "vy_dashboard", text);
+    assert.match(there.response.message ?? "", /Document Vault/, text);
+  }
+  // A question about documents, a stressed student and an off-topic text that opens nothing keep their own reply.
+  for (const [text, over] of [["which documents does Germany ask for", { page: "documents" }], ["I want to die, where do I upload my papers", { intent: "distress_support", page: "documents" }], ["tell me a joke", { intent: "off_topic", page: "documents" }]] as const) {
+    const out = await student(text, deciding(dec(over as Partial<DecideOutput>)), {}, vy);
+    assert.equal(out.response.hostAction, undefined, text);
+  }
+});
+
+// ---- 23 Dec, review of the shortlist and documents rows: each finding as a whole turn ----
+const leeds = (...names: string[]) => ({ data: { total: 9, universities: [{ id: hex(7), name: "University of Leeds", city: "Leeds", country: "United Kingdom", courses: names.map((n, i) => course(70 + i, n)) }, FOUND.data.universities[0]] } });
+const named = (ui: unknown) => picksIn(ui).map((c) => `${actOf(c)?.inputs["programme_name"]} / ${actOf(c)?.inputs["university_name"]}`);
+const LAST = { memory: { revision: "r", facts: [], messages: [{ role: "user", text: "masters in Germany" }, { role: "assistant", text: "1. Informatics at Technical University of Munich. 2. Data Science at Technical University of Munich." }] } };
+const TUM = ["Master of Science in Informatics / Technical University of Munich", "Master of Science in Data Science / Technical University of Munich"];
+
+test("shortlist review: a row that is only a degree name neither hides the others nor is missed", async () => {
+  for (const [text, words, rows, want] of [
+    ["add University of Leeds to my shortlist", "University of Leeds", ["MSc Data Science and Analytics", "MSc Computer Science", "LLM", "BSc Economics"], ["MSc Data Science and Analytics", "MSc Computer Science", "LLM"]],
+    ["add MSc IT at University of Leeds to my shortlist", "MSc IT University of Leeds", ["MSc Data Science and Analytics", "MBA", "MA English Literature", "MSc Information Technology"], ["MSc Information Technology"]],
+    ["University of Leeds ka MSc IT meri shortlist mein add karo", "MSc IT University of Leeds", ["MSc Data Science and Analytics", "MBA", "MA English Literature", "MSc Information Technology"], ["MSc Information Technology"]],
+    ["add MBA at University of Leeds to my shortlist", "MBA University of Leeds", ["MSc Data Science and Analytics", "MBA"], ["MBA"]],
+    ["add LLM at University of Leeds to my shortlist", "LLM University of Leeds", ["MSc Data Science and Analytics", "LLM"], ["LLM"]],
+  ] as const) for (const decided of [adding(words), dec()]) {
+    const out = await student(text, { ...vySite(leeds(...rows)).deps, ...deciding(decided) }, {}, vy);
+    assert.deepEqual(named(out.response.ui), want.map((x) => `${x} / University of Leeds`), `${text}: ${out.response.message}`);
+  }
+  const none = await student("add MSc IT at University of Toronto to my shortlist", { ...vySite().deps, ...deciding(adding("MSc IT University of Toronto")) }, {}, vy);
+  assert.deepEqual(named(none.response.ui), []);
+  assert.match(none.response.message ?? "", /could not find/i);
+  assert.ok(searchCard(none.response.ui));
+});
+
+test("shortlist review: 'add both' shows each programme of the last reply; a pointing word is never what 'could not be found'", async () => {
+  for (const [text, over] of [["add both to my shortlist", { searchText: "Informatics, Data Science Technical University of Munich", refersTo: "last_answer" }], ["add these to my shortlist", { searchText: "Informatics Technical University of Munich; Data Science Technical University of Munich", refersTo: "last_answer" }],
+    ["in dono ko meri shortlist mein add karo", { searchText: "Informatics Data Science Technical University of Munich", refersTo: "last_answer", lang: "hinglish" }], ["इन दोनों को मेरी शॉर्टलिस्ट में जोड़ दो", { searchText: "Informatics, Data Science Technical University of Munich", refersTo: "last_answer", lang: "hi" }],
+    ["add MSc Informatics and MSc Data Science at Technical University of Munich to my shortlist", {}]] as const) {
+    const out = await student(text, { ...vySite().deps, ...deciding(adding(null, over as Partial<DecideOutput>)) }, LAST, vy);
+    assert.deepEqual(named(out.response.ui), TUM, `${text}: ${out.response.message}`);
+    assert.ok(TurnResponseSchema.safeParse(out.response).success, text);
+  }
+  // Nothing says which: the chat asks, in the student's language, and looks nothing up.
+  for (const text of ["add these to my shortlist", "add both of them to my shortlist", "add all to my shortlist", "in dono ko meri shortlist mein add karo", "ye sab meri shortlist mein daal do", "इन दोनों को मेरी शॉर्टलिस्ट में जोड़ दो"]) {
+    for (const decided of [undefined, dec({ refersTo: "last_answer" }), adding(null, { refersTo: "last_answer" })]) {
+      const site = vySite();
+      const out = await student(text, { ...site.deps, ...(decided ? deciding(decided) : {}) }, LAST, vy);
+      assert.match(out.response.message ?? "", /which programme|kaun sa programme|कौन सा कोर्स/i, text);
+      assert.deepEqual(site.asked, [], text);
+    }
+  }
+  const vague = await student("add the cheaper one to my shortlist", { ...vySite().deps, ...deciding(dec({ refersTo: "last_answer" })) }, LAST, vy);
+  assert.match(vague.response.message ?? "", /which programme/i);
+  // The student's own names still count when the decide call says the text points back.
+  const own = await student(ADD, { ...vySite().deps, ...deciding(dec({ refersTo: "last_answer" })) }, LAST, vy);
+  assert.deepEqual(named(own.response.ui), ["Master of Science in Computer Science / University of Toronto"]);
+});
+
+test("shortlist review: of several programmes the one that is not there is named, after a search of its own", async () => {
+  const ask = "add MSc Data Science and MSc Marine Biology at Technical University of Munich to my shortlist";
+  const site = vySite();
+  const part = await student(ask, { ...site.deps, ...deciding(adding(null)) }, {}, vy);
+  assert.deepEqual(named(part.response.ui), [TUM[1]]);
+  assert.match(part.response.message ?? "", /could not find "MSc Marine Biology at Technical University of Munich"/);
+  assert.match(part.response.message ?? "", /I found Master of Science in Data Science/);
+  assert.equal(site.asked.length, 2);
+  // Programmes of two universities that one search does not hold together.
+  const asked: string[] = [];
+  const split = { siteSearchTenants: [vy], siteSearch: { search: async (s: { url: string }) => { const q = decodeURIComponent(s.url); asked.push(q); return /McGill/.test(q) && !/Toronto/.test(q) ? { data: { total: 1, universities: [FOUND.data.universities[2]] } } : { data: { total: 1, universities: [FOUND.data.universities[0]] } }; } } } as unknown as Partial<StudentGraphDeps>;
+  const two = await student("add MSc Computer Science at University of Toronto and MBA at McGill University to my shortlist", { ...split, ...deciding(adding(null)) }, {}, vy);
+  assert.deepEqual(named(two.response.ui), ["Master of Science in Computer Science / University of Toronto", "Master of Business Administration (MBA) / McGill University"], two.response.message);
+  assert.equal(asked.length, 2);
+  // One of the two is on the list already.
+  const dup = await student("add both to my shortlist", { ...vySite().deps, ...deciding(adding("Informatics, Data Science Technical University of Munich", { refersTo: "last_answer" })) },
+    { memory: { ...LAST.memory, facts: [{ key: "shortlist", source: "vidysea", value: "Master of Science in Informatics (at: Technical University of Munich, decision: interested)" }] } }, vy);
+  assert.deepEqual(named(dup.response.ui), [TUM[1]]);
+  assert.match(dup.response.message ?? "", /Informatics \(Technical University of Munich\) is already on your Vidysea shortlist/);
+  // More than three: three are shown, and the reply says so.
+  const many = await student("add MBA, LLM, MSc Physics and MSc Chemistry at University of Leeds to my shortlist", { ...vySite(leeds("MBA", "LLM", "MSc Physics", "MSc Chemistry")).deps, ...deciding(adding(null)) }, {}, vy);
+  assert.equal(named(many.response.ui).length, 3);
+  assert.match(many.response.message ?? "", /three at a time/i);
+});
+
+test("shortlist review: words that may not be repeated leave a phrase of the reply's own language", async () => {
+  for (const [text, lang, want] of [["मेरी शॉर्टलिस्ट में यूनिवर्सिटी ऑफ टोरंटो का एमएससी कंप्यूटर साइंस जोड़ दो", "hi", /यह कोर्स नहीं मिला/], ["University of Toronto ka MSc मरीन meri shortlist mein add karo", "hinglish", /ye programme nahi mila/]] as const) {
+    const out = await student(text, { ...vySite({ data: { universities: [] } }).deps, ...deciding(dec({ lang: lang as DecideOutput["lang"], move: "add_to_shortlist" as DecideOutput["move"] })) }, {}, vy);
+    assert.doesNotMatch(out.response.message ?? "", /\bit\b/, text);
+    if (lang === "hi") assert.match(out.response.message ?? "", want, text);
+  }
+});
+
+test("shortlist review: PathLynks named as the place, also with 'on', 'par' and 'पर', keeps the PathLynks path; where it was seen does not", async () => {
+  for (const [text, lang] of [["add University of Toronto to my shortlist on PathLynks", "en"], ["save University of Toronto on PathLynks please", "en"], ["University of Toronto ko PathLynks par add karo", "hinglish"], ["University of Toronto ko PathLynks pe meri shortlist mein add karo", "hinglish"],
+    ["University of Toronto को PathLynks पर जोड़ो", "hi"], ["University of Toronto को पाथलिंक्स पर मेरी शॉर्टलिस्ट में जोड़ दो", "hi"]] as const) {
+    const site = vySite();
+    const out = await student(text, { ...site.deps, ...deciding(adding("University of Toronto", { picks: ["University of Toronto"], lang })) }, {}, vy);
+    assert.equal(goesTo(out.response.ui), "pl_dashboard", `${text}: ${out.response.message}`);
+    assert.deepEqual(site.asked, [], text);
+    assert.equal(/\p{Script=Devanagari}/u.test(out.response.message ?? ""), lang === "hi", text);
+    const plain = await student(text, vySite().deps, {}, vy);
+    assert.equal(picksIn(plain.response.ui).length, 0, text);
+    assert.doesNotMatch(plain.response.message ?? "", /Vidysea shortlist|Vidysea शॉर्टलिस्ट/, `${text}: ${plain.response.message}`);
+  }
+  for (const text of ["add to my shortlist the MSc Computer Science at University of Toronto I saw on PathLynks", "add the MSc Computer Science at University of Toronto I saw on PathLynks to my shortlist", "PathLynks par dekha University of Toronto ka MSc Computer Science meri shortlist mein add karo",
+    "PathLynks पर देखा University of Toronto का MSc Computer Science मेरी शॉर्टलिस्ट में जोड़ो"]) {
+    const out = await student(text, { ...vySite().deps, ...deciding(adding("MSc Computer Science University of Toronto")) }, {}, vy);
+    assert.deepEqual(named(out.response.ui), ["Master of Science in Computer Science / University of Toronto"], text);
+  }
+});
+
+test("shortlist review: 'do not add' in Hindi and Hinglish shows no card and no failed search", async () => {
+  for (const text of ["मेरी शॉर्टलिस्ट में INSEAD का MBA मत जोड़ो", "meri shortlist mein INSEAD ka MBA mat add karo"]) {
+    const site = vySite();
+    const out = await student(text, { ...site.deps, ...deciding(dec()) }, {}, vy);
+    assert.equal(picksIn(out.response.ui).length, 0, text);
+    assert.doesNotMatch(out.response.message ?? "", /नहीं मिला|nahi mila|could not find/, text);
+    assert.deepEqual(site.asked, [], text);
+  }
+});
+
+test("documents review: an erasure or export ask is never answered with a page, whatever page the decide call filled", async () => {
+  for (const [text, intent, tool] of [["open documents and delete my data", "data_erasure", "data_erasure"], ["open that vault and give me a copy of all my data", "data_export", "data_export"]] as const) {
+    const out = await student(text, deciding(dec({ intent, page: "documents" } as Partial<DecideOutput>)), {}, vy);
+    assert.equal(out.selectedTool, tool, text);
+    assert.equal(out.response.hostAction, undefined, text);
+    assert.doesNotMatch(out.response.message ?? "", /Document Vault/, text);
+  }
+});
+
+test("documents review: a wish to go to a country with a question is a question, not an ask for the page", async () => {
+  for (const [text, page] of [["I want to go to Germany, which documents do I need?", "documents"], ["I want to go to Canada, how do I get a visa?", "visa"], ["I want to go to UK for masters, tell me about scholarships", "scholarships"], ["I want to go to Germany for masters", "documents"], ["go to Canada or UK for a visa", "visa"],
+    ["open documents and tell me what is missing", "documents"], ["I want to go to a university with scholarships", "scholarships"]] as const) {
+    for (const intent of ["search_kb", "navigate_steps"] as const) {
+      if (intent === "navigate_steps" && /^go to|with scholarships$/.test(text)) continue;
+      const over = deciding(dec({ intent, page } as Partial<DecideOutput>));
+      const out = await student(text, over, {}, vy);
+      assert.equal(out.response.hostAction, undefined, `${text} (${intent}): ${out.response.message}`);
+      assert.doesNotMatch(out.response.message ?? "", /in your Vidysea account/, text);
+      const guest = await visitor(text, over, { publicPartner: vy });
+      assert.doesNotMatch(guest.response.message ?? "", /Vidysea account/, text);
+    }
+  }
+  // An "open" of the page itself still opens it, whatever the decide call named the ask.
+  for (const [text, over] of [["open the place where my papers are kept", { page: "documents" }], ["open the visa help for Canada", { page: "visa" }], ["take me to the scholarships area", { intent: "navigate_steps", page: "scholarships" }]] as const) {
+    const out = await student(text, deciding(dec(over as Partial<DecideOutput>)), {}, vy);
+    assert.equal(out.response.hostAction?.type, "open", `${text}: ${out.response.message}`);
+  }
+});

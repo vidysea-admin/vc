@@ -1724,3 +1724,189 @@ export const THAT_DETAIL: ByLang = lines("That detail", "वह जानका�
 export function lineFor(table: ByLang, lang: string): string {
   return lang === "hi" || lang === "hi-Latn" ? table[lang] : table.en;
 }
+
+// ---------------------------------------------------------------------------
+// Reply wording tables of the student graph, moved from ./graph.ts unchanged (23 Dec).
+// ---------------------------------------------------------------------------
+
+export const COACH_FALLBACK =
+  "I can't write it for you, but I can help you write a strong one yourself. Let's start with your own material: " +
+  "What moment or experience made you choose this field? Which project or achievement are you proudest of, and what " +
+  "exactly did you do in it? What do you want to do after this course, and how does this programme get you there? " +
+  "Send me your answers or your own draft and I'll give feedback on structure and clarity.";
+
+/** 14 Dec (G5, reply shape): the one fixed question that ends a non-empty Vidysea shortlist reply, per reply language. */
+export const SHORTLIST_NEXT_QUESTION = {
+  en: "Which matters most to you when choosing among these: fees, deadlines or documents?",
+  "hi-Latn": "In mein se chunte waqt aapke liye sabse zyada kya matter karta hai: fees, deadlines ya documents?",
+  hi: "इनमें से चुनते समय आपके लिए सबसे ज़रूरी क्या है: फीस, डेडलाइन या दस्तावेज़?",
+} as const;
+
+/** The 3 fixed chips (label, ask) beside it. Each ask is an existing fixed next-question ask (tools/catalog.ts NEXT_QUESTIONS), so it already routes to a reply. */
+export const SHORTLIST_NEXT_CHIPS = {
+  en: [["Fees", "How do I compare the tuition fees of two universities?"], ["Deadlines", "What are the usual application deadlines?"], ["Documents", "What documents do I need to apply to a university?"]],
+  "hi-Latn": [["Fees", "Do universities ki tuition fees kaise compare karun?"], ["Deadlines", "Application ki aam deadlines kya hoti hain?"], ["Documents", "University mein apply karne ke liye kaun se documents chahiye?"]],
+  hi: [["फीस", "दो विश्वविद्यालयों की ट्यूशन फीस की तुलना कैसे करूँ?"], ["डेडलाइन", "आवेदन की आम डेडलाइन क्या होती हैं?"], ["दस्तावेज़", "विश्वविद्यालय में आवेदन के लिए कौन से दस्तावेज़ चाहिए?"]],
+} as const satisfies Record<"en" | "hi-Latn" | "hi", readonly (readonly [string, string])[]>;
+
+// A recorded preference suggests an experiment, never a fixed ability or diagnosis.
+export const LEARNING_TRIALS = new Map([
+  ["Visual", "Try drawing a diagram of one topic, then redraw it from memory and check what you missed."],
+  ["Auditory", "Try explaining one topic aloud without your notes, then check what you missed."],
+  ["Reading/Writing", "Try writing a short summary from memory, then compare it with your notes."],
+  ["Kinesthetic", "Try working through one hands-on example, then repeat it without the instructions."],
+  ["Multimodal", "Try sketching one topic and explaining it aloud, then check what you missed."],
+]);
+
+export const BIOLOGY_TRIALS = new Map([
+  ["Visual", "Draw a labelled diagram of a plant cell, hide it, then redraw it from memory and check which labels you missed."],
+  ["Auditory", "Explain how blood moves through the heart aloud. Check your explanation against your textbook, then repeat it without notes."],
+  ["Reading/Writing", "Write the route blood takes through the heart in five steps. Close your notes, rewrite it and check the sequence."],
+  ["Kinesthetic", "Make cards for the heart chambers and blood vessels. Arrange them in blood-flow order, shuffle and try again."],
+  ["Multimodal", "Sketch the heart, explain blood flow aloud and write one sentence about each chamber. Check the sequence against your textbook."],
+]);
+
+/** The recorded style in plain words, and one step to try with it. Hindi and Hinglish not human-vetted. */
+export const LEARNING_STEPS: Readonly<Record<string, Readonly<Record<"en" | "hi-Latn" | "hi", readonly [way: string, step: string]>>>> = {
+  Visual: { en: ["seeing things", "Draw a diagram of one topic, then redraw it from memory and check what you missed."],
+    "hi-Latn": ["dekhkar", "Ek topic ka diagram banaiye, phir bina dekhe dobara banaiye aur dekhiye kya chhoot gaya."], hi: ["देखकर", "एक टॉपिक का चित्र बनाइए, फिर बिना देखे दोबारा बनाइए और देखिए क्या छूट गया।"] },
+  Auditory: { en: ["listening and talking", "Explain one topic aloud without your notes, then check what you missed."],
+    "hi-Latn": ["sunkar aur bolkar", "Ek topic bina notes ke bolkar samjhaiye, phir dekhiye kya chhoot gaya."], hi: ["सुनकर और बोलकर", "एक टॉपिक बिना नोट्स के बोलकर समझाइए, फिर देखिए क्या छूट गया।"] },
+  "Reading/Writing": { en: ["reading and writing", "Write a short summary of one topic from memory, then compare it with your notes."],
+    "hi-Latn": ["padhkar aur likhkar", "Ek topic ka chhota summary yaad se likhiye, phir notes se milaiye."], hi: ["पढ़कर और लिखकर", "एक टॉपिक का छोटा सारांश याद से लिखिए, फिर नोट्स से मिलाइए।"] },
+  Kinesthetic: { en: ["doing things yourself", "Work through one hands-on example, then repeat it without the instructions."],
+    "hi-Latn": ["khud karke", "Ek example khud karke dekhiye, phir bina instructions ke dobara kariye."], hi: ["खुद करके", "एक उदाहरण खुद करके देखिए, फिर बिना निर्देश के दोबारा कीजिए।"] },
+  Multimodal: { en: ["mixing several ways", "Sketch one topic and explain it aloud, then check what you missed."],
+    "hi-Latn": ["kai tareekon ko milakar", "Ek topic ka sketch banaiye aur use bolkar samjhaiye, phir dekhiye kya chhoot gaya."], hi: ["कई तरीकों को मिलाकर", "एक टॉपिक का स्केच बनाइए और उसे बोलकर समझाइए, फिर देखिए क्या छूट गया।"] },
+};
+
+/** The widget's live check knows the English line only, so in Hindi and Hinglish the answer stands as it is. Not human-vetted. */
+export const STYLE_UNREAD = { "hi-Latn": "Main abhi aapka learning style result nahi padh sakta, isliye andaaza nahi lagaunga. Aap use yahan khud dekh sakte hain.",
+  hi: "मैं अभी आपकी सीखने की शैली का नतीजा नहीं पढ़ सकता, इसलिए अंदाज़ा नहीं लगाऊँगा। आप उसे यहाँ खुद देख सकते हैं।" } as const;
+
+/**
+ * 30 Nov: the anonymous sign-in copy per partner. PathLynks gets a career example, in the reply language (review J: Roman Hinglish and
+ * Devanagari each carry an example in that script); every other partner (Vidysea included) keeps the general English one.
+ */
+/**
+ * VC-66 / T-5 (00049): a guest who asks for their own saved data ("Show me my saved grades", "mere marks dikhao") is told plainly that their
+ * grades, reports and results show after sign-in, instead of the generic personal-details line. Fixed text, no model call, both partners.
+ */
+export const GUEST_OWN_DATA_SIGN_IN_TEXT: Readonly<Record<ReplyLang, string>> = Object.freeze({
+  en: "Your saved grades, reports and results show only after you sign in. Sign in to see them, or ask me a general question in the meantime.",
+  "hi-Latn": "Aapke saved grades, reports aur results sign in ke baad hi dikhte hain. Unhe dekhne ke liye sign in karein, ya tab tak koi general sawaal poochhiye.",
+  hi: "आपके सेव किए गए ग्रेड, रिपोर्ट और नतीजे साइन इन के बाद ही दिखते हैं। उन्हें देखने के लिए साइन इन करें, या तब तक कोई सामान्य सवाल पूछिए।",
+});
+
+/** VC-82 (2 Dec retest): an ask for saved universities or the shortlist names those, not grades. Hindi and Hinglish lines NOT human-vetted yet. */
+export const GUEST_SAVED_UNIS_SIGN_IN_TEXT: Readonly<Record<ReplyLang, string>> = Object.freeze({
+  en: "Your saved universities and shortlist show only after you sign in. Sign in to see them, or ask me a general question in the meantime.",
+  "hi-Latn": "Aapki saved universities aur shortlist sign in ke baad hi dikhti hain. Unhe dekhne ke liye sign in karein, ya tab tak koi general sawaal poochhiye.",
+  hi: "आपकी सेव की हुई यूनिवर्सिटी और शॉर्टलिस्ट साइन इन के बाद ही दिखती हैं। उन्हें देखने के लिए साइन इन करें, या तब तक कोई सामान्य सवाल पूछिए।",
+});
+
+export const UNSAVED_OFFER_BY_LANG = {
+  en: "I haven't saved or changed anything yet. If you want me to remember it, say \"remember that\" and I'll ask you to confirm.",
+  "hi-Latn": "Maine abhi kuch save ya change nahi kiya hai. Agar aap chahein to bataiye ki ise yaad rakhna hai; aapse confirm kiya jayega.",
+  hi: "अभी मैंने कुछ सेव या बदला नहीं है। अगर आप चाहें तो बताइए कि इसे याद रखना है; आपसे पुष्टि ली जाएगी।",
+} as const;
+
+/** What the chat offers beside the open page. `{a}` and `{b}` are names from its cards. The Hindi and Hinglish texts are NOT human-vetted yet. */
+export const PAGE_CHIPS_BY_LANG: Readonly<Record<ReplyLang, Readonly<Record<"compare" | "budget" | "country", readonly [string, string]> & Record<"compareGuest" | "noBudget" | "noFee", string>>>> = {
+  en: { compare: ["Compare these", "Help me choose between {a} and {b}"], budget: ["Add my budget", "I want to add my budget to these results"], country: ["Another country", "I want the same course in another country"],
+    compareGuest: "Compare (after sign-in)", noBudget: "Search without the budget", noFee: "The cards on this page show no fee, so the page alone can't say which one costs less." },
+  hi: { compare: ["इनकी तुलना", "{a} और {b} में से चुनने में मदद कीजिए"], budget: ["बजट जोड़ें", "मुझे इन नतीजों में अपना बजट जोड़ना है"], country: ["दूसरा देश", "मुझे यही कोर्स किसी दूसरे देश में चाहिए"],
+    compareGuest: "तुलना (साइन इन के बाद)", noBudget: "बजट के बिना सर्च", noFee: "इस पेज के कार्ड पर फीस नहीं दिखती, इसलिए सिर्फ़ पेज से यह नहीं कहा जा सकता कि किसमें खर्च कम है।" },
+  "hi-Latn": { compare: ["Inki tulna", "{a} aur {b} mein se chunne mein madad kijiye"], budget: ["Budget jodein", "Mujhe in results mein apna budget jodna hai"], country: ["Doosra desh", "Mujhe yahi course kisi doosre desh mein chahiye"],
+    compareGuest: "Tulna (sign in ke baad)", noBudget: "Budget ke bina search", noFee: "Is page ke cards par fees nahi dikhti, isliye sirf page se yeh nahi kaha ja sakta ki kismein kharch kam hai." },
+};
+
+/** The fixed words around the moves of step 3. The Hindi and Hinglish texts are NOT human-vetted yet. `{label}` is a page name of the closed catalog. */
+export const MOVE_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"openIt" | "showFirst" | "whichFirst" | "shows" | "rank" | "fee" | "matters" | "mattersMost" | "college_compare" | "shortlist" | "cost_calculator" | "scholarship_finder" | "visa_readiness" | "tool", string>>>> = {
+  en: { openIt: "Yes, open the search", showFirst: "Show me the colleges first", whichFirst: "Which of these would you like to look at first?", shows: "Here is what the page shows for these:", rank: "rank", fee: "fee", matters: "What matters more to you, the city or the course?", mattersMost: "What matters most to you here, the rank, the city or the cost?",
+    college_compare: "One way to go on from here is to put two or three of these universities side by side.", shortlist: "The ones you like can go on your shortlist now, so they are easy to find again.",
+    cost_calculator: "With a few universities picked out, you could look at what studying there may cost in total.", scholarship_finder: "With a few universities picked out, you could look for scholarships next.",
+    visa_readiness: "With a few universities picked out, you could look at what the visa asks for.", tool: "One page you could open next is {label}." },
+  hi: { openIt: "हाँ, सर्च खोलिए", showFirst: "पहले कॉलेज दिखाइए", whichFirst: "इनमें से पहले क्या देखना है?", shows: "पेज पर इनके बारे में यह दिख रहा है:", rank: "रैंक", fee: "फीस", matters: "आपके लिए क्या ज़्यादा ज़रूरी है, शहर या कोर्स?", mattersMost: "यहाँ आपके लिए सबसे ज़रूरी क्या है, रैंक, शहर या खर्च?",
+    college_compare: "यहाँ से आगे दो-तीन यूनिवर्सिटी को साथ-साथ रखकर देखा जा सकता है।", shortlist: "जो यूनिवर्सिटी पसंद आएँ, उन्हें अब शॉर्टलिस्ट में रखा जा सकता है, ताकि बाद में आसानी से मिल जाएँ।",
+    cost_calculator: "कुछ यूनिवर्सिटी चुन लेने के बाद, वहाँ पढ़ने का कुल खर्च देखा जा सकता है।", scholarship_finder: "कुछ यूनिवर्सिटी चुन लेने के बाद, आगे स्कॉलरशिप देखी जा सकती है।",
+    visa_readiness: "कुछ यूनिवर्सिटी चुन लेने के बाद, वीज़ा के लिए क्या चाहिए यह देखा जा सकता है।", tool: "आगे {label} पेज खोलकर देखा जा सकता है।" },
+  "hi-Latn": { openIt: "Haan, search kholiye", showFirst: "Pehle colleges dikhaiye", whichFirst: "Inmein se pehle kya dekhna hai?", shows: "Page par inke baare mein yeh dikh raha hai:", rank: "rank", fee: "fees", matters: "Aapke liye kya zyada zaroori hai, sheher ya course?", mattersMost: "Yahan aapke liye sabse zaroori kya hai, rank, sheher ya kharch?",
+    college_compare: "Yahan se aage do-teen university ko saath-saath rakhkar dekha ja sakta hai.", shortlist: "Jo university pasand aayein, unhe ab shortlist mein rakha ja sakta hai, taaki baad mein aasani se mil jaayein.",
+    cost_calculator: "Kuch university chun lene ke baad, wahan padhne ka kul kharch dekha ja sakta hai.", scholarship_finder: "Kuch university chun lene ke baad, aage scholarship dekhi ja sakti hai.",
+    visa_readiness: "Kuch university chun lene ke baad, visa ke liye kya chahiye yeh dekha ja sakta hai.", tool: "Aage {label} page kholkar dekha ja sakta hai." },
+};
+
+/** The short answers to `mattersMost`; the press asks the page that one thing. Hindi and Hinglish not human-vetted yet. */
+export const MATTERS_CHIPS: Readonly<Record<ReplyLang, readonly { label: string; ask: string }[]>> = {
+  en: [{ label: "The rank", ask: "Which of these has the best rank?" }, { label: "The city", ask: "Which cities are these in?" }, { label: "The cost", ask: "Which of these is the cheapest?" }],
+  hi: [{ label: "रैंक", ask: "इनमें से सबसे अच्छी रैंक किसकी है?" }, { label: "शहर", ask: "ये किन शहरों में हैं?" }, { label: "खर्च", ask: "इनमें से सबसे सस्ती कौन सी है?" }],
+  "hi-Latn": [{ label: "Rank", ask: "Inmein se sabse achhi rank kiski hai?" }, { label: "Sheher", ask: "Yeh kin sheharon mein hain?" }, { label: "Kharch", ask: "Inmein se sabse sasti kaun si hai?" }],
+};
+
+/** Shown when "remember that ..." held no detail that can be kept. NOT human-vetted in Hindi and Hinglish yet, like the lines in lang.ts. */
+export const NO_DETAIL_BY_LANG: Readonly<Record<ReplyLang, string>> = {
+  en: "I could not find a detail to keep in that message. Tell me one thing about yourself, such as your target country, subject or budget, and I will ask you to confirm it.",
+  "hi-Latn": "Is message mein mujhe yaad rakhne layak koi detail nahi mili. Apne baare mein ek baat likhiye, jaise target country, subject ya budget, save karne se pehle aapse poocha jayega.",
+  hi: "इस संदेश में मुझे याद रखने लायक कोई जानकारी नहीं मिली। अपने बारे में एक बात लिखिए, जैसे लक्ष्य देश, विषय या बजट, सेव करने से पहले आपसे पूछा जाएगा।",
+};
+
+/** The words around a save to PathLynks. The Hindi and Hinglish lines are NOT human-vetted yet, like the fixed lines beside the page in lang.ts. */
+export const SAVE_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"title" | "field" | "button" | "add" | "which" | "choose" | "type" | "noList" | "there", string>>>> = {
+  en: { title: "Add this university to your PathLynks list", field: "University", button: "Add", add: "Add {name} to PathLynks",
+    which: "Which university should be added to your PathLynks list?", choose: "Choose one below or type its full name.", type: "Type its full name.",
+    noList: "No university from your Vidysea shortlist can be seen here right now.", there: "A university is added to your PathLynks list on PathLynks itself. Once you are there, ask in this chat to add it." },
+  hi: { title: "इस यूनिवर्सिटी को अपनी PathLynks लिस्ट में जोड़ें", field: "यूनिवर्सिटी", button: "जोड़ें", add: "{name} को PathLynks में जोड़ें",
+    which: "आपकी PathLynks लिस्ट में कौन सी यूनिवर्सिटी जोड़नी है?", choose: "नीचे से एक चुनिए या उसका पूरा नाम लिखिए।", type: "उसका पूरा नाम लिखिए।",
+    noList: "आपकी Vidysea शॉर्टलिस्ट की कोई यूनिवर्सिटी अभी यहाँ नहीं दिख रही है।", there: "यूनिवर्सिटी आपकी PathLynks लिस्ट में PathLynks पर ही जोड़ी जाती है। वहाँ पहुँचकर इसी चैट में उसे जोड़ने के लिए कहिए।" },
+  "hi-Latn": { title: "Is university ko apni PathLynks list mein jodein", field: "University", button: "Jodein", add: "{name} ko PathLynks mein jodein",
+    which: "Kaun si university aapki PathLynks list mein jodni hai?", choose: "Neeche se ek chuniye ya uska poora naam likhiye.", type: "Uska poora naam likhiye.",
+    noList: "Aapki Vidysea shortlist ki koi university abhi yahan nahi dikh rahi hai.", there: "University aapki PathLynks list mein PathLynks par hi jodi jaati hai. Wahan pahunchkar isi chat mein use jodne ke liye kahiye." },
+};
+
+/** The words around an add to Vidysea's shortlist. The Hindi and Hinglish lines are NOT human-vetted yet. */
+export const SHORTLIST_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"one" | "many" | "dup" | "none" | "down" | "which" | "guest" | "title" | "programme" | "university" | "place" | "tick" | "button" | "search" | "open" | "it" | "missed" | "unread" | "rest", string>>>> = {
+  en: { it: "it", missed: "I could not find {q} in the Vidysea search.", unread: "I could not check {q} in the Vidysea search just now.", rest: "I show three at a time; ask me for the others after these.",
+    one: "I found {name} on Vidysea. To add it to your shortlist, tick the box and press Shortlist. Nothing is added before that.",
+    many: "These programmes on Vidysea fit what you wrote. Tick the box on the one you want and press Shortlist. Nothing is added before that.",
+    dup: "{name} is already on your Vidysea shortlist.", none: "I could not find {q} in the Vidysea search, so nothing has been added. You can look for it in the search below.",
+    down: "The Vidysea search did not answer just now, so nothing has been added. You can open the search below and use Shortlist there.",
+    which: "Which programme at which university should go on your Vidysea shortlist? Write both names.", guest: "Please sign in to add this to your Vidysea shortlist; the search below is open to you without an account.",
+    title: "Add this programme to your Vidysea shortlist", programme: "Programme", university: "University", place: "Place", tick: "I want to add this to my shortlist", button: "Shortlist", search: "Search on Vidysea", open: "Open" },
+  hi: { it: "यह कोर्स", missed: "Vidysea की खोज में मुझे {q} नहीं मिला।", unread: "Vidysea की खोज में {q} अभी नहीं देखा जा सका।", rest: "एक बार में तीन ही दिखते हैं; बाकी इनके बाद पूछ लीजिए।",
+    one: "मुझे Vidysea पर {name} मिला। इसे अपनी शॉर्टलिस्ट में जोड़ने के लिए बॉक्स पर टिक कीजिए और शॉर्टलिस्ट करें दबाइए। उससे पहले कुछ नहीं जुड़ता।",
+    many: "Vidysea पर ये कोर्स आपकी बात से मेल खाते हैं। जो चाहिए उस पर टिक कीजिए और शॉर्टलिस्ट करें दबाइए। उससे पहले कुछ नहीं जुड़ता।",
+    dup: "{name} पहले से आपकी Vidysea शॉर्टलिस्ट में है।", none: "Vidysea की खोज में मुझे {q} नहीं मिला, इसलिए कुछ नहीं जोड़ा गया। नीचे की खोज में आप इसे खुद देख सकते हैं।",
+    down: "Vidysea की खोज से अभी जवाब नहीं आया, इसलिए कुछ नहीं जोड़ा गया। नीचे की खोज खोलकर आप वहीं से शॉर्टलिस्ट कर सकते हैं।",
+    which: "आपकी Vidysea शॉर्टलिस्ट में किस यूनिवर्सिटी का कौन सा कोर्स जोड़ना है? दोनों के नाम लिखिए।", guest: "इसे अपनी Vidysea शॉर्टलिस्ट में जोड़ने के लिए साइन इन कीजिए; नीचे की खोज बिना अकाउंट के भी खुलती है।",
+    title: "इस कोर्स को अपनी Vidysea शॉर्टलिस्ट में जोड़ें", programme: "कोर्स", university: "यूनिवर्सिटी", place: "जगह", tick: "मैं इसे अपनी शॉर्टलिस्ट में जोड़ना चाहता/चाहती हूँ", button: "शॉर्टलिस्ट करें", search: "Vidysea पर खोजें", open: "खोलें" },
+  "hi-Latn": { it: "ye programme", missed: "Vidysea search mein mujhe {q} nahi mila.", unread: "Vidysea search mein {q} abhi nahi dekha ja saka.", rest: "Ek baar mein teen hi dikhte hain; baaki inke baad poochh lijiye.",
+    one: "Mujhe Vidysea par {name} mila. Ise apni shortlist mein jodne ke liye box par tick kijiye aur Shortlist dabaiye. Usse pehle kuch nahi judta.",
+    many: "Vidysea par ye programmes aapki baat se milte hain. Jo chahiye us par tick kijiye aur Shortlist dabaiye. Usse pehle kuch nahi judta.",
+    dup: "{name} pehle se aapki Vidysea shortlist mein hai.", none: "Vidysea search mein mujhe {q} nahi mila, isliye kuch nahi joda gaya. Neeche ki search mein aap ise khud dekh sakte hain.",
+    down: "Vidysea search se abhi jawab nahi aaya, isliye kuch nahi joda gaya. Neeche ki search kholkar aap wahin se Shortlist kar sakte hain.",
+    which: "Aapki Vidysea shortlist mein kis university ka kaun sa programme jodna hai? Dono ke naam likhiye.", guest: "Ise apni Vidysea shortlist mein jodne ke liye sign in kijiye; neeche ki search bina account ke bhi khulti hai.",
+    title: "Is programme ko apni Vidysea shortlist mein jodein", programme: "Programme", university: "University", place: "Jagah", tick: "Main ise apni shortlist mein jodna chahta/chahti hoon", button: "Shortlist", search: "Vidysea par search", open: "Kholein" },
+};
+
+/** Where a student's papers are uploaded, for a signed-in PathLynks student: the switch card goes with it. NOT human-vetted yet in Hindi and Hinglish. */
+export const VAULT_ON_VIDYSEA: Readonly<Record<ReplyLang, string>> = {
+  en: "Documents are kept in Document Vault on Vidysea, not on PathLynks. Switch to Vidysea below, then ask this chat to open Document Vault.",
+  hi: "दस्तावेज़ PathLynks पर नहीं, Vidysea के Document Vault में रखे जाते हैं। नीचे से Vidysea पर जाइए और फिर इसी चैट से Document Vault खोलने के लिए कहिए।",
+  "hi-Latn": "Documents PathLynks par nahi, Vidysea ke Document Vault mein rakhe jaate hain. Neeche se Vidysea par jaiye aur phir isi chat se Document Vault kholne ke liye kahiye.",
+};
+
+/** A PathLynks guest: the search opens on Vidysea's public site, where this chat does not go. The second line is left out when the host turned sign-in
+ *  invitations off. The Hindi and Hinglish lines are NOT human-vetted yet, like the fixed lines beside the page in lang.ts. */
+export const PUBLIC_SEARCH_BY_LANG: Readonly<Record<ReplyLang, readonly [string, string]>> = {
+  en: ["You can open Vidysea's public search for \"{q}\" from the card below. This chat does not move there with you.", "Sign in first if you want this chat to go along."],
+  hi: ["नीचे के कार्ड से \"{q}\" के लिए Vidysea की सार्वजनिक सर्च खोली जा सकती है। यह चैट वहाँ साथ नहीं जाती।", "चैट को साथ रखना हो तो पहले साइन इन कीजिए।"],
+  "hi-Latn": ["Neeche ke card se \"{q}\" ke liye Vidysea ki public search kholi ja sakti hai. Yeh chat wahan saath nahi jaati.", "Chat ko saath rakhna ho to pehle sign in kijiye."],
+};
+
+/** The words around a change of site. The Hindi and Hinglish lines are NOT human-vetted yet. */
+export const SWITCH_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"here" | "guest", string>>>> = {
+  en: { here: "You are on {site} now.", guest: "You can open {site} from the card below. This chat does not move there with you." },
+  hi: { here: "अभी आप {site} पर हैं।", guest: "नीचे के कार्ड से {site} खोला जा सकता है। यह चैट वहाँ साथ नहीं जाती।" },
+  "hi-Latn": { here: "Aap abhi {site} par hain.", guest: "Neeche ke card se {site} khola ja sakta hai. Yeh chat wahan saath nahi jaati." },
+};
