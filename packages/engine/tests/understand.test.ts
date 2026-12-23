@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type LlmProvider } from "@vc/providers";
 import { OUTCOME_TURN_TEXT } from "@vc/schemas";
 import {
-  DECIDE_PROMPT, DECIDE_SKILL, DecideOutputSchema, MOVES, UNDERSTAND_MODE_ENV, UNDERSTAND_PROMPT, carryStudyTalk, deniesStudent, resolveUnderstandMode, runDecide, runStudentTurn, understandTurn,
+  DECIDE_PROMPT, DECIDE_SKILL, DecideOutputSchema, MOVES, UNDERSTAND_MODE_ENV, UNDERSTAND_PROMPT, carryStudyTalk, choiceHint, deniesStudent, resolveUnderstandMode, runDecide, runStudentTurn, understandTurn,
   type DecideOutput, type StudentGraphDeps, type UnderstandEvent, type UnderstandOutput,
 } from "../src/student/graph.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
@@ -1248,4 +1248,69 @@ test("carry (23 Dec): the talk about two countries is folded over the last turns
   // Nothing the student typed freely crosses: only names from the closed lists.
   const typed = about("what should I do next?", { q: "I want something cheap, my friend Rohan-xyz went there", a: "ok" });
   assert.ok(typed === undefined || !/Rohan|friend|cheap/.test(typed), typed);
+});
+
+const PAIR = { q: "masters in data science: Canada or Ireland, which is better? my budget is 30 lakh", a: "Both countries teach this course." };
+/** What a bare follow-up carries after these student messages. */
+const carriedAfter = (first: { q: string; a: string }, ...said: string[]): string => {
+  const text = "which exam do I need?";
+  return carryStudyTalk(text, [first, ...said.map((q) => ({ q, a: "ok" }))])?.slice(text.length) ?? "nothing";
+};
+
+test("carry (review): only a wish settles on one of the two countries; one that is turned down goes, one that is asked about leaves both open", () => {
+  for (const q of ["mujhe Canada pasand nahi", "mujhe Canada pasand nahi hai", "mujhe Canada nahi pasand", "Canada accha nahi lagta", "Canada theek nahi hai", "Canada nahi jaana", "mujhe Canada jaana nahi hai", "Canada jaane ka mann nahi hai", "Canada mehnga hai", "Canada bahut mehnga hai", "Canada mere budget mein nahi hai",
+    "मुझे कनाडा पसंद नहीं है", "मुझे कनाडा पसंद नहीं", "कनाडा अच्छा नहीं लगता", "कनाडा महंगा है", "कनाडा बहुत महंगा है", "मुझे कनाडा नहीं जाना", "I can't afford Canada", "I cannot afford Canada", "Not sure about Canada", "I am not sure about Canada", "I'm not interested in Canada", "I don't like Canada",
+    "Canada is expensive", "Canada is too expensive", "Canada is very costly", "Canada is out of my budget", "Canada is not an option", "mummy papa ko Canada pasand nahi"])
+    assert.match(carriedAfter(PAIR, q), /masters data science, studying in Ireland, budget 30 lakh\)$/, q);
+  for (const q of ["I like Ireland more", "Ireland is better for me", "mujhe Ireland jaana hai", "Ireland theek hai", "मुझे आयरलैंड पसंद है", "Ireland", "Ireland please", "I will leave for Ireland in September", "I prefer Ireland over Canada", "Ireland is not too costly for me", "Ireland is not bad"])
+    assert.match(carriedAfter(PAIR, q), /studying in Ireland, budget 30 lakh\)$/, q);
+  for (const q of ["Is Ireland better?", "is Canada expensive?", "kya Canada mehnga hai?", "why not Canada?", "Canada kyun nahi?", "Canada accha hai par mehnga hai", "I'm not sure about Canada or Ireland", "I don't mind Canada"]) assert.match(carriedAfter(PAIR, q), /comparing Canada and Ireland for masters data science, budget 30 lakh\)$/, q);
+  // A question about one of the two: "there" right after it is that one, and the choice itself stays open.
+  const asked = { q: "what are the fees in Ireland?", a: "They differ by course." };
+  assert.match(carryStudyTalk("aur wahan visa kaise milega?", [PAIR, asked]) ?? "", /studying in Ireland, budget 30 lakh\)$/);
+  assert.match(carryStudyTalk("what should I do next?", [PAIR, asked]) ?? "", /comparing Canada and Ireland/);
+});
+
+test("carry (review): an amount is the student's budget only when they say so", () => {
+  for (const q of ["my father's income is 8 lakh", "family income is 8 lakh per year", "my English is weak, is IELTS needed?", "papa ki salary 8 lakh hai", "papa 8 lakh kamate hain", "पापा की आय 8 लाख है", "are the fees there 50 lakh?", "is it true that the total cost there is 60 lakh?", "I heard the fees there are 45 lakh", "living cost there is 12 lakh?", "can I get a 10 lakh scholarship?", "10 lakh ki scholarship milegi kya?",
+    "I have a 10 lakh scholarship", "वहाँ फीस 50 लाख है क्या?", "kya wahan 50 lakh tak lagega?", "do I need a budget of 50 lakh there?"]) assert.match(carriedAfter(PAIR, q), /budget 30 lakh/, q);
+  for (const [q, budget] of [["my budget is 20 lakh", "20 lakh"], ["my budget is not 30 lakh, it is 20 lakh", "20 lakh"], ["mera budget 20 lakh hai", "20 lakh"], ["मेरा बजट 20 लाख है", "20 lakh"], ["I have 20 lakh and the fees there are 50 lakh", "20 lakh"], ["mere paas 20 lakh hai", "20 lakh"],
+    ["I can spend 20 lakh", "20 lakh"], ["not more than 20 lakh", "20 lakh"], ["under 20 lakh", "20 lakh"], ["20 lakh tak", "20 lakh"], ["20 लाख तक", "20 lakh"], ["20 lakh", "20 lakh"], ["my budget is 1 crore", "1 crore"]] as const) assert.match(carriedAfter(PAIR, q), new RegExp(`budget ${budget}\\)$`), q);
+  for (const [q, budget] of [["we can spend around 25 lakhs", "25"], ["bajat 15 lakh", "15"], ["20 lakh se zyada nahi", "20"], ["20 लाख से ज़्यादा नहीं", "20"], ["loan 10 lakh ka mil jayega", "30"], ["kya 20 lakh mein ho jayega?", "30"], ["education loan of 15 lakh is possible", "30"]] as const)
+    assert.match(carriedAfter(PAIR, q), new RegExp(`comparing Canada and Ireland for masters data science, budget ${budget} lakh\\)$`), q);
+  assert.doesNotMatch(carriedAfter({ q: "Canada or Ireland for masters? the fees are 50 lakh", a: "ok" }), /budget/);
+  for (const q of ["Should I go to Canada or Ireland? I have 30 lakhs", "Canada ya Ireland, masters ke liye? budget 30 lakh hai", "mera budget 30 lakh hai, Canada jau ya Ireland masters ke liye?", "which is better for masters under 30 lakh, Canada or Ireland?"]) assert.match(carriedAfter({ q, a: "ok" }), /budget 30 lakh/, q);
+});
+
+test("carry (review): a talk in Hindi keeps its level and its field in the closed English words, and the hint for two countries reads it", () => {
+  for (const [q, words] of [["डेटा साइंस में मास्टर्स के लिए कनाडा या आयरलैंड, कौन सा बेहतर है? मेरा बजट 30 लाख है", "masters data science, budget 30 lakh"], ["कंप्यूटर साइंस में मास्टर्स के लिए कनाडा या आयरलैंड?", "masters computer science"], ["एमबीए के लिए कनाडा या आयरलैंड, क्या बेहतर है?", "mba"],
+    ["इंजीनियरिंग के लिए कनाडा या आयरलैंड, कौन सा बेहतर है?", "engineering"], ["नर्सिंग के लिए कनाडा या आयरलैंड बेहतर है?", "nursing"], ["बीटेक के लिए कनाडा या आयरलैंड?", "btech"], ["मास्टर्स के लिए कनाडा या आयरलैंड?", "masters"]] as const)
+    for (const text of ["वहाँ कुल खर्च कितना होगा?", "कौन सी परीक्षा देनी होगी?", "क्या IELTS ज़रूरी है?", "अब मुझे क्या करना चाहिए?", "अब मैं क्या करूँ?", "स्कॉलरशिप के बारे में बताओ", "वीज़ा कैसे मिलेगा?"]) {
+      const carried = carryStudyTalk(text, [{ q, a: "ठीक है।" }]) ?? "";
+      assert.equal(carried.slice(text.length), ` (about the earlier question: comparing Canada and Ireland for ${words})`, `${q} / ${text}`);
+      assert.match(choiceHint(carried), /still choosing between Canada and Ireland/, `${q} / ${text}`);
+    }
+  // The guest mask hides "मास्टर्स के लिए" like a name: the talk goes along, now and as an earlier turn. A real name still does not.
+  const masked = "[NAME] के लिए कौन सी परीक्षा देनी होगी?";
+  assert.match(carryStudyTalk(masked, [PAIR], masked, false, "मास्टर्स के लिए कौन सी परीक्षा देनी होगी?") ?? "nothing", /comparing Canada and Ireland for masters data science/);
+  assert.match(carryStudyTalk("what should I do next?", [PAIR, { q: masked, raw: "मास्टर्स के लिए कौन सी परीक्षा देनी होगी?", a: "ok" }]) ?? "nothing", /comparing Canada and Ireland for masters data science/);
+  assert.equal(carryStudyTalk(masked, [PAIR], masked, true, "रोहन के लिए कौन सी परीक्षा देनी होगी?"), undefined);
+});
+
+test("carry (review): everyday follow-ups go with the open talk by their words alone, and a question of its own still does not", () => {
+  for (const text of ["ab mujhe kya karna chahiye?", "ab kya karna chahiye?", "अब मुझे क्या करना चाहिए?", "agla step kya hai?", "what are the next steps for me?", "main kya karun ab?", "scholarship ke baare me batao", "स्कॉलरशिप के बारे में बताओ", "kitna paisa lagega total?", "tell me about scholarships", "is it safe there?",
+    "what is the course fee there?", "aur wahan university ki fees kitni hogi?", "वहाँ कोर्स की फीस कितनी है?", "how much do the universities there cost?", "masters ke liye kaunsa exam dena hoga?", "मुझे अंग्रेज़ी माध्यम चाहिए", "मास्टर्स के लिए कौन सी परीक्षा देनी होगी?", "do I need GRE for these courses?", "kya wahan padhai English mein hoti hai?", "क्या वहाँ पढ़ाई अंग्रेज़ी में होती है?", "is the teaching in English there?"])
+    assert.match(carryStudyTalk(text, [PAIR]) ?? "nothing", /comparing Canada and Ireland for masters data science, budget 30 lakh/, text);
+  for (const q of ["yes", "no", "haan", "nahi", "हाँ", "not sure yet", "both", "can you compare them?", "dono ke baare me batao"]) assert.match(carriedAfter(PAIR, q), /comparing Canada and Ireland for masters data science, budget 30 lakh\)$/, q);
+  for (const [q, words] of [["nursing", "masters nursing"], ["actually nursing", "masters nursing"], ["nursing please", "masters nursing"], ["नर्सिंग", "masters nursing"], ["MBA", "mba"], ["actually MBA", "mba"], ["mbbs ke liye wahan kitna kharcha hai?", "mbbs"]] as const) assert.match(carriedAfter(PAIR, q), new RegExp(`comparing Canada and Ireland for ${words}`), q);
+  for (const q of ["neither Canada nor Ireland", "how to become a pilot?", "nursing colleges in Pune", "what is nursing?"]) assert.doesNotMatch(carriedAfter(PAIR, q), /comparing/, q);
+  for (const text of ["how much does a hostel cost in Pune?", "best courses in Mumbai University", "fees of Trinity College?", "is there a scholarship test for class 10?", "which exam do I need for medicine in Germany?", "what is the fee for nursing after 12th?", "Which career suits me?"]) assert.doesNotMatch(carryStudyTalk(text, [PAIR]) ?? "nothing", /comparing/, text);
+});
+
+test("carry (review): the counsellor's own lean wins over a kind word for the other country, and no English-taught wish is made out of a no or a wish about the reply", () => {
+  const after = (a: string) => /leaning towards (\w+)/.exec(carryStudyTalk("what should I do next?", [{ ...PAIR, a }]) ?? "")?.[1];
+  for (const a of ["Canada is a good choice for jobs. But for your budget I would lean towards Ireland.", "I'd go with Ireland for a one-year course.", "I would pick Ireland.", "मैं आयरलैंड की तरफ झुकूँगा क्योंकि एक साल का कोर्स है।", "Main Ireland ki taraf jhukunga kyunki kharcha kam hai.", "Ireland might suit you more because courses are one year."]) assert.equal(after(a), "Ireland", a);
+  for (const a of ["Canada is a better choice for work after study, while Ireland is a better choice for cost.", "Canada is a good choice for jobs. Ireland is a good choice for cost.", "कनाडा काम के लिए बेहतर है, आयरलैंड खर्च के लिए बेहतर है।", "Ireland is not the better fit.", "Both are good. Which do you prefer?", "I would not go with Canada or Ireland yet."]) assert.equal(after(a), undefined, a);
+  for (const q of ["I don't want only English", "I don't speak in English well", "please explain in English", "english me batao", "reply in English please", "English mein samjhao"]) assert.doesNotMatch(carriedAfter(PAIR, q), /English-taught/, q);
+  for (const q of ["I want English medium", "mujhe English medium chahiye", "मुझे अंग्रेज़ी माध्यम चाहिए", "I want to study in English"]) assert.match(carriedAfter(PAIR, q), /comparing Canada and Ireland.*English-taught/, q);
 });

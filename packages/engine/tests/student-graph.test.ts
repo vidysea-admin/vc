@@ -5512,6 +5512,29 @@ test("carry A: a results page that cannot be read still says so, and named resul
   }
 });
 
+test("carry A: beside open results, a limit asked of the cards and a choice after the search opened are read from the page; the student's own budget is not", async () => {
+  const usesPage = (w: ReturnType<typeof sideWorld>): boolean => /Simon Fraser/.test((guidanceCalls(w.model)[0]?.input as { publicEvidence?: string } | undefined)?.publicEvidence ?? "");
+  const searched: [string, string][] = [[PAIR_ASK, PAIR_REPLY], ["masters in data science in Canada", 'Opening the university search for "masters in data science in Canada".']];
+  for (const who of ["signed", "guest"] as const) {
+    for (const text of ["any under 20 lakh?", "which ones are under 20 lakh?", "kaunsi 20 lakh ke andar hai?", "koi 20 lakh tak ki hai?", "20 लाख के अंदर कौन सी है?", "any English medium?"]) {
+      const w = sideWorld({ move: decision({ move: "summarise_page" }) });
+      await w[who](text, { page: PAGE, ...saidBefore(who, [ASKED, OPENING]) });
+      assert.ok(usesPage(w), `${who}: ${text}`);
+    }
+    for (const text of ["help me decide", "which university is better for me?", "kaunsi university better hai mere liye?", "first or second, which is better?", "dono mein se kaunsi better hai?"]) {
+      const out = await sideWorld({ move: decision({ move: "help_conclude", refersTo: "last_answer" }) })[who](text, { page: PAGE, ...saidBefore(who, ...searched) });
+      assert.match(out.response.message ?? "", /page is showing|The page shows|Page par/i, `${who}: ${text}: ${out.response.message}`);
+    }
+    const after = await sideWorld({ move: decision({ move: "help_conclude" }) })[who]("which university is better for me?", { page: PAGE, ...saidBefore(who, [PAIR_ASK, PAIR_REPLY]) });
+    assert.match(after.response.message ?? "", /page is showing/i, `${who}: a university is asked for, and the page holds some`);
+    for (const text of ["my budget is 20 lakh", "which exam do I need?", "help me decide"]) {
+      const w = sideWorld({ move: decision({ move: "help_conclude", refersTo: "last_answer" }), reply: plainReply });
+      await w[who](text, { page: PAGE, ...saidBefore(who, [PAIR_ASK, PAIR_REPLY]) });
+      assert.ok(askedOf(w).startsWith(text) && /comparing Canada and Ireland/.test(askedOf(w)), `${who}: ${text}: ${askedOf(w)}`);
+    }
+  }
+});
+
 test("carry B: the comparison is asked for a lean first, then the other one, the student's own budget and wishes, and one step to skip", () => {
   for (const text of [PAIR_ASK, "Germany or Ireland, which is better for me?", "MBA in UK vs Canada", "Canada ya Ireland, masters ke liye kaunsa better hai?", "मास्टर्स के लिए कनाडा या आयरलैंड?",
     "TU Munich or RWTH Aachen, which is better for robotics?", "MBA or MSc in Canada, which is better?"]) {
@@ -5526,6 +5549,14 @@ test("carry B: the comparison is asked for a lean first, then the other one, the
   for (const text of ["Canada and Ireland visa fees", "masters in Canada", "Is Toronto or Montreal colder?", "Germany, Ireland or Canada?",
     "Compare masters in computer science in Canada and Australia for an Indian student"]) assert.doesNotMatch(choiceHint(text), /which one you lean towards/, text);
   for (const text of ["Compare masters in computer science in Canada and Australia, my budget is 30 lakh", "Compare Canada and Australia, only English medium"]) assert.match(choiceHint(text), /which one you lean towards/, text);
+  // Review: a fact asked about two countries is told for each; no winner is asked for.
+  const carried = " (about the earlier question: comparing Canada and Ireland for masters data science, budget 30 lakh)";
+  for (const text of ["Do I need IELTS for Canada or Ireland?", "Is a visa needed for Germany or France?", "What is the visa fee for Canada or Ireland?", "Can I work part time in Canada or Ireland?", "Canada ya Ireland ke liye IELTS chahiye kya?",
+    "Which exam do I need for Canada or Ireland?", "कनाडा या आयरलैंड के लिए कौन सा एग्जाम देना होगा?", "Canada vs Ireland cost", "Canada ya Ireland ki fees batao", `is it safe there?${carried}`, `which exam do I need?${carried}`]) {
+    assert.doesNotMatch(choiceHint(text), /lean towards and why/, text);
+    assert.match(choiceHint(text), /in one short part for each country what the student asked/, text);
+  }
+  for (const text of ["Canada or Ireland, which is better for jobs?", "Should I go to Canada or Ireland for work after study?", "Canada ya Ireland, jobs ke liye kaunsa behtar hai?", `which is better for jobs?${carried}`, `I want English medium${carried}`, "masters in Canada or Ireland with low fees"]) assert.match(choiceHint(text), /lean towards and why/, text);
 });
 
 test("carry C: what next, the exam, scholarships and the cost are asked with both countries, the subject, the budget, the wish and the leaning; guest and signed in", async () => {
@@ -5539,6 +5570,32 @@ test("carry C: what next, the exam, scholarships and the cost are asked with bot
     assert.match(choiceHint(askedOf(w)), /both countries/, text);
     assert.equal(out.response.hostAction, undefined);
   }
+});
+
+const HI_ASK = "डेटा साइंस में मास्टर्स के लिए कनाडा या आयरलैंड, कौन सा बेहतर है? मेरा बजट 30 लाख है";
+const HI_REPLY = "आपके बजट के हिसाब से आयरलैंड ज़्यादा सही लगता है। कनाडा में पढ़ाई के बाद काम के मौके ज़्यादा हैं।";
+test("carry C: a talk in Hindi or Hinglish from its first turn is carried as a whole, also when the decide call reads the follow-up as a question of its own or there is none", async () => {
+  const hinglish: [string, string] = ["data science me masters ke liye Canada ya Ireland, kaunsa better hai? budget 30 lakh hai", "Aapke budget ke hisaab se Ireland zyada sahi lagta hai. Canada mein kaam ke mauke zyada hain."];
+  const rows: [[string, string], string, DecideOutput["move"]][] = [
+    [[HI_ASK, HI_REPLY], "वहाँ कुल खर्च कितना होगा?", "answer"], [[HI_ASK, HI_REPLY], "कौन सी परीक्षा देनी होगी?", "answer"], [[HI_ASK, HI_REPLY], "अब मुझे क्या करना चाहिए?", "next_step"], [[HI_ASK, HI_REPLY], "स्कॉलरशिप के बारे में बताओ", "answer"],
+    [hinglish, "ab mujhe kya karna chahiye?", "next_step"], [hinglish, "agla step kya hai?", "next_step"], [hinglish, "scholarship ke baare me batao", "answer"], [[PAIR_ASK, PAIR_REPLY], "what are the next steps for me?", "next_step"], [[PAIR_ASK, PAIR_REPLY], "ab kya karna chahiye?", "next_step"],
+  ];
+  for (const who of ["signed", "guest"] as const) for (const [first, text, move] of rows) for (const way of ["none", "earlier_turn", "no model"] as const) {
+    const w = way === "no model" ? sideWorld({ reply: plainReply, over: { understand: undefined } as Partial<StudentGraphDeps> }) : sideWorld({ move: decision({ move, refersTo: way }), reply: plainReply });
+    await w[who](text, { page: HOME_PAGE, ...saidBefore(who, first) });
+    assert.match(askedOf(w), /\(about the earlier question: comparing Canada and Ireland for masters data science, budget 30 lakh, leaning towards Ireland\)/, `${who} ${way}: ${text}: ${askedOf(w)}`);
+    assert.match(choiceHint(askedOf(w)), /both countries/, text);
+  }
+});
+
+test("carry E: 'there' means both countries, also beside the words course or university and whatever the older one-country rule says", async () => {
+  for (const who of ["signed", "guest"] as const) for (const refersTo of ["none", "last_answer"] as const)
+    for (const text of ["what is the course fee there?", "aur wahan university ki fees kitni hogi?", "वहाँ कोर्स की फीस कितनी है?", "is it safe there?", "do universities there ask for IELTS?", "how much do the colleges there cost?"]) {
+      const w = sideWorld({ move: decision({ move: "answer", refersTo }), reply: plainReply });
+      await w[who](text, { page: HOME_PAGE, ...saidBefore(who, [PAIR_ASK, PAIR_REPLY]) });
+      assert.match(askedOf(w), /comparing Canada and Ireland for masters data science, budget 30 lakh/, `${who} ${refersTo}: ${text}: ${askedOf(w)}`);
+      assert.doesNotMatch(askedOf(w), /studying in Canada/, `${who} ${refersTo}: ${text}`);
+    }
 });
 
 test("carry C: the whole talk of five turns holds together", async () => {
@@ -5563,16 +5620,46 @@ test("carry D: the cost question about the countries of the talk opens no search
   const before: [string, string][] = [[PAIR_ASK, PAIR_REPLY]];
   for (const who of ["signed", "guest"] as const) {
     for (const [text, searchText] of [["aur wahan total kharcha kitna hoga?", "total cost of studying abroad"], ["what is the total cost of studying abroad?", "total cost of studying abroad"], ["which exam do I need?", "exam needed for masters abroad"],
-      ["student visa rules?", "student visa rules"], ["scholarship milegi kya?", "scholarship for masters in Canada"], ["वहाँ कुल खर्च कितना होगा?", "total cost of studying in Canada"]] as const) {
+      ["student visa rules?", "student visa rules"], ["scholarship milegi kya?", "scholarship for masters in Canada"], ["वहाँ कुल खर्च कितना होगा?", "total cost of studying in Canada"],
+      // Review: the course, the university or the level only says whose fee or exam is asked.
+      ["what is the course fee there?", "course fees in Canada and Ireland"], ["aur wahan university ki fees kitni hogi?", "university fees in Canada and Ireland"], ["how much do the universities there cost?", "cost of universities in Canada and Ireland"],
+      ["masters ke liye kaunsa exam dena hoga?", "exam for masters in Canada and Ireland"], ["masters ka kharcha batao", "cost of masters in Canada and Ireland"], ["cost of masters there", "cost of masters in Canada and Ireland"], ["वहाँ कोर्स की फीस कितनी है?", "course fees in Canada and Ireland"],
+      ["मास्टर्स के लिए कौन सा एग्जाम देना होगा?", "exam for masters in Canada and Ireland"], ["do universities there ask for IELTS?", "universities IELTS requirement Canada Ireland"], ["show me the course fees there", "course fees in Canada and Ireland"],
+      ["is there any scholarship for masters there?", "scholarship for masters in Canada and Ireland"], ["total cost there", "total cost of masters in Canada and Ireland"]] as const) {
       const w = sideWorld({ move: decision({ move: "open_page", searchText }), reply: plainReply });
       const out = await w[who](text, { page: HOME_PAGE, ...saidBefore(who, ...before) });
       assert.equal(out.response.hostAction, undefined, `${who}: ${text}`);
       assert.doesNotMatch(out.response.message ?? "", /Opening the university search/i, `${who}: ${text}`);
-      assert.ok(askedOf(w).startsWith(text), `${who}: ${text}`);
+      // The guest mask still writes "मास्टर्स के लिए" as a name; the level then comes back with the talk.
+      assert.ok(askedOf(w).startsWith(who === "guest" ? text.replace("मास्टर्स के", "[NAME] के") : text), `${who}: ${text}: ${askedOf(w)}`);
+      if (/^मास्टर्स|there|वहाँ|wahan/u.test(text)) assert.match(askedOf(w), /comparing Canada and Ireland for masters data science, budget 30 lakh/, `${who}: ${text}`);
     }
-    for (const text of ["universities in Canada under 30 lakh", "show me cheap universities in Ireland", "masters in data science in Ireland"]) {
+    for (const text of ["universities in Canada under 30 lakh", "show me cheap universities in Ireland", "masters in data science in Ireland", "show me universities in Canada with scholarships", "masters in data science in Canada with scholarship", "which universities in Canada have low fees?",
+      "MBA in Canada without GMAT", "masters in Ireland with low fees", "Canada mein kam fees wali university dikhao"]) {
       const out = await sideWorld({ move: decision({ move: "open_page", searchText: text, countries: [/Ireland/.test(text) ? "Ireland" : "Canada"] }) })[who](text, { page: HOME_PAGE, ...saidBefore(who, ...before) });
       assert.ok(out.response.hostAction, `${who}: ${text}: ${out.response.message}`);
+    }
+  }
+});
+
+test("carry D: an answer to the counsellor's own question, a pressed chip and 'just show me' still open the search, whatever fact word they hold", async () => {
+  const wish = "I want to do masters in data science from Canada";
+  for (const who of ["signed", "guest"] as const) {
+    const first = await sideWorld({ move: decision({ move: "ask_why", question: "What draws you to Canada?", options: ["Job chances after it", "Lower cost", "Family there"] }) })[who](wish, { page: HOME_PAGE });
+    assert.equal(first.response.message, "What draws you to Canada?");
+    const presses = chipsIn(first.response.ui).map((c) => c.ask).filter((x) => /Job|cost/.test(x));
+    assert.equal(presses.length, 2);
+    const opens = async (text: string, searchText: string, before: [string, string]) => {
+      const out = await sideWorld({ move: decision({ move: "open_page", refersTo: "last_answer", searchText, countries: ["Canada"] }) })[who](text, { page: HOME_PAGE, ...saidBefore(who, before) });
+      assert.ok(out.response.hostAction, `${who}: ${text}: ${out.response.message}`);
+    };
+    for (const text of [...presses, "low fees", "scholarship", "work after study", "kam kharcha", "नौकरी के मौके", "good jobs and low fees"]) await opens(text, "masters in data science in Canada", [wish, first.response.message ?? ""]);
+    for (const text of ["just show me", "haan dikhao", "yes, show me universities"]) await opens(text, "masters data science Canada scholarship", ["masters in data science with scholarship in Canada", "What matters most to you, the city or the course?"]);
+    await opens("I want good jobs too", "masters in data science in Canada with good jobs", ["masters in data science in Canada", 'Opening the university search for "masters in data science in Canada".']);
+    // A real question stays a question, also right after one of the counsellor's.
+    for (const text of ["what is the course fee there?", "masters ka kharcha batao", "do I need IELTS?"]) {
+      const out = await sideWorld({ move: decision({ move: "open_page", refersTo: "last_answer", searchText: "masters fees in Canada", countries: ["Canada"] }), reply: plainReply })[who](text, { page: HOME_PAGE, ...saidBefore(who, [wish, "What draws you to Canada?"]) });
+      assert.equal(out.response.hostAction, undefined, `${who}: ${text}`);
     }
   }
 });
@@ -5593,6 +5680,15 @@ test("carry C and E: a country turned down, a new country, a new subject and the
       assert.doesNotMatch(q, /Canada/, `${who}: ${said}`);
       assert.match(q, /budget 30 lakh/, `${who}: ${said}`);
     }
+    // Review: turned down in ordinary words. The country the student does not want is never the one that stays.
+    for (const said of ["mujhe Canada pasand nahi", "मुझे कनाडा पसंद नहीं है", "Canada accha nahi lagta", "Canada mehnga hai", "I can't afford Canada", "Not sure about Canada"]) {
+      const q = await ask(who, cost, [said, "Theek hai."]);
+      assert.match(q, /studying in Ireland, budget 30 lakh/, `${who}: ${said}: ${q}`);
+      assert.doesNotMatch(q, /Canada/, `${who}: ${said}`);
+    }
+    assert.match(await ask(who, "mujhe Canada pasand nahi"), /studying in Ireland/, `${who}: said now`);
+    // Review: an amount that is a fee, a scholarship or a parent's income is not the student's budget.
+    for (const said of ["are the fees there 50 lakh?", "can I get a 10 lakh scholarship?", "my father's income is 8 lakh"]) assert.match(await ask(who, cost, [said, "Theek hai."]), /comparing Canada and Ireland for masters data science, budget 30 lakh/, `${who}: ${said}`);
     const settles = await ask(who, "I like Ireland more");
     assert.match(settles, /^I like (?:Ireland|\[CITY\]) more \(about the earlier question: masters data science, studying in Ireland, budget 30 lakh\)/, who);
     const moved = await ask(who, cost, ["what about Germany?", "Germany has low tuition."]);
