@@ -14,6 +14,12 @@ import {
   CLAIM_KINDS,
   CLAIM_STATUSES,
   DEFAULT_LIMITS,
+  DRAFTS_MAX,
+  DRAFT_DOCUMENTS,
+  DRAFT_KEYS,
+  DRAFT_ORIGINS,
+  DRAFT_REFUSALS,
+  DRAFT_VERSIONS_MAX,
   FACT_DECISION_ACTIONS,
   MAX_TURN_TEXT_LENGTH,
   PROFILE_FACT_SOURCES,
@@ -407,9 +413,17 @@ const str = (extra: object = {}) => ({ type: "string", ...extra });
 const idStr = { type: "string", minLength: 1, maxLength: 128 } as const;
 const dateTime = { type: "string", format: "date-time" } as const;
 
+const draftId = { name: "draftId", in: "path", required: true, schema: ID } as const;
 const studentErrors = { ...errors, "429": { $ref: "#/components/responses/TooManyRequests" } } as const;
 /** What the widget read from the open site page (side-by-side, test tenants only). Mirrors PageStateSchema in @vc/schemas. */
 const pageTxt = (max: number, description?: string) => str({ maxLength: max, ...(description ? { description } : {}) });
+/** Row 23: the student's own application draft (a sheet of facts and own words; never a form sent to a university). */
+const draftDocLine = (from: boolean) => ({ type: "object", additionalProperties: false, required: ["key", "value", ...(from ? ["from"] : [])], properties: {
+  key: { enum: [...DRAFT_KEYS] }, value: str({ minLength: 1, maxLength: 2000, description: "Plain text; at most 2000 characters for my_points, 600 for projects, activities, work_experience, why_course and why_university, 300 for the others" }),
+  ...(from ? { from: { enum: [...DRAFT_ORIGINS], description: "saved: a detail the student confirmed; chat: the student's words in a chat; typed: written on the sheet" } } : {}) } });
+const draftDocLines = (from: boolean) => ({ type: "array", maxItems: DRAFT_KEYS.length, description: "At most one line per key", items: draftDocLine(from) });
+const draftDocDocuments = { type: "array", maxItems: DRAFT_DOCUMENTS.length, items: { type: "object", additionalProperties: false, required: ["name", "status"], properties: { name: { enum: [...DRAFT_DOCUMENTS] }, status: { enum: ["ready", "missing"] } } } };
+const draftDocNumber = { type: "integer", minimum: 1, maximum: 1_000_000 };
 const PAGE_STATE_DOC = {
   type: "object",
   additionalProperties: false,
@@ -429,6 +443,31 @@ const PAGE_STATE_DOC = {
 } as const;
 const OUTCOME_DOC = { const: true, description: "Only ever true. Marks the one automatic turn the widget sends after a page the chat opened has settled: its text is the fixed OUTCOME_TURN_TEXT of the schemas package, it is stored like any message, and nothing is learned from it as a student statement." } as const;
 const draftOp = (roles: readonly string[], op: object) => ({ "x-roles": roles, "x-enabled": false, ...op });
+/** Row 23: the five routes of the student's application draft, the same in both documents (only the operation ids, the headers and the shared errors differ). */
+const applicationDraftPaths = <C extends object>(name: string, op: (o: object) => object, headers: readonly object[], common: C) => {
+  const one = { type: "object", additionalProperties: false, required: ["draft"], properties: { draft: ref("ApplicationDraft") } };
+  const refused = (description: string) => ({ description, ...json({ oneOf: [ref("DraftRefusal"), ref("Error")] }) });
+  const tooLarge = { "413": { description: "Body larger than 64 KiB", ...json(ref("Error")) } };
+  return {
+    "/v1/students/{studentId}/chat/drafts": {
+      get: op({ operationId: `list${name}Drafts`, summary: "The student's own application drafts, newest first, and what a new one starts with", parameters: [studentId, ...headers], responses: { "200": ok("The drafts", ref("DraftList")), ...common } }),
+      post: op({ operationId: `save${name}Draft`, summary: "Save the sheet as a new version. Nothing is overwritten: a save that did not start from the newest version gets that version back", parameters: [studentId, ...headers],
+        requestBody: { required: true, ...json(ref("DraftSaveRequest")) }, responses: { "200": ok("The draft as a second read found it", one), ...common, ...tooLarge, "400": refused("`invalid_request`, or `not_kept_here` with the lines"), "409": refused("`changed_elsewhere`, `draft_limit`, `memory_off` or `student_fenced`") } }),
+    },
+    "/v1/students/{studentId}/chat/drafts/{draftId}": {
+      get: op({ operationId: `get${name}Draft`, summary: "One application draft", parameters: [studentId, draftId, ...headers], responses: { "200": ok("The draft", one), ...common } }),
+    },
+    "/v1/students/{studentId}/chat/drafts/{draftId}/restore": {
+      post: op({ operationId: `restore${name}Draft`, summary: "Bring an earlier version back, as a new version", parameters: [studentId, draftId, ...headers],
+        requestBody: { required: true, ...json(ref("DraftRestoreRequest")) }, responses: { "200": ok("The draft as a second read found it", one), ...common, ...tooLarge, "409": refused("`changed_elsewhere`, `memory_off` or `student_fenced`") } }),
+    },
+    "/v1/students/{studentId}/chat/drafts/{draftId}/delete": {
+      post: op({ operationId: `delete${name}Draft`, summary: "Delete one draft with all its versions (also while saved memory is switched off)", parameters: [studentId, draftId, ...headers],
+        requestBody: { required: false, ...json({ type: "object", description: "Send {}. It is ignored.", additionalProperties: true }) },
+        responses: { "200": ok("It is gone", { type: "object", additionalProperties: false, required: ["deleted"], properties: { deleted: { type: "boolean" } } }), ...common } }),
+    },
+  };
+};
 
 const eventId = { type: "string", minLength: 1, maxLength: 128 } as const;
 const role = { enum: ["user", "assistant"] } as const;
@@ -522,6 +561,17 @@ export const STUDENT_API_DRAFT = {
       ThreadMetadata:{type:"object",additionalProperties:false,required:["threadId","createdAt","lastActivityAt","textStored"],properties:{threadId:idStr,createdAt:dateTime,lastActivityAt:dateTime,textStored:{type:"boolean"},quest:ref("QuestContext")}},
       ThreadList:{type:"object",additionalProperties:false,required:["threads"],properties:{threads:{type:"array",maxItems:50,items:ref("ThreadMetadata")},nextCursor:str({maxLength:1024}),arrival:{type:"object",additionalProperties:false,required:["label","path"],description:"A one-time university search carried over from the linked account on the other site: offered as a button, or opened by itself when armed (the student pressed the switch)",properties:{label:str({minLength:1,maxLength:160}),path:str({pattern:SITE_SEARCH_PATH_RE.source}),armed:{const:true,description:"Only ever true: the student pressed the switch, so this search may open by itself. Absent: offer a button only."}}}}},
       ArrivalArmed:{type:"object",additionalProperties:false,required:["armed"],description:"Whether an unexpired hand-over note of this student was there to arm. Always false for a Vidysea student or any other tenant.",properties:{armed:{type:"boolean"}}},
+      ApplicationDraft: { type: "object", additionalProperties: false, required: ["draftId", "revision", "updatedAt", "lines", "documents", "versions"], description: "The student's own preparation sheet. Never sent to a university; it has no place for a name, a contact, an id number or a health detail.", properties: {
+        draftId: idStr, revision: { ...draftDocNumber, description: "Counts the saves; also the number of the version shown" }, updatedAt: dateTime, lines: draftDocLines(true), documents: draftDocDocuments,
+        versions: { type: "array", minItems: 1, maxItems: DRAFT_VERSIONS_MAX, items: { type: "object", additionalProperties: false, required: ["version", "savedAt"], properties: { version: draftDocNumber, savedAt: dateTime } } } } },
+      DraftList: { type: "object", additionalProperties: false, required: ["enabled", "drafts", "start"], description: "`start` is what a new sheet begins with (confirmed details only). `enabled` false: saved memory is switched off, nothing new is kept.", properties: {
+        enabled: { type: "boolean" }, drafts: { type: "array", maxItems: DRAFTS_MAX, items: ref("ApplicationDraft") },
+        start: { type: "object", additionalProperties: false, required: ["lines", "documents"], properties: { lines: draftDocLines(true), documents: draftDocDocuments } } } },
+      DraftSaveRequest: { type: "object", additionalProperties: false, required: ["revision", "lines", "documents"], description: "The whole sheet as it should be. A new draft has no draftId and revision 0; a change names the draft and the revision it started from.", properties: {
+        draftId: idStr, revision: { type: "integer", minimum: 0, maximum: 1_000_000 }, lines: draftDocLines(false), documents: draftDocDocuments } },
+      DraftRestoreRequest: { type: "object", additionalProperties: false, required: ["revision", "version"], properties: { revision: draftDocNumber, version: draftDocNumber } },
+      DraftRefusal: { type: "object", additionalProperties: false, required: ["error"], description: "changed_elsewhere (409) carries the newer draft; draft_limit and memory_off (409); not_kept_here (400) names the lines that hold a contact, identity, family or health detail. Nothing was saved.", properties: {
+        error: { enum: [...DRAFT_REFUSALS] }, draft: ref("ApplicationDraft"), keys: { type: "array", maxItems: DRAFT_KEYS.length, items: { enum: [...DRAFT_KEYS] } } } },
       PageState:PAGE_STATE_DOC,
       ProfileResponse: {
         type: "object",
@@ -821,6 +871,7 @@ export const STUDENT_API_DRAFT = {
         responses: { "200": ok("Whether a note was armed", ref("ArrivalArmed")), "413": { description: "Body larger than 1 KiB", ...json(ref("AnonymousError")) }, "503": { description: "The note could not be read; the body never carries the cause", ...json(ref("AnonymousError")) }, ...studentErrors },
       }),
     },
+    ...applicationDraftPaths("Application", (o) => draftOp(["student"], o), [], studentErrors),
     "/v1/public/chat/turns": {
       post: draftOp([], {
         operationId: "postAnonymousTurn",
@@ -878,6 +929,7 @@ const PARTNER_SCHEMA_NAMES = [
   "ProposedFact","PendingProfileChange","MemoryConfirmation","MemoryPrompt",
   "ProfileResponse",
   "MemoryItem","MemoryGraph","QuestContext","ThreadCreateRequest","ThreadMetadata","ThreadList","ArrivalArmed","PageState",
+  "ApplicationDraft","DraftList","DraftSaveRequest","DraftRestoreRequest","DraftRefusal",
   "FactDecisionRequest",
   "TurnRequest",
   "TurnResponse",
@@ -1090,5 +1142,6 @@ export const PARTNER_OPENAPI = {
         responses: { "200": ok("The updated profile", ref("ProfileResponse")), ...studentCommon, "413": errorRes("Body larger than 64 KiB", "Error") },
       }),
     },
+    ...applicationDraftPaths("PartnerApplication", studentOp, studentHeaders, studentCommon),
   },
 } as const;

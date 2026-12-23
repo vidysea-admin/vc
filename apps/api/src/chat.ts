@@ -98,8 +98,24 @@ import {
   recordStudentFlag,
   recordStudentUsage,
   type ProfileFactDoc,
+  deleteApplicationDraft,
+  listApplicationDrafts,
+  readApplicationDraft,
+  restoreApplicationDraft,
+  saveApplicationDraft,
+  type DraftSaved,
 } from "@vc/db";
 import {
+  DRAFT_KEYS,
+  DraftDeletedSchema,
+  DraftListResponseSchema,
+  DraftRefusalSchema,
+  DraftResponseSchema,
+  DraftRestoreRequestSchema,
+  DraftSaveRequestSchema,
+  draftFromFacts,
+  draftValueProblem,
+  type DraftLine,
   FactDecisionRequestSchema,
   GUEST_CHAT_ID_PATTERN,
   LiveTableSchema,
@@ -208,6 +224,11 @@ export const CHAT_ROUTES: readonly ApiRoute[] = Object.freeze(
       ["getChatProfile", "GET", "/v1/students/{studentId}/chat/profile"],
       ["decideProfileFact", "POST", "/v1/students/{studentId}/chat/profile/facts/{factId}/decision"],
       ["armChatArrival", "POST", "/v1/students/{studentId}/chat/arrival/arm"],
+      ["listApplicationDrafts", "GET", "/v1/students/{studentId}/chat/drafts"],
+      ["saveApplicationDraft", "POST", "/v1/students/{studentId}/chat/drafts"],
+      ["getApplicationDraft", "GET", "/v1/students/{studentId}/chat/drafts/{draftId}"],
+      ["restoreApplicationDraft", "POST", "/v1/students/{studentId}/chat/drafts/{draftId}/restore"],
+      ["deleteApplicationDraft", "POST", "/v1/students/{studentId}/chat/drafts/{draftId}/delete"],
     ] as const
   ).map(([id, method, path]) => ({ id, method, path, roles: "student" }) as unknown as ApiRoute),
 );
@@ -532,7 +553,8 @@ function defaultLog(line: ChatLogLine): void {
 // ---------------------------------------------------------------------------
 
 const SEG = "([A-Za-z0-9][A-Za-z0-9._-]{0,127})";
-type RouteId = "listChatThreads" | "createChatThread" | "getChatThread" | "postChatTurn" | "getChatProfile" | "decideProfileFact" | "armChatArrival";
+type RouteId = "listChatThreads" | "createChatThread" | "getChatThread" | "postChatTurn" | "getChatProfile" | "decideProfileFact" | "armChatArrival"
+  | "listApplicationDrafts" | "saveApplicationDraft" | "getApplicationDraft" | "restoreApplicationDraft" | "deleteApplicationDraft";
 const MATCHERS: ReadonlyArray<{ id: RouteId; method: "GET" | "POST"; re: RegExp; names: readonly string[] }> = [
   { id: "listChatThreads", method: "GET", re: new RegExp(`^/v1/students/${SEG}/chat/threads$`), names: ["studentId"] },
   { id: "createChatThread", method: "POST", re: new RegExp(`^/v1/students/${SEG}/chat/threads$`), names: ["studentId"] },
@@ -541,6 +563,11 @@ const MATCHERS: ReadonlyArray<{ id: RouteId; method: "GET" | "POST"; re: RegExp;
   { id: "getChatProfile", method: "GET", re: new RegExp(`^/v1/students/${SEG}/chat/profile$`), names: ["studentId"] },
   { id: "decideProfileFact", method: "POST", re: new RegExp(`^/v1/students/${SEG}/chat/profile/facts/${SEG}/decision$`), names: ["studentId", "factId"] },
   { id: "armChatArrival", method: "POST", re: new RegExp(`^/v1/students/${SEG}/chat/arrival/arm$`), names: ["studentId"] },
+  { id: "listApplicationDrafts", method: "GET", re: new RegExp(`^/v1/students/${SEG}/chat/drafts$`), names: ["studentId"] },
+  { id: "saveApplicationDraft", method: "POST", re: new RegExp(`^/v1/students/${SEG}/chat/drafts$`), names: ["studentId"] },
+  { id: "getApplicationDraft", method: "GET", re: new RegExp(`^/v1/students/${SEG}/chat/drafts/${SEG}$`), names: ["studentId", "draftId"] },
+  { id: "restoreApplicationDraft", method: "POST", re: new RegExp(`^/v1/students/${SEG}/chat/drafts/${SEG}/restore$`), names: ["studentId", "draftId"] },
+  { id: "deleteApplicationDraft", method: "POST", re: new RegExp(`^/v1/students/${SEG}/chat/drafts/${SEG}/delete$`), names: ["studentId", "draftId"] },
 ];
 const CHAT_PREFIX = /^\/v1\/students\/[^/]+\/chat(\/|$)/;
 
@@ -595,6 +622,7 @@ function mapError(err: unknown): ApiResponse | null {
   if (err instanceof FencedWriterDeadlineError) return fail(503, "writer_deadline");
   if (err instanceof ChatThreadNotFoundError || err instanceof ProfileFactNotFoundError) return NOT_FOUND();
   if (err instanceof ChatProfileUnavailableError) return fail(503, "profile_unavailable");
+  if (err instanceof Error && err.message.startsWith("ApplicationDraftNotSaved")) return fail(503, "not_saved");
   if (err instanceof ChatTurnConflictError) return fail(409, "turn_id_conflict");
   if (err instanceof ChatTurnLeaseLostError) return fail(409, "turn_in_progress", { "retry-after": "2" });
   if ((err as { code?: unknown } | null)?.code === 11000) return fail(409, "conflict");
@@ -1139,6 +1167,20 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   }
 
   async function memoryPolicy(tenantId:string):Promise<MemoryPolicy>{try{return parseMemoryPolicy(await deps.memoryPolicyForTenant?.(tenantId))??{...NO_MEMORY_POLICY};}catch{return {...NO_MEMORY_POLICY};}}
+
+  // Row 23: the student's own application draft. It is kept only while saved memory is on, exactly as the saved details are.
+  const draftsKept = async (who: Who): Promise<boolean> => { const p = await memoryPolicy(who.ctx.tenantId); return p.longTermEnabled && p.maxFacts > 0; };
+  /** What a new sheet begins with: only details this student confirmed. */
+  const draftStart = async (who: Who): Promise<DraftLine[]> => draftFromFacts((await activePreferences(who.db, who.ctx.studentId, 20, who.now.getTime())).filter((f) => f.status === "confirmed"));
+  /** In the order of the sheet, each with where it came from: a value that was there already keeps its origin, anything new is `from`. */
+  const draftLines = (lines: readonly { key: DraftLine["key"]; value: string }[], had: readonly DraftLine[], from: DraftLine["from"]): DraftLine[] =>
+    DRAFT_KEYS.flatMap((key) => lines.filter((l) => l.key === key).map(({ value }) => ({ key, value, from: had.find((h) => h.key === key && h.value === value)?.from ?? from })));
+  const draftAnswer = (done: DraftSaved): ApiResponse => {
+    if (done.kind === "gone") return NOT_FOUND();
+    if (done.kind === "full") return respond(409, DraftRefusalSchema.parse({ error: "draft_limit" }));
+    if (done.kind === "changed") return respond(409, DraftRefusalSchema.parse({ error: "changed_elsewhere", draft: done.draft }));
+    return respond(200, DraftResponseSchema.parse({ draft: done.draft }));
+  };
 
   async function replayCurrent(who: Who, snapshot: { revision: string; policy: string } | undefined): Promise<boolean> {
     if (!snapshot) return false; // Legacy personal replies have no verifiable current snapshot.
@@ -2380,6 +2422,37 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         await decideProfileFact(db, { studentId: ctx.studentId, factId: matched.params.factId!, action: decision.data.action, requireCandidateThread: true, ...(decision.data.threadId !== undefined ? { threadId: decision.data.threadId } : {}), ...(decision.data.value !== undefined ? { value: decision.data.value } : {}), ...(decision.data.candidateId !== undefined ? { candidateId: decision.data.candidateId } : {}), ...(decision.data.expectedVersion !== undefined ? { expectedVersion: decision.data.expectedVersion } : {}) }, { now: who.now });
         return respond(200, await profileView(who));
       }
+      case "listApplicationDrafts": {
+        const enabled = await draftsKept(who);
+        return respond(200, DraftListResponseSchema.parse({ enabled, drafts: await listApplicationDrafts(db, { studentId: ctx.studentId }), start: { lines: enabled ? await draftStart(who) : [], documents: [] } }));
+      }
+      case "getApplicationDraft": {
+        const draft = await readApplicationDraft(db, { studentId: ctx.studentId, draftId: matched.params.draftId! });
+        return draft ? respond(200, DraftResponseSchema.parse({ draft })) : NOT_FOUND();
+      }
+      case "saveApplicationDraft": {
+        const body = await readJson(req);
+        if (!body.ok) return body.res;
+        const asked = DraftSaveRequestSchema.safeParse(body.value);
+        if (!asked.success) return fail(400, "invalid_request");
+        if (!await draftsKept(who)) return respond(409, DraftRefusalSchema.parse({ error: "memory_off" }));
+        const { draftId, revision, documents } = asked.data;
+        const keys = asked.data.lines.filter((l) => draftValueProblem(l.key, l.value)).map((l) => l.key);
+        if (keys.length > 0) return respond(400, DraftRefusalSchema.parse({ error: "not_kept_here", keys }));
+        const had = draftId === undefined ? await draftStart(who) : (await readApplicationDraft(db, { studentId: ctx.studentId, draftId }))?.lines ?? [];
+        return draftAnswer(await saveApplicationDraft(db, { studentId: ctx.studentId, ...(draftId === undefined ? {} : { draftId }), revision, lines: draftLines(asked.data.lines, had, "typed"), documents, now: who.now }));
+      }
+      case "restoreApplicationDraft": {
+        const body = await readJson(req);
+        if (!body.ok) return body.res;
+        const asked = DraftRestoreRequestSchema.safeParse(body.value);
+        if (!asked.success) return fail(400, "invalid_request");
+        if (!await draftsKept(who)) return respond(409, DraftRefusalSchema.parse({ error: "memory_off" }));
+        return draftAnswer(await restoreApplicationDraft(db, { studentId: ctx.studentId, draftId: matched.params.draftId!, ...asked.data, now: who.now }));
+      }
+      case "deleteApplicationDraft":
+        // Works with saved memory switched off too: what was kept before can always be taken away. The body is not read.
+        return await deleteApplicationDraft(db, { studentId: ctx.studentId, draftId: matched.params.draftId! }) ? respond(200, DraftDeletedSchema.parse({ deleted: true })) : NOT_FOUND();
     }
   }
 
