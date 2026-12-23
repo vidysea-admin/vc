@@ -910,7 +910,7 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
         (async () => {
           if (await isStudentFenced(c.db, c.claims.studentId, nowDate())) throw new StudentFencedError();
           const policy = parseMemoryPolicy(await deps.memoryPolicyForTenant!(c.claims.tenantId)) ?? NO_MEMORY_POLICY;
-          const revision = await readStudentMemoryRevision(c.db, c.claims.studentId);
+          const revision = await readStudentMemoryRevision(c.db, c.claims.studentId, nowDate());
           return { policy, revision, signature: JSON.stringify([policy, revision]), valid: true };
         })(),
         new Promise<typeof off>((resolve) => { timer = setTimeout(() => resolve(off), 1500); }),

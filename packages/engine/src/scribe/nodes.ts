@@ -1320,19 +1320,47 @@ const studentFactSlot = (f: Fact): string => `${f.key}\u0000${String(studentFact
 const ARTICLE = String.raw`(?:(?:the|a|an|my|our)\s+)?`;
 const CORRECTION_LEAD = String.raw`^\s*(?:(?:correction|sorry|oops|wait|no|actually|please|nahi|galat)\b[\s:,.-]*){0,3}`;
 const CORRECTION_TAIL = String.raw`[\s,.!]*(?:please\b)?(?:\s*(?:update|correct|change|save|fix|note)(?:\s+(?:it|that|this))?(?:\s+please)?)?[\s.!]*$`;
-/** The one saved list value the message itself calls wrong or over ("not the coding club", "instead of chess", "coding club nahi"). "Not only the coding club" denies nothing. */
-function deniedKnown(text: string, known: readonly { key: string; value: string }[]): string | undefined {
+const wholeWord = (alternatives: string, flags = "iu"): RegExp => new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])(?:${alternatives})(?![\p{L}\p{M}\p{N}])`, flags);
+/** One more, only, perhaps, another person, another day or a question: then "not chess" is not "football instead of chess", and the model's reading stands. */
+const NOT_A_SWAP_RE = wholeWord(String.raw`also|too|as\s+well|another|both|still|only|just|merely|simply|besides|if|unless|maybe|perhaps|may|might|could|would|should|today|yesterday|tomorrow|` +
+  String.raw`friends?|classmates?|(?:grand)?(?:mother|father|parents?)|mom|mum|dad|brothers?|sisters?|cousins?|teachers?|he|she|they|his|her|their|we|you|` +
+  String.raw`bhi|sirf|keval|kewal|dono|agar|shayad|aaj|kal|dost|bhai|behen|behan|didi|papa|mummy|usne|uska|uski|usko|unhone|\p{L}+\s+ne|भी|सिर्फ|सिर्फ़|केवल|दोनों|अगर|यदि|शायद|आज|कल|दोस्त|भाई|बहन|उसने|उसका|उसकी`);
+const DENIAL_RE = wholeWord(String.raw`not|never|no\s+longer|without|instead\s+of|rather\s+than|left|quit|\p{L}+n['’]t|nahi|nahin|nhi|नहीं|नही`, "giu");
+/**
+ * The one saved list value the message itself puts the new one in place of ("robotics, not the coding club", "robotics instead of chess", "coding club nahi, robotics").
+ * 23 Dec (review): only in one plain sentence that sets the two side by side. "Sirf chess nahi, football bhi" and "my friend left chess" replace nothing; the card would lose a saved detail.
+ */
+function deniedKnown(text: string, known: readonly { key: string; value: string }[], heard: string): string | undefined {
+  if (/\?/u.test(text) || NOT_A_SWAP_RE.test(text) || (text.match(DENIAL_RE) ?? []).length !== 1) return undefined;
+  const words = (value: string): string => String.raw`(?<![\p{L}\p{M}\p{N}])` + value.trim().replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace(/\s+/gu, String.raw`\s+`) + String.raw`(?![\p{L}\p{M}\p{N}])`;
+  const next = words(heard), gap = String.raw`[^.?!।]{0,60}?`, end = String.raw`(?:\s+(?:any\s*more|now))?\s*(?=[,.;:!।–—-]|but\b|$)`, no = String.raw`\s+(?:nahi|nahin|nhi|नहीं|नही)(?:\s+(?:hai|tha|thi|hoon|है|था|थी|हूँ))?`;
+  const denied = String.raw`(?:not|(?:was|is)n['’]t|no\s+longer)\s+(?:in(?:to)?\s+|doing\s+|playing\s+)?`, instead = String.raw`(?:instead\s+of|rather\s+than)\s+(?:doing\s+|playing\s+)?`;
   const found = known.filter((k) => {
     if (!listedDetailGroup(k.key)) return false;
-    const old = k.value.trim().replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace(/\s+/gu, String.raw`\s+`);
-    return new RegExp(String.raw`(?<![\p{L}\p{N}])(?:(?:not|instead\s+of|rather\s+than|no\s+longer|left|quit)\s+(?:in\s+|into\s+|doing\s+)?${ARTICLE}${old}(?![\p{L}\p{N}])|${old}\s+(?:nahi|nahin|nhi|नहीं|नही)(?![\p{L}\p{N}]))`, "iu").test(text);
+    const old = ARTICLE + words(k.value);
+    return [
+      String.raw`${next}${gap}[,;–—-]\s*(?:(?:it|that)\s+(?:was|is)\s+|i\s+(?:am|was)\s+)?${denied}${old}${end}`,
+      String.raw`${denied}${old}${end}${gap}[\s,;:–—-]${gap}${next}`,
+      String.raw`${next}${gap}\s${instead}${old}${end}`, String.raw`${instead}${old}${end}${gap}${next}`,
+      String.raw`${old}${no}${end}${gap}${next}`, String.raw`${next}${gap}[\s,;]${old}${no}${end}`,
+      String.raw`(?<![\p{L}\p{N}])i(?:['’]ve|\s+have)?\s+(?:now\s+)?(?:left|quit)\s+${old}\s*(?:[,.;–—-]|and\b|but\b)${gap}${next}`,
+    ].some((form) => new RegExp(form, "iu").test(text));
   });
   return found.length === 1 ? found[0]!.value : undefined;
 }
 /**
+ * The words an ordinary school activity is named with. 23 Dec (review): the quick reading below never sees the model that marks a detail private, and no list can name everything
+ * private (an illness, a faith, a caste, another person), so it takes a new name only when each word before "club" or "group" is one of these. Every other name is the model's to read.
+ */
+const PLAIN_ACTIVITY_WORDS = new Set(("school college class junior senior robotics robot coding programming computer computers web app ai electronics engineering drone drones gaming chess carrom quiz debate debating " +
+  "public speaking elocution drama theatre theater acting film films photography video media music singing choir band guitar piano dance dancing art arts craft crafts drawing painting sketching graphic design cooking baking " +
+  "gardening eco environment nature wildlife science math maths mathematics physics chemistry biology astronomy space history geography economics commerce business entrepreneurship finance reading book books literary literature " +
+  "writing poetry journalism magazine newspaper language languages english hindi french german spanish sport sports football soccer cricket basketball volleyball badminton tennis table lawn hockey kabaddi kho swimming athletics " +
+  "running cycling skating gymnastics karate judo taekwondo archery yoga trekking hiking scout scouts ncc nss volunteer").split(" "));
+/**
  * 23 Dec: a plain correction names the saved value and the new one ("it was the robotics club, not the coding club", "coding club nahi, robotics club"). It is read here,
  * without a model call, only when the whole message is that one sentence, the old value is exactly one saved interest, hobby, activity or skill, and the new one ends in the
- * same word (club, team, society). Every other message is the model's to read. The fact still passes every check below.
+ * same word (club, team, society) after ordinary activity words only. Every other message is the model's to read. The fact still passes every check below.
  */
 function plainCorrection(text: string, known: readonly { key: string; value: string }[]): { key: string; value: string; replaces: string } | undefined {
   if (text.length > 160 || /\?/u.test(text)) return undefined;
@@ -1351,7 +1379,7 @@ function plainCorrection(text: string, known: readonly { key: string; value: str
       String.raw`${next}\s+(?:hai|tha|thi)[\s,;-]+${old}\s+${no}${hai}`,
     ];
     const value = forms.map((f) => new RegExp(CORRECTION_LEAD + f + CORRECTION_TAIL, "iu").exec(text)?.[1]).find((v) => v !== undefined)?.replace(/\s+/gu, " ");
-    if (value !== undefined && !/\b(?:not|nahi|nahin|and|or)\b/iu.test(value) && !sameListedDetail(value, k.value)) found.push({ key: k.key, value, replaces: k.value });
+    if (value !== undefined && value.toLowerCase().split(/[\s-]+/u).slice(0, -1).every((w) => PLAIN_ACTIVITY_WORDS.has(w)) && !sameListedDetail(value, k.value)) found.push({ key: k.key, value, replaces: k.value });
   }
   return found.length === 1 ? found[0] : undefined;
 }
@@ -1433,7 +1461,7 @@ export async function extractStudentTurnFacts(
   }
   const listed = facts.filter((f) => listedDetailGroup(f.key) !== undefined);
   if (listed.length === 1 && listed[0]!.replaces === undefined) {
-    const old = deniedKnown(text, known);
+    const old = deniedKnown(text, known, listed[0]!.value);
     if (old !== undefined && !sameListedDetail(old, listed[0]!.value)) listed[0]!.replaces = old;
   }
   return { facts, dropped, ...(extracted.failedReason !== undefined ? { failedReason: extracted.failedReason } : {}) };

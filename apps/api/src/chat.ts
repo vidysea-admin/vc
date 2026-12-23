@@ -139,6 +139,7 @@ import {
   detectLanguageOffline,
   keepAsk,
   lineFor,
+  opensWithCorrection,
   REMEMBER_LINES,
   resolveReplyLang,
   pageForDataTool,
@@ -1155,12 +1156,12 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     try {
       await assertStudentNotFenced(who.db, who.ctx.studentId);
       const mine = await memoryPolicy(who.ctx.tenantId);
-      if (snapshot.revision !== await readStudentMemoryRevision(who.db, who.ctx.studentId)) return false;
+      if (snapshot.revision !== await readStudentMemoryRevision(who.db, who.ctx.studentId, nowDate())) return false;
       if (!snapshot.policy.startsWith("linked-v1:")) return snapshot.policy === JSON.stringify(mine);
       if (!await linkedCurrent(who.ctx,mine,snapshot.policy)) return false;
       // Local permissions can change while the partner verifies the link.
       return who.ctx.tenantId!=="pathlynks-preprod" || (JSON.stringify(mine) === JSON.stringify(await memoryPolicy(who.ctx.tenantId))
-        && snapshot.revision === await readStudentMemoryRevision(who.db,who.ctx.studentId));
+        && snapshot.revision === await readStudentMemoryRevision(who.db,who.ctx.studentId,nowDate()));
     } catch (err) {
       if (err instanceof StudentFencedError || err instanceof FencedWriterDeadlineError) throw err;
       return false;
@@ -1171,7 +1172,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   async function currentMemoryPrompt(who: Who, threadId: string, turnId?: string, factId?: string): Promise<{ prompt: MemoryPrompt; heardIn: string | undefined } | undefined> {
     const policy = await memoryPolicy(who.ctx.tenantId);
     if (!policy.longTermEnabled || policy.maxFacts === 0) return undefined;
-    const prompts = (await listProfileFacts(who.db, { studentId: who.ctx.studentId, limit: 20, pendingIn: threadId }))
+    const prompts = (await listProfileFacts(who.db, { studentId: who.ctx.studentId, limit: 20, pendingIn: threadId, now: nowDate() }))
       .flatMap((f) => { const prompt = memoryPromptOf(who, threadId, f); return prompt && f.pendingChange ? [{ prompt, heardIn: f.pendingChange.turnId }] : []; });
     return (turnId === undefined ? undefined : prompts.find((p) => p.heardIn === turnId)) ?? prompts.find((p) => p.prompt.factId === factId) ?? prompts[0];
   }
@@ -1215,7 +1216,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const message = said.at(-1);
     if (typeof message !== "string") return undefined;
     const end = message.trimEnd();
-    const pending = (await listProfileFacts(who.db, { studentId: who.ctx.studentId, limit: 20, pendingIn: threadId })).flatMap((f) => {
+    const pending = (await listProfileFacts(who.db, { studentId: who.ctx.studentId, limit: 20, pendingIn: threadId, now: nowDate() })).flatMap((f) => {
       const prompt = memoryPromptOf(who, threadId, f);
       return prompt ? [prompt] : [];
     });
@@ -1250,7 +1251,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const plain = (v: string) => v.normalize("NFKC").replace(/\s+/gu, " ").trim().toLowerCase();
     const work = (async () => {
       await decideProfileFact(who.db, { studentId: who.ctx.studentId, factId: prompt.factId, action: "confirm", value: prompt.value, candidateId: prompt.candidateId, expectedVersion: prompt.expectedVersion }, { now });
-      const [row] = await listProfileFacts(who.db, { studentId: who.ctx.studentId, factId: prompt.factId, limit: 1 });
+      const [row] = await listProfileFacts(who.db, { studentId: who.ctx.studentId, factId: prompt.factId, limit: 1, now: nowDate() });
       return row?.status === "confirmed" && plain(row.value) === plain(prompt.value) ? { ...prompt, value: row.value } : undefined;
     })();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1316,7 +1317,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const owner=sha256(ctx.tenantId+"\0"+ctx.studentId);let after:string|undefined;
     if(cursor){try{const c=JSON.parse(Buffer.from(cursor,"base64url").toString());if(cursor.length>1024||Buffer.from(cursor,"base64url").toString("base64url")!==cursor||c.owner!==owner||typeof c.after!=="string"||!/^[a-f0-9]{32}$/.test(c.after))throw 0;after=c.after;}catch{throw new TypeError("Invalid memory cursor or limit");}}
     const live=after?[]:(await pathwaysFacts(ctx)).slice(0,20);const room=20-live.length;
-    const page=await listProfileFacts(db,{studentId:ctx.studentId,limit:Math.max(1,room+1),...(after?{after}:{})});
+    const page=await listProfileFacts(db,{studentId:ctx.studentId,limit:Math.max(1,room+1),now:nowDate(),...(after?{after}:{})});
     const stored=page.slice(0,room).filter(f=>canonicalPreferenceKey(f.key)!==null);
     const items=[...stored.map(f=>({factId:f.factId,key:publicFactKey(f.key),value:f.value,status:f.status,source:"chat" as const,readOnly:false,...(f.pendingChange?{pendingChange:f.pendingChange}:{}),...(f.threadId?{threadId:f.threadId}:{}),...(f.turnId?{turnId:f.turnId}:{}),...(f.quote?{quote:f.quote}:{}),...(f.sourceLang?{sourceLang:f.sourceLang}:{})})),...live.filter(f=>!stored.some(s=>s.status==="confirmed"&&publicFactKey(s.key)===publicFactKey(f.key))).map(f=>({key:f.key,value:f.value,status:"confirmed" as const,source:f.source,readOnly:true}))];
     const next=page.length>room?Buffer.from(JSON.stringify({owner,after:stored.at(-1)?.factId??"00000000000000000000000000000000"})).toString("base64url"):undefined;
@@ -1337,13 +1338,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     if (!ranking) return base;
     try {
       const policy=await memoryPolicy(ctx.tenantId);if(!policy.longTermEnabled||policy.maxFacts===0)return base;
-      const revision = await readStudentMemoryRevision(db, ctx.studentId);
+      const revision = await readStudentMemoryRevision(db, ctx.studentId, nowDate());
       const snapshotCurrent = async () => {
         await assertStudentNotFenced(db, ctx.studentId);
         const mine = await memoryPolicy(ctx.tenantId);
         const tag = linkedPermit.get(ctx);
         return JSON.stringify(mine) === JSON.stringify(policy)
-          && await readStudentMemoryRevision(db, ctx.studentId) === revision
+          && await readStudentMemoryRevision(db, ctx.studentId, nowDate()) === revision
           && (!tag || await linkedCurrent(ctx,mine,tag));
       };
       const stored = await activePreferences(db, ctx.studentId, policy.maxFacts, nowDate().getTime());
@@ -1385,7 +1386,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   async function proposeFacts(db: Db, now: Date, listen: () => ReturnType<FactExtractor>, turn: Omit<Parameters<FactExtractor>[0], "text" | "response" | "known">, expectedRevision: string, redact: (text: string) => string, correcting: boolean): Promise<Heard> {
     const heard: Heard = { rows: [], account: false, private: false };
     const mayKeep = async () => (await getChatThread(db, { studentId: turn.studentId, threadId: turn.threadId }))?.textStored === true
-      && (await memoryPolicy(turn.tenantId)).learningEnabled && expectedRevision === await readStudentMemoryRevision(db, turn.studentId);
+      && (await memoryPolicy(turn.tenantId)).learningEnabled && expectedRevision === await readStudentMemoryRevision(db, turn.studentId, nowDate());
     if (!await mayKeep()) return heard;
     const facts = await listen();
     // 23 Dec: an interest, hobby, activity or skill is one of several, so another one goes beside the saved ones. It takes the place of the saved one the student corrected, or,
@@ -1795,7 +1796,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       if(!crisis){
         try{
           policy=await memoryPolicy(ctx.tenantId);
-          revision=await readStudentMemoryRevision(db,ctx.studentId);
+          revision=await readStudentMemoryRevision(db,ctx.studentId,nowDate());
           if(persistText&&thread.textStored) {
             // Discard redaction preflight metadata. Only the current turn's own read counts.
             emptyVidyseaLists=undefined;
@@ -1808,7 +1809,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             }
           }
           const currentPolicy=await memoryPolicy(ctx.tenantId);
-          if(JSON.stringify(currentPolicy)!==JSON.stringify(policy)||revision!==await readStudentMemoryRevision(db,ctx.studentId)){
+          if(JSON.stringify(currentPolicy)!==JSON.stringify(policy)||revision!==await readStudentMemoryRevision(db,ctx.studentId,nowDate())){
             snapshotChanged=true;
             policy={...NO_MEMORY_POLICY};memory=undefined;
             if(delivery) delivery.context="changed";
@@ -1847,7 +1848,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const mayLearn = !crisis && deps.extractFacts !== undefined && persistText && leaseToken !== undefined && thread.textStored === true && policy.learningEnabled && memoryReply === undefined && !outcomeTurn;
       const savedDetails = (memory?.facts ?? []).filter((f) => f.source === "student-confirmed" && isEligibleMemoryFact(f.key)).map((f) => ({ key: canonicalPreferenceKey(f.key) ?? f.key, value: f.value }));
       // 23 Dec: an activity or interest shown in this chat that still waits for its yes can be corrected too.
-      const waitingDetails = async () => (await listProfileFacts(db, { studentId: ctx.studentId, limit: 20, pendingIn: threadId })).flatMap((f) => {
+      const waitingDetails = async () => (await listProfileFacts(db, { studentId: ctx.studentId, limit: 20, pendingIn: threadId, now: nowDate() })).flatMap((f) => {
         const p = listedDetailGroup(f.key) === undefined ? undefined : memoryPromptOf(who, threadId, f);
         return p ? [{ key: canonicalPreferenceKey(p.key) ?? p.key, value: p.value }] : [];
       });
@@ -1857,6 +1858,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         return deps.extractFacts!({ ...factTurn, text, ...(response ? { response } : {}), ...(known.length > 0 ? { known } : {}) });
       })();
       const keep = mayLearn && !stressSignal(text) ? keepAsk(text) : undefined;
+      // 23 Dec: "wrong" can be about anything ("galat stream mein hoon"), so only a message that opens as a correction may change the last saved detail without naming it.
+      const correcting = keep === "correct" && opensWithCorrection(text);
       if (mayLearn && !stressSignal(text)) probe.onRemember = () => { listen().catch(() => undefined); };
       // 23 Dec: "remember that ..." and "correction: ..." in plain words are read at once, beside the understanding of the message and not after it.
       if (keep) probe.onRemember!();
@@ -2072,12 +2075,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       // Beside a live record the note waits until the record's own checks are done: they compare the answer, its receipt and its table word for word.
       const besideLive = liveRanking || liveRecord !== undefined;
       // 23 Dec: a plain correction of a saved detail shows its old and new value in this answer even when the decide step did not call it one.
-      const correction = mayNote && !rememberAsk && !besideLive && (keep === "correct" || keep === "not_that") && savedDetails.length > 0;
+      // Only a message that names that detail or opens as a correction is worth the wait; "samajh nahi, aap batao" is read after its answer like any other.
+      const correction = mayNote && !rememberAsk && !besideLive && (keep === "correct" || keep === "not_that") && savedDetails.length > 0 && (opensWithCorrection(text) || namesSaved(text, savedDetails));
       let liveNote: string | undefined;
       if (rememberAsk || correction) {
         let heard: Heard | "late" | "failed" | "off" = "off";
         if (mayLearn && policy.longTermEnabled && policy.maxFacts > 0) {
-          const work = proposeFacts(db, now, () => listen(), factTurn, revision, redact, keep === "correct");
+          const work = proposeFacts(db, now, () => listen(), factTurn, revision, redact, correcting);
           let timer: ReturnType<typeof setTimeout> | undefined;
           const limit = deps.rememberWaitMs ?? REMEMBER_WAIT_MS;
           const late = new Promise<"late">((resolve) => { timer = setTimeout(() => resolve("late"), Math.max(0, Math.min(Math.max(limit - (Date.now() - deadlineStartedAt), limit / 4), probe.remainingMs!()))); });
@@ -2149,7 +2153,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         }
         if (!matchHelpline && !accountStatus && !liveRanking && !liveRecord && !switchCard && !activityCheck && !distressReply && mayLearn && !rememberAsk && !correction) {
           const answered = response;
-          startAfterReply = () => proposeFactsDetached(db, now, () => listen(answered), factTurn, revision, redact, keep === "correct");
+          startAfterReply = () => proposeFactsDetached(db, now, () => listen(answered), factTurn, revision, redact, correcting);
         }
       }
 
@@ -2261,7 +2265,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         if (JSON.stringify(mine) !== JSON.stringify(policy) || !paired || !who.other ||
             subjectKey(paired) !== subjectKey(who.other) ||
             !(await getChatThread(db,{studentId:ctx.studentId,threadId}))?.textStored ||
-            revision !== await readStudentMemoryRevision(db,ctx.studentId)) return fail(409,"memory_changed");
+            revision !== await readStudentMemoryRevision(db,ctx.studentId,nowDate())) return fail(409,"memory_changed");
         await assertStudentNotFenced(db,ctx.studentId);
       }
       if (accountStatus) response={...response,message:accountReadSummary(accountStatus)};
@@ -2494,13 +2498,25 @@ async function activePreferences(db: Db, studentId: string, limit: number, now: 
   return rows.filter(f=>isEligibleMemoryFact(f.key) && !keptAway(f)).slice(0,limit);
 }
 
+/** 23 Dec: words that say what kind of thing a saved detail is, or only join its words, not which one it is. */
+const NOT_A_NAME = new Set(("club clubs team teams group groups society school college university class course year years month activity activities interest interests hobby hobbies skill skills "
+  + "lakh lakhs crore crores rupees inr usd learning playing building doing making reading writing going "
+  + "the an and or of in to for at on by with from my me not no ki ka ke ko se mein main aur").split(" "));
+/** 23 Dec: the message names one of these saved details by a word of its value ("it was the robotics one, not coding"). */
+function namesSaved(text: string, saved: readonly { value: string }[]): boolean {
+  const words = (s: string): string[] => s.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  const said = new Set(words(text));
+  return saved.some((f) => words(f.value).some((w) => said.has(w) && !NOT_A_NAME.has(w) && (w.length > 1 || /\p{N}/u.test(w))));
+}
+
 /** Server-only shared text/voice memory read. Caller must establish consent and resolve fresh policy. */
 const SITE_LIST_FACT_KEYS:ReadonlySet<string>=new Set(["shortlist","applications","journey_plans","visa_applications","favourites","saved_scholarships"]);
 export async function loadStudentMemoryContext(db:Db,input:{studentId:string;threadId:string;turnId?:string;before?:string;policy:MemoryPolicy;liveFacts?:readonly ProfileFact[];linkedTag?:string}){
  await assertStudentNotFenced(db,input.studentId);
  const policy=parseMemoryPolicy(input.policy)??NO_MEMORY_POLICY;
  const thread=await getChatThread(db,{studentId:input.studentId,threadId:input.threadId});
- const snapshot=await readStudentMemorySnapshot(db,input.studentId),revision=snapshot.revision;
+ const at=input.before?new Date(input.before):new Date();
+ const snapshot=await readStudentMemorySnapshot(db,input.studentId,at),revision=snapshot.revision;
  if(!thread?.textStored)return {messages:[],facts:[],revision};
  const rows=policy.shortTermEnabled&&policy.contextMessages>0&&snapshot.historyUsable?await listChatContext(db,{studentId:input.studentId,threadId:input.threadId,...(input.turnId?{turnId:input.turnId}:{}),...(input.before?{before:input.before}:{}),...(snapshot.historyAfter?{after:snapshot.historyAfter}:{}),maxMessages:policy.contextMessages}):[];
  const stored=policy.longTermEnabled&&policy.maxFacts>0?await activePreferences(db,input.studentId,policy.maxFacts,input.before ? Date.parse(input.before) : Date.now()):[];
@@ -2520,7 +2536,7 @@ export async function loadStudentMemoryContext(db:Db,input:{studentId:string;thr
  const others=[...progress,...merged.filter(f=>!siteLists.includes(f)&&!progress.includes(f))].slice(0,Math.max(0,policy.maxFacts-siteLists.length));
  const kept=merged.filter(f=>siteLists.includes(f)||others.includes(f));
  const facts:ProfileFact[]=kept.map(f=>({...f,key:redactPii(publicFactKey(f.key),{knownNames}).text,value:redactPii(f.value,siteLists.includes(f)?{}:{knownNames}).text}));
- if(revision!==await readStudentMemoryRevision(db,input.studentId))return {messages:[],facts:[],revision:await readStudentMemoryRevision(db,input.studentId)};
+ if(revision!==await readStudentMemoryRevision(db,input.studentId,at))return {messages:[],facts:[],revision:await readStudentMemoryRevision(db,input.studentId,at)};
  await assertStudentNotFenced(db,input.studentId);
  return {messages:permittedTurns(rows,input.linkedTag).map(r=>({role:r.role,text:r.text})),facts,revision};
 }

@@ -14,7 +14,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Collection, Db } from "mongodb";
 import { AUTHORITATIVE_PROFILE_KEY, canonicalPreferenceKey, listedDetailGroup, redactPii, sameListedDetail, type PendingProfileChange } from "@vc/schemas";
-import { assertStudentNotFenced, StudentFencedError } from "./erasure.js";
+import { assertStudentNotFenced, FENCED_WRITER_DEADLINE_MS, StudentFencedError } from "./erasure.js";
 import { COLLECTION_NAMES } from "./collections.js";
 import { fencedStudentWrite, getChatThread, requireNonEmptyFields, requireScopedDb } from "./chat-threads.js";
 
@@ -206,6 +206,47 @@ export interface ProposeProfileFactInput {
   replaces?: string;
 }
 
+/** Only a real erasure fence may remove the memory marker, including a late write after a fenced writer's deadline. */
+async function dropMarkerIfFenced(db: Db, studentId: string): Promise<void> {
+  try { await assertStudentNotFenced(db, studentId); }
+  catch (err) {
+    if (!(err instanceof StudentFencedError)) throw err;
+    await db.collection(COLLECTION_NAMES.student_usage).deleteMany({ _id: "memory:" + studentId, studentId } as never);
+  }
+}
+
+/** Far past any fenced writer's deadline: a pending count this old belongs to a write that threw, not to one still running. */
+const STALE_MARKER_MS = 5 * FENCED_WRITER_DEADLINE_MS;
+
+/**
+ * The student's memory marker. 23 Dec (review): a write that threw never takes its pending count back, and the count closed the memory for good. A caller that gives its clock
+ * opens it again once the count is old (or carries no time: rows from before 23 Dec): the count goes to 0 by compare-and-set with a new revision, so an answer prepared before is
+ * refused, and an uncertain decision cuts the talk before it like any decision. A fresh count, or one that changed meanwhile, stays closed.
+ */
+async function memoryMarker(db: Db, studentId: string, now?: Date) {
+  const markers = db.collection(COLLECTION_NAMES.student_usage);
+  const filter = { _id: "memory:" + studentId, studentId };
+  const row = await markers.findOne(filter as never);
+  const counts = [row?.pendingDecisions ?? 0, row?.pendingCompensations ?? 0];
+  if (now === undefined || !row || counts.every((n) => n === 0) || !counts.every((n) => Number.isSafeInteger(n) && n >= 0)) return row;
+  const since = typeof row.pendingSince === "string" ? Date.parse(row.pendingSince) : NaN;
+  if (now.getTime() - since < STALE_MARKER_MS) return row;
+  if (counts[1] !== 0) {
+    // The clean-up that threw left an offer that was never shown. It goes first; if that fails again the memory stays closed.
+    const old = (await studentRows(db, studentId)).filter((r) => r.proposalPending !== undefined && !(now.getTime() - Date.parse(r.pendingChange?.proposedAt ?? r.proposedAt) < STALE_MARKER_MS));
+    for (const r of old) await fencedStudentWrite(db, studentId, async (op) => {
+      const same = { _id: r._id, studentId, status: r.status, proposalPending: true, proposalToken: r.proposalToken ?? { $exists: false } };
+      if (r.status === "proposed") await factsOf(db).deleteMany(same as never, op);
+      else await factsOf(db).updateOne(same as never, { $unset: { pendingChange: "", proposalPending: "" } } as never, op);
+    }, async () => undefined);
+  }
+  await fencedStudentWrite(db, studentId, (op) => markers.updateOne(
+    { ...filter, revision: row.revision ?? { $exists: false }, pendingDecisions: row.pendingDecisions ?? { $exists: false }, pendingCompensations: row.pendingCompensations ?? { $exists: false } } as never,
+    { $set: { pendingDecisions: 0, pendingCompensations: 0, revision: randomUUID() }, $max: { historyAfter: counts[0] === 0 ? NO_HISTORY_CUT : now.toISOString() } } as never,
+    op), () => dropMarkerIfFenced(db, studentId));
+  return markers.findOne(filter as never);
+}
+
 /** Stage one bounded candidate without replacing the active confirmed value or its provenance. */
 export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput, options: { now?: Date } = {}): Promise<ProfileFactDoc | null> {
   requireScopedDb(db, "proposeProfileFact");
@@ -225,8 +266,8 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
     ...(input.turnId === undefined ? {} : { turnId: input.turnId }),
   };
   const source = checkSource(input);
-  const expectedRevision = input.expectedRevision ?? await readStudentMemoryRevision(db,input.studentId);
-  if(expectedRevision !== await readStudentMemoryRevision(db,input.studentId))return null;
+  const expectedRevision = input.expectedRevision ?? await readStudentMemoryRevision(db,input.studentId,options.now);
+  if(expectedRevision !== await readStudentMemoryRevision(db,input.studentId,options.now))return null;
   const existing = await factsOf(db).findOne({ _id: factId, studentId: input.studentId } as never);
   const proposalToken=randomUUID();
   // "the Robotics club" beside a saved "school robotics club" says nothing new; one too old to be current is offered again, as a restated value always was.
@@ -274,18 +315,12 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
     // cannot reopen memory; independent cleanups cannot clear each other's count.
     const markers = db.collection(COLLECTION_NAMES.student_usage);
     const markerFilter = { _id: "memory:" + input.studentId, studentId: input.studentId };
-    const undoMarker = async () => {
-      try { await assertStudentNotFenced(db, input.studentId); }
-      catch (err) {
-        if (!(err instanceof StudentFencedError)) throw err;
-        await markers.deleteMany(markerFilter as never);
-      }
-    };
+    const undoMarker = () => dropMarkerIfFenced(db, input.studentId);
     await fencedStudentWrite(db, input.studentId, op => markers.updateOne(markerFilter as never,
       // S13 fix A5: a discard is not an explicit forget, so it must not cut history. But it leaves a non-empty revision, and readStudentMemorySnapshot
       // treats a non-empty revision WITHOUT a valid cutoff as unusable history (fail closed), which would drop a new student's short-term context for good.
       // $max with the epoch sets the cutoff only when it is missing (a new marker, or a publication-only one) and never lowers a real decision cutoff.
-      { $inc: { pendingCompensations: 1 }, $set: { revision: randomUUID() }, $max: { historyAfter: NO_HISTORY_CUT } } as never,
+      { $inc: { pendingCompensations: 1 }, $set: { revision: randomUUID(), pendingSince: at }, $max: { historyAfter: NO_HISTORY_CUT } } as never,
       { upsert: true, ...op }), undoMarker);
     await fencedStudentWrite(db, input.studentId, async op => {
       await factsOf(db).deleteMany({ _id: factId, studentId: input.studentId, status: "proposed", proposalToken } as never, op);
@@ -326,14 +361,15 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
   return row as ProfileFactDoc;
 }
 
-export async function listProfileFacts(db: Db, input: { studentId: string; limit?: number; after?: string; status?: ProfileFactStatus; forContext?: boolean; pendingIn?: string; factId?: string }): Promise<ProfileFactDoc[]> {
+/** `now` (the caller's clock) lets the read open a memory that an old broken write left closed; see `memoryMarker`. */
+export async function listProfileFacts(db: Db, input: { studentId: string; limit?: number; after?: string; status?: ProfileFactStatus; forContext?: boolean; pendingIn?: string; factId?: string; now?: Date }): Promise<ProfileFactDoc[]> {
   requireScopedDb(db, "listProfileFacts");
   requireNonEmptyFields({studentId:input.studentId}, "listProfileFacts");
   await assertStudentNotFenced(db,input.studentId);
   const limit=input.limit??20;if(!Number.isInteger(limit)||limit<1||limit>21)throw new TypeError("Invalid fact limit");
   const markers = db.collection(COLLECTION_NAMES.student_usage);
   const markerFilter = { _id: "memory:" + input.studentId, studentId: input.studentId };
-  const before = await markers.findOne(markerFilter as never);
+  const before = await memoryMarker(db, input.studentId, input.now);
   if (before?.pendingCompensations !== undefined && before.pendingCompensations !== 0) throw new Error("StudentMemoryRevisionPending: proposal cleanup pending or unavailable");
   // Filter before the bounded page: legacy account rows must neither consume a
   // preference slot nor hide the continuation cursor from profile/context readers.
@@ -417,7 +453,7 @@ export async function recentProfileFacts(db: Db, studentId: string, now: number)
 /** Preserve ordering evidence before eligibility and policy caps. An excluded newer
  * decision must not make another site's earlier answer look current. */
 export async function recentProfileFactWindow(db: Db, studentId: string, now: number) {
-  const rows = await listProfileFacts(db, {studentId, status:"confirmed", limit:21, forContext:true});
+  const rows = await listProfileFacts(db, {studentId, status:"confirmed", limit:21, forContext:true, now:new Date(now)});
   const latest = new Map<string, number>();
   const seen = new Set<string>();
   const active: ProfileFactDoc[] = [];
@@ -450,7 +486,7 @@ export async function decideProfileFact(db: Db, input: DecideProfileFactInput, o
   requireNonEmptyFields({ studentId: input.studentId, factId: input.factId }, "decideProfileFact");
   const markers = db.collection(COLLECTION_NAMES.student_usage);
   const markerFilter = { _id: "memory:" + input.studentId, studentId: input.studentId };
-  const marker = await markers.findOne(markerFilter as never);
+  const marker = await memoryMarker(db, input.studentId, options.now);
   if (marker?.pendingCompensations !== undefined && marker.pendingCompensations !== 0) throw new Error("StudentMemoryRevisionPending: proposal cleanup pending or unavailable");
   const filter = { _id: input.factId, studentId: input.studentId };
   const existing = await factsOf(db).findOne(filter);
@@ -506,16 +542,10 @@ export async function decideProfileFact(db: Db, input: DecideProfileFactInput, o
   // overlapping decisions across processes; a boolean would reopen after the first.
   // On ambiguous/error writes keep the marker pending. Only a real erasure fence
   // may remove it, including a late write after a fenced writer's deadline.
-  const undoMarker = async () => {
-    try { await assertStudentNotFenced(db, input.studentId); }
-    catch (err) {
-      if (!(err instanceof StudentFencedError)) throw err;
-      await markers.deleteMany(markerFilter as never);
-    }
-  };
+  const undoMarker = () => dropMarkerIfFenced(db, input.studentId);
   await fencedStudentWrite(db, input.studentId, (op) => markers.updateOne(
     markerFilter as never,
-    { $inc: { pendingDecisions: 1 }, $set: { revision: randomUUID() } } as never,
+    { $inc: { pendingDecisions: 1 }, $set: { revision: randomUUID(), pendingSince: at } } as never,
     { upsert: true, ...op },
   ), undoMarker);
   // Do not complete in finally: an uncertain mutation must never reopen old data.
@@ -576,12 +606,12 @@ export async function decideProfileFact(db: Db, input: DecideProfileFactInput, o
 }
 
 
-/** Durable invalidation identity is separate from the monotonic explicit-decision history barrier. */
-export async function readStudentMemorySnapshot(db: Db, studentId: string): Promise<{revision: string; historyAfter: string | null; historyUsable: boolean}> {
+/** Durable invalidation identity is separate from the monotonic explicit-decision history barrier. `now` as in `listProfileFacts`. */
+export async function readStudentMemorySnapshot(db: Db, studentId: string, now?: Date): Promise<{revision: string; historyAfter: string | null; historyUsable: boolean}> {
   requireScopedDb(db, "readStudentMemorySnapshot");
   requireNonEmptyFields({ studentId }, "readStudentMemorySnapshot");
   await assertStudentNotFenced(db, studentId);
-  const row = await db.collection(COLLECTION_NAMES.student_usage).findOne({ _id: "memory:" + studentId, studentId } as never);
+  const row = await memoryMarker(db, studentId, now);
   await assertStudentNotFenced(db, studentId);
   if (!row) return { revision: "", historyAfter: null, historyUsable: true };
   const pending = row.pendingDecisions === undefined ? 0 : row.pendingDecisions;
@@ -598,6 +628,6 @@ export async function readStudentMemorySnapshot(db: Db, studentId: string): Prom
 }
 
 /** Compatibility wrapper: callers needing dialogue context must use the validated snapshot barrier. */
-export async function readStudentMemoryRevision(db: Db, studentId: string): Promise<string> {
-  return (await readStudentMemorySnapshot(db, studentId)).revision;
+export async function readStudentMemoryRevision(db: Db, studentId: string, now?: Date): Promise<string> {
+  return (await readStudentMemorySnapshot(db, studentId, now)).revision;
 }

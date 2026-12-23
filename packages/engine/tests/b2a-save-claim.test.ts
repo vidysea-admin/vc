@@ -2,7 +2,7 @@
 // replaced by an honest line that offers the save (the confirm flow).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { keepAsk, withoutSaveOffer, withoutUnbackedSaveClaims } from "../src/student/graph.js";
+import { keepAsk, opensWithCorrection, withoutSaveOffer, withoutUnbackedSaveClaims } from "../src/student/graph.js";
 
 const CLAIM = /\b(?:I(?:'ve| have)\s+(?:updated|saved|noted|remembered)|has been (?:updated|saved))\b/iu;
 
@@ -143,4 +143,43 @@ test("23 Dec: a plain ask to keep or correct a detail is seen in the words; a qu
     ["I like chess", undefined], ["show me colleges in Canada", undefined], ["is it the coding club, not the robotics club?", undefined], ["Actually, show me Germany instead", undefined],
   ] as const) assert.equal(keepAsk(typed), ask, typed);
   assert.equal(withoutSaveOffer(withoutUnbackedSaveClaims(`Saved. ${KEEP}`, FIX)), KEEP);
+});
+
+// 23 Dec (review): the check hung on how the message opens, and knew only a few ways to say it. A claim about the student's own record is never backed by a save here.
+test("23 Dec: a claim to have changed the student's own record is dropped after every message that is not a question, however it opens", () => {
+  for (const [typed, claim] of [
+    ["I joined the coding club this week", "Great! I have updated your activities."], ["I joined the coding club this week", "Nice, I've added the coding club to your profile."],
+    ["my budget is 20 lakh", "Your budget has been updated to 20 lakh."], ["my budget is 20 lakh", "Budget updated to 20 lakh."], ["my budget is 20 lakh", "I've set your budget to 20 lakh."],
+    ["Coding club join kiya maine", "Maine coding club save kar diya hai."], ["Joined the coding club this week!", "I've saved that for you."], ["Joined the coding club this week!", "Done, added to your profile."],
+    ["Budget 20 lakh, Canada", "Got it, I'll update your profile."], ["This week coding club started for me", "The coding club has been added to your activities."], ["Robotics is my thing", "Your interests have been updated."], ["Robotics is my thing", "Your profile now shows robotics."],
+    ["Class 12 mein hoon, budget 20 lakh", "Aapka budget update kar diya hai."], ["Class 12 mein hoon, budget 20 lakh", "Aapki profile update ho gayi hai."], ["Coding club join kiya maine", "Maine coding club aapki profile mein add kar diya hai."],
+    ["कोडिंग क्लब जॉइन किया मैंने", "आपकी प्रोफ़ाइल अपडेट कर दी गई है।"], ["बजट 20 लाख है", "आपका बजट अपडेट हो गया है।"], ["कोडिंग क्लब जॉइन किया मैंने", "मैंने इसे आपकी प्रोफ़ाइल में जोड़ दिया है।"],
+    ["my budget is 20 lakh", "Since you like planning, I've saved your budget."], [FIX, "Your budget has been updated to 20 lakh."], ["remember that my budget is 20 lakh", "Your budget has been updated to 20 lakh."],
+  ] as const) {
+    const out = withoutUnbackedSaveClaims(`${claim} ${KEEP}`, typed);
+    assert.ok(!out.includes(claim) && out.includes(KEEP), `${typed} | ${claim} -> ${out}`);
+    assert.match(withoutUnbackedSaveClaims(claim, typed), /haven't saved|Maine abhi kuch|सेव (?:या बदला )?नहीं/u, claim);
+  }
+});
+
+test("23 Dec: study advice, offers, and true sentences about the site or the student's own saves stay whole", () => {
+  for (const [typed, reply] of [
+    ["Mujhe padhai ke tips do", "Roz do ghante padho. Har chapter ke baad formula note kar liya karo. Hafte mein ek test do."],
+    ["Mujhe notes banana sikhao", "Class ke baad important points note kar liya karein."], ["Mujhe notes banana sikhao", "Formula note kar liya jata hai, phir dohraya jata hai."],
+    ["मुझे पढ़ाई के टिप्स दो", "रोज़ दो घंटे पढ़ो। हर पाठ के बाद सूत्र नोट कर लिया करो।"], ["मुझे पढ़ाई के टिप्स दो", "ज़रूरी सूत्र नोट कर लीजिए। रोज़ दो घंटे पढ़िए।"], ["मुझे पढ़ाई के टिप्स दो", "मुख्य बातें याद रख लीजिए।"],
+    ["Give me tips for exams", "Update your study plan each week. Note your weak topics."], ["Give me options in my budget", "I've picked three options that fit your budget."],
+    ["Show me colleges", "I have added two colleges in your preferred country."], ["I want Canada", "If you like, I'll save it to your profile."], ["I want Canada", "Once I have saved your budget, the options can be narrowed."],
+    ["I am in class 11", "Your profile was updated by your school on 5 March."], ["I am in class 11", "Your interests were recorded in the PathLynks assessment."], ["I am in class 11", "Your details have been saved on the site."],
+    ["Mera form bharna hai", "University ne aapka form record kar liya hai."], ["Mera form bharna hai", "Aapne apni profile update kar di hai."], ["I like chess", "You have added chess to your profile yourself."],
+    ["I like chess", "You can add it to your profile."], ["I like chess", "I have not updated your profile."], ["my budget is 20 lakh", "Your budget is enough for Germany."], ["Open my profile", "Your profile now shows 4 of 6 steps done."], ["what are the fees?", "Your budget has been updated to 20 lakh."],
+  ] as const) assert.equal(withoutUnbackedSaveClaims(reply, typed), reply, `${typed} | ${reply}`);
+});
+
+test("23 Dec: 'galat' about something else is no correction; only a message that opens with the correction speaks of the last saved detail by itself", () => {
+  for (const typed of ["correction: it is Japan", "Correction, that is wrong, please update it: drama club", "sorry, correction: my budget is 30 lakh", "galat, robotics club hai", "Wrong! It is Japan", "no, galat hai, robotics club hai",
+    "सुधार: यह जापान है", "गलत, रोबोटिक्स क्लब है", "sudhar: Japan"]) { assert.equal(opensWithCorrection(typed), true, typed); assert.equal(keepAsk(typed), "correct", typed); }
+  for (const typed of ["main galat stream mein hoon, mujhe football pasand hai", "मैं गलत स्ट्रीम में हूँ, मुझे football पसंद है", "mera last answer galat tha, waise mujhe football pasand hai", "galat stream le li maine, football pasand hai",
+    "गलत स्ट्रीम ले ली, football पसंद है", "correction fluid is what I need", "I like football", "wrong stream for me, I like football", "That is wrong. I like football", "yeh galat hai, football pasand hai", "Actually, show me Germany instead"]) assert.equal(opensWithCorrection(typed), false, typed);
+  assert.equal(keepAsk("main galat stream mein hoon, mujhe football pasand hai"), undefined);
+  assert.equal(keepAsk("मैं गलत स्ट्रीम में हूँ, मुझे football पसंद है"), undefined);
 });
