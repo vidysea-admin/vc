@@ -522,8 +522,8 @@ test("G6 2B: the note lasts 10 minutes unarmed; PathLynks never reads or spends 
     const stored = notes(w);
     assert.equal(stored.length, 1);
     assert.deepEqual(Object.keys(stored[0]!).filter((k) => k !== "_id" && k !== "tenantId").sort(),
-      ["createdAt", "expiresAt", "label", "path", "studentId"], "closed field list: no other account named");
-    assert.doesNotMatch(JSON.stringify(stored), /Riya|9876|btech/i, "no student text is stored");
+      ["codeHash", "createdAt", "expiresAt", "label", "path", "studentId"], "closed field list: no other account named");
+    assert.doesNotMatch(JSON.stringify(stored.map((n) => ({ ...n, codeHash: "" }))), /Riya|9876|btech/i, "no student text is stored");
     w.clock.ms += 10 * 60_000 + 1;
     const vt = await tokenFor(VID, VT);
     assert.equal((await listIds(w, vt, VID)).json.arrival, undefined, "expired");
@@ -645,6 +645,48 @@ test("arm route: pressing the switch arms the note; the thread list returns arme
     const vt = await tokenFor(VID, VT);
     assert.deepEqual((await listIds(w, vt, VID)).json.arrival, { ...ARRIVAL, armed: true });
     assert.equal((await listIds(w, vt, VID)).json.arrival, undefined, "single use");
+  } finally { w.cleanup(); }
+});
+
+test("arm route: the one-time code of the switch card brings the note to Vidysea without any link between the accounts, once", async () => {
+  const w = world(fakePairing({ toPl: {}, toVid: {} }));
+  const wrong = "w".repeat(32);
+  try {
+    const res = await askOnPl(w), code = res.json.switchCode as string;
+    assert.match(code, /^[A-Za-z0-9_-]{32}$/);
+    assert.ok(!JSON.stringify(Object.values(COLLECTION_NAMES).flatMap((n) => all(w, n))).includes(code), "the code is stored nowhere, only its hash");
+    const pt = await tokenFor(PL, PT), vt = await tokenFor(VID, VT);
+    const hand = async (body: unknown, token = vt) => (await call(w, "POST", armPath(VID), { token, body })).json;
+    assert.deepEqual(await hand({ code: wrong }), { armed: false });
+    assert.deepEqual(await hand({}), { armed: false }, "no code, no note");
+    assert.deepEqual((await call(w, "POST", armPath(PL), { token: pt, body: { code } })).json, { armed: true }, "PathLynks itself never gets it back");
+    assert.equal((await call(w, "POST", armPath(VID), { body: { code } })).status, 401, "signed in only");
+    for (const bad of [{ code: "x" }, { code: 5 }, { code: { $ne: "" } }]) assert.equal((await call(w, "POST", armPath(VID), { token: vt, body: bad })).status, 400);
+    const minorToken = await studentToken(minor(VID, VT));
+    await call(w, "POST", armPath(VID), { token: minorToken, body: { code } });
+    assert.equal((await listIds(w, vt, VID)).json.arrival, undefined, "not linked: the list still gives nothing");
+    assert.deepEqual(await hand({ code }), { armed: false, arrival: { ...ARRIVAL, armed: true } });
+    assert.deepEqual(await hand({ code }), { armed: false }, "single use");
+    assert.equal(notes(w).length, 0);
+  } finally { w.cleanup(); }
+});
+
+test("switch code: a new code with every card that leaves something, none with a repeated message or another card", async () => {
+  const w = world(fakePairing());
+  try {
+    const pt = await tokenFor(PL, PT), thread = await newThread(w, pt, PL);
+    const say = async (text: string, clientTurnId: string) => {
+      const res = await call(w, "POST", turnsPath(PL, thread), { token: pt, body: { text, clientTurnId } });
+      await settle();
+      return res.json;
+    };
+    const first = await say(SEARCH, "s-1"), again = await say(SEARCH, "s-1"), next = await say(SEARCH, "s-2");
+    assert.match(first.switchCode, /^[A-Za-z0-9_-]{32}$/);
+    assert.equal(again.switchCode, undefined, "a replayed reply carries no code");
+    assert.notEqual(next.switchCode, first.switchCode);
+    assert.equal((await say("What is my next activity?", "s-3")).switchCode, undefined);
+    const history = await call(w, "GET", `/v1/students/${PL}/chat/threads/${thread}`, { token: pt });
+    assert.doesNotMatch(history.body, /switchCode/);
   } finally { w.cleanup(); }
 });
 

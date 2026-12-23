@@ -16,7 +16,8 @@
  * Side by side (22 Dec 2026): on the two test sites the chat sits beside the site's own pages. It reads what an open search, compare or shortlist page
  * shows (names, places, ranks, the search words and filters; never a form field, an id or a link) and sends that with a question, never stores it.
  * data-vc-side-by-side="off" turns all of this off for a page; on every other site it is off always.
- * Nothing is written to cookies. One cookie is read, at one moment: the dev site's own login, when a signed-in student confirms Save on a programme card (D-178).
+ * One cookie is written, on the two test sites only: the press on "Switch to Vidysea" leaves "vc_switch", a random one-time code, for five minutes, and the
+ * signed-in chat on Vidysea takes it out. Apart from it one cookie is read, at one moment: the dev site's own login, when a signed-in student confirms Save on a programme card (D-178).
  */
 (function (root) {
   "use strict";
@@ -438,6 +439,7 @@
       shows: function (n) { return n === 1 ? "The page shows 1 university. Tap to talk about it." : "The page shows " + n + " universities. Tap to talk about them."; },
       ready: "The page is open. Tap to talk about it.",
       arrival: "Opening the search you asked for on PathLynks: ",
+      talked: "On PathLynks we were talking about {what}. Shall we go on here?", goOn: "Continue here", goOnAsk: "Let's continue with {what}.",
       compare: 'To compare them, press "+ Compare" on their cards on the page.'
     },
     hi: {
@@ -451,6 +453,7 @@
       shows: function (n) { return "पेज पर " + n + " यूनिवर्सिटी दिख " + (n === 1 ? "रही है" : "रही हैं") + "। बात करने के लिए टैप करें।"; },
       ready: "पेज खुला है। बात करने के लिए टैप करें।",
       arrival: "आपने PathLynks पर जो सर्च माँगी थी, वह खुल रही है: ",
+      talked: "PathLynks पर हम {what} की बात कर रहे थे। यहाँ आगे बढ़ें?", goOn: "यहाँ आगे बढ़ें", goOnAsk: "{what} पर आगे बात करते हैं।",
       compare: 'इनकी तुलना करने के लिए पेज पर इनके कार्ड का "+ Compare" बटन दबाइए।'
     }
   };
@@ -2308,7 +2311,7 @@
           !settled && (/\b(?!(?:master|bachelor|doctor|what|who|where|that|there|here|it|let)['’]s\b)\w+['’]s\b/.test(q) ||
           /\b(?:someone|another|his|her|their|friend|dost|son|daughter|beta|beti|brother|bhai|sister|behen|cousin|mom|mother|mummy|dad|father|papa|parents?|uncle|aunt|wife|husband|child|kid)\b/.test(q)) ||
           a[2].label!=="I want to continue on "+site+"." || a[4].text!=="Switch to "+site) return;
-      return {vy:vy,search:search,label:a[2].label,caption:a[4].text};
+      return {vy:vy,carry:search || (vy && ctx.destination==="vy_dashboard"),label:a[2].label,caption:a[4].text};
     }
     // The one tick-box drawing: an unchecked checkbox in a label (the switch card and the ConfirmCard both use it).
     function tickBox(cls,text) {
@@ -2316,6 +2319,24 @@
       box.type="checkbox"; box.checked=false;
       label.appendChild(box); label.appendChild(doc.createTextNode(" "+text));
       return {label:label,box:box};
+    }
+    // 23 Dec: the two test sites share one parent domain. The press leaves the random one-time code of the switch card (nothing else) in a cookie there for five
+    // minutes; the chat on Vidysea hands it in once and gets what the two were at. No account is named or linked by it. Approved by Umesh on 23 Dec.
+    function switchCookie(value, age) { doc.cookie = "vc_switch=" + value + "; domain=.vidysea.com; path=/; max-age=" + age + "; secure; samesite=lax"; }
+    // The code stays until the server has answered, so a busy moment only means the next page tries again. Bounded: the chat never waits long for it.
+    function bringArrival() {
+      var m = null;
+      if (!sideBySide || arrivalSearch || pageOrigin !== portalPages[1].origin) return Promise.resolve();
+      try { m = /(?:^|;\s*)vc_switch=([A-Za-z0-9_-]{32})(?:;|$)/.exec(String(doc.cookie || "")); } catch (e) { /* no cookies: no code */ }
+      if (!m) return Promise.resolve();
+      var got = resource('/arrival/arm', 'POST', {code:m[1]}).then(function (r) {
+        if (!r.ok) return;
+        switchCookie("", 0);
+        if (destroyed || arrivalSearch || !r.body) return;
+        arrivalSearch = arrivalNote(r.body.arrival);
+        if (arrivalSearch && arrivalReady && !busy) offerArrival(true); // it came after the wait below
+      }).catch(function () { /* nothing was brought along */ });
+      return Promise.race([got, new Promise(function (done) { setTimeout(done, 5000); })]);
     }
     function offerSwitch(j,card,bubbleEl) {
       var wrap=el(doc,"div","uicard"), tb=tickBox("uitext",card.label), label=tb.label, box=tb.box;
@@ -2338,7 +2359,11 @@
             oneVisible(doc,'header button[type="button"][title="Switch to Career Guidance (PathLynks)"]',/^Career Guidance$/);
           if (nativeButton && !nativeButton.form && journeyCurrent(j)) {
             // 22 Dec: the student pressed, so Vidysea may open this search by itself. Not waited for; without it Vidysea shows a button instead.
-            if (sideBySide && card.search) resource('/arrival/arm', 'POST', {}).catch(function () { /* the button is there */ });
+            // 23 Dec: a plain "take me to Vidysea" carries the topic of the talk the same way, and the one-time code brings it over.
+            if (sideBySide && card.carry) {
+              if (/^[A-Za-z0-9_-]{32}$/.test(String(card.code || ""))) try { switchCookie(card.code, 300); } catch (e) { /* no cookies: the linked account still gets it */ }
+              resource('/arrival/arm', 'POST', {}).catch(function () { /* the button is there */ });
+            }
             nativeButton.click();
             note.textContent=card.vy ? "Choose Continue in the Further Studies window." : "Follow the Career Guidance prompt on Vidysea.";
             box.disabled=true;
@@ -4023,7 +4048,7 @@
     function arrivalNote(a) {
       if (!a || typeof a!=="object" || typeof a.label!=="string" || typeof a.path!=="string") return null;
       if (!/^[A-Za-z][A-Za-z0-9 .&'()-]{0,159}$/.test(a.label) || !SITE_SEARCH_PATH_RE.test(a.path)) return null;
-      return {label:a.label,path:a.path,armed:a.armed===true};
+      return {label:a.label,path:a.path,armed:a.armed===true && a.talk!==true,talk:a.talk===true};
     }
     // 22 Dec: the student pressed the switch on PathLynks for exactly this search, so it opens by itself, with one line. The same move and the
     // same watch as a search opened from a question.
@@ -4041,8 +4066,19 @@
       if (landingMenu) removeLanding(); // a later note takes the welcome menu's place, only once every guard has passed
       arrivalSearch=null; arrivalOffered=true;
       if (note.armed && sideBySide && !pageInUse() && !mustAsk()) { openArrival(note); return true; }
-      var card=el(doc,"div","uicard");
-      card.appendChild(el(doc,"p","uitext","You asked on PathLynks about "+note.label+"."));
+      var card=el(doc,"div","uicard"), words=sideText(), about=note.talk?words.talked.replace("{what}",function(){return note.label;}):"You asked on PathLynks about "+note.label+".";
+      card.appendChild(el(doc,"p","uitext",about));
+      if (note.talk) {
+        var on=el(doc,"button","pagebtn",words.goOn);
+        on.type="button";
+        on.addEventListener("click",function(){
+          if (busy || pendingTurn || dead || destroyed || !authValid || readOnlyChat || landingMenu!==card || !ownsSelectedThread() || input.value.trim()) return;
+          removeLanding();
+          input.value=words.goOnAsk.replace("{what}",function(){return note.label;});
+          submitAuthenticated(true);
+        });
+        card.appendChild(on);
+      }
       var btn=el(doc,"button","pagebtn","Open university search"), pressed=false;
       btn.type="button";
       btn.addEventListener("click",function(){
@@ -4055,6 +4091,7 @@
       landingMenu=card;
       log.insertBefore(card,typing);
       log.scrollTop=log.scrollHeight;
+      if (note.talk && panel.hidden) { if (narrow()) showOpenedNote(about); else reveal(false); } // the student asked the chat to come along
       return true;
     }
     function offerLanding() {
@@ -4628,7 +4665,7 @@
         if ((switchUi || activity) && await refreshThreads() && actionScope===scopeVersion) {
           journey=switchOwner;
           if (journeyCurrent(switchOwner)) {
-            if (switchUi) offerSwitch(switchOwner,switchUi,signedEl);
+            if (switchUi) { switchUi.code=r.body.switchCode; offerSwitch(switchOwner,switchUi,signedEl); }
             else if (needsActivityChoice(turn.text,activity)) offerActivity(actionOwner,activity,signedEl);
             else await openActivity(actionOwner,activity,signedEl);
           }
@@ -5233,6 +5270,7 @@
         loaded = await refreshThreads(true);
         if (longWait) break;
       }
+      if (loaded) await bringArrival();
       if (destroyed) return false;
       setBusy(false);
       if (!loaded && keepClosed) reveal(false);

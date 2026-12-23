@@ -14,8 +14,8 @@
  * Every function here takes `dbForTenant` (the tenant-scoped Db factory) and writes only to the two collections above, plus (in
  * mergePersonHistory) a `vcPersonId` tag on a site's own chat rows through chat-threads.ts.
  */
-import { randomBytes } from "node:crypto";
-import { SITE_SEARCH_PATH_RE } from "@vc/schemas";
+import { createHash, randomBytes } from "node:crypto";
+import { ARRIVAL_CODE_RE, SITE_SEARCH_PATH_RE } from "@vc/schemas";
 import type { Collection, Db } from "mongodb";
 import { stampChatHistoryWithPerson, isDuplicateKey } from "./chat-threads.js";
 import { COLLECTION_NAMES } from "./collections.js";
@@ -253,6 +253,10 @@ export interface ArrivalDoc {
   createdAt: string;
   /** Set when the student pressed the switch; unset by a newer note. */
   armedAt?: string;
+  /** SHA-256 of the one-time code that went out with the switch card (never the code itself): the browser that carries the code to the other site may take the note there. */
+  codeHash?: string;
+  /** The topic of the talk, not a search the student asked to open: the other site only offers it. */
+  talk?: true;
   /** A Date so the TTL index (db-init vc_arrivals_expiry) removes a note nobody reads. */
   expiresAt: Date;
 }
@@ -263,14 +267,17 @@ export const ARRIVAL_LABEL = /^[A-Za-z][A-Za-z0-9 .&'()-]{0,159}$/;
 export const isArrival = (v: { label?: unknown; path?: unknown } | null | undefined): v is { label: string; path: string } =>
   !!v && typeof v.label === "string" && typeof v.path === "string" && ARRIVAL_LABEL.test(v.label) && SITE_SEARCH_PATH_RE.test(v.path);
 
-/** Leaves the note for `studentId` (the account that ASKED; this Db is that account's tenant). Refused (StudentFencedError) while that account is being erased. */
-export async function leaveArrival(db: Db, input: { studentId: string; label: string; path: string; now: Date }): Promise<boolean> {
+/** Leaves the note for `studentId` (the account that ASKED; this Db is that account's tenant). Refused (StudentFencedError) while that account is being erased.
+ * `code`: the one-time code sent with the card, kept as a hash; a newer note always ends the older code. */
+export async function leaveArrival(db: Db, input: { studentId: string; label: string; path: string; talk?: true; code?: string; now: Date }): Promise<boolean> {
   if (!isArrival(input) || !input.studentId) return false;
   await assertStudentNotFenced(db, input.studentId);
   const col = db.collection<ArrivalDoc>(COLLECTION_NAMES.vc_arrivals);
   const createdAt = input.now.toISOString(), expiresAt = new Date(input.now.getTime() + ARRIVAL_TTL_MS);
+  const codeHash = input.code !== undefined && ARRIVAL_CODE_RE.test(input.code) ? arrivalCodeHash(input.code) : undefined;
   await col.updateOne({ _id: input.studentId, studentId: input.studentId } as never,
-    { $set: { label: input.label, path: input.path, createdAt, expiresAt }, $unset: { armedAt: "" } } as never,
+    { $set: { label: input.label, path: input.path, createdAt, expiresAt, ...(input.talk ? { talk: true } : {}), ...(codeHash ? { codeHash } : {}) },
+      $unset: { armedAt: "", ...(input.talk ? {} : { talk: "" }), ...(codeHash ? {} : { codeHash: "" }) } } as never,
     { upsert: true });
   return true;
 }
@@ -295,14 +302,25 @@ export async function armArrival(db: Db, input: { studentId: string; now: Date }
   return true;
 }
 
+const arrivalCodeHash = (code: string): string => createHash("sha256").update(code).digest("hex");
+export type TakenArrival = { label: string; path: string; armed?: true; talk?: true };
 /** Reads and deletes the account's note in one step. A note that is expired or malformed is deleted and gives nothing. */
-export async function takeArrival(db: Db, input: { studentId: string; now: Date }): Promise<{ label: string; path: string; armed?: true } | null> {
+export async function takeArrival(db: Db, input: { studentId: string; now: Date }): Promise<TakenArrival | null> {
+  if (!input.studentId) return null;
+  return await takeRow(db, { _id: input.studentId, studentId: input.studentId }, input.now);
+}
+/** The same for the browser that carries the one-time code, whichever account it is signed in with on the other site. The page keeps the code only when the
+ *  student presses the switch, so having it counts as that press. The answer names no account: a closed-list label and a same-site path. */
+export async function takeArrivalByCode(db: Db, input: { code: string; now: Date }): Promise<TakenArrival | null> {
+  return ARRIVAL_CODE_RE.test(input.code) ? await takeRow(db, { codeHash: arrivalCodeHash(input.code) }, input.now, true) : null;
+}
+async function takeRow(db: Db, by: Record<string, string>, now: Date, pressed = false): Promise<TakenArrival | null> {
   const col = db.collection<ArrivalDoc>(COLLECTION_NAMES.vc_arrivals);
-  const row = await col.findOne({ _id: input.studentId, studentId: input.studentId } as never);
+  const row = await col.findOne(by as never);
   if (!row) return null;
   // Only the reader whose delete removed this exact note may use it, so two parallel reads never both get it.
-  const gone = await col.deleteMany({ _id: input.studentId, studentId: input.studentId, createdAt: row.createdAt } as never) as { deletedCount?: number };
-  if (gone.deletedCount !== 1 || row.studentId !== input.studentId) return null;
-  if (!(new Date(row.expiresAt as unknown as string | Date).getTime() > input.now.getTime()) || !isArrival(row)) return null;
-  return { label: row.label, path: row.path, ...(row.armedAt ? { armed: true as const } : {}) };
+  const gone = await col.deleteMany({ ...by, _id: row.studentId, studentId: row.studentId, createdAt: row.createdAt } as never) as { deletedCount?: number };
+  if (gone.deletedCount !== 1) return null;
+  if (!(new Date(row.expiresAt as unknown as string | Date).getTime() > now.getTime()) || !isArrival(row)) return null;
+  return { label: row.label, path: row.path, ...(row.talk ? { talk: true as const } : row.armedAt || pressed ? { armed: true as const } : {}) };
 }

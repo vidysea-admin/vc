@@ -55,7 +55,7 @@
  *    is returned and one text-free `chat_rank_failed` line names the error class. Anonymous mode (anonymous.ts) has no such port.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createHash, createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { tenantScopedDb } from "@vc/db";
 import {
@@ -79,6 +79,7 @@ import {
   dropArrival,
   leaveArrival,
   takeArrival,
+  takeArrivalByCode,
   resolvePerson,
   type ChatThreadDoc,
   type ResolvedPerson,
@@ -117,6 +118,8 @@ import {
   ThreadCreatedSchema,
   ThreadCreateRequestSchema,
   ThreadListSchema,
+  ArrivalArmRequestSchema,
+  ArrivalArmedSchema,
   ThreadSchema,
   OUTCOME_TURN_TEXT,
   TurnRequestSchema,
@@ -2148,20 +2151,23 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           const destination = switchCard[1].updateComponents.components[3].action.event.context.destination;
           if (destination.startsWith(portalOwner ? "vy_" : "pl_")) {
             response = { ...response, ui: switchCard };
-            // G6 part 2B: only the trusted engine field, only for vy_search, and only for the account this turn's pairing linked.
-            const search = destination === "vy_search" && "arrivalSearch" in result ? result.arrivalSearch : undefined;
+            // G6 part 2B: only the trusted engine field. A plain "take me to Vidysea" carries the topic of the talk (`talk`): offered there, never opened by itself.
+            const search = "arrivalSearch" in result && (destination === "vy_search" || result.arrivalSearch?.talk) ? result.arrivalSearch : undefined;
             // The note sits in the SENDER's own tenant database under the sender's id (no link is needed to leave it: the account linked when it is
             // read gets it). A signed student, or a hosted PathLynks session of a proxy tenant (the server key names the student), may leave one.
-            if (destination === "vy_search" && portalOwner && deps.persons && (who.signedStudent || deps.persons.proxyTenants?.includes(ctx.tenantId))) {
+            if (destination.startsWith("vy_") && portalOwner && deps.persons && (who.signedStudent || deps.persons.proxyTenants?.includes(ctx.tenantId))) {
               const noteDb = deps.dbForTenant(ctx.tenantId);
+              // The code goes out with this one reply only: the page keeps it when the student presses, and the browser hands it in on Vidysea.
+              const code = randomBytes(24).toString("base64url");
               let left = false;
               if (search) {
                 // The words of the note are the student's own only when the thread keeps text; a name this chat knows is never in them.
                 const path = persistText ? searchPathWithoutName(search.path, search.label, redact, allNames) : searchQueryAs(search.path, search.label);
-                left = await leaveArrival(noteDb, { studentId: ctx.studentId, label: search.label, path, now: who.now }).catch(() => { logEvent("chat_arrival_failed"); return false; });
+                left = await leaveArrival(noteDb, { studentId: ctx.studentId, label: search.label, path, ...(search.talk ? { talk: true as const } : {}), code, now: who.now }).catch(() => { logEvent("chat_arrival_failed"); return false; });
               }
-              // A card with no search of its own (or whose note was refused) must not leave an older search to be armed by this press.
-              if (!left) await dropArrival(noteDb, { studentId: ctx.studentId }).catch(() => logEvent("chat_arrival_failed"));
+              if (left) response = { ...response, switchCode: code };
+              // A card with nothing of its own (or whose note was refused) must not leave an older search to be armed by this press.
+              else await dropArrival(noteDb, { studentId: ctx.studentId }).catch(() => logEvent("chat_arrival_failed"));
             }
           }
         } else if (portalOwner) {
@@ -2351,17 +2357,26 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       }
       case "armChatArrival": {
         // The student pressed the switch on PathLynks: the unexpired note of THIS student (own tenant, own id) opens by itself on the other site.
+        // On Vidysea the same route takes the note for the one-time code (switchCode) the browser brought along: no link between the two accounts is needed or made.
         let raw: string;
         try { raw = await req.readBody(MAX_ARM_BODY_BYTES); } catch (err) { if (err instanceof BodyTooLargeError) return fail(413, "body_too_large"); throw err; }
         if (Buffer.byteLength(raw, "utf8") > MAX_ARM_BODY_BYTES) return fail(413, "body_too_large");
+        let code: string | undefined;
         if (raw.trim()) {
           let parsedBody: unknown;
           try { parsedBody = JSON.parse(raw); } catch { return fail(400, "invalid_request"); }
-          if (typeof parsedBody !== "object" || parsedBody === null || Array.isArray(parsedBody)) return fail(400, "invalid_request");
+          const parsed = ArrivalArmRequestSchema.safeParse(parsedBody);
+          if (!parsed.success) return fail(400, "invalid_request");
+          code = parsed.data.code;
         }
-        if (!deps.persons || ctx.tenantId !== deps.persons.pathlynksTenantId || (!who.signedStudent && !deps.persons.proxyTenants?.includes(ctx.tenantId)))
-          return respond(200, { armed: false });
+        if (!deps.persons) return respond(200, { armed: false });
         try {
+          if (ctx.tenantId === deps.persons.vidyseaTenantId && who.signedStudent && code !== undefined) {
+            const arrival = await takeArrivalByCode(deps.dbForTenant(deps.persons.pathlynksTenantId), { code, now: who.now });
+            return respond(200, ArrivalArmedSchema.parse({ armed: false, ...(arrival ? { arrival } : {}) }));
+          }
+          if (ctx.tenantId !== deps.persons.pathlynksTenantId || (!who.signedStudent && !deps.persons.proxyTenants?.includes(ctx.tenantId)))
+            return respond(200, { armed: false });
           return respond(200, { armed: await armArrival(deps.dbForTenant(ctx.tenantId), { studentId: ctx.studentId, now: who.now }) });
         } catch (err) {
           if (err instanceof StudentFencedError) throw err;

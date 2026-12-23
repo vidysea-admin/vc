@@ -229,7 +229,7 @@ test("C1 widget: ConfirmCard act: nothing runs before the press, a tick box gate
   const q = page({ signed: true, search: "?vc_save=1", ui: surface([confirm(actShort(), { tickBox: "I want this" })]) });
   await q.ask();
   assert.equal(q.shortCalls().length, 0, "nothing runs by itself");
-  assert.equal(q.reads(), 0, "the login is not read before the press");
+  assert.equal(q.reads(), 1, "one look at the start for the switch code only (23 Dec); the login is not read before the press");
   await q.press("Shortlist");
   assert.equal(q.shortCalls().length, 0, "the tick box is still empty");
   q.log.find((n) => n.tagName === "INPUT").checked = true;

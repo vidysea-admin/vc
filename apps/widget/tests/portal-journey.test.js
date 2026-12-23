@@ -43,8 +43,9 @@ function handoff(vy,dest) {
   ]};
 }
 async function world(response,o={}) {
-  const switches=[],assigns=[],actions=[],calls=[],tab=o.tab||new Map(),dialogs=[];
+  const switches=[],assigns=[],actions=[],calls=[],cookies=[],tab=o.tab||new Map(),dialogs=[];
   const doc={body:new Node("body"),documentElement:new Node("html"),createElement:t=>new Node(t),createElementNS:(_,t)=>new Node(t),createTextNode:t=>elt("text",t)};
+  Object.defineProperty(doc,"cookie",{get(){return "";},set(v){cookies.push(v);}});
   const win={crypto:require("node:crypto").webcrypto,innerWidth:1280,innerHeight:800,addEventListener(){},removeEventListener(){},
     location:{origin:o.origin||PL,pathname:o.path||path,assign:url=>assigns.push(url)},sessionStorage:{getItem:k=>tab.get(k)??null,setItem:(k,v)=>tab.set(k,v),removeItem:k=>tab.delete(k)}};
   if (o.observe) win.MutationObserver=class {constructor(fn){this.fn=fn;}observe(_,opts){if(opts.characterData)o.notify=this.fn;}disconnect(){}};
@@ -107,7 +108,7 @@ async function world(response,o={}) {
   const ack=()=>out.find(n=>n.type==="checkbox"),go=()=>out.find(n=>n.tagName==="BUTTON"&&/^Switch to /.test(n.textContent));
   const offer=()=>out.find(n=>n.tagName==="BUTTON"&&/^Open (?:Profile Building|activity form|log book)$/.test(n.textContent));
   if(o.observe) o.move=()=>{label=elt("span","You are here");label.parentNode=card;};
-  return {h,ask,ack,go,input,out,host,tab,assigns,actions,switches,calls,win,offer,doc};
+  return {h,ask,ack,go,input,out,host,tab,assigns,actions,switches,calls,cookies,win,offer,doc};
 }
 test("T055.9 visible activity retires when the station marker moves even if the old title stays mounted",async()=>{
   const o={observe:true}, w=await world(activity("next"),o);
@@ -219,7 +220,7 @@ test("hand-over: the reply that quotes the student's search gets the card, also 
   for(const text of ["add Heidelberg to my PathLynks universities","save Heidelberg for me"]){
     const w=await world(handoff(false,"pl_dashboard"),{origin:VY});await w.ask(text);assert.ok(w.ack(),text);
     w.ack().checked=true;await w.ack().fire("change");await w.go().fire("click");assert.deepEqual(w.switches,["native"],text);
-    assert.equal(w.calls.filter(c=>c[0].endsWith("/arrival/arm")).length,0,"only a search is handed over");w.h.destroy();
+    assert.equal(w.calls.filter(c=>c[0].endsWith("/arrival/arm")).length,0,"nothing goes along to PathLynks");assert.deepEqual(w.cookies,[]);w.h.destroy();
   }
   // "Take me back" in any words, on both sites; the plain "back to" words also with side by side off.
   for(const [reply,text,origin,cfg] of [[handoff(true,"vy_dashboard"),"mujhe Vidysea par wapas le chalo",PL],[handoff(false,"pl_dashboard"),"I want to return to PathLynks now",VY],
@@ -247,6 +248,21 @@ test("hand-over: the press tells the server first and then presses the site's ow
   }
   for(const [reply,text,cfg] of [[handoff(true),"Open my Vidysea shortlist."],[handoff(true,"vy_search"),"i want btech from germany",{sideBySide:false}]]){
     const w=await world(reply,{cfg});await w.ask(text);await press(w);assert.deepEqual(w.switches,["native"]);assert.equal(arms(w).length,0,text);w.h.destroy();
+  }
+});
+test("switch code: only the press on a switch to Vidysea puts the card's own code in the one five-minute cookie",async()=>{
+  const code="k".repeat(31)+"1",press=async w=>{w.ack().checked=true;await w.ack().fire("change");await w.go().fire("click");await tick();};
+  for(const [destination,text] of [["vy_search","i want btech from germany"],["vy_dashboard","take me to Vidysea again"]]){
+    const w=await world({...handoff(true,destination),switchCode:code});await w.ask(text);assert.ok(w.ack(),text);assert.deepEqual(w.cookies,[],"nothing before the press");
+    let before=-1;w.host.click=()=>{before=w.cookies.length;w.switches.push("native");};await press(w);
+    assert.deepEqual(w.cookies,["vc_switch="+code+"; domain=.vidysea.com; path=/; max-age=300; secure; samesite=lax"],text);assert.equal(before,1,"it is there before the site switches");
+    assert.ok(!w.calls.some(c=>String(c[1]||"").includes(code)),"the code goes nowhere else");w.h.destroy();
+  }
+  for(const [name,reply,text,o] of [["no code",handoff(true,"vy_search"),"i want btech from germany"],["short",{...handoff(true,"vy_search"),switchCode:"abc"},"i want btech from germany"],
+    ["another cookie in it",{...handoff(true,"vy_search"),switchCode:code.slice(0,20)+"; domain=x"},"i want btech from germany"],["a number",{...handoff(true,"vy_search"),switchCode:12},"i want btech from germany"],
+    ["own records",{...handoff(true),switchCode:code},"Open my Vidysea shortlist."],["to PathLynks",{...handoff(false,"pl_dashboard"),switchCode:code},"add Heidelberg to my PathLynks universities",{origin:VY}],
+    ["switched off",{...handoff(true,"vy_search"),switchCode:code},"i want btech from germany",{cfg:{sideBySide:false}}]]){
+    const w=await world(reply,o||{});await w.ask(text);await press(w);assert.deepEqual(w.switches,["native"],name);assert.deepEqual(w.cookies,[],name);w.h.destroy();
   }
 });
 const chipReply={message:"Is it for this year?",ui:[{version:"v0.9",createSurface:{surfaceId:"vc_cards",catalogId:"https://vidysea.com/a2ui/vc-catalog/v1.json"}},

@@ -421,6 +421,36 @@ test("arrival: unarmed lasts 10 minutes, armed lasts 60", async () => {
   await leaveArrival(sdb, { studentId: PL.studentId, ...NOTE, now });
   assert.equal((await takeArrival(sdb, { studentId: PL.studentId, now: at(5) }))?.armed, undefined, "an unarmed note carries no armed flag");
 });
+test("arrival: the one-time code of the switch card takes the note once, whoever carries it; the code itself is never stored", async () => {
+  const { leaveArrival, armArrival, takeArrival, takeArrivalByCode } = await import("../src/index.js");
+  const { deps, fakeDb } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId), now = new Date("2026-12-01T00:00:00Z"), code = "A".repeat(31) + "b", second = "Z".repeat(32);
+  const at = (min: number) => new Date(now.getTime() + min * 60_000);
+  const leave = (over: { talk?: true; code?: string } = {}) => leaveArrival(sdb, { studentId: PL.studentId, ...NOTE, ...over, now });
+  await leave();
+  assert.equal(await takeArrivalByCode(sdb, { code, now }), null, "a note left without a code");
+  await leave({ code });
+  assert.ok(!JSON.stringify(fakeDb.collection(COLLECTION_NAMES.vc_arrivals).all()).includes(code), "only its hash is kept");
+  for (const bad of ["", "short", second, code + "x", "$ne"]) assert.equal(await takeArrivalByCode(sdb, { code: bad, now }), null, bad);
+  assert.equal(await takeArrivalByCode(deps.dbForTenant(VID.tenantId), { code, now }), null, "only the site it was left on holds it");
+  const both = await Promise.all([takeArrivalByCode(sdb, { code, now: at(5) }), takeArrivalByCode(sdb, { code, now: at(5) })]);
+  assert.deepEqual(both.filter(Boolean), [{ ...NOTE, armed: true }], "once, without a word about who left it");
+  await leave({ code }); await leave({ code: second });
+  assert.equal(await takeArrivalByCode(sdb, { code, now: at(1) }), null, "a second card replaces the first code");
+  assert.deepEqual(await takeArrivalByCode(sdb, { code: second, now: at(1) }), { ...NOTE, armed: true });
+  await leave({ code }); await leave();
+  assert.equal(await takeArrivalByCode(sdb, { code, now }), null, "a newer note is not opened by an older code");
+  await leave({ code: "x" });
+  assert.equal(await takeArrivalByCode(sdb, { code: "x", now }), null, "a malformed code is no code");
+  await leave({ code });
+  assert.equal(await takeArrivalByCode(sdb, { code, now: at(11) }), null, "expired");
+  await leave({ code }); await armArrival(sdb, { studentId: PL.studentId, now });
+  assert.deepEqual(await takeArrivalByCode(sdb, { code, now: at(59) }), { ...NOTE, armed: true }, "the press that reaches the server keeps it for an hour");
+  await leave({ talk: true, code });
+  assert.deepEqual(await takeArrivalByCode(sdb, { code, now }), { ...NOTE, talk: true }, "a topic is only offered");
+  await leave({ talk: true }); await leave();
+  assert.deepEqual(await takeArrival(sdb, { studentId: PL.studentId, now }), NOTE, "a later search is not taken for a topic");
+});
 test("arrival: arming twice is harmless; arming with no note, an expired note, or another student's note does nothing", async () => {
   const { leaveArrival, armArrival, takeArrival } = await import("../src/index.js");
   const { deps, fakeDb } = setup();

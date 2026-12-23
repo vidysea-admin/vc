@@ -4909,7 +4909,7 @@ export interface StudentTurnResult {
   livePortalResult?: "shortlist"|"activity"|"linked"|"assessment"|"vidysea_list";
   /** G6 part 2B: the closed-list Vidysea search of a released vy_search switch card (a same-site "/search?..." path, never the student's
    * words). The API keeps it only as a one-time note for the linked Vidysea account; it is never stored with the turn or sent to a model. */
-  arrivalSearch?: { label: string; path: string };
+  arrivalSearch?: { label: string; path: string; talk?: true };
   /** The words a decided search is shown with in the reply, and the closed-list words that stand in for them when the API finds a name the chat knows in them.
    * For this turn only: never stored, never sent to a model. */
   searchSaid?: { shown: string; plain: string };

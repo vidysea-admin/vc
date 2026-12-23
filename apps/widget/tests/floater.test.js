@@ -85,7 +85,7 @@ function makeDoc() {
     createElementNS(ns, tag) { const e = new FakeEl(tag, doc); e.ns = ns; return e; },
     createTextNode(t) { return { nodeType: 3, textContent: String(t), children: [], parentNode: null }; },
   };
-  Object.defineProperty(doc, "cookie", { get() { calls.cookieWrites += 1; return ""; }, set() { calls.cookieWrites += 1; } });
+  Object.defineProperty(doc, "cookie", { configurable: true, get() { calls.cookieWrites += 1; return ""; }, set() { calls.cookieWrites += 1; } });
   doc.documentElement = new FakeEl("html", doc);
   doc.documentElement.lang = "en";
   doc.body = new FakeEl("body", doc);
@@ -3752,7 +3752,7 @@ test("T-073 rules: the source has no matchMedia, no url(), no URL literal but th
   const code = stripComments(WIDGET_SRC());
   assert.doesNotMatch(code, /matchMedia/);
   assert.doesNotMatch(code, /localStorage|indexedDB|document\.cookie/);
-  assert.equal((code.match(/cookie/gi) || []).length, 1, "D-178: one read of the site login, for a confirmed Save");
+  assert.equal((code.match(/doc\.cookie/g) || []).length, 3, "D-178: one read of the site login, for a confirmed Save; 23 Dec: the switch code, one read and one write");
   // D-177: sessionStorage appears exactly once, in the helper that holds the random guest chat id, and its only key is "vc-guest-chat".
   assert.equal((code.match(/sessionStorage/g) || []).length, 1);
   assert.equal((code.match(/getItem\(|setItem\(|removeItem\(/g) || []).length, 3);
@@ -7390,6 +7390,56 @@ test("hand-over: with the chat closed the line shows above the button; on a phon
   assert.equal(w.q.panel.hidden, true, "the chat does not open over the page by itself"); assert.ok(shown(w)); assert.match(note(w).textContent, /^Opening the search you asked for on PathLynks: /); w.q.h.destroy();
   const p = landed({ auth: true, vw: 390, vh: 800, nudgeMs: [100000, 100000], fetch: (url) => (url.endsWith("/threads/owned-1") ? resp(200, { threadId: "owned-1", turns: [] }) : null), page: () => livePage({ loading: true }) });
   await p.q.h.ready; await tick(10); assert.equal(p.q.panel.hidden, true); assert.ok(shown(p)); assert.match(note(p).textContent, /^Opened on the site: Bachelor engineering programmes in Germany$/); p.q.h.destroy();
+});
+// 23 Dec: the switch code. The press on PathLynks left it in a cookie for five minutes; here it is handed in once.
+const CODE = "Ab3_-".repeat(6) + "xy", TALK = { label: "Master's programmes in Canada", path: "/search?q=Master%27s%20programmes%20in%20Canada&countries=Canada", talk: true };
+/** arm: the answer to the handed-in code (a note, or a whole response). o.cookie: what the browser holds. */
+function codeTab(arm, o) {
+  o = o || {};
+  const jar = { value: "cookie" in o ? o.cookie : "theme=x; vc_switch=" + CODE + "; other=1", writes: [], reads: 0 };
+  const w = arrivalTab(o.listed || null, Object.assign({ dress(doc) {
+    Object.defineProperty(doc, "cookie", { configurable: true, get() { jar.reads += 1; return jar.value; }, set(v) { jar.writes.push(v); } });
+  } }, o));
+  const inner = w.o.fetch; w.jar = jar; w.handed = [];
+  w.o.fetch = (url, init) => {
+    if (!url.endsWith("/arrival/arm")) return inner(url, init);
+    w.handed.push([init.method, init.body]);
+    return typeof arm === "function" ? arm() : resp(200, arm ? { armed: false, arrival: arm } : { armed: false });
+  };
+  return w;
+}
+const GONE = ["vc_switch=; domain=.vidysea.com; path=/; max-age=0; secure; samesite=lax"];
+test("switch code: a pressed search opens by itself although the accounts are not linked; the code is handed in once and then removed", async () => {
+  const w = codeTab(ARMED); await w.q.h.ready; await tick(10);
+  assert.deepEqual(w.handed, [["POST", JSON.stringify({ code: CODE })]]); assert.deepEqual(w.jar.writes, GONE);
+  assert.deepEqual(w.loads, [SITE + ARMED.path]); assert.ok(!w.card()); assert.equal(w.turns.length, 0, "nothing is asked for the student"); w.q.h.destroy();
+});
+test("switch code: a talk goes on here only when the student says so; the chat opens on a desktop, on a phone the line shows above the button", async () => {
+  const w = codeTab(TALK, { nudgeMs: [100000, 100000] }); await w.q.h.ready; await tick(10);
+  assert.match(w.q.log.textContent, /On PathLynks we were talking about Master's programmes in Canada\. Shall we go on here\?/);
+  assert.equal(w.q.panel.hidden, false); assert.deepEqual(w.loads, []); assert.equal(w.turns.length, 0); assert.ok(w.card(), "the search is offered too");
+  w.button("Continue here").fire("click"); await tick(20);
+  assert.equal(w.turns.length, 1); assert.equal(w.turns[0].text, "Let's continue with Master's programmes in Canada."); assert.ok(!w.button("Continue here"), "one press"); w.q.h.destroy();
+  const s = codeTab(TALK); await s.q.h.ready; await tick(10); s.card().fire("click"); assert.deepEqual(s.loads, [SITE + TALK.path]); s.q.h.destroy();
+  const claimed = codeTab(Object.assign({ armed: true }, TALK)); await claimed.q.h.ready; await tick(10); assert.deepEqual(claimed.loads, [], "a talk never opens a page by itself"); claimed.q.h.destroy();
+  const p = codeTab(TALK, { vw: 390, vh: 800, nudgeMs: [100000, 100000] }); await p.q.h.ready; await tick(10);
+  assert.equal(p.q.panel.hidden, true); assert.equal(byClass(p.q.shadow, "nudge").hidden, false); assert.match(byClass(p.q.shadow, "nudge").textContent, /On PathLynks we were talking about/); p.q.h.destroy();
+});
+test("switch code: a busy or broken answer keeps the code for the next page; a used or unknown code is removed and shows nothing", async () => {
+  for (const [name, arm] of [["busy", () => resp(429, { error: "rate_limited" })], ["down", () => resp(503, {})], ["offline", () => { throw new Error("offline"); }]]) {
+    const w = codeTab(arm); await w.q.h.ready; await tick(10); assert.equal(w.handed.length, 1, name); assert.deepEqual(w.jar.writes, [], name); assert.ok(!w.card(), name); assert.equal(w.q.input.readOnly, false, name); w.q.h.destroy();
+  }
+  const used = codeTab(null); await used.q.h.ready; await tick(10); assert.deepEqual(used.jar.writes, GONE); assert.ok(!used.card()); used.q.h.destroy();
+  for (const bad of [{ label: "<b>x</b>" }, { path: "//evil.example/search?q=x" }]) { const w = codeTab(Object.assign({}, TALK, bad)); await w.q.h.ready; await tick(10); assert.ok(!w.card(), JSON.stringify(bad)); assert.ok(!w.button("Continue here")); w.q.h.destroy(); }
+});
+test("switch code: never handed in by a guest, on another site, switched off, malformed, or when the list already brought the note; nothing shows after a crisis line", async () => {
+  for (const [name, o] of [["guest", { auth: false }], ["switched off", { cfg: { sideBySide: false } }], ["PathLynks", { origin: PL_SITE }], ["the real site", { origin: "https://www.vidysea.com" }],
+    ["too short", { cookie: "vc_switch=abc" }], ["another name", { cookie: "xvc_switch=" + CODE }], ["odd letters", { cookie: "vc_switch=" + CODE.slice(1) + "%" }], ["none", { cookie: "" }], ["listed", { listed: ARMED }]]) {
+    const w = codeTab(TALK, o); await w.q.h.ready; await tick(10);
+    assert.deepEqual(w.handed, [], name); assert.deepEqual(w.jar.writes, [], name); assert.ok(!w.button("Continue here"), name); w.q.h.destroy();
+  }
+  const c = codeTab(TALK, { last: "If you are in crisis, call Tele-MANAS on 14416." }); await c.q.h.ready; await tick(10);
+  assert.ok(!c.button("Continue here")); assert.ok(!c.card()); assert.deepEqual(c.loads, []); c.q.h.destroy();
 });
 test("side by side: a guest's chat is read back on every page of the tab without opening it, so the next question has its context", async () => {
   const w = sideTab({ path: "/courses", tab: tabSession(REOPEN_ID), act: undefined }); await tick(20);

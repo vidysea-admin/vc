@@ -17,6 +17,7 @@ import {
   FACT_DECISION_ACTIONS,
   MAX_TURN_TEXT_LENGTH,
   PROFILE_FACT_SOURCES,
+  ARRIVAL_CODE_RE,
   SITE_SEARCH_PATH_RE,
   SOURCE_KINDS,
   SYNTHETIC_STUDENT_ID_PREFIX,
@@ -404,6 +405,8 @@ const factId = { name: "factId", in: "path", required: true, schema: ID } as con
 const threadId = { name: "threadId", in: "path", required: true, schema: ID } as const;
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const str = (extra: object = {}) => ({ type: "string", ...extra });
+/** The one-time note of a switch between the two sites, on the thread list (linked accounts) and on the arm route (the one-time code). */
+const ARRIVAL_NOTE = {type:"object",additionalProperties:false,required:["label","path"],description:"A one-time university search carried over from the other site: offered as a button, or opened by itself when armed (the student pressed the switch for exactly this search)",properties:{label:str({minLength:1,maxLength:160}),path:str({pattern:SITE_SEARCH_PATH_RE.source}),armed:{const:true,description:"Only ever true: the student pressed the switch, so this search may open by itself. Absent: offer a button only."},talk:{const:true,description:"Only ever true: the topic of the talk on the other site, not a search the student asked to open. Offer it, never open it by itself."}}};
 const idStr = { type: "string", minLength: 1, maxLength: 128 } as const;
 const dateTime = { type: "string", format: "date-time" } as const;
 
@@ -520,8 +523,8 @@ export const STUDENT_API_DRAFT = {
       QuestContext:{type:"object",additionalProperties:false,required:["role","island"],properties:{role:{enum:["greeter","ikigai","cadence","coach","decide"]},island:{enum:["hub","dashboard","help","know-yourself","career-selection","profile-building","university-selection"]}}},
       ThreadCreateRequest:{type:"object",additionalProperties:false,properties:{quest:ref("QuestContext")}},
       ThreadMetadata:{type:"object",additionalProperties:false,required:["threadId","createdAt","lastActivityAt","textStored"],properties:{threadId:idStr,createdAt:dateTime,lastActivityAt:dateTime,textStored:{type:"boolean"},quest:ref("QuestContext")}},
-      ThreadList:{type:"object",additionalProperties:false,required:["threads"],properties:{threads:{type:"array",maxItems:50,items:ref("ThreadMetadata")},nextCursor:str({maxLength:1024}),arrival:{type:"object",additionalProperties:false,required:["label","path"],description:"A one-time university search carried over from the linked account on the other site: offered as a button, or opened by itself when armed (the student pressed the switch)",properties:{label:str({minLength:1,maxLength:160}),path:str({pattern:SITE_SEARCH_PATH_RE.source}),armed:{const:true,description:"Only ever true: the student pressed the switch, so this search may open by itself. Absent: offer a button only."}}}}},
-      ArrivalArmed:{type:"object",additionalProperties:false,required:["armed"],description:"Whether an unexpired hand-over note of this student was there to arm. Always false for a Vidysea student or any other tenant.",properties:{armed:{type:"boolean"}}},
+      ThreadList:{type:"object",additionalProperties:false,required:["threads"],properties:{threads:{type:"array",maxItems:50,items:ref("ThreadMetadata")},nextCursor:str({maxLength:1024}),arrival:ARRIVAL_NOTE}},
+      ArrivalArmed:{type:"object",additionalProperties:false,required:["armed"],description:"On PathLynks: whether an unexpired hand-over note of this student was there to arm. On Vidysea armed is always false, and arrival is the note the sent code stood for, once; absent for a wrong, used or expired code.",properties:{armed:{type:"boolean"},arrival:ARRIVAL_NOTE}},
       PageState:PAGE_STATE_DOC,
       ProfileResponse: {
         type: "object",
@@ -610,6 +613,7 @@ export const STUDENT_API_DRAFT = {
             description: "Server-built A2UI v0.9 createSurface and updateComponents. Catalog (closed): Card, Column, Row, Text, Button, CheckBox, plus the VC catalog ToolCard {label, purpose, open: {href}}, Chips {items: [{label, ask}], 2-3}, StepList {steps}, ConfirmCard {title, fields, tickBox?, button: {label, action}}. A VC button action is only open {href: https}, ask {text} or act {id: shortlist.add, inputs} (the widget runs act in the student's own browser, never the server). Signed vc_switch uses a fixed Card, Column, unchecked CheckBox, primary Button and Text in that order. The button event carries one destination identifier from vy_shortlist, vy_journey, vy_applications, vy_scholarships, vy_search, vy_dashboard, pl_assessments, pl_activities, pl_subjects, pl_matches or pl_dashboard. It requires student confirmation and carries no redirect address or credentials. Built by the server from tool results, never by the model. Absent on crisis, sign-in, helpline and error replies.",
           },
           hostAction: { type: "object", additionalProperties: false, required: ["type", "url", "label"], properties: { type: { type: "string", enum: ["open"] }, url: { type: "string", format: "uri", maxLength: 600, pattern: "^https://" }, label: { type: "string", minLength: 1, maxLength: 200 } }, description: "Optional page action (5 Dec 2026): open the partner site's own search page beside the chat. The address is built by the server from closed lists (study level, field, countries); on the two test tenants it may also hold the student's own search words, only after a personal-detail check (a name, number, e-mail or link keeps them out and the closed-list label is used instead). The widget runs it only on a live reply, only for its own page's site and the /search path. Never stored; absent on crisis, sign-in, helpline and error replies." },
+          switchCode: str({ pattern: ARRIVAL_CODE_RE.source, description: "Only with a switch card that leaves something for the other site: the random one-time code of that note. The page keeps it only when the student presses the switch. Never stored, absent on replay." }),
           signInSuggested: { const: true, description: "Only ever true, never set on a signed-in reply: a guest answer that also invites the visitor to sign in for personal guidance" },
         },
       },
@@ -815,9 +819,9 @@ export const STUDENT_API_DRAFT = {
     "/v1/students/{studentId}/chat/arrival/arm": {
       post: draftOp(["student"], {
         operationId: "armChatArrival",
-        summary: "The student pressed the switch to the other site: arm the one-time university search left for them so it may open by itself (60 minutes). PathLynks only; any other tenant gets armed:false. Own account only.",
+        summary: "The student pressed the switch to the other site: arm the one-time note left for them (60 minutes) on PathLynks, own account only; on Vidysea hand in the one-time code the same browser brought along and get that note once. Any other tenant gets armed:false.",
         parameters: [studentId],
-        requestBody: { required: false, content: { "application/json": { schema: { type: "object", description: "Send {}. Any JSON object under 1 KiB is accepted and ignored; the student comes from the token, never from the body.", additionalProperties: true } } } },
+        requestBody: { required: false, content: { "application/json": { schema: { type: "object", description: "An object under 1 KiB. Only code is read, any other field is ignored; the student comes from the token, never from the body.", properties: { code: str({ pattern: ARRIVAL_CODE_RE.source, description: "On Vidysea only: the switchCode that came with the switch card on PathLynks. It takes the note, once." }) }, additionalProperties: true } } } },
         responses: { "200": ok("Whether a note was armed", ref("ArrivalArmed")), "413": { description: "Body larger than 1 KiB", ...json(ref("AnonymousError")) }, "503": { description: "The note could not be read; the body never carries the cause", ...json(ref("AnonymousError")) }, ...studentErrors },
       }),
     },

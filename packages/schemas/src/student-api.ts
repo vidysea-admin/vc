@@ -396,8 +396,14 @@ export const SITE_SEARCH_PATH_RE =
 /** G6 part 2B: a one-time note for a linked student who just switched here from the other site's university-search card: the closed-list
  * label and a same-site search path. `armed` = the student pressed the switch, so the search they asked for may open by itself;
  * without it the widget only offers a button. */
-export const ArrivalSearchSchema=z.object({label:z.string().min(1).max(160),path:z.string().regex(SITE_SEARCH_PATH_RE),armed:z.literal(true).optional()}).strict();
-export const ArrivalArmedSchema=z.object({armed:z.boolean()}).strict();
+export const ArrivalSearchSchema=z.object({label:z.string().min(1).max(160),path:z.string().regex(SITE_SEARCH_PATH_RE),armed:z.literal(true).optional(),
+  /** What the two were talking about, not a search the student asked to open: it is only offered, never opened by itself. */
+  talk:z.literal(true).optional()}).strict();
+/** 23 Dec: the switch carries the note without linking the two accounts. The switch card comes with a random one-time code (TurnResponse.switchCode). Only when
+ * the student presses the switch does the page keep it, for five minutes, in a cookie of the two sites' shared domain; the page they arrive on hands it in once. */
+export const ARRIVAL_CODE_RE=/^[A-Za-z0-9_-]{32}$/;
+export const ArrivalArmRequestSchema=z.object({code:z.string().regex(ARRIVAL_CODE_RE).optional()});
+export const ArrivalArmedSchema=z.object({armed:z.boolean(),arrival:ArrivalSearchSchema.optional()}).strict();
 export const ThreadListSchema=z.object({threads:z.array(ThreadMetadataSchema).max(50),nextCursor:z.string().max(1024).optional(),arrival:ArrivalSearchSchema.optional()}).strict();
 
 export const TurnRequestSchema = z
@@ -496,6 +502,8 @@ export const TurnResponseSchema = z
     ui: UiSurfaceSchema.optional(),
     /** 5 Dec: opens the site's own search beside the chat (HostActionSchema). Never stored; absent on crisis, sign-in, helpline and error replies. */
     hostAction: HostActionSchema.optional(),
+    /** 23 Dec: only with a switch card that leaves something for the other site: the random one-time code of that note. Never stored (the server keeps its hash), absent on replay. */
+    switchCode: z.string().regex(ARRIVAL_CODE_RE).optional(),
   })
   .strict();
 export type TurnResponse = z.infer<typeof TurnResponseSchema>;

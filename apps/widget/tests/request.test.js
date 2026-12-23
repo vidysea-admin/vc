@@ -202,9 +202,12 @@ test("the source never uses storage, cookies, eval or HTML injection", () => {
   const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "$1");
   // D-177: sessionStorage is allowed exactly once (the random guest chat id helper); localStorage and IndexedDB stay banned.
   assert.equal((src.match(/sessionStorage/g) || []).length, 1);
-  // D-178: exactly one cookie read (the site login, for a Save the student confirms); no cookie is ever written.
-  assert.equal((src.match(/cookie/gi) || []).length, 1);
-  assert.equal((src.match(/String\(doc\.cookie \|\| ""\)/g) || []).length, 1);
+  // D-178: one cookie read for the site login (a Save the student confirms). 23 Dec (Umesh's yes): the switch code, read once and written once, nothing else.
+  assert.equal((src.match(/String\(doc\.cookie \|\| ""\)/g) || []).length, 2);
+  assert.deepEqual(src.match(/doc\.cookie = [^;]*;/g), ['doc.cookie = "vc_switch=" + value + ";'], "the only cookie ever written");
+  assert.match(src, /doc\.cookie = "vc_switch=" \+ value \+ "; domain=\.vidysea\.com; path=\/; max-age=" \+ age \+ "; secure; samesite=lax";/);
+  assert.deepEqual(src.match(/switchCookie\([^)]*\)/g), ["switchCookie(value, age)", 'switchCookie("", 0)', "switchCookie(card.code, 300)"], "five minutes, or gone");
+  assert.equal((src.match(/doc\.cookie/g) || []).length, 3);
   const banned = [/localStorage/, /indexedDB/, /document\.cookie/, /innerHTML/, /outerHTML/, /insertAdjacentHTML/, /\beval\s*\(/, /new\s+Function/, /document\.write/, /https?:\/\/(?!www\.w3\.org\/2000\/svg)/];
   for (const re of banned) assert.equal(re.test(src), false, String(re));
 });
