@@ -3570,7 +3570,7 @@ export function choiceHint(question: string): string {
   const own = question.split(` ${SIGNED_IN_CARRY}`)[0]!;
   const amounts = " Give an amount only when a shown source gives it, in rupees only when the source or a stated rate does, and call one of them cheaper only on that ground; write 'your budget' and never repeat its amount.";
   const gentle = " Suggest and do not decide for them; the question back is one easy question or next step they may skip.";
-  const lean = " Write exactly two short sentences. The first says which one you lean towards and why, tied to what the student said (level, subject, budget, English-taught courses, exam); the second says what speaks for the other one.";
+  const lean = " Write exactly two short sentences. The first says which one you lean towards and why, tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.";
   // "Do I need IELTS for Canada or Ireland?" asks for no winner: what was asked is told for each of the two.
   const told = !WANTS_PICK_RE.test(own) && (ASKS_TO_BE_TOLD_RE.test(own) || (!pair && NAMES_FACT_RE.test(own)) || (pair ? STUDY_FACT_RE.test(own) || (pointsThere(own) && /\?/u.test(own)) : STUDY_FACT_RE.test(own) && TALK_ASKS_RE.test(own)));
   if (pair) {

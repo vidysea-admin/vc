@@ -252,7 +252,7 @@ test("token: the site route is asked with POST, the site's cookies (same-origin)
   assert.equal(url, TOKEN_URL);
   assert.equal(init.method, "POST");
   assert.equal(init.credentials, "same-origin");
-  assert.equal(init.redirect, "error");
+  assert.equal(init.redirect, "manual", "a redirect is seen (it means signed out), never followed");
   assert.equal(init.body, undefined);
   assert.equal(Object.keys(init.headers).some((k) => k.toLowerCase() === "authorization"), false, "no bearer goes to the site's route");
   assert.deepEqual({ token: t.token, studentId: t.studentId }, { token: secretToken(1), studentId: "stu-1" });
@@ -321,7 +321,7 @@ test("token: a wrong-shaped or non-200 answer from the site's route is refused, 
     const s = w.sess();
     const err = await rejects(s.get());
     assert.ok(err instanceof Error, name);
-    assert.equal(err.signedOut, undefined, name + ": a bad answer is not 'signed out'");
+    assert.equal(err.signedOut, name === "500" ? undefined : true, name + ": only no answer (5xx) is a plain failure; any other answer that is not a good token means signed out");
     assert.equal((err.message + String(err.stack)).includes("SECRET"), false, name + ": the error never carries the token");
     assert.equal((await s.get()).token, secretToken(2), name + ": the failure was not cached");
     assert.equal(w.siteCalls.length, 2, name);
@@ -336,6 +336,15 @@ test("token: 401 and 403 from the site's route mean signed out; a network failur
   for (const boom of [new TypeError("fetch failed"), new TypeError("redirect")]) {
     const err = await rejects(world({ site: () => { throw boom; } }).sess().get());
     assert.equal(err.signedOut, undefined);
+  }
+});
+
+test("token: 404, 410, 419 and a redirect mean signed out; 408, 429, 502 and a status 0 without a redirect are no answer", async () => {
+  for (const make of [() => resp(404, {}), () => resp(410, {}), () => resp(419, {}), () => resp(302, {}), () => ({ status: 0, ok: false, type: "opaqueredirect", headers: { get: () => null }, json: async () => ({}) })]) {
+    assert.equal((await rejects(world({ site: make }).sess().get())).signedOut, true);
+  }
+  for (const make of [() => resp(408, {}), () => resp(429, {}), () => resp(502, {}), () => ({ status: 0, ok: false, headers: { get: () => null }, json: async () => ({}) })]) {
+    assert.equal((await rejects(world({ site: make }).sess().get())).signedOut, undefined);
   }
 });
 
@@ -401,7 +410,6 @@ test("token: when a refresh fails (500, network, hung) and the held token has no
   const failures = [
     ["500", () => resp(500, {})],
     ["network", () => { throw new TypeError("fetch failed"); }],
-    ["bad shape", () => resp(200, { nothing: true })],
   ];
   for (const [name, fail] of failures) {
     let broken = false;

@@ -5539,7 +5539,7 @@ test("carry B: the comparison is asked for a lean first, then the other one, the
   for (const text of [PAIR_ASK, "Germany or Ireland, which is better for me?", "MBA in UK vs Canada", "Canada ya Ireland, masters ke liye kaunsa better hai?", "मास्टर्स के लिए कनाडा या आयरलैंड?",
     "TU Munich or RWTH Aachen, which is better for robotics?", "MBA or MSc in Canada, which is better?"]) {
     const hint = choiceHint(text);
-    assert.match(hint, /first says which one you lean towards[\s\S]*second says what speaks for the other/, text);
+    assert.match(hint, /first says which one you lean towards[\s\S]*second gives one real advantage of the other one[\s\S]*Do not compare how high or easy the visa money/, text);
     assert.match(hint, /budget/, text);
     assert.match(hint, /shown source/, text);
     assert.match(hint, /may skip/, text);

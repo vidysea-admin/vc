@@ -123,7 +123,7 @@ function setup(cfgOver, opts) {
   if (opts.history) win.history = opts.history;
   if (opts.dress) opts.dress(doc, win); // 22 Dec: the page around the chat, in place before the chat starts
   const fetchImpl = opts.fetch || (async () => okReply("Hello from VC."));
-  const h = W.mount(KEY_CFG(cfgOver), doc, fetchImpl, { win: win, now: opts.now, profilePollMs: opts.profilePollMs, listRetryMs: opts.listRetryMs, freshMs: opts.freshMs === undefined ? 0 : opts.freshMs, nudgeMs: opts.nudgeMs || [0, 0], sideMs: opts.sideMs });
+  const h = W.mount(KEY_CFG(cfgOver), doc, fetchImpl, { win: win, now: opts.now, profilePollMs: opts.profilePollMs, listRetryMs: opts.listRetryMs, noAnswerMs: opts.noAnswerMs, freshMs: opts.freshMs === undefined ? 0 : opts.freshMs, nudgeMs: opts.nudgeMs || [0, 0], sideMs: opts.sideMs });
   const shadow = h.host.shadowRoot;
   const q = {
     h, doc, win, shadow,
@@ -746,7 +746,7 @@ test('S12 auth: loads owned ordered history, current memory and sends with fresh
   token='second';await sendText(q,'Which course?');
   const call=f.calls.find(c=>c.url.endsWith('/owned-1/turns'));
   assert.ok(call);assert.equal(call.init.headers.authorization,'second');
-  assert.equal(call.init.credentials,'same-origin');assert.equal(call.init.redirect,'error');
+  assert.equal(call.init.credentials,'same-origin');assert.equal(call.init.redirect,'manual');
   assert.equal(JSON.parse(call.init.body).text,'Which course?');
   assert.ok(JSON.parse(call.init.body).clientTurnId);
   assert.equal(q.doc.calls.cookieWrites,0);q.h.destroy();
@@ -6960,13 +6960,14 @@ test("T055.12 broader server phrasing never expands local page access or permits
 // A deployment can populate a previously empty account in an already-open
 // tab. Both the direct and proxy portals must verify the current owner before
 // sending, and a second profile change during the reply must still revoke it.
-async function idlePortal13(direct, mode) {
+async function idlePortal13(direct, mode, more) {
   const world=dxWorld(), site=sitePage("/dashboard");
   const switchLogin=()=>{world.site=()=>resp(200,{token:"other.signed.token",expiresAt:new Date(world.now+600000).toISOString(),studentId:"stu-2"});};
   site.loc.origin=direct?SITE:portalRoutes[0].origin;
   const summary="I received your expanded profile from "+(direct?"Vidysea":"PathLynks")+".";
   let started=false, sent=false, release;
   const route=(url,init)=>{
+    if (url.endsWith("/threads") && init.method==="GET" && mode==="two")return resp(200,{threads:[{threadId:"owned-1"},{threadId:"owned-2"}]});
     if (!started && url.endsWith("/threads") && mode==="listFail")return resp(503,{});
     if (!started && url.endsWith("/threads") && mode==="listDenied")return resp(403,{error:"consent_required"});
     if (!started && url.endsWith("/threads/owned-1") && mode==="historyFail")return resp(503,{});
@@ -6974,7 +6975,12 @@ async function idlePortal13(direct, mode) {
       if(mode==="switch"||mode==="fastProxy"||(mode==="lateProxy"&&sent))return resp(200,{threads:[{threadId:"other-owner"}]});
       if(mode==="list-consent" || mode==="fastConsent")return resp(403,{error:"consent_required"});
       if(mode==="linked")return resp(200,{threads:[{threadId:"owned-1",readOnlySite:"Vidysea"}]});
-      if(mode==="down")return resp(503,{});
+      if(mode==="down"||(mode==="downKeep"&&!world.up))return resp(503,{});
+      if(mode==="netdown")throw new Error("network down");
+      if(mode==="proxyRedirect")return {status:0,ok:false,type:"opaqueredirect",headers:{get:()=>null},json:async()=>{throw new Error("no body");}};
+      if(mode==="proxy302")return resp(302,{});
+      if(mode==="limited")return resp(429,{});
+      if(mode==="html")return {status:200,ok:true,headers:{get:()=>null},json:async()=>{throw new SyntaxError("<html>");}};
       if(mode==="pause"&&!sent)return new Promise(r=>{release=()=>r(resp(200,threadList));});
     }
     if(url.endsWith("/profile?cursor=second"))return resp(503,{});
@@ -7002,14 +7008,20 @@ async function idlePortal13(direct, mode) {
   };
   world.vc=route;
   const transport=direct?world.fetch:authFetch(route);
-  const q=setup(direct?DX_CFG():AUTH_CFG(),{location:site.loc,fetch:transport,now:()=>world.now,profilePollMs:[],listRetryMs:[]});
+  const q=setup(direct?DX_CFG():AUTH_CFG(),{location:site.loc,fetch:transport,now:()=>world.now,profilePollMs:[],listRetryMs:[],...more});
   await q.h.ready;q.h.open();
   const calls=direct?world.calls:transport.calls;
   calls.length=0;started=true;
   world.now+=mode==="expired"?610000:["rapid","fastProxy","lateProxy","fastConsent"].includes(mode)?1000:90000;
   if(direct&&mode==="logout")world.site=()=>resp(401,{});
+  if(direct&&mode==="tokenDown")world.site=()=>resp(503,{});
+  const bad={tokenHtml:()=>({status:200,ok:true,headers:{get:()=>null},json:async()=>{throw new SyntaxError("<html>");}}),token404:()=>resp(404,{}),token419:()=>resp(419,{}),
+    tokenRedirect:()=>({status:0,ok:false,type:"opaqueredirect",headers:{get:()=>null},json:async()=>{throw new Error("no body");}}),token302:()=>resp(302,{})};
+  if(direct&&bad[mode])world.site=bad[mode];
+  if(direct&&mode==="tokenThrow")world.site=()=>{throw new Error("network down");};
+  if(direct&&mode==="tokenFlaky"){let n=0;const good=world.site;world.site=(i)=>(n++<1?resp(502,{}):good(i));}
   if(["initial","different","rapid","memorySwitch"].includes(mode))switchLogin();
-  return {q,calls,switchLogin,release:()=>release(),prompt:"What can VC read from my account here?",summary,posts:()=>calls.filter(c=>c.url.endsWith("/turns"))};
+  return {q,world,calls,switchLogin,release:()=>release(),prompt:"What can VC read from my account here?",summary,posts:()=>calls.filter(c=>c.url.endsWith("/turns"))};
 }
 
 test("T055.13 a fresh account snapshot in an idle portal permits exactly one verified turn",async()=>{
@@ -7030,7 +7042,7 @@ test("T055.13 a fresh account snapshot in an idle portal permits exactly one ver
 });
 
 test("T055.13 an idle signed chat with a changed owner or missing proof never posts the draft",async()=>{
-  for(const mode of ["different","logout","consent","list-consent","linked","down","switch"]){
+  for(const mode of ["different","logout","consent","list-consent","linked","html","switch"]){
     const {q,summary,prompt,posts}=await idlePortal13(["different","logout"].includes(mode),mode);
     try{
       await sendText(q,prompt);
@@ -7043,6 +7055,180 @@ test("T055.13 an idle signed chat with a changed owner or missing proof never po
       if(mode.endsWith("consent"))assert.match(q.shadow.textContent,CONSENT_NOTE);
     }finally{q.h.destroy();}
   }
+});
+
+// 23 Dec (live): a login re-check that gets NO ANSWER (5xx, dropped connection, timeout) says nothing about who is signed in. Nothing is sent and the
+// reply stays held back, but the chat and the typed message stay and a calm line says the connection dropped. A refusal still wipes (tests above).
+test("23 Dec a login re-check with no answer keeps the chat and the draft, sends nothing and says the connection dropped",async()=>{
+  for(const [direct,mode] of [[false,"downKeep"],[false,"netdown"],[true,"tokenDown"],[true,"tokenThrow"]]){
+    const {q,summary,prompt,posts}=await idlePortal13(direct,mode);
+    try{
+      await sendText(q,prompt);await tick(20);
+      assert.equal(posts().length,0,mode);
+      assert.ok(!q.log.textContent.includes(summary));
+      assert.match(q.log.textContent,/connection dropped/i,mode);
+      assert.doesNotMatch(q.log.textContent,/couldn't verify|Lots of questions/i,mode);
+      assert.match(q.log.textContent,/Earlier/,"the chat stays: "+mode);
+      assert.equal(q.input.value,prompt,"the draft stays: "+mode);
+    }finally{q.h.destroy();}
+  }
+});
+test("23 Dec a token route that answers with a login page, a 404, a 419 or a redirect means signed out: the chat is wiped and nothing is posted",async()=>{
+  for(const mode of ["tokenHtml","token404","token419","tokenRedirect","token302"]){
+    const {q,prompt,posts}=await idlePortal13(true,mode);
+    try{
+      await sendText(q,prompt);await tick(20);
+      assert.equal(posts().length,0,mode);
+      assert.equal(q.input.value,"",mode);
+      assert.doesNotMatch(q.shadow.textContent+JSON.stringify(q.h.history()),/Earlier|Later|connection dropped/,mode);
+    }finally{q.h.destroy();}
+  }
+});
+test("23 Dec a host proxy that sends the check to a login page means signed out: wiped at once",async()=>{
+  for(const mode of ["proxyRedirect","proxy302"]){
+    const {q,prompt,posts}=await idlePortal13(false,mode);
+    try{
+      await sendText(q,prompt);await tick(20);
+      assert.equal(posts().length,0,mode);
+      assert.equal(q.input.value,"",mode);
+      assert.doesNotMatch(q.shadow.textContent+JSON.stringify(q.h.history()),/Earlier|Later|connection dropped/,mode);
+    }finally{q.h.destroy();}
+  }
+});
+test("23 Dec an idle window asks again by itself when the time is over: another student or still no answer wipes, a good answer keeps",async()=>{
+  for(const next of ["other","still down","good"]){
+    const {q,world,prompt,posts}=await idlePortal13(true,"tokenDown",{noAnswerMs:60});
+    try{
+      await sendText(q,prompt);await tick(10);
+      assert.match(q.log.textContent,/Earlier/,next);
+      world.now+=61;
+      if(next!=="still down")world.site=()=>resp(200,{token:"site.tok.NEXT",expiresAt:new Date(world.now+600000).toISOString(),studentId:next==="good"?"stu-1":"stu-2"});
+      await new Promise(r=>setTimeout(r,150));await tick(20);
+      assert.equal(posts().length,0,next);
+      if(next==="good"){assert.match(q.log.textContent,/Earlier/);assert.equal(q.input.value,prompt);}
+      else assert.doesNotMatch(q.shadow.textContent+JSON.stringify(q.h.history()),/Earlier|Later/,next);
+    }finally{q.h.destroy();}
+  }
+});
+test("23 Dec an idle new chat with only a typed draft is also asked again: another student wipes the draft",async()=>{
+  const {q,world,prompt,posts}=await idlePortal13(true,"two",{noAnswerMs:60});
+  try{
+    world.site=()=>resp(503,{});
+    await q.h.newThread();await tick(10);
+    q.input.value=prompt;
+    world.now+=61;
+    world.site=()=>resp(200,{token:"site.tok.NEXT",expiresAt:new Date(world.now+600000).toISOString(),studentId:"stu-2"});
+    await new Promise(r=>setTimeout(r,150));await tick(20);
+    assert.equal(posts().length,0);
+    assert.equal(q.input.value,"");
+  }finally{q.h.destroy();}
+});
+test("23 Dec a list that only says wait (429) never wipes the chat, however long it lasts",async()=>{
+  const {q,world,prompt,posts}=await idlePortal13(false,"limited");
+  try{
+    for(let n=0;n<3;n++){await sendText(q,prompt);await tick(20);world.now+=121000;}
+    assert.equal(posts().length,0);
+    assert.match(q.log.textContent,/Earlier/);
+    assert.match(q.log.textContent,/Lots of questions/);
+    assert.equal(q.input.value,prompt);
+  }finally{q.h.destroy();}
+});
+test("23 Dec no answer for 2 minutes is not proven: wiped (direct and proxy); a good proof in between clears the clock",async()=>{
+  for(const [direct,mode] of [[true,"tokenDown"],[false,"downKeep"]]){
+    const {q,world,prompt,posts}=await idlePortal13(direct,mode);
+    try{
+      await sendText(q,prompt);await tick(20);
+      assert.match(q.log.textContent,/connection dropped/i,mode);
+      world.now+=121000;
+      await sendText(q,prompt);await tick(20);
+      assert.equal(posts().length,0,mode);
+      assert.equal(q.input.value,"",mode);
+      assert.doesNotMatch(q.shadow.textContent+JSON.stringify(q.h.history()),/Earlier|Later/,mode);
+    }finally{q.h.destroy();}
+  }
+  const {q,world,prompt,posts}=await idlePortal13(true,"tokenDown");
+  try{
+    const down=world.site;
+    await sendText(q,prompt);await tick(20);
+    assert.match(q.log.textContent,/connection dropped/i);
+    world.site=()=>resp(200,{token:"site.tok.GOOD",expiresAt:new Date(world.now+600000).toISOString(),studentId:"stu-1"});
+    await sendText(q,prompt);await tick(30);
+    assert.equal(posts().length,1,"the good proof lets the turn go out");
+    world.now+=130000;world.site=down;
+    await sendText(q,"Another question");await tick(20);
+    assert.equal(posts().length,1);
+    assert.match(q.log.textContent,/Earlier/,"the clock was cleared: kept");
+    assert.equal(q.input.value,"Another question");
+  }finally{q.h.destroy();}
+});
+test("23 Dec after a drop the next good Send posts exactly once with the draft (direct and proxy)",async()=>{
+  for(const [direct,mode] of [[true,"tokenDown"],[false,"downKeep"]]){
+    const {q,world,prompt,summary,posts}=await idlePortal13(direct,mode);
+    try{
+      await sendText(q,prompt);await tick(20);
+      assert.equal(posts().length,0,mode);
+      assert.match(q.log.textContent,/connection dropped/i);
+      assert.equal(byClass(q.shadow,"send").disabled,false,"Send is usable again");
+      if(direct)world.site=()=>resp(200,{token:"site.tok.GOOD",expiresAt:new Date(world.now+600000).toISOString(),studentId:"stu-1"});
+      else world.up=true;
+      await sendText(q,prompt);await tick(40);
+      assert.equal(posts().length,1,mode);
+      assert.equal(JSON.parse(posts()[0].init.body).text,prompt);
+      assert.ok(q.log.textContent.includes(summary));
+    }finally{q.h.destroy();}
+  }
+});
+test("23 Dec a real sign-out after a drop wipes the chat, it is not blamed on the connection",async()=>{
+  const {q,world,prompt,posts}=await idlePortal13(true,"two");
+  try{
+    world.site=()=>resp(503,{});
+    const list=byLabel(q.shadow,"Chat history");
+    list.value="owned-2";list.fire("change");await tick(30);
+    assert.match(q.log.textContent,/connection dropped/i);
+    world.site=()=>resp(200,{token:"other.signed.token",expiresAt:new Date(world.now+600000).toISOString(),studentId:"stu-2"});
+    await sendText(q,prompt);await tick(30);
+    assert.equal(posts().length,0);
+    assert.equal(q.input.value,"");
+    assert.doesNotMatch(q.shadow.textContent+JSON.stringify(q.h.history()),/Earlier|Later|connection dropped/);
+  }finally{q.h.destroy();}
+});
+test("23 Dec on the proxy a dropped connection on the list is tried once more, then the turn goes out",async()=>{
+  const site=sitePage("/dashboard");site.loc.origin=portalRoutes[0].origin;
+  let drops=1,sent=false;
+  const route=(url,init)=>{
+    if(url.endsWith("/threads")&&init.method==="GET"&&drops>0&&q0.started){drops--;return Promise.reject(new TypeError("network down"));}
+    if(url.endsWith("/turns")){sent=true;return okReply("Back again.");}
+  };
+  const q0={started:false};
+  const transport=authFetch(route);
+  const q=setup(AUTH_CFG(),{location:site.loc,fetch:transport,now:()=>Date.now(),profilePollMs:[],listRetryMs:[1]});
+  try{
+    await q.h.ready;q.h.open();q0.started=true;
+    await sendText(q,"What is my next step?");await tick(60);
+    assert.ok(sent,"the turn went out after the one extra try");
+    assert.doesNotMatch(q.log.textContent,/connection dropped|couldn't verify/);
+  }finally{q.h.destroy();}
+});
+test("23 Dec the dropped line follows the language of the draft",async()=>{
+  const lines={};
+  for(const [name,text] of [["en","Which course suits me?"],["hi-Latn","Mujhe batao kaun sa course sahi hai"],["hi","मुझे बताओ कौन सा कोर्स ठीक है"]]){
+    const {q}=await idlePortal13(true,"tokenDown");
+    try{
+      await sendText(q,text);await tick(20);
+      lines[name]=q.log.textContent;
+    }finally{q.h.destroy();}
+  }
+  assert.match(lines.en,/connection dropped/i);
+  assert.match(lines["hi-Latn"],/Connection toot gaya/);
+  assert.match(lines.hi,/कनेक्शन टूट गया/);
+});
+test("23 Dec a token route that fails once is asked again and the turn goes out",async()=>{
+  const {q,summary,prompt,posts}=await idlePortal13(true,"tokenFlaky");
+  try{
+    await sendText(q,prompt);await tick(20);
+    assert.equal(posts().length,1);
+    assert.ok(q.log.textContent.includes(summary));
+  }finally{q.h.destroy();}
 });
 
 test("T055.13 closing or editing during idle validation cancels a send, and a later change still revokes the reply",async()=>{

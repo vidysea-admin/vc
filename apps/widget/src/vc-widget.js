@@ -1188,28 +1188,31 @@
             }, TOKEN_ROUTE_TIMEOUT_MS);
           });
           var exchange = (async function () {
-            var extra = o.getHeaders ? await o.getHeaders() : null;
+            var extra = null;
+            if (o.getHeaders) { try { extra = await o.getHeaders(); } catch (e) { if (gone) throw e; throw signedOutError(); } } // the host's own login hook refused: no session there (not a route that did not answer)
             var headers = { accept: "application/json" };
             if (extra && typeof extra.forEach === "function") extra.forEach(function (v, k) { headers[String(k).toLowerCase()] = v; });
             else if (extra && typeof extra === "object") Object.keys(extra).forEach(function (k) { headers[k.toLowerCase()] = extra[k]; });
             ctl = typeof AbortController === "function" ? new AbortController() : null;
-            var init = { method: "POST", headers: headers, credentials: o.credentials || "same-origin", redirect: "error", cache: "no-store" };
+            var init = { method: "POST", headers: headers, credentials: o.credentials || "same-origin", redirect: "manual", cache: "no-store" }; // a redirect (to a login page) is seen, never followed
             if (ctl) init.signal = ctl.signal;
             var res = await o.transport(o.tokenUrl, init);
             if (gone) throw new Error("closed");
             if (!res) throw new Error("token route unavailable");
-            if (res.status === 401 || res.status === 403) throw signedOutError();
-            if (res.status !== 200) throw new Error("token route unavailable");
+            // Only "no answer" is a plain Error (transport error, timeout, 5xx, 408, 429). Every other answer that is not a good token means signed out.
+            if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) throw signedOutError();
+            if (res.status >= 500 || res.status === 408 || res.status === 429 || !(res.status >= 100)) throw new Error("token route unavailable");
+            if (res.status !== 200) throw signedOutError();
             var body = null;
             try { body = await res.json(); } catch (e) { body = null; }
             return body;
           })();
           exchange.catch(function () { /* when the timer wins, a late failure here is not an unhandled rejection */ });
           var b = await Promise.race([exchange, deadline]);
-          if (!b || typeof b !== "object" || Array.isArray(b)) throw new Error("token route answer is not an object");
+          if (!b || typeof b !== "object" || Array.isArray(b)) throw signedOutError(); // a 200 that is not the token answer (a login page)
           var exp = typeof b.expiresAt === "string" ? Date.parse(b.expiresAt) : NaN;
           if (typeof b.token !== "string" || !TOKEN_RE.test(b.token) || typeof b.studentId !== "string" || !STUDENT_ID_RE.test(b.studentId) || !(exp > now())) {
-            throw new Error("token route answer has the wrong shape");
+            throw signedOutError();
           }
           if (studentId && studentId !== b.studentId) throw signedOutError(); // one window serves one student
           studentId = b.studentId;
@@ -3618,7 +3621,7 @@
         if (t.site) {
           // Another tab may have signed in as someone else: first make sure this chat still belongs to whoever is signed in on the site now.
           if (await samePortalOwner(readOnlyChat, true)) status = destroyed ? 0 : await sendCall(t.path, t.body(inputs), { origin: t.site, login: hostLogin });
-          else status = ownerBusy ? 429 : 401;
+          else status = ownerBusy ? (lastListStatus === 429 ? 429 : 0) : 401;
         } else {
           t.fields.forEach(function (f) { body[f] = inputs[f]; });
           status = Object.prototype.hasOwnProperty.call(SEARCH_API, pageOrigin) ? await sendCall(t.path, body) : 0;
@@ -3803,13 +3806,16 @@
     // Authenticated resources are rooted at an explicit host proxy. No browser identity is accepted.
     async function hostFetch(url, init) {
       if (destroyed || !authValid || !(url === authBase + '/profile' || url.indexOf(authBase + '/') === 0)) throw new Error('Unavailable');
-      var extra = auth.getHeaders ? await auth.getHeaders() : {};
+      var extra = {};
+      if (auth.getHeaders) { try { extra = await auth.getHeaders(); } catch (e) { if (destroyed) throw e; throw signedOutError(); } } // the host's own login hook refused: no session there
       if (destroyed || (init.signal && init.signal.aborted)) throw new Error('Cancelled');
       var headers = {'content-type':'application/json'};
       if (typeof Headers === 'function') new Headers(extra || {}).forEach(function (v,k) { headers[k] = v; });
       else Object.assign(headers, extra || {});
       var transport = auth.transport || fetchImpl || (root.fetch && root.fetch.bind(root));
-      return transport(url, Object.assign({}, init, {headers:headers, credentials:'same-origin', redirect:'error'}));
+      var answer = await transport(url, Object.assign({}, init, {headers:headers, credentials:'same-origin', redirect:'manual'}));
+      if (answer && (answer.type === 'opaqueredirect' || (answer.status >= 300 && answer.status < 400))) throw signedOutError(); // sent to a login page: signed out, not a dropped connection
+      return answer;
     }
     // VC's own voice session route takes an empty body and answers without a thread id (the proxy adds one); the window adds the open thread's id.
     async function directVoiceSession(thread, signal) {
@@ -3823,13 +3829,14 @@
       }};
     }
     async function resource(path, method, body) {
+      var res = null;
       if (!authValid || destroyed) return {ok:false,status:0};
       if (method && method !== 'GET') listCache = {}; // a write (turn, decision, new chat) makes every earlier list read stale
       var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 130000);
       controllers.add(ctl);
       try {
         var req = {method:method || 'GET', signal:ctl.signal, body:body === undefined ? undefined : JSON.stringify(body)};
-        var res = await (direct ? direct.call(path, req, method==='POST' && signedPortal()) : hostFetch(authBase + path, req));
+        res = await (direct ? direct.call(path, req, method==='POST' && signedPortal()) : hostFetch(authBase + path, req));
         var rejected = res.status === 401 || res.status === 403;
         if (rejected) { clearEvidence(); clearReportHint(); forgetGuestChat(); forgetSwitch(); }
         var data;
@@ -3838,14 +3845,20 @@
           if (rejected) return {ok:false,status:res.status};
           throw parseError;
         }
-        if (destroyed || ctl.signal.aborted) return {ok:false,status:0};
+        if (destroyed || ctl.signal.aborted) return {ok:false,status:0,noAnswer:!destroyed};
         // 30 Nov: VC answers a student it treats as a minor without guardian consent 403 consent_required on the thread list, the profile and the decisions; flagged so callers can say so
         var waitMs = 0;
         if (res.status === 429 || res.status === 503) { // Retry-After in seconds; read only to pace our own re-reads
           try { var ra = res.headers && typeof res.headers.get === 'function' ? Number(res.headers.get('retry-after')) : NaN; if (ra > 0 && ra < 3600) waitMs = Math.round(ra * 1000); } catch (ignore) {}
         }
-        return {ok:res.ok, status:res.status, body:data, retryAfterMs:waitMs, consent:res.status === 403 && !!data && data.error === 'consent_required'};
-      } catch (e) { if (e && e.signedOut) { clearEvidence(); forgetGuestChat(); forgetSwitch(); } return {ok:false,status:e && e.signedOut ? 401 : 0}; }
+        return {ok:res.ok, status:res.status, body:data, retryAfterMs:waitMs, consent:res.status === 403 && !!data && data.error === 'consent_required', noAnswer:res.status >= 500};
+      } catch (e) {
+        if (e && e.signedOut) { clearEvidence(); forgetGuestChat(); forgetSwitch(); }
+        // noAnswer: the site or VC gave no usable answer (network error, timeout, 5xx, a token route that did not answer). That says nothing about who is signed in.
+        // A 200 whose body is not JSON (a login page) is an answer and stays a failed login.
+        var arrived = !!res && typeof res.status === 'number';
+        return {ok:false,status:e && e.signedOut ? 401 : 0,timedOut:!!ctl.signal.aborted,noAnswer:!(e && e.signedOut) && (arrived ? res.status >= 500 : true)};
+      }
       finally { clearTimeout(timer); controllers.delete(ctl); if (method && method !== 'GET') listCache = {}; }
     }
     // 19 Dec (live): the widget spent the API's 30 reads a minute on its own list and profile reads, so a real turn got 429. A good GET /threads or /profile
@@ -3856,6 +3869,18 @@
     var retryCapMs = (env && typeof env.retryAfterCapMs === 'number') ? env.retryAfterCapMs : shortRetryMs;
     var coolUntil = 0, lastListStatus = 0, lastRetryAfterMs = 0;
     var BUSY_TEXT = "Lots of questions at once \u2014 please wait a few seconds and try again.";
+    // The login re-check got no answer (connection dropped): chat and draft stay, nothing is sent. Not the busy text.
+    var DROP_TEXT = {
+      en:"The connection dropped, so I could not check your login. Your chat and your message are kept. Please try again in a moment.",
+      "hi-Latn":"Connection toot gaya, isliye main aapka login check nahi kar paya. Aapki chat aur aapka message bachi hui hai. Thodi der mein phir koshish karein.",
+      hi:"\u0915\u0928\u0947\u0915\u094d\u0936\u0928 \u091f\u0942\u091f \u0917\u092f\u093e, \u0907\u0938\u0932\u093f\u090f \u092e\u0948\u0902 \u0906\u092a\u0915\u093e \u0932\u0949\u0917\u093f\u0928 \u091c\u093e\u0901\u091a \u0928\u0939\u0940\u0902 \u092a\u093e\u092f\u093e\u0964 \u0906\u092a\u0915\u0940 \u091a\u0948\u091f \u0914\u0930 \u0938\u0902\u0926\u0947\u0936 \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u0948\u0902\u0964 \u0915\u0943\u092a\u092f\u093e \u0925\u094b\u0921\u093c\u0940 \u0926\u0947\u0930 \u092c\u093e\u0926 \u092b\u093f\u0930 \u0915\u094b\u0936\u093f\u0936 \u0915\u0930\u0947\u0902\u0964"
+    };
+    function quiet(r) { return !!r && !r.ok && (r.status === 429 || r.status >= 500 || r.noAnswer === true); } // proves nothing about the login
+    function ownerSay() { // the language of the draft in the box, else of the chat
+      if (lastListStatus === 429) return BUSY_TEXT;
+      var typed = String(input.value || ""), lang = /[\u0900-\u097f]/.test(typed) ? "hi" : (typed.match(HINGLISH_WORDS) || []).length >= 1 ? "hi-Latn" : draftLang();
+      return DROP_TEXT[lang] || DROP_TEXT.en;
+    }
     function copyRes(r) { return r && r.body !== undefined && r.body !== null ? Object.assign({}, r, {body:JSON.parse(JSON.stringify(r.body))}) : Object.assign({}, r); }
     function cachedGet(path, force) {
       var c = listCache[path], t = profileNow();
@@ -3893,16 +3918,55 @@
       threadSelect.value = selectedThread;
     }
     var listRetryMs = (env && Array.isArray(env.listRetryMs)) ? env.listRetryMs : [1500, 4000], busyList = false;
-    function listBusy(r) { return !!r && !r.ok && (r.status === 429 || r.status >= 500) && authValid; }
+    function listBusy(r) { return !!r && !r.ok && (r.status === 429 || r.status >= 500) && authValid; } // worth a short retry
+    function listQuiet(r) { return quiet(r) && authValid; }
+    // The token route is asked again once after listRetryMs[0] when it gave no answer. 'ok' | 'out' (signed out / refused: revoke) | 'drop' (no answer: keep everything).
+    // No answer must not hold a chat on screen for ever: the first no-answer of a row is remembered, a good owner proof clears it, and checks that
+    // still get no answer 2 minutes after the first are "not proven" (the callers revoke as for a refusal).
+    var noAnswerAt = null, noAnswerTimer = null, NO_ANSWER_MS = (env && typeof env.noAnswerMs === 'number') ? env.noAnswerMs : 120000;
+    function ownerProven() { noAnswerAt = null; clearTimeout(noAnswerTimer); noAnswerTimer = null; }
+    // An idle window asks nothing by itself, so the check is asked again when the 2 minutes are over (and later if a turn is running or the list was busy).
+    function askOwnerLater(ms) {
+      clearTimeout(noAnswerTimer);
+      noAnswerTimer = setTimeout(async function () {
+        noAnswerTimer = null;
+        if (destroyed || noAnswerAt === null || !signedPortal()) return;
+        var wait = busy || checkingPortal;
+        if (!wait && selectedThread) await refreshThreads(true, true);
+        else if (!wait && direct && await renewOwner() === 'out') revokePortal(); // a new chat with only a typed draft
+        if (!destroyed && noAnswerAt !== null && !noAnswerTimer) askOwnerLater(Math.min(NO_ANSWER_MS, wait ? 5000 : 30000)); // twice a minute at most, so a busy list (429) is not made worse
+      }, ms);
+      if (noAnswerTimer && typeof noAnswerTimer.unref === 'function') noAnswerTimer.unref();
+    }
+    function noAnswerStale() {
+      var t = profileNow();
+      if (noAnswerAt === null || t < noAnswerAt) { noAnswerAt = t; askOwnerLater(NO_ANSWER_MS); return false; }
+      return t - noAnswerAt >= NO_ANSWER_MS;
+    }
+    async function renewOwner() {
+      for (var tries = 0; ; tries++) {
+        try { await direct.tokens.renew(); ownerProven(); return 'ok'; }
+        catch (err) {
+          if (destroyed || (err && err.signedOut)) return 'out';
+          if (tries >= 1) return noAnswerStale() ? 'out' : 'drop';
+          await new Promise(function (done) { setTimeout(done, listRetryMs.length ? listRetryMs[0] : 0); });
+          if (destroyed) return 'out';
+        }
+      }
+    }
+    function dropped() { busyList = true; lastListStatus = 0; return false; }
     async function refreshThreads(single, force, startup) {
+      busyList = false; // every owner check starts clean
       var passive=signedPortal() && !!selectedThread && !busy;
       if (passive && direct) {
-        try { await direct.tokens.renew(); } catch (err) { return revokePortal(); }
+        var who = await renewOwner();
+        if (who === 'out') return revokePortal();
+        if (who === 'drop') return dropped();
       }
       // r37 P0 (R37-1): a busy list (429 or 5xx) says nothing about who is signed in. Retry it briefly;
       // ownership is still proven only by a good list, so a list that stays busy never sends a turn.
       var r = await cachedGet('/threads', !!force);
-      for (var lr=0; !destroyed && !single && listBusy(r) && lr<listRetryMs.length; lr++) {
+      for (var lr=0; !destroyed && !single && (listBusy(r) || (!direct && r.noAnswer && !r.timedOut && r.status === 0 && lr === 0)) && lr<listRetryMs.length; lr++) { // a dropped connection on the proxy list gets one more try
         // Startup can show a notice and wait out the full quota window in ready.
         if (startup && r.status === 429 && r.retryAfterMs > shortRetryMs) break;
         // a 429 is paced by the server's Retry-After (bounded); retrying it at once only deepens the storm
@@ -3911,9 +3975,11 @@
         r = await cachedGet('/threads', true);
       }
       lastListStatus = r.status; lastRetryAfterMs = r.retryAfterMs || 0;
-      busyList = !destroyed && listBusy(r);
+      busyList = !destroyed && listQuiet(r);
+      if (r.ok && r.body && Array.isArray(r.body.threads)) ownerProven();
+      else if (busyList && r.status !== 429 && noAnswerStale()) busyList = false; // a 429 is an answer (wait), so it never starts the clock
       if (!destroyed) listConsent = !!r.consent; // each list answer sets it, so a later non-consent failure clears it
-      if (destroyed || !r.ok || !r.body || !Array.isArray(r.body.threads)) return passive && r.status !== 429 ? revokePortal() : false; // a 429 only says wait: nothing is revoked
+      if (destroyed || !r.ok || !r.body || !Array.isArray(r.body.threads)) return passive && !busyList ? revokePortal() : false; // a 429, a 5xx or no answer only says wait: nothing is revoked
       ownedThreads = r.body.threads.slice(0,50).filter(function (t) { return t && validId(t.threadId); });
       // G6 part 2B: a one-time note from the server, only on Vidysea, with the closed-list search the student asked for on PathLynks.
       if (!arrivalSearch && pageOrigin===portalPages[1].origin) arrivalSearch=arrivalNote(r.body.arrival);
@@ -3967,13 +4033,13 @@
       ownerBusy=false;
       if (passive && !await samePortalOwner()) return ownerBusy ? false : revokePortal();
       var r = await cachedGet('/profile', !!decision); // a memory decision is compared with a profile read right now
-      if (!destroyed && r.status === 429) { busyList = true; lastListStatus = 429; } // busy, not a login problem
+      if (!destroyed && quiet(r)) { busyList = r.status === 429 || !noAnswerStale(); lastListStatus = r.status; } // busy or no answer, not a login problem
       // t057 run8 C6: the API returns 20 minus the live Vidysea/Pathlynks facts per page and a nextCursor; a proposal on a later page was never shown
       var more = r.ok && r.body && r.body.memory && Array.isArray(r.body.memory.items) ? r.body.memory.nextCursor : undefined;
       for (var pg = 0; typeof more === 'string' && more && pg < 5; pg++) {
         var nx = await resource('/profile?cursor=' + encodeURIComponent(more));
         if (!nx.ok || !nx.body || !nx.body.memory || !Array.isArray(nx.body.memory.items)) {
-          if (guarded) return passive && nx.status !== 429 ? revokePortal() : false;
+          if (guarded) return passive && !quiet(nx) ? revokePortal() : false;
           break;
         }
         r.body.memory.items = r.body.memory.items.concat(nx.body.memory.items);
@@ -3988,7 +4054,7 @@
         if (!r.ok || !Array.isArray(items) || more!==undefined || items.some(function(item){
           return !item || typeof item.key!=="string" || !item.key || typeof item.value!=="string" ||
             typeof item.readOnly!=="boolean" || (!item.readOnly && !validId(item.factId));
-        }) || !await samePortalOwner()) return passive && r.status !== 429 && !ownerBusy ? revokePortal() : false;
+        }) || !await samePortalOwner()) return passive && !(quiet(r) && busyList) && !ownerBusy ? revokePortal() : false;
         if (destroyed || epoch!==profileEpoch || thread!==selectedThread) return false;
         if (decision && !sameDecision(items,decision)) return false;
       }
@@ -4747,7 +4813,7 @@
       if (destroyed || epoch !== threadEpoch) return false;
       otherSiteThread = r.ok && r.body && r.body.threadId === id && r.body.readOnlySite ? id : "";
       if (checkingPortal && !await samePortalOwner(!!(r.body && r.body.readOnlySite))) {
-        if (ownerBusy) { ownerBusy=false; selectedThread=''; threadSelect.value=''; if(!destroyed){setBusy(false);add('err',BUSY_TEXT);} return false; } // a 429 list proves nothing about the login
+        if (ownerBusy) { ownerBusy=false; busyList=false; selectedThread=''; threadSelect.value=''; if(!destroyed){setBusy(false);add('err',ownerSay());} return false; } // a 429 or no-answer list proves nothing about the login
         revokePortal(); if(!destroyed)setBusy(false); return false;
       }
       if (!r.ok || !r.body || r.body.threadId !== id || !Array.isArray(r.body.turns)) {
@@ -4808,7 +4874,9 @@
       // failure. Validate the host login before even creating a new one.
       if (direct && (!selectedThread || !needsPortalCheck())) {
         checkingPortal=true;
-        try { await direct.tokens.renew(); } catch (err) { return revokePortal(); }
+        var who = await renewOwner();
+        if (who === 'drop' && !destroyed) { lastListStatus = 0; add('err',ownerSay()); return false; }
+        if (who !== 'ok') return revokePortal();
         if (destroyed || listConsent || consentNeeded) return revokePortal();
         return true;
       }
@@ -4826,7 +4894,7 @@
     // The owner check failed only because the list answered 429: say so calmly and keep the chat and the draft. True = handled (the caller returns false, no revoke).
     function ownerBusyNote() {
       if (!ownerBusy || destroyed) return false;
-      ownerBusy = false; add('err',BUSY_TEXT);
+      ownerBusy = false; busyList = false; add('err',ownerSay());
       return true;
     }
     function needsPortalCheck() {
@@ -4839,7 +4907,7 @@
     // The old student's UI, memory controls and draft must not survive it.
     function revokePortal() {
       if (destroyed) return false;
-      ++profileEpoch; listCache = {};
+      ownerProven(); ++profileEpoch; listCache = {};
       profileCheckedAt=undefined;
       profilePollTimers.splice(0).forEach(clearTimeout);
       clearHistory(); forgetGuestChat(); forgetSwitch(); retireFreshChoice();
@@ -4855,7 +4923,7 @@
     // A busy list or profile (429/5xx) is not a login problem: keep the chat and the draft, say so calmly, send nothing.
     function failOrBusy() {
       if (destroyed) return false;
-      if (busyList && lastListStatus === 429 && !consentNeeded && !listConsent) { busyList=false; add('err',BUSY_TEXT); return false; }
+      if (busyList && !consentNeeded && !listConsent) { busyList=false; add('err',ownerSay()); return false; } // a busy (429) list, a 5xx or no answer: calm line, nothing revoked
       return revokePortal();
     }
     function sameDecision(items,choice) {
@@ -4868,15 +4936,17 @@
       return !!candidate && candidate.candidateId===choice.candidateId && candidate.expectedVersion===choice.expectedVersion &&
         candidate.value===choice.value && candidate.oldValue===choice.oldValue && candidate.key===choice.key;
     }
-    var ownerBusy = false; // the last samePortalOwner failed only because the list answered 429
+    var ownerBusy = false; // the last samePortalOwner failed only because the list answered 429, 5xx or not at all (ownerSay says which)
     // The thread list says which chats are this login's; that one of them belongs to the other site is said only by the chat itself when it is read.
     var otherSiteThread = "";
     async function samePortalOwner(readOnly, fresh) { // fresh: a list read now, not one from the freshness window
-      ownerBusy = false;
+      ownerBusy = false; busyList = false; // every owner check starts clean
       if (destroyed || !signedPortal()) return false;
       if (direct) {
-        try { await direct.tokens.renew(); } catch (err) { return false; }
-      } else if (!await refreshThreads(false, !!fresh)) { ownerBusy = lastListStatus === 429; return false; }
+        var who = await renewOwner();
+        if (who === 'drop') { ownerBusy = true; dropped(); return false; }
+        if (who !== 'ok') return false;
+      } else if (!await refreshThreads(false, !!fresh)) { ownerBusy = busyList && !listConsent; return false; }
       return !destroyed && !listConsent && (readOnly ?
         ownedThreads.some(function(t){return t.threadId===selectedThread && (!!t.readOnlySite || t.threadId===otherSiteThread);}) :
         !readOnlyChat && ownsSelectedThread());
@@ -4896,8 +4966,9 @@
           input.value.trim()===text;
       }
       if (direct) {
-        try { await direct.tokens.renew(); }
-        catch (err) { return revokePortal(); }
+        var who = await renewOwner();
+        if (who === 'out') return revokePortal();
+        if (who === 'drop') { dropped(); return failOrBusy(); }
       }
       if (!current()) return false;
       if (!await refreshThreads(false, true) || !ownsSelectedThread()) return failOrBusy(); // always a list read now: ownership may have been revoked inside the freshness window
@@ -4992,7 +5063,7 @@
       if (checkingPortal && (r.status===401 || r.status===403 || r.status===404 ||
           (r.ok && r.body && r.body.state!=="escalated" && !await samePortalOwner()))) {
         if (r.ok && ownerBusy && !destroyed) { // the reply is held back (nothing unverified is shown); Retry replays the same turn
-          ownerBusy=false; clearEvidence(); if (!silent) { restoreDraft(text); add('err',BUSY_TEXT); } setBusy(false); return;
+          ownerBusy=false; busyList=false; clearEvidence(); if (!silent) { restoreDraft(text); add('err',ownerSay()); } setBusy(false); return;
         }
         revokePortal(); if(!destroyed)setBusy(false); return;
       }
@@ -5171,7 +5242,7 @@
       if (destroyed) return;
       clearEvidence();
       stopOutcome();
-      destroyed = true; ++threadEpoch; ++profileEpoch; forgetGuestChat();
+      destroyed = true; ++threadEpoch; ++profileEpoch; clearTimeout(noAnswerTimer); forgetGuestChat();
       layoutDock(); // the page gets its width back
       clearTimeout(portalTimer);
       if (direct) direct.tokens.clear();
