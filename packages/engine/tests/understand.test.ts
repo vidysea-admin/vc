@@ -1287,6 +1287,10 @@ test("application draft: a value with a number, a name or a word the student nev
   assert.deepEqual(await values("add my drone project", [{ key: "projects", value: "Drone project for NASA" }]), [], "an invented name");
   assert.deepEqual(await values("add my drone project", [{ key: "projects", value: "drone project" }, { key: "career_goal", value: "aerospace engineer" }]), ["drone project"], "an invented goal");
   assert.deepEqual(await values("write my why this course from what you know", [{ key: "why_course", value: "passionate about advancing autonomous systems worldwide" }]), [], "essay prose is not the student's");
+  // A name that only begins like a word of the student's is still an invented name; a word with another ending is not.
+  for (const [text, key, value] of [["add my harvest project", "projects", "Harvard project"], ["add my essay on germs", "country", "Germany"], ["add my boost converter project", "projects", "Boston converter project"], ["add my project on oxidation", "university", "Oxford"]] as const)
+    assert.deepEqual(await values(text, [{ key, value }]), [], value);
+  assert.deepEqual(await values("add that I build drones and like coding robots", [{ key: "projects", value: "Building Drones" }, { key: "activities", value: "Coding, Robotics" }]), ["Building Drones", "Coding, Robotics"]);
   // From an earlier message, and from a confirmed detail, is the student's own.
   assert.deepEqual(await values("add that project too", [{ key: "projects", value: "built a small drone for our school fair" }]), ["built a small drone for our school fair"]);
   assert.deepEqual(await values("put my country in", [{ key: "country", value: "Canada" }]), ["Canada"]);

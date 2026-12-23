@@ -5403,6 +5403,9 @@ const ownWords = (t: MoveTurn): string[] => [t.input.text, ...t.seen.map((x) => 
 /** Row 23: may this value stand on the student's sheet? Each number, name and longer word in it was written by the student in this chat or stands in a detail they confirmed. */
 const DRAFT_JOIN_WORDS = new Set("with from this that these those have been because also project projects course university college score marks test experience class into and the for".split(" "));
 const wordsIn = (s: string): string[] => latinDigits(s).toLowerCase().match(/\p{N}+(?:[.,]\p{N}+)*|[\p{L}\p{M}]+/gu) ?? [];
+/** A plain word without its endings: "drones" and "drone", "robotics" and "robots", "engineering" and "engineer". */
+const DRAFT_ENDING = /(?:ings?|ments?|ics?|ers?|ed|es|s|e)$/u;
+const plainStem = (word: string): string => { let w = word; while (w.length > 4 && DRAFT_ENDING.test(w)) w = w.replace(DRAFT_ENDING, ""); return w; };
 const DRAFT_DOCUMENT_SAID: Readonly<Record<DraftDocumentName, RegExp>> = {
   passport: /passport|पासपोर्ट/iu, class_10_marksheet: /mark\s?sheet|मार्कशीट|अंकपत्र/iu, class_12_marksheet: /mark\s?sheet|मार्कशीट|अंकपत्र/iu, transcript: /transcript|ट्रांसक्रिप्ट/iu, degree_certificate: /degree|डिग्री/iu,
   test_scores: /score|ielts|toefl|pte|gre|gmat|sat\b|स्कोर/iu, statement_of_purpose: /\bsop\b|statement|एसओपी|स्टेटमेंट/iu, recommendation_letters: /recommend|\blors?\b|सिफ़?ारिश/iu, resume: /resume|résumé|\bcv\b|रिज़?्यूमे|सीवी/iu,
@@ -5421,6 +5424,8 @@ function ownDraftValue(v: { key: DraftKey | DraftDocumentName; value: string }, 
     if (/\p{N}/u.test(w)) return false;
     // A short lower-case word joins ("in", "my"); a short capital one is a name ("MIT").
     if (w.length < 4) return word === w && /^[a-z]+$/u.test(w);
+    // A capital word may be a name, so it is the student's own word or that word with another ending: "Harvard" is not in "harvest".
+    if (/^\p{Lu}/u.test(word)) return list.some((s) => plainStem(s) === plainStem(w));
     const stem = w.slice(0, Math.max(4, w.length - 3));
     return list.some((s) => s.startsWith(stem));
   });
