@@ -606,6 +606,8 @@ export const TurnResponseSchema = z
     ui: UiSurfaceSchema.optional(),
     /** 5 Dec: opens the site's own search beside the chat (HostActionSchema). Never stored; absent on crisis, sign-in, helpline and error replies. */
     hostAction: HostActionSchema.optional(),
+    /** Row 23 (23 Dec): this reply is about the student's own application draft, so the widget offers the sheet (`draftId`: the one it speaks of). Signed-in only; never stored. */
+    applicationDraft: z.object({ draftId: DraftId.optional() }).strict().optional(),
   })
   .strict();
 export type TurnResponse = z.infer<typeof TurnResponseSchema>;

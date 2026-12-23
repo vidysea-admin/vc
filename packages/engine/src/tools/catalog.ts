@@ -187,6 +187,10 @@ export function catalogTool(id: unknown): CatalogTool | undefined {
 export function counsellorPackagesPage(): CatalogTool | undefined {
   return PAGES.get("page_packages");
 }
+/** Row 23: Vidysea's own SOP tool, where a student writes the essay and gets feedback on it. */
+export function sopCheckerPage(): CatalogTool | undefined {
+  return PAGES.get("page_sop");
+}
 
 /** The platform a partner key stands for; any other partner has no catalog. */
 export function platformOfPartner(partner: string | undefined): CatalogPlatform | undefined {

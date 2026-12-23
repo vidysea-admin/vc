@@ -106,15 +106,24 @@ import {
   type DraftSaved,
 } from "@vc/db";
 import {
+  DRAFT_CORE_KEYS,
+  DRAFT_DOCUMENTS,
   DRAFT_KEYS,
+  DRAFT_LIST_KEYS,
+  DRAFTS_MAX,
   DraftDeletedSchema,
+  DraftLineSchema,
   DraftListResponseSchema,
   DraftRefusalSchema,
   DraftResponseSchema,
   DraftRestoreRequestSchema,
   DraftSaveRequestSchema,
+  draftFilled,
   draftFromFacts,
   draftValueProblem,
+  type ApplicationDraft,
+  type DraftDocument,
+  type DraftKey,
   type DraftLine,
   FactDecisionRequestSchema,
   GUEST_CHAT_ID_PATTERN,
@@ -152,6 +161,11 @@ import {
   crisisGuard,
   detectLanguageOffline,
   lineFor,
+  DRAFT_ASK_ORDER,
+  DRAFT_DOCUMENT_STATUS,
+  DRAFT_LABELS,
+  DRAFT_LINES,
+  DRAFT_QUESTIONS,
   REMEMBER_LINES,
   resolveReplyLang,
   pageForDataTool,
@@ -160,6 +174,7 @@ import {
   readLinkedSiteFacts,
   stressSignal,
   runStudentTurn,
+  type DraftAsk,
   type OptionDataPort,
   type RankFactInput,
   type SpeakersFile,
@@ -1182,6 +1197,99 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     return respond(200, DraftResponseSchema.parse({ draft: done.draft }));
   };
 
+  type DraftSheet = { lines: DraftLine[]; documents: DraftDocument[] };
+  /** The student's words put on the sheet. Only an asked-for change takes the place of what a line holds; on a line with several things the new one goes beside them. */
+  function draftWith(sheet: DraftSheet, ask: DraftAsk): { sheet: DraftSheet; added: DraftAsk["values"]; tooLong: boolean } {
+    const lines = new Map(sheet.lines.map((l) => [l.key, l])), documents = new Map(sheet.documents.map((d) => [d.name, d]));
+    const added: DraftAsk["values"] = [], small = (s: string) => s.replace(/\s+/gu, " ").trim().toLowerCase();
+    let tooLong = false;
+    for (const { key, value } of ask.values) {
+      const name = DRAFT_DOCUMENTS.find((d) => d === key);
+      if (name !== undefined) {
+        const status = value === "ready" ? "ready" as const : "missing" as const;
+        if (documents.get(name)?.status === status || (ask.op !== "change" && documents.has(name))) continue;
+        documents.set(name, { name, status });
+        added.push({ key, value });
+        continue;
+      }
+      const line = key as DraftKey, had = lines.get(line)?.value;
+      const beside = had !== undefined && (DRAFT_LIST_KEYS as readonly string[]).includes(line);
+      if (had !== undefined && (ask.op !== "change" || had === value || (beside && small(had).includes(small(value))))) continue;
+      const next = DraftLineSchema.safeParse({ key: line, value: beside ? `${had}${line === "my_points" ? "\n" : ", "}${value}` : value, from: "chat" });
+      if (!next.success) { tooLong = true; continue; }
+      lines.set(line, next.data);
+      added.push({ key, value });
+    }
+    return { sheet: { lines: DRAFT_KEYS.flatMap((k) => lines.get(k) ?? []), documents: DRAFT_DOCUMENTS.flatMap((d) => documents.get(d) ?? []) }, added, tooLong };
+  }
+  /** Row 23: the reply to a turn about the student's own application draft. An asked-for change is saved here, and "saved" is said only for a version that was read back.
+   *  `keeps` false = this chat keeps no text or saving is off: nothing is read or written. `before` = the reply the student is answering. */
+  async function draftReply(who: Who, ask: DraftAsk, keeps: boolean, before: string): Promise<{ message: string; draftId?: string }> {
+    const own = { studentId: who.ctx.studentId };
+    const say = (table: Parameters<typeof lineFor>[0], parts: Record<string, string | number> = {}): string => lineFor(table, ask.lang).replace(/\{(\w+)\}/gu, (all, k: string) => String(parts[k] ?? all));
+    const inText = (key: keyof typeof DRAFT_LABELS): string => { const l = say(DRAFT_LABELS[key]); return ask.lang === "en" && key !== "english_test" ? l.slice(0, 1).toLowerCase() + l.slice(1) : l; };
+    const row = ({ key, value }: DraftAsk["values"][number]): string => {
+      const text = (DRAFT_DOCUMENTS as readonly string[]).includes(key) ? say(DRAFT_DOCUMENT_STATUS[value === "ready" ? "ready" : "missing"]) : value.replace(/\s+/gu, " ");
+      return `${say(DRAFT_LABELS[key])}: ${text.length > 120 ? `${text.slice(0, 117)}...` : text}`;
+    };
+    const listed = (rows: DraftAsk["values"]): string => bullets([...rows.slice(0, 6).map(row), ...(rows.length > 6 ? [say(DRAFT_LINES.more, { n: rows.length - 6 })] : [])]);
+    const rowsOf = (s: DraftSheet): DraftAsk["values"] => [...s.lines, ...s.documents.map((d) => ({ key: d.name, value: d.status }))];
+    // One question that brings the next line. One the student was just asked and did not answer is not asked again.
+    const nextOf = (lines: readonly { key: string }[]) => {
+      const open = DRAFT_ASK_ORDER[ask.essay ? "essay" : "sheet"].filter((k) => !lines.some((l) => l.key === k));
+      return open.find((k) => !Object.values(DRAFT_QUESTIONS[k]).some((q) => before.includes(q))) ?? open[0];
+    };
+    const onward = (lines: readonly DraftLine[]): string[] => {
+      const next = nextOf(lines);
+      return next === undefined ? [say(DRAFT_LINES.complete)] : [say(DRAFT_LINES.count, { ...draftFilled(lines), next: inText(next) }), say(DRAFT_QUESTIONS[next])];
+    };
+    const essay = ask.essay ? [say(who.ctx.tenantId.startsWith("vidysea") ? DRAFT_LINES.essay : DRAFT_LINES.essayThere)] : [];
+    const reply = (parts: string[], draft?: ApplicationDraft) => ({ message: parts.join(NL2), ...(draft ? { draftId: draft.draftId } : {}) });
+    if (!keeps) {
+      const next = nextOf(ask.values);
+      return reply(ask.op === "submit" ? [say(DRAFT_LINES.submit)] : [say(DRAFT_LINES.off), ...essay, ...(next ? [say(DRAFT_QUESTIONS[next])] : [])]);
+    }
+    let writing = false;
+    try {
+      const drafts = await listApplicationDrafts(who.db, own);
+      // "Prepare one for University X" beside a draft for another university starts a new sheet; everything else is about the last one.
+      const near = (a: string, b: string): boolean => { const [x, y] = [a.toLowerCase(), b.toLowerCase()]; return x.includes(y) || y.includes(x); };
+      const named = ask.op === "open" ? ask.values.filter((v) => v.key === "course" || v.key === "university") : [];
+      const draft = drafts.find((d) => named.every((v) => near(d.lines.find((l) => l.key === v.key)?.value ?? v.value, v.value)));
+      const base: DraftSheet = draft ?? { lines: await draftStart(who), documents: [] };
+      if (ask.op === "submit") {
+        const missing = [...DRAFT_CORE_KEYS.filter((k) => !base.lines.some((l) => l.key === k)), ...base.documents.filter((d) => d.status === "missing").map((d) => d.name)];
+        return reply([say(DRAFT_LINES.submit), missing.length > 0 ? say(DRAFT_LINES.missing, { list: missing.map(inText).join(", ") }) : say(DRAFT_LINES.complete)], draft);
+      }
+      const first = draftWith(base, ask);
+      if (first.added.length === 0 && !(draft === undefined && base.lines.length > 0 && !first.tooLong && (ask.op === "save" || (ask.op === "change" && ask.values.length > 0)))) {
+        const line = first.tooLong ? say(DRAFT_LINES.tooLong)
+          : ask.op === "change" ? (draft && ask.values.length > 0 ? say(DRAFT_LINES.already, { n: draft.revision }) : say(DRAFT_LINES.unclear))
+          : ask.op === "save" ? (draft ? say(DRAFT_LINES.kept, { n: draft.revision }) : say(DRAFT_LINES.nothing))
+          : draft ? say(DRAFT_LINES.shown, { n: draft.revision, list: listed(rowsOf(draft)) }) : base.lines.length > 0 ? say(DRAFT_LINES.begins, { list: listed(base.lines) }) : say(DRAFT_LINES.empty);
+        return reply([line, ...essay, ...onward(base.lines)], draft);
+      }
+      writing = true;
+      const save = (on: ApplicationDraft | undefined, sheet: DraftSheet) => saveApplicationDraft(who.db, { ...own, ...(on ? { draftId: on.draftId } : {}), revision: on?.revision ?? 0, ...sheet, now: who.now });
+      let added = first.added, done = await save(draft, first.sheet);
+      if (done.kind === "changed" && done.draft) {
+        // Another window saved first: the student's words go on that newer sheet, which is never overwritten.
+        const again = draftWith(done.draft, ask);
+        added = again.added;
+        done = added.length === 0 ? { kind: "unchanged", draft: done.draft } : await save(done.draft, again.sheet);
+      }
+      if (done.kind === "full") return reply([say(DRAFT_LINES.full, { max: DRAFTS_MAX }), ...essay]);
+      if ((done.kind !== "saved" && done.kind !== "unchanged") || !done.draft) throw new Error("ApplicationDraftNotSaved: another save came first");
+      const line = done.kind === "unchanged" ? say(DRAFT_LINES.already, { n: done.draft.revision })
+        : say(DRAFT_LINES.saved, { n: done.draft.revision, list: listed(ask.op === "change" && added.length > 0 ? added : rowsOf(done.draft)) });
+      return reply([line, ...(first.tooLong ? [say(DRAFT_LINES.tooLong)] : []), ...essay, ...onward(done.draft.lines)], done.draft);
+    } catch (err) {
+      if (err instanceof StudentFencedError || err instanceof FencedWriterDeadlineError) throw err;
+      logEvent("chat_write_failed", { write: writing ? "draft" : "draft_read" });
+      return reply([say(writing ? DRAFT_LINES.notSaved : DRAFT_LINES.later), ...essay]);
+    }
+  }
+
   async function replayCurrent(who: Who, snapshot: { revision: string; policy: string } | undefined): Promise<boolean> {
     if (!snapshot) return false; // Legacy personal replies have no verifiable current snapshot.
     try {
@@ -2057,10 +2165,22 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         else if (message !== undefined && message.length <= 8000) response = TurnResponseSchema.parse({ ...response, message });
       }
 
+      // Row 23: a turn about the student's own application draft. The engine only said what was asked; the sheet is opened or saved here. A detail this chat's own name mask would
+      // change is left out. No memory question is added below: the reply holds its own one question.
+      const draftAsk = !matchHelpline && !accountStatus && !crisis && !liveRecord && !stressSignal(text) && response.state === "ok" && "draftAsk" in result ? result.draftAsk : undefined;
+      if (draftAsk) {
+        const keeps = persistText && thread.textStored === true && leaseToken !== undefined && policy.longTermEnabled && policy.maxFacts > 0;
+        const before = [...(memory?.messages ?? [])].reverse().find((m) => m.role === "assistant")?.text ?? "";
+        try {
+          const { message, draftId } = await draftReply(who, { ...draftAsk, values: draftAsk.values.filter((v) => redact(v.value) === v.value) }, keeps, before);
+          response = TurnResponseSchema.parse({ ...response, message, ...(keeps ? { applicationDraft: draftId === undefined ? {} : { draftId } } : {}) });
+        } catch (err) { await abandon(); throw err; }
+      }
+
       // 3 Dec retest (T-SF-6): a stress turn carries no memory question or confirmation card; the pending change waits for the next ordinary answer.
       // 22 Dec: the same for a turn the safety screen (not the word list) read as distress: a helpline is never followed by "should I remember".
       const distressReply = response.state === "escalated" || response.state === "concern";
-      if (!matchHelpline && !accountStatus && (!liveRecord || rememberAsk) && !crisis && !distressReply && !stressSignal(text) && persistText && thread.textStored && memory !== undefined) {
+      if (!matchHelpline && !accountStatus && !draftAsk && (!liveRecord || rememberAsk) && !crisis && !distressReply && !stressSignal(text) && persistText && thread.textStored && memory !== undefined) {
         const waiting = await currentMemoryPrompt(who, threadId, turnId, memoryAsked?.factId);
         if (waiting) {
           const { prompt, heardIn } = waiting;
@@ -2102,7 +2222,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             claims:[], sources:[], profileFactsUsed:[],
           });
         } else {
-          const { ui: _ui, hostAction: _hostAction, ...storable } = response;
+          const { ui: _ui, hostAction: _hostAction, applicationDraft: _applicationDraft, ...storable } = response;
           storedResponse = TurnResponseSchema.parse({
             ...storable,
             ...(response.message !== undefined ? { message: redact(response.message) } : {}),
