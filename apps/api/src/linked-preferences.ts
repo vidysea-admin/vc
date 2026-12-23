@@ -23,7 +23,7 @@ export async function linkedPreferences(
   eligible: (key: string) => boolean,
   knownNames: string[],
 ) {
-  const revision = await readStudentMemoryRevision(partner.db, partner.studentId);
+  const revision = await readStudentMemoryRevision(partner.db, partner.studentId, new Date(now));
   const windows = await Promise.all([local,partner].map(async owner => {
     const {active, latest, full} = await recentProfileFactWindow(owner.db,owner.studentId,now);
     const allowed = active.filter(row => eligible(row.key)).slice(0,cap)
@@ -82,7 +82,7 @@ export async function linkedPreferences(
     // by chat publication. Partner decisions and source-thread withdrawal are separate.
     async current(at: number) {
       if (!(await Promise.all(used.map(c => sourceAllowed(c, at)))).every(Boolean)) return false;
-      return revision === await readStudentMemoryRevision(partner.db, partner.studentId);
+      return revision === await readStudentMemoryRevision(partner.db, partner.studentId, new Date(at));
     },
   };
 }

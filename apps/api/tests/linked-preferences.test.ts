@@ -206,3 +206,15 @@ for (const action of ["unlink","policy","local","revision"] as const) {
     assert.doesNotMatch(read.body,/Doctor/);
   });
 }
+
+test("23 Dec: a save that threw once on the other site hides its preferences for minutes, not for good", async t => {
+  const {w, save, ask} = await fixture();
+  t.after(w.cleanup);
+  await save("career_goal","Surgeon");
+  await w.deps.dbForTenant(pt).collection("student_usage").updateOne({_id:"memory:"+pl,studentId:pl} as never,
+    {$set:{pendingDecisions:1,pendingSince:new Date(w.clock.ms).toISOString()}} as never);
+  w.clock.ms += 60_000;
+  assert.doesNotMatch((await ask(goalOnly,"soon")).body,/Surgeon/);
+  w.clock.ms += 9 * 60_000;
+  assert.match((await ask(goalOnly,"later")).json.message,/Surgeon/);
+});

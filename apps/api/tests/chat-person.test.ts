@@ -1489,7 +1489,8 @@ test("23 Dec: 'Saved' is said only for what a read-back shows; a failed, lost or
       bad.release(); bad.restore(); await settle(); await settle();
       if (how === "slow") assert.equal((await saved())["target-country"], "Canada", "the late write still lands");
       if (how === "lost") { assert.match((await say("yes")).message, /^Saved/); assert.equal((await saved())["target-country"], "Canada"); }
-      if (how !== "fails") assert.deepEqual((await profile()).proposed.filter((f) => f.key === "target-country"), []);
+      if (how === "fails") { w.clock.ms += 10 * 60_000; assert.match((await say("yes")).message, /^Saved/); assert.equal((await saved())["target-country"], "Canada", "a save that threw once can be done later"); }
+      assert.deepEqual((await profile()).proposed.filter((f) => f.key === "target-country"), []);
     } finally { w.cleanup(); }
   }
 });
@@ -1529,5 +1530,78 @@ test("23 Dec: the Save button is answered as done only when the row reads back a
     assert.equal(await press(card), 409, "the write said yes and stored nothing");
     bad.restore(); assert.deepEqual(await saved(), {});
     assert.equal(await press(card), 200); assert.equal((await saved())["target-country"], "Canada");
+  } finally { w.cleanup(); }
+});
+
+// ---------------------------------------------------------------------------
+// 23 Dec (review of the lines above): a private word in a quick correction, a save that threw once, another interest taken for a correction, and waits for nothing.
+// ---------------------------------------------------------------------------
+test("23 Dec: a correction to a private detail still goes to the model, is refused, and nothing is offered or saved", async () => {
+  let value = "study group", sensitivity = "low", calls = 0;
+  const provider = new MockProvider({ responses: { "fact-extraction": ((input: unknown) => { calls++; return { facts: [{ key: "extracurricular", value,
+    source: { type: "transcript", quote: value, turnId: /"turnId":"([^"]+)"/.exec(JSON.stringify(input))?.[1] ?? "t" }, confidence: 0.9, purposeTags: ["counselling"], sensitivity }] }; }) as never } });
+  const { w, say, profile } = await rememberWorld([], {}, { extractFacts: createStudentFactExtractor({ provider, skillsDir: SKILLS_DIR }) });
+  try {
+    await say("I joined the study group, please save this activity"); await say("yes");
+    assert.deepEqual(await keptLines(profile), ["extracurricular=study group"]);
+    sensitivity = "high";
+    for (const next of ["epilepsy support group", "HIV positive group", "cancer survivors group", "wheelchair users group"]) {
+      value = next; calls = 0;
+      const r = await say(`correction: it was the ${next}, not the study group`); await settle();
+      assert.equal(calls, 1, next); assert.doesNotMatch(r.message, /→|Should I save/u, r.message); assert.equal(r.json.memoryConfirmation, undefined, next);
+      assert.deepEqual((await profile()).proposed, [], next); assert.deepEqual(await keptLines(profile), ["extracurricular=study group"], next);
+    }
+  } finally { w.cleanup(); }
+});
+
+test("23 Dec: a save that failed once does not close the memory for good: after ten minutes the details are back and a new one can be saved", async () => {
+  const { w, say, profile } = await rememberWorld(byWords([[/chess/, [{ key: "interest", value: "chess" }]], [/20 lakh/, [{ key: "budget_inr", value: "2000000" }]], [/Japan/, [{ key: "target_country", value: "Japan" }]]]), {},
+    { rememberWaitMs: 500, graph: { understand: { env: {}, onTurn: () => undefined, provider: new MockProvider({ responses: { "student-turn-decide":
+      ((input: unknown) => decideOut({ about: /"[^"]*What do you remember/i.test(JSON.stringify(input)) ? "recall" : "remember", move: "answer", intent: "chit_chat" })) as never } }) } } });
+  try {
+    await say("remember that I like chess"); assert.match((await say("yes")).message, /^Saved/);
+    await say("remember that my budget is 20 lakh");
+    const bad = badSaves(w, "fails"); assert.match((await say("yes")).message, /^This is not saved yet/); bad.restore();
+    await say("yes");
+    w.clock.ms += 10 * 60_000;
+    const all = await say("What do you remember about me?");
+    assert.match(all.message, /chess/, all.message); assert.match(all.message, /₹20 lakh/, all.message);
+    assert.match((await say("remember that I want to go to Japan")).message, /Target country: Japan/);
+    assert.match((await say("yes")).message, /^Saved/);
+    assert.deepEqual(await keptLines(profile), ["budget=₹20 lakh", "interest=chess", "target_country=Japan"].map((l) => l.replace("target_country", "target-country")).sort());
+  } finally { w.cleanup(); }
+});
+
+test("23 Dec: another interest is added when 'wrong' is about something else; a message that opens with the correction still changes the last saved one", async () => {
+  for (const later of ["none", "remember"]) for (const [text, changes] of [
+    ["main galat stream mein hoon, mujhe football pasand hai", false], ["मैं गलत स्ट्रीम में हूँ, मुझे football पसंद है", false], ["mera last answer galat tha, waise mujhe football pasand hai", false],
+    ["That is wrong. I like football", false], ["please change this stream, I like football", false],
+    ["correction: I like football", true], ["galat, football pasand hai", true], ["सुधार: मुझे football पसंद है", true],
+  ] as const) {
+    let about = "remember";
+    const { w, say, profile } = await rememberWorld(byWords([[/football/, [{ key: "interest", value: "football" }]], [/chess/, [{ key: "interest", value: "chess" }]]]), {}, { graph: { understand: { env: {}, onTurn: () => undefined,
+      provider: new MockProvider({ responses: { "student-turn-decide": (() => decideOut({ about, move: "answer", intent: "chit_chat" })) as never } }) } } });
+    try {
+      await say("remember that I like chess"); await say("yes"); about = later;
+      await say(text); await settle();
+      const [offer] = (await profile()).proposed as { value: string; status?: string; pendingChange?: { value: string } }[];
+      assert.equal(offer?.pendingChange?.value, "football", text);
+      assert.equal(offer?.status, changes ? "confirmed" : "proposed", `${text} (${later}): ${changes ? "the saved one changes" : "one more is added"}`);
+      assert.deepEqual(await keptLines(profile), ["interest=chess"]);
+    } finally { w.cleanup(); }
+  }
+});
+
+test("23 Dec: an ordinary message with 'nahi,' or 'not now,' does not wait for the reading of details; a correction that names a saved one does", async () => {
+  let about = "remember", slow = false;
+  const { w, say } = await rememberWorld(async ({ text }) => { if (slow) await pause(1500); return /robotics/.test(text) ? [{ key: "extracurricular", value: "robotics club", replaces: "coding club" }] : /coding/.test(text) ? [{ key: "extracurricular", value: "coding club" }] : []; }, {},
+    { graph: { understand: { env: {}, onTurn: () => undefined, provider: new MockProvider({ responses: { "student-turn-decide": (() => decideOut({ about, move: "answer", intent: "chit_chat" })) as never } }) } } });
+  try {
+    await say("I joined the coding club, please save this activity"); await say("yes"); about = "none"; slow = true;
+    for (const text of ["mujhe samajh nahi, aap batao", "Not now, show me something else", "मुझे पता नहीं, आप बताइए", "that's fine but I'm not ready", "mera answer galat tha"]) {
+      const from = Date.now(); const r = await say(text); const took = Date.now() - from;
+      assert.equal(r.status, 200); assert.ok(took < 1200, `${text}: ${took} ms`);
+    }
+    assert.match((await say("it was the robotics one, not coding")).message, /coding club → robotics club/);
   } finally { w.cleanup(); }
 });

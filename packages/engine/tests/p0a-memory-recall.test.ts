@@ -130,3 +130,27 @@ test("asking for everything still lists everything, and a budget question about 
   for (const text of ["what can I study within my budget?", "what is my budget enough for?", "my budget"]) assert.doesNotMatch(await run(text, MANY), /you confirmed it in chat/, text);
   assert.doesNotMatch(await run("what was my budget?", MANY, true), /20 lakh/, "a guest has no saved details");
 });
+
+// 23 Dec (review): "what are my strengths?" was answered "Skill is not saved yet", though the PathLynks report holds them.
+test("strengths and talents are the report's to answer; they are never said to be not saved", async () => {
+  const none = async () => ({ status: "unavailable" as const });
+  const pathlynks = new Proxy({ getCombinedReportSummary: async () => ({ status: "ok", data: { summary: "A curious, analytical learner.", strengths: ["Analytical thinking", "Curiosity"], areasToGrow: ["Public speaking"], recommendation: "Explore lab-based internships." } }) } as Record<string, unknown>,
+    { get: (t, k) => t[k as string] ?? (typeof k === "string" && k !== "then" ? none : undefined) });
+  const ask = async (text: string, facts: Fact[], decided: Record<string, unknown>) => {
+    const understand = { env: {}, onTurn: () => undefined, provider: new MockProvider({ responses: { "student-turn-decide": (() => ({ intent: "pathlynks_report", readers: ["pathlynks_report"], page: null, refersTo: "none", lang: "en", move: "answer",
+      searchText: null, countries: [], question: null, options: [], picks: [], about: "none", ...decided })) as never } }) };
+    const d = { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider: new MockProvider({ responses: {} }), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, rankable: false, pathlynks, understand };
+    const out = await runStudentTurn(d as never, { mode: "authenticated", auth: { ...AUTH, tenantId: "pathlynks-preprod" }, threadId: "th", turnId: "tu", text, memory: { messages: [], facts, revision: "r1" } } as never);
+    return { said: out.response.message ?? "", tool: out.selectedTool };
+  };
+  for (const text of ["what are my strengths?", "tell me my strengths", "meri strengths kya hain", "what are my talents?"]) {
+    const { said, tool } = await ask(text, MANY, {});
+    assert.doesNotMatch(said, /not saved|save nahi/i, `${text}: ${said}`); assert.notEqual(tool, "profile_view", "the question goes on to the ordinary answer");
+  }
+  assert.match((await ask("what are my strengths in my assessment report?", MANY, {})).said, /Analytical thinking/);
+  const recall = { intent: "profile_view", readers: ["profile_view"], about: "recall", details: ["strengths"] };
+  assert.doesNotMatch((await ask("what did I tell you about my strengths?", MANY, recall)).said, /not saved/i);
+  assert.match((await ask("what did I tell you about my strengths?", [...MANY, { key: "strength", value: "patience", source: "student-confirmed" }], recall)).said, /^[^\n]*patience[^\n]*$/, "a saved one is told, alone");
+  assert.match((await ask("what are my skills?", MANY, {})).said, /not saved yet/, "a skill is a detail the chat keeps");
+  assert.match((await ask("what are my skills?", [...MANY, { key: "skill", value: "python", source: "student-confirmed" }], {})).said, /python/);
+});

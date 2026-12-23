@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decideProfileFact, listProfileFacts, proposeProfileFact, recentProfileFacts, tenantScopedDb } from "../src/index.js";
+import { decideProfileFact, listProfileFacts, proposeProfileFact, readStudentMemorySnapshot, recentProfileFacts, tenantScopedDb } from "../src/index.js";
 import { createFakeDb } from "./fakes.js";
 
 const studentId = "synthetic-student";
@@ -481,4 +481,74 @@ test("reading one row back returns that stored row itself, even when the list sh
     await site.collection("profile_facts").insertOne({ _id: id, factId: id, studentId, key, value, status: "confirmed", source: "chat", proposedAt: decidedAt, decidedAt } as never);
   assert.deepEqual((await listProfileFacts(site, { studentId })).map(f => f.value), ["engineer"]);
   assert.deepEqual((await listProfileFacts(site, { studentId, factId: "old" })).map(f => f.value), ["doctor"]);
+});
+
+// 23 Dec (review): one save that threw left the memory closed for good: every later read said "pending", so the chat said nothing is saved.
+const later = (minutes: number) => new Date(then.getTime() + minutes * 60_000);
+async function brokenMarker(how: "decision" | "cleanup") {
+  const { db, fakeDb } = createFakeDb(), site = tenantScopedDb(db, "vidysea-dev");
+  await keep(site, "interest", "chess");
+  const facts = fakeDb.collection("profile_facts") as unknown as { updateOne: (...a: unknown[]) => Promise<unknown>; deleteMany: (...a: unknown[]) => Promise<unknown> };
+  const marker = () => fakeDb.collection("student_usage").all()[0] as unknown as Record<string, unknown>;
+  const update = facts.updateOne, remove = facts.deleteMany;
+  const offer = (await proposeProfileFact(site, { studentId, key: "target_country", value: "Canada" }, { now: then }))!;
+  if (how === "decision") {
+    facts.updateOne = async () => { throw new Error("connection reset"); };
+    await assert.rejects(decideProfileFact(site, { studentId, factId: offer.factId, action: "confirm" }, { now: then }), /connection reset/);
+  } else {
+    const revision = (await readStudentMemorySnapshot(site, studentId)).revision;
+    // The student decides something else while this offer is written, so the offer is taken back, and that fails.
+    facts.updateOne = async function (this: unknown, ...a: unknown[]) {
+      const done = await update.apply(facts, a);
+      if ((a[1] as { $setOnInsert?: { key?: string } }).$setOnInsert?.key === "budget") { facts.updateOne = update; await decideProfileFact(site, { studentId, factId: offer.factId, action: "confirm" }, { now: then }); }
+      return done;
+    };
+    facts.deleteMany = async () => { throw new Error("connection reset"); };
+    await assert.rejects(proposeProfileFact(site, { studentId, key: "budget", value: "20 lakh", expectedRevision: revision }, { now: then }), /connection reset/);
+  }
+  facts.updateOne = update; facts.deleteMany = remove;
+  return { site, marker, offer, facts, fakeDb, markers: fakeDb.collection("student_usage") as unknown as { updateOne: (...a: unknown[]) => Promise<unknown> } };
+}
+for (const how of ["decision", "cleanup"] as const) test(`a ${how} that threw closes the memory for five minutes, then the next read opens it with a new revision`, async () => {
+  const count = how === "decision" ? "pendingDecisions" : "pendingCompensations";
+  const { site, marker, offer } = await brokenMarker(how);
+  const broken = structuredClone(marker());
+  assert.equal(broken[count], 1); assert.equal(broken.pendingSince, then.toISOString());
+  for (const now of [undefined, then, later(1), later(4.9)]) await assert.rejects(readStudentMemorySnapshot(site, studentId, now), /pending/i, "a fresh failure stays closed");
+  await assert.rejects(readStudentMemorySnapshot(site, studentId), /pending/i, "a reader without a clock never opens it");
+  assert.deepEqual(marker(), broken);
+  const open = await readStudentMemorySnapshot(site, studentId, later(6));
+  assert.equal(marker()[count], 0); assert.notEqual(open.revision, broken.revision, "an answer prepared before is refused");
+  assert.equal(open.historyUsable, true);
+  assert.equal(open.historyAfter, how === "decision" ? later(6).toISOString() : broken.historyAfter, "only an uncertain decision cuts the earlier talk");
+  assert.deepEqual(await readStudentMemorySnapshot(site, studentId, later(7)), open, "opened once");
+  assert.ok((await listProfileFacts(site, { studentId })).some(f => f.value === "chess"));
+  if (how === "decision") assert.equal((await decideProfileFact(site, { studentId, factId: offer.factId, action: "confirm" }, { now: later(8) }))?.value, "Canada");
+  assert.ok((await readStudentMemorySnapshot(site, studentId, later(8))).revision);
+});
+test("an old count without a time opens at once; the next decision and the list open it too, and the row that was never offered is gone", async () => {
+  const { site, marker, markers, offer, fakeDb } = await brokenMarker("cleanup");
+  assert.equal(fakeDb.collection("profile_facts").all().filter(r => r.key === "budget").length, 1, "the half-written offer is still there");
+  await assert.rejects(listProfileFacts(site, { studentId, now: later(1) }), /pending/i);
+  await assert.rejects(decideProfileFact(site, { studentId, factId: offer.factId, action: "erase" }, { now: later(1) }), /pending/i);
+  assert.deepEqual((await listProfileFacts(site, { studentId, now: later(6) })).map(f => f.value).sort(), ["Canada", "chess"]);
+  assert.equal(fakeDb.collection("profile_facts").all().filter(r => r.key === "budget").length, 0);
+  await markers.updateOne({ studentId }, { $set: { pendingCompensations: 2, pendingDecisions: 1 }, $unset: { pendingSince: "" } });
+  assert.equal(await decideProfileFact(site, { studentId, factId: offer.factId, action: "erase" }, { now: later(6) }), null);
+  assert.equal(marker().pendingCompensations, 0); assert.equal(marker().pendingDecisions, 0);
+  assert.deepEqual((await listProfileFacts(site, { studentId })).map(f => f.value), ["chess"]);
+});
+test("opening an old count is one compare-and-set: a decision that starts in between keeps the memory closed; a clean-up that fails again does too", async () => {
+  const { site, marker, markers, facts } = await brokenMarker("decision");
+  const update = markers.updateOne; let raced = false;
+  markers.updateOne = async function (this: unknown, ...a: unknown[]) {
+    if (!raced && (a[1] as { $set?: { pendingDecisions?: number } }).$set?.pendingDecisions === 0) { raced = true; await update.call(markers, { studentId }, { $inc: { pendingDecisions: 1 }, $set: { revision: "newer", pendingSince: later(6).toISOString() } }); }
+    return update.apply(markers, a);
+  };
+  await assert.rejects(readStudentMemorySnapshot(site, studentId, later(6)), /pending/i);
+  assert.ok(raced); assert.equal(marker().pendingDecisions, 2); assert.equal(marker().revision, "newer");
+  assert.ok((await readStudentMemorySnapshot(site, studentId, later(12))).revision);
+  const other = await brokenMarker("cleanup"); other.facts.deleteMany = async () => { throw new Error("still down"); };
+  await assert.rejects(readStudentMemorySnapshot(other.site, studentId, later(6)), /still down|pending/i); assert.equal(other.marker().pendingCompensations, 1);
+  void facts;
 });

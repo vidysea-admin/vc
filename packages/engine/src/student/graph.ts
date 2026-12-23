@@ -4821,7 +4821,7 @@ const SAVE_CLAIM_RES = [
   // Hinglish.
   /\b(?:update|save|note|record|badal|change)\s+(?:kar\s+(?:diya|di|liya|li|diye|dunga|dungi|doonga|doongi|lunga|lungi)|ho\s+(?:gaya|gayi|gaye)|kiya\s+gaya)\b|\byaad\s+rakh\s+(?:liya|li|lunga|lungi|dunga|dungi)\b|\bmaine\s+(?:update|save|note)\b/iu,
   // Hindi.
-  /(?:अपडेट|सेव|नोट|सहेज|बदल|दर्ज)\s*(?:कर\s*(?:दिया|दी|लिया|ली|दिए|दूँगा|दूंगा|दूँगी|दूंगी|लूँगा|लूंगा)|हो\s*(?:गया|गई|गयी)|किया\s+गया)|याद\s+रख\s*(?:लिया|ली|लूँगा|लूंगा|लूँगी|लूंगी|दूँगा|दूंगा)/u,
+  /(?:अपडेट|सेव|नोट|सहेज|बदल|दर्ज)\s*(?:कर\s*(?:दिया|दी|लिया|ली|दिए|दूँगा|दूंगा|दूँगी|दूंगी|लूँगा|लूंगा)|हो\s*(?:गया|गई|गयी)|किया\s+गया)(?![\p{L}\p{M}])|याद\s+रख\s*(?:लिया|ली|लूँगा|लूंगा|लूँगी|लूंगी|दूँगा|दूंगा)(?![\p{L}\p{M}])/u,
 ];
 // Passive and state claims count only for the student's own saved item (never a world fact such as a course or a stream, never an agent
 // named with "by <other>" anywhere in the sentence: "Your profile has been updated with new dates by the portal").
@@ -4850,8 +4850,11 @@ const NOTHING_SAVED_BY_LANG = {
   "hi-Latn": "Maine abhi kuch save nahi kiya hai.",
   hi: "अभी मैंने कुछ सेव नहीं किया है।",
 } as const;
-/** Words that are about an earlier detail whatever else is in the message ("correction", "galat", "सुधार"); "actually" and "instead" also start ordinary requests. */
-const CORRECTION_WORD_RE = /\b(?:correction|galat)\b|(?:सुधार|गलत)(?!\p{L})/iu;
+/** Words that are about an earlier detail whatever else is in the message ("correction", "yeh galat hai", "सुधार"); "actually" and "instead" also start ordinary requests, and "galat stream" is a wrong stream. */
+const CORRECTION_WORD_RE = /\bcorrection\b(?!\s+(?:fluid|tape|pen))|(?:\bgalat|गलत)(?:\s+(?:hai|tha|thi|the|hain|है|था|थी|थे|हैं)(?![\p{L}\p{M}])|\s*(?:[,.;:!।–—-]|$))|सुधार(?![\p{L}\p{M}])/iu;
+/** The message opens with the correction word itself: "correction: ...", "galat, ...", "सुधार: ...". "That is wrong, ..." may be about the answer above it. */
+const CORRECTION_OPENS_RE = new RegExp(String.raw`^\s*(?:(?:sorry|oops|wait|no|ok|okay|please|hey|nahi|nahin|maaf\s+kijiye|नहीं|माफ़?\s+कीजिए)[\s,.!–—-]+){0,3}(?:(?:correction|sudhar|सुधार)\s*(?:[:,.!–—-]|$|(?:it|that|this|my|the|yeh|ye|mera|meri|mujhe|यह|मेरा|मेरी)(?![\p{L}\p{M}]))` +
+  String.raw`|(?:galat|wrong|गलत)(?:\s+(?:hai|tha|thi|है|था|थी))?\s*(?:[,.;:!।–—-]|$))`, "iu");
 /** "It was X, not Y", "not Y, it was X", "Y nahi, X". */
 const NOT_THAT_RE = /\b(?:it|that)(?:\s+(?:was|is)|['’]s)\s[^.?!]{1,80}\bnot\s|(?:^|[.,:;]\s*)not\s+[^.?!,]{1,60},|\b(?:nahi|nahin|nhi)\s*,|(?:नहीं|नही)\s*,/iu;
 const ONE_MORE_RE = /\b(?:also|too|as\s+well|another|bhi)\b|(?<!\p{L})भी(?!\p{L})/iu;
@@ -4864,43 +4867,69 @@ export function keepAsk(typed: string): "remember" | "correct" | "not_that" | un
   const t = typed.normalize("NFKC");
   if (!SAVE_QUESTION_RE.test(t) && !/\?\s*$/u.test(t)) {
     if (NOT_THAT_RE.test(t)) return "not_that";
-    if (!ONE_MORE_RE.test(t) && (CORRECTION_STRONG_RE.test(t) || CORRECTION_WORD_RE.test(t))) return "correct";
-    if (CORRECTION_STRONG_RE.test(t) || CORRECTION_WORD_RE.test(t)) return "remember";
+    if (CORRECTION_STRONG_RE.test(t) || CORRECTION_WORD_RE.test(t) || CORRECTION_OPENS_RE.test(t)) return ONE_MORE_RE.test(t) ? "remember" : "correct";
   }
   return REMEMBER_TURN_RE.test(t) ? "remember" : undefined;
 }
+/** 23 Dec (review): only such a message speaks of the detail saved last without naming it. "Mera last answer galat tha, waise mujhe football pasand hai" does not. */
+export const opensWithCorrection = (typed: string): boolean => CORRECTION_OPENS_RE.test(typed.normalize("NFKC"));
 /** The answer without the fixed "I haven't saved anything yet" lines, for an answer that says itself what was noted and what is saved. */
 export function withoutSaveOffer(message: string): string {
   return [...Object.values(UNSAVED_OFFER_BY_LANG), ...Object.values(NOTHING_SAVED_BY_LANG)].reduce((m, line) => m.split(line).join(""), message).trim();
 }
-/** 23 Dec: "I joined the coding club", "mera budget 20 lakh hai": the student tells something about themselves. */
-const OWN_STATEMENT_RE = /^\s*(?:(?:hi|hello|hey|ok|okay|so|and|also|well|yes|no)[\s,]+)*(?:i|i['’](?:m|ve|d)|my|main|maine|mera|meri|mere|mujhe|मैं|मैंने|मेरा|मेरी|मेरे|मुझे)(?![\p{L}\p{M}])/iu;
-/** A claim to have kept what was just said. Narrower than the list for a correction: a general answer may truly say "added", "changed" or "updated", or tell of an earlier save. */
+/** What the chat keeps about the student, in the words an answer uses for it. A site's own lists (shortlist, favourites, applications, plans) are not in it. */
+const RECORD_NOUN = String.raw`(?:profile|preferences?|activit(?:y|ies)|extracurriculars?|interests?|hobb(?:y|ies)|budget|goals?|(?:target|preferred)\s+(?:country|countries|year|intake|course|major)|intake|details?|skills?|clubs?|memory|records?)`;
+const RECORD_PLACE = String.raw`(?:profile|preferences|activities|extracurriculars|interests|hobbies|goals|details|skills|clubs|memory|records?)`;
+const RECORD_NOUN_HI = String.raw`(?:profile|preferences?|activit(?:y|ies)|interests?|hobb(?:y|ies)|budget|goals?|(?:target\s+)?country|details?|skills?|clubs?|jaankari|jankari|record)`;
+const RECORD_NOUN_DEV = String.raw`(?:प्रोफ\u093C?ाइल|बजट|लक्ष्य|पसंद|रुचि(?:याँ|यां|यों)?|शौक|गतिविधि(?:याँ|यां|यों)?|जानकारी|विवरण|देश|रिकॉर्ड|कौशल)`;
+/** "note kar liya karo" is study advice, "note kar liya jata hai" a habit; "note kar liya hai" is a claim. */
+const NOT_ADVICE = String.raw`(?!\s+(?:kar(?:o|ein|en|e|na|iye|iyega|te|ta|ti)|kijiye|kijiyega|ja(?:a)?(?:ye|yega|ta|te|ti|na)|jaen|jaaen)\b)`;
+const NOT_ADVICE_DEV = String.raw`(?![\p{L}\p{M}])(?!\s*(?:करो|करें|करे|करिए|करिये|करना|करते|करता|करती|कीजिए|कीजिएगा|जाए|जाएँ|जाएं|जाता|जाते|जाती|जाना)(?![\p{L}\p{M}]))`;
+/**
+ * A claim to have kept or changed the student's own record. Narrower than the list for a correction: a general answer may truly say "added", "changed" or "updated", or tell of
+ * an earlier save. 23 Dec (review): the engine saves nothing itself, so such a claim is never backed here, however the message opens.
+ */
 const KEPT_NOW_RES = [
   /\b(?:i|we)(?:['’]ve|\s+have)?\s+(?:just\s+|now\s+|also\s+)?(?:saved|noted|remembered|recorded|stored)\s+(?:down\s+)?(?:it|that|this|your)\b|\b(?:i|we)(?:['’]ll|\s+will)\s+(?:remember|note|save|record|store)\s+(?:down\s+)?(?:it|that|this|your)\b/iu,
   /^\s*(?:(?:done|got\s+it|ok(?:ay)?|sure|great|all\s+set)[\s,.!—–-]*)?(?:saved|noted)(?:[\s.!]*$|[\s,—–-]+(?:it|that|this|your|to\s+your|in\s+your)\b)/iu,
-  /\b(?:save|note|record)\s+kar\s+(?:diya|di|liya|li|lunga|lungi|loonga|loongi)\b|\byaad\s+rakh\s+(?:liya|li|lunga|lungi|loonga|loongi)\b/iu,
-  /(?:सेव|नोट|दर्ज)\s*कर\s*(?:दिया|दी|लिया|ली|लूँगा|लूंगा|लूँगी|लूंगी)|याद\s+रख\s*(?:लिया|ली|लूँगा|लूंगा|लूँगी|लूंगी)/u,
+  new RegExp(String.raw`\b(?:save|note|record)\s+kar\s+(?:(?:diya|di|liya|li)\b${NOT_ADVICE}|(?:lunga|lungi|loonga|loongi)\b)|\byaad\s+rakh\s+(?:(?:liya|li)\b${NOT_ADVICE}|(?:lunga|lungi|loonga|loongi)\b)`, "iu"),
+  new RegExp(String.raw`(?:सेव|नोट|दर्ज)\s*कर\s*(?:दिया|दी|लिया|ली|लूँगा|लूंगा|लूँगी|लूंगी)${NOT_ADVICE_DEV}|याद\s+रख\s*(?:लिया|ली|लूँगा|लूंगा|लूँगी|लूंगी)${NOT_ADVICE_DEV}`, "u"),
+  // "I have updated your activities", "I've added the coding club to your profile", "I'll update your profile".
+  new RegExp(String.raw`\b(?:i|we)(?:['’]ve|\s+have)?\s+(?:just\s+|now\s+|also\s+)*(?:updated|changed|set|corrected|logged)\s+your\s+(?:[\w-]+\s+){0,2}${RECORD_NOUN}\b|\b(?:i|we)(?:['’]ll|\s+will)\s+(?:now\s+|also\s+)*(?:update|change|set|correct|log)\s+your\s+(?:[\w-]+\s+){0,2}${RECORD_NOUN}\b`, "iu"),
+  new RegExp(String.raw`\b(?:i|we)(?:(?:['’]ve|\s+have)?\s+(?:just\s+|now\s+|also\s+)*(?:added|saved|put|recorded|logged|noted|stored)|(?:['’]ll|\s+will)\s+(?:now\s+|also\s+)*(?:add|save|put|record|log|note|store))\s+[^.!?]{0,80}?\b(?:to|in|into|under)\s+your\s+(?:[\w-]+\s+){0,2}${RECORD_PLACE}\b`, "iu"),
+  // "Your budget has been updated to 20 lakh", "the coding club has been added to your activities"; one that names the site, a report or a date tells of the site's own record.
+  new RegExp(String.raw`\byour\s+(?:[\w-]+\s+){0,2}${RECORD_NOUN}(?:\s+(?:of|in|for)\s+\w+(?:\s+\w+){0,2})?\s+(?:(?:has|have)\s+(?:now\s+|just\s+|also\s+)*been|(?:is|are)\s+now)\s+(?:now\s+|just\s+|also\s+)*(?:updated|saved|noted|changed|recorded|stored|logged|added|corrected|set)\b`, "iu"),
+  new RegExp(String.raw`\b(?:has|have)\s+(?:now\s+|just\s+|also\s+)*been\s+(?:now\s+|just\s+|also\s+)*(?:added|saved|recorded|logged|noted)\s+(?:to|in|into|under)\s+your\s+(?:[\w-]+\s+){0,2}${RECORD_PLACE}\b`, "iu"),
+  new RegExp(String.raw`^\s*(?:(?:done|got\s+it|ok(?:ay)?|sure|great|nice|perfect|all\s+set)[\s,.!—–-]*)?(?:(?:added|logged|recorded)\s+(?:[^.!?]{0,60}?\s)?(?:to|in|into|under)\s+your\s+(?:[\w-]+\s+){0,2}${RECORD_PLACE}\b|(?:updated|changed|corrected)\s+your\s+(?:[\w-]+\s+){0,2}${RECORD_NOUN}\b|(?:your\s+)?${RECORD_NOUN}\s+(?:updated|saved|noted|changed)\s*(?:to\b|as\b|[.!:]|$))`, "iu"),
+  new RegExp(String.raw`\byour\s+(?:[\w-]+\s+)?(?:profile|memory|record)\s+now\s+(?:shows|includes|lists|has|reflects|says)\b(?![^.!?]*\d)`, "iu"),
+  // "Aapka budget update kar diya hai", "aapki profile mein add kar diya hai", and the same in Hindi.
+  new RegExp(String.raw`\baap(?:ka|ki|ke)\s+(?:[\w-]+\s+){0,2}${RECORD_NOUN_HI}\s+(?:(?:me|mein|mei|main)\s+)?(?:[\w-]+\s+){0,3}?(?:update|save|note|add|change|set|record|badal|jod)\s+(?:(?:kar\s+)?(?:diya|di|diye|liya|li|liye)\b${NOT_ADVICE}|(?:ho\s+)?(?:gaya|gayi|gaye|chuka|chuki)\b)`, "iu"),
+  new RegExp(String.raw`आप(?:का|की|के)\s+(?:[\p{L}\p{M}]+\s+){0,2}${RECORD_NOUN_DEV}\s+(?:में\s+)?(?:[\p{L}\p{M}]+\s+){0,3}?(?:अपडेट|सेव|नोट|दर्ज|सेट|सहेज|बदल|जोड\u093C?)\s*(?:(?:कर\s*)?(?:दिया|दी|दिए|लिया|ली|लिए)${NOT_ADVICE_DEV}|(?:हो\s*)?(?:गया|गई|गयी|गए)(?![\p{L}\p{M}]))`, "u"),
 ];
-const BY_STUDENT_RE = /\b(?:aapne|you|already|earlier)\b[^.!?]*\bsave|आपने/iu;
+/** The student did it, or it was done before: "Aapne Canada pehle hi save kar liya hai", "you have added chess yourself", "I had already saved it". */
+const BY_STUDENT_RE = /\baapne\b|\byou(?:['’]ve|\s+have|\s+had)?\s+(?:already\s+|just\s+|now\s+|also\s+)*(?:saved?|added|updated|changed|set|noted|recorded)\b|\b(?:already|earlier)\b[^.!?]*\bsave|आपने/iu;
+/** Another doer ("university ne ... record kar liya") or place ("on the site", "in the PathLynks assessment"), or only an offer or a condition ("if you like, I'll save it"). */
+const NOT_OURS_RE = /\b(?!(?:maine|humne|hamne|ne)\b)\p{L}+\s+ne\b|\b(?:on|in|through|via)\s+(?:the\s+|your\s+)?(?:pathlynks|vidysea|site|website|portal|page|app|assessment|report|dashboard)\b|^\s*(?:if|once|when|whenever|after|before|until|unless|jab|agar)\b|^\s*(?:जब|अगर|यदि)(?![\p{L}\p{M}])/iu;
 const isKeptNow = (part: string): boolean => {
   const t = part.normalize("NFKC");
-  return KEPT_NOW_RES.some((re) => re.test(t)) && !BY_STUDENT_RE.test(t);
+  return KEPT_NOW_RES.some((re) => re.test(t)) && !BY_STUDENT_RE.test(t) && !BY_OTHER_RE.test(t) && !NOT_OURS_RE.test(t);
 };
 export function withoutUnbackedSaveClaims(message: string, typed: string): string {
   const t = typed.normalize("NFKC");
   const remember = REMEMBER_TURN_RE.test(t);
   const question = SAVE_QUESTION_RE.test(t) || /\?\s*$/u.test(t);
   const correction = CORRECTION_STRONG_RE.test(t) || (CORRECTION_WEAK_RE.test(t) && !question);
-  const statement = !(remember || correction) && !question && OWN_STATEMENT_RE.test(t);
+  const statement = !(remember || correction) && !question;
   if (!(remember || correction || statement) || (SAVE_QUESTION_RE.test(t) && !remember) || /^\s*(?:how|where|can\s+i|kaise|कैसे)\b/iu.test(t)) return message;
-  const claims = statement ? isKeptNow : isSaveClaim;
+  const claims = statement ? isKeptNow : (part: string) => isSaveClaim(part) || isKeptNow(part);
   if (!message.split("\n").some((line) => line.split(/(?<=[.!?\u0964])\s+/u).some(claims))) return message;
   const kept = message.split("\n").map((line) => line.split(/(?<=[.!?\u0964])\s+/u).filter((part) => !claims(part)).join(" ")).filter((l) => l.trim() !== "").join("\n");
   const lang: "en" | "hi" | "hi-Latn" = detectScript(message) === "devanagari" || detectScript(t) === "devanagari" ? "hi"
     : detectLanguageOffline(t).lang === "hi-Latn" || detectLanguageOffline(message).lang === "hi-Latn" ? "hi-Latn" : "en";
   // A "remember that" turn already asked for the save: never tell the student to ask again.
-  if (remember || (statement && kept !== "")) return kept === "" ? NOTHING_SAVED_BY_LANG[lang] : kept;
+  if (remember) return kept === "" ? NOTHING_SAVED_BY_LANG[lang] : kept;
+  // "Great!" alone is left of "Great! I have updated your profile.": that is no answer, so the honest line takes its place.
+  if (statement) return kept.split(/\s+/u).filter((w) => /\p{L}/u.test(w)).length < 3 ? UNSAVED_OFFER_BY_LANG[lang] : kept;
   return `${UNSAVED_OFFER_BY_LANG[lang]}${kept === "" ? "" : "\n\n" + kept}`;
 }
 /** Unit 2: the reply with every sign-in invitation removed (invite:false). Crisis replies are untouched. */
@@ -5068,10 +5097,10 @@ const RECALL_TOPICS: readonly { key: string; keys: RegExp; words: string }[] = [
   { key: "target_intake", keys: /(?:^|_)(?:intake|start_year|target_year)$/u, words: "(?:target )?intake|(?:target|start|joining) year" },
   { key: "interest", keys: /^(?:interests?|hobb(?:y|ies)|favou?rite_hobby)$/u, words: "interests?|hobb(?:y|ies)|ruchi(?:yan|yaan)?|shauk|रुचि(?:याँ|यां)?|शौक" },
   { key: "extracurricular", keys: /(?:^|_)(?:extracurriculars?|activit(?:y|ies)|clubs?|sports?)$/u, words: "(?:school )?(?:clubs?|activit(?:y|ies)|sports?)|क्लब|गतिविधि(?:याँ|यां)?" },
-  { key: "skill", keys: /^(?:skills?|strengths?|talents?)$/u, words: "skills?|strengths?|talents?" },
+  { key: "skill", keys: /^(?:skills?|strengths?|talents?)$/u, words: "skills?" },
 ];
 /** The site keeps these itself: chat never says of them that they are "not saved". */
-const SITE_KEPT_RE = /mark|score|percent|cgpa|gpa|grade|class|school|college|name|mail|phone|mobile|address|birth|\bage\b|report|assessment|match|shortlist|application|visa|scholarship|journey|roadmap|plan|favou?rites?$/iu;
+const SITE_KEPT_RE = /mark|score|percent|cgpa|gpa|grade|class|school|college|name|mail|phone|mobile|address|birth|\bage\b|report|assessment|match|shortlist|application|visa|scholarship|journey|roadmap|plan|strength|talent|favou?rites?$/iu;
 const RECALL_WORDS = RECALL_TOPICS.filter((t) => t.key !== "intended_major").map((t) => t.words).join("|");
 const ASKED_BACK_RES = [
   new RegExp(String.raw`^\s*(?:(?:hey|hi|ok|okay|so|and|please|sorry)[\s,]+)*(?:(?:can|could|will)\s+you\s+)?(?:(?:tell|remind)\s+me\s+(?:again\s+)?(?:what\s+(?:is\s+|was\s+)?|of\s+)?|do\s+you\s+(?:still\s+)?(?:remember|know)\s+(?:what\s+)?|what(?:['’]?s|\s+is|\s+was|\s+are|\s+were)\s+)my\s+(?:saved\s+)?(${RECALL_WORDS})(?:\s+(?:is|was|are|were))?(?:\s+(?:again|now|please|that\s+i\s+told\s+you|i\s+told\s+you))?[\s?.!]*$`, "iu"),
@@ -5097,7 +5126,7 @@ function recallReply(input: StudentTurnInput, asked: readonly string[], replyLan
     const held = exact.length > 0 || !group ? exact : facts.filter((f) => listedDetailGroup(f.key) === group);
     const lines = memoryLines(held, replyLang);
     if (lines.length > 0) found.push(...lines.filter((l) => !found.includes(l)));
-    else if (held.length > 0 || (!topic && (SITE_KEPT_RE.test(name) || (input.memory.facts.some((f) => factKeyForm(f.key) === form))))) return undefined;
+    else if (held.length > 0 || /strength|talent/iu.test(name) || (!topic && (SITE_KEPT_RE.test(name) || (input.memory.facts.some((f) => factKeyForm(f.key) === form))))) return undefined;
     else missing.push(lineFor(DETAIL_NOT_SAVED, lang).replace("{label}", (topic && memoryLabel(topic.key, "student-confirmed", replyLang)) ?? lineFor(THAT_DETAIL, lang)));
   }
   const one = found.length === 1 ? `${found[0]!.slice(2)}${lang === "hi" ? "।" : "."}` : found.join("\n");
@@ -6644,7 +6673,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const guestAnswer = input.mode === "anonymous" && (response.state === "ok" || response.state === "no_sourced_answer") &&
         response.message.includes("|") && !stressSignal(typed);
       response = { ...response, message: plainReplyText(response.message, guestAnswer) };
-      if (input.mode === "authenticated" && (response.state === "ok" || response.state === "no_sourced_answer")) {
+      // The one automatic outcome turn tells what the site's page now shows ("your profile has been updated"); it is no claim of the chat's own.
+      if (input.mode === "authenticated" && input.outcome !== true && (response.state === "ok" || response.state === "no_sourced_answer")) {
         response = { ...response, message: withoutUnbackedSaveClaims(response.message ?? "", typed) };
       }
     }

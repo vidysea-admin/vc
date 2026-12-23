@@ -421,3 +421,61 @@ test("23 Dec: when the message itself says the saved one is wrong, the detail re
     assert.equal((await p(text))[0]?.replaces, undefined, text);
   assert.equal((await p("not the coding club, my budget is robotics", "budget_inr", "20 lakh"))[0]?.replaces, undefined, "a detail with one value names nothing");
 });
+
+// 23 Dec (review): the quick reading above also took a private word ("epilepsy support group") and a remark ("some other club"), without the model that marks a detail private.
+test("23 Dec: a plain correction with any word that is not an ordinary school activity is read by the model, and its private mark stays", async () => {
+  const known = [{ key: "extracurricular", value: "study group" }, { key: "extracurricular", value: "coding club" }];
+  for (const [text, value] of [
+    ["correction: it was the epilepsy support group, not the study group", "epilepsy support group"],
+    ["it was the HIV positive group, not the study group", "HIV positive group"],
+    ["it was the cancer survivors group, not the study group", "cancer survivors group"],
+    ["it was the wheelchair users club, not the coding club", "wheelchair users club"],
+    ["it was the lupus group, not the study group", "lupus group"],
+    ["study group nahi, thalassemia group", "thalassemia group"],
+    ["change the coding club to Dalit students club", "Dalit students club"],
+    ["it was the Christian youth club, not the coding club", "Christian youth club"],
+    ["it was my cousin's drama club, not the coding club", "drama club"],
+    ["it was some other club, not the coding club", undefined],
+    ["it was a boring club, not the coding club", undefined],
+    ["it was a very bad club, not the coding club", undefined],
+    ["coding club nahi, koi aur club", undefined],
+  ] as const) {
+    const p = provider(value === undefined ? [] : [{ ...cand("extracurricular", value, value), sensitivity: "high" }]);
+    const facts = await hear(p, text, known);
+    assert.equal(p.calls.length, 1, `the model reads it: ${text}`);
+    if (value !== undefined) assert.ok(facts.length === 0 || facts.every((f) => f.sensitive === true), `the private mark is kept: ${text}`);
+    else assert.deepEqual(facts, [], text);
+  }
+  for (const [text, value] of [["it was the school drama club, not the coding club", "school drama club"], ["coding club nahi, table tennis club", "table tennis club"], ["it was the maths group, not the study group", "maths group"]] as const) {
+    const p = provider([]);
+    assert.deepEqual((await hear(p, text, known)).map((f) => f.value), [value], text); assert.equal(p.calls.length, 0, `an ordinary activity needs no model: ${text}`);
+  }
+});
+
+test("23 Dec: a detail the model reads as one more is added, whatever the message says about the saved one", async () => {
+  const known = [{ key: "interest", value: "chess" }, { key: "extracurricular", value: "coding club" }];
+  for (const [text, value] of [
+    ["yaad rakhna, sirf chess nahi, football bhi pasand hai", "football"],
+    ["मुझे सिर्फ chess नहीं, football भी पसंद है, याद रखना", "football"],
+    ["chess nahi chhoda, football bhi khelta hoon, yaad rakhna", "football"],
+    ["remember that I have not left chess, I also play football", "football"],
+    ["please note that my friend left chess, I like football", "football"],
+    ["my friend left coding club, I joined robotics", "robotics"],
+    ["my brother quit chess but I like football", "football"],
+    ["mere dost ne coding club chhoda, coding club nahi, robotics", "robotics"],
+    ["I have never left chess and now I play football", "football"],
+    ["chess nahi chhodunga, football khelunga", "football"],
+    ["I did not quit chess, I started football", "football"],
+    ["I am not leaving chess, I like football", "football"],
+    ["when I left the coding club for the day I went to the drama class", "drama class"],
+    ["not just chess, I like football", "football"],
+    ["If not chess then football is my thing", "football"],
+    ["maybe not chess, football is nice", "football"],
+    ["chess nahi aata tha pehle, ab football seekha", "football"],
+    ["I am not good at chess, I like football", "football"],
+    ["is it football, not chess?", "football"],
+    ["they said not chess, I like football", "football"],
+  ] as const) assert.deepEqual((await hear(provider([cand("interest", value, value)]), text, known)).map((f) => [f.value, f.replaces]), [[value, undefined]], text);
+  for (const [text, value] of [["it was not the coding club but robotics", "robotics"], ["It was robotics, not the coding club", "robotics"], ["I left coding club, now in robotics", "robotics"], ["It wasn't the coding club, it was robotics", "robotics"], ["robotics karta hoon, coding club nahi", "robotics"]] as const)
+    assert.deepEqual((await hear(provider([cand("interest", value, value)]), text, known)).map((f) => [f.value, f.replaces]), [[value, "coding club"]], text);
+});

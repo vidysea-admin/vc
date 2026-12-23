@@ -753,3 +753,22 @@ test("S12 voice: policy revoked before control or finalized speech refuses decis
     },{deps:{memoryPolicyForTenant:async()=>policy,extractFacts:async()=>[{key:"interest",value:"astronomy"}]}});
   }
 });
+
+test("23 Dec: after a save that threw once, a call starts again ten minutes later and has the saved details, not before", async () => {
+  await withWorld(async (w, threadId) => {
+    const db = tenantScopedDb(w.rawDb, "tenant-a"), at = () => ({ now: new Date(w.clock.ms) });
+    const fact = await proposeProfileFact(db, { studentId: "stu-1", key: "interest", value: "robotics" }, at());
+    await decideProfileFact(db, { studentId: "stu-1", factId: fact!.factId, action: "confirm" }, at());
+    const next = await proposeProfileFact(db, { studentId: "stu-1", key: "target_country", value: "Japan" }, at());
+    const facts = w.fakeDb.collection(COLLECTION_NAMES.profile_facts), real = facts.updateOne;
+    facts.updateOne = (async () => { throw new Error("connection reset"); }) as typeof facts.updateOne;
+    await assert.rejects(decideProfileFact(db, { studentId: "stu-1", factId: next!.factId, action: "confirm" }, at()));
+    facts.updateOne = real;
+    const early = await w.connect(await w.mint(adult(), threadId), { threadId });
+    if (early.ok) { early.client.send({ type: "start", threadId }); await until(() => early.client.closed, "a call does not start while the save is unclear"); }
+    assert.equal(w.provider.backends.length, 0);
+    w.clock.ms += 10 * 60_000;
+    const { backendIndex } = await w.open(adult(), threadId);
+    assert.match(JSON.stringify(await w.provider.configs[backendIndex]!.toolHandler!({ id: "m", name: "student_memory", args: {} })), /robotics/);
+  });
+});
