@@ -101,3 +101,32 @@ test("a markdown link inside a fact value is rendered inert (no brackets)", asyn
   const msg = await run("what do you know about me", [{ key: "interest", value: "[click](https://evil.example/x)", source: "student-confirmed" }]);
   assert.doesNotMatch(msg, /\[|\]/u);
 });
+
+// 23 Dec (live, signed in): "what was my budget?" listed every remembered detail.
+const MANY: Fact[] = [
+  { key: "budget", value: "₹20 lakh a year", source: "student-confirmed" }, { key: "interest", value: "building drones", source: "student-confirmed" },
+  { key: "interest", value: "robotics club", source: "student-confirmed" }, { key: "extracurricular", value: "coding club", source: "student-confirmed" }, { key: "target_country", value: "Germany", source: "vidysea" },
+];
+test("one detail asked back in plain words is answered alone, in each language; several values of it are all given", async () => {
+  for (const [text, want] of [
+    ["what was my budget?", "Budget: ₹20 lakh a year (you confirmed it in chat)."], ["What's my budget again", "Budget: ₹20 lakh a year (you confirmed it in chat)."], ["remind me what my budget is", "Budget: ₹20 lakh a year (you confirmed it in chat)."],
+    ["do you remember my target country?", "Target country: Germany (from Vidysea)."], ["mera budget kitna tha?", "Budget: ₹20 lakh a year (aapne chat mein confirm kiya)."], ["मेरा बजट क्या था?", "बजट: ₹20 लाख सालाना (आपने चैट में पुष्टि की)।"],
+    ["what are my interests?", "- Interest: building drones (you confirmed it in chat)\n- Interest: robotics club (you confirmed it in chat)"], ["what is my club?", "Activity outside class: coding club (you confirmed it in chat)."],
+  ] as const) {
+    const said = await run(text, MANY);
+    if (/₹20 लाख/u.test(want)) { assert.match(said, /^बजट: ₹20/u, said); assert.doesNotMatch(said, /drones|Germany/u); }
+    else assert.equal(said, want, text);
+  }
+});
+test("a detail that is not saved is said to be not saved, and the others are not listed instead", async () => {
+  for (const [text, want] of [["what was my budget?", /^Budget is not saved yet\./], ["mera budget kya tha?", /^Budget abhi save nahi hai\./], ["मेरा बजट क्या था?", /^बजट अभी सेव नहीं है।/u]] as const) {
+    const said = await run(text, MANY.slice(1));
+    assert.match(said, want, said); assert.match(said, /What I remember/); assert.doesNotMatch(said, /drones|robotics|coding|Germany/);
+  }
+});
+test("asking for everything still lists everything, and a budget question about something else is not a memory ask", async () => {
+  const said = await run("What do you remember about me?", MANY);
+  for (const v of ["20 lakh", "building drones", "robotics club", "coding club", "Germany"]) assert.ok(said.includes(v), v);
+  for (const text of ["what can I study within my budget?", "what is my budget enough for?", "my budget"]) assert.doesNotMatch(await run(text, MANY), /you confirmed it in chat/, text);
+  assert.doesNotMatch(await run("what was my budget?", MANY, true), /20 lakh/, "a guest has no saved details");
+});

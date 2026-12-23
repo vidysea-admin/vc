@@ -27,6 +27,7 @@
  *    answer, extracted fact or escalation record is written; the thread keeps only a text-free marker. Such a turn has no idempotent replay
  *    (a retry is answered again). Ids-and-time-only rows (safety flags, usage counters, gap counts) are kept.
  *  - A23: 30 requests per minute per student (per-tenant override); crisis text is never limited. The limiter is per process (in memory).
+ *    The two reads the chat window repeats (chat list, saved details) are counted apart, with the same number.
  *  - p1-u8r M2: a crisis message is always answered with the helpline, but its WRITES are bounded: per student and thread, the first crisis
  *    turn in a 10-minute window is stored, flagged, escalated and counted; the rest of the window is answered and stores no text. A turn whose
  *    flag or escalation write failed gives its slot back. The window is per process (in memory), like the limiter.
@@ -106,6 +107,7 @@ import {
   LiveTableSchema,
   SourceSchema,
   canonicalPreferenceKey,
+  listedDetailGroup,
   factValueText,
   keptOutOfChat,
   quoteToKeep,
@@ -138,6 +140,7 @@ import {
   TURN_STAGES,
   crisisGuard,
   detectLanguageOffline,
+  keepAsk,
   lineFor,
   REMEMBER_LINES,
   resolveReplyLang,
@@ -147,6 +150,7 @@ import {
   readLinkedSiteFacts,
   stressSignal,
   runStudentTurn,
+  withoutSaveOffer,
   type OptionDataPort,
   type RankFactInput,
   type SpeakersFile,
@@ -258,12 +262,18 @@ export type FactExtractor = (turn: {
   response?: TurnResponse;
   /** 22 Dec: what the student already saved, so "correction: it is the coding club" changes that detail and does not add a second one. */
   known?: { key: string; value: string }[];
-}) => Promise<ReadonlyArray<{ key: string; value: string; quote?: string; sourceLang?: string; sensitive?: boolean }>>;
+}) => Promise<ReadonlyArray<{ key: string; value: string; quote?: string; sourceLang?: string; sensitive?: boolean; /** The saved interest, hobby, activity or skill this one corrects. */ replaces?: string }>>;
 /** What one turn's extraction left behind: the rows it touched, and whether the student gave a detail that belongs to their account, or a private one, which chat never keeps. */
 interface Heard { rows: ProfileFactDoc[]; account: boolean; private: boolean }
 const FACT_LANGS: readonly FactLang[] = ["en", "hi-Latn", "hi"];
-/** 22 Dec: how long the answer to "remember that ..." waits for the detail to be read. Later than this it is noted after the answer. */
-export const REMEMBER_WAIT_MS = 8_000;
+/**
+ * 22 Dec: how long the answer to "remember that ..." waits for the detail to be read. Later than this it is noted after the answer.
+ * 23 Dec: counted from the start of the turn (at least a quarter of it is left after a slow start), so the time the message took to be understood is not added to it: 5 s and
+ * then 8 s made a correction take 13 s.
+ */
+export const REMEMBER_WAIT_MS = 10_000;
+/** 23 Dec: how long a yes waits for its details to be written and read back. Later than this they are told as not saved yet. */
+export const SAVE_WAIT_MS = 5_000;
 
 /** Does an answer end by asking for something of its own? A question mark anywhere in its last paragraph, or a request for a yes: a yes typed next belongs to that. */
 const asksOfItsOwn = (message: string): boolean => {
@@ -485,7 +495,7 @@ export interface ChatApiDeps {
   nowMs?: () => number;
   /** T-057: one overall deadline (ms) for a non-crisis graph run; past it the turn is the retryable apology, never a 500 (default `VC_TURN_DEADLINE_MS` or TURN_DEADLINE_MS). Crisis turns have none. */
   turnDeadlineMs?: number;
-  /** Tests only: the wait of `REMEMBER_WAIT_MS`. */
+  /** Tests only: the wait of `REMEMBER_WAIT_MS` and of `SAVE_WAIT_MS`. */
   rememberWaitMs?: number;
   /** p1-u8r cycle 2: how long a crisis turn waits for an unconfirmed slot holder before it escalates itself (default CRISIS_QUIET_WAIT_MS). */
   quietWaitMs?: number;
@@ -1233,28 +1243,71 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   }
 
   /**
+   * 23 Dec: writes one yes and reads the row back. The answer may say "saved" only for the returned detail, whose value is the stored one. Undefined when it cannot be shown
+   * as saved: the write failed, its read-back holds something else, or it is slower than `until` (it still finishes, and is then seen in the profile). A detail that changed
+   * meanwhile and an erased student stay errors, as before.
+   */
+  async function saveAndReadBack(who: Who, now: Date, prompt: MemoryPrompt, until: number): Promise<MemoryPrompt | undefined> {
+    const left = until - Date.now();
+    if (left <= 0) return undefined;
+    const plain = (v: string) => v.normalize("NFKC").replace(/\s+/gu, " ").trim().toLowerCase();
+    const work = (async () => {
+      await decideProfileFact(who.db, { studentId: who.ctx.studentId, factId: prompt.factId, action: "confirm", value: prompt.value, candidateId: prompt.candidateId, expectedVersion: prompt.expectedVersion }, { now });
+      const [row] = await listProfileFacts(who.db, { studentId: who.ctx.studentId, factId: prompt.factId, limit: 1 });
+      return row?.status === "confirmed" && plain(row.value) === plain(prompt.value) ? { ...prompt, value: row.value } : undefined;
+    })();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<"late">((resolve) => { timer = setTimeout(() => resolve("late"), left); });
+    try {
+      const kept = await Promise.race([work, late]);
+      if (kept !== "late") {
+        if (!kept) logEvent("memory_save_not_read_back");
+        return kept;
+      }
+      logEvent("memory_save_late");
+      void work.catch((err) => logEvent("memory_save_failed", { error: err instanceof Error ? err.name : "error" })).catch(() => undefined);
+      return undefined;
+    } catch (err) {
+      if (err instanceof StudentFencedError || err instanceof ProfileFactNotFoundError || (err instanceof TypeError && err.message === "ProfileFactChanged")) throw err;
+      logEvent("memory_save_failed", { error: err instanceof Error ? err.name : "error" });
+      return undefined;
+    } finally { clearTimeout(timer); }
+  }
+  const saveUntil = (): number => Date.now() + (deps.rememberWaitMs ?? SAVE_WAIT_MS);
+  /** What is not saved yet, and the save question again: a yes right under it tries once more. */
+  const notYetText = (items: readonly MemoryPrompt[], lang: FactLang): string =>
+    [fill(lineFor(REMEMBER_LINES.notYet, lang), { list: bullets(items.map((p) => memoryLine(p, lang))) }), lineFor(REMEMBER_LINES.ask, lang)].join(NL2);
+
+  /**
    * A typed yes or no without a card reference, right under the save question. It decides the NEW details that answer showed, each bound to its own candidate and version.
    * A change of an already saved detail is never decided this way (contract Q19: a replacement needs its reference). After a yes to a list its exact old and new
    * values are asked; after that question a yes is pointed to its card, and a no keeps the old value.
    * An item that changed meanwhile is left alone; undefined when nothing could be decided or asked.
    */
   async function decideShown(who: Who, now: Date, choice: ShownChoice, action: "confirm" | "reject"): Promise<{ message: string; asked?: MemoryPrompt } | undefined> {
-    const done: MemoryPrompt[] = [];
+    const done: MemoryPrompt[] = [], notYet: MemoryPrompt[] = [], until = saveUntil();
     const change = choice.items.find((p) => p.currentValue !== undefined);
     for (const prompt of choice.items.filter((p) => p.currentValue === undefined)) {
       try {
-        await decideProfileFact(who.db, { studentId: who.ctx.studentId, factId: prompt.factId, action, value: prompt.value, candidateId: prompt.candidateId, expectedVersion: prompt.expectedVersion }, { now });
-        done.push(prompt);
+        if (action === "confirm") {
+          const kept = await saveAndReadBack(who, now, prompt, until);
+          if (kept) done.push(kept); else notYet.push(prompt);
+        } else {
+          await decideProfileFact(who.db, { studentId: who.ctx.studentId, factId: prompt.factId, action, value: prompt.value, candidateId: prompt.candidateId, expectedVersion: prompt.expectedVersion }, { now });
+          done.push(prompt);
+        }
       } catch (err) {
         if (!(err instanceof ProfileFactNotFoundError) && !(err instanceof TypeError && err.message === "ProfileFactChanged")) throw err;
       }
     }
-    if (done.length === 0 && !change) return undefined;
+    if (done.length === 0 && notYet.length === 0 && !change) return undefined;
     // A no to a list with a change in it: nothing was saved and the old value stays; the change's own card can still be dismissed.
     if (action === "reject" && choice.list) return { message: lineFor(REMEMBER_LINES.notSaved, choice.lang) };
     if (change && !choice.list) return action === "reject" ? { message: decidedText(change, action, choice.lang) } : { message: memoryQuestion(change, choice.lang, REMEMBER_LINES.useCard), asked: change };
     const saved = done.length === 0 ? [] : done.length === 1 ? [decidedText(done[0]!, action, choice.lang)]
       : [fill(lineFor(REMEMBER_LINES.savedList, choice.lang), { list: bullets(done.map((p) => memoryLine(p, choice.lang))) })];
+    // What did not get saved comes first; the change is asked after the next yes.
+    if (notYet.length > 0) return { message: [...saved, notYetText(notYet, choice.lang)].join(NL2) };
     return { message: [...saved, ...(change ? [memoryQuestion(change, choice.lang)] : [])].join(NL2), ...(change ? { asked: change } : {}) };
   }
   const decidedText = (p: MemoryPrompt, action: "confirm" | "reject", lang: FactLang): string => {
@@ -1332,13 +1385,17 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
    * The fence still protects the student: `proposeProfileFact` is a fenced writer, so an erasure that begins after the reply refuses the write.
    * `now` is the turn's own clock reading. The returned promise is never awaited (`void`) and always settles without a rejection.
    */
-  async function proposeFacts(db: Db, now: Date, listen: () => ReturnType<FactExtractor>, turn: Omit<Parameters<FactExtractor>[0], "text" | "response" | "known">, expectedRevision: string, redact: (text: string) => string): Promise<Heard> {
+  async function proposeFacts(db: Db, now: Date, listen: () => ReturnType<FactExtractor>, turn: Omit<Parameters<FactExtractor>[0], "text" | "response" | "known">, expectedRevision: string, redact: (text: string) => string, correcting: boolean): Promise<Heard> {
     const heard: Heard = { rows: [], account: false, private: false };
     const mayKeep = async () => (await getChatThread(db, { studentId: turn.studentId, threadId: turn.threadId }))?.textStored === true
       && (await memoryPolicy(turn.tenantId)).learningEnabled && expectedRevision === await readStudentMemoryRevision(db, turn.studentId);
     if (!await mayKeep()) return heard;
     const facts = await listen();
+    // 23 Dec: an interest, hobby, activity or skill is one of several, so another one goes beside the saved ones. It takes the place of the saved one the student corrected, or,
+    // when "correction: ..." names no old value, of the one saved last. The db ignores `additional` for a detail that has one value.
+    const listed = facts.filter((f) => listedDetailGroup(f.key) !== undefined).length;
     for (const f of facts.slice(0, MAX_PROPOSED_FACTS_PER_TURN)) {
+      const place = f.replaces !== undefined ? { replaces: f.replaces } : correcting && listed === 1 ? {} : { additional: true };
       // "budget_usd: 20000" is the student's budget in another currency; the amount keeps its currency when the key becomes plain "budget".
       const currency = /^(?:annual_|yearly_|study_)?budget_([a-z]{3})$/iu.exec(f.key)?.[1]?.toUpperCase();
       const foreign = currency !== undefined && currency !== "INR" && /^[\d,.\s]+$/u.test(f.value);
@@ -1355,7 +1412,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const quote = f.quote === undefined ? undefined : quoteToKeep(f.quote);
       const row = await proposeProfileFact(
         db,
-        { studentId: turn.studentId, expectedRevision, key: redact(key), value, ...(quote !== undefined ? { quote: redact(quote) } : {}), ...(f.sourceLang !== undefined ? { sourceLang: f.sourceLang } : {}), threadId: turn.threadId, turnId: turn.turnId },
+        { studentId: turn.studentId, expectedRevision, key: redact(key), value, ...place, ...(quote !== undefined ? { quote: redact(quote) } : {}), ...(f.sourceLang !== undefined ? { sourceLang: f.sourceLang } : {}), threadId: turn.threadId, turnId: turn.turnId },
         { now },
       );
       if (row) heard.rows = [...heard.rows.filter((r) => r.factId !== row.factId), row];
@@ -1447,7 +1504,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     // A23: a crisis message is never rate limited; the scan runs on the full text before the limiter is consulted.
     const crisis = level !== "none";
     if (!crisis) {
-      const limited = limitCheck(ctx);
+      const limited = limitCheck(ctx, "postChatTurn");
       if (limited) return limited;
     }
 
@@ -1703,10 +1760,16 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           // Review 3 Dec (T-SF-6): stress text sent with the card reference is answered by the graph (check-in and helpline), never by a bare re-ask.
           if (!action) { if (!stressSignal(text)) memoryReply = memoryQuestion(prompt, lang); }
           else {
-            try { await decideProfileFact(db, { studentId: ctx.studentId, factId: prompt.factId, action,
-              value: prompt.value, candidateId: prompt.candidateId, expectedVersion: prompt.expectedVersion }, { now }); }
-            catch (err) { await abandon(); throw err; }
-            memoryReply = decidedText(prompt, action, lang);
+            try {
+              if (action === "confirm") {
+                const kept = await saveAndReadBack(who, now, prompt, saveUntil());
+                memoryReply = kept ? decidedText(kept, action, lang) : notYetText([prompt], lang);
+              } else {
+                await decideProfileFact(db, { studentId: ctx.studentId, factId: prompt.factId, action,
+                  value: prompt.value, candidateId: prompt.candidateId, expectedVersion: prompt.expectedVersion }, { now });
+                memoryReply = decidedText(prompt, action, lang);
+              }
+            } catch (err) { await abandon(); throw err; }
           }
         } else {
           // 22 Dec: a typed yes or no right after the save question decides exactly what it listed. Elsewhere a bare yes gets the waiting question,
@@ -1785,12 +1848,21 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       // 22 Dec: a "remember that ..." turn. The detail is read while the answer is written; it is stored only after the answer is back and allowed.
       const factTurn = { tenantId: ctx.tenantId, studentId: ctx.studentId, threadId, turnId };
       const mayLearn = !crisis && deps.extractFacts !== undefined && persistText && leaseToken !== undefined && thread.textStored === true && policy.learningEnabled && memoryReply === undefined && !outcomeTurn;
+      const savedDetails = (memory?.facts ?? []).filter((f) => f.source === "student-confirmed" && isEligibleMemoryFact(f.key)).map((f) => ({ key: canonicalPreferenceKey(f.key) ?? f.key, value: f.value }));
+      // 23 Dec: an activity or interest shown in this chat that still waits for its yes can be corrected too.
+      const waitingDetails = async () => (await listProfileFacts(db, { studentId: ctx.studentId, limit: 20, pendingIn: threadId })).flatMap((f) => {
+        const p = listedDetailGroup(f.key) === undefined ? undefined : memoryPromptOf(who, threadId, f);
+        return p ? [{ key: canonicalPreferenceKey(p.key) ?? p.key, value: p.value }] : [];
+      });
       let hearing: ReturnType<FactExtractor> | undefined;
-      const listen = (response?: TurnResponse): ReturnType<FactExtractor> => {
-        const known = (memory?.facts ?? []).filter((f) => f.source === "student-confirmed" && isEligibleMemoryFact(f.key)).slice(0, 20).map((f) => ({ key: canonicalPreferenceKey(f.key) ?? f.key, value: f.value }));
-        return hearing ??= deps.extractFacts!({ ...factTurn, text, ...(response ? { response } : {}), ...(known.length > 0 ? { known } : {}) });
-      };
+      const listen = (response?: TurnResponse): ReturnType<FactExtractor> => hearing ??= (async () => {
+        const known = [...await waitingDetails().catch(() => []), ...savedDetails].slice(0, 20);
+        return deps.extractFacts!({ ...factTurn, text, ...(response ? { response } : {}), ...(known.length > 0 ? { known } : {}) });
+      })();
+      const keep = mayLearn && !stressSignal(text) ? keepAsk(text) : undefined;
       if (mayLearn && !stressSignal(text)) probe.onRemember = () => { listen().catch(() => undefined); };
+      // 23 Dec: "remember that ..." and "correction: ..." in plain words are read at once, beside the understanding of the message and not after it.
+      if (keep) probe.onRemember!();
       const meter: UsageMeter = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
       try {
         // Never change the shared tenant graph to encode a single request's authorisation.
@@ -1998,22 +2070,29 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       if (result.selectedTool === "rank_options" && persistText && thread.textStored && memory !== undefined) response = await withRanking(who, response, profileTurn);
 
       // 22 Dec (freeze list row 1): the student asked to keep a detail, so this same answer says what was noted and asks before saving it.
-      const rememberAsk = !matchHelpline && !accountStatus && !crisis && !stressSignal(text) && (response.state === "ok" || response.state === "no_sourced_answer") ? result.rememberAsk : undefined;
+      const mayNote = !matchHelpline && !accountStatus && !crisis && !stressSignal(text) && (response.state === "ok" || response.state === "no_sourced_answer");
+      let rememberAsk = mayNote ? result.rememberAsk : undefined;
       // Beside a live record the note waits until the record's own checks are done: they compare the answer, its receipt and its table word for word.
       const besideLive = liveRanking || liveRecord !== undefined;
+      // 23 Dec: a plain correction of a saved detail shows its old and new value in this answer even when the decide step did not call it one.
+      const correction = mayNote && !rememberAsk && !besideLive && (keep === "correct" || keep === "not_that") && savedDetails.length > 0;
       let liveNote: string | undefined;
-      if (rememberAsk) {
+      if (rememberAsk || correction) {
         let heard: Heard | "late" | "failed" | "off" = "off";
         if (mayLearn && policy.longTermEnabled && policy.maxFacts > 0) {
-          const work = proposeFacts(db, now, () => listen(), factTurn, revision, redact);
+          const work = proposeFacts(db, now, () => listen(), factTurn, revision, redact, keep === "correct");
           let timer: ReturnType<typeof setTimeout> | undefined;
-          const late = new Promise<"late">((resolve) => { timer = setTimeout(() => resolve("late"), Math.max(0, Math.min(deps.rememberWaitMs ?? REMEMBER_WAIT_MS, probe.remainingMs!()))); });
+          const limit = deps.rememberWaitMs ?? REMEMBER_WAIT_MS;
+          const late = new Promise<"late">((resolve) => { timer = setTimeout(() => resolve("late"), Math.max(0, Math.min(Math.max(limit - (Date.now() - deadlineStartedAt), limit / 4), probe.remainingMs!()))); });
           heard = await Promise.race([work, late]).catch((err) => { logProposeFailure(err); return "failed" as const; }).finally(() => clearTimeout(timer));
           if (heard === "late") void work.catch(logProposeFailure).catch(() => undefined);
         }
-        const asks = besideLive || asksOfItsOwn(response.message ?? "") || JSON.stringify(response.ui ?? []).includes('"component":"Chips"');
-        const note = rememberText(who, threadId, turnId, heard, result.replyLang ?? typedLang(text), rememberAsk === "also" || besideLive ? { message: response.message ?? "", asks } : undefined);
-        const message = rememberAsk === "reply" ? note || response.message : [response.message, note].filter(Boolean).join(NL2);
+        if (!rememberAsk && typeof heard !== "string" && heard.rows.some((f) => f.status === "confirmed" && f.pendingChange?.turnId === turnId)) rememberAsk = "also";
+        // The answer's own "I haven't saved anything yet" gives way to the note, which says what is waiting and what is saved.
+        const answer = withoutSaveOffer(response.message ?? "");
+        const asks = besideLive || asksOfItsOwn(answer) || JSON.stringify(response.ui ?? []).includes('"component":"Chips"');
+        const note = !rememberAsk ? "" : rememberText(who, threadId, turnId, heard, result.replyLang ?? typedLang(text), (rememberAsk === "also" && answer !== "") || besideLive ? { message: answer, asks } : undefined);
+        const message = note === "" ? response.message : rememberAsk === "reply" ? note : [answer, note].filter(Boolean).join(NL2);
         if (besideLive) liveNote = note.replace(/^- /gmu, "• "); // the widget's table takes no second "- " list below its rows
         else if (message !== undefined && message.length <= 8000) response = TurnResponseSchema.parse({ ...response, message });
       }
@@ -2071,9 +2150,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             ...(response.profileFactsUsed !== undefined ? { profileFactsUsed: response.profileFactsUsed.map((f) => ({ ...f, value: redact(f.value) })) } : {}),
           });
         }
-        if (!matchHelpline && !accountStatus && !liveRanking && !liveRecord && !switchCard && !activityCheck && !distressReply && mayLearn && !rememberAsk) {
+        if (!matchHelpline && !accountStatus && !liveRanking && !liveRecord && !switchCard && !activityCheck && !distressReply && mayLearn && !rememberAsk && !correction) {
           const answered = response;
-          startAfterReply = () => proposeFactsDetached(db, now, () => listen(answered), factTurn, revision, redact);
+          startAfterReply = () => proposeFactsDetached(db, now, () => listen(answered), factTurn, revision, redact, keep === "correct");
         }
       }
 
@@ -2221,9 +2300,12 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     }
   }
 
-  function limitCheck(ctx: StudentAuthContext): ApiResponse | undefined {
+  // 23 Dec: the chat window reads the chat list and the saved details beside each message. These two reads have the same number of their own, so they never spend the
+  // messages' limit; everything else (messages, a new chat, opening a chat, a memory decision) is counted together as before.
+  const OWN_LIMIT_READS: ReadonlySet<RouteId> = new Set<RouteId>(["listChatThreads", "getChatProfile"]);
+  function limitCheck(ctx: StudentAuthContext, route: RouteId): ApiResponse | undefined {
     const limit = resolveLimits(deps.limitsForTenant?.(ctx.tenantId)).requestsPerMinute;
-    const verdict = limiterFor(limit).check(`${ctx.tenantId}\u0000${ctx.studentId}`);
+    const verdict = limiterFor(limit).check(`${ctx.tenantId}\u0000${ctx.studentId}${OWN_LIMIT_READS.has(route) ? "\u0000reads" : ""}`);
     return verdict.allowed ? undefined : fail(429, "rate_limited", { "retry-after": String(verdict.retryAfterSec) });
   }
 
@@ -2275,7 +2357,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const who: Who = { ctx, db, now: nowDate(), signedStudent: !isPartnerKeyToken(token) };
     if (matched.id === "postChatTurn") return handleTurn(req, who, matched.params);
 
-    const limited = limitCheck(ctx);
+    const limited = limitCheck(ctx, matched.id);
     if (limited) return limited;
 
     if(matched.id!=="createChatThread"&&matched.id!=="getChatThread"){if(ctx.minor&&!ctx.guardianConsent)return fail(403,"consent_required");await assertStudentNotFenced(db,ctx.studentId);}
@@ -2392,7 +2474,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         const decision = FactDecisionRequestSchema.safeParse(body.value);
         if (!decision.success) return fail(400, "invalid_request");
         if (decision.data.threadId !== undefined && !await getChatThread(db, { studentId: ctx.studentId, threadId: decision.data.threadId })) return fail(409, "memory_changed");
-        await decideProfileFact(db, { studentId: ctx.studentId, factId: matched.params.factId!, action: decision.data.action, requireCandidateThread: true, ...(decision.data.threadId !== undefined ? { threadId: decision.data.threadId } : {}), ...(decision.data.value !== undefined ? { value: decision.data.value } : {}), ...(decision.data.candidateId !== undefined ? { candidateId: decision.data.candidateId } : {}), ...(decision.data.expectedVersion !== undefined ? { expectedVersion: decision.data.expectedVersion } : {}) }, { now: who.now });
+        const row = await decideProfileFact(db, { studentId: ctx.studentId, factId: matched.params.factId!, action: decision.data.action, requireCandidateThread: true, ...(decision.data.threadId !== undefined ? { threadId: decision.data.threadId } : {}), ...(decision.data.value !== undefined ? { value: decision.data.value } : {}), ...(decision.data.candidateId !== undefined ? { candidateId: decision.data.candidateId } : {}), ...(decision.data.expectedVersion !== undefined ? { expectedVersion: decision.data.expectedVersion } : {}) }, { now: who.now });
+        // 23 Dec: "Memory updated." stands on the row as it reads back, not on the write's own word.
+        if ((decision.data.action === "confirm" || decision.data.action === "correct") && (row?.status !== "confirmed" || row.pendingChange !== undefined)) { logEvent("memory_save_not_read_back"); return fail(409, "memory_changed"); }
         return respond(200, await profileView(who));
       }
     }

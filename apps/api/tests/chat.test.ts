@@ -539,6 +539,43 @@ test("A23: a tenant override of requestsPerMinute applies to that tenant only", 
   }
 });
 
+// 23 Dec (live, signed in): the chat window reads the chat list and the saved details beside every message. They spent the limit of the messages, so nine quick ones were
+// refused as "Lots of questions at once".
+test("A23: the reads of the chat list and of the saved details have a limit of their own; messages keep theirs, and neither spends the other's", async () => {
+  const w = chatWorld();
+  try {
+    const token = await studentToken(adult());
+    const threadId = await newThread(w, token); // request 1 of the 30 a message counts in
+    const read = (i: number) => call(w, "GET", i % 2 ? threadsPath("stu-1") : "/v1/students/stu-1/chat/profile", { token });
+    const say = (i: number) => call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: "Show my shortlist", clientTurnId: `lim-${i}` } });
+    for (let i = 1; i <= 30; i++) assert.equal((await read(i)).status, 200, `read ${i}`);
+    for (const i of [31, 32]) {
+      const over = await read(i);
+      assert.equal(over.status, 429, `read ${i}`);
+      assert.ok(Number(over.headers["retry-after"]) >= 1);
+    }
+    for (let i = 2; i <= 30; i++) assert.equal((await say(i)).status, 200, `message ${i}`);
+    assert.equal((await say(31)).status, 429, "the messages of a minute are no more than before");
+    assert.equal((await call(w, "GET", `${threadsPath("stu-1")}/${threadId}`, { token })).status, 429, "opening a chat still counts with the messages");
+    w.clock.ms += 61_000;
+    assert.equal((await say(32)).status, 200);
+    assert.equal((await read(1)).status, 200);
+  } finally {
+    w.cleanup();
+  }
+});
+
+test("A23: a tenant's own number holds for its reads too, and another student's reads are apart", async () => {
+  const w = chatWorld({ deps: { limitsForTenant: (t) => (t === "tenant-b" ? { requestsPerMinute: 2 } : undefined) } });
+  try {
+    const [one, two] = [await studentToken(adult("stu-1", "tenant-b")), await studentToken(adult("stu-2", "tenant-b"))];
+    for (const want of [200, 200, 429]) assert.equal((await call(w, "GET", threadsPath("stu-1"), { token: one })).status, want);
+    assert.equal((await call(w, "GET", threadsPath("stu-2"), { token: two })).status, 200);
+  } finally {
+    w.cleanup();
+  }
+});
+
 test("A23: a crisis message is never rate limited, even from a student already over the limit", async () => {
   const w = chatWorld();
   try {

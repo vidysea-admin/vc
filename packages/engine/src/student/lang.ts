@@ -1699,11 +1699,13 @@ export const REMEMBER_LINES = Object.freeze({
   account: lines("Your name, class, marks, school and contact details belong in your account on this site, so I do not save them from the chat.", "आपका नाम, कक्षा, अंक, स्कूल और संपर्क की जानकारी इस साइट के आपके अकाउंट में रहती है, इसलिए वह चैट से सेव नहीं होती।", "Aapka naam, class, marks, school aur contact details is site ke aapke account mein rehte hain, isliye woh chat se save nahi hote."),
   private: lines("I do not save health, religion, caste, family income or similar private details.", "सेहत, धर्म, जाति, परिवार की आय या ऐसी निजी जानकारी यहाँ सेव नहीं की जाती।", "Sehat, dharm, jaati, family income ya aisi private details yahan save nahi ki jaati."),
   nothing: lines("I could not find a detail to save in that message.", "उस संदेश में सेव करने लायक कोई जानकारी नहीं मिली।", "Us message mein save karne layak koi detail nahi mili."),
-  late: lines("I am still noting that down. If a Save card does not appear here in a few seconds, please send it once more.", "यह अभी नोट हो रहा है। कुछ सेकंड में यहाँ Save कार्ड न दिखे, तो कृपया एक बार फिर भेजिए।", "Yeh abhi note ho raha hai. Kuch second mein yahan Save card na dikhe, to please ek baar phir bhejiye."),
+  late: lines("I am still noting that down. It is not saved yet. If a Save card does not appear here in a few seconds, please send it once more.", "यह अभी नोट हो रहा है। यह अभी सेव नहीं हुआ है। कुछ सेकंड में यहाँ Save कार्ड न दिखे, तो कृपया एक बार फिर भेजिए।", "Yeh abhi note ho raha hai. Yeh abhi save nahi hua hai. Kuch second mein yahan Save card na dikhe, to please ek baar phir bhejiye."),
   failed: lines("I could not note that detail just now, so it is not saved. Please send it once more.", "वह जानकारी अभी नोट नहीं हो पाई, इसलिए सेव नहीं है। कृपया एक बार फिर भेजिए।", "Woh detail abhi note nahi ho payi, isliye save nahi hai. Please ek baar phir bhejiye."),
   off: lines("Saving details is off for this chat, so I cannot keep that.", "इस चैट में जानकारी सेव करना बंद है, इसलिए यह रखी नहीं जा सकती।", "Is chat mein details save karna band hai, isliye yeh rakhi nahi ja sakti."),
   saved: lines("Saved. {label}: {value}.", "सेव हो गया। {label}: {value}।", "Save ho gaya. {label}: {value}."),
   savedList: lines("Saved:\n{list}", "सेव हो गया:\n{list}", "Save ho gaya:\n{list}"),
+  /** 23 Dec: the student said yes and the detail could not be read back as saved (the write failed or is slow). The save question follows it, so another yes tries again. */
+  notYet: lines("This is not saved yet:\n{list}\nThe save did not go through just now. Please say yes again in a moment.", "यह अभी सेव नहीं हुआ है:\n{list}\nइस बार सेव पूरा नहीं हो पाया। थोड़ी देर में फिर से हाँ लिखिए।", "Yeh abhi save nahi hua hai:\n{list}\nIs baar save poora nahi ho paya. Thodi der mein phir se haan likhiye."),
   notSaved: lines("Okay, I have not saved that.", "ठीक है, इसे सेव नहीं किया गया।", "Theek hai, ise save nahi kiya gaya."),
   keptOld: lines("Kept {old}. {label} has not changed.", "{old} ही रखा गया है। {label} नहीं बदला।", "{old} hi rakha gaya hai. {label} nahi badla."),
   nothingLeft: lines("Nothing from that list is waiting to be saved. You can see or change saved details under \"What I remember\".", "उस सूची में से कुछ भी सेव होने के लिए बाकी नहीं है। सेव की हुई जानकारी \"What I remember\" में देखी या बदली जा सकती है।", "Us list mein se kuch bhi save hone ke liye baaki nahi hai. Save ki hui details \"What I remember\" mein dekhi ya badli ja sakti hain."),
@@ -1712,6 +1714,12 @@ export const REMEMBER_LINES = Object.freeze({
   askNew: lines("Should I remember {label} as \"{value}\"? Please confirm or say no.", "क्या मैं \"{label}\" के लिए \"{value}\" याद रखूँ? हाँ या नहीं लिखिए।", "Kya main \"{label}\" ke liye \"{value}\" yaad rakhoon? Haan ya nahi likhiye."),
   askChange: lines("Should I change {label} from \"{old}\" to \"{value}\"? Please confirm or say no.", "क्या मैं \"{label}\" को \"{old}\" से बदलकर \"{value}\" कर दूँ? हाँ या नहीं लिखिए।", "Kya main \"{label}\" ko \"{old}\" se badalkar \"{value}\" kar doon? Haan ya nahi likhiye."),
 });
+/** 23 Dec: "what was my budget?" when it is not among the saved details. */
+export const DETAIL_NOT_SAVED: ByLang = lines(
+  "{label} is not saved yet. Tell me now and I will ask before saving it. If it still waits for your OK, it is under \"What I remember\".",
+  "{label} अभी सेव नहीं है। अभी बताइए, सेव करने से पहले आपसे पूछा जाएगा। अगर वह आपकी मंज़ूरी के इंतज़ार में है, तो \"What I remember\" में देखिए।",
+  "{label} abhi save nahi hai. Abhi bataiye, save karne se pehle aapse poocha jayega. Agar woh aapke OK ke intezaar mein hai, to \"What I remember\" mein dekhiye.");
+export const THAT_DETAIL: ByLang = lines("That detail", "वह जानकारी", "Woh detail");
 /** The line in the reply language; an unknown language reads English. */
 export function lineFor(table: ByLang, lang: string): string {
   return lang === "hi" || lang === "hi-Latn" ? table[lang] : table.en;

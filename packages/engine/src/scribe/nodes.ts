@@ -7,7 +7,7 @@
 import type { Db } from "mongodb";
 import { isDeepStrictEqual } from "node:util";
 import { ZodError, type z } from "zod";
-import { FactSchema, FactSourceSchema, isScriptLike, type CitationMatch, type ConcernRecord, type Fact } from "@vc/schemas";
+import { FactSchema, FactSourceSchema, isScriptLike, listedDetailGroup, sameListedDetail, type CitationMatch, type ConcernRecord, type Fact } from "@vc/schemas";
 import {
   ConsentRequiredError,
   FactConflictError,
@@ -1180,7 +1180,8 @@ async function generateWithRetry<T>(
 }
 
 /** `known` (chat turns only, see KnownFactsSchema): what the student already saved. A scribe session never passes it. */
-export async function extractFacts(rawInput: unknown, deps: Omit<ScribeDeps, "db">, known: unknown = []): Promise<ExtractOutput> {
+/** `replaces` (a student turn only): filled with the saved value each kept fact says it corrects, by fact. It also lets one turn carry several interests or skills. */
+export async function extractFacts(rawInput: unknown, deps: Omit<ScribeDeps, "db">, known: unknown = [], replaces?: Map<string, unknown>): Promise<ExtractOutput> {
   const input = ExtractInputSchema.parse(rawInput);
   const knownFacts = KnownFactsSchema.parse(known);
   const skillPrompt = loadSkill(deps.skillsDir, "fact-extraction");
@@ -1207,14 +1208,16 @@ export async function extractFacts(rawInput: unknown, deps: Omit<ScribeDeps, "db
     }
     // One fact per key per session: a second fact for the same key would make the write
     // supersede the first inside one session. Keep the higher-confidence one.
-    const prior = keptByKey.get(verdict.fact.key);
+    const slot = replaces && listedDetailGroup(verdict.fact.key) ? studentFactSlot(verdict.fact) : verdict.fact.key;
+    replaces?.set(studentFactSlot(verdict.fact), (raw as { replaces?: unknown }).replaces);
+    const prior = keptByKey.get(slot);
     if (prior) {
       const [keep, drop] = verdict.fact.confidence > prior.confidence ? [verdict.fact, prior] : [prior, verdict.fact];
-      keptByKey.set(keep.key, keep);
+      keptByKey.set(slot, keep);
       dropped.push({ key: drop.key, reason: "duplicate key in this session; the higher-confidence fact was kept" });
       continue;
     }
-    keptByKey.set(verdict.fact.key, verdict.fact);
+    keptByKey.set(slot, verdict.fact);
   }
   // ISS-t-039-1 (B18, owner answer 2026-11-27 "cross confirm"): a volunteered fact on a do-not-ask item is
   // kept (D-020: never dropped) but always goes to the counsellor to cross-confirm. Deterministic (B6).
@@ -1249,6 +1252,8 @@ export interface StudentTurnFact {
   sourceLang?: string;
   /** The model called this a private detail (sensitivity "high": health, faith, caste, family, income, address, ids). Absent otherwise. */
   sensitive?: true;
+  /** 23 Dec: the saved interest, hobby, activity or skill (its exact value in `known`) this one corrects. Absent for one more of them. */
+  replaces?: string;
 }
 
 export interface StudentTurnFactResult {
@@ -1310,6 +1315,47 @@ function studentFactValue(value: unknown): string | undefined {
   return undefined;
 }
 
+const studentFactSlot = (f: Fact): string => `${f.key}\u0000${String(studentFactValue(f.value) ?? "").toLowerCase()}`;
+
+const ARTICLE = String.raw`(?:(?:the|a|an|my|our)\s+)?`;
+const CORRECTION_LEAD = String.raw`^\s*(?:(?:correction|sorry|oops|wait|no|actually|please|nahi|galat)\b[\s:,.-]*){0,3}`;
+const CORRECTION_TAIL = String.raw`[\s,.!]*(?:please\b)?(?:\s*(?:update|correct|change|save|fix|note)(?:\s+(?:it|that|this))?(?:\s+please)?)?[\s.!]*$`;
+/** The one saved list value the message itself calls wrong or over ("not the coding club", "instead of chess", "coding club nahi"). "Not only the coding club" denies nothing. */
+function deniedKnown(text: string, known: readonly { key: string; value: string }[]): string | undefined {
+  const found = known.filter((k) => {
+    if (!listedDetailGroup(k.key)) return false;
+    const old = k.value.trim().replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace(/\s+/gu, String.raw`\s+`);
+    return new RegExp(String.raw`(?<![\p{L}\p{N}])(?:(?:not|instead\s+of|rather\s+than|no\s+longer|left|quit)\s+(?:in\s+|into\s+|doing\s+)?${ARTICLE}${old}(?![\p{L}\p{N}])|${old}\s+(?:nahi|nahin|nhi|नहीं|नही)(?![\p{L}\p{N}]))`, "iu").test(text);
+  });
+  return found.length === 1 ? found[0]!.value : undefined;
+}
+/**
+ * 23 Dec: a plain correction names the saved value and the new one ("it was the robotics club, not the coding club", "coding club nahi, robotics club"). It is read here,
+ * without a model call, only when the whole message is that one sentence, the old value is exactly one saved interest, hobby, activity or skill, and the new one ends in the
+ * same word (club, team, society). Every other message is the model's to read. The fact still passes every check below.
+ */
+function plainCorrection(text: string, known: readonly { key: string; value: string }[]): { key: string; value: string; replaces: string } | undefined {
+  if (text.length > 160 || /\?/u.test(text)) return undefined;
+  const found: { key: string; value: string; replaces: string }[] = [];
+  for (const k of known) {
+    if (!listedDetailGroup(k.key)) continue;
+    const words = k.value.trim().split(/\s+/u);
+    if (words.length < 2 || words.some((w) => !/^[A-Za-z][A-Za-z'&-]*$/u.test(w))) continue;
+    const old = ARTICLE + words.join(String.raw`\s+`), next = ARTICLE + String.raw`((?:[A-Za-z][A-Za-z'&-]*\s+){1,4}${words.at(-1)!})`;
+    const is = String.raw`(?:it\s+(?:was|is)|it['’]s|i\s+(?:meant|mean|joined))\s+`, hai = String.raw`(?:\s+(?:hai|tha|thi|hoon))?`, no = String.raw`(?:nahi|nahin|nhi)`;
+    const forms = [
+      String.raw`(?:${is})?${next}[\s,;-]+(?:and\s+)?not\s+${old}`,
+      String.raw`(?:${is})?not\s+${old}[\s,;-]+(?:but\s+)?(?:${is})?${next}`,
+      String.raw`(?:change|replace|update|correct)\s+${old}\s+(?:to|with|by)\s+${next}`,
+      String.raw`${old}\s+${no}${hai}[\s,;-]+(?:balki\s+|wo\s+|woh\s+)?${next}${hai}`,
+      String.raw`${next}\s+(?:hai|tha|thi)[\s,;-]+${old}\s+${no}${hai}`,
+    ];
+    const value = forms.map((f) => new RegExp(CORRECTION_LEAD + f + CORRECTION_TAIL, "iu").exec(text)?.[1]).find((v) => v !== undefined)?.replace(/\s+/gu, " ");
+    if (value !== undefined && !/\b(?:not|nahi|nahin|and|or)\b/iu.test(value) && !sameListedDetail(value, k.value)) found.push({ key: k.key, value, replaces: k.value });
+  }
+  return found.length === 1 ? found[0] : undefined;
+}
+
 /**
  * Reads one student turn in its ORIGINAL language and returns English KG facts (D-104: no translate-the-message step). Reuses the scribe's
  * `extractFacts` and its citation guard with a single student turn whose `translatedText` is "" (safe: the guard matches `text` only).
@@ -1328,16 +1374,20 @@ export async function extractStudentTurnFacts(
   // 3 Dec (Vidysea T-SI-8): a stress or low-mood turn is not profile material either; the save card offered "wellbeing stress: very stressed".
   if (stressSignal(text)) return { facts: [], dropped: [] };
   const lang = input.lang !== undefined && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(input.lang) ? input.lang : scriptLang(text);
+  const turn = { turnId: input.turnId, speaker: "student" as const, lang, text, translatedText: "", ts: input.now.getTime() };
+  const known = input.known ?? [];
+  const replaces = new Map<string, unknown>();
   let extracted: ExtractOutput;
   try {
-    extracted = await extractFacts(
-      {
-        turns: [{ turnId: input.turnId, speaker: "student", lang, text, translatedText: "", ts: input.now.getTime() }],
-        sessionEndedAt: input.now.toISOString(),
-      },
-      deps,
-      input.known,
-    );
+    const plain = plainCorrection(text, known);
+    const verdict = plain === undefined ? undefined : verifyCandidateFact({ key: plain.key, value: plain.value, source: { type: "transcript", quote: text.trim(), turnId: input.turnId },
+      confidence: 1, purposeTags: [], sensitivity: "low" }, new Map([[input.turnId, turn]]), input.now.toISOString());
+    if (plain !== undefined && verdict !== undefined && "fact" in verdict) {
+      replaces.set(studentFactSlot(verdict.fact), plain.replaces);
+      extracted = { facts: [verdict.fact], dropped: [] };
+    } else {
+      extracted = await extractFacts({ turns: [turn], sessionEndedAt: input.now.toISOString() }, deps, input.known, replaces);
+    }
   } catch (err) {
     const name = (err as { name?: unknown } | null)?.name;
     throw new StudentFactExtractionError(typeof name === "string" && /^[A-Za-z0-9_]{1,64}$/.test(name) ? name : "Error");
@@ -1376,7 +1426,15 @@ export async function extractStudentTurnFacts(
       drop("the value is not in English (the knowledge graph is English)");
       continue;
     }
-    facts.push({ key: f.key, value, quote: quote.trim(), ...(lang === "und" ? {} : { sourceLang: lang }), ...(f.sensitivity === "high" ? { sensitive: true as const } : {}) });
+    // Only a saved detail of a list can be named here: the model's words are never trusted beyond the values it was given.
+    const said = replaces.get(studentFactSlot(f));
+    const old = typeof said !== "string" || !listedDetailGroup(f.key) ? undefined : known.find((k) => listedDetailGroup(k.key) !== undefined && sameListedDetail(k.value, said))?.value;
+    facts.push({ key: f.key, value, quote: quote.trim(), ...(lang === "und" ? {} : { sourceLang: lang }), ...(f.sensitivity === "high" ? { sensitive: true as const } : {}), ...(old === undefined ? {} : { replaces: old }) });
+  }
+  const listed = facts.filter((f) => listedDetailGroup(f.key) !== undefined);
+  if (listed.length === 1 && listed[0]!.replaces === undefined) {
+    const old = deniedKnown(text, known);
+    if (old !== undefined && !sameListedDetail(old, listed[0]!.value)) listed[0]!.replaces = old;
   }
   return { facts, dropped, ...(extracted.failedReason !== undefined ? { failedReason: extracted.failedReason } : {}) };
 }

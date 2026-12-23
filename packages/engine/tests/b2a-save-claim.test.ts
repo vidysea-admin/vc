@@ -2,7 +2,7 @@
 // replaced by an honest line that offers the save (the confirm flow).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { withoutUnbackedSaveClaims } from "../src/student/graph.js";
+import { keepAsk, withoutSaveOffer, withoutUnbackedSaveClaims } from "../src/student/graph.js";
 
 const CLAIM = /\b(?:I(?:'ve| have)\s+(?:updated|saved|noted|remembered)|has been (?:updated|saved))\b/iu;
 
@@ -116,4 +116,31 @@ test("S-29 r4: own-item claims with 'of <words>', everything-subjects and short 
     const out = withoutUnbackedSaveClaims(`${claim} ${KEEP}`, FIX);
     assert.ok(!out.includes(claim) && out.includes(KEEP) && /haven't saved/u.test(out), `${claim} -> ${out}`);
   }
+});
+
+// 23 Dec (live, signed in): "saved" / "noted" was also said after an ordinary statement about oneself, with nothing written.
+test("23 Dec: after a plain statement about oneself the reply never says it saved or noted it; the rest of the answer stays", () => {
+  for (const [typed, claim] of [
+    ["I joined the coding club", "Great, I've noted that you joined the coding club."], ["I joined the coding club", "Noted!"], ["My budget is 20 lakh", "I have saved your budget."],
+    ["I like robotics", "Sure, I'll remember that."], ["Maine coding club join kiya", "Maine note kar liya hai."], ["मैंने कोडिंग क्लब जॉइन किया", "मैंने यह नोट कर लिया है।"], ["ok, I want Canada", "Got it, saved to your profile."],
+  ] as const) {
+    assert.equal(withoutUnbackedSaveClaims(`${claim} ${KEEP}`, typed), KEEP, claim);
+    const only = withoutUnbackedSaveClaims(claim, typed);
+    assert.match(only, /haven't saved|Maine abhi kuch|सेव या बदला नहीं/u, only);
+  }
+  for (const [typed, reply] of [
+    ["I joined the coding club", "Got it. The coding club meets on Fridays."], ["I like robotics", "I remember your goal is engineering, so robotics fits."],
+    ["I like robotics", "I had already saved your interest in robotics earlier."], ["I want Canada", "You saved Canada as your target country."], ["I want Canada", "Your visa status has been updated by the embassy."],
+    ["Mujhe Canada jana hai", "Aapne Canada pehle hi save kar liya hai."], ["What are the fees?", "I have updated your preference."], ["I am in class 11", "I saved you time by listing the steps."],
+  ] as const) assert.equal(withoutUnbackedSaveClaims(reply, typed), reply, reply);
+});
+
+test("23 Dec: a plain ask to keep or correct a detail is seen in the words; a question or an ordinary request is not one", () => {
+  for (const [typed, ask] of [
+    ["correction: it was the robotics club, not the coding club", "not_that"], ["coding club nahi, robotics club", "not_that"], ["Not the coding club, it was robotics", "not_that"], ["कोडिंग क्लब नहीं, रोबोटिक्स क्लब", "not_that"],
+    ["correction: it is Japan", "correct"], ["please update that to Japan", "correct"], ["yeh galat hai, robotics club hai", "correct"], ["यह गलत है, रोबोटिक्स क्लब है", "correct"],
+    ["remember that I like chess", "remember"], ["yaad rakhna main chess khelta hoon", "remember"], ["update that, I also like chess", "remember"], ["can you remember that I like chess?", "remember"],
+    ["I like chess", undefined], ["show me colleges in Canada", undefined], ["is it the coding club, not the robotics club?", undefined], ["Actually, show me Germany instead", undefined],
+  ] as const) assert.equal(keepAsk(typed), ask, typed);
+  assert.equal(withoutSaveOffer(withoutUnbackedSaveClaims(`Saved. ${KEEP}`, FIX)), KEEP);
 });

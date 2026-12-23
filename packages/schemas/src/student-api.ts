@@ -76,6 +76,24 @@ export function canonicalPreferenceKey(raw: string): string | null {
   return aliases[key] ?? (["target_country", "budget", "interest", "career_goal"].includes(key) ? key : raw.trim());
 }
 
+// 23 Dec 2026: a student has several interests, hobbies, activities and skills, so another one is added beside the saved ones; a budget, a goal, a year or a favourite
+// has one value, so a new one changes it. "interest" and "skill" are apart: liking chess and being good at chess are two details.
+const LISTED_DETAILS: readonly (readonly ["interest" | "skill", RegExp])[] = [
+  ["interest", /^(?:interests?|hobb(?:y|ies)|(?:extra|co)_?curriculars?(?:_activit(?:y|ies))?|(?:school_|after_school_)?(?:activit(?:y|ies)|clubs?|sports?))$/],
+  ["skill", /^(?:skills?|strengths?|talents?|achievements?)$/],
+];
+/** Which list a detail of this key belongs to, or undefined when the student has one value of it. */
+export function listedDetailGroup(key: string): "interest" | "skill" | undefined {
+  const name = (canonicalPreferenceKey(key) ?? "").replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase().replace(/[\s.\-]+/g, "_");
+  return LISTED_DETAILS.find(([, re]) => re.test(name))?.[0];
+}
+/** Are these two values of such a list the same detail? Letter case, spacing, end marks and "my", "the" or "school" before the name do not make another one. */
+export function sameListedDetail(a: string, b: string): boolean {
+  const plain = (v: string) => v.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}+#]+/gu, " ").trim();
+  const bare = (v: string) => plain(v).replace(/^(?:(?:my|our|the|a|an|school s|school)\s+)+(?=\S)/u, "");
+  return plain(a) !== "" && (plain(a) === plain(b) || bare(a) === bare(b));
+}
+
 // 22 Dec 2026: the extractor chooses the key, so the key alone proves nothing. A detail is kept from a chat message only when a word of its key says it is a wish, a
 // plan, an interest or a budget (the word sets below); a key nobody listed is not kept. Its value is then read too, whatever the key says: "stream: Class 12 PCM" is a class.
 const wordSet = (...lines: string[]): ReadonlySet<string> => new Set(lines.join(" ").split(" "));

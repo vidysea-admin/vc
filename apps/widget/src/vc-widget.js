@@ -3955,14 +3955,25 @@
       foldAskIfCramped();
       keepLogEnd();
       if (onHead && askHead && askHead.focus) { var nowFocus = host.shadowRoot && host.shadowRoot.activeElement; if (!nowFocus || nowFocus === hadFocus) askHead.focus(); }
+      listStale = false;
       return true;
     }
     // 14 Dec (live, Vidysea dev): the memory box grows above the conversation after the reply has landed. The conversation gets shorter but
     // keeps its scroll position, so the newest reply slid out of view under the save card. A conversation that was at its newest line stays there.
     function foldAskIfCramped() { if (askHeadNow && askBodyNow && !askTouched && askOpen && !panel.hidden && log.clientHeight && log.clientHeight < 160) { askOpen = false; askHeadNow.setAttribute('aria-expanded','false'); askBodyNow.hidden = true; } }
     function keepLogEnd() { if (logAtBottom && !panel.hidden) log.scrollTop = log.scrollHeight; }
+    // 23 Dec (live: nine quick messages gave "Lots of questions at once"): the saved details are read after a message only when they can have changed or when something
+    // on screen rests on them: the answer speaks of saving, a save card or the list is open, a page action or a shown account record needs them, or no good read is
+    // here yet, or the account check of this very answer failed. Who owns the chat is checked by the chat list before and after every message as before.
+    // listStale: a message went by without a read; opening the list reads.
+    var listStale = false, SAVE_SAID = /\bsaved?\b|yaad rakh|याद रख|सेव|\bremember\b|^I couldn't verify/i;
+    function detailsMayDiffer(r, reply, action) {
+      var b = r.ok && r.body;
+      return !b || (b.state !== 'ok' && b.state !== 'no_sourced_answer') || accountLines === undefined || memOpen || !!askHeadNow || !!pendingChoice || !!recentEvidence || !!action ||
+        own(b,'ui') || own(b,'activityCheck') || own(b,'liveRecord') || !reply || SAVE_SAID.test(String(reply.message || ''));
+    }
     // t057 run8 C6: the server publishes a proposed fact some seconds AFTER the reply (detached extraction), so the refresh right after the turn misses it.
-    var profilePollTimers = [], profilePollMs = (env && Array.isArray(env.profilePollMs)) ? env.profilePollMs : [6000, 20000]; // 19 Dec: two follow-up reads, not four (the API allows 30 requests a minute)
+    var profilePollTimers = [], profilePollMs = (env && Array.isArray(env.profilePollMs)) ? env.profilePollMs : [8000]; // 19 Dec: two follow-up reads, not four; 23 Dec: one (the API allows 30 reads a minute)
     function pollProfileAfterTurn() {
       var thread = selectedThread;
       profilePollTimers.splice(0).forEach(clearTimeout);
@@ -4648,7 +4659,9 @@
         ? recentEvidence.openReport : null;
       var turnBusy = r.status === 429;
       if (turnBusy) coolUntil = Math.max(coolUntil, profileNow() + Math.min(retryCapMs, r.retryAfterMs || 3000)); // no read of ours while the API says wait
-      var profileOK = turnBusy ? false : await refreshProfile();
+      var needDetails = detailsMayDiffer(r, signedReply, request);
+      if (!needDetails) listStale = true;
+      var profileOK = turnBusy ? false : !needDetails || await refreshProfile();
       if (checkingPortal && !profileOK && !turnBusy && !(busyList && !consentNeeded)) { // a busy (429) profile read is not a failed login: the answer already shown stays
         revokePortal();
         if (!destroyed) {
@@ -5073,7 +5086,7 @@
     listen(threadSelect, 'change', function () { selectThread(threadSelect.value); });
     listen(newChat, 'click', function () { newThread(); });
     if (chatsBtn) listen(chatsBtn, 'click', function () { setSheets(!chatsOpen, false); });
-    if (memBtn) listen(memBtn, 'click', function () { setSheets(false, !memOpen); });
+    if (memBtn) listen(memBtn, 'click', function () { setSheets(false, !memOpen); if (memOpen && listStale && !busy) refreshProfile(); });
     // 29 Nov review pass: the page's own bottom bar (a cookie banner) and the launcher must not cover each other. When a visible fixed or
     // sticky page element sits under the launcher's corner and touches the viewport bottom, the launcher and panel rise above it; when it
     // goes (the banner is accepted), they drop back. Only geometry is read; nothing on the page is changed.

@@ -400,3 +400,15 @@ test("the student's words are kept beside a detail only when they hold nothing t
   for (const quote of ["main OBC hoon, police banna hai", "I have polio and want to be an athlete", "my father works in Germany", "मुझे दमा है, डॉक्टर बनना है", "I am in class 12 and love maths", "I got 95% and want to be an engineer", "I am 16, I want Germany", "papa ki kamai kam hai, 10 lakh budget"]) assert.equal(quoteToKeep(quote), undefined, quote);
   for (const quote of ["I want to study in Germany", "मैं जर्मनी में एमबीए करना चाहता हूँ", "class 12 ke baad Canada jana hai", "I want to treat asthma patients", "20 lakh"]) assert.equal(quoteToKeep(quote), quote);
 });
+test("interests, hobbies, activities and skills are lists; a budget, a goal and a favourite are one value", async () => {
+  const { listedDetailGroup, sameListedDetail } = await import("../src/student-api.js");
+  for (const key of ["interest", "interests", "careerInterest", "hobby", "hobbies", "extracurricular", "extracurriculars", "extracurricular_activity", "co-curricular", "activity", "school club", "clubs", "sport"])
+    assert.equal(listedDetailGroup(key), "interest", key);
+  for (const key of ["skill", "skills", "strength", "strengths", "achievement", "talent"]) assert.equal(listedDetailGroup(key), "skill", key);
+  for (const key of ["budget", "career_goal", "target_country", "target_year", "intake", "class", "target_score", "favourite_hobby", "favourite subject", "robotics_hours_per_week", "learning_style", ""])
+    assert.equal(listedDetailGroup(key), undefined, key);
+  for (const [a, b] of [["robotics club", "Robotics  Club"], ["school robotics club", "the robotics club"], ["our school's drama club", "drama club"], ["chess.", "chess"]] as const)
+    assert.equal(sameListedDetail(a, b), true, `${a} | ${b}`);
+  for (const [a, b] of [["robotics club", "coding club"], ["robotics", "robotics club"], ["school", "the"], ["building drones", "flying drones"]] as const)
+    assert.equal(sameListedDetail(a, b), false, `${a} | ${b}`);
+});

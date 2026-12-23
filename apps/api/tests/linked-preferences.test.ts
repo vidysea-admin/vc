@@ -31,11 +31,11 @@ async function fixture() {
   } });
   const v = await studentToken(adult(vid, vt)), p = await studentToken(adult(pl, pt));
   const vThread = await newThread(w, v, vid), pThread = await newThread(w, p, pl);
-  async function save(key: string, value: string, site = pt, at = w.clock.ms, confirmed = true) {
+  async function save(key: string, value: string, site = pt, at = w.clock.ms, confirmed = true, additional = false) {
     const db = w.deps.dbForTenant(site), studentId = site === pt ? pl : vid;
     const threadId = site === pt ? pThread : vThread;
     const now = new Date(at);
-    const fact = await proposeProfileFact(db, { studentId, key, value, threadId, quote: "PRIVATE QUOTE", sourceLang: "en" }, {now});
+    const fact = await proposeProfileFact(db, { studentId, key, value, threadId, quote: "PRIVATE QUOTE", sourceLang: "en", ...(additional ? {additional} : {}) }, {now});
     assert.ok(fact);
     if (confirmed) await decideProfileFact(db, { studentId, factId: fact.factId, action: "confirm",
       candidateId: fact.pendingChange!.candidateId, expectedVersion: fact.pendingChange!.version, value }, {now});
@@ -163,6 +163,18 @@ test("a newer partner preference outside the cap cannot revive an older local pr
   assert.doesNotMatch(read.body,/Doctor|Architect|Chess/);
   settings.theirs = 20;
   assert.match((await ask(goalOnly,"restored")).json.message,/Doctor/);
+});
+
+test("23 Dec: several hobbies saved on one site are all told, and one of them with a link in it is left out", async t => {
+  const {w, save, ask} = await fixture();
+  t.after(w.cleanup);
+  await save("hobby","Chess",pt,w.clock.ms - 2000);
+  await save("hobby","Coding",pt,w.clock.ms - 1000,true,true);
+  assert.match((await ask("What is my hobby?","two")).json.message,/^Your hobbies are Coding and Chess \(confirmed on PathLynks, 2026-11-01\)\.$/);
+  await save("hobby","see example.invalid/x",pt,w.clock.ms,true,true);
+  const read = await ask("What is my hobby?","three");
+  assert.match(read.json.message,/Your hobbies are Coding and Chess/);
+  assert.doesNotMatch(read.body,/example/);
 });
 
 test("a future partner decision cannot reveal an older local hobby", async t => {

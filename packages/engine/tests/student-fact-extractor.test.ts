@@ -338,3 +338,86 @@ test("T-SI-8 review cycle 2: study goals in mental-health fields stay; named con
   const n = await run(provider(named.map(([k, v]) => cand(k, v, q))), TEXT);
   assert.deepEqual(n.facts, []);
 });
+
+// 23 Dec (live, Vidysea dev, signed in): "correction: it was the robotics club, not the coding club" right after a save took 13 s and ended in "I am still noting that down";
+// "I like robotics club" replaced "building drones".
+const hear = (p: MockProvider, text: string, known: { key: string; value: string }[] = []) =>
+  createStudentFactExtractor({ provider: p, skillsDir: SKILLS_DIR, now: () => NOW, log: () => undefined })({ turnId: "t-1", text, known });
+const SAVED = [{ key: "interest", value: "building drones" }, { key: "extracurricular", value: "coding club" }, { key: "budget", value: "₹20 lakh" }];
+
+test("23 Dec: a plain correction that names the saved value and the new one needs no model call, and says what it replaces", async () => {
+  for (const text of [
+    "correction: it was the robotics club, not the coding club",
+    "Sorry, it's the robotics club, not coding club.",
+    "not the coding club, the robotics club",
+    "not coding club, it was robotics club please correct it",
+    "change the coding club to robotics club",
+    "please replace my Coding Club with the robotics club",
+    "coding club nahi, robotics club",
+    "robotics club hai, coding club nahi",
+    "correction: coding club nahi tha, robotics club tha",
+  ]) {
+    const p = provider([]);
+    const facts = await hear(p, text, SAVED);
+    assert.deepEqual(facts.map((f) => [f.key, f.value.toLowerCase(), f.replaces]), [["extracurricular", "robotics club", "coding club"]], text);
+    assert.ok(text.includes(facts[0]!.quote), "the quote is the student's own words");
+    assert.equal(p.calls.length, 0, `no model call: ${text}`);
+  }
+});
+
+test("23 Dec: anything less plain goes to the model: no saved match, a question, more to the message, another kind of value", async () => {
+  for (const [text, known] of [
+    ["correction: it was the robotics club, not the chess club", SAVED],
+    ["correction: it was the robotics club, not the coding club", []],
+    ["is it the robotics club, not the coding club?", SAVED],
+    ["it was the robotics club, not the coding club, and my budget is 30 lakh", SAVED],
+    ["change coding club to diabetes", SAVED],
+    ["it was robotics, not building drones", SAVED],
+    ["correction: it was the coding club, not the coding club", SAVED],
+  ] as const) {
+    const p = provider([]);
+    await hear(p, text, [...known]);
+    assert.equal(p.calls.length, 1, text);
+  }
+  const p = provider([]);
+  assert.deepEqual(await hear(p, "I want to die. it was the robotics club, not the coding club", SAVED), []);
+  assert.equal(p.calls.length, 0, "a crisis message is never read for details");
+});
+
+test("23 Dec: the model's `replaces` counts only when it names a saved interest, hobby, activity or skill", async () => {
+  const text = "scratch that drone thing, I am into telescopes now, and my budget is 30 lakh";
+  const facts = await hear(provider([
+    { ...cand("interest", "telescopes", "I am into telescopes now"), replaces: "Building drones" },
+    { ...cand("budget_inr", "30 lakh", "my budget is 30 lakh"), replaces: "₹20 lakh" },
+  ]), text, SAVED);
+  assert.deepEqual(facts.map((f) => [f.key, f.value, f.replaces]), [["interest", "telescopes", "building drones"], ["budget_inr", "30 lakh", undefined]]);
+  for (const replaces of ["chess", 7, null, ""]) {
+    const [f] = await hear(provider([{ ...cand("interest", "telescopes", "I am into telescopes now"), replaces }]), text, SAVED);
+    assert.equal(f?.value, "telescopes", "an unknown `replaces` never costs the detail"); assert.equal("replaces" in f!, false);
+  }
+});
+
+test("23 Dec: two interests in one message are two details; a second budget is still one", async () => {
+  const text = "I like chess and robotics, budget 20 lakh or maybe 25 lakh";
+  const r = await run(provider([
+    cand("interest", "chess", "I like chess"), cand("interest", "robotics", "robotics"), cand("interest", "Chess", "chess"),
+    cand("budget_inr", "20 lakh", "budget 20 lakh"), cand("budget_inr", "25 lakh", "25 lakh"),
+  ]), text);
+  assert.deepEqual(r.facts.map((f) => [f.key, f.value]), [["interest", "chess"], ["interest", "robotics"], ["budget_inr", "20 lakh"]]);
+});
+
+test("23 Dec: the skill tells the model that another interest is a new detail and that a correction names what it replaces", async () => {
+  const p = provider([]);
+  await run(p, ENGLISH);
+  assert.match(p.calls[0]!.skillPrompt, /`replaces`/);
+  assert.match(p.calls[0]!.skillPrompt, /one of several/);
+});
+
+test("23 Dec: when the message itself says the saved one is wrong, the detail replaces it even if the model did not say so", async () => {
+  const p = (text: string, key = "extracurricular", value = "robotics") => hear(provider([cand(key, value, /robotics/i.exec(text)?.[0] ?? value)]), text, SAVED);
+  for (const text of ["I am doing robotics after school, not the coding club", "coding club nahi, ab main robotics karta hoon", "ab coding club नहीं, robotics", "I do robotics now instead of coding club", "I am no longer in the coding club, I do robotics"])
+    assert.equal((await p(text))[0]?.replaces, "coding club", text);
+  for (const text of ["not only the coding club, I also do robotics", "I like robotics", "I am in the coding club and robotics", "I am not sure the coding club is enough, I like robotics too", "not just coding club but robotics"])
+    assert.equal((await p(text))[0]?.replaces, undefined, text);
+  assert.equal((await p("not the coding club, my budget is robotics", "budget_inr", "20 lakh"))[0]?.replaces, undefined, "a detail with one value names nothing");
+});

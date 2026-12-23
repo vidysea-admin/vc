@@ -99,11 +99,11 @@ export function portalPlan(tenant: string, text: string): Plan | undefined {
 // The caller passes only policy-filtered active memory from the authenticated turn.
 // Missing or contradictory preferences must never be filled by a model.
 export function readConfirmedGoal(facts: readonly {key:string;value:string;source:string}[], subject: boolean, key:PreferenceKey="career_goal"): string {
-  const get = (key: string) => {
-    const values = new Set(facts.filter(f => f.source === "student-confirmed" && (f.key === key || (key==="target_country" && f.key==="target-country")))
-      .map(f => f.value.trim()).filter(v => /^[\p{L}\p{M}][\p{L}\p{M} &+()'-]{0,79}$/u.test(v)));
-    return values.size === 1 ? [...values][0] : undefined;
-  };
+  const all = (key: string) => [...new Set(facts.filter(f => f.source === "student-confirmed" && (f.key === key || (key==="target_country" && f.key==="target-country")))
+    .map(f => f.value.trim()).filter(v => /^[\p{L}\p{M}][\p{L}\p{M} &+()'-]{0,79}$/u.test(v)))];
+  const get = (key: string) => { const values = all(key); return values.length === 1 ? values[0] : undefined; };
+  // 23 Dec: several hobbies are not a contradiction, unlike two goals or two countries.
+  if (key==="hobby" && all(key).length>1) return "Your confirmed hobbies are "+all(key).slice(0,-1).join(", ")+" and "+all(key).at(-1)+".";
   if (key!=="career_goal") {
     const labels={intended_major:"subject",intended_degree:"degree",target_country:"target country",hobby:"hobby"};
     const value=get(key);
