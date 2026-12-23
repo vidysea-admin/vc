@@ -59,6 +59,9 @@ test("T-055.6: prompt only for the missing fields, with one replaceable line per
   assert.match(empty.message ?? "",/career-quest\/know-yourself/);
   assert.deepEqual((await reply("My completed assessments")).assessmentCheck,{names:true,learning:false,biology:false});
   assert.deepEqual((await reply("What is my learning style?")).assessmentCheck,{names:false,learning:true,biology:false});
+  // The page check may still find the result, so nothing around its line says that none was seen or finished.
+  for (const q of ["My completed assessments", "What is my learning style?", "What is my learning style assessment status?"])
+    assert.doesNotMatch((await reply(q)).message ?? "",/see your assessment results from here|haven't finished/,q);
   assert.equal((await reply("What is my assessment status?")).assessmentCheck,undefined);
   assert.equal((await reply("Show my assessment results.")).assessmentCheck,undefined);
 });
@@ -214,6 +217,7 @@ test("what do my results mean: without data the reply says which is true and nam
     const out = await turn(text,[remembered,{...matches,source:"student-confirmed"}]);
     assert.match(out.response.message ?? "",/^I can't read your PathLynks results right now, so I won't guess what they mean\./,text);
     assert.match(out.response.message ?? "",/\/my-report|know-yourself/);
+    assert.match(out.response.message ?? "",/If you haven't finished an assessment yet, start there[\s\S]*which subjects or activities do you enjoy most\?/,"23 Dec: a way on, not only a refusal");
     assert.doesNotMatch(out.response.message ?? "",/drones|Healthcare|haven't finished any/);
     assert.equal(out.livePortalResult,undefined);
     const chips = chipsOf(out.response.ui);
@@ -225,6 +229,13 @@ test("what do my results mean: without data the reply says which is true and nam
   assert.match(await ask("explain my report",[{...status,value:"0 assessments completed, 1 started and not finished"}]),/started 1 assessment but not finished it[\s\S]*know-yourself/);
   assert.match(await ask("meri report samjhao",[]),/^Main abhi aapke PathLynks results nahi padh/);
   assert.match(await ask("मेरी रिपोर्ट समझाओ",[]),/^मैं अभी आपके PathLynks नतीजे नहीं पढ़/);
+  // 23 Dec (S-25): neither the status nor the results came back, so one line says that, once, with the way on; never "none finished".
+  for (const text of ["show my assessment results","What do my PathLynks records say about me? List my assessment results and what they mean for my career choice."]) {
+    const m = await ask(text,[]);
+    assert.equal(m.split("I can't see your assessment results from here right now.").length,2,m);
+    assert.match(m,/start there[\s\S]*enjoy most\?/);
+    assert.doesNotMatch(m,/haven't finished any|can't verify which/);
+  }
   // Done, but the results themselves cannot be read: the count is said and nothing is made up.
   const counted = await ask("what do my results mean for me?",[{...status,value:"2 assessments completed"}]);
   assert.match(counted,/2 assessments[\s\S]*can't read/);

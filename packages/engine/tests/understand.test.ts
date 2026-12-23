@@ -1304,6 +1304,20 @@ test("carry (review 2): a remark on one country, or liking it too, leaves both o
   assert.match(carriedAfter(PAIR, "I like Ireland more", "actually I prefer Canada"), /studying in Canada/);
 });
 
+// 23 Dec, live: "toh final kaunsa?" lost the two countries, and so did the plan said just before it.
+test("carry: the counsellor's own pick, asked in a few words, is about the open pair; the plan said in between keeps it open", () => {
+  for (const q of ["toh final kaunsa?", "so which one?", "what do you recommend?", "तो फाइनल कौन सा?", "So which one do you recommend for me, in one line, and why?", "budget total hai, 2027 mein jana hai"]) {
+    const carried = carryStudyTalk(q, [PAIR]) ?? "";
+    assert.match(carried, /comparing Canada and Ireland for masters data science, budget 30 lakh/, q);
+    assert.match(choiceHint(carried), /still choosing between Canada and Ireland/, q);
+  }
+  assert.match(carriedAfter(PAIR, "budget total hai, 2027 mein jana hai", "toh final kaunsa?"), /comparing Canada and Ireland/);
+  for (const q of ["which career quiz do you recommend?", "suggest a good book on robotics", "which stream should my sister pick?", "recommend a laptop", "which college in Delhi is best for law?", "मेरे भाई के लिए कौन सा स्कूल?"])
+    assert.equal(carryStudyTalk(q, [PAIR]), undefined, q);
+  assert.equal(carryStudyTalk("so which one?", []), undefined);
+  assert.equal(carryStudyTalk("so which one?", [{ q: "masters in Canada", a: "Fine." }]), undefined);
+});
+
 test("carry (review): an amount is the student's budget only when they say so", () => {
   for (const q of ["my father's income is 8 lakh", "family income is 8 lakh per year", "my English is weak, is IELTS needed?", "papa ki salary 8 lakh hai", "papa 8 lakh kamate hain", "पापा की आय 8 लाख है", "are the fees there 50 lakh?", "is it true that the total cost there is 60 lakh?", "I heard the fees there are 45 lakh", "living cost there is 12 lakh?", "can I get a 10 lakh scholarship?", "10 lakh ki scholarship milegi kya?",
     "I have a 10 lakh scholarship", "वहाँ फीस 50 लाख है क्या?", "kya wahan 50 lakh tak lagega?", "do I need a budget of 50 lakh there?"]) assert.match(carriedAfter(PAIR, q), /budget 30 lakh/, q);

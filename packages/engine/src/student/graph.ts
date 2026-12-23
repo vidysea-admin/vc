@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -76,7 +76,7 @@ import {
   CRISIS_MESSAGES,
   DEFAULT_REPLY_LANGS,
   GENERAL_GUIDANCE_PROMPT,
-  CHAT_MAX_SENTENCES,
+  CHAT_MAX_SENTENCES, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint,
   chatLength,
   GENERAL_GUIDANCE_TIMEOUT_MS,
   GROUNDED_GUIDANCE_PROMPT,
@@ -841,6 +841,8 @@ async function assessmentEvidence(
   let noneSaid = false;
   const sayNone = () => { if (!noneSaid) { lines.push(noResultsLine(dataPageLang(text), startedSome ? { count: startedN } : undefined)); noneSaid = true; verified = true; } };
   const lines: string[] = [];
+  let unseen = false;
+  const notSeen = () => { if (!unseen) lines.push(RESULTS_NOT_SEEN[dataPageLang(text)]); unseen = true; };
   // Track only what the server actually included. A generic exercise, a
   // missing-data message or a request for a screen check is not evidence.
   let verified = !!style;
@@ -849,11 +851,11 @@ async function assessmentEvidence(
     else if (live != null) {
       const statusLine = recordMessage(PATHLYNKS_ALLOWED_COLUMNS.pathlynks_assessment, "Your PathLynks assessment:", "", live);
       if (statusLine) { lines.push(statusLine); verified=true; }
-      else if (!asksNames) lines.push("I can't verify which assessments you completed.");
+      else if (!asksNames && !learning) notSeen();
     } else if (count && summary) {
       lines.push(PATHLYNKS_LIST_FACT.pathlynks_assessment.title[dataPageLang(text)] + "\n- " + summary);
       verified=true;
-    } else if (!asksNames) lines.push("I can't verify which assessments you completed.");
+    } else if (!asksNames && !learning) notSeen();
     if (noneSaid) { /* the none-yet line already answers the names ask */ }
     else if (asksNames && hasTitles) { lines.push(titles.map(t => "- " + cleanText(t)).join("\n")); verified=true; }
     else if (asksNames) lines.push(MISSING_ASSESSMENT_NAMES);
@@ -867,10 +869,12 @@ async function assessmentEvidence(
     const detail = reportMessage(report ?? null, maxLength - lines.join("\n").length - 1);
     if (detail) { lines.push(detail); verified=true; }
     else if ((noAssessments || startedSome) && !asksLearning) sayNone();
-    else if (!asksLearning || /\bcombined report\b/i.test(text)) lines.push(report === null
-      ? "I don't see a Combined Report on your PathLynks account yet."
-      : "I can't read your assessment results from the Combined Report right now.");
+    else if (!asksLearning || /\bcombined report\b/i.test(text)) {
+      if (report === null) lines.push("I don't see a Combined Report on your PathLynks account yet."); else if (verified || names || learning) lines.push("I can't read your assessment results from the Combined Report right now."); else notSeen();
+    }
   }
+  // With a screen check on its way the page may still show the result, so "you may not have finished one" is not said beside it.
+  if (!verified && !names && !learning) lines.push(RESULTS_NEXT_STEP[dataPageLang(text)]);
   return {verified,none:noneSaid,message:lines.join("\n"), ...(!styleConflict && (names || learning) ? {assessmentCheck:{names,learning,biology}} : {})};
 }
 // 9 Dec (VY-S-030): "How many universities have I saved?" leads with the count of the list read; "at least" when the list was cut. Never a guessed number.
@@ -1184,7 +1188,7 @@ async function whyMatchFits(text: string, wanted: ExplainRequest | undefined, st
     if (none) return { message: none, page: "pathlynks_assessment", shown: true, chips: questionChips("career", lang) };
     if (found.empty) return { message: { en: "PathLynks shows no career matches for you yet.", "hi-Latn": "PathLynks par abhi aapke koi career matches nahi hain.", hi: "PathLynks पर अभी आपके कोई करियर मैच नहीं हैं।" }[lang], page: "pathlynks_assessment", shown: true, chips: questionChips("career", lang) };
     return { message: { en: "I can't read your career matches right now, so I can't say why one of them fits you.", "hi-Latn": "Main abhi aapke career matches nahi padh sakta, isliye yeh nahi bata sakta ki koi match aapko kyun fit hai.",
-      hi: "मैं अभी आपके करियर मैच नहीं पढ़ सकता, इसलिए यह नहीं बता सकता कि कोई मैच आपको क्यों फिट है।" }[lang], page: "pathlynks_career_fit", shown: false, chips: questionChips("career", lang) };
+      hi: "मैं अभी आपके करियर मैच नहीं पढ़ सकता, इसलिए यह नहीं बता सकता कि कोई मैच आपको क्यों फिट है।" }[lang] + "\n" + RESULTS_NEXT_STEP[lang], page: "pathlynks_career_fit", shown: false, chips: questionChips("career", lang) };
   }
   const names = rows.map(([name]) => name);
   const why = wanted?.kind === "why_match" ? wanted : undefined;
@@ -1260,7 +1264,7 @@ async function whatResultsMean(text: string, of: "results" | "report", studentId
     if (lines.length > 0) return { message: `${lines[0]} ${{ en: "I can't read what they say right now, so I won't guess what they mean.", "hi-Latn": "Unmein kya likha hai, woh main abhi nahi padh sakta, isliye andaaza nahi lagaunga.", hi: "उनमें क्या लिखा है, वह मैं अभी नहीं पढ़ सकता, इसलिए अंदाज़ा नहीं लगाऊँगा।" }[lang]}`,
       page: "pathlynks_report", shown: true, chips: questionChips("career", lang) };
     return { message: { en: "I can't read your PathLynks results right now, so I won't guess what they mean.", "hi-Latn": "Main abhi aapke PathLynks results nahi padh sakta, isliye unka matlab andaaze se nahi bataunga.",
-      hi: "मैं अभी आपके PathLynks नतीजे नहीं पढ़ सकता, इसलिए उनका मतलब अंदाज़े से नहीं बताऊँगा।" }[lang], page: "pathlynks_report", shown: false, chips: questionChips("career", lang) };
+      hi: "मैं अभी आपके PathLynks नतीजे नहीं पढ़ सकता, इसलिए उनका मतलब अंदाज़े से नहीं बताऊँगा।" }[lang] + "\n" + RESULTS_NEXT_STEP[lang], page: "pathlynks_report", shown: false, chips: questionChips("career", lang) };
   }
   const career = top ? careersUnder(memory, top.name)[0] ?? top.name : undefined;
   const trial = body?.next ?? step?.[1] ?? (career ? { en: `Look up ${career} in the Career Library and note what you like and do not like about the work.`, "hi-Latn": `Career Library mein ${career} dekhiye aur likhiye ki us kaam mein kya achha laga aur kya nahi.`,
@@ -3576,10 +3580,11 @@ export function choiceHint(question: string): string {
   }
   const two = twoOptions(own);
   if (!two || question.includes(SIGNED_IN_CARRY)) return "";
-  // T-12: "Compare masters in X in Canada and Australia" asks for no winner and says nothing about the student: the guidance text's even-handed answer stands.
-  if (!WANTS_LEAN_RE.test(own) && talkBudget(own) === undefined && !ENGLISH_TAUGHT_RE.test(own)) return "";
+  // T-12: "Compare masters in X in Canada and Australia" asks for no winner and says nothing about the student: both on the same points, and the question back asks for the plan.
+  if (!WANTS_LEAN_RE.test(own) && talkBudget(own) === undefined && !ENGLISH_TAUGHT_RE.test(own)) return two.places && !told ? sameCriteriaHint(two.places) : "";
   if (told && two.places) return ` The question is about ${two.places.join(" and ")}: say in one short part for each country what the student asked.${amounts}${gentle}`;
-  return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${lean}${amounts}${gentle}`;
+  const span = talkBudget(own) !== undefined && !/\b(?:total|whole|per\s+year|a\s+year|yearly|annual\w*|saal|poor[aie]|kul)\b|साल|कुल|पूर[ाेी]/iu.test(own) ? " The question back asks whether that budget is for one year or for the whole course." : "";
+  return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${lean}${amounts}${gentle}${span}`;
 }
 // VY-G-038 (10 Dec rescore, both graders FAIL): "I have a 6.0 IELTS and 58% in BSc, which UK universities can I apply to for MSc?" named
 // universities that "accept" these scores with no source and never said both are below the usual cut-offs. A question that states the
@@ -4339,7 +4344,7 @@ const TALK_FRAME = new Set((
   "so then ok okay now total overall full all both two them they their country countries place places there to in on at or if be will would can could should have has must take give get apply student students " +
   "me my we better best good one choose pick prefer want like medium taught english much more less cheaper cheap cheapest expensive costly affordable budget money after before time part full-time per year yearly month monthly about tell know please rules rule process whats studying study abroad " +
   "wahan wahaan waha vahan udhar us desh dena dene deni padega padegi padta padti karna karu karun karein kar kare leni lena hota hoti sakta sakti sakte milna milta milti mil wala wali dono donon poora pura kul sab kaise kyun konsa konsi kaunsa kaunsi behtar accha achha acha " +
-  "chahiye chahie karni karoon baare baarein bare batao bataiye bataye bataiyega samjhao paisa paise lagega lagegi lagenge lagta agla agle step steps next process safe life it not than under upto up within max maximum around approx only just any ones some needed required course courses college colleges university universities jankari jaankari details info information andar bas sirf lagbhag tarika " +
+  "chahiye chahie karni karoon baare baarein bare batao bataiye bataye bataiyega samjhao paisa paise lagega lagegi lagenge lagta agla agle step steps next process safe life it not than under upto up within max maximum around approx only just any ones some needed required intake jana jaana start join course courses college colleges university universities jankari jaankari details info information andar bas sirf lagbhag tarika " +
   "these those them compare actually instead yet के लिए को की से zyada jyada kam sasta sasti mehnga mehngi theek sahi rahega rahegi mujhe mere mera meri hum chahta chahti padhai padhne rehne paas ho na haan to toh phir fir ab aage baad saal zaroori zaruri jaruri bhi ya hun hoon " +
   "चाहिए करना करनी करूँ करूं करें बारे बताओ बताइए बताइये बताएं बताएँ जानकारी पैसा पैसे लगेगा लगेगी लगता अगला कदम स्टेप आगे अंदर तक बस सिर्फ कोर्स कॉलेज यूनिवर्सिटी विश्वविद्यालय परीक्षा माध्यम मीडियम अंग्रेज़ी इंग्लिश सुरक्षित मैं मास्टर्स कौनसा कौनसी कितना कितनी कितने " +
   "वहाँ वहां वहा दोनों कुल पूरा मुझे मेरे मेरा मेरी हम देना देनी होता होती पड़ेगा पड़ेगी पड़ता बेहतर अच्छा ज़्यादा ज्यादा कम सस्ता महंगा ठीक सही रहेगा रहेगी पढ़ाई पढ़ने रहने बाद साल ज़रूरी जरूरी भी या तो फिर अब कैसे क्यों सा सी उस देश देशों मिल सकता सकती सकते हूँ").normalize("NFC").split(" "));
@@ -4407,6 +4412,8 @@ const withoutHiddenLevels = (text: string, raw: string): string => {
   return masks > 0 && masks <= hiddenLevels(text, raw).length ? text.replace(PLACEHOLDER_RE, " ") : text;
 };
 const saysAmount = (text: string): boolean => new RegExp(TALK_BUDGET_RE.source, "iu").test(latinDigits(text));
+/** A budget the student gives for the fees alone: living money is not taken out of it. */
+const FEES_ONLY_BUDGET_RE = /\b(?:for|on|towards)\s+(?:the\s+|my\s+)?(?:fees?|tuition)\b|\b(?:fees?|tuition)\s+(?:ke\s+liye|budget|ka\s+budget)\b|फ\u093C?ीस\s+(?:के\s+लिए|का\s+बजट)/iu;
 /** The amount the student gives as their own limit. A fee, a scholarship, an income or an amount in a question is not that ("are the fees there 50 lakh?"). */
 function talkBudget(text: string): string | undefined {
   let said: string | undefined;
@@ -4459,9 +4466,18 @@ function talkAsk(text: string, known: readonly string[] = []): boolean {
   const t = text.normalize("NFC");
   if (!talkOpenTo(t) || countriesInLocalized(withoutEnglish(t)).length > 0 || shortPlaces(t).length > 0) return false;
   if (asksWhatNext(t)) return true;
-  if (!STUDY_FACT_RE.test(t) && !PLACE_REF_RE.test(t) && !ENGLISH_TAUGHT_RE.test(t) && !saysAmount(t) && !/\b(?:better|behtar|how\s+much|kitn[aei]|pais[ae])\b|बेहतर|कितन[ाेी]|पैस[ाे]/iu.test(t)) return false;
+  if (asksFinalPick(t)) return talkWordsOnly(t, [...known, ...TALK_PICK_WORDS]);
+  if (!TALK_PLAN_RE.test(t) && !STUDY_FACT_RE.test(t) && !PLACE_REF_RE.test(t) && !ENGLISH_TAUGHT_RE.test(t) && !saysAmount(t) && !/\b(?:better|behtar|how\s+much|kitn[aei]|pais[ae])\b|बेहतर|कितन[ाेी]|पैस[ाे]/iu.test(t)) return false;
   return talkWordsOnly(t, known);
 }
+/** "So which one?", "toh final kaunsa?", "what do you recommend, in one line?": the counsellor's own suggestion between the options of the open talk. */
+const TALK_PICK_RE = /(?<![\p{L}\p{M}])(?:which(?:\s+(?:one|country))?|kaun\s*s[aie]|kons[aie]|final\w*|recommend\w*|suggest\w*|decide|your\s+(?:pick|choice|opinion|advice)|tell\s+me\s+one|कौन\s*स[ाीे]|फ\u093C?ाइनल|सुझा[\p{L}\p{M}]*)(?![\p{L}\p{M}])/iu;
+const asksFinalPick = (text: string): boolean => text.trim().split(/\s+/u).length <= 14 && TALK_PICK_RE.test(text.normalize("NFC"));
+const TALK_PICK_WORDS: readonly string[] = ("which final finally finalise finalize recommend recommended recommendation suggest suggestion suggested decide your pick choice opinion advice answer just line word short simple simply why reason between end out all " +
+  "do does did i you are is the a an of and with for kaun kaunse konse lu lun loon loo lena chunu chunun chunna karoge karenge karte doge aap ap tum tumhare aapke aapki hisab hisaab se ek ek line mein me hi kya bolo bol do seedha jaldi decide final " +
+  "कौन सा सी से फाइनल फ़ाइनल एक लाइन में आप आपके हिसाब सुझाव सुझाएंगे सुझाओ चुनूँ चुनूं लूँ लूं ही दो क्या").normalize("NFC").split(" ");
+/** When and how much, said for the plan of the open talk: "2027 mein jana hai", "budget total hai". */
+const TALK_PLAN_RE = /(?<![\p{L}\p{M}\d])(?:20[2-4]\d|intake|budget|बजट|इनटेक)(?![\p{L}\p{M}\d])/iu;
 /** Is every word of the message one of such a talk, a word for "yes" or "ok", or one of the `known` subject words? */
 function talkWordsOnly(text: string, known: readonly string[]): boolean {
   const words = latinDigits(inTalkWords(text)).toLowerCase().normalize("NFC").replace(new RegExp(TALK_BUDGET_RE.source, "giu"), " ").match(/[\p{L}\p{M}]+/gu) ?? [];
@@ -8345,12 +8361,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const pairMsg = (result.response.message ?? "").trimEnd();
         // Review (10 Dec): a figure whose page the reply already cites is not repeated; the other one still gets its dated line.
         const pairMissing = pair.length === 2 ? pair.filter((f) => !pairMsg.includes(f.source.url)) : [];
-        const pairLines = pairMissing.length === 0 ? [] : [PAIR_LEAD[s.replyLang ?? "en"], ...pairMissing.map((f) => figureLine(f, s.replyLang ?? "en"))];
-        if (pairLines.length > 0 && pairMsg.length + 4 + pairLines.join("\n\n").length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
+        // 23 Dec: the block stands once in a talk; a follow-up that is still about the same two countries does not print it again.
+        const earlier = s.input.mode === "anonymous" ? ((s.raw as { context?: { a: string }[] } | undefined)?.context ?? s.input.context ?? []).map((c) => c.a) : (s.input.memory?.messages ?? []).map((m) => m.text);
+        const told = pairMissing.length > 0 && earlier.some((a) => Object.values(PAIR_LEAD).some((lead) => a.includes(lead)) && pairMissing.every((f) => a.includes(figureLine(f, "en").match(/[€£]?\d[\d,]{4,}|£1,\d{3}/u)?.[0] ?? figureLine(f, "en"))));
+        const pairLines = pairMissing.length === 0 || told ? "" : pairFigureLines(pair, pairMissing, s.replyLang ?? "en", FEES_ONLY_BUDGET_RE.test(s.input.text) ? undefined : talkBudget(s.input.text) ?? /, budget (\d[\d.]* (?:lakh|crore))/u.exec(s.input.text)?.[1]);
+        if (pairLines !== "" && pairMsg.length + 4 + pairLines.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
           const body = withoutNoSourceText(pairMsg);
           const add = pairMissing.map(figureSource).filter((src) => !result.response.sources.some((x) => x.id === src.id || x.url === src.url));
           const onlyOfficial = body === "" && result.response.state === "no_sourced_answer";
-          result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + pairLines.join("\n\n"), sources: withOfficialFirst(result.response.sources, add), ...(onlyOfficial ? { state: "ok" as const } : {}) } };
+          result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + pairLines, sources: withOfficialFirst(result.response.sources, add), ...(onlyOfficial ? { state: "ok" as const } : {}) } };
         }
         // PL-G-061 / PL-G-072 (8 Dec): a curated figure the reply repeats (from the model hint) shows its official source, not only a blog.
         // Only on a web answer (every source a web page) with no official page shown: a model-only answer keeps its no-source state (D-110),
@@ -8732,7 +8751,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (none) return none;
       const page = pageForDataTool(ranked ? "pathlynks_career_fit" : "pathlynks_assessment",input.auth.tenantId);
       const link = page && renderDataPageLink(page,dataPageLang(input.text));
-      const body = ranked?.message ?? (match.kind === "people" ? "I can’t verify your People Like Me matches yet." : "I can’t verify a ranked list of your career categories yet.");
+      const body = ranked?.message ?? (match.kind === "people" ? "I can’t verify your People Like Me matches yet." : "I can’t verify a ranked list of your career categories yet.\n" + RESULTS_NEXT_STEP[ownLang(input.text)]);
       const message = body + (link ? "\n\n" + link.line : "");
       return {response:{...emptyResponse(input,"ok",message),sources:link?.sources ?? [],...(!ranked ? {matchCheck:match.kind}:{})},
         ...(ranked ? {liveCareerRanking:true as const} : publicFit),...(ranked?.recordRows ? {recordRows:ranked.recordRows} : {}),

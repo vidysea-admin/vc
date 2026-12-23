@@ -1692,6 +1692,8 @@ test("draft turn: 'write my SOP from what you know' gives the sheet, one questio
       const first = await say("Write my SOP for a masters in computer science from what you know about me", { draftOp: "open", draftEssay: true, draftValues: [{ key: "course", value: "masters in computer science" }] });
       assert.match(first.message, /version 1:\n- Course: masters in computer science\n- Country: Canada\n- Activities: building drones/);
       assert.match(first.message, /stays in your words/);
+      // 23 Dec (S-31): an outline with only what the student gave; a part with nothing says so.
+      assert.match(first.message, /1\. Opening: the moment or problem that drew you to masters in computer science\n2\. What you have done: building drones\n3\. Why this course: still to add\n4\. Why this university: still to add\n5\. What comes next: still to add/);
       assert.equal(questions(first.message), 1, first.message);
       assert.match(first.message, /What drew you to this course\?$/);
       assert.match(JSON.stringify(first.json.ui), site === "vidysea" ? /sop-architect/ : /vc_switch/, first.body);

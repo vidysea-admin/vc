@@ -65,7 +65,7 @@ function guest(reply?: string) {
     grounding: new MockGroundedAnswerer(async () => ({ text: answer, sources: [] })),
     guestPrivacyJudge: { provider: judge }, safetyScreen: { provider: screen, anonymous: "no_source", timeoutMs: 2_000 },
   };
-  return (text: string, partner = "pathlynks-preprod") => runStudentTurn(d, { mode: "anonymous", text, publicPartner: partner } as never);
+  return (text: string, partner = "pathlynks-preprod", context?: { q: string; a: string }[]) => runStudentTurn(d, { mode: "anonymous", text, publicPartner: partner, ...(context ? { context } : {}) } as never);
 }
 
 test("PL-G-070 graph: the live qualitative reply gets both official dated lines and both government pages, once each", async () => {
@@ -74,7 +74,7 @@ test("PL-G-070 graph: the live qualitative reply gets both official dated lines 
   assert.match(m, /£1,\d{3}/u, m);
   assert.match(m, /NZD 20,000/u, m);
   for (const url of [UK_URL, NZ_URL]) {
-    assert.equal(m.split(url).length - 1, 1, `${url} once: ${m}`);
+    assert.ok(!m.includes(url), `the page is a source, not a long address in the text: ${m}`);
     assert.ok(out.response.sources.some((x) => x.url === url), JSON.stringify(out.response.sources));
   }
   // a one-place or uncurated compare is unchanged
@@ -110,8 +110,9 @@ test("PL-G-070 review graph: a lead line frames the figures as visa minimums; a 
   assert.ok((out.response.message ?? "").includes(PAIR_LEAD.en), out.response.message);
   const cites = await guest(`The UK asks you to show £1,203 a month outside London (${UK_URL}). New Zealand is often cheaper.`)(Q);
   const m = cites.response.message ?? "";
-  assert.equal(m.split(UK_URL).length - 1, 1, m);
-  assert.equal(m.split(NZ_URL).length - 1, 1, m);
+  assert.ok(m.split(UK_URL).length - 1 <= 1, m);
+  assert.match(m, /NZD 20,000/u, m);
+  assert.ok(!m.includes(NZ_URL) && cites.response.sources.some((x) => x.url === NZ_URL), "the other page is a source, not a long address in the text");
   assert.equal(cites.response.sources.filter((x) => x.url === UK_URL).length <= 1, true, JSON.stringify(cites.response.sources));
 });
 
@@ -119,7 +120,8 @@ test("PL-G-070 review graph: a Hindi compare gets the Hindi lead and lines", asy
   const out = await guest("न्यूज़ीलैंड आम तौर पर सस्ता पड़ता है।")("यूके या न्यूज़ीलैंड, कहाँ पढ़ाई सस्ती है?");
   const m = out.response.message ?? "";
   assert.ok(m.includes(PAIR_LEAD.hi), m);
-  assert.ok(m.includes(UK_URL) && m.includes(NZ_URL), m);
+  assert.match(m, /£1,203[\s\S]*NZD 20,000/u, m);
+  assert.ok([UK_URL, NZ_URL].every((u) => out.response.sources.some((x) => x.url === u)), JSON.stringify(out.response.sources));
 });
 
 // Review round 2 (10 Dec).
@@ -139,4 +141,32 @@ test("PL-G-070 review 2 graph: the model's own wrong amounts are removed; only t
   assert.doesNotMatch(m, /£900|15,000|£12,000/u, m);
   assert.match(m, /NZD 20,000/u, m);
   assert.match(m, /£1,\d{3}/u, m);
+});
+
+// 23 Dec (T-23, S-24, both graders): the budget was never used and the two official lines were long. Short lines, rupees, and what is left for the fees.
+const T23 = "UK ya Canada, MBA ke liye kaunsa better hai mere liye? budget 30 lakh hai";
+const LEANS = "The UK suits you if a shorter course matters. Canada gives more time to work after the degree.";
+test("23 Dec: a stated budget is set against each country's first-year living money, in the student's language", async () => {
+  const m = (await guest(LEANS)(T23)).response.message ?? "";
+  // £1,203 x 9 x 118.1 = 12.8 lakh; CAN$23,448 x 64.6 = 15.1 lakh
+  assert.match(m, /UK: London ke bahar £1,203 mahina \(London mein £1,570\), 9 mahine ke liye, lagbhag ₹12\.8 lakh \(GOV\.UK, 5 Dec 2026 ko dekha\)/u, m);
+  assert.match(m, /Canada: Quebec ke bahar CAN\$23,448, lagbhag ₹15\.1 lakh/u, m);
+  assert.match(m, /Aapke ₹30 lakh mein se iske baad: UK mein fees ke liye lagbhag ₹17\.2 lakh, Canada mein fees ke liye lagbhag ₹14\.9 lakh bachta hai/u, m);
+  assert.match(m, /22 Dec 2026 ke rate par/u, m);
+  const en = (await guest(LEANS)("Germany or Ireland for a master's in computer science, which is better? My budget is 10 lakh")).response.message ?? "";
+  assert.match(en, /: nothing is left for fees in Germany, almost nothing is left for fees in Ireland/u, en);
+  const fees = (await guest(LEANS)("UK or Canada for an MBA, what is the living cost? My budget for fees is 30 lakh")).response.message ?? "";
+  assert.match(fees, /₹12\.8 lakh/u, fees);
+  assert.doesNotMatch(fees, /left for fees/u, "a budget for the fees alone does not pay the living money");
+  const none = (await guest(LEANS)(Q)).response.message ?? "";
+  assert.match(none, /₹12\.8 lakh/u, none);
+  assert.doesNotMatch(none, /budget|left for fees/u, "no budget said, no sum");
+});
+
+test("23 Dec: a follow-up on the same two countries does not print the figures again", async () => {
+  const first = (await guest(LEANS)(T23)).response.message ?? "";
+  const again = (await guest(LEANS)("So which one do you recommend for me, in one line, and why?", "pathlynks-preprod", [{ q: T23, a: first }])).response.message ?? "";
+  assert.doesNotMatch(again, /CAN\$23,448|First-year living money/u, again);
+  const other = (await guest(LEANS)("Germany or Ireland, what is the total cost for an MBA?", "pathlynks-preprod", [{ q: T23, a: first }])).response.message ?? "";
+  assert.match(other, /€11,904[\s\S]*€10,000/u, "another pair is printed");
 });

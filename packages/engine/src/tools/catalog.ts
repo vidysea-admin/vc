@@ -481,12 +481,54 @@ const COMPARE_DISTRESS = W(String.raw`\bcan'?t\s+sleep\b|\blonely\b|\bsad\b|\bak
 const MINOR_AGE = W(String.raw`\bmy\s+age\s+is\s*(?:[5-9]|1[0-7])\b|\b(?:class|grade|std)\s*(?:[5-9]|1[0-2])(?:th)?\b|\b(?:[5-9]|1[0-2])th\s*(?:class|grade|std)\b|\b(?:i\s*am|i'?m|im|aged?|meri\s+umar)\s*(?:[5-9]|1[0-7])\b|\b(?:[5-9]|1[0-7])\s*(?:years?|yrs?|saal)\s*(?:old|ka|ki|ke)\b|\b(?:[5-9]|1[0-7])\s*साल`);
 // Places neither list knows, and short names for the curated ones: a third place makes it not a two-place ask.
 const EXTRA_PLACE = W(String.raw`\bthe\s+states\b|\bamerika\b|यूएस|\bhong\s*kong\b|\bturkey\b|\bkyrgyz\w*|\beurope\b|यूरोप|\baus\b|\boz\b|\bkiwi\b|\bnz\b|\bnewzealand\b|\bchina\b|\bkorea\b|\bmalaysia\b|\bpoland\b|\bgeorgia\b|\bphilippines\b|\buzbekistan\b|\bkazakhstan\b|\bbangladesh\b|\bnepal\b|\bfinland\b|\bnorway\b|\bdenmark\b|\bbelgium\b|\bportugal\b|\bhungary\b|\bczech\w*|\bmauritius\b|\bestonia\b|\bvietnam\b|\bthailand\b|\btaiwan\b|\begypt\b|\barmenia\b|\bromania\b|\bgreece\b|\bsri\s*lanka\b|\bghana\b|\bnigeria\b|\bsouth\s+africa\b|\bmexico\b|\boman\b|\bbrazil\b|\bsingapur\b|\bgulf\b|\bscandinavia\w*|\basia\b|\bsomewhere\s+else\b|\bother\s+countr\w*`);
-/** PL-G-070 review: the lead line before the two official lines, so they are not read as a cheaper/costlier verdict. */
+/** PL-G-070 review: the lead line before the two official lines, so they are not read as a cheaper/costlier verdict. 23 Dec: short, and the reply's figures stand here only. */
 export const PAIR_LEAD: Record<"en" | "hi-Latn" | "hi", string> = {
-  en: "The official living-cost amounts each country asks a student to show for the visa (minimums, not the full cost of study):",
-  "hi-Latn": "Har desh student visa ke liye rehne ke kharche ka jo official amount dikhane ko kehta hai (yeh minimum hai, padhai ka poora kharcha nahi):",
-  hi: "हर देश स्टूडेंट वीज़ा के लिए रहने के खर्च की जो आधिकारिक राशि दिखाने को कहता है (यह न्यूनतम है, पढ़ाई का पूरा खर्च नहीं):",
+  en: "First-year living money each student visa asks you to show (a minimum; fees are extra):",
+  "hi-Latn": "Pehle saal ka rehne ka kharcha jo student visa ke liye dikhana hota hai (minimum hai, fees alag):",
+  hi: "पहले साल के रहने का खर्च जो स्टूडेंट वीज़ा के लिए दिखाना होता है (यह न्यूनतम है, फीस अलग):",
 };
+/** Rupees for one unit, rounded, at the rates of 22 Dec 2026 (GBP and EUR: RBI reference rate; CAD, AUD and NZD: market rate of the same day). Only for "about ₹X lakh". */
+const RUPEES: Readonly<Record<string, number>> = Object.freeze({ GBP: 118.1, EUR: 98.9, CAD: 64.6, AUD: 60.2, NZD: 50 });
+interface PairShort { readonly year: number; readonly cur: string; readonly by: string; readonly name: Readonly<Record<Lang, string>>; readonly text: Readonly<Record<Lang, string>> }
+/** Each curated figure in one short line for a two-country comparison, and its first-year amount (the UK's nine months outside London). */
+const PAIR_SHORT: Readonly<Record<string, PairShort>> = Object.freeze({
+  de_blocked_account: { year: 11904, cur: "EUR", by: "German Missions in India", name: { en: "Germany", "hi-Latn": "Germany", hi: "जर्मनी" }, text: { en: "€11,904 (blocked account)", "hi-Latn": "€11,904 (blocked account)", hi: "€11,904 (ब्लॉक्ड अकाउंट)" } },
+  uk_living_funds: { year: 1203 * 9, cur: "GBP", by: "GOV.UK", name: { en: "UK", "hi-Latn": "UK", hi: "यूके" }, text: { en: "£1,203 a month outside London (£1,570 in London) for 9 months", "hi-Latn": "London ke bahar £1,203 mahina (London mein £1,570), 9 mahine ke liye", hi: "लंदन के बाहर £1,203 महीना (लंदन में £1,570), 9 महीने के लिए" } },
+  ca_living_funds: { year: 23448, cur: "CAD", by: "Canada.ca", name: { en: "Canada", "hi-Latn": "Canada", hi: "कनाडा" }, text: { en: "CAN$23,448 outside Quebec", "hi-Latn": "Quebec ke bahar CAN$23,448", hi: "क्यूबेक के बाहर CAN$23,448" } },
+  nz_living_funds: { year: 20000, cur: "NZD", by: "Immigration New Zealand", name: { en: "New Zealand", "hi-Latn": "New Zealand", hi: "न्यूज़ीलैंड" }, text: { en: "NZD 20,000", "hi-Latn": "NZD 20,000", hi: "NZD 20,000" } },
+  ie_living_funds: { year: 10000, cur: "EUR", by: "Immigration Service Delivery", name: { en: "Ireland", "hi-Latn": "Ireland", hi: "आयरलैंड" }, text: { en: "€10,000", "hi-Latn": "€10,000", hi: "€10,000" } },
+  au_living_funds: { year: 29710, cur: "AUD", by: "Australian Government", name: { en: "Australia", "hi-Latn": "Australia", hi: "ऑस्ट्रेलिया" }, text: { en: "AUD 29,710", "hi-Latn": "AUD 29,710", hi: "AUD 29,710" } },
+});
+const lakhs = (rupees: number): string => String(Math.round(rupees / 10_000) / 10);
+/** "30 lakh", "1 crore" in rupees; undefined for a range or anything else, which gets no sum. */
+function budgetRupees(budget: string | undefined): number | undefined {
+  const m = /^(\d{1,3}(?:\.\d{1,2})?) (lakh|crore)$/u.exec(budget ?? "");
+  return m ? Number(m[1]) * (m[2] === "crore" ? 10_000_000 : 100_000) : undefined;
+}
+const readOn = (asOf: string, lang: Lang): string => new Intl.DateTimeFormat(lang === "hi" ? "hi-IN" : "en-GB", { day: "numeric", month: lang === "hi" ? "long" : "short", year: "numeric", timeZone: "UTC", numberingSystem: "latn" }).format(new Date(`${asOf}T00:00:00Z`));
+/**
+ * 23 Dec (T-23, S-24): the two official amounts of a comparison as short lines, in rupees too, and what the student's own budget leaves for the fees. Code does the sum, so the
+ * model never guesses one. The official pages are the reply's sources. A figure the reply already cites is left out (`shown`), and then so is the sum.
+ */
+export function pairFigureLines(pair: readonly CuratedFigure[], shown: readonly CuratedFigure[], lang: Lang, budget?: string): string {
+  const short = (f: CuratedFigure): PairShort => PAIR_SHORT[f.id]!;
+  const cost = (f: CuratedFigure): number => short(f).year * RUPEES[short(f).cur]!;
+  const about = { en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang], lakh = lang === "hi" ? "लाख" : "lakh";
+  const lines = shown.map((f) => `${short(f).name[lang]}: ${short(f).text[lang]}, ${about} ₹${lakhs(cost(f))} ${lakh} (${short(f).by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(f.asOf, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`);
+  const own = budgetRupees(budget);
+  if (own !== undefined && pair.length === 2 && shown.length === 2) {
+    const says = { en: `Your ₹${lakhs(own)} lakh budget, after this:`, "hi-Latn": `Aapke ₹${lakhs(own)} lakh mein se iske baad:`, hi: `आपके ₹${lakhs(own)} लाख में से इसके बाद:` }[lang];
+    const left = pair.map((f) => {
+      const rest = own - cost(f), n = short(f).name[lang];
+      const bit = rest > 0;
+      return rest >= 50_000
+        ? { en: `about ₹${lakhs(rest)} lakh is left for fees in ${n === "UK" ? "the UK" : n}`, "hi-Latn": `${n} mein fees ke liye lagbhag ₹${lakhs(rest)} lakh`, hi: `${n} में फीस के लिए लगभग ₹${lakhs(rest)} लाख` }[lang]
+        : { en: `${bit ? "almost nothing" : "nothing"} is left for fees in ${n === "UK" ? "the UK" : n}`, "hi-Latn": `${n} mein fees ke liye ${bit ? "lagbhag " : ""}kuch nahi`, hi: `${n} में फीस के लिए ${bit ? "लगभग " : ""}कुछ नहीं` }[lang];
+    });
+    lines.push(`${says} ${left.join(", ")}${{ en: ". A second year adds living money and fees again.", "hi-Latn": " bachta hai. Doosre saal ka rehna aur fees alag judega.", hi: " बचता है। दूसरे साल का रहना और फीस अलग जुड़ेगी।" }[lang]}`);
+  }
+  return [PAIR_LEAD[lang], ...lines, { en: "(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "hi-Latn": "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", hi: "(रुपये 22 दिसंबर 2026 की दर पर, लगभग।)" }[lang]].join("\n");
+}
 const COMPARE_PLACES: readonly (readonly [RegExp, string, string])[] = [
   [GERMANY, "germany", "de_blocked_account"], [UK, "uk", "uk_living_funds"], [CANADA, "canada", "ca_living_funds"],
   [NEW_ZEALAND, "new zealand", "nz_living_funds"], [IRELAND_FIG, "ireland", "ie_living_funds"], [AUSTRALIA_FIG, "australia", "au_living_funds"],
@@ -891,7 +933,7 @@ export function figureHint(text: string): string {
   // PL-G-070 (10 Dec): a two-place cost comparison gets both places' official figures; tuition is left to the universities' own pages.
   const pair = figuresForCompare(text);
   return pair.length === 2
-    ? ` Official figures to use for the two places: ${pair.map((x) => `${x.fact} (checked ${x.asOf})`).join("; and ")}. These are the minimum living-cost amounts each visa asks a student to show, not the full cost, so do not say which place is cheaper from them alone; tuition depends on the university and course, so give no tuition amount. Use exactly these figures and give no other amount for them.`
+    ? ` Official figures to use for the two places: ${pair.map((x) => `${x.fact} (checked ${x.asOf})`).join("; and ")}. These are the minimum living-cost amounts each visa asks a student to show, not the full cost, so do not say which place is cheaper from them alone; tuition depends on the university and course, so give no tuition amount. Use exactly these figures and give no other amount for them. They are printed for the student right under your answer, so do not write them yourself.`
     : "";
 }
 

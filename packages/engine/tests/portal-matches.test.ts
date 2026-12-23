@@ -130,6 +130,7 @@ test("why a match fits: with nothing readable the reply says so in one sentence 
     ["मेरा पहला मैच मुझे क्यों फिट है?",/^मैं अभी आपके करियर मैच नहीं पढ़/]] as const) for (const facts of [REMEMBERED,[{...signed,source:"student-confirmed" as const}]]) {
     const {response,...out}=await ask(text,facts,unavailable);
     assert.match(response.message ?? "",re,text);
+    assert.match(response.message ?? "",/enjoy most\?|pasand hain\?|पसंद हैं\?/,"23 Dec: a way on");
     assert.match(response.message ?? "",/https:\/\/\S+/);
     assert.doesNotMatch(response.message ?? "",/drones|Pilot|Healthcare|82/);
     assert.equal(out.liveCareerRanking,false);

@@ -1313,6 +1313,14 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       return next === undefined ? [say(DRAFT_LINES.complete)] : [say(DRAFT_LINES.count, { ...draftFilled(lines), next: inText(next) }), say(DRAFT_QUESTIONS[next])];
     };
     const essay = ask.essay ? [say(who.ctx.tenantId.startsWith("vidysea") ? DRAFT_LINES.essay : DRAFT_LINES.essayThere)] : [];
+    // S-31: beside "the essay stays in your words", the order it can take with the student's own points in place.
+    const outline = (sheet: readonly DraftLine[]): string[] => {
+      if (!ask.essay) return [];
+      const of = (...keys: DraftLine["key"][]): string => keys.flatMap((k) => sheet.filter((l) => l.key === k && calmLine(l)).map((l) => cut(l.value, 100))).join("; ");
+      const add = say(DRAFT_LINES.toAdd);
+      return [say(DRAFT_LINES.outline, { course: of("course") || say(DRAFT_LINES.thisCourse), done: of("projects", "activities", "work_experience") || add, why_course: of("why_course") || add,
+        place: of("university") || say(DRAFT_LINES.thisPlace), why_university: of("why_university") || add, career_goal: of("career_goal") || add })];
+    };
     const reply = (parts: string[], draft?: ApplicationDraft) => ({ message: parts.join(NL2), ...(draft ? { draftId: draft.draftId } : {}) });
     if (!keeps) {
       const next = nextOf(ask.values);
@@ -1351,7 +1359,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         const line = ask.op === "change" ? (notes(first).length > 0 ? [] : [draft && ask.values.length > 0 ? say(DRAFT_LINES.already, { n: draft.revision }) : say(DRAFT_LINES.unclear)])
           : ask.op === "save" ? [draft ? say(DRAFT_LINES.kept, { n: draft.revision }) : say(DRAFT_LINES.nothing)]
           : [draft ? say(DRAFT_LINES.shown, { n: draft.revision, list: listed(rowsOf(draft)) }) : base.lines.length > 0 ? say(DRAFT_LINES.begins, { list: listed(base.lines) }) : say(DRAFT_LINES.empty)];
-        return reply([...line, ...(draft ? about(draft.lines) : []), ...notes(first), ...essay, ...onward(base.lines)], draft);
+        return reply([...line, ...(draft ? about(draft.lines) : []), ...notes(first), ...essay, ...outline(base.lines), ...onward(base.lines)], draft);
       }
       writing = true;
       const save = (on: ApplicationDraft | undefined, sheet: DraftSheet) => saveApplicationDraft(who.db, { ...own, ...(on ? { draftId: on.draftId } : {}), revision: on?.revision ?? 0, ...sheet, now: who.now });
@@ -1368,7 +1376,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const rows = short ? wrote.changed : draft ? [...wrote.changed, ...rowsOf(now).filter((r) => !wrote.changed.some((c) => c.key === r.key))] : rowsOf(now);
       const whole = now.lines.filter((l) => (DRAFT_LIST_KEYS as readonly string[]).includes(l.key) && calmLine(l) && wrote.changed.some((c) => c.key === l.key) && !rows.some((r) => r.key === l.key && small(r.value) === small(l.value)));
       return reply([done.kind === "unchanged" ? say(DRAFT_LINES.already, { n: now.revision }) : say(DRAFT_LINES.saved, { n: now.revision, list: listed(rows) }),
-        ...(whole.length > 0 ? [whole.map((l) => say(DRAFT_LINES.lineNow, { label: say(DRAFT_LABELS[l.key]), value: cut(l.value, 300) })).join("\n")] : []), ...about(now.lines), ...notes(wrote), ...essay, ...onward(now.lines)], now);
+        ...(whole.length > 0 ? [whole.map((l) => say(DRAFT_LINES.lineNow, { label: say(DRAFT_LABELS[l.key]), value: cut(l.value, 300) })).join("\n")] : []), ...about(now.lines), ...notes(wrote), ...essay, ...outline(now.lines), ...onward(now.lines)], now);
     } catch (err) {
       if (err instanceof StudentFencedError || err instanceof FencedWriterDeadlineError) throw err;
       logEvent("chat_write_failed", { write: writing ? "draft" : "draft_read" });

@@ -298,7 +298,12 @@ for (const text of [
   if (text.startsWith("Which")) {
     assert.ok(question.startsWith(text + " Official figures to use for the two places:"));
     assert.match(question, /do not say which place is cheaper from them alone/);
-  } else assert.equal(question, text);
+  } else {
+    assert.ok(question.startsWith(text + " This is an even-handed comparison of "), question);
+    assert.match(question, /the same four points in the same order: .*fees.*course length.*work.*residency/);
+    assert.match(question, /question back asks for their budget and the intake/);
+    assert.doesNotMatch(question.slice(text.length), /\d/, "the amount guard reads the hint");
+  }
   const prompt = web ? grounded[0]!.systemPrompt : plain[0]!.skillPrompt;
   assert.match(prompt, /explicit measure.*cheapest.*direct answer/i);
   assert.match(prompt, /same degree and subject.*two countries.*explicit measure or winner.*takes priority/i);
