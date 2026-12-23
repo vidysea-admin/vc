@@ -204,6 +204,11 @@ function buildBody(route, raw) {
       if (typeof o.draftId !== 'string' || !THREAD_ID_RE.test(o.draftId)) return null;
       b.draftId = o.draftId;
     }
+    // The mark of the student the sheet was opened for, as GET /drafts gave it. The API refuses a sheet that carries another student's mark.
+    if (has(o, 'owner')) {
+      if (typeof o.owner !== 'string' || !/^[a-f0-9]{32}$/.test(o.owner)) return null;
+      b.owner = o.owner;
+    }
     return b;
   }
   if (route.id === 'R12') return has(o, 'revision') && count(o.revision, 1) && has(o, 'version') && count(o.version, 1) ? { revision: o.revision, version: o.version } : null;

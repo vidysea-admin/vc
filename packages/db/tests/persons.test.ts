@@ -532,10 +532,27 @@ test("drafts: one draft for one course and university; the same new sheet sent t
   const again = await saveApplicationDraft(sdb, saveInput());
   assert.deepEqual([again.kind, again.draft!.draftId], ["unchanged", d.draftId]);
   const other = await saveApplicationDraft(sdb, saveInput({ lines: [LINE("course", " msc computer science"), LINE("country", "Canada")] }));
-  assert.deepEqual([other.kind, other.draft!.draftId], ["changed", d.draftId]);
+  // Review of row 23: a NEW draft for a course that has one already is not "changed somewhere else"; the store says so in its own word and gives the draft that is there.
+  assert.deepEqual([other.kind, other.draft!.draftId], ["same_target", d.draftId]);
   assert.equal((await listApplicationDrafts(sdb, { studentId: PL.studentId })).length, 1);
   const twice = await Promise.all([0, 1].map(() => saveApplicationDraft(sdb, saveInput({ studentId: "pl-student-7003" }))));
   assert.deepEqual(twice.map((r) => r.kind).sort(), ["saved", "unchanged"]);
+});
+
+test("drafts: a new sheet with no course and no university yet is a draft of its own, never taken for the other empty one", async () => {
+  const { saveApplicationDraft, listApplicationDrafts } = await import("../src/index.js");
+  const { deps } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId);
+  const first = await saveApplicationDraft(sdb, saveInput({ lines: [LINE("country", "Canada")] }));
+  const second = await saveApplicationDraft(sdb, saveInput({ lines: [LINE("country", "Germany")] }));
+  assert.deepEqual([first.kind, second.kind], ["saved", "saved"]);
+  assert.notEqual(second.draft!.draftId, first.draft!.draftId);
+  assert.deepEqual((await listApplicationDrafts(sdb, { studentId: PL.studentId })).map((d) => d.lines[0]!.value).sort(), ["Canada", "Germany"]);
+  const again = await saveApplicationDraft(sdb, saveInput({ lines: [LINE("country", "Germany")] }));
+  assert.deepEqual([again.kind, again.draft!.draftId], ["unchanged", second.draft!.draftId], "the same new sheet sent twice is still stored once");
+  const named = await saveApplicationDraft(sdb, saveInput({ lines: [LINE("university", "Example University"), LINE("country", "Canada")] }));
+  assert.equal(named.kind, "saved");
+  assert.equal((await saveApplicationDraft(sdb, saveInput({ lines: [LINE("university", "example university")] }))).kind, "same_target", "one name is enough");
 });
 
 test("drafts: an older version comes back as a new one; a wrong number, an old revision and a missing draft change nothing", async () => {

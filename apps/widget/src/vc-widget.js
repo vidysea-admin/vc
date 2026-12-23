@@ -344,6 +344,8 @@
       changed: "This draft was changed somewhere else meanwhile. Your edits are still here but not saved. Check the lines, then press Save again.",
       gone: "This draft no longer exists. Your words are still here; press Save to keep them as a new draft.",
       full: "You already keep {max} drafts, which is the most. Delete one you no longer need, then save this one.",
+      twin: "Not saved. You already have a draft for this course and university; it is in the list above. Open it there, or give this new draft another course or university, then press Save.",
+      otherLogin: "The login on this page has changed. What was not saved before is no longer on this page.", helped: "Not saved. Please read the message in the chat first. Your words are still here.",
       personal: "Not saved. The marked lines hold a personal detail that is not kept here. Take it out, then press Save.", personalLine: "Take the personal detail out of this line.",
       versions: "Earlier versions", noVersions: "There are no earlier versions yet.", back: "Bring back", backDone: "Version {from} is back. Saved as version {n}", backFailed: "That version could not be brought back. Please try again.",
       backMoved: "This draft was changed somewhere else meanwhile and is shown as it is now. Choose the version again if you still want it.",
@@ -366,6 +368,8 @@
       changed: "इस बीच यह ड्राफ्ट कहीं और बदला गया है। आपके बदलाव यहीं हैं, पर सेव नहीं हुए। लाइनें देख लें, फिर \"सेव करें\" दबाएँ।",
       gone: "यह ड्राफ्ट अब नहीं है। आपके शब्द यहीं हैं; उन्हें नए ड्राफ्ट में रखने के लिए \"सेव करें\" दबाएँ।",
       full: "आपके पास पहले से {max} ड्राफ्ट हैं, इससे ज़्यादा नहीं रखे जाते। जिसकी ज़रूरत नहीं उसे हटाएँ, फिर इसे सेव करें।",
+      twin: "सेव नहीं हुआ। इस कोर्स और यूनिवर्सिटी का ड्राफ्ट आपके पास पहले से है; वह ऊपर की सूची में है। उसे वहाँ खोलें, या इस नए ड्राफ्ट में दूसरा कोर्स या यूनिवर्सिटी लिखें, फिर \"सेव करें\" दबाएँ।",
+      otherLogin: "इस पेज का लॉगिन बदल गया है। पहले जो सेव नहीं हुआ था, वह अब इस पेज पर नहीं है।", helped: "सेव नहीं हुआ। कृपया पहले चैट में आया संदेश पढ़ें। आपके शब्द यहीं हैं।",
       personal: "सेव नहीं हुआ। निशान वाली लाइनों में ऐसी निजी जानकारी है जो यहाँ नहीं रखी जाती। उसे हटाएँ, फिर \"सेव करें\" दबाएँ।", personalLine: "इस लाइन से निजी जानकारी हटाएँ।",
       versions: "पुराने वर्शन", noVersions: "अभी कोई पुराना वर्शन नहीं है।", back: "वापस लाएँ", backDone: "वर्शन {from} वापस आ गया। वर्शन {n} के रूप में सेव है", backFailed: "वह वर्शन वापस नहीं आ पाया। कृपया फिर कोशिश करें।",
       backMoved: "इस बीच यह ड्राफ्ट कहीं और बदला गया है और अब जैसा है वैसा दिख रहा है। वह वर्शन अब भी चाहिए तो उसे फिर चुनें।",
@@ -388,6 +392,8 @@
       changed: "Is beech yeh draft kahin aur badla gaya hai. Aapke badlaav yahin hain, par save nahi hue. Lines dekh lein, phir \"Save karein\" dabayein.",
       gone: "Yeh draft ab nahi hai. Aapke shabd yahin hain; unhe naye draft mein rakhne ke liye \"Save karein\" dabayein.",
       full: "Aapke paas pehle se {max} drafts hain, isse zyada nahi rakhe jaate. Jiski zaroorat nahi use hatayein, phir ise save karein.",
+      twin: "Save nahi hua. Is course aur university ka draft aapke paas pehle se hai; woh upar ki list mein hai. Use wahan kholein, ya is naye draft mein doosra course ya university likhein, phir \"Save karein\" dabayein.",
+      otherLogin: "Is page ka login badal gaya hai. Pehle jo save nahi hua tha, woh ab is page par nahi hai.", helped: "Save nahi hua. Kripya pehle chat mein aaya message padhein. Aapke shabd yahin hain.",
       personal: "Save nahi hua. Nishan wali lines mein aisi niji jaankari hai jo yahan nahi rakhi jaati. Use hatayein, phir \"Save karein\" dabayein.", personalLine: "Is line se niji jaankari hatayein.",
       versions: "Purane versions", noVersions: "Abhi koi purana version nahi hai.", back: "Wapas layein", backDone: "Version {from} wapas aa gaya. Version {n} ke roop mein save hai", backFailed: "Woh version wapas nahi aa paya. Kripya phir koshish karein.",
       backMoved: "Is beech yeh draft kahin aur badla gaya hai aur ab jaisa hai waisa dikh raha hai. Woh version ab bhi chahiye to use phir chunein.",
@@ -2124,6 +2130,7 @@
     function removeLead(node) {
       if (node && node.parentNode) node.parentNode.removeChild(node);
     }
+    function addHelpline(m) { add("crisis", (m || "It sounds like you may be going through a hard time.") + "\n" + HELP); }
     function showReply(r, evidence) {
       var m = r.message;
       // Live and restored guest turns use the question's language, even when a cited title is in English.
@@ -2133,10 +2140,7 @@
         // a page a card under the answer already opens gets no second button (its bare address still leaves the text)
         pages = pageButtons(m, r.sources, uiOpenPaths(r.ui)); m = pages.text;
       }
-      if (r.state === "escalated") {
-        add("crisis", (m || "It sounds like you may be going through a hard time.") + "\n" + HELP);
-        return;
-      }
+      if (r.state === "escalated") { addHelpline(m); return; }
       var bubbleEl, claimSlot;
       // PL-23 (1 Dec): a web-grounded answer (no knowledge-base claim, but real links) is an answer, not a "could not find" note
       var webAnswer = r.state === "no_sourced_answer" && !!m && r.sources.some(function (s) { return s.href && !s.page; });
@@ -4076,6 +4080,8 @@
     var draftBody = null, draftTitle = null, draftBar = null, draftSave = null, draftNote = null, draftListeners = [], draftCtl = {};
     var draftLoaded = null, draftFailed = "", draftAt = "", draftWork = Object.create(null), draftFresh = false, draftBad = [];
     var draftBusy = false, draftNext = null, draftSent = "", draftAsking = false, draftOlder = false, draftEpoch = 0;
+    // draftMark: whose list this is, as the server marked it (no name, no id). draftHold: the sheet waits for that mark, so nothing on it is shown.
+    var draftMark = "", draftHold = false;
     function draftLang() { // of the newest line in the chat, as the page lines do
       for (var i = hist.length - 1; i >= 0; i--) {
         if (hist[i].cls !== "bot" && hist[i].cls !== "me") continue;
@@ -4126,10 +4132,31 @@
       DRAFT_DOCS.forEach(function (d) { var v = draftValue(d); if (v) out.documents.push({name:d,status:v}); });
       return out;
     }
-    function takeDraft(d) { // the server's copy takes the place of the one shown, the newest first
-      draftLoaded.drafts = [d].concat(draftLoaded.drafts.filter(function (x) { return x.draftId !== d.draftId; }));
-      if (draftAt !== d.draftId) { if (draftWork[draftAt]) draftWork[d.draftId] = draftWork[draftAt]; delete draftWork[draftAt]; draftAt = d.draftId; }
+    function listDraft(d) { draftLoaded.drafts = [d].concat(draftLoaded.drafts.filter(function (x) { return x.draftId !== d.draftId; })); } // the newest first
+    function takeDraft(d) { // the server's copy takes the place of the one shown; a draft with edits of its own keeps them
+      listDraft(d);
+      if (draftAt !== d.draftId) { if (draftWork[draftAt] && !draftEdited(d.draftId)) draftWork[d.draftId] = draftWork[draftAt]; delete draftWork[draftAt]; draftAt = d.draftId; }
       draftFresh = false;
+    }
+    function markOf(body) { return typeof body.owner === "string" && /^[a-f0-9]{32}$/.test(body.owner) ? body.owner : ""; }
+    // Is this answer for the student whose words are on the sheet? In token mode the token was checked. A site's own route answers for whoever is signed in there now, so only an equal mark proves it.
+    function sameStudent(body) {
+      var mark = markOf(body);
+      return mark && draftMark ? mark === draftMark : !!direct || (!draftLoaded && !Object.keys(draftWork).length);
+    }
+    function takeList(body) {
+      if (!sameStudent(body)) draftForget();
+      draftMark = markOf(body); draftHold = false;
+      draftLoaded = {enabled:body.enabled !== false,drafts:body.drafts.map(cleanDraft).filter(Boolean),start:cleanSheet(body.start)};
+    }
+    // "Not there" and "not yours" can both mean that another student signed in on this page. Then nothing of the first stays and the own drafts are shown.
+    // Answers true for that, false for the same student, null when the list could not be read.
+    async function otherLogin(r) {
+      var epoch = draftEpoch; r = r || await resource('/drafts');
+      if (destroyed || epoch !== draftEpoch || !r.ok || !r.body || !Array.isArray(r.body.drafts)) return null;
+      if (sameStudent(r.body)) return false;
+      takeList(r.body); draftAt = draftLoaded.drafts.length ? draftLoaded.drafts[0].draftId : "";
+      return true;
     }
     function draftGone() { // deleted somewhere else: what stands on the sheet stays, as a draft that is not saved yet
       var sheet = draftSheet(), edits = draftWork[draftAt] = Object.create(null), id = draftAt;
@@ -4155,8 +4182,11 @@
       revokePortal(); return true;
     }
     function draftWhy(r, other) { return r.consent ? CONSENT_TEXT : r.status === 429 ? draftText().busy : r.status === 401 || r.status === 403 ? draftText().signIn : other; }
-    function draftReset() { // the student may be another one: no word of the first stays
-      ++draftEpoch; draftLoaded = null; draftFailed = ""; draftAt = ""; draftWork = Object.create(null); draftFresh = draftBusy = draftAsking = draftOlder = false; draftNext = null; draftSent = ""; draftBad = [];
+    function draftForget() { // the student may be another one: no word of the first stays
+      draftLoaded = null; draftFailed = draftAt = draftSent = draftMark = ""; draftWork = Object.create(null); draftFresh = draftAsking = draftOlder = draftHold = false; draftBad = [];
+    }
+    function draftReset() {
+      ++draftEpoch; draftForget(); draftBusy = false; draftNext = null;
       draftListeners.splice(0).forEach(function (off) { off(); }); draftCtl = {};
       if (draftBody) { draftBody.textContent = ""; draftSay(""); }
       setSheets(chatsOpen, memOpen);
@@ -4166,17 +4196,19 @@
       if (destroyed || !draftOpen) return false;
       if (draftBusy) { draftNext = {want:want}; return false; }
       var epoch = ++draftEpoch;
-      if (asked) { draftFailed = ""; drawDraft(); }
+      if (asked) { draftFailed = ""; draftHold = !direct && !!draftLoaded; drawDraft(); }
       var r = await draftOwner();
       if (r && r.ok && epoch === draftEpoch) r = await resource('/drafts');
       if (!r || destroyed || epoch !== draftEpoch || draftDenied(r)) return false;
       if (!r.ok || !r.body || !Array.isArray(r.body.drafts)) {
-        if (!draftLoaded) { draftFailed = draftWhy(r, draftText().failed); drawDraft(); } else if (asked) draftSay(draftWhy(r, draftText().failed));
+        if (!draftLoaded || draftHold) { draftFailed = draftWhy(r, draftText().failed); drawDraft(); } else if (asked) draftSay(draftWhy(r, draftText().failed));
         return false;
       }
-      var before = draftNow(), list = r.body.drafts.map(cleanDraft).filter(Boolean);
-      if (before && draftEdited(draftAt) && !list.some(function (d) { return d.draftId === draftAt; })) { draftGone(); draftSay(draftText().gone); }
-      draftLoaded = {enabled:r.body.enabled !== false,drafts:list,start:cleanSheet(r.body.start)};
+      var same = sameStudent(r.body), before = same ? draftNow() : null;
+      if (!same) draftSay(Object.keys(draftWork).some(draftEdited) ? draftText().otherLogin : "");
+      else if (before && draftEdited(draftAt) && !r.body.drafts.some(function (d) { return d && d.draftId === draftAt; })) { draftGone(); draftSay(draftText().gone); }
+      takeList(r.body);
+      var list = draftLoaded.drafts;
       if (want && draftById(want)) { draftAt = want; draftFresh = false; }
       else if (!draftNow() && !draftEdited(draftAt) && !draftFresh) draftAt = list.length ? list[0].draftId : "";
       settleDraft(false);
@@ -4195,8 +4227,12 @@
       if (!r || destroyed || epoch !== draftEpoch || draftDenied(r)) return;
       var d = r.ok && r.body && cleanDraft(r.body.draft);
       if (d && d.draftId === id) draftLoaded.drafts = draftLoaded.drafts.map(function (x) { return x.draftId === id ? d : x; });
-      else if (r.status === 404) { draftGone(); draftSay(draftText().gone); }
-      else return; // the copy from the list stays; a save is still checked against the server's version
+      else if (r.status === 404) {
+        var other = await otherLogin();
+        if (destroyed || epoch !== draftEpoch) return;
+        if (!other) draftGone();
+        draftSay(other ? draftText().otherLogin : draftText().gone);
+      } else return; // the copy from the list stays; a save is still checked against the server's version
       settleDraft(false); drawDraft();
     }
     // One write at a time. work() answers {says, done}, or like resource() when it failed; other: the line for a failure with no words of its own.
@@ -4221,16 +4257,27 @@
         if (!now && draftSent) { // the answer to the first save was lost: look whether that draft is there before a second one is made
           r = await resource('/drafts');
           if (epoch !== draftEpoch || !r.ok || !r.body || !Array.isArray(r.body.drafts)) return r;
+          if (await otherLogin(r)) return {says:T.otherLogin};
           var twin = r.body.drafts.filter(function (d) { return d && !draftById(d.draftId) && sentSheet(d) === draftSent; }).map(cleanDraft)[0];
           if (twin) { takeDraft(twin); settleDraft(true); now = twin; draftSent = ""; if (!draftEdited(draftAt)) return savedDraft(); }
         }
+        if (!draftMark && !direct) return {status:0}; // nobody could say whose words these are
         var body = now ? {draftId:now.draftId,revision:now.revision,lines:sheet.lines,documents:sheet.documents} : {revision:0,lines:sheet.lines,documents:sheet.documents};
+        if (draftMark) body.owner = draftMark;
         r = await resource('/drafts','POST',body);
         if (epoch !== draftEpoch) return r;
         if (!now) draftSent = !r.ok && (r.status === 0 || r.status >= 500) ? sentSheet(sheet) : "";
         var why = r.body && r.body.error, d = cleanDraft(r.body && r.body.draft);
         if (r.ok && d) { takeDraft(d); settleDraft(true); return savedDraft(); }
         if (r.ok) return {status:0};
+        if (why === "helpline") { addHelpline(typeof r.body.message === "string" ? r.body.message : ""); draftBtn.focus(); return {says:T.helped}; }
+        if (why === "another_student") {
+          var other = await otherLogin();
+          if (epoch !== draftEpoch) return r;
+          if (other === null) { draftForget(); draftFailed = T.failed; }
+          return {says:other === false ? T.notSaved : T.otherLogin};
+        }
+        if (d && d.draftId !== draftAt && (why === "same_target" || why === "changed_elsewhere")) { listDraft(d); return {says:T.twin}; } // both keep their own words
         if (why === "changed_elsewhere" && d) { takeDraft(d); settleDraft(false); return draftEdited(draftAt) ? {says:T.changed} : savedDraft(); } // the second: this very save had arrived before
         if (r.status === 404 && now) { draftGone(); return {says:T.gone}; }
         if (why === "not_kept_here" && Array.isArray(r.body.keys)) { draftBad = r.body.keys; return {says:T.personal}; }
@@ -4260,6 +4307,8 @@
         var epoch = draftEpoch, r = await resource('/drafts/' + encodeURIComponent(now.draftId) + '/delete', 'POST', {});
         if (epoch !== draftEpoch) return r;
         if (!r.ok && r.status !== 404) return r;
+        if (r.status === 404 && await otherLogin()) return {says:T.otherLogin};
+        if (epoch !== draftEpoch) return r;
         delete draftWork[now.draftId]; draftAsking = draftOlder = false;
         draftLoaded.drafts = draftLoaded.drafts.filter(function (d) { return d.draftId !== now.draftId; });
         draftAt = draftLoaded.drafts.length ? draftLoaded.drafts[0].draftId : "";
@@ -4293,11 +4342,11 @@
       Object.keys(draftCtl).forEach(function (k) { if (act && draftCtl[k] === act) { kept = k; try { caret = [act.selectionStart, act.selectionEnd]; } catch (e) { /* not a text box */ } } });
       draftListeners.splice(0).forEach(function (off) { off(); }); draftCtl = {};
       draftBox.setAttribute("lang", draftLang()); draftBox.setAttribute("aria-label", T.title); draftTitle.textContent = T.title; draftBody.textContent = "";
-      draftBar.hidden = !draftLoaded || (!canEdit && !now);
+      draftBar.hidden = !draftLoaded || draftHold || (!canEdit && !now);
       if (canEdit && !draftSave.parentNode) draftBar.insertBefore(draftSave, draftNote); else if (!canEdit && draftSave.parentNode) draftBar.removeChild(draftSave);
       function put(parent, tag, cls, text) { var n = el(doc, tag, cls, text); parent.appendChild(n); return n; }
       function button(parent, name, text, fn) { var b = put(parent, "button", "", text); b.type = "button"; draftCtl[name] = b; listen(b, "click", fn, draftListeners); return b; }
-      if (!draftLoaded) {
+      if (!draftLoaded || draftHold) {
         put(draftBody, "p", "", draftFailed || T.loading);
         if (draftFailed) button(draftBody, "again", T.again, function () { loadDraft("", true); });
       } else if (!canEdit && !now) put(draftBody, "p", "", T.off);

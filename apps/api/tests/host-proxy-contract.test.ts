@@ -1873,7 +1873,16 @@ test("application draft: the proxy refuses a body that is not a sheet before it 
   try {
     h.sessions.set("A", ADULT("stu-a"));
     const list = await h.as("A", "GET", "/drafts");
-    assert.deepEqual([list.status, h.json(list)], [200, { enabled: true, drafts: [], start: { lines: [], documents: [] } }]);
+    const { owner, ...sheetNow } = h.json(list);
+    assert.deepEqual([list.status, sheetNow], [200, { enabled: true, drafts: [], start: { lines: [], documents: [] } }]);
+    // Another student on the same page, whose session the proxy now sees: the first one's words are refused by the mark they carry.
+    h.sessions.set("B", ADULT("stu-b"));
+    const late = await h.as("B", "POST", "/drafts", { body: { ...sheet, owner } });
+    assert.deepEqual([late.status, h.json(late)], [409, { error: "another_student" }]);
+    // The refusals of the API come through as they are: the page needs the fixed help message and the draft that is there already.
+    const low = await h.as("B", "POST", "/drafts", { body: { ...sheet, lines: [{ key: "my_points", value: "I want to kill myself" }] } });
+    assert.equal(low.status, 400); assert.equal(h.json(low).error, "helpline"); assert.match(h.json(low).message, /14416/);
+    assert.equal((await h.as("A", "POST", "/drafts", { body: { ...sheet, owner: "not a mark" } })).status, 400);
     const saved = h.json(await h.as("A", "POST", "/drafts", { body: sheet })).draft;
     assert.deepEqual(saved.lines, [{ key: "course", value: "Law", from: "typed" }]);
     assert.equal(h.json(await h.as("A", "POST", "/drafts", { body: { ...sheet, draftId: saved.draftId, revision: 1, lines: [{ key: "course", value: "Design" }] } })).draft.revision, 2);

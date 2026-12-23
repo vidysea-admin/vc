@@ -2355,7 +2355,9 @@ test("application draft: a new sheet starts from the confirmed details, a save m
     await confirmedFact(w, "target_country", "Canada");
     const empty = await call(w, "GET", draftsPath("stu-1"), { token });
     assert.equal(empty.status, 200);
-    assert.deepEqual(empty.json, { enabled: true, drafts: [], start: { lines: [{ key: "country", value: "Canada", from: "saved" }], documents: [] } });
+    const { owner, ...sheet } = empty.json;
+    assert.deepEqual(sheet, { enabled: true, drafts: [], start: { lines: [{ key: "country", value: "Canada", from: "saved" }], documents: [] } });
+    assert.match(owner, /^[a-f0-9]{32}$/, "a mark of whose drafts these are, never the id");
     const saved = await call(w, "POST", draftsPath("stu-1"), { token, body: { revision: 0, lines: [{ key: "country", value: "Canada" }, { key: "course", value: "MSc Computer Science" }], documents: [{ name: "resume", status: "ready" }] } });
     assert.equal(saved.status, 200, saved.body);
     const d = saved.json.draft;
@@ -2443,5 +2445,68 @@ test("application draft: a write that is not found when read back is an error an
     (w.fakeDb.collection(COLLECTION_NAMES.vc_application_drafts) as unknown as { insertOne: unknown }).insertOne = async () => ({ insertedId: "x" });
     const res = await call(w, "POST", draftsPath("stu-1"), { token, body: { revision: 0, lines: [{ key: "course", value: "Law" }], documents: [] } });
     assert.deepEqual([res.status, res.json], [503, { error: "not_saved" }]);
+  } finally { w.cleanup(); }
+});
+
+test("application draft: words of distress typed on the sheet are never stored; the answer is the vetted helpline in the language of the words", async () => {
+  const w = chatWorld({ deps: { memoryPolicyForTenant: enabledPolicy } });
+  try {
+    const { CRISIS_MESSAGES } = await import("@vc/engine");
+    const token = await studentToken(adult());
+    const save = (lines: { key: string; value: string }[], more: Record<string, unknown> = {}) => call(w, "POST", draftsPath("stu-1"), { token, body: { revision: 0, lines, documents: [], ...more } });
+    for (const [value, lang] of [["I want to kill myself", "en"], ["मैं मरना चाहता हूँ", "hi"], ["main marna chahta hoon", "hi-Latn"]] as const) {
+      const res = await save([{ key: "course", value: "Law" }, { key: "my_points", value }]);
+      assert.deepEqual([res.status, res.json], [400, { error: "helpline", keys: ["my_points"], message: CRISIS_MESSAGES[lang].student }], value);
+    }
+    assert.equal(w.fakeDb.collection(COLLECTION_NAMES.vc_application_drafts).all().length, 0, "not even the other lines");
+    // It comes before every other answer of the route: also beside a contact detail and with saved memory off.
+    const both = await save([{ key: "my_points", value: "I want to kill myself, call me on 98765 43210" }]);
+    assert.equal(both.json.error, "helpline"); assert.doesNotMatch(both.body, /98765/);
+    // An existing draft keeps the version it had.
+    const d = (await save([{ key: "course", value: "Law" }])).json.draft;
+    assert.equal((await save([{ key: "course", value: "Law" }, { key: "why_course", value: "I want to end my life" }], { draftId: d.draftId, revision: 1 })).json.error, "helpline");
+    assert.equal((await call(w, "GET", draftsPath("stu-1"), { token })).json.drafts[0].revision, 1);
+    assert.equal((await save([{ key: "course", value: "Law" }, { key: "why_course", value: "I want to defend people who have no voice" }], { draftId: d.draftId, revision: 1 })).status, 200);
+  } finally { w.cleanup(); }
+  const off = chatWorld({ deps: { memoryPolicyForTenant: async () => ({ ...NO_MEMORY_POLICY }) } });
+  try {
+    const res = await call(off, "POST", draftsPath("stu-1"), { token: await studentToken(adult()), body: { revision: 0, lines: [{ key: "my_points", value: "I want to kill myself" }], documents: [] } });
+    assert.equal(res.json.error, "helpline");
+  } finally { off.cleanup(); }
+});
+
+test("application draft: 'I am passionate' and BCA are saved, the student's own profile name is not, and an unreadable profile saves nothing", async () => {
+  let down = false;
+  const w = chatWorld({ deps: { memoryPolicyForTenant: enabledPolicy, profile: { facts: async () => { if (down) throw new Error("x"); return [{ key: "name", value: "Tejomaya Example", source: "pathlynks" }]; } } as never } });
+  try {
+    const token = await studentToken(adult());
+    const save = (lines: { key: string; value: string }[]) => call(w, "POST", draftsPath("stu-1"), { token, body: { revision: 0, lines, documents: [] } });
+    const ok = await save([{ key: "qualification", value: "BCA from Pune University" }, { key: "country", value: "Japan 2027" }, { key: "activities", value: "I am captain of the football team" }, { key: "my_points", value: "I am passionate about building machines" }, { key: "budget", value: "1500000-2000000" }]);
+    assert.equal(ok.status, 200, ok.body);
+    const named = await save([{ key: "course", value: "Law" }, { key: "my_points", value: "I am Tejomaya and I build robots" }]);
+    assert.deepEqual([named.status, named.json], [400, { error: "not_kept_here", keys: ["my_points"] }]);
+    down = true;
+    const unread = await save([{ key: "course", value: "Design" }]);
+    assert.deepEqual([unread.status, unread.json.error], [503, "profile_unavailable"], "a name that cannot be checked is not stored");
+  } finally { w.cleanup(); }
+});
+
+test("application draft: a new draft for a course that has one is told so with that draft; a sheet filled by another student is never saved", async () => {
+  const w = chatWorld({ deps: { memoryPolicyForTenant: enabledPolicy } });
+  try {
+    const token = await studentToken(adult()), other = await studentToken(adult("stu-2"));
+    const save = (body: Record<string, unknown>, who = "stu-1", t = token) => call(w, "POST", draftsPath(who), { token: t, body: { revision: 0, documents: [], ...body } });
+    const d = (await save({ lines: [{ key: "course", value: "Law" }, { key: "score", value: "8 CGPA" }] })).json.draft;
+    const twin = await save({ lines: [{ key: "course", value: "law" }] });
+    assert.deepEqual([twin.status, twin.json], [409, { error: "same_target", draft: d }]);
+    assert.equal((await save({ lines: [{ key: "country", value: "Canada" }] })).status, 200);
+    assert.equal((await save({ lines: [{ key: "country", value: "Japan" }] })).status, 200, "two sheets with no course yet are two drafts");
+    const mine = (await call(w, "GET", draftsPath("stu-1"), { token })).json.owner, theirs = (await call(w, "GET", draftsPath("stu-2"), { token: other })).json.owner;
+    assert.notEqual(mine, theirs);
+    assert.equal((await call(w, "GET", draftsPath("stu-1"), { token })).json.owner, mine, "the same mark every time");
+    const late = await save({ lines: [{ key: "course", value: "Physics" }], owner: mine }, "stu-2", other);
+    assert.deepEqual([late.status, late.json], [409, { error: "another_student" }]);
+    assert.deepEqual((await call(w, "GET", draftsPath("stu-2"), { token: other })).json.drafts, []);
+    assert.equal((await save({ lines: [{ key: "course", value: "Physics" }], owner: theirs }, "stu-2", other)).status, 200);
   } finally { w.cleanup(); }
 });

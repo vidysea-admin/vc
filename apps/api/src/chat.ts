@@ -120,6 +120,7 @@ import {
   DraftSaveRequestSchema,
   draftFilled,
   draftFromFacts,
+  draftNamed,
   draftValueProblem,
   type ApplicationDraft,
   type DraftDocument,
@@ -149,6 +150,7 @@ import {
   isSyntheticStudentId,
   redactPii,
   resolveLimits,
+  statedNames,
   type ProfileFact,
   type TurnResponse,
 } from "@vc/schemas";
@@ -159,6 +161,7 @@ import {
   TELE_MANAS_LINE,
   TURN_STAGES,
   crisisGuard,
+  crisisMessageFor,
   detectLanguageOffline,
   lineFor,
   DRAFT_ASK_ORDER,
@@ -1193,47 +1196,99 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   const draftAnswer = (done: DraftSaved): ApiResponse => {
     if (done.kind === "gone") return NOT_FOUND();
     if (done.kind === "full") return respond(409, DraftRefusalSchema.parse({ error: "draft_limit" }));
-    if (done.kind === "changed") return respond(409, DraftRefusalSchema.parse({ error: "changed_elsewhere", draft: done.draft }));
+    if (done.kind === "changed" || done.kind === "same_target") return respond(409, DraftRefusalSchema.parse({ error: done.kind === "changed" ? "changed_elsewhere" : "same_target", draft: done.draft }));
     return respond(200, DraftResponseSchema.parse({ draft: done.draft }));
   };
 
   type DraftSheet = { lines: DraftLine[]; documents: DraftDocument[] };
-  /** The student's words put on the sheet. Only an asked-for change takes the place of what a line holds; on a line with several things the new one goes beside them. */
-  function draftWith(sheet: DraftSheet, ask: DraftAsk): { sheet: DraftSheet; added: DraftAsk["values"]; tooLong: boolean } {
+  type DraftValue = DraftAsk["values"][number];
+  /** Whose drafts these are, as a mark for the sheet on a page two students may use one after the other. */
+  const draftOwner = (ctx: StudentAuthContext): string => sha256(`application-draft-owner|${ctx.tenantId}|${ctx.studentId}`).slice(0, 32);
+  /** Words of distress are answered, never kept or read out as a line of a sheet. */
+  const calmLine = (l: { value: string }): boolean => crisisGuard(l.value).level === "none";
+  const small = (s: string): string => s.replace(/\s+/gu, " ").trim().toLowerCase();
+  const DRAFT_PLAIN_WORDS = new Set("a an the my at in on of and with to from is was it that this project projects line entry mera meri mere ka ki ke wala wali मेरा मेरी मेरे का की के वाला वाली प्रोजेक्ट".split(" "));
+  const draftWords = (s: string): string[] => s.normalize("NFKC").toLowerCase().match(/\p{N}+(?:[.,]\p{N}+)*|[\p{L}\p{M}]+/gu) ?? [];
+  /** The words that tell one thing on a line from another: "my drone project" is about "drone". */
+  const tellingWords = (s: string): string[] => draftWords(s).filter((w) => !DRAFT_PLAIN_WORDS.has(w));
+  const oneWord = (a: string, b: string): boolean => a === b || (!/\p{N}/u.test(a + b) && Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+  /** Which one entry of a line with several things is meant, or undefined when none or more than one fits. For a replacement it is the one this message speaks of, else the one that shares a word with the new value. */
+  function entryOf(entries: readonly string[], value: string, how: "replace" | "remove", text: string): number | undefined {
+    if (entries.length === 1 && how === "replace") return 0;
+    const want = tellingWords(value), only = (fits: (words: string[]) => boolean): number | undefined => { const at = entries.flatMap((e, i) => (fits(tellingWords(e)) ? [i] : [])); return at.length === 1 ? at[0] : undefined; };
+    if (how === "remove") return want.length === 0 ? (entries.length === 1 ? 0 : undefined) : entries.length > 1 && entries.some((e) => small(e) === small(value)) ? entries.findIndex((e) => small(e) === small(value)) : only((have) => want.every((w) => have.some((h) => oneWord(h, w))));
+    const heard = draftWords(text), spoken = (have: string[]): boolean => have.some((h) => !want.some((w) => oneWord(h, w)) && heard.some((t) => oneWord(h, t)));
+    return entries.some((e) => spoken(tellingWords(e))) ? only(spoken) : only((have) => have.some((h) => want.some((w) => oneWord(h, w))));
+  }
+  /**
+   * The student's words put on the sheet. `changed` = the lines that are different now, with what was put in; `left` = what the student gave that did not take the place of what stands
+   * there; `unmatched` = lines where the entry to change was not clear. An open line is filled. A filled one gives way to an asked-for change, or to a value of this very message (`text`)
+   * beside "save it"; on a line with several things the new one goes beside them. `picks`: the course or university only said which draft is meant.
+   */
+  function draftWith(sheet: DraftSheet, ask: DraftAsk, text: string, picks: boolean, renames: boolean): { sheet: DraftSheet; changed: DraftValue[]; left: DraftValue[]; unmatched: DraftKey[]; tooLong: boolean } {
     const lines = new Map(sheet.lines.map((l) => [l.key, l])), documents = new Map(sheet.documents.map((d) => [d.name, d]));
-    const added: DraftAsk["values"] = [], small = (s: string) => s.replace(/\s+/gu, " ").trim().toLowerCase();
+    const changed: DraftValue[] = [], left: DraftValue[] = [], unmatched: DraftKey[] = [], heard = draftWords(text);
     let tooLong = false;
-    for (const { key, value } of ask.values) {
+    for (const v of ask.values) {
+      const { key, value, how } = v;
+      const saidNow = draftWords(value).every((w) => w.length < 3 && !/\p{N}/u.test(w) || heard.some((t) => oneWord(t, w)));
       const name = DRAFT_DOCUMENTS.find((d) => d === key);
       if (name !== undefined) {
-        const status = value === "ready" ? "ready" as const : "missing" as const;
-        if (documents.get(name)?.status === status || (ask.op !== "change" && documents.has(name))) continue;
+        const had = documents.get(name), status = value === "ready" ? "ready" as const : "missing" as const;
+        if (how === "remove") { if (documents.delete(name)) changed.push({ key, value: "" }); continue; }
+        if (had?.status === status) continue;
+        if (had && ask.op === "open" && how === undefined) { left.push(v); continue; }
         documents.set(name, { name, status });
-        added.push({ key, value });
+        changed.push({ key, value });
         continue;
       }
-      const line = key as DraftKey, had = lines.get(line)?.value;
-      const beside = had !== undefined && (DRAFT_LIST_KEYS as readonly string[]).includes(line);
-      if (had !== undefined && (ask.op !== "change" || had === value || (beside && small(had).includes(small(value))))) continue;
-      const next = DraftLineSchema.safeParse({ key: line, value: beside ? `${had}${line === "my_points" ? "\n" : ", "}${value}` : value, from: "chat" });
-      if (!next.success) { tooLong = true; continue; }
-      lines.set(line, next.data);
-      added.push({ key, value });
+      const line = key as DraftKey, had = lines.get(line)?.value, several = (DRAFT_LIST_KEYS as readonly string[]).includes(line), sep = line === "my_points" ? "\n" : ", ";
+      const put = (next: string): void => {
+        const row = DraftLineSchema.safeParse({ key: line, value: next, from: "chat" });
+        if (!row.success) { tooLong = true; return; }
+        lines.set(line, row.data);
+        changed.push({ key, value });
+      };
+      const entries = had === undefined ? [] : several ? had.split(line === "my_points" ? /\r?\n/u : /,\s*/u).filter((e) => e.trim() !== "") : [had];
+      if (how === "remove") {
+        const at = value === "" ? undefined : several ? entryOf(entries, value, how, text) : had !== undefined && (tellingWords(value).length === 0 || tellingWords(value).some((w) => tellingWords(had).some((h) => oneWord(h, w)))) ? 0 : undefined;
+        if (had === undefined || (value !== "" && at === undefined)) { unmatched.push(line); continue; }
+        const rest = value === "" ? [] : entries.filter((_e, i) => i !== at);
+        if (rest.length === 0) lines.delete(line); else lines.set(line, { key: line, value: rest.join(sep), from: "chat" });
+        changed.push({ key, value: rest.join(sep) });
+        continue;
+      }
+      if (had === undefined) { put(value); continue; }
+      if (small(had) === small(value) || (several && how === undefined && small(had).includes(small(value)))) continue;
+      const names = line === "course" || line === "university";
+      if (names && how === undefined && picks) continue;
+      const free = how === "replace" || (names ? renames : ask.op === "change" || (saidNow && (ask.op === "save" || several)));
+      if (!free) { if (ask.op !== "open" || saidNow) left.push(v); continue; }
+      if (!several) { put(value); continue; }
+      if (how !== "replace") { put(`${had}${sep}${value}`); continue; }
+      const at = entryOf(entries, value, how, text);
+      if (at === undefined) { unmatched.push(line); continue; }
+      const next = entries.map((e, i) => (i === at ? value : e));
+      put(next.filter((e, i) => next.findIndex((o) => small(o) === small(e)) === i).join(sep));
     }
-    return { sheet: { lines: DRAFT_KEYS.flatMap((k) => lines.get(k) ?? []), documents: DRAFT_DOCUMENTS.flatMap((d) => documents.get(d) ?? []) }, added, tooLong };
+    return { sheet: { lines: DRAFT_KEYS.flatMap((k) => lines.get(k) ?? []), documents: DRAFT_DOCUMENTS.flatMap((d) => documents.get(d) ?? []) }, changed, left, unmatched, tooLong };
   }
   /** Row 23: the reply to a turn about the student's own application draft. An asked-for change is saved here, and "saved" is said only for a version that was read back.
-   *  `keeps` false = this chat keeps no text or saving is off: nothing is read or written. `before` = the reply the student is answering. */
-  async function draftReply(who: Who, ask: DraftAsk, keeps: boolean, before: string): Promise<{ message: string; draftId?: string }> {
+   *  `keeps` false = this chat keeps no text or saving is off: nothing is read or written. `text` = this message, `before` = the reply the student is answering. */
+  async function draftReply(who: Who, ask: DraftAsk, keeps: boolean, text: string, before: string): Promise<{ message: string; draftId?: string }> {
     const own = { studentId: who.ctx.studentId };
     const say = (table: Parameters<typeof lineFor>[0], parts: Record<string, string | number> = {}): string => lineFor(table, ask.lang).replace(/\{(\w+)\}/gu, (all, k: string) => String(parts[k] ?? all));
     const inText = (key: keyof typeof DRAFT_LABELS): string => { const l = say(DRAFT_LABELS[key]); return ask.lang === "en" && key !== "english_test" ? l.slice(0, 1).toLowerCase() + l.slice(1) : l; };
-    const row = ({ key, value }: DraftAsk["values"][number]): string => {
-      const text = (DRAFT_DOCUMENTS as readonly string[]).includes(key) ? say(DRAFT_DOCUMENT_STATUS[value === "ready" ? "ready" : "missing"]) : value.replace(/\s+/gu, " ");
-      return `${say(DRAFT_LABELS[key])}: ${text.length > 120 ? `${text.slice(0, 117)}...` : text}`;
+    const cut = (s: string, max: number): string => { const one = s.replace(/\s+/gu, " "); return one.length > max ? `${one.slice(0, max - 3)}...` : one; };
+    const row = ({ key, value }: DraftValue): string => {
+      const shown = value === "" ? say(DRAFT_LINES.emptied) : (DRAFT_DOCUMENTS as readonly string[]).includes(key) ? say(DRAFT_DOCUMENT_STATUS[value === "ready" ? "ready" : "missing"]) : value;
+      return `${say(DRAFT_LABELS[key])}: ${cut(shown, 120)}`;
     };
     const listed = (rows: DraftAsk["values"]): string => bullets([...rows.slice(0, 6).map(row), ...(rows.length > 6 ? [say(DRAFT_LINES.more, { n: rows.length - 6 })] : [])]);
-    const rowsOf = (s: DraftSheet): DraftAsk["values"] => [...s.lines, ...s.documents.map((d) => ({ key: d.name, value: d.status }))];
+    const rowsOf = (s: DraftSheet): DraftValue[] => [...s.lines.filter(calmLine), ...s.documents.map((d) => ({ key: d.name, value: d.status }))];
+    const labels = (keys: readonly DraftValue["key"][]): string => [...DRAFT_KEYS, ...DRAFT_DOCUMENTS].filter((k) => keys.includes(k)).map((k) => say(DRAFT_LABELS[k])).join(", ");
+    const titleOf = (lines: readonly DraftLine[]): string => cut(["course", "university"].flatMap((k) => lines.filter((l) => l.key === k && calmLine(l)).map((l) => l.value)).join(", "), 120);
+    const refused = ask.refused?.length ? [say(DRAFT_LINES.refused, { list: labels(ask.refused) })] : [];
     // One question that brings the next line. One the student was just asked and did not answer is not asked again.
     const nextOf = (lines: readonly { key: string }[]) => {
       const open = DRAFT_ASK_ORDER[ask.essay ? "essay" : "sheet"].filter((k) => !lines.some((l) => l.key === k));
@@ -1253,36 +1308,53 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     try {
       const drafts = await listApplicationDrafts(who.db, own);
       // "Prepare one for University X" beside a draft for another university starts a new sheet; everything else is about the last one.
-      const near = (a: string, b: string): boolean => { const [x, y] = [a.toLowerCase(), b.toLowerCase()]; return x.includes(y) || y.includes(x); };
-      const named = ask.op === "open" ? ask.values.filter((v) => v.key === "course" || v.key === "university") : [];
-      const draft = drafts.find((d) => named.every((v) => near(d.lines.find((l) => l.key === v.key)?.value ?? v.value, v.value)));
-      const base: DraftSheet = draft ?? { lines: await draftStart(who), documents: [] };
+      // A course or a university beside another ask ("add my drone project to my CS draft") says which one; alone in a change it is the change.
+      const named = ask.values.filter((v) => (v.key === "course" || v.key === "university") && v.how === undefined);
+      const renames = ask.op === "change" && named.length === ask.values.length;
+      const fits = named.length === 0 || renames ? [] : drafts.map((d) => ({ d, fit: draftNamed(d.lines, named) }));
+      const found = (["same", "part", ...(ask.op === "open" ? ["open" as const] : [])] as const).flatMap((fit) => fits.filter((f) => f.fit === fit))[0];
+      const draft = ask.op === "open" && named.length > 0 ? found?.d : found?.d ?? drafts[0];
+      // On a new sheet the student's words of this chat go before a detail confirmed earlier: "for a law course" beside a confirmed "computer science" starts a law sheet.
+      const told = (l: DraftLine): boolean => ask.values.some((v) => v.key === l.key && v.how !== "remove") && !(DRAFT_LIST_KEYS as readonly string[]).includes(l.key);
+      const base: DraftSheet = draft ?? { lines: (await draftStart(who)).filter((l) => calmLine(l) && !told(l)), documents: [] };
+      const put = (sheet: DraftSheet) => draftWith(sheet, ask, text, found !== undefined, renames);
+      // Which sheet this is, when that is not plain from what the student named.
+      const about = (lines: readonly DraftLine[]): string[] => {
+        const title = titleOf(lines), other = drafts.length === 1 ? titleOf(drafts[0]!.lines) : "";
+        if (title === "" || named.length === 0 || renames || drafts.length === 0) return [];
+        if (!draft) return [other !== "" ? say(DRAFT_LINES.fresh, { title, other }) : say(DRAFT_LINES.freshMore, { title })];
+        return found?.fit === "same" && (ask.op === "open" || draft === drafts[0]) ? [] : [say(DRAFT_LINES.which, { title })];
+      };
       if (ask.op === "submit") {
         const missing = [...DRAFT_CORE_KEYS.filter((k) => !base.lines.some((l) => l.key === k)), ...base.documents.filter((d) => d.status === "missing").map((d) => d.name)];
         return reply([say(DRAFT_LINES.submit), missing.length > 0 ? say(DRAFT_LINES.missing, { list: missing.map(inText).join(", ") }) : say(DRAFT_LINES.complete)], draft);
       }
-      const first = draftWith(base, ask);
-      if (first.added.length === 0 && !(draft === undefined && base.lines.length > 0 && !first.tooLong && (ask.op === "save" || (ask.op === "change" && ask.values.length > 0)))) {
-        const line = first.tooLong ? say(DRAFT_LINES.tooLong)
-          : ask.op === "change" ? (draft && ask.values.length > 0 ? say(DRAFT_LINES.already, { n: draft.revision }) : say(DRAFT_LINES.unclear))
-          : ask.op === "save" ? (draft ? say(DRAFT_LINES.kept, { n: draft.revision }) : say(DRAFT_LINES.nothing))
-          : draft ? say(DRAFT_LINES.shown, { n: draft.revision, list: listed(rowsOf(draft)) }) : base.lines.length > 0 ? say(DRAFT_LINES.begins, { list: listed(base.lines) }) : say(DRAFT_LINES.empty);
-        return reply([line, ...essay, ...onward(base.lines)], draft);
+      const first = put(base);
+      // Whatever the student gave and the sheet does not hold is said in the same reply.
+      const notes = (w: ReturnType<typeof draftWith>): string[] => [...(w.tooLong ? [say(DRAFT_LINES.tooLong)] : []), ...(w.left.length > 0 ? [say(DRAFT_LINES.left, { list: listed(w.left) })] : []),
+        ...(w.unmatched.length > 0 ? [say(DRAFT_LINES.unmatched, { list: labels(w.unmatched) })] : []), ...refused];
+      if (first.changed.length === 0 && !(draft === undefined && base.lines.length > 0 && !first.tooLong && (ask.op === "save" || (ask.op === "change" && ask.values.length > 0)))) {
+        const line = ask.op === "change" ? (notes(first).length > 0 ? [] : [draft && ask.values.length > 0 ? say(DRAFT_LINES.already, { n: draft.revision }) : say(DRAFT_LINES.unclear)])
+          : ask.op === "save" ? [draft ? say(DRAFT_LINES.kept, { n: draft.revision }) : say(DRAFT_LINES.nothing)]
+          : [draft ? say(DRAFT_LINES.shown, { n: draft.revision, list: listed(rowsOf(draft)) }) : base.lines.length > 0 ? say(DRAFT_LINES.begins, { list: listed(base.lines) }) : say(DRAFT_LINES.empty)];
+        return reply([...line, ...(draft ? about(draft.lines) : []), ...notes(first), ...essay, ...onward(base.lines)], draft);
       }
       writing = true;
       const save = (on: ApplicationDraft | undefined, sheet: DraftSheet) => saveApplicationDraft(who.db, { ...own, ...(on ? { draftId: on.draftId } : {}), revision: on?.revision ?? 0, ...sheet, now: who.now });
-      let added = first.added, done = await save(draft, first.sheet);
-      if (done.kind === "changed" && done.draft) {
+      let wrote = first, done = await save(draft, first.sheet);
+      if ((done.kind === "changed" || done.kind === "same_target") && done.draft) {
         // Another window saved first: the student's words go on that newer sheet, which is never overwritten.
-        const again = draftWith(done.draft, ask);
-        added = again.added;
-        done = added.length === 0 ? { kind: "unchanged", draft: done.draft } : await save(done.draft, again.sheet);
+        wrote = put(done.draft);
+        done = wrote.changed.length === 0 ? { kind: "unchanged", draft: done.draft } : await save(done.draft, wrote.sheet);
       }
       if (done.kind === "full") return reply([say(DRAFT_LINES.full, { max: DRAFTS_MAX }), ...essay]);
       if ((done.kind !== "saved" && done.kind !== "unchanged") || !done.draft) throw new Error("ApplicationDraftNotSaved: another save came first");
-      const line = done.kind === "unchanged" ? say(DRAFT_LINES.already, { n: done.draft.revision })
-        : say(DRAFT_LINES.saved, { n: done.draft.revision, list: listed(ask.op === "change" && added.length > 0 ? added : rowsOf(done.draft)) });
-      return reply([line, ...(first.tooLong ? [say(DRAFT_LINES.tooLong)] : []), ...essay, ...onward(done.draft.lines)], done.draft);
+      // What changed comes first; a look at the sheet, and a new sheet, show the rest of it too.
+      const now = done.draft, short = wrote.changed.length > 0 && (ask.op === "change" || (ask.op === "save" && draft !== undefined));
+      const rows = short ? wrote.changed : draft ? [...wrote.changed, ...rowsOf(now).filter((r) => !wrote.changed.some((c) => c.key === r.key))] : rowsOf(now);
+      const whole = now.lines.filter((l) => (DRAFT_LIST_KEYS as readonly string[]).includes(l.key) && calmLine(l) && wrote.changed.some((c) => c.key === l.key) && !rows.some((r) => r.key === l.key && small(r.value) === small(l.value)));
+      return reply([done.kind === "unchanged" ? say(DRAFT_LINES.already, { n: now.revision }) : say(DRAFT_LINES.saved, { n: now.revision, list: listed(rows) }),
+        ...(whole.length > 0 ? [whole.map((l) => say(DRAFT_LINES.lineNow, { label: say(DRAFT_LABELS[l.key]), value: cut(l.value, 300) })).join("\n")] : []), ...about(now.lines), ...notes(wrote), ...essay, ...onward(now.lines)], now);
     } catch (err) {
       if (err instanceof StudentFencedError || err instanceof FencedWriterDeadlineError) throw err;
       logEvent("chat_write_failed", { write: writing ? "draft" : "draft_read" });
@@ -2165,14 +2237,17 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         else if (message !== undefined && message.length <= 8000) response = TurnResponseSchema.parse({ ...response, message });
       }
 
-      // Row 23: a turn about the student's own application draft. The engine only said what was asked; the sheet is opened or saved here. A detail this chat's own name mask would
-      // change is left out. No memory question is added below: the reply holds its own one question.
+      // Row 23: a turn about the student's own application draft. The engine only said what was asked; the sheet is opened or saved here. A line with the student's own name (from the
+      // profile, or stated in this message) is left out and the reply says which line. No memory question is added below: the reply holds its own one question.
       const draftAsk = !matchHelpline && !accountStatus && !crisis && !liveRecord && !stressSignal(text) && response.state === "ok" && "draftAsk" in result ? result.draftAsk : undefined;
       if (draftAsk) {
         const keeps = persistText && thread.textStored === true && leaseToken !== undefined && policy.longTermEnabled && policy.maxFacts > 0;
         const before = [...(memory?.messages ?? [])].reverse().find((m) => m.role === "assistant")?.text ?? "";
         try {
-          const { message, draftId } = await draftReply(who, { ...draftAsk, values: draftAsk.values.filter((v) => redact(v.value) === v.value) }, keeps, before);
+          const own = [...knownNames, ...statedNames(text)];
+          const barred = (v: DraftAsk["values"][number]): boolean => v.how !== "remove" && DRAFT_KEYS.some((k) => k === v.key && draftValueProblem(k, v.value, own) !== undefined);
+          const refused = [...(draftAsk.refused ?? []), ...draftAsk.values.filter(barred).map((v) => v.key)];
+          const { message, draftId } = await draftReply(who, { ...draftAsk, values: draftAsk.values.filter((v) => !barred(v)), refused }, keeps, text, before);
           response = TurnResponseSchema.parse({ ...response, message, ...(keeps ? { applicationDraft: draftId === undefined ? {} : { draftId } } : {}) });
         } catch (err) { await abandon(); throw err; }
       }
@@ -2544,7 +2619,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       }
       case "listApplicationDrafts": {
         const enabled = await draftsKept(who);
-        return respond(200, DraftListResponseSchema.parse({ enabled, drafts: await listApplicationDrafts(db, { studentId: ctx.studentId }), start: { lines: enabled ? await draftStart(who) : [], documents: [] } }));
+        return respond(200, DraftListResponseSchema.parse({ enabled, drafts: await listApplicationDrafts(db, { studentId: ctx.studentId }), start: { lines: enabled ? await draftStart(who) : [], documents: [] }, owner: draftOwner(ctx) }));
       }
       case "getApplicationDraft": {
         const draft = await readApplicationDraft(db, { studentId: ctx.studentId, draftId: matched.params.draftId! });
@@ -2555,9 +2630,25 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         if (!body.ok) return body.res;
         const asked = DraftSaveRequestSchema.safeParse(body.value);
         if (!asked.success) return fail(400, "invalid_request");
+        // Words of distress come before everything else, as in a chat turn: nothing is stored and the student gets the fixed help message in the language of those words.
+        const distress = asked.data.lines.filter((l) => !calmLine(l));
+        if (distress.length > 0) {
+          logEvent("chat_draft_helpline");
+          return respond(400, DraftRefusalSchema.parse({ error: "helpline", keys: distress.map((l) => l.key), message: crisisMessageFor(typedLang(distress[0]!.value), "student") }));
+        }
+        // The sheet was filled by the student who was signed in before on the same page.
+        if (asked.data.owner !== undefined && asked.data.owner !== draftOwner(ctx)) return respond(409, DraftRefusalSchema.parse({ error: "another_student" }));
         if (!await draftsKept(who)) return respond(409, DraftRefusalSchema.parse({ error: "memory_off" }));
         const { draftId, revision, documents } = asked.data;
-        const keys = asked.data.lines.filter((l) => draftValueProblem(l.key, l.value)).map((l) => l.key);
+        // The student's name in the profile is not kept here. When the profile cannot be read nothing is stored, as for a chat turn.
+        let ownNames: string[];
+        try {
+          ownNames = (await pathwaysFacts(ctx)).filter((f) => /name/i.test(f.key)).map((f) => f.value);
+        } catch (err) {
+          if (!(err instanceof ChatProfileUnavailableError)) throw err;
+          return fail(503, "profile_unavailable");
+        }
+        const keys = asked.data.lines.filter((l) => draftValueProblem(l.key, l.value, ownNames)).map((l) => l.key);
         if (keys.length > 0) return respond(400, DraftRefusalSchema.parse({ error: "not_kept_here", keys }));
         const had = draftId === undefined ? await draftStart(who) : (await readApplicationDraft(db, { studentId: ctx.studentId, draftId }))?.lines ?? [];
         return draftAnswer(await saveApplicationDraft(db, { studentId: ctx.studentId, ...(draftId === undefined ? {} : { draftId }), revision, lines: draftLines(asked.data.lines, had, "typed"), documents, now: who.now }));

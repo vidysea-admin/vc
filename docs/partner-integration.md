@@ -82,7 +82,7 @@ The widget's signed-in mode (past chats, "What I remember", "My application draf
 | `POST /voice/session` with `{threadId}` | `POST .../threads/{tid}/voice/sessions` (empty body) |
 | `POST /arrival/arm` (empty body `{}`, only when the student presses a switch to the other site) | `POST .../arrival/arm` (empty body `{}`) |
 | `GET /drafts` | `GET .../drafts` |
-| `POST /drafts` with `{draftId?, revision, lines, documents}` | `POST .../drafts` |
+| `POST /drafts` with `{draftId?, revision, lines, documents, owner?}` (`owner` = the mark `GET /drafts` gave, so another student who signed in on the same page cannot save the first one's words) | `POST .../drafts` |
 | `GET /drafts/{did}` | `GET .../drafts/{did}` |
 | `POST /drafts/{did}/restore` with `{revision, version}` | `POST .../drafts/{did}/restore` |
 | `POST /drafts/{did}/delete` (empty body `{}`) | `POST .../drafts/{did}/delete` (empty body `{}`) |

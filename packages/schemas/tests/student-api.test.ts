@@ -15,6 +15,7 @@ import {
   DraftSaveRequestSchema,
   draftFilled,
   draftFromFacts,
+  draftNamed,
   draftValueProblem,
   AnonymousCounterSchema,
   AnonymousTurnRequestSchema,
@@ -463,6 +464,64 @@ test("application draft: contact, identity, family and health details are refuse
     ["qualification", "Class 12, science"], ["qualification", "B.Tech in computer science"], ["score", "88% in class 12"], ["score", "8.4 CGPA"], ["english_test", "IELTS 7"], ["other_test", "GRE 320"], ["intake", "September 2027"], ["budget", "25 lakh"],
     ["projects", "Drone building with an Arduino board"], ["work_experience", "Internship at a robotics lab, summer 2026"], ["my_points", "I want to study how machines learn to see."], ["career_goal", "doctor"], ["why_course", "I like public health research"], ["country", "Canada"],
   ] as const) assert.equal(draftValueProblem(key, value), undefined, key + ": " + value);
+});
+
+test("application draft: 'I am ...' about the student is no name; a stated name and the student's own profile name are", () => {
+  for (const [key, value] of [
+    ...("passionate creative determined curious captain president leader member founder volunteer developer programmer artist topper ambitious responsible hardworking fascinated skilled fluent vegetarian Passionate Captain".split(" ")
+      .flatMap((w) => [["my_points", `I am ${w}`], ["my_points", `I am ${w} about building machines`], ["why_course", `I'm ${w} and like robots`]] as const)),
+    ["activities", "I am captain of the football team"], ["activities", "I am Vice Captain of the football team"], ["my_points", "I am Indian and like robots"], ["work_experience", "I am Working at TCS"], ["my_points", "This is Python based"],
+    ["my_points", "I taught myself Python and Arduino"], ["projects", "The app name is Smart Bin"], ["my_points", "My name is on the honours list"], ["my_points", "main robotics club ka captain hoon"], ["my_points", "मैं रोबोटिक्स क्लब का कप्तान हूँ"],
+  ] as const) assert.equal(draftValueProblem(key, value), undefined, key + ": " + value);
+  for (const value of ["My name is Test Student", "my name is test student", "my full name is Test Student", "Name is Test Student", "mera naam test student hai", "मेरा नाम परीक्षण है", "Myself Test Student from Pune", "Hello, myself Test Student", "call me Testy"])
+    assert.equal(draftValueProblem("my_points", value), "personal", value);
+  for (const value of ["I am Tejomaya", "I am Tejomaya Example and I like robots", "robot by Tejomaya"]) {
+    assert.equal(draftValueProblem("my_points", value), undefined, "the name is not known here: " + value);
+    assert.equal(draftValueProblem("my_points", value, ["Tejomaya Example"]), "personal", value);
+  }
+  assert.equal(draftValueProblem("university", "Jain University", ["Test Jain"]), undefined, "a university may carry the same word as a surname");
+});
+
+test("application draft: BCA is a degree, Japan 2027 is no PAN number and a money range is no phone number", async () => {
+  const { keptOutOfChat } = await import("../src/student-api.js");
+  for (const [key, value] of [
+    ["qualification", "BCA"], ["qualification", "BCA from Pune University"], ["qualification", "BCA 2nd year, 8.1 CGPA"], ["course", "MS in CS after BCA"], ["my_points", "I am a BCA student"], ["projects", "a BCD counter circuit"],
+    ["country", "Japan 2027"], ["projects", "Japan 2025 exchange robot"], ["budget", "1500000-2000000"], ["budget", "Rs 1500000 - 2000000 per year"], ["budget", "1500000 to 2000000"], ["budget", "10000-15000 USD"], ["budget", "15 lakh - 20 lakh"],
+  ] as const) assert.equal(draftValueProblem(key, value), undefined, key + ": " + value);
+  for (const [key, value] of [
+    ["my_points", "I am BC-A"], ["my_points", "BC-B category"], ["my_points", "BCA category student"], ["my_points", "I come under BCA quota"], ["my_points", "OBC"],
+    ["my_points", "PAN ABCDE1234F"], ["my_points", "pan number ABCDE1234"], ["my_points", "my aadhaar 1234 5678 9012"], ["my_points", "aadhar number 123456789012"],
+    ["budget", "98765-43210"], ["budget", "9876543210"], ["budget", "call 98765-43000"], ["my_points", "1500000-2000000"], ["budget", "2000000-1500000"],
+  ] as const) assert.ok(draftValueProblem(key, value), key + ": " + value);
+  assert.equal(keptOutOfChat("career_goal", "BC-A"), "private", "the shared rule for remembered details is as it was");
+  assert.equal(keptOutOfChat("career_goal", "BCA"), "private", "the shared rule for remembered details is as it was");
+});
+
+test("application draft: a course or university is compared by whole words, with known short forms and the level", () => {
+  const fit = (there: string, said: string, more: { key: string; value: string }[] = []) => draftNamed([{ key: "course", value: there }, ...more], [{ key: "course", value: said }]);
+  for (const other of ["Robotics", "Economics", "Physics", "Graphics Design", "Politics", "Mathematics"]) assert.equal(fit(other, "CS"), undefined, other);
+  for (const [there, said] of [["Computer Science", "CS"], ["CS", "masters in Computer Science"], ["MSc Computer Science", "M.Sc. in C.S."], ["Computer Science and Engineering", "CSE"], ["MBA", "Masters in Business Administration"], ["Data Science", "ds"], ["AI and ML", "Artificial Intelligence & Machine Learning"]] as const)
+    assert.equal(fit(there, said), "same", `${there} / ${said}`);
+  assert.equal(fit("Economics and Finance", "economics"), "part");
+  assert.equal(fit("Science", "Computer Science"), undefined, "the draft for a wider name is not the one that was named");
+  assert.equal(fit("BTech Computer Science", "masters in CS"), undefined, "another level is another application");
+  assert.equal(fit("Computer Science", "masters in CS", [{ key: "level", value: "bachelors" }]), undefined);
+  const uni = (there: string, said: string) => draftNamed([{ key: "university", value: there }], [{ key: "university", value: said }]);
+  assert.equal(uni("TU Munich", "Technical University of Munich"), "same");
+  assert.equal(uni("University of Toronto", "Toronto"), "same");
+  assert.equal(uni("Alpha College", "Beta College"), undefined);
+  assert.equal(draftNamed([{ key: "university", value: "Alpha College" }], [{ key: "course", value: "Law" }]), "open");
+  assert.equal(draftNamed([{ key: "university", value: "Alpha College" }], [{ key: "course", value: "Law" }, { key: "university", value: "Beta College" }]), undefined);
+});
+
+test("application draft: a refusal can carry the helpline, the draft kept for the same course and that the sheet is another student's", () => {
+  assert.equal(DraftRefusalSchema.safeParse({ error: "same_target", draft: draftSheet }).success, true);
+  assert.equal(DraftRefusalSchema.safeParse({ error: "helpline", message: "Please call now.", keys: ["my_points"] }).success, true);
+  assert.equal(DraftRefusalSchema.safeParse({ error: "another_student" }).success, true);
+  const mark = "a1".repeat(16);
+  assert.equal(DraftListResponseSchema.safeParse({ enabled: true, drafts: [], start: { lines: [], documents: [] }, owner: mark }).success, true);
+  assert.equal(DraftListResponseSchema.safeParse({ enabled: true, drafts: [], start: { lines: [], documents: [] }, owner: "student 7" }).success, false, "a mark only, never an id in clear");
+  assert.equal(DraftSaveRequestSchema.safeParse({ revision: 0, lines: [], documents: [], owner: mark }).success, true);
 });
 
 test("application draft: a new sheet starts from the confirmed details only, in the student's words, and counts what is filled", () => {

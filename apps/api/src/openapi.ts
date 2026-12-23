@@ -423,6 +423,7 @@ const draftDocLine = (from: boolean) => ({ type: "object", additionalProperties:
   ...(from ? { from: { enum: [...DRAFT_ORIGINS], description: "saved: a detail the student confirmed; chat: the student's words in a chat; typed: written on the sheet" } } : {}) } });
 const draftDocLines = (from: boolean) => ({ type: "array", maxItems: DRAFT_KEYS.length, description: "At most one line per key", items: draftDocLine(from) });
 const draftDocDocuments = { type: "array", maxItems: DRAFT_DOCUMENTS.length, items: { type: "object", additionalProperties: false, required: ["name", "status"], properties: { name: { enum: [...DRAFT_DOCUMENTS] }, status: { enum: ["ready", "missing"] } } } };
+const draftDocOwner = { type: "string", pattern: "^[a-f0-9]{32}$" };
 const draftDocNumber = { type: "integer", minimum: 1, maximum: 1_000_000 };
 const PAGE_STATE_DOC = {
   type: "object",
@@ -452,7 +453,7 @@ const applicationDraftPaths = <C extends object>(name: string, op: (o: object) =
     "/v1/students/{studentId}/chat/drafts": {
       get: op({ operationId: `list${name}Drafts`, summary: "The student's own application drafts, newest first, and what a new one starts with", parameters: [studentId, ...headers], responses: { "200": ok("The drafts", ref("DraftList")), ...common } }),
       post: op({ operationId: `save${name}Draft`, summary: "Save the sheet as a new version. Nothing is overwritten: a save that did not start from the newest version gets that version back", parameters: [studentId, ...headers],
-        requestBody: { required: true, ...json(ref("DraftSaveRequest")) }, responses: { "200": ok("The draft as a second read found it", one), ...common, ...tooLarge, "400": refused("`invalid_request`, or `not_kept_here` with the lines"), "409": refused("`changed_elsewhere`, `draft_limit`, `memory_off` or `student_fenced`") } }),
+        requestBody: { required: true, ...json(ref("DraftSaveRequest")) }, responses: { "200": ok("The draft as a second read found it", one), ...common, ...tooLarge, "400": refused("`invalid_request`, `not_kept_here` with the lines, or `helpline` with the lines and the fixed help message to show"), "409": refused("`changed_elsewhere`, `same_target`, `draft_limit`, `memory_off`, `another_student` or `student_fenced`") } }),
     },
     "/v1/students/{studentId}/chat/drafts/{draftId}": {
       get: op({ operationId: `get${name}Draft`, summary: "One application draft", parameters: [studentId, draftId, ...headers], responses: { "200": ok("The draft", one), ...common } }),
@@ -566,12 +567,13 @@ export const STUDENT_API_DRAFT = {
         versions: { type: "array", minItems: 1, maxItems: DRAFT_VERSIONS_MAX, items: { type: "object", additionalProperties: false, required: ["version", "savedAt"], properties: { version: draftDocNumber, savedAt: dateTime } } } } },
       DraftList: { type: "object", additionalProperties: false, required: ["enabled", "drafts", "start"], description: "`start` is what a new sheet begins with (confirmed details only). `enabled` false: saved memory is switched off, nothing new is kept.", properties: {
         enabled: { type: "boolean" }, drafts: { type: "array", maxItems: DRAFTS_MAX, items: ref("ApplicationDraft") },
-        start: { type: "object", additionalProperties: false, required: ["lines", "documents"], properties: { lines: draftDocLines(true), documents: draftDocDocuments } } } },
+        start: { type: "object", additionalProperties: false, required: ["lines", "documents"], properties: { lines: draftDocLines(true), documents: draftDocDocuments } },
+        owner: { ...draftDocOwner, description: "A mark of whose drafts these are. It says nothing about the student; send it back with a save, so that a sheet filled by one student is never saved for the next one on the same page." } } },
       DraftSaveRequest: { type: "object", additionalProperties: false, required: ["revision", "lines", "documents"], description: "The whole sheet as it should be. A new draft has no draftId and revision 0; a change names the draft and the revision it started from.", properties: {
-        draftId: idStr, revision: { type: "integer", minimum: 0, maximum: 1_000_000 }, lines: draftDocLines(false), documents: draftDocDocuments } },
+        draftId: idStr, revision: { type: "integer", minimum: 0, maximum: 1_000_000 }, lines: draftDocLines(false), documents: draftDocDocuments, owner: { ...draftDocOwner, description: "The `owner` of the list this sheet was opened from. Another student's mark is refused with `another_student`." } } },
       DraftRestoreRequest: { type: "object", additionalProperties: false, required: ["revision", "version"], properties: { revision: draftDocNumber, version: draftDocNumber } },
-      DraftRefusal: { type: "object", additionalProperties: false, required: ["error"], description: "changed_elsewhere (409) carries the newer draft; draft_limit and memory_off (409); not_kept_here (400) names the lines that hold a contact, identity, family or health detail. Nothing was saved.", properties: {
-        error: { enum: [...DRAFT_REFUSALS] }, draft: ref("ApplicationDraft"), keys: { type: "array", maxItems: DRAFT_KEYS.length, items: { enum: [...DRAFT_KEYS] } } } },
+      DraftRefusal: { type: "object", additionalProperties: false, required: ["error"], description: "changed_elsewhere (409) carries the newer draft; same_target (409) carries the draft that is kept already for the course and university of a new one; draft_limit, memory_off and another_student (409); not_kept_here (400) names the lines that hold a contact, identity, family or health detail; helpline (400) names the lines with words of distress and carries the fixed help message, which is shown to the student as it is. Nothing was saved.", properties: {
+        error: { enum: [...DRAFT_REFUSALS] }, draft: ref("ApplicationDraft"), keys: { type: "array", maxItems: DRAFT_KEYS.length, items: { enum: [...DRAFT_KEYS] } }, message: { type: "string", minLength: 1, maxLength: 8000 } } },
       PageState:PAGE_STATE_DOC,
       ProfileResponse: {
         type: "object",

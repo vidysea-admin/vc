@@ -1360,3 +1360,59 @@ test("application draft: a guest hears once that keeping a draft needs sign-in, 
     assert.ok(!(quiet.response.message ?? "").includes(DRAFT_LINES.guest.en), "not where sign-in invitations are off");
   }
 });
+
+test("application draft: a change says whether it adds, replaces or removes, and a line that may not stand is named without its words", async () => {
+  const read = (draftValues: unknown) => DecideOutputSchema.parse({ ...decided({ move: "application_draft", draftOp: "change" }), draftValues }).draftValues;
+  assert.deepEqual(read([{ key: "english_test", value: "IELTS 7.5", how: "replace" }, { key: "projects", value: "drone project", how: "remove" }, { key: "budget", value: "", how: "remove" }, { key: "course", how: "remove" }]),
+    [{ key: "english_test", value: "IELTS 7.5", how: "replace" }, { key: "projects", value: "drone project", how: "remove" }, { key: "budget", value: "", how: "remove" }, { key: "course", value: "", how: "remove" }]);
+  // "add" is what a value without the field means, and a word outside the list never spoils the value.
+  assert.deepEqual(read([{ key: "projects", value: "drone project", how: "add" }, { key: "course", value: "Law", how: "swap" }, { key: "score", value: "85", how: 4 }]), [{ key: "projects", value: "drone project" }, { key: "course", value: "Law" }, { key: "score", value: "85" }]);
+  // Nothing to put in is nothing, unless the whole line goes.
+  assert.equal(read([{ key: "score", value: "", how: "replace" }, { key: "budget", value: "" }]), undefined);
+  for (const how of ["add", "replace", "remove"]) assert.ok(DECIDE_PROMPT.includes(how), how);
+
+  const asked = async (text: string, draftValues: unknown, over: Partial<DecideOutput> = {}) => (await draftTurn(text, { draftOp: "change", draftValues, ...over } as never)).ask!;
+  for (const [text, values, over] of [
+    ["change my IELTS to 7.5", [{ key: "english_test", value: "IELTS 7.5", how: "replace" }], {}],
+    ["save my draft with IELTS 7.5 instead", [{ key: "english_test", value: "IELTS 7.5", how: "replace" }], { draftOp: "save" }],
+    ["remove my drone project", [{ key: "projects", value: "drone project", how: "remove" }], {}],
+    ["budget hata do", [{ key: "budget", value: "", how: "remove" }], { lang: "hinglish" }],
+    ["मेरा प्रोजेक्ट हटा दो", [{ key: "projects", value: "", how: "remove" }], { lang: "hi" }],
+    ["take my resume off the list", [{ key: "resume", value: "", how: "remove" }], {}],
+  ] as const) {
+    const ask = await asked(text, values, over as never);
+    assert.deepEqual(ask.values, values, text);
+    assert.equal("refused" in ask, false, text);
+  }
+  // A word the student never gave does not come in by "replace" either.
+  assert.deepEqual((await asked("change my IELTS", [{ key: "english_test", value: "IELTS 8", how: "replace" }])).values, []);
+
+  // The reply must be able to say what was left out: the line is named, the words are not handed on.
+  const phone = await asked("add my drone project and my phone 98765 43210", [{ key: "projects", value: "drone project" }, { key: "my_points", value: "phone 98765 43210" }]);
+  assert.deepEqual(phone.values, [{ key: "projects", value: "drone project" }]);
+  assert.deepEqual(phone.refused, ["my_points"]);
+  assert.doesNotMatch(JSON.stringify(phone), /98765/);
+  // "I am a ..." is a sentence, not a name; the student's own name is known only to the API, which looks again.
+  assert.deepEqual((await asked("add that I am passionate about robots", [{ key: "my_points", value: "I am passionate about robots" }])).values, [{ key: "my_points", value: "I am passionate about robots" }]);
+});
+
+test("application draft: 'show my application' on Vidysea is the draft when the decision says so, and the site's list in every other case", async () => {
+  const one = [["show my application", "en"], ["show me my application", "en"], ["open my application", "en"], ["show my university application", "en"], ["meri application dikhao", "hinglish"], ["mera application kholo", "hinglish"], ["mera application dikha do", "hinglish"], ["मेरा आवेदन दिखाओ", "hi"], ["मेरी एप्लीकेशन दिखाओ", "hi"], ["मेरा आवेदन खोलो", "hi"]] as const;
+  for (const [text, lang] of one) {
+    const { result, ask } = await draftTurn(text, { draftOp: "open", lang });
+    assert.deepEqual(ask, { op: "open", values: [], essay: false, lang: { en: "en", hinglish: "hi-Latn", hi: "hi" }[lang] }, text);
+    assert.equal(result.selectedTool, undefined, `${text}: the site's list is not read`);
+    // Without that decision (another move, the site's list named, no answer from the model) nothing changes.
+    const off = await signed(text, {});
+    for (const over of [{ move: "answer" }, { move: "application_draft", draftOp: "open", readers: ["vidysea_applications"] }] as const) {
+      const now = await signed(text, understandDeps(decided(over as never), DECIDE_ENV));
+      assert.deepEqual([now.draftAsk, now.selectedTool, now.response.message], [undefined, off.selectedTool, off.response.message], `${text}: ${JSON.stringify(over)}`);
+    }
+  }
+  // The status of applications and the list of them never wait for the model, whatever it says.
+  for (const text of ["show my applications", "what is my application status", "meri application ka status kya hai", "मेरे आवेदन दिखाओ", "मेरे आवेदन की स्थिति क्या है"]) {
+    const { result, ask } = await draftTurn(text, { draftOp: "open" });
+    assert.equal(ask, undefined, text);
+    assert.equal(result.selectedTool, "vidysea_applications", text);
+  }
+});

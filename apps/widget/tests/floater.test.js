@@ -1612,9 +1612,12 @@ const drDraft = (over) => Object.assign({ draftId: "d-1", revision: 3, updatedAt
   lines: [drLine("course", "MSc Data Science", "saved"), drLine("country", "Germany", "saved"), drLine("projects", "Line-following robot", "chat"), drLine("budget", "20 lakh", "typed")],
   documents: [{ name: "passport", status: "ready" }, { name: "transcript", status: "missing" }],
   versions: [{ version: 3, savedAt: "2026-12-20T10:00:00.000Z" }, { version: 2, savedAt: "2026-12-19T10:00:00.000Z" }] }, over || {});
-// A small stand-in for the five routes: it keeps the revision rule of the real one. `on(sub, method, body)` may answer first.
+// A small stand-in for the five routes: it keeps the revision, the owner and the one-draft-per-target rule of the real one. `on(sub, method, body)` may answer first.
+const drOwner = (n) => String(n).repeat(32);
+const drTarget = (lines) => ["course", "university"].map((k) => (lines.find((l) => l.key === k) || { value: "" }).value.toLowerCase().trim()).join("\n");
+const drText = (d) => JSON.stringify([d.lines.map((l) => [l.key, l.value]), d.documents]);
 function draftWorld(o = {}) {
-  const w = { enabled: true, drafts: o.drafts || [drDraft()], start: o.start || { lines: [], documents: [] }, asks: [], on: o.on || null, turn: o.turn || null };
+  const w = { owner: drOwner(1), enabled: true, drafts: o.drafts || [drDraft()], start: o.start || { lines: [], documents: [] }, asks: [], on: o.on || null, turn: o.turn || null };
   const keep = (d) => { w.drafts = [d, ...w.drafts.filter((x) => x.draftId !== d.draftId)]; return resp(200, { draft: d }); };
   const next = (d, lines, documents) => ({ ...d, revision: d.revision + 1, lines, documents, versions: [{ version: d.revision + 1, savedAt: "2026-12-23T10:00:00.000Z" }, ...d.versions].slice(0, 10) });
   w.fetch = authFetch(async (url, init) => {
@@ -1625,7 +1628,10 @@ function draftWorld(o = {}) {
     w.asks.push({ sub, method: init.method, body });
     const custom = w.on && await w.on(sub, init.method, body, w);
     if (custom) return custom;
-    if (sub === "" && init.method === "GET") return resp(200, { enabled: w.enabled, drafts: w.drafts, start: w.start });
+    if (sub === "" && init.method === "GET") return resp(200, { owner: w.owner, enabled: w.enabled, drafts: w.drafts, start: w.start });
+    if (sub === "" && body.owner !== undefined && body.owner !== w.owner) return resp(409, { error: "another_student" });
+    const same = sub === "" && !body.draftId && w.drafts.find((d) => drText(d) === drText(body)); if (same) return resp(200, { draft: same });
+    const twin = sub === "" && !body.draftId && drTarget(body.lines).trim() && w.drafts.find((d) => drTarget(d.lines) === drTarget(body.lines)); if (twin) return resp(409, { error: "same_target", draft: twin });
     if (sub === "" && !body.draftId) return keep({ draftId: "d-new" + w.drafts.length, revision: 1, updatedAt: "2026-12-23T10:00:00.000Z", lines: body.lines.map((l) => drLine(l.key, l.value)), documents: body.documents, versions: [{ version: 1, savedAt: "2026-12-23T10:00:00.000Z" }] });
     const id = sub === "" ? body.draftId : decodeURIComponent(sub.split("/")[1]), d = w.drafts.find((x) => x.draftId === id);
     if (!d) return resp(404, { error: "not_found" });
@@ -1690,7 +1696,7 @@ test("row 23 draft sheet: Save sends the sheet once, is off while it saves, and 
   assert.equal(save.disabled, true); assert.doesNotMatch(drNote(q), /version/); assert.match(drNote(q), /Saving/);
   save.fire("click"); drType(q, "score", "8.1 CGPA"); let_go(); await tick(20);
   assert.equal(w.saves().length, 1, "one press, one save");
-  assert.deepEqual(w.saves()[0].body, { draftId: "d-1", revision: 3,
+  assert.deepEqual(w.saves()[0].body, { owner: drOwner(1), draftId: "d-1", revision: 3,
     lines: [{ key: "course", value: "MSc Data Science" }, { key: "university", value: "TU Munich" }, { key: "country", value: "Germany" }, { key: "projects", value: "Line-following robot" }],
     documents: [{ name: "passport", status: "ready" }, { name: "transcript", status: "missing" }, { name: "resume", status: "ready" }] });
   assert.equal(drNote(q), "Saved, version 4"); assert.equal(save.disabled, false);
@@ -1767,7 +1773,7 @@ test("row 23 draft sheet: a new draft starts with the confirmed details and is n
   assert.equal(drField(q, "country").value, "Germany"); assert.equal(drTag(q, "country"), "From your saved details"); assert.match(drBox(q).textContent, /not saved yet/); assert.equal(drBtn(q, "Delete this draft"), null);
   drType(q, "course", "MSc Robotics"); let lost = true;
   w.on = (sub, m, body, world) => { if (m !== "POST" || !lost) return null; lost = false; world.drafts = [drDraft({ draftId: "d-9", revision: 1, lines: body.lines.map((l) => drLine(l.key, l.value)), documents: body.documents, versions: [{ version: 1, savedAt: "2026-12-23T10:00:00.000Z" }] })]; throw new Error("timeout"); };
-  drBtn(q, "Save").fire("click"); await tick(20); assert.match(drNote(q), /Not saved/); assert.deepEqual(w.saves()[0].body, { revision: 0, lines: [{ key: "course", value: "MSc Robotics" }, { key: "country", value: "Germany" }], documents: [] });
+  drBtn(q, "Save").fire("click"); await tick(20); assert.match(drNote(q), /Not saved/); assert.deepEqual(w.saves()[0].body, { owner: drOwner(1), revision: 0, lines: [{ key: "course", value: "MSc Robotics" }, { key: "country", value: "Germany" }], documents: [] });
   drBtn(q, "Save").fire("click"); await tick(20); assert.equal(w.saves().length, 1, "the draft that arrived is found, not doubled"); assert.equal(drNote(q), "Saved, version 1"); assert.equal(w.drafts.length, 1);
   drBtn(q, "New draft").fire("click"); drType(q, "country", ""); drBtn(q, "Save").fire("click"); await tick(20); assert.match(drNote(q), /nothing to save yet/i); assert.equal(w.saves().length, 1); q.h.destroy();
 });
@@ -1819,6 +1825,79 @@ test("row 23 draft sheet: a crisis reply is never behind the open sheet, and the
   assert.match(byClass(q.log, "crisis").textContent, /You are not alone[\s\S]*14416/);
   assert.equal(drBox(q).hidden, true); assert.equal(drHead(q).getAttribute("aria-expanded"), "false");
   drHead(q).fire("click"); await tick(20); assert.equal(drField(q, "score").value, "8.8"); q.h.destroy();
+});
+
+test("row 23 draft sheet: words of distress on the sheet bring the helpline in front, in three languages, and are never saved", async () => {
+  for (const [lang, words, message] of [["en", "I want to end my life", "You are not alone. Please talk to someone now."], ["hi", "मैं मरना चाहता हूँ", "आप अकेले नहीं हैं। कृपया अभी किसी से बात कीजिए।"], ["hi-Latn", "main marna chahta hoon", "Aap akele nahi hain. Kripya abhi kisi se baat kijiye."]]) {
+    const T = W.DRAFT_TEXT[lang], hello = { en: "Your draft is here.", hi: "आपका ड्राफ्ट यहाँ है।", "hi-Latn": "Aapka draft yahan hai, aap ise kholkar dekh sakte hain." }[lang];
+    const w = draftWorld({ turn: () => resp(200, { state: "ok", message: hello, claims: [], sources: [] }) }), q = await draftUp(w, { open: false }); await sendText(q, "ok"); await tick(30);
+    w.on = (sub, m, body) => (sub === "" && m === "POST" && body.lines.some((l) => l.value === words) ? resp(400, { error: "helpline", keys: ["my_points"], message }) : null);
+    drHead(q).fire("click"); await tick(20); drType(q, "my_points", words); drType(q, "score", "8.8");
+    drBtn(q, T.save).fire("click"); await tick(20);
+    const line = byClass(q.log, "crisis"); assert.ok(line, lang + ": the helpline is in the chat"); assert.ok(line.textContent.startsWith(message), line.textContent); assert.match(line.textContent, /14416/);
+    assert.equal(drBox(q).hidden, true, lang + ": nothing lies over it"); assert.equal(drHead(q).getAttribute("aria-expanded"), "false");
+    assert.equal(w.drafts[0].revision, 3, lang + ": nothing was saved");
+    drHead(q).fire("click"); await tick(20);
+    assert.equal(drNote(q), W.DRAFT_TEXT[drBox(q).getAttribute("lang")].helped); assert.notEqual(drNote(q), T.notSaved); assert.notEqual(drField(q, "my_points").getAttribute("aria-invalid"), "true", "the words are not marked as a mistake");
+    assert.equal(drField(q, "my_points").value, words, lang + ": the student's words are not taken away"); assert.equal(drField(q, "score").value, "8.8");
+    drType(q, "my_points", "I like maps"); drBtn(q, W.DRAFT_TEXT[drBox(q).getAttribute("lang")].save).fire("click"); await tick(20);
+    assert.equal(w.drafts[0].revision, 4, lang + ": other words are saved as before"); q.h.destroy();
+  }
+});
+
+test("row 23 draft sheet: a new draft never takes the place of another one, nor of its unsaved edits", async () => {
+  // the same course and university: the draft that is there stays as it is, with its edits; the new one keeps its own
+  for (const known of [true, false]) {
+    const A = drDraft({ lines: [drLine("course", "MSc Robotics"), drLine("university", "TU Munich"), drLine("country", "Germany")] }), w = draftWorld({ drafts: known ? [A] : [drDraft({ draftId: "d-0", lines: [drLine("course", "Law")] })] }), q = await draftUp(w);
+    drType(q, "why_course", "My long unsaved reason"); const from = known ? "d-1" : "d-0"; if (!known) w.drafts = [A, ...w.drafts];
+    drBtn(q, "New draft").fire("click"); await tick(20); drType(q, "course", "msc robotics"); drType(q, "university", "TU Munich"); drType(q, "country", "Austria");
+    for (const press of [1, 2]) {
+      drBtn(q, "Save").fire("click"); await tick(20);
+      assert.equal(drNote(q), W.DRAFT_TEXT.en.twin, "press " + press); assert.equal(w.drafts.length, known ? 1 : 2); assert.equal(w.drafts[0].revision, 3, "nothing was replaced");
+      assert.equal(drField(q, "country").value, "Austria"); assert.equal(drField(q, "why_course").value, "", "still the new draft"); assert.match(drBox(q).textContent, /New draft, not saved yet/);
+    }
+    const list = byLabel(drBox(q), "Your drafts"); assert.ok(list.children.some((o) => o.value === "d-1"), "the draft that is there can be chosen");
+    list.value = from; list.fire("change"); await tick(20); assert.equal(drField(q, "why_course").value, "My long unsaved reason");
+    const back = byLabel(drBox(q), "Your drafts"); back.value = ""; back.fire("change"); await tick(20); assert.equal(drField(q, "country").value, "Austria", "the new draft is still in the list with its words");
+    drType(q, "course", "MSc Mechatronics"); drBtn(q, "Save").fire("click"); await tick(20); assert.equal(drNote(q), "Saved, version 1"); assert.equal(w.drafts.length, known ? 2 : 3); q.h.destroy();
+  }
+  // neither names a course or a university: two drafts
+  const w = draftWorld({ drafts: [drDraft({ lines: [drLine("country", "Canada", "saved"), drLine("projects", "drone")] })], start: { lines: [drLine("country", "Canada", "saved")], documents: [] } }), q = await draftUp(w);
+  drType(q, "why_course", "My long unsaved reason"); drBtn(q, "New draft").fire("click"); await tick(20); drType(q, "country", "Germany"); drType(q, "career_goal", "Robotics");
+  drBtn(q, "Save").fire("click"); await tick(20); assert.equal(drNote(q), "Saved, version 1"); assert.equal(drField(q, "projects").value, ""); assert.equal(drField(q, "why_course").value, "");
+  assert.deepEqual(w.drafts.map((d) => [d.revision, d.lines.map((l) => l.value)]), [[1, ["Germany", "Robotics"]], [3, ["Canada", "drone"]]]);
+  const list = byLabel(drBox(q), "Your drafts"); list.value = "d-1"; list.fire("change"); await tick(20); assert.equal(drField(q, "why_course").value, "My long unsaved reason"); q.h.destroy();
+  // the very same words as a draft that is there: that one is shown, with the edits it had
+  const s = draftWorld({ drafts: [drDraft({ lines: [drLine("country", "Canada")], documents: [] })], start: { lines: [drLine("country", "Canada", "saved")], documents: [] } }), p = await draftUp(s);
+  drType(p, "why_course", "My long unsaved reason"); drBtn(p, "New draft").fire("click"); await tick(20); drBtn(p, "Save").fire("click"); await tick(20);
+  assert.equal(s.drafts.length, 1); assert.equal(drField(p, "why_course").value, "My long unsaved reason"); assert.equal(drTag(p, "why_course"), "Edited, not saved yet"); p.h.destroy();
+});
+
+test("row 23 draft sheet: on a page with its own login route, another student never sees or saves the words of the first", async () => {
+  const portal = () => { const page = sitePage("/dashboard"); page.loc.origin = "https://preprodpathlynks.vidysea.com"; return page; };
+  const seen = (q) => drBox(q).findAll((n) => /First student|MSc Data Science/.test((n.value || "") + (n.children && n.children.length ? "" : n.textContent || ""))).length;
+  const noChat = (url, init) => (url === AUTH_BASE + "/threads" ? (init.method === "GET" ? resp(200, { threads: [] }) : resp(503, {})) : null); // no chat that could prove the login
+  const next = (w) => { w.owner = drOwner(2); w.drafts = [drDraft({ draftId: "s-2", revision: 1, lines: [drLine("course", "BA History")], documents: [], versions: [{ version: 1, savedAt: "2026-12-20T10:00:00.000Z" }] })]; };
+  for (const site of [false, true]) for (const how of ["open again", "save", "choose", "delete", "save new"]) {
+    const where = (site ? "portal " : "own page ") + how, two = [drDraft(), drDraft({ draftId: "d-2", lines: [drLine("course", "Law")] })], w = draftWorld({ drafts: two, site: noChat }), q = await draftUp(w, site ? { site: portal() } : {});
+    if (how === "save new") { drBtn(q, "New draft").fire("click"); await tick(20); }
+    drType(q, "my_points", "First student's words"); next(w);
+    if (how === "open again") { drHead(q).fire("click"); drHead(q).fire("click"); assert.equal(seen(q), 0, where + ": not even while it loads"); }
+    else if (how === "choose") { const list = byLabel(drBox(q), "Your drafts"); list.value = "d-2"; list.fire("change"); }
+    else if (how === "delete") { drBtn(q, "Delete this draft").fire("click"); drBtn(q, "Yes, delete").fire("click"); }
+    else drBtn(q, "Save").fire("click");
+    await tick(30);
+    assert.equal(seen(q), 0, where + ": no word of the first student stays"); assert.equal(drField(q, "course").value, "BA History", where + ": the own drafts are shown"); assert.equal(drNote(q), W.DRAFT_TEXT.en.otherLogin, where);
+    assert.deepEqual(w.drafts.map((d) => [d.draftId, d.revision]), [["s-2", 1]], where + ": nothing was saved or deleted for the second student");
+    drType(q, "score", "7.9"); drBtn(q, "Save").fire("click"); await tick(20); assert.equal(drNote(q), "Saved, version 2", where); assert.equal(w.saves().at(-1).body.owner, drOwner(2));
+    assert.equal(JSON.stringify(w.drafts).includes("First student"), false, where); q.h.destroy();
+  }
+  // an answer that does not say whose list it is proves nothing, and neither does no answer at all: nothing is shown, and nothing can be sent
+  const w = draftWorld({ site: noChat }), q = await draftUp(w); drType(q, "my_points", "First student's words"); w.on = () => resp(503, {});
+  drHead(q).fire("click"); drHead(q).fire("click"); await tick(20); assert.equal(seen(q), 0); assert.match(drBox(q).textContent, /could not be opened/); assert.equal(byClass(drBox(q), "dbar").hidden, true);
+  w.on = null; drBtn(q, "Try again").fire("click"); await tick(20); assert.equal(drField(q, "my_points").value, "First student's words", "the same student has them back");
+  w.owner = undefined; drHead(q).fire("click"); drHead(q).fire("click"); await tick(20); assert.equal(drBox(q).findAll((n) => /First student/.test(n.value || "")).length, 0);
+  drType(q, "score", "7.9"); drBtn(q, "Save").fire("click"); await tick(20); assert.equal(w.saves().length, 0); assert.match(drNote(q), /Not saved/); q.h.destroy();
 });
 
 test("row 23 draft sheet: it speaks the language of the chat, in all three languages with the same texts", async () => {
@@ -2489,7 +2568,7 @@ const rbFixture = async function (spec) {
     if (url === BASE + "/threads" && init.method === "POST") return rs(200, { threadId: "t3" });
     if (url.indexOf(BASE + "/threads/") === 0 && /turns$/.test(url)) return reply(JSON.parse(init.body).text);
     if (url.indexOf(BASE + "/threads/") === 0) return rs(200, { threadId: "t1", turns: [] });
-    if (url === BASE + "/drafts" && init.method === "GET") return rs(200, { enabled: true, drafts: spec.drafts || [], start: { lines: [], documents: [] } });
+    if (url === BASE + "/drafts" && init.method === "GET") return rs(200, { owner: "1".repeat(32), enabled: true, drafts: spec.drafts || [], start: { lines: [], documents: [] } });
     if (url === BASE + "/drafts") { const b = JSON.parse(init.body); return rs(200, { draft: { draftId: b.draftId || "d-1", revision: b.revision + 1, updatedAt: "2026-12-23T10:00:00.000Z", lines: b.lines.map((l) => ({ ...l, from: "typed" })), documents: b.documents, versions: [{ version: b.revision + 1, savedAt: "2026-12-23T10:00:00.000Z" }] } }); }
     return rs(404, {});
   };

@@ -1273,6 +1273,8 @@ export const ABOUT = ["none", "recall", "advice", "remember", "remember_too"] as
 export const DRAFT_OPS = ["open", "change", "save", "submit"] as const;
 const DRAFT_SLOTS = [...DRAFT_KEYS, ...DRAFT_DOCUMENTS] as const;
 const DRAFT_VALUES_MAX = 8;
+/** What the student wants done with a value on a line that holds something already. "add" is what a value without this field means. */
+export const DRAFT_HOWS = ["add", "replace", "remove"] as const;
 const DecideStrictSchema = UnderstandOutputSchema.extend({
   move: z.enum(MOVES),
   /** The student's own words over the chat, in Latin script. */
@@ -1288,7 +1290,8 @@ const DecideStrictSchema = UnderstandOutputSchema.extend({
   picks: z.array(z.string().min(1).max(120)).max(3),
   about: z.enum(ABOUT).optional(),
   draftOp: z.enum(DRAFT_OPS).optional(),
-  draftValues: z.array(z.object({ key: z.enum(DRAFT_SLOTS), value: z.string().min(1).max(2000) }).strict()).max(DRAFT_VALUES_MAX).optional(),
+  /** An empty value stands only beside "remove": the whole line goes. */
+  draftValues: z.array(z.object({ key: z.enum(DRAFT_SLOTS), value: z.string().max(2000), how: z.enum(["replace", "remove"]).optional() }).strict().refine((v) => v.value !== "" || v.how === "remove")).max(DRAFT_VALUES_MAX).optional(),
   draftEssay: z.literal(true).optional(),
 }).strict();
 export type DecideOutput = z.infer<typeof DecideStrictSchema>;
@@ -1340,9 +1343,9 @@ function draftFields(d: Record<string, unknown>): Record<string, unknown> {
   if (typeof d["move"] !== "string" || d["move"].trim() !== "application_draft") return {};
   const op = idOf(DRAFT_OPS)(d["draftOp"]);
   const values = listOf(d["draftValues"], (x) => {
-    const { key, value } = (x !== null && typeof x === "object" ? x : {}) as Record<string, unknown>;
-    const slot = idOf(DRAFT_SLOTS)(key), said = textOf(value, 2000);
-    return slot === undefined || said === undefined ? undefined : { key: slot, value: said };
+    const { key, value, how } = (x !== null && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    const slot = idOf(DRAFT_SLOTS)(key), done = idOf(DRAFT_HOWS)(how), said = textOf(value, 2000) ?? (done === "remove" && (value === undefined || value === null || value === "") ? "" : undefined);
+    return slot === undefined || said === undefined ? undefined : { key: slot, value: said, ...(done === "replace" || done === "remove" ? { how: done } : {}) };
   }, DRAFT_VALUES_MAX);
   return { ...(op === undefined ? {} : { draftOp: op }), ...(values.length === 0 ? {} : { draftValues: values }), ...(d["draftEssay"] === true ? { draftEssay: true } : {}) };
 }
@@ -1439,7 +1442,7 @@ export const DECIDE_PROMPT = [
   "application_draft comes right after line (1): it is the move when the text asks to prepare, start, continue, show, change, save or submit the student's own application or its draft, or asks you to write their statement of purpose (SOP) or a first draft of it from what is known. It is also the move when the last reply was about that draft and the text answers its question ('because I like robots', 'IELTS 7') or carries on with it ('make the opening shorter and add my drone building', 'save this', 'show me my draft again', 'isme mera project jodo'). It is NOT the move for the list or the status of applications made on the site, for feedback on a text the student pastes, for a question on how an SOP is written, for homework or another person's document, or for deleting data.",
   "Only with application_draft the object has up to three more keys, left out for every other move: draftOp, draftValues, draftEssay.",
   "draftOp = open to prepare, start, continue or show it, also when the student asks for a first draft; change when the text adds or changes something in it or answers the reply's question about it; save when it only asks to keep it; submit when it asks to submit, send or file the application.",
-  `draftValues = at most ${DRAFT_VALUES_MAX} objects {key, value}: what the student wants to stand on the draft. value is copied from the student's own words in this text (or, when this text points at them, an earlier one), in their language and script: never translated, reworded, improved, added to or guessed, no name of a person, no contact detail, no health detail. Left out when there is nothing to put in. key is one of: ${DRAFT_KEYS.join(", ")} (my_points = anything about themselves they want the reader to know); or a document, one of: ${DRAFT_DOCUMENTS.join(", ")}, whose value is ready or missing as the student says.`,
+  `draftValues = at most ${DRAFT_VALUES_MAX} objects {key, value}: what the student wants to stand on the draft. value is copied from the student's own words in this text (or, when this text points at them, an earlier one), in their language and script: never translated, reworded, improved, added to or guessed, no name of a person, no contact detail, no health detail. Left out when there is nothing to put in. key is one of: ${DRAFT_KEYS.join(", ")} (my_points = anything about themselves they want the reader to know); or a document, one of: ${DRAFT_DOCUMENTS.join(", ")}, whose value is ready or missing as the student says. An object may also have how, one of: ${DRAFT_HOWS.join(", ")}. add puts it beside what is there and may be left out; replace when the text changes or corrects what stands on that line ('change IELTS to 7.5', 'it was Bosch, not Siemens', 'Canada nahi, Germany'), also beside an ask to save or show; remove when the text wants it taken off ('remove my drone project', 'resume hata do'), with the words of what goes as value, and no value when the whole line goes. A course or a university that only says which draft is meant ('my CS draft') has no how.`,
   "draftEssay = true when the text asks for the essay itself to be written, drafted, shortened or reworded (SOP, statement of purpose, first draft, opening, ending); left out otherwise.",
   "about = recall when the text asks what you know or remember about the student, or asks back a detail about themselves that they told you or that stands in known (their class, interest, goal, country, budget, activity). advice when they ask what would suit THEM or what they should choose, study, join, build, improve or work on, so that known should shape the answer, and they ask for no official fact (a fee, a visa rule, a date, a cut-off, a requirement). remember when they tell you to remember, note or keep a detail about themselves, or correct one you hold ('remember that ...', 'yaad rakhna ...', 'please note that my ...', 'correction: it is ...'), and ask nothing else; then move = answer. remember_too when they do that and also ask a question or a search in the same text; move follows the question or the search. none for everything else: a wish or a plan told without asking to keep it, a changed search, a university to save, and the results, matches, shortlist, applications or plans that the website keeps, which are reader records.",
   `intent ids: ${describeIds(INTENTS, UNDERSTAND_GLOSS)}.`,
@@ -4929,7 +4932,15 @@ function invalidInputError(raw: unknown): Error {
 }
 
 /** Row 23: `values` hold only words the student gave in this chat or confirmed before (checked in code). */
-export interface DraftAsk { op: (typeof DRAFT_OPS)[number]; values: { key: DraftKey | DraftDocumentName; value: string }[]; essay: boolean; lang: ReplyLang }
+export interface DraftAsk {
+  op: (typeof DRAFT_OPS)[number];
+  /** No `how` = add. An empty value stands only beside "remove": the whole line. */
+  values: { key: DraftKey | DraftDocumentName; value: string; how?: "replace" | "remove" }[];
+  essay: boolean;
+  lang: ReplyLang;
+  /** Lines the student gave something for that may not stand on a sheet (a contact, identity, family or health detail). Only the line, never the words. */
+  refused?: (DraftKey | DraftDocumentName)[];
+}
 
 export interface StudentTurnResult {
   response: TurnResponse;
@@ -5410,11 +5421,11 @@ const DRAFT_DOCUMENT_SAID: Readonly<Record<DraftDocumentName, RegExp>> = {
   passport: /passport|पासपोर्ट/iu, class_10_marksheet: /mark\s?sheet|मार्कशीट|अंकपत्र/iu, class_12_marksheet: /mark\s?sheet|मार्कशीट|अंकपत्र/iu, transcript: /transcript|ट्रांसक्रिप्ट/iu, degree_certificate: /degree|डिग्री/iu,
   test_scores: /score|ielts|toefl|pte|gre|gmat|sat\b|स्कोर/iu, statement_of_purpose: /\bsop\b|statement|एसओपी|स्टेटमेंट/iu, recommendation_letters: /recommend|\blors?\b|सिफ़?ारिश/iu, resume: /resume|résumé|\bcv\b|रिज़?्यूमे|सीवी/iu,
 };
-function ownDraftValue(v: { key: DraftKey | DraftDocumentName; value: string }, t: MoveTurn): boolean {
+function ownDraftValue(v: DraftAsk["values"][number], t: MoveTurn): boolean {
   const said = [...ownWords(t), ...allowedFacts(t.input).map((f) => f.value)].join("\n");
-  if ((DRAFT_DOCUMENTS as readonly string[]).includes(v.key)) return (v.value === "ready" || v.value === "missing") && DRAFT_DOCUMENT_SAID[v.key as DraftDocumentName].test(ownWords(t).join("\n"));
+  if ((DRAFT_DOCUMENTS as readonly string[]).includes(v.key)) return (v.value === "ready" || v.value === "missing" || v.how === "remove") && DRAFT_DOCUMENT_SAID[v.key as DraftDocumentName].test(ownWords(t).join("\n"));
   const key = v.key as DraftKey;
-  if (v.value.length > DRAFT_LIMITS[key] || draftValueProblem(key, v.value) !== undefined || crisisGuard(v.value).level !== "none") return false;
+  if (v.value.length > DRAFT_LIMITS[key] || crisisGuard(v.value).level !== "none") return false;
   const have = new Set(wordsIn(said)), list = [...have];
   // "Canada" for a student who wrote "कनाडा" is the same country, not a new word.
   const places = new Set(countriesInLocalized(said).flatMap((c) => wordsIn(c)));
@@ -5849,6 +5860,9 @@ function decisionOf(ran: DecideRun | undefined, text: string, input: StudentTurn
 const ABOUT_ACTING_MOVES: ReadonlySet<string> = new Set(["open_page", "summarise_page", "help_conclude", "save_to_pathlynks", "switch_site"]);
 /** Row 23: a draft is named in the text. A read of the site's own applications list is not taken for the chat's draft without it. */
 const DRAFT_SAID_RE = /\bdrafts?\b|\bsheet\b|\bsop\b|statement\s+of\s+purpose|ड्राफ़?्ट|एसओपी|शीट/iu;
+/** "Show my application" (one, the student's own) can be the chat's draft or the site's list: such an ask waits for the decided move. A list and a status ask are the site's own record and never wait. */
+const OWN_APPLICATION_RE = /\bmy\s+(?:own\s+|university\s+|college\s+)?application\b|\bmer[ai]\s+(?:apn[ai]\s+|university\s+|college\s+)?application\b|मेर[ाी]\s+(?:अपन[ाी]\s+|यूनिवर्सिटी\s+|कॉलेज\s+)?(?:आवेदन|एप्ल[िी]केशन)(?![\p{L}\p{M}])/iu;
+const APPLICATION_RECORD_RE = /\b(?:status|track\w*|progress|deadline|submitted|accepted|rejected)\b|स्थिति|स्टेटस|प्रगति|ट्रैक/iu;
 /** Shown when "remember that ..." held no detail that can be kept. NOT human-vetted in Hindi and Hinglish yet, like the lines in lang.ts. */
 const NO_DETAIL_BY_LANG: Readonly<Record<ReplyLang, string>> = {
   en: "I could not find a detail to keep in that message. Tell me one thing about yourself, such as your target country, subject or budget, and I will ask you to confirm it.",
@@ -7134,6 +7148,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (plan?.kind === "read" && plan.tool === "pathlynks_career_fit" && portalMatchRequest(input.auth.tenantId,input.text)) {
           return { ...langState, ...await besideRecord(true), tool: plan.tool, priorFlag: await readPriorFlag(input) };
         }
+        // Row 23: the student's own application draft, read from the decision. An order to write the essay ("write my SOP") is answered with the sheet or keeps its decline.
+        const draftOf = (d: DecideOutput | undefined): Partial<State> | undefined => {
+          const sheet = d?.move === "application_draft" ? draftMove(d, { input, typed: s.typedText ?? input.text, lang: langState.replyLang, seen: seenTurns }) : undefined;
+          if (sheet) understand?.markApplied();
+          return sheet && { ...langState, decided: true as const, ...sheet };
+        };
+        const drafted = OWN_APPLICATION_RE.test(input.text) && !APPLICATION_RECORD_RE.test(input.text) ? draftOf(decisionOf(await signedDecision, input.text, input)) : undefined;
+        if (drafted) return drafted;
         const located = plan?.kind === "open" ? plan.page : toolLocation(input.text, input.auth.tenantId);
         if (located) {
           const shown = renderToolLocation(located, langState.replyLang ?? "en", true, platformOfPartner(input.auth.tenantId));
@@ -7158,12 +7180,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // 22 Dec (side by side): the decided move, after every fixed answer above. Its valid answer also ends the word-list searches below.
         const ran = await signedDecision;
         const read = decisionOf(ran, input.text, input);
-        // Row 23: the student's own application draft. An order to write the essay ("write my SOP") is answered with the sheet or keeps its decline.
-        const sheet = read?.move === "application_draft" ? draftMove(read, { input, typed, lang: langState.replyLang, seen: seenTurns }) : undefined;
-        if (sheet) {
-          understand?.markApplied();
-          return { ...langState, decided: true as const, ...sheet };
-        }
+        const sheet = draftOf(read);
+        if (sheet) return sheet;
         const out = isOutOfScopeQuestion(input.text) ? undefined : read;
         if (out) {
           langState.decided = true;
@@ -8519,12 +8537,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       return { result: { ...result, response: { ...result.response, signInSuggested: true } } };
     }
     if (deps.blockPortalJourney) return undefined; // an unverified session changes nothing
-    const values = (d.draftValues ?? []).filter((v) => ownDraftValue(v, t));
+    // What may not stand on a sheet is named by its line, so the reply can say it was left out. What goes away needs no such check.
+    const own = (d.draftValues ?? []).filter((v) => ownDraftValue(v, t));
+    const barred = (v: DraftAsk["values"][number]): boolean => v.how !== "remove" && !(DRAFT_DOCUMENTS as readonly string[]).includes(v.key) && draftValueProblem(v.key as DraftKey, v.value) !== undefined;
+    const values = own.filter((v) => !barred(v)), refused = [...new Set(own.filter(barred).map((v) => v.key))];
     const page = essay && site === "vidysea" ? sopCheckerPage() : undefined;
     const checker = page && toolCardsUi([page], lang, false);
     const tool: Partial<StudentTurnResult> = checker ? { selectedTool: "navigate_steps", cardUi: checker }
       : essay && site === "pathlynks" ? { selectedTool: "navigate_steps", journeyAction: { ui: portalSwitch("vy_dashboard", lang).ui } } : {};
-    return { result: movedReply(input, lineFor(DRAFT_LINES.later, lang), { ...tool, draftAsk: { op, values, essay, lang } }) };
+    return { result: movedReply(input, lineFor(DRAFT_LINES.later, lang), { ...tool, draftAsk: { op, values, essay, lang, ...(refused.length > 0 ? { refused } : {}) } }) };
   }
   /** Three to five alternatives beside the student's own idea, each with its reason, and one question. When fewer than three hold a reason that may be shown, the other good
    *  names join them by name alone: a bare list still answers the student. Fewer than three good names = the path the turn had. */

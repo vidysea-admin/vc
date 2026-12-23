@@ -318,8 +318,8 @@ export interface ApplicationDraftsDoc {
   drafts: { draftId: string; revision: number; versions: { version: number; savedAt: string; lines: DraftLine[]; documents: DraftDocument[] }[] }[];
 }
 type DraftRow = ApplicationDraftsDoc["drafts"][number];
-/** saved / unchanged: `draft` is in the store. changed: it was saved elsewhere since, `draft` is the newer one. gone: no such draft or version. full: 5 drafts are kept already. */
-export interface DraftSaved { kind: "saved" | "unchanged" | "changed" | "gone" | "full"; draft?: ApplicationDraft }
+/** saved / unchanged: `draft` is in the store. changed: it was saved elsewhere since, `draft` is the newer one. same_target: a new draft for a course and university that has one, `draft` is that one. gone: no such draft or version. full: 5 drafts are kept already. */
+export interface DraftSaved { kind: "saved" | "unchanged" | "changed" | "same_target" | "gone" | "full"; draft?: ApplicationDraft }
 
 const draftsOf = (db: Db): Collection<ApplicationDraftsDoc> => db.collection<ApplicationDraftsDoc>(COLLECTION_NAMES.vc_application_drafts);
 const ownDrafts = (studentId: string) => ({ _id: studentId, studentId });
@@ -380,17 +380,20 @@ const withVersion = (drafts: DraftRow[], d: DraftRow, sheet: { lines: DraftLine[
   return { drafts: [...drafts.filter((x) => x.draftId !== d.draftId), saved], saved };
 };
 
-/** Saves a sheet as a new version. No draftId = a new draft; one draft is kept per course and university. */
+/** Saves a sheet as a new version. No draftId = a new draft; one draft is kept per course and university, and a sheet that names neither yet is a draft of its own. */
 export async function saveApplicationDraft(db: Db, input: { studentId: string; draftId?: string; revision: number; lines: DraftLine[]; documents: DraftDocument[]; now: Date }): Promise<DraftSaved> {
   requireScopedDb(db, "saveApplicationDraft");
   requireNonEmptyFields({ studentId: input.studentId }, "saveApplicationDraft");
   const sheet = { lines: input.lines, documents: input.documents };
   const newId = randomBytes(12).toString("hex");
   return changeDrafts(db, input.studentId, (drafts) => {
-    const d = input.draftId !== undefined ? drafts.find((x) => x.draftId === input.draftId) : drafts.find((x) => draftTarget(x.versions.at(-1)!.lines) === draftTarget(input.lines));
+    const target = draftTarget(input.lines);
+    const equal = (x: DraftRow): boolean => sheetText(x.versions.at(-1)!) === sheetText(sheet);
+    const d = input.draftId !== undefined ? drafts.find((x) => x.draftId === input.draftId)
+      : drafts.find(equal) ?? (target.trim() === "" ? undefined : drafts.find((x) => draftTarget(x.versions.at(-1)!.lines) === target));
     if (d) {
-      const same = sheetText(d.versions.at(-1)!) === sheetText(sheet);
-      if (same) return { kind: "unchanged", draft: draftView(d) };
+      if (equal(d)) return { kind: "unchanged", draft: draftView(d) };
+      if (input.draftId === undefined) return { kind: "same_target", draft: draftView(d) };
       return d.revision === input.revision ? withVersion(drafts, d, sheet, input.now) : { kind: "changed", draft: draftView(d) };
     }
     if (input.draftId !== undefined) return { kind: "gone" };
