@@ -1875,6 +1875,12 @@ export const GUEST_SAVED_UNIS_SIGN_IN_TEXT: Readonly<Record<ReplyLang, string>> 
   hi: "आपकी सेव की हुई यूनिवर्सिटी और शॉर्टलिस्ट साइन इन के बाद ही दिखती हैं। उन्हें देखने के लिए साइन इन करें, या तब तक कोई सामान्य सवाल पूछिए।",
 });
 
+/** 23 Dec (review): in place of a claim that a remembered detail was removed; the chat removes none. */
+export const NOTHING_REMOVED_BY_LANG = {
+  en: "I haven't removed anything. To remove a saved detail, open \"What I remember\" and press Forget beside it.",
+  "hi-Latn": "Maine kuch hataya nahi hai. Koi saved detail hatani ho to \"What I remember\" kholiye aur uske saamne Forget dabaiye.",
+  hi: "मैंने कुछ हटाया नहीं है। कोई सेव की हुई जानकारी हटानी हो तो \"What I remember\" खोलिए और उसके सामने Forget दबाइए।",
+} as const;
 export const UNSAVED_OFFER_BY_LANG = {
   en: "I haven't saved or changed anything yet. If you want me to remember it, say \"remember that\" and I'll ask you to confirm.",
   "hi-Latn": "Maine abhi kuch save ya change nahi kiya hai. Agar aap chahein to bataiye ki ise yaad rakhna hai; aapse confirm kiya jayega.",

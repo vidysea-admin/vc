@@ -183,3 +183,15 @@ test("23 Dec: 'galat' about something else is no correction; only a message that
   assert.equal(keepAsk("main galat stream mein hoon, mujhe football pasand hai"), undefined);
   assert.equal(keepAsk("मैं गलत स्ट्रीम में हूँ, मुझे football पसंद है"), undefined);
 });
+
+test("23 Dec (review): the chat never says it removed a remembered detail, and names the place where the student can", () => {
+  for (const [reply, typed] of [["Done, I've removed chess from your activities.", "forget that I like chess"], ["I have deleted your budget.", "delete my budget"], ["Okay, I've forgotten that.", "forget what I said about Canada"], ["Your budget has been deleted.", "forget my budget"],
+    ["Maine chess aapki profile se hata diya hai.", "chess bhool jao"], ["मैंने आपका बजट हटा दिया है।", "मेरा बजट भूल जाओ"]] as const) {
+    const out = withoutUnbackedSaveClaims(reply, typed);
+    assert.match(out, /"What I remember"/, reply);
+    assert.doesNotMatch(out, /I've removed|have deleted|forgotten|been deleted|hata diya|हटा दिया/, reply);
+  }
+  assert.match(withoutUnbackedSaveClaims("I have deleted your budget. Public universities in Germany charge little.", "delete my budget"), /What I remember[\s\S]*Public universities in Germany charge little\.$/);
+  for (const reply of ["You removed chess yourself.", "I've removed that sentence because it repeats the first one.", "Germany removed tuition fees in 2014.", "The university has deleted the course from its list.", "You can remove a detail under \"What I remember\".", "If a course is removed from your shortlist, you can add it again.", "Agar aap form bhool gaye hain to dobara bhariye."])
+    assert.equal(withoutUnbackedSaveClaims(reply, "what happened?"), reply, reply);
+});

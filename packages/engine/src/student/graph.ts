@@ -166,7 +166,7 @@ import {
 } from "./claims.js";
 
 // 23 Dec: the reply wording tables live in ./lang.ts too (this file is at the repository's 1 MB limit for one file).
-import { BIOLOGY_TRIALS, COACH_FALLBACK, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA } from "./lang.js";
+import { BIOLOGY_TRIALS, COACH_FALLBACK, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
 // ---------------------------------------------------------------------------
@@ -4363,7 +4363,7 @@ const TALK_NAHI = String.raw`(?:nahi+n?|nhi|नहीं)`;
 const TALK_OUT_AFTER_RE = new RegExp((String.raw`^(?:(?:ko|mein|me|main|ka|ke|ki|wala|bhi|hi|to|toh|mujhe|mere|hamare|liye|itna|utna|zyada|jyada|bahut|bohot|kaafi|thoda|bilkul|jaa?na|rehna|padhna|को|में|का|के|की|भी|ही|तो|मुझे|मेरे|हमारे|लिए|इतना|ज़?्यादा|बहुत|काफी|थोड़ा|बिल्कुल|जाना)\s+){0,4}(?:`
   + String.raw`${TALK_NAHI}(?!\s+(?:ho|mil|hai|है|हो|मिल))|(?:jaa?na|जाना|(?:jaa?ne|जाने)\s+(?:k[ai]|क[ाी])\s+(?:mann?|plan|iraada|irada|मन|इरादा)|pasand|acch?h?[ai]|achh?[ai]|theek|thik|sahi|interest|budget|option|पसंद|अच्छ[ाी]|ठीक|सही|बजट)(?:\s+(?:bhi|hi|to|mein|me|भी|ही|तो|में))?\s+${TALK_NAHI}`
   + String.raw`|mat\b|chh?od|hata|ke\s+(?:alawa|siva|bajay|badle)|ki\s+jagah|मत(?![\p{L}\p{M}])|छोड|हटा|के\s+(?:अलावा|सिवा|बजाय|बदले)|की\s+जगह`
-  + String.raw`|(?:(?:is|seems|looks|feels)\s+)?(?:(?:too|very|so|really|quite|bahut|बहुत)\s+){0,2}(?:mehng[aei]|mahang[aei]|expensive|costly|pricey|महंग[ाेी]|महँग[ाेी])(?![\p{L}\p{M}])(?!\s+(?:${TALK_NAHI}|than)))`
+  + String.raw`|(?:(?:is|seems|looks|feels)\s+)?(?:(?:too|very|so|really|quite|bahut|बहुत)\s+){0,2}(?:mehe?ng[aei]|mahang[aei]|expensive|costly|pricey|महंग[ाेी]|महँग[ाेी])(?![\p{L}\p{M}])(?!\s+(?:${TALK_NAHI}|than)))`
   + String.raw`|^(?:is|seems|looks|feels)\s+(?:not\s+(?!(?:(?:too|so|that|very|really)\s+)?(?:expensive|costly|pricey|bad|far|hard|difficult|cold|mehng\p{L}*)\b|just\b|only\b)|too\s+(?!good\b|nice\b|great\b)|out\b)`).normalize("NFC"), "iu");
 /** A kind word right after a country: "not Canada and Ireland is fine" turns down one of the two. */
 const TALK_KIND_AFTER_RE = /^(?:is|are|looks?|seems?|sounds|theek|thik|sahi|acch?h?[ai]|pasand|behtar|better|chalega|jaa?na|ठीक|सही|अच्छ[ाी]|पसंद|बेहतर|जाना)(?![\p{L}\p{M}])/iu;
@@ -4502,17 +4502,22 @@ function talkLean(reply: string, countries: readonly string[]): string | undefin
 /** The student's own wish for one country, said and not asked: "I like Ireland more", "Ireland theek hai", "Ireland", "masters in Ireland". */
 const TALK_WISH_RE = /(?<![\p{L}\p{M}])(?:(?:want|love|like|prefer)(?!\s+(?:to\s+(?:know|ask|see|understand|check|compare|hear|learn)|(?:the\s+|some\s+)?(?:details|info\w*|visas?|fees?|costs?|list|scholarships?)))(?![\p{L}])|(?:choose|chose|pick|picked|decided|final\w*|leaning|interested|keen)(?![\p{L}])|(?:go|going|leave|leaving|move|moving)\s+(?:to|with|for)(?![\p{L}])|pasand|jaa?na|jaa?u?n?g[ai]|chun\w*|पसंद|जाना|जाऊ[ँं]ग[ाी]|चुन[\p{L}\p{M}]*)(?![\p{L}\p{M}])/iu;
 const TALK_GOOD_RE = /(?<![\p{L}\p{M}])(?:good|great|nice|fine|perfect|suits?|affordable|cheaper|theek|thik|sahi|acch?h?[ai]|achh?[ai]|sast[ai]|chalega|ठीक|सही|अच्छ[ाी]|सस्त[ाी])(?![\p{L}\p{M}])/iu;
+/** "Ireland", "Ireland please", "masters in Ireland": a place and words of the talk. "Canada is risky" says something about it, and does not choose it. */
+const onlyNamesPlace = (part: string): boolean => talkWordsOnly(part, [...countriesInLocalized(part), ...shortPlaces(part), ...talkWords(part)].flatMap((c) => c.split(" ")).concat((part.toLowerCase().normalize("NFC").match(/[\p{L}\p{M}]+/gu) ?? []).filter((w) => countriesInLocalized(w).length + shortPlaces(w).length > 0)));
+/** "I like Canada too", "Canada bhi accha hai": this one as well as the other, so nothing is settled. "Too expensive" is no such word. */
+const TALK_ALSO_RE = /(?<![\p{L}\p{M}])(?:also|as\s+well|bhi|भी)(?![\p{L}\p{M}])|\btoo\s*[.!।]*\s*$/iu;
 function settlesOn(raw: string, country: string): boolean {
   const parts = talkParts(raw.normalize("NFC"));
   return parts.some((part, i) => {
     if (!countriesInLocalized(part).includes(country) && !shortPlaces(part).includes(country)) return false;
-    const x = part.replace(/\bnot\s+(?:(?:too|so|that|very|really)\s+)?(?:expensive|costly|pricey|bad|far)\b|\b(?:bura|buri|mehng[ai])\s+nahi+n?\b/giu, " good ");
+    const x = part.replace(/\bnot\s+(?:(?:too|so|that|very|really)\s+)?(?:expensive|costly|pricey|bad|far)\b|\b(?:bura|buri|mehe?ng[ai])\s+nahi+n?\b/giu, " good ");
+    if (TALK_ALSO_RE.test(x)) return false;
     if (TALK_ASKS_RE.test(x) || TALK_NO_RE.test(x)) return false;
     if (TALK_WISH_RE.test(x)) return true;
     if (/^\s*(?:but|par|lekin|magar|पर|लेकिन|मगर)\s/iu.test(parts[i + 1] ?? "")) return false;
     const fact = STUDY_FACT_RE.test(x);
     return /(?<![\p{L}\p{M}])(?:better|best|behtar|बेहतर)(?![\p{L}\p{M}])/iu.test(x) || (!fact && (TALK_GOOD_RE.test(x) || saysStudy(x)))
-      || (!fact && parts.length === 1 && x.trim().split(/\s+/u).length <= 4 && !/^\s*(?:and|aur|what|how|और)(?![\p{L}\p{M}])/iu.test(x));
+      || (!fact && parts.length === 1 && x.trim().split(/\s+/u).length <= 4 && !/^\s*(?:and|aur|what|how|और)(?![\p{L}\p{M}])/iu.test(x) && onlyNamesPlace(x));
   });
 }
 /** The talk after one more message of the student: a new country or pair wins, a turned-down one goes, a new subject of its own ends it. `raw` = a guest's words before the mask,
@@ -4530,7 +4535,11 @@ function talkAfter(talk: StudyTalk | undefined, q: string, raw = q): StudyTalk |
     if (!talk && own.length === 0 && !STUDY_FACT_RE.test(text) && !TALK_CHOICE_RE.test(text)) return undefined;
     countries = named;
   } else if (!talk) return undefined;
-  else if (named.length === 1 && !talk.countries.includes(named[0]!)) {
+  else if (named.length === 1 && out.length === 0 && talk.countries.length === 1 && !talk.countries.includes(named[0]!) && own.length === 0 && TALK_ASKS_RE.test(text) && STUDY_FACT_RE.test(text) && !settlesOn(raw, named[0]!)) {
+    // One fact asked about another country is a comparison with the one the student settled on, not a change of mind.
+    countries = [talk.countries[0]!, named[0]!];
+    focus = named[0];
+  } else if (named.length === 1 && !talk.countries.includes(named[0]!)) {
     if (own.length === 0 && !STUDY_FACT_RE.test(text) && !COLLEGE_WISH_RE.test(text) && text.trim().split(/\s+/u).length > 6) return undefined;
     countries = named;
   } else if (named.length + out.length > 0) {
@@ -5244,7 +5253,7 @@ export function keepAsk(typed: string): "remember" | "correct" | "not_that" | un
 export const opensWithCorrection = (typed: string): boolean => CORRECTION_OPENS_RE.test(typed.normalize("NFKC"));
 /** The answer without the fixed "I haven't saved anything yet" lines, for an answer that says itself what was noted and what is saved. */
 export function withoutSaveOffer(message: string): string {
-  return [...Object.values(UNSAVED_OFFER_BY_LANG), ...Object.values(NOTHING_SAVED_BY_LANG)].reduce((m, line) => m.split(line).join(""), message).trim();
+  return [...Object.values(UNSAVED_OFFER_BY_LANG), ...Object.values(NOTHING_SAVED_BY_LANG), ...Object.values(NOTHING_REMOVED_BY_LANG)].reduce((m, line) => m.split(line).join(""), message).trim();
 }
 /** What the chat keeps about the student, in the words an answer uses for it. A site's own lists (shortlist, favourites, applications, plans) are not in it. */
 const RECORD_NOUN = String.raw`(?:profile|preferences?|activit(?:y|ies)|extracurriculars?|interests?|hobb(?:y|ies)|budget|goals?|(?:target|preferred)\s+(?:country|countries|year|intake|course|major)|intake|details?|skills?|clubs?|memory|records?)`;
@@ -5275,6 +5284,21 @@ const KEPT_NOW_RES = [
   new RegExp(String.raw`\baap(?:ka|ki|ke)\s+(?:[\w-]+\s+){0,2}${RECORD_NOUN_HI}\s+(?:(?:me|mein|mei|main)\s+)?(?:[\w-]+\s+){0,3}?(?:update|save|note|add|change|set|record|badal|jod)\s+(?:(?:kar\s+)?(?:diya|di|diye|liya|li|liye)\b${NOT_ADVICE}|(?:ho\s+)?(?:gaya|gayi|gaye|chuka|chuki)\b)`, "iu"),
   new RegExp(String.raw`आप(?:का|की|के)\s+(?:[\p{L}\p{M}]+\s+){0,2}${RECORD_NOUN_DEV}\s+(?:में\s+)?(?:[\p{L}\p{M}]+\s+){0,3}?(?:अपडेट|सेव|नोट|दर्ज|सेट|सहेज|बदल|जोड\u093C?)\s*(?:(?:कर\s*)?(?:दिया|दी|दिए|लिया|ली|लिए)${NOT_ADVICE_DEV}|(?:हो\s*)?(?:गया|गई|गयी|गए)(?![\p{L}\p{M}]))`, "u"),
 ];
+/** 23 Dec (review): the chat takes nothing out of what is remembered; the student does that under "What I remember". So "I have deleted your budget" is never true here. */
+const TAKEN_OUT = String.raw`(?:removed|deleted|erased|cleared|forgotten|dropped)`;
+/** "it" alone; "I've removed that sentence" is about the student's text. */
+const IT_ALONE = String.raw`(?:it|that|this)(?=\s*(?:[.,!;:—–-]|$)|\s+(?:for\s+you|now|too|as\s+well|from\s+(?:your|my))\b)`;
+const REMOVED_NOW_RES = [
+  new RegExp(String.raw`\b(?:i|we)(?:['’]ve|\s+have)?\s+(?:just\s+|now\s+|also\s+)*(?:${TAKEN_OUT}|forgot)\s+(?:${IT_ALONE}|(?:all\s+)?your\s+(?:[\w-]+\s+){0,2}${RECORD_NOUN}\b|[^.!?]{0,80}?\bfrom\s+(?:your\s+(?:[\w-]+\s+){0,2}${RECORD_PLACE}|(?:my\s+)?memory)\b)`, "iu"),
+  new RegExp(String.raw`\byour\s+(?:[\w-]+\s+){0,2}${RECORD_NOUN}\s+(?:(?:has|have)\s+(?:now\s+|just\s+)*been|(?:is|are)\s+now)\s+${TAKEN_OUT}\b|\b(?:has|have)\s+(?:now\s+|just\s+)*been\s+${TAKEN_OUT}\s+from\s+(?:your\s+(?:[\w-]+\s+){0,2}${RECORD_PLACE}|(?:my\s+)?memory)\b`, "iu"),
+  new RegExp(String.raw`^\s*(?:(?:done|got\s+it|ok(?:ay)?|sure)[\s,.!—–-]*)?(?:removed|deleted|forgotten|erased)(?:[\s.!]*$|\s+${IT_ALONE}|\s+[^.!?]{0,60}?\bfrom\s+your\s+(?:[\w-]+\s+){0,2}${RECORD_PLACE}\b)`, "iu"),
+  new RegExp(String.raw`\bmaine\s+[^.!?]{0,80}?\b(?:hata|delete\s+kar|remove\s+kar|mita)\s+(?:diya|di|diye)\b${NOT_ADVICE}|\baap(?:ka|ki|ke)\s+(?:[\w-]+\s+){0,2}${RECORD_NOUN_HI}\s+(?:se\s+)?(?:[\w-]+\s+){0,3}?(?:hata|delete\s+kar|remove\s+kar|mita)\s+(?:diya|di|diye)\b${NOT_ADVICE}|\bbhool\s+ga(?:ya|yi)\b`, "iu"),
+  new RegExp(String.raw`मैंने\s+[^.!?।]{0,80}?(?:हटा|मिटा|डिलीट\s+कर)\s*(?:दिया|दी|दिए)${NOT_ADVICE_DEV}|आप(?:का|की|के)\s+(?:[\p{L}\p{M}]+\s+){0,2}${RECORD_NOUN_DEV}\s+(?:से\s+)?(?:[\p{L}\p{M}]+\s+){0,3}?(?:हटा|मिटा|डिलीट\s+कर)\s*(?:दिया|दी|दिए)${NOT_ADVICE_DEV}|भूल\s+ग(?:या|ई|यी)(?![\p{L}\p{M}])`, "u"),
+];
+const isRemovedNow = (part: string): boolean => {
+  const t = part.normalize("NFKC");
+  return REMOVED_NOW_RES.some((re) => re.test(t)) && !/\baapne\b|\byou(?:['’]ve|\s+have|\s+had)?\s|आपने/iu.test(t) && !BY_OTHER_RE.test(t) && !NOT_OURS_RE.test(t);
+};
 /** The student did it, or it was done before: "Aapne Canada pehle hi save kar liya hai", "you have added chess yourself", "I had already saved it". */
 const BY_STUDENT_RE = /\baapne\b|\byou(?:['’]ve|\s+have|\s+had)?\s+(?:already\s+|just\s+|now\s+|also\s+)*(?:saved?|added|updated|changed|set|noted|recorded)\b|\b(?:already|earlier)\b[^.!?]*\bsave|आपने/iu;
 /** Another doer ("university ne ... record kar liya") or place ("on the site", "in the PathLynks assessment"), or only an offer or a condition ("if you like, I'll save it"). */
@@ -5285,6 +5309,13 @@ const isKeptNow = (part: string): boolean => {
 };
 export function withoutUnbackedSaveClaims(message: string, typed: string): string {
   const t = typed.normalize("NFKC");
+  const parts = (line: string): string[] => line.split(/(?<=[.!?\u0964])\s+/u);
+  if (message.split("\n").some((line) => parts(line).some(isRemovedNow))) {
+    const kept = message.split("\n").map((line) => parts(line).filter((part) => !isRemovedNow(part)).join(" ")).filter((l) => l.trim() !== "").join("\n");
+    const lang = detectScript(message) === "devanagari" || detectScript(t) === "devanagari" ? "hi" : detectLanguageOffline(t).lang === "hi-Latn" || detectLanguageOffline(message).lang === "hi-Latn" ? "hi-Latn" : "en";
+    const rest = kept.split(/\s+/u).filter((w) => /\p{L}/u.test(w)).length < 3 ? "" : withoutSaveOffer(withoutUnbackedSaveClaims(kept, typed));
+    return `${NOTHING_REMOVED_BY_LANG[lang]}${rest === "" ? "" : "\n\n" + rest}`;
+  }
   const remember = REMEMBER_TURN_RE.test(t);
   const question = SAVE_QUESTION_RE.test(t) || /\?\s*$/u.test(t);
   const correction = CORRECTION_STRONG_RE.test(t) || (CORRECTION_WEAK_RE.test(t) && !question);

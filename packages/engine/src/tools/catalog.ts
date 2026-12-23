@@ -1277,8 +1277,10 @@ const UP_HL_TAIL = String.raw`(?:karu|karun|karoon|karein|kare|karo|hoga|hogi|ho
 const UP_HI_PAPER = String.raw`(?:डॉक्यूमेंट्स|डॉक्यूमेंट|दस्तावेज़|दस्तावेज|मार्क\s?शीट्स|मार्क\s?शीट|ट्रांसक्रिप्ट्स|ट्रांसक्रिप्ट|पासपोर्ट|सर्टिफिकेट्स|सर्टिफिकेट|प्रमाण\s?पत्र|रिज़्यूमे|रिज्यूमे|एसओपी|एलओआर|SOP|LOR|CV)`;
 const UPLOAD_ASKS: readonly RegExp[] = [
   new RegExp(String.raw`${NAV_LEAD}where\s+(?:(?:do|can|should|will|must|could)\s+i|to)\s+${UP_VERB}\s+(?:(?:my|the|all\s+my)\s+)?${UP_PAPERS}(?:\s+for\s+my\s+applications?)?(?:\s+here)?${NAV_PAGE}${NAV_TAIL}`, "iu"),
-  new RegExp(String.raw`${NAV_LEAD}(?:(?:can|could)\s+i\s+|i\s+(?:want|need)\s+to\s+)upload\s+(?:(?:my|the|all\s+my)\s+)?${UP_PAPERS}(?:\s+(?:here|somewhere))?${NAV_PAGE}${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:(?:can|could)\s+(?:i|you)\s+(?:please\s+)?|i\s+(?:want|need)\s+to\s+|i['’]d\s+like\s+to\s+|help\s+me\s+)?upload\s+(?:(?:my|the|all\s+my|an?|some)\s+)?${UP_PAPERS}(?:\s+(?:here|somewhere))?${NAV_PAGE}${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`${NAV_LEAD}(?:(?:main|mai|mujhe)\s+)?(?:(?:mera|meri|mere|apna|apni|apne)\s+)?${UP_PAPERS}\s+(?:ko\s+)?(?:(?:kahan|kaha|kahaan|kidhar)(?:\s+(?:par|pe))?\s+${UP_VERB}|${UP_VERB}\s+(?:kahan|kaha|kahaan|kidhar))\s+${UP_HL_TAIL}${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:(?:main|mai|mujhe)\s+)?(?:(?:mera|meri|mere|apna|apni|apne)\s+)?${UP_PAPERS}\s+(?:ko\s+)?upload\s+kar(?:na|ni|ne)\s+(?:hai|hain|chahta\s+(?:hoon|hu|hun)|chahti\s+(?:hoon|hu|hun))${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`^\s*(?:(?:मैं|मुझे)\s+)?(?:(?:मेरा|मेरी|मेरे|अपना|अपनी|अपने)\s+)?${UP_HI_PAPER}(?:\s+(?:और|या)\s+${UP_HI_PAPER}){0,3}\s+(?:को\s+)?अपलोड\s+कर(?:ना|नी|ने)\s+(?:है|हैं|चाहता\s+(?:हूँ|हूं)|चाहती\s+(?:हूँ|हूं))[\s?.!।]*$`.normalize("NFC"), "iu"),
   new RegExp(String.raw`^\s*(?:(?:मैं|मुझे)\s+)?(?:(?:मेरा|मेरी|मेरे|अपना|अपनी|अपने)\s+)?${UP_HI_PAPER}(?:\s+(?:और|या)\s+${UP_HI_PAPER}){0,3}\s+(?:को\s+)?${HI_WHERE}\s+(?:पर\s+)?(?:अपलोड|सबमिट|जमा)\s+(?:${HI_CAN}|करनी\s+है|करने\s+हैं|होगा|होगी|होंगे)[\s?.!।]*$`.normalize("NFC"), "iu"),
 ];
 /** 23 Dec: true for an ask where (or whether) the student's own papers are uploaded. The page it means is Vidysea's Document Vault. */

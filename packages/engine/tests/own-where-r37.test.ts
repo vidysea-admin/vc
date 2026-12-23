@@ -87,6 +87,13 @@ test("23 Dec: on PathLynks the same ask offers the way to Vidysea, signed in as 
   }
 });
 
+test("23 Dec (review): a wish or an order to upload one's own paper is the same ask", () => {
+  for (const q of ["Upload a document", "I want to upload a document", "upload my document", "please upload my resume", "can you upload my transcript", "mujhe document upload karna hai", "डॉक्यूमेंट अपलोड करना है", "मुझे अपनी मार्कशीट अपलोड करनी है"]) {
+    assert.equal(isUploadAsk(q), true, q);
+    assert.equal(pageToOpen(q, "vidysea-dev")?.id, "documents", q);
+  }
+});
+
 test("23 Dec: near misses are no upload ask", () => {
   for (const q of ["What documents do I need to apply?", "which documents are needed for a Germany visa", "where can I upload my activity", "where do I submit my application", "is my transcript good enough for Canada",
     "how do I write my SOP", "SOP checker", "where can my friend upload his transcript", "what happens after I upload my transcript?", "how do I upload my passport", "मुझे कौन से दस्तावेज़ चाहिए?", "transcript kya hota hai"]) {

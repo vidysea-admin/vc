@@ -1293,6 +1293,14 @@ test("carry (review): only a wish settles on one of the two countries; one that 
   assert.match(carryStudyTalk("what should I do next?", [PAIR, asked]) ?? "", /comparing Canada and Ireland/);
 });
 
+test("carry (review 2): a remark on one country, or liking it too, leaves both open; one fact about the other is no change of mind", () => {
+  for (const q of ["Canada is risky", "Canada is very far", "Canada is crowded now", "Canada me thand hai", "I like Canada too", "Canada bhi accha hai", "मुझे कनाडा भी पसंद है", "I also like Canada"])
+    assert.match(carriedAfter(PAIR, q), /comparing Canada and Ireland for masters data science, budget 30 lakh\)$/, q);
+  for (const q of ["Canada bahut mehenga hai", "Canada mehenga hai"]) assert.match(carriedAfter(PAIR, q), /studying in Ireland, budget 30 lakh\)$/, q);
+  assert.match(carriedAfter(PAIR, "I like Ireland more", "what are the fees in Canada?"), /comparing Ireland and Canada for masters data science/);
+  assert.match(carriedAfter(PAIR, "I like Ireland more", "actually I prefer Canada"), /studying in Canada/);
+});
+
 test("carry (review): an amount is the student's budget only when they say so", () => {
   for (const q of ["my father's income is 8 lakh", "family income is 8 lakh per year", "my English is weak, is IELTS needed?", "papa ki salary 8 lakh hai", "papa 8 lakh kamate hain", "पापा की आय 8 लाख है", "are the fees there 50 lakh?", "is it true that the total cost there is 60 lakh?", "I heard the fees there are 45 lakh", "living cost there is 12 lakh?", "can I get a 10 lakh scholarship?", "10 lakh ki scholarship milegi kya?",
     "I have a 10 lakh scholarship", "वहाँ फीस 50 लाख है क्या?", "kya wahan 50 lakh tak lagega?", "do I need a budget of 50 lakh there?"]) assert.match(carriedAfter(PAIR, q), /budget 30 lakh/, q);
