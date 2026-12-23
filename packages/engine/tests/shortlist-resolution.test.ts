@@ -191,7 +191,8 @@ test("T-055.9 other people, recommendations and change requests do not read this
   }
 });
 test("23 Dec: 'their', a budget or 'I am a student' beside the own shortlist is not another student",async()=>{
-  for(const text of ["Show my shortlisted programmes and their tuition fees","Which programmes are on my shortlist? Please show their names and universities.","my budget is 2500000, show my shortlist","I am a student in class 12, show my shortlist"]) {
+  for(const text of ["Show my shortlisted programmes and their tuition fees","Which programmes are on my shortlist? Please show their names and universities.","my budget is 2500000, show my shortlist","I am a student in class 12, show my shortlist",
+    "my budget is around 2500000, show my shortlist","I can spend 2000000, show my shortlist","my budget is under 2500000 so show my shortlist"]) {
     const out=await turn(text,{facts:[record]});
     assert.doesNotMatch(out.message,/another student/,text);
     assert.match(out.message,/Sample University/,text);

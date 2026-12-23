@@ -1618,6 +1618,9 @@ function preprodSections(o: Row) {
       progress = true;
     } catch { report.dropped.push("progress"); }
   }
+  // The site sends null both when nothing is started and when its count failed. It sends the progress block only when that count was read, so null
+  // beside an accepted block means none started.
+  if (progress && counts === null) data.assessments = { completed: 0, total: 0 };
   const facts = pathlynksOwnDataFacts(data, "pathlynks", true);
   const factKeys = {careerMatches:"career_matches", savedCareers:"saved_careers", compareList:"compare_list", chosenSubjects:"chosen_subjects"};
   for (const key of PATHLYNKS_WIDE_LISTS) {
@@ -1719,8 +1722,9 @@ function pathlynksOwnDataFacts(o: Row, source: "pathlynks" | "vidysea", ranked: 
   add("saved_careers", bounded("savedCareers", names("savedCareers")));
   add("compare_list", bounded("compareList", names("compareList")));
   const a = o.assessments as Row | null;
-  if (a && typeof a.completed === "number" && typeof a.total === "number" && Number.isInteger(a.completed) && Number.isInteger(a.total) && a.total > 0 && a.completed >= 0 && a.completed <= a.total) {
-    // The site counts the assessments the student has started (latest attempt each), not the number assigned.
+  if (a && typeof a.completed === "number" && typeof a.total === "number" && Number.isInteger(a.completed) && Number.isInteger(a.total) && a.completed >= 0 && a.completed <= a.total && (a.total > 0 || !matches)) {
+    // The site counts the assessments the student has started (latest attempt each), not the number assigned. Matches come from finished ones, so a
+    // zero beside listed matches is not passed on.
     const open = a.total - a.completed;
     const done = `${a.completed} ${a.completed === 1 ? "assessment" : "assessments"} completed`;
     add("assessment_status", open === 0 ? done : `${done}, ${open} started and not finished`);

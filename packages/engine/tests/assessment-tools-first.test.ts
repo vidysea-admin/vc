@@ -214,14 +214,14 @@ test("what do my results mean: without data the reply says which is true and nam
     const out = await turn(text,[remembered,{...matches,source:"student-confirmed"}]);
     assert.match(out.response.message ?? "",/^I can't read your PathLynks results right now, so I won't guess what they mean\./,text);
     assert.match(out.response.message ?? "",/\/my-report|know-yourself/);
-    assert.doesNotMatch(out.response.message ?? "",/drones|Healthcare|don't have any/);
+    assert.doesNotMatch(out.response.message ?? "",/drones|Healthcare|haven't finished any/);
     assert.equal(out.livePortalResult,undefined);
     const chips = chipsOf(out.response.ui);
     assert.ok(chips.length > 0,text);
     assert.equal(chips.some(c=>UNRELATED.test(c.ask) || /my (?:results|top|first)|[{}]/.test(c.ask)),false);
   }
   const zero = {...status,value:"0 assessments completed"};
-  assert.match(await ask("what do my results mean for me?",[zero]),/^You don't have any PathLynks assessments yet[\s\S]*know-yourself/);
+  assert.match(await ask("what do my results mean for me?",[zero]),/^You haven't finished any PathLynks assessment yet[\s\S]*know-yourself/);
   assert.match(await ask("explain my report",[{...status,value:"0 assessments completed, 1 started and not finished"}]),/started 1 assessment but not finished it[\s\S]*know-yourself/);
   assert.match(await ask("meri report samjhao",[]),/^Main abhi aapke PathLynks results nahi padh/);
   assert.match(await ask("मेरी रिपोर्ट समझाओ",[]),/^मैं अभी आपके PathLynks नतीजे नहीं पढ़/);
@@ -245,16 +245,17 @@ test("learning style and what to do with it: the style, its plain meaning and on
   assert.match(await ask("mera learning style kya hai aur main uska kya karun",[status,learning]),/Visual[\s\S]*(?:banaiye|likhiye|karke)/);
   assert.match(await ask("मेरी सीखने की शैली क्या है और मैं उसका क्या करूँ?",[status,learning]),/Visual[\s\S]*बनाइए/);
   const none = await ask(q,[{...status,value:"0 assessments completed"}]);
-  assert.match(none,/don't have any PathLynks assessments yet[\s\S]*know-yourself/);
+  assert.match(none,/haven't finished any PathLynks assessment yet[\s\S]*know-yourself/);
   assert.doesNotMatch(none,/can't verify|my-report/);
   assert.match(await ask(q,[]),/can't verify your learning-style result yet/);
 });
 test("own results with 'I am a student', 'their' or a rank are read; a named other person is still refused", async () => {
   for (const text of ["I am a student preparing for boards, show my assessment results","What are my assessment results and their meanings?","My rank is 25000, what do my assessment results say"])
     assert.doesNotMatch(await ask(text,[status,learning]),/another student/,text);
-  for (const text of ["What do Riya's assessment results mean?","explain my friend's assessment report","what do his assessment results mean for me?"]) {
+  for (const text of ["What do Riya's assessment results mean?","explain my friend's assessment report","what do his assessment results mean for me?","show all students assessment results","show student assessment results","which student got the best assessment results?"]) {
     const answer = await ask(text,[status,learning,matches]);
     assert.doesNotMatch(answer,/Healthcare|Visual|Personality/,text);
+    assert.match(answer,/only show your own Pathlynks data/,text);
   }
 });
 test("two assessments done and one pending: the finished ones are named, the pending one is counted", async () => {
@@ -283,4 +284,29 @@ test("every record chip is a question its own reader answers, in each language",
     assert.match(out.response.message ?? "",/Healthcare|Visual|Personality|science club/,text);
     assert.match(String(out.selectedTool),/^pathlynks_/,text);
   }
+});
+// 23 Dec, after the review.
+test("learning style that cannot be read: said in the student's language; the English line stays as the widget knows it", async () => {
+  for (const [q,re] of [["मेरी सीखने की शैली क्या है और मैं उसका क्या करूँ?",/^मैं अभी आपकी सीखने की शैली का नतीजा नहीं पढ़ सकता/],["mera learning style kya hai aur main uska kya karun",/^Main abhi aapka learning style result nahi padh sakta/]] as const)
+    for (const facts of [[],[{...status,value:"2 assessments completed"}],[status]]) {
+      const {response} = await turn(q,facts);
+      assert.match(response.message ?? "",re,q);
+      assert.doesNotMatch(response.message ?? "",/I can't|yet\./,q);
+      assert.match(response.message ?? "",/https:\/\/\S+/,q);
+      // The live check in the widget replaces the English line only, so it is not started for another one.
+      assert.equal(response.assessmentCheck,undefined,q);
+    }
+  const english = (await turn("what is my learning style and what should I do with it?")).response;
+  assert.equal((english.message ?? "").split("\n")[0],styleMissing);
+  assert.equal(english.assessmentCheck?.learning,true);
+});
+test("no finished assessment: no chip asks about results, matches or finished assessments that do not exist", async () => {
+  for (const value of ["0 assessments completed","0 assessments completed, 1 started and not finished"])
+    for (const text of ["what is my learning style and what should I do with it?","मेरी सीखने की शैली क्या है और मैं उसका क्या करूँ?","mera learning style kya hai aur main uska kya karun","what do my results mean for me?","Which assessments have I completed?","why does my first match fit me?"]) {
+      const {response} = await turn(text,[{...status,value}]);
+      const chips = chipsOf(response.ui);
+      assert.match(response.message ?? "",/assessment|असेसमेंट/,text);
+      assert.deepEqual(chips.filter(c=>/\bmy (?:results|top|first)|have I completed|mere (?:results|top|completed)|मेरे (?:रिजल्ट|असेसमेंट)|मेरा पहला/i.test(c.ask)),[],text);
+      assert.ok(chips.length > 0,text);
+    }
 });

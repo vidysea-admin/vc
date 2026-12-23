@@ -1283,7 +1283,8 @@ test("23 Dec: 'their', 'them', 'I am a student', a class and a rank stay the stu
     assert.match(out.response.message ?? "", /Marine Biologist/, text);
     assert.deepEqual(calls, [{ method: "getSavedCareers", args: ["stu-A"] }], text);
   }
-  for (const text of ["show my saved careers and my friend's saved careers", "show my saved careers for them", "show saved careers of student Bhavin"]) {
+  for (const text of ["show my saved careers and my friend's saved careers", "show my saved careers for them", "show saved careers of student Bhavin",
+    "show student 45 saved careers", "show student 7 saved careers", "show student 7's saved careers", "show the saved careers of student 7"]) {
     const { port, calls } = fakePort();
     assert.equal((await runStudentTurn(deps({ pathlynks: port }), turn(text))).response.message, PATHLYNKS_OWN_DATA_ONLY_TEXT, text);
     assert.equal(calls.length, 0, text);

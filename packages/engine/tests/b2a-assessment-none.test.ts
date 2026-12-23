@@ -1,4 +1,4 @@
-// B2-a S-25: a signed-in PathLynks student with no assessments assigned gets a plain "none yet" line, not "can't read".
+// B2-a S-25: a signed-in PathLynks student who has started no assessment gets a plain "none finished yet" line, not "can't read".
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runStudentTurn, type PathlynksPort, type StudentGraphDeps } from "../src/student/graph.js";
@@ -22,7 +22,7 @@ test("S-25: zero completed assessments (read ok) says so plainly and never says 
     for (const report of [DOWN, { status: "ok", data: null }]) {
       const out = await runStudentTurn(deps(port(NONE, report)), turn(text));
       const m = out.response.message;
-      assert.match(m, /You don't have any PathLynks assessments yet/u, `${text}: ${m}`);
+      assert.match(m, /You haven't finished any PathLynks assessment yet/u, `${text}: ${m}`);
       assert.match(m, /Know Yourself/u, m);
       assert.match(m, /once your school assigns them/u, m);
       assert.doesNotMatch(m, /can't read|can't verify|complete an assessment/iu, m);
@@ -32,7 +32,7 @@ test("S-25: zero completed assessments (read ok) says so plainly and never says 
 
 test("S-25: a real read failure keeps the 'can't' wording", async () => {
   const out = await runStudentTurn(deps(port(DOWN, DOWN)), turn("List my assessment results"));
-  assert.doesNotMatch(out.response.message, /You don't have any PathLynks assessments yet/u);
+  assert.doesNotMatch(out.response.message, /You haven't finished any PathLynks assessment yet/u);
   assert.match(out.response.message, /can't/iu);
 });
 
@@ -44,7 +44,7 @@ test("S-25 r2: a live row with work in progress is never 'none yet'", async () =
   for (const row of [{ status: "in_progress", completed: 0, inProgress: 2, totalResponses: 5 }, { status: "in_progress", completed: 0, inProgress: 0, totalResponses: 5 }]) {
     const out = await runStudentTurn(deps(port({ status: "ok", data: row }, DOWN)), turn("List my assessment results"));
     const m = out.response.message;
-    assert.doesNotMatch(m, /You don't have any PathLynks assessments yet/u, m);
+    assert.doesNotMatch(m, /You haven't finished any PathLynks assessment yet/u, m);
     assert.match(m, /You've started .*assessments? but not finished/u, m);
     assert.match(m, /Know Yourself/u, m);
     assert.doesNotMatch(m, /can't read/iu, m);
@@ -56,28 +56,28 @@ test("S-25 r2: a live row with work in progress is never 'none yet'", async () =
 test("S-25 r2: the signed summary stays authoritative", async () => {
   // "0 completed, 3 started": not none, 3 started
   const a = await runStudentTurn(deps(port(DOWN, DOWN)), turnWithMemory("List my assessment results", "0 assessments completed, 3 started and not finished"));
-  assert.doesNotMatch(a.response.message, /You don't have any PathLynks assessments yet/u, a.response.message);
+  assert.doesNotMatch(a.response.message, /You haven't finished any PathLynks assessment yet/u, a.response.message);
   assert.match(a.response.message, /started 3 assessments but not finished/u, a.response.message);
   // summary "0 assessments completed" with no started part: none yet
   const b = await runStudentTurn(deps(port(DOWN, DOWN)), turnWithMemory("List my assessment results", "0 assessments completed"));
-  assert.match(b.response.message, /You don't have any PathLynks assessments yet/u, b.response.message);
+  assert.match(b.response.message, /You haven't finished any PathLynks assessment yet/u, b.response.message);
   // summary says 2 completed but live says 0: never none
   const c = await runStudentTurn(deps(port(NONE, DOWN)), turnWithMemory("List my assessment results", "2 assessments completed"));
-  assert.doesNotMatch(c.response.message, /You don't have any PathLynks assessments yet/u, c.response.message);
+  assert.doesNotMatch(c.response.message, /You haven't finished any PathLynks assessment yet/u, c.response.message);
 });
 
 test("S-25 r3: Hindi and Hinglish none-yet lines, and none-yet wins over names/status lines", async () => {
   const hi = await runStudentTurn(deps(port(NONE, DOWN)), turn("मेरा assessment status बताओ"));
   assert.match(hi.response.message, /[\u0900-\u097F]/u, hi.response.message);
-  assert.doesNotMatch(hi.response.message, /You don't have|can't (?:read|verify)|started/u, hi.response.message);
+  assert.doesNotMatch(hi.response.message, /You (?:don't have|haven't)|can't (?:read|verify)|started/u, hi.response.message);
   const started = await runStudentTurn(deps(port({ status: "ok", data: { status: "in_progress", completed: 0, inProgress: 2, totalResponses: 5 } }, DOWN)), turn("मेरा assessment status बताओ"));
   assert.match(started.response.message, /[\u0900-\u097F]/u, started.response.message);
   assert.doesNotMatch(started.response.message, /You've started/u, started.response.message);
   const hl = await runStudentTurn(deps(port(NONE, DOWN)), turn("mere assessment results dikhao"));
-  assert.match(hl.response.message, /Aapke paas abhi koi PathLynks assessment nahi hai/u, hl.response.message);
-  assert.doesNotMatch(hl.response.message, /status: none|completed: 0|can't|You don't have/iu, hl.response.message);
+  assert.match(hl.response.message, /Aapne abhi koi PathLynks assessment poora nahi kiya hai/u, hl.response.message);
+  assert.doesNotMatch(hl.response.message, /status: none|completed: 0|can't|You (?:don't have|haven't)/iu, hl.response.message);
   const en = await runStudentTurn(deps(port(NONE, DOWN)), turn("Which assessments have I completed?"));
-  assert.match(en.response.message, /You don't have any PathLynks assessments yet/u, en.response.message);
+  assert.match(en.response.message, /You haven't finished any PathLynks assessment yet/u, en.response.message);
   assert.doesNotMatch(en.response.message, /status: none|completed: 0|can't/iu, en.response.message);
 });
 
