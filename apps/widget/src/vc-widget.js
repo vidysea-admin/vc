@@ -2808,8 +2808,18 @@
       }
       if (lines.length) return {title:"People Like Me",headers:["Match","Shared traits"],rows:lines};
     }
+    // The engine reads a list ask without its greeting and its thank-you or "please" (withoutCourtesy in portal-index.ts), so the table check does
+    // too. Keep the two word lists the same. No lookbehind here: an old Safari cannot parse it.
+    function withoutCourtesy(text) {
+      var thanks="(?:many\\s+)?(?:thanks|thank\\s+you|thankyou|thx|shukriya|dhanyavaa?d|धन्यवाद|शुक्रिया)(?:\\s+(?:so\\s+much|very\\s+much|a\\s+lot|in\\s+advance))?";
+      return text.replace(new RegExp("^\\s*(?:(?:hi|hello|hey|namaste|नमस्ते|ok|okay|"+thanks+")(?:\\s+(?:there|again))?[\\s,.!]+)+(?=\\S)","iu"),"")
+        .replace(new RegExp("(\\S)(?:[\\s,.!?।]+(?:"+thanks+"|please|pls|plz))+[\\s.!।]*$","iu"),"$1");
+    }
     function ownMatchRequest(kind,text) {
       if (!text || text.length>300) return false;
+      return matchAsk(kind,text) || matchAsk(kind,withoutCourtesy(text));
+    }
+    function matchAsk(kind,text) {
       var q=text.trim().toLowerCase().replace(/’/g,"'").replace(/\s+/g," ").replace(/[?.!]+$/,"")
         .replace(/^(?:please )?(?:(?:can|could|would) you (?:please )?)?(?:(?:(?:show|tell|give|list|name|check)(?: me)?|(?:what|which|who) (?:are|is)|what's) )?/,"");
       if (kind==="categories") return /^(?:my|mere|meri) (?:(?:top|best|ranked) )?(?:(?:10|[1-9]|one|two|three|four|five|six|seven|eight|nine|ten) )?career (?:categories|category|areas)(?: (?:on pathlynks|based on my (?:pathlynks )?(?:assessments?|assessment results|results)|kya (?:hai|hain)|dikhao|batao))?(?:[?,.]? (?:please )?(?:list them |rank them )?(?:in order )?(?:(?:with|and) (?:my |their )?fit scores?|by fit score))?$/.test(q);

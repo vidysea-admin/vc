@@ -647,6 +647,34 @@ test("Tolerant reader: a missing section is named absent and never invented; wit
   assert.deepEqual(noAssessments.drift[0]?.absent, ["assessments"]);
 });
 
+// 23 Dec: a student who has started no assessment heard "I can't read ... right now". The site sends no count both when nothing is started and when its count
+// failed; it sends its progress block only when that count was read, so the two can be told apart.
+test("no assessment started: the status says 0 completed; a count that was not read stays unknown", async () => {
+  const none = { careerMatches: [] };
+  const empty = { completedTitles: [], learningStyle: null, nextStep: null, extracurriculars: ["Science Club"] };
+  const status = async (o: Record<string, unknown>) => (await readPL(wide({ ...none, ...o }))).get("assessment_status");
+  assert.equal(await status({ assessments: { completed: 0, total: 0 } }), "0 assessments completed");
+  assert.equal(await status({ assessments: { completed: 0, total: 0 }, progress: empty }), "0 assessments completed");
+  assert.equal(await status({ assessments: null, progress: empty }), "0 assessments completed", "the count was read, and nothing is started");
+  assert.equal(await status({ assessments: { completed: 0, total: 2 }, progress: empty }), "0 assessments completed, 2 started and not finished");
+  // Not read, broken or missing: no status, so the answer stays "can't read right now".
+  assert.equal(await status({ assessments: null }), undefined);
+  for (const progress of [null, "progress", { ...empty, extra: true }, { ...empty, completedTitles: ["Personality"] }, { ...empty, nextStep: "https://untrusted.invalid" }])
+    assert.equal(await status({ assessments: null, progress }), undefined, JSON.stringify(progress));
+  for (const assessments of [[0, 0], { completed: 1, total: 0 }, { completed: "0", total: "0" }, { completed: 0 }, {}])
+    assert.equal(await status({ assessments, progress: empty }), undefined, JSON.stringify(assessments));
+  assert.equal((await readPL(body({ ...(JSON.parse(withoutKeys("assessments")) as object), careerMatches: [], progress: empty }))).get("assessment_status"), undefined);
+  // Matches come from finished assessments: listed beside a zero, they say that the zero is not the whole truth.
+  for (const o of [{ assessments: { completed: 0, total: 0 } }, { assessments: null, progress: empty }])
+    assert.equal((await readPL(wide(o))).get("assessment_status"), undefined);
+  const r = await readPL(wide({ ...none, assessments: null, progress: empty }));
+  assert.deepEqual([r.shape, r.drift, r.get("quest_extracurriculars"), r.get("assessment_learning_style")], ["progress", [], "Science Club", undefined]);
+  // The strict reader of another tenant: a count of zero is said, a null one is not.
+  const strict = async (o: Record<string, unknown>) => (await reader(fakeFetch(() => new Response(wide({ ...none, ...o }), { status: 200 })).f, { tenantId: "pathlynks" }).facts(SID)).find((x) => x.key === "assessment_status")?.value;
+  assert.equal(await strict({ assessments: { completed: 0, total: 0 } }), "0 assessments completed");
+  assert.equal(await strict({ assessments: null }), undefined);
+});
+
 test("Tolerant reader: a missing or broken core field still refuses the whole read, with no drift report", async () => {
   const cases: Array<[string, string]> = [
     ["other student", wide({ studentId: "11111111-1111-4111-8111-111111111111", futureField: 1 })],

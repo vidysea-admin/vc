@@ -542,7 +542,7 @@ test("sourced-state: no reply with linked sources contains the no-source text, e
 
 // ---- Unit C1 (3 Dec): the reply's catalog tools also arrive as A2UI cards with an Open button --------------------------------------
 import { UiSurfaceSchema } from "@vc/schemas";
-import { toolCardsUi, toolsInSources, toolSource } from "../src/tools/catalog.js";
+import { pageForDataTool, toolCardsUi, toolsInSources, toolSource } from "../src/tools/catalog.js";
 type UiC = { id: string; component: string; label?: string; purpose?: string; open?: { href: string; label?: string }; items?: { label: string; ask: string }[] };
 const uiComps = (ui: unknown): UiC[] => ((ui as [unknown, { updateComponents: { components: UiC[] } }])[1]).updateComponents.components;
 const openUrls = (ui: unknown) => uiComps(ui).filter((c) => c.component === "ToolCard").map((c) => c.open!.href);
@@ -788,4 +788,24 @@ test("confirmCardUi: an act without a tick box, a bad action, too many fields or
   assert.equal(confirmCardUi({ title: "Add it?", fields: Array.from({ length: 9 }, (_, i) => ({ label: `L${i}`, value: "v" })), tickBox: "ok", button: { label: "Add", action: act } }), undefined);
   assert.equal(confirmCardUi({ title: "Add\u202E it?", fields: [], tickBox: "ok", button: { label: "Add", action: act } }), undefined);
   assert.equal(confirmCardUi({ title: "", fields: [], tickBox: "ok", button: { label: "Add", action: act } }), undefined);
+});
+test("23 Dec: next-question chips of a PathLynks page are about that page; a page with no useful next question has none", () => {
+  const chips = (id: string, lang: "en" | "hi" | "hi-Latn", guest = false, asked?: string) => {
+    const page = openPages(id);
+    return chipsOf(toolCardsUi([page], lang, guest, undefined, { lang, ...(asked ? { asked } : {}) }));
+  };
+  const openPages = (tool: string) => pageForDataTool(tool, "pathlynks-preprod")!;
+  for (const lang of ["en", "hi", "hi-Latn"] as const) {
+    for (const tool of ["pathlynks_report", "pathlynks_assessment", "pathlynks_career_fit", "pathlynks_year_plan", "pathlynks_saved_careers", "pathlynks_compare"]) {
+      const items = chips(tool, lang) as { label: string; ask: string }[];
+      assert.ok(items.length >= 1 && items.length <= 3, `${tool} ${lang}`);
+      for (const c of items) assert.doesNotMatch(c.ask, /abroad|videsh|विदेश|scholarship|स्कॉलरशिप|documents|दस्तावेज़/i, `${tool} ${lang}`);
+    }
+    assert.deepEqual(chips("pathlynks_profile", lang), []);
+    // A guest has no results on the site: no chip asks for them.
+    for (const c of chips("pathlynks_report", lang, true) as { ask: string }[]) assert.doesNotMatch(c.ask, /\bmy (?:results|top)\b|mere results|मेरे नतीजों/i);
+  }
+  const asked = "What do my results mean for me?";
+  assert.ok((chips("pathlynks_report", "en") as { ask: string }[]).some((c) => c.ask === asked));
+  assert.ok(!(chips("pathlynks_report", "en", false, "what do my results mean for me") as { ask: string }[]).some((c) => c.ask === asked), "the question just asked is not offered again");
 });

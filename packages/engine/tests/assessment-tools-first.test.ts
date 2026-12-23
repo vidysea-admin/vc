@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runStudentTurn, type PathlynksPort } from "../src/student/graph.js";
+import { runStudentTurn, type PathlynksPort, type StudentGraphDeps } from "../src/student/graph.js";
+import { questionChips } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 const auth = { role: "student" as const, studentId: "syn-owner", tenantId: "pathlynks-preprod" };
@@ -8,7 +9,7 @@ const status = { key: "assessment_status", value: "2 assessments completed; Lear
 const learning = { key: "assessment_learning_style", value: "Visual", source: "pathlynks" as const };
 type Fact = {key: string; value: string; source: "pathlynks" | "student-confirmed" | "vidysea"};
 const unavailable = async () => ({ status: "unavailable" as const });
-async function reply(text: string, facts: Fact[] = [], overrides?: Partial<PathlynksPort>, tenantId = auth.tenantId) {
+async function turn(text: string, facts: Fact[] = [], overrides?: Partial<PathlynksPort>, tenantId = auth.tenantId, extra: Partial<StudentGraphDeps> = {}) {
   const provider = studentProvider();
   const pathlynks = overrides && {
     getStudentProfile: unavailable, getSavedCareers: unavailable, getCompareList: unavailable,
@@ -16,7 +17,7 @@ async function reply(text: string, facts: Fact[] = [], overrides?: Partial<Pathl
   };
   const out = await runStudentTurn({
     kb: fakeKb(), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW,
-    hasPriorFlag: NO_PRIOR_FLAG, ...(pathlynks ? {pathlynks} : {}), pathlynksTimeoutMs: 100,
+    hasPriorFlag: NO_PRIOR_FLAG, ...(pathlynks ? {pathlynks} : {}), pathlynksTimeoutMs: 100, ...extra,
   }, { mode: "authenticated", auth: {...auth,tenantId}, threadId: "t", turnId: "r", text, memory: { revision:"r1", messages:[], facts } });
   assert.deepEqual(provider.calls.filter(c => /kb-|student-explore/.test(c.skillName)), []);
   if (/another student/.test(out.response.message ?? "")) {
@@ -24,8 +25,9 @@ async function reply(text: string, facts: Fact[] = [], overrides?: Partial<Pathl
     assert.equal(out.openPage, undefined);
     assert.equal(out.response.assessmentCheck, undefined);
   }
-  return out.response;
+  return out;
 }
+const reply = async (...args: Parameters<typeof turn>) => (await turn(...args)).response;
 async function ask(text: string, facts: Fact[] = [], overrides?: Partial<PathlynksPort>) {
   return (await reply(text, facts, overrides)).message ?? "";
 }
@@ -183,4 +185,128 @@ test("T-055: third-party questions cannot trigger a data read or disclose signed
     assert.doesNotMatch(answer,/Visual|Personality/);
   }
   assert.equal(reads,0);
+});
+// 23 Dec: live defects. "What do my results mean" went to no reader, and the chips under a PathLynks page were about study abroad.
+const matches = { key:"career_matches", value:"Healthcare (fit: 82, careers: Doctor, Nurse); Design (fit: 64)", source:"pathlynks" as const };
+const remembered = { key:"interest", value:"building drones", source:"student-confirmed" as const };
+const chipsOf = (ui:unknown):{label:string;ask:string}[] => ((ui as {updateComponents?:{components:{component:string;items?:{label:string;ask:string}[]}[]}}[] | undefined) ?? [])
+  .flatMap(m=>m.updateComponents?.components ?? []).find(c=>c.component==="Chips")?.items ?? [];
+const UNRELATED = /abroad|scholarship|documents|deadline|tuition/i;
+test("what do my results mean: a short meaning from the read records and one thing to try", async () => {
+  const out = await turn("what do my results mean for me?",[status,learning,matches,remembered]);
+  const said = out.response.message ?? "";
+  assert.match(said,/2 assessments[\s\S]*Personality/);
+  assert.match(said,/Healthcare[\s\S]*82/);
+  assert.match(said,/Visual/);
+  assert.match(said,/One thing to try/);
+  assert.doesNotMatch(said,/drones|can't|another student/);
+  assert.ok(said.length <= 1500);
+  assert.equal(out.selectedTool,"pathlynks_report");
+  assert.equal(out.livePortalResult,"assessment");
+  assert.equal(chipsOf(out.response.ui).some(c=>UNRELATED.test(c.ask)),false);
+  const report = await ask("explain my report",[status],{ getCombinedReportSummary: async () => ({status:"ok" as const,data:{summary:"Spatial reasoning is a strength.",recommendation:"Try a model-making club."}}) });
+  assert.match(report,/Spatial reasoning[\s\S]*model-making club/);
+  assert.match(await ask("mere results ka matlab kya hai",[status,matches]),/Healthcare[\s\S]*Ek cheez/);
+  assert.match(await ask("मेरे रिजल्ट का मतलब क्या है?",[status,learning]),/Visual[\s\S]*एक चीज़/);
+});
+test("what do my results mean: without data the reply says which is true and names the page", async () => {
+  for (const text of ["what do my results mean for me?","explain my report"]) {
+    const out = await turn(text,[remembered,{...matches,source:"student-confirmed"}]);
+    assert.match(out.response.message ?? "",/^I can't read your PathLynks results right now, so I won't guess what they mean\./,text);
+    assert.match(out.response.message ?? "",/\/my-report|know-yourself/);
+    assert.doesNotMatch(out.response.message ?? "",/drones|Healthcare|haven't finished any/);
+    assert.equal(out.livePortalResult,undefined);
+    const chips = chipsOf(out.response.ui);
+    assert.ok(chips.length > 0,text);
+    assert.equal(chips.some(c=>UNRELATED.test(c.ask) || /my (?:results|top|first)|[{}]/.test(c.ask)),false);
+  }
+  const zero = {...status,value:"0 assessments completed"};
+  assert.match(await ask("what do my results mean for me?",[zero]),/^You haven't finished any PathLynks assessment yet[\s\S]*know-yourself/);
+  assert.match(await ask("explain my report",[{...status,value:"0 assessments completed, 1 started and not finished"}]),/started 1 assessment but not finished it[\s\S]*know-yourself/);
+  assert.match(await ask("meri report samjhao",[]),/^Main abhi aapke PathLynks results nahi padh/);
+  assert.match(await ask("मेरी रिपोर्ट समझाओ",[]),/^मैं अभी आपके PathLynks नतीजे नहीं पढ़/);
+  // Done, but the results themselves cannot be read: the count is said and nothing is made up.
+  const counted = await ask("what do my results mean for me?",[{...status,value:"2 assessments completed"}]);
+  assert.match(counted,/2 assessments[\s\S]*can't read/);
+});
+test("what do my results mean: blocked matches are not named, and a blocked session gives no result", async () => {
+  for (const blockPortalMatches of [true, async () => true]) {
+    const out = await turn("what do my results mean for me?",[status,learning,matches],undefined,auth.tenantId,{blockPortalMatches});
+    assert.match(out.response.message ?? "",/Visual/);
+    assert.doesNotMatch(out.response.message ?? "",/Healthcare|Design|82/);
+  }
+  const shut = await turn("what do my results mean for me?",[status,learning,matches],undefined,auth.tenantId,{blockPortalJourney:true});
+  assert.match(shut.response.message ?? "",/couldn't verify this student session/);
+  assert.equal(shut.livePortalResult,undefined);
+});
+test("learning style and what to do with it: the style, its plain meaning and one thing to try", async () => {
+  const q = "what is my learning style and what should I do with it?";
+  assert.match(await ask(q,[status,learning]),/Learning style: Visual[\s\S]*Try drawing a diagram/);
+  assert.match(await ask("mera learning style kya hai aur main uska kya karun",[status,learning]),/Visual[\s\S]*(?:banaiye|likhiye|karke)/);
+  assert.match(await ask("मेरी सीखने की शैली क्या है और मैं उसका क्या करूँ?",[status,learning]),/Visual[\s\S]*बनाइए/);
+  const none = await ask(q,[{...status,value:"0 assessments completed"}]);
+  assert.match(none,/haven't finished any PathLynks assessment yet[\s\S]*know-yourself/);
+  assert.doesNotMatch(none,/can't verify|my-report/);
+  assert.match(await ask(q,[]),/can't verify your learning-style result yet/);
+});
+test("own results with 'I am a student', 'their' or a rank are read; a named other person is still refused", async () => {
+  for (const text of ["I am a student preparing for boards, show my assessment results","What are my assessment results and their meanings?","My rank is 25000, what do my assessment results say"])
+    assert.doesNotMatch(await ask(text,[status,learning]),/another student/,text);
+  for (const text of ["What do Riya's assessment results mean?","explain my friend's assessment report","what do his assessment results mean for me?","show all students assessment results","show student assessment results","which student got the best assessment results?"]) {
+    const answer = await ask(text,[status,learning,matches]);
+    assert.doesNotMatch(answer,/Healthcare|Visual|Personality/,text);
+    assert.match(answer,/only show your own Pathlynks data/,text);
+  }
+});
+test("two assessments done and one pending: the finished ones are named, the pending one is counted", async () => {
+  const mixedStatus = {...status,value:"2 assessments completed, 1 started and not finished; Learning Style; Personality"};
+  for (const text of ["which assessments have I completed","Which assessments have I completed? Name them. Thanks"]) {
+    const said = await ask(text,[mixedStatus]);
+    assert.match(said,/2 assessments completed, 1 started and not finished[\s\S]*Learning Style[\s\S]*Personality/,text);
+    assert.doesNotMatch(said,/can't verify/);
+  }
+});
+test("chips under a PathLynks page or record are about that page, never study-abroad costs", async () => {
+  const report = (await turn("where can I see my report?")).response;
+  assert.match(report.message ?? "",/my-report/);
+  assert.ok(chipsOf(report.ui).some(c=>/results mean/.test(c.ask)));
+  for (const text of ["where can I see my report?","where is my report?","What is my assessment status?","show my saved careers","open my profile","where is my dashboard?","meri report kahan hai?","मेरे असेसमेंट दिखाओ"]) {
+    const out = (await turn(text)).response;
+    assert.deepEqual(chipsOf(out.ui).filter(c=>UNRELATED.test(c.ask) || /विदेश|स्कॉलरशिप|दस्तावेज़|videsh/i.test(c.ask)),[],text);
+    assert.equal(chipsOf(out.ui).some(c=>c.ask===text),false,text);
+  }
+});
+test("every record chip is a question its own reader answers, in each language", async () => {
+  const facts:Fact[] = [status,learning,matches,{key:"quest_next_step",value:"Join a science club",source:"pathlynks"}];
+  for (const group of ["results","matches","quest","why"] as const) for (const lang of ["en","hi-Latn","hi"] as const) for (const {ask:text} of questionChips(group,lang)) {
+    if (/options|विकल्प/.test(text)) continue; // a guidance question, not a record
+    const out = await turn(text,facts); // turn() fails when a knowledge search or a model answers
+    assert.match(out.response.message ?? "",/Healthcare|Visual|Personality|science club/,text);
+    assert.match(String(out.selectedTool),/^pathlynks_/,text);
+  }
+});
+// 23 Dec, after the review.
+test("learning style that cannot be read: said in the student's language; the English line stays as the widget knows it", async () => {
+  for (const [q,re] of [["मेरी सीखने की शैली क्या है और मैं उसका क्या करूँ?",/^मैं अभी आपकी सीखने की शैली का नतीजा नहीं पढ़ सकता/],["mera learning style kya hai aur main uska kya karun",/^Main abhi aapka learning style result nahi padh sakta/]] as const)
+    for (const facts of [[],[{...status,value:"2 assessments completed"}],[status]]) {
+      const {response} = await turn(q,facts);
+      assert.match(response.message ?? "",re,q);
+      assert.doesNotMatch(response.message ?? "",/I can't|yet\./,q);
+      assert.match(response.message ?? "",/https:\/\/\S+/,q);
+      // The live check in the widget replaces the English line only, so it is not started for another one.
+      assert.equal(response.assessmentCheck,undefined,q);
+    }
+  const english = (await turn("what is my learning style and what should I do with it?")).response;
+  assert.equal((english.message ?? "").split("\n")[0],styleMissing);
+  assert.equal(english.assessmentCheck?.learning,true);
+});
+test("no finished assessment: no chip asks about results, matches or finished assessments that do not exist", async () => {
+  for (const value of ["0 assessments completed","0 assessments completed, 1 started and not finished"])
+    for (const text of ["what is my learning style and what should I do with it?","मेरी सीखने की शैली क्या है और मैं उसका क्या करूँ?","mera learning style kya hai aur main uska kya karun","what do my results mean for me?","Which assessments have I completed?","why does my first match fit me?"]) {
+      const {response} = await turn(text,[{...status,value}]);
+      const chips = chipsOf(response.ui);
+      assert.match(response.message ?? "",/assessment|असेसमेंट/,text);
+      assert.deepEqual(chips.filter(c=>/\bmy (?:results|top|first)|have I completed|mere (?:results|top|completed)|मेरे (?:रिजल्ट|असेसमेंट)|मेरा पहला/i.test(c.ask)),[],text);
+      assert.ok(chips.length > 0,text);
+    }
 });

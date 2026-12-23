@@ -1025,7 +1025,7 @@ export function toolsInSources(sources: readonly Source[]): CatalogTool[] {
  * signed-in tool, and the Open link to the catalog's own page address). With `chips`, 2-3 fixed next-question Chips follow. Fixed catalog text,
  * never model text; validated before it is returned (undefined when there is no tool or the surface would not validate).
  */
-export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: boolean, search?: SiteSearch, chips?: { lang: Lang; place?: string; items?: readonly { label: string; ask: string }[] }): UiSurface | undefined {
+export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: boolean, search?: SiteSearch, chips?: { lang: Lang; place?: string; asked?: string; items?: readonly { label: string; ask: string }[] }): UiSurface | undefined {
   const purpose = (t: CatalogTool) => (lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose);
   // 5 Dec: the site search card comes first; a plain search-page tool card would open the same page with the generic query, so it is dropped.
   const cards = [
@@ -1037,7 +1037,7 @@ export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: bo
   if (cards.length === 0) return undefined;
   // 14 Dec (reply shape): `chips.items` are the guarded options of a guidance answer; they replace the fixed next-question chips. An item that
   // would not validate is dropped alone; with none left the surface simply has no chips.
-  const chipItems = chips ? (chips.items ? validChipItems(chips.items) : nextQuestionChips(tools, chips.lang, chips.place)) : [];
+  const chipItems = chips ? (chips.items ? validChipItems(chips.items) : nextQuestionChips(tools, chips.lang, chips.place, guest, chips.asked)) : [];
   const components: UiComponent[] = [{ id: "root", component: "Column", children: [...cards.map((_, i) => `card${i}`), ...(chipItems.length > 0 ? ["next"] : [])] }];
   cards.forEach((c, i) => {
     components.push({ id: `card${i}`, component: "ToolCard", label: c.title.slice(0, 300), purpose: c.text.slice(0, 300), open: { href: c.url, label: OPEN[lang] } });
@@ -1067,7 +1067,7 @@ export function chipsOnlyUi(items: readonly { label: string; ask: string }[]): U
   const parsed = UiSurfaceSchema.safeParse(surface);
   return parsed.success ? parsed.data : undefined;
 }
-type ChipGroup = "compare" | "fund" | "apply" | "career" | "find";
+type ChipGroup = "compare" | "fund" | "apply" | "career" | "find" | "results" | "matches" | "quest" | "why";
 /**
  * Fixed next questions per tool group: (label, ask). Each ask makes sense on its own (it names its topic), `{p}` is the place the reply named
  * when it named exactly one. Closed list, never model text.
@@ -1098,10 +1098,40 @@ const NEXT_QUESTIONS: Readonly<Record<ChipGroup, Readonly<Record<Lang, readonly 
     "hi-Latn": [["Kharcha", "Videsh mein padhai ka kharcha kitna aata hai{p}?"], ["Scholarship", "International student ko kaun si scholarship mil sakti hai{p}?"], ["Documents", "University mein apply karne ke liye kaun se documents chahiye{p}?"]],
     hi: [["खर्च", "विदेश में पढ़ाई का खर्च कितना आता है{p}?"], ["स्कॉलरशिप", "अंतरराष्ट्रीय छात्र को कौन सी स्कॉलरशिप मिल सकती है{p}?"], ["दस्तावेज़", "विश्वविद्यालय में आवेदन के लिए कौन से दस्तावेज़ चाहिए{p}?"]],
   },
+  // 23 Dec: the student's own records on PathLynks. Each ask reaches a record reader in its language (Hindi and Hinglish not human-vetted).
+  results: {
+    en: [["What my results mean", "What do my results mean for me?"], ["My career matches", "What are my top career matches?"], ["Completed assessments", "Which assessments have I completed?"]],
+    "hi-Latn": [["Results ka matlab", "Mere results ka matlab kya hai?"], ["Career matches", "Mere top career matches dikhao"], ["Poore hue assessments", "Mere completed assessments dikhao"]],
+    hi: [["नतीजों का मतलब", "मेरे रिजल्ट का मतलब क्या है?"], ["मेरे असेसमेंट", "मेरे असेसमेंट दिखाओ"]],
+  },
+  matches: {
+    en: [["What my results mean", "What do my results mean for me?"], ["Completed assessments", "Which assessments have I completed?"], ["Career options", "What career options fit my interests?"]],
+    "hi-Latn": [["Results ka matlab", "Mere results ka matlab kya hai?"], ["Poore hue assessments", "Mere completed assessments dikhao"], ["Career options", "Meri ruchi ke hisaab se kaun se career options hain?"]],
+    hi: [["नतीजों का मतलब", "मेरे रिजल्ट का मतलब क्या है?"], ["मेरे असेसमेंट", "मेरे असेसमेंट दिखाओ"], ["करियर विकल्प", "मेरी रुचि के अनुसार कौन से करियर विकल्प हैं?"]],
+  },
+  quest: {
+    en: [["Next activity", "What is my next activity?"], ["My career matches", "What are my top career matches?"], ["Completed assessments", "Which assessments have I completed?"]],
+    "hi-Latn": [["Agli activity", "Meri agli activity kya hai?"], ["Career matches", "Mere top career matches dikhao"], ["Poore hue assessments", "Mere completed assessments dikhao"]],
+    hi: [["नतीजों का मतलब", "मेरे रिजल्ट का मतलब क्या है?"], ["मेरे असेसमेंट", "मेरे असेसमेंट दिखाओ"]],
+  },
+  /** Only under matches that were read. */
+  why: {
+    en: [["Why the first one", "Why does my first match fit me?"], ["What my results mean", "What do my results mean for me?"]],
+    "hi-Latn": [["Pehla match kyun", "Mera pehla match kyun fit hai?"], ["Results ka matlab", "Mere results ka matlab kya hai?"]],
+    hi: [["पहला मैच क्यों", "मेरा पहला मैच मुझे क्यों फिट है?"], ["नतीजों का मतलब", "मेरे रिजल्ट का मतलब क्या है?"]],
+  },
 });
-function chipGroup(tools: readonly CatalogTool[]): ChipGroup {
+/** The PathLynks record pages and their chips; null = the page has no next question of its own, and no chip is better than an unrelated one. */
+const RECORD_PAGE_CHIPS: Readonly<Record<string, ChipGroup | null>> = Object.freeze({
+  page_report: "results", page_assessments: "results", my_matches: "matches", page_saved_careers: "matches", page_career_compare: "matches", page_quest: "quest", page_dashboard: "quest",
+  page_profile: null, page_academics: null, page_resources: null,
+});
+function chipGroup(tools: readonly CatalogTool[], guest: boolean): ChipGroup | null {
   const t = tools[0];
   if (!t) return "find";
+  // A guest has no record on the site, so nothing asks about one.
+  const own = Object.prototype.hasOwnProperty.call(RECORD_PAGE_CHIPS, t.id) ? RECORD_PAGE_CHIPS[t.id] : undefined;
+  if (own !== undefined) return own === null ? null : guest ? "career" : own;
   if (t.intents.includes("compare")) return "compare";
   if (t.intents.includes("fund") || /scholarship|loan|cost/.test(t.id)) return "fund";
   if (t.intents.includes("apply") || t.intents.includes("visa")) return "apply";
@@ -1109,9 +1139,15 @@ function chipGroup(tools: readonly CatalogTool[]): ChipGroup {
   return "find";
 }
 /** The next-question chips for a tool turn: per tool group, in the reply language, each ask naming its topic (and the one place the reply named). */
-export function nextQuestionChips(tools: readonly CatalogTool[], lang: Lang, place?: string): { label: string; ask: string }[] {
+export function nextQuestionChips(tools: readonly CatalogTool[], lang: Lang, place?: string, guest = false, asked?: string): { label: string; ask: string }[] {
   const at = place && /^[A-Za-z .'-]{2,40}$/.test(place) ? (lang === "en" ? ` in ${place}` : ` (${place})`) : "";
-  return NEXT_QUESTIONS[chipGroup(tools)][lang].map(([label, ask]) => ({ label, ask: ask.replace("{p}", at) }));
+  const group = chipGroup(tools, guest);
+  return group === null ? [] : questionChips(group, lang, asked, at);
+}
+/** The fixed chips of one group, without the question the student has just asked. `at` is the place part of an ask that can take one. */
+export function questionChips(group: ChipGroup, lang: Lang, asked?: string, at = ""): { label: string; ask: string }[] {
+  const plain = (s: string) => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+  return NEXT_QUESTIONS[group][lang].map(([label, ask]) => ({ label, ask: ask.replace("{p}", at) })).filter(({ ask }) => asked === undefined || plain(ask) !== plain(asked));
 }
 
 // ---- Tool-location asks ("Can I take the career quiz without signing up?", "Where can I see my career roadmap?") ----

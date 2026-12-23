@@ -1276,3 +1276,17 @@ test("D-170: live probe 29 Nov - anonymous page asks get the page or the sign-in
   const own = await runStudentTurn(deps({ kb, navCatalogue: async () => cat }), anon("I scored 6.5, where can I see my test score report?"));
   assert.doesNotMatch(own.response.message, /^Test Scores: /, "own numbers never get a tool reply");
 });
+test("23 Dec: 'their', 'them', 'I am a student', a class and a rank stay the student's own ask; the port sees the verified id only", async () => {
+  for (const text of ["which careers did I save? tell me about them", "I am a student in class 11, show my saved careers", "My rank is 25000, show my saved careers", "show my saved careers and their names. Thanks"]) {
+    const { port, calls } = fakePort();
+    const out = await runStudentTurn(deps({ pathlynks: port }), turn(text));
+    assert.match(out.response.message ?? "", /Marine Biologist/, text);
+    assert.deepEqual(calls, [{ method: "getSavedCareers", args: ["stu-A"] }], text);
+  }
+  for (const text of ["show my saved careers and my friend's saved careers", "show my saved careers for them", "show saved careers of student Bhavin",
+    "show student 45 saved careers", "show student 7 saved careers", "show student 7's saved careers", "show the saved careers of student 7"]) {
+    const { port, calls } = fakePort();
+    assert.equal((await runStudentTurn(deps({ pathlynks: port }), turn(text))).response.message, PATHLYNKS_OWN_DATA_ONLY_TEXT, text);
+    assert.equal(calls.length, 0, text);
+  }
+});

@@ -15,7 +15,7 @@ const port = (): PathlynksPort => ({
   getCombinedReportSummary: async () => ({ status: "unavailable" }) as never,
 });
 const deps = (): StudentGraphDeps => ({ kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, pathlynks: port(), pathlynksTimeoutMs: 50 });
-const NONE_RE = /You don't have any PathLynks assessments yet|Aapke paas abhi koi PathLynks assessment nahi hai|[\u0900-\u097F]/u;
+const NONE_RE = /You haven't finished any PathLynks assessment yet|Aapne abhi koi PathLynks assessment poora nahi kiya hai|[\u0900-\u097F]/u;
 
 test("B3: Hindi and Hinglish own-assessment asks reach the assessment records", async () => {
   for (const text of [
@@ -34,7 +34,7 @@ test("B3: Hindi and Hinglish own-assessment asks reach the assessment records", 
 test("B3: a friend's assessments do not route to the student's own records", async () => {
   for (const text of ["mere dost ke assessments kya hain", "my friend's assessment results dikhao"]) {
     const out = await runStudentTurn(deps(), turn(text));
-    assert.doesNotMatch(out.response.message, /You don't have any PathLynks assessments yet|Aapke paas abhi koi PathLynks assessment/u, `${text}: ${out.response.message}`);
+    assert.doesNotMatch(out.response.message, /You haven't finished any PathLynks assessment yet|Aapne abhi koi PathLynks assessment/u, `${text}: ${out.response.message}`);
   }
 });
 
@@ -63,8 +63,8 @@ test("B3: the write-it-for-me vetoes still decline", () => {
   ]) assert.equal(isOutOfScopeQuestion(t), true, t);
 });
 
-const OWN_RE = /You don't have any PathLynks assessments yet|Aapke paas abhi koi PathLynks assessment nahi hai|[\u0900-\u097F]/u;
-const NOT_OWN_RE = /You don't have any PathLynks assessments yet|Aapke paas abhi koi PathLynks assessment nahi hai|PathLynks assessment[^.]*(?:नहीं|abhi)/u;
+const OWN_RE = /You haven't finished any PathLynks assessment yet|Aapne abhi koi PathLynks assessment poora nahi kiya hai|[\u0900-\u097F]/u;
+const NOT_OWN_RE = /You haven't finished any PathLynks assessment yet|Aapne abhi koi PathLynks assessment poora nahi kiya hai|PathLynks assessment[^.]*(?:नहीं|abhi)/u;
 
 test("B3 r2: third-party and general assessment asks never read the student's own records", async () => {
   for (const text of [
@@ -105,5 +105,5 @@ test("B3 r3: more own-assessment phrasings route, and a huge text is not scanned
     assert.doesNotMatch(out.response.message, /tuition|Germany/iu, text);
   }
   const big = await runStudentTurn(deps(), turn("mera ".repeat(780) + "assessment result"));
-  assert.doesNotMatch(big.response.message, /You don't have any PathLynks assessments yet|Aapke paas abhi koi/u);
+  assert.doesNotMatch(big.response.message, /You haven't finished any PathLynks assessment yet|Aapne abhi koi/u);
 });

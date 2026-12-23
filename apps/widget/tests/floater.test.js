@@ -6335,6 +6335,28 @@ test("T055.12 signed ranks use a transient accessible table on any page without 
     }finally{q.h.destroy();}
   }
 });
+test("T055.12 a greeting before the ask or a thank-you after it keeps the table; any other words still get none",async()=>{
+  const ask=async(text,seen)=>{
+    const opts={path:"/dashboard",restoreTurns:[]};
+    const {q}=matchWorld("categories",opts);
+    opts.nextReply=resp(200,ranking12());
+    await q.h.ready;q.h.open();
+    try{await sendText(q,text);seen(q);}finally{q.h.destroy();}
+  };
+  for(const text of ["What are my top 10 career categories? Thanks.","Hi, what are my top 10 career categories?","Hello there! Show my top career categories please","Thank you! What are my top 10 career categories and their fit scores? Thanks a lot!",
+    "ok thanks, show my career categories by fit score, please","Namaste, mere top 10 career categories dikhao. Shukriya","नमस्ते, mere career categories batao। धन्यवाद।"])
+    await ask(text,q=>{
+      assert.ok(recordTable12(q),text);
+      assert.match(recordTable12(q).textContent,/Synthetic Design/);
+      assert.doesNotMatch(JSON.stringify(q.h.history()),/Synthetic/,text);
+    });
+  for(const text of ["Hi, show Riya's top 10 career categories. Thanks","Thanks, my friend's career categories please","Hi, my top career categories are wrong. Thanks","Do not show my career categories. Thanks","Thanks","Hi. Please",
+    "What are my top 10 career categories? Thanks. And Riya's","Hi Riya, what are my top 10 career categories?"])
+    await ask(text,q=>{
+      assert.equal(recordTable12(q),null,text);
+      assert.doesNotMatch(q.log.textContent+JSON.stringify(q.h.history()),/Synthetic/,text);
+    });
+});
 test("T055.12 a verified shortlist preserves exact columns, notes and a comparison without reading visible rows",async()=>{
   const opts={reply:programmes12(),restoreTurns:[]};
   const {q,tab,fetcher}=shortlistPanel(opts);

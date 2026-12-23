@@ -58,7 +58,8 @@ test("T-055.9 delivery log uses verified shape and field presence only, includin
   const basic={studentId:uuid,name:"PRIVATE-NAME",grade:"PRIVATE-GRADE",verifiedAdult:true};
   const wide={...basic,careerMatches:[],savedCareers:[],compareList:[],assessments:null,chosenSubjects:[],truncated:[]};
   const progress={completedTitles:[],learningStyle:null,nextStep:"Read Sample Chapter",extracurriculars:[]};
-  for(const [shape,body] of [["basic",basic],["expanded",wide],["expanded",{...wide,assessments:{completed:3,total:4}}],["progress",{...wide,progress}]] as const) {
+  // Null counts beside an accepted progress block mean none started, so a status ("0 assessments completed") arrives; null alone says nothing.
+  for(const [shape,body,assessment] of [["basic",basic,false],["expanded",wide,false],["expanded",{...wide,assessments:{completed:3,total:4}},true],["progress",{...wide,progress},true]] as const) {
     let reads=0;
     const reader=createPartnerProfileReader({tenantId:pl,url:"https://test.example/students",audience:"pathlynks-preprod-profile",privateKeyPem,source:"pathlynks",fetch:async()=>{reads++;return new Response(JSON.stringify(body));}});
     const w=chatWorld({deps:{
@@ -76,7 +77,7 @@ test("T-055.9 delivery log uses verified shape and field presence only, includin
       assert.equal(event.shape,shape);
       assert.equal(event.cached,true);
       assert.equal(event.context,"ready");
-      assert.equal(event.arrived.assessment,"assessments" in body && !!body.assessments);
+      assert.equal(event.arrived.assessment,assessment);
       assert.equal(event.kept.assessment,event.arrived.assessment);
       assert.equal(event.kept.next,shape==="progress");
       assert.equal(event.tool,"pathlynks_assessment");

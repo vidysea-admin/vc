@@ -11,9 +11,9 @@ const full = "What are my top 10 career categories based on my PathLynks assessm
 const people = "Who are my top three matches in People Like Me on PathLynks, and why do they match me? Use the traits from my results.";
 const unavailable = async () => ({status:"unavailable" as const});
 type Fact = { key:string; source:"pathlynks" | "student-confirmed" | "vidysea"; value:string };
-async function ask(text:string, facts:Fact[] = [], getCategoryFits?:PathlynksPort["getCategoryFits"]) {
+async function ask(text:string, facts:Fact[] = [], getCategoryFits?:PathlynksPort["getCategoryFits"], getAssessmentStatus:PathlynksPort["getAssessmentStatus"] = unavailable) {
   const provider = studentProvider();
-  const port = getCategoryFits && {getCategoryFits, getStudentProfile:unavailable, getSavedCareers:unavailable, getCompareList:unavailable, getAssessmentStatus:unavailable};
+  const port = getCategoryFits && {getCategoryFits, getStudentProfile:unavailable, getSavedCareers:unavailable, getCompareList:unavailable, getAssessmentStatus};
   const result = await runStudentTurn({
     kb:fakeKb(), provider, skillsDir:SKILLS_DIR, speakers:SPEAKERS, now:()=>NOW,
     hasPriorFlag:NO_PRIOR_FLAG, ...(port ? {pathlynks:port} : {}), pathlynksTimeoutMs:100,
@@ -83,4 +83,139 @@ test("T-055.8 named students, extra beneficiaries and unrelated tenants never ge
   }
   assert.equal(portalPlan(tenant,"What does People Like Me mean?"),undefined);
   assert.notEqual(portalPlan(tenant,"What are the best career categories for biology?")?.kind,"refuse");
+});
+// 23 Dec: live defects. A thank-you or "their" is not another student, and the reason for a match comes only from match data that was read.
+const chipsOf = (ui:unknown):{label:string;ask:string}[] => ((ui as {updateComponents?:{components:{component:string;items?:{label:string;ask:string}[]}[]}}[] | undefined) ?? [])
+  .flatMap(m=>m.updateComponents?.components ?? []).find(c=>c.component==="Chips")?.items ?? [];
+const UNRELATED = /abroad|scholarship|documents|deadline|tuition/i;
+const REMEMBERED: Fact[] = [{key:"interest",source:"student-confirmed",value:"building drones"},{key:"career_goal",source:"student-confirmed",value:"Pilot"}];
+test("a thank-you after the ask keeps the ranked list and its table",async()=>{
+  const out=await ask("What are my top 3 career categories and their fit scores? Thanks.",[signed],unavailable);
+  assert.match(out.response.message ?? "",/Healthcare \(fit score 82\)[\s\S]*Design \(fit score 64\)/);
+  assert.equal(out.selectedTool,"pathlynks_career_fit");
+  assert.equal(out.liveCareerRanking,true);
+  const plain=await ask("What are my top 3 career categories and their fit scores?",[signed],unavailable);
+  assert.ok(plain.recordRows);
+  assert.deepEqual(out.recordRows,plain.recordRows);
+});
+test("why a match fits: the score, the careers and the traits that were read, never a remembered fact",async()=>{
+  const {response,...out}=await ask("why does my first match fit me?",[signed,...REMEMBERED]);
+  const said=response.message ?? "";
+  assert.match(said,/Healthcare is number 1 .*fit score of 82/);
+  assert.match(said,/Doctor, Nurse/);
+  assert.match(said,/not the detailed reasons/);
+  assert.doesNotMatch(said,/drones|Pilot|Design|another student/);
+  assert.equal(out.selectedTool,"pathlynks_career_fit");
+  assert.equal(out.liveCareerRanking,true);
+  assert.equal(out.recordRows,undefined);
+  assert.equal(response.matchCheck,undefined);
+  assert.equal(chipsOf(response.ui).some(c=>UNRELATED.test(c.ask)),false);
+  for (const [text,re] of [["Why does my second match fit me?",/Design is number 2 .*fit score of 64/],["why is Design on my list",/Design is number 2/],["why does my Healthcare match fit me?",/Healthcare is number 1/],
+    ["why does Healthcare fit me?",/Healthcare is number 1/],["mera pehla match kyun fit hai",/Healthcare.*number 1.*82/],["मेरा पहला मैच मुझे क्यों फिट है?",/Healthcare.*82/],["why do my matches fit me?",/Healthcare \(fit score 82\).*Design \(fit score 64\)/]] as const)
+    assert.match((await ask(text,[signed,...REMEMBERED])).response.message ?? "",re,text);
+});
+test("why a match fits: a live read wins over the signed copy, and traits are named without a made-up link to the match",async()=>{
+  const provider=studentProvider();
+  const port={getCategoryFits:async()=>({status:"ok" as const,data:[{category:"Technology",fitScore:91}]}),getTraitScores:async()=>({status:"ok" as const,data:[{trait:"Logic",level:"High"},{trait:"Focus",level:"High"}]}),
+    getStudentProfile:unavailable,getSavedCareers:unavailable,getCompareList:unavailable,getAssessmentStatus:unavailable};
+  const out=await runStudentTurn({kb:fakeKb(),provider,skillsDir:SKILLS_DIR,speakers:SPEAKERS,now:()=>NOW,hasPriorFlag:NO_PRIOR_FLAG,pathlynks:port,pathlynksTimeoutMs:100},
+    {mode:"authenticated",auth,threadId:"t",turnId:"r",text:"why does my top match fit me?",memory:{revision:"r",messages:[],facts:[signed]}});
+  assert.match(out.response.message ?? "",/Technology is number 1.*91/);
+  assert.match(out.response.message ?? "",/Logic \(High\), Focus \(High\)/);
+  assert.match(out.response.message ?? "",/does not say which/);
+  assert.doesNotMatch(out.response.message ?? "",/Healthcare/);
+});
+test("why a match fits: with nothing readable the reply says so in one sentence and opens the matches page",async()=>{
+  for (const [text,re] of [["why does my first match fit me?",/^I can't read your career matches right now, so I can't say why one of them fits you\./],["mera pehla match kyun fit hai",/^Main abhi aapke career matches nahi padh/],
+    ["मेरा पहला मैच मुझे क्यों फिट है?",/^मैं अभी आपके करियर मैच नहीं पढ़/]] as const) for (const facts of [REMEMBERED,[{...signed,source:"student-confirmed" as const}]]) {
+    const {response,...out}=await ask(text,facts,unavailable);
+    assert.match(response.message ?? "",re,text);
+    assert.match(response.message ?? "",/https:\/\/\S+/);
+    assert.doesNotMatch(response.message ?? "",/drones|Pilot|Healthcare|82/);
+    assert.equal(out.liveCareerRanking,false);
+    assert.equal(out.selectedTool,"pathlynks_career_fit");
+    assert.match(JSON.stringify(response.ui),/ToolCard/);
+    assert.equal(chipsOf(response.ui).some(c=>UNRELATED.test(c.ask) || /first match/.test(c.ask)),false);
+  }
+  const none=await ask("why does my first match fit me?",[],async()=>({status:"ok",data:[]}));
+  assert.match(none.response.message ?? "",/no career matches/i);
+  const started=await ask("why does my first match fit me?",[{key:"assessment_status",source:"pathlynks",value:"0 assessments completed, 1 started and not finished"}]);
+  assert.match(started.response.message ?? "",/started 1 assessment but not finished it/);
+});
+test("why a match fits: a match that is not there is asked back, with the readable names only",async()=>{
+  for (const text of ["why does my fifth match fit me?","why does my Marine Biology match fit me?"]) {
+    const {response}=await ask(text,[signed]);
+    assert.match(response.message ?? "",/Healthcare[\s\S]*Design[\s\S]*\?$/,text);
+    assert.doesNotMatch(response.message ?? "",/Marine|82/,text);
+  }
+});
+test("why a match fits: another person's match is refused, and a blocked session reads nothing",async()=>{
+  for (const text of ["why does my friend's first match fit her?","Why does Riya's first match fit her?","why is Design on his list"]) {
+    const out=await ask(text,[signed],unavailable);
+    assert.match(out.response.message ?? "",/another student/,text);
+    assert.doesNotMatch(out.response.message ?? "",/Healthcare|Design/);
+  }
+  for (const over of [{blockPortalMatches:true},{blockPortalMatches:async()=>true},{blockPortalJourney:true}]) {
+    const out=await runStudentTurn({kb:fakeKb(),provider:studentProvider(),skillsDir:SKILLS_DIR,speakers:SPEAKERS,now:()=>NOW,hasPriorFlag:NO_PRIOR_FLAG,...over},
+      {mode:"authenticated",auth,threadId:"t",turnId:"r",text:"why does my first match fit me?",memory:{revision:"r",messages:[],facts:[signed]}});
+    assert.doesNotMatch(out.response.message ?? "",/Healthcare|82/);
+    assert.equal(out.liveCareerRanking,false);
+  }
+});
+// 23 Dec, after the review.
+const three: Fact = {...signed,value:"Healthcare (fit: 82, careers: Doctor, Nurse, Dentist, Pharmacist); Design (fit: 64); Law (fit: 51)"};
+test("why a match fits: a friend's or relative's match in any language is refused and never answered with the own match",async()=>{
+  for (const text of ["mere dost ka top match kyun fit hai","mere dost ka pehla match kyun fit hai","meri behen ka pehla match kyun fit hai","mere bhai ka dusra match kyun fit hai","mere bhai Rohan ka pehla match kyun fit hai",
+    "मेरे भाई का पहला मैच क्यों फिट है","मेरी बहन का पहला मैच क्यों फिट है?","why is my cousin top match right?","mere boss ka pehla match kyun fit hai"]) {
+    const {response}=await ask(text,[three],unavailable);
+    assert.match(response.message ?? "",/another student/,text);
+    assert.doesNotMatch(response.message ?? "",/Healthcare|Design|Law|82|64/,text);
+  }
+});
+test("why a match fits: the match that is named by its place is the one explained; top 3 and a plural mean all of them",async()=>{
+  for (const [text,re] of [["why is my second best match good for me?",/^Design is number 2/],["why does my second top match fit me?",/^Design is number 2/],["mera dusra best match kyun fit hai",/^Design .*number 2/],["why does my third match fit me?",/^Law is number 3/],
+    ["why do my top 3 matches fit me?",/Healthcare .*Design .*Law/],["why are my top matches good for me?",/Healthcare .*Design .*Law/],["mere top matches kyun fit hain",/Healthcare .*Design .*Law/]] as const)
+    assert.match((await ask(text,[three])).response.message ?? "",re,text);
+});
+test("why is X not in my matches: said plainly with the readable matches, or explained when it is there",async()=>{
+  for (const [text,re] of [["why is engineering not in my matches?",/^That one is not among the career matches I can read on PathLynks: Healthcare, Design, Law\./],["engineering mere matches mein kyun nahi hai",/^Woh un career matches mein nahi hai.*Healthcare, Design, Law/],
+    ["engineering मेरे मैच में क्यों नहीं है",/^वह उन करियर मैच में नहीं है.*Healthcare, Design, Law/]] as const) {
+    const {response,...out}=await ask(text,[three]);
+    assert.match(response.message ?? "",re,text);
+    assert.doesNotMatch(response.message ?? "",/engineering|82|64/,text);
+    assert.equal(out.selectedTool,"pathlynks_career_fit");
+  }
+  for (const text of ["why is Design not in my matches?"]) assert.match((await ask(text,[three])).response.message ?? "",/^Design is number 2/,text);
+  // A career the site lists under a match is there too, also past the three that are named in an answer.
+  assert.match((await ask("why is Pharmacist not in my matches?",[three])).response.message ?? "",/^Healthcare is number 1/);
+  assert.match((await ask("why is engineering not in my matches?",[],unavailable)).response.message ?? "",/^I can't read your career matches right now/);
+});
+test("own matches of a student who has finished no assessment: the reply says so and links the page, never 'can't read'",async()=>{
+  const zero=(value:string): Fact[]=>[{key:"assessment_status",source:"pathlynks",value}];
+  const live=(completed:number)=>async()=>({status:"ok" as const,data:{completed,inProgress:0,totalResponses:0}});
+  for (const text of ["what are my top career matches?","show my career matches","What are my top 3 career categories?","Hi, what are my top 10 career categories? Thanks"])
+    for (const reader of [undefined,unavailable]) {
+      const out=await ask(text,zero("0 assessments completed"),reader);
+      assert.match(out.response.message ?? "",/^You haven't finished any PathLynks assessment yet[\s\S]*know-yourself/,text);
+      assert.doesNotMatch(out.response.message ?? "",/can.t (?:see|read|verify)/,text);
+      assert.equal(out.response.matchCheck,undefined,text);
+      assert.equal(out.liveCareerRanking,true,text);
+      assert.ok(chipsOf(out.response.ui).length>0,text);
+      assert.equal(chipsOf(out.response.ui).some(c=>/my (?:results|top|first)/.test(c.ask)),false,text);
+    }
+  assert.match((await ask("what are my top career matches?",zero("0 assessments completed, 2 started and not finished"))).response.message ?? "",/^You've started 2 assessments but not finished them/);
+  assert.match((await ask("Meri top 10 career categories kya hain?",zero("0 assessments completed"))).response.message ?? "",/^Aapne abhi koi PathLynks assessment poora nahi kiya hai/);
+  // Not known, or finished ones on the live site, or matches that can be read: never "none finished".
+  for (const [facts,fits,status] of [[[],unavailable,unavailable],[zero("0 assessments completed"),unavailable,live(2)],[zero("2 assessments completed"),unavailable,live(0)],[[signed,...zero("0 assessments completed")],unavailable,unavailable]] as const)
+    for (const text of ["what are my top career matches?","What are my top 3 career categories?"])
+      assert.doesNotMatch((await ask(text,[...facts],fits,status)).response.message ?? "",/haven't finished any/,text);
+});
+test("why a match fits: 'no assessments yet' is not said from an old signed copy when the live status has finished ones",async()=>{
+  const old: Fact={key:"assessment_status",source:"pathlynks",value:"0 assessments completed"};
+  const live=(completed:number)=>async()=>({status:"ok" as const,data:{completed,inProgress:0,totalResponses:0}});
+  const said=(await ask("why does my second match fit me?",[old],unavailable,live(2))).response.message ?? "";
+  assert.match(said,/^I can't read your career matches right now/);
+  assert.doesNotMatch(said,/haven't finished any/);
+  for (const [facts,status] of [[[old],live(0)],[[old],unavailable],[[],live(0)]] as const)
+    assert.match((await ask("why does my second match fit me?",[...facts],unavailable,status)).response.message ?? "",/^You haven't finished any PathLynks assessment yet/);
 });
