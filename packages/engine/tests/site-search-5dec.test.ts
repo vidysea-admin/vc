@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
 import { singleDestination, searchWordsAreSafe } from "../src/student/graph.js";
-import { SITE_SEARCH_API, createSiteSearchClient, parseSiteSearch, siteSearchFor } from "../src/tools/navigate.js";
+import { SITE_SEARCH_API, buildSiteSearch, createSiteSearchClient, parseSiteSearch, siteSearchFor } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 const DE = "https://dev-new.vidysea.com/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany&degree_level=Bachelor";
@@ -233,6 +233,16 @@ test("7 Dec sync: the client posts closed words to one fixed address, with no lo
   assert.deepEqual(JSON.parse(String(calls[0]!.init.body)), { user_question: "Bachelor engineering programmes in Germany", cache_enabled: true, filters: { countries: ["Germany"], degree_level: ["Bachelor"] }, page: 1, scope: "worldwide" });
   await assert.rejects(createSiteSearchClient({ fetch: reply(500, "{}") }).search(s));
   await assert.rejects(createSiteSearchClient({ fetch: reply(200, "x".repeat(2 * 1024 * 1024 + 1)) }).search(s));
+  // 23 Dec: "add <programme> at <university>" names no country, or more than one: no empty filter, and one entry for each country.
+  const body = async (ask: { words: string; countries: string[] }): Promise<{ user_question: string; filters: unknown }> => {
+    const search = buildSiteSearch({ ...ask, context: ask.words })!;
+    await createSiteSearchClient({ fetch: reply(200, JSON.stringify(API_BODY)) }).search(search);
+    return JSON.parse(String(calls.at(-1)!.init.body)) as { user_question: string; filters: unknown };
+  };
+  const none = await body({ words: "MSc Computer Science University of Toronto", countries: [] });
+  assert.equal(none.user_question, "MSc Computer Science University of Toronto");
+  assert.deepEqual(none.filters, { degree_level: ["Master"] });
+  assert.deepEqual((await body({ words: "MSc Computer Science", countries: ["Canada", "Germany"] })).filters, { countries: ["Canada", "Germany"], degree_level: ["Master"] });
 });
 
 // ---------------------------------------------------------------------------

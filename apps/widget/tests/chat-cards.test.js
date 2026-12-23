@@ -68,7 +68,7 @@ const DE_URL = SITE + "/search?q=Bachelor%20engineering%20programmes%20in%20Germ
 
 function page(o) {
   o = Object.assign({ cookie: "theme=x; access_token=" + JWT, ui: null, hostAction: null, short: () => resp(200, { ok: true }), origin: SITE, signed: false, search: "", state: "ok", message: "Here is what I found." }, o || {});
-  const doc = makeDoc(), all = [], events = [];
+  const doc = makeDoc(), all = [], events = [], saved = [];
   let cookie = o.cookie, reads = 0;
   Object.defineProperty(doc, "cookie", { configurable: true, get() { reads += 1; return cookie; }, set() { throw new Error("cookie write"); } });
   doc.dispatchEvent = (e) => { events.push(e); return true; };
@@ -78,7 +78,12 @@ function page(o) {
     location: { origin: o.origin, pathname: o.path || "/", search: o.search, assign() {} }, CustomEvent: function (type, init) { this.type = type; this.detail = init && init.detail; this.bubbles = init && init.bubbles; } };
   const fetchImpl = async (u, init) => {
     all.push({ u: String(u), init });
-    if (String(u) === SHORT) return o.short(u, init);
+    if (String(u) === SHORT) { // the site's shortlist: a POST it takes stands in the list the next GET returns
+      if (init.method === "GET") return o.list ? o.list(saved) : resp(200, saved);
+      const r = await o.short(u, init);
+      if (r.ok) saved.push(JSON.parse(init.body));
+      return r;
+    }
     if (o.signed === "proxy" && String(u).endsWith("/threads")) { if (init && init.method === "POST") { o.made = true; return resp(201, { threadId: "owned-1" }); } return o.busy ? resp(429, {}) : resp(200, { threads: o.made && !o.gone ? [{ threadId: "owned-1" }] : [] }); }
     if (String(u).endsWith("/university/select")) return o.add ? o.add(u, init) : resp(200, { status: true });
     if (String(u).indexOf("/api/v1/exploration/") >= 0) return resp(200, { data: { universities: [uni(1), uni(2)], total: 2 } });
@@ -99,7 +104,8 @@ function page(o) {
   q.btn = (label) => q.log.find((n) => n.tagName === "BUTTON" && n.textContent === label);
   q.ask = async (text) => { q.h.open(); await tick(20); q.input.value = text || "hello"; q.input.fire("keydown", { key: "Enter", shiftKey: false, isComposing: false }); await tick(40); };
   q.press = async (label) => { const b = q.btn(label); assert.ok(b, "button " + label); b.fire("click"); await tick(25); };
-  q.shortCalls = () => q.all.filter((c) => c.u === SHORT);
+  q.shortCalls = () => q.all.filter((c) => c.u === SHORT && c.init.method !== "GET");
+  q.readCalls = () => q.all.filter((c) => c.u === SHORT && c.init.method === "GET");
   q.o = o; q.addCalls = () => q.all.filter((c) => /university\/select/.test(c.u));
   return q;
 }
@@ -326,6 +332,72 @@ test("C1 widget: pressing twice while the call is open sends one request", async
   release(); await tick(20);
   assert.equal(q.shortCalls().length, 1);
   q.h.destroy();
+});
+
+// 23 Dec (row 11): "add <programme> to my shortlist" draws this card. "Shortlisted" is said only when the student's own list shows the programme.
+const pressShort = async (o, presses) => {
+  const q = page(Object.assign({ signed: true, search: "?vc_save=1", ui: surface([confirm(actShort(), Object.assign({ tickBox: "ok" }, o.hi ? { title: "इस कोर्स को अपनी Vidysea शॉर्टलिस्ट में जोड़ें", button: { label: "शॉर्टलिस्ट करें", action: actShort() } } : {}))]) }, o));
+  await q.ask();
+  q.log.find((n) => n.tagName === "INPUT").checked = true;
+  for (let i = 0; i < (presses || 1); i++) q.btn(o.hi ? "शॉर्टलिस्ट करें" : "Shortlist").fire("click");
+  await tick(40);
+  return q;
+};
+const pageLinks = (q, label) => q.log.findAll((n) => n.tagName === "A" && n.textContent === (label || "Open the page"));
+
+test("row 11 widget: a press saves once and reads the student's list back once before it says Shortlisted", async () => {
+  for (const presses of [1, 3]) {
+    const q = await pressShort({}, presses);
+    assert.equal(q.shortCalls().length, 1, "one save for " + presses + " presses");
+    assert.equal(q.readCalls().length, 1);
+    const read = q.readCalls()[0].init;
+    assert.equal(read.body, undefined);
+    assert.equal(read.headers.Authorization, "Bearer " + JWT);
+    assert.equal(read.credentials, "omit");
+    assert.ok(q.btn("Shortlisted"));
+    assert.equal(q.shadow.textContent.indexOf(JWT), -1);
+    q.btn("Shortlisted").fire("click"); await tick(20);
+    assert.equal(q.shortCalls().length, 1, "a press on Shortlisted sends nothing");
+    q.h.destroy();
+  }
+  const wrapped = await pressShort({ list: (rows) => resp(200, { data: rows }) });
+  assert.ok(wrapped.btn("Shortlisted"));
+  wrapped.h.destroy();
+});
+
+test("row 11 widget: a save the list does not show, or a list that cannot be read, is never called Shortlisted; the page is offered and nothing is sent again", async () => {
+  for (const list of [() => resp(200, []), () => resp(200, [{ programme_id: H24("f") }, null, "x"]), () => resp(500, {}), () => resp(401, {}), () => resp(200, null, true), () => { throw new Error("net " + JWT); }]) {
+    const q = await pressShort({ list });
+    assert.equal(q.btn("Shortlisted"), null);
+    assert.match(q.log.textContent, /not showing on your list yet/);
+    assert.equal(pageLinks(q)[0].href, SITE + "/student/shortlisted-programmes");
+    q.btn("Shortlist").fire("click"); await tick(20);
+    assert.equal(q.shortCalls().length, 1);
+    assert.equal(q.shadow.textContent.indexOf(JWT), -1);
+    q.h.destroy();
+  }
+  const hi = await pressShort({ hi: true, list: () => resp(200, []) });
+  assert.match(hi.log.textContent, /अभी आपकी सूची में नहीं दिख रहा/);
+  assert.equal(pageLinks(hi, "पेज खोलें").length, 1);
+  hi.h.destroy();
+});
+
+test("row 11 widget: a refused save says it was not added, no answer says to check the list; neither reads the list, and already listed is said so", async () => {
+  for (const [short, said] of [[() => resp(400, {}), /was not added/], [() => resp(403, {}), /was not added/], [() => resp(502, {}), /to see if it was added/], [() => { throw new Error("net"); }, /to see if it was added/]]) {
+    const q = await pressShort({ short });
+    assert.match(q.log.textContent, said);
+    assert.equal(q.btn("Shortlisted"), null);
+    assert.equal(pageLinks(q).length, 1);
+    assert.equal(q.readCalls().length, 0);
+    q.h.destroy();
+  }
+  const dup = await pressShort({ short: () => resp(409, {}) });
+  assert.match(dup.log.textContent, /Already in your shortlist/);
+  assert.equal(dup.readCalls().length, 0);
+  dup.h.destroy();
+  const hi = await pressShort({ hi: true, short: () => resp(400, {}) });
+  assert.match(hi.log.textContent, /इसे जोड़ा नहीं गया/);
+  hi.h.destroy();
 });
 
 test("C1 widget: an act button needs a tick box; without one the whole surface is dropped", async () => {

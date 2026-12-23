@@ -119,7 +119,7 @@ const V_PLACE = String.raw`(?:${V_SLOT}){0,2}${V_BUDGET}`;
 const V_ON = String.raw`(?:\s+(?:on|in|at|to)\s+(?:the\s+)?(?:vidysea|portal|platform|site|website|vault))?`;
 const V_UNI = String.raw`(?:universit(?:y|ies)|colleges?)`;
 const V_PROG = String.raw`(?:universit(?:y|ies)|colleges?|courses?|programmes?|programs?)`;
-const V_DOCS = String.raw`(?:documents?|docs|certificates|transcripts|marksheets?)`;
+const V_DOCS = String.raw`(?:documents?|docs|certificates?|transcripts?|mark\s?sheets?|passport|sop|lor)`;
 const V_DEV = String.raw`[ऀ-ॿ]`;
 const V_DEV_END = String.raw`[\s?.!।]*$`;
 const anyOf = (...parts: string[]): RegExp => new RegExp(parts.map((p) => `(?:${p})`).join("|"), "i");
@@ -133,8 +133,14 @@ const V_ITEM0 = String.raw`(?:${V_ITEM_W}\s+){0,10}`;
 const V_MY_LIST = String.raw`(?:(?:meri|apni|my)\s+)?shortlist`;
 const V_KARO = String.raw`(?:\s+(?:karo|kar\s+do|kardo|karna|do|dijiye|kijiye|dena))?`;
 const V_ADD_HI = String.raw`(?:add|daal|dal|jod|save|rakh)${V_KARO}`;
+const V_HI_LIST = String.raw`(?:(?:मेरी|अपनी)\s+)?(?:शॉर्टलिस्ट|शार्टलिस्ट|शॉर्ट\s+लिस्ट)`;
+const V_HI_ITEM = String.raw`(?:[ऀ-ॿa-z0-9À-ɏ][ऀ-ॿa-z0-9À-ɏ'.&(),-]*\s+){1,12}?`;
+const V_HI_ADD = String.raw`(?:जोड़|डाल|ऐड\s+कर|एड\s+कर|शामिल\s+कर|सेव\s+कर|add\s+कर)(?:ो|ें|िए|िये|ना|\s+(?:दो|दें|दीजिए|दीजिये|लो))?`.normalize("NFC");
 const SHORTLIST_ADD_PARTS = [
-  String.raw`${V_LEAD}${V_CAN}(?:add|put|save)\s+${V_ITEM}(?:to|in|into|on)\s+(?:my|the)\s+shortlist${V_TAIL}`,
+  String.raw`${V_LEAD}${V_CAN}(?:add|put|save|include)\s+${V_ITEM}(?:to|in|into|on)\s+(?:my|the)\s+(?:vidysea\s+)?shortlist${V_TAIL}`,
+  // 23 Dec: "मेरी शॉर्टलिस्ट में … जोड़ दो" and "… को मेरी शॉर्टलिस्ट में जोड़ो". Not human-vetted.
+  String.raw`^\s*(?:कृपया\s+)?${V_HI_LIST}\s+में\s+${V_HI_ITEM}(?:को\s+)?${V_HI_ADD}${V_DEV_END}`,
+  String.raw`^\s*(?:कृपया\s+)?${V_HI_ITEM}(?:को\s+)?${V_HI_LIST}\s+में\s+${V_HI_ADD}${V_DEV_END}`,
   String.raw`${V_LEAD}${V_ITEM}${V_MY_LIST}\s+(?:mein|me|mai|main|par|pe)\s+${V_ADD_HI}${V_TAIL}`,
   String.raw`${V_LEAD}${V_MY_LIST}\s+(?:mein|me|mai|main|par|pe)\s+${V_ITEM0}${V_ADD_HI}${V_TAIL}`,
 ];
@@ -2369,13 +2375,13 @@ export function createSiteSearchClient(opts: { fetch?: typeof fetch; timeoutMs?:
   return {
     async search(search: SiteSearch): Promise<unknown> {
       const p = new URL(search.url).searchParams;
-      const level = p.get("degree_level");
+      const level = p.get("degree_level"), countries = p.get("countries");
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? SITE_SEARCH_TIMEOUT_MS);
       try {
         const res = await doFetch(SITE_SEARCH_API, {
           method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, redirect: "error", credentials: "omit", signal: ctrl.signal,
-          body: JSON.stringify({ user_question: p.get("q"), cache_enabled: true, filters: { countries: [p.get("countries")], ...(level ? { degree_level: [level] } : {}) }, page: 1, scope: "worldwide" }),
+          body: JSON.stringify({ user_question: p.get("q"), cache_enabled: true, filters: { ...(countries ? { countries: countries.split("|") } : {}), ...(level ? { degree_level: [level] } : {}) }, page: 1, scope: "worldwide" }),
         });
         if (!res.ok) throw new Error("site search status " + res.status);
         if (Number(res.headers.get("content-length") ?? "0") > SITE_SEARCH_MAX_BYTES) throw new Error("site search response too large");
@@ -2410,6 +2416,92 @@ export function parseSiteSearch(body: unknown): SiteSearchResult | undefined {
   const total = data.total;
   if (rows.length === 0 || typeof total !== "number" || !Number.isSafeInteger(total) || total < rows.length) return undefined;
   return { total, rows };
+}
+// ---- 23 Dec (live, Vidysea dev): "add MSc Computer Science at University of Toronto to my shortlist" was sent to PathLynks. The programme is found with
+// the site's own search; its ids go into the card's Shortlist button and nowhere else (never to a model, never into the text). ----
+export interface ShortlistPick { readonly programme: string; readonly university: string; readonly programmeId: string; readonly universityId: string; readonly city?: string; readonly country?: string }
+/** Every programme of the search reply the site's Shortlist action can save, in page order. Undefined for a malformed reply. */
+export function shortlistRows(body: unknown): ShortlistPick[] | undefined {
+  const list = ((body as { data?: unknown } | null | undefined)?.data as { universities?: unknown } | null | undefined)?.universities;
+  if (!Array.isArray(list)) return undefined;
+  const id = (v: unknown): string | undefined => (typeof v === "string" && /^[a-f0-9]{24}$/.test(v) ? v : undefined);
+  const out: ShortlistPick[] = [];
+  for (const u of list.slice(0, 40) as { id?: unknown; name?: unknown; city?: unknown; country?: unknown; courses?: unknown }[]) {
+    const universityId = id(u?.id), university = cleanLibraryText(u?.name, 120);
+    if (!universityId || !university || !Array.isArray(u.courses)) continue;
+    const city = cleanLibraryText(u.city, 60), country = cleanLibraryText(u.country, 60);
+    for (const c of u.courses.slice(0, 20) as { course_id?: unknown; course_name?: unknown }[]) {
+      const programmeId = id(c?.course_id), programme = cleanLibraryText(c?.course_name, 120);
+      if (!programmeId || !programme || out.some((r) => r.programmeId === programmeId)) continue;
+      out.push({ programme, university, programmeId, universityId, ...(city ? { city } : {}), ...(country ? { country } : {}) });
+    }
+  }
+  return out;
+}
+const PICK_STOP = new Set(("a an the of in at for from to on and with my this that it its please pls add put save include shortlist programme programmes program programs course courses degree degrees university universities uni univ college colleges institute school " +
+  "ko ka ki ke wala wali wale mein me se par pe aur ye yeh yah wo woh isko ise usko is us apni apna meri mera one first second third last same honours hons " +
+  "good nice great best better any some something koi ek accha achha acha अच्छा अच्छी कोई एक यह ये वह वो इसे उसे इसको उसको इस उस का की के को में से पर और वाला वाली मेरा मेरी अपना अपनी कोर्स यूनिवर्सिटी विश्वविद्यालय कॉलेज " +
+  "शॉर्टलिस्ट शार्टलिस्ट लिस्ट सूची जोड़ जोड़ो जोड़ना डाल डालो डालना रख रखो सेव शामिल ऐड एड कर करो करें करना दो दें दीजिए दीजिये लो कृपया मुझे").normalize("NFC").split(" "));
+const EXTRA_LEVELS: readonly (readonly [RegExp, StudyLevel])[] = [[wordRe("ms|ma|mres|mphil|msci"), "Master"], [wordRe("bs|ba"), "Bachelor"]];
+const pickText = (s: string): string => s.normalize("NFKD").replace(/[\u0300-\u036f]/gu, "").normalize("NFC").toLowerCase().replace(/&/gu, " and ").replace(/(?<=\p{L})\.(?=\s?\p{L})/gu, "").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+/** The level the words name, the subject words a degree name stands for ("mba": business) and the words left over: what a programme must hold to be the one meant. */
+function readPick(text: string): { level?: StudyLevel; implied: string[]; words: string[] } {
+  let rest = pickText(text);
+  const levels = new Set<StudyLevel>();
+  const implied: string[] = [];
+  for (const [re, level, field] of [...LEVEL_WORDS, ...EXTRA_LEVELS]) {
+    if (!re.test(rest)) continue;
+    levels.add(level);
+    if (field && field !== "engineering") implied.push(field.split(" ")[0]!);
+    rest = rest.replace(new RegExp(re.source, "giu"), " ");
+  }
+  return { ...(levels.size === 1 ? { level: [...levels][0]! } : {}), implied, words: [...new Set(rest.split(/\s+/u).filter((w) => w !== "" && !PICK_STOP.has(w)))] };
+}
+/** Does the text name a programme or a university at all? "add it to my shortlist" does not. */
+export const namesAPick = (text: string): boolean => { const p = readPick(text); return p.words.length > 0 || p.implied.length > 0; };
+/** Every name in `text` stands in `said` too (levels and joining words aside). */
+export function shortlistNamesIn(text: string, said: string): boolean {
+  const have = pickText(said).split(" ");
+  return readPick(text).words.every((w) => have.some((h) => sameWord(h, w)));
+}
+const initials = (name: string): string => pickText(name).split(" ").filter((w) => !/^(?:of|the|and|for|in|at)$/u.test(w)).map((w) => w[0] ?? "").join("");
+const sameWord = (a: string, b: string): boolean => a === b || a === `${b}s` || b === `${a}s` || (a.length >= 5 && b.length >= 5 && (a.startsWith(b) || b.startsWith(a)));
+/**
+ * The programmes of the site's reply that fit what the student named, at most three: every word they wrote stands in the row (or is its short name, "TU Munich", "UCL"),
+ * the level and the country agree. A row they named in full wins over the others. Nothing fits = empty; the caller says so and never shows a near miss as theirs.
+ */
+export function matchShortlist(text: string, rows: readonly ShortlistPick[]): ShortlistPick[] {
+  const said = readPick(text);
+  if (said.words.length === 0 && said.implied.length === 0) return [];
+  const plain = ` ${pickText(text)} `;
+  const places = countriesInLocalized(text);
+  const fits = rows.filter((r) => {
+    const own = readPick(r.programme);
+    if (said.level !== undefined && own.level !== undefined && said.level !== own.level) return false;
+    const country = r.country === undefined ? [] : countriesInLocalized(r.country);
+    if (places.length > 0 && country.length > 0 && !places.some((p) => country.includes(p))) return false;
+    const uni = ` ${pickText(r.university)} `;
+    // "University of York" is not "York University".
+    const of = / university of (\S+)/u.exec(plain)?.[1];
+    if (of !== undefined && of !== "the" && !uni.includes(` of ${of} `) && !uni.includes(` of the ${of} `)) return false;
+    const has = [...pickText(`${r.programme} ${r.university} ${r.city ?? ""} ${r.country ?? ""}`).split(" ")];
+    const short = [initials(r.university), initials(own.words.join(" ")), initials(r.programme)];
+    const holds = (w: string): boolean => has.some((h) => sameWord(h, w)) || (/^uof\p{L}/u.test(w) && uni.includes(` university of ${w.slice(3)}`)) || (w.length >= 2 && w.length <= 6 && short.some((s) => s.startsWith(w)))
+      || (countriesInLocalized(w).length > 0 && countriesInLocalized(w).every((c) => places.includes(c))) || (places.length > 0 && /^(?:united|states|kingdom|america|arab|emirates|new|zealand|south|korea)$/u.test(w));
+    return said.words.every(holds) && said.implied.every((w) => pickText(r.programme).split(" ").some((h) => sameWord(h, w)) || holds(w));
+  });
+  const full = fits.filter((r) => plain.includes(` ${pickText(r.university)} `) && readPick(r.programme).words.every((w) => said.words.some((x) => sameWord(x, w))));
+  return (full.length > 0 ? full : fits).slice(0, 3);
+}
+/** What an add ask names: the words between "add" and "to my shortlist", in any of the three languages. Undefined when the text is no such ask. */
+export function shortlistItem(text: string): string | undefined {
+  if (shortlistChangeAsk(text) !== "add") return undefined;
+  const list = String.raw`(?:(?:to|in|into|on)\s+)?(?:(?:my|the|meri|apni|मेरी|अपनी)\s+)?(?:vidysea\s+)?(?:shortlist|शॉर्टलिस्ट|शार्टलिस्ट|शॉर्ट\s+लिस्ट)(?:\s+(?:mein|me|mai|main|par|pe|में))?`;
+  const act = String.raw`(?:add|put|save|include|(?:daal|dal|jod|rakh)(?:o|na|ne|do|iye|iyega)?|(?:जोड़|डाल|ऐड|एड|शामिल|सेव)\S*)(?![\p{L}\p{M}])(?:\s+(?:karo|kar|kardo|karna|do|dijiye|kijiye|dena|कर\S*|दो|दें|दीजिए|दीजिये|लो))*`.normalize("NFC");
+  const t = text.slice(0, 500).normalize("NFC").replace(/\s+/gu, " ").trim().replace(/[?.!।]+$/u, "");
+  const rest = t.replace(new RegExp(`(?<![\\p{L}\\p{M}])${list}(?![\\p{L}\\p{M}])`, "iu"), " ").replace(new RegExp(`(?<![\\p{L}\\p{M}])${act}`, "iu"), " ")
+    .replace(/^\s*(?:(?:hi|hello|hey|ok|okay|please|pls|plz|kindly|can|could|will|would|you|कृपया)[,\s]+)*/iu, "").replace(/(?:[,\s]+(?:please|pls|plz|ko|को|for me))+\s*$/iu, "");
+  return rest.replace(/\s+/gu, " ").trim();
 }
 /** VY-G-097: the site answered and lists nothing (total 0, no rows), as opposed to a failed or malformed reply. */
 export function isEmptySiteSearch(body: unknown): boolean {

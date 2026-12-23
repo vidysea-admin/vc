@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer } from "@vc/providers";
 import { classifyIntent } from "../src/student/classify.js";
 import { runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { matchShortlist, namesAPick, shortlistChangeAsk, shortlistItem, shortlistNamesIn, shortlistRows } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 const VY = "vidysea-dev", PL = "pathlynks-preprod";
@@ -189,4 +190,48 @@ test("T-055.9 other people, recommendations and change requests do not read this
     assert.doesNotMatch(out.message,/Native College/,text);
     if (text.startsWith("Do not")) assert.doesNotMatch(out.message,/another student's/);
   }
+});
+
+// 23 Dec (row 11): the words of an add ask, in three languages, and the site rows that fit them.
+test("row 11: an add ask is read in English, Hinglish and Hindi, and what it names is found; a removal, a read and advice are no add", () => {
+  for (const [text, item] of [
+    ["add MSc Computer Science at University of Toronto to my shortlist", "MSc Computer Science at University of Toronto"],
+    ["Please include MBA at McGill in my shortlist.", "MBA at McGill"],
+    ["University of Toronto ka MSc Computer Science meri shortlist mein add karo", "University of Toronto ka MSc Computer Science"],
+    ["meri shortlist mein McGill ka MBA daal do", "McGill ka MBA"],
+    ["मेरी शॉर्टलिस्ट में टोरंटो का एमएससी जोड़ दो", "टोरंटो का एमएससी"],
+    ["McGill का MBA मेरी शॉर्टलिस्ट में डाल दो", "McGill का MBA"],
+  ] as const) {
+    assert.equal(shortlistChangeAsk(text), "add", text);
+    assert.equal(shortlistItem(text), item, text);
+  }
+  for (const text of ["show my shortlist", "मेरी शॉर्टलिस्ट दिखाओ", "remove McGill from my shortlist", "which university should I add to my shortlist?", "how many are on my shortlist"]) {
+    assert.notEqual(shortlistChangeAsk(text), "add", text);
+    assert.equal(shortlistItem(text), undefined, text);
+  }
+  for (const text of ["it", "this one", "the second one", "a good one", "isko", "इसे", "MSc"]) assert.equal(namesAPick(text), false, text);
+  for (const text of ["McGill", "MBA", "टोरंटो", "data science"]) assert.equal(namesAPick(text), true, text);
+  assert.ok(shortlistNamesIn("MSc Data Science Munich", "2. Data Science at Technical University of Munich"));
+  assert.ok(!shortlistNamesIn("MSc Data Science Stanford", "2. Data Science at Technical University of Munich"));
+});
+
+test("row 11: only rows of the site's search with both ids are offered, only those that fit what was named, three at most", () => {
+  const id = (n: number) => String(n).padStart(24, "b");
+  const uni = (n: number, name: string, country: string, ...courses: string[]) => ({ id: id(n), name, country, courses: courses.map((course_name, i) => ({ course_id: id(n * 10 + i), course_name })) });
+  const rows = shortlistRows({ data: { universities: [
+    uni(1, "University of Toronto", "Canada", "MSc Computer Science", "BSc Computer Science"), uni(2, "York University", "Canada", "MSc Computer Science"),
+    uni(3, "University of York", "United Kingdom", "MSc Computer Science"), uni(4, "Technical University of Munich", "Germany", "MSc Data Science"),
+    { ...uni(5, "No Id University", "Canada", "MSc Computer Science"), id: "7" }, { ...uni(6, "Bad Course", "Canada"), courses: [{ course_id: "x", course_name: "MSc Physics" }] }, null, "x",
+  ].filter((x) => x !== null && x !== "x") } })!;
+  assert.equal(rows.length, 5);
+  const found = (text: string) => matchShortlist(text, rows).map((r) => `${r.programme} / ${r.university}`);
+  assert.deepEqual(found("MSc Computer Science at University of Toronto"), ["MSc Computer Science / University of Toronto"]);
+  assert.deepEqual(found("MS in CS at UofT"), ["MSc Computer Science / University of Toronto"]);
+  assert.deepEqual(found("MSc Computer Science at University of York"), ["MSc Computer Science / University of York"]);
+  assert.deepEqual(found("data science at TUM"), ["MSc Data Science / Technical University of Munich"]);
+  assert.equal(found("MSc Computer Science").length, 3);
+  assert.deepEqual(found("MSc Computer Science in UK"), ["MSc Computer Science / University of York"]);
+  for (const text of ["PhD Computer Science at University of Toronto", "MSc Physics at University of Toronto", "MSc Computer Science at Stanford", "it", ""]) assert.deepEqual(found(text), [], text);
+  for (const bad of [undefined, null, {}, { data: {} }, { data: { universities: "x" } }]) assert.equal(shortlistRows(bad), undefined);
+  assert.deepEqual(shortlistRows({ data: { universities: [] } }), []);
 });
