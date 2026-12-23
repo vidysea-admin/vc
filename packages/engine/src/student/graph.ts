@@ -5757,6 +5757,33 @@ function searchCountriesOf(d: DecideOutput, t: MoveTurn): string[] {
   return [...new Set([...out, ...(own ? [own] : [])])].slice(0, 3);
 }
 
+/**
+ * 23 Dec (freeze row 16): what the talk on PathLynks was about, for the chat on Vidysea: the newest level, field and countries abroad the student named with a wish to
+ * study. Closed-list words only: the student's own sentence never crosses, and nothing said before a crisis or stress turn does.
+ */
+function talkTopic(turns: readonly SeenTurn[]): { label: string; path: string; talk: true } | undefined {
+  let level: string[] = [], field: string[] = [], countries: string[] = [], wish = false;
+  for (const { q, a } of turns) {
+    if (sourceTurnUnsafe(q) || /14416|Tele-MANAS/iu.test(a)) { level = []; field = []; countries = []; wish = false; continue; }
+    if (q === "" || SITE_NAMED_RE.test(q) || isSavedDataAsk(q) || guestOwnDataAsk(q) || publicSmallTalkReply(q) !== undefined) continue;
+    const words = talkWords(q), { named, out } = talkCountries(q);
+    const asked = COLLEGE_WISH_RE.test(q);
+    countries = countries.filter((c) => !out.includes(c));
+    // A country alone counts beside a study word, or as a short answer in a talk that has a wish already ("maybe in Germany").
+    if (INDIA_COLLEGE_RE.test(q)) countries = ["india"];
+    else if (named.length > 0 && (asked || words.length > 0 || STUDY_FACT_RE.test(q) || (wish && q.trim().split(/\s+/u).length <= 5))) { countries = named; wish = true; }
+    if (asked) wish = true;
+    const levels = words.filter((w) => LEVEL_ONLY_WORDS.has(w)), fields = words.filter((w) => !LEVEL_ONLY_WORDS.has(w));
+    if (levels.length > 0) level = levels;
+    if (fields.length > 0) field = fields;
+  }
+  if (!wish || (countries.length > 0 && countries.every((c) => c === "india"))) return undefined;
+  const search = buildSiteSearch({ context: [...level, ...field].join(" "), countries });
+  if (!search) return undefined;
+  const at = new URL(search.url);
+  return { label: search.label, path: at.pathname + at.search, talk: true };
+}
+
 /** A budget question about the amount the student gave ("for the full course or for one year?") is not the plain ask they already answered. */
 const BUDGET_DETAIL_RE = /\p{N}|\b(?:years?|yearly|annual|total|full|whole|each|per|tuition|living|saal|poor[aei]|pur[aei])\b|साल|पूरे|कुल/iu;
 /** Words of a wish for a college, a course or study somewhere. A subject or an interest alone is none. */
@@ -7385,9 +7412,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           } };
           const {message,livePortalResult,...journeyAction} = journeyReply(journey,input.memory?.facts ?? []);
           const selectedTool = journey.kind==="switch" ? "navigate_steps" as const : "pathlynks_year_plan" as const;
+          const topic = journey.kind==="switch" && journey.destination==="vy_dashboard" ? talkTopic(memoryTurns(input, 6)) : undefined;
           return { ...langState, result: {
             response:emptyResponse(input,"ok",message), selectedTool, claimSourceKinds:[], noToolReply:true, journeyAction,
-            ...(livePortalResult ? {livePortalResult}:{}),
+            ...(livePortalResult ? {livePortalResult}:{}), ...(topic ? {arrivalSearch:topic}:{}),
           } };
         }
         // C-S1: the same public sources apply, but a signed-in student can use Compare directly.
@@ -8914,7 +8942,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const { message, ui } = portalSwitch(onVidysea ? "pl_dashboard" : "vy_dashboard", lang);
     const names = (site: string) => t.typed.toLowerCase().includes(site.toLowerCase());
     const shown = names(here!) && !names(there!) ? `${words.here.replace("{site}", here!)}\n\n${message}` : message;
-    return { result: movedReply(input, shown, { selectedTool: "navigate_steps", journeyAction: { ui } }) };
+    const topic = onVidysea ? undefined : talkTopic(memoryTurns(input, 6));
+    return { result: movedReply(input, shown, { selectedTool: "navigate_steps", journeyAction: { ui }, ...(topic ? { arrivalSearch: topic } : {}) }) };
   }
   /** Save a university to the student's PathLynks list. Nothing is saved here: the card has a tick box and a button, and names only a university the student wrote or
    *  shortlisted on Vidysea. Without one it asks which, with the names of that shortlist. On Vidysea it is the switch to PathLynks, where the list is. */

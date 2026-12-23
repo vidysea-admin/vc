@@ -690,6 +690,28 @@ test("switch code: a new code with every card that leaves something, none with a
   } finally { w.cleanup(); }
 });
 
+test("switch code: a plain 'Switch to Vidysea' after a study talk carries its topic, offered there and never opened by itself", async () => {
+  const w = world(fakePairing({ toPl: {}, toVid: {} }), { memoryPolicyForTenant: enabledPolicy });
+  try {
+    const pt = await tokenFor(PL, PT), thread = await newThread(w, pt, PL);
+    const say = async (text: string, clientTurnId: string) => {
+      w.clock.ms += 1000; // history reads only turns completed before this one
+      const res = await call(w, "POST", turnsPath(PL, thread), { token: pt, body: { text, clientTurnId } });
+      await settle();
+      return res.json;
+    };
+    assert.equal((await say("Switch to Vidysea", "t-0")).switchCode, undefined, "nothing talked about yet, nothing goes along");
+    await say("documents for a master's in Germany?", "t-1");
+    const card = await say("Switch to Vidysea", "t-2");
+    assert.match(card.switchCode, /^[A-Za-z0-9_-]{32}$/);
+    const vt = await tokenFor(VID, VT);
+    const handed = (await call(w, "POST", armPath(VID), { token: vt, body: { code: card.switchCode } })).json;
+    assert.equal(handed.arrival?.talk, true);
+    assert.equal(handed.arrival?.label, "Master programmes in Germany");
+    assert.equal(new URL(handed.arrival.path, "https://x").searchParams.get("countries"), "Germany");
+  } finally { w.cleanup(); }
+});
+
 test("arm route: an armed note is gone after 60 minutes", async () => {
   const w = world(fakePairing());
   try {

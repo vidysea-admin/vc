@@ -443,6 +443,51 @@ test("switch site: a text that names only the site it is on is told so, and the 
   }
 });
 
+test("switch to Vidysea: the topic of the talk goes along, as closed-list words only", async () => {
+  const talked = (...turns: [string, string?][]) => ({ memory: { revision: "r", facts: [], messages: turns.flatMap(([q, a]) => [{ role: "user", text: q }, { role: "assistant", text: a ?? "Here is what I found." }]) } });
+  const go = async (memory: Record<string, unknown>, text = "take me to the site for studying abroad", tenant: string = pl) => await student(text, deciding(switching()), memory, tenant);
+  for (const [memory, label, countries] of [
+    // Two countries side by side, the field said a turn earlier or later.
+    [talked(["Should I choose Canada or Ireland for a masters in data science?"], ["which one is cheaper?"]), "Master data science programmes in Canada and Ireland", "Canada|Ireland"],
+    // One country only, its field in another turn, a small-talk turn between.
+    [talked(["I want to do a bachelors in computer science"], ["maybe in Germany"], ["thank you"]), "Bachelor computer science programmes in Germany", "Germany"],
+    // The newest field and country win.
+    [talked(["show me bachelors in law in Canada"], ["no, I want a masters in data science in Ireland"]), "Master data science programmes in Ireland", "Ireland"],
+    [talked(["documents for a master's in Germany?"]), "Master programmes in Germany", "Germany"],
+  ] as const) {
+    for (const text of ["take me to the site for studying abroad", "Switch to Vidysea"]) {
+      const out = await go(memory, text);
+      assert.equal(goesTo(out.response.ui), "vy_dashboard", text);
+      assert.equal(out.arrivalSearch?.talk, true, `${text}: ${label}`);
+      assert.equal(out.arrivalSearch?.label, label, text);
+      const path = out.arrivalSearch?.path ?? "";
+      assert.match(path, SITE_SEARCH_PATH_RE);
+      assert.equal(new URLSearchParams(path.split("?")[1]).get("countries"), countries, text);
+      assert.equal(new URLSearchParams(path.split("?")[1]).get("q"), label, "the student's own sentence never crosses");
+    }
+  }
+});
+
+test("switch to Vidysea: nothing goes along without a study topic, after a crisis, for India, or from Vidysea", async () => {
+  const talked = (...turns: string[]) => ({ memory: { revision: "r", facts: [], messages: turns.flatMap((q) => [{ role: "user", text: q }, { role: "assistant", text: "Here is what I found." }]) } });
+  for (const memory of [
+    talked(), talked("hi", "show my report"), talked("I like physics"), talked("my father works in Canada"),
+    talked("bachelors in engineering colleges in India"),
+    talked("I want a masters in data science in Canada", "I want to kill myself"),
+  ]) for (const text of ["take me to the site for studying abroad", "Switch to Vidysea"]) {
+    const out = await student(text, deciding(switching()), memory, pl);
+    assert.equal(out.arrivalSearch, undefined, JSON.stringify(memory));
+  }
+  for (const text of ["take me to where my career plan is", "Switch to PathLynks"]) {
+    const back = await student(text, deciding(switching()), talked("I want a masters in data science in Canada"), vy);
+    assert.equal(goesTo(back.response.ui), "pl_dashboard");
+    assert.equal(back.arrivalSearch, undefined, "only PathLynks leaves a note");
+  }
+  const list = await student("Open my shortlist on Vidysea", deciding(switching()), talked("I want a masters in data science in Canada"), pl);
+  assert.equal(goesTo(list.response.ui), "vy_shortlist");
+  assert.equal(list.arrivalSearch, undefined, "the student asked for one page there");
+});
+
 test("switch site: an unverified session and a stressed student get no card", async () => {
   const blocked = await student("take me back to my career plan site", { ...deciding(switching()), blockPortalJourney: true }, {}, vy);
   assert.equal(blocked.response.ui, undefined);
