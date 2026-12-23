@@ -4539,6 +4539,9 @@ function talkAfter(talk: StudyTalk | undefined, q: string, raw = q): StudyTalk |
     // One fact asked about another country is a comparison with the one the student settled on, not a change of mind.
     countries = [talk.countries[0]!, named[0]!];
     focus = named[0];
+  } else if (named.length === 1 && out.length === 0 && talk.countries.length === 1 && !talk.countries.includes(named[0]!) && own.length === 0 && !TALK_ASKS_RE.test(text) && !COLLEGE_WISH_RE.test(text) && !settlesOn(raw, named[0]!) && (TALK_ALSO_RE.test(text) || /(?<![\p{L}\p{M}])(?:is|hai|है)(?![\p{L}\p{M}])/iu.test(text))) {
+    // Liking another country too opens the choice again; a remark about it leaves the student where they were.
+    countries = TALK_ALSO_RE.test(text) ? [talk.countries[0]!, named[0]!] : talk.countries;
   } else if (named.length === 1 && !talk.countries.includes(named[0]!)) {
     if (own.length === 0 && !STUDY_FACT_RE.test(text) && !COLLEGE_WISH_RE.test(text) && text.trim().split(/\s+/u).length > 6) return undefined;
     countries = named;
@@ -5289,15 +5292,17 @@ const TAKEN_OUT = String.raw`(?:removed|deleted|erased|cleared|forgotten|dropped
 /** "it" alone; "I've removed that sentence" is about the student's text. */
 const IT_ALONE = String.raw`(?:it|that|this)(?=\s*(?:[.,!;:—–-]|$)|\s+(?:for\s+you|now|too|as\s+well|from\s+(?:your|my))\b)`;
 const REMOVED_NOW_RES = [
-  new RegExp(String.raw`\b(?:i|we)(?:['’]ve|\s+have)?\s+(?:just\s+|now\s+|also\s+)*(?:${TAKEN_OUT}|forgot)\s+(?:${IT_ALONE}|(?:all\s+)?your\s+(?:[\w-]+\s+){0,2}${RECORD_NOUN}\b|[^.!?]{0,80}?\bfrom\s+(?:your\s+(?:[\w-]+\s+){0,2}${RECORD_PLACE}|(?:my\s+)?memory)\b)`, "iu"),
+  new RegExp(String.raw`\b(?:i|we)(?:['’]ve|\s+have)?\s+(?:just\s+|now\s+|also\s+)*(?:${TAKEN_OUT})\s+(?:${IT_ALONE}|(?:all\s+)?your\s+(?:[\w-]+\s+){0,2}${RECORD_NOUN}\b|[^.!?]{0,80}?\bfrom\s+(?:your\s+(?:[\w-]+\s+){0,2}${RECORD_PLACE}|(?:my\s+)?memory)\b)`, "iu"),
   new RegExp(String.raw`\byour\s+(?:[\w-]+\s+){0,2}${RECORD_NOUN}\s+(?:(?:has|have)\s+(?:now\s+|just\s+)*been|(?:is|are)\s+now)\s+${TAKEN_OUT}\b|\b(?:has|have)\s+(?:now\s+|just\s+)*been\s+${TAKEN_OUT}\s+from\s+(?:your\s+(?:[\w-]+\s+){0,2}${RECORD_PLACE}|(?:my\s+)?memory)\b`, "iu"),
   new RegExp(String.raw`^\s*(?:(?:done|got\s+it|ok(?:ay)?|sure)[\s,.!—–-]*)?(?:removed|deleted|forgotten|erased)(?:[\s.!]*$|\s+${IT_ALONE}|\s+[^.!?]{0,60}?\bfrom\s+your\s+(?:[\w-]+\s+){0,2}${RECORD_PLACE}\b)`, "iu"),
-  new RegExp(String.raw`\bmaine\s+[^.!?]{0,80}?\b(?:hata|delete\s+kar|remove\s+kar|mita)\s+(?:diya|di|diye)\b${NOT_ADVICE}|\baap(?:ka|ki|ke)\s+(?:[\w-]+\s+){0,2}${RECORD_NOUN_HI}\s+(?:se\s+)?(?:[\w-]+\s+){0,3}?(?:hata|delete\s+kar|remove\s+kar|mita)\s+(?:diya|di|diye)\b${NOT_ADVICE}|\bbhool\s+ga(?:ya|yi)\b`, "iu"),
+  new RegExp(String.raw`\bmaine\s+[^.!?]{0,80}?\b(?:hata|delete\s+kar|remove\s+kar|mita)\s+(?:diya|di|diye)\b${NOT_ADVICE}|\baap(?:ka|ki|ke)\s+(?:[\w-]+\s+){0,2}${RECORD_NOUN_HI}\s+(?:se\s+)?(?:[\w-]+\s+){0,3}?(?:hata|delete\s+kar|remove\s+kar|mita)\s+(?:diya|di|diye)\b${NOT_ADVICE}|\b(?:ise|use|isse|usse|yeh?|woh?|aapki\s+baat)\s+(?:main\s+)?bhool\s+ga(?:ya|yi)\b`, "iu"),
   new RegExp(String.raw`मैंने\s+[^.!?।]{0,80}?(?:हटा|मिटा|डिलीट\s+कर)\s*(?:दिया|दी|दिए)${NOT_ADVICE_DEV}|आप(?:का|की|के)\s+(?:[\p{L}\p{M}]+\s+){0,2}${RECORD_NOUN_DEV}\s+(?:से\s+)?(?:[\p{L}\p{M}]+\s+){0,3}?(?:हटा|मिटा|डिलीट\s+कर)\s*(?:दिया|दी|दिए)${NOT_ADVICE_DEV}|भूल\s+ग(?:या|ई|यी)(?![\p{L}\p{M}])`, "u"),
 ];
+/** A line taken out of the student's own text is the counsellor's feedback, not a claim about what is remembered. */
+const OWN_TEXT_RE = /\b(?:sops?|drafts?|essays?|cv|resume|letter|sheet|paragraph|sentence|statement)\b|ड्राफ्ट|निबंध|एसओपी|पंक्ति|वाक्य/iu;
 const isRemovedNow = (part: string): boolean => {
   const t = part.normalize("NFKC");
-  return REMOVED_NOW_RES.some((re) => re.test(t)) && !/\baapne\b|\byou(?:['’]ve|\s+have|\s+had)?\s|आपने/iu.test(t) && !BY_OTHER_RE.test(t) && !NOT_OURS_RE.test(t);
+  return !OWN_TEXT_RE.test(t) && REMOVED_NOW_RES.some((re) => re.test(t)) && !/\baapne\b|\byou(?:['’]ve|\s+have|\s+had)?\s|आपने/iu.test(t) && !BY_OTHER_RE.test(t) && !NOT_OURS_RE.test(t);
 };
 /** The student did it, or it was done before: "Aapne Canada pehle hi save kar liya hai", "you have added chess yourself", "I had already saved it". */
 const BY_STUDENT_RE = /\baapne\b|\byou(?:['’]ve|\s+have|\s+had)?\s+(?:already\s+|just\s+|now\s+|also\s+)*(?:saved?|added|updated|changed|set|noted|recorded)\b|\b(?:already|earlier)\b[^.!?]*\bsave|आपने/iu;

@@ -458,6 +458,16 @@ const NOT_A_NAME_LEAD = /(?<![\p{L}\p{M}\p{N}])(?:i\s+am|i['’]m|this\s+is)(?=\
 const MONEY_RANGE = /(?<!\d)(\d{2,8}000)\s*(?:-|–|to|se)\s*(\d{2,8}000)(?!\d)/giu;
 /** BCA is a degree and BCD a circuit; "BC-A" and "BCA category" are a caste group. The shared rule for remembered details stays strict. */
 const NOT_A_CASTE_GROUP = /\bbc[a-e]\b(?!\s+(?:category|quota|caste|community|reservation|reserved)\b)/giu;
+/** A street address said as one's own. */
+const DRAFT_ADDRESS = /\b(?:my|our|mera|mere|hamara)\s+(?:(?:home|full|postal|current|ghar\s+ka)\s+)?(?:address|pata)\b|\bi\s+(?:stay|live|reside)\s+at\b|(?:मेरा|हमारा|घर\s+का)\s+पता(?![\p{L}\p{M}])/iu;
+const ILLNESS = String.raw`(?:cancer|tb|tuberculosis|hiv|aids|diabetes|sugar\s+ki\s+bimari|epilepsy|mirgi|asthma|depression|anxiety|bipolar|schizophrenia|adhd|autism|ptsd|ocd|thalass?emia|dengue|bimari|कैंसर|टीबी|मिर्गी|डायबिटीज|मधुमेह|अस्थमा|दमा|डिप्रेशन|अवसाद|बीमारी)`;
+/** 23 Dec (review): the student's own health or a harm done to them, said without "I have". "A cancer detection app" and "volunteer at an HIV clinic" are work, and stay. */
+const DRAFT_OWN_HEALTH = [
+  new RegExp(String.raw`^\s*${ILLNESS}(?:\s+(?:patient|survivor|positive))?[\s.!।]*$`, "iu"),
+  new RegExp(String.raw`(?<![\p{L}\p{M}])(?:mujhe|mujhko|muje|mereko|मुझे|मुझको)\s+(?:[\p{L}\p{M}]+\s+){0,3}?${ILLNESS}\s+(?:hai|tha|thi|hua|hui|ho\s+ga(?:ya|yi)|है|था|थी|हुआ|हुई|हो\s+ग(?:या|ई|यी))(?![\p{L}\p{M}])`, "iu"),
+  /\bi(?:['’]m|['’]ve\s+been|\s+(?:am|was|got|have\s+been|had\s+been))\s+(?:\w+\s+){0,2}?(?:hospitali[sz]ed|pregnant|abused|molested|raped|hiv[\s-]+positive|on\s+(?:medication|antidepressants))\b/iu,
+  /\bi(?:['’]m)?\s+(?:\w+\s+){0,2}?(?:take|taking|took)\s+(?:\w+\s+){0,2}?(?:anti-?depressants?|insulin|sleeping\s+pills|medication|medicines?)\b(?!\s+(?:courses?|class(?:es)?|as\s+(?:a|my)\s+(?:major|subject|career)))/iu,
+];
 /**
  * Why a value may not stand on the sheet: "personal" (name, contact, address, age, date of birth, id number) or "private" (health, faith, caste, family, income).
  * `ownNames` = the student's name in the profile, which is refused however it is written, except in the name of a university ("Jain University").
@@ -466,7 +476,8 @@ export function draftValueProblem(key: DraftKey, value: string, ownNames: readon
   const v = value.normalize("NFKC").replace(/\s+/gu, " ").trim();
   const read = (key === "budget" ? v.replace(MONEY_RANGE, (m, low: string, high: string) => Number(low) < Number(high) ? "an amount" : m) : v).replace(NOT_A_NAME_LEAD, "so");
   const seen = redactPii(read, { knownNames: key === "university" ? [] : ownNames }).counts;
-  if (seen.email + seen.phone + seen.name > 0 || CONTACT_VALUE.test(v) || AGE_VALUE.test(v) || DRAFT_BIRTH.test(v) || DRAFT_ID_NUMBER.test(v)) return "personal";
+  if (seen.email + seen.phone + seen.name > 0 || CONTACT_VALUE.test(v) || AGE_VALUE.test(v) || DRAFT_BIRTH.test(v) || DRAFT_ID_NUMBER.test(v) || DRAFT_ADDRESS.test(v)) return "personal";
+  if (DRAFT_OWN_HEALTH.some((re) => re.test(v))) return "private";
   const topic = ["course", "projects", "activities", "work_experience", "career_goal"].includes(key);
   return privateIn(v.replace(NOT_A_CASTE_GROUP, "degree"), { topic, aim: key === "career_goal", limit: false, money: key === "budget" }) ? "private" : undefined;
 }

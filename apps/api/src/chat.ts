@@ -1203,7 +1203,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   // Row 23: the student's own application draft. It is kept only while saved memory is on, exactly as the saved details are.
   const draftsKept = async (who: Who): Promise<boolean> => { const p = await memoryPolicy(who.ctx.tenantId); return p.longTermEnabled && p.maxFacts > 0; };
   /** What a new sheet begins with: only details this student confirmed. */
-  const draftStart = async (who: Who): Promise<DraftLine[]> => draftFromFacts((await activePreferences(who.db, who.ctx.studentId, 20, who.now.getTime())).filter((f) => f.status === "confirmed"));
+  const draftStart = async (who: Who): Promise<DraftLine[]> => draftFromFacts((await activePreferences(who.db, who.ctx.studentId, 20, who.now.getTime())).filter((f) => f.status === "confirmed")).filter(calmLine);
   /** In the order of the sheet, each with where it came from: a value that was there already keeps its origin, anything new is `from`. */
   const draftLines = (lines: readonly { key: DraftLine["key"]; value: string }[], had: readonly DraftLine[], from: DraftLine["from"]): DraftLine[] =>
     DRAFT_KEYS.flatMap((key) => lines.filter((l) => l.key === key).map(({ value }) => ({ key, value, from: had.find((h) => h.key === key && h.value === value)?.from ?? from })));
@@ -2745,10 +2745,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         const asked = DraftSaveRequestSchema.safeParse(body.value);
         if (!asked.success) return fail(400, "invalid_request");
         // Words of distress come before everything else, as in a chat turn: nothing is stored and the student gets the fixed help message in the language of those words.
-        const distress = asked.data.lines.filter((l) => !calmLine(l));
+        const alone = asked.data.lines.filter((l) => !calmLine(l));
+        // "I want to end" on one line and "my life" on the next are one sentence.
+        const across = asked.data.lines.filter((l, i, all) => [all[i - 1], all[i + 1]].some((next, j) => next !== undefined && !calmLine({ value: j === 0 ? `${next.value} ${l.value}` : `${l.value} ${next.value}` })));
+        const distress = alone.length > 0 ? alone : across.length > 0 || calmLine({ value: asked.data.lines.map((l) => l.value).join(" ") }) ? across : asked.data.lines;
         if (distress.length > 0) {
           logEvent("chat_draft_helpline");
-          return respond(400, DraftRefusalSchema.parse({ error: "helpline", keys: distress.map((l) => l.key), message: crisisMessageFor(typedLang(distress[0]!.value), "student") }));
+          return respond(400, DraftRefusalSchema.parse({ error: "helpline", keys: distress.map((l) => l.key), message: crisisMessageFor(typedLang(distress.map((l) => l.value).join(" ")), "student") }));
         }
         // The sheet was filled by the student who was signed in before on the same page.
         if (asked.data.owner !== undefined && asked.data.owner !== draftOwner(ctx)) return respond(409, DraftRefusalSchema.parse({ error: "another_student" }));

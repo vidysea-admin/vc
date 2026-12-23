@@ -88,7 +88,7 @@ test("23 Dec: on PathLynks the same ask offers the way to Vidysea, signed in as 
 });
 
 test("23 Dec (review): a wish or an order to upload one's own paper is the same ask", () => {
-  for (const q of ["Upload a document", "I want to upload a document", "upload my document", "please upload my resume", "can you upload my transcript", "mujhe document upload karna hai", "डॉक्यूमेंट अपलोड करना है", "मुझे अपनी मार्कशीट अपलोड करनी है"]) {
+  for (const q of ["Upload a document", "I would like to upload my resume", "I have to upload my transcript", "I want to upload a document", "upload my document", "please upload my resume", "can you upload my transcript", "mujhe document upload karna hai", "डॉक्यूमेंट अपलोड करना है", "मुझे अपनी मार्कशीट अपलोड करनी है"]) {
     assert.equal(isUploadAsk(q), true, q);
     assert.equal(pageToOpen(q, "vidysea-dev")?.id, "documents", q);
   }

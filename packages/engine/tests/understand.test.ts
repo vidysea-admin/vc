@@ -1298,6 +1298,9 @@ test("carry (review 2): a remark on one country, or liking it too, leaves both o
     assert.match(carriedAfter(PAIR, q), /comparing Canada and Ireland for masters data science, budget 30 lakh\)$/, q);
   for (const q of ["Canada bahut mehenga hai", "Canada mehenga hai"]) assert.match(carriedAfter(PAIR, q), /studying in Ireland, budget 30 lakh\)$/, q);
   assert.match(carriedAfter(PAIR, "I like Ireland more", "what are the fees in Canada?"), /comparing Ireland and Canada for masters data science/);
+  for (const q of ["I like Canada too", "Canada bhi accha hai"]) assert.match(carriedAfter(PAIR, "I like Ireland more", q), /comparing Ireland and Canada/, q);
+  assert.match(carriedAfter(PAIR, "I like Ireland more", "Canada is risky"), /studying in Ireland/);
+  assert.match(carriedAfter(PAIR, "I like Ireland more", "Canada"), /studying in Canada/);
   assert.match(carriedAfter(PAIR, "I like Ireland more", "actually I prefer Canada"), /studying in Canada/);
 });
 

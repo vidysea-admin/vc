@@ -492,6 +492,10 @@ test("application draft: 'I am ...' about the student is no name; a stated name 
     assert.equal(draftValueProblem("my_points", value), undefined, "the name is not known here: " + value);
     assert.equal(draftValueProblem("my_points", value, ["Tejomaya Example"]), "personal", value);
   }
+  for (const v of ["mujhe cancer hai", "मुझे कैंसर है", "mujhe bachpan se asthma hai", "I was hospitalised for TB", "I am pregnant", "epilepsy", "I take antidepressants", "HIV positive", "I was abused at home"])
+    for (const key of ["activities", "my_points", "projects"] as const) assert.equal(draftValueProblem(key, v), "private", key + ": " + v);
+  for (const v of ["my address is 12 MG Road Pune 411001", "I stay at 221B Baker Street", "मेरा पता एमजी रोड"]) assert.equal(draftValueProblem("activities", v), "personal", v);
+  for (const v of ["Built a cancer detection app", "Volunteer at an HIV awareness camp", "Research on diabetes in rural India", "mujhe cancer research pasand hai", "I took medicine as a major", "Built an address book app"]) assert.equal(draftValueProblem("projects", v), undefined, v);
   assert.equal(draftValueProblem("university", "Jain University", ["Test Jain"]), undefined, "a university may carry the same word as a surname");
 });
 

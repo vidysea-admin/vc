@@ -192,6 +192,6 @@ test("23 Dec (review): the chat never says it removed a remembered detail, and n
     assert.doesNotMatch(out, /I've removed|have deleted|forgotten|been deleted|hata diya|हटा दिया/, reply);
   }
   assert.match(withoutUnbackedSaveClaims("I have deleted your budget. Public universities in Germany charge little.", "delete my budget"), /What I remember[\s\S]*Public universities in Germany charge little\.$/);
-  for (const reply of ["You removed chess yourself.", "I've removed that sentence because it repeats the first one.", "Germany removed tuition fees in 2014.", "The university has deleted the course from its list.", "You can remove a detail under \"What I remember\".", "If a course is removed from your shortlist, you can add it again.", "Agar aap form bhool gaye hain to dobara bhariye."])
+  for (const reply of ["You removed chess yourself.", "I removed it from your essay.", "Your budget has been removed from the draft sheet.", "Maine aapke SOP se ek line hata di hai.", "मैंने आपके ड्राफ्ट से एक पंक्ति हटा दी है।", "Main bhool gaya.", "I've removed that sentence because it repeats the first one.", "Germany removed tuition fees in 2014.", "The university has deleted the course from its list.", "You can remove a detail under \"What I remember\".", "If a course is removed from your shortlist, you can add it again.", "Agar aap form bhool gaye hain to dobara bhariye."])
     assert.equal(withoutUnbackedSaveClaims(reply, "what happened?"), reply, reply);
 });

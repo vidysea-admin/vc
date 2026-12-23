@@ -2464,6 +2464,10 @@ test("application draft: words of distress typed on the sheet are never stored; 
     assert.equal(both.json.error, "helpline"); assert.doesNotMatch(both.body, /98765/);
     // An existing draft keeps the version it had.
     const d = (await save([{ key: "course", value: "Law" }])).json.draft;
+    for (const [one, two] of [["I want to end", "my life"], ["I will kill", "myself"]] as const) {
+      const split = await save([{ key: "projects", value: one }, { key: "why_course", value: two }]);
+      assert.deepEqual([split.status, split.json], [400, { error: "helpline", keys: ["projects", "why_course"], message: CRISIS_MESSAGES.en.student }], one);
+    }
     assert.equal((await save([{ key: "course", value: "Law" }, { key: "why_course", value: "I want to end my life" }], { draftId: d.draftId, revision: 1 })).json.error, "helpline");
     assert.equal((await call(w, "GET", draftsPath("stu-1"), { token })).json.drafts[0].revision, 1);
     assert.equal((await save([{ key: "course", value: "Law" }, { key: "why_course", value: "I want to defend people who have no voice" }], { draftId: d.draftId, revision: 1 })).status, 200);
