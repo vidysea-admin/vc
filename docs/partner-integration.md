@@ -323,7 +323,8 @@ Only a hash is stored, so a lost key cannot be shown again: rotate it. A rotate 
 | Route | Limit (per minute) | Over the limit |
 |---|---|---|
 | Public turn (page key) | 10 per partner and client | `429` with `Retry-After` seconds |
-| Student routes (server key) | 30 per partner's student | `429` with `Retry-After` seconds |
+| Student routes (server key): messages, a new chat, opening a chat, a memory decision | 30 per partner's student | `429` with `Retry-After` seconds |
+| Student routes (server key): reading the chat list and the saved details | 30 per partner's student, counted apart from the row above | `429` with `Retry-After` seconds |
 
 ### Anonymous voice caps
 
