@@ -1,7 +1,7 @@
 'use strict';
 // A reference host-side proxy for the Virtual Counsellor signed-in chat routes: copy this one file into the host site's own server code (it is not packaged or served by VC).
 //
-// The widget's signed-in mode (data-vc-manual + VCWidget.init({ authenticated: true, basePath })) calls SEVEN routes on the HOST's own origin (an eighth, POST /arrival/arm, is called by the widget on a test site's switch), with the host's session cookie.
+// The widget's signed-in mode (data-vc-manual + VCWidget.init({ authenticated: true, basePath })) calls TWELVE routes on the HOST's own origin (a thirteenth, POST /arrival/arm, is called by the widget on a test site's switch), with the host's session cookie.
 // This handler answers them: it takes the student from the HOST's own session (never from anything the browser sends), builds the upstream request from nothing,
 // attaches the partner SERVER key, and forwards to the VC API under /v1/students/{id}/chat/... . The server key lives only here, on the host's server.
 //
@@ -21,6 +21,12 @@ const ROUTES = Object.freeze([
   Object.freeze({ id: 'R7', method: 'POST', path: '/voice/session' }),
   // Side-by-side: the student pressed the switch to the other site; the note left for them may then open by itself. The body is always {}.
   Object.freeze({ id: 'R8', method: 'POST', path: '/arrival/arm' }),
+  // The student's own application draft: list, save, read one, bring an earlier version back, delete.
+  Object.freeze({ id: 'R9', method: 'GET', path: '/drafts' }),
+  Object.freeze({ id: 'R10', method: 'POST', path: '/drafts' }),
+  Object.freeze({ id: 'R11', method: 'GET', path: '/drafts/{did}' }),
+  Object.freeze({ id: 'R12', method: 'POST', path: '/drafts/{did}/restore' }),
+  Object.freeze({ id: 'R13', method: 'POST', path: '/drafts/{did}/delete' }),
 ]);
 
 const DEFAULT_TIMEOUT_MS = Object.freeze({ session: 5000, turn: 110000, other: 15000 });
@@ -39,6 +45,11 @@ const MATCHERS = [
   { route: ROUTES[5], re: new RegExp('^/profile/facts/(' + ID + ')/decision$') },
   { route: ROUTES[6], re: /^\/voice\/session$/ },
   { route: ROUTES[7], re: /^\/arrival\/arm$/ },
+  { route: ROUTES[8], re: /^\/drafts$/ },
+  { route: ROUTES[9], re: /^\/drafts$/ },
+  { route: ROUTES[10], re: new RegExp('^/drafts/(' + ID + ')$') },
+  { route: ROUTES[11], re: new RegExp('^/drafts/(' + ID + ')/restore$') },
+  { route: ROUTES[12], re: new RegExp('^/drafts/(' + ID + ')/delete$') },
 ];
 
 const STUDENT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -160,11 +171,47 @@ function pageFits(page) {
   }
 }
 
+/** Rows of exactly the named short texts, cut down to them; null when one row does not fit. The API checks the names and the limits of each line. */
+function textRows(v, names, max) {
+  if (!Array.isArray(v) || v.length > max) return null;
+  const out = [];
+  for (let i = 0; i < v.length; i++) {
+    const row = {};
+    for (let j = 0; j < names.length; j++) {
+      if (!isObject(v[i]) || !has(v[i], names[j]) || !str(v[i][names[j]], 1, 2000)) return null;
+      row[names[j]] = v[i][names[j]];
+    }
+    out.push(row);
+  }
+  return out;
+}
+function count(v, min) {
+  return Number.isInteger(v) && v >= min && v <= 1000000;
+}
+
 /** The upstream body for each POST route, cut down to the allow-listed fields; null when the browser's body is invalid. */
 function buildBody(route, raw) {
-  const o = parseObject(raw, route.id === 'R2' || route.id === 'R8');
+  const empty = route.id === 'R2' || route.id === 'R8' || route.id === 'R13';
+  const o = parseObject(raw, empty);
   if (o === null) return null;
-  if (route.id === 'R2' || route.id === 'R8') return {};
+  if (empty) return {};
+  if (route.id === 'R10') {
+    const lines = has(o, 'lines') ? textRows(o.lines, ['key', 'value'], 40) : null;
+    const documents = has(o, 'documents') ? textRows(o.documents, ['name', 'status'], 40) : null;
+    if (lines === null || documents === null || !has(o, 'revision') || !count(o.revision, 0)) return null;
+    const b = { revision: o.revision, lines: lines, documents: documents };
+    if (has(o, 'draftId')) {
+      if (typeof o.draftId !== 'string' || !THREAD_ID_RE.test(o.draftId)) return null;
+      b.draftId = o.draftId;
+    }
+    // The mark of the student the sheet was opened for, as GET /drafts gave it. The API refuses a sheet that carries another student's mark.
+    if (has(o, 'owner')) {
+      if (typeof o.owner !== 'string' || !/^[a-f0-9]{32}$/.test(o.owner)) return null;
+      b.owner = o.owner;
+    }
+    return b;
+  }
+  if (route.id === 'R12') return has(o, 'revision') && count(o.revision, 1) && has(o, 'version') && count(o.version, 1) ? { revision: o.revision, version: o.version } : null;
   if (route.id === 'R4') {
     if (!has(o, 'text') || !str(o.text, 1, 4000)) return null;
     const b = { text: o.text };
@@ -371,6 +418,10 @@ function createVcHostProxy(opts) {
     else if (route.id === 'R5') target = base + '/profile' + (query === null ? '' : '?' + query);
     else if (route.id === 'R6') target = base + '/profile/facts/' + params[1] + '/decision';
     else if (route.id === 'R8') target = base + '/arrival/arm';
+    else if (route.id === 'R9' || route.id === 'R10') target = base + '/drafts';
+    else if (route.id === 'R11') target = base + '/drafts/' + params[1];
+    else if (route.id === 'R12') target = base + '/drafts/' + params[1] + '/restore';
+    else if (route.id === 'R13') target = base + '/drafts/' + params[1] + '/delete';
     else target = base + '/threads/' + requestedThread + '/voice/sessions';
     if (isPost && route.id !== 'R7') sendBody = JSON.stringify(upstreamBody);
 

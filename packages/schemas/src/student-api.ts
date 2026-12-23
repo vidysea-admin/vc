@@ -10,6 +10,7 @@
  * Tenant and student identity come from the JWT, never from a body, so every request schema is strict.
  */
 import { z } from "zod";
+import { redactPii } from "./redact.js";
 import { BasicUiSurfaceSchema, Txt, UiSurfaceSchema } from "./ui-catalog.js";
 
 // ---------------------------------------------------------------------------
@@ -368,6 +369,171 @@ export const FactDecisionRequestSchema = z
   .refine((d) => (d.action !== "reject" && d.candidateId === undefined) || (d.candidateId !== undefined && d.expectedVersion !== undefined && d.value !== undefined), { message: "candidate decision needs candidate, version and displayed value" });
 
 // ---------------------------------------------------------------------------
+// The student's own application draft (row 23, 23 Dec 2026)
+// ---------------------------------------------------------------------------
+
+/**
+ * A sheet of the student's own facts and own words, never a written essay and never the university's form. The list of lines is closed and has no place
+ * for a name, a contact, a date of birth, an id number or a health detail: the student gives those on the university's own form.
+ */
+export const DRAFT_KEYS = [
+  "course", "university", "country", "intake", "level",
+  "qualification", "score", "english_test", "other_test",
+  "projects", "activities", "work_experience", "career_goal",
+  "why_course", "why_university", "my_points",
+  "budget",
+] as const;
+export type DraftKey = (typeof DRAFT_KEYS)[number];
+/** The lines nearly every application needs; only these are counted ("7 of 12 are filled"). The others are shown as optional. */
+export const DRAFT_CORE_KEYS = ["course", "university", "country", "intake", "qualification", "score", "english_test", "projects", "career_goal", "why_course", "why_university", "my_points"] as const satisfies readonly DraftKey[];
+/** Lines that hold more than one thing: something added in chat goes beside what is there, in the other lines it takes its place. */
+export const DRAFT_LIST_KEYS = ["projects", "activities", "work_experience", "my_points"] as const satisfies readonly DraftKey[];
+export const DRAFT_DOCUMENTS = ["passport", "class_10_marksheet", "class_12_marksheet", "transcript", "degree_certificate", "test_scores", "statement_of_purpose", "recommendation_letters", "resume"] as const;
+export type DraftDocumentName = (typeof DRAFT_DOCUMENTS)[number];
+/** Where a value came from: a detail the student confirmed before, the student's words in a chat, or typed on the sheet. */
+export const DRAFT_ORIGINS = ["saved", "chat", "typed"] as const;
+export type DraftOrigin = (typeof DRAFT_ORIGINS)[number];
+export const DRAFT_LIMITS: Readonly<Record<DraftKey, number>> = Object.freeze({
+  ...(Object.fromEntries(DRAFT_KEYS.map((k) => [k, 300])) as Record<DraftKey, number>),
+  projects: 600, activities: 600, work_experience: 600, why_course: 600, why_university: 600, my_points: 2000,
+});
+export const DRAFTS_MAX = 5;
+export const DRAFT_VERSIONS_MAX = 10;
+
+/** Plain text of the student, line breaks allowed, no other control or hidden character. */
+const DraftText = z.string().min(1).max(2000).refine((v) => Txt(2000).safeParse(v.replace(/\r?\n/g, " ")).success, "plain text only");
+const draftRows = <R extends z.ZodTypeAny>(row: R, max: number, id: (r: z.infer<R>) => string) =>
+  z.array(row).max(max).refine((rows) => new Set(rows.map(id)).size === rows.length, "one row each");
+const withinLimit = (l: { key: DraftKey; value: string }): boolean => l.value.length <= DRAFT_LIMITS[l.key];
+export const DraftLineSchema = z.object({ key: z.enum(DRAFT_KEYS), value: DraftText, from: z.enum(DRAFT_ORIGINS) }).strict().refine(withinLimit, { message: "line too long", path: ["value"] });
+export type DraftLine = z.infer<typeof DraftLineSchema>;
+export const DraftDocumentSchema = z.object({ name: z.enum(DRAFT_DOCUMENTS), status: z.enum(["ready", "missing"]) }).strict();
+export type DraftDocument = z.infer<typeof DraftDocumentSchema>;
+const DraftLines = draftRows(DraftLineSchema, DRAFT_KEYS.length, (l) => l.key);
+const DraftDocuments = draftRows(DraftDocumentSchema, DRAFT_DOCUMENTS.length, (d) => d.name);
+const DraftId = z.string().min(1).max(128);
+const DraftNumber = z.number().int().min(1).max(1_000_000);
+/** Which student a list of drafts belongs to, as a mark that says nothing about the student. The sheet sends it back, so words typed by one student are never saved for the next one on the same page. */
+const DraftOwner = z.string().regex(/^[a-f0-9]{32}$/);
+/** `revision` counts the saves of this draft and is also the number of the version shown; a save names the revision it started from. */
+export const ApplicationDraftSchema = z.object({
+  draftId: DraftId, revision: DraftNumber, updatedAt: z.string().datetime(), lines: DraftLines, documents: DraftDocuments,
+  versions: z.array(z.object({ version: DraftNumber, savedAt: z.string().datetime() }).strict()).min(1).max(DRAFT_VERSIONS_MAX),
+}).strict();
+export type ApplicationDraft = z.infer<typeof ApplicationDraftSchema>;
+/** `start` is what a new sheet begins with: the confirmed details only. `enabled: false` = saved memory is switched off, nothing is kept. */
+export const DraftListResponseSchema = z.object({
+  enabled: z.boolean(), drafts: z.array(ApplicationDraftSchema).max(DRAFTS_MAX), start: z.object({ lines: DraftLines, documents: DraftDocuments }).strict(),
+  owner: DraftOwner.optional(),
+}).strict();
+export type DraftListResponse = z.infer<typeof DraftListResponseSchema>;
+export const DraftResponseSchema = z.object({ draft: ApplicationDraftSchema }).strict();
+/** The caller never says where a value came from: the server compares it with what was there. No draftId (revision 0) = a new draft. */
+export const DraftSaveRequestSchema = z.object({
+  draftId: DraftId.optional(), revision: z.number().int().min(0).max(1_000_000),
+  lines: draftRows(z.object({ key: z.enum(DRAFT_KEYS), value: DraftText }).strict().refine(withinLimit, { message: "line too long", path: ["value"] }), DRAFT_KEYS.length, (l) => l.key),
+  documents: DraftDocuments, owner: DraftOwner.optional(),
+}).strict().refine((d) => (d.draftId === undefined) === (d.revision === 0), { message: "a new draft has revision 0", path: ["revision"] });
+export type DraftSaveRequest = z.infer<typeof DraftSaveRequestSchema>;
+export const DraftRestoreRequestSchema = z.object({ revision: DraftNumber, version: DraftNumber }).strict();
+export const DraftDeletedSchema = z.object({ deleted: z.boolean() }).strict();
+/**
+ * changed_elsewhere carries the newer draft; same_target carries the draft that is kept already for the course and university of a new one; not_kept_here names
+ * the lines that hold a contact, identity, family or health detail; helpline carries the fixed help message for words of distress, and nothing was stored;
+ * another_student: the sheet was filled by someone else than the student who is signed in now.
+ */
+export const DRAFT_REFUSALS = ["changed_elsewhere", "same_target", "draft_limit", "memory_off", "not_kept_here", "helpline", "another_student"] as const;
+export const DraftRefusalSchema = z.object({
+  error: z.enum(DRAFT_REFUSALS), draft: ApplicationDraftSchema.optional(), keys: z.array(z.enum(DRAFT_KEYS)).max(DRAFT_KEYS.length).optional(), message: z.string().min(1).max(8000).optional(),
+}).strict();
+
+const DRAFT_BIRTH = wholeWord(String.raw`d\.?o\.?b\.?|date\s+of\s+birth|birth\s?(?:day|date)|born\s+(?:on|in)|janm\s?(?:din|tithi)?|जन्म(?:दिन|तिथि)?`);
+const DRAFT_ID_NUMBER = /\b[A-Z]\s?\d{7}\b|\b(?:passport|aa?dhaa?r|pan)\s*(?:card\s*)?(?:number|no\.?|num|#)?\s*(?:is|hai|:|-)?\s*[A-Z]{0,5}\d{4,}/iu;
+/**
+ * On the sheet the student tells about themselves, so "I am captain", "I'm passionate", "this is Python", "taught myself Java" and "the app name is ..." are no names.
+ * A stated name keeps its lead: "my name is", "name is" at the start, "call me", "myself ..." at the start, "mera naam", "मेरा नाम".
+ */
+const NOT_A_NAME_LEAD = /(?<![\p{L}\p{M}\p{N}])(?:i\s+am|i['’]m|this\s+is)(?=\s)|(?<=[\p{L}\p{M}\p{N}'’]\s)(?<!\b(?:hi|hii|hello|hey|namaste)\s)myself(?=\s)|(?<=[\p{L}\p{M}\p{N}'’]\s)(?<!\bmy\s(?:(?:full|first|last|real|good|given|family|own|official)\s)?)name\s+is(?=\s)/giu;
+/** "1500000-2000000" on the budget line: two round amounts, the smaller one first. */
+const MONEY_RANGE = /(?<!\d)(\d{2,8}000)\s*(?:-|–|to|se)\s*(\d{2,8}000)(?!\d)/giu;
+/** BCA is a degree and BCD a circuit; "BC-A" and "BCA category" are a caste group. The shared rule for remembered details stays strict. */
+const NOT_A_CASTE_GROUP = /\bbc[a-e]\b(?!\s+(?:category|quota|caste|community|reservation|reserved)\b)/giu;
+/**
+ * Why a value may not stand on the sheet: "personal" (name, contact, address, age, date of birth, id number) or "private" (health, faith, caste, family, income).
+ * `ownNames` = the student's name in the profile, which is refused however it is written, except in the name of a university ("Jain University").
+ */
+export function draftValueProblem(key: DraftKey, value: string, ownNames: readonly string[] = []): "personal" | "private" | undefined {
+  const v = value.normalize("NFKC").replace(/\s+/gu, " ").trim();
+  const read = (key === "budget" ? v.replace(MONEY_RANGE, (m, low: string, high: string) => Number(low) < Number(high) ? "an amount" : m) : v).replace(NOT_A_NAME_LEAD, "so");
+  const seen = redactPii(read, { knownNames: key === "university" ? [] : ownNames }).counts;
+  if (seen.email + seen.phone + seen.name > 0 || CONTACT_VALUE.test(v) || AGE_VALUE.test(v) || DRAFT_BIRTH.test(v) || DRAFT_ID_NUMBER.test(v)) return "personal";
+  const topic = ["course", "projects", "activities", "work_experience", "career_goal"].includes(key);
+  return privateIn(v.replace(NOT_A_CASTE_GROUP, "degree"), { topic, aim: key === "career_goal", limit: false, money: key === "budget" }) ? "private" : undefined;
+}
+/** The names a message states about its writer in plain words ("my name is ..."). "I am captain" states none. */
+export const statedNames = (text: string): string[] => redactPii(text.replace(NOT_A_NAME_LEAD, "so")).names;
+
+const DRAFT_SHORT_FORMS: Readonly<Record<string, string>> = {
+  cs: "computer science", cse: "computer science", it: "information technology", ai: "artificial intelligence", ml: "machine learning", ds: "data science", ece: "electronics communication engineering", eee: "electrical electronics engineering",
+  ee: "electrical engineering", mech: "mechanical", biotech: "biotechnology", econ: "economics", maths: "mathematics", math: "mathematics", hci: "human computer interaction",
+  mba: "business administration", bba: "business administration", mca: "computer applications", bca: "computer applications", mcom: "commerce", bcom: "commerce",
+  tu: "technical", tum: "technical munich", mit: "massachusetts institute technology", nus: "national singapore", ubc: "british columbia",
+};
+const DRAFT_NAME_LEVEL: Readonly<Record<string, "bachelor" | "master" | "doctor">> = Object.fromEntries([
+  ...wordSet("bachelor bachelors ba bs bsc btech beng bcom bba bca undergraduate ug"), ...wordSet("master masters ma ms msc mtech meng mcom mba mca postgraduate pg"), ...wordSet("phd doctorate doctoral"),
+].map((w) => [w, /^(?:b|u)/u.test(w) ? "bachelor" : /^(?:m|p[go])/u.test(w) ? "master" : "doctor"] as const));
+const DRAFT_NAME_FILLER = wordSet("a an the of in for and at on with my s degree course courses program programme programs programmes study studies university universities college");
+/** The words that tell one course or university from another, and the level when the name says it. "M.Sc." and "MSc" are one word, "CS" is "computer science". */
+function draftName(name: string): { words: Set<string>; level: "bachelor" | "master" | "doctor" | undefined } {
+  const all = name.normalize("NFKC").toLowerCase().replace(/(?<=\p{L})\.(?=[\p{L}\s,]|$)/gu, "").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  const known = (list: Readonly<Record<string, string>>, w: string): string | undefined => (Object.hasOwn(list, w) ? list[w] : undefined);
+  const words = new Set(all.flatMap((w) => known(DRAFT_SHORT_FORMS, w)?.split(" ") ?? (known(DRAFT_NAME_LEVEL, w) ? [] : [w])).filter((w) => !DRAFT_NAME_FILLER.has(w)));
+  if (words.has("computer") && words.has("science")) words.delete("engineering"); // "Computer Science and Engineering" is the same course
+  return { words, level: all.map((w) => (Object.hasOwn(DRAFT_NAME_LEVEL, w) ? DRAFT_NAME_LEVEL[w] : undefined)).find((l) => l !== undefined) };
+}
+/**
+ * Is this the draft the student means with the course or the university they named? Whole words only: "CS" is Computer Science and never a part of "Robotics".
+ * "same": it holds what was named. "part": the student said a part of its name ("economics" for "Economics and Finance"). "open": it holds no such line yet.
+ */
+export function draftNamed(lines: readonly { key: string; value: string }[], named: readonly { key: string; value: string }[]): "same" | "part" | "open" | undefined {
+  const line = (key: string): string | undefined => lines.find((l) => l.key === key)?.value;
+  const fits = named.map(({ key, value }) => {
+    const there = line(key);
+    if (there === undefined) return "open" as const;
+    const want = draftName(value), have = draftName(there), level = have.level ?? (key === "course" ? draftName(line("level") ?? "").level : undefined);
+    if ((want.level && level && want.level !== level) || [...want.words].some((w) => !have.words.has(w))) return undefined;
+    return want.words.size === have.words.size ? "same" as const : "part" as const;
+  });
+  return fits.includes(undefined) ? undefined : (["part", "same", "open"] as const).find((f) => fits.includes(f));
+}
+/** Which confirmed details belong on which line. A detail with no line is left out, never squeezed in. */
+const DRAFT_FROM_FACT: Readonly<Record<string, DraftKey>> = {
+  target_country: "country", budget: "budget", career_goal: "career_goal",
+  intended_major: "course", major: "course", target_course: "course", preferred_course: "course", intended_course: "course",
+  intended_degree: "level", study_level: "level", degree_level: "level", target_degree: "level",
+  target_university: "university", preferred_university: "university", intake: "intake", target_intake: "intake",
+  project: "projects", projects: "projects", internship: "work_experience", internships: "work_experience", work_experience: "work_experience",
+  interest: "activities", hobby: "activities", hobbies: "activities", sport: "activities", sports: "activities", extracurricular: "activities", extracurriculars: "activities", club: "activities", volunteering: "activities",
+};
+/** The lines a new sheet starts with. `facts` = the student's CONFIRMED details, newest first. */
+export function draftFromFacts(facts: readonly { key: string; value: string }[]): DraftLine[] {
+  const found = new Map<DraftKey, string[]>();
+  for (const f of facts) {
+    const name = (canonicalPreferenceKey(f.key) ?? "").toLowerCase().replace(/[\s.\-]+/gu, "_");
+    const key = Object.hasOwn(DRAFT_FROM_FACT, name) ? DRAFT_FROM_FACT[name]! : undefined;
+    const value = f.value.trim();
+    if (!key || !DraftLineSchema.safeParse({ key, value, from: "saved" }).success || draftValueProblem(key, value)) continue;
+    const have = found.get(key) ?? [];
+    if (have.some((h) => h.toLowerCase() === value.toLowerCase()) || (have.length > 0 && !(DRAFT_LIST_KEYS as readonly string[]).includes(key)) || [...have, value].join(", ").length > DRAFT_LIMITS[key]) continue;
+    found.set(key, [...have, value]);
+  }
+  return DRAFT_KEYS.filter((k) => found.has(k)).map((key) => ({ key, value: found.get(key)!.join(", "), from: "saved" as const }));
+}
+export function draftFilled(lines: readonly { key: DraftKey }[]): { filled: number; total: number } {
+  return { filled: DRAFT_CORE_KEYS.filter((k) => lines.some((l) => l.key === k)).length, total: DRAFT_CORE_KEYS.length };
+}
+
+// ---------------------------------------------------------------------------
 // Chat (authenticated)
 // ---------------------------------------------------------------------------
 
@@ -522,6 +688,8 @@ export const TurnResponseSchema = z
     hostAction: HostActionSchema.optional(),
     /** 23 Dec: only with a switch card that leaves something for the other site: the random one-time code of that note. Never stored (the server keeps its hash), absent on replay. */
     switchCode: z.string().regex(ARRIVAL_CODE_RE).optional(),
+    /** Row 23 (23 Dec): this reply is about the student's own application draft, so the widget offers the sheet (`draftId`: the one it speaks of). Signed-in only; never stored. */
+    applicationDraft: z.object({ draftId: DraftId.optional() }).strict().optional(),
   })
   .strict();
 export type TurnResponse = z.infer<typeof TurnResponseSchema>;

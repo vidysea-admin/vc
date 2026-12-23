@@ -65,11 +65,11 @@ app.post("/api/vc", express.json({ limit: "64kb" }), requireLogin, async (req, r
 app.listen(3000);
 ```
 
-The Express sample above serves the older `data-vc-proxy` mode only: one text route that starts a thread and sends a turn. Past chats, memory and voice need the eight routes of section 2a.
+The Express sample above serves the older `data-vc-proxy` mode only: one text route that starts a thread and sends a turn. Past chats, memory and voice need the thirteen routes of section 2a.
 
-### 2a. Signed-in mode: the eight host routes
+### 2a. Signed-in mode: the thirteen host routes
 
-The widget's signed-in mode (past chats, "What I remember", voice, and the switch between the two sites) calls eight routes on YOUR site, with your session cookie. Your server forwards each one to the VC API with the partner SERVER key. A reference handler for all eight is in `apps/widget/host-proxy/vc-host-proxy.js`: plain CommonJS, no dependency, meant to be copied into your own server code (VC does not serve or package it).
+The widget's signed-in mode (past chats, "What I remember", "My application draft", voice, and the switch between the two sites) calls thirteen routes on YOUR site, with your session cookie. Your server forwards each one to the VC API with the partner SERVER key. A reference handler for all thirteen is in `apps/widget/host-proxy/vc-host-proxy.js`: plain CommonJS, no dependency, meant to be copied into your own server code (VC does not serve or package it).
 
 | Your route (under your `basePath`) | Forwarded to VC (`/v1/students/{studentId}/chat/...`) |
 |---|---|
@@ -81,6 +81,11 @@ The widget's signed-in mode (past chats, "What I remember", voice, and the switc
 | `POST /profile/facts/{fid}/decision` | `POST .../profile/facts/{fid}/decision` |
 | `POST /voice/session` with `{threadId}` | `POST .../threads/{tid}/voice/sessions` (empty body) |
 | `POST /arrival/arm` (empty body `{}`, only when the student presses a switch to the other site) | `POST .../arrival/arm` (empty body `{}`) |
+| `GET /drafts` | `GET .../drafts` |
+| `POST /drafts` with `{draftId?, revision, lines, documents, owner?}` (`owner` = the mark `GET /drafts` gave, so another student who signed in on the same page cannot save the first one's words) | `POST .../drafts` |
+| `GET /drafts/{did}` | `GET .../drafts/{did}` |
+| `POST /drafts/{did}/restore` with `{revision, version}` | `POST .../drafts/{did}/restore` |
+| `POST /drafts/{did}/delete` (empty body `{}`) | `POST .../drafts/{did}/delete` (empty body `{}`) |
 
 Wire it up (the page side sets the widget to signed-in mode in script, because this proxy mode has no script attribute; the proxy-free mode of section 2b does, `data-vc-token-url`):
 

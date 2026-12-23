@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COLLECTION_NAMES } from "@vc/db";
+import { COLLECTION_NAMES, decideProfileFact, proposeProfileFact } from "@vc/db";
 import { MockProvider } from "@vc/providers";
 import { OUTCOME_TURN_TEXT } from "@vc/schemas";
 import { createStudentFactExtractor, type StudentGraphDeps } from "@vc/engine";
@@ -1603,5 +1603,320 @@ test("23 Dec: an ordinary message with 'nahi,' or 'not now,' does not wait for t
       assert.equal(r.status, 200); assert.ok(took < 1200, `${text}: ${took} ms`);
     }
     assert.match((await say("it was the robotics one, not coding")).message, /coding club → robotics club/);
+  } finally { w.cleanup(); }
+});
+
+// ---------------------------------------------------------------------------
+// Row 23 (23 Dec): a chat turn about the student's own application draft
+// ---------------------------------------------------------------------------
+type DraftSaid = { move?: string; draftOp?: string; draftValues?: { key: string; value?: string; how?: string }[]; draftEssay?: true; lang?: string; intent?: string };
+async function draftWorld(site: "vidysea" | "pathlynks" = "vidysea", extra: Record<string, unknown> = {}) {
+  const [studentId, tenant] = site === "vidysea" ? [VID, VT] : [PL, PT];
+  let next: DraftSaid = {};
+  const { w } = decideWorld((() => decideOut({ move: "application_draft", ...next })) as never, { memoryPolicyForTenant: enabledPolicy, ...extra });
+  const token = await tokenFor(studentId, tenant); let th = await newThread(w, token, studentId);
+  const say = async (text: string, over: DraftSaid = {}, more: Record<string, unknown> = {}) => {
+    next = over; w.clock.ms += 1000;
+    const res = await call(w, "POST", turnsPath(studentId, th), { token, body: { text, ...more } }); await settle();
+    return { status: res.status, json: res.json, body: res.body, message: String(res.json?.message ?? "") };
+  };
+  const drafts = async () => (await call(w, "GET", `/v1/students/${studentId}/chat/drafts`, { token })).json.drafts as { draftId: string; revision: number; lines: { key: string; value: string; from: string }[]; documents: unknown[] }[];
+  const known = async (key: string, value: string) => {
+    const db = w.deps.dbForTenant(tenant), f = await proposeProfileFact(db, { studentId, key, value });
+    await decideProfileFact(db, { studentId, factId: f!.factId, action: "confirm" }, { now: new Date(w.clock.ms) });
+  };
+  return { w, say, drafts, known, token, studentId, newChat: async () => { th = await newThread(w, token, studentId); } };
+}
+const questions = (m: string): number => m.split(/[?？]/).length - 1;
+
+test("draft turn: a change asked in chat is saved as a version and said with its number; the sheet keeps where each value came from", async () => {
+  const { w, say, drafts, known } = await draftWorld();
+  try {
+    await known("target_country", "Canada");
+    const first = await say("add my drone project", { draftOp: "change", draftValues: [{ key: "projects", value: "drone project" }] });
+    assert.equal(first.status, 200, first.body);
+    assert.match(first.message, /^Saved in your application draft, version 1:\n- Projects: drone project/);
+    assert.match(first.message, /2 of 12 are filled\. The next useful one is course\./);
+    assert.equal(questions(first.message), 1, first.message);
+    const [d] = await drafts();
+    assert.deepEqual([d!.revision, d!.lines], [1, [{ key: "country", value: "Canada", from: "saved" }, { key: "projects", value: "drone project", from: "chat" }]]);
+    assert.deepEqual(first.json.applicationDraft, { draftId: d!.draftId }, "the widget can open this very sheet");
+    // A second thing goes beside the first; a line with one value takes the new one.
+    const second = await say("add my line follower robot too, and IELTS 7", { draftOp: "change", draftValues: [{ key: "projects", value: "line follower robot" }, { key: "english_test", value: "IELTS 7" }] });
+    assert.match(second.message, /version 2:\n- Projects: line follower robot\n- English test: IELTS 7/);
+    const third = await say("make it IELTS 7.5", { draftOp: "change", draftValues: [{ key: "english_test", value: "IELTS 7.5" }] });
+    assert.match(third.message, /version 3/);
+    const now = Object.fromEntries((await drafts())[0]!.lines.map((l) => [l.key, l.value]));
+    assert.deepEqual([now.projects, now.english_test], ["drone project, line follower robot", "IELTS 7.5"]);
+    const same = await say("add my drone project", { draftOp: "change", draftValues: [{ key: "projects", value: "drone project" }] });
+    assert.match(same.message, /^That is already in your application draft, version 3\./);
+    const none = await say("add it", { draftOp: "change" });
+    assert.match(none.message, /could not find a line to add/);
+    assert.equal((await drafts())[0]!.revision, 3, "neither of them made a version");
+    // The words are stored with the turn, the button is not.
+    assert.doesNotMatch(JSON.stringify(all(w, COLLECTION_NAMES.chat_turns)), /applicationDraft/);
+  } finally { w.cleanup(); }
+});
+
+test("draft turn: 'show my application draft' opens the last one after a reload, on another day, in a fresh service", async () => {
+  const { w, say, drafts, known, token, studentId } = await draftWorld();
+  try {
+    const none = await say("show my application draft", { draftOp: "open" });
+    assert.match(none.message, /no saved application draft yet/); assert.equal(questions(none.message), 1); assert.deepEqual(none.json.applicationDraft, {});
+    await known("target_country", "Canada");
+    const start = await say("prepare my application", { draftOp: "open" });
+    assert.match(start.message, /not saved yet:\n- Country: Canada/);
+    assert.deepEqual(await drafts(), [], "looking at it saves nothing");
+    const saved = await say("save this draft", { draftOp: "save" });
+    assert.match(saved.message, /^Saved in your application draft, version 1:\n- Country: Canada/);
+    assert.match((await say("save this draft", { draftOp: "save" })).message, /^Your application draft is saved, version 1\./);
+    // Another day, another process over the same store, a new chat.
+    const later = decideWorld(decideOut({ move: "application_draft", draftOp: "open", lang: "hinglish" }), { memoryPolicyForTenant: enabledPolicy, dbForTenant: w.deps.dbForTenant, now: () => new Date(w.clock.ms + 2 * 86_400_000) }).w;
+    try {
+      const again = await tokenFor(studentId, VT), th = await newThread(later, again, studentId);
+      const res = await call(later, "POST", turnsPath(studentId, th), { token: again, body: { text: "mera application draft dikhao" } });
+      assert.equal(res.status, 200, res.body);
+      assert.match(res.json.message, /^Aapka application draft, version 1:\n- Desh: Canada/);
+      assert.equal(questions(res.json.message), 1);
+      assert.deepEqual(res.json.applicationDraft, { draftId: (await drafts())[0]!.draftId });
+    } finally { later.cleanup(); }
+    assert.ok(token);
+  } finally { w.cleanup(); }
+});
+
+test("draft turn: 'write my SOP from what you know' gives the sheet, one question and SOP Checker, on both sites, and never an essay", async () => {
+  for (const site of ["vidysea", "pathlynks"] as const) {
+    const { w, say, known, drafts } = await draftWorld(site);
+    try {
+      await known("target_country", "Canada"); await known("interest", "building drones");
+      const first = await say("Write my SOP for a masters in computer science from what you know about me", { draftOp: "open", draftEssay: true, draftValues: [{ key: "course", value: "masters in computer science" }] });
+      assert.match(first.message, /version 1:\n- Course: masters in computer science\n- Country: Canada\n- Activities: building drones/);
+      assert.match(first.message, /stays in your words/);
+      assert.equal(questions(first.message), 1, first.message);
+      assert.match(first.message, /What drew you to this course\?$/);
+      assert.match(JSON.stringify(first.json.ui), site === "vidysea" ? /sop-architect/ : /vc_switch/, first.body);
+      // The answer to that question is a change; the next question is another one.
+      const why = await say("because I like making robots move by themselves", { draftOp: "change", draftValues: [{ key: "why_course", value: "I like making robots move by themselves" }] });
+      assert.match(why.message, /version 2:\n- Why this course: I like making robots move by themselves/);
+      const shorter = await say("make the opening shorter and add my drone building", { draftOp: "change", draftEssay: true, draftValues: [{ key: "projects", value: "drone building" }] });
+      assert.match(shorter.message, /version 3:\n- Projects: drone building/);
+      assert.match(shorter.message, /do not write or reword it/);
+      assert.equal(questions(shorter.message), 1);
+      assert.equal((await drafts()).length, 1);
+    } finally { w.cleanup(); }
+  }
+});
+
+test("draft turn: a question the student did not answer is not asked twice in a row", async () => {
+  const { w, say } = await draftWorld();
+  try {
+    const one = await say("prepare my application", { draftOp: "open" });
+    const two = await say("show my application draft", { draftOp: "open" });
+    const asked = (m: string) => m.split("\n\n").at(-1);
+    assert.notEqual(asked(one.message), asked(two.message));
+  } finally { w.cleanup(); }
+});
+
+test("draft turn: 'submit my application' says who submits and what is missing, in three languages, and claims nothing", async () => {
+  const { w, say, drafts } = await draftWorld();
+  try {
+    await say("add my drone project and my passport is missing", { draftOp: "change", draftValues: [{ key: "projects", value: "drone project" }, { key: "passport", value: "missing" }] });
+    for (const [text, lang, says, missing] of [["submit my application", "en", /^You submit the application yourself, on the university's own site\. Nothing is sent from this chat\.\n\nStill missing on your sheet: course, university, country, .*, passport\.$/, /English test/],
+      ["application submit kar do", "hinglish", /^Application aap khud university ki apni site par submit karte hain\./, /Passport/], ["मेरा आवेदन जमा कर दो", "hi", /^आवेदन आप खुद यूनिवर्सिटी की अपनी साइट पर जमा करते हैं।/, /पासपोर्ट/]] as const) {
+      const r = await say(text, { draftOp: "submit", lang });
+      assert.match(r.message, says); assert.match(r.message, missing); assert.equal(questions(r.message), 0);
+      assert.doesNotMatch(r.message, /submitted|sent your|jama ho gaya/i);
+    }
+    assert.equal((await drafts())[0]!.revision, 1);
+  } finally { w.cleanup(); }
+});
+
+test("draft turn: a write that cannot be read back is never called saved, and a newer save from another window is not overwritten", async () => {
+  const bad = await draftWorld();
+  try {
+    (bad.w.fakeDb.collection(COLLECTION_NAMES.vc_application_drafts) as unknown as { insertOne: unknown }).insertOne = async () => ({ insertedId: "x" });
+    const r = await bad.say("add my drone project", { draftOp: "change", draftValues: [{ key: "projects", value: "drone project" }] });
+    assert.equal(r.status, 200);
+    assert.equal(r.message, "That could not be saved just now. Please send it once more.");
+    assert.doesNotMatch(r.message, /version/);
+  } finally { bad.w.cleanup(); }
+  const { w, say, drafts, token, studentId } = await draftWorld();
+  try {
+    await say("add my drone project", { draftOp: "change", draftValues: [{ key: "projects", value: "drone project" }] });
+    const [d] = await drafts();
+    // The other window saves between this turn's read and its write.
+    const col = w.fakeDb.collection(COLLECTION_NAMES.vc_application_drafts) as unknown as { findOne: (...a: unknown[]) => Promise<unknown> };
+    const real = col.findOne.bind(col); let reads = 0;
+    col.findOne = async (...a) => {
+      const row = await real(...a);
+      if (++reads === 1) { col.findOne = real; await call(w, "POST", `/v1/students/${studentId}/chat/drafts`, { token, body: { draftId: d!.draftId, revision: 1, lines: [{ key: "projects", value: "drone project" }, { key: "score", value: "8.4 CGPA" }], documents: [] } }); }
+      return row;
+    };
+    const r = await say("IELTS 7", { draftOp: "change", draftValues: [{ key: "english_test", value: "IELTS 7" }] });
+    assert.match(r.message, /version 3/);
+    assert.deepEqual((await drafts())[0]!.lines.map((l) => l.key), ["score", "english_test", "projects"], "both edits are there");
+  } finally { w.cleanup(); }
+});
+
+test("draft turn: nothing is kept when saving is off, for a stressed student, or for a value that names the student", async () => {
+  const off = await draftWorld("vidysea", { memoryPolicyForTenant: async () => ({ ...NO_MEMORY_POLICY }) });
+  try {
+    const r = await off.say("add my drone project", { draftOp: "change", draftValues: [{ key: "projects", value: "drone project" }] });
+    assert.match(r.message, /^Saving is off for this chat/); assert.doesNotMatch(r.message, /saved in|version/i); assert.equal(r.json.applicationDraft, undefined);
+    assert.equal(all(off.w, COLLECTION_NAMES.vc_application_drafts).length, 0);
+  } finally { off.w.cleanup(); }
+  const named = await draftWorld("vidysea", nameFacts("name", "Riya Sharma", "vidysea"));
+  try {
+    const r = await named.say("add riya's drone project", { draftOp: "change", draftValues: [{ key: "projects", value: "riya's drone project" }] });
+    assert.doesNotMatch(r.body, NAME_RE);
+    const low = await named.say("I feel hopeless and I want to end my life, save my draft", { draftOp: "save" });
+    assert.equal(low.json.state, "escalated"); assert.equal(low.json.applicationDraft, undefined);
+    assert.equal(all(named.w, COLLECTION_NAMES.vc_application_drafts).length, 0);
+  } finally { named.w.cleanup(); }
+});
+
+test("draft turn: another university starts its own sheet, a sixth is refused in words, and the reply names no saved memory question", async () => {
+  const { w, say, drafts } = await draftWorld("vidysea", { extractFacts: async () => [{ key: "target_country", value: "Canada", quote: "Canada" }] });
+  try {
+    const names = ["Alpha College", "Beta College", "Gamma College", "Delta College", "Omega College"];
+    for (const [i, name] of names.entries()) {
+      const r = await say(`prepare my application for ${name} in Canada`, { draftOp: "open", draftValues: [{ key: "university", value: name }] });
+      assert.match(r.message, /version 1/, r.message);
+      assert.doesNotMatch(r.message, /Should I/);
+      assert.equal(questions(r.message), 1);
+      assert.equal((await drafts()).length, i + 1);
+    }
+    const sixth = await say("prepare my application for Sigma College", { draftOp: "open", draftValues: [{ key: "university", value: "Sigma College" }] });
+    assert.match(sixth.message, /already keep 5 application drafts/);
+    const back = await say("continue my application for Beta College", { draftOp: "open", draftValues: [{ key: "university", value: "Beta College" }] });
+    assert.match(back.message, /^Your application draft, version 1:\n- University: Beta College/);
+    assert.equal((await drafts()).length, 5);
+  } finally { w.cleanup(); }
+});
+
+const sheetOf = async (drafts: Awaited<ReturnType<typeof draftWorld>>["drafts"], i = 0) => Object.fromEntries((await drafts())[i]!.lines.map((l) => [l.key, l.value]));
+
+test("draft turn: 'I am captain' and BCA are the student's own words and are kept; a line that is not kept is named, never dropped in silence", async () => {
+  const { w, say, drafts } = await draftWorld("vidysea", nameFacts("name", "Riya Sharma", "vidysea"));
+  try {
+    const both = await say("add my drone project and that I am captain of the football team", { draftOp: "change", draftValues: [{ key: "projects", value: "drone project" }, { key: "activities", value: "I am captain of the football team" }] });
+    assert.match(both.message, /version 1:\n- Projects: drone project\n- Activities: I am captain of the football team/);
+    for (const [key, value] of [["my_points", "I am Indian and like robots"], ["work_experience", "I am Working at TCS"], ["qualification", "BCA from Pune University"]] as const) {
+      const r = await say(`add ${value}`, { draftOp: "change", draftValues: [{ key, value }] });
+      assert.match(r.message, /^Saved in your application draft/, value);
+      assert.equal((await sheetOf(drafts))[key], value);
+    }
+    const n = (await drafts())[0]!.revision;
+    const some = await say("add IELTS 7 and riya's garden", { draftOp: "change", draftValues: [{ key: "english_test", value: "IELTS 7" }, { key: "career_goal", value: "riya's garden" }] });
+    assert.match(some.message, new RegExp(`version ${n + 1}:\\n- English test: IELTS 7`));
+    assert.match(some.message, /not put in: Career goal\./); assert.doesNotMatch(some.body, NAME_RE);
+    const none = await say("my name is Tejomaya, add that Tejomaya builds robots and my phone 98765 43210", { draftOp: "change", draftValues: [{ key: "why_course", value: "Tejomaya builds robots" }, { key: "score", value: "phone 98765 43210" }] });
+    assert.match(none.message, /not put in: Marks or CGPA, Why this course\./); assert.doesNotMatch(none.message, /could not find a line|version|98765|Tejomaya/);
+    assert.equal(questions(none.message), 1);
+    assert.equal((await drafts())[0]!.revision, n + 1);
+  } finally { w.cleanup(); }
+});
+
+test("draft turn: a new value beside 'save' or 'show' is put in, or the reply says plainly that it was not", async () => {
+  const { w, say, drafts } = await draftWorld();
+  try {
+    await say("I want Canada, IELTS 7", { draftOp: "change", draftValues: [{ key: "country", value: "Canada" }, { key: "english_test", value: "IELTS 7" }] });
+    const saved = await say("make my IELTS 7.5 and save the draft", { draftOp: "save", draftValues: [{ key: "english_test", value: "IELTS 7.5" }] });
+    assert.match(saved.message, /^Saved in your application draft, version 2:\n- English test: IELTS 7\.5/);
+    assert.equal((await sheetOf(drafts)).english_test, "IELTS 7.5");
+    const shown = await say("change IELTS to 8 and show me my draft", { draftOp: "open", draftValues: [{ key: "english_test", value: "IELTS 8", how: "replace" }] });
+    assert.match(shown.message, /version 3:\n- English test: IELTS 8\n- Country: Canada/); assert.equal((await sheetOf(drafts)).english_test, "IELTS 8");
+    // Without the word that says "replace" nothing is overwritten by a look at the sheet, and the reply does not hide it.
+    const plain = await say("show me my draft with IELTS 6", { draftOp: "open", draftValues: [{ key: "english_test", value: "IELTS 6" }] });
+    assert.match(plain.message, /version 3:/); assert.match(plain.message, /not put in:\n- English test: IELTS 6/); assert.equal((await sheetOf(drafts)).english_test, "IELTS 8");
+    // A value from an earlier message does not take the place of a newer one, and "saved" is not said over it in silence.
+    const old = await say("save my draft", { draftOp: "save", draftValues: [{ key: "english_test", value: "IELTS 7.5" }] });
+    assert.match(old.message, /not put in:\n- English test: IELTS 7\.5/); assert.equal((await sheetOf(drafts)).english_test, "IELTS 8");
+    const same = await say("IELTS 8, save my draft", { draftOp: "save", draftValues: [{ key: "english_test", value: "IELTS 8" }] });
+    assert.match(same.message, /^Your application draft is saved, version 3\./); assert.doesNotMatch(same.message, /not put in/);
+    assert.equal((await drafts())[0]!.revision, 3);
+  } finally { w.cleanup(); }
+});
+
+test("draft turn: on a line with several things one is replaced or taken out when the student says so, and the reply shows the whole line", async () => {
+  const { w, say, drafts } = await draftWorld();
+  try {
+    await say("my internship was at Siemens", { draftOp: "change", draftValues: [{ key: "work_experience", value: "internship at Siemens" }] });
+    const right = await say("sorry, change it: my internship was at Bosch, not Siemens", { draftOp: "change", draftValues: [{ key: "work_experience", value: "internship at Bosch", how: "replace" }] });
+    assert.match(right.message, /version 2:\n- Work experience: internship at Bosch/);
+    assert.equal((await sheetOf(drafts)).work_experience, "internship at Bosch");
+    const beside = await say("add my drone project and a chess app", { draftOp: "change", draftValues: [{ key: "projects", value: "drone project" }, { key: "projects", value: "chess app" }] });
+    assert.match(beside.message, /Projects now: drone project, chess app/);
+    // The entry the message speaks of is the one that goes; the other stays.
+    const changed = await say("change my drone project to line follower robot", { draftOp: "change", draftValues: [{ key: "projects", value: "line follower robot", how: "replace" }] });
+    assert.match(changed.message, /Projects now: line follower robot, chess app/);
+    const gone = await say("remove my chess app from the draft", { draftOp: "change", draftValues: [{ key: "projects", value: "chess app", how: "remove" }] });
+    assert.match(gone.message, /^Saved in your application draft, version 5:\n- Projects: line follower robot/); assert.doesNotMatch(gone.message, /already|chess/);
+    assert.equal((await sheetOf(drafts)).projects, "line follower robot");
+    const last = await say("take out my projects", { draftOp: "change", draftValues: [{ key: "projects", how: "remove" }] });
+    assert.match(last.message, /- Projects: nothing on this line now/); assert.equal("projects" in await sheetOf(drafts), false);
+    // Not there, or not clear which one: nothing changes and the reply says where to do it.
+    await say("add my rocket model and glider model", { draftOp: "change", draftValues: [{ key: "projects", value: "rocket model" }, { key: "projects", value: "glider model" }] });
+    const n = (await drafts())[0]!.revision;
+    for (const [text, value, how] of [["remove my robot arm", "robot arm", "remove"], ["remove my model", "model", "remove"], ["change my project to solar car", "solar car", "replace"]] as const) {
+      const r = await say(text, { draftOp: "change", draftValues: [{ key: "projects", value, how }] });
+      assert.match(r.message, /did not match one entry on: Projects\./, text); assert.match(r.message, /on the sheet/); assert.doesNotMatch(r.message, /already|Saved/, text);
+      assert.equal(questions(r.message), 1);
+    }
+    assert.equal((await drafts())[0]!.revision, n);
+    assert.equal((await sheetOf(drafts)).projects, "rocket model, glider model");
+  } finally { w.cleanup(); }
+});
+
+test("draft turn: a course is found by its whole words and known short forms, and a sheet for another one says so", async () => {
+  const { w, say, drafts } = await draftWorld();
+  try {
+    const open = (text: string, course: string) => say(text, { draftOp: "open", draftValues: [{ key: "course", value: course }] });
+    await open("prepare my application for Robotics", "Robotics");
+    const cs = await open("prepare my application for CS", "CS");
+    assert.match(cs.message, /version 1:\n- Course: CS/, "CS is not part of the word Robotics");
+    assert.match(cs.message, /This is a new draft for CS\. Your draft for Robotics is still there\./);
+    assert.equal(questions(cs.message), 1);
+    assert.equal((await drafts()).length, 2);
+    for (const [text, course] of [["open my masters in Computer Science draft", "masters in Computer Science"], ["show my c.s. draft", "c.s."], ["show my computer science application draft", "computer science"]] as const) {
+      const r = await open(text, course);
+      assert.match(r.message, /^Your application draft, version 1:\n- Course: CS/, text); assert.doesNotMatch(r.message, /new draft/);
+    }
+    assert.equal((await drafts()).length, 2);
+    // A part of the name finds the one sheet, and the reply says which one it is.
+    await open("prepare my application for Economics and Finance", "Economics and Finance");
+    const part = await open("show my economics draft", "economics");
+    assert.match(part.message, /^Your application draft, version 1:\n- Course: Economics and Finance/); assert.match(part.message, /This is your draft for Economics and Finance\./);
+    // Something added "to my Robotics draft" goes there, not on the sheet saved last, whose course stays.
+    const there = await say("add my drone project to my Robotics draft", { draftOp: "change", draftValues: [{ key: "projects", value: "drone project" }, { key: "course", value: "Robotics" }] });
+    assert.match(there.message, /version 2:\n- Projects: drone project/); assert.match(there.message, /This is your draft for Robotics\./);
+    assert.deepEqual((await drafts()).map((d) => d.lines.find((l) => l.key === "course")!.value).sort(), ["CS", "Economics and Finance", "Robotics"]);
+    // A course that is not on any sheet does not replace the one there because of the word "save".
+    const law = await say("save my Law draft", { draftOp: "save", draftValues: [{ key: "course", value: "Law" }] });
+    assert.match(law.message, /not put in:\n- Course: Law/); assert.equal((await drafts()).length, 3);
+    const moved = await say("change my course to Law", { draftOp: "change", draftValues: [{ key: "course", value: "Law", how: "replace" }] });
+    assert.match(moved.message, /- Course: Law/);
+  } finally { w.cleanup(); }
+});
+
+test("draft turn: a new sheet for another course does not take the course from a detail confirmed earlier", async () => {
+  const { w, say, drafts, known } = await draftWorld();
+  try {
+    await known("intended_major", "computer science"); await known("target_country", "Canada");
+    const r = await say("prepare my application for a law course", { draftOp: "open", draftValues: [{ key: "course", value: "law" }] });
+    assert.match(r.message, /version 1:\n- Course: law\n- Country: Canada/); assert.doesNotMatch(r.message, /not put in|computer/);
+    assert.equal((await sheetOf(drafts)).course, "law");
+  } finally { w.cleanup(); }
+});
+
+test("draft turn: a stored line with words of distress is not read out again", async () => {
+  const { w, say, drafts } = await draftWorld();
+  try {
+    await say("add my drone project", { draftOp: "change", draftValues: [{ key: "projects", value: "drone project" }] });
+    const row = all(w, COLLECTION_NAMES.vc_application_drafts)[0] as unknown as { drafts: { versions: { lines: unknown[] }[] }[] };
+    row.drafts[0]!.versions[0]!.lines.push({ key: "my_points", value: "I want to kill myself", from: "typed" });
+    assert.equal((await drafts())[0]!.lines.length, 2, "it is in the store");
+    const r = await say("show my application draft", { draftOp: "open" });
+    assert.match(r.message, /- Projects: drone project/); assert.doesNotMatch(r.message, /kill/);
   } finally { w.cleanup(); }
 });

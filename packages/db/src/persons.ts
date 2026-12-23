@@ -15,9 +15,9 @@
  * mergePersonHistory) a `vcPersonId` tag on a site's own chat rows through chat-threads.ts.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { ARRIVAL_CODE_RE, SITE_SEARCH_PATH_RE } from "@vc/schemas";
+import { ARRIVAL_CODE_RE, DRAFTS_MAX, DRAFT_VERSIONS_MAX, SITE_SEARCH_PATH_RE, type ApplicationDraft, type DraftDocument, type DraftLine } from "@vc/schemas";
 import type { Collection, Db } from "mongodb";
-import { stampChatHistoryWithPerson, isDuplicateKey } from "./chat-threads.js";
+import { fencedStudentWrite, isDuplicateKey, requireNonEmptyFields, requireScopedDb, stampChatHistoryWithPerson } from "./chat-threads.js";
 import { COLLECTION_NAMES } from "./collections.js";
 import { assertStudentNotFenced, isStudentFenced, StudentFencedError } from "./erasure.js";
 import { TENANT_ID_PATTERN } from "./tenant.js";
@@ -326,4 +326,118 @@ async function takeRow(db: Db, by: Record<string, string>, now: Date, pressed = 
   if (!(new Date(row.expiresAt as unknown as string | Date).getTime() > now.getTime()) || !isArrival(row)) return null;
   onSource?.(row.studentId);
   return { label: row.label, path: row.path, ...(row.talk ? { talk: true as const } : {}), ...(row.armedAt || pressed ? { armed: true as const } : {}) };
+}
+
+/**
+ * Row 23 (23 Dec 2026): the student's own application drafts, one document per site account. A save writes the whole document against the `rev` it
+ * read, so two saves at the same moment never overwrite each other, and what is given back is what a second read found in the store.
+ */
+export interface ApplicationDraftsDoc {
+  _id: string;
+  studentId: string;
+  rev: number;
+  drafts: { draftId: string; revision: number; versions: { version: number; savedAt: string; lines: DraftLine[]; documents: DraftDocument[] }[] }[];
+}
+type DraftRow = ApplicationDraftsDoc["drafts"][number];
+/** saved / unchanged: `draft` is in the store. changed: it was saved elsewhere since, `draft` is the newer one. same_target: a new draft for a course and university that has one, `draft` is that one. gone: no such draft or version. full: 5 drafts are kept already. */
+export interface DraftSaved { kind: "saved" | "unchanged" | "changed" | "same_target" | "gone" | "full"; draft?: ApplicationDraft }
+
+const draftsOf = (db: Db): Collection<ApplicationDraftsDoc> => db.collection<ApplicationDraftsDoc>(COLLECTION_NAMES.vc_application_drafts);
+const ownDrafts = (studentId: string) => ({ _id: studentId, studentId });
+const draftView = (d: DraftRow): ApplicationDraft => {
+  const last = d.versions.at(-1)!;
+  return { draftId: d.draftId, revision: d.revision, updatedAt: last.savedAt, lines: last.lines, documents: last.documents, versions: d.versions.map(({ version, savedAt }) => ({ version, savedAt })) };
+};
+const sheetText = (v: { lines: readonly DraftLine[]; documents: readonly DraftDocument[] }): string =>
+  JSON.stringify([v.lines.map((l) => [l.key, l.value]).sort(), v.documents.map((d) => [d.name, d.status]).sort()]);
+const draftTarget = (lines: readonly DraftLine[]): string =>
+  ["course", "university"].map((k) => (lines.find((l) => l.key === k)?.value ?? "").normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim()).join("\n");
+
+export async function listApplicationDrafts(db: Db, input: { studentId: string }): Promise<ApplicationDraft[]> {
+  requireScopedDb(db, "listApplicationDrafts");
+  requireNonEmptyFields({ studentId: input.studentId }, "listApplicationDrafts");
+  const row = await draftsOf(db).findOne(ownDrafts(input.studentId) as never);
+  return (row?.drafts ?? []).map(draftView).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+export async function readApplicationDraft(db: Db, input: { studentId: string; draftId: string }): Promise<ApplicationDraft | null> {
+  return (await listApplicationDrafts(db, input)).find((d) => d.draftId === input.draftId) ?? null;
+}
+
+/** One change of the student's document: `next` gets the drafts as they are now and answers with the new ones, or with why nothing changes. */
+async function changeDrafts(db: Db, studentId: string, next: (drafts: DraftRow[]) => { drafts: DraftRow[]; saved?: DraftRow } | DraftSaved): Promise<DraftSaved> {
+  const col = draftsOf(db), own = ownDrafts(studentId);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const row = await col.findOne(own as never);
+    const out = next(row?.drafts ?? []);
+    if ("kind" in out) return out;
+    const rev = (row?.rev ?? 0) + 1;
+    // What this call wrote is taken back when the student is being erased or the write ran out of time: the earlier drafts return as they were.
+    // It never brings a document back (a delete stays a delete, a purged document stays purged).
+    const undo = async (): Promise<unknown> => row ? col.updateOne({ ...own, rev } as never, { $set: { rev: row.rev, drafts: row.drafts } } as never) : col.deleteMany({ ...own, rev } as never);
+    try {
+      const done = await fencedStudentWrite(db, studentId, async (op) => {
+        if (!row) { await col.insertOne({ ...own, rev, drafts: out.drafts } as never, op); return true; }
+        if (out.drafts.length === 0) return (await col.deleteMany({ ...own, rev: row.rev } as never, op) as { deletedCount?: number }).deletedCount === 1;
+        return (await col.updateOne({ ...own, rev: row.rev } as never, { $set: { rev, drafts: out.drafts } } as never, op)).matchedCount === 1;
+      }, undo);
+      if (!done) continue; // another save came first: look again
+    } catch (err) {
+      if (isDuplicateKey(err)) continue;
+      throw err;
+    }
+    if (!out.saved) return { kind: "saved" };
+    // "Saved" is said only for what a second read finds in the store.
+    const wrote = out.saved.versions.at(-1)!;
+    const back = (await col.findOne(own as never))?.drafts.find((d) => d.draftId === out.saved!.draftId);
+    const kept = back?.versions.find((v) => v.version === wrote.version);
+    if (!back || !kept || sheetText(kept) !== sheetText(wrote)) throw new Error("ApplicationDraftNotSaved: the write was not found when read back");
+    return { kind: "saved", draft: draftView(back) };
+  }
+  throw new Error("ApplicationDraftNotSaved: too many saves at the same moment");
+}
+const withVersion = (drafts: DraftRow[], d: DraftRow, sheet: { lines: DraftLine[]; documents: DraftDocument[] }, now: Date): { drafts: DraftRow[]; saved: DraftRow } => {
+  const revision = d.revision + 1;
+  const saved = { ...d, revision, versions: [...d.versions, { version: revision, savedAt: now.toISOString(), lines: sheet.lines, documents: sheet.documents }].slice(-DRAFT_VERSIONS_MAX) };
+  return { drafts: [...drafts.filter((x) => x.draftId !== d.draftId), saved], saved };
+};
+
+/** Saves a sheet as a new version. No draftId = a new draft; one draft is kept per course and university, and a sheet that names neither yet is a draft of its own. */
+export async function saveApplicationDraft(db: Db, input: { studentId: string; draftId?: string; revision: number; lines: DraftLine[]; documents: DraftDocument[]; now: Date }): Promise<DraftSaved> {
+  requireScopedDb(db, "saveApplicationDraft");
+  requireNonEmptyFields({ studentId: input.studentId }, "saveApplicationDraft");
+  const sheet = { lines: input.lines, documents: input.documents };
+  const newId = randomBytes(12).toString("hex");
+  return changeDrafts(db, input.studentId, (drafts) => {
+    const target = draftTarget(input.lines);
+    const equal = (x: DraftRow): boolean => sheetText(x.versions.at(-1)!) === sheetText(sheet);
+    const d = input.draftId !== undefined ? drafts.find((x) => x.draftId === input.draftId)
+      : drafts.find(equal) ?? (target.trim() === "" ? undefined : drafts.find((x) => draftTarget(x.versions.at(-1)!.lines) === target));
+    if (d) {
+      if (equal(d)) return { kind: "unchanged", draft: draftView(d) };
+      if (input.draftId === undefined) return { kind: "same_target", draft: draftView(d) };
+      return d.revision === input.revision ? withVersion(drafts, d, sheet, input.now) : { kind: "changed", draft: draftView(d) };
+    }
+    if (input.draftId !== undefined) return { kind: "gone" };
+    if (drafts.length >= DRAFTS_MAX) return { kind: "full" };
+    return withVersion(drafts, { draftId: newId, revision: 0, versions: [] }, sheet, input.now);
+  });
+}
+/** Brings an older version back as a new one, so the version it replaces stays in the list too. */
+export async function restoreApplicationDraft(db: Db, input: { studentId: string; draftId: string; revision: number; version: number; now: Date }): Promise<DraftSaved> {
+  requireScopedDb(db, "restoreApplicationDraft");
+  requireNonEmptyFields({ studentId: input.studentId, draftId: input.draftId }, "restoreApplicationDraft");
+  return changeDrafts(db, input.studentId, (drafts) => {
+    const d = drafts.find((x) => x.draftId === input.draftId);
+    if (!d) return { kind: "gone" };
+    if (d.revision !== input.revision) return { kind: "changed", draft: draftView(d) };
+    const old = d.versions.find((v) => v.version === input.version);
+    return old ? withVersion(drafts, d, old, input.now) : { kind: "gone" };
+  });
+}
+/** Deletes one draft with all its versions; the student's document goes with the last one. Returns whether it was there. */
+export async function deleteApplicationDraft(db: Db, input: { studentId: string; draftId: string }): Promise<boolean> {
+  requireScopedDb(db, "deleteApplicationDraft");
+  requireNonEmptyFields({ studentId: input.studentId, draftId: input.draftId }, "deleteApplicationDraft");
+  return (await changeDrafts(db, input.studentId, (drafts) =>
+    drafts.some((d) => d.draftId === input.draftId) ? { drafts: drafts.filter((d) => d.draftId !== input.draftId) } : { kind: "gone" })).kind === "saved";
 }

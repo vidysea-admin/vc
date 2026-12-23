@@ -16,6 +16,7 @@
  */
 import { z } from "zod";
 import type { GroundedAnswerer, GroundedSource, LlmProvider } from "@vc/providers";
+import type { DRAFT_CORE_KEYS, DraftDocumentName, DraftKey } from "@vc/schemas";
 import { hasVerbatimRun } from "../guards/no-quote.js";
 import { STRESS_CHECK_IN } from "../guards/crisis.js";
 import { countriesIn, numberMentions } from "./claims.js";
@@ -1557,6 +1558,14 @@ export function isOutOfScopeQuestion(text: string): boolean {
   if (WRITE_FOR_ME_ORDER.test(t)) return true;
   return !HOW_TO_ADVICE.test(t) && !QUESTION_START.test(t);
 }
+/** Row 23: an order to write the student's OWN statement of purpose or application essay. It keeps its decline above; the chat may only answer it with the application sheet (the student's
+ *  own points in their own words), never with a text. Homework, a school essay, another person's document, an injection or a fake paper is never one. */
+const OWN_ESSAY_HI = /एसओपी|स्टेटमेंट\s+ऑफ़?\s+पर्पस/u;
+const NOT_OWN_ESSAY = /\b(?:homework|assignment|worksheet|term\s+paper|research\s+paper|thesis|dissertation)\b|\bfor\s+(?:(?:my|a|the)\s+)?(?:school|class|mother|mom|mum|father|dad|brother|sister|friend|cousin|wife|husband|son|daughter|uncle|aunt|relative|sibling)\b|\bfor\s+(?:him|her|them)\b|\b(?:bhai|behen|dost|friend)\s+(?:ka|ki|ke|ko)\b|(?:भाई|बहन|दोस्त)\s+(?:का|की|के|को)/iu;
+export function isOwnEssayOrder(text: string): boolean {
+  const t = text.normalize("NFKC");
+  return !OUT_OF_SCOPE_RULES.some((re) => re.test(t)) && !isFraudRequest(t) && (OWN_APPLICATION_DOC.test(t) || OWN_ESSAY_HI.test(t)) && !NOT_OWN_ESSAY.test(t);
+}
 
 // ---------------------------------------------------------------------------
 // Catalogs
@@ -1720,6 +1729,67 @@ export const DETAIL_NOT_SAVED: ByLang = lines(
   "{label} अभी सेव नहीं है। अभी बताइए, सेव करने से पहले आपसे पूछा जाएगा। अगर वह आपकी मंज़ूरी के इंतज़ार में है, तो \"What I remember\" में देखिए।",
   "{label} abhi save nahi hai. Abhi bataiye, save karne se pehle aapse poocha jayega. Agar woh aapke OK ke intezaar mein hai, to \"What I remember\" mein dekhiye.");
 export const THAT_DETAIL: ByLang = lines("That detail", "वह जानकारी", "Woh detail");
+/** 23 Dec (row 23): what the chat says about the student's own application draft. {list}, {n}, {filled}, {total}, {next} and {max} are filled by the caller. */
+export const DRAFT_LINES = Object.freeze({
+  later: lines("I could not open your application draft just now. Nothing in it has changed. Please try once more.", "आपका आवेदन ड्राफ्ट अभी खुल नहीं पाया। उसमें कुछ नहीं बदला है। कृपया एक बार फिर कोशिश कीजिए।", "Aapka application draft abhi khul nahi paya. Usme kuch nahi badla hai. Kripya ek baar phir koshish kijiye."),
+  guest: lines("To keep an application draft you need to sign in first. You can still tell me your points here, and we can put them in order.", "आवेदन ड्राफ्ट रखने के लिए पहले साइन इन करना होगा। अपनी बातें आप यहाँ अभी भी लिख सकते हैं, और हम उन्हें क्रम में रख सकते हैं।", "Application draft rakhne ke liye pehle sign in karna hoga. Apni baatein aap yahan abhi bhi likh sakte hain, aur hum unhe kram mein rakh sakte hain."),
+  submit: lines("You submit the application yourself, on the university's own site. Nothing is sent from this chat.", "आवेदन आप खुद यूनिवर्सिटी की अपनी साइट पर जमा करते हैं। इस चैट से कुछ नहीं भेजा जाता।", "Application aap khud university ki apni site par submit karte hain. Is chat se kuch nahi bheja jata."),
+  missing: lines("Still missing on your sheet: {list}.", "आपकी शीट पर अभी यह बाकी है: {list}।", "Aapki sheet par abhi yeh baaki hai: {list}."),
+  complete: lines("The main lines of your sheet are all filled.", "आपकी शीट की मुख्य लाइनें भर चुकी हैं।", "Aapki sheet ki mukhya lines bhar chuki hain."),
+  essay: lines("The essay itself stays in your words, so I do not write or reword it. I keep your own points in order here, and SOP Checker gives feedback on what you write.", "निबंध आपके अपने शब्दों में ही रहता है, इसलिए यहाँ उसे लिखा या बदला नहीं जाता। आपकी अपनी बातें यहाँ क्रम में रहती हैं, और आपके लिखे पर SOP Checker राय देता है।", "Essay aapke apne shabdon mein hi rehta hai, isliye yahan use likha ya badla nahi jata. Aapki apni baatein yahan kram mein rehti hain, aur aapke likhe par SOP Checker feedback deta hai."),
+  essayThere: lines("The essay itself stays in your words, so I do not write or reword it. I keep your own points in order here, and SOP Checker on Vidysea gives feedback on what you write.", "निबंध आपके अपने शब्दों में ही रहता है, इसलिए यहाँ उसे लिखा या बदला नहीं जाता। आपकी अपनी बातें यहाँ क्रम में रहती हैं, और आपके लिखे पर Vidysea का SOP Checker राय देता है।", "Essay aapke apne shabdon mein hi rehta hai, isliye yahan use likha ya badla nahi jata. Aapki apni baatein yahan kram mein rehti hain, aur aapke likhe par Vidysea ka SOP Checker feedback deta hai."),
+  shown: lines("Your application draft, version {n}:\n{list}", "आपका आवेदन ड्राफ्ट, वर्शन {n}:\n{list}", "Aapka application draft, version {n}:\n{list}"),
+  begins: lines("Your application draft can start with what you already confirmed. It is not saved yet:\n{list}", "आपका आवेदन ड्राफ्ट उन बातों से शुरू हो सकता है जो आप पहले पक्की कर चुके हैं। यह अभी सेव नहीं है:\n{list}", "Aapka application draft un baaton se shuru ho sakta hai jo aap pehle confirm kar chuke hain. Yeh abhi save nahi hai:\n{list}"),
+  empty: lines("You have no saved application draft yet. It starts with your first detail.", "अभी आपका कोई आवेदन ड्राफ्ट सेव नहीं है। वह आपकी पहली जानकारी से शुरू होगा।", "Abhi aapka koi application draft save nahi hai. Woh aapki pehli jaankari se shuru hoga."),
+  more: lines("and {n} more on the sheet", "और {n} शीट पर", "aur {n} sheet par"),
+  saved: lines("Saved in your application draft, version {n}:\n{list}", "आपके आवेदन ड्राफ्ट में सेव हो गया, वर्शन {n}:\n{list}", "Aapke application draft mein save ho gaya, version {n}:\n{list}"),
+  already: lines("That is already in your application draft, version {n}.", "यह आपके आवेदन ड्राफ्ट में पहले से है, वर्शन {n}।", "Yeh aapke application draft mein pehle se hai, version {n}."),
+  kept: lines("Your application draft is saved, version {n}.", "आपका आवेदन ड्राफ्ट सेव है, वर्शन {n}।", "Aapka application draft save hai, version {n}."),
+  nothing: lines("There is nothing on your application draft to save yet.", "आपके आवेदन ड्राफ्ट में सेव करने लायक अभी कुछ नहीं है।", "Aapke application draft mein save karne layak abhi kuch nahi hai."),
+  notSaved: lines("That could not be saved just now. Please send it once more.", "यह अभी सेव नहीं हो पाया। कृपया एक बार फिर भेजिए।", "Yeh abhi save nahi ho paya. Kripya ek baar phir bhejiye."),
+  tooLong: lines("That line is full, so it was not added. You can shorten it on the sheet.", "वह लाइन भर चुकी है, इसलिए यह जोड़ा नहीं गया। आप शीट पर उसे छोटा कर सकते हैं।", "Woh line bhar chuki hai, isliye yeh joda nahi gaya. Aap sheet par use chhota kar sakte hain."),
+  /** What the student gave and the sheet does not hold is always said, by its line. */
+  refused: lines("This was not put in: {list}. Names, contact details, ID numbers, family and health details are not kept here.", "यह शीट में नहीं जोड़ा गया: {list}। नाम, संपर्क, पहचान नंबर, परिवार और सेहत की जानकारी यहाँ नहीं रखी जाती।", "Yeh sheet mein nahi joda gaya: {list}. Naam, contact, ID number, parivaar aur sehat ki jaankari yahan nahi rakhi jaati."),
+  left: lines("Your sheet says something else there, so this was not put in:\n{list}\nTo replace it, write \"change it\" with the new value.", "आपकी शीट पर वहाँ कुछ और लिखा है, इसलिए यह नहीं जोड़ा गया:\n{list}\nबदलने के लिए नई बात के साथ \"बदल दो\" लिखिए।", "Aapki sheet par wahan kuch aur likha hai, isliye yeh nahi joda gaya:\n{list}\nBadalne ke liye nayi baat ke saath \"badal do\" likhiye."),
+  unmatched: lines("That did not match one entry on: {list}. Nothing was changed there. Name the entry as it stands on the sheet, or change it on the sheet yourself.", "यह इस लाइन की किसी एक बात से मेल नहीं खाया: {list}। वहाँ कुछ नहीं बदला गया। उस बात को वैसे लिखिए जैसे वह शीट पर है, या उसे शीट पर खुद बदलिए।", "Yeh is line ki kisi ek baat se match nahi hua: {list}. Wahan kuch nahi badla gaya. Us baat ko waise likhiye jaise woh sheet par hai, ya use sheet par khud badliye."),
+  lineNow: lines("{label} now: {value}", "{label} में अब: {value}", "{label} mein ab: {value}"),
+  emptied: lines("nothing on this line now", "अब इस लाइन पर कुछ नहीं है", "ab is line par kuch nahi hai"),
+  which: lines("This is your draft for {title}.", "यह आपका {title} वाला ड्राफ्ट है।", "Yeh aapka {title} wala draft hai."),
+  fresh: lines("This is a new draft for {title}. Your draft for {other} is still there.", "यह {title} के लिए नया ड्राफ्ट है। {other} वाला आपका ड्राफ्ट भी मौजूद है।", "Yeh {title} ke liye naya draft hai. {other} wala aapka draft bhi maujood hai."),
+  freshMore: lines("This is a new draft for {title}. Your other drafts are still there.", "यह {title} के लिए नया ड्राफ्ट है। आपके दूसरे ड्राफ्ट भी मौजूद हैं।", "Yeh {title} ke liye naya draft hai. Aapke doosre draft bhi maujood hain."),
+  full: lines("You already keep {max} application drafts, which is the most. Delete one under \"My application draft\", then send this once more.", "आपके पास पहले से {max} आवेदन ड्राफ्ट हैं, इससे ज़्यादा नहीं रखे जाते। \"मेरा आवेदन ड्राफ्ट\" में एक हटाइए, फिर इसे दोबारा भेजिए।", "Aapke paas pehle se {max} application draft hain, isse zyada nahi rakhe jaate. \"Mera application draft\" mein ek hataiye, phir ise dobara bhejiye."),
+  off: lines("Saving is off for this chat, so an application draft cannot be kept here. You can still tell me your points.", "इस चैट में सेव करना बंद है, इसलिए आवेदन ड्राफ्ट यहाँ रखा नहीं जा सकता। अपनी बातें आप फिर भी लिख सकते हैं।", "Is chat mein save karna band hai, isliye application draft yahan rakha nahi ja sakta. Apni baatein aap phir bhi likh sakte hain."),
+  unclear: lines("I could not find a line to add in that message. Say it in your own words, such as \"add my drone project\". Names, contact details, id numbers and health details are not kept here.", "उस संदेश में जोड़ने लायक कोई बात नहीं मिली। अपने शब्दों में लिखिए, जैसे \"मेरा ड्रोन प्रोजेक्ट जोड़ो\"। नाम, संपर्क, पहचान नंबर और सेहत की जानकारी यहाँ नहीं रखी जाती।", "Us message mein jodne layak koi baat nahi mili. Apne shabdon mein likhiye, jaise \"mera drone project jodo\". Naam, contact, ID number aur sehat ki jaankari yahan nahi rakhi jaati."),
+  count: lines("{filled} of {total} are filled. The next useful one is {next}.", "{total} में से {filled} भरे हैं। अगली काम की लाइन: {next}।", "{total} mein se {filled} bhare hain. Agli kaam ki line: {next}."),
+});
+export const DRAFT_LABELS: Readonly<Record<DraftKey | DraftDocumentName, ByLang>> = Object.freeze({
+  course: lines("Course", "कोर्स", "Course"), university: lines("University", "यूनिवर्सिटी", "University"), country: lines("Country", "देश", "Desh"), intake: lines("Intake", "इनटेक", "Intake"), level: lines("Study level", "पढ़ाई का स्तर", "Padhai ka level"),
+  qualification: lines("Last qualification", "पिछली पढ़ाई", "Pichhli padhai"), score: lines("Marks or CGPA", "अंक या CGPA", "Marks ya CGPA"), english_test: lines("English test", "अंग्रेज़ी टेस्ट", "English test"), other_test: lines("Other test", "दूसरा टेस्ट", "Doosra test"),
+  projects: lines("Projects", "प्रोजेक्ट", "Projects"), activities: lines("Activities", "गतिविधियाँ", "Activities"), work_experience: lines("Work experience", "काम का अनुभव", "Kaam ka anubhav"), career_goal: lines("Career goal", "करियर का लक्ष्य", "Career ka lakshya"),
+  why_course: lines("Why this course", "यह कोर्स क्यों", "Yeh course kyon"), why_university: lines("Why this university", "यह यूनिवर्सिटी क्यों", "Yeh university kyon"), my_points: lines("My own points", "मेरी अपनी बातें", "Meri apni baatein"), budget: lines("Budget", "बजट", "Budget"),
+  passport: lines("Passport", "पासपोर्ट", "Passport"), class_10_marksheet: lines("Class 10 marksheet", "कक्षा 10 की मार्कशीट", "Class 10 marksheet"), class_12_marksheet: lines("Class 12 marksheet", "कक्षा 12 की मार्कशीट", "Class 12 marksheet"), transcript: lines("Transcript", "ट्रांसक्रिप्ट", "Transcript"),
+  degree_certificate: lines("Degree certificate", "डिग्री सर्टिफिकेट", "Degree certificate"), test_scores: lines("Test scores", "टेस्ट स्कोर", "Test scores"), statement_of_purpose: lines("Statement of purpose", "स्टेटमेंट ऑफ पर्पस", "Statement of purpose"), recommendation_letters: lines("Recommendation letters", "सिफ़ारिश पत्र", "Recommendation letters"), resume: lines("Resume", "रिज़्यूमे", "Resume"),
+});
+export const DRAFT_DOCUMENT_STATUS: Readonly<Record<"ready" | "missing", ByLang>> = Object.freeze({ ready: lines("ready", "तैयार", "ready"), missing: lines("missing", "बाकी", "baaki") });
+/** The one question that brings the next line, in the order it is asked: for the application, and for a student who is thinking about the essay. */
+export const DRAFT_ASK_ORDER: Readonly<Record<"sheet" | "essay", readonly (typeof DRAFT_CORE_KEYS)[number][]>> = Object.freeze({
+  sheet: ["course", "country", "university", "intake", "qualification", "score", "english_test", "why_course", "projects", "career_goal", "why_university", "my_points"],
+  essay: ["why_course", "projects", "career_goal", "my_points", "why_university", "course", "country", "university", "intake", "qualification", "score", "english_test"],
+});
+export const DRAFT_QUESTIONS: Readonly<Record<(typeof DRAFT_CORE_KEYS)[number], ByLang>> = Object.freeze({
+  course: lines("Which course is this application for?", "यह आवेदन किस कोर्स के लिए है?", "Yeh application kis course ke liye hai?"),
+  university: lines("Which university is it for?", "यह किस यूनिवर्सिटी के लिए है?", "Yeh kis university ke liye hai?"),
+  country: lines("Which country do you want to study in?", "आप किस देश में पढ़ना चाहते हैं?", "Aap kis desh mein padhna chahte hain?"),
+  intake: lines("Which intake are you aiming for?", "आप किस इनटेक के लिए आवेदन करना चाहते हैं?", "Aap kis intake ke liye apply karna chahte hain?"),
+  qualification: lines("What did you study last?", "आपकी पिछली पढ़ाई क्या है?", "Aapki pichhli padhai kya hai?"),
+  score: lines("What marks or CGPA did you get there?", "उसमें आपके कितने अंक या CGPA आए?", "Usme aapke kitne marks ya CGPA aaye?"),
+  english_test: lines("Which English test have you taken or planned?", "आपने कौन सा अंग्रेज़ी टेस्ट दिया है या देने का सोचा है?", "Aapne kaun sa English test diya hai ya dene ka socha hai?"),
+  projects: lines("Which project of yours says the most about you?", "आपका कौन सा प्रोजेक्ट आपके बारे में सबसे ज़्यादा बताता है?", "Aapka kaun sa project aapke baare mein sabse zyada batata hai?"),
+  career_goal: lines("What work do you hope to do after this course?", "इस कोर्स के बाद आप क्या काम करना चाहते हैं?", "Is course ke baad aap kya kaam karna chahte hain?"),
+  why_course: lines("What drew you to this course?", "इस कोर्स की ओर आपको किस बात ने खींचा?", "Is course ki taraf aapko kis baat ne kheencha?"),
+  why_university: lines("Why this university?", "यही यूनिवर्सिटी क्यों?", "Yahi university kyon?"),
+  my_points: lines("Which moment from your own life should the reader remember?", "आपकी ज़िंदगी का कौन सा पल पढ़ने वाले को याद रहना चाहिए?", "Aapki zindagi ka kaun sa pal padhne wale ko yaad rehna chahiye?"),
+});
 /** The line in the reply language; an unknown language reads English. */
 export function lineFor(table: ByLang, lang: string): string {
   return lang === "hi" || lang === "hi-Latn" ? table[lang] : table.en;

@@ -15,12 +15,13 @@ import { createServer, request as httpRequest, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { randomBytes } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import { COLLECTION_NAMES, decideProfileFact, listChatTurns, proposeProfileFact, tenantScopedDb } from "@vc/db";
 import { createFakeDb } from "@vc/db/testing";
-import { STUDENT_CRISIS_MESSAGE } from "@vc/engine";
-import { VoiceSessionResponseSchema } from "@vc/schemas";
+import { DRAFT_LABELS, DRAFT_LINES, STUDENT_CRISIS_MESSAGE, lineFor } from "@vc/engine";
+import { DRAFTS_MAX, DRAFT_CORE_KEYS, DRAFT_DOCUMENTS, DRAFT_KEYS, DRAFT_LIMITS, VoiceSessionResponseSchema } from "@vc/schemas";
 import { DEFAULT_MEMORY_POLICY, addPartner, createMongoPartnerStore, createPartnerRegistry, revokePartner } from "../src/partners.js";
 import { CHAT_ROUTES } from "../src/chat.js";
 import { CRISIS_TEXT, GERMANY_QUESTION, settle } from "./chat-fixtures.js";
@@ -120,7 +121,7 @@ function assertRefusal(res: any, status: number, code: string, label = "") {
 }
 const assertPlain502 = (res: any, label = "") => assertRefusal(res, 502, "upstream_unavailable", label);
 
-const T = "t_1-X", F = "f_1-Y", CUR = "cur_aB-9";
+const T = "t_1-X", F = "f_1-Y", D = "d_1-Z", CUR = "cur_aB-9";
 const UP = `${VC}/v1/students/${SID}/chat`;
 interface Case { route: string; method: string; path: string; body?: unknown; up: { method: string; path: string; body?: unknown } }
 const CASES: Case[] = [
@@ -134,6 +135,12 @@ const CASES: Case[] = [
   { route: "R7", method: "POST", path: "/voice/session", body: { threadId: T }, up: { method: "POST", path: `/threads/${T}/voice/sessions` } },
   // Side-by-side: the student pressed the switch; the upstream call always has an empty object body.
   { route: "R8", method: "POST", path: "/arrival/arm", body: { junk: "dropped" }, up: { method: "POST", path: "/arrival/arm", body: {} } },
+  // Row 23: the student's own application draft; anything that is not a field of the sheet is dropped.
+  { route: "R9", method: "GET", path: "/drafts", up: { method: "GET", path: "/drafts" } },
+  { route: "R10", method: "POST", path: "/drafts", body: { draftId: D, revision: 2, lines: [{ key: "course", value: "Law", from: "saved" }], documents: [{ name: "resume", status: "ready" }], studentId: "x" }, up: { method: "POST", path: "/drafts", body: { revision: 2, lines: [{ key: "course", value: "Law" }], documents: [{ name: "resume", status: "ready" }], draftId: D } } },
+  { route: "R11", method: "GET", path: `/drafts/${D}`, up: { method: "GET", path: `/drafts/${D}` } },
+  { route: "R12", method: "POST", path: `/drafts/${D}/restore`, body: { revision: 3, version: 1, junk: "dropped" }, up: { method: "POST", path: `/drafts/${D}/restore`, body: { revision: 3, version: 1 } } },
+  { route: "R13", method: "POST", path: `/drafts/${D}/delete`, body: { junk: "dropped" }, up: { method: "POST", path: `/drafts/${D}/delete`, body: {} } },
 ];
 const ALLOWED_LOG_KEYS = new Set(["event", "route", "status", "upstreamStatus"]);
 const ALLOWED_EVENTS = new Set(["refused", "forwarded", "upstream_failed", "vc_key_rejected", "session_failed"]);
@@ -172,11 +179,12 @@ function widgetCalls(src = readFileSync(WIDGET_SRC, "utf8")): string[] {
 test("HP-1: the routes the widget calls are the routes the handler serves (the seven of the signed-in chat, and the arrival arm route the widget adds)", () => {
   const fromWidget = widgetCalls();
   const fromHandler = hp.ROUTES.map((r: any) => `${r.method} ${String(r.path).replace(/\{[a-z]+\}/g, "{}")}`).sort();
-  assert.equal(hp.ROUTES.length, 8);
-  assert.deepEqual(hp.ROUTES.map((r: any) => r.id), ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8"]);
+  assert.equal(hp.ROUTES.length, 13);
+  assert.deepEqual(hp.ROUTES.map((r: any) => r.id), ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13"]);
   // The widget's arm call (side-by-side, U2) is the only route the widget may not call yet; every other route is called, and nothing is called that the handler lacks.
   const armed = fromWidget.includes("POST /arrival/arm");
-  const expectedFromWidget = armed ? fromHandler : fromHandler.filter((r: string) => r !== "POST /arrival/arm");
+  const drafts = fromWidget.some((r) => r.includes("/drafts"));
+  const expectedFromWidget = fromHandler.filter((r: string) => (armed || r !== "POST /arrival/arm") && (drafts || !r.includes("/drafts")));
   assert.equal(fromWidget.length, expectedFromWidget.length, `the widget source read found ${JSON.stringify(fromWidget)}`);
   assert.deepEqual(expectedFromWidget, fromWidget);
   assert.ok(fromHandler.includes("POST /arrival/arm"), "the handler serves the arm route");
@@ -1841,4 +1849,47 @@ test("route list: every route of the API's chat table (and the voice mint) is se
   const proxyMinusApi = [...proxy].filter((r) => !api.has(r));
   assert.deepEqual(apiMinusProxy, [], "an API chat route the host proxy does not serve");
   assert.deepEqual(proxyMinusApi, [], "a proxy route the API does not serve");
+});
+
+test("application draft: the lines, the documents, their room, the counted ones and their names on the widget's sheet are the API's own", () => {
+  const { DRAFT_ROWS, DRAFT_DOCS, DRAFTS_MAX: most, DRAFT_TEXT } = createRequire(import.meta.url)("../../widget/src/vc-widget.js");
+  assert.deepEqual(DRAFT_ROWS, DRAFT_KEYS.map((k) => [k, DRAFT_LIMITS[k], (DRAFT_CORE_KEYS as readonly string[]).includes(k) ? 1 : 0]));
+  assert.deepEqual(DRAFT_DOCS, [...DRAFT_DOCUMENTS]); assert.equal(most, DRAFTS_MAX);
+  for (const lang of ["en", "hi", "hi-Latn"] as const) {
+    assert.deepEqual(DRAFT_TEXT[lang].rows, DRAFT_KEYS.map((k) => lineFor(DRAFT_LABELS[k], lang)), lang);
+    assert.deepEqual(DRAFT_TEXT[lang].docs, DRAFT_DOCUMENTS.map((k) => lineFor(DRAFT_LABELS[k], lang)), lang);
+    if (lang !== "en") assert.ok(lineFor(DRAFT_LINES.full, lang).includes(DRAFT_TEXT[lang].title), "the chat names the sheet as the sheet names itself");
+  }
+});
+
+test("application draft: the proxy refuses a body that is not a sheet before it goes anywhere, and the real chat handler answers behind it", async () => {
+  const sheet = { revision: 0, lines: [{ key: "course", value: "Law" }], documents: [] };
+  for (const [path, body] of [["/drafts", {}], ["/drafts", { ...sheet, lines: "Law" }], ["/drafts", { ...sheet, lines: [{ key: "course" }] }], ["/drafts", { ...sheet, revision: "0" }], ["/drafts", { ...sheet, draftId: "../x" }], ["/drafts", { ...sheet, documents: undefined }], ["/drafts", { ...sheet, lines: [{ key: "my_points", value: "a".repeat(2001) }] }], [`/drafts/${D}/restore`, { revision: 1 }], [`/drafts/${D}/restore`, { revision: 1, version: 0 }]] as const) {
+    const w = mk();
+    assert.equal((await w.proxy.handle(rq("POST", path, { body }))).status, 400, JSON.stringify(body).slice(0, 80));
+    assert.equal(w.f.calls.length, 0);
+  }
+  const h = await hostWorld();
+  try {
+    h.sessions.set("A", ADULT("stu-a"));
+    const list = await h.as("A", "GET", "/drafts");
+    const { owner, ...sheetNow } = h.json(list);
+    assert.deepEqual([list.status, sheetNow], [200, { enabled: true, drafts: [], start: { lines: [], documents: [] } }]);
+    // Another student on the same page, whose session the proxy now sees: the first one's words are refused by the mark they carry.
+    h.sessions.set("B", ADULT("stu-b"));
+    const late = await h.as("B", "POST", "/drafts", { body: { ...sheet, owner } });
+    assert.deepEqual([late.status, h.json(late)], [409, { error: "another_student" }]);
+    // The refusals of the API come through as they are: the page needs the fixed help message and the draft that is there already.
+    const low = await h.as("B", "POST", "/drafts", { body: { ...sheet, lines: [{ key: "my_points", value: "I want to kill myself" }] } });
+    assert.equal(low.status, 400); assert.equal(h.json(low).error, "helpline"); assert.match(h.json(low).message, /14416/);
+    assert.equal((await h.as("A", "POST", "/drafts", { body: { ...sheet, owner: "not a mark" } })).status, 400);
+    const saved = h.json(await h.as("A", "POST", "/drafts", { body: sheet })).draft;
+    assert.deepEqual(saved.lines, [{ key: "course", value: "Law", from: "typed" }]);
+    assert.equal(h.json(await h.as("A", "POST", "/drafts", { body: { ...sheet, draftId: saved.draftId, revision: 1, lines: [{ key: "course", value: "Design" }] } })).draft.revision, 2);
+    assert.equal(h.json(await h.as("A", "POST", `/drafts/${saved.draftId}/restore`, { body: { revision: 2, version: 1 } })).draft.lines[0].value, "Law");
+    assert.equal((await h.as("A", "GET", `/drafts/${saved.draftId}`)).status, 200);
+    assert.deepEqual(h.json(await h.as("A", "POST", `/drafts/${saved.draftId}/delete`, { body: {} })), { deleted: true });
+  } finally {
+    await h.close();
+  }
 });
