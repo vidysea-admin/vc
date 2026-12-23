@@ -5,6 +5,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  ApplicationDraftSchema,
+  DRAFT_CORE_KEYS,
+  DRAFT_KEYS,
+  DRAFT_LIMITS,
+  DraftListResponseSchema,
+  DraftRefusalSchema,
+  DraftRestoreRequestSchema,
+  DraftSaveRequestSchema,
+  draftFilled,
+  draftFromFacts,
+  draftValueProblem,
   AnonymousCounterSchema,
   AnonymousTurnRequestSchema,
   AnonymousTurnResponseSchema,
@@ -398,4 +409,70 @@ test("the student's words are kept beside a detail only when they hold nothing t
   const { quoteToKeep } = await import("../src/student-api.js");
   for (const quote of ["main OBC hoon, police banna hai", "I have polio and want to be an athlete", "my father works in Germany", "मुझे दमा है, डॉक्टर बनना है", "I am in class 12 and love maths", "I got 95% and want to be an engineer", "I am 16, I want Germany", "papa ki kamai kam hai, 10 lakh budget"]) assert.equal(quoteToKeep(quote), undefined, quote);
   for (const quote of ["I want to study in Germany", "मैं जर्मनी में एमबीए करना चाहता हूँ", "class 12 ke baad Canada jana hai", "I want to treat asthma patients", "20 lakh"]) assert.equal(quoteToKeep(quote), quote);
+});
+
+// Row 23 (23 Dec): the student's own application draft.
+const DRAFT_AT = "2026-12-23T10:00:00.000Z";
+const draftSheet = { draftId: "d-1", revision: 2, updatedAt: DRAFT_AT, lines: [{ key: "course", value: "MSc Computer Science", from: "chat" }], documents: [{ name: "passport", status: "ready" }], versions: [{ version: 1, savedAt: DRAFT_AT }, { version: 2, savedAt: DRAFT_AT }] };
+
+test("application draft: the sheet has a closed list of lines, one origin each, and no place for a name or a contact", () => {
+  assert.equal(ApplicationDraftSchema.safeParse(draftSheet).success, true);
+  for (const line of [{ key: "name", value: "x", from: "chat" }, { key: "phone", value: "x", from: "typed" }, { key: "course", value: "x" }, { key: "course", value: "x", from: "model" }, { key: "course", value: "", from: "chat" }, { key: "course", value: "a\u202eb", from: "chat" }, { key: "course", value: "x", from: "chat", note: "y" }])
+    assert.equal(ApplicationDraftSchema.safeParse({ ...draftSheet, lines: [line] }).success, false, JSON.stringify(line));
+  assert.equal(ApplicationDraftSchema.safeParse({ ...draftSheet, lines: [draftSheet.lines[0], draftSheet.lines[0]] }).success, false, "one line per key");
+  assert.equal(ApplicationDraftSchema.safeParse({ ...draftSheet, documents: [{ name: "aadhaar", status: "ready" }] }).success, false);
+  assert.equal(ApplicationDraftSchema.safeParse({ ...draftSheet, documents: [{ name: "passport", status: "uploaded" }] }).success, false);
+  assert.equal(ApplicationDraftSchema.safeParse({ ...draftSheet, studentId: "s" }).success, false);
+  assert.equal(DRAFT_KEYS.length, 17);
+  assert.equal(DRAFT_CORE_KEYS.length, 12);
+});
+
+test("application draft: each line has its own length limit, and the points may run over several lines", () => {
+  const with1 = (key: string, value: string) => DraftSaveRequestSchema.safeParse({ revision: 0, lines: [{ key, value }], documents: [] }).success;
+  assert.equal(DRAFT_LIMITS.course, 300);
+  assert.equal(DRAFT_LIMITS.my_points, 2000);
+  assert.equal(with1("course", "a".repeat(300)), true);
+  assert.equal(with1("course", "a".repeat(301)), false);
+  assert.equal(with1("my_points", "a".repeat(2000)), true);
+  assert.equal(with1("my_points", "a".repeat(2001)), false);
+  assert.equal(with1("my_points", "I built a drone.\nI taught my team to fly it."), true);
+});
+
+test("application draft: a save names its draft and the revision it started from; the origin is never taken from the caller", () => {
+  const ok = (v: unknown) => DraftSaveRequestSchema.safeParse(v).success;
+  assert.equal(ok({ revision: 0, lines: [], documents: [] }), true, "a new draft");
+  assert.equal(ok({ draftId: "d-1", revision: 3, lines: [{ key: "intake", value: "September 2027" }], documents: [{ name: "resume", status: "missing" }] }), true);
+  assert.equal(ok({ draftId: "d-1", revision: 0, lines: [], documents: [] }), false);
+  assert.equal(ok({ revision: 2, lines: [], documents: [] }), false);
+  assert.equal(ok({ draftId: "d-1", revision: 3, lines: [{ key: "intake", value: "x", from: "saved" }], documents: [] }), false);
+  assert.equal(ok({ draftId: "d-1", revision: 3, lines: [], documents: [], studentId: "someone-else" }), false);
+  assert.equal(DraftRestoreRequestSchema.safeParse({ revision: 3, version: 1 }).success, true);
+  assert.equal(DraftRestoreRequestSchema.safeParse({ revision: 3 }).success, false);
+  assert.equal(DraftRefusalSchema.safeParse({ error: "changed_elsewhere", draft: draftSheet }).success, true);
+  assert.equal(DraftRefusalSchema.safeParse({ error: "sent" }).success, false);
+  assert.equal(DraftListResponseSchema.safeParse({ enabled: false, drafts: [], start: { lines: [], documents: [] } }).success, true);
+});
+
+test("application draft: contact, identity, family and health details are refused in every line, study details are not", () => {
+  for (const [key, value] of [
+    ["my_points", "call me on 98765 43210"], ["projects", "write to someone at a.b@example.com"], ["my_points", "my name is Test Student"], ["my_points", "passport number is Z1234567"], ["other_test", "Z1234567"],
+    ["my_points", "date of birth 4 May 2009"], ["my_points", "I was born on 4 May 2009"], ["my_points", "I am 16 years old"], ["why_course", "because of my own depression"], ["my_points", "mujhe asthma hai, I have asthma"],
+    ["budget", "family income is 8 lakh"], ["my_points", "flat no 12, lake road"], ["why_course", "my father is a doctor"],
+  ] as const) assert.ok(draftValueProblem(key, value), key + ": " + value);
+  for (const [key, value] of [
+    ["qualification", "Class 12, science"], ["qualification", "B.Tech in computer science"], ["score", "88% in class 12"], ["score", "8.4 CGPA"], ["english_test", "IELTS 7"], ["other_test", "GRE 320"], ["intake", "September 2027"], ["budget", "25 lakh"],
+    ["projects", "Drone building with an Arduino board"], ["work_experience", "Internship at a robotics lab, summer 2026"], ["my_points", "I want to study how machines learn to see."], ["career_goal", "doctor"], ["why_course", "I like public health research"], ["country", "Canada"],
+  ] as const) assert.equal(draftValueProblem(key, value), undefined, key + ": " + value);
+});
+
+test("application draft: a new sheet starts from the confirmed details only, in the student's words, and counts what is filled", () => {
+  const lines = draftFromFacts([
+    { key: "target-country", value: "Canada" }, { key: "budget", value: "20 lakh" }, { key: "interest", value: "robotics" }, { key: "hobby", value: "drones" }, { key: "favourite_colour", value: "blue" }, { key: "interest", value: "robotics" },
+    { key: "intended_major", value: "computer science" }, { key: "career_goal", value: "my father wants engineer" },
+  ]);
+  assert.deepEqual(lines, [
+    { key: "course", value: "computer science", from: "saved" }, { key: "country", value: "Canada", from: "saved" }, { key: "activities", value: "robotics, drones", from: "saved" }, { key: "budget", value: "20 lakh", from: "saved" },
+  ]);
+  assert.deepEqual(draftFilled(lines), { filled: 2, total: 12 });
+  assert.deepEqual(draftFromFacts([]), []);
 });

@@ -106,6 +106,9 @@ export const COLLECTION_NAMES = {
   // G6 part 2B: at most one short arrival note per site account ({ _id: studentId, studentId, label, path, createdAt, expiresAt }), written
   // through that site's tenant-scoped Db when the other site offered a switch to this site's university search. Read once, then deleted.
   vc_arrivals: "vc_arrivals",
+  // Row 23 (23 Dec): the student's own application drafts, one document per site account ({ _id: studentId, studentId, rev, drafts }), written
+  // through that site's tenant-scoped Db. At most 5 drafts of 10 versions; erased and exported with the student.
+  vc_application_drafts: "vc_application_drafts",
   // Name constants only — owned by the university-kb unit (ARCHITECTURE Q1).
   universities: "universities",
   courses: "courses",

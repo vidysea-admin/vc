@@ -10,6 +10,7 @@
  * Tenant and student identity come from the JWT, never from a body, so every request schema is strict.
  */
 import { z } from "zod";
+import { redactPii } from "./redact.js";
 import { BasicUiSurfaceSchema, Txt, UiSurfaceSchema } from "./ui-catalog.js";
 
 // ---------------------------------------------------------------------------
@@ -348,6 +349,115 @@ export const FactDecisionRequestSchema = z
   .refine((d) => d.action !== "correct" || d.value !== undefined, { message: "correct needs a value", path: ["value"] })
   .refine((d) => (d.candidateId === undefined) === (d.expectedVersion === undefined), { message: "candidate and version must be paired" })
   .refine((d) => (d.action !== "reject" && d.candidateId === undefined) || (d.candidateId !== undefined && d.expectedVersion !== undefined && d.value !== undefined), { message: "candidate decision needs candidate, version and displayed value" });
+
+// ---------------------------------------------------------------------------
+// The student's own application draft (row 23, 23 Dec 2026)
+// ---------------------------------------------------------------------------
+
+/**
+ * A sheet of the student's own facts and own words, never a written essay and never the university's form. The list of lines is closed and has no place
+ * for a name, a contact, a date of birth, an id number or a health detail: the student gives those on the university's own form.
+ */
+export const DRAFT_KEYS = [
+  "course", "university", "country", "intake", "level",
+  "qualification", "score", "english_test", "other_test",
+  "projects", "activities", "work_experience", "career_goal",
+  "why_course", "why_university", "my_points",
+  "budget",
+] as const;
+export type DraftKey = (typeof DRAFT_KEYS)[number];
+/** The lines nearly every application needs; only these are counted ("7 of 12 are filled"). The others are shown as optional. */
+export const DRAFT_CORE_KEYS = ["course", "university", "country", "intake", "qualification", "score", "english_test", "projects", "career_goal", "why_course", "why_university", "my_points"] as const satisfies readonly DraftKey[];
+/** Lines that hold more than one thing: something added in chat goes beside what is there, in the other lines it takes its place. */
+export const DRAFT_LIST_KEYS = ["projects", "activities", "work_experience", "my_points"] as const satisfies readonly DraftKey[];
+export const DRAFT_DOCUMENTS = ["passport", "class_10_marksheet", "class_12_marksheet", "transcript", "degree_certificate", "test_scores", "statement_of_purpose", "recommendation_letters", "resume"] as const;
+export type DraftDocumentName = (typeof DRAFT_DOCUMENTS)[number];
+/** Where a value came from: a detail the student confirmed before, the student's words in a chat, or typed on the sheet. */
+export const DRAFT_ORIGINS = ["saved", "chat", "typed"] as const;
+export type DraftOrigin = (typeof DRAFT_ORIGINS)[number];
+export const DRAFT_LIMITS: Readonly<Record<DraftKey, number>> = Object.freeze({
+  ...(Object.fromEntries(DRAFT_KEYS.map((k) => [k, 300])) as Record<DraftKey, number>),
+  projects: 600, activities: 600, work_experience: 600, why_course: 600, why_university: 600, my_points: 2000,
+});
+export const DRAFTS_MAX = 5;
+export const DRAFT_VERSIONS_MAX = 10;
+
+/** Plain text of the student, line breaks allowed, no other control or hidden character. */
+const DraftText = z.string().min(1).max(2000).refine((v) => Txt(2000).safeParse(v.replace(/\r?\n/g, " ")).success, "plain text only");
+const draftRows = <R extends z.ZodTypeAny>(row: R, max: number, id: (r: z.infer<R>) => string) =>
+  z.array(row).max(max).refine((rows) => new Set(rows.map(id)).size === rows.length, "one row each");
+const withinLimit = (l: { key: DraftKey; value: string }): boolean => l.value.length <= DRAFT_LIMITS[l.key];
+export const DraftLineSchema = z.object({ key: z.enum(DRAFT_KEYS), value: DraftText, from: z.enum(DRAFT_ORIGINS) }).strict().refine(withinLimit, { message: "line too long", path: ["value"] });
+export type DraftLine = z.infer<typeof DraftLineSchema>;
+export const DraftDocumentSchema = z.object({ name: z.enum(DRAFT_DOCUMENTS), status: z.enum(["ready", "missing"]) }).strict();
+export type DraftDocument = z.infer<typeof DraftDocumentSchema>;
+const DraftLines = draftRows(DraftLineSchema, DRAFT_KEYS.length, (l) => l.key);
+const DraftDocuments = draftRows(DraftDocumentSchema, DRAFT_DOCUMENTS.length, (d) => d.name);
+const DraftId = z.string().min(1).max(128);
+const DraftNumber = z.number().int().min(1).max(1_000_000);
+/** `revision` counts the saves of this draft and is also the number of the version shown; a save names the revision it started from. */
+export const ApplicationDraftSchema = z.object({
+  draftId: DraftId, revision: DraftNumber, updatedAt: z.string().datetime(), lines: DraftLines, documents: DraftDocuments,
+  versions: z.array(z.object({ version: DraftNumber, savedAt: z.string().datetime() }).strict()).min(1).max(DRAFT_VERSIONS_MAX),
+}).strict();
+export type ApplicationDraft = z.infer<typeof ApplicationDraftSchema>;
+/** `start` is what a new sheet begins with: the confirmed details only. `enabled: false` = saved memory is switched off, nothing is kept. */
+export const DraftListResponseSchema = z.object({
+  enabled: z.boolean(), drafts: z.array(ApplicationDraftSchema).max(DRAFTS_MAX), start: z.object({ lines: DraftLines, documents: DraftDocuments }).strict(),
+}).strict();
+export type DraftListResponse = z.infer<typeof DraftListResponseSchema>;
+export const DraftResponseSchema = z.object({ draft: ApplicationDraftSchema }).strict();
+/** The caller never says where a value came from: the server compares it with what was there. No draftId (revision 0) = a new draft. */
+export const DraftSaveRequestSchema = z.object({
+  draftId: DraftId.optional(), revision: z.number().int().min(0).max(1_000_000),
+  lines: draftRows(z.object({ key: z.enum(DRAFT_KEYS), value: DraftText }).strict().refine(withinLimit, { message: "line too long", path: ["value"] }), DRAFT_KEYS.length, (l) => l.key),
+  documents: DraftDocuments,
+}).strict().refine((d) => (d.draftId === undefined) === (d.revision === 0), { message: "a new draft has revision 0", path: ["revision"] });
+export type DraftSaveRequest = z.infer<typeof DraftSaveRequestSchema>;
+export const DraftRestoreRequestSchema = z.object({ revision: DraftNumber, version: DraftNumber }).strict();
+export const DraftDeletedSchema = z.object({ deleted: z.boolean() }).strict();
+/** changed_elsewhere carries the newer draft; not_kept_here names the lines that hold a contact, identity, family or health detail. */
+export const DRAFT_REFUSALS = ["changed_elsewhere", "draft_limit", "memory_off", "not_kept_here"] as const;
+export const DraftRefusalSchema = z.object({ error: z.enum(DRAFT_REFUSALS), draft: ApplicationDraftSchema.optional(), keys: z.array(z.enum(DRAFT_KEYS)).max(DRAFT_KEYS.length).optional() }).strict();
+
+const DRAFT_BIRTH = wholeWord(String.raw`d\.?o\.?b\.?|date\s+of\s+birth|birth\s?(?:day|date)|born\s+(?:on|in)|janm\s?(?:din|tithi)?|जन्म(?:दिन|तिथि)?`);
+const DRAFT_ID_NUMBER = /\b[A-Z]\s?\d{7}\b|(?:passport|aa?dhaa?r|pan)\s*(?:card\s*)?(?:number|no\.?|num|#)?\s*(?:is|hai|:|-)?\s*[A-Z]{0,5}\d{4,}/iu;
+/** Why a value may not stand on the sheet: "personal" (name, contact, address, age, date of birth, id number) or "private" (health, faith, caste, family, income). */
+export function draftValueProblem(key: DraftKey, value: string): "personal" | "private" | undefined {
+  const v = value.normalize("NFKC").replace(/\s+/gu, " ").trim();
+  const seen = redactPii(v).counts;
+  // "I am Indian" reads as a name only because of its capital letter; a stated name is caught in lower case as well.
+  const named = seen.name > 0 && (/\bmyself\b/iu.test(v) || redactPii(v.toLowerCase()).counts.name > 0);
+  if (seen.email + seen.phone > 0 || named || CONTACT_VALUE.test(v) || AGE_VALUE.test(v) || DRAFT_BIRTH.test(v) || DRAFT_ID_NUMBER.test(v)) return "personal";
+  const topic = ["course", "projects", "activities", "work_experience", "career_goal"].includes(key);
+  return privateIn(v, { topic, aim: key === "career_goal", limit: false, money: key === "budget" }) ? "private" : undefined;
+}
+/** Which confirmed details belong on which line. A detail with no line is left out, never squeezed in. */
+const DRAFT_FROM_FACT: Readonly<Record<string, DraftKey>> = {
+  target_country: "country", budget: "budget", career_goal: "career_goal",
+  intended_major: "course", major: "course", target_course: "course", preferred_course: "course", intended_course: "course",
+  intended_degree: "level", study_level: "level", degree_level: "level", target_degree: "level",
+  target_university: "university", preferred_university: "university", intake: "intake", target_intake: "intake",
+  project: "projects", projects: "projects", internship: "work_experience", internships: "work_experience", work_experience: "work_experience",
+  interest: "activities", hobby: "activities", hobbies: "activities", sport: "activities", sports: "activities", extracurricular: "activities", extracurriculars: "activities", club: "activities", volunteering: "activities",
+};
+/** The lines a new sheet starts with. `facts` = the student's CONFIRMED details, newest first. */
+export function draftFromFacts(facts: readonly { key: string; value: string }[]): DraftLine[] {
+  const found = new Map<DraftKey, string[]>();
+  for (const f of facts) {
+    const name = (canonicalPreferenceKey(f.key) ?? "").toLowerCase().replace(/[\s.\-]+/gu, "_");
+    const key = Object.hasOwn(DRAFT_FROM_FACT, name) ? DRAFT_FROM_FACT[name]! : undefined;
+    const value = f.value.trim();
+    if (!key || !DraftLineSchema.safeParse({ key, value, from: "saved" }).success || draftValueProblem(key, value)) continue;
+    const have = found.get(key) ?? [];
+    if (have.some((h) => h.toLowerCase() === value.toLowerCase()) || (have.length > 0 && !(DRAFT_LIST_KEYS as readonly string[]).includes(key)) || [...have, value].join(", ").length > DRAFT_LIMITS[key]) continue;
+    found.set(key, [...have, value]);
+  }
+  return DRAFT_KEYS.filter((k) => found.has(k)).map((key) => ({ key, value: found.get(key)!.join(", "), from: "saved" as const }));
+}
+export function draftFilled(lines: readonly { key: DraftKey }[]): { filled: number; total: number } {
+  return { filled: DRAFT_CORE_KEYS.filter((k) => lines.some((l) => l.key === k)).length, total: DRAFT_CORE_KEYS.length };
+}
 
 // ---------------------------------------------------------------------------
 // Chat (authenticated)

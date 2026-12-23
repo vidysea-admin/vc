@@ -470,3 +470,130 @@ test("dropArrival removes only the asking account's own note, armed or not, and 
   assert.equal(await takeArrival(sdb, { studentId: PL.studentId, now }), null, "gone");
   assert.notEqual(await takeArrival(sdb, { studentId: OTHER, now }), null, "another student's note stays");
 });
+
+// Row 23 (23 Dec): the student's application drafts. One document per student in the student's own tenant database.
+const LINE = (key: string, value: string, from = "chat") => ({ key, value, from }) as never;
+const saveInput = (over: Record<string, unknown> = {}) => ({ studentId: PL.studentId, revision: 0, lines: [LINE("course", "MSc Computer Science")], documents: [], now: new Date("2026-12-23T10:00:00Z"), ...over }) as never;
+const draftRows = (fakeDb: ReturnType<typeof setup>["fakeDb"]) => fakeDb.collection(COLLECTION_NAMES.vc_application_drafts).all() as unknown as { _id: string; studentId: string; drafts: { draftId: string; versions: { version: number }[] }[] }[];
+
+test("drafts: a saved draft is read back with its lines, where each came from and its number; each save is a new version", async () => {
+  const { saveApplicationDraft, listApplicationDrafts, readApplicationDraft } = await import("../src/index.js");
+  const { deps, fakeDb } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId);
+  const first = await saveApplicationDraft(sdb, saveInput());
+  assert.equal(first.kind, "saved");
+  const d = first.draft!;
+  assert.equal(d.revision, 1);
+  assert.deepEqual(d.lines, [{ key: "course", value: "MSc Computer Science", from: "chat" }]);
+  const second = await saveApplicationDraft(sdb, saveInput({ draftId: d.draftId, revision: 1, lines: [LINE("course", "MSc Computer Science"), LINE("intake", "September 2027", "typed")], documents: [{ name: "passport", status: "ready" }], now: new Date("2026-12-23T11:00:00Z") }));
+  assert.equal(second.kind, "saved");
+  assert.equal(second.draft!.revision, 2);
+  assert.deepEqual(second.draft!.versions.map((v) => v.version), [1, 2]);
+  assert.deepEqual(await readApplicationDraft(sdb, { studentId: PL.studentId, draftId: d.draftId }), second.draft);
+  assert.deepEqual(await listApplicationDrafts(sdb, { studentId: PL.studentId }), [second.draft]);
+  const same = await saveApplicationDraft(sdb, saveInput({ draftId: d.draftId, revision: 2, lines: second.draft!.lines, documents: second.draft!.documents }));
+  assert.equal(same.kind, "unchanged", "pressing Save again on the same sheet makes no new version");
+  assert.equal(same.draft!.revision, 2);
+  assert.equal(draftRows(fakeDb).length, 1, "one document per student");
+});
+
+test("drafts: a save that started from an older one is refused and gets the newer draft; nothing is lost", async () => {
+  const { saveApplicationDraft, readApplicationDraft } = await import("../src/index.js");
+  const { deps } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId);
+  const d = (await saveApplicationDraft(sdb, saveInput())).draft!;
+  await saveApplicationDraft(sdb, saveInput({ draftId: d.draftId, revision: 1, lines: [LINE("country", "Canada")] }));
+  const late = await saveApplicationDraft(sdb, saveInput({ draftId: d.draftId, revision: 1, lines: [LINE("country", "Germany")] }));
+  assert.equal(late.kind, "changed");
+  assert.equal(late.draft!.lines[0]!.value, "Canada");
+  assert.equal((await readApplicationDraft(sdb, { studentId: PL.studentId, draftId: d.draftId }))!.revision, 2);
+  const two = await Promise.all(["A", "B"].map((v) => saveApplicationDraft(sdb, saveInput({ draftId: d.draftId, revision: 2, lines: [LINE("course", v)] }))));
+  assert.deepEqual(two.map((r) => r.kind).sort(), ["changed", "saved"], "two saves at the same moment: one wins, the other is told");
+});
+
+test("drafts: at most 5 drafts and 10 versions each; the oldest version goes, a draft never does by itself", async () => {
+  const { saveApplicationDraft, listApplicationDrafts } = await import("../src/index.js");
+  const { deps } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId);
+  let d = (await saveApplicationDraft(sdb, saveInput())).draft!;
+  for (let i = 0; i < 11; i++) d = (await saveApplicationDraft(sdb, saveInput({ draftId: d.draftId, revision: d.revision, lines: [LINE("course", "MSc Computer Science"), LINE("score", String(60 + i))] }))).draft!;
+  assert.equal(d.revision, 12);
+  assert.deepEqual(d.versions.map((v) => v.version), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  for (const course of ["Physics", "Design", "Law", "Economics"]) assert.equal((await saveApplicationDraft(sdb, saveInput({ lines: [LINE("course", course)] }))).kind, "saved");
+  assert.equal((await saveApplicationDraft(sdb, saveInput({ lines: [LINE("course", "History")] }))).kind, "full");
+  assert.equal((await listApplicationDrafts(sdb, { studentId: PL.studentId })).length, 5);
+});
+
+test("drafts: one draft for one course and university; the same new sheet sent twice is stored once", async () => {
+  const { saveApplicationDraft, listApplicationDrafts } = await import("../src/index.js");
+  const { deps } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId);
+  const d = (await saveApplicationDraft(sdb, saveInput())).draft!;
+  const again = await saveApplicationDraft(sdb, saveInput());
+  assert.deepEqual([again.kind, again.draft!.draftId], ["unchanged", d.draftId]);
+  const other = await saveApplicationDraft(sdb, saveInput({ lines: [LINE("course", " msc computer science"), LINE("country", "Canada")] }));
+  assert.deepEqual([other.kind, other.draft!.draftId], ["changed", d.draftId]);
+  assert.equal((await listApplicationDrafts(sdb, { studentId: PL.studentId })).length, 1);
+  const twice = await Promise.all([0, 1].map(() => saveApplicationDraft(sdb, saveInput({ studentId: "pl-student-7003" }))));
+  assert.deepEqual(twice.map((r) => r.kind).sort(), ["saved", "unchanged"]);
+});
+
+test("drafts: an older version comes back as a new one; a wrong number, an old revision and a missing draft change nothing", async () => {
+  const { saveApplicationDraft, restoreApplicationDraft } = await import("../src/index.js");
+  const { deps } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId), now = new Date("2026-12-23T12:00:00Z");
+  const d = (await saveApplicationDraft(sdb, saveInput())).draft!;
+  await saveApplicationDraft(sdb, saveInput({ draftId: d.draftId, revision: 1, lines: [LINE("course", "Law")] }));
+  const base = { studentId: PL.studentId, draftId: d.draftId, now };
+  const back = await restoreApplicationDraft(sdb, { ...base, revision: 2, version: 1 });
+  assert.equal(back.kind, "saved");
+  assert.equal(back.draft!.revision, 3);
+  assert.equal(back.draft!.lines[0]!.value, "MSc Computer Science");
+  assert.deepEqual(back.draft!.versions.map((v) => v.version), [1, 2, 3]);
+  assert.equal((await restoreApplicationDraft(sdb, { ...base, revision: 2, version: 1 })).kind, "changed");
+  assert.equal((await restoreApplicationDraft(sdb, { ...base, revision: 3, version: 9 })).kind, "gone");
+  assert.equal((await restoreApplicationDraft(sdb, { ...base, draftId: "nope", revision: 1, version: 1 })).kind, "gone");
+  assert.equal((await saveApplicationDraft(sdb, saveInput({ draftId: "nope", revision: 1 }))).kind, "gone");
+});
+
+test("drafts: another student and the other site see nothing and change nothing; a deleted draft is gone from the store", async () => {
+  const { saveApplicationDraft, listApplicationDrafts, readApplicationDraft, restoreApplicationDraft, deleteApplicationDraft } = await import("../src/index.js");
+  const { deps, fakeDb } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId), OTHER = "pl-student-7002", now = new Date("2026-12-23T12:00:00Z");
+  const d = (await saveApplicationDraft(sdb, saveInput())).draft!;
+  for (const [db, studentId] of [[sdb, OTHER], [deps.dbForTenant(VID.tenantId), PL.studentId]] as const) {
+    assert.deepEqual(await listApplicationDrafts(db, { studentId }), []);
+    assert.equal(await readApplicationDraft(db, { studentId, draftId: d.draftId }), null);
+    assert.equal((await saveApplicationDraft(db, saveInput({ studentId, draftId: d.draftId, revision: 1 }))).kind, "gone");
+    assert.equal((await restoreApplicationDraft(db, { studentId, draftId: d.draftId, revision: 1, version: 1, now })).kind, "gone");
+    assert.equal(await deleteApplicationDraft(db, { studentId, draftId: d.draftId }), false);
+  }
+  assert.equal((await readApplicationDraft(sdb, { studentId: PL.studentId, draftId: d.draftId }))!.revision, 1);
+  assert.equal(await deleteApplicationDraft(sdb, { studentId: PL.studentId, draftId: d.draftId }), true);
+  assert.equal(await deleteApplicationDraft(sdb, { studentId: PL.studentId, draftId: d.draftId }), false);
+  assert.equal(draftRows(fakeDb).length, 0, "no empty document is left behind");
+});
+
+test("drafts: erasure removes the student's drafts and no other's, the export holds them, and a student being erased saves nothing", async () => {
+  const { saveApplicationDraft, exportStudent } = await import("../src/index.js");
+  const { deps, fakeDb } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId), OTHER = "pl-student-7002";
+  await seedThread(deps, PL, "th-p");
+  await saveApplicationDraft(sdb, saveInput());
+  await saveApplicationDraft(sdb, saveInput({ studentId: OTHER, lines: [LINE("course", "Law")] }));
+  const bundle = await exportStudent(sdb, PL.studentId);
+  assert.deepEqual(bundle.applicationDrafts.map((d) => d.versions.map((v) => v.lines[0]!.value)), [["MSc Computer Science"]]);
+  await eraseSite(deps, PL, false);
+  await assert.rejects(saveApplicationDraft(sdb, saveInput({ lines: [LINE("course", "Physics")] })));
+  const { requestId } = await requestErasure(sdb, { studentId: OTHER, requestedBy: "counsellor-7", reason: "student_request" });
+  await confirmTwiceAndApprove(sdb, { requestId, confirmedBy: "admin-2" });
+  await executeErasure(sdb, requestId);
+  assert.deepEqual(draftRows(fakeDb).map((r) => r.studentId), [PL.studentId]);
+});
+
+test("drafts: a write that is not there when read back is an error, never a save", async () => {
+  const { saveApplicationDraft } = await import("../src/index.js");
+  const { deps, fakeDb } = setup();
+  (fakeDb.collection(COLLECTION_NAMES.vc_application_drafts) as unknown as { insertOne: unknown }).insertOne = async () => ({ insertedId: "x" });
+  await assert.rejects(saveApplicationDraft(deps.dbForTenant(PL.tenantId), saveInput()), /ApplicationDraftNotSaved/);
+});

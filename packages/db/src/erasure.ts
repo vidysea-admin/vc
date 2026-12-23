@@ -120,6 +120,7 @@ import type { RejectReasonAuditDoc } from "./decisions.js";
 import type { EdgeDoc } from "./edges.js";
 import type { ChatThreadDoc, ChatTurnDoc, StudentUsageDoc } from "./chat-threads.js";
 import type { ProfileFactDoc } from "./profile-facts.js";
+import type { ApplicationDraftsDoc } from "./persons.js";
 import type { StudentFlagDoc } from "./student-logs.js";
 // T-025: the fence sweep runs per tenant. tenant.ts imports nothing at runtime, so this adds no cycle.
 import { TENANT_FIELD, TENANT_ID_PATTERN, stripDocument, tenantIdOf, tenantScopedDb } from "./tenant.js";
@@ -1652,6 +1653,8 @@ export const ERASURE_PLAN: readonly ErasureStep[] = [
   { collection: COLLECTION_NAMES.vc_person_links, phase: 1, filter: byStudent, residue: byStudent },
   // G6 part 2B: the one-time arrival note is keyed and filtered by the same flat studentId.
   { collection: COLLECTION_NAMES.vc_arrivals, phase: 1, filter: byStudent, residue: byStudent },
+  // Row 23: the student's application drafts, one document per student under the same flat studentId.
+  { collection: COLLECTION_NAMES.vc_application_drafts, phase: 1, filter: byStudent, residue: byStudent },
   { collection: COLLECTION_NAMES.facts, phase: 2, filter: factsById, residue: byStudent }, // active AND retired
   { collection: COLLECTION_NAMES.sessions, phase: 2, filter: sessionsById, residue: byStudent },
   { collection: COLLECTION_NAMES.scribe_resolutions, phase: 2, filter: claimsByThread, residue: byStudent },
@@ -2145,6 +2148,8 @@ export interface StudentExport {
   profileFacts: ProfileFactDoc[];
   usage: StudentUsageDoc[];
   flags: StudentFlagDoc[];
+  /** Row 23: the application drafts the student saved, every kept version. */
+  applicationDrafts: ApplicationDraftsDoc["drafts"];
 }
 
 /** Read-only per-student JSON bundle. Uses the same selectors as the erasure, so it covers what erasure deletes. */
@@ -2212,6 +2217,7 @@ export async function exportStudent(db: Db, studentId: string): Promise<StudentE
       .sort((x, y) => x.key.localeCompare(y.key)),
     usage: usage.sort((x, y) => x.month.localeCompare(y.month)),
     flags: flags.sort((x, y) => x.at.localeCompare(y.at) || x._id.localeCompare(y._id)),
+    applicationDrafts: (await db.collection<ApplicationDraftsDoc>(COLLECTION_NAMES.vc_application_drafts).findOne({ studentId }))?.drafts ?? [],
     checkpoints: {
       threads: [...s.threadIds].sort(),
       checkpointDocs: await db.collection(COLLECTION_NAMES.scribe_checkpoints).countDocuments(byThread(s)),
