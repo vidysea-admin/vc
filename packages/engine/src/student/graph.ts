@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { portalMatchRequest, portalPlan, readConfirmedGoal, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -145,7 +145,7 @@ import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, fitsPage, pageEvi
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
 export const withProductionVidyseaLinks = (text: string): string => text.replace(DEV_VIDYSEA_ORIGIN, VIDYSEA_PRODUCTION);
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchBroadMatch, siteSearchBroadText, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, matchShortlist, namesAPick, shortlistChangeAsk, shortlistItem, shortlistNamesIn, shortlistRows, type ShortlistPick, withoutProgrammeWords, siteSearchFor, programmeCountryChoice, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPricingGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchBroadMatch, siteSearchBroadText, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, matchSeveral, matchShortlist, namesAPick, refusesChange, type SeveralPicks, shortlistChangeAsk, shortlistItem, shortlistNamesIn, shortlistRows, type ShortlistPick, withoutProgrammeWords, siteSearchFor, programmeCountryChoice, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPricingGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -5833,20 +5833,34 @@ const SAVE_SHORTLIST_ASK = "Add my Vidysea shortlist here";
 const SAVE_ASK_RE = /\b(?:add|save|put|include|jod\w*|daal\w*|dal|rakh\w*|shortlist\s+kar\w*)\b|जोड़|सेव|डाल|शामिल|रख/iu;
 /** PathLynks named in a text, and PathLynks named as the place to add to ("to my PathLynks list", "PathLynks mein"), not only as where something was seen. */
 const PATHLYNKS_NAMED_RE = /path ?l[yi]nks?|पाथ ?लिंक/iu;
-const TO_PATHLYNKS_RE = /\b(?:to|into)\s+(?:my\s+|the\s+)?path ?l[yi]nks?|\bin\s+(?:my\s+)?path ?l[yi]nks?(?:\s+(?:too|also|please|account))?[\s?.!]*$|path ?l[yi]nks?\s+(?:(?:ki|wali)\s+)?(?:short)?list|(?:path ?l[yi]nks?|पाथ ?लिंक्?स?)\s+(?:mein|me|main|में)(?![\p{L}\p{M}])/iu;
+const PL_NAME = String.raw`(?:path ?l[yi]nks?|पाथ ?लिंक्?स?)`;
+const TO_PATHLYNKS_RE = new RegExp([
+  String.raw`\b(?:to|into)\s+(?:my\s+|the\s+)?${PL_NAME}`, String.raw`${PL_NAME}\s+(?:(?:ki|wali)\s+)?(?:short)?list`,
+  // 23 Dec (review): "… to my shortlist on PathLynks", "save it on PathLynks"; not "the one I saw on PathLynks".
+  String.raw`(?<!\b(?:saw|seen|see|found|find|liked?|loved?|noticed|viewed|visited|looked|checked|read|came|got|shown|showed|listed|was|were|is|are)\b[^.?!,]{0,40})\b(?:in|on)\s+(?:my\s+)?${PL_NAME}(?:\s+(?:too|also|please|pls|account|(?:short)?list))*[\s?.!]*$`,
+  // "PathLynks par add karo", "PathLynks पर जोड़ो"; not "PathLynks par dekha …" or "jo PathLynks mein hai".
+  String.raw`${PL_NAME}\s+(?:mein|me|main|par|pe|में|पर)(?![\p{L}\p{M}])(?!(?:\s+(?!add|save|jod|daal|dal|rakh|जोड़|डाल|सेव|रख)[^\s.?!,]+){0,2}\s+(?:dekh|dikh|mil[aie]|hai|tha|thi|pasand|likh|देख|दिख|मिल|है|हैं|था|थी|पसंद))`,
+].join("|").normalize("NFC"), "iu");
+const toPathlynks = (text: string): boolean => TO_PATHLYNKS_RE.test(text.normalize("NFC"));
 /** 23 Dec: is this add meant for Vidysea's own shortlist? PathLynks is the place only when the student says so, or answers a turn that was about it. */
 function ownShortlistMeant(d: DecideOutput, t: MoveTurn): boolean {
-  if (d.move === "add_to_shortlist") return !TO_PATHLYNKS_RE.test(t.typed);
+  if (d.move === "add_to_shortlist") return !toPathlynks(t.typed);
   const last = t.seen.at(-1);
   return !PATHLYNKS_NAMED_RE.test(t.typed) && !(d.refersTo !== "none" && last !== undefined && PATHLYNKS_NAMED_RE.test(`${last.q} ${last.a}`));
 }
-/** A plain "add … to my shortlist" on Vidysea is that, whatever the decide call read in it, or when it did not answer. */
+/** A plain "add … to my shortlist" on Vidysea is that, whatever the decide call read in it, or when it did not answer. What it points back to stays as it was read. */
 function plainAdd(d: DecideOutput | undefined, partner: string | undefined, text: string): DecideOutput | undefined {
-  if (platformOfPartner(partner) !== "vidysea" || shortlistChangeAsk(text) !== "add" || TO_PATHLYNKS_RE.test(text) || d?.intent === "distress_support" || d?.move === "add_to_shortlist" || d?.move === "save_to_pathlynks") return d;
-  return { ...NO_DECISION, intent: "navigate_steps", move: "add_to_shortlist", ...(d ? { lang: d.lang } : {}) };
+  if (platformOfPartner(partner) !== "vidysea" || shortlistChangeAsk(text) !== "add" || toPathlynks(text) || d?.intent === "distress_support" || d?.move === "add_to_shortlist" || d?.move === "save_to_pathlynks") return d;
+  return { ...NO_DECISION, intent: "navigate_steps", move: "add_to_shortlist", ...(d ? { lang: d.lang, refersTo: d.refersTo } : {}) };
 }
-/** The language of these replies: the turn's own; a text the word rules took for English follows its script and the decide call. */
-const wordsLang = (d: DecideOutput, t: MoveTurn): ReplyLang => (t.lang !== "en" ? t.lang : /\p{Script=Devanagari}/u.test(t.typed) ? "hi" : d.lang === "hinglish" ? "hi-Latn" : "en");
+/** Hinglish words of an ask for a page or a list ("passport kidhar upload karein", "document vault kholo") that the language rules are too careful to count. */
+const HL_ASK_RE = /\b(?:kahan|kahaan|kaha|kidhar|khol(?:o|iye|na)|khol\s+(?:do|dijiye)|kar(?:o|u|un|oon|e|ein|na|ni|ne|iye)|kar\s+do|mera|meri|apna|apni|apne|mujhe|hoga|hogi|honge|hai|hain|mein|daal(?:o|na)|daal\s+do|jod(?:o|na)|jod\s+do)\b/iu;
+/** The language of a fixed reply: the turn's own; a short ask that the language rules took for English follows its script and those words. */
+const askLang = (lang: ReplyLang | undefined, text: string): ReplyLang => (lang !== undefined && lang !== "en" ? lang : /\p{Script=Devanagari}/u.test(text) ? "hi" : HL_ASK_RE.test(text) ? "hi-Latn" : "en");
+/** The same with the decide call's reading beside it. */
+const wordsLang = (d: DecideOutput, t: MoveTurn): ReplyLang => { const lang = askLang(t.lang, t.typed); return lang === "en" && d.lang === "hinglish" ? "hi-Latn" : lang; };
+/** "The cheaper one", "that one", "in dono ko": such words point at something said before. */
+const POINTS_BACK_RE = /(?<![\p{L}\p{M}])(?:ones?|it|this|that|these|those|them|both|all|first|second|third|last|other|w[ao]l[aie]|ye|yeh|wo|woh|dono|teeno|sab|isko|usko|inko|unko|यह|ये|वह|वो|इस|उस|इन|उन|इसको|उसको|इनको|उनको|दोनों|तीनों|सब|वाला|वाली|वाले)(?![\p{L}\p{M}])/iu;
 /** What to look for: the student's own words between "add" and "to my shortlist", and the decide call's short form of them. The short form counts only when every name in
  *  it stands in what the student wrote or the chat said (a text in Devanagari cannot hold the Latin names, so there it must name something itself): a name out of the
  *  model's memory is never looked up. With neither, the universities the decide call took from the text. */
@@ -5855,24 +5869,28 @@ function shortlistNames(d: DecideOutput, t: MoveTurn): string[] {
   const short = tidyWords(d.searchText ?? "");
   const said = [...ownWords(t), ...t.seen.map((x) => x.a), ...(t.input.page?.rows ?? []).map((r) => r.name)].join(" ");
   const known = short !== "" && (shortlistNamesIn(short, said) || (/\p{Script=Devanagari}/u.test(t.input.text) && namesAPick(own || t.input.text)));
-  const names = [...(known ? [short] : []), ...(d.refersTo === "none" ? [own] : [])].filter((x, i, all) => x !== "" && namesAPick(x) && all.indexOf(x) === i);
+  // Words that point back name nothing by themselves; a programme or a university beside them still does.
+  const names = [...(known ? [short] : []), ...(d.refersTo === "none" || !POINTS_BACK_RE.test(own) || namesProgramme(own) ? [own] : [])].filter((x, i, all) => x !== "" && namesAPick(x) && all.indexOf(x) === i);
   return names.length > 0 ? names : d.picks.map(tidyWords).filter((x) => namesAPick(x) && shortlistNamesIn(x, said)).slice(0, 1);
 }
 /** The words around an add to Vidysea's shortlist. The Hindi and Hinglish lines are NOT human-vetted yet. */
-const SHORTLIST_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"one" | "many" | "dup" | "none" | "down" | "which" | "guest" | "title" | "programme" | "university" | "place" | "tick" | "button" | "search" | "open", string>>>> = {
-  en: { one: "I found {name} on Vidysea. To add it to your shortlist, tick the box and press Shortlist. Nothing is added before that.",
+const SHORTLIST_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"one" | "many" | "dup" | "none" | "down" | "which" | "guest" | "title" | "programme" | "university" | "place" | "tick" | "button" | "search" | "open" | "it" | "missed" | "unread" | "rest", string>>>> = {
+  en: { it: "it", missed: "I could not find {q} in the Vidysea search.", unread: "I could not check {q} in the Vidysea search just now.", rest: "I show three at a time; ask me for the others after these.",
+    one: "I found {name} on Vidysea. To add it to your shortlist, tick the box and press Shortlist. Nothing is added before that.",
     many: "These programmes on Vidysea fit what you wrote. Tick the box on the one you want and press Shortlist. Nothing is added before that.",
     dup: "{name} is already on your Vidysea shortlist.", none: "I could not find {q} in the Vidysea search, so nothing has been added. You can look for it in the search below.",
     down: "The Vidysea search did not answer just now, so nothing has been added. You can open the search below and use Shortlist there.",
     which: "Which programme at which university should go on your Vidysea shortlist? Write both names.", guest: "Please sign in to add this to your Vidysea shortlist; the search below is open to you without an account.",
     title: "Add this programme to your Vidysea shortlist", programme: "Programme", university: "University", place: "Place", tick: "I want to add this to my shortlist", button: "Shortlist", search: "Search on Vidysea", open: "Open" },
-  hi: { one: "मुझे Vidysea पर {name} मिला। इसे अपनी शॉर्टलिस्ट में जोड़ने के लिए बॉक्स पर टिक कीजिए और शॉर्टलिस्ट करें दबाइए। उससे पहले कुछ नहीं जुड़ता।",
+  hi: { it: "यह कोर्स", missed: "Vidysea की खोज में मुझे {q} नहीं मिला।", unread: "Vidysea की खोज में {q} अभी नहीं देखा जा सका।", rest: "एक बार में तीन ही दिखते हैं; बाकी इनके बाद पूछ लीजिए।",
+    one: "मुझे Vidysea पर {name} मिला। इसे अपनी शॉर्टलिस्ट में जोड़ने के लिए बॉक्स पर टिक कीजिए और शॉर्टलिस्ट करें दबाइए। उससे पहले कुछ नहीं जुड़ता।",
     many: "Vidysea पर ये कोर्स आपकी बात से मेल खाते हैं। जो चाहिए उस पर टिक कीजिए और शॉर्टलिस्ट करें दबाइए। उससे पहले कुछ नहीं जुड़ता।",
     dup: "{name} पहले से आपकी Vidysea शॉर्टलिस्ट में है।", none: "Vidysea की खोज में मुझे {q} नहीं मिला, इसलिए कुछ नहीं जोड़ा गया। नीचे की खोज में आप इसे खुद देख सकते हैं।",
     down: "Vidysea की खोज से अभी जवाब नहीं आया, इसलिए कुछ नहीं जोड़ा गया। नीचे की खोज खोलकर आप वहीं से शॉर्टलिस्ट कर सकते हैं।",
     which: "आपकी Vidysea शॉर्टलिस्ट में किस यूनिवर्सिटी का कौन सा कोर्स जोड़ना है? दोनों के नाम लिखिए।", guest: "इसे अपनी Vidysea शॉर्टलिस्ट में जोड़ने के लिए साइन इन कीजिए; नीचे की खोज बिना अकाउंट के भी खुलती है।",
     title: "इस कोर्स को अपनी Vidysea शॉर्टलिस्ट में जोड़ें", programme: "कोर्स", university: "यूनिवर्सिटी", place: "जगह", tick: "मैं इसे अपनी शॉर्टलिस्ट में जोड़ना चाहता/चाहती हूँ", button: "शॉर्टलिस्ट करें", search: "Vidysea पर खोजें", open: "खोलें" },
-  "hi-Latn": { one: "Mujhe Vidysea par {name} mila. Ise apni shortlist mein jodne ke liye box par tick kijiye aur Shortlist dabaiye. Usse pehle kuch nahi judta.",
+  "hi-Latn": { it: "ye programme", missed: "Vidysea search mein mujhe {q} nahi mila.", unread: "Vidysea search mein {q} abhi nahi dekha ja saka.", rest: "Ek baar mein teen hi dikhte hain; baaki inke baad poochh lijiye.",
+    one: "Mujhe Vidysea par {name} mila. Ise apni shortlist mein jodne ke liye box par tick kijiye aur Shortlist dabaiye. Usse pehle kuch nahi judta.",
     many: "Vidysea par ye programmes aapki baat se milte hain. Jo chahiye us par tick kijiye aur Shortlist dabaiye. Usse pehle kuch nahi judta.",
     dup: "{name} pehle se aapki Vidysea shortlist mein hai.", none: "Vidysea search mein mujhe {q} nahi mila, isliye kuch nahi joda gaya. Neeche ki search mein aap ise khud dekh sakte hain.",
     down: "Vidysea search se abhi jawab nahi aaya, isliye kuch nahi joda gaya. Neeche ki search kholkar aap wahin se Shortlist kar sakte hain.",
@@ -5893,9 +5911,17 @@ const VAULT_ON_VIDYSEA: Readonly<Record<ReplyLang, string>> = {
   hi: "दस्तावेज़ PathLynks पर नहीं, Vidysea के Document Vault में रखे जाते हैं। नीचे से Vidysea पर जाइए और फिर इसी चैट से Document Vault खोलने के लिए कहिए।",
   "hi-Latn": "Documents PathLynks par nahi, Vidysea ke Document Vault mein rakhe jaate hain. Neeche se Vidysea par jaiye aur phir isi chat se Document Vault kholne ke liye kahiye.",
 };
-/** 23 Dec: the decide call read the turn as an ask for a page: where papers go (Document Vault), or "open <page>" that it then called off-topic. A question about documents is none. */
-const asksForPage = (d: DecideOutput, text: string): boolean => d.page !== null && d.move === "answer" && d.readers.length === 0 && d.intent !== "distress_support" &&
-  ((d.page === "documents" && d.intent === "navigate_steps") || isOpenCommand(text));
+/** What papers are needed, or what is missing: a question about documents, not an ask for the place they go to. */
+const PAPERS_QUESTION_RE = /(?<![\p{L}\p{M}])(?:(?:which|what|kaun\p{L}*|kya)\s+(?:[\p{L}\p{M}]+\s+){0,2}?(?:documents?|docs|papers?|certificates?)|need(?:ed)?(?!\s+to(?!\p{L}))|requir\p{L}*|missing|tell\s+me(?!\s+where)|delete|erase|chahiye|lagte|lagenge|zaroori|चाहिए|लगते|लगेंगे|ज़रूरी|जरूरी)(?![\p{L}\p{M}])/iu;
+const PAPER_PLACE_RE = /(?<![\p{L}\p{M}])(?:upload\p{L}*|submit\p{L}*|attach\p{L}*|scan\p{L}*|store|keep|kept|put|send|page|section|site|vault|where|place|kahan|kahaan|kaha|kidhar|chadh\p{L}*|daal\p{L}*|अपलोड|जमा|कहाँ|कहां|किधर|पेज|साइट)(?![\p{L}\p{M}])/iu;
+/** 23 Dec: the decide call read the turn as an ask for a page: where papers go (Document Vault), or an order to open a page that it then called off-topic. A question about
+ *  documents, a wish to go to a country and an ask to export or erase data are none (review): they keep their own answer. */
+function asksForPage(d: DecideOutput, text: string): boolean {
+  if (d.page === null || d.move !== "answer" || d.readers.length > 0 || (d.intent !== "off_topic" && DECIDE_BLOCKED_INTENTS.has(d.intent))) return false;
+  const order = openOrder(text), abroad = countriesInLocalized(text).length > 0;
+  if (order === "open" || isUploadAsk(text) || (order === "go" && !abroad && (d.intent === "navigate_steps" || d.intent === "off_topic"))) return true;
+  return d.page === "documents" && d.intent === "navigate_steps" && !PAPERS_QUESTION_RE.test(text) && (!abroad || PAPER_PLACE_RE.test(text));
+}
 /** The student's Vidysea shortlist as it reached this site: the one fact with that key and source, and only when it holds no link, address or control character. */
 function linkedShortlist(facts: readonly { key: string; source: string; value: string }[]): string | undefined {
   const own = facts.filter((f) => f.source === "vidysea" && f.key === "Vidysea shortlisted programmes");
@@ -6720,7 +6746,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (toOpen) {
             gateLog("no_judge", "answer");
             await count("answered");
-            const shown = renderToolLocation(toOpen, langState.replyLang ?? "en", false, platformOfPartner(input.publicPartner));
+            const shown = renderToolLocation(toOpen, askLang(langState.replyLang, input.text), false, platformOfPartner(input.publicPartner));
             return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && toOpen.widgetMounted !== false ? { openPage: toOpen } : {}) } };
           }
           // 23 Dec: "add … to my shortlist" from a guest: the sign-in line and the search, no model call.
@@ -6742,7 +6768,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             if (located) {
               gateLog("no_judge", "answer");
               await count("answered");
-              const shown = renderToolLocation(located, langState.replyLang ?? "en", false, platformOfPartner(input.publicPartner));
+              const shown = renderToolLocation(located, askLang(langState.replyLang, input.text), false, platformOfPartner(input.publicPartner));
               return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
             }
           }
@@ -7143,9 +7169,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         }
         const located = plan?.kind === "open" ? plan.page : toolLocation(input.text, input.auth.tenantId);
         if (located) {
-          const vault = located.id === "documents" ? vaultSwitch(input, langState.replyLang) : undefined;
+          const lang = askLang(langState.replyLang, input.text);
+          const vault = located.id === "documents" ? vaultSwitch(input, lang) : undefined;
           if (vault) return { ...langState, result: vault };
-          const shown = renderToolLocation(located, langState.replyLang ?? "en", true, platformOfPartner(input.auth.tenantId));
+          const shown = renderToolLocation(located, lang, true, platformOfPartner(input.auth.tenantId));
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
         }
         if (plan?.kind === "read") {
@@ -8622,7 +8649,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   /** Save a university to the student's PathLynks list. Nothing is saved here: the card has a tick box and a button, and names only a university the student wrote or
    *  shortlisted on Vidysea. Without one it asks which, with the names of that shortlist. On Vidysea it is the switch to PathLynks, where the list is. */
   function saveReply(d: DecideOutput, t: MoveTurn): Moved | undefined {
-    const { input, lang } = t;
+    const { input } = t;
+    const lang = wordsLang(d, t); // "… को PathLynks पर जोड़ो" is too short for the word check
     const words = SAVE_WORDS[lang];
     if (input.mode === "anonymous") {
       if (input.invite === false) return undefined;
@@ -8653,7 +8681,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const guest = input.mode === "anonymous";
     const partner = guest ? input.publicPartner : input.auth.tenantId;
     const site = deps.siteSearch;
-    if (!site || partner === undefined || !(deps.siteSearchTenants ?? []).includes(partner) || stressSignal(t.typed) || (guest ? input.invite === false : deps.blockPortalJourney)) return undefined;
+    if (!site || partner === undefined || !(deps.siteSearchTenants ?? []).includes(partner) || stressSignal(t.typed) || refusesChange(input.text) || (guest ? input.invite === false : deps.blockPortalJourney)) return undefined;
     const lang = wordsLang(d, t);
     const words = SHORTLIST_WORDS[lang];
     const names = shortlistNames(d, t);
@@ -8661,7 +8689,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const known = guest && maskGuestIdentifiers(t.typed).spans.length > 0;
     const safe = names.find((n) => searchWordsAreSafe(n, input) && (!known || onlyKnownSearchWords(n)));
     const context = names.join(" ");
-    const search = names.length === 0 ? undefined : buildSiteSearch({ ...(safe === undefined ? {} : { words: safe }), context, countries: [...new Set(countriesInLocalized(context))].slice(0, 3) });
+    const searchFor = (q: string | undefined, about: string): SiteSearch | undefined => buildSiteSearch({ ...(q === undefined ? {} : { words: q }), context: about, countries: [...new Set(countriesInLocalized(about))].slice(0, 3) });
+    const search = names.length === 0 ? undefined : searchFor(safe, context);
     const page = search && toolCardsUi([], lang, guest, search);
     if (guest) {
       if (!page) return undefined;
@@ -8669,33 +8698,60 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       return { result: { ...result, response: { ...result.response, signInSuggested: true } } };
     }
     if (!search || !page) return { result: movedReply(input, words.which) };
-    const pick = (rows: readonly ShortlistPick[]): ShortlistPick[] => names.map((n) => matchShortlist(n, rows)).find((x) => x.length > 0) ?? [];
+    // Several programmes in one ask are matched one by one; one programme as a whole.
+    const look = (rows: readonly ShortlistPick[]): SeveralPicks => {
+      const read = names.map((n) => ({ several: matchSeveral(n, rows), one: matchShortlist(n, rows) }));
+      const many = (x: SeveralPicks | undefined): boolean => x !== undefined && (x.found.length > 1 || x.sure);
+      const hit = read.find((x) => many(x.several) || x.one.length > 0) ?? read.find((x) => x.several);
+      return hit?.several && (many(hit.several) || hit.one.length === 0) ? hit.several : { found: hit?.one ?? [], missed: [], more: false, sure: false };
+    };
     const called = (r: ShortlistPick): string => `${r.programme} (${r.university})`;
     const same = (a: ShortlistPick, b: ShortlistPick): boolean => exploreWords(called(a)) === exploreWords(called(b));
     const listed = ownShortlist(input.memory?.facts ?? []);
-    const room = turnRemainingMs() - TURN_BUDGET_MARGIN_MS >= SITE_SEARCH_TIMEOUT_MS;
-    const rows = room ? await timedStage("site_search", async () => shortlistRows(await site.search(search))).catch(() => undefined) : undefined;
-    const fits = pick(rows ?? []);
-    const there = fits.length > 0 ? fits.filter((f) => listed.some((l) => same(f, l))) : pick(listed);
+    const ask = async (q: SiteSearch): Promise<ShortlistPick[] | undefined> => (turnRemainingMs() - TURN_BUDGET_MARGIN_MS >= SITE_SEARCH_TIMEOUT_MS
+      ? timedStage("site_search", async () => shortlistRows(await site.search(q))).catch(() => undefined) : undefined);
+    let rows = await ask(search);
+    let seen = look(rows ?? []);
+    // One search for several names may hold only some of them: each one that is missing gets a search of its own before the chat says that it is not there.
+    const unread = new Set<string>();
+    if (rows !== undefined && seen.missed.length > 0) {
+      const extra = await Promise.all(seen.missed.map(async (q, i) => {
+        const own = i < 3 && searchWordsAreSafe(q, input) ? searchFor(q, q) : undefined;
+        const got = own && await ask(own);
+        if (!got) unread.add(exploreWords(q));
+        return got ?? [];
+      }));
+      const first = rows;
+      rows = [...first, ...extra.flat().filter((x, i, all) => all.findIndex((y) => y.programmeId === x.programmeId) === i && !first.some((y) => y.programmeId === x.programmeId))];
+      seen = look(rows);
+    }
+    if (rows === undefined) seen = look(listed);
+    const fits = seen.found.length > 0 ? seen.found : look(listed).found;
+    const lost = seen.missed.map((q) => ({ q, own: matchShortlist(q, listed)[0] }));
+    const there = [...fits.filter((f) => listed.some((l) => same(f, l))), ...lost.flatMap((x) => x.own ?? [])].filter((x, i, all) => all.findIndex((y) => same(x, y)) === i);
     const open = fits.filter((f) => !there.includes(f));
-    const dup = there.map((r) => words.dup.replace("{name}", () => called(r))).join("\n");
+    const missed = lost.filter((x) => x.own === undefined).map((x) => x.q);
+    const quoted = (q: string): string => (searchWordsAreSafe(q, input) ? `"${q}"` : words.it);
+    const gone = missed.map((q) => (rows === undefined || unread.has(exploreWords(q)) ? words.unread : words.missed).replace("{q}", () => quoted(q)));
+    const dup = there.map((r) => words.dup.replace("{name}", () => called(r)));
     if (open.length === 0) {
       if (there.length > 0) {
         const list = catalogTool("shortlist"), card = list && toolCardsUi([list], lang, false);
-        return { result: movedReply(input, dup, { selectedTool: "navigate_steps", ...(card ? { cardUi: card } : {}) }) };
+        return { result: movedReply(input, [...dup, ...gone].join("\n"), { selectedTool: "navigate_steps", ...(card ? { cardUi: card } : {}) }) };
       }
-      const none = words.none.replace("{q}", () => (safe === undefined ? "it" : `"${safe}"`));
-      return { result: movedReply(input, rows === undefined ? words.down : none, { selectedTool: "navigate_steps", cardUi: page }) };
+      const none = words.none.replace("{q}", () => (safe === undefined ? words.it : `"${safe}"`));
+      return { result: movedReply(input, rows === undefined || unread.size > 0 ? words.down : none, { selectedTool: "navigate_steps", cardUi: page }) };
     }
     const [first, ...more] = open.map((r) => ({
       title: words.title, tickBox: words.tick,
       fields: [{ label: words.programme, value: r.programme }, { label: words.university, value: r.university }, ...(r.city ?? r.country ? [{ label: words.place, value: [r.city, r.country].filter(Boolean).join(", ") }] : [])],
       button: { label: words.button, action: { type: "act" as const, id: "shortlist.add" as const, inputs: { programme_id: r.programmeId, university_id: r.universityId, programme_name: r.programme, university_name: r.university } } },
     }));
-    const card = confirmCardUi(first!, more, more.length > 0 ? { label: words.search, purpose: search.label, url: search.url, open: words.open } : undefined);
+    const next = missed.length === 1 && searchWordsAreSafe(missed[0]!, input) ? searchFor(missed[0], missed[0]!) ?? search : search;
+    const card = confirmCardUi(first!, more, more.length > 0 || gone.length > 0 ? { label: words.search, purpose: next.label, url: next.url, open: words.open } : undefined);
     if (!card) return { result: movedReply(input, words.down, { selectedTool: "navigate_steps", cardUi: page }) };
     const said = open.length === 1 ? words.one.replace("{name}", () => called(open[0]!)) : words.many;
-    return { result: movedReply(input, [dup, said].filter((x) => x !== "").join("\n\n"), { selectedTool: "navigate_steps", cardUi: card }) };
+    return { result: movedReply(input, [dup.join("\n"), said, [...gone, ...(seen.more ? [words.rest] : [])].join("\n")].filter((x) => x !== "").join("\n\n"), { selectedTool: "navigate_steps", cardUi: card }) };
   }
   /** Document Vault is Vidysea's: a signed-in PathLynks student gets the switch, with the line that says where papers go. The switch has no documents target of its own. */
   function vaultSwitch(input: StudentTurnInput, lang: ReplyLang): StudentTurnResult | undefined {

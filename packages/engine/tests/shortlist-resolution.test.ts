@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer } from "@vc/providers";
 import { classifyIntent } from "../src/student/classify.js";
 import { runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
-import { matchShortlist, namesAPick, shortlistChangeAsk, shortlistItem, shortlistNamesIn, shortlistRows } from "../src/tools/navigate.js";
+import { matchSeveral, matchShortlist, namesAPick, refusesChange, shortlistChangeAsk, shortlistItem, shortlistNamesIn, shortlistRows } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 const VY = "vidysea-dev", PL = "pathlynks-preprod";
@@ -234,4 +234,100 @@ test("row 11: only rows of the site's search with both ids are offered, only tho
   for (const text of ["PhD Computer Science at University of Toronto", "MSc Physics at University of Toronto", "MSc Computer Science at Stanford", "it", ""]) assert.deepEqual(found(text), [], text);
   for (const bad of [undefined, null, {}, { data: {} }, { data: { universities: "x" } }]) assert.equal(shortlistRows(bad), undefined);
   assert.deepEqual(shortlistRows({ data: { universities: [] } }), []);
+});
+
+// 23 Dec (review of row 11): what a degree name, "IT", a pointing word and several programmes in one ask mean to the matcher.
+const pid = (n: number) => String(n).padStart(24, "b");
+const at = (n: number, name: string, city: string, country: string, ...courses: string[]) => ({ id: pid(n), name, city, country, courses: courses.map((course_name, i) => ({ course_id: pid(n * 100 + i), course_name })) });
+const REPLY = shortlistRows({ data: { universities: [
+  at(1, "University of Leeds", "Leeds", "United Kingdom", "MSc Data Science and Analytics", "MSc Computer Science", "LLM", "BSc Economics", "MBA", "Executive MBA", "MA English Literature", "MSc Information Technology"),
+  at(2, "University of Toronto", "Toronto", "Canada", "Master of Science in Computer Science", "MSc Applied Computing", "Global MBA", "MSc Business Analytics", "MSc International Trade", "Master of Engineering"),
+  at(3, "INSEAD", "Fontainebleau", "France", "MBA", "Executive MBA"),
+  at(4, "University of Melbourne", "Melbourne", "Australia", "MBBS", "Bachelor of Science in Biomedicine", "MSc Data Analytics"),
+  at(5, "London Business School", "London", "United Kingdom", "MSc Finance", "MSc Management"),
+  at(6, "Technical University of Munich", "Munich", "Germany", "M.Sc. Informatics", "MSc Data Science", "MSc Data Science and Management", "MSc Management"),
+  at(7, "Hong Kong University of Science and Technology", "Hong Kong", "Hong Kong", "MSc Information Technology", "MSc Finance"),
+  at(8, "University of Law", "London", "United Kingdom", "Master of Laws (LLM)", "MSc Computing", "MA Law"),
+] } })!;
+const fit = (text: string, rows = REPLY) => matchShortlist(text, rows).map((r) => `${r.programme} / ${r.university}`);
+
+test("row 11 review: a university named alone shows its programmes; a row printed as a bare degree is not the one named in full", () => {
+  assert.deepEqual(fit("University of Leeds"), ["MSc Data Science and Analytics / University of Leeds", "MSc Computer Science / University of Leeds", "LLM / University of Leeds"]);
+  assert.deepEqual(fit("MSc IT at University of Leeds"), ["MSc Information Technology / University of Leeds"]);
+  assert.deepEqual(fit("MSc Computer Science at University of Leeds"), ["MSc Computer Science / University of Leeds"]);
+  // The words of the university's own name are no subject.
+  assert.equal(fit("University of Law").length, 3);
+  assert.deepEqual(fit("MSc Marketing at London Business School"), []);
+});
+
+test("row 11 review: a degree is the same by its short and its full name, on both sides", () => {
+  for (const [text, want] of [
+    ["MBA at INSEAD", ["MBA / INSEAD"]], ["Master of Business Administration at INSEAD", ["MBA / INSEAD"]], ["M.B.A. at INSEAD", ["MBA / INSEAD"]],
+    ["Executive MBA at INSEAD", ["Executive MBA / INSEAD"]], ["global MBA University of Toronto", ["Global MBA / University of Toronto"]], ["MBA at University of Leeds", ["MBA / University of Leeds"]],
+    ["LLM at University of Leeds", ["LLM / University of Leeds"]], ["Master of Laws at University of Leeds", ["LLM / University of Leeds"]], ["LLM at University of Law", ["Master of Laws (LLM) / University of Law"]],
+    ["MBBS at University of Melbourne", ["MBBS / University of Melbourne"]], ["Bachelor of Medicine, Bachelor of Surgery at University of Melbourne", ["MBBS / University of Melbourne"]],
+    ["Master of Science in Data Analytics at University of Melbourne", ["MSc Data Analytics / University of Melbourne"]], ["MEng at University of Toronto", ["Master of Engineering / University of Toronto"]],
+    ["business administration masters at INSEAD", ["MBA / INSEAD"]],
+  ] as const) assert.deepEqual(fit(text), want, text);
+  // Another degree is not it, whatever word it shares.
+  assert.deepEqual(fit("MBA at University of Toronto", REPLY.filter((r) => r.programme !== "Global MBA")), []);
+  for (const text of ["MBA at London Business School", "LLM at University of Melbourne", "MBBS at University of Leeds", "LLB at University of Leeds", "MEng at London Business School"]) assert.deepEqual(fit(text), [], text);
+  // "MSc at ..." means the MSc programmes, not the first masters of the list.
+  assert.deepEqual(fit("MA at University of Leeds"), ["MA English Literature / University of Leeds"]);
+});
+
+test("row 11 review: 'IT' is a subject, 'it' is not", () => {
+  const noIt = REPLY.filter((r) => r.programme !== "MSc Information Technology");
+  for (const text of ["MSc IT at University of Leeds", "msc it at university of leeds", "M.Sc. (IT), University of Leeds", "masters in it at University of Leeds", "IT at University of Leeds", "it masters at University of Leeds", "MSc I.T. University of Leeds", "University of Leeds MSc IT", "MSc आईटी University of Leeds"]) {
+    assert.deepEqual(fit(text), ["MSc Information Technology / University of Leeds"], text);
+    assert.deepEqual(fit(text, noIt), [], text);
+  }
+  assert.deepEqual(fit("MSc IT at University of Toronto"), []);
+  assert.deepEqual(fit("MSc Information Technology at University of Leeds", shortlistRows({ data: { universities: [at(9, "University of Leeds", "Leeds", "United Kingdom", "MSc IT", "MBA")] } })!), ["MSc IT / University of Leeds"]);
+  for (const text of ["it", "add it", "this one, it", "the MSc it offers"]) assert.equal(namesAPick(text), false, text);
+  for (const text of ["IT", "msc it", "btech it", "masters in it"]) assert.equal(namesAPick(text), true, text);
+  assert.equal(shortlistItem("ADD IT TO MY SHORTLIST"), "it");
+  assert.equal(shortlistItem("ADD MSC IT AT UNIVERSITY OF LEEDS TO MY SHORTLIST"), "msc it at university of leeds");
+  // The same for the other two-letter codes that are small words of these languages.
+  const codes = shortlistRows({ data: { universities: [at(9, "University of Leeds", "Leeds", "United Kingdom", "MSc Mechanical Engineering", "MSc Software Engineering", "MSc Information Systems", "MSc Physics")] } })!;
+  for (const [text, want] of [["MSc ME at University of Leeds", "Mechanical Engineering"], ["MS in SE at University of Leeds", "Software Engineering"], ["MSc IS at University of Leeds", "Information Systems"]] as const) assert.deepEqual(fit(text, codes), [`MSc ${want} / University of Leeds`], text);
+});
+
+test("row 11 review: a word that only points names nothing", () => {
+  for (const text of ["these", "those two", "both", "both of them", "all", "all of them", "all three", "the first two", "1 and 2", "the 2nd one", "the last one", "the other one", "the ones you suggested", "everything you showed me above", "in dono", "in dono ko", "teeno", "sab", "ye sab", "inko", "unko", "pehla wala",
+    "दोनों", "इन दोनों", "इन सबको", "ये सभी", "इनको", "इन्हें", "पहला वाला", "दूसरी वाली"]) assert.equal(namesAPick(text), false, text);
+  for (const text of ["both MBA", "these at Leeds", "दोनों एमबीए"]) assert.equal(namesAPick(text), true, text);
+});
+
+test("row 11 review: several programmes in one ask are each looked for on their own, three at most", () => {
+  const several = (text: string, rows = REPLY) => { const x = matchSeveral(text, rows); return x && { found: x.found.map((r) => `${r.programme} / ${r.university}`), missed: x.missed }; };
+  const tum = "Technical University of Munich";
+  for (const text of [`Informatics, Data Science ${tum}`, `Informatics; Data Science at ${tum}`, `MSc Informatics and MSc Data Science at ${tum}`, `${tum} Informatics aur Data Science`, `Informatics और Data Science ${tum}`, `Informatics at TUM and Data Science at TUM`,
+    `Informatics Data Science ${tum}`, `Informatics, Data Science, ${tum}`])
+    assert.deepEqual(several(text), { found: [`M.Sc. Informatics / ${tum}`, `MSc Data Science / ${tum}`], missed: [] }, text);
+  assert.deepEqual(several("MSc Computer Science at University of Toronto and MBA at INSEAD"), { found: ["Master of Science in Computer Science / University of Toronto", "MBA / INSEAD"], missed: [] });
+  assert.deepEqual(several("MBA and LLM at University of Leeds"), { found: ["MBA / University of Leeds", "LLM / University of Leeds"], missed: [] });
+  // One of them is not there: it is named, and only a row named in full stands for the other.
+  assert.deepEqual(several(`MSc Data Science and MSc Marine Biology at ${tum}`), { found: [`MSc Data Science / ${tum}`], missed: [`MSc Marine Biology at ${tum}`] });
+  assert.deepEqual(several(`MSc Marine Biology and MSc Data Science at ${tum}`), { found: [`MSc Data Science / ${tum}`], missed: [`MSc Marine Biology, ${tum}`] });
+  assert.deepEqual(several("MSc Computer and Marine Biology at University of Toronto")?.found, []);
+  // Two universities: programmes of both; one programme at two universities: that programme at each.
+  assert.deepEqual(several("University of Toronto and INSEAD")?.found, ["Master of Science in Computer Science / University of Toronto", "MBA / INSEAD", "MSc Applied Computing / University of Toronto"]);
+  assert.deepEqual(several("MSc Computer Science at University of Toronto and University of Leeds")?.found, ["Master of Science in Computer Science / University of Toronto", "MSc Computer Science / University of Leeds"]);
+  // Four are asked: three are shown.
+  assert.equal(several("MBA, LLM, MSc Computer Science, MSc Information Technology at University of Leeds")?.found.length, 3);
+  // One programme and its place, or an "and" of the university's own name, are not several.
+  for (const text of ["MSc Marine Biology, University of Toronto", "MSc Marine Biology, Toronto, Canada", "MSc Finance, University of Nowhere", "MSc Marine Biology at Hong Kong University of Science and Technology", "it", ""]) assert.equal(several(text), undefined, text);
+});
+
+test("row 11 review: 'do not add' and 'do not remove' are no change ask", () => {
+  for (const text of ["मेरी शॉर्टलिस्ट में INSEAD का MBA मत जोड़ो", "INSEAD का MBA मेरी शॉर्टलिस्ट में न जोड़ें", "मेरी शॉर्टलिस्ट में INSEAD का MBA नहीं जोड़ना", "meri shortlist mein INSEAD ka MBA mat add karo", "INSEAD ka MBA meri shortlist mein mat daalo", "INSEAD ka MBA meri shortlist mein mat daal", "meri shortlist mein INSEAD ka MBA nahi add karna",
+    "McGill ko shortlist se mat hatao", "do not add MBA at INSEAD to my shortlist"]) {
+    assert.equal(shortlistChangeAsk(text), undefined, text);
+    assert.equal(shortlistItem(text), undefined, text);
+  }
+  for (const text of ["meri shortlist mein INSEAD ka MBA add karo", "मेरी शॉर्टलिस्ट में INSEAD का MBA जोड़ो"]) assert.equal(shortlistChangeAsk(text), "add", text);
+  // "Why not add …" is a wish: the word rules leave it to the decide call, and its add is not refused.
+  for (const [text, no] of [["why not add INSEAD MBA to my shortlist", false], ["do not add INSEAD MBA to my shortlist", true], ["add INSEAD MBA to my shortlist", false]] as const) assert.equal(refusesChange(text), no, text);
+  assert.equal(shortlistChangeAsk("McGill ko shortlist se hatao"), "remove");
 });

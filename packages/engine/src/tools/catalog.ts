@@ -1264,12 +1264,13 @@ const BARE_OPEN: readonly (readonly [string, string, string | undefined, string 
   ["shortlist", "शॉर्टलिस्ट", "shortlist", undefined],
   ["applications?", "एप्लीकेशन|एप्लिकेशन", "applications", undefined],
   ["documents?", "डॉक्यूमेंट|डॉक्यूमेंट्स|दस्तावेज़|दस्तावेज", "documents", undefined],
-  ["(?!)", "डॉक्यूमेंट\\s+(?:वॉल्ट|वाल्ट)", "documents", "documents"],
+  ["doc(?:ument)?s?\\s+vault", "डॉक्यूमेंट\\s+(?:वॉल्ट|वाल्ट)", "documents", "documents"],
 ];
 const BARE_OPEN_RES = BARE_OPEN.map(([hl, hi, vidysea, pathlynks]) => ({
   res: [
     new RegExp(String.raw`${NAV_LEAD}(?:(?:mera|meri|mere|apna|apni|apne|my)\s+)?(?:${hl})(?:\s+(?:ka\s+|wala\s+)?page)?\s+${HL_OPEN}${NAV_TAIL}`, "iu"),
-    new RegExp(String.raw`^\s*(?:(?:मेरा|मेरी|मेरे|अपना|अपनी|अपने)\s+)?(?:${hi})(?:\s+पेज)?\s+${HI_OPEN}[\s?.!।]*$`, "u"),
+    // 23 Dec (review): the page name may stand in Roman letters before the Hindi verb ("Document Vault खोलो", "profile खोलो").
+    new RegExp(String.raw`^\s*(?:(?:मेरा|मेरी|मेरे|अपना|अपनी|अपने)\s+)?(?:${hi}|${hl})(?:\s+(?:पेज|page))?\s+${HI_OPEN}[\s?.!।]*$`, "iu"),
   ],
   vidysea,
   pathlynks,
@@ -1326,6 +1327,22 @@ const HI_OPEN_VERB = new RegExp(String.raw`\s${HI_OPEN}[\s?.!।]*$`, "u");
 export function isOpenCommand(text: string): boolean {
   const t = text ?? "";
   return t.length <= 300 && (OPEN_VERB.test(t) || HI_OPEN_VERB.test(t) || START_SUBJECT_SELECTION.test(t) || isCompareUniversitiesAsk(t) || isUploadAsk(t));
+}
+// 23 Dec (review): "I want to go to Germany, which documents do I need?" starts like "go to <page>" and was answered with a page. For a page that only the
+// decide call names, the ask itself must be the opening of something: one clause, no question in it and no second wish.
+const OPEN_ORDER = new RegExp(String.raw`${NAV_LEAD}(?:(?:can|could)\s+you\s+(?:please\s+)?)?open\s|\s${HL_OPEN}${NAV_TAIL}`, "iu");
+const GO_ORDER = new RegExp(String.raw`${NAV_LEAD}(?:(?:(?:can|could)\s+you\s+)?(?:take\s+me\s+to|go\s+to)|i\s+want\s+to\s+(?:open|go\s+to))\s`, "iu");
+const MORE_THAN_OPEN = new RegExp([
+  String.raw`[,;:?.!।]\s+(?!(?:please|pls|plz|thanks|thank\s+you|bhai|yaar|sir|mam|madam)(?!\p{L}))[\p{L}\p{N}]`,
+  // "the applications and offers page" is one name; "documents and tell me what is missing" is not.
+  String.raw`(?<![\p{L}\p{M}])(?:and|then|aur|phir|और|फिर)\s+(?!(?:(?:the|my)\s+)?[\p{L}\p{M}]+\s+(?:page|section|tab|area|tool|पेज)[\s?.!।]*$)`,
+  String.raw`(?<![\p{L}\p{M}])(?:what|how|why|when|whether|which(?!\s+(?:has|have|holds?|shows?|keeps?|is|lists?|takes?)(?!\p{L}))|tell\s+me|explain|delete|erase|kya|kaise|kyu\p{L}*|kab|kaun\p{L}*|kitn\p{L}*|batao|bataiye|क्या|कैसे|क्यों|कब|कौन|कितना|कितने|कितनी|बताओ|बताइए|बताइये)(?![\p{L}\p{M}])`,
+].join("|"), "iu");
+/** How the text asks to be shown a page: "open" ("open the place where …", "… kholo") or "go" ("take me to …", which is said of a country and a university too). */
+export function openOrder(text: string): "open" | "go" | undefined {
+  const t = (text ?? "").normalize("NFC");
+  if (t.length > 300 || MORE_THAN_OPEN.test(t.replace(new RegExp(NAV_LEAD, "iu"), ""))) return undefined;
+  return OPEN_ORDER.test(t) || HI_OPEN_VERB.test(t) ? "open" : GO_ORDER.test(t) ? "go" : undefined;
 }
 // 7 Dec (Umesh): "Which subjects should I choose in class 11?" from a signed-in PathLynks student opens Subject Selection instead of general advice.
 // Anchored at both ends: an ask that adds a goal, marks or any other words ("... to become a doctor", "... I got 60%") keeps its own answer.

@@ -111,3 +111,16 @@ test("23 Dec: 'open <any page the site has>' names that page, by its own name, o
   }
   for (const q of ["open a bank account", "open the door", "open university courses", "open"]) assert.equal(toolLocation(q, "vidysea-dev"), undefined, q);
 });
+
+test("23 Dec review: a page answer is in the language of the ask, also when only one or two words of it are Hindi or Hinglish", async () => {
+  for (const [partner, q, lang] of [["vidysea-dev", "Document Vault खोलो", "hi"], ["vidysea-dev", "passport kidhar upload karein", "hinglish"], ["vidysea-dev", "SOP kidhar upload kare", "hinglish"], ["vidysea-dev", "document vault kholo", "hinglish"], ["vidysea-dev", "open Document Vault", "en"],
+    ["vidysea-dev", "where can I upload my transcript?", "en"], ["pathlynks-preprod", "Document Vault खोलो", "hi"], ["pathlynks-preprod", "document vault खोल दो", "hi"], ["pathlynks-preprod", "passport kidhar upload karein", "hinglish"], ["pathlynks-preprod", "open Document Vault", "en"]] as const) {
+    for (const r of [await ask(partner, q), await guest(partner, q)]) {
+      const text = r.message ?? "", label = `${partner}: ${q}: ${text}`;
+      assert.equal(r.state, "ok", label);
+      assert.match(text, /Document Vault/, label);
+      assert.equal(/\p{Script=Devanagari}/u.test(text), lang === "hi", label);
+      assert.equal(/\b(?:aapke|mein|karein|nahi)\b/.test(text), lang === "hinglish", label);
+    }
+  }
+});
