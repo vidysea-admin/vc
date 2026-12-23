@@ -1305,6 +1305,7 @@
       ".uichips{display:flex;flex-wrap:wrap;gap:6px}.uibtn.chip{background:transparent;color:inherit}.uisteps{margin:0;padding-left:20px}.uitick{display:block;margin:6px 0;font-size:13px}",
       ".saverow,.actrow{margin-top:6px}.actrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.savebtns{display:flex;flex-wrap:wrap;gap:8px}.savebtns .uibtn{min-height:40px}",
       ".uibtn{align-self:flex-start;display:inline-block;padding:6px 14px;min-height:32px;box-sizing:border-box;border-radius:999px;border:1px solid var(--c);background:transparent;color:inherit;font:inherit;font-weight:700;font-size:13px;text-decoration:none;cursor:pointer}.uibtn.primary{background:var(--c);color:var(--ct)}",
+      ".uibtn:disabled{opacity:.55;cursor:not-allowed}",
       ".signin{display:inline-block;padding:6px 16px;border-radius:999px;background:var(--c);color:var(--ct);font-weight:700;text-decoration:none}",
       ".mic{flex:none;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line-2);border-radius:999px;background:var(--mic-bg);color:var(--navy);cursor:pointer;font:inherit;font-weight:600}",
       ".mic[hidden]{display:none}",
