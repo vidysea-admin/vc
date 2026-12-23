@@ -3314,7 +3314,7 @@ export function guidanceHint(question: string): string {
 }
 /** 23 Dec (carry): the two countries of a carried talk ("(about the earlier question: comparing Canada and Ireland ...)"), as the engine writes them. */
 function carriedPair(question: string): [string, string] | undefined {
-  const m = /\(about the earlier question: comparing ([A-Z][A-Za-z ]{1,30}) and ([A-Z][A-Za-z ]{1,30}?)(?: for [a-z][a-z. ]*)?[,)]/u.exec(question);
+  const m = /\(about the earlier question: comparing ([A-Z][A-Za-z ]{1,30}) and ([A-Z][A-Za-z ]{1,30}?)(?: for \p{L}[\p{L}\p{M}. ]*)?[,)]/u.exec(question);
   const pair = [m?.[1], m?.[2]].map((x) => (x === undefined ? undefined : exactCountryName(x)));
   return pair[0] && pair[1] && pair[0] !== pair[1] ? [titleCase(pair[0]), titleCase(pair[1])] : undefined;
 }
@@ -3334,6 +3334,12 @@ const PROGRAMME_NAME = String.raw`(?:m\.?b\.?a|m\.?sc|m\.?s|m\.?a|m\.?tech|b\.?t
 /** "MBA or MSc", "BBA vs B.Com": at least one side is a degree by its short name. */
 const PROGRAMME_PAIR_RE = new RegExp(String.raw`(?<![\p{L}.])(?:(?:mba|msc|ms|ma|mtech|btech|bsc|bcom|bba|bca|mca|mbbs|bds|llb|phd|m\.\s?sc|m\.\s?tech|b\.\s?tech|b\.\s?sc|b\.\s?com)\.?\s+(?:or|vs\.?|versus|ya|या|बनाम)\s+${PROGRAMME_NAME})(?![\p{L}])`, "iu");
 const WANTS_LEAN_RE = /(?<![\p{L}\p{M}])(?:which|better|best|choose|choice|pick|prefer|should|suits?|confus\w*|or|vs\.?|versus|for\s+me|kaun\w*|behtar|ya|mere\s+liye|कौन[\p{L}\p{M}]*|बेहतर|या|बनाम|मेरे\s+लिए)(?![\p{L}\p{M}])/iu;
+/** The student asks which of the two to take. "Which exam do I need for Canada or Ireland?" asks for a fact. */
+const WANTS_PICK_RE = /(?<![\p{L}\p{M}])(?:better|best|which\s+(?:one|country|place|is|has|of|would|should)|choos\w*|choice|pick|prefer|decide|suggest|recommend|think|suits?|confus\w*|should\s+(?:i|we)\s+(?:go|choose|pick|study|take|prefer|move)|behtar|kaun\w*\s+(?:s[aie]\s+)?(?:country|desh|better|accha|achha|sahi|theek|lu\w*|chun\w*)|chun\w*|बेहतर|चुन[\p{L}\p{M}]*|कौन\s+(?:सा|से)\s+(?:देश|अच्छा|सही|ठीक))(?![\p{L}\p{M}])/iu;
+/** A question for something to be told about both, said with no fact word: "is it safe there?", "how is life there?". */
+const ASKS_TO_BE_TOLD_RE = /^\s*(?:(?:and|so|ok(?:ay)?|aur|और)[\s,]+)?(?:is|are|do|does|can|will|how|what)(?!\s+(?:you|about|do\s+you|would\s+you))(?![\p{L}\p{M}])/iu;
+/** "Canada vs Ireland cost", "Canada ya Ireland ki fees batao": the fact itself is what is asked. "With low fees" is a wish about the course. */
+const NAMES_FACT_RE = /(?<!(?:^|[^\p{L}\p{M}])(?:low|lower|less|cheap|good|more|without|no|kam|sast[ai]|कम|सस्ती)\s+)(?<![\p{L}\p{M}])(?:costs?|expenses?|fees?|tuition|kharcha?|exams?|visas?|scholarships?|deadlines?|intakes?|requirements?|खर्चा?|फ\u093C?ीस|वीज\u093C?ा|स्कॉलरशिप)(?:\s+(?:batao|bata\s+do|bataiye|tell\s+me|please|बताओ|बताइए))?[\s.!।]*$/iu;
 /**
  * 23 Dec (carry): how a choice between two is answered. Two short sentences, because a chat reply is cut there: the lean with its reason, then the other one; the question back is
  * its own field. Fixed text and country names from the closed list; no figure stands in it (the amount guard reads the hint).
@@ -3344,15 +3350,18 @@ export function choiceHint(question: string): string {
   const amounts = " Give an amount only when a shown source gives it, in rupees only when the source or a stated rate does, and call one of them cheaper only on that ground; write 'your budget' and never repeat its amount.";
   const gentle = " Suggest and do not decide for them; the question back is one easy question or next step they may skip.";
   const lean = " Write exactly two short sentences. The first says which one you lean towards and why, tied to what the student said (level, subject, budget, English-taught courses, exam); the second says what speaks for the other one.";
+  // "Do I need IELTS for Canada or Ireland?" asks for no winner: what was asked is told for each of the two.
+  const told = !WANTS_PICK_RE.test(own) && (ASKS_TO_BE_TOLD_RE.test(own) || (!pair && NAMES_FACT_RE.test(own)) || (pair ? STUDY_FACT_RE.test(own) || (pointsThere(own) && /\?/u.test(own)) : STUDY_FACT_RE.test(own) && TALK_ASKS_RE.test(own)));
   if (pair) {
     const both = ` The student is still choosing between ${pair[0]} and ${pair[1]}: the answer covers both countries and fits what the brackets say.`;
-    if (isNextStepAsk(own, true)) return `${both} Name one practical next step that moves this choice on, keep to the leaning in the brackets, and do not ask for their class or interests again.${amounts}${gentle}`;
-    return !STUDY_FACT_RE.test(own) ? `${both}${lean}${amounts}${gentle}` : `${both} Say in one short part for each country what the student asked.${amounts}${gentle}`;
+    if (asksWhatNext(own)) return `${both} Name one practical next step that moves this choice on, keep to the leaning in the brackets, and do not ask for their class or interests again.${amounts}${gentle}`;
+    return told ? `${both} Say in one short part for each country what the student asked.${amounts}${gentle}` : `${both}${lean}${amounts}${gentle}`;
   }
   const two = twoOptions(own);
   if (!two || question.includes(SIGNED_IN_CARRY)) return "";
   // T-12: "Compare masters in X in Canada and Australia" asks for no winner and says nothing about the student: the guidance text's even-handed answer stands.
   if (!WANTS_LEAN_RE.test(own) && talkBudget(own) === undefined && !ENGLISH_TAUGHT_RE.test(own)) return "";
+  if (told && two.places) return ` The question is about ${two.places.join(" and ")}: say in one short part for each country what the student asked.${amounts}${gentle}`;
   return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${lean}${amounts}${gentle}`;
 }
 // VY-G-038 (10 Dec rescore, both graders FAIL): "I have a 6.0 IELTS and 58% in BSc, which UK universities can I apply to for MSc?" named
@@ -4076,30 +4085,75 @@ function carrySignedInTopic(text: string, turns: readonly GuestContextTurn[]): s
  * country names, level and field words, exam names, a budget figure, the wish for English-taught courses, and the country the counsellor leaned to. The
  * student's own sentences never cross, and nothing crosses a crisis, stress, saved-data or site turn.
  */
-interface StudyTalk { readonly countries: readonly string[]; readonly words: readonly string[]; readonly exams: readonly string[]; readonly budget?: string; readonly english?: true; readonly lean?: string }
+interface StudyTalk { readonly countries: readonly string[]; readonly words: readonly string[]; readonly exams: readonly string[]; readonly budget?: string; readonly english?: true; readonly lean?: string;
+  /** The one of the two the last question asked a fact about: "there" right after it means that one, and the choice stays open. */ readonly focus?: string }
 /** A question for a cost, an exam, a visa, a scholarship, papers or work: a fact to answer, never the words of a search. */
 const STUDY_FACT_RE = /(?<![\p{L}\p{M}])(?:costs?|expens(?:es?|ive)|fees?|tuition|kharch\p{L}*|living|exams?|tests?|ielts|toefl|pte|gre|gmat|duolingo|visas?|scholarships?|funding|loans?|documents?|papers|eligib\p{L}*|requirements?|deadlines?|intakes?|jobs?|work|खर्च[\p{L}\p{M}]*|फ\u093C?ीस|परीक्षा\p{M}*|एग्ज\u093C?ाम|आईईएलटीएस|वीज\u093C?ा|स्कॉलरशिप|छात्रवृत्ति|लोन|दस्तावेज\u093C?|नौकरी|काम)(?![\p{L}\p{M}])/iu;
 const ENGLISH_TAUGHT_RE = /\benglish[\s-]*(?:medium|taught|speaking)\b|\b(?:in|taught\s+in|only)\s+english\b|\benglish\s+(?:mein|me|main)\b|(?:अंग्रेज\u093C?ी|इंग्लिश)\s*(?:माध्यम|मीडियम|में)/iu;
-const TALK_NO_RE = /\b(?:not|no|nahi+n?|nhi)\b|नहीं/iu;
+const TALK_NO_RE = /\b(?:not|no|never|cannot|nahi+n?|nhi|mat|(?:do|does|did|is|are|was|would|should|could|ca|wo)n['’]?t)\b|नहीं|(?<![\p{L}\p{M}])मत(?![\p{L}\p{M}])/iu;
+/** A wish about the words of the reply ("explain in English", "I don't speak in English well") says nothing about the course. */
+const TALK_REPLY_WORDS_RE = /(?<![\p{L}\p{M}])(?:reply|answer|explain|speak|talk|tell|say|write|bata\w*|samjha\w*|bol\w*|likh\w*|jawab|बता[\p{L}\p{M}]*|समझा[\p{L}\p{M}]*|बोल[\p{L}\p{M}]*|लिख[\p{L}\p{M}]*|जवाब)(?![\p{L}\p{M}])/iu;
 const TALK_EXAM_RE = /\b(?:ielts|toefl|pte|gre|gmat|duolingo)\b/giu;
 const TALK_BUDGET_RE = /(?<![\p{L}\p{N}.])(\d{1,3}(?:\.\d{1,2})?(?:\s*(?:-|to|se)\s*\d{1,3}(?:\.\d{1,2})?)?)\s*(lakhs?|lacs?|l|crores?|cr|लाख|करोड\u093C?)(?![\p{L}\p{M}])/giu;
-const TALK_NOT_BUDGET_RE = /\b(?:salar\w*|package|earn\w*|kama\w*|loans?|rank)\b|सैलरी|वेतन|लोन/iu;
+/** Whose or what money an amount is: the student's own budget, a limit they set, or a fee, a scholarship, a loan or somebody's income. */
+const TALK_OWN_BUDGET_RE = /(?<![\p{L}\p{M}])(?:budget|bajat|afford|(?:can|could|will)\s+(?:only\s+)?(?:spend|pay|manage|arrange)|kharch\p{L}*\s+kar\s+sak\p{L}*|de\s+sak\p{L}*|बजट|खर्च[\p{L}\p{M}]*\s+कर\s+सक[\p{L}\p{M}]*)(?![\p{L}\p{M}])/iu;
+const TALK_MINE_RE = /(?<![\p{L}\p{M}])(?:(?:my|our|mer[aei]|hamar[aei]|मेर[ाेी]|हमार[ाेी])\s+(?:[\p{L}\p{M}]+\s+){0,2}?(?:budget|paas|बजट|पास)|(?:i|we)(?:['’]ve|\s+(?:only\s+)?(?:have|can)))(?![\p{L}\p{M}])/iu;
+const TALK_LIMIT_RE = /(?<![\p{L}\p{M}])(?:under|below|within|up\s?to|max(?:imum)?|at\s+most|(?:not|no)\s+more\s+than|less\s+than|tak|ke\s+(?:andar|neeche|niche)|se\s+kam|se\s+(?:zyada|zyaada|jyada|upar)\s+(?:nahi+n?|nhi)|से\s+(?:ज\u093C?्यादा|ऊपर)\s+नहीं|तक|के\s+(?:अंदर|नीचे)|से\s+कम)(?![\p{L}\p{M}])/iu;
+const TALK_OTHER_MONEY_RE = /(?<![\p{L}\p{M}])(?:fees?|costs?|costing|charges?|price|tuition|rent|living|expenses?|scholarships?|stipend|grants?|waiver|discount|income|salar\w*|package|earn\w*|kama\w*|aa?mdani|aay|loans?|rank|kharch\w*|lag(?:ega|egi|enge|ta|ti|te)|फ\u093C?ीस|खर्च[\p{L}\p{M}]*|ट्यूशन|किराया|स्कॉलरशिप|छात्रवृत्ति|आय|आमदनी|सैलरी|वेतन|कमा[\p{L}\p{M}]*|लोन|लग(?:ेगा|ेगी|ेंगे|ता|ती|ते))(?![\p{L}\p{M}])/iu;
+const TALK_NEED_RE = /(?<![\p{L}\p{M}])(?:need\w*|requir\w*|enough|sufficient|kaa?fi|chahiye|zaroori|चाहिए|काफ\u093C?ी|ज\u093C?रूरी)(?![\p{L}\p{M}])/iu;
+/** A sentence, or a part of one, that asks. */
+const TALK_ASKS_RE = /\?\s*$|(?<![\p{L}\p{M}])(?:kya|kyu?n?|kyon|kaise|why|क्या|क्यों|कैसे|or\s+not|ya\s+nahi+n?|या\s+नहीं)(?![\p{L}\p{M}])|^\s*(?:(?:and|so|but|aur|ok(?:ay)?)[\s,]+)?(?:is|are|does|do|did|can|could|should|would|will|what|which|how)\b/iu;
+const TALK_JOIN = String.raw`(?:and|but|so|because|although|though|aur|par|lekin|magar|kyu?nki|toh|और|पर|लेकिन|मगर|क्योंकि|तो)`;
+const TALK_JOIN_RE = new RegExp(`^${TALK_JOIN}$`, "iu");
+/** The parts of a message that are said in one breath, each with its closing mark. */
+const talkParts = (text: string): string[] => text.split(new RegExp(String.raw`(?<=[?!।;,:\n]|\.(?=\s))\s*|\s+(?=${TALK_JOIN}\s)`, "iu")).filter((x) => x.trim() !== "");
 /** "What is IELTS?" asks what a thing is, not what the student needs. */
 const TALK_DEFINITION_RE = /^\s*(?:(?:and|so|ok|also)[\s,]+)?(?:what\s+(?:is|are|does)|what['’]s|explain)\s+(?:the\s+|an?\s+)?(?:ielts|toefl|pte|gre|gmat|duolingo)(?:\s+(?:exam|test|mean))?[\s?.!]*$|^\s*(?:ielts|toefl|pte|gre|gmat|duolingo)\s+kya\s+(?:hai|hota\s+hai)[\s?.!]*$/iu;
 /** Subject words that name no field of study in such a talk. */
-const TALK_PLAIN_WORDS = new Set("english hindi language exam exams entrance test tests college colleges university course courses degree career careers stream".split(" "));
+const TALK_PLAIN_WORDS = new Set("english hindi language exam exams entrance test tests college colleges university universities course courses degree career careers stream परीक्षा कोर्स कॉलेज विषय क्षेत्र स्ट्रीम नौकरी करियर".split(" "));
+/** The level and field words of a Hindi message, as the closed English words the talk is written in. */
+const TALK_HINDI_WORDS: readonly (readonly [RegExp, string])[] = ([
+  ["मास्टर्?स?|एम\\.?\\s?एस\\.?\\s?सी|एमएस|स्नातकोत्तर", "masters"], ["बैचलर्?स?|स्नातक", "bachelors"], ["पी\\.?\\s?एच\\.?\\s?डी", "phd"], ["एम\\.?\\s?बी\\.?\\s?बी\\.?\\s?एस", "mbbs"], ["एम\\.?\\s?बी\\.?\\s?ए", "mba"], ["बी\\.?\\s?बी\\.?\\s?ए", "bba"],
+  ["बी\\.?\\s?टेक", "btech"], ["एम\\.?\\s?टेक", "mtech"], ["डे?टा\\s*साइ[ंन्]*स", "data science"], ["क[ंम्]*प्यूटर\\s*साइ[ंन्]*स", "computer science"], ["कंप्यूटर", "computer science"], ["इ[ंन्]*जीनियरि[ंन्]*ग", "engineering"], ["नर्सि[ंन्]*ग", "nursing"], ["बिज\u093C?नेस", "business"], ["मैनेजमे[ंन्]*ट|प्रबंधन", "management"],
+  ["फाइने[ंन्]*स|वित्त", "finance"], ["कानून|लॉ", "law"], ["डिज\u093C?ाइन", "design"], ["मेडिकल|मेडिसिन|चिकित्सा", "medicine"], ["मनोविज्ञान|साइकोलॉजी", "psychology"], ["गणित", "mathematics"], ["जीव\\s*विज्ञान|बायोलॉजी", "biology"], ["विज्ञान", "science"], ["कॉमर्स", "commerce"], ["आर्ट्स|कला", "arts"],
+] as const).map(([re, word]) => [new RegExp(`(?<![\\p{L}\\p{M}])(?:${re.normalize("NFC")})(?![\\p{L}\\p{M}])`, "giu"), ` ${word} `] as const);
 /** Every word a follow-up about the open talk may hold; any other word makes the message a question of its own, unless the decide call says it points back. */
 const TALK_FRAME = new Set((
   "so then ok okay now total overall full all both two them they their country countries place places there to in on at or if be will would can could should have has must take give get apply student students " +
   "me my we better best good one choose pick prefer want like medium taught english much more less cheaper cheap cheapest expensive costly affordable budget money after before time part full-time per year yearly month monthly about tell know please rules rule process whats studying study abroad " +
   "wahan wahaan waha vahan udhar us desh dena dene deni padega padegi padta padti karna karu karun karein kar kare leni lena hota hoti sakta sakti sakte milna milta milti mil wala wali dono donon poora pura kul sab kaise kyun konsa konsi kaunsa kaunsi behtar accha achha acha " +
-  "zyada jyada kam sasta sasti mehnga mehngi theek sahi rahega rahegi mujhe mere mera meri hum chahta chahti padhai padhne rehne paas ho na haan to toh phir fir ab aage baad saal zaroori zaruri jaruri bhi ya hun hoon " +
+  "chahiye chahie karni karoon baare baarein bare batao bataiye bataye bataiyega samjhao paisa paise lagega lagegi lagenge lagta agla agle step steps next process safe life it not than under upto up within max maximum around approx only just any ones some needed required course courses college colleges university universities jankari jaankari details info information andar bas sirf lagbhag tarika " +
+  "these those them compare actually instead yet के लिए को की से zyada jyada kam sasta sasti mehnga mehngi theek sahi rahega rahegi mujhe mere mera meri hum chahta chahti padhai padhne rehne paas ho na haan to toh phir fir ab aage baad saal zaroori zaruri jaruri bhi ya hun hoon " +
+  "चाहिए करना करनी करूँ करूं करें बारे बताओ बताइए बताइये बताएं बताएँ जानकारी पैसा पैसे लगेगा लगेगी लगता अगला कदम स्टेप आगे अंदर तक बस सिर्फ कोर्स कॉलेज यूनिवर्सिटी विश्वविद्यालय परीक्षा माध्यम मीडियम अंग्रेज़ी इंग्लिश सुरक्षित मैं मास्टर्स कौनसा कौनसी कितना कितनी कितने " +
   "वहाँ वहां वहा दोनों कुल पूरा मुझे मेरे मेरा मेरी हम देना देनी होता होती पड़ेगा पड़ेगी पड़ता बेहतर अच्छा ज़्यादा ज्यादा कम सस्ता महंगा ठीक सही रहेगा रहेगी पढ़ाई पढ़ने रहने बाद साल ज़रूरी जरूरी भी या तो फिर अब कैसे क्यों सा सी उस देश देशों मिल सकता सकती सकते हूँ").normalize("NFC").split(" "));
-const TALK_OUT_BEFORE_RE = /(?<!\bwhy\s)(?:\b(?:not|no|except|excluding|without|dropp?(?:ed|ing)?|forget|leave|skip|avoid|remove|instead\s+of|rather\s+than|apart\s+from|other\s+than|besides|rule\s+out|ruled\s+out|bina|(?:don['’]?t|do\s+not)\s+(?:want|like|prefer))\b)(?:\s+(?:to|go|going|for|about|in|the|study|studying|consider|anymore)){0,3}$/iu;
-const TALK_OUT_AFTER_RE = /^(?:(?:ko|mein|me|jaana|jana|ka|wala|को|में|जाना)\s+){0,2}(?:(?:nahi+n?|nhi|नहीं)(?!\s+(?:ho|mil|hai|है|हो|मिल))|mat\b|chh?od|hata|ke\s+(?:alawa|siva|bajay|badle)|ki\s+jagah|मत(?![\p{L}\p{M}])|छोड|हटा|के\s+(?:अलावा|सिवा|बजाय|बदले)|की\s+जगह)|^(?:is|seems|looks)\s+(?:not|too|out)\b[^?]*$/iu;
+/** "What next?" in the middle of the talk, in the everyday forms the shared next-step check does not hold. */
+const TALK_NEXT_RE = new RegExp((String.raw`^\s*(?:(?:ok(?:ay)?|so|then|and|fine|to|toh|aur|accha|theek\s+hai|अच्छा|तो|और|ठीक\s+है)[\s,]+)*(?:`
+  + String.raw`(?:(?:ab|phir|fir|aage|mujhe|main|mai|hum|hame\p{L}*|अब|फिर|आगे|मुझे|मैं|हम|हमें)\s+){0,3}(?:kya|क्या)\s+(?:kar(?:na|ni|u|un|oon|oo|ein|en)|कर(?:ना|नी|ूँ|ूं|ू|ें))(?:\s+(?:chahi\p{L}*|hai|hoga|hogi|padega|hoon|hu|hun|ab|aage|चाहिए|है|होगा|होगी|पड़ेगा|हूँ|हूं|अब|आगे))*`
+  + String.raw`|(?:(?:mera|meri|मेरा|मेरी)\s+)?(?:agl[aei]|next|अगल[ाेी])\s+(?:steps?|kadam|स्टेप|कदम)(?:\s+(?:kya|hai|ho|hona|hoga|chahi\p{L}*|क्या|है|हो|होना|होगा|चाहिए))*`
+  + String.raw`|what(?:['’]s|\s+(?:is|are|would\s+be|should\s+be))\s+(?:the|my|our)\s+next\s+steps?(?:\s+for\s+(?:me|us))?(?:\s+(?:now|then))?)[\s?.!।]*$`).normalize("NFC"), "iu");
+const asksWhatNext = (text: string): boolean => isNextStepAsk(text, true) || TALK_NEXT_RE.test(text.normalize("NFC"));
+/** "There" as the place of the talk; "is there a scholarship?" and "there are ..." point at no place. */
+const pointsThere = (text: string): boolean =>
+  PLACE_REF_RE.test(text.normalize("NFC").replace(/\b(?:is|are|was|were|will|would)\s+there\b|(?:^|[,.;!?]\s*|\b(?:that|if|whether|and|but|because|so|think|hope|know)\s+)there(?:['’]s\b|\s+(?:is|are|was|were|will|has|have)\b)/giu, " "));
+const TALK_OUT_BEFORE_RE = /(?<!\bwhy\s)(?:\b(?:not|no|neither|except|excluding|without|dropp?(?:ed|ing)?|forget|leave(?!\s+for)|skip|avoid|remove|instead\s+of|rather\s+than|apart\s+from|other\s+than|besides|rule\s+out|ruled\s+out|bina|hate|dislike|(?:can['’]?t|cannot|couldn['’]?t|won['’]?t)\s+(?:afford|go|study|consider|manage)|(?:don['’]?t|do\s+not)\s+(?:want|like|prefer))\b)(?:\s+(?:to|go|going|for|about|in|the|on|with|study|studying|consider|considering|afford|want|like|prefer|really|sure|certain|convinced|keen|interest|interested|happy|comfortable|anymore)){0,5}$/iu;
+/** "Mujhe nahi jaana Canada": the no stands before the country. */
+const TALK_OUT_NO_FIRST_RE = /(?<![\p{L}\p{M}])(?:nahi+n?|nhi|नहीं)\s+(?:jaa?na|chahiye|जाना|चाहिए)$/iu;
+/** "I prefer Ireland over Canada", "I like Ireland more than Canada". */
+const TALK_OUT_OVER_RE = /\b(?:prefer|like|want|choose|pick)\b[^.?!]*\b(?:over|than)$/iu;
+const TALK_UNSURE_RE = /(?:\bnot|n['’]?t)\s+(?:really\s+|very\s+)?(?:sure|certain|convinced|decided)\b/iu;
+const TALK_NAHI = String.raw`(?:nahi+n?|nhi|नहीं)`;
+/** What stands right after a country that is turned down: a no, a no beside a word for liking, "too expensive". Read only in a sentence that does not ask. */
+const TALK_OUT_AFTER_RE = new RegExp((String.raw`^(?:(?:ko|mein|me|main|ka|ke|ki|wala|bhi|hi|to|toh|mujhe|mere|hamare|liye|itna|utna|zyada|jyada|bahut|bohot|kaafi|thoda|bilkul|jaa?na|rehna|padhna|को|में|का|के|की|भी|ही|तो|मुझे|मेरे|हमारे|लिए|इतना|ज़?्यादा|बहुत|काफी|थोड़ा|बिल्कुल|जाना)\s+){0,4}(?:`
+  + String.raw`${TALK_NAHI}(?!\s+(?:ho|mil|hai|है|हो|मिल))|(?:jaa?na|जाना|(?:jaa?ne|जाने)\s+(?:k[ai]|क[ाी])\s+(?:mann?|plan|iraada|irada|मन|इरादा)|pasand|acch?h?[ai]|achh?[ai]|theek|thik|sahi|interest|budget|option|पसंद|अच्छ[ाी]|ठीक|सही|बजट)(?:\s+(?:bhi|hi|to|mein|me|भी|ही|तो|में))?\s+${TALK_NAHI}`
+  + String.raw`|mat\b|chh?od|hata|ke\s+(?:alawa|siva|bajay|badle)|ki\s+jagah|मत(?![\p{L}\p{M}])|छोड|हटा|के\s+(?:अलावा|सिवा|बजाय|बदले)|की\s+जगह`
+  + String.raw`|(?:(?:is|seems|looks|feels)\s+)?(?:(?:too|very|so|really|quite|bahut|बहुत)\s+){0,2}(?:mehng[aei]|mahang[aei]|expensive|costly|pricey|महंग[ाेी]|महँग[ाेी])(?![\p{L}\p{M}])(?!\s+(?:${TALK_NAHI}|than)))`
+  + String.raw`|^(?:is|seems|looks|feels)\s+(?:not\s+(?!(?:(?:too|so|that|very|really)\s+)?(?:expensive|costly|pricey|bad|far|hard|difficult|cold|mehng\p{L}*)\b|just\b|only\b)|too\s+(?!good\b|nice\b|great\b)|out\b)`).normalize("NFC"), "iu");
+/** A kind word right after a country: "not Canada and Ireland is fine" turns down one of the two. */
+const TALK_KIND_AFTER_RE = /^(?:is|are|looks?|seems?|sounds|theek|thik|sahi|acch?h?[ai]|pasand|behtar|better|chalega|jaa?na|ठीक|सही|अच्छ[ाी]|पसंद|बेहतर|जाना)(?![\p{L}\p{M}])/iu;
+const withoutEnglish = (text: string): string => text.replace(/\benglish\b|इंग्लिश|अंग्रेज\u093C?ी/giu, "language");
 /** The countries a text names to study in, and the ones it turns down ("not Canada", "Canada nahi"). A home country is neither. */
 function talkCountries(raw: string): { named: string[]; out: string[] } {
-  const text = withoutHomeCountry(raw.normalize("NFC")).replace(/\benglish\b|इंग्लिश|अंग्रेज\u093C?ी/giu, "language");
+  const text = withoutEnglish(withoutHomeCountry(raw.normalize("NFC")));
   const words = text.split(/\s+/u).filter((w) => w !== "");
   const out: string[] = [];
   let ends = -1; // where the last country that was turned down stopped
@@ -4107,8 +4161,14 @@ function talkCountries(raw: string): { named: string[]; out: string[] } {
     const n = [3, 2, 1].find((k) => i + k <= words.length && exactCountryName(words.slice(i, i + k).join(" ").replace(/^[^\p{L}]+|[^\p{L}\p{M}]+$/gu, "")) !== undefined);
     if (n === undefined) continue;
     const country = exactCountryName(words.slice(i, i + n).join(" ").replace(/^[^\p{L}]+|[^\p{L}\p{M}]+$/gu, ""))!;
-    const after = /[,.;!?।]$/u.test(words[i + n - 1]!) ? "" : words.slice(i + n, i + n + 6).join(" ");
-    if (TALK_OUT_BEFORE_RE.test(words.slice(Math.max(0, i - 6), i).join(" ")) || TALK_OUT_AFTER_RE.test(after) || (ends === i - 1 && ends > 0 && /^(?:or|and|nor|ya|aur|या|और)$/iu.test(words[i - 1]!))) {
+    let from = i, to = i + n - 1; // the words said in one breath with the country
+    while (from > 0 && !/[,.;!?।]$/u.test(words[from - 1]!) && !TALK_JOIN_RE.test(words[from - 1]!)) from--;
+    while (to + 1 < words.length && !/[,.;!?।]$/u.test(words[to]!) && !TALK_JOIN_RE.test(words[to + 1]!)) to++;
+    const asks = TALK_ASKS_RE.test(words.slice(from, to + 1).join(" "));
+    const before = words.slice(Math.max(0, i - 8), i).join(" "), after = words.slice(i + n, to + 1).join(" ");
+    const nextCountry = /^(?:or|and|ya|vs\.?|aur|या|और)$/iu.test(words[i + n] ?? "") && countriesInLocalized(words.slice(i + n + 1, i + n + 3).join(" ")).length > 0;
+    if ((TALK_OUT_BEFORE_RE.test(before) && !(nextCountry && TALK_UNSURE_RE.test(before))) || (TALK_OUT_NO_FIRST_RE.test(before) && (ends < 0 || ends < i - 3)) || (!asks && (TALK_OUT_OVER_RE.test(before) || TALK_OUT_AFTER_RE.test(after)))
+      || (ends === i - 1 && ends > 0 && /^(?:or|and|nor|ya|aur|या|और)$/iu.test(words[i - 1]!) && !TALK_KIND_AFTER_RE.test(after))) {
       out.push(country);
       ends = i + n;
     }
@@ -4119,86 +4179,175 @@ function talkCountries(raw: string): { named: string[]; out: string[] } {
   return { named, out };
 }
 /** The level and field words of a text, from the closed subject list. */
-const talkWords = (text: string): string[] => pathlynksSubjectWords(text).filter((w) => !FOLLOW_UP_TOPIC.has(w) && !TALK_PLAIN_WORDS.has(w));
+const DEGREE_WORD_RE = /^(?:mba|bba|btech|mbbs|bds|bca|mca|llb|llm|bsc|bcom)$/u;
+const inTalkWords = (text: string): string => TALK_HINDI_WORDS.reduce((s, [re, word]) => s.replace(re, word), text.normalize("NFC").replace(/\bteaching(?=\s+(?:is\s+|there\s+)?in\s+english\b)/giu, " "));
+const talkWords = (text: string): string[] => pathlynksSubjectWords(inTalkWords(text)).filter((w) => !FOLLOW_UP_TOPIC.has(w) && !TALK_PLAIN_WORDS.has(w));
+/** A level the guest's mask hid ("मास्टर्स के लिए" is masked like a name): the closed level words of the raw text that the masked one lacks. No name is one of them. */
+const hiddenLevels = (text: string, raw: string): string[] => (raw === text ? [] : talkWords(raw).filter((w) => LEVEL_ONLY_WORDS.has(w) && !talkWords(text).includes(w)));
+/** The masked text without the placeholders that hid nothing but such a level. */
+const withoutHiddenLevels = (text: string, raw: string): string => {
+  const masks = text.match(PLACEHOLDER_RE)?.length ?? 0;
+  return masks > 0 && masks <= hiddenLevels(text, raw).length ? text.replace(PLACEHOLDER_RE, " ") : text;
+};
+const saysAmount = (text: string): boolean => new RegExp(TALK_BUDGET_RE.source, "iu").test(latinDigits(text));
+/** The amount the student gives as their own limit. A fee, a scholarship, an income or an amount in a question is not that ("are the fees there 50 lakh?"). */
 function talkBudget(text: string): string | undefined {
-  if (TALK_NOT_BUDGET_RE.test(text)) return undefined;
-  const said = [...latinDigits(text).matchAll(TALK_BUDGET_RE)].at(-1);
-  return said === undefined ? undefined : `${said[1]!.replace(/\s+/gu, " ")} ${/^(?:c|क)/iu.test(said[2]!) ? "crore" : "lakh"}`;
+  let said: string | undefined;
+  for (const sentence of latinDigits(text).normalize("NFC").replace(/\b(?:rs|inr)\.?\s*(?=\d)|₹\s*/giu, " ").split(/(?<=[?!।;\n])\s*|(?<=\.)\s+/u)) {
+    const asks = TALK_ASKS_RE.test(sentence);
+    let own = false; // "my budget is not 30 lakh, it is 20 lakh"
+    for (const raw of talkParts(sentence)) {
+      const part = raw.replace(/\b(?:for|on|towards)\s+(?:the\s+|my\s+)?(?:fees?|tuition|living|expenses?|studies)\b|\bfees?\s+ke\s+liye\b|फ\u093C?ीस\s+के\s+लिए/giu, " ");
+      const budget = TALK_OWN_BUDGET_RE.test(part), mine = TALK_MINE_RE.test(part), limit = TALK_LIMIT_RE.test(part);
+      const amount = [...part.matchAll(TALK_BUDGET_RE)].filter((m) => !/(?<![\p{L}\p{M}])(?:not|no|nahi+n?|नहीं)\s*$/iu.test(part.slice(0, m.index))).at(-1);
+      own ||= budget;
+      if (amount === undefined) continue;
+      if (budget ? TALK_NEED_RE.test(part) && !mine : TALK_OTHER_MONEY_RE.test(part)) continue;
+      const bare = part.replace(new RegExp(TALK_BUDGET_RE.source, "giu"), " ").replace(/(?<![\p{L}\p{M}])(?:and|but|aur|it['’]?s?|is|hai|only|just|sirf|bas|around|about|total|per|a|year|hi|है|बस|सिर्फ|ही|और)(?![\p{L}\p{M}])|[^\p{L}\p{M}]+/giu, "") === "";
+      const choice = TALK_CHOICE_RE.test(sentence) || /\bwhich\b|\bkaun\w*|कौन/iu.test(sentence);
+      if (asks ? mine || (budget && /^\W*(?:budget|bajat|बजट)/iu.test(part)) || (choice && (limit || budget)) : budget || own || mine || limit || bare)
+        said = `${amount[1]!.replace(/\s+/gu, " ")} ${/^(?:c|क)/iu.test(amount[2]!) ? "crore" : "lakh"}`;
+    }
+  }
+  return said;
 }
+/** Does the student wish for courses taught in English? False when they say it is not needed; undefined when they say nothing about it. */
+function wantsEnglishTaught(text: string): boolean | undefined {
+  let wish: boolean | undefined;
+  for (const part of talkParts(text)) {
+    if (!ENGLISH_TAUGHT_RE.test(part) || (TALK_REPLY_WORDS_RE.test(part) && !/medium|taught|माध्यम|मीडियम/iu.test(part))) continue;
+    if (!TALK_NO_RE.test(part)) wish = true;
+    else if (/\b(?:need\w*|necessary|must|zaroori|zaruri|jaruri)\b|ज\u093C?रूरी/iu.test(part)) wish = false;
+  }
+  return wish;
+}
+/** "University" as a plain word names none ("wahan university ki fees"); "Mumbai University" and "University of Toronto" do. */
+function namesOwnUniversity(text: string): boolean {
+  const plain = text.replace(/(?<=^|([\p{L}\p{M}]+)[^\p{L}\p{M}]+)(?:universit(?:y|ies)|colleges?|institutes?|यूनिवर्सिटी|विश्वविद्यालय|कॉलेज)(?![\p{L}\p{M}])(?!\s+of\b)/giu, (whole: string, prev?: string) => {
+    const w = prev?.toLowerCase().normalize("NFC");
+    return w === undefined || TALK_FRAME.has(w) || TOPIC_FRAME.has(w) || TALK_KIND_RE.test(w) || LEVEL_ONLY_WORDS.has(w) || fieldIn(w) !== undefined || countriesInLocalized(w).length > 0 ? " " : whole;
+  });
+  return namesUniversity(plain);
+}
+const TALK_KIND_RE = /^(?:public|private|state|government|govt|top|these|those|such|each|every|other|your|by|from|with|kaunse|konse|kisi|koi|har|ek|sabhi|acch?h?i|achh?i|sarkari|किसी|कोई|हर|एक|सभी|अच्छी|सस्ती|सरकारी|और)$/iu;
 /** A message that can be read with the talk: it names no university or record of its own, says nothing about the site and shows no distress. */
 function talkOpenTo(text: string): boolean {
   const t = text.normalize("NFC");
   const own = t.replace(/(?<![\p{L}\p{M}])(?:my|mer[aei]|मेर[ाीे])\s+(?:budget|paas|liye|बजट|पास|लिए)(?![\p{L}\p{M}])/giu, " ");
-  return t.length <= 200 && !distressAsk(t) && universityCountries(t).length === 0 && !namesUniversity(t) && !SITE_NAMED_RE.test(t)
-    && publicSmallTalkReply(t) === undefined && !TALK_DEFINITION_RE.test(t) && (isNextStepAsk(t, true) || (!OWN_POSSESSIVE_RE.test(own) && !isSavedDataAsk(t) && !guestOwnDataAsk(t)));
+  return t.length <= 200 && !distressAsk(t) && universityCountries(t).length === 0 && !namesOwnUniversity(t) && !SITE_NAMED_RE.test(t)
+    && publicSmallTalkReply(t) === undefined && !TALK_DEFINITION_RE.test(t) && (asksWhatNext(t) || (!OWN_POSSESSIVE_RE.test(own) && !isSavedDataAsk(t) && !guestOwnDataAsk(t)));
 }
 /** By its words alone: what next, a cost, an exam, a visa, a scholarship, "there", English-taught, a budget or "which is better", and nothing else. The model may know more. */
 function talkAsk(text: string, known: readonly string[] = []): boolean {
   const t = text.normalize("NFC");
-  if (!talkOpenTo(t) || countriesInLocalized(t).length > 0 || shortPlaces(t).length > 0) return false;
-  if (isNextStepAsk(t, true)) return true;
-  if (!STUDY_FACT_RE.test(t) && !PLACE_REF_RE.test(t) && !ENGLISH_TAUGHT_RE.test(t) && talkBudget(t) === undefined && !/\b(?:better|behtar)\b|बेहतर/iu.test(t)) return false;
-  const words = latinDigits(t).toLowerCase().normalize("NFC").replace(new RegExp(TALK_BUDGET_RE.source, "giu"), " ").match(/[\p{L}\p{M}]+/gu) ?? [];
-  return words.length <= 16 && words.every((w) => TALK_FRAME.has(w) || TOPIC_FRAME.has(w) || known.includes(w) || STUDY_FACT_RE.test(w) || LEVEL_ONLY_WORDS.has(w));
+  if (!talkOpenTo(t) || countriesInLocalized(withoutEnglish(t)).length > 0 || shortPlaces(t).length > 0) return false;
+  if (asksWhatNext(t)) return true;
+  if (!STUDY_FACT_RE.test(t) && !PLACE_REF_RE.test(t) && !ENGLISH_TAUGHT_RE.test(t) && !saysAmount(t) && !/\b(?:better|behtar|how\s+much|kitn[aei]|pais[ae])\b|बेहतर|कितन[ाेी]|पैस[ाे]/iu.test(t)) return false;
+  return talkWordsOnly(t, known);
+}
+/** Is every word of the message one of such a talk, a word for "yes" or "ok", or one of the `known` subject words? */
+function talkWordsOnly(text: string, known: readonly string[]): boolean {
+  const words = latinDigits(inTalkWords(text)).toLowerCase().normalize("NFC").replace(new RegExp(TALK_BUDGET_RE.source, "giu"), " ").match(/[\p{L}\p{M}]+/gu) ?? [];
+  return words.length <= 16 && words.every((w) => TALK_FRAME.has(w) || SMALL_TALK_WORDS.has(w) || TOPIC_FRAME.has(w) || known.includes(w) || STUDY_FACT_RE.test(w) || LEVEL_ONLY_WORDS.has(w) || talkWords(w).some((x) => LEVEL_ONLY_WORDS.has(x)));
 }
 /** The student changes the subject and keeps the countries: "what about nursing?". */
 const TALK_FIELD_CHANGE_RE = /^\s*(?:(?:ok(?:ay)?|no|actually)[\s,]+)?(?:(?:and|or)\s+)?(?:what\s+about|how\s+about|and|aur|i\s+(?:want|like|prefer)|mujhe|मुझे|और)(?![\p{L}\p{M}])/iu;
 /** A short word on the talk itself, or the student saying something about themself. */
-const TALK_GOES_ON_RE = /^\s*(?:why|really|how\s+so|are\s+you\s+sure|tell\s+me\s+more|go\s+on|explain|kyun?|kyon|aur\s+bata\w*|क्यों|और\s+बता\S*)(?![\p{L}\p{M}])[^?]{0,20}[?.!]*$|^\s*(?:i|i['’]m|my|main|mai|mera|meri|mere|mujhe|hum|मैं|मेरा|मेरी|मेरे|मुझे)(?![\p{L}\p{M}])[^?]*$/iu;
+const TALK_GOES_ON_RE = /^\s*(?:why|really|how\s+so|are\s+you\s+sure|tell\s+me\s+more|go\s+on|explain|kyun?|kyon|aur\s+bata\w*|क्यों|और\s+बता\S*)(?![\p{L}\p{M}])[^?]{0,20}[?.!]*$|^\s*(?:i|i['’]m|my|main|mai|mera|meri|mere|mujhe|hum|papa|mummy|maa|dad|mom|parents|family|मैं|मेरा|मेरी|मेरे|मुझे|पापा|मम्मी|माँ|पिता(?:जी)?)(?![\p{L}\p{M}])[^?]*$/iu;
 /** The one of the two countries a sentence of the counsellor leans to. A sentence with a condition, or one that weighs both, is no leaning. */
 const TALK_LEAN_RE = /\blean\w*|\b(?:better|best|stronger|natural|good)\s+(?:fit|choice|match|option|value|start)\b|\b(?:suits?|fits?)\s+(?:you|your)\b|\bmakes?\s+more\s+sense\b|\b(?:start|begin)\s+with\b|\b(?:look\s+at|explore|check)\b[^.]*\bfirst\b|\b(?:zyada\s+(?:sahi|theek|accha)|behtar|jhukav)\b|झुकाव|बेहतर|ज\u093C?्यादा\s+(?:सही|ठीक|अच्छा)/iu;
+/** The lean said outright ("I would lean towards Ireland", "I'd go with Ireland"): it wins over a kind word for the other country anywhere in the reply. */
+const TALK_LEAN_SAID_RE = /\blean\w*|\bjhuk\w*|झुक[\p{L}\p{M}]*|\b(?:i|we|i['’](?:d|ll)|main|mai)\b[^.,;]{0,25}?\b(?:go\s+(?:with|for)|pick|choose|recommend|suggest)\b/iu;
 function talkLean(reply: string, countries: readonly string[]): string | undefined {
   if (countries.length !== 2) return undefined;
+  const said = new Set<string>(), praised = new Set<string>(), plainly = new Set<string>();
+  const inPart = (x: string): string[] => [...new Set([...countriesInLocalized(x), ...shortPlaces(x)])].filter((c) => countries.includes(c));
   for (const sentence of reply.normalize("NFC").split(/(?<=[.!?।])\s+|\n+/u)) {
-    if (/\?\s*$/u.test(sentence) || /\b(?:if|agar)\b|अगर|यदि/iu.test(sentence)) continue;
+    if (/\?\s*$/u.test(sentence)) continue;
+    const condition = /\b(?:if|agar)\b|अगर|यदि/iu.test(sentence);
     for (const part of sentence.split(/[,;:]|\s+(?:but|while|whereas|although|though|lekin|par|magar|jabki|लेकिन|पर|जबकि)\s+/iu)) {
-      const said = part.replace(/\b(?:than|over|instead\s+of|rather\s+than|compared\s+(?:to|with))\b.*$/iu, " ").replace(/\S+\s+(?:se|से|ki\s+tulna|की\s+तुलना)\s+(?=(?:zyada|behtar|ज|बेहतर|mein|में))/giu, " ");
-      if (!TALK_LEAN_RE.test(said) || TALK_NO_RE.test(said)) continue;
-      const one = [...new Set([...countriesInLocalized(said), ...shortPlaces(said)])].filter((c) => countries.includes(c));
-      if (one.length === 1) return one[0];
+      const x = part.replace(/\b(?:than|over|instead\s+of|rather\s+than|compared\s+(?:to|with))\b.*$/iu, " ").replace(/\S+\s+(?:se|से|ki\s+tulna|की\s+तुलना)\s+(?=(?:zyada|behtar|ज|बेहतर|mein|में))/giu, " ");
+      if (TALK_NO_RE.test(x)) continue;
+      const lean = TALK_LEAN_SAID_RE.exec(x);
+      if (lean && !condition) {
+        const all = inPart(x), after = inPart(x.slice(lean.index));
+        for (const c of all.length > 1 && after.length === 1 ? after : all) said.add(c);
+      }
+      if (!TALK_LEAN_RE.test(x)) continue;
+      const one = inPart(x);
+      for (const c of one) praised.add(c);
+      if (one.length === 1 && !condition) plainly.add(one[0]!);
     }
   }
-  return undefined;
+  const [only] = said.size > 0 ? said : plainly;
+  return said.size === 1 || (said.size === 0 && praised.size === 1) ? only : undefined;
+}
+/** The student's own wish for one country, said and not asked: "I like Ireland more", "Ireland theek hai", "Ireland", "masters in Ireland". */
+const TALK_WISH_RE = /(?<![\p{L}\p{M}])(?:(?:want|love|like|prefer)(?!\s+(?:to\s+(?:know|ask|see|understand|check|compare|hear|learn)|(?:the\s+|some\s+)?(?:details|info\w*|visas?|fees?|costs?|list|scholarships?)))(?![\p{L}])|(?:choose|chose|pick|picked|decided|final\w*|leaning|interested|keen)(?![\p{L}])|(?:go|going|leave|leaving|move|moving)\s+(?:to|with|for)(?![\p{L}])|pasand|jaa?na|jaa?u?n?g[ai]|chun\w*|पसंद|जाना|जाऊ[ँं]ग[ाी]|चुन[\p{L}\p{M}]*)(?![\p{L}\p{M}])/iu;
+const TALK_GOOD_RE = /(?<![\p{L}\p{M}])(?:good|great|nice|fine|perfect|suits?|affordable|cheaper|theek|thik|sahi|acch?h?[ai]|achh?[ai]|sast[ai]|chalega|ठीक|सही|अच्छ[ाी]|सस्त[ाी])(?![\p{L}\p{M}])/iu;
+function settlesOn(raw: string, country: string): boolean {
+  const parts = talkParts(raw.normalize("NFC"));
+  return parts.some((part, i) => {
+    if (!countriesInLocalized(part).includes(country) && !shortPlaces(part).includes(country)) return false;
+    const x = part.replace(/\bnot\s+(?:(?:too|so|that|very|really)\s+)?(?:expensive|costly|pricey|bad|far)\b|\b(?:bura|buri|mehng[ai])\s+nahi+n?\b/giu, " good ");
+    if (TALK_ASKS_RE.test(x) || TALK_NO_RE.test(x)) return false;
+    if (TALK_WISH_RE.test(x)) return true;
+    if (/^\s*(?:but|par|lekin|magar|पर|लेकिन|मगर)\s/iu.test(parts[i + 1] ?? "")) return false;
+    const fact = STUDY_FACT_RE.test(x);
+    return /(?<![\p{L}\p{M}])(?:better|best|behtar|बेहतर)(?![\p{L}\p{M}])/iu.test(x) || (!fact && (TALK_GOOD_RE.test(x) || saysStudy(x)))
+      || (!fact && parts.length === 1 && x.trim().split(/\s+/u).length <= 4 && !/^\s*(?:and|aur|what|how|और)(?![\p{L}\p{M}])/iu.test(x));
+  });
 }
 /** The talk after one more message of the student: a new country or pair wins, a turned-down one goes, a new subject of its own ends it. `raw` = a guest's words before the mask,
- *  read only for the countries this talk already holds: "I like Ireland more" is masked as "I like [CITY] more". */
+ *  read only for the countries this talk already holds ("I like Ireland more" is masked as "I like [CITY] more") and for a level word the mask hid. */
 function talkAfter(talk: StudyTalk | undefined, q: string, raw = q): StudyTalk | undefined {
   const text = q.normalize("NFC");
   const shown = talkCountries(text), hidden = raw === q || !talk ? shown : talkCountries(raw);
   const known = (list: "named" | "out"): string[] => [...new Set([...shown[list], ...hidden[list].filter((c) => talk?.countries.includes(c))])];
   const named = known("named"), out = known("out");
-  const own = talkWords(text);
+  const own = [...hiddenLevels(text, raw), ...talkWords(text)];
   let countries: readonly string[];
+  let focus: string | undefined;
   if (named.length > 2) return undefined;
   if (named.length === 2) {
     if (!talk && own.length === 0 && !STUDY_FACT_RE.test(text) && !TALK_CHOICE_RE.test(text)) return undefined;
     countries = named;
   } else if (!talk) return undefined;
-  else if (named.length === 1) {
-    if (!talk.countries.includes(named[0]!) && own.length === 0 && !STUDY_FACT_RE.test(text) && !COLLEGE_WISH_RE.test(text) && text.trim().split(/\s+/u).length > 6) return undefined;
+  else if (named.length === 1 && !talk.countries.includes(named[0]!)) {
+    if (own.length === 0 && !STUDY_FACT_RE.test(text) && !COLLEGE_WISH_RE.test(text) && text.trim().split(/\s+/u).length > 6) return undefined;
     countries = named;
-  } else if (out.length > 0) countries = talk.countries.filter((c) => !out.includes(c));
-  else {
-    if (namesUniversity(text) || universityCountries(text).length > 0) return undefined;
+  } else if (named.length + out.length > 0) {
+    // Naming one of the two is not choosing it: only a wish, or the other one turned down, settles. A fact asked about one keeps both.
+    countries = talk.countries.filter((c) => !out.includes(c));
+    if (named.length === 1 && countries.length === 2) {
+      if (settlesOn(raw, named[0]!)) countries = named;
+      else if (STUDY_FACT_RE.test(text) || /\b(?:what|how)\s+about\b/iu.test(text)) focus = named[0];
+    }
+  } else {
+    if (namesOwnUniversity(text) || universityCountries(text).length > 0) return undefined;
     const fresh = own.filter((w) => !talk.words.includes(w) && !LEVEL_ONLY_WORDS.has(w));
     const short = text.trim().split(/\s+/u).length <= 8;
-    if (fresh.length > 0 ? !(short && (TALK_FIELD_CHANGE_RE.test(text) || PLACE_REF_RE.test(text))) : !(talkAsk(text, talk.words) || PLACE_REF_RE.test(text) || TALK_GOES_ON_RE.test(text))) return undefined;
+    // "Nursing" on its own answers the counsellor; "nursing colleges in Pune" and "what is nursing?" are questions of their own.
+    const bare = short && !TALK_ASKS_RE.test(text) && !STUDY_FACT_RE.test(text) && talkWordsOnly(text, own);
+    if (fresh.length > 0 ? !(short && (bare || TALK_FIELD_CHANGE_RE.test(text) || pointsThere(text))) : !(talkAsk(withoutHiddenLevels(text, raw), talk.words) || (short && talkWordsOnly(text, talk.words)) || saysAmount(text) || pointsThere(text) || TALK_GOES_ON_RE.test(STUDY_FACT_RE.test(text) ? text.replace(/\?\s*$/u, "") : text) || (short && TALK_REPLY_WORDS_RE.test(text) && ENGLISH_TAUGHT_RE.test(text)))) return undefined;
     countries = talk.countries;
+    if (pointsThere(text)) focus = talk.focus;
   }
   if (countries.length === 0) return undefined;
   const level = own.filter((w) => LEVEL_ONLY_WORDS.has(w)), field = own.filter((w) => !LEVEL_ONLY_WORDS.has(w));
-  const before = talk?.words ?? [];
+  const before = (talk?.words ?? []).filter((w) => !(LEVEL_ONLY_WORDS.has(w) && field.some((f) => DEGREE_WORD_RE.test(f)))); // an MBA is its own level
   const exams = [...new Set([...(talk?.exams ?? []), ...(text.match(TALK_EXAM_RE) ?? []).map((w) => w.toUpperCase())])].slice(-2);
   const budget = talkBudget(text) ?? talk?.budget;
+  const english = wantsEnglishTaught(text) ?? talk?.english;
   return {
     countries, exams,
     words: [...(level.length > 0 ? level : before.filter((w) => LEVEL_ONLY_WORDS.has(w))), ...(field.length > 0 ? field : before.filter((w) => !LEVEL_ONLY_WORDS.has(w)))].slice(0, FOLLOW_UP_TOPIC_MAX),
     ...(budget === undefined ? {} : { budget }),
-    ...(talk?.english || (ENGLISH_TAUGHT_RE.test(text) && !TALK_NO_RE.test(text)) ? { english: true as const } : {}),
+    ...(english ? { english: true as const } : {}), ...(focus !== undefined && countries.length === 2 ? { focus } : {}),
     ...(talk?.lean !== undefined && countries.length === 2 && countries.includes(talk.lean) ? { lean: talk.lean } : {}),
   };
 }
-const PLACEHOLDER_RE = /\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/u;
+const PLACEHOLDER_RE = /\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu;
 /** Two countries side by side as a choice. */
 const TALK_CHOICE_RE = /(?<![\p{L}\p{M}])(?:or|vs\.?|versus|between|compare\w*|comparison|better|choose|confus\w*|ya|behtar|या|बनाम|तुलना|बेहतर)(?![\p{L}\p{M}])/iu;
 type TalkTurn = GuestContextTurn & { readonly raw?: string };
@@ -4207,7 +4356,7 @@ function studyTalk(turns: readonly TalkTurn[]): StudyTalk | undefined {
   for (const [i, { q, a, raw }] of turns.entries()) {
     if (q === "") continue; // the automatic turn after a page opened: the student said nothing
     if (sourceTurnUnsafe(q) || /14416|Tele-MANAS/iu.test(a) || SITE_NAMED_RE.test(q) || (!isNextStepAsk(q, true) && (isSavedDataAsk(q) || guestOwnDataAsk(q)))) { talk = undefined; continue; }
-    if (publicSmallTalkReply(q) !== undefined) continue;
+    if (publicSmallTalkReply(q) !== undefined || isSmallTalk(q)) continue;
     // The turn that opened the talk fell out of the window: a follow-up at its start still has both countries in its reply.
     const lost = i === 0 && turns.length >= GUEST_CONTEXT_MAX_TURNS && talkAsk(q) ? talkCountries(a).named : [];
     talk = talkAfter(lost.length === 2 ? { countries: lost, words: [], exams: [] } : talk, q, raw);
@@ -4228,15 +4377,23 @@ const talkOpenedEarlier = (turns: readonly GuestContextTurn[]): boolean =>
 export function carryStudyTalk(text: string, turns: readonly TalkTurn[], older = text, pointsBack = false, raw = text): string | undefined {
   if (turns.length === 0 || carriesEarlierQuestion(text) || !talkOpenTo(text)) return undefined;
   const open = studyTalk(turns);
-  if (!open || talkWords(text).some((w) => !open.words.includes(w) && !LEVEL_ONLY_WORDS.has(w))) return undefined;
+  if (!open) return undefined;
   const { named, out } = talkCountries(raw);
   const places = [...named, ...out];
-  // A message that names a country goes with the talk only when it settles on one of the two.
-  const settled = places.length === 0 ? undefined : talkAfter(open, text, raw);
-  if (places.length === 0 ? countriesInLocalized(text).length > 0 || PLACEHOLDER_RE.test(text) || !(pointsBack || talkAsk(text, open.words))
-    : older !== text || settled?.countries.length !== 1 || !places.every((c) => open.countries.includes(c)) || !(pointsBack || TALK_GOES_ON_RE.test(text) || out.length > 0)) return undefined;
-  const talk = settled ?? open;
-  if (older !== text && talk.countries.length === 2) {
+  const there = places.length === 0 && pointsThere(text);
+  const fresh = talkWords(text).some((w) => !open.words.includes(w) && !LEVEL_ONLY_WORDS.has(w));
+  if (fresh && !there) return undefined;
+  // A message that names a country goes with the talk only when it is one of the two; "what about nursing there?" keeps the countries and changes the subject.
+  const after = places.length === 0 && !fresh ? open : talkAfter(open, text, raw);
+  if (after === undefined) return undefined;
+  if (places.length === 0 ? countriesInLocalized(withoutEnglish(text)).length > 0 || withoutHiddenLevels(text, raw).match(PLACEHOLDER_RE) !== null || !(pointsBack || there || talkAsk(withoutHiddenLevels(text, raw), open.words))
+    : (older !== text && out.length === 0) || !places.every((c) => open.countries.includes(c)) || !(pointsBack || TALK_GOES_ON_RE.test(text) || out.length > 0)) return undefined;
+  const one = places.length > 0 ? (after.countries.length === 1 ? after.countries[0] : named.length === 1 ? named[0] : undefined) : there ? open.focus : undefined;
+  if (places.length > 0 && one === undefined) return undefined;
+  const { lean: leant, ...rest } = after;
+  const talk: StudyTalk = one === undefined ? after : { ...rest, countries: [one], ...(leant === one ? { lean: leant } : {}) };
+  // "There" about an open choice means both, whatever single country the older rule took from an earlier turn.
+  if (older !== text && talk.countries.length === 2 && !there) {
     const added = countriesInLocalized(older.slice(text.trimEnd().length));
     const both = talk.countries.every((c) => added.includes(c));
     if (both ? talk.lean === undefined : ["list", "pair"].includes(namedFollowUpKind(text) ?? "")) return undefined;
@@ -6182,6 +6339,14 @@ const asksWhyNothing = ({ page, text }: StudentTurnInput): boolean => {
 };
 /** Words that point at the open page itself, whatever it holds. */
 const THIS_PAGE_RE = /(?<![\p{L}\p{M}])(?:(?:this|the|current|open)\s+(?:page|screen|list)|on\s+(?:my\s+|the\s+)?screen|(?:is|yeh?|iss)\s+(?:page|screen|list)|(?:इस|यह|ये)\s+(?:पेज|स्क्रीन|लिस्ट))(?![\p{L}\p{M}])/iu;
+/** "Any under 20 lakh?", "kaunsi 20 lakh ke andar hai?" beside two or more results asks which of the cards fits. "My budget is 20 lakh" and "which exam?" do not. */
+const ASKS_OF_CARDS_RE = /(?<![\p{L}\p{M}])(?:any|which|kaun\w*|koi|kitn[ie]|how\s+many|कौन\s*स[ाेी]|कोई|कितन[ेी])(?![\p{L}\p{M}])(?!\s+(?:exams?|tests?|visas?|scholarships?|country|countries|desh|loans?|documents?|papers|jobs?|परीक्षा|एग्ज\u093C?ाम|वीज\u093C?ा|देश|स्कॉलरशिप))/iu;
+const NAMES_CARDS_RE = /(?<![\p{L}\p{M}])(?:universit(?:y|ies)|colleges?|unis?|first|second|third|dono|donon|pehl[aeiy]\w*|do+sr[ai]|यूनिवर्सिटी|विश्वविद्यालय|कॉलेज|पहल[ाेी]|दूसर[ाेी]|दोनों)(?![\p{L}\p{M}])/iu;
+/** Is the talk about two countries the thing still open? A search opened since the countries were named moved the student on to its results. */
+function talkWaits(seen: readonly SeenTurn[]): boolean {
+  const asked = seen.map((x) => talkCountries(x.q).named.length === 2).lastIndexOf(true);
+  return studyTalk(seen) !== undefined && !searchSeen(seen.slice(Math.max(asked, 0)));
+}
 /** 23 Dec (carry): can this question be about the results of the open page? The home page, an article or the journey page hold none to choose between, and "Canada or Ireland?",
  *  "I want English medium" or a cost and visa question is no question about the cards. A results page that cannot be read still gets its honest line. */
 function aboutOpenPage(page: PageState, t: MoveTurn, choosing: boolean): boolean {
@@ -6194,18 +6359,41 @@ function aboutOpenPage(page: PageState, t: MoveTurn, choosing: boolean): boolean
   if (names.length > 0 && !(choosing && names.length < 2 && (page.at === "shortlist" || offPage))) return true;
   if (choosing && page.at === "shortlist") return false;
   const places = new Set([...countriesInLocalized(t.input.text), ...shortPlaces(t.input.text)]).size;
-  const points = PAGE_POINT_RE.test(said);
+  const cards = page.state === "ready" && Math.max(page.rows?.length ?? 0, page.compare?.length ?? 0) > 1;
+  const points = PAGE_POINT_RE.test(said) || (cards && places === 0 && ASKS_OF_CARDS_RE.test(said) && (saysAmount(said) || ENGLISH_TAUGHT_RE.test(said)));
   const fact = STUDY_FACT_RE.test(said) && !PAGE_FACT_RE.test(said);
   if (places > 1 || (!points && (fact || offPage || ENGLISH_TAUGHT_RE.test(said) || talkBudget(t.input.text) !== undefined && !namesProgramme(t.input.text)))) return false;
-  return !choosing || (places === 0 && (points || !studyTalk(t.seen)));
+  return !choosing || (places === 0 && (points || (cards && NAMES_CARDS_RE.test(said)) || !talkWaits(t.seen)));
 }
-/** 23 Dec (carry): a question for a cost, an exam, a visa or a scholarship that names no college, course or wish to see one is answered; it is never the words of a search. */
-const SEARCH_THING_RE = /(?<![\p{L}\p{M}])(?:col+eges?|universit\w*|institut\w*|courses?|program(?:me)?s?|degrees?|show|find|search|list|open|dikha\w*|khol\w*|dhoondh?\w*|कॉलेज\S*|यूनिवर्सिटी\S*|विश्वविद्यालय\S*|कोर्स\S*|दिखा\S*|खोल\S*|सर्च)(?![\p{L}\p{M}])/iu;
-const FACT_QUESTION_RE = /^\s*(?:(?:and|aur|so|ok|also|और)[\s,]+)?(?:how\s+much|how\s+many|what\s+(?:is|are|will|would|about)|which\s+(?:exam|test|visa)|do\s+i\s+need|is\s+(?:the\s+)?(?:ielts|toefl|visa))(?![\p{L}])|(?<![\p{L}\p{M}])(?:kitn[aei]|कितन[ाीे])(?![\p{L}\p{M}])/iu;
-const asksAFact = (text: string, searchWords = false): boolean => {
+/** 23 Dec (carry): a question for a cost, an exam, a visa or a scholarship is answered; it is never the words of a search. What is asked decides, not the words beside it:
+ *  "what is the course fee there?" and "masters ka kharcha batao" ask for a fact, "which universities give scholarships?" and "masters with low fees" for a list. */
+const SEARCH_THING = String.raw`(?:col+eges?|universit(?:y|ies)|unis?|institutes?|courses?|program(?:me)?s?|degrees?|कॉलेज[\p{L}\p{M}]*|यूनिवर्सिटी[\p{L}\p{M}]*|विश्वविद्यालय[\p{L}\p{M}]*|कोर्स[\p{L}\p{M}]*)`;
+const SEARCH_LEVEL = String.raw`(?:masters?|m\.?s\.?c?|m\.?b\.?a|m\.?tech|b\.?tech|bachelors?|ph\.?d|mbbs|मास्टर्?स?|एम\.?बी\.?ए|बैचलर्?स?|बी\.?टेक|एम\.?टेक|पी\.?एच\.?डी)`;
+/** A wish about the fact ("low fees", "with scholarship", "kam kharcha"): it says which courses, it asks nothing. */
+const SEARCH_WISH = String.raw`(?:with|without|under|below|within|wal[aei]|low(?:er|est)?|less|no|free|good|better|best|more|high(?:er)?|cheap\w*|affordable|kam|zyada|acch?h?[aei]|achh?[aei]|sast[aei]|bina|वाल[ाेी]|कम|ज\u093C?्यादा|अच्छ[ाेी]|सस्त[ाेी]|बिना|मुफ\u093C?्त)`;
+const WORD_ENDS = String.raw`(?![\p{L}\p{M}])`, WORD_STARTS = String.raw`(?<![\p{L}\p{M}])`;
+/** "Course fees", "masters in data science ka kharcha": whose fee or exam it is. */
+const THING_OF_FACT_RE = new RegExp(String.raw`${WORD_STARTS}(?:${SEARCH_THING}|${SEARCH_LEVEL})(?:\s+(?:in|of|mein|me|में)(?:\s+(?!${SEARCH_WISH}${WORD_ENDS})\S+){1,2})?\s+(?:(?:ki|ka|ke|की|का|के)\s+)?(?:(?:liye|लिए|total|kul|average|entrance|admission|कुल)\s+){0,2}(?=${STUDY_FACT_RE.source})`, "giu");
+const FACT_OF_THING_RE = new RegExp(String.raw`(${STUDY_FACT_RE.source})\s+(?:of|for|in|at|to|ke\s+liye|के\s+लिए)\s+(?:(?:the|a|an|any|my|doing|studying|admission|get|into|in|to)\s+){0,2}(?:${SEARCH_THING}|${SEARCH_LEVEL})${WORD_ENDS}`, "giu");
+const SHOW_WORD_RE = /(?<![\p{L}\p{M}])(?:show|find|search|list|open|dikh\w*|khol\w*|dhoondh?\w*|dhundh?\w*|दिखा[\p{L}\p{M}]*|खोल[\p{L}\p{M}]*|ढूँ?ं?ढ[\p{L}\p{M}]*|सर्च)(?![\p{L}\p{M}])/iu;
+const LIST_ASK_RE = new RegExp(String.raw`${WORD_STARTS}(?:which|any|some|suggest|recommend|give\s+me|best|top|good|cheap\w*|affordable|low[\s-](?:cost|fees?)|kaun\w*(?:\s+s[aei])?|koi|kuch|ach+h?[ie]|sast[ie]|कौन\s*स[ाेी]|कोई|कुछ|अच्छ[ेी]|सस्त[ेी])\s+(?:(?:good|top|best|cheap\w*|affordable|public|private|such|other|ach+h?[ie]|sast[ie]|अच्छ[ेी]|सस्त[ेी])\s+){0,2}${SEARCH_THING}${WORD_ENDS}`
+  + String.raw`|${WORD_STARTS}${SEARCH_THING}\s+(?:bhi\s+|भी\s+)?(?:bata\w*|chahiye|chahie|चाहिए|बता[\p{L}\p{M}]*)${WORD_ENDS}`, "iu");
+const FACT_ASKED_RE = /(?<![\p{L}\p{M}])(?:how\s+(?:much|many|long|do|does|can|to|is|are)|what(?:['’]s)?|which|when|can\s+(?:i|we)|(?:do|does|will|should)\s+(?:i|we|they|the|it|univ\w*|col+eges?|you)|is|are|tell\s+me|explain|kitn[aei]|kaun\w*|kya|kab|kaise|bata\w*|कितन[ाेी]|कौन[\p{L}\p{M}]*|क्या|कब|कैसे|बता[\p{L}\p{M}]*)(?![\p{L}\p{M}])/iu;
+/** `answering` = the chat's last reply asked something, so a bare "scholarship" or "Job chances after it" is the answer to it. */
+function asksAFact(text: string, answering = false): boolean {
   const said = text.normalize("NFC");
-  return STUDY_FACT_RE.test(said) && !SEARCH_THING_RE.test(said) && (searchWords || !namesProgramme(said) || FACT_QUESTION_RE.test(said));
-};
+  if (!STUDY_FACT_RE.test(said)) return false;
+  const bare = said.replace(THING_OF_FACT_RE, "").replace(FACT_OF_THING_RE, "$1");
+  if (LIST_ASK_RE.test(bare) || (SHOW_WORD_RE.test(bare) && (new RegExp(`${WORD_STARTS}${SEARCH_THING}${WORD_ENDS}`, "iu").test(bare) || saysStudy(bare)))) return false;
+  const wish = new RegExp(`${WORD_STARTS}${SEARCH_WISH}${WORD_ENDS}`, "iu").test(bare);
+  if (FACT_ASKED_RE.test(bare) || SHOW_WORD_RE.test(bare) || (/\?/u.test(bare) && !wish)) return true;
+  if (wish) return false;
+  // No question form: only a phrase that starts with the fact itself ("total cost there", "Canada visa fees", "scholarship for masters").
+  const head = withoutProgrammeWords(bare).split(/\s+/u).map((w) => w.replace(/^[^\p{L}]+|[^\p{L}\p{M}]+$/gu, ""))
+    .filter((w) => w !== "" && countriesInLocalized(w).length === 0 && !/^(?:and|or|aur|the|a|total|overall|kul|average|monthly|yearly|student|study|tuition|in|there|wahan|wahaan|vahan|mein|me|main|ka|ki|ke|liye|please|और|कुल|वहाँ|वहां|में|का|की|के|लिए|या)$/iu.test(w))[0] ?? (/tuition/iu.test(bare) ? "tuition" : "");
+  if (!STUDY_FACT_RE.test(head)) return false;
+  return !answering || (!/^(?:jobs?|work|scholarships?|funding|नौकरी|काम|स्कॉलरशिप|छात्रवृत्ति)$/iu.test(head) && (pointsThere(said) || countriesInLocalized(said).length > 0 || /\b(?:of|for|rules?|process|details|needed|required)\b/iu.test(said)));
+}
 const NO_DECISION: DecideOutput = { intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [] };
 /** The decided move of this turn. A failed call decides nothing, except that a question which points at the open results is read as one about the page. */
 function decisionOf(ran: DecideRun | undefined, text: string, input: StudentTurnInput): DecideOutput | undefined {
@@ -7167,7 +7355,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const out = decisionOf(ran, said, input);
             if (!out || (only && out.move !== only)) return undefined;
             langState.decided = true;
-            pointsBack = out.refersTo !== "none";
+            pointsBack = out.refersTo !== "none" || out.move === "next_step"; // "what now?" goes on with the talk, whatever it was read to point at
             if (out.move === "answer") return undefined;
             // Nothing made here is released, and no further model is asked, before the safety screen has answered.
             const held = screen ?? (screenCfg?.anonymous === "no_source" ? noSourceScreen(ownMasked) : undefined);
@@ -7552,7 +7740,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const out = decisionOf(ran, input.text, input);
         if (out) {
           langState.decided = true;
-          pointsBack = out.refersTo !== "none" && out.readers.length === 0;
+          pointsBack = (out.refersTo !== "none" || out.move === "next_step") && out.readers.length === 0;
           // 22 Dec (freeze list row 1): what the chat remembers is listed, a detail to keep goes to the save question, and advice starts from the facts.
           const acts = ABOUT_ACTING_MOVES.has(out.move);
           if (out.about === "recall" && !acts && out.readers.every((r) => r === "profile_view")) {
@@ -8963,7 +9151,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const guest = input.mode === "anonymous";
     const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
     const page = input.page ? cleanPage(input.page, input) : undefined;
-    if (page?.at !== "search" && page?.at !== "compare" && studyTalk(t.seen)) return undefined; // 23 Dec (carry): the talk about two countries goes on
+    if (page?.at !== "search" && page?.at !== "compare" && talkWaits(t.seen)) return undefined; // 23 Dec (carry): the talk about two countries goes on
     let id: string | undefined;
     let line = MOVE_WORDS[lang].tool;
     if (platformOfPartner(partner) === "vidysea") {
@@ -9091,7 +9279,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const { input, lang } = t;
     const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
     if (d.refersTo !== "none" && d.searchText === null) return undefined; // it points back, and nothing says at what
-    if (asksAFact(input.text) || (d.searchText !== null && !namesProgramme(input.text) && asksAFact(d.searchText, true))) return undefined; // 23 Dec (carry): answered, not searched
+    // 23 Dec (carry): answered, not searched. The search words are read only when neither they nor the student name a level or a field and nothing was asked to be shown.
+    if (asksAFact(input.text, /\?/u.test(t.seen.at(-1)?.a ?? "")) || (d.searchText !== null && !SHOW_WORD_RE.test(input.text) && !saysStudy(`${input.text} ${d.searchText}`) && asksAFact(d.searchText))) return undefined;
     const words = searchWordsOf(d, t);
     const countries = searchCountriesOf(d, t);
     const context = `${input.text} ${d.searchText ?? ""}`;
