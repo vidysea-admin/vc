@@ -659,7 +659,7 @@ export const STUDENT_API_DRAFT = {
           chatId: str({ maxLength: 128, description: "Optional guest chat id (16-64 characters of A-Z a-z 0-9 _ -). Read only for a partner listed in VC_GUEST_LOG_TENANTS, where the turn is then kept with its real text (D-177); any other value, or an unlisted partner, keeps nothing and the turn is still answered" }),
           context: {
             type: "array",
-            maxItems: 2,
+            maxItems: 3,
             description: "The last guest turns (widget memory only), used only to resolve a follow-up's topic for a PathLynks or Vidysea guest; each q is gated like a question, each a is masked; never stored or logged. Ignored for other keys.",
             items: { type: "object", additionalProperties: false, required: ["q", "a"], properties: { q: str({ minLength: 1, maxLength: 500 }), a: str({ maxLength: 1000 }) } },
           },

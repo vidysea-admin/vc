@@ -362,8 +362,8 @@
     "/discover": "discovery", "/signin": "signin", "/signup": "signup"
   };
 
-  // 30 Nov unit 3: at most the last 2 guest turns {q, a}, q up to 500 and a up to 1000 characters (the server refuses more with a 400).
-  var CONTEXT_TURNS = 2, CONTEXT_Q_MAX = 500, CONTEXT_A_MAX = 1000;
+  // 30 Nov unit 3: at most the last 3 guest turns (2 until 23 Dec) {q, a}, q up to 500 and a up to 1000 characters (the server refuses more with a 400).
+  var CONTEXT_TURNS = 3, CONTEXT_Q_MAX = 500, CONTEXT_A_MAX = 1000;
   function cut(t, max) { var v = String(t).slice(0, max); if (/[\ud800-\udbff]$/.test(v)) v = v.slice(0, -1); return v; }
   function contextBody(context) {
     if (!Array.isArray(context)) return null;

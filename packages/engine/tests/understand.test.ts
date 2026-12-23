@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type LlmProvider } from "@vc/providers";
 import { OUTCOME_TURN_TEXT } from "@vc/schemas";
 import {
-  DECIDE_PROMPT, DECIDE_SKILL, DecideOutputSchema, MOVES, UNDERSTAND_MODE_ENV, UNDERSTAND_PROMPT, deniesStudent, resolveUnderstandMode, runDecide, runStudentTurn, understandTurn,
+  DECIDE_PROMPT, DECIDE_SKILL, DecideOutputSchema, MOVES, UNDERSTAND_MODE_ENV, UNDERSTAND_PROMPT, carryStudyTalk, deniesStudent, resolveUnderstandMode, runDecide, runStudentTurn, understandTurn,
   type DecideOutput, type StudentGraphDeps, type UnderstandEvent, type UnderstandOutput,
 } from "../src/student/graph.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
@@ -1223,4 +1223,29 @@ test("an ask for the student's own record waits for the decided move only when i
   assert.equal(both.result.selectedTool, "pathlynks_career_fit");
   assert.equal(both.result.rememberAsk, "also");
   assert.ok(held > 0, "the detail starts being read while the record is read");
+});
+
+test("carry (23 Dec): the decide call is told that two countries, and the cost, exam, visa or scholarship there, are answered", () => {
+  assert.match(DECIDE_PROMPT, /names two or more universities or courses to choose between: help_conclude; two countries to choose between, or the cost, exam, visa or scholarship there [^:]*: answer/);
+});
+
+test("carry (23 Dec): the talk about two countries is folded over the last turns in closed words only", () => {
+  const ask = { q: "masters in data science: Canada or Ireland, which is better? my budget is 30 lakh", a: "Ireland looks like the better fit for a one-year masters. Canada has more work options after study." };
+  const about = (text: string, ...more: { q: string; a: string }[]) => carryStudyTalk(text, [ask, ...more])?.slice(text.length);
+  const both = " (about the earlier question: comparing Canada and Ireland for masters data science, budget 30 lakh, leaning towards Ireland)";
+  for (const text of ["what should I do next?", "which exam do I need, is IELTS needed?", "aur wahan total kharcha kitna hoga?", "and the total cost there", "what about scholarships", "I want English medium", "वहाँ कुल खर्च कितना होगा?", "visa ke liye kya chahiye?"]) assert.equal(about(text), both, text);
+  // The student's own words settle on one, turn one down, change the subject or name another country.
+  assert.equal(about("which exam do I need?", { q: "I like Ireland more", a: "ok" }), " (about the earlier question: masters data science, studying in Ireland, budget 30 lakh)");
+  assert.equal(about("which exam do I need?", { q: "not Ireland", a: "ok" }), " (about the earlier question: masters data science, studying in Canada, budget 30 lakh)");
+  assert.match(about("which exam do I need?", { q: "what about nursing?", a: "ok" }) ?? "", /comparing Canada and Ireland for masters nursing, budget 30 lakh/);
+  assert.match(about("which exam do I need?", { q: "my budget is now 45 lakh and I took IELTS", a: "ok" }) ?? "", /budget 45 lakh, IELTS/);
+  assert.match(about("which exam do I need?", { q: "Germany or France?", a: "Both are fine." }) ?? "", /comparing Germany and France for masters data science/);
+  // A question of its own, a person's details, a hard moment and the site's own things are never read with the talk.
+  for (const text of ["which exam do I need for medicine in Germany?", "What is IELTS?", "best courses in Mumbai University", "show my shortlist", "Hello", "main bahut stressed hoon", "how do I add a university to my shortlist?"]) assert.equal(about(text), undefined, text);
+  for (const q of ["I want to die", "main bahut stressed hoon, kuch samajh nahi aa raha", "Which career suits me?", "show my saved profile"]) assert.equal(about("which exam do I need?", { q, a: "ok" }), undefined, q);
+  assert.equal(carryStudyTalk("which exam do I need?", []), undefined);
+  assert.equal(carryStudyTalk("which exam do I need?", [{ q: "masters in Canada", a: "Fine." }, { q: "fees?", a: "Fine." }]), undefined, "one country keeps the older rules");
+  // Nothing the student typed freely crosses: only names from the closed lists.
+  const typed = about("what should I do next?", { q: "I want something cheap, my friend Rohan-xyz went there", a: "ok" });
+  assert.ok(typed === undefined || !/Rohan|friend|cheap/.test(typed), typed);
 });

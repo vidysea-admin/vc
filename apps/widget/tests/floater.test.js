@@ -4342,8 +4342,8 @@ test("signin invite off: no Sign in button on a sign-in reply or a signInSuggest
   q.h.destroy();
 });
 
-// 30 Nov unit 3: guest follow-up context, memory only, at most the last 2 answered turns, q <= 500 and a <= 1000 characters.
-test("guest context: each request carries the last 2 answered turns (memory only), cut to the limits; a crisis reply clears it; nothing goes to storage", async () => {
+// 30 Nov unit 3: guest follow-up context, memory only, at most the last 3 answered turns, q <= 500 and a <= 1000 characters.
+test("guest context: each request carries the last 3 answered turns (memory only), cut to the limits; a crisis reply clears it; nothing goes to storage", async () => {
   const bodies = [];
   const answers = ["Germany answer " + "a".repeat(1200), "Canada answer.", { state: "escalated", message: "Crisis." }, "After crisis.", "Next."];
   let i = 0;
@@ -4589,7 +4589,7 @@ test("F12 browser: a model-knowledge answer (no sources) is carried with its tex
   await sendText(q, "aur kitna time lagega?");
   assert.deepEqual(bodies[1].context, [{ q: "How do I become a pilot?", a: "Complete 10+2 with physics and maths, clear the DGCA medical, then train at a flying school." }]);
   assert.deepEqual(bodies[2].context, [...bodies[1].context, { q: "kitni fees lagegi?", a: "Pilot training costs about 40 to 50 lakh rupees." }]);
-  assert.deepEqual(bodies[3].context, [{ q: "kitni fees lagegi?", a: "Pilot training costs about 40 to 50 lakh rupees." }, { q: "Tell me about xyzzy", a: "" }], "the note is still not carried");
+  assert.deepEqual(bodies[3].context, [...bodies[1].context, { q: "kitni fees lagegi?", a: "Pilot training costs about 40 to 50 lakh rupees." }, { q: "Tell me about xyzzy", a: "" }], "the note is still not carried");
   q.h.destroy();
 });
 for (const site of ["pathlynks-preprod", "vidysea-dev"]) for (const target of [
