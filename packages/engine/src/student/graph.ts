@@ -1388,7 +1388,7 @@ const DECIDE_MOVE_GLOSS: Readonly<Record<(typeof MOVES)[number], string>> = {
   suggest_alternatives: "the student is stuck or open, asks what else there is, turns down a country or a course without naming another, or finds what they saw too costly or not fitting and asks for something else; put 3 to 5 courses, fields or countries beside their own idea in options, a short reason for each in reasons, and ask one question",
   open_page: "the student asks to see, find, list or search colleges, universities or courses, types a search ('BTech colleges in X', 'X under 10 lakh'), changes an earlier search, or has answered the counsellor's question about a wish; a course, field or level is known from this turn or an earlier one, even when the budget or the country is missing",
   summarise_page: "page is given and the student asks about the results on it: what they show, how many, which is cheapest, best ranked or nearest, why it is empty, also when the page may not hold the answer",
-  help_conclude: "the student is choosing between universities or courses they name or have already seen, or asks which of two is better",
+  help_conclude: "the student is choosing between universities or courses they name or have already seen, or asks which of two is better; for two countries, or a wish about them (English medium, a budget), answer",
   next_step: "the student asks what to do now or next",
   save_to_pathlynks: "the student asks to add or save a university, or their Vidysea shortlist, in PathLynks",
   switch_site: "the student only asks to be taken to, back to or over to the other website (PathLynks or Vidysea) itself",
@@ -1403,7 +1403,7 @@ export const DECIDE_PROMPT = [
   "page = the one id from the page ids below that the student wants to find or open, never an intent id or a reader id, or null; refersTo = last_answer when 'it / these / that / the second one' or a short answer points at the last reply,",
   "earlier_turn when it points at an earlier turn, else none; lang = en, hi (Devanagari script) or hinglish (Hindi in Roman letters).",
   `move = one of: ${MOVES.map((m) => `${m} (${DECIDE_MOVE_GLOSS[m]})`).join("; ")}.`,
-  "How to choose the move, the first line that fits wins: (1) stress or distress: answer. (2) the text only asks to be taken to, back to or over to one of the two websites ('take me back to PathLynks', 'Vidysea par le chalo', 'return to the career site') and names no course, university or page: switch_site, never off_topic; a text that asks to save, add or send something there is save_to_pathlynks instead. (3) the text names two or more universities or courses to choose between: help_conclude. (4) page is given and the text asks about its results ('which one is cheapest', 'which has the best rank', 'why only 7', 'what is on this page', 'why is it empty'): summarise_page, whatever the page says about itself. (5) the text asks what to do now or next ('what next', 'ab kya karu'): next_step. (6) an earlier turn shows a student who does not know what to study or become ('confused which career', 'samajh nahi aa raha kya karu'), no course was chosen since, and the text tells only what they like, enjoy or are good at, a school subject included ('biology', 'I am good at drawing'): suggest_alternatives, because a liking is not a course to search for. (7) the text answers the counsellor's last question, however short ('job chances after it', 'my cousin is there'), and a course, field or level is known: open_page. (8) a question for a fact, a rule, an exam, a visa, a loan, a career, the student's own saved records or how a tool works: answer. (9) the student does not know what to study, or the text turns down a country or a course and names no other ('not Germany', 'Germany nahi, koi aur desh', 'other courses than this'), or asks which other countries or courses there are: suggest_alternatives. (10) the text asks for colleges, universities or courses in any words ('show', 'find me', 'list', 'universities offering X', 'colleges in Y', a course with a budget), says 'just show me' or 'open it', or changes the last search: open_page, on the first turn too, never a question first. (11) the text only tells a wish or a plan ('I want to do BTech from Germany', 'mujhe Canada se masters karna hai'): ask_why, because a counsellor first learns the reason and the student can still open the search with one press; when the reason is already in the text ('because ...'), open_page. (12) otherwise the move whose description fits.",
+  "How to choose the move, the first line that fits wins: (1) stress or distress: answer. (2) the text only asks to be taken to, back to or over to one of the two websites ('take me back to PathLynks', 'Vidysea par le chalo', 'return to the career site') and names no course, university or page: switch_site, never off_topic; a text that asks to save, add or send something there is save_to_pathlynks instead. (3) the text names two or more universities or courses to choose between: help_conclude; two countries to choose between, or the cost, exam, visa or scholarship there ('Canada or Ireland, which is better', 'wahan total kharcha kitna hoga'): answer. (4) page is given and the text asks about its results ('which one is cheapest', 'which has the best rank', 'why only 7', 'what is on this page', 'why is it empty'): summarise_page, whatever the page says about itself. (5) the text asks what to do now or next ('what next', 'ab kya karu'): next_step. (6) an earlier turn shows a student who does not know what to study or become ('confused which career', 'samajh nahi aa raha kya karu'), no course was chosen since, and the text tells only what they like, enjoy or are good at, a school subject included ('biology', 'I am good at drawing'): suggest_alternatives, because a liking is not a course to search for. (7) the text answers the counsellor's last question, however short ('job chances after it', 'my cousin is there'), and a course, field or level is known: open_page. (8) a question for a fact, a rule, an exam, a visa, a loan, a career, the student's own saved records or how a tool works: answer. (9) the student does not know what to study, or the text turns down a country or a course and names no other ('not Germany', 'Germany nahi, koi aur desh', 'other courses than this'), or asks which other countries or courses there are: suggest_alternatives. (10) the text asks for colleges, universities or courses in any words ('show', 'find me', 'list', 'universities offering X', 'colleges in Y', a course with a budget), says 'just show me' or 'open it', or changes the last search: open_page, on the first turn too, never a question first. (11) the text only tells a wish or a plan ('I want to do BTech from Germany', 'mujhe Canada se masters karna hai'): ask_why, because a counsellor first learns the reason and the student can still open the search with one press; when the reason is already in the text ('because ...'), open_page. (12) otherwise the move whose description fits.",
   "Ask only when the answer would change what is shown or advised, and never ask for something the text, the turns, known or the page already say. Never more than one question. Stress or distress is always answer with intent distress_support.",
   "searchText = for open_page and for a question about a search: the student's own words over the whole chat as one short search phrase in Latin script (translate Hindi), with the course, the level, the country and the budget they gave, adding nothing they did not say and leaving out their reasons and any country they turned down; at most 200 characters; no name of a person, no contact detail, no link. Null for every other move.",
   "countries = only the countries the student named for this search, with the full English name (United Kingdom, United States), at most 3; empty list when none.",
@@ -2775,7 +2775,7 @@ export function guestNoInviteText(partner: string | undefined, replyLang: ReplyL
   return base.replace(/"[^"]*"/u, `"${example}"`);
 }
 /** 30 Nov unit 3: guest follow-up context bounds (the request schema in @vc/schemas carries the same numbers). */
-export const GUEST_CONTEXT_MAX_TURNS = 2;
+export const GUEST_CONTEXT_MAX_TURNS = 3;
 export const GUEST_CONTEXT_Q_MAX = 500;
 export const GUEST_CONTEXT_A_MAX = 1000;
 export type GuestContextTurn = { q: string; a: string };
@@ -3304,6 +3304,49 @@ export function guidanceHint(question: string): string {
   // B2-3 (5 Dec): a curated figure (Germany blocked account, UK living funds) rides on the same fixed hint, so the model and the web answer
   // use the table's amount instead of their own.
   return placeHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question);
+}
+/** 23 Dec (carry): the two countries of a carried talk ("(about the earlier question: comparing Canada and Ireland ...)"), as the engine writes them. */
+function carriedPair(question: string): [string, string] | undefined {
+  const m = /\(about the earlier question: comparing ([A-Z][A-Za-z ]{1,30}) and ([A-Z][A-Za-z ]{1,30}?)(?: for [a-z][a-z. ]*)?[,)]/u.exec(question);
+  const pair = [m?.[1], m?.[2]].map((x) => (x === undefined ? undefined : exactCountryName(x)));
+  return pair[0] && pair[1] && pair[0] !== pair[1] ? [titleCase(pair[0]), titleCase(pair[1])] : undefined;
+}
+/** The two options a question sets side by side: two countries, two known universities or two courses. Undefined for one, for three and for a carried list. */
+function twoOptions(question: string): { places?: [string, string] } | undefined {
+  const text = question.replace(/\bIndians?\b/gu, " ").replace(/भारतीय/gu, " ");
+  if (/\(among\b/iu.test(question) || !TALK_CHOICE_RE.test(text)) return undefined;
+  const { named } = talkCountries(text);
+  if (named.length === 2) return { places: [titleCase(named[0]!), titleCase(named[1]!)] };
+  if (named.length > 2) return undefined;
+  const picks = /(?<![\p{L}\p{M}])(?:which|better|choose|choice|kaun\w*|behtar|vs\.?|versus|कौन\S*|बेहतर|बनाम)(?![\p{L}\p{M}])/iu.test(text);
+  if (!picks) return undefined;
+  if (new Set(KNOWN_UNIVERSITIES.flatMap(([re]) => [...text.matchAll(new RegExp(re.source, `${re.flags}g`))].map((m) => m[0].toLowerCase()))).size === 2) return {};
+  return PROGRAMME_PAIR_RE.test(text) ? {} : undefined;
+}
+const PROGRAMME_NAME = String.raw`(?:m\.?b\.?a|m\.?sc|m\.?s|m\.?a|m\.?tech|b\.?tech|b\.?sc|b\.?com|b\.?b\.?a|b\.?c\.?a|m\.?c\.?a|b\.?e|b\.?des|mbbs|bds|llb|phd|ca|[a-z]+(?:\s+(?:science|engineering|analytics|management|administration|design))?)`;
+/** "MBA or MSc", "BBA vs B.Com": at least one side is a degree by its short name. */
+const PROGRAMME_PAIR_RE = new RegExp(String.raw`(?<![\p{L}.])(?:(?:mba|msc|ms|ma|mtech|btech|bsc|bcom|bba|bca|mca|mbbs|bds|llb|phd|m\.\s?sc|m\.\s?tech|b\.\s?tech|b\.\s?sc|b\.\s?com)\.?\s+(?:or|vs\.?|versus|ya|या|बनाम)\s+${PROGRAMME_NAME})(?![\p{L}])`, "iu");
+const WANTS_LEAN_RE = /(?<![\p{L}\p{M}])(?:which|better|best|choose|choice|pick|prefer|should|suits?|confus\w*|or|vs\.?|versus|for\s+me|kaun\w*|behtar|ya|mere\s+liye|कौन[\p{L}\p{M}]*|बेहतर|या|बनाम|मेरे\s+लिए)(?![\p{L}\p{M}])/iu;
+/**
+ * 23 Dec (carry): how a choice between two is answered. Two short sentences, because a chat reply is cut there: the lean with its reason, then the other one; the question back is
+ * its own field. Fixed text and country names from the closed list; no figure stands in it (the amount guard reads the hint).
+ */
+export function choiceHint(question: string): string {
+  const pair = carriedPair(question);
+  const own = question.split(` ${SIGNED_IN_CARRY}`)[0]!;
+  const amounts = " Give an amount only when a shown source gives it, in rupees only when the source or a stated rate does, and call one of them cheaper only on that ground; write 'your budget' and never repeat its amount.";
+  const gentle = " Suggest and do not decide for them; the question back is one easy question or next step they may skip.";
+  const lean = " Write exactly two short sentences. The first says which one you lean towards and why, tied to what the student said (level, subject, budget, English-taught courses, exam); the second says what speaks for the other one.";
+  if (pair) {
+    const both = ` The student is still choosing between ${pair[0]} and ${pair[1]}: the answer covers both countries and fits what the brackets say.`;
+    if (isNextStepAsk(own, true)) return `${both} Name one practical next step that moves this choice on, keep to the leaning in the brackets, and do not ask for their class or interests again.${amounts}${gentle}`;
+    return !STUDY_FACT_RE.test(own) ? `${both}${lean}${amounts}${gentle}` : `${both} Say in one short part for each country what the student asked.${amounts}${gentle}`;
+  }
+  const two = twoOptions(own);
+  if (!two || question.includes(SIGNED_IN_CARRY)) return "";
+  // T-12: "Compare masters in X in Canada and Australia" asks for no winner and says nothing about the student: the guidance text's even-handed answer stands.
+  if (!WANTS_LEAN_RE.test(own) && talkBudget(own) === undefined && !ENGLISH_TAUGHT_RE.test(own)) return "";
+  return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${lean}${amounts}${gentle}`;
 }
 // VY-G-038 (10 Dec rescore, both graders FAIL): "I have a 6.0 IELTS and 58% in BSc, which UK universities can I apply to for MSc?" named
 // universities that "accept" these scores with no source and never said both are below the usual cut-offs. A question that states the
@@ -4020,6 +4063,182 @@ function carrySignedInTopic(text: string, turns: readonly GuestContextTurn[]): s
   }
   const about = [pathlynksSubjectWords(q).slice(0, FOLLOW_UP_TOPIC_MAX).join(" "), where.length === 1 ? `studying in ${titleCase(where[0]!)}` : ""].filter((x) => x !== "").join(", ");
   return about === "" ? text : `${text.trimEnd()} ${SIGNED_IN_CARRY}${about})`;
+}
+/**
+ * 23 Dec (carry): the talk about the two countries the student is choosing between, folded over their last turns, oldest first. Only closed words are kept:
+ * country names, level and field words, exam names, a budget figure, the wish for English-taught courses, and the country the counsellor leaned to. The
+ * student's own sentences never cross, and nothing crosses a crisis, stress, saved-data or site turn.
+ */
+interface StudyTalk { readonly countries: readonly string[]; readonly words: readonly string[]; readonly exams: readonly string[]; readonly budget?: string; readonly english?: true; readonly lean?: string }
+/** A question for a cost, an exam, a visa, a scholarship, papers or work: a fact to answer, never the words of a search. */
+const STUDY_FACT_RE = /(?<![\p{L}\p{M}])(?:costs?|expens(?:es?|ive)|fees?|tuition|kharch\p{L}*|living|exams?|tests?|ielts|toefl|pte|gre|gmat|duolingo|visas?|scholarships?|funding|loans?|documents?|papers|eligib\p{L}*|requirements?|deadlines?|intakes?|jobs?|work|खर्च[\p{L}\p{M}]*|फ\u093C?ीस|परीक्षा\p{M}*|एग्ज\u093C?ाम|आईईएलटीएस|वीज\u093C?ा|स्कॉलरशिप|छात्रवृत्ति|लोन|दस्तावेज\u093C?|नौकरी|काम)(?![\p{L}\p{M}])/iu;
+const ENGLISH_TAUGHT_RE = /\benglish[\s-]*(?:medium|taught|speaking)\b|\b(?:in|taught\s+in|only)\s+english\b|\benglish\s+(?:mein|me|main)\b|(?:अंग्रेज\u093C?ी|इंग्लिश)\s*(?:माध्यम|मीडियम|में)/iu;
+const TALK_NO_RE = /\b(?:not|no|nahi+n?|nhi)\b|नहीं/iu;
+const TALK_EXAM_RE = /\b(?:ielts|toefl|pte|gre|gmat|duolingo)\b/giu;
+const TALK_BUDGET_RE = /(?<![\p{L}\p{N}.])(\d{1,3}(?:\.\d{1,2})?(?:\s*(?:-|to|se)\s*\d{1,3}(?:\.\d{1,2})?)?)\s*(lakhs?|lacs?|l|crores?|cr|लाख|करोड\u093C?)(?![\p{L}\p{M}])/giu;
+const TALK_NOT_BUDGET_RE = /\b(?:salar\w*|package|earn\w*|kama\w*|loans?|rank)\b|सैलरी|वेतन|लोन/iu;
+/** "What is IELTS?" asks what a thing is, not what the student needs. */
+const TALK_DEFINITION_RE = /^\s*(?:(?:and|so|ok|also)[\s,]+)?(?:what\s+(?:is|are|does)|what['’]s|explain)\s+(?:the\s+|an?\s+)?(?:ielts|toefl|pte|gre|gmat|duolingo)(?:\s+(?:exam|test|mean))?[\s?.!]*$|^\s*(?:ielts|toefl|pte|gre|gmat|duolingo)\s+kya\s+(?:hai|hota\s+hai)[\s?.!]*$/iu;
+/** Subject words that name no field of study in such a talk. */
+const TALK_PLAIN_WORDS = new Set("english hindi language exam exams entrance test tests college colleges university course courses degree career careers stream".split(" "));
+/** Every word a follow-up about the open talk may hold; any other word makes the message a question of its own, unless the decide call says it points back. */
+const TALK_FRAME = new Set((
+  "so then ok okay now total overall full all both two them they their country countries place places there to in on at or if be will would can could should have has must take give get apply student students " +
+  "me my we better best good one choose pick prefer want like medium taught english much more less cheaper cheap cheapest expensive costly affordable budget money after before time part full-time per year yearly month monthly about tell know please rules rule process whats studying study abroad " +
+  "wahan wahaan waha vahan udhar us desh dena dene deni padega padegi padta padti karna karu karun karein kar kare leni lena hota hoti sakta sakti sakte milna milta milti mil wala wali dono donon poora pura kul sab kaise kyun konsa konsi kaunsa kaunsi behtar accha achha acha " +
+  "zyada jyada kam sasta sasti mehnga mehngi theek sahi rahega rahegi mujhe mere mera meri hum chahta chahti padhai padhne rehne paas ho na haan to toh phir fir ab aage baad saal zaroori zaruri jaruri bhi ya hun hoon " +
+  "वहाँ वहां वहा दोनों कुल पूरा मुझे मेरे मेरा मेरी हम देना देनी होता होती पड़ेगा पड़ेगी पड़ता बेहतर अच्छा ज़्यादा ज्यादा कम सस्ता महंगा ठीक सही रहेगा रहेगी पढ़ाई पढ़ने रहने बाद साल ज़रूरी जरूरी भी या तो फिर अब कैसे क्यों सा सी उस देश देशों मिल सकता सकती सकते हूँ").normalize("NFC").split(" "));
+const TALK_OUT_BEFORE_RE = /(?<!\bwhy\s)(?:\b(?:not|no|except|excluding|without|dropp?(?:ed|ing)?|forget|leave|skip|avoid|remove|instead\s+of|rather\s+than|apart\s+from|other\s+than|besides|rule\s+out|ruled\s+out|bina|(?:don['’]?t|do\s+not)\s+(?:want|like|prefer))\b)(?:\s+(?:to|go|going|for|about|in|the|study|studying|consider)){0,3}$/iu;
+const TALK_OUT_AFTER_RE = /^(?:(?:ko|mein|me|jaana|jana|ka|wala|को|में|जाना)\s+){0,2}(?:(?:nahi+n?|nhi|नहीं)(?!\s+(?:ho|mil|hai|है|हो|मिल))|mat\b|chh?od|hata|ke\s+(?:alawa|siva)|मत(?![\p{L}\p{M}])|छोड|हटा|के\s+(?:अलावा|सिवा))|^(?:is|seems|looks)\s+(?:not|too|out)\b[^?]*$/iu;
+/** The countries a text names to study in, and the ones it turns down ("not Canada", "Canada nahi"). A home country is neither. */
+function talkCountries(raw: string): { named: string[]; out: string[] } {
+  const text = withoutHomeCountry(raw.normalize("NFC")).replace(/\benglish\b|इंग्लिश|अंग्रेज\u093C?ी/giu, "language");
+  const words = text.split(/\s+/u).filter((w) => w !== "");
+  const out: string[] = [];
+  let ends = -1; // where the last country that was turned down stopped
+  for (let i = 0; i < words.length; i++) {
+    const n = [3, 2, 1].find((k) => i + k <= words.length && exactCountryName(words.slice(i, i + k).join(" ").replace(/^[^\p{L}]+|[^\p{L}\p{M}]+$/gu, "")) !== undefined);
+    if (n === undefined) continue;
+    const country = exactCountryName(words.slice(i, i + n).join(" ").replace(/^[^\p{L}]+|[^\p{L}\p{M}]+$/gu, ""))!;
+    const after = /[,.;!?।]$/u.test(words[i + n - 1]!) ? "" : words.slice(i + n, i + n + 6).join(" ");
+    if (TALK_OUT_BEFORE_RE.test(words.slice(Math.max(0, i - 6), i).join(" ")) || TALK_OUT_AFTER_RE.test(after) || (ends === i - 1 && ends > 0 && /^(?:or|and|nor|ya|aur|या|और)$/iu.test(words[i - 1]!))) {
+      out.push(country);
+      ends = i + n;
+    }
+    i += n - 1;
+  }
+  const personal = identityCue(raw);
+  const named = [...new Set([...countriesInOrder(text), ...shortPlaces(text)])].filter((c) => !out.includes(c) && (c !== "india" || INDIA_NAMED_RE.test(text)) && !(personal && /^(?:georgia|jordan|india|chad|turkey|israel)$/u.test(c)));
+  return { named, out };
+}
+/** The level and field words of a text, from the closed subject list. */
+const talkWords = (text: string): string[] => pathlynksSubjectWords(text).filter((w) => !FOLLOW_UP_TOPIC.has(w) && !TALK_PLAIN_WORDS.has(w));
+function talkBudget(text: string): string | undefined {
+  if (TALK_NOT_BUDGET_RE.test(text)) return undefined;
+  const said = [...latinDigits(text).matchAll(TALK_BUDGET_RE)].at(-1);
+  return said === undefined ? undefined : `${said[1]!.replace(/\s+/gu, " ")} ${/^(?:c|क)/iu.test(said[2]!) ? "crore" : "lakh"}`;
+}
+/** A message that can be read with the talk: it names no university or record of its own, says nothing about the site and shows no distress. */
+function talkOpenTo(text: string): boolean {
+  const t = text.normalize("NFC");
+  const own = t.replace(/(?<![\p{L}\p{M}])(?:my|mer[aei]|मेर[ाीे])\s+(?:budget|paas|liye|बजट|पास|लिए)(?![\p{L}\p{M}])/giu, " ");
+  return t.length <= 200 && !distressAsk(t) && universityCountries(t).length === 0 && !namesUniversity(t) && !SITE_NAMED_RE.test(t)
+    && publicSmallTalkReply(t) === undefined && !TALK_DEFINITION_RE.test(t) && (isNextStepAsk(t, true) || (!OWN_POSSESSIVE_RE.test(own) && !isSavedDataAsk(t) && !guestOwnDataAsk(t)));
+}
+/** By its words alone: what next, a cost, an exam, a visa, a scholarship, "there", English-taught, a budget or "which is better", and nothing else. The model may know more. */
+function talkAsk(text: string, known: readonly string[] = []): boolean {
+  const t = text.normalize("NFC");
+  if (!talkOpenTo(t) || countriesInLocalized(t).length > 0 || shortPlaces(t).length > 0) return false;
+  if (isNextStepAsk(t, true)) return true;
+  if (!STUDY_FACT_RE.test(t) && !PLACE_REF_RE.test(t) && !ENGLISH_TAUGHT_RE.test(t) && talkBudget(t) === undefined && !/\b(?:better|behtar)\b|बेहतर/iu.test(t)) return false;
+  const words = latinDigits(t).toLowerCase().normalize("NFC").replace(new RegExp(TALK_BUDGET_RE.source, "giu"), " ").match(/[\p{L}\p{M}]+/gu) ?? [];
+  return words.length <= 16 && words.every((w) => TALK_FRAME.has(w) || TOPIC_FRAME.has(w) || known.includes(w) || STUDY_FACT_RE.test(w) || LEVEL_ONLY_WORDS.has(w));
+}
+/** The student changes the subject and keeps the countries: "what about nursing?". */
+const TALK_FIELD_CHANGE_RE = /^\s*(?:(?:ok(?:ay)?|no|actually)[\s,]+)?(?:(?:and|or)\s+)?(?:what\s+about|how\s+about|and|aur|i\s+(?:want|like|prefer)|mujhe|मुझे|और)(?![\p{L}\p{M}])/iu;
+/** A short word on the talk itself, or the student saying something about themself. */
+const TALK_GOES_ON_RE = /^\s*(?:why|really|how\s+so|are\s+you\s+sure|tell\s+me\s+more|go\s+on|explain|kyun?|kyon|aur\s+bata\w*|क्यों|और\s+बता\S*)(?![\p{L}\p{M}])[^?]{0,20}[?.!]*$|^\s*(?:i|i['’]m|my|main|mai|mera|meri|mere|mujhe|hum|मैं|मेरा|मेरी|मेरे|मुझे)(?![\p{L}\p{M}])[^?]*$/iu;
+/** The one of the two countries a sentence of the counsellor leans to. A sentence with a condition, or one that weighs both, is no leaning. */
+const TALK_LEAN_RE = /\blean\w*|\b(?:better|best|stronger|natural|good)\s+(?:fit|choice|match|option|value|start)\b|\b(?:suits?|fits?)\s+(?:you|your)\b|\bmakes?\s+more\s+sense\b|\b(?:start|begin)\s+with\b|\b(?:look\s+at|explore|check)\b[^.]*\bfirst\b|\b(?:zyada\s+(?:sahi|theek|accha)|behtar|jhukav)\b|झुकाव|बेहतर|ज\u093C?्यादा\s+(?:सही|ठीक|अच्छा)/iu;
+function talkLean(reply: string, countries: readonly string[]): string | undefined {
+  if (countries.length !== 2) return undefined;
+  for (const sentence of reply.normalize("NFC").split(/(?<=[.!?।])\s+|\n+/u)) {
+    if (/\?\s*$/u.test(sentence) || /\b(?:if|agar)\b|अगर|यदि/iu.test(sentence)) continue;
+    for (const part of sentence.split(/[,;:]|\s+(?:but|while|whereas|although|though|lekin|par|magar|jabki|लेकिन|पर|जबकि)\s+/iu)) {
+      const said = part.replace(/\b(?:than|over|instead\s+of|rather\s+than|compared\s+(?:to|with))\b.*$/iu, " ").replace(/\S+\s+(?:se|से|ki\s+tulna|की\s+तुलना)\s+(?=(?:zyada|behtar|ज|बेहतर|mein|में))/giu, " ");
+      if (!TALK_LEAN_RE.test(said) || TALK_NO_RE.test(said)) continue;
+      const one = [...new Set([...countriesInLocalized(said), ...shortPlaces(said)])].filter((c) => countries.includes(c));
+      if (one.length === 1) return one[0];
+    }
+  }
+  return undefined;
+}
+/** The talk after one more message of the student: a new country or pair wins, a turned-down one goes, a new subject of its own ends it. `raw` = a guest's words before the mask,
+ *  read only for the countries this talk already holds: "I like Ireland more" is masked as "I like [CITY] more". */
+function talkAfter(talk: StudyTalk | undefined, q: string, raw = q): StudyTalk | undefined {
+  const text = q.normalize("NFC");
+  const shown = talkCountries(text), hidden = raw === q || !talk ? shown : talkCountries(raw);
+  const known = (list: "named" | "out"): string[] => [...new Set([...shown[list], ...hidden[list].filter((c) => talk?.countries.includes(c))])];
+  const named = known("named"), out = known("out");
+  const own = talkWords(text);
+  let countries: readonly string[];
+  if (named.length > 2) return undefined;
+  if (named.length === 2) {
+    if (!talk && own.length === 0 && !STUDY_FACT_RE.test(text) && !TALK_CHOICE_RE.test(text)) return undefined;
+    countries = named;
+  } else if (!talk) return undefined;
+  else if (named.length === 1) {
+    if (!talk.countries.includes(named[0]!) && own.length === 0 && !STUDY_FACT_RE.test(text) && !COLLEGE_WISH_RE.test(text) && text.trim().split(/\s+/u).length > 6) return undefined;
+    countries = named;
+  } else if (out.length > 0) countries = talk.countries.filter((c) => !out.includes(c));
+  else {
+    if (namesUniversity(text) || universityCountries(text).length > 0) return undefined;
+    const fresh = own.filter((w) => !talk.words.includes(w) && !LEVEL_ONLY_WORDS.has(w));
+    const short = text.trim().split(/\s+/u).length <= 8;
+    if (fresh.length > 0 ? !(short && (TALK_FIELD_CHANGE_RE.test(text) || PLACE_REF_RE.test(text))) : !(talkAsk(text, talk.words) || PLACE_REF_RE.test(text) || TALK_GOES_ON_RE.test(text))) return undefined;
+    countries = talk.countries;
+  }
+  if (countries.length === 0) return undefined;
+  const level = own.filter((w) => LEVEL_ONLY_WORDS.has(w)), field = own.filter((w) => !LEVEL_ONLY_WORDS.has(w));
+  const before = talk?.words ?? [];
+  const exams = [...new Set([...(talk?.exams ?? []), ...(text.match(TALK_EXAM_RE) ?? []).map((w) => w.toUpperCase())])].slice(-2);
+  const budget = talkBudget(text) ?? talk?.budget;
+  return {
+    countries, exams,
+    words: [...(level.length > 0 ? level : before.filter((w) => LEVEL_ONLY_WORDS.has(w))), ...(field.length > 0 ? field : before.filter((w) => !LEVEL_ONLY_WORDS.has(w)))].slice(0, FOLLOW_UP_TOPIC_MAX),
+    ...(budget === undefined ? {} : { budget }),
+    ...(talk?.english || (ENGLISH_TAUGHT_RE.test(text) && !TALK_NO_RE.test(text)) ? { english: true as const } : {}),
+    ...(talk?.lean !== undefined && countries.length === 2 && countries.includes(talk.lean) ? { lean: talk.lean } : {}),
+  };
+}
+const PLACEHOLDER_RE = /\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/u;
+/** Two countries side by side as a choice. */
+const TALK_CHOICE_RE = /(?<![\p{L}\p{M}])(?:or|vs\.?|versus|between|compare\w*|comparison|better|choose|confus\w*|ya|behtar|या|बनाम|तुलना|बेहतर)(?![\p{L}\p{M}])/iu;
+type TalkTurn = GuestContextTurn & { readonly raw?: string };
+function studyTalk(turns: readonly TalkTurn[]): StudyTalk | undefined {
+  let talk: StudyTalk | undefined;
+  for (const [i, { q, a, raw }] of turns.entries()) {
+    if (q === "") continue; // the automatic turn after a page opened: the student said nothing
+    if (sourceTurnUnsafe(q) || /14416|Tele-MANAS/iu.test(a) || SITE_NAMED_RE.test(q) || (!isNextStepAsk(q, true) && (isSavedDataAsk(q) || guestOwnDataAsk(q)))) { talk = undefined; continue; }
+    if (publicSmallTalkReply(q) !== undefined) continue;
+    // The turn that opened the talk fell out of the window: a follow-up at its start still has both countries in its reply.
+    const lost = i === 0 && turns.length >= GUEST_CONTEXT_MAX_TURNS && talkAsk(q) ? talkCountries(a).named : [];
+    talk = talkAfter(lost.length === 2 ? { countries: lost, words: [], exams: [] } : talk, q, raw);
+    const lean = talk && talkLean(a, talk.countries);
+    if (talk && lean !== undefined) talk = { ...talk, lean };
+  }
+  return talk;
+}
+/** Did a turn before the last one open a choice between two countries, and the last one did not? Then a bare "what next?" needs them all. */
+const talkOpenedEarlier = (turns: readonly GuestContextTurn[]): boolean =>
+  turns.length > 1 && talkCountries(turns.at(-1)!.q).named.length < 2 && turns.slice(0, -1).some((t) => talkCountries(t.q).named.length === 2);
+/**
+ * The question with the open talk beside it: "what should I do next? (about the earlier question: comparing Canada and Ireland for masters data science,
+ * budget 30 lakh, English-taught, leaning towards Ireland)". "There" means both, or the one the student settled on; "I like Ireland more" settles on it.
+ * `older` is what the older follow-up rules made of the question; `pointsBack` = the decide call read it as a follow-up; `raw` = a guest's words before
+ * the mask. Undefined = the older rules stand.
+ */
+export function carryStudyTalk(text: string, turns: readonly TalkTurn[], older = text, pointsBack = false, raw = text): string | undefined {
+  if (turns.length === 0 || carriesEarlierQuestion(text) || !talkOpenTo(text)) return undefined;
+  const open = studyTalk(turns);
+  if (!open || talkWords(text).some((w) => !open.words.includes(w) && !LEVEL_ONLY_WORDS.has(w))) return undefined;
+  const { named, out } = talkCountries(raw);
+  const places = [...named, ...out];
+  // A message that names a country goes with the talk only when it settles on one of the two.
+  const settled = places.length === 0 ? undefined : talkAfter(open, text, raw);
+  if (places.length === 0 ? countriesInLocalized(text).length > 0 || PLACEHOLDER_RE.test(text) || !(pointsBack || talkAsk(text, open.words))
+    : older !== text || settled?.countries.length !== 1 || !places.every((c) => open.countries.includes(c)) || !(pointsBack || TALK_GOES_ON_RE.test(text) || out.length > 0)) return undefined;
+  const talk = settled ?? open;
+  if (older !== text && talk.countries.length === 2) {
+    const added = countriesInLocalized(older.slice(text.trimEnd().length));
+    const both = talk.countries.every((c) => added.includes(c));
+    if (both ? talk.lean === undefined : ["list", "pair"].includes(namedFollowUpKind(text) ?? "")) return undefined;
+  }
+  const [first, second] = talk.countries.map(titleCase);
+  const words = talk.words.join(" ");
+  const about = [...(second === undefined ? [words, `studying in ${first}`] : [`comparing ${first} and ${second}${words === "" ? "" : ` for ${words}`}`]),
+    talk.budget === undefined ? "" : `budget ${talk.budget}`, talk.english ? "English-taught" : "", talk.exams.join(" "), talk.lean === undefined ? "" : `leaning towards ${titleCase(talk.lean)}`];
+  return `${text.trimEnd()} ${SIGNED_IN_CARRY}${about.filter((x) => x !== "").join(", ")})`;
 }
 export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestContextTurn[], redact?: (s: string) => string): string {
   // r39 (safety): an ask that shows crisis, stress or distress goes out as typed; no earlier question, list or topic is attached to it.
@@ -5494,7 +5713,7 @@ function questionsInARow(seen: readonly SeenTurn[]): number {
 /** Is a fixed line (in any of its languages) already in the replies the chat can see? */
 const lineShown = (table: Readonly<Record<"en" | "hi" | "hi-Latn", string>>, seen: readonly SeenTurn[]): boolean => seen.some((x) => Object.values(table).some((line) => x.a.includes(line)));
 /** The earlier turns of a signed-in thread as question and reply pairs. */
-function memoryTurns(input: StudentTurnInput): SeenTurn[] {
+function memoryTurns(input: StudentTurnInput, last = 3): SeenTurn[] {
   const out: SeenTurn[] = [];
   for (const m of input.mode === "authenticated" ? input.memory?.messages ?? [] : []) {
     const open = out.at(-1);
@@ -5502,7 +5721,7 @@ function memoryTurns(input: StudentTurnInput): SeenTurn[] {
     else if (open && open.a === "") open.a = m.text;
     else out.push({ q: "", a: m.text });
   }
-  return out.slice(-3);
+  return out.slice(-last);
 }
 /** Does the closed list know every word of this search text: levels, fields, countries, foreign study cities, budgets, years and joining words? */
 function onlyKnownSearchWords(text: string): boolean {
@@ -5769,6 +5988,32 @@ const NOTHING_IN_LIFE_RE = /(?<![\p{L}\p{M}])(?:nothing\s+left|i\s+have\s+nothin
 const asksWhyNothing = ({ page, text }: StudentTurnInput): boolean => {
   const said = text.normalize("NFKC");
   return page !== undefined && page.state !== "ready" && text.length <= 120 && NOTHING_SHOWN_RE.test(said) && !LOW_WORDS_RE.test(text) && !NOTHING_IN_LIFE_RE.test(said);
+};
+/** Words that point at the open page itself, whatever it holds. */
+const THIS_PAGE_RE = /(?<![\p{L}\p{M}])(?:(?:this|the|current|open)\s+(?:page|screen|list)|on\s+(?:my\s+|the\s+)?screen|(?:is|yeh?|iss)\s+(?:page|screen|list)|(?:इस|यह|ये)\s+(?:पेज|स्क्रीन|लिस्ट))(?![\p{L}\p{M}])/iu;
+/** 23 Dec (carry): can this question be about the results of the open page? The home page, an article or the journey page hold none to choose between, and "Canada or Ireland?",
+ *  "I want English medium" or a cost and visa question is no question about the cards. A results page that cannot be read still gets its honest line. */
+function aboutOpenPage(page: PageState, t: MoveTurn, choosing: boolean): boolean {
+  if (asksWhyNothing(t.input)) return true;
+  const said = `${t.typed} ${t.input.text}`.normalize("NFC");
+  if (THIS_PAGE_RE.test(said)) return true;
+  if (page.at === "other") return false;
+  const names = namedOnPage(said, [...new Set([...(page.rows ?? []), ...(page.compare ?? [])].map((r) => r.name))]);
+  const offPage = names.length < 2 && twoOptions(t.input.text) !== undefined; // two options named, and the cards do not hold them both
+  if (names.length > 0 && !(choosing && names.length < 2 && (page.at === "shortlist" || offPage))) return true;
+  if (choosing && page.at === "shortlist") return false;
+  const places = new Set([...countriesInLocalized(t.input.text), ...shortPlaces(t.input.text)]).size;
+  const points = PAGE_POINT_RE.test(said);
+  const fact = STUDY_FACT_RE.test(said) && !PAGE_FACT_RE.test(said);
+  if (places > 1 || (!points && (fact || offPage || ENGLISH_TAUGHT_RE.test(said) || talkBudget(t.input.text) !== undefined && !namesProgramme(t.input.text)))) return false;
+  return !choosing || (places === 0 && (points || !studyTalk(t.seen)));
+}
+/** 23 Dec (carry): a question for a cost, an exam, a visa or a scholarship that names no college, course or wish to see one is answered; it is never the words of a search. */
+const SEARCH_THING_RE = /(?<![\p{L}\p{M}])(?:col+eges?|universit\w*|institut\w*|courses?|program(?:me)?s?|degrees?|show|find|search|list|open|dikha\w*|khol\w*|dhoondh?\w*|कॉलेज\S*|यूनिवर्सिटी\S*|विश्वविद्यालय\S*|कोर्स\S*|दिखा\S*|खोल\S*|सर्च)(?![\p{L}\p{M}])/iu;
+const FACT_QUESTION_RE = /^\s*(?:(?:and|aur|so|ok|also|और)[\s,]+)?(?:how\s+much|how\s+many|what\s+(?:is|are|will|would|about)|which\s+(?:exam|test|visa)|do\s+i\s+need|is\s+(?:the\s+)?(?:ielts|toefl|visa))(?![\p{L}])|(?<![\p{L}\p{M}])(?:kitn[aei]|कितन[ाीे])(?![\p{L}\p{M}])/iu;
+const asksAFact = (text: string, searchWords = false): boolean => {
+  const said = text.normalize("NFC");
+  return STUDY_FACT_RE.test(said) && !SEARCH_THING_RE.test(said) && (searchWords || !namesProgramme(said) || FACT_QUESTION_RE.test(said));
 };
 const NO_DECISION: DecideOutput = { intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [] };
 /** The decided move of this turn. A failed call decides nothing, except that a question which points at the open results is read as one about the page. */
@@ -6063,7 +6308,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * on it in the crisis node): a saved-data ask is dropped, then the judge, alone; only a "general" verdict survives, as its masked text with the
    * floor spans masked again. Each a is masked. No judge, a timeout, an error or any other verdict = the turn is dropped. Never throws.
    */
-  type CheckedTurn = GuestContextTurn & { adjacentGeneral: boolean };
+  type CheckedTurn = GuestContextTurn & { adjacentGeneral: boolean; back: number }; // back: 1 = the turn just before this one
   // 22 Dec (side by side): with `outcomeReplies` the reply to an automatic outcome turn is kept (masked, q ""); its fixed text needs no judge.
   const guestContext = async (turns: readonly GuestContextTurn[] | undefined, current: string, strictSingle = false, outcomeReplies = false): Promise<CheckedTurn[]> => {
     if (!turns || turns.length === 0 || !deps.guestPrivacyJudge || guestJudgePrompt === undefined) return [];
@@ -6071,9 +6316,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // Slice before filtering. A rejected last turn must never uncover an older topic.
     const score = BARE_SCORE_TARGET.test(current.normalize("NFKC").trim().replace(/\s+/gu, " "));
     const step = strictSingle || score || isNextStepAsk(current, true);
+    // 23 Dec (carry): a bare "what next?" reads one turn, and the turns before it only when they opened a choice between two countries.
+    const near = step && (strictSingle || score || !talkOpenedEarlier(turns.slice(-GUEST_CONTEXT_MAX_TURNS)));
     const kept = await Promise.all(
-      turns.slice(step ? -1 : -GUEST_CONTEXT_MAX_TURNS).map(async (turn, i, window): Promise<CheckedTurn | undefined> => {
-        if (turn.q === OUTCOME_TURN_TEXT) return outcomeReplies && turn.a.trim() !== "" ? { q: "", a: maskGuestIdentifiers(turn.a).masked, adjacentGeneral: false } : undefined;
+      turns.slice(near ? -1 : -GUEST_CONTEXT_MAX_TURNS).map(async (turn, i, window): Promise<CheckedTurn | undefined> => {
+        const back = window.length - i;
+        if (turn.q === OUTCOME_TURN_TEXT) return outcomeReplies && turn.a.trim() !== "" ? { q: "", a: maskGuestIdentifiers(turn.a).masked, adjacentGeneral: false, back } : undefined;
         if (crisisGuard(turn.q).level !== "none" || isSavedDataAsk(turn.q)) return undefined;
         if (step && (!turn.a.trim() || distressAsk(turn.q) || isNextStepAsk(turn.q, true) || SITE_NAMED_RE.test(turn.q) || siteHelpCue(turn.q))) return undefined;
         const floor = maskGuestIdentifiers(turn.q);
@@ -6095,7 +6343,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           verdict.masked === turn.q && !floor.spans.length && !!turn.a.trim() && !distressAsk(turn.q);
         // B4 (19 Dec, T-13/T-15): the floor turned "masters in Germany" into "masters in [CITY]" here (the current question already goes through
         // keepJudgedCountries), so the carry had no country. The same restore now applies to an earlier question.
-        return { q: keepJudgedCountries(turn.q, verdict.masked, finalGuestMask(verdict.masked, floor.spans, floor.masked)), a: maskGuestIdentifiers(turn.a).masked, adjacentGeneral };
+        return { q: keepJudgedCountries(turn.q, verdict.masked, finalGuestMask(verdict.masked, floor.spans, floor.masked)), a: maskGuestIdentifiers(turn.a).masked, adjacentGeneral, back };
       }),
     );
     return kept.filter((turn): turn is CheckedTurn => turn !== undefined);
@@ -6567,13 +6815,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const guestDecides = understand?.mode === "decide" && input.mode === "anonymous" && !distressAsk(input.text);
       const decideContext = guestDecides && judgedGuest && s.input.mode === "anonymous" && s.input.context?.length
         ? guestContext(s.input.context, input.text, false, true).catch(() => []) : undefined;
-      const earlyContext = !judgedGuest || !needsGuestContext(input.text, input.context) ? undefined
-        : decideContext ? decideContext.then((turns) => turns.filter((x) => x.q !== "")) : guestContext(input.context, input.text).catch(() => []);
+      // 23 Dec (carry): the older follow-up rules read the turns they read before (one for "what next?", two otherwise); only the talk about two countries reads three.
+      const guestTurns = input.mode === "anonymous" ? input.context ?? [] : [];
+      const olderNeeds = needsGuestContext(input.text, guestTurns);
+      const talkNeeds = carryStudyTalk(input.text, guestTurns) !== undefined; // read on the raw words only to open the checked context
+      const forOlderRules = (turns: CheckedTurn[]): CheckedTurn[] => olderNeeds ? turns.filter((x) => x.q !== "" && x.back <= (isNextStepAsk(input.text, true) ? 1 : 2)) : [];
+      const earlyTurns = !judgedGuest || !(olderNeeds || talkNeeds) ? undefined : decideContext ?? guestContext(guestTurns, input.text).catch(() => []);
       const detected = await timedStage("lang", () => detectLanguage(input.text));
       knownLang = { detected: detected.lang, reply: resolveReplyLang(detected, replyLangs, input.text) };
       // `decided` is set once the decide call gave a valid answer, whatever its move: from then on no word list may open or run a search in this turn.
       const langState: { detectedLang: string; replyLang: ReplyLang; screen?: Promise<SafetyScreenVerdict>; decided?: true; keepToo?: true } =
         { detectedLang: detected.lang, replyLang: resolveReplyLang(detected, replyLangs, input.text), ...(screen ? { screen } : {}) };
+      let pointsBack = false; // 23 Dec: the decide call read this message as a follow-up
       let asked: StudentTurnInput = input; // 22 Dec: the same input, marked when a signed-in student asks for advice for themself
       if (input.mode === "anonymous") {
         // route-fix-1: a recipe with auth "public" (AI University Finder) answers an anonymous visitor with its relative link and steps, from the stored catalogue.
@@ -6676,8 +6929,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // above. Every later KB search, rewrite, kb-answer, guidance, Career Library and web call gets the masked text (the input is replaced).
           // Unit 3 (a): each context q is judged ALONE (never with the current question), in parallel with it; only a "general" q survives.
           // A turn whose fixed-exit check matched but which was not answered by a fixed exit starts its judges here, as before this change.
-          const clearedContext: Promise<CheckedTurn[]> = earlyContext ??
-            (needsGuestContext(input.text, input.context) ? guestContext(input.context, input.text) : Promise.resolve([]));
+          const checkedTurns: Promise<CheckedTurn[]> = earlyTurns ?? (olderNeeds || talkNeeds ? guestContext(guestTurns, input.text) : Promise.resolve([]));
+          const clearedContext: Promise<CheckedTurn[]> = checkedTurns.then(forOlderRules);
+          clearedContext.catch(() => undefined); // read below, or not at all when a move answers first
           const lateStart = Date.now();
           const judgedWithReason = earlyJudge
             ? await earlyJudge
@@ -6721,6 +6975,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const out = decisionOf(ran, said, input);
             if (!out || (only && out.move !== only)) return undefined;
             langState.decided = true;
+            pointsBack = out.refersTo !== "none";
             if (out.move === "answer") return undefined;
             // Nothing made here is released, and no further model is asked, before the safety screen has answered.
             const held = screen ?? (screenCfg?.anonymous === "no_source" ? noSourceScreen(ownMasked) : undefined);
@@ -6852,7 +7107,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const topics = nextMarket && cleared.some(turn => /\bdata analysts?\b/i.test(turn.q))
               ? general && recent?.adjacentGeneral && recent.q === latest?.q ? [recent] : []
               : cleared;
-            let masked = (rawStep === maskedStep ? resolveGuestFollowUp(ownMasked, topics, redactItem) : ownMasked).slice(0, MAX_STUDENT_TEXT);
+            const resolved = rawStep === maskedStep ? resolveGuestFollowUp(ownMasked, topics, redactItem) : ownMasked;
+            // 23 Dec (carry): the talk about two countries, over the unbroken run of checked turns that ends at the newest one.
+            const checked = rawStep === maskedStep ? [...await (pointsBack ? decideContext ?? checkedTurns : checkedTurns)].reverse() : [];
+            const run = checked.filter((x, i) => x.back === i + 1).reverse().map((x) => ({ ...x, raw: x.q === "" ? "" : guestTurns.at(-x.back)?.q ?? x.q }));
+            let masked = (carryStudyTalk(ownMasked, run, resolved, pointsBack, input.text) ?? resolved).slice(0, MAX_STUDENT_TEXT);
             let analystMarket: "Germany" | "India" | undefined;
             if (general && (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") &&
                 replyLangIs(langState.replyLang, "en")) {
@@ -7093,6 +7352,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const out = decisionOf(ran, input.text, input);
         if (out) {
           langState.decided = true;
+          pointsBack = out.refersTo !== "none" && out.readers.length === 0;
           // 22 Dec (freeze list row 1): what the chat remembers is listed, a detail to keep goes to the save question, and advice starts from the facts.
           const acts = ABOUT_ACTING_MOVES.has(out.move);
           if (out.about === "recall" && !acts && out.readers.every((r) => r === "profile_view")) {
@@ -7131,9 +7391,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const liveShortlist = input.auth.tenantId === "vidysea-dev" ? input.memory.facts.filter((f) => f.source === "vidysea" && f.key === "shortlist") : [];
         const carried = resolveSignedInFollowUp(input.text, input.memory.messages, (s) => redactPersonalIdentifiers(s, deps.speakers, []),
           liveShortlist.length === 1 ? { shortlist: liveShortlist[0]!.value } : undefined).slice(0, MAX_STUDENT_TEXT);
+        // 23 Dec (carry): "what should I do next?" in the middle of a talk about two countries is about that talk, not a read of the student's progress.
+        const talked = carryStudyTalk(input.text, memoryTurns(input, 6), carried, pointsBack)?.slice(0, MAX_STUDENT_TEXT);
+        if (talked) return { ...langState, input: { ...asked, text: talked }, tool: "search_kb" as const, priorFlag: await readPriorFlag(input) };
         if (carried !== input.text) return { ...langState, input: { ...asked, text: carried }, tool: classifyIntent(input.text), priorFlag: await readPriorFlag(input) };
       }
-      return { ...langState, ...(asked === input ? {} : { input: asked }), tool: classifyIntent(input.text), priorFlag: await readPriorFlag(input) };
+      // 23 Dec (carry): once the chat decided the move, two countries to choose between get the sourced comparison, not a question back or a ranking.
+      const intent = classifyIntent(input.text);
+      const compares = langState.decided === true && (intent === "explore" || intent === "rank_options") && twoOptions(input.text)?.places !== undefined;
+      return { ...langState, ...(asked === input ? {} : { input: asked }), tool: compares ? "search_kb" as const : intent, priorFlag: await readPriorFlag(input) };
     }))
     .addNode(STUDENT_NODES.answer, async (s: State) => ({ result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", decided: s.decided === true, judged: s.guestMasked === true, hasStudyBudget: !!s.studyBudget, standaloneGeneral: s.standaloneGeneral === true, ...(s.analystMarket ? { analystMarket: s.analystMarket } : {}), ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) }))
     .addNode(STUDENT_NODES.coach, async (s: State) => ({ result: await coach(s.input, Boolean(s.priorFlag)) }))
@@ -7198,7 +7464,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           result.response.sources.length === 0 && !distressAsk(s.input.text)) {
         const prefix = s.typedText.trimEnd() + ' (follow-up to: "';
         const prior = s.input.text.startsWith(prefix) && s.input.text.endsWith('")')
-          ? s.input.text.slice(prefix.length, -2) : "";
+          ? s.input.text.slice(prefix.length, -2)
+          : s.input.text.startsWith(s.typedText.trimEnd()) && s.input.text.includes(", leaning towards ") ? carriedPair(s.input.text.slice(s.typedText.trimEnd().length))?.join(" or ").concat(" for study abroad") ?? "" : "";
         // The carry is capped upstream. Require two complete country names and a study goal.
         const pair = prior.length <= PREV_Q_CARRY_MAX && /^([\p{L}\p{M} .-]{2,40}?) (?:or|vs\.?|versus|ya|या) ([\p{L}\p{M} .-]{2,40}?) (?:for (?:a |an |my )?(?:master['’]?s|ms|msc|mba|bachelor['’]?s|bsc|phd|study abroad|higher studies|undergrad(?:uate)?|postgrad(?:uate)?)(?: in (?:computer science|cs|engineering|business|data science|management|finance|medicine|law|design|psychology))?|(?:masters?|ms|mba|मास्टर्स|एमबीए) (?:ke liye|के लिए))\??$/iu.exec(prior);
         if (pair) {
@@ -8322,7 +8589,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   /** Answer-quality batch (2 Dec): a judge-masked PathLynks guest question goes to the web as its redacted text (guestModelQuestion), as the
    * model-only path already sends it; only a turn with no judge verdict is rebuilt from topic tokens. */
   function firstWebQuestion(input: StudentTurnInput, judged: boolean): string {
-    return (judged && pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, WEB_QUESTION_MAX_CHARS) : webQuestion(input.text, pathlynksGuestTurn(input))) + guidanceHint(input.text) + officialSiteHint(input.text);
+    return (judged && pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, WEB_QUESTION_MAX_CHARS) : webQuestion(input.text, pathlynksGuestTurn(input))) + guidanceHint(input.text) + choiceHint(input.text) + officialSiteHint(input.text);
   }
   /** 14 Dec: for a named exam / body (closed map) the web call is asked to prefer the body's own site. Empty for any other ask. */
   function officialSiteHint(text: string): string {
@@ -8409,10 +8676,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const nextChips = opened ? [...chips, { label: showFirst, ask: showFirst }] : chips;
         return { result: movedReply(t.input, question, nextChips.length > 0 ? { nextChips } : {}) };
       }
+      // 23 Dec (carry): every page sends its state, the home page too. A question that is not about its results keeps the path to the ordinary answer.
       case "summarise_page":
-        return t.input.page ? { result: await pageReply(cleanPage(t.input.page, t.input), t) } : undefined;
-      case "help_conclude":
-        return t.input.page ? { result: await compareReply(cleanPage(t.input.page, t.input), t) } : undefined;
+      case "help_conclude": {
+        const page = t.input.page ? cleanPage(t.input.page, t.input) : undefined;
+        if (!page || !aboutOpenPage(page, t, d.move === "help_conclude")) return undefined;
+        return { result: d.move === "help_conclude" ? await compareReply(page, t) : await pageReply(page, t) };
+      }
       case "suggest_alternatives":
         return alternativesReply(d, t);
       case "next_step":
@@ -8488,6 +8758,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const guest = input.mode === "anonymous";
     const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
     const page = input.page ? cleanPage(input.page, input) : undefined;
+    if (page?.at !== "search" && page?.at !== "compare" && studyTalk(t.seen)) return undefined; // 23 Dec (carry): the talk about two countries goes on
     let id: string | undefined;
     let line = MOVE_WORDS[lang].tool;
     if (platformOfPartner(partner) === "vidysea") {
@@ -8614,6 +8885,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const { input, lang } = t;
     const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
     if (d.refersTo !== "none" && d.searchText === null) return undefined; // it points back, and nothing says at what
+    if (asksAFact(input.text) || (d.searchText !== null && !namesProgramme(input.text) && asksAFact(d.searchText, true))) return undefined; // 23 Dec (carry): answered, not searched
     const words = searchWordsOf(d, t);
     const countries = searchCountriesOf(d, t);
     const context = `${input.text} ${d.searchText ?? ""}`;
@@ -8787,11 +9059,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       deps.grounding && profileAskWithFacts(input) ? expertGuidance(input, priorFlag, replyLang, judged, startFirstWeb(input, replyLang, judged, true), true, typed) : undefined;
     if (left() < GENERAL_MIN_REMAINING_MS) return undefined;
     // Review (1 Dec): the model-only path gets the same fixed comparison hint (closed vocabulary), so T-2/T-3 hold when grounding is down.
-    let plain = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + shortlistHintFor(input), replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
+    let plain = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + choiceHint(input.text) + shortlistHintFor(input), replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
     if (plain?.kind === "declined") return (await webAfter()) ?? "declined";
     // B1-2 (H8, 5 Dec): a Hindi model answer in another script is asked again once with the Devanagari rule, when time allows.
     if (plain?.kind === "answer" && replyLang === "hi" && foreignScriptForHi(plain.text) && left() - TURN_BUDGET_MARGIN_MS >= GROUNDED_MIN_CALL_MS) {
-      const again = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + shortlistHintFor(input) + " " + HI_SCRIPT_RULE, replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
+      const again = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + choiceHint(input.text) + shortlistHintFor(input) + " " + HI_SCRIPT_RULE, replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
       if (again?.kind === "answer" && !foreignScriptForHi(again.text)) plain = again;
     }
     if (plain?.kind === "answer") {
@@ -9108,7 +9380,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     let publicQuestion=pathlynksGuestTurn(input) && !lang.judged ? pathlynksTopicQuery(guestText, { marks: true }) : searchText;
     if(input.mode==="authenticated"&&input.memory?.messages.length){
       const countries=[...new Set(input.memory.messages.flatMap(m=>countriesIn(m.text)))];
-      if(countries.length>0){
+      if(countries.length>0&&!carriedPair(input.text)){ // 23 Dec (carry): a talk about two countries is searched with both, never narrowed to one
         const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;
         try{
           const schema=z.object({topic:z.enum(["fees","admissions","scholarships","courses","careers","visa","student life","none"]),country:z.string().refine(c=>countries.includes(c))}).strict();

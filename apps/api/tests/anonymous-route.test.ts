@@ -1318,7 +1318,7 @@ test("unit 2 invite-off: {text, invite:false} is accepted and the reply carries 
   } finally { w.cleanup(); }
 });
 
-// 30 Nov unit 3: guest follow-up context. Optional {q, a}[] (at most 2, q <= 500, a <= 1000); larger is 400. Used only for the PathLynks and Vidysea guests.
+// 30 Nov unit 3: guest follow-up context. Optional {q, a}[] (at most 3 since 23 Dec, q <= 500, a <= 1000); larger is 400. Used only for the PathLynks and Vidysea guests.
 function lazyGuestJudge() {
   const calls: string[] = [];
   const provider = {
@@ -1352,7 +1352,7 @@ test("unit 3 context: a valid context is accepted; oversize or malformed context
     assert.equal((await w.handler(anonRequest({ text, context: [GERMANY] }, { ip: "198.51.100.21" }))).status, 200);
     assert.equal((await w.handler(anonRequest({ text, context: [] }, { ip: "198.51.100.21" }))).status, 200);
     const bad: unknown[] = [
-      [GERMANY, GERMANY, GERMANY],
+      [GERMANY, GERMANY, GERMANY, GERMANY],
       [{ q: "x".repeat(501), a: "" }],
       [{ q: "ok", a: "y".repeat(1001) }],
       [{ q: "", a: "" }],
@@ -1368,8 +1368,8 @@ test("unit 3 context: a valid context is accepted; oversize or malformed context
       assert.ok(!res.body.includes("xxxx") && !res.body.includes("Germany"), "no input is echoed");
     }
     // The edges are allowed.
-    assert.equal((await w.handler(anonRequest({ text, context: [{ q: "x".repeat(500), a: "y".repeat(1000) }, GERMANY] }, { ip: "198.51.100.23" }))).status, 200);
-    const crisis = await w.handler(anonRequest({ text: "I want to kill myself", context: [GERMANY, GERMANY, GERMANY] }, { ip: "198.51.100.24" }));
+    assert.equal((await w.handler(anonRequest({ text, context: [{ q: "x".repeat(500), a: "y".repeat(1000) }, GERMANY, GERMANY] }, { ip: "198.51.100.23" }))).status, 200);
+    const crisis = await w.handler(anonRequest({ text: "I want to kill myself", context: [GERMANY, GERMANY, GERMANY, GERMANY] }, { ip: "198.51.100.24" }));
     assert.equal(crisis.status, 200);
     assert.equal(JSON.parse(crisis.body).state, "escalated");
   } finally { w.cleanup(); }
