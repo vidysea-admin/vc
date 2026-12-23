@@ -165,7 +165,9 @@ import {
   StudentInputInvalidError,
   TELE_MANAS_LINE,
   TURN_STAGES,
+  countriesInLocalized,
   crisisGuard,
+  universityCountries,
   crisisMessageFor,
   detectLanguageOffline,
   keepAsk,
@@ -1339,7 +1341,15 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       // On a new sheet the student's words of this chat go before a detail confirmed earlier: "for a law course" beside a confirmed "computer science" starts a law sheet.
       const told = (l: DraftLine): boolean => ask.values.some((v) => v.key === l.key && v.how !== "remove") && !(DRAFT_LIST_KEYS as readonly string[]).includes(l.key);
       const base: DraftSheet = draft ?? { lines: (await draftStart(who)).filter((l) => calmLine(l) && !told(l)), documents: [] };
-      const put = (sheet: DraftSheet) => draftWith(sheet, ask, text, found !== undefined, renames);
+      // 23 Dec (S-31): a country kept from earlier ("Canada") does not stand beside a university of this message that is in Germany. One the student gave in the chat stays.
+      const put = (sheet: DraftSheet): ReturnType<typeof draftWith> => {
+        const w = draftWith(sheet, ask, text, found !== undefined, renames), of = (key: DraftKey): DraftLine | undefined => w.sheet.lines.find((l) => l.key === key);
+        const at = universityCountries(ask.values.filter((v) => v.key === "university" && v.how !== "remove").map((v) => v.value).join(", ")), was = of("country");
+        const held = countriesInLocalized(was?.value ?? "").map((c) => (/^(?:england|scotland|wales)$/u.test(c) ? "uk" : c)); // a place the list does not know ("US"), or several places, are left as they are
+        if (at.length !== 1 || was?.from !== "saved" || ask.values.some((v) => v.key === "country") || held.length !== 1 || held[0] === at[0]) return w;
+        const value = at[0]!.length <= 3 ? at[0]!.toUpperCase() : at[0]!.replace(/(?<!\p{L})\p{L}/gu, (c) => c.toUpperCase());
+        return draftWith(sheet, { ...ask, values: [...ask.values, { key: "country", value, how: "replace" }] }, text, found !== undefined, renames);
+      };
       // Which sheet this is, when that is not plain from what the student named.
       const about = (lines: readonly DraftLine[]): string[] => {
         const title = titleOf(lines), other = drafts.length === 1 ? titleOf(drafts[0]!.lines) : "";

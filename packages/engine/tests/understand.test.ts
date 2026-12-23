@@ -1665,3 +1665,25 @@ test("application draft: 'show my application' on Vidysea is the draft when the 
     assert.equal(result.selectedTool, "vidysea_applications", text);
   }
 });
+
+test("next step on PathLynks (S-WN): with nothing read, a short plan, its two pages and one question, without a model", async () => {
+  const facts = (over: { key: string; value: string }[]) => ({ memory: { messages: [], facts: over.map((f) => ({ ...f, source: "pathlynks" })), revision: "r1" } });
+  let decides = 0;
+  const go = (text: string, extra: Record<string, unknown> = {}, tenant = "pathlynks-preprod", over: Partial<DecideOutput> = {}) =>
+    signed(text, understandDeps((async () => { decides += 1; return decideOut({ move: "next_step", ...over }); }) as never, DECIDE_ENV), extra, tenant);
+  const plain = await go("What should I do next this month?");
+  const message = plain.response.message!;
+  assert.match(message, /can't see your progress[\s\S]*1\. Finish the assessments in Know Yourself[\s\S]*2\. Open two careers in the Career Library[\s\S]*3\. Come back/);
+  assert.equal(message.split("?").length - 1, 1, message);
+  assert.match(JSON.stringify(plain.cardUi ?? plain.response.ui), /know-yourself[\s\S]*career-library/);
+  assert.equal(decides, 0, "no model");
+  for (const text of ["this month what should I do next?", "is mahine ab mujhe kya karna hai?", "इस महीने मेरा अगला कदम क्या है"]) assert.match((await go(text)).response.message!, /\n3\. /, text);
+  const done = await go("What should I do next?", facts([{ key: "assessment_status", value: "3 assessments completed" }]));
+  assert.match(done.response.message!, /1\. Open My Matches/);
+  assert.match(JSON.stringify(done.cardUi ?? done.response.ui), /my-matches/);
+  assert.doesNotMatch(done.response.message!, /can't see your progress/);
+  // The student's own next step, a talk, stress, another site: none of them gets this plan.
+  for (const [text, extra, tenant] of [["What should I do next?", facts([{ key: "quest_next_step", value: "Join a science club" }]), undefined], ["What should I do next? I feel hopeless", {}, undefined],
+    ["What should I do next for a masters in Canada?", {}, undefined], ["what should I do next to become a doctor", {}, undefined], ["what should I do next after 12th", {}, undefined], ["What should I do next this month?", {}, "vidysea-dev"]] as const)
+    assert.doesNotMatch((await go(text, extra, tenant)).response.message ?? "", /Know Yourself\. Your career matches/, text);
+});

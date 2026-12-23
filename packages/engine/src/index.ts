@@ -35,6 +35,7 @@ export {
   LANG_DETECT_TIMEOUT_MS,
   QUERY_REWRITE_SKILL,
   QUERY_REWRITE_TIMEOUT_MS,
+  countriesInLocalized,
   crisisMessageFor,
   createModelLanguageDetector,
   detectLanguageOffline,

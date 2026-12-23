@@ -131,3 +131,18 @@ test("23 Dec review: a page answer is in the language of the ask, also when only
     }
   }
 });
+
+test("23 Dec (S-26): an upload ask that wants VC to check the papers gets the place and an honest line about files", async () => {
+  for (const q of ["Can I upload my transcript here so you can check my documents?", "can I upload my marksheet for you to review?", "I want to upload my transcript so that you can check it", "where can I upload my passport and can you check it?"]) {
+    assert.equal(isUploadAsk(q), true, q);
+    const r = await ask("vidysea-dev", q);
+    assert.match(r.message ?? "", /Document Vault/, q);
+    assert.match(r.message ?? "", /can't open or check a file in this chat/, q);
+    assert.ok(r.hostAction?.url.endsWith(DOCS_PATH), q);
+    assert.match((await ask("pathlynks-preprod", q)).message ?? "", /Document Vault[\s\S]*can't open or check a file in this chat/, q);
+    assert.match((await guest("pathlynks-preprod", q)).message ?? "", /can't open or check a file in this chat/, q);
+    assert.match((await guest("vidysea-dev", q)).message ?? "", /Document Vault[\s\S]*can't open or check a file in this chat/, q);
+  }
+  assert.doesNotMatch((await ask("vidysea-dev", "where can I upload my transcript?")).message ?? "", /can't open or check/);
+  for (const q of ["can you check my documents for Canada?", "Can I upload my transcript so you can tell me if I get into Oxford?"]) assert.equal(isUploadAsk(q), false, q);
+});

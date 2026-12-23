@@ -936,6 +936,21 @@ export const RESULTS_NEXT_STEP: Readonly<Record<"en" | "hi-Latn" | "hi", string>
   "hi-Latn": "Agar aapne abhi tak koi assessment poora nahi kiya hai, to wahin se shuru karein: career matches aur results usi se aate hain. Agar kiya hai, to apna result kholkar mujhe batayein ki usmein kya likha hai, main uska matlab samjha dunga.\nTab tak, aapko kaunse subjects ya activities sabse zyada pasand hain? Unse bhi careers dekh sakte hain.",
   hi: "अगर आपने अभी तक कोई असेसमेंट पूरा नहीं किया है, तो वहीं से शुरू करें: करियर मैच और नतीजे उसी से आते हैं। अगर किया है, तो अपना नतीजा खोलकर मुझे बताएँ कि उसमें क्या लिखा है, मैं उसका मतलब समझाऊँगा।\nतब तक, आपको कौन से विषय या गतिविधियाँ सबसे ज़्यादा पसंद हैं? उनसे भी करियर देख सकते हैं।",
 });
+/** 23 Dec (S-WN): "what should I do next this month?" with nothing read and nothing talked over yet. {first} = the step of a student with, or without, a finished assessment. Not human-vetted (Hindi, Hinglish). */
+export const MONTH_PLAN: Readonly<Record<"en" | "hi-Latn" | "hi", Readonly<Record<"plan" | "unseen" | "start" | "done" | "askStart" | "askDone", string>>>> = Object.freeze({
+  en: { unseen: "I can't see your progress from here right now, so this is a starting plan and not a reading of your results.",
+    plan: "Here is one way to use the next few weeks:\n1. {first}\n2. Open two careers in the Career Library. For each, note what a normal day is like and which subjects it needs.\n3. Come back and tell me which one you liked more and why. Then we can pick the step after that together.",
+    start: "Finish the assessments in Know Yourself. Your career matches come from them.", done: "Open My Matches and pick the two careers that feel most like you.",
+    askStart: "Have you finished any of the assessments already?", askDone: "Which of your matches feels most like you so far?" },
+  "hi-Latn": { unseen: "Mujhe abhi yahan se aapki progress nahi dikh rahi, isliye yeh ek shuruaati plan hai, aapke results ka matlab nahi.",
+    plan: "Agle kuch hafton ka ek tareeka yeh ho sakta hai:\n1. {first}\n2. Career Library mein do careers kholiye. Har ek ke liye likhiye ki aam din kaisa hota hai aur kaunse subjects chahiye.\n3. Phir mujhe bataiye ki kaunsa zyada pasand aaya aur kyun. Uske baad ka kadam hum saath mein chunenge.",
+    start: "Know Yourself mein assessments poore kijiye. Career matches unhi se aate hain.", done: "My Matches kholiye aur do careers chuniye jo aapko sabse zyada apne jaise lagein.",
+    askStart: "Kya aapne koi assessment pehle hi poora kar liya hai?", askDone: "Ab tak kaunsa match aapko sabse zyada apne jaisa lagta hai?" },
+  hi: { unseen: "मुझे अभी यहाँ से आपकी प्रगति नहीं दिख रही, इसलिए यह एक शुरुआती योजना है, आपके नतीजों का मतलब नहीं।",
+    plan: "अगले कुछ हफ़्तों का एक तरीका यह हो सकता है:\n1. {first}\n2. करियर लाइब्रेरी में दो करियर खोलिए। हर एक के लिए लिखिए कि आम दिन कैसा होता है और कौन से विषय चाहिए।\n3. फिर मुझे बताइए कि कौन सा ज़्यादा पसंद आया और क्यों। उसके बाद का कदम हम साथ में चुनेंगे।",
+    start: "\"खुद को जानें\" में असेसमेंट पूरे कीजिए। करियर मैच उन्हीं से आते हैं।", done: "\"मेरे लिए उपयुक्त करियर\" खोलिए और दो करियर चुनिए जो आपको सबसे ज़्यादा अपने जैसे लगें।",
+    askStart: "क्या आपने कोई असेसमेंट पहले ही पूरा कर लिया है?", askDone: "अब तक कौन सा मैच आपको सबसे ज़्यादा अपने जैसा लगता है?" },
+});
 export const RESULTS_NOT_SEEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
   en: "I can't see your assessment results from here right now.",
   "hi-Latn": "Mujhe abhi yahan se aapke assessment results nahi dikh rahe.",

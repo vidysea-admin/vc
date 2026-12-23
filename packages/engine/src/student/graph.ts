@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -76,7 +76,7 @@ import {
   CRISIS_MESSAGES,
   DEFAULT_REPLY_LANGS,
   GENERAL_GUIDANCE_PROMPT,
-  CHAT_MAX_SENTENCES, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint,
+  CHAT_MAX_SENTENCES, MONTH_PLAN, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint,
   chatLength,
   GENERAL_GUIDANCE_TIMEOUT_MS,
   GROUNDED_GUIDANCE_PROMPT,
@@ -5996,6 +5996,10 @@ export function exploreReply(question: string, options: { name: string; reason?:
 
 /** One earlier turn as the chat sees it. `q` is "" for the automatic outcome turn: its reply counts, its fixed text is no student's word. */
 type SeenTurn = { q: string; a: string };
+const SPAN = String.raw`(?:(?:in\s{1,3})?(?:this|the\s{1,3}next|the\s{1,3}coming)\s{1,3}(?:few\s{1,3})?(?:weeks?|months?)|(?:is|iss|isi)\s{1,3}(?:mahine|hafte)(?:\s{1,3}(?:mein|me))?|इस\s{1,3}(?:महीने|हफ़्ते|हफ्ते)(?:\s{1,3}में)?)`;
+const THIS_SPAN_RE = new RegExp(String.raw`^\s{0,3}${SPAN}[\s,]{1,3}|[\s,]{1,3}${SPAN}(?=[\s?!.।]{0,5}$)`, "iu");
+/** "What should I do next", with or without "this month", and nothing else in it. */
+const bareNextStep = (text: string): boolean => text.length <= 200 && isNextStepAsk(text.normalize("NFC").replace(THIS_SPAN_RE, ""), true);
 /** What `applyMove` works from. `input.text` is the text models may see (a guest's is masked); `typed` is what was typed, read only by the stress check. */
 interface MoveTurn { input: StudentTurnInput; typed: string; lang: ReplyLang; seen: readonly SeenTurn[] }
 /** The reply of an applied move. No `Moved` = the turn runs on the path it had before. */
@@ -7604,7 +7608,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             gateLog("no_judge", "answer");
             await count("answered");
             const shown = renderToolLocation(toOpen, askLang(langState.replyLang, input.text), false, platformOfPartner(input.publicPartner));
-            return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && toOpen.widgetMounted !== false ? { openPage: toOpen } : {}) } };
+            return { ...langState, result: { response: { ...emptyResponse(input, "ok", withFileNote(shown.message, input.text, askLang(langState.replyLang, input.text))), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && toOpen.widgetMounted !== false ? { openPage: toOpen } : {}) } };
           }
           // 23 Dec: "add … to my shortlist" from a guest: the sign-in line and the search, no model call.
           const guestAdd = floor.spans.every((x) => x.tag === "NAME") ? plainAdd(undefined, input.publicPartner, input.text) : undefined;
@@ -8079,7 +8083,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const vault = located.id === "documents" ? vaultSwitch(input, lang) : undefined;
           if (vault) return { ...langState, result: vault };
           const shown = renderToolLocation(located, lang, true, platformOfPartner(input.auth.tenantId));
-          return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
+          return { ...langState, result: { response: { ...emptyResponse(input, "ok", withFileNote(shown.message, input.text, lang)), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
         }
         if (plan?.kind === "read") {
           // 22 Dec (side by side): "add … to my PathLynks" is a save, not a read of the PathLynks profile. The model says which one it is.
@@ -8101,6 +8105,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // out-of-scope and carried-over asks keep their path, and an unverified session gets the normal answer (a search needs no student data).
         const typed = s.typedText ?? input.text;
         // 22 Dec (side by side): the decided move, after every fixed answer above. Its valid answer also ends the word-list searches below.
+        const turn: MoveTurn = { input, typed, lang: langState.replyLang, seen: seenTurns };
+        const month = bareNextStep(typed) ? monthPlan(turn) : undefined; // no model is needed for it
+        if (month) return { ...langState, ...month };
         const ran = await signedDecision;
         const read = decisionOf(ran, input.text, input);
         const sheet = draftOf(read);
@@ -8136,7 +8143,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
           if (out.about === "remember" || out.about === "remember_too") heldDetail();
           if (out.about === "remember_too" || (out.about === "remember" && acts)) langState.keepToo = true;
-          const moved = out.about === "remember" && !acts ? undefined : await applyMove(out, { input, typed, lang: langState.replyLang, seen: seenTurns });
+          const moved = out.about === "remember" && !acts ? undefined : await applyMove(out, turn);
           if (moved) {
             understand?.markApplied();
             return { ...langState, ...moved };
@@ -9602,6 +9609,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const message = written ?? `${words.shows}\n${names.map(line).join("\n")}`;
     return movedReply(input, countQuestionMarks(message) > 0 ? message : `${message}\n\n${words.matters}`);
   }
+  /** 23 Dec (S-WN): "what should I do next this month?" on PathLynks when no step of the student's own can be read and no choice is being talked over: a short plan and its two pages.
+   *  Undefined = the turn keeps the path it had. */
+  function monthPlan(t: MoveTurn): Moved | undefined {
+    const { input } = t;
+    if (input.mode === "anonymous" || platformOfPartner(input.auth.tenantId) !== "pathlynks" || deps.blockPortalJourney || stressSignal(t.typed) || distressAsk(t.typed)) return undefined;
+    if (countriesInLocalized(t.typed).length > 0 || saysStudy(t.typed) || input.memory?.facts.some((f) => f.source === "pathlynks" && f.key === "quest_next_step")) return undefined;
+    // Talk of anything but results that could not be read is what the next step goes on from.
+    if (t.seen.length > 0 && !t.seen.slice(-2).some((x) => Object.values(RESULTS_NEXT_STEP).some((l) => x.a.includes(l.slice(0, 50))))) return undefined;
+    const lang = askLang(t.lang, t.typed), words = MONTH_PLAN[lang], signed = signedAssessments(input.memory), done = (signed?.done ?? 0) > 0;
+    const pages = openableTools("pathlynks").filter((p) => p.id === "career_library" || p.id === (done ? "my_matches" : "page_assessments")).reverse();
+    const card = toolCardsUi(pages, lang, false);
+    return { result: movedReply(input, [...(signed ? [] : [words.unseen]), words.plan.replace("{first}", done ? words.done : words.start), done ? words.askDone : words.askStart].join("\n\n"),
+      { selectedTool: "navigate_steps", ...(card ? { cardUi: card } : {}) }) };
+  }
   /** "What now?": one sentence and one page of the closed catalog, on the site the student is on. After a search: compare, then the shortlist; after a shortlist: cost,
    *  scholarships or the visa. With nothing to go on from, the turn keeps the path it had (a signed-in student's own journey is read there). */
   async function nextStepReply(d: DecideOutput, t: MoveTurn): Promise<Moved | undefined> {
@@ -9769,7 +9790,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   /** Document Vault is Vidysea's: a signed-in PathLynks student gets the switch, with the line that says where papers go. The switch has no documents target of its own. */
   function vaultSwitch(input: StudentTurnInput, lang: ReplyLang): StudentTurnResult | undefined {
     if (input.mode === "anonymous" || deps.blockPortalJourney || platformOfPartner(input.auth.tenantId) !== "pathlynks") return undefined;
-    return movedReply(input, VAULT_ON_VIDYSEA[lang], { selectedTool: "navigate_steps", journeyAction: { ui: portalSwitch("vy_dashboard", lang).ui } });
+    return movedReply(input, withFileNote(VAULT_ON_VIDYSEA[lang], input.text, lang), { selectedTool: "navigate_steps", journeyAction: { ui: portalSwitch("vy_dashboard", lang).ui } });
   }
   /** The page the decide call named, as the word rules name it: its place, and the page itself opens for a signed-in student on their own site. */
   function pagePlace(d: DecideOutput, t: MoveTurn): Moved | undefined {

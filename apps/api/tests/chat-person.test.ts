@@ -1658,6 +1658,45 @@ test("draft turn: a change asked in chat is saved as a version and said with its
   } finally { w.cleanup(); }
 });
 
+test("draft turn (S-31): a country remembered from earlier does not stand beside a university that is in another one", async () => {
+  const uni = (value: string) => ({ key: "university", value }), rowOf = (d: { lines: { key: string; value: string; from: string }[] }) => d.lines.find((l) => l.key === "country");
+  for (const [text, values, want] of [
+    ["draft my application for MSc Informatics at TU Munich", [uni("TU Munich")], { key: "country", value: "Germany", from: "chat" }],
+    ["draft my application for University of Oxford", [uni("University of Oxford")], { key: "country", value: "UK", from: "chat" }],
+    ["draft my application for University of Toronto", [uni("University of Toronto")], { key: "country", value: "Canada", from: "saved" }],
+    ["draft my application for Lakeside College", [uni("Lakeside College")], { key: "country", value: "Canada", from: "saved" }],
+    ["TU Munich, and Canada is my country", [uni("TU Munich"), { key: "country", value: "Canada" }], { key: "country", value: "Canada", from: "chat" }],
+  ] as const) {
+    const { w, say, drafts, known } = await draftWorld();
+    try {
+      await known("target_country", "Canada");
+      const r = await say(text, { draftOp: "open", draftValues: [...values] });
+      assert.equal(r.status, 200, r.body);
+      assert.deepEqual(rowOf((await drafts())[0]!), want, text);
+      if (want.value !== "Canada") { assert.match(r.message, new RegExp(`Country: ${want.value}`)); assert.doesNotMatch(r.message, /Canada/); }
+    } finally { w.cleanup(); }
+  }
+  // Kept as saved: a short form the country list does not know, several places, and a part of the same country.
+  for (const [held, name] of [["US", "TU Munich"], ["Canada, USA", "TU Munich"], ["England", "University of Oxford"]] as const) {
+    const { w, say, drafts, known } = await draftWorld();
+    try {
+      await known("target_country", held);
+      await say(`draft my application for ${name}`, { draftOp: "open", draftValues: [uni(name)] });
+      assert.deepEqual(rowOf((await drafts())[0]!), { key: "country", value: held, from: "saved" }, held);
+    } finally { w.cleanup(); }
+  }
+  // A sheet that already holds the old country is put right when the student names the university.
+  const { w, say, drafts, known } = await draftWorld();
+  try {
+    await known("target_country", "Canada");
+    await say("add my drone project", { draftOp: "change", draftValues: [{ key: "projects", value: "drone project" }] });
+    await say("the university is Lakeside College", { draftOp: "change", draftValues: [uni("Lakeside College")] });
+    assert.equal(rowOf((await drafts())[0]!)?.value, "Canada", "a university no list knows changes nothing");
+    await say("the university is TU Munich", { draftOp: "change", draftValues: [uni("TU Munich")] });
+    assert.deepEqual(rowOf((await drafts())[0]!), { key: "country", value: "Germany", from: "chat" });
+  } finally { w.cleanup(); }
+});
+
 test("draft turn: 'show my application draft' opens the last one after a reload, on another day, in a fresh service", async () => {
   const { w, say, drafts, known, token, studentId } = await draftWorld();
   try {

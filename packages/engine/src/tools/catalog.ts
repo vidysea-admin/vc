@@ -1317,9 +1317,11 @@ const UP_PAPERS = String.raw`${UP_PAPER}(?:(?:\s*(?:,|&|/)\s*|\s+(?:and|or|aur|y
 const UP_VERB = String.raw`(?:upload|submit|add|attach)`;
 const UP_HL_TAIL = String.raw`(?:karu|karun|karoon|karein|kare|karo|hoga|hogi|honge|hota\s+hai|hoti\s+hai|hote\s+hain|kar(?:na|ni|ne)\s+(?:hai|hain|hoga|hogi)|kar\s+(?:sakta|sakti|sakte)\s+(?:hoon|hu|hun|hain))`;
 const UP_HI_PAPER = String.raw`(?:डॉक्यूमेंट्स|डॉक्यूमेंट|दस्तावेज़|दस्तावेज|मार्क\s?शीट्स|मार्क\s?शीट|ट्रांसक्रिप्ट्स|ट्रांसक्रिप्ट|पासपोर्ट|सर्टिफिकेट्स|सर्टिफिकेट|प्रमाण\s?पत्र|रिज़्यूमे|रिज्यूमे|एसओपी|एलओआर|SOP|LOR|CV)`;
+// "Can I upload my transcript here so you can check my documents?" (S-26): the same ask with what it is for. The chat reads no file, so the reply says that beside the place.
+const UP_WHY = String.raw`\s*,?\s+(?:so\s+(?:that\s+)?you\s+(?:can|could)|for\s+you\s+to|and\s+(?:can|could|will)\s+you)\s+(?:please\s+)?(?:check|review|see|read|verify|look\s+at|go\s+through)(?:\s+(?:it|them|(?:(?:my|the|these|all)\s+){0,2}${UP_PAPER}))?`;
 const UPLOAD_ASKS: readonly RegExp[] = [
-  new RegExp(String.raw`${NAV_LEAD}where\s+(?:(?:do|can|should|will|must|could)\s+i|to)\s+${UP_VERB}\s+(?:(?:my|the|all\s+my)\s+)?${UP_PAPERS}(?:\s+for\s+my\s+applications?)?(?:\s+here)?${NAV_PAGE}${NAV_TAIL}`, "iu"),
-  new RegExp(String.raw`${NAV_LEAD}(?:(?:can|could)\s+(?:i|you)\s+(?:please\s+)?|i\s+(?:want|need|have|would\s+like)\s+to\s+|i['’]d\s+like\s+to\s+|help\s+me\s+)?upload\s+(?:(?:my|the|all\s+my|an?|some)\s+)?${UP_PAPERS}(?:\s+(?:here|somewhere))?${NAV_PAGE}${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}where\s+(?:(?:do|can|should|will|must|could)\s+i|to)\s+${UP_VERB}\s+(?:(?:my|the|all\s+my)\s+)?${UP_PAPERS}(?:\s+for\s+my\s+applications?)?(?:\s+here)?${NAV_PAGE}(?:${UP_WHY})?${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:(?:can|could)\s+(?:i|you)\s+(?:please\s+)?|i\s+(?:want|need|have|would\s+like)\s+to\s+|i['’]d\s+like\s+to\s+|help\s+me\s+)?upload\s+(?:(?:my|the|all\s+my|an?|some)\s+)?${UP_PAPERS}(?:\s+(?:here|somewhere))?${NAV_PAGE}(?:${UP_WHY})?${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`${NAV_LEAD}(?:(?:main|mai|mujhe)\s+)?(?:(?:mera|meri|mere|apna|apni|apne)\s+)?${UP_PAPERS}\s+(?:ko\s+)?(?:(?:kahan|kaha|kahaan|kidhar)(?:\s+(?:par|pe))?\s+${UP_VERB}|${UP_VERB}\s+(?:kahan|kaha|kahaan|kidhar))\s+${UP_HL_TAIL}${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`${NAV_LEAD}(?:(?:main|mai|mujhe)\s+)?(?:(?:mera|meri|mere|apna|apni|apne)\s+)?${UP_PAPERS}\s+(?:ko\s+)?upload\s+kar(?:na|ni|ne)\s+(?:hai|hain|chahta\s+(?:hoon|hu|hun)|chahti\s+(?:hoon|hu|hun))${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`^\s*(?:(?:मैं|मुझे)\s+)?(?:(?:मेरा|मेरी|मेरे|अपना|अपनी|अपने)\s+)?${UP_HI_PAPER}(?:\s+(?:और|या)\s+${UP_HI_PAPER}){0,3}\s+(?:को\s+)?अपलोड\s+कर(?:ना|नी|ने)\s+(?:है|हैं|चाहता\s+(?:हूँ|हूं)|चाहती\s+(?:हूँ|हूं))[\s?.!।]*$`.normalize("NFC"), "iu"),
@@ -1329,6 +1331,17 @@ const UPLOAD_ASKS: readonly RegExp[] = [
 export function isUploadAsk(text: string): boolean {
   const t = (text ?? "").normalize("NFC");
   return t.length <= 300 && UPLOAD_ASKS.some((re) => re.test(t));
+}
+const UP_WHY_END = new RegExp(`${UP_WHY}${NAV_TAIL}`, "iu");
+// Not human-vetted (Hindi, Hinglish).
+const NO_FILES_HERE: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
+  en: "I can't open or check a file in this chat. If you type what it says, such as your marks or course names, I can talk it through with you.",
+  "hi-Latn": "Main is chat mein file khol ya check nahi kar sakta. Usmein jo likha hai, jaise marks ya course ke naam, woh yahan likh denge to hum uspar baat kar sakte hain.",
+  hi: "मैं इस चैट में फ़ाइल खोल या जाँच नहीं सकता। उसमें जो लिखा है, जैसे अंक या कोर्स के नाम, वह यहाँ लिख देंगे तो हम उस पर बात कर सकते हैं।",
+});
+/** The place papers go, and for an ask that VC checks them, that the chat reads no file. */
+export function withFileNote(message: string, text: string, lang: "en" | "hi-Latn" | "hi"): string {
+  return isUploadAsk(text) && UP_WHY_END.test(text.normalize("NFC")) ? `${message}\n\n${NO_FILES_HERE[lang]}` : message;
 }
 const OWN_WHERE: readonly { re: RegExp; vidysea?: string; pathlynks?: string }[] = [
   { re: new RegExp(String.raw`${NAV_LEAD}where\s+(?:are|(?:can|do)\s+i\s+${SEE})\s+my\s+(?:uploaded\s+)?documents?${NAV_PAGE}${NAV_TAIL}`, "iu"), vidysea: "documents" },
