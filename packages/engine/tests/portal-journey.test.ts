@@ -182,8 +182,8 @@ const guestJudge = { provider: { kind: "mock" as const, model: "judge-fake", gen
 } } };
 const world = (over: Partial<StudentGraphDeps>): StudentGraphDeps => ({ kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW,
   hasPriorFlag: NO_PRIOR_FLAG, guestPrivacyJudge: guestJudge, ...over }) as StudentGraphDeps;
-const student = (text: string, over: Partial<StudentGraphDeps>, extra: Record<string, unknown> = {}, tenantId = pl) =>
-  runStudentTurn(world(over), { mode: "authenticated", auth: { role: "student", tenantId, studentId: "syn-owner" }, threadId: "t", turnId: "r", text, memory: { revision: "r", messages: [], facts: [] }, ...extra } as never);
+const student = (text: string, over: Partial<StudentGraphDeps>, extra: Record<string, unknown> = {}, tenantId = pl, probe?: { remainingMs: () => number }) =>
+  runStudentTurn(world(over), { mode: "authenticated", auth: { role: "student", tenantId, studentId: "syn-owner" }, threadId: "t", turnId: "r", text, memory: { revision: "r", messages: [], facts: [] }, ...extra } as never, probe);
 const visitor = (text: string, over: Partial<StudentGraphDeps>, extra: Record<string, unknown> = {}) => runStudentTurn(world(over), { mode: "anonymous", publicPartner: pl, text, ...extra } as never);
 const cards = (ui: unknown): { component: string; open?: { href: string } }[] => ((ui as { updateComponents?: { components: { component: string; open?: { href: string } }[] } }[] | undefined) ?? []).flatMap((m) => m.updateComponents?.components ?? []);
 
@@ -658,6 +658,17 @@ test("shortlist: several programmes fit: three at most, each with its own tick a
   for (const [text, want] of [["add BSc Computer Science at University of Toronto to my shortlist", [hex(12)]], ["add data science at TU Munich to my shortlist", [hex(22)]], ["add MBA at McGill to my shortlist", [hex(32)]]] as const) {
     const out = await student(text, { ...vySite().deps, ...deciding(adding(text.replace(/^add | to my shortlist$/g, ""))) }, {}, vy);
     assert.deepEqual(picksIn(out.response.ui).map((c) => actOf(c)?.inputs["programme_id"]), want, text);
+  }
+});
+
+test("shortlist: a slow search still finds the programme: this look-up waits longer than an answer does, and never past what is left of the turn", async () => {
+  const decided = deciding(adding("MSc Computer Science University of Toronto"));
+  for (const [left, wait] of [[undefined, 10_000], [30_000, 10_000], [7_000, 6_000], [4_000, undefined]] as const) {
+    const waits: (number | undefined)[] = [];
+    const site = { siteSearchTenants: [vy], siteSearch: { search: async (_s: unknown, o?: { timeoutMs?: number }) => { waits.push(o?.timeoutMs); return FOUND; } } } as unknown as Partial<StudentGraphDeps>;
+    const out = await student(ADD, { ...site, ...decided }, {}, vy, left === undefined ? undefined : { remainingMs: () => left });
+    assert.deepEqual(waits, wait === undefined ? [] : [wait], String(left));
+    assert.equal(picksIn(out.response.ui).length, wait === undefined ? 0 : 1, String(left));
   }
 });
 

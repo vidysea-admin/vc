@@ -233,6 +233,13 @@ test("7 Dec sync: the client posts closed words to one fixed address, with no lo
   assert.deepEqual(JSON.parse(String(calls[0]!.init.body)), { user_question: "Bachelor engineering programmes in Germany", cache_enabled: true, filters: { countries: ["Germany"], degree_level: ["Bachelor"] }, page: 1, scope: "worldwide" });
   await assert.rejects(createSiteSearchClient({ fetch: reply(500, "{}") }).search(s));
   await assert.rejects(createSiteSearchClient({ fetch: reply(200, "x".repeat(2 * 1024 * 1024 + 1)) }).search(s));
+  // The caller may wait longer than the default for one search: the reply below comes after the default given here.
+  const late = ((_u: string, init: RequestInit) => new Promise<Response>((ok, no) => {
+    const timer = setTimeout(() => ok(new Response(JSON.stringify(API_BODY))), 60);
+    init.signal?.addEventListener("abort", () => { clearTimeout(timer); no(new Error("aborted")); });
+  })) as unknown as typeof fetch;
+  await assert.rejects(createSiteSearchClient({ fetch: late, timeoutMs: 5 }).search(s));
+  assert.equal(parseSiteSearch(await createSiteSearchClient({ fetch: late, timeoutMs: 5 }).search(s, { timeoutMs: 5_000 }))?.total, 196);
   // 23 Dec: "add <programme> at <university>" names no country, or more than one: no empty filter, and one entry for each country.
   const body = async (ask: { words: string; countries: string[] }): Promise<{ user_question: string; filters: unknown }> => {
     const search = buildSiteSearch({ ...ask, context: ask.words })!;

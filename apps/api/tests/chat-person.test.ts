@@ -1636,7 +1636,7 @@ test("draft turn: a change asked in chat is saved as a version and said with its
     const first = await say("add my drone project", { draftOp: "change", draftValues: [{ key: "projects", value: "drone project" }] });
     assert.equal(first.status, 200, first.body);
     assert.match(first.message, /^Saved in your application draft, version 1:\n- Projects: drone project/);
-    assert.match(first.message, /2 of 12 are filled\. The next useful one is course\./);
+    assert.match(first.message, /2 of 12 main lines are filled\. The next useful one is course\./);
     assert.equal(questions(first.message), 1, first.message);
     const [d] = await drafts();
     assert.deepEqual([d!.revision, d!.lines], [1, [{ key: "country", value: "Canada", from: "saved" }, { key: "projects", value: "drone project", from: "chat" }]]);

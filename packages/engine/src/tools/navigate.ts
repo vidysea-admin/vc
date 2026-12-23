@@ -2368,21 +2368,23 @@ export function programmeCountryChoice(text: string): { head: string; chips: { l
 // ---- 7 Dec (Umesh: the tool's output is the AI's input): the site's own search result, read before the answer is written ----
 export const SITE_SEARCH_API = "https://devapinew.vidysea.com/api/v1/exploration/college_results_v2";
 export const SITE_SEARCH_TIMEOUT_MS = 4_000; // a slow search may not hold today's answer longer than this
+/** Adding to the shortlist has no answer without the search, and a first search for one programme takes 2.5 to 4.6 s (measured 23 Dec). */
+export const SHORTLIST_SEARCH_TIMEOUT_MS = 10_000;
 const SITE_SEARCH_MAX_BYTES = 2 * 1024 * 1024;
 const SITE_SEARCH_ROWS = 8;
 export interface SiteSearchClient {
   /** The raw reply of the site's public search for a search `siteSearchFor` built. Throws on any failure. */
-  search(search: SiteSearch): Promise<unknown>;
+  search(search: SiteSearch, o?: { timeoutMs?: number }): Promise<unknown>;
 }
 /** Sends the closed-list words of the search address only (q, country, level); no student text, login or cookie. The address is fixed. */
 export function createSiteSearchClient(opts: { fetch?: typeof fetch; timeoutMs?: number } = {}): SiteSearchClient {
   const doFetch = opts.fetch ?? fetch;
   return {
-    async search(search: SiteSearch): Promise<unknown> {
+    async search(search: SiteSearch, o: { timeoutMs?: number } = {}): Promise<unknown> {
       const p = new URL(search.url).searchParams;
       const level = p.get("degree_level"), countries = p.get("countries");
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? SITE_SEARCH_TIMEOUT_MS);
+      const timer = setTimeout(() => ctrl.abort(), o.timeoutMs ?? opts.timeoutMs ?? SITE_SEARCH_TIMEOUT_MS);
       try {
         const res = await doFetch(SITE_SEARCH_API, {
           method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, redirect: "error", credentials: "omit", signal: ctrl.signal,
