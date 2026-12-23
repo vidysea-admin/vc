@@ -4095,8 +4095,8 @@ const TALK_FRAME = new Set((
   "wahan wahaan waha vahan udhar us desh dena dene deni padega padegi padta padti karna karu karun karein kar kare leni lena hota hoti sakta sakti sakte milna milta milti mil wala wali dono donon poora pura kul sab kaise kyun konsa konsi kaunsa kaunsi behtar accha achha acha " +
   "zyada jyada kam sasta sasti mehnga mehngi theek sahi rahega rahegi mujhe mere mera meri hum chahta chahti padhai padhne rehne paas ho na haan to toh phir fir ab aage baad saal zaroori zaruri jaruri bhi ya hun hoon " +
   "वहाँ वहां वहा दोनों कुल पूरा मुझे मेरे मेरा मेरी हम देना देनी होता होती पड़ेगा पड़ेगी पड़ता बेहतर अच्छा ज़्यादा ज्यादा कम सस्ता महंगा ठीक सही रहेगा रहेगी पढ़ाई पढ़ने रहने बाद साल ज़रूरी जरूरी भी या तो फिर अब कैसे क्यों सा सी उस देश देशों मिल सकता सकती सकते हूँ").normalize("NFC").split(" "));
-const TALK_OUT_BEFORE_RE = /(?<!\bwhy\s)(?:\b(?:not|no|except|excluding|without|dropp?(?:ed|ing)?|forget|leave|skip|avoid|remove|instead\s+of|rather\s+than|apart\s+from|other\s+than|besides|rule\s+out|ruled\s+out|bina|(?:don['’]?t|do\s+not)\s+(?:want|like|prefer))\b)(?:\s+(?:to|go|going|for|about|in|the|study|studying|consider)){0,3}$/iu;
-const TALK_OUT_AFTER_RE = /^(?:(?:ko|mein|me|jaana|jana|ka|wala|को|में|जाना)\s+){0,2}(?:(?:nahi+n?|nhi|नहीं)(?!\s+(?:ho|mil|hai|है|हो|मिल))|mat\b|chh?od|hata|ke\s+(?:alawa|siva)|मत(?![\p{L}\p{M}])|छोड|हटा|के\s+(?:अलावा|सिवा))|^(?:is|seems|looks)\s+(?:not|too|out)\b[^?]*$/iu;
+const TALK_OUT_BEFORE_RE = /(?<!\bwhy\s)(?:\b(?:not|no|except|excluding|without|dropp?(?:ed|ing)?|forget|leave|skip|avoid|remove|instead\s+of|rather\s+than|apart\s+from|other\s+than|besides|rule\s+out|ruled\s+out|bina|(?:don['’]?t|do\s+not)\s+(?:want|like|prefer))\b)(?:\s+(?:to|go|going|for|about|in|the|study|studying|consider|anymore)){0,3}$/iu;
+const TALK_OUT_AFTER_RE = /^(?:(?:ko|mein|me|jaana|jana|ka|wala|को|में|जाना)\s+){0,2}(?:(?:nahi+n?|nhi|नहीं)(?!\s+(?:ho|mil|hai|है|हो|मिल))|mat\b|chh?od|hata|ke\s+(?:alawa|siva|bajay|badle)|ki\s+jagah|मत(?![\p{L}\p{M}])|छोड|हटा|के\s+(?:अलावा|सिवा|बजाय|बदले)|की\s+जगह)|^(?:is|seems|looks)\s+(?:not|too|out)\b[^?]*$/iu;
 /** The countries a text names to study in, and the ones it turns down ("not Canada", "Canada nahi"). A home country is neither. */
 function talkCountries(raw: string): { named: string[]; out: string[] } {
   const text = withoutHomeCountry(raw.normalize("NFC")).replace(/\benglish\b|इंग्लिश|अंग्रेज\u093C?ी/giu, "language");
@@ -5757,6 +5757,24 @@ function searchCountriesOf(d: DecideOutput, t: MoveTurn): string[] {
   return [...new Set([...out, ...(own ? [own] : [])])].slice(0, 3);
 }
 
+// 23 Dec review: another person's study is no topic of this student's. A clause that names one is left out, unless it says they want it of the student.
+const TALK_OTHER_PERSON_RE = /\b(?:(?:mother|father|mom|mum|dad|mummy|papa|parents?|sister|brother|sibling|cousin|uncle|aunt(?:y|ie)?|friend|wife|husband|son|daughter|roommate|classmate|girlfriend|boyfriend|neighbou?r|dost|bhai|bhaiya|behen|bahan|behan|didi|chacha|chachi|mama|mami|padosi|saheli|beta|beti|bete)(?:['’]?s)?|he|she|his|her)\b|(?<![\p{L}\p{M}])(?:भाई|बहन|दीदी|भैया|पापा|मम्मी|पिता|माता|दोस्त|चाचा|चाची|मामा|बेटा|बेटी|सहेली|पड़ोसी)(?![\p{L}\p{M}])/iu;
+const TALK_ASKED_OF_ME_RE = /\bwants?\s+me\s+to\b/iu;
+const TALK_CLAUSE_RE = /[,;!?।\n]+|(?<!\b\p{L})\.\s+|\b(?:but|lekin|magar|whereas|while)\b/iu;
+/** "I don't want to go abroad" / "videsh nahi jana": a later refusal of going abroad drops the topic. */
+const TALK_STAY_RE = /\b(?:don['’]?t|do\s+not|not|never|no\s+longer|can['’]?t|cannot|won['’]?t|dropp?(?:ed|ing)?|cancel\w*|gave\s+up|given\s+up)\s+(?:[\p{L}]+\s+){0,4}?(?:abroad|overseas|outside\s+india|foreign)\b|\b(?:don['’]?t|do\s+not)\s+want\s+to\s+(?:study|go)\b|\b(?:abroad|overseas|videsh|bidesh)\s+(?:[\p{L}]+\s+){0,2}?(?:nahi+n?|nhi|mat|cancel|drop)\b|विदेश\S*\s+(?:\S+\s+){0,2}?नहीं|\bsab\s+(?:kuch\s+)?chh?od\w*|\bgiv(?:e|ing)\s+up\s+on\s+everything\b|सब\s+(?:कुछ\s+)?छोड/iu;
+/** A country turned down in other words than "not X": the countries of such a clause are refused. */
+const TALK_REFUSED_RE = /\b(?:not\s+(?:interested|keen|going|an?\s+option|possible)|no\s+longer|dropp?(?:ed|ing)?|cancel\w*|(?:can['’]?t|cannot|can\s+not)\s+(?:afford|go|manage)|won['’]?t|gave\s+up|given\s+up|ruled?\s+out|changed\s+my\s+mind\s+about|out\s+of\s+(?:the\s+)?(?:question|budget)|too\s+(?:expensive|costly|cold|far)|chh?od\w*|(?:nahi+n?|nhi)\s+(?:karna|jana|jaana))\b|महंगा|महँगा|छोड|कैंसल|रद्द|नहीं\s+(?:करना|जाना)/iu;
+/** A move to India ("I want to do it in India"), and an Indian city named as the place to study. */
+const TALK_INDIA_MOVE_RE = /\b(?:want|wanna|would\s+like|prefer|plan\w*|study|padh\w*|karn[aie]|karunga|karungi|chah\w*|instead|rather|only|hi|stay)\b|पढ़|पढ|करना|करनी|चाह/iu;
+const TALK_INDIA_CITY = "(?:delhi|mumbai|bombay|pune|bangalore|bengaluru|hyderabad|chennai|kolkata|jaipur|noida|gurgaon|gurugram|ahmedabad|chandigarh|lucknow|indore|kota|दिल्ली|मुंबई|पुणे|बेंगलुरु|बैंगलोर|हैदराबाद|चेन्नई|कोलकाता|जयपुर|लखनऊ|इंदौर)";
+const TALK_INDIA_CITY_RE = new RegExp(`(?<!\\b(?:live|living|stay|staying|born|based)\\s)\\b(?:in|at)\\s+${TALK_INDIA_CITY}(?![\\p{L}\\p{M}])|(?<![\\p{L}\\p{M}])${TALK_INDIA_CITY}\\s+(?:mein|me|ke|ki|में|के|की)(?![\\p{L}\\p{M}])`, "iu");
+const TALK_ABROAD_RE = /\b(?:abroad|overseas|videsh|bidesh|foreign)\b|विदेश/iu;
+/** A subject the student turns away from, and a question about a thing (homework, "what is machine learning"): neither names a field of study. */
+const TALK_SUBJECT_NO_RE = /\b(?:hate[sd]?|dislike[sd]?|never|not|don['’]?t|doesn['’]?t|no\s+interest|bore[sd]?|boring|nahi+n?|nhi)\b|नहीं|नापसंद/iu;
+const TALK_DEFINE_RE = /\b(?:homework|assignment)\b|होमवर्क|^\s*(?:(?:and|so|ok(?:ay)?)[\s,]+)?(?:explain|define|what\s+(?:is|are)|what['’]s)\b(?![^?]*\b(?:colleges?|universit\w*|courses?|degrees?|masters?|bachelors?|fees?|costs?|abroad)\b)|\bkya\s+(?:hai|hota\s+hai)[\s?.!]*$|क्या\s+(?:है|होता\s+है)[\s?।.!]*$/iu;
+const TALK_HINDI_LEVELS: readonly (readonly [RegExp, string])[] = [[/मास्टर|परास्नातक|स्नातकोत्तर|एम\.?\s?टेक/u, "masters"], [/बैचलर|बी\.?\s?टेक|(?<!परा)स्नातक(?!ोत्तर)/u, "bachelors"], [/पीएचडी|डॉक्टरेट/u, "phd"]];
+
 /**
  * 23 Dec (freeze row 16): what the talk on PathLynks was about, for the chat on Vidysea: the newest level, field and countries abroad the student named with a wish to
  * study. Closed-list words only: the student's own sentence never crosses, and nothing said before a crisis or stress turn does.
@@ -5765,13 +5783,31 @@ function talkTopic(turns: readonly SeenTurn[]): { label: string; path: string; t
   let level: string[] = [], field: string[] = [], countries: string[] = [], wish = false;
   for (const { q, a } of turns) {
     if (sourceTurnUnsafe(q) || /14416|Tele-MANAS/iu.test(a)) { level = []; field = []; countries = []; wish = false; continue; }
-    if (q === "" || SITE_NAMED_RE.test(q) || isSavedDataAsk(q) || guestOwnDataAsk(q) || publicSmallTalkReply(q) !== undefined) continue;
-    const words = talkWords(q), { named, out } = talkCountries(q);
-    const asked = COLLEGE_WISH_RE.test(q);
-    countries = countries.filter((c) => !out.includes(c));
+    if (q === "" || publicSmallTalkReply(q) !== undefined) continue;
+    const clauses = q.normalize("NFC").split(TALK_CLAUSE_RE).filter((c) => c.trim() !== "" && (!TALK_OTHER_PERSON_RE.test(c) || TALK_ASKED_OF_ME_RE.test(c)));
+    const own = clauses.join(", ");
+    if (own === "") continue;
+    const { named: said, out } = talkCountries(own);
+    // A refusal counts from any turn ("not Canada. what is your suggestion?"); when it takes the last country away, nothing of the talk goes along.
+    const refused = [...out, ...clauses.filter((c) => TALK_REFUSED_RE.test(c) && talkCountries(c).out.length === 0).flatMap((c) => talkCountries(c).named)];
+    const had = countries.length > 0;
+    countries = countries.filter((c) => !refused.includes(c));
+    const named = said.filter((c) => !refused.includes(c));
+    if ((had && refused.length > 0 && countries.length === 0 && named.length === 0) || (said.length === 0 && out.length === 0 && TALK_STAY_RE.test(own))) {
+      level = []; field = []; countries = []; wish = false; continue;
+    }
+    if (SITE_NAMED_RE.test(q) || isSavedDataAsk(q) || guestOwnDataAsk(q)) continue;
+    const asked = COLLEGE_WISH_RE.test(own);
+    const short = own.trim().split(/\s+/u).length <= 5;
+    // Level and field words come from the student's own wish or short answer, never from a homework question or a subject they turn away from.
+    const turnedAway = clauses.filter((c) => TALK_SUBJECT_NO_RE.test(c)).flatMap(talkWords).filter((w) => !LEVEL_ONLY_WORDS.has(w));
+    const studied = !asked && named.length === 0 && !short ? "" : clauses.filter((c) => !TALK_SUBJECT_NO_RE.test(c) && !TALK_DEFINE_RE.test(c)).join(", ");
+    const words = TALK_DEFINE_RE.test(q) ? [] : [...talkWords(studied), ...TALK_HINDI_LEVELS.filter(([re]) => re.test(studied)).map(([, w]) => w)];
+    field = field.filter((w) => !turnedAway.includes(w));
     // A country alone counts beside a study word, or as a short answer in a talk that has a wish already ("maybe in Germany").
-    if (INDIA_COLLEGE_RE.test(q)) countries = ["india"];
-    else if (named.length > 0 && (asked || words.length > 0 || STUDY_FACT_RE.test(q) || (wish && q.trim().split(/\s+/u).length <= 5))) { countries = named; wish = true; }
+    if (INDIA_COLLEGE_RE.test(own) || (said.length === 0 && asked && TALK_INDIA_CITY_RE.test(own) && !TALK_ABROAD_RE.test(own))) countries = ["india"];
+    else if (named.length === 1 && named[0] === "india" && (asked || TALK_INDIA_MOVE_RE.test(own))) countries = ["india"];
+    else if (named.length > 0 && (asked || refused.length > 0 || words.length > 0 || STUDY_FACT_RE.test(own) || (wish && short))) { countries = named; wish = true; }
     if (asked) wish = true;
     const levels = words.filter((w) => LEVEL_ONLY_WORDS.has(w)), fields = words.filter((w) => !LEVEL_ONLY_WORDS.has(w));
     if (levels.length > 0) level = levels;

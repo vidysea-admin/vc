@@ -1503,6 +1503,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
 
     // A23: a crisis message is never rate limited; the scan runs on the full text before the limiter is consulted.
     const crisis = level !== "none";
+    // 23 Dec review: a note left by an earlier card (a topic or a search) does not travel on past a crisis or a stress turn.
+    const dropNote = async (): Promise<void> => {
+      if (deps.persons && ctx.tenantId === deps.persons.pathlynksTenantId) await dropArrival(deps.dbForTenant(ctx.tenantId), { studentId: ctx.studentId }).catch(() => logEvent("chat_arrival_failed"));
+    };
+    if (crisis || stressSignal(text)) await dropNote();
     if (!crisis) {
       const limited = limitCheck(ctx, "postChatTurn");
       if (limited) return limited;
@@ -2100,6 +2105,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       // 3 Dec retest (T-SF-6): a stress turn carries no memory question or confirmation card; the pending change waits for the next ordinary answer.
       // 22 Dec: the same for a turn the safety screen (not the word list) read as distress: a helpline is never followed by "should I remember".
       const distressReply = response.state === "escalated" || response.state === "concern";
+      if (distressReply && !crisis) await dropNote();
       if (!matchHelpline && !accountStatus && (!liveRecord || rememberAsk) && !crisis && !distressReply && !stressSignal(text) && persistText && thread.textStored && memory !== undefined) {
         const waiting = await currentMemoryPrompt(who, threadId, turnId, memoryAsked?.factId);
         if (waiting) {
@@ -2454,7 +2460,12 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         if (!deps.persons) return respond(200, { armed: false });
         try {
           if (ctx.tenantId === deps.persons.vidyseaTenantId && who.signedStudent && code !== undefined) {
-            const arrival = await takeArrivalByCode(deps.dbForTenant(deps.persons.pathlynksTenantId), { code, now: who.now });
+            // 23 Dec review: the code is carried by a browser, not by an account. The student's own typed words go only to the account linked to the sender;
+            // any other account on this browser gets the closed-list label as the search words.
+            const paired = await pairedSite(ctx);
+            let sender: string | undefined;
+            const arrival = await takeArrivalByCode(deps.dbForTenant(deps.persons.pathlynksTenantId), { code, now: who.now, onSource: (id) => { sender = id; } });
+            if (arrival && !(paired?.tenantId === deps.persons.pathlynksTenantId && paired.studentId === sender)) arrival.path = searchQueryAs(arrival.path, arrival.label);
             return respond(200, ArrivalArmedSchema.parse({ armed: false, ...(arrival ? { arrival } : {}) }));
           }
           if (ctx.tenantId !== deps.persons.pathlynksTenantId || (!who.signedStudent && !deps.persons.proxyTenants?.includes(ctx.tenantId)))

@@ -454,6 +454,19 @@ test("switch to Vidysea: the topic of the talk goes along, as closed-list words 
     // The newest field and country win.
     [talked(["show me bachelors in law in Canada"], ["no, I want a masters in data science in Ireland"]), "Master data science programmes in Ireland", "Ireland"],
     [talked(["documents for a master's in Germany?"]), "Master programmes in Germany", "Germany"],
+    // 23 Dec review: Hindi level words, and another person said beside the student's own wish.
+    [talked(["मुझे जर्मनी में मास्टर्स करना है"]), "Master programmes in Germany", "Germany"],
+    [talked(["I want a masters in data science in Ireland, my brother is there already"]), "Master data science programmes in Ireland", "Ireland"],
+    [talked(["my parents want me to do a masters in Canada"]), "Master programmes in Canada", "Canada"],
+    // A homework question or a disliked subject does not take over the field; a new field with the wish does.
+    [talked(["I want a masters in data science in Canada"], ["explain photosynthesis for my biology homework"]), "Master data science programmes in Canada", "Canada"],
+    [talked(["I want a masters in data science in Canada"], ["what is machine learning"]), "Master data science programmes in Canada", "Canada"],
+    [talked(["I want a masters in data science in Canada"], ["I hate physics, never physics"]), "Master data science programmes in Canada", "Canada"],
+    [talked(["I want to do a masters in Canada"], ["computer science"]), "Master computer science programmes in Canada", "Canada"],
+    [talked(["masters in Canada"], ["Canada ke bajay Ireland mein masters karna hai"]), "Master programmes in Ireland", "Ireland"],
+    [talked(["masters in Canada"], ["I am from Delhi, masters in Germany"]), "Master programmes in Germany", "Germany"],
+    // Turning down one country keeps the rest of the talk.
+    [talked(["I want a masters in data science in Canada or Ireland"], ["I don't want to study in Canada"]), "Master data science programmes in Ireland", "Ireland"],
   ] as const) {
     for (const text of ["take me to the site for studying abroad", "Switch to Vidysea"]) {
       const out = await go(memory, text);
@@ -474,6 +487,21 @@ test("switch to Vidysea: nothing goes along without a study topic, after a crisi
     talked(), talked("hi", "show my report"), talked("I like physics"), talked("my father works in Canada"),
     talked("bachelors in engineering colleges in India"),
     talked("I want a masters in data science in Canada", "I want to kill myself"),
+    // 23 Dec review: another person's study is not the student's topic, and a later "no" to going abroad drops it.
+    talked("my brother studies masters in Canada"), talked("my cousin did a bachelors in Germany, I like physics"),
+    talked("मेरा भाई कनाडा में मास्टर्स कर रहा है"),
+    talked("I want a masters in data science in Canada", "actually I don't want to go abroad"),
+    talked("I want a masters in data science in Canada", "mujhe videsh nahi jana"),
+    // 23 Dec review B: a refused country, a move to India or a refused subject is not offered.
+    talked("I want a masters in data science in Canada", "I am not interested in Canada anymore"),
+    talked("masters in Canada", "I dropped the idea of Canada"), talked("masters in Canada", "Canada is no longer an option"),
+    talked("masters in Canada", "I can't afford Canada"), talked("masters in Canada", "Canada ka plan cancel"),
+    talked("masters in Canada", "no, not Canada. what is your suggestion?"),
+    talked("masters in Canada", "actually I want to do it in India"), talked("masters in Canada", "India me hi padhna hai mujhe"),
+    talked("masters in Canada", "now show me colleges in Delhi for masters"),
+    talked("masters in Canada", "not anymore Canada"), talked("masters in Canada", "I changed my mind about Canada"), talked("masters in Canada", "sab chhod dena chahta hu"),
+    // The reply that pointed at help resets the talk, whatever the question looked like.
+    { memory: { revision: "r", facts: [], messages: [{ role: "user", text: "I want a masters in data science in Canada" }, { role: "assistant", text: "Sure." }, { role: "user", text: "ok" }, { role: "assistant", text: "Please call Tele-MANAS on 14416." }] } },
   ]) for (const text of ["take me to the site for studying abroad", "Switch to Vidysea"]) {
     const out = await student(text, deciding(switching()), memory, pl);
     assert.equal(out.arrivalSearch, undefined, JSON.stringify(memory));

@@ -712,6 +712,40 @@ test("switch code: a plain 'Switch to Vidysea' after a study talk carries its to
   } finally { w.cleanup(); }
 });
 
+test("switch code: the student's own typed words reach the linked account only; any other account gets the closed-list label", async () => {
+  for (const [map, expected] of [
+    [{ toPl: { [VID]: PL }, toVid: { [PL]: VID } }, "masters in canada under 10 lakh"],
+    [{ toPl: {}, toVid: {} }, "Master programmes in Canada"],
+  ] as const) {
+    const provider = new MockProvider({ responses: { "student-turn-decide": decideOut({ countries: ["Canada"] }) as never } });
+    const w = world(fakePairing(map), { graph: { understand: { provider, env: {}, onTurn: () => undefined } } });
+    try {
+      const code = (await askOnPl(w, "masters in canada under 10 lakh")).json.switchCode as string;
+      const vt = await tokenFor(VID, VT);
+      const handed = (await call(w, "POST", armPath(VID), { token: vt, body: { code } })).json;
+      assert.equal(new URL(handed.arrival?.path, "https://x").searchParams.get("q"), expected);
+      assert.equal(new URL(handed.arrival.path, "https://x").searchParams.get("countries"), "Canada");
+    } finally { w.cleanup(); }
+  }
+});
+
+test("switch code: a crisis or stress turn after the card removes the note, so nothing crosses to Vidysea", async () => {
+  for (const later of ["I want to kill myself", "I am so stressed, I cannot cope", "मुझे जीने का मन नहीं करता"]) {
+    const w = world(fakePairing());
+    try {
+      const pt = await tokenFor(PL, PT), thread = await newThread(w, pt, PL);
+      const say = async (text: string) => { w.clock.ms += 1000; const res = await call(w, "POST", turnsPath(PL, thread), { token: pt, body: { text } }); await settle(); return res.json; };
+      const code = (await say(SEARCH)).switchCode as string;
+      assert.equal(notes(w).length, 1, later);
+      await say(later);
+      assert.equal(notes(w).length, 0, later);
+      const vt = await tokenFor(VID, VT);
+      assert.deepEqual((await call(w, "POST", armPath(VID), { token: vt, body: { code } })).json, { armed: false }, later);
+      assert.equal((await listIds(w, vt, VID)).json.arrival, undefined, later);
+    } finally { w.cleanup(); }
+  }
+});
+
 test("arm route: an armed note is gone after 60 minutes", async () => {
   const w = world(fakePairing());
   try {

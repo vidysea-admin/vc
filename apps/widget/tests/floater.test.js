@@ -7392,7 +7392,7 @@ test("hand-over: with the chat closed the line shows above the button; on a phon
   await p.q.h.ready; await tick(10); assert.equal(p.q.panel.hidden, true); assert.ok(shown(p)); assert.match(note(p).textContent, /^Opened on the site: Bachelor engineering programmes in Germany$/); p.q.h.destroy();
 });
 // 23 Dec: the switch code. The press on PathLynks left it in a cookie for five minutes; here it is handed in once.
-const CODE = "Ab3_-".repeat(6) + "xy", TALK = { label: "Master's programmes in Canada", path: "/search?q=Master%27s%20programmes%20in%20Canada&countries=Canada", talk: true };
+const CODE = "Ab3_-".repeat(6) + "xy", TALK = { label: "Master's programmes in Canada", path: "/search?q=Master%27s%20programmes%20in%20Canada&countries=Canada", talk: true, armed: true };
 /** arm: the answer to the handed-in code (a note, or a whole response). o.cookie: what the browser holds. */
 function codeTab(arm, o) {
   o = o || {};
@@ -7421,7 +7421,12 @@ test("switch code: a talk goes on here only when the student says so; the chat o
   w.button("Continue here").fire("click"); await tick(20);
   assert.equal(w.turns.length, 1); assert.equal(w.turns[0].text, "Let's continue with Master's programmes in Canada."); assert.ok(!w.button("Continue here"), "one press"); w.q.h.destroy();
   const s = codeTab(TALK); await s.q.h.ready; await tick(10); s.card().fire("click"); assert.deepEqual(s.loads, [SITE + TALK.path]); s.q.h.destroy();
-  const claimed = codeTab(Object.assign({ armed: true }, TALK)); await claimed.q.h.ready; await tick(10); assert.deepEqual(claimed.loads, [], "a talk never opens a page by itself"); claimed.q.h.destroy();
+  // Without a press (a note the list brought on a visit of the student's own), or over typed work, the chat does not open over the page: only its line shows.
+  const typed = () => pn("main", {}, pn("input", { type: "text", value: "my notes" }));
+  for (const [name, make] of [["not pressed", () => arrivalTab(Object.assign({}, TALK, { armed: undefined }), { nudgeMs: [100000, 100000] })], ["typed work", () => codeTab(TALK, { nudgeMs: [100000, 100000], page: typed })]]) {
+    const q = make(); await q.q.h.ready; await tick(10);
+    assert.equal(q.q.panel.hidden, true, name); assert.match(byClass(q.q.shadow, "nudge").textContent, /On PathLynks we were talking about/, name); assert.ok(q.card(), name); q.q.h.destroy();
+  }
   const p = codeTab(TALK, { vw: 390, vh: 800, nudgeMs: [100000, 100000] }); await p.q.h.ready; await tick(10);
   assert.equal(p.q.panel.hidden, true); assert.equal(byClass(p.q.shadow, "nudge").hidden, false); assert.match(byClass(p.q.shadow, "nudge").textContent, /On PathLynks we were talking about/); p.q.h.destroy();
 });
@@ -7429,6 +7434,7 @@ test("switch code: a busy or broken answer keeps the code for the next page; a u
   for (const [name, arm] of [["busy", () => resp(429, { error: "rate_limited" })], ["down", () => resp(503, {})], ["offline", () => { throw new Error("offline"); }]]) {
     const w = codeTab(arm); await w.q.h.ready; await tick(10); assert.equal(w.handed.length, 1, name); assert.deepEqual(w.jar.writes, [], name); assert.ok(!w.card(), name); assert.equal(w.q.input.readOnly, false, name); w.q.h.destroy();
   }
+  const out = codeTab(() => resp(401, { error: "unauthorized" })); await out.q.h.ready; await tick(10); assert.deepEqual(out.jar.writes, GONE, "a signed-out answer drops the code"); assert.ok(!out.card()); out.q.h.destroy();
   const used = codeTab(null); await used.q.h.ready; await tick(10); assert.deepEqual(used.jar.writes, GONE); assert.ok(!used.card()); used.q.h.destroy();
   for (const bad of [{ label: "<b>x</b>" }, { path: "//evil.example/search?q=x" }]) { const w = codeTab(Object.assign({}, TALK, bad)); await w.q.h.ready; await tick(10); assert.ok(!w.card(), JSON.stringify(bad)); assert.ok(!w.button("Continue here")); w.q.h.destroy(); }
 });

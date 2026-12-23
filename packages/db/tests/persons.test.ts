@@ -368,6 +368,27 @@ test("arrival: a note is refused for a sender whose erasure is approved (fence i
   await assert.rejects(leaveArrival(deps.dbForTenant(PL.tenantId), { studentId: PL.studentId, ...NOTE, now: new Date() }));
   assert.equal(fakeDb.collection(COLLECTION_NAMES.vc_arrivals).all().length, 0);
 });
+test("arrival: a note whose sender is being erased is not handed out, by account or by code", async () => {
+  const { leaveArrival, takeArrival, takeArrivalByCode } = await import("../src/index.js");
+  const { deps, fakeDb } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId), now = new Date(), code = "A".repeat(32);
+  await seedThread(deps, PL, "th-p");
+  await leaveArrival(sdb, { studentId: PL.studentId, ...NOTE, code, now });
+  await eraseSite(deps, PL, false); // approved, fence in force; the note is still stored
+  assert.equal(await takeArrivalByCode(sdb, { code, now }), null);
+  assert.equal(await takeArrival(sdb, { studentId: PL.studentId, now }), null);
+  assert.equal(fakeDb.collection(COLLECTION_NAMES.vc_arrivals).all().length, 1, "erasure removes it, not the read");
+});
+test("arrival: the reader by code learns only whether the note is its own, through the caller's check", async () => {
+  const { leaveArrival, takeArrivalByCode } = await import("../src/index.js");
+  const { deps } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId), now = new Date("2026-12-01T00:00:00Z"), code = "A".repeat(32);
+  await leaveArrival(sdb, { studentId: PL.studentId, ...NOTE, code, now });
+  const seen: string[] = [];
+  const taken = await takeArrivalByCode(sdb, { code, now, onSource: (id) => seen.push(id) });
+  assert.deepEqual(seen, [PL.studentId]);
+  assert.deepEqual(taken, { ...NOTE, armed: true }, "the answer itself names no account");
+});
 test("arrival: the stored note holds the sender's id, no other account and no armedAt", async () => {
   const { leaveArrival } = await import("../src/index.js");
   const { deps, fakeDb } = setup();
@@ -447,7 +468,7 @@ test("arrival: the one-time code of the switch card takes the note once, whoever
   await leave({ code }); await armArrival(sdb, { studentId: PL.studentId, now });
   assert.deepEqual(await takeArrivalByCode(sdb, { code, now: at(59) }), { ...NOTE, armed: true }, "the press that reaches the server keeps it for an hour");
   await leave({ talk: true, code });
-  assert.deepEqual(await takeArrivalByCode(sdb, { code, now }), { ...NOTE, talk: true }, "a topic is only offered");
+  assert.deepEqual(await takeArrivalByCode(sdb, { code, now }), { ...NOTE, talk: true, armed: true }, "a topic the student pressed for says so; the page still only offers it");
   await leave({ talk: true }); await leave();
   assert.deepEqual(await takeArrival(sdb, { studentId: PL.studentId, now }), NOTE, "a later search is not taken for a topic");
 });

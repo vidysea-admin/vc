@@ -311,16 +311,19 @@ export async function takeArrival(db: Db, input: { studentId: string; now: Date 
 }
 /** The same for the browser that carries the one-time code, whichever account it is signed in with on the other site. The page keeps the code only when the
  *  student presses the switch, so having it counts as that press. The answer names no account: a closed-list label and a same-site path. */
-export async function takeArrivalByCode(db: Db, input: { code: string; now: Date }): Promise<TakenArrival | null> {
-  return ARRIVAL_CODE_RE.test(input.code) ? await takeRow(db, { codeHash: arrivalCodeHash(input.code) }, input.now, true) : null;
+export async function takeArrivalByCode(db: Db, input: { code: string; now: Date; onSource?: (studentId: string) => void }): Promise<TakenArrival | null> {
+  return ARRIVAL_CODE_RE.test(input.code) ? await takeRow(db, { codeHash: arrivalCodeHash(input.code) }, input.now, true, input.onSource) : null;
 }
-async function takeRow(db: Db, by: Record<string, string>, now: Date, pressed = false): Promise<TakenArrival | null> {
+async function takeRow(db: Db, by: Record<string, string>, now: Date, pressed = false, onSource?: (studentId: string) => void): Promise<TakenArrival | null> {
   const col = db.collection<ArrivalDoc>(COLLECTION_NAMES.vc_arrivals);
   const row = await col.findOne(by as never);
   if (!row) return null;
+  // 23 Dec review: a sender whose erasure is under way hands nothing on (the erasure removes the note itself).
+  if (await isStudentFenced(db, row.studentId, now)) return null;
   // Only the reader whose delete removed this exact note may use it, so two parallel reads never both get it.
   const gone = await col.deleteMany({ ...by, _id: row.studentId, studentId: row.studentId, createdAt: row.createdAt } as never) as { deletedCount?: number };
   if (gone.deletedCount !== 1) return null;
   if (!(new Date(row.expiresAt as unknown as string | Date).getTime() > now.getTime()) || !isArrival(row)) return null;
-  return { label: row.label, path: row.path, ...(row.talk ? { talk: true as const } : row.armedAt || pressed ? { armed: true as const } : {}) };
+  onSource?.(row.studentId);
+  return { label: row.label, path: row.path, ...(row.talk ? { talk: true as const } : {}), ...(row.armedAt || pressed ? { armed: true as const } : {}) };
 }

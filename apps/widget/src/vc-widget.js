@@ -2323,6 +2323,8 @@
     // 23 Dec: the two test sites share one parent domain. The press leaves the random one-time code of the switch card (nothing else) in a cookie there for five
     // minutes; the chat on Vidysea hands it in once and gets what the two were at. No account is named or linked by it. Approved by Umesh on 23 Dec.
     function switchCookie(value, age) { doc.cookie = "vc_switch=" + value + "; domain=.vidysea.com; path=/; max-age=" + age + "; secure; samesite=lax"; }
+    // 23 Dec review: a code left by a student who is now signed out, or is another student, is not handed to the next one.
+    function forgetSwitch() { if (sideBySide) try { switchCookie("", 0); } catch (e) { /* no cookies */ } }
     // The code stays until the server has answered, so a busy moment only means the next page tries again. Bounded: the chat never waits long for it.
     function bringArrival() {
       var m = null;
@@ -2331,7 +2333,7 @@
       if (!m) return Promise.resolve();
       var got = resource('/arrival/arm', 'POST', {code:m[1]}).then(function (r) {
         if (!r.ok) return;
-        switchCookie("", 0);
+        forgetSwitch();
         if (destroyed || arrivalSearch || !r.body) return;
         arrivalSearch = arrivalNote(r.body.arrival);
         if (arrivalSearch && arrivalReady && !busy) offerArrival(true); // it came after the wait below
@@ -3707,7 +3709,7 @@
         var req = {method:method || 'GET', signal:ctl.signal, body:body === undefined ? undefined : JSON.stringify(body)};
         var res = await (direct ? direct.call(path, req, method==='POST' && signedPortal()) : hostFetch(authBase + path, req));
         var rejected = res.status === 401 || res.status === 403;
-        if (rejected) { clearEvidence(); clearReportHint(); forgetGuestChat(); }
+        if (rejected) { clearEvidence(); clearReportHint(); forgetGuestChat(); forgetSwitch(); }
         var data;
         try { data = await res.json(); }
         catch (parseError) {
@@ -3721,7 +3723,7 @@
           try { var ra = res.headers && typeof res.headers.get === 'function' ? Number(res.headers.get('retry-after')) : NaN; if (ra > 0 && ra < 3600) waitMs = Math.round(ra * 1000); } catch (ignore) {}
         }
         return {ok:res.ok, status:res.status, body:data, retryAfterMs:waitMs, consent:res.status === 403 && !!data && data.error === 'consent_required'};
-      } catch (e) { if (e && e.signedOut) { clearEvidence(); forgetGuestChat(); } return {ok:false,status:e && e.signedOut ? 401 : 0}; }
+      } catch (e) { if (e && e.signedOut) { clearEvidence(); forgetGuestChat(); forgetSwitch(); } return {ok:false,status:e && e.signedOut ? 401 : 0}; }
       finally { clearTimeout(timer); controllers.delete(ctl); if (method && method !== 'GET') listCache = {}; }
     }
     // 19 Dec (live): the widget spent the API's 30 reads a minute on its own list and profile reads, so a real turn got 429. A good GET /threads or /profile
@@ -4059,7 +4061,7 @@
     function arrivalNote(a) {
       if (!a || typeof a!=="object" || typeof a.label!=="string" || typeof a.path!=="string") return null;
       if (!/^[A-Za-z][A-Za-z0-9 .&'()-]{0,159}$/.test(a.label) || !SITE_SEARCH_PATH_RE.test(a.path)) return null;
-      return {label:a.label,path:a.path,armed:a.armed===true && a.talk!==true,talk:a.talk===true};
+      return {label:a.label,path:a.path,armed:a.armed===true && a.talk!==true,talk:a.talk===true,pressed:a.armed===true};
     }
     // 22 Dec: the student pressed the switch on PathLynks for exactly this search, so it opens by itself, with one line. The same move and the
     // same watch as a search opened from a question.
@@ -4102,7 +4104,8 @@
       landingMenu=card;
       log.insertBefore(card,typing);
       log.scrollTop=log.scrollHeight;
-      if (note.talk && panel.hidden) { if (narrow()) showOpenedNote(about); else reveal(false); } // the student asked the chat to come along
+      // The student pressed the switch, so the chat comes along; without a press, or over typed work, only the line shows.
+      if (note.talk && panel.hidden) { if (note.pressed && !pageInUse()) { if (narrow()) showOpenedNote(about); else reveal(false); } else if (nudge) showOpenedNote(about); }
       return true;
     }
     function offerLanding() {
@@ -4369,7 +4372,7 @@
       ++profileEpoch; listCache = {};
       profileCheckedAt=undefined;
       profilePollTimers.splice(0).forEach(clearTimeout);
-      clearHistory(); forgetGuestChat(); retireFreshChoice();
+      clearHistory(); forgetGuestChat(); forgetSwitch(); retireFreshChoice();
       accountLines=undefined; pendingChoice=null; pendingTurn=null;
       memoryListeners.splice(0).forEach(function(off){off();});
       memory.textContent=''; ownedThreads=[]; drawThreads();
