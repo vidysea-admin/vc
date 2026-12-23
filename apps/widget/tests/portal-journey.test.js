@@ -90,7 +90,7 @@ async function world(response,o={}) {
     if(url.endsWith("/profile") && o.profile401){return {ok:false,status:401,headers:{get(){return null;}},json:async()=>({})};}
     if(url.endsWith("/profile") && o.busyProfile && o.busyProfile.left!==0){if(o.busyProfile.left>0)o.busyProfile.left--;return {ok:false,status:429,headers:{get(){return null;}},json:async()=>({error:"rate_limited"})};}
     if(url.endsWith("/turns") && o.turn429){return {ok:false,status:429,headers:{get(){return null;}},json:async()=>({error:"rate_limited"})};}
-    const body=url.endsWith("/profile")?{memory:{items:[]}}:url.endsWith("/threads")?{threads:[{threadId:o.lost?"else":id}]}:
+    const body=url.endsWith("/profile")?{memory:{items:o.items||[]}}:url.endsWith("/threads")?{threads:[{threadId:o.lost?"else":id}]}:
       url.endsWith("/turns")?{state:"ok",claims:[],sources:[],...(typeof response==="function"?response(JSON.parse(init.body).text):response)}:{threadId:id,turns:o.history||[]};
     return {ok:true,status:200,headers:{get(){return null;}},json:async()=>body};
   };
@@ -387,6 +387,68 @@ test("four turns inside one minute use at most 20 requests and every turn is sen
     assert.ok(w.calls.length<=20,"requests: "+w.calls.length);
     assert.ok(count(w,/\/threads$/)<=6,"thread lists: "+count(w,/\/threads$/));
     assert.ok(count(w,/\/profile$/)<=7,"profile reads: "+count(w,/\/profile$/));
+  } finally {w.h.destroy();}
+});
+// 23 Dec (live, signed in): nine quick messages ended in "Lots of questions at once": each one cost four to five requests, the saved details among them although nothing
+// had changed in them.
+const PROFILE=/\/profile$/, saved={factId:"fact-1",key:"budget",value:"20 lakh",status:"confirmed",source:"chat",readOnly:false};
+test("one message that changes no saved detail costs the message, the check of the chat before and after it, and nothing else",async()=>{
+  let clock=1000;
+  const w=await world({message:"Here is your next step."},{items:[saved],env:{now:()=>clock,freshMs:5000}});
+  try {
+    await w.ask("Question one");await settle(w,1);
+    clock+=8000;const before=w.calls.length;
+    await w.ask("Question two");await settle(w,2);
+    assert.deepEqual(w.calls.slice(before).map(c=>c[0].split("/vc")[1]),["/threads","/threads/thread-private/turns","/threads"]);
+  } finally {w.h.destroy();}
+});
+test("nine quick messages in one minute are all sent and stay inside both limits of the API",async()=>{
+  let clock=1000;
+  const w=await world({message:"Here is your next step."},{env:{now:()=>clock,freshMs:5000}});
+  try {
+    for(let i=1;i<=9;i++){await w.ask("Question number "+i);await settle(w,i);clock+=6500;}
+    assert.equal(count(w,/\/turns$/),9);
+    assert.ok(w.calls.length<=30,"requests: "+w.calls.length);
+    assert.ok(count(w,/\/(?:threads|profile)$/)<=21,"reads: "+count(w,/\/(?:threads|profile)$/));
+    assert.doesNotMatch(w.out.textContent,/Lots of questions|busy right now/);
+  } finally {w.h.destroy();}
+});
+for(const [name,message] of [["asks to save","Here is what I noted:\n- budget: 25 lakh\n\nShould I save this to your profile? Say yes or no."],["says it saved","Saved. Budget: 25 lakh."],
+  ["points to the card","It is not saved yet. Press Save on the card to keep it."],["is in Hindi","क्या मैं इसे आपकी प्रोफ़ाइल में सेव कर दूँ? हाँ या नहीं लिखिए।"],["is in Hinglish","Kya main ise aapki profile mein save kar doon? Haan ya nahi likhiye."]])
+  test("an answer that "+name+" reads the saved details at once",async()=>{
+    const w=await world({message},{env:{now:()=>1000,freshMs:5000}});
+    try {
+      await w.ask("Question one");await settle(w,1);const before=count(w,PROFILE);
+      await w.ask("My budget is 25 lakh");await settle(w,2);
+      assert.equal(count(w,PROFILE)-before,1);
+    } finally {w.h.destroy();}
+  });
+test("the open list is read after every message; a closed one is read when the student opens it, and only if a message was sent since",async()=>{
+  const o={items:[saved],env:{now:()=>1000,freshMs:0}},w=await world({message:"Here is your next step."},o);
+  const list=()=>w.h.host.shadowRoot.find(n=>n.id==="vc-facts"),button=w.h.host.shadowRoot.find(n=>n.tagName==="BUTTON"&&n.getAttribute&&n.getAttribute("aria-controls")==="vc-facts");
+  try {
+    await w.ask("Question one");await settle(w,1);
+    const before=count(w,PROFILE);
+    await w.ask("Question two");await settle(w,2);
+    assert.equal(count(w,PROFILE),before,"closed: not read");
+    o.items=[{...saved,value:"25 lakh"}];
+    await button.fire("click");await wait(25);
+    assert.equal(count(w,PROFILE),before+1,"opened after a message: read");
+    assert.match(list().textContent,/25 lakh/);
+    await button.fire("click");await button.fire("click");await wait(25);
+    assert.equal(count(w,PROFILE),before+1,"opened again with nothing sent: not read");
+    await w.ask("Question three");await settle(w,3);
+    assert.equal(count(w,PROFILE),before+2,"open: read after the message");
+  } finally {w.h.destroy();}
+});
+test("a save card on screen is checked after the next message, so an answered one goes",async()=>{
+  const o={items:[{...saved,factId:"fact-2",status:"proposed",pendingChange:{candidateId:"cand-1",version:"v-1",value:"20 lakh",proposedAt:"2026-12-23T00:00:00.000Z",threadId:"thread-private"},threadId:"thread-private"}],env:{now:()=>1000,freshMs:0}};
+  const w=await world({message:"Here is your next step."},o),root=()=>w.h.host.shadowRoot.textContent;
+  try {
+    assert.match(root(),/Save to your profile\?/);
+    o.items=[{...saved}];
+    await w.ask("Which exams come next");await settle(w,1);
+    assert.doesNotMatch(root(),/Save to your profile\?/);
   } finally {w.h.destroy();}
 });
 test("a thread list read inside the freshness window is reused, one outside it is read again",async()=>{

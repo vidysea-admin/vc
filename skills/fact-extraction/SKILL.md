@@ -35,6 +35,8 @@ Examples (the original is shown first):
 
 `knownFacts` (optional) lists the details this student already saved, as `{key, value}`. Use it only to choose the `key`: when the turn corrects, replaces or updates one of them ("correction: it is the coding club", "not Canada, Japan now", "ab budget 30 lakh hai"), emit ONE fact with exactly that saved `key` and the new `value`, and not a second key for the same detail. The `quote` still comes from the turn. Never emit a saved detail that this turn does not state, and never copy a saved `value` into a new fact.
 
+An interest, hobby, activity (`extracurricular`) or skill is one of several. When the turn tells of another one ("I like the robotics club" while "building drones" is saved, "I also joined the coding club"), emit it as a new fact and say nothing about the saved ones; two in one turn are two facts. Only when the turn says a saved one is wrong or over ("it was the robotics club, not the coding club", "change coding club to robotics club", "ab chess nahi, football") does that fact also carry `replaces`: the exact saved `value` it takes the place of, copied from `knownFacts`. Leave `replaces` out in every other case, and for every other kind of detail.
+
 ## Output shape
 
 `Fact[]` (see `FactSchema`): `{key, value, source: {type:"transcript", quote, turnId}, confidence,

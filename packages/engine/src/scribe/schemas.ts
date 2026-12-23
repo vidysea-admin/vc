@@ -123,6 +123,9 @@ export const CandidateFactSchema = z.object({
   // t057 c6: some models echo `validFrom` (the SKILL once asked for it). It is accepted and IGNORED: nodes.ts always
   // sets validFrom itself (never model-chosen), and a strict-parse drop here silently lost every fact.
   validFrom: z.unknown().optional(),
+  // 23 Dec: a student turn that corrects a saved interest, hobby, activity or skill names the saved value here. nodes.ts checks it against
+  // `knownFacts` and ignores anything else; a session transcript has no use for it. Any type is accepted, so a bad one never costs the fact.
+  replaces: z.unknown().optional(),
 }).strict();
 export type CandidateFact = z.infer<typeof CandidateFactSchema>;
 

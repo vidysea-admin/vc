@@ -34,3 +34,9 @@ test("T-055: no preference is assumed from a candidate or conflicting stored val
   assert.doesNotMatch(readConfirmedGoal([goal,{...goal,value:"Pilot"}],false),/Doctor|Pilot/);
   assert.doesNotMatch(readConfirmedGoal([{...goal,value:"https://example.invalid"}],false),/example/);
 });
+test("23 Dec: several saved hobbies are all told, not refused as a conflict; one with a link in it is left out",()=>{
+  const hobby=(value:string,source="student-confirmed")=>({key:"hobby",source,value});
+  assert.equal(readConfirmedGoal([hobby("Chess"),hobby("Coding")],false,"hobby"),"Your confirmed hobbies are Chess and Coding.");
+  assert.equal(readConfirmedGoal([hobby("Chess"),hobby("https://example.invalid"),hobby("Swimming","pending")],false,"hobby"),"Your confirmed hobby is Chess.");
+  assert.doesNotMatch(readConfirmedGoal([{...hobby("Japan"),key:"target_country"},{...hobby("Germany"),key:"target_country"}],false,"target_country"),/Japan|Germany/);
+});

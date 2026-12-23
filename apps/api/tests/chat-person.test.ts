@@ -877,7 +877,7 @@ test("signed route: a good page and outcome:true reach the engine; a bad page do
 // ---------------------------------------------------------------------------
 // "Remember that ..." (22 Dec, freeze list row 1): the same answer lists what was noted and asks before saving; a typed yes saves exactly that list.
 // ---------------------------------------------------------------------------
-type Heard = { key: string; value: string; quote?: string; sourceLang?: string; sensitive?: boolean };
+type Heard = { key: string; value: string; quote?: string; sourceLang?: string; sensitive?: boolean; replaces?: string };
 type ExtractArgs = { text: string; response?: unknown; known?: { key: string; value: string }[] };
 const TWO: Heard[] = [{ key: "target_country", value: "Canada", quote: "study in Canada" }, { key: "budget_inr", value: "2500000", quote: "budget is 25 lakh a year" }];
 const REMEMBER_TEXT = "remember that I want to study in Canada and my budget is 25 lakh a year";
@@ -892,7 +892,10 @@ async function rememberWorld(heard: Heard[] | ((args: ExtractArgs) => Heard[] | 
   const say = async (text: string, more: Record<string, unknown> = {}) => { w.clock.ms += 1000; const res = await call(w, "POST", turnsPath(PL, th), { token, body: { text, ...more } }); return { status: res.status, json: res.json, message: String(res.json?.message ?? "") }; };
   const profile = async () => (await call(w, "GET", `/v1/students/${PL}/chat/profile`, { token })).json as { facts: { key: string; value: string }[]; proposed: { key: string; value: string }[] };
   const saved = async () => Object.fromEntries((await profile()).facts.map((f) => [f.key, f.value]));
-  return { w, say, profile, saved, heardArgs };
+  /** The Save button of a card in the memory list. */
+  const press = async (card: { factId: string; candidateId: string; expectedVersion: string; value: string }) => (await call(w, "POST", `/v1/students/${PL}/chat/profile/facts/${card.factId}/decision`,
+    { token, body: { action: "confirm", threadId: th, candidateId: card.candidateId, expectedVersion: card.expectedVersion, value: card.value } })).status;
+  return { w, say, profile, saved, heardArgs, press };
 }
 const LISTED = {
   en: { text: REMEMBER_TEXT, list: "- Target country: Canada", ask: /Should I save this to your profile\? Say yes or no\.$/, yes: "yes", done: /^Saved:\n/ },
@@ -1262,5 +1265,171 @@ test("remember: a budget in another currency keeps it, and a detail that is only
   try {
     const r = await say("remember my budget is 20000 dollars and 9876543210");
     assert.match(r.message, /: 20000 USD/); assert.doesNotMatch(r.message, /9876543210|\[PHONE/);
+  } finally { w.cleanup(); }
+});
+
+// ---------------------------------------------------------------------------
+// 23 Dec (live, Vidysea dev, signed in): the correction right after a save, another interest beside the saved one, and "saved" only after the read-back.
+// ---------------------------------------------------------------------------
+const ACT = "Activity outside class";
+const refOf = (card: Record<string, unknown>) => ({ promptId: card.promptId, factId: card.factId, candidateId: card.candidateId, expectedVersion: card.expectedVersion, value: card.value });
+/** The student's saved details as sorted "key=value" lines: two of one key are two lines. */
+const keptLines = async (profile: () => Promise<{ facts: { key: string; value: string }[] }>) => (await profile()).facts.map((f) => `${f.key}=${f.value}`).sort();
+/** The same provider, answering only after `before` settles. */
+const after = (provider: MockProvider, before: () => Promise<unknown>) => ({ kind: provider.kind, model: provider.model, generate: async (request: never) => { await before(); return provider.generate(request); } }) as unknown as MockProvider;
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const byWords = (rules: [RegExp, Heard[]][]) => ({ text }: ExtractArgs): Heard[] => rules.find(([re]) => re.test(text))?.[1] ?? [];
+
+test("23 Dec: 'correction: it was the robotics club, not the coding club' right after the save shows old and new at once and the card replaces it", async () => {
+  let slow = false;
+  // The live case: the reading of the correction did not come back in time.
+  const provider = after(new MockProvider({ responses: { "fact-extraction": ((input: unknown) =>
+    ({ facts: [{ key: "extracurricular", value: "coding club", source: { type: "transcript", quote: "I joined the coding club", turnId: /"turnId":"([^"]+)"/.exec(JSON.stringify(input))?.[1] ?? "t" }, confidence: 0.9, purposeTags: ["counselling"], sensitivity: "low" }] })) as never } }),
+  () => (slow ? new Promise(() => undefined) : Promise.resolve()));
+  const extract = createStudentFactExtractor({ provider, skillsDir: SKILLS_DIR });
+  for (const typed of ["correction: it was the robotics club, not the coding club", "Correction: it is the robotics club, not the coding club. Please update that.", "coding club nahi, robotics club"]) for (const about of ["remember", "none"]) {
+    slow = false; let n = 0;
+    const { w, say, profile } = await rememberWorld([], {}, { rememberWaitMs: 1500, extractFacts: extract, graph: { understand: { env: {}, onTurn: () => undefined, provider: new MockProvider({ responses: { "student-turn-decide":
+      (() => decideOut({ about: n++ === 0 ? "remember" : about, move: "answer", intent: "chit_chat" })) as never } }) } } });
+    try {
+      assert.match((await say("I joined the coding club this week, please save this activity")).message, new RegExp(`- ${ACT}: coding club`));
+      assert.equal((await say("yes")).message, `Saved. ${ACT}: coding club.`);
+      slow = true;
+      const change = await say(typed);
+      assert.equal(change.status, 200);
+      assert.match(change.message, new RegExp(`- ${ACT}: coding club → robotics club`), `${typed} | ${about}: ${change.message}`);
+      assert.doesNotMatch(change.message, /still noting|haven't saved|abhi kuch save/u);
+      assert.equal(change.json.memoryConfirmation?.currentValue, "coding club"); assert.equal(change.json.memoryConfirmation?.value, "robotics club");
+      assert.deepEqual(await keptLines(profile), ["extracurricular=coding club"], "nothing changes before the yes");
+      const done = await say("yes", { memoryConfirmation: refOf(change.json.memoryConfirmation) });
+      assert.equal(done.message, `Saved. ${ACT}: robotics club.`);
+      assert.deepEqual(await keptLines(profile), ["extracurricular=robotics club"]);
+    } finally { w.cleanup(); }
+  }
+});
+
+test("23 Dec: a correction before the yes changes the detail that still waits, and the yes saves the new one only", async () => {
+  const { w, say, profile, heardArgs } = await rememberWorld(byWords([[/correction/, [{ key: "extracurricular", value: "robotics club", replaces: "coding club" }]], [/joined/, [{ key: "extracurricular", value: "coding club" }]]]));
+  try {
+    await say("I joined the coding club, please save this activity");
+    const fixed = await say("correction: it was the robotics club, not the coding club");
+    assert.deepEqual(heardArgs[1]?.known, [{ key: "extracurricular", value: "coding club" }], "the detail that waits is known to the reading");
+    assert.match(fixed.message, new RegExp(`- ${ACT}: robotics club`)); assert.doesNotMatch(fixed.message, /: coding club/);
+    await say("yes");
+    assert.deepEqual(await keptLines(profile), ["extracurricular=robotics club"]);
+    assert.deepEqual((await profile()).proposed, []);
+  } finally { w.cleanup(); }
+});
+
+test("23 Dec: another interest or activity is added beside the saved one; a correction or a budget still replaces", async () => {
+  const { w, say, profile } = await rememberWorld(byWords([
+    [/drones/, [{ key: "interest", value: "building drones" }]],
+    [/like robotics/, [{ key: "interest", value: "robotics club" }]],
+    [/coding/, [{ key: "extracurricular", value: "coding club" }]],
+    [/chess/, [{ key: "extracurricular", value: "chess club" }]],
+    [/that is wrong/, [{ key: "extracurricular", value: "drama club" }]],
+    [/20 lakh/, [{ key: "budget_inr", value: "2000000" }]], [/30 lakh/, [{ key: "budget_inr", value: "3000000" }]],
+  ]));
+  try {
+    for (const text of ["remember that I like building drones", "please note that I like robotics club", "remember that I joined the coding club", "remember that I also joined the chess club", "remember that I like robotics club", "remember my budget is 20 lakh"]) {
+      const r = await say(text); assert.doesNotMatch(r.message, /→/, text); await say("yes");
+    }
+    const both = ["extracurricular=chess club", "extracurricular=coding club", "interest=building drones", "interest=robotics club"];
+    assert.deepEqual(await keptLines(profile), ["budget=₹20 lakh", ...both]);
+    const budget = await say("remember my budget is 30 lakh");
+    assert.match(budget.message, /₹20 lakh → ₹30 lakh/);
+    await say("yes", { memoryConfirmation: refOf(budget.json.memoryConfirmation) });
+    // "That is wrong" names no saved value: the newest saved activity is the one it is about.
+    const wrong = await say("correction, that is wrong, please update it: drama club");
+    assert.match(wrong.message, new RegExp(`- ${ACT}: chess club → drama club`), wrong.message);
+    await say("yes", { memoryConfirmation: refOf(wrong.json.memoryConfirmation) });
+    assert.deepEqual(await keptLines(profile), ["budget=₹30 lakh", "extracurricular=coding club", "extracurricular=drama club", "interest=building drones", "interest=robotics club"]);
+  } finally { w.cleanup(); }
+});
+
+test("23 Dec: the detail is read while the message is still being understood, so the two waits do not add up", async () => {
+  const order: string[] = [];
+  const slowDecide = (ms: number) => ({ graph: { understand: { env: {}, onTurn: () => undefined, provider: after(new MockProvider({ responses: { "student-turn-decide":
+    (() => { order.push("understood"); return decideOut({ about: "remember", move: "answer", intent: "chit_chat" }); }) as never } }), () => pause(ms)) } } });
+  const { w, say } = await rememberWorld(async () => { order.push("read"); return [{ key: "target_country", value: "Japan" }]; }, {}, slowDecide(60));
+  try {
+    assert.match((await say("correction: it is Japan, please update that")).message, /Target country: Japan/);
+    assert.deepEqual(order, ["read", "understood"]);
+    // The whole turn has one limit: what the understanding used is not waited for again.
+    const slow = await rememberWorld(() => new Promise<Heard[]>(() => undefined), {}, { rememberWaitMs: 1200, ...slowDecide(1200) });
+    try {
+      const from = Date.now(); const r = await slow.say(REMEMBER_TEXT);
+      assert.match(r.message, /^I am still noting that down\. It is not saved yet\./);
+      assert.ok(Date.now() - from < 2200, `took ${Date.now() - from} ms`);
+    } finally { slow.w.cleanup(); }
+  } finally { w.cleanup(); }
+});
+
+/** Makes the next saves misbehave: "fails" throws, "lost" says yes and writes nothing, "slow" writes after release(). */
+function badSaves(w: { fakeDb: { collection: (name: string) => unknown } }, how: "fails" | "lost" | "slow") {
+  const col = w.fakeDb.collection(COLLECTION_NAMES.profile_facts) as { updateOne: (...a: unknown[]) => Promise<unknown> };
+  const real = col.updateOne; let release = () => undefined as void; const gate = new Promise<void>((r) => { release = () => r(); });
+  col.updateOne = async function (this: unknown, ...args: unknown[]) {
+    if ((args[1] as { $set?: { status?: string } })?.$set?.status !== "confirmed") return real.apply(col, args);
+    if (how === "fails") throw new Error("connection reset by secret-host");
+    if (how === "lost") return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 };
+    await gate; return real.apply(col, args);
+  };
+  return { release, restore: () => { col.updateOne = real; } };
+}
+test("23 Dec: 'Saved' is said only for what a read-back shows; a failed, lost or slow save is told, with what to do", async () => {
+  for (const how of ["fails", "lost", "slow"] as const) for (const typed of [true, false]) {
+    const { w, say, profile, saved } = await rememberWorld(typed ? TWO : [TWO[0]!], {}, { rememberWaitMs: 500 });
+    try {
+      const asked = await say(REMEMBER_TEXT);
+      const bad = badSaves(w, how);
+      const r = await say("yes", typed ? {} : { memoryConfirmation: refOf(asked.json.memoryConfirmation) });
+      assert.equal(r.status, 200, `${how} ${JSON.stringify(r.json)}`);
+      assert.doesNotMatch(r.message, /^Saved|secret-host/, how);
+      assert.match(r.message, /^This is not saved yet:\n- Target country: Canada/, `${how}: ${r.message}`);
+      assert.match(r.message, /Should I save this to your profile\? Say yes or no\.$/, "the way on is a yes");
+      bad.release(); bad.restore(); await settle(); await settle();
+      if (how === "slow") assert.equal((await saved())["target-country"], "Canada", "the late write still lands");
+      if (how === "lost") { assert.match((await say("yes")).message, /^Saved/); assert.equal((await saved())["target-country"], "Canada"); }
+      if (how !== "fails") assert.deepEqual((await profile()).proposed.filter((f) => f.key === "target-country"), []);
+    } finally { w.cleanup(); }
+  }
+});
+
+test("23 Dec: a card whose detail changed meanwhile saves nothing and says no 'Saved'", async () => {
+  const { w, say, profile } = await rememberWorld(byWords([[/Japan/, [{ key: "target_country", value: "Japan" }]], [/Canada/, [{ key: "target_country", value: "Canada" }]]]));
+  try {
+    const old = (await say("remember that I want Canada")).json.memoryConfirmation;
+    await say("no wait, remember that I want Japan");
+    const r = await say("yes", { memoryConfirmation: refOf(old) });
+    assert.equal(r.status, 409); assert.doesNotMatch(JSON.stringify(r.json), /Saved/);
+    assert.deepEqual((await profile()).facts, []);
+  } finally { w.cleanup(); }
+});
+
+test("23 Dec: 'what was my budget?' gets the budget alone, a detail that is not saved is said to be not saved, and 'what do you remember about me' still lists all", async () => {
+  let about = "remember";
+  const { w, say } = await rememberWorld(byWords([[/drones/, [{ key: "interest", value: "building drones" }]], [/20 lakh/, [{ key: "budget_inr", value: "2000000" }]]]), {}, { graph: { understand: { env: {}, onTurn: () => undefined,
+    provider: new MockProvider({ responses: { "student-turn-decide": (() => decideOut({ about, move: "answer", intent: "chit_chat" })) as never } }) } } });
+  try {
+    for (const text of ["remember that I like building drones", "remember my budget is 20 lakh"]) { await say(text); await say("yes"); }
+    about = "recall";
+    const budget = await say("what was my budget?");
+    assert.match(budget.message, /^Budget: ₹20 lakh \(you confirmed it in chat\)\./, budget.message); assert.doesNotMatch(budget.message, /drones/);
+    const country = await say("what was my target country?");
+    assert.doesNotMatch(country.message, /drones|20 lakh/, country.message); assert.match(country.message, /is not saved yet|couldn't verify/, country.message);
+    const all = await say("What do you remember about me?");
+    assert.match(all.message, /drones/); assert.match(all.message, /₹20 lakh/);
+  } finally { w.cleanup(); }
+});
+
+test("23 Dec: the Save button is answered as done only when the row reads back as saved", async () => {
+  const { w, say, saved, press } = await rememberWorld([TWO[0]!]);
+  try {
+    const card = (await say(REMEMBER_TEXT)).json.memoryConfirmation;
+    const bad = badSaves(w, "lost");
+    assert.equal(await press(card), 409, "the write said yes and stored nothing");
+    bad.restore(); assert.deepEqual(await saved(), {});
+    assert.equal(await press(card), 200); assert.equal((await saved())["target-country"], "Canada");
   } finally { w.cleanup(); }
 });

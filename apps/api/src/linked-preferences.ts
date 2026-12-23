@@ -1,5 +1,5 @@
 import { getChatThread, readStudentMemoryRevision, recentProfileFactWindow, type ProfileFactDoc, type SiteSubject, type tenantScopedDb } from "@vc/db";
-import { redactPii } from "@vc/schemas";
+import { listedDetailGroup, redactPii } from "@vc/schemas";
 
 type Db = ReturnType<typeof tenantScopedDb>;
 const labels = {
@@ -32,6 +32,9 @@ export async function linkedPreferences(
   }));
   const used: Candidate[] = [];
   const lines: string[] = [];
+  const readable = (value: string) => /^[\p{L}\p{M}][\p{L}\p{M} &+()'-]{0,79}$/u.test(value) && redactPii(value,{knownNames}).text === value;
+  const saidOn = (chosen: Candidate, latest: number) =>
+    `(confirmed on ${chosen.owner.tenantId === "pathlynks-preprod" ? "PathLynks" : "Vidysea"}, ${new Date(latest).toISOString().slice(0,10)}).`;
   for (const key of keys.slice(0,cap)) {
     // Rank decisions before values. A full page cannot prove the absence of a
     // decision for this key. An invalid clock on either site also fails closed.
@@ -42,6 +45,19 @@ export async function linkedPreferences(
     const chosen = current[0];
     const label = labels[key];
     const unavailable = `I couldn't verify a current ${label}.`;
+    // 23 Dec: a student can have several hobbies on one site. They are told together; one that cannot be shown is left out.
+    if (listedDetailGroup(key) !== undefined && winners.length === 1 && current.length > 1) {
+      const allowed = await Promise.all(current.map(async c => readable(c.row.value.trim()) && await sourceAllowed(c, now)));
+      const shown = current.filter((_, i) => allowed[i]), names = [...new Set(shown.map(c => c.row.value.trim()))];
+      if (names.length > 1) {
+        used.push(...shown);
+        lines.push(`Your hobbies are ${names.slice(0,-1).join(", ")} and ${names.at(-1)} ${saidOn(shown[0]!, latest)}`);
+      } else if (names.length === 1) {
+        used.push(...shown);
+        lines.push(`Your ${label} is ${names[0]} ${saidOn(shown[0]!, latest)}`);
+      } else lines.push(unavailable);
+      continue;
+    }
     // Invalid, ambiguous or expired latest observations must never revive an older answer.
     if (!chosen || current.length !== winners.length || !(await Promise.all(current.map(c => sourceAllowed(c, now)))).every(Boolean)) {
       lines.push(unavailable);
@@ -53,13 +69,12 @@ export async function linkedPreferences(
       continue;
     }
     const value = chosen.row.value.trim();
-    if (!/^[\p{L}\p{M}][\p{L}\p{M} &+()'-]{0,79}$/u.test(value) || redactPii(value,{knownNames}).text !== value) {
+    if (!readable(value)) {
       lines.push(unavailable);
       continue;
     }
     used.push(chosen);
-    const site = chosen.owner.tenantId === "pathlynks-preprod" ? "PathLynks" : "Vidysea";
-    lines.push(`Your ${label} is ${value} (confirmed on ${site}, ${new Date(latest).toISOString().slice(0,10)}).`);
+    lines.push(`Your ${label} is ${value} ${saidOn(chosen, latest)}`);
   }
   return {
     message: lines.join(" "),

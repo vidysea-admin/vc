@@ -955,7 +955,7 @@ export const PARTNER_OPENAPI = {
       "One refusal is readable: when a site token does not verify, the 401 answer (and only that answer) carries the access header for a page address that an active partner has listed, with no credentials header and no data. " +
       "A server key never gets an access header. " +
       "A key used on the wrong route, a malformed, unknown, revoked or rotated-out key, and a page key from a foreign origin all get the same 401. " +
-      "A rotate or revoke takes effect within 60 seconds. Limits (per minute, with a Retry-After on 429): 10 anonymous turns per partner and client, 30 student requests per partner's student. " +
+      "A rotate or revoke takes effect within 60 seconds. Limits (per minute, with a Retry-After on 429): 10 anonymous turns per partner and client, 30 student requests per partner's student (the chat list and the saved profile are counted apart, 30 of their own). " +
       "A crisis message always gets the fixed crisis answer (state `escalated`) with Tele-MANAS 14416 (112 in immediate danger), and is never rate limited on the anonymous route.",
   },
   servers: [{ url: "/" }],

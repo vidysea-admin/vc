@@ -1145,6 +1145,27 @@ test("about recall: any wording of 'what do you know about me' lists the saved d
   assert.notEqual((await askOwn("which class am I in as per my report?", { about: "recall", readers: ["pathlynks_report"] })).result.selectedTool, "profile_view");
 });
 
+test("23 Dec: about recall with `details` answers only what was asked, whatever the wording; everything is listed only when everything is asked", async () => {
+  for (const [text, details, want] of [
+    ["how much did I say I can spend on college each year?", ["budget"], /^Budget: ₹25 lakh/], ["remind me which hobby thing I told you", ["interest"], /^Interest: building drones/],
+    ["which class am I in, and what am I interested in?", ["grade", "interest"], /^- Class \/ grade: 12[^\n]*\n- Interest: building drones[^\n]*$/], ["how many hours is my science club?", ["science_club_hours"], /^Science club hours: 2 a week/],
+    ["where did I say I want to go?", ["country"], /^Target country is not saved yet\./], ["what did I say about the exam I like?", ["favourite exam"], /^That detail is not saved yet\./],
+  ] as const) {
+    const { result, web } = await askOwn(text, { about: "recall", details: [...details] });
+    assert.match(result.response.message!, want, text); assert.equal(result.selectedTool, "profile_view"); assert.equal(web, 0);
+    assert.doesNotMatch(result.response.message!, /internal|77/);
+  }
+  // Everything asked, a name of the site's own records, or a site key that is never shown: the list, as before.
+  for (const [text, details] of [["What do you remember about me?", ["budget"]], ["what do you have on me?", []], ["what were my marks, as I told you?", ["marks"]], ["what is that code of mine?", ["x_internal_code"]]] as const) {
+    const said = (await askOwn(text, { about: "recall", details: [...details] })).result.response.message!;
+    assert.match(said, /Interest: building drones/, text); assert.match(said, /Budget: ₹25 lakh/, text);
+  }
+  assert.deepEqual(DecideOutputSchema.parse({ ...decided(), about: "recall", details: ["budget", 4, "", "x".repeat(80), "goal", "interest", "class"] }).details, ["budget", "goal", "interest"]);
+  assert.equal("details" in DecideOutputSchema.parse({ ...decided(), about: "advice", details: ["budget"] }), false);
+  assert.equal("details" in DecideOutputSchema.parse({ ...decided(), about: "recall", details: "budget" }), false);
+  assert.match(DECIDE_PROMPT, /details = /);
+});
+
 test("about advice: the answer comes from the remembered facts and the web is not asked", async () => {
   const { result, web, asked } = await askOwn("what should I work on this month?", { about: "advice" });
   assert.equal(web, 0);

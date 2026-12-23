@@ -352,3 +352,133 @@ test("a saved row with no decision time falls back to its proposal time when jud
   const rows = (await listProfileFacts(site, { studentId })) as Array<{ value: string }>;
   assert.deepEqual(rows.map(r => r.value), ["Nurse"]);
 });
+
+// 23 Dec (live, Vidysea dev, signed in): "I like robotics club" replaced the saved interest "building drones" and "I joined the coding club" replaced "school robotics
+// club". An interest, hobby, activity or skill is one of several: `additional` keeps it beside the saved ones, `replaces` names the saved value a correction is about.
+type Site = ReturnType<typeof tenantScopedDb>;
+const listed = async (site: Site) => (await listProfileFacts(site, { studentId })).map(f => `${f.key}=${f.value}${f.pendingChange && f.pendingChange.value !== f.value ? "->" + f.pendingChange.value : ""}${f.status === "confirmed" ? "" : "?"}`).sort();
+async function keep(site: Site, key: string, value: string, extra: { additional?: boolean; replaces?: string } = { additional: true }, now = then): Promise<string> {
+  const row = await proposeProfileFact(site, { studentId, key, value, ...extra, threadId: "t1" }, { now });
+  assert.ok(row?.pendingChange, `${key}=${value} is offered`);
+  const p = row.pendingChange;
+  await decideProfileFact(site, { studentId, factId: row.factId, action: "confirm", value: p.value, candidateId: p.candidateId, expectedVersion: p.version }, { now });
+  return row.factId;
+}
+
+test("another interest is added beside the saved one, and every reader sees both", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "vidysea-dev");
+  const first = await keep(site, "interest", "building drones");
+  const second = await keep(site, "interest", "robotics club");
+  assert.notEqual(first, second);
+  assert.deepEqual(await listed(site), ["interest=building drones", "interest=robotics club"]);
+  assert.deepEqual((await recentProfileFacts(site, studentId, +then)).map(f => f.value).sort(), ["building drones", "robotics club"]);
+  assert.deepEqual((await listProfileFacts(site, { studentId, factId: second })).map(f => f.value), ["robotics club"], "one row can be read back by its id");
+  await keep(site, "skill", "python"); await keep(site, "skill", "video editing"); await keep(site, "skill", "public speaking");
+  assert.equal((await listed(site)).length, 5);
+});
+
+test("the first interest is an ordinary row, so a caller without the flag still changes it", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "vidysea-dev");
+  const id = await keep(site, "interest", "drones");
+  const changed = await proposeProfileFact(site, { studentId, key: "interest", value: "space" }, { now: then });
+  assert.equal(changed?.factId, id);
+  assert.deepEqual(await listed(site), ["interest=drones->space"]);
+});
+
+test("the same interest, activity or skill is never stored twice, whatever its spelling or which of the list keys it came under", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "vidysea-dev");
+  await keep(site, "extracurricular", "school robotics club");
+  await keep(site, "interest", "building drones");
+  for (const [key, value] of [["extracurricular", "the Robotics club"], ["interest", "robotics club"], ["hobby", "Building  drones"]] as const) {
+    const row = await proposeProfileFact(site, { studentId, key, value, additional: true }, { now: then });
+    assert.equal(row?.status, "confirmed", value); assert.equal(row?.pendingChange, undefined, value);
+  }
+  assert.deepEqual(await listed(site), ["extracurricular=school robotics club", "interest=building drones"]);
+  // A detail that still waits is not offered twice either.
+  const one = await proposeProfileFact(site, { studentId, key: "interest", value: "chess", additional: true, threadId: "t1" }, { now: then });
+  const two = await proposeProfileFact(site, { studentId, key: "interest", value: "Chess", additional: true, threadId: "t1" }, { now: then });
+  assert.equal(one?.factId, two?.factId);
+  assert.equal((await listed(site)).length, 3);
+});
+
+test("a skill is not the same detail as an interest of that name", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "vidysea-dev");
+  await keep(site, "interest", "chess"); await keep(site, "strength", "chess");
+  assert.deepEqual(await listed(site), ["interest=chess", "strength=chess"]);
+});
+
+test("a correction changes the saved row that holds the old value, under whatever list key, and nothing else", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "vidysea-dev");
+  await keep(site, "interest", "building drones");
+  await keep(site, "extracurricular", "chess team");
+  const coding = await keep(site, "extracurricular", "coding club");
+  const row = await proposeProfileFact(site, { studentId, key: "interest", value: "robotics club", replaces: "the coding club", additional: true, threadId: "t1" }, { now: then });
+  assert.equal(row?.factId, coding);
+  assert.equal(row?.key, "extracurricular", "the saved detail keeps its name");
+  assert.deepEqual(await listed(site), ["extracurricular=chess team", "extracurricular=coding club->robotics club", "interest=building drones"]);
+  const p = row!.pendingChange!;
+  await decideProfileFact(site, { studentId, factId: coding, action: "confirm", value: p.value, candidateId: p.candidateId, expectedVersion: p.version }, { now: then });
+  assert.deepEqual(await listed(site), ["extracurricular=chess team", "extracurricular=robotics club", "interest=building drones"]);
+  // The old value is free again: saying it later is a new detail, not the corrected row.
+  await keep(site, "extracurricular", "coding club");
+  assert.equal((await listed(site)).length, 4);
+});
+
+test("a correction to something already saved leaves one row of it", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "vidysea-dev");
+  await keep(site, "extracurricular", "school robotics club");
+  await keep(site, "extracurricular", "coding club");
+  await keep(site, "extracurricular", "robotics club", { replaces: "coding club" });
+  assert.deepEqual(await listed(site), ["extracurricular=robotics club"]);
+});
+
+test("forgetting one of several interests or hobbies leaves the others, the first one included", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "vidysea-dev");
+  for (const key of ["interest", "hobby"]) {
+    const a = await keep(site, key, "chess " + key), b = await keep(site, key, "guitar " + key);
+    await keep(site, key, "cricket " + key);
+    await decideProfileFact(site, { studentId, factId: b, action: "erase" }, { now: then });
+    assert.deepEqual((await listed(site)).filter(x => x.startsWith(key)), [`${key}=chess ${key}`, `${key}=cricket ${key}`]);
+    await decideProfileFact(site, { studentId, factId: a, action: "erase" }, { now: then });
+    assert.deepEqual((await listed(site)).filter(x => x.startsWith(key)), [`${key}=cricket ${key}`]);
+  }
+});
+
+test("a no to an added interest removes that offer only", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "vidysea-dev");
+  await keep(site, "interest", "chess");
+  const row = await proposeProfileFact(site, { studentId, key: "interest", value: "guitar", additional: true, threadId: "t1" }, { now: then });
+  assert.deepEqual(await listed(site), ["interest=chess", "interest=guitar?"]);
+  const p = row!.pendingChange!;
+  await decideProfileFact(site, { studentId, factId: row!.factId, action: "reject", value: p.value, candidateId: p.candidateId, expectedVersion: p.version }, { now: then });
+  assert.deepEqual(await listed(site), ["interest=chess"]);
+});
+
+test("the flag does nothing for a detail that has one value: a new budget is still a change of the saved one", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "vidysea-dev");
+  await keep(site, "budget", "20 lakh"); await keep(site, "favourite_hobby", "chess");
+  await proposeProfileFact(site, { studentId, key: "budget", value: "30 lakh", additional: true }, { now: then });
+  await proposeProfileFact(site, { studentId, key: "favourite_hobby", value: "guitar", additional: true }, { now: then });
+  assert.deepEqual(await listed(site), ["budget=20 lakh->30 lakh", "hobby=chess->guitar"]);
+});
+
+test("a correction before the yes changes the detail that still waits, and one beside a saved value changes the waiting change", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "vidysea-dev");
+  await keep(site, "extracurricular", "swimming team");
+  const first = await proposeProfileFact(site, { studentId, key: "extracurricular", value: "coding club", additional: true, threadId: "t1" }, { now: then });
+  const fixed = await proposeProfileFact(site, { studentId, key: "extracurricular", value: "robotics club", replaces: "coding club", threadId: "t1" }, { now: then });
+  assert.equal(fixed?.factId, first?.factId);
+  assert.deepEqual(await listed(site), ["extracurricular=robotics club?", "extracurricular=swimming team"]);
+  await keep(site, "extracurricular", "robotics club");
+  await proposeProfileFact(site, { studentId, key: "extracurricular", value: "chess club", replaces: "robotics club", threadId: "t1" }, { now: then });
+  await proposeProfileFact(site, { studentId, key: "extracurricular", value: "drama club", replaces: "chess club", threadId: "t1" }, { now: then });
+  assert.deepEqual(await listed(site), ["extracurricular=robotics club->drama club", "extracurricular=swimming team"]);
+});
+
+test("reading one row back returns that stored row itself, even when the list shows a newer spelling of the same detail", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "vidysea-dev");
+  for (const [id, key, value, decidedAt] of [["old", "intended_career", "doctor", "2024-05-01T00:00:00.000Z"], ["new", "career_goal", "engineer", "2024-05-10T00:00:00.000Z"]] as const)
+    await site.collection("profile_facts").insertOne({ _id: id, factId: id, studentId, key, value, status: "confirmed", source: "chat", proposedAt: decidedAt, decidedAt } as never);
+  assert.deepEqual((await listProfileFacts(site, { studentId })).map(f => f.value), ["engineer"]);
+  assert.deepEqual((await listProfileFacts(site, { studentId, factId: "old" })).map(f => f.value), ["doctor"]);
+});

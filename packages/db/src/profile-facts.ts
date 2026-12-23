@@ -8,11 +8,12 @@
  *
  * Values are redacted (names, phones, emails) before they are stored, like every other student text (D-093 6A). One row per
  * (student, key): `_id` is a hash of both, so proposing the same key again never makes a duplicate and never downgrades a
- * confirmed fact. Tenant-scoped Db only; every write is fence-aware.
+ * confirmed fact. 23 Dec 2026: interests, hobbies, activities and skills are lists; another one is a row of its own (`additional`).
+ * Tenant-scoped Db only; every write is fence-aware.
  */
 import { createHash, randomUUID } from "node:crypto";
 import type { Collection, Db } from "mongodb";
-import { AUTHORITATIVE_PROFILE_KEY, canonicalPreferenceKey, redactPii, type PendingProfileChange } from "@vc/schemas";
+import { AUTHORITATIVE_PROFILE_KEY, canonicalPreferenceKey, listedDetailGroup, redactPii, sameListedDetail, type PendingProfileChange } from "@vc/schemas";
 import { assertStudentNotFenced, StudentFencedError } from "./erasure.js";
 import { COLLECTION_NAMES } from "./collections.js";
 import { fencedStudentWrite, getChatThread, requireNonEmptyFields, requireScopedDb } from "./chat-threads.js";
@@ -32,6 +33,8 @@ export interface ProfileFactDoc {
   sourceLang?: string;
   status: ProfileFactStatus;
   source: "chat";
+  /** One more value of a list detail (a second interest), beside the row the key alone names. Never set on a detail with one value. */
+  additional?: true;
   threadId?: string;
   turnId?: string;
   proposedAt: string;
@@ -64,6 +67,12 @@ const PREFERENCE_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
 
 function preferenceIdentity(key: string) {
   return HOBBY_ALIAS.test(key.trim()) ? "hobby" : canonicalPreferenceKey(key);
+}
+
+/** What a row is about for the readers: rows of one key are one detail (legacy aliases), but each added interest or skill is a detail of its own. */
+function rowIdentity(row: ProfileFactDoc): string | null {
+  const identity = preferenceIdentity(row.key);
+  return identity === null || row.additional !== true ? identity : `${identity}\u0000${row.factId}`;
 }
 
 // 14 Dec: "Doctor" and "doctor" are one value. A text that differs from the saved one only in letter case or spacing
@@ -103,12 +112,54 @@ function compareFactRows(a: ProfileFactDoc, b: ProfileFactDoc): number {
   return a.factId < b.factId ? -1 : a.factId > b.factId ? 1 : 0;
 }
 
-/** Every row of this student whose key folds to the same public key as `key` (the canonical row and legacy aliases). */
+async function studentRows(db: Db, studentId: string): Promise<ProfileFactDoc[]> {
+  const rows = await factsOf(db).find({ studentId, key: { $type: "string" } } as never).limit(STUDENT_FACT_CAP).toArray();
+  return rows.filter(r => r.studentId === studentId);
+}
+
+/** Every row of this student whose key folds to the same public key as `key` (the canonical row, legacy aliases and the added ones). */
 async function sameKeyRows(db: Db, studentId: string, key: string): Promise<ProfileFactDoc[]> {
   const identity = preferenceIdentity(key);
   if (identity === null) return [];
-  const rows = await factsOf(db).find({ studentId, key: { $type: "string" } } as never).limit(STUDENT_FACT_CAP).toArray();
-  return rows.filter(r => r.studentId === studentId && preferenceIdentity(r.key) === identity);
+  return (await studentRows(db, studentId)).filter(r => preferenceIdentity(r.key) === identity);
+}
+
+/** Does this row hold that value of a list detail, saved or still waiting? */
+const holdsListed = (r: ProfileFactDoc, value: string): boolean => listedDetailGroup(r.key) !== undefined && sameListedDetail(r.value, value);
+
+/**
+ * 23 Dec 2026: the row a chat detail lands on. `replaces` names the saved value being corrected: the row that holds it changes, under any list key. `additional`
+ * is one more interest, hobby, activity or skill: a value already there is that row, and a new one gets a row of its own beside the others. Without either
+ * (and for a detail that has one value) the row of the key changes, as before. `same` is a saved row that already says it: nothing is offered.
+ */
+function rowFor(rows: ProfileFactDoc[], studentId: string, key: string, value: string, input: { key: string; additional?: boolean; replaces?: string }): { factId: string; additional?: true; same?: ProfileFactDoc } {
+  const group = listedDetailGroup(input.key); // the key as it came: "favourite_hobby" is stored as "hobby" and still has one value
+  const siblings = rows.filter(r => preferenceIdentity(r.key) === key && (group !== undefined || r.additional !== true)).sort(compareFactRows);
+  const near = (r: ProfileFactDoc) => preferenceIdentity(r.key) === key ? 0 : listedDetailGroup(r.key) === group ? 1 : 2;
+  const saved = (r: ProfileFactDoc) => r.status === "confirmed" ? 0 : 1;
+  if (group !== undefined && input.replaces !== undefined) {
+    const old = rows.filter(r => holdsListed(r, input.replaces!)).sort((a, b) => saved(a) - saved(b) || near(a) - near(b) || compareFactRows(a, b))[0]
+      ?? rows.find(r => listedDetailGroup(r.key) !== undefined && r.pendingChange !== undefined && sameListedDetail(r.pendingChange.value, input.replaces!));
+    if (old) return { factId: old.factId };
+  }
+  if (group !== undefined && input.additional === true) {
+    const alike = rows.filter(r => listedDetailGroup(r.key) === group);
+    const there = alike.filter(r => holdsListed(r, value)).sort((a, b) => saved(a) - saved(b) || near(a) - near(b) || compareFactRows(a, b))[0];
+    if (there) return there.status === "confirmed" ? { factId: there.factId, same: there } : { factId: there.factId };
+    const waiting = alike.find(r => r.pendingChange !== undefined && sameListedDetail(r.pendingChange.value, value));
+    if (waiting) return { factId: waiting.factId };
+    if (siblings.some(r => r.additional !== true)) {
+      // The id follows the value, so two tabs saying the same thing meet in one row; a row whose value was corrected since keeps its id, so the next free one is taken.
+      const word = value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+      for (let n = 0; ; n++) {
+        const factId = createHash("sha256").update([studentId, key, word, ...(n === 0 ? [] : [n])].join("\u0000")).digest("hex").slice(0, 32);
+        if (!rows.some(r => r.factId === factId)) return { factId, additional: true };
+      }
+    }
+    return { factId: profileFactId(studentId, key) };
+  }
+  // A saved row comes before one that only waits: a new value beside a saved one is a change of it, never a new detail.
+  return { factId: (siblings.find(r => r.status === "confirmed") ?? siblings[0])?.factId ?? profileFactId(studentId, key) };
 }
 
 export function profileFactId(studentId: string, key: string): string {
@@ -149,6 +200,10 @@ export interface ProposeProfileFactInput {
   sourceLang?: string;
   threadId?: string;
   turnId?: string;
+  /** One more interest, hobby, activity or skill, beside the saved ones. No effect on a detail that has one value. */
+  additional?: boolean;
+  /** The saved interest, hobby, activity or skill the student corrected; the row that holds it changes. Unknown values are ignored. */
+  replaces?: string;
 }
 
 /** Stage one bounded candidate without replacing the active confirmed value or its provenance. */
@@ -162,9 +217,8 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
   const key = preferenceIdentity(redactPii(input.key).text);
   if (key === null) throw new TypeError("proposeProfileFact: authoritative account field");
   // A legacy row stored under an alias has its own id. The change goes on THAT row, never a second one the reader would hide.
-  const siblings = (await sameKeyRows(db, input.studentId, key)).sort(compareFactRows);
-  // A saved row comes before one that only waits: a new value beside a saved one is a change of it, never a new detail.
-  const factId = (siblings.find(r => r.status === "confirmed") ?? siblings[0])?.factId ?? profileFactId(input.studentId, key);
+  const target = rowFor(await studentRows(db, input.studentId), input.studentId, key, value, input);
+  const factId = target.factId;
   const at = (options.now ?? new Date()).toISOString();
   const origin = {
     ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
@@ -175,6 +229,8 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
   if(expectedRevision !== await readStudentMemoryRevision(db,input.studentId))return null;
   const existing = await factsOf(db).findOne({ _id: factId, studentId: input.studentId } as never);
   const proposalToken=randomUUID();
+  // "the Robotics club" beside a saved "school robotics club" says nothing new; one too old to be current is offered again, as a restated value always was.
+  const restated = target.same !== undefined && existing !== null && existing.status === "confirmed" && existing.value === target.same.value;
   const pendingChange: PendingProfileChange = { candidateId: randomUUID(), version: randomUUID(), value, proposedAt: at, ...source, ...origin };
   const created: string[] = [];
   let wroteProposal = false;
@@ -184,7 +240,7 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
     async (op) => {
       const res = await factsOf(db).updateOne(
         { _id: factId, studentId: input.studentId } as never,
-        { $setOnInsert: { factId, key, value, ...source, status: "proposed", source: "chat", proposedAt: at, pendingChange, proposalToken, proposalPending: true, ...origin } } as never,
+        { $setOnInsert: { factId, key, value, ...source, status: "proposed", source: "chat", ...(target.additional ? { additional: true } : {}), proposedAt: at, pendingChange, proposalToken, proposalPending: true, ...origin } } as never,
         { upsert: true, ...op },
       );
       if (res.upsertedCount === 1) {
@@ -193,7 +249,7 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
         return;
       }
       if (!existing) return;
-      if (existing.status === "confirmed" && sameFactValue(existing.value, value) && currentEnough(existing, Date.parse(at))) {
+      if (existing.status === "confirmed" && (restated || sameFactValue(existing.value, value)) && currentEnough(existing, Date.parse(at))) {
         // The student restated the saved value: a different change still waiting is dropped, as a "no" would drop it.
         if (existing.pendingChange) await factsOf(db).updateOne(
           { _id: factId, studentId: input.studentId, status: "confirmed", proposalToken: existing.proposalToken ?? { $exists: false },
@@ -270,7 +326,7 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
   return row as ProfileFactDoc;
 }
 
-export async function listProfileFacts(db: Db, input: { studentId: string; limit?: number; after?: string; status?: ProfileFactStatus; forContext?: boolean; pendingIn?: string }): Promise<ProfileFactDoc[]> {
+export async function listProfileFacts(db: Db, input: { studentId: string; limit?: number; after?: string; status?: ProfileFactStatus; forContext?: boolean; pendingIn?: string; factId?: string }): Promise<ProfileFactDoc[]> {
   requireScopedDb(db, "listProfileFacts");
   requireNonEmptyFields({studentId:input.studentId}, "listProfileFacts");
   await assertStudentNotFenced(db,input.studentId);
@@ -284,7 +340,8 @@ export async function listProfileFacts(db: Db, input: { studentId: string; limit
   // The profile UI pages by factId. Only the bounded context reader uses decision order.
   if (input.forContext && (input.status !== "confirmed" || input.after !== undefined))
     throw new TypeError("Invalid context page");
-  const baseFilter = { studentId: input.studentId, key: { $type: "string", $not: AUTHORITATIVE_PROFILE_KEY }, $or: [{status:"confirmed"},{proposalPending: { $exists: false }}] };
+  // `factId` reads one stored row back after a write: that row itself, not the one the dedupe below would show for its detail.
+  const baseFilter = { studentId: input.studentId, ...(input.factId === undefined ? {} : { factId: input.factId }), key: { $type: "string", $not: AUTHORITATIVE_PROFILE_KEY }, $or: [{status:"confirmed"},{proposalPending: { $exists: false }}] };
   // Context reader: unchanged, a decision-time sort then the cap. Profile reader: dedupe over the student's whole set first, then
   // the factId cursor and limit, so a duplicate can neither shrink the page nor appear on two pages.
   const raw = await factsOf(db).find((input.forContext
@@ -298,7 +355,7 @@ export async function listProfileFacts(db: Db, input: { studentId: string; limit
     // 14 Dec: legacy rows stored under an alias ("intended_career") and the canonical row ("career_goal") are one public fact.
     const groups = new Map<string, ProfileFactDoc[]>();
     for (const row of visible) {
-      const id = preferenceIdentity(row.key) as string;
+      const id = rowIdentity(row) as string;
       groups.set(id, [...(groups.get(id) ?? []), row]);
     }
     // 14 Dec (live 00185): a row that only restates, in another case, the value the reader shows as saved is not a change.
@@ -316,7 +373,7 @@ export async function listProfileFacts(db: Db, input: { studentId: string; limit
     // dropped too, so the older row cannot outrank the shown saved value with a stale offer.
     const time = (v: string | undefined) => Date.parse(v ?? "");
     visible = visible.flatMap(row => {
-      const saved = shownSaved.get(preferenceIdentity(row.key) as string);
+      const saved = shownSaved.get(rowIdentity(row) as string);
       const next = row.pendingChange?.value ?? (row.status === "confirmed" ? undefined : row.value);
       if (next === undefined || saved === undefined) return [row];
       const overtaken = saved.factId !== row.factId
@@ -328,11 +385,11 @@ export async function listProfileFacts(db: Db, input: { studentId: string; limit
     });
     const best = new Map<string, ProfileFactDoc>();
     for (const row of visible) {
-      const id = preferenceIdentity(row.key) as string;
+      const id = rowIdentity(row) as string;
       const cur = best.get(id);
       if (!cur || compareFactRows(row, cur) < 0) best.set(id, row);
     }
-    visible = visible.filter(row => best.get(preferenceIdentity(row.key) as string) === row)
+    visible = visible.filter(row => best.get(rowIdentity(row) as string) === row)
       .filter(row => (input.status === undefined || row.status === input.status) && (input.after === undefined || row.factId > input.after))
       // 22 Dec: only the rows with a change waiting in this chat, so more than a page of saved details never hides one.
       .filter(row => input.pendingIn === undefined || row.pendingChange?.threadId === input.pendingIn)
@@ -362,11 +419,13 @@ export async function recentProfileFacts(db: Db, studentId: string, now: number)
 export async function recentProfileFactWindow(db: Db, studentId: string, now: number) {
   const rows = await listProfileFacts(db, {studentId, status:"confirmed", limit:21, forContext:true});
   const latest = new Map<string, number>();
+  const seen = new Set<string>();
   const active: ProfileFactDoc[] = [];
   for (const row of rows) {
-    const key = preferenceIdentity(row.key);
-    if (key === null || latest.has(key)) continue;
-    latest.set(key, Date.parse(row.decidedAt ?? ""));
+    const key = preferenceIdentity(row.key), id = rowIdentity(row);
+    if (key === null || id === null || seen.has(id)) continue;
+    seen.add(id);
+    if (!latest.has(key)) latest.set(key, Date.parse(row.decidedAt ?? ""));
     if (currentEnough(row, now)) active.push({...row,key});
   }
   return {active, latest, full: rows.length === 21};
@@ -471,12 +530,14 @@ export async function decideProfileFact(db: Db, input: DecideProfileFactInput, o
   if (input.action === "erase" || (input.action === "reject" && existing.status === "proposed")) {
     // Legacy accounts can have distinct ids for the same singular hobby.
     // Forget must also cover the older spellings, scoped to this student.
-    const eraseFilter = HOBBY_ALIAS.test(existing.key)
-      ? { studentId: input.studentId, key: { $regex: HOBBY_ALIAS } } : filter;
+    // An added interest or hobby is a detail of its own: it goes alone, and it stays when another one is forgotten.
+    const alone = existing.additional === true;
+    const eraseFilter = HOBBY_ALIAS.test(existing.key) && !alone
+      ? { studentId: input.studentId, key: { $regex: HOBBY_ALIAS }, additional: { $exists: false } } : filter;
     // The same public key can hide older rows under alias spellings (career_goal / intended_career). Erase removes them all, and a
     // rejected proposal removes the older proposed aliases, so nothing old resurfaces behind the row the student just dismissed.
-    const aliasIds = HOBBY_ALIAS.test(existing.key) ? [] : (await sameKeyRows(db, input.studentId, existing.key))
-      .filter(r => r.factId !== existing.factId && (input.action === "erase" || r.status === "proposed")).map(r => r._id);
+    const aliasIds = alone || HOBBY_ALIAS.test(existing.key) ? [] : (await sameKeyRows(db, input.studentId, existing.key))
+      .filter(r => r.factId !== existing.factId && r.additional !== true && (input.action === "erase" || r.status === "proposed")).map(r => r._id);
     const removed = await fencedStudentWrite(db, input.studentId, async op => {
       const res = await factsOf(db).deleteMany((input.action === "erase" ? eraseFilter : snapshotFilter) as never, op);
       if (aliasIds.length > 0 && (input.action === "erase" || res.deletedCount === 1))
@@ -485,11 +546,20 @@ export async function decideProfileFact(db: Db, input: DecideProfileFactInput, o
     }, async () => undefined);
     conflict = input.action === "reject" && removed.deletedCount !== 1;
   } else {
-    const updated = await fencedStudentWrite(db, input.studentId, op => factsOf(db).updateOne(
-      snapshotFilter as never,
-      input.action === "reject"
-        ? { $set: { proposalToken: randomUUID() }, $unset: { pendingChange: "", proposalPending: "" } } as never
-        : { $set: set, $unset: unset } as never, op), async () => undefined);
+    // "It was the robotics club, not the coding club" with the robotics club already saved: the corrected row says it now, so the other row that says the same goes.
+    const next = typeof set.value === "string" ? set.value : undefined, group = listedDetailGroup(existing.key);
+    const doubles = input.action === "reject" || next === undefined || group === undefined ? [] : (await studentRows(db, input.studentId))
+      .filter(r => r.factId !== existing.factId && r.status === "confirmed" && (r.additional === true || existing.additional === true)
+        && listedDetailGroup(r.key) === group && sameListedDetail(r.value, next)).map(r => r._id);
+    const updated = await fencedStudentWrite(db, input.studentId, async op => {
+      const res = await factsOf(db).updateOne(
+        snapshotFilter as never,
+        input.action === "reject"
+          ? { $set: { proposalToken: randomUUID() }, $unset: { pendingChange: "", proposalPending: "" } } as never
+          : { $set: set, $unset: unset } as never, op);
+      if (doubles.length > 0 && res.matchedCount === 1) await factsOf(db).deleteMany({ studentId: input.studentId, _id: { $in: doubles } } as never, op);
+      return res;
+    }, async () => undefined);
     conflict = updated.matchedCount !== 1;
   }
   const completed = await fencedStudentWrite(db, input.studentId, (op) => markers.updateOne(
