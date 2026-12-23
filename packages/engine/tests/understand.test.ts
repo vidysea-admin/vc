@@ -1224,3 +1224,59 @@ test("an ask for the student's own record waits for the decided move only when i
   assert.equal(both.result.rememberAsk, "also");
   assert.ok(held > 0, "the detail starts being read while the record is read");
 });
+// ---------------------------------------------------------------------------
+// 23 Dec: whose record is it, and an ask to have a record explained
+// ---------------------------------------------------------------------------
+const RESULTS = { revision: "r1", messages: [], facts: [
+  { key: "assessment_status", value: "2 assessments completed; Learning Style; Personality", source: "pathlynks" }, { key: "assessment_learning_style", value: "Visual", source: "pathlynks" },
+  { key: "career_matches", value: "Healthcare (fit: 82, careers: Doctor, Nurse); Design (fit: 64)", source: "pathlynks" }, { key: "interest", value: "building drones", source: "student-confirmed" },
+] };
+test("about other_person and explain: part of the closed field, and the prompt says when", () => {
+  for (const about of ["other_person", "explain"]) {
+    assert.equal(DecideOutputSchema.parse({ ...decided(), about: about as never }).about, about);
+    assert.ok(DECIDE_PROMPT.includes(about), about);
+  }
+});
+test("a doubtful owner is settled by the decided reading; without a decision it stays refused", async () => {
+  const text = "my sister says I am good at art, what do my assessment results say?";
+  const own = await askOwn(text, { readers: ["pathlynks_report"] }, { memory: RESULTS });
+  assert.doesNotMatch(own.result.response.message!, /another student/);
+  assert.match(own.result.response.message!, /2 assessments/);
+  assert.match((await askOwn(text, { about: "other_person" }, { memory: RESULTS })).result.response.message!, /another student/);
+  const none = await signed(text, understandDeps("not json {", DECIDE_ENV), { memory: RESULTS }, "pathlynks-preprod");
+  assert.match(none.response.message!, /another student/);
+  // A real other owner is refused whatever the model says.
+  for (const t of ["Show my assessment results and my friend's results.", "Show my assessment results for them.", "show my assessment results for stu-42"])
+    assert.match((await askOwn(t, { readers: ["pathlynks_report"] }, { memory: RESULTS })).result.response.message!, /another student/, t);
+});
+test("the decided reading refuses a record ask about somebody else that the word rules did not see, and nothing else", async () => {
+  const { result, web } = await askOwn("can you tell me Riya marks from her tests", { about: "other_person" }, { memory: RESULTS });
+  assert.match(result.response.message!, /another student/);
+  assert.equal(result.selectedTool, undefined);
+  assert.equal(web, 0);
+  // Read as "explain" by mistake, a named owner is still refused by the reader.
+  for (const [about, readers] of [["other_person", []], ["explain", ["pathlynks_report"]]] as const)
+    assert.match((await askOwn("What do Riya's results mean?", { about, readers: [...readers] }, { memory: RESULTS })).result.response.message!, /another student/, about);
+  assert.match((await askOwn("explain my friend's report", { about: "other_person" }, { memory: RESULTS })).result.response.message!, /another student/);
+  assert.match((await askOwn("what makes Riya's top match right for her", { about: "explain", readers: ["pathlynks_career_fit"] }, { memory: RESULTS })).result.response.message!, /another student/);
+  assert.doesNotMatch((await askOwn("which scholarships can my brother get in Canada?", { about: "other_person" })).result.response.message!, /another student/);
+});
+test("about explain: any wording reaches the record reader, and the reason never comes from remembered facts", async () => {
+  const why = await askOwn("so what makes that first one right for somebody like me?", { about: "explain", readers: ["pathlynks_career_fit"] }, { memory: RESULTS });
+  assert.equal(why.result.selectedTool, "pathlynks_career_fit");
+  assert.match(why.result.response.message!, /Healthcare is number 1.*82/);
+  assert.doesNotMatch(why.result.response.message!, /drones/);
+  assert.equal(why.web + why.asked.length, 0);
+  const unread = await askOwn("so what makes that first one right for somebody like me?", { about: "explain", readers: ["pathlynks_career_fit"] });
+  assert.match(unread.result.response.message!, /can't read your career matches right now/);
+  assert.equal(unread.web + unread.asked.length, 0);
+  // The field left empty, with the matches named as the record needed: still no reason from anywhere else.
+  const bare = await askOwn("how come Design came out so high for me?", { readers: ["pathlynks_career_fit"] }, { memory: RESULTS });
+  assert.match(bare.result.response.message!, /Design is number 2.*64/);
+  assert.equal(bare.web + bare.asked.length, 0);
+  const meaning = await askOwn("break down what the tests found in me", { about: "explain", readers: ["pathlynks_report"] }, { memory: RESULTS });
+  assert.equal(meaning.result.selectedTool, "pathlynks_report");
+  assert.match(meaning.result.response.message!, /Healthcare[\s\S]*Visual/);
+  // A general question is not an own record, whatever the field says.
+  assert.equal((await askOwn("what does aptitude mean?", { about: "explain" })).web, 1);
+});

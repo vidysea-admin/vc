@@ -51,10 +51,10 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { portalMatchRequest, portalPlan, readConfirmedGoal, type PreferenceKey } from "../tools/portal-index.js";
+import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, portalMatchRequest, portalPlan, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -325,6 +325,7 @@ const isPathlynksTool = (t: unknown): t is PathlynksToolName => PATHLYNKS_TOOLS.
 export const PATHLYNKS_UNAVAILABLE_TEXT = "I can't see your Pathlynks data right now";
 /** The reply when the message asks for another student's data. The port is not called. */
 export const PATHLYNKS_OWN_DATA_ONLY_TEXT = "I can only show your own Pathlynks data, so I can't look up another student's.";
+const OWN_VIDYSEA_ONLY_TEXT = "I can only show your own Vidysea data, so I can't look up another student's.";
 const PATHLYNKS_DEFAULT_TIMEOUT_MS = 5_000;
 const PATHLYNKS_MAX_ROWS_SHOWN = 10;
 const PATHLYNKS_VALUE_MAX_CHARS = 120;
@@ -363,42 +364,46 @@ const HI_PERSON_RE = new RegExp(
 const HI_JI_RE = new RegExp(`(?<!${HI_L})[A-Z][a-z]+\\s+ji\\s+${HI_PART}(?!${HI_L})\\s+(?=${HI_REC})`, "u");
 const hinglishThirdParty = (t: string): boolean => HI_PERSON_RE.test(t) || HI_JI_RE.test(t);
 
+// 23 Dec: a student noun is another person only with a name, a number or an id behind it ("student Riya", "results for student 7"); "I am a student in
+// class 10" is the asker. A long number is an id only when it is no rank, budget or fee.
+const STUDENT_NOUN = "(?:student|user|learner|pupil|child|kid)s?";
+const NOT_A_NAME = "(?:and|or|who|whom|that|which|in|at|of|on|for|with|here|there|can|could|should|will|would|how|what|when|where|why|from|is|are|was|has|have|to|the|a|an|my|i|me|we|you|like|asking|looking|preparing|studying|login|logged|account|id|ids|data|profile|dashboard|portal|page|visas?|loans?|life|housing|accommodation|exchange|exchanges|support|services?|jobs?|discounts?|budget|now|please|thanks|class|grade)";
+const OTHER_ID: readonly RegExp[] = [
+  new RegExp(`\\b${STUDENT_NOUN}[\\s_-]*id\\s*[#:=]?\\s*(?!${NOT_A_NAME}\\b)[a-z0-9][\\w-]*`, "i"),
+  new RegExp(`\\b${STUDENT_NOUN}[\\s_-]*[#:=]?\\s*(?=[\\w-]*\\d)(?!(?:\\d{1,2}(?:st|nd|rd|th)?|(?:19|20)\\d\\d)(?![\\w-]))[a-z0-9][\\w-]*`, "i"),
+  /\b(?:stu|usr|uid)(?:[-_][a-z0-9]|\d)[\w-]*/i,
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
+];
+const OF_STUDENT = new RegExp(`\\b(?:of|for|about)\\s+(?:the\\s+)?${STUDENT_NOUN}[\\s_-]+(?!${NOT_A_NAME}\\b)[a-z0-9][\\w-]*|\\b${STUDENT_NOUN}\\s+(?:named|called)\\b` +
+  `|\\b${STUDENT_NOUN}\\s+(?!(?:${NOT_A_NAME}|assessments?|careers?|learning|tests?|exams?|boards?|academic|own|performance|progress|final|combined|saved|latest)\\b)[a-z]+(?:['’]s)?\\s+(?:results?|scores?|marks|reports?|match(?:es)?|assessments?|shortlist)\\b`, "i");
+const STUDENT_NAMED = /\b[Ss]tudents?\s+(?!(?:[Vv]isas?|[Ll]oans?|[Ll]ife|[Hh]ousing|[Ee]xchange|[Pp]rofile|[Dd]ashboard|[Pp]ortal|[Aa]ccount|[Ll]ogin|ID|Id|I)\b)[A-Z][a-z]+/;
+const COUNTED = /(?:₹|\brs\.?|\binr|\busd|\beur|\bgbp|\bcad|\baud|\$|€|£)\s*\d[\d,.]*|\b(?:rank|air|crl|budget|fees?|salary|income|cost|cut-?off)\s*(?:is|of|was|:|=|hai|around|about|under|below|above|up\s?to|at)?\s*\d[\d,]*|\b\d[\d,]*\s*(?:rank|rupees?|rs|inr|₹|usd|dollars?|euros?|pounds?|per\s+(?:year|month|annum)|a\s+(?:year|month))\b/gi;
+const CLOSE_PERSON = "(?:friend|brother|sister|classmate|son|daughter|cousin|uncle|aunt|mother|father|mom|mum|dad|parent|roommate|teammate|sibling|girlfriend|boyfriend)s?";
+/** "my friend's results", "the marks of my cousin", "results for them", "for my friend". */
+const OF_CLOSE_PERSON = new RegExp(`\\b${CLOSE_PERSON}['’]s?(?=[\\s,.?!]|$)|\\bof\\s+my\\s+${CLOSE_PERSON}\\b|\\b(?:for|of)\\s+(?:(?:him|her|them|his|their)\\b|(?:my\\s+|a\\s+)?(?:friend|brother|sister|classmate|son|daughter)s?\\b)`, "i");
+const CLOSE_PERSON_NAMED = new RegExp(`\\b${CLOSE_PERSON}\\s+[A-Z][a-z]+\\b[^.?!]*\\b(?:their|his|her)\\b`);
+const RECORD_WORD_RE = /\b(?:results?|scores?|marks|grades?|reports?|match(?:es)?|assessments?|shortlist|profile|saved\s+\w+|learning\s+style)\b|रिज\u093C?ल्ट|मार्क्स|नंबर|रिपोर्ट|स्कोर/iu;
+
 /**
- * Does the message point at someone other than the signed-in student? A fail-closed convenience for the student, NOT the isolation
- * mechanism: the port is only ever called with the verified id, so even a missed phrase returns the student's OWN rows, never another's.
- * The student's own id in the text is removed first.
+ * Whose records does the message ask for? A fail-closed convenience for the student, NOT the isolation mechanism: the port is only ever called with
+ * the verified id, so even a missed phrase returns the student's OWN rows, never another's. "doubt" = a person or a pronoun is only mentioned beside
+ * the student's own named record ("my sister says ..., what do my results say?"): the decide call settles it, and without it the ask is refused.
  */
-export function namesAnotherStudent(text: string, ownStudentId: string): boolean {
-  // In "Which assessments have I completed? Name them", only that first
-  // object refers to the assessments. All other ownership checks still apply.
-  const ownList = text.replace(/^(\s*(?:what|which)\s+assessments\s+(?:have\s+i\s+completed|did\s+i\s+complete)[?.!,\s]+(?:please\s+)?(?:name|list)\s+)them\b/i, "$1those assessments");
-  // Subject "they" is the student's own records only when the text has a first-person word AND names a plural record noun
-  // ("what they mean", "are they good for me"); them/their/theirs and every he/she/friend word keep refusing.
-  // Review 19 Dec: "they" is stripped only inside a fixed "what they mean / why they fit / are they good" phrase, and only when the
-  // student's own plural records are named ("my ... results", "careers did I save"); "tell me what they scored" still refuses.
-  const OWN_REC = "(?:results|scores|matches|careers|assessments|reports|records|marks|subjects|options|universities|programmes|programs|courses)";
-  // Only product words may sit between "my" and the record noun ("my cousin results" must not count), and any other possessive
-  // ("John's marks") cancels the strip.
-  const OWN_GAP = "(?:pathlynks|vidysea|assessment|assessments|career|psychometric|test|saved|latest|recent|own|top|best|matched|shortlisted|university|programme|program|course|subject)";
-  const ownThey = new RegExp(`\\bmy\\s+(?:${OWN_GAP}\\s+){0,2}${OWN_REC}\\b|\\b${OWN_REC}\\s+(?:did|have)\\s+i\\b`, "i").test(ownList)
-    && !/\b(?!(?:what|it|that|there|here|who|let|he|she|where|how)['’]s\b)[a-z]+['’]s?(?=\s|[,.?!]|$)/i.test(ownList.replace(/\b(?:i|you|we|they)['’](?:m|re|ve|ll|d)\b/gi, " ").replace(/\b(?:don|doesn|didn|isn|aren|can|won)['’]t\b/gi, " "));
-  const OWN_THEY_PHRASE = /\b((?:what|why|how|whether|if)\s+(?:do\s+|does\s+)?|(?:are|do)\s+)they(\s+(?:mean|means|say|says|show|tell|indicate|suggest|fit|suit|match|good|right|suitable|a\s+good)\b)/gi;
-  const t = (ownThey ? ownList.replace(OWN_THEY_PHRASE, "$1 $2") : ownList).replace(new RegExp(ownStudentId.replace(ESCAPE_REGEX, "\\$&"), "gi"), " ");
-  return (
-    /\b(someone|somebody|anyone|anybody)\s+else\b/i.test(t) ||
-    /\b(another|other|different)\s+(student|person|user|child|kid)s?\b/i.test(t) ||
-    /\b(he|she|they|him|them|his|her|hers|their|theirs|friend'?s?|brother'?s?|sister'?s?|classmate'?s?|son'?s?|daughter'?s?)\b/i.test(t) ||
+export function ownerOfAsk(text: string, ownStudentId: string): "own" | "other" | "doubt" {
+  const t = withoutOwnReferences(text).replace(new RegExp(ownStudentId.replace(ESCAPE_REGEX, "\\$&"), "gi"), " ");
+  if (
+    /\b(someone|somebody|anyone|anybody)\s+else\b/i.test(t) || /\b(another|other|different)\s+(student|person|user|child|kid)s?\b/i.test(t) ||
     // Possessive or "of my X" only, so "my parents want me to study medicine" still reads the student's own records.
-    /\b(?:cousin|uncle|aunt|mother|father|mom|mum|dad|parent|roommate|teammate|sibling|girlfriend|boyfriend)s?['’]s?(?=\s|$)|\bof\s+my\s+(?:cousin|uncle|aunt|mother|father|mom|mum|dad|parents?|roommate|teammate|sibling|girlfriend|boyfriend)\b/i.test(t) ||
-    // Hinglish/Hindi (19 Dec): relation word / capitalised name + ke/ka/ki + records noun, or a third-person pronoun + records noun.
-    hinglishThirdParty(t) ||
-    /\b(?:student|user|learner|pupil|child|kid)s?[\s_-]*(?:id\b)?\s*[#:=]?\s*(?!(?:and|who|in|at|of|on|for|with|here|can|how|what|from|is|to|the|a|my|i|asking|looking|login|logged|account|id|data|profile)\b)[a-z0-9][\w-]*/i.test(t) ||
-    // "study biology" starts with stu but does not identify a student. Keep
-    // the check for IDs elsewhere in the same sentence, including stu-123.
-    /\b(?!stud(?:y|ying|ies|ied)\b)(?:stu|usr|uid)[-_]?[a-z0-9]+/i.test(t) ||
-    /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(t) ||
-    /\b\d{5,}\b/.test(t)
-  );
+    OF_CLOSE_PERSON.test(t) || CLOSE_PERSON_NAMED.test(t) || hinglishThirdParty(t) ||
+    OTHER_ID.some((r) => r.test(t)) || OF_STUDENT.test(t) || STUDENT_NAMED.test(t) || /\b\d{5,}\b/.test(t.replace(COUNTED, " "))
+  ) return "other";
+  if (!/\b(he|she|they|him|them|his|her|hers|their|theirs|friend'?s?|brother'?s?|sister'?s?|classmate'?s?|son'?s?|daughter'?s?)\b/i.test(t)) return "own";
+  return namesOwnRecord(t) ? "doubt" : "other";
+}
+/** Is the owner of the asked records anyone but the signed-in student, as far as the words say? A doubt counts as yes, unless the decide call settled it. */
+export function namesAnotherStudent(text: string, ownStudentId: string, settledOwn = false): boolean {
+  const owner = ownerOfAsk(text, ownStudentId);
+  return owner === "other" || (owner === "doubt" && !settledOwn);
 }
 
 const cleanText = (s: string) => s.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
@@ -719,11 +724,36 @@ const BIOLOGY_TRIALS = new Map([
   ["Kinesthetic", "Make cards for the heart chambers and blood vessels. Arrange them in blood-flow order, shuffle and try again."],
   ["Multimodal", "Sketch the heart, explain blood flow aloud and write one sentence about each chamber. Check the sequence against your textbook."],
 ]);
+/** The recorded style in plain words, and one step to try with it. Hindi and Hinglish not human-vetted. */
+const LEARNING_STEPS: Readonly<Record<string, Readonly<Record<"en" | "hi-Latn" | "hi", readonly [way: string, step: string]>>>> = {
+  Visual: { en: ["seeing things", "Draw a diagram of one topic, then redraw it from memory and check what you missed."],
+    "hi-Latn": ["dekhkar", "Ek topic ka diagram banaiye, phir bina dekhe dobara banaiye aur dekhiye kya chhoot gaya."], hi: ["देखकर", "एक टॉपिक का चित्र बनाइए, फिर बिना देखे दोबारा बनाइए और देखिए क्या छूट गया।"] },
+  Auditory: { en: ["listening and talking", "Explain one topic aloud without your notes, then check what you missed."],
+    "hi-Latn": ["sunkar aur bolkar", "Ek topic bina notes ke bolkar samjhaiye, phir dekhiye kya chhoot gaya."], hi: ["सुनकर और बोलकर", "एक टॉपिक बिना नोट्स के बोलकर समझाइए, फिर देखिए क्या छूट गया।"] },
+  "Reading/Writing": { en: ["reading and writing", "Write a short summary of one topic from memory, then compare it with your notes."],
+    "hi-Latn": ["padhkar aur likhkar", "Ek topic ka chhota summary yaad se likhiye, phir notes se milaiye."], hi: ["पढ़कर और लिखकर", "एक टॉपिक का छोटा सारांश याद से लिखिए, फिर नोट्स से मिलाइए।"] },
+  Kinesthetic: { en: ["doing things yourself", "Work through one hands-on example, then repeat it without the instructions."],
+    "hi-Latn": ["khud karke", "Ek example khud karke dekhiye, phir bina instructions ke dobara kariye."], hi: ["खुद करके", "एक उदाहरण खुद करके देखिए, फिर बिना निर्देश के दोबारा कीजिए।"] },
+  Multimodal: { en: ["mixing several ways", "Sketch one topic and explain it aloud, then check what you missed."],
+    "hi-Latn": ["kai tareekon ko milakar", "Ek topic ka sketch banaiye aur use bolkar samjhaiye, phir dekhiye kya chhoot gaya."], hi: ["कई तरीकों को मिलाकर", "एक टॉपिक का स्केच बनाइए और उसे बोलकर समझाइए, फिर देखिए क्या छूट गया।"] },
+};
+const styleMeaning = (lang: "en" | "hi-Latn" | "hi", way: string): string =>
+  lang === "hi" ? `आपका झुकाव ${way} सीखने की ओर है।` : lang === "hi-Latn" ? `Aapka jhukaav ${way} seekhne ki taraf hai.` : `You lean towards learning by ${way}.`;
+/** "None yet" and "started, not finished": the two states in which there are no results to read. */
+function noResultsLine(lang: "en" | "hi-Latn" | "hi", started: { count: number } | undefined): string {
+  if (!started) return { en: "You don't have any PathLynks assessments yet; they appear under Know Yourself once your school assigns them.",
+    "hi-Latn": "Aapke paas abhi koi PathLynks assessment nahi hai; school ke assign karne par woh Know Yourself mein dikhenge.",
+    hi: "आपके पास अभी कोई PathLynks असेसमेंट नहीं है; स्कूल के असाइन करने पर वे Know Yourself में दिखेंगे।" }[lang];
+  const n = started.count;
+  return lang === "hi" ? `आपने ${n > 0 ? `${n} असेसमेंट` : "कुछ असेसमेंट"} शुरू किए हैं पर पूरे नहीं किए; नतीजे देखने के लिए उन्हें Know Yourself में पूरा करें।`
+    : lang === "hi-Latn" ? `Aapne ${n > 0 ? `${n} assessment` : "kuch assessment"} shuru kiye hain par poore nahi kiye; results dekhne ke liye unhe Know Yourself mein poora karein.`
+    : `You've started ${n > 0 ? `${n} assessment${n === 1 ? "" : "s"}` : "some assessments"} but not finished ${n === 1 ? "it" : "them"} yet; finish ${n === 1 ? "it" : "them"} under Know Yourself to see results.`;
+}
 // The widget can replace these standalone lines only on a live, owner-matched check.
 const MISSING_ASSESSMENT_NAMES = "I can't verify the names of your completed assessments yet.";
 const MISSING_LEARNING_STYLE = "I can't verify your learning-style result yet.";
 const BIOLOGY_PRACTICE = "While you check, try this 15-minute exercise. Spend five minutes drawing the heart and marking blood flow, five explaining the route aloud without notes, then five checking your textbook and correcting mistakes.";
-function signedLearningResult(text: string, memory: ExploreMemory): string | undefined {
+function signedLearningResult(text: string, memory: ExploreMemory, explain = false): string | undefined {
   const interpret = /\bhow\s+i\s+learn\b|\blearn\s+best\b|\b(?:explain|interpret|use|apply)\s+my\s+(?:preferred\s+)?learning\s+style\b/i.test(text);
   if (!interpret && !/learning[ -]?style|सीखने|seekhne/i.test(text)) return;
   const style = memory?.facts.find(f => f.source === "pathlynks" && f.key === "assessment_learning_style")?.value;
@@ -731,6 +761,8 @@ function signedLearningResult(text: string, memory: ExploreMemory): string | und
   if (!trial) return;
   const lang = dataPageLang(text);
   const label = lang === "hi" ? "सीखने की शैली" : "Learning style";
+  const plain = explain ? LEARNING_STEPS[style!]?.[lang] : undefined;
+  if (plain) return `${label}: ${style}${lang === "hi" ? "।" : "."} ${styleMeaning(lang, plain[0])} ${lang === "en" ? trial : plain[1]}`;
   const suggestion = /\bbiology\b/i.test(text) && style ? BIOLOGY_TRIALS.get(style) ?? trial : trial;
   return label + ": " + style + ((interpret || /\buse it to study\b/i.test(text)) && lang === "en" ? ". " + suggestion : "");
 }
@@ -739,7 +771,7 @@ function signedLearningResult(text: string, memory: ExploreMemory): string | und
 // timeout on one must not discard verified evidence from the other or the host.
 async function assessmentEvidence(
   text: string, studentId: string, memory: ExploreMemory,
-  tool: "pathlynks_assessment" | "pathlynks_report", port: PathlynksPort | undefined, timeoutMs: number, maxLength: number, useReportStep: boolean,
+  tool: "pathlynks_assessment" | "pathlynks_report", port: PathlynksPort | undefined, timeoutMs: number, maxLength: number, useReportStep: boolean, explain = false,
 ): Promise<Pick<TurnResponse,"message" | "assessmentCheck"> & { verified:boolean }> {
   // The portal reader accepts flexible spacing. Interpret the same words
   // when selecting the signed result and the requested study activity.
@@ -747,7 +779,7 @@ async function assessmentEvidence(
   const asksLearning = /learning[ -]?style|\bhow\s+i\s+learn\b|\blearn\s+best\b|सीखने|seekhne/i.test(text);
   const asksNames = /\b(?:which|what|my completed|mere|meri)\s+(?:completed\s+)?assessments?\b|\b(?:name|list)\s+(?:them|my assessments)\b|(?:\bkaun\s*se|\bkon\s*se|कौन\s*से|मेरे)\s+(?:completed\s+)?(?:assessments?|असेसमेंट)/iu.test(text);
   const asksStatus = tool === "pathlynks_assessment" || asksNames || /\bassessments?\b.{0,45}\b(?:status|completed|finished|pending|taken)\b/i.test(text);
-  const signedStyle = asksLearning ? signedLearningResult(text, memory) : undefined;
+  const signedStyle = asksLearning ? signedLearningResult(text, memory, explain) : undefined;
   const asksReport = (tool === "pathlynks_report" && !asksLearning) ||
     /\b(?:combined report|assessment results?|assessment scores?)\b/i.test(text) || (asksLearning && !signedStyle);
   const signed = memory?.facts.find(f => f.source === "pathlynks" && f.key === "assessment_status");
@@ -790,15 +822,8 @@ async function assessmentEvidence(
   const startedN = zeroDone ? (live != null ? num(live.inProgress) : 0) || signedStarted : 0;
   const startedSome = zeroDone && (startedN > 0 || liveWork > 0 || signedStarted > 0);
   const noAssessments = zeroDone && !startedSome;
-  const noneLang = dataPageLang(text);
-  const NO_ASSESSMENTS_LINE = { en: "You don't have any PathLynks assessments yet; they appear under Know Yourself once your school assigns them.",
-    "hi-Latn": "Aapke paas abhi koi PathLynks assessment nahi hai; school ke assign karne par woh Know Yourself mein dikhenge.",
-    hi: "आपके पास अभी कोई PathLynks असेसमेंट नहीं है; स्कूल के असाइन करने पर वे Know Yourself में दिखेंगे।" }[noneLang];
-  const STARTED_LINE = noneLang === "hi" ? `आपने ${startedN > 0 ? `${startedN} असेसमेंट` : "कुछ असेसमेंट"} शुरू किए हैं पर पूरे नहीं किए; नतीजे देखने के लिए उन्हें Know Yourself में पूरा करें।`
-    : noneLang === "hi-Latn" ? `Aapne ${startedN > 0 ? `${startedN} assessment` : "kuch assessment"} shuru kiye hain par poore nahi kiye; results dekhne ke liye unhe Know Yourself mein poora karein.`
-    : `You've started ${startedN > 0 ? `${startedN} assessment${startedN === 1 ? "" : "s"}` : "some assessments"} but not finished ${startedN === 1 ? "it" : "them"} yet; finish ${startedN === 1 ? "it" : "them"} under Know Yourself to see results.`;
   let noneSaid = false;
-  const sayNone = () => { if (!noneSaid) { lines.push(startedSome ? STARTED_LINE : NO_ASSESSMENTS_LINE); noneSaid = true; verified = true; } };
+  const sayNone = () => { if (!noneSaid) { lines.push(noResultsLine(dataPageLang(text), startedSome ? { count: startedN } : undefined)); noneSaid = true; verified = true; } };
   const lines: string[] = [];
   // Track only what the server actually included. A generic exercise, a
   // missing-data message or a request for a screen check is not evidence.
@@ -818,7 +843,8 @@ async function assessmentEvidence(
     else if (asksNames) lines.push(MISSING_ASSESSMENT_NAMES);
   }
   if (style) lines.push(style);
-  if (learning) lines.push(MISSING_LEARNING_STYLE);
+  if (learning && explain && (noAssessments || startedSome)) sayNone();
+  else if (learning) lines.push(MISSING_LEARNING_STYLE);
   if (biology && !useReportStep) lines.push(BIOLOGY_PRACTICE);
   if (biology && useReportStep && !styleConflict) lines.push("Open your Learning Style report in Know Yourself so I can suggest a biology exercise based on your result.");
   if (asksReport) {
@@ -1032,7 +1058,7 @@ function balancedParentheses(value:string):boolean {
 
 // Category fits arrive ordered by the student's latest calculation. An empty
 // owner read is authoritative. Only an unavailable read may use the signed list.
-async function rankedCategories(studentId:string, memory:ExploreMemory, port:PathlynksPort | undefined, timeoutMs:number, limit:number): Promise<{message:string; recordRows?:RecordRows} | undefined> {
+async function ownCategoryRows(studentId:string, memory:ExploreMemory, port:PathlynksPort | undefined, timeoutMs:number, limit:number): Promise<{empty:boolean; rows:[string,string][]}> {
   let data: readonly unknown[] | undefined;
   if (port?.getCategoryFits) {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1041,7 +1067,7 @@ async function rankedCategories(studentId:string, memory:ExploreMemory, port:Pat
         timer = setTimeout(()=>resolve(undefined),timeoutMs);
       })]);
       if (out?.status === "ok" && Array.isArray(out.data)) {
-        if (!out.data.length) return {message:"PathLynks returned no career category matches for your account."};
+        if (!out.data.length) return {empty:true,rows:[]};
         data = out.data;
       }
     } catch { /* Reader failures disclose neither error details nor invented matches. */ }
@@ -1061,10 +1087,158 @@ async function rankedCategories(studentId:string, memory:ExploreMemory, port:Pat
     const detail = !fit ? "fit score unavailable" : fit.kind === "score" ? "fit score " + fit.text : "fit band: " + fit.text.replace(/ fit$/i,"");
     rows.push([name,detail]);
   }
+  return {empty:false,rows};
+}
+async function rankedCategories(studentId:string, memory:ExploreMemory, port:PathlynksPort | undefined, timeoutMs:number, limit:number): Promise<{message:string; recordRows?:RecordRows} | undefined> {
+  const {empty,rows} = await ownCategoryRows(studentId,memory,port,timeoutMs,limit);
+  if (empty) return {message:"PathLynks returned no career category matches for your account."};
   if (!rows.length) return;
   const intro = rows.length < limit ? `I can verify ${rows.length} of the ${limit} requested career categories on PathLynks.` : "Your career categories in PathLynks order";
   const recordRows:RecordRows = {kind:"categories",rows};
   return {message:[intro,...recordLines(recordRows)].join("\n"), recordRows};
+}
+
+// ---- 23 Dec: "why does my first match fit me", "what do my results mean" ----
+// Everything said here was read for this student in this turn (site records or the site's signed profile). A remembered chat detail and general
+// knowledge never enter it, and what cannot be read is said to be unreadable. Hindi and Hinglish lines are not human-vetted.
+type OwnLang = "en" | "hi-Latn" | "hi";
+const ownLang = (text: string): OwnLang => {
+  const lang = dataPageLang(text);
+  return lang === "en" && /\b(?:ky(?:u|o|oo)n?|mujhe|mujhse|matlab|samjha\w*)\b/i.test(text) ? "hi-Latn" : lang;
+};
+/** One owner-bound read with a deadline. Undefined when it is missing, late, failed or unavailable; the reason is never shown. */
+async function ownRead<T>(load: (() => Promise<PathlynksResult<T>>) | undefined, timeoutMs: number): Promise<T | undefined> {
+  if (!load) return undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const out = await Promise.race([load(), new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), timeoutMs); })]);
+    return out?.status === "ok" ? out.data : undefined;
+  } catch { return undefined; } finally { if (timer) clearTimeout(timer); }
+}
+const signedMatches = (memory: ExploreMemory): string | undefined => {
+  const signed = memory?.facts.filter((f) => f.key === "career_matches" && f.source === "pathlynks") ?? [];
+  return signed.length === 1 ? signed[0]!.value : undefined;
+};
+/** The example careers the signed profile lists under one match, at most three. */
+function careersUnder(memory: ExploreMemory, name: string): string[] {
+  for (const item of (signedMatches(memory) ?? "").split(/;\s*/)) {
+    const parts = /^([^:;]+?) \((?:fit: [^,()]+, )?careers: (.+)\)$/.exec(item);
+    if (parts && pathlynksCategoryName(parts[1])?.toLowerCase() === name.toLowerCase())
+      return parts[2]!.split(/,\s*/).map(pathlynksCategoryName).filter((c): c is string => c !== undefined).slice(0, 3);
+  }
+  return [];
+}
+const plainName = (s: string): string => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+/** The place (0 = first) of the match that goes by this name, or that lists a career of this name. */
+function matchNamed(names: readonly string[], memory: ExploreMemory, said: string): number | undefined {
+  const want = plainName(said);
+  if (want.length < 3) return undefined;
+  const at = names.findIndex((n) => plainName(n) === want || (want.length >= 5 && ` ${plainName(n)} `.includes(` ${want} `)));
+  const under = at >= 0 ? at : names.findIndex((n) => careersUnder(memory, n).some((c) => plainName(c) === want));
+  return under < 0 ? undefined : under;
+}
+/** Is this a match (or a career under one) in the student's signed profile? */
+const inSignedMatches = (memory: ExploreMemory, said: string): boolean =>
+  matchNamed(signedCategoryRanks(signedMatches(memory) ?? "").map((r) => pathlynksCategoryName(r.category)).filter((n): n is string => n !== undefined), memory, said) !== undefined;
+/** What the signed profile says of the assessments: how many are done and started, and their names when they are complete. */
+function signedAssessments(memory: ExploreMemory): { done: number; started: number; names: string[] } | undefined {
+  const [summary, ...titles] = (memory?.facts.find((f) => f.source === "pathlynks" && f.key === "assessment_status")?.value ?? "").split(/;\s+/);
+  const count = /^(\d+) assessments? completed(?:, (\d+) started and not finished)?$/.exec(summary ?? "");
+  if (!count) return undefined;
+  const names = titles.map(cleanText).filter((t) => t !== "");
+  return { done: Number(count[1]), started: Number(count[2] ?? 0), names: names.length === Number(count[1]) ? names : [] };
+}
+interface OwnExplained { message: string; page: "pathlynks_career_fit" | "pathlynks_report" | "pathlynks_assessment"; ask?: string; shown: boolean; chips: { label: string; ask: string }[] }
+
+/** Why a match is there: its place, its score, the careers the site lists under it and the student's traits. Never a reason the site did not give. */
+async function whyMatchFits(text: string, wanted: ExplainRequest | undefined, studentId: string, memory: ExploreMemory, port: PathlynksPort | undefined, timeoutMs: number, allowed: boolean): Promise<OwnExplained> {
+  const lang = ownLang(text), started = allowed ? signedAssessments(memory) : undefined;
+  const [found, traits] = allowed ? await Promise.all([ownCategoryRows(studentId, memory, port, timeoutMs, FACT_LIST_MAX_ROWS), ownRead(port?.getTraitScores?.bind(port, studentId), timeoutMs)]) : [{ empty: false, rows: [] as [string, string][] }, undefined];
+  const { rows } = found;
+  if (rows.length === 0) {
+    if (started?.done === 0) return { message: noResultsLine(lang, started.started > 0 ? { count: started.started } : undefined), page: "pathlynks_assessment", shown: true, chips: questionChips("career", lang) };
+    if (found.empty) return { message: { en: "PathLynks shows no career matches for you yet.", "hi-Latn": "PathLynks par abhi aapke koi career matches nahi hain.", hi: "PathLynks पर अभी आपके कोई करियर मैच नहीं हैं।" }[lang], page: "pathlynks_assessment", shown: true, chips: questionChips("career", lang) };
+    return { message: { en: "I can't read your career matches right now, so I can't say why one of them fits you.", "hi-Latn": "Main abhi aapke career matches nahi padh sakta, isliye yeh nahi bata sakta ki koi match aapko kyun fit hai.",
+      hi: "मैं अभी आपके करियर मैच नहीं पढ़ सकता, इसलिए यह नहीं बता सकता कि कोई मैच आपको क्यों फिट है।" }[lang], page: "pathlynks_career_fit", shown: false, chips: questionChips("career", lang) };
+  }
+  const names = rows.map(([name]) => name);
+  const why = wanted?.kind === "why_match" ? wanted : undefined;
+  // The wording is the model's reading: the text itself says which one, by name or by place; else all the top ones are meant.
+  const named = names.findIndex((n) => ` ${plainName(text)} `.includes(` ${plainName(n)} `));
+  const at = why?.name !== undefined ? matchNamed(names, memory, why.name) : why?.pick !== undefined ? why.pick - 1 : why ? undefined : named >= 0 ? named : (ordinalIn(text) ?? 0) - 1;
+  const asksOne = why ? why.name !== undefined || why.pick !== undefined : at !== undefined && at >= 0;
+  if (asksOne && (at === undefined || rows[at] === undefined)) {
+    const list = names.slice(0, 5).join(", ");
+    return { message: { en: `I can see these matches on PathLynks: ${list}.`, "hi-Latn": `PathLynks par mujhe yeh matches dikh rahe hain: ${list}.`, hi: `PathLynks पर मुझे ये मैच दिख रहे हैं: ${list}।` }[lang],
+      ask: { en: "Which one do you mean?", "hi-Latn": "Aap kiski baat kar rahe hain?", hi: "आप किसकी बात कर रहे हैं?" }[lang], page: "pathlynks_career_fit", shown: true, chips: questionChips("why", lang) };
+  }
+  const strong = (Array.isArray(traits) ? traits : []).filter(isRow).map((r) => ({ name: shown(r.trait, 60), level: shown(r.level, 40) })).filter((t) => t.name).slice(0, 3)
+    .map((t) => (t.level ? `${t.name} (${t.level})` : t.name)).join(", ");
+  const one = asksOne ? rows[at!]! : undefined;
+  const scored = (one ? [one] : rows.slice(0, 3)).every(([, detail]) => detail !== "fit score unavailable");
+  const careers = one ? careersUnder(memory, one[0]).join(", ") : "";
+  // "fit score 82" and "fit band: High" read as words of a sentence; an unavailable score is left out.
+  const fit = one && scored ? { en: `, with a ${one[1].replace(/^fit score /, "fit score of ").replace(/^fit band: (.+)$/, "$1 fit")}`, "hi-Latn": `, ${one[1].replace(/^fit band: (.+)$/, "$1 fit")} ke saath`, hi: `, ${one[1].replace(/^fit score /, "फिट स्कोर ").replace(/^fit band: (.+)$/, "$1 फिट")} के साथ` }[lang] : "";
+  const first = one
+    ? { en: `${one[0]} is number ${at! + 1} in your PathLynks career matches${fit}.`, "hi-Latn": `${one[0]} aapke PathLynks career matches mein number ${at! + 1} par hai${fit}.`, hi: `${one[0]} आपके PathLynks करियर मैच में नंबर ${at! + 1} पर है${fit}।` }[lang]
+    : { en: "Your top matches on PathLynks are ", "hi-Latn": "PathLynks par aapke top matches hain: ", hi: "PathLynks पर आपके सबसे ऊपर के मैच हैं: " }[lang] + rows.slice(0, 3).map(([n, d]) => (d === "fit score unavailable" ? n : `${n} (${d})`)).join(", ") + (lang === "hi" ? "।" : ".");
+  const under = careers ? [{ en: `PathLynks lists these careers under it: ${careers}.`, "hi-Latn": `PathLynks iske neeche yeh careers dikhata hai: ${careers}.`, hi: `PathLynks इसके नीचे ये करियर दिखाता है: ${careers}।` }[lang]] : [];
+  const reason = strong
+    ? { en: `${one ? "It comes" : "They come"} from your assessment results. Your strongest traits there are ${strong}; PathLynks does not say which of them counted for this.`, "hi-Latn": `Yeh aapke assessment results se aata hai. Wahan aapke sabse strong traits hain ${strong}; PathLynks yeh nahi batata ki inme se kaunsa yahan gina gaya.`,
+      hi: `यह आपके असेसमेंट के नतीजों से आता है। वहाँ आपके सबसे मज़बूत गुण हैं ${strong}; PathLynks यह नहीं बताता कि इनमें से कौन सा यहाँ गिना गया।` }[lang]
+    : { en: `${one ? "It comes" : "They come"} from your assessment results. I can see ${scored ? (one ? "the score" : "the scores") : "the place in the list"}, not the detailed reasons behind ${one ? "it" : "them"}.`, "hi-Latn": `Yeh aapke assessment results se aata hai. Mujhe ${scored ? "score" : "list mein jagah"} dikhta hai, iske peeche ke poore kaaran nahi.`,
+      hi: `यह आपके असेसमेंट के नतीजों से आता है। मुझे ${scored ? "स्कोर" : "सूची में जगह"} दिखता है, इसके पीछे के पूरे कारण नहीं।` }[lang];
+  const ask = one ? { en: `Does ${one[0]} match what you enjoy?`, "hi-Latn": `Kya ${one[0]} aapki pasand se milta hai?`, hi: `क्या ${one[0]} आपकी पसंद से मिलता है?` }[lang] : CAREER_FIT_QUESTION[lang];
+  return { message: [first, ...under, reason].join(" "), ask, page: "pathlynks_career_fit", shown: true, chips: questionChips("results", lang, text) };
+}
+
+/** What the results or the report mean: each record in plain words and one step to try, all from what was read. */
+async function whatResultsMean(text: string, of: "results" | "report", studentId: string, memory: ExploreMemory, port: PathlynksPort | undefined, timeoutMs: number, matchesAllowed: boolean): Promise<OwnExplained> {
+  const lang = ownLang(text), signed = signedAssessments(memory);
+  const [live, report, found] = await Promise.all([ownRead(port?.getAssessmentStatus.bind(port, studentId), timeoutMs), ownRead(port?.getCombinedReportSummary?.bind(port, studentId), timeoutMs),
+    matchesAllowed ? ownCategoryRows(studentId, memory, port, timeoutMs, 3) : undefined]);
+  const liveDone = isRow(live) && typeof live.completed === "number" ? live.completed : undefined;
+  const zero = signed ? signed.done === 0 && (liveDone ?? 0) === 0 : liveDone === 0;
+  if (zero) {
+    const open = Math.max(signed?.started ?? 0, isRow(live) && typeof live.inProgress === "number" ? live.inProgress : 0);
+    return { message: noResultsLine(lang, open > 0 ? { count: open } : undefined), page: "pathlynks_assessment", shown: true, chips: questionChips("career", lang) };
+  }
+  const agrees = liveDone === undefined || signed === undefined || liveDone === signed.done;
+  const body = isRow(report) ? { summary: shown(report.summary, 500), strengths: shownList(report.strengths, 3).join(", "), grow: shownList(report.areasToGrow, 3).join(", "), next: shown(report.recommendation, 300) } : undefined;
+  const styleFact = memory?.facts.find((f) => f.source === "pathlynks" && f.key === "assessment_learning_style")?.value;
+  const step = styleFact !== undefined && agrees && (!signed || signed.names.length === 0 || signed.names.includes("Learning Style")) && Object.prototype.hasOwnProperty.call(LEARNING_STEPS, styleFact) ? LEARNING_STEPS[styleFact]![lang] : undefined;
+  const rows = found?.rows ?? [];
+  const numbers = rows.map(([name, detail]) => ({ name, fit: /^fit score (\d{1,3}(?:\.\d+)?)$/.exec(detail)?.[1] }));
+  const top = numbers[0];
+  const lines: string[] = [];
+  if (body?.summary) lines.push(body.summary);
+  if (body?.strengths) lines.push({ en: `Strengths: ${body.strengths}.`, "hi-Latn": `Aapki khoobiyan: ${body.strengths}.`, hi: `आपकी खूबियाँ: ${body.strengths}।` }[lang]);
+  if (body?.grow) lines.push({ en: `Areas to grow: ${body.grow}.`, "hi-Latn": `Jahan aur kaam kar sakte hain: ${body.grow}.`, hi: `जहाँ और काम कर सकते हैं: ${body.grow}।` }[lang]);
+  if (top) {
+    const close = numbers.length > 1 && top.fit !== undefined && numbers[1]!.fit !== undefined && Number(top.fit) - Number(numbers[1]!.fit) <= 2;
+    lines.push((top.fit !== undefined ? careerFitReason(lang, { name: top.name, fit: top.fit }, close) : { en: `Your first career match is ${top.name}.`, "hi-Latn": `Aapka pehla career match ${top.name} hai.`, hi: `आपका पहला करियर मैच ${top.name} है।` }[lang])
+      + { en: " It is a place to start exploring, not a verdict.", "hi-Latn": " Yeh dekhna shuru karne ki jagah hai, faisla nahi.", hi: " यह देखना शुरू करने की जगह है, फ़ैसला नहीं।" }[lang]);
+  }
+  if (step) lines.push(`${lang === "hi" ? "सीखने की शैली" : "Learning style"}: ${styleFact}${lang === "hi" ? "।" : "."} ${styleMeaning(lang, step[0])}`);
+  const read = lines.length > 0;
+  if (signed && agrees && signed.done > 0) {
+    const n = signed.done, names = signed.names.length > 0 ? `: ${signed.names.join(", ")}` : "";
+    lines.unshift({ en: `You have finished ${n} assessment${n === 1 ? "" : "s"}${names}.`, "hi-Latn": `Aapne ${n} assessment${n === 1 ? "" : "s"} poore kiye hain${names}.`, hi: `आपने ${n} असेसमेंट पूरे किए हैं${names}।` }[lang]);
+  }
+  if (!read) {
+    if (lines.length > 0) return { message: `${lines[0]} ${{ en: "I can't read what they say right now, so I won't guess what they mean.", "hi-Latn": "Unmein kya likha hai, woh main abhi nahi padh sakta, isliye andaaza nahi lagaunga.", hi: "उनमें क्या लिखा है, वह मैं अभी नहीं पढ़ सकता, इसलिए अंदाज़ा नहीं लगाऊँगा।" }[lang]}`,
+      page: "pathlynks_report", shown: true, chips: questionChips("career", lang) };
+    return { message: { en: "I can't read your PathLynks results right now, so I won't guess what they mean.", "hi-Latn": "Main abhi aapke PathLynks results nahi padh sakta, isliye unka matlab andaaze se nahi bataunga.",
+      hi: "मैं अभी आपके PathLynks नतीजे नहीं पढ़ सकता, इसलिए उनका मतलब अंदाज़े से नहीं बताऊँगा।" }[lang], page: "pathlynks_report", shown: false, chips: questionChips("career", lang) };
+  }
+  const career = top ? careersUnder(memory, top.name)[0] ?? top.name : undefined;
+  const trial = body?.next ?? step?.[1] ?? (career ? { en: `Look up ${career} in the Career Library and note what you like and do not like about the work.`, "hi-Latn": `Career Library mein ${career} dekhiye aur likhiye ki us kaam mein kya achha laga aur kya nahi.`,
+    hi: `Career Library में ${career} देखिए और लिखिए कि उस काम में क्या अच्छा लगा और क्या नहीं।` }[lang] : undefined);
+  if (trial) lines.push({ en: "One thing to try: ", "hi-Latn": "Ek cheez try kijiye: ", hi: "एक चीज़ आज़माइए: " }[lang] + trial);
+  const intro = of === "report" && !body
+    ? { en: "I can't open the report itself right now. This is what I can read from your results:", "hi-Latn": "Main abhi report khud nahi khol sakta. Aapke results se main yeh padh sakta hoon:", hi: "मैं अभी रिपोर्ट खुद नहीं खोल सकता। आपके नतीजों से मैं यह पढ़ सकता हूँ:" }[lang]
+    : { en: "This is what your PathLynks results say, in plain words:", "hi-Latn": "Aapke PathLynks results aasaan shabdon mein yeh kehte hain:", hi: "आपके PathLynks नतीजे आसान शब्दों में यह कहते हैं:" }[lang];
+  return { message: [intro, ...lines].join("\n"), page: "pathlynks_report", shown: true, chips: top ? questionChips("why", lang, text) : questionChips("results", lang, text) };
 }
 
 /** The next step of the progress summary: the first stage the student has not started, from a fixed table (the model phrases nothing). */
@@ -1263,8 +1437,11 @@ export const UNDERSTAND_DECIDE_TIMEOUT_MS = 5_000;
 /** With less than this left of the turn budget the decide call is not made. */
 const DECIDE_MIN_CALL_MS = 1_500;
 export const MOVES = ["answer", "ask_why", "cross_question", "suggest_alternatives", "open_page", "summarise_page", "help_conclude", "next_step", "save_to_pathlynks", "switch_site"] as const;
-/** 22 Dec (freeze list row 1): is this turn about the student's own remembered details? Left out of the answer when it is not. */
-export const ABOUT = ["none", "recall", "advice", "remember", "remember_too"] as const;
+/**
+ * 22 Dec (freeze list row 1): is this turn about the student's own remembered details? Left out of the answer when it is not. 23 Dec: "explain" = why one of
+ * their own matches is there, or what their own results mean; "other_person" = the records of somebody else are asked for.
+ */
+export const ABOUT = ["none", "recall", "advice", "remember", "remember_too", "explain", "other_person"] as const;
 const DecideStrictSchema = UnderstandOutputSchema.extend({
   move: z.enum(MOVES),
   /** The student's own words over the chat, in Latin script. */
@@ -1411,7 +1588,7 @@ export const DECIDE_PROMPT = [
   "options = at most 3 short answers to that question, or for suggest_alternatives 4 or 5 alternatives (never fewer than 3) that are courses, fields or countries and never a university; each at most 60 characters, plain names or words with no figure, link or claim; empty list when none.",
   "reasons = for suggest_alternatives only: one reason for each option, in the same order, in the student's language, 3 to 14 plain words. It says how the option ties to what the student said, or gives general guidance on what the study is like. For a country it says only its teaching language, where it lies, or how it ties to what the student said, and nothing on visas, work, industry, quality or reputation. No figure, cost, rank, salary, job claim, demand, promise, comparison word (better, more, lower) or link, nothing about a named university, and nothing about the student's background, marks, skills or goals unless they told it. Empty list for every other move.",
   "picks = for save_to_pathlynks only: at most 3 university names the student named, exactly as written; empty list otherwise.",
-  "about = recall when the text asks what you know or remember about the student, or asks back a detail about themselves that they told you or that stands in known (their class, interest, goal, country, budget, activity). advice when they ask what would suit THEM or what they should choose, study, join, build, improve or work on, so that known should shape the answer, and they ask for no official fact (a fee, a visa rule, a date, a cut-off, a requirement). remember when they tell you to remember, note or keep a detail about themselves, or correct one you hold ('remember that ...', 'yaad rakhna ...', 'please note that my ...', 'correction: it is ...'), and ask nothing else; then move = answer. remember_too when they do that and also ask a question or a search in the same text; move follows the question or the search. none for everything else: a wish or a plan told without asking to keep it, a changed search, a university to save, and the results, matches, shortlist, applications or plans that the website keeps, which are reader records.",
+  "about = recall when the text asks what you know or remember about the student, or asks back a detail about themselves that they told you or that stands in known (their class, interest, goal, country, budget, activity). advice when they ask what would suit THEM or what they should choose, study, join, build, improve or work on, so that known should shape the answer, and they ask for no official fact (a fee, a visa rule, a date, a cut-off, a requirement). remember when they tell you to remember, note or keep a detail about themselves, or correct one you hold ('remember that ...', 'yaad rakhna ...', 'please note that my ...', 'correction: it is ...'), and ask nothing else; then move = answer. remember_too when they do that and also ask a question or a search in the same text; move follows the question or the search. explain when they ask why one of their own career matches is there or fits them, or what their own results, scores, report or learning style mean or what to do with them, in any words; then move = answer and readers names that record (pathlynks_career_fit for a match, pathlynks_report for the rest). other_person when the results, marks, matches, report, shortlist or profile they ask for belong to somebody else (a friend, a relative, a named student); a friend or relative who is only mentioned while they ask for their own record is not other_person, and neither is a public person. none for everything else: a wish or a plan told without asking to keep it, a changed search, a university to save, and a plain look at the results, matches, shortlist, applications or plans that the website keeps, which are reader records.",
   `intent ids: ${describeIds(INTENTS, UNDERSTAND_GLOSS)}.`,
   `reader ids: ${describeIds(READER_IDS, UNDERSTAND_READER_GLOSS)}.`,
   `page ids: ${PAGE_IDS.join(", ")}.`,
@@ -4828,6 +5005,10 @@ const StudentTurnInputSchema = z.discriminatedUnion("mode", [
       emptyVidyseaLists:z.array(z.enum(VIDYSEA_LIST_KEYS)).max(VIDYSEA_LIST_KEYS.length).optional(),
       /** 22 Dec. Internal only, set by the route: the student asks for advice for themself, so the remembered facts answer and not the web. */
       ownAdvice: z.literal(true).optional(),
+      /** 23 Dec. Internal only, set by the route: the decided reading settled a doubtful owner as the student ("my sister says ..., what do my results say?"). */
+      ownRecord: z.literal(true).optional(),
+      /** 23 Dec. Internal only, set by the route: which own record to explain, when the decided reading and not the fixed wording says so. */
+      explain: z.enum(["why_match", "results", "report", "learning_style"]).optional(),
       ...PAGE_INPUT_FIELDS,
     })
     .strict(),
@@ -7046,17 +7227,36 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // 22 Dec: "suggest careers that fit me" asks for advice, "show my matches" for the record, and "remember that ..." beside either keeps its detail.
         // The decide call says which; a plain record ask has no such word and never waits for it.
         const heldDetail = (): void => { try { turnProbeScope.getStore()?.onRemember?.(); } catch { /* a hint never breaks the turn */ } };
+        // 23 Dec: "my sister says ..., what do my results say?" names a person beside the student's own record. The decide call says whose record is
+        // meant; without its answer the text is refused, as before. A text that asks for another person's record is refused whatever it says.
+        let mine: typeof input = input;
+        let plan = portalPlan(input.auth.tenantId, input.text);
+        const explained = stressSignal(input.text) ? undefined : explainRequest(input.auth.tenantId, input.text);
+        const inDoubt = ownerOfAsk(input.text, input.auth.studentId) === "doubt";
+        if (inDoubt && (explained || plan?.kind === "refuse" || plan?.kind === "read")) {
+          const said = await signedDecision;
+          if (said?.status === "ok" && said.out.about !== "other_person") {
+            mine = { ...input, ownRecord: true };
+            plan = portalPlan(input.auth.tenantId, input.text, true);
+          }
+        }
         const besideRecord = async (careers: boolean): Promise<{ input?: StudentTurnInput; keepToo?: true }> => {
           const said = RECORD_CUE_RE.test(input.text) ? await signedDecision : undefined;
           const about = said?.status === "ok" ? said.out.about : undefined;
-          if (about === "remember" || about === "remember_too") { heldDetail(); return { keepToo: true }; }
-          return careers && about === "advice" && allowedFacts(input).length > 0 ? { input: { ...input, ownAdvice: true } } : {};
+          const own = mine === input ? {} : { input: mine };
+          if (about === "remember" || about === "remember_too") { heldDetail(); return { ...own, keepToo: true }; }
+          return careers && about === "advice" && allowedFacts(input).length > 0 ? { input: { ...mine, ownAdvice: true } } : own;
         };
+        // "why does my first match fit me", "what do my results mean": the record readers answer, from what they read. A name that is no readable
+        // match ("why does Pune fit me") is left to the decided reading below.
+        if (explained && plan?.kind !== "refuse" && !(explained.kind === "why_match" && explained.unsure && !inSignedMatches(input.memory, explained.name ?? ""))) {
+          return { ...langState, input: { ...mine, explain: explained.kind === "why_match" ? "why_match" as const : explained.of },
+            tool: explained.kind === "why_match" ? "pathlynks_career_fit" as const : "pathlynks_report" as const, priorFlag: await readPriorFlag(input) };
+        }
         if (isOwnMatchesAsk(input.text, input.auth.tenantId)) return { ...langState, ...await besideRecord(true), tool: "pathlynks_career_fit" as const, priorFlag: await readPriorFlag(input) };
         if (input.auth.tenantId==="vidysea-dev" && shortlistFollowUp(s.typedText ?? input.text,input.memory?.messages ?? [])) {
           return {...langState,tool:"vidysea_shortlisted_programmes" as const,priorFlag:await readPriorFlag(input)};
         }
-        const plan = portalPlan(input.auth.tenantId, input.text);
         if (plan?.kind === "refuse") {
           return { ...langState, result: { response: emptyResponse(input, "ok", PATHLYNKS_OWN_DATA_ONLY_TEXT), claimSourceKinds: [], noToolReply: true } };
         }
@@ -7095,6 +7295,23 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           langState.decided = true;
           // 22 Dec (freeze list row 1): what the chat remembers is listed, a detail to keep goes to the save question, and advice starts from the facts.
           const acts = ABOUT_ACTING_MOVES.has(out.move);
+          // 23 Dec: somebody else's records are never opened, whatever words asked for them; the student's own are explained from the readers only.
+          if (out.about === "other_person" && !acts && RECORD_WORD_RE.test(input.text)) {
+            understand?.markApplied();
+            return { ...langState, result: { response: emptyResponse(input, "ok", platformOfPartner(input.auth.tenantId) === "vidysea" ? OWN_VIDYSEA_ONLY_TEXT : PATHLYNKS_OWN_DATA_ONLY_TEXT), claimSourceKinds: [], noToolReply: true } };
+          }
+          const settledOwn = inDoubt && ran?.status === "ok" && out.about !== "other_person" ? { ownRecord: true as const } : {};
+          if ("ownRecord" in settledOwn) asked = { ...input, ...settledOwn };
+          const why = out.readers.includes("pathlynks_career_fit");
+          // "How come Healthcare is on top?" with the matches named as the record needed is the same ask, also when the field was left empty.
+          const asksWhy = why && (out.about === undefined || out.about === "none") && /\b(?:why|how\s+come|ky(?:u|o|oo)n?)\b|क्यों/iu.test(input.text);
+          if ((out.about === "explain" || asksWhy) && !acts && input.auth.tenantId === "pathlynks-preprod" && !stressSignal(input.text)) {
+            if (why || out.readers.includes("pathlynks_report") || out.readers.includes("pathlynks_assessment")) {
+              understand?.markApplied();
+              const of = why ? "why_match" as const : /\blearning[ -]?style\b|सीखने की शैली|लर्निंग स्टाइल/iu.test(input.text) ? "learning_style" as const : /\breports?\b|रिपोर्ट/iu.test(input.text) ? "report" as const : "results" as const;
+              return { ...langState, input: { ...input, ...settledOwn, explain: of }, tool: why ? "pathlynks_career_fit" as const : "pathlynks_report" as const, priorFlag: await readPriorFlag(input) };
+            }
+          }
           if (out.about === "recall" && !acts && out.readers.every((r) => r === "profile_view")) {
             understand?.markApplied();
             return { ...langState, tool: "profile_view" as const, priorFlag: await readPriorFlag(input) };
@@ -7111,7 +7328,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const { keepToo: _alone, ...held } = langState;
             return { ...held, result: { ...movedReply(input, NO_DETAIL_BY_LANG[langState.replyLang]), rememberAsk: "reply" as const } };
           }
-          if (out.about === "advice" && allowedFacts(input).length > 0) asked = { ...input, ownAdvice: true };
+          if (out.about === "advice" && allowedFacts(input).length > 0) asked = { ...input, ...settledOwn, ownAdvice: true };
         }
         if (!langState.decided && input.auth.tenantId === "pathlynks-preprod" && !deps.blockPortalJourney && !stressSignal(typed) && !isOutOfScopeQuestion(typed)
           && isProgrammeListAsk(typed) && !carriesEarlierQuestion(typed) && (isProgrammeWish(typed) || classifyQuestion(typed).class === "generic")) {
@@ -7436,7 +7653,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const modelChips = nextChips && nextChips.length > 0 ? nextChips : undefined;
         const ui = cardUi ?? (countryChips && r.state === "ok" ? chipsOnlyUi(countryChips) : undefined)
           ?? toolCardsUi(tools, search ? s.replyLang ?? "en" : cardLang, guest, search, modelChips ? { lang: s.replyLang ?? "en", items: modelChips }
-            : r.state === "ok" ? { lang: s.replyLang ?? "en", place: singleDestination(s.input.text) } : undefined)
+            : r.state === "ok" ? { lang: s.replyLang ?? "en", place: singleDestination(s.input.text), asked: s.input.text } : undefined)
           ?? (modelChips ? chipsOnlyUi(modelChips) : undefined);
         // A guest is only moved to a page that needs no sign-in, and nobody to the other site (its card opens it in a new tab).
         const page = openPage && toolSite(openPage) === platformOfPartner(partner) && !(guest && openPage.auth === "signed-in") ? { url: toolUrl(openPage), label: openPage.label } : undefined;
@@ -7540,12 +7757,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const done = (message:string):StudentTurnResult => ({response:emptyResponse(input,"ok",message), selectedTool:tool, claimSourceKinds:[],noToolReply:true});
     if (input.mode !== "authenticated") return {response:emptyResponse(input,"sign_in_required",ANONYMOUS_SIGN_IN_TEXT),claimSourceKinds:[]};
     if (deps.blockPortalJourney && platformOfPartner(input.auth.tenantId)) return done("I couldn't verify this student session. Please sign in again.");
-    const named = /(?<![\p{L}\p{M}])(?!(?:what|where|who|how|that|it|vidysea)['’]s\b)[\p{L}\p{M}-]+['’]s\b|\b(?:dost|uski|uska|unka|unki)\b/iu;
+    const named = new RegExp(`(?<![\\p{L}\\p{M}])(?!${NOT_A_PERSON})[\\p{L}\\p{M}-]+['’]s\\b|\\b(?:dost|uski|uska|unka|unki)\\b`, "iu");
     if (/\b(?:do not|don['’]t|never)\b/i.test(input.text)) return done("I haven't opened your shortlist.");
     const ownerText = OWN_PROGRAMME_UNIVERSITIES.test(input.text.trim())
       ? input.text.replace(/\btheir\b/i, "the") : input.text;
-    if (namesAnotherStudent(ownerText,input.auth.studentId) || named.test(input.text)) {
-      return done("I can only show your own Vidysea data, so I can't look up another student's.");
+    if (namesAnotherStudent(ownerText,input.auth.studentId,input.ownRecord) || named.test(input.text)) {
+      return done(OWN_VIDYSEA_ONLY_TEXT);
     }
     if (/\b(?:shortlist|shortlisted (?:universities|programmes|programs|courses|colleges))\s+(?:for|of)\s+(?!me\b|my\b|mine\b)[\p{L}\d]/iu.test(input.text))
       return done("Would you like to see your own Vidysea shortlist?");
@@ -7682,13 +7899,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       return { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: tool, claimSourceKinds: [] };
     };
     const match = tool === "pathlynks_career_fit" ? portalMatchRequest(input.auth.tenantId,input.text) : undefined;
-    const matchesBlocked = preprodFit && (typeof deps.blockPortalMatches==="function"
+    const explain = input.auth.tenantId === "pathlynks-preprod" && !deps.vidysea && !match ? input.explain : undefined;
+    const matchesBlocked = (preprodFit || explain) && (typeof deps.blockPortalMatches==="function"
       ? await deps.blockPortalMatches() : deps.blockPortalMatches);
     if (match) {
       // The closed request grammar permits only these two referents. Keep
       // every other owner check, including student IDs, in effect.
       const ownerText = input.text.replace(/\b(?:them|they|their)\b/gi,"the matches");
-      if (namesAnotherStudent(ownerText,studentId)) return {...done(PATHLYNKS_OWN_DATA_ONLY_TEXT),...publicFit};
+      if (namesAnotherStudent(ownerText,studentId,input.ownRecord)) return {...done(PATHLYNKS_OWN_DATA_ONLY_TEXT),...publicFit};
       if (matchesBlocked || deps.blockPortalJourney) return {...done(PATHLYNKS_UNAVAILABLE_TEXT),...publicFit};
       const ranked = match.kind === "categories"
         ? await rankedCategories(studentId,input.memory,deps.pathlynks,deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS,match.limit) : undefined;
@@ -7697,15 +7915,30 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const body = ranked?.message ?? (match.kind === "people" ? "I can’t verify your People Like Me matches yet." : "I can’t verify a ranked list of your career categories yet.");
       const message = body + (link ? "\n\n" + link.line : "");
       return {response:{...emptyResponse(input,"ok",message),sources:link?.sources ?? [],...(!ranked ? {matchCheck:match.kind}:{})},
-        ...(ranked ? {liveCareerRanking:true as const} : publicFit),...(ranked?.recordRows ? {recordRows:ranked.recordRows} : {}),selectedTool:tool,claimSourceKinds:[]};
+        ...(ranked ? {liveCareerRanking:true as const} : publicFit),...(ranked?.recordRows && !match.polite ? {recordRows:ranked.recordRows} : {}),
+        ...(ranked?.recordRows ? {nextChips:questionChips("why",ownLang(input.text))} : {}),selectedTool:tool,claimSourceKinds:[]};
     }
     if ((tool === "pathlynks_assessment" || tool === "pathlynks_report") && input.auth.tenantId === "pathlynks-preprod") {
       // A named possessive can refer to a different student without an ID.
-      const named = /(?<![\p{L}\p{M}])(?!(?:what|where|how|who|when|why|it|that|here|there|pathlynks)['’]s)[\p{L}\p{M}-]+['’]s\s+(?:(?:combined|saved|own|latest|completed)\s+)*(?:assessments?|learning[ -]?style|reports?|results?|scores?)\b/iu;
-      if (namesAnotherStudent(input.text, studentId) || named.test(input.text)) {
+      const named = new RegExp(`(?<![\\p{L}\\p{M}])(?!${NOT_A_PERSON})[\\p{L}\\p{M}-]+['’]s\\s+(?:(?:combined|saved|own|latest|completed)\\s+)*(?:assessments?|learning[ -]?style|reports?|results?|scores?)\\b`, "iu");
+      if (namesAnotherStudent(input.text, studentId, input.ownRecord) || named.test(input.text)) {
         return { response: emptyResponse(input, "ok", PATHLYNKS_OWN_DATA_ONLY_TEXT), claimSourceKinds: [], noToolReply: true };
       }
-    } else if (namesAnotherStudent(input.text, studentId)) return { ...done(native ? "I can only show your own Vidysea data, so I can't look up another student's." : PATHLYNKS_OWN_DATA_ONLY_TEXT), ...publicFit };
+    } else if (namesAnotherStudent(input.text, studentId, input.ownRecord) ||
+        (explain && new RegExp(`(?<![\\p{L}\\p{M}])(?!${NOT_A_PERSON})[\\p{L}\\p{M}-]+['’]s\\s+(?:\\S+\\s+){0,3}?match(?:es)?\\b`, "iu").test(input.text))) return { ...done(native ? OWN_VIDYSEA_ONLY_TEXT : PATHLYNKS_OWN_DATA_ONLY_TEXT), ...publicFit };
+    // 23 Dec: a reason or a meaning is said only from what is read here, in this turn; the page that shows the record is linked either way.
+    if (explain && explain !== "learning_style") {
+      if (explain !== "why_match" && deps.blockPortalJourney) return done("I couldn't verify this student session. Please sign in again.");
+      const timeoutMs = deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS;
+      const told = explain === "why_match"
+        ? await whyMatchFits(input.text, explainRequest(input.auth.tenantId, input.text), studentId, input.memory, deps.pathlynks, timeoutMs, !matchesBlocked && !deps.blockPortalJourney)
+        : await whatResultsMean(input.text, explain, studentId, input.memory, deps.pathlynks, timeoutMs, !matchesBlocked);
+      const page = pageForDataTool(told.page, input.auth.tenantId);
+      const link = page && renderDataPageLink(page, ownLang(input.text));
+      const tail = (link ? "\n\n" + link.line : "") + (told.ask ? "\n\n" + told.ask : "");
+      return { response: { ...emptyResponse(input, "ok", told.message.slice(0, PATHLYNKS_MESSAGE_MAX - tail.length) + tail), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [], nextChips: told.chips,
+        ...(explain === "why_match" ? { liveCareerRanking: told.shown } : told.shown ? { livePortalResult: "assessment" as const } : {}) };
+    }
     if (preprodFit && (matchesBlocked || deps.blockPortalJourney)) return {...done(PATHLYNKS_UNAVAILABLE_TEXT),...publicFit};
     if (isQuestTool(tool) && deps.vidysea) return done(QUEST_ON_VIDYSEA_TEXT);
     if (!isPathlynksTool(tool)) {
@@ -7818,16 +8051,19 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // Structured signed host facts only. Never infer a result from a chat preference.
       const lang = dataPageLang(input.text);
       if (tool === "pathlynks_report" || tool === "pathlynks_assessment") {
-        const page = pageForDataTool(tool, input.auth.tenantId);
+        // With no finished assessment there is no report to open: the page where assessments are done is linked.
+        const page = pageForDataTool(explain === "learning_style" && signedAssessments(input.memory)?.done === 0 ? "pathlynks_assessment" : tool, input.auth.tenantId);
         const link = page && renderDataPageLink(page, lang);
         const tail = link ? "\n\n" + link.line : "";
-        const evidence = await assessmentEvidence(input.text, studentId, input.memory, tool, port, deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS, PATHLYNKS_MESSAGE_MAX - tail.length, input.auth.tenantId==="pathlynks-preprod");
+        const evidence = await assessmentEvidence(input.text, studentId, input.memory, tool, port, deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS, PATHLYNKS_MESSAGE_MAX - tail.length, input.auth.tenantId==="pathlynks-preprod", explain === "learning_style");
         const message = (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - tail.length) + tail;
         const check = input.auth.tenantId === "pathlynks-preprod" && evidence.assessmentCheck;
         const liveAssessment = input.auth.tenantId==="pathlynks-preprod" && evidence.verified;
         if (liveAssessment && deps.blockPortalJourney) return done("I couldn't verify this student session. Please sign in again.");
         return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [], ...(check ? {assessmentCheck:check} : {}) },
-          ...(liveAssessment ? {livePortalResult:"assessment" as const} : {}), selectedTool: tool, claimSourceKinds: [] };
+          ...(liveAssessment ? {livePortalResult:"assessment" as const} : {}), selectedTool: tool, claimSourceKinds: [],
+          // Nothing was read, so no chip asks about a result again.
+          ...(evidence.verified ? {} : {nextChips:questionChips("career",ownLang(input.text))}) };
       }
       const choice = tool === "pathlynks_year_plan" && /extra[ -]?curricular/i.test(input.text)
         ? ["quest_extracurriculars","Saved activities","Saved activities","सहेजी गई गतिविधियाँ"]
