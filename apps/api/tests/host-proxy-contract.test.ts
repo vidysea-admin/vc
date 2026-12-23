@@ -15,12 +15,13 @@ import { createServer, request as httpRequest, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { randomBytes } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import { COLLECTION_NAMES, decideProfileFact, listChatTurns, proposeProfileFact, tenantScopedDb } from "@vc/db";
 import { createFakeDb } from "@vc/db/testing";
-import { STUDENT_CRISIS_MESSAGE } from "@vc/engine";
-import { VoiceSessionResponseSchema } from "@vc/schemas";
+import { DRAFT_LABELS, DRAFT_LINES, STUDENT_CRISIS_MESSAGE, lineFor } from "@vc/engine";
+import { DRAFTS_MAX, DRAFT_CORE_KEYS, DRAFT_DOCUMENTS, DRAFT_KEYS, DRAFT_LIMITS, VoiceSessionResponseSchema } from "@vc/schemas";
 import { DEFAULT_MEMORY_POLICY, addPartner, createMongoPartnerStore, createPartnerRegistry, revokePartner } from "../src/partners.js";
 import { CHAT_ROUTES } from "../src/chat.js";
 import { CRISIS_TEXT, GERMANY_QUESTION, settle } from "./chat-fixtures.js";
@@ -1848,6 +1849,17 @@ test("route list: every route of the API's chat table (and the voice mint) is se
   const proxyMinusApi = [...proxy].filter((r) => !api.has(r));
   assert.deepEqual(apiMinusProxy, [], "an API chat route the host proxy does not serve");
   assert.deepEqual(proxyMinusApi, [], "a proxy route the API does not serve");
+});
+
+test("application draft: the lines, the documents, their room, the counted ones and their names on the widget's sheet are the API's own", () => {
+  const { DRAFT_ROWS, DRAFT_DOCS, DRAFTS_MAX: most, DRAFT_TEXT } = createRequire(import.meta.url)("../../widget/src/vc-widget.js");
+  assert.deepEqual(DRAFT_ROWS, DRAFT_KEYS.map((k) => [k, DRAFT_LIMITS[k], (DRAFT_CORE_KEYS as readonly string[]).includes(k) ? 1 : 0]));
+  assert.deepEqual(DRAFT_DOCS, [...DRAFT_DOCUMENTS]); assert.equal(most, DRAFTS_MAX);
+  for (const lang of ["en", "hi", "hi-Latn"] as const) {
+    assert.deepEqual(DRAFT_TEXT[lang].rows, DRAFT_KEYS.map((k) => lineFor(DRAFT_LABELS[k], lang)), lang);
+    assert.deepEqual(DRAFT_TEXT[lang].docs, DRAFT_DOCUMENTS.map((k) => lineFor(DRAFT_LABELS[k], lang)), lang);
+    if (lang !== "en") assert.ok(lineFor(DRAFT_LINES.full, lang).includes(DRAFT_TEXT[lang].title), "the chat names the sheet as the sheet names itself");
+  }
 });
 
 test("application draft: the proxy refuses a body that is not a sheet before it goes anywhere, and the real chat handler answers behind it", async () => {
