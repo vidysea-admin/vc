@@ -5359,6 +5359,22 @@ test("Class 10: the class comes from a remembered fact or the student's own word
   assert.equal(pl.arrivalSearch, undefined);
 });
 
+test("S-HI (23 Dec): which stream or which subjects to take at school is talked about, never made a college search", async () => {
+  const tenth = { memory: { revision: "r", messages: [], facts: [{ key: "grade", value: "10", source: "pathlynks" }] } };
+  for (const [text, searchText] of [["मैं 10वीं में हूँ। मेरे लिए कौन सी स्ट्रीम सही रहेगी?", "stream after class 10"], ["mujhe computers pasand hain, toh science ke saath kaunse subjects lu?", "science subjects with computer for class 10"],
+    ["Which stream should I take after 10th?", "best stream after 10th"], ["science lun ya commerce, kaun sa subject sahi hai?", "science commerce subjects"]] as const)
+    for (const site of ["pathlynks-preprod", "vidysea-dev"] as const) for (const move of ["open_page", "ask_why"] as const) {
+      const out = await sideWorld({ site, move: decision({ move, searchText }) }).signed(text, tenth);
+      // PathLynks has its own Subject Selection page for this: that one may open, a college search may not.
+      if (out.response.hostAction !== undefined) assert.match(JSON.stringify(out.response.hostAction), /\/subject-selection"/, text);
+      assert.equal(out.arrivalSearch, undefined, text);
+      assert.doesNotMatch(JSON.stringify(out.response), /Class 10 or below|कक्षा 10 या|Class 10 ya|open the search|सर्च खोलिए|search kholiye|Switch to Vidysea/, `${site} ${move}: ${text}`);
+    }
+  // A course, a college or a country beside the word still opens the search.
+  for (const text of ["which colleges take commerce stream students for BBA?", "show universities for these subjects in Canada", "Which subjects do I need for law? Show me law options"])
+    assert.ok((await sideWorld({ move: decision({ move: "open_page", searchText: "bba in Canada", countries: ["Canada"] }) }).signed(text)).response.hostAction, text);
+});
+
 test("shadow and off modes: none of these moves changes a reply", async () => {
   for (const [text, move, extra] of [[WIDEN, FIVE, {}], [COMPARING, decision({ move: "help_conclude" }), { page: PAGE }], ["What should I do next?", decision({ move: "next_step" }), { page: PAGE }], [TENTH, decision({ move: "open_page", searchText: TENTH_WORDS, countries: ["Canada"] }), {}]] as const)
     for (const who of ["signed", "guest"] as const) {

@@ -110,6 +110,47 @@ test("B1-2 review: with no web grounding, a model answer in another script is as
   assert.match(out.response.message ?? "", /प्रवेश परीक्षा/u, out.response.message ?? "");
 });
 
+// 23 Dec (live, T-02): "I like drawing, what careers can I choose?" was answered in Roman Hindi under an English frame.
+import { romanHindi, scriptRuleFor, EN_SCRIPT_RULE, HI_LATN_SCRIPT_RULE } from "../src/student/lang.js";
+const DRAW_Q = "I like drawing, what careers can I choose?";
+const DRAW_BAD = "Drawing pasand hai to animation, graphic design, fashion design, fine arts ya architecture acche career options ho sakte hain.";
+const DRAW_GOOD = "If you like drawing, animation, graphic design and architecture are good options to explore.";
+test("T-02: romanHindi flags a Roman Hindi sentence, never an English answer with a Hindi title or a borrowed word", () => {
+  assert.equal(romanHindi(DRAW_BAD), true);
+  for (const bad of ["Inmein se kaun sa area aapko sabse zyada exciting lagta hai?", "Aap animation chun sakte hain, ya fine arts.", "Drawing ka shauk hai to animation, design, ya architecture try karo.",
+    "Tum kya karna chahte ho? Animation ya design achha rahega.", "You can pursue design. Sabse accha option hai graphic design for you."]) assert.equal(romanHindi(bad), true, bad);
+  for (const ok of [DRAW_GOOD, "The scheme is called Padhai Ki Taiyari and it is open to all students in India.", "Ek Bharat is a government programme. Beti Bachao is another.",
+    "Mera Yuva Bharat is a national platform for the youth, and you can join it for free.", "Padhai Ki Taiyari Yojana", "Mere Mann Ki Baat", "Scholarships: Ek Bharat, Mera Yuva Bharat, Padhai Ki Taiyari", ""]) assert.equal(romanHindi(ok), false, ok);
+});
+test("T-02: the correction fits the reply language; Devanagari under a Hinglish ask is a miss, a Marathi answer (reply language en) is left alone", () => {
+  const deva = "अगर आपको चित्र बनाना पसंद है तो एनिमेशन और ग्राफिक डिज़ाइन अच्छे विकल्प हैं।";
+  assert.equal(scriptRuleFor("en", "तुला चित्र काढायला आवडत असेल तर अ‍ॅनिमेशन आणि ग्राफिक डिझाइन हे चांगले पर्याय आहेत."), undefined); assert.equal(scriptRuleFor("en", DRAW_BAD), EN_SCRIPT_RULE); assert.equal(scriptRuleFor("en", DRAW_GOOD), undefined);
+  assert.equal(scriptRuleFor("hi-Latn", deva), HI_LATN_SCRIPT_RULE); assert.equal(scriptRuleFor("hi-Latn", DRAW_BAD), undefined); assert.equal(scriptRuleFor("hi", deva), undefined);
+});
+async function drawing(web: string[] | undefined, model: string[]) {
+  const asked: string[] = [];
+  let n = 0;
+  const grounded = new MockGroundedAnswerer(async () => ({ text: web![Math.min(n++, web!.length - 1)]!, sources: [] }));
+  const judge = new MockProvider({ responses: { "guest-privacy-judge": { verdict: "general", masked: DRAW_Q, reason: "career_question" } as never } });
+  const provider = new MockProvider({ responses: { "kb-general-guidance": ((input: { question: string }) => { asked.push(input.question); return { answer: model[Math.min(asked.length - 1, model.length - 1)] }; }) as never } });
+  const d: StudentGraphDeps = {
+    kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, ...(web ? { grounding: grounded } : {}),
+    skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async () => undefined, guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 },
+  } as never;
+  const out = await runStudentTurn(d, { mode: "anonymous", text: DRAW_Q, publicPartner: "vidysea-dev" } as never);
+  return { message: out.response.message ?? "", web: grounded.calls.map((c) => c.question), model: asked };
+}
+test("T-02: an English ask answered in Roman Hindi is asked again once in English, from the web and from the model", async () => {
+  const web = await drawing([DRAW_BAD, DRAW_GOOD], [DRAW_GOOD]);
+  assert.equal(web.web.length, 2); assert.match(web.web[1]!, /in English only/u); assert.match(web.message, /good options to explore/u);
+  const model = await drawing(undefined, [DRAW_BAD, DRAW_GOOD]);
+  assert.equal(model.model.length, 2, model.model.join(" | ")); assert.match(model.model[1]!, /in English only/u); assert.match(model.message, /good options to explore/u);
+  // A good first answer costs no second call; a second miss keeps the first answer, never an empty turn.
+  for (const good of [DRAW_GOOD, "If you like drawing, look at animation and design; the scheme Padhai Ki Taiyari Yojana can help with fees."]) assert.equal((await drawing([good], [good])).web.length, 1, good);
+  assert.match((await drawing([DRAW_BAD, DRAW_BAD], [DRAW_BAD])).message, /Drawing pasand hai/u);
+});
+
 // B2-4 (T-SF-2): a stress reply showed the English helpline sentence plus the Hindi gloss under a Hindi check-in, so D1-D6 mixed two languages
 // and 14416 appeared twice. The helpline sentence now follows the reply's language, once.
 import { TELE_MANAS_LINE, TELE_MANAS_LINE_HI, TELE_MANAS_LINE_HI_LATN } from "../src/student/lang.js";

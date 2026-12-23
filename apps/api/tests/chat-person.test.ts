@@ -1685,6 +1685,40 @@ test("draft turn (S-31): a country remembered from earlier does not stand beside
       assert.deepEqual(rowOf((await drafts())[0]!), { key: "country", value: held, from: "saved" }, held);
     } finally { w.cleanup(); }
   }
+  // Live (23 Dec): the decision copied the remembered country into its values, so the sheet took it for the student's own word and kept it.
+  for (const op of ["open", "change"]) {
+    const { w, say, drafts, known } = await draftWorld();
+    try {
+      await known("target_country", "Canada");
+      const r = await say("Help me draft my application for a masters at TU Munich", { draftOp: op, draftValues: [uni("TU Munich"), { key: "country", value: "Canada" }] });
+      assert.deepEqual(rowOf((await drafts())[0]!), { key: "country", value: "Germany", from: "chat" }, op);
+      assert.doesNotMatch(r.message, /Canada/);
+    } finally { w.cleanup(); }
+  }
+  // On a sheet that names another university the copied country changes nothing about what the turn does.
+  for (const extra of [[], [{ key: "country", value: "Canada" }]]) {
+    const { w, say, drafts, known } = await draftWorld();
+    try {
+      await known("target_country", "Canada");
+      await say("draft my application for University of Toronto", { draftOp: "open", draftValues: [uni("University of Toronto")] });
+      await say("make the university TU Munich", { draftOp: "change", draftValues: [uni("TU Munich"), ...extra] });
+      const all = await drafts();
+      assert.equal(all.length, 1); assert.equal(rowOf(all[0]!)?.value, "Germany"); assert.equal(all[0]!.lines.find((l: { key: string }) => l.key === "university")?.value, "TU Munich");
+    } finally { w.cleanup(); }
+  }
+  {
+    // A sheet left like that is put right when it is opened again; a country the student typed on the sheet, or says in this message, stays.
+    const { w, say, drafts, known } = await draftWorld();
+    try {
+      await known("target_country", "Canada");
+      await say("the country is Canada", { draftOp: "change", draftValues: [{ key: "country", value: "Canada" }] });
+      assert.deepEqual(rowOf((await drafts())[0]!), { key: "country", value: "Canada", from: "chat" });
+      const both = await say("add TU Munich, my country is Canada", { draftOp: "change", draftValues: [uni("TU Munich"), { key: "country", value: "Canada" }] });
+      assert.equal(both.status, 200); assert.equal(rowOf((await drafts())[0]!)?.value, "Canada", "said in this very message");
+      const again = await say("Help me draft my application at TU Munich", { draftOp: "open", draftValues: [uni("TU Munich"), { key: "country", value: "Canada" }] });
+      assert.equal(rowOf((await drafts())[0]!)?.value, "Germany"); assert.match(again.message, /Country: Germany/);
+    } finally { w.cleanup(); }
+  }
   // A sheet that already holds the old country is put right when the student names the university.
   const { w, say, drafts, known } = await draftWorld();
   try {

@@ -1034,6 +1034,26 @@ export function wrongScriptForHiLatn(text: string): boolean {
   const latin = (text.match(/\p{Script=Latin}/gu) ?? []).length;
   return deva >= 20 && deva > latin / 4;
 }
+export const EN_SCRIPT_RULE = "Write the whole reply in English only, never in Hindi or Hinglish.";
+/** Everyday Hindi words of an answer that the lists for a student's own message leave out. Read only by `romanHindi`; none is an English word. */
+const ROMAN_HINDI_ANSWER_WORDS: ReadonlySet<string> = new Set(("aap aapko aapka aapki aapke tum tumhe tumhare tumhara tumhari hum ya ka ko mein ho sakte chahte chahenge karte karein kare kijiye chun chuno chunna sabse achha achhe achchha acche " +
+  "zyada jyada thoda shauk agar toh yeh ye woh wo isme ismein inmein unmein kaun kis sath saath bhi sirf lekin kyunki phir pehle hota hoti hote gaya wala wali wale dekho dekhein socho sochiye rahta rahna milta milte").split(" "));
+/** 23 Dec (live, T-02 "I like drawing, what careers can I choose?"): an English ask answered in Roman Hindi. One sentence decides: three different Hindi words, and more of them than
+ *  English function words. A capital word after the first is a name or a title ("Padhai Ki Taiyari Yojana") and is not counted, so a Hindi title in an English answer is no miss. */
+export function romanHindi(text: string): boolean {
+  return splitSentences(text ?? "").some((s) => {
+    const words = new Set((s.match(/[A-Za-z']+/g) ?? []).filter((w, i) => i === 0 || !/^[A-Z]/.test(w)).map((w) => w.toLowerCase()));
+    const n = [...words].filter((w) => HINGLISH_MARKERS.has(w) || ROMAN_HINDI_ANSWER_WORDS.has(w) || HINGLISH_STRONG_IF_NOT_ENGLISH.has(w)).length;
+    return n >= 3 && n > [...words].filter((w) => ENGLISH_FUNCTION_WORDS.has(w)).length;
+  });
+}
+/** The fixed correction for an answer that came back in another language or script than the student's; undefined when there is nothing to correct. */
+export function scriptRuleFor(replyLang: ReplyLang, text: string): string | undefined {
+  if (replyLang === "hi") return foreignScriptForHi(text) ? HI_SCRIPT_RULE : undefined;
+  if (replyLang === "hi-Latn") return wrongScriptForHiLatn(text) ? HI_LATN_SCRIPT_RULE : undefined;
+  // "en" is also the reply language of a Marathi or Tamil ask, so an answer in another script is left as it is here.
+  return replyLang === "en" && romanHindi(text) ? EN_SCRIPT_RULE : undefined;
+}
 /** The grounded system prompt for a reply language (a fixed constant per language, never student text). English is the base prompt. */
 export function groundedSystemPrompt(replyLang: ReplyLang): string {
   if (replyLang === "hi") return `${GROUNDED_GUIDANCE_PROMPT}\nWrite the whole reply in Hindi in Devanagari.`;
@@ -1719,8 +1739,8 @@ export const SIGNIN_NEEDED_BY_LANG: ByLang = lines(
   "Bina account ke bhi aap dekh sakte hain. Compare karne aur save karne ke liye pehle sign in karna hoga.");
 export const CLASS10_ABROAD_BY_LANG: ByLang = lines(
   "You're in Class 10 or below, so choosing your stream and subjects comes first. I can still open the search now if you want a look.",
-  "आप कक्षा 10 या उससे नीचे हैं, इसलिए पहले स्ट्रीम और विषय चुनना ज़रूरी है। आप चाहें तो अभी सर्च खोलकर देखी जा सकती है।",
-  "Aap Class 10 ya usse neeche hain, isliye pehle stream aur subjects chunna zaroori hai. Aap chahein to abhi search kholkar dekhi ja sakti hai.");
+  "आप कक्षा 10 या उससे नीचे हैं, इसलिए पहले स्ट्रीम और विषय चुनना ज़रूरी है। आप चाहें तो सर्च अभी भी खोली जा सकती है।",
+  "Aap Class 10 ya usse neeche hain, isliye pehle stream aur subjects chunna zaroori hai. Aap chahein to search abhi bhi kholi ja sakti hai.");
 export const ROADMAP_WARNING_BY_LANG: ByLang = lines(
   "Adding this means your roadmap has to be built again.",
   "इसे जोड़ने पर आपका रोडमैप दोबारा बनाना पड़ेगा।",

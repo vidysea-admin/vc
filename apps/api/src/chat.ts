@@ -1291,7 +1291,17 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   }
   /** Row 23: the reply to a turn about the student's own application draft. An asked-for change is saved here, and "saved" is said only for a version that was read back.
    *  `keeps` false = this chat keeps no text or saving is off: nothing is read or written. `text` = this message, `before` = the reply the student is answering. */
-  async function draftReply(who: Who, ask: DraftAsk, keeps: boolean, text: string, before: string): Promise<{ message: string; draftId?: string }> {
+  async function draftReply(who: Who, asked: DraftAsk, keeps: boolean, text: string, before: string): Promise<{ message: string; draftId?: string }> {
+    // 23 Dec (S-31): the one country of a text by its short name; undefined for a place the list does not know ("US") or several places.
+    const countries = (s: string): string[] => countriesInLocalized(s).map((c) => (/^(?:england|scotland|wales)$/u.test(c) ? "uk" : c));
+    const oneCountry = (s: string): string | undefined => { const all = countries(s); return all.length === 1 ? all[0] : undefined; };
+    const places = universityCountries(asked.values.filter((v) => v.key === "university" && v.how !== "remove").map((v) => v.value).join(", ")), place = places.length === 1 ? places[0] : undefined;
+    /** This country is in this very message, or the message speaks of the country line itself, so it is the student's own word and stays beside any university. */
+    const heardNow = (country: string): boolean => countries(text).includes(country) || /\b(?:country|desh)\b|देश/iu.test(text);
+    /** Another country than the named university's, not said now: a detail remembered from earlier. */
+    const stale = (value: string): boolean => { const c = oneCountry(value); return place !== undefined && c !== undefined && c !== place && !heardNow(c); };
+    // The decision can copy a remembered country ("Canada") into its values beside "TU Munich"; that one is not the student's word.
+    const ask: DraftAsk = { ...asked, values: asked.values.filter((v) => !(v.key === "country" && v.how !== "remove" && stale(v.value))) };
     const own = { studentId: who.ctx.studentId };
     const say = (table: Parameters<typeof lineFor>[0], parts: Record<string, string | number> = {}): string => lineFor(table, ask.lang).replace(/\{(\w+)\}/gu, (all, k: string) => String(parts[k] ?? all));
     const inText = (key: keyof typeof DRAFT_LABELS): string => { const l = say(DRAFT_LABELS[key]); return ask.lang === "en" && key !== "english_test" ? l.slice(0, 1).toLowerCase() + l.slice(1) : l; };
@@ -1341,13 +1351,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       // On a new sheet the student's words of this chat go before a detail confirmed earlier: "for a law course" beside a confirmed "computer science" starts a law sheet.
       const told = (l: DraftLine): boolean => ask.values.some((v) => v.key === l.key && v.how !== "remove") && !(DRAFT_LIST_KEYS as readonly string[]).includes(l.key);
       const base: DraftSheet = draft ?? { lines: (await draftStart(who)).filter((l) => calmLine(l) && !told(l)), documents: [] };
-      // 23 Dec (S-31): a country kept from earlier ("Canada") does not stand beside a university of this message that is in Germany. One the student gave in the chat stays.
+      // A country kept from earlier ("Canada") does not stand beside a university of this message that is in Germany. One the student typed on the sheet or says in this message stays.
       const put = (sheet: DraftSheet): ReturnType<typeof draftWith> => {
-        const w = draftWith(sheet, ask, text, found !== undefined, renames), of = (key: DraftKey): DraftLine | undefined => w.sheet.lines.find((l) => l.key === key);
-        const at = universityCountries(ask.values.filter((v) => v.key === "university" && v.how !== "remove").map((v) => v.value).join(", ")), was = of("country");
-        const held = countriesInLocalized(was?.value ?? "").map((c) => (/^(?:england|scotland|wales)$/u.test(c) ? "uk" : c)); // a place the list does not know ("US"), or several places, are left as they are
-        if (at.length !== 1 || was?.from !== "saved" || ask.values.some((v) => v.key === "country") || held.length !== 1 || held[0] === at[0]) return w;
-        const value = at[0]!.length <= 3 ? at[0]!.toUpperCase() : at[0]!.replace(/(?<!\p{L})\p{L}/gu, (c) => c.toUpperCase());
+        const w = draftWith(sheet, ask, text, found !== undefined, renames), of = (key: DraftKey): DraftLine | undefined => w.sheet.lines.find((l) => l.key === key), was = of("country");
+        if (place === undefined || was === undefined || was.from === "typed" || ask.values.some((v) => v.key === "country") || !stale(was.value)) return w;
+        const value = place.length <= 3 ? place.toUpperCase() : place.replace(/(?<!\p{L})\p{L}/gu, (c) => c.toUpperCase());
         return draftWith(sheet, { ...ask, values: [...ask.values, { key: "country", value, how: "replace" }] }, text, found !== undefined, renames);
       };
       // Which sheet this is, when that is not plain from what the student named.
