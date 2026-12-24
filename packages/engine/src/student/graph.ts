@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesTuition, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -76,7 +76,7 @@ import {
   CRISIS_MESSAGES,
   DEFAULT_REPLY_LANGS,
   GENERAL_GUIDANCE_PROMPT,
-  CHAT_MAX_SENTENCES, MONTH_PLAN, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, CHOICE_AMOUNTS, noResultsLine, COMPARE_HINTS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
+  CHAT_MAX_SENTENCES, MONTH_PLAN, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, CHOICE_AMOUNTS, noResultsLine, noResultsSaid, chipsInScope, COMPARE_HINTS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
   chatLength, chatLengthFor, toldCareersText,
   GENERAL_GUIDANCE_TIMEOUT_MS,
   GROUNDED_GUIDANCE_PROMPT,
@@ -8287,7 +8287,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const useBudget = s.studyBudget && s.input.mode === "anonymous" && s.guestMasked &&
         guidanceAnswer && !guidanceAnswer.searchFailed && noSourceReply && !noToolReply && !screenOutage &&
         verdict?.verdict !== "possible" && !distressAsk(s.input.text) && result.response.state === "no_sourced_answer" &&
-        !result.response.claims.length && !result.response.sources.length &&
+        !result.response.claims.length && (!result.response.sources.length || result.response.sources.every(x => x.kind === "web") && !namesTuition(result.response.message ?? "")) &&
         !/14416|Tele-MANAS/.test(result.response.message ?? "");
       if (useBudget) {
         const ireland = s.studyBudget === "ie-masters";
@@ -9627,7 +9627,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (input.mode === "anonymous" || platformOfPartner(input.auth.tenantId) !== "pathlynks" || deps.blockPortalJourney || stressSignal(t.typed) || distressAsk(t.typed)) return undefined;
     if (countriesInLocalized(t.typed).length > 0 || saysStudy(t.typed) || input.memory?.facts.some((f) => f.source === "pathlynks" && f.key === "quest_next_step")) return undefined;
     // Talk of anything but results that could not be read is what the next step goes on from.
-    if (t.seen.length > 0 && !t.seen.slice(-2).some((x) => Object.values(RESULTS_NEXT_STEP).some((l) => x.a.includes(l.slice(0, 50))))) return undefined;
+    if (t.seen.length > 0 && !t.seen.slice(-2).some((x) => noResultsSaid(x.a))) return undefined;
     const lang = askLang(t.lang, t.typed), words = MONTH_PLAN[lang], signed = signedAssessments(input.memory), done = (signed?.done ?? 0) > 0;
     const pages = openableTools("pathlynks").filter((p) => p.id === "career_library" || p.id === (done ? "my_matches" : "page_assessments")).reverse();
     const card = toolCardsUi(pages, lang, false);
@@ -9958,12 +9958,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // Skipped when the finish node appends the curated official figure for this ask.
     // 077 review A/B: the range label says "listed under Sources" only when a web source survives the filters that decide what is shown.
     // 14 Dec (reply shape): the model's question back and options, guarded alone; never on a flagged thread or a stress turn.
-    const nextStepFor = (raw: GuidanceNext | undefined): GuidanceNextStep | undefined => {
+    const nextStepFor = (raw: GuidanceNext | undefined, said: string): GuidanceNextStep | undefined => {
       if (raw === undefined || priorFlag || stressSignal(typed ?? input.text)) return undefined;
       const safe = safeNextStep(raw, replyLang, { texts: [GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT], labels: [] });
-      const ask = safe.ask;
-      return ask === undefined && safe.options.length === 0 ? undefined
-        : { ...(ask !== undefined ? { ask } : {}), ...(safe.options.length > 0 ? { chips: safe.options.map((o) => ({ label: o, ask: o })) } : {}) };
+      const ask = safe.ask, options = chipsInScope(safe.options, [said, input.text, JSON.stringify(input.mode === "anonymous" ? input.context ?? "" : memoryTurns(input, 6))].join(" "));
+      return ask === undefined && options.length === 0 ? undefined
+        : { ...(ask !== undefined ? { ask } : {}), ...(options.length > 0 ? { chips: options.map((o) => ({ label: o, ask: o })) } : {}) };
     };
     const amountsChecked = (text: string, from: readonly GroundedSource[]): string | undefined =>
       // Blog-amount gap (9 Dec): a reply that matches a curated figure still goes through the guard; only the figure's own amounts pass.
@@ -10035,7 +10035,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (message !== undefined) {
           const sources = figLost ? [...webSources(grounded.sources, input.text), figureSource(fig)] : webSources(grounded.sources, input.text);
           // Step 5 also covers a web answer that came back with no usable source: nothing is shown, so the note says so.
-          const next = nextStepFor(grounded.next);
+          const next = nextStepFor(grounded.next, message);
           return { message, sources, ...(sources.length > 0 ? {} : { modelKnowledge: true as const }), ...(next ? { next } : {}) };
         }
       }
@@ -10095,7 +10095,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       // Source trail step 5: the model's own knowledge, no relevant source found; the widget says so in the sources area.
       if (message !== undefined) {
-        const next = nextStepFor(plain.next);
+        const next = nextStepFor(plain.next, message);
         return { message, sources: [], modelKnowledge: true, ...(next ? { next } : {}) };
       }
     }

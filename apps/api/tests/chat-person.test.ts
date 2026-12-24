@@ -1112,6 +1112,19 @@ test("remember: a slow extraction is told honestly, still lands once, and nothin
   } finally { w.cleanup(); }
 });
 
+test("remember: a reader that finds nothing the first time is asked once more, and only for an ask to remember something", async () => {
+  let n = 0;
+  const { w, say, profile, heardArgs } = await rememberWorld(async () => (n++ === 0 ? [] : TWO));
+  try { const r = await say(REMEMBER_TEXT); assert.equal(r.status, 200); assert.match(r.message, /noted/); assert.equal((await profile()).proposed.length, 2); assert.equal(heardArgs.length, 2); } finally { w.cleanup(); }
+  for (const typed of ["What does a data scientist do?", "correction: that is wrong"]) {
+    const other = await rememberWorld([]);
+    try { await other.say(typed); await settle(); await settle(); assert.equal(other.heardArgs.length, 1, typed); } finally { other.w.cleanup(); }
+  }
+  let m = 0;
+  const down = await rememberWorld(() => { if (m++ > 0) throw new Error("provider down"); return []; });
+  try { const r = await down.say(REMEMBER_TEXT); assert.equal(r.status, 200); assert.match(r.message, /not saved/); assert.deepEqual((await down.profile()).proposed, []); } finally { down.w.cleanup(); }
+});
+
 test("remember: a failed extraction says it is not saved; nothing found keeps the plain answer; an account detail is explained", async () => {
   const failed = await rememberWorld(() => { throw new Error("provider down"); });
   try { const r = await failed.say(REMEMBER_TEXT); assert.equal(r.status, 200); assert.match(r.message, /not saved/); assert.deepEqual((await failed.profile()).proposed, []); } finally { failed.w.cleanup(); }

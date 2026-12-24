@@ -11,7 +11,8 @@ import {
   type DecideOutput, type StudentGraphDeps, type UnderstandEvent, type UnderstandOutput,
 } from "../src/student/graph.js";
 import { fieldChoice, listedOptions } from "../src/student/classify.js";
-import { DRAFT_LINES } from "../src/student/lang.js";
+import { namesTuition } from "../src/tools/catalog.js";
+import { chipsInScope, DRAFT_LINES, noResultsLine, TOLD_CAREERS } from "../src/student/lang.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const good: UnderstandOutput = { intent: "explore", readers: [], page: null, refersTo: "none", lang: "en" };
@@ -440,6 +441,14 @@ test("Study budget: give separate dated tuition and living estimates after empty
   }
 });
 
+test("Study budget: a web answer without the tuition figure gives way to the two official estimates", async () => {
+  const grounding = new MockGroundedAnswerer(async () => ({ text: "Living in Ireland is costly, and Dublin is the most expensive city.", sources: [{ title: "Blog", url: "https://blog.example.org/ireland" }] }));
+  const { response } = await guest("Ireland masters cost for Indian students?", { ...echoJudge, grounding, provider: fake(() => genericCost), now: studyBudgetDay,
+    kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }) }, []);
+  assert.match(response.message!, /€14,000.*€40,000[\s\S]*€21,050.*€27,050/);
+  assert.deepEqual(response.sources.slice(0, 2).map((s) => new URL(s.url!).hostname), ["www.educationinireland.com", "www.tcd.ie"]);
+});
+
 test("Study budget: destination-only continuations cannot present unverified tuition as a priced answer", async () => {
   for (const partner of ["vidysea-dev", "pathlynks-preprod"]) {
     for (const [prior, amount, host] of [
@@ -499,11 +508,11 @@ test("Study budget: keep other places, exact fees, visas, personal records and d
     const { response } = await guest(text, { ...echoJudge, now: studyBudgetDay, provider: fake(() => genericCost) }, []);
     assert.doesNotMatch(response.message ?? "", /€30,000|€21,050/, text);
   }
-  const source = { title: "Study options", url: "https://www.studyinnl.org/finances/tuition-fees" };
-  const answer = "The university publishes fees for each programme in the Netherlands. Check the exact fee for your intake.";
+  const source = { title: "Tuition fees | University of Groningen", url: "https://www.rug.edu/tuition-fees" };
+  const answer = "The university lists 2026 tuition of €18,500 a year for this programme in the Netherlands. Check the exact fee for your intake.";
   const out = await guest("how much does it cost?", { ...echoJudge, now: studyBudgetDay,
     grounding: new MockGroundedAnswerer(async () => ({ text: answer, sources: [source] })), provider: fake(() => genericCost) }, [dutchStudy]);
-  assert.ok(out.response.message?.includes(answer));
+  assert.ok(out.response.message?.includes(answer), out.response.message);
   assert.doesNotMatch(out.response.message!, /€30,000/);
 });
 
@@ -1754,10 +1763,32 @@ test("next step on PathLynks (S-WN): with nothing read, a short plan, its two pa
   assert.match(done.response.message!, /1\. Open My Matches/);
   assert.match(JSON.stringify(done.cardUi ?? done.response.ui), /my-matches/);
   assert.doesNotMatch(done.response.message!, /can't see your progress/);
+  // The reply before said there is no finished assessment: that is still nothing to go on from, so the plan starts with the assessment and its button.
+  const memory = (a: string) => ({ memory: { messages: [{ role: "user", text: "Which careers match me best?" }, { role: "assistant", text: a }], facts: [{ key: "assessment_status", value: "0 assessments completed", source: "pathlynks" }], revision: "r1" } });
+  for (const lang of ["en", "hi-Latn", "hi"] as const) for (const said of [noResultsLine(lang, undefined), TOLD_CAREERS[lang].again]) {
+    const after = await go("What should I do next this month?", memory(`${said}\n\nShall I suggest careers from this?`));
+    assert.match(after.response.message!, /1\. Finish the assessments in Know Yourself/, said);
+    assert.match(JSON.stringify(after.cardUi ?? after.response.ui), /know-yourself/);
+  }
+  assert.doesNotMatch((await go("What should I do next this month?", memory("Nursing needs biology in Class 12."))).response.message ?? "", /1\. Finish the assessments/);
   // The student's own next step, a talk, stress, another site: none of them gets this plan.
   for (const [text, extra, tenant] of [["What should I do next?", facts([{ key: "quest_next_step", value: "Join a science club" }]), undefined], ["What should I do next? I feel hopeless", {}, undefined],
     ["What should I do next for a masters in Canada?", {}, undefined], ["what should I do next to become a doctor", {}, undefined], ["what should I do next after 12th", {}, undefined], ["What should I do next this month?", {}, "vidysea-dev"]] as const)
     assert.doesNotMatch((await go(text, extra, tenant)).response.message ?? "", /Know Yourself\. Your career matches/, text);
+});
+
+test("a price for tuition: an amount in the same clause as tuition or fees, in English or Hindi", () => {
+  for (const t of ["U.S. fees are $20,000.", "Tuition at Univ. of Galway is €5,000 a year.", "Tuition fees:\n€5,000", "ट्यूशन फीस ₹5 लाख सालाना है।"]) assert.equal(namesTuition(t), true, t);
+  for (const t of ["Tuition is free; living costs €12,000", "Tuition is free, but living costs €12,000 a year", "Tuition is free (living costs €12,000).", "Tuition is free but rent is €800", "ट्यूशन मुफ़्त है, रहने का खर्च €12,000", "Tuition is on each university page. Living costs €900 a month.", "- Tuition: varies\n- Living: €900", ""]) assert.equal(namesTuition(t), false, t);
+});
+
+test("chips: a stray country nobody named is dropped; a comparison with the talked country and a list of countries stay", () => {
+  const talk = "Working after a degree in the Netherlands";
+  assert.deepEqual(chipsInScope(["Post-study work in Germany", "Dutch visa steps", "Compare the Netherlands and Germany"], talk), ["Dutch visa steps", "Compare the Netherlands and Germany"]);
+  assert.deepEqual(chipsInScope(["Germany", "Ireland"], talk), ["Germany", "Ireland"]);
+  assert.deepEqual(chipsInScope(["Post-study work in Germany"], talk), []);
+  assert.deepEqual(chipsInScope(["Study in USA", "Visa for UK", "Jobs in France"], "I like the U.S. and Britain"), ["Study in USA", "Visa for UK"]);
+  assert.deepEqual(chipsInScope(["Germany", "Scholarships"], "I want to study abroad"), ["Germany", "Scholarships"]);
 });
 
 // ---- 24 Dec: four guest replies seen live. The model is a mock, so these prove what it is given, not the wording it writes. ----

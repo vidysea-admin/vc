@@ -971,7 +971,7 @@ export const RESULTS_NOT_SEEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>>
 export const BARE_ANSWER = /^(?:it['’]?s|it\s+(?:is|covers)|yes|no|only\s+if|for\s+(?:the|one|a|each))(?![\p{L}-])|^(?:haan|nahi|poore?\s+course)(?![\p{L}-])|^(?:हाँ|हां|नहीं|पूरे\s+कोर्स)(?=[\s,]|$)/iu;
 export const COMPARE_HINTS = {
   gentle: " Suggest and do not decide for them; the question back is one easy question or next step they may skip.",
-  lean: " Write exactly two short sentences. The first says which one you lean towards and why, tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.",
+  lean: " Write exactly two short sentences. The first says which one you lean towards and why, tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. A stated wish decides the lean: English-taught courses point to the country where most degrees are taught in English, and a tight budget to the one that costs less. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.",
   span: " The question back asks, in words and with no number, whether that budget is per year or for the whole course.",
 } as const;
 export const sameCriteriaHint = (places: readonly [string, string]): string =>
@@ -987,6 +987,15 @@ export function noResultsLine(lang: "en" | "hi-Latn" | "hi", started: { count: n
     : lang === "hi-Latn" ? `Aapne ${n > 0 ? `${n} assessment` : "kuch assessment"} shuru kiye hain par poore nahi kiye; results dekhne ke liye unhe Know Yourself mein poora karein.`
     : `You've started ${n > 0 ? `${n} assessment${n === 1 ? "" : "s"}` : "some assessments"} but not finished ${n === 1 ? "it" : "them"} yet; finish ${n === 1 ? "it" : "them"} under Know Yourself to see results.`;
 }
+/** Did this earlier reply say that the results could not be read, or that no assessment is finished? The next step then is the assessment. */
+export const noResultsSaid = (reply: string): boolean =>
+  (["en", "hi-Latn", "hi"] as const).some((l) => reply.includes(RESULTS_NEXT_STEP[l].slice(0, 50)) || reply.includes(TOLD_CAREERS[l].again) || reply.includes(noResultsLine(l, undefined).slice(0, 40)));
+/** 24 Dec (T-20): a chip about Germany under a talk of the Netherlands. A stray chip that names only countries nobody named goes; a list of countries (every chip names one) stays. */
+export const chipsInScope = (chips: string[], talk: string): string[] => {
+  const talked = new Set(countriesInLocalized(talk.replace(/\bU\.\s?S\.(?:\s?A\.)?/gu, "USA").replace(/\bU\.\s?K\./gu, "UK")));
+  const stray = (chip: string): boolean => { const named = countriesInLocalized(chip); return named.length > 0 && !named.some((c) => talked.has(c)); };
+  return talked.size === 0 || (chips.length > 1 && chips.every(stray)) ? chips : chips.filter((c) => !stray(c));
+};
 /** 24 Dec (S-25, S-WN): no assessment is finished, so there is no match list; what the student told the chat still says something. Hindi and Hinglish not human-vetted. */
 export const TOLD_CAREERS = {
   en: { from: "There is no match list yet, so this comes only from what you told me here:", have: "What I can go on for now is what you told me:", again: "This is still only from what you told me, not from an assessment:", ask: "Shall I suggest careers from this?", chip: "Suggest careers for me", say: "Which careers match me best?" },

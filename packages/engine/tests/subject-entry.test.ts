@@ -87,5 +87,8 @@ test("24 Dec: the page the decide call names stays on PathLynks; a college, univ
     "I want to do subject selection for MBA courses", "help me with subject selection and budget"]) assert.equal(ownPageAsk(d, tenantId, text), false, text);
   for (const text of ["can you please help me with subject selection", "need subject selection help", "apna subject selection kar do", "mujhe apne vishay chunne hain", "I don't know which subjects to pick, open subject selection", "I am confused about my subjects",
     "मुझे समझ नहीं आ रहा कौन से विषय लूँ, विषय चयन खोलो"]) assert.equal(ownPageAsk(d, tenantId, text), true, text);
-  const t0 = performance.now(); for (const seed of ["my ", "nahi ", "don't ", "मेरे छोटे "]) ownPageAsk(d, tenantId, seed.repeat(1000)); assert.ok(performance.now() - t0 < 300);
+  // A question about which subjects to take is answered in the chat (S-HI on a phone got only the page's button).
+  for (const text of ["mujhe computers pasand hain, toh science ke saath kaunse subjects lu?", "I like computers, which subjects should I take with science?", "मुझे कंप्यूटर पसंद है, साइंस के साथ कौन से विषय लूँ?", "what subjects go with commerce if I like maths?"])
+    assert.equal(ownPageAsk(d, tenantId, text), false, text);
+  const t0 = performance.now(); for (const seed of ["my ", "which ", "कौन से ", "nahi ", "don't ", "मेरे छोटे "]) ownPageAsk(d, tenantId, seed.repeat(1000)); assert.ok(performance.now() - t0 < 300);
 });

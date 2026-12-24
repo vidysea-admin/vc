@@ -188,6 +188,12 @@ export function guestLogTenantsFromEnv(env: Record<string, string | undefined>):
 // w13: the short-lived guest answer cache (in memory, per instance; no database)
 // ---------------------------------------------------------------------------
 
+/** T-057: default overall deadline for one student graph run, signed in or guest (the sum of the node caps used to reach ~53 s; the product limit is 30 s). */
+export const TURN_DEADLINE_MS = 25_000;
+export function turnDeadlineFrom(env: Record<string, string | undefined>): number {
+  const raw = Number(env.VC_TURN_DEADLINE_MS);
+  return Number.isInteger(raw) && raw >= 1_000 && raw <= 120_000 ? raw : TURN_DEADLINE_MS;
+}
 export const GUEST_CACHE_TENANTS_ENV = "VC_GUEST_CACHE_TENANTS";
 export const GUEST_CACHE_TTL_ENV = "VC_GUEST_CACHE_TTL_MS";
 export const GUEST_CACHE_MAX_ENV = "VC_GUEST_CACHE_MAX";
@@ -751,6 +757,8 @@ export interface AnonymousApiDeps {
   historyLimiter?: AnonymousRateLimiter;
   now?: () => Date;
   nowMs?: () => number;
+  /** The time one guest turn may use (ms); default VC_TURN_DEADLINE_MS or 25 s, like a signed-in turn. */
+  turnDeadlineMs?: number;
   /** The limiter key source. Default: the socket peer address through `normalizeClientAddress`. Behind a proxy the deployment supplies its own. */
   clientKey?: (req: ApiRequest) => string | undefined;
   /** Text-free server-side failure log. Default: one JSON line on stderr. */
@@ -913,6 +921,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
   const graphDeps = buildAnonymousGraphDeps(deps);
   compileStudentGraph(graphDeps);
   const log = deps.log ?? defaultLog;
+  const turnDeadlineMs = deps.turnDeadlineMs ?? turnDeadlineFrom(env);
   // D-177: read once, at build time, from the same env the tracing check uses. Empty = the guest chat log is off.
   // F4: a log tenant needs a usable claim key (VC_GUEST_CLAIM_KEY, at least MIN_AUDIT_HMAC_KEY_LENGTH characters): without it a chat could never be claimed, so nothing is
   // logged at all (no rows), and the route says so once, here, at build time.
@@ -1079,6 +1088,8 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
       // Speed batch (3 Dec): how long each step of this turn took (closed step names, whole ms; a repeated step is summed). Log only, text-free.
       const stages: Partial<Record<TurnStage, number>> = {};
       const probe: StudentTurnProbe = {
+        // 24 Dec (T-24 took 64 s): without it each web and model step kept its own full limit and the limits added up.
+        remainingMs: () => turnDeadlineMs - (Date.now() - turnStart),
         stage: (name, ms) => {
           if ((TURN_STAGES as readonly string[]).includes(name) && Number.isFinite(ms)) stages[name] = (stages[name] ?? 0) + Math.max(0, Math.round(ms));
         },

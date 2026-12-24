@@ -1552,10 +1552,14 @@ const NOT_OWN_SUBJECTS = new RegExp(String.raw`(?<![\p{L}\p{M}])(?:(?:do\s+not|d
   String.raw`what(?:['’]?s|\s+is|\s+does)\s+(?:the\s+|this\s+)?(?:subject\s+selection)|(?:subject\s+selection|सब्जेक्ट\s+सिलेक्शन|विषय\s+चयन)\s+(?:kya|क्या)|` +
   String.raw`(?:(?:my|our|a|his|her|their|mere|meri|mera|मेरे|मेरी|मेरा)\s+)(?:(?:younger|elder|older|little|chhot[aei]|bad[aei]|छोट[ाेी]|बड़[ाेी])\s+)?(?:brother|sister|son|daughter|friend|cousin|child|kid|bhai|behen|behan|bahan|beta|beti|dost|भाई|बहन|बेटा|बेटे|बेटी|दोस्त)|` +
   String.raw`(?:mba|btech|b\.tech|mtech|masters?|bachelors?|phd|budget|fees?|बजट|फीस))(?![\p{L}\p{M}])`, "iu");
+/** "Science ke saath kaunse subjects lu?" asks to be told: it is answered in the chat, and the page opens only when it is named or its opening is asked for. */
+const WHICH_SUBJECTS = new RegExp(String.raw`(?<![\p{L}\p{M}])(?:which|what|${HL_WHICH}|कौन\s*(?:सा|से|सी)|क्या)\s+(?:[\p{L}\p{M}]+\s+){0,2}(?:subjects?|streams?|vishay|विषय|सब्जेक्ट(?:्स)?|स्ट्रीम)(?![\p{L}\p{M}])`, "iu");
+const NAMES_SUBJECT_PAGE = /subject\s+selection|सब्जेक्ट\s+सिलेक्शन|विषय\s+चयन|(?<![\p{L}\p{M}])(?:open|kholo|khol|खोलो|खोल)(?![\p{L}\p{M}])/iu;
 /** 24 Dec: the decide call reads "help me with subject selection" as opening that page, and names it. The page is the student's own site's, so it opens there: it is
  *  never made a college search on the other site. An ask that names a college, a university or a country keeps its search. */
 export function ownPageAsk(d: { move: string; page: string | null; countries: readonly string[] }, partner: string | undefined, text: string): boolean {
-  return platformOfPartner(partner) === "pathlynks" && d.move === "open_page" && d.page === "subject_selection" && d.countries.length === 0 && !COLLEGE_ASK.test(text) && !NOT_OWN_SUBJECTS.test(text.normalize("NFC"));
+  return platformOfPartner(partner) === "pathlynks" && d.move === "open_page" && d.page === "subject_selection" && d.countries.length === 0 && !COLLEGE_ASK.test(text) && !NOT_OWN_SUBJECTS.test(text.normalize("NFC")) &&
+    (!WHICH_SUBJECTS.test(text.normalize("NFC")) || NAMES_SUBJECT_PAGE.test(text.normalize("NFC")));
 }
 /** Subject Selection for a bare subject or stream choice on PathLynks, else undefined. */
 export function subjectChoicePage(text: string, partner: string | undefined): CatalogTool | undefined {
@@ -1748,6 +1752,8 @@ const MONEY_AMOUNT = new RegExp(`${CUR_BEFORE}|${CUR_AFTER}`, "iu");
 export function hasMoneyAmount(text: string): boolean {
   return MONEY_AMOUNT.test((text ?? "").normalize("NFC"));
 }
+/** Does one sentence of the text give an amount for tuition or fees? Living costs alone do not answer what a degree costs. */
+export const namesTuition = (text: string): boolean => text.replace(/:[ \t]*\n/gu, ": ").split(/[!?।;()\n]|,(?=\s)|\b(?:but|while|whereas)\b|(?<!\b(?:univ|approx|dr|st|inst|prof|u\.s|u\.k))\.(?=\s|$)/iu).some((s) => /tuition|\bfees?\b|ट्यूशन|फ़ीस|फ़ीस|फीस/iu.test(s) && hasMoneyAmount(s));
 // Government, embassy, university and official study bodies. A grounding link is a redirect, so the shown domain (the title) is what is checked.
 const OFFICIAL_HOST = /(?:^|\.)(?:gov|govt|gouv|gob|go|gv)(?:\.[a-z]{2})?$|\.(?:gov|govt|gouv|gob)\.[a-z]{2}$|(?:^|\.)(?:edu|ac)\.[a-z]{2}$|\.edu$|(?:^|\.)(?:canada\.ca|europa\.eu|daad\.de|study-in-germany\.de|diplo\.de|auswaertiges-amt\.de|make-it-in-germany\.com|ukcisa\.org\.uk|irishimmigration\.ie|citizensinformation\.ie|educationinireland\.com|hea\.ie|tcd\.ie|ucd\.ie|dcu\.ie|ucc\.ie|ul\.ie|universityofgalway\.ie|maynoothuniversity\.ie|tudublin\.ie|campusfrance\.org|studyinholland\.nl|nuffic\.nl|studyinnewzealand\.govt\.nz|studyaustralia\.gov\.au|ets\.org|ielts\.org|britishcouncil\.(?:org|in)|nta\.ac\.in|uni-assist\.de|gc\.ca|ind\.nl|service-public\.fr|bmbf\.de|tum\.de|lmu\.de|rwth-aachen\.de|kit\.edu|fu-berlin\.de|hu-berlin\.de|uni-heidelberg\.de|studyinsweden\.se|studyinireland\.ie|studyinjapan\.go\.jp|study-in-germany\.de|gov\.ie|cic\.gc\.ca)$|(?:^|\.)uni-[a-z-]+\.de$|(?:^|\.)tu-[a-z-]+\.de$/i;
 /** True when the source's shown domain (title) or link host is a government, embassy, university or official study body. */

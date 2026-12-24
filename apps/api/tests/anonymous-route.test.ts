@@ -996,6 +996,22 @@ test("H6: grounded calls are capped per anonymous client; over the cap the turn 
   }
 });
 
+test("24 Dec: a guest turn has one overall limit, so a slow web step leaves less time for the next step instead of adding its own", async () => {
+  const slow = () => new MockGroundedAnswerer(() => new Promise<never>(() => undefined));
+  const budget = () => new GroundingBudget({ maxPerSession: 9, maxPerDay: 100 });
+  const make = (turnDeadlineMs: number) => {
+    const provider = kbAnswerProvider();
+    provider.setResponse("kb-general-guidance", { answer: "Model-only guidance: German public universities usually charge no tuition fees." });
+    return { provider, w: anonWorld({ kb: NO_HITS_KB(), provider, deps: { grounding: slow(), groundingBudget: budget(), turnDeadlineMs } }) };
+  };
+  const { provider, w } = make(2_500);
+  try {
+    const t0 = Date.now(); const out = await ask(w, GERMANY_Q);
+    assert.equal(out.status, 200); assert.ok(Date.now() - t0 < 5_000, `${Date.now() - t0} ms`);
+    assert.equal(provider.calls.filter((c) => c.skillName === "kb-general-guidance").length, 0, "no new model call with under four seconds left");
+  } finally { w.cleanup(); }
+});
+
 test("H6: grounded calls are capped per day across clients; a refused spend guard is the same fallback", async () => {
   const grounded = new MockGroundedAnswerer(GROUNDED_REPLY);
   const w = capWorld(new GroundingBudget({ maxPerSession: 10, maxPerDay: 2 }), grounded);

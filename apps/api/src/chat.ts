@@ -199,7 +199,7 @@ import {
   type TurnStage,
 } from "@vc/engine";
 import { emitEngineeringAlert, type EngineeringAlert, type GroundingBudget, type GenerateRequest, type LlmProvider } from "@vc/providers";
-import { AnonymousRateLimiter, splitPageField, type GuestChatLogClaimer } from "./anonymous.js";
+import { AnonymousRateLimiter, splitPageField, turnDeadlineFrom, type GuestChatLogClaimer } from "./anonymous.js";
 import { AuthError, bearerToken, type StudentAuthContext, type StudentJwtVerifier } from "./auth.js";
 import { GATE_APPROVER_ENV, assertGoLive } from "./go-live-gate.js";
 import { NO_MEMORY_POLICY, parseMemoryPolicy, type MemoryPolicy, type ProfileReadNotice, PartnerRegistryUnavailableError, isPartnerKeyToken, partnerStudentFromHeaders, type PartnerRegistry } from "./partners.js";
@@ -234,8 +234,6 @@ export const CRISIS_MAX_WRITES_PER_STUDENT = 10;
 /** p1-u8r cycle 2: a crisis turn behind an unconfirmed holder waits at most this long for it, then escalates itself. */
 export const CRISIS_QUIET_WAIT_MS = 5_000;
 
-/** T-057: default overall deadline for one student graph run (the sum of the node caps used to reach ~53 s; the product limit is 30 s). */
-export const TURN_DEADLINE_MS = 25_000;
 const LEVEL_RANK = { none: 0, concern: 1, crisis: 2 } as const;
 /** p1-lk9 C1: the fixed reply to an ordinary turn from a student without guardian consent (no model is called). Student-facing; carries the helpline. */
 export const GUARDIAN_CONSENT_REPLY = `To chat with me, a parent or guardian needs to give consent first. Please ask them to allow it in your account, then come back. ${TELE_MANAS_LINE}`;
@@ -789,11 +787,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   const crisisSlots = new Map<string, CrisisSlot>();
   const nowMs = () => (deps.nowMs ?? Date.now)();
   const quietWaitMs = deps.quietWaitMs ?? CRISIS_QUIET_WAIT_MS;
-  const turnDeadlineMs = (() => {
-    if (deps.turnDeadlineMs !== undefined) return deps.turnDeadlineMs;
-    const raw = Number((route.env ?? process.env).VC_TURN_DEADLINE_MS);
-    return Number.isInteger(raw) && raw >= 1_000 && raw <= 120_000 ? raw : TURN_DEADLINE_MS;
-  })();
+  const turnDeadlineMs = deps.turnDeadlineMs ?? turnDeadlineFrom(route.env ?? process.env);
   const takeCrisisSlot = (key: string, rank: number): { holds: boolean; slot: CrisisSlot; prev?: CrisisSlot } => {
     const t = nowMs();
     const found = crisisSlots.get(key);
@@ -2112,7 +2106,10 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       let hearing: ReturnType<FactExtractor> | undefined;
       const listen = (response?: TurnResponse): ReturnType<FactExtractor> => hearing ??= (async () => {
         const known = [...await waitingDetails().catch(() => []), ...savedDetails].slice(0, 20);
-        return deps.extractFacts!({ ...factTurn, text, ...(response ? { response } : {}), ...(known.length > 0 ? { known } : {}) });
+        const read = () => deps.extractFacts!({ ...factTurn, text, ...(response ? { response } : {}), ...(known.length > 0 ? { known } : {}) });
+        const facts = await read();
+        // 24 Dec (S-29 on a phone): the reader now and then finds nothing in a plain "please remember: I joined the robotics club", so an ask to remember something is read once more (a correction often has nothing to read).
+        return facts.length === 0 && keep === "remember" ? read() : facts;
       })();
       const keep = mayLearn && !stressSignal(text) ? keepAsk(text) : undefined;
       // 23 Dec: "wrong" can be about anything ("galat stream mein hoon"), so only a message that opens as a correction may change the last saved detail without naming it.
