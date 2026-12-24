@@ -120,6 +120,13 @@ test("options: more than 3 are cut to 3, a case-insensitive duplicate goes, figu
     assert.deepEqual(x.chips.map((c) => c.label), ["Compare both"], lang);
     assert.equal(x.msg.includes("आप क्या चुनेंगे"), false, lang);
   }
+  // 24 Dec (S-24 live): an answer to a question that was dropped is not a button; with the question shown it stays.
+  const lone = await run({ guidance: { answer: ANSWER, ask: "Is 25 lakh for one year?", options: ["For the whole course", "It covers the whole course", "Compare both"] } });
+  assert.deepEqual(lone.chips.map((c) => c.label), ["Compare both"]);
+  const topics = await run({ guidance: { answer: ANSWER, options: ["No-IELTS universities", "Only government colleges"] } });
+  assert.deepEqual(topics.chips.map((c) => c.label), ["No-IELTS universities", "Only government colleges"]);
+  const asked = await run({ guidance: { answer: ANSWER, ask: "Is that budget per year or for the whole course?", options: ["For the whole course", "Per year"] } });
+  assert.equal(asked.chips.some((c) => c.label === "For the whole course"), true, asked.msg);
   // Hindi: no other script; Latin terms and Devanagari stay
   const hi = await run({ text: "10वीं के बाद साइंस या कॉमर्स, कौन सा बेहतर है?", guidance: { answer: "साइंस से इंजीनियरिंग और मेडिकल के रास्ते खुलते हैं।", ask: "आपके लिए सबसे ज़रूरी क्या है?", options: ["ਪੰਜਾਬੀ ਚੁਣੋ", "साइंस और कॉमर्स की तुलना", "Tell me careers"] } });
   assert.equal(lastPara(hi.msg), "आपके लिए सबसे ज़रूरी क्या है?");

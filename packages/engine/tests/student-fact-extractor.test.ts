@@ -360,6 +360,17 @@ test("24 Dec (S-29): a correction whose right value is the saved one needs no mo
   assert.equal(correctsNothing("it is the coding club, not the robotics club", both), false);
 });
 
+test("24 Dec (S-29): the saved name may be said without its leading place word", async () => {
+  const known = [{ key: "extracurricular", value: "school robotics club" }];
+  const p = provider([]);
+  const facts = await hear(p, "Correction: it is the coding club, not the robotics club.", known);
+  assert.deepEqual(facts.map((f) => [f.key, f.value, f.replaces]), [["extracurricular", "coding club", "school robotics club"]]); assert.equal(p.calls.length, 0);
+  // Only the last word in common is not the same club, and a word that is not a place word is never dropped.
+  for (const [value, text] of [["school robotics club", "it is the coding club, not the club"], ["junior robotics club", "it is the coding club, not the robotics club"]] as const) {
+    const q = provider([]); await hear(q, text, [{ key: "extracurricular", value }]); assert.equal(q.calls.length, 1, `${value}: ${text}`);
+  }
+});
+
 test("24 Dec (S-29): a detail never replaces itself", async () => {
   const [f] = await hear(provider([{ ...cand("extracurricular", "coding club", "coding club"), replaces: "coding club" }]), "please save that I am in the coding club", SAVED);
   assert.equal(f?.value, "coding club"); assert.equal(f?.replaces, undefined);

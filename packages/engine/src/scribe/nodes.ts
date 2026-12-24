@@ -1369,7 +1369,10 @@ function plainCorrection(text: string, known: readonly { key: string; value: str
     if (!listedDetailGroup(k.key)) continue;
     const words = k.value.trim().split(/\s+/u);
     if (words.length < 2 || words.some((w) => !/^[A-Za-z][A-Za-z'&-]*$/u.test(w))) continue;
-    const held = ARTICLE + words.join(String.raw`\s+`), other = ARTICLE + String.raw`((?:[A-Za-z][A-Za-z'&-]*\s+){1,4}${words.at(-1)!})`;
+    // 24 Dec (S-29): "the robotics club" is the saved "school robotics club": a leading place word may be left out, never the last two words.
+    let from = 0;
+    while (words.length - from > 2 && /^(?:school|college|class|our|my|the)$/iu.test(words[from]!)) from++;
+    const held = ARTICLE + (from > 0 ? String.raw`(?:${words.slice(0, from).join(String.raw`\s+`)}\s+)?` : "") + words.slice(from).join(String.raw`\s+`), other = ARTICLE + String.raw`((?:[A-Za-z][A-Za-z'&-]*\s+){1,4}${words.at(-1)!})`;
     const is = String.raw`(?:it\s+(?:was|is)|it['’]s|i\s+(?:meant|mean|joined))\s+`, hai = String.raw`(?:\s+(?:hai|tha|thi|hoon))?`, no = String.raw`(?:nahi|nahin|nhi)`;
     const read = (next: string, old: string): string | undefined => [
       String.raw`(?:${is})?${next}[\s,;-]+(?:and\s+)?not\s+${old}`,

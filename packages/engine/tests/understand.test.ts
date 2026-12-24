@@ -1119,13 +1119,13 @@ const MEM = { revision: "r1", messages: [], facts: [
   { key: "x_internal_code", value: "77", source: "pathlynks" },
 ] };
 /** A web answer that would win if it were asked, and a model that answers from memory. */
-const askOwn = async (text: string, over: Partial<DecideOutput>, opts: { tenantId?: string; memory?: unknown; web?: string; lang?: string; model?: unknown; onRemember?: () => void } = {}) => {
-  const web = new MockGroundedAnswerer(async () => ({ text: opts.web ?? "Many students pick a field by looking at jobs and course length across several countries first.", sources: [{ title: "Guide", url: "https://www.example.edu/guide" }] }));
+const askOwn = async (text: string, over: Partial<DecideOutput>, opts: { tenantId?: string; memory?: unknown; web?: string; lang?: string; model?: unknown; pathlynks?: unknown; onRemember?: () => void; webSources?: []; flagged?: boolean } = {}) => {
+  const web = new MockGroundedAnswerer(async () => ({ text: opts.web ?? "Many students pick a field by looking at jobs and course length across several countries first.", sources: opts.webSources ?? [{ title: "Guide", url: "https://www.example.edu/guide" }] }));
   const model = fake((r) => ((r as unknown as { skillName: string }).skillName === "kb-general-guidance"
     ? opts.model ?? { answer: "Since you enjoy building drones, aerospace or robotics would suit you well. Start with one small project this month.", inScope: true } : {}));
   const u = understandDeps(decided(over), DECIDE_ENV);
   // No expert-answer tool here, so a question the library cannot answer goes where it goes on the test sites: to the web or the model.
-  const result = await runStudentTurn(deps({ ...u, provider: model, grounding: web, kb: fakeKb({ anonymous: true, search: { status: "ok", hits: [], dropped: 0 } }), ...(opts.lang ? { detectLanguage: async () => ({ lang: opts.lang, script: opts.lang === "hi" ? "devanagari" : "latin", confidence: 0.9, source: "model" }) } as never : {}) }), {
+  const result = await runStudentTurn(deps({ ...u, provider: model, grounding: web, kb: fakeKb({ anonymous: true, search: { status: "ok", hits: [], dropped: 0 } }), ...(opts.flagged ? { hasPriorFlag: async () => true } : {}), ...(opts.pathlynks ? { pathlynks: opts.pathlynks } as never : {}), ...(opts.lang ? { detectLanguage: async () => ({ lang: opts.lang, script: opts.lang === "hi" ? "devanagari" : "latin", confidence: 0.9, source: "model" }) } as never : {}) }), {
     mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: opts.tenantId ?? "pathlynks-preprod" }, threadId: "t-1", turnId: "u-1", text, memory: opts.memory ?? MEM,
   } as never, { ...(opts.onRemember ? { onRemember: opts.onRemember } : {}) });
   return { result, web: web.calls.length, asked: (model.calls as { skillName: string; input: { memory?: { facts: { value: string }[] } } }[]).filter((c) => c.skillName === "kb-general-guidance") };
@@ -1204,6 +1204,55 @@ test("careers that fit me: with no results reader the remembered facts answer, a
   assert.equal(web, 0);
   // Asked for the results themselves, the reply still says where they are.
   assert.doesNotMatch((await askOwn("show my career matches", { readers: ["pathlynks_career_fit"] })).result.response.message!, /building drones/);
+});
+
+// 24 Dec (S-25, S-WN live): with no assessment finished, three different career questions got the same "you haven't finished any" text.
+const EMPTY_PORT = { getStudentProfile: async () => ({ status: "ok", data: null }), getSavedCareers: async () => ({ status: "ok", data: [] }), getCompareList: async () => ({ status: "ok", data: [] }),
+  getCategoryFits: async () => ({ status: "ok", data: [] }), getAssessmentStatus: async () => ({ status: "ok", data: { status: "none", completed: 0, inProgress: 0, totalResponses: 0 } }), getCombinedReportSummary: async () => ({ status: "unavailable" }) };
+const ZERO = { key: "assessment_status", value: "0 assessments completed", source: "pathlynks" };
+test("24 Dec: no finished assessment, careers asked: what the student told the chat answers, and it is never called a result", async () => {
+  for (const [text, over] of [["Which careers match me best?", { readers: ["pathlynks_career_fit"] }], ["Why does the first one fit me?", { readers: ["pathlynks_career_fit"] }]] as const) {
+    const { result, web, asked } = await askOwn(text, over as never, { pathlynks: EMPTY_PORT, memory: { ...MEM, facts: [...MEM.facts, ZERO] } });
+    const m = result.response.message!;
+    assert.match(m, /^You haven't finished any PathLynks assessment yet\. There is no match list yet, so this comes only from what you told me here:\n\nSince you enjoy building drones/u, text);
+    assert.equal(result.liveCareerRanking, false, "not the student's own ranking"); assert.equal(web, 0); assert.equal(asked.length, 1);
+    // Nothing told about interests: only the honest line, and no model call.
+    const bare = await askOwn(text, over as never, { pathlynks: EMPTY_PORT, memory: { ...MEM, facts: [{ key: "budget_inr", value: "2500000", source: "student-confirmed" }, ZERO] } });
+    assert.match(bare.result.response.message!, /^You haven't finished any PathLynks assessment yet\. Assessments appear/u, text); assert.equal(bare.asked.length, 0);
+    // The model could not answer: the honest line stays.
+    const down = await askOwn(text, over as never, { pathlynks: EMPTY_PORT, model: { inScope: false }, memory: { ...MEM, facts: [...MEM.facts, ZERO] } });
+    assert.match(down.result.response.message!, /^You haven't finished any PathLynks assessment yet\. Assessments appear/u, text);
+  }
+});
+test("24 Dec review: no made-up result, no lost question, no unasked web text, and nothing from told details on a flagged thread", async () => {
+  const zero = { ...MEM, facts: [...MEM.facts, ZERO] }, ASK = "Which careers match me best?", over = { readers: ["pathlynks_career_fit"] } as never;
+  const HONEST = /^You haven't finished any PathLynks assessment yet\. Assessments appear/u;
+  for (const answer of ["Your assessment results show a 92% match with Robotics Engineering. It is your number one career match.", "Robotics is your top match. It suits you.", "According to your assessment, engineering suits you.", "Robotics is a 92 percent match for you.", "Robotics has a fit of 92 out of 100.", "Aapke assessment ke hisaab se robotics sahi hai."])
+    assert.match((await askOwn(ASK, over, { pathlynks: EMPTY_PORT, memory: zero, model: { answer, inScope: true } })).result.response.message!, HONEST, answer);
+  for (const answer of ["Medicine suits your biology interest. Your NEET score decides the college.", "Law fits your debating. Improve your board results to keep good colleges open.", "Sports journalism fits you: write about your cricket match this weekend.", "Architecture is about half drawing. It suits you."])
+    assert.ok((await askOwn(ASK, over, { pathlynks: EMPTY_PORT, memory: zero, model: { answer, inScope: true } })).result.response.message!.endsWith(answer), answer);
+  const cut = (await askOwn(ASK, over, { pathlynks: EMPTY_PORT, memory: zero, model: { answer: "Robotics suits your drones. Your assessment results agree.", inScope: true, ask: "Do you agree with your assessment results?" } })).result.response.message!;
+  assert.ok(cut.endsWith("Robotics suits your drones."), cut);
+  const twice = (await askOwn(ASK, over, { pathlynks: EMPTY_PORT, memory: zero, model: { answer: "Robotics fits your drones. Do you enjoy maths too?", inScope: true, ask: "Do you enjoy maths too?" } })).result.response.message!;
+  assert.equal(twice.split("Do you enjoy maths too?").length, 2);
+  assert.equal((await askOwn("Going by what I like, what would be good to study?", { about: "advice" }, { model: { inScope: false } })).web, 1, "ordinary advice keeps its web answer when the model fails");
+  const asked = await askOwn(ASK, over, { pathlynks: EMPTY_PORT, memory: zero, model: { answer: "Robotics may suit you since you build drones. Try one small project.", inScope: true, ask: "Do you enjoy maths?", options: ["Yes, a lot", "No, not really"] } });
+  assert.match(asked.result.response.message!, /Do you enjoy maths\?$/u); assert.match(JSON.stringify(asked.result.response.ui), /Yes, a lot/u);
+  const down = await askOwn(ASK, over, { pathlynks: EMPTY_PORT, memory: zero, model: { inScope: false }, webSources: [] });
+  assert.match(down.result.response.message!, HONEST); assert.equal(down.web, 0);
+  for (const text of [ASK, "What do my results mean?"]) {
+    const m = (await askOwn(text, text === ASK ? over : {}, { pathlynks: EMPTY_PORT, memory: zero, flagged: true })).result.response.message!;
+    assert.doesNotMatch(m, /drones|you told me/u, text);
+  }
+  const club = await askOwn("What do my results mean?", {}, { pathlynks: EMPTY_PORT, memory: { ...MEM, facts: [{ key: "extracurricular_activity", value: "robotics", source: "student-confirmed" }, { key: "career_budget", value: "secret sum", source: "student-confirmed" }, ZERO] } });
+  assert.match(club.result.response.message!, /Extracurricular activity: robotics\./u); assert.doesNotMatch(club.result.response.message!, /undefined|secret sum/u);
+});
+test("24 Dec: 'what do my results mean' with none finished lists what the student told, asks once and offers the next step", async () => {
+  const { result, asked } = await askOwn("What do my results mean?", {}, { pathlynks: EMPTY_PORT, memory: { ...MEM, facts: [...MEM.facts, ZERO] } });
+  const m = result.response.message!;
+  assert.match(m, /^You haven't finished any PathLynks assessment yet\./u); assert.match(m, /What I can go on for now is what you told me: Interest: building drones\./u);
+  assert.match(m, /Shall I suggest careers from this\?$/u); assert.doesNotMatch(m, /lakh|2500000|77/u); assert.equal(asked.length, 0);
+  assert.match(JSON.stringify(result.response.ui), /Suggest careers for me/u);
 });
 
 test("about remember: the turn is handed over for the save question and makes no web or model call", async () => {

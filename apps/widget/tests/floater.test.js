@@ -1525,6 +1525,16 @@ test("followups: a second voice crisis renders its own crisis block (message the
 
 const hasClass = (cls) => (n) => (" " + n.className + " ").indexOf(" " + cls + " ") >= 0;
 
+test("24 Dec the product name: a site that gives no title gets \"Virtual Counsellor\" in the header, the panel and the launcher", () => {
+  const cfg = W.parseConfig({ vcKey: "vck_pub_acme_SECRETSECRETSECRET" }, "https://vc.example.org/widget/v1.js");
+  assert.equal(cfg.title, "Virtual Counsellor");
+  const q = setup({ title: cfg.title });
+  assert.equal(q.head.children[1].textContent, "Virtual Counsellor");
+  assert.equal(q.panel.getAttribute("aria-label"), "Virtual Counsellor");
+  assert.equal(q.bubble.getAttribute("aria-label"), "Open chat: Virtual Counsellor");
+  q.h.destroy();
+});
+
 test("T-068 header: a round mark sits before the title; an anonymous visitor gets no Past chats / What I remember buttons", () => {
   const q = setup({ voice: true });
   const mark = byClass(q.shadow, "mark");
@@ -5597,6 +5607,8 @@ function shortlistPanel(opts={}) {
   const tab=tabSession(), msg="I can't read your Vidysea records from the chat yet. You can see them here:\nShortlisted: Your saved programmes, with counsellor verification and priority. "+SITE+portalRoutes[1].path;
   const fetcher=authFetch(url=>{
     if(url.endsWith("/turns"))return resp(200,opts.reply?.liveTable?opts.reply:{state:"ok",message:msg,shortlistCheck:"visible",...opts.reply});
+    if(opts.threads && url.endsWith("/threads"))return resp(200,{threads:opts.threads});
+    if(opts.gone && url.endsWith("/profile"))return resp(opts.gone,opts.gone===403?{error:"consent_required"}:{});
     if(url.endsWith("/profile") && opts.profile)return resp(200,{memory:{items:opts.profile()}});
     if(opts.reject && url.endsWith("/profile"))return resp(403,{});
     if(opts.switched && url.endsWith("/threads"))return resp(200,{threads:[{threadId:"another"}]});
@@ -6799,6 +6811,131 @@ test("G3: after the shortlist changes, the next shortlist ask still answers; cle
     await sendText(q,"Which universities have I shortlisted?");
     assert.equal(q.log.findAll(n=>n.tagName==="TABLE").length,0);
     assert.doesNotMatch(q.log.textContent,/Synthetic University/);
+  }finally{q.h.destroy();}
+});
+// 24 Dec (live, Vidysea dev): a Shortlist press on a card worked, and the next "Show my shortlist" said "I couldn't verify this account". The API keeps
+// the account details for a minute and only a turn reads them again, so the new row first shows in the check that runs after that very turn.
+const ROW24=(p,u)=>p+" (at: "+u+", fit: good)";
+const MASTER24=ROW24("MSc Informatics","TU Sample"), OLD24=ROW24("BSc Science at Work","Synthetic University"), OTHER24=ROW24("MSc Design","College (West)");
+const NAME24={key:"name",value:"Student One",readOnly:true};
+const lines24=(list,name=NAME24,more=[])=>[...(name?[name]:[]),...(list?[{key:"shortlist",value:list,readOnly:true}]:[]),...more];
+/** One signed-in chat whose account details read `before` until the shortlist question is posted, and `after` from then on. */
+async function shortlistGrew24(before,after,o={}){
+  const opts={reply:programmes12(),restoreTurns:[],...o.opts};
+  let asked=false;
+  opts.profile=()=>asked?after:before;
+  const w=shortlistPanel(opts), send=w.fetcher.calls.push.bind(w.fetcher.calls);
+  w.fetcher.calls.push=c=>{if(String(c.url).endsWith("/turns")){asked=true;o.onTurn?.(opts,w);}return send(c);};
+  await w.q.h.ready;w.q.h.open();
+  try{
+    await sendText(w.q,"Show my shortlist");await tick(20);
+    return {table:!!recordTable12(w.q),text:w.q.log.textContent,seen:w.q.shadow.textContent+JSON.stringify(w.q.h.history())};
+  }finally{w.q.h.destroy();}
+}
+test("24 Dec shortlist add: after a card's Shortlist press is done, the first \"Show my shortlist\" shows the table",async()=>{
+  const id=c=>c.repeat(24), SHORT="https://devapinew.vidysea.com/api/v1/student/shortlist", saved=[];
+  const inputs={programme_id:id("b"),university_id:id("a"),programme_name:"MSc Informatics",university_name:"TU Sample"};
+  const ui=[{version:"v0.9",createSurface:{surfaceId:"cards",catalogId:"https:"+"//vidysea.com/a2ui/vc-catalog/v1.json"}},
+    {version:"v0.9",updateComponents:{surfaceId:"cards",components:[{id:"root",component:"Column",children:["cf"]},
+      {id:"cf",component:"ConfirmCard",title:"Add this programme to your Vidysea shortlist",fields:[{label:"Programme",value:"MSc Informatics"}],tickBox:"I want to add this to my shortlist",
+        button:{label:"Shortlist",action:{type:"act",id:"shortlist.add",inputs}}}]}}];
+  const page=sitePage("/student/journey-details");
+  let details=lines24(OLD24), turns=0;
+  const f=authFetch((url,init)=>{
+    if(url===SHORT){if(init.method==="POST"){saved.push(JSON.parse(init.body));return resp(200,{});}return resp(200,saved);}
+    if(url.endsWith("/profile"))return resp(200,{memory:{items:details}});
+    if(url.endsWith("/turns")){
+      turns++;
+      if(turns===1)return resp(200,{state:"ok",message:"Tick the one you want.",claims:[],sources:[],ui});
+      details=lines24(MASTER24+"; "+OLD24);
+      return resp(200,programmes12());
+    }
+  });
+  const q=siteSetup(page,f,tabSession(),AUTH_CFG());
+  Object.defineProperty(q.doc,"cookie",{configurable:true,get:()=>"access_token=aaa.bbb.ccc"});
+  await q.h.ready;q.h.open();
+  try{
+    await sendText(q,"Add a masters in computer science at TU Sample to my shortlist");await tick(20);
+    q.log.find(n=>n.tagName==="INPUT").checked=true;
+    q.log.find(n=>n.tagName==="BUTTON"&&n.textContent==="Shortlist").fire("click");await tick(20);
+    assert.equal(saved.length,1);
+    assert.ok(q.log.find(n=>n.tagName==="BUTTON"&&n.textContent==="Shortlisted"),"the add is done");
+    await sendText(q,"Show my shortlist");await tick(20);
+    assert.equal(turns,2);
+    assert.doesNotMatch(q.log.textContent,/couldn't verify this account/);
+    assert.ok(recordTable12(q),"the shortlist table");
+    assert.doesNotMatch(JSON.stringify(q.h.history()),/Synthetic University/);
+  }finally{q.h.destroy();}
+});
+test("24 Dec shortlist add: the same student's own list growing keeps the reply (new row first or last, the first row ever, a long list)",async()=>{
+  const many=Array.from({length:12},(_,i)=>ROW24("Course "+i,"University "+i));
+  for(const [name,before,after] of [
+    ["first",lines24(OLD24),lines24(MASTER24+"; "+OLD24)],
+    ["last",lines24(OLD24+"; "+OTHER24),lines24(OLD24+"; "+OTHER24+"; "+MASTER24)],
+    ["first ever",lines24(""),lines24(MASTER24)],
+    ["twelve to thirteen",lines24(many.join("; ")),lines24([MASTER24,...many.slice(0,11)].join("; ")+"; +1 more")],
+  ]){
+    const r=await shortlistGrew24(before,after);
+    assert.ok(r.table,name+": "+r.text);
+    assert.doesNotMatch(r.text,/couldn't verify this account/,name);
+  }
+});
+test("24 Dec shortlist add: any other change of the account details still refuses the reply",async()=>{
+  const grown=MASTER24+"; "+OLD24, many=c=>Array.from({length:12},(_,i)=>ROW24(c+" "+i,"University "+i)).join("; ");
+  for(const [name,before,after] of [
+    ["another name, longer list",lines24(OLD24),lines24(grown,{...NAME24,value:"Student Two"})],
+    ["no name any more",lines24(OLD24),lines24(grown,null)],
+    ["one more account line",lines24(OLD24),lines24(grown,NAME24,[{key:"budget",value:"10",readOnly:true}])],
+    ["a different list",lines24(OLD24),lines24(MASTER24)],
+    ["a different, longer list",lines24(OLD24),lines24(MASTER24+"; "+OTHER24)],
+    ["a different long list",lines24(many("Course")),lines24(many("Other")+"; +13 more")],
+    ["a shorter list",lines24(grown),lines24(OLD24)],
+    ["the list gone",lines24(OLD24),lines24("")],
+    ["a first list with no line that says who it is",lines24("",null),lines24(MASTER24,null)],
+    ["another line that only looks like a list",lines24(OLD24,NAME24,[{key:"applications",value:OLD24,readOnly:true}]),lines24(OLD24,NAME24,[{key:"applications",value:grown,readOnly:true}])],
+  ]){
+    const r=await shortlistGrew24(before,after);
+    assert.equal(r.table,false,name);
+    assert.doesNotMatch(r.seen,/2 programmes at 2 universities/,name);
+  }
+});
+test("24 Dec shortlist add: a grown list never carries a reply past an owner change, sign-out, consent need, hidden panel or thread change",async()=>{
+  const before=lines24(OLD24), after=lines24(MASTER24+"; "+OLD24);
+  for(const [name,onTurn] of [
+    ["another owner",o=>{o.switched=true;}],
+    ["signed out",o=>{o.gone=401;}],
+    ["consent",o=>{o.gone=403;}],
+    ["hidden",(o,w)=>{w.q.close.fire("click");}],
+    ["another owner while the check runs",o=>{const read=o.profile;o.profile=()=>{o.switched=true;return read();};}],
+    ["the chat became the other site's",o=>{o.threads=[{threadId:"owned-1",readOnlySite:"PathLynks"}];}],
+    ["the page moved on",(o,w)=>{w.q.win.fire("popstate");}],
+  ]){
+    const r=await shortlistGrew24(before,after,{onTurn});
+    assert.equal(r.table,false,name);
+    assert.doesNotMatch(r.seen,/2 programmes at 2 universities/,name);
+  }
+});
+test("24 Dec shortlist add: no other chat can be opened while the answer is on its way",async()=>{
+  const moves=[];
+  const r=await shortlistGrew24(lines24(OLD24),lines24(MASTER24+"; "+OLD24),{onTurn:(o,w)=>{moves.push(w.q.h.newThread(),w.q.h.selectThread("owned-1"));}});
+  assert.deepEqual(await Promise.all(moves),[false,false]);
+  assert.ok(r.table);
+});
+test("24 Dec shortlist add: the list shown before the add is taken back when the longer one arrives",async()=>{
+  const opts={reply:programmes12(),restoreTurns:[]};
+  let list=OLD24;opts.profile=()=>lines24(list);
+  const {q}=shortlistPanel(opts);
+  await q.h.ready;q.h.open();
+  try{
+    await sendText(q,"Show my shortlist");await tick(20);
+    assert.ok(recordTable12(q));
+    list=MASTER24+"; "+OLD24;
+    await sendText(q,"Show my shortlist");await tick(20);
+    assert.equal(q.log.findAll(n=>n.tagName==="TABLE").length,1);
+    assert.doesNotMatch(q.log.textContent,/couldn't verify this account/);
+    list=OTHER24+"; "+list;
+    await q.h.refreshProfile();
+    assert.equal(recordTable12(q),null,"a longer list outside a question takes the old table back, as before");
   }finally{q.h.destroy();}
 });
 test("T055.12 never trust new rows, mixed instructions, partial tables or an old owner",async()=>{

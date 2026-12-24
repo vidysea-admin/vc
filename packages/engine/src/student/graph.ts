@@ -76,8 +76,8 @@ import {
   CRISIS_MESSAGES,
   DEFAULT_REPLY_LANGS,
   GENERAL_GUIDANCE_PROMPT,
-  CHAT_MAX_SENTENCES, MONTH_PLAN, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint,
-  chatLength,
+  CHAT_MAX_SENTENCES, MONTH_PLAN, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, noResultsLine, COMPARE_HINTS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
+  chatLength, chatLengthFor, toldCareersText,
   GENERAL_GUIDANCE_TIMEOUT_MS,
   GROUNDED_GUIDANCE_PROMPT,
   HELPLINE_GLOSS,
@@ -750,17 +750,6 @@ export function careerFitReason(lang: "en" | "hi-Latn" | "hi", top: { name: stri
 }
 const styleMeaning = (lang: "en" | "hi-Latn" | "hi", way: string): string =>
   lang === "hi" ? `आपका झुकाव ${way} सीखने की ओर है।` : lang === "hi-Latn" ? `Aapka jhukaav ${way} seekhne ki taraf hai.` : `You lean towards learning by ${way}.`;
-/** "None finished yet" and "started, not finished": the two states in which there are no results to read. The site counts what the student started,
- *  not what the school assigned, so a zero never says that nothing is assigned. Hindi and Hinglish not human-vetted. */
-function noResultsLine(lang: "en" | "hi-Latn" | "hi", started: { count: number } | undefined): string {
-  if (!started) return { en: "You haven't finished any PathLynks assessment yet. Assessments appear under Know Yourself once your school assigns them, and your results show there after you finish one.",
-    "hi-Latn": "Aapne abhi koi PathLynks assessment poora nahi kiya hai; school ke assign karne par assessments Know Yourself mein dikhte hain, aur poora karne par results bhi wahin aate hain.",
-    hi: "आपने अभी कोई PathLynks असेसमेंट पूरा नहीं किया है; स्कूल के असाइन करने पर असेसमेंट Know Yourself में दिखते हैं, और पूरा करने पर नतीजे भी वहीं आते हैं।" }[lang];
-  const n = started.count;
-  return lang === "hi" ? `आपने ${n > 0 ? `${n} असेसमेंट` : "कुछ असेसमेंट"} शुरू किए हैं पर पूरे नहीं किए; नतीजे देखने के लिए उन्हें Know Yourself में पूरा करें।`
-    : lang === "hi-Latn" ? `Aapne ${n > 0 ? `${n} assessment` : "kuch assessment"} shuru kiye hain par poore nahi kiye; results dekhne ke liye unhe Know Yourself mein poora karein.`
-    : `You've started ${n > 0 ? `${n} assessment${n === 1 ? "" : "s"}` : "some assessments"} but not finished ${n === 1 ? "it" : "them"} yet; finish ${n === 1 ? "it" : "them"} under Know Yourself to see results.`;
-}
 // The widget can replace these standalone lines only on a live, owner-matched check.
 const MISSING_ASSESSMENT_NAMES = "I can't verify the names of your completed assessments yet.";
 const MISSING_LEARNING_STYLE = "I can't verify your learning-style result yet.";
@@ -1166,7 +1155,9 @@ function signedAssessments(memory: ExploreMemory): { done: number; started: numb
   const names = titles.map(cleanText).filter((t) => t !== "");
   return { done: Number(count[1]), started: Number(count[2] ?? 0), names: names.length === Number(count[1]) ? names : [] };
 }
-interface OwnExplained { message: string; page: "pathlynks_career_fit" | "pathlynks_report" | "pathlynks_assessment"; ask?: string; shown: boolean; chips: { label: string; ask: string }[] }
+const NO_WEB = Promise.resolve("skip" as const);
+const toldCareerFacts = (memory: ExploreMemory) => (memory?.facts ?? []).filter((f) => f.source === "student-confirmed" && CAREER_DETAIL_KEY.test(f.key)).slice(0, 4);
+interface OwnExplained { message: string; page: "pathlynks_career_fit" | "pathlynks_report" | "pathlynks_assessment"; ask?: string; shown: boolean; chips: { label: string; ask: string }[]; none?: true }
 
 /** No match could be read: the "none finished yet" line when that is the reason. The signed copy may be older than the site, so the live status is asked too. */
 async function noneFinishedLine(lang: OwnLang, studentId: string, memory: ExploreMemory, port: PathlynksPort | undefined, timeoutMs: number): Promise<string | undefined> {
@@ -1183,7 +1174,7 @@ async function whyMatchFits(text: string, wanted: ExplainRequest | undefined, st
   const { rows } = found;
   if (rows.length === 0) {
     const none = allowed ? await noneFinishedLine(lang, studentId, memory, port, timeoutMs) : undefined;
-    if (none) return { message: none, page: "pathlynks_assessment", shown: true, chips: questionChips("career", lang) };
+    if (none) return { message: none, page: "pathlynks_assessment", shown: true, chips: questionChips("career", lang), none: true };
     if (found.empty) return { message: { en: "PathLynks shows no career matches for you yet.", "hi-Latn": "PathLynks par abhi aapke koi career matches nahi hain.", hi: "PathLynks पर अभी आपके कोई करियर मैच नहीं हैं।" }[lang], page: "pathlynks_assessment", shown: true, chips: questionChips("career", lang) };
     return { message: { en: "I can't read your career matches right now, so I can't say why one of them fits you.", "hi-Latn": "Main abhi aapke career matches nahi padh sakta, isliye yeh nahi bata sakta ki koi match aapko kyun fit hai.",
       hi: "मैं अभी आपके करियर मैच नहीं पढ़ सकता, इसलिए यह नहीं बता सकता कि कोई मैच आपको क्यों फिट है।" }[lang] + "\n" + RESULTS_NEXT_STEP[lang], page: "pathlynks_career_fit", shown: false, chips: questionChips("career", lang) };
@@ -1226,7 +1217,7 @@ async function whyMatchFits(text: string, wanted: ExplainRequest | undefined, st
 }
 
 /** What the results or the report mean: each record in plain words and one step to try, all from what was read. */
-async function whatResultsMean(text: string, of: "results" | "report", studentId: string, memory: ExploreMemory, port: PathlynksPort | undefined, timeoutMs: number, matchesAllowed: boolean): Promise<OwnExplained> {
+async function whatResultsMean(text: string, of: "results" | "report", studentId: string, memory: ExploreMemory, port: PathlynksPort | undefined, timeoutMs: number, matchesAllowed: boolean, flagged = false): Promise<OwnExplained> {
   const lang = ownLang(text), signed = signedAssessments(memory);
   const [live, report, found] = await Promise.all([ownRead(port?.getAssessmentStatus.bind(port, studentId), timeoutMs), ownRead(port?.getCombinedReportSummary?.bind(port, studentId), timeoutMs),
     matchesAllowed ? ownCategoryRows(studentId, memory, port, timeoutMs, 3) : undefined]);
@@ -1234,7 +1225,9 @@ async function whatResultsMean(text: string, of: "results" | "report", studentId
   const zero = signed ? signed.done === 0 && (liveDone ?? 0) === 0 : liveDone === 0;
   if (zero) {
     const open = Math.max(signed?.started ?? 0, isRow(live) && typeof live.inProgress === "number" ? live.inProgress : 0);
-    return { message: noResultsLine(lang, open > 0 ? { count: open } : undefined), page: "pathlynks_assessment", shown: true, chips: questionChips("career", lang) };
+    const w = TOLD_CAREERS[lang], told = flagged ? "" : toldCareerFacts(memory).map((f) => `${memoryLabel(f.key, f.source, lang) ?? f.key}: ${factValueText(f.key, f.value)}`).join("; ");
+    return { message: noResultsLine(lang, open > 0 ? { count: open } : undefined) + (told && `\n\n${w.have} ${told}.`), page: "pathlynks_assessment", shown: true,
+      ...(told ? { ask: w.ask, chips: [{ label: w.chip, ask: w.say }] } : { chips: questionChips("career", lang) }) };
   }
   const agrees = liveDone === undefined || signed === undefined || liveDone === signed.done;
   const body = isRow(report) ? { summary: shown(report.summary, 500), strengths: shownList(report.strengths, 3).join(", "), grow: shownList(report.areasToGrow, 3).join(", "), next: shown(report.recommendation, 300) } : undefined;
@@ -3567,8 +3560,7 @@ export function choiceHint(question: string): string {
   const pair = carriedPair(question);
   const own = question.split(` ${SIGNED_IN_CARRY}`)[0]!;
   const amounts = " Give an amount only when a shown source gives it, in rupees only when the source or a stated rate does, and call one of them cheaper only on that ground; speak of their budget only when they gave one, as 'your budget', and never repeat its amount.";
-  const gentle = " Suggest and do not decide for them; the question back is one easy question or next step they may skip.";
-  const lean = " Write exactly two short sentences. The first says which one you lean towards and why, tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.";
+  const { gentle, lean } = COMPARE_HINTS;
   // "Do I need IELTS for Canada or Ireland?" asks for no winner: what was asked is told for each of the two.
   const told = !WANTS_PICK_RE.test(own) && (ASKS_TO_BE_TOLD_RE.test(own) || (!pair && NAMES_FACT_RE.test(own)) || (pair ? STUDY_FACT_RE.test(own) || (pointsThere(own) && /\?/u.test(own)) : STUDY_FACT_RE.test(own) && TALK_ASKS_RE.test(own)));
   if (pair) {
@@ -3581,7 +3573,7 @@ export function choiceHint(question: string): string {
   // T-12: "Compare masters in X in Canada and Australia" asks for no winner and says nothing about the student: both on the same points, and the question back asks for the plan.
   if (!WANTS_LEAN_RE.test(own) && talkBudget(own) === undefined && !ENGLISH_TAUGHT_RE.test(own)) return two.places && !told ? sameCriteriaHint(two.places) : "";
   if (told && two.places) return ` The question is about ${two.places.join(" and ")}: say in one short part for each country what the student asked.${amounts}${gentle}`;
-  const span = talkBudget(own) !== undefined && !/\b(?:total|whole|per\s+year|a\s+year|yearly|annual\w*|saal|poor[aie]|kul)\b|साल|कुल|पूर[ाेी]/iu.test(own) ? " The question back asks whether that budget is for one year or for the whole course." : "";
+  const span = talkBudget(own) !== undefined && !/\b(?:total|whole|per\s+year|a\s+year|yearly|annual\w*|saal|poor[aie]|kul)\b|साल|कुल|पूर[ाेी]/iu.test(own) ? COMPARE_HINTS.span : "";
   return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${lean}${amounts}${gentle}${span}`;
 }
 // VY-G-038 (10 Dec rescore, both graders FAIL): "I have a 6.0 IELTS and 58% in BSc, which UK universities can I apply to for MSc?" named
@@ -8746,11 +8738,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     };
     const match = tool === "pathlynks_career_fit" ? portalMatchRequest(input.auth.tenantId,input.text) : undefined;
     const explain = input.auth.tenantId === "pathlynks-preprod" && !deps.vidysea && !match ? input.explain : undefined;
+    // 24 Dec: with no match list, what the student told the chat answers, said as such.
+    const careersFromTold = async (line: string, lang: OwnLang): Promise<StudentTurnResult | undefined> => {
+      if (priorFlag || toldCareerFacts(input.memory).length === 0 || input.mode !== "authenticated" || stressSignal(input.text) || crisisGuard(input.text).level !== "none") return undefined;
+      const own = await expertGuidance({ ...input, ownAdvice: true }, priorFlag, resolveReplyLang(detectLanguageOffline(input.text), replyLangs, input.text), false, NO_WEB);
+      if (own === undefined || own === "declined" || own.sources.length > 0) return undefined;
+      const message = toldCareersText(line, lang, own.message, own.next?.ask);
+      return message === undefined ? undefined : { response: emptyResponse(input, "ok", message), selectedTool: tool, claimSourceKinds: [], liveCareerRanking: false, nextChips: own.next?.chips ?? questionChips("career", lang) };
+    };
     // With no assessment finished there are no matches to read: the reply says that and links the page where assessments are done.
     const noneFinished = async (): Promise<StudentTurnResult | undefined> => {
       const lang = ownLang(input.text), line = await noneFinishedLine(lang, studentId, input.memory, deps.pathlynks, deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS);
       const page = line && pageForDataTool("pathlynks_assessment", input.auth.tenantId), link = page && renderDataPageLink(page, lang);
-      return line ? { response: { ...emptyResponse(input, "ok", line + (link ? "\n\n" + link.line : "")), sources: link ? link.sources : [] }, selectedTool: tool, claimSourceKinds: [], liveCareerRanking: true, nextChips: questionChips("career", lang) } : undefined;
+      const told = line && await careersFromTold(line, lang);
+      return told || !line ? told || undefined : { response: { ...emptyResponse(input, "ok", line + (link ? "\n\n" + link.line : "")), sources: link ? link.sources : [] }, selectedTool: tool, claimSourceKinds: [], liveCareerRanking: true, nextChips: questionChips("career", lang) };
     };
     const matchesBlocked = (preprodFit || explain) && (typeof deps.blockPortalMatches==="function"
       ? await deps.blockPortalMatches() : deps.blockPortalMatches);
@@ -8786,7 +8787,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const timeoutMs = deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS;
       const told = explain === "why_match"
         ? await whyMatchFits(input.text, explainRequest(input.auth.tenantId, input.text), studentId, input.memory, deps.pathlynks, timeoutMs, !matchesBlocked && !deps.blockPortalJourney)
-        : await whatResultsMean(input.text, explain, studentId, input.memory, deps.pathlynks, timeoutMs, !matchesBlocked);
+        : await whatResultsMean(input.text, explain, studentId, input.memory, deps.pathlynks, timeoutMs, !matchesBlocked, priorFlag);
+      const fromTold = told.none && await careersFromTold(told.message, ownLang(input.text));
+      if (fromTold) return fromTold;
       const page = pageForDataTool(told.page, input.auth.tenantId);
       const link = page && renderDataPageLink(page, ownLang(input.text));
       const tail = (link ? "\n\n" + link.line : "") + (told.ask ? "\n\n" + told.ask : "");
@@ -8963,7 +8966,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (!page) return {...done(PATHLYNKS_UNAVAILABLE_TEXT),...publicFit};
       // 22 Dec: asked for advice and not for the results, the remembered facts answer; the page that holds the results is named below.
       if (pageTool === "pathlynks_career_fit" && input.ownAdvice === true && !stressSignal(input.text) && crisisGuard(input.text).level === "none") {
-        const own = await expertGuidance(input, priorFlag, resolveReplyLang(detectLanguageOffline(input.text), replyLangs, input.text), false, Promise.resolve("skip"));
+        const own = await expertGuidance(input, priorFlag, resolveReplyLang(detectLanguageOffline(input.text), replyLangs, input.text), false, NO_WEB);
         if (own !== undefined && own !== "declined" && own.sources.length === 0) {
           const link = renderDataPageLink(page, dataPageLang(input.text));
           return { response: { ...emptyResponse(input, "ok", `${own.message}\n\n${link.line}`), sources: link.sources }, selectedTool: tool, claimSourceKinds: [], ...publicFit,
@@ -9341,7 +9344,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   /** R37-11 live (16 Dec): with the tail the model still led with the saved major and paraphrased the programmes, because nothing said what the
    * brackets are. The hint goes with the tail to the model calls only (general guidance, its Hindi retry, kb-answer); KB search and web never see it. */
   function shortlistHintFor(input: StudentTurnInput, kb = false): string {
-    return shortlistForModel(input) === input.text ? "" : kb ? SHORTLIST_PROGRAMME_KB_HINT : SHORTLIST_PROGRAMME_HINT;
+    const told = !kb && input.mode === "authenticated" && input.ownAdvice && signedAssessments(input.memory)?.done === 0 ? TOLD_CAREERS_HINT : "";
+    return told + (shortlistForModel(input) === input.text ? "" : kb ? SHORTLIST_PROGRAMME_KB_HINT : SHORTLIST_PROGRAMME_HINT);
   }
   /** A PathLynks guest turn (the only turns whose model and web text go through guestModelQuestion; review J). */
   function pathlynksGuestTurn(input: StudentTurnInput): boolean {
@@ -9394,7 +9398,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // Every refusal check sees the FULL model text (plus any suffix) first; only then is the answer cut to chat length (owner, 28 Nov 2026).
     const whole = full + suffix;
     if (hasExplicitLink(whole) || isDraftLike(whole, Number.POSITIVE_INFINITY)) return undefined;
-    const raw = chatLength(full) + suffix;
+    const raw = chatLengthFor(full, input.text) + suffix;
     // S13 fix-b: a deterministic floor, whatever the model or injected text said: no promised outcome is ever shown.
     if (promisesOutcome(whole)) return undefined;
     if ([GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT].some((prompt) => hasVerbatimRun(whole, prompt))) return undefined;
@@ -10034,7 +10038,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // 8 Dec review: a profile ask whose model answer failed gets the web answer it would have had before, once, when time is left.
     if (profileFallback) return undefined;
     const webAfter = async (): Promise<GuidanceAnswer | "declined" | undefined> =>
-      deps.grounding && profileAskWithFacts(input) ? expertGuidance(input, priorFlag, replyLang, judged, startFirstWeb(input, replyLang, judged, true), true, typed) : undefined;
+      deps.grounding && firstWeb !== NO_WEB && profileAskWithFacts(input) ? expertGuidance(input, priorFlag, replyLang, judged, startFirstWeb(input, replyLang, judged, true), true, typed) : undefined;
     if (left() < GENERAL_MIN_REMAINING_MS) return undefined;
     // Review (1 Dec): the model-only path gets the same fixed comparison hint (closed vocabulary), so T-2/T-3 hold when grounding is down.
     let plain = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + choiceHint(input.text) + shortlistHintFor(input), replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
@@ -10167,7 +10171,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       seen.add(key);
       options.push(o);
     }
-    return { ...(ask !== undefined ? { ask } : {}), options };
+    return ask !== undefined ? { ask, options } : { options: raw?.ask ? options.filter((o) => !BARE_ANSWER.test(o)) : options };
   }
 
   /** Repair 1 (M3): the localized follow-up passes what `safeFollowUp` applies to the English one, plus the language-neutral comparison with it. */

@@ -5604,7 +5604,7 @@ test("carry B: the comparison is asked for a lean first, then the other one, the
     "Compare masters in computer science in Canada and Australia for an Indian student"]) assert.doesNotMatch(choiceHint(text), /which one you lean towards/, text);
   for (const text of ["Compare masters in computer science in Canada and Australia, my budget is 30 lakh", "Compare Canada and Australia, only English medium"]) assert.match(choiceHint(text), /which one you lean towards/, text);
   // T-23: a budget with no span is asked about once; a span the student gave is not.
-  assert.match(choiceHint("UK ya Canada, MBA ke liye kaunsa better hai mere liye? budget 30 lakh hai"), /asks whether that budget is for one year or for the whole course/);
+  assert.match(choiceHint("UK ya Canada, MBA ke liye kaunsa better hai mere liye? budget 30 lakh hai"), /whether that budget is per year or for the whole course/);
   for (const text of ["UK or Canada for an MBA? my total budget is 30 lakh", "UK or Canada for an MBA, which is better?"]) assert.doesNotMatch(choiceHint(text), /whole course/, text);
   // Review: a fact asked about two countries is told for each; no winner is asked for.
   const carried = " (about the earlier question: comparing Canada and Ireland for masters data science, budget 30 lakh)";

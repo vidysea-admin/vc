@@ -52,7 +52,7 @@
   var GREETING = GREETING_TITLE + "\n" + GREETING_BODY;
   var LOOKING_TEXT = "Looking for a sourced answer...", WAIT_TEXT = "One moment..."; // the words beside the typing dots
   var DEFAULT_COLOR = "#0a1e44"; // Vidysea navy
-  var DEFAULT_TITLE = "Career Counsellor";
+  var DEFAULT_TITLE = "Virtual Counsellor";
   // 24x24 icon paths: a chat bubble (the base of Past chats), a compass (header mark), a chat bubble with lines (Past chats), a bookmark (What I remember).
   var ICON_CHAT = "M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z";
   var ICON_GUIDE = "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2.2a7.8 7.8 0 1 1 0 15.6 7.8 7.8 0 0 1 0-15.6zm3.6 4.2-2.1 5.1-5.1 2.1 2.1-5.1z";
@@ -2720,6 +2720,9 @@
       resetJourney();
       ++scopeVersion;
       pendingEvidence = null;
+      clearShown();
+    }
+    function clearShown() { // takes back the account answers on screen; a turn on its way keeps its scope
       retireEvidenceControl();
       recentEvidence = null;
       evidenceLines.forEach(function(row) { row.line.textContent = row.original; });
@@ -4037,6 +4040,29 @@
     // Compare the existing profile panel with its replacement. Keep only
     // references to the displayed nodes, never a second copy of their values.
     var accountLines, profileCheckedAt, checkingPortal=false;
+    // 24 Dec (live, Vidysea dev): the first question after a finished "Shortlist" press failed its own account check. The API keeps the account details for
+    // a minute and only a turn reads them again, so the added programme first shows in the check after that turn, and it was taken for another account.
+    // True only when the student's own shortlist got longer and nothing else moved: every other account line is the same, and every programme that
+    // was listed is still there (a full list may push out one old row for each new one). This proves no owner: the login and chat-list checks still do.
+    function onlyShortlistGrew(was, now) {
+      function others(rows) { return rows.filter(function (n) { return rows.lists.indexOf(n) < 0; }).map(function (n) { return n.textContent; }); }
+      function listed(rows) {
+        var out = {rows:[], hidden:0};
+        if (!rows.lists.length) return out;
+        out.rows = rows.lists[0].textContent.slice(factName("shortlist").length + 2).replace(/ \(account\)$/, "").split("; ").filter(function (part) {
+          var more = /^\+(\d+) more$/.exec(part);
+          if (more) out.hidden = Number(more[1]);
+          return !more && part !== "more not shown";
+        });
+        return out;
+      }
+      if (was.lists.length > 1 || now.lists.length !== 1) return false;
+      var same = others(was), old = listed(was), cur = listed(now), left = cur.rows.slice();
+      if (JSON.stringify(same) !== JSON.stringify(others(now)) || (!old.rows.length && !same.length)) return false;
+      var gone = old.rows.filter(function (row) { var at = left.indexOf(row); if (at >= 0) left.splice(at, 1); return at < 0; }).length;
+      var added = cur.rows.length + cur.hidden - old.rows.length - old.hidden;
+      return added > 0 && gone <= Math.min(added, cur.hidden) && (!old.rows.length || gone < old.rows.length);
+    }
     var profileNow = env && typeof env.now === "function" ? env.now : Date.now;
     async function refreshProfile(decision) {
       if (readOnlyChat) return false;
@@ -4075,7 +4101,7 @@
       consentNeeded = !!r.consent; // per resource: only the profile answer decides whether the memory poll runs
       if (r.consent) { clearEvidence(); accountLines=undefined; showConsentNote(); return false; }
       var previousLines=accountLines;
-      accountLines=[];
+      accountLines=[];accountLines.lists=[];
       memoryListeners.splice(0).forEach(function (off) { off(); });
       // T-068: two parts. asks holds the "Should I remember this?" cards and is always on screen; facts is the "What I remember" list, a sheet the header button opens.
       var hadFocus = host.shadowRoot && host.shadowRoot.activeElement, onHead = !!hadFocus && hadFocus === askHeadNow; // 3 Dec: a rebuild must not drop focus from the drop-down header
@@ -4092,7 +4118,7 @@
         if (!item || typeof item.key !== 'string' || typeof item.value !== 'string') return;
         var row = el(doc,'div','fact');
         row.appendChild(el(doc,'p','',factName(item.key.slice(0,128)) + ': ' + item.value.slice(0,1000) + (item.readOnly ? ' (account)' : item.status === 'proposed' ? ' (awaiting confirmation)' : '')));
-        if (item.readOnly) accountLines.push(row.children[0]);
+        if (item.readOnly) { accountLines.push(row.children[0]); if (item.key === 'shortlist') accountLines.lists.push(row.children[0]); }
         var choice = candidateFor(item);
         function button(parent, label, action, payload, what) {
           var btn = el(doc,'button','',label); btn.type='button';
@@ -4144,7 +4170,7 @@
       });
       if (previousLines && (previousLines.length!==accountLines.length || previousLines.some(function(n,i){
         return n.textContent!==accountLines[i].textContent;
-      }))) clearEvidence();
+      }))) { if (busy && onlyShortlistGrew(previousLines,accountLines)) clearShown(); else clearEvidence(); }
       if (!rows) facts.appendChild(el(doc,'p','','Nothing saved yet.'));
       else { var pic = memoryPicture(doc, valid); facts.insertBefore(pic.svg, firstRow); if (pic.note) facts.insertBefore(pic.note, firstRow); if (memOpen) fitPicture(); }
       if (choices.length === 1) pendingChoice = choices[0];

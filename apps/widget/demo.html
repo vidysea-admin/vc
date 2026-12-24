@@ -37,7 +37,7 @@
     if (q.get("theme")) s.setAttribute("data-vc-theme", q.get("theme"));   // light | dark | auto
     if (q.get("layout")) s.setAttribute("data-vc-layout", q.get("layout")); // float | page
     if (q.get("voice") === "on") s.setAttribute("data-vc-voice", "on");
-    s.setAttribute("data-vc-title", q.get("title") || "Career Counsellor");
+    s.setAttribute("data-vc-title", q.get("title") || "Virtual Counsellor");
     if (q.get("color")) s.setAttribute("data-vc-color", q.get("color"));
     s.defer = true;
     if (q.get("auth") === "on") {
@@ -46,7 +46,7 @@
       document.getElementById("mode").textContent = "signed-in (stub), facts=" + facts;
       s.setAttribute("data-vc-manual", "true");
       s.onload = function () {
-        var cfg = { ok: true, errors: [], mode: "proxy", key: "", turnUrl: base + "/threads", authenticated: { basePath: base }, title: q.get("title") || "Career Counsellor", color: q.get("color") || "#0a1e44", voice: false, site: "",
+        var cfg = { ok: true, errors: [], mode: "proxy", key: "", turnUrl: base + "/threads", authenticated: { basePath: base }, title: q.get("title") || "Virtual Counsellor", color: q.get("color") || "#0a1e44", voice: false, site: "",
           theme: q.get("theme") || "light", layout: q.get("layout") || "float" };
         window.VCWidget.mount(cfg, document, function (url, init) { init = Object.assign({}, init); init.headers = Object.assign({}, init.headers, { "x-demo-facts": facts }); return window.fetch(url, init); });
       };

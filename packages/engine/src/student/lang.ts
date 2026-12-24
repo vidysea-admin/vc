@@ -868,15 +868,26 @@ function endsSentence(before: string, after: string): boolean {
  * cuts (see `endsSentence`); a decimal, an abbreviation, initials or a numbered step never does. Text of two sentences or fewer comes back
  * trimmed but otherwise unchanged. The caller runs every output guard on the FULL text before cutting.
  */
-export function chatLength(text: string): string {
+export function chatLength(text: string, max: number = CHAT_MAX_SENTENCES): string {
   const t = text.trim();
+  // 24 Dec (T-12): "Canada: ... Australia: ..." is one short part per country; the cut is made in each part, or the second country is lost.
+  const parts = t.split(/(?<=[.!?।])\s+(?=[\p{Lu}\p{Script=Devanagari}][\p{L}\p{M} ]{1,30}:\s)/u);
+  if (parts.length === 2 && parts.every((p) => /^[\p{Lu}\p{Script=Devanagari}][\p{L}\p{M} ]{1,30}:\s/u.test(p))) return parts.map((p) => firstSentences(p, max)).join("\n\n");
+  const cut = firstSentences(t, max);
+  // Asked for one line, a bare "Yes!" is no answer: the sentence after it stays.
+  return max === 1 && cut.split(/\s+/u).length < 3 ? firstSentences(t, 2) : cut;
+}
+/** 24 Dec (S-24): "in one line" gets one sentence. Closed wording, like the other cuts here: it only shortens. */
+const ONE_LINE_ASK = /\bin\s+(?:just\s+|only\s+)?(?:one|1|a\s+single)\s+(?:short\s+|simple\s+)?(?:line|sentence)\b(?!\s+(?:of|on|in\s+(?:my|a|an|the))\b)|\bek\s+(?:hi\s+)?(?:line|sentence|vakya)\s+(?:mein|me|main)\b|एक\s+(?:ही\s+)?(?:लाइन|वाक्य|पंक्ति)\s+में/iu;
+export const chatLengthFor = (text: string, ask: string): string => chatLength(text, ONE_LINE_ASK.test(ask) ? 1 : CHAT_MAX_SENTENCES);
+function firstSentences(t: string, max: number = CHAT_MAX_SENTENCES): string {
   const re = /[.!?।]+(?=\s)/gu;
   let count = 0;
   for (let m = re.exec(t); m !== null; m = re.exec(t)) {
     const endAt = m.index + m[0].length;
     if (!endsSentence(t.slice(0, endAt), t.slice(endAt).trimStart())) continue;
     count++;
-    if (count === CHAT_MAX_SENTENCES) return t.slice(endAt).trim() === "" ? t : t.slice(0, endAt);
+    if (count === max) return t.slice(endAt).trim() === "" ? t : t.slice(0, endAt);
   }
   return t;
 }
@@ -956,8 +967,49 @@ export const RESULTS_NOT_SEEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>>
   "hi-Latn": "Mujhe abhi yahan se aapke assessment results nahi dikh rahe.",
   hi: "मुझे अभी यहाँ से आपके असेसमेंट के नतीजे नहीं दिख रहे।",
 });
+/** 24 Dec (S-24): "For the whole course" answers a question back; when that question was not shown, the button stands for nothing. */
+export const BARE_ANSWER = /^(?:it['’]?s|it\s+(?:is|covers)|yes|no|only\s+if|for\s+(?:the|one|a|each))(?![\p{L}-])|^(?:haan|nahi|poore?\s+course)(?![\p{L}-])|^(?:हाँ|हां|नहीं|पूरे\s+कोर्स)(?=[\s,]|$)/iu;
+export const COMPARE_HINTS = {
+  gentle: " Suggest and do not decide for them; the question back is one easy question or next step they may skip.",
+  lean: " Write exactly two short sentences. The first says which one you lean towards and why, tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.",
+  span: " The question back asks, in words and with no number, whether that budget is per year or for the whole course.",
+} as const;
 export const sameCriteriaHint = (places: readonly [string, string]): string =>
   ` This is an even-handed comparison of ${places[0]} and ${places[1]}. Write exactly two short paragraphs, one per country, each on its own line and opening with the country's name and a colon, in at most two plain sentences covering the same four points in the same order: how high international fees usually are in words, the usual course length, what work is allowed after the degree, and what staying on (residency) depends on. Name no winner and no single university. This order wins over any other comparison rule. The question back asks for their budget and the intake they aim for.`;
+/** "None finished yet" and "started, not finished": the two states in which there are no results to read. The site counts what the student started,
+ *  not what the school assigned, so a zero never says that nothing is assigned. Hindi and Hinglish not human-vetted. */
+export function noResultsLine(lang: "en" | "hi-Latn" | "hi", started: { count: number } | undefined): string {
+  if (!started) return { en: "You haven't finished any PathLynks assessment yet. Assessments appear under Know Yourself once your school assigns them, and your results show there after you finish one.",
+    "hi-Latn": "Aapne abhi koi PathLynks assessment poora nahi kiya hai; school ke assign karne par assessments Know Yourself mein dikhte hain, aur poora karne par results bhi wahin aate hain.",
+    hi: "आपने अभी कोई PathLynks असेसमेंट पूरा नहीं किया है; स्कूल के असाइन करने पर असेसमेंट Know Yourself में दिखते हैं, और पूरा करने पर नतीजे भी वहीं आते हैं।" }[lang];
+  const n = started.count;
+  return lang === "hi" ? `आपने ${n > 0 ? `${n} असेसमेंट` : "कुछ असेसमेंट"} शुरू किए हैं पर पूरे नहीं किए; नतीजे देखने के लिए उन्हें Know Yourself में पूरा करें।`
+    : lang === "hi-Latn" ? `Aapne ${n > 0 ? `${n} assessment` : "kuch assessment"} shuru kiye hain par poore nahi kiye; results dekhne ke liye unhe Know Yourself mein poora karein.`
+    : `You've started ${n > 0 ? `${n} assessment${n === 1 ? "" : "s"}` : "some assessments"} but not finished ${n === 1 ? "it" : "them"} yet; finish ${n === 1 ? "it" : "them"} under Know Yourself to see results.`;
+}
+/** 24 Dec (S-25, S-WN): no assessment is finished, so there is no match list; what the student told the chat still says something. Hindi and Hinglish not human-vetted. */
+export const TOLD_CAREERS = {
+  en: { from: "There is no match list yet, so this comes only from what you told me here:", have: "What I can go on for now is what you told me:", ask: "Shall I suggest careers from this?", chip: "Suggest careers for me", say: "Which careers match me best?" },
+  "hi-Latn": { from: "Abhi match list nahi bani hai, isliye yeh sirf aapki batayi baaton se hai:", have: "Abhi mere paas aapki batayi yeh baatein hain:", ask: "Kya main inse careers suggest karun?", chip: "Mere liye careers batao", say: "Mere liye kaunse careers sahi rahenge?" },
+  hi: { from: "अभी मैच सूची नहीं बनी है, इसलिए यह सिर्फ़ आपकी बताई बातों से है:", have: "अभी मेरे पास आपकी बताई ये बातें हैं:", ask: "क्या मैं इनसे करियर सुझाऊँ?", chip: "मेरे लिए करियर बताएँ", say: "मेरे लिए कौन से करियर सही रहेंगे?" },
+} as const;
+/** The saved details that say something about a career: never a budget, a country, a class or a name. */
+export const CAREER_DETAIL_KEY = /^(?!.*(?:budget|countr|health|medical|name|income|fee|famil|loan|(?:^|_)rate)).*(?:interest|hobb|activit|curricular|skill|strength|subject|major|career|goal)/iu;
+/** With no assessment finished, a model sentence that speaks of the student's result, score or match list is untrue and is not shown; school and entrance exams are another matter. */
+const RESULT_CLAIM = /\b(?:career|top|best|first|strongest|number\s+one)\s+match\b|\b(?:fit|match)\s+scores?\b|\bpathlynks\s+(?:list|match|result|score|report)|\bassessments?\s+(?:results?|scores?|reports?|shows?|says?|indicates?|suggests?|points?|ke\s+hisaab)\b|\b(?:your|aapk[eia])\s+(?:\p{L}+\s+){0,2}(?:assessments?|tests?|results?|scores?|matches|report)\b|आपक[ेाी]\s+(?:[\p{L}\p{M}]+\s+){0,2}(?:असेसमेंट|टेस्ट|रिज\u093C?ल्ट|नतीज|परिणाम|स्कोर|आकलन|रिपोर्ट)|करियर\s*मैच/iu;
+const RATED_FIT = /\d\s*(?:%|percent|per\s*cent|प्रतिशत|out\s+of\s+\d+)\s*(?:\p{L}+\s+)?(?:fit|match|मैच)|\b(?:fit|match)\s+(?:score\s+)?(?:of|is|:)?\s*\d/iu;
+const EXAM_WORD = /\b(?:boards?|exams?|neet|jee|cuet|clat|ielts|toefl|sat|gre|gmat|entrance|school)\b|बोर्ड|परीक्षा|नीट|जेईई/iu;
+const claimsResult = (s: string): boolean => RATED_FIT.test(s) || (RESULT_CLAIM.test(s) && !EXAM_WORD.test(s));
+/** The reply made from what the student told: the honest first sentence, where the ideas come from, then the ideas. Undefined when the ideas open with a claimed result. */
+export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ideas: string, ask: string | undefined): string | undefined {
+  const parts = ideas.normalize("NFC").split(/(?<=[.!?।])\s+/u);
+  if (claimsResult(parts[0]!)) return undefined;
+  const kept = parts.some(claimsResult) ? parts.filter((p) => !claimsResult(p)).join(" ") : ideas;
+  const more = ask && !claimsResult(ask) && !kept.trimEnd().endsWith("?") ? `\n\n${ask}` : "";
+  return `${none.split(/(?<=[.;।])\s/u)[0]!.replace(/;$/u, ".")} ${TOLD_CAREERS[lang].from}\n\n${kept}${more}`;
+}
+export const TOLD_CAREERS_HINT =
+  " The student has finished no assessment, so there is no match list and no result to quote. When the text asks which careers fit or match them, name two or three career directions, each tied to one saved detail in memory, in two short sentences. When it asks why one of them fits, take the career named first in the last assistant message in memory, or else the one closest to the saved details, and say what in the saved details points to it and one thing worth checking. Never call them results, scores or matches.";
 const PROGRAMME_COMPARISON_LINE =
   "For an open comparison of the same degree and subject in two countries, an explicit measure or winner request takes priority. Otherwise use one parallel sentence per country covering course structure (such as thesis or coursework), degree recognition for the stated applicant background and international tuition. Keep immigration and lifestyle out unless asked. Only give supported programme examples. Compare fees for the same period, label currency and year, and never call one cheaper without comparable evidence. Without evidence give concrete checks for both instead of guessing differences or eligibility. Ask about one missing constraint such as project preference or budget in a separate ask or NEXT.";
 const FIELD_TRIAL_LINE =
