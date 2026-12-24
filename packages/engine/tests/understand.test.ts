@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type LlmProvider } from "@vc/providers";
 import { DRAFT_DOCUMENTS, DRAFT_KEYS, OUTCOME_TURN_TEXT } from "@vc/schemas";
 import {
-  DECIDE_PROMPT, DECIDE_SKILL, DecideOutputSchema, MOVES, UNDERSTAND_MODE_ENV, UNDERSTAND_PROMPT, carryStudyTalk, choiceHint, deniesStudent, resolveUnderstandMode, runDecide, runStudentTurn, understandTurn,
+  DECIDE_PROMPT, DECIDE_SKILL, DecideOutputSchema, MOVES, UNDERSTAND_MODE_ENV, UNDERSTAND_PROMPT, carryStudyTalk, choiceHint, deniesStudent, fieldRule, resolveGuestFollowUp, resolveUnderstandMode, runDecide, runStudentTurn, understandTurn,
   type DecideOutput, type StudentGraphDeps, type UnderstandEvent, type UnderstandOutput,
 } from "../src/student/graph.js";
 import { DRAFT_LINES } from "../src/student/lang.js";
@@ -1695,4 +1695,84 @@ test("next step on PathLynks (S-WN): with nothing read, a short plan, its two pa
   for (const [text, extra, tenant] of [["What should I do next?", facts([{ key: "quest_next_step", value: "Join a science club" }]), undefined], ["What should I do next? I feel hopeless", {}, undefined],
     ["What should I do next for a masters in Canada?", {}, undefined], ["what should I do next to become a doctor", {}, undefined], ["what should I do next after 12th", {}, undefined], ["What should I do next this month?", {}, "vidysea-dev"]] as const)
     assert.doesNotMatch((await go(text, extra, tenant)).response.message ?? "", /Know Yourself\. Your career matches/, text);
+});
+
+// ---- 24 Dec: four guest replies seen live. The model is a mock, so these prove what it is given, not the wording it writes. ----
+const PL = "pathlynks-preprod";
+const PAIR_REPLY = { answer: "Engineering is maths and building things. Medicine is biology and caring for patients.", ask: "Do you enjoy biology or maths more?", options: ["Biology", "Maths"], inScope: true };
+const plGuest = async (text: string, move: Partial<DecideOutput> | undefined, context: typeof CTX = []) => {
+  const provider = fake(() => PAIR_REPLY);
+  const out = await guest(text, { ...echoJudge, provider, ...(move ? understandDeps(decided(move), DECIDE_ENV) : {}) }, context, PL);
+  return { message: out.response.message ?? "", sent: JSON.stringify(provider.calls.map((c) => { const r = c as { input: unknown; skillPrompt?: string }; return [r.input, r.skillPrompt]; })) };
+};
+const WIDER: Partial<DecideOutput> = { move: "suggest_alternatives", options: ["Engineering", "Medicine", "Biotechnology", "Computer Science"], reasons: ["r", "r", "r", "r"] };
+
+test("24 Dec: two fields the student names are compared with each other, whatever move the model picked", async () => {
+  for (const [text, a, b] of [
+    ["I am confused between engineering and medicine", "engineering", "medicine"],
+    ["engineering aur medicine mein confuse hoon", "engineering", "medicine"],
+    ["law or psychology?", "law", "psychology"],
+  ] as const) {
+    for (const move of [WIDER, { move: "cross_question", question: "What do you enjoy?", options: ["Biology", "Maths"] } as Partial<DecideOutput>, undefined]) {
+      const { message, sent } = await plGuest(text, move);
+      assert.doesNotMatch(message, /nearby options|Biotechnology/u, text);
+      assert.ok(sent.includes(`choosing between ${a} and ${b}`), `${text}: ${sent}`);
+      assert.match(sent, /Speak about these two only/u);
+    }
+  }
+  const open = await plGuest("What else could I look at besides engineering and medicine?", WIDER);
+  assert.match(open.message, /Biotechnology/u, "an ask for other fields still widens");
+});
+
+test("24 Dec: a choice with reasons hands the model every closed detail and asks for a lean, not a verdict", () => {
+  const cases: [string, string, string[]][] = [
+    ["Science lu ya commerce? mujhe maths theek-thaak aata hai aur business mein interest hai", "science and commerce", ["maths", "business"]],
+    ["BBA or B.Com, I like marketing", "bba and b.com", ["marketing"]],
+    ["design or computer science? I enjoy drawing", "design and computer science", ["drawing"]],
+  ];
+  for (const [text, pair, said] of cases) {
+    const hint = fieldRule(text);
+    assert.ok(hint.includes(`choosing between ${pair}.`), hint);
+    assert.ok(hint.includes(`They also spoke of ${said.join(", ")}:`), hint);
+    assert.match(hint, /leans gently[\s\S]*every detail they gave[\s\S]*real advantage of the other one/u);
+    assert.match(hint, /never that it is right, perfect or best/u);
+    assert.match(hint, /language and script of the student's message/u);
+    assert.doesNotMatch(hint, /\d/u, "the amount guard reads hints");
+  }
+});
+
+test("24 Dec: what is not a choice between two fields gets no field hint", () => {
+  for (const text of ["engineering or medicine or law?", "physics, chemistry or biology?", "NEET or JEE?", "engineering or medicine or something else?", "I like maths and biology, which career?",
+    "which pays more, law or medicine?", "Is maths or biology needed for psychology?", "Which career suits me?"]) assert.equal(fieldRule(text), "", text);
+  assert.equal(fieldRule("Canada or Ireland for engineering?"), "", "two countries keep their own hint");
+});
+
+const LIKES_MATHS = "What are good careers for someone who likes maths?", FEWEST = "Which of these needs the least years of study?";
+test("24 Dec: a follow-up carries every career the answer listed, whole, and compares them on years of study", async () => {
+  const all = ["data science", "actuarial science", "financial engineering", "software development", "cryptography"];
+  for (const a of [
+    "Careers that use maths a lot include data science, actuarial science, financial engineering, software development and cryptography.",
+    "You could explore data science, actuarial science, financial engineering, software development, or cryptography, as they all rely on maths.",
+    "Great options include Data Science, Actuarial Science, Financial Engineering, Software Development, and Cryptography.",
+    "- Data science\n- Actuarial science\n- Financial engineering\n- Software development\n- Cryptography",
+  ]) {
+    const q = resolveGuestFollowUp(FEWEST, [{ q: LIKES_MATHS, a }]);
+    assert.deepEqual(/\(among ([^()]+)\)$/u.exec(q)?.[1]?.toLowerCase().split(", "), all, q);
+    assert.match(fieldRule(q), /Compare every option in the brackets on the same terms/u);
+    const { sent } = await plGuest(FEWEST, undefined, [{ q: LIKES_MATHS, a }]);
+    assert.match(sent, /financial engineering, software development, cryptography/iu);
+    assert.match(sent, /usual years of study after class twelve/u);
+  }
+  assert.doesNotMatch(resolveGuestFollowUp(FEWEST, [{ q: LIKES_MATHS, a: "Riya, data science, law and actuarial science suit maths." }]), /Riya/u, "a name is never carried");
+});
+
+test("24 Dec: a choice after a stated liking carries the liking's closed words, and nothing else of the turn", async () => {
+  const ctx = [{ q: "I like computers and drawing and my friend Zubin", a: "You could look at design or computer science." }], text = "should I pick design or computer science?";
+  assert.equal(resolveGuestFollowUp(text, ctx), `${text} (about the earlier question: computers drawing)`);
+  const { sent } = await plGuest(text, undefined, [{ q: "I like computers and drawing", a: "ok" }]);
+  assert.match(sent, /They also spoke of computers, drawing:/u);
+  for (const q of ["I do not like computers and drawing", "What is computer science?", "I like drawing but I want to end my life"])
+    assert.doesNotMatch(resolveGuestFollowUp(text, [{ q, a: "ok" }]), /earlier question/u, q);
+  const own = "design or computer science? I enjoy maths";
+  assert.equal(resolveGuestFollowUp(own, ctx), own, "a reason given now is not overridden");
 });

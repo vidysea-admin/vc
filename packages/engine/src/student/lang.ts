@@ -958,6 +958,21 @@ export const RESULTS_NOT_SEEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>>
 });
 export const sameCriteriaHint = (places: readonly [string, string]): string =>
   ` This is an even-handed comparison of ${places[0]} and ${places[1]}. Write exactly two short paragraphs, one per country, each on its own line and opening with the country's name and a colon, in at most two plain sentences covering the same four points in the same order: how high international fees usually are in words, the usual course length, what work is allowed after the degree, and what staying on (residency) depends on. Name no winner and no single university. This order wins over any other comparison rule. The question back asks for their budget and the intake they aim for.`;
+/** 23 Dec (carry): the fixed parts of `choiceHint` (graph.ts). */
+export const CHOICE_AMOUNTS = " Give an amount only when a shown source gives it, in rupees only when the source or a stated rate does, and call one of them cheaper only on that ground; speak of their budget only when they gave one, as 'your budget', and never repeat its amount.";
+export const CHOICE_LEAN = " Write exactly two short sentences. The first says which one you lean towards and why, tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.";
+/** 24 Dec (guest replies): two fields, streams or subjects the student names ("science lu ya commerce?"). `said` = closed subject words only. No digit: the amount guard reads hints. */
+export const fieldChoiceHint = (pair: readonly [string, string], said: readonly string[]): string =>
+  ` The student is choosing between ${pair[0]} and ${pair[1]}. Speak about these two only and never bring in a field, stream or career they did not name. Write exactly two short plain sentences.`
+  + (said.length > 0 ? ` They also spoke of ${said.join(", ")}: take each the way they said it, and never guess how they feel about it.` : "")
+  + " When they told you anything about themselves (a liking, a subject they find fine or hard, a goal), the first sentence leans gently towards the one that fits it and says why, using every detail they gave, and the second gives one real advantage of the other one."
+  + " When they told you nothing about themselves, lean to neither: one sentence for each, saying what its study and its daily work are like."
+  + " Suggest and do not decide for them: say that it may suit them or could be a good fit, never that it is right, perfect or best for them ('ekdam sahi rahega')."
+  + " The question back is one easy question that helps them tell the two apart, about a detail they gave or about what they enjoy (for engineering and medicine: biology and caring for patients, or maths and building things). Any short options are answers to that question, never other fields."
+  + " Keep to the language and script of the student's message. This order wins over any other comparison rule.";
+/** 24 Dec: "which of these needs the least years of study?" over the careers just listed. */
+export const sameYearsHint =
+  " Compare every option in the brackets on the same terms: the usual years of study after class twelve, the first degree and any further degree or professional exams it normally needs included. If some come out equal, say so. Name no career that is not in the brackets.";
 const PROGRAMME_COMPARISON_LINE =
   "For an open comparison of the same degree and subject in two countries, an explicit measure or winner request takes priority. Otherwise use one parallel sentence per country covering course structure (such as thesis or coursework), degree recognition for the stated applicant background and international tuition. Keep immigration and lifestyle out unless asked. Only give supported programme examples. Compare fees for the same period, label currency and year, and never call one cheaper without comparable evidence. Without evidence give concrete checks for both instead of guessing differences or eligibility. Ask about one missing constraint such as project preference or budget in a separate ask or NEXT.";
 const FIELD_TRIAL_LINE =
@@ -1149,7 +1164,7 @@ const stripPromptMarkers = (s: string): string => s.replace(PROMPT_MARKER_UPPER_
  */
 export async function generalGuidance(
   provider: LlmProvider,
-  input: { question: string; replyLang: ReplyLang; memory?: {messages:ReadonlyArray<{role:string;text:string}>;facts:ReadonlyArray<{key:string;value:string;source:string}>;revision:string};groundedEvidence?:string },
+  input: { question: string; replyLang: ReplyLang; /** A fixed rule for this ask (closed words only), added to the prompt. */ rule?: string; memory?: {messages:ReadonlyArray<{role:string;text:string}>;facts:ReadonlyArray<{key:string;value:string;source:string}>;revision:string};groundedEvidence?:string },
   timeoutMs: number = GENERAL_GUIDANCE_TIMEOUT_MS,
 ): Promise<GuidanceOutcome | undefined> {
   const controller = new AbortController();
@@ -1164,7 +1179,7 @@ export async function generalGuidance(
     const call = (async () =>
       provider.generate({
         skillName: GENERAL_GUIDANCE_SKILL,
-        skillPrompt: GENERAL_GUIDANCE_PROMPT,
+        skillPrompt: input.rule ? `${GENERAL_GUIDANCE_PROMPT}\n${input.rule.trim()}` : GENERAL_GUIDANCE_PROMPT,
         outputSchema: GeneralGuidanceOutputSchema,
         input: { question: input.question, replyLang: input.replyLang, ...(input.memory?{memory:input.memory}:{}),...(input.groundedEvidence?{publicEvidence:input.groundedEvidence.slice(0,6000)}:{}) },
         signal: controller.signal,
@@ -1191,7 +1206,7 @@ export async function generalGuidance(
  */
 export async function groundedGuidance(
   answerer: GroundedAnswerer,
-  input: { question: string; replyLang: ReplyLang },
+  input: { question: string; replyLang: ReplyLang; rule?: string },
   timeoutMs: number = GENERAL_GUIDANCE_TIMEOUT_MS,
 ): Promise<GuidanceOutcome | undefined> {
   const controller = new AbortController();
@@ -1203,7 +1218,7 @@ export async function groundedGuidance(
     }, timeoutMs);
   });
   try {
-    const call = (async () => answerer.answer({ question: input.question, systemPrompt: groundedSystemPrompt(input.replyLang), signal: controller.signal }))().then(
+    const call = (async () => answerer.answer({ question: input.question, systemPrompt: groundedSystemPrompt(input.replyLang) + (input.rule ? `\n${input.rule.trim()}` : ""), signal: controller.signal }))().then(
       (out) => ({ out }),
       () => ({ out: undefined }),
     );
