@@ -105,6 +105,17 @@ test("PL-G-070 review: non-study cheaper asks, unknown third places, a minor's a
   assert.match(guidanceHint(Q), /do not say which place is cheaper/u);
 });
 
+test("24 Dec (T-12): an open comparison of a degree in two countries gets both official figures; one about a single other point does not", () => {
+  for (const q of ["Compare masters in computer science in Canada and Australia for an Indian student", "Canada aur Australia mein masters ki tulna karo", "कनाडा और ऑस्ट्रेलिया में मास्टर्स की तुलना करो",
+    "Please compare a master's degree in Canada vs Australia", "compare Canada and Australia for masters in data science", "Compare MBA in Canada and Australia for international students."]) {
+    assert.deepEqual(figuresForCompare(q).map((f) => f.id), ["ca_living_funds", "au_living_funds"], q);
+  }
+  assert.equal(figuresForCompare("Compare master's degree in CSE in the UK and Germany").length, 2);
+  for (const q of ["Compare work rights after a masters in Canada and Australia", "Compare the ranking of masters degrees in Canada and Australia", "Compare masters in Canada, Australia and the UK", "Compare masters in Canada and Australia, I am 14 years old",
+    "Compare BCom and BBA", "Compare masters in Canada and Australia for my GPA 7.5", "Compare masters in Canada and Australia admission requirements", "compare masters in canada and australia course content",
+    "Compare masters in Canada and Australia, which universities are best", "Compare masters in Canada and Australia, my father died", "compare masters in canada and australia research quality", "Compare masters course content in Canada and Australia", "Compare a masters loan for Canada and Australia"]) assert.deepEqual(figuresForCompare(q), [], q);
+});
+
 test("PL-G-070 review graph: a lead line frames the figures as visa minimums; a page the reply cites is not repeated", async () => {
   const out = await guest()(Q);
   assert.ok((out.response.message ?? "").includes(PAIR_LEAD.en), out.response.message);

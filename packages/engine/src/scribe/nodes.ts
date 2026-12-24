@@ -1362,27 +1362,36 @@ const PLAIN_ACTIVITY_WORDS = new Set(("school college class junior senior roboti
  * without a model call, only when the whole message is that one sentence, the old value is exactly one saved interest, hobby, activity or skill, and the new one ends in the
  * same word (club, team, society) after ordinary activity words only. Every other message is the model's to read. The fact still passes every check below.
  */
-function plainCorrection(text: string, known: readonly { key: string; value: string }[]): { key: string; value: string; replaces: string } | undefined {
+function plainCorrection(text: string, known: readonly { key: string; value: string }[]): { key: string; value: string; replaces?: string } | undefined {
   if (text.length > 160 || /\?/u.test(text)) return undefined;
-  const found: { key: string; value: string; replaces: string }[] = [];
+  const found: { key: string; value: string; replaces?: string }[] = [];
   for (const k of known) {
     if (!listedDetailGroup(k.key)) continue;
     const words = k.value.trim().split(/\s+/u);
     if (words.length < 2 || words.some((w) => !/^[A-Za-z][A-Za-z'&-]*$/u.test(w))) continue;
-    const old = ARTICLE + words.join(String.raw`\s+`), next = ARTICLE + String.raw`((?:[A-Za-z][A-Za-z'&-]*\s+){1,4}${words.at(-1)!})`;
+    const held = ARTICLE + words.join(String.raw`\s+`), other = ARTICLE + String.raw`((?:[A-Za-z][A-Za-z'&-]*\s+){1,4}${words.at(-1)!})`;
     const is = String.raw`(?:it\s+(?:was|is)|it['’]s|i\s+(?:meant|mean|joined))\s+`, hai = String.raw`(?:\s+(?:hai|tha|thi|hoon))?`, no = String.raw`(?:nahi|nahin|nhi)`;
-    const forms = [
+    const read = (next: string, old: string): string | undefined => [
       String.raw`(?:${is})?${next}[\s,;-]+(?:and\s+)?not\s+${old}`,
       String.raw`(?:${is})?not\s+${old}[\s,;-]+(?:but\s+)?(?:${is})?${next}`,
       String.raw`(?:change|replace|update|correct)\s+${old}\s+(?:to|with|by)\s+${next}`,
       String.raw`${old}\s+${no}${hai}[\s,;-]+(?:balki\s+|wo\s+|woh\s+)?${next}${hai}`,
       String.raw`${next}\s+(?:hai|tha|thi)[\s,;-]+${old}\s+${no}${hai}`,
-    ];
-    const value = forms.map((f) => new RegExp(CORRECTION_LEAD + f + CORRECTION_TAIL, "iu").exec(text)?.[1]).find((v) => v !== undefined)?.replace(/\s+/gu, " ");
-    if (value !== undefined && value.toLowerCase().split(/[\s-]+/u).slice(0, -1).every((w) => PLAIN_ACTIVITY_WORDS.has(w)) && !sameListedDetail(value, k.value)) found.push({ key: k.key, value, replaces: k.value });
+    ].map((f) => new RegExp(CORRECTION_LEAD + f + CORRECTION_TAIL, "iu").exec(text)?.[1]).find((v) => v !== undefined)?.replace(/\s+/gu, " ");
+    const plain = (value: string): boolean => value.toLowerCase().split(/[\s-]+/u).slice(0, -1).every((w) => PLAIN_ACTIVITY_WORDS.has(w));
+    const value = read(other, held);
+    if (value !== undefined && plain(value) && !sameListedDetail(value, k.value)) found.push({ key: k.key, value, replaces: k.value });
+    // 24 Dec (S-29): the saved value is the right one and the one called wrong is not saved ("it is the coding club, not the robotics club"): nothing changes.
+    const wrong = read(held, other);
+    if (wrong !== undefined && plain(wrong) && !known.some((o) => sameListedDetail(wrong, o.value))) found.push({ key: k.key, value: k.value });
   }
-  return found.length === 1 ? found[0] : undefined;
+  return found.length === 1 || (found.length > 1 && found.every((f) => f.replaces === undefined && f.value === found[0]!.value)) ? found[0] : undefined;
 }
+/** The whole message only says again what is already saved: "it is the coding club, not the robotics club" when the coding club is what was kept. */
+export const correctsNothing = (text: string, known: readonly { key: string; value: string }[]): boolean => {
+  const read = plainCorrection(text, known);
+  return read !== undefined && read.replaces === undefined;
+};
 
 /**
  * Reads one student turn in its ORIGINAL language and returns English KG facts (D-104: no translate-the-message step). Reuses the scribe's
@@ -1411,7 +1420,7 @@ export async function extractStudentTurnFacts(
     const verdict = plain === undefined ? undefined : verifyCandidateFact({ key: plain.key, value: plain.value, source: { type: "transcript", quote: text.trim(), turnId: input.turnId },
       confidence: 1, purposeTags: [], sensitivity: "low" }, new Map([[input.turnId, turn]]), input.now.toISOString());
     if (plain !== undefined && verdict !== undefined && "fact" in verdict) {
-      replaces.set(studentFactSlot(verdict.fact), plain.replaces);
+      if (plain.replaces !== undefined) replaces.set(studentFactSlot(verdict.fact), plain.replaces);
       extracted = { facts: [verdict.fact], dropped: [] };
     } else {
       extracted = await extractFacts({ turns: [turn], sessionEndedAt: input.now.toISOString() }, deps, input.known, replaces);
@@ -1456,7 +1465,7 @@ export async function extractStudentTurnFacts(
     }
     // Only a saved detail of a list can be named here: the model's words are never trusted beyond the values it was given.
     const said = replaces.get(studentFactSlot(f));
-    const old = typeof said !== "string" || !listedDetailGroup(f.key) ? undefined : known.find((k) => listedDetailGroup(k.key) !== undefined && sameListedDetail(k.value, said))?.value;
+    const old = typeof said !== "string" || !listedDetailGroup(f.key) ? undefined : known.find((k) => listedDetailGroup(k.key) !== undefined && sameListedDetail(k.value, said) && !sameListedDetail(k.value, value))?.value;
     facts.push({ key: f.key, value, quote: quote.trim(), ...(lang === "und" ? {} : { sourceLang: lang }), ...(f.sensitivity === "high" ? { sensitive: true as const } : {}), ...(old === undefined ? {} : { replaces: old }) });
   }
   const listed = facts.filter((f) => listedDetailGroup(f.key) !== undefined);

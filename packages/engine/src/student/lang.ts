@@ -957,7 +957,7 @@ export const RESULTS_NOT_SEEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>>
   hi: "मुझे अभी यहाँ से आपके असेसमेंट के नतीजे नहीं दिख रहे।",
 });
 export const sameCriteriaHint = (places: readonly [string, string]): string =>
-  ` This is an even-handed comparison of ${places[0]} and ${places[1]}. Write exactly two sentences, one per country, each covering the same four points in the same order: how high international fees usually are in words, the usual course length, what work is allowed after the degree, and what staying on (residency) depends on. Name no winner and no single university. This order wins over any other comparison rule. The question back asks for their budget and the intake they aim for.`;
+  ` This is an even-handed comparison of ${places[0]} and ${places[1]}. Write exactly two short paragraphs, one per country, each on its own line and opening with the country's name and a colon, in at most two plain sentences covering the same four points in the same order: how high international fees usually are in words, the usual course length, what work is allowed after the degree, and what staying on (residency) depends on. Name no winner and no single university. This order wins over any other comparison rule. The question back asks for their budget and the intake they aim for.`;
 const PROGRAMME_COMPARISON_LINE =
   "For an open comparison of the same degree and subject in two countries, an explicit measure or winner request takes priority. Otherwise use one parallel sentence per country covering course structure (such as thesis or coursework), degree recognition for the stated applicant background and international tuition. Keep immigration and lifestyle out unless asked. Only give supported programme examples. Compare fees for the same period, label currency and year, and never call one cheaper without comparable evidence. Without evidence give concrete checks for both instead of guessing differences or eligibility. Ask about one missing constraint such as project preference or budget in a separate ask or NEXT.";
 const FIELD_TRIAL_LINE =
@@ -2098,7 +2098,14 @@ export const HARD_LINE_RE = /\b(?:cop(?:e|ing)|pointless|meaningless|empty|numb|
 export const STUDY_WORD_RE = /\b(?:universit\p{L}*|college\p{L}*|courses?|careers?|jobs?|salar\p{L}*|stream|subjects?|degree|exams?|ielts|toefl|scholarships?|visas?|fees?|abroad|statement of purpose|sop|applications?|admissions?|documents?|masters?|programmes?|intakes?|loans?|science|commerce|padhai)\b|यूनिवर्सिटी|कॉलेज|कोर्स|करियर|नौकरी|पढ़ाई|स्कॉलरशिप|वीज़ा|फीस|साइंस|कॉमर्स/iu;
 export const UNI_WORD_RE = /\b(?:universit|college|course|program)|यूनिवर्सिटी|कॉलेज|कोर्स/iu;
 /** 23 Dec (S-27): the student's last question, given back in their own words. NOT human-vetted yet in Hindi and Hinglish. */
-export function lastQuestionLine(q: string | undefined, lang: ReplyLang): string {
+export function lastQuestionLine(q: string | undefined, lang: ReplyLang, asked = "", tenantId = ""): string {
+  // 24 Dec (S-27): they asked about the other site's chat, which is not read here. This chat's question is never passed off as that one.
+  const [other, here] = tenantId.startsWith("vidysea") ? ["PathLynks", "Vidysea"] : ["Vidysea", "PathLynks"];
+  if (tenantId !== "" && (other === "PathLynks" ? /path\s*l[iy]nks?|पाथ\s*लिंक/iu : /vid[yh]+a?sea|विडीसी|विद्यासी/iu).test(asked)) return {
+    en: `I can't see your ${other} chat from here, only this one on ${here}. Tell me in a line what you were asking there, and we'll pick it up from that point.`,
+    hi: `आपकी ${other} वाली चैट यहाँ से नहीं दिखती, सिर्फ़ ${here} की यह चैट दिखती है। एक लाइन में बताइए कि वहाँ क्या पूछ रहे थे, वहीं से आगे बढ़ते हैं।`,
+    "hi-Latn": `Aapki ${other} wali chat yahan se nahi dikhti, sirf ${here} ki yeh chat dikhti hai. Ek line mein bataiye ki wahan kya pooch rahe the, wahin se aage badhte hain.`,
+  }[lang];
   if (q === undefined) return { en: "There is no earlier question in this chat. What would you like to look at?", hi: "इस चैट में पहले का कोई सवाल नहीं है। अब क्या देखना है?", "hi-Latn": "Is chat mein pehle ka koi sawaal nahi hai. Ab kya dekhna hai?" }[lang];
   const said = Array.from(q).length > 200 ? `${Array.from(q).slice(0, 200).join("")}…` : q;
   return { en: `Your last question here was: "${said}"\n\nShall we go on from there?`, hi: `यहाँ आपका पिछला सवाल था: "${said}"\n\nक्या वहीं से आगे बढ़ें?`, "hi-Latn": `Yahan aapka pichhla sawaal tha: "${said}"\n\nKya wahin se aage badhein?` }[lang];

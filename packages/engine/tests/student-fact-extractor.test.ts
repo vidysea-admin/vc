@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockProvider } from "@vc/providers";
 import {
+  correctsNothing,
   createStudentFactExtractor,
   extractStudentTurnFacts,
   StudentFactExtractionError,
@@ -344,6 +345,25 @@ test("T-SI-8 review cycle 2: study goals in mental-health fields stay; named con
 const hear = (p: MockProvider, text: string, known: { key: string; value: string }[] = []) =>
   createStudentFactExtractor({ provider: p, skillsDir: SKILLS_DIR, now: () => NOW, log: () => undefined })({ turnId: "t-1", text, known });
 const SAVED = [{ key: "interest", value: "building drones" }, { key: "extracurricular", value: "coding club" }, { key: "budget", value: "₹20 lakh" }];
+
+test("24 Dec (S-29): a correction whose right value is the saved one needs no model call and changes nothing", async () => {
+  for (const text of ["Correction: it is the coding club, not the robotics club. Please update that.", "not the robotics club, the coding club", "robotics club nahi, coding club"]) {
+    const p = provider([]);
+    const facts = await hear(p, text, SAVED);
+    assert.deepEqual(facts.map((f) => [f.key, f.value, f.replaces]), [["extracurricular", "coding club", undefined]], text);
+    assert.equal(p.calls.length, 0, text); assert.equal(correctsNothing(text, SAVED), true, text);
+  }
+  for (const text of ["correction: it was the robotics club, not the coding club", "it is the coding club, not the robotics club, and I also like chess", "is it the coding club, not the robotics club?", "it is the coding club, not the diabetes club"])
+    assert.equal(correctsNothing(text, SAVED), false, text);
+  // both are saved: the wrong one is replaced, as before
+  const both = [...SAVED, { key: "interest", value: "robotics club" }];
+  assert.equal(correctsNothing("it is the coding club, not the robotics club", both), false);
+});
+
+test("24 Dec (S-29): a detail never replaces itself", async () => {
+  const [f] = await hear(provider([{ ...cand("extracurricular", "coding club", "coding club"), replaces: "coding club" }]), "please save that I am in the coding club", SAVED);
+  assert.equal(f?.value, "coding club"); assert.equal(f?.replaces, undefined);
+});
 
 test("23 Dec: a plain correction that names the saved value and the new one needs no model call, and says what it replaces", async () => {
   for (const text of [

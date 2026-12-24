@@ -529,6 +529,25 @@ export function pairFigureLines(pair: readonly CuratedFigure[], shown: readonly 
   }
   return [PAIR_LEAD[lang], ...lines, { en: "(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "hi-Latn": "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", hi: "(रुपये 22 दिसंबर 2026 की दर पर, लगभग।)" }[lang]].join("\n");
 }
+/** 24 Dec (T-12, both graders): "Compare masters in computer science in Canada and Australia" had amounts on one device and none on the other. An open comparison of a degree gets the
+ *  same two official lines each time. The whole message must be that one ask: anything more (a score, a ranking, work, course content, a feeling) is another question. */
+const OPEN_DEGREE = String.raw`(?:an?\s+|the\s+)?(?:bachelor['’]?s?|master['’]?s?|ms|msc|mba|btech|b\.tech|ug|pg|phd)(?:\s+(?:degrees?|programm?e?s?|courses?))?`;
+const OPEN_SUBJECT = String.raw`(?:computer\s+(?:science|engineering)|cse?|it|ai|artificial\s+intelligence|data\s+(?:science|analytics)|machine\s+learning|cyber\s*security|(?:mechanical|civil|electrical|electronics|software|biomedical|chemical|aerospace|automotive)\s+engineering|engineering|business(?:\s+(?:administration|analytics|management))?|management|finance|marketing|accounting|economics|law|psychology|public\s+health|nursing|biotechnology|biology|physics|chemistry|mathematics|maths|statistics|architecture|design|media|education)`;
+const OPEN_PAIR = String.raw`(?:the\s+)?@(?:\s*(?:and|vs\.?|versus|with|or|to|aur|और|,|&)\s*)(?:the\s+)?@`;
+const OPEN_TAIL = String.raw`(?:\s+for\s+(?:me|(?:an?\s+)?(?:indian|international)\s+(?:students?|applicants?)))?(?:\s+please)?[\s.!?।]*$`;
+const OPEN_LEAD = String.raw`^\s*(?:(?:hi|hello|please|can\s+you|could\s+you|help\s+me(?:\s+to)?)[\s,]+)*compar(?:e|ing|ison\s+(?:of|between))\s+`;
+const OPEN_DEGREE_COMPARE: readonly RegExp[] = [
+  W(`${OPEN_LEAD}(?:doing\\s+|studying\\s+)?${OPEN_DEGREE}(?:\\s+(?:in|of)\\s+${OPEN_SUBJECT}|\\s+${OPEN_SUBJECT})?\\s+(?:in|from|between)\\s+${OPEN_PAIR}${OPEN_TAIL}`),
+  W(`${OPEN_LEAD}${OPEN_PAIR}\\s+for\\s+${OPEN_DEGREE}(?:\\s+(?:in|of)\\s+${OPEN_SUBJECT}|\\s+${OPEN_SUBJECT})?${OPEN_TAIL}`),
+  W(`^\\s*(?:for\\s+(?:me|(?:an?\\s+)?(?:indian|international)\\s+(?:students?|applicants?))\\s*,?\\s+)?how\\s+do(?:es)?\\s+${OPEN_DEGREE}(?:\\s+(?:in|of)\\s+${OPEN_SUBJECT})?\\s+in\\s+(?:the\\s+)?@\\s+compare\\s+(?:with|to)\\s+(?:the\\s+)?@${OPEN_TAIL}`),
+  W(`^\\s*${OPEN_PAIR}\\s+(?:mein|me|main)\\s+(?:${OPEN_SUBJECT}\\s+(?:mein|me|ki|ka|ke)\\s+)?${OPEN_DEGREE}\\s+(?:ki|ka)\\s+(?:tulna|comparison)(?:\\s+(?:karo|kar\\s+do|kijiye|karke\\s+batao))?[\\s.!?]*$`),
+  W(String.raw`^\s*${OPEN_PAIR}\s+में\s+(?:मास्टर्?स?|बैचलर्?स?|डिग्री)\s+की\s+तुलना(?:\s+(?:करो|करें|कीजिए|कर\s+दो))?[\s.!?।]*$`),
+];
+/** `@` stands for each curated place, so a third place or any other word never fits the sentence. */
+const openDegreeCompare = (t: string): boolean => {
+  const s = COMPARE_PLACES.reduce((x, [re]) => x.replace(new RegExp(re.source, "giu"), "@"), t.replaceAll("@", " "));
+  return OPEN_DEGREE_COMPARE.some((re) => re.test(s));
+};
 const COMPARE_PLACES: readonly (readonly [RegExp, string, string])[] = [
   [GERMANY, "germany", "de_blocked_account"], [UK, "uk", "uk_living_funds"], [CANADA, "canada", "ca_living_funds"],
   [NEW_ZEALAND, "new zealand", "nz_living_funds"], [IRELAND_FIG, "ireland", "ie_living_funds"], [AUSTRALIA_FIG, "australia", "au_living_funds"],
@@ -541,7 +560,7 @@ const COMPARE_PLACES: readonly (readonly [RegExp, string, string])[] = [
 export function figuresForCompare(text: string): CuratedFigure[] {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "").replace(FROM_NORTHERN_IRELAND, " ").replace(NORTHERN_IRELAND_ALL, " uk ")
     .replace(/\bnew\s+south\s+wales\b/gu, " australia ");
-  if (!(MONEY_ASK.test(t) || (CHEAPER.test(t) && STUDY_CONTEXT.test(t))) || VISA_FEE.test(t) || DISTRESS.test(t) || COMPARE_DISTRESS.test(t) || (TUITION_ONLY.test(t) && !LIVING.test(t))) return [];
+  if (!(MONEY_ASK.test(t) || (CHEAPER.test(t) && STUDY_CONTEXT.test(t)) || openDegreeCompare(t)) || VISA_FEE.test(t) || DISTRESS.test(t) || COMPARE_DISTRESS.test(t) || (TUITION_ONLY.test(t) && !LIVING.test(t))) return [];
   if (nonStudentVisa(t) || OTHER_MONEY_ASK.test(t) || NOT_STUDY_COST.test(t) || QUEBEC.test(t) || SCHOOL_AGE.test(t) || MINOR_AGE.test(t)) return [];
   // "US" in capitals is the country; lower-case "us" is the pronoun.
   if (/\bU\.?S\.?(?![A-Za-z])/u.test(text ?? "")) return [];

@@ -5556,7 +5556,7 @@ function lastQuestionReply(input: StudentTurnInput, lang: ReplyLang): string | u
   if (input.mode !== "authenticated" || !input.memory) return undefined;
   const q = input.memory.messages.filter((m) => m.role === "user" && m.text.trim() !== "" && m.text.trim() !== OUTCOME_TURN_TEXT && !ASKED_BEFORE_RE.test(m.text)).at(-1)?.text.replace(/\s+/gu, " ").trim();
   // Only a plain study or career question is said back: never one that may show distress, and none with a contact detail.
-  return q !== undefined && (distressAsk(q) || HARD_LINE_RE.test(q) || maskGuestIdentifiers(q).spans.length > 0 || !(saysStudy(q) || asksAFact(q) || STUDY_WORD_RE.test(q))) ? undefined : lastQuestionLine(q, lang);
+  return q !== undefined && (distressAsk(q) || HARD_LINE_RE.test(q) || maskGuestIdentifiers(q).spans.length > 0 || !(saysStudy(q) || asksAFact(q) || STUDY_WORD_RE.test(q))) ? undefined : lastQuestionLine(q, lang, input.text, input.auth.tenantId);
 }
 function profileMemoryReply(input: StudentTurnInput, replyLang: ReplyLang): string | undefined {
   if (input.mode !== "authenticated") return undefined;

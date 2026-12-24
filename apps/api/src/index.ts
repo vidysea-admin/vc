@@ -51,6 +51,7 @@ import {
   type FailoverExhaustedInfo,
   type LiveProvider,
   type LlmProvider,
+  ProviderAuthorizationRefusedError,
   type OllamaActualUsage,
   type OllamaRequestEstimate,
 } from "@vc/providers";
@@ -960,7 +961,9 @@ export async function startApi(
   // p1-lk6 (D-104): the default student fact extractor, for chat and voice alike. It reads the student's ORIGINAL words through the default text
   // provider (the student chain when VC_TEXT_CHAIN is set, D-105 Q4) and proposes English facts; an injected `extractFacts` option wins. It runs only on a turn whose text
   // is stored, and a failure never fails the turn (chat.ts and voice.ts catch it and log the event name only).
-  const defaultExtractFacts = httpSetup ? createStudentFactExtractor({ provider: httpSetup.studentProvider, skillsDir: httpSetup.skillsDir }) : undefined;
+  // 24 Dec (S-29): with the fast-guard model set, that one reads the detail first (1-3 s; the student chain took over 10 s, so the save question never came in time). It already
+  // reads the same message in the understand step. A failed or slow first try goes to the student chain, as before.
+  const defaultExtractFacts = httpSetup ? createStudentFactExtractor({ provider: understandProvider ? firstQuick(understandProvider, httpSetup.studentProvider) : httpSetup.studentProvider, skillsDir: httpSetup.skillsDir }) : undefined;
   const chatExtractFacts = chatSetup?.chat.extractFacts ?? defaultExtractFacts;
   // P1 LK7 (D-105): the authenticated chat path gets the model language detector (only when the chain is set: it is the "cheap chain" detector; with no
   // chain the offline script test stays, and the base provider is never asked to classify languages) and the LK5 safety screen (ON by default; `false` opts
@@ -1320,6 +1323,32 @@ export function safetyScreenFallbackFromEnv(
   if (apiKey === "") throw new Error("startApi: VC_SAFETY_SCREEN_FALLBACK=gemini needs GEMINI_API_KEY");
   const model = env.VC_SAFETY_SCREEN_FALLBACK_MODEL?.trim() || env.VC_GROUNDING_MODEL?.trim() || GROUNDING_DEFAULT_MODEL;
   return { provider: createProvider({ provider: "gemini", model, apiKey }, deps), timeoutMs: SAFETY_SCREEN_FALLBACK_TIMEOUT_MS };
+}
+
+/** How long the quick model has to read a student's detail before the usual one is asked. */
+export const QUICK_FACTS_TIMEOUT_MS = 4_000;
+/** The quick model is sent what the understand step sends it: links and email addresses are masked, and at most twelve saved details of 120 characters. */
+const quickInput = (v: unknown, max = Infinity): unknown => typeof v === "string" ? v.replace(/https?:\/\/\S+|www\.\S+|\S+@\S+/giu, "[link]").slice(0, max)
+  : Array.isArray(v) ? v.map((x) => quickInput(x, max))
+    : v !== null && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === "knownFacts" && Array.isArray(x) ? quickInput(x.slice(0, 12), 120) : quickInput(x, max)])) : v;
+/** `quick` answers first; when it fails or is slower than `timeoutMs`, `usual` does the same call. A caller's own abort and a refused authorization are final. */
+export function firstQuick(quick: LlmProvider, usual: LlmProvider, timeoutMs = QUICK_FACTS_TIMEOUT_MS): LlmProvider {
+  return {
+    kind: usual.kind, model: usual.model,
+    async generate(request) {
+      const limit = AbortSignal.timeout(timeoutMs);
+      const signal = request.signal ? AbortSignal.any([request.signal, limit]) : limit;
+      try {
+        return await Promise.race([
+          quick.generate({ ...request, input: quickInput(request.input), signal }),
+          new Promise<never>((_, reject) => { const stop = () => reject(new Error("quick model too slow")); if (signal.aborted) stop(); else signal.addEventListener("abort", stop, { once: true }); }),
+        ]);
+      } catch (err) {
+        if (request.signal?.aborted || err instanceof ProviderAuthorizationRefusedError) throw err;
+        return await usual.generate(request);
+      }
+    },
+  };
 }
 
 /** 8 Dec speed unit: the model the screen and judge evals measured (screen p50 840 ms, judge 40/40 at p50 840 ms). */

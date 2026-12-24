@@ -5301,6 +5301,17 @@ test("23 Dec (T-24): a preference for English while two countries are weighed op
   assert.match(shown.response.message ?? "", /^Opening the university search/);
 });
 
+test("24 Dec (S-27): asked about the other site's chat, this chat's last question is not passed off as that one", async () => {
+  const move = { ...decision({ move: "answer", intent: "profile_view" }), about: "recall" as const, details: ["last_question"] };
+  const ask = async (typed: string) => (await sideWorld({ move }).signed(typed, talk([ASKED, OPENING]))).response.message ?? "";
+  const other = await ask("Continue from where we left off on PathLynks. What was I asking about?");
+  const here = await ask("What was I asking about on Vidysea?");
+  // the test world is one of the two sites: exactly one of the two asks names the other one
+  const crossed = [other, here].filter((m) => /^I can't see your (?:PathLynks|Vidysea) chat from here/.test(m));
+  assert.equal(crossed.length, 1, `${other} | ${here}`); assert.doesNotMatch(crossed[0]!, new RegExp(ASKED.slice(0, 15)));
+  assert.equal([other, here].filter((m) => m.startsWith("Your last question here was")).length, 1);
+});
+
 test("23 Dec (S-27): what was I asking about gives the last question back, never one that showed distress", async () => {
   const move = { ...decision({ move: "answer", intent: "profile_view" }), about: "recall" as const, details: ["last_question"] };
   const ask = async (...pairs: [string, string][]) => (await sideWorld({ move }).signed("What was I asking about?", talk(...pairs))).response.message ?? "";

@@ -10,6 +10,7 @@ import { MockProvider } from "@vc/providers";
 import { OUTCOME_TURN_TEXT } from "@vc/schemas";
 import { createStudentFactExtractor, type StudentGraphDeps } from "@vc/engine";
 import { nameInSearch, searchPathWithoutName } from "../src/chat.js";
+import { firstQuick } from "../src/index.js";
 import { DEFAULT_MEMORY_POLICY, NO_MEMORY_POLICY } from "../src/partners.js";
 import { GERMANY_QUESTION, SKILLS_DIR, adult, call, chatWorld, minor, newThread, settle, studentToken, threadsPath, turnsPath } from "./chat-fixtures.js";
 
@@ -1406,6 +1407,23 @@ test("23 Dec: 'correction: it was the robotics club, not the coding club' right 
   }
 });
 
+test("24 Dec (S-29): a correction to the value already saved is told as saved, whatever the decide step called it, and asks nothing else", async () => {
+  const extract = createStudentFactExtractor({ provider: new MockProvider({ responses: { "fact-extraction": ((input: unknown) =>
+    ({ facts: [{ key: "extracurricular", value: "coding club", source: { type: "transcript", quote: "I joined the coding club", turnId: /"turnId":"([^"]+)"/.exec(JSON.stringify(input))?.[1] ?? "t" }, confidence: 0.9, purposeTags: ["counselling"], sensitivity: "low" }] })) as never } }), skillsDir: SKILLS_DIR });
+  for (const about of ["remember", "none"]) {
+    let n = 0;
+    const { w, say, profile } = await rememberWorld([], {}, { extractFacts: extract, graph: { understand: { env: {}, onTurn: () => undefined, provider: new MockProvider({ responses: { "student-turn-decide":
+      (() => decideOut({ about: n++ === 0 ? "remember" : about, move: "answer", intent: "chit_chat" })) as never } }) } } });
+    try {
+      await say("I joined the coding club this week, please save this activity"); await say("yes");
+      const same = await say("Correction: it is the coding club, not the robotics club. Please update that.");
+      assert.equal(same.message, `I already have this saved:\n- ${ACT}: coding club`, about);
+      assert.equal(same.json.ui, undefined); assert.equal(same.json.memoryConfirmation, undefined);
+      assert.deepEqual(await keptLines(profile), ["extracurricular=coding club"]);
+    } finally { w.cleanup(); }
+  }
+});
+
 test("23 Dec: a correction before the yes changes the detail that still waits, and the yes saves the new one only", async () => {
   const { w, say, profile, heardArgs } = await rememberWorld(byWords([[/correction/, [{ key: "extracurricular", value: "robotics club", replaces: "coding club" }]], [/joined/, [{ key: "extracurricular", value: "coding club" }]]]));
   try {
@@ -1994,4 +2012,21 @@ test("draft turn: a stored line with words of distress is not read out again", a
     const r = await say("show my application draft", { draftOp: "open" });
     assert.match(r.message, /- Projects: drone project/); assert.doesNotMatch(r.message, /kill/);
   } finally { w.cleanup(); }
+});
+
+test("firstQuick: the quick model answers; a failure or a slow one goes to the usual model; an abort by the caller is final", async () => {
+  const req = { skillName: "fact-extraction", skillPrompt: "p", outputSchema: { parse: (v: unknown) => v } as never, input: {} };
+  const model = (name: string, run: (signal?: AbortSignal) => Promise<unknown>) => { const m = { kind: "mock" as const, model: name, calls: 0, generate: async (r: { signal?: AbortSignal }) => { m.calls++; return await run(r.signal) as never; } }; return m; };
+  const usual = model("usual", async () => "usual");
+  assert.equal(await firstQuick(model("q", async () => "quick"), usual).generate(req), "quick"); assert.equal(usual.calls, 0);
+  assert.equal(await firstQuick(model("q", async () => { throw new Error("429"); }), usual).generate(req), "usual");
+  let stopped = false;
+  assert.equal(await firstQuick(model("q", (s) => new Promise(() => { s?.addEventListener("abort", () => { stopped = true; }); })), usual, 30).generate(req), "usual"); assert.equal(stopped, true);
+  let sent: unknown;
+  const spy = { kind: "fake", model: "q", generate: async (r: { input: unknown }) => { sent = r.input; return "quick"; } } as never;
+  await firstQuick(spy, usual).generate({ ...req, input: { turns: [{ text: "see https://x.example/a or a@example.com" }], knownFacts: Array.from({ length: 20 }, () => ({ value: "v".repeat(300) })) } });
+  assert.equal((sent as { turns: { text: string }[] }).turns[0]!.text, "see [link] or [link]");
+  assert.deepEqual((sent as { knownFacts: { value: string }[] }).knownFacts.map((f) => f.value.length), Array(12).fill(120));
+  const calls = usual.calls, gone = AbortSignal.abort();
+  await assert.rejects(firstQuick(model("q", async () => { throw new Error("aborted"); }), usual).generate({ ...req, signal: gone })); assert.equal(usual.calls, calls);
 });

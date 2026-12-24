@@ -299,10 +299,10 @@ for (const text of [
     assert.ok(question.startsWith(text + " Official figures to use for the two places:"));
     assert.match(question, /do not say which place is cheaper from them alone/);
   } else {
-    assert.ok(question.startsWith(text + " This is an even-handed comparison of "), question);
-    assert.match(question, /the same four points in the same order: .*fees.*course length.*work.*residency/);
+    assert.ok(question.startsWith(text + " ") && question.includes(" This is an even-handed comparison of "), question);
+    assert.match(question, /one per country, each on its own line.*the same four points in the same order: .*fees.*course length.*work.*residency/);
     assert.match(question, /question back asks for their budget and the intake/);
-    assert.doesNotMatch(question.slice(text.length), /\d/, "the amount guard reads the hint");
+    assert.match(question, /Official figures to use for the two places:/, "both devices print the same official amounts");
   }
   const prompt = web ? grounded[0]!.systemPrompt : plain[0]!.skillPrompt;
   assert.match(prompt, /explicit measure.*cheapest.*direct answer/i);
@@ -316,7 +316,7 @@ for (const text of [
   // No web result was supplied. The graph adds tool links and, for cost questions, curated visa sources.
   const evidence = response.sources.filter((s) => !s.id.startsWith("catalog-"));
   assert.deepEqual(evidence.map((s) => new URL(s.url!).hostname).sort(),
-    text.startsWith("Which") ? ["www.canada.ca", "www.legislation.gov.au"] : []);
+    ["www.canada.ca", "www.legislation.gov.au"]);
   assert.ok(response.message?.startsWith(answer + "\n\n" + ask));
   assert.equal(response.message?.split(ask).length, 2);
 });

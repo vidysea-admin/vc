@@ -173,6 +173,7 @@ import {
   keepAsk,
   lineFor,
   opensWithCorrection,
+  correctsNothing,
   DRAFT_ASK_ORDER,
   DRAFT_DOCUMENT_STATUS,
   DRAFT_LABELS,
@@ -2345,6 +2346,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           if (heard === "late") void work.catch(logProposeFailure).catch(() => undefined);
         }
         if (!rememberAsk && typeof heard !== "string" && heard.rows.some((f) => f.status === "confirmed" && f.pendingChange?.turnId === turnId)) rememberAsk = "also";
+        // 24 Dec (S-29): "it is the coding club, not the robotics club" with the coding club saved: the whole answer is that it is saved, not a model's talk about clubs.
+        if (typeof heard !== "string" && heard.rows.length > 0 && heard.rows.every((f) => f.status === "confirmed" && f.pendingChange === undefined) && correctsNothing(text, [...await waitingDetails().catch(() => []), ...savedDetails])) {
+          rememberAsk = "reply";
+          response = TurnResponseSchema.parse({ ...response, ui: undefined, sources: [] });
+        }
         // The answer's own "I haven't saved anything yet" gives way to the note, which says what is waiting and what is saved.
         const answer = withoutSaveOffer(response.message ?? "");
         const asks = besideLive || asksOfItsOwn(answer) || JSON.stringify(response.ui ?? []).includes('"component":"Chips"');
