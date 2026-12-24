@@ -5584,6 +5584,14 @@ test("T055.8 a stale or unauthorised action cannot navigate even after the chat 
     } finally {w.q.h.destroy();}
   }
 });
+test("24 Dec: other ways to ask for Subject Selection open the same tab; a refusal or a question does not",async()=>{
+  for (const [text,n] of [["help me with subject selection",1],["I want to do subject selection",1],["mujhe apne subjects choose karne hain",1],["मुझे अपने विषय चुनने हैं",1],["mujhe streams choose karne hain",1],["मुझे अपने सब्जेक्ट सेलेक्ट करने हैं",1],
+    ["subject selection karwa do",1],["I need to pick my subjects",1],["I don't want to do subject selection",0],["what is subject selection?",0],["mujhe subjects choose nahi karne hain",0]]) {
+    const w=subjectWorld(true);
+    await w.q.h.ready;w.q.h.open();
+    try { await sendText(w.q,text); assert.equal(w.clicked,n,text); } finally {w.q.h.destroy();}
+  }
+});
 test("T055.8 a typed command inside Career Selection uses the subject tab without a page reload",async()=>{
   const w=subjectWorld(true);
   await w.q.h.ready;w.q.h.open();

@@ -4,6 +4,7 @@
     "VC_GROUNDING": "gemini",
     "VC_GROUNDING_MAX_PER_SESSION": 50,
     "VC_GROUNDING_MAX_PER_DAY": 500,
+    "VC_TEXT_CHAIN": "ollama:deepseek-v4.1-flash:1214,ollama:deepseek-v4.1-flash:1017,ollama:glm-5.3-flash,gemini:gemini-3.5-flash-lite",
     "VC_TEXT_CHAIN_HOP_TIMEOUT_MS": 12000,
     "VC_TEXT_CHAIN_DEADLINE_MS": 22000,
     "VC_CONCERN_TIMEOUT_MS": 15000,

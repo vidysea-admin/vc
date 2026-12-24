@@ -151,6 +151,8 @@ export const ProviderConfigSchema = z.discriminatedUnion("provider", [
       inputUsdPerMTok: z.number().positive(),
       outputUsdPerMTok: z.number().positive(),
     })).min(1),
+    /** 24 Dec (Umesh: DeepSeek, then GLM, then Gemini): the last hop, on another vendor, from a closing `gemini:<model-id>` entry. */
+    geminiBackup: z.object({ model: z.string().min(1), apiKey: z.string().min(1) }).optional(),
     maxOutputTokens: z.number().int().positive().optional(),
     /** Per-hop total timeout (VC_TEXT_CHAIN_HOP_TIMEOUT_MS; default TEXT_CHAIN_DEFAULT_HOP_TIMEOUT_MS). */
     hopTimeoutMs: z.number().int().positive().optional(),
@@ -388,12 +390,23 @@ function positiveIntEnv(env: ProviderEnv, key: string): number | undefined {
   return n;
 }
 
+/** The backup vendor: the closing `gemini:<model-id>` entry of `VC_TEXT_CHAIN`, or undefined. It needs GEMINI_API_KEY; messages name keys, never values. */
+export function loadGeminiBackup(env: ProviderEnv): { model: string; apiKey: string } | undefined {
+  const last = (env.VC_TEXT_CHAIN ?? "").split(",").map((e) => e.trim()).filter((e) => e.length > 0).at(-1);
+  if (last === undefined || !/^gemini:/.test(last)) return undefined;
+  const model = last.slice("gemini:".length).trim();
+  if (!ROLE_MODEL_ID.test(model)) throw new Error('loadGeminiBackup: the gemini entry of VC_TEXT_CHAIN must be "gemini:<model-id>"');
+  const apiKey = env.GEMINI_API_KEY?.trim();
+  if (!apiKey) throw new Error("loadGeminiBackup: GEMINI_API_KEY is required when VC_TEXT_CHAIN ends with a gemini entry");
+  return { model, apiKey };
+}
+
 /**
  * P1 LK1 (D-105): reads the Ollama text chain from `VC_TEXT_CHAIN` (comma-separated `ollama:<model-id>`
  * entries, in failover order). Returns `undefined` when it is unset or blank, so a caller opts in with
  * `loadTextChainConfig(env) ?? loadProviderConfig(env)`. Every hop is priced here (table or
  * OLLAMA_PRICE_USD_PER_MTOK; an unknown price is refused, never zero), so a bad chain fails at startup.
- * `gemini:` entries are RESERVED (the Gemini Lite text adapter is LK3, held) and refused, not ignored.
+ * One closing `gemini:<model-id>` entry is the backup on another vendor (24 Dec, Umesh); anywhere else it is refused.
  *
  * Deliberately NOT reachable through `loadProviderConfig` / `VC_LLM_PROVIDER`: that config is also the base
  * the concern classifier and the scribe derive their provider from, and D-105 Q4 keeps a call on its current
@@ -406,10 +419,11 @@ export function loadTextChainConfig(env: ProviderEnv): Extract<ProviderConfig, {
   const spec = raw.trim().toLowerCase() === "default" ? TEXT_CHAIN_DEFAULT_SPEC : raw;
   const entries = spec.split(",").map((e) => e.trim()).filter((e) => e.length > 0);
   if (entries.length === 0) throw new Error("loadTextChainConfig: VC_TEXT_CHAIN was set but contained no entries");
+  const geminiBackup = loadGeminiBackup(env);
+  if (geminiBackup) entries.pop();
+  if (entries.length === 0) throw new Error("loadTextChainConfig: VC_TEXT_CHAIN needs at least one ollama:<model-id> before the gemini entry");
   const models = entries.map((entry) => {
-    if (/^gemini:/i.test(entry)) {
-      throw new Error("loadTextChainConfig: VC_TEXT_CHAIN gemini entries are reserved (the Gemini text adapter is not built yet, LK3); use ollama:<model-id>");
-    }
+    if (/^gemini:/i.test(entry)) throw new Error("loadTextChainConfig: VC_TEXT_CHAIN may hold one gemini entry, and only as the last one");
     const m = /^ollama:(.+)$/.exec(entry);
     const id = m?.[1]?.trim();
     if (!id) throw new Error('loadTextChainConfig: every VC_TEXT_CHAIN entry must be "ollama:<model-id>"');
@@ -425,6 +439,7 @@ export function loadTextChainConfig(env: ProviderEnv): Extract<ProviderConfig, {
     apiKey,
     ...(env.OLLAMA_BASE_URL ? { baseUrl: env.OLLAMA_BASE_URL } : {}),
     chain,
+    ...(geminiBackup ? { geminiBackup } : {}),
     ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
     hopTimeoutMs: positiveIntEnv(env, "VC_TEXT_CHAIN_HOP_TIMEOUT_MS") ?? TEXT_CHAIN_DEFAULT_HOP_TIMEOUT_MS,
     deadlineMs: positiveIntEnv(env, "VC_TEXT_CHAIN_DEADLINE_MS") ?? TEXT_CHAIN_DEFAULT_DEADLINE_MS,
@@ -603,7 +618,16 @@ export interface GeminiProviderOptions {
   onUsage?: (usage: OllamaActualUsage) => void;
   /** S13 fix-b: optional USD per million tokens; with it a reported usage carries `usd`, without it only tokens (a price is never invented). */
   price?: OllamaPrice;
+  /** 24 Dec: same shape and rule as the Ollama provider's: called after authorization and BEFORE the request is sent; a throw (a spent budget) sends nothing. Needs a price. */
+  beforeRequest?: (estimate: OllamaRequestEstimate) => void;
 }
+
+/** 24 Dec: Google's list price (USD per million tokens, read 24 Dec 2026) of the models that may stand as the backup hop when GEMINI_PRICE_USD_PER_MTOK is unset.
+ *  Since 1 Dec 2026 Google answers `gemini-2.5-flash` with `gemini-3.5-flash-lite`, at the same rate. */
+const GEMINI_LIST_PRICE: Readonly<Record<string, OllamaPrice>> = {
+  "gemini-2.5-flash": { inputUsdPerMTok: 0.3, outputUsdPerMTok: 2.5 },
+  "gemini-3.5-flash-lite": { inputUsdPerMTok: 0.3, outputUsdPerMTok: 2.5 },
+};
 
 /** S13 fix-b: the env name of the optional Gemini price, "<input>,<output>" USD per million tokens. */
 export const GEMINI_PRICE_ENV = "GEMINI_PRICE_USD_PER_MTOK";
@@ -623,6 +647,12 @@ export function loadGeminiPrice(env: ProviderEnv): OllamaPrice | undefined {
   return { inputUsdPerMTok: i!, outputUsdPerMTok: o! };
 }
 
+/** The upper bound of one Gemini request (one token per UTF-8 byte in, the output limit out). Without a price the cost is 0: tokens only. */
+function geminiEstimate(model: string, estimatedInputTokens: number, maxOutputTokens: number, price: OllamaPrice | undefined): OllamaRequestEstimate {
+  const estimatedCostUsd = price ? (estimatedInputTokens * price.inputUsdPerMTok + maxOutputTokens * price.outputUsdPerMTok) / 1e6 : 0;
+  return { model, estimatedInputTokens, maxOutputTokens, estimatedCostUsd };
+}
+
 /**
  * S13 fix-b: turns a generateContent body's `usageMetadata` into the Ollama-shaped usage report and calls the hook. Output tokens are the candidate tokens
  * plus any thinking tokens (both are billed as output). "reported" only when the prompt and candidate counts are non-negative safe integers; anything else is
@@ -630,16 +660,11 @@ export function loadGeminiPrice(env: ProviderEnv): OllamaPrice | undefined {
  */
 function reportGeminiUsage(
   hook: ((usage: OllamaActualUsage) => void) | undefined,
-  info: { model: string; estimatedInputTokens: number; maxOutputTokens: number; price: OllamaPrice | undefined },
+  info: { model: string; estimate: OllamaRequestEstimate; price: OllamaPrice | undefined },
   body: unknown,
 ): void {
   if (!hook) return;
-  const estimate: OllamaRequestEstimate = {
-    model: info.model,
-    estimatedInputTokens: info.estimatedInputTokens,
-    maxOutputTokens: info.maxOutputTokens,
-    estimatedCostUsd: info.price ? (info.estimatedInputTokens * info.price.inputUsdPerMTok + info.maxOutputTokens * info.price.outputUsdPerMTok) / 1e6 : 0,
-  };
+  const estimate = info.estimate; // the same object the reservation was made with: the guard settles by it
   const meta = (body as { usageMetadata?: { promptTokenCount?: unknown; candidatesTokenCount?: unknown; thoughtsTokenCount?: unknown } } | null)?.usageMetadata;
   const valid = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
   let usage: OllamaActualUsage = { model: info.model, estimate, actual: "unreported" };
@@ -670,12 +695,15 @@ export class GeminiProvider implements LlmProvider {
   private readonly fetchImpl: typeof fetch;
   private readonly onUsage: ((usage: OllamaActualUsage) => void) | undefined;
   private readonly price: OllamaPrice | undefined;
+  private readonly beforeRequest: ((estimate: OllamaRequestEstimate) => void) | undefined;
   // A private class field (#), so the key never shows up in JSON.stringify, String() or
   // util.inspect output (B11: no key value in logs or traces).
   readonly #apiKey: string;
 
   constructor(options: GeminiProviderOptions) {
+    if (options.beforeRequest && !options.price) throw new Error("GeminiProvider: a spend hook needs a price (an unknown price is never assumed zero)");
     this.model = options.model;
+    this.beforeRequest = options.beforeRequest;
     this.onUsage = options.onUsage;
     this.price = options.price;
     this.#apiKey = options.apiKey;
@@ -705,8 +733,13 @@ export class GeminiProvider implements LlmProvider {
     let phase: "pre" | "sent" = "pre";
     let body: unknown;
     const userContent = JSON.stringify(request.input);
+    const estimate: OllamaRequestEstimate = {
+      ...geminiEstimate(this.model, Buffer.byteLength(request.skillPrompt, "utf8") + Buffer.byteLength(userContent, "utf8"), GEMINI_TEXT_MAX_OUTPUT_TOKENS, this.price),
+      ...(this.beforeRequest ? { skillName: request.skillName } : {}),
+    };
     try {
       await authorizeExecution({ ...request, signal: controller.signal });
+      this.beforeRequest?.(estimate); // charge BEFORE the spend can happen
       phase = "sent";
       const res = await this.fetchImpl(`${this.baseUrl}/models/${encodeURIComponent(this.model)}:generateContent`, {
         method: "POST",
@@ -737,14 +770,14 @@ export class GeminiProvider implements LlmProvider {
         if (externalSignal?.aborted) throw new GeminiAbortedError(this.model);
         throw new GeminiTimeoutError(this.model, this.timeoutMs);
       }
-      if (phase === "pre") throw err; // authorization refusal: surface it unchanged
+      if (phase === "pre") throw err; // an authorization refusal or a budget stop: surface it unchanged
       throw new GeminiNetworkError(this.model, err instanceof Error ? err.message : String(err));
     } finally {
       clearTimeout(timer);
       externalSignal?.removeEventListener("abort", onExternalAbort);
     }
     // S13 fix-b: the tokens were spent whether or not the reply turns out usable, so they are reported first (same order as the Ollama hook).
-    reportGeminiUsage(this.onUsage, { model: this.model, estimatedInputTokens: Buffer.byteLength(request.skillPrompt, "utf8") + Buffer.byteLength(userContent, "utf8"), maxOutputTokens: GEMINI_TEXT_MAX_OUTPUT_TOKENS, price: this.price }, body);
+    reportGeminiUsage(this.onUsage, { model: this.model, estimate, price: this.price }, body);
     const candidate = (body as { candidates?: Array<{ finishReason?: unknown; content?: { parts?: Array<{ text?: unknown }> } }> } | null)?.candidates?.[0];
     // A reply cut off by the token limit (or blocked) is never parsed as if it were whole.
     if (candidate?.finishReason !== undefined && candidate.finishReason !== "STOP") {
@@ -1265,7 +1298,7 @@ export class GeminiGroundedAnswerer implements GroundedAnswerer {
       request.signal?.removeEventListener("abort", onExternalAbort);
     }
     // S13 fix-b: a grounded call is billed per prompt and per token whether or not its text is usable, so the usage is reported before any check.
-    reportGeminiUsage(this.#onUsage, { model: this.model, estimatedInputTokens: Buffer.byteLength(request.systemPrompt, "utf8") + Buffer.byteLength(request.question, "utf8"), maxOutputTokens: GROUNDING_MAX_OUTPUT_TOKENS, price: this.#price }, body);
+    reportGeminiUsage(this.#onUsage, { model: this.model, estimate: geminiEstimate(this.model, Buffer.byteLength(request.systemPrompt, "utf8") + Buffer.byteLength(request.question, "utf8"), GROUNDING_MAX_OUTPUT_TOKENS, this.#price), price: this.#price }, body);
     const candidate = (body as { candidates?: Array<{ finishReason?: unknown; content?: { parts?: Array<{ text?: unknown }> }; groundingMetadata?: { groundingChunks?: unknown } }> } | null)?.candidates?.[0];
     // A reply cut off by the token limit is never shown (it would end mid-sentence): the caller falls back to the model-only path.
     if (candidate?.finishReason !== undefined && candidate.finishReason !== "STOP") throw new GroundingFailedError(this.model, `the answer did not finish normally (${typeof candidate.finishReason === "string" ? candidate.finishReason.slice(0, 40) : "unknown"})`);
@@ -1513,6 +1546,18 @@ export function isRetryableProviderError(err: unknown): boolean {
   return false;
 }
 
+/**
+ * 24 Dec: the vendor itself will not serve this account (a wrong key, an unpaid bill, no access). Asking its other models is pointless, but another
+ * vendor can still answer. Deliberately NOT part of `isRetryableProviderError`: with no other vendor in the chain the error surfaces as before.
+ */
+export function isAccountRefusal(err: unknown): boolean {
+  return (err instanceof OllamaHttpError || err instanceof LiteLlmHttpError) && [401, 402, 403].includes(err.status);
+}
+/** How long a vendor that refused the account is left alone before it is asked again (so a paid bill is noticed within a minute). */
+export const ACCOUNT_REFUSAL_PAUSE_MS = 60_000;
+/** Kept back from a slow vendor so the last one (Gemini, typically under a second) still has time to answer. */
+const LAST_VENDOR_SLICE_MS = 5_000;
+
 /** Total retry budget across the whole chain when the config/caller does not set one (D-020: "about 10"). */
 export const FAILOVER_DEFAULT_MAX_ATTEMPTS = 10;
 /** Doubles per attempt, capped at FAILOVER_DEFAULT_MAX_DELAY_MS. */
@@ -1674,11 +1719,15 @@ export class FailoverProvider implements LlmProvider {
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly random: () => number;
   private readonly onExhausted: (info: FailoverExhaustedInfo) => void;
+  private readonly singlePass: boolean;
+  /** Vendor kind -> until when it is skipped, because it refused the account. */
+  private readonly pausedUntil = new Map<ProviderKind, number>();
 
   constructor(options: FailoverProviderOptions) {
     if (options.chain.length === 0) throw new Error("FailoverProvider: chain must have at least one provider");
     this.chain = options.chain;
     this.kind = options.chain[0]!.kind;
+    this.singlePass = options.singlePass === true;
     this.model = options.chain.map((p) => p.model).join(" -> ");
     this.maxAttempts = options.singlePass
       ? Math.min(options.maxAttempts ?? options.chain.length, options.chain.length)
@@ -1725,6 +1774,11 @@ export class FailoverProvider implements LlmProvider {
     }
   }
 
+  /** True when a later member of a single-pass chain runs on another vendor than the member at `index`. */
+  private otherVendorAfter(index: number): boolean {
+    return this.singlePass && this.chain.slice(index + 1).some((p) => p.kind !== this.chain[index]!.kind);
+  }
+
   toString(): string {
     return `FailoverProvider(chain=${this.chain.map((p) => p.model).join(",")})`;
   }
@@ -1756,26 +1810,58 @@ export class FailoverProvider implements LlmProvider {
     const deadlineAt = Date.now() + this.deadlineMs;
     let lastError: unknown;
     let attempt = 0;
+    /** Vendors that timed out in this call: a second full hop would eat the deadline, so another vendor, if one is left, is asked next. */
+    const timedOut = new Set<ProviderKind>();
     while (attempt < this.maxAttempts) {
+      const index = attempt % this.chain.length;
+      const kind = this.chain[index]!.kind;
+      if (this.otherVendorAfter(index) && ((this.pausedUntil.get(kind) ?? 0) > Date.now() || timedOut.has(kind))) {
+        attempt += 1;
+        continue;
+      }
+      // A slow vendor never eats the whole deadline: while another vendor is left, a slice is kept so that one can still answer.
+      const kept = this.otherVendorAfter(index) ? Math.min(LAST_VENDOR_SLICE_MS, this.deadlineMs / 4) : 0;
+      if (kept > 0 && deadlineAt - Date.now() <= kept) {
+        attempt += 1;
+        continue;
+      }
       const remaining = deadlineAt - Date.now();
       if (remaining <= 0) {
         lastError = new FailoverDeadlineExceededError(this.deadlineMs);
         break;
       }
-      const provider = this.chain[attempt % this.chain.length]!;
+      const provider = this.chain[index]!;
       attempt += 1;
       try {
         // T-037 (ISS-066): the signal is bound fresh per attempt, inside raceDeadline, so a
         // deadline-timeout on THIS attempt can never reach back and abort a different (earlier,
         // already-settled, or later) attempt's own request.
-        return await this.raceDeadline((signal) => provider.generate<T>({ ...request, signal }), remaining, request.signal);
+        return await this.raceDeadline((signal) => provider.generate<T>({ ...request, signal }), remaining - kept, request.signal);
       } catch (err) {
         if (err instanceof FailoverDeadlineExceededError) {
           lastError = err;
+          if (kept > 0 && !request.signal?.aborted) {
+            timedOut.add(kind);
+            continue;
+          }
           break;
+        }
+        if (isAccountRefusal(err) && this.otherVendorAfter(index)) {
+          this.pausedUntil.set(kind, Date.now() + ACCOUNT_REFUSAL_PAUSE_MS);
+          console.error(JSON.stringify({ level: "error", event: "alert_ai_vendor_refused_account", vendor: kind, status: (err as OllamaHttpError | LiteLlmHttpError).status, ts: new Date().toISOString() }));
+          lastError = err;
+          continue;
+        }
+        // 24 Dec: a model the vendor no longer has (a retired tag), and an inner chain that has tried all its models, are not the end while another vendor is left.
+        const gone = (err instanceof OllamaHttpError || err instanceof LiteLlmHttpError) && err.status === 404;
+        if ((gone || err instanceof AiUnavailableError) && this.otherVendorAfter(index)) {
+          if (gone) console.error(JSON.stringify({ level: "error", event: "alert_ai_model_not_found", vendor: kind, model: provider.model, ts: new Date().toISOString() }));
+          lastError = err;
+          continue;
         }
         if (!isRetryableProviderError(err)) throw err;
         lastError = err;
+        if (err instanceof OllamaTimeoutError || err instanceof LiteLlmTimeoutError) timedOut.add(kind);
         if (attempt >= this.maxAttempts) break;
         const remainingForBackoff = deadlineAt - Date.now();
         if (remainingForBackoff <= 0) {
@@ -2356,8 +2442,7 @@ export function createProvider(config: ProviderConfig, deps: CreateProviderDeps 
       // P1 LK1 (D-105): a single-pass chain over the configured hops with a product deadline. No backoff
       // between hops: the next hop is a different model, so waiting only adds student-visible latency.
       const hopTimeoutMs = parsed.hopTimeoutMs ?? TEXT_CHAIN_DEFAULT_HOP_TIMEOUT_MS;
-      return new FailoverProvider({
-        chain: parsed.chain.map(
+      const hops: LlmProvider[] = parsed.chain.map(
           (hop) =>
             new OllamaProvider({
               model: hop.model,
@@ -2370,7 +2455,10 @@ export function createProvider(config: ProviderConfig, deps: CreateProviderDeps 
               ...(deps.onUsage ? { afterResponse: deps.onUsage } : {}),
               ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
             }),
-        ),
+      );
+      if (parsed.geminiBackup) hops.push(geminiBackupHop(parsed.geminiBackup, deps));
+      return new FailoverProvider({
+        chain: hops,
         singlePass: true,
         deadlineMs: parsed.deadlineMs ?? TEXT_CHAIN_DEFAULT_DEADLINE_MS,
         baseDelayMs: 0,
@@ -2379,6 +2467,29 @@ export function createProvider(config: ProviderConfig, deps: CreateProviderDeps 
       });
     }
   }
+}
+
+/** The backup hop spends money like the hops before it, so with a spend hook it reserves its cost first. A model with no known price then stops startup. */
+function geminiBackupHop(backup: { model: string; apiKey: string }, deps: CreateProviderDeps): GeminiProvider {
+  const price = deps.geminiPrice ?? (Object.hasOwn(GEMINI_LIST_PRICE, backup.model) ? GEMINI_LIST_PRICE[backup.model] : undefined);
+  if (deps.beforeRequest && !price) throw new Error(`the gemini entry of VC_TEXT_CHAIN has no known price; set ${GEMINI_PRICE_ENV}`);
+  return new GeminiProvider({
+    ...backup,
+    ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
+    ...(deps.beforeRequest ? { beforeRequest: deps.beforeRequest } : {}),
+    ...(deps.onUsage ? { onUsage: deps.onUsage } : {}),
+    ...(price ? { price } : {}),
+  });
+}
+
+/**
+ * 24 Dec: the scribe's and fact reader's single-model gateway gets the same backup vendor as the chat (the closing gemini entry of VC_TEXT_CHAIN).
+ * Without that entry, or on any other provider, `base` itself is returned: nothing changes.
+ */
+export function withGeminiBackup(env: ProviderEnv, base: LlmProvider, deps: CreateProviderDeps = {}): LlmProvider {
+  const backup = env.VC_LLM_PROVIDER === "litellm" ? loadGeminiBackup(env) : undefined;
+  if (!backup) return base;
+  return new FailoverProvider({ chain: [base, geminiBackupHop(backup, deps)], singlePass: true, baseDelayMs: 0, maxDelayMs: 0 });
 }
 
 export function providersStatus(): string {

@@ -11,6 +11,7 @@ import { OUTCOME_TURN_TEXT } from "@vc/schemas";
 import { createStudentFactExtractor, type StudentGraphDeps } from "@vc/engine";
 import { nameInSearch, searchPathWithoutName } from "../src/chat.js";
 import { firstQuick } from "../src/index.js";
+import { applySettingsFile, readSettingsFile } from "../src/main.js";
 import { DEFAULT_MEMORY_POLICY, NO_MEMORY_POLICY } from "../src/partners.js";
 import { GERMANY_QUESTION, SKILLS_DIR, adult, call, chatWorld, minor, newThread, settle, studentToken, threadsPath, turnsPath } from "./chat-fixtures.js";
 
@@ -2029,4 +2030,17 @@ test("firstQuick: the quick model answers; a failure or a slow one goes to the u
   assert.deepEqual((sent as { knownFacts: { value: string }[] }).knownFacts.map((f) => f.value.length), Array(12).fill(120));
   const calls = usual.calls, gone = AbortSignal.abort();
   await assert.rejects(firstQuick(model("q", async () => { throw new Error("aborted"); }), usual).generate({ ...req, signal: gone })); assert.equal(usual.calls, calls);
+});
+
+// 24 Dec (Umesh): the model order lives in the committed settings file, so it ships with the image and is reviewed like code.
+test("AI order: config/vc-settings.json names DeepSeek newest, DeepSeek before it, GLM, then Gemini, and overrides the environment", () => {
+  const env: Record<string, string | undefined> = { VC_TEXT_CHAIN: "ollama:glm-5.3-flash" };
+  applySettingsFile(env, readSettingsFile());
+  assert.equal(env.VC_TEXT_CHAIN, "ollama:deepseek-v4.1-flash:1214,ollama:deepseek-v4.1-flash:1017,ollama:glm-5.3-flash,gemini:gemini-3.5-flash-lite");
+});
+
+test("AI order: the settings file refuses anything but model names in that shape", () => {
+  for (const bad of ["", "default", "gemini:gemini-3.5-flash-lite", "gemini:a,ollama:b", "ollama:a,gemini:b,gemini:c", "ollama:a ", "ollama:a\nollama:b", "ollama:a,https://x.test", 5, null]) {
+    assert.throws(() => applySettingsFile({}, JSON.stringify({ version: 1, settings: { VC_TEXT_CHAIN: bad } })), /VC_TEXT_CHAIN/, JSON.stringify(bad));
+  }
 });

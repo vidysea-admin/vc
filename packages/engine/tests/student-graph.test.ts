@@ -5408,6 +5408,13 @@ test("S-HI (23 Dec): which stream or which subjects to take at school is talked 
       assert.equal(out.arrivalSearch, undefined, text);
       assert.doesNotMatch(JSON.stringify(out.response), /Class 10 or below|कक्षा 10 या|Class 10 ya|open the search|सर्च खोलिए|search kholiye|Switch to Vidysea/, `${site} ${move}: ${text}`);
     }
+  // 24 Dec: the decide call names that page ("open_page", subject_selection): it opens there and is never made a search on the other site; a guest gets its place.
+  for (const text of ["I need to pick subjects, what do you suggest?", "subjects ka kuch karna hai mujhe"]) {
+    const w = sideWorld({ site: "pathlynks-preprod", move: decision({ move: "open_page", page: "subject_selection", searchText: "subject selection" }) });
+    const out = await w.signed(text, tenth), guest = await w.guest(text);
+    assert.match(JSON.stringify(out.response.hostAction), /\/subject-selection"/, text);
+    for (const o of [out, guest]) { assert.match(o.response.message ?? "", /Subject Selection/, text); assert.doesNotMatch(JSON.stringify(o), /Switch to Vidysea/, text); assert.equal(o.arrivalSearch, undefined, text); }
+  }
   // A course, a college or a country beside the word still opens the search.
   for (const text of ["which colleges take commerce stream students for BBA?", "show universities for these subjects in Canada", "Which subjects do I need for law? Show me law options"])
     assert.ok((await sideWorld({ move: decision({ move: "open_page", searchText: "bba in Canada", countries: ["Canada"] }) }).signed(text)).response.hostAction, text);

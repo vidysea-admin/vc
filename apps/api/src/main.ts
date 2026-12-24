@@ -63,6 +63,7 @@ export const SETTINGS_FILE_KEYS = [
   "VC_GROUNDING",
   "VC_GROUNDING_MAX_PER_SESSION",
   "VC_GROUNDING_MAX_PER_DAY",
+  "VC_TEXT_CHAIN",
   "VC_TEXT_CHAIN_HOP_TIMEOUT_MS",
   "VC_TEXT_CHAIN_DEADLINE_MS",
   "VC_LLM_ATTEMPT_TIMEOUT_MS",
@@ -83,11 +84,14 @@ export function readSettingsFile(path: string = SETTINGS_FILE_PATH): string | un
   }
 }
 
-/** Every listed setting except the word settings below is a positive whole number: digits only (no sign, exponent, hex, space, newline or `=`), checked before anything is written. */
+/** Every listed setting except the word settings and the model order below is a positive whole number: digits only (no sign, exponent, hex, space, newline or `=`), checked before anything is written. */
 const SETTINGS_VALUE = /^[1-9][0-9]{0,8}$/;
 
 /** D-238: the one word-valued setting. Grounding is on only for exactly "gemini"; "off" turns it off. Anything else refuses startup. */
 const WORD_SETTINGS: Readonly<Record<string, readonly string[]>> = { VC_GROUNDING: ["gemini", "off"] };
+
+/** 24 Dec (Umesh): the order of the chat's models. Model names only: `ollama:<id>` entries, then at most one closing `gemini:<id>`. */
+const CHAIN_VALUE = /^ollama:[A-Za-z0-9][A-Za-z0-9._:-]{0,63}(?:,ollama:[A-Za-z0-9][A-Za-z0-9._:-]{0,63}){0,4}(?:,gemini:[A-Za-z0-9][A-Za-z0-9._-]{0,63})?$/;
 
 /**
  * Validates the whole file first, then writes the listed values into `env` (the process environment in production), so every
@@ -114,6 +118,11 @@ export function applySettingsFile(env: Env, raw: string | undefined): { applied:
   for (const key of Object.keys(settings)) {
     if (!allowed.has(key)) throw new LauncherConfigError(`config/vc-settings.json: ${key} is not a setting this file may hold (allowed: ${SETTINGS_FILE_KEYS.join(", ")})`);
     const v = (settings as Record<string, unknown>)[key];
+    if (key === "VC_TEXT_CHAIN") {
+      if (typeof v !== "string" || !CHAIN_VALUE.test(v)) throw new LauncherConfigError('config/vc-settings.json: VC_TEXT_CHAIN must list "ollama:<model>" names, then at most one closing "gemini:<model>"');
+      values.push([key, v]);
+      continue;
+    }
     const words = Object.hasOwn(WORD_SETTINGS, key) ? WORD_SETTINGS[key] : undefined;
     if (words) {
       if (typeof v !== "string" || !words.includes(v)) throw new LauncherConfigError(`config/vc-settings.json: ${key} must be ${words.map((w) => `"${w}"`).join(" or ")}`);

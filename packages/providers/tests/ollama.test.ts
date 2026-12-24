@@ -11,6 +11,8 @@ import {
   AiUnavailableError,
   GeminiProvider,
   isRetryableProviderError,
+  withGeminiBackup,
+  LiteLlmHttpError,
   loadTextChainConfig,
   TEXT_CHAIN_DEFAULT_DEADLINE_MS,
   TEXT_CHAIN_DEFAULT_SPEC,
@@ -907,4 +909,156 @@ test("llm-ollama-primary review: two fenced blocks in one reply fail as OllamaMa
 test("llm-ollama-primary review: an unterminated fence with valid inner JSON, and a byte-order mark before clean JSON, are accepted (the helper trims first)", async () => {
   assert.deepEqual(await provider(mockFetch(() => okChat('```json\n{"answer": "open fence"}')).fetchImpl).generate(req()), { answer: "open fence" });
   assert.deepEqual(await provider(mockFetch(() => okChat('\uFEFF{"answer": "bom"}')).fetchImpl).generate(req()), { answer: "bom" });
+});
+
+// ---------------------------------------------------------------------------
+// 24 Dec (Umesh): DeepSeek newest, DeepSeek before it, GLM, then Gemini on its own account. Ollama refused every call that day (HTTP 403, unpaid bill)
+// and the chat said sorry, because an account refusal went nowhere. MOCKED fetch only.
+// ---------------------------------------------------------------------------
+const NEWEST = "deepseek-v4.1-flash:1214";
+const BEFORE = "deepseek-v4.1-flash:1017";
+const GEM = "gemini-3.5-flash-lite";
+const GEM_KEY = "gemini-synthetic-key";
+const ORDER_ENV = { VC_TEXT_CHAIN: `ollama:${NEWEST},ollama:${BEFORE},ollama:${GLM},gemini:${GEM}`, OLLAMA_API_KEY: SECRET, GEMINI_API_KEY: GEM_KEY };
+const okGemini = (text: unknown) => new Response(JSON.stringify({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(text) }] } }] }), { status: 200 });
+/** Every Ollama model answers with `ollama`, Gemini with `gemini`; `order` holds the model of each request. */
+function orderRig(ollama: ModelResponder, gemini: ModelResponder = () => okGemini({ answer: "from-gemini" }), env: Record<string, string> = {}) {
+  const order: string[] = [];
+  const { fetchImpl } = mockFetch((cap) => {
+    const g = /models\/([^:/]+):generateContent/.exec(cap.url)?.[1];
+    order.push(g ?? (JSON.parse(String(cap.init.body)).model as string));
+    return g ? gemini(cap) : ollama(cap);
+  });
+  return { order, fetchImpl, provider: createProvider(loadTextChainConfig({ ...ORDER_ENV, ...env })!, { fetchImpl } as never) };
+}
+
+test("AI order: the healthy case asks only the newest DeepSeek", async () => {
+  const { provider: chain, order } = orderRig(answer("from-deepseek"));
+  assert.deepEqual(await chain.generate(req()), { answer: "from-deepseek" });
+  assert.deepEqual(order, [NEWEST]);
+});
+
+test("AI order: a server fault walks the whole order, Gemini last", async () => {
+  const { provider: chain, order } = orderRig(() => new Response("boom", { status: 503 }));
+  assert.deepEqual(await chain.generate(req()), { answer: "from-gemini" });
+  assert.deepEqual(order, [NEWEST, BEFORE, GLM, GEM]);
+});
+
+for (const status of [401, 402, 403]) {
+  test(`AI order: Ollama refusing the account (HTTP ${status}) goes straight to Gemini, and the next call does not ask Ollama again`, async () => {
+    const { provider: chain, order } = orderRig(() => new Response("past due", { status }));
+    assert.deepEqual(await chain.generate(req()), { answer: "from-gemini" });
+    assert.deepEqual(order, [NEWEST, GEM]);
+    assert.deepEqual(await chain.generate(req()), { answer: "from-gemini" });
+    assert.deepEqual(order, [NEWEST, GEM, GEM]);
+  });
+}
+
+test("AI order: Ollama is asked again a minute after it refused the account", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  let paid = false;
+  const { provider: chain, order } = orderRig((cap) => (paid ? okChat({ answer: "from-deepseek" }) : new Response("past due", { status: 403 })));
+  await chain.generate(req());
+  paid = true;
+  t.mock.timers.tick(59_000);
+  assert.deepEqual(await chain.generate(req()), { answer: "from-gemini" });
+  t.mock.timers.tick(2_000);
+  assert.deepEqual(await chain.generate(req()), { answer: "from-deepseek" });
+  assert.deepEqual(order, [NEWEST, GEM, GEM, NEWEST]);
+});
+
+test("AI order: one Ollama timeout goes to Gemini, not to a second full wait", async () => {
+  const { provider: chain, order } = orderRig(hang, undefined, { VC_TEXT_CHAIN_HOP_TIMEOUT_MS: "30" });
+  assert.deepEqual(await chain.generate(req()), { answer: "from-gemini" });
+  assert.deepEqual(order, [NEWEST, GEM]);
+});
+
+test("AI order: two slow failing Ollama models still leave Gemini time to answer inside the deadline", async () => {
+  const slow503 = () => new Promise<Response>((done) => setTimeout(() => done(new Response("busy", { status: 503 })), 250));
+  const { provider: chain, order } = orderRig(slow503 as never, undefined, { VC_TEXT_CHAIN_HOP_TIMEOUT_MS: "350", VC_TEXT_CHAIN_DEADLINE_MS: "600" });
+  const t0 = Date.now();
+  assert.deepEqual(await chain.generate(req()), { answer: "from-gemini" });
+  assert.ok(Date.now() - t0 < 600, "answered inside the deadline");
+  assert.deepEqual([order[0], order.at(-1)], [NEWEST, GEM]);
+});
+
+test("AI order: a model Ollama no longer has (404) hands over to the next one, down to Gemini; with no other vendor it surfaces as before", async () => {
+  const { provider: chain, order } = orderRig((cap) => (JSON.parse(String(cap.init.body)).model === NEWEST ? new Response("no such model", { status: 404 }) : okChat({ answer: "from-before" })));
+  assert.deepEqual(await chain.generate(req()), { answer: "from-before" });
+  const none = orderRig(() => new Response("no such model", { status: 404 }));
+  assert.deepEqual(await none.provider.generate(req()), { answer: "from-gemini" });
+  assert.deepEqual([order, none.order], [[NEWEST, BEFORE], [NEWEST, BEFORE, GLM, GEM]]);
+  const alone = orderRig(() => new Response("no such model", { status: 404 }), undefined, { VC_TEXT_CHAIN: `ollama:${NEWEST},ollama:${GLM}` });
+  await assert.rejects(alone.provider.generate(req()), OllamaHttpError);
+  assert.deepEqual(alone.order, [NEWEST]);
+});
+
+test("AI order: Gemini reserves its cost before it is asked and settles by the same reservation; a spent budget sends nothing", async () => {
+  const seen: Array<{ model: string; estimatedCostUsd: number }> = [], settled: unknown[] = [];
+  const asked: string[] = [];
+  const { fetchImpl } = mockFetch((cap) => {
+    const g = cap.url.includes(":generateContent");
+    asked.push(g ? GEM : "ollama");
+    return g ? new Response(JSON.stringify({ usageMetadata: { promptTokenCount: 1_000_000, candidatesTokenCount: 1_000_000 }, candidates: [{ finishReason: "STOP", content: { parts: [{ text: '{"answer":"from-gemini"}' }] } }] }), { status: 200 }) : new Response("past due", { status: 403 });
+  });
+  const config = loadTextChainConfig(ORDER_ENV)!;
+  const usage: Array<{ usd?: number }> = [];
+  await createProvider(config, { fetchImpl, beforeRequest: (e) => void seen.push(e), onUsage: (u) => { settled.push(u.estimate); usage.push(u); } }).generate(req());
+  assert.deepEqual(seen.map((e) => e.model), [NEWEST, GEM]);
+  assert.ok(seen[1]!.estimatedCostUsd > 0);
+  assert.equal(settled[0], seen[1], "the usage must carry the reservation object itself");
+  assert.equal(usage[0]!.usd, 2.8);
+  asked.length = 0;
+  const stop = new Error("budget spent");
+  await assert.rejects(createProvider(config, { fetchImpl, beforeRequest: (e) => { if (e.model === GEM) throw stop; } }).generate(req()), (e) => e === stop);
+  assert.deepEqual(asked, ["ollama"]);
+  asked.length = 0;
+  await assert.rejects(createProvider(config, { fetchImpl, beforeRequest: () => { throw stop; } }).generate(req()), (e) => e === stop, "a budget stop on Ollama is not a reason to spend at Gemini");
+  assert.deepEqual(asked, []);
+  const unpriced = loadTextChainConfig({ ...ORDER_ENV, VC_TEXT_CHAIN: `ollama:${GLM},gemini:gemini-9-unknown` })!;
+  assert.throws(() => createProvider(unpriced, { beforeRequest: () => undefined }), /no known price/);
+});
+
+test("AI order: a caller's abort never goes on to Gemini", async () => {
+  const stop = new AbortController();
+  const { provider: chain, order } = orderRig((cap) => { stop.abort(); return hang(cap); });
+  await assert.rejects(chain.generate({ ...req(), signal: stop.signal }));
+  assert.deepEqual(order, [NEWEST]);
+});
+
+test("AI order: a bad request (400, 422) is still our own fault and surfaces at once", async () => {
+  for (const status of [400, 422]) {
+    const { provider: chain, order } = orderRig(() => new Response("no", { status }));
+    await assert.rejects(chain.generate(req()), OllamaHttpError);
+    assert.deepEqual(order, [NEWEST]);
+  }
+});
+
+test("AI order: the gemini entry needs its key, comes last, is single, and follows at least one Ollama model; no message holds a key", () => {
+  const c = loadTextChainConfig(ORDER_ENV)!;
+  assert.ok(c.provider === "ollama" && c.geminiBackup?.model === GEM);
+  const { GEMINI_API_KEY: _k, ...noKey } = ORDER_ENV;
+  for (const [env, re] of [
+    [noKey, /GEMINI_API_KEY/],
+    [{ ...ORDER_ENV, VC_TEXT_CHAIN: `gemini:${GEM},ollama:${GLM}` }, /only as the last/],
+    [{ ...ORDER_ENV, VC_TEXT_CHAIN: `ollama:${GLM},gemini:${GEM},gemini:${GEM}` }, /only as the last/],
+    [{ ...ORDER_ENV, VC_TEXT_CHAIN: `gemini:${GEM}` }, /at least one ollama/],
+    [{ ...ORDER_ENV, VC_TEXT_CHAIN: `ollama:${GLM},gemini:` }, /gemini:<model-id>/],
+  ] as Array<[Record<string, string>, RegExp]>) {
+    assert.throws(() => loadTextChainConfig(env), (e: Error) => re.test(e.message) && !e.message.includes(SECRET) && !e.message.includes(GEM_KEY), JSON.stringify(re.source));
+  }
+  const { provider: chain } = orderRig(answer("x"));
+  assert.ok(!inspect(chain, { depth: 8 }).includes(GEM_KEY));
+});
+
+test("AI order: the single-model gateway (fact reader, summary) gets the same Gemini backup, and only when the order names one", async () => {
+  const refusing = { kind: "litellm", model: "glm", generate: async () => { throw new LiteLlmHttpError(403, "glm"); } } as never;
+  const { fetchImpl } = mockFetch(() => okGemini({ answer: "from-gemini" }));
+  const backed = withGeminiBackup({ ...ORDER_ENV, VC_LLM_PROVIDER: "litellm" }, refusing, { fetchImpl });
+  assert.deepEqual(await backed.generate(req()), { answer: "from-gemini" });
+  // A gateway that is itself a chain ends in AiUnavailableError: Gemini is asked then too.
+  const spent = { kind: "litellm", model: "glm", generate: async () => { throw new AiUnavailableError(["glm"], 2, "LiteLlmHttpError"); } } as never;
+  assert.deepEqual(await withGeminiBackup({ ...ORDER_ENV, VC_LLM_PROVIDER: "litellm" }, spent, { fetchImpl }).generate(req()), { answer: "from-gemini" });
+  assert.equal(withGeminiBackup({ ...CHAIN_ENV, VC_LLM_PROVIDER: "litellm" }, refusing), refusing);
+  assert.equal(withGeminiBackup({ ...ORDER_ENV, VC_LLM_PROVIDER: "gemini" }, refusing), refusing);
 });

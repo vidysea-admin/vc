@@ -44,6 +44,7 @@ import {
   loadGroundingBudget,
   loadProviderConfig,
   loadTextChainConfig,
+  withGeminiBackup,
   resolveLiteLlmPrice,
   withRoleModels,
   type CreateProviderDeps,
@@ -716,7 +717,7 @@ export async function startApi(
         host: http.host ?? "127.0.0.1",
         verifier: http.verifier ?? createJwtVerifier(jwtConfigFromEnv(env)),
         // S13 fix-b: VC_MODEL_SUMMARY puts the scribe's session summary on its own model; unset, this is the plain provider.
-        provider: withRoleModels(env, http.provider ?? createProvider(loadProviderConfig(env), baseDeps), ["summary"], baseDeps),
+        provider: withRoleModels(env, http.provider ?? withGeminiBackup(env, createProvider(loadProviderConfig(env), baseDeps), { ...baseDeps, ...(geminiPrice ? { geminiPrice } : {}) }), ["summary"], baseDeps),
         skillsDir: http.skillsDir ?? DEFAULT_SKILLS_DIR,
       }
     : undefined;
@@ -743,6 +744,7 @@ export async function startApi(
         studentProvider: withRoleModels(env, textChain
           ? createProvider(textChain, {
               beforeRequest: chainGuard!.beforeRequest,
+              ...(geminiPrice ? { geminiPrice } : {}),
               // vc-admin-control VA17: the same usage report also feeds the per-turn meter (a no-op outside a metered turn or before the sink exists).
               onUsage: (u) => {
                 chainGuard!.onUsage(u);

@@ -2294,6 +2294,12 @@
     function wantsSubjects(text) {
       var t = String(text||"").trim().replace(/\s+/g," ").replace(/^(?:hi|hello|hey|ok|okay|so|and)[,!. ]+/i,"")
         .replace(/^(?:please|pls|plz|कृपया) /i,"").replace(/ (?:please|pls|plz|bhai|yaar|sir|mam)[.!?।]*$/i,"");
+      var ss="(?:subject selection|सब्जेक्ट सिलेक्शन|विषय चयन)", mine="(?:(?:mera|meri|mere|apna|apni|apne|मेरा|मेरे|अपना|अपने) )?";
+      // 24 Dec: the same wishes the engine reads as this page (catalog.ts START_SUBJECT_SELECTION and SUBJECT_WISH). The signed reply must name it too.
+      if (new RegExp("^(?:(?:(?:i (?:want|need|would like) to |i['’]d like to |let(?:['’]?s| us) |(?:(?:can|could) you )?help me (?:to )?)?(?:start|begin|do|try) (?:with )?|(?:(?:can|could) you )?help me (?:with|in) |i (?:want|need) (?:(?:some )?help (?:with|in) )?)?(?:my |the )?"+ss+
+          "|(?:(?:mujhe|mere ko|merko|मुझे|मेरे को) )?"+mine+ss+" (?:kar(?:na|ni) hai|kar(?:wa|a) do|kar(?:wa|a)o|(?:start|shuru) (?:karo|kar do|karna hai|karte hain)|करना है|करवा दो|करा दो|शुरू (?:करो|कर दो|करना है)|(?:me|mein|में) (?:(?:meri|मेरी) )?(?:help|madad|मदद) (?:karo|kar do|chahiye|करो|कर दो|चाहिए))"+
+          "|(?:(?:mujhe|mere ko|merko|मुझे|मेरे को) )?"+mine+"(?:subjects?(?: combination)?|streams?|विषय|सब्जेक्ट(?:्स)?|स्ट्रीम) (?:(?:choose|select|pick|चूज़|सेलेक्ट|सिलेक्ट) (?:kar(?:na|ne|ni) (?:hai|hain)|करन(?:ा|े|ी) (?:है|हैं))|chun(?:na|ne|ni) (?:hai|hain)|चुनन(?:ा|े|ी) (?:है|हैं))"+
+          "|(?:(?:(?:can|could) you )?help me (?:to )?|i (?:want|need) to )(?:choose|select|pick) (?:my |the )?subjects)[.!?।]*$","i").test(t)) return true;
       return /^(?:(?:(?:can|could) you (?:please )?)?(?:open|go to|take me to) (?:my |the )?subject selection|i (?:want|need) to (?:start|begin|do) (?:my )?subject selection|(?:mujhe|mere ko|merko|मुझे|मेरे को) (?:subject selection|सब्जेक्ट सिलेक्शन|विषय चयन) (?:karna hai|करना है))[.!?।]*$/i.test(t);
     }
     function checkSubjectTab() {

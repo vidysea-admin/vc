@@ -1469,9 +1469,12 @@ export function isCompareUniversitiesAsk(text: string): boolean {
 }
 // A student can explicitly start the Subject Selection flow without saying "open".
 // Match the entire request so extra goals, another student or a negation never trigger it.
+const SUBJECT_SELECTION = String.raw`(?:subject\s+selection|सब्जेक्ट\s+सिलेक्शन|विषय\s+चयन)`;
 const START_SUBJECT_SELECTION = new RegExp(
-  NAV_LEAD + String.raw`(?:i\s+(?:want|need)\s+to\s+(?:start|begin|do)\s+(?:my\s+)?subject\s+selection|` +
-  String.raw`(?:mujhe|mere\s+ko|merko|मुझे|मेरे\s+को)\s+(?:subject\s+selection|सब्जेक्ट\s+सिलेक्शन|विषय\s+चयन)\s+(?:karna\s+hai|करना\s+है))।?` + NAV_TAIL,
+  NAV_LEAD + String.raw`(?:(?:i\s+(?:want|need|would\s+like)\s+to\s+|i['’]d\s+like\s+to\s+|let(?:['’]?s|\s+us)\s+|(?:(?:can|could)\s+you\s+)?help\s+me\s+(?:to\s+)?)?(?:start|begin|do|try)\s+(?:with\s+)?(?:my\s+|the\s+)?${SUBJECT_SELECTION}|` +
+  // 24 Dec (Umesh): asking for help with it, or only its name, is the same wish.
+  String.raw`(?:(?:(?:can|could)\s+you\s+)?help\s+me\s+(?:with|in)\s+|i\s+(?:want|need)\s+(?:(?:some\s+)?help\s+(?:with|in)\s+)?)?(?:my\s+|the\s+)?${SUBJECT_SELECTION}|` +
+  String.raw`(?:(?:mujhe|mere\s+ko|merko|मुझे|मेरे\s+को)\s+)?(?:(?:mera|meri|apna|apni|मेरा|अपना)\s+)?${SUBJECT_SELECTION}\s+(?:kar(?:na|ni)\s+hai|kar(?:wa|a)\s+do|kar(?:wa|a)o|(?:start|shuru)\s+(?:karo|kar\s+do|karna\s+hai|karte\s+hain)|करना\s+है|करवा\s+दो|करा\s+दो|शुरू\s+(?:करो|कर\s+दो|करना\s+है)|(?:me|mein|में)\s+(?:(?:meri|मेरी)\s+)?(?:help|madad|मदद)\s+(?:karo|kar\s+do|chahiye|करो|कर\s+दो|चाहिए)))।?` + NAV_TAIL,
   "iu",
 );
 /** The page a pure navigation ask names on this site. The whole message is the ask, so it never carries a question or a detail of the student's. */
@@ -1533,17 +1536,31 @@ const HL_CLASS = String.raw`(?:${CLASS_11}\s+(?:me|mein|mai|ke\s+liye|ke\s+baad)
 const HI_CLASS = String.raw`(?:(?:कक्षा\s*(?:10|11|12)|(?:10|11|12)वीं|दसवीं|ग्यारहवीं|बारहवीं)\s*(?:कक्षा\s+)?(?:में|के\s+लिए|के\s+बाद)\s+)?`;
 const SUBJECT_CHOICE: readonly RegExp[] = [
   new RegExp(String.raw`${NAV_LEAD}(?:(?:can\s+you\s+)?tell\s+me\s+)?(?:which|what)\s+${SUBJ}\s+(?:(?:should|shall|do|can|must|would)\s+i\s+(?:choose|take|pick|select|opt\s+for|go\s+for)|(?:is|are)\s+(?:best|right|good)\s+for\s+me)${SUBJ_TAIL}${NAV_TAIL}`, "iu"),
-  new RegExp(String.raw`${NAV_LEAD}(?:(?:can|could)\s+you\s+)?(?:help\s+me\s+(?:to\s+)?|how\s+(?:do|should|can)\s+i\s+|i\s+want\s+to\s+)(?:choose|select|pick|decide)\s+(?:my\s+|the\s+|right\s+)*${SUBJ}${SUBJ_TAIL}${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:(?:can|could)\s+you\s+)?(?:help\s+me\s+(?:to\s+)?|how\s+(?:do|should|can)\s+i\s+|i\s+(?:want|need)\s+to\s+)(?:choose|select|pick|decide)\s+(?:my\s+|the\s+|right\s+)*${SUBJ}${SUBJ_TAIL}${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`${NAV_LEAD}(?:mujhe\s+|main\s+|mai\s+)?${HL_CLASS}(?:mujhe\s+|main\s+|mai\s+)?${HL_WHICH}\s+${SUBJ}\s+${HL_CLASS}${HL_TAKE}${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`^\s*(?:मुझे\s+|मैं\s+)?${HI_CLASS}(?:मुझे\s+|मैं\s+)?कौन\s*(?:सा|से|सी)\s+(?:विषय|सब्जेक्ट|स्ट्रीम)\s+(?:लूँ|लूं|चुनूँ|चुनूं|(?:लेना|लेने|लेनी|चुनना|चुनने|चुननी)\s+चाहिए)[\s?.!।]*$`, "u"),
   new RegExp(String.raw`${NAV_LEAD}where\s+(?:can|do|should|shall|could)\s+i\s+(?:choose|select|pick)\s+(?:my\s+|the\s+)*${SUBJ}${SUBJ_TAIL}${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`${NAV_LEAD}(?:(?:mujhe|main|mai)\s+)?(?:(?:mere|apne)\s+)?${SUBJ}\s+(?:(?:kahan|kaha|kahaan|kidhar)\s+(?:(?:choose|select|pick)\s+)?(?:karu|karun|karoon|karein|kare|chunu|chunun|chunoon|kar\s+sakta\s+hoon|kar\s+sakti\s+hoon|chun\s+sakta\s+hoon|chun\s+sakti\s+hoon))${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`^\s*(?:मैं\s+|मुझे\s+)?(?:(?:अपने|अपना|मेरे)\s+)?(?:विषय|सब्जेक्ट|स्ट्रीम)\s+(?:कहाँ|कहां)\s+(?:चुनूँ|चुनूं|चुन\s+सकता\s+हूँ|चुन\s+सकती\s+हूँ|चुन\s+सकता\s+हूं|चुन\s+सकती\s+हूं|चुनने\s+हैं|चुनना\s+है)[\s?.!।]*$`, "u"),
 ];
+// 24 Dec: "mujhe apne subjects choose karne hain", "मुझे अपने विषय चुनने हैं": a wish to choose them, with nothing else in it.
+const SUBJECT_WISH = new RegExp(String.raw`${NAV_LEAD}(?:(?:mujhe|mere\s+ko|merko|मुझे|मेरे\s+को)\s+)?(?:(?:mere|apne|apna|apni|मेरे|अपने|अपना|अपनी)\s+)?(?:${SUBJ}|विषय|सब्जेक्ट(?:्स)?|स्ट्रीम)\s+(?:(?:choose|select|pick|चूज़|सेलेक्ट|सिलेक्ट)\s+(?:kar(?:na|ne|ni)\s+(?:hai|hain)|करन(?:ा|े|ी)\s+(?:है|हैं))|chun(?:na|ne|ni)\s+(?:hai|hain)|चुनन(?:ा|े|ी)\s+(?:है|हैं))।?${NAV_TAIL}`, "iu");
+const COLLEGE_ASK = /(?<![\p{L}\p{M}])(?:colleges?|universit\p{L}*|abroad|scholarships?|कॉलेज\p{M}*|यूनिवर्सिटी|विश्वविद्यालय|विदेश)(?![\p{L}\p{M}])/iu;
+// The backstop for a misread: a refusal, a question about the tool, somebody else's choice, or a wider ask (a course, a budget) is never opened on the model's word alone.
+const NOT_OWN_SUBJECTS = new RegExp(String.raw`(?<![\p{L}\p{M}])(?:(?:do\s+not|don['’]?t|did\s+not|didn['’]?t|not\s+going\s+to|no\s+longer)\s+(?:want|need|wish|like|open|start|do|show|take)|not\s+(?:now|interested|today)|(?:stop|cancel|skip|without)|` +
+  String.raw`(?:nahi|nahin|nai|नहीं|नही)\s+(?:kar\p{L}*|chah\p{L}*|chun\p{L}*|khol\p{L}*|le(?:na|ne|ni)|कर[\p{L}\p{M}]*|चाह[\p{L}\p{M}]*|चुन[\p{L}\p{M}]*|खोल[\p{L}\p{M}]*|लेन[\p{L}\p{M}]*)|(?:mat|मत)\s+(?:khol\p{L}*|kar\p{L}*|खोल[\p{L}\p{M}]*|कर[\p{L}\p{M}]*)|` +
+  String.raw`what(?:['’]?s|\s+is|\s+does)\s+(?:the\s+|this\s+)?(?:subject\s+selection)|(?:subject\s+selection|सब्जेक्ट\s+सिलेक्शन|विषय\s+चयन)\s+(?:kya|क्या)|` +
+  String.raw`(?:(?:my|our|a|his|her|their|mere|meri|mera|मेरे|मेरी|मेरा)\s+)(?:(?:younger|elder|older|little|chhot[aei]|bad[aei]|छोट[ाेी]|बड़[ाेी])\s+)?(?:brother|sister|son|daughter|friend|cousin|child|kid|bhai|behen|behan|bahan|beta|beti|dost|भाई|बहन|बेटा|बेटे|बेटी|दोस्त)|` +
+  String.raw`(?:mba|btech|b\.tech|mtech|masters?|bachelors?|phd|budget|fees?|बजट|फीस))(?![\p{L}\p{M}])`, "iu");
+/** 24 Dec: the decide call reads "help me with subject selection" as opening that page, and names it. The page is the student's own site's, so it opens there: it is
+ *  never made a college search on the other site. An ask that names a college, a university or a country keeps its search. */
+export function ownPageAsk(d: { move: string; page: string | null; countries: readonly string[] }, partner: string | undefined, text: string): boolean {
+  return platformOfPartner(partner) === "pathlynks" && d.move === "open_page" && d.page === "subject_selection" && d.countries.length === 0 && !COLLEGE_ASK.test(text) && !NOT_OWN_SUBJECTS.test(text.normalize("NFC"));
+}
 /** Subject Selection for a bare subject or stream choice on PathLynks, else undefined. */
 export function subjectChoicePage(text: string, partner: string | undefined): CatalogTool | undefined {
   const t = (text ?? "").normalize("NFC");
-  return platformOfPartner(partner) === "pathlynks" && t.length <= 200 && SUBJECT_CHOICE.some((re) => re.test(t)) ? catalogTool("subject_selection") : undefined;
+  return platformOfPartner(partner) === "pathlynks" && t.length <= 200 && [...SUBJECT_CHOICE, SUBJECT_WISH].some((re) => re.test(t)) ? catalogTool("subject_selection") : undefined;
 }
 // Not human-vetted (Hindi, Hinglish).
 const SUBJECT_CHOICE_TEXT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
