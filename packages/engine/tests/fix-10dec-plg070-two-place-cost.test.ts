@@ -197,8 +197,8 @@ test("24 Dec: a comparison that names a level gets the official yearly tuition; 
   const done = (await guest()("I finished my bachelor's. Compare the cost of a masters in UK and Canada")).response.message ?? "";
   assert.match(done, /master's students:\nUK: £9,000–£30,000/u, done);
   const none = await guest()("Compare the cost of a masters in Germany and Australia");
-  assert.equal((none.response.message ?? "").split("I have no official figure for this yet").length - 1, 2, none.response.message);
-  assert.ok(!none.response.sources.some((x) => x.id.startsWith("fees-")));
+  assert.match(none.response.message ?? "", /Germany: state universities mostly charge no tuition, only a semester contribution of €70–€430;[^\n]*€1,500 a semester[^\n]*\(DAAD, checked 24 Dec 2026\)\nAustralia: I have no official figure for this yet/u);
+  assert.deepEqual(none.response.sources.filter((x) => x.id.startsWith("fees-")).map((x) => new URL(x.url!).hostname), ["www.daad.de"]);
   const open = await guest()("Germany vs UK, which is cheaper to live in?");
   assert.doesNotMatch(open.response.message ?? "", /Official tuition/u, "no level named, no fee line");
   assert.ok(!open.response.sources.some((x) => x.id.startsWith("fees-")));
@@ -220,4 +220,23 @@ test("24 Dec: documents for a degree abroad name the application and the visa; a
 test("24 Dec: asking to be told about studying somewhere is no search", () => {
   for (const q of ["Tell me about studying in the Netherlands", "I want to know more about higher studies in Canada", "Germany mein padhai ke baare mein batao", "जर्मनी में पढ़ाई के बारे में बताओ"]) assert.ok(asksToExplain(q), q);
   for (const q of ["BTech from Germany", "show me universities, tell me about studying there", "Tell me about universities in Germany", "masters in Germany dikhao"]) assert.ok(!asksToExplain(q), q);
+});
+
+// 24 Dec (T-21, both graders): "जर्मनी में पढ़ाई का खर्च कितना है?" got the visa money and no fee figure at all.
+test("24 Dec: the cost of studying in Germany comes with the DAAD's fees before the visa money; a living or visa ask does not", async () => {
+  const hi = await guest("ज़्यादातर सरकारी यूनिवर्सिटी में ट्यूशन फीस नहीं होती।")("जर्मनी में पढ़ाई का खर्च कितना है?");
+  const m = hi.response.message ?? "";
+  assert.match(m, /जर्मनी में फीस: [^\n]*€70–€430[^\n]*€1,500[^\n]*।\n\nआधिकारिक आँकड़ा[^\n]*€11,904/u, m);
+  assert.ok(hi.response.sources.some((x) => x.url?.startsWith("https://www.daad.de/")), JSON.stringify(hi.response.sources));
+  const en = await guest("Most state universities charge no tuition.")("How much is the total cost of studying in Germany?");
+  assert.match(en.response.message ?? "", /Fees in Germany: state universities[^\n]*\.\n\nOfficial figure/u, en.response.message);
+  const away = await guest("It depends on the city.")("I live in Delhi. How much does it cost to study in Germany?");
+  assert.match(away.response.message ?? "", /Fees in Germany/u, away.response.message);
+  for (const q of ["Living cost in Germany for a student?", "Germany student visa funds requirement?", "financial requirements for Germany", "How much money should I have in my account for Germany?", "money needed for Germany study", "What is the total cost of studying in Ireland?"]) {
+    const r = await guest("It depends on the city.")(q);
+    assert.doesNotMatch(r.response.message ?? "", /Fees in Germany/u, q);
+    assert.ok(!r.response.sources.some((x) => x.url?.includes("daad.de")), q);
+  }
+  const said = await guest("State universities charge no tuition, only €70 to €430 a semester.")("How much is the total cost of studying in Germany?");
+  assert.doesNotMatch(said.response.message ?? "", /Fees in Germany/u, "not said twice");
 });

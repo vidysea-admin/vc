@@ -4,7 +4,7 @@
 // the student, plus travel and the first 12 months of course fees. No student or session data was sent anywhere.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { figureFor, figuresNamedIn, FIGURES, fundsHint, withoutUnsourcedAmounts } from "../src/tools/catalog.js";
+import { figureFor, figureLine, figuresNamedIn, FIGURES, fundsHint, withoutUnsourcedAmounts } from "../src/tools/catalog.js";
 import { guidanceHint, singleDestination } from "../src/student/graph.js";
 
 const AU_URL = "https://www.legislation.gov.au/F2019L01366/latest/text";
@@ -67,4 +67,10 @@ test("PL-G-063 end to end: the hint names the figure, its amount survives the gu
   // fundsHint for an Australia ask that names no amount
   assert.match(fundsHint("australia", "I want to do a masters in Australia, what visa do I need?"), /29,710/);
   assert.equal(fundsHint("australia", "Best universities in Australia for CS?"), "");
+});
+
+test("24 Dec (T-16): the Australian line names the other ways to show the money, also in its short form", () => {
+  const f = FIGURES.find((x) => x.id === "au_living_funds")!;
+  assert.match(figureLine(f, "en"), /AUD 29,710[^\n]*; the money can also be shown through an education loan, a scholarship, or a parent's or partner's yearly income/);
+  assert.match(figureLine(f, "en", "You need AUD 29,710."), /^Official figure \([^)]*\): the money can also be shown through an education loan/);
 });

@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesTuition, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesTuition, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -8347,12 +8347,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // Group 1 (10 Dec, live 6c5efd0b): a model-only answer (PL-G-061, no sources) and a tool-sourced one (VY-G-139) repeated CAN$23,448
         // with no date. Any answer that repeats exactly one curated figure's own amount now gets the dated line; the state is unchanged (D-110).
         const fig = figureForReply(s.input.text, message) ?? figureRepeatedIn(s.input.text, message);
-        const line = fig ? figureLine(fig, s.replyLang ?? "en", message) : "";
+        const line = fig ? studyCostLine(fig, s.replyLang ?? "en", s.input.text, message) + figureLine(fig, s.replyLang ?? "en", message) : "";
         // Review 5 Dec: room is also kept for the guest invite added next, whose trim would otherwise cut the figure line from the end.
         const inviteRoom = s.guestInvite ? guestInviteLines(s.replyLang ?? "en").join("\n").length + 4 : 0;
         if (fig && !message.includes(fig.source.url) && message.length + 2 + line.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
           const src = figureSource(fig);
-          const sources = result.response.sources.some((x) => x.id === src.id) ? result.response.sources : withOfficialFirst(result.response.sources, [src]);
+          const sources = withOfficialFirst(result.response.sources, figureSources(fig, line).filter((y) => !result.response.sources.some((x) => x.id === y.id)));
           // PL-G-066 (8 Dec): the English no-source line does not stand above the official figure; the state (D-110) is unchanged.
           const body = withoutNoSourceText(message);
           // B1-4 (9 Dec, live rev 00134, Vidysea G10 turn 2): when no model text is left (the reply was only the no-source line), the reply IS

@@ -441,9 +441,9 @@ export const FIGURES: readonly CuratedFigure[] = Object.freeze([
     // Review B (10 Dec): no subclass or instrument number in the fact; figureAmounts reads every 3-digit number there as an allowed amount.
     fact: "for an Australian Student visa, the Department of Home Affairs financial-capacity rule asks the student to show AUD 29,710 for 12 months of living costs, plus travel and the first 12 months of course fees",
     lines: Object.freeze({
-      en: `Official figure (Australian Government, LIN 19/198, checked 10 Dec 2026): for an Australian Student visa (subclass 500) you show AUD 29,710 for 12 months of living costs, plus your travel and the first 12 months of course fees. ${AU_URL}`,
-      "hi-Latn": `Official figure (Australian Government, LIN 19/198, 10 Dec 2026 ko check kiya): Australian Student visa (subclass 500) ke liye 12 mahine ke rehne ke kharche ke liye AUD 29,710 dikhane hote hain; travel aur pehle 12 mahine ki course fee iske upar alag se. ${AU_URL}`,
-      hi: `आधिकारिक आँकड़ा (ऑस्ट्रेलिया सरकार, LIN 19/198, 10 दिसंबर 2026 को जाँचा): ऑस्ट्रेलियाई स्टूडेंट वीज़ा (subclass 500) के लिए 12 महीने के रहने के खर्च के लिए AUD 29,710 दिखाने होते हैं; यात्रा और पहले 12 महीने की कोर्स फीस इसके ऊपर अलग से। ${AU_URL}`,
+      en: `Official figure (Australian Government, LIN 19/198, checked 10 Dec 2026): for an Australian Student visa (subclass 500) you show AUD 29,710 for 12 months of living costs, plus your travel and the first 12 months of course fees; the money can also be shown through an education loan, a scholarship, or a parent's or partner's yearly income above the set limit. ${AU_URL}`,
+      "hi-Latn": `Official figure (Australian Government, LIN 19/198, 10 Dec 2026 ko check kiya): Australian Student visa (subclass 500) ke liye 12 mahine ke rehne ke kharche ke liye AUD 29,710 dikhane hote hain; travel aur pehle 12 mahine ki course fee iske upar alag se; yeh paisa education loan, scholarship, ya mata-pita ya partner ki tay seema se zyada saalana income se bhi dikhaya ja sakta hai. ${AU_URL}`,
+      hi: `आधिकारिक आँकड़ा (ऑस्ट्रेलिया सरकार, LIN 19/198, 10 दिसंबर 2026 को जाँचा): ऑस्ट्रेलियाई स्टूडेंट वीज़ा (subclass 500) के लिए 12 महीने के रहने के खर्च के लिए AUD 29,710 दिखाने होते हैं; यात्रा और पहले 12 महीने की कोर्स फीस इसके ऊपर अलग से; यह पैसा एजुकेशन लोन, स्कॉलरशिप, या माता-पिता या पार्टनर की तय सीमा से ज़्यादा सालाना आय से भी दिखाया जा सकता है। ${AU_URL}`,
     }),
   }),
 ]);
@@ -511,6 +511,25 @@ const PAIR_FEES: Readonly<Record<string, PairFees>> = Object.freeze({
     url: { bachelor: "https://www.educationinireland.com/en/plan-your-study-abroad/undergraduate-tuition-fees", master: "https://www.educationinireland.com/en/plan-your-study-abroad/postgraduate-tuition-fees" } },
 });
 const FEES_READ = "2026-12-24";
+/** 24 Dec (T-21): what studying in Germany costs, from the DAAD's own page (read 24 Dec 2026): most state universities charge no tuition, so it is a sentence and not a range. */
+const DE_FEES_URL = "https://www.daad.de/en/study-and-research-in-germany/plan-your-studies/costs-of-education-and-living/";
+const DE_FEES_SAY: Readonly<Record<Lang, string>> = Object.freeze({
+  en: "state universities mostly charge no tuition, only a semester contribution of €70–€430; Baden-Württemberg charges non-EU students €1,500 a semester, some universities in Bavaria also charge, and private universities cost more (DAAD, checked 24 Dec 2026)",
+  "hi-Latn": "state universities mein zyadatar tuition fee nahi hoti, sirf har semester €70–€430 ka semester contribution; Baden-Württemberg mein non-EU students se har semester €1,500 lagte hain, Bavaria ki kuch universities bhi fee leti hain, aur private universities mehngi hain (DAAD, 24 Dec 2026 ko dekha)",
+  hi: "सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं होती, सिर्फ़ हर सेमेस्टर €70–€430 का सेमेस्टर योगदान; बाडेन-वुर्टेमबर्ग में non-EU छात्रों से हर सेमेस्टर €1,500 लगते हैं, बवेरिया की कुछ यूनिवर्सिटी भी फीस लेती हैं, और प्राइवेट यूनिवर्सिटी महंगी हैं (DAAD, 24 दिसंबर 2026 को देखा)",
+});
+const DE_FEES_SOURCE: Source = Object.freeze({ id: "fees-de_blocked_account", kind: "web", title: "DAAD: costs of education and living", url: DE_FEES_URL });
+/** "How much does it cost to study in Germany?" asks what the course costs too; a visa, funds or living-cost ask does not. */
+const STUDY_COST_WORD = W(String.raw`\bcosts?\b|\bexpens\w*|\bkharch\w*|खर्च`);
+const NOT_COURSE_COST = W(String.raw`\bfinancial\b|\bproof\b|\bbalance\b|\baccount\b|अकाउंट|खाते`);
+const asksStudyCost = (text: string): boolean => { const t = text.slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, ""); return STUDY_COST_WORD.test(t) && !NOT_COURSE_COST.test(t) && !LIVING.test(t.replace(/\b(?:i|we)\s+(?:live|am\s+living)\s+in\b/gu, " ")); };
+/** The course cost in Germany above its visa figure, when the question asks for it and the reply has not said it. */
+export function studyCostLine(f: CuratedFigure, lang: Lang, ask: string, reply: string): string {
+  if (f.id !== "de_blocked_account" || !asksStudyCost(ask) || /(?<!\d)430(?!\d)/u.test(latinDigits(reply))) return "";
+  return `${{ en: "Fees in Germany", "hi-Latn": "Germany mein fees", hi: "जर्मनी में फीस" }[lang]}: ${DE_FEES_SAY[lang]}${lang === "hi" ? "।" : "."}\n\n`;
+}
+/** The pages behind the figure block of a reply: the figure's own, and the fees page when its line stands there. */
+export const figureSources = (f: CuratedFigure, line: string): Source[] => [figureSource(f), ...(line.includes("DAAD") ? [DE_FEES_SOURCE] : [])];
 const FEES_MASTER = W(String.raw`\bmaster'?s?\b|\b(?:ms|msc|mba|mtech|pg|postgrad\w*)\b|मास्टर|एमबीए`);
 const FEES_BACHELOR = W(String.raw`\bbachelor'?s?\b|\b(?:btech|b\.tech|bsc|bba|ug|undergrad\w*)\b|बैचलर|बीटेक`);
 const FEES_DONE = W(String.raw`\b(?:finish\w*|complet\w*|done|did|after|have|hold|kiya|ho\s+gaya|ke\s+baad)\b|के\s+बाद|पूर[ीा]|हो\s+ग[यई]`);
@@ -528,6 +547,7 @@ function pairFeeLines(pair: readonly CuratedFigure[], lang: Lang, text: string):
   const mba = level === "master" && /(?<![\p{L}\p{M}])mba(?![\p{L}\p{M}])|एमबीए/iu.test(text);
   return [lead, ...pair.map((f) => {
     const name = PAIR_SHORT[f.id]!.name[lang], fees = PAIR_FEES[f.id];
+    if (f.id === "de_blocked_account") return `${name}: ${DE_FEES_SAY[lang]}`;
     if (!fees) return `${name}: ${{ en: "I have no official figure for this yet, so check the fee on the programme's own page", "hi-Latn": "iska official figure abhi mere paas nahi hai, programme ke apne page par fee dekhiye", hi: "इसका आधिकारिक आँकड़ा अभी मेरे पास नहीं है, कोर्स के अपने पेज पर फीस देखिए" }[lang]}`;
     const amounts = fees[level], money = amounts.map((a) => `${fees.sign}${a.toLocaleString("en-US")}`).join("–"), rupees = amounts.map((a) => lakhs(a * RUPEES[fees.cur]!)).join("–");
     return `${name}: ${amounts.length === 1 ? average : ""}${money}, ${about} ₹${rupees} ${lakh} (${fees.by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(FEES_READ, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`;
@@ -536,7 +556,7 @@ function pairFeeLines(pair: readonly CuratedFigure[], lang: Lang, text: string):
 /** The official pages behind the comparison block: each country's living-money page, then its tuition page when a fee line is printed. */
 export function pairSources(pair: readonly CuratedFigure[], shown: readonly CuratedFigure[], text: string): Source[] {
   const level = feesLevel(text);
-  return [...shown.map(figureSource), ...(level === undefined ? [] : pair.flatMap((f): Source[] => { const x = PAIR_FEES[f.id]; return x ? [{ id: `fees-${f.id}-${level}`, kind: "web", title: `${x.by}: tuition fees`, url: x.url[level] }] : []; }))];
+  return [...shown.map(figureSource), ...(level === undefined ? [] : pair.flatMap((f): Source[] => { const x = PAIR_FEES[f.id]; return f.id === "de_blocked_account" ? [DE_FEES_SOURCE] : x ? [{ id: `fees-${f.id}-${level}`, kind: "web", title: `${x.by}: tuition fees`, url: x.url[level] }] : []; }))];
 }
 const lakhs = (rupees: number): string => String(Math.round(rupees / 10_000) / 10);
 /** "30 lakh", "1 crore" in rupees; undefined for a range or anything else, which gets no sum. */
