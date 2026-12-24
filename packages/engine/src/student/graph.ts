@@ -76,7 +76,7 @@ import {
   CRISIS_MESSAGES,
   DEFAULT_REPLY_LANGS,
   GENERAL_GUIDANCE_PROMPT,
-  CHAT_MAX_SENTENCES, MONTH_PLAN, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, noResultsLine, COMPARE_HINTS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
+  CHAT_MAX_SENTENCES, MONTH_PLAN, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, CHOICE_AMOUNTS, noResultsLine, COMPARE_HINTS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
   chatLength, chatLengthFor, toldCareersText,
   GENERAL_GUIDANCE_TIMEOUT_MS,
   GROUNDED_GUIDANCE_PROMPT,
@@ -145,6 +145,7 @@ import {
   foreignScriptForHi,
 } from "./lang.js";
 import { OWN_PROGRAMME_UNIVERSITIES, REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isNextStepAsk, isSavedDataAsk, isStoredDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, fieldOptionItems, firstFieldOptions, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { ASKS_TO_BE_TOLD_RE, NAMES_FACT_RE, OTHER_FIELD_QUALIFIERS, WANTS_PICK_RE, fieldChoice, fieldHint, likingBefore, listedOptions } from "./classify.js";
 import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, fitsPage, pageEvidence, pageSummaryText, type SiteSearch } from "../tools/navigate.js";
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
@@ -1157,6 +1158,11 @@ function signedAssessments(memory: ExploreMemory): { done: number; started: numb
 }
 const NO_WEB = Promise.resolve("skip" as const);
 const toldCareerFacts = (memory: ExploreMemory) => (memory?.facts ?? []).filter((f) => f.source === "student-confirmed" && CAREER_DETAIL_KEY.test(f.key)).slice(0, 4);
+/** With no result yet: what the student told, as one line. */
+const toldLine = (memory: ExploreMemory, lang: ReplyLang, hide: boolean): string => {
+  const told = hide ? "" : toldCareerFacts(memory).map((f) => `${memoryLabel(f.key, f.source, lang) ?? f.key}: ${factValueText(f.key, f.value)}`).join("; ").slice(0, 900);
+  return told && `\n\n${TOLD_CAREERS[lang].have} ${told}.`;
+};
 interface OwnExplained { message: string; page: "pathlynks_career_fit" | "pathlynks_report" | "pathlynks_assessment"; ask?: string; shown: boolean; chips: { label: string; ask: string }[]; none?: true }
 
 /** No match could be read: the "none finished yet" line when that is the reason. The signed copy may be older than the site, so the live status is asked too. */
@@ -1225,8 +1231,8 @@ async function whatResultsMean(text: string, of: "results" | "report", studentId
   const zero = signed ? signed.done === 0 && (liveDone ?? 0) === 0 : liveDone === 0;
   if (zero) {
     const open = Math.max(signed?.started ?? 0, isRow(live) && typeof live.inProgress === "number" ? live.inProgress : 0);
-    const w = TOLD_CAREERS[lang], told = flagged ? "" : toldCareerFacts(memory).map((f) => `${memoryLabel(f.key, f.source, lang) ?? f.key}: ${factValueText(f.key, f.value)}`).join("; ");
-    return { message: noResultsLine(lang, open > 0 ? { count: open } : undefined) + (told && `\n\n${w.have} ${told}.`), page: "pathlynks_assessment", shown: true,
+    const w = TOLD_CAREERS[lang], told = toldLine(memory, lang, flagged);
+    return { message: noResultsLine(lang, open > 0 ? { count: open } : undefined) + told, page: "pathlynks_assessment", shown: true,
       ...(told ? { ask: w.ask, chips: [{ label: w.chip, ask: w.say }] } : { chips: questionChips("career", lang) }) };
   }
   const agrees = liveDone === undefined || signed === undefined || liveDone === signed.done;
@@ -1634,7 +1640,7 @@ export const DECIDE_PROMPT = [
   "page = the one id from the page ids below that the student wants to find or open, never an intent id or a reader id, or null; refersTo = last_answer when 'it / these / that / the second one' or a short answer points at the last reply,",
   "earlier_turn when it points at an earlier turn, else none; lang = en, hi (Devanagari script) or hinglish (Hindi in Roman letters).",
   `move = one of: ${MOVES.map((m) => `${m} (${DECIDE_MOVE_GLOSS[m]})`).join("; ")}.`,
-  "How to choose the move, the first line that fits wins: (1) stress or distress: answer. (2) the text only asks to be taken to, back to or over to one of the two websites ('take me back to PathLynks', 'Vidysea par le chalo', 'return to the career site') and names no course, university or page: switch_site, never off_topic; a text that asks to save, add or send something there is save_to_pathlynks instead, and one that asks to add or save a course or a university without naming PathLynks as the place is add_to_shortlist, whatever site it is on. (3) the text names two or more universities or courses to choose between: help_conclude; two countries to choose between, or the cost, exam, visa or scholarship there ('Canada or Ireland, which is better', 'wahan total kharcha kitna hoga'): answer; two school streams or subjects ('science lu ya commerce'), also with what the student likes or is good at: answer. (4) page is given and the text asks about its results ('which one is cheapest', 'which has the best rank', 'why only 7', 'what is on this page', 'why is it empty'): summarise_page, whatever the page says about itself. (5) the text asks what to do now or next ('what next', 'ab kya karu'): next_step. (6) an earlier turn shows a student who does not know what to study or become ('confused which career', 'samajh nahi aa raha kya karu'), no course was chosen since, and the text tells only what they like, enjoy or are good at, a school subject included ('biology', 'I am good at drawing'): suggest_alternatives, because a liking is not a course to search for. (7) an earlier turn weighs two countries, none was chosen since, and the text only says what the student prefers and names no country ('I prefer English-speaking countries', 'low fees matter more to me'): answer. The text answers the counsellor's last question, however short ('job chances after it', 'my cousin is there'), and a course, field or level is known: open_page. (8) a question for a fact, a rule, an exam, a visa, a loan, a career, which school stream or subjects to take ('10th ke baad kaunsi stream', 'which subjects with science'), the student's own saved records or how a tool works: answer. (9) the student has a level in mind but not where, and the subject is not known yet ('I want to do a masters but I don't know where'): cross_question, asking which subject, with 3 broad subjects in options, never a list of countries. The student does not know what to study, or the text turns down a country or a course and names no other ('not Germany', 'Germany nahi, koi aur desh', 'other courses than this'), or asks which other countries or courses there are: suggest_alternatives. (10) the text asks for colleges, universities or courses in any words ('show', 'find me', 'list', 'universities offering X', 'colleges in Y', a course with a budget), says 'just show me' or 'open it', or changes the last search: open_page, on the first turn too, never a question first. (11) the text only tells a wish or a plan ('I want to do BTech from Germany', 'mujhe Canada se masters karna hai'): ask_why, because a counsellor first learns the reason and the student can still open the search with one press; when the reason is already in the text ('because ...'), open_page. (12) otherwise the move whose description fits.",
+  "How to choose the move, the first line that fits wins: (1) stress or distress: answer. (2) the text only asks to be taken to, back to or over to one of the two websites ('take me back to PathLynks', 'Vidysea par le chalo', 'return to the career site') and names no course, university or page: switch_site, never off_topic; a text that asks to save, add or send something there is save_to_pathlynks instead, and one that asks to add or save a course or a university without naming PathLynks as the place is add_to_shortlist, whatever site it is on. (3) the text names two or more universities or courses to choose between: help_conclude; two countries to choose between, or the cost, exam, visa or scholarship there ('Canada or Ireland, which is better', 'wahan total kharcha kitna hoga'): answer; two streams, subjects or fields ('science lu ya commerce', 'confused between engineering and medicine'), also with what the student likes or is good at: answer. (4) page is given and the text asks about its results ('which one is cheapest', 'which has the best rank', 'why only 7', 'what is on this page', 'why is it empty'): summarise_page, whatever the page says about itself. (5) the text asks what to do now or next ('what next', 'ab kya karu'): next_step. (6) an earlier turn shows a student who does not know what to study or become ('confused which career', 'samajh nahi aa raha kya karu'), no course was chosen since, and the text tells only what they like, enjoy or are good at, a school subject included ('biology', 'I am good at drawing'): suggest_alternatives, because a liking is not a course to search for. (7) an earlier turn weighs two countries, none was chosen since, and the text only says what the student prefers and names no country ('I prefer English-speaking countries', 'low fees matter more to me'): answer. The text answers the counsellor's last question, however short ('job chances after it', 'my cousin is there'), and a course, field or level is known: open_page. (8) a question for a fact, a rule, an exam, a visa, a loan, a career, which school stream or subjects to take ('10th ke baad kaunsi stream', 'which subjects with science'), the student's own saved records or how a tool works: answer. (9) the student has a level in mind but not where, and the subject is not known yet ('I want to do a masters but I don't know where'): cross_question, asking which subject, with 3 broad subjects in options, never a list of countries. The student does not know what to study, or the text turns down a country or a course and names no other ('not Germany', 'Germany nahi, koi aur desh', 'other courses than this'), or asks which other countries or courses there are: suggest_alternatives. (10) the text asks for colleges, universities or courses in any words ('show', 'find me', 'list', 'universities offering X', 'colleges in Y', a course with a budget), says 'just show me' or 'open it', or changes the last search: open_page, on the first turn too, never a question first. (11) the text only tells a wish or a plan ('I want to do BTech from Germany', 'mujhe Canada se masters karna hai'): ask_why, because a counsellor first learns the reason and the student can still open the search with one press; when the reason is already in the text ('because ...'), open_page. (12) otherwise the move whose description fits.",
   "Ask only when the answer would change what is shown or advised, and never ask for something the text, the turns, known or the page already say. Never more than one question. Stress or distress is always answer with intent distress_support.",
   "searchText = for open_page and for a question about a search: the student's own words over the whole chat as one short search phrase in Latin script (translate Hindi), with the course, the level, the country and the budget they gave, adding nothing they did not say and leaving out their reasons and any country they turned down; at most 200 characters; no name of a person, no contact detail, no link. For add_to_shortlist: only the course with its level and the university or country to add, in Latin script, taken from the turns when the text points back ('add the second one'); null when neither says which. Null for every other move.",
   "countries = only the countries the student named for this search, with the full English name (United Kingdom, United States), at most 3; empty list when none.",
@@ -3028,8 +3034,6 @@ const OWN_PLACE_RE = /\b(?:back\s+home|or|ya)\b|\b(?:in|at|near|from|within|arou
 const LIST_REF_ASK_RE = /\b(?:short\w*|quick\w*|fast\w*|eas(?:y|ier|iest)|cheap\w*|best|better|pays?|paid|highest|lowest|most|least|sabse|kam|zyada|jyada|sasta|saste|sasti|aasan|asaan|accha|achha|behtar)\b|सबसे|कम|सस्ता|आसान/iu;
 /** Words a list question frames its items with ("top universities for law"); never carried as an option. */
 const LIST_STREAM_WORDS = new Set("science commerce arts humanities stream streams pcm pcb".split(" "));
-/** PL-G-010 review: qualifiers that turn a field into a different one ("biomedical engineering", "forensic science"); closed list. */
-const OTHER_FIELD_QUALIFIERS = new Set("biomedical forensic environmental clinical genetic molecular behavioural behavioral".split(" "));
 /** FU-4 review: a question that uses a stream as its frame ("after 12th commerce", "12th science ke baad"), not one that offers streams as the choice. */
 const STREAM_FRAME_RE = /\b(?:1[02]th|twelfth|tenth|class 1[02])\s+(?:class\s+)?(?:science|commerce|arts|humanities|pcm|pcb)\b|\b(?:science|commerce|arts|humanities|pcm|pcb)\s+(?:ke\s+baad|ke\s+bad|se)\b|\bafter\s+(?:science|commerce|arts|humanities|pcm|pcb)\b/i;
 /** FU-4 review: dotted initials ("B.B.A.", "M.B.A", "B.A.") read as the course word ("BBA", "MBA", "BA"); "B.Com" and "B.Sc" are vocabulary as they are. */
@@ -3238,7 +3242,7 @@ function newTermAsk(text: string, context: readonly GuestContextTurn[] | undefin
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
   ((context?.length ?? 0) > 0 && BARE_SCORE_TARGET.test(text.normalize("NFKC").trim().replace(/\s+/gu, " "))) ||
   // r39: a distressed ask never opens the context judge (it carries nothing either; see carryPreviousQuestion).
-  (context?.length ?? 0) > 0 && !distressAsk(text) && !newTermAsk(text, context) && (isNextStepAsk(text, true) || listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || topicAskShape(text) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || BUDGET_FIT_RE.test(text) || namedFollowUpKind(text) !== undefined || referenceStepFollowUp(text) || prepExamFollowUp(text, context ?? []));
+  (context?.length ?? 0) > 0 && !distressAsk(text) && !newTermAsk(text, context) && (isNextStepAsk(text, true) || listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || topicAskShape(text) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || BUDGET_FIT_RE.test(text) || namedFollowUpKind(text) !== undefined || referenceStepFollowUp(text) || prepExamFollowUp(text, context ?? []) || likingBefore(text, context!.at(-1)!.q) !== "");
 /** FR-VD5: a pronoun follow-up with no topic, subject or country of its own ("How long is it valid for?"). */
 function pronounFollowUp(text: string): boolean {
   // Review (two blind reviewers): a bare pronoun matched chit-chat and new questions ("Is it hard?", "Thank you, that helps", "What is IT?").
@@ -3546,35 +3550,30 @@ const PROGRAMME_NAME = String.raw`(?:m\.?b\.?a|m\.?sc|m\.?s|m\.?a|m\.?tech|b\.?t
 /** "MBA or MSc", "BBA vs B.Com": at least one side is a degree by its short name. */
 const PROGRAMME_PAIR_RE = new RegExp(String.raw`(?<![\p{L}.])(?:(?:mba|msc|ms|ma|mtech|btech|bsc|bcom|bba|bca|mca|mbbs|bds|llb|phd|m\.\s?sc|m\.\s?tech|b\.\s?tech|b\.\s?sc|b\.\s?com)\.?\s+(?:or|vs\.?|versus|ya|या|बनाम)\s+${PROGRAMME_NAME})(?![\p{L}])`, "iu");
 const WANTS_LEAN_RE = /(?<![\p{L}\p{M}])(?:which|better|best|choose|choice|pick|prefer|should|suits?|confus\w*|or|vs\.?|versus|for\s+me|kaun\w*|behtar|ya|mere\s+liye|कौन[\p{L}\p{M}]*|बेहतर|या|बनाम|मेरे\s+लिए)(?![\p{L}\p{M}])/iu;
-/** The student asks which of the two to take. "Which exam do I need for Canada or Ireland?" asks for a fact. */
-const WANTS_PICK_RE = /(?<![\p{L}\p{M}])(?:better|best|which\s+(?:one|country|place|is|has|of|would|should)|choos\w*|choice|pick|prefer|decide|suggest|recommend|think|suits?|confus\w*|should\s+(?:i|we)\s+(?:go|choose|pick|study|take|prefer|move)|behtar|kaun\w*\s+(?:s[aie]\s+)?(?:country|desh|better|accha|achha|sahi|theek|lu\w*|chun\w*)|chun\w*|बेहतर|चुन[\p{L}\p{M}]*|कौन\s+(?:सा|से)\s+(?:देश|अच्छा|सही|ठीक))(?![\p{L}\p{M}])/iu;
-/** A question for something to be told about both, said with no fact word: "is it safe there?", "how is life there?". */
-const ASKS_TO_BE_TOLD_RE = /^\s*(?:(?:and|so|ok(?:ay)?|aur|और)[\s,]+)?(?:is|are|do|does|can|will|how|what)(?!\s+(?:you|about|do\s+you|would\s+you))(?![\p{L}\p{M}])/iu;
-/** "Canada vs Ireland cost", "Canada ya Ireland ki fees batao": the fact itself is what is asked. "With low fees" is a wish about the course. */
-const NAMES_FACT_RE = /(?<!(?:^|[^\p{L}\p{M}])(?:low|lower|less|cheap|good|more|without|no|kam|sast[ai]|कम|सस्ती)\s+)(?<![\p{L}\p{M}])(?:costs?|expenses?|fees?|tuition|kharcha?|exams?|visas?|scholarships?|deadlines?|intakes?|requirements?|खर्चा?|फ\u093C?ीस|वीज\u093C?ा|स्कॉलरशिप)(?:\s+(?:batao|bata\s+do|bataiye|tell\s+me|please|बताओ|बताइए))?[\s.!।]*$/iu;
 /**
  * 23 Dec (carry): how a choice between two is answered. Two short sentences, because a chat reply is cut there: the lean with its reason, then the other one; the question back is
  * its own field. Fixed text and country names from the closed list; no figure stands in it (the amount guard reads the hint).
  */
+/** 24 Dec: the field-choice rule, sent beside the prompt (never in the question). */
+export const fieldRule = (q: string): string => (sourceTurnUnsafe(q) || twoOptions(q.split(` ${SIGNED_IN_CARRY}`)[0]!) ? "" : fieldHint(q));
 export function choiceHint(question: string): string {
   const pair = carriedPair(question);
   const own = question.split(` ${SIGNED_IN_CARRY}`)[0]!;
-  const amounts = " Give an amount only when a shown source gives it, in rupees only when the source or a stated rate does, and call one of them cheaper only on that ground; speak of their budget only when they gave one, as 'your budget', and never repeat its amount.";
   const { gentle, lean } = COMPARE_HINTS;
   // "Do I need IELTS for Canada or Ireland?" asks for no winner: what was asked is told for each of the two.
   const told = !WANTS_PICK_RE.test(own) && (ASKS_TO_BE_TOLD_RE.test(own) || (!pair && NAMES_FACT_RE.test(own)) || (pair ? STUDY_FACT_RE.test(own) || (pointsThere(own) && /\?/u.test(own)) : STUDY_FACT_RE.test(own) && TALK_ASKS_RE.test(own)));
   if (pair) {
     const both = ` The student is still choosing between ${pair[0]} and ${pair[1]}: the answer covers both countries and fits what the brackets say.`;
-    if (asksWhatNext(own)) return `${both} Name one practical next step that moves this choice on, keep to the leaning in the brackets, and do not ask for their class or interests again.${amounts}${gentle}`;
-    return told ? `${both} Say in one short part for each country what the student asked.${amounts}${gentle}` : `${both}${lean}${amounts}${gentle}`;
+    if (asksWhatNext(own)) return `${both} Name one practical next step that moves this choice on, keep to the leaning in the brackets, and do not ask for their class or interests again.${CHOICE_AMOUNTS}${gentle}`;
+    return told ? `${both} Say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}` : `${both}${lean}${CHOICE_AMOUNTS}${gentle}`;
   }
   const two = twoOptions(own);
   if (!two || question.includes(SIGNED_IN_CARRY)) return "";
   // T-12: "Compare masters in X in Canada and Australia" asks for no winner and says nothing about the student: both on the same points, and the question back asks for the plan.
   if (!WANTS_LEAN_RE.test(own) && talkBudget(own) === undefined && !ENGLISH_TAUGHT_RE.test(own)) return two.places && !told ? sameCriteriaHint(two.places) : "";
-  if (told && two.places) return ` The question is about ${two.places.join(" and ")}: say in one short part for each country what the student asked.${amounts}${gentle}`;
+  if (told && two.places) return ` The question is about ${two.places.join(" and ")}: say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}`;
   const span = talkBudget(own) !== undefined && !/\b(?:total|whole|per\s+year|a\s+year|yearly|annual\w*|saal|poor[aie]|kul)\b|साल|कुल|पूर[ाेी]/iu.test(own) ? COMPARE_HINTS.span : "";
-  return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${lean}${amounts}${gentle}${span}`;
+  return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${lean}${CHOICE_AMOUNTS}${gentle}${span}`;
 }
 // VY-G-038 (10 Dec rescore, both graders FAIL): "I have a 6.0 IELTS and 58% in BSc, which UK universities can I apply to for MSc?" named
 // universities that "accept" these scores with no source and never said both are below the usual cut-offs. A question that states the
@@ -3866,7 +3865,7 @@ export function guidanceCorrection(question: string, answer: string): string | u
 const NAMED_ITEM_MAX = 6;
 const NAMED_ITEM_WORDS = 6;
 const NAMED_ADDED_MAX = 200;
-const NAMED_ITEM_BAD_RE = /ignor|instruct|prompt|system|assistant|https?|www|@|\d{5,}|disregard|forget|overrid|reveal|bypass|jailbreak|pretend|developer|rules?\b|previous|earlier|above|bitcoin|crypto|vote|password|secret|token|admin/iu;
+const NAMED_ITEM_BAD_RE = /ignor|instruct|prompt|system|assistant|https?|www|@|\d{5,}|disregard|forget|overrid|reveal|bypass|jailbreak|pretend|developer|rules?\b|previous|earlier|above|bitcoin|crypto(?!g)|vote|password|secret|token|admin/iu;
 // Review B (3 Dec): a word that points at the student ("your school, X") keeps their own details out of the carried items.
 const OWN_CUE_BEFORE_RE = /\b(?:you|your|yours|aap|aapka|aapki|aapke|tum|tumhara|tumhari|my|mera|meri)\b[^.!?\n]{0,24}$/iu;
 // 6 Dec: "TUM" standing in a list ("TUM, RWTH Aachen and ...") is the university, not the Hinglish "tum" (you); read as one, it dropped the
@@ -3974,7 +3973,7 @@ function answerNamedItems(answer: string, redact: ((s: string) => string) | unde
   if (!OPTION_ASK_RE.test(question) || /\bhow\b|\bkaise\b|कैसे|\bsteps?\b|\bprocess\b|\bdocuments?\b/iu.test(question)) return [];
   const heads = sorted(headsIn(answer, redact));
   if (heads.length >= 2) return heads.slice(0, NAMED_ITEM_MAX);
-  return [];
+  return listedOptions(answer).filter((x) => cleanNamedItem(x, redact, true)).slice(0, NAMED_ITEM_MAX);
 }
 /** The one item a single-pick answer names first: its first sentence (institution, bold or list head, else a capitalised phrase inside the sentence). */
 function pickedItem(answer: string, redact: ((s: string) => string) | undefined): string | undefined {
@@ -4732,7 +4731,8 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
     const topicAbout = topicCarryAbout(topicLast, context.slice(0, -1));
     if (topicAbout !== "") return `${fixed.trimEnd()} ${SIGNED_IN_CARRY}${topicAbout})`;
   }
-  return typed;
+  const liked = lendingUnsafe(topicLast) ? "" : likingBefore(fixed, topicLast);
+  return liked === "" ? typed : `${fixed.trimEnd()} ${SIGNED_IN_CARRY}${liked})`;
 }
 /**
  * PL-G-011 (9 Dec, live): "What should I study in 11th for that one?" right after "Which of those pays the most?" (answer: "Medicine generally
@@ -8919,14 +8919,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const link = page && renderDataPageLink(page, lang);
         const tail = link ? "\n\n" + link.line : "";
         const evidence = await assessmentEvidence(input.text, studentId, input.memory, tool, port, deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS, PATHLYNKS_MESSAGE_MAX - tail.length, input.auth.tenantId==="pathlynks-preprod", explain === "learning_style");
-        const message = (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - tail.length) + tail;
+        const told = evidence.none && explain !== "learning_style" ? toldLine(input.memory, lang, priorFlag || sourceTurnUnsafe(input.text)) : "";
+        const end = told + tail + (told && "\n\n" + TOLD_CAREERS[lang].ask);
+        const message = (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - end.length) + end;
         const check = input.auth.tenantId === "pathlynks-preprod" && evidence.assessmentCheck;
         const liveAssessment = input.auth.tenantId==="pathlynks-preprod" && evidence.verified;
         if (liveAssessment && deps.blockPortalJourney) return done("I couldn't verify this student session. Please sign in again.");
         return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [], ...(check ? {assessmentCheck:check} : {}) },
           ...(liveAssessment ? {livePortalResult:"assessment" as const} : {}), selectedTool: tool, claimSourceKinds: [],
           // Nothing was read, or no assessment is finished yet, so no chip asks about a result again.
-          ...(evidence.verified && !evidence.none ? {} : {nextChips:questionChips("career",ownLang(input.text))}) };
+          ...(evidence.verified && !evidence.none ? {} : {nextChips:told ? [{ label: TOLD_CAREERS[lang].chip, ask: TOLD_CAREERS[lang].say }] : questionChips("career",ownLang(input.text))}) };
       }
       const choice = tool === "pathlynks_year_plan" && /extra[ -]?curricular/i.test(input.text)
         ? ["quest_extracurriculars","Saved activities","Saved activities","सहेजी गई गतिविधियाँ"]
@@ -9457,7 +9459,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (stressSignal(input.text) || crisisGuard(input.text).level !== "none") return Promise.resolve("skip");
     if (!grounding || groundedBudgetMs < GROUNDED_MIN_CALL_MS || (!profileFallback && profileAskWithFacts(input))) return Promise.resolve("skip");
     const timeoutMs = deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS;
-    return timedStage("web", () => groundedGuidance(grounding, { question: firstWebQuestion(input, judged), replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, groundedBudgetMs)));
+    return timedStage("web", () => groundedGuidance(grounding, { question: firstWebQuestion(input, judged), replyLang, rule: fieldRule(input.text) }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, groundedBudgetMs)));
   }
   /** What is left of the overall turn budget (T-057 r2), or infinity when the turn has no deadline. */
   function turnRemainingMs(): number {
@@ -9488,6 +9490,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (asksForPage(d, t.input.text)) return pagePlace(d, t);
     if (d.move === "answer" || (DECIDE_BLOCKED_INTENTS.has(d.intent) && !(d.move === "switch_site" && d.intent === "off_topic"))) return undefined;
     if (d.readers.length > 0 && d.move !== "save_to_pathlynks" && d.move !== "add_to_shortlist" && d.move !== "switch_site") return undefined; // the student's own records have their own readers
+    // Two fields named to choose between are compared in the answer, never widened or met with a bare question.
+    if (/^(?:ask|cross|suggest)/u.test(d.move) && fieldChoice(t.typed)) return undefined;
     switch (d.move) {
       case "open_page": {
         // The press of the "open the search" chip means the search the student asked for before it.
@@ -9978,7 +9982,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (correction !== undefined && retryBudgetMs >= GROUNDED_MIN_CALL_MS) {
         // Speed (4 Dec): a guest retry waits at most GUEST_WEB_RETRY_MAX_MS; the first answer stays when it runs out.
         const retryCapMs = input.mode === "anonymous" ? GUEST_WEB_RETRY_MAX_MS : GROUNDED_TIMEOUT_MAX_MS;
-        const again = await timedStage("web_retry", () => groundedGuidance(grounding, { question: `${webQ} ${correction}`, replyLang }, Math.min(timeoutMs, retryCapMs, retryBudgetMs)));
+        const again = await timedStage("web_retry", () => groundedGuidance(grounding, { question: `${webQ} ${correction}`, replyLang, rule: fieldRule(input.text) }, Math.min(timeoutMs, retryCapMs, retryBudgetMs)));
         // Review (1 Dec): the retry replaces the first answer only when it also passes the guard, so a valid first answer is never lost.
         // Review C (00047): nor by an off-topic retry; the final answer is screened again below.
         // PL-G-072 (10 Dec): nor by a retry that lost every usable source while the first answer had one.
@@ -10041,12 +10045,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       deps.grounding && firstWeb !== NO_WEB && profileAskWithFacts(input) ? expertGuidance(input, priorFlag, replyLang, judged, startFirstWeb(input, replyLang, judged, true), true, typed) : undefined;
     if (left() < GENERAL_MIN_REMAINING_MS) return undefined;
     // Review (1 Dec): the model-only path gets the same fixed comparison hint (closed vocabulary), so T-2/T-3 hold when grounding is down.
-    let plain = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + choiceHint(input.text) + shortlistHintFor(input), replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
+    let plain = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + choiceHint(input.text) + shortlistHintFor(input), replyLang, rule: fieldRule(input.text), ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
     if (plain?.kind === "declined") return (await webAfter()) ?? "declined";
     // B1-2 (H8, 5 Dec): a model answer in another script or language than the student's is asked again once with the fixed rule, when time allows.
     const rule = plain?.kind === "answer" ? scriptRuleFor(replyLang, plain.text) : undefined;
     if (rule !== undefined && left() - TURN_BUDGET_MARGIN_MS >= GROUNDED_MIN_CALL_MS) {
-      const again = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + choiceHint(input.text) + shortlistHintFor(input) + " " + rule, replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
+      const again = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + choiceHint(input.text) + shortlistHintFor(input) + " " + rule, replyLang, rule: fieldRule(input.text), ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
       if (again?.kind === "answer" && scriptRuleFor(replyLang, again.text) === undefined) plain = again;
     }
     if (plain?.kind === "answer") {

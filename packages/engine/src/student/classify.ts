@@ -16,7 +16,7 @@
 
 import { INTEREST_CATEGORY_IDS, QUEST_TASK_PATTERNS, VIDYSEA_RECIPES } from "../tools/navigate.js";
 import { HINDI_COURSE_COMPARE_LOCATION, NEXT_STEP_RE } from "../tools/catalog.js";
-import { HINGLISH_MARKERS } from "./lang.js";
+import { HINGLISH_MARKERS, fieldChoiceHint, sameYearsHint } from "./lang.js";
 import { ownShortlistQuestion } from "../tools/portal-journey.js";
 
 export type QuestionClass = "personal" | "generic";
@@ -1476,6 +1476,96 @@ export function pathlynksSubjectWords(text: string): string[] {
   return pathlynksTopicWords(text).filter((w) => !PL_GENERIC_TOPIC.has(w) && !PL_DESTINATIONS.has(w));
 }
 
+// 24 Dec (guest replies): a choice between two fields the student names, what they said about themselves, and the careers a plain sentence lists.
+// Only the shape of the sentence and the closed subject words are read here; what the words mean is left to the model (the hints in lang.ts).
+/** PL-G-010 review: qualifiers that turn a field into a different one ("biomedical engineering", "forensic science"); closed list. */
+export const OTHER_FIELD_QUALIFIERS = new Set("biomedical forensic environmental clinical genetic molecular behavioural behavioral".split(" "));
+/** Topic words that are no field to choose: levels, exams and the things around a course. */
+const NOT_A_FIELD = new Set(("masters master ms bachelors bachelor diploma phd graduation undergraduate postgraduate upsc ssc neet jee cuet clat nda cat gate gre gmat ielts toefl sat " +
+  "exam exams admission admissions entrance eligibility syllabus cutoff fee fees visa abroad scholarship scholarships skills coaching college colleges university universities research").split(" "));
+const fieldItems = (text: string): string[] => fieldOptionItems(pathlynksSubjectWords(text), 12).filter((w) => !NOT_A_FIELD.has(w));
+const CHOICE_OR_RE = /(?<![\p{L}\p{M}])(?:or|vs\.?|versus|ya|या|बनाम)(?![\p{L}\p{M}])/iu;
+const CHOICE_AND_RE = /(?<![\p{L}\p{M}])(?:and|aur|और)(?![\p{L}\p{M}])/iu;
+/** "A and B" is a choice only when the sentence says so: "between A and B", "A aur B mein confuse hoon". */
+const CHOICE_CUE_RE = /(?<![\p{L}\p{M}])(?:between|torn|confus\w*|(?:me|mein)\s+se)(?![\p{L}\p{M}])|कन्फ्यूज|में\s+से/iu;
+/** The student asks for something beside the two: that stays an open question. */
+const CHOICE_OTHER_RE = /(?<![\p{L}\p{M}])(?:else|others?|another|apart\s+from|besides|neither|nor|instead|alternatives?|alawa|dono\s+(?:hi\s+)?nah?in?|(?:kuch|koi)\s+(?:aur|alag)|aur\s+(?:kya|kuch|koi|kaun\w*))(?![\p{L}\p{M}])|अलावा|(?:कुछ|कोई)\s+और|और\s+(?:क्या|कुछ|कोई)/iu;
+/** A named measure (length, cost, pay, difficulty) is answered as that measure, not as a choice of fit. */
+const CHOICE_MEASURE_RE = /(?<![\p{L}\p{M}])(?:short\w*|long\w*|quick\w*|cheap\w*|eas(?:y|ier|iest)|hard\w*|tough\w*|difficult|pays?|paid|paying|salar\w*|earn\w*|fees?|costs?|sast[aei]|aa?saa?n|mushkil|demand|scope|jobs?|naukri)(?![\p{L}\p{M}])|सस्त|आसान|मुश्किल|फीस|सैलरी|वेतन|नौकरी/iu;
+const LIKING_RE = /(?<![\p{L}\p{M}])(?:likes?|loves?|enjoys?|interest(?:ed)?|good\s+at|passionate|pasand|psand|shauk|ruchi)(?![\p{L}\p{M}])|पसंद|रुचि|शौक/iu;
+const NOT_LIKING_RE = /(?<![\p{L}\p{M}])(?:not|never|hate|nah?in?|(?:do|does|did|is|am)n['’]?t)(?![\p{L}\p{M}])|नहीं/iu;
+export const EARLIER_CARRY = " (about the earlier question: ";
+export interface FieldChoice { readonly pair: readonly [string, string]; /** The other closed subject words of the message or of its carried turn, in order. */ readonly said: readonly string[] }
+/** The two fields a message sets side by side ("science lu ya commerce?", "confused between engineering and medicine"); undefined for one, for three and for an ask for others. */
+export function fieldChoice(raw: string): FieldChoice | undefined {
+  const [own = "", carried = ""] = raw.normalize("NFC").split(EARLIER_CARRY);
+  if (/\((?:among|comparing|follow-up\s+to|about|for\s+studying)\b/iu.test(own) || CHOICE_OTHER_RE.test(own) || /\b(?:english|hindi|urdu|marathi|tamil|telugu|bengali|gujarati|kannada|malayalam|punjabi)\s+medium\b/iu.test(own)) return undefined;
+  for (const whole of own.split(/[.?!।\n]+(?=\s|$)/u)) {
+    const byOr = CHOICE_OR_RE.test(whole);
+    // "confused between science and commerce, mujhe maths pasand hai": the part that tells a liking is not the choice.
+    const sentence = byOr ? whole : whole.split(",").filter((c) => !LIKING_RE.test(c)).join(",");
+    if (!byOr && !CHOICE_CUE_RE.test(sentence)) continue;
+    const parts = (byOr ? sentence : sentence.replace(/^.*?\bbetween\b/iu, "")).split(byOr ? CHOICE_OR_RE : CHOICE_AND_RE);
+    if (!byOr && parts.length > 2 && CHOICE_CUE_RE.test(parts.slice(2).join(" "))) parts.length = 2;
+    if (parts.length !== 2) continue;
+    // The two stand next to the joining word ("science lu ya commerce"); a word further away is about something else.
+    const left = fieldItems(parts[0]!.trim().split(/\s+/u).slice(-4).join(" ")), right = fieldItems(parts[1]!.trim().split(/\s+/u).slice(0, 3).join(" "));
+    const a = left.at(-1), b = right[0];
+    if (a === undefined || b === undefined || a === b || (left.length > 1 && /,/u.test(parts[0]!))) continue;
+    const said = [...new Set([...fieldItems(own), ...fieldItems(carried)])].filter((w) => w !== a && w !== b);
+    return { pair: [a, b], said };
+  }
+  return undefined;
+}
+/** The closed words of the liking the student told in the turn before ("I like computers and drawing"), for a choice that gives no reason of its own; "" when there is none. */
+export function likingBefore(text: string, lastQ: string): string {
+  const choice = LIKING_RE.test(lastQ) && !NOT_LIKING_RE.test(lastQ) ? fieldChoice(text) : undefined;
+  return choice === undefined || choice.said.length > 0 ? "" : fieldItems(lastQ).filter((w) => !choice.pair.includes(w)).slice(0, 5).join(" ");
+}
+/** Moved from graph.ts (choiceHint): a pick is asked; the text asks to be told something; it names a fact of study. */
+export const WANTS_PICK_RE = /(?<![\p{L}\p{M}])(?:better|best|which\s+(?:one|country|place|is|has|of|would|should)|choos\w*|choice|pick|prefer|decide|suggest|recommend|think|suits?|confus\w*|should\s+(?:i|we)\s+(?:go|choose|pick|study|take|prefer|move)|behtar|kaun\w*\s+(?:s[aie]\s+)?(?:country|desh|better|accha|achha|sahi|theek|lu\w*|chun\w*)|chun\w*|बेहतर|चुन[\p{L}\p{M}]*|कौन\s+(?:सा|से)\s+(?:देश|अच्छा|सही|ठीक))(?![\p{L}\p{M}])/iu;
+export const ASKS_TO_BE_TOLD_RE = /^\s*(?:(?:and|so|ok(?:ay)?|aur|और)[\s,]+)?(?:is|are|do|does|can|will|how|what)(?!\s+(?:you|about|do\s+you|would\s+you))(?![\p{L}\p{M}])/iu;
+export const NAMES_FACT_RE = /(?<!(?:^|[^\p{L}\p{M}])(?:low|lower|less|cheap|good|more|without|no|kam|sast[ai]|कम|सस्ती)\s+)(?<![\p{L}\p{M}])(?:costs?|expenses?|fees?|tuition|kharcha?|exams?|visas?|scholarships?|deadlines?|intakes?|requirements?|खर्चा?|फ\u093C?ीस|वीज\u093C?ा|स्कॉलरशिप)(?:\s+(?:batao|bata\s+do|bataiye|tell\s+me|please|बताओ|बताइए))?[\s.!।]*$/iu;
+/** The fixed hint for a choice between two named fields, or for "which of these takes the fewest years" over a carried list of careers; "" for any other question. */
+export function fieldHint(question: string): string {
+  const list = /\(among ([^()]+)\)\s*$/u.exec(question);
+  if (list) {
+    const ask = question.slice(0, list.index);
+    return /(?<![\p{L}\p{M}])(?:years?|long\w*|short\w*|duration|saal|time)(?![\p{L}\p{M}])|साल|समय/iu.test(ask) && fieldItems(list[1]!).length > 0
+      && !/universit|college|institute|countries/iu.test(list[1]!) && !/\b(?:masters?|ms|phd|pg)\b/iu.test(ask) ? sameYearsHint : "";
+  }
+  const choice = fieldChoice(question);
+  const own = question.split(EARLIER_CARRY)[0]!;
+  const told = !WANTS_PICK_RE.test(own) && (ASKS_TO_BE_TOLD_RE.test(own) || NAMES_FACT_RE.test(own));
+  return choice === undefined || told || CHOICE_MEASURE_RE.test(question) ? "" : fieldChoiceHint(choice.pair, choice.said);
+}
+/** Words that lead into a list ("careers include data science, ...") or follow its last item; never part of an option. */
+const LIST_LEAD_RE = /^(?:.*\s)?(?:includes?|including|are|is|like|as|at|be|explore|consider|try|into|in|of|on|the|options?|careers?|fields?|such|also|to|for|or|and|jaise|mein|me)\s+/iu;
+const LIST_TAIL_RE = /\s+(?:are|is|as|if|because|since|which|that|who|where|when|while|for|with|in|on|at|to|by|all|can|may|will|often|usually|depending|based|jaise|jaisi|hote|hota|hoti|hain|hai|ho|sakte|ke|ki|ka|mein|me|bhi|achh?e|acche|careers?|options?|fields?)(?:\s.*)?$/iu;
+/**
+ * The options a plain sentence lists ("data science, actuarial science, financial engineering, software development and cryptography"). Read only when the closed
+ * words would lose or bend one of them, at least half hold a closed subject word, and none holds a capitalised word that is not one (a name), unless every option is capitalised. The caller
+ * still passes each through the item floor and the redactor. A list with a qualified field of PL-G-010 keeps the older rule.
+ */
+export function listedOptions(answer: string): string[] {
+  const W = String.raw`[A-Za-z][A-Za-z'’-]*`, ITEM = String.raw`${W}(?: ${W}){0,2}`;
+  const m = new RegExp(String.raw`((?:${ITEM}, ){2,7}(?:${ITEM},? )?)(?:and|or|aur|ya) (${ITEM})`, "u").exec(answer.replace(/[*_]/gu, "").replace(/[ \t]+/gu, " "));
+  if (!m) return [];
+  const items = [...m[1]!.split(","), m[2]!].map((x) => x.trim()).filter((x) => x !== "");
+  items[0] = items[0]!.replace(LIST_LEAD_RE, "");
+  items[items.length - 1] = items.at(-1)!.replace(LIST_TAIL_RE, "");
+  const known = (x: string): boolean => fieldItems(x).length > 0;
+  // An option with no closed subject word must at least look like a field ("cryptography"): a bare name ("priya") refuses the list.
+  if (items.some((x) => !known(x) && !/(?:graphy|logy|nomy|metry|istry|ics|ment|tion|sion|ture|design|engineering|marketing|accounting|banking|nursing|teaching|writing|computing|security|hospitality|tourism|journalism|(?:^|\s)(?:ai|yoga|music|dance|drama))$/iu.test(x))) return [];
+  const whole = (x: string): boolean => fieldItems(x).join(" ") === x.toLowerCase();
+  // "media and journalism" or "PCM ke baad BTech" is more than one option, or a list under a heading: the older rule reads those.
+  if (items.some((x) => /(?:^|\s)(?:and|or|aur|ya|ke|ki|ka|baad|after|you|can)(?:\s|$)/iu.test(x))) return [];
+  if (items.length < 3 || items.every(whole) || items.filter(known).length * 2 < items.length) return [];
+  const titled = items.every((x) => /^[A-Z]/u.test(x)); // "Data Science, Actuarial Science, ... and Cryptography": a heading-style list, read like a bullet list
+  if (items.some((x) => x.split(" ").some((w) => OTHER_FIELD_QUALIFIERS.has(w.toLowerCase()) || (!titled && /^[A-Z]/u.test(w) && !known(w))))) return [];
+  return items;
+}
+
 /** FU-3/FU-4: the canonical ask terms pathlynksTopicQuery emits (PL_ASK, duration cues), each with its fixed comparison clause. */
 const PL_ASK_TERMS = new Set(["salary", "shortest", "duration", "easiest", "difficulty", "best", "better", "cheapest", "demand", "highest"]);
 /**
@@ -1627,7 +1717,8 @@ export interface GuestMaskSpan {
   tag: GuestMaskTag;
 }
 /** Words that follow "I am" / "I'm" without being a name ("I am interested", "I'm in class 12"). */
-const GM_NOT_NAME = new Set(("in a an the from good interested confused studying not also very really currently going planning looking able unable ok okay fine new " +
+// 24 Dec: "medicine mein confuse hoon" and a list line "- Cryptography" went out as [NAME]; neither word is a name.
+const GM_NOT_NAME = new Set(("in a an the from good interested confused confuse cryptography studying not also very really currently going planning looking able unable ok okay fine new " +
   "sure still just now so too weak strong average bad curious worried keen passionate into doing preparing pursuing thinking trying ready unsure stuck " +
   "done finishing completing about at on after before over under below above getting having scoring class grade std standard and but here there " +
   "is was hoon hu hun hain hai h ke ki ka ko se me mein mai par pe bhi to toh aur ya lekin abhi").split(" "));

@@ -6818,6 +6818,7 @@ test("G3: after the shortlist changes, the next shortlist ask still answers; cle
 const ROW24=(p,u)=>p+" (at: "+u+", fit: good)";
 const MASTER24=ROW24("MSc Informatics","TU Sample"), OLD24=ROW24("BSc Science at Work","Synthetic University"), OTHER24=ROW24("MSc Design","College (West)");
 const NAME24={key:"name",value:"Student One",readOnly:true};
+const FAV24=v=>[{key:"favourites",value:v,readOnly:true}];
 const lines24=(list,name=NAME24,more=[])=>[...(name?[name]:[]),...(list?[{key:"shortlist",value:list,readOnly:true}]:[]),...more];
 /** One signed-in chat whose account details read `before` until the shortlist question is posted, and `after` from then on. */
 async function shortlistGrew24(before,after,o={}){
@@ -6873,6 +6874,9 @@ test("24 Dec shortlist add: the same student's own list growing keeps the reply 
     ["first",lines24(OLD24),lines24(MASTER24+"; "+OLD24)],
     ["last",lines24(OLD24+"; "+OTHER24),lines24(OLD24+"; "+OTHER24+"; "+MASTER24)],
     ["first ever",lines24(""),lines24(MASTER24)],
+    ["both lists the site sends",lines24(OLD24,NAME24,FAV24(OLD24)),lines24(MASTER24+"; "+OLD24,NAME24,FAV24(MASTER24+"; "+OLD24))],
+    ["both lists, first ever",lines24(""),lines24(MASTER24,NAME24,FAV24(MASTER24))],
+    ["only the second list is late",lines24(OLD24,NAME24,FAV24(OLD24)),lines24(OLD24,NAME24,FAV24(MASTER24+"; "+OLD24))],
     ["twelve to thirteen",lines24(many.join("; ")),lines24([MASTER24,...many.slice(0,11)].join("; ")+"; +1 more")],
   ]){
     const r=await shortlistGrew24(before,after);
@@ -6891,6 +6895,13 @@ test("24 Dec shortlist add: any other change of the account details still refuse
     ["a different long list",lines24(many("Course")),lines24(many("Other")+"; +13 more")],
     ["a shorter list",lines24(grown),lines24(OLD24)],
     ["the list gone",lines24(OLD24),lines24("")],
+    ["the second list is another student's",lines24(OLD24,NAME24,FAV24(OLD24)),lines24(MASTER24+"; "+OLD24,NAME24,FAV24(MASTER24+"; "+OTHER24))],
+    ["the second list got shorter",lines24(OLD24,NAME24,FAV24(OLD24+"; "+OTHER24)),lines24(MASTER24+"; "+OLD24,NAME24,FAV24(OLD24))],
+    ["the second list gone",lines24(OLD24,NAME24,FAV24(OLD24)),lines24(MASTER24+"; "+OLD24)],
+    ["the second list grown, the first another student's",lines24(OLD24,NAME24,FAV24(OLD24)),lines24(OTHER24,NAME24,FAV24(MASTER24+"; "+OLD24))],
+    ["two lines with one name",lines24(OLD24,NAME24,FAV24(OLD24)),lines24(OLD24,NAME24,[...FAV24(OLD24),...FAV24(MASTER24+"; "+OLD24)])],
+    ["a first second list with no line that says who it is",lines24(OLD24,null),lines24(OLD24,null,FAV24(MASTER24))],
+    ["both first lists with no line that says who it is",lines24("",null),lines24(MASTER24,null,FAV24(MASTER24))],
     ["a first list with no line that says who it is",lines24("",null),lines24(MASTER24,null)],
     ["another line that only looks like a list",lines24(OLD24,NAME24,[{key:"applications",value:OLD24,readOnly:true}]),lines24(OLD24,NAME24,[{key:"applications",value:grown,readOnly:true}])],
   ]){

@@ -2209,7 +2209,7 @@
         if (r.state === "ok" && r.signInSuggested === true) addSignIn(bubbleEl, lang);
       }
       // Unit C1: cards only on an answer (never on a crisis, sign-in or error reply; escalated returned above)
-      if (r.state === "ok" || r.state === "no_sourced_answer") addUi(bubbleEl, r.ui, auth ? null : m);
+      if (r.state === "ok" || r.state === "no_sourced_answer") addUi(bubbleEl, r.ui, m);
       if (r.state === "ok" && r.claims.length) {
         var ul = el(doc, "ul", claimSlot ? "claims answer" : "claims");
         ul.setAttribute("role", "list"); // list-style:none drops the list role in some browsers
@@ -4042,26 +4042,33 @@
     var accountLines, profileCheckedAt, checkingPortal=false;
     // 24 Dec (live, Vidysea dev): the first question after a finished "Shortlist" press failed its own account check. The API keeps the account details for
     // a minute and only a turn reads them again, so the added programme first shows in the check after that turn, and it was taken for another account.
-    // True only when the student's own shortlist got longer and nothing else moved: every other account line is the same, and every programme that
+    // Vidysea sends the same list twice, as "shortlist" and as "favourites", so both lines may grow.
+    // True only when the student's own list got longer and nothing else moved: every other account line is the same, and every programme that
     // was listed is still there (a full list may push out one old row for each new one). This proves no owner: the login and chat-list checks still do.
     function onlyShortlistGrew(was, now) {
-      function others(rows) { return rows.filter(function (n) { return rows.lists.indexOf(n) < 0; }).map(function (n) { return n.textContent; }); }
-      function listed(rows) {
+      function others(rows) { return rows.filter(function (n) { return rows.lists.shortlist !== n && rows.lists.favourites !== n; }).map(function (n) { return n.textContent; }); }
+      function listed(rows, key) {
         var out = {rows:[], hidden:0};
-        if (!rows.lists.length) return out;
-        out.rows = rows.lists[0].textContent.slice(factName("shortlist").length + 2).replace(/ \(account\)$/, "").split("; ").filter(function (part) {
+        if (!rows.lists[key]) return out;
+        out.rows = rows.lists[key].textContent.slice(factName(key).length + 2).replace(/ \(account\)$/, "").split("; ").filter(function (part) {
           var more = /^\+(\d+) more$/.exec(part);
           if (more) out.hidden = Number(more[1]);
           return !more && part !== "more not shown";
         });
         return out;
       }
-      if (was.lists.length > 1 || now.lists.length !== 1) return false;
-      var same = others(was), old = listed(was), cur = listed(now), left = cur.rows.slice();
-      if (JSON.stringify(same) !== JSON.stringify(others(now)) || (!old.rows.length && !same.length)) return false;
-      var gone = old.rows.filter(function (row) { var at = left.indexOf(row); if (at >= 0) left.splice(at, 1); return at < 0; }).length;
-      var added = cur.rows.length + cur.hidden - old.rows.length - old.hidden;
-      return added > 0 && gone <= Math.min(added, cur.hidden) && (!old.rows.length || gone < old.rows.length);
+      if (was.lists.twice || now.lists.twice) return false; // two lines with one name: never guess which is which
+      function text(rows, key) { return rows.lists[key] ? rows.lists[key].textContent : ""; }
+      function grew(key) {
+        var old = listed(was, key), cur = listed(now, key), left = cur.rows.slice();
+        var gone = old.rows.filter(function (row) { var at = left.indexOf(row); if (at >= 0) left.splice(at, 1); return at < 0; }).length;
+        var added = cur.rows.length + cur.hidden - old.rows.length - old.hidden;
+        return added > 0 && gone <= Math.min(added, cur.hidden) && (!old.rows.length || gone < old.rows.length);
+      }
+      var same = others(was), keys = ["shortlist", "favourites"], moved = keys.filter(function (key) { return text(was, key) !== text(now, key); });
+      // something that was there before must still say who this is: another account line, or old rows in every list that moved
+      if (JSON.stringify(same) !== JSON.stringify(others(now)) || (!same.length && !moved.every(function (key) { return listed(was, key).rows.length; }))) return false;
+      return moved.length > 0 && moved.every(grew);
     }
     var profileNow = env && typeof env.now === "function" ? env.now : Date.now;
     async function refreshProfile(decision) {
@@ -4101,7 +4108,7 @@
       consentNeeded = !!r.consent; // per resource: only the profile answer decides whether the memory poll runs
       if (r.consent) { clearEvidence(); accountLines=undefined; showConsentNote(); return false; }
       var previousLines=accountLines;
-      accountLines=[];accountLines.lists=[];
+      accountLines=[];accountLines.lists={};
       memoryListeners.splice(0).forEach(function (off) { off(); });
       // T-068: two parts. asks holds the "Should I remember this?" cards and is always on screen; facts is the "What I remember" list, a sheet the header button opens.
       var hadFocus = host.shadowRoot && host.shadowRoot.activeElement, onHead = !!hadFocus && hadFocus === askHeadNow; // 3 Dec: a rebuild must not drop focus from the drop-down header
@@ -4118,7 +4125,7 @@
         if (!item || typeof item.key !== 'string' || typeof item.value !== 'string') return;
         var row = el(doc,'div','fact');
         row.appendChild(el(doc,'p','',factName(item.key.slice(0,128)) + ': ' + item.value.slice(0,1000) + (item.readOnly ? ' (account)' : item.status === 'proposed' ? ' (awaiting confirmation)' : '')));
-        if (item.readOnly) { accountLines.push(row.children[0]); if (item.key === 'shortlist') accountLines.lists.push(row.children[0]); }
+        if (item.readOnly) { accountLines.push(row.children[0]); if (item.key === 'shortlist' || item.key === 'favourites') { if (accountLines.lists[item.key]) accountLines.lists.twice = true; accountLines.lists[item.key] = row.children[0]; } }
         var choice = candidateFor(item);
         function button(parent, label, action, payload, what) {
           var btn = el(doc,'button','',label); btn.type='button';

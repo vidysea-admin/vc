@@ -145,12 +145,12 @@ test("T-077 guest cards use visible lines after page extraction, including Hindi
   withUrl.h.destroy();
 });
 
-test("T-077 guest cards preserve near matches, signed-in text and invalid UI fallback", async () => {
+test("T-077 guest cards preserve near matches and invalid UI fallback; a signed-in reply that says the card line itself drops the copy too", async () => {
   const line = "University Search: Find programmes.";
   for (const message of ["More " + line, line + " Extra", "Different: Find programmes.", "University Search:  Find programmes.", "University Search: Find programmes!", "university Search: Find programmes.", line]) {
     const q = page({ message, signed: message === line, ui: surface([toolCard]) });
     await q.ask();
-    assert.equal(q.log.textContent.split(toolCard.purpose).length, message.includes(toolCard.purpose) ? 3 : 2, message);
+    assert.equal(q.log.textContent.split(toolCard.purpose).length, message.includes(toolCard.purpose) && message !== line ? 3 : 2, message);
     q.h.destroy();
   }
   for (const ui of [null, surface([{ ...toolCard, open: {} }])]) {
