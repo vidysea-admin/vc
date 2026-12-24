@@ -238,7 +238,9 @@ test("R2 graph (PL-G-070 live): undated NZ$ and £ ranges beside an official pag
   const out = await guest("New Zealand generally comes out cheaper for a bachelor's degree because undergraduate courses typically range from about NZ$35,000 to NZ$55,000 per year, whereas many UK undergraduate degrees for international students start higher and can exceed £38,000 annually. However, most UK bachelor's degrees take three years instead of four, which can shorten your overall living costs.",
     [{ url: REDIRECT, title: "studywithnewzealand.govt.nz" }, { url: REDIRECT + "2", title: "topuniversities.com" }])("Which is cheaper for a bachelor degree, the UK or New Zealand?");
   const m = out.response.message ?? "";
-  assert.doesNotMatch(m, /35,000|55,000|38,000/, m);
+  assert.doesNotMatch(m, /35,000|55,000|exceed/, m);
+  // 24 Dec: the only £38,000 left is the dated official range printed under the answer.
+  assert.equal(m.split("38,000").length - 1, 1, m); assert.match(m, /£11,400–£38,000, .*Study UK, British Council, checked 24 Dec 2026/u, m);
 });
 
 test("R2 (PL-G-059 live, Hinglish): undated euro amounts beside an official source are removed", () => {

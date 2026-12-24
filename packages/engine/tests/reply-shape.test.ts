@@ -320,10 +320,10 @@ for (const text of [
   if (web) assert.match(prompt, /official university pages for each programme/i);
   else assert.doesNotMatch(prompt, /search official university pages for each programme/i);
   assert.equal(response.state, "ok");
-  // No web result was supplied. The graph adds tool links and, for cost questions, curated visa sources.
+  // No web result was supplied. The graph adds tool links and, for cost questions, curated visa and tuition sources.
   const evidence = response.sources.filter((s) => !s.id.startsWith("catalog-"));
   assert.deepEqual(evidence.map((s) => new URL(s.url!).hostname).sort(),
-    ["www.canada.ca", "www.legislation.gov.au"]);
+    ["www.canada.ca", "www.educanada.ca", "www.legislation.gov.au"]);
   assert.ok(response.message?.startsWith(answer + "\n\n" + ask));
   assert.equal(response.message?.split(ask).length, 2);
 });
