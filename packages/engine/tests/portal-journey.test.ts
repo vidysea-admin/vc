@@ -865,7 +865,7 @@ test("shortlist review: of several programmes the one that is not there is named
   const dup = await student("add both to my shortlist", { ...vySite().deps, ...deciding(adding("Informatics, Data Science Technical University of Munich", { refersTo: "last_answer" })) },
     { memory: { ...LAST.memory, facts: [{ key: "shortlist", source: "vidysea", value: "Master of Science in Informatics (at: Technical University of Munich, decision: interested)" }] } }, vy);
   assert.deepEqual(named(dup.response.ui), [TUM[1]]);
-  assert.match(dup.response.message ?? "", /Informatics \(Technical University of Munich\) is already on your Vidysea shortlist/);
+  assert.match(dup.response.message ?? "", /Informatics \(Technical University of Munich\) is already on your Vidysea shortlist, so nothing was added\./);
   // More than three: three are shown, and the reply says so.
   const many = await student("add MBA, LLM, MSc Physics and MSc Chemistry at University of Leeds to my shortlist", { ...vySite(leeds("MBA", "LLM", "MSc Physics", "MSc Chemistry")).deps, ...deciding(adding(null)) }, {}, vy);
   assert.equal(named(many.response.ui).length, 3);

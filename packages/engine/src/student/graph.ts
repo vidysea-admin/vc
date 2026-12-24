@@ -137,8 +137,7 @@ import {
   ROADMAP_WARNING_BY_LANG,
   SIGNIN_NEEDED_BY_LANG,
   lineFor,
-  DETAIL_NOT_SAVED,
-  THAT_DETAIL,
+  detailsNotSaved,
   type ReplyLang,
   DEVANAGARI_CHAR_CLASS,
   scriptRuleFor,
@@ -3564,7 +3563,7 @@ export function choiceHint(question: string): string {
   const told = !WANTS_PICK_RE.test(own) && (ASKS_TO_BE_TOLD_RE.test(own) || (!pair && NAMES_FACT_RE.test(own)) || (pair ? STUDY_FACT_RE.test(own) || (pointsThere(own) && /\?/u.test(own)) : STUDY_FACT_RE.test(own) && TALK_ASKS_RE.test(own)));
   if (pair) {
     const both = ` The student is still choosing between ${pair[0]} and ${pair[1]}: the answer covers both countries and fits what the brackets say.`;
-    if (asksWhatNext(own)) return `${both} Name one practical next step that moves this choice on, keep to the leaning in the brackets, and do not ask for their class or interests again.${CHOICE_AMOUNTS}${gentle}`;
+    if (asksWhatNext(own)) return `${both} Name one practical next step that moves this choice on, keep to the leaning in the brackets, and do not ask for their class or interests again.${CHOICE_AMOUNTS}${COMPARE_HINTS.next}`;
     return told ? `${both} Say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}` : `${both}${lean}${CHOICE_AMOUNTS}${gentle}`;
   }
   const two = twoOptions(own);
@@ -4863,7 +4862,7 @@ function examCarryAllowed(context: readonly GuestContextTurn[]): boolean {
   return context.slice(context.indexOf(target) + 1).some((t) => referenceStepFollowUp(t.q) && PREP_EXAM_RE.test(t.a.normalize("NFC")));
 }
 const PREV_Q_CARRY_MAX = 160;
-/** Fix item 2: a comparison question in Hindi or Hinglish ("X और Y में क्या अंतर है?", "X aur Y mein kya farak hai?"). */
+/** A comparison question in Hindi or Hinglish ("X और Y में क्या अंतर है?", "X aur Y mein kya farak hai?"). */
 const COMPARE_Q_RE = /अंतर|अन्तर|फर्क|फ़र्क|तुलना|बनाम|\b(?:antar|farak|fark|farq)\b/iu;
 /** Fix item 2: study-level words that do not make a list ask a question of its own ("which of these for a masters?"). */
 const LEVEL_ONLY_WORDS: ReadonlySet<string> = new Set(["masters", "master", "ms", "msc", "mtech", "ma", "phd", "bachelors", "bachelor", "ug", "pg", "undergraduate", "postgraduate"]);
@@ -5527,7 +5526,7 @@ const askedBack = (text: string): string[] => ASKED_BACK_RES.flatMap((re) => re.
 function recallReply(input: StudentTurnInput, asked: readonly string[], replyLang: ReplyLang): string | undefined {
   if (input.mode !== "authenticated" || !input.memory || asked.length === 0) return undefined;
   const lang = replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en";
-  const facts = memoryFacts(input), found: string[] = [], missing: string[] = [];
+  const facts = memoryFacts(input), found: string[] = [], missing: (string | undefined)[] = [];
   for (const name of asked) {
     const form = factKeyForm(name);
     const topic = RECALL_TOPICS.find((t) => t.keys.test(form)) ?? RECALL_TOPICS.find((t) => new RegExp(`^(?:${t.words})$`, "iu").test(name.trim()));
@@ -5538,10 +5537,10 @@ function recallReply(input: StudentTurnInput, asked: readonly string[], replyLan
     const lines = memoryLines(held, replyLang);
     if (lines.length > 0) found.push(...lines.filter((l) => !found.includes(l)));
     else if (held.length > 0 || /strength|talent/iu.test(name) || (!topic && (SITE_KEPT_RE.test(name) || (input.memory.facts.some((f) => factKeyForm(f.key) === form))))) return undefined;
-    else missing.push(lineFor(DETAIL_NOT_SAVED, lang).replace("{label}", (topic && memoryLabel(topic.key, "student-confirmed", replyLang)) ?? lineFor(THAT_DETAIL, lang)));
+    else missing.push(topic && memoryLabel(topic.key, "student-confirmed", replyLang));
   }
   const one = found.length === 1 ? `${found[0]!.slice(2)}${lang === "hi" ? "।" : "."}` : found.join("\n");
-  return [one, ...new Set(missing)].filter((x) => x !== "").join("\n\n");
+  return [one, detailsNotSaved(missing, lang)].filter((x) => x !== "").join("\n\n");
 }
 /** 23 Dec (S-27): "what was I asking about?": the last question of this chat in the student's own words. */
 function lastQuestionReply(input: StudentTurnInput, lang: ReplyLang): string | undefined {

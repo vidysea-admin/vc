@@ -1070,7 +1070,7 @@ export function barePageSources(text: string, sources: readonly Source[], partne
     const url = toolUrl(t);
     if (have.has(url) || !toolNamedIn(bare, t)) continue;
     have.add(url);
-    out.push({ id: `pathlynks-page-${t.id}`, kind: "web", title: t.label, url });
+    out.push({ id: `pathlynks-page-${t.id}`, kind: "web", title: displayToolLabel(t, /\p{Script=Devanagari}/u.test(text) ? "hi" : "en"), url });
   }
   return out;
 }

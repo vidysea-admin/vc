@@ -297,7 +297,7 @@ test("Analyst pay: local units, dated sources and employment search after a dest
       assert.doesNotMatch(message, /salaries vary by location/i);
       if (country === "Germany") {
         assert.match(message, /€4,732.*€7,357/);
-        assert.match(message, /median.*€5,924/i);
+        assert.match(message, /median.*€5,924/i); assert.match(message, /€56,784–€88,284, with a median near €71,088/);
         assert.match(message, /gross.*month|month.*gross/i);
         assert.match(message, /group.*data analysts/i);
         assert.match(message, /2025/);
@@ -1170,6 +1170,9 @@ test("23 Dec: about recall with `details` answers only what was asked, whatever 
     ["how much did I say I can spend on college each year?", ["budget"], /^Budget: ₹25 lakh/], ["remind me which hobby thing I told you", ["interest"], /^Interest: building drones/],
     ["which class am I in, and what am I interested in?", ["grade", "interest"], /^- Class \/ grade: 12[^\n]*\n- Interest: building drones[^\n]*$/], ["how many hours is my science club?", ["science_club_hours"], /^Science club hours: 2 a week/],
     ["where did I say I want to go?", ["country"], /^Target country: I have nothing saved about this yet\./], ["what did I say about the exam I like?", ["favourite exam"], /^That detail: I have nothing saved about this yet\./],
+    // 24 Dec (S-28): two details that are both not saved are said once.
+    ["where did I say I want to go, and for which exam?", ["country", "favourite exam"], /^Target country and the other detail: I have nothing saved about this yet\.(?![\s\S]*nothing saved)/],
+    ["my budget, my country and my exam?", ["budget", "country", "exam"], /^Budget: ₹25 lakh[^\n]*\n\nTarget country and the other detail: I have nothing saved(?![\s\S]*nothing saved)/],
   ] as const) {
     const { result, web } = await askOwn(text, { about: "recall", details: [...details] });
     assert.match(result.response.message!, want, text); assert.equal(result.selectedTool, "profile_view"); assert.equal(web, 0);
@@ -1371,7 +1374,10 @@ test("carry (review): only a wish settles on one of the two countries; one that 
   // A question about one of the two: "there" right after it is that one, and the choice itself stays open.
   const asked = { q: "what are the fees in Ireland?", a: "They differ by course." };
   assert.match(carryStudyTalk("aur wahan visa kaise milega?", [PAIR, asked]) ?? "", /studying in Ireland, budget 30 lakh\)$/);
-  assert.match(carryStudyTalk("what should I do next?", [PAIR, asked]) ?? "", /comparing Canada and Ireland/);
+  const next = carryStudyTalk("what should I do next?", [PAIR, asked]) ?? "";
+  assert.match(next, /comparing Canada and Ireland/);
+  // 24 Dec (T-24): the next step names places to start only from what the sources show.
+  assert.match(choiceHint(next), /name two of those as places to start; if not, name none/);
 });
 
 test("carry (review 2): a remark on one country, or liking it too, leaves both open; one fact about the other is no change of mind", () => {

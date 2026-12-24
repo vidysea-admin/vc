@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
-import { intentToolsFor, intentToolsForTurn } from "../src/tools/catalog.js";
+import { barePageSources, intentToolsFor, intentToolsForTurn } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const PL = "pathlynks-preprod";
@@ -146,4 +146,10 @@ test("live shape on abd624b1 (invite off): the Hindi self ask comes whole in Hin
   assert.doesNotMatch(self.message ?? "", /I'm the Virtual Counsellor/u, self.message);
   const follow = await plGuest("Okay, what should I do first?", [{ q: "I have no clarity about my career", a: "It is totally normal to feel confused about your career at first. You can start by exploring your favorite subjects, talking to a counsellor, or taking an aptitude test to find what fits your interests best.\n\nYou can also use these on PathLynks:\nCareer Discovery Quiz: Answer five quick questions to see the career areas that fit how you like to work. https://preprodpathlynks.vidysea.com/discover" }]);
   assert.match(follow.message ?? "", /\/discover/u, follow.message);
+});
+
+test("24 Dec (T-05): the page a Hindi reply names is titled in Hindi with its English name; an English reply keeps the English title", () => {
+  const title = (text: string) => barePageSources(text, [], "pathlynks-preprod").map((s) => s.title);
+  assert.deepEqual(title("आप यहाँ करियर देख सकते हैं: /career-library"), ["करियर लाइब्रेरी (Career Library)"]);
+  assert.deepEqual(title("You can look at careers here: /career-library"), ["Career Library"]);
 });

@@ -972,6 +972,8 @@ export const BARE_ANSWER = /^(?:it['’]?s|it\s+(?:is|covers)|yes|no|only\s+if|f
 export const COMPARE_HINTS = {
   gentle: " Suggest and do not decide for them; the question back is one easy question or next step they may skip.",
   lean: " Write exactly two short sentences. The first says which one you lean towards and why, tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. A stated wish decides the lean: English-taught courses point to the country where most degrees are taught in English, and a tight budget to the one that costs less. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.",
+  // 24 Dec (T-24): "what should I do next?" got a step with no place to start from.
+  next: " Suggest and do not decide for them. If the sources shown name universities in the country they lean to, name two of those as places to start; if not, name none and ask which kind of university they want to look at. Give no fee, deadline or visa figure that no shown source states. The question back is one easy question they may skip.",
   span: " The question back asks, in words and with no number, whether that budget is per year or for the whole course.",
 } as const;
 export const sameCriteriaHint = (places: readonly [string, string]): string =>
@@ -1055,7 +1057,7 @@ export const GENERAL_GUIDANCE_PROMPT = [
   CHAT_LENGTH_LINE,
   PRODUCT_FIRST_LINE,
   "Plain sentences only: no headings, lists or tables.",
-  "Write in the language named by replyLang: en = English, hi = Hindi in Devanagari, hi-Latn = Hinglish: Hindi in the Roman (English) alphabet only, never Devanagari.",
+  "Write in the language named by replyLang: en = English, hi = Hindi in Devanagari, hi-Latn = Hinglish: Hindi in the Roman (English) alphabet only, never Devanagari. In Hindi call the student \"आप\" and in Hinglish \"aap\" in every sentence, never \"तुम\" or \"tum\".",
   SCRIPT_MIRROR_LINES,
   "Match the student's tone and vibe as well as their language: casual and friendly if they write casually, clear and formal if they write formally, always warm and simple.",
   "Never include a link, a web address, an e-mail address or a phone number, and never name a person.",
@@ -1097,7 +1099,7 @@ export const GROUNDED_GUIDANCE_PROMPT = [
 ].join("\n");
 /** The fixed Roman-script rule for a Hinglish reply (also the one-time correction when a reply comes back in Devanagari). */
 export const HI_LATN_SCRIPT_RULE =
-  "Write the whole reply in Hinglish: Hindi in the Roman (English) alphabet, the way Indian students type in chat, for example \"BA Journalism 3 saal ka course hai.\" Never use Devanagari script.";
+  "Write the whole reply in Hinglish: Hindi in the Roman (English) alphabet, the way Indian students type in chat, for example \"BA Journalism 3 saal ka course hai.\" Never use Devanagari script. Call the student \"aap\" in every sentence, never \"tum\".";
 /**
  * B1-2 (Vidysea H8, 5 Dec): a Hindi (Devanagari) reply holding letters of another script (Gurmukhi, Arabic/Urdu, any other Indic script and so
  * on). Latin (GRE, IELTS), digits, punctuation and symbols are allowed; one foreign letter is enough, a Hindi reader cannot read it.
@@ -1851,11 +1853,17 @@ export const REMEMBER_LINES = Object.freeze({
   askChange: lines("Should I change {label} from \"{old}\" to \"{value}\"? Please confirm or say no.", "क्या मैं \"{label}\" को \"{old}\" से बदलकर \"{value}\" कर दूँ? हाँ या नहीं लिखिए।", "Kya main \"{label}\" ko \"{old}\" se badalkar \"{value}\" kar doon? Haan ya nahi likhiye."),
 });
 /** 23 Dec: "what was my budget?" when it is not among the saved details. */
-export const DETAIL_NOT_SAVED: ByLang = lines(
+const DETAIL_NOT_SAVED: ByLang = lines(
   "{label}: I have nothing saved about this yet. Tell me now and I will ask before saving it. If it still waits for your OK, it is under \"What I remember\".",
   "{label}: इसके बारे में अभी कुछ सेव नहीं है। अभी बताइए, सेव करने से पहले आपसे पूछा जाएगा। अगर वह आपकी मंज़ूरी के इंतज़ार में है, तो \"What I remember\" में देखिए।",
   "{label}: iske baare mein abhi kuch save nahi hai. Abhi bataiye, save karne se pehle aapse poocha jayega. Agar woh aapke OK ke intezaar mein hai, to \"What I remember\" mein dekhiye.");
-export const THAT_DETAIL: ByLang = lines("That detail", "वह जानकारी", "Woh detail");
+const THAT_DETAIL: ByLang = lines("That detail", "वह जानकारी", "Woh detail");
+const OTHER_DETAIL: ByLang = lines(" and the other detail", " और दूसरी जानकारी", " aur doosri detail");
+/** One line for every asked detail that is not saved (24 Dec, S-28: two almost equal lines stood under each other). A detail with no label of its own is "the other detail" beside a named one. */
+export function detailsNotSaved(labels: readonly (string | undefined)[], lang: ReplyLang): string {
+  const named = [...new Set(labels.filter((x): x is string => x !== undefined))];
+  return labels.length === 0 ? "" : lineFor(DETAIL_NOT_SAVED, lang).replace("{label}", () => named.length === 0 ? lineFor(THAT_DETAIL, lang) : named.join(", ") + (labels.includes(undefined) ? lineFor(OTHER_DETAIL, lang) : ""));
+}
 /** 23 Dec (row 23): what the chat says about the student's own application draft. {list}, {n}, {filled}, {total}, {next} and {max} are filled by the caller. */
 export const DRAFT_LINES = Object.freeze({
   later: lines("I could not open your application draft just now. Nothing in it has changed. Please try once more.", "आपका आवेदन ड्राफ्ट अभी खुल नहीं पाया। उसमें कुछ नहीं बदला है। कृपया एक बार फिर कोशिश कीजिए।", "Aapka application draft abhi khul nahi paya. Usme kuch nahi badla hai. Kripya ek baar phir koshish kijiye."),
@@ -2079,21 +2087,21 @@ export const SHORTLIST_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"one" |
   en: { it: "it", missed: "I could not find {q} in the Vidysea search.", unread: "I could not check {q} in the Vidysea search just now.", rest: "I show three at a time; ask me for the others after these.",
     one: "I found {name} on Vidysea. To add it to your shortlist, tick the box and press Shortlist. Nothing is added before that.",
     many: "These programmes on Vidysea fit what you wrote. Tick the box on the one you want and press Shortlist. Nothing is added before that.",
-    dup: "{name} is already on your Vidysea shortlist.", none: "I could not find {q} in the Vidysea search, so nothing has been added. You can look for it in the search below.",
+    dup: "{name} is already on your Vidysea shortlist, so nothing was added.", none: "I could not find {q} in the Vidysea search, so nothing has been added. You can look for it in the search below.",
     down: "The Vidysea search did not answer just now, so nothing has been added. You can open the search below and use Shortlist there.",
     which: "Which programme at which university should go on your Vidysea shortlist? Write both names.", guest: "Please sign in to add this to your Vidysea shortlist; the search below is open to you without an account.",
     title: "Add this programme to your Vidysea shortlist", programme: "Programme", university: "University", place: "Place", tick: "I want to add this to my shortlist", button: "Shortlist", search: "Search on Vidysea", open: "Open" },
   hi: { it: "यह कोर्स", missed: "Vidysea की खोज में मुझे {q} नहीं मिला।", unread: "Vidysea की खोज में {q} अभी नहीं देखा जा सका।", rest: "एक बार में तीन ही दिखते हैं; बाकी इनके बाद पूछ लीजिए।",
     one: "मुझे Vidysea पर {name} मिला। इसे अपनी शॉर्टलिस्ट में जोड़ने के लिए बॉक्स पर टिक कीजिए और शॉर्टलिस्ट करें दबाइए। उससे पहले कुछ नहीं जुड़ता।",
     many: "Vidysea पर ये कोर्स आपकी बात से मेल खाते हैं। जो चाहिए उस पर टिक कीजिए और शॉर्टलिस्ट करें दबाइए। उससे पहले कुछ नहीं जुड़ता।",
-    dup: "{name} पहले से आपकी Vidysea शॉर्टलिस्ट में है।", none: "Vidysea की खोज में मुझे {q} नहीं मिला, इसलिए कुछ नहीं जोड़ा गया। नीचे की खोज में आप इसे खुद देख सकते हैं।",
+    dup: "{name} पहले से आपकी Vidysea शॉर्टलिस्ट में है, इसलिए कुछ नहीं जोड़ा गया।", none: "Vidysea की खोज में मुझे {q} नहीं मिला, इसलिए कुछ नहीं जोड़ा गया। नीचे की खोज में आप इसे खुद देख सकते हैं।",
     down: "Vidysea की खोज से अभी जवाब नहीं आया, इसलिए कुछ नहीं जोड़ा गया। नीचे की खोज खोलकर आप वहीं से शॉर्टलिस्ट कर सकते हैं।",
     which: "आपकी Vidysea शॉर्टलिस्ट में किस यूनिवर्सिटी का कौन सा कोर्स जोड़ना है? दोनों के नाम लिखिए।", guest: "इसे अपनी Vidysea शॉर्टलिस्ट में जोड़ने के लिए साइन इन कीजिए; नीचे की खोज बिना अकाउंट के भी खुलती है।",
     title: "इस कोर्स को अपनी Vidysea शॉर्टलिस्ट में जोड़ें", programme: "कोर्स", university: "यूनिवर्सिटी", place: "जगह", tick: "मैं इसे अपनी शॉर्टलिस्ट में जोड़ना चाहता/चाहती हूँ", button: "शॉर्टलिस्ट करें", search: "Vidysea पर खोजें", open: "खोलें" },
   "hi-Latn": { it: "ye programme", missed: "Vidysea search mein mujhe {q} nahi mila.", unread: "Vidysea search mein {q} abhi nahi dekha ja saka.", rest: "Ek baar mein teen hi dikhte hain; baaki inke baad poochh lijiye.",
     one: "Mujhe Vidysea par {name} mila. Ise apni shortlist mein jodne ke liye box par tick kijiye aur Shortlist dabaiye. Usse pehle kuch nahi judta.",
     many: "Vidysea par ye programmes aapki baat se milte hain. Jo chahiye us par tick kijiye aur Shortlist dabaiye. Usse pehle kuch nahi judta.",
-    dup: "{name} pehle se aapki Vidysea shortlist mein hai.", none: "Vidysea search mein mujhe {q} nahi mila, isliye kuch nahi joda gaya. Neeche ki search mein aap ise khud dekh sakte hain.",
+    dup: "{name} pehle se aapki Vidysea shortlist mein hai, isliye kuch nahi joda gaya.", none: "Vidysea search mein mujhe {q} nahi mila, isliye kuch nahi joda gaya. Neeche ki search mein aap ise khud dekh sakte hain.",
     down: "Vidysea search se abhi jawab nahi aaya, isliye kuch nahi joda gaya. Neeche ki search kholkar aap wahin se Shortlist kar sakte hain.",
     which: "Aapki Vidysea shortlist mein kis university ka kaun sa programme jodna hai? Dono ke naam likhiye.", guest: "Ise apni Vidysea shortlist mein jodne ke liye sign in kijiye; neeche ki search bina account ke bhi khulti hai.",
     title: "Is programme ko apni Vidysea shortlist mein jodein", programme: "Programme", university: "University", place: "Jagah", tick: "Main ise apni shortlist mein jodna chahta/chahti hoon", button: "Shortlist", search: "Vidysea par search", open: "Kholein" },
@@ -2126,7 +2134,7 @@ export function analystPay(market: "Germany" | "India"): { message: string; sour
   const germany = market === "Germany";
   return {
     message: germany
-          ? "In Germany, the middle half of full-time workers in the specialist group that includes data analysts earned €4,732–€7,357 gross per month. The median was €5,924.\n\n" +
+          ? "In Germany, the middle half of full-time workers in the specialist group that includes data analysts earned €4,732–€7,357 gross per month. The median was €5,924. Over twelve months that is about €56,784–€88,284, with a median near €71,088.\n\n" +
             "Germany’s Federal Employment Agency groups data analysts with other database specialists. These are 2025 figures for the whole group, not a starting salary or take-home pay. Checked 17 Dec 2026.\n\nAre you looking at your first job or an experienced role?"
           : "In India, Indeed reports a typical data analyst salary range of ₹3,00,759–₹12,44,584 per year. The average is ₹6,11,817 per year.\n\n" +
             "This estimate uses 459 salaries from job postings over 36 months, updated 5 Dec 2026 and checked 17 Dec 2026. It covers different experience levels, so a starting offer may differ.\n\nWhich city and experience level should we compare?",

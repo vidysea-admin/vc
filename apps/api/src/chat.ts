@@ -2396,8 +2396,10 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           // option chips, gets no second question written in; the card (memoryConfirmation) still shows. Not written means not "asked", so a later plain answer carries it once.
           const hasQuestion = asksOfItsOwn(response.message ?? "");
           const hasChips = response.message !== undefined && JSON.stringify(response.ui ?? []).includes('"component":"Chips"');
+          // 24 Dec (S-28): "what was my budget?" is answered with what is saved; another waiting detail is left to its card.
+          const recalled = result.selectedTool === "profile_view" && response.message !== undefined;
           const message = memoryReply !== undefined || rememberAsk ? response.message ?? question
-            : asked || hasQuestion || hasChips ? response.message! : [response.message, question].filter(Boolean).join(NL2);
+            : asked || hasQuestion || hasChips || recalled ? response.message! : [response.message, question].filter(Boolean).join(NL2);
           response = TurnResponseSchema.parse({ ...response, ...(message.length <= 8000 ? { message } : {}), memoryConfirmation: prompt });
         }
       }

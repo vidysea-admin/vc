@@ -1540,7 +1540,7 @@ test("23 Dec: a card whose detail changed meanwhile saves nothing and says no 'S
 
 test("23 Dec: 'what was my budget?' gets the budget alone, a detail that is not saved is said to be not saved, and 'what do you remember about me' still lists all", async () => {
   let about = "remember";
-  const { w, say } = await rememberWorld(byWords([[/drones/, [{ key: "interest", value: "building drones" }]], [/20 lakh/, [{ key: "budget_inr", value: "2000000" }]]]), {}, { graph: { understand: { env: {}, onTurn: () => undefined,
+  const { w, say, saved } = await rememberWorld(byWords([[/drones/, [{ key: "interest", value: "building drones" }]], [/20 lakh/, [{ key: "budget_inr", value: "2000000" }]], [/chess/, [{ key: "hobby", value: "chess" }]]]), {}, { graph: { understand: { env: {}, onTurn: () => undefined,
     provider: new MockProvider({ responses: { "student-turn-decide": (() => decideOut({ about, move: "answer", intent: "chit_chat" })) as never } }) } } });
   try {
     for (const text of ["remember that I like building drones", "remember my budget is 20 lakh"]) { await say(text); await say("yes"); }
@@ -1551,6 +1551,13 @@ test("23 Dec: 'what was my budget?' gets the budget alone, a detail that is not 
     assert.doesNotMatch(country.message, /drones|20 lakh/, country.message); assert.match(country.message, /nothing saved about this yet|couldn't verify/, country.message);
     const all = await say("What do you remember about me?");
     assert.match(all.message, /drones/); assert.match(all.message, /₹20 lakh/);
+    // 24 Dec (S-28): another detail still waiting for its yes keeps its card, and its question is not written under the answer.
+    about = "advice"; await say("I love chess in my free time");
+    about = "recall"; const again = await say("what was my budget?");
+    assert.equal(again.json.memoryConfirmation?.value, "chess", JSON.stringify(again.json));
+    assert.match(again.message, /^Budget: ₹20 lakh/, again.message); assert.doesNotMatch(again.message, /Should I (?:remember|change)/, again.message);
+    assert.match((await say("yes")).message, /chess/, "a bare yes brings the question of the card"); assert.equal((await saved()).hobby, undefined);
+    await say("yes"); assert.equal((await saved()).hobby, "chess");
   } finally { w.cleanup(); }
 });
 
