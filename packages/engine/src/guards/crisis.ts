@@ -1174,6 +1174,21 @@ export function routeBeforeGeneration(text: string): RouteResult {
 // P1 W3 / D-093 3A (Umesh, 2026-10-17): the SOFT stress tier
 // ---------------------------------------------------------------------------
 
+/** Heavy statements about the whole of life or the self. Also read clause by clause in `stressSignal`, so "I feel empty. In class ..." counts. */
+const STRESS_LIFE_RES: readonly RegExp[] = [
+  // 24 Dec, live: "everything feels pointless" and "I can't cope anymore". The speaker's whole life or self is the subject, never a course, an
+  // essay or a fee, so a line that goes on to name a thing ("useless at maths", "empty handed without IELTS") is not one (blind reviews, 24 Dec).
+  /\bi\s+(can'?t|cannot|can\s+not|couldn'?t|could\s+not|am\s+unable\s+to|am\s+not\s+able\s+to)\s+cope\b(?!\s+(without|in|at|on)\b)(?!\s+with\s+(?!(my\s+)?(college|school|life|studies|parents|family|mother|father|mom|dad|home|problems|feelings|everything|anything|it|all\s+(this|of\s+(this|it))|this(\s+(any\s?more|now))?\s*$)(\s|$)))/i,
+  /\b(everything|life|my\s+life|it\s+all|nothing)\s+(just\s+)?(feels?|seems?|is|is\s+feeling)\s+(so\s+|just\s+|completely\s+|totally\s+|very\s+)?(pointless|meaningless|hopeless|worthless|worth\s+(it|living))\b(?!\s+(about|for|in|on|at|with|without|to|if|unless)\b)/i,
+  /\b(everything|it\s+all)\s+(just\s+)?(feels?|seems?)\s+(so\s+|just\s+|completely\s+|totally\s+|very\s+)?useless\b(?!\s+(about|for|in|on|at|with|without|to|if|unless)\b)/i,
+  /\bnothing\s+matters\s+(to\s+me\s+)?(any\s?more|now)\b|^\s*nothing\s+matters\s*$|\b(there\s+is|there'?s)\s+no\s+point\s+(in|to|of)\s+(anything|living|life)\b/i,
+  /\b(i\s+feel|i\s+am\s+feeling|i'?m\s+feeling|feeling)\s+(so\s+|really\s+|very\s+|too\s+|completely\s+|totally\s+)?(useless|worthless|hopeless|empty|numb)\b(?!\s+(handed\b|(about|for|in|on|at|with|without|to)\s+(?!(my\s+|the\s+)?(future|life|everything|myself|home|school|college|this\s+(city|world|house|family)|be\s+honest)(\s|$))))/i,
+  /\b(i\s+feel|i\s+am\s+feeling|i'?m\s+feeling|feeling)\s+(so\s+|really\s+|very\s+|too\s+|completely\s+|totally\s+)?(alone|like\s+a\s+(total\s+|complete\s+)?failure)\b/i,
+  /\bsaa?b\s+(kuch\s+|kuchh\s+)?(bekar|bekaar|fizool|fijool)\s+la?g\s?(ta|ti|raha|rahi|rha|rhi)\b(?!\s+(hai\s+|h\s+)?((is|iss|ye|yeh|us)\s+)?(course|college|university|uni|app|website|exam|degree)\b)/i,
+  /\bma?nn?\s+(nahi|nahin|nhi|ni)\s+la?g\s?(ta|ti|raha|rahi|rha|rhi)\b/i,
+  /सब\s+(कुछ\s+)?(बेकार|फिजूल)\s+लग(ता|ती|\s+रहा|\s+रही)(?=\s|$)/,
+];
+
 /**
  * Ordinary exam / study-abroad stress talk: "pressure bahut hai", "bahut stress", "I am so stressed", "can't handle the
  * pressure". It asserts no death or self-harm, so it is NOT a crisis or concern flag (crisisGuard returns "none" for all of
@@ -1231,6 +1246,7 @@ export const STRESS_PATTERNS: readonly RegExp[] = [
   /\b(neend|nind|neendh)\s+(nahi|nahin|nhi|ni|na)\s+(aati|ati|aata|aa\s+rahi|aa\s+rhi|aa\s+raha|aayi|aai)\b/i,
   /(नींद|निंद|नीद)\s+(नहीं|नही|ना)\s+(आती|आता|आ\s+रही|आ\s+रहा|आई|आयी)(?=\s|$)/,
   /\b(i\s+)?(can'?t|cannot|can\s+not|couldn'?t|could\s+not|unable\s+to)\s+sleep\b/i,
+  ...STRESS_LIFE_RES,
 ];
 
 /**
@@ -1269,7 +1285,8 @@ export function stressSignal(text: string): boolean {
   if (STRESS_PATTERNS.some((p) => p.test(normalised) || (collapsed !== normalised && p.test(collapsed)))) return true;
   // 7 Dec: "बहुत तनाव है, बारहवीं के बाद ..." opens with the whole statement and then asks; read before punctuation becomes a space.
   const folded = foldText(text);
-  return STRESS_LEAD_RES.some((p) => p.test(folded));
+  if (STRESS_LEAD_RES.some((p) => p.test(folded))) return true;
+  return folded.split(/[^\p{L}\p{M}\p{N}\s'-]+|\s-+\s|\n+/u).some((clause) => STRESS_LIFE_RES.some((p) => p.test(clause.replace(NON_WORD_RUN, " ").trim())));
 }
 /** The statement as the first clause of the message (a comma, full stop, danda, ! or ; ends it). "tension" stays with the concern rules. */
 const STRESS_LEAD_RES: readonly RegExp[] = [

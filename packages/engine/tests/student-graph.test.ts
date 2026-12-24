@@ -5306,6 +5306,9 @@ test("23 Dec (S-27): what was I asking about gives the last question back, never
   const ask = async (...pairs: [string, string][]) => (await sideWorld({ move }).signed("What was I asking about?", talk(...pairs))).response.message ?? "";
   assert.equal(await ask([ASKED, OPENING], [OUTCOME_TURN_TEXT, "The page shows 12."]), `Your last question here was: "${ASKED}"\n\nShall we go on from there?`);
   assert.match(await ask(), /^There is no earlier question/);
+  // 24 Dec, live: the last question was about the application draft, and the answer was the list of saved details
+  const SOP = "What would you fill in for my statement of purpose, from what you know about me?";
+  assert.ok((await ask([SOP, "Your draft."])).startsWith(`Your last question here was: "${SOP}"`));
   for (const sad of ["I feel hopeless and very stressed", "I can't cope anymore", "sab bekar hai, koi fayda nahi", "ghar se bhaag jaunga, papa maarte hain", "tu chutiya hai, college batao", "I can't cope with college anymore", "everything feels pointless, what's the use of this course", "padhai mein mann nahi lagta, sab khatam kar du", "my parents beat me if I fail the exam", "papa maarte hain agar IELTS mein kam aaya", "call me about the course on 9812345678"]) assert.doesNotMatch(await ask([sad, "I am here."]), /last question/, sad);
   assert.match(await ask([ASKED, OPENING], ["What was I asking about?", "You asked."], ["main kya pooch raha tha?", "You asked."]), new RegExp(`last question here was: "${ASKED}"`));
 });

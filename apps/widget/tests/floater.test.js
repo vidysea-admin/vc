@@ -4847,6 +4847,27 @@ test("6 Dec bare address: a page a card already opens gets no second button, but
   assert.ok(bot.textContent.indexOf("https://") < 0 && bot.textContent.indexOf("Find universities.") >= 0, bot.textContent);
 });
 
+test("24 Dec: an address on the other site leaves the text only when the card under the reply opens exactly that address", async () => {
+  const PL = "https://preprodpathlynks.vidysea.com", src = [{ id: "a", title: "Career Discovery Quiz", url: PL + "/discover" }, { id: "b", title: "Career Library", url: PL + "/career-library" }];
+  const msg = "You can also use these on PathLynks:\nCareer Discovery Quiz: Answer five questions. " + PL + "/discover\nMore: " + PL + "/career-library";
+  const { btns, bot } = await pageTurn({ ...pageReply(msg, src), ui: c1Surface(PL + "/discover") }, VD_ORIGIN);
+  assert.equal(btns.length, 0, "the card is the button");
+  assert.ok(bot.textContent.indexOf("Answer five questions.\nMore: " + PL + "/career-library") >= 0, JSON.stringify(bot.textContent));
+  // not a source, a query more than the card opens, or no card at all: the address stays
+  for (const [m, s, ui] of [[msg, [], true], ["Quiz: " + PL + "/discover?x=1", src, true], [msg, src, false]]) {
+    const r = await pageTurn({ ...pageReply(m, s), ...(ui ? { ui: c1Surface(PL + "/discover") } : {}) }, VD_ORIGIN);
+    assert.ok(r.bot.textContent.indexOf(m) === 0, JSON.stringify(r.bot.textContent));
+  }
+  // near misses of the card's address stay as written: a fragment, user info, http, a lookalike host
+  for (const u of [PL + "/discover#x", "https://a:b@preprodpathlynks.vidysea.com/discover", "http://preprodpathlynks.vidysea.com/discover", PL + ".example.com/discover"]) {
+    const r = await pageTurn({ ...pageReply("Quiz: " + u, src), ui: c1Surface(PL + "/discover") }, VD_ORIGIN);
+    assert.ok(r.bot.textContent.indexOf(u) >= 0, u + " -> " + JSON.stringify(r.bot.textContent));
+  }
+  // the object of "at" keeps the page's name
+  const at = await pageTurn({ ...pageReply("The quiz is at " + PL + "/discover.", src), ui: c1Surface(PL + "/discover") }, VD_ORIGIN);
+  assert.ok(at.bot.textContent.indexOf("The quiz is at Career Discovery Quiz.") === 0, JSON.stringify(at.bot.textContent));
+});
+
 test("1 Dec pop-out: a proxy on the page's own origin keeps the pop-out; key mode on the same origin does not", () => {
   const sameProxy = KEY_CFG({ mode: "proxy", key: "", turnUrl: "https://pathlynks.example/api/vc" });
   assert.equal(W.popoutUrl(sameProxy, "https://pathlynks.example"), "https://pathlynks.example/vc-popout?site=acme");

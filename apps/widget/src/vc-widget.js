@@ -1916,7 +1916,12 @@
       text = text.replace(/(^|[ \t])(https:\/\/[^\s()<>"']+?)(?=[.,;:!?]?(?:\s|$))/gm, function (whole, lead, ref, offset, all) {
         var before = all.slice(0, offset), want;
         try { want = new URL(ref); } catch (e) { return whole; }
-        if (want.host !== pageHost || want.hash || want.username || want.password) return whole;
+        if (want.host !== pageHost) { // 24 Dec: a source on another site leaves the text only when a card under the reply opens exactly this address
+          var other = carded.indexOf(ref) >= 0 && sources.filter(function (s) { return s.href === ref; })[0];
+          if (!other) return whole;
+          removed = true; return inPlace(lead, before, other.title);
+        }
+        if (want.hash || want.username || want.password) return whole;
         var path = want.pathname + want.search, hit = null;
         for (var i = 0; i < sources.length && !hit; i += 1) {
           var h = sources[i].href;
@@ -1952,11 +1957,11 @@
       });
       return { text: found.length || removed ? text.replace(/^\s+/, "") : text, buttons: found };
     }
-    function uiOpenPaths(ui) { // the paths on this page's host that the reply's card buttons open
+    function uiOpenPaths(ui) { // what the reply's card buttons open: a path on this page's host, a full address on another
       var out = [];
       (function walk(n) {
         if (!n || typeof n !== "object") return;
-        if (n.open) { try { var u = new URL(n.open); if (u.host === pageHost) out.push(u.pathname + u.search); } catch (e) { /* not a page here */ } }
+        if (n.open) { try { var u = new URL(n.open); out.push(u.host === pageHost ? u.pathname + u.search : String(n.open)); } catch (e) { /* not a page here */ } }
         (n.kids || []).forEach(walk);
       })(ui);
       return out;
