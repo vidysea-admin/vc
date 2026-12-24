@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, guidanceHint, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
-import { PAIR_LEAD, figureFor, figuresForCompare, withoutUnsourcedAmounts } from "../src/tools/catalog.js";
+import { PAIR_LEAD, asksToExplain, documentsHint, figureFor, figureLine, figuresForCompare, withoutUnsourcedAmounts } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const UK_URL = "https://www.gov.uk/student-visa/money";
@@ -175,9 +175,49 @@ test("23 Dec: a stated budget is set against each country's first-year living mo
 });
 
 test("23 Dec: a follow-up on the same two countries does not print the figures again", async () => {
-  const first = (await guest(LEANS)(T23)).response.message ?? "";
+  const first = ((await guest(LEANS)(T23)).response.message ?? "").slice(0, 1000); // the widget sends back the first 1,000 characters
   const again = (await guest(LEANS)("So which one do you recommend for me, in one line, and why?", "pathlynks-preprod", [{ q: T23, a: first }])).response.message ?? "";
   assert.doesNotMatch(again, /CAN\$23,448|First-year living money/u, again);
   const other = (await guest(LEANS)("Germany or Ireland, what is the total cost for an MBA?", "pathlynks-preprod", [{ q: T23, a: first }])).response.message ?? "";
   assert.match(other, /€11,904[\s\S]*€10,000/u, "another pair is printed");
+});
+
+// 24 Dec (T-12, T-23, S-24): the comparison names the official tuition too, from each country's own study site.
+test("24 Dec: a comparison that names a level gets the official yearly tuition; a country without a figure is said so", async () => {
+  const t12 = await guest("Both take one to two years.")("Compare masters in computer science in Canada and Australia for an Indian student");
+  const m = t12.response.message ?? "";
+  assert.match(m, /Official tuition for one year, international master's students:\nCanada: average CAN\$24,028, about ₹15\.5 lakh \(EduCanada, checked 24 Dec 2026\)\nAustralia: I have no official figure for this yet/u, m);
+  assert.ok(t12.response.sources.some((x) => x.url?.startsWith("https://www.educanada.ca/")), JSON.stringify(t12.response.sources));
+  const t23 = (await guest(LEANS)(T23)).response.message ?? "";
+  assert.match(t23, /UK: £9,000–£30,000, lagbhag ₹10\.6–35\.4 lakh \(Study UK, British Council, 24 Dec 2026 ko dekha\)/u, t23);
+  assert.match(t23, /MBA ki fee zyada ho sakti hai/u, t23);
+  const bach = (await guest()(Q)).response.message ?? "";
+  assert.match(bach, /bachelor's students \(not medicine\):\nUK: £11,400–£38,000/u, bach);
+  assert.doesNotMatch(bach, /MBA fees/u, bach);
+  const done = (await guest()("I finished my bachelor's. Compare the cost of a masters in UK and Canada")).response.message ?? "";
+  assert.match(done, /master's students:\nUK: £9,000–£30,000/u, done);
+  const none = await guest()("Compare the cost of a masters in Germany and Australia");
+  assert.equal((none.response.message ?? "").split("I have no official figure for this yet").length - 1, 2, none.response.message);
+  assert.ok(!none.response.sources.some((x) => x.id.startsWith("fees-")));
+  const open = await guest()("Germany vs UK, which is cheaper to live in?");
+  assert.doesNotMatch(open.response.message ?? "", /Official tuition/u, "no level named, no fee line");
+  assert.ok(!open.response.sources.some((x) => x.id.startsWith("fees-")));
+});
+test("24 Dec: a reply that already states every amount of a figure is not told them again", () => {
+  const f = figureFor("how much money do I need to show for Germany?")!;
+  const reply = "You show €11,904 for the first year, of which €11,904, and at most €992, a month.";
+  for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    const short = figureLine(f, lang, reply);
+    assert.doesNotMatch(short, /11,904|992/u, short); assert.ok(short.endsWith(f.source.url), short); assert.ok(short.length < f.lines[lang].length, short);
+    assert.equal(figureLine(f, lang, "You show €11,904."), f.lines[lang], "one amount missing keeps the full line");
+    assert.equal(figureLine(f, lang), f.lines[lang]);
+  }
+});
+test("24 Dec: documents for a degree abroad name the application and the visa; a visa, loan or home ask is unchanged", () => {
+  for (const q of ["what documents do I need to apply for a masters in Germany?", "Germany mein masters ke liye kaunse documents chahiye?", "जर्मनी में एडमिशन के लिए कौन से दस्तावेज़ चाहिए? masters"]) assert.match(documentsHint(q), /statement of purpose/u, q);
+  for (const q of ["documents for a German student visa", "documents for an education loan for Canada", "documents for a Canada study permit", "documents to apply to a college in India", "how do I apply for a masters in Germany?"]) assert.equal(documentsHint(q), "", q);
+});
+test("24 Dec: asking to be told about studying somewhere is no search", () => {
+  for (const q of ["Tell me about studying in the Netherlands", "I want to know more about higher studies in Canada", "Germany mein padhai ke baare mein batao", "जर्मनी में पढ़ाई के बारे में बताओ"]) assert.ok(asksToExplain(q), q);
+  for (const q of ["BTech from Germany", "show me universities, tell me about studying there", "Tell me about universities in Germany", "masters in Germany dikhao"]) assert.ok(!asksToExplain(q), q);
 });

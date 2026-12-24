@@ -11,6 +11,7 @@ import {
   correctsNothing,
   createStudentFactExtractor,
   extractStudentTurnFacts,
+  STUDENT_TURN_ID,
   StudentFactExtractionError,
   verifyCandidateFact,
   type ScribeTurn,
@@ -20,7 +21,7 @@ import { CandidateFactSchema } from "../src/scribe/schemas.js";
 import { SKILLS_DIR } from "./scribe-fixtures.js";
 
 const NOW = new Date("2026-10-19T10:30:00.000Z");
-const cand = (key: string, value: unknown, quote: string, turnId = "t-1") => ({
+const cand = (key: string, value: unknown, quote: string, turnId = STUDENT_TURN_ID) => ({
   key,
   value,
   source: { type: "transcript", quote, turnId },
@@ -83,14 +84,14 @@ test("LK6: the model reads the ORIGINAL text, translatedText is empty, and the s
   assert.equal(call.skillName, "fact-extraction");
   const turns = (call.input as { turns: ScribeTurn[] }).turns;
   assert.equal(turns.length, 1);
-  assert.deepEqual([turns[0]!.turnId, turns[0]!.speaker, turns[0]!.text, turns[0]!.translatedText], ["t-9", "student", HINDI, ""]);
+  assert.deepEqual([turns[0]!.turnId, turns[0]!.speaker, turns[0]!.text, turns[0]!.translatedText], [STUDENT_TURN_ID, "student", HINDI, ""]);
   assert.match(call.skillPrompt, /English/, "the skill tells the model to write key and value in English");
   assert.match(call.skillPrompt, /original/i);
 });
 
 test("LK6: translatedText \"\" is safe in the citation check and in the escalation guard", async () => {
   const turnsById = new Map<string, ScribeTurn>([["t-1", { turnId: "t-1", speaker: "student", lang: "hi", text: HINDI, translatedText: "", ts: 1 }]]);
-  const ok = verifyCandidateFact(cand("intended_degree", "MBA", "एमबीए करना"), turnsById, NOW.toISOString());
+  const ok = verifyCandidateFact(cand("intended_degree", "MBA", "एमबीए करना", "t-1"), turnsById, NOW.toISOString());
   assert.ok("fact" in ok);
   assert.equal("fact" in ok && ok.fact.citationMatch, "verbatim");
   for (const quote of ["", " ", "not in the turn"]) {
@@ -509,4 +510,12 @@ test("23 Dec: a detail the model reads as one more is added, whatever the messag
   ] as const) assert.deepEqual((await hear(provider([cand("interest", value, value)]), text, known)).map((f) => [f.value, f.replaces]), [[value, undefined]], text);
   for (const [text, value] of [["it was not the coding club but robotics", "robotics"], ["It was robotics, not the coding club", "robotics"], ["I left coding club, now in robotics", "robotics"], ["It wasn't the coding club, it was robotics", "robotics"], ["robotics karta hoon, coding club nahi", "robotics"]] as const)
     assert.deepEqual((await hear(provider([cand("interest", value, value)]), text, known)).map((f) => [f.value, f.replaces]), [[value, "coding club"]], text);
+});
+
+test("24 Dec (S-29): the model is shown the short turn id, never the chat's own uuid, and a fact that cites it is kept", async () => {
+  const uuid = "5b0f7c1e-93a4-4c0e-8f7e-2d5a1c9b7e60";
+  const p = provider([cand("intended_degree", "MBA", "MBA karna")]);
+  const r = await run(p, HINGLISH, uuid);
+  assert.equal(r.facts.length, 1, JSON.stringify(r));
+  assert.ok(!JSON.stringify(p.calls).includes(uuid));
 });

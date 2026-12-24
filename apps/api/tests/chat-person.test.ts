@@ -1534,7 +1534,7 @@ test("23 Dec: 'what was my budget?' gets the budget alone, a detail that is not 
     const budget = await say("what was my budget?");
     assert.match(budget.message, /^Budget: ₹20 lakh \(you confirmed it in chat\)\./, budget.message); assert.doesNotMatch(budget.message, /drones/);
     const country = await say("what was my target country?");
-    assert.doesNotMatch(country.message, /drones|20 lakh/, country.message); assert.match(country.message, /is not saved yet|couldn't verify/, country.message);
+    assert.doesNotMatch(country.message, /drones|20 lakh/, country.message); assert.match(country.message, /nothing saved about this yet|couldn't verify/, country.message);
     const all = await say("What do you remember about me?");
     assert.match(all.message, /drones/); assert.match(all.message, /₹20 lakh/);
   } finally { w.cleanup(); }

@@ -1396,6 +1396,9 @@ export const correctsNothing = (text: string, known: readonly { key: string; val
   return read !== undefined && read.replaces === undefined;
 };
 
+/** The id the model is shown for the one student turn it reads. */
+export const STUDENT_TURN_ID = "t1";
+
 /**
  * Reads one student turn in its ORIGINAL language and returns English KG facts (D-104: no translate-the-message step). Reuses the scribe's
  * `extractFacts` and its citation guard with a single student turn whose `translatedText` is "" (safe: the guard matches `text` only).
@@ -1414,14 +1417,16 @@ export async function extractStudentTurnFacts(
   // 3 Dec (Vidysea T-SI-8): a stress or low-mood turn is not profile material either; the save card offered "wellbeing stress: very stressed".
   if (stressSignal(text)) return { facts: [], dropped: [] };
   const lang = input.lang !== undefined && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(input.lang) ? input.lang : scriptLang(text);
-  const turn = { turnId: input.turnId, speaker: "student" as const, lang, text, translatedText: "", ts: input.now.getTime() };
+  // 24 Dec: the real chat id (a random uuid) made the model answer "no facts" to about one clear turn in three; a short id never did. Nothing returned carries the id.
+  const turnId = STUDENT_TURN_ID;
+  const turn = { turnId, speaker: "student" as const, lang, text, translatedText: "", ts: input.now.getTime() };
   const known = input.known ?? [];
   const replaces = new Map<string, unknown>();
   let extracted: ExtractOutput;
   try {
     const plain = plainCorrection(text, known);
-    const verdict = plain === undefined ? undefined : verifyCandidateFact({ key: plain.key, value: plain.value, source: { type: "transcript", quote: text.trim(), turnId: input.turnId },
-      confidence: 1, purposeTags: [], sensitivity: "low" }, new Map([[input.turnId, turn]]), input.now.toISOString());
+    const verdict = plain === undefined ? undefined : verifyCandidateFact({ key: plain.key, value: plain.value, source: { type: "transcript", quote: text.trim(), turnId },
+      confidence: 1, purposeTags: [], sensitivity: "low" }, new Map([[turnId, turn]]), input.now.toISOString());
     if (plain !== undefined && verdict !== undefined && "fact" in verdict) {
       if (plain.replaces !== undefined) replaces.set(studentFactSlot(verdict.fact), plain.replaces);
       extracted = { facts: [verdict.fact], dropped: [] };

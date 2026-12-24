@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -8348,7 +8348,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // Group 1 (10 Dec, live 6c5efd0b): a model-only answer (PL-G-061, no sources) and a tool-sourced one (VY-G-139) repeated CAN$23,448
         // with no date. Any answer that repeats exactly one curated figure's own amount now gets the dated line; the state is unchanged (D-110).
         const fig = figureForReply(s.input.text, message) ?? figureRepeatedIn(s.input.text, message);
-        const line = fig ? figureLine(fig, s.replyLang ?? "en") : "";
+        const line = fig ? figureLine(fig, s.replyLang ?? "en", message) : "";
         // Review 5 Dec: room is also kept for the guest invite added next, whose trim would otherwise cut the figure line from the end.
         const inviteRoom = s.guestInvite ? guestInviteLines(s.replyLang ?? "en").join("\n").length + 4 : 0;
         if (fig && !message.includes(fig.source.url) && message.length + 2 + line.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
@@ -8371,10 +8371,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // 23 Dec: the block stands once in a talk; a follow-up that is still about the same two countries does not print it again.
         const earlier = s.input.mode === "anonymous" ? ((s.raw as { context?: { a: string }[] } | undefined)?.context ?? s.input.context ?? []).map((c) => c.a) : (s.input.memory?.messages ?? []).map((m) => m.text);
         const told = pairMissing.length > 0 && earlier.some((a) => Object.values(PAIR_LEAD).some((lead) => a.includes(lead)) && pairMissing.every((f) => a.includes(figureLine(f, "en").match(/[€£]?\d[\d,]{4,}|£1,\d{3}/u)?.[0] ?? figureLine(f, "en"))));
-        const pairLines = pairMissing.length === 0 || told ? "" : pairFigureLines(pair, pairMissing, s.replyLang ?? "en", FEES_ONLY_BUDGET_RE.test(s.input.text) ? undefined : talkBudget(s.input.text) ?? /, budget (\d[\d.]* (?:lakh|crore))/u.exec(s.input.text)?.[1]);
+        const pairLines = pairMissing.length === 0 || told ? "" : pairFigureLines(pair, pairMissing, s.replyLang ?? "en", FEES_ONLY_BUDGET_RE.test(s.input.text) ? undefined : talkBudget(s.input.text) ?? /, budget (\d[\d.]* (?:lakh|crore))/u.exec(s.input.text)?.[1], s.input.text);
         if (pairLines !== "" && pairMsg.length + 4 + pairLines.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
           const body = withoutNoSourceText(pairMsg);
-          const add = pairMissing.map(figureSource).filter((src) => !result.response.sources.some((x) => x.id === src.id || x.url === src.url));
+          const add = pairSources(pair, pairMissing, s.input.text).filter((src) => !result.response.sources.some((x) => x.id === src.id || x.url === src.url));
           const onlyOfficial = body === "" && result.response.state === "no_sourced_answer";
           result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + pairLines, sources: withOfficialFirst(result.response.sources, add), ...(onlyOfficial ? { state: "ok" as const } : {}) } };
         }
@@ -8743,7 +8743,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (priorFlag || toldCareerFacts(input.memory).length === 0 || input.mode !== "authenticated" || stressSignal(input.text) || crisisGuard(input.text).level !== "none") return undefined;
       const own = await expertGuidance({ ...input, ownAdvice: true }, priorFlag, resolveReplyLang(detectLanguageOffline(input.text), replyLangs, input.text), false, NO_WEB);
       if (own === undefined || own === "declined" || own.sources.length > 0) return undefined;
-      const message = toldCareersText(line, lang, own.message, own.next?.ask);
+      const message = toldCareersText(line, lang, own.message, own.next?.ask, input.memory?.messages);
       return message === undefined ? undefined : { response: emptyResponse(input, "ok", message), selectedTool: tool, claimSourceKinds: [], liveCareerRanking: false, nextChips: own.next?.chips ?? questionChips("career", lang) };
     };
     // With no assessment finished there are no matches to read: the reply says that and links the page where assessments are done.
@@ -9869,7 +9869,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   function openSearchMove(d: DecideOutput, t: MoveTurn, named = false): Moved | undefined {
     const { input, lang } = t;
     const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
-    if ((d.refersTo !== "none" && d.searchText === null) || asksSchoolChoice(input.text)) return undefined; // it points back, and nothing says at what; or it is about school
+    if ((d.refersTo !== "none" && d.searchText === null) || asksSchoolChoice(input.text) || asksToExplain(input.text)) return undefined; // it points back, and nothing says at what; or it is about school
     // 23 Dec (T-24): "I prefer English-speaking countries" while two countries are weighed says which one fits. It is no search.
     if (ENGLISH_TAUGHT_RE.test(input.text) && !SHOW_WORD_RE.test(input.text) && !UNI_WORD_RE.test(input.text) && countriesInLocalized(withoutEnglish(input.text)).length === 0 && talkWaits(t.seen)) return undefined;
     // 23 Dec (carry): answered, not searched. The search words are read only when neither they nor the student name a level or a field and nothing was asked to be shown.

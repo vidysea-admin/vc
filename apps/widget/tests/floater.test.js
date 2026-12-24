@@ -575,9 +575,25 @@ test("VA18 unchanged: 401 shows 'Chat unavailable' and disables the box; 429 sho
     const r = setup({}, { fetch: async () => resp(429, {}, { "retry-after": "17" }) });
     r.h.open();
     await sendText(r, "slow down");
+    // 24 Dec: the first busy answer is waited out and the message goes once more by itself; the visitor's words are not put back in the box.
+    assert.doesNotMatch(r.log.textContent, /too fast/);
+    assert.match(byClass(r.shadow, "status").textContent, /Your message goes in 17 s/);
+    assert.equal(r.input.value, "");
+    r.input.value = "typed meanwhile";
+    const run = timers.at(-1);
+    for (let i = 0; i < 17; i++) run();
+    await tick(); await tick();
+    // still busy: the old notice, the countdown, and no second bubble
     assert.match(r.log.textContent, /wait 17 seconds/);
     assert.match(byClass(r.shadow, "status").textContent, /Please wait 17 s/);
-    assert.equal(r.input.value, "slow down", "the message is given back");
+    assert.equal(r.input.value, "typed meanwhile", "a draft typed meanwhile stays");
+    assert.equal(r.log.textContent.split("slow down").length - 1, 1, "one bubble only");
+    // a long wait is not waited out: the message is given back at once
+    const l = setup({}, { fetch: async () => resp(429, {}, { "retry-after": "90" }) });
+    l.h.open();
+    await sendText(l, "slow down");
+    assert.match(l.log.textContent, /wait 90 seconds/);
+    assert.equal(l.input.value, "slow down", "the message is given back");
   } finally { globalThis.setInterval = si; globalThis.clearInterval = ci; }
 });
 
@@ -8439,4 +8455,37 @@ test("dock and events (real browser): the page gets narrower without a sideways 
       const s = await look(); assert.equal(s.fabFree, true, w + " px " + JSON.stringify(s)); assert.equal(s.loginFree, true, w + " px"); assert.ok(s.panel.b <= s.fab.t && s.panel.t >= 66 && s.panel.b - s.panel.t >= 240, w + " px " + JSON.stringify(s.panel)); assert.equal(s.body.w, s.vw); await page.evaluate(() => window.__h.close());
     }
   } finally { await browser.close(); }
+});
+
+test("24 Dec (T-03): a busy guest chat sends the same message again by itself and the answer is shown once", async () => {
+  const timers = [], sent = [];
+  const si = globalThis.setInterval, ci = globalThis.clearInterval;
+  globalThis.setInterval = (fn) => { timers.push(fn); return timers.length; };
+  globalThis.clearInterval = () => {};
+  try {
+    const r = setup({}, { fetch: async (_url, init) => { sent.push(JSON.parse(init.body)); return sent.length === 1 ? resp(429, {}, { "retry-after": "3" }) : okReply("Here is your answer"); } });
+    r.h.open();
+    await sendText(r, "Which stream suits me?");
+    assert.equal(byClass(r.shadow, "status").getAttribute("aria-live"), "polite");
+    assert.equal(sent.length, 1);
+    const run = timers.at(-1);
+    for (let i = 0; i < 3; i++) run();
+    await tick(); await tick();
+    assert.equal(sent.length, 2);
+    assert.equal(JSON.stringify(sent[1]).includes("Which stream suits me?"), true);
+    assert.match(r.log.textContent, /Here is your answer/);
+    assert.doesNotMatch(r.log.textContent, /too fast/);
+    assert.equal(r.log.textContent.split("Which stream suits me?").length - 1, 1);
+    // the chat is taken off the page while the message waits: it never goes out, and both texts are held for the next mount
+    let calls = 0;
+    const d = setup({}, { fetch: async () => { calls++; return resp(429, {}, { "retry-after": "5" }); } });
+    d.h.open();
+    await sendText(d, "waiting words");
+    d.input.value = "also this";
+    const late = timers.at(-1);
+    d.h.destroy();
+    for (let i = 0; i < 6; i++) late();
+    await tick(); await tick();
+    assert.equal(calls, 1);
+  } finally { globalThis.setInterval = si; globalThis.clearInterval = ci; }
 });

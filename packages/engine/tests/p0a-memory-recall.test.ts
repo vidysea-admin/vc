@@ -119,7 +119,7 @@ test("one detail asked back in plain words is answered alone, in each language; 
   }
 });
 test("a detail that is not saved is said to be not saved, and the others are not listed instead", async () => {
-  for (const [text, want] of [["what was my budget?", /^Budget is not saved yet\./], ["mera budget kya tha?", /^Budget abhi save nahi hai\./], ["मेरा बजट क्या था?", /^बजट अभी सेव नहीं है।/u]] as const) {
+  for (const [text, want] of [["what was my budget?", /^Budget: I have nothing saved about this yet\./], ["mera budget kya tha?", /^Budget: iske baare mein abhi kuch save nahi hai\./], ["मेरा बजट क्या था?", /^बजट: इसके बारे में अभी कुछ सेव नहीं है।/u]] as const) {
     const said = await run(text, MANY.slice(1));
     assert.match(said, want, said); assert.match(said, /What I remember/); assert.doesNotMatch(said, /drones|robotics|coding|Germany/);
   }
@@ -149,8 +149,8 @@ test("strengths and talents are the report's to answer; they are never said to b
   }
   assert.match((await ask("what are my strengths in my assessment report?", MANY, {})).said, /Analytical thinking/);
   const recall = { intent: "profile_view", readers: ["profile_view"], about: "recall", details: ["strengths"] };
-  assert.doesNotMatch((await ask("what did I tell you about my strengths?", MANY, recall)).said, /not saved/i);
+  assert.doesNotMatch((await ask("what did I tell you about my strengths?", MANY, recall)).said, /not saved|nothing saved/i);
   assert.match((await ask("what did I tell you about my strengths?", [...MANY, { key: "strength", value: "patience", source: "student-confirmed" }], recall)).said, /^[^\n]*patience[^\n]*$/, "a saved one is told, alone");
-  assert.match((await ask("what are my skills?", MANY, {})).said, /not saved yet/, "a skill is a detail the chat keeps");
+  assert.match((await ask("what are my skills?", MANY, {})).said, /nothing saved about this yet/, "a skill is a detail the chat keeps");
   assert.match((await ask("what are my skills?", [...MANY, { key: "skill", value: "python", source: "student-confirmed" }], {})).said, /python/);
 });

@@ -499,6 +499,45 @@ const PAIR_SHORT: Readonly<Record<string, PairShort>> = Object.freeze({
   ie_living_funds: { year: 10000, cur: "EUR", by: "Immigration Service Delivery", name: { en: "Ireland", "hi-Latn": "Ireland", hi: "आयरलैंड" }, text: { en: "€10,000", "hi-Latn": "€10,000", hi: "€10,000" } },
   au_living_funds: { year: 29710, cur: "AUD", by: "Australian Government", name: { en: "Australia", "hi-Latn": "Australia", hi: "ऑस्ट्रेलिया" }, text: { en: "AUD 29,710", "hi-Latn": "AUD 29,710", hi: "AUD 29,710" } },
 });
+/** 24 Dec (T-12, T-23, S-24, both graders): the official yearly tuition of international students, as the country's own study site gives it (read 24 Dec 2026). A country whose official site gives
+ *  no figure (Australia, New Zealand) or could not be read (Germany) is not listed, and the reply says so. Amounts are [from, to] or one average, never for medicine. */
+interface PairFees { readonly cur: string; readonly sign: string; readonly bachelor: readonly number[]; readonly master: readonly number[]; readonly by: string; readonly url: Readonly<Record<"bachelor" | "master", string>> }
+const PAIR_FEES: Readonly<Record<string, PairFees>> = Object.freeze({
+  uk_living_funds: { cur: "GBP", sign: "£", bachelor: [11400, 38000], master: [9000, 30000], by: "Study UK, British Council",
+    url: { bachelor: "https://study-uk.britishcouncil.org/moving-uk/cost-studying", master: "https://study-uk.britishcouncil.org/moving-uk/cost-studying" } },
+  ca_living_funds: { cur: "CAD", sign: "CAN$", bachelor: [41746], master: [24028], by: "EduCanada",
+    url: { bachelor: "https://www.educanada.ca/programs-programmes/education_cost-cout_education.aspx/articles/student-guide-what-is-the-cost-of-living-in-canada?lang=eng", master: "https://www.educanada.ca/programs-programmes/education_cost-cout_education.aspx/articles/student-guide-what-is-the-cost-of-living-in-canada?lang=eng" } },
+  ie_living_funds: { cur: "EUR", sign: "€", bachelor: [10300, 29000], master: [12000, 40000], by: "Education in Ireland, 2025/26",
+    url: { bachelor: "https://www.educationinireland.com/en/plan-your-study-abroad/undergraduate-tuition-fees", master: "https://www.educationinireland.com/en/plan-your-study-abroad/postgraduate-tuition-fees" } },
+});
+const FEES_READ = "2026-12-24";
+const FEES_MASTER = W(String.raw`\bmaster'?s?\b|\b(?:ms|msc|mba|mtech|pg|postgrad\w*)\b|मास्टर|एमबीए`);
+const FEES_BACHELOR = W(String.raw`\bbachelor'?s?\b|\b(?:btech|b\.tech|bsc|bba|ug|undergrad\w*)\b|बैचलर|बीटेक`);
+const FEES_DONE = W(String.raw`\b(?:finish\w*|complet\w*|done|did|after|have|hold|kiya|ho\s+gaya|ke\s+baad)\b|के\s+बाद|पूर[ीा]|हो\s+ग[यई]`);
+/** The one level the ask names; a bachelor's named as already done means the master's; none or two open levels means no fee line. */
+function feesLevel(text: string): "bachelor" | "master" | undefined {
+  const t = text.normalize("NFC").toLowerCase().replaceAll("’", "'"), m = FEES_MASTER.test(t), b = FEES_BACHELOR.test(t);
+  return m && b ? (FEES_DONE.test(t) ? "master" : undefined) : m === b ? undefined : m ? "master" : "bachelor";
+}
+function pairFeeLines(pair: readonly CuratedFigure[], lang: Lang, text: string): string[] {
+  const level = feesLevel(text);
+  if (level === undefined) return [];
+  const lakh = lang === "hi" ? "लाख" : "lakh", about = { en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang], average = { en: "average ", "hi-Latn": "average ", hi: "औसत " }[lang];
+  const lead = { master: { en: "Official tuition for one year, international master's students:", "hi-Latn": "Ek saal ki official tuition fee, international master's students ke liye:", hi: "एक साल की आधिकारिक ट्यूशन फीस, अंतरराष्ट्रीय मास्टर्स छात्रों के लिए:" },
+    bachelor: { en: "Official tuition for one year, international bachelor's students (not medicine):", "hi-Latn": "Ek saal ki official tuition fee, international bachelor's students ke liye (medicine nahi):", hi: "एक साल की आधिकारिक ट्यूशन फीस, अंतरराष्ट्रीय बैचलर्स छात्रों के लिए (मेडिसिन नहीं):" } }[level][lang];
+  const mba = level === "master" && /(?<![\p{L}\p{M}])mba(?![\p{L}\p{M}])|एमबीए/iu.test(text);
+  return [lead, ...pair.map((f) => {
+    const name = PAIR_SHORT[f.id]!.name[lang], fees = PAIR_FEES[f.id];
+    if (!fees) return `${name}: ${{ en: "I have no official figure for this yet, so check the fee on the programme's own page", "hi-Latn": "iska official figure abhi mere paas nahi hai, programme ke apne page par fee dekhiye", hi: "इसका आधिकारिक आँकड़ा अभी मेरे पास नहीं है, कोर्स के अपने पेज पर फीस देखिए" }[lang]}`;
+    const amounts = fees[level], money = amounts.map((a) => `${fees.sign}${a.toLocaleString("en-US")}`).join("–"), rupees = amounts.map((a) => lakhs(a * RUPEES[fees.cur]!)).join("–");
+    return `${name}: ${amounts.length === 1 ? average : ""}${money}, ${about} ₹${rupees} ${lakh} (${fees.by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(FEES_READ, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`;
+  }), ...(mba ? [{ en: "These cover all master's subjects. MBA fees can be higher, so check the programme page.", "hi-Latn": "Yeh sabhi master's subjects ke liye hai. MBA ki fee zyada ho sakti hai, programme page par dekhiye.", hi: "ये सभी मास्टर्स विषयों के लिए हैं। MBA की फीस ज़्यादा हो सकती है, कोर्स के पेज पर देखिए।" }[lang]] : [])];
+}
+/** The official pages behind the comparison block: each country's living-money page, then its tuition page when a fee line is printed. */
+export function pairSources(pair: readonly CuratedFigure[], shown: readonly CuratedFigure[], text: string): Source[] {
+  const level = feesLevel(text);
+  return [...shown.map(figureSource), ...(level === undefined ? [] : pair.flatMap((f): Source[] => { const x = PAIR_FEES[f.id]; return x ? [{ id: `fees-${f.id}-${level}`, kind: "web", title: `${x.by}: tuition fees`, url: x.url[level] }] : []; }))];
+}
 const lakhs = (rupees: number): string => String(Math.round(rupees / 10_000) / 10);
 /** "30 lakh", "1 crore" in rupees; undefined for a range or anything else, which gets no sum. */
 function budgetRupees(budget: string | undefined): number | undefined {
@@ -510,7 +549,7 @@ const readOn = (asOf: string, lang: Lang): string => new Intl.DateTimeFormat(lan
  * 23 Dec (T-23, S-24): the two official amounts of a comparison as short lines, in rupees too, and what the student's own budget leaves for the fees. Code does the sum, so the
  * model never guesses one. The official pages are the reply's sources. A figure the reply already cites is left out (`shown`), and then so is the sum.
  */
-export function pairFigureLines(pair: readonly CuratedFigure[], shown: readonly CuratedFigure[], lang: Lang, budget?: string): string {
+export function pairFigureLines(pair: readonly CuratedFigure[], shown: readonly CuratedFigure[], lang: Lang, budget?: string, text = ""): string {
   const short = (f: CuratedFigure): PairShort => PAIR_SHORT[f.id]!;
   const cost = (f: CuratedFigure): number => short(f).year * RUPEES[short(f).cur]!;
   const about = { en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang], lakh = lang === "hi" ? "लाख" : "lakh";
@@ -527,7 +566,7 @@ export function pairFigureLines(pair: readonly CuratedFigure[], shown: readonly 
     });
     lines.push(`${says} ${left.join(", ")}${{ en: ". A second year adds living money and fees again.", "hi-Latn": " bachta hai. Doosre saal ka rehna aur fees alag judega.", hi: " बचता है। दूसरे साल का रहना और फीस अलग जुड़ेगी।" }[lang]}`);
   }
-  return [PAIR_LEAD[lang], ...lines, { en: "(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "hi-Latn": "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", hi: "(रुपये 22 दिसंबर 2026 की दर पर, लगभग।)" }[lang]].join("\n");
+  return [PAIR_LEAD[lang], ...lines, ...pairFeeLines(pair, lang, text), { en: "(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "hi-Latn": "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", hi: "(रुपये 22 दिसंबर 2026 की दर पर, लगभग।)" }[lang]].join("\n");
 }
 /** 24 Dec (T-12, both graders): "Compare masters in computer science in Canada and Australia" had amounts on one device and none on the other. An open comparison of a degree gets the
  *  same two official lines each time. The whole message must be that one ask: anything more (a score, a ranking, work, course content, a feeling) is another question. */
@@ -696,8 +735,14 @@ function ownLead(lead: string, tail: string): string {
   const k = lead.search(/(?:[,;]\s*|\s)(?:and|or|plus|&|और|तथा|aur)\s[^,;]*$/u);
   return k < 0 ? lead : lead.slice(k);
 }
-export function figureLine(f: CuratedFigure, lang: Lang): string {
-  return f.lines[lang];
+/** 24 Dec (T-13, T-21): a reply that already states every amount of the figure gets who says so, what else is true and the link, never the same amounts again. */
+export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
+  const line = f.lines[lang], at = line.indexOf("): ") + 3, end = line.length - f.source.url.length, body = line.slice(at, end);
+  const amounts = (s: string): string[] => latinDigits(s).match(/(?:[€£]|\b(?:AUD|NZD)\s)\s?\d+(?:,\d+)*|CAN\$\d+(?:,\d+)*/gu) ?? [];
+  const own = amounts(body), said = new Set(amounts(reply));
+  if (at < 3 || end <= at || !line.endsWith(f.source.url) || own.length === 0 || !own.every((a) => said.has(a))) return line;
+  const rest = body.split(";").slice(1).filter((p) => amounts(p).length === 0).join(";").trim();
+  return `${line.slice(0, at)}${rest === "" ? "" : `${rest} `}${f.source.url}`;
 }
 export function figureSource(f: CuratedFigure): Source {
   return { id: `figure-${f.id}`, kind: "web", title: f.source.title, url: f.source.url };
@@ -946,13 +991,30 @@ export function statesWorkHours(reply: string): boolean {
 }
 
 /** Fixed text added to the model and web question: the model uses this figure and no other amount for it. */
+/** 24 Dec (T-13, S-13): "what documents do I need?" for a degree abroad was answered with the visa papers only. */
+const DOCUMENTS_ASK = /(?<![\p{L}\p{M}])(?:documents?|papers|paperwork|dastavez\w*|kaagaz\w*)(?![\p{L}\p{M}])|दस्तावेज|डॉक्यूमेंट|कागज/iu;
+const ABROAD_STUDY = /(?<![\p{L}\p{M}])(?:master|bachelor|mba|ms|msc|phd|degree|universit|college|apply|admission|study|studies|studying|padh)/iu;
+const VISA_ONLY = /(?<![\p{L}\p{M}])visa|वी[ज]\u093C?ा|loan|लोन|scholarship|स्कॉलरशिप|permit|residen(?:cy|ce)|परमिट/iu;
+export function documentsHint(text: string): string {
+  const t = text.normalize("NFC");
+  return DOCUMENTS_ASK.test(t) && ABROAD_STUDY.test(t) && !VISA_ONLY.test(t) && countriesInLocalized(t).some((c) => c !== "india")
+    ? " The student asks which documents they need. Give two short groups. First the university application: academic transcripts and degree or school certificates, language test score, CV, statement of purpose and references, plus any certificate that country asks Indian students for. Then the student visa: passport, admission letter, proof of funds and health insurance. Say that each university's own page has the final list."
+    : "";
+}
+/** 24 Dec (T-20): "Tell me about studying in the Netherlands" asks to be told something; the phone got the search opened and not a word about the country. */
+const EXPLAIN_STUDY = [/(?<![\p{L}\p{M}])(?:tell\s+me|explain|know|learn|info(?:rmation)?|details?)\s+(?:(?:more|a\s+(?:bit|little)|something|everything)\s+)?(?:about|on)\s+(?:(?:the|higher)\s+)?(?:study(?:ing)?|studies|education|student\s+life|life|living)(?![\p{L}\p{M}])/iu,
+  /(?<![\p{L}\p{M}])(?:padh?ai|padhne|studies|study|education)\s+ke\s+ba+re\s+me(?:in)?(?![\p{L}\p{M}])/iu, /(?:पढाई|पढने|शिक्षा)\s+के\s+बारे\s+में/u];
+export const asksToExplain = (said: string, text = said.normalize("NFC").replace(/\u093C/gu, "")): boolean => EXPLAIN_STUDY.some((re) => re.test(text)) && !/(?<![\p{L}\p{M}])(?:show|find|search|open|list|universit\w*|college\w*|dikha\w*|khol\w*)(?![\p{L}\p{M}])|दिखा|खोल|यूनिवर्सिटी|कॉलेज/iu.test(text);
 export function figureHint(text: string): string {
+  return documentsHint(text) + amountHint(text);
+}
+function amountHint(text: string): string {
   const f = figureFor(text);
   if (f) return ` Official figure to use: ${f.fact} (checked ${f.asOf}). Use exactly this figure and give no other amount for it.`;
   // PL-G-070 (10 Dec): a two-place cost comparison gets both places' official figures; tuition is left to the universities' own pages.
   const pair = figuresForCompare(text);
   return pair.length === 2
-    ? ` Official figures to use for the two places: ${pair.map((x) => `${x.fact} (checked ${x.asOf})`).join("; and ")}. These are the minimum living-cost amounts each visa asks a student to show, not the full cost, so do not say which place is cheaper from them alone; tuition depends on the university and course, so give no tuition amount. Use exactly these figures and give no other amount for them. They are printed for the student right under your answer, so do not write them yourself.`
+    ? ` Official figures to use for the two places: ${pair.map((x) => `${x.fact} (checked ${x.asOf})`).join("; and ")}. These are the minimum living-cost amounts each visa asks a student to show, not the full cost, so do not say which place is cheaper from them alone; tuition depends on the university and course, so give no tuition amount and do not say that tuition is high or that it varies. Use exactly these figures and give no other amount for them. They are printed for the student right under your answer, so do not write them yourself.`
     : "";
 }
 

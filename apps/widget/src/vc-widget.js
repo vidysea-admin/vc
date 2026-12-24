@@ -3791,18 +3791,25 @@
     var TOO_LONG_TEXT = "Your message is too long. Please shorten it to " + fmt(MAX_TEXT) + " characters.";
     // A failed send gives the visitor's words back, unless they have already started typing something else.
     function restoreDraft(text) { if (!input.value.trim()) { input.value = text; updateCount(); } }
-    function startWait(seconds, text) {
+    var waitingText = ""; // the message that goes out by itself when the wait ends
+    function startWait(seconds, text, then) { // then: the message goes out by itself when the time is up, so the box stays free
       var left = seconds;
-      if (!input.value.trim()) input.value = text; // give the visitor's message back so it can be re-sent (a draft typed meanwhile stays)
+      waitingText = then ? text : "";
+      if (!then && !input.value.trim()) input.value = text; // give the visitor's message back so it can be re-sent (a draft typed meanwhile stays)
       function tick() {
+        if (destroyed) return;
         if (left <= 0) {
           clearInterval(waitTimer);
           waitTimer = null;
+          waitingText = "";
+          status.setAttribute("aria-live", "polite");
           refreshControls();
           input.focus();
+          if (then) then();
           return;
         }
-        status.textContent = "Please wait " + left + " s before sending again.";
+        if (left < seconds) status.setAttribute("aria-live", "off"); // a screen reader hears the wait once, not every second
+        status.textContent = then ? "The chat is busy. Your message goes in " + left + " s." : "Please wait " + left + " s before sending again.";
         left -= 1;
       }
       waitTimer = setInterval(tick, 1000);
@@ -5316,7 +5323,7 @@
       clearHistory(); selectedThread = ''; ownedThreads = []; pendingTurn = null; pendingChoice = null; guestTurns = [];
       // R37-12 (16 Dec): the host page may destroy this chat and mount a new one when its own state changes (a layout claims the page,
       // the sign-in settles). An open panel and the unsent text are held in this page's memory only (never storage) for the next mount.
-      try { win[CARRY_KEY] = page || tabRead(win, NO_RESTORE_KEY) === "1" ? null : { at: carryNow(), open: !panel.hidden, draft: input.value, sheet: Object.keys(draftWork).some(draftEdited) ? { at: draftAt, work: draftWork } : null, auth: !!auth, path: carryPath(), who: carryWho() }; var held = win[CARRY_KEY];
+      try { win[CARRY_KEY] = page || tabRead(win, NO_RESTORE_KEY) === "1" ? null : { at: carryNow(), open: !panel.hidden, draft: waitingText && input.value.trim() ? waitingText + "\n" + input.value : input.value.trim() ? input.value : waitingText, sheet: Object.keys(draftWork).some(draftEdited) ? { at: draftAt, work: draftWork } : null, auth: !!auth, path: carryPath(), who: carryWho() }; var held = win[CARRY_KEY];
         if (held && typeof setTimeout === "function") { var drop = setTimeout(function () { if (win[CARRY_KEY] === held) win[CARRY_KEY] = null; }, CARRY_MS); if (drop && typeof drop.unref === "function") drop.unref(); } } catch (e) { /* frozen window */ }
       draftReset(); input.value = ''; memory.textContent = ''; factsBox = null; threadSelect.textContent = ''; status.textContent = '';
       if (host.parentNode) host.parentNode.removeChild(host);
@@ -5328,12 +5335,13 @@
     // immediately before a score target can establish which test it means.
     var liveScoreContext = false;
     var guestAsked = false; // 3 Dec review A: the visitor sent a question on this page (a late read-back is then dropped)
+    var AUTO_RESEND_MAX_S = 60;
     async function submit(fromComposer, o) { // o: the chat's own turn about the page (see submitAuthenticated)
       if (auth) return submitAuthenticated(fromComposer, false, o);
-      var silent = !!(o && o.silent), text = silent ? o.text : input.value.trim();
+      var silent = !!(o && o.silent), again = !!(o && o.again), text = silent || again ? o.text : input.value.trim(); // again: the same message after a short wait
       if (!text || busy || dead || waitTimer) return;
       if (text.length > MAX_TEXT) { add("err", TOO_LONG_TEXT); return; } // the API rejects over 4000 with a 400; keep the text in the box
-      if (!silent) {
+      if (!silent && !again) {
         if (hindiLetter.test(text)) guestHindi = true;
         else if (latinLetter.test(text)) guestHindi = false;
         newQuestion();
@@ -5379,6 +5387,9 @@
         add("err", UNAVAILABLE_TEXT);
         status.textContent = "Chat unavailable.";
         refreshControls();
+      } else if (r.kind === "rate" && !again && r.wait <= AUTO_RESEND_MAX_S) {
+        // 24 Dec (T-03): the guest limit is per network address, so a school lab reaches it on a first question. The message goes once more by itself.
+        startWait(r.wait, text, function () { submit(false, { text: text, again: true }); });
       } else if (r.kind === "rate") {
         add("err", "You are sending messages too fast. Please wait " + r.wait + " seconds and try again.");
         startWait(r.wait, text);

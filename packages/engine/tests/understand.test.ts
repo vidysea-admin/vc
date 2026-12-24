@@ -1160,7 +1160,7 @@ test("23 Dec: about recall with `details` answers only what was asked, whatever 
   for (const [text, details, want] of [
     ["how much did I say I can spend on college each year?", ["budget"], /^Budget: ₹25 lakh/], ["remind me which hobby thing I told you", ["interest"], /^Interest: building drones/],
     ["which class am I in, and what am I interested in?", ["grade", "interest"], /^- Class \/ grade: 12[^\n]*\n- Interest: building drones[^\n]*$/], ["how many hours is my science club?", ["science_club_hours"], /^Science club hours: 2 a week/],
-    ["where did I say I want to go?", ["country"], /^Target country is not saved yet\./], ["what did I say about the exam I like?", ["favourite exam"], /^That detail is not saved yet\./],
+    ["where did I say I want to go?", ["country"], /^Target country: I have nothing saved about this yet\./], ["what did I say about the exam I like?", ["favourite exam"], /^That detail: I have nothing saved about this yet\./],
   ] as const) {
     const { result, web } = await askOwn(text, { about: "recall", details: [...details] });
     assert.match(result.response.message!, want, text); assert.equal(result.selectedTool, "profile_view"); assert.equal(web, 0);
@@ -1217,6 +1217,10 @@ test("24 Dec: no finished assessment, careers asked: what the student told the c
     const m = result.response.message!;
     assert.match(m, /^You haven't finished any PathLynks assessment yet\. There is no match list yet, so this comes only from what you told me here:\n\nSince you enjoy building drones/u, text);
     assert.equal(result.liveCareerRanking, false, "not the student's own ranking"); assert.equal(web, 0); assert.equal(asked.length, 1);
+    // 24 Dec: the full notice stands once in a talk; the next answer says it in one short line.
+    const talk = { ...MEM, facts: [...MEM.facts, ZERO], messages: [{ role: "assistant", text: m }] };
+    const next = (await askOwn(text, over as never, { pathlynks: EMPTY_PORT, memory: talk as never })).result.response.message!;
+    assert.match(next, /^This is still only from what you told me, not from an assessment:\n\nSince you enjoy/u, next);
     // Nothing told about interests: only the honest line, and no model call.
     const bare = await askOwn(text, over as never, { pathlynks: EMPTY_PORT, memory: { ...MEM, facts: [{ key: "budget_inr", value: "2500000", source: "student-confirmed" }, ZERO] } });
     assert.match(bare.result.response.message!, /^You haven't finished any PathLynks assessment yet\. Assessments appear/u, text); assert.equal(bare.asked.length, 0);

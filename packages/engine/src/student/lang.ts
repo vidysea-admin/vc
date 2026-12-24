@@ -989,9 +989,9 @@ export function noResultsLine(lang: "en" | "hi-Latn" | "hi", started: { count: n
 }
 /** 24 Dec (S-25, S-WN): no assessment is finished, so there is no match list; what the student told the chat still says something. Hindi and Hinglish not human-vetted. */
 export const TOLD_CAREERS = {
-  en: { from: "There is no match list yet, so this comes only from what you told me here:", have: "What I can go on for now is what you told me:", ask: "Shall I suggest careers from this?", chip: "Suggest careers for me", say: "Which careers match me best?" },
-  "hi-Latn": { from: "Abhi match list nahi bani hai, isliye yeh sirf aapki batayi baaton se hai:", have: "Abhi mere paas aapki batayi yeh baatein hain:", ask: "Kya main inse careers suggest karun?", chip: "Mere liye careers batao", say: "Mere liye kaunse careers sahi rahenge?" },
-  hi: { from: "अभी मैच सूची नहीं बनी है, इसलिए यह सिर्फ़ आपकी बताई बातों से है:", have: "अभी मेरे पास आपकी बताई ये बातें हैं:", ask: "क्या मैं इनसे करियर सुझाऊँ?", chip: "मेरे लिए करियर बताएँ", say: "मेरे लिए कौन से करियर सही रहेंगे?" },
+  en: { from: "There is no match list yet, so this comes only from what you told me here:", have: "What I can go on for now is what you told me:", again: "This is still only from what you told me, not from an assessment:", ask: "Shall I suggest careers from this?", chip: "Suggest careers for me", say: "Which careers match me best?" },
+  "hi-Latn": { from: "Abhi match list nahi bani hai, isliye yeh sirf aapki batayi baaton se hai:", have: "Abhi mere paas aapki batayi yeh baatein hain:", again: "Yeh bhi sirf aapki batayi baaton se hai, assessment se nahi:", ask: "Kya main inse careers suggest karun?", chip: "Mere liye careers batao", say: "Mere liye kaunse careers sahi rahenge?" },
+  hi: { from: "अभी मैच सूची नहीं बनी है, इसलिए यह सिर्फ़ आपकी बताई बातों से है:", have: "अभी मेरे पास आपकी बताई ये बातें हैं:", again: "यह भी सिर्फ़ आपकी बताई बातों से है, असेसमेंट से नहीं:", ask: "क्या मैं इनसे करियर सुझाऊँ?", chip: "मेरे लिए करियर बताएँ", say: "मेरे लिए कौन से करियर सही रहेंगे?" },
 } as const;
 /** The saved details that say something about a career: never a budget, a country, a class or a name. */
 export const CAREER_DETAIL_KEY = /^(?!.*(?:budget|countr|health|medical|name|income|fee|famil|loan|(?:^|_)rate)).*(?:interest|hobb|activit|curricular|skill|strength|subject|major|career|goal)/iu;
@@ -1001,12 +1001,15 @@ const RATED_FIT = /\d\s*(?:%|percent|per\s*cent|प्रतिशत|out\s+of\s
 const EXAM_WORD = /\b(?:boards?|exams?|neet|jee|cuet|clat|ielts|toefl|sat|gre|gmat|entrance|school)\b|बोर्ड|परीक्षा|नीट|जेईई/iu;
 const claimsResult = (s: string): boolean => RATED_FIT.test(s) || (RESULT_CLAIM.test(s) && !EXAM_WORD.test(s));
 /** The reply made from what the student told: the honest first sentence, where the ideas come from, then the ideas. Undefined when the ideas open with a claimed result. */
-export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ideas: string, ask: string | undefined): string | undefined {
+export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ideas: string, ask: string | undefined, earlier: readonly { role?: string; text: string }[] = []): string | undefined {
   const parts = ideas.normalize("NFC").split(/(?<=[.!?।])\s+/u);
   if (claimsResult(parts[0]!)) return undefined;
   const kept = parts.some(claimsResult) ? parts.filter((p) => !claimsResult(p)).join(" ") : ideas;
   const more = ask && !claimsResult(ask) && !kept.trimEnd().endsWith("?") ? `\n\n${ask}` : "";
-  return `${none.split(/(?<=[.;।])\s/u)[0]!.replace(/;$/u, ".")} ${TOLD_CAREERS[lang].from}\n\n${kept}${more}`;
+  // 24 Dec (S-25, S-WN): the full notice stands once in a talk; the next reply says in one short line that this is still no assessment result.
+  const none1 = none.split(/(?<=[.;।])\s/u)[0]!.replace(/;$/u, ".");
+  const told = earlier.some((m) => m.role !== "user" && (m.text.includes(TOLD_CAREERS[lang].from) || m.text.includes(TOLD_CAREERS[lang].again)));
+  return `${told ? TOLD_CAREERS[lang].again : `${none1} ${TOLD_CAREERS[lang].from}`}\n\n${kept}${more}`;
 }
 export const TOLD_CAREERS_HINT =
   " The student has finished no assessment, so there is no match list and no result to quote. When the text asks which careers fit or match them, name two or three career directions, each tied to one saved detail in memory, in two short sentences. When it asks why one of them fits, take the career named first in the last assistant message in memory, or else the one closest to the saved details, and say what in the saved details points to it and one thing worth checking. Never call them results, scores or matches.";
@@ -1840,9 +1843,9 @@ export const REMEMBER_LINES = Object.freeze({
 });
 /** 23 Dec: "what was my budget?" when it is not among the saved details. */
 export const DETAIL_NOT_SAVED: ByLang = lines(
-  "{label} is not saved yet. Tell me now and I will ask before saving it. If it still waits for your OK, it is under \"What I remember\".",
-  "{label} अभी सेव नहीं है। अभी बताइए, सेव करने से पहले आपसे पूछा जाएगा। अगर वह आपकी मंज़ूरी के इंतज़ार में है, तो \"What I remember\" में देखिए।",
-  "{label} abhi save nahi hai. Abhi bataiye, save karne se pehle aapse poocha jayega. Agar woh aapke OK ke intezaar mein hai, to \"What I remember\" mein dekhiye.");
+  "{label}: I have nothing saved about this yet. Tell me now and I will ask before saving it. If it still waits for your OK, it is under \"What I remember\".",
+  "{label}: इसके बारे में अभी कुछ सेव नहीं है। अभी बताइए, सेव करने से पहले आपसे पूछा जाएगा। अगर वह आपकी मंज़ूरी के इंतज़ार में है, तो \"What I remember\" में देखिए।",
+  "{label}: iske baare mein abhi kuch save nahi hai. Abhi bataiye, save karne se pehle aapse poocha jayega. Agar woh aapke OK ke intezaar mein hai, to \"What I remember\" mein dekhiye.");
 export const THAT_DETAIL: ByLang = lines("That detail", "वह जानकारी", "Woh detail");
 /** 23 Dec (row 23): what the chat says about the student's own application draft. {list}, {n}, {filled}, {total}, {next} and {max} are filled by the caller. */
 export const DRAFT_LINES = Object.freeze({
