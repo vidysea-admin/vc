@@ -108,11 +108,14 @@ for (const partner of ["pathlynks-preprod","vidysea-dev"] as const) {
       for(const mode of ["empty","kb","hit","web"]){
         const {out,r,counts,leads,kb,web,judged,calls}=await run(mode,text);
         assert.deepEqual(leads,[]);
-        assert.deepEqual(counts,["no_answer"]);
-        assert.equal(r.state,"no_sourced_answer");
-        assert.equal(r.answerBasis,undefined);
+        // 23 Dec: for Canada the minimums three universities publish are shown, each with its own page; the web call's own figure never is.
+        assert.deepEqual(counts,["answered"]);
+        assert.equal(r.state,"ok");
+        assert.equal(r.answerBasis,"web");
         assert.deepEqual(r.claims,[]);
-        assert.deepEqual(r.sources.map(s=>s.url).sort(),["https://www.ets.org/toefl.html","https://www.ielts.org/"]);
+        assert.match(r.message!,/University of Toronto: IELTS 6\.5/);assert.match(r.message!,/British Columbia: TOEFL iBT 90/);assert.match(r.message!,/23 (?:Dec|दिसंबर) 2026/);
+        assert.equal(r.sources.length,6);
+        for(const s of r.sources)assert.match(new URL(s.url!).hostname,/(?:utoronto|ubc|mcgill)\.ca$/);
         assert.doesNotMatch(JSON.stringify(out),/9876|Unrelated|hostAction|nextChips|nextAsk|"ui"|catalog-/);
         assert.match(r.message!,/IELTS/);assert.match(r.message!,/TOEFL/);
         assert.match(r.message!,/programme|प्रोग्राम/i);assert.match(r.message!,/intake|इंटेक/i);
@@ -130,7 +133,7 @@ for (const partner of ["pathlynks-preprod","vidysea-dev"] as const) {
       }
     });
   for (const [question,destination,exams] of [
-    ["Is IELTS required for Canada?", "Canada", ["IELTS"]],
+    ["Is IELTS required for Ireland?", "Ireland", ["IELTS"]],
     ["IELTS or TOEFL for United Kingdom?", "UK", ["IELTS","TOEFL"]],
     ["IELTS or TOEFL for the UK?", "UK", ["IELTS","TOEFL"]],
     ["Is PTE accepted in the United States?", "USA", ["PTE"]],

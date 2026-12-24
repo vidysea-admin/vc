@@ -3876,10 +3876,18 @@
       hi:"\u0915\u0928\u0947\u0915\u094d\u0936\u0928 \u091f\u0942\u091f \u0917\u092f\u093e, \u0907\u0938\u0932\u093f\u090f \u092e\u0948\u0902 \u0906\u092a\u0915\u093e \u0932\u0949\u0917\u093f\u0928 \u091c\u093e\u0901\u091a \u0928\u0939\u0940\u0902 \u092a\u093e\u092f\u093e\u0964 \u0906\u092a\u0915\u0940 \u091a\u0948\u091f \u0914\u0930 \u0938\u0902\u0926\u0947\u0936 \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u0948\u0902\u0964 \u0915\u0943\u092a\u092f\u093e \u0925\u094b\u0921\u093c\u0940 \u0926\u0947\u0930 \u092c\u093e\u0926 \u092b\u093f\u0930 \u0915\u094b\u0936\u093f\u0936 \u0915\u0930\u0947\u0902\u0964"
     };
     function quiet(r) { return !!r && !r.ok && (r.status === 429 || r.status >= 500 || r.noAnswer === true); } // proves nothing about the login
-    function ownerSay() { // the language of the draft in the box, else of the chat
+    var NOT_SENT_TEXT = {
+      en:"Your message was not sent. It is still in the box. Please press Send again.",
+      "hi-Latn":"Aapka message nahi gaya. Woh box mein hi hai. Kripya Send phir se dabayein.",
+      hi:"\u0906\u092a\u0915\u093e \u0938\u0902\u0926\u0947\u0936 \u0928\u0939\u0940\u0902 \u0917\u092f\u093e\u0964 \u0935\u0939 \u092c\u0949\u0915\u094d\u0938 \u092e\u0947\u0902 \u0939\u0940 \u0939\u0948\u0964 \u0915\u0943\u092a\u092f\u093e Send \u092b\u093f\u0930 \u0938\u0947 \u0926\u092c\u093e\u090f\u0901\u0964"
+    };
+    function typedLang() { // the language of the draft in the box, else of the chat
+      var typed = String(input.value || "");
+      return /[\u0900-\u097f]/.test(typed) ? "hi" : (typed.match(HINGLISH_WORDS) || []).length >= 1 ? "hi-Latn" : draftLang();
+    }
+    function ownerSay() {
       if (lastListStatus === 429) return BUSY_TEXT;
-      var typed = String(input.value || ""), lang = /[\u0900-\u097f]/.test(typed) ? "hi" : (typed.match(HINGLISH_WORDS) || []).length >= 1 ? "hi-Latn" : draftLang();
-      return DROP_TEXT[lang] || DROP_TEXT.en;
+      return DROP_TEXT[typedLang()] || DROP_TEXT.en;
     }
     function copyRes(r) { return r && r.body !== undefined && r.body !== null ? Object.assign({}, r, {body:JSON.parse(JSON.stringify(r.body))}) : Object.assign({}, r); }
     function cachedGet(path, force) {
@@ -4905,7 +4913,9 @@
     }
     // Keep only the opaque thread binding for a later same-owner check.
     // The old student's UI, memory controls and draft must not survive it.
+    var sendSaid = false, closings = 0; // sendSaid: a refused Send already has its line; closings: how often the panel was closed
     function revokePortal() {
+      sendSaid = true;
       if (destroyed) return false;
       ownerProven(); ++profileEpoch; listCache = {};
       profileCheckedAt=undefined;
@@ -4923,7 +4933,7 @@
     // A busy list or profile (429/5xx) is not a login problem: keep the chat and the draft, say so calmly, send nothing.
     function failOrBusy() {
       if (destroyed) return false;
-      if (busyList && !consentNeeded && !listConsent) { busyList=false; add('err',ownerSay()); return false; } // a busy (429) list, a 5xx or no answer: calm line, nothing revoked
+      if (busyList && !consentNeeded && !listConsent) { busyList=false; sendSaid=true; add('err',ownerSay()); return false; } // a busy (429) list, a 5xx or no answer: calm line, nothing revoked
       return revokePortal();
     }
     function sameDecision(items,choice) {
@@ -5015,19 +5025,31 @@
         setBusy(true);
         // A freshly created local thread may not appear in the next list
         // yet. Its owner binding is current, but the host login may not be.
-        var draftAtSend=input.value, sendVersion=scopeVersion, readyToSend;
-        if (needsPortalCheck()) readyToSend=await prepareIdleChat(draftAtSend.trim(),null,submittedScope);
-        else {
-          checkingPortal=true;
-          pendingEvidence=submittedScope;
-          readyToSend=await samePortalOwner();
-          if (!readyToSend) failOrBusy();
-          else readyToSend=sendVersion===scopeVersion && !panel.hidden && input.value===draftAtSend && !consentNeeded;
+        var draftAtSend=input.value, sendThread=selectedThread, sendEpoch=threadEpoch, sendClosings=closings, readyToSend;
+        var sameSend=function () { return !dead && !sendSaid && selectedThread===sendThread && threadEpoch===sendEpoch && !consentNeeded && !listConsent && !readOnlyChat; };
+        sendSaid=false;
+        // 23 Dec (live, S-31): a background read or a page change during the check only moves the evidence scope. The check is made once more, with no evidence held,
+        // before the Send is given up; a closed panel, an edited draft, another chat or a refused login still cancels it at once.
+        for (var tries=0; tries<2; tries++) {
+          var sendVersion=scopeVersion;
+          if (needsPortalCheck()) readyToSend=await prepareIdleChat(draftAtSend.trim(),null,submittedScope);
+          else {
+            checkingPortal=true;
+            pendingEvidence=submittedScope;
+            readyToSend=await samePortalOwner();
+            if (!readyToSend) failOrBusy();
+            else readyToSend=sendVersion===scopeVersion && !panel.hidden && input.value===draftAtSend && !consentNeeded;
+          }
+          if (destroyed) return;
+          if (readyToSend || silent || !authValid || panel.hidden || closings!==sendClosings || input.value!==draftAtSend || !sameSend()) break;
+          submittedScope=null;
         }
-        if (destroyed) return;
+        // Another chat, or a panel closed and opened again, since Send: the message is not for this one.
+        if (readyToSend && !silent && (selectedThread!==sendThread || threadEpoch!==sendEpoch || closings!==sendClosings)) readyToSend=false;
         if (!readyToSend) {
           pendingEvidence=null;
           setBusy(false);
+          if (!silent && !panel.hidden && sameSend() && input.value.trim()) add('note',NOT_SENT_TEXT[typedLang()]);
           return;
         }
       }
@@ -5590,6 +5612,7 @@
     }
     function shut() {
       if (destroyed || page) return;
+      ++closings;
       clearEvidence();
       clearReportHint();
       if (voiceCtl) voiceCtl.stop(); // closing the panel ends the call and releases the mic

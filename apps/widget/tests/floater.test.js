@@ -97,6 +97,7 @@ function makeWin(w, h) {
   const win = {
     innerWidth: w, innerHeight: h, opened: [], handlers: {},
     addEventListener(t, fn) { (win.handlers[t] = win.handlers[t] || []).push(fn); },
+    fire(t) { (win.handlers[t] || []).slice().forEach((fn) => fn({ type: t }));  },
     removeEventListener() {},
     open(url, name, features) { win.opened.push({ url, name, features }); return null; },
     resizeTo(nw, nh) { win.innerWidth = nw; win.innerHeight = nh; (win.handlers.resize || []).forEach((f) => f({ type: "resize" })); },
@@ -7243,6 +7244,50 @@ test("T055.13 closing or editing during idle validation cancels a send, and a la
       assert.equal(posts().length,mode==="changed"?1:0);
       assert.ok(!q.log.textContent.includes(summary));
       if(mode!=="changed")assert.equal(q.input.value,mode==="edit"?"Another draft":prompt);
+    }finally{q.h.destroy();}
+  }
+});
+
+// 23 Dec (live, S-31): a background read or a page change that only moved the evidence scope cancelled a Send without a word.
+test("23 Dec a send whose check was overtaken by a page change is checked once more and goes out once",async()=>{
+  for(const direct of [false,true]){
+    const {q,summary,prompt,posts,release}=await idlePortal13(direct,"pause");
+    try{
+      await sendText(q,prompt);
+      assert.equal(posts().length,0);
+      q.win.fire("hashchange");release();await tick(15);
+      for(let i=0;i<4&&posts().length===0;i++){release();await tick(15);} // every list read of the second check
+      assert.equal(posts().length,1,"direct "+direct);
+      assert.ok(q.log.textContent.includes(summary));
+    }finally{q.h.destroy();}
+  }
+});
+test("23 Dec no second check sends for another student, after an edit or after the panel was closed",async()=>{
+  for(const mode of ["owner","edit","close"])for(const direct of mode==="owner"?[true]:[false,true]){
+    const {q,world,prompt,posts,release,switchLogin}=await idlePortal13(direct,"pause");
+    try{
+      await sendText(q,prompt);
+      q.win.fire("hashchange");
+      if(mode==="owner"){world.now+=610000;switchLogin();}
+      if(mode==="edit")q.input.value="something else";
+      if(mode==="close")q.h.close();
+      release();await tick(15);
+      for(let i=0;i<4;i++){release();await tick(15);}
+      assert.equal(posts().length,0,mode+" "+direct);
+      if(mode!=="edit")assert.doesNotMatch(q.log.textContent,/was not sent/,mode+" "+direct); // an edited draft was not sent either, and that is said
+    }finally{q.h.destroy();}
+  }
+});
+test("23 Dec a send that stays cancelled says so and keeps the message in the box",async()=>{
+  for(const [text,said] of [["What can VC read from my account here?",/was not sent/],["Mera budget kitna hai?",/nahi gaya/],["\u092e\u0947\u0930\u093e \u092c\u091c\u091f?",/\u0928\u0939\u0940\u0902 \u0917\u092f\u093e/]]){
+    const {q,posts,release}=await idlePortal13(false,"pause");
+    try{
+      await sendText(q,text);
+      for(let i=0;i<3;i++){q.win.fire("hashchange");release();await tick(15);}
+      assert.equal(posts().length,0);
+      assert.equal(q.input.value,text);
+      assert.match(q.log.textContent,said);
+      assert.equal(q.input.disabled,false);
     }finally{q.h.destroy();}
   }
 });

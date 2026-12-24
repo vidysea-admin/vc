@@ -132,7 +132,7 @@ import {
   type LanguageDetector,
   BUDGET_TWO_WAYS_BY_LANG,
   CLASS10_ABROAD_BY_LANG,
-  PAGE_OPENING_BY_LANG,
+  PAGE_LOADING_BY_LANG, PAGE_OPENING_BY_LANG,
   PAGE_UNREADABLE_BY_LANG,
   ROADMAP_WARNING_BY_LANG,
   SIGNIN_NEEDED_BY_LANG,
@@ -164,7 +164,7 @@ import {
 } from "./claims.js";
 
 // 23 Dec: the reply wording tables live in ./lang.ts too (this file is at the repository's 1 MB limit for one file).
-import { BIOLOGY_TRIALS, COACH_FALLBACK, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA } from "./lang.js";
+import { BIOLOGY_TRIALS, COACH_FALLBACK, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, analystPay, canadaScores, lastQuestionLine } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
 // ---------------------------------------------------------------------------
@@ -1641,7 +1641,7 @@ export const DECIDE_PROMPT = [
   "page = the one id from the page ids below that the student wants to find or open, never an intent id or a reader id, or null; refersTo = last_answer when 'it / these / that / the second one' or a short answer points at the last reply,",
   "earlier_turn when it points at an earlier turn, else none; lang = en, hi (Devanagari script) or hinglish (Hindi in Roman letters).",
   `move = one of: ${MOVES.map((m) => `${m} (${DECIDE_MOVE_GLOSS[m]})`).join("; ")}.`,
-  "How to choose the move, the first line that fits wins: (1) stress or distress: answer. (2) the text only asks to be taken to, back to or over to one of the two websites ('take me back to PathLynks', 'Vidysea par le chalo', 'return to the career site') and names no course, university or page: switch_site, never off_topic; a text that asks to save, add or send something there is save_to_pathlynks instead, and one that asks to add or save a course or a university without naming PathLynks as the place is add_to_shortlist, whatever site it is on. (3) the text names two or more universities or courses to choose between: help_conclude; two countries to choose between, or the cost, exam, visa or scholarship there ('Canada or Ireland, which is better', 'wahan total kharcha kitna hoga'): answer. (4) page is given and the text asks about its results ('which one is cheapest', 'which has the best rank', 'why only 7', 'what is on this page', 'why is it empty'): summarise_page, whatever the page says about itself. (5) the text asks what to do now or next ('what next', 'ab kya karu'): next_step. (6) an earlier turn shows a student who does not know what to study or become ('confused which career', 'samajh nahi aa raha kya karu'), no course was chosen since, and the text tells only what they like, enjoy or are good at, a school subject included ('biology', 'I am good at drawing'): suggest_alternatives, because a liking is not a course to search for. (7) the text answers the counsellor's last question, however short ('job chances after it', 'my cousin is there'), and a course, field or level is known: open_page. (8) a question for a fact, a rule, an exam, a visa, a loan, a career, which school stream or subjects to take ('10th ke baad kaunsi stream', 'which subjects with science'), the student's own saved records or how a tool works: answer. (9) the student does not know what to study, or the text turns down a country or a course and names no other ('not Germany', 'Germany nahi, koi aur desh', 'other courses than this'), or asks which other countries or courses there are: suggest_alternatives. (10) the text asks for colleges, universities or courses in any words ('show', 'find me', 'list', 'universities offering X', 'colleges in Y', a course with a budget), says 'just show me' or 'open it', or changes the last search: open_page, on the first turn too, never a question first. (11) the text only tells a wish or a plan ('I want to do BTech from Germany', 'mujhe Canada se masters karna hai'): ask_why, because a counsellor first learns the reason and the student can still open the search with one press; when the reason is already in the text ('because ...'), open_page. (12) otherwise the move whose description fits.",
+  "How to choose the move, the first line that fits wins: (1) stress or distress: answer. (2) the text only asks to be taken to, back to or over to one of the two websites ('take me back to PathLynks', 'Vidysea par le chalo', 'return to the career site') and names no course, university or page: switch_site, never off_topic; a text that asks to save, add or send something there is save_to_pathlynks instead, and one that asks to add or save a course or a university without naming PathLynks as the place is add_to_shortlist, whatever site it is on. (3) the text names two or more universities or courses to choose between: help_conclude; two countries to choose between, or the cost, exam, visa or scholarship there ('Canada or Ireland, which is better', 'wahan total kharcha kitna hoga'): answer; two school streams or subjects ('science lu ya commerce'), also with what the student likes or is good at: answer. (4) page is given and the text asks about its results ('which one is cheapest', 'which has the best rank', 'why only 7', 'what is on this page', 'why is it empty'): summarise_page, whatever the page says about itself. (5) the text asks what to do now or next ('what next', 'ab kya karu'): next_step. (6) an earlier turn shows a student who does not know what to study or become ('confused which career', 'samajh nahi aa raha kya karu'), no course was chosen since, and the text tells only what they like, enjoy or are good at, a school subject included ('biology', 'I am good at drawing'): suggest_alternatives, because a liking is not a course to search for. (7) an earlier turn weighs two countries, none was chosen since, and the text only says what the student prefers and names no country ('I prefer English-speaking countries', 'low fees matter more to me'): answer. The text answers the counsellor's last question, however short ('job chances after it', 'my cousin is there'), and a course, field or level is known: open_page. (8) a question for a fact, a rule, an exam, a visa, a loan, a career, which school stream or subjects to take ('10th ke baad kaunsi stream', 'which subjects with science'), the student's own saved records or how a tool works: answer. (9) the student has a level in mind but not where, and the subject is not known yet ('I want to do a masters but I don't know where'): cross_question, asking which subject, with 3 broad subjects in options, never a list of countries. The student does not know what to study, or the text turns down a country or a course and names no other ('not Germany', 'Germany nahi, koi aur desh', 'other courses than this'), or asks which other countries or courses there are: suggest_alternatives. (10) the text asks for colleges, universities or courses in any words ('show', 'find me', 'list', 'universities offering X', 'colleges in Y', a course with a budget), says 'just show me' or 'open it', or changes the last search: open_page, on the first turn too, never a question first. (11) the text only tells a wish or a plan ('I want to do BTech from Germany', 'mujhe Canada se masters karna hai'): ask_why, because a counsellor first learns the reason and the student can still open the search with one press; when the reason is already in the text ('because ...'), open_page. (12) otherwise the move whose description fits.",
   "Ask only when the answer would change what is shown or advised, and never ask for something the text, the turns, known or the page already say. Never more than one question. Stress or distress is always answer with intent distress_support.",
   "searchText = for open_page and for a question about a search: the student's own words over the whole chat as one short search phrase in Latin script (translate Hindi), with the course, the level, the country and the budget they gave, adding nothing they did not say and leaving out their reasons and any country they turned down; at most 200 characters; no name of a person, no contact detail, no link. For add_to_shortlist: only the course with its level and the university or country to add, in Latin script, taken from the turns when the text points back ('add the second one'); null when neither says which. Null for every other move.",
   "countries = only the countries the student named for this search, with the full English name (United Kingdom, United States), at most 3; empty list when none.",
@@ -1655,8 +1655,8 @@ export const DECIDE_PROMPT = [
   "draftOp = open to prepare, start, continue or show it, also when the student asks for a first draft; change when the text adds or changes something in it or answers the reply's question about it; save when it only asks to keep it; submit when it asks to submit, send or file the application.",
   `draftValues = at most ${DRAFT_VALUES_MAX} objects {key, value}: what the student wants to stand on the draft. value is copied from the student's own words in this text (or, when this text points at them, an earlier one), in their language and script: never translated, reworded, improved, added to or guessed, no name of a person, no contact detail, no health detail. Left out when there is nothing to put in. key is one of: ${DRAFT_KEYS.join(", ")} (my_points = anything about themselves they want the reader to know); or a document, one of: ${DRAFT_DOCUMENTS.join(", ")}, whose value is ready or missing as the student says. An object may also have how, one of: ${DRAFT_HOWS.join(", ")}. add puts it beside what is there and may be left out; replace when the text changes or corrects what stands on that line ('change IELTS to 7.5', 'it was Bosch, not Siemens', 'Canada nahi, Germany'), also beside an ask to save or show; remove when the text wants it taken off ('remove my drone project', 'resume hata do'), with the words of what goes as value, and no value when the whole line goes. A course or a university that only says which draft is meant ('my CS draft') has no how.`,
   "draftEssay = true when the text asks for the essay itself to be written, drafted, shortened or reworded (SOP, statement of purpose, first draft, opening, ending); left out otherwise.",
-  "about = recall when the text asks what you know or remember about the student, or asks back a detail about themselves that they told you or that stands in known (their class, interest, goal, country, budget, activity). advice when they ask what would suit THEM or what they should choose, study, join, build, improve or work on, so that known should shape the answer, and they ask for no official fact (a fee, a visa rule, a date, a cut-off, a requirement). remember when they tell you to remember, note or keep a detail about themselves, or correct one you hold ('remember that ...', 'yaad rakhna ...', 'please note that my ...', 'correction: it is ...'), and ask nothing else; then move = answer. remember_too when they do that and also ask a question or a search in the same text; move follows the question or the search. explain when they ask why one of their own career matches is there or fits them, or what their own results, scores, report or learning style mean or what to do with them, in any words; then move = answer and readers names that record (pathlynks_career_fit for a match, pathlynks_report for the rest). other_person when the results, marks, matches, report, shortlist or profile they ask for belong to somebody else (a friend, a relative, a named student); a friend or relative who is only mentioned while they ask for their own record is not other_person, and neither is a public person. none for everything else: a wish or a plan told without asking to keep it, a changed search, a university to save, and a plain look at the results, matches, shortlist, applications or plans that the website keeps, which are reader records.",
-  "details = only when about is recall: the details asked back, three at most, each named by its key in known, or in one or two English words when known does not hold it ('what was my budget' gives [\"budget\"], 'which club did I say I joined' gives [\"extracurricular\"]). Leave it out when the text asks for everything you know about them.",
+  "about = recall when the text asks what you know or remember about the student, or asks back a detail about themselves that they told you or that stands in known (their class, interest, goal, country, budget, activity), or what they were asking or talking about before. advice when they ask what would suit THEM or what they should choose, study, join, build, improve or work on, so that known should shape the answer, and they ask for no official fact (a fee, a visa rule, a date, a cut-off, a requirement). remember when they tell you to remember, note or keep a detail about themselves, or correct one you hold ('remember that ...', 'yaad rakhna ...', 'please note that my ...', 'correction: it is ...'), and ask nothing else; then move = answer. remember_too when they do that and also ask a question or a search in the same text; move follows the question or the search. explain when they ask why one of their own career matches is there or fits them, or what their own results, scores, report or learning style mean or what to do with them, in any words; then move = answer and readers names that record (pathlynks_career_fit for a match, pathlynks_report for the rest). other_person when the results, marks, matches, report, shortlist or profile they ask for belong to somebody else (a friend, a relative, a named student); a friend or relative who is only mentioned while they ask for their own record is not other_person, and neither is a public person. none for everything else: a wish or a plan told without asking to keep it, a changed search, a university to save, and a plain look at the results, matches, shortlist, applications or plans that the website keeps, which are reader records.",
+  "details = only when about is recall: the details asked back, three at most, each named by its key in known, or in one or two English words when known does not hold it ('what was my budget' gives [\"budget\"], 'which club did I say I joined' gives [\"extracurricular\"], 'what was I asking about?' gives [\"last_question\"]). Leave it out when the text asks for everything you know about them.",
   `intent ids: ${describeIds(INTENTS, UNDERSTAND_GLOSS)}.`,
   `reader ids: ${describeIds(READER_IDS, UNDERSTAND_READER_GLOSS)}.`,
   `page ids: ${PAGE_IDS.join(", ")}.`,
@@ -5551,6 +5551,13 @@ function recallReply(input: StudentTurnInput, asked: readonly string[], replyLan
   const one = found.length === 1 ? `${found[0]!.slice(2)}${lang === "hi" ? "।" : "."}` : found.join("\n");
   return [one, ...new Set(missing)].filter((x) => x !== "").join("\n\n");
 }
+/** 23 Dec (S-27): "what was I asking about?": the last question of this chat in the student's own words. */
+function lastQuestionReply(input: StudentTurnInput, lang: ReplyLang): string | undefined {
+  if (input.mode !== "authenticated" || !input.memory) return undefined;
+  const q = input.memory.messages.filter((m) => m.role === "user" && m.text.trim() !== "" && m.text.trim() !== OUTCOME_TURN_TEXT && !ASKED_BEFORE_RE.test(m.text)).at(-1)?.text.replace(/\s+/gu, " ").trim();
+  // Only a plain study or career question is said back: never one that may show distress, and none with a contact detail.
+  return q !== undefined && (distressAsk(q) || HARD_LINE_RE.test(q) || maskGuestIdentifiers(q).spans.length > 0 || !(saysStudy(q) || asksAFact(q) || STUDY_WORD_RE.test(q))) ? undefined : lastQuestionLine(q, lang);
+}
 function profileMemoryReply(input: StudentTurnInput, replyLang: ReplyLang): string | undefined {
   if (input.mode !== "authenticated") return undefined;
   const lang = replyLangIs(replyLang, "hi") ? 2 : replyLangIs(replyLang, "hi-Latn") ? 1 : 0;
@@ -7495,7 +7502,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const last = input.context?.at(-1);
         if (typeof last?.q === "string" && typeof last.a === "string" && last.a.trim() && vidyseaOverviewGuidance(last.q)) {
           const pricing = vidyseaPricingGuidance("pricing");
-          if (pricing) guidance = { ...pricing, message: "You can explore universities without an account. For counselling, check what the package includes and what it costs.\n" + pricing.message };
+          if (pricing) guidance = { ...pricing, message: "Searching universities and programmes is free and needs no account. The counselling packages are paid.\n" + pricing.message };
         }
       }
       const fixedExit = input.mode === "anonymous" && (guidance !== undefined ||
@@ -7965,7 +7972,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // closed catalog (fixed text, no sign-in note). Runs after the crisis node; the tenant is the verified one, never the text.
       // 23 Dec: "what was my budget?" gets that one detail back, not the whole list, and says so when it is not saved.
       const oneDetail = (names: readonly string[]) => {
-        const message = stressSignal(input.text) ? undefined : recallReply(input, names, langState.replyLang ?? "en");
+        const message = stressSignal(input.text) ? undefined : names.length > 0 && names.every((n) => factKeyForm(n) === "last_question") ? lastQuestionReply(input, langState.replyLang ?? "en") : recallReply(input, names.filter((n) => factKeyForm(n) !== "last_question"), langState.replyLang ?? "en");
         return message === undefined ? undefined : { ...langState, result: { response: emptyResponse(input, "ok", message), selectedTool: "profile_view" as const, claimSourceKinds: [], noToolReply: true } };
       };
       if (input.mode === "authenticated" && platformOfPartner(input.auth.tenantId)) {
@@ -9213,6 +9220,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const refs = examBodiesIn(names); // PTE is a weak alias outside an exam context.
       const country = singleDestination(topic);
       const label = names && country ? titleCase(country) + " · " + names + "\n\n" : "";
+      const checked = country === "canada" ? canadaScores(names, replyLang) : undefined;
+      if (checked) return { ...reply(label + checked.message, checked.sources), guidanceAnswer: { searchFailed } };
       const message = replyLangIs(replyLang,"hi")
         ? "अभी न्यूनतम स्कोर की पुष्टि नहीं हुई है। कोर्स के प्रवेश पेज पर कुल स्कोर और हर सेक्शन की शर्त अलग-अलग देखें।\n\n" +
           (label ? "आप किस यूनिवर्सिटी का कौन सा प्रोग्राम और कौन सा इंटेक देख रहे हैं?" : "किस परीक्षा, प्रोग्राम और इंटेक की बात कर रहे हैं?")
@@ -9233,17 +9242,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (sch && (guidance || sch.sources.length > 1)) return { ...reply(sch.message, sch.sources), guidanceAnswer: { searchFailed } };
     }
     if (guidance) {
-      if (analystMarket && !guidance.sources.length && guidance.modelKnowledge && !searchFailed && !priorFlag &&
+      if (analystMarket && !searchFailed && !priorFlag && // 23 Dec (T-17): the checked figures stand before whatever pages the web call found
           input.mode === "anonymous" && judged && replyLangIs(replyLang, "en")) {
-        const germany = analystMarket === "Germany";
-        const message = germany
-          ? "In Germany, the middle half of full-time workers in the specialist group that includes data analysts earned €4,732–€7,357 gross per month. The median was €5,924.\n\n" +
-            "Germany’s Federal Employment Agency groups data analysts with other database specialists. These are 2025 figures for the whole group, not a starting salary or take-home pay. Checked 17 Dec 2026.\n\nAre you looking at your first job or an experienced role?"
-          : "In India, Indeed reports a typical data analyst salary range of ₹3,00,759–₹12,44,584 per year. The average is ₹6,11,817 per year.\n\n" +
-            "This estimate uses 459 salaries from job postings over 36 months, updated 5 Dec 2026 and checked 17 Dec 2026. It covers different experience levels, so a starting offer may differ.\n\nWhich city and experience level should we compare?";
-        const source: Source = germany
-          ? { id: "ba-analyst-de-2025", kind: "web", title: "Federal Employment Agency · Entgeltatlas 2025", url: "https://web.arbeitsagentur.de/entgeltatlas/beruf/138079?alter=1" }
-          : { id: "indeed-analyst-in-2026", kind: "web", title: "Indeed India · Data analyst salaries, 5 Dec 2026", url: "https://in.indeed.com/career/data-analyst/salaries" };
+        const { message, source } = analystPay(analystMarket);
         return { ...reply(message, [source]), guidanceAnswer: { searchFailed } };
       }
       // 14 Dec: a named exam / body with no source to show gets the official link and the counselling route. Not a guidance answer: the state
@@ -9635,7 +9636,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     let id: string | undefined;
     let line = MOVE_WORDS[lang].tool;
     if (platformOfPartner(partner) === "vidysea") {
-      if (page?.at === "search" && page.state !== "ready" && page.state !== "unreadable") return { result: await pageReply(page, t) }; // nothing found or not loaded yet: that comes first
+      if (page?.at === "search" && !["ready", "unreadable", "loading"].includes(page.state)) return { result: await pageReply(page, t) }; // nothing found: that comes first
       const from = page?.at === "shortlist" ? 2 : page?.at === "compare" ? 1 : page?.at === "search" ? (page.rows?.length === 1 ? 1 : 0) : searchSeen(t.seen) ? 0 : undefined;
       if (from === undefined) return undefined;
       const steps = NEXT_STEPS.slice(from);
@@ -9649,7 +9650,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (locked && input.invite === false) return undefined; // with invitations off a guest is not sent to a step that needs sign-in
     const card = toolCardsUi([tool], lang, guest);
     if (!card) return undefined;
-    const message = [line.replace("{label}", () => tool.label), ...(locked ? [lineFor(SIGNIN_NEEDED_BY_LANG, lang)] : [])].join("\n\n");
+    const message = [...(page?.at === "search" && page.state === "loading" ? [lineFor(PAGE_LOADING_BY_LANG, lang)] : []), line.replace("{label}", () => tool.label), ...(locked ? [lineFor(SIGNIN_NEEDED_BY_LANG, lang)] : [])].join("\n\n");
     const result = movedReply(input, message, { selectedTool: "navigate_steps", cardUi: card });
     return { result: locked ? { ...result, response: { ...result.response, signInSuggested: true } } : result };
   }
@@ -9861,6 +9862,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const { input, lang } = t;
     const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
     if ((d.refersTo !== "none" && d.searchText === null) || asksSchoolChoice(input.text)) return undefined; // it points back, and nothing says at what; or it is about school
+    // 23 Dec (T-24): "I prefer English-speaking countries" while two countries are weighed says which one fits. It is no search.
+    if (ENGLISH_TAUGHT_RE.test(input.text) && !SHOW_WORD_RE.test(input.text) && !UNI_WORD_RE.test(input.text) && countriesInLocalized(withoutEnglish(input.text)).length === 0 && talkWaits(t.seen)) return undefined;
     // 23 Dec (carry): answered, not searched. The search words are read only when neither they nor the student name a level or a field and nothing was asked to be shown.
     if (asksAFact(input.text, /\?/u.test(t.seen.at(-1)?.a ?? "")) || (d.searchText !== null && !SHOW_WORD_RE.test(input.text) && !saysStudy(`${input.text} ${d.searchText}`) && asksAFact(d.searchText))) return undefined;
     const words = searchWordsOf(d, t);

@@ -255,8 +255,9 @@ test("J8: an answered Vidysea overview resolves bare pricing questions without e
     for (const text of ["is it free?", "Is that free?", "How much does it cost?"]) {
       const { response, sent, calls } = await guest(text, "unused", { verdict, context: [ARCHI, OVERVIEW] });
       assert.equal(response.state, "ok");
-      assert.match(response.message ?? "", /counselling.*package/i);
-      assert.doesNotMatch(response.message ?? "", /Synthetic|unused|is free|sign up|register|₹|Vidysea helps/i);
+      // 23 Dec (T-18): the question gets a plain answer first: searching is free, the counselling packages are paid.
+      assert.match(response.message ?? "", /^Searching universities and programmes is free and needs no account\. The counselling packages are paid\./);
+      assert.doesNotMatch(response.message ?? "", /Synthetic|unused|sign up|register|₹|Vidysea helps/i);
       assert.equal(response.sources.length, 4);
       assert.equal(response.hostAction, undefined);
       assert.equal(sent, "[]");

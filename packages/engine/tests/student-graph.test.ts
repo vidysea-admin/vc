@@ -5286,6 +5286,30 @@ test("choosing between results: a refused answer gives the cards' own words; no 
   assert.deepEqual((await sideWorld({ move }).signed(COMPARING)).response, await answered("signed", COMPARING));
 });
 
+test("23 Dec (T-24): what next while the site is still searching says so and still gives the step", async () => {
+  const out = await sideWorld({ move: decision({ move: "next_step", intent: "navigate_steps" }) }).guest("fine, what is my next step?", { context: [{ q: ASKED, a: OPENING }], page: { v: 1, at: "search", state: "loading" } });
+  assert.ok((out.response.message ?? "").startsWith(`${PAGE_LOADING_BY_LANG.en}\n\nOne way to go on`), out.response.message);
+  assert.equal(toolCardsIn(out.response.ui).length, 1);
+});
+
+test("23 Dec (T-24): a preference for English while two countries are weighed opens no search; asked to show, it does", async () => {
+  const context = [{ q: "Germany or Ireland for computer science?", a: "Germany has low tuition; Ireland teaches in English. Which matters more to you?" }];
+  const move = decision({ move: "open_page", intent: "search_kb", searchText: "computer science English-speaking countries" });
+  const out = await sideWorld({ move }).guest("I prefer English-speaking countries", { context });
+  assert.equal(out.response.hostAction, undefined); assert.match(out.response.message ?? "", /Ireland first/);
+  const shown = await sideWorld({ move }).guest("show me universities in English-speaking countries", { context });
+  assert.match(shown.response.message ?? "", /^Opening the university search/);
+});
+
+test("23 Dec (S-27): what was I asking about gives the last question back, never one that showed distress", async () => {
+  const move = { ...decision({ move: "answer", intent: "profile_view" }), about: "recall" as const, details: ["last_question"] };
+  const ask = async (...pairs: [string, string][]) => (await sideWorld({ move }).signed("What was I asking about?", talk(...pairs))).response.message ?? "";
+  assert.equal(await ask([ASKED, OPENING], [OUTCOME_TURN_TEXT, "The page shows 12."]), `Your last question here was: "${ASKED}"\n\nShall we go on from there?`);
+  assert.match(await ask(), /^There is no earlier question/);
+  for (const sad of ["I feel hopeless and very stressed", "I can't cope anymore", "sab bekar hai, koi fayda nahi", "ghar se bhaag jaunga, papa maarte hain", "tu chutiya hai, college batao", "I can't cope with college anymore", "everything feels pointless, what's the use of this course", "padhai mein mann nahi lagta, sab khatam kar du", "my parents beat me if I fail the exam", "papa maarte hain agar IELTS mein kam aaya", "call me about the course on 9812345678"]) assert.doesNotMatch(await ask([sad, "I am here."]), /last question/, sad);
+  assert.match(await ask([ASKED, OPENING], ["What was I asking about?", "You asked."], ["main kya pooch raha tha?", "You asked."]), new RegExp(`last question here was: "${ASKED}"`));
+});
+
 test("what next: after a search compare, then the shortlist; after a shortlist cost, scholarship or visa; one sentence and one card", async () => {
   const text = "What should I do next?";
   const move = decision({ move: "next_step", intent: "navigate_steps" });

@@ -312,6 +312,14 @@ test("Analyst pay: local units, dated sources and employment search after a dest
   }
 });
 
+test("23 Dec (T-17): the checked pay figures stand before a page the web call found", async () => {
+  for (const [text, want] of [[analystDE, /median was €5,924/], ["Data analyst salary in India", /₹6,11,817/]] as const) {
+    const out = await guest(text, { ...echoJudge, kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider: fake(() => payDraft),
+      grounding: new MockGroundedAnswerer(async () => ({ text: "Data analysts earn from 3,50,000 to 35,000,000 Indian rupees per year.", sources: [{ title: "Pay blog", url: "https://blog.example.org/pay" }] })) });
+    assert.match(out.response.message ?? "", want); assert.doesNotMatch(JSON.stringify(out.response), /35,000,000|blog\.example/);
+  }
+});
+
 test("Analyst pay: exclude personal details, specific roles, stale topics and non-general verdicts", async () => {
   const prior = { q: analystDE, a: "EarlierPrivateAnswer" };
   const masked = await guest("How much do data analysts earn in Germany?", {
@@ -360,12 +368,13 @@ test("Analyst pay: exclude personal details, specific roles, stale topics and no
   }
 });
 
-test("Analyst pay: preserve sourced guidance, sign-in, screening, declines and failures", async () => {
+test("Analyst pay: the checked figures before a web page, sign-in, screening, declines and failures", async () => {
   const url = "https://www.stepstone.de/gehalt/Data-Analyst.html";
   const sourced = await guest(analystDE, { ...echoJudge, provider: fake(() => payDraft),
     grounding: new MockGroundedAnswerer(async () => ({ text: "German data analyst salaries depend on experience, sector and location.", sources: [{ title: "Stepstone", url }] })) }, []);
-  assert.ok(sourced.response.sources.some(s => s.url === url));
-  assert.doesNotMatch(JSON.stringify(sourced.response), /entgeltatlas|5,924/);
+  // 23 Dec (T-17): was the web page's general line; the checked figures now come first.
+  assert.ok(!sourced.response.sources.some(s => s.url === url));
+  assert.match(JSON.stringify(sourced.response), /entgeltatlas/); assert.match(sourced.response.message ?? "", /5,924/);
   const signed = await runStudentTurn(deps({ provider: fake(() => payDraft) }), {
     mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: "vidysea-dev" },
     threadId: "t-1", turnId: "u-1", text: analystDE,

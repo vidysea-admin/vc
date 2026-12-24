@@ -2042,3 +2042,64 @@ export const SWITCH_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"here" | "
   hi: { here: "अभी आप {site} पर हैं।", guest: "नीचे के कार्ड से {site} खोला जा सकता है। यह चैट वहाँ साथ नहीं जाती।" },
   "hi-Latn": { here: "Aap abhi {site} par hain.", guest: "Neeche ke card se {site} khola ja sakta hai. Yeh chat wahan saath nahi jaati." },
 };
+
+/** 17 Dec: checked pay figures for a data analyst, shown as they are and dated. */
+export function analystPay(market: "Germany" | "India"): { message: string; source: { id: string; kind: "web"; title: string; url: string } } {
+  const germany = market === "Germany";
+  return {
+    message: germany
+          ? "In Germany, the middle half of full-time workers in the specialist group that includes data analysts earned €4,732–€7,357 gross per month. The median was €5,924.\n\n" +
+            "Germany’s Federal Employment Agency groups data analysts with other database specialists. These are 2025 figures for the whole group, not a starting salary or take-home pay. Checked 17 Dec 2026.\n\nAre you looking at your first job or an experienced role?"
+          : "In India, Indeed reports a typical data analyst salary range of ₹3,00,759–₹12,44,584 per year. The average is ₹6,11,817 per year.\n\n" +
+            "This estimate uses 459 salaries from job postings over 36 months, updated 5 Dec 2026 and checked 17 Dec 2026. It covers different experience levels, so a starting offer may differ.\n\nWhich city and experience level should we compare?",
+    source: germany
+          ? { id: "ba-analyst-de-2025", kind: "web", title: "Federal Employment Agency · Entgeltatlas 2025", url: "https://web.arbeitsagentur.de/entgeltatlas/beruf/138079?alter=1" }
+          : { id: "indeed-analyst-in-2026", kind: "web", title: "Indeed India · Data analyst salaries, 5 Dec 2026", url: "https://in.indeed.com/career/data-analyst/salaries" },
+  };
+}
+
+/** 23 Dec (T-15): the English minimums three Canadian universities publish, each read on its own page on 23 Dec 2026. Other countries keep the plain "check the course page" line.
+ *  Undefined for an exam none of them was read for. Hindi and Hinglish NOT human-vetted yet. */
+export function canadaScores(exams: string, lang: ReplyLang): { message: string; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {
+  const ielts = /IELTS/iu.test(exams), toefl = /TOEFL/iu.test(exams);
+  if (!ielts && !toefl) return undefined;
+  const words = {
+    en: { head: "There is no single score for Canada. Each university sets its own. These are official minimums, checked on 23 Dec 2026:", ug: "bachelor's", pg: "master's", part: "each section",
+      tail: "Some programmes ask for more, so check the overall score and each section on your own programme's page.", ask: "Which programme and intake are you planning for?" },
+    hi: { head: "कनाडा के लिए कोई एक स्कोर तय नहीं है। हर यूनिवर्सिटी अपना स्कोर तय करती है। ये आधिकारिक न्यूनतम स्कोर हैं (23 दिसंबर 2026 को देखे गए):", ug: "बैचलर्स", pg: "मास्टर्स", part: "हर सेक्शन",
+      tail: "कुछ प्रोग्राम ज़्यादा स्कोर माँगते हैं, इसलिए अपने प्रोग्राम के पेज पर कुल स्कोर और हर सेक्शन की शर्त देखिए।", ask: "आपको किस प्रोग्राम और किस इंटेक के लिए स्कोर चाहिए?" },
+    "hi-Latn": { head: "Canada ke liye koi ek score tay nahi hai. Har university apna score tay karti hai. Yeh official minimum hain (23 Dec 2026 ko dekhe gaye):", ug: "bachelor's", pg: "master's", part: "har section",
+      tail: "Kuch programme zyada maangte hain, isliye apne programme ke page par overall score aur har section ka minimum dekhiye.", ask: "Aapko kis programme aur kis intake ke liye score chahiye?" },
+  }[lang];
+  const { ug, pg, part } = words;
+  const rows = [
+    ...(ielts ? [`- University of Toronto: IELTS 6.5 (${ug}, ${part} 6.0), 7.0 (${pg}, ${part} 6.5)`, `- University of British Columbia: IELTS 6.5 (${ug} / ${pg}, ${part} 6.0)`, `- McGill University: IELTS 6.5 (${ug} / ${pg})`] : []),
+    ...(toefl ? [`- University of British Columbia: TOEFL iBT 90/120 (${ug} / ${pg})`, `- McGill University: TOEFL iBT 86/120 (${pg})`] : []),
+  ];
+  const page = (id: string, title: string, url: string) => ({ id, kind: "web" as const, title, url });
+  return {
+    message: `${words.head}\n${rows.join("\n")}\n\n${words.tail}\n\n${words.ask}`,
+    sources: [
+      ...(ielts ? [page("toronto-ug-english", "University of Toronto · English requirements (undergraduate)", "https://future.utoronto.ca/english-language-requirements"),
+        page("toronto-pg-english", "University of Toronto · English requirements (graduate)", "https://www.sgs.utoronto.ca/prospective-students/admissions/english-language-proficiency/")] : []),
+      page("ubc-ug-english", "UBC · English requirements (undergraduate)", "https://you.ubc.ca/applying-ubc/requirements/english-language-competency/"),
+      page("ubc-pg-english", "UBC · English tests (graduate)", "https://www.grad.ubc.ca/prospective-students/application-admission/english-language-test"),
+      ...(ielts ? [page("mcgill-ug-english", "McGill · English proficiency (undergraduate)", "https://www.mcgill.ca/undergraduate-admissions/apply/english-proficiency")] : []),
+      page("mcgill-pg-english", "McGill · English proficiency (graduate)", "https://www.mcgill.ca/gradapplicants/how-apply/you-apply-mcgill/proficiency"),
+    ],
+  };
+}
+
+/** 23 Dec (S-27): "what was I asking?" itself is never the question given back. */
+export const ASKED_BEFORE_RE = /\bwas i (?:asking|talking|saying)\b|\bdid i ask\b|\b(?:pooch|puch|poochh|puchh)\s*(?:rah[aei]|t[aei]|[aei])\s+th[aei]\b|पूछ\s*(?:रह[ाेी]|[ाेी])?\s*थ[ाेी]/iu;
+/** A line that may tell of a hard moment, harm at home or is rude is not said back, whatever study word it also holds. It only withholds a quote; it is no safety check. */
+export const HARD_LINE_RE = /\b(?:cop(?:e|ing)|pointless|useless|worthless|hopeless|hate|quit|give up|giving up|tired|exhausted|alone|lonely|sad|cry\p{L}*|depress\p{L}*|anxi\p{L}*|stress\p{L}*|scared|afraid|fear\p{L}*|pressure|panic\p{L}*|fail(?:ed|ure|ing)?|beat(?:s|en|ing)?|hit(?:s|ting)?|hurt\p{L}*|abus\p{L}*|die|dying|dead|death|kill\p{L}*|end it|run away|idiot|stupid|bekar\p{L}*|bekaar|fayda na\p{L}*|(?:mann?|dil) na\p{L}*|khatam|khatm|maar\p{L}*|marn\p{L}*|mar ja\p{L}*|dar+ (?:lag|rah)\p{L}*|bhaag\p{L}*|bhag ja\p{L}*|akel\p{L}*|udaas|rona|ro rah\p{L}*|thak\p{L}*|pareshan\p{L}*|tension|dukh\p{L}*|chutiy\p{L}*|bewakoof)\b|बेकार|फायदा|फ़ायदा|मन नहीं|खत्म|ख़त्म|मार|मर |मरन|डर|भाग|अकेल|उदास|रोन|थक|परेशान|टेंशन|दुख|फेल/iu;
+/** Words that make a line a study or career question, in English, Hinglish and Hindi. */
+export const STUDY_WORD_RE = /\b(?:universit\p{L}*|college\p{L}*|courses?|careers?|jobs?|salar\p{L}*|stream|subjects?|degree|exams?|ielts|toefl|scholarships?|visas?|fees?|abroad|science|commerce|padhai)\b|यूनिवर्सिटी|कॉलेज|कोर्स|करियर|नौकरी|पढ़ाई|स्कॉलरशिप|वीज़ा|फीस|साइंस|कॉमर्स/iu;
+export const UNI_WORD_RE = /\b(?:universit|college|course|program)|यूनिवर्सिटी|कॉलेज|कोर्स/iu;
+/** 23 Dec (S-27): the student's last question, given back in their own words. NOT human-vetted yet in Hindi and Hinglish. */
+export function lastQuestionLine(q: string | undefined, lang: ReplyLang): string {
+  if (q === undefined) return { en: "There is no earlier question in this chat. What would you like to look at?", hi: "इस चैट में पहले का कोई सवाल नहीं है। अब क्या देखना है?", "hi-Latn": "Is chat mein pehle ka koi sawaal nahi hai. Ab kya dekhna hai?" }[lang];
+  const said = Array.from(q).length > 200 ? `${Array.from(q).slice(0, 200).join("")}…` : q;
+  return { en: `Your last question here was: "${said}"\n\nShall we go on from there?`, hi: `यहाँ आपका पिछला सवाल था: "${said}"\n\nक्या वहीं से आगे बढ़ें?`, "hi-Latn": `Yahan aapka pichhla sawaal tha: "${said}"\n\nKya wahin se aage badhein?` }[lang];
+}
