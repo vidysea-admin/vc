@@ -5637,7 +5637,7 @@ test("carry C: what next, the exam, scholarships and the cost are asked with bot
     const out = await w[who](text, { page, ...saidBefore(who, [PAIR_ASK, PAIR_REPLY], wish) });
     assert.ok(askedOf(w).startsWith(text), `${who}: ${text}: ${askedOf(w)} / ${out.response.message}`);
     assert.match(askedOf(w), /\(about the earlier question: comparing Canada and Ireland for masters data science, budget 30 lakh, English-taught, leaning towards Ireland\)/, `${who}: ${text}`);
-    assert.match(choiceHint(askedOf(w)), /both countries/, text);
+    assert.match(choiceHint(askedOf(w)), /still choosing between Canada and Ireland/, text);
     assert.equal(out.response.hostAction, undefined);
   }
 });
@@ -5654,7 +5654,7 @@ test("carry C: a talk in Hindi or Hinglish from its first turn is carried as a w
     const w = way === "no model" ? sideWorld({ reply: plainReply, over: { understand: undefined } as Partial<StudentGraphDeps> }) : sideWorld({ move: decision({ move, refersTo: way }), reply: plainReply });
     await w[who](text, { page: HOME_PAGE, ...saidBefore(who, first) });
     assert.match(askedOf(w), /\(about the earlier question: comparing Canada and Ireland for masters data science, budget 30 lakh, leaning towards Ireland\)/, `${who} ${way}: ${text}: ${askedOf(w)}`);
-    assert.match(choiceHint(askedOf(w)), /both countries/, text);
+    assert.match(choiceHint(askedOf(w)), /still choosing between Canada and Ireland/, text);
   }
 });
 

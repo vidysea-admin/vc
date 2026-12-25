@@ -3563,7 +3563,7 @@ export function choiceHint(question: string): string {
   const told = !WANTS_PICK_RE.test(own) && (ASKS_TO_BE_TOLD_RE.test(own) || (!pair && NAMES_FACT_RE.test(own)) || (pair ? STUDY_FACT_RE.test(own) || (pointsThere(own) && /\?/u.test(own)) : STUDY_FACT_RE.test(own) && TALK_ASKS_RE.test(own)));
   if (pair) {
     const both = carriedPairHint(pair);
-    if (asksWhatNext(own)) return `${both} Name one practical next step that moves this choice on, keep to the leaning in the brackets, and do not ask for their class or interests again.${CHOICE_AMOUNTS}${COMPARE_HINTS.next}`;
+    if (asksWhatNext(own)) return `${carriedPairHint(pair, true)}${CHOICE_AMOUNTS}${COMPARE_HINTS.next}`;
     return told ? `${both} Say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}` : `${both}${lean}${CHOICE_AMOUNTS}${gentle}`;
   }
   const two = twoOptions(own);
@@ -9509,7 +9509,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (question === undefined) return undefined;
         // A question is never a gate: beside its short answers stands the chip that opens the search the student spoke of.
         const { showFirst } = MOVE_WORDS[t.lang];
-        const chips = moveChips(opened ? d.options.slice(0, 2) : d.options, t.lang).nextChips ?? [];
+        const chips = (moveChips(d.options, t.lang).nextChips ?? []).slice(0, opened ? 2 : 3);
         const nextChips = opened ? [...chips, { label: showFirst, ask: showFirst }] : chips;
         return { result: movedReply(t.input, question, nextChips.length > 0 ? { nextChips } : {}) };
       }

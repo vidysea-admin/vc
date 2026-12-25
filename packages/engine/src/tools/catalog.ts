@@ -783,12 +783,27 @@ function ownLead(lead: string, tail: string): string {
   const k = lead.search(/(?:[,;]\s*|\s)(?:and|or|plus|&|और|तथा|aur)\s[^,;]*$/u);
   return k < 0 ? lead : lead.slice(k);
 }
+/** The ways a reply names each currency of the figures: before the number, or after it. */
+const FIGURE_MONEY: Readonly<Record<string, readonly [string, string]>> = {
+  "€": ["€|EUR", String.raw`€|EUR\b|euros?\b|यूरो`], "£": ["£|GBP", String.raw`£|GBP\b|pounds?\b|पा[उऊ]ंड`],
+  AUD: [String.raw`AUD|AU?\$`, String.raw`AUD\b|Australian\s+dollars?\b|[ऑआ]स्ट्रेलिय[\p{L}\p{M}]*\s+डॉलर`],
+  NZD: [String.raw`NZD|NZ\$`, String.raw`NZD\b|New\s+Zealand\s+dollars?\b|न्यू\s?[\p{L}\p{M}]*\s+डॉलर`],
+  CAN$: [String.raw`CAD|C(?:AN|A)?\$`, String.raw`CAD\b|Canadian\s+dollars?\b|(?:कनाड|कनेड|कैनाड|कैनेड)[\p{L}\p{M}]*\s+डॉलर`],
+};
+/** Does the reply state this amount of a figure ("€11,904", "AUD 29,710"), however it writes the currency? */
+function saysFigure(reply: string, amount: string): boolean {
+  const names = FIGURE_MONEY[amount.replace(/[\d,\s]+$/u, "")];
+  if (!names) return false;
+  const digits = amount.replace(/\D/gu, ""), number = `${digits.split("").join(",?")}(?![,.]?\\d)`;
+  return new RegExp(`(?<![\\p{L}$])(?:${names[0]})\\s?${number}|(?<![\\d.,])${number}\\s?(?:${names[1]})`, "iu").test(reply);
+}
 /** 24 Dec (T-13, T-21): a reply that already states every amount of the figure gets who says so, what else is true and the link, never the same amounts again. */
 export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
   const line = f.lines[lang], at = line.indexOf("): ") + 3, end = line.length - f.source.url.length, body = line.slice(at, end);
+  // 25 Dec (T-16, T-21): the reply can say "11,904 यूरो" or "29,710 Australian dollars" where the figure line says €11,904 or AUD 29,710.
   const amounts = (s: string): string[] => latinDigits(s).match(/(?:[€£]|\b(?:AUD|NZD)\s)\s?\d+(?:,\d+)*|CAN\$\d+(?:,\d+)*/gu) ?? [];
-  const own = amounts(body), said = new Set(amounts(reply));
-  if (at < 3 || end <= at || !line.endsWith(f.source.url) || own.length === 0 || !own.every((a) => said.has(a))) return line;
+  const own = amounts(body), said = latinDigits(reply).normalize("NFC");
+  if (at < 3 || end <= at || !line.endsWith(f.source.url) || own.length === 0 || !own.every((a) => saysFigure(said, a))) return line;
   // 25 Dec (T-13, T-16): a part that says "on top of this" points at the amount just taken out, so it goes too; and with no figure left the line is a source, not a figure.
   const rest = body.split(";").slice(1).filter((p) => amounts(p).length === 0 && !/\bon top\b|\bupar\b|ऊपर/iu.test(p)).join(";").trim();
   const lead = line.slice(0, at).replace(/^Official figure/u, lang === "en" ? "Source for the amounts above" : "Upar ki rakam ka source").replace(/^आधिकारिक आँकड़ा/u, "ऊपर की रकम का स्रोत");

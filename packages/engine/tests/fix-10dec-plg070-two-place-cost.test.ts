@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, guidanceHint, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
-import { PAIR_LEAD, asksToExplain, documentsHint, figureFor, figureLine, figuresForCompare, withoutUnsourcedAmounts } from "../src/tools/catalog.js";
+import { FIGURES, PAIR_LEAD, asksToExplain, documentsHint, figureFor, figureLine, figuresForCompare, withoutUnsourcedAmounts } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const UK_URL = "https://www.gov.uk/student-visa/money";
@@ -202,6 +202,13 @@ test("24 Dec: a comparison that names a level gets the official yearly tuition; 
   const open = await guest()("Germany vs UK, which is cheaper to live in?");
   assert.doesNotMatch(open.response.message ?? "", /Official tuition/u, "no level named, no fee line");
   assert.ok(!open.response.sources.some((x) => x.id.startsWith("fees-")));
+});
+test("25 Dec (T-16, T-21): an amount said with the currency in words, or after the number, is said too", () => {
+  const short = (id: string, reply: string) => { const f = FIGURES.find((x) => x.id === id)!; return figureLine(f, "hi", reply) !== f.lines.hi; };
+  for (const [id, reply] of [["de_blocked_account", "पहले वर्ष के लिए 11,904 यूरो का खाता, जिसमें से प्रति माह 992 यूरो मिलते हैं।"], ["de_blocked_account", "You need 11904 euros, EUR 992 a month."], ["de_blocked_account", "११,९०४ यूरो और ९९२ यूरो"],
+    ["au_living_funds", "खर्च के लिए 29,710 ऑस्ट्रेलियन डॉलर दिखाने होते हैं।"], ["au_living_funds", "29,710 ऑस्ट्रेलियाई डॉलर"], ["au_living_funds", "You show A$29,710."], ["au_living_funds", "29,710 Australian dollars"], ["au_living_funds", "AU$29,710"],
+    ["uk_living_funds", "लंदन में 1,570 पाउंड और बाहर £1,203"], ["ca_living_funds", "साल के 23,448 कनाडाई डॉलर"], ["ca_living_funds", "CAD 23,448"], ["ca_living_funds", "C$23,448"], ["nz_living_funds", "NZ$20,000 or 1,667 न्यूज़ीलैंड डॉलर"]] as const) assert.ok(short(id, reply), reply);
+  for (const [id, reply] of [["de_blocked_account", "11,904 यूरो"], ["de_blocked_account", "11,904 students and 992 यूरो"], ["au_living_funds", "29,710 अमेरिकी डॉलर"], ["au_living_funds", "29,710 डॉलर"], ["au_living_funds", "NZ$29,710"], ["ca_living_funds", "AUD 23,448"], ["ca_living_funds", "123,448 कनाडाई डॉलर"], ["au_living_funds", "29,710.50 Australian dollars"]] as const) assert.ok(!short(id, reply), reply);
 });
 test("24 Dec: a reply that already states every amount of a figure is not told them again", () => {
   const f = figureFor("how much money do I need to show for Germany?")!;

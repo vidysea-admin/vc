@@ -5,8 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
-import { BUDGET_TWO_WAYS_BY_LANG, groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance, ownBudgetUnsaid, toldCareersText, TOLD_CAREERS, unsaidPreference } from "../src/student/lang.js";
-import { choiceHint, CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, plainReplyText, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, MOVES, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
+import { BUDGET_TWO_WAYS_BY_LANG, groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance, ownBudgetUnsaid, toldCareersText, TOLD_CAREERS, unsaidPreference, likelyPersonName } from "../src/student/lang.js";
+import { choiceHint, guidanceHint, CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, plainReplyText, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, MOVES, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
 import { type NavCatalogue } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
@@ -693,6 +693,9 @@ test("decide: ask_why is one question with two of its options and the search as 
   assert.equal(out.response.message, "What draws you to data science?");
   assert.equal(out.response.hostAction, undefined);
   assert.deepEqual(chipsOf(out.response.ui), [{ label: "Good jobs", ask: "Good jobs" }, { label: "I like maths", ask: "I like maths" }, { label: "Show me the colleges first", ask: "Show me the colleges first" }]);
+  // 25 Dec (T-22): an option the rules drop makes room for the next one.
+  const dropped = await vidysea(MG, dec({ move: "ask_why", searchText: MG, countries: ["Germany"], question: "What draws you to data science?", options: ["Good jobs", "Talk to Rahul Sharma", "I like maths"] }));
+  assert.deepEqual(chipsOf(dropped.response.ui).map((c) => c.label), ["Good jobs", "I like maths", "Show me the colleges first"]);
   // With nothing to search for there is no such chip, and the options stay whole.
   const open = await vidysea("I want to study abroad", dec({ move: "ask_why", question: "What draws you to another country?", options: ["The courses", "Living there", "My family"] }));
   assert.deepEqual(chipsOf(open.response.ui).map((c) => c.ask), ["The courses", "Living there", "My family"]);
@@ -872,6 +875,55 @@ test("S-24: in a choice between two countries, a saved country that is neither i
   }
   for (const key of ["country", "home_country", "country_of_residence"]) assert.deepEqual(await sent(ask + choiceHint(ask), [{ key, value: "India", source: "vidysea" }]), ["India"], key);
   for (const q of ["Which country should I choose?", "What should I do next for Canada?"]) assert.deepEqual(await sent(q + choiceHint(q)), ["Canada", "25 lakh a year"], q);
+});
+
+test("25 Dec (T-24): with no budget given, the hint for two countries sends no word about one; a given or saved budget keeps it", async () => {
+  type Mem = { messages: { role: string; text: string }[]; facts: { key: string; value: string; source: string }[] };
+  const model = async (question: string, mem?: Partial<Mem>) => {
+    let seen = "";
+    await generalGuidance({ generate: async (r: { input: { question: string } }) => { seen = r.input.question; return { answer: "I would lean towards Ireland.", inScope: true }; } } as never,
+      { question, replyLang: "en", ...(mem ? { memory: { messages: [], facts: [], revision: "r", ...mem } } : {}) } as never);
+    return seen;
+  };
+  const web = async (question: string) => {
+    let seen = "";
+    await groundedGuidance({ answer: async (r: { question: string }) => { seen = r.question; return { text: "I would lean towards Ireland.", sources: [] }; } } as never, { question, replyLang: "en" });
+    return seen;
+  };
+  const first = "Germany or Ireland for computer science?", later = "I prefer English-speaking countries (about the earlier question: comparing Germany and Ireland for computer science)";
+  const next = "fine, what is my next step? (about the earlier question: comparing Germany and Ireland for computer science, leaning towards Ireland)";
+  for (const q of [first, later, next]) for (const send of [model, web]) {
+    const out = await send(q + choiceHint(q));
+    assert.ok(out.startsWith(q), out);
+    assert.match(out, /choosing between Germany and Ireland/u);
+    assert.doesNotMatch(out, /budget/iu, out);
+    assert.match(out, /Give an amount only when a shown source gives it/u);
+  }
+  for (const q of ["Germany or Ireland for computer science? My budget is 25 lakh", "जर्मनी या आयरलैंड? मेरा बजट 25 लाख है", "Germany or Ireland, which is more affordable for me?", "What next? (about the earlier question: comparing Germany and Ireland for computer science, budget 25 lakh)"])
+    for (const send of [model, web]) assert.equal(await send(q + choiceHint(q)), q + choiceHint(q), q);
+  assert.match(await model(first + choiceHint(first), { facts: [{ key: "annual_budget", value: "25 lakh", source: "vidysea" }] }), /'your budget'/u);
+  assert.match(await model(first + choiceHint(first), { messages: [{ role: "user", text: "my budget is 25 lakh" }] }), /'your budget'/u);
+  assert.doesNotMatch(await model(first + choiceHint(first), { messages: [{ role: "assistant", text: "Tell me your budget." }] }), /budget/iu);
+  // Review: a cost question also carries the official figures of the two places, whose own words ("cheaper") are not the student's.
+  for (const q of ["Germany or Ireland, cost of living for masters?", "Germany ya Ireland, kharcha kitna hoga?"]) {
+    assert.match(guidanceHint(q), /cheaper/u, q);
+    for (const send of [model, web]) assert.doesNotMatch(await send(q + guidanceHint(q) + choiceHint(q)), /budget/iu, q);
+  }
+  // Asking for the budget is another thing: the comparison on equal points keeps its question.
+  const even = "Compare masters in Germany and Ireland";
+  assert.equal(await model(even + choiceHint(even)), even + choiceHint(even));
+});
+
+test("25 Dec (T-24): the next step is a step, not the comparison once more", () => {
+  const q = "fine, what is my next step? (about the earlier question: comparing Germany and Ireland for computer science, leaning towards Ireland)";
+  assert.doesNotMatch(choiceHint(q), /covers both countries|sets the two countries side by side/u);
+  assert.match(choiceHint(q), /first sentence is the step itself/u);
+  assert.match(choiceHint("So which one? (about the earlier question: comparing Germany and Ireland for computer science)"), /covers both countries/u);
+});
+
+test("25 Dec (T-22): a field of study or work is not a person's name; a person still is", () => {
+  for (const o of ["Work in Renewable Energy", "A career in Software Development", "Jobs in Digital Marketing", "Careers in Public Health", "Lead in Hospitality Tourism"]) assert.ok(!likelyPersonName(o), o);
+  for (const o of ["Talk to Rahul Sharma", "Ask Dr Mehta", "Meet Priya Nair"]) assert.ok(likelyPersonName(o), o);
 });
 
 test("25 Dec (T-15): a preference the student never stated leaves the reply, the advice stays", () => {
