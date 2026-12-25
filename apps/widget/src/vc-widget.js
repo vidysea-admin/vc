@@ -1871,11 +1871,17 @@
       box.appendChild(row);
       return box;
     }
+    // 25 Dec (T-19): a site that sets no sign-in page still has its own "Log in" link; a guest's button goes to that same page. No such link, no button.
+    function signInPath() {
+      if (signInPathOk(cfg.signInUrl)) return cfg.signInUrl;
+      try { var a = doc.querySelector('a[href="/login"], a[href="/signin"]'), p = a ? a.getAttribute("href") : ""; return p === "/login" || p === "/signin" ? p : ""; } catch (e) { return ""; }
+    }
     function addSignIn(bubbleEl, lang) {
-      if (!auth && cfg.signinInvite !== false && signInPathOk(cfg.signInUrl)) { // guests only, never with the invitation off; the link opens the host's own sign-in page in this tab
+      var path = !auth && cfg.signinInvite !== false ? signInPath() : "";
+      if (path) { // guests only, never with the invitation off; the link opens the host's own sign-in page in this tab
         var signIn = el(doc, "a", "signin", lang === "hi" ? "साइन इन करें" : "Sign in");
         signIn.setAttribute("lang", lang);
-        signIn.href = cfg.signInUrl;
+        signIn.href = path;
         var row = el(doc, "div", "signinrow"); // a block of its own: the button starts a new line below the text in every bubble type, never inline at the end of it
         row.appendChild(signIn);
         bubbleEl.appendChild(row);

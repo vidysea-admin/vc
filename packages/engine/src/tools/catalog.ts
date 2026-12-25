@@ -789,8 +789,10 @@ export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
   const amounts = (s: string): string[] => latinDigits(s).match(/(?:[€£]|\b(?:AUD|NZD)\s)\s?\d+(?:,\d+)*|CAN\$\d+(?:,\d+)*/gu) ?? [];
   const own = amounts(body), said = new Set(amounts(reply));
   if (at < 3 || end <= at || !line.endsWith(f.source.url) || own.length === 0 || !own.every((a) => said.has(a))) return line;
-  const rest = body.split(";").slice(1).filter((p) => amounts(p).length === 0).join(";").trim();
-  return `${line.slice(0, at)}${rest === "" ? "" : `${rest} `}${f.source.url}`;
+  // 25 Dec (T-13, T-16): a part that says "on top of this" points at the amount just taken out, so it goes too; and with no figure left the line is a source, not a figure.
+  const rest = body.split(";").slice(1).filter((p) => amounts(p).length === 0 && !/\bon top\b|\bupar\b|ऊपर/iu.test(p)).join(";").trim();
+  const lead = line.slice(0, at).replace(/^Official figure/u, lang === "en" ? "Source for the amounts above" : "Upar ki rakam ka source").replace(/^आधिकारिक आँकड़ा/u, "ऊपर की रकम का स्रोत");
+  return `${lead}${rest === "" ? "" : `${rest} `}${f.source.url}`;
 }
 export function figureSource(f: CuratedFigure): Source {
   return { id: `figure-${f.id}`, kind: "web", title: f.source.title, url: f.source.url };
@@ -1804,6 +1806,12 @@ export function hasMoneyAmount(text: string): boolean {
 export const namesTuition = (text: string): boolean => text.replace(/:[ \t]*\n/gu, ": ").split(/[!?।;()\n]|,(?=\s)|\b(?:but|while|whereas)\b|(?<!\b(?:univ|approx|dr|st|inst|prof|u\.s|u\.k))\.(?=\s|$)/iu).some((s) => /tuition|\bfees?\b|ट्यूशन|फ़ीस|फ़ीस|फीस/iu.test(s) && hasMoneyAmount(s));
 // Government, embassy, university and official study bodies. A grounding link is a redirect, so the shown domain (the title) is what is checked.
 const OFFICIAL_HOST = /(?:^|\.)(?:gov|govt|gouv|gob|go|gv)(?:\.[a-z]{2})?$|\.(?:gov|govt|gouv|gob)\.[a-z]{2}$|(?:^|\.)(?:edu|ac)\.[a-z]{2}$|\.edu$|(?:^|\.)(?:canada\.ca|europa\.eu|daad\.de|study-in-germany\.de|diplo\.de|auswaertiges-amt\.de|make-it-in-germany\.com|ukcisa\.org\.uk|irishimmigration\.ie|citizensinformation\.ie|educationinireland\.com|hea\.ie|tcd\.ie|ucd\.ie|dcu\.ie|ucc\.ie|ul\.ie|universityofgalway\.ie|maynoothuniversity\.ie|tudublin\.ie|campusfrance\.org|studyinholland\.nl|nuffic\.nl|studyinnewzealand\.govt\.nz|studyaustralia\.gov\.au|ets\.org|ielts\.org|britishcouncil\.(?:org|in)|nta\.ac\.in|uni-assist\.de|gc\.ca|ind\.nl|service-public\.fr|bmbf\.de|tum\.de|lmu\.de|rwth-aachen\.de|kit\.edu|fu-berlin\.de|hu-berlin\.de|uni-heidelberg\.de|studyinsweden\.se|studyinireland\.ie|studyinjapan\.go\.jp|study-in-germany\.de|gov\.ie|cic\.gc\.ca)$|(?:^|\.)uni-[a-z-]+\.de$|(?:^|\.)tu-[a-z-]+\.de$/i;
+/** 25 Dec (T-01): a German mission for another country (valletta.diplo.de) is official, but its steps are not the ones a student in India follows. */
+export function isOtherMission(s: { title?: unknown; url?: unknown } | null | undefined): boolean {
+  let host = "";
+  try { host = new URL(String(s?.url)).hostname; } catch { /* not a link */ }
+  return [String(s?.title ?? "").trim(), host].some((h) => /^(?!(?:www|india|new-?delhi|mumbai|chennai|kolkata|bengaluru|bangalore|digital|videx)\.)[a-z0-9-]+\.diplo\.de$/iu.test(h));
+}
 /** True when the source's shown domain (title) or link host is a government, embassy, university or official study body. */
 export function isOfficialSource(s: { title?: string | undefined; url?: string | undefined }): boolean {
   const hosts: string[] = [];
@@ -2150,8 +2158,8 @@ export function isGenericRupeeRange(sentence: string): boolean {
  * or every number in that sentence came from the question's official-figure hint. The fixed line is added once when something was removed.
  * Undefined when less than a short answer is left (the caller then uses the model-only answer, which states no amounts).
  */
-export function withoutUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string, shownWeb?: boolean): string | undefined {
-  const out = stripUnsourcedAmounts(text, sources, lang, hint, shownWeb);
+export function withoutUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string, shownWeb?: boolean, question?: string): string | undefined {
+  const out = stripUnsourcedAmounts(text, sources, lang, hint, shownWeb, question);
   return out === undefined ? undefined : hindiJoiner(out, lang);
 }
 /** PL-G-021: a sentence that only points back at the amount before it ("These figures ...", "This amount ..."). */
@@ -2163,7 +2171,8 @@ function isBackRef(p: string): boolean {
   if (!BACK_REF.test(p)) return false;
   return BACK_REF_SOURCE.test(p) || p.trim().split(/\s+/u).length <= 6;
 }
-function stripUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string, shownWeb?: boolean): string | undefined {
+const MONEY_TOPIC = /(?<![\p{L}\p{M}])(?:fees?|costs?|expens\w*|money|amounts?|afford\w*|cheap\w*|tuition|salar\w*|earn\w*|pay|paid|stipends?|funds?|funding|budgets?|loans?|scholarships?|rents?|prices?|kharch\w*|paisa|paise|kamai|rakam)(?![\p{L}\p{M}])|फ\u093c?ीस|ख\u093c?र्च|पैस|सैलरी|वेतन|कमाई|रकम|राशि|लोन|छात्रवृत्ति|स्कॉलरशिप|ट्यूशन|बजट/iu;
+function stripUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string, shownWeb?: boolean, question?: string): string | undefined {
   if (!hasMoneyAmount(text)) return text;
   // Review (8 Dec): an official page shown keeps its amounts when the answer names the year. R2 (9 Dec, live re-score b4374f45, PL-G-059/070):
   // with no year, one official page let every amount through, a blog's tuition range included, so an undated answer is checked sentence by
@@ -2252,7 +2261,11 @@ function stripUnsourcedAmounts(text: string, sources: readonly { title?: string 
   if (leadRemoved &&
     body.split("\n").filter((l) => !isHead(l)).join("\n").split(/(?<=[.!?।])\s+|\n+/u).filter((x) => /\p{L}{2}/u.test(x) && !opener(x)).length < 2) return undefined;
   // 077 review A/B: beside an official page the range is never called "not from official data"; the check line alone goes, as above.
-  return `${body}\n\n${ranged && !official ? rangeTail(lang, payRanged, webSourced) : AMOUNT_LINE[lang]}`;
+  if (ranged && !official) return `${body}\n\n${rangeTail(lang, payRanged, webSourced)}`;
+  // 25 Dec (T-20): "can I stay after graduating?" lost one salary sentence and was then told that amounts change every year. The line goes only when the
+  // question is known and neither it nor what is left speaks of money: a student who asked about pay is still told why no figure is there.
+  const aboutMoney = question === undefined || hasMoneyAmount(question) || /\bhow much\b|\bkitn[aei]\b|कितन/iu.test(question) || [question, body].some((x) => MONEY_TOPIC.test(x.normalize("NFC")));
+  return aboutMoney ? `${body}\n\n${AMOUNT_LINE[lang]}` : body;
 }
 // VY-G-033 / VY-G-116 (10 Dec, live re-score of 90f75a7f): the range hint asks for two figures joined by 'to', and a Devanagari reply kept
 // the English word ("35 लाख to 60 लाख रुपये"). In a Hindi reply the joiner between two numbers is से ("2 से 3 साल" too, review A: deliberate,

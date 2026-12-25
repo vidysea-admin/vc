@@ -922,7 +922,7 @@ export const NO_UNSOURCED_FIGURES_LINE =
   "Do not state any money amount, fee, cost, salary, stipend, loan interest rate, fund requirement, work-hour limit or percentage unless publicEvidence or an \"Official figure to use\" line in the question states it, or a \"hedged typical range in Indian rupees\" instruction in the question allows one (then give that range, as that instruction says); otherwise say in words what it depends on and that the official body (the university, embassy or government page) publishes the current figure.";
 /** Fix item 1 (8 Dec): a web-grounded answer gives an amount only from an official source, with the year it applies to. */
 export const GROUNDED_FIGURES_LINE =
-  "State a money amount, fee, salary, fund requirement, work-hour limit or percentage only when an official source in the search results (a government, embassy, university or exam body page) states it, and say the year or date it applies to; never take an amount from a consultancy, blog or forum page. An \"Official figure to use\" line in the question always wins; a \"hedged typical range in Indian rupees\" instruction in the question also allows that range without a source (then give that range, as that instruction says).";
+  "State a money amount, fee, salary, fund requirement, work-hour limit or percentage only when an official source in the search results (a government, embassy, university or exam body page) states it, and say the year or date it applies to; never take an amount from a consultancy, blog or forum page. An \"Official figure to use\" line in the question always wins; a \"hedged typical range in Indian rupees\" instruction in the question also allows that range without a source (then give that range, as that instruction says). Do not say all, every, always or fully about the programmes, fees or rules of a country or a university unless an official source in the search results says exactly that: write many or most, and that each programme should be checked.";
 /** PL-G-041 (9 Dec): "where can I study animation?" named NIFT (fashion). A college is named only for the field it is known for. */
 export const INSTITUTE_FIELD_LINE =
   "Name a college or institute only when it is well known for that exact field (for example NID for design and animation; NIFT is a fashion institute, not an animation school); when unsure, name the course or degree type instead.";
@@ -937,7 +937,8 @@ export const REPLY_SHAPE_LINE =
   "Reply shape: (1) the fact. (2) One reason tied to THIS student, kept inside the same short answer: when memory holds confirmed facts, name the saved fact and its saved value; with no saved facts, use only what the student said in this chat; when nothing is known about the student, add no reason and never invent one. (3) Then ONE short question back (why that choice, what matters most to them, or whether they have considered an alternative) or 2 to 3 short options the student can tap; both may be given. The question and the options are separate from the answer text and do not count towards its length. The answer itself must not contain a question: the question goes only in \"ask\" (or NEXT), never inside the answer text.";
 const STREAM_FIT_LINE =
   "For a first school stream choice question with a stated interest, no named stream, no explicit measure and no relevant confirmed fact, offer two possible streams. Describe a different concrete activity tied to that interest for each in two short sentences total (about 40 words). Do not rank or recommend either yet, or assume aptitude, eligibility or subject availability. Ask just what they enjoy about that interest in a separate ask or NEXT, in their reply language. An interest in this question alone is not a saved fact. " +
-  "When a student weighs two school streams for personal fit without a specific measure, use the first two short sentences to give each stream a distinct reason to consider it. Name one concrete activity per stream. Connect it to a stated interest when relevant. Avoid declaring a universal winner. Give one short question in ask or NEXT about the student's confidence in a subject they mentioned, or which activity they would enjoy if none was mentioned. If they express uncertainty about maths, ask which maths tasks they feel comfortable trying. Never infer low ability from uncertainty. Keep the question separate from the answer and use the student's reply language.";
+  "When a student weighs two school streams for personal fit without a specific measure, use the first two short sentences to give each stream a distinct reason to consider it. Name one concrete activity per stream. Connect it to a stated interest when relevant. Avoid declaring a universal winner. Give one short question in ask or NEXT about the student's confidence in a subject they mentioned, or which activity they would enjoy if none was mentioned. If they express uncertainty about maths, ask which maths tasks they feel comfortable trying. Never infer low ability from uncertainty. Keep the question separate from the answer and use the student's reply language. " +
+  "When they ask which stream suits them and name no interest, and none is saved, do not stop at a list of names: open with what the choice depends on (what they enjoy, the subjects they do well in and the career they have in mind), then say in one plain sentence what the daily study of each stream is like (for example doing experiments and maths, reading accounts and business cases, or reading, writing and discussing society), and ask which of these they enjoy most in school work. A class or grade they said or that is saved is a fact: speak to a student of that class.";
 const MEASURE_COMPARISON_LINE =
   "For an explicit measure, when asked which option is shortest, easiest, cheapest, best or pays the most, start with the direct answer. Say which option generally leads on that measure and why, then cover the others briefly. It is a general comparison, not a choice for the student: leave the decision to them.";
 /** 23 Dec (T-12, both graders): "Compare masters in X in Canada and Australia" got one generic line. The same points for both, then the student's plan. No digit: the amount guard reads it. */
@@ -1021,9 +1022,9 @@ export const chipsInScope = (chips: string[], talk: string): string[] => {
 };
 /** 24 Dec (S-25, S-WN): no assessment is finished, so there is no match list; what the student told the chat still says something. Hindi and Hinglish not human-vetted. */
 export const TOLD_CAREERS = {
-  en: { from: "There is no match list yet, so this comes only from what you told me here:", have: "What I can go on for now is what you told me:", again: "This is still only from what you told me, not from an assessment:", ask: "Shall I suggest careers that fit what you have shared?", chip: "Suggest careers for me", say: "Which careers match me best?" },
-  "hi-Latn": { from: "Abhi match list nahi bani hai, isliye yeh sirf aapki batayi baaton se hai:", have: "Abhi mere paas aapki batayi yeh baatein hain:", again: "Yeh bhi sirf aapki batayi baaton se hai, assessment se nahi:", ask: "Kya main aapki batayi baaton se careers suggest karun?", chip: "Mere liye careers batao", say: "Mere liye kaunse careers sahi rahenge?" },
-  hi: { from: "अभी मैच सूची नहीं बनी है, इसलिए यह सिर्फ़ आपकी बताई बातों से है:", have: "अभी मेरे पास आपकी बताई ये बातें हैं:", again: "यह भी सिर्फ़ आपकी बताई बातों से है, असेसमेंट से नहीं:", ask: "क्या मैं आपकी बताई बातों से करियर सुझाऊँ?", chip: "मेरे लिए करियर बताएँ", say: "मेरे लिए कौन से करियर सही रहेंगे?" },
+  en: { from: "There is no match list yet, so this comes only from what you told me here:", have: "What I can go on for now is what you told me:", again: "This is still only from what you told me, not from an assessment:", ask: "Shall I suggest careers that fit what you have shared?", chip: "Suggest careers for me", say: "Which careers match me best?", pick: "Would you like to see what the daily work in one of these is like?" },
+  "hi-Latn": { from: "Abhi match list nahi bani hai, isliye yeh sirf aapki batayi baaton se hai:", have: "Abhi mere paas aapki batayi yeh baatein hain:", again: "Yeh bhi sirf aapki batayi baaton se hai, assessment se nahi:", ask: "Kya main aapki batayi baaton se careers suggest karun?", chip: "Mere liye careers batao", say: "Mere liye kaunse careers sahi rahenge?", pick: "Kya aap dekhna chahenge ki inmein se kisi ek ka roz ka kaam kaisa hota hai?" },
+  hi: { from: "अभी मैच सूची नहीं बनी है, इसलिए यह सिर्फ़ आपकी बताई बातों से है:", have: "अभी मेरे पास आपकी बताई ये बातें हैं:", again: "यह भी सिर्फ़ आपकी बताई बातों से है, असेसमेंट से नहीं:", ask: "क्या मैं आपकी बताई बातों से करियर सुझाऊँ?", chip: "मेरे लिए करियर बताएँ", say: "मेरे लिए कौन से करियर सही रहेंगे?", pick: "क्या आप देखना चाहेंगे कि इनमें से किसी एक का रोज़ का काम कैसा होता है?" },
 } as const;
 /** The saved details that say something about a career: never a budget, a country, a class or a name. */
 export const CAREER_DETAIL_KEY = /^(?!.*(?:budget|countr|health|medical|name|income|fee|famil|loan|(?:^|_)rate)).*(?:interest|hobb|activit|curricular|skill|strength|subject|major|career|goal)/iu;
@@ -1037,14 +1038,15 @@ export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ide
   const parts = ideas.normalize("NFC").split(/(?<=[.!?।])\s+/u);
   if (claimsResult(parts[0]!)) return undefined;
   const kept = parts.some(claimsResult) ? parts.filter((p) => !claimsResult(p)).join(" ") : ideas;
-  const more = ask && !claimsResult(ask) && !kept.trimEnd().endsWith("?") ? `\n\n${ask}` : "";
+  // 25 Dec (S-WN, phone): the model gave no question back, so the talk stopped there.
+  const more = kept.trimEnd().endsWith("?") ? "" : `\n\n${ask && !claimsResult(ask) ? ask : TOLD_CAREERS[lang].pick}`;
   // 24 Dec (S-25, S-WN): the full notice stands once in a talk; the next reply says in one short line that this is still no assessment result.
   const none1 = none.split(/(?<=[.;।])\s/u)[0]!.replace(/;$/u, ".");
   const told = earlier.some((m) => m.role !== "user" && (m.text.includes(TOLD_CAREERS[lang].from) || m.text.includes(TOLD_CAREERS[lang].again)));
   return `${told ? TOLD_CAREERS[lang].again : `${none1} ${TOLD_CAREERS[lang].from}`}\n\n${kept}${more}`;
 }
 export const TOLD_CAREERS_HINT =
-  " The student has finished no assessment, so there is no match list and no result to quote. When the text asks which careers fit or match them, name two or three career directions, each tied to one saved detail in memory, in two short sentences. When it asks why one of them fits, take the career named first in the last assistant message in memory, or else the one closest to the saved details, and say what in the saved details points to it and one thing worth checking. Never call them results, scores or matches.";
+  " The student has finished no assessment, so there is no match list and no result to quote. When the text asks which careers fit or match them, name two or three career directions, each tied to one saved detail in memory, in two short sentences. When it asks why one of them fits, take the career named first in the last assistant message in memory, or else the one closest to the saved details, name every saved detail that points to it, say what that work does with each of them, and give one concrete thing worth checking; do not repeat the sentences of the earlier reply. Never call them results, scores or matches.";
 /** 23 Dec (carry): the fixed parts of `choiceHint` (graph.ts). */
 export const CHOICE_AMOUNTS = " Give an amount only when a shown source gives it, in rupees only when the source or a stated rate does, and call one of them cheaper only on that ground; speak of their budget only when they gave one, as 'your budget', and never repeat its amount.";
 /** 24 Dec (guest replies): two fields, streams or subjects the student names ("science lu ya commerce?"). `said` = closed subject words only. No digit: the amount guard reads hints. */
@@ -1301,6 +1303,18 @@ export function ownBudgetUnsaid(text: string, question: string): string {
     .replace(OWN_IS_RE, (whole: string, kept: string, low: string, high: string | undefined, unit: string, at: number, all: string) =>
       mine(low, high, unit) && !spanned.has(ownAmountKey(low, high, unit)) && !inQuestion(all, at) ? kept : whole);
 }
+/**
+ * 25 Dec (T-15): "IELTS or TOEFL?" was answered "Since you prefer using TOEFL, ...". A preference the student never stated leaves the reply; the advice after it stays.
+ * Words of preference only: what a student likes is often in memory, and that reason is wanted.
+ */
+const SAID_PREFERENCE_RE = /\bprefer(?:s|red|ring)?\b|\brather\b|\blean(?:ing)?\b|\bfavou?r|\b(?:pasand|chun[aei]?)\b|पसंद|पसन्द|चुन/iu;
+const UNSAID_PREFERENCE_RE = /(^|[.!?।][ \t]+|\n)(?:(?:since|because|as|given[ \t]+that)[ \t]+you[ \t]+(?:prefer|favou?r|have[ \t]+chosen|chose)|given[ \t]+your[ \t]+preference[ \t]+for)\b[^,.?!।\n]{0,60},[ \t]*(?!(?:and|but|or|so|which|who|that|where|because|since|you)\b)(\p{L})/giu;
+const UNSAID_PREFERENCE_HI_RE = /(^|[.!?।][ \t]+|\n)(?:(?:kyunki|kyonki|chunki|choonki)[ \t]+aap(?:ko)?\b[^,.?!।\n]{1,60}\b(?:pasand|prefer)\b|(?:क्योंकि|चूँकि|चूंकि)[ \t]+आप(?:को)?[ \t][^,.?!।\n]{1,60}(?:पसंद|पसन्द))[^,.?!।\n]{0,20},[ \t]*(?:(?:isliye|to|toh)\b[ \t]*|(?:इसलिए|तो)[ \t]+)?(?!(?:aur|lekin|jo)\b|(?:और|लेकिन|जो)[ \t])(\p{L})/giu;
+export function unsaidPreference(text: string, question: string, facts: ReadonlyArray<{ key: string }> = []): string {
+  if (facts.length > 0 || SAID_PREFERENCE_RE.test(question)) return text;
+  const cut = (_w: string, before: string, first: string): string => before + first.toUpperCase();
+  return text.replace(UNSAID_PREFERENCE_RE, cut).replace(UNSAID_PREFERENCE_HI_RE, cut);
+}
 const nextUnsaid = (next: GuidanceNext, question: string): GuidanceNext =>
   ({ ...next, ...(next.ask === undefined ? {} : { ask: ownBudgetUnsaid(next.ask, question) }) });
 
@@ -1359,7 +1373,7 @@ export async function generalGuidance(
     const ask = typeof settled.out?.ask === "string" ? stripPromptMarkers(settled.out.ask).trim() : "";
     const options = Array.isArray(settled.out?.options) ? settled.out.options.filter((o): o is string => typeof o === "string").map((o) => stripPromptMarkers(o).trim()).filter((o) => o !== "") : [];
     const next: GuidanceNext = { ...(ask !== "" ? { ask } : {}), ...(options.length > 0 ? { options } : {}) };
-    return { kind: "answer", text: ownBudgetUnsaid(answer, input.question), sources: [], ...(next.ask !== undefined || next.options !== undefined ? { next: nextUnsaid(next, input.question) } : {}) };
+    return { kind: "answer", text: unsaidPreference(ownBudgetUnsaid(answer, input.question), input.question, input.memory?.facts), sources: [], ...(next.ask !== undefined || next.options !== undefined ? { next: nextUnsaid(next, input.question) } : {}) };
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -1398,7 +1412,7 @@ export async function groundedGuidance(
     const text = body.trim();
     if (text === "") return undefined;
     if (isOutOfScopeReply(text)) return { kind: "declined" };
-    return { kind: "answer", text: ownBudgetUnsaid(text, input.question), sources: Array.isArray(settled.out.sources) ? settled.out.sources : [], ...(next ? { next: nextUnsaid(next, input.question) } : {}) };
+    return { kind: "answer", text: unsaidPreference(ownBudgetUnsaid(text, input.question), input.question), sources: Array.isArray(settled.out.sources) ? settled.out.sources : [], ...(next ? { next: nextUnsaid(next, input.question) } : {}) };
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -1956,15 +1970,15 @@ export const REMEMBER_LINES = Object.freeze({
 });
 /** 23 Dec: "what was my budget?" when it is not among the saved details. */
 const DETAIL_NOT_SAVED: ByLang = lines(
-  "{label}: I have nothing saved about this yet. Tell me now and I will ask before saving it. If it still waits for your OK, it is under \"What I remember\".",
-  "{label}: इसके बारे में अभी कुछ सेव नहीं है। अभी बताइए, सेव करने से पहले आपसे पूछा जाएगा। अगर वह आपकी मंज़ूरी के इंतज़ार में है, तो \"What I remember\" में देखिए।",
-  "{label}: iske baare mein abhi kuch save nahi hai. Abhi bataiye, save karne se pehle aapse poocha jayega. Agar woh aapke OK ke intezaar mein hai, to \"What I remember\" mein dekhiye.");
-const THAT_DETAIL: ByLang = lines("That detail", "वह जानकारी", "Woh detail");
+  "I have nothing saved yet for {label}. Tell me now and I will ask before saving it. If it still waits for your OK, it is under \"What I remember\".",
+  "{label} के लिए अभी कुछ सेव नहीं है। अभी बताइए, सेव करने से पहले आपसे पूछा जाएगा। अगर वह आपकी मंज़ूरी के इंतज़ार में है, तो \"What I remember\" में देखिए।",
+  "{label} ke liye abhi kuch save nahi hai. Abhi bataiye, save karne se pehle aapse poocha jayega. Agar woh aapke OK ke intezaar mein hai, to \"What I remember\" mein dekhiye.");
+const THAT_DETAIL: ByLang = lines("that detail", "उस जानकारी", "Us detail");
 const OTHER_DETAIL: ByLang = lines(" and the other detail", " और दूसरी जानकारी", " aur doosri detail");
 /** One line for every asked detail that is not saved (24 Dec, S-28: two almost equal lines stood under each other). A detail with no label of its own is "the other detail" beside a named one. */
 export function detailsNotSaved(labels: readonly (string | undefined)[], lang: ReplyLang): string {
   const named = [...new Set(labels.filter((x): x is string => x !== undefined))];
-  return labels.length === 0 ? "" : lineFor(DETAIL_NOT_SAVED, lang).replace("{label}", () => named.length === 0 ? lineFor(THAT_DETAIL, lang) : named.join(", ") + (labels.includes(undefined) ? lineFor(OTHER_DETAIL, lang) : ""));
+  return labels.length === 0 ? "" : lineFor(DETAIL_NOT_SAVED, lang).replace("{label}", () => named.length === 0 ? lineFor(THAT_DETAIL, lang) : named.map((x) => `"${x}"`).join(", ") + (labels.includes(undefined) ? lineFor(OTHER_DETAIL, lang) : ""));
 }
 /** 23 Dec (row 23): what the chat says about the student's own application draft. {list}, {n}, {filled}, {total}, {next} and {max} are filled by the caller. */
 export const DRAFT_LINES = Object.freeze({

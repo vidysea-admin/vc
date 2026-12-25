@@ -4,7 +4,7 @@
 // the student, plus travel and the first 12 months of course fees. No student or session data was sent anywhere.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { figureFor, figureLine, figuresNamedIn, FIGURES, fundsHint, withoutUnsourcedAmounts } from "../src/tools/catalog.js";
+import { figureFor, figureLine, figuresNamedIn, FIGURES, fundsHint, isOtherMission, withoutUnsourcedAmounts } from "../src/tools/catalog.js";
 import { guidanceHint, singleDestination } from "../src/student/graph.js";
 
 const AU_URL = "https://www.legislation.gov.au/F2019L01366/latest/text";
@@ -72,5 +72,38 @@ test("PL-G-063 end to end: the hint names the figure, its amount survives the gu
 test("24 Dec (T-16): the Australian line names the other ways to show the money, also in its short form", () => {
   const f = FIGURES.find((x) => x.id === "au_living_funds")!;
   assert.match(figureLine(f, "en"), /AUD 29,710[^\n]*; the money can also be shown through an education loan, a scholarship, or a parent's or partner's yearly income/);
-  assert.match(figureLine(f, "en", "You need AUD 29,710."), /^Official figure \([^)]*\): the money can also be shown through an education loan/);
+  assert.match(figureLine(f, "en", "You need AUD 29,710."), /^Source for the amounts above \([^)]*\): the money can also be shown through an education loan/);
+});
+
+test("25 Dec (T-13, T-16, S-13): the short line is a source for the amounts above, in each language, and never says \"on top\" of an amount it no longer shows", () => {
+  const label = { en: /^Source for the amounts above \(/u, "hi-Latn": /^Upar ki rakam ka source \(/u, hi: /^ऊपर की रकम का स्रोत \(/u } as const;
+  for (const f of FIGURES) for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    const full = figureLine(f, lang), short = figureLine(f, lang, full);
+    if (short === full) continue; // a figure with no amount of its own form keeps the whole line
+    assert.match(short, label[lang], `${f.id} ${lang}`);
+    assert.ok(short.endsWith(f.source.url), short);
+    assert.doesNotMatch(short.replace(/^[^)]*\)/u, ""), /on top|\bupar\b|ऊपर/iu, short);
+    assert.ok(!label[lang].test(full), "the full line keeps its own label");
+  }
+  assert.notEqual(figureLine(FIGURES.find((x) => x.id === "au_living_funds")!, "en", "You need AUD 29,710."), figureLine(FIGURES.find((x) => x.id === "au_living_funds")!, "en"));
+});
+
+test("25 Dec (T-20): the note on yearly amounts stays only where money is still the subject", () => {
+  const stay = "Yes, you can stay in Germany for up to 18 months after you graduate to look for work. A first job pays about €52,000 a year. Your degree has to be recognised in Germany.";
+  const kept = withoutUnsourcedAmounts(stay, [], "en", "", false, "Can I stay in Germany after I graduate?") ?? "";
+  assert.match(kept, /18 months/); assert.doesNotMatch(kept, /52,000|[Aa]mounts? change|every year/, kept);
+  const fees = "Tuition fees in Ireland depend on the course and the university. A master's costs about €18,000 a year. Ask the university for its fee list.";
+  const money = withoutUnsourcedAmounts(fees, [], "en", "", false, "Tell me about studying in Ireland") ?? "";
+  assert.doesNotMatch(money, /18,000/); assert.ok(money.split("\n\n").length > 1, money);
+  const pay = "Animation is a creative career in films, games and advertising. Freshers earn about $400 a month. Build a strong portfolio.";
+  for (const q of ["How much do animators make?", "What is the salary of an animator?", "Animator kitna kama lete hain?"])
+    assert.match(withoutUnsourcedAmounts(pay, [], "en", "", false, q) ?? "", /official university, embassy or government page/, q);
+  assert.doesNotMatch(withoutUnsourcedAmounts(pay, [], "en", "", false, "What does an animator do?") ?? "", /official university/);
+});
+
+test("25 Dec (T-01): a German mission for another country is not a source for a student in India; the missions in India are", () => {
+  for (const title of ["valletta.diplo.de", "pakistan.diplo.de"]) assert.equal(isOtherMission({ title, url: "https://vertexaisearch.cloud.google.com/x" }), true, title);
+  assert.equal(isOtherMission({ title: "Visa", url: "https://valletta.diplo.de/mt-en" }), true);
+  for (const title of ["india.diplo.de", "new-delhi.diplo.de", "www.diplo.de", "digital.diplo.de", "diplo.de", "daad.de", "Visa for Germany"]) assert.equal(isOtherMission({ title, url: "https://vertexaisearch.cloud.google.com/x" }), false, title);
+  assert.equal(isOtherMission(undefined), false);
 });

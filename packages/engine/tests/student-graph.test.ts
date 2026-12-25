@@ -5781,3 +5781,9 @@ test("carry: with no decision model the words alone carry the talk", async () =>
     assert.equal(w.decide.calls.length, 0);
   }
 });
+
+test("25 Dec (T-01): a mission for another country and an agent's page are not among the sources shown", async () => {
+  const junk = [{ title: "valletta.diplo.de", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/MT" }, { title: "acmevisa.com", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AC" }];
+  const { d } = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk({ sources: [...junk, ...GROUNDED_SRC] })) });
+  assert.deepEqual((await runStudentTurn(d, turn())).response.sources, webSources(GROUNDED_SRC));
+});

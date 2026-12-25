@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
-import { BUDGET_TWO_WAYS_BY_LANG, groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance, ownBudgetUnsaid } from "../src/student/lang.js";
+import { BUDGET_TWO_WAYS_BY_LANG, groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance, ownBudgetUnsaid, toldCareersText, TOLD_CAREERS, unsaidPreference } from "../src/student/lang.js";
 import { choiceHint, CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, plainReplyText, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, MOVES, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
 import { type NavCatalogue } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
@@ -872,4 +872,33 @@ test("S-24: in a choice between two countries, a saved country that is neither i
   }
   for (const key of ["country", "home_country", "country_of_residence"]) assert.deepEqual(await sent(ask + choiceHint(ask), [{ key, value: "India", source: "vidysea" }]), ["India"], key);
   for (const q of ["Which country should I choose?", "What should I do next for Canada?"]) assert.deepEqual(await sent(q + choiceHint(q)), ["Canada", "25 lakh a year"], q);
+});
+
+test("25 Dec (T-15): a preference the student never stated leaves the reply, the advice stays", () => {
+  const q = "Should I take IELTS or TOEFL for Canada?";
+  for (const [said, shown] of [
+    ["Since you prefer using TOEFL, check that each university takes it.", "Check that each university takes it."],
+    ["Both are accepted. Because you prefer computer tests, TOEFL may suit you.", "Both are accepted. TOEFL may suit you."],
+    ["Given your preference for speaking to a person, IELTS may suit you.", "IELTS may suit you."],
+    ["If you prefer speaking to a person, IELTS may suit you.", "If you prefer speaking to a person, IELTS may suit you."],
+    ["Since you prefer TOEFL, and want a quick test, book early.", "Since you prefer TOEFL, and want a quick test, book early."],
+    ["Since you prefer Germany, which is cheap, apply early.", "Since you prefer Germany, which is cheap, apply early."],
+    ["Kyunki aap TOEFL prefer karte hain, isliye pehle university ki list dekhiye.", "Pehle university ki list dekhiye."],
+    ["चूंकि आपको TOEFL पसंद है, पहले यूनिवर्सिटी की सूची देखिए।", "पहले यूनिवर्सिटी की सूची देखिए।"],
+    ["Kyunki aapko drones pasand hain, aur maths bhi, robotics dekhiye.", "Kyunki aapko drones pasand hain, aur maths bhi, robotics dekhiye."],
+    ["Since you like drones, robotics may suit you.", "Since you like drones, robotics may suit you."],
+  ] as const) assert.equal(unsaidPreference(said, q), shown);
+  const own = "Since you prefer using TOEFL, check that each university takes it.";
+  for (const said of ["I prefer TOEFL, is it fine?", "I am leaning to TOEFL", "mujhe TOEFL pasand hai", "मुझे TOEFL पसंद है"]) assert.equal(unsaidPreference(own, said), own, said);
+  assert.equal(unsaidPreference(own, q, [{ key: "preferred_exam" }]), own, "a saved fact may be the ground for it");
+  const long = "Since you prefer ".repeat(4000), at = Date.now();
+  unsaidPreference(long, q); assert.ok(Date.now() - at < 1000);
+});
+
+test("25 Dec (S-WN, phone): ideas made from what the student told end with a question even when the model gave none", () => {
+  for (const [lang, ideas] of [["en", "Robotics fits the drones you build."], ["hi-Latn", "Robotics aapke drones se judta hai."], ["hi", "रोबोटिक्स आपके ड्रोन से जुड़ता है।"]] as const) {
+    assert.ok(toldCareersText("No result is saved.", lang, ideas, undefined)!.endsWith(TOLD_CAREERS[lang].pick), lang);
+    assert.equal((toldCareersText("No result is saved.", lang, ideas, "Which one?")!.match(/\?/gu) ?? []).length, 1, lang);
+  }
+  assert.equal((toldCareersText("No result is saved.", "en", "Robotics fits. Which part do you enjoy?", undefined)!.match(/\?/gu) ?? []).length, 1);
 });

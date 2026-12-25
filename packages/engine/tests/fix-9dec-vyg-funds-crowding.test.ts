@@ -67,3 +67,7 @@ test("VY-G-106: 'cheapest' is a cost ask", () => {
   assert.ok(h.includes("what the fee depends on"), h);
   assert.ok(!/\d/u.test(h), h);
 });
+
+test("25 Dec (T-21): on a cost ask the fee leads and the visa funds get one short clause at the end", () => {
+  assert.match(guidanceHint("जर्मनी में पढ़ाई का खर्च कितना है?"), /Lead with the tuition or semester fee for the course; [^.]*one short clause at the end and no monthly split\./);
+});

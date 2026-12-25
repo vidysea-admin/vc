@@ -1548,7 +1548,7 @@ test("23 Dec: 'what was my budget?' gets the budget alone, a detail that is not 
     const budget = await say("what was my budget?");
     assert.match(budget.message, /^Budget: ₹20 lakh \(you confirmed it in chat\)\./, budget.message); assert.doesNotMatch(budget.message, /drones/);
     const country = await say("what was my target country?");
-    assert.doesNotMatch(country.message, /drones|20 lakh/, country.message); assert.match(country.message, /nothing saved about this yet|couldn't verify/, country.message);
+    assert.doesNotMatch(country.message, /drones|20 lakh/, country.message); assert.match(country.message, /nothing saved yet for|couldn't verify/, country.message);
     const all = await say("What do you remember about me?");
     assert.match(all.message, /drones/); assert.match(all.message, /₹20 lakh/);
     // 24 Dec (S-28): another detail still waiting for its yes keeps its card, and its question is not written under the answer.
@@ -1816,6 +1816,12 @@ test("draft turn: 'write my SOP from what you know' gives the sheet, one questio
       assert.match(shorter.message, /version 3:\n- Projects: drone building/);
       assert.match(shorter.message, /do not write or reword it/);
       assert.equal(questions(shorter.message), 1);
+      // 25 Dec (S-31): asked again with nothing new, the outline already holds the student's lines, so the sheet is not printed over it.
+      const again = await say("Write my SOP from what you know about me", { draftOp: "open", draftEssay: true });
+      assert.match(again.message, /1\. Opening:/); assert.match(again.message, /I like making robots move by themselves/);
+      assert.doesNotMatch(again.message, /\n- (?:Course|Activities|Projects):/, again.message);
+      assert.match(again.message, /\n- Country: Canada/, "what the outline does not hold is still shown");
+      assert.equal(questions(again.message), 1, again.message);
       assert.equal((await drafts()).length, 1);
     } finally { w.cleanup(); }
   }

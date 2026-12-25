@@ -1339,6 +1339,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     };
     const essay = ask.essay ? [say(who.ctx.tenantId.startsWith("vidysea") ? DRAFT_LINES.essay : DRAFT_LINES.essayThere)] : [];
     // S-31: beside "the essay stays in your words", the order it can take with the student's own points in place.
+    const OUTLINE_KEYS: ReadonlySet<string> = new Set<DraftLine["key"]>(["course", "projects", "activities", "work_experience", "why_course", "university", "why_university", "career_goal"]);
     const outline = (sheet: readonly DraftLine[]): string[] => {
       if (!ask.essay) return [];
       const of = (...keys: DraftLine["key"][]): string => keys.flatMap((k) => sheet.filter((l) => l.key === k && calmLine(l)).map((l) => cut(l.value, 100))).join("; ");
@@ -1387,9 +1388,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const notes = (w: ReturnType<typeof draftWith>): string[] => [...(w.tooLong ? [say(DRAFT_LINES.tooLong)] : []), ...(w.left.length > 0 ? [say(DRAFT_LINES.left, { list: listed(w.left) })] : []),
         ...(w.unmatched.length > 0 ? [say(DRAFT_LINES.unmatched, { list: labels(w.unmatched) })] : []), ...refused];
       if (first.changed.length === 0 && !(draft === undefined && base.lines.length > 0 && !first.tooLong && (ask.op === "save" || (ask.op === "change" && ask.values.length > 0)))) {
+        const over = draft ? rowsOf(draft).filter((r) => !OUTLINE_KEYS.has(r.key) || r.value.length > 100) : [];
         const line = ask.op === "change" ? (notes(first).length > 0 ? [] : [draft && ask.values.length > 0 ? say(DRAFT_LINES.already, { n: draft.revision }) : say(DRAFT_LINES.unclear)])
           : ask.op === "save" ? [draft ? say(DRAFT_LINES.kept, { n: draft.revision }) : say(DRAFT_LINES.nothing)]
-          : [draft ? say(DRAFT_LINES.shown, { n: draft.revision, list: listed(rowsOf(draft)) }) : base.lines.length > 0 ? say(DRAFT_LINES.begins, { list: listed(base.lines) }) : say(DRAFT_LINES.empty)];
+          // 25 Dec (S-31): asked about the essay, the sheet above the outline shows only what the outline does not hold (the country, documents, a long line it cuts).
+          : ask.essay && draft ? (over.length > 0 ? [say(DRAFT_LINES.shown, { n: draft.revision, list: listed(over) })] : []) : [draft ? say(DRAFT_LINES.shown, { n: draft.revision, list: listed(rowsOf(draft)) }) : base.lines.length > 0 ? say(DRAFT_LINES.begins, { list: listed(base.lines) }) : say(DRAFT_LINES.empty)];
         return reply([...line, ...(draft ? about(draft.lines) : []), ...notes(first), ...essay, ...outline(base.lines), ...onward(base.lines)], draft);
       }
       writing = true;

@@ -8539,3 +8539,18 @@ test("24 Dec (T-03): a busy guest chat sends the same message again by itself an
     assert.equal(calls, 1);
   } finally { globalThis.setInterval = si; globalThis.clearInterval = ci; }
 });
+
+// 25 Dec (T-19): dev-new sets no data-vc-signin-url, so the refusal had no button; the site's own "Log in" link is the page to open.
+test("signin button: a site with no setting lends its own log-in link; any other link, a signed-in student or the invitation off gives none", async () => {
+  const body = { state: "sign_in_required", message: "Please sign in.", claims: [], sources: [] };
+  const shown = async (cfg, href) => {
+    const q = setup(cfg, { dress: (doc) => { doc.querySelector = (sel) => (href !== null && /login/.test(sel) ? { getAttribute: () => href } : null); }, fetch: async () => resp(200, body) });
+    q.h.open();
+    await sendText(q, "question");
+    return q.log.findAll(hasClass("signin")).map((a) => a.href);
+  };
+  assert.deepEqual(await shown({}, "/login"), ["/login"]);
+  assert.deepEqual(await shown({ signInUrl: "/signin?next=home" }, "/login"), ["/signin?next=home"], "the site's own setting wins");
+  for (const bad of [null, "https://evil.test/login", "//evil.test", "javascript:alert(1)"]) assert.deepEqual(await shown({}, bad), [], String(bad));
+  assert.deepEqual(await shown({ signinInvite: false }, "/login"), []);
+});

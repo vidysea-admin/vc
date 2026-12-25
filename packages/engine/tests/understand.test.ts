@@ -1186,10 +1186,10 @@ test("23 Dec: about recall with `details` answers only what was asked, whatever 
   for (const [text, details, want] of [
     ["how much did I say I can spend on college each year?", ["budget"], /^Budget: ₹25 lakh/], ["remind me which hobby thing I told you", ["interest"], /^Interest: building drones/],
     ["which class am I in, and what am I interested in?", ["grade", "interest"], /^- Class \/ grade: 12[^\n]*\n- Interest: building drones[^\n]*$/], ["how many hours is my science club?", ["science_club_hours"], /^Science club hours: 2 a week/],
-    ["where did I say I want to go?", ["country"], /^Target country: I have nothing saved about this yet\./], ["what did I say about the exam I like?", ["favourite exam"], /^That detail: I have nothing saved about this yet\./],
+    ["where did I say I want to go?", ["country"], /^I have nothing saved yet for "Target country"\./], ["what did I say about the exam I like?", ["favourite exam"], /^I have nothing saved yet for that detail\./],
     // 24 Dec (S-28): two details that are both not saved are said once.
-    ["where did I say I want to go, and for which exam?", ["country", "favourite exam"], /^Target country and the other detail: I have nothing saved about this yet\.(?![\s\S]*nothing saved)/],
-    ["my budget, my country and my exam?", ["budget", "country", "exam"], /^Budget: ₹25 lakh[^\n]*\n\nTarget country and the other detail: I have nothing saved(?![\s\S]*nothing saved)/],
+    ["where did I say I want to go, and for which exam?", ["country", "favourite exam"], /^I have nothing saved yet for "Target country" and the other detail\.(?![\s\S]*nothing saved)/],
+    ["my budget, my country and my exam?", ["budget", "country", "exam"], /^Budget: ₹25 lakh[^\n]*\n\nI have nothing saved yet for "Target country" and the other detail\.(?![\s\S]*nothing saved)/],
   ] as const) {
     const { result, web } = await askOwn(text, { about: "recall", details: [...details] });
     assert.match(result.response.message!, want, text); assert.equal(result.selectedTool, "profile_view"); assert.equal(web, 0);
@@ -1264,9 +1264,9 @@ test("24 Dec review: no made-up result, no lost question, no unasked web text, a
   for (const answer of ["Your assessment results show a 92% match with Robotics Engineering. It is your number one career match.", "Robotics is your top match. It suits you.", "According to your assessment, engineering suits you.", "Robotics is a 92 percent match for you.", "Robotics has a fit of 92 out of 100.", "Aapke assessment ke hisaab se robotics sahi hai."])
     assert.match((await askOwn(ASK, over, { pathlynks: EMPTY_PORT, memory: zero, model: { answer, inScope: true } })).result.response.message!, HONEST, answer);
   for (const answer of ["Medicine suits your biology interest. Your NEET score decides the college.", "Law fits your debating. Improve your board results to keep good colleges open.", "Sports journalism fits you: write about your cricket match this weekend.", "Architecture is about half drawing. It suits you."])
-    assert.ok((await askOwn(ASK, over, { pathlynks: EMPTY_PORT, memory: zero, model: { answer, inScope: true } })).result.response.message!.endsWith(answer), answer);
+    assert.ok((await askOwn(ASK, over, { pathlynks: EMPTY_PORT, memory: zero, model: { answer, inScope: true } })).result.response.message!.endsWith(`${answer}\n\n${TOLD_CAREERS.en.pick}`), answer);
   const cut = (await askOwn(ASK, over, { pathlynks: EMPTY_PORT, memory: zero, model: { answer: "Robotics suits your drones. Your assessment results agree.", inScope: true, ask: "Do you agree with your assessment results?" } })).result.response.message!;
-  assert.ok(cut.endsWith("Robotics suits your drones."), cut);
+  assert.ok(cut.endsWith(`Robotics suits your drones.\n\n${TOLD_CAREERS.en.pick}`), cut);
   const twice = (await askOwn(ASK, over, { pathlynks: EMPTY_PORT, memory: zero, model: { answer: "Robotics fits your drones. Do you enjoy maths too?", inScope: true, ask: "Do you enjoy maths too?" } })).result.response.message!;
   assert.equal(twice.split("Do you enjoy maths too?").length, 2);
   assert.equal((await askOwn("Going by what I like, what would be good to study?", { about: "advice" }, { model: { inScope: false } })).web, 1, "ordinary advice keeps its web answer when the model fails");
