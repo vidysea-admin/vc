@@ -971,14 +971,14 @@ export const RESULTS_NOT_SEEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>>
 export const BARE_ANSWER = /^(?:it['’]?s|it\s+(?:is|covers)|yes|no|only\s+if|for\s+(?:the|one|a|each))(?![\p{L}-])|^(?:haan|nahi|poore?\s+course)(?![\p{L}-])|^(?:हाँ|हां|नहीं|पूरे\s+कोर्स)(?=[\s,]|$)/iu;
 export const COMPARE_HINTS = {
   gentle: " Suggest and do not decide for them; the question back is one easy question or next step they may skip.",
-  lean: " Write exactly two short sentences. The first says which one you lean towards and why, tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. Speak of their budget as 'your budget', with no amount and never with 'a year' or 'in total'. Do not mention a saved target country that is not one of the two. A stated wish decides the lean: English-taught courses point to the country where most degrees are taught in English, and a tight budget to the one that costs less. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.",
+  lean: " Write exactly two short sentences. The first says which one you lean towards and why ('I would lean towards ...', never that the student leans unless they said so), tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. Speak of their budget as 'your budget', with no amount and never with 'a year' or 'in total'. Do not mention a saved target country that is not one of the two. A stated wish decides the lean: English-taught courses point to the country where most degrees are taught in English, and a tight budget to the one that costs less. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.",
   // 24 Dec (T-24): "what should I do next?" got a step with no place to start from.
   next: " Suggest and do not decide for them. If the sources shown name universities in the country they lean to, name two of those as places to start; if not, name none and ask which kind of university they want to look at. Give no fee, deadline or visa figure that no shown source states. The question back is one easy question they may skip.",
   span: " The question back asks, in words and with no number, whether that budget is per year or for the whole course, unless their saved details already say which; then ask one other easy question instead.",
 } as const;
 /** 25 Dec (S-24): a later turn about the same two countries. The one question about the budget's span belongs to the first turn (`span`); asked again it reads as not listening. */
 export const carriedPairHint = (pair: readonly [string, string]): string =>
-  ` The student is still choosing between ${pair[0]} and ${pair[1]}: the answer covers both countries and fits what the brackets say. Never ask again whether their budget is per year or for the whole course, and never say which it is unless they did. When they want one pick, give it with a reason that sets the two countries side by side.`;
+  ` The student is still choosing between ${pair[0]} and ${pair[1]}: the answer covers both countries and fits what the brackets say. Never ask again whether their budget is per year or for the whole course, and never say which it is unless they did. When they want one pick, give it with a reason that sets the two countries side by side. A leaning in the brackets can be your own earlier advice: say what you would lean towards, and never that the student is leaning unless they said so themselves.`;
 export const sameCriteriaHint = (places: readonly [string, string]): string =>
   ` This is an even-handed comparison of ${places[0]} and ${places[1]}. Write exactly two short paragraphs, one per country, each on its own line and opening with the country's name and a colon, in at most two plain sentences covering the same four points in the same order: how high international fees usually are in words, the usual course length, what work is allowed after the degree, and what staying on (residency) depends on. Name no winner and no single university. This order wins over any other comparison rule. The question back asks for their budget and the intake they aim for.`;
 /** "None finished yet" and "started, not finished": the two states in which there are no results to read. The site counts what the student started,
@@ -1304,6 +1304,25 @@ export function ownBudgetUnsaid(text: string, question: string): string {
 const nextUnsaid = (next: GuidanceNext, question: string): GuidanceNext =>
   ({ ...next, ...(next.ask === undefined ? {} : { ask: ownBudgetUnsaid(next.ask, question) }) });
 
+/** The openings of the fixed hints for two countries: `choiceHint` (both forms), `carriedPairHint` and `sameCriteriaHint`. The tests hold them together. */
+const CHOOSING_BETWEEN_RE = / (?:The student is (?:still )?choosing between|The question is about|This is an even-handed comparison of) ([^.:]{1,80}?) and ([^.:]{1,80})[.:]/gu;
+/** Where they want to study. A bare "country" or "home_country" can be where they live, which fee and visa advice needs. */
+const STUDY_COUNTRY_KEY_RE = /^(?:target|preferred|study|dream|destination)(?:[_-][\w-]*)?$/iu;
+/**
+ * 25 Dec (S-24): "Germany or Ireland?" was answered "Since Canada is your saved target country, Germany offers ...". The prompt tells the model to start from the saved
+ * facts, so a rule against it lost: in a choice between two countries a saved country that is neither of them is not sent.
+ */
+export function factsForChoice<F extends { key: string; value: string }>(question: string, facts: readonly F[]): readonly F[] {
+  const hint = [...question.matchAll(CHOOSING_BETWEEN_RE)].at(-1);
+  const pair = hint ? [...new Set([...countriesInLocalized(hint[1]!), ...countriesInLocalized(hint[2]!)])] : [];
+  if (pair.length < 2) return facts;
+  return facts.filter((f) => {
+    if (!STUDY_COUNTRY_KEY_RE.test(f.key)) return true;
+    const saved = countriesInLocalized(f.value);
+    return saved.length === 0 || saved.some((c) => pair.includes(c));
+  });
+}
+
 /**
  * One text-chain call that writes the expert answer for a question the knowledge base cannot serve (D-110). It gets the question and the
  * reply language only, never KB evidence. Never throws and never waits longer than `timeoutMs`: any failure, invalid or empty output or a
@@ -1329,7 +1348,7 @@ export async function generalGuidance(
         skillName: GENERAL_GUIDANCE_SKILL,
         skillPrompt: input.rule ? `${GENERAL_GUIDANCE_PROMPT}\n${input.rule.trim()}` : GENERAL_GUIDANCE_PROMPT,
         outputSchema: GeneralGuidanceOutputSchema,
-        input: { question: input.question, replyLang: input.replyLang, ...(input.memory?{memory:input.memory}:{}),...(input.groundedEvidence?{publicEvidence:input.groundedEvidence.slice(0,6000)}:{}) },
+        input: { question: input.question, replyLang: input.replyLang, ...(input.memory?{memory:{...input.memory,facts:factsForChoice(input.question,input.memory.facts)}}:{}),...(input.groundedEvidence?{publicEvidence:input.groundedEvidence.slice(0,6000)}:{}) },
         signal: controller.signal,
       }))().then((out) => ({ out }), () => ({ out: undefined }));
     const settled = await Promise.race([call, timedOut]);

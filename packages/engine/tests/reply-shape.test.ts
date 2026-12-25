@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { BUDGET_TWO_WAYS_BY_LANG, groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance, ownBudgetUnsaid } from "../src/student/lang.js";
-import { CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, plainReplyText, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, MOVES, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
+import { choiceHint, CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, plainReplyText, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, MOVES, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
 import { type NavCatalogue } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
@@ -846,4 +846,30 @@ test("25 Dec (T-23): both model paths hand on the advice without the student's o
     assert.equal(r?.kind === "answer" ? r.text : "", "With your budget, the UK fits because the course is shorter.");
     assert.equal(r?.kind === "answer" ? r.next?.ask : "", "Is your budget per year or for the whole course?");
   }
+});
+
+// 25 Dec (S-24), live walk: "Since Canada is your saved target country, Germany offers ..." in a choice between Germany and Ireland.
+test("S-24: in a choice between two countries, a saved country that is neither is not sent to the model; every other question keeps it", async () => {
+  const facts = [{ key: "target_country", value: "Canada", source: "student-confirmed" }, { key: "budget", value: "25 lakh a year", source: "student-confirmed" }];
+  const sent = async (question: string, f = facts) => {
+    let seen: string[] = [];
+    await generalGuidance({ generate: async (r: { input: { memory: { facts: { value: string }[] } } }) => { seen = r.input.memory.facts.map((x) => x.value); return { answer: "I would lean towards Ireland.", inScope: true }; } } as never,
+      { question, replyLang: "en", memory: { messages: [], facts: f, revision: "r" } } as never);
+    return seen;
+  };
+  const ask = "Germany or Ireland for computer science? I prefer English-taught programmes and my budget is 25 lakh. Which is better for me?";
+  assert.match(choiceHint(ask), /choosing between/u);
+  assert.deepEqual(await sent(ask + choiceHint(ask)), ["25 lakh a year"]);
+  const later = "So which one do you recommend for me? (about the earlier question: comparing Germany and Ireland for computer science, budget 25 lakh, leaning towards Ireland)";
+  assert.match(choiceHint(later), /still choosing between/u);
+  assert.deepEqual(await sent(later + choiceHint(later)), ["25 lakh a year"]);
+  assert.deepEqual(await sent(ask + choiceHint(ask), [{ key: "target_country", value: "Ireland", source: "student-confirmed" }]), ["Ireland"]);
+  assert.deepEqual(await sent(ask + choiceHint(ask), [{ key: "target_country", value: "Canada, Germany", source: "vidysea" }]), ["Canada, Germany"]);
+  // Every hint for two countries is read, in any name form; a home country stays.
+  for (const q of ["Compare masters in Germany and Ireland", "Do I need IELTS for Germany or Ireland?", "UK or USA for a masters in data science, which is better for me?", "जर्मनी या आयरलैंड, मेरे लिए कौन सा बेहतर है?"]) {
+    assert.notEqual(choiceHint(q), "", q);
+    assert.deepEqual(await sent(q + choiceHint(q)), ["25 lakh a year"], q);
+  }
+  for (const key of ["country", "home_country", "country_of_residence"]) assert.deepEqual(await sent(ask + choiceHint(ask), [{ key, value: "India", source: "vidysea" }]), ["India"], key);
+  for (const q of ["Which country should I choose?", "What should I do next for Canada?"]) assert.deepEqual(await sent(q + choiceHint(q)), ["Canada", "25 lakh a year"], q);
 });
