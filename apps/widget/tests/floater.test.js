@@ -5585,6 +5585,31 @@ test("T055.8 a fresh signed subject request opens the tab on arrival and checks 
     } finally {x.q.h.destroy();}
   }
 });
+// 25 Dec: the live PathLynks page has no tabs any more, only a card with an "Add subjects" button that opens the form on the same page.
+function addSubjectsWorld(opts={}) {
+  const w=subjectWorld(true);
+  const visible={isConnected:true,getClientRects:()=>[{width:34,height:18}]};
+  const add={...visible,textContent:"Add subjects",click(){w.clicked++;}};
+  const popup={...visible,textContent:"Why Career Selection is Important?"};
+  const form={...visible,textContent:"Add Your Board & Subjects"};
+  w.q.doc.querySelectorAll=s=>s==="main button"?Array.from({length:opts.count??1},()=>add):
+    s==="main h2"?((w.clicked||opts.already)&&!opts.dead?[form]:[]):
+    s==="h2"?[...(opts.popup?[popup]:[]),...(w.clicked?[form]:[])]:
+    s==="input, textarea, [contenteditable]"&&opts.typed?[{tagName:"INPUT",type:"text",value:"my notes"}]:[];
+  return w;
+}
+test("25 Dec: Subject Selection opens the page's own Add subjects form and says when the site's message covers it",async()=>{
+  for (const [opts,n,said] of [[{},1,/Subject Selection is open\. Choose your board/],[{popup:true},1,/Subject Selection is open\. Press Got it/],
+    [{already:true},0,/Subject Selection is open\. Choose your board/],[{typed:true},0,null],[{count:2},0,null],[{dead:true},1,null]]) {
+    const w=addSubjectsWorld(opts);
+    await w.q.h.ready;w.q.h.open();
+    try {
+      await sendText(w.q,"Open Subject Selection.");
+      assert.equal(w.clicked,n,JSON.stringify(opts));
+      if(said)assert.match(w.q.log.textContent,said);else assert.doesNotMatch(w.q.log.textContent,/Subject Selection is open/);
+    } finally {w.q.h.destroy();}
+  }
+});
 test("T055.8 a stale or unauthorised action cannot navigate even after the chat reopens",async()=>{
   const x=subjectWorld(true,Date.now()+"u",subjectQ,{deny:true});
   try {await x.q.h.ready;assert.equal(x.clicked,0);} finally {x.q.h.destroy();}

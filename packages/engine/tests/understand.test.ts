@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type LlmProvider } from "@vc/providers";
 import { DRAFT_DOCUMENTS, DRAFT_KEYS, OUTCOME_TURN_TEXT } from "@vc/schemas";
 import {
-  DECIDE_PROMPT, DECIDE_SKILL, DecideOutputSchema, MOVES, UNDERSTAND_MODE_ENV, UNDERSTAND_PROMPT, carryStudyTalk, choiceHint, deniesStudent, fieldRule, resolveGuestFollowUp, resolveUnderstandMode, runDecide, runStudentTurn, understandTurn,
+  DECIDE_PROMPT, DECIDE_SKILL, DecideOutputSchema, MOVES, UNDERSTAND_MODE_ENV, UNDERSTAND_PROMPT, carryStudyTalk, choiceHint, deniesStudent, fieldRule, guidanceHint, resolveGuestFollowUp, resolveUnderstandMode, runDecide, runStudentTurn, understandTurn,
   type DecideOutput, type StudentGraphDeps, type UnderstandEvent, type UnderstandOutput,
 } from "../src/student/graph.js";
 import { fieldChoice, listedOptions } from "../src/student/classify.js";
@@ -322,6 +322,21 @@ test("23 Dec (T-17): the checked pay figures stand before a page the web call fo
   }
 });
 
+test("25 Dec (T-17): a model that calls the pay question off-topic does not hide the checked figures", async () => {
+  const kb = () => fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const declined = () => fake(() => ({ inScope: false, answer: "" }));
+  const first = await guest(analystDE, { ...echoJudge, kb: kb(), provider: declined() });
+  assert.match(first.response.message ?? "", /median was €5,924/);
+  assert.equal(first.response.answerBasis, "web");
+  const next = await guest("and in India?", { ...echoJudge, kb: kb(), provider: declined() }, [{ q: analystDE, a: first.response.message ?? "" }]);
+  assert.match(next.response.message ?? "", /₹6,11,817/);
+});
+
+test("25 Dec (T-17): a pay question tells the model it is a careers question; others do not", () => {
+  for (const q of ["Salary of a nurse in Ireland?", "How much does a pilot earn?", "What does nursing pay?", "डॉक्टर की सैलरी कितनी होती है?", "CA ki kamai kitni hoti hai"]) assert.match(guidanceHint(q), /in scope/, q);
+  for (const q of ["Which exam do I need for MBBS?", "Best paying guest near campus", "How do I pay the tuition fee?", "Does DAAD pay the fees?", "मुझे इंजीनियरिंग करनी है"]) assert.doesNotMatch(guidanceHint(q), /careers question/, q);
+});
+
 test("Analyst pay: exclude personal details, specific roles, stale topics and non-general verdicts", async () => {
   const prior = { q: analystDE, a: "EarlierPrivateAnswer" };
   const masked = await guest("How much do data analysts earn in Germany?", {
@@ -392,7 +407,9 @@ test("Analyst pay: the checked figures before a web page, sign-in, screening, de
       return { severity: mode === "critical" ? "critical" : "none", likelyBenign: mode !== "critical", rationale: "fixture" };
     }) } }, []);
     if (mode === "critical") assert.equal(response.state, "escalated");
-    assert.doesNotMatch(JSON.stringify(response), /entgeltatlas|5,924/, mode);
+    // 25 Dec (T-17): a model that declines or gives no draft no longer hides the checked figures. A risk, a safety outage or a failed search still does.
+    if (mode === "declined" || mode === "noDraft") assert.match(response.message ?? "", /median was €5,924/, mode);
+    else assert.doesNotMatch(JSON.stringify(response), /entgeltatlas|5,924/, mode);
   }
 });
 

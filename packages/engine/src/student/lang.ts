@@ -2129,6 +2129,10 @@ export const SWITCH_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"here" | "
   "hi-Latn": { here: "Aap abhi {site} par hain.", guest: "Neeche ke card se {site} khola ja sakta hai. Yeh chat wahan saath nahi jaati." },
 };
 
+/** 25 Dec (T-17): "What is the salary of a data analyst in Germany?" was once declined as off-topic. Sent beside the question of any pay ask; it holds no figure. */
+const PAY_ASK_RE = /(?<![\p{L}\p{M}])(?:salar(?:y|ies)|earns?|earnings?|does [^?]{1,60} pay(?=\s*\??\s*$)|kamai|kamaai|tankhwah|सैलरी|वेतन|तनख्वाह|तनख़्वाह|कमाई)(?![\p{L}\p{M}])/iu;
+export const payHint = (question: string): string => (PAY_ASK_RE.test(question.normalize("NFC")) ? " (If this asks what a job or career pays, it is a careers question and in scope.)" : "");
+
 /** 17 Dec: checked pay figures for a data analyst, shown as they are and dated. */
 export function analystPay(market: "Germany" | "India"): { message: string; source: { id: string; kind: "web"; title: string; url: string } } {
   const germany = market === "Germany";

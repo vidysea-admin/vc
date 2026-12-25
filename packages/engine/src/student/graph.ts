@@ -164,7 +164,7 @@ import {
 } from "./claims.js";
 
 // 23 Dec: the reply wording tables live in ./lang.ts too (this file is at the repository's 1 MB limit for one file).
-import { BIOLOGY_TRIALS, COACH_FALLBACK, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, analystPay, canadaScores, lastQuestionLine } from "./lang.js";
+import { BIOLOGY_TRIALS, COACH_FALLBACK, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, analystPay, canadaScores, lastQuestionLine, payHint } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
 // ---------------------------------------------------------------------------
@@ -3525,7 +3525,7 @@ export const FEE_RANGE_MARK = "give the typical published tuition per year";
 export function guidanceHint(question: string): string {
   // B2-3 (5 Dec): a curated figure (Germany blocked account, UK living funds) rides on the same fixed hint, so the model and the web answer
   // use the table's amount instead of their own.
-  return placeHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question);
+  return placeHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question) + payHint(question);
 }
 /** 23 Dec (carry): the two countries of a carried talk ("(about the earlier question: comparing Canada and Ireland ...)"), as the engine writes them. */
 function carriedPair(question: string): [string, string] | undefined {
@@ -9214,6 +9214,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         return crisisResult(input, undefined, lang, true);
       }
     }
+    if (analystMarket && !searchFailed && !priorFlag && // T-17: checked figures need no model, whose decline hid them
+        input.mode === "anonymous" && judged && replyLangIs(replyLang, "en")) {
+      const { message, source } = analystPay(analystMarket);
+      return { ...reply(message, [source]), guidanceAnswer: { searchFailed } };
+    }
     const guidance = await expertGuidance(input, priorFlag, replyLang, judged, early?.web, false, typed);
     if (guidance === "declined") { await settle(); return { ...reply(fixedText(replyLang, "topicDecline")), noToolReply: true }; }
     if (scoreTarget) {
@@ -9246,11 +9251,6 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (sch && (guidance || sch.sources.length > 1)) return { ...reply(sch.message, sch.sources), guidanceAnswer: { searchFailed } };
     }
     if (guidance) {
-      if (analystMarket && !searchFailed && !priorFlag && // 23 Dec (T-17): the checked figures stand before whatever pages the web call found
-          input.mode === "anonymous" && judged && replyLangIs(replyLang, "en")) {
-        const { message, source } = analystPay(analystMarket);
-        return { ...reply(message, [source]), guidanceAnswer: { searchFailed } };
-      }
       // 14 Dec: a named exam / body with no source to show gets the official link and the counselling route. Not a guidance answer: the state
       // stays no_sourced_answer (the official link is no source for the model's text).
       const off = guidance.sources.length === 0 ? officialFallback(input, replyLang) : undefined;

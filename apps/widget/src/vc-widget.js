@@ -2321,6 +2321,19 @@
           }
           var mounted=target && target.getAttribute("aria-current")==="step" &&
             Array.prototype.some.call(doc.querySelectorAll("main h2"),function(h){return h.textContent.trim()==="Select Your Subjects" && portalVisible(h);});
+          // 25 Dec: PathLynks now keeps this step behind one "Add subjects" button on the Career Selection page. It only opens the form; nothing is saved.
+          var adds=buttons.length ? [] : Array.prototype.filter.call(doc.querySelectorAll("main button"),function(b){return /^Add subjects$/i.test(b.textContent.trim()) && portalVisible(b);});
+          var formOpen=function(){return Array.prototype.some.call(doc.querySelectorAll("main h2"),function(h){return h.textContent.trim()==="Add Your Board & Subjects" && portalVisible(h);});};
+          if (adds.length===1 && !clicked && !formOpen() && !input.value.trim() && !pageHasTypedText()) {
+            clicked=true;
+            adds[0].click();
+          }
+          if (formOpen()) {
+            // The site's own first-visit message can lie over the form. It stays the student's to close.
+            var covered=Array.prototype.some.call(doc.querySelectorAll("h2"),function(h){return h.textContent.trim()==="Why Career Selection is Important?" && portalVisible(h);});
+            setLine(note,covered ? "Subject Selection is open. Press Got it on the page to see it, then choose your board and subjects." : "Subject Selection is open. Choose your board and subjects on the page.");
+            return;
+          }
           if (mounted) {
             var empty=Array.prototype.some.call(doc.querySelectorAll("main p"),function(n){
               return /^No subjects found(?: for this board\.)?$/.test(n.textContent.trim()) && portalVisible(n);
@@ -2330,7 +2343,7 @@
           }
         } catch (ignore) { /* unrecognised portal, leave the choice to the student */ }
         if (++tries<24) portalTimer=setTimeout(inspect,250);
-        else setLine(note,"Select Subject Selection in the Career Selection menu.");
+        else setLine(note,"I could not open Subject Selection for you. On this Career Selection page, open the subjects section.");
       }
       inspect();
     }
