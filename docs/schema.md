@@ -5,7 +5,7 @@ schemas in `packages/schemas`. Regenerate after any data-model change; `--check`
 All collections live in the single `virtual_counsellor` database (D-008/D-009). External read-only sources
 (Pathlynks / Vidysea Postgres) are documented in `docs/data-sources.md`.
 
-Collections: 31 · document interfaces bound: 22 · indexes: 40 · zod object schemas: 52
+Collections: 36 · document interfaces bound: 27 · indexes: 50 · zod object schemas: 69
 
 ## Collection index
 
@@ -27,6 +27,7 @@ Collections: 31 · document interfaces bound: 22 · indexes: 40 · zod object sc
 | `erasure_requests` | ErasureRequestDoc | 3 | 1 |
 | `escalation_notifications` | SafetyAccessRow | 2 | 1 |
 | `facts` | FactDoc | 2 | 2 |
+| `guest_chat_log` | GuestChatLogDoc | 4 | 2 |
 | `profile_facts` | ProfileFactDoc | 1 | 2 |
 | `scribe_checkpoint_writes` | - | 1 | 1 |
 | `scribe_checkpoints` | - | 1 | 1 |
@@ -38,8 +39,12 @@ Collections: 31 · document interfaces bound: 22 · indexes: 40 · zod object sc
 | `student_flags` | StudentFlagDoc | 1 | 2 |
 | `student_usage` | StudentUsageDoc | 1 | 3 |
 | `students` | StudentDoc | 1 | 2 |
-| `turn_usage` | - | 2 | 1 |
+| `turn_usage` | - | 3 | 1 |
 | `universities` | - | 0 | 1 |
+| `vc_application_drafts` | ApplicationDraftsDoc | 0 | 2 |
+| `vc_arrivals` | ArrivalDoc | 1 | 2 |
+| `vc_person_links` | PersonLinkDoc | 3 | 2 |
+| `vc_persons` | PersonDoc | 1 | 2 |
 | `webhook_emit_gaps` | - | 2 | 2 |
 | `webhook_outbox` | - | 2 | 2 |
 
@@ -67,6 +72,9 @@ erDiagram
     students ||--o{ sessions : studentId
     students ||--o{ student_flags : studentId
     students ||--o{ student_usage : studentId
+    students ||--o{ vc_application_drafts : studentId
+    students ||--o{ vc_arrivals : studentId
+    students ||--o{ vc_person_links : studentId
 ```
 
 ## Unregistered collections
@@ -140,6 +148,7 @@ Touched by: `packages/db/src/erasure.ts`, `packages/db/src/student-logs.ts`
 | `createdAt` | string | yes |
 | `lastActivityAt` | string | yes |
 | `textStored` | boolean | yes |
+| `vcPersonId` | string |  |
 | `quest` | { role: "greeter" \| "ikigai" \| "cadence" \| "coach" \| "decide"; island: "hub" \| "dashboard" \| "help" \| "know-yourself" \| "career-selection" \| "profile-building" \| "university-selection" } |  |
 
 Indexes:
@@ -172,6 +181,8 @@ Touched by: `packages/db/src/chat-threads.ts`, `packages/db/src/erasure.ts`
 | `memorySnapshot` | { revision: string; policy: string } |  |
 | `completedAt` | string |  |
 | `voiceAudit` | Array&lt;{ reason: string; detail?: string; at: string }&gt; |  |
+| `source` | "guest" |  |
+| `vcPersonId` | string |  |
 
 Indexes:
 
@@ -363,6 +374,36 @@ Indexes:
 
 Touched by: `packages/db/src/collections.ts`, `packages/db/src/erasure.ts`
 
+### `guest_chat_log`
+
+**GuestChatLogDoc** (`packages/db/src/collections.ts`)
+
+| Field | Type | Required |
+|---|---|---|
+| `_id` | string | yes |
+| `chatId` | string | yes |
+| `seq` | number | yes |
+| `tenant` | string | yes |
+| `q` | string |  |
+| `a` | string |  |
+| `sources` | unknown[] |  |
+| `state` | string | yes |
+| `lang` | string | yes |
+| `crisis` | boolean | yes |
+| `at` | Date | yes |
+| `claimedBy` | string |  |
+| `claimedAt` | Date |  |
+| `claimToken` | string |  |
+
+Indexes:
+
+- `guest_chat_log_at_expiry`: {"at":1}
+- `guest_chat_log_chatId_seq_unique`: {"chatId":1,"seq":1} unique
+- `guest_chat_log_claimedBy_marker`: {"claimedBy":1,"seq":1} partial {"seq":-1}
+- `guest_chat_log_claimedBy_rows`: {"tenant":1,"claimedBy":1} partial {"seq":{"$gte":0}}
+
+Touched by: `packages/db/src/collections.ts`, `packages/db/src/erasure.ts`
+
 ### `profile_facts`
 
 **ProfileFactDoc** (`packages/db/src/profile-facts.ts`)
@@ -378,10 +419,13 @@ Touched by: `packages/db/src/collections.ts`, `packages/db/src/erasure.ts`
 | `sourceLang` | string |  |
 | `status` | ProfileFactStatus | yes |
 | `source` | "chat" | yes |
+| `additional` | true |  |
 | `threadId` | string |  |
 | `turnId` | string |  |
 | `proposedAt` | string | yes |
 | `decidedAt` | string |  |
+| `valueVersion` | number |  |
+| `previousValues` | {version: number; value: string; from: string; until: string}[] |  |
 | `proposalToken` | string |  |
 | `proposalPending` | boolean |  |
 | `pendingChange` | PendingProfileChange |  |
@@ -564,6 +608,7 @@ Indexes:
 
 - `turn_usage_siteId_at`: {"siteId":1,"at":1}
 - `turn_usage_at`: {"at":1}
+- `turn_usage_guest_expiry`: {"expiresAt":1} partial {"mode":"guest"}
 
 Touched by: `packages/db/src/erasure.ts`
 
@@ -572,6 +617,80 @@ Touched by: `packages/db/src/erasure.ts`
 _No typed document interface bound via `collection<XDoc>()`; see the touching files below._
 
 Touched by: `packages/db/src/erasure.ts`
+
+### `vc_application_drafts`
+
+**ApplicationDraftsDoc** (`packages/db/src/persons.ts`)
+
+| Field | Type | Required |
+|---|---|---|
+| `_id` | string | yes |
+| `studentId` | string | yes |
+| `rev` | number | yes |
+| `drafts` | { draftId: string; revision: number; versions: { version: number; savedAt: string; lines: DraftLine[]; documents: DraftDocument[] }[] }[] | yes |
+
+Touched by: `packages/db/src/erasure.ts`, `packages/db/src/persons.ts`
+
+### `vc_arrivals`
+
+**ArrivalDoc** (`packages/db/src/persons.ts`)
+
+| Field | Type | Required |
+|---|---|---|
+| `_id` | string | yes |
+| `studentId` | string | yes |
+| `label` | string | yes |
+| `path` | string | yes |
+| `createdAt` | string | yes |
+| `armedAt` | string |  |
+| `codeHash` | string |  |
+| `talk` | true |  |
+| `expiresAt` | Date | yes |
+
+Indexes:
+
+- `vc_arrivals_expiry`: {"expiresAt":1}
+
+Touched by: `packages/db/src/erasure.ts`, `packages/db/src/persons.ts`
+
+### `vc_person_links`
+
+**PersonLinkDoc** (`packages/db/src/persons.ts`)
+
+| Field | Type | Required |
+|---|---|---|
+| `_id` | string | yes |
+| `studentId` | string | yes |
+| `vcPersonId` | string | yes |
+| `linkedAt` | string | yes |
+| `linkMethod` | "first_sign_in" \| "sso_mapping" | yes |
+
+Indexes:
+
+- `vc_person_links_tenantId_studentId`: {"tenantId":1,"studentId":1} unique
+- `vc_person_links_vcPersonId`: {"vcPersonId":1}
+- `vc_person_links_studentId`: {"studentId":1}
+
+Touched by: `packages/db/src/erasure.ts`, `packages/db/src/persons.ts`
+
+### `vc_persons`
+
+**PersonDoc** (`packages/db/src/persons.ts`)
+
+| Field | Type | Required |
+|---|---|---|
+| `_id` | string | yes |
+| `createdAt` | string | yes |
+| `status` | "active" \| "merged" | yes |
+| `mergedInto` | string |  |
+| `updatedAt` | string | yes |
+| `historyMergedAt` | string |  |
+
+Indexes:
+
+- `vc_persons_status`: {"status":1}
+
+Touched by: `packages/db/src/erasure.ts`, `packages/db/src/persons.ts`
 
 ### `webhook_emit_gaps`
 
@@ -599,6 +718,13 @@ Touched by: `packages/db/src/erasure.ts`, `packages/engine/src/webhooks/outbox.t
 
 Validated shapes at module and API boundaries. `?` = optional.
 
+### AnonymousContextTurnSchema
+
+| Field | Type |
+|---|---|
+| `q` | string |
+| `a` | string |
+
 ### AnonymousCounterSchema
 
 | Field | Type |
@@ -607,10 +733,25 @@ Validated shapes at module and API boundaries. `?` = optional.
 | `kind` | "answered" \| "no_answer" \| "sign_in_required" \| "crisis" |
 | `count` | number |
 
+### AnonymousTurnOptionsSchema
+
+| Field | Type |
+|---|---|
+| `invite` | boolean? |
+| `chatId` | string? |
+| `context` | object[]? |
+| `page` | object? |
+| `outcome` | true? |
+
 ### AnonymousTurnRequestSchema
 
 | Field | Type |
 |---|---|
+| `invite` | boolean? |
+| `chatId` | string? |
+| `context` | object[]? |
+| `page` | object? |
+| `outcome` | true? |
 | `text` | string |
 
 ### AnonymousTurnResponseSchema
@@ -621,7 +762,21 @@ Validated shapes at module and API boundaries. `?` = optional.
 | `message` | string? |
 | `claims` | object[] |
 | `sources` | object[] |
-| `answerBasis` | "model_knowledge"? |
+| `answerBasis` | "model_knowledge" \| "web"? |
+| `signInSuggested` | true? |
+| `ui` | tuple? |
+| `hostAction` | object? |
+
+### ApplicationDraftSchema
+
+| Field | Type |
+|---|---|
+| `draftId` | string |
+| `revision` | number |
+| `updatedAt` | string |
+| `lines` | object[] |
+| `documents` | object[] |
+| `versions` | object[] |
 
 ### ApplicationPacketSchema
 
@@ -630,6 +785,36 @@ Validated shapes at module and API boundaries. `?` = optional.
 | `fields` | record |
 | `documents` | string[] |
 | `lang` | string |
+
+### ArrivalArmedSchema
+
+| Field | Type |
+|---|---|
+| `armed` | boolean |
+| `arrival` | object? |
+
+### ArrivalArmRequestSchema
+
+| Field | Type |
+|---|---|
+| `code` | string? |
+
+### ArrivalSearchSchema
+
+| Field | Type |
+|---|---|
+| `label` | string |
+| `path` | string |
+| `armed` | true? |
+| `talk` | true? |
+
+### AssessmentCheckSchema
+
+| Field | Type |
+|---|---|
+| `names` | boolean |
+| `learning` | boolean |
+| `biology` | boolean |
 
 ### AudioChunkMetaSchema
 
@@ -730,6 +915,45 @@ Validated shapes at module and API boundaries. `?` = optional.
 | `name` | string |
 | `required` | boolean |
 
+### DraftDeletedSchema
+
+| Field | Type |
+|---|---|
+| `deleted` | boolean |
+
+### DraftDocumentSchema
+
+| Field | Type |
+|---|---|
+| `name` | "passport" \| "class_10_marksheet" \| "class_12_marksheet" \| "transcript" \| "degree_certificate" \| "test_scores" \| "statement_of_purpose" \| "recommendation_letters" \| "resume" |
+| `status` | "ready" \| "missing" |
+
+### DraftLineSchema
+
+| Field | Type |
+|---|---|
+| `key` | "course" \| "university" \| "country" \| "intake" \| "level" \| "qualification" \| "score" \| "english_test" \| "other_test" \| "projects" \| "activities" \| "work_experience" \| "career_goal" \| "why_course" \| "why_university" \| "my_points" \| "budget" |
+| `value` | string |
+| `from` | "saved" \| "chat" \| "typed" |
+
+### DraftListResponseSchema
+
+| Field | Type |
+|---|---|
+| `enabled` | boolean |
+| `drafts` | object[] |
+| `start` | object |
+| `owner` | string? |
+
+### DraftRefusalSchema
+
+| Field | Type |
+|---|---|
+| `error` | "changed_elsewhere" \| "same_target" \| "draft_limit" \| "memory_off" \| "not_kept_here" \| "helpline" \| "another_student" |
+| `draft` | object? |
+| `keys` | "course" \| "university" \| "country" \| "intake" \| "level" \| "qualification" \| "score" \| "english_test" \| "other_test" \| "projects" \| "activities" \| "work_experience" \| "career_goal" \| "why_course" \| "why_university" \| "my_points" \| "budget"[]? |
+| `message` | string? |
+
 ### DraftReportEntrySchema
 
 | Field | Type |
@@ -738,6 +962,29 @@ Validated shapes at module and API boundaries. `?` = optional.
 | `expected` | unknown |
 | `actual` | unknown |
 | `match` | boolean |
+
+### DraftResponseSchema
+
+| Field | Type |
+|---|---|
+| `draft` | object |
+
+### DraftRestoreRequestSchema
+
+| Field | Type |
+|---|---|
+| `revision` | number |
+| `version` | number |
+
+### DraftSaveRequestSchema
+
+| Field | Type |
+|---|---|
+| `draftId` | string? |
+| `revision` | number |
+| `lines` | object[] |
+| `documents` | object[] |
+| `owner` | string? |
 
 ### ErasureCarriedSelectorsSchema
 
@@ -838,6 +1085,14 @@ Validated shapes at module and API boundaries. `?` = optional.
 |---|---|
 | `missingFields` | string[] |
 
+### HostActionSchema
+
+| Field | Type |
+|---|---|
+| `type` | "open" |
+| `url` | string |
+| `label` | string |
+
 ### LimitsConfigSchema
 
 | Field | Type |
@@ -905,6 +1160,20 @@ Validated shapes at module and API boundaries. `?` = optional.
 | `threadId` | string |
 | `promptId` | string |
 | `currentValue` | string? |
+
+### PageStateSchema
+
+| Field | Type |
+|---|---|
+| `v` | 1 |
+| `at` | "search" \| "compare" \| "shortlist" \| "other" |
+| `state` | "loading" \| "ready" \| "empty" \| "error" \| "unreadable" |
+| `q` | string? |
+| `filters` | object[]? |
+| `shown` | number? |
+| `more` | boolean? |
+| `rows` | object[]? |
+| `compare` | object[]? |
 
 ### PendingProfileChangeSchema
 
@@ -1005,6 +1274,7 @@ Validated shapes at module and API boundaries. `?` = optional.
 |---|---|
 | `threads` | object[] |
 | `nextCursor` | string? |
+| `arrival` | object? |
 
 ### ThreadMetadataSchema
 
@@ -1015,6 +1285,7 @@ Validated shapes at module and API boundaries. `?` = optional.
 | `lastActivityAt` | string |
 | `textStored` | boolean |
 | `quest` | object? |
+| `title` | string? |
 
 ### ThreadSchema
 
@@ -1022,6 +1293,7 @@ Validated shapes at module and API boundaries. `?` = optional.
 |---|---|
 | `threadId` | string |
 | `turns` | object[] |
+| `readOnlySite` | "Vidysea" \| "PathLynks"? |
 | `quest` | object? |
 | `textStored` | boolean? |
 
@@ -1036,7 +1308,8 @@ Validated shapes at module and API boundaries. `?` = optional.
 | `at` | string |
 | `claims` | object[]? |
 | `sources` | object[]? |
-| `answerBasis` | "model_knowledge"? |
+| `answerBasis` | "model_knowledge" \| "web"? |
+| `source` | "guest"? |
 
 ### TranscriptTurnRecordSchema
 
@@ -1066,7 +1339,10 @@ Validated shapes at module and API boundaries. `?` = optional.
 | `text` | string |
 | `clientTurnId` | string? |
 | `quest` | object? |
+| `guestChatId` | string? |
 | `memoryConfirmation` | object? |
+| `page` | object? |
+| `outcome` | true? |
 
 ### TurnResponseSchema
 
@@ -1080,7 +1356,20 @@ Validated shapes at module and API boundaries. `?` = optional.
 | `profileFactsUsed` | object[] |
 | `rankingProfile` | string? |
 | `memoryConfirmation` | object? |
-| `answerBasis` | "model_knowledge"? |
+| `assessmentCheck` | object? |
+| `matchCheck` | "categories" \| "people"? |
+| `activityCheck` | "next" \| "form" \| "log"? |
+| `shortlistCheck` | "visible"? |
+| `liveRecord` | "shortlist" \| "activity" \| "linked" \| "assessment" \| "preference" \| "vidysea_list"? |
+| `liveTable` | discriminatedunion? |
+| `answerBasis` | "model_knowledge" \| "web"? |
+| `signInSuggested` | true? |
+| `guestChatCarried` | true? |
+| `guestChatNone` | true? |
+| `ui` | union? |
+| `hostAction` | object? |
+| `switchCode` | string? |
+| `applicationDraft` | object? |
 
 ### VoiceSessionResponseSchema
 

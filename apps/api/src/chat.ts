@@ -68,6 +68,7 @@ import {
   StudentFencedError,
   assertStudentNotFenced,
   listChatThreads,
+  listChatThreadTitles,
   listChatContext,
   readStudentMemoryRevision,
   readStudentMemorySnapshot,
@@ -1023,8 +1024,23 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       return null;
     }
   }
+  /** A listed thread, with its list title when one could be read. */
+  type ListedThread = ChatThreadDoc & { title?: string };
+  /** A question that must not name a chat in the list: distress in its own words (the stored answer may not show it), or the automatic page-read turn. */
+  const notATitle = (q: string): boolean => q === OUTCOME_TURN_TEXT || crisisGuard(q).level !== "none" || !!stressSignal(q);
+  /** Adds the first-question titles of one site's page, read with that site's own db and student id. A failed read leaves the page as it is (event name only). */
+  async function withTitles(db: Db, studentId: string, items: ChatThreadDoc[]): Promise<ListedThread[]> {
+    if (items.length === 0) return items;
+    try {
+      const titles = await listChatThreadTitles(db, { studentId, threads: items, skip: notATitle });
+      return items.map((t) => (titles.has(t.threadId) ? { ...t, title: titles.get(t.threadId)! } : t));
+    } catch {
+      logEvent("chat_thread_titles_unavailable");
+      return items;
+    }
+  }
   /** The own-site page when the person is NOT linked (or the pairing could not be read). A combined cursor from an earlier linked page falls back to this site's own position inside it. */
-  async function listOwnThreads(db: Db, tenantId: string, studentId: string, limit: number | undefined, cursor: string | undefined): Promise<{ items: ChatThreadDoc[]; nextCursor?: string }> {
+  async function listOwnThreads(db: Db, tenantId: string, studentId: string, limit: number | undefined, cursor: string | undefined): Promise<{ items: ListedThread[]; nextCursor?: string }> {
     let own = cursor;
     if (cursor !== undefined) {
       const combined = combinedCursor(cursor);
@@ -1033,11 +1049,12 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         if (own === "end") return { items: [] };
       }
     }
-    return listChatThreads(db, { studentId, ...(limit !== undefined ? { limit } : {}), ...(own !== undefined ? { cursor: own } : {}) });
+    const page = await listChatThreads(db, { studentId, ...(limit !== undefined ? { limit } : {}), ...(own !== undefined ? { cursor: own } : {}) });
+    return { ...page, items: await withTitles(db, studentId, page.items) };
   }
 
   /** One page of the person's threads across the linked sites, newest first. The cursor holds one position per site (each is that site's own owner-bound cursor). */
-  async function listPersonThreads(sites: readonly { db: Db; tenantId: string; studentId: string }[], limit: number, cursor: string | undefined): Promise<{ items: ChatThreadDoc[]; nextCursor?: string }> {
+  async function listPersonThreads(sites: readonly { db: Db; tenantId: string; studentId: string }[], limit: number, cursor: string | undefined): Promise<{ items: ListedThread[]; nextCursor?: string }> {
     let state: Record<string, string> = {};
     if (cursor !== undefined) {
       const combined = combinedCursor(cursor);
@@ -1050,14 +1067,15 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       }
     }
     const live = sites.filter((s) => state[s.tenantId] !== "end");
-    const pages = await Promise.all(live.map(async (s): Promise<{ s: (typeof sites)[number]; page: { items: ChatThreadDoc[]; nextCursor?: string } }> => {
+    const pages = await Promise.all(live.map(async (s): Promise<{ s: (typeof sites)[number]; page: { items: ListedThread[]; nextCursor?: string } }> => {
       try {
         const cur = state[s.tenantId];
-        return { s, page: await listChatThreads(s.db, { studentId: s.studentId, limit, ...(cur ? { cursor: cur } : {}) }) };
+        const page = await listChatThreads(s.db, { studentId: s.studentId, limit, ...(cur ? { cursor: cur } : {}) });
+        return { s, page: { ...page, items: await withTitles(s.db, s.studentId, page.items) } };
       } catch (err) {
         if (s === sites[0]) throw err; // this turn's own site must work; the other site's failure only hides its threads
         logEvent("chat_other_site_history_unavailable");
-        return { s, page: { items: [] } as { items: ChatThreadDoc[]; nextCursor?: string } };
+        return { s, page: { items: [] } as { items: ListedThread[]; nextCursor?: string } };
       }
     }));
     const seen = new Set<string>();
@@ -2663,7 +2681,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         // cursor page, a proxy session or PathLynks), and only a note left by the account linked right now.
         const arrival = linkedNow && other && !cursor && who.signedStudent && deps.persons && ctx.tenantId === deps.persons.vidyseaTenantId
           ? await takeArrival(deps.dbForTenant(other.tenantId), { studentId: other.studentId, now: who.now }).catch(() => { logEvent("chat_arrival_failed"); return null; }) : null;
-        return respond(200,ThreadListSchema.parse({threads:page.items.map(({threadId,createdAt,lastActivityAt,textStored,quest})=>({threadId,createdAt,lastActivityAt,textStored,...(quest?{quest}:{})})),...(page.nextCursor?{nextCursor:page.nextCursor}:{}),...(arrival?{arrival}:{})}));
+        return respond(200,ThreadListSchema.parse({threads:page.items.map(({threadId,createdAt,lastActivityAt,textStored,quest,title})=>({threadId,createdAt,lastActivityAt,textStored,...(quest?{quest}:{}),...(title?{title}:{})})),...(page.nextCursor?{nextCursor:page.nextCursor}:{}),...(arrival?{arrival}:{})}));
       }
       case "createChatThread": {
         let raw:string;try{raw=await req.readBody(MAX_CHAT_BODY_BYTES);}catch(err){if(err instanceof BodyTooLargeError)return fail(413,"body_too_large");throw err;}

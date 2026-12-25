@@ -695,6 +695,58 @@ export async function listChatThreads(db: Db,input:{studentId:string;limit?:numb
  return {items,...(rows.length>limit&&last?{nextCursor:Buffer.from(JSON.stringify({owner,at:last.createdAt,id:last.threadId})).toString("base64url")}:{})};
 }
 
+export const CHAT_TITLE_MAX = 80;
+/** How many of a thread's first questions are tried for its title. */
+const TITLE_TRIES = 5;
+/** One line, whitespace collapsed, cut at a word with an ellipsis so the result is at most CHAT_TITLE_MAX characters. */
+export function chatTitleFrom(text: string): string | undefined {
+ const line=text.replace(/\s+/gu," ").trim();if(!line)return undefined;
+ if(line.length<=CHAT_TITLE_MAX)return line;
+ const cut=line.slice(0,CHAT_TITLE_MAX-1).replace(/[\ud800-\udbff]$/u,"");const space=cut.lastIndexOf(" ");
+ const head=(space>=CHAT_TITLE_MAX/2?cut.slice(0,space):cut).replace(/[\s.,;:!?-]+$/u,"");
+ return head+"…";
+}
+/** A stored answer that was a crisis / stress reply: state escalated or concern, or the Tele-MANAS line. Such a question is never a title. */
+function isCrisisReply(a: ChatTurnDoc): boolean {
+ const state=(a.response as {state?: unknown} | undefined)?.state;
+ return state==="escalated"||state==="concern"||/14416|Tele-?MANAS/iu.test(`${a.text??""} ${String((a.response as {message?: unknown} | undefined)?.message??"")}`);
+}
+
+/**
+ * The student's first finished, published, non-crisis text question of each given thread, as a list title. Computed on read, nothing stored.
+ * TWO bounded queries: first the ids and times of the threads' questions (no text), so one long old chat cannot use up the bound for the
+ * others; then the first TITLE_TRIES questions of each thread with their answers, by _id. Threads without stored text get none, and neither
+ * does a thread whose first TITLE_TRIES questions are all unusable. Same publication and lease rules as listChatContext.
+ * `skip` lets the caller refuse a question by its own words (distress, an automatic turn): a stored answer alone may not show it.
+ */
+export async function listChatThreadTitles(db:Db,input:{studentId:string;threads:ReadonlyArray<{threadId:string;textStored:boolean}>;skip?:(question:string)=>boolean}):Promise<Map<string,string>>{
+ requireScopedDb(db,"listChatThreadTitles");requireNonEmptyFields({studentId:input.studentId},"listChatThreadTitles");
+ const titles=new Map<string,string>();const ids=input.threads.filter(t=>t.textStored).map(t=>t.threadId).slice(0,50);
+ if(ids.length===0)return titles;
+ await assertStudentNotFenced(db,input.studentId);
+ const asked=await turnsOf(db).find({studentId:input.studentId,threadId:{$in:ids},role:"user",status:"done",channel:"text"} as never,
+  {projection:{threadId:1,turnId:1,at:1}} as never).sort({at:1,turnId:1}).limit(2000).toArray();
+ const firsts=new Map<string,string[]>();
+ for(const u of asked){const list=firsts.get(u.threadId)??[];if(list.length<TITLE_TRIES){list.push(u.turnId);firsts.set(u.threadId,list);}}
+ const pairs=[...firsts].flatMap(([threadId,turnIds])=>turnIds.map(turnId=>({threadId,q:chatTurnDocId(threadId,turnId,"user"),a:chatTurnDocId(threadId,turnId,"assistant")})));
+ if(pairs.length>0){
+  const rows=await turnsOf(db).find({_id:{$in:pairs.flatMap(p=>[p.q,p.a])},studentId:input.studentId} as never,
+   {projection:{text:1,response:1,completedAt:1,publication:1,publicationLease:1}} as never).limit(pairs.length*2).toArray();
+  const byId=new Map(rows.map(row=>[row._id,row]));
+  for(const p of pairs){
+   if(titles.has(p.threadId))continue;
+   const u=byId.get(p.q),a=byId.get(p.a);
+   if(!u||typeof u.text!=="string"||(u.publication!==undefined&&u.publication!=="published"))continue;
+   if(!a||!a.completedAt||!a.response)continue;
+   if(a.publication!==undefined&&(!a.publicationLease||a.publicationLease!==u.publicationLease))continue;
+   if(isCrisisReply(a)||input.skip?.(u.text))continue;
+   const title=chatTitleFrom(u.text);if(title)titles.set(p.threadId,title);
+  }
+ }
+ await assertStudentNotFenced(db,input.studentId);
+ return titles;
+}
+
 /** Separate bounded prompt read; legacy history/export remains complete. Pending/orphan/current exchanges never qualify. */
 export async function listChatContext(db:Db,input:{studentId:string;threadId:string;turnId?:string;before?:string;after?:string;maxMessages?:number}):Promise<ChatTurnDoc[]>{
  requireScopedDb(db,"listChatContext");await assertStudentNotFenced(db,input.studentId);

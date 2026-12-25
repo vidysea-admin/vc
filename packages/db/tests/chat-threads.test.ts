@@ -439,6 +439,58 @@ test("Q10/Q11: bounded owned sessions and complete pairs exclude current/pending
  await markChatThreadTextNotStored(a,{studentId:"stu-1",threadId});assert.deepEqual(await m.listChatContext(a,{studentId:"stu-1",threadId}),[]);
 });
 
+test("list titles: first finished, published, non-crisis text question names the thread; bounded, scoped, no text-less thread", async () => {
+  const m = await import("../src/chat-threads.js");
+  const { db, a, b, fakeDb } = setup();
+  const done = async (db: typeof a, threadId: string, turnId: string, text: string, sec: number, response: Record<string, unknown> = RESPONSE, assistantText = "answer") => {
+    const now = new Date(Date.parse("2026-10-26T00:00:00Z") + sec * 1000);
+    const c = await claimChatTurn(db, claimInput({ threadId, turnId, text, requestHash: turnId + threadId }), { now });
+    if (c.kind !== "claimed") throw new Error("expected claimed");
+    await completeChatTurn(db, { studentId: "stu-1", threadId, turnId, leaseToken: c.leaseToken, channel: "text", assistantText, response }, { now });
+  };
+  for (const id of ["t-a", "t-b", "t-c", "t-none", "t-nt"]) await createChatThread(a, { studentId: "stu-1", threadId: id, textStored: id !== "t-nt" });
+  await done(a, "t-a", "1", "I feel hopeless", 1, { ...RESPONSE, state: "escalated" });
+  await done(a, "t-a", "2", "I am so stressed", 2, { ...RESPONSE, state: "concern" });
+  await done(a, "t-a", "3", "call line", 3, RESPONSE, "Please call Tele-MANAS 14416");
+  await done(a, "t-a", "4", "  Which German\n universities   are cheap? ", 4);
+  await done(a, "t-b", "1", "word ".repeat(40), 5);
+  await done(a, "t-c", "1", "stu-2 text", 6);
+  // an unfinished question and a question another tenant owns never name a thread
+  await claimChatTurn(a, claimInput({ threadId: "t-none", turnId: "p", text: "pending only", requestHash: "p" }));
+  await createChatThread(b, { studentId: "stu-1", threadId: "t-b", textStored: true });
+  await done(b, "t-b", "1", "other tenant question", 7);
+  const turns = fakeDb.collection(COLLECTION_NAMES.chat_turns); const find = turns.find.bind(turns); const seen: Array<{ filter: any; projection: any }> = [];
+  turns.find = ((filter: any, options?: any) => { seen.push({ filter, projection: options?.projection }); return find(filter, options); }) as typeof turns.find;
+  const threads = ["t-a", "t-b", "t-c", "t-none", "t-nt"].map((threadId) => ({ threadId, textStored: threadId !== "t-nt" }));
+  const titles = await m.listChatThreadTitles(a, { studentId: "stu-1", threads });
+  assert.equal(titles.get("t-a"), "Which German universities are cheap?", "crisis, stress and helpline turns are skipped");
+  const long = titles.get("t-b")!;
+  assert.ok(long.length <= 80 && long.endsWith("…") && !/\s…$/u.test(long), "cut at a word with an ellipsis");
+  assert.equal(titles.get("t-c"), "stu-2 text");
+  assert.equal(titles.has("t-none"), false); assert.equal(titles.has("t-nt"), false);
+  assert.ok(seen.length <= 2, "one query for the question ids, one for the texts"); assert.ok(seen.every((s) => s.projection && s.filter.studentId === "stu-1"));
+  assert.equal((await m.listChatThreadTitles(a, { studentId: "other", threads })).size, 0, "another student's id reads nothing");
+  assert.equal((await m.listChatThreadTitles(b, { studentId: "stu-1", threads: [{ threadId: "t-b", textStored: true }] })).get("t-b"), "other tenant question");
+  await assert.rejects(m.listChatThreadTitles(db, { studentId: "stu-1", threads }), TenantScopeError);
+  // a long old chat does not use up the read for the newer ones
+  await createChatThread(a, { studentId: "stu-1", threadId: "t-long", textStored: true });
+  await createChatThread(a, { studentId: "stu-1", threadId: "t-new", textStored: true });
+  for (let i = 0; i < 30; i++) await done(a, "t-long", `l${i}`, `long question ${i}`, 100 + i);
+  await done(a, "t-new", "1", "the newest question", 500);
+  const two = await m.listChatThreadTitles(a, { studentId: "stu-1", threads: [{ threadId: "t-long", textStored: true }, { threadId: "t-new", textStored: true }] });
+  const skipped = await m.listChatThreadTitles(a, { studentId: "stu-1", threads: [{ threadId: "t-long", textStored: true }], skip: (q) => q === "long question 0" });
+  assert.equal(skipped.get("t-long"), "long question 1", "a question the caller refuses is passed over");
+  // an unpublished question, or an answer from another publication lease, never names a thread
+  await turns.updateOne({ threadId: "t-long", turnId: "l0", role: "user" } as never, { $set: { publication: "pending" } } as never);
+  await turns.updateOne({ threadId: "t-long", turnId: "l1", role: "user" } as never, { $set: { publication: "published", publicationLease: "x" } } as never);
+  await turns.updateOne({ threadId: "t-long", turnId: "l1", role: "assistant" } as never, { $set: { publication: "published", publicationLease: "y" } } as never);
+  assert.equal((await m.listChatThreadTitles(a, { studentId: "stu-1", threads: [{ threadId: "t-long", textStored: true }] })).get("t-long"), "long question 2");
+  assert.equal(two.get("t-long"), "long question 0"); assert.equal(two.get("t-new"), "the newest question");
+  const { requestId } = await requestErasure(a, { studentId: "stu-1", requestedBy: "counsellor-7", reason: "student_request" });
+  await confirmErasure(a, { requestId, confirmedBy: "admin-2" });
+  await assert.rejects(m.listChatThreadTitles(a, { studentId: "stu-1", threads }), StudentFencedError);
+});
+
 test("Q12: corrected/forgotten memory rejects queued old extraction and strips unsupported provenance",async()=>{
  const m=await import("../src/profile-facts.js"); const {a}=setup();
  const f=await m.proposeProfileFact(a,{studentId:"stu-1",key:"goal",value:"Germany",quote:"Germany",threadId:"old",turnId:"old"});

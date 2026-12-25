@@ -559,7 +559,7 @@ export const QuestContextSchema = z.object({
 }).strict();
 export type QuestContext = z.infer<typeof QuestContextSchema>;
 export const ThreadCreateRequestSchema=z.object({quest:QuestContextSchema.optional()}).strict();
-export const ThreadMetadataSchema=z.object({threadId:z.string().min(1).max(128),createdAt:z.string().datetime(),lastActivityAt:z.string().datetime(),textStored:z.boolean(),quest:QuestContextSchema.optional()}).strict();
+export const ThreadMetadataSchema=z.object({threadId:z.string().min(1).max(128),createdAt:z.string().datetime(),lastActivityAt:z.string().datetime(),textStored:z.boolean(),quest:QuestContextSchema.optional(),title:z.string().min(1).max(80).optional()}).strict();
 /**
  * 22 Dec 2026 (side by side): what the page beside the chat shows at the moment a message is sent, on the two test sites only. It is
  * untrusted display data: a bad one is dropped and never fails the turn, it is masked before a model sees it, the page itself is never stored,

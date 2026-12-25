@@ -3941,7 +3941,9 @@
     function drawThreads() {
       threadSelect.textContent = '';
       ownedThreads.forEach(function (t,i) {
-        var option = el(doc,'option','', 'Chat ' + (i+1) + (t.lastActivityAt ? ' · ' + String(t.lastActivityAt).slice(0,10) : ''));
+        var day = t.lastActivityAt ? String(t.lastActivityAt).slice(0,10) : '';
+        var name = (typeof t.title === 'string') ? t.title.replace(/\s+/g,' ').trim().slice(0,80) : '';
+        var option = el(doc,'option','', name ? name + (day ? ' · ' + day : '') : 'Chat ' + (i+1) + (day ? ' · ' + day : ''));
         option.value = t.threadId; threadSelect.appendChild(option);
       });
       threadSelect.value = selectedThread;

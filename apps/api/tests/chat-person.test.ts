@@ -2052,6 +2052,50 @@ test("firstQuick: the quick model answers; a failure or a slow one goes to the u
   await assert.rejects(firstQuick(model("q", async () => { throw new Error("aborted"); }), usual).generate({ ...req, signal: gone })); assert.equal(usual.calls, calls);
 });
 
+test("list titles: a thread is named by its first finished question; a linked site's thread by its own site's rows; a failed title read leaves the list", async () => {
+  const p = fakePairing();
+  const w = world(p);
+  try {
+    const vt = await tokenFor(VID, VT);
+    const pt = await tokenFor(PL, PT);
+    const tv = await newThread(w, vt, VID);
+    assert.equal((await call(w, "POST", turnsPath(VID, tv), { token: vt, body: { text: GERMANY_QUESTION, clientTurnId: "t-1" } })).status, 200);
+    w.clock.ms += 1000;
+    const empty = await newThread(w, vt, VID);
+    const listed = await listIds(w, vt, VID);
+    assert.equal(listed.status, 200);
+    const byId = (res: { json: { threads: { threadId: string; title?: string }[] } }, id: string) => res.json.threads.find((t) => t.threadId === id)!;
+    assert.equal(byId(listed, tv).title, GERMANY_QUESTION);
+    assert.equal("title" in byId(listed, empty), false, "no finished question, no title");
+    // the other site's thread, read from this site once linked, is named from that site's own rows
+    w.clock.ms += 1000;
+    const tp = await newThread(w, pt, PL);
+    assert.equal((await call(w, "POST", turnsPath(PL, tp), { token: pt, body: { text: "Which Canadian colleges take IELTS 6?", clientTurnId: "t-2" } })).status, 200);
+    const linked = await listIds(w, vt, VID);
+    assert.equal(byId(linked, tp).title, "Which Canadian colleges take IELTS 6?");
+    assert.equal(byId(linked, tv).title, GERMANY_QUESTION);
+    const turns = w.fakeDb.collection(COLLECTION_NAMES.chat_turns);
+    // distress in the question's own words, or the automatic page-read turn, never names a chat, even when the stored answer looks plain
+    const own = await turns.findOne({ threadId: tv, role: "user" } as never) as unknown as { _id: string; text: string };
+    for (const words of ["I feel hopeless and want to give up on life", OUTCOME_TURN_TEXT]) {
+      await turns.updateOne({ _id: own._id } as never, { $set: { text: words } } as never);
+      assert.equal(byId(await listIds(w, vt, VID), tv).title, undefined, words);
+    }
+    await turns.updateOne({ _id: own._id } as never, { $set: { text: own.text } } as never);
+    assert.equal(byId(await listIds(w, vt, VID), tv).title, GERMANY_QUESTION);
+    // a title read that fails must not fail the list, and nothing about the text is logged
+    const find = turns.find.bind(turns);
+    turns.find = (() => { throw new Error("boom " + GERMANY_QUESTION); }) as typeof turns.find;
+    const degraded = await listIds(w, vt, VID);
+    turns.find = find;
+    assert.equal(degraded.status, 200);
+    assert.ok(degraded.json.threads.length >= 3 && degraded.json.threads.every((t: { title?: string }) => t.title === undefined));
+    assert.doesNotMatch(degraded.body, /boom/);
+  } finally {
+    w.cleanup();
+  }
+});
+
 // 24 Dec (Umesh): the model order lives in the committed settings file, so it ships with the image and is reviewed like code.
 test("AI order: config/vc-settings.json names DeepSeek newest, DeepSeek before it, GLM, then Gemini, and overrides the environment", () => {
   const env: Record<string, string | undefined> = { VC_TEXT_CHAIN: "ollama:glm-5.3-flash" };

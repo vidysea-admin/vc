@@ -1593,6 +1593,23 @@ test("T-068 sheets: signed in, the header adds Past chats and What I remember be
   q.h.destroy();
 });
 
+test("past chats: a thread with a title is named by it (plain text, capped at 80), one without keeps 'Chat N · date'", async () => {
+  const long = "x".repeat(200);
+  const f = authFetch((url, init) => (url === AUTH_BASE + "/threads" && init.method === "GET" ? resp(200, { threads: [
+    { threadId: "owned-1", createdAt: "2026-10-27T10:00:00Z", lastActivityAt: "2026-10-27T10:00:00Z", title: "MS in Germany <b>fees</b>?" },
+    { threadId: "owned-3", createdAt: "2026-10-26T10:00:00Z", lastActivityAt: "2026-10-26T10:00:00Z" },
+    { threadId: "owned-4", createdAt: "2026-10-25T10:00:00Z", lastActivityAt: "2026-10-25T10:00:00Z", title: 42 },
+    { threadId: "owned-5", createdAt: "2026-10-24T10:00:00Z", lastActivityAt: "2026-10-24T10:00:00Z", title: long }] }) : null));
+  const q = setup(AUTH_CFG({ voice: true }), { fetch: f }); await q.h.ready;
+  const list = byLabel(q.shadow, "Chat history");
+  const texts = list.findAll((n) => n.tagName === "OPTION").map((o) => o.textContent);
+  assert.equal(texts[0], "MS in Germany <b>fees</b>? · 2026-10-27");
+  assert.equal(texts[1], "Chat 2 · 2026-10-26");
+  assert.equal(texts[2], "Chat 3 · 2026-10-25", "a title that is not a string is ignored");
+  assert.equal(texts[3], "x".repeat(80) + " · 2026-10-24");
+  q.h.destroy();
+});
+
 test("T-068 sheets: when the chats cannot be loaded, or a new chat cannot be started, the Past chats sheet opens by itself so New chat is reachable", async () => {
   const down = authFetch((url, init) => (url === AUTH_BASE + "/threads" && init.method === "GET" ? resp(503, {}) : null));
   const q = setup(AUTH_CFG(), { fetch: down }); assert.equal(await q.h.ready, false);
