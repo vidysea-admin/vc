@@ -971,7 +971,7 @@ export const RESULTS_NOT_SEEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>>
 export const BARE_ANSWER = /^(?:it['’]?s|it\s+(?:is|covers)|yes|no|only\s+if|for\s+(?:the|one|a|each))(?![\p{L}-])|^(?:haan|nahi|poore?\s+course)(?![\p{L}-])|^(?:हाँ|हां|नहीं|पूरे\s+कोर्स)(?=[\s,]|$)/iu;
 export const COMPARE_HINTS = {
   gentle: " Suggest and do not decide for them; the question back is one easy question or next step they may skip.",
-  lean: " Write exactly two short sentences. The first says which one you lean towards and why, tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. Speak of their budget as 'your budget', with no amount and never with 'a year' or 'in total'. A stated wish decides the lean: English-taught courses point to the country where most degrees are taught in English, and a tight budget to the one that costs less. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.",
+  lean: " Write exactly two short sentences. The first says which one you lean towards and why, tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. Speak of their budget as 'your budget', with no amount and never with 'a year' or 'in total'. Do not mention a saved target country that is not one of the two. A stated wish decides the lean: English-taught courses point to the country where most degrees are taught in English, and a tight budget to the one that costs less. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.",
   // 24 Dec (T-24): "what should I do next?" got a step with no place to start from.
   next: " Suggest and do not decide for them. If the sources shown name universities in the country they lean to, name two of those as places to start; if not, name none and ask which kind of university they want to look at. Give no fee, deadline or visa figure that no shown source states. The question back is one easy question they may skip.",
   span: " The question back asks, in words and with no number, whether that budget is per year or for the whole course, unless their saved details already say which; then ask one other easy question instead.",
@@ -999,10 +999,16 @@ const NOTHING_NEW: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.fr
 });
 /** "None finished yet" at the head of a reply, in any of the three languages, or the short line that follows it. */
 const noneSaid = (reply: string): boolean => (Object.keys(NOTHING_NEW) as (keyof typeof NOTHING_NEW)[]).some((l) => reply.startsWith(noResultsLine(l, undefined).slice(0, 40)) || reply.startsWith(NOTHING_NEW[l]));
+/** A signed-in record reply is saved only as this neutral line (its values are never stored), so the student's own message says which record it was. */
+const RECORD_RECEIPT = "Your portal records are checked live.";
+const RESULTS_ASKED_RE = /(?<![\p{L}\p{M}])assessments?(?![\p{L}\p{M}])|असेसमेंट/iu; // named outright: career matches, goals, the report and others leave the same line
+/** "My shortlist results", "my school report card", "progress report": another record was asked for, so nothing about assessments was told. */
+const OTHER_RESULT_RE = /(?<![\p{L}\p{M}])(?:short-?list|favou?rite|visa|applications?|universit|college|programme|program|scholarship|progress|school|board|exam|report\s+card|activit|linked|vidysea)|शॉर्टलिस्ट|वीज\u093C?ा|स्कूल|बोर्ड|परीक्षा|प्रगति|यूनिवर्सिटी|कॉलेज/iu;
 /** 25 Dec (S-25): the student asks for the results again and still has none. The last reply stands above, so the same block is not printed twice. `tail` = the page link and the question back. */
 export function noResultsAgain(messages: readonly { role: string; text: string }[] | undefined, lang: "en" | "hi-Latn" | "hi", full: string, tail: string): string {
-  const none = noResultsLine(lang, undefined), last = messages?.filter((m) => m.role === "assistant").at(-1)?.text ?? "";
-  return full.startsWith(none) && noneSaid(last) ? NOTHING_NEW[lang] + tail : full;
+  const none = noResultsLine(lang, undefined), at = (messages ?? []).map((m) => m.role).lastIndexOf("assistant"), last = messages?.[at]?.text ?? "", before = messages?.[at - 1];
+  const said = noneSaid(last) || (last.startsWith(RECORD_RECEIPT) && before?.role === "user" && RESULTS_ASKED_RE.test(before.text) && !OTHER_RESULT_RE.test(before.text.normalize("NFC")));
+  return full.startsWith(none) && said ? NOTHING_NEW[lang] + tail : full;
 }
 /** Did this earlier reply say that the results could not be read, or that no assessment is finished? The next step then is the assessment. */
 export const noResultsSaid = (reply: string): boolean =>

@@ -87,6 +87,27 @@ test("T-077 signed-in progress: live record wins, missing source stays unavailab
   } finally {w.cleanup()}
 });
 
+// 25 Dec (S-25, live re-walk): the first answer is saved only as a neutral line, and the second question still must not print the same block.
+test("S-25: results asked again in the same saved chat, with none finished: a short reply, not the whole block twice",async()=>{
+  const id="syn-none-qa", tenant="pathlynks-preprod";
+  const w=chatWorld({deps:{memoryPolicyForTenant:async()=>({...DEFAULT_MEMORY_POLICY}),
+    profile:{facts:async()=>[{key:"assessment_status",value:"0 assessments completed",source:"pathlynks" as const}]}}});
+  try {
+    const token=await studentToken(adult(id,tenant)), th=await newThread(w,token,id);
+    const said:string[]=[];
+    for (const text of ["What do my PathLynks records say about me? List my assessment results and what they mean for my career choice.","Show my assessment results","Show my assessment results"]) {
+      w.clock.ms+=1500;
+      const res=await call(w,"POST",turnsPath(id,th),{token,body:{text,clientTurnId:"none-"+said.length}});
+      assert.equal(res.status,200,res.body);
+      said.push(String(res.json.message));
+    }
+    assert.match(said[0]!,/^You haven't finished any PathLynks assessment yet/);
+    for (const again of said.slice(1)) { assert.match(again,/^Nothing has changed since I last checked/); assert.match(again,/Know Yourself/); }
+    const history=await call(w,"GET",threadsPath(id)+"/"+th,{token});
+    assert.match(history.json.turns[1].text,/checked live/);
+  } finally {w.cleanup()}
+});
+
 // Exercise persisted messages through the HTTP handler. The model's reply is
 // synthetic. The assertions about continuity use what it actually received.
 for (const tenant of ["pathlynks-preprod", "vidysea-dev"]) {

@@ -110,3 +110,15 @@ test("S-25: asked again with still nothing finished, the reply is short and new;
   const news = await runStudentTurn(deps(port({ status: "ok", data: { status: "in_progress", completed: 0, inProgress: 2, totalResponses: 5 } }, DOWN)), { ...turn("Show my assessment results"), memory: told });
   assert.match(news.response.message, /started 2 assessments/u);
 });
+
+// 25 Dec, live re-walk: the API saves a record reply only as a neutral line, so the first answer's words are never in the history.
+test("S-25: the saved neutral line after a question about the results counts as told; after another record, or a failed read, it does not", async () => {
+  const RECEIPT = "Your portal records are checked live. Ask again to see the current result.";
+  const again = async (before: string, saved = RECEIPT, text = "Show my assessment results") => (await runStudentTurn(deps(port(NONE, DOWN)),
+    { ...turn(text), memory: { revision: "synthetic", messages: [{ role: "user", text: before }, { role: "assistant", text: saved }], facts: [] } as never })).response.message ?? "";
+  for (const before of ["What do my PathLynks records say about me? List my assessment results and what they mean for my career choice.", "Show my assessment results", "मेरे असेसमेंट के नतीजे दिखाओ"])
+    assert.match(await again(before), /^Nothing has changed since I last checked/u, before);
+  assert.match(await again("Show my assessment results", RECEIPT, "What do my assessment results mean?"), /^Nothing has changed/u);
+  for (const before of ["What is my next activity?", "What do you remember about me?", "Show my shortlist results", "What does my progress report say?", "Is my school report card linked?", "Show my career match results", "What do my goals results say?", "mera report dikhao"]) assert.match(await again(before), /^You haven't finished any/u, before);
+  assert.match(await again("Show my assessment results", "I can't read your results right now."), /^You haven't finished any/u);
+});

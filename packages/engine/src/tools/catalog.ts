@@ -1621,7 +1621,7 @@ const SUBJECT_CHOICE_TEXT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = O
   hi: 'इसके लिए PathLynks पर Subject Selection है। स्वागत का नोट दिखे तो "Got it" दबाइए, अपना बोर्ड चुनिए, अपनी पसंद के विषय चुनिए और देखिए वे किन करियर तक ले जाते हैं। फिर अपने दो-तीन पसंदीदा विषय मुझे बताइए, हम साथ में सोचेंगे।',
 });
 export function renderSubjectChoice(t: CatalogTool, lang: "en" | "hi-Latn" | "hi"): { message: string; sources: Source[] } {
-  return { message: `${SUBJECT_CHOICE_TEXT[lang]}\n${displayToolLabel(t, lang)}: ${toolUrl(t)}`, sources: [toolSource(t)] };
+  return { message: `${SUBJECT_CHOICE_TEXT[lang]}\n${renderDataPageLink(t, lang).line}`, sources: [toolSource(t)] };
 }
 // 8 Dec (PL-S-016): "Has my parent approved my consent?" got the off-topic decline. PathLynks owns parent consent and VC cannot read its
 // status, so the reply says that, points to the Parent consent card on the Dashboard and says what to do. Asks about consent in general
@@ -1642,7 +1642,7 @@ const CONSENT_STATUS_TEXT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = O
 });
 export function renderConsentStatus(lang: "en" | "hi-Latn" | "hi"): { message: string; sources: Source[] } {
   const dashboard = PAGES.get("page_dashboard")!;
-  return { message: `${CONSENT_STATUS_TEXT[lang]}\n${displayToolLabel(dashboard, lang)}: ${toolUrl(dashboard)}`, sources: [toolSource(dashboard)] };
+  return { message: `${CONSENT_STATUS_TEXT[lang]}\n${renderDataPageLink(dashboard, lang).line}`, sources: [toolSource(dashboard)] };
 }
 // "What are my top career matches?": the student's own results, anchored, so "career matches for a biology student" keeps its answer.
 const OWN_MATCHES = [
