@@ -4413,6 +4413,12 @@ test("vidyax r11x: a Roman Hinglish ask answered in Devanagari is asked again on
   await runStudentTurn(h.d, turn("इंजीनियरिंग के बाद सबसे अच्छा करियर कौन सा है?"));
   assert.equal(hi.calls.length, 1);
   assert.equal(wrongScriptForHiLatn("Software development (सॉफ्टवेयर) ek accha option hai, salary bhi acchi hai."), false);
+  // 25 Dec (T-23): one Hindi word inside a Roman sentence is a slip; a gloss in brackets or a quoted name is not.
+  assert.equal(wrongScriptForHiLatn("UK mein master's एक साल ka hota hai, isliye kharch kam hai."), true);
+  assert.equal(wrongScriptForHiLatn("Site par \"करियर लाइब्रेरी\" kholiye."), false);
+  assert.equal(wrongScriptForHiLatn("Site par 'करियर लाइब्रेरी' kholiye."), false);
+  assert.equal(wrongScriptForHiLatn("Site par «मेरे करियर» kholiye."), false);
+  assert.equal(wrongScriptForHiLatn("Master's एक साल ka hai, bachelor's teen saal ka."), true);
 });
 
 test("vidyax T-1: an India cost answer in dollars is regenerated once with the rupee correction; a second miss keeps the first answer", async () => {

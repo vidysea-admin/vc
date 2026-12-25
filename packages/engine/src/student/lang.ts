@@ -976,6 +976,9 @@ export const COMPARE_HINTS = {
   next: " Suggest and do not decide for them. If the sources shown name universities in the country they lean to, name two of those as places to start; if not, name none and ask which kind of university they want to look at. Give no fee, deadline or visa figure that no shown source states. The question back is one easy question they may skip.",
   span: " The question back asks, in words and with no number, whether that budget is per year or for the whole course, unless their saved details already say which; then ask one other easy question instead.",
 } as const;
+/** 25 Dec (S-24): a later turn about the same two countries. The one question about the budget's span belongs to the first turn (`span`); asked again it reads as not listening. */
+export const carriedPairHint = (pair: readonly [string, string]): string =>
+  ` The student is still choosing between ${pair[0]} and ${pair[1]}: the answer covers both countries and fits what the brackets say. Never ask again whether their budget is per year or for the whole course, and never say which it is unless they did. When they want one pick, give it with a reason that sets the two countries side by side.`;
 export const sameCriteriaHint = (places: readonly [string, string]): string =>
   ` This is an even-handed comparison of ${places[0]} and ${places[1]}. Write exactly two short paragraphs, one per country, each on its own line and opening with the country's name and a colon, in at most two plain sentences covering the same four points in the same order: how high international fees usually are in words, the usual course length, what work is allowed after the degree, and what staying on (residency) depends on. Name no winner and no single university. This order wins over any other comparison rule. The question back asks for their budget and the intake they aim for.`;
 /** "None finished yet" and "started, not finished": the two states in which there are no results to read. The site counts what the student started,
@@ -989,9 +992,21 @@ export function noResultsLine(lang: "en" | "hi-Latn" | "hi", started: { count: n
     : lang === "hi-Latn" ? `Aapne ${n > 0 ? `${n} assessment` : "kuch assessment"} shuru kiye hain par poore nahi kiye; results dekhne ke liye unhe Know Yourself mein poora karein.`
     : `You've started ${n > 0 ? `${n} assessment${n === 1 ? "" : "s"}` : "some assessments"} but not finished ${n === 1 ? "it" : "them"} yet; finish ${n === 1 ? "it" : "them"} under Know Yourself to see results.`;
 }
+const NOTHING_NEW: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
+  en: "Nothing has changed since I last checked: no assessment is finished yet, so there are no results to show.",
+  "hi-Latn": "Pichhli baar dekhne ke baad se kuch nahi badla: abhi koi assessment poora nahi hua hai, isliye dikhane ke liye results nahi hain.",
+  hi: "पिछली बार देखने के बाद से कुछ नहीं बदला: अभी कोई असेसमेंट पूरा नहीं हुआ है, इसलिए दिखाने के लिए नतीजे नहीं हैं।",
+});
+/** "None finished yet" at the head of a reply, in any of the three languages, or the short line that follows it. */
+const noneSaid = (reply: string): boolean => (Object.keys(NOTHING_NEW) as (keyof typeof NOTHING_NEW)[]).some((l) => reply.startsWith(noResultsLine(l, undefined).slice(0, 40)) || reply.startsWith(NOTHING_NEW[l]));
+/** 25 Dec (S-25): the student asks for the results again and still has none. The last reply stands above, so the same block is not printed twice. `tail` = the page link and the question back. */
+export function noResultsAgain(messages: readonly { role: string; text: string }[] | undefined, lang: "en" | "hi-Latn" | "hi", full: string, tail: string): string {
+  const none = noResultsLine(lang, undefined), last = messages?.filter((m) => m.role === "assistant").at(-1)?.text ?? "";
+  return full.startsWith(none) && noneSaid(last) ? NOTHING_NEW[lang] + tail : full;
+}
 /** Did this earlier reply say that the results could not be read, or that no assessment is finished? The next step then is the assessment. */
 export const noResultsSaid = (reply: string): boolean =>
-  (["en", "hi-Latn", "hi"] as const).some((l) => reply.includes(RESULTS_NEXT_STEP[l].slice(0, 50)) || reply.includes(TOLD_CAREERS[l].again) || reply.includes(noResultsLine(l, undefined).slice(0, 40)));
+  (["en", "hi-Latn", "hi"] as const).some((l) => reply.includes(RESULTS_NEXT_STEP[l].slice(0, 50)) || reply.includes(TOLD_CAREERS[l].again) || reply.includes(NOTHING_NEW[l]) || reply.includes(noResultsLine(l, undefined).slice(0, 40)));
 /** 24 Dec (T-20): a chip about Germany under a talk of the Netherlands. A stray chip that names only countries nobody named goes; a list of countries (every chip names one) stays. */
 export const chipsInScope = (chips: string[], talk: string): string[] => {
   const talked = new Set(countriesInLocalized(talk.replace(/\bU\.\s?S\.(?:\s?A\.)?/gu, "USA").replace(/\bU\.\s?K\./gu, "UK")));
@@ -1037,7 +1052,7 @@ export const fieldChoiceHint = (pair: readonly [string, string], said: readonly 
   + " Keep to the language and script of the student's message. This order wins over any other comparison rule.";
 /** 24 Dec: "which of these needs the least years of study?" over the careers just listed. */
 export const sameYearsHint =
-  " Compare every option in the brackets on the same terms: the usual years of study after class twelve, the first degree and any further degree or professional exams it normally needs included. If some come out equal, say so. Name no career that is not in the brackets.";
+  " Compare every option in the brackets on the same terms: the usual years of study after class twelve up to the first degree or qualification that lets someone start that work in India. Use this one measure for every option and name every option. If two or more come out equal for the least, say plainly that they tie. Mention professional exams or a further degree separately and never add them into those years. Name no career that is not in the brackets.";
 const PROGRAMME_COMPARISON_LINE =
   "For an open comparison of the same degree and subject in two countries, an explicit measure or winner request takes priority. Otherwise use one parallel sentence per country covering course structure (such as thesis or coursework), degree recognition for the stated applicant background and international tuition. Keep immigration and lifestyle out unless asked. Only give supported programme examples. Compare fees for the same period, label currency and year, and never call one cheaper without comparable evidence. Without evidence give concrete checks for both instead of guessing differences or eligibility. Ask about one missing constraint such as project preference or budget in a separate ask or NEXT.";
 const FIELD_TRIAL_LINE =
@@ -1112,7 +1127,8 @@ export const HI_SCRIPT_RULE = "Write the whole reply in Hindi in Devanagari scri
 export function wrongScriptForHiLatn(text: string): boolean {
   const deva = (text.match(/\p{Script=Devanagari}/gu) ?? []).length;
   const latin = (text.match(/\p{Script=Latin}/gu) ?? []).length;
-  return deva >= 20 && deva > latin / 4;
+  // 25 Dec (T-23): one Hindi word in the middle of a Roman sentence ("ek साल ka") is a slip too; a word in brackets or quotes is a gloss or a name and stays.
+  return (deva >= 20 && deva > latin / 4) || /\p{Script=Devanagari}{2}/u.test(text.replace(/\([^()]*\)|\[[^\][]*\]|"[^"]*"|“[^”]*”|‘[^’]*’|«[^»]*»|'[\p{Script=Devanagari}\s]+'/gu, " "));
 }
 export const EN_SCRIPT_RULE = "Write the whole reply in English only, never in Hindi or Hinglish.";
 /** Everyday Hindi words of an answer that the lists for a student's own message leave out. Read only by `romanHindi`; none is an English word. */
@@ -2130,7 +2146,7 @@ export const SWITCH_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"here" | "
 };
 
 /** 25 Dec (T-17): "What is the salary of a data analyst in Germany?" was once declined as off-topic. Sent beside the question of any pay ask; it holds no figure. */
-const PAY_ASK_RE = /(?<![\p{L}\p{M}])(?:salar(?:y|ies)|earns?|earnings?|does [^?]{1,60} pay(?=\s*\??\s*$)|kamai|kamaai|tankhwah|सैलरी|वेतन|तनख्वाह|तनख़्वाह|कमाई)(?![\p{L}\p{M}])/iu;
+const PAY_ASK_RE = /(?<![\p{L}\p{M}])(?:salar(?:y|ies)|earns?(?! (?:an? |my |the )?(?:[a-z']+ )?(?:scholarships?|degrees?|credits?|marks|admission|diplomas?|certificates?))|earnings?|does [^?]{1,60} pay(?=\s*\??\s*$)|kamai|kamaai|tankhwah|सैलरी|वेतन|तनख्वाह|तनख़्वाह|कमाई)(?![\p{L}\p{M}])/iu;
 export const payHint = (question: string): string => (PAY_ASK_RE.test(question.normalize("NFC")) ? " (If this asks what a job or career pays, it is a careers question and in scope.)" : "");
 
 /** 17 Dec: checked pay figures for a data analyst, shown as they are and dated. */

@@ -1414,6 +1414,7 @@ test("carry: the counsellor's own pick, asked in a few words, is about the open 
     const carried = carryStudyTalk(q, [PAIR]) ?? "";
     assert.match(carried, /comparing Canada and Ireland for masters data science, budget 30 lakh/, q);
     assert.match(choiceHint(carried), /still choosing between Canada and Ireland/, q);
+    assert.match(choiceHint(carried), /Never ask again whether their budget is per year or for the whole course/, q);
   }
   assert.match(carriedAfter(PAIR, "budget total hai, 2027 mein jana hai", "toh final kaunsa?"), /comparing Canada and Ireland/);
   for (const q of ["which career quiz do you recommend?", "suggest a good book on robotics", "which stream should my sister pick?", "recommend a laptop", "which college in Delhi is best for law?", "मेरे भाई के लिए कौन सा स्कूल?"])
@@ -1876,6 +1877,7 @@ test("24 Dec: a follow-up carries every career the answer listed, whole, and com
     const q = resolveGuestFollowUp(FEWEST, [{ q: LIKES_MATHS, a }]);
     assert.deepEqual(/\(among ([^()]+)\)$/u.exec(q)?.[1]?.toLowerCase().split(", "), all, q);
     assert.match(fieldRule(q), /Compare every option in the brackets on the same terms/u);
+    assert.match(fieldRule(q), /first degree or qualification that lets someone start that work.*say plainly that they tie.*never add them into those years/u); assert.doesNotMatch(fieldRule(q), /\d/u);
     const { sent } = await plGuest(FEWEST, undefined, [{ q: LIKES_MATHS, a }]);
     assert.match(sent, /financial engineering, software development, cryptography/iu);
     assert.match(sent, /usual years of study after class twelve/u);
@@ -1899,4 +1901,10 @@ test("24 Dec: a choice after a stated liking carries the liking's closed words, 
     assert.doesNotMatch(resolveGuestFollowUp(text, [{ q, a: "ok" }]), /earlier question/u, q);
   const own = "design or computer science? I enjoy maths";
   assert.equal(resolveGuestFollowUp(own, ctx), own, "a reason given now is not overridden");
+});
+
+test("25 Dec (T-17): the pay note goes with a pay ask only, not with earning a scholarship or a degree", async () => {
+  const { payHint } = await import("../src/student/lang.js");
+  for (const q of ["What is the salary of a data analyst in Germany?", "How much does a nurse earn?", "What does a pilot pay?", "data analyst ki kamai kitni hai?", "डॉक्टर की सैलरी कितनी है?"]) assert.notEqual(payHint(q), "", q);
+  for (const q of ["Can I earn a scholarship in Germany?", "How do I earn a master's degree?", "How to earn credits?", "Which colleges are in Pune?"]) assert.equal(payHint(q), "", q);
 });

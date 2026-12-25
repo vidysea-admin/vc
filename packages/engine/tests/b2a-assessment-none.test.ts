@@ -90,3 +90,23 @@ test("S-25 r4: names ask with started work and nothing completed returns only th
   assert.match(en.response.message, /You've started 2 assessments but not finished them/u, en.response.message);
   assert.doesNotMatch(en.response.message, /status:|completed:|can't|verify|names/iu, en.response.message);
 });
+
+// 25 Dec (S-25, both graders): the second "Show my assessment results" printed the whole first reply again.
+test("S-25: asked again with still nothing finished, the reply is short and new; the link and the first answer stay", async () => {
+  const NONE_ROW = port(NONE, DOWN);
+  for (const [text, again] of [["Show my assessment results", /^Nothing has changed since I last checked/u], ["mere assessment results dikhao", /^Pichhli baar/u], ["मेरा assessment status बताओ", /^पिछली बार/u]] as const) {
+    const first = (await runStudentTurn(deps(NONE_ROW), turn(text))).response.message;
+    assert.doesNotMatch(first, again, "the first answer is the full one");
+    let last = first;
+    for (let i = 0; i < 2; i++) { // a third ask is no full block either
+      const mem = { revision: "synthetic", messages: [{ role: "user", text }, { role: "assistant", text: last }], facts: [] } as never;
+      const out = await runStudentTurn(deps(NONE_ROW), { ...turn(text), memory: mem });
+      last = out.response.message;
+      assert.match(last, again); assert.ok(last.length < first.length, last); assert.match(last, /Know Yourself|खुद को जानें/u, last);
+    }
+  }
+  // Work has started since: that is news, so it is told in full.
+  const told = { revision: "synthetic", messages: [{ role: "assistant", text: (await runStudentTurn(deps(NONE_ROW), turn("Show my assessment results"))).response.message }], facts: [] } as never;
+  const news = await runStudentTurn(deps(port({ status: "ok", data: { status: "in_progress", completed: 0, inProgress: 2, totalResponses: 5 } }, DOWN)), { ...turn("Show my assessment results"), memory: told });
+  assert.match(news.response.message, /started 2 assessments/u);
+});

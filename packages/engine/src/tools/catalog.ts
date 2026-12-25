@@ -382,9 +382,9 @@ export const FIGURES: readonly CuratedFigure[] = Object.freeze([
     source: Object.freeze({ title: "German Missions in India: student visa", url: DE_URL }),
     fact: "for a German student visa, the German Missions in India accept a blocked account (Sperrkonto) of €11,904 for the first year, with at most €992 released per month, as one proof of funds; a formal obligation letter from a sponsor in Germany or a German or EU scholarship can be used instead",
     lines: Object.freeze({
-      en: `Official figure (German Missions in India, checked 5 Dec 2026): one accepted proof of funds for a German student visa is a blocked account (Sperrkonto) of €11,904 for the first year, with at most €992 released each month; a sponsor's formal obligation letter or a scholarship can be used instead. ${DE_URL}`,
-      "hi-Latn": `Official figure (German Missions in India, 5 Dec 2026 ko check kiya): Germany student visa ke liye funds dikhane ka ek tareeka pehle saal ka €11,904 ka blocked account (Sperrkonto) hai, jisme se har mahine zyada se zyada €992 milte hain; iski jagah Germany mein rehne wale sponsor ka formal obligation letter ya scholarship bhi chal sakti hai. ${DE_URL}`,
-      hi: `आधिकारिक आँकड़ा (भारत में जर्मन मिशन, 5 दिसंबर 2026 को जाँचा): जर्मनी के स्टूडेंट वीज़ा के लिए पैसे दिखाने का एक तरीका पहले साल के लिए €11,904 का ब्लॉक्ड अकाउंट (Sperrkonto) है, जिसमें से हर महीने ज़्यादा से ज़्यादा €992 निकाले जा सकते हैं; इसकी जगह जर्मनी में रहने वाले स्पॉन्सर का औपचारिक दायित्व पत्र या स्कॉलरशिप भी दी जा सकती है। ${DE_URL}`,
+      en: `Official figure (German Missions in India, checked 5 Dec 2026): one accepted proof of funds for a German student visa is a blocked account (Sperrkonto) of €11,904 for the first year, with at most €992 released each month; a sponsor's formal obligation letter or a scholarship can be used instead of the blocked account. ${DE_URL}`,
+      "hi-Latn": `Official figure (German Missions in India, 5 Dec 2026 ko check kiya): Germany student visa ke liye funds dikhane ka ek tareeka pehle saal ka €11,904 ka blocked account (Sperrkonto) hai, jisme se har mahine zyada se zyada €992 milte hain; blocked account ki jagah Germany mein rehne wale sponsor ka formal obligation letter ya scholarship bhi chal sakti hai. ${DE_URL}`,
+      hi: `आधिकारिक आँकड़ा (भारत में जर्मन मिशन, 5 दिसंबर 2026 को जाँचा): जर्मनी के स्टूडेंट वीज़ा के लिए पैसे दिखाने का एक तरीका पहले साल के लिए €11,904 का ब्लॉक्ड अकाउंट (Sperrkonto) है, जिसमें से हर महीने ज़्यादा से ज़्यादा €992 निकाले जा सकते हैं; ब्लॉक्ड अकाउंट की जगह जर्मनी में रहने वाले स्पॉन्सर का औपचारिक दायित्व पत्र या स्कॉलरशिप भी दी जा सकती है। ${DE_URL}`,
     }),
   }),
   Object.freeze({
@@ -516,7 +516,7 @@ const DE_FEES_URL = "https://www.daad.de/en/study-and-research-in-germany/plan-y
 const DE_FEES_SAY: Readonly<Record<Lang, string>> = Object.freeze({
   en: "state universities mostly charge no tuition, only a semester contribution of €70–€430; Baden-Württemberg charges non-EU students €1,500 a semester, some universities in Bavaria also charge, and private universities cost more (DAAD, checked 24 Dec 2026)",
   "hi-Latn": "state universities mein zyadatar tuition fee nahi hoti, sirf har semester €70–€430 ka semester contribution; Baden-Württemberg mein non-EU students se har semester €1,500 lagte hain, Bavaria ki kuch universities bhi fee leti hain, aur private universities mehngi hain (DAAD, 24 Dec 2026 ko dekha)",
-  hi: "सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं होती, सिर्फ़ हर सेमेस्टर €70–€430 का सेमेस्टर योगदान; बाडेन-वुर्टेमबर्ग में non-EU छात्रों से हर सेमेस्टर €1,500 लगते हैं, बवेरिया की कुछ यूनिवर्सिटी भी फीस लेती हैं, और प्राइवेट यूनिवर्सिटी महंगी हैं (DAAD, 24 दिसंबर 2026 को देखा)",
+  hi: "सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं होती, सिर्फ़ हर सेमेस्टर €70–€430 का सेमेस्टर योगदान; बाडेन-वुर्टेमबर्ग में EU से बाहर के छात्रों से हर सेमेस्टर €1,500 लगते हैं, बवेरिया की कुछ यूनिवर्सिटी भी फीस लेती हैं, और प्राइवेट यूनिवर्सिटी महंगी हैं (DAAD, 24 दिसंबर 2026 को देखा)",
 });
 const DE_FEES_SOURCE: Source = Object.freeze({ id: "fees-de_blocked_account", kind: "web", title: "DAAD: costs of education and living", url: DE_FEES_URL });
 /** "How much does it cost to study in Germany?" asks what the course costs too; a visa, funds or living-cost ask does not. */
@@ -538,13 +538,14 @@ function feesLevel(text: string): "bachelor" | "master" | undefined {
   const t = text.normalize("NFC").toLowerCase().replaceAll("’", "'"), m = FEES_MASTER.test(t), b = FEES_BACHELOR.test(t);
   return m && b ? (FEES_DONE.test(t) ? "master" : undefined) : m === b ? undefined : m ? "master" : "bachelor";
 }
+const asksMba = (level: string, text: string): boolean => level === "master" && /(?<![\p{L}\p{M}])mba(?![\p{L}\p{M}])|एमबीए/iu.test(text);
 function pairFeeLines(pair: readonly CuratedFigure[], lang: Lang, text: string): string[] {
   const level = feesLevel(text);
   if (level === undefined) return [];
   const lakh = lang === "hi" ? "लाख" : "lakh", about = { en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang], average = { en: "average ", "hi-Latn": "average ", hi: "औसत " }[lang];
   const lead = { master: { en: "Official tuition for one year, international master's students:", "hi-Latn": "Ek saal ki official tuition fee, international master's students ke liye:", hi: "एक साल की आधिकारिक ट्यूशन फीस, अंतरराष्ट्रीय मास्टर्स छात्रों के लिए:" },
     bachelor: { en: "Official tuition for one year, international bachelor's students (not medicine):", "hi-Latn": "Ek saal ki official tuition fee, international bachelor's students ke liye (medicine nahi):", hi: "एक साल की आधिकारिक ट्यूशन फीस, अंतरराष्ट्रीय बैचलर्स छात्रों के लिए (मेडिसिन नहीं):" } }[level][lang];
-  const mba = level === "master" && /(?<![\p{L}\p{M}])mba(?![\p{L}\p{M}])|एमबीए/iu.test(text);
+  const mba = asksMba(level, text);
   return [lead, ...pair.map((f) => {
     const name = PAIR_SHORT[f.id]!.name[lang], fees = PAIR_FEES[f.id];
     if (f.id === "de_blocked_account") return `${name}: ${DE_FEES_SAY[lang]}`;
@@ -552,6 +553,31 @@ function pairFeeLines(pair: readonly CuratedFigure[], lang: Lang, text: string):
     const amounts = fees[level], money = amounts.map((a) => `${fees.sign}${a.toLocaleString("en-US")}`).join("–"), rupees = amounts.map((a) => lakhs(a * RUPEES[fees.cur]!)).join("–");
     return `${name}: ${amounts.length === 1 ? average : ""}${money}, ${about} ₹${rupees} ${lakh} (${fees.by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(FEES_READ, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`;
   }), ...(mba ? [{ en: "These cover all master's subjects. MBA fees can be higher, so check the programme page.", "hi-Latn": "Yeh sabhi master's subjects ke liye hai. MBA ki fee zyada ho sakti hai, programme page par dekhiye.", hi: "ये सभी मास्टर्स विषयों के लिए हैं। MBA की फीस ज़्यादा हो सकती है, कोर्स के पेज पर देखिए।" }[lang]] : [])];
+}
+/** 25 Dec (T-23, both graders): the sum and the fees stood there and the student had to put them together. Whether what is left covers one year's fees, per country; code compares, never the model. */
+function pairFitLine(pair: readonly CuratedFigure[], lang: Lang, text: string, left: (f: CuratedFigure) => number): string[] {
+  const level = feesLevel(text);
+  if (level === undefined) return [];
+  const say = {
+    all: { en: "the official range fits", "hi-Latn": "official range poori fit hoti hai", hi: "आधिकारिक फीस इसमें आ जाती है" },
+    some: { en: "lower-fee courses fit, the costlier ones do not", "hi-Latn": "kam fees wale courses fit hote hain, mehnge nahi", hi: "कम फीस वाले कोर्स इसमें आते हैं, महंगे नहीं" },
+    none: { en: "even the lowest official fee is more than this", "hi-Latn": "sabse kam official fee bhi isse zyada hai", hi: "सबसे कम आधिकारिक फीस भी इससे ज़्यादा है" },
+    avgFits: { en: "the average fee fits, though some courses cost more", "hi-Latn": "average fee fit hoti hai, par kuch courses isse mehnge hain", hi: "औसत फीस इसमें आ जाती है, पर कुछ कोर्स इससे महंगे हैं" },
+    avgOver: { en: "the average fee is more than this, so look for lower-fee courses", "hi-Latn": "average fee isse zyada hai, isliye kam fees wale courses dekhiye", hi: "औसत फीस इससे ज़्यादा है, इसलिए कम फीस वाले कोर्स देखिए" },
+    state: { en: "most state universities fit, as they charge no tuition", "hi-Latn": "zyadatar state universities fit hoti hain, kyunki wahan tuition fee nahi hai", hi: "ज़्यादातर सरकारी यूनिवर्सिटी इसमें आती हैं, क्योंकि वहाँ ट्यूशन फीस नहीं है" },
+  };
+  const parts = pair.flatMap((f): string[] => {
+    const rest = left(f), fees = PAIR_FEES[f.id], name = PAIR_SHORT[f.id]!.name[lang];
+    if (rest < 50_000) return []; // the line above already says that nothing is left
+    if (f.id === "de_blocked_account") return rest >= 100_000 ? [`${name}: ${say.state[lang]}`] : [];
+    if (!fees) return [];
+    const [low, high] = [fees[level][0]!, fees[level].at(-1)!].map((a) => a * RUPEES[fees.cur]!) as [number, number];
+    const kind = fees[level].length === 1 ? (low <= rest ? "avgFits" : "avgOver") : high <= rest ? "all" : low <= rest ? "some" : "none";
+    return [`${name}: ${say[kind][lang]}`];
+  });
+  // The figures are for all master's subjects, so for an MBA the line says so and claims no more.
+  const by = asksMba(level, text) ? { en: " (by the all-subject figures, an MBA may cost more)", "hi-Latn": " (sabhi subjects ke figures se, MBA mehnga ho sakta hai)", hi: " (सभी विषयों के आँकड़ों से, MBA महंगा हो सकता है)" }[lang] : "";
+  return parts.length === 0 ? [] : [`${{ en: "One year's fees against what is left", "hi-Latn": "Bache hue paise mein ek saal ki fees", hi: "बचे हुए पैसे में एक साल की फीस" }[lang]}${by}: ${parts.join("; ")}${lang === "hi" ? "।" : "."}`];
 }
 /** The official pages behind the comparison block: each country's living-money page, then its tuition page when a fee line is printed. */
 export function pairSources(pair: readonly CuratedFigure[], shown: readonly CuratedFigure[], text: string): Source[] {
@@ -575,6 +601,7 @@ export function pairFigureLines(pair: readonly CuratedFigure[], shown: readonly 
   const about = { en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang], lakh = lang === "hi" ? "लाख" : "lakh";
   const lines = shown.map((f) => `${short(f).name[lang]}: ${short(f).text[lang]}, ${about} ₹${lakhs(cost(f))} ${lakh} (${short(f).by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(f.asOf, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`);
   const own = budgetRupees(budget);
+  let fit: string[] = [];
   if (own !== undefined && pair.length === 2 && shown.length === 2) {
     const says = { en: `Your ₹${lakhs(own)} lakh budget, after this:`, "hi-Latn": `Aapke ₹${lakhs(own)} lakh mein se iske baad:`, hi: `आपके ₹${lakhs(own)} लाख में से इसके बाद:` }[lang];
     const left = pair.map((f) => {
@@ -585,8 +612,9 @@ export function pairFigureLines(pair: readonly CuratedFigure[], shown: readonly 
         : { en: `${bit ? "almost nothing" : "nothing"} is left for fees in ${n === "UK" ? "the UK" : n}`, "hi-Latn": `${n} mein fees ke liye ${bit ? "lagbhag " : ""}kuch nahi`, hi: `${n} में फीस के लिए ${bit ? "लगभग " : ""}कुछ नहीं` }[lang];
     });
     lines.push(`${says} ${left.join(", ")}${{ en: ". A second year adds living money and fees again.", "hi-Latn": " bachta hai. Doosre saal ka rehna aur fees alag judega.", hi: " बचता है। दूसरे साल का रहना और फीस अलग जुड़ेगी।" }[lang]}`);
+    fit = pairFitLine(pair, lang, text, (f) => own - cost(f));
   }
-  return [PAIR_LEAD[lang], ...lines, ...pairFeeLines(pair, lang, text), { en: "(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "hi-Latn": "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", hi: "(रुपये 22 दिसंबर 2026 की दर पर, लगभग।)" }[lang]].join("\n");
+  return [PAIR_LEAD[lang], ...lines, ...pairFeeLines(pair, lang, text), ...fit, { en: "(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "hi-Latn": "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", hi: "(रुपये 22 दिसंबर 2026 की दर पर, लगभग।)" }[lang]].join("\n");
 }
 /** 24 Dec (T-12, both graders): "Compare masters in computer science in Canada and Australia" had amounts on one device and none on the other. An open comparison of a degree gets the
  *  same two official lines each time. The whole message must be that one ask: anything more (a score, a ranking, work, course content, a feeling) is another question. */

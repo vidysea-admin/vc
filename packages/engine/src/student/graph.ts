@@ -76,7 +76,7 @@ import {
   CRISIS_MESSAGES,
   DEFAULT_REPLY_LANGS,
   GENERAL_GUIDANCE_PROMPT,
-  CHAT_MAX_SENTENCES, MONTH_PLAN, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, CHOICE_AMOUNTS, noResultsLine, noResultsSaid, chipsInScope, COMPARE_HINTS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
+  CHAT_MAX_SENTENCES, MONTH_PLAN, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, CHOICE_AMOUNTS, noResultsLine, noResultsSaid, noResultsAgain, carriedPairHint, chipsInScope, COMPARE_HINTS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
   chatLength, chatLengthFor, toldCareersText,
   GENERAL_GUIDANCE_TIMEOUT_MS,
   GROUNDED_GUIDANCE_PROMPT,
@@ -3562,7 +3562,7 @@ export function choiceHint(question: string): string {
   // "Do I need IELTS for Canada or Ireland?" asks for no winner: what was asked is told for each of the two.
   const told = !WANTS_PICK_RE.test(own) && (ASKS_TO_BE_TOLD_RE.test(own) || (!pair && NAMES_FACT_RE.test(own)) || (pair ? STUDY_FACT_RE.test(own) || (pointsThere(own) && /\?/u.test(own)) : STUDY_FACT_RE.test(own) && TALK_ASKS_RE.test(own)));
   if (pair) {
-    const both = ` The student is still choosing between ${pair[0]} and ${pair[1]}: the answer covers both countries and fits what the brackets say.`;
+    const both = carriedPairHint(pair);
     if (asksWhatNext(own)) return `${both} Name one practical next step that moves this choice on, keep to the leaning in the brackets, and do not ask for their class or interests again.${CHOICE_AMOUNTS}${COMPARE_HINTS.next}`;
     return told ? `${both} Say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}` : `${both}${lean}${CHOICE_AMOUNTS}${gentle}`;
   }
@@ -8920,7 +8920,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const evidence = await assessmentEvidence(input.text, studentId, input.memory, tool, port, deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS, PATHLYNKS_MESSAGE_MAX - tail.length, input.auth.tenantId==="pathlynks-preprod", explain === "learning_style");
         const told = evidence.none && explain !== "learning_style" ? toldLine(input.memory, lang, priorFlag || sourceTurnUnsafe(input.text)) : "";
         const end = told + tail + (told && "\n\n" + TOLD_CAREERS[lang].ask);
-        const message = (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - end.length) + end;
+        const message = noResultsAgain(input.memory?.messages, lang, (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - end.length) + end, end.slice(told.length));
         const check = input.auth.tenantId === "pathlynks-preprod" && evidence.assessmentCheck;
         const liveAssessment = input.auth.tenantId==="pathlynks-preprod" && evidence.verified;
         if (liveAssessment && deps.blockPortalJourney) return done("I couldn't verify this student session. Please sign in again.");

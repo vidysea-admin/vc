@@ -2571,11 +2571,12 @@ function pickFits(text: string, rows: readonly ShortlistPick[]): PickFit[] {
 }
 /**
  * The programmes of the site's reply that fit what the student named, at most three: every word they wrote stands in the row (or is its short name, "TU Munich", "UCL"),
- * the degree, the level and the country agree. A row they named in full wins over the others. Nothing fits = empty; the caller says so and never shows a near miss as theirs.
+ * the degree, the level and the country agree. A row they named in full wins over the others, then a programme whose whole name
+ * was said (25 Dec, S-26: "computer science at TUM" is Computer Science, not Computer Science in Automotive Software). Nothing fits = empty; the caller says so and never shows a near miss as theirs.
  */
 export function matchShortlist(text: string, rows: readonly ShortlistPick[]): ShortlistPick[] {
-  const fits = pickFits(text, rows), full = fits.filter((f) => f.full);
-  return (full.length > 0 ? full : fits).slice(0, 3).map((f) => f.row);
+  const fits = pickFits(text, rows), full = fits.filter((f) => f.full), whole = fits.filter((f) => f.whole);
+  return (full.length > 0 ? full : whole.length > 0 ? whole : fits).slice(0, 3).map((f) => f.row);
 }
 // ---- 23 Dec (review): "add both", "MSc Informatics and MSc Data Science at TUM", "University of Toronto and INSEAD": each one is looked for on its own. ----
 const PICK_CUT = /\s*[,;\n|]+\s*(?:(?:and|or|aur|ya|और|या)\s+)?|\s+(?:and|or|plus|aur|ya|और|या|तथा|एवं|&|\+)\s+/giu;

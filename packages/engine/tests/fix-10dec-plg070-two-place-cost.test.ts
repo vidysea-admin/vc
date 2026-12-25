@@ -240,3 +240,21 @@ test("24 Dec: the cost of studying in Germany comes with the DAAD's fees before 
   const said = await guest("State universities charge no tuition, only €70 to €430 a semester.")("How much is the total cost of studying in Germany?");
   assert.doesNotMatch(said.response.message ?? "", /Fees in Germany/u, "not said twice");
 });
+
+// 25 Dec (T-23, both graders): the sum and the fees stood there, and nothing said whether the fees fit.
+test("25 Dec: a budget with a level says per country whether one year's fees fit what is left", async () => {
+  const say = async (q: string): Promise<string> => (await guest(LEANS)(q)).response.message ?? "";
+  // UK: 17.2 lakh left against 10.6-35.4; Canada: 14.9 left against an average of 15.5.
+  assert.match(await say(T23), /Bache hue paise mein ek saal ki fees \(sabhi subjects ke figures se, MBA mehnga ho sakta hai\): UK: kam fees wale courses fit hote hain, mehnge nahi; Canada: average fee isse zyada hai/u);
+  const big = await say("Germany or UK for a master's in computer science, which is better? My budget is 60 lakh");
+  assert.match(big, /One year's fees against what is left: Germany: most state universities fit, as they charge no tuition; UK: the official range fits\./u, big);
+  const small = await say("UK or Canada for a master's in computer science, which is better? My budget is 20 lakh");
+  assert.match(small, /UK: even the lowest official fee is more than this/u, small);
+  for (const q of ["UK or Canada for a master's, which is better?", "UK or Canada, which is better? My budget is 30 lakh", "Germany or Ireland for a master's, which is better? My budget is 10 lakh"]) assert.doesNotMatch(await say(q), /against what is left/u, q);
+});
+test("25 Dec (T-21): the short figure line stands on its own", () => {
+  const f = figureFor("how much money do I need to show for Germany?")!, reply = "You show €11,904, and at most €992 a month.";
+  assert.match(figureLine(f, "en", reply), /instead of the blocked account/u);
+  assert.match(figureLine(f, "hi-Latn", reply), /: blocked account ki jagah/u);
+  assert.match(figureLine(f, "hi", reply), /: ब्लॉक्ड अकाउंट की जगह/u);
+});

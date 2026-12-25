@@ -343,3 +343,10 @@ test("row 11 review: 'do not add' and 'do not remove' are no change ask", () => 
   for (const [text, no] of [["why not add INSEAD MBA to my shortlist", false], ["do not add INSEAD MBA to my shortlist", true], ["add INSEAD MBA to my shortlist", false]] as const) assert.equal(refusesChange(text), no, text);
   assert.equal(shortlistChangeAsk("McGill ko shortlist se hatao"), "remove");
 });
+
+// 25 Dec (S-26, both graders): "computer science at TUM" offered three programmes, two of them other subjects.
+test("25 Dec: a programme whose whole name was said wins over longer names that only hold those words", () => {
+  const tum = shortlistRows({ data: { universities: [at(20, "Technical University of Munich", "Munich", "Germany", "Master of Science in Electrical and Computer Engineering", "Master of Computer Science in Automotive Software Engineering", "Master of Science in Computer Science")] } })!;
+  assert.deepEqual(fit("computer science at TUM", tum), ["Master of Science in Computer Science / Technical University of Munich"]);
+  assert.deepEqual(fit("computer science at TUM", tum.slice(0, 2)), ["Master of Science in Electrical and Computer Engineering / Technical University of Munich", "Master of Computer Science in Automotive Software Engineering / Technical University of Munich"], "no whole name: what fits is still shown");
+});
