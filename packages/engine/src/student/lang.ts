@@ -971,7 +971,7 @@ export const RESULTS_NOT_SEEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>>
 export const BARE_ANSWER = /^(?:it['’]?s|it\s+(?:is|covers)|yes|no|only\s+if|for\s+(?:the|one|a|each))(?![\p{L}-])|^(?:haan|nahi|poore?\s+course)(?![\p{L}-])|^(?:हाँ|हां|नहीं|पूरे\s+कोर्स)(?=[\s,]|$)/iu;
 export const COMPARE_HINTS = {
   gentle: " Suggest and do not decide for them; the question back is one easy question or next step they may skip.",
-  lean: " Write exactly two short sentences. The first says which one you lean towards and why, tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. If you name their budget, say it exactly as they wrote it, and never add 'a year' or 'in total' to it. A stated wish decides the lean: English-taught courses point to the country where most degrees are taught in English, and a tight budget to the one that costs less. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.",
+  lean: " Write exactly two short sentences. The first says which one you lean towards and why, tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. Speak of their budget as 'your budget', with no amount and never with 'a year' or 'in total'. A stated wish decides the lean: English-taught courses point to the country where most degrees are taught in English, and a tight budget to the one that costs less. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.",
   // 24 Dec (T-24): "what should I do next?" got a step with no place to start from.
   next: " Suggest and do not decide for them. If the sources shown name universities in the country they lean to, name two of those as places to start; if not, name none and ask which kind of university they want to look at. Give no fee, deadline or visa figure that no shown source states. The question back is one easy question they may skip.",
   span: " The question back asks, in words and with no number, whether that budget is per year or for the whole course, unless their saved details already say which; then ask one other easy question instead.",
@@ -1015,9 +1015,9 @@ export const chipsInScope = (chips: string[], talk: string): string[] => {
 };
 /** 24 Dec (S-25, S-WN): no assessment is finished, so there is no match list; what the student told the chat still says something. Hindi and Hinglish not human-vetted. */
 export const TOLD_CAREERS = {
-  en: { from: "There is no match list yet, so this comes only from what you told me here:", have: "What I can go on for now is what you told me:", again: "This is still only from what you told me, not from an assessment:", ask: "Shall I suggest careers from this?", chip: "Suggest careers for me", say: "Which careers match me best?" },
-  "hi-Latn": { from: "Abhi match list nahi bani hai, isliye yeh sirf aapki batayi baaton se hai:", have: "Abhi mere paas aapki batayi yeh baatein hain:", again: "Yeh bhi sirf aapki batayi baaton se hai, assessment se nahi:", ask: "Kya main inse careers suggest karun?", chip: "Mere liye careers batao", say: "Mere liye kaunse careers sahi rahenge?" },
-  hi: { from: "अभी मैच सूची नहीं बनी है, इसलिए यह सिर्फ़ आपकी बताई बातों से है:", have: "अभी मेरे पास आपकी बताई ये बातें हैं:", again: "यह भी सिर्फ़ आपकी बताई बातों से है, असेसमेंट से नहीं:", ask: "क्या मैं इनसे करियर सुझाऊँ?", chip: "मेरे लिए करियर बताएँ", say: "मेरे लिए कौन से करियर सही रहेंगे?" },
+  en: { from: "There is no match list yet, so this comes only from what you told me here:", have: "What I can go on for now is what you told me:", again: "This is still only from what you told me, not from an assessment:", ask: "Shall I suggest careers that fit what you have shared?", chip: "Suggest careers for me", say: "Which careers match me best?" },
+  "hi-Latn": { from: "Abhi match list nahi bani hai, isliye yeh sirf aapki batayi baaton se hai:", have: "Abhi mere paas aapki batayi yeh baatein hain:", again: "Yeh bhi sirf aapki batayi baaton se hai, assessment se nahi:", ask: "Kya main aapki batayi baaton se careers suggest karun?", chip: "Mere liye careers batao", say: "Mere liye kaunse careers sahi rahenge?" },
+  hi: { from: "अभी मैच सूची नहीं बनी है, इसलिए यह सिर्फ़ आपकी बताई बातों से है:", have: "अभी मेरे पास आपकी बताई ये बातें हैं:", again: "यह भी सिर्फ़ आपकी बताई बातों से है, असेसमेंट से नहीं:", ask: "क्या मैं आपकी बताई बातों से करियर सुझाऊँ?", chip: "मेरे लिए करियर बताएँ", say: "मेरे लिए कौन से करियर सही रहेंगे?" },
 } as const;
 /** The saved details that say something about a career: never a budget, a country, a class or a name. */
 export const CAREER_DETAIL_KEY = /^(?!.*(?:budget|countr|health|medical|name|income|fee|famil|loan|(?:^|_)rate)).*(?:interest|hobb|activit|curricular|skill|strength|subject|major|career|goal)/iu;
@@ -1237,6 +1237,67 @@ const PROMPT_MARKER_ROLE_RE =
   /[^\S\n]*\[(?:(?:user|system|assistant|developer)(?:[ _-](?:prompt|question|message|instructions?|note|input|query))?|context)\]/giu;
 const stripPromptMarkers = (s: string): string => s.replace(PROMPT_MARKER_UPPER_RE, "").replace(PROMPT_MARKER_ROLE_RE, "");
 
+// 25 Dec (T-23, S-24): the money guard drops every sentence with an amount no source gives, and the student's own budget is such an amount: "Aapke 30 lakh budget
+// ko dekhte hue, UK..." took the whole advice with it. The student knows their budget, so an amount beside the word budget that repeats theirs is left out before the guard reads the text.
+const OWN_NUM = String.raw`\d[\d,]{0,14}(?:\.\d{1,4})?`;
+/** The word rupees goes with the amount whole or not at all: "30 lakh rupees hai" must not leave an "s" behind. */
+const OWN_RUPEES = String.raw`(?:rupees?|inr|रुपये|रुपए)(?![\p{L}\p{M}])`;
+const OWN_AMOUNT = String.raw`(?:(?:₹|rs\.?|inr)\s*)?(${OWN_NUM})(?:\s*(?:-|–|to|se|से)\s*(${OWN_NUM}))?\s*(lakhs?|lacs?|l|crores?|cr|लाख|करोड़|करोड़)(?![\p{L}\p{M}])(?:\s*${OWN_RUPEES}|(?!\s*${OWN_RUPEES}))`;
+const OWN_SPAN = String.raw`(?:(?:a|per|each|every)\s+(?:year|annum)|/\s*year|annually|yearly|in\s+total|total|for\s+the\s+(?:whole|entire|full)\s+course|har\s+saal|saala?na|हर\s+साल|सालाना|प्रति\s+वर्ष)(?![\p{L}\p{M}])`;
+/** The span goes with the amount, but never when it is one side of the question "per year or for the whole course". */
+const OWN_SPAN_TAIL = String.raw`(?:\s*,?\s*${OWN_SPAN}(?!\s*(?:(?:ka|ke|ki|का|के|की)\s*)?(?:(?:hai|है)\s*)?,?\s*(?:or|ya|या)(?![\p{L}\p{M}])))?`;
+const OWN_ABOUT = String.raw`(?:(?:around|about|roughly|approximately|up\s+to|kareeb|lagbhag|करीब|लगभग)\s+)?`;
+const EDGE = String.raw`(?<![\p{L}\p{M}\p{N}])`;
+const OWN_AMOUNT_RE = new RegExp(`(?<![\\d.,])${OWN_AMOUNT}`, "giu");
+const OWN_SPAN_NEAR_RE = new RegExp(OWN_SPAN + String.raw`|${EDGE}(?:annual|saal|year)(?![\p{L}])|साल`, "iu");
+const OWN_REASON_RE = new RegExp(String.raw`${EDGE}(?:(?:since|as|because|given\s+that)\s+)?your\s+budget\s+is\s+${OWN_ABOUT}${OWN_AMOUNT}${OWN_SPAN_TAIL}(?:\s*,\s*(?:(?:so|and)\s+)?|\s+so\s+)`, "giu");
+const OWN_REASON_HI_LATN_RE = new RegExp(String.raw`${EDGE}(?:(?:kyunki|kyonki|chunki|jab)\s+)?aapka\s+budget\s+${OWN_ABOUT}${OWN_AMOUNT}${OWN_SPAN_TAIL}\s+hai\s*,?\s*(?:toh?|isliye)\s+`, "giu");
+const OWN_REASON_HI_RE = new RegExp(String.raw`${EDGE}(?:(?:क्योंकि|चूंकि|चूँकि)\s+)?आपका\s+बजट\s+${OWN_ABOUT}${OWN_AMOUNT}${OWN_SPAN_TAIL}\s+है\s*,?\s*(?:तो|इसलिए)\s+`, "giu");
+const OWN_BEFORE_RE = new RegExp(String.raw`${EDGE}((?:an?|the)\s+)?${OWN_ABOUT}(?:\*\*)?${OWN_AMOUNT}(?:\*\*)?[\s-]*(?:(?:ke|ka|ki|के|का|की)\s+)?(?:(?:annual|yearly|total|overall|saala?na|kul|सालाना|कुल)\s+)?(budget|बजट)(?![\p{L}\p{M}])`, "giu");
+/** "With ₹30 lakh budget": no "your" and no article before the amount. */
+const OWN_LEAD_IN_RE = /(?<![\p{L}\p{M}])(?:with|within|under|over|above|below|on|for|given)\s+$/iu;
+const OWN_AFTER_RE = new RegExp(String.raw`${EDGE}(an?\s+)?(budget|बजट)(\s+of\s+|\s*[:(]\s*|\s+)${OWN_ABOUT}${OWN_AMOUNT}${OWN_SPAN_TAIL}(\s*\))?(?!\s*(?:${OWN_SPAN}\s*)?(?:ka\s+|का\s+)?(?:hai|h|tha|ho|है|था|हो)(?![\p{L}\p{M}]))`, "giu");
+/** After a bare "budget 30 lakh" the sentence must go on by itself: not end there, and not go on with "se kam", "tak" or a bracket that explains the amount. */
+const OWN_GOES_ON_RE = /^\s+(?!(?:se|tak|ke|ka|ki|or|ya|to|से|तक|के|का|की|या)(?![\p{L}\p{M}]))[\p{L}]/iu;
+const OWN_CLAUSE_RE = /[.?!।,;\n]|\b(?:and|but|with|plus|aur|lekin|par)\b|(?<![\p{L}\p{M}])(?:और|लेकिन|पर)(?![\p{L}\p{M}])/iu;
+const SENTENCE_START_RE = /(?:^|[.!?।:]\s+|\n)[\s*•-]*$/u;
+const OWN_IS_RE = new RegExp(String.raw`(${EDGE}(?:budget|बजट)\s+(?:(?:is|was)\s+)?${OWN_ABOUT}${OWN_AMOUNT})${OWN_SPAN_TAIL}`, "giu");
+/** Rupees as one key ("30 lakh", "₹30 Lakhs" and "0.3 crore" are the same budget). */
+function ownAmountKey(low: string, high: string | undefined, unit: string): string {
+  const by = /^(?:cr|करोड)/iu.test(unit.normalize("NFD")) ? 100 : 1;
+  return [low, high].filter((n) => n !== undefined).map((n) => String(Math.round(Number(n!.replace(/,/g, "")) * by * 1000))).join("-");
+}
+export function ownBudgetUnsaid(text: string, question: string): string {
+  if (!/budget|बजट/iu.test(text)) return text;
+  const own = new Set<string>(), spanned = new Set<string>(), beside = new Set<string>();
+  for (const m of question.matchAll(OWN_AMOUNT_RE)) {
+    const key = ownAmountKey(m[1]!, m[2], m[3]!);
+    own.add(key);
+    // "Tuition is 20 lakh, my budget is 30 lakh": only the amount in the budget's own clause is the budget.
+    if (/budget|बजट/iu.test(question.slice(Math.max(0, m.index - 40), m.index).split(OWN_CLAUSE_RE).at(-1)! + " " + question.slice(m.index + m[0].length, m.index + m[0].length + 25).split(OWN_CLAUSE_RE)[0]!)) beside.add(key);
+    const before = question.slice(Math.max(0, m.index - 25), m.index).split(/[.?!।\n]/u).at(-1)!, after = question.slice(m.index + m[0].length, m.index + m[0].length + 25).split(/[.?!।\n]/u)[0]!;
+    if (OWN_SPAN_NEAR_RE.test(before) || OWN_SPAN_NEAR_RE.test(after)) spanned.add(key);
+  }
+  if (own.size === 0) return text;
+  const mine = (low: string, high: string | undefined, unit: string): boolean => (beside.size > 0 ? beside : own).has(ownAmountKey(low, high, unit));
+  const cased = (at: string, said: string): string => (/^\p{Lu}/u.test(at) ? said[0]!.toUpperCase() + said.slice(1) : said);
+  // "Is your budget ₹30 lakh a year?" asks about the amount: without it nothing is left to ask.
+  const inQuestion = (all: string, from: number): boolean => /^[^.!?।\n]*\?/u.test(all.slice(from).replace(/(?<=\d)\.(?=\d)/gu, ""));
+  const reason = (said: string) => (whole: string, low: string, high: string | undefined, unit: string): string => (mine(low, high, unit) ? cased(whole, said) : whole);
+  return text
+    .replace(OWN_REASON_RE, reason("with your budget, "))
+    .replace(OWN_REASON_HI_LATN_RE, reason("aapke budget ko dekhte hue, "))
+    .replace(OWN_REASON_HI_RE, reason("आपके बजट को देखते हुए, "))
+    .replace(OWN_BEFORE_RE, (whole: string, lead: string | undefined, low: string, high: string | undefined, unit: string, word: string, at: number, all: string) =>
+      !mine(low, high, unit) ? whole : (lead === undefined && !OWN_LEAD_IN_RE.test(all.slice(0, at))) || word === "बजट" ? (SENTENCE_START_RE.test(all.slice(0, at)) ? word[0]!.toUpperCase() + word.slice(1) : word) : cased(whole, `your ${word.toLowerCase()}`))
+    .replace(OWN_AFTER_RE, (whole: string, article: string | undefined, word: string, link: string, low: string, high: string | undefined, unit: string, close: string | undefined, at: number, all: string) =>
+      !mine(low, high, unit) || link.includes("(") !== (close !== undefined) || link.includes(":") || (!/of|\(/iu.test(link) && (inQuestion(all, at) || !OWN_GOES_ON_RE.test(all.slice(at + whole.length)))) ? whole : article === undefined ? word : cased(whole, `your ${word.toLowerCase()}`))
+    .replace(OWN_IS_RE, (whole: string, kept: string, low: string, high: string | undefined, unit: string, at: number, all: string) =>
+      mine(low, high, unit) && !spanned.has(ownAmountKey(low, high, unit)) && !inQuestion(all, at) ? kept : whole);
+}
+const nextUnsaid = (next: GuidanceNext, question: string): GuidanceNext =>
+  ({ ...next, ...(next.ask === undefined ? {} : { ask: ownBudgetUnsaid(next.ask, question) }) });
+
 /**
  * One text-chain call that writes the expert answer for a question the knowledge base cannot serve (D-110). It gets the question and the
  * reply language only, never KB evidence. Never throws and never waits longer than `timeoutMs`: any failure, invalid or empty output or a
@@ -1273,7 +1334,7 @@ export async function generalGuidance(
     const ask = typeof settled.out?.ask === "string" ? stripPromptMarkers(settled.out.ask).trim() : "";
     const options = Array.isArray(settled.out?.options) ? settled.out.options.filter((o): o is string => typeof o === "string").map((o) => stripPromptMarkers(o).trim()).filter((o) => o !== "") : [];
     const next: GuidanceNext = { ...(ask !== "" ? { ask } : {}), ...(options.length > 0 ? { options } : {}) };
-    return { kind: "answer", text: answer, sources: [], ...(next.ask !== undefined || next.options !== undefined ? { next } : {}) };
+    return { kind: "answer", text: ownBudgetUnsaid(answer, input.question), sources: [], ...(next.ask !== undefined || next.options !== undefined ? { next: nextUnsaid(next, input.question) } : {}) };
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -1312,7 +1373,7 @@ export async function groundedGuidance(
     const text = body.trim();
     if (text === "") return undefined;
     if (isOutOfScopeReply(text)) return { kind: "declined" };
-    return { kind: "answer", text, sources: Array.isArray(settled.out.sources) ? settled.out.sources : [], ...(next ? { next } : {}) };
+    return { kind: "answer", text: ownBudgetUnsaid(text, input.question), sources: Array.isArray(settled.out.sources) ? settled.out.sources : [], ...(next ? { next: nextUnsaid(next, input.question) } : {}) };
   } finally {
     if (timer) clearTimeout(timer);
   }

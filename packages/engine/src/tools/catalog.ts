@@ -1616,9 +1616,9 @@ export function subjectChoicePage(text: string, partner: string | undefined): Ca
 }
 // Not human-vetted (Hindi, Hinglish).
 const SUBJECT_CHOICE_TEXT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
-  en: 'Subject Selection on PathLynks is made for this. Choose "Start with Subject Selection", pick the subjects you enjoy, and see which careers they lead to. Then tell me the two or three you like most, and we can weigh them together.',
-  "hi-Latn": 'Iske liye PathLynks par Subject Selection hai. "Start with Subject Selection" chuniye, apni pasand ke subjects select kijiye aur dekhiye ve kin careers tak le jaate hain. Phir apne do-teen pasandeeda subjects mujhe bataiye, hum saath mein sochenge.',
-  hi: 'इसके लिए PathLynks पर Subject Selection है। "Start with Subject Selection" चुनिए, अपनी पसंद के विषय चुनिए और देखिए वे किन करियर तक ले जाते हैं। फिर अपने दो-तीन पसंदीदा विषय मुझे बताइए, हम साथ में सोचेंगे।',
+  en: 'Subject Selection on PathLynks is made for this. Press "Got it" if a welcome note is showing, choose your board, pick the subjects you enjoy, and see which careers they lead to. Then tell me the two or three you like most, and we can weigh them together.',
+  "hi-Latn": 'Iske liye PathLynks par Subject Selection hai. Welcome note dikhe to "Got it" dabaiye, apna board chuniye, apni pasand ke subjects select kijiye aur dekhiye ve kin careers tak le jaate hain. Phir apne do-teen pasandeeda subjects mujhe bataiye, hum saath mein sochenge.',
+  hi: 'इसके लिए PathLynks पर Subject Selection है। स्वागत का नोट दिखे तो "Got it" दबाइए, अपना बोर्ड चुनिए, अपनी पसंद के विषय चुनिए और देखिए वे किन करियर तक ले जाते हैं। फिर अपने दो-तीन पसंदीदा विषय मुझे बताइए, हम साथ में सोचेंगे।',
 });
 export function renderSubjectChoice(t: CatalogTool, lang: "en" | "hi-Latn" | "hi"): { message: string; sources: Source[] } {
   return { message: `${SUBJECT_CHOICE_TEXT[lang]}\n${displayToolLabel(t, lang)}: ${toolUrl(t)}`, sources: [toolSource(t)] };

@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
-import { BUDGET_TWO_WAYS_BY_LANG, groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance } from "../src/student/lang.js";
+import { BUDGET_TWO_WAYS_BY_LANG, groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance, ownBudgetUnsaid } from "../src/student/lang.js";
 import { CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, plainReplyText, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, MOVES, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
 import { type NavCatalogue } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
@@ -785,5 +785,65 @@ test("decide: a question that only sounds like one about a personal detail is st
   for (const question of ["Do you already have a passport?", "Do you want to live in a big city or a small one?", "Which intake do you want?", "Do you want a mobile computing course or a general one?", "Do you want to live on campus?", "Would you like a course with a number of electives?"]) {
     const out = await vidysea(MG, dec({ move: "cross_question", searchText: MG, countries: ["Germany"], question }));
     assert.equal(out.response.message, question);
+  }
+});
+
+test("25 Dec (T-23, S-24): the student's own budget amount leaves the advice before the money guard reads it", () => {
+  const q = "UK ya Canada, MBA ke liye kaunsa better hai mere liye? budget 30 lakh hai";
+  const rows: [string, string][] = [
+    ["Aapke 30 lakh budget ko dekhte hue, UK behtar hai.", "Aapke budget ko dekhte hue, UK behtar hai."],
+    ["Aapke ₹30 lakh ke budget mein UK behtar hai.", "Aapke budget mein UK behtar hai."],
+    ["With a budget of around ₹30 lakh a year, the UK fits.", "With your budget, the UK fits."],
+    ["A ₹30 lakh budget suits the UK.", "Your budget suits the UK."],
+    ["With ₹30 lakh budget, the UK fits.", "With your budget, the UK fits."],
+    ["Your ₹30 lakhs annual budget suits the UK.", "Your budget suits the UK."],
+    ["Your budget (₹30 lakh) suits the UK.", "Your budget suits the UK."],
+    ["Aapka budget 30 lakh dono jagah ke liye tight hai.", "Aapka budget dono jagah ke liye tight hai."],
+    ["Since your budget is ₹30 lakh a year, the UK fits.", "With your budget, the UK fits."],
+    ["Aapka budget 30 lakh hai, isliye UK behtar hai.", "Aapke budget ko dekhte hue, UK behtar hai."],
+    ["आपके 30 लाख के बजट में UK बेहतर है।", "आपके बजट में UK बेहतर है।"],
+    ["Your budget is ₹30 lakh a year.", "Your budget is ₹30 lakh."],
+    ["Aapka budget 30 lakh har saal hai.", "Aapka budget 30 lakh hai."],
+    ["Over ₹30 lakh budget, choices narrow.", "Over your budget, choices narrow."],
+    ["Budget 30 lakh, tuition 20 lakh.", "Budget 30 lakh, tuition 20 lakh."],
+    ["30 lakh budget is tight.", "Budget is tight."],
+    ["**₹30 lakh** budget is enough.", "Budget is enough."],
+    ["With a ₹30L budget, the UK fits.", "With your budget, the UK fits."],
+    ["Most UK courses are over your ₹30 lakh budget.", "Most UK courses are over your budget."],
+    ["Aapka budget 30 lakh rupees dono jagah ke liye tight hai.", "Aapka budget dono jagah ke liye tight hai."],
+    // Taking the amount out would leave a stump or say something else: untouched.
+    ...["Aapka budget 30 lakh rupees hai.", "आपका बजट 30 लाख रुपये है।", "आपका बजट 30 लाख रुपये है लेकिन फीस 40 लाख है।", "Your budget: ₹30 lakh.", "Aapka budget 30 lakh.", "Budget 30 lakh se kam rakhiye.",
+      "Budget under ₹30 lakh is possible in Germany.", "Budget ₹30 lakh (about 35,000 USD) is tight."].map((s): [string, string] => [s, s]),
+    // Questions keep both sides, and an amount that is asked about stays.
+    ["Is your ₹30 lakh budget per year or for the whole course?", "Is your budget per year or for the whole course?"],
+    ["Is your budget of ₹30 lakh per year or for the whole course?", "Is your budget per year or for the whole course?"],
+    ["Kya aapka 30 lakh ka budget har saal ka hai ya poore course ka?", "Kya aapka budget har saal ka hai ya poore course ka?"],
+    ["Is your budget ₹30 lakh a year?", "Is your budget ₹30 lakh a year?"],
+    // Not the student's budget, or not beside the word: the guard still decides.
+    ["Aapke 40 lakh budget mein UK behtar hai.", "Aapke 40 lakh budget mein UK behtar hai."],
+    ["An MBA in the UK costs 30 lakh.", "An MBA in the UK costs 30 lakh."],
+    ["Your budget is tight, as fees are 30 lakh.", "Your budget is tight, as fees are 30 lakh."],
+    ["A budget of 130 lakh is high.", "A budget of 130 lakh is high."],
+  ];
+  for (const [said, shown] of rows) assert.equal(ownBudgetUnsaid(said, q), shown, said);
+  assert.equal(ownBudgetUnsaid("Your budget is ₹25 lakh a year.", "My budget is 25 lakh per year. Ireland or Germany?"), "Your budget is ₹25 lakh a year.");
+  const two = "tuition is 20 lakh, my budget is 30 lakh. Is it ok?";
+  assert.equal(ownBudgetUnsaid("The budget of ₹20 lakh is not enough.", two), "The budget of ₹20 lakh is not enough.");
+  assert.equal(ownBudgetUnsaid("Your budget of ₹30 lakh covers it.", two), "Your budget covers it.");
+  assert.equal(ownBudgetUnsaid("The budget of ₹20 lakh is not enough.", "20 lakh fees with 30 lakh budget"), "The budget of ₹20 lakh is not enough.");
+  const long = "budget ₹" + "1,".repeat(10_000), start = performance.now();
+  assert.equal(ownBudgetUnsaid(long, `budget 30 lakh ${"30 lakh ".repeat(500)}`), long);
+  assert.ok(performance.now() - start < 1000, "a long run of digits is read quickly");
+  assert.equal(ownBudgetUnsaid("Your budget of ₹30 lakh covers it.", "I have 30 lakh for an MBA"), "Your budget covers it.");
+  assert.equal(ownBudgetUnsaid("Aapke 30 lakh budget mein", "UK ya Canada?"), "Aapke 30 lakh budget mein");
+  assert.equal(ownBudgetUnsaid("With a ₹30-40 lakh budget, the UK fits.", "budget 30 to 40 lakh"), "With your budget, the UK fits.");
+});
+test("25 Dec (T-23): both model paths hand on the advice without the student's own amount", async () => {
+  const question = "UK or Canada for an MBA? My budget is 30 lakh.", said = "With your ₹30 lakh budget, the UK fits because the course is shorter.", ask = "Is your ₹30 lakh budget per year or for the whole course?";
+  const web = await groundedGuidance(new MockGroundedAnswerer(async () => ({ text: `${said}\nNEXT: ${ask}`, sources: [] })), { question, replyLang: "en" });
+  const model = await generalGuidance(new MockProvider({ responses: { "kb-general-guidance": { answer: said, ask } as never } }), { question, replyLang: "en" });
+  for (const r of [web, model]) {
+    assert.equal(r?.kind === "answer" ? r.text : "", "With your budget, the UK fits because the course is shorter.");
+    assert.equal(r?.kind === "answer" ? r.next?.ask : "", "Is your budget per year or for the whole course?");
   }
 });

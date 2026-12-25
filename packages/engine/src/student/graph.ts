@@ -1231,7 +1231,7 @@ async function whatResultsMean(text: string, of: "results" | "report", studentId
   if (zero) {
     const open = Math.max(signed?.started ?? 0, isRow(live) && typeof live.inProgress === "number" ? live.inProgress : 0);
     const w = TOLD_CAREERS[lang], told = toldLine(memory, lang, flagged);
-    return { message: noResultsLine(lang, open > 0 ? { count: open } : undefined) + told, page: "pathlynks_assessment", shown: true,
+    return { message: noResultsAgain(memory?.messages, lang, noResultsLine(lang, open > 0 ? { count: open } : undefined) + told, ""), page: "pathlynks_assessment", shown: true,
       ...(told ? { ask: w.ask, chips: [{ label: w.chip, ask: w.say }] } : { chips: questionChips("career", lang) }) };
   }
   const agrees = liveDone === undefined || signed === undefined || liveDone === signed.done;
