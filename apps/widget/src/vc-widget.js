@@ -2168,6 +2168,8 @@
         bubbleEl = add("note", m || (lang === "hi" ? "मुझे इस सवाल का जवाब किसी स्रोत में नहीं मिला। किसी काउंसलर से पूछें या सवाल दूसरे शब्दों में लिखें।" : "I could not find a sourced answer to that. Please ask a counsellor, or try rephrasing."));
         if (!m && lang) bubbleEl.setAttribute("lang", lang);
         addPageButtons(bubbleEl, pages.buttons);
+        // 25 Dec (T-05): the note told the student to sign in and gave no button
+        if (r.signInSuggested === true) addSignIn(bubbleEl, lang);
       }
       else if (r.state === "sign_in_required") {
         bubbleEl = add("note", m || (lang === "hi" ? "आगे बढ़ने के लिए साइन इन करें।" : "Please sign in to continue with this question."));
@@ -2212,7 +2214,7 @@
         }
         addPageButtons(bubbleEl, pages.buttons);
         // 30 Nov "help, then tell": a guest answer that also invites sign-in gets the same button, under the same guards
-        if (r.state === "ok" && r.signInSuggested === true) addSignIn(bubbleEl, lang);
+        if ((r.state === "ok" || webAnswer) && r.signInSuggested === true) addSignIn(bubbleEl, lang);
       }
       // Unit C1: cards only on an answer (never on a crisis, sign-in or error reply; escalated returned above)
       if (r.state === "ok" || r.state === "no_sourced_answer") addUi(bubbleEl, r.ui, m);

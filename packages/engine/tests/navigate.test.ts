@@ -1413,3 +1413,10 @@ test("vidyseaSearchSwitch strips direction controls from the quote", async () =>
   const { vidyseaSearchSwitch } = await import("../src/tools/portal-journey.js");
   assert.ok(!/\u202E/.test(vidyseaSearchSwitch("L", "en", "a\u202Eb").message));
 });
+
+// 25 Dec (T-10): "Sign in to use Career Quest." named a feature nobody had explained, and asked for a sign-in for it.
+test("the PathLynks overview says what Career Quest is before asking for a sign-in, in all three languages", () => {
+  const src = readFileSync(new URL("../src/tools/navigate.ts", import.meta.url), "utf8");
+  assert.match(src, /Career Quest, where you discover your strengths, choose a career and build your profile\./);
+  assert.doesNotMatch(src, /(?:quiz|क्विज़) \(\/discover\)[^"]{0,20}\. (?:Sign in to use Career Quest\.|Career Quest ke liye sign in|Career Quest के लिए साइन इन)/u);
+});

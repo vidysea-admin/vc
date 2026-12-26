@@ -4594,6 +4594,17 @@ test("signin button on an answer: shown only for signInSuggested exactly true on
     assert.equal(h.log.findAll(hasClass("signin")).length, 0, bad);
   }
 });
+test("signin button: a note or a web answer that invites sign-in carries the button too (T-05)", async () => {
+  const base = { state: "no_sourced_answer", message: "\u0938\u093e\u0907\u0928 \u0907\u0928 \u0915\u0930\u0947\u0902\u0964", claims: [], sources: [] };
+  const web = { ...base, message: "From the web.", sources: [{ id: "w", kind: "web", title: "DAAD", url: "https://www.daad.de/en/" }] };
+  const replies = [{ ...base, signInSuggested: true }, base, { ...web, signInSuggested: true }, web];
+  let i = 0;
+  const q = setup({ signInUrl: "/signin" }, { fetch: async () => resp(200, replies[i++]) });
+  q.h.open();
+  const seen = [];
+  for (let k = 0; k < replies.length; k += 1) { await sendText(q, "question " + k); seen.push(q.log.findAll(hasClass("signin")).length); }
+  assert.deepEqual(seen, [1, 1, 2, 2]);
+});
 // 30 Nov, seen live: the button sat on its own line under a sign-in reply but inline at the end of the text under an answer. One structure for every bubble.
 test("signin button: always its own block row after the text, the same structure in a sign-in reply and in an answer", async () => {
   const replies = [

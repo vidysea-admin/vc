@@ -579,6 +579,8 @@ function pairFitLine(pair: readonly CuratedFigure[], lang: Lang, text: string, l
   const by = asksMba(level, text) ? { en: " (by the all-subject figures, an MBA may cost more)", "hi-Latn": " (sabhi subjects ke figures se, MBA mehnga ho sakta hai)", hi: " (सभी विषयों के आँकड़ों से, MBA महंगा हो सकता है)" }[lang] : "";
   return parts.length === 0 ? [] : [`${{ en: "One year's fees against what is left", "hi-Latn": "Bache hue paise mein ek saal ki fees", hi: "बचे हुए पैसे में एक साल की फीस" }[lang]}${by}: ${parts.join("; ")}${lang === "hi" ? "।" : "."}`];
 }
+/** Whether the official fee lines stand under this comparison, by the same rule that prints them, so the model's own words need not speak of fees. */
+export const feesShownBelow = (text: string): boolean => feesLevel(text) !== undefined && figuresForCompare(text).length === 2;
 /** The official pages behind the comparison block: each country's living-money page, then its tuition page when a fee line is printed. */
 export function pairSources(pair: readonly CuratedFigure[], shown: readonly CuratedFigure[], text: string): Source[] {
   const level = feesLevel(text);
@@ -849,6 +851,26 @@ export const SCHOLARSHIP_PAGES: Readonly<Record<string, ScholarshipPage>> = Obje
   france: scholarshipPage("France", "फ्रांस", "Campus France, French Ministry for Europe and Foreign Affairs", "Campus France: France Excellence Eiffel scholarship program", "https://www.campusfrance.org/en/france-excellence-eiffel-scholarship-program",
     ["France Excellence Eiffel Scholarship", "Eiffel Excellence Scholarship"]),
 });
+/** The Indian student's two options in Ireland for a guest's general ask: UCD read 17 Dec 2026, the government call page and its 2026 call document read 25 Dec 2026. Hindi and Hinglish not human-vetted. */
+export const IRELAND_SCHOLARSHIPS: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
+  en: "Two options for Indian students, checked 17 Dec 2026.\n\n" +
+    "University College Dublin (UCD) Global Excellence covers 50% or 100% of tuition, excluding living costs. You need to be self-funded, pay non-EU fees and have an offer or conditional offer for an eligible full-time Dublin course starting in September 2027.\n\n" +
+    "For Indian citizens (Irish time)\n• Taught graduate scholarship deadline is 28 Feb 2027. Without an offer, apply for the course by 5 Feb 2027.\n• Undergraduate scholarship deadline is 31 Mar 2027.\n\n" +
+    "The Government of Ireland International Education Scholarship is for a master's, postgraduate diploma or PhD. Its 2026 call had 60 awards, each with €10,000 for one year and a full fee waiver for that year. The 2027 call details were still pending on 25 Dec 2026. Confirm the current rules on the official pages.\n\nWhich degree and subject are you considering?",
+  "hi-Latn": "Indian students ke liye do options, 17 Dec 2026 ko check kiye.\n\n" +
+    "University College Dublin (UCD) Global Excellence mein 50% ya 100% tuition fee cover hoti hai. Rehne ka kharch alag hai. Aapko self-funded hona chahiye, non-EU fees category mein hona chahiye aur September 2027 mein Dublin mein shuru hone wale eligible full-time course ka offer ya conditional offer chahiye.\n\n" +
+    "Indian citizens ke liye deadlines (Ireland ka samay)\n• Taught graduate scholarship ke liye 28 Feb 2027. Offer nahi hai to course ke liye 5 Feb 2027 tak apply karein.\n• Undergraduate scholarship ke liye 31 Mar 2027.\n\n" +
+    "Government of Ireland International Education Scholarship master's, postgraduate diploma ya PhD ke liye hai. 2026 mein 60 awards the, har ek mein ek saal ke liye €10,000 aur us saal ki poori fee maaf. 25 Dec 2026 tak 2027 ki details nahi aayi thi. Official pages par latest rules dekhein.\n\nAap kis degree aur subject ke baare mein soch rahe hain?",
+  hi: "भारतीय छात्रों के लिए दो विकल्प हैं। जानकारी 17 दिसंबर 2026 को जाँची गई।\n\n" +
+    "यूनिवर्सिटी कॉलेज डबलिन (UCD) की Global Excellence स्कॉलरशिप में 50% या 100% ट्यूशन फ़ीस मिलती है। रहने का खर्च अलग है। आप अपनी पढ़ाई का खर्च खुद उठा रहे हों और non-EU फ़ीस श्रेणी में हों। डबलिन में सितंबर 2027 में शुरू होने वाले पात्र पूर्णकालिक कोर्स का ऑफ़र या सशर्त ऑफ़र चाहिए।\n\n" +
+    "भारतीय नागरिकों के लिए अंतिम तारीखें (आयरलैंड के समय के अनुसार)\n• कक्षाओं वाले स्नातकोत्तर कोर्स की स्कॉलरशिप के लिए 28 फ़रवरी 2027। ऑफ़र नहीं मिला है तो कोर्स के लिए 5 फ़रवरी 2027 तक आवेदन करें।\n• स्नातक की स्कॉलरशिप के लिए 31 मार्च 2027।\n\n" +
+    "आयरलैंड सरकार की अंतरराष्ट्रीय शिक्षा स्कॉलरशिप मास्टर्स, पोस्टग्रेजुएट डिप्लोमा या PhD के लिए है। 2026 में 60 स्कॉलरशिप थीं, हर एक में एक साल के लिए €10,000 और उस साल की पूरी फीस माफ़। 25 दिसंबर 2026 तक 2027 की सूचना आना बाकी थी। आधिकारिक पन्नों पर ताज़ा नियम देखें।\n\nआप किस डिग्री और विषय पर विचार कर रहे हैं?",
+});
+export const IRELAND_SCHOLARSHIP_SOURCES: readonly Source[] = Object.freeze<Source[]>([
+  { id: "ucd-global-excellence", kind: "web", title: "UCD Global Excellence · Deadlines 2027/28", url: "https://www.ucd.ie/global/study-at-ucd/scholarshipsfinances/scholarships/globalexcellencescholarships/" },
+  { id: "ucd-global-excellence-terms", kind: "web", title: "UCD · Eligibility and regional rules 2027/28 (PDF)", url: "https://www.ucd.ie/global/t4media/GE%20Scholarship%20Terms%20&%20Conditions%202027%2028%20.pdf" },
+  { id: "goi-ies-2026-call", kind: "web", title: "HEA · Government of Ireland scholarship, 2026 call (PDF)", url: "https://hea.ie/assets/uploads/2026/01/2026-GOI-IES-Call-Document.pdf" },
+]);
 export const SCHOLARSHIP_ASK = W(String.raw`\bscholarships?\b|\bbursar(?:y|ies)\b|\bfellowships?\b|स्कॉलरशिप|स्कालरशिप|छात्रवृत्ति`);
 export function scholarshipSource(p: ScholarshipPage): Source {
   return { id: `scholarships-${new URL(p.url).hostname}`, kind: "web", title: p.title, url: p.url };

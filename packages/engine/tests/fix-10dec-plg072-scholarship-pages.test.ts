@@ -94,10 +94,11 @@ test("Ireland scholarships: both guest sites get separate deadlines and three ve
     assert.match(msg(out), /5 Feb 2027/);
     assert.match(msg(out), /Irish time/i);
     assert.match(msg(out), /17 Dec 2026/);
+    assert.match(msg(out), /2026 call had 60 awards, each with €10,000 for one year and a full fee waiver/);
     assert.equal(urls(out)[0], SCHOLARSHIP_PAGES.ireland!.url);
     assert.match(urls(out)[1]!, /^https:\/\/www\.ucd\.ie\/global\/.*globalexcellencescholarships\//);
     assert.match(urls(out)[2]!, /^https:\/\/www\.ucd\.ie\/global\/t4media\/.*2027.*\.pdf$/);
-    assert.equal(new Set(out.response.sources.slice(0, 3).map(item => item.id)).size, 3);
+    assert.equal(new Set(out.response.sources.slice(0, 4).map(item => item.id)).size, 4);
   }
 });
 
@@ -108,7 +109,8 @@ test("Ireland scholarships: localise the offer, fee status and both Indian deadl
     ["आयरलैंड में भारतीय छात्रों के लिए स्कॉलरशिप हैं क्या?", "hi"],
   ] as const) {
     const result = scholarshipFallback(question, lang, true)!;
-    assert.equal(result.sources.length, 3);
+    assert.equal(result.sources.length, 4);
+    assert.match(result.message, /€10,000/);
     assert.match(result.message, /non-EU/);
     assert.match(result.message, /offer|ऑफ़र/i);
     assert.match(result.message, /28 (Feb|फ़रवरी) 2027/);
@@ -118,7 +120,7 @@ test("Ireland scholarships: localise the offer, fee status and both Indian deadl
   }
 });
 
-test("Ireland scholarships: leave personal, other country, named award, year and already sourced answers alone", async () => {
+test("Ireland scholarships: leave personal, other country, named award and year asks alone; the checked answer stands before a thin web answer", async () => {
   for (const q of ["Am I eligible for scholarships for Indian students in Ireland?", "UCD scholarships for Indian students in Ireland?",
     "Scholarships for Indian students in Northern Ireland?", "Scholarships for Indian students in Ireland and Canada?",
     "Scholarships in Ireland for Indian and French students?", "Ireland scholarships for Indian students in 2025?",
@@ -127,9 +129,14 @@ test("Ireland scholarships: leave personal, other country, named award, year and
   }
   assert.equal(scholarshipFallback(indiaIreland, "en")?.sources.length, 1);
   const sourced = world([{ text: "For Irish awards, check the university scholarship office for programme-specific eligibility.", sources: [{ url: "https://www.tcd.ie/study/international/scholarships/", title: "Trinity College Dublin" }] }]);
+  // 25 Dec (T-14): live, the web answer named one award and said "amounts change every year", so the checked answer was never seen.
   const out = await sourced.run(indiaIreland, "vidysea-dev");
-  assert.ok(urls(out).includes("https://www.tcd.ie/study/international/scholarships/"));
-  assert.doesNotMatch(msg(out), /28 Feb 2027/);
+  assert.match(msg(out), /28 Feb 2027/);
+  assert.match(msg(out), /€10,000/);
+  assert.equal(out.response.state, "ok");
+  // Another country's ask keeps its sourced web answer: only the single official page is known there.
+  const canada = await world([{ text: "For Canadian awards, check the university scholarship office for eligibility.", sources: [{ url: "https://www.utoronto.ca/awards", title: "University of Toronto" }] }]).run("Are there scholarships for Indian students in Canada?", "vidysea-dev");
+  assert.ok(urls(canada).includes("https://www.utoronto.ca/awards"));
   const signed = await runStudentTurn(world([noLinks]).deps, { mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text: indiaIreland } as never);
   assert.doesNotMatch(msg(signed), /28 Feb 2027/);
 });

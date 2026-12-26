@@ -1249,7 +1249,7 @@ const discoveryMessage = "Try the public, picture-based Career Discovery quiz (/
 const questMessage = "Career Quest is the student journey for discovering your strengths, choosing a career, and building your profile. Sign in to use Career Quest.";
 const signUpMessage = "Create a PathLynks account on the sign-up page (/signup). If you already have an account, sign in (/signin). You can browse Career Library as a guest.";
 const signInMessage = "Sign in to your PathLynks student account on the sign-in page (/signin). New to PathLynks? Create an account (/signup).";
-const overviewMessage = "PathLynks is Vidysea's career discovery platform. Browse careers in Career Library (/career-library) or try the public Career Discovery quiz (/discover). Sign in to use Career Quest.";
+const overviewMessage = "PathLynks is Vidysea's career discovery platform. Browse careers in Career Library (/career-library) or try the public Career Discovery quiz (/discover). Sign in to use Career Quest, where you discover your strengths, choose a career and build your profile.";
 // score-pl-guest-8 (8 Dec, PL-G-051): "Is PathLynks free?" got the overview twice and no answer on cost. Read from the PathLynks frontend
 // (production_frontend RetailPlanBadge.jsx, PackagesModal.jsx, paymentService.js): a self-signup student starts on the "Free Plan"; paid packages
 // with counselling sessions are listed under "View packages" on the dashboard, and the price is per student (counsellor codes), so no figure is
@@ -1782,8 +1782,8 @@ export function vcSelfInLang(message: string, lang: "hi" | "hi-Latn"): string | 
   return undefined;
 }
 
-const PL_OVERVIEW_HI_LATN = "PathLynks Vidysea ka career discovery platform hai. Career Library (/career-library) mein careers dekhiye ya public Career Discovery quiz (/discover) try kijiye. Career Quest ke liye sign in karein.";
-const PL_OVERVIEW_HI = "PathLynks, Vidysea का करियर खोजने का प्लेटफ़ॉर्म है। Career Library (/career-library) में करियर देखिए या पब्लिक Career Discovery क्विज़ (/discover) आज़माइए। Career Quest के लिए साइन इन करें।";
+const PL_OVERVIEW_HI_LATN = "PathLynks Vidysea ka career discovery platform hai. Career Library (/career-library) mein careers dekhiye ya public Career Discovery quiz (/discover) try kijiye. Career Quest mein aap apni khoobiyan pehchante hain, career chunte hain aur profile banate hain; uske liye sign in karein.";
+const PL_OVERVIEW_HI = "PathLynks, Vidysea का करियर खोजने का प्लेटफ़ॉर्म है। Career Library (/career-library) में करियर देखिए या पब्लिक Career Discovery क्विज़ (/discover) आज़माइए। Career Quest में आप अपनी खूबियाँ पहचानते हैं, करियर चुनते हैं और प्रोफ़ाइल बनाते हैं; उसके लिए साइन इन करें।";
 const PL_SITE_HELP_IN_LANG: ReadonlyMap<string, Readonly<Record<"hi" | "hi-Latn", string>>> = new Map([
   [overviewMessage, { "hi-Latn": PL_OVERVIEW_HI_LATN, hi: PL_OVERVIEW_HI }],
   [pathlynksPageGuidance.home.message, { "hi-Latn": "Aap PathLynks ke home page par hain. " + PL_OVERVIEW_HI_LATN, hi: "आप PathLynks के होम पेज पर हैं। " + PL_OVERVIEW_HI }],

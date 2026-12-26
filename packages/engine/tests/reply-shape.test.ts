@@ -307,7 +307,8 @@ for (const text of [
     assert.match(question, /do not say which place is cheaper from them alone/);
   } else {
     assert.ok(question.startsWith(text + " ") && question.includes(" This is an even-handed comparison of "), question);
-    assert.match(question, /one per country, each on its own line.*the same four points in the same order: .*fees.*course length.*work.*residency/);
+    assert.match(question, /one per country, each on its own line.*the same three points in the same order: the usual course length.*work.*residency/);
+    assert.match(question, /Write nothing about how high tuition fees are: the official figures are shown below/);
     assert.match(question, /question back asks for their budget and the intake/);
     assert.match(question, /Official figures to use for the two places:/, "both devices print the same official amounts");
   }
@@ -953,4 +954,15 @@ test("25 Dec (S-WN, phone): ideas made from what the student told end with a que
     assert.equal((toldCareersText("No result is saved.", lang, ideas, "Which one?")!.match(/\?/gu) ?? []).length, 1, lang);
   }
   assert.equal((toldCareersText("No result is saved.", "en", "Robotics fits. Which part do you enjoy?", undefined)!.match(/\?/gu) ?? []).length, 1);
+});
+
+// 25 Dec (T-12, review): the model leaves tuition out only when the official fee lines are printed under its words, by the rule that prints them.
+test("an even-handed comparison leaves tuition out only where the official fee lines stand below", () => {
+  for (const q of ["Compare masters in computer science in Canada and Australia for an Indian student", "Compare masters in data science in the UK and Ireland"]) {
+    assert.match(choiceHint(q), /same three points.*Write nothing about how high tuition fees are/u, q);
+  }
+  for (const q of ["Tell me the difference between a masters in Canada and Germany", "Compare universities in Canada and Australia", "Compare masters in Canada and Japan"]) {
+    assert.match(choiceHint(q), /same four points in the same order: how high international fees/u, q);
+    assert.doesNotMatch(choiceHint(q), /Write nothing about how high/u, q);
+  }
 });

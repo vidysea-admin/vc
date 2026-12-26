@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesTuition, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, feesShownBelow, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesTuition, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -3569,7 +3569,7 @@ export function choiceHint(question: string): string {
   const two = twoOptions(own);
   if (!two || question.includes(SIGNED_IN_CARRY)) return "";
   // T-12: "Compare masters in X in Canada and Australia" asks for no winner and says nothing about the student: both on the same points, and the question back asks for the plan.
-  if (!WANTS_LEAN_RE.test(own) && talkBudget(own) === undefined && !ENGLISH_TAUGHT_RE.test(own)) return two.places && !told ? sameCriteriaHint(two.places) : "";
+  if (!WANTS_LEAN_RE.test(own) && talkBudget(own) === undefined && !ENGLISH_TAUGHT_RE.test(own)) return two.places && !told ? sameCriteriaHint(two.places, feesShownBelow(own)) : "";
   if (told && two.places) return ` The question is about ${two.places.join(" and ")}: say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}`;
   const span = talkBudget(own) !== undefined && !/\b(?:total|whole|per\s+year|a\s+year|yearly|annual\w*|saal|poor[aie]|kul)\b|साल|कुल|पूर[ाेी]/iu.test(own) ? COMPARE_HINTS.span : "";
   return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${lean}${CHOICE_AMOUNTS}${gentle}${span}`;
@@ -3724,25 +3724,7 @@ export function scholarshipFallback(question: string, replyLang: ReplyLang | und
       /^ireland me(?:in)? indian students ke liye scholarships?(?: hain?(?: kya)?| milti hain?)?$/i.test(q) ||
       /^आयरलैंड में भारतीय छात्रों के लिए (?:स्कॉलरशिप|छात्रवृत्ति)(?: हैं(?: क्या)?| मिलती हैं)?$/u.test(q);
     if (general) {
-      const message = {
-        en: "Two options for Indian students, checked 17 Dec 2026.\n\n" +
-          "University College Dublin (UCD) Global Excellence covers 50% or 100% of tuition, excluding living costs. You need to be self-funded, pay non-EU fees and have an offer or conditional offer for an eligible full-time Dublin course starting in September 2027.\n\n" +
-          "For Indian citizens (Irish time)\n• Taught graduate scholarship deadline is 28 Feb 2027. Without an offer, apply for the course by 5 Feb 2027.\n• Undergraduate scholarship deadline is 31 Mar 2027.\n\n" +
-          "The Government of Ireland International Education Scholarship is for postgraduate study. The 2027 call details were still pending at the last check. Confirm the current rules on the official pages.\n\nWhich degree and subject are you considering?",
-        "hi-Latn": "Indian students ke liye do options, 17 Dec 2026 ko check kiye.\n\n" +
-          "University College Dublin (UCD) Global Excellence mein 50% ya 100% tuition fee cover hoti hai. Rehne ka kharch alag hai. Aapko self-funded hona chahiye, non-EU fees category mein hona chahiye aur September 2027 mein Dublin mein shuru hone wale eligible full-time course ka offer ya conditional offer chahiye.\n\n" +
-          "Indian citizens ke liye deadlines (Ireland ka samay)\n• Taught graduate scholarship ke liye 28 Feb 2027. Offer nahi hai to course ke liye 5 Feb 2027 tak apply karein.\n• Undergraduate scholarship ke liye 31 Mar 2027.\n\n" +
-          "Government of Ireland International Education Scholarship postgraduate padhai ke liye hai. Check karte waqt 2027 ki details nahi aayi thi. Official pages par latest rules dekhein.\n\nAap kis degree aur subject ke baare mein soch rahe hain?",
-        hi: "भारतीय छात्रों के लिए दो विकल्प हैं। जानकारी 17 दिसंबर 2026 को जाँची गई।\n\n" +
-          "यूनिवर्सिटी कॉलेज डबलिन (UCD) की Global Excellence स्कॉलरशिप में 50% या 100% ट्यूशन फ़ीस मिलती है। रहने का खर्च अलग है। आप अपनी पढ़ाई का खर्च खुद उठा रहे हों और non-EU फ़ीस श्रेणी में हों। डबलिन में सितंबर 2027 में शुरू होने वाले पात्र पूर्णकालिक कोर्स का ऑफ़र या सशर्त ऑफ़र चाहिए।\n\n" +
-          "भारतीय नागरिकों के लिए अंतिम तारीखें (आयरलैंड के समय के अनुसार)\n• कक्षाओं वाले स्नातकोत्तर कोर्स की स्कॉलरशिप के लिए 28 फ़रवरी 2027। ऑफ़र नहीं मिला है तो कोर्स के लिए 5 फ़रवरी 2027 तक आवेदन करें।\n• स्नातक की स्कॉलरशिप के लिए 31 मार्च 2027।\n\n" +
-          "आयरलैंड सरकार की अंतरराष्ट्रीय शिक्षा स्कॉलरशिप स्नातकोत्तर पढ़ाई के लिए है। जाँच के समय 2027 की सूचना आना बाकी थी। आधिकारिक पन्नों पर ताज़ा नियम देखें।\n\nआप किस डिग्री और विषय पर विचार कर रहे हैं?",
-      }[lang];
-      return { message, sources: [
-        scholarshipSource(page),
-        { id: "ucd-global-excellence", kind: "web", title: "UCD Global Excellence · Deadlines 2027/28", url: "https://www.ucd.ie/global/study-at-ucd/scholarshipsfinances/scholarships/globalexcellencescholarships/" },
-        { id: "ucd-global-excellence-terms", kind: "web", title: "UCD · Eligibility and regional rules 2027/28 (PDF)", url: "https://www.ucd.ie/global/t4media/GE%20Scholarship%20Terms%20&%20Conditions%202027%2028%20.pdf" },
-      ] };
+      return { message: IRELAND_SCHOLARSHIPS[lang], sources: [scholarshipSource(page), ...IRELAND_SCHOLARSHIP_SOURCES] };
     }
   }
   const names = page.names.slice(0, 3).join("; ");
@@ -7788,7 +7770,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
                   const field = fields[pair[1]!.toLowerCase()]!;
                   const message = rawStep
                     ? "Check Ireland first because you prefer using English day to day. Open one " + field + " programme in Ireland and one in Germany. On each course page, note the teaching language, entry requirements and total tuition. Which two programmes would you like to compare?"
-                    : "For " + field + ", I’d explore Ireland first because it fits your preference for an English-speaking country. Germany also offers programmes taught in English. Would you be comfortable studying in English and learning German for daily life?";
+                    : "For " + field + ", I’d explore Ireland first because it fits your preference for an English-speaking country. Germany also offers programmes taught in English, but some German helps in daily life. Which matters more to you next: the total cost, or work options after the degree?";
                   const sources: Source[] = [
                     { id: "study-ireland-language", kind: "web", title: "Education in Ireland · Why study in Ireland?", url: "https://www.educationinireland.com/en/why-study-in-ireland" },
                     { id: "study-germany-language", kind: "web", title: "DAAD · Finding a degree programme", url: "https://www.daad.de/en/studying-in-germany/universities/the-right-degree-programme/" },
@@ -9245,9 +9227,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // whole draft was discarded. Keep the single-page fallback guidance-only.
     const standaloneGuest = standaloneGeneral && input.mode === "anonymous" && judged && typed === input.text && !priorFlag && !searchFailed &&
       (input.publicPartner === "pathlynks-preprod" || input.publicPartner === "vidysea-dev");
-    if (guidance ? !guidance.sources.length : standaloneGuest) {
+    // 25 Dec (T-14): the checked Ireland answer (more than one source) also stands before a web answer, which named one award and no amount.
+    {
       const sch = scholarshipFallback(input.text, replyLang, standaloneGuest);
-      if (sch && (guidance || sch.sources.length > 1)) return { ...reply(sch.message, sch.sources), guidanceAnswer: { searchFailed } };
+      if (sch && (guidance?.sources.length === 0 || sch.sources.length > 1)) return { ...reply(sch.message, sch.sources), guidanceAnswer: { searchFailed } };
     }
     if (guidance) {
       // 14 Dec: a named exam / body with no source to show gets the official link and the counselling route. Not a guidance answer: the state
