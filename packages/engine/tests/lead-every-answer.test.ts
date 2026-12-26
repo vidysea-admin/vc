@@ -72,11 +72,11 @@ test("lead (a): leadFor gives the fixed line with no tools for a study ask that 
 
 test("lead (a) review: low mood or self-harm words with a study word get no line; off-topic short words get none", () => {
   for (const t of ["self harm college", "I feel so low about my exam", "my marks are bad and I hate myself", "i am worthless job", "padhai mein akela feel karta hoon", "I want to give up on my career",
-    "career khatam ho gaya", "exam mein fail, jeena nahi", "life is not worth it, my exam failed", "career barbaad ho gaya", "करियर खत्म हो गया", "jeene ka kya fayda, exam",
+    "career khatam ho gaya", "exam mein fail, jeena nahi", "life is not worth it, my exam failed", "career barbaad ho gaya", "documents are stressing me out, I cannot cope", "commerce, I want to die", "commerce is too much, I am breaking down", "documents are overwhelming me", "I am crying over my documents", "I can’t handle data science", "I am tired of everything, documents", "करियर खत्म हो गया", "jeene ka kya fayda, exam",
     "my cat is sick", "I sat down and had tea", "Ms Dhoni is great", "Steve Jobs biography", "stream a movie", "apply sunscreen daily", "the emi of my phone"]) {
     assert.equal(leadFor(t, undefined, "en"), undefined, t);
   }
-  for (const t of ["Class 10 maths homework help", "Which job is good after BCom?", "How do I apply to a university in Canada?"]) assert.ok(leadFor(t, undefined, "en"), t);
+  for (const t of ["Class 10 maths homework help", "Which job is good after BCom?", "How do I apply to a university in Canada?", "What documents do I need?", "Germany or Ireland for computer science?", "Commerce or science after 10?"]) assert.ok(leadFor(t, undefined, "en"), t);
 });
 
 test("lead (a) review: a stress-shaped study ask sends no lead in a run", async () => {
