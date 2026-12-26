@@ -29,7 +29,7 @@ import {
   type GuestChatLogStore,
 } from "../src/anonymous.js";
 import { ask, anonWorld, nonEmptyCollections, type AnonWorld } from "./anonymous-fixtures.js";
-import { CRISIS_TEXT, GERMANY_QUESTION, adult, call, chatWorld, newThread, studentToken, turnsPath } from "./chat-fixtures.js";
+import { CRISIS_TEXT, GERMANY_QUESTION, adult, call, chatRequest, chatWorld, newThread, studentToken, turnsPath } from "./chat-fixtures.js";
 
 const CHAT_ID = "Abcdefghij0123456789_-xy";
 const QUESTION = "What are the tuition fees for public universities in Germany?";
@@ -758,6 +758,22 @@ test("F4: with no claim key the carry-over is off and the reply never says carri
     assert.ok(coll.all().every((x) => typeof x.q === "string"), "rows untouched");
     const plain = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: "A question about Germany fees?", clientTurnId: "k-2" } });
     assert.equal("guestChatCarried" in plain.json, false);
+  } finally { w.cleanup(); }
+});
+
+test("R2: a signed-in turn answered as a stream says guestChatCarried in its turn event too", async () => {
+  const screen = { kind: "mock", model: "screen-fake", generate: async () => ({ severity: "none", likelyBenign: true, rationale: "test" }) };
+  const { w, coll } = carryWorld({ graph: { safetyScreen: { provider: screen, authenticated: true } } });
+  try {
+    seedRow(coll, { seq: 0 });
+    const token = await studentToken(adult());
+    const at = turnsPath("stu-1", await newThread(w, token));
+    const res = await w.handler(chatRequest("POST", at, { token, body: { text: "What is the EMI on an education loan for Germany?", clientTurnId: "live-1", guestChatId: CHAT_ID }, headers: { accept: "text/event-stream" } }));
+    let raw = "";
+    for await (const part of res.stream!) raw += part;
+    assert.match(raw, /^event: lead\n/);
+    const turn = JSON.parse(raw.split("event: turn\ndata: ")[1]!.split("\n")[0]!);
+    assert.equal(turn.guestChatCarried, true);
   } finally { w.cleanup(); }
 });
 

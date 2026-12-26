@@ -1293,39 +1293,42 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
     }
   };
 
-  // B2-1 step 1 (6 Dec): a guest that sends `Accept: text/event-stream` may get the provisional lead line first. If no lead fires before the turn
-  // ends, the answer is the plain JSON response, byte for byte as without the header. If one fires, the reply is a stream: `event: lead`, then
-  // `event: turn` with exactly the JSON body the plain response would have had (or `event: error` for a non-200 result). The lead is never stored.
-  return async (req) => {
-    if (!acceptsEventStream(req)) return handle(req);
-    let leadSeen: { text: string; tools: { label: string; url: string }[] } | undefined;
-    let wake!: () => void;
-    const leadFired = new Promise<void>((resolve) => { wake = resolve; });
-    const done = handle(req, (lead) => { if (leadSeen === undefined) { leadSeen = lead; wake(); } });
-    const first = await Promise.race([done.then(() => "done" as const), leadFired.then(() => "lead" as const)]);
-    if (first === "done" || leadSeen === undefined) return done;
-    const lead = leadSeen;
-    return {
-      status: 200,
-      headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "x-accel-buffering": "no" },
-      body: "",
-      stream: (async function* () {
-        yield sseEvent("lead", JSON.stringify(lead));
-        let res: ApiResponse;
-        try {
-          res = await done;
-        } catch {
-          res = respond(500, { error: "internal", helpline: TELE_MANAS_LINE });
-        }
-        if (res.status === 200) {
-          yield sseEvent("turn", res.body);
-        } else {
-          let body: unknown = res.body;
-          try { body = JSON.parse(res.body); } catch { /* keep the raw text */ }
-          yield sseEvent("error", JSON.stringify({ status: res.status, body }));
-        }
-      })(),
-    };
+  return (req) => leadStream(req, (onLead) => handle(req, onLead), () => respond(500, { error: "internal", helpline: TELE_MANAS_LINE }));
+}
+
+export type TurnLead = { text: string; tools: { label: string; url: string }[] };
+
+/**
+ * B2-1 step 1 (6 Dec), shared by the guest and the signed-in turn: a request with `Accept: text/event-stream` may get the provisional lead line first.
+ * If no lead fires before the turn ends, the answer is the plain response, byte for byte as without the header. If one fires, the reply is a stream:
+ * `event: lead`, then `event: turn` with exactly the JSON body the plain response would have had (or `event: error` for a non-200 result). The lead is
+ * never stored. `onThrow` maps a turn that throws after its lead; one that throws before it rejects here, as without the header.
+ */
+export async function leadStream(req: ApiRequest, run: (onLead?: (lead: TurnLead) => void) => Promise<ApiResponse>, onThrow: (err: unknown) => ApiResponse): Promise<ApiResponse> {
+  if (!acceptsEventStream(req)) return run();
+  let leadSeen: TurnLead | undefined;
+  let wake!: () => void;
+  const leadFired = new Promise<void>((resolve) => { wake = resolve; });
+  const done = run((lead) => { if (leadSeen === undefined) { leadSeen = lead; wake(); } });
+  const first = await Promise.race([done.then(() => "done" as const), leadFired.then(() => "lead" as const)]);
+  if (first === "done" || leadSeen === undefined) return done;
+  const lead = leadSeen;
+  const ended = done.catch(onThrow); // attached now, so a turn that throws before the stream is read is never an unhandled rejection
+  return {
+    status: 200,
+    headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "x-accel-buffering": "no" },
+    body: "",
+    stream: (async function* () {
+      yield sseEvent("lead", JSON.stringify(lead));
+      const res = await ended;
+      if (res.status === 200) {
+        yield sseEvent("turn", res.body);
+      } else {
+        let body: unknown = res.body;
+        try { body = JSON.parse(res.body); } catch { /* keep the raw text */ }
+        yield sseEvent("error", JSON.stringify({ status: res.status, body }));
+      }
+    })(),
   };
 }
 

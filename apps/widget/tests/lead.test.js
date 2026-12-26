@@ -272,3 +272,115 @@ test("B2-1 widget: CRLF line ends and a data field split over two lines are read
   assert.equal(leads[0].text, "Working on your answer.");
   assert.equal(out.kind, "reply");
 });
+
+// ---- 26 Dec: the same early line in a signed-in window that calls VC itself (token mode) -----------------------------------------
+const SIGNED_API = "https://vc.example.org";
+const SIGNED_CHAT = SIGNED_API + "/v1/students/stu-1/chat";
+const THREADS = { threads: [{ threadId: "own-1", updatedAt: "2026-12-26T10:00:00Z" }, { threadId: "own-2", updatedAt: "2026-12-25T10:00:00Z" }] };
+async function signedSetup(turn, cfgOver) {
+  const doc = makeDoc(), win = makeWin(1280, 800), calls = [];
+  const route = async (url, init) => {
+    calls.push({ url, init });
+    if (url === "/student/vc-token") return resp(200, { token: "site.tok." + calls.length, expiresAt: new Date(Date.now() + 600000).toISOString(), studentId: "stu-1" });
+    if (/\/turns$/.test(url)) return turn(url, init, calls.filter((c) => /\/turns$/.test(c.url)).length);
+    if (/\/profile$/.test(url)) return resp(200, { memory: { items: [] } });
+    if (/\/threads$/.test(url)) return resp(200, THREADS);
+    return resp(200, { threadId: /own-2$/.test(url) ? "own-2" : "own-1", turns: [{ turnId: "a", role: "user", text: /own-2$/.test(url) ? "Second chat" : "First chat", at: "2026-12-26T10:00:00Z" }] });
+  };
+  const cfg = Object.assign({ ok: true, errors: [], mode: "token", key: "", turnUrl: "", tokenUrl: "/student/vc-token", apiBase: SIGNED_API, title: "Career Counsellor", color: "#1f5fbf",
+    voice: false, voiceProxy: "", site: "", theme: "light", layout: "float" }, cfgOver);
+  const h = W.mount(cfg, doc, route, { win, profilePollMs: [], freshMs: 0, nudgeMs: [0, 0] });
+  await h.ready; h.open();
+  const shadow = h.host.shadowRoot;
+  return { h, doc, win, shadow, calls, log: byClass(shadow, "log"), input: shadow.find((n) => n.tagName === "TEXTAREA"), turns: () => calls.filter((c) => /\/turns$/.test(c.url)) };
+}
+const openStream = () => { let ctl; const s = new ReadableStream({ start(c) { ctl = c; } }); return { s, put: (n, d) => ctl.enqueue(enc.encode(sseEvent(n, d))), close: () => ctl.close(), fail: () => ctl.error(new Error("cut")) }; };
+
+test("signed-in: only the turn asks for a stream; the line shows with its links, then the answer replaces it", async () => {
+  const st = openStream();
+  const q = await signedSetup(() => sseResponse(st.s));
+  await sendText(q, "What is the EMI on an education loan?");
+  for (const c of q.calls.filter((x) => x.url.startsWith(SIGNED_CHAT))) {
+    assert.equal(c.init.headers.accept, /\/turns$/.test(c.url) ? "text/event-stream, application/json" : "application/json", c.url);
+    assert.equal(c.init.stream, undefined, "the window's own flag never reaches fetch");
+  }
+  st.put("lead", LEAD); await tick();
+  assert.match(byClass(q.log, "lead").textContent, /Working on your answer/);
+  assert.equal(links(q).length, 2);
+  st.put("turn", TURN); st.close(); await tick();
+  assert.match(q.log.textContent, /Final answer text\./);
+  assert.equal(byClass(q.log, "lead"), null);
+  q.h.destroy();
+});
+
+test("signed-in: a plain JSON answer works as before", async () => {
+  const q = await signedSetup(() => okReply("Plain answer."));
+  await sendText(q, "Hello");
+  assert.match(q.log.textContent, /Plain answer\./);
+  q.h.destroy();
+});
+
+test("signed-in: an error event, a stream with no answer and a cut stream each remove the line, keep the question and send the same turn again", async () => {
+  for (const [name, end] of [
+    ["error", (st) => { st.put("error", { status: 503, body: { error: "busy" } }); st.close(); }],
+    ["no answer", (st) => st.close()],
+    ["cut", (st) => st.fail()],
+  ]) {
+    const st = openStream();
+    const q = await signedSetup((u, i, n) => (n === 1 ? sseResponse(st.s) : okReply("Second try answer.")));
+    await sendText(q, "Education loan?");
+    st.put("lead", LEAD); await tick();
+    assert.ok(byClass(q.log, "lead"), name);
+    end(st); await tick(40);
+    assert.equal(byClass(q.log, "lead"), null, name);
+    assert.doesNotMatch(q.log.textContent, /Working on your answer/, name);
+    if (q.turns().length === 1) { // no automatic retry: the question is kept for the student
+      assert.equal(q.input.value, "Education loan?", name);
+      await sendText(q, "Education loan?"); await tick();
+    }
+    const [one, two] = q.turns().map((c) => JSON.parse(c.init.body).clientTurnId);
+    assert.equal(two, one, name + ": VC can replay the turn");
+    assert.match(q.log.textContent, /Second try answer\./, name);
+    q.h.destroy();
+  }
+});
+
+test("signed-in: no other chat opens while an answer streams, so the line and the answer stay in their own chat", async () => {
+  const st = openStream();
+  const q = await signedSetup(() => sseResponse(st.s));
+  await sendText(q, "What is the EMI on a loan?");
+  st.put("lead", LEAD); await tick();
+  assert.equal(await q.h.selectThread("own-2"), false);
+  assert.ok(byClass(q.log, "lead"));
+  st.put("turn", TURN); st.close(); await tick(40);
+  assert.match(q.log.textContent, /First chat[\s\S]*Final answer text/);
+  await q.h.selectThread("own-2"); await tick();
+  assert.match(q.log.textContent, /Second chat/);
+  assert.doesNotMatch(q.log.textContent, /Final answer text|Working on your answer/);
+  q.h.destroy();
+});
+
+test("signed-in: a window behind the site's own proxy never asks for a stream", async () => {
+  const base = "/api/v1/student/ai-counsellor/vc";
+  const q = await signedSetup(() => okReply("Proxy answer."), { mode: "proxy", tokenUrl: undefined, apiBase: undefined, turnUrl: base + "/threads", authenticated: { basePath: base, getHeaders: () => ({}) } });
+  await sendText(q, "What is the EMI on a loan?"); await tick();
+  assert.match(q.log.textContent, /Proxy answer\./);
+  assert.ok(q.turns().length === 1 && q.turns()[0].url.startsWith(base), JSON.stringify(q.calls.map((c) => c.url)));
+  for (const c of q.calls) { assert.equal(c.init.stream, undefined, c.url); assert.doesNotMatch(JSON.stringify(c.init.headers || {}), /event-stream/, c.url); }
+  q.h.destroy();
+});
+
+test("signed-in: a sign-out told in the stream is handled as a sign-out, and closing the window mid-stream leaves nothing behind", async () => {
+  const st = openStream();
+  const q = await signedSetup(() => sseResponse(st.s));
+  await sendText(q, "Keep me");
+  st.put("lead", LEAD); st.put("error", { status: 401, body: { error: "unauthorized" } }); st.close(); await tick(40);
+  assert.equal(byClass(q.log, "lead"), null);
+  assert.match(q.log.textContent, /sign in again/i);
+  q.h.destroy();
+  const open = openStream();
+  const g = await signedSetup(() => sseResponse(open.s));
+  await sendText(g, "Bye");
+  g.h.destroy(); await tick();
+  assert.equal(byClass(g.log, "lead"), null);
+});

@@ -124,7 +124,7 @@ export interface ApiResponse {
   body: string;
   /**
    * B2-1: an optional server-sent-events body. When set, the adapter sends the status and headers, writes each chunk as it arrives, then ends;
-   * `body` is ignored. Only the guest chat turn route sets it, and only for a request that sent `Accept: text/event-stream`.
+   * `body` is ignored. Only the chat turn routes (guest and signed-in) set it, and only for a request that sent `Accept: text/event-stream`.
    */
   stream?: AsyncIterable<string>;
 }

@@ -2539,3 +2539,43 @@ export function exploreRule(text: string): { rule: ExploreRuleName; namesOption:
   if (WHICH_SHOULD_RE.test(t)) return { rule: "which_should", namesOption: YES_NO_SHOULD_RE.test(t) && !TWO_OPTIONS_RE.test(t) };
   return undefined;
 }
+
+/** 26 Dec (speed): a plain English question ("What documents do I need for Germany?"), the kind of text that most likely ends in the library search. */
+const LIBRARY_QUESTION_RE = /^\s*(?:(?:hi|hello|hey|ok|okay|so|and|also|please)[,\s]+)*(?:what|which|how|when|why|who|is|are|do|does|did|can|could|should|will|would)\b|\?\s*$/i;
+/** A request to the assistant, a thing to note or change, the student's own record, or an ask for other ideas: these seldom reach the library, so they are never sent early. */
+const NOT_LIBRARY_RE = new RegExp([
+  String.raw`\b(?:can|could|will|would|do|did|are|have)\s+(?:you|u|we)\b`,
+  String.raw`\b(?:note|store|save|keep|record|log|remember|forget|delete|remove|erase|clear|add|update|change|edit|write|tell|send|share|upload|fill|set|mark|shortlist|reset|wipe)\b`,
+  String.raw`\b(?:my|mine|our|ours|me|myself)\b`,
+  String.raw`\b(?:i|we)\s*(?:am|was|have|had|got|get|scored?|live|lost|failed|passed|earn|belong|suffer|feel|['\u2018\u2019]?(?:m|ve|re))\b|\b(?:did|have|had|was|am)\s+i\b`,
+  String.raw`\b(?:he|she|his|her|hers|him)\b`,
+  String.raw`\b(?:other|others|else|alternatives?|similar|instead)\b`,
+].join("|"), "i");
+export const isLibraryQuestion = (text: string): boolean => text.length <= 400 && /^[\x20-\x7e\u2010-\u201f\u20b9\u20ac\u00a3\s]*$/u.test(text) && LIBRARY_QUESTION_RE.test(text) &&
+  !NOT_LIBRARY_RE.test(text) && !isStoredDataAsk(text) && !text.toLowerCase().split(/[^a-z]+/).some((w) => HINGLISH_MARKERS.has(w));
+
+/**
+ * 8 Dec (PL-S-001/005/006/011, VY-S-025): a first-person choice or plan question ("Which country do I want to study in?", "plan my next 3
+ * months", "मेरी प्रोफ़ाइल के हिसाब से"). With saved facts such a question goes to the model, which sees them; the web call never does.
+ */
+const PROFILE_ASK = /\bfor\s+me\b|\b(?:should|shall|do)\s+i\s+(?:choose|pick|take|do|study|go|select|want|prefer|opt)\b|\bwhich\b.{0,40}\b(?:should|shall)\s+i\b|\bwhich\b.{0,40}\bdo\s+i\s+(?:want|prefer|like)\b|\bwhere\s+should\s+i\b|\bhelp\s+me\s+(?:choose|decide|pick|plan)\b|\bmy\s+(?:profile|plan|next\s+(?:steps?|\d+|few|months?)|goals?|options|future|interests?|choices?|saved|target\s+country|career\s+goal)\b|\b(?:did|have)\s+i\s+(?:choose|chose|chosen|pick|picked|select|selected|save|saved)\b|\bplan\s+my\b|\bsuits?\s+me\b|\b(?:give|make|build)\s+me\s+a\s+(?:road\s*map|plan)\b|\bconfused\b.{0,30}\bwhat\s+to\s+do\b|\bmere\s+liye\b|\b(?:meri|mera)\s+profile\b|\b(?:meri|mere|mera)\b.{0,30}\b(?:ke\s+hisa+b\s+se|ke\s+liye)\b|\bmujhe\s+(?:kya\s+kar|kaun\s*(?:sa|si|se)|kon\s*(?:sa|si|se)|kons[aie]|kauns[aie])|\bmain\s+kya\s+kar(?:u|oo|un)\b|मेरे\s+लिए|(?:मेरी|मेरा)\s+प्रोफ़?ाइल|(?:मेरी|मेरे|मेरा)\S*.{0,30}के\s+(?:हिसाब\s+से|लिए)|मुझे\s+(?:क्या\s+कर|कौन\s*(?:सा|सी|से))|मैं\s+क्या\s+कर/iu;
+/** A fact-lookup topic (visa, fees, a test, documents, a cutoff, chances, a count) keeps the sourced web answer, even when asked "for me". */
+export const PROFILE_ASK_FACT_VETO = /\b(?:visas?|fees?|costs?|tuition|ielts|pte|toefl|gre|gmat|sat|cut-?offs?|documents?|eligib\w*|requirements?|deadlines?|salar(?:y|ies)|loans?|scholarships?|admissions?|chances?|capital|rank(?:s|ing|ings)?|sop|essay|kitn[ai])\b|\bhow\s+many\b|\d\s*%|वीज़ा|वीजा|फीस|शुल्क|दस्तावेज़?|कितन[ाी]|छात्रवृत्ति|प्रवेश/iu;
+export function isProfileAsk(text: string): boolean {
+  if (text.length > 300) return false;
+  const t = text.normalize("NFC");
+  return PROFILE_ASK.test(t) && !PROFILE_ASK_FACT_VETO.test(t);
+}
+/**
+ * PL-67 (13 Dec, r33s/r34): "Which country do I want to study in?" and "Which country is saved in my profile?" got a generic answer or the bare
+ * "here is what I know" line though Canada was saved. A direct question about the student's own saved country names it, in a fixed line built
+ * from the closed country list (never the saved text itself).
+ */
+export const COUNTRY_OWN_ASK_RES: readonly RegExp[] = [
+  /^\s*(?:(?:so|ok|okay|hey)[,\s]+)?which\s+countr(?:y|ies)\s+(?:do\s+i\s+want\s+to\s+(?:study|go)(?:\s+(?:in|to|at))?|did\s+i\s+(?:choose|pick|select|save)(?:\s+to\s+study\s+in)?|have\s+i\s+(?:chosen|picked|saved|selected)|(?:is|was)\s+saved\s+in\s+my\s+(?:profile|memory))[\s?.!]*$/iu,
+  /^\s*(?:what|which)\s+(?:is\s+)?(?:my\s+)?(?:saved|chosen)\s+(?:target\s+)?countr(?:y|ies)[\s?.!]*$/iu,
+];
+/** A saved value that is only country names and separators ("Canada", "UK, USA", "Germany and France"); anything else (a sentence, a negation, a bracket) is not shown. */
+export const COUNTRY_VALUE_BAD_RE = /\b(?:i|my|me|mine|not|no|never|dont|don't|nahi|nahin|want|wants|live|lives|living|from|brother|sister|friend|friends|parents?|mom|dad|avoid|except|without|but|only)\b|नहीं|मत|\d|[()[\]{}:;@#"]/iu;
+/** Raw fact keys that clearly mean a study target. A bare "country" may be home or residence, so it never counts (the chat writer stores its own as target-country). */
+export const TARGET_COUNTRY_KEYS = new Set(["target_country", "destination", "destination_country", "study_country", "study_destination", "preferred_destination", "study_abroad_destination"]);

@@ -51,7 +51,7 @@ const json = (schema: object) => ({ content: { "application/json": { schema } } 
 const ok = (description: string, schema: object = { type: "object" }) => ({ description, ...json(schema) });
 
 /**
- * B2-1 step 1 (6 Dec): the guest turn's 200 may also be a server-sent stream, only when the request sends `Accept: text/event-stream` and a lead line
+ * B2-1 step 1 (6 Dec; signed-in turns too from 26 Dec): a turn's 200 may also be a server-sent stream, only when the request sends `Accept: text/event-stream` and a lead line
  * was ready before the answer. Events: `lead` ({text, tools:[{label,url}]}, written by code, never stored), then `turn` (exactly the JSON body of the plain
  * 200) or `error` ({status, body}). With no lead the answer is the plain JSON.
  */
@@ -841,7 +841,7 @@ export const STUDENT_API_DRAFT = {
         summary: "Send a text turn; idempotent on clientTurnId. Sourced answers come from the knowledge base; with no servable source the message is general expert guidance (with VC_GROUNDING=gemini, an answer grounded in Google Search whose links come back as sources of kind web, never inside the message). Such a general answer that carries at least one linked source is state ok with no claims and answerBasis web or model_knowledge; with no linked source, a refusal, a topic decline or a failure of the model chain (the fixed refusal text) the state is no_sourced_answer (no claims)",
         parameters: [studentId, threadId],
         requestBody: { required: true, ...json(ref("TurnRequest")) },
-        responses: { "200": ok("The answer", ref("TurnResponse")), ...studentErrors, "413": { description: "Body larger than 64 KiB (never scanned; carries the static Tele-MANAS line)", ...json(ref("AnonymousError")) } },
+        responses: { "200": okTurn("The answer", ref("TurnResponse")), ...studentErrors, "413": { description: "Body larger than 64 KiB (never scanned; carries the static Tele-MANAS line)", ...json(ref("AnonymousError")) } },
       }),
     },
     "/v1/students/{studentId}/chat/threads/{threadId}/voice/sessions": {
@@ -1120,7 +1120,7 @@ export const PARTNER_OPENAPI = {
           "Send a text turn; idempotent on clientTurnId. The answer is personalised to the student's profile. A crisis returns state `escalated` with the fixed crisis message and Tele-MANAS 14416 (112 in immediate danger)",
         parameters: [studentId, threadId, ...studentHeaders],
         requestBody: { required: true, ...json(ref("TurnRequest")) },
-        responses: { "200": ok("The answer", ref("TurnResponse")), ...studentCommon, "413": pr("StudentTooLarge") },
+        responses: { "200": okTurn("The answer", ref("TurnResponse")), ...studentCommon, "413": pr("StudentTooLarge") },
       }),
     },
     "/v1/students/{studentId}/chat/arrival/arm": {

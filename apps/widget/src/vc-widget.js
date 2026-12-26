@@ -1101,6 +1101,26 @@
     parseSse((await res.text()) + "\n\n").events.forEach(onEvent);
   }
 
+  function isEventStream(res) {
+    return res.status === 200 && /^text\/event-stream/i.test(res.headers && typeof res.headers.get === "function" ? String(res.headers.get("content-type") || "") : "");
+  }
+  // One turn sent as a stream (guest and signed-in): the lead goes to onLead as it arrives; the turn (or an error) ends it. Answers {ok, status, body} as the
+  // plain JSON response would have. A stream that ends with neither is a failed turn; a read that breaks before the turn throws.
+  async function readTurnStream(res, onLead, signal) {
+    var out = { ok: false, status: 502, body: null };
+    try {
+      await readSse(res, function (ev) {
+        if (!ev || !ev.data) return;
+        if (ev.name === "lead") { var l = normalizeLead(ev.data); if (l && typeof onLead === "function") { try { onLead(l); } catch (e) { /* a failing lead never breaks the turn */ } } }
+        else if (ev.name === "turn") { out = { ok: true, status: 200, body: ev.data }; }
+        else if (ev.name === "error" && typeof ev.data.status === "number") { out = { ok: false, status: ev.data.status, body: ev.data.body }; }
+      }, signal);
+    } catch (e) {
+      if (!out.body) throw e;
+    }
+    return out;
+  }
+
   async function send(cfg, text, fetchImpl, signal, pagePath, context, chatId, onLead, extra) {
     if (cfg && cfg.mode === "token") return { kind: "unavailable" }; // signed-in direct mode never uses the anonymous route
     var req = buildRequest(cfg, text, pagePath, context, chatId, extra);
@@ -1129,19 +1149,13 @@
     }
     var status = res.status, ok = res.ok, streamed = false;
     var body = null;
-    var ctype = res.headers && typeof res.headers.get === "function" ? String(res.headers.get("content-type") || "") : "";
-    if (status === 200 && /^text\/event-stream/i.test(ctype)) {
-      // The lead shows at once; the turn (or an error) ends the stream. A stream that ends with neither is a failed turn.
-      streamed = true; ok = false; status = 502;
+    if (isEventStream(res)) {
+      streamed = true;
       try {
-        await readSse(res, function (ev) {
-          if (!ev || !ev.data) return;
-          if (ev.name === "lead") { var l = normalizeLead(ev.data); if (l && typeof onLead === "function") { try { onLead(l); } catch (e) { /* a failing lead never breaks the turn */ } } }
-          else if (ev.name === "turn") { status = 200; ok = true; body = ev.data; }
-          else if (ev.name === "error" && typeof ev.data.status === "number") { status = ev.data.status; ok = false; body = ev.data.body; }
-        }, ctl ? ctl.signal : null);
+        var got = await readTurnStream(res, onLead, ctl ? ctl.signal : null);
+        ok = got.ok; status = got.status; body = got.body;
       } catch (e) {
-        if (!body) return { kind: "network" };
+        return { kind: "network" };
       }
     }
     if (status === 401 || status === 403) return { kind: "unavailable" };
@@ -1257,10 +1271,10 @@
     var tokens = o.tokens || createTokenSession(o);
     var base = String(o.apiBase || "").replace(/\/+$/, "");
     function sendOnce(t, path, init) {
-      var headers = { authorization: "Bearer " + t.token, accept: "application/json" };
+      var headers = { authorization: "Bearer " + t.token, accept: init.stream === true ? "text/event-stream, application/json" : "application/json" };
       if (init.body !== undefined) headers["content-type"] = "application/json";
       return o.transport(base + "/v1/students/" + encodeURIComponent(t.studentId) + "/chat" + path,
-        Object.assign({}, init, { headers: headers, credentials: "omit", redirect: "error", cache: "no-store" }));
+        Object.assign({}, init, { stream: undefined, headers: headers, credentials: "omit", redirect: "error", cache: "no-store" }));
     }
     function cancelled(init) { return !!(init.signal && init.signal.aborted); }
     async function call(path, init, singleAttempt) {
@@ -3870,19 +3884,27 @@
         return Object.assign({}, data, {threadId:thread});
       }};
     }
-    async function resource(path, method, body) {
-      var res = null;
+    // onLead (a turn, 26 Dec): asks VC for the early line first. Only a window that calls VC itself reads a stream; a site's own route answers in one piece.
+    async function resource(path, method, body, onLead) {
+      var res = null, streamed = false;
       if (!authValid || destroyed) return {ok:false,status:0};
       if (method && method !== 'GET') listCache = {}; // a write (turn, decision, new chat) makes every earlier list read stale
       var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 130000);
       controllers.add(ctl);
       try {
         var req = {method:method || 'GET', signal:ctl.signal, body:body === undefined ? undefined : JSON.stringify(body)};
+        if (direct && onLead) req.stream = true;
         res = await (direct ? direct.call(path, req, method==='POST' && signedPortal()) : hostFetch(authBase + path, req));
+        var data;
+        if (req.stream && isEventStream(res)) {
+          streamed = true;
+          var got = await readTurnStream(res, onLead, ctl.signal);
+          data = got.body;
+          res = {ok:got.ok, status:got.status, headers:null};
+        }
         var rejected = res.status === 401 || res.status === 403;
         if (rejected) { clearEvidence(); clearReportHint(); forgetGuestChat(); forgetSwitch(); }
-        var data;
-        try { data = await res.json(); }
+        try { if (!streamed) data = await res.json(); }
         catch (parseError) {
           if (rejected) return {ok:false,status:res.status};
           throw parseError;
@@ -3899,7 +3921,7 @@
         // noAnswer: the site or VC gave no usable answer (network error, timeout, 5xx, a token route that did not answer). That says nothing about who is signed in.
         // A 200 whose body is not JSON (a login page) is an answer and stays a failed login.
         var arrived = !!res && typeof res.status === 'number';
-        return {ok:false,status:e && e.signedOut ? 401 : 0,timedOut:!!ctl.signal.aborted,noAnswer:!(e && e.signedOut) && (arrived ? res.status >= 500 : true)};
+        return {ok:false,status:e && e.signedOut ? 401 : 0,timedOut:!!ctl.signal.aborted,noAnswer:!(e && e.signedOut) && (arrived && !streamed ? res.status >= 500 : true)};
       }
       finally { clearTimeout(timer); controllers.delete(ctl); if (method && method !== 'GET') listCache = {}; }
     }
@@ -5154,7 +5176,12 @@
       var turnBody = {text:text,clientTurnId:turn.id}, carryId = peekGuestChatId(win);
       if (carryId) turnBody.guestChatId = carryId;
       addPage(turnBody, silent ? o : {page:pageNow()});
-      var r = await resource('/threads/' + encodeURIComponent(selectedThread) + '/turns','POST',turnBody);
+      var leadEl = null, r;
+      try {
+        r = await resource('/threads/' + encodeURIComponent(selectedThread) + '/turns','POST',turnBody, silent ? undefined : function (lead) {
+          if (!leadEl && turn.threadId === selectedThread) leadEl = addLead(lead); // another chat may be open by now
+        });
+      } finally { removeLead(leadEl); }
       if (signedPortal() && r.ok && r.body && r.body.state==="ok" && own(r.body,"liveRecord")) checkingPortal=true;
       if (checkingPortal && (r.status===401 || r.status===403 || r.status===404 ||
           (r.ok && r.body && r.body.state!=="escalated" && !await samePortalOwner()))) {

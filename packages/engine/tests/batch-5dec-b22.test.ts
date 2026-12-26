@@ -5,13 +5,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
-import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps, type StudentTurnProbe } from "../src/student/graph.js";
+import { isLibraryQuestion } from "../src/student/classify.js";
 import { HIT_SEMINAR, NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const WEB_TEXT = "Public universities in Canada charge tuition to international students; budget for rent as well.";
 
-function world(opts: { kbMs: number; screenMs: number; webMs: number; severity?: string; hits?: unknown[]; screenScope?: "no_source" | "every"; screenThrows?: boolean; judgeMs?: number; verdict?: string; decide?: { ms: number; out: Record<string, unknown> } }) {
+function world(opts: { kbMs: number; screenMs: number; webMs: number; severity?: string; hits?: unknown[]; screenScope?: "no_source" | "every"; screenThrows?: boolean; ask?: { ms: number; out: Record<string, unknown> }; webSources?: unknown[]; modelText?: string; judgeMs?: number; verdict?: string; decide?: { ms: number; out: Record<string, unknown> } }) {
   const t0 = Date.now();
   const events: { ev: string; t: number }[] = [];
   const mark = (ev: string) => events.push({ ev, t: Date.now() - t0 });
@@ -41,11 +42,18 @@ function world(opts: { kbMs: number; screenMs: number; webMs: number; severity?:
     },
   };
   const kb = fakeKb({ search: { status: "ok", hits: (opts.hits ?? []) as never, dropped: 0 }, anonymous: true });
+  const queries: string[] = [];
   const search = kb.searchKb.bind(kb);
-  kb.searchKb = async (q: string) => { mark("kb_start"); await sleep(opts.kbMs); mark("kb_end"); return search(q); };
-  const grounding = new MockGroundedAnswerer(async () => { mark("web_start"); await sleep(opts.webMs); mark("web_end"); return { text: WEB_TEXT, sources: [{ url: "https://www.canada.ca/x", title: "Canada" }] }; });
+  kb.searchKb = async (q: string) => { mark("kb_start"); queries.push(q); await sleep(opts.kbMs); mark("kb_end"); return search(q); };
+  if (opts.ask) (kb as { askKnowledgeBase?: unknown }).askKnowledgeBase = async () => { mark("ask_start"); await sleep(opts.ask!.ms); mark("ask_end"); return opts.ask!.out; };
+  const guide: LlmProvider = {
+    kind: "mock", model: "guide-fake",
+    generate: async <T,>(req: GenerateRequest<T>): Promise<T> => { mark("model_start"); modelAsks.push(JSON.stringify([req.skillName, req.input])); await sleep(50); mark("model_end"); return { inScope: true, answer: opts.modelText! } as T; },
+  };
+  const modelAsks: string[] = [];
+  const grounding = new MockGroundedAnswerer(async () => { mark("web_start"); await sleep(opts.webMs); mark("web_end"); return { text: WEB_TEXT, sources: (opts.webSources ?? [{ url: "https://www.canada.ca/x", title: "Canada" }]) as never }; });
   const d: StudentGraphDeps = {
-    kb, provider: opts.hits ? studentProvider() : new MockProvider({ responses: {} }), skillsDir: SKILLS_DIR, speakers: SPEAKERS,
+    kb, provider: opts.modelText !== undefined ? guide : opts.hits ? studentProvider() : new MockProvider({ responses: {} }), skillsDir: SKILLS_DIR, speakers: SPEAKERS,
     now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
     grounding, guestPrivacyJudge: { provider: judge },
     safetyScreen: { provider: screen, anonymous: opts.screenScope === "every" ? true : "no_source", timeoutMs: 5_000 },
@@ -54,10 +62,12 @@ function world(opts: { kbMs: number; screenMs: number; webMs: number; severity?:
   const run = (text: string, extra: Record<string, unknown> = {}) => runStudentTurn(d, { mode: "anonymous", text, publicPartner: "vidysea-dev", ...extra } as never);
   const at = (ev: string) => events.find((e) => e.ev === ev)?.t;
   const count = (ev: string) => events.filter((e) => e.ev === ev).length;
-  const runSignedIn = (text: string, screened = true, over: Record<string, unknown> = {}, tenantId = "pathlynks-preprod") => runStudentTurn(
+  const runSignedIn = (text: string, screened = true, over: Record<string, unknown> = {}, tenantId = "pathlynks-preprod", extra: Record<string, unknown> = {}, probe?: StudentTurnProbe) => runStudentTurn(
+    over.shared ? over.shared as StudentGraphDeps :
     screened ? { ...d, ...over, safetyScreen: { provider: screen, authenticated: true, timeoutMs: 5_000 } } as StudentGraphDeps : { ...d, safetyScreen: undefined } as StudentGraphDeps,
-    { mode: "authenticated", auth: { role: "student", studentId: "stu-A", tenantId }, threadId: "t", turnId: "u", text } as never);
-  return { run, runSignedIn, events, at, count, grounding, screened };
+    { mode: "authenticated", auth: { role: "student", studentId: "stu-A", tenantId }, threadId: "t", turnId: "u", text, ...extra } as never, probe);
+  const signedDeps = { ...d, safetyScreen: { provider: screen, authenticated: true, timeoutMs: 5_000 } } as StudentGraphDeps;
+  return { run, runSignedIn, signedDeps, queries, modelAsks, events, at, count, grounding, screened };
 }
 
 test("B2-2: the screen runs beside the library search, and the web call starts before the search ends, never before the screen clears", async () => {
@@ -232,4 +242,124 @@ test("decide: the compiled graph is shared, so no turn ever reads another turn's
   await Promise.all([w.run(FIND), w.run(FIND), w.run("masters in data science in Canada")]);
   assert.equal(w.count("screen_start"), 5, JSON.stringify(w.screened));
   assert.equal(w.screened.filter((s) => s.includes("data science")).length, 1);
+});
+
+// 26 Dec (speed): a signed-in turn. Live before: decide, library search, second library step and model or web ran in a row (4 to 6 s).
+const MEMORY = { memory: { revision: "r1", messages: [], facts: [{ key: "class", value: "10", source: "pathlynks" }, { key: "interest", value: "computers", source: "pathlynks" }] } };
+const OWN = "Which subjects should I choose for data science?";
+const OWN_TEXT = "Mathematics matters most for data science, and computer science is a strong second choice.";
+const PLAIN_DECIDE = { ms: 300, out: decided() };
+
+test("signed-in own choice: the model call starts once the screen clears, beside the library search, and runs once", async () => {
+  const w = world({ kbMs: 500, screenMs: 100, webMs: 10, modelText: OWN_TEXT });
+  const out = await w.runSignedIn(OWN, true, {}, "pathlynks-preprod", MEMORY);
+  const seen = JSON.stringify([w.events, out.response.message]);
+  assert.ok((out.response.message ?? "").includes("Mathematics matters most"), seen);
+  assert.ok(w.at("model_start")! >= w.at("screen_end")! && w.at("model_start")! < w.at("kb_end")!, seen);
+  assert.deepEqual([w.count("model_start"), w.count("web_start"), w.count("screen_start")], [1, 0, 1], seen);
+  assert.ok(w.modelAsks[0]!.includes("computers"), "the same call as before, with the saved facts");
+});
+
+test("signed-in own choice: no model call before or after a \"possible\" verdict, and none starts early for a fact question or without saved facts", async () => {
+  const p = world({ kbMs: 200, screenMs: 50, webMs: 10, modelText: OWN_TEXT, severity: "critical" });
+  const out = await p.runSignedIn(OWN, true, {}, "pathlynks-preprod", MEMORY);
+  assert.equal(p.count("model_start"), 0, JSON.stringify(p.events));
+  assert.ok(!(out.response.message ?? "").includes("Mathematics matters most"));
+  for (const [text, extra] of [[Q, MEMORY], [OWN, {}]] as const) {
+    const w = world({ kbMs: 300, screenMs: 20, webMs: 10, modelText: OWN_TEXT });
+    await w.runSignedIn(text, true, {}, "pathlynks-preprod", extra);
+    assert.ok(w.at("model_start") === undefined || w.at("model_start")! >= w.at("kb_end")!, JSON.stringify(w.events));
+  }
+});
+
+test("signed-in: the library search starts beside the decide call and is not repeated", async () => {
+  const w = world({ kbMs: 200, screenMs: 20, webMs: 20, decide: PLAIN_DECIDE });
+  const out = await w.runSignedIn(Q);
+  const seen = JSON.stringify([w.events, w.queries]);
+  assert.ok((out.response.message ?? "").includes("Public universities in Canada"), seen);
+  assert.ok(w.at("kb_start")! < w.at("decide_end")!, seen);
+  assert.deepEqual(w.queries, [Q], seen);
+});
+
+test("signed-in: no early library search for a request, a thing to note, the student's own record, a stress text, an off-topic ask, Hinglish, an open page or personal details", async () => {
+  for (const text of ["Can you note that I have diabetes?", "Can you store that my father earns 5 lakh a year?", "Can you note that my sister Priya lives in Pune?", "Can you delete my data?",
+    "What are my marks in class 12?", "How much did I score in IELTS?", "Is it ok that I failed maths?", "What can a student with diabetes study?", "Is Priya Sharma good at maths?", "Will he get into medicine?",
+    "I have asthma, which careers suit?", "What other subjects are there?", "open the career library", "mujhe kya karna chahiye?"]) assert.equal(isLibraryQuestion(text), false, text);
+  for (const text of [Q, "What documents do I need for Germany?", "Which scholarships are there for Ireland?", "How do I become a lawyer in India?", "Which subjects should I choose for data science?", "Germany tuition fees?"])
+    assert.equal(isLibraryQuestion(text), true, text);
+  let decided = 0;
+  for (const [text, extra] of [["Can you note that I have diabetes?", {}], ["What are my marks in class 12?", {}], ["I feel hopeless and lost, what should I do?", {}], ["Can you write my SOP for Canada?", {}],
+    ["My phone is 9876543210. " + Q, {}], ["Can you delete my data?", {}], [Q, { page: { v: 1, at: "search", state: "ready", q: "masters in Canada", shown: 0, more: false, filters: [], rows: [] } }]] as const) {
+    const w = world({ kbMs: 10, screenMs: 10, webMs: 10, decide: PLAIN_DECIDE });
+    await w.runSignedIn(text, true, {}, "pathlynks-preprod", extra);
+    const end = w.at("decide_end");
+    if (end === undefined) { assert.equal(w.count("decide_start"), 0, text); continue; }
+    decided += 1;
+    assert.ok(w.at("kb_start") === undefined || w.at("kb_start")! >= end, text + JSON.stringify(w.events));
+  }
+  assert.ok(decided >= 3, `the decision ran for ${decided} of the texts`);
+});
+
+test("signed-in: a library answer still wins although the model started early", async () => {
+  const w = world({ kbMs: 200, screenMs: 10, webMs: 10, hits: [HIT_SEMINAR] });
+  const asked: string[] = [];
+  const library = studentProvider();
+  const provider: LlmProvider = { kind: "mock", model: "both-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    asked.push(req.skillName);
+    return req.skillName === "kb-answer" ? library.generate(req) : { inScope: true, answer: OWN_TEXT } as T;
+  } };
+  const out = await w.runSignedIn("Which country should I choose, does Germany charge tuition at public universities?", true, { provider }, "pathlynks-preprod", MEMORY);
+  const seen = JSON.stringify([asked, out.response]);
+  assert.equal(asked.at(-1), "kb-answer", seen);
+  assert.ok(asked.length === 2, seen);
+  assert.ok(!seen.slice(seen.indexOf("]")).includes("Mathematics matters most"), seen);
+  assert.match(JSON.stringify(out.response), /charge no tuition/, seen);
+});
+
+test("signed-in: an early search with other words than the final query is not used", async () => {
+  const w = world({ kbMs: 20, screenMs: 20, webMs: 20, decide: { ms: 60, out: decided({ refersTo: "last_answer" }) } });
+  await w.runSignedIn("What about the fees?", true, {}, "vidysea-dev", { memory: { revision: "r1", facts: [], messages: [{ role: "user", text: Q }, { role: "assistant", text: WEB_TEXT }] } });
+  const seen = JSON.stringify(w.queries);
+  assert.equal(w.queries.at(-1) !== "What about the fees?" || w.queries.length === 1, true, seen);
+  assert.ok(w.queries.at(-1)!.includes("Canada"), seen);
+});
+
+test("signed-in: a sourced web answer that is ready does not wait for the second library step; without a source it does", async () => {
+  const refused = { status: "not_answered" };
+  const fast = world({ kbMs: 200, screenMs: 10, webMs: 10, ask: { ms: 10, out: refused } });
+  const a = await fast.runSignedIn(Q);
+  assert.ok((a.response.message ?? "").includes("Public universities in Canada"), a.response.message);
+  assert.equal(fast.count("ask_start"), 0, JSON.stringify(fast.events));
+  const slow = world({ kbMs: 10, screenMs: 10, webMs: 200, ask: { ms: 3000, out: refused } });
+  const t0 = Date.now();
+  await slow.runSignedIn(Q);
+  assert.equal(slow.count("ask_end"), 0, JSON.stringify(slow.events));
+  assert.ok(Date.now() - t0 < 2500);
+  const bare = world({ kbMs: 100, screenMs: 10, webMs: 10, webSources: [], ask: { ms: 100, out: refused } });
+  await bare.runSignedIn(Q);
+  assert.equal(bare.count("ask_end"), 1, JSON.stringify(bare.events));
+});
+
+test("signed-in: two students on one shared graph never read each other's early work", async () => {
+  const w = world({ kbMs: 30, screenMs: 10, webMs: 10, modelText: OWN_TEXT, decide: { ms: 30, out: decided() } });
+  const other = { memory: { revision: "r2", messages: [], facts: [{ key: "interest", value: "painting", source: "pathlynks" }] } };
+  const go = (extra: Record<string, unknown>) => w.runSignedIn(OWN, true, { shared: w.signedDeps }, "pathlynks-preprod", extra);
+  await Promise.all([go(MEMORY), go(other)]);
+  assert.equal(w.queries.length, 2);
+  assert.deepEqual(w.modelAsks.map((x) => [x.includes("computers"), x.includes("painting")]).sort(), [[false, true], [true, false]], JSON.stringify(w.modelAsks));
+});
+
+test("signed-in: the first line is sent only once the screen clears, and never for a moved, stressed or unscreened turn", async () => {
+  const leads: string[] = [];
+  const probe = (): StudentTurnProbe => ({ onLead: (l) => { leads.push(l.text); } });
+  const ok = world({ kbMs: 300, screenMs: 50, webMs: 10 });
+  await ok.runSignedIn(Q, true, {}, "vidysea-dev", {}, probe());
+  assert.equal(leads.length, 1);
+  assert.ok(!leads[0]!.includes("Canada"), "a fixed line, never the student's words");
+  leads.length = 0;
+  for (const [o, text, screened] of [[{ severity: "critical" }, Q, true], [{ screenThrows: true }, Q, true], [{}, Q, false], [{}, "I feel hopeless, which university should I pick?", true], [{ decide: { ms: 10, out: OPEN } }, FIND, true]] as const) {
+    const w = world({ kbMs: 50, screenMs: 10, webMs: 10, ...o });
+    await w.runSignedIn(text, screened, {}, "vidysea-dev", {}, probe());
+    assert.deepEqual(leads, [], text + JSON.stringify(o));
+  }
 });

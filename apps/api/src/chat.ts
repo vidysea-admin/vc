@@ -200,7 +200,7 @@ import {
   type TurnStage,
 } from "@vc/engine";
 import { emitEngineeringAlert, type EngineeringAlert, type GroundingBudget, type GenerateRequest, type LlmProvider } from "@vc/providers";
-import { AnonymousRateLimiter, splitPageField, turnDeadlineFrom, type GuestChatLogClaimer } from "./anonymous.js";
+import { AnonymousRateLimiter, leadStream, splitPageField, turnDeadlineFrom, type GuestChatLogClaimer, type TurnLead } from "./anonymous.js";
 import { AuthError, bearerToken, type StudentAuthContext, type StudentJwtVerifier } from "./auth.js";
 import { GATE_APPROVER_ENV, assertGoLive } from "./go-live-gate.js";
 import { NO_MEMORY_POLICY, parseMemoryPolicy, type MemoryPolicy, type ProfileReadNotice, PartnerRegistryUnavailableError, isPartnerKeyToken, partnerStudentFromHeaders, type PartnerRegistry } from "./partners.js";
@@ -1708,9 +1708,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
    * D-177: runs the turn and, when the carry-over finished for this turn (copy, strip and marker all done, or deliberately not possible), adds `guestChatCarried: true` to a 200 reply.
    * A crisis turn's carry-over is deferred: it starts only once the reply exists.
    */
-  async function handleTurn(req: ApiRequest, who: Who, params: Record<string, string>): Promise<ApiResponse> {
+  async function handleTurn(req: ApiRequest, who: Who, params: Record<string, string>, onLead?: (lead: TurnLead) => void): Promise<ApiResponse> {
     const carry: CarryState = { done: false };
-    const res = await handleTurnInner(req, who, params, carry);
+    const res = await handleTurnInner(req, who, params, carry, onLead);
     if (carry.deferred) {
       const run = carry.deferred;
       void run().catch(() => logEvent("guest_chat_carry_over_failed"));
@@ -1726,7 +1726,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     return res;
   }
 
-  async function handleTurnInner(req: ApiRequest, who: Who, params: Record<string, string>, carry: CarryState): Promise<ApiResponse> {
+  async function handleTurnInner(req: ApiRequest, who: Who, params: Record<string, string>, carry: CarryState, onLead?: (lead: TurnLead) => void): Promise<ApiResponse> {
     const { ctx, db, now } = who;
     const threadId = params.threadId!;
     const body = await readJson(req, { helpline: true });
@@ -2114,6 +2114,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         stage: (name, ms) => {
           if ((TURN_STAGES as readonly string[]).includes(name) && Number.isFinite(ms)) stages[name] = (stages[name] ?? 0) + Math.max(0, Math.round(ms));
         },
+        // 26 Dec: the early line (fixed words, never stored) for a caller that reads a stream; only on a full turn, never beside a crisis or a consent reply.
+        ...(onLead && variant === "full" && !crisis ? { onLead } : {}),
       };
       // 22 Dec: a "remember that ..." turn. The detail is read while the answer is written; it is stored only after the answer is back and allowed.
       const factTurn = { tenantId: ctx.tenantId, studentId: ctx.studentId, threadId, turnId };
@@ -2654,7 +2656,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
 
     const db = deps.dbForTenant(ctx.tenantId);
     const who: Who = { ctx, db, now: nowDate(), signedStudent: !isPartnerKeyToken(token) };
-    if (matched.id === "postChatTurn") return handleTurn(req, who, matched.params);
+    if (matched.id === "postChatTurn") return leadStream(req, (onLead) => handleTurn(req, who, matched.params, onLead), failedRequest);
 
     const limited = limitCheck(ctx, matched.id);
     if (limited) return limited;
@@ -2836,14 +2838,18 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     }
   }
 
+  function failedRequest(err: unknown): ApiResponse {
+    const mapped = mapError(err);
+    if (mapped) return mapped;
+    logEvent("chat_request_failed", { status: 500, error: err instanceof Error ? err.name : "error" });
+    return fail(500, "internal");
+  }
+
   return async (req) => {
     try {
       return await handle(req);
     } catch (err) {
-      const mapped = mapError(err);
-      if (mapped) return mapped;
-      logEvent("chat_request_failed", { status: 500, error: err instanceof Error ? err.name : "error" });
-      return fail(500, "internal");
+      return failedRequest(err);
     }
   };
 }
