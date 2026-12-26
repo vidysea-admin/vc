@@ -56,6 +56,7 @@ import {
 } from "../src/student/lang.js";
 import { pageSummaryText } from "../src/tools/navigate.js";
 import { choiceHint } from "../src/student/graph.js";
+import { budgetSpanSaved } from "../src/student/lang.js";
 import { ASK_ANSWERED, HIT_SEMINAR, HIT_LOW_SCORE, HIT_UNLISTED_RECORDING, NOW, SEARCH_OK, SESSION_SEM_2, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 const AUTH = { role: "student" as const, studentId: "syn-stu-3", tenantId: "sandbox" };
@@ -5330,6 +5331,16 @@ test("23 Dec (S-27): what was I asking about gives the last question back, never
   assert.match(await ask([ASKED, OPENING], ["What was I asking about?", "You asked."], ["main kya pooch raha tha?", "You asked."]), new RegExp(`last question here was: "${ASKED}"`));
 });
 
+test("26 Dec (S-27): what was I asking about is the last question, whatever else the model named and with no move at all", async () => {
+  const ask = async (typed: string, over: Record<string, unknown>) => (await sideWorld({ move: { ...decision({ move: "answer", intent: "profile_view" }), ...over } as never }).signed(typed, talk([ASKED, OPENING]))).response.message ?? "";
+  for (const over of [{ about: "recall", details: ["last_question", "country"] }, { about: "recall", details: [] }, {}]) assert.match(await ask("What was I asking about?", over), new RegExp(`^Your last question here was: "${ASKED}"`), JSON.stringify(over));
+  assert.doesNotMatch(await ask("What do you remember about me?", {}), /last question/);
+  // A saved detail asked for by name in the same breath is said too; one the model only added is not.
+  const both = async (typed: string, details: string[]) => (await sideWorld({ move: { ...decision({ move: "answer", intent: "profile_view" }), about: "recall", details } as never }).signed(typed, { memory: { ...talk([ASKED, OPENING]).memory, facts: [{ key: "budget", value: "₹25 lakh", source: "student-confirmed" }, { key: "target_country", value: "Canada", source: "student-confirmed" }] } })).response.message ?? "";
+  for (const details of [["budget", "last_question"], []]) assert.match(await both("what is my budget and what was I asking about?", details), new RegExp(`^Budget: ₹25 lakh[^\\n]*\\n\\nYour last question here was: "${ASKED}"`), JSON.stringify(details));
+  assert.match(await both("What was I asking about?", ["last_question", "country"]), /^Your last question here was/);
+});
+
 test("what next: after a search compare, then the shortlist; after a shortlist cost, scholarship or visa; one sentence and one card", async () => {
   const text = "What should I do next?";
   const move = decision({ move: "next_step", intent: "navigate_steps" });
@@ -5618,6 +5629,9 @@ test("carry B: the comparison is asked for a lean first, then the other one, the
   for (const text of ["Compare masters in computer science in Canada and Australia, my budget is 30 lakh", "Compare Canada and Australia, only English medium"]) assert.match(choiceHint(text), /which one you lean towards/, text);
   // T-23: a budget with no span is asked about once; a span the student gave is not.
   assert.match(choiceHint("UK ya Canada, MBA ke liye kaunsa better hai mere liye? budget 30 lakh hai"), /whether that budget is per year or for the whole course/);
+  assert.doesNotMatch(choiceHint("UK ya Canada, MBA ke liye kaunsa better hai mere liye? budget 30 lakh hai", true), /question back asks, in words/);
+  for (const [value, saved] of [["30 lakh per year", true], ["30 lakh in total", true], ["₹30 lakh", false]] as const) assert.equal(budgetSpanSaved({ mode: "authenticated", memory: { facts: [{ key: "budget", value }] } }), saved, value);
+  assert.equal(budgetSpanSaved({ mode: "anonymous" }), false);
   for (const text of ["UK or Canada for an MBA? my total budget is 30 lakh", "UK or Canada for an MBA, which is better?"]) assert.doesNotMatch(choiceHint(text), /whole course/, text);
   // Review: a fact asked about two countries is told for each; no winner is asked for.
   const carried = " (about the earlier question: comparing Canada and Ireland for masters data science, budget 30 lakh)";

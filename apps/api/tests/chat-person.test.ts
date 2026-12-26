@@ -1819,8 +1819,8 @@ test("draft turn: 'write my SOP from what you know' gives the sheet, one questio
       // 25 Dec (S-31): asked again with nothing new, the outline already holds the student's lines, so the sheet is not printed over it.
       const again = await say("Write my SOP from what you know about me", { draftOp: "open", draftEssay: true });
       assert.match(again.message, /1\. Opening:/); assert.match(again.message, /I like making robots move by themselves/);
-      assert.doesNotMatch(again.message, /\n- (?:Course|Activities|Projects):/, again.message);
-      assert.match(again.message, /\n- Country: Canada/, "what the outline does not hold is still shown");
+      assert.doesNotMatch(again.message, /\n- (?:Activities|Projects):/, again.message);
+      assert.match(again.message, /\n- Course: masters in computer science[\s\S]*\n- Country: Canada/, "what the outline only mentions, or does not hold, is still shown (26 Dec: the course went missing)");
       assert.equal(questions(again.message), 1, again.message);
       assert.equal((await drafts()).length, 1);
     } finally { w.cleanup(); }

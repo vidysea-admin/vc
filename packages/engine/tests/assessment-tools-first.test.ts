@@ -176,6 +176,22 @@ test("T-055: report timeout preserves live status, citation and link survive the
   assert.match(long,/Sources: Pathlynks combined_report_llm_data[\s\S]*career-quest\/know-yourself/);
 });
 
+test("26 Dec (S-25): with the report unreadable, a finished student hears the assessments, the top match and one step, not only a count", async () => {
+  const done = {...status, value:"2 assessments completed; Learning Style; Personality"};
+  const matches = {key:"career_matches", value:["Healthcare (fit: 97, careers: Doctor, Nurse)","Design (fit: 97, careers: Illustrator)","Technology (fit: 96, careers: Tester)","Finance (fit: 95, careers: Auditor)"].join("; "), source:"pathlynks" as const};
+  const ports = {getAssessmentStatus: unavailable, getCombinedReportSummary: unavailable};
+  const said = await ask("Show my assessment results.",[done,matches],ports);
+  assert.match(said,/can't open the report itself right now[\s\S]*finished 2 assessments: Learning Style, Personality\.[\s\S]*strongest match is Healthcare \(fit 97\), but your top 4 matches are nearly level[\s\S]*One thing to try: /);
+  assert.match(said,/\/my-report/);
+  // Matches held back are not said, and a stressed ask keeps the short reply.
+  const held = (await reply("Show my assessment results.",[done,matches],ports,"pathlynks-preprod",{blockPortalMatches:async()=>true} as never)).message ?? "";
+  assert.doesNotMatch(held,/Healthcare|Design|97/);
+  assert.doesNotMatch(await ask("I am so stressed, show my assessment results.",[done,matches],ports),/strongest match/);
+  // Only a count and no result to say: the reply it had. A named-assessments ask keeps its list.
+  assert.match(await ask("Show my assessment results.",[done],ports),/2 assessments completed[\s\S]*can't read/);
+  assert.match(await ask("My completed assessments",[done,matches],ports),/- Personality/);
+});
+
 test("T-055: third-party questions cannot trigger a data read or disclose signed fields", async () => {
   let reads = 0;
   const read = async () => { reads++; return unavailable(); };

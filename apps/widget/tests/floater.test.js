@@ -5591,7 +5591,7 @@ test("T055.8 a fresh signed subject request opens the tab on arrival and checks 
     try {
       await x.q.h.ready;
       assert.equal(x.clicked,n);
-      if(n)assert.match(x.q.log.textContent,/No subjects|no subjects/i);
+      if(n)assert.match(x.q.log.textContent,/Is board ke liye koi subjects listed nahi hain/);
       assert.equal(x.tab.store.has("vc-reopen"),false);
     } finally {x.q.h.destroy();}
   }
@@ -5610,16 +5610,70 @@ function addSubjectsWorld(opts={}) {
   return w;
 }
 test("25 Dec: Subject Selection opens the page's own Add subjects form and says when the site's message covers it",async()=>{
-  for (const [opts,n,said] of [[{},1,/Subject Selection is open\. Choose your board/],[{popup:true},1,/Subject Selection is open\. Press Got it/],
-    [{already:true},0,/Subject Selection is open\. Choose your board/],[{typed:true},0,null],[{count:2},0,null],[{dead:true},1,null]]) {
+  for (const [opts,n,said] of [[{},1,/Choose your board and subjects on the page\./],[{popup:true},1,/Press Got it on the page, then choose your board and subjects\./],
+    [{already:true},0,/Choose your board and subjects on the page\./],[{typed:true},0,null],[{count:2},0,null],[{dead:true},1,null]]) {
     const w=addSubjectsWorld(opts);
     await w.q.h.ready;w.q.h.open();
     try {
       await sendText(w.q,"Open Subject Selection.");
       assert.equal(w.clicked,n,JSON.stringify(opts));
-      if(said)assert.match(w.q.log.textContent,said);else assert.doesNotMatch(w.q.log.textContent,/Subject Selection is open/);
+      if(said)assert.match(w.q.log.textContent,said);else assert.doesNotMatch(w.q.log.textContent,/Choose your board|Press Got it/);
     } finally {w.q.h.destroy();}
   }
+});
+// 26 Dec: the note follows the language of the ask, never repeats the reply, and keeps "Subject Selection" / "Got it" in English.
+test("26 Dec: the Subject Selection note is in the language of the ask",async()=>{
+  const form="\u092a\u0947\u091c \u092a\u0930 \u0905\u092a\u0928\u093e \u092c\u094b\u0930\u094d\u0921 \u0914\u0930 \u0935\u093f\u0937\u092f \u091a\u0941\u0928\u093f\u090f\u0964";
+  const cover="\u092a\u0947\u091c \u092a\u0930 Got it \u0926\u092c\u093e\u0907\u090f, \u092b\u093f\u0930 \u0905\u092a\u0928\u093e \u092c\u094b\u0930\u094d\u0921 \u0914\u0930 \u0935\u093f\u0937\u092f \u091a\u0941\u0928\u093f\u090f\u0964";
+  for (const [ask,opts,said] of [["Mujhe subject selection karna hai.",{},"Page par apna board aur subjects chuniye."],
+    ["Mujhe subject selection karna hai.",{popup:true},"Page par Got it dabaiye, phir apna board aur subjects chuniye."],
+    ["\u092e\u0941\u091d\u0947 \u0935\u093f\u0937\u092f \u091a\u092f\u0928 \u0915\u0930\u0928\u093e \u0939\u0948",{},form],
+    ["\u092e\u0941\u091d\u0947 \u0935\u093f\u0937\u092f \u091a\u092f\u0928 \u0915\u0930\u0928\u093e \u0939\u0948",{popup:true},cover]]) {
+    const w=addSubjectsWorld(opts);
+    await w.q.h.ready;w.q.h.open();
+    try {
+      await sendText(w.q,ask);
+      assert.equal(w.clicked,1,ask);
+      assert.ok(w.q.log.textContent.includes(said),ask);
+      assert.doesNotMatch(w.q.log.textContent,/Choose your board|Press Got it on|Subject Selection is open/);
+    } finally {w.q.h.destroy();}
+  }
+});
+test("26 Dec: while the site's message covers the form the note follows the student closing it, and stops after the bound",async()=>{
+  const realSet=global.setTimeout,slow=[];
+  global.setTimeout=(fn,ms,...rest)=>{if(ms===1000){slow.push(fn);return {unref(){}};}return realSet(fn,ms,...rest);};
+  try {
+    for (const closes of [true,false]) {
+      slow.length=0;
+      const opts={popup:true},w=addSubjectsWorld(opts);
+      await w.q.h.ready;w.q.h.open();
+      try {
+        await sendText(w.q,"Mujhe subject selection karna hai.");
+        assert.match(w.q.log.textContent,/Page par Got it dabaiye/);
+        assert.equal(slow.length,1);
+        if (closes) {
+          opts.popup=false;slow.shift()();
+          assert.match(w.q.log.textContent,/Page par apna board aur subjects chuniye\./);
+          assert.doesNotMatch(w.q.log.textContent,/Got it dabaiye/);
+          assert.equal(slow.length,0);
+        } else {
+          let runs=0;
+          while (slow.length) {slow.shift()();runs++;assert.ok(runs<=60,"bounded");}
+          assert.equal(runs,60);
+          assert.match(w.q.log.textContent,/Page par Got it dabaiye/);
+        }
+        assert.equal(w.clicked,1,"never clicks the site's Got it or Add subjects again");
+      } finally {w.q.h.destroy();}
+    }
+    // teardown: a pending slow check does nothing after destroy
+    const opts={popup:true},w=addSubjectsWorld(opts);
+    await w.q.h.ready;w.q.h.open();
+    slow.length=0;
+    await sendText(w.q,"Mujhe subject selection karna hai.");
+    w.q.h.destroy();opts.popup=false;
+    while (slow.length) slow.shift()();
+    assert.doesNotMatch(w.q.log.textContent,/Page par apna board aur subjects chuniye\./);
+  } finally {global.setTimeout=realSet;}
 });
 test("T055.8 a stale or unauthorised action cannot navigate even after the chat reopens",async()=>{
   const x=subjectWorld(true,Date.now()+"u",subjectQ,{deny:true});
@@ -5651,7 +5705,8 @@ test("T055.8 a typed command inside Career Selection uses the subject tab withou
   try {
     await sendText(w.q,"Open Subject Selection.");
     assert.equal(w.clicked,1);assert.deepEqual(w.page.loc.assigned,[]);
-    assert.match(w.q.log.textContent,/no subjects/i);
+    assert.match(w.q.log.textContent,/No subjects are listed for this board\. Check with your school admin\./);
+    assert.doesNotMatch(w.q.log.textContent,/Checking Subject Selection|Subject Selection is open\./);
   } finally {w.q.h.destroy();}
 });
 const peopleQ="Show my People Like Me matches";

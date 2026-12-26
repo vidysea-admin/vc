@@ -2324,9 +2324,31 @@
           "|(?:(?:(?:can|could) you )?help me (?:to )?|i (?:want|need) to )(?:choose|select|pick) (?:my |the )?subjects)[.!?।]*$","i").test(t)) return true;
       return /^(?:(?:(?:can|could) you (?:please )?)?(?:open|go to|take me to) (?:my |the )?subject selection|i (?:want|need) to (?:start|begin|do) (?:my )?subject selection|(?:mujhe|mere ko|merko|मुझे|मेरे को) (?:subject selection|सब्जेक्ट सिलेक्शन|विषय चयन) (?:karna hai|करना है))[.!?।]*$/i.test(t);
     }
+    // 26 Dec: the note says only what the reply above it does not (the page state), in the language of the chat. "Subject Selection" and "Got it" are the site's own words.
+    var SUBJECT_NOTES = {
+      en: {check:"Checking the page.", form:"Choose your board and subjects on the page.", covered:"Press Got it on the page, then choose your board and subjects.",
+        empty:"No subjects are listed for this board. Check with your school admin.", open:"Subject Selection is open.", fail:"Could not open Subject Selection. On this Career Selection page, open the subjects section."},
+      "hi-Latn": {check:"Page check ho raha hai.", form:"Page par apna board aur subjects chuniye.", covered:"Page par Got it dabaiye, phir apna board aur subjects chuniye.",
+        empty:"Is board ke liye koi subjects listed nahi hain. Apne school admin se poochiye.", open:"Subject Selection khula hua hai.", fail:"Subject Selection nahi khul paya. Is Career Selection page par subjects wala hissa kholiye."},
+      hi: {check:"\u092a\u0947\u091c \u091c\u093e\u0901\u091a\u093e \u091c\u093e \u0930\u0939\u093e \u0939\u0948\u0964", form:"\u092a\u0947\u091c \u092a\u0930 \u0905\u092a\u0928\u093e \u092c\u094b\u0930\u094d\u0921 \u0914\u0930 \u0935\u093f\u0937\u092f \u091a\u0941\u0928\u093f\u090f\u0964",
+        covered:"\u092a\u0947\u091c \u092a\u0930 Got it \u0926\u092c\u093e\u0907\u090f, \u092b\u093f\u0930 \u0905\u092a\u0928\u093e \u092c\u094b\u0930\u094d\u0921 \u0914\u0930 \u0935\u093f\u0937\u092f \u091a\u0941\u0928\u093f\u090f\u0964",
+        empty:"\u0907\u0938 \u092c\u094b\u0930\u094d\u0921 \u0915\u0947 \u0932\u093f\u090f \u0915\u094b\u0908 \u0935\u093f\u0937\u092f \u0938\u0942\u091a\u0940 \u092e\u0947\u0902 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964 \u0905\u092a\u0928\u0947 \u0938\u094d\u0915\u0942\u0932 \u090f\u0921\u092e\u093f\u0928 \u0938\u0947 \u092a\u0942\u091b\u093f\u090f\u0964",
+        open:"Subject Selection \u0916\u0941\u0932\u093e \u0939\u0941\u0906 \u0939\u0948\u0964",
+        fail:"Subject Selection \u0928\u0939\u0940\u0902 \u0916\u0941\u0932 \u092a\u093e\u092f\u093e\u0964 \u0907\u0938 Career Selection \u092a\u0947\u091c \u092a\u0930 \u0935\u093f\u0937\u092f\u094b\u0902 \u0935\u093e\u0932\u093e \u0939\u093f\u0938\u094d\u0938\u093e \u0916\u094b\u0932\u093f\u090f\u0964"}
+    };
+    function subjectLang() { // the student's own last line first, else the chat as the page lines read it (draftLang)
+      for (var i = hist.length - 1; i >= 0; i--) {
+        if (hist[i].cls !== "me") continue;
+        var said = String(hist[i].text || "");
+        if (/[\u0900-\u097f]/.test(said)) return "hi";
+        if ((said.match(HINGLISH_WORDS) || []).length >= 1) return "hi-Latn";
+        break;
+      }
+      return draftLang();
+    }
     function checkSubjectTab() {
       if (!auth || !authValid || destroyed || panel.hidden || readOnlyChat || !portalHere(subjectsPage) || !ownsSelectedThread()) return;
-      var epoch=threadEpoch, generation=scopeVersion, tries=0, clicked=false, note=add("note","Checking Subject Selection.");
+      var epoch=threadEpoch, generation=scopeVersion, tries=0, covers=0, clicked=false, T=SUBJECT_NOTES[subjectLang()], note=add("note",T.check);
       clearTimeout(portalTimer);
       function inspect() {
         if (destroyed || dead || epoch!==threadEpoch || generation!==scopeVersion || panel.hidden || !note.parentNode || consentNeeded ||
@@ -2353,19 +2375,21 @@
           if (formOpen()) {
             // The site's own first-visit message can lie over the form. It stays the student's to close.
             var covered=Array.prototype.some.call(doc.querySelectorAll("h2"),function(h){return h.textContent.trim()==="Why Career Selection is Important?" && portalVisible(h);});
-            setLine(note,covered ? "Subject Selection is open. Press Got it on the page to see it, then choose your board and subjects." : "Subject Selection is open. Choose your board and subjects on the page.");
+            setLine(note,covered ? T.covered : T.form);
+            // Stay with it while the message covers the form (about 60 s, slower), so the note follows the student closing it. Never click it for them.
+            if (covered && ++covers<=60) portalTimer=setTimeout(inspect,1000);
             return;
           }
           if (mounted) {
             var empty=Array.prototype.some.call(doc.querySelectorAll("main p"),function(n){
               return /^No subjects found(?: for this board\.)?$/.test(n.textContent.trim()) && portalVisible(n);
             });
-            setLine(note,empty ? "Subject Selection is open. No subjects are listed for this board. Check with your school admin." : "Subject Selection is open.");
+            setLine(note,empty ? T.empty : T.open);
             return;
           }
         } catch (ignore) { /* unrecognised portal, leave the choice to the student */ }
         if (++tries<24) portalTimer=setTimeout(inspect,250);
-        else setLine(note,"I could not open Subject Selection for you. On this Career Selection page, open the subjects section.");
+        else setLine(note,T.fail);
       }
       inspect();
     }

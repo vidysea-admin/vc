@@ -129,6 +129,8 @@ for (const tenant of ["pathlynks-preprod", "vidysea-dev"]) {
     const plan = "Spend one hour drawing the heart and one hour adding labels.";
     const brief = "Spend thirty minutes adding labels.";
     const clarify = "Which activity do you mean?";
+    // The answer to a Hinglish ask is in Hinglish: a whole English sentence there is asked for again (26 Dec).
+    const clarifyHinglish = "Kis activity ki baat hai?";
     async function ask(thread:string, text:string, answer:string, expected:"carry"|"isolated"|"plain", second=false) {
       w.clock.ms += 1500;
       w.provider.setResponse("kb-general-guidance",{answer});
@@ -170,7 +172,7 @@ for (const tenant of ["pathlynks-preprod", "vidysea-dev"]) {
     const denied = await call(w,"GET",threadsPath(id)+"/"+a,{token:other});
     assert.equal(denied.status,404);
     assert.doesNotMatch(denied.body,/poster|heart/i);
-    await ask(await newThread(w,other,otherId),shorter,clarify,"isolated",true);
+    await ask(await newThread(w,other,otherId),shorter,clarifyHinglish,"isolated",true);
 
     const b = await newThread(w,token,id);
     await ask(b,first,poster,"plain");
@@ -178,7 +180,7 @@ for (const tenant of ["pathlynks-preprod", "vidysea-dev"]) {
     await ask(b,"How can I plan a history essay?","Read about the topic first.","plain");
     // Q11 allows history inside this thread. The new query must not resolve
     // the pronoun to the superseded activity.
-    await ask(b,shorter,clarify,"plain");
+    await ask(b,shorter,clarifyHinglish,"plain");
 
     for (const boundary of ["no-text","no-consent"]) {
       const thread = await newThread(w,token,id);
@@ -186,7 +188,7 @@ for (const tenant of ["pathlynks-preprod", "vidysea-dev"]) {
       await ask(thread,split,plan,"carry");
       if (boundary==="no-text") {
         await markChatThreadTextNotStored(w.deps.dbForTenant(tenant),{studentId:id,threadId:thread});
-        await ask(thread,shorter,clarify,"isolated");
+        await ask(thread,shorter,clarifyHinglish,"isolated");
       } else {
         w.clock.ms+=1500;
         const before = w.provider.calls.length, kbBefore = w.kb.calls.length;

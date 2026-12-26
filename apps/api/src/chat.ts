@@ -1339,7 +1339,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     };
     const essay = ask.essay ? [say(who.ctx.tenantId.startsWith("vidysea") ? DRAFT_LINES.essay : DRAFT_LINES.essayThere)] : [];
     // S-31: beside "the essay stays in your words", the order it can take with the student's own points in place.
-    const OUTLINE_KEYS: ReadonlySet<string> = new Set<DraftLine["key"]>(["course", "projects", "activities", "work_experience", "why_course", "university", "why_university", "career_goal"]);
+    const OUTLINE_KEYS: ReadonlySet<string> = new Set<DraftLine["key"]>(["projects", "activities", "work_experience", "why_course", "why_university", "career_goal"]);
     const outline = (sheet: readonly DraftLine[]): string[] => {
       if (!ask.essay) return [];
       const of = (...keys: DraftLine["key"][]): string => keys.flatMap((k) => sheet.filter((l) => l.key === k && calmLine(l)).map((l) => cut(l.value, 100))).join("; ");

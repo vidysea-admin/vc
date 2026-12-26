@@ -1195,6 +1195,9 @@ test("23 Dec: about recall with `details` answers only what was asked, whatever 
     assert.match(result.response.message!, want, text); assert.equal(result.selectedTool, "profile_view"); assert.equal(web, 0);
     assert.doesNotMatch(result.response.message!, /internal|77/);
   }
+  // 26 Dec (S-28): what they named is said back in no form label of ours; the plain question about it keeps the label.
+  const bare = { memory: { messages: [], revision: "r1", facts: [{ key: "budget", value: "₹25 lakh", source: "student-confirmed" }] } };
+  assert.match((await askOwn("what did I tell you about chess and the debate club?", { about: "recall", details: ["extracurricular"] }, bare)).result.response.message!, /^I have nothing saved yet for that detail\./);
   // Everything asked, a name of the site's own records, or a site key that is never shown: the list, as before.
   for (const [text, details] of [["What do you remember about me?", ["budget"]], ["what do you have on me?", []], ["what were my marks, as I told you?", ["marks"]], ["what is that code of mine?", ["x_internal_code"]]] as const) {
     const said = (await askOwn(text, { about: "recall", details: [...details] })).result.response.message!;
@@ -1795,6 +1798,15 @@ test("next step on PathLynks (S-WN): with nothing read, a short plan, its two pa
     assert.match(JSON.stringify(after.cardUi ?? after.response.ui), /know-yourself/);
   }
   assert.doesNotMatch((await go("What should I do next this month?", memory("Nursing needs biology in Class 12."))).response.message ?? "", /1\. Finish the assessments/);
+  // 26 Dec: a results reply is kept as a receipt; with the site's signed count it is results talk, without one it is any record.
+  const receipt = (value?: string, asked = "Show my results") => ({ memory: { messages: [{ role: "user", text: asked }, { role: "assistant", text: "Your portal records are checked live. Ask again to see the current result." }], facts: value ? [{ key: "assessment_status", value, source: "pathlynks" }] : [], revision: "r1" } });
+  assert.match((await go("What should I do next this month?", receipt("3 assessments completed"))).response.message!, /1\. Open My Matches/);
+  assert.doesNotMatch((await go("What should I do next this month?", receipt())).response.message ?? "", /1\. Finish the assessments/);
+  assert.doesNotMatch((await go("What should I do next this month?", receipt("3 assessments completed", "Show my shortlist"))).response.message ?? "", /1\. Open My Matches/, "the receipt of another record is no results talk");
+  // S-WN as a student walks it: the matches, why the first one fits, then the month. The match ask is two turns back.
+  const walked = (...asks: string[]) => ({ memory: { ...receipt("3 assessments completed").memory, messages: asks.flatMap((q) => [{ role: "user", text: q }, { role: "assistant", text: "Your portal records are checked live. Ask again to see the current result." }]) } });
+  assert.match((await go("What should I do next this month?", walked("Which careers match me best?", "Why does the first one fit me?"))).response.message!, /1\. Open My Matches/);
+  assert.doesNotMatch((await go("What should I do next this month?", walked("Which careers match me best?", "Show my shortlist"))).response.message ?? "", /1\. Open My Matches/);
   // The student's own next step, a talk, stress, another site: none of them gets this plan.
   for (const [text, extra, tenant] of [["What should I do next?", facts([{ key: "quest_next_step", value: "Join a science club" }]), undefined], ["What should I do next? I feel hopeless", {}, undefined],
     ["What should I do next for a masters in Canada?", {}, undefined], ["what should I do next to become a doctor", {}, undefined], ["what should I do next after 12th", {}, undefined], ["What should I do next this month?", {}, "vidysea-dev"]] as const)
@@ -1877,7 +1889,7 @@ test("24 Dec: a follow-up carries every career the answer listed, whole, and com
     const q = resolveGuestFollowUp(FEWEST, [{ q: LIKES_MATHS, a }]);
     assert.deepEqual(/\(among ([^()]+)\)$/u.exec(q)?.[1]?.toLowerCase().split(", "), all, q);
     assert.match(fieldRule(q), /Compare every option in the brackets on the same terms/u);
-    assert.match(fieldRule(q), /first degree or qualification that lets someone start that work.*say plainly that they tie.*never add them into those years/u); assert.doesNotMatch(fieldRule(q), /\d/u);
+    assert.match(fieldRule(q), /first degree or qualification that lets someone start that work.*one whole number of years, never a range.*saying plainly that they tie.*never add them into those years/u); assert.doesNotMatch(fieldRule(q), /\d/u);
     const { sent } = await plGuest(FEWEST, undefined, [{ q: LIKES_MATHS, a }]);
     assert.match(sent, /financial engineering, software development, cryptography/iu);
     assert.match(sent, /usual years of study after class twelve/u);

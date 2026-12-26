@@ -126,6 +126,10 @@ test("T-02: the correction fits the reply language; Devanagari under a Hinglish 
   const deva = "अगर आपको चित्र बनाना पसंद है तो एनिमेशन और ग्राफिक डिज़ाइन अच्छे विकल्प हैं।";
   assert.equal(scriptRuleFor("en", "तुला चित्र काढायला आवडत असेल तर अ‍ॅनिमेशन आणि ग्राफिक डिझाइन हे चांगले पर्याय आहेत."), undefined); assert.equal(scriptRuleFor("en", DRAW_BAD), EN_SCRIPT_RULE); assert.equal(scriptRuleFor("en", DRAW_GOOD), undefined);
   assert.equal(scriptRuleFor("hi-Latn", deva), HI_LATN_SCRIPT_RULE); assert.equal(scriptRuleFor("hi-Latn", DRAW_BAD), undefined); assert.equal(scriptRuleFor("hi", deva), undefined);
+  // 26 Dec (T-23): one whole English sentence in a Hinglish reply is a miss; a title, a short term or a mixed sentence is not.
+  assert.equal(scriptRuleFor("hi-Latn", "I would lean towards the UK for you, as it is a one year course. Canada mein kaam karne ka time zyada milta hai."), HI_LATN_SCRIPT_RULE);
+  for (const bad of ["I would lean towards Germany for you.", "You should apply before the deadline and keep all the documents ready."]) assert.equal(scriptRuleFor("hi-Latn", `${bad} Wahan fees kam hai.`), HI_LATN_SCRIPT_RULE, bad);
+  for (const ok of ["Bachelor of Technology in Computer Science at the University of Delhi for the students.", "UK mein MBA ek saal ka hota hai, isliye the total cost can be of a lower side for you.", "Master of Science in Computer Science. Yeh do saal ka course hai.", "Statement of Purpose for the University of Leeds. Isme apni baat likhiye.", "Aap IELTS de sakte hain."]) assert.equal(scriptRuleFor("hi-Latn", ok), undefined, ok);
 });
 async function drawing(web: string[] | undefined, model: string[]) {
   const asked: string[] = [];

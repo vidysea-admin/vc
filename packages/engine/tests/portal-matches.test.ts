@@ -114,6 +114,25 @@ test("why a match fits: the score, the careers and the traits that were read, ne
     ["why does Healthcare fit me?",/Healthcare is number 1/],["mera pehla match kyun fit hai",/Healthcare.*number 1.*82/],["मेरा पहला मैच मुझे क्यों फिट है?",/Healthcare.*82/],["why do my matches fit me?",/Healthcare \(fit score 82\).*Design \(fit score 64\)/]] as const)
     assert.match((await ask(text,[signed,...REMEMBERED])).response.message ?? "",re,text);
 });
+test("26 Dec: why a match fits says how many assessments it rests on, that near-level matches say little, and one step to try",async()=>{
+  const level={...signed,value:["Healthcare (fit: 97, careers: Doctor, Nurse)","Design (fit: 97, careers: Illustrator)","Technology (fit: 96, careers: Tester)","Finance (fit: 95, careers: Auditor)","Law (fit: 70, careers: Lawyer)"].join("; ")};
+  const done={...signed,key:"assessment_status",value:"2 assessments completed; Learning Style; Personality"};
+  const said=async(text:string,facts=[level,done])=>(await ask(text,facts)).response.message ?? "";
+  const first=await said("why does my first match fit me?");
+  assert.match(first,/number 1 .*fit score of 97\. Your top 4 matches are nearly level \(fit 95 to 97\), so its place says little\./);
+  assert.match(first,/assessment results \(2 finished: Learning Style, Personality\)/);
+  assert.match(first,/\nOne thing to try: Look up Doctor in the Career Library/);
+  assert.doesNotMatch(await said("why is Law on my list"),/nearly level/);
+  assert.match(await said("mera pehla match kyun fit hai"),/4 matches lagbhag barabar hain[\s\S]*\(2 poore: Learning Style, Personality\)[\s\S]*Ek cheez try kijiye/);
+  assert.match(await said("मेरा पहला मैच मुझे क्यों फिट है?"),/4 मैच लगभग बराबर हैं[\s\S]*\(2 पूरे: Learning Style, Personality\)[\s\S]*एक चीज़ आज़माइए/);
+  assert.doesNotMatch(await said("why do my matches fit me?"),/One thing to try/);
+  assert.doesNotMatch(await said("why does my first match fit me?",[signed]),/nearly level|finished/);
+  // The site's live count wins: an older signed count is not said beside it.
+  const live=async(completed:number)=>(await runStudentTurn({kb:fakeKb(),provider:studentProvider(),skillsDir:SKILLS_DIR,speakers:SPEAKERS,now:()=>NOW,hasPriorFlag:NO_PRIOR_FLAG,pathlynksTimeoutMs:100,
+    pathlynks:{getStudentProfile:unavailable,getSavedCareers:unavailable,getCompareList:unavailable,getAssessmentStatus:async()=>({status:"ok" as const,data:{completed,inProgress:0}})}} as never,
+    {mode:"authenticated",auth,threadId:"t",turnId:"r",text:"why does my first match fit me?",memory:{revision:"r1",messages:[],facts:[level,done]}} as never)).response.message ?? "";
+  assert.match(await live(2),/2 finished/); assert.doesNotMatch(await live(3),/finished/);
+});
 test("why a match fits: a live read wins over the signed copy, and traits are named without a made-up link to the match",async()=>{
   const provider=studentProvider();
   const port={getCategoryFits:async()=>({status:"ok" as const,data:[{category:"Technology",fitScore:91}]}),getTraitScores:async()=>({status:"ok" as const,data:[{trait:"Logic",level:"High"},{trait:"Focus",level:"High"}]}),

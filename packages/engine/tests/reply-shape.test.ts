@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
-import { BUDGET_TWO_WAYS_BY_LANG, groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance, ownBudgetUnsaid, toldCareersText, TOLD_CAREERS, unsaidPreference, likelyPersonName } from "../src/student/lang.js";
+import { BUDGET_TWO_WAYS_BY_LANG, COMPARE_HINTS, nearLevel, nearLine, sameYearsHint, groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance, ownBudgetUnsaid, toldCareersText, TOLD_CAREERS, unsaidPreference, likelyPersonName } from "../src/student/lang.js";
 import { choiceHint, guidanceHint, CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, plainReplyText, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, MOVES, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
 import { type NavCatalogue } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
@@ -561,6 +561,17 @@ test("career fit: the fixed question and the Hindi reason lines (no Devanagari a
   assert.match(careerFitReason("hi", { name: "Healthcare", fit: "90" }, false), /Healthcare.*90/u);
   assert.match(careerFitReason("hi", { name: "Healthcare", fit: "90" }, true), /करीब/u);
   assert.doesNotMatch(careerFitReason("hi-Latn", { name: "Healthcare", fit: "90" }, false), /kareeb/u);
+  assert.match(COMPARE_HINTS.lean, /in the language of the student's own message/); assert.match(COMPARE_HINTS.lean, /most or many, never all/);
+  assert.match(sameYearsHint, /one whole number of years, never a range/); assert.match(sameYearsHint, /begin the first sentence by saying plainly that they tie/); assert.doesNotMatch(sameYearsHint, /\d/);
+  // 26 Dec: ten matches at nearly one score are said to be level, in every language; three close ones keep the line they had.
+  const near = nearLevel(["97", "97", "96", "95", "94", "94", "88"])!;
+  assert.deepEqual(near, { n: 6, low: "94", high: "97" });
+  for (const fits of [["97", "96", "95"], ["97", "96", "95", "80"], ["97", undefined, "96", "95", "95"], [], [undefined, "97", "97", "97", "97"], ["90", "97", "97", "97"]]) assert.equal(nearLevel(fits), undefined, String(fits));
+  for (const [lang, re] of [["en", /top 6 matches are nearly level \(fit 94 to 97\), so the order says little and what you enjoy should decide\.$/], ["hi-Latn", /6 matches lagbhag barabar hain \(fit 94 se 97\)/], ["hi", /6 मैच लगभग बराबर हैं \(फिट 94 से 97\)/]] as const) {
+    assert.match(careerFitReason(lang, { name: "Healthcare", fit: "97" }, true, near), re);
+    assert.match(nearLine(lang, near), /6 (?:matches|मैच)[^]*94[^]*97/);
+  }
+  assert.match(nearLine("en", nearLevel(["97", "97", "97", "97"])!), /\(fit 97\)/);
 });
 function plAsk(text: string, value: string | undefined) {
   const deps = { kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, pathlynksTimeoutMs: 100 } as unknown as StudentGraphDeps;

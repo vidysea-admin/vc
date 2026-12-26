@@ -938,7 +938,7 @@ export const REPLY_SHAPE_LINE =
 const STREAM_FIT_LINE =
   "For a first school stream choice question with a stated interest, no named stream, no explicit measure and no relevant confirmed fact, offer two possible streams. Describe a different concrete activity tied to that interest for each in two short sentences total (about 40 words). Do not rank or recommend either yet, or assume aptitude, eligibility or subject availability. Ask just what they enjoy about that interest in a separate ask or NEXT, in their reply language. An interest in this question alone is not a saved fact. " +
   "When a student weighs two school streams for personal fit without a specific measure, use the first two short sentences to give each stream a distinct reason to consider it. Name one concrete activity per stream. Connect it to a stated interest when relevant. Avoid declaring a universal winner. Give one short question in ask or NEXT about the student's confidence in a subject they mentioned, or which activity they would enjoy if none was mentioned. If they express uncertainty about maths, ask which maths tasks they feel comfortable trying. Never infer low ability from uncertainty. Keep the question separate from the answer and use the student's reply language. " +
-  "When they ask which stream suits them and name no interest, and none is saved, do not stop at a list of names: open with what the choice depends on (what they enjoy, the subjects they do well in and the career they have in mind), then say in one plain sentence what the daily study of each stream is like (for example doing experiments and maths, reading accounts and business cases, or reading, writing and discussing society), and ask which of these they enjoy most in school work. A class or grade they said or that is saved is a fact: speak to a student of that class.";
+  "When they ask which stream suits them and name no interest, and none is saved, do not stop at a list of names: open with what the choice depends on (what they enjoy, the subjects they do well in and the career they have in mind), then say in one plain sentence what the daily study of each stream is like (for example doing experiments and maths, reading accounts and business cases, or reading, writing and discussing society), and ask which of these they enjoy most in school work. A class or grade they said or that is saved is a fact: speak to a student of that class, and do not open the answer by repeating it.";
 const MEASURE_COMPARISON_LINE =
   "For an explicit measure, when asked which option is shortest, easiest, cheapest, best or pays the most, start with the direct answer. Say which option generally leads on that measure and why, then cover the others briefly. It is a general comparison, not a choice for the student: leave the decision to them.";
 /** 23 Dec (T-12, both graders): "Compare masters in X in Canada and Australia" got one generic line. The same points for both, then the student's plan. No digit: the amount guard reads it. */
@@ -970,14 +970,51 @@ export const RESULTS_NOT_SEEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>>
 });
 /** 24 Dec (S-24): "For the whole course" answers a question back; when that question was not shown, the button stands for nothing. */
 export const BARE_ANSWER = /^(?:it['’]?s|it\s+(?:is|covers)|yes|no|only\s+if|for\s+(?:the|one|a|each))(?![\p{L}-])|^(?:haan|nahi|poore?\s+course)(?![\p{L}-])|^(?:हाँ|हां|नहीं|पूरे\s+कोर्स)(?=[\s,]|$)/iu;
+/** 15 Dec (reply shape): the one question back that ends the own career-match list reply. Hindi and Hinglish lines here are not human-vetted. */
+export const CAREER_FIT_QUESTION = {
+  en: "Which of these feels closest to what you enjoy?",
+  "hi-Latn": "Inme se kaunsa aapke interest ke sabse kareeb lagta hai?",
+  hi: "इनमें से कौन सा आपकी रुचि के सबसे करीब लगता है?",
+} as const;
+type NearLevel = { n: number; low: string; high: string };
+/** 26 Dec: how many matches from the top sit within three points of the first, best first. Undefined below four: then the order still tells something. */
+export function nearLevel(fits: readonly (string | undefined)[]): NearLevel | undefined {
+  const at = (i: number): number => (fits[i] === undefined ? Number.NaN : Number(fits[i]));
+  let n = at(0) >= 0 ? 1 : 0;
+  while (n > 0 && at(n) <= at(n - 1) && at(0) - at(n) <= 3) n++;
+  return n >= 4 ? { n, low: fits[n - 1]!, high: fits[0]! } : undefined;
+}
+const nearRange = ({ low, high }: NearLevel, to: string): string => (low === high ? high : `${low} ${to} ${high}`);
+/** Beside one match of such a list: its place is no reason. */
+export const nearLine = (lang: "en" | "hi-Latn" | "hi", near: NearLevel): string => ({
+  en: `Your top ${near.n} matches are nearly level (fit ${nearRange(near, "to")}), so its place says little.`,
+  "hi-Latn": `Aapke upar ke ${near.n} matches lagbhag barabar hain (fit ${nearRange(near, "se")}), isliye iski jagah se zyada pata nahi chalta.`,
+  hi: `आपके ऊपर के ${near.n} मैच लगभग बराबर हैं (फिट ${nearRange(near, "से")}), इसलिए इसकी जगह से ज़्यादा पता नहीं चलता।`,
+})[lang];
+/** The one reason line, built only from the record rows: the top match with its fit; "close" when the next fit is within 2 points, and how many are nearly level when most are. */
+export function careerFitReason(lang: "en" | "hi-Latn" | "hi", top: { name: string; fit: string }, close: boolean, near?: NearLevel): string {
+  const { name, fit } = top;
+  return {
+    en: `Your strongest match is ${name} (fit ${fit})${near ? `, but your top ${near.n} matches are nearly level (fit ${nearRange(near, "to")}), so the order says little and what you enjoy should decide` : close ? "; the next few are close, so what you enjoy should decide" : ""}.`,
+    "hi-Latn": `Aapka sabse strong match ${name} hai (fit ${fit})${near ? `, lekin aapke upar ke ${near.n} matches lagbhag barabar hain (fit ${nearRange(near, "se")}), isliye kram se zyada pata nahi chalta aur aapki pasand hi tay karegi` : close ? "; agle kuch bhi kareeb hain, isliye aapko kya pasand hai wahi tay karega" : ""}.`,
+    hi: `आपका सबसे मज़बूत मैच ${name} है (फिट ${fit})${near ? `, लेकिन आपके ऊपर के ${near.n} मैच लगभग बराबर हैं (फिट ${nearRange(near, "से")}), इसलिए क्रम से ज़्यादा पता नहीं चलता और आपकी रुचि ही तय करेगी` : close ? "; अगले कुछ भी करीब हैं, इसलिए आपकी रुचि ही तय करेगी" : ""}।`,
+  }[lang];
+}
+/** One step to try: the one the results gave, else a look at one career. */
+export const careerTrial = (lang: "en" | "hi-Latn" | "hi", career: string, given?: string): string =>
+  ({ en: "One thing to try: ", "hi-Latn": "Ek cheez try kijiye: ", hi: "एक चीज़ आज़माइए: " })[lang] + (given ?? {
+    en: `Look up ${career} in the Career Library and note what you like and do not like about the work.`,
+    "hi-Latn": `Career Library mein ${career} dekhiye aur likhiye ki us kaam mein kya achha laga aur kya nahi.`,
+    hi: `Career Library में ${career} देखिए और लिखिए कि उस काम में क्या अच्छा लगा और क्या नहीं।`,
+  }[lang]);
 export const COMPARE_HINTS = {
   gentle: " Suggest and do not decide for them; the question back is one easy question or next step they may skip.",
-  lean: " Write exactly two short sentences. The first says which one you lean towards and why ('I would lean towards ...', never that the student leans unless they said so), tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. Speak of their budget as 'your budget', with no amount and never with 'a year' or 'in total'. Do not mention a saved target country that is not one of the two. A stated wish decides the lean: English-taught courses point to the country where most degrees are taught in English, and a tight budget to the one that costs less. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.",
+  lean: " Write exactly two short sentences. The first says which one you lean towards and why ('I would lean towards ...', said in the language of the student's own message, never that the student leans unless they said so), tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. Speak of their budget as 'your budget', with no amount and never with 'a year' or 'in total'. Do not mention a saved target country that is not one of the two. A stated wish decides the lean: English-taught courses point to the country where most degrees are taught in English (write most or many, never all), and a tight budget to the one that costs less. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.",
   // 24 Dec (T-24): "what should I do next?" got a step with no place to start from.
   next: " They ask what to do next. The first sentence is the step itself: one action they can do this week that moves this choice on, keeping to the leaning in the brackets. The second says how to do it or what to look for. Do not describe or compare the two countries again, and do not ask for their class or interests again. Suggest and do not decide for them. If the sources shown name universities in the country they lean to, name two of those as places to start; if not, name none and ask which kind of university they want to look at. Give no fee, deadline or visa figure that no shown source states. The question back is one easy question they may skip.",
   span: " The question back asks, in words and with no number, whether that budget is per year or for the whole course, unless their saved details already say which; then ask one other easy question instead.",
 } as const;
-const SPAN_ASKED = " Never ask again whether their budget is per year or for the whole course, and never say which it is unless they did.";
+export const SPAN_ASKED = " Never ask again whether their budget is per year or for the whole course, and never say which it is unless they did.";
 /** 25 Dec (S-24): a later turn about the same two countries. The one question about the budget's span belongs to the first turn (`span`); asked again it reads as not listening. */
 export const carriedPairHint = (pair: readonly [string, string], next = false): string =>
   ` The student is still choosing between ${pair[0]} and ${pair[1]}: the answer ${next ? "" : "covers both countries and "}fits what the brackets say.${SPAN_ASKED}${next ? "" : " When they want one pick, give it with a reason that sets the two countries side by side."} A leaning in the brackets can be your own earlier advice: say what you would lean towards, and never that the student is leaning unless they said so themselves.`;
@@ -1075,7 +1112,7 @@ export const fieldChoiceHint = (pair: readonly [string, string], said: readonly 
   + " Keep to the language and script of the student's message. This order wins over any other comparison rule.";
 /** 24 Dec: "which of these needs the least years of study?" over the careers just listed. */
 export const sameYearsHint =
-  " Compare every option in the brackets on the same terms: the usual years of study after class twelve up to the first degree or qualification that lets someone start that work in India. Use this one measure for every option and name every option. If two or more come out equal for the least, say plainly that they tie. Mention professional exams or a further degree separately and never add them into those years. Name no career that is not in the brackets.";
+  " Compare every option in the brackets on the same terms: the usual years of study after class twelve up to the first degree or qualification that lets someone start that work in India. Use this one measure for every option and name every option. Give each option one whole number of years, never a range, and name the degree or qualification that number belongs to. If two or more come out equal for the least, begin the first sentence by saying plainly that they tie. Mention professional exams or a further degree separately and never add them into those years. Name no career that is not in the brackets.";
 const PROGRAMME_COMPARISON_LINE =
   "For an open comparison of the same degree and subject in two countries, an explicit measure or winner request takes priority. Otherwise use one parallel sentence per country covering course structure (such as thesis or coursework), degree recognition for the stated applicant background and international tuition. Keep immigration and lifestyle out unless asked. Only give supported programme examples. Compare fees for the same period, label currency and year, and never call one cheaper without comparable evidence. Without evidence give concrete checks for both instead of guessing differences or eligibility. Ask about one missing constraint such as project preference or budget in a separate ask or NEXT.";
 const FIELD_TRIAL_LINE =
@@ -1166,10 +1203,18 @@ export function romanHindi(text: string): boolean {
     return n >= 3 && n > [...words].filter((w) => ENGLISH_FUNCTION_WORDS.has(w)).length;
   });
 }
+/** Words of a full English clause: a course title or a source name ("Master of Science in the UK") has none of them. */
+const ENGLISH_CLAUSE_WORDS: ReadonlySet<string> = new Set("i you we they he she it is are was were do does can will would should could may must has have had".split(" "));
+/** 26 Dec (T-23): a whole English sentence inside a Hinglish reply ("I would lean towards Germany for you."). One Hindi word in the sentence and it is Hinglish. */
+const englishSentenceIn = (text: string): boolean => splitSentences(text ?? "").some((s) => {
+  const words = new Set((s.toLowerCase().match(/[a-z']+/g) ?? []));
+  const hindi = (w: string): boolean => HINGLISH_MARKERS.has(w) || ROMAN_HINDI_ANSWER_WORDS.has(w) || HINGLISH_STRONG_IF_NOT_ENGLISH.has(w) || HINDI_POSTPOSITIONS.has(w);
+  return [...words].some((w) => ENGLISH_CLAUSE_WORDS.has(w)) && [...words].filter((w) => ENGLISH_FUNCTION_WORDS.has(w) || ENGLISH_CLAUSE_WORDS.has(w)).length >= 3 && ![...words].some(hindi);
+});
 /** The fixed correction for an answer that came back in another language or script than the student's; undefined when there is nothing to correct. */
 export function scriptRuleFor(replyLang: ReplyLang, text: string): string | undefined {
   if (replyLang === "hi") return foreignScriptForHi(text) ? HI_SCRIPT_RULE : undefined;
-  if (replyLang === "hi-Latn") return wrongScriptForHiLatn(text) ? HI_LATN_SCRIPT_RULE : undefined;
+  if (replyLang === "hi-Latn") return wrongScriptForHiLatn(text) || englishSentenceIn(text) ? HI_LATN_SCRIPT_RULE : undefined;
   // "en" is also the reply language of a Marathi or Tamil ask, so an answer in another script is left as it is here.
   return replyLang === "en" && romanHindi(text) ? EN_SCRIPT_RULE : undefined;
 }
@@ -1273,6 +1318,8 @@ const OWN_ABOUT = String.raw`(?:(?:around|about|roughly|approximately|up\s+to|ka
 const EDGE = String.raw`(?<![\p{L}\p{M}\p{N}])`;
 const OWN_AMOUNT_RE = new RegExp(`(?<![\\d.,])${OWN_AMOUNT}`, "giu");
 const OWN_SPAN_NEAR_RE = new RegExp(OWN_SPAN + String.raw`|${EDGE}(?:annual|saal|year)(?![\p{L}])|साल`, "iu");
+/** 26 Dec (S-24): is it already saved whether the budget is per year or for the whole course? */
+export const budgetSpanSaved = (who: { mode: string; memory?: { facts: readonly { key: string; value: string }[] } | undefined }): boolean => (who.memory?.facts ?? []).some((f) => /budget/iu.test(f.key) && OWN_SPAN_NEAR_RE.test(f.value));
 const OWN_REASON_RE = new RegExp(String.raw`${EDGE}(?:(?:since|as|because|given\s+that)\s+)?your\s+budget\s+is\s+${OWN_ABOUT}${OWN_AMOUNT}${OWN_SPAN_TAIL}(?:\s*,\s*(?:(?:so|and)\s+)?|\s+so\s+)`, "giu");
 const OWN_REASON_HI_LATN_RE = new RegExp(String.raw`${EDGE}(?:(?:kyunki|kyonki|chunki|jab)\s+)?aapka\s+budget\s+${OWN_ABOUT}${OWN_AMOUNT}${OWN_SPAN_TAIL}\s+hai\s*,?\s*(?:toh?|isliye)\s+`, "giu");
 const OWN_REASON_HI_RE = new RegExp(String.raw`${EDGE}(?:(?:क्योंकि|चूंकि|चूँकि)\s+)?आपका\s+बजट\s+${OWN_ABOUT}${OWN_AMOUNT}${OWN_SPAN_TAIL}\s+है\s*,?\s*(?:तो|इसलिए)\s+`, "giu");
@@ -2312,6 +2359,8 @@ export function canadaScores(exams: string, lang: ReplyLang): { message: string;
 }
 
 /** 23 Dec (S-27): "what was I asking?" itself is never the question given back. */
+/** The student's own results, report or matches are what was asked for. */
+export const OWN_RESULTS_ASK_RE = /\b(?:results?|reports?|assessments?|match(?:es)?|scores?)\b|रिज़?ल्ट|नतीज|परिणाम|रिपोर्ट|असेसमेंट|मैच/iu;
 export const ASKED_BEFORE_RE = /\bwas i (?:asking|talking|saying)\b|\bdid i ask\b|\b(?:pooch|puch|poochh|puchh)\s*(?:rah[aei]|t[aei]|[aei])\s+th[aei]\b|पूछ\s*(?:रह[ाेी]|[ाेी])?\s*थ[ाेी]/iu;
 /** A line that may tell of a hard moment, harm at home or is rude is not said back, whatever study word it also holds. It only withholds a quote; it is no safety check. */
 export const HARD_LINE_RE = /\b(?:cop(?:e|ing)|pointless|meaningless|empty|numb|rude|no point|useless|worthless|hopeless|hate|quit|give up|giving up|tired|exhausted|alone|lonely|sad|cry\p{L}*|depress\p{L}*|anxi\p{L}*|stress\p{L}*|scared|afraid|fear\p{L}*|pressure|panic\p{L}*|fail(?:ed|ure|ing)?|beat(?:s|en|ing)?|hit(?:s|ting)?|hurt\p{L}*|abus\p{L}*|die|dying|dead|death|kill\p{L}*|end it|run away|idiot|stupid|bekar\p{L}*|bekaar|fayda na\p{L}*|(?:mann?|dil) na\p{L}*|khatam|khatm|maar\p{L}*|marn\p{L}*|mar ja\p{L}*|dar+ (?:lag|rah)\p{L}*|bhaag\p{L}*|bhag ja\p{L}*|akel\p{L}*|udaas|rona|ro rah\p{L}*|thak\p{L}*|pareshan\p{L}*|tension|dukh\p{L}*|chutiy\p{L}*|bewakoof)\b|बेकार|फायदा|फ़ायदा|मन नहीं|खत्म|ख़त्म|मार|मर |मरन|डर|भाग|अकेल|उदास|रोन|थक|परेशान|टेंशन|दुख|फेल/iu;
