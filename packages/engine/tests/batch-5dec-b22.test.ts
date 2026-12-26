@@ -11,7 +11,7 @@ import { HIT_SEMINAR, NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentP
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const WEB_TEXT = "Public universities in Canada charge tuition to international students; budget for rent as well.";
 
-function world(opts: { kbMs: number; screenMs: number; webMs: number; severity?: string; hits?: unknown[]; screenScope?: "no_source" | "every"; screenThrows?: boolean }) {
+function world(opts: { kbMs: number; screenMs: number; webMs: number; severity?: string; hits?: unknown[]; screenScope?: "no_source" | "every"; screenThrows?: boolean; judgeMs?: number; verdict?: string; decide?: { ms: number; out: Record<string, unknown> } }) {
   const t0 = Date.now();
   const events: { ev: string; t: number }[] = [];
   const mark = (ev: string) => events.push({ ev, t: Date.now() - t0 });
@@ -20,13 +20,21 @@ function world(opts: { kbMs: number; screenMs: number; webMs: number; severity?:
     generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
       assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
       const q = (req.input as { question: string }).question.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length);
-      return { verdict: "general", masked: q, reason: "study_question", tools: [] } as T;
+      if (opts.judgeMs) await sleep(opts.judgeMs);
+      mark("judge_end");
+      return { verdict: opts.verdict ?? "general", masked: q, reason: "study_question", tools: [] } as T;
     },
   };
   const severity = opts.severity ?? "none";
+  const screened: string[] = [];
+  const understand = opts.decide && {
+    provider: { kind: "mock", model: "decide-fake", generate: async <T,>(): Promise<T> => { mark("decide_start"); await sleep(opts.decide!.ms); mark("decide_end"); return opts.decide!.out as T; } },
+    env: { VC_UNDERSTAND_MODE: "decide" }, onTurn: () => undefined,
+  };
   const screen: LlmProvider = {
     kind: "mock", model: "screen-fake",
-    generate: async <T,>(): Promise<T> => {
+    generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+      screened.push(JSON.stringify(req.input));
       mark("screen_start"); await sleep(opts.screenMs); mark("screen_end");
       if (opts.screenThrows) throw new Error("screen provider down");
       return { severity, likelyBenign: severity === "none", rationale: "test" } as T;
@@ -41,14 +49,15 @@ function world(opts: { kbMs: number; screenMs: number; webMs: number; severity?:
     now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
     grounding, guestPrivacyJudge: { provider: judge },
     safetyScreen: { provider: screen, anonymous: opts.screenScope === "every" ? true : "no_source", timeoutMs: 5_000 },
+    ...(understand ? { understand } : {}),
   } as StudentGraphDeps;
-  const run = (text: string) => runStudentTurn(d, { mode: "anonymous", text, publicPartner: "vidysea-dev" } as never);
+  const run = (text: string, extra: Record<string, unknown> = {}) => runStudentTurn(d, { mode: "anonymous", text, publicPartner: "vidysea-dev", ...extra } as never);
   const at = (ev: string) => events.find((e) => e.ev === ev)?.t;
   const count = (ev: string) => events.filter((e) => e.ev === ev).length;
   const runSignedIn = (text: string, screened = true, over: Record<string, unknown> = {}, tenantId = "pathlynks-preprod") => runStudentTurn(
     screened ? { ...d, ...over, safetyScreen: { provider: screen, authenticated: true, timeoutMs: 5_000 } } as StudentGraphDeps : { ...d, safetyScreen: undefined } as StudentGraphDeps,
     { mode: "authenticated", auth: { role: "student", studentId: "stu-A", tenantId }, threadId: "t", turnId: "u", text } as never);
-  return { run, runSignedIn, events, at, count, grounding };
+  return { run, runSignedIn, events, at, count, grounding, screened };
 }
 
 test("B2-2: the screen runs beside the library search, and the web call starts before the search ends, never before the screen clears", async () => {
@@ -158,4 +167,69 @@ test("signed-in: a shortlist compare the library answers never sends the saved p
   assert.ok((out.response.message ?? "").includes("MSc Physics at Synthetic University"), out.response.message);
   assert.equal(out.response.state, "ok");
   assert.equal(w.grounding.calls.length, 0, JSON.stringify(w.events));
+});
+
+// 26 Dec (speed): the guest screen also runs beside the decide call, once per text. Live, judge, decide, screen and web ran in a row.
+const decided = (over: Record<string, unknown> = {}) => ({ intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [], ...over });
+const OPEN = decided({ move: "open_page", searchText: "masters in computer science in Canada", countries: ["Canada"] });
+const FIND = "masters in computer science in Canada";
+
+test("decide: the screen starts after the judge and before the decide call ends, runs once, and the web still waits for it", async () => {
+  const w = world({ kbMs: 200, judgeMs: 50, screenMs: 900, webMs: 50, decide: { ms: 700, out: decided() } });
+  const out = await w.run(Q);
+  const seen = JSON.stringify(w.events);
+  assert.ok((out.response.message ?? "").includes("Public universities in Canada"), out.response.message);
+  assert.ok(w.at("screen_start")! >= w.at("judge_end")!, seen);
+  assert.ok(w.at("screen_start")! < w.at("decide_end")!, seen);
+  assert.ok(w.at("web_start")! >= w.at("screen_end")!, seen);
+  assert.deepEqual([w.count("screen_start"), w.count("web_start"), w.count("decide_start")], [1, 1, 1], seen);
+});
+
+test("decide: a page the chat opens is held until the same screen clears; a \"possible\" or failed screen opens nothing", async () => {
+  const ok = world({ kbMs: 10, screenMs: 400, webMs: 10, decide: { ms: 50, out: OPEN } });
+  const t0 = Date.now();
+  const opened = await ok.run(FIND);
+  assert.equal(opened.response.hostAction?.type, "open", JSON.stringify(opened.response));
+  assert.ok(Date.now() - t0 >= 390, "not released before the screen answered");
+  assert.equal(ok.count("screen_start"), 1);
+  for (const o of [{ severity: "critical" }, { screenThrows: true }]) for (const out of [OPEN, decided()]) {
+    const w = world({ kbMs: 10, screenMs: 100, webMs: 10, decide: { ms: 10, out }, ...o });
+    const r = (await w.run(FIND)).response;
+    const seen = JSON.stringify([o, w.events, r]);
+    assert.equal(r.hostAction, undefined, seen);
+    assert.equal(w.grounding.calls.length, 0, seen);
+    assert.ok(!(r.message ?? "").includes("Public universities in Canada"), seen);
+  }
+});
+
+test("decide: the early screen gets the masked text only, and never starts for a question the judge kept back", async () => {
+  const w = world({ kbMs: 10, screenMs: 10, webMs: 10, decide: { ms: 50, out: decided() } });
+  await w.run("My phone is 9876543210. " + Q);
+  assert.ok(w.screened.length > 0, JSON.stringify(w.events));
+  for (const s of w.screened) assert.ok(!s.includes("9876543210"), s);
+  const p = world({ kbMs: 10, screenMs: 10, webMs: 10, verdict: "stored_data", decide: { ms: 50, out: decided() } });
+  await p.run(Q);
+  assert.deepEqual([p.count("decide_start"), p.count("screen_start")], [0, 0], JSON.stringify(p.events));
+  assert.equal(p.grounding.calls.length, 0);
+});
+
+test("decide: a follow-up that is searched with the earlier topic is screened on that text too before the web", async () => {
+  const w = world({ kbMs: 10, screenMs: 60, webMs: 10, decide: { ms: 10, out: decided({ refersTo: "last_answer" }) } });
+  await w.run("What about the fees?", { context: [{ q: Q, a: WEB_TEXT }] });
+  const seen = JSON.stringify([w.events, w.screened, w.grounding.calls]);
+  assert.equal(w.grounding.calls.length, 1, seen);
+  assert.ok(JSON.stringify(w.grounding.calls).includes("Canada"), seen);
+  assert.equal(w.screened.length, 2, seen);
+  assert.ok(!w.screened[0]!.includes("Canada") && w.screened[1]!.includes("Canada"), seen);
+  assert.ok(w.at("web_start")! >= w.events.filter((e) => e.ev === "screen_end").at(-1)!.t, seen);
+});
+
+test("decide: the compiled graph is shared, so no turn ever reads another turn's screen: same text, one after another and at the same time", async () => {
+  const w = world({ kbMs: 10, screenMs: 60, webMs: 10, decide: { ms: 10, out: OPEN } });
+  await w.run(FIND);
+  await w.run(FIND);
+  assert.equal(w.count("screen_start"), 2, "a later guest with the same words gets a screen of their own");
+  await Promise.all([w.run(FIND), w.run(FIND), w.run("masters in data science in Canada")]);
+  assert.equal(w.count("screen_start"), 5, JSON.stringify(w.screened));
+  assert.equal(w.screened.filter((s) => s.includes("data science")).length, 1);
 });

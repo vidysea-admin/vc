@@ -6876,6 +6876,8 @@ type GuidanceAnswer = { message: string; sources: Source[]; modelKnowledge?: tru
 /** B2-2: work a turn starts before its library search ends (guests 5 Dec, signed-in 7 Dec). */
 interface EarlyGuestWork { noSource?: Promise<SafetyScreenVerdict>; web?: Promise<FirstWeb> }
 const turnProbeScope = new AsyncLocalStorage<StudentTurnProbe>();
+/** 26 Dec (speed): this turn's early guest screen and its text. Set per run by `runStudentTurn`: the compiled graph is shared by all guests. */
+const turnScreenScope = new AsyncLocalStorage<{ ahead?: { text: string; run: Promise<SafetyScreenVerdict> } }>();
 /** B2-1 step 1: the runs that already sent their one lead line. */
 const leadSent = new WeakSet<StudentTurnProbe>();
 /** Runs one step and reports its duration to the run's probe (when it listens). The step's result and errors pass through unchanged. */
@@ -7704,6 +7706,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const said = withDestinationCity(input.text, ownMasked, judged.masked, floor.spans);
             // Beside an open page a "site_help" with no site cue is about that page; its mask passed the same guard as a "general" one just above.
             if (guestDecides && (judgeOwnVerdict === "general" || input.page !== undefined) && !personalSpanIn(said)) {
+              // 26 Dec (speed): a move, a search and a web answer all wait for this text's screen, so it runs beside the decide call.
+              const turn = turnScreenScope.getStore();
+              if (turn && !screen && screenCfg?.anonymous === "no_source") {
+                turn.ahead = { text: ownMasked, run: noSourceScreen(ownMasked) };
+                turn.ahead.run.catch(() => undefined); // read by whichever step needs it
+              }
               const moved = await guestMove(said, ownMasked);
               if (moved) return moved;
             }
@@ -9892,6 +9900,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   }
   /** G5: the no-source safety screen of an anonymous turn, on the (judge-masked) text it is given, as its own timed stage. */
   function noSourceScreen(text: string): Promise<SafetyScreenVerdict> {
+    const ahead = turnScreenScope.getStore()?.ahead;
+    if (ahead?.text === text) return ahead.run; // one verdict per text within this turn
     const cfg = screenCfg!;
     return timedStage("screen", () => safetyScreen(
       { text, lang: detectLanguageOffline(text).lang },
@@ -10595,7 +10605,8 @@ export function compileStudentGraph(deps: StudentGraphDeps): CompiledStudentGrap
 /** Runs one student turn end to end through the compiled graph (gate validation -> ... -> finish). */
 export async function runStudentTurn(deps: StudentGraphDeps, rawInput: unknown, probe?: StudentTurnProbe): Promise<StudentTurnResult> {
   const graph = compileStudentGraph(deps);
-  const out = await (probe ? turnProbeScope.run(probe, () => graph.invoke({ raw: rawInput })) : graph.invoke({ raw: rawInput }));
+  const invoke = () => turnScreenScope.run({}, () => graph.invoke({ raw: rawInput }));
+  const out = await (probe ? turnProbeScope.run(probe, invoke) : invoke());
   if (!out.result) throw new Error("student graph ended without a result");
   return out.result;
 }
