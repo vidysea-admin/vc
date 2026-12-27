@@ -235,9 +235,9 @@ test("24 Dec: asking to be told about studying somewhere is no search", () => {
   for (const q of ["BTech from Germany", "show me universities, tell me about studying there", "Tell me about universities in Germany", "masters in Germany dikhao"]) assert.ok(!asksToExplain(q), q);
 });
 
-// 24 Dec (T-21, both graders): "जर्मनी में पढ़ाई का खर्च कितना है?" got the visa money and no fee figure at all.
+// 24 Dec (T-21, both graders): "जर्मनी में पढ़ाई का खर्च कितना है?" got the visa money and no fee figure at all. 27 Dec: that general ask now gets the year's estimate; one that names a subject keeps these lines.
 test("24 Dec: the cost of studying in Germany comes with the DAAD's fees before the visa money; a living or visa ask does not", async () => {
-  const hi = await guest("ज़्यादातर सरकारी यूनिवर्सिटी में ट्यूशन फीस नहीं होती।")("जर्मनी में पढ़ाई का खर्च कितना है?");
+  const hi = await guest("ज़्यादातर सरकारी यूनिवर्सिटी में ट्यूशन फीस नहीं होती।")("जर्मनी में इंजीनियरिंग की पढ़ाई का खर्च कितना है?");
   const m = hi.response.message ?? "";
   assert.match(m, /जर्मनी में फीस: [^\n]*€70–€430[^\n]*€1,500[^\n]*।\n\nआधिकारिक आँकड़ा[^\n]*€11,904/u, m);
   assert.ok(hi.response.sources.some((x) => x.url?.startsWith("https://www.daad.de/")), JSON.stringify(hi.response.sources));

@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, confirmedValue, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, feesShownBelow, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, STUDY_BUDGETS, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, feesShownBelow, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, STUDY_BUDGETS, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -167,7 +167,7 @@ import {
 } from "./claims.js";
 
 // 23 Dec: the reply wording tables live in ./lang.ts too (this file is at the repository's 1 MB limit for one file).
-import { BIOLOGY_TRIALS, COACH_FALLBACK, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, analystPay, canadaScores, lastQuestionLine, payHint } from "./lang.js";
+import { BIOLOGY_TRIALS, COACH_FALLBACK, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, analystPay, canadaScores, lastQuestionLine, payHint, workdayHint } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
 // ---------------------------------------------------------------------------
@@ -3520,7 +3520,7 @@ export const FEE_RANGE_MARK = "give the typical published tuition per year";
 export function guidanceHint(question: string): string {
   // B2-3 (5 Dec): a curated figure (Germany blocked account, UK living funds) rides on the same fixed hint, so the model and the web answer
   // use the table's amount instead of their own.
-  return placeHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question) + payHint(question);
+  return placeHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question) + payHint(question) + workdayHint(question);
 }
 /** 23 Dec (carry): the two countries of a carried talk ("(about the earlier question: comparing Canada and Ireland ...)"), as the engine writes them. */
 function carriedPair(question: string): [string, string] | undefined {
@@ -8339,14 +8339,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (named.length > 0) result = { ...result, response: { ...result.response, sources: withOfficialFirst(result.response.sources, named) } };
         // PL-G-060 (9 Dec, rescore): a reply that gives work hours for Ireland, Australia, the UK or Canada (a work-while-studying ask) gets the
         // official, dated rule and its government page, so a blog is never the only source for the hours. A reply with no hours figure is unchanged.
-        const work = fig ? undefined : workRuleFor(s.input.text);
-        const workMsg = (result.response.message ?? "").trimEnd();
-        if (work && statesWorkHours(workMsg) && !workMsg.includes(work.source.url)) {
-          const wline = workLine(work, s.replyLang ?? "en");
-          if (workMsg.length + 2 + wline.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
-            const wsrc = workSource(work);
+        // 27 Dec (T-20): the same for staying after the course; a reply that already gives that rule's length gets only the government page.
+        const workMsg = (result.response.message ?? "").trimEnd(), work = fig ? undefined : officialRuleFor(s.input.text, workMsg);
+        if (work && !workMsg.includes(work.rule.source.url)) {
+          const said = work.stay ? withoutNoSourceText(workMsg) : workMsg, wmsg = [said, work.told ? "" : workLine(work.rule, s.replyLang ?? "en")].filter((x) => x !== "").join("\n\n");
+          if (wmsg.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
+            const wsrc = workSource(work.rule);
             const wsources = result.response.sources.some((x) => x.id === wsrc.id) ? result.response.sources : withOfficialFirst(result.response.sources, [wsrc]);
-            result = { ...result, response: { ...result.response, message: workMsg + "\n\n" + wline, sources: wsources } };
+            result = { ...result, response: { ...result.response, message: wmsg, sources: wsources, ...(said === "" && result.response.state === "no_sourced_answer" ? { state: "ok" as const } : {}) } };
           }
         }
       }

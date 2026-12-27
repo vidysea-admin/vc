@@ -502,6 +502,28 @@ test("Study budget: the same estimates in Hindi and Hinglish, in the student's l
     assert.equal(out.answerBasis, "web"); assert.ok(out.sources.length >= 2); assert.deepEqual(out.claims, []);
   }
 });
+// 27 Dec (T-21, both graders): "जर्मनी में पढ़ाई का खर्च कितना है?" opened with a vague paragraph; the amounts stood in two lines further down.
+test("Study budget: Germany leads with the year's total from the visa money and the DAAD's fees, whatever the web said", async () => {
+  for (const [text, total, living] of [
+    ["How much does it cost to study in Germany?", /^For Germany, plan for roughly €12,000–€12,800 for the first year at most state universities, living and fees together \(about ₹11\.9–12\.7 lakh\)\./u, /\nLiving: €11,904[^\n]*€992[^\n]*5 Dec 2026/u],
+    ["What does a master's in Germany cost?", /^For Germany, plan for roughly/u, /€11,904/u], ["Germany masters cost for Indian students?", /^For Germany, plan for roughly/u, /€11,904/u],
+    ["Germany me masters ka kharcha kitna hai?", /^Germany ki zyadatar state universities me [^\n]*€12,000–€12,800[^\n]*₹11\.9–12\.7 lakh/u, /\nRehne ka kharcha: saal ka €11,904/u],
+    ["जर्मनी में पढ़ाई का खर्च कितना है?", /^जर्मनी की ज़्यादातर सरकारी यूनिवर्सिटी में [^\n]*€12,000–€12,800[^\n]*₹11\.9–12\.7 लाख/u, /\nरहने का खर्च: साल का €11,904/u],
+  ] as const) for (const partner of ["vidysea-dev", "pathlynks-preprod"]) {
+    const grounding = new MockGroundedAnswerer(async () => ({ text: "A private university in Berlin charges €9,000 a year in tuition fees.", sources: [{ title: "blog.example.org", url: "https://blog.example.org/de" }] }));
+    for (const web of [undefined, grounding]) {
+      const { response: out } = await guest(text, { ...echoJudge, provider: fake(() => noAmount), now: studyBudgetDay, detectLanguage: async (t: string) => detectLanguageOffline(t), ...(web ? { grounding: web } : {}),
+        kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }) }, [], partner);
+      const m = out.message ?? "";
+      assert.match(m, total, m); assert.match(m, living, m); assert.match(m, /€70–€430[^\n]*€1,500/u, m);
+      assert.equal(m.match(/11,904/gu)?.length, 1, m); assert.doesNotMatch(m, /9,000|Berlin|Official figure|आधिकारिक आँकड़ा/u, m);
+      assert.deepEqual(out.sources.slice(0, 2).map((s) => new URL(s.url!).hostname), ["india.diplo.de", "www.daad.de"], text); assert.equal(out.answerBasis, "web");
+    }
+  }
+  assert.ok(((await askBudget("kitna kharcha hoga?", [{ q: "Tell me about studying in Germany", a: "Options" }])).message ?? "").includes("€12,000–€12,800"));
+  for (const text of ["Germany me MBA ka kharcha kitna hai?", "Germany me rehne ka kharcha kitna hai?", "जर्मनी में कितना खर्चा आएगा?", "Germany aur Ireland me masters ka kharcha kitna hai?", "Germany student visa ka kharcha kitna hai?", "Germany me do saal padhai ka kharcha kitna hai?",
+    "What does an MBA in Germany cost?", "What does it cost to study at TU Munich?", "What does a private university in Germany cost?"]) assert.doesNotMatch((await askBudget(text)).message ?? "", /€12,000–€12,800/u, text);
+});
 test("Study budget: a short Hindi or Hinglish cost question takes the country of the last turn", async () => {
   for (const [prior, text, amount] of [[dutchStudy, "kitna kharcha hoga?", "€24,000–€48,000"], [dutchStudy, "कुल खर्च कितना होगा?", "€24,000–€48,000"], [{ q: "Netherlands me padhai ke baare me batao", a: "Options" }, "kharcha kitna hai?", "€24,000–€48,000"],
     [{ q: "Tell me about a master's in Ireland", a: "Options" }, "kul kharcha kitna hoga?", "€35,000–€67,000"], [{ q: "आयरलैंड में मास्टर्स के बारे में बताओ", a: "विकल्प" }, "खर्च कितना है?", "€35,000–€67,000"]] as const)
@@ -2010,6 +2032,20 @@ test("25 Dec (T-17): the pay note goes with a pay ask only, not with earning a s
   const { payHint } = await import("../src/student/lang.js");
   for (const q of ["What is the salary of a data analyst in Germany?", "How much does a nurse earn?", "What does a pilot pay?", "data analyst ki kamai kitni hai?", "डॉक्टर की सैलरी कितनी है?"]) assert.notEqual(payHint(q), "", q);
   for (const q of ["Can I earn a scholarship in Germany?", "How do I earn a master's degree?", "How to earn credits?", "Which colleges are in Pune?"]) assert.equal(payHint(q), "", q);
+});
+
+test("27 Dec (T-11, both graders): a job ask is told what the day and the skills are, a careers-for-an-interest ask what the days are like", async () => {
+  const { workdayHint } = await import("../src/student/lang.js"), { guidanceHint } = await import("../src/student/graph.js");
+  for (const q of ["What does an actuary do?", "what does a data analyst do all day", "What do pilots do at work?", "What is a typical day of a nurse?", "actuary kya karta hai?", "Data analyst kya kaam karte hain", "एक्चुअरी क्या करता है?", "डेटा एनालिस्ट क्या काम करते हैं?"]) {
+    assert.match(workdayHint(q), /usual working day[^)]*skills[^)]*never about entry requirements/u, q); assert.ok(guidanceHint(q).endsWith(workdayHint(q)), q); }
+  for (const q of ["Which careers are good for someone who likes economics?", "I love drawing, what jobs can I do?", "mujhe maths pasand hai, kaunsa career sahi rahega?", "मुझे जानवर पसंद हैं, कौन सा करियर सही रहेगा?"]) assert.match(workdayHint(q), /three or four careers as a plain list[^)]*usual day/u, q);
+  for (const q of ["What do I do after 12th?", "What should I do now?", "What does it cost to study in Germany?", "What does a pilot earn?", "What can you do?", "What does Vidysea do?", "What does this site do?", "main kya karun?", "Tell me about careers", "What do my results mean?", "I like Germany, how do I apply?", "I like Germany. Which jobs pay well there?", "What do students do in Germany after a masters?", "मैं क्या करूँ?"]) assert.equal(workdayHint(q), "", q);
+  for (const q of ["tell me what a nurse does", "a day in the life of a pilot", "What does a lawyer do in court?"]) assert.match(workdayHint(q), /usual working day/u, q);
+  // Review, 27 Dec: a thing or a place is not a job or an interest.
+  for (const q of ["What does a scholarship do?", "What does IELTS do?", "What does a good SOP do?", "What does a degree do for my career?", "What does an MBA do for a career?", "What does a university do?", "What does a student do in the first week?",
+    "I like Canada, what jobs are there?", "I like Germany and want a job there", "I am interested in the job market in Germany",
+    "I like learning through diagrams. Suggest one biology activity related to my career goal.", "I like the career library, how do I use it?"]) assert.equal(workdayHint(q), "", q);
+  for (const q of ["What does an actuary do?", "Which careers suit someone who enjoys economics?"]) assert.doesNotMatch(workdayHint(q), /\d|₹|€/u, "the amount guard reads the hint");
 });
 
 test("25 Dec (S-25): 'what do my results mean' asked again with nothing finished gets the short line, not the same block", async () => {

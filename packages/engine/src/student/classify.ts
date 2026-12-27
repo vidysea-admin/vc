@@ -1711,6 +1711,25 @@ function NI_PLACE_AT(m: RegExpExecArray): boolean {
   const ni = /^\s+ireland\b/iu.test(rest) || /^\s+irish\s+(?:universit(?:y|ies)|colleges?)\b/iu.test(rest);
   return ni && NI_STUDY_BEFORE.test(m.input.slice(0, m.index));
 }
+/**
+ * Live 27 Dec (T-20): "Can I stay in Germany after my masters?" reached the model as "Can I stay in [CITY] my masters?": the home rules below read the
+ * country the guest asks about as where they live. A question about being allowed to stay in ONE country ("can / may / will I stay in X", "main X mein
+ * ... ruk sakta hoon") keeps that country. Only a closed list of countries (none that is also a first name, never a city, never Dubai), only when the
+ * country is written once, and in English only before a word or mark that ends the place ("Ireland Road" and "Germany Berlin" stay masked).
+ */
+const STAY_COUNTRY_NAME = "germany|netherlands|holland|uk|united\\s+kingdom|england|scotland|canada|ireland|australia|usa|united\\s+states|america|new\\s+zealand|france|italy|spain|sweden|finland|norway|denmark|switzerland|austria|belgium|poland|japan|singapore|malaysia";
+const STAY_RIGHT_RES = [
+  new RegExp(String.raw`\b(?:can|could|may|will|would)\s+(?:i|we)\s+(?:legally\s+|still\s+)?(?:stay|live|remain)\s+in\s+(?:the\s+)?(${STAY_COUNTRY_NAME})(?=\s*(?:[?.!,;]|$)|\s+(?:after|once|when|for|legally|if|post)\b)`, "iu"),
+  new RegExp(String.raw`\b(?:main|mai|mein|hum|ham)\s+(${STAY_COUNTRY_NAME})\s+(?:me|mein|mai)\s+(?:(?!(?:hoon|hu|hun|hain|rehta|rehti|rehte|rahta|rahti|rahte)\b)[\p{L}\p{M}\p{N}']+\s+){0,8}?(?:ruk|reh|rah)\s*sak(?:ta|ti|te)\b`, "iu"),
+];
+function staysAskedCountry(text: string, place: string): boolean {
+  const flat = (s: string): string => s.toLowerCase().replace(/[.,;!?]+(?=\s|$)/gu, "").replace(/\s+/gu, " ").trim();
+  const country = STAY_RIGHT_RES.map((re) => re.exec(text)?.[1]).find((c) => c !== undefined);
+  if (country === undefined) return false;
+  const [named, shown] = [flat(country), flat(place).replace(/^the /u, "")];
+  if (!`${shown} `.startsWith(`${named} `) && !named.startsWith(`${shown} `)) return false;
+  return ` ${flat(text).replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")} `.split(` ${named} `).length === 2;
+}
 export type GuestMaskTag = "NAME" | "SCHOOL" | "CITY" | "CONTACT" | "ID";
 export const GUEST_PLACEHOLDER_RE = /\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu;
 /** A masked span: the original text and the placeholder that replaced it. */
@@ -1823,7 +1842,7 @@ const GM_RULES: ReadonlyArray<{ re: RegExp; tag: GuestMaskTag; group?: number; w
     re: /\b(?:i|we)\s*(?:am|['’]m|are|was)?\s*(?:currently\s+|now\s+|also\s+|still\s+|originally\s+)?(?:live|lives|living|stay|stays|staying|reside|residing|based|born|grew\s+up|settled|located)?\s*(?:in|from|at)\s+([\p{L}][\p{L}.'-]*(?:\s+[\p{Lu}][\p{L}.'-]*)?)/giu,
     tag: "CITY",
     group: 1,
-    when: (m) => !m[1]!.split(/\s+/).every((w) => gmKnown(w) && !PL_DESTINATIONS.has(w.toLowerCase())),
+    when: (m) => !m[1]!.split(/\s+/).every((w) => gmKnown(w) && !PL_DESTINATIONS.has(w.toLowerCase())) && !staysAskedCountry(m.input, m[1]!),
   },
   {
     re: /\b(?:main|mai|mein|hum|ham)\s+([\p{L}][\p{L}.'-]*)\s+(?:me|mein|mai|se|par|pe)\s+(?=(?:hoon|hu|hun|hain|rehta|rehti|rehte|rahta|rahti|rahte|padhta|padhti|padhte)\b)/giu,
@@ -1838,7 +1857,7 @@ const GM_RULES: ReadonlyArray<{ re: RegExp; tag: GuestMaskTag; group?: number; w
   { re: /\bfrom\s+([\p{L}][\p{L}.'-]*)/giu, tag: "CITY", group: 1, when: (m) => (!gmKnown(m[1]!) || /^\p{Lu}{2,3}$/u.test(m[1]!)) && !PL_TOPIC.has(m[1]!.toLowerCase()) },
   // Live 10 Dec (2015bd9d, guest): "study in Northern Ireland" became "[CITY] Ireland", so the answer took the Republic of Ireland's figure.
   // "Northern Ireland" after in/at/near in a study or cost sentence is a study place (the UK), not a home. Belfast stays masked (privacy reviews).
-  { re: /\b(?:in|at|near)\s+([\p{Lu}][\p{L}.'-]*)/gu, tag: "CITY", group: 1, when: (m) => !NI_PLACE_AT(m) && !gmKnown(m[1]!) && !PL_DESTINATIONS.has(m[1]!.toLowerCase()) && !GM_SLOT_NOT_PERSON.has(m[1]!.toLowerCase()) && !/^\p{Lu}{2,}$/u.test(m[1]!) },
+  { re: /\b(?:in|at|near)\s+([\p{Lu}][\p{L}.'-]*)/gu, tag: "CITY", group: 1, when: (m) => { const w = m[1]!.replace(/[.'-]+$/u, ""); return !NI_PLACE_AT(m) && !gmKnown(w) && !PL_DESTINATIONS.has(w.toLowerCase()) && !GM_SLOT_NOT_PERSON.has(w.toLowerCase()) && !/^\p{Lu}{2,}$/u.test(w); } }, // 27 Dec: the full stop that ends the sentence is not part of the place ("study in Germany." was masked)
   { re: /\b(?:ghar|home|house)\s+(?:is\s+)?(?:in\s+)?([\p{L}][\p{L}.'-]*)\s*(?=(?:me|mein|mai|hai|\b))/giu, tag: "CITY", group: 1, when: (m) => !gmKnown(m[1]!) || PL_DESTINATIONS.has(m[1]!.toLowerCase()) },
 ];
 
@@ -2015,7 +2034,7 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
   const spans: GuestMaskSpan[] = [];
   const { raw: words, clean } = plTokens(t);
   clean.forEach((w, i) => {
-    if (PL_DESTINATIONS.has(w) && plPresentLocative(clean, i)) spans.push({ text: words[i]!, tag: "CITY" });
+    if (PL_DESTINATIONS.has(w) && plPresentLocative(clean, i) && !staysAskedCountry(t, words[i]!)) spans.push({ text: words[i]!, tag: "CITY" });
   });
   for (const s of spans) t = gmReplaceWord(t, s.text, "CITY");
   for (const rule of GM_RULES) {

@@ -1069,9 +1069,10 @@ export function workRuleFor(text: string): CuratedFigure | undefined {
   if (hits.filter(Boolean).length !== 1 || NO_WORK_RULE_PLACE.test(t)) return undefined;
   return WORK_RULES[hits.indexOf(true)];
 }
-/** Fixed text for the model and web question: the official work rule, used only if the answer speaks about working while studying. */
+/** Fixed text for the model and web question: the official work rule, used only if the answer speaks about working while studying, or the stay-after-study rule. */
 export function workHint(text: string): string {
-  const r = workRuleFor(text);
+  const found = studentRuleFor(text), r = found?.rule;
+  if (r && found.stay) return ` Official rule to answer with: ${r.fact} (checked ${r.asOf}). Say how long it lasts, and give no other length for it.`;
   return r ? ` Official rule to use, only if you mention working while studying: ${r.fact} (checked ${r.asOf}); give no other hours figure for it.` : "";
 }
 export function workLine(r: CuratedFigure, lang: Lang): string {
@@ -1086,6 +1087,149 @@ export function statesWorkHours(reply: string): boolean {
   // r41: the German rule is counted in full / half days a year.
   return /\d+[\s-]*(?:hours?|hrs?|h)(?![\p{L}])|\d+[\s-]*(?:ghante|ghanton|ghanta|gante)\b|\d+[\s-]*(?:घंटे|घंटों|घंटा|घण्टे)/u.test(r)
     || /\d+[\s-]*(?:full|half)[\s-]*days?\b|\d+[\s-]*(?:poore|pure|aadhe|adhe)\s+din\b|\d+[\s-]*(?:पूरे|आधे)\s*दिन/u.test(r);
+}
+
+// 27 Dec (T-20, both graders): "and can I stay after graduating?" for the Netherlands rested on three blogs. The official stay-after-study
+// rule per country, each read on that government's own page on 27 Dec 2026. The ids start with the country (STAY_COUNTRY below).
+export const STAY_RULES: readonly CuratedFigure[] = Object.freeze([
+  Object.freeze({
+    id: "nl_stay", asOf: "2026-12-27",
+    source: Object.freeze({ title: "IND (Dutch immigration service): Residence permit for orientation year", url: "https://ind.nl/en/residence-permits/work/residence-permit-for-orientation-year" }),
+    fact: "after an accredited Dutch bachelor's or master's degree a graduate can apply, within 3 years of completing it, for the orientation year residence permit: 1 year, any work with no work permit, and it cannot be extended",
+    lines: Object.freeze({
+      en: "Official rule (IND, the Dutch immigration service, checked 27 Dec 2026): after an accredited Dutch degree you can apply, within 3 years, for the orientation year permit. It lasts 1 year, allows any work without a work permit, and cannot be extended.",
+      "hi-Latn": "Official rule (IND, Netherlands ki immigration service, 27 Dec 2026 ko check kiya): manyata wali Dutch degree ke baad 3 saal ke andar orientation year permit ke liye apply kar sakte hain. Yeh 1 saal ka hota hai, ismein bina work permit ke koi bhi kaam kar sakte hain, aur ise badhaya nahi ja sakta.",
+      hi: "आधिकारिक नियम (IND, नीदरलैंड की इमिग्रेशन सर्विस, 27 दिसंबर 2026 को जाँचा): मान्यता वाली डच डिग्री के बाद 3 साल के अंदर ओरिएंटेशन ईयर परमिट के लिए आवेदन कर सकते हैं। यह 1 साल का होता है, इसमें बिना वर्क परमिट के कोई भी काम कर सकते हैं, और इसे बढ़ाया नहीं जा सकता।",
+    }),
+  }),
+  Object.freeze({
+    id: "de_stay", asOf: "2026-12-27",
+    source: Object.freeze({ title: "Make it in Germany (Federal Government portal): Prospects after graduation", url: "https://www.make-it-in-germany.com/en/study-vocational-training/studying-in-germany/prospects-after" }),
+    fact: "after a degree in Germany a graduate can get a residence permit of up to 18 months to look for a qualified job; any job is allowed meanwhile, it cannot be renewed, and living costs and health insurance must be shown",
+    lines: Object.freeze({
+      en: "Official rule (Make it in Germany, the Federal Government portal, checked 27 Dec 2026): after a degree in Germany you can get a residence permit of up to 18 months to look for a qualified job. You may take any job meanwhile. It cannot be renewed, and you must show living costs and health insurance.",
+      "hi-Latn": "Official rule (Make it in Germany, German sarkar ka portal, 27 Dec 2026 ko check kiya): Germany mein degree ke baad qualified job dhoondhne ke liye 18 mahine tak ka residence permit mil sakta hai. Is dauraan koi bhi job kar sakte hain. Ise renew nahi kiya ja sakta, aur rehne ka kharch aur health insurance dikhana hota hai.",
+      hi: "आधिकारिक नियम (Make it in Germany, जर्मन सरकार का पोर्टल, 27 दिसंबर 2026 को जाँचा): जर्मनी में डिग्री के बाद योग्य नौकरी खोजने के लिए 18 महीने तक का रेज़िडेंस परमिट मिल सकता है। इस दौरान कोई भी नौकरी कर सकते हैं। इसे दोबारा नहीं बढ़ाया जाता, और रहने का खर्च और हेल्थ इंश्योरेंस दिखाना होता है।",
+    }),
+  }),
+  Object.freeze({
+    id: "uk_stay", asOf: "2026-12-27",
+    source: Object.freeze({ title: "GOV.UK: Graduate visa", url: "https://www.gov.uk/graduate-visa" }),
+    fact: "the UK Graduate visa lasts 18 months for applications from 1 January 2027 (2 years if applied for by 31 December 2026), and 3 years after a PhD; the graduate applies from inside the UK before the Student visa expires",
+    lines: Object.freeze({
+      en: "Official rule (GOV.UK, checked 27 Dec 2026): the Graduate visa lasts 18 months if you apply from 1 January 2027 (2 years if you apply by 31 December 2026), and 3 years after a PhD. You apply inside the UK before your Student visa expires.",
+      "hi-Latn": "Official rule (GOV.UK, 27 Dec 2026 ko check kiya): 1 January 2027 se apply karne par Graduate visa 18 mahine ka hota hai (31 December 2026 tak apply karne par 2 saal), aur PhD ke baad 3 saal ka. Student visa khatam hone se pehle UK ke andar se apply karna hota hai.",
+      hi: "आधिकारिक नियम (GOV.UK, 27 दिसंबर 2026 को जाँचा): 1 जनवरी 2027 से आवेदन करने पर ग्रेजुएट वीज़ा 18 महीने का होता है (31 दिसंबर 2026 तक आवेदन करने पर 2 साल), और पीएचडी के बाद 3 साल का। स्टूडेंट वीज़ा खत्म होने से पहले यूके के अंदर से आवेदन करना होता है।",
+    }),
+  }),
+  Object.freeze({
+    id: "ca_stay", asOf: "2026-12-27",
+    source: Object.freeze({ title: "Canada.ca: Post-graduation work permit", url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/work/after-graduation/about.html" }),
+    fact: "the post-graduation work permit (PGWP) can be 3 years after a programme of 2 years or more, or after a master's degree of at least 8 months; after another programme of 8 months or more it can be as long as that programme; the graduate applies within 180 days of getting the final marks",
+    lines: Object.freeze({
+      en: "Official rule (Canada.ca, checked 27 Dec 2026): the post-graduation work permit (PGWP) can be 3 years after a programme of 2 years or more, or a master's degree of at least 8 months. After another programme of 8 months or more it can be as long as the programme. Apply within 180 days of your final marks.",
+      "hi-Latn": "Official rule (Canada.ca, 27 Dec 2026 ko check kiya): 2 saal ya usse lambe programme ke baad, ya kam se kam 8 mahine ki master's degree ke baad, post-graduation work permit (PGWP) 3 saal ka ho sakta hai. 8 mahine ya usse lambe doosre programme ke baad yeh utna hi lamba ho sakta hai jitna programme tha. Final marks milne ke 180 din ke andar apply karna hota hai.",
+      hi: "आधिकारिक नियम (Canada.ca, 27 दिसंबर 2026 को जाँचा): 2 साल या उससे लंबे प्रोग्राम के बाद, या कम से कम 8 महीने की मास्टर डिग्री के बाद, पोस्ट-ग्रेजुएशन वर्क परमिट (PGWP) 3 साल का हो सकता है। 8 महीने या उससे लंबे दूसरे प्रोग्राम के बाद यह उतना ही लंबा हो सकता है जितना प्रोग्राम था। फ़ाइनल अंक मिलने के 180 दिन के अंदर आवेदन करना होता है।",
+    }),
+  }),
+  Object.freeze({
+    id: "ie_stay", asOf: "2026-12-27",
+    source: Object.freeze({ title: "Irish Immigration Service: Third Level Graduate Programme", url: "https://www.irishimmigration.ie/my-situation-has-changed-since-i-arrived-in-ireland/third-level-graduate-programme" }),
+    fact: "the Third Level Graduate Programme (Stamp 1G) allows 12 months after an honours bachelor's degree (level 8) and up to 24 months after a master's (12 months, then 12 more on showing a real job search); the graduate applies within 6 months of the result",
+    lines: Object.freeze({
+      en: "Official rule (Irish Immigration Service, checked 27 Dec 2026): Stamp 1G lets graduates stay 12 months after an honours bachelor's degree, and up to 24 months after a master's (12 months, then 12 more if you show you are looking for work). Apply within 6 months of your result.",
+      "hi-Latn": "Official rule (Irish Immigration Service, 27 Dec 2026 ko check kiya): Stamp 1G par honours bachelor's ke baad 12 mahine aur master's ke baad 24 mahine tak ruk sakte hain (pehle 12, phir job dhoondhna dikhane par 12 aur). Result ke 6 mahine ke andar apply karna hota hai.",
+      hi: "आधिकारिक नियम (आयरिश इमिग्रेशन सर्विस, 27 दिसंबर 2026 को जाँचा): Stamp 1G पर ऑनर्स बैचलर डिग्री के बाद 12 महीने और मास्टर डिग्री के बाद 24 महीने तक रुक सकते हैं (पहले 12, फिर नौकरी खोजना दिखाने पर 12 और)। नतीजे के 6 महीने के अंदर आवेदन करना होता है।",
+    }),
+  }),
+  Object.freeze({
+    id: "au_stay", asOf: "2026-12-27",
+    source: Object.freeze({ title: "Australian Home Affairs: Temporary Graduate visa (subclass 485)", url: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/visa-listing/temporary-graduate-485/post-higher-education-work" }),
+    fact: "on the Temporary Graduate visa (subclass 485) an Indian citizen can stay 2 years after a bachelor's degree (3 with first-class honours in science, technology, engineering or maths), 3 years after a master's and 4 years after a PhD; most applicants must be 35 or under",
+    lines: Object.freeze({
+      en: "Official rule (Australian Home Affairs, checked 27 Dec 2026): on the Temporary Graduate visa (subclass 485) Indian citizens can stay 2 years after a bachelor's degree, 3 years after a master's and 4 years after a PhD. Most applicants must be 35 or under when they apply.",
+      "hi-Latn": "Official rule (Australian Home Affairs, 27 Dec 2026 ko check kiya): Temporary Graduate visa (subclass 485) par Indian citizens bachelor's ke baad 2 saal, master's ke baad 3 saal aur PhD ke baad 4 saal ruk sakte hain. Zyadatar applicants ki umar apply karte waqt 35 ya usse kam honi chahiye.",
+      hi: "आधिकारिक नियम (ऑस्ट्रेलिया का गृह विभाग, 27 दिसंबर 2026 को जाँचा): टेम्पररी ग्रेजुएट वीज़ा (subclass 485) पर भारतीय नागरिक बैचलर डिग्री के बाद 2 साल, मास्टर डिग्री के बाद 3 साल और पीएचडी के बाद 4 साल रुक सकते हैं। ज़्यादातर आवेदकों की उम्र आवेदन के समय 35 या उससे कम होनी चाहिए।",
+    }),
+  }),
+  Object.freeze({
+    id: "us_stay", asOf: "2026-12-27",
+    source: Object.freeze({ title: "USCIS: Optional Practical Training (OPT) for F-1 students", url: "https://www.uscis.gov/working-in-the-united-states/students-and-exchange-visitors/optional-practical-training-opt-for-f-1-students" }),
+    fact: "an F-1 student can work in the field of study for up to 12 months on Optional Practical Training (OPT), plus 24 more months after a listed science, technology, engineering or maths degree with an employer that uses E-Verify",
+    lines: Object.freeze({
+      en: "Official rule (USCIS, checked 27 Dec 2026): an F-1 student can work in the field of study for up to 12 months on Optional Practical Training (OPT). A listed STEM degree can add 24 months with an employer that uses E-Verify.",
+      "hi-Latn": "Official rule (USCIS, 27 Dec 2026 ko check kiya): F-1 student apne padhai ke field mein Optional Practical Training (OPT) par 12 mahine tak kaam kar sakte hain. List mein shamil STEM degree par, E-Verify use karne wale employer ke saath, 24 mahine aur jud sakte hain.",
+      hi: "आधिकारिक नियम (USCIS, 27 दिसंबर 2026 को जाँचा): F-1 छात्र अपनी पढ़ाई के क्षेत्र में ऑप्शनल प्रैक्टिकल ट्रेनिंग (OPT) पर 12 महीने तक काम कर सकते हैं। सूची में शामिल STEM डिग्री पर, E-Verify इस्तेमाल करने वाली कंपनी के साथ, 24 महीने और जुड़ सकते हैं।",
+    }),
+  }),
+  Object.freeze({
+    id: "nz_stay", asOf: "2026-12-27",
+    source: Object.freeze({ title: "Immigration New Zealand: Post Study Work Visa", url: "https://www.immigration.govt.nz/new-zealand-visas/visas/visa/post-study-work-visa" }),
+    fact: "the Post Study Work Visa lasts up to 3 years, depending on the qualification and how long the student studied in New Zealand; the graduate applies within 3 months of the student visa ending",
+    lines: Object.freeze({
+      en: "Official rule (Immigration New Zealand, checked 27 Dec 2026): the Post Study Work Visa lasts up to 3 years, depending on your qualification and how long you studied there. Apply within 3 months of your student visa ending.",
+      "hi-Latn": "Official rule (Immigration New Zealand, 27 Dec 2026 ko check kiya): Post Study Work Visa 3 saal tak ka hota hai, jo qualification aur wahan kitne samay padhai ki us par nirbhar hai. Student visa khatam hone ke 3 mahine ke andar apply karna hota hai.",
+      hi: "आधिकारिक नियम (Immigration New Zealand, 27 दिसंबर 2026 को जाँचा): पोस्ट स्टडी वर्क वीज़ा 3 साल तक का होता है, जो योग्यता और वहाँ कितने समय पढ़ाई की, उस पर निर्भर है। स्टूडेंट वीज़ा खत्म होने के 3 महीने के अंदर आवेदन करना होता है।",
+    }),
+  }),
+]);
+const STAY_COUNTRY: Readonly<Record<string, string>> = { netherlands: "nl_stay", germany: "de_stay", uk: "uk_stay", england: "uk_stay", scotland: "uk_stay", wales: "uk_stay", canada: "ca_stay", ireland: "ie_stay", australia: "au_stay", usa: "us_stay", "new zealand": "nz_stay" };
+const STUDY_END = String.raw`(?:stud(?:y|ies|ying)|graduat\w*|degree|course|masters?|master's|bachelors?|bachelor's|university|college|mba|msc?|mtech|btech|phd)\b`;
+const PADHAI = String.raw`\b(?:padh?ai|degree|course|graduation|masters?|bachelors?|studies|study|college|mba|phd)\s+(?:(?:khatam|poori|puri|complete)\s+(?:hone\s+|karne\s+)?)?ke\s+ba+d\b`;
+const PADHAI_HI = "(?:पढाई|डिग्री|कोर्स|ग्रेजुएशन|मास्टर्स?|बैचलर्स?|स्नातक)\\s*(?:(?:खत्म|पूरी|पूरा)\\s*(?:होने|करने)?\\s*)?के\\s*बाद";
+// Staying or being allowed to work once the course is over. "Work after graduating" counts only as a question about permission ("can I", "visa").
+const STAY_ASK = [
+  W(String.raw`\bpost[\s\u2010-\u2015-]?study\b[^.?!]{0,20}\b(?:work|visa|permit|stay|rules?|options?|rights?)\b|\bpost[\s\u2010-\u2015-]?graduation\s+(?:work|stay)\b|\bpsw\b|\bpgwp\b|\bgraduate\s+(?:route|visa)\b|\borientation\s+year\b|\bzoekjaar\b|\bstamp\s*1g\b|\bstem\s+opt\b|\bopt\s+(?:visa|period|extension|rules?)\b|\bstay[\s-]*back\b`),
+  W(String.raw`\b(?:stay|remain)(?:ing)?\b[^.?!]{0,40}\b(?:after|once|when)\b[^.?!]{0,30}\b` + STUDY_END),
+  W(String.raw`\b(?:after|once)\b[^.?!]{0,30}\b` + STUDY_END + String.raw`[^.?!]{0,40}\b(?:stay|remain)\b`),
+  W(String.raw`\b(?:can|may|could|allowed|permitted|how\s+long|visa|permit)\b[^.?!]{0,40}\bwork\b[^.?!]{0,40}\b(?:after|once)\b[^.?!]{0,20}\b` + STUDY_END),
+  W(String.raw`\bwork\s+(?:visa|permit)\b[^.?!]{0,30}\b(?:after|once)\b[^.?!]{0,20}\b` + STUDY_END),
+  W(String.raw`\b(?:after|once)\b[^.?!]{0,30}\b` + STUDY_END + String.raw`[^.?!]{0,30}\b(?:can|may|could|allowed|permitted)\b[^.?!]{0,20}\bwork\b`),
+  W(PADHAI + String.raw`[^.?!]{0,50}\b(?:ruk\w*|re?h\s+sak\w*|rah\s+sak\w*|stay|kaam\s+kar\w*|work\s+(?:kar\w*|visa|permit))\b`),
+  W(PADHAI_HI + "[^.?!।]{0,50}(?:रुक|ठहर|रह\\s*सक|काम\\s*कर|वर्क\\s*(?:वीजा|परमिट))"),
+  W("पोस्ट[\\s-]*(?:स्टडी\\s*(?:वर्क|वीजा)|ग्रेजुएशन\\s*वर्क)"),
+];
+// Another question: permanent residence, money, a partner, another visa, a career choice, a gap before the next course, or a course done in India.
+const NOT_STAY = W(String.raw`\bpermanent\w*\b|\bpr\b|\bcitizenship\b|\bfees?\b|\bcosts?\b|\btuition\b|\bhow\s+much\b(?!\s+(?:time|long))|\bkharch\w*|\bsalar(?:y|ies)\b|\bpackage\b|\bloans?\b|\bscholarships?\b|\bbudget\b|\b(?:which|what|kaun\s*si|konsi)\s+(?:jobs?|careers?|naukri)\b|\bspouse\b|\bwife\b|\bhusband\b|\bpartner\b|\bparents?\b|\bdependants?\b|\bdependents?\b|\b(?:tourist|visitor|visit)\s+visas?\b|\bjob[\s-]*seekers?\b|\bopportunity\s+card\b|\bhostels?\b|\bdorms?\b|\baccommodation\b|\bbefore\b|\bpehle\b|\bgap\s+year\b|\bwork\s+experience\b|\bafter\s+(?:my\s+|class\s+)?(?:10th|12th|school)\b|\b(?:10th|12th|barah?vin?)\s+ke\s+ba+d\b|\b(?:graduat\w*|degree|masters?|bachelors?|course|btech|study|studies|studying)\s+(?:in|from)\s+india\b|\bindia\s+(?:se|mein|me)\b|पीआर|स्थायी|नागरिकता|फीस|खर्च|सैलरी|वेतन|लोन|स्कॉलरशिप|(?:10|12)\s*वीं|बारहवीं|दसवीं|पहले|भारत\s*(?:से|में)|जॉब\s*सीकर`);
+// Review, 27 Dec: another person's stay (not "bhai, ..." as an address, nor "my friend said"), a place to live, a short visit, an internship, a course choice.
+const NOT_OWN_STAY = W(String.raw`\b(?:my|our)\s+(?:(?!stay)[a-z]+\s+)?(?:girlfriend|boyfriend|fianc\S*|brother|sister|mother|father|mom|mum|dad|family|friends?|kids?|child(?:ren)?|son|daughter|cousin)\b(?!\s+(?:said|says|told|thinks?|lives?)\b)|\b(?:mer[aie]|hamar[aie])\s+(?:girlfriend|boyfriend|bhai|bhen|behe?n|bahan|dost|maa|mummy|papa|family|wife|patni|pati|beta|beti)\b|मेर[ाीे]\s*(?:पत्नी|पति|माँ|मां|माता|पिता|भाई|बहन|बेटा|बेटी|परिवार|फैमिली|दोस्त|गर्लफ्रेंड|बॉयफ्रेंड)|\bhost\s+famil\w*|\bflats?\b|\bapartments?\b|\brent\w*\b|\b(?:course|class|classes|college|university|semester|degree|stud(?:y|ies)|(?:master|bachelor)['’]?s?)\s+(?:starts?|begins?)\b|\b(?:weeks?|tourists?|internships?)\b|\bthen\s+(?:do|start|pursue|study)\b|\b(?:which|what|best|kaun\s*s[ai])\s+(?:course|degree|university|college)\b`);
+// A distressed message is met first, without a rule beside it. Wider than DISTRESS, which the money and work rules share.
+const STAY_DISTRESS = W(String.raw`\b(?:so|very|really|too|extremely)\s+(?:worried|afraid)\b|\b(?:sad|lonely|alone|nervous|tense|crying)\b|\b(?:dar|darr)\s+(?:hai|lag\w*|raha|rahi)\b|\bchint(?:a|it)\b|चिंत|टेंशन|घबरा|डर\s*(?:है|लग)|अकेल`);
+/** The official stay-after-study rule for an ask about exactly one of the eight curated countries, or undefined. */
+export function stayRuleFor(text: string): CuratedFigure | undefined {
+  const t = (text ?? "").slice(0, 2000).normalize("NFC").replace(/\bUS\b/gu, "USA").toLowerCase().replace(/\u093C/gu, ""); // "US" in capitals only: "us" is also a pronoun
+  if (!STAY_ASK.some((re) => re.test(t)) || [NOT_STAY, NOT_OWN_STAY, DISTRESS, STAY_DISTRESS].some((re) => re.test(t))) return undefined;
+  const places = countriesInLocalized(t.replace(/\bnz\b/gu, "new zealand")).filter((c) => c !== "india");
+  return places.length === 1 ? STAY_RULES.find((r) => r.id === STAY_COUNTRY[places[0]!]) : undefined;
+}
+const YEARS = (n: string): string => String.raw`(?<![\d.])(?:${n})[\s\u2010-\u2015-]*(?:years?|yrs?|saal|sal|साल|वर्ष)`;
+const MONTHS = (n: string): string => String.raw`(?<![\d.])(?:${n})[\s\u2010-\u2015-]*(?:months?|mahin\w*|maheen\w*|महीन|माह)`;
+const ONE_YEAR = YEARS("1|one|ek|एक") + "|" + MONTHS("12|twelve"), TWO_YEARS = YEARS("2|two|do|दो") + "|" + MONTHS("24"), THREE_YEARS = YEARS("3|three|teen|तीन") + "|" + MONTHS("36");
+/** How each rule's own length reads in a reply; a reply that has it needs only the official page, not the length a second time. */
+const STAY_TOLD: Readonly<Record<string, RegExp>> = { nl_stay: W(ONE_YEAR), de_stay: W(MONTHS("18|eighteen")), uk_stay: W(MONTHS("18|eighteen")), ca_stay: W(THREE_YEARS), ie_stay: W(TWO_YEARS), au_stay: W(THREE_YEARS), us_stay: W(ONE_YEAR), nz_stay: W(THREE_YEARS) };
+// Review, 27 Dec: "apply within 1 year", "a 2-year master's", "3 years of work experience" and "after 3 years" are not the length of the stay.
+const ANY_SPAN = String.raw`(?:\d+(?:\.\d+)?|one|two|three|twelve|eighteen|ek|do|teen|एक|दो|तीन)[\s\u2010-\u2015-]*(?:years?|yrs?|months?|saal|sal|mahin\w*|maheen\w*|साल|वर्ष|महीन[\p{L}\p{M}]*|माह)`;
+const COURSE_WORD = String.raw`(?:degree|master['’]?s?|bachelor['’]?s?|programmes?|programs?|courses?|mba|msc?|phd)`;
+const OTHER_SPAN = [String.raw`\b(?:within|after|under)\s+(?:the\s+)?(?:first\s+|about\s+)?${ANY_SPAN}`, String.raw`${ANY_SPAN}\s*(?:ke\s+(?:andar|bhitar)|के\s*(?:अंदर|भीतर))`,
+  String.raw`${ANY_SPAN}['’]?\s+(?:of\s+)?(?:full[\s-]?time\s+)?(?:(?:work(?:ing)?\s+)?experience|stud(?:y|ies|ying)|long\s+${COURSE_WORD}|${COURSE_WORD})\b`,
+  String.raw`\b${COURSE_WORD}\b[^.;,!?।\n]{0,20}\b(?:lasts?|takes?|is|are|hot[aie])\s+(?:about\s+|usually\s+|around\s+|only\s+)?${ANY_SPAN}(?:\s+(?:or|to|ya)\s+${ANY_SPAN})?`].map((s) => new RegExp(s.normalize("NFC"), "giu"));
+const STAY_WORD = W(String.raw`\b(?:stay|remain)|\b(?:permits?|visas?|work|opt|pgwp|psw|orientation|kaam|reh)\b|\bstamp\s*1g\b|\bit(?:\s+is|['’]s|\s+can\s+be)\s+valid\b|\bruk|\brah\s+sak|रुक|ठहर|रह\s*सक|काम|वीज|परमिट`);
+/** Does the reply give this length as the length of the stay? Read clause by clause, with other time spans taken out. */
+const tellsStay = (length: RegExp, reply: string): boolean => OTHER_SPAN.reduce((t, re) => t.replace(re, " "), latinDigits(reply.slice(0, 8000).normalize("NFC")))
+  .split(/[;!?।\n]|\.(?=\s|$)/u).some((c) => length.test(c) && STAY_WORD.test(c));
+/** The hours during the course ("part-time", "while studying"), where the work rule stands before the stay rule. */
+const HOURS_ASK = W(String.raw`\bwhile\b|\bduring\b|\bpart[\s-]?time\b|\bhours?\b|\bghant\w*\b|\bke\s+(?:saath|sath|dauran)\b|पार्ट[\s-]?टाइम|घंट|के\s*(?:साथ|दौरान)`);
+/** The one official rule an ask is about: staying on after the course, or working during it. */
+function studentRuleFor(text: string): { rule: CuratedFigure; stay: boolean } | undefined {
+  const work = workRuleFor(text), stay = stayRuleFor(text);
+  if (stay && (!work || !HOURS_ASK.test(text.normalize("NFC")))) return { rule: stay, stay: true };
+  return work && { rule: work, stay: false };
+}
+/** The official work or stay rule this turn needs, and whether the reply already gives a stay rule's length. The hours rule is for replies that speak about hours. */
+export function officialRuleFor(text: string, reply: string): { rule: CuratedFigure; told: boolean; stay: boolean } | undefined {
+  const r = studentRuleFor(text);
+  if (!r?.stay) return r && statesWorkHours(reply) ? { ...r, told: false } : undefined;
+  return { ...r, told: tellsStay(STAY_TOLD[r.rule.id]!, reply) };
 }
 
 /** Fixed text added to the model and web question: the model uses this figure and no other amount for it. */
@@ -1854,13 +1998,14 @@ export function hasMoneyAmount(text: string): boolean {
 const budgetSentences = (text: string): string[] => text.replace(/:[ \t]*\n/gu, ": ").split(/[!?।;()\n]|,(?=\s)|\b(?:but|while|whereas)\b|(?<!\b(?:univ|approx|dr|st|inst|prof|u\.s|u\.k))\.(?=\s|$)/iu);
 /** Does one sentence of the text give an amount for tuition or fees? Living costs alone do not answer what a degree costs. */
 export const namesTuition = (text: string): boolean => budgetSentences(text).some((s) => /tuition|\bfees?\b|ट्यूशन|फ़ीस|फ़ीस|फीस/iu.test(s) && hasMoneyAmount(s));
-/** 27 Dec (T-01, both graders): what a year costs is tuition and living. For a master's in Ireland a web answer stands only when it gives an amount for both; for the Netherlands the tuition is enough. */
-export const namesBudget = (text: string, place: StudyBudget): boolean => namesTuition(text) &&
+/** 27 Dec (T-01, both graders): what a year costs is tuition and living. For a master's in Ireland a web answer stands only when it gives an amount for both; for the Netherlands the tuition is enough.
+ *  Germany (T-21): the official amounts always lead, because most state universities charge no tuition and a web answer names one private college's fee or none. */
+export const namesBudget = (text: string, place: StudyBudget): boolean => place !== "de" && namesTuition(text) &&
   (place !== "ie-masters" || budgetSentences(text).some((s) => /\b(?:living|rent|accommodation|housing|re?hn[ae]|kiray[ae])\b|रहन[ेा]|किराय[ाे]|किराए/iu.test(s) && hasMoneyAmount(s)));
-export type StudyBudget = "ie-masters" | "nl";
+export type StudyBudget = "ie-masters" | "nl" | "de";
 const wordSet = (words: string): ReadonlySet<string> => new Set(words.normalize("NFC").split(" "));
 const BUDGET_PLACE: ReadonlyMap<string, StudyBudget> = new Map([..."netherlands holland नीदरलैंड नीदरलैंड्स नीदरलैण्ड नीदरलैण्ड्स हॉलैंड".normalize("NFC").split(" ").map((w) => [w, "nl"] as const),
-  ..."ireland आयरलैंड आयरलैण्ड".normalize("NFC").split(" ").map((w) => [w, "ie-masters"] as const)]);
+  ..."ireland आयरलैंड आयरलैण्ड".normalize("NFC").split(" ").map((w) => [w, "ie-masters"] as const), ..."germany जर्मनी".normalize("NFC").split(" ").map((w) => [w, "de"] as const)]);
 const BUDGET_COST = wordSet("cost costs kharch kharcha kharche खर्च खर्चा खर्चे ख़र्च ख़र्चा लागत");
 const BUDGET_MASTERS = wordSet("masters master's master ms msc मास्टर्स मास्टर एमएस एमएससी");
 const BUDGET_BACHELORS = wordSet("bachelors bachelor's bachelor बैचलर्स बैचलर");
@@ -1892,11 +2037,12 @@ export function studyBudgetOf(text: string, carried = false): StudyBudget | unde
       ?? /^(.+) costs?$/.exec(direct)?.[1] ?? "";
   if (/^(?:(?:doing |do )?(?:a )?(?:master['’]?s|ms|msc)(?: degree)? in ireland|ireland (?:master['’]?s|ms|msc))$/.test(topic)) return "ie-masters";
   if (/^(?:(?:study|studying|higher education|(?:a )?(?:bachelor['’]?s|master['’]?s)(?: degree)?) in (?:the )?netherlands|netherlands study)$/.test(topic)) return "nl";
+  if (/^(?:(?:doing |do )?(?:study|studying|higher education|(?:a )?(?:bachelor['’]?s|master['’]?s|ms|msc)(?: degree)?) in germany|germany (?:study|bachelor['’]?s|master['’]?s|ms|msc))$/.test(topic)) return "de";
   const words = budgetWords(text), has = (set: ReadonlySet<string>) => words.some((w) => set.has(w));
   const places = new Set(words.flatMap((w) => BUDGET_PLACE.get(w) ?? []));
   if (places.size !== 1 || !(carried || has(BUDGET_COST)) || !words.every((w) => BUDGET_PLACE.has(w) || (carried && BUDGET_ABOUT.has(w)) ||
     [BUDGET_COST, BUDGET_FILLER, BUDGET_STUDY, BUDGET_MASTERS, BUDGET_BACHELORS].some((set) => set.has(w)))) return undefined;
-  if (places.has("nl")) return has(BUDGET_MASTERS) || has(BUDGET_BACHELORS) || has(BUDGET_STUDY) ? "nl" : undefined;
+  if (!places.has("ie-masters")) return has(BUDGET_MASTERS) || has(BUDGET_BACHELORS) || has(BUDGET_STUDY) ? [...places][0] : undefined;
   return has(BUDGET_MASTERS) && !has(BUDGET_BACHELORS) ? "ie-masters" : undefined;
 }
 /** The official estimates for a general "what does it cost to study there?", read on the pages below on 17 Dec 2026. Moved from graph.ts. */
@@ -1931,6 +2077,17 @@ export const STUDY_BUDGETS: Readonly<Record<StudyBudget, { readonly message: Rea
       { id: "nl-tuition", kind: "web", title: "Study in NL · Tuition by fee category", url: "https://www.studyinnl.org/finances/tuition-fees" },
       { id: "nl-living", kind: "web", title: "Study in NL · Monthly living costs", url: "https://www.studyinnl.org/finances/daily-student-expenses-and-cost-of-living-in-the-netherlands" },
     ] },
+  // 27 Dec (T-21): the blocked account for the year plus two semester contributions (€70–€430 each), rounded.
+  de: { message: { en: "For Germany, plan for roughly €12,000–€12,800 for the first year at most state universities, living and fees together (about ₹11.9–12.7 lakh).\n\n" +
+      "Living: €11,904 for the year, up to €992 a month. This is the blocked account amount for the student visa (German Missions in India, checked 5 Dec 2026); an expensive city can need more.\n" +
+      `Fees: ${DE_FEES_SAY.en}.\n(Rupee amounts are rounded, at 22 Dec 2026 rates.)\n\nWhich course and city are you considering?`,
+      "hi-Latn": "Germany ki zyadatar state universities me pehle saal ka kul kharcha, rehna aur fees milakar, lagbhag €12,000–€12,800 maan kar chalein (lagbhag ₹11.9–12.7 lakh).\n\n" +
+        "Rehne ka kharcha: saal ka €11,904, yaani har mahine €992 tak. Yeh student visa ke blocked account ki rakam hai (German Missions in India, 5 Dec 2026 ko dekha); mehnge sheher me zyada lag sakta hai.\n" +
+        `Fees: ${DE_FEES_SAY["hi-Latn"]}.\n(Rupaye ki rakam round ki hui hai, 22 Dec 2026 ke rate par.)\n\nKaunsa course aur kaunsa sheher aapke mann me hai?`,
+      hi: "जर्मनी की ज़्यादातर सरकारी यूनिवर्सिटी में पहले साल का कुल खर्च, रहना और फीस मिलाकर, लगभग €12,000–€12,800 मानकर चलें (लगभग ₹11.9–12.7 लाख)।\n\n" +
+        "रहने का खर्च: साल का €11,904, यानी हर महीने €992 तक। यह स्टूडेंट वीज़ा के ब्लॉक्ड अकाउंट की रकम है (भारत में जर्मन मिशन, 5 दिसंबर 2026 को देखा); महंगे शहर में ज़्यादा लग सकता है।\n" +
+        `फीस: ${DE_FEES_SAY.hi}।\n(रुपये की रकम राउंड की हुई है, 22 दिसंबर 2026 की दरों पर।)\n\nकौन सा कोर्स और कौन सा शहर आपके मन में है?` },
+    sources: [figureSource(FIGURES.find((f) => f.id === "de_blocked_account")!), DE_FEES_SOURCE] },
 });
 // Government, embassy, university and official study bodies. A grounding link is a redirect, so the shown domain (the title) is what is checked.
 const OFFICIAL_HOST = /(?:^|\.)(?:gov|govt|gouv|gob|go|gv)(?:\.[a-z]{2})?$|\.(?:gov|govt|gouv|gob)\.[a-z]{2}$|(?:^|\.)(?:edu|ac)\.[a-z]{2}$|\.edu$|(?:^|\.)(?:canada\.ca|europa\.eu|daad\.de|study-in-germany\.de|diplo\.de|auswaertiges-amt\.de|make-it-in-germany\.com|ukcisa\.org\.uk|irishimmigration\.ie|citizensinformation\.ie|educationinireland\.com|hea\.ie|tcd\.ie|ucd\.ie|dcu\.ie|ucc\.ie|ul\.ie|universityofgalway\.ie|maynoothuniversity\.ie|tudublin\.ie|campusfrance\.org|studyinholland\.nl|nuffic\.nl|studyinnewzealand\.govt\.nz|studyaustralia\.gov\.au|ets\.org|ielts\.org|britishcouncil\.(?:org|in)|nta\.ac\.in|uni-assist\.de|gc\.ca|ind\.nl|service-public\.fr|bmbf\.de|tum\.de|lmu\.de|rwth-aachen\.de|kit\.edu|fu-berlin\.de|hu-berlin\.de|uni-heidelberg\.de|studyinsweden\.se|studyinireland\.ie|studyinjapan\.go\.jp|study-in-germany\.de|gov\.ie|cic\.gc\.ca)$|(?:^|\.)uni-[a-z-]+\.de$|(?:^|\.)tu-[a-z-]+\.de$/i;

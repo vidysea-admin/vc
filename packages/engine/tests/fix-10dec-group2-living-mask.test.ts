@@ -27,6 +27,30 @@ test("VY-G-043: money units in the 'X ka' slot are never masked as a name", () =
   }
 });
 
+// Live 27 Dec (T-20): "Can I stay in Germany after my masters?" went out as "Can I stay in [CITY] my masters?": the home rule read the country the guest
+// asks about as where they live, and took "after" with it. A question about being allowed to stay in one country keeps that country.
+test("T-20: the country in 'may I stay there after my studies' is not read as a home", () => {
+  for (const q of ["Can I stay in Germany after my masters?", "Can I stay in the Netherlands after graduating?", "How long can I stay in Ireland after my masters?", "can i stay in germany after masters",
+    "Can I live in Canada after my degree?", "will I stay in the UK legally after MSc?", "May I stay in New Zealand after my studies?", "Can we stay in Australia once we finish the course?",
+    "Can I stay in the USA?", "Can I stay in Germany. Also what about jobs?", "Can I stay in Germany, Also what about jobs?", "How long could I remain in the UK after my MSc?", "Kya main Germany mein padhai ke baad reh sakta hoon?", "kya mai canada me ruk sakta hu masters ke baad", "Main Ireland me kitne din ruk sakti hoon degree ke baad?"]) {
+    const out = maskGuestIdentifiers(q);
+    assert.equal(out.masked, q);
+    assert.deepEqual(out.spans, []);
+  }
+});
+
+test("T-20 control: a home, a city, a person, a place name and a country named as home stay masked", () => {
+  for (const [q, hidden] of [["I live in Germany", "Germany"], ["I stay in the Netherlands", "Netherlands"], ["I stay in Pune", "Pune"], ["I am in Canada now", "Canada"], ["Can I stay in Pune after my masters?", "Pune"],
+    ["Can I stay in Berlin after my masters?", "Berlin"], ["Can I stay in Germany Berlin?", "Berlin"], ["Can I stay in Ireland Road hostel?", "Ireland"], ["Can I stay in Jordan Patel house?", "Patel"],
+    ["Can I stay in Georgia after my masters?", "Georgia"], ["Can I stay in Chad House after class?", "Chad"], ["I live in the Netherlands. Can I stay in the Netherlands after my degree?", "Netherlands"],
+    ["I live in Germany. Can I stay in Germany after my degree?", "Germany"], ["I am in the UK, can I stay in the UK?", "UK"], ["Main Germany mein rehta hoon, kya padhai ke baad ruk sakta hoon?", "Germany"],
+    ["main Canada me hoon, kya main ruk sakta hoon?", "Canada"], ["Kya main Pune mein padhai ke baad reh sakta hoon?", "Pune"]] as const) {
+    const out = maskGuestIdentifiers(q);
+    assert.ok(!out.masked.includes(hidden), `${q} -> ${out.masked}`);
+    assert.ok(out.spans.length > 0, q);
+  }
+});
+
 // Outcome: the follow-up reaches the model with the earlier place or budget, not a placeholder.
 import { MockGroundedAnswerer, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
@@ -58,6 +82,12 @@ test("VY-G-043 (graph): 'aur 10 lakh me?' carries the budget question unmasked",
   const q = await modelQuestion("aur 10 lakh me?", [{ q: "mere paas 20 lakh ka budget hai, kis desh me masters ho sakta hai?", a: "Germany ya France mein masters ho sakta hai." }]);
   assert.match(q, /20 lakh ka budget/u, q);
   assert.ok(!q.includes("[NAME]"), q);
+});
+
+// 27 Dec: "in Germany." kept the full stop as part of the word, so a study country at the end of a sentence was hidden as a home.
+test("a study country at the end of a sentence stays, a city there is still masked", () => {
+  for (const q of ["I want to study in Germany.", "I want to study in Germany. Also what about jobs?", "Tell me about masters in Canada.", "MBBS in Russia. How much?", "I want to work in Finance."]) assert.deepEqual(maskGuestIdentifiers(q).spans, [], q);
+  for (const q of ["I study in Pune.", "I am in Germany.", "I live in Germany. Can I stay?", "I stay in Germany.", "My house is in Canada.", "We are based in Germany.", "My school is in Jaipur. I like maths."]) assert.match(maskGuestIdentifiers(q).masked, /\[(?:CITY|SCHOOL)\]/u, q);
 });
 
 // Review cycle 1 (10 Dec): names that are also words stay masked; more cost words, compounds and amount units keep their meaning.
