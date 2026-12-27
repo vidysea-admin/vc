@@ -329,6 +329,8 @@ export interface CuratedFigure {
   /** The figure in plain English for the model hint (no link). */
   readonly fact: string;
   readonly lines: Readonly<Record<Lang, string>>;
+  /** The rest of the figure when the reply has said its first amount: that amount is not told twice. */
+  readonly part?: Readonly<Record<Lang, string>>;
 }
 // Review 5 Dec: bare "funds", "expenses" and "maintenance" matched "scholarship funds" and "building maintenance"; they now need a funds context.
 const MONEY_ASK = W(String.raw`\bblocked\s+account|\bsperrkonto|ब्लॉक्ड\s*अकाउंट|\bproof\s+of\s+(?:funds|finance|financial)|\bfinancial\s+(?:proof|requirements?)|\b(?:funds?|money|balance)\s+(?:needed|required|to\s+show|for\s+(?:the\s+)?(?:student\s+)?visa)|\bhow\s+(?:much|many)\s+(?:funds?|money)|\bmaintenance\s+funds?|\bvisa\s+funds?|\bbank\s+(?:balance|statement)|\bliving\s+(?:cost|costs|expenses)|\bcost\s+of\s+(?:living|studying|study)|\bcosts?\s+to\s+(?:study|live)|\bhow\s+much\s+(?:does|will|would)\s+it\s+cost|\btotal\s+cost|\bexpensive\b|\bbudget\s+(?:for|to|of|is|hai|kitna|mein|me)\b|\b(?:my|tight|limited|total)\s+budget\b|\bkharch(?:a|aa|e)?\b|खर्च|\bpais[ae]\b|पैस[ाे]|\brehne\s+ka\b|रहने\s*का`);
@@ -386,6 +388,7 @@ export const FIGURES: readonly CuratedFigure[] = Object.freeze([
       "hi-Latn": `Official figure (German Missions in India, 5 Dec 2026 ko check kiya): Germany student visa ke liye funds dikhane ka ek tareeka pehle saal ka €11,904 ka blocked account (Sperrkonto) hai, jisme se har mahine zyada se zyada €992 milte hain; blocked account ki jagah Germany mein rehne wale sponsor ka formal obligation letter ya scholarship bhi chal sakti hai. ${DE_URL}`,
       hi: `आधिकारिक आँकड़ा (भारत में जर्मन मिशन, 5 दिसंबर 2026 को जाँचा): जर्मनी के स्टूडेंट वीज़ा के लिए पैसे दिखाने का एक तरीका पहले साल के लिए €11,904 का ब्लॉक्ड अकाउंट (Sperrkonto) है, जिसमें से हर महीने ज़्यादा से ज़्यादा €992 निकाले जा सकते हैं; ब्लॉक्ड अकाउंट की जगह जर्मनी में रहने वाले स्पॉन्सर का औपचारिक दायित्व पत्र या स्कॉलरशिप भी दी जा सकती है। ${DE_URL}`,
     }),
+    part: Object.freeze({ en: "at most €992 of that is released each month", "hi-Latn": "isme se har mahine zyada se zyada €992 milte hain", hi: "इसमें से हर महीने ज़्यादा से ज़्यादा €992 निकाले जा सकते हैं" }),
   }),
   Object.freeze({
     id: "uk_living_funds", asOf: "2026-12-05",
@@ -473,9 +476,9 @@ export function figureFor(text: string): CuratedFigure | undefined {
   return FIGURES.find((f) => f.id === (de ? "de_blocked_account" : uk ? "uk_living_funds" : ca ? "ca_living_funds" : nz ? "nz_living_funds" : ie ? "ie_living_funds" : "au_living_funds"));
 }
 // PL-G-070 (10 Dec, live 90f75a7f): "Which is cheaper for a bachelor degree, the UK or New Zealand?" named no money word figureFor knows.
-const CHEAPER = W(String.raw`\bcheap(?:er|est)?\b|\baffordabl\w*|\bbudget\b|\bcosts?\b|\bkharch\w*|खर्च|\bcostlier\b|\bsast[aie]\b|\bmehe?ng[aie]\b|सस्त|महंग|महँग`);
+const CHEAPER = W(String.raw`\bcheap(?:er|est)?\b|\baffordabl\w*|\bbudget\b|बजट|\bcosts?\b|\bkharch\w*|खर्च|\bcostlier\b|\bsast[aie]\b|\bmehe?ng[aie]\b|सस्त|महंग|महँग`);
 // Review (10 Dec): "cheaper" alone also fits holidays, flights or PR; that path needs a study or living word, and these asks are never study costs.
-const STUDY_CONTEXT = W(String.raw`\bstud(?:y|ies|ying|ent)\b|\bpadh\w*|पढ|\bdegree\b|डिग्री|\bbachelor'?s?\b|\bmaster'?s?\b|\b(?:ms|msc|mba|btech|b\.tech|mbbs|ug|pg|phd)\b|\bcourses?\b|\bcolleges?\b|कॉलेज|\buniversit\w*|\buni\b|यूनिवर्सिटी|विश्वविद्यालय|\bliving\b|\blive\b|\brehn[ae]\b|रहन|रहने`);
+const STUDY_CONTEXT = W(String.raw`\bstud(?:y|ies|ying|ent)\b|\bpadh\w*|पढ|\bdegree\b|डिग्री|\bbachelor'?s?\b|बैचलर|\bmaster'?s?\b|मास्टर्स|\b(?:ms|msc|mba|btech|b\.tech|mbbs|ug|pg|phd)\b|एमबीए|बीटेक|\bcourses?\b|\bcolleges?\b|कॉलेज|\buniversit\w*|\buni\b|यूनिवर्सिटी|विश्वविद्यालय|\bliving\b|\blive\b|\brehn[ae]\b|रहन|रहने`);
 const NOT_STUDY_COST = W(String.raw`\bflights?\b|\bair\s*fares?\b|\btickets?\b|\bholiday\b|\bvacation\b|\btrip\b|\btour\w*\b|\bvisit\w*\b|\biphone\b|\bbuy\w*\b|\bshopping\b|\bbootcamp\b|\bielts\b|\btoefl\b|\bpte\b|\bpr\b|\bpermanent\s+residen\w*|\bcitizenship\b|\bimmigrat\w*|\binsurance\b|\bspouse\b|\bwork\s+(?:visa|permit)\b|\bpost[\s-]*study\b|\bpsw\b|\bgraduate\s+route\b|\bdependa?nts?\b|\bwife\b|\bhusband\b|\bfamily\b|\bparents?\b`);
 const COMPARE_DISTRESS = W(String.raw`\bcan'?t\s+sleep\b|\blonely\b|\bsad\b|\bakela\b|\bneend\s+nahi|\bdepress\w*|\bcrying\b|अकेल|नींद\s*नहीं`);
 const MINOR_AGE = W(String.raw`\bmy\s+age\s+is\s*(?:[5-9]|1[0-7])\b|\b(?:class|grade|std)\s*(?:[5-9]|1[0-2])(?:th)?\b|\b(?:[5-9]|1[0-2])th\s*(?:class|grade|std)\b|\b(?:i\s*am|i'?m|im|aged?|meri\s+umar)\s*(?:[5-9]|1[0-7])\b|\b(?:[5-9]|1[0-7])\s*(?:years?|yrs?|saal)\s*(?:old|ka|ki|ke)\b|\b(?:[5-9]|1[0-7])\s*साल`);
@@ -552,12 +555,14 @@ function pairFeeLines(pair: readonly CuratedFigure[], lang: Lang, text: string):
     if (!fees) return `${name}: ${{ en: "I have no official figure for this yet, so check the fee on the programme's own page", "hi-Latn": "iska official figure abhi mere paas nahi hai, programme ke apne page par fee dekhiye", hi: "इसका आधिकारिक आँकड़ा अभी मेरे पास नहीं है, कोर्स के अपने पेज पर फीस देखिए" }[lang]}`;
     const amounts = fees[level], money = amounts.map((a) => `${fees.sign}${a.toLocaleString("en-US")}`).join("–"), rupees = amounts.map((a) => lakhs(a * RUPEES[fees.cur]!)).join("–");
     return `${name}: ${amounts.length === 1 ? average : ""}${money}, ${about} ₹${rupees} ${lakh} (${fees.by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(FEES_READ, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`;
-  }), ...(mba ? [{ en: "These cover all master's subjects. MBA fees can be higher, so check the programme page.", "hi-Latn": "Yeh sabhi master's subjects ke liye hai. MBA ki fee zyada ho sakti hai, programme page par dekhiye.", hi: "ये सभी मास्टर्स विषयों के लिए हैं। MBA की फीस ज़्यादा हो सकती है, कोर्स के पेज पर देखिए।" }[lang]] : [])];
+  }), ...(mba ? [{ en: "These cover all master's subjects; I have no separate official MBA figure. MBA fees can be higher, so check the programme page.", "hi-Latn": "Yeh sabhi master's subjects ke liye hai, MBA ka alag official figure mere paas nahi hai. MBA ki fee zyada ho sakti hai, programme page par dekhiye.", hi: "ये सभी मास्टर्स विषयों के लिए हैं, MBA का अलग आधिकारिक आँकड़ा मेरे पास नहीं है। MBA की फीस ज़्यादा हो सकती है, कोर्स के पेज पर देखिए।" }[lang]] : [])];
 }
-/** 25 Dec (T-23, both graders): the sum and the fees stood there and the student had to put them together. Whether what is left covers one year's fees, per country; code compares, never the model. */
-function pairFitLine(pair: readonly CuratedFigure[], lang: Lang, text: string, left: (f: CuratedFigure) => number): string[] {
+/**
+ * 25 Dec (T-23, both graders): the sum and the fees stood there and the student had to put them together; code compares, never the model. 27 Dec (T-23, too dense): one block at the end,
+ * what the budget leaves after the first year's living money and, when the ask names a level, whether one year's fees fit it, one line per country.
+ */
+function pairBudgetLines(pair: readonly CuratedFigure[], lang: Lang, text: string, own: number, left: (f: CuratedFigure) => number): string[] {
   const level = feesLevel(text);
-  if (level === undefined) return [];
   const say = {
     all: { en: "the official range fits", "hi-Latn": "official range poori fit hoti hai", hi: "आधिकारिक फीस इसमें आ जाती है" },
     some: { en: "lower-fee courses fit, the costlier ones do not", "hi-Latn": "kam fees wale courses fit hote hain, mehnge nahi", hi: "कम फीस वाले कोर्स इसमें आते हैं, महंगे नहीं" },
@@ -566,18 +571,24 @@ function pairFitLine(pair: readonly CuratedFigure[], lang: Lang, text: string, l
     avgOver: { en: "the average fee is more than this, so look for lower-fee courses", "hi-Latn": "average fee isse zyada hai, isliye kam fees wale courses dekhiye", hi: "औसत फीस इससे ज़्यादा है, इसलिए कम फीस वाले कोर्स देखिए" },
     state: { en: "most state universities fit, as they charge no tuition", "hi-Latn": "zyadatar state universities fit hoti hain, kyunki wahan tuition fee nahi hai", hi: "ज़्यादातर सरकारी यूनिवर्सिटी इसमें आती हैं, क्योंकि वहाँ ट्यूशन फीस नहीं है" },
   };
-  const parts = pair.flatMap((f): string[] => {
-    const rest = left(f), fees = PAIR_FEES[f.id], name = PAIR_SHORT[f.id]!.name[lang];
-    if (rest < 50_000) return []; // the line above already says that nothing is left
-    if (f.id === "de_blocked_account") return rest >= 100_000 ? [`${name}: ${say.state[lang]}`] : [];
-    if (!fees) return [];
+  const fits = (f: CuratedFigure, rest: number): string => {
+    const fees = PAIR_FEES[f.id];
+    if (level === undefined) return "";
+    if (f.id === "de_blocked_account") return rest >= 100_000 ? say.state[lang] : "";
+    if (!fees) return "";
     const [low, high] = [fees[level][0]!, fees[level].at(-1)!].map((a) => a * RUPEES[fees.cur]!) as [number, number];
-    const kind = fees[level].length === 1 ? (low <= rest ? "avgFits" : "avgOver") : high <= rest ? "all" : low <= rest ? "some" : "none";
-    return [`${name}: ${say[kind][lang]}`];
-  });
-  // The figures are for all master's subjects, so for an MBA the line says so and claims no more.
-  const by = asksMba(level, text) ? { en: " (by the all-subject figures, an MBA may cost more)", "hi-Latn": " (sabhi subjects ke figures se, MBA mehnga ho sakta hai)", hi: " (सभी विषयों के आँकड़ों से, MBA महंगा हो सकता है)" }[lang] : "";
-  return parts.length === 0 ? [] : [`${{ en: "One year's fees against what is left", "hi-Latn": "Bache hue paise mein ek saal ki fees", hi: "बचे हुए पैसे में एक साल की फीस" }[lang]}${by}: ${parts.join("; ")}${lang === "hi" ? "।" : "."}`];
+    return say[fees[level].length === 1 ? (low <= rest ? "avgFits" : "avgOver") : high <= rest ? "all" : low <= rest ? "some" : "none"][lang];
+  };
+  return [
+    { en: `Your ₹${lakhs(own)} lakh budget, after the first year's living money, leaves this for fees:`, "hi-Latn": `₹${lakhs(own)} lakh mein se pehle saal ka rehna nikalne ke baad fees ke liye:`, hi: `₹${lakhs(own)} लाख में से पहले साल का रहना निकालने के बाद फीस के लिए:` }[lang],
+    ...pair.map((f) => {
+      const rest = left(f), name = PAIR_SHORT[f.id]!.name[lang], bit = rest > 0;
+      if (rest < 50_000) return `${name}: ${{ en: bit ? "almost nothing" : "nothing", "hi-Latn": bit ? "lagbhag kuch nahi" : "kuch nahi", hi: bit ? "लगभग कुछ नहीं" : "कुछ नहीं" }[lang]}`;
+      const fit = fits(f, rest);
+      return `${name}: ${{ en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang]} ₹${lakhs(rest)} ${lang === "hi" ? "लाख" : "lakh"}${fit === "" ? "" : `; ${fit}`}`;
+    }),
+    { en: "A second year adds living money and fees again.", "hi-Latn": "Doosre saal ka rehna aur fees alag judega.", hi: "दूसरे साल का रहना और फीस अलग जुड़ेगी।" }[lang],
+  ];
 }
 /** Whether the official fee lines stand under this comparison, by the same rule that prints them, so the model's own words need not speak of fees. */
 export const feesShownBelow = (text: string): boolean => feesLevel(text) !== undefined && figuresForCompare(text).length === 2;
@@ -603,19 +614,7 @@ export function pairFigureLines(pair: readonly CuratedFigure[], shown: readonly 
   const about = { en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang], lakh = lang === "hi" ? "लाख" : "lakh";
   const lines = shown.map((f) => `${short(f).name[lang]}: ${short(f).text[lang]}, ${about} ₹${lakhs(cost(f))} ${lakh} (${short(f).by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(f.asOf, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`);
   const own = budgetRupees(budget);
-  let fit: string[] = [];
-  if (own !== undefined && pair.length === 2 && shown.length === 2) {
-    const says = { en: `Your ₹${lakhs(own)} lakh budget, after this:`, "hi-Latn": `Aapke ₹${lakhs(own)} lakh mein se iske baad:`, hi: `आपके ₹${lakhs(own)} लाख में से इसके बाद:` }[lang];
-    const left = pair.map((f) => {
-      const rest = own - cost(f), n = short(f).name[lang];
-      const bit = rest > 0;
-      return rest >= 50_000
-        ? { en: `about ₹${lakhs(rest)} lakh is left for fees in ${n === "UK" ? "the UK" : n}`, "hi-Latn": `${n} mein fees ke liye lagbhag ₹${lakhs(rest)} lakh`, hi: `${n} में फीस के लिए लगभग ₹${lakhs(rest)} लाख` }[lang]
-        : { en: `${bit ? "almost nothing" : "nothing"} is left for fees in ${n === "UK" ? "the UK" : n}`, "hi-Latn": `${n} mein fees ke liye ${bit ? "lagbhag " : ""}kuch nahi`, hi: `${n} में फीस के लिए ${bit ? "लगभग " : ""}कुछ नहीं` }[lang];
-    });
-    lines.push(`${says} ${left.join(", ")}${{ en: ". A second year adds living money and fees again.", "hi-Latn": " bachta hai. Doosre saal ka rehna aur fees alag judega.", hi: " बचता है। दूसरे साल का रहना और फीस अलग जुड़ेगी।" }[lang]}`);
-    fit = pairFitLine(pair, lang, text, (f) => own - cost(f));
-  }
+  const fit = own !== undefined && pair.length === 2 && shown.length === 2 ? pairBudgetLines(pair, lang, text, own, (f) => own - cost(f)) : [];
   return [PAIR_LEAD[lang], ...lines, ...pairFeeLines(pair, lang, text), ...fit, { en: "(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "hi-Latn": "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", hi: "(रुपये 22 दिसंबर 2026 की दर पर, लगभग।)" }[lang]].join("\n");
 }
 /** 24 Dec (T-12, both graders): "Compare masters in computer science in Canada and Australia" had amounts on one device and none on the other. An open comparison of a degree gets the
@@ -641,6 +640,14 @@ const COMPARE_PLACES: readonly (readonly [RegExp, string, string])[] = [
   [GERMANY, "germany", "de_blocked_account"], [UK, "uk", "uk_living_funds"], [CANADA, "canada", "ca_living_funds"],
   [NEW_ZEALAND, "new zealand", "nz_living_funds"], [IRELAND_FIG, "ireland", "ie_living_funds"], [AUSTRALIA_FIG, "australia", "au_living_funds"],
 ];
+/** 27 Dec: "which exam do I need?" in a talk that carries a budget is about the exam; the budget beside it is background, not a cost ask. */
+const EXAM_OR_VISA_ASK = W(String.raw`\bexams?\b|\btests?\b|\bielts\b|\btoefl\b|\bvisa\b|\bdocuments?\b|\bdeadlines?\b|\bintakes?\b|\bpariksha\b|एग्जाम|एक्जाम|इग्जाम|परीक्षा|टेस्ट|आईईएलटीएस|टोफेल|वीजा|दस्तावेज`);
+const askedBesideCost = (t: string): boolean => {
+  const at = t.indexOf(" (about the earlier question: ");
+  if (at <= 0) return false;
+  const own = t.slice(0, at);
+  return EXAM_OR_VISA_ASK.test(own) && !MONEY_ASK.test(own) && !CHEAPER.test(own);
+};
 /**
  * PL-G-070 (10 Dec): the two curated figures a cost comparison of exactly two curated places needs, in the order the text names them, or []
  * (one place, three places, an uncurated place, no money word, the visa fee, distress, a school-age child, a non-student visa, a loan,
@@ -649,6 +656,7 @@ const COMPARE_PLACES: readonly (readonly [RegExp, string, string])[] = [
 export function figuresForCompare(text: string): CuratedFigure[] {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "").replace(FROM_NORTHERN_IRELAND, " ").replace(NORTHERN_IRELAND_ALL, " uk ")
     .replace(/\bnew\s+south\s+wales\b/gu, " australia ");
+  if (askedBesideCost(t)) return [];
   if (!(MONEY_ASK.test(t) || (CHEAPER.test(t) && STUDY_CONTEXT.test(t)) || openDegreeCompare(t)) || VISA_FEE.test(t) || DISTRESS.test(t) || COMPARE_DISTRESS.test(t) || (TUITION_ONLY.test(t) && !LIVING.test(t))) return [];
   if (nonStudentVisa(t) || OTHER_MONEY_ASK.test(t) || NOT_STUDY_COST.test(t) || QUEBEC.test(t) || SCHOOL_AGE.test(t) || MINOR_AGE.test(t)) return [];
   // "US" in capitals is the country; lower-case "us" is the pronoun.
@@ -805,11 +813,14 @@ export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
   // 25 Dec (T-16, T-21): the reply can say "11,904 यूरो" or "29,710 Australian dollars" where the figure line says €11,904 or AUD 29,710.
   const amounts = (s: string): string[] => latinDigits(s).match(/(?:[€£]|\b(?:AUD|NZD)\s)\s?\d+(?:,\d+)*|CAN\$\d+(?:,\d+)*/gu) ?? [];
   const own = amounts(body), said = latinDigits(reply).normalize("NFC");
-  if (at < 3 || end <= at || !line.endsWith(f.source.url) || own.length === 0 || !own.every((a) => saysFigure(said, a))) return line;
+  if (at < 3 || end <= at || !line.endsWith(f.source.url) || own.length === 0) return line;
+  const all = own.every((a) => saysFigure(said, a));
+  // 27 Dec (T-21, both graders): "a blocked account of €11,904" with the monthly limit left out gets that limit, not the year's amount once more.
+  if (!all && !(f.part && saysFigure(said, own[0]!) && /blocked|sperr|ब्लॉक/iu.test(said))) return line;
   // 25 Dec (T-13, T-16): a part that says "on top of this" points at the amount just taken out, so it goes too; and with no figure left the line is a source, not a figure.
   const rest = body.split(";").slice(1).filter((p) => amounts(p).length === 0 && !/\bon top\b|\bupar\b|ऊपर/iu.test(p)).join(";").trim();
   const lead = line.slice(0, at).replace(/^Official figure/u, lang === "en" ? "Source for the amounts above" : "Upar ki rakam ka source").replace(/^आधिकारिक आँकड़ा/u, "ऊपर की रकम का स्रोत");
-  return `${lead}${rest === "" ? "" : `${rest} `}${f.source.url}`;
+  return `${lead}${all ? "" : `${f.part![lang]}; `}${rest === "" ? "" : `${rest} `}${f.source.url}`;
 }
 export function figureSource(f: CuratedFigure): Source {
   return { id: `figure-${f.id}`, kind: "web", title: f.source.title, url: f.source.url };
@@ -1505,8 +1516,8 @@ const UP_WHY_END = new RegExp(`${UP_WHY}${NAV_TAIL}`, "iu");
 // Not human-vetted (Hindi, Hinglish).
 const NO_FILES_HERE: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
   en: "I can't open or check a file in this chat. If you type what it says, such as your marks or course names, I can talk it through with you.",
-  "hi-Latn": "Main is chat mein file khol ya check nahi kar sakta. Usmein jo likha hai, jaise marks ya course ke naam, woh yahan likh denge to hum uspar baat kar sakte hain.",
-  hi: "मैं इस चैट में फ़ाइल खोल या जाँच नहीं सकता। उसमें जो लिखा है, जैसे अंक या कोर्स के नाम, वह यहाँ लिख देंगे तो हम उस पर बात कर सकते हैं।",
+  "hi-Latn": "Is chat mein file kholi ya check nahi ki ja sakti. Usmein jo likha hai, jaise marks ya course ke naam, woh yahan likh denge to hum uspar baat kar sakte hain.",
+  hi: "इस चैट में फ़ाइल खोली या जाँची नहीं जा सकती। उसमें जो लिखा है, जैसे अंक या कोर्स के नाम, वह यहाँ लिख देंगे तो हम उस पर बात कर सकते हैं।",
 });
 /** The place papers go, and for an ask that VC checks them, that the chat reads no file. */
 export function withFileNote(message: string, text: string, lang: "en" | "hi-Latn" | "hi"): string {
@@ -1656,9 +1667,9 @@ export function subjectChoicePage(text: string, partner: string | undefined): Ca
 }
 // Not human-vetted (Hindi, Hinglish).
 const SUBJECT_CHOICE_TEXT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
-  en: 'Subject Selection on PathLynks is made for this. Press "Got it" if a welcome note is showing, choose your board, pick the subjects you enjoy, and see which careers they lead to. Then tell me the two or three you like most, and we can weigh them together.',
-  "hi-Latn": 'Iske liye PathLynks par Subject Selection hai. Welcome note dikhe to "Got it" dabaiye, apna board chuniye, apni pasand ke subjects select kijiye aur dekhiye ve kin careers tak le jaate hain. Phir apne do-teen pasandeeda subjects mujhe bataiye, hum saath mein sochenge.',
-  hi: 'इसके लिए PathLynks पर Subject Selection है। स्वागत का नोट दिखे तो "Got it" दबाइए, अपना बोर्ड चुनिए, अपनी पसंद के विषय चुनिए और देखिए वे किन करियर तक ले जाते हैं। फिर अपने दो-तीन पसंदीदा विषय मुझे बताइए, हम साथ में सोचेंगे।',
+  en: 'Subject Selection on PathLynks is made for this: choose your board, then the subjects you enjoy, and see which careers they lead to. Then tell me the two or three you like most, and we can weigh them together.',
+  "hi-Latn": 'Iske liye PathLynks par Subject Selection hai: apna board chuniye, phir apni pasand ke subjects, aur dekhiye ve kin careers tak le jaate hain. Phir apne do-teen pasandeeda subjects mujhe bataiye, hum saath mein sochenge.',
+  hi: 'इसके लिए PathLynks पर Subject Selection है: अपना बोर्ड चुनिए, फिर अपनी पसंद के विषय, और देखिए वे किन करियर तक ले जाते हैं। फिर अपने दो-तीन पसंदीदा विषय मुझे बताइए, हम साथ में सोचेंगे।',
 });
 export function renderSubjectChoice(t: CatalogTool, lang: "en" | "hi-Latn" | "hi"): { message: string; sources: Source[] } {
   return { message: `${SUBJECT_CHOICE_TEXT[lang]}\n${renderDataPageLink(t, lang).line}`, sources: [toolSource(t)] };
@@ -1677,8 +1688,8 @@ export function consentStatusAsk(text: string, partner: string | undefined): boo
 // Not human-vetted (Hindi, Hinglish).
 const CONSENT_STATUS_TEXT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
   en: 'I can\'t see your consent status from this chat; PathLynks keeps it. Open your Dashboard and look at the Parent consent card. If it says "Action needed", your parent\'s approval is still pending: the card shows the next step, or you can ask your parent to complete it. You can keep asking me about subjects, careers and studies meanwhile.',
-  "hi-Latn": 'Main is chat se aapka consent status nahi dekh sakta; yeh PathLynks rakhta hai. Apna Dashboard kholiye aur Parent consent card dekhiye. Agar usmein "Action needed" likha hai, to aapke parent ki approval abhi baaki hai: card mein agla step dikhta hai, ya aap apne parent se ise poora karne ko keh sakte hain. Tab tak aap mujhse subjects, careers aur padhai ke baare mein poochte rahiye.',
-  hi: 'मैं इस चैट से आपका कंसेंट स्टेटस नहीं देख सकता; यह PathLynks रखता है। अपना Dashboard खोलिए और Parent consent कार्ड देखिए। अगर उसमें "Action needed" लिखा है, तो आपके माता-पिता की मंज़ूरी अभी बाकी है: कार्ड में अगला कदम दिखता है, या आप अपने माता-पिता से इसे पूरा करने को कह सकते हैं। तब तक आप मुझसे विषय, करियर और पढ़ाई के बारे में पूछते रहिए।',
+  "hi-Latn": 'Is chat se aapka consent status nahi dekha ja sakta; yeh PathLynks rakhta hai. Apna Dashboard kholiye aur Parent consent card dekhiye. Agar usmein "Action needed" likha hai, to aapke parent ki approval abhi baaki hai: card mein agla step dikhta hai, ya aap apne parent se ise poora karne ko keh sakte hain. Tab tak aap mujhse subjects, careers aur padhai ke baare mein poochte rahiye.',
+  hi: 'इस चैट से आपका कंसेंट स्टेटस नहीं देखा जा सकता; यह PathLynks रखता है। अपना Dashboard खोलिए और Parent consent कार्ड देखिए। अगर उसमें "Action needed" लिखा है, तो आपके माता-पिता की मंज़ूरी अभी बाकी है: कार्ड में अगला कदम दिखता है, या आप अपने माता-पिता से इसे पूरा करने को कह सकते हैं। तब तक आप मुझसे विषय, करियर और पढ़ाई के बारे में पूछते रहिए।',
 });
 export function renderConsentStatus(lang: "en" | "hi-Latn" | "hi"): { message: string; sources: Source[] } {
   const dashboard = PAGES.get("page_dashboard")!;
@@ -1750,8 +1761,8 @@ export function pageForDataTool(tool: string, partner: string | undefined): Cata
   return t && platform && t.platform === platform && t.widgetMounted !== false ? t : undefined;
 }
 const CANT_READ: Readonly<Record<CatalogPlatform, Readonly<Record<Lang, string>>>> = Object.freeze({
-  pathlynks: Object.freeze({ en: "I can't read your PathLynks results from the chat yet. You can see them here:", "hi-Latn": "Main abhi chat se aapke PathLynks results nahi padh sakta. Aap unhe yahan dekh sakte hain:", hi: "मैं अभी चैट से आपके PathLynks नतीजे नहीं पढ़ सकता। आप उन्हें यहां देख सकते हैं:" }),
-  vidysea: Object.freeze({ en: "I can't read your Vidysea records from the chat yet. You can see them here:", "hi-Latn": "Main abhi chat se aapke Vidysea records nahi padh sakta. Aap unhe yahan dekh sakte hain:", hi: "मैं अभी चैट से आपके Vidysea रिकॉर्ड नहीं पढ़ सकता। आप उन्हें यहां देख सकते हैं:" }),
+  pathlynks: Object.freeze({ en: "I can't read your PathLynks results from the chat yet. You can see them here:", "hi-Latn": "Aapke PathLynks results abhi chat se padhe nahi ja sakte. Aap unhe yahan dekh sakte hain:", hi: "आपके PathLynks नतीजे अभी चैट से पढ़े नहीं जा सकते। आप उन्हें यहां देख सकते हैं:" }),
+  vidysea: Object.freeze({ en: "I can't read your Vidysea records from the chat yet. You can see them here:", "hi-Latn": "Aapke Vidysea records abhi chat se padhe nahi ja sakte. Aap unhe yahan dekh sakte hain:", hi: "आपके Vidysea रिकॉर्ड अभी चैट से पढ़े नहीं जा सकते। आप उन्हें यहां देख सकते हैं:" }),
 });
 /** Fixed reply when a signed-in student's data can't be read: one honest line, then the page that shows it (never model text). */
 export function renderDataPage(t: CatalogTool, lang: Lang): { message: string; sources: Source[] } {
@@ -1840,8 +1851,31 @@ const MONEY_AMOUNT = new RegExp(`${CUR_BEFORE}|${CUR_AFTER}`, "iu");
 export function hasMoneyAmount(text: string): boolean {
   return MONEY_AMOUNT.test((text ?? "").normalize("NFC"));
 }
+const budgetSentences = (text: string): string[] => text.replace(/:[ \t]*\n/gu, ": ").split(/[!?।;()\n]|,(?=\s)|\b(?:but|while|whereas)\b|(?<!\b(?:univ|approx|dr|st|inst|prof|u\.s|u\.k))\.(?=\s|$)/iu);
 /** Does one sentence of the text give an amount for tuition or fees? Living costs alone do not answer what a degree costs. */
-export const namesTuition = (text: string): boolean => text.replace(/:[ \t]*\n/gu, ": ").split(/[!?।;()\n]|,(?=\s)|\b(?:but|while|whereas)\b|(?<!\b(?:univ|approx|dr|st|inst|prof|u\.s|u\.k))\.(?=\s|$)/iu).some((s) => /tuition|\bfees?\b|ट्यूशन|फ़ीस|फ़ीस|फीस/iu.test(s) && hasMoneyAmount(s));
+export const namesTuition = (text: string): boolean => budgetSentences(text).some((s) => /tuition|\bfees?\b|ट्यूशन|फ़ीस|फ़ीस|फीस/iu.test(s) && hasMoneyAmount(s));
+/** 27 Dec (T-01, both graders): what a year costs is tuition and living. For a master's in Ireland a web answer stands only when it gives an amount for both; for the Netherlands the tuition is enough. */
+export const namesBudget = (text: string, place: keyof typeof STUDY_BUDGETS): boolean => namesTuition(text) &&
+  (place !== "ie-masters" || budgetSentences(text).some((s) => /\b(?:living|rent|accommodation|housing)\b/iu.test(s) && hasMoneyAmount(s)));
+/** The official estimates for a general "what does it cost to study there?", read on the pages below on 17 Dec 2026. Moved from graph.ts. */
+export const STUDY_BUDGETS: Readonly<Record<"ie-masters" | "nl", { readonly message: string; readonly sources: readonly Source[] }>> = Object.freeze({
+  // The total is the lowest and the highest tuition below plus the living costs below, rounded; rupees at RUPEES.EUR.
+  "ie-masters": { message: "For a master’s in Ireland, plan for roughly €35,000–€67,000 for one year in Dublin, tuition and living together (about ₹34.7–66.3 lakh).\n\n" +
+      "Tuition: Education in Ireland’s 2025/26 non-EU examples were €14,000–€40,000 for business and €15,000–€30,000 for engineering. Check your course page for your intake.\n" +
+      "Living: In Dublin, Trinity estimates €21,050–€27,050 per year for postgraduates, including accommodation but excluding tuition (checked 17 Dec 2026).\n" +
+      "(Rupee amounts are rounded, at 22 Dec 2026 rates.)\n\nWhich subject and city are you considering?",
+    sources: [
+      { id: "ie-postgraduate-tuition", kind: "web", title: "Education in Ireland · Postgraduate tuition 2025/26", url: "https://www.educationinireland.com/en/plan-your-study-abroad/postgraduate-tuition-fees" },
+      { id: "ie-dublin-living", kind: "web", title: "Trinity College Dublin · Annual living costs", url: "https://www.tcd.ie/study/international/welcome/cost-of-living/" },
+    ] },
+  nl: { message: "For the Netherlands, plan for roughly €24,000–€48,000 a year for a master’s (about ₹23.7–47.5 lakh) or €21,000–€38,000 for a bachelor’s (about ₹20.8–37.6 lakh), tuition and living together.\n\n" +
+      "These add up Study in NL’s own estimates (checked 17 Dec 2026). Tuition for students outside the European Union and European Economic Area averages €9,000–€20,000 for a bachelor’s and €12,000–€30,000 for a master’s. Check your programme’s fee for your intake and fee category.\n\n" +
+      "Living costs average €1,000–€1,500 per month, separate from tuition.\n(Rupee amounts are rounded, at 22 Dec 2026 rates.)\n\nWhich degree and city are you considering?",
+    sources: [
+      { id: "nl-tuition", kind: "web", title: "Study in NL · Tuition by fee category", url: "https://www.studyinnl.org/finances/tuition-fees" },
+      { id: "nl-living", kind: "web", title: "Study in NL · Monthly living costs", url: "https://www.studyinnl.org/finances/daily-student-expenses-and-cost-of-living-in-the-netherlands" },
+    ] },
+});
 // Government, embassy, university and official study bodies. A grounding link is a redirect, so the shown domain (the title) is what is checked.
 const OFFICIAL_HOST = /(?:^|\.)(?:gov|govt|gouv|gob|go|gv)(?:\.[a-z]{2})?$|\.(?:gov|govt|gouv|gob)\.[a-z]{2}$|(?:^|\.)(?:edu|ac)\.[a-z]{2}$|\.edu$|(?:^|\.)(?:canada\.ca|europa\.eu|daad\.de|study-in-germany\.de|diplo\.de|auswaertiges-amt\.de|make-it-in-germany\.com|ukcisa\.org\.uk|irishimmigration\.ie|citizensinformation\.ie|educationinireland\.com|hea\.ie|tcd\.ie|ucd\.ie|dcu\.ie|ucc\.ie|ul\.ie|universityofgalway\.ie|maynoothuniversity\.ie|tudublin\.ie|campusfrance\.org|studyinholland\.nl|nuffic\.nl|studyinnewzealand\.govt\.nz|studyaustralia\.gov\.au|ets\.org|ielts\.org|britishcouncil\.(?:org|in)|nta\.ac\.in|uni-assist\.de|gc\.ca|ind\.nl|service-public\.fr|bmbf\.de|tum\.de|lmu\.de|rwth-aachen\.de|kit\.edu|fu-berlin\.de|hu-berlin\.de|uni-heidelberg\.de|studyinsweden\.se|studyinireland\.ie|studyinjapan\.go\.jp|study-in-germany\.de|gov\.ie|cic\.gc\.ca)$|(?:^|\.)uni-[a-z-]+\.de$|(?:^|\.)tu-[a-z-]+\.de$/i;
 /** 25 Dec (T-01): a German mission for another country (valletta.diplo.de) is official, but its steps are not the ones a student in India follows. */

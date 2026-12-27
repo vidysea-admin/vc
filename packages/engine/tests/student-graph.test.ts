@@ -5614,7 +5614,7 @@ test("carry A: beside open results, a limit asked of the cards and a choice afte
 });
 
 test("carry B: the comparison is asked for a lean first, then the other one, the student's own budget and wishes, and one step to skip", () => {
-  for (const text of [PAIR_ASK, "Germany or Ireland, which is better for me?", "MBA in UK vs Canada", "Canada ya Ireland, masters ke liye kaunsa better hai?", "मास्टर्स के लिए कनाडा या आयरलैंड?",
+  for (const text of [PAIR_ASK, "Germany or Ireland, which is better for me?", "MBA in UK vs Canada, budget 30 lakh", "Canada ya Ireland, masters ke liye kaunsa better hai?", "मास्टर्स के लिए कनाडा या आयरलैंड, कौन सा बेहतर है?",
     "TU Munich or RWTH Aachen, which is better for robotics?", "MBA or MSc in Canada, which is better?"]) {
     const hint = choiceHint(text);
     assert.match(hint, /first says which one you lean towards[\s\S]*second gives one real advantage of the other one[\s\S]*Do not compare how high or easy the visa money/, text);
@@ -5624,6 +5624,14 @@ test("carry B: the comparison is asked for a lean first, then the other one, the
     assert.match(hint, /do not decide/, text);
     assert.doesNotMatch(hint.slice(hint.indexOf(" The student is choosing between")), /\d/, "the amount guard reads the hint, so it holds no figure");
   }
+  // 27 Dec (T-24, both graders): with no pick asked and no wish given, one screen leaned to Germany and the other to Ireland. Both get one strength, and the question back asks what matters.
+  for (const text of ["Germany or Ireland for computer science?", "MBA in UK vs Canada", "मास्टर्स के लिए कनाडा या आयरलैंड?", "Canada ya Ireland, data science masters"]) {
+    const hint = choiceHint(text);
+    assert.match(hint, /The student is choosing between [^.]+\. Write exactly two short sentences, one per country[\s\S]*Lean to neither[\s\S]*unless their message, a saved detail[\s\S]*matters most to them: a lower cost, courses taught in English, or work after the degree/, text);
+    assert.doesNotMatch(hint, /first says which one you lean towards/, text); assert.match(hint, /shown source/, text); assert.match(hint, /do not decide/, text);
+    assert.doesNotMatch(hint.slice(hint.indexOf(" The student is choosing between")), /\d/, text);
+  }
+  for (const text of ["Germany or Ireland for computer science, taught in English?", "Germany or Ireland for me?", "UK ya Canada, mere liye?", "Germany or Ireland, something cheap", "Germany ya Ireland, budget kam hai", "Germany or Ireland for PR?", "जर्मनी या आयरलैंड, नौकरी के लिए", "जर्मनी या आयरलैंड, सस्ता"]) assert.match(choiceHint(text), /first says which one you lean towards/, text);
   for (const text of ["Canada and Ireland visa fees", "masters in Canada", "Is Toronto or Montreal colder?", "Germany, Ireland or Canada?",
     "Compare masters in computer science in Canada and Australia for an Indian student"]) assert.doesNotMatch(choiceHint(text), /which one you lean towards/, text);
   for (const text of ["Compare masters in computer science in Canada and Australia, my budget is 30 lakh", "Compare Canada and Australia, only English medium"]) assert.match(choiceHint(text), /which one you lean towards/, text);
@@ -5714,8 +5722,8 @@ test("carry D: the cost question about the countries of the talk opens no search
       const out = await w[who](text, { page: HOME_PAGE, ...saidBefore(who, ...before) });
       assert.equal(out.response.hostAction, undefined, `${who}: ${text}`);
       assert.doesNotMatch(out.response.message ?? "", /Opening the university search/i, `${who}: ${text}`);
-      // The guest mask still writes "मास्टर्स के लिए" as a name; the level then comes back with the talk.
-      assert.ok(askedOf(w).startsWith(who === "guest" ? text.replace("मास्टर्स के", "[NAME] के") : text), `${who}: ${text}: ${askedOf(w)}`);
+      // "मास्टर्स के लिए" is a level of study, not a name: it reaches the model as the student wrote it.
+      assert.ok(askedOf(w).startsWith(text), `${who}: ${text}: ${askedOf(w)}`);
       if (/^मास्टर्स|there|वहाँ|wahan/u.test(text)) assert.match(askedOf(w), /comparing Canada and Ireland for masters data science, budget 30 lakh/, `${who}: ${text}`);
     }
     for (const text of ["universities in Canada under 30 lakh", "show me cheap universities in Ireland", "masters in data science in Ireland", "show me universities in Canada with scholarships", "masters in data science in Canada with scholarship", "which universities in Canada have low fees?",

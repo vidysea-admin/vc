@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, confirmedValue, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, feesShownBelow, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesTuition, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, feesShownBelow, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, STUDY_BUDGETS, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -76,7 +76,7 @@ import {
   CRISIS_MESSAGES,
   DEFAULT_REPLY_LANGS,
   GENERAL_GUIDANCE_PROMPT,
-  CHAT_MAX_SENTENCES, CAREER_RECEIPT, MONTH_PLAN, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, CHOICE_AMOUNTS, noResultsLine, noResultsSaid, noResultsAgain, carriedPairHint, chipsInScope, COMPARE_HINTS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
+  CHAT_MAX_SENTENCES, CAREER_RECEIPT, MONTH_PLAN, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, CHOICE_AMOUNTS, noResultsLine, noResultsSaid, noResultsAgain, carriedPairHint, chipsInScope, COMPARE_HINTS, WISH_WORDS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
   chatLength, chatLengthFor, toldCareersText,
   GENERAL_GUIDANCE_TIMEOUT_MS,
   GROUNDED_GUIDANCE_PROMPT,
@@ -1171,8 +1171,8 @@ async function whyMatchFits(text: string, wanted: ExplainRequest | undefined, st
     const none = allowed ? await noneFinishedLine(lang, studentId, memory, port, timeoutMs) : undefined;
     if (none) return { message: none, page: "pathlynks_assessment", shown: true, chips: questionChips("career", lang), none: true };
     if (found.empty) return { message: { en: "PathLynks shows no career matches for you yet.", "hi-Latn": "PathLynks par abhi aapke koi career matches nahi hain.", hi: "PathLynks पर अभी आपके कोई करियर मैच नहीं हैं।" }[lang], page: "pathlynks_assessment", shown: true, chips: questionChips("career", lang) };
-    return { message: { en: "I can't read your career matches right now, so I can't say why one of them fits you.", "hi-Latn": "Main abhi aapke career matches nahi padh sakta, isliye yeh nahi bata sakta ki koi match aapko kyun fit hai.",
-      hi: "मैं अभी आपके करियर मैच नहीं पढ़ सकता, इसलिए यह नहीं बता सकता कि कोई मैच आपको क्यों फिट है।" }[lang] + "\n" + RESULTS_NEXT_STEP[lang], page: "pathlynks_career_fit", shown: false, chips: questionChips("career", lang) };
+    return { message: { en: "I can't read your career matches right now, so I can't say why one of them fits you.", "hi-Latn": "Aapke career matches abhi padhe nahi ja sakte, isliye yeh kehna mumkin nahi ki koi match aapko kyun fit hai.",
+      hi: "आपके करियर मैच अभी पढ़े नहीं जा सकते, इसलिए यह कहना मुमकिन नहीं कि कोई मैच आपको क्यों फिट है।" }[lang] + "\n" + RESULTS_NEXT_STEP[lang], page: "pathlynks_career_fit", shown: false, chips: questionChips("career", lang) };
   }
   const names = rows.map(([name]) => name);
   const why = wanted?.kind === "why_match" ? wanted : undefined;
@@ -1183,8 +1183,8 @@ async function whyMatchFits(text: string, wanted: ExplainRequest | undefined, st
   if (why?.missing && (at === undefined || rows[at] === undefined)) {
     const list = names.join(", ");
     return { message: { en: `That one is not among the career matches I can read on PathLynks: ${list}. The list comes from your assessment results; PathLynks does not say why a career is left out.`,
-      "hi-Latn": `Woh un career matches mein nahi hai jo main PathLynks par padh sakta hoon: ${list}. Yeh list aapke assessment results se aati hai; PathLynks yeh nahi batata ki koi career ismein kyun nahi hai.`,
-      hi: `वह उन करियर मैच में नहीं है जो मैं PathLynks पर पढ़ सकता हूँ: ${list}। यह सूची आपके असेसमेंट के नतीजों से आती है; PathLynks यह नहीं बताता कि कोई करियर इसमें क्यों नहीं है।` }[lang], page: "pathlynks_career_fit", shown: true, chips: questionChips("why", lang) };
+      "hi-Latn": `Woh PathLynks par dikhne wale aapke career matches mein nahi hai: ${list}. Yeh list aapke assessment results se aati hai; PathLynks yeh nahi batata ki koi career ismein kyun nahi hai.`,
+      hi: `वह PathLynks पर दिखने वाले आपके करियर मैच में नहीं है: ${list}। यह सूची आपके असेसमेंट के नतीजों से आती है; PathLynks यह नहीं बताता कि कोई करियर इसमें क्यों नहीं है।` }[lang], page: "pathlynks_career_fit", shown: true, chips: questionChips("why", lang) };
   }
   if (asksOne && (at === undefined || rows[at] === undefined)) {
     const list = names.slice(0, 5).join(", ");
@@ -1253,16 +1253,16 @@ async function whatResultsMean(text: string, of: "results" | "report", studentId
     lines.unshift({ en: `You have finished ${n} assessment${n === 1 ? "" : "s"}${names}.`, "hi-Latn": `Aapne ${n} assessment${n === 1 ? "" : "s"} poore kiye hain${names}.`, hi: `आपने ${n} असेसमेंट पूरे किए हैं${names}।` }[lang]);
   }
   if (!read) {
-    if (lines.length > 0) return { message: `${lines[0]} ${{ en: "I can't read what they say right now, so I won't guess what they mean.", "hi-Latn": "Unmein kya likha hai, woh main abhi nahi padh sakta, isliye andaaza nahi lagaunga.", hi: "उनमें क्या लिखा है, वह मैं अभी नहीं पढ़ सकता, इसलिए अंदाज़ा नहीं लगाऊँगा।" }[lang]}`,
+    if (lines.length > 0) return { message: `${lines[0]} ${{ en: "I can't read what they say right now, so I won't guess what they mean.", "hi-Latn": "Unmein kya likha hai, woh abhi padha nahi ja sakta, isliye andaaza lagana theek nahi.", hi: "उनमें क्या लिखा है, वह अभी पढ़ा नहीं जा सकता, इसलिए अंदाज़ा लगाना ठीक नहीं।" }[lang]}`,
       page: "pathlynks_report", shown: true, chips: questionChips("career", lang) };
-    return { message: { en: "I can't read your PathLynks results right now, so I won't guess what they mean.", "hi-Latn": "Main abhi aapke PathLynks results nahi padh sakta, isliye unka matlab andaaze se nahi bataunga.",
-      hi: "मैं अभी आपके PathLynks नतीजे नहीं पढ़ सकता, इसलिए उनका मतलब अंदाज़े से नहीं बताऊँगा।" }[lang] + "\n" + RESULTS_NEXT_STEP[lang], page: "pathlynks_report", shown: false, chips: questionChips("career", lang) };
+    return { message: { en: "I can't read your PathLynks results right now, so I won't guess what they mean.", "hi-Latn": "Aapke PathLynks results abhi padhe nahi ja sakte, isliye unka matlab andaaze se batana theek nahi.",
+      hi: "आपके PathLynks नतीजे अभी पढ़े नहीं जा सकते, इसलिए उनका मतलब अंदाज़े से बताना ठीक नहीं।" }[lang] + "\n" + RESULTS_NEXT_STEP[lang], page: "pathlynks_report", shown: false, chips: questionChips("career", lang) };
   }
   const career = top ? careersUnder(memory, top.name)[0] ?? top.name : undefined;
   const trial = body?.next ?? step?.[1];
   if (trial !== undefined || career) lines.push(careerTrial(lang, career ?? "", trial));
   const intro = of === "report" && !body
-    ? { en: "I can't open the report itself right now. This is what I can read from your results:", "hi-Latn": "Main abhi report khud nahi khol sakta. Aapke results se main yeh padh sakta hoon:", hi: "मैं अभी रिपोर्ट खुद नहीं खोल सकता। आपके नतीजों से मैं यह पढ़ सकता हूँ:" }[lang]
+    ? { en: "I can't open the report itself right now. This is what I can read from your results:", "hi-Latn": "Report abhi khul nahi rahi. Aapke results mein yeh dikhta hai:", hi: "रिपोर्ट अभी खुल नहीं रही। आपके नतीजों में यह दिखता है:" }[lang]
     : { en: "This is what your PathLynks results say, in plain words:", "hi-Latn": "Aapke PathLynks results aasaan shabdon mein yeh kehte hain:", hi: "आपके PathLynks नतीजे आसान शब्दों में यह कहते हैं:" }[lang];
   return { message: [intro, ...lines].join("\n"), page: "pathlynks_report", shown: true, more: true, chips: questionChips(top ? "why" : "results", lang, text) };
 }
@@ -2978,8 +2978,8 @@ export function guestSignInCopy(input: { text: string; publicPartner?: string | 
  */
 export const GUEST_NO_INVITE_TEXT: Readonly<Record<ReplyLang, string>> = Object.freeze({
   en: `I can't use personal details here; ask it in a general way, like "What IELTS score do UK universities ask for?".`,
-  "hi-Latn": `Main yahan personal details use nahi kar sakta; general tareeke se poochhiye, jaise "UK universities ke liye kitna IELTS score chahiye?".`,
-  hi: `मैं यहाँ निजी जानकारी इस्तेमाल नहीं कर सकता; सामान्य रूप से पूछिए, जैसे "${ANONYMOUS_EXAMPLE_HI}"।`,
+  "hi-Latn": `Yahan personal details use nahi ki ja sakti; general tareeke se poochhiye, jaise "UK universities ke liye kitna IELTS score chahiye?".`,
+  hi: `यहाँ निजी जानकारी इस्तेमाल नहीं की जा सकती; सामान्य रूप से पूछिए, जैसे "${ANONYMOUS_EXAMPLE_HI}"।`,
 });
 /** Review F: the invite-off fallback when filtering left nothing of a general answer. */
 export const GUEST_GENERAL_PROMPT_TEXT: Readonly<Record<ReplyLang, string>> = Object.freeze({
@@ -3550,10 +3550,12 @@ const WANTS_LEAN_RE = /(?<![\p{L}\p{M}])(?:which|better|best|choose|choice|pick|
  */
 /** 24 Dec: the field-choice rule, sent beside the prompt (never in the question). */
 export const fieldRule = (q: string): string => (sourceTurnUnsafe(q) || twoOptions(q.split(` ${SIGNED_IN_CARRY}`)[0]!) ? "" : fieldHint(q));
+/** Does the message ask for a pick, or say what the choice should rest on (money, English, exams, work)? */
+const saysWish = (own: string): boolean => WANTS_PICK_RE.test(own) || talkBudget(own) !== undefined || ENGLISH_TAUGHT_RE.test(own) || STUDY_FACT_RE.test(own) || WISH_WORDS.some((re) => re.test(own));
 export function choiceHint(question: string, spanSaved = false): string {
   const pair = carriedPair(question);
   const own = question.split(` ${SIGNED_IN_CARRY}`)[0]!;
-  const { gentle, lean } = COMPARE_HINTS;
+  const { gentle, lean, neither } = COMPARE_HINTS;
   // "Do I need IELTS for Canada or Ireland?" asks for no winner: what was asked is told for each of the two.
   const told = !WANTS_PICK_RE.test(own) && (ASKS_TO_BE_TOLD_RE.test(own) || (!pair && NAMES_FACT_RE.test(own)) || (pair ? STUDY_FACT_RE.test(own) || (pointsThere(own) && /\?/u.test(own)) : STUDY_FACT_RE.test(own) && TALK_ASKS_RE.test(own)));
   if (pair) {
@@ -3567,7 +3569,7 @@ export function choiceHint(question: string, spanSaved = false): string {
   if (!WANTS_LEAN_RE.test(own) && talkBudget(own) === undefined && !ENGLISH_TAUGHT_RE.test(own)) return two.places && !told ? sameCriteriaHint(two.places, feesShownBelow(own)) : "";
   if (told && two.places) return ` The question is about ${two.places.join(" and ")}: say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}`;
   const span = talkBudget(own) !== undefined && !/\b(?:total|whole|per\s+year|a\s+year|yearly|annual\w*|saal|poor[aie]|kul)\b|साल|कुल|पूर[ाेी]/iu.test(own) ? (spanSaved ? SPAN_ASKED : COMPARE_HINTS.span) : "";
-  return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${lean}${CHOICE_AMOUNTS}${gentle}${span}`;
+  return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${two.places && !saysWish(own) ? neither : lean}${CHOICE_AMOUNTS}${gentle}${span}`;
 }
 // VY-G-038 (10 Dec rescore, both graders FAIL): "I have a 6.0 IELTS and 58% in BSc, which UK universities can I apply to for MSc?" named
 // universities that "accept" these scores with no source and never said both are below the usual cut-offs. A question that states the
@@ -8262,26 +8264,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const useBudget = s.studyBudget && s.input.mode === "anonymous" && s.guestMasked &&
         guidanceAnswer && !guidanceAnswer.searchFailed && noSourceReply && !noToolReply && !screenOutage &&
         verdict?.verdict !== "possible" && !distressAsk(s.input.text) && result.response.state === "no_sourced_answer" &&
-        !result.response.claims.length && (!result.response.sources.length || result.response.sources.every(x => x.kind === "web") && !namesTuition(result.response.message ?? "")) &&
+        !result.response.claims.length && (!result.response.sources.length || result.response.sources.every(x => x.kind === "web") && !namesBudget(result.response.message ?? "", s.studyBudget)) &&
         !/14416|Tele-MANAS/.test(result.response.message ?? "");
       if (useBudget) {
-        const ireland = s.studyBudget === "ie-masters";
-        const message = ireland
-          ? "For a master’s in Ireland, budget for tuition and living costs separately.\n\n" +
-            "Education in Ireland’s 2025/26 non-EU tuition examples were €14,000–€40,000 for business and €15,000–€30,000 for engineering. Check your course page for your intake.\n\n" +
-            "In Dublin, Trinity estimates €21,050–€27,050 per year for postgraduate living costs, including accommodation but excluding tuition (checked 17 Dec 2026).\n\nWhich subject and city are you considering?"
-          : "For the Netherlands, Study in NL gives these estimates (checked 17 Dec 2026).\n\n" +
-            "Tuition for students outside the European Union and European Economic Area averages €9,000–€20,000 for a bachelor’s and €12,000–€30,000 for a master’s. Check your programme’s fee for your intake and fee category.\n\n" +
-            "Living costs average €1,000–€1,500 per month, separate from tuition.\n\nWhich degree and city are you considering?";
-        const sources: Source[] = ireland ? [
-          { id: "ie-postgraduate-tuition", kind: "web", title: "Education in Ireland · Postgraduate tuition 2025/26", url: "https://www.educationinireland.com/en/plan-your-study-abroad/postgraduate-tuition-fees" },
-          { id: "ie-dublin-living", kind: "web", title: "Trinity College Dublin · Annual living costs", url: "https://www.tcd.ie/study/international/welcome/cost-of-living/" },
-        ] : [
-          { id: "nl-tuition", kind: "web", title: "Study in NL · Tuition by fee category", url: "https://www.studyinnl.org/finances/tuition-fees" },
-          { id: "nl-living", kind: "web", title: "Study in NL · Monthly living costs", url: "https://www.studyinnl.org/finances/daily-student-expenses-and-cost-of-living-in-the-netherlands" },
-        ];
+        const { message, sources } = STUDY_BUDGETS[s.studyBudget!];
         nextChips = undefined;
-        result = { ...result, response: { ...emptyResponse(s.input, "no_sourced_answer", message), sources, answerBasis: "web" } };
+        result = { ...result, response: { ...emptyResponse(s.input, "no_sourced_answer", message), sources: [...sources], answerBasis: "web" } };
       }
       // Live 26c4bad6 (10 Dec, goal-66 bucket B): "IIT ki hostel fees kitni hai?" got a generic rupee range with no source, and with the guest
       // masker's [NAME] in place of "IIT" the route never saw the college. A fee ask about one named college whose reply still shows an amount
@@ -9427,9 +9415,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const sources: Source[] = [{ id: `official-${b.id}`, kind: "web", title: b.domains[0]!, url: b.link }, ...(packages ? [toolSource(packages)] : [])];
     const en = `I could not confirm this on an official page. For dates and registration, please check the official site of ${b.name}: ${b.link}`
       + (packages ? `${nl}To talk it through with a Vidysea counsellor, see the counselling packages: ${toolUrl(packages)}` : "");
-    const hiLatn = `Main ise official page par confirm nahi kar paaya. Dates aur registration ke liye ${b.name} ki official site dekhein: ${b.link}`
+    const hiLatn = `Yeh official page par confirm nahi ho paaya. Dates aur registration ke liye ${b.name} ki official site dekhein: ${b.link}`
       + (packages ? `${nl}Vidysea counsellor se baat karne ke liye counselling packages dekhein: ${toolUrl(packages)}` : "");
-    const hi = `मैं इसे आधिकारिक पेज पर पुष्टि नहीं कर सका। तारीख़ और रजिस्ट्रेशन के लिए ${b.name} की आधिकारिक साइट देखें: ${b.link}`
+    const hi = `आधिकारिक पेज पर इसकी पुष्टि नहीं हो पाई। तारीख़ और रजिस्ट्रेशन के लिए ${b.name} की आधिकारिक साइट देखें: ${b.link}`
       + (packages ? `${nl}Vidysea काउंसलर से बात करने के लिए काउंसलिंग पैकेज देखें: ${toolUrl(packages)}` : "");
     return { line: replyLangIs(lang, "hi") ? hi : replyLangIs(lang, "hi-Latn") ? hiLatn : en, sources };
   }

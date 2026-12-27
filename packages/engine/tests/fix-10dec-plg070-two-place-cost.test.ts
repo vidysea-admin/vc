@@ -135,6 +135,12 @@ test("PL-G-070 review graph: a Hindi compare gets the Hindi lead and lines", asy
   assert.ok([UK_URL, NZ_URL].every((u) => out.response.sources.some((x) => x.url === u)), JSON.stringify(out.response.sources));
 });
 
+test("27 Dec: an exam, visa or documents question in a talk that carries a budget gets no cost figures; a cost question in the same talk still does", () => {
+  const talk = " (about the earlier question: comparing Canada and Ireland for masters data science, budget 30 lakh, leaning towards Ireland)";
+  for (const q of ["which exam do I need?", "मास्टर्स के लिए कौन सा एग्जाम देना होगा?", "student visa rules?", "masters ke liye kaunsa exam dena hoga?", "वीज़ा के नियम क्या हैं?", "कौन सा टेस्ट देना होगा?", "एक्ज़ाम कौन सा देना होगा?", "pariksha kaun si deni hogi?"]) assert.deepEqual(figuresForCompare(q + talk), [], q);
+  for (const q of ["total cost there", "aur wahan total kharcha kitna hoga?", "how much money do I need to show for the visa?", "वहाँ कुल खर्च कितना होगा?", "what should I do next?"]) assert.equal(figuresForCompare(q + talk).length, 2, q);
+});
+
 // Review round 2 (10 Dec).
 test("PL-G-070 review 2: a work visa, a stated class or age, and more third places get none; budget and affordable study asks get both", () => {
   for (const q of ["UK or Canada cheaper for a work visa after study", "UK or Canada cheaper to study, my age is 16", "UK or Canada cheaper to study, class 10th",
@@ -162,16 +168,16 @@ test("23 Dec: a stated budget is set against each country's first-year living mo
   // £1,203 x 9 x 118.1 = 12.8 lakh; CAN$23,448 x 64.6 = 15.1 lakh
   assert.match(m, /UK: London ke bahar £1,203 mahina \(London mein £1,570\), 9 mahine ke liye, lagbhag ₹12\.8 lakh \(GOV\.UK, 5 Dec 2026 ko dekha\)/u, m);
   assert.match(m, /Canada: Quebec ke bahar CAN\$23,448, lagbhag ₹15\.1 lakh/u, m);
-  assert.match(m, /Aapke ₹30 lakh mein se iske baad: UK mein fees ke liye lagbhag ₹17\.2 lakh, Canada mein fees ke liye lagbhag ₹14\.9 lakh bachta hai/u, m);
+  assert.match(m, /₹30 lakh mein se pehle saal ka rehna nikalne ke baad fees ke liye:\nUK: lagbhag ₹17\.2 lakh; [^\n]*\nCanada: lagbhag ₹14\.9 lakh; [^\n]*\nDoosre saal ka rehna aur fees alag judega\./u, m);
   assert.match(m, /22 Dec 2026 ke rate par/u, m);
   const en = (await guest(LEANS)("Germany or Ireland for a master's in computer science, which is better? My budget is 10 lakh")).response.message ?? "";
-  assert.match(en, /: nothing is left for fees in Germany, almost nothing is left for fees in Ireland/u, en);
+  assert.match(en, /leaves this for fees:\nGermany: nothing\nIreland: almost nothing\nA second year adds/u, en);
   const fees = (await guest(LEANS)("UK or Canada for an MBA, what is the living cost? My budget for fees is 30 lakh")).response.message ?? "";
   assert.match(fees, /₹12\.8 lakh/u, fees);
-  assert.doesNotMatch(fees, /left for fees/u, "a budget for the fees alone does not pay the living money");
+  assert.doesNotMatch(fees, /for fees:/u, "a budget for the fees alone does not pay the living money");
   const none = (await guest(LEANS)(Q)).response.message ?? "";
   assert.match(none, /₹12\.8 lakh/u, none);
-  assert.doesNotMatch(none, /budget|left for fees/u, "no budget said, no sum");
+  assert.doesNotMatch(none, /budget|for fees:/u, "no budget said, no sum");
 });
 
 test("23 Dec: a follow-up on the same two countries does not print the figures again", async () => {
@@ -190,7 +196,7 @@ test("24 Dec: a comparison that names a level gets the official yearly tuition; 
   assert.ok(t12.response.sources.some((x) => x.url?.startsWith("https://www.educanada.ca/")), JSON.stringify(t12.response.sources));
   const t23 = (await guest(LEANS)(T23)).response.message ?? "";
   assert.match(t23, /UK: £9,000–£30,000, lagbhag ₹10\.6–35\.4 lakh \(Study UK, British Council, 24 Dec 2026 ko dekha\)/u, t23);
-  assert.match(t23, /MBA ki fee zyada ho sakti hai/u, t23);
+  assert.match(t23, /MBA ka alag official figure mere paas nahi hai\. MBA ki fee zyada ho sakti hai/u, t23);
   const bach = (await guest()(Q)).response.message ?? "";
   assert.match(bach, /bachelor's students \(not medicine\):\nUK: £11,400–£38,000/u, bach);
   assert.doesNotMatch(bach, /MBA fees/u, bach);
@@ -252,12 +258,28 @@ test("24 Dec: the cost of studying in Germany comes with the DAAD's fees before 
 test("25 Dec: a budget with a level says per country whether one year's fees fit what is left", async () => {
   const say = async (q: string): Promise<string> => (await guest(LEANS)(q)).response.message ?? "";
   // UK: 17.2 lakh left against 10.6-35.4; Canada: 14.9 left against an average of 15.5.
-  assert.match(await say(T23), /Bache hue paise mein ek saal ki fees \(sabhi subjects ke figures se, MBA mehnga ho sakta hai\): UK: kam fees wale courses fit hote hain, mehnge nahi; Canada: average fee isse zyada hai/u);
+  // 27 Dec (T-23, both graders: too dense): the sum and the fit stand in one block after the fees, one line per country, and nothing is said twice.
+  const t23 = await say(T23);
+  assert.match(t23, /₹10\.6–35\.4 lakh/u, t23);
+  assert.match(t23, /MBA ki fee zyada[^\n]*\n₹30 lakh mein se[^\n]*fees ke liye:\nUK: lagbhag ₹17\.2 lakh; kam fees wale courses fit hote hain, mehnge nahi\nCanada: lagbhag ₹14\.9 lakh; average fee isse zyada hai[^\n]*\nDoosre saal/u, t23);
+  assert.equal(t23.match(/₹17\.2 lakh/gu)?.length, 1, t23);
+  assert.match((await guest("दोनों अच्छे हैं।")("यूके या कनाडा, मास्टर्स के लिए कौन सा बेहतर है? मेरा बजट 30 लाख है")).response.message ?? "", /₹30 लाख में से पहले साल का रहना निकालने के बाद फीस के लिए:\nयूके: लगभग ₹17\.2 लाख; कम फीस वाले कोर्स इसमें आते हैं, महंगे नहीं\n/u);
   const big = await say("Germany or UK for a master's in computer science, which is better? My budget is 60 lakh");
-  assert.match(big, /One year's fees against what is left: Germany: most state universities fit, as they charge no tuition; UK: the official range fits\./u, big);
+  assert.match(big, /Your ₹60 lakh budget, after the first year's living money, leaves this for fees:\nGermany: about ₹48\.2 lakh; most state universities fit, as they charge no tuition\nUK: about ₹47\.2 lakh; the official range fits\n/u, big);
   const small = await say("UK or Canada for a master's in computer science, which is better? My budget is 20 lakh");
-  assert.match(small, /UK: even the lowest official fee is more than this/u, small);
-  for (const q of ["UK or Canada for a master's, which is better?", "UK or Canada, which is better? My budget is 30 lakh", "Germany or Ireland for a master's, which is better? My budget is 10 lakh"]) assert.doesNotMatch(await say(q), /against what is left/u, q);
+  assert.match(small, /UK: about ₹7\.2 lakh; even the lowest official fee is more than this/u, small);
+  for (const q of ["UK or Canada for a master's, which is better?", "UK or Canada, which is better? My budget is 30 lakh", "Germany or Ireland for a master's, which is better? My budget is 10 lakh"]) assert.doesNotMatch(await say(q), /\b(?:courses|range|fee|universities) (?:fits?|is more than this)/u, q);
+});
+// 27 Dec (T-21, both graders): "€11,904" stood in the answer and again in the source line, because the answer had left the monthly amount out.
+test("27 Dec (T-21): a reply that gives the blocked account but not the monthly limit is told the limit only", () => {
+  const f = figureFor("how much money do I need to show for Germany?")!;
+  for (const [lang, reply, limit] of [["en", "You need a blocked account of €11,904 for the first year.", /at most €992 of that is released each month; a sponsor/u],
+    ["hi-Latn", "Pehle saal ke liye €11,904 ka blocked account chahiye.", /isme se har mahine zyada se zyada €992 milte hain; blocked account ki jagah/u],
+    ["hi", "पहले साल के लिए 11,904 यूरो का ब्लॉक्ड अकाउंट चाहिए।", /इसमें से हर महीने ज़्यादा से ज़्यादा €992 निकाले जा सकते हैं; ब्लॉक्ड अकाउंट की जगह/u]] as const) {
+    const line = figureLine(f, lang, reply);
+    assert.match(line, limit); assert.doesNotMatch(line, /11,904/u, line); assert.ok(line.endsWith(f.source.url), line);
+  }
+  assert.equal(figureLine(f, "en", "A blocked account pays €992 a month."), f.lines.en, "the year's amount is missing");
 });
 test("25 Dec (T-21): the short figure line stands on its own", () => {
   const f = figureFor("how much money do I need to show for Germany?")!, reply = "You show €11,904, and at most €992 a month.";

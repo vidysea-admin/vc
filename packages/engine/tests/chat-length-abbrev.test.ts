@@ -39,3 +39,11 @@ test("PL-26 review: 'be', 'me', a plain degree name, a domain or a stray '(' at 
   assert.equal(chatLength("I am sorry :( Please talk to someone. You matter. Third."), "I am sorry :( Please talk to someone. You matter.");
   assert.equal(chatLength("Try law (it pays. Design is fun. Third one. Fourth."), "Try law (it pays. Design is fun. Third one.");
 });
+
+// 27 Dec (T-21): "फीस नहीं होती है." closed a Hindi sentence with the English full stop.
+test("27 Dec: a Hindi sentence ends with the Hindi full stop; a title, dots of a pause and English stay", () => {
+  const f = (t: string): string => chatLengthFor(t, "जर्मनी में खर्च?");
+  assert.equal(f("ट्यूशन फीस नहीं होती है. आप आवेदन कर सकते हैं."), "ट्यूशन फीस नहीं होती है। आप आवेदन कर सकते हैं।");
+  assert.equal(f("पोर्टल पर देखिए. खर्च कम होगा."), "पोर्टल पर देखिए। खर्च कम होगा।");
+  for (const same of ["डॉ. शर्मा से मिलिए।", "यह अच्छा है... फिर भी सोचिए।", "Fees are low. Rent is not.", "B.Sc. करना है।"]) assert.equal(f(same), same);
+});

@@ -3663,7 +3663,7 @@
     var ACT_TEXT = {
       "shortlist.add": {
         en: { label: "Shortlist", busy: "Adding to your shortlist...", done: "Shortlisted", dup: "Already in your shortlist.", signin: "Sign in on the site to do this.", fail: "Could not do this here. It was not added.", unsure: "Could not do this here: the site did not answer. Open your list to see if it was added.", unseen: "The site answered, but this is not showing on your list yet. Open your list to check.", page: "Open the page", tick: "I want to add this to my shortlist" },
-        hi: { label: "शॉर्टलिस्ट करें", busy: "शॉर्टलिस्ट में जोड़ रहा हूँ...", done: "शॉर्टलिस्ट हो गया", dup: "यह पहले से आपकी शॉर्टलिस्ट में है।", signin: "यह करने के लिए साइट पर साइन इन करें।", fail: "यहाँ यह नहीं हो सका। इसे जोड़ा नहीं गया।", unsure: "यहाँ यह नहीं हो सका: साइट से जवाब नहीं आया। जुड़ा या नहीं, यह अपनी सूची खोलकर देख लें।", unseen: "साइट से जवाब आया, पर यह अभी आपकी सूची में नहीं दिख रहा। अपनी सूची खोलकर देख लें।", page: "पेज खोलें", tick: "मैं इसे अपनी शॉर्टलिस्ट में जोड़ना चाहता/चाहती हूँ" }
+        hi: { label: "शॉर्टलिस्ट करें", busy: "शॉर्टलिस्ट में जोड़ा जा रहा है...", done: "शॉर्टलिस्ट हो गया", dup: "यह पहले से आपकी शॉर्टलिस्ट में है।", signin: "यह करने के लिए साइट पर साइन इन करें।", fail: "यहाँ यह नहीं हो सका। इसे जोड़ा नहीं गया।", unsure: "यहाँ यह नहीं हो सका: साइट से जवाब नहीं आया। जुड़ा या नहीं, यह अपनी सूची खोलकर देख लें।", unseen: "साइट से जवाब आया, पर यह अभी आपकी सूची में नहीं दिख रहा। अपनी सूची खोलकर देख लें।", page: "पेज खोलें", tick: "मैं इसे अपनी शॉर्टलिस्ट में जोड़ना चाहता/चाहती हूँ" }
       }
     };
     ACT_TEXT["pl.university.add"] = {
@@ -3960,8 +3960,8 @@
     // The login re-check got no answer (connection dropped): chat and draft stay, nothing is sent. Not the busy text.
     var DROP_TEXT = {
       en:"The connection dropped, so I could not check your login. Your chat and your message are kept. Please try again in a moment.",
-      "hi-Latn":"Connection toot gaya, isliye main aapka login check nahi kar paya. Aapki chat aur aapka message bachi hui hai. Thodi der mein phir koshish karein.",
-      hi:"\u0915\u0928\u0947\u0915\u094d\u0936\u0928 \u091f\u0942\u091f \u0917\u092f\u093e, \u0907\u0938\u0932\u093f\u090f \u092e\u0948\u0902 \u0906\u092a\u0915\u093e \u0932\u0949\u0917\u093f\u0928 \u091c\u093e\u0901\u091a \u0928\u0939\u0940\u0902 \u092a\u093e\u092f\u093e\u0964 \u0906\u092a\u0915\u0940 \u091a\u0948\u091f \u0914\u0930 \u0938\u0902\u0926\u0947\u0936 \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u0948\u0902\u0964 \u0915\u0943\u092a\u092f\u093e \u0925\u094b\u0921\u093c\u0940 \u0926\u0947\u0930 \u092c\u093e\u0926 \u092b\u093f\u0930 \u0915\u094b\u0936\u093f\u0936 \u0915\u0930\u0947\u0902\u0964"
+      "hi-Latn":"Connection toot gaya, isliye aapka login check nahi ho paya. Aapki chat aur aapka message bachi hui hai. Thodi der mein phir koshish karein.",
+      hi:"\u0915\u0928\u0947\u0915\u094d\u0936\u0928 \u091f\u0942\u091f \u0917\u092f\u093e, \u0907\u0938\u0932\u093f\u090f \u0906\u092a\u0915\u093e \u0932\u0949\u0917\u093f\u0928 \u091c\u093e\u0901\u091a\u093e \u0928\u0939\u0940\u0902 \u091c\u093e \u0938\u0915\u093e\u0964 \u0906\u092a\u0915\u0940 \u091a\u0948\u091f \u0914\u0930 \u0938\u0902\u0926\u0947\u0936 \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u0948\u0902\u0964 \u0915\u0943\u092a\u092f\u093e \u0925\u094b\u0921\u093c\u0940 \u0926\u0947\u0930 \u092c\u093e\u0926 \u092b\u093f\u0930 \u0915\u094b\u0936\u093f\u0936 \u0915\u0930\u0947\u0902\u0964"
     };
     function quiet(r) { return !!r && !r.ok && (r.status === 429 || r.status >= 500 || r.noAnswer === true); } // proves nothing about the login
     var NOT_SENT_TEXT = {
@@ -4664,7 +4664,8 @@
       draftControls(); draftBox.scrollTop = top;
       if (kept && draftCtl[kept]) { draftCtl[kept].focus({preventScroll:true}); if (caret) { try { draftCtl[kept].setSelectionRange(caret[0], caret[1]); } catch (e) { /* not a text box */ } } }
     }
-    function nameDraft() { var T = draftText(); draftBtn.setAttribute("aria-label", T.title); draftBtn.setAttribute("title", T.title); draftBtn.setAttribute("lang", draftLang()); } // the name the chat uses for it
+    // 27 Dec (S-25): the header stays in the language of the page, as its other buttons do; the sheet itself follows the chat.
+    function nameDraft() { var lang = isHindi(pageLang(doc)) ? "hi" : "en", T = DRAFT_TEXT[lang]; draftBtn.setAttribute("aria-label", T.title); draftBtn.setAttribute("title", T.title); draftBtn.setAttribute("lang", lang); }
     // The live reply about the draft opens it; an open sheet follows what the chat has just saved.
     function offerDraft(bubbleEl, about) {
       var id = about && validId(about.draftId) ? about.draftId : "", row = el(doc, "div", "pagebtns"), b = el(doc, "button", "uibtn", draftText().open);

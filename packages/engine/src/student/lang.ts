@@ -38,8 +38,8 @@ export const PROVIDER_APOLOGY_TEXT = "Sorry, I couldn't put an answer together j
 /** 8 Dec (PathLynks r34s): the apology in the turn's language. The Hindi and Hinglish lines are NOT human-vetted yet (like TOPIC_DECLINE_BY_LANG). */
 export const PROVIDER_APOLOGY_BY_LANG: Readonly<Record<"en" | "hi" | "hi-Latn", string>> = Object.freeze({
   en: PROVIDER_APOLOGY_TEXT,
-  hi: "माफ़ कीजिए, मैं अभी जवाब तैयार नहीं कर पाया। कृपया फिर से पूछें।",
-  "hi-Latn": "Maaf kijiye, main abhi jawab taiyaar nahi kar paaya. Please dobara poochhiye.",
+  hi: "माफ़ कीजिए, अभी जवाब तैयार नहीं हो पाया। कृपया फिर से पूछें।",
+  "hi-Latn": "Maaf kijiye, abhi jawab taiyaar nahi ho paaya. Please dobara poochhiye.",
 });
 /** PL-72 (13 Dec): the apology in the language the student wrote, read from the text alone (the turn deadline fires before any model call finishes). */
 export function providerApologyFor(text: string): string {
@@ -91,13 +91,13 @@ export const ANONYMOUS_EXAMPLE_HI_LATN = "UK universities ke liye kitna IELTS sc
 // Review (3 Dec): with the loan word for "score" this example failed the guest gate's own word check, so it is left out.
 export const ANONYMOUS_EXAMPLE_HI = "UK विश्वविद्यालयों के लिए कितना IELTS चाहिए?";
 export const ANONYMOUS_SIGN_IN_TEXT_HI_LATN =
-  `Sign in ke bina main marks, paise ya family jaisi personal details use nahi kar sakta. General sawal poochhiye, jaise "${ANONYMOUS_EXAMPLE_HI_LATN}", ya apne case par salah ke liye sign in karein.`;
+  `Sign in ke bina marks, paise ya family jaisi personal details use nahi ki ja sakti. General sawal poochhiye, jaise "${ANONYMOUS_EXAMPLE_HI_LATN}", ya apne case par salah ke liye sign in karein.`;
 export const ANONYMOUS_REPHRASE_TEXT_HI_LATN =
-  `Sign in ke bina main padhai, admission, visa, scholarship aur career ke general sawalon ka jawab de sakta hoon. General tareeke se poochhiye, jaise "${ANONYMOUS_EXAMPLE_HI_LATN}", ya apne case par salah ke liye sign in karein.`;
+  `Sign in ke bina yahan padhai, admission, visa, scholarship aur career ke general sawalon ke jawab mil sakte hain. General tareeke se poochhiye, jaise "${ANONYMOUS_EXAMPLE_HI_LATN}", ya apne case par salah ke liye sign in karein.`;
 export const ANONYMOUS_SIGN_IN_TEXT_HI =
-  `साइन इन के बिना मैं अंक, पैसे या परिवार जैसी निजी जानकारी इस्तेमाल नहीं कर सकता। सामान्य रूप से पूछिए, जैसे "${ANONYMOUS_EXAMPLE_HI}", या अपने मामले पर सलाह के लिए साइन इन करें।`;
+  `साइन इन के बिना अंक, पैसे या परिवार जैसी निजी जानकारी इस्तेमाल नहीं की जा सकती। सामान्य रूप से पूछिए, जैसे "${ANONYMOUS_EXAMPLE_HI}", या अपने मामले पर सलाह के लिए साइन इन करें।`;
 export const ANONYMOUS_REPHRASE_TEXT_HI =
-  `साइन इन के बिना मैं पढ़ाई, एडमिशन, वीज़ा, स्कॉलरशिप और करियर के सामान्य सवालों के जवाब दे सकता हूँ। सामान्य रूप से पूछिए, जैसे "${ANONYMOUS_EXAMPLE_HI}", या अपने मामले पर सलाह के लिए साइन इन करें।`;
+  `साइन इन के बिना यहाँ पढ़ाई, एडमिशन, वीज़ा, स्कॉलरशिप और करियर के सामान्य सवालों के जवाब मिल सकते हैं। सामान्य रूप से पूछिए, जैसे "${ANONYMOUS_EXAMPLE_HI}", या अपने मामले पर सलाह के लिए साइन इन करें।`;
 /**
  * 30 Nov live run: PathLynks is a careers site, so its guests get a career example instead of the IELTS/UK one. The example is itself a question the
  * guest Career Library path answers. Every other partner (Vidysea included) keeps the two texts above.
@@ -110,13 +110,13 @@ export const PATHLYNKS_REPHRASE_TEXT =
 export const PATHLYNKS_EXAMPLE_HI_LATN = "Biology pasand karne walon ke liye kaunse career sahi hain?";
 export const PATHLYNKS_EXAMPLE_HI = "बायोलॉजी पसंद करने वालों के लिए कौन से करियर सही हैं?";
 export const PATHLYNKS_SIGN_IN_TEXT_HI_LATN =
-  `Sign in ke bina main aapke saved results nahi dekh sakta, na hi naam, contact, family ya health jaisi details use kar sakta. General sawal poochhiye, jaise "${PATHLYNKS_EXAMPLE_HI_LATN}", ya apne case par salah ke liye sign in karein.`;
+  `Sign in ke bina aapke saved results nahi dekhe ja sakte, aur naam, contact, family ya health jaisi details use nahi ki ja sakti. General sawal poochhiye, jaise "${PATHLYNKS_EXAMPLE_HI_LATN}", ya apne case par salah ke liye sign in karein.`;
 export const PATHLYNKS_REPHRASE_TEXT_HI_LATN =
-  `Sign in ke bina main careers ke general sawalon ka jawab de sakta hoon. General tareeke se poochhiye, jaise "${PATHLYNKS_EXAMPLE_HI_LATN}", ya apne case par salah ke liye sign in karein.`;
+  `Sign in ke bina yahan careers ke general sawalon ke jawab mil sakte hain. General tareeke se poochhiye, jaise "${PATHLYNKS_EXAMPLE_HI_LATN}", ya apne case par salah ke liye sign in karein.`;
 export const PATHLYNKS_SIGN_IN_TEXT_HI =
-  `साइन इन के बिना मैं आपके सेव किए गए नतीजे नहीं देख सकता, न ही नाम, संपर्क, परिवार या स्वास्थ्य जैसी जानकारी इस्तेमाल कर सकता हूँ। सामान्य रूप से पूछिए, जैसे "${PATHLYNKS_EXAMPLE_HI}", या अपने मामले पर सलाह के लिए साइन इन करें।`;
+  `साइन इन के बिना आपके सेव किए गए नतीजे नहीं देखे जा सकते, और नाम, संपर्क, परिवार या स्वास्थ्य जैसी जानकारी इस्तेमाल नहीं की जा सकती। सामान्य रूप से पूछिए, जैसे "${PATHLYNKS_EXAMPLE_HI}", या अपने मामले पर सलाह के लिए साइन इन करें।`;
 export const PATHLYNKS_REPHRASE_TEXT_HI =
-  `साइन इन के बिना मैं करियर के सामान्य सवालों के जवाब दे सकता हूँ। सामान्य रूप से पूछिए, जैसे "${PATHLYNKS_EXAMPLE_HI}", या अपने मामले पर सलाह के लिए साइन इन करें।`;
+  `साइन इन के बिना यहाँ करियर के सामान्य सवालों के जवाब मिल सकते हैं। सामान्य रूप से पूछिए, जैसे "${PATHLYNKS_EXAMPLE_HI}", या अपने मामले पर सलाह के लिए साइन इन करें।`;
 export const ANONYMOUS_NO_ANSWER_TEXT = NO_SOURCED_ANSWER_TEXT;
 /**
  * D-110: the disclaimer that opens a no-source expert answer (vetted wording, from Umesh's sign-off; shortened to one chat line on the owner's
@@ -137,8 +137,8 @@ export const TOPIC_DECLINE_TEXT = "I can only help with studying, admissions, vi
  */
 export const TOPIC_DECLINE_BY_LANG: Readonly<Record<"en" | "hi" | "hi-Latn", string>> = Object.freeze({
   en: TOPIC_DECLINE_TEXT,
-  hi: "मैं सिर्फ़ पढ़ाई, एडमिशन, वीज़ा, स्कॉलरशिप, करियर और छात्र जीवन से जुड़े सवालों में मदद कर सकता हूँ। क्या इनमें से किसी बारे में कुछ पूछना चाहेंगे?",
-  "hi-Latn": "Main sirf padhai, admission, visa, scholarship, career aur student life se jude sawaalon mein madad kar sakta hoon. Kya inmein se kisi ke baare mein kuch poochhna chahenge?",
+  hi: "मैं सिर्फ़ पढ़ाई, एडमिशन, वीज़ा, स्कॉलरशिप, करियर और छात्र जीवन से जुड़े सवालों में मदद के लिए हूँ। क्या इनमें से किसी बारे में कुछ पूछना चाहेंगे?",
+  "hi-Latn": "Main sirf padhai, admission, visa, scholarship, career aur student life se jude sawaalon mein madad ke liye hoon. Kya inmein se kisi ke baare mein kuch poochhna chahenge?",
 });
 
 /**
@@ -879,7 +879,9 @@ export function chatLength(text: string, max: number = CHAT_MAX_SENTENCES): stri
 }
 /** 24 Dec (S-24): "in one line" gets one sentence. Closed wording, like the other cuts here: it only shortens. */
 const ONE_LINE_ASK = /\bin\s+(?:just\s+|only\s+)?(?:one|1|a\s+single)\s+(?:short\s+|simple\s+)?(?:line|sentence)\b(?!\s+(?:of|on|in\s+(?:my|a|an|the))\b)|\bek\s+(?:hi\s+)?(?:line|sentence|vakya)\s+(?:mein|me|main)\b|एक\s+(?:ही\s+)?(?:लाइन|वाक्य|पंक्ति)\s+में/iu;
-export const chatLengthFor = (text: string, ask: string): string => chatLength(text, ONE_LINE_ASK.test(ask) ? 1 : CHAT_MAX_SENTENCES);
+/** 27 Dec (T-21): "फीस नहीं होती है." A Hindi sentence that ends in its verb gets the Hindi full stop; "डॉ." and the dots of a pause stay. */
+const HINDI_STOP_RE = /(?<![\p{L}\p{M}])(है|हैं|हो|हों|था|थी|थे|थीं|नहीं|सकता|सकती|सकते|[\p{L}\p{M}]+(?:गा|गी|गे|िए|िये|ें))\.(?=\s|$)/gu;
+export const chatLengthFor = (text: string, ask: string): string => chatLength(text, ONE_LINE_ASK.test(ask) ? 1 : CHAT_MAX_SENTENCES).replace(HINDI_STOP_RE, "$1।");
 function firstSentences(t: string, max: number = CHAT_MAX_SENTENCES): string {
   const re = /[.!?।]+(?=\s)/gu;
   let count = 0;
@@ -934,7 +936,7 @@ export const EXAM_IN_INDIA_LINE =
  * or 2-3 short options the student can tap. Both guidance prompts carry this line; the engine guards and shows the question and the options.
  */
 export const REPLY_SHAPE_LINE =
-  "Reply shape: (1) the fact. (2) One reason tied to THIS student, kept inside the same short answer: when memory holds confirmed facts, name the saved fact and its saved value; with no saved facts, use only what the student said in this chat; when nothing is known about the student, add no reason and never invent one. (3) Then ONE short question back (why that choice, what matters most to them, or whether they have considered an alternative) or 2 to 3 short options the student can tap; both may be given. The question and the options are separate from the answer text and do not count towards its length. The answer itself must not contain a question: the question goes only in \"ask\" (or NEXT), never inside the answer text.";
+  "Reply shape: (1) the fact. (2) One reason tied to THIS student, kept inside the same short answer: when memory holds confirmed facts, name the saved fact and its saved value; with no saved facts, use only what the student said in this chat; when nothing is known about the student, add no reason and never invent one. (3) Then ONE short question back (why that choice, what matters most to them, or whether they have considered an alternative) or 2 to 3 short options the student can tap; both may be given. The question and the options are separate from the answer text and do not count towards its length. The answer itself must not contain a question: the question goes only in \"ask\" (or NEXT), never inside the answer text. The question back moves their plan forward (the country, the course, the level, the intake, a test they have already taken); never ask which format of a test they prefer. Never state or assume a level of study (bachelor's, master's) that neither the student nor memory has given: where it matters, cover both or ask.";
 const STREAM_FIT_LINE =
   "For a first school stream choice question with a stated interest, no named stream, no explicit measure and no relevant confirmed fact, offer two possible streams. Describe a different concrete activity tied to that interest for each in two short sentences total (about 40 words). Do not rank or recommend either yet, or assume aptitude, eligibility or subject availability. Ask just what they enjoy about that interest in a separate ask or NEXT, in their reply language. An interest in this question alone is not a saved fact. " +
   "When a student weighs two school streams for personal fit without a specific measure, use the first two short sentences to give each stream a distinct reason to consider it. Name one concrete activity per stream. Connect it to a stated interest when relevant. Avoid declaring a universal winner. Give one short question in ask or NEXT about the student's confidence in a subject they mentioned, or which activity they would enjoy if none was mentioned. If they express uncertainty about maths, ask which maths tasks they feel comfortable trying. Never infer low ability from uncertainty. Keep the question separate from the answer and use the student's reply language. " +
@@ -945,8 +947,8 @@ const MEASURE_COMPARISON_LINE =
 /** 23 Dec (S-25, S-WN): results could not be read, which is not the same as none finished. The way on in both cases, and what we can do meanwhile. Hindi and Hinglish not human-vetted. */
 export const RESULTS_NEXT_STEP: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
   en: "If you haven't finished an assessment yet, start there: your career matches and results come from it. If you have, open your result and tell me what it says, and I'll explain what it means for you.\nUntil then, which subjects or activities do you enjoy most? We can explore careers from those.",
-  "hi-Latn": "Agar aapne abhi tak koi assessment poora nahi kiya hai, to wahin se shuru karein: career matches aur results usi se aate hain. Agar kiya hai, to apna result kholkar mujhe batayein ki usmein kya likha hai, main uska matlab samjha dunga.\nTab tak, aapko kaunse subjects ya activities sabse zyada pasand hain? Unse bhi careers dekh sakte hain.",
-  hi: "अगर आपने अभी तक कोई असेसमेंट पूरा नहीं किया है, तो वहीं से शुरू करें: करियर मैच और नतीजे उसी से आते हैं। अगर किया है, तो अपना नतीजा खोलकर मुझे बताएँ कि उसमें क्या लिखा है, मैं उसका मतलब समझाऊँगा।\nतब तक, आपको कौन से विषय या गतिविधियाँ सबसे ज़्यादा पसंद हैं? उनसे भी करियर देख सकते हैं।",
+  "hi-Latn": "Agar aapne abhi tak koi assessment poora nahi kiya hai, to wahin se shuru karein: career matches aur results usi se aate hain. Agar kiya hai, to apna result kholkar mujhe batayein ki usmein kya likha hai, phir hum uska matlab saath mein samjhenge.\nTab tak, aapko kaunse subjects ya activities sabse zyada pasand hain? Unse bhi careers dekh sakte hain.",
+  hi: "अगर आपने अभी तक कोई असेसमेंट पूरा नहीं किया है, तो वहीं से शुरू करें: करियर मैच और नतीजे उसी से आते हैं। अगर किया है, तो अपना नतीजा खोलकर मुझे बताएँ कि उसमें क्या लिखा है, फिर हम उसका मतलब साथ में समझेंगे।\nतब तक, आपको कौन से विषय या गतिविधियाँ सबसे ज़्यादा पसंद हैं? उनसे भी करियर देख सकते हैं।",
 });
 /** The text the API keeps in place of a career matches reply: the matches are read live and never saved. The month plan reads it as "results were just talked over". */
 export const CAREER_RECEIPT = "Career categories are checked live. Ask again to see your current matches.";
@@ -1016,9 +1018,13 @@ export const careerTrial = (lang: "en" | "hi-Latn" | "hi", career: string, given
     "hi-Latn": `Career Library mein ${career} dekhiye aur likhiye ki us kaam mein kya achha laga aur kya nahi.`,
     hi: `Career Library में ${career} देखिए और लिखिए कि उस काम में क्या अच्छा लगा और क्या नहीं।`,
   }[lang]);
+/** 27 Dec: words of a wish between two countries: little money, staying on, work. "PR" in capitals only: "pr" is also "par" (on). */
+export const WISH_WORDS = [/\bfor\s+me\b|\bmere\s+liye\b|मेरे\s+लिए|\b(?:cheap|afford)\w*|\bsast[aei]\b|सस्त|\b(?:low|tight|limited|less|kam)\s+(?:budget|cost|kharch\w*|fees?)\b|\b(?:budget|kharch\w*|fees?)\s+(?:is\s+)?(?:kam|low|tight|limited)\b|बजट\s+कम|कम\s+(?:बजट|खर्च|फीस)|\bsettle\b|\bpermanent\s+residen|\bjobs?\b|\bnaukri\b|नौकरी|जॉब/iu, /(?<![A-Za-z])PR(?![A-Za-z])/u];
 export const COMPARE_HINTS = {
   gentle: " Suggest and do not decide for them; the question back is one easy question or next step they may skip.",
   lean: " Write exactly two short sentences. The first says which one you lean towards and why ('I would lean towards ...', in Hinglish 'Mera jhukaav ... ki taraf hai', in Hindi 'मेरा झुकाव ... की ओर है': said in the language of the student's own message from the first word, never that the student leans unless they said so), tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. Speak of their budget as 'your budget', with no amount and never with 'a year' or 'in total'. Do not mention a saved target country that is not one of the two. A stated wish decides the lean: English-taught courses point to the country where most degrees are taught in English (write most or many, never all), and a tight budget to the one that costs less. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.",
+  // 27 Dec (T-24): "Germany or Ireland for computer science?" leaned to Germany on one screen and to Ireland on the other, with nothing the student said behind either.
+  neither: " Write exactly two short sentences, one per country in the order the student named them: one real strength of each for that subject and level, the same kind of point for both. Lean to neither and never say that you would lean, unless their message, a saved detail or an earlier message of theirs tells what they want: then say gently which of the two fits that and why. Speak of their budget as 'your budget', with no amount and never with 'a year' or 'in total'. Do not mention a saved target country that is not one of the two. Where degrees are taught in English, write most or many, never all. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below. Write in the language of the student's own message from the first word. The question back asks which one thing matters most to them: a lower cost, courses taught in English, or work after the degree.",
   // 24 Dec (T-24): "what should I do next?" got a step with no place to start from.
   next: " They ask what to do next. The first sentence is the step itself: one action they can do this week that moves this choice on, keeping to the leaning in the brackets. The second says how to do it or what to look for. Do not describe or compare the two countries again, and do not ask for their class or interests again. Suggest and do not decide for them. If the sources shown name universities in the country they lean to, name two of those as places to start; if not, name none and ask which kind of university they want to look at. Give no fee, deadline or visa figure that no shown source states. The question back is one easy question they may skip.",
   span: " The question back asks, in words and with no number, whether that budget is per year or for the whole course, unless their saved details already say which; then ask one other easy question instead.",
@@ -1121,7 +1127,7 @@ export const fieldChoiceHint = (pair: readonly [string, string], said: readonly 
   + " Keep to the language and script of the student's message. This order wins over any other comparison rule.";
 /** 24 Dec: "which of these needs the least years of study?" over the careers just listed. */
 export const sameYearsHint =
-  " Compare every option in the brackets on the same terms: the usual years of study after class twelve up to the first degree or qualification that lets someone start that work in India. Use this one measure for every option and name every option. Give each option one whole number of years, never a range, and name the degree or qualification that number belongs to. If two or more come out equal for the least, begin the first sentence by saying plainly that they tie. Mention professional exams or a further degree separately and never add them into those years. Name no career that is not in the brackets.";
+  " Compare every option in the brackets on the same terms: the usual years of study after class twelve up to the first degree or qualification that lets someone start that work in India. Use this one measure for every option and name every option. For every option use the same kind of degree, the shortest usual one (a BSc, BCA or BCom where that is a usual way in), and say once that a BTech takes one year longer where it is also a usual way in. Give each option one whole number of years, never a range, and name the degree or qualification that number belongs to. If two or more come out equal for the least, begin the first sentence by saying plainly that they tie. The second sentence says what differs after that first degree: name which of them then need professional exams or a further degree, and never add them into those years. Name no career that is not in the brackets.";
 const PROGRAMME_COMPARISON_LINE =
   "For an open comparison of the same degree and subject in two countries, an explicit measure or winner request takes priority. Otherwise use one parallel sentence per country covering course structure (such as thesis or coursework), degree recognition for the stated applicant background and international tuition. Keep immigration and lifestyle out unless asked. Only give supported programme examples. Compare fees for the same period, label currency and year, and never call one cheaper without comparable evidence. Without evidence give concrete checks for both instead of guessing differences or eligibility. Ask about one missing constraint such as project preference or budget in a separate ask or NEXT.";
 const FIELD_TRIAL_LINE =
@@ -2185,8 +2191,8 @@ export const LEARNING_STEPS: Readonly<Record<string, Readonly<Record<"en" | "hi-
 };
 
 /** The widget's live check knows the English line only, so in Hindi and Hinglish the answer stands as it is. Not human-vetted. */
-export const STYLE_UNREAD = { "hi-Latn": "Main abhi aapka learning style result nahi padh sakta, isliye andaaza nahi lagaunga. Aap use yahan khud dekh sakte hain.",
-  hi: "मैं अभी आपकी सीखने की शैली का नतीजा नहीं पढ़ सकता, इसलिए अंदाज़ा नहीं लगाऊँगा। आप उसे यहाँ खुद देख सकते हैं।" } as const;
+export const STYLE_UNREAD = { "hi-Latn": "Aapka learning style result abhi padha nahi ja sakta, isliye andaaza lagana theek nahi. Aap use yahan khud dekh sakte hain.",
+  hi: "आपकी सीखने की शैली का नतीजा अभी पढ़ा नहीं जा सकता, इसलिए अंदाज़ा लगाना ठीक नहीं। आप उसे यहाँ खुद देख सकते हैं।" } as const;
 
 /**
  * 30 Nov: the anonymous sign-in copy per partner. PathLynks gets a career example, in the reply language (review J: Roman Hinglish and

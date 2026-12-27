@@ -42,6 +42,13 @@ test("the live questions keep their subject", () => {
   }
 });
 
+// 27 Dec (T-23): "यूके या कनाडा, मास्टर्स के लिए" reached the model as "यूके या कनाडा, [NAME] के लिए", so the comparison lost the level and its official figures.
+test("a level of study is not a person's name", () => {
+  for (const w of ["मास्टर्स", "बैचलर्स", "बैचलर", "ग्रेजुएशन", "स्नातक", "परास्नातक", "स्नातकोत्तर"]) for (const q of [`यूके या कनाडा, ${w} के लिए कौन सा बेहतर है?`, `जर्मनी में ${w} की फीस कितनी है?`, `${w} का खर्च`])
+    assert.equal(maskGuestIdentifiers(q).masked, q, q);
+  for (const [q, name] of [["मास्टर्स के लिए रोहित की फीस कितनी होगी?", "रोहित"], ["प्रिया के लिए मास्टर्स", "प्रिया"]] as const) assert.ok(!maskGuestIdentifiers(q).masked.includes(name), maskGuestIdentifiers(q).masked);
+});
+
 test("a person's name in the same slot is still masked", () => {
   for (const [q, name] of [["प्रिया की पढ़ाई के लिए क्या चाहिए?", "प्रिया"], ["राहुल का खर्च कितना है?", "राहुल"], ["नेहा की फीस", "नेहा"]] as const) {
     const m = maskGuestIdentifiers(q).masked;

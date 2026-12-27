@@ -243,8 +243,8 @@ test("what do my results mean: without data the reply says which is true and nam
   const zero = {...status,value:"0 assessments completed"};
   assert.match(await ask("what do my results mean for me?",[zero]),/^You haven't finished any PathLynks assessment yet[\s\S]*know-yourself/);
   assert.match(await ask("explain my report",[{...status,value:"0 assessments completed, 1 started and not finished"}]),/started 1 assessment but not finished it[\s\S]*know-yourself/);
-  assert.match(await ask("meri report samjhao",[]),/^Main abhi aapke PathLynks results nahi padh/);
-  assert.match(await ask("मेरी रिपोर्ट समझाओ",[]),/^मैं अभी आपके PathLynks नतीजे नहीं पढ़/);
+  assert.match(await ask("meri report samjhao",[]),/^Aapke PathLynks results abhi padhe nahi ja sakte/);
+  assert.match(await ask("मेरी रिपोर्ट समझाओ",[]),/^आपके PathLynks नतीजे अभी पढ़े नहीं जा सकते/);
   // 23 Dec (S-25): neither the status nor the results came back, so one line says that, once, with the way on; never "none finished".
   for (const text of ["show my assessment results","What do my PathLynks records say about me? List my assessment results and what they mean for my career choice."]) {
     const m = await ask(text,[]);
@@ -314,7 +314,7 @@ test("every record chip is a question its own reader answers, in each language",
 });
 // 23 Dec, after the review.
 test("learning style that cannot be read: said in the student's language; the English line stays as the widget knows it", async () => {
-  for (const [q,re] of [["मेरी सीखने की शैली क्या है और मैं उसका क्या करूँ?",/^मैं अभी आपकी सीखने की शैली का नतीजा नहीं पढ़ सकता/],["mera learning style kya hai aur main uska kya karun",/^Main abhi aapka learning style result nahi padh sakta/]] as const)
+  for (const [q,re] of [["मेरी सीखने की शैली क्या है और मैं उसका क्या करूँ?",/^आपकी सीखने की शैली का नतीजा अभी पढ़ा नहीं जा सकता/],["mera learning style kya hai aur main uska kya karun",/^Aapka learning style result abhi padha nahi ja sakta/]] as const)
     for (const facts of [[],[{...status,value:"2 assessments completed"}],[status]]) {
       const {response} = await turn(q,facts);
       assert.match(response.message ?? "",re,q);

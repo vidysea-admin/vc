@@ -1951,9 +1951,11 @@ test("row 23 draft sheet: it speaks the language of the chat, in all three langu
   for (const [k, v] of Object.entries(T["hi-Latn"])) for (const s of [].concat(v)) assert.doesNotMatch(s, /[ऀ-ॿ]/, "Hinglish text: " + k);
   for (const [said, lang, title, save] of [["आपका ड्राफ्ट यहाँ है।", "hi", "मेरा आवेदन ड्राफ्ट", "सेव करें"], ["Aapka application draft yahan hai, ise kholkar dekh sakte hain.", "hi-Latn", "Mera application draft", "Save karein"], ["Your draft is here.", "en", "My application draft", "Save"]]) {
     const w = draftWorld({ turn: () => resp(200, { state: "ok", message: said, claims: [], sources: [], applicationDraft: { draftId: "d-1" } }) }), q = await draftUp(w, { open: false });
-    await sendText(q, "draft"); await tick(30); assert.equal(drHead(q).getAttribute("aria-label"), title);
+    await sendText(q, "draft"); await tick(30);
+    // 27 Dec (S-25): the button in the header stays in the language of the page (English here); the sheet it opens follows the chat.
+    assert.equal(drHead(q).getAttribute("aria-label"), "My application draft"); assert.equal(drHead(q).getAttribute("lang"), "en");
     q.log.find((n) => n.tagName === "BUTTON" && n.textContent === T[lang].open).fire("click"); await tick(20);
-    assert.equal(drBox(q).getAttribute("lang"), lang); assert.ok(drBtn(q, save)); assert.ok(drBox(q).textContent.indexOf(T[lang].rows[0]) >= 0); q.h.destroy();
+    assert.equal(drBox(q).getAttribute("lang"), lang); assert.equal(drBox(q).getAttribute("aria-label"), title); assert.ok(drBtn(q, save)); assert.ok(drBox(q).textContent.indexOf(T[lang].rows[0]) >= 0); q.h.destroy();
   }
 });
 

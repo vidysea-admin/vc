@@ -227,7 +227,7 @@ test("K1 repair: text, kind and sourceIds stay strict (an empty English text is 
   const a = build({}, answer({}, { text: "" }));
   const out = await runStudentTurn(a.d, authTurn(HI_Q));
   // 8 Dec: on this Hindi turn the apology is the Hindi one (PROVIDER_APOLOGY_BY_LANG).
-  assert.ok(out.response.message!.includes("माफ़ कीजिए, मैं अभी जवाब तैयार नहीं कर पाया"), out.response.message);
+  assert.ok(out.response.message!.includes("माफ़ कीजिए, अभी जवाब तैयार नहीं हो पाया"), out.response.message);
 });
 
 // ---- repair cycle 1 (M1): the localized claim passes the same number, country and link guards as the English claim ----

@@ -561,8 +561,12 @@ test("career fit: the fixed question and the Hindi reason lines (no Devanagari a
   assert.match(careerFitReason("hi", { name: "Healthcare", fit: "90" }, false), /Healthcare.*90/u);
   assert.match(careerFitReason("hi", { name: "Healthcare", fit: "90" }, true), /करीब/u);
   assert.doesNotMatch(careerFitReason("hi-Latn", { name: "Healthcare", fit: "90" }, false), /kareeb/u);
-  assert.match(COMPARE_HINTS.lean, /in the language of the student's own message/); assert.match(COMPARE_HINTS.lean, /most or many, never all/);
+  assert.match(COMPARE_HINTS.lean, /in the language of the student's own message/); assert.match(COMPARE_HINTS.neither, /in the language of the student's own message/); assert.doesNotMatch(COMPARE_HINTS.neither, /\d/); assert.match(COMPARE_HINTS.lean, /most or many, never all/);
   assert.match(sameYearsHint, /one whole number of years, never a range/); assert.match(sameYearsHint, /begin the first sentence by saying plainly that they tie/); assert.doesNotMatch(sameYearsHint, /\d/);
+  // 27 Dec (T-03): one kind of degree for every option (a BSc beside a BTech made equal careers look a year apart), and what differs later is said.
+  assert.match(sameYearsHint, /the same kind of degree, the shortest usual one[^.]*, and say once that a BTech takes one year longer/); assert.match(sameYearsHint, /second sentence says what differs after that first degree/);
+  // 27 Dec: no level the student has not given (S-24), and no question about the format of a test (T-15).
+  assert.match(REPLY_SHAPE_LINE, /never ask which format of a test they prefer/); assert.match(REPLY_SHAPE_LINE, /Never state or assume a level of study/);
   // 26 Dec: ten matches at nearly one score are said to be level, in every language; three close ones keep the line they had.
   const near = nearLevel(["97", "97", "96", "95", "94", "94", "88"])!;
   assert.deepEqual(near, { n: 6, low: "94", high: "97" });

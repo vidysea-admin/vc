@@ -317,9 +317,9 @@ const QUESTION_DEVANAGARI = /(क्या|कैसे|कितना|कि�
 
 /** Hindi small-talk replies (NOT human-vetted yet). The help line's last sentence is removed for a signed-in student (graph route node). */
 export const SMALL_TALK_HI = Object.freeze({
-  hello: "नमस्ते! मैं करियर, कोर्स और पढ़ाई के विकल्प समझने में आपकी मदद कर सकता हूँ। आप क्या जानना चाहेंगे?",
+  hello: "नमस्ते! मैं करियर, कोर्स और पढ़ाई के विकल्प समझने में आपकी मदद के लिए यहाँ हूँ। आप क्या जानना चाहेंगे?",
   thanks: "कोई बात नहीं! आगे आप क्या जानना चाहेंगे?",
-  help: "मैं करियर, कोर्स और पढ़ाई के विकल्प समझने में आपकी मदद कर सकता हूँ, और बता सकता हूँ कि इस साइट का इस्तेमाल कैसे करें। सामान्य सवालों के लिए साइन इन ज़रूरी नहीं है।",
+  help: "मैं करियर, कोर्स और पढ़ाई के विकल्प समझने में आपकी मदद के लिए यहाँ हूँ। इस साइट का इस्तेमाल कैसे करें, यह भी मुझसे पूछ सकते हैं। सामान्य सवालों के लिए साइन इन ज़रूरी नहीं है।",
 });
 /** Exact public small-talk only. Caller must retain crisis/consent/privacy guards before using the reply. */
 export function publicSmallTalkReply(text: string): string | undefined {
@@ -328,7 +328,7 @@ export function publicSmallTalkReply(text: string): string | undefined {
   const exact = t.replace(/[!?.।]+$/u, "").trim();
   // F-HI5 / V29 (2 Dec retest): a Hindi greeting was answered in English. Hindi and Hinglish lines below are NOT human-vetted yet.
   if (/^(?:नमस्ते|नमस्कार|हाय|हेलो)$/u.test(exact)) return SMALL_TALK_HI.hello;
-  if (/^(?:namaste|namaskar)$/.test(exact)) return "Namaste! Main careers, courses aur padhai ke options samajhne mein aapki madad kar sakta hoon. Aap kya jaanna chahenge?";
+  if (/^(?:namaste|namaskar)$/.test(exact)) return "Namaste! Main careers, courses aur padhai ke options samajhne mein aapki madad ke liye yahan hoon. Aap kya jaanna chahenge?";
   if (/^(?:hi|hi there|hello|hello there|hey|good morning|good afternoon|good evening)$/.test(exact)) {
     return "Hello! I can help you explore careers, courses and study options. What would you like to explore?";
   }
@@ -1862,6 +1862,8 @@ const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherl
   "वीज़ा वीजा लोन स्कॉलरशिप छात्रवृत्ति दाखिला एडमिशन आवेदन पासपोर्ट " +
   // "पढ़ाई का खर्च" hid the word for study as a name (found while fixing G-HI1). Plain study nouns in the "X का / की / के" slot.
   "पढ़ाई फीस खर्च खर्चा कोर्स डिग्री नौकरी करियर परीक्षा " +
+  // 27 Dec (T-23): "यूके या कनाडा, मास्टर्स के लिए" hid the level of study as a name, so the comparison lost its subject and its figures.
+  "मास्टर्स बैचलर्स बैचलर ग्रेजुएशन स्नातक परास्नातक स्नातकोत्तर " +
   // Group 2 (10 Dec, VY-G-125): "वहाँ रहने का खर्च" hid "living" as a name. Verbal nouns of living, eating, studying and travel name no one.
   // Review (10 Dec): only the inflected "-ने" forms; "रहन", "रहना", "खाना" can be names (Rehan, Khanna) and stay masked.
   "रहने खाने पीने पढ़ने सीखने जाने आने कमाने घूमने करने " +

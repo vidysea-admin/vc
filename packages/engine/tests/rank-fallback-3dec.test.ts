@@ -288,9 +288,9 @@ test("T-SI-7: a shortlist read that fails, throws or stalls names the shortlist 
     assert.ok(out.response.sources.some((s) => s.url?.includes(DEV_LINK)));
   }
   const hl = await devAsk({ vidysea: failing(async () => ({ ok: false })), navCatalogue: async () => HUB }, "meri shortlist dikhao");
-  assert.match(hl.response.message, /^Main abhi chat se aapke Vidysea records nahi padh sakta/);
+  assert.match(hl.response.message, /^Aapke Vidysea records abhi chat se padhe nahi ja sakte/);
   const hi = await devAsk({ vidysea: failing(async () => ({ ok: false })), navCatalogue: async () => HUB }, "मेरी शॉर्टलिस्ट दिखाओ");
-  assert.match(hi.response.message, /^मैं अभी चैट से आपके Vidysea रिकॉर्ड नहीं पढ़ सकता/);
+  assert.match(hi.response.message, /^आपके Vidysea रिकॉर्ड अभी चैट से पढ़े नहीं जा सकते/);
   assert.ok(hi.response.message.includes(DEV_LINK));
 });
 

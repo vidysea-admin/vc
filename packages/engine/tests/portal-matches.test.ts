@@ -145,8 +145,8 @@ test("why a match fits: a live read wins over the signed copy, and traits are na
   assert.doesNotMatch(out.response.message ?? "",/Healthcare/);
 });
 test("why a match fits: with nothing readable the reply says so in one sentence and opens the matches page",async()=>{
-  for (const [text,re] of [["why does my first match fit me?",/^I can't read your career matches right now, so I can't say why one of them fits you\./],["mera pehla match kyun fit hai",/^Main abhi aapke career matches nahi padh/],
-    ["मेरा पहला मैच मुझे क्यों फिट है?",/^मैं अभी आपके करियर मैच नहीं पढ़/]] as const) for (const facts of [REMEMBERED,[{...signed,source:"student-confirmed" as const}]]) {
+  for (const [text,re] of [["why does my first match fit me?",/^I can't read your career matches right now, so I can't say why one of them fits you\./],["mera pehla match kyun fit hai",/^Aapke career matches abhi padhe nahi ja sakte/],
+    ["मेरा पहला मैच मुझे क्यों फिट है?",/^आपके करियर मैच अभी पढ़े नहीं जा सकते/]] as const) for (const facts of [REMEMBERED,[{...signed,source:"student-confirmed" as const}]]) {
     const {response,...out}=await ask(text,facts,unavailable);
     assert.match(response.message ?? "",re,text);
     assert.match(response.message ?? "",/enjoy most\?|pasand hain\?|पसंद हैं\?/,"23 Dec: a way on");
@@ -198,8 +198,8 @@ test("why a match fits: the match that is named by its place is the one explaine
     assert.match((await ask(text,[three])).response.message ?? "",re,text);
 });
 test("why is X not in my matches: said plainly with the readable matches, or explained when it is there",async()=>{
-  for (const [text,re] of [["why is engineering not in my matches?",/^That one is not among the career matches I can read on PathLynks: Healthcare, Design, Law\./],["engineering mere matches mein kyun nahi hai",/^Woh un career matches mein nahi hai.*Healthcare, Design, Law/],
-    ["engineering मेरे मैच में क्यों नहीं है",/^वह उन करियर मैच में नहीं है.*Healthcare, Design, Law/]] as const) {
+  for (const [text,re] of [["why is engineering not in my matches?",/^That one is not among the career matches I can read on PathLynks: Healthcare, Design, Law\./],["engineering mere matches mein kyun nahi hai",/^Woh PathLynks par dikhne wale aapke career matches mein nahi hai: Healthcare, Design, Law/],
+    ["engineering मेरे मैच में क्यों नहीं है",/^वह PathLynks पर दिखने वाले आपके करियर मैच में नहीं है: Healthcare, Design, Law/]] as const) {
     const {response,...out}=await ask(text,[three]);
     assert.match(response.message ?? "",re,text);
     assert.doesNotMatch(response.message ?? "",/engineering|82|64/,text);

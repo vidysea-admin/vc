@@ -466,6 +466,18 @@ test("Study budget: a web answer without the tuition figure gives way to the two
   assert.deepEqual(response.sources.slice(0, 2).map((s) => new URL(s.url!).hostname), ["www.educationinireland.com", "www.tcd.ie"]);
 });
 
+// 27 Dec (T-01, both graders): the web answer gave the tuition and no living cost on one device, the two official estimates on the other.
+test("Study budget: for a master's in Ireland a web answer needs both the tuition and the living cost to stand", async () => {
+  const ask = async (text: string) => (await guest("Ireland masters cost for Indian students?", { ...echoJudge, provider: fake(() => genericCost), now: studyBudgetDay,
+    grounding: new MockGroundedAnswerer(async () => ({ text, sources: [{ title: "ucd.ie", url: "https://www.ucd.ie/fees" }] })), kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }) }, [])).response.message!;
+  const official = await ask("Tuition for a master's is usually €12,000 to €35,000 a year. Living in Dublin is costly.");
+  assert.match(official, /^For a master’s in Ireland, plan for roughly €35,000–€67,000 for one year in Dublin, tuition and living together \(about ₹34\.7–66\.3 lakh\)\./u);
+  assert.match(official, /€14,000.*€40,000[\s\S]*€21,050.*€27,050/);
+  const both = await ask("In 2026, tuition for a master's in Ireland is €12,000 to €35,000 a year. In 2026, living costs in Dublin are about €1,500 a month.");
+  assert.match(both, /€12,000 to €35,000[\s\S]*€1,500 a month/u);
+  assert.doesNotMatch(both, /€21,050/u);
+});
+
 test("Study budget: destination-only continuations cannot present unverified tuition as a priced answer", async () => {
   for (const partner of ["vidysea-dev", "pathlynks-preprod"]) {
     for (const [prior, amount, host] of [
