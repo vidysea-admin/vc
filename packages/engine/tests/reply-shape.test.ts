@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { BUDGET_TWO_WAYS_BY_LANG, COMPARE_HINTS, nearLevel, nearLine, sameYearsHint, groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance, ownBudgetUnsaid, toldCareersText, TOLD_CAREERS, unsaidPreference, likelyPersonName } from "../src/student/lang.js";
-import { choiceHint, guidanceHint, CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, plainReplyText, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, MOVES, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
+import { choiceHint, fieldRule, guidanceHint, CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, plainReplyText, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, MOVES, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
 import { type NavCatalogue } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
@@ -562,9 +562,13 @@ test("career fit: the fixed question and the Hindi reason lines (no Devanagari a
   assert.match(careerFitReason("hi", { name: "Healthcare", fit: "90" }, true), /करीब/u);
   assert.doesNotMatch(careerFitReason("hi-Latn", { name: "Healthcare", fit: "90" }, false), /kareeb/u);
   assert.match(COMPARE_HINTS.lean, /in the language of the student's own message/); assert.match(COMPARE_HINTS.neither, /in the language of the student's own message/); assert.doesNotMatch(COMPARE_HINTS.neither, /\d/); assert.match(COMPARE_HINTS.lean, /most or many, never all/);
-  assert.match(sameYearsHint, /one whole number of years, never a range/); assert.match(sameYearsHint, /begin the first sentence by saying plainly that they tie/); assert.doesNotMatch(sameYearsHint, /\d/);
-  // 27 Dec (T-03): one kind of degree for every option (a BSc beside a BTech made equal careers look a year apart), and what differs later is said.
-  assert.match(sameYearsHint, /the same kind of degree, the shortest usual one[^.]*, and say once that a BTech takes one year longer/); assert.match(sameYearsHint, /second sentence says what differs after that first degree/);
+  assert.equal(fieldRule("Which of these needs the least years of study? (among pilot, lawyer)"), sameYearsHint);
+  assert.match(sameYearsHint, /one whole number for each option/); assert.match(sameYearsHint, /never write a range/); assert.doesNotMatch(sameYearsHint, /\d/);
+  // 27 Dec (T-03): a ranked answer with one number per option. "All five tie at three years" beside "a BTech takes four" and "most need a master's" said three things at once.
+  assert.match(sameYearsHint, /only where that work usually needs a longer or a further degree, count that one/); assert.match(sameYearsHint, /Count a half year as a whole one/); assert.match(sameYearsHint, /name the training, never a degree/); assert.match(sameYearsHint, /First sentence: every option that has the smallest number, together/); assert.match(sameYearsHint, /all the other options from fewer years to more/);
+  // 27 Dec: a model that writes at once gave law four years and architecture four, so the usual lengths stand in the rule (NMC, Council of Architecture, Bar Council, ICAI).
+  for (const length of [/MBBS six, with its internship/, /BArch five/, /law degree taken straight after school five/, /BTech or BE four/, /BDes, BPharm or BSc Nursing four; BSc, BCA, BCom, BBA or BA three, also when it is in design/, /chartered accountancy four, with its training/, /commercial pilot training two/, /a master's two more after a degree/]) assert.match(sameYearsHint, length);
+  for (const shape of ["An English reply", "A Hinglish reply", "A Hindi reply"]) assert.ok(sameYearsHint.includes(shape), shape);
   // 27 Dec: no level the student has not given (S-24), and no question about the format of a test (T-15).
   assert.match(REPLY_SHAPE_LINE, /never ask which format of a test they prefer/); assert.match(REPLY_SHAPE_LINE, /Never state or assume a level of study/);
   // 26 Dec: ten matches at nearly one score are said to be level, in every language; three close ones keep the line they had.
@@ -585,6 +589,20 @@ function plAsk(text: string, value: string | undefined) {
 const FAR = "Technology Computing and IT (fit: 97); Sales Marketing and Public Relations (fit: 90); Healthcare (fit: 80); +4 more";
 const CLOSE = "Technology Computing and IT (fit: 97); Sales Marketing and Public Relations (fit: 96); Healthcare (fit: 80); +4 more";
 const noLinks = (m: string) => m.replace(/https?:\S+/gu, "").replace(/\/[a-z][\w/-]*/gu, "");
+
+// 27 Dec: written replies are made without hidden thinking; an answer that names the smallest number in its first words needs the numbers worked out before it.
+test("27 Dec: a written reply asks for no hidden thinking, and only the years rule asks for the numbers before the answer", async () => {
+  const sent = async (rule?: string) => {
+    const seen: { skillPrompt: string; thinking?: string }[] = [];
+    const provider = { kind: "ollama", model: "m", generate: async (r: { skillPrompt: string; thinking?: string }) => { seen.push(r); return { work: "pilot 2, lawyer 5", answer: "Pilot needs the least study." }; } };
+    const out = await generalGuidance(provider as never, { question: "Which of these needs the least years of study? (among pilot and lawyer)", replyLang: "en", ...(rule !== undefined ? { rule } : {}) });
+    assert.deepEqual(out, { kind: "answer", text: "Pilot needs the least study.", sources: [] });
+    return seen[0]!;
+  };
+  for (const rule of [undefined, sameYearsHint, " Another rule."]) assert.equal((await sent(rule)).thinking, "off", String(rule).slice(0, 20));
+  assert.match((await sent(sameYearsHint)).skillPrompt, /one more key, "work", before "answer"/);
+  for (const rule of [undefined, " Another rule."]) assert.doesNotMatch((await sent(rule)).skillPrompt, /"work"/);
+});
 
 test("career fit (hi-Latn): list kept, a reason with the top row and its fit, one question, the top names as chips, the card stays", async () => {
   const out = await plAsk(MATCH_Q["hi-Latn"], CLOSE);

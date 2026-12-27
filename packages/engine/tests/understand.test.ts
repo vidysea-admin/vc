@@ -12,7 +12,7 @@ import {
 } from "../src/student/graph.js";
 import { fieldChoice, listedOptions } from "../src/student/classify.js";
 import { namesTuition } from "../src/tools/catalog.js";
-import { CAREER_RECEIPT, chipsInScope, DRAFT_LINES, noResultsLine, TOLD_CAREERS } from "../src/student/lang.js";
+import { CAREER_RECEIPT, chipsInScope, detectLanguageOffline, DRAFT_LINES, noResultsLine, TOLD_CAREERS } from "../src/student/lang.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const good: UnderstandOutput = { intent: "explore", readers: [], page: null, refersTo: "none", lang: "en" };
@@ -476,6 +476,44 @@ test("Study budget: for a master's in Ireland a web answer needs both the tuitio
   const both = await ask("In 2026, tuition for a master's in Ireland is €12,000 to €35,000 a year. In 2026, living costs in Dublin are about €1,500 a month.");
   assert.match(both, /€12,000 to €35,000[\s\S]*€1,500 a month/u);
   assert.doesNotMatch(both, /€21,050/u);
+});
+
+// 27 Dec (live): "Netherlands me masters ka kharcha kitna hai?" said no amount can be given, while the English question got the official estimates.
+const noAmount = { answer: "Kharcha course par nirbhar karta hai.", inScope: true };
+const askBudget = async (text: string, prior: readonly { q: string; a: string }[] = [], partner = "vidysea-dev") => (await guest(text, { ...echoJudge, provider: fake(() => noAmount), now: studyBudgetDay, detectLanguage: async (t: string) => detectLanguageOffline(t),
+  kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }) }, [...prior], partner)).response;
+test("Study budget: the same estimates in Hindi and Hinglish, in the student's language", async () => {
+  for (const [text, script, amounts] of [
+    ["Netherlands me masters ka kharcha kitna hai?", "la", /€24,000–€48,000[\s\S]*€9,000–€20,000[\s\S]*€12,000–€30,000[\s\S]*€1,000–€1,500/u],
+    ["netherlands mein padhai ka kharch kitna hoga", "la", /€24,000–€48,000/u],
+    ["Holland me bachelors ka total kharcha kitna aayega?", "la", /€21,000–€38,000/u],
+    ["Netherlands me masters ka kharcha bata do", "la", /€24,000–€48,000/u],
+    ["नीदरलैंड में मास्टर्स का खर्च बता दो", "hi", /€24,000–€48,000/u],
+    ["नीदरलैंड में मास्टर्स का खर्च कितना है?", "hi", /€24,000–€48,000[\s\S]*€12,000–€30,000[\s\S]*€1,000–€1,500/u],
+    ["नीदरलैंड्स में पढ़ाई का कुल खर्चा कितना होगा?", "hi", /€24,000–€48,000/u],
+    ["Ireland me masters ka kharcha kitna hai?", "la", /€35,000–€67,000[\s\S]*€14,000–€40,000[\s\S]*€21,050–€27,050/u],
+    ["भारतीय छात्रों के लिए आयरलैंड में मास्टर्स का खर्च कितना है?", "hi", /€35,000–€67,000[\s\S]*€21,050–€27,050/u],
+  ] as const) for (const partner of ["vidysea-dev", "pathlynks-preprod"]) {
+    const out = await askBudget(text, [], partner), message = out.message ?? "";
+    assert.match(message, amounts, `${text} -> ${message}`);
+    assert.equal(/[\u0900-\u097F]/u.test(message), script === "hi", message);
+    if (script === "la") assert.match(message, /\bpadhai\b|\brehne\b/u, message); else assert.match(message, /रहने/u, message);
+    assert.doesNotMatch(message, /लगभग में/u);
+    assert.equal(out.answerBasis, "web"); assert.ok(out.sources.length >= 2); assert.deepEqual(out.claims, []);
+  }
+});
+test("Study budget: a short Hindi or Hinglish cost question takes the country of the last turn", async () => {
+  for (const [prior, text, amount] of [[dutchStudy, "kitna kharcha hoga?", "€24,000–€48,000"], [dutchStudy, "कुल खर्च कितना होगा?", "€24,000–€48,000"], [{ q: "Netherlands me padhai ke baare me batao", a: "Options" }, "kharcha kitna hai?", "€24,000–€48,000"],
+    [{ q: "Tell me about a master's in Ireland", a: "Options" }, "kul kharcha kitna hoga?", "€35,000–€67,000"], [{ q: "आयरलैंड में मास्टर्स के बारे में बताओ", a: "विकल्प" }, "खर्च कितना है?", "€35,000–€67,000"]] as const)
+    assert.ok(((await askBudget(text, [prior])).message ?? "").includes(amount), `${prior.q} / ${text}`);
+  for (const text of ["do saal ka kharcha kitna hoga?", "दो साल का खर्च कितना होगा?"]) assert.doesNotMatch((await askBudget(text, [dutchStudy])).message ?? "", /€24,000–€48,000/u, text);
+});
+test("Study budget: a visa, a fee alone, living alone, another country, a named programme or a comparison gets no general estimate in Hindi or Hinglish either", async () => {
+  for (const text of ["Netherlands ka student visa ka kharcha kitna hai?", "Netherlands me masters ki fees kitni hai?", "Netherlands me rehne ka kharcha kitna hai?", "Netherlands aur Ireland me masters ka kharcha kitna hai?", "Ireland me bachelors ka kharcha kitna hai?", "Ireland me padhai ka kharcha kitna hai?",
+    "Netherlands me TU Delft me masters ka kharcha kitna hai?", "Netherlands me masters ka kharcha kaise kam karein?", "नीदरलैंड के वीज़ा का खर्च कितना है?", "नीदरलैंड में रहने का खर्च कितना है?", "आयरलैंड में बैचलर्स का खर्च कितना है?", "Germany me masters ka kharcha kitna hai?",
+    // Two years are not one: the estimate is for a single year.
+    "Netherlands me do saal padhai ka kharcha kitna hai?", "नीदरलैंड में दो साल पढ़ाई का खर्च कितना है?", "Ireland me masters ka kharcha do saal ka kitna hai?"])
+    assert.doesNotMatch((await askBudget(text)).message ?? "", /€24,000–€48,000|€21,000–€38,000|€35,000–€67,000/u, text);
 });
 
 test("Study budget: destination-only continuations cannot present unverified tuition as a priced answer", async () => {
@@ -1271,7 +1309,18 @@ test("24 Dec: no finished assessment, careers asked: what the student told the c
     // The model could not answer: the honest line stays.
     const down = await askOwn(text, over as never, { pathlynks: EMPTY_PORT, model: { inScope: false }, memory: { ...MEM, facts: [...MEM.facts, ZERO] } });
     assert.match(down.result.response.message!, /^You haven't finished any PathLynks assessment yet\. Assessments appear/u, text);
+    // 27 Dec (S-25 live): after a long wait that line stood alone. What the student told is still there, and one tap tries again.
+    assert.match(down.result.response.message!, /What I can go on for now is what you told me: Interest: building drones\.[\s\S]*I couldn't put career ideas together this time\. Shall I try once more\?$/u, text);
+    assert.doesNotMatch(down.result.response.message!, /lakh|2500000/u); assert.match(JSON.stringify(down.result.response.ui), /Suggest careers for me/u);
+    assert.doesNotMatch(bare.result.response.message!, /try once more/u);
   }
+  {
+    assert.match((await askOwn("mere liye kaunse careers sahi rahenge?", { readers: ["pathlynks_career_fit"] } as never, { pathlynks: EMPTY_PORT, model: { inScope: false }, memory: { ...MEM, facts: [...MEM.facts, ZERO] } })).result.response.message!, /Kya main ek baar phir koshish karun\?$/u);
+    assert.match(TOLD_CAREERS.hi.later, /क्या मैं एक बार फिर कोशिश करूँ\?$/u); // no Devanagari ask reaches this reader yet, so the words are checked directly
+  }
+  // Never on a thread with a distress flag, and not beside words of stress.
+  for (const [text, flagged] of [["Which careers match me best?", true], ["I am so stressed and I can't sleep, which careers match me best?", false], ["Why does the first one fit me?", true]] as const)
+    assert.doesNotMatch((await askOwn(text, { readers: ["pathlynks_career_fit"] } as never, { pathlynks: EMPTY_PORT, model: { inScope: false }, flagged, memory: { ...MEM, facts: [...MEM.facts, ZERO] } })).result.response.message!, /drones|try once more/u, text);
 });
 test("24 Dec review: no made-up result, no lost question, no unasked web text, and nothing from told details on a flagged thread", async () => {
   const zero = { ...MEM, facts: [...MEM.facts, ZERO] }, ASK = "Which careers match me best?", over = { readers: ["pathlynks_career_fit"] } as never;
@@ -1928,11 +1977,13 @@ test("24 Dec: a follow-up carries every career the answer listed, whole, and com
   ]) {
     const q = resolveGuestFollowUp(FEWEST, [{ q: LIKES_MATHS, a }]);
     assert.deepEqual(/\(among ([^()]+)\)$/u.exec(q)?.[1]?.toLowerCase().split(", "), all, q);
-    assert.match(fieldRule(q), /Compare every option in the brackets on the same terms/u);
-    assert.match(fieldRule(q), /first degree or qualification that lets someone start that work.*one whole number of years, never a range.*saying plainly that they tie.*never add them into those years/u); assert.doesNotMatch(fieldRule(q), /\d/u);
+    assert.match(fieldRule(q), /Compare every option in the brackets on one measure/u);
+    assert.match(fieldRule(q), /most people in India need before they start that work.*needs a longer or a further degree, count that one.*one whole number for each option.*never write a range.*every option that has the smallest number, together/u); assert.doesNotMatch(fieldRule(q), /\d/u);
     const { sent } = await plGuest(FEWEST, undefined, [{ q: LIKES_MATHS, a }]);
     assert.match(sent, /financial engineering, software development, cryptography/iu);
-    assert.match(sent, /usual years of study after class twelve/u);
+    assert.match(sent, /years of study after class twelve that most people in India need before they start that work/u);
+    // 27 Dec review: one opening rule for the answer, not two ("or says they are about equal" stood beside the years rule).
+    assert.doesNotMatch(sent, /about equal/u);
   }
   for (const a of ["Try data science, law, priya and cryptography.", "Options include Priya, Rahul, Data Science and Law.", "Try Data Science, Law, Rahul Sharma, Actuarial Science and Cryptography."])
     assert.doesNotMatch(resolveGuestFollowUp(FEWEST, [{ q: LIKES_MATHS, a }]), /priya|rahul|sharma/iu, `no name is carried from: ${a}`);

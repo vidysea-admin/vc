@@ -15,6 +15,11 @@ test("058: a cheapest / costly ask about the carried list must name one, never '
   }
 });
 
+test("27 Dec: a years-of-study ask over listed careers has one opening rule, the years rule", () => {
+  assert.equal(guidanceHint("Which of these needs the least years of study? (among data science, law, finance)"), "");
+  assert.match(guidanceHint("Which of these is easiest? (among data science, law, finance)"), /or says they are about equal/);
+});
+
 test("058: other comparisons about the list keep the 'about equal' option", () => {
   for (const q of ["Which of these is best for research?", "Which of these is better ranked?", "Which of these is not cheap?", "Which of these is the most expensive?"]) {
     assert.match(guidanceHint(q + LIST), /or says they are about equal/, q);

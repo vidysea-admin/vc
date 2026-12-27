@@ -89,6 +89,26 @@ test("request shape: POST {base}/api/chat, Bearer key, model, system+user messag
   ]);
 });
 
+// 27 Dec: DeepSeek spent the whole output limit on hidden thinking in 3 of 4 written replies and came back empty after about nine seconds.
+test("27 Dec: hidden thinking is switched off only when the caller asks and only for a model proven to take the switch", async () => {
+  const sent = async (model: string, extra: Record<string, unknown>) => {
+    const { fetchImpl, calls } = mockFetch(() => okChat({ answer: "hi" }));
+    await provider(fetchImpl, { model }).generate(req(extra));
+    return JSON.parse(String(calls[0]!.init.body)) as Record<string, unknown>;
+  };
+  for (const model of ["deepseek-v4.1-flash:1214", "deepseek-v4.1-flash:1017", "deepseek-v4.1-flash", "glm-5.3-flash"]) {
+    assert.equal((await sent(model, { thinking: "off" })).think, false, model);
+    assert.equal("think" in (await sent(model, {})), false, `${model}: a step that did not ask keeps the model's own default`);
+  }
+  for (const model of ["deepseek-v4.1", "deepseek-v4.1-flash-lite:1", "glm-5.3", "glm-5.3-flashx", "gpt-oss:120b", "x-glm-5.3-flash"]) assert.equal("think" in (await sent(model, { thinking: "off" })), false, model);
+});
+test("27 Dec: the switch reaches the model through the failover chain", async () => {
+  const { fetchImpl, calls } = mockFetch((c) => (String(c.init.body).includes("glm-5.3-flash") ? okChat({ answer: "hi" }) : new Response("busy", { status: 503 })));
+  const chain = createProvider({ provider: "ollama", model: "deepseek-v4.1-flash:1214", apiKey: SECRET, chain: [{ model: "deepseek-v4.1-flash:1214", ...PRICE }, { model: "glm-5.3-flash", ...PRICE }] }, { fetchImpl });
+  assert.deepEqual(await chain.generate(req({ thinking: "off" })), { answer: "hi" });
+  assert.deepEqual(calls.map((c) => (JSON.parse(String(c.init.body)) as { think?: unknown }).think), [false, false]);
+});
+
 test("custom base URL is used and a trailing slash is tolerated", async () => {
   const { fetchImpl, calls } = mockFetch(() => okChat({ answer: "x" }));
   await provider(fetchImpl, { baseUrl: "https://proxy.example/" }).generate(req());

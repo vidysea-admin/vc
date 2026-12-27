@@ -327,9 +327,11 @@ export function publicSmallTalkReply(text: string): string | undefined {
   if (!t || t.length > MAX_GENERIC_LENGTH) return undefined;
   const exact = t.replace(/[!?.।]+$/u, "").trim();
   // F-HI5 / V29 (2 Dec retest): a Hindi greeting was answered in English. Hindi and Hinglish lines below are NOT human-vetted yet.
-  if (/^(?:नमस्ते|नमस्कार|हाय|हेलो)$/u.test(exact)) return SMALL_TALK_HI.hello;
-  if (/^(?:namaste|namaskar)$/.test(exact)) return "Namaste! Main careers, courses aur padhai ke options samajhne mein aapki madad ke liye yahan hoon. Aap kya jaanna chahenge?";
-  if (/^(?:hi|hi there|hello|hello there|hey|good morning|good afternoon|good evening)$/.test(exact)) {
+  // 27 Dec (T-05): "नमस्ते, क्या आप मदद कर सकते हैं?" waited 6.5 s for a model line that also named the speaker's gender. Only behind a greeting: a bare
+  // "can you help me?" in Hindi can follow something hard the student said, so it still goes the long way.
+  if (/^(?:नमस्ते|नमस्कार|हाय|हेलो)(?:[\s,!।]+(?:क्या\s+)?(?:आप|तुम)\s+(?:मेरी\s+)?(?:मदद|सहायता|हेल्प)\s+कर\s+सकत[ेी]\s+(?:हैं|हो))?$/u.test(exact)) return SMALL_TALK_HI.hello;
+  if (/^(?:namaste|namaskar)$|^(?:namaste|namaskar|hi|hello|hey)[\s,!]+(?:kya\s+)?(?:aap|tum)\s+(?:meri\s+)?(?:madad|help)\s+kar\s+sakt[ei]\s+(?:hain|hai|ho|h)$/.test(exact)) return "Namaste! Main careers, courses aur padhai ke options samajhne mein aapki madad ke liye yahan hoon. Aap kya jaanna chahenge?";
+  if (/^(?:hi|hi there|hello|hello there|hey|good morning|good afternoon|good evening)(?:(?<=hi|hello|hey|there)[\s,!]+can you (?:please )?help(?: me)?)?$/.test(exact)) {
     return "Hello! I can help you explore careers, courses and study options. What would you like to explore?";
   }
   if (/^(?:धन्यवाद|शुक्रिया)$/u.test(exact)) return SMALL_TALK_HI.thanks;
@@ -1864,6 +1866,10 @@ const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherl
   "पढ़ाई फीस खर्च खर्चा कोर्स डिग्री नौकरी करियर परीक्षा " +
   // 27 Dec (T-23): "यूके या कनाडा, मास्टर्स के लिए" hid the level of study as a name, so the comparison lost its subject and its figures.
   "मास्टर्स बैचलर्स बैचलर ग्रेजुएशन स्नातक परास्नातक स्नातकोत्तर " +
+  // 27 Dec (live): "वहाँ के लिए कौन सा एग्जाम?" hid "there" as a name, so a comparison of two countries lost both. A place, a pair, a time and plain study
+  // things name no one. "अभी" (Abhi), "भाषा" (Bhasha) and "जॉब" (Job) are also given names and stay masked; "देश" (Desh) is read in gmKeptInPlace.
+  "वहाँ वहां यहाँ यहां दोनों तीनों सभी किस साल महीने महीनों देशों विदेश शहर शहरों बैंक पेपर टेस्ट एग्ज़ाम यूनिवर्सिटी विश्वविद्यालय कॉलेज स्कूल काम परमिट " +
+  "दस्तावेज़ दस्तावेज अंग्रेज़ी अंग्रेजी " +
   // Group 2 (10 Dec, VY-G-125): "वहाँ रहने का खर्च" hid "living" as a name. Verbal nouns of living, eating, studying and travel name no one.
   // Review (10 Dec): only the inflected "-ने" forms; "रहन", "रहना", "खाना" can be names (Rehan, Khanna) and stay masked.
   "रहने खाने पीने पढ़ने सीखने जाने आने कमाने घूमने करने " +
@@ -1954,9 +1960,20 @@ function gmAmountUnit(text: string, word: string): boolean {
 const GM_SLOT_COLLECTIVE_LOWER = new Set(("save saved shortlist logon logo dusron doosron bachon bachchon bacchon janwaron mareezon marizon garibon gareebon " +
   "samaj parivar doston chhatron buzurgon people others " +
   // Group 2 (10 Dec, VY-G-125): Hinglish verbal nouns ("wahan rehne ka kharch"), lower case only like the rest of this list.
-  "jaane aane karne sehne sehna tak").split(" "));
+  "jaane aane karne sehne sehna tak " +
+  // 27 Dec: "bank ke documents", "sabhi ke liye": plain words, lower case only ("Sabhi" can be a name).
+  "sabhi saal mahine deshon videsh shehar bank paper test kaam documents").split(" "));
 /** Follow-up row (10 Dec): "wahan ka kharch kitna hai?" hid "there" as a name, so the earlier place was lost. Place adverbs name no one, any case. */
 const GM_PLACE_ADVERB = new Set("wahan wahaan vahan vahaan waha yahan yahaan yaha".split(" "));
+/** 27 Dec: "kis desh ka kharcha", "Dono ke liye kaunsa exam?". Words that can also be a name are kept only where the word beside them settles it, at every use. */
+function gmKeptInPlace(text: string, word: string): boolean {
+  const country = /^(?:desh|देश)$/iu.test(word);
+  if (!country && !/^(?:donon?|teenon?)$/iu.test(word)) return false;
+  const all = [...text.matchAll(new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])${word}(?![\p{L}\p{M}\p{N}])`, "giu"))];
+  return all.length > 0 && all.every((m) => country
+    ? m[0] === m[0].toLowerCase() && /(?<![\p{L}\p{M}])(?:kis|kisi|kaunse|us|usi|is|isi|har|dusre|doosre|किस|किसी|कौनसे|उस|उसी|इस|इसी|हर|दूसरे)\s+$/iu.test(text.slice(0, m.index))
+    : /^\s+(?:ke|ka|ki|ko|me|mein|mei|main|se)(?![\p{L}\p{M}])/iu.test(text.slice(m.index + m[0].length)));
+}
 function gmLowerCollective(text: string, word: string): boolean {
   if (!GM_SLOT_COLLECTIVE_LOWER.has(word.toLowerCase())) return false;
   // Every use of the word in the text is lower case.
@@ -2042,7 +2059,7 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
   for (const word of new Set([...pathlynksSubjectSlotViolations(t), ...possessors])) {
     // Only a complete tool question names this course noun unambiguously.
     if (word === HINDI_COURSE_COMPARE_LOCATION.exec(text)?.[1]) continue;
-    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word.normalize("NFC")) || gmLowerCollective(t, word) || GM_SLOT_COST_WORD.has(word.toLowerCase()) || GM_PLACE_ADVERB.has(word.toLowerCase()) || gmAmountUnit(t, word) || gmKeptPair(word) || gmBarePronoun(t, word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
+    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word.normalize("NFC")) || gmLowerCollective(t, word) || GM_SLOT_COST_WORD.has(word.toLowerCase()) || GM_PLACE_ADVERB.has(word.toLowerCase()) || gmKeptInPlace(t, word) || gmAmountUnit(t, word) || gmKeptPair(word) || gmBarePronoun(t, word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
     // Review E: a base verb ("study", "love") is a name only when capitalised, and then only that exact form is masked ("I love biology" stays).
     const base = GM_VERB_AFTER_NAME.has(word.toLowerCase()); // review G: inflected verbs too ("Can Said become")
     // The slot list may come back lower-cased; look for the capitalised form in the text, not at a sentence start.

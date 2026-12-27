@@ -5308,6 +5308,19 @@ test("23 Dec (T-24): a preference for English while two countries are weighed op
   assert.match(shown.response.message ?? "", /^Opening the university search/);
 });
 
+test("27 Dec (live): a budget told while two countries are weighed goes on with the comparison; with one country, or once colleges were asked for, it searches", async () => {
+  const move = decision({ move: "open_page", intent: "search_kb", searchText: "masters data science budget 25 lakh" });
+  const say = async (q: string, a: string, text: string) => (await sideWorld({ move }).guest(text, { context: [{ q, a }] })).response;
+  for (const [q, text] of [["Canada or Ireland for a masters in data science?", "my budget is 25 lakh"], ["Canada ya Ireland, masters ke liye kaunsa better hai?", "mera budget 25 lakh hai"], ["मास्टर्स के लिए कनाडा या आयरलैंड, कौन सा बेहतर है?", "मेरा बजट 25 लाख है"]] as const) {
+    const out = await say(q, "What matters most to you?", text);
+    assert.equal(out.hostAction, undefined, text); assert.doesNotMatch(out.message ?? "", /^Opening/, text);
+  }
+  for (const [q, a, text] of [["Tell me about a masters in Canada", "Canada has many options.", "my budget is 25 lakh"], ["Show me universities in Canada or Ireland for a masters", "What is your budget?", "my budget is 25 lakh"],
+    ["Which colleges in Canada or Ireland are good for data science?", "What is your budget?", "my budget is 25 lakh"], ["Canada or Ireland for a masters in data science?", "What matters most?", "show me universities, my budget is 25 lakh"],
+    ["Canada or Ireland for a masters in data science?", "What matters most?", "25 lakh me kaunse courses hain?"], ["Canada or Ireland for a masters in data science?", "What matters most?", "my budget is 25 lakh, suggest some courses"]] as const)
+    assert.notEqual((await say(q, a, text)).hostAction, undefined, `${q} / ${text}`);
+});
+
 test("24 Dec (S-27): asked about the other site's chat, this chat's last question is not passed off as that one", async () => {
   const move = { ...decision({ move: "answer", intent: "profile_view" }), about: "recall" as const, details: ["last_question"] };
   const ask = async (typed: string) => (await sideWorld({ move }).signed(typed, talk([ASKED, OPENING]))).response.message ?? "";

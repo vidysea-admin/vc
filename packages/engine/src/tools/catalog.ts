@@ -6,7 +6,7 @@
 import { A2UI_VC_CATALOG_V1, A2UI_VERSION, UiComponentSchema, UiSurfaceSchema, type Source, type UiAction, type UiComponent, type UiSurface } from "@vc/schemas";
 import { crisisGuard } from "../guards/crisis.js";
 import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, recipeLink, type SiteSearch } from "./navigate.js";
-import { countriesInLocalized } from "../student/lang.js";
+import { countriesInLocalized, type ReplyLang } from "../student/lang.js";
 
 export const CATALOG_INTENTS = ["find", "compare", "apply", "fund", "test-prep", "visa", "career", "stream"] as const;
 export type CatalogIntent = (typeof CATALOG_INTENTS)[number];
@@ -1855,22 +1855,78 @@ const budgetSentences = (text: string): string[] => text.replace(/:[ \t]*\n/gu, 
 /** Does one sentence of the text give an amount for tuition or fees? Living costs alone do not answer what a degree costs. */
 export const namesTuition = (text: string): boolean => budgetSentences(text).some((s) => /tuition|\bfees?\b|ट्यूशन|फ़ीस|फ़ीस|फीस/iu.test(s) && hasMoneyAmount(s));
 /** 27 Dec (T-01, both graders): what a year costs is tuition and living. For a master's in Ireland a web answer stands only when it gives an amount for both; for the Netherlands the tuition is enough. */
-export const namesBudget = (text: string, place: keyof typeof STUDY_BUDGETS): boolean => namesTuition(text) &&
-  (place !== "ie-masters" || budgetSentences(text).some((s) => /\b(?:living|rent|accommodation|housing)\b/iu.test(s) && hasMoneyAmount(s)));
+export const namesBudget = (text: string, place: StudyBudget): boolean => namesTuition(text) &&
+  (place !== "ie-masters" || budgetSentences(text).some((s) => /\b(?:living|rent|accommodation|housing|re?hn[ae]|kiray[ae])\b|रहन[ेा]|किराय[ाे]|किराए/iu.test(s) && hasMoneyAmount(s)));
+export type StudyBudget = "ie-masters" | "nl";
+const wordSet = (words: string): ReadonlySet<string> => new Set(words.normalize("NFC").split(" "));
+const BUDGET_PLACE: ReadonlyMap<string, StudyBudget> = new Map([..."netherlands holland नीदरलैंड नीदरलैंड्स नीदरलैण्ड नीदरलैण्ड्स हॉलैंड".normalize("NFC").split(" ").map((w) => [w, "nl"] as const),
+  ..."ireland आयरलैंड आयरलैण्ड".normalize("NFC").split(" ").map((w) => [w, "ie-masters"] as const)]);
+const BUDGET_COST = wordSet("cost costs kharch kharcha kharche खर्च खर्चा खर्चे ख़र्च ख़र्चा लागत");
+const BUDGET_MASTERS = wordSet("masters master's master ms msc मास्टर्स मास्टर एमएस एमएससी");
+const BUDGET_BACHELORS = wordSet("bachelors bachelor's bachelor बैचलर्स बैचलर");
+const BUDGET_STUDY = wordSet("padhai padhaai padhne padhna study studies पढ़ाई पढाई पढ़ने पढने पढ़ना");
+const BUDGET_THERE = wordSet("wahan wahaan vahan waha there वहाँ वहां");
+/** Words that leave "what does it cost to study there?" the same question. A visa, a fee, living, a college or a second place is not here. */
+const BUDGET_FILLER = wordSet("me mein mei main mai ka ki ke ko kya kitna kitni kitne h hai hain ho hoga hogi hota hoti aata aayega ayega aaega lagega lagta padega padta total kul poora pura karne karna kar liye ek saal per year " +
+  "indian students student bata batao bataiye lagbhag approx please mujhe chahta chahti hoon hun degree course " +
+  "में का की के को क्या कितना कितनी कितने है हैं हो होगा होगी होता होती आता आएगा आयेगा लगेगा लगता पड़ेगा पड़ता कुल पूरा करने करना कर लिए एक साल सालाना भारतीय छात्रों छात्र स्टूडेंट्स स्टूडेंट बता बताओ बताइए बताएँ लगभग कृपया मुझे चाहता चाहती हूँ हूं डिग्री कोर्स");
+const BUDGET_ABOUT = wordSet("tell about studying in the a baare bare jaankari jankari options chahiye बारे जानकारी विकल्प चाहिए");
+/** "do" is "two" except in "bata do" (tell me): the estimate is for one year, never for "do saal". */
+const budgetWords = (text: string): string[] => text.normalize("NFC").toLowerCase().replace(/’/gu, "'").replace(/(bata|बता)\s+(?:do|दो)(?![\p{L}\p{M}])/gu, "$1").replace(/[?!.,;:।()"]/gu, " ").split(/\s+/u).filter((w) => w !== "");
+/** "How much will it cost?", "kitna kharcha hoga?", "कुल खर्च कितना होगा?": a cost question that names nothing of its own. */
+export const bareCostAsk = (text: string): boolean => {
+  if (/^(?:how much (?:does|will|would) (?:it|that) cost|what (?:is|are) the costs?|what about (?:the )?costs?)$/.test(text.trim().toLowerCase().replace(/[?.!]$/, "").trim())) return true;
+  const words = budgetWords(text);
+  return words.some((w) => BUDGET_COST.has(w)) && words.every((w) => BUDGET_COST.has(w) || BUDGET_FILLER.has(w) || BUDGET_STUDY.has(w) || BUDGET_THERE.has(w));
+};
+/**
+ * Which general estimate below answers this question: never a named programme, a visa, a comparison or one student's fee. `carried` = the question before
+ * a bare cost question, which need not name a cost itself. Moved from graph.ts; 27 Dec: Hindi and Hinglish too, where every word must be a known one.
+ */
+export function studyBudgetOf(text: string, carried = false): StudyBudget | undefined {
+  const ask = text.trim().toLowerCase().replace(/[?.!]$/, "").trim(), direct = ask.replace(/ for (?:indian|international|non-eu) students$/, "");
+  const topic = carried ? ask.replace(/^(?:tell me about|i want to|i am interested in) /, "")
+    : /^(?:how much|what) (?:does|would|will) (.+) cost$/.exec(direct)?.[1]
+      ?? /^(?:how much|what) (?:does|would|will) it cost to (.+)$/.exec(direct)?.[1]
+      ?? /^(?:(?:what is|what's) the )?costs? of (.+)$/.exec(direct)?.[1]
+      ?? /^(.+) costs?$/.exec(direct)?.[1] ?? "";
+  if (/^(?:(?:doing |do )?(?:a )?(?:master['’]?s|ms|msc)(?: degree)? in ireland|ireland (?:master['’]?s|ms|msc))$/.test(topic)) return "ie-masters";
+  if (/^(?:(?:study|studying|higher education|(?:a )?(?:bachelor['’]?s|master['’]?s)(?: degree)?) in (?:the )?netherlands|netherlands study)$/.test(topic)) return "nl";
+  const words = budgetWords(text), has = (set: ReadonlySet<string>) => words.some((w) => set.has(w));
+  const places = new Set(words.flatMap((w) => BUDGET_PLACE.get(w) ?? []));
+  if (places.size !== 1 || !(carried || has(BUDGET_COST)) || !words.every((w) => BUDGET_PLACE.has(w) || (carried && BUDGET_ABOUT.has(w)) ||
+    [BUDGET_COST, BUDGET_FILLER, BUDGET_STUDY, BUDGET_MASTERS, BUDGET_BACHELORS].some((set) => set.has(w)))) return undefined;
+  if (places.has("nl")) return has(BUDGET_MASTERS) || has(BUDGET_BACHELORS) || has(BUDGET_STUDY) ? "nl" : undefined;
+  return has(BUDGET_MASTERS) && !has(BUDGET_BACHELORS) ? "ie-masters" : undefined;
+}
 /** The official estimates for a general "what does it cost to study there?", read on the pages below on 17 Dec 2026. Moved from graph.ts. */
-export const STUDY_BUDGETS: Readonly<Record<"ie-masters" | "nl", { readonly message: string; readonly sources: readonly Source[] }>> = Object.freeze({
+export const STUDY_BUDGETS: Readonly<Record<StudyBudget, { readonly message: Readonly<Record<ReplyLang, string>>; readonly sources: readonly Source[] }>> = Object.freeze({
   // The total is the lowest and the highest tuition below plus the living costs below, rounded; rupees at RUPEES.EUR.
-  "ie-masters": { message: "For a master’s in Ireland, plan for roughly €35,000–€67,000 for one year in Dublin, tuition and living together (about ₹34.7–66.3 lakh).\n\n" +
+  "ie-masters": { message: { en: "For a master’s in Ireland, plan for roughly €35,000–€67,000 for one year in Dublin, tuition and living together (about ₹34.7–66.3 lakh).\n\n" +
       "Tuition: Education in Ireland’s 2025/26 non-EU examples were €14,000–€40,000 for business and €15,000–€30,000 for engineering. Check your course page for your intake.\n" +
       "Living: In Dublin, Trinity estimates €21,050–€27,050 per year for postgraduates, including accommodation but excluding tuition (checked 17 Dec 2026).\n" +
       "(Rupee amounts are rounded, at 22 Dec 2026 rates.)\n\nWhich subject and city are you considering?",
+      "hi-Latn": "Ireland me master’s ke liye Dublin me ek saal ka kul kharcha, padhai aur rehna milakar, lagbhag €35,000–€67,000 maan kar chalein (lagbhag ₹34.7–66.3 lakh).\n\n" +
+        "Tuition: Education in Ireland ke 2025/26 ke non-EU examples business ke liye €14,000–€40,000 aur engineering ke liye €15,000–€30,000 the. Apne intake ke liye course ka page zaroor dekhein.\n" +
+        "Rehne ka kharcha: Dublin me Trinity ka anumaan postgraduate students ke liye €21,050–€27,050 saalana hai. Isme rehne ki jagah shamil hai, tuition nahi (17 Dec 2026 ko dekha gaya).\n" +
+        "(Rupaye ki rakam round ki hui hai, 22 Dec 2026 ke rate par.)\n\nKaunsa subject aur kaunsa sheher aapke mann me hai?",
+      hi: "आयरलैंड में मास्टर्स के लिए डबलिन में एक साल का कुल खर्च, पढ़ाई और रहना मिलाकर, लगभग €35,000–€67,000 मानकर चलें (लगभग ₹34.7–66.3 लाख)।\n\n" +
+        "ट्यूशन फीस: Education in Ireland के 2025/26 के गैर-EU उदाहरण बिज़नेस के लिए €14,000–€40,000 और इंजीनियरिंग के लिए €15,000–€30,000 थे। अपने इनटेक के लिए कोर्स का पेज ज़रूर देखें।\n" +
+        "रहने का खर्च: डबलिन में Trinity का अनुमान पोस्टग्रेजुएट छात्रों के लिए €21,050–€27,050 सालाना है। इसमें रहने की जगह शामिल है, ट्यूशन नहीं (17 दिसंबर 2026 को देखा गया)।\n" +
+        "(रुपये की रकम राउंड की हुई है, 22 दिसंबर 2026 की दरों पर।)\n\nकौन सा विषय और कौन सा शहर आपके मन में है?" },
     sources: [
       { id: "ie-postgraduate-tuition", kind: "web", title: "Education in Ireland · Postgraduate tuition 2025/26", url: "https://www.educationinireland.com/en/plan-your-study-abroad/postgraduate-tuition-fees" },
       { id: "ie-dublin-living", kind: "web", title: "Trinity College Dublin · Annual living costs", url: "https://www.tcd.ie/study/international/welcome/cost-of-living/" },
     ] },
-  nl: { message: "For the Netherlands, plan for roughly €24,000–€48,000 a year for a master’s (about ₹23.7–47.5 lakh) or €21,000–€38,000 for a bachelor’s (about ₹20.8–37.6 lakh), tuition and living together.\n\n" +
+  nl: { message: { en: "For the Netherlands, plan for roughly €24,000–€48,000 a year for a master’s (about ₹23.7–47.5 lakh) or €21,000–€38,000 for a bachelor’s (about ₹20.8–37.6 lakh), tuition and living together.\n\n" +
       "These add up Study in NL’s own estimates (checked 17 Dec 2026). Tuition for students outside the European Union and European Economic Area averages €9,000–€20,000 for a bachelor’s and €12,000–€30,000 for a master’s. Check your programme’s fee for your intake and fee category.\n\n" +
       "Living costs average €1,000–€1,500 per month, separate from tuition.\n(Rupee amounts are rounded, at 22 Dec 2026 rates.)\n\nWhich degree and city are you considering?",
+      "hi-Latn": "Netherlands me ek saal ka kul kharcha, padhai aur rehna milakar, master’s ke liye lagbhag €24,000–€48,000 (lagbhag ₹23.7–47.5 lakh) aur bachelor’s ke liye €21,000–€38,000 (lagbhag ₹20.8–37.6 lakh) maan kar chalein.\n\n" +
+        "Ye Study in NL ke apne anumaanon ka jod hai (17 Dec 2026 ko dekhe gaye). EU aur EEA ke bahar ke students ki tuition ausatan bachelor’s ke liye €9,000–€20,000 aur master’s ke liye €12,000–€30,000 hai. Apne intake aur fee category ke liye programme ki fees zaroor dekhein.\n\n" +
+        "Rehne ka kharcha ausatan €1,000–€1,500 har mahine hai, tuition se alag.\n(Rupaye ki rakam round ki hui hai, 22 Dec 2026 ke rate par.)\n\nKaunsi degree aur kaunsa sheher aapke mann me hai?",
+      hi: "नीदरलैंड में एक साल का कुल खर्च, पढ़ाई और रहना मिलाकर, मास्टर्स के लिए लगभग €24,000–€48,000 (लगभग ₹23.7–47.5 लाख) और बैचलर्स के लिए €21,000–€38,000 (लगभग ₹20.8–37.6 लाख) मानकर चलें।\n\n" +
+        "यह Study in NL के अपने अनुमानों का जोड़ है (17 दिसंबर 2026 को देखे गए)। EU और EEA के बाहर के छात्रों की ट्यूशन फीस औसतन बैचलर्स के लिए €9,000–€20,000 और मास्टर्स के लिए €12,000–€30,000 है। अपने इनटेक और फीस की श्रेणी के लिए प्रोग्राम की फीस ज़रूर देखें।\n\n" +
+        "रहने का खर्च औसतन €1,000–€1,500 हर महीने है, ट्यूशन से अलग।\n(रुपये की रकम राउंड की हुई है, 22 दिसंबर 2026 की दरों पर।)\n\nकौन सी डिग्री और कौन सा शहर आपके मन में है?" },
     sources: [
       { id: "nl-tuition", kind: "web", title: "Study in NL · Tuition by fee category", url: "https://www.studyinnl.org/finances/tuition-fees" },
       { id: "nl-living", kind: "web", title: "Study in NL · Monthly living costs", url: "https://www.studyinnl.org/finances/daily-student-expenses-and-cost-of-living-in-the-netherlands" },

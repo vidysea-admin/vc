@@ -70,6 +70,11 @@ export interface GenerateRequest<T> {
   signal?: AbortSignal;
   /** Private per-disclosure authorization, bounded by this attempt's existing cancellation. */
   preflight?: () => Promise<void>;
+  /**
+   * 27 Dec: "off" asks a model that reasons out of sight to write at once. For short written replies only: on the 285 test turns the steps that
+   * must understand an ask chose the right tool less often without it (87% against 92%). A provider with no such switch ignores it.
+   */
+  thinking?: "off";
 }
 
 export class ProviderAuthorizationRefusedError extends Error {
@@ -2146,6 +2151,9 @@ export interface OllamaProviderOptions {
   fetchImpl?: typeof fetch;
 }
 
+/** Models proven live (27 Dec) to take `think: false`; any other model is left on its own default. */
+const OLLAMA_THINK_SWITCH = /^(?:deepseek-v4\.1-flash|glm-5\.3-flash)(?::[\w.-]+)?$/;
+
 export class OllamaProvider implements LlmProvider {
   readonly kind = "ollama" as const;
   readonly model: string;
@@ -2220,6 +2228,7 @@ export class OllamaProvider implements LlmProvider {
           model: this.model,
           stream: false,
           format: "json",
+          ...(request.thinking === "off" && OLLAMA_THINK_SWITCH.test(this.model) ? { think: false } : {}),
           options: { num_predict: this.maxOutputTokens },
           messages: [
             { role: "system", content: request.skillPrompt },

@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, confirmedValue, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, feesShownBelow, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, STUDY_BUDGETS, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, feesShownBelow, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, STUDY_BUDGETS, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -3255,7 +3255,7 @@ const HI_COST = new Set(["खर्चा", "खर्च", "ख़र्चा"
 const HI_COST_FILLER = new Set(["आएगा", "आएगी", "आयेगा", "लगेगा", "लगेगी", "लगेंगे", "होगा", "होगी", "होंगे", "है", "हैं", "मिलेगा", "मिलेगी",
   "मिलती", "मिलता", "लगता", "लगती", "इसमें", "इसका", "इसकी", "इसके", "उसमें", "उसका", "उसकी", "उसके", "इसमे", "उसमे", "और", "तो", "का", "की", "के", "में", "मे",
   // Fix item 2 (8 Dec, VY-G-125): "वहाँ रहने का खर्च कितना है?" points at the earlier place.
-  "वहाँ", "वहां", "वहा", "यहाँ", "यहां", "रहने", "पढ़ाई", "पढ़ने"].map(hiWord));
+  "वहाँ", "वहां", "वहा", "यहाँ", "यहां", "रहने", "पढ़ाई", "पढ़ने", "कुल", "टोटल"].map(hiWord));
 function hindiCostFollowUp(text: string): boolean {
   const words = text.replace(/[?？।!.,]/gu, " ").trim().split(/\s+/u).filter(Boolean).map(hiWord);
   if (words.length === 0 || words.length > 6) return false;
@@ -3647,6 +3647,7 @@ function placeHint(question: string): string {
     if (CHEAPEST_ASK.test(question.slice(0, names.index))) {
       return " Compare only the options in the brackets, by name; start with one sentence that names which one is usually the cheapest for an international student, then explain briefly why (tuition and living costs) and say that the exact fees vary by course and year. Do not answer that they are about equal.";
     }
+    if (fieldRule(question)) return "";
     return " Compare only the options in the brackets, by name; start with one sentence that names which one it is, or says they are about equal, then explain briefly.";
   }
   // VC-81 (2 Dec retest): "What IELTS band do I need for Australia?" came back as "most study destinations", and a UK visa answer named the
@@ -6615,6 +6616,8 @@ const WORD_ENDS = String.raw`(?![\p{L}\p{M}])`, WORD_STARTS = String.raw`(?<![\p
 const THING_OF_FACT_RE = new RegExp(String.raw`${WORD_STARTS}(?:${SEARCH_THING}|${SEARCH_LEVEL})(?:\s+(?:in|of|mein|me|में)(?:\s+(?!${SEARCH_WISH}${WORD_ENDS})\S+){1,2})?\s+(?:(?:ki|ka|ke|की|का|के)\s+)?(?:(?:liye|लिए|total|kul|average|entrance|admission|कुल)\s+){0,2}(?=${STUDY_FACT_RE.source})`, "giu");
 const FACT_OF_THING_RE = new RegExp(String.raw`(${STUDY_FACT_RE.source})\s+(?:of|for|in|at|to|ke\s+liye|के\s+लिए)\s+(?:(?:the|a|an|any|my|doing|studying|admission|get|into|in|to)\s+){0,2}(?:${SEARCH_THING}|${SEARCH_LEVEL})${WORD_ENDS}`, "giu");
 const SHOW_WORD_RE = /(?<![\p{L}\p{M}])(?:show|find|search|list|open|dikh\w*|khol\w*|dhoondh?\w*|dhundh?\w*|दिखा[\p{L}\p{M}]*|खोल[\p{L}\p{M}]*|ढूँ?ं?ढ[\p{L}\p{M}]*|सर्च)(?![\p{L}\p{M}])/iu;
+/** The student asked for colleges themselves, not for which country. */
+const ASKS_TO_SEE_RE = new RegExp(`${SHOW_WORD_RE.source}|\\b(?:universit|colleges?\\b|unis?\\b)|यूनिवर्सिटी|विश्वविद्यालय|कॉलेज`, "iu");
 const LIST_ASK_RE = new RegExp(String.raw`${WORD_STARTS}(?:which|any|some|suggest|recommend|give\s+me|best|top|good|cheap\w*|affordable|low[\s-](?:cost|fees?)|kaun\w*(?:\s+s[aei])?|koi|kuch|ach+h?[ie]|sast[ie]|कौन\s*स[ाेी]|कोई|कुछ|अच्छ[ेी]|सस्त[ेी])\s+(?:(?:good|top|best|cheap\w*|affordable|public|private|such|other|ach+h?[ie]|sast[ie]|अच्छ[ेी]|सस्त[ेी])\s+){0,2}${SEARCH_THING}${WORD_ENDS}`
   + String.raw`|${WORD_STARTS}${SEARCH_THING}\s+(?:bhi\s+|भी\s+)?(?:bata\w*|chahiye|chahie|चाहिए|बता[\p{L}\p{M}]*)${WORD_ENDS}`, "iu");
 const FACT_ASKED_RE = /(?<![\p{L}\p{M}])(?:how\s+(?:much|many|long|do|does|can|to|is|are)|what(?:['’]s)?|which|when|can\s+(?:i|we)|(?:do|does|will|should)\s+(?:i|we|they|the|it|univ\w*|col+eges?|you)|is|are|tell\s+me|explain|kitn[aei]|kaun\w*|kya|kab|kaise|bata\w*|कितन[ाेी]|कौन[\p{L}\p{M}]*|क्या|कब|कैसे|बता[\p{L}\p{M}]*)(?![\p{L}\p{M}])/iu;
@@ -6899,7 +6902,7 @@ export const StudentTurnState = Annotation.Root({
   // 6 Dec (PL-57): intent tool ids picked while the earlier turns were still known (closed catalog ids only).
   guestCarryTools: last<readonly string[] | undefined>(),
   // A verified topic for an empty search. No previous message is stored here.
-  studyBudget: last<"ie-masters" | "nl" | undefined>(),
+  studyBudget: last<StudyBudget | undefined>(),
   /** Second owner decision, 30 Nov: the turn's input text is the judge's masked question; finish scrubs any placeholder from the reply. */
   guestMasked: last<boolean | undefined>(),
   standaloneGeneral: last<boolean | undefined>(),
@@ -7821,32 +7824,19 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             }
             // Recognise a general study budget, never a named programme, a visa,
             // a comparison or an individual student's fee. Keep retrieval first.
-            let studyBudget: "ie-masters" | "nl" | undefined;
+            let studyBudget: StudyBudget | undefined;
             if ((input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") &&
                 judgeOwnVerdict === "general" && judged.masked === input.text && ownMasked === input.text &&
-                !floor.spans.length && !distressAsk(input.text) && replyLangIs(langState.replyLang, "en")) {
-              const ask = input.text.trim().toLowerCase().replace(/[?.!]$/, "").trim();
+                !floor.spans.length && !distressAsk(input.text)) {
               const previous = cleared.at(-1);
-              const bareCost = /^(?:how much (?:does|will|would) (?:it|that) cost|what (?:is|are) the costs?|what about (?:the )?costs?)$/.test(ask);
-              let topic = "";
-              if (bareCost && previous?.adjacentGeneral && previous.q === input.context?.at(-1)?.q) {
+              if (bareCostAsk(input.text) && previous?.adjacentGeneral && previous.q === input.context?.at(-1)?.q) {
                 // resolveFixedFollowUp may carry only a destination. Require that
                 // exact suffix and a matching country in the verified last turn.
                 const destination = singleDestination(previous.q);
                 const prefix = input.text.trimEnd();
                 if (masked === prefix + ' (follow-up to: "' + previous.q + '")' ||
-                    (destination && masked === prefix + " (for studying in " + titleCase(destination) + ")")) {
-                  topic = previous.q.trim().toLowerCase().replace(/[?.!]$/, "").replace(/^(?:tell me about|i want to|i am interested in) /, "");
-                }
-              } else if (masked === input.text) {
-                const direct = ask.replace(/ for (?:indian|international|non-eu) students$/, "");
-                topic = /^(?:how much|what) (?:does|would|will) (.+) cost$/.exec(direct)?.[1]
-                  ?? /^(?:how much|what) (?:does|would|will) it cost to (.+)$/.exec(direct)?.[1]
-                  ?? /^(?:(?:what is|what's) the )?costs? of (.+)$/.exec(direct)?.[1]
-                  ?? /^(.+) costs?$/.exec(direct)?.[1] ?? "";
-              }
-              if (/^(?:(?:doing |do )?(?:a )?(?:master['’]?s|ms|msc)(?: degree)? in ireland|ireland (?:master['’]?s|ms|msc))$/.test(topic)) studyBudget = "ie-masters";
-              if (/^(?:(?:study|studying|higher education|(?:a )?(?:bachelor['’]?s|master['’]?s)(?: degree)?) in (?:the )?netherlands|netherlands study)$/.test(topic)) studyBudget = "nl";
+                    (destination && masked === prefix + " (for studying in " + titleCase(destination) + ")")) studyBudget = studyBudgetOf(previous.q, true);
+              } else if (masked === input.text) studyBudget = studyBudgetOf(input.text);
             }
             // vidysea-53 P2 (00042): "Which of these is the cheapest?" with nothing to point at asks what to compare (fixed text, no model call).
             // 00050a: an ordinal ("the second one", "doosra wala") that resolved nothing asks which one is meant, never the topic decline.
@@ -8269,7 +8259,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (useBudget) {
         const { message, sources } = STUDY_BUDGETS[s.studyBudget!];
         nextChips = undefined;
-        result = { ...result, response: { ...emptyResponse(s.input, "no_sourced_answer", message), sources: [...sources], answerBasis: "web" } };
+        result = { ...result, response: { ...emptyResponse(s.input, "no_sourced_answer", message[s.replyLang ?? "en"]), sources: [...sources], answerBasis: "web" } };
       }
       // Live 26c4bad6 (10 Dec, goal-66 bucket B): "IIT ki hostel fees kitni hai?" got a generic rupee range with no source, and with the guest
       // masker's [NAME] in place of "IIT" the route never saw the college. A fee ask about one named college whose reply still shows an amount
@@ -8709,12 +8699,19 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const message = toldCareersText(line, lang, own.message, own.next?.ask, input.memory?.messages);
       return message === undefined ? undefined : { response: emptyResponse(input, "ok", message), selectedTool: tool, claimSourceKinds: [], liveCareerRanking: false, nextChips: own.next?.chips ?? questionChips("career", lang) };
     };
+    // 27 Dec (S-25): the ideas did not arrive: what the student told is still shown, with a chip that tries again.
+    const toldKept = (lang: OwnLang): { have: string; ask?: string; chips: { label: string; ask: string }[] } => {
+      const w = TOLD_CAREERS[lang], have = toldLine(input.memory, lang, priorFlag || stressSignal(input.text) || crisisGuard(input.text).level !== "none" || sourceTurnUnsafe(input.text));
+      return have ? { have, ask: w.later, chips: [{ label: w.chip, ask: w.say }] } : { have, chips: questionChips("career", lang) };
+    };
     // With no assessment finished there are no matches to read: the reply says that and links the page where assessments are done.
     const noneFinished = async (): Promise<StudentTurnResult | undefined> => {
       const lang = ownLang(input.text), line = await noneFinishedLine(lang, studentId, input.memory, deps.pathlynks, deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS);
       const page = line && pageForDataTool("pathlynks_assessment", input.auth.tenantId), link = page && renderDataPageLink(page, lang);
       const told = line && await careersFromTold(line, lang);
-      return told || !line ? told || undefined : { response: { ...emptyResponse(input, "ok", line + (link ? "\n\n" + link.line : "")), sources: link ? link.sources : [] }, selectedTool: tool, claimSourceKinds: [], liveCareerRanking: true, nextChips: questionChips("career", lang) };
+      if (told || !line) return told || undefined;
+      const kept = toldKept(lang);
+      return { response: { ...emptyResponse(input, "ok", line + kept.have + (link ? "\n\n" + link.line : "") + (kept.ask ? "\n\n" + kept.ask : "")), sources: link ? link.sources : [] }, selectedTool: tool, claimSourceKinds: [], liveCareerRanking: true, nextChips: kept.chips };
     };
     const matchesHeld = async () => typeof deps.blockPortalMatches === "function" ? await deps.blockPortalMatches() : deps.blockPortalMatches;
     const matchesBlocked = (preprodFit || explain) && await matchesHeld();
@@ -8759,7 +8756,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         ? await whyMatchFits(input.text, explainRequest(input.auth.tenantId, input.text), studentId, input.memory, deps.pathlynks, timeoutMs, !matchesBlocked && !deps.blockPortalJourney)
         : await whatResultsMean(input.text, explain, studentId, input.memory, deps.pathlynks, timeoutMs, !matchesBlocked, priorFlag);
       const fromTold = told.none && await careersFromTold(told.message, ownLang(input.text));
-      return fromTold || sayTold(told);
+      if (fromTold || !told.none) return fromTold || sayTold(told);
+      const { have, ...again } = toldKept(ownLang(input.text));
+      return sayTold({ ...told, message: told.message + have, ...again });
     }
     if (preprodFit && (matchesBlocked || deps.blockPortalJourney)) return {...done(PATHLYNKS_UNAVAILABLE_TEXT),...publicFit};
     // Asked for advice and not for the matches, the remembered facts answer below.
@@ -9850,6 +9849,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if ((d.refersTo !== "none" && d.searchText === null) || asksSchoolChoice(input.text) || asksToExplain(input.text)) return undefined; // it points back, and nothing says at what; or it is about school
     // 23 Dec (T-24): "I prefer English-speaking countries" while two countries are weighed says which one fits. It is no search.
     if (ENGLISH_TAUGHT_RE.test(input.text) && !SHOW_WORD_RE.test(input.text) && !UNI_WORD_RE.test(input.text) && countriesInLocalized(withoutEnglish(input.text)).length === 0 && talkWaits(t.seen)) return undefined;
+    // 27 Dec (live): "mera budget 25 lakh hai" while two countries are weighed goes on with the comparison, unless colleges were asked for before.
+    if (talkBudget(input.text) !== undefined && !ASKS_TO_SEE_RE.test(input.text) && !LIST_ASK_RE.test(input.text) && !t.seen.some((x) => ASKS_TO_SEE_RE.test(x.q)) && countriesInLocalized(input.text).length === 0 && studyTalk(t.seen)?.countries.length === 2 && talkWaits(t.seen)) return undefined;
     // 23 Dec (carry): answered, not searched. The search words are read only when neither they nor the student name a level or a field and nothing was asked to be shown.
     if (asksAFact(input.text, /\?/u.test(t.seen.at(-1)?.a ?? "")) || (d.searchText !== null && !SHOW_WORD_RE.test(input.text) && !saysStudy(`${input.text} ${d.searchText}`) && asksAFact(d.searchText))) return undefined;
     const words = searchWordsOf(d, t);

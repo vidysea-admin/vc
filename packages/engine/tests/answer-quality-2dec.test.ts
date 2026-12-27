@@ -41,6 +41,15 @@ test("F-HI5 / V29: a Hindi greeting gets a Hindi reply, a Roman namaste a Hingli
   assert.match(publicSmallTalkReply("hello") ?? "", /^Hello!/u);
 });
 
+test("27 Dec (T-05): a greeting with \"can you help me?\" is answered at once, in its language, without a gendered verb", () => {
+  for (const q of ["नमस्ते, क्या आप मदद कर सकते हैं?", "नमस्ते! क्या आप मेरी मदद कर सकते हैं?", "हेलो क्या तुम मेरी हेल्प कर सकते हो?"]) assert.equal(publicSmallTalkReply(q), publicSmallTalkReply("नमस्ते"), q);
+  for (const q of ["namaste, kya aap meri madad kar sakte hain?", "Hi, kya aap help kar sakte ho?"]) assert.equal(publicSmallTalkReply(q), publicSmallTalkReply("namaste"), q);
+  for (const q of ["Hi, can you help me?", "hello can you please help"]) assert.equal(publicSmallTalkReply(q), publicSmallTalkReply("hello"), q);
+  assert.doesNotMatch(publicSmallTalkReply("नमस्ते") ?? "", /सकता|सकती|रहा हूँ|रही हूँ/u);
+  // A bare ask can follow something hard the student said, and a named subject is a question of its own.
+  for (const q of ["क्या आप मेरी मदद कर सकते हैं?", "kya aap meri madad kar sakte hain?", "नमस्ते, क्या आप वीज़ा में मदद कर सकते हैं?", "Hi, can you help me with my visa?", "hi, kya aap MBA me help kar sakte ho?"]) assert.equal(publicSmallTalkReply(q), undefined, q);
+});
+
 test("F-HI4: a Hindi ask for saved universities or the shortlist is a saved-data ask", () => {
   for (const q of ["मेरी सेव की हुई यूनिवर्सिटी कहाँ दिखेंगी?", "मेरी शॉर्टलिस्ट कहाँ है?", "मेरे सेव्ड कॉलेज दिखाओ"]) assert.equal(isSavedDataAsk(q), true, q);
   for (const q of ["यूनिवर्सिटी शॉर्टलिस्ट कैसे करें?", "मुझे कनाडा की यूनिवर्सिटी बताओ"]) assert.equal(isSavedDataAsk(q), false, q);

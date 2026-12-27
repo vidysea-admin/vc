@@ -49,6 +49,20 @@ test("a level of study is not a person's name", () => {
   for (const [q, name] of [["मास्टर्स के लिए रोहित की फीस कितनी होगी?", "रोहित"], ["प्रिया के लिए मास्टर्स", "प्रिया"]] as const) assert.ok(!maskGuestIdentifiers(q).masked.includes(name), maskGuestIdentifiers(q).masked);
 });
 
+// 27 Dec (live): "वहाँ के लिए कौन सा एग्जाम देना होगा?" went out as "[NAME] के लिए ...", so a comparison of two countries lost both of them.
+test("words for a place, a pair, a time or a study thing are not a person's name", () => {
+  for (const w of "वहाँ वहां यहाँ यहां दोनों तीनों सभी किस साल महीने विदेश शहर बैंक पेपर टेस्ट एग्ज़ाम यूनिवर्सिटी विश्वविद्यालय कॉलेज स्कूल काम परमिट दस्तावेज़ अंग्रेज़ी".split(" "))
+    for (const q of [`${w} के लिए कौन सा फॉर्म चाहिए?`, `${w} का खर्च कितना है?`]) assert.equal(maskGuestIdentifiers(q).masked, q, q);
+  for (const w of ["dono", "Dono", "donon", "teeno", "sabhi", "saal", "mahine", "videsh", "shehar", "bank", "test", "kaam", "documents"])
+    for (const q of [`${w} ke liye kya chahiye?`, `${w} ka kharcha kitna hai?`]) assert.equal(maskGuestIdentifiers(q).masked, q, q);
+  // "देश / desh" is a country only behind "which / that / every": Desh is a given name too.
+  for (const q of ["किस देश के लिए कौन सा एग्ज़ाम है?", "किसी देश का खर्च कितना है?", "kis desh ka kharcha kam hai?", "us desh ke liye kya chahiye?"]) assert.equal(maskGuestIdentifiers(q).masked, q, q);
+  // A name beside such a word, and a word that can be a name, still go.
+  for (const [q, name] of [["वहाँ रोहन के लिए क्या चाहिए?", "रोहन"], ["दोनों में प्रिया का खर्च कितना है?", "प्रिया"], ["रोहन के लिए वहाँ कौन सा टेस्ट है?", "रोहन"], ["dono me Rohan ka kharcha kitna hai?", "Rohan"], ["अभी के लिए क्या चाहिए?", "अभी"], ["Desh ka kharcha kitna hai?", "Desh"], ["मेरे भाई देश के लिए कॉलेज बताओ", "देश"], ["mere bhai desh ke liye college batao", "desh"],
+    ["kis desh ke liye Desh ka form hai?", "Desh"], ["जॉब की फीस कितनी है?", "जॉब"], ["Sabhi wants a job", "Sabhi"], ["Can Sabhi become a doctor?", "Sabhi"], ["Can Dono become a doctor?", "Dono"], ["Sabhi ke liye kya chahiye?", "Sabhi"]] as const)
+    assert.ok(!maskGuestIdentifiers(q).masked.includes(name), maskGuestIdentifiers(q).masked);
+});
+
 test("a person's name in the same slot is still masked", () => {
   for (const [q, name] of [["प्रिया की पढ़ाई के लिए क्या चाहिए?", "प्रिया"], ["राहुल का खर्च कितना है?", "राहुल"], ["नेहा की फीस", "नेहा"]] as const) {
     const m = maskGuestIdentifiers(q).masked;
