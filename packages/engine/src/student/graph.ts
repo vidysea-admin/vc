@@ -167,7 +167,7 @@ import {
 } from "./claims.js";
 
 // 23 Dec: the reply wording tables live in ./lang.ts too (this file is at the repository's 1 MB limit for one file).
-import { BIOLOGY_TRIALS, COACH_FALLBACK, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, analystPay, canadaScores, lastQuestionLine, payHint, workdayHint } from "./lang.js";
+import { BIOLOGY_TRIALS, COACH_FALLBACK, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, lastQuestionLine, payHint, workdayHint } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
 // ---------------------------------------------------------------------------
@@ -6906,7 +6906,7 @@ export const StudentTurnState = Annotation.Root({
   /** Second owner decision, 30 Nov: the turn's input text is the judge's masked question; finish scrubs any placeholder from the reply. */
   guestMasked: last<boolean | undefined>(),
   standaloneGeneral: last<boolean | undefined>(),
-  analystMarket: last<"Germany" | "India" | undefined>(),
+  analystMarket: last<AnalystAsk | undefined>(),
   /** PL-58 r28: the text as typed (after validation), read only by the stress lines in finish; never sent anywhere. */
   typedText: last<string | undefined>(),
   /** 22 Dec (side by side): the decide call gave a valid answer ("answer" included), so the word lists may not open or run a search of their own. */
@@ -7797,12 +7797,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const checked = rawStep === maskedStep ? [...await (pointsBack ? decideContext ?? checkedTurns : checkedTurns)].reverse() : [];
             const run = checked.filter((x, i) => x.back === i + 1).reverse().map((x) => ({ ...x, raw: x.q === "" ? "" : guestTurns.at(-x.back)?.q ?? x.q }));
             let masked = (carryStudyTalk(ownMasked, run, resolved, pointsBack, input.text) ?? resolved).slice(0, MAX_STUDENT_TEXT);
-            let analystMarket: "Germany" | "India" | undefined;
+            let analystMarket: AnalystAsk | undefined;
             if (general && (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") &&
                 replyLangIs(langState.replyLang, "en")) {
               const payQuestion = /^(?:(?:(?:what(?: is|['’]s) (?:the )?)?(?:average |typical )?(?:salary|pay)(?: range)? (?:of |for )?(?:a )?data analysts?)|(?:(?:average |typical )?data analyst (?:salary|salaries|pay)(?: range)?)|(?:how much (?:does a data analyst|do data analysts) (?:make|earn))) in (germany|india)[?.!]?$/i;
               const direct = masked === ownMasked ? payQuestion.exec(ownMasked.trim())?.[1] : undefined;
-              if (direct) analystMarket = direct.toLowerCase() === "india" ? "India" : "Germany";
+              if (direct) analystMarket = analystAsk(direct.toLowerCase() === "india" ? "India" : "Germany", latest?.a);
               if (nextMarket && latest?.a.trim() &&
                   (masked === ownMasked || masked.toLowerCase().endsWith(" for studying in " + nextMarket.toLowerCase() + ")"))) {
                 // Use the same question grammar for all levels. The optional
@@ -7816,7 +7816,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
                     ? recent : (await guestContext(input.context, input.text, true)).at(-1);
                   if (previous?.adjacentGeneral && previous.q === latest.q) {
                     const market = nextMarket.toLowerCase() === "india" ? "India" : "Germany";
-                    if (!level) analystMarket = market;
+                    if (!level) analystMarket = analystAsk(market, latest.a);
                     masked = "What is the salary of a " + (level?.[0].toLowerCase() ?? "") + "data analyst in " + market + "?";
                   }
                 }
@@ -9145,7 +9145,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * grounding links (if any) are `sources` entries of kind `web`. A failure, a timeout or an output the guards refuse is the fixed refusal text,
    * so the turn never errors.
    */
-  async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false, judged = false, early?: EarlyGuestWork, typed?: string, hasStudyBudget = false, standaloneGeneral = false, analystMarket?: "Germany" | "India"): Promise<StudentTurnResult> {
+  async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false, judged = false, early?: EarlyGuestWork, typed?: string, hasStudyBudget = false, standaloneGeneral = false, analystMarket?: AnalystAsk): Promise<StudentTurnResult> {
     const scoreTarget = input.mode === "anonymous" && !!input.publicPartner && BARE_SCORE_TARGET.test((typed ?? input.text).normalize("NFKC").trim().replace(/\s+/gu," "));
     // 2 Dec: the gap (or no_answer) is written here for every reply except a general guidance answer, whose write `finish` makes or skips.
     const settle = () => recordNoAnswer(input, searchFailed);
@@ -9186,9 +9186,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     }
     if (analystMarket && !searchFailed && !priorFlag && // T-17: checked figures need no model, whose decline hid them
         input.mode === "anonymous" && judged && replyLangIs(replyLang, "en")) {
-      const { message, source } = analystPay(analystMarket);
-      return { ...reply(message, [source]), guidanceAnswer: { searchFailed } };
+      const { message, sources } = analystPay(analystMarket);
+      return { ...reply(message, sources), guidanceAnswer: { searchFailed } };
     }
+    const exams = !searchFailed && !priorFlag && (judged || input.mode !== "anonymous") ? canadaExams(input.text, replyLang) : undefined; // T-15
+    if (exams) return { ...reply(exams.message, exams.sources), guidanceAnswer: { searchFailed } };
     const guidance = await expertGuidance(input, priorFlag, replyLang, judged, early?.web, false, typed, early?.model);
     if (guidance === "declined") { await settle(); return { ...reply(fixedText(replyLang, "topicDecline")), noToolReply: true }; }
     if (scoreTarget) {
@@ -10328,7 +10330,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     };
   }
 
-  async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; decided?: boolean; judged?: boolean; typed?: string; hasStudyBudget?: boolean; standaloneGeneral?: boolean; analystMarket?: "Germany" | "India" }, screen?: Promise<SafetyScreenVerdict>, siteTried = false, earlyWeb = true): Promise<StudentTurnResult> {
+  async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; decided?: boolean; judged?: boolean; typed?: string; hasStudyBudget?: boolean; standaloneGeneral?: boolean; analystMarket?: AnalystAsk }, screen?: Promise<SafetyScreenVerdict>, siteTried = false, earlyWeb = true): Promise<StudentTurnResult> {
     const fromSite = siteTried ? undefined : await siteSearchAnswer(input, priorFlag, lang, screen);
     if (fromSite) return fromSite;
     const authenticated = input.mode === "authenticated";

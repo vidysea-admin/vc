@@ -11,8 +11,8 @@ import {
   type DecideOutput, type StudentGraphDeps, type UnderstandEvent, type UnderstandOutput,
 } from "../src/student/graph.js";
 import { fieldChoice, listedOptions } from "../src/student/classify.js";
-import { namesTuition } from "../src/tools/catalog.js";
-import { CAREER_RECEIPT, chipsInScope, detectLanguageOffline, DRAFT_LINES, noResultsLine, TOLD_CAREERS } from "../src/student/lang.js";
+import { namesTuition, RUPEES } from "../src/tools/catalog.js";
+import { analystPay, canadaExams, CAREER_RECEIPT, chipsInScope, detectLanguageOffline, DRAFT_LINES, noResultsLine, TOLD_CAREERS } from "../src/student/lang.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const good: UnderstandOutput = { intent: "explore", readers: [], page: null, refersTo: "none", lang: "en" };
@@ -330,6 +330,64 @@ test("25 Dec (T-17): a model that calls the pay question off-topic does not hide
   assert.equal(first.response.answerBasis, "web");
   const next = await guest("and in India?", { ...echoJudge, kb: kb(), provider: declined() }, [{ q: analystDE, a: first.response.message ?? "" }]);
   assert.match(next.response.message ?? "", /₹6,11,817/);
+});
+
+test("27 Dec (T-17): the second market asked about puts both on one yearly line, with both sources", async () => {
+  const kb = () => fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const over = () => ({ ...echoJudge, kb: kb(), provider: fake(() => payDraft) });
+  const first = await guest(analystDE, over());
+  assert.doesNotMatch(first.response.message ?? "", /Side by side/); assert.doesNotMatch(JSON.stringify(first.response.sources), /in\.indeed\.com/);
+  const next = await guest("and in India?", over(), [{ q: analystDE, a: first.response.message ?? "" }]);
+  const said = next.response.message ?? "";
+  assert.match(said, /₹6,11,817/); assert.match(said, /Side by side, per year before tax: Germany about €71,088 .*₹70 lakh.*India about ₹6\.1 lakh/);
+  assert.match(said, /every level, and tax and living costs differ\.\n\nWhich city/);
+  assert.deepEqual(next.response.sources.slice(0, 2).map((s) => new URL(s.url).host), ["in.indeed.com", "web.arbeitsagentur.de"]);
+  // An earlier answer about something else adds nothing.
+  const alone = await guest("Data analyst salary in India", over(), [{ q: "Is Germany cheap to live in?", a: "Living there costs about €992 a month." }]);
+  assert.doesNotMatch(alone.response.message ?? "", /Side by side/); assert.doesNotMatch(JSON.stringify(alone.response.sources), /arbeitsagentur/);
+});
+
+test("27 Dec (T-15): which English test Canada takes is answered from the universities' own pages", async () => {
+  const over = () => ({ ...echoJudge, detectLanguage: async (t: string) => detectLanguageOffline(t), kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider: fake(() => ({ inScope: true, answer: "Use the Student Direct Stream." })),
+    grounding: new MockGroundedAnswerer(async () => ({ text: "100 percent of institutions accept it.", sources: [{ title: "Seller", url: "https://seller.example.org/" }] })) });
+  for (const [text, want] of [["Which exam is better for Canada, IELTS or TOEFL?", /^One English test is enough, and it can be IELTS or TOEFL\./], ["Canada ke liye IELTS ya TOEFL kaunsa dena chahiye?", /^Ek English test kaafi hai, IELTS ya TOEFL mein se koi bhi\./],
+    ["कनाडा के लिए IELTS या TOEFL कौन सा टेस्ट देना चाहिए?", /^एक इंग्लिश टेस्ट काफ़ी है, IELTS या TOEFL में से कोई भी।/]] as const) {
+    const { response } = await guest(text, over(), []);
+    assert.match(response.message ?? "", want, text); assert.match(response.message ?? "", /One Skill Retake/);
+    assert.doesNotMatch(JSON.stringify(response), /seller\.example|100 percent/, text);
+    assert.deepEqual(response.sources.slice(0, 4).map((s) => new URL(s.url).host), ["future.utoronto.ca", "you.ubc.ca", "www.mcgill.ca", "www.canada.ca"]);
+  }
+});
+
+test("27 Dec (T-15): a score, a price, residence, work, another test or another country is another question", () => {
+  for (const q of ["Is IELTS required for Canada?", "ielts or toefl for masters in canada", "Do I need an English test for Canada?", "Is IELTS enough for Canada?", "Do Indian students need IELTS for Canada?",
+    "I am from India, IELTS or TOEFL for Canada?", "IELTS or TOEFL for Canada, 2027 intake?", "कनाडा के लिए IELTS या TOEFL?", "कनाडा के लिए आईईएलटीएस या टोफेल?", "kya Canada ke liye IELTS zaroori hai", "Do I need both IELTS and TOEFL for Canada?",
+    "Do I have to take IELTS for Canada?", "Kya Canada ke liye TOEFL chalega?", "क्या कनाडा के लिए टोफेल चलेगा?", "कनाडा में कौन सा इंग्लिश टेस्ट देना होता है?", "I'm an Indian student, is IELTS needed for Canada?"]) assert.ok(canadaExams(q, "en"), q);
+  for (const q of ["What IELTS score do I need for Canada?", "How much does IELTS cost in Canada?", "Which IELTS do I need for Canada PR?", "Is IELTS needed for a work permit in Canada?",
+    "Canada without IELTS, which universities accept?", "IELTS or PTE for Canada?", "Which test do I need, IELTS or TOEFL, for the UK?", "IELTS or TOEFL for Canada or Australia?",
+    "IELTS or TOEFL?", "Which GRE score is needed for Canada?", "I took IELTS and I like Canada.",
+    "Is IELTS 6.5 accepted in Canada?", "Is TOEFL 90 enough for Canada?", "I got 6.5 in IELTS, is it enough for Canada?", "Which is easier for Canada, IELTS or TOEFL?", "Canada ke liye IELTS ya TOEFL kaunsa aasan hai?",
+    "कनाडा के लिए IELTS या TOEFL में से कौन सा आसान है?", "What is the difference between IELTS and TOEFL for Canada?", "IELTS or TOEFL, which is cheaper for Canada?", "When should I take IELTS for Canada?",
+    "Is IELTS UKVI accepted in Canada?", "IELTS general or academic, which is needed for Canada?", "I studied in English medium, do I need IELTS for Canada?", "मेरी पढ़ाई इंग्लिश मीडियम से है, क्या कनाडा के लिए IELTS चाहिए?",
+    "Is IELTS needed for a PhD in Canada?", "Is IELTS required for a diploma in Canada?", "Do I need IELTS for nursing in Canada?", "Is IELTS required for a Canada student visa?", "Does my sister need IELTS for Canada?",
+    "IELTS or TOEFL for Canada and India?", "I don't need IELTS for Canada", "I need IELTS for Canada.",
+    "Do not tell me IELTS is needed for Canada.", "Is IELTS required for Canada if I did my schooling in Hindi?", "Is TOEFL needed for Canada if I have a scholarship?", "Is IELTS required for Canada, I failed it twice", "Is IELTS needed for Canada? I am weak in speaking",
+    "Is IELTS needed for Canada, I have a Canadian passport", "Is IELTS needed for Quebec, Canada?", "मैंने हिंदी में पढ़ाई की है, क्या कनाडा के लिए IELTS चाहिए?", "agar maine Hindi mein padhai ki hai to Canada ke liye IELTS chahiye?"]) assert.equal(canadaExams(q, "en"), undefined, q);
+});
+
+test("27 Dec (T-15): a master's applicant gets the graduate pages and is not asked the level again; signed in, the same answer", async () => {
+  const hosts = (text: string) => canadaExams(text, "en")!.sources.map((s) => new URL(s.url).host);
+  assert.deepEqual(hosts("IELTS or TOEFL for a master's in Canada?"), ["www.sgs.utoronto.ca", "www.grad.ubc.ca", "www.mcgill.ca", "www.canada.ca"]);
+  assert.deepEqual(hosts("IELTS or TOEFL for a BTech in Canada?")[0], "future.utoronto.ca");
+  for (const level of ["master's", "bachelor's"]) assert.match(canadaExams(`IELTS or TOEFL for a ${level} in Canada?`, "en")!.message, /Which programme and intake are you applying for\?$/);
+  for (const text of ["IELTS or TOEFL for Canada?", "IELTS or TOEFL for a bachelor's or a master's in Canada?"]) assert.match(canadaExams(text, "en")!.message, /a bachelor's or a master's\?$/);
+  const mine = await signed("IELTS or TOEFL for a master's in Canada?", { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 } }), provider: fake(() => ({ inScope: true, answer: "Use the Student Direct Stream." })) });
+  assert.match(mine.response.message ?? "", /^One English test is enough/); assert.equal(new URL(mine.response.sources[0]!.url).host, "www.sgs.utoronto.ca");
+});
+
+test("27 Dec (T-17): the rupee side of the pay comparison is at the catalogue's own euro rate", () => {
+  const said = analystPay({ market: "India", both: true }).message;
+  assert.ok(said.includes(`₹${RUPEES.EUR} a euro`)); assert.ok(said.includes(`₹${Math.round((71_088 * RUPEES.EUR!) / 100_000)} lakh`));
 });
 
 test("25 Dec (T-17): a pay question tells the model it is a careers question; others do not", () => {

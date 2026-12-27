@@ -2349,18 +2349,79 @@ export function workdayHint(question: string): string {
   return CAREER_FOR_RE.every((re) => re.test(asked)) && !countriesInLocalized(q).length && !/(?<![\p{L}\p{M}])job\s+market/iu.test(q) && !PAY_ASK_RE.test(q) && !/(?<![\p{L}\p{M}])pa(?:y|ys|id|ying)(?![\p{L}\p{M}])/iu.test(q) ? " (If this asks which careers suit an interest: the first sentence names three or four careers as a plain list without brackets; the second says in plain words what a usual day in them is like and which skills they share; the question back asks which kind of day sounds best.)" : "";
 }
 
-/** 17 Dec: checked pay figures for a data analyst, shown as they are and dated. */
-export function analystPay(market: "Germany" | "India"): { message: string; source: { id: string; kind: "web"; title: string; url: string } } {
+/** 17 Dec: checked pay figures for a data analyst, shown as they are and dated. 27 Dec (T-17, both graders): euros a month beside rupees a year could not be compared, so the second
+ *  market asked about also puts both on one line, per year and in rupees, and says why the gap is rough. The rate is RUPEES.EUR in catalog.ts. */
+const ANALYST_SIDE_BY_SIDE = "Side by side, per year before tax: Germany about €71,088 (median, roughly ₹70 lakh at ₹98.9 a euro) and India about ₹6.1 lakh (average). Read the gap as rough: the German figure covers full-time specialists in that group, the Indian one comes from job postings at every level, and tax and living costs differ.";
+/** The market asked about, and whether the answer just before gave the other one's checked figures. */
+export type AnalystAsk = { market: "Germany" | "India"; both: boolean };
+export function analystAsk(market: AnalystAsk["market"], before = ""): AnalystAsk {
+  return { market, both: before.includes(market === "Germany" ? "Indeed reports a typical data analyst salary" : "group that includes data analysts earned") };
+}
+export function analystPay({ market, both }: AnalystAsk): { message: string; sources: { id: string; kind: "web"; title: string; url: string }[] } {
   const germany = market === "Germany";
+  const de = { id: "ba-analyst-de-2025", kind: "web" as const, title: "Federal Employment Agency · Entgeltatlas 2025", url: "https://web.arbeitsagentur.de/entgeltatlas/beruf/138079?alter=1" };
+  const inr = { id: "indeed-analyst-in-2026", kind: "web" as const, title: "Indeed India · Data analyst salaries, 5 Dec 2026", url: "https://in.indeed.com/career/data-analyst/salaries" };
+  const side = both ? ANALYST_SIDE_BY_SIDE + "\n\n" : "";
   return {
     message: germany
           ? "In Germany, the middle half of full-time workers in the specialist group that includes data analysts earned €4,732–€7,357 gross per month. The median was €5,924. Over twelve months that is about €56,784–€88,284, with a median near €71,088.\n\n" +
-            "Germany’s Federal Employment Agency groups data analysts with other database specialists. These are 2025 figures for the whole group, not a starting salary or take-home pay. Checked 17 Dec 2026.\n\nAre you looking at your first job or an experienced role?"
+            "Germany’s Federal Employment Agency groups data analysts with other database specialists. These are 2025 figures for the whole group, not a starting salary or take-home pay. Checked 17 Dec 2026.\n\n" + side + "Are you looking at your first job or an experienced role?"
           : "In India, Indeed reports a typical data analyst salary range of ₹3,00,759–₹12,44,584 per year. The average is ₹6,11,817 per year.\n\n" +
-            "This estimate uses 459 salaries from job postings over 36 months, updated 5 Dec 2026 and checked 17 Dec 2026. It covers different experience levels, so a starting offer may differ.\n\nWhich city and experience level should we compare?",
-    source: germany
-          ? { id: "ba-analyst-de-2025", kind: "web", title: "Federal Employment Agency · Entgeltatlas 2025", url: "https://web.arbeitsagentur.de/entgeltatlas/beruf/138079?alter=1" }
-          : { id: "indeed-analyst-in-2026", kind: "web", title: "Indeed India · Data analyst salaries, 5 Dec 2026", url: "https://in.indeed.com/career/data-analyst/salaries" },
+            "This estimate uses 459 salaries from job postings over 36 months, updated 5 Dec 2026 and checked 17 Dec 2026. It covers different experience levels, so a starting offer may differ.\n\n" + side + "Which city and experience level should we compare?",
+    sources: germany ? [de, ...(both ? [inr] : [])] : [inr, ...(both ? [de] : [])],
+  };
+}
+
+/** The pages the Canada answers rest on; each was read on 23 or 27 Dec 2026. */
+const caPage = (id: string, title: string, url: string) => ({ id, kind: "web" as const, title, url });
+const CA_PAGES = {
+  torontoUg: caPage("toronto-ug-english", "University of Toronto · English requirements (undergraduate)", "https://future.utoronto.ca/english-language-requirements"),
+  torontoPg: caPage("toronto-pg-english", "University of Toronto · English requirements (graduate)", "https://www.sgs.utoronto.ca/prospective-students/admissions/english-language-proficiency/"),
+  ubcUg: caPage("ubc-ug-english", "UBC · English requirements (undergraduate)", "https://you.ubc.ca/applying-ubc/requirements/english-language-competency/"),
+  ubcPg: caPage("ubc-pg-english", "UBC · English tests (graduate)", "https://www.grad.ubc.ca/prospective-students/application-admission/english-language-test"),
+  mcgillUg: caPage("mcgill-ug-english", "McGill · English proficiency (undergraduate)", "https://www.mcgill.ca/undergraduate-admissions/apply/english-proficiency"),
+  mcgillPg: caPage("mcgill-pg-english", "McGill · English proficiency (graduate)", "https://www.mcgill.ca/gradapplicants/how-apply/you-apply-mcgill/proficiency"),
+  sdsEnded: caPage("ircc-sds-ended", "Government of Canada · End of the Student Direct Stream", "https://www.canada.ca/en/immigration-refugees-citizenship/news/notices/end-student-direct-stream-nigeria-student-express.html"),
+} as const;
+/** 27 Dec (T-15, both graders): "IELTS or TOEFL for Canada?" rested on a seller's page ("100 percent of institutions") and on the Student Direct Stream, which Canada closed on 8 Nov 2024.
+ *  Only the plain ask "which of the two, or is one needed" for a bachelor's or a master's in Canada is answered here; a number or any other word of EXAM_OTHER (a score, a price, a date, which
+ *  is easier, another test, a visa, work) makes it another question, and the model answers that one. Hindi and Hinglish NOT human-vetted yet. */
+const EXAM_ANY = String.raw`(?:ielts|toefl|आई?ईएलटीएस|आइईएलटीएस|टोफ़?ेल|टॉफ़?ेल)`;
+const EXAM_NAMED = new RegExp(String.raw`(?<![\p{L}\p{M}])(?:${EXAM_ANY}|english\s+(?:language\s+|proficiency\s+)?(?:tests?|exams?))(?![\p{L}\p{M}])|(?:इंग्लिश|अंग्रेज़?ी)\s*(?:का\s*|की\s*)?(?:टेस्ट|परीक्षा)`, "iu");
+const EXAM_PAIR = new RegExp(String.raw`(?<![\p{L}\p{M}])${EXAM_ANY}\s*(?:or|ya|vs\.?|versus|या|/)\s*(?:the\s+)?${EXAM_ANY}(?![\p{L}\p{M}])`, "iu");
+const EXAM_WHICH = /(?<![\p{L}\p{M}])(?:(?:which|what)\s+(?:english\s+|language\s+|proficiency\s+)*(?:tests?|exams?)|(?:kaun|kon)\s*s[aie]\s+(?:english\s+(?:ka\s+)?)?(?:tests?|exams?))(?![\p{L}\p{M}])|कौन\s*-?\s*स[ाीे]\s+(?:(?:इंग्लिश|अंग्रेज़?ी)\s+(?:का\s+|की\s+)?)?(?:टेस्ट|परीक्षा|एग्ज़?ाम)/iu;
+const EXAM_NEEDED = /(?<![\p{L}\p{M}])(?:need(?:ed)?|required?|mandatory|compulsory|necessary|accept(?:ed|s)?|enough|have\s+to\s+(?:take|give)|chah?iye|zaroori|jaroori|zaruri|jaruri|chale?ga|den[ai]\s+(?:hoga|padega|hota))(?![\p{L}\p{M}])|चाहिए|ज़?रूरी|चलेगा|देन[ाी]\s+(?:होग|पड़?ेग|होत)/iu;
+const EXAM_ASKS = /\?|(?:^|[.!,\n])\s*(?:is|are|do|does|will|should)\s+(?!not(?![\p{L}\p{M}]))|(?<![\p{L}\p{M}])kya(?![\p{L}\p{M}])|क्या/iu;
+const EXAM_OTHER = new RegExp([
+  String.raw`\p{Nd}`,
+  // A condition or the student's own situation ("if I did my schooling in Hindi", "I failed it twice") needs its own answer.
+  String.raw`(?<![\p{L}\p{M}])(?:if|agar|yadi|because|since|kyunki|but|passport|quebec|scholarships?|i(?:\s+(?:am|was|had|did|got|failed|studied|have(?!\s+to(?![\p{L}\p{M}])))|['’](?:m|ve)))(?![\p{L}\p{M}])|अगर|यदि|क्योंकि|लेकिन|पासपोर्ट|क्यूबेक|स्कॉलरशिप|छात्रवृत्ति|मैंने|मेर[ाीे]\s`,
+  String.raw`(?<![\p{L}\p{M}])(?:scores?|bands?|marks|minimum|costs?|fees?|price|cheap\w*|sast[aie]|mehe?ng[aie]|how|kitn[aie]|kaise|prepar\w*|coaching|syllabus|pattern|format|sections?|dates?|when|kab|where|kahan?|why|kyo?n|book(?:ing)?|results?|valid\w*|retakes?|again|dobara|online|home|ghar|cent(?:re|er)s?|cit(?:y|ies)|eas(?:y|ier|iest)|hard(?:er|est)?|difficult\w*|differen\w*|tough\w*|a{1,2}saa?n|mushkil|fara?k|antar|general|indicator|ukvi|medium|visas?|permits?|pr|pgwp|permanent|residen\w*|express|immigrat\w*|citizenship|work|jobs?|spouse|wife|husband|sister|brother|parents?|children|kids?|dependents?|without|waive\w*|exempt\w*|bina|gre|gmat|sat|pte|duolingo|celpip|cael|french|schools?|colleges?|diplomas?|certificates?|mba|ph\.?d|doctora\w*|mbbs|medic\w*|nurs\w*)(?![\p{L}\p{M}])`,
+  String.raw`स्कोर|बैंड|अंक|नंबर|कितन|कैसे|फीस|फ़ीस|खर्च|ख़र्च|सस्त|मह[ंँ]ग|तैयारी|कोचिंग|सिलेबस|पैटर्न|(?<!\p{L})कब|कहा[ँं]|क्यों|दोबारा|ऑनलाइन|घर|सेंटर|शहर|आसान|मुश्किल|कठिन|फ़?र्क|अंतर|अन्तर|जनरल|मीडियम|माध्यम|वीज़?ा|परमिट|पीआर|बिना|नौकरी|काम|पत्नी|पति|बहन|भाई|बच्च|पीटीई|डुओलिंगो|स्कूल|कॉलेज|डिप्लोमा|एमबीए|पीएचडी|एमबीबीएस|मेडिकल|नर्सिंग`,
+].join("|"), "iu");
+const MASTERS_SAID = /(?<![\p{L}\p{M}])(?:master'?s?|master’s|m\.?sc|m\.?tech|m\.?s|post\s*-?\s*grad\w*|pg)(?![\p{L}\p{M}])|मास्टर|एमएससी|पोस्ट\s*-?\s*ग्रेजुए/iu;
+const BACHELORS_SAID = /(?<![\p{L}\p{M}])(?:bachelor'?s?|bachelor’s|b\.?sc|b\.?tech|b\.?com|bba|undergrad\w*|ug)(?![\p{L}\p{M}])|बैचलर|बीटेक|बीएससी|बीकॉम/iu;
+export function canadaExams(text: string, lang: ReplyLang): { message: string; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {
+  const t = text.slice(0, 1000).normalize("NFC").replace(/(?<!\p{Nd})20[2-3]\p{Nd}(?!\p{Nd})/gu, " ") // an intake year is no score
+    .replace(/(?<![\p{L}\p{M}])(?:(?:(?:i\s+am|i['’]m|we\s+are)\s+(?:an?\s+)?)?(?:from\s+india|indian)|india\s+se)(?![\p{L}\p{M}])|भारतीय|(?:भारत|इंडिया)\s+से/giu, " "); // where they come from, not where they would go
+  if (!EXAM_NAMED.test(t) || EXAM_OTHER.test(t) || !(EXAM_PAIR.test(t) || EXAM_WHICH.test(t) || (EXAM_NEEDED.test(t) && EXAM_ASKS.test(t)))) return undefined;
+  const places = countriesInLocalized(t);
+  if (places.length !== 1 || places[0] !== "canada") return undefined;
+  const masters = MASTERS_SAID.test(t), level = masters !== BACHELORS_SAID.test(t);
+  const said = {
+    en: ["One English test is enough, and it can be IELTS or TOEFL. The University of Toronto, the University of British Columbia (UBC) and McGill all accept both IELTS Academic and TOEFL iBT (checked 27 Dec 2026).\n\n" +
+      "- IELTS: take Academic, not General Training, and do not count on a One Skill Retake. Toronto and UBC, for example, do not accept it.\n- Study permit: older pages mention the Student Direct Stream, which asked for a set score. Canada closed it on 8 November 2024.\n\n" +
+      "Your own programme's page has the final word, so check it before you book.", "Which programme and intake are you applying for?", "Are you applying for a bachelor's or a master's?"],
+    "hi-Latn": ["Ek English test kaafi hai, IELTS ya TOEFL mein se koi bhi. University of Toronto, University of British Columbia (UBC) aur McGill, teeno IELTS Academic aur TOEFL iBT dono maante hain (27 Dec 2026 ko dekha gaya).\n\n" +
+      "- IELTS: Academic wala dein, General Training nahi, aur One Skill Retake ke bharose na rahein. Jaise Toronto aur UBC use nahi maante.\n- Study permit: purane pages par Student Direct Stream likha milta hai, jisme ek tay score lagta tha. Canada ne use 8 November 2024 ko band kar diya.\n\n" +
+      "Aakhri baat aapke programme ke page ki hoti hai, isliye test book karne se pehle use dekh lein.", "Aap kis programme aur kis intake ke liye apply kar rahe hain?", "Aap bachelor's ke liye apply kar rahe hain ya master's ke liye?"],
+    hi: ["एक इंग्लिश टेस्ट काफ़ी है, IELTS या TOEFL में से कोई भी। यूनिवर्सिटी ऑफ़ टोरंटो, यूनिवर्सिटी ऑफ़ ब्रिटिश कोलंबिया (UBC) और मैकगिल, तीनों IELTS Academic और TOEFL iBT दोनों मानती हैं (27 दिसंबर 2026 को देखा गया)।\n\n" +
+      "- IELTS: Academic वाला दें, General Training नहीं, और One Skill Retake के भरोसे न रहें। जैसे टोरंटो और UBC उसे नहीं मानतीं।\n- स्टडी परमिट: पुराने पेजों पर Student Direct Stream लिखा मिलता है, जिसमें एक तय स्कोर लगता था। कनाडा ने उसे 8 नवंबर 2024 को बंद कर दिया।\n\n" +
+      "आख़िरी बात आपके प्रोग्राम के पेज की होती है, इसलिए टेस्ट बुक करने से पहले उसे देख लें।", "आवेदन किस प्रोग्राम और किस इंटेक के लिए है?", "आवेदन बैचलर्स के लिए है या मास्टर्स के लिए?"],
+  }[lang];
+  return {
+    message: `${said[0]}\n\n${level ? said[1] : said[2]}`,
+    sources: [...(masters && level ? [CA_PAGES.torontoPg, CA_PAGES.ubcPg, CA_PAGES.mcgillPg] : [CA_PAGES.torontoUg, CA_PAGES.ubcUg, CA_PAGES.mcgillUg]), CA_PAGES.sdsEnded],
   };
 }
 
@@ -2382,17 +2443,9 @@ export function canadaScores(exams: string, lang: ReplyLang): { message: string;
     ...(ielts ? [`- University of Toronto: IELTS 6.5 (${ug}, ${part} 6.0), 7.0 (${pg}, ${part} 6.5)`, `- University of British Columbia: IELTS 6.5 (${ug} / ${pg}, ${part} 6.0)`, `- McGill University: IELTS 6.5 (${ug} / ${pg})`] : []),
     ...(toefl ? [`- University of British Columbia: TOEFL iBT 90/120 (${ug} / ${pg})`, `- McGill University: TOEFL iBT 86/120 (${pg})`] : []),
   ];
-  const page = (id: string, title: string, url: string) => ({ id, kind: "web" as const, title, url });
   return {
     message: `${words.head}\n${rows.join("\n")}\n\n${words.tail}\n\n${words.ask}`,
-    sources: [
-      ...(ielts ? [page("toronto-ug-english", "University of Toronto · English requirements (undergraduate)", "https://future.utoronto.ca/english-language-requirements"),
-        page("toronto-pg-english", "University of Toronto · English requirements (graduate)", "https://www.sgs.utoronto.ca/prospective-students/admissions/english-language-proficiency/")] : []),
-      page("ubc-ug-english", "UBC · English requirements (undergraduate)", "https://you.ubc.ca/applying-ubc/requirements/english-language-competency/"),
-      page("ubc-pg-english", "UBC · English tests (graduate)", "https://www.grad.ubc.ca/prospective-students/application-admission/english-language-test"),
-      ...(ielts ? [page("mcgill-ug-english", "McGill · English proficiency (undergraduate)", "https://www.mcgill.ca/undergraduate-admissions/apply/english-proficiency")] : []),
-      page("mcgill-pg-english", "McGill · English proficiency (graduate)", "https://www.mcgill.ca/gradapplicants/how-apply/you-apply-mcgill/proficiency"),
-    ],
+    sources: [...(ielts ? [CA_PAGES.torontoUg, CA_PAGES.torontoPg] : []), CA_PAGES.ubcUg, CA_PAGES.ubcPg, ...(ielts ? [CA_PAGES.mcgillUg] : []), CA_PAGES.mcgillPg],
   };
 }
 

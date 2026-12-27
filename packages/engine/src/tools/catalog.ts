@@ -491,7 +491,7 @@ export const PAIR_LEAD: Record<"en" | "hi-Latn" | "hi", string> = {
   hi: "पहले साल के रहने का खर्च जो स्टूडेंट वीज़ा के लिए दिखाना होता है (यह न्यूनतम है, फीस अलग):",
 };
 /** Rupees for one unit, rounded, at the rates of 22 Dec 2026 (GBP and EUR: RBI reference rate; CAD, AUD and NZD: market rate of the same day). Only for "about ₹X lakh". */
-const RUPEES: Readonly<Record<string, number>> = Object.freeze({ GBP: 118.1, EUR: 98.9, CAD: 64.6, AUD: 60.2, NZD: 50 });
+export const RUPEES: Readonly<Record<string, number>> = Object.freeze({ GBP: 118.1, EUR: 98.9, CAD: 64.6, AUD: 60.2, NZD: 50 });
 interface PairShort { readonly year: number; readonly cur: string; readonly by: string; readonly name: Readonly<Record<Lang, string>>; readonly text: Readonly<Record<Lang, string>> }
 /** Each curated figure in one short line for a two-country comparison, and its first-year amount (the UK's nine months outside London). */
 const PAIR_SHORT: Readonly<Record<string, PairShort>> = Object.freeze({
@@ -713,7 +713,7 @@ export function fundsHint(dest: string, text: string): string {
   // Review (10 Dec): a funds or visa word beside "good uni" keeps the figure ("student account", "embassy requirement", "11904 euros").
   const fundsCue = /\bpermit\b|\bembass\w*|\baccount\b|\beuros?\b|\bsavings\b|\bbalance\b|\brequirement\w*|\bproof\b|\bvisa\b|वीजा|दूतावास/u;
   if (RANK_OR_ELIGIBILITY_ASK.test(t) && !LIVING.test(t) && !COST_WORD.test(t) && !fundsCue.test(t)) return "";
-  return ` Official figure to use, only if you mention ${FIGURE_TOPIC[f.id]}: ${f.fact} (checked ${f.asOf}); give no other amount for it.`;
+  return ` Official figure to use, only if you mention ${FIGURE_TOPIC[f.id]}: ${f.fact} (checked ${readOn(f.asOf, "en")}); give no other amount for it.`;
 }
 /** PL-G-021 review B (10 Dec): true when the place has a curated official figure (Germany, the UK, Canada ...). */
 export function hasCuratedFigure(dest: string): boolean {
@@ -805,7 +805,7 @@ function saysFigure(reply: string, amount: string): boolean {
   const names = FIGURE_MONEY[amount.replace(/[\d,\s]+$/u, "")];
   if (!names) return false;
   const digits = amount.replace(/\D/gu, ""), number = `${digits.split("").join(",?")}(?![,.]?\\d)`;
-  return new RegExp(`(?<![\\p{L}$])(?:${names[0]})\\s?${number}|(?<![\\d.,])${number}\\s?(?:${names[1]})`, "iu").test(reply);
+  return new RegExp(`(?<![\\p{L}$])(?:${names[0]})\\s?${number}|(?<![\\p{L}$]|\\d\\s?)(?:${names[1]})(?:\\s?\\((?:${names[0]})\\))?\\s?${number}|(?<![\\d.,])${number}\\s?(?:${names[1]})`, "iu").test(reply);
 }
 /** 24 Dec (T-13, T-21): a reply that already states every amount of the figure gets who says so, what else is true and the link, never the same amounts again. */
 export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
@@ -1072,8 +1072,8 @@ export function workRuleFor(text: string): CuratedFigure | undefined {
 /** Fixed text for the model and web question: the official work rule, used only if the answer speaks about working while studying, or the stay-after-study rule. */
 export function workHint(text: string): string {
   const found = studentRuleFor(text), r = found?.rule;
-  if (r && found.stay) return ` Official rule to answer with: ${r.fact} (checked ${r.asOf}). Say how long it lasts, and give no other length for it.`;
-  return r ? ` Official rule to use, only if you mention working while studying: ${r.fact} (checked ${r.asOf}); give no other hours figure for it.` : "";
+  if (r && found.stay) return ` Official rule to answer with: ${r.fact} (checked ${readOn(r.asOf, "en")}). Say how long it lasts, and give no other length for it.`;
+  return r ? ` Official rule to use, only if you mention working while studying: ${r.fact} (checked ${readOn(r.asOf, "en")}); give no other hours figure for it.` : "";
 }
 export function workLine(r: CuratedFigure, lang: Lang): string {
   return r.lines[lang];
