@@ -12,7 +12,7 @@ import {
 } from "../src/student/graph.js";
 import { fieldChoice, listedOptions } from "../src/student/classify.js";
 import { namesTuition } from "../src/tools/catalog.js";
-import { chipsInScope, DRAFT_LINES, noResultsLine, TOLD_CAREERS } from "../src/student/lang.js";
+import { CAREER_RECEIPT, chipsInScope, DRAFT_LINES, noResultsLine, TOLD_CAREERS } from "../src/student/lang.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const good: UnderstandOutput = { intent: "explore", readers: [], page: null, refersTo: "none", lang: "en" };
@@ -1807,6 +1807,34 @@ test("next step on PathLynks (S-WN): with nothing read, a short plan, its two pa
   const walked = (...asks: string[]) => ({ memory: { ...receipt("3 assessments completed").memory, messages: asks.flatMap((q) => [{ role: "user", text: q }, { role: "assistant", text: "Your portal records are checked live. Ask again to see the current result." }]) } });
   assert.match((await go("What should I do next this month?", walked("Which careers match me best?", "Why does the first one fit me?"))).response.message!, /1\. Open My Matches/);
   assert.doesNotMatch((await go("What should I do next this month?", walked("Which careers match me best?", "Show my shortlist"))).response.message ?? "", /1\. Open My Matches/);
+  // 27 Dec (S-WN live): the API keeps a matches reply under its own receipt, and this student also has a next activity and a saved goal. The plan starts from the
+  // matches and the goal; the activity is only pointed to, because its value never goes into a saved turn.
+  const live = (goals: string[], over: Record<string, unknown>[] = [], asks = ["Which careers match me best?", "Why does the first one fit me?"], receipts: string[] = []) => ({ memory: { revision: "r1",
+    messages: asks.flatMap((q, i) => [{ role: "user", text: q }, { role: "assistant", text: receipts[i] ?? CAREER_RECEIPT }]),
+    facts: [{ key: "assessment_status", value: "3 assessments completed", source: "pathlynks" }, { key: "quest_next_step", value: "Join a science club", source: "pathlynks" },
+      ...goals.map((value) => ({ key: "career_goal", value, source: "student-confirmed" })), ...over] } });
+  for (const [text, first, activity] of [["What should I do next this month?", /1\. Open My Matches[^\n]*Doctor/, /next activity/], ["is mahine ab mujhe kya karna hai?", /1\. My Matches kholiye[^\n]*Doctor/, /agli activity/], ["इस महीने मेरा अगला कदम क्या है", /1\. "मेरे लिए उपयुक्त करियर" खोलिए[^\n]*Doctor/u, /अगली गतिविधि/u]] as const) {
+    const turn = await go(text, live(["Doctor"])), said = turn.response.message!;
+    assert.match(said, first, text);
+    assert.match(said, activity, text);
+    assert.doesNotMatch(said, /science club|\{/, text);
+    assert.equal(said.split("?").length - 1, 1, said);
+    assert.match(JSON.stringify(turn.cardUi ?? turn.response.ui), /my-matches[\s\S]*career-library/);
+  }
+  // Two goals, a goal that reads as distress, or none: the plan names no goal.
+  for (const goals of [["Doctor", "Pilot"], ["I want to end my life"], ["I feel hopeless"], ["Marine biologist who works on coral reefs abroad"], []]) {
+    const said = (await go("What should I do next this month?", live(goals))).response.message!;
+    assert.match(said, /1\. Open My Matches and pick the two careers/, String(goals));
+    assert.doesNotMatch(said, /saved career goal|end my life|hopeless|coral/, String(goals));
+  }
+  // Stress in the recent talk: no plan, even when the matches came with it. Nothing talked over yet and no next activity: the plan, with the goal.
+  assert.doesNotMatch((await go("What should I do next this month?", live(["Doctor"], [], ["I feel hopeless, show my career matches", "Which careers match me best?"]))).response.message ?? "", /My Matches and pick/);
+  const fresh = live(["Doctor"], [], []);
+  assert.match((await go("What should I do next this month?", { memory: { ...fresh.memory, facts: fresh.memory.facts.filter((f) => f.key !== "quest_next_step") } })).response.message!, /1\. Open My Matches[^\n]*Doctor/);
+  // Another record after the matches, or matches three turns back: not results talk, so the student's own step keeps its path.
+  const record = "Your portal records are checked live. Ask again to see the current result.";
+  for (const [asks, receipts] of [[["Which careers match me best?", "Show my shortlist"], [CAREER_RECEIPT, record]], [["Which careers match me best?", "What is a gap year?", "Is it common?"], [CAREER_RECEIPT, "A year off before college.", "Yes, in many countries."]]] as const)
+    assert.doesNotMatch((await go("What should I do next this month?", live(["Doctor"], [], [...asks], [...receipts]))).response.message ?? "", /1\. Open My Matches/, asks.at(-1));
   // The student's own next step, a talk, stress, another site: none of them gets this plan.
   for (const [text, extra, tenant] of [["What should I do next?", facts([{ key: "quest_next_step", value: "Join a science club" }]), undefined], ["What should I do next? I feel hopeless", {}, undefined],
     ["What should I do next for a masters in Canada?", {}, undefined], ["what should I do next to become a doctor", {}, undefined], ["what should I do next after 12th", {}, undefined], ["What should I do next this month?", {}, "vidysea-dev"]] as const)

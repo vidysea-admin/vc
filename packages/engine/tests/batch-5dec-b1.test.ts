@@ -130,6 +130,9 @@ test("T-02: the correction fits the reply language; Devanagari under a Hinglish 
   assert.equal(scriptRuleFor("hi-Latn", "I would lean towards the UK for you, as it is a one year course. Canada mein kaam karne ka time zyada milta hai."), HI_LATN_SCRIPT_RULE);
   for (const bad of ["I would lean towards Germany for you.", "You should apply before the deadline and keep all the documents ready."]) assert.equal(scriptRuleFor("hi-Latn", `${bad} Wahan fees kam hai.`), HI_LATN_SCRIPT_RULE, bad);
   for (const ok of ["Bachelor of Technology in Computer Science at the University of Delhi for the students.", "UK mein MBA ek saal ka hota hai, isliye the total cost can be of a lower side for you.", "Master of Science in Computer Science. Yeh do saal ka course hai.", "Statement of Purpose for the University of Leeds. Isme apni baat likhiye.", "Aap IELTS de sakte hain."]) assert.equal(scriptRuleFor("hi-Latn", ok), undefined, ok);
+  // 27 Dec (T-23 live): the English clause runs on into Hinglish, so the sentence does have Hindi words; what counts is that it opens as an English sentence.
+  for (const bad of ["I would lean towards the UK kyunki wahan MBA courses aam taur par ek saal ke hote hain.", "You can apply for the September intake lekin documents pehle se ready rakhiye.", "Yes, it is a good choice for you, agar aapka budget kam hai.", "I think the UK is a better fit for you, lekin Germany bhi achha hai."]) assert.equal(scriptRuleFor("hi-Latn", bad), HI_LATN_SCRIPT_RULE, bad);
+  for (const ok of ["Mera jhukaav UK ki taraf hai, kyunki wahan MBA ek saal ka hota hai.", "It is ka matlab kuch nahi hai.", "The University of Leeds ki fee zyada hai.", "IELTS for the UK and Canada dono ke liye chahiye.", "Study in the UK is popular, lekin fees zyada hai.", "You can apply, lekin deadline dekhiye."]) assert.equal(scriptRuleFor("hi-Latn", ok), undefined, ok);
 });
 async function drawing(web: string[] | undefined, model: string[]) {
   const asked: string[] = [];

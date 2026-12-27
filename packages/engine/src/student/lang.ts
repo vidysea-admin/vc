@@ -948,19 +948,28 @@ export const RESULTS_NEXT_STEP: Readonly<Record<"en" | "hi-Latn" | "hi", string>
   "hi-Latn": "Agar aapne abhi tak koi assessment poora nahi kiya hai, to wahin se shuru karein: career matches aur results usi se aate hain. Agar kiya hai, to apna result kholkar mujhe batayein ki usmein kya likha hai, main uska matlab samjha dunga.\nTab tak, aapko kaunse subjects ya activities sabse zyada pasand hain? Unse bhi careers dekh sakte hain.",
   hi: "अगर आपने अभी तक कोई असेसमेंट पूरा नहीं किया है, तो वहीं से शुरू करें: करियर मैच और नतीजे उसी से आते हैं। अगर किया है, तो अपना नतीजा खोलकर मुझे बताएँ कि उसमें क्या लिखा है, मैं उसका मतलब समझाऊँगा।\nतब तक, आपको कौन से विषय या गतिविधियाँ सबसे ज़्यादा पसंद हैं? उनसे भी करियर देख सकते हैं।",
 });
-/** 23 Dec (S-WN): "what should I do next this month?" with nothing read and nothing talked over yet. {first} = the step of a student with, or without, a finished assessment. Not human-vetted (Hindi, Hinglish). */
-export const MONTH_PLAN: Readonly<Record<"en" | "hi-Latn" | "hi", Readonly<Record<"plan" | "unseen" | "start" | "done" | "askStart" | "askDone", string>>>> = Object.freeze({
+/** The text the API keeps in place of a career matches reply: the matches are read live and never saved. The month plan reads it as "results were just talked over". */
+export const CAREER_RECEIPT = "Career categories are checked live. Ask again to see your current matches.";
+/** 23 Dec (S-WN): "what should I do next this month?" with nothing read and nothing talked over yet. {first} = the step of a student with, or without, a finished assessment.
+ *  27 Dec: `doneGoal` starts from the matches and the one career goal the student confirmed ({goal}); `activity` only points to the site's next activity, never its name. Not human-vetted (Hindi, Hinglish). */
+export const MONTH_PLAN: Readonly<Record<"en" | "hi-Latn" | "hi", Readonly<Record<"plan" | "unseen" | "start" | "done" | "doneGoal" | "activity" | "askStart" | "askDone", string>>>> = Object.freeze({
   en: { unseen: "I can't see your progress from here right now, so this is a starting plan and not a reading of your results.",
     plan: "Here is one way to use the next few weeks:\n1. {first}\n2. Open two careers in the Career Library. For each, note what a normal day is like and which subjects it needs.\n3. Come back and tell me which one you liked more and why. Then we can pick the step after that together.",
     start: "Finish the assessments in Know Yourself. Your career matches come from them.", done: "Open My Matches and pick the two careers that feel most like you.",
+    doneGoal: "Open My Matches and pick one career that feels like you, to set next to your saved career goal, {goal}.",
+    activity: "PathLynks also has a next activity ready for you. Ask me about your next activity whenever you like.",
     askStart: "Have you finished any of the assessments already?", askDone: "Which of your matches feels most like you so far?" },
   "hi-Latn": { unseen: "Mujhe abhi yahan se aapki progress nahi dikh rahi, isliye yeh ek shuruaati plan hai, aapke results ka matlab nahi.",
     plan: "Agle kuch hafton ka ek tareeka yeh ho sakta hai:\n1. {first}\n2. Career Library mein do careers kholiye. Har ek ke liye likhiye ki aam din kaisa hota hai aur kaunse subjects chahiye.\n3. Phir mujhe bataiye ki kaunsa zyada pasand aaya aur kyun. Uske baad ka kadam hum saath mein chunenge.",
     start: "Know Yourself mein assessments poore kijiye. Career matches unhi se aate hain.", done: "My Matches kholiye aur do careers chuniye jo aapko sabse zyada apne jaise lagein.",
+    doneGoal: "My Matches kholiye aur ek career chuniye jo aapko apne jaisa lage, taaki use aapke saved career goal, {goal}, ke saath rakhkar dekh sakein.",
+    activity: "PathLynks par aapke liye ek agli activity bhi hai. Jab chahein, mujhse apni agli activity ke baare mein poochhiye.",
     askStart: "Kya aapne koi assessment pehle hi poora kar liya hai?", askDone: "Ab tak kaunsa match aapko sabse zyada apne jaisa lagta hai?" },
   hi: { unseen: "मुझे अभी यहाँ से आपकी प्रगति नहीं दिख रही, इसलिए यह एक शुरुआती योजना है, आपके नतीजों का मतलब नहीं।",
     plan: "अगले कुछ हफ़्तों का एक तरीका यह हो सकता है:\n1. {first}\n2. करियर लाइब्रेरी में दो करियर खोलिए। हर एक के लिए लिखिए कि आम दिन कैसा होता है और कौन से विषय चाहिए।\n3. फिर मुझे बताइए कि कौन सा ज़्यादा पसंद आया और क्यों। उसके बाद का कदम हम साथ में चुनेंगे।",
     start: "\"खुद को जानें\" में असेसमेंट पूरे कीजिए। करियर मैच उन्हीं से आते हैं।", done: "\"मेरे लिए उपयुक्त करियर\" खोलिए और दो करियर चुनिए जो आपको सबसे ज़्यादा अपने जैसे लगें।",
+    doneGoal: "\"मेरे लिए उपयुक्त करियर\" खोलिए और एक करियर चुनिए जो आपको अपने जैसा लगे, ताकि उसे आपके सहेजे हुए करियर लक्ष्य, {goal}, के साथ रखकर देख सकें।",
+    activity: "PathLynks पर आपके लिए एक अगली गतिविधि भी है। जब चाहें, मुझसे अपनी अगली गतिविधि के बारे में पूछिए।",
     askStart: "क्या आपने कोई असेसमेंट पहले ही पूरा कर लिया है?", askDone: "अब तक कौन सा मैच आपको सबसे ज़्यादा अपने जैसा लगता है?" },
 });
 export const RESULTS_NOT_SEEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
@@ -1009,7 +1018,7 @@ export const careerTrial = (lang: "en" | "hi-Latn" | "hi", career: string, given
   }[lang]);
 export const COMPARE_HINTS = {
   gentle: " Suggest and do not decide for them; the question back is one easy question or next step they may skip.",
-  lean: " Write exactly two short sentences. The first says which one you lean towards and why ('I would lean towards ...', said in the language of the student's own message, never that the student leans unless they said so), tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. Speak of their budget as 'your budget', with no amount and never with 'a year' or 'in total'. Do not mention a saved target country that is not one of the two. A stated wish decides the lean: English-taught courses point to the country where most degrees are taught in English (write most or many, never all), and a tight budget to the one that costs less. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.",
+  lean: " Write exactly two short sentences. The first says which one you lean towards and why ('I would lean towards ...', in Hinglish 'Mera jhukaav ... ki taraf hai', in Hindi 'मेरा झुकाव ... की ओर है': said in the language of the student's own message from the first word, never that the student leans unless they said so), tied to what the student said (level, subject, budget, English-taught courses, exam); the second gives one real advantage of the other one. Speak of their budget as 'your budget', with no amount and never with 'a year' or 'in total'. Do not mention a saved target country that is not one of the two. A stated wish decides the lean: English-taught courses point to the country where most degrees are taught in English (write most or many, never all), and a tight budget to the one that costs less. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below.",
   // 24 Dec (T-24): "what should I do next?" got a step with no place to start from.
   next: " They ask what to do next. The first sentence is the step itself: one action they can do this week that moves this choice on, keeping to the leaning in the brackets. The second says how to do it or what to look for. Do not describe or compare the two countries again, and do not ask for their class or interests again. Suggest and do not decide for them. If the sources shown name universities in the country they lean to, name two of those as places to start; if not, name none and ask which kind of university they want to look at. Give no fee, deadline or visa figure that no shown source states. The question back is one easy question they may skip.",
   span: " The question back asks, in words and with no number, whether that budget is per year or for the whole course, unless their saved details already say which; then ask one other easy question instead.",
@@ -1205,11 +1214,16 @@ export function romanHindi(text: string): boolean {
 }
 /** Words of a full English clause: a course title or a source name ("Master of Science in the UK") has none of them. */
 const ENGLISH_CLAUSE_WORDS: ReadonlySet<string> = new Set("i you we they he she it is are was were do does can will would should could may must has have had".split(" "));
-/** 26 Dec (T-23): a whole English sentence inside a Hinglish reply ("I would lean towards Germany for you."). One Hindi word in the sentence and it is Hinglish. */
+/** 27 Dec (T-23): the sentence opens as an English clause ("I would lean towards the UK kyunki ..."). A title, or a noun with its English words, is no such opening. */
+const ENGLISH_OPENING_RE = /^\s*(?:(?:yes|no|well|so|also|and|but|then)[\s,]+)?(?:i|you|we|they|it|he|she|this|that|there)(?:['\u2019](?:d|ll|m|re|s|ve)|\s+(?:is|are|was|were|am|do|does|can|will|would|should|could|may|might|must|has|have|had|think|suggest|recommend|prefer|need|want|get))\b/iu;
+/** 26 Dec (T-23): a whole English sentence inside a Hinglish reply ("I would lean towards Germany for you."). One Hindi word in the sentence and it is Hinglish,
+ *  unless five or more English words come before it and they open an English clause. */
 const englishSentenceIn = (text: string): boolean => splitSentences(text ?? "").some((s) => {
-  const words = new Set((s.toLowerCase().match(/[a-z']+/g) ?? []));
+  const all = s.toLowerCase().match(/[a-z']+/g) ?? [], words = new Set(all);
   const hindi = (w: string): boolean => HINGLISH_MARKERS.has(w) || ROMAN_HINDI_ANSWER_WORDS.has(w) || HINGLISH_STRONG_IF_NOT_ENGLISH.has(w) || HINDI_POSTPOSITIONS.has(w);
-  return [...words].some((w) => ENGLISH_CLAUSE_WORDS.has(w)) && [...words].filter((w) => ENGLISH_FUNCTION_WORDS.has(w) || ENGLISH_CLAUSE_WORDS.has(w)).length >= 3 && ![...words].some(hindi);
+  const english = (list: Iterable<string>): boolean => [...new Set(list)].filter((w) => ENGLISH_FUNCTION_WORDS.has(w) || ENGLISH_CLAUSE_WORDS.has(w)).length >= 3;
+  const at = all.findIndex(hindi);
+  return at < 0 ? [...words].some((w) => ENGLISH_CLAUSE_WORDS.has(w)) && english(words) : at >= 5 && ENGLISH_OPENING_RE.test(s) && english(all.slice(0, at));
 });
 /** The fixed correction for an answer that came back in another language or script than the student's; undefined when there is nothing to correct. */
 export function scriptRuleFor(replyLang: ReplyLang, text: string): string | undefined {

@@ -161,6 +161,7 @@ import {
   type TurnResponse,
 } from "@vc/schemas";
 import {
+  CAREER_RECEIPT,
   CRISIS_MESSAGES,
   providerApologyFor,
   StudentInputInvalidError,
@@ -696,8 +697,6 @@ function matchingRecordRows(raw: unknown, kind: "categories" | "shortlist", mess
   if (lines.slice(rows.length).some(line => /^\s*(?:\d+[.)]|[-*•])/.test(line))) return;
   return table.data;
 }
-
-const CAREER_RECEIPT = "Career categories are checked live. Ask again to see your current matches.";
 
 /** A live portal prompt cannot be reissued by a stored response, even a legacy or malformed one. */
 function storedTurnResponse(raw: unknown) {

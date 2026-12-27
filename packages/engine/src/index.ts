@@ -63,6 +63,7 @@ export {
   STRESS_OPEN_ASK,
   TELE_MANAS_LINE_HI_LATN,
   TELE_MANAS_LINE_HI,
+  CAREER_RECEIPT,
   type CrisisCatalog,
   type CrisisEntry,
   type DetectedLanguage,

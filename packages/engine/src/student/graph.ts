@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
+import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, confirmedValue, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
 import { type CatalogTool, feesShownBelow, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesTuition, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
@@ -76,7 +76,7 @@ import {
   CRISIS_MESSAGES,
   DEFAULT_REPLY_LANGS,
   GENERAL_GUIDANCE_PROMPT,
-  CHAT_MAX_SENTENCES, MONTH_PLAN, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, CHOICE_AMOUNTS, noResultsLine, noResultsSaid, noResultsAgain, carriedPairHint, chipsInScope, COMPARE_HINTS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
+  CHAT_MAX_SENTENCES, CAREER_RECEIPT, MONTH_PLAN, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, CHOICE_AMOUNTS, noResultsLine, noResultsSaid, noResultsAgain, carriedPairHint, chipsInScope, COMPARE_HINTS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
   chatLength, chatLengthFor, toldCareersText,
   GENERAL_GUIDANCE_TIMEOUT_MS,
   GROUNDED_GUIDANCE_PROMPT,
@@ -9608,17 +9608,19 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   function monthPlan(t: MoveTurn): Moved | undefined {
     const { input } = t;
     if (input.mode === "anonymous" || platformOfPartner(input.auth.tenantId) !== "pathlynks" || deps.blockPortalJourney || stressSignal(t.typed) || distressAsk(t.typed)) return undefined;
-    if (countriesInLocalized(t.typed).length > 0 || saysStudy(t.typed) || input.memory?.facts.some((f) => f.source === "pathlynks" && f.key === "quest_next_step")) return undefined;
+    if (countriesInLocalized(t.typed).length > 0 || saysStudy(t.typed)) return undefined;
     // Talk of anything but results that could not be read is what the next step goes on from.
-    // 26 Dec: a results reply is kept as a receipt only, so it counts as results talk when the site signed the student's assessments.
+    // 26 Dec: a results reply is kept as a receipt only, so it counts as results talk when the site signed the student's assessments. The student's own next activity stops the plan only outside such talk.
     const signed = signedAssessments(input.memory);
-    const recent = t.seen.slice(-2), last = recent.at(-1), kept = (x: { a: string }): boolean => LIVE_RECEIPT_RE.test(x.a);
-    const onResults = signed && last && kept(last) && !SHORTLIST_WORD_RE.test(last.q) && !OTHER_RECORD_RE.test(last.q) && recent.some((x) => kept(x) && OWN_RESULTS_ASK_RE.test(x.q));
-    if (last && !recent.some((x) => noResultsSaid(x.a)) && !onResults) return undefined;
-    const lang = askLang(t.lang, t.typed), words = MONTH_PLAN[lang], done = (signed?.done ?? 0) > 0;
+    const recent = t.seen.slice(-2), last = recent.at(-1), own = (x: { q: string; a: string }): boolean => x.a === CAREER_RECEIPT || LIVE_RECEIPT_RE.test(x.a) && !SHORTLIST_WORD_RE.test(x.q) && !OTHER_RECORD_RE.test(x.q);
+    const onResults = (signed?.done ?? 0) > 0 && last && own(last) && recent.some((x) => own(x) && (x.a === CAREER_RECEIPT || OWN_RESULTS_ASK_RE.test(x.q)));
+    const activity = input.memory?.facts.some((f) => f.source === "pathlynks" && f.key === "quest_next_step");
+    if (recent.some((x) => sourceTurnUnsafe(x.q)) || !onResults && (activity || last && !recent.some((x) => noResultsSaid(x.a)))) return undefined;
+    const lang = askLang(t.lang, t.typed), words = MONTH_PLAN[lang], done = (signed?.done ?? 0) > 0, saved = confirmedValue(input.memory?.facts ?? [], "career_goal");
+    const goal = saved && saved.length <= 40 && !sourceTurnUnsafe(saved) ? saved : undefined, first = !done ? words.start : goal ? words.doneGoal.replace("{goal}", () => goal) : words.done;
     const pages = openableTools("pathlynks").filter((p) => p.id === "career_library" || p.id === (done ? "my_matches" : "page_assessments")).reverse();
     const card = toolCardsUi(pages, lang, false);
-    return { result: movedReply(input, [...(signed ? [] : [words.unseen]), words.plan.replace("{first}", done ? words.done : words.start), done ? words.askDone : words.askStart].join("\n\n"),
+    return { result: movedReply(input, [...(signed ? [] : [words.unseen]), words.plan.replace("{first}", () => first), ...(activity ? [words.activity] : []), done ? words.askDone : words.askStart].join("\n\n"),
       { selectedTool: "navigate_steps", ...(card ? { cardUi: card } : {}) }) };
   }
   /** "What now?": one sentence and one page of the closed catalog, on the site the student is on. After a search: compare, then the shortlist; after a shortlist: cost,
