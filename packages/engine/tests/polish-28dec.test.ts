@@ -85,7 +85,14 @@ test("28 Dec (item 1): the shortlist steps say where the Shortlist button is", a
 });
 
 test("28 Dec (item 5): a model answer that offers a closed scheme or a 100 percent claim never reaches the student", async () => {
-  const r = await guest("Which exam do I need for Canada, and how do I get the permit fast?", "Apply through the Student Direct Stream for a faster study permit. IELTS and TOEFL are both widely accepted. 100 percent of Canadian institutions accept TOEFL. Check your own programme page.");
-  assert.match(r.message ?? "", /Check your own programme page/u, "the rest of the answer stays");
-  assert.doesNotMatch(r.message ?? "", /Student Direct Stream|100 percent/u);
+  for (const bad of ["Apply through the Student Direct Stream for a faster study permit.", "100 percent of Canadian institutions accept TOEFL."]) {
+    const r = await guest("Which exam do I need for Canada, and how do I get the permit fast?", `${bad} IELTS and TOEFL are both widely accepted.`);
+    assert.match(r.message ?? "", /IELTS and TOEFL are both widely accepted/u, "the rest of the answer stays");
+    assert.doesNotMatch(r.message ?? "", /Student Direct Stream|100 percent/u);
+  }
+});
+
+test("28 Dec (item 4): the stream prompt says the options answer the question back, never stream names", async () => {
+  const { GENERAL_GUIDANCE_PROMPT } = await import("../src/student/lang.js");
+  assert.match(GENERAL_GUIDANCE_PROMPT, /options beside the question are answers to that question[^.]*school subjects[^.]*never the names of the streams/u);
 });
