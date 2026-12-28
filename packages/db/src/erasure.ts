@@ -1971,7 +1971,8 @@ export async function executeErasure(db: Db, requestId: string, options: Execute
     if (options.testMarks !== undefined && !halt) {
       const name = COLLECTION_NAMES.test_accounts;
       try {
-        const handle = (typeof options.testMarks.db === "function" ? options.testMarks.db() : options.testMarks.db) ?? db;
+        const given = options.testMarks.db;
+        const handle = (typeof given === "function" ? given() : given) ?? db;
         if (tenantIdOf(handle) !== undefined) throw Object.assign(new Error("test_marks_db_required"), { name: "test_marks_db_required" });
         const own = tenantIdOf(db);
         const sites = [...new Set(options.guestTenants ?? (own === undefined ? [] : [own]))];
