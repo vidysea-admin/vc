@@ -4034,9 +4034,9 @@ function onlyDropsFiller(sentence: string, reworded: string): boolean {
  *  keep the old reply, and another person's list never opens the student's own. */
 export function savedCareersShowAsk(text: string, ownStudentId: string): boolean {
   const t = text.normalize("NFC").trim();
-  if (/\b(?:remove|delete|clear|how|what\s+is|what\s+are|can\s+i|could\s+i|limit|maximum|kitne|kaise|kya\s+hai)\b|हटा|डिलीट|कैसे|कितने|क्या\s+है/iu.test(t)) return false;
+  if (/\b(?:remove|delete|clear|compare|rank|best|save|add|how|what\s+is|what\s+are|can\s+i|could\s+i|limit|maximum|kitne|kaise|kya\s+hai)\b|तुलना|जोड़|हटा|डिलीट|कैसे|कितने|क्या\s+है/iu.test(t)) return false;
   if (ownerOfAsk(t, ownStudentId) !== "own") return false;
-  return /\b(?:show|open|list|see|view|display|where|dikha|dikhao|kholo|khol|dekh|dekhna|dekhao)\b|दिखा|खोल|देख|कहाँ|कहां|\bkahan\b/iu.test(t) || t.split(/\s+/).length <= 4;
+  return /\b(?:show|open|list|see|view|display|where|dikha|dikhao|kholo|khol|dekh|dekhna|dekhao)\b|दिखा|खोल|देख|कहाँ|कहां|\bkahan\b/iu.test(t) || /^(?:(?:my|mere|meri|मेरे|मेरी)\s+)?(?:saved\s+careers?|(?:सेव|सहेजे)\s+(?:किए\s+)?(?:हुए\s+)?करियर)(?:\s+(?:list|please|pls))?[?!.।\s]*$/iu.test(t);
 }
 /** 29 Dec (w6-next): the site's own finished application statuses, shared by the port and the signed version of "what next" ("ready_to_submit" is not one). */
 const APPLICATION_FINAL_STATUS = /^(?:submitted|offer_received|offer_accepted|offer_declined|accepted|enrolled|rejected|closed_declined|closed|declined|withdrawn)$/;
@@ -4047,7 +4047,7 @@ const FRAME_NOUN = /^(?:colleges?|universit(?:y|ies)|uni|courses?|कॉले�
 const FRAME_WISH = /^(?:want|wants|need|needs|wanna|looking|chahiye|chaiye|chahta|chahti|चाहिए|चाहता|चाहती)$/iu;
 const EDGE_FILLER = /^(?:of|in|on|mein|me|jo|se|ko|wala|wali|wale|में|से|को|जो|वाला|वाली)$/iu;
 export function topicOnly(sentence: string): string {
-  const words = sentence.split(" ").filter((w) => w !== ""), clean = (w: string): string => w.replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu, "");
+  const words = sentence.replace(/\bnear\s+(?:me|by)\b|\bnearby\b/giu, " ").split(" ").filter((w) => w !== "" && !/^(?:mein|jo|ho|में|जो|हो)$/iu.test(w)), clean = (w: string): string => w.replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu, "");
   if (!words.some((w) => FRAME_NOUN.test(clean(w))) || !words.some((w) => FRAME_WISH.test(clean(w))) || countriesInLocalized(sentence).length > 0) return sentence;
   // A name keeps its noun: "College of Engineering Pune", "Commerce College Jaipur". Sentence start and "I" are not capitals that name something.
   const caps = (k: number): boolean => k > 0 && k < words.length && clean(words[k]!) !== "I" && /^\p{Lu}/u.test(clean(words[k]!));
@@ -7451,7 +7451,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const savedFact = fact("saved_careers"), savedList = savedFact ? factListRows(savedFact) : undefined;
     const subjects = plain(fact("chosen_subjects")?.replace(/,\s*more not shown$/i, ""), 80);
     return pathlynksNextStep({ ...(signed ? { started: signed.started, done: signed.done } : {}), ...(top ? { firstMatch: top } : {}),
-      ...(savedList ? { saved: savedList.rows.length + savedList.more } : {}), ...(plain(fact("grade"), 20) ? { grade: plain(fact("grade"), 20)! } : {}), ...(subjects ? { subjects } : {}) }, lang);
+      ...(savedList && !savedList.atLeast ? { saved: savedList.rows.length + savedList.more } : {}), ...(plain(fact("grade"), 20) ? { grade: plain(fact("grade"), 20)! } : {}), ...(subjects ? { subjects } : {}) }, lang);
   }
   /** 23 Dec (S-WN): "what should I do next this month?" on PathLynks when no step of the student's own can be read and no choice is being talked over: a short plan and its two pages.
    *  Undefined = the turn keeps the path it had. */

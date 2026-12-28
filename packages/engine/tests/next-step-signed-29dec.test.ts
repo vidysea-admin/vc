@@ -92,6 +92,8 @@ test("PathLynks, signed facts only: matches present and none saved names the fir
   const exact = "Here is one step to take next:\nOpen My Matches and look at your first match, Healthcare and Medicine. Save a career from it if it feels like you. Your results are ready and this shows what each match involves.";
   assert.equal(m, exact);
   assert.equal(saved, exact, "one saved career is not 'compare two'");
+  // A list the site cut may hold more: no count is said.
+  for (const cut of ["Doctor; more not shown", "Doctor; Pilot; Actuary; more not shown"]) assert.equal((await ask("pathlynks-preprod", "What should I do next?", [...facts, P("saved_careers", cut)])).response.message ?? "", exact, cut);
 });
 
 // ---- 29 Dec (coordinator A, B, C): the same live conditions, no port, no decided move that helps ----
@@ -228,4 +230,19 @@ test("R7 and R8: a bare grade number is a class; Hindi and Hinglish keep a neutr
   }
   assert.match(pathlynksNextStep({ started: 1, done: 1 }, "hi-Latn")!.message, /Aapka 1 assessment shuru hua hai, poora nahi hua/);
   assert.match(pathlynksNextStep({ started: 1, done: 1 }, "hi")!.message, /आपका 1 असेसमेंट शुरू हुआ है, पूरा नहीं हुआ/u);
+});
+
+import { isNextStepAsk } from "../src/student/classify.js";
+import { savedCareersShowAsk } from "../src/student/graph.js";
+
+test("recheck: polite endings, short asks and 'near me' are read; a statement or a compare opens no page; a cut saved list is never counted", async () => {
+  for (const t of ["next step", "Next step?", "what next please", "what next sir", "what next sir ji", "what should I do next please"]) assert.equal(isNextStepAsk(t, true), true, t);
+  for (const t of ["next steps for my visa", "next step mein fees kitni hai", "please", "sir"]) assert.equal(isNextStepAsk(t, true), false, t);
+  for (const t of ["pending assessments", "which assessments do I still need to take?", "which assessments have I not taken", "असेसमेंट कौन से बाकी हैं"]) assert.equal(isLeftAssessmentsAsk(t), true, t);
+  for (const t of ["my pending assessments are too long", "which assessments do I still need to take for IELTS"]) assert.equal(isLeftAssessmentsAsk(t), false, t);
+  for (const t of ["my saved careers", "saved careers list", "show my saved careers", "मेरे सेव किए हुए करियर"]) assert.equal(savedCareersShowAsk(t, "s1"), true, t);
+  for (const t of ["I saved careers", "compare my saved careers", "rank saved careers", "save career"]) assert.equal(savedCareersShowAsk(t, "s1"), false, t);
+  assert.equal(topicOnly("I want an engineering college near me"), "engineering");
+  assert.equal(topicOnly("mujhe Delhi mein medical college chahiye"), "Delhi medical");
+  assert.equal(topicOnly("mujhe commerce college chahiye jo sasta ho"), "commerce sasta");
 });

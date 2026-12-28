@@ -695,6 +695,7 @@ const NEXT_STEP_RES: RegExp[] = [
   /\bnext\s+steps?\s+(?:for\s+me|kya)\b/iu,
   /\bab\s+(?:mujhe\s+)?kya\s+kar(?:na|u|un|oon)\b/iu,
   /(?:मेरा|अगला)\s+(?:अगला\s+)?(?:कदम|स्टेप)/u,
+  /^next\s+steps?(?=[?!.\s]*$)/iu,
   // 28 Dec (unit next): whole-message asks in plain words; the caller anchors them to the whole text.
   /\b(?:ab\s+(?:mujhe\s+)?|mujhe\s+ab\s+|(?:is|iss)\s+(?:hafte|mahine|mahina)\s+(?:mujhe\s+)?(?:ab\s+)?|aage\s+)kya\s+kar(?:na|u|un|oon)\b/iu,
   // 29 Dec (w6-next): short whole-message forms; "what next year fees" and "now what do I do about visa" have words after them, so they stay out (a bare-mode match must end the text).
@@ -710,6 +711,9 @@ const LEFT_ASSESSMENT_RES: RegExp[] = [
   new RegExp(String.raw`^(?:(?:ok|okay|so|hi|hey|please)[\s,]+)*(?:which|what)\s+(?:of\s+)?(?:my\s+)?assessments?\s+(?:are|is|do\s+i\s+have)?\s*(?:still\s+)?${LEFT_WORD}(?:\s+(?:for\s+me|to\s+(?:do|take)))?$`, "iu"),
   new RegExp(String.raw`^(?:my\s+)?assessments?\s+(?:still\s+)?${LEFT_WORD}(?:\s+for\s+me)?$`, "iu"),
   /^(?:mere\s+)?(?:kaun\s*se|kaunse|konsa|konse|kaun\s+sa)\s+(?:mere\s+)?assessments?\s+(?:abhi\s+)?(?:baaki|baki|bacha|bache|pending)(?:\s+(?:hain|hai|hein))?$/iu,
+  /^(?:my\s+|mere\s+)?(?:pending|remaining|unfinished|incomplete)\s+assessments?$/iu,
+  /^(?:which|what)\s+(?:of\s+my\s+)?assessments?\s+(?:do\s+i\s+still\s+(?:need|have)\s+to\s+(?:take|do|complete|finish|give)|have\s+i\s+not\s+(?:taken|done|completed|finished|given)(?:\s+yet)?)$/iu,
+  /^(?:मेरे\s+)?असेसमेंट\s+(?:कौन\s*से|कौनसे)\s+(?:अभी\s+)?(?:बाकी|बचे|शेष)(?:\s+हैं|\s+है)?$/u,
   /^(?:maine|maine\s+abhi\s+tak)\s+kaun\s*se\s+assessments?\s+nahi\s+(?:diye|kiye|diya|kiya)$/iu,
   /^(?:मेरे\s+)?(?:कौन\s*से|कौनसे)\s+(?:मेरे\s+)?असेसमेंट\s+(?:अभी\s+)?(?:बाकी|बचे|शेष)(?:\s+हैं|\s+है)?$/u,
 ];
@@ -720,6 +724,9 @@ export const isLeftAssessmentsAsk = (text: string): boolean => {
 export function isNextStepAsk(text: string, bareOnly = false): boolean {
   const t = (text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
   if (t.length === 0 || t.length > 200 || isSavedDataAsk(t)) return false;
+  // "what next please", "what next sir": a polite word at the end changes nothing.
+  const polite = t.replace(/[\s,]+(?:please|pls|plz|sir|ma'?am|ji)(?:\s+(?:ji|please))?[?!.।\s]*$/iu, "");
+  if (polite !== t && polite !== "") return isNextStepAsk(polite, bareOnly);
   if (!bareOnly) return NEXT_STEP_RES.some((re) => re.test(t));
   // A qualified question ("what should I do next if ...") supplies its own topic.
   if (NEXT_STEP_RE.test(t)) return true;
