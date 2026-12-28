@@ -181,7 +181,11 @@ test("26 Dec (S-25): with the report unreadable, a finished student hears the as
   const matches = {key:"career_matches", value:["Healthcare (fit: 97, careers: Doctor, Nurse)","Design (fit: 97, careers: Illustrator)","Technology (fit: 96, careers: Tester)","Finance (fit: 95, careers: Auditor)"].join("; "), source:"pathlynks" as const};
   const ports = {getAssessmentStatus: unavailable, getCombinedReportSummary: unavailable};
   const said = await ask("Show my assessment results.",[done,matches],ports);
-  assert.match(said,/can't open the report itself right now[\s\S]*finished 2 assessments: Learning Style, Personality\.[\s\S]*strongest match is Healthcare \(fit 97\), but your top 4 matches are nearly level[\s\S]*One thing to try: /);
+  assert.match(said,/finished 2 assessments\. What each one looks at:\n- Learning Style: [^\n]+\n- Personality: [^\n]+\n[\s\S]*strongest match is Healthcare \(fit 97\), but your top 4 matches are nearly level[\s\S]*One thing to try: /);
+  // 28 Dec (S-25x): the way to each result is said, and not that something cannot be opened.
+  assert.match(said,/its own report: open My Report and press View Report/);
+  assert.doesNotMatch(said,/can't open/);
+  assert.match(said,/\?$/);
   assert.match(said,/\/my-report/);
   // Matches held back are not said, and a stressed ask keeps the short reply.
   const held = (await reply("Show my assessment results.",[done,matches],ports,"pathlynks-preprod",{blockPortalMatches:async()=>true} as never)).message ?? "";
@@ -336,4 +340,40 @@ test("no finished assessment: no chip asks about results, matches or finished as
       assert.deepEqual(chips.filter(c=>/\bmy (?:results|top|first)|have I completed|mere (?:results|top|completed)|मेरे (?:रिजल्ट|असेसमेंट)|मेरा पहला/i.test(c.ask)),[],text);
       assert.ok(chips.length > 0,text);
     }
+});
+// 28 Dec (S-25x): two asks for the results in a row got the same block twice. The reply before is saved only as its receipt.
+test("28 Dec (S-25x): asked again right after, the results come short and end in a choice between the top matches", async () => {
+  const done = {...status, value:"3 assessments completed; Learning Style; Personality; Multiple Intelligence"};
+  const top = {key:"career_matches", value:["Technology (fit: 97, careers: Tester)","Healthcare (fit: 96, careers: Doctor, Nurse)","Education (fit: 96, careers: Teacher)","Finance (fit: 95, careers: Auditor)"].join("; "), source:"pathlynks" as const};
+  const ports = {getAssessmentStatus: unavailable, getCombinedReportSummary: unavailable, getStudentProfile: unavailable, getSavedCareers: unavailable, getCompareList: unavailable};
+  const after = async (before: string, text: string, answer = "Your portal records are checked live.") => (await runStudentTurn({
+    kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, pathlynks: ports, pathlynksTimeoutMs: 100,
+  }, { mode: "authenticated", auth, threadId: "t", turnId: "r", text, memory: { revision:"r1", messages:[{role:"user",text:before},{role:"assistant",text:answer}] as never, facts:[done,top] } })).response;
+  const first = "What do my PathLynks records say about me? List my assessment results and what they mean for my career choice.";
+  const again = await after(first,"Show my assessment results"), said = again.message ?? "";
+  assert.match(said,/^In short: you have finished 3 assessments \(Learning Style, Personality, Multiple Intelligence\)/);
+  assert.match(said,/Technology \(fit 97\)/);
+  assert.match(said,/View Report/);
+  assert.match(said,/Technology, Healthcare or Education\?$/);
+  assert.doesNotMatch(said,/One thing to try|- Personality:/);
+  assert.deepEqual(chipsOf(again.ui).map(c=>c.label),["Technology","Healthcare","Education"]);
+  // Another record, or an answer that was no record, came before: the whole explanation.
+  for (const [before,answer] of [["Show my shortlist results",undefined],["Which assessments should I take?","Start with Learning Style."]] as const)
+    assert.match((await after(before,"Show my assessment results",answer)).message ?? "",/What each one looks at:/,before);
+  assert.match((await after("mere assessment results dikhao","mere assessment results dikhao")).message ?? "",/^Short mein: /);
+  assert.match((await after("मेरे असेसमेंट के नतीजे दिखाओ","मेरे असेसमेंट के नतीजे दिखाओ")).message ?? "",/^संक्षेप में: /);
+});
+test("28 Dec: the results asked for in Hinglish or Hindi are explained in that language, and a list of assessments stays a list", async () => {
+  const ports = {getAssessmentStatus: unavailable, getCombinedReportSummary: unavailable};
+  const latin = await ask("mere assessment results dikhao",[status,matches],ports), hindi = await ask("मेरे असेसमेंट के नतीजे दिखाओ",[status,matches],ports);
+  assert.match(latin,/2 assessments poore kiye hain\. Har ek kya dekhta hai:\n- Learning Style: aap [\s\S]*Healthcare/); assert.doesNotMatch(latin,/I can't read|right now/);
+  assert.match(hindi,/2 असेसमेंट पूरे किए हैं। हर एक क्या देखता है:\n- Learning Style: आप [\s\S]*Healthcare/); assert.doesNotMatch(hindi,/I can't read|right now/);
+  for (const text of ["Mere completed assessments dikhao","मेरे असेसमेंट दिखाओ"]) { const m = await ask(text,[status,matches],ports); assert.match(m,/- Personality/,text); assert.doesNotMatch(m,/Healthcare|What each|kya dekhta|क्या देखता/,text); }
+});
+test("28 Dec (S-25x): an assessment the chat has no words for is only named, and an unread name list gives the count", async () => {
+  const ports = {getAssessmentStatus: unavailable, getCombinedReportSummary: unavailable};
+  const said = await ask("Show my assessment results.",[{...status,value:"2 assessments completed; Resilience; Personality"},matches],ports);
+  assert.match(said,/\n- Resilience\n- Personality: /);
+  const counted = await ask("Show my assessment results.",[{...status,value:"3 assessments completed; Personality"},matches],ports);
+  assert.match(counted,/You have finished 3 assessments\./); assert.doesNotMatch(counted,/looks at/);
 });

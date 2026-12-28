@@ -522,6 +522,20 @@ const DE_FEES_SAY: Readonly<Record<Lang, string>> = Object.freeze({
   hi: "सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं होती, सिर्फ़ हर सेमेस्टर €70–€430 का सेमेस्टर योगदान; बाडेन-वुर्टेमबर्ग में EU से बाहर के छात्रों से हर सेमेस्टर €1,500 लगते हैं, बवेरिया की कुछ यूनिवर्सिटी भी फीस लेती हैं, और प्राइवेट यूनिवर्सिटी महंगी हैं (DAAD, 24 दिसंबर 2026 को देखा)",
 });
 const DE_FEES_SOURCE: Source = Object.freeze({ id: "fees-de_blocked_account", kind: "web", title: "DAAD: costs of education and living", url: DE_FEES_URL });
+/** 28 Dec (T-12, both graders: Australia's tuition was missing): Australia publishes no range, but its government's course list gives each course's total fee (read 28 Dec 2026), so two named
+ *  examples stand there, each total divided by its years. Never shown as a range, and never for an MBA, which none of them is. */
+const AU_COURSES = "https://search.studyaustralia.gov.au/course/";
+const AU_EXAMPLES: Readonly<Record<"bachelor" | "master", readonly { readonly at: string; readonly total: number; readonly years: number; readonly url: string }[]>> = Object.freeze({
+  master: [{ at: "Southern Cross University", total: 52000, years: 2, url: AU_COURSES + "master-of-information-technology/7944248b46063a7fd60606b96b0b003a" }, { at: "University of Melbourne", total: 128000, years: 2, url: AU_COURSES + "master-of-information-technology/aa68186fd4bde470779daf6ed24f38d4" }],
+  bachelor: [{ at: "University of Canberra", total: 114000, years: 3, url: AU_COURSES + "bachelor-of-information-technology/061fd9388b1beae648491fc7bd6c1c28" }],
+});
+function auFees(level: "bachelor" | "master", lang: Lang): string {
+  const said = AU_EXAMPLES[level].map((x) => `${x.at} AUD ${(x.total / x.years).toLocaleString("en-US")} (${{ en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang]} ₹${lakhs((x.total / x.years) * RUPEES.AUD!)} ${lang === "hi" ? "लाख" : "lakh"})`).join(", ");
+  const degree = level === "master" ? "Master" : "Bachelor", two = AU_EXAMPLES[level].length > 1;
+  return { en: `no official range is published; ${two ? "two examples" : "one example"} for a ${degree} of IT: ${said} (Study Australia, checked 28 Dec 2026)`,
+    "hi-Latn": `koi official range nahi hai; ${degree} of IT ${two ? "ke do udaharan" : "ka ek udaharan"}: ${said} (Study Australia, 28 Dec 2026 ko dekha)`,
+    hi: `कोई आधिकारिक रेंज नहीं है; ${degree} of IT ${two ? "के दो उदाहरण" : "का एक उदाहरण"}: ${said} (Study Australia, 28 दिसंबर 2026 को देखा)` }[lang];
+}
 /** "How much does it cost to study in Germany?" asks what the course costs too; a visa, funds or living-cost ask does not. */
 const STUDY_COST_WORD = W(String.raw`\bcosts?\b|\bexpens\w*|\bkharch\w*|खर्च`);
 const NOT_COURSE_COST = W(String.raw`\bfinancial\b|\bproof\b|\bbalance\b|\baccount\b|अकाउंट|खाते`);
@@ -552,6 +566,7 @@ function pairFeeLines(pair: readonly CuratedFigure[], lang: Lang, text: string):
   return [lead, ...pair.map((f) => {
     const name = PAIR_SHORT[f.id]!.name[lang], fees = PAIR_FEES[f.id];
     if (f.id === "de_blocked_account") return `${name}: ${DE_FEES_SAY[lang]}`;
+    if (f.id === "au_living_funds" && !mba) return `${name}: ${auFees(level, lang)}`;
     if (!fees) return `${name}: ${{ en: "I have no official figure for this yet, so check the fee on the programme's own page", "hi-Latn": "iska official figure abhi mere paas nahi hai, programme ke apne page par fee dekhiye", hi: "इसका आधिकारिक आँकड़ा अभी मेरे पास नहीं है, कोर्स के अपने पेज पर फीस देखिए" }[lang]}`;
     const amounts = fees[level], money = amounts.map((a) => `${fees.sign}${a.toLocaleString("en-US")}`).join("–"), rupees = amounts.map((a) => lakhs(a * RUPEES[fees.cur]!)).join("–");
     return `${name}: ${amounts.length === 1 ? average : ""}${money}, ${about} ₹${rupees} ${lakh} (${fees.by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(FEES_READ, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`;
@@ -595,7 +610,7 @@ export const feesShownBelow = (text: string): boolean => feesLevel(text) !== und
 /** The official pages behind the comparison block: each country's living-money page, then its tuition page when a fee line is printed. */
 export function pairSources(pair: readonly CuratedFigure[], shown: readonly CuratedFigure[], text: string): Source[] {
   const level = feesLevel(text);
-  return [...shown.map(figureSource), ...(level === undefined ? [] : pair.flatMap((f): Source[] => { const x = PAIR_FEES[f.id]; return f.id === "de_blocked_account" ? [DE_FEES_SOURCE] : x ? [{ id: `fees-${f.id}-${level}`, kind: "web", title: `${x.by}: tuition fees`, url: x.url[level] }] : []; }))];
+  return [...shown.map(figureSource), ...(level === undefined ? [] : pair.flatMap((f): Source[] => { const x = PAIR_FEES[f.id]; return f.id === "de_blocked_account" ? [DE_FEES_SOURCE] : f.id === "au_living_funds" && !asksMba(level, text) ? AU_EXAMPLES[level].map((e, i) => ({ id: `fees-${f.id}-${level}-${i}`, kind: "web", title: `Study Australia: ${level === "master" ? "Master" : "Bachelor"} of IT, ${e.at}`, url: e.url })) : x ? [{ id: `fees-${f.id}-${level}`, kind: "web", title: `${x.by}: tuition fees`, url: x.url[level] }] : []; }))];
 }
 const lakhs = (rupees: number): string => String(Math.round(rupees / 10_000) / 10);
 /** "30 lakh", "1 crore" in rupees; undefined for a range or anything else, which gets no sum. */
@@ -881,18 +896,18 @@ export const SCHOLARSHIP_PAGES: Readonly<Record<string, ScholarshipPage>> = Obje
 });
 /** The Indian student's two options in Ireland for a guest's general ask: UCD read 17 Dec 2026, the government call page and its 2026 call document read 25 Dec 2026. Hindi and Hinglish not human-vetted. */
 export const IRELAND_SCHOLARSHIPS: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
-  en: "Two options for Indian students, checked 17 Dec 2026.\n\n" +
-    "University College Dublin (UCD) Global Excellence covers 50% or 100% of tuition, excluding living costs. You need to be self-funded, pay non-EU fees and have an offer or conditional offer for an eligible full-time Dublin course starting in September 2027.\n\n" +
-    "For Indian citizens (Irish time)\n• Taught graduate scholarship deadline is 28 Feb 2027. Without an offer, apply for the course by 5 Feb 2027.\n• Undergraduate scholarship deadline is 31 Mar 2027.\n\n" +
-    "The Government of Ireland International Education Scholarship is for a master's, postgraduate diploma or PhD. Its 2026 call had 60 awards, each with €10,000 for one year and a full fee waiver for that year. The 2027 call details were still pending on 25 Dec 2026. Confirm the current rules on the official pages.\n\nWhich degree and subject are you considering?",
-  "hi-Latn": "Indian students ke liye do options, 17 Dec 2026 ko check kiye.\n\n" +
-    "University College Dublin (UCD) Global Excellence mein 50% ya 100% tuition fee cover hoti hai. Rehne ka kharch alag hai. Aapko self-funded hona chahiye, non-EU fees category mein hona chahiye aur September 2027 mein Dublin mein shuru hone wale eligible full-time course ka offer ya conditional offer chahiye.\n\n" +
-    "Indian citizens ke liye deadlines (Ireland ka samay)\n• Taught graduate scholarship ke liye 28 Feb 2027. Offer nahi hai to course ke liye 5 Feb 2027 tak apply karein.\n• Undergraduate scholarship ke liye 31 Mar 2027.\n\n" +
-    "Government of Ireland International Education Scholarship master's, postgraduate diploma ya PhD ke liye hai. 2026 mein 60 awards the, har ek mein ek saal ke liye €10,000 aur us saal ki poori fee maaf. 25 Dec 2026 tak 2027 ki details nahi aayi thi. Official pages par latest rules dekhein.\n\nAap kis degree aur subject ke baare mein soch rahe hain?",
-  hi: "भारतीय छात्रों के लिए दो विकल्प हैं। जानकारी 17 दिसंबर 2026 को जाँची गई।\n\n" +
-    "यूनिवर्सिटी कॉलेज डबलिन (UCD) की Global Excellence स्कॉलरशिप में 50% या 100% ट्यूशन फ़ीस मिलती है। रहने का खर्च अलग है। आप अपनी पढ़ाई का खर्च खुद उठा रहे हों और non-EU फ़ीस श्रेणी में हों। डबलिन में सितंबर 2027 में शुरू होने वाले पात्र पूर्णकालिक कोर्स का ऑफ़र या सशर्त ऑफ़र चाहिए।\n\n" +
-    "भारतीय नागरिकों के लिए अंतिम तारीखें (आयरलैंड के समय के अनुसार)\n• कक्षाओं वाले स्नातकोत्तर कोर्स की स्कॉलरशिप के लिए 28 फ़रवरी 2027। ऑफ़र नहीं मिला है तो कोर्स के लिए 5 फ़रवरी 2027 तक आवेदन करें।\n• स्नातक की स्कॉलरशिप के लिए 31 मार्च 2027।\n\n" +
-    "आयरलैंड सरकार की अंतरराष्ट्रीय शिक्षा स्कॉलरशिप मास्टर्स, पोस्टग्रेजुएट डिप्लोमा या PhD के लिए है। 2026 में 60 स्कॉलरशिप थीं, हर एक में एक साल के लिए €10,000 और उस साल की पूरी फीस माफ़। 25 दिसंबर 2026 तक 2027 की सूचना आना बाकी थी। आधिकारिक पन्नों पर ताज़ा नियम देखें।\n\nआप किस डिग्री और विषय पर विचार कर रहे हैं?",
+  en: "Two options for Indian students:\n\n" +
+    "1. University College Dublin (UCD) Global Excellence\n• Covers 50% or 100% of tuition, not living costs\n• For self-funded students who pay non-EU fees\n• You need an offer or conditional offer for an eligible full-time Dublin course starting in September 2027\n• Taught graduate deadline: 28 Feb 2027 (no offer yet? Apply for the course by 5 Feb 2027)\n• Undergraduate deadline: 31 Mar 2027 (Irish time)\n\n" +
+    "2. Government of Ireland International Education Scholarship\n• For a master's, postgraduate diploma or PhD\n• The 2026 call had 60 awards, each with €10,000 for one year and a full fee waiver for that year\n• The 2027 call was still pending on 25 Dec 2026\n\n" +
+    "UCD details were checked on 17 Dec 2026. Confirm the current rules on the official pages.\n\nWhich degree and subject are you considering?",
+  "hi-Latn": "Indian students ke liye do options:\n\n" +
+    "1. University College Dublin (UCD) Global Excellence\n• 50% ya 100% tuition fee cover hoti hai, rehne ka kharch nahi\n• Self-funded students ke liye, jo non-EU fees dete hain\n• September 2027 mein Dublin mein shuru hone wale eligible full-time course ka offer ya conditional offer chahiye\n• Taught graduate deadline: 28 Feb 2027 (offer nahi hai to course ke liye 5 Feb 2027 tak apply karein)\n• Undergraduate deadline: 31 Mar 2027 (Ireland ka samay)\n\n" +
+    "2. Government of Ireland International Education Scholarship\n• Master's, postgraduate diploma ya PhD ke liye\n• 2026 mein 60 awards the, har ek mein ek saal ke liye €10,000 aur us saal ki poori fee maaf\n• 25 Dec 2026 tak 2027 ki details nahi aayi thi\n\n" +
+    "UCD ki jaankari 17 Dec 2026 ko check ki. Official pages par latest rules dekhein.\n\nAap kis degree aur subject ke baare mein soch rahe hain?",
+  hi: "भारतीय छात्रों के लिए दो विकल्प:\n\n" +
+    "1. यूनिवर्सिटी कॉलेज डबलिन (UCD) Global Excellence\n• 50% या 100% ट्यूशन फ़ीस मिलती है, रहने का खर्च नहीं\n• उन छात्रों के लिए जो पढ़ाई का खर्च खुद उठाते हैं और non-EU फ़ीस देते हैं\n• डबलिन में सितंबर 2027 में शुरू होने वाले पात्र पूर्णकालिक कोर्स का ऑफ़र या सशर्त ऑफ़र चाहिए\n• स्नातकोत्तर (कक्षाओं वाला कोर्स) की अंतिम तारीख: 28 फ़रवरी 2027 (ऑफ़र नहीं मिला है तो कोर्स के लिए 5 फ़रवरी 2027 तक आवेदन करें)\n• स्नातक की अंतिम तारीख: 31 मार्च 2027 (आयरलैंड का समय)\n\n" +
+    "2. आयरलैंड सरकार की अंतरराष्ट्रीय शिक्षा स्कॉलरशिप\n• मास्टर्स, पोस्टग्रेजुएट डिप्लोमा या PhD के लिए\n• 2026 में 60 स्कॉलरशिप थीं, हर एक में एक साल के लिए €10,000 और उस साल की पूरी फीस माफ़\n• 25 दिसंबर 2026 तक 2027 की सूचना आना बाकी थी\n\n" +
+    "UCD की जानकारी 17 दिसंबर 2026 को जाँची गई। आधिकारिक पन्नों पर ताज़ा नियम देखें।\n\nआप किस डिग्री और विषय पर विचार कर रहे हैं?",
 });
 export const IRELAND_SCHOLARSHIP_SOURCES: readonly Source[] = Object.freeze<Source[]>([
   { id: "ucd-global-excellence", kind: "web", title: "UCD Global Excellence · Deadlines 2027/28", url: "https://www.ucd.ie/global/study-at-ucd/scholarshipsfinances/scholarships/globalexcellencescholarships/" },

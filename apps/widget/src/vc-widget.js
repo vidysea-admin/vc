@@ -4674,6 +4674,10 @@
       row.appendChild(b); bubbleEl.appendChild(row);
       if (draftOpen) loadDraft("", false);
     }
+    function savedAs(choice) {
+      var key = choice.key || (choice.shown && choice.shown.key), v = typeof choice.value === 'string' ? choice.value.trim() : '', cut = Array.from(v);
+      return key && v ? ' ' + factName(key) + ': ' + (cut.length > 120 ? cut.slice(0, 120).join('') + '\u2026' : v) : '';
+    }
     async function decideMemory(choice, action) {
       if (destroyed || busy || !choice || choice.threadId !== selectedThread || !selectedThread) return false;
       var thread = selectedThread;
@@ -4698,7 +4702,7 @@
       } else if (r.status === 409) {
         status.textContent = 'Memory changed. Please review the current choice and try again.';
       } else if (!r.ok) status.textContent = 'Memory could not be updated. Please review and try again.';
-      else add('note', action === 'reject' ? 'Change rejected; your confirmed preference is kept.' : action === 'erase' ? 'Preference forgotten.' : 'Memory updated.');
+      else add('note', action === 'reject' ? 'Change rejected; your confirmed preference is kept.' : action === 'erase' ? 'Preference forgotten.' : 'Memory updated.' + savedAs(choice)); // 28 Dec (S-29): says what is now saved
       return r.ok;
     }
     function showReadOnlyChat(site, refused) {

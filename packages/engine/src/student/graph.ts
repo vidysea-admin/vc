@@ -76,9 +76,11 @@ import {
   CRISIS_MESSAGES,
   DEFAULT_REPLY_LANGS,
   GENERAL_GUIDANCE_PROMPT,
-  CHAT_MAX_SENTENCES, CAREER_RECEIPT, MONTH_PLAN, monthPlanText, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, CHOICE_AMOUNTS, noResultsLine, noResultsSaid, noResultsAgain, carriedPairHint, chipsInScope, COMPARE_HINTS, WISH_WORDS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
+  CHAT_MAX_SENTENCES, CAREER_RECEIPT, MONTH_PLAN, monthPlanText, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, CHOICE_AMOUNTS, noResultsLine, noResultsSaid, noResultsAgain, resultsJustTold, resultsInShort, finishedLine, matchReason, matchQuestion, VIEW_REPORT, OF_RESULT, REPORT_UNREAD, carriedPairHint, chipsInScope, COMPARE_HINTS, WISH_WORDS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
   chatLength, chatLengthFor, toldCareersText,
   GENERAL_GUIDANCE_TIMEOUT_MS,
+  TOLD_CAREERS_WAIT_MS,
+  within,
   GROUNDED_GUIDANCE_PROMPT,
   HELPLINE_GLOSS,
   HELPLINE_LINE_EN_HI,
@@ -767,11 +769,11 @@ async function assessmentEvidence(
   // when selecting the signed result and the requested study activity.
   text = text.replace(/\s+/g, " ").trim();
   const asksLearning = /learning[ -]?style|\bhow\s+i\s+learn\b|\blearn\s+best\b|सीखने|seekhne/i.test(text);
-  const asksNames = /\b(?:which|what|my completed|mere|meri)\s+(?:completed\s+)?assessments?\b|\b(?:name|list)\s+(?:them|my assessments)\b|(?:\bkaun\s*se|\bkon\s*se|कौन\s*से|मेरे)\s+(?:completed\s+)?(?:assessments?|असेसमेंट)/iu.test(text);
+  const asksNames = new RegExp(String.raw`\b(?:which|what|my completed|mere|meri)\s+(?:completed\s+)?assessments?\b(?!${OF_RESULT})|\b(?:name|list)\s+(?:them|my assessments)\b|(?:\bkaun\s*se|\bkon\s*se|कौन\s*से|मेरे)\s+(?:completed\s+)?(?:assessments?|असेसमेंट)(?!${OF_RESULT})`, "iu").test(text);
   const asksStatus = tool === "pathlynks_assessment" || asksNames || /\bassessments?\b.{0,45}\b(?:status|completed|finished|pending|taken)\b/i.test(text);
   const signedStyle = asksLearning ? signedLearningResult(text, memory, explain) : undefined;
   const asksReport = (tool === "pathlynks_report" && !asksLearning) ||
-    /\b(?:combined report|assessment results?|assessment scores?)\b/i.test(text) || (asksLearning && !signedStyle);
+    /\b(?:combined report|assessment results?|assessment scores?)\b/i.test(text) || new RegExp(`(?:assessments?|असेसमेंट)${OF_RESULT}`, "iu").test(text.normalize("NFC")) || (asksLearning && !signedStyle);
   const signed = memory?.facts.find(f => f.source === "pathlynks" && f.key === "assessment_status");
   const [summary, ...titles] = (signed?.value ?? "").split(/;\s+/);
   const count = /^(\d+) assessments? completed(?:, (\d+) started and not finished)?$/.exec(summary ?? "");
@@ -846,7 +848,7 @@ async function assessmentEvidence(
     if (detail) { lines.push(detail); verified=true; }
     else if ((noAssessments || startedSome) && !asksLearning) sayNone();
     else if (!asksLearning || /\bcombined report\b/i.test(text)) {
-      if (report === null) lines.push("I don't see a Combined Report on your PathLynks account yet."); else if (verified || names || learning) { lines.push("I can't read your assessment results from the Combined Report right now."); reportUnread = !asksNames && !asksLearning; } else notSeen();
+      if (report === null) lines.push("I don't see a Combined Report on your PathLynks account yet."); else if (verified || names || learning) { lines.push(REPORT_UNREAD[lang]); reportUnread = !asksNames && !asksLearning; } else notSeen();
     }
   }
   // With a screen check on its way the page may still show the result, so "you may not have finished one" is not said beside it.
@@ -1144,6 +1146,8 @@ function signedAssessments(memory: ExploreMemory): { done: number; started: numb
   const names = titles.map(cleanText).filter((t) => t !== "");
   return { done: Number(count[1]), started: Number(count[2] ?? 0), names: names.length === Number(count[1]) ? names : [] };
 }
+/** The career goal the student confirmed, when it is short and safe to say back. */
+const savedGoal = (memory: ExploreMemory): string | undefined => { const v = confirmedValue(memory?.facts ?? [], "career_goal"); return v && v.length <= 40 && !sourceTurnUnsafe(v) ? v : undefined; };
 const NO_WEB = Promise.resolve("skip" as const);
 const toldCareerFacts = (memory: ExploreMemory) => (memory?.facts ?? []).filter((f) => f.source === "student-confirmed" && CAREER_DETAIL_KEY.test(f.key)).slice(0, 4);
 /** With no result yet: what the student told, as one line. */
@@ -1163,7 +1167,7 @@ async function noneFinishedLine(lang: OwnLang, studentId: string, memory: Explor
   return noResultsLine(lang, open > 0 ? { count: open } : undefined);
 }
 /** Why a match is there: its place, its score, the careers the site lists under it and the student's traits. Never a reason the site did not give. */
-async function whyMatchFits(text: string, wanted: ExplainRequest | undefined, studentId: string, memory: ExploreMemory, port: PathlynksPort | undefined, timeoutMs: number, allowed: boolean): Promise<OwnExplained> {
+async function whyMatchFits(text: string, wanted: ExplainRequest | undefined, studentId: string, memory: ExploreMemory, port: PathlynksPort | undefined, timeoutMs: number, allowed: boolean, goal?: string): Promise<OwnExplained> {
   const lang = ownLang(text);
   const [found, traits, live] = allowed ? await Promise.all([ownCategoryRows(studentId, memory, port, timeoutMs, FACT_LIST_MAX_ROWS), ownRead(port?.getTraitScores?.bind(port, studentId), timeoutMs), ownRead(port?.getAssessmentStatus?.bind(port, studentId), timeoutMs)]) : [{ empty: false, rows: [] as [string, string][] }, undefined, undefined];
   const { rows } = found;
@@ -1204,17 +1208,13 @@ async function whyMatchFits(text: string, wanted: ExplainRequest | undefined, st
   const under = careers ? [{ en: `PathLynks lists these careers under it: ${careers}.`, "hi-Latn": `PathLynks iske neeche yeh careers dikhata hai: ${careers}.`, hi: `PathLynks इसके नीचे ये करियर दिखाता है: ${careers}।` }[lang]] : [];
   // 26 Dec: how many finished assessments the match rests on, with their names when the site gives all of them.
   const signed = one ? signedAssessments(memory) : undefined, rests = signed && isRow(live) && typeof live.completed === "number" && live.completed !== signed.done ? undefined : signed;
-  const of = rests && rests.names.length === rests.done ? `: ${rests.names.join(", ")}` : "";
-  const base = rests && rests.done > 0 ? { en: ` (${rests.done} finished${of})`, "hi-Latn": ` (${rests.done} poore${of})`, hi: ` (${rests.done} पूरे${of})` }[lang] : "";
-  const reason = strong
-    ? { en: `${one ? "It comes" : "They come"} from your assessment results${base}. Your strongest traits there are ${strong}; PathLynks does not say which of them counted for this.`, "hi-Latn": `Yeh aapke assessment results se aata hai${base}. Wahan aapke sabse strong traits hain ${strong}; PathLynks yeh nahi batata ki inme se kaunsa yahan gina gaya.`,
-      hi: `यह आपके असेसमेंट के नतीजों से आता है${base}। वहाँ आपके सबसे मज़बूत गुण हैं ${strong}; PathLynks यह नहीं बताता कि इनमें से कौन सा यहाँ गिना गया।` }[lang]
-    : { en: `${one ? "It comes" : "They come"} from your assessment results${base}. I can see ${scored ? (one ? "the score" : "the scores") : "the place in the list"}, not the detailed reasons behind ${one ? "it" : "them"}.`, "hi-Latn": `Yeh aapke assessment results se aata hai${base}. Mujhe ${scored ? "score" : "list mein jagah"} dikhta hai, iske peeche ke poore kaaran nahi.`,
-      hi: `यह आपके असेसमेंट के नतीजों से आता है${base}। मुझे ${scored ? "स्कोर" : "सूची में जगह"} दिखता है, इसके पीछे के पूरे कारण नहीं।` }[lang];
+  const reason = matchReason(lang, { one: asksOne, scored, strong, done: rests?.done ?? 0, names: rests && rests.names.length === rests.done ? rests.names : [] });
   // 26 Dec: with many matches at nearly one score the place says little, and one step to try comes with it.
   const near = one && nearLevel(rows.map(([, d]) => fitOf(d))), trial = one ? "\n" + careerTrial(lang, careersUnder(memory, one[0])[0] ?? one[0]) : "";
-  const ask = one ? { en: `Does ${one[0]} match what you enjoy?`, "hi-Latn": `Kya ${one[0]} aapki pasand se milta hai?`, hi: `क्या ${one[0]} आपकी पसंद से मिलता है?` }[lang] : CAREER_FIT_QUESTION[lang];
-  return { message: [first, ...(near && at! < near.n ? [nearLine(lang, near)] : []), ...under, reason].join(" ") + trial, ask, page: "pathlynks_career_fit", shown: true, chips: questionChips("results", lang, text) };
+  // 28 Dec: the saved goal is never a reason; it only stands beside the match, and in the question back.
+  const place = one && goal ? matchNamed(names, memory, goal) : undefined;
+  const q = one ? matchQuestion(lang, one[0], goal, place === undefined ? undefined : place === at ? "same" : { name: names[place]!, place: place + 1 }) : undefined;
+  return { message: [first, ...(near && at! < near.n ? [nearLine(lang, near)] : []), ...under, ...(q?.line ? [q.line] : []), reason].join(" ") + trial, ask: q?.ask ?? CAREER_FIT_QUESTION[lang], page: "pathlynks_career_fit", shown: true, chips: questionChips("results", lang, text) };
 }
 
 /** What the results or the report mean: each record in plain words and one step to try, all from what was read. */
@@ -1241,16 +1241,19 @@ async function whatResultsMean(text: string, of: "results" | "report", studentId
   if (body?.summary) lines.push(body.summary);
   if (body?.strengths) lines.push({ en: `Strengths: ${body.strengths}.`, "hi-Latn": `Aapki khoobiyan: ${body.strengths}.`, hi: `आपकी खूबियाँ: ${body.strengths}।` }[lang]);
   if (body?.grow) lines.push({ en: `Areas to grow: ${body.grow}.`, "hi-Latn": `Jahan aur kaam kar sakte hain: ${body.grow}.`, hi: `जहाँ और काम कर सकते हैं: ${body.grow}।` }[lang]);
+  let best = "";
   if (top) {
     const close = numbers.length > 1 && top.fit !== undefined && numbers[1]!.fit !== undefined && Number(top.fit) - Number(numbers[1]!.fit) <= 2;
-    lines.push((top.fit !== undefined ? careerFitReason(lang, { name: top.name, fit: top.fit }, close, nearLevel(numbers.map((n) => n.fit))) : { en: `Your first career match is ${top.name}.`, "hi-Latn": `Aapka pehla career match ${top.name} hai.`, hi: `आपका पहला करियर मैच ${top.name} है।` }[lang])
-      + { en: " It is a place to start exploring, not a verdict.", "hi-Latn": " Yeh dekhna shuru karne ki jagah hai, faisla nahi.", hi: " यह देखना शुरू करने की जगह है, फ़ैसला नहीं।" }[lang]);
+    best = top.fit !== undefined ? careerFitReason(lang, { name: top.name, fit: top.fit }, close, nearLevel(numbers.map((n) => n.fit))) : { en: `Your first career match is ${top.name}.`, "hi-Latn": `Aapka pehla career match ${top.name} hai.`, hi: `आपका पहला करियर मैच ${top.name} है।` }[lang];
+    lines.push(best + { en: " It is a place to start exploring, not a verdict.", "hi-Latn": " Yeh dekhna shuru karne ki jagah hai, faisla nahi.", hi: " यह देखना शुरू करने की जगह है, फ़ैसला नहीं।" }[lang]);
   }
   if (step) lines.push(`${lang === "hi" ? "सीखने की शैली" : "Learning style"}: ${styleFact}${lang === "hi" ? "।" : "."} ${styleMeaning(lang, step[0])}`);
   const read = lines.length > 0;
   if (signed && agrees && signed.done > 0) {
-    const n = signed.done, names = signed.names.length > 0 ? `: ${signed.names.join(", ")}` : "";
-    lines.unshift({ en: `You have finished ${n} assessment${n === 1 ? "" : "s"}${names}.`, "hi-Latn": `Aapne ${n} assessment${n === 1 ? "" : "s"} poore kiye hain${names}.`, hi: `आपने ${n} असेसमेंट पूरे किए हैं${names}।` }[lang]);
+    // 28 Dec (S-25x): asked again right after they were told, the results come short and end in a choice.
+    const names = numbers.slice(0, 3).map((r) => r.name).filter((x) => x.length <= 60);
+    if (best && !body && names.length > 1 && resultsJustTold(memory?.messages)) return { ...resultsInShort(lang, signed.done, signed.names, best, names), page: "pathlynks_report", shown: true, more: true, chips: names.map((x) => ({ label: x, ask: x })) };
+    lines.unshift(finishedLine(lang, signed.done, signed.names));
   }
   if (!read) {
     if (lines.length > 0) return { message: `${lines[0]} ${{ en: "I can't read what they say right now, so I won't guess what they mean.", "hi-Latn": "Unmein kya likha hai, woh abhi padha nahi ja sakta, isliye andaaza lagana theek nahi.", hi: "उनमें क्या लिखा है, वह अभी पढ़ा नहीं जा सकता, इसलिए अंदाज़ा लगाना ठीक नहीं।" }[lang]}`,
@@ -1261,10 +1264,9 @@ async function whatResultsMean(text: string, of: "results" | "report", studentId
   const career = top ? careersUnder(memory, top.name)[0] ?? top.name : undefined;
   const trial = body?.next ?? step?.[1];
   if (trial !== undefined || career) lines.push(careerTrial(lang, career ?? "", trial));
-  const intro = of === "report" && !body
-    ? { en: "I can't open the report itself right now. This is what I can read from your results:", "hi-Latn": "Report abhi khul nahi rahi. Aapke results mein yeh dikhta hai:", hi: "रिपोर्ट अभी खुल नहीं रही। आपके नतीजों में यह दिखता है:" }[lang]
-    : { en: "This is what your PathLynks results say, in plain words:", "hi-Latn": "Aapke PathLynks results aasaan shabdon mein yeh kehte hain:", hi: "आपके PathLynks नतीजे आसान शब्दों में यह कहते हैं:" }[lang];
-  return { message: [intro, ...lines].join("\n"), page: "pathlynks_report", shown: true, more: true, chips: questionChips(top ? "why" : "results", lang, text) };
+  if (!body) lines.push(VIEW_REPORT[lang]);
+  const intro = { en: "This is what your PathLynks results say, in plain words:", "hi-Latn": "Aapke PathLynks results aasaan shabdon mein yeh kehte hain:", hi: "आपके PathLynks नतीजे आसान शब्दों में यह कहते हैं:" }[lang];
+  return { message: [intro, ...lines].join("\n"), ...(top ? { ask: matchQuestion(lang, top.name).ask } : {}), page: "pathlynks_report", shown: true, more: true, chips: questionChips(top ? "why" : "results", lang, text) };
 }
 
 /** The next step of the progress summary: the first stage the student has not started, from a fixed table (the model phrases nothing). */
@@ -2200,6 +2202,11 @@ export const COMPETITOR_SOURCE = /(?:immigration|immigrate|consultan|overseas|ab
 const GROUNDING_REDIRECT_HOST = "vertexaisearch.cloud.google.com";
 // G8 (15 Dec, live 1688f099): a curated official page (figure, work rule) stands before the first non-official web source, not after the
 // consultancy and blog pages. With no such web source (library or tool answers) it is appended as before.
+/** 28 Dec (T-23): with official pages added, two other web pages are enough. */
+function fewerWeb(r: { sources: readonly Source[]; claims: readonly unknown[] }, add: readonly Source[]): Source[] {
+  let left = add.length && !r.claims.length ? 2 : 99;
+  return r.sources.filter((x) => !x.id.startsWith("web:") || isOfficialWebSource(x) || left-- > 0);
+}
 function withOfficialFirst(sources: readonly Source[], add: readonly Source[]): Source[] {
   const i = sources.findIndex((x) => x.id.startsWith("web:") && !isOfficialWebSource(x));
   return i < 0 ? [...sources, ...add] : [...sources.slice(0, i), ...add, ...sources.slice(i)];
@@ -2948,7 +2955,7 @@ export function isForumSource(s: { url?: unknown; title?: unknown } | null | und
   }
   // Review A (00049): a malformed grounding item (null, a string) never throws here; webSources drops it later.
   const title = typeof s?.title === "string" ? s.title.toLowerCase().replace(/\.$/, "") : "";
-  const forum = /(?:^|\.)(?:quora\.com|reddit\.com|brainly\.[a-z.]+|answers\.com|chegg\.com)$/;
+  const forum = /(?:^|\.)(?:quora\.com|reddit\.com|brainly\.[a-z.]+|answers\.com|chegg\.com|youtube\.com|youtu\.be)$/;
   return forum.test(host) || forum.test(title);
 }
 export function signInCopy(partner: string | undefined, gaveDetail: boolean, replyLang: ReplyLang = "en"): string {
@@ -7507,9 +7514,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (guidance) {
           await count("answered");
           const message = shortlistHelp ? {
-            en: "Open University Finder, choose the university and select the programme you want to save.\n\nSign in, then choose Shortlist on the programme. If the button already says Shortlisted, leave it as it is. Clicking it again can remove the programme.\n\nOpen Shortlisted in the sidebar to check your list.",
-            "hi-Latn": "University Finder kholein, university chunein aur uska programme select karein.\n\nSign in karke programme par Shortlist dabayein. Agar Shortlisted dikh raha hai, dobara na dabayein. Programme list se hat sakta hai.\n\nApni list dekhne ke liye sidebar mein Shortlisted kholein.",
-            hi: "University Finder खोलें। यूनिवर्सिटी चुनें और उसमें अपना कोर्स खोलें।\n\nसाइन इन करके कोर्स पर Shortlist दबाएँ। अगर पहले से Shortlisted लिखा है तो दोबारा न दबाएँ। इससे कोर्स सूची से हट सकता है।\n\nअपनी सूची देखने के लिए साइडबार में Shortlisted खोलें।",
+            en: "Open University Finder, choose the university and select the programme you want to save.\n\nSign in, then choose Shortlist on the programme. If the button already says Shortlisted, leave it as it is. Clicking it again can remove the programme.\n\nOpen Shortlisted in the sidebar to check your list. Or tell me the course and country here, and I will open matching programmes.",
+            "hi-Latn": "University Finder kholein, university chunein aur uska programme select karein.\n\nSign in karke programme par Shortlist dabayein. Agar Shortlisted dikh raha hai, dobara na dabayein. Programme list se hat sakta hai.\n\nApni list dekhne ke liye sidebar mein Shortlisted kholein. Ya yahan course aur country batayein, matching programmes khul jayenge.",
+            hi: "University Finder खोलें। यूनिवर्सिटी चुनें और उसमें अपना कोर्स खोलें।\n\nसाइन इन करके कोर्स पर Shortlist दबाएँ। अगर पहले से Shortlisted लिखा है तो दोबारा न दबाएँ। इससे कोर्स सूची से हट सकता है।\n\nअपनी सूची देखने के लिए साइडबार में Shortlisted खोलें। या यहाँ कोर्स और देश बताएँ, मिलते कोर्स खुल जाएँगे।",
           }[langState.replyLang] : siteHelpInScript(guidance.message, guidance.sources, langState.replyLang);
           return {
             ...langState,
@@ -8330,7 +8337,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const body = withoutNoSourceText(pairMsg);
           const add = pairSources(pair, pairMissing, s.input.text).filter((src) => !result.response.sources.some((x) => x.id === src.id || x.url === src.url));
           const onlyOfficial = body === "" && result.response.state === "no_sourced_answer";
-          result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + pairLines, sources: withOfficialFirst(result.response.sources, add), ...(onlyOfficial ? { state: "ok" as const } : {}) } };
+          result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + pairLines, sources: withOfficialFirst(fewerWeb(result.response, add), add), ...(onlyOfficial ? { state: "ok" as const } : {}) } };
         }
         // PL-G-061 / PL-G-072 (8 Dec): a curated figure the reply repeats (from the model hint) shows its official source, not only a blog.
         // Only on a web answer (every source a web page) with no official page shown: a model-only answer keeps its no-source state (D-110),
@@ -8695,7 +8702,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // 24 Dec: with no match list, what the student told the chat answers, said as such.
     const careersFromTold = async (line: string, lang: OwnLang): Promise<StudentTurnResult | undefined> => {
       if (priorFlag || toldCareerFacts(input.memory).length === 0 || input.mode !== "authenticated" || stressSignal(input.text) || crisisGuard(input.text).level !== "none") return undefined;
-      const own = await expertGuidance({ ...input, ownAdvice: true }, priorFlag, resolveReplyLang(detectLanguageOffline(input.text), replyLangs, input.text), false, NO_WEB);
+      const own = await within(expertGuidance({ ...input, ownAdvice: true }, priorFlag, resolveReplyLang(detectLanguageOffline(input.text), replyLangs, input.text), false, NO_WEB), Math.min(deps.expertTimeoutMs ?? TOLD_CAREERS_WAIT_MS, TOLD_CAREERS_WAIT_MS));
       if (own === undefined || own === "declined" || own.sources.length > 0) return undefined;
       const message = toldCareersText(line, lang, own.message, own.next?.ask, input.memory?.messages);
       return message === undefined ? undefined : { response: emptyResponse(input, "ok", message), selectedTool: tool, claimSourceKinds: [], liveCareerRanking: false, nextChips: own.next?.chips ?? questionChips("career", lang) };
@@ -8754,7 +8761,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (explain !== "why_match" && deps.blockPortalJourney) return done("I couldn't verify this student session. Please sign in again.");
       const timeoutMs = deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS;
       const told = explain === "why_match"
-        ? await whyMatchFits(input.text, explainRequest(input.auth.tenantId, input.text), studentId, input.memory, deps.pathlynks, timeoutMs, !matchesBlocked && !deps.blockPortalJourney)
+        ? await whyMatchFits(input.text, explainRequest(input.auth.tenantId, input.text), studentId, input.memory, deps.pathlynks, timeoutMs, !matchesBlocked && !deps.blockPortalJourney, priorFlag ? undefined : savedGoal(input.memory))
         : await whatResultsMean(input.text, explain, studentId, input.memory, deps.pathlynks, timeoutMs, !matchesBlocked, priorFlag);
       const fromTold = told.none && await careersFromTold(told.message, ownLang(input.text));
       if (fromTold || !told.none) return fromTold || sayTold(told);
@@ -9606,8 +9613,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const onResults = (signed?.done ?? 0) > 0 && last && own(last) && recent.some((x) => own(x) && (x.a === CAREER_RECEIPT || OWN_RESULTS_ASK_RE.test(x.q)));
     const activity = input.memory?.facts.some((f) => f.source === "pathlynks" && f.key === "quest_next_step");
     if (recent.some((x) => sourceTurnUnsafe(x.q)) || !onResults && (activity || last && !recent.some((x) => noResultsSaid(x.a)))) return undefined;
-    const lang = askLang(t.lang, t.typed), words = MONTH_PLAN[lang], done = (signed?.done ?? 0) > 0, saved = confirmedValue(input.memory?.facts ?? [], "career_goal");
-    const goal = saved && saved.length <= 40 && !sourceTurnUnsafe(saved) ? saved : undefined, first = !done ? words.start : goal ? words.doneGoal.replace("{goal}", () => goal) : words.done;
+    const lang = askLang(t.lang, t.typed), words = MONTH_PLAN[lang], done = (signed?.done ?? 0) > 0, goal = savedGoal(input.memory), first = !done ? words.start : goal ? words.doneGoal.replace("{goal}", () => goal) : words.done;
     const pages = openableTools("pathlynks").filter((p) => p.id === "career_library" || p.id === (done ? "my_matches" : "page_assessments")).reverse();
     const card = toolCardsUi(pages, lang, false);
     return { result: movedReply(input, monthPlanText(lang, first, signed?.done, activity === true, recent.map((x) => x.a)),

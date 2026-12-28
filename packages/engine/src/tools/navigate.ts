@@ -1655,10 +1655,8 @@ const vidyseaContact: Source = { id: "vidysea-contact", kind: "web", title: "Con
 const vidyseaCounselling: Source = { id: "vidysea-counselling", kind: "web", title: "Counselling for study abroad", url: VIDYSEA_PREPROD + "/services/counselling-for-study-abroad" };
 const vidyseaMyPackage: Source = { id: "vidysea-my-package", kind: "web", title: "My package", url: VIDYSEA_PREPROD + "/student/packages" };
 const PRICING_MESSAGE = [
-  `Vidysea's packages and prices are on the Packages & Pricing page (${VIDYSEA_PREPROD}/packages); you can open it without an account.`,
-  `Study-abroad counselling is described at ${VIDYSEA_PREPROD}/services/counselling-for-study-abroad.`,
-  `To ask the team which package fits, use the contact page (${VIDYSEA_PREPROD}/contact).`,
-  `Signed-in students see their own package at ${VIDYSEA_PREPROD}/student/packages.`,
+  `Vidysea's packages and prices are on the Packages & Pricing page (${VIDYSEA_PREPROD}/packages): each package's price is shown there, and you can open it without an account.`,
+  `Not sure which one fits? Read about study-abroad counselling (${VIDYSEA_PREPROD}/services/counselling-for-study-abroad) or ask the team on the contact page (${VIDYSEA_PREPROD}/contact).`,
 ].join("\n");
 const CONTACT_MESSAGE = [
   `You can reach the Vidysea team through the contact page (${VIDYSEA_PREPROD}/contact).`,

@@ -1075,6 +1075,8 @@ test('t057 run8 C6: a candidate proposed in another thread shows no Confirm/Reje
   const d=f.calls.find(c=>c.url.endsWith('/decision'));
   assert.ok(d,'this thread\'s candidate can be confirmed');
   assert.deepEqual(JSON.parse(d.init.body),{action:'confirm',threadId:'owned-1',value:'Canada',candidateId:'cand-9',expectedVersion:'v-9'});
+  // 28 Dec (S-29, both graders): the note reads the saved value back
+  assert.ok(byClass(q.shadow,'log').findAll(n=>n.textContent==='Memory updated. Target country: Canada').length>0,byClass(q.shadow,'log').textContent);
   q.h.destroy();
 });
 

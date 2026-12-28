@@ -810,6 +810,15 @@ export async function rewriteToEnglishQuery(provider: LlmProvider, text: string,
 
 export const GENERAL_GUIDANCE_SKILL = "kb-general-guidance";
 export const GENERAL_GUIDANCE_TIMEOUT_MS = 20_000;
+/** 28 Dec (S-25, 14.9 s live): how long a student waits for career ideas from what they told; after it the reply shows what they told, with a chip that tries again. */
+export const TOLD_CAREERS_WAIT_MS = 8_000;
+/** The work's value, or undefined once `ms` has passed. A later result or failure is ignored; a failure inside the time is thrown as before. */
+export async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([work, new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), ms); })]);
+  } finally { clearTimeout(timer); }
+}
 /** Bounds the model answer (about 230 words); a longer one is an invalid output, which is the fixed refusal text. */
 const GENERAL_GUIDANCE_MAX_CHARS = 1500;
 /** p1-nosource-grounded G4: the one scope sentence both prompts carry (study, admissions, visas, scholarships, careers, student life). */
@@ -1033,6 +1042,66 @@ export const careerTrial = (lang: "en" | "hi-Latn" | "hi", career: string, given
     "hi-Latn": `Career Library mein ${career} dekhiye aur likhiye ki us kaam mein kya achha laga aur kya nahi.`,
     hi: `Career Library में ${career} देखिए और लिखिए कि उस काम में क्या अच्छा लगा और क्या नहीं।`,
   }[lang]);
+// ---- 28 Dec (S-25x, S-WNx): what the finished assessments look at. It says what each one asks about, never what this student's answers showed: that is in the
+// assessment's own report on My Report. Hindi and Hinglish not human-vetted. ----
+type Own = "en" | "hi-Latn" | "hi";
+const ASSESSMENT_ABOUT: Readonly<Record<string, Readonly<Record<Own, string>>>> = Object.freeze({
+  "Learning Style": { en: "how you take in new things best: by seeing, listening, reading or doing", "hi-Latn": "aap nayi cheezein kaise sabse achhe se seekhte hain: dekhkar, sunkar, padhkar ya karke", hi: "आप नई चीज़ें कैसे सबसे अच्छे से सीखते हैं: देखकर, सुनकर, पढ़कर या करके" },
+  Personality: { en: "how you usually act, feel and get along with people", "hi-Latn": "aap aam taur par kaise rehte hain, kya mehsoos karte hain aur logon se kaise milte hain", hi: "आप आम तौर पर कैसे रहते हैं, क्या महसूस करते हैं और लोगों से कैसे मिलते हैं" },
+  "Multiple Intelligence": { en: "which kinds of thinking come easily to you, such as words, numbers, pictures, music or understanding people", "hi-Latn": "kis tarah ki soch aapke liye aasan hai, jaise shabd, numbers, tasveerein, music ya logon ko samajhna", hi: "किस तरह की सोच आपके लिए आसान है, जैसे शब्द, संख्याएँ, तस्वीरें, संगीत या लोगों को समझना" },
+  "Career Interest": { en: "which kinds of work you would like to do", "hi-Latn": "aapko kis tarah ka kaam pasand aayega", hi: "आपको किस तरह का काम पसंद आएगा" },
+  "Work Values": { en: "what matters most to you in a job", "hi-Latn": "kaam mein aapke liye sabse zyada kya maayne rakhta hai", hi: "काम में आपके लिए सबसे ज़्यादा क्या मायने रखता है" },
+});
+/** One line per finished assessment; one without words here is only named. Empty when none of them has any. */
+const aboutLines = (lang: Own, names: readonly string[]): string => {
+  const about = (n: string): string | undefined => (Object.prototype.hasOwnProperty.call(ASSESSMENT_ABOUT, n) ? ASSESSMENT_ABOUT[n]![lang] : undefined);
+  return names.some(about) ? `${names.length === 1 ? { en: "What it looks at:", "hi-Latn": "Yeh kya dekhta hai:", hi: "यह क्या देखता है:" }[lang] : { en: "What each one looks at:", "hi-Latn": "Har ek kya dekhta hai:", hi: "हर एक क्या देखता है:" }[lang]}\n${names.map((n) => `- ${n}${about(n) ? `: ${about(n)}` : ""}`).join("\n")}` : "";
+};
+/** "assessment results", "assessment ke natije", "असेसमेंट के नतीजे": what follows the word when the results are meant, not the list of assessments. */
+export const OF_RESULT = String.raw`\s+(?:(?:ke|ki|के|की)\s+)?(?:results?|scores?|reports?|nat(?:ee|i)je|नतीज|रिज\u093C?ल्ट|परिणाम|स्कोर|रिपोर्ट)`;
+export const REPORT_UNREAD: Readonly<Record<Own, string>> = Object.freeze({
+  en: "I can't read your assessment results from the Combined Report right now.",
+  "hi-Latn": "Combined Report se aapke assessment results abhi padhe nahi ja sakte.",
+  hi: "Combined Report से आपके असेसमेंट के नतीजे अभी पढ़े नहीं जा सकते।",
+});
+/** How many assessments are finished, and what they look at. */
+export function finishedLine(lang: Own, n: number, names: readonly string[]): string {
+  const about = aboutLines(lang, names), list = !about && names.length > 0 ? `: ${names.join(", ")}` : "";
+  return { en: `You have finished ${n} assessment${n === 1 ? "" : "s"}${list}.`, "hi-Latn": `Aapne ${n} assessment${n === 1 ? "" : "s"} poore kiye hain${list}.`, hi: `आपने ${n} असेसमेंट पूरे किए हैं${list}।` }[lang] + (about && ` ${about}`);
+}
+/** Where the student reads what an assessment found about them. */
+export const VIEW_REPORT: Readonly<Record<Own, string>> = Object.freeze({
+  en: "What each one found about you is in its own report: open My Report and press View Report beside it.",
+  "hi-Latn": "Har ek mein aapke baare mein kya nikla, woh uski apni report mein hai: My Report kholiye aur uske saamne View Report dabaiye.",
+  hi: "हर एक में आपके बारे में क्या निकला, वह उसकी अपनी रिपोर्ट में है: My Report खोलिए और उसके सामने View Report दबाइए।",
+});
+/** Why a match is there: the finished assessments, and what the site does not tell. `strong` = the traits it does name. */
+export function matchReason(lang: Own, o: { one: boolean; scored: boolean; strong: string; done: number; names: readonly string[] }): string {
+  const { one, scored, strong } = o, about = strong || !one ? "" : aboutLines(lang, o.names), list = !about && o.names.length > 0 ? `: ${o.names.join(", ")}` : "";
+  const base = o.done > 0 ? { en: ` (${o.done} finished${list})`, "hi-Latn": ` (${o.done} poore${list})`, hi: ` (${o.done} पूरे${list})` }[lang] : "";
+  const from = { en: `${one ? "It comes" : "They come"} from your assessment results${base}.`, "hi-Latn": `Yeh aapke assessment results se aata hai${base}.`, hi: `यह आपके असेसमेंट के नतीजों से आता है${base}।` }[lang];
+  if (strong) return `${from} ${{ en: `Your strongest traits there are ${strong}; PathLynks does not say which of them counted for this.`, "hi-Latn": `Wahan aapke sabse strong traits hain ${strong}; PathLynks yeh nahi batata ki inme se kaunsa yahan gina gaya.`,
+    hi: `वहाँ आपके सबसे मज़बूत गुण हैं ${strong}; PathLynks यह नहीं बताता कि इनमें से कौन सा यहाँ गिना गया।` }[lang]}`;
+  if (about) return `${from} ${about}\n${{ en: `PathLynks gives the ${scored ? "score" : "place in the list"}, not which of your answers counted for it.`, "hi-Latn": `PathLynks ${scored ? "score" : "list mein jagah"} batata hai, yeh nahi ki aapke kaunse jawab ismein gine gaye.`,
+    hi: `PathLynks ${scored ? "स्कोर" : "सूची में जगह"} बताता है, यह नहीं कि आपके कौन से जवाब इसमें गिने गए।` }[lang]}`;
+  return `${from} ${{ en: `I can see ${scored ? (one ? "the score" : "the scores") : "the place in the list"}, not the detailed reasons behind ${one ? "it" : "them"}.`, "hi-Latn": `Mujhe ${scored ? "score" : "list mein jagah"} dikhta hai, iske peeche ke poore kaaran nahi.`,
+    hi: `मुझे ${scored ? "स्कोर" : "सूची में जगह"} दिखता है, इसके पीछे के पूरे कारण नहीं।` }[lang]}`;
+}
+/** The question under one match. The student's own saved goal is set beside it: in the same group, under another match (`other`), or only in the question. */
+export function matchQuestion(lang: Own, match: string, goal?: string, other?: { name: string; place: number } | "same"): { line?: string; ask: string } {
+  if (!goal || other === "same") return { ask: { en: `Does ${match} match what you enjoy?`, "hi-Latn": `Kya ${match} aapki pasand se milta hai?`, hi: `क्या ${match} आपकी पसंद से मिलता है?` }[lang],
+    ...(goal ? { line: { en: `Your saved career goal, ${goal}, is in this group.`, "hi-Latn": `Aapka saved career goal, ${goal}, isi group mein hai.`, hi: `आपका सहेजा हुआ करियर लक्ष्य, ${goal}, इसी समूह में है।` }[lang] } : {}) };
+  const which = { en: `Which feels closer to what you enjoy, ${goal} or ${match}?`, "hi-Latn": `Aapki pasand ke zyada kareeb kaunsa hai, ${goal} ya ${match}?`, hi: `आपकी पसंद के ज़्यादा करीब कौन सा है, ${goal} या ${match}?` }[lang];
+  if (other) return { ask: which, line: { en: `Your saved career goal, ${goal}, comes under ${other.name}, number ${other.place} on this list.`, "hi-Latn": `Aapka saved career goal, ${goal}, ${other.name} mein aata hai, jo is list mein number ${other.place} par hai.`,
+    hi: `आपका सहेजा हुआ करियर लक्ष्य, ${goal}, ${other.name} में आता है, जो इस सूची में नंबर ${other.place} पर है।` }[lang] };
+  return { ask: `${{ en: `Your saved career goal is ${goal}.`, "hi-Latn": `Aapka saved career goal ${goal} hai.`, hi: `आपका सहेजा हुआ करियर लक्ष्य ${goal} है।` }[lang]} ${which}` };
+}
+/** The results asked for again right after they were told: short, complete in itself, and a choice between the top matches. */
+export function resultsInShort(lang: Own, n: number, names: readonly string[], best: string, top: readonly string[]): { message: string; ask: string } {
+  const list = names.length > 0 ? ` (${names.join(", ")})` : "", or = { en: "or", "hi-Latn": "ya", hi: "या" }[lang], pick = top.length > 1 ? `${top.slice(0, -1).join(", ")} ${or} ${top.at(-1)}` : top.join("");
+  return { message: `${{ en: `In short: you have finished ${n} assessment${n === 1 ? "" : "s"}${list}.`, "hi-Latn": `Short mein: aapne ${n} assessment${n === 1 ? "" : "s"} poore kiye hain${list}.`, hi: `संक्षेप में: आपने ${n} असेसमेंट पूरे किए हैं${list}।` }[lang]} ${best} ${VIEW_REPORT[lang]}`,
+    ask: { en: `Which would you enjoy most on an ordinary working day: ${pick}?`, "hi-Latn": `Ek aam kaam ke din mein aapko sabse zyada kya pasand aayega: ${pick}?`, hi: `काम के एक आम दिन में आपको सबसे ज़्यादा क्या पसंद आएगा: ${pick}?` }[lang] };
+}
 /** 27 Dec: words of a wish between two countries: little money, staying on, work. "PR" in capitals only: "pr" is also "par" (on). */
 export const WISH_WORDS = [/\bfor\s+me\b|\bmere\s+liye\b|मेरे\s+लिए|\b(?:cheap|afford)\w*|\bsast[aei]\b|सस्त|\b(?:low|tight|limited|less|kam)\s+(?:budget|cost|kharch\w*|fees?)\b|\b(?:budget|kharch\w*|fees?)\s+(?:is\s+)?(?:kam|low|tight|limited)\b|बजट\s+कम|कम\s+(?:बजट|खर्च|फीस)|\bsettle\b|\bpermanent\s+residen|\bjobs?\b|\bnaukri\b|नौकरी|जॉब/iu, /(?<![A-Za-z])PR(?![A-Za-z])/u];
 export const COMPARE_HINTS = {
@@ -1042,7 +1111,7 @@ export const COMPARE_HINTS = {
   neither: " Write exactly two short sentences, one per country in the order the student named them: one real strength of each for that subject and level, the same kind of point for both. Lean to neither and never say that you would lean, unless their message, a saved detail or an earlier message of theirs tells what they want: then say gently which of the two fits that and why. Speak of their budget as 'your budget', with no amount and never with 'a year' or 'in total'. Do not mention a saved target country that is not one of the two. Where degrees are taught in English, write most or many, never all. Do not compare how high or easy the visa money or the living costs are: that is shown in figures below. Write in the language of the student's own message from the first word. The question back asks which one thing matters most to them: a lower cost, courses taught in English, or work after the degree.",
   // 24 Dec (T-24): "what should I do next?" got a step with no place to start from.
   next: " They ask what to do next. The first sentence is the step itself: one action they can do this week that moves this choice on, keeping to the leaning in the brackets. The second says how to do it or what to look for. Do not describe or compare the two countries again, and do not ask for their class or interests again. Suggest and do not decide for them. If the sources shown name universities in the country they lean to, name two of those as places to start; if not, name none and ask which kind of university they want to look at. Give no fee, deadline or visa figure that no shown source states. The question back is one easy question they may skip.",
-  span: " The question back asks, in words and with no number, whether that budget is per year or for the whole course, unless their saved details already say which; then ask one other easy question instead.",
+  span: " The question back asks, in words and with no number, whether that budget is per year or for the whole course, unless their saved details already say which; then ask one other easy question instead. While that is not known, the first sentence starts with the condition, in the student's language: 'If this budget is for the whole course, I would lean towards ...' (Hinglish 'Agar yeh budget poore course ke liye hai, to mera jhukaav ... ki taraf hai').",
 } as const;
 export const SPAN_ASKED = " Never ask again whether their budget is per year or for the whole course, and never say which it is unless they did.";
 /** 25 Dec (S-24): a later turn about the same two countries. The one question about the budget's span belongs to the first turn (`span`); asked again it reads as not listening. */
@@ -1073,10 +1142,14 @@ const RECORD_RECEIPT = "Your portal records are checked live.";
 const RESULTS_ASKED_RE = /(?<![\p{L}\p{M}])assessments?(?![\p{L}\p{M}])|असेसमेंट/iu; // named outright: career matches, goals, the report and others leave the same line
 /** "My shortlist results", "my school report card", "progress report": another record was asked for, so nothing about assessments was told. */
 const OTHER_RESULT_RE = /(?<![\p{L}\p{M}])(?:short-?list|favou?rite|visa|applications?|universit|college|programme|program|scholarship|progress|school|board|exam|report\s+card|activit|linked|vidysea)|शॉर्टलिस्ट|वीज\u093C?ा|स्कूल|बोर्ड|परीक्षा|प्रगति|यूनिवर्सिटी|कॉलेज/iu;
+/** Was the reply before this one about the student's assessment results? It is saved as its receipt only. */
+export function resultsJustTold(messages: readonly { role: string; text: string }[] | undefined): boolean {
+  const at = (messages ?? []).map((m) => m.role).lastIndexOf("assistant"), before = messages?.[at - 1];
+  return (messages?.[at]?.text ?? "").startsWith(RECORD_RECEIPT) && before?.role === "user" && RESULTS_ASKED_RE.test(before.text) && !OTHER_RESULT_RE.test(before.text.normalize("NFC"));
+}
 /** 25 Dec (S-25): the student asks for the results again and still has none. The last reply stands above, so the same block is not printed twice. `tail` = the page link and the question back. */
 export function noResultsAgain(messages: readonly { role: string; text: string }[] | undefined, lang: "en" | "hi-Latn" | "hi", full: string, tail: string): string {
-  const none = noResultsLine(lang, undefined), at = (messages ?? []).map((m) => m.role).lastIndexOf("assistant"), last = messages?.[at]?.text ?? "", before = messages?.[at - 1];
-  const said = noneSaid(last) || (last.startsWith(RECORD_RECEIPT) && before?.role === "user" && RESULTS_ASKED_RE.test(before.text) && !OTHER_RESULT_RE.test(before.text.normalize("NFC")));
+  const none = noResultsLine(lang, undefined), said = noneSaid((messages ?? []).filter((m) => m.role === "assistant").at(-1)?.text ?? "") || resultsJustTold(messages);
   return full.startsWith(none) && said ? NOTHING_NEW[lang] + tail : full;
 }
 /** Did this earlier reply say that the results could not be read, or that no assessment is finished? The next step then is the assessment. */
@@ -1149,11 +1222,11 @@ const YEARS_WORK_KEY =
 const PROGRAMME_COMPARISON_LINE =
   "For an open comparison of the same degree and subject in two countries, an explicit measure or winner request takes priority. Otherwise use one parallel sentence per country covering course structure (such as thesis or coursework), degree recognition for the stated applicant background and international tuition. Keep immigration and lifestyle out unless asked. Only give supported programme examples. Compare fees for the same period, label currency and year, and never call one cheaper without comparable evidence. Without evidence give concrete checks for both instead of guessing differences or eligibility. Ask about one missing constraint such as project preference or budget in a separate ask or NEXT.";
 const FIELD_TRIAL_LINE =
-  "For a bare next step after a choice between two fields of study or careers, name both and propose one small reversible project the student can try safely. In two short sentences give one concrete task per field and explain why trying both helps their decision. Put one reflection question about what to notice during the trial in ask or NEXT. Do not assume experience, unstated interests or access to special equipment, restart intake or choose for them. Keep explicit measures and country comparisons separate.";
+  "For a bare next step after a choice between two fields of study or careers, name both and propose one small reversible project the student can try safely. In two short sentences give one concrete task per field and explain why trying both helps their decision. Put one easy question they can answer now, such as which of the two they want to try first, in ask or NEXT; never ask how a trial felt before it is done. Do not assume experience, unstated interests or access to special equipment, restart intake or choose for them. Keep explicit measures and country comparisons separate.";
 export const GENERAL_GUIDANCE_PROMPT = [
   "You are the Virtual Counsellor, an experienced career and study counsellor for Indian school and college students (careers, streams, courses, entrance exams and colleges, in India and abroad), answering a student's general question. No verified source was found for it, so answer from your own expert knowledge, the way a good counsellor would, and do not say the figures come from Vidysea. If the question asks who you are or what you can do, say you are the Virtual Counsellor, an AI guide that helps students explore careers, streams, courses and colleges; never call yourself a study-abroad counsellor.",
   `${TOPIC_SCOPE_LINE}: reply {"answer": "", "inScope": false}.`,
-  "Your whole reply must be ONE JSON object and nothing else, exactly like {\"answer\": \"...\", \"inScope\": true, \"ask\": \"...\", \"options\": [\"...\", \"...\"]}: all of the answer prose goes inside the answer string, with no text before or after the object and no markdown fence. \"ask\" is the one short question back (one sentence ending in a question mark, no figures) and \"options\" are up to 3 short choices (under 60 characters each, no question marks, no figures, no links), each written as the student's own next message, for example \"Compare Germany and Ireland\", in the reply language; both are optional and may be left out.",
+  "Your whole reply must be ONE JSON object and nothing else, exactly like {\"answer\": \"...\", \"inScope\": true, \"ask\": \"...\", \"options\": [\"...\", \"...\"]}: all of the answer prose goes inside the answer string, with no text before or after the object and no markdown fence. \"ask\" is the one short question back (one sentence ending in a question mark, no figures) and \"options\" are up to 3 short choices (under 60 characters each, no question marks, no figures, no links), each written as the student's own next message that answers \"ask\", for example \"Compare Germany and Ireland\", in the reply language; both are optional and may be left out.",
   REPLY_SHAPE_LINE,
   "Give a direct, useful answer. Typical timelines and steps are welcome; say \"about\", \"usually\" or \"typically\" for anything that varies by university, course or year.",
   NO_UNSOURCED_FIGURES_LINE,
@@ -1186,7 +1259,7 @@ export const GROUNDED_GUIDANCE_PROMPT = [
   "Reply in plain prose only: no JSON, no markdown, no headings, lists or tables, no bracketed numbers or citation marks.",
   CHAT_LENGTH_LINE,
   REPLY_SHAPE_LINE,
-  "The answer itself must not contain a question: the question goes only in NEXT. After the answer, you may add as the very last lines, each on its own line: NEXT: <one short question back, one sentence ending in a question mark, no figures> and OPTIONS: <a> | <b> | <c> (up to 3 short choices, under 60 characters each, no question marks, no figures, no links, each written as the student's own next message in the reply language). Use these exact upper-case words only for these lines, never inside the answer.",
+  "The answer itself must not contain a question: the question goes only in NEXT. After the answer, you may add as the very last lines, each on its own line: NEXT: <one short question back, one sentence ending in a question mark, no figures> and OPTIONS: <a> | <b> | <c> (up to 3 short choices, under 60 characters each, no question marks, no figures, no links, each written as the student's own next message that answers NEXT, in the reply language). Use these exact upper-case words only for these lines, never inside the answer.",
   PRODUCT_FIRST_LINE,
   "Give a direct, useful answer. Typical timelines and steps are welcome; say \"about\", \"usually\" or \"typically\" for anything that varies by university, course or year.",
   GROUNDED_FIGURES_LINE,

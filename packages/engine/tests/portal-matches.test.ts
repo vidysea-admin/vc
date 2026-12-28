@@ -104,7 +104,9 @@ test("why a match fits: the score, the careers and the traits that were read, ne
   assert.match(said,/Healthcare is number 1 .*fit score of 82/);
   assert.match(said,/Doctor, Nurse/);
   assert.match(said,/not the detailed reasons/);
-  assert.doesNotMatch(said,/drones|Pilot|Design|another student/);
+  // 28 Dec: the student's own saved goal stands in the question back only, never as a reason.
+  assert.match(said,/Your saved career goal is Pilot\. Which feels closer to what you enjoy, Pilot or Healthcare\?$/);
+  assert.doesNotMatch(said.slice(0,said.indexOf("Your saved career goal")),/drones|Pilot|Design|another student/);
   assert.equal(out.selectedTool,"pathlynks_career_fit");
   assert.equal(out.liveCareerRanking,true);
   assert.equal(out.recordRows,undefined);
@@ -120,11 +122,11 @@ test("26 Dec: why a match fits says how many assessments it rests on, that near-
   const said=async(text:string,facts=[level,done])=>(await ask(text,facts)).response.message ?? "";
   const first=await said("why does my first match fit me?");
   assert.match(first,/number 1 .*fit score of 97\. Your top 4 matches are nearly level \(fit 95 to 97\), so its place says little\./);
-  assert.match(first,/assessment results \(2 finished: Learning Style, Personality\)/);
+  assert.match(first,/assessment results \(2 finished\)\. What each one looks at:\n- Learning Style: [^\n]+\n- Personality: [^\n]+\nPathLynks gives the score, not which of your answers counted for it\./);
   assert.match(first,/\nOne thing to try: Look up Doctor in the Career Library/);
   assert.doesNotMatch(await said("why is Law on my list"),/nearly level/);
-  assert.match(await said("mera pehla match kyun fit hai"),/4 matches lagbhag barabar hain[\s\S]*\(2 poore: Learning Style, Personality\)[\s\S]*Ek cheez try kijiye/);
-  assert.match(await said("मेरा पहला मैच मुझे क्यों फिट है?"),/4 मैच लगभग बराबर हैं[\s\S]*\(2 पूरे: Learning Style, Personality\)[\s\S]*एक चीज़ आज़माइए/);
+  assert.match(await said("mera pehla match kyun fit hai"),/4 matches lagbhag barabar hain[\s\S]*\(2 poore\)[\s\S]*- Learning Style: [\s\S]*- Personality: [\s\S]*Ek cheez try kijiye/);
+  assert.match(await said("मेरा पहला मैच मुझे क्यों फिट है?"),/4 मैच लगभग बराबर हैं[\s\S]*\(2 पूरे\)[\s\S]*- Learning Style: [\s\S]*- Personality: [\s\S]*एक चीज़ आज़माइए/);
   assert.doesNotMatch(await said("why do my matches fit me?"),/One thing to try/);
   assert.doesNotMatch(await said("why does my first match fit me?",[signed]),/nearly level|finished/);
   // The site's live count wins: an older signed count is not said beside it.
@@ -238,4 +240,25 @@ test("why a match fits: 'no assessments yet' is not said from an old signed copy
   assert.doesNotMatch(said,/haven't finished any/);
   for (const [facts,status] of [[[old],live(0)],[[old],unavailable],[[],live(0)]] as const)
     assert.match((await ask("why does my second match fit me?",[...facts],unavailable,status)).response.message ?? "",/^You haven't finished any PathLynks assessment yet/);
+});
+// 28 Dec (S-WNx): the reason named no assessment, and a saved goal of Doctor stood nowhere beside the match.
+test("28 Dec (S-WNx): the saved career goal is set beside the match: in its group, in another match, or in the question",async()=>{
+  const level={...signed,value:["Healthcare (fit: 97, careers: Doctor, Nurse)","Design (fit: 96, careers: Illustrator)"].join("; ")};
+  const goal=(value:string,source:Fact["source"]="student-confirmed"):Fact=>({key:"career_goal",source,value});
+  const said=async(text:string,facts:Fact[])=>(await ask(text,facts)).response.message ?? "";
+  const same=await said("why does my first match fit me?",[level,goal("doctor")]);
+  assert.match(same,/Your saved career goal, doctor, is in this group\.[\s\S]*Does Healthcare match what you enjoy\?$/);
+  const other=await said("why does my second match fit me?",[level,goal("Doctor")]);
+  assert.match(other,/Your saved career goal, Doctor, comes under Healthcare, number 1 on this list\.[\s\S]*Which feels closer to what you enjoy, Doctor or Design\?$/);
+  assert.match(await said("mera pehla match kyun fit hai",[level,goal("Pilot")]),/career goal Pilot hai[\s\S]*Pilot ya Healthcare\?$/);
+  assert.match(await said("मेरा पहला मैच मुझे क्यों फिट है?",[level,goal("Pilot")]),/करियर लक्ष्य Pilot है[\s\S]*Pilot या Healthcare\?$/);
+  // Not confirmed by the student, too long to be a goal, or unsafe: the plain question.
+  for (const f of [goal("Pilot","vidysea"),goal("x".repeat(41)),goal("I want to die")]) assert.match(await said("why does my first match fit me?",[level,f]),/Does Healthcare match what you enjoy\?$/,f.value);
+  // All the matches together: no single match to set it beside.
+  assert.doesNotMatch(await said("why do my matches fit me?",[level,goal("Pilot")]),/Pilot/);
+});
+test("28 Dec (S-WNx): with an earlier safety flag the saved goal is not brought up",async()=>{
+  const out=await runStudentTurn({kb:fakeKb(),provider:studentProvider(),skillsDir:SKILLS_DIR,speakers:SPEAKERS,now:()=>NOW,hasPriorFlag:async()=>true,pathlynksTimeoutMs:100},
+    {mode:"authenticated",auth,threadId:"t",turnId:"r",text:"why does my first match fit me?",memory:{revision:"r1",messages:[],facts:[signed,...REMEMBERED]}} as never);
+  assert.doesNotMatch(out.response.message ?? "",/Pilot/);
 });
