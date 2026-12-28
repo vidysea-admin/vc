@@ -521,6 +521,36 @@ test("P2: the feature turned off while a form is open: the next opening removes 
   q.h.destroy();
 });
 
+test("28 Dec: at a later opening the open card and the status line are out of sight until the answer names the same student; a failed answer never shows them", async () => {
+  const mode = { v: "ok" }; let free = null;
+  const okAnswer = () => resp(200, { enabled: true, owner: OWNER_A, parts: PARTS, texts: T });
+  const q = page({ preview: () => { if (mode.v === "busy") return resp(429, { error: "busy" }); if (mode.v === "slow") return new Promise((r) => { free = () => r(okAnswer()); }); return okAnswer(); }, list: () => resp(200, { owner: OWNER_A, requests: [view("sent")], texts: T }) });
+  const shut = () => q.shadow.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Close chat").fire("click");
+  const line = () => byClass(q.shadow, "holine").textContent;
+  await q.open(); await q.openCard();
+  assert.ok(!q.card().hidden); assert.equal(line(), T.status.sent);
+  shut(); await tick(); mode.v = "busy"; await q.open();
+  assert.ok(q.card() && q.card().hidden === true, "kept, not shown"); assert.equal(line(), ""); assert.ok(q.entry() === null);
+  shut(); await tick(); mode.v = "slow"; await q.open();
+  assert.ok(q.card().hidden === true, "not shown while the answer is awaited"); assert.equal(line(), "");
+  free(); await tick(30);
+  assert.ok(!q.card().hidden, "the same student sees it again"); assert.equal(line(), T.status.sent); assert.ok(q.entry());
+  q.h.destroy();
+});
+
+test("28 Dec: the hidden card is hidden by the style too, and a press by the same student brings a hidden form back", async () => {
+  assert.match(require("node:fs").readFileSync(require.resolve("../src/vc-widget.js"), "utf8"), /\.hocard\[hidden\]\{display:none\}/);
+  const mode = { v: "ok" };
+  const okAnswer = () => resp(200, { enabled: true, owner: OWNER_A, parts: PARTS, texts: T });
+  const q = page({ preview: () => { if (mode.v === "never") { mode.v = "ok"; return new Promise(() => {}); } return okAnswer(); } });
+  await q.open(); await q.openCard(); q.boxes()[0].value = "KEEP-ME"; q.boxes()[0].fire("input");
+  q.shadow.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Close chat").fire("click"); await tick(); mode.v = "never"; await q.open();
+  assert.ok(q.card().hidden === true);
+  await q.openCard();
+  assert.ok(!q.card().hidden); assert.equal(q.boxes()[0].value, "KEEP-ME");
+  q.h.destroy();
+});
+
 test("P2: the language on the card and the posted lang are the language of the texts that were read when the entry was pressed", async () => {
   const q = page(); await q.open();
   assert.ok(/lang=en/.test(q.calls(/handover\/preview/)[0].u));

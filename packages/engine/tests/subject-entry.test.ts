@@ -118,6 +118,11 @@ test("28 Dec: a start ask says once what Subject Selection does, and what to do 
   assert.doesNotMatch(where.response.message ?? "", /tell me the two or three/, "a where-is ask keeps the place");
   assert.ok((where.response.message ?? "").includes(PAGE));
 });
+test("28 Dec: an own-choice question without \"mujhe\", and \"kon se\" written apart, count too; a group's or another person's does not", () => {
+  for (const text of ["science me interest hai, kaun si stream leni chahiye", "10th me 80% aaye, kaunsi stream leni chahiye?", "10th ke baad kon se subjects lun", "mujhe kon si stream leni chahiye 10th ke baad", "10वीं के बाद कौन सी स्ट्रीम लेनी चाहिए, गणित पसंद है"]) assert.equal(ownSubjectQuestion(text), true, text);
+  for (const text of ["students ko kaun si stream leni chahiye", "use kaun si stream leni chahiye", "उसे कौन सी स्ट्रीम लेनी चाहिए", "bhai ko kaun si stream leni chahiye", "बच्चों को कौन से विषय लेने चाहिए", "ladkiyon ko kaun se subjects lene chahiye"]) assert.equal(ownSubjectQuestion(text), false, text);
+});
+
 test("28 Dec: a signed-in student's own stream or subject question keeps its answer and carries the Subject Selection card, unopened", async () => {
   const cards = (out: Awaited<ReturnType<typeof signedTurn>>) => JSON.stringify(out.response.ui ?? "").split(PAGE).length - 1;
   for (const text of ["मैं 10वीं में हूँ। मेरे लिए कौन सी स्ट्रीम सही रहेगी?", "mujhe computers pasand hain, toh science ke saath kaunse subjects lu?", "I am in class 10 and I like maths. Which stream should I take?"]) {

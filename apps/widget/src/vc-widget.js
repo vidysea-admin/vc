@@ -1444,7 +1444,7 @@
       // 28 Dec: Ask a human counsellor: a quiet link in the footer, and its card in the chat
       ".horow{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 10px;margin-bottom:2px}.horow[hidden]{display:none}",
       ".holink{padding:6px 8px;min-height:32px;border:0;background:transparent;color:var(--navy);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}.holine{font-size:.74rem;color:var(--muted)}",
-      ".hocard{display:flex;flex-direction:column;gap:6px;max-width:100%}.hocard:focus{outline:2px solid var(--c);outline-offset:2px}.holabel{font-size:12px;font-weight:700;margin-top:4px}",
+      ".hocard{display:flex;flex-direction:column;gap:6px;max-width:100%}.hocard[hidden]{display:none}.hocard:focus{outline:2px solid var(--c);outline-offset:2px}.holabel{font-size:12px;font-weight:700;margin-top:4px}",
       ".hocard textarea{width:100%;min-height:44px;font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;resize:vertical}",
       ".hoskip{display:flex;align-items:center;gap:6px;font-size:12px}.hoskip input{width:18px;height:18px}.hocrisis{margin:0;padding:8px 10px;border:1px solid var(--red);border-radius:8px;color:var(--red-ink);white-space:pre-wrap;overflow-wrap:anywhere}",
       ".horeply{white-space:pre-wrap}.honote{margin:0;font-size:12px;color:var(--muted)}.honote[data-error]{color:var(--red-ink)}",
@@ -1792,7 +1792,7 @@
     // Nothing is stored (no storage, cookie, address or console); what the student typed and the request key live in this closure and go with hoReset.
     // The form and the request card are built only from answers read when the entry is pressed, and only when the preview and the list carry the same owner tag
     // (the server's short tag of the signed-in student). The host session can change under the page; words read for one student are never shown or sent for another.
-    var hoRow = null, hoEntry = null, hoLine = null, hoCard = null, hoNote = null, hoForm = false, hoCrisis = "", hoData = null, hoOwner = "", hoKey = "", hoPending = "";
+    var hoRow = null, hoEntry = null, hoLine = null, hoCard = null, hoNote = null, hoForm = false, hoCrisis = "", hoData = null, hoOwner = "", hoKey = "", hoPending = "", hoKept = "";
     var hoSending = false, hoActing = false, hoEpoch = 0, hoAsked = -1, hoOpenSeq = 0, hoPressSeq = 0;
     if (auth && authValid) {
       hoRow = el(doc, "div", "horow"); hoRow.hidden = true;
@@ -1817,7 +1817,7 @@
     // Sign-out, another student, a token change or a closed window: no word of the first student stays.
     function hoReset(hideEntry) {
       ++hoEpoch; hoRemoveCard(); hoKey = ""; hoCrisis = ""; hoSending = false; hoActing = false;
-      if (hideEntry !== false) { hoData = null; hoOwner = ""; hoPending = ""; hoAsked = -1; if (hoLine) hoLine.textContent = ""; if (hoRow) hoRow.hidden = true; }
+      if (hideEntry !== false) { hoData = null; hoOwner = ""; hoPending = ""; hoKept = ""; hoAsked = -1; if (hoLine) hoLine.textContent = ""; if (hoRow) hoRow.hidden = true; }
     }
     // The signed-in account is not the one the words belong to: everything of the first goes, one plain line is said, and the entry is read again for the one signed in now.
     function hoChanged() {
@@ -1847,21 +1847,27 @@
     // The line beside the entry follows what the student's last known request is.
     function hoSetLine(req) {
       if (!hoLine) return;
+      hoKept = "";
       hoLine.textContent = req && typeof req.statusText === "string" && (req.status === "sent" || req.status === "seen" || (req.status === "replied" && req.canMarkHelped)) ? req.statusText : "";
     }
     // Asked when the panel opens, at most once per opening; never awaited by the chat. It decides whether the entry shows. It never builds a form and never shows a request.
     function hoCheck() {
       if (!hoRow || destroyed || hoAsked === (closings | 0)) return;
       hoAsked = closings | 0;
+      // 28 Dec: the page's student may have changed while the window was closed: an open card and the status line stay out of sight until the answer names the same student.
+      if (hoCard) hoCard.hidden = true;
+      if (hoLine.textContent) { hoKept = hoLine.textContent; hoLine.textContent = ""; }
       var epoch = hoEpoch, seq = ++hoOpenSeq, lang = draftLang(), opening = hoAsked;
       resource(hoPath("/handover/preview", lang), "GET", undefined, undefined, true).then(function (r) {
         if (destroyed || epoch !== hoEpoch || seq !== hoOpenSeq) return; // an answer from an earlier opening or a reset
         if (r.status === 401 || r.status === 403 || r.status === 404) { hoReset(true); hoAsked = opening; return; }
-        if (!r.ok) { hoRow.hidden = true; return; } // no answer or busy: no entry for this opening, an open form stays
+        if (!r.ok) { hoRow.hidden = true; return; } // no answer or busy: no entry for this opening; an open form is kept, out of sight, for the next
         var data = r.status === 200 ? hoParse(r.body, lang) : null;
         if (!data) { hoReset(true); hoAsked = opening; return; } // feature off, or an answer without a valid owner: not here
         var known = hoOwner || (hoData && hoData.owner) || "";
         if (known && known !== data.owner) { hoReset(true); hoAsked = opening; }
+        if (hoCard) hoCard.hidden = false;
+        if (hoKept) { hoLine.textContent = hoKept; hoKept = ""; }
         if (!hoCard) hoData = data; // texts and parts under an open card are never replaced
         hoEntry.textContent = hoWords(hoData ? hoData.lang : lang).entry; hoEntry.setAttribute("lang", hoData ? hoData.lang : lang);
         hoRow.hidden = false;
@@ -2009,7 +2015,7 @@
       if (known && known !== data.owner) hoReset(true); // another student: nothing of the first stays
       if (destroyed || seq !== hoPressSeq) return;
       epoch = hoEpoch; // after a reset for another student the press goes on with the new state
-      if (hoForm && hoCard && hoCard.parentNode) { hoSay(""); hoCard.focus(); return; } // typed, unsent text of the same student
+      if (hoForm && hoCard && hoCard.parentNode) { hoSay(""); hoCard.hidden = false; hoCard.focus(); return; } // typed, unsent text of the same student
       var l = await hoCall(hoPath("/handover/requests", lang), "GET");
       if (!l || stale()) return;
       hoSay("");

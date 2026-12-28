@@ -2022,7 +2022,7 @@ export function openOrder(text: string): "open" | "go" | undefined {
 const SUBJ = String.raw`(?:subjects?(?:\s+combination)?|streams?)`;
 const CLASS_11 = String.raw`(?:(?:class|grade|std\.?|standard)\s*(?:10|11|12)(?:th)?|(?:10|11|12)(?:th|vi|vin)?(?:\s+(?:class|grade|std|standard))?)`;
 const SUBJ_TAIL = String.raw`(?:[\s,]+(?:(?:in|for|after)\s+(?:my\s+)?${CLASS_11}|and\s+why|on\s+pathlynks|next\s+year))*`;
-const HL_WHICH = String.raw`(?:kaun\s*s[aei]|kons[aei])`;
+const HL_WHICH = String.raw`(?:kaun\s*s[aei]|kon\s*s[aei])`;
 const HL_TAKE = String.raw`(?:(?:choose|select|pick)\s+)?(?:lu|lun|loon|loo|lena|lene|leni|karu|karun|karoon|karna|karne|chunu|chunna|chunne)(?:\s+chahiye)?`;
 const HL_CLASS = String.raw`(?:${CLASS_11}\s+(?:me|mein|mai|ke\s+liye|ke\s+baad)\s+)?`;
 const HI_CLASS = String.raw`(?:(?:कक्षा\s*(?:10|11|12)|(?:10|11|12)वीं|दसवीं|ग्यारहवीं|बारहवीं)\s*(?:कक्षा\s+)?(?:में|के\s+लिए|के\s+बाद)\s+)?`;
@@ -2058,10 +2058,13 @@ export function ownPageAsk(d: { move: string; page: string | null; countries: re
 const OWN_CHOICE = /(?<![\p{L}\p{M}])(?:should\s+i|shall\s+i|(?:suits?|right\s+for|best\s+for|good\s+for|better\s+for)\s+me|(?:do|can|must)\s+i\s+(?:take|choose|pick)|l(?:u|un|oon)|chun(?:u|un|oon)|लूँ|लूं|चुनूँ|चुनूं)(?![\p{L}\p{M}])/iu;
 const FOR_ME = /(?<![\p{L}\p{M}])(?:mujhe|mere\s+(?:liye|ko)|मुझे|मेरे\s+(?:लिए|लिये|को))(?![\p{L}\p{M}])/iu;
 const CHOICE_WORD = /(?<![\p{L}\p{M}])(?:sahi|theek|thik|best|behtar|acch?[aie]|l(?:ena|eni|ene)|chun(?:na|ni|ne)|choose|select|सही|ठीक|बेस्ट|बेहतर|अच्छ[ाेी]|लेन[ाेी]|चुनन[ाेी])(?![\p{L}\p{M}])/iu;
+/** "… leni chahiye" with nobody named: the student's own. A "ko" (whose?) or "use/unhe" makes it somebody else's; the student's own "mujhe" is FOR_ME. */
+const NEED_TAKE = /(?<![\p{L}\p{M}])(?:l(?:ena|eni|ene)|chun(?:na|ni|ne)|लेन[ाेी]|चुनन[ाेी])\s+(?:chahiye|chaiye|chahie|chahiyen|चाहिए|चाहिये)(?![\p{L}\p{M}])/iu;
+const SOMEONE = /(?<![\p{L}\p{M}])(?:ko|use|usko|unhe|unhein|unko|isko|inko|को|उसे|उसको|उन्हें|उनको|इसे|इन्हें)(?![\p{L}\p{M}])/iu;
 const LATER_STUDY = /(?<![\p{L}\p{M}])(?:semester|degree|engineering\s+(?:stream|branch)|graduation|सेमेस्टर|डिग्री|ग्रेजुएशन)(?![\p{L}\p{M}])/iu;
 export function ownSubjectQuestion(text: string): boolean {
   const t = (text ?? "").normalize("NFC");
-  return t.length <= 300 && WHICH_SUBJECTS.test(t) && (OWN_CHOICE.test(t) || (FOR_ME.test(t) && CHOICE_WORD.test(t)))
+  return t.length <= 300 && WHICH_SUBJECTS.test(t) && (OWN_CHOICE.test(t) || (FOR_ME.test(t) && CHOICE_WORD.test(t)) || (NEED_TAKE.test(t) && !SOMEONE.test(t)))
     && !COLLEGE_ASK.test(t) && !NOT_OWN_SUBJECTS.test(t) && !LATER_STUDY.test(t);
 }
 /** Subject Selection for a bare subject or stream choice on PathLynks, else undefined. */

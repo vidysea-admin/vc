@@ -1843,6 +1843,21 @@ test("28 Dec (S-31): an essay question right after the sheet was shown does not 
   } finally { w.cleanup(); }
 });
 
+test("28 Dec (S-31): only the same whole line counts as shown; a value changed on the sheet meanwhile is printed, also when it is the start of the older one", async () => {
+  const { w, say } = await draftWorld();
+  try {
+    const sheet = await say("masters in computer science, IELTS 7.5", { draftOp: "open", draftValues: [{ key: "course", value: "masters in computer science" }, { key: "english_test", value: "IELTS 7.5" }] });
+    assert.match(sheet.message, /- English test: IELTS 7\.5/, sheet.message);
+    type Kept = { drafts: { versions: { lines: { key: string; value: string }[] }[] }[] };
+    const kept = w.fakeDb.collection(COLLECTION_NAMES.vc_application_drafts) as unknown as { findOne(q: object): Promise<Kept>; updateOne(q: object, u: object): Promise<unknown> };
+    const { drafts } = structuredClone(await kept.findOne({}));
+    for (const d of drafts) for (const v of d.versions) for (const l of v.lines) if (l.key === "english_test") l.value = "IELTS 7";
+    await kept.updateOne({}, { $set: { drafts } });
+    const essay = await say("What would you fill in for my statement of purpose?", { draftOp: "open", draftEssay: true });
+    assert.match(essay.message, /- English test: IELTS 7(?:\n|$)/, essay.message);
+  } finally { w.cleanup(); }
+});
+
 test("draft turn: a question the student did not answer is not asked twice in a row", async () => {
   const { w, say } = await draftWorld();
   try {

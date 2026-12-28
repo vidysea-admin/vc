@@ -157,7 +157,7 @@ function widgetCalls(src = readFileSync(WIDGET_SRC, "utf8")): string[] {
   const cached = /function cachedGet\(path,\s*force\)\s*\{([\s\S]*?)\n    \}/.exec(src);
   assert.ok(cached);
   assert.match(cached[1]!, /e\.pending\s*=\s*resource\(path\)\.then/);
-  assert.match(src, /async function resource\(path, method, body\)\s*\{[^]*?var req = \{method:method \|\| 'GET'/);
+  assert.match(src, /async function resource\(path, method, body(?:, \w+)*\)\s*\{[^]*?var req = \{method:method \|\| 'GET'/);
   for (const call of src.matchAll(/cachedGet\(\s*['"](\/[^'"]+)['"]/g)) {
     out.add("GET " + call[1]!.split("?")[0]);
   }
@@ -189,6 +189,10 @@ test("HP-1: the routes the widget calls are the routes the handler serves (the s
   assert.deepEqual(expectedFromWidget, fromWidget);
   assert.ok(fromHandler.includes("POST /arrival/arm"), "the handler serves the arm route");
   const src = readFileSync(WIDGET_SRC, "utf8");
+  // 28 Dec: the counsellor-request card reads and posts under /handover through its own helper. This host proxy does not forward those paths: it answers 404, and the widget then shows no entry.
+  // A host that wants the card must add them; when it is done here, this list and the table change together.
+  assert.deepEqual([...new Set([...src.matchAll(/["'](\/handover\/[a-z]+)/g)].map((m) => m[1]))].sort(), ["/handover/preview", "/handover/requests"]);
+  assert.deepEqual(fromHandler.filter((r: string) => r.includes("/handover")), []);
   assert.equal(widgetCalls(src.replaceAll("cachedGet('/threads',", "other('/threads',")).length, fromWidget.length - 1);
   assert.notDeepEqual(widgetCalls(src.replaceAll("cachedGet('/threads',", "cachedGet('/other',")),fromHandler);
   assert.equal(widgetCalls(src+"\ncachedGet('/extra',true)").length,fromWidget.length + 1);

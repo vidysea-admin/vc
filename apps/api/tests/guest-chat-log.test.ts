@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
-import { COLLECTION_NAMES, GUEST_CHAT_LOG_FIELDS, VC_DB_NAME, createAdminStore, guestClaimedBy, guestLogOnlyDb, listChatTurns, purgeGuestClaims, tenantScopedDb } from "@vc/db";
+import { COLLECTION_NAMES, GUEST_CHAT_LOG_FIELDS, USAGE_OUTCOMES, USAGE_PROFILES, USAGE_TOPICS, VC_DB_NAME, createAdminStore, guestClaimedBy, guestLogOnlyDb, listChatTurns, purgeGuestClaims, tenantScopedDb } from "@vc/db";
 import { createFakeDb, createFakeMongoClient } from "@vc/db/testing";
 import { createUsageSink } from "../src/admin-routes.js";
 import { MASTER_KEY } from "./admin-fixtures.js";
@@ -654,7 +654,12 @@ test("D-181 a guest turn writes one text-free turn_usage row with mode guest, wi
       assert.equal(typeof row.costUsd, "number");
       assert.equal(typeof row.latencyMs, "number");
       assert.equal(row.answered, r.json.state === "ok");
-      assert.deepEqual(Object.keys(row).sort(), ["_id", "answered", "at", "costUsd", "expiresAt", "inputTokens", "latencyMs", "mode", "outputTokens", "siteId", "stages"]);
+      // 28 Dec: the monthly report reads topic, outcome and profile (fixed lists) and counts conversations by a keyed hash of the chat id; the id itself is checked for below.
+      assert.deepEqual(Object.keys(row).sort(), ["_id", "answered", "at", "conversationKey", "costUsd", "expiresAt", "inputTokens", "latencyMs", "mode", "outcome", "outputTokens", "profile", "siteId", "stages", "topic"]);
+      assert.ok((USAGE_TOPICS as readonly string[]).includes(row.topic) && (USAGE_OUTCOMES as readonly string[]).includes(row.outcome) && (USAGE_PROFILES as readonly string[]).includes(row.profile), "words from the fixed lists only");
+      assert.match(String(row.conversationKey), /^[0-9a-f]{64}$/);
+      for (const plain of [CHAT_ID, `conversation:${CHAT_ID}`]) assert.notEqual(row.conversationKey, createHash("sha256").update(plain).digest("hex"), "keyed, not a bare hash");
+      assert.notEqual(row.conversationKey, PLAIN_SHA("vidysea-dev", `conversation:${CHAT_ID}`));
       for (const [k, v] of Object.entries(row.stages as Record<string, unknown>)) assert.ok(/^[a-z_]+$/.test(k) && Number.isInteger(v), k);
       const text = JSON.stringify(rows);
       for (const bad of [CHAT_ID, "Germany", "198.51.100.88", QUESTION]) assert.equal(text.includes(bad), false, bad);
