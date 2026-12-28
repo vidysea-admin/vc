@@ -2053,6 +2053,17 @@ export function ownPageAsk(d: { move: string; page: string | null; countries: re
   return platformOfPartner(partner) === "pathlynks" && d.move === "open_page" && d.page === "subject_selection" && d.countries.length === 0 && !COLLEGE_ASK.test(text) && !NOT_OWN_SUBJECTS.test(text.normalize("NFC")) &&
     (!WHICH_SUBJECTS.test(text.normalize("NFC")) || NAMES_SUBJECT_PAGE.test(text.normalize("NFC")));
 }
+/** 28 Dec: the student's own open question about which stream or subjects to take ("Which stream should I take?", "kaunse subjects lu?"). It is answered in the chat; the
+ *  Subject Selection card is offered beside the answer, never opened. A course after school, an exam's list or somebody else's choice is not this question. */
+const OWN_CHOICE = /(?<![\p{L}\p{M}])(?:should\s+i|shall\s+i|(?:suits?|right\s+for|best\s+for|good\s+for|better\s+for)\s+me|(?:do|can|must)\s+i\s+(?:take|choose|pick)|l(?:u|un|oon)|chun(?:u|un|oon)|लूँ|लूं|चुनूँ|चुनूं)(?![\p{L}\p{M}])/iu;
+const FOR_ME = /(?<![\p{L}\p{M}])(?:mujhe|mere\s+(?:liye|ko)|मुझे|मेरे\s+(?:लिए|लिये|को))(?![\p{L}\p{M}])/iu;
+const CHOICE_WORD = /(?<![\p{L}\p{M}])(?:sahi|theek|thik|best|behtar|acch?[aie]|l(?:ena|eni|ene)|chun(?:na|ni|ne)|choose|select|सही|ठीक|बेस्ट|बेहतर|अच्छ[ाेी]|लेन[ाेी]|चुनन[ाेी])(?![\p{L}\p{M}])/iu;
+const LATER_STUDY = /(?<![\p{L}\p{M}])(?:semester|degree|engineering\s+(?:stream|branch)|graduation|सेमेस्टर|डिग्री|ग्रेजुएशन)(?![\p{L}\p{M}])/iu;
+export function ownSubjectQuestion(text: string): boolean {
+  const t = (text ?? "").normalize("NFC");
+  return t.length <= 300 && WHICH_SUBJECTS.test(t) && (OWN_CHOICE.test(t) || (FOR_ME.test(t) && CHOICE_WORD.test(t)))
+    && !COLLEGE_ASK.test(t) && !NOT_OWN_SUBJECTS.test(t) && !LATER_STUDY.test(t);
+}
 /** Subject Selection for a bare subject or stream choice on PathLynks, else undefined. */
 export function subjectChoicePage(text: string, partner: string | undefined): CatalogTool | undefined {
   const t = (text ?? "").normalize("NFC");
@@ -2065,7 +2076,8 @@ const SUBJECT_CHOICE_TEXT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = O
   hi: 'इसके लिए PathLynks पर Subject Selection है: अपना बोर्ड चुनिए, फिर अपनी पसंद के विषय, और देखिए वे किन करियर तक ले जाते हैं। फिर अपने दो-तीन पसंदीदा विषय मुझे बताइए, हम साथ में सोचेंगे।',
 });
 export function renderSubjectChoice(t: CatalogTool, lang: "en" | "hi-Latn" | "hi"): { message: string; sources: Source[] } {
-  return { message: `${SUBJECT_CHOICE_TEXT[lang]}\n${renderDataPageLink(t, lang).line}`, sources: [toolSource(t)] };
+  // 28 Dec: the card under the reply carries the page's purpose line; here the address stands in brackets, which the widget turns into the button.
+  return { message: `${SUBJECT_CHOICE_TEXT[lang]} (${toolUrl(t)})`, sources: [toolSource(t)] };
 }
 // 8 Dec (PL-S-016): "Has my parent approved my consent?" got the off-topic decline. PathLynks owns parent consent and VC cannot read its
 // status, so the reply says that, points to the Parent consent card on the Dashboard and says what to do. Asks about consent in general

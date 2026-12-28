@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, confirmedValue, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -5526,7 +5526,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const lang = askLang(langState.replyLang, input.text);
           const vault = located.id === "documents" ? vaultSwitch(input, lang) : undefined;
           if (vault) return { ...langState, result: vault };
-          const shown = renderToolLocation(located, lang, true, platformOfPartner(input.auth.tenantId));
+          // 28 Dec: an ask to start Subject Selection hears what it is for and what comes after it, as a bare subject choice does; a "where is" ask keeps the place.
+          const shown = located.id === "subject_selection" && isOpenCommand(input.text) ? renderSubjectChoice(located, lang) : renderToolLocation(located, lang, true, platformOfPartner(input.auth.tenantId));
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", withFileNote(shown.message, input.text, lang)), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
         }
         if (plan?.kind === "read") {
@@ -5922,7 +5923,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (allowUi) {
         const guest = s.input.mode === "anonymous";
         // Review 3 Dec: a host that turned sign-in invitations off gets no card for a signed-in tool (the card's note and link would bring the invitation back).
-        const tools = toolsInSources(r.sources).filter((t) => !(s.input.mode === "anonymous" && s.input.invite === false && t.auth === "signed-in"));
+        const named = toolsInSources(r.sources).filter((t) => !(s.input.mode === "anonymous" && s.input.invite === false && t.auth === "signed-in"));
+        // 28 Dec: a signed-in PathLynks student's own "which stream / subjects" question is answered in the chat; the page made for it is offered under the answer.
+        const forSubjects = s.input.mode === "authenticated" && !noToolReply && named.length === 0 && ownSubjectQuestion(s.typedText ?? s.input.text) ? toolsForSite(["subject_selection"], s.input.auth.tenantId) : [];
+        const tools = named.length > 0 ? named : forSubjects;
         // The cards speak the language the reply text was written in (a data-page line can be English for a Hinglish ask): the purpose line the text carries decides.
         const msg = r.message ?? "";
         const cardLang = (["hi", "hi-Latn", "en"] as const).find((l) => tools.some((t) => msg.includes(l === "hi" ? t.purposeHi : l === "hi-Latn" ? t.purposeHiLatn : t.purpose))) ?? s.replyLang ?? "en";
@@ -7306,7 +7310,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (!page) return undefined;
     const vault = page.id === "documents" ? vaultSwitch(input, lang) : undefined;
     if (vault) return { result: vault };
-    const shown = renderToolLocation(page, lang, signedIn, platformOfPartner(partner));
+    const shown = page.id === "subject_selection" && signedIn ? renderSubjectChoice(page, lang) : renderToolLocation(page, lang, signedIn, platformOfPartner(partner));
     const result = movedReply(input, shown.message, { selectedTool: "navigate_steps", openPage: page });
     return { result: { ...result, response: { ...result.response, sources: shown.sources } } };
   }

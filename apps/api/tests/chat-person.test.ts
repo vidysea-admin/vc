@@ -1827,6 +1827,22 @@ test("draft turn: 'write my SOP from what you know' gives the sheet, one questio
   }
 });
 
+test("28 Dec (S-31): an essay question right after the sheet was shown does not print the sheet again; the outline and one question stay", async () => {
+  const { w, say, known } = await draftWorld();
+  try {
+    await known("target_country", "Canada");
+    const sheet = await say("Help me draft my application for a masters in computer science with my drone project", { draftOp: "open", draftValues: [{ key: "course", value: "masters in computer science" }, { key: "projects", value: "drone project" }] });
+    assert.match(sheet.message, /- Course: masters in computer science/);
+    const essay = await say("What would you fill in for my statement of purpose, from what you know about me?", { draftOp: "open", draftEssay: true });
+    assert.doesNotMatch(essay.message, /\n- Course:|\n- Country:|application draft, version/, essay.message);
+    assert.match(essay.message, /What you have done: drone project/);
+    assert.match(essay.message, /1\. Opening: .*masters in computer science/);
+    assert.equal(questions(essay.message), 1, essay.message);
+    const later = await say("What would you fill in for my statement of purpose?", { draftOp: "open", draftEssay: true });
+    assert.match(later.message, /- Country: Canada/, "a later essay question, whose last reply held no sheet, shows what the outline does not hold");
+  } finally { w.cleanup(); }
+});
+
 test("draft turn: a question the student did not answer is not asked twice in a row", async () => {
   const { w, say } = await draftWorld();
   try {

@@ -1392,7 +1392,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         const line = ask.op === "change" ? (notes(first).length > 0 ? [] : [draft && ask.values.length > 0 ? say(DRAFT_LINES.already, { n: draft.revision }) : say(DRAFT_LINES.unclear)])
           : ask.op === "save" ? [draft ? say(DRAFT_LINES.kept, { n: draft.revision }) : say(DRAFT_LINES.nothing)]
           // 25 Dec (S-31): asked about the essay, the sheet above the outline shows only what the outline does not hold (the country, documents, a long line it cuts).
-          : ask.essay && draft ? (over.length > 0 ? [say(DRAFT_LINES.shown, { n: draft.revision, list: listed(over) })] : []) : [draft ? say(DRAFT_LINES.shown, { n: draft.revision, list: listed(rowsOf(draft)) }) : base.lines.length > 0 ? say(DRAFT_LINES.begins, { list: listed(base.lines) }) : say(DRAFT_LINES.empty)];
+          // 28 Dec: nor is it printed again when the reply the student is answering already showed those lines.
+          : ask.essay && draft ? (over.some((r) => !before.includes(row(r))) ? [say(DRAFT_LINES.shown, { n: draft.revision, list: listed(over) })] : []) : [draft ? say(DRAFT_LINES.shown, { n: draft.revision, list: listed(rowsOf(draft)) }) : base.lines.length > 0 ? say(DRAFT_LINES.begins, { list: listed(base.lines) }) : say(DRAFT_LINES.empty)];
         return reply([...line, ...(draft ? about(draft.lines) : []), ...notes(first), ...essay, ...outline(base.lines), ...onward(base.lines)], draft);
       }
       writing = true;

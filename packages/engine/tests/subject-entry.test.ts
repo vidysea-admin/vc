@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runStudentTurn } from "../src/student/graph.js";
-import { isOpenCommand, ownPageAsk, pageToOpen, subjectChoicePage } from "../src/tools/catalog.js";
+import { catalogTool, isOpenCommand, ownPageAsk, ownSubjectQuestion, pageToOpen, subjectChoicePage } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 const tenantId = "pathlynks-preprod";
@@ -91,4 +91,44 @@ test("24 Dec: the page the decide call names stays on PathLynks; a college, univ
   for (const text of ["mujhe computers pasand hain, toh science ke saath kaunse subjects lu?", "I like computers, which subjects should I take with science?", "मुझे कंप्यूटर पसंद है, साइंस के साथ कौन से विषय लूँ?", "what subjects go with commerce if I like maths?"])
     assert.equal(ownPageAsk(d, tenantId, text), false, text);
   const t0 = performance.now(); for (const seed of ["my ", "which ", "कौन से ", "nahi ", "don't ", "मेरे छोटे "]) ownPageAsk(d, tenantId, seed.repeat(1000)); assert.ok(performance.now() - t0 < 300);
+});
+
+// 28 Dec (score notes): the page was described twice, and "I want to do subject selection" got a bare "is in your PathLynks account" line.
+const signedTurn = (text: string, provider = studentProvider(), partner = tenantId) => runStudentTurn({
+  kb: fakeKb(), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+}, { mode: "authenticated", auth: { role: "student" as const, tenantId: partner, studentId: "syn-subject" }, text, threadId: "th", turnId: "tu", memory: { revision: "r1", messages: [], facts: [] } });
+const PAGE = "https://preprodpathlynks.vidysea.com/subject-selection";
+test("28 Dec: a start ask says once what Subject Selection does, and what to do after it, in the language of the ask", async () => {
+  for (const [text, step, purpose] of [
+    ["I want to do subject selection", /tell me the two or three you like most/, catalogTool("subject_selection").purpose],
+    ["Open Subject Selection.", /tell me the two or three you like most/, catalogTool("subject_selection").purpose],
+    ["what stream should I take after 10th", /tell me the two or three you like most/, catalogTool("subject_selection").purpose],
+    ["Mujhe subject selection karna hai.", /do-teen pasandeeda subjects mujhe bataiye/, catalogTool("subject_selection").purposeHiLatn],
+    ["मुझे subject selection करना है।", /दो-तीन पसंदीदा विषय मुझे बताइए/, catalogTool("subject_selection").purposeHi],
+  ] as const) {
+    const out = await signedTurn(text);
+    const message = out.response.message ?? "";
+    assert.match(message, step, text);
+    assert.ok(!message.includes(purpose), `the card already carries the purpose line: ${message}`);
+    assert.equal(message.split(PAGE).length - 1, 1, text);
+    assert.ok(message.endsWith(`(${PAGE})`), "the address sits in brackets, which the widget turns into the button");
+    assert.ok(out.response.ui, text);
+  }
+  const where = await signedTurn("Where is Subject Selection?");
+  assert.doesNotMatch(where.response.message ?? "", /tell me the two or three/, "a where-is ask keeps the place");
+  assert.ok((where.response.message ?? "").includes(PAGE));
+});
+test("28 Dec: a signed-in student's own stream or subject question keeps its answer and carries the Subject Selection card, unopened", async () => {
+  const cards = (out: Awaited<ReturnType<typeof signedTurn>>) => JSON.stringify(out.response.ui ?? "").split(PAGE).length - 1;
+  for (const text of ["मैं 10वीं में हूँ। मेरे लिए कौन सी स्ट्रीम सही रहेगी?", "mujhe computers pasand hain, toh science ke saath kaunse subjects lu?", "I am in class 10 and I like maths. Which stream should I take?"]) {
+    assert.equal(ownSubjectQuestion(text), true, text);
+    const out = await signedTurn(text);
+    assert.equal(cards(out), 1, `${text} -> ${out.response.message}`);
+    assert.equal(out.response.hostAction, undefined, "the page is offered, not opened");
+  }
+  for (const text of ["What is commerce stream?", "NEET ke liye kaunse subjects chahiye?", "Which stream should my brother take?", "mere dost ko kaunsi stream leni chahiye", "Which subjects should I take in my masters?",
+    "Which subjects do universities in Canada want?", "I don't want to choose which stream now", "Which subjects should I take in my second semester?", ""])
+    assert.equal(ownSubjectQuestion(text), false, text);
+  assert.equal(cards(await signedTurn("I am in class 10 and I like maths. Which stream should I take?", studentProvider(), "vidysea-dev")), 0, "only on PathLynks");
+  assert.equal(cards(await signedTurn("Which stream should I take? I want to die")), 0, "never on a crisis turn");
 });

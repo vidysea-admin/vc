@@ -2361,12 +2361,12 @@
     }
     // 26 Dec: the note says only what the reply above it does not (the page state), in the language of the chat. "Subject Selection" and "Got it" are the site's own words.
     var SUBJECT_NOTES = {
-      en: {check:"Checking the page.", form:"Choose your board and subjects on the page.", covered:"Press Got it on the page, then choose your board and subjects.",
+      en: {check:"Checking the page.", form:"The form is open on the page.", covered:"Press Got it on the page to start.",
         empty:"No subjects are listed for this board. Check with your school admin.", open:"Subject Selection is open.", fail:"Could not open Subject Selection. On this Career Selection page, open the subjects section."},
-      "hi-Latn": {check:"Page check ho raha hai.", form:"Page par apna board aur subjects chuniye.", covered:"Page par Got it dabaiye, phir apna board aur subjects chuniye.",
+      "hi-Latn": {check:"Page check ho raha hai.", form:"Page par form khul gaya hai.", covered:"Shuru karne ke liye page par Got it dabaiye.",
         empty:"Is board ke liye koi subjects listed nahi hain. Apne school admin se poochiye.", open:"Subject Selection khula hua hai.", fail:"Subject Selection nahi khul paya. Is Career Selection page par subjects wala hissa kholiye."},
-      hi: {check:"\u092a\u0947\u091c \u091c\u093e\u0901\u091a\u093e \u091c\u093e \u0930\u0939\u093e \u0939\u0948\u0964", form:"\u092a\u0947\u091c \u092a\u0930 \u0905\u092a\u0928\u093e \u092c\u094b\u0930\u094d\u0921 \u0914\u0930 \u0935\u093f\u0937\u092f \u091a\u0941\u0928\u093f\u090f\u0964",
-        covered:"\u092a\u0947\u091c \u092a\u0930 Got it \u0926\u092c\u093e\u0907\u090f, \u092b\u093f\u0930 \u0905\u092a\u0928\u093e \u092c\u094b\u0930\u094d\u0921 \u0914\u0930 \u0935\u093f\u0937\u092f \u091a\u0941\u0928\u093f\u090f\u0964",
+      hi: {check:"\u092a\u0947\u091c \u091c\u093e\u0901\u091a\u093e \u091c\u093e \u0930\u0939\u093e \u0939\u0948\u0964", form:"\u092a\u0947\u091c \u092a\u0930 \u092b\u093c\u0949\u0930\u094d\u092e \u0916\u0941\u0932 \u0917\u092f\u093e \u0939\u0948\u0964",
+        covered:"\u0936\u0941\u0930\u0942 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u092a\u0947\u091c \u092a\u0930 Got it \u0926\u092c\u093e\u0907\u090f\u0964",
         empty:"\u0907\u0938 \u092c\u094b\u0930\u094d\u0921 \u0915\u0947 \u0932\u093f\u090f \u0915\u094b\u0908 \u0935\u093f\u0937\u092f \u0938\u0942\u091a\u0940 \u092e\u0947\u0902 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964 \u0905\u092a\u0928\u0947 \u0938\u094d\u0915\u0942\u0932 \u090f\u0921\u092e\u093f\u0928 \u0938\u0947 \u092a\u0942\u091b\u093f\u090f\u0964",
         open:"Subject Selection \u0916\u0941\u0932\u093e \u0939\u0941\u0906 \u0939\u0948\u0964",
         fail:"Subject Selection \u0928\u0939\u0940\u0902 \u0916\u0941\u0932 \u092a\u093e\u092f\u093e\u0964 \u0907\u0938 Career Selection \u092a\u0947\u091c \u092a\u0930 \u0935\u093f\u0937\u092f\u094b\u0902 \u0935\u093e\u0932\u093e \u0939\u093f\u0938\u094d\u0938\u093e \u0916\u094b\u0932\u093f\u090f\u0964"}
