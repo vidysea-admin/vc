@@ -41,3 +41,22 @@ test("amount sentences in a row share the first one's year, but a sentence witho
   const out = run("Fees for 2026 are $20000 a year. Applications close in March for most courses. Hostel is $2000 a month. Many students apply early.");
   assert.ok(out !== undefined && out.includes("20000") && !out.includes("2000 a month"), String(out));
 });
+
+// Review 28 Dec: Hindi source word, blank line under a dated heading.
+test("a Hindi source line (स्रोत) with a year keeps the amount before it", () => {
+  const t = "ट्यूशन ₹20,00,000 है। स्रोत: DAAD, २०२६";
+  const out = withoutUnsourcedAmounts(t, OFFICIAL, "hi", "", true);
+  assert.equal(out, t);
+});
+
+test("a blank line between a dated heading and its list or table keeps the amounts", () => {
+  for (const t of ["**Fees for 2026/27**\n\n- Bachelor: $20000\n- Master: $24000\nCheck the university page before you plan.",
+    "Fees for 2026/27:\n\n| Course | Fee |\n|---|---|\n| Bachelor | $20000 |\n| Master | $24000 |\nCheck the university page before you plan."]) {
+    assert.equal(run(t), t);
+  }
+});
+
+test("a year in an ordinary paragraph above a list does not date it, blank line or not", () => {
+  const out = run("Applications for the 2026 intake open in March and close in June for most courses.\n\n- Bachelor: $20000\n- Master: $24000\nCheck the university page before you plan.");
+  assert.ok(out !== undefined && !out.includes("20000") && !out.includes("24000"), String(out));
+});

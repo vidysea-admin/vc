@@ -2937,7 +2937,7 @@ const MONEY_TOPIC = /(?<![\p{L}\p{M}])(?:fees?|costs?|expens\w*|money|amounts?|a
  * 28 Dec: is the year tied to THIS amount sentence? True when the sentence names a year itself, when the next sentence or line is a source line
  * ("Source: ... 2026") naming one, or when the amount sits in a list whose heading line directly above ("Fees for 2026/27:") names one.
  */
-const SOURCE_LEAD = /^\s*(?:[-*•]\s+)?(?:\*\*)?(?:sources?|source\s+of\s+figures?|via|according\s+to|as\s+per|स्रोत|srot)\b/iu;
+const SOURCE_LEAD = /^\s*(?:[-*•]\s+)?(?:\*\*)?(?:sources?|source\s+of\s+figures?|via|according\s+to|as\s+per|स्रोत|srot)(?![\p{L}\p{M}])/iu;
 function amountIsDated(rawLines: readonly string[], li: number, parts: readonly string[], pi: number): boolean {
   if (YEAR.test(parts[pi] ?? "")) return true;
   // Amount sentences that follow each other in one line share the year of the first ("Fees for 2026 are $20000. Hostel is $2000 a month.");
@@ -2947,9 +2947,10 @@ function amountIsDated(rawLines: readonly string[], li: number, parts: readonly 
   if (nextPart !== undefined && SOURCE_LEAD.test(nextPart) && YEAR.test(nextPart)) return true;
   const nextLine = rawLines[li + 1];
   if (pi === parts.length - 1 && nextLine !== undefined && SOURCE_LEAD.test(nextLine) && YEAR.test(nextLine)) return true;
-  const isItem = (l: string): boolean => /^\s*(?:[-*•]|\d+[.)])\s+/u.test(l);
+  const isItem = (l: string): boolean => /^\s*(?:(?:[-*•]|\d+[.)])\s+|\|)/u.test(l);
   let up = li - 1;
-  if (isItem(rawLines[li]!)) while (up >= 0 && isItem(rawLines[up]!)) up--;
+  // A blank line between the heading and its list or table rows is skipped; an ordinary paragraph line is no list and is never walked over.
+  if (isItem(rawLines[li]!)) while (up >= 0 && (isItem(rawLines[up]!) || rawLines[up]!.trim() === "")) up--;
   const above = up >= 0 ? rawLines[up]! : "";
   return !isItem(above) && /[:：]\s*(?:\*\*)?\s*$|^\s*#{1,6}\s|^\s*\*\*[^*]+\*\*\s*$/u.test(above) && YEAR.test(above);
 }
