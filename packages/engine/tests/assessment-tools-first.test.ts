@@ -364,7 +364,7 @@ test("28 Dec (S-25x): asked again right after, the results come short and end in
   const report = {getCombinedReportSummary: async () => ({status:"ok" as const,data:{summary:"Spatial reasoning is a strength.",recommendation:"Try a model-making club."}})};
   for (const q of ["Show my assessment results","What do my results mean for me?"]) assert.match((await after(first,q,undefined,report)).message ?? "",/Spatial reasoning is a strength/,q);
   // The reply before only named the finished assessments, or this ask is about one of them: the whole explanation.
-  for (const [before,now] of [["Which assessments have I finished?","Show my assessment results"],[first,"What do my personality results mean?"]] as const)
+  for (const [before,now] of [["Which assessments have I finished?","Show my assessment results"],[first,"What do my personality results mean?"],[first,"Explain my report"],[first,"Which assessments have I finished?"]] as const)
     assert.doesNotMatch((await after(before,now)).message ?? "",/^In short: /,`${before} -> ${now}`);
   // One match gives nothing to choose from.
   assert.doesNotMatch((await after(first,"Show my assessment results",undefined,{},[done,{...top,value:"Technology (fit: 97, careers: Tester)"}])).message ?? "",/^In short: /);

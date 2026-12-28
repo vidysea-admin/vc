@@ -1153,11 +1153,11 @@ const OTHER_RESULT_RE = /(?<![\p{L}\p{M}])(?:short-?list|favou?rite|visa|applica
 /** What the results say was asked for, not only which assessments are finished; and one assessment asked about by name. */
 const RESULTS_MEANT_RE = /results?|scores?|reports?|\bmeans?\b|matlab|nat(?:ee|i)j|नतीज|रिज\u093C?ल्ट|परिणाम|स्कोर|रिपोर्ट|मतलब/iu;
 const ONE_ASSESSMENT_RE = /learning[\s-]*style|personality|intelligence|career\s+interest|work\s+values?|सीखने\s+की\s+शैली|व्यक्तित्व|पर्सनैलिटी/iu;
-/** Was the reply before this one about the student's assessment results? It is saved as its receipt only. With `now`, the question asked this time: is it the same ask once more? */
+/** Was the reply before this one about the student's assessment results? It is saved as its receipt only. With `now`, the question asked this time: is it the same ask once more? A report named only now is not. */
 export function resultsJustTold(messages: readonly { role: string; text: string }[] | undefined, now?: string): boolean {
-  const at = (messages ?? []).map((m) => m.role).lastIndexOf("assistant"), before = messages?.[at - 1];
+  const at = (messages ?? []).map((m) => m.role).lastIndexOf("assistant"), before = messages?.[at - 1], ask = now?.normalize("NFC"), first = (before?.text ?? "").normalize("NFC");
   return (messages?.[at]?.text ?? "").startsWith(RECORD_RECEIPT) && before?.role === "user" && RESULTS_ASKED_RE.test(before.text) && !OTHER_RESULT_RE.test(before.text.normalize("NFC"))
-    && (now === undefined || (RESULTS_MEANT_RE.test(before.text.normalize("NFC")) && (!ONE_ASSESSMENT_RE.test(now) || ONE_ASSESSMENT_RE.test(before.text))));
+    && (ask === undefined || (RESULTS_MEANT_RE.test(first) && RESULTS_MEANT_RE.test(ask) && [ONE_ASSESSMENT_RE, REPORT_NAMED_RE].every((re) => !re.test(ask) || re.test(first))));
 }
 /** 25 Dec (S-25): the student asks for the results again and still has none. The last reply stands above, so the same block is not printed twice. `tail` = the page link and the question back. */
 export function noResultsAgain(messages: readonly { role: string; text: string }[] | undefined, lang: "en" | "hi-Latn" | "hi", full: string, tail: string): string {

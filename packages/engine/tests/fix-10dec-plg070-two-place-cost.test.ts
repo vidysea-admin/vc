@@ -213,12 +213,13 @@ test("24 Dec: a comparison that names a level gets the official yearly tuition; 
   assert.match(mba.response.message ?? "", /Australia: I have no official figure for this yet/u, mba.response.message ?? "");
   assert.ok(!mba.response.sources.some((x) => x.url?.includes("studyaustralia")), "no course page for an MBA");
   // 28 Dec (review): the examples are IT courses, so another subject gets neither them nor their pages; an IT ask still does.
-  for (const q of ["Compare the cost of a masters in nursing in Canada and Australia", "Compare the cost of a master's in law in Canada and Australia"]) {
+  for (const q of ["Compare the cost of a masters in nursing in Canada and Australia", "Compare the cost of a master's in law in Canada and Australia", "Compare the cost of a masters in education in Canada and Australia", "Compare the cost of a master's degree in mechanical engineering in Canada and Australia", "Compare the cost of an education masters in Canada and Australia"]) {
     const other = await guest()(q);
     assert.doesNotMatch(other.response.message ?? "", /Master of IT/u, q);
     assert.ok(!other.response.sources.some((x) => x.url?.includes("studyaustralia")), q);
   }
-  assert.match((await guest()("Compare the cost of a masters in data science in Canada and Australia")).response.message ?? "", /two examples for a Master of IT/u);
+  // The subject counts, not an ordinary word: "finance" as a verb names none, and a computing subject keeps the examples.
+  for (const q of ["Compare the cost of a masters in data science in Canada and Australia", "Compare the cost of a masters in Canada and Australia, and how can I finance it?", "Compare the cost of masters in both Canada and Australia"]) assert.match((await guest()(q)).response.message ?? "", /two examples for a Master of IT/u, q);
   const open = await guest()("Germany vs UK, which is cheaper to live in?");
   assert.doesNotMatch(open.response.message ?? "", /Official tuition/u, "no level named, no fee line");
   assert.ok(!open.response.sources.some((x) => x.id.startsWith("fees-")));
