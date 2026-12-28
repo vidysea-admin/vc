@@ -2085,7 +2085,8 @@ const LEVEL_WORDS: readonly (readonly [RegExp, string])[] = [
 /** What the student's own words already give a tool: country, level, a score. The budget is passed in by the caller (it reads it with the chat's own budget rule). Nothing is guessed. */
 export function toolKnownFrom(text: string, countries: readonly string[], budget?: string): ToolKnown {
   const t = (text ?? "").normalize("NFC").slice(0, 400);
-  const said = countries.find((c) => c !== "") ?? countriesInLocalized(t)[0];
+  const inText = countriesInLocalized(t);
+  const said = countries.find((c) => c !== "") ?? (inText.length === 1 ? inText[0] : undefined); // two countries and nothing to choose by: none shown
   const country = said && (said.length <= 3 ? said.toUpperCase() : said.replace(/(^|\s)\p{L}/gu, (m) => m.toUpperCase()));
   const level = LEVEL_WORDS.find(([re]) => re.test(t))?.[1];
   const m = /(?<![\p{L}\p{M}\d.])(\d{1,3}(?:\.\d{1,2})?)\s*(?:cgpa|gpa|\/\s*(?:10|4)\b|%)|(?:cgpa|gpa)\s*(?:of|is|hai|:)?\s*(\d{1,2}(?:\.\d{1,2})?)/iu.exec(t);
@@ -2119,10 +2120,17 @@ const NEXT_LINE: Readonly<Record<Lang, string>> = Object.freeze({
 // 28 Dec (repair): an ORDER opens a tool, a question is answered. A question word anywhere, or a "can I / do I / is" opening, makes it a question; an order needs an open / do-it verb.
 // Read on the part before a colon or line break, so a pasted essay after "check my SOP:" is never read. A safety floor on the decide call's pick, not a new meaning list. Hindi and Hinglish: not human-vetted.
 const TOOL_QUESTION = /(?<![\p{L}\p{M}])(?:what|whats|why|how|when|which|who|whom|whose|explain|define|meaning|tell\s+me|kya|kaise|kaisa|kyun|kyu|kab|kaun\w*|kitn\w*|kis|क्या|कैसे|क्यों|कब|कौन|कितन\w*|किस|समझाओ|बताओ|बताइए)(?![\p{L}\p{M}])|^\W*(?:(?:ok|okay|so|and|please|pls)\W+)*(?:can\s+i|could\s+i|may\s+i|should\s+i|do\s+i|does|did|is|are|was|will\s+i|would\s+i|am\s+i)(?![\p{L}\p{M}])/iu;
-const TOOL_ORDER = /(?<![\p{L}\p{M}])(?:open|start|begin|show|use|run|launch|take\s+me\s+to|go\s+to|convert|calculate|estimate|find|search|check|generate|make|create|build|compute|work\s+out|figure\s+out|kholo|kholiye|khol|shuru|dikhao|dikhaiye|dhundo|dhoondo|dhundh|khojo|nikalo|nikaalo|banao|bana|karo|kariye|kijiye|chahiye|laga\s+do|lagao|kar\s+do|लगा\s+दो|कर\s+दो|खोलो|खोलिए|खोलें|शुरू|दिखाओ|दिखाइए|खोजो|खोजें|ढूंढो|ढूँढो|निकालो|कन्वर्ट|चेक|बनाओ|बनाइए|करो|कीजिए|करें|चाहिए)(?![\p{L}\p{M}])/iu;
+const TOOL_ORDER = /(?<![\p{L}\p{M}])(?:open|start|begin|show|use|run|launch|take\s+me\s+to|go\s+to|convert|calculate|estimate|find|search|check|generate|make|create|build|compute|work\s+out|figure\s+out|kholo|kholiye|khol|shuru|dikhao|dikhaiye|dhundo|dhoondo|dhundh|khojo|nikalo|nikaalo|banao|bana|karo|kariye|kijiye|chalao|chalaiye|chala\s+do|chalaye|badal|badlo|chahiye|laga\s+do|lagao|kar\s+do|लगा\s+दो|कर\s+दो|खोलो|खोलिए|खोलें|शुरू|दिखाओ|दिखाइए|खोजो|खोजें|ढूंढो|ढूँढो|निकालो|कन्वर्ट|चेक|खोल|चलाओ|चलाइए|चलाएं|बदल|बनाओ|बनाइए|करो|कीजिए|करें|चाहिए)(?![\p{L}\p{M}])/iu;
+const TOOL_REFUSAL = /(?<![\p{L}\p{M}])(?:don['’]?t|do\s+not|doesn['’]?t|never|stop|no\s+need|mat|nahi+n?|nhi|नहीं|मत)(?![\p{L}\p{M}])/iu;
 export function isToolOrder(text: string): boolean {
-  const head = (text ?? "").normalize("NFC").split(/[:\n]/u)[0]!.slice(0, 200);
-  return !TOOL_QUESTION.test(head) && TOOL_ORDER.test(head);
+  // "why don't you open ..." and "kya aap ... khol sakte ho" are polite orders, not questions.
+  const head = (text ?? "").normalize("NFC").split(/[:\n]/u)[0]!.slice(0, 200)
+    .replace(/(?<![\p{L}\p{M}])why\s+(?:don['’]?t|do\s+not)\s+you(?![\p{L}\p{M}])/iu, "please")
+    .replace(/(?<![\p{L}\p{M}])(?:kya|क्या)\s+(?:aap|tum|आप|तुम)(?![\p{L}\p{M}])(?=[^?]*(?:sakte|sakti|sakta|sako|सकते|सकती|सकता|सकें))/iu, "please");
+  if (TOOL_QUESTION.test(head)) return false;
+  // A clause that holds an order verb and a refusal ("don't open ...", "mat kholo") is refused; another clause may still order.
+  const verbs = head.split(/[,;!?।]+/u).filter((c) => TOOL_ORDER.test(c));
+  return verbs.length > 0 && verbs.every((c) => !TOOL_REFUSAL.test(c));
 }
 /** The lines that follow an opened tool: what is known (if anything), who does the work, and the one next step. Fixed text only; the values come from the student's own message. */
 export function toolAskLines(t: CatalogTool, known: ToolKnown, lang: Lang): string {

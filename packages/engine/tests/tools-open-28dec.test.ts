@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockProvider } from "@vc/providers";
 import { runStudentTurn } from "../src/student/graph.js";
-import { toolAskLines, toolForAsk, toolKnownFrom } from "../src/tools/catalog.js";
+import { isToolOrder, toolAskLines, toolForAsk, toolKnownFrom } from "../src/tools/catalog.js";
 import { PAGE_IDS } from "../src/student/classify.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
@@ -185,4 +185,37 @@ test("real decision fixtures: orders open the named tool whichever move was pick
     ["what is GPA?", "answer", "search_kb", "page_gpa", "en"], ["how much does a loan cost? open the estimator", "answer", "search_kb", "loan_estimator", "en"],
   ];
   for (const [text, move, intent, page, lang] of stays) assert.equal((await ask(text, { move, intent, page, lang, readers: intent.startsWith("vidysea_") ? [intent] : [] }, V)).action, undefined, text);
+});
+
+// ---- repair round 2 ----
+const REFUSED = ["don't open the loan page", "do not open the loan page", "please do not start my journey map", "loan page mat kholo", "loan page nahi kholna", "लोन पेज मत खोलो",
+  "never open the cost calculator", "stop opening the loan page", "please don't calculate my cost", "journey map mat banao", "gpa calculator nahi kholna hai", "मेरा SOP चेक मत करो",
+  "kya loan mil sakta hai", "can I get a loan?"];
+const POLITE = ["don't worry, open the loan page", "why don't you open the loan page", "मेरा CGPA बदल दो", "gpa badal do", "cost calculator chalao", "calculator चलाओ",
+  "kya aap loan calculator khol sakte ho", "क्या आप लोन कैलकुलेटर खोल सकते हैं", "could you please open the cost calculator", "loan calculator khol do", "scholarship finder kholiye", "can you start my journey map?"];
+test("a refused order is not an order; polite orders in Hindi and Hinglish are", () => {
+  for (const t of REFUSED) assert.equal(isToolOrder(t), false, t);
+  for (const t of POLITE) assert.equal(isToolOrder(t), true, t);
+});
+test("through the graph: refused orders open nothing, polite orders open the tool", async () => {
+  for (const t of ["don't open the loan page", "loan page mat kholo", "लोन पेज मत खोलो", "please do not start my journey map"]) {
+    const r = await ask(t, { page: "loan_estimator", move: "open_page" }, V);
+    assert.equal(r.action, undefined, t);
+  }
+  for (const [t, page, lang] of [["gpa badal do", "page_gpa", "hinglish"], ["क्या आप लोन कैलकुलेटर खोल सकते हैं", "loan_estimator", "hi"], ["why don't you open the loan page", "loan_estimator", "en"], ["cost calculator chalao", "cost_calculator", "hinglish"]] as const) {
+    assert.ok((await ask(t, { page, lang, move: "answer" }, V)).action?.url, t);
+  }
+});
+test("a refused country is never shown; a decided country narrows two; two unclear show none", async () => {
+  const a = await ask("estimate my cost for masters in Germany, I don't want Canada", { page: "cost_calculator" }, V);
+  assert.match(a.said, /Germany/); assert.doesNotMatch(a.said, /Canada/);
+  const b = await ask("estimate my cost for masters in Germany and Canada", { page: "cost_calculator", countries: ["Canada"] }, V);
+  assert.match(b.said, /Canada/); assert.doesNotMatch(b.said, /Germany/);
+  const c = await ask("estimate my cost for masters in Germany or Canada", { page: "cost_calculator", countries: [] }, V);
+  assert.doesNotMatch(c.said, /Germany|Canada/);
+  const e = await ask("estimate my cost for masters in Germany", { page: "cost_calculator", countries: ["France"] }, V);
+  assert.doesNotMatch(e.said, /France/);
+  for (const t of ["estimate my cost, I won't go to Canada", "estimate my cost, avoid Canada", "estimate my cost, except Canada", "estimate my cost for Germany, Canada nahi chahiye", "estimate my cost for Germany, कनाडा नहीं चाहिए"]) {
+    assert.doesNotMatch((await ask(t, { page: "cost_calculator" }, V)).said, /Canada|कनाडा/, t);
+  }
 });

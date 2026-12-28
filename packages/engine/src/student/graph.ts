@@ -4267,10 +4267,10 @@ function toolAskId(d: DecideOutput, text: string): string | undefined {
   const id = toolForAsk(d.page) !== undefined ? d.page! : d.page === null && GPA_CONVERT_RE.test(text.slice(0, 200)) ? "page_gpa" : undefined;
   return id === "page_sop" && text.length > 100 ? undefined : id;
 }
-const GPA_CONVERT_RE = /(?<![\p{L}\p{M}])(?:convert|kanvert|badlo|badal|कन्वर्ट|बदलो)(?![\p{L}\p{M}])[^?]*?(?<![\p{L}\p{M}])(?:c?gpa|percentage|जीपीए)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:c?gpa|जीपीए)(?![\p{L}\p{M}])[^?]*?(?<![\p{L}\p{M}])(?:convert|kanvert|badlo|badal|कन्वर्ट|बदलो)(?![\p{L}\p{M}])/iu;
+const GPA_CONVERT_RE = /(?<![\p{L}\p{M}])(?:convert|kanvert|badlo|badal|कन्वर्ट|बदल[\p{L}\p{M}]*)(?![\p{L}\p{M}])[^?]*?(?<![\p{L}\p{M}])(?:c?gpa|percentage|जीपीए)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:c?gpa|जीपीए)(?![\p{L}\p{M}])[^?]*?(?<![\p{L}\p{M}])(?:convert|kanvert|badlo|badal|कन्वर्ट|बदल[\p{L}\p{M}]*)(?![\p{L}\p{M}])/iu;
 /** 28 Dec (repair): the student's own clauses only. A clause about another person, a refusal ("not Germany") or a negation is left out, so a value that cannot be tied to the student is never shown. */
 const TOOL_CLAUSE_RE = new RegExp(`${TALK_CLAUSE_RE.source}|(?<![\\p{L}\\p{M}])(?:and|aur|और)(?![\\p{L}\\p{M}])`, "iu");
-const TOOL_NEGATION_RE = /(?<![\p{L}\p{M}])(?:not|no|never|nahi+n?|nhi|mat|नहीं|मत)(?![\p{L}\p{M}])/iu;
+const TOOL_NEGATION_RE = /(?<![\p{L}\p{M}])(?:not|no|never|don['’]?t|do\s+not|doesn['’]?t|won['’]?t|avoid|except|nahi+n?|nhi|mat|नहीं|मत)(?![\p{L}\p{M}])/iu;
 function ownToolWords(text: string): string {
   return text.normalize("NFC").slice(0, 400).split(TOOL_CLAUSE_RE).filter((c) => c !== undefined && !TALK_OTHER_PERSON_RE.test(c) && !TALK_REFUSED_RE.test(c) && !TOOL_NEGATION_RE.test(c)).join(". ");
 }
@@ -7346,7 +7346,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const lang = wordsLang(d, t);
     const signedIn = input.mode !== "anonymous";
     const own = ownToolWords(t.typed);
-    const known = toolKnownFrom(own, [], talkBudget(own));
+    // The decide call may narrow the countries, never add one the student's own words do not name; two left and unclear show none.
+    const named = countriesInLocalized(own), narrowed = named.filter((c) => d.countries.some((x) => x.toLowerCase() === c.toLowerCase()));
+    const known = toolKnownFrom(own, narrowed.length === 1 ? narrowed : named.length === 1 ? named : [], talkBudget(own));
     const shown = renderToolLocation(tool, lang, signedIn, site);
     const lines = toolSite(tool) === site ? toolAskLines(tool, known, lang) : "";
     const result = movedReply(input, [shown.message, lines].filter((x) => x !== "").join("\n\n"), { selectedTool: "navigate_steps", ...(toolSite(tool) === site ? { openPage: tool } : { cardUi: toolCardsUi([tool], lang, !signedIn) }) });
