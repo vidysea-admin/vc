@@ -2541,6 +2541,26 @@ export function canadaExams(text: string, lang: ReplyLang): { message: string; s
   };
 }
 
+/** 28 Dec (T-15): schemes that have closed, each with the day it closed and the official page that says so. A reply never offers one as open: add a row only from an official page. */
+export const CLOSED_SCHEMES: readonly { name: RegExp; closedOn: string; url: string }[] = Object.freeze([
+  { name: /(?<![\p{L}\p{M}])(?:Student\s+Direct\s+Stream|Nigeria\s+Student\s+Express|SDS)(?![\p{L}\p{M}])/u, closedOn: "2024-11-08", url: CA_PAGES.sdsEnded.url },
+]);
+const CLOSED_SAID = /(?<![\p{L}\p{M}])(?:closed|ended|ending|discontinued|scrapped|stopped|no\s+longer|not\s+(?:open|available)|band\s+(?:ho|hai|kar|hua|hui))(?![\p{L}\p{M}])|बंद|खत्म|समाप्त/iu;
+const EVERY_ACCEPTS = /(?<![\d.,])100\s?(?:%|percent|per\s?cent|प्रतिशत)\s+(?:of\s+)?(?:the\s+|all\s+)?(?:[\p{L}\p{M}]+\s+)?(?:universit|institution|college|school|programme|program|संस्थ|यूनिवर्सिट|कॉलेज)/iu;
+const EVERY_ACCEPTS_TAIL = /(?<![\d.,])100\s?(?:%|percent|per\s?cent)\b/iu;
+/** A sentence that offers a closed scheme as open, or says every institution accepts a test, is dropped; the rest of the reply is untouched. Applied to model text. */
+export function withoutClosedOffers(message: string): string {
+  let changed = false;
+  const out = message.split("\n").map((line) => {
+    const parts = line.split(/(?<=[.!?।])\s+/u);
+    const kept = parts.filter((p) => !(CLOSED_SCHEMES.some((c) => c.name.test(p)) && !CLOSED_SAID.test(p)) && !(EVERY_ACCEPTS.test(p) || (EVERY_ACCEPTS_TAIL.test(p) && /\b(?:accept\w*|recogni[sz]\w*)\b/iu.test(p) && /\b(?:ielts|toefl|pte|duolingo)\b/iu.test(p))));
+    if (kept.length === parts.length) return line;
+    changed = true;
+    return kept.length > 0 ? kept.join(" ") : null;
+  }).filter((l): l is string => l !== null).join("\n");
+  return changed ? out.trim() : message;
+}
+
 /** 23 Dec (T-15): the English minimums three Canadian universities publish, each read on its own page on 23 Dec 2026. Other countries keep the plain "check the course page" line.
  *  Undefined for an exam none of them was read for. Hindi and Hinglish NOT human-vetted yet. */
 export function canadaScores(exams: string, lang: ReplyLang): { message: string; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {

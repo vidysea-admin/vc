@@ -172,6 +172,8 @@ import {
 } from "./claims.js";
 
 // 23 Dec: the reply wording tables live in ./lang.ts too (this file is at the repository's 1 MB limit for one file).
+import { withoutClosedOffers } from "./lang.js";
+import { assessmentListHint } from "./classify.js";
 import { BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, lastQuestionLine, payHint, workdayHint } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
@@ -2146,7 +2148,7 @@ function openingOf(answer: string): string {
 export function guidanceHint(question: string): string {
   // B2-3 (5 Dec): a curated figure (Germany blocked account, UK living funds) rides on the same fixed hint, so the model and the web answer
   // use the table's amount instead of their own.
-  return placeHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question) + payHint(question) + (careerFitHint(question) || workdayHint(question));
+  return placeHint(question) + figureHint(question) + careerTestHint(question) + assessmentListHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question) + payHint(question) + (careerFitHint(question) || workdayHint(question));
 }
 /** 23 Dec (carry): the two countries of a carried talk ("(about the earlier question: comparing Canada and Ireland ...)"), as the engine writes them. */
 function carriedPair(question: string): [string, string] | undefined {
@@ -4989,9 +4991,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (guidance) {
           await count("answered");
           const message = shortlistHelp ? {
-            en: "Open University Finder, choose the university and select the programme you want to save.\n\nSign in, then choose Shortlist on the programme. If the button already says Shortlisted, leave it as it is. Clicking it again can remove the programme.\n\nOpen Shortlisted in the sidebar to check your list. Or tell me the course and country here, and I will open matching programmes.",
-            "hi-Latn": "University Finder kholein, university chunein aur uska programme select karein.\n\nSign in karke programme par Shortlist dabayein. Agar Shortlisted dikh raha hai, dobara na dabayein. Programme list se hat sakta hai.\n\nApni list dekhne ke liye sidebar mein Shortlisted kholein. Ya yahan course aur country batayein, matching programmes khul jayenge.",
-            hi: "University Finder खोलें। यूनिवर्सिटी चुनें और उसमें अपना कोर्स खोलें।\n\nसाइन इन करके कोर्स पर Shortlist दबाएँ। अगर पहले से Shortlisted लिखा है तो दोबारा न दबाएँ। इससे कोर्स सूची से हट सकता है।\n\nअपनी सूची देखने के लिए साइडबार में Shortlisted खोलें। या यहाँ कोर्स और देश बताएँ, मिलते कोर्स खुल जाएँगे।",
+            en: "Open University Finder, choose the university and select the programme you want to save.\n\nSign in, then choose the Shortlist button on the programme's card. If the button already says Shortlisted, leave it as it is. Clicking it again can remove the programme.\n\nOpen Shortlisted in the sidebar to check your list. Or tell me the course and country here, and I will open matching programmes.",
+            "hi-Latn": "University Finder kholein, university chunein aur uska programme select karein.\n\nSign in karke programme ke card par Shortlist button dabayein. Agar Shortlisted dikh raha hai, dobara na dabayein. Programme list se hat sakta hai.\n\nApni list dekhne ke liye sidebar mein Shortlisted kholein. Ya yahan course aur country batayein, matching programmes khul jayenge.",
+            hi: "University Finder खोलें। यूनिवर्सिटी चुनें और उसमें अपना कोर्स खोलें।\n\nसाइन इन करके कोर्स के कार्ड पर Shortlist बटन दबाएँ। अगर पहले से Shortlisted लिखा है तो दोबारा न दबाएँ। इससे कोर्स सूची से हट सकता है।\n\nअपनी सूची देखने के लिए साइडबार में Shortlisted खोलें। या यहाँ कोर्स और देश बताएँ, मिलते कोर्स खुल जाएँगे।",
           }[langState.replyLang] : siteHelpInScript(guidance.message, guidance.sources, langState.replyLang);
           return {
             ...langState,
@@ -6912,7 +6914,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (promisesOutcome(whole)) return undefined;
     if ([GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT].some((prompt) => hasVerbatimRun(whole, prompt))) return undefined;
     // PL-61/PL-43: a sentence claiming a feature of this platform is dropped; the engine adds the real tool lines.
-    const answer = withoutPlatformClaims(withoutNoSourceText(noQuoteGuard(redactPersonalIdentifiers(raw, deps.speakers, []), deps.speakers).text.trim()));
+    const answer = withoutClosedOffers(withoutPlatformClaims(withoutNoSourceText(noQuoteGuard(redactPersonalIdentifiers(raw, deps.speakers, []), deps.speakers).text.trim())));
     if (answer === "" || isOutOfScopeReply(answer)) return undefined;
     // B1-2 (H8, 5 Dec): a Hindi reply is never shown with letters of another script; the caller retries once or falls back.
     if (replyLang === "hi" && foreignScriptForHi(answer)) return undefined;

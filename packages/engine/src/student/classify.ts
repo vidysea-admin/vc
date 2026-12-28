@@ -4044,6 +4044,15 @@ export function careerTestHint(question: string): string {
     ? " Start with one sentence saying yes: the site's own Career Discovery Quiz is a short test for this, then explain briefly; do not open with 'there is no single test'."
     : "";
 }
+// 28 Dec: "Which assessments can I take on PathLynks?" from a guest got a description of the home page. The five assessments are named in the site's own words (as in
+// ASSESSMENT_ABOUT) with the free quiz first. No figure here (the amount guard reads this hint).
+const ASSESSMENT_LIST_ASK = /\b(?:which|what|list|name|show|tell)\b[^.?!]{0,40}\b(?:assessments?|tests?)\b[^.?!]{0,60}\b(?:pathlynks|path\s*lynks|here|available|there|offer\w*|can\s+i\s+(?:take|do|try))\b|\b(?:pathlynks|path\s*lynks)\b[^.?!]{0,30}\b(?:kaun\s*(?:kaun\s*)?se|kaunse|konse)\s+(?:assessments?|tests?)\b|\bassessments?\b[^.?!]{0,30}\b(?:available|offered)\b/iu;
+const ASSESSMENT_NOT_LIST = /\b(?:my|mine|mere|mera|meri|completed|finished|done|results?|reports?|scores?|exam|ielts|toefl|neet|jee|class|stream|career\s+(?:test|quiz))\b/iu;
+export function assessmentListHint(question: string): string {
+  return ASSESSMENT_LIST_ASK.test(question) && !ASSESSMENT_NOT_LIST.test(question)
+    ? " Name the assessments on PathLynks as a short list, one line each, never a description of the home page: Career Interest (which kinds of work you would like), Personality, Multiple Intelligence, Learning Style, Work Values. The first line is the one that fits the student best (Career Interest, when they have not said otherwise), and say that the free Career Discovery Quiz is the quickest way to start. Give no number of questions or minutes."
+    : "";
+}
 // 28 Dec: "What career options fit my interests?" (a chip of the guest reply) named software careers to a student who had told no interest. With none told the reply asks
 // first and names no fit. Review: a list of tellings always missed one ("I am creative", "in tech"), so the rule is turned round: the ask holds a career word, the student's
 // own person, a word of choosing, and otherwise nothing but the everyday words below. One word more and it is left to the model. No figure stands in the note.
