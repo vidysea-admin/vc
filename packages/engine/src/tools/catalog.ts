@@ -673,6 +673,19 @@ export function withoutAssumedLevel(text: string, known?: "bachelor" | "master")
     return out === line || (out.trim().split(/\s+/u).length >= 4 && !(/\?/u.test(out) && out.trim().split(/\s+/u).length < 5) && !/^\s*(?:or|and|than)(?![\p{L}\p{M}])/iu.test(out)) ? out : line;
   }).join("\n");
 }
+/** 29 Dec (T-20): a closing question that takes a level for granted ("right after your bachelor's, or a master's first?") when none was told asks for the level instead. `known` = the level the student gave. */
+const LEVEL_TAKEN = new RegExp(
+  String.raw`(?<![\p{L}\p{M}])(?:after|post|on\s+finishing|once\s+you\s+finish|when\s+you\s+finish)\s+(?:your|the|a|an)\s+(?:bachelor|master)['\u2019]?s?(?![\p{L}\p{M}])`
+  + String.raw`|(?<![\p{L}\p{M}])(?:apne|aapke|aapne|apna)\s+(?:bachelor|master)['\u2019]?s?\s+(?:ke\s+baad|khatam|poora|pura)(?![\p{L}\p{M}])`
+  + String.raw`|(?<![\p{L}\p{M}])(?:बैचलर्?स?|मास्टर्?स?)\s+(?:के\s+बाद|पूरा|खत्म)(?![\p{L}\p{M}])`, "iu");
+/** Any degree the student named (held or planned) in the chat or the saved facts: the closing question may then stay. */
+const DEGREE_NAMED = /(?<![\p{L}\p{M}])(?:bachelor|master|b\.?\s?tech|m\.?\s?tech|b\.?\s?sc|m\.?\s?sc|bba|mba|bca|mca|phd|बैचलर्?स?|मास्टर्?स?|बीटेक|एमटेक)/iu;
+export function withoutTakenLevelQuestion(message: string, known: "bachelor" | "master" | undefined, lang: Lang, said = ""): string {
+  if (known !== undefined || DEGREE_NAMED.test(said)) return message;
+  const paras = message.trimEnd().split(/\n{2,}/u), last = paras.at(-1) ?? "";
+  if (paras.length < 2 || last.includes("\n") || !/[?？]$/u.test(last) || !LEVEL_TAKEN.test(last)) return message;
+  return [...paras.slice(0, -1), dmy("Are you planning a bachelor's or a master's?", "Aap bachelor's plan kar rahe hain ya master's?", "आप बैचलर्स की सोच रहे हैं या मास्टर्स की?", lang)].join("\n\n");
+}
 /** The level the student gave, as a line for the model: it is told the level instead of the reply being rewritten afterwards. */
 export const levelHint = (level: "bachelor" | "master" | undefined): string => level === undefined ? "" : ` (The student's level of study, from their own words: ${level === "master" ? "master's" : "bachelor's"}. Do not name any other level as theirs.)`;
 const DEGREE_WORD = String.raw`(?:bachelor'?s?(?:\s+degree)?|b\.?\s?tech|b\.?\s?e\b|b\.?\s?eng|b\.?\s?sc|b\.?\s?com|bba|bca|ba\b|graduation|graduate|undergrad\w*|degree|ug\b|बीटेक|बी\.?\s?टेक|ग्रेजुएशन|स्नातक|बैचलर्?स?|बीएससी|बीकॉम|बीबीए)`;
@@ -998,6 +1011,18 @@ export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
   const rest = body.split(";").slice(1).filter((p) => amounts(p).length === 0 && !/\bon top\b|\bupar\b|ऊपर/iu.test(p)).join(";").trim();
   const lead = line.slice(0, at).replace(/^Official figure/u, lang === "en" ? "Source for the amounts above" : "Upar ki rakam ka source").replace(/^आधिकारिक आँकड़ा/u, "ऊपर की रकम का स्रोत");
   return `${lead}${all ? "" : `${f.part![lang]}; `}${rest === "" ? "" : `${rest} `}${f.source.url}`;
+}
+/** 29 Dec (T-16): the visa-funds amount the reply states, in rupees as well, in the same rounded style as the cost cards. Only the first amount of the figure (the year's money), only when the reply says it and shows no rupee amount yet. */
+const FUNDS_CUR: Readonly<Record<string, string>> = { au_living_funds: "AUD", ca_living_funds: "CAD", nz_living_funds: "NZD", ie_living_funds: "EUR", de_blocked_account: "EUR" };
+export function fundsRupeeLine(f: CuratedFigure, lang: Lang, reply: string): string {
+  const cur = FUNDS_CUR[f.id], rate = cur ? RUPEES[cur] : undefined;
+  if (!cur || !rate || /₹|\blakh\b|लाख/iu.test(reply)) return "";
+  const first = /(?:€|AUD\s|NZD\s|CAN\$)\s?(\d+(?:,\d+)*)/u.exec(f.lines.en)?.[1];
+  const said = latinDigits(reply);
+  if (!first || !said.includes(first)) return "";
+  const rupees = `₹${lakhs(Number(first.replace(/,/gu, "")) * rate)}`;
+  return ({ en: `In rupees that is about ${rupees} lakh (rounded, at 22 Dec 2026 rates).`, "hi-Latn": `Rupaye mein yeh lagbhag ${rupees} lakh hai (round kiya hua, 22 Dec 2026 ke rate par).`,
+    hi: `रुपये में यह लगभग ${rupees} लाख है (राउंड किया हुआ, 22 दिसंबर 2026 की दरों पर)।` })[lang];
 }
 export function figureSource(f: CuratedFigure): Source {
   return { id: `figure-${f.id}`, kind: "web", title: f.source.title, url: f.source.url };
@@ -1479,9 +1504,10 @@ export function germanyApplyFacts(text: string, lang: Lang): { message: string; 
   const level = feesLevel(t), dmat = level === "master", school = level === "bachelor" && AT_SCHOOL.test(t), de = FIGURES[0]!;
   const d = D28(lang), bd = ({ en: "checked 5 Dec 2026", "hi-Latn": "5 Dec 2026 ko dekha", hi: "5 दिसंबर 2026 को देखा" })[lang];
   const steps: string[] = [
-    dmy("Pick the course and read its page: each university sets its own entry rules, language level and deadline, so deadlines differ.",
-      "Course chuniye aur uska page padhiye: entry rules, language level aur deadline har university khud tay karti hai, isliye deadlines alag hoti hain.",
-      "कोर्स चुनिए और उसका पेज पढ़िए: दाखिले के नियम, भाषा का स्तर और आख़िरी तारीख़ हर यूनिवर्सिटी खुद तय करती है, इसलिए तारीख़ें अलग होती हैं।", lang),
+    // 29 Dec (T-13): at most five short steps; the language test sits in the first one.
+    dmy(`Pick the course and read its page: each university sets its own entry rules and deadline. Language: German (DSH, TestDaF, Goethe or DSD) or English (IELTS or TOEFL), at the level the university sets (uni-assist, ${d}).`,
+      `Course chuniye aur uska page padhiye: entry rules aur deadline har university khud tay karti hai. Language: German (DSH, TestDaF, Goethe ya DSD) ya English (IELTS ya TOEFL), jo level university tay kare (uni-assist, ${d}).`,
+      `कोर्स चुनिए और उसका पेज पढ़िए: दाखिले के नियम और आख़िरी तारीख़ हर यूनिवर्सिटी खुद तय करती है। भाषा: जर्मन (DSH, TestDaF, Goethe या DSD) या अंग्रेज़ी (IELTS या TOEFL), उस स्तर पर जो यूनिवर्सिटी तय करे (uni-assist, ${d})।`, lang),
     dmy(`APS certificate: Indian applicants have their academic documents checked by APS India, and the certificate is part of the German student visa papers. It takes at least two weeks, often longer, and the fee is not refunded (APS India, ${d}).`,
       `APS certificate: Indian applicants ke academic documents APS India check karta hai, aur yeh certificate German student visa ke papers ka hissa hai. Ismein kam se kam do hafte lagte hain, aksar zyada, aur fee wapas nahi hoti (APS India, ${d}).`,
       `APS सर्टिफ़िकेट: भारतीय आवेदकों के शैक्षणिक दस्तावेज़ APS India जाँचता है, और यह सर्टिफ़िकेट जर्मन स्टूडेंट वीज़ा के कागज़ों का हिस्सा है। इसमें कम से कम दो हफ़्ते लगते हैं, अक्सर ज़्यादा, और फीस वापस नहीं होती (APS India, ${d})।`, lang),
@@ -1494,9 +1520,6 @@ export function germanyApplyFacts(text: string, lang: Lang): { message: string; 
     dmy(`uni-assist: many universities take applications through it. It costs €75 for the first course in a semester and €30 for each further one; allow 4 to 6 weeks, and apply at least 8 weeks before the university's deadline (uni-assist, ${d}).`,
       `uni-assist: kai universities application isi ke zariye leti hain. Ek semester mein pehle course ke €75 aur har agle course ke €30 lagte hain; 4 se 6 hafte lagte hain, aur university ki deadline se kam se kam 8 hafte pehle apply kijiye (uni-assist, ${d}).`,
       `uni-assist: कई यूनिवर्सिटी आवेदन इसी के ज़रिए लेती हैं। एक सेमेस्टर में पहले कोर्स के €75 और हर अगले कोर्स के €30 लगते हैं; 4 से 6 हफ़्ते लगते हैं, और यूनिवर्सिटी की आख़िरी तारीख़ से कम से कम 8 हफ़्ते पहले आवेदन कीजिए (uni-assist, ${d})।`, lang),
-    dmy(`Language: German (DSH, TestDaF, Goethe or DSD) or English (IELTS or TOEFL); each university sets the level (uni-assist, ${d}).`,
-      `Language: German (DSH, TestDaF, Goethe ya DSD) ya English (IELTS ya TOEFL); level har university tay karti hai (uni-assist, ${d}).`,
-      `भाषा: जर्मन (DSH, TestDaF, Goethe या DSD) या अंग्रेज़ी (IELTS या TOEFL); स्तर हर यूनिवर्सिटी तय करती है (uni-assist, ${d})।`, lang),
     dmy(`Visa money: a blocked account of €11,904 for the first year, with at most €992 released a month (German Missions in India, ${bd}).`,
       `Visa ke paise: pehle saal ke liye €11,904 ka blocked account, jisme se har mahine zyada se zyada €992 milte hain (German Missions in India, ${bd}).`,
       `वीज़ा के पैसे: पहले साल के लिए €11,904 का ब्लॉक्ड अकाउंट, जिसमें से हर महीने ज़्यादा से ज़्यादा €992 निकाले जा सकते हैं (German Missions in India, ${bd})।`, lang),
@@ -1578,6 +1601,40 @@ export function indiaScholarships(text: string, lang: Lang): { message: string; 
 
 /** "How do scholarships work?" asks for an explanation, not for the list. */
 const SCHOLARSHIP_EXPLAIN = W(String.raw`\bhow\s+(?:do|does|did)\s+(?:\S+\s+){0,4}works?\b|\bkaise\s+kaam\b|कैसे\s+काम`);
+/** 29 Dec (T-24): a guest's "what is my next step?" that the model answered by sending the student to university or admissions websites. When the level or the subject is still missing,
+ *  the reply asks that one point instead (the model's own sentences are dropped, not cut); with both known the reply stays. `said` = the student's own words so far. */
+const SITE_HAND_OFF = /\b(?:visit|check|look\s+at|browse|go\s+to|explore|review)\b[^.!?\n]{0,90}\b(?:admissions?\s+pages?|(?:university|official|uni)\s+(?:web)?sites?|course\s+finder\s+portals?|official\s+portals?|portals?|websites?)\b/iu;
+/** 29 Dec repair: the closing question of a reply, only when the LAST SENTENCE is a question; the rest is the head. Works for one paragraph, two, and Hindi (। and ?). */
+export function splitQuestionTail(body: string): { head: string; tail?: string } {
+  const m = /(?:^|(?<=[.!?।？])\s+)([^.!?।？\n]{2,200}[?？])$/u.exec(body.trimEnd());
+  if (!m || m[1] === undefined) return { head: body };
+  const tail = m[1];
+  const t = body.trimEnd();
+  return { head: t.slice(0, t.length - tail.length).trimEnd(), tail };
+}
+/** 29 Dec repair: a find-programmes or find-universities ask in the student's own words (the next-step reader covers the other one). */
+const FIND_ASK = /\b(?:find|suggest|shortlist|recommend|which|list|show|batao|bataiye|dikhao)\b[^.!?\n]{0,50}\b(?:programm?es?|universit(?:y|ies)|courses?|colleges?)\b|\b(?:programm?es?|universit(?:y|ies)|courses?|colleges?)\b[^.!?\n]{0,30}\b(?:batao|bataiye|dikhao|suggest)\b/iu;
+/** True only when the reply is a hand-off to websites and nothing else of substance: the student asked for a next step or for programmes, a hand-off sentence is there, and what is left
+ *  once those sentences are gone has no figure and at most a few words besides questions. A fee, a rule or a named fact with "check the official website" stays untouched. */
+export function handOffOnly(message: string, ask: string, nextStep = false): boolean {
+  if (!(nextStep || FIND_ASK.test(ask))) return false;
+  const parts = message.split(/(?<=[.!?।])\s+|\n+/u).map((x) => x.trim()).filter((x) => x.length > 0);
+  const hand = parts.filter((x) => SITE_HAND_OFF.test(x));
+  if (hand.length === 0) return false;
+  const rest = parts.filter((x) => !SITE_HAND_OFF.test(x) && !/[?？]$/u.test(x)).join(" ");
+  return !/[\d€$£₹]|\b(?:takes?|needs?|costs?|must|requires?|days?|weeks?|months?|years?)\b/iu.test(rest) && rest.split(/\s+/u).filter(Boolean).length <= 6;
+}
+export const handsToSites = (message: string, ask = "", nextStep = false): boolean => handOffOnly(message, ask, nextStep);
+/** The one line that goes with the University Finder button when level and subject are already known. */
+export const finderLine = (label: string, lang: Lang): string => dmy(`Your next step: open the University Finder with what you have told me (${label}), and compare fees and entry rules on a few results.`,
+  `Aapka agla kadam: University Finder kholiye, jo aapne bataya hai usi ke saath (${label}), aur kuch results par fees aur entry rules compare kijiye.`,
+  `आपका अगला कदम: जो आपने बताया है उसी के साथ University Finder खोलिए (${label}), और कुछ नतीजों पर फीस और दाखिले के नियम तुलना कीजिए।`, lang);
+export function siteHandOffAsk(message: string, said: readonly string[], subjectKnown: boolean, lang: Lang, nextStep = false): string | undefined {
+  if (!handOffOnly(message, said[said.length - 1] ?? "", nextStep)) return undefined;
+  const ask = guideNextAsk(said.join(" "), lang, subjectKnown);
+  if (ask === undefined) return undefined;
+  return `${dmy("One thing first, so the next step fits you.", "Pehle ek baat, taaki agla kadam aapke hisaab se ho.", "पहले एक बात, ताकि अगला कदम आपके हिसाब से हो।", lang)}\n\n${ask}`;
+}
 /** The one question that ends the scholarship list and the application steps: the level when it is open, else the subject, else none. */
 export function guideNextAsk(text: string, lang: Lang, subjectKnown?: false): string;
 export function guideNextAsk(text: string, lang: Lang, subjectKnown: boolean): string | undefined;
@@ -1610,6 +1667,22 @@ export function apsInDocuments(text: string, message: string, lang: Lang, own = 
     "hi-Latn": "Indian applicants ke liye APS certificate bhi chahiye: APS India aapke academic documents check karta hai, aur yeh German student visa ke papers ka hissa hai.",
     hi: "भारतीय आवेदकों के लिए APS सर्टिफ़िकेट भी चाहिए: APS India आपके शैक्षणिक दस्तावेज़ जाँचता है, और यह जर्मन स्टूडेंट वीज़ा के कागज़ों का हिस्सा है।" }[lang];
   return { message: `${message.trimEnd()}\n\n${line}`, sources: [{ id: "de-docs-aps", kind: "web", title: "APS India: apply for APS verification", url: APS_PROCESS_URL }] };
+}
+/** 29 Dec (T-13, S-13): "what documents do I need?" for Germany is answered in two short lists (academic; the rest), then one line on uni-assist and the visa papers, whatever the model wrote.
+ *  Same gate as the model hint (a degree ask for Germany, not a visa-only ask) and the same India-schooling check as the APS line. The caller adds the one question. */
+export function germanyDocumentList(text: string, lang: Lang, own = ""): { message: string; sources: Source[] } | undefined {
+  const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
+  if (!DOCUMENTS_ASK.test(t) || !ABROAD_STUDY.test(t) || VISA_ONLY.test(t) || !(GERMANY.test(t) || GERMAN_UNI.test(t)) || OTHER_PLACE(t.replace(/\bindian?\b/gu, " ")) || schoolingNotIndia(`${own}\n${text}`)) return undefined;
+  const d = D28(lang);
+  const message = dmy(
+    `Documents for a German university application from India:\nAcademic:\n- Transcripts and degree or school certificates\n- APS certificate: APS India checks your academic documents (at least two weeks)\n- Language test score\nThe rest:\n- CV, statement of purpose and references\n- Passport\n\n` +
+      `Many universities take applications through uni-assist: €75 for the first course, €30 for each further one (uni-assist, ${d}). The visa papers (admission letter, health insurance, proof of funds) come after admission. Each university's page has the final list.`,
+    `India se German university application ke documents:\nAcademic:\n- Transcripts aur degree ya school certificates\n- APS certificate: APS India aapke academic documents check karta hai (kam se kam do hafte)\n- Language test ka score\nBaaki:\n- CV, statement of purpose aur references\n- Passport\n\n` +
+      `Kai universities application uni-assist ke zariye leti hain: pehle course ke €75, har agle ke €30 (uni-assist, ${d}). Visa ke papers (admission letter, health insurance, proof of funds) admission ke baad aate hain. Final list har university ke page par hoti hai.`,
+    `भारत से जर्मन यूनिवर्सिटी के आवेदन के दस्तावेज़:\nशैक्षणिक:\n- ट्रांसक्रिप्ट और डिग्री या स्कूल सर्टिफ़िकेट\n- APS सर्टिफ़िकेट: APS India आपके शैक्षणिक दस्तावेज़ जाँचता है (कम से कम दो हफ़्ते)\n- भाषा टेस्ट का स्कोर\nबाकी:\n- CV, स्टेटमेंट ऑफ़ पर्पस और रेफ़रेंस\n- पासपोर्ट\n\n` +
+      `कई यूनिवर्सिटी आवेदन uni-assist के ज़रिए लेती हैं: पहले कोर्स के €75, हर अगले के €30 (uni-assist, ${d})। वीज़ा के कागज़ (एडमिशन लेटर, हेल्थ इंश्योरेंस, फंड का सबूत) दाखिले के बाद आते हैं। अंतिम सूची हर यूनिवर्सिटी के पेज पर होती है।`, lang);
+  const src = (id: string, title: string, url: string): Source => ({ id, kind: "web", title, url });
+  return { message, sources: [src("de-docs-aps", "APS India: apply for APS verification", APS_PROCESS_URL), src("de-docs-uniassist-fees", "uni-assist: FAQs, apply online", UA_FEES_URL)] };
 }
 /** The student asks to hear it again: nothing is left out of that reply. */
 const REPEAT_ASK = /(?<![\p{L}\p{M}])(?:again|repeat|once\s+more|one\s+more\s+time|dobara|dubara|phir\s+se|fir\s+se|ek\s+baar\s+aur)(?![\p{L}\p{M}])|फिर\s*से|फ़िर\s*से|दोबारा|दुबारा|एक\s+बार\s+और|फिर\s+बताइए/iu;
@@ -1644,7 +1717,7 @@ function amountHint(text: string): string {
   // PL-G-070 (10 Dec): a two-place cost comparison gets both places' official figures; tuition is left to the universities' own pages.
   const pair = figuresForCompare(text);
   return pair.length === 2
-    ? ` Official figures to use for the two places: ${pair.map((x) => `${x.fact} (checked ${readOn(x.asOf, "en")})`).join("; and ")}. These are the minimum living-cost amounts each visa asks a student to show, not the full cost, so do not say which place is cheaper from them alone; tuition depends on the university and course, so give no tuition amount and do not say that tuition is high or that it varies. Use exactly these figures and give no other amount for them. They are printed for the student right under your answer, so do not write them yourself.`
+    ? ` Official figures to use for the two places: ${pair.map((x) => `${x.fact} (checked ${readOn(x.asOf, "en")})`).join("; and ")}. These are the minimum living-cost amounts each visa asks a student to show, not the full cost, so do not say which place is cheaper from them alone; tuition depends on the university and course, so give no tuition amount and do not say that tuition is high or that it varies. Use exactly these figures and give no other amount for them. They are printed for the student right under your answer, so do not write them yourself. Keep your own text short: the verdict or the main difference in the first sentence, then at most one short sentence for each place (about 60 words in all), because the figure lines under it carry the detail.`
     : "";
 }
 
@@ -2576,8 +2649,8 @@ const budgetSentences = (text: string): string[] => text.replace(/:[ \t]*\n/gu, 
 export const namesTuition = (text: string): boolean => budgetSentences(text).some((s) => /tuition|\bfees?\b|ट्यूशन|फ़ीस|फ़ीस|फीस/iu.test(s) && hasMoneyAmount(s));
 /** 27 Dec (T-01, both graders): what a year costs is tuition and living. For a master's in Ireland a web answer stands only when it gives an amount for both; for the Netherlands the tuition is enough.
  *  Germany (T-21): the official amounts always lead, because most state universities charge no tuition and a web answer names one private college's fee or none. */
-export const namesBudget = (text: string, place: StudyBudget): boolean => place !== "de" && namesTuition(text) &&
-  (place !== "ie-masters" || budgetSentences(text).some((s) => /\b(?:living|rent|accommodation|housing|re?hn[ae]|kiray[ae])\b|रहन[ेा]|किराय[ाे]|किराए/iu.test(s) && hasMoneyAmount(s)));
+// 29 Dec (T-01): Ireland too: a web answer gave the tuition and a minimum-funds figure and won on one device, the fixed estimate on the other. The fixed estimate always leads now.
+export const namesBudget = (text: string, place: StudyBudget): boolean => place === "nl" && namesTuition(text);
 export type StudyBudget = "ie-masters" | "nl" | "de";
 const wordSet = (words: string): ReadonlySet<string> => new Set(words.normalize("NFC").split(" "));
 const BUDGET_PLACE: ReadonlyMap<string, StudyBudget> = new Map([..."netherlands holland नीदरलैंड नीदरलैंड्स नीदरलैण्ड नीदरलैण्ड्स हॉलैंड".normalize("NFC").split(" ").map((w) => [w, "nl"] as const),
@@ -2665,6 +2738,40 @@ export const STUDY_BUDGETS: Readonly<Record<StudyBudget, { readonly message: Rea
         `फीस: ${DE_FEES_SAY.hi}।\n(रुपये की रकम राउंड की हुई है, 22 दिसंबर 2026 की दरों पर।)\n\nकौन सा कोर्स और कौन सा शहर आपके मन में है?` },
     sources: [figureSource(FIGURES.find((f) => f.id === "de_blocked_account")!), DE_FEES_SOURCE, DE_DSW_SOURCE] },
 });
+/**
+ * 29 Dec (coordinator, live): a signed-in student asked "How much will Germany cost me for two years?" and waited 11 s for general text about a bachelor's. Germany is the only country with a
+ * fixed estimate that fits (the others keep their path). The ask must be only a cost ask about Germany, with or without a number of years (2 to 5); anything else (visa, scholarship, funds, a
+ * second place, any other word) is not this question. `level` = what the student said or saved: only that level's TUM fee is added, and none when the level is not known.
+ * For N years the living part is stated as the plain multiple of the yearly amount, before any yearly rise.
+ */
+const YEARS_NAMED = /(?:for\s+)?(\d{1,2}|[०-९]{1,2}|one|two|three|four|five|ek|do|teen|char|chaar|paanch|एक|दो|तीन|चार|पाँच|पांच)\s*(?:years?|yrs?|saal|sal|saalon|साल|वर्ष)(?:\s+(?:ka|ke|ki|ke\s+liye|का|की|के|के\s+लिए))?/iu;
+const YEAR_NUMBER: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3, four: 4, five: 5, ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पाँच": 5, "पांच": 5 };
+const COST_EXTRA = wordSet("how much will would does do it me my for to the a an total overall whole entire in cost costs");
+// The visa-funds and living-only asks keep their own answers (the cost words "kharcha" and "how much will it cost" are the question here, so MONEY_ASK is too wide).
+const FUNDS_ONLY_ASK = W(String.raw`\bblocked\s+account|\bsperrkonto|ब्लॉक्ड\s*अकाउंट|\bproof\s+of\s+(?:funds|finance)|\bfunds?\b|\bbank\b|\bmaintenance\b|\bliving\b|\brehne\b|रहने|\bvisa\b|वीज़ा|वीजा`);
+export function germanyCostSigned(text: string, level: "bachelor" | "master" | undefined, lang: Lang): { message: string; sources: readonly Source[] } | undefined {
+  const t = (text ?? "").slice(0, 400).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
+  const named = YEARS_NAMED.exec(t), raw = named?.[1];
+  const years = raw === undefined ? 1 : YEAR_NUMBER[raw] ?? Number(latinDigits(raw));
+  if (!Number.isInteger(years) || years < 1 || years > 5) return undefined;
+  if ([SCHOLARSHIP_ASK, FUNDS_ONLY_ASK, TUITION_ONLY, DISTRESS, APPLY_VISA, NOT_FROM_INDIA, PHD_ASK].some((re) => re.test(t)) || OTHER_PLACE(t.replace(/\bindian?\b/gu, " ")) || needsCare(text)) return undefined;
+  const words = budgetWords(named ? t.replace(YEARS_NAMED, " ") : t);
+  const places = new Set(words.flatMap((w) => BUDGET_PLACE.get(w) ?? []));
+  if (places.size !== 1 || !places.has("de") || !words.some((w) => BUDGET_COST.has(w) || w === "cost" || w === "costs") ||
+    !words.every((w) => BUDGET_PLACE.has(w) || COST_EXTRA.has(w) || [BUDGET_COST, BUDGET_FILLER, BUDGET_STUDY, BUDGET_MASTERS, BUDGET_BACHELORS].some((set) => set.has(w)))) return undefined;
+  const base = studyBudgetFor("de", level === "master" ? "master's" : level === "bachelor" ? "bachelor's" : "", lang);
+  if (years < 2) return base;
+  const at = base.message.search(/\n\((?:Rupee|Rupaye|रुपये)/u);
+  if (at < 0) return base;
+  const rate = RUPEES.EUR;
+  if (rate === undefined || !Number.isFinite(rate)) return base;
+  const total = 11904 * years, euros = `€${total.toLocaleString("en-US")}`, rupees = `₹${lakhs(total * rate)}`;
+  const times = ({ 2: { en: "twice", "hi-Latn": "do guna", hi: "दोगुना" }, 3: { en: "three times", "hi-Latn": "teen guna", hi: "तीन गुना" }, 4: { en: "four times", "hi-Latn": "chaar guna", hi: "चार गुना" }, 5: { en: "five times", "hi-Latn": "paanch guna", hi: "पाँच गुना" } } as const)[years as 2 | 3 | 4 | 5];
+  const line = dmy(`For ${years} years the living part is about ${times.en} that, ${euros} (about ${rupees} lakh), before any yearly rise; fees come on top each semester.`,
+    `${years} saal ke liye rehne ka hissa lagbhag ${times["hi-Latn"]} hai, ${euros} (lagbhag ${rupees} lakh), saalana badhotri se pehle; fees har semester upar se lagti hain.`,
+    `${years} साल के लिए रहने का हिस्सा लगभग ${times.hi} है, ${euros} (लगभग ${rupees} लाख), सालाना बढ़ोतरी से पहले; फीस हर सेमेस्टर ऊपर से लगती है।`, lang);
+  return { message: base.message.slice(0, at) + "\n" + line + base.message.slice(at), sources: base.sources };
+}
 /**
  * 28 Dec review: the card and its pages for a study-budget ask. For Germany the card names no level's university fee; when the ask names the master's or the
  * bachelor's (or a B.Tech / class 12 that means one), TUM's fee for that level only is added to the Fees line, with the TUM page. Other places: as stored.

@@ -2782,9 +2782,11 @@ export function canadaExams(text: string, lang: ReplyLang): { message: string; s
       "- IELTS: Academic वाला दें, General Training नहीं, और One Skill Retake के भरोसे न रहें। जैसे टोरंटो और UBC उसे नहीं मानतीं।\n- स्टडी परमिट: पुराने पेजों पर Student Direct Stream लिखा मिलता है, जिसमें एक तय स्कोर लगता था। कनाडा ने उसे 8 नवंबर 2024 को बंद कर दिया।\n\n" +
       "आख़िरी बात आपके प्रोग्राम के पेज की होती है, इसलिए टेस्ट बुक करने से पहले उसे देख लें।", "आवेदन किस प्रोग्राम और किस इंटेक के लिए है?", "आवेदन बैचलर्स के लिए है या मास्टर्स के लिए?"],
   }[lang];
+  // 29 Dec (T-15): the closed Student Direct Stream is a tangent on "IELTS or TOEFL"; its line and page come only when the student names it.
+  const sds = /(?<![\p{L}\p{M}])(?:student\s+direct\s+stream|sds)(?![\p{L}\p{M}])|एसडीएस|स्टूडेंट\s+डायरेक्ट\s+स्ट्रीम/iu.test(text);
   return {
-    message: `${said[0]}\n\n${level ? said[1] : said[2]}`,
-    sources: [...(masters && level ? [CA_PAGES.torontoPg, CA_PAGES.ubcPg, CA_PAGES.mcgillPg] : [CA_PAGES.torontoUg, CA_PAGES.ubcUg, CA_PAGES.mcgillUg]), CA_PAGES.sdsEnded],
+    message: `${sds ? said[0] : said[0].replace(/\n- (?:Study permit|स्टडी परमिट):[^\n]*/u, "")}\n\n${level ? said[1] : said[2]}`,
+    sources: [...(masters && level ? [CA_PAGES.torontoPg, CA_PAGES.ubcPg, CA_PAGES.mcgillPg] : [CA_PAGES.torontoUg, CA_PAGES.ubcUg, CA_PAGES.mcgillUg]), ...(sds ? [CA_PAGES.sdsEnded] : [])],
   };
 }
 
@@ -2823,25 +2825,29 @@ export function withoutClosedOffers(message: string): string {
 
 /** 23 Dec (T-15): the English minimums three Canadian universities publish, each read on its own page on 23 Dec 2026. Other countries keep the plain "check the course page" line.
  *  Undefined for an exam none of them was read for. Hindi and Hinglish NOT human-vetted yet. */
-export function canadaScores(exams: string, lang: ReplyLang): { message: string; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {
+export function canadaScores(exams: string, lang: ReplyLang, masters = false): { message: string; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {
   const ielts = /IELTS/iu.test(exams), toefl = /TOEFL/iu.test(exams);
   if (!ielts && !toefl) return undefined;
   const words = {
     en: { head: "There is no single score for Canada. Each university sets its own. These are official minimums, checked on 23 Dec 2026:", ug: "bachelor's", pg: "master's", part: "each section",
-      tail: "Some programmes ask for more, so check the overall score and each section on your own programme's page.", ask: "Which programme and intake are you planning for?" },
+      tail: "Some programmes ask for more, so check the overall score and each section on your own programme's page.", ask: "Which programme and intake are you planning for?",
+      // 29 Dec: read on future.utoronto.ca and the UTM, UTSC and international-guide pages; undergraduate only (the 1 to 6 scale is the TOEFL iBT for tests from 21 Jan 2026).
+      torontoToefl: "- University of Toronto: TOEFL iBT for an undergraduate programme: 4.5 overall, with 4.5 in Writing and 4.0 in Speaking (tests taken on or after 21 Jan 2026, new 1 to 6 scale); 89 total with 22 in Speaking and 22 in Writing for earlier tests (checked 29 Dec 2026). Graduate programmes set their own score." },
     hi: { head: "कनाडा के लिए कोई एक स्कोर तय नहीं है। हर यूनिवर्सिटी अपना स्कोर तय करती है। ये आधिकारिक न्यूनतम स्कोर हैं (23 दिसंबर 2026 को देखे गए):", ug: "बैचलर्स", pg: "मास्टर्स", part: "हर सेक्शन",
-      tail: "कुछ प्रोग्राम ज़्यादा स्कोर माँगते हैं, इसलिए अपने प्रोग्राम के पेज पर कुल स्कोर और हर सेक्शन की शर्त देखिए।", ask: "आपको किस प्रोग्राम और किस इंटेक के लिए स्कोर चाहिए?" },
+      tail: "कुछ प्रोग्राम ज़्यादा स्कोर माँगते हैं, इसलिए अपने प्रोग्राम के पेज पर कुल स्कोर और हर सेक्शन की शर्त देखिए।", ask: "आपको किस प्रोग्राम और किस इंटेक के लिए स्कोर चाहिए?",
+      torontoToefl: "- University of Toronto: अंडरग्रेजुएट प्रोग्राम के लिए TOEFL iBT: कुल 4.5, Writing में 4.5 और Speaking में 4.0 (21 जनवरी 2026 या उसके बाद के टेस्ट, नई 1 से 6 की स्केल); पहले के टेस्ट के लिए कुल 89, Speaking में 22 और Writing में 22 (29 दिसंबर 2026 को देखा)। ग्रेजुएट प्रोग्राम अपना स्कोर खुद तय करते हैं." },
     "hi-Latn": { head: "Canada ke liye koi ek score tay nahi hai. Har university apna score tay karti hai. Yeh official minimum hain (23 Dec 2026 ko dekhe gaye):", ug: "bachelor's", pg: "master's", part: "har section",
-      tail: "Kuch programme zyada maangte hain, isliye apne programme ke page par overall score aur har section ka minimum dekhiye.", ask: "Aapko kis programme aur kis intake ke liye score chahiye?" },
+      tail: "Kuch programme zyada maangte hain, isliye apne programme ke page par overall score aur har section ka minimum dekhiye.", ask: "Aapko kis programme aur kis intake ke liye score chahiye?",
+      torontoToefl: "- University of Toronto: undergraduate programme ke liye TOEFL iBT: overall 4.5, Writing mein 4.5 aur Speaking mein 4.0 (21 Jan 2026 ya uske baad ke test, nayi 1 se 6 ki scale); pehle ke tests ke liye total 89, Speaking mein 22 aur Writing mein 22 (29 Dec 2026 ko dekha). Graduate programme apna score khud tay karte hain." },
   }[lang];
   const { ug, pg, part } = words;
   const rows = [
     ...(ielts ? [`- University of Toronto: IELTS 6.5 (${ug}, ${part} 6.0), 7.0 (${pg}, ${part} 6.5)`, `- University of British Columbia: IELTS 6.5 (${ug} / ${pg}, ${part} 6.0)`, `- McGill University: IELTS 6.5 (${ug} / ${pg})`] : []),
-    ...(toefl ? [`- University of British Columbia: TOEFL iBT 90/120 (${ug} / ${pg})`, `- McGill University: TOEFL iBT 86/120 (${pg})`] : []),
+    ...(toefl ? (masters ? [`- University of British Columbia: TOEFL iBT 90/120 (${ug} / ${pg})`, `- McGill University: TOEFL iBT 86/120 (${pg})`, words.torontoToefl] : [words.torontoToefl, `- University of British Columbia: TOEFL iBT 90/120 (${ug} / ${pg})`, `- McGill University: TOEFL iBT 86/120 (${pg})`]) : []),
   ];
   return {
     message: `${words.head}\n${rows.join("\n")}\n\n${words.tail}\n\n${words.ask}`,
-    sources: [...(ielts ? [CA_PAGES.torontoUg, CA_PAGES.torontoPg] : []), CA_PAGES.ubcUg, CA_PAGES.ubcPg, ...(ielts ? [CA_PAGES.mcgillUg] : []), CA_PAGES.mcgillPg],
+    sources: [...(ielts ? [CA_PAGES.torontoUg, CA_PAGES.torontoPg] : toefl ? [CA_PAGES.torontoUg] : []), CA_PAGES.ubcUg, CA_PAGES.ubcPg, ...(ielts ? [CA_PAGES.mcgillUg] : []), CA_PAGES.mcgillPg],
   };
 }
 

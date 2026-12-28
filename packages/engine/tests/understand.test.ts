@@ -356,7 +356,8 @@ test("27 Dec (T-15): which English test Canada takes is answered from the univer
     const { response } = await guest(text, over(), []);
     assert.match(response.message ?? "", want, text); assert.match(response.message ?? "", /One Skill Retake/);
     assert.doesNotMatch(JSON.stringify(response), /seller\.example|100 percent/, text);
-    assert.deepEqual(response.sources.slice(0, 4).map((s) => new URL(s.url).host), ["future.utoronto.ca", "you.ubc.ca", "www.mcgill.ca", "www.canada.ca"]);
+    assert.deepEqual(response.sources.slice(0, 3).map((s) => new URL(s.url).host), ["future.utoronto.ca", "you.ubc.ca", "www.mcgill.ca"]); // 29 Dec: no Student Direct Stream page unless asked
+    assert.ok(!response.sources.some((s) => /canada\.ca/.test(s.url)), text);
   }
 });
 
@@ -378,7 +379,8 @@ test("27 Dec (T-15): a score, a price, residence, work, another test or another 
 
 test("27 Dec (T-15): a master's applicant gets the graduate pages and is not asked the level again; signed in, the same answer", async () => {
   const hosts = (text: string) => canadaExams(text, "en")!.sources.map((s) => new URL(s.url).host);
-  assert.deepEqual(hosts("IELTS or TOEFL for a master's in Canada?"), ["www.sgs.utoronto.ca", "www.grad.ubc.ca", "www.mcgill.ca", "www.canada.ca"]);
+  assert.deepEqual(hosts("IELTS or TOEFL for a master's in Canada?"), ["www.sgs.utoronto.ca", "www.grad.ubc.ca", "www.mcgill.ca"]); // 29 Dec (T-15): the Student Direct Stream page only when the student names it
+  assert.equal(hosts("IELTS or TOEFL for a master's in Canada, what about SDS?").at(-1), "www.canada.ca");
   assert.deepEqual(hosts("IELTS or TOEFL for a BTech in Canada?")[0], "future.utoronto.ca");
   for (const level of ["master's", "bachelor's"]) assert.match(canadaExams(`IELTS or TOEFL for a ${level} in Canada?`, "en")!.message, /Which programme and intake are you applying for\?$/);
   for (const text of ["IELTS or TOEFL for Canada?", "IELTS or TOEFL for a bachelor's or a master's in Canada?"]) assert.match(canadaExams(text, "en")!.message, /a bachelor's or a master's\?$/);
@@ -533,8 +535,9 @@ test("Study budget: for a master's in Ireland a web answer needs both the tuitio
   assert.match(official, /^For a master’s in Ireland, plan for roughly €35,000–€67,000 for one year in Dublin, tuition and living together \(about ₹34\.7–66\.3 lakh\)\./u);
   assert.match(official, /€14,000.*€40,000[\s\S]*€21,050.*€27,050/);
   const both = await ask("In 2026, tuition for a master's in Ireland is €12,000 to €35,000 a year. In 2026, living costs in Dublin are about €1,500 a month.");
-  assert.match(both, /€12,000 to €35,000[\s\S]*€1,500 a month/u);
-  assert.doesNotMatch(both, /€21,050/u);
+  // 29 Dec (w6-abroad, T-01): the fixed estimate now wins even when the web answer gives both amounts (the live one mixed in a minimum-funds figure).
+  assert.match(both, /€35,000–€67,000[\s\S]*€21,050/u);
+  assert.doesNotMatch(both, /€1,500 a month/u);
 });
 
 // 27 Dec (live): "Netherlands me masters ka kharcha kitna hai?" said no amount can be given, while the English question got the official estimates.

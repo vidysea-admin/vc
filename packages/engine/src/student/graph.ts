@@ -62,6 +62,8 @@ import { addLeadFor } from "../tools/catalog.js";
 import { afterOfferReply } from "../tools/after-offer.js";
 import { asksOneLine } from "./lang.js";
 import { apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
+import { withoutTakenLevelQuestion } from "../tools/catalog.js";
+import { splitQuestionTail, finderLine, handsToSites, fundsRupeeLine, germanyCostSigned, germanyDocumentList, siteHandOffAsk } from "../tools/catalog.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
@@ -2169,7 +2171,7 @@ function openingOf(answer: string): string {
 export function guidanceHint(question: string): string {
   // B2-3 (5 Dec): a curated figure (Germany blocked account, UK living funds) rides on the same fixed hint, so the model and the web answer
   // use the table's amount instead of their own.
-  return placeHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question) + payHint(question) + (careerFitHint(question) || workdayHint(question));
+  return placeHint(question) + overviewHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question) + payHint(question) + (careerFitHint(question) || workdayHint(question));
 }
 /** 28 Dec (sound): the sounding-board note for a text and the talk so far. No note when another hint of the same call already asks the question back (careers, a workday, two options): one question only. */
 export function soundingNote(text: string, seen: readonly SeenTurn[], known: boolean): string {
@@ -2301,6 +2303,15 @@ function amountGuardHint(question: string, answer: string): string {
   const pair = f === undefined ? figuresForCompare(question) : [];
   const hint = fh === "" ? base : f !== undefined ? base.replace(fh, ` ${figureAmounts(f)}`) : pair.length === 2 ? base.replace(fh, ` ${pair.map(figureAmounts).join(" ")}`) : base;
   return countriesInLocalized(answer).some((c) => c !== "india") || ABROAD_WORDS.test(answer) ? hint.replace(RUPEE_RANGE_HINT, "") : hint;
+}
+/** 29 Dec (T-20): "Tell me about studying in X": one fixed order, and no level the student did not tell. */
+const OVERVIEW_WORDS = /\b(?:\w+\s+)?(?:ke\s+)?baare\s+mein\s+(?:batao|bataiye|bataye|bataao)\b|\bmein\s+padhai\s+(?:kaisi|kaisa)\b|\bpadhne\s+(?:ke\s+liye\s+)?(?:\w+\s+)?kaisa\b|के\s+बारे\s+में\s+बता|में\s+पढ़ाई\s+कैसी|पढ़ने\s+के\s+लिए\s+कैसा/iu;
+/** One named matter of that country ("Canada visa ke baare mein batao") is no overview ask. */
+const ONE_MATTER = /(?<![\p{L}\p{M}])(?:visas?|permits?|p\.?r\.?|residency|scholarships?|loans?|ielts|toefl|pte|gre|gmat|aps|blocked\s+account|insurance|jobs?|work|salary|fees?|kharcha|costs?|documents?|sop|lor|deadlines?|intakes?|admissions?|eligibility|rankings?|hostels?|accommodation)(?![\p{L}\p{M}])|वी[ज]\u093C?ा|परमिट|स्कॉलरशिप|छात्रवृत्ति|लोन|नौकरी|फ[ी]स|खर्च|दस्तावे|दाखि/iu;
+function overviewHint(question: string): string {
+  return !ONE_MATTER.test(question) && (asksToExplain(question) || OVERVIEW_WORDS.test(question)) && singleDestination(question) !== undefined
+    ? ` The student asks for an overview of studying in this country. Give it in this order, one or two short sentences each: what the country is good for, then the study language and how long a degree takes, then the cost, then work after study. Do not start with a money figure.${LEVEL_RULE} Do not assume a bachelor's or a master's: if the level matters, ask which one at the end.`
+    : "";
 }
 function placeHint(question: string): string {
   if (comparisonOptions(question).length > 0) return " Start with one sentence that names which one of these options it is, then explain briefly.";
@@ -6005,17 +6016,30 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // text, and none remains. A reply that keeps model text keeps its state. The no_answer count / gap already written by noAnswer stays:
           // it measures library and model coverage (neither answered), and the curated line is no answer from either (review, 9 Dec).
           const onlyOfficial = body === "" && result.response.state === "no_sourced_answer" && isOfficialSource(src);
-          result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + line, sources, ...(onlyOfficial ? { state: "ok" as const } : {}) } };
+          // 29 Dec (T-16): the question back stays last; the amount gets its rupee value and the official line (with the other ways to show the money) right after it.
+          const split = splitQuestionTail(body), said = split.head === "" && fundsRupeeLine(fig, s.replyLang ?? "en", body) !== "";
+          const askTail = nextAsk !== undefined && body.endsWith(nextAsk) ? nextAsk : said ? undefined : split.tail, head = askTail ? body.slice(0, body.length - askTail.length).trimEnd() : body;
+          const rupee = fundsRupeeLine(fig, s.replyLang ?? "en", head);
+          result = { ...result, response: { ...result.response, message: [head, rupee, line, askTail ?? ""].filter((x) => x !== "").join("\n\n"), sources, ...(onlyOfficial ? { state: "ok" as const } : {}) } };
         }
         // PL-G-070 (10 Dec, live): a cost comparison of two curated places gets both official, dated lines and both official pages, once each.
         // 28 Dec (signed, S-13, S-31): what our own earlier replies already said is not said again (never when the student asks to hear it again), and a Germany documents list always names the APS certificate.
+        // 29 Dec (T-13, S-13): a Germany documents ask gets the two short lists in place of the model's paragraph; its question back stays last.
+        { const docs = guidanceAnswer !== undefined && !steps && result.response.claims.length === 0
+            ? germanyDocumentList(s.input.text, s.replyLang ?? "en", [s.input.text, ...allowedFacts(s.input).map((f) => `${f.key}: ${f.value}`)].join("\n")) : undefined;
+          if (docs) {
+            const m = (result.response.message ?? "").trimEnd(), asks = nextAsk !== undefined && m.endsWith(nextAsk) ? nextAsk : undefined;
+            const ask = asks ?? (s.input.mode === "anonymous" ? guideNextAsk(s.input.text, s.replyLang ?? "en", fieldIn(s.input.text) !== undefined) : undefined);
+            result = { ...result, response: { ...result.response, message: [docs.message, ask ?? ""].filter((x) => x !== "").join("\n\n"),
+              sources: withOfficialFirst(result.response.sources, docs.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))) } };
+          } }
         { const ours = s.input.mode === "anonymous" ? earlier : (s.input.memory?.messages ?? []).filter((m) => m.role === "assistant").map((m) => m.text);
           const m0 = result.response.message ?? "", m1 = guidanceAnswer === undefined ? m0 : withoutSaidParagraphs(m0, ours, s.input.text), own = [s.input.text, ...allowedFacts(s.input).map((f) => `${f.key}: ${f.value}`)].join("\n");
           const aps = apsInDocuments(s.input.text, m1, s.replyLang ?? "en", own);
           if (aps && aps.message.length <= STUDENT_MESSAGE_MAX - 400) result = { ...result, response: { ...result.response, message: aps.message, sources: [...result.response.sources, ...aps.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))] } };
           else if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
         // 28 Dec (signed): the reply never calls a level "yours" unless the student gave it.
-        { const m0 = result.response.message ?? "", m1 = withoutAssumedLevel(m0, givenLevel(s.input)); if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
+        { const m0 = result.response.message ?? "", m1 = withoutTakenLevelQuestion(withoutAssumedLevel(m0, givenLevel(s.input)), givenLevel(s.input), s.replyLang ?? "en", [...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : []), s.input.text, ...allowedFacts(s.input).map((f) => f.value)].join(" ")); if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
         const pair = fig || oneLineAsk ? [] : figuresForCompare(s.input.text);
         const pairMsg = (result.response.message ?? "").trimEnd();
         // Review (10 Dec): a figure whose page the reply already cites is not repeated; the other one still gets its dated line.
@@ -6052,6 +6076,21 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const wsources = result.response.sources.some((x) => x.id === wsrc.id) ? result.response.sources : withOfficialFirst(result.response.sources, [wsrc]);
             result = { ...result, response: { ...result.response, message: wmsg, sources: wsources, ...(said === "" && result.response.state === "no_sourced_answer" ? { state: "ok" as const } : {}) } };
           }
+        }
+      }
+      let finderUi: ReturnType<typeof toolCardsUi>;
+      // 29 Dec (T-24): a next step that only sends the student to university websites asks the one missing point (level or subject) instead.
+      if (s.input.mode === "anonymous" && platformOfPartner(s.input.publicPartner) !== "pathlynks" && guidanceAnswer && result.response.state !== "escalated" && !result.response.claims.length && !stressSignal(s.typedText ?? s.input.text)) {
+        const said = [...(s.input.context ?? []).map((c) => c.q), s.input.text];
+        const handOff = siteHandOffAsk(result.response.message ?? "", said, fieldIn(said.join(" ")) !== undefined, s.replyLang ?? "en", isNextStepAsk(s.input.text));
+        if (handOff) { nextChips = undefined; result = { ...result, response: { ...result.response, message: handOff } }; }
+        else if (handsToSites(result.response.message ?? "", s.input.text, isNextStepAsk(s.input.text))) {
+          // Level and subject both known (the ask above found nothing missing): the site's own search for them is offered as a button instead of a trip to university websites.
+          const partner = s.input.publicPartner;
+          const msg = result.response.message ?? "";
+          const found = partner !== undefined && (deps.siteSearchTenants ?? []).includes(partner) && fieldIn(said.join(" ")) !== undefined && givenLevel(s.input) !== undefined
+            ? siteSearchFor(`${givenLevel(s.input) === "master" ? "master's" : "bachelor's"} ${said.join(" ")}`, singleDestination([...said].reverse().join(" ") + " " + msg)) : undefined;
+          if (found) { nextChips = undefined; finderUi = toolCardsUi([], s.replyLang ?? "en", true, found); result = { ...result, response: { ...result.response, message: finderLine(found.label, s.replyLang ?? "en") } }; }
         }
       }
       const inviteOff = s.input.mode === "anonymous" && s.input.invite === false;
@@ -6129,6 +6168,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           await recordNoAnswer(s.input, guidanceAnswer.searchFailed);
         }
       }
+      // 29 Dec (T-01): the model writes the Hinglish verb as two words; a Hinglish reply spells it "jaanna".
+      if (replyLangIs(s.replyLang, "hi-Latn") && /\bjaan na\b/iu.test(result.response.message ?? "")) result = { ...result, response: { ...result.response, message: (result.response.message ?? "").replace(/\bjaan na\b/giu, (m) => m.replace(/\s/u, "")) } };
       const outside =s.detectedLang !== undefined && isOutsideAllowList({ lang: s.detectedLang }, replyLangs);
       let done = finish(s.input, result, outside, s.typedText);
       // Unit C1 (3 Dec): the catalog tools the reply already names come as cards with an Open button (A2UI). Only on an answered or no-source
@@ -6159,7 +6200,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // 28 Dec (w6): on Vidysea the chips follow from the ask itself (what it is, free, shortlist, a career or salary answer); the model's own answers to its question come first.
         const siteChips = guest && r.state === "ok" && !offered ? siteFollowUps(s.input.text, partner, s.replyLang ?? "en", careerDropped) : undefined;
         const modelChips = nextChips && nextChips.length > 0 ? nextChips : siteChips && siteChips.length > 0 ? siteChips : undefined;
-        const ui = cardUi ?? (oneLineAsk ? undefined : (countryChips && r.state === "ok" ? chipsOnlyUi(countryChips) : undefined)
+        const ui = cardUi ?? finderUi ?? (oneLineAsk ? undefined : (countryChips && r.state === "ok" ? chipsOnlyUi(countryChips) : undefined)
           ?? toolCardsUi(tools, offered ? s.replyLang ?? "en" : cardLang, guest, offered, modelChips ? { lang: s.replyLang ?? "en", items: modelChips }
             : r.state === "ok" ? { lang: s.replyLang ?? "en", place: singleDestination(s.input.text), asked: s.input.text } : undefined)
           ?? (modelChips ? chipsOnlyUi(modelChips) : undefined));
@@ -6990,6 +7031,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const { message, sources } = analystPay(analystMarket);
       return { ...reply(message, sources), guidanceAnswer: { searchFailed } };
     }
+    // 29 Dec: a signed-in Vidysea student's cost ask about Germany gets the fixed estimate at once (no model wait), for the level they said or saved.
+    const deCost = input.mode === "authenticated" && !priorFlag && platformOfPartner(input.auth.tenantId) === "vidysea"
+      ? germanyCostSigned(input.text, givenLevel(input), replyLang) : undefined;
+    if (deCost) return { ...reply(deCost.message, [...deCost.sources]), guidanceAnswer: { searchFailed } };
     const exams = !searchFailed && !priorFlag && (judged || input.mode !== "anonymous") ? canadaExams(input.text, replyLang) : undefined; // T-15
     if (exams) return { ...reply(exams.message, exams.sources), guidanceAnswer: { searchFailed } };
     const guidance = await expertGuidance(input, priorFlag, replyLang, judged, early?.web, false, typed, early?.model);
@@ -7002,7 +7047,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const refs = examBodiesIn(names); // PTE is a weak alias outside an exam context.
       const country = singleDestination(topic);
       const label = names && country ? titleCase(country) + " · " + names + "\n\n" : "";
-      const checked = country === "canada" ? canadaScores(names, replyLang) : undefined;
+      const checked = country === "canada" ? canadaScores(names, replyLang, givenLevel(input) === "master") : undefined;
       if (checked) return { ...reply(label + checked.message, checked.sources), guidanceAnswer: { searchFailed } };
       const message = replyLangIs(replyLang,"hi")
         ? "अभी न्यूनतम स्कोर की पुष्टि नहीं हुई है। कोर्स के प्रवेश पेज पर कुल स्कोर और हर सेक्शन की शर्त अलग-अलग देखें।\n\n" +
@@ -8273,7 +8318,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // LK5 (D-105 Q2): a non-English turn is searched with a one-off English rewrite (nothing stored); failure uses the original text.
       const query = scoreTarget && lang.detected !== undefined && isNonEnglish(lang.detected)
         ? "What score is required?" + (publicQuestion.includes(SIGNED_IN_CARRY) ? " " + publicQuestion.slice(publicQuestion.indexOf(SIGNED_IN_CARRY)) : "")
-        : lang.detected !== undefined && isNonEnglish(lang.detected) ? await timedStage("rewrite", () => rewriteToEnglishQuery(deps.provider, publicQuestion, deps.rewriteTimeoutMs)) : publicQuestion;
+        : lang.detected !== undefined && isNonEnglish(lang.detected) && !(authenticated && !priorFlag && platformOfPartner(input.auth.tenantId) === "vidysea" && germanyCostSigned(input.text, undefined, "en") !== undefined) ? await timedStage("rewrite", () => rewriteToEnglishQuery(deps.provider, publicQuestion, deps.rewriteTimeoutMs)) : publicQuestion;
       const ahead = authenticated ? turnScreenScope.getStore()?.kb : undefined;
       const search = await (ahead?.query === query ? ahead.run : timedStage("kb_search", () => searchKb(query)));
       if (search.status === "ok") {
