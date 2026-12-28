@@ -58,7 +58,9 @@ const T = {
   replyHeading: "The counsellor's reply", helpedAsk: "Did this help?", helpedYes: "Yes, it helped", helpedNo: "No, not really", helpedThanks: "Thank you for telling us.",
   withdrawLabel: "Take my request back", notAvailable: "Not available here.", tooManyOpen: "You already have a request waiting. Here it is.", urgentLabel: "Urgent",
 };
+const OWNER_A = "a1a1a1a1a1a1a1a1", OWNER_B = "b2b2b2b2b2b2b2b2";
 const PARTS = [{ key: "question", value: "Which course suits me?", maxLength: 400 }, { key: "goal", value: "Work in design", maxLength: 200 }];
+const THI = Object.assign({}, T, { title: "HI TITLE", confirmLabel: "HI SEND" });
 const view = (status, extra) => Object.assign({ requestId: "req-1", status, statusText: T.status[status], parts: PARTS.map((p) => ({ key: p.key, value: p.value })), canWithdraw: status === "sent" || status === "seen", canMarkHelped: false }, extra || {});
 
 // o.signed: "proxy" (the site's own route) or "token" (VC's own address). o.guest: a visitor with no sign-in.
@@ -67,6 +69,7 @@ function page(o) {
   const doc = makeDoc(), all = [], stored = [], logs = [];
   if (o.pageLang) doc.documentElement.lang = o.pageLang;
   let tokens = 0, made = false;
+  const ownerNow = () => o.owner || OWNER_A;
   const store = { getItem: () => null, setItem: (k, v) => { stored.push([k, v]); }, removeItem() {} };
   const win = { innerWidth: 375, innerHeight: 800, addEventListener() {}, removeEventListener() {}, open() { return null; }, resizeTo() {}, history: { pushState() {} }, sessionStorage: store, localStorage: store,
     location: { origin: SITE, pathname: "/", search: "", assign() {} }, CustomEvent: function (type, init) { this.type = type; this.detail = init && init.detail; } };
@@ -75,12 +78,12 @@ function page(o) {
     u = String(u); all.push({ u, init: init || {} });
     const m = (init && init.method) || "GET";
     if (u === "/student/vc-token") { tokens += 1; return resp(200, { token: "site.tok.A", expiresAt: new Date(Date.now() + 600000).toISOString(), studentId: o.studentAfter && o.switched ? o.studentAfter : "stu-1" }); }
-    if (/\/handover\/preview/.test(u)) return o.preview ? o.preview(u, init) : resp(200, { enabled: true, lang: "en", parts: PARTS, texts: T });
+    if (/\/handover\/preview/.test(u)) { const lang = (/lang=([\w-]+)/.exec(u) || [])[1] || "en"; return o.preview ? o.preview(u, init) : resp(200, { enabled: true, owner: ownerNow(), lang, parts: o.parts || PARTS, texts: lang === "hi" ? THI : T }); }
     if (/\/handover\/requests\/[^/]+\/withdraw/.test(u)) return o.withdraw ? o.withdraw(u, init) : resp(200, { request: view("withdrawn") });
     if (/\/handover\/requests\/[^/]+\/helped/.test(u)) return o.helped ? o.helped(u, init) : resp(200, { request: view("replied", { helped: true }), thanks: T.helpedThanks });
     if (/\/handover\/requests/.test(u)) {
-      if (m === "POST") return o.create ? o.create(u, init) : resp(201, { outcome: "created", request: view("sent") });
-      return o.list ? o.list(u, init) : resp(200, { requests: [], texts: T });
+      if (m === "POST") { if (JSON.parse(init.body).owner !== ownerNow()) return resp(409, { error: "owner_changed" }); return o.create ? o.create(u, init) : resp(201, { outcome: "created", request: view("sent") }); }
+      return o.list ? o.list(u, init) : resp(200, { owner: ownerNow(), requests: [], texts: T });
     }
     if (u.endsWith("/profile")) return resp(200, { memory: { items: [] } });
     if (u.endsWith("/threads")) { if (m === "POST") { made = true; return resp(201, { threadId: "owned-1" }); } return resp(200, { threads: made ? [{ threadId: "owned-1" }] : [] }); }
@@ -106,7 +109,7 @@ function page(o) {
 
 test("a guest never sees the entry and no handover call is made", async () => {
   const q = page({ guest: true }); await q.open();
-  assert.equal(q.entry(), null);
+  assert.ok(q.entry() === null);
   assert.equal(q.calls(/handover/).length, 0);
   q.h.destroy();
 });
@@ -145,19 +148,21 @@ test("the entry stays hidden for 404, for a failed preview and for a malformed a
     () => resp(200, { enabled: true, parts: "no", texts: T }),
     () => resp(200, { enabled: false, parts: [], texts: T }),
     () => resp(200, { enabled: true, parts: PARTS }),
+    () => resp(200, { enabled: true, parts: PARTS, texts: T }), // 28 Dec: no owner tag counts as "not here"
+    () => resp(200, { enabled: true, owner: "NOT-HEX", parts: PARTS, texts: T }),
   ];
   for (const preview of cases) {
     const q = page({ preview }); await q.open();
-    assert.equal(q.entry(), null);
+    assert.ok(q.entry() === null);
     q.h.destroy();
   }
 });
 
 test("the preview never delays the chat", async () => {
   let release; const gate = new Promise((r) => { release = r; });
-  const q = page({ preview: async () => { await gate; return resp(200, { enabled: true, parts: PARTS, texts: T }); } });
+  const q = page({ preview: async () => { await gate; return resp(200, { enabled: true, owner: OWNER_A, parts: PARTS, texts: T }); } });
   q.h.open(); await tick(30);
-  assert.equal(q.entry(), null, "nothing shown while waiting");
+  assert.ok(q.entry() === null, "nothing shown while waiting");
   const input = q.shadow.find((n) => n.tagName === "TEXTAREA");
   assert.equal(input.disabled, false);
   release(); await tick(30);
@@ -176,7 +181,7 @@ test("choosing the entry shows the card: parts editable, texts from the server, 
   assert.deepEqual(boxes.map((b) => b.getAttribute("maxlength")), ["400", "200"]);
   assert.ok(boxes.every((b) => b.getAttribute("aria-label") || b.getAttribute("id")), "labelled");
   assert.ok(q.button(T.confirmLabel) && q.button(T.cancelLabel));
-  assert.equal(q.doc.lastFocus, card);
+  assert.ok(q.doc.lastFocus === card);
   assert.equal(q.calls(/handover\/requests/, "POST").length, 0);
   q.h.destroy();
 });
@@ -184,8 +189,8 @@ test("choosing the entry shows the card: parts editable, texts from the server, 
 test("cancel removes the card, sends nothing and puts focus back on the entry", async () => {
   const q = page(); await q.open(); const entry = q.entry(); await q.openCard();
   q.button(T.cancelLabel).fire("click"); await tick();
-  assert.equal(q.card(), null);
-  assert.equal(q.doc.lastFocus, entry);
+  assert.ok(q.card() === null);
+  assert.ok(q.doc.lastFocus === entry);
   assert.equal(q.calls(/handover\/requests/, "POST").length, 0);
   q.h.destroy();
 });
@@ -229,7 +234,7 @@ test("a failure keeps the typed text and a retry sends the same key", async () =
 test("a 404 on send hides the entry and the card", async () => {
   const q = page({ create: () => resp(404, { error: "not_available" }) });
   await q.open(); await q.openCard(); q.button(T.confirmLabel).fire("click"); await tick(60);
-  assert.equal(q.card(), null); assert.equal(q.entry(), null);
+  assert.ok(q.card() === null); assert.ok(q.entry() === null);
   q.h.destroy();
 });
 
@@ -244,7 +249,9 @@ test("the crisis text comes first, exactly as written and as plain text; masked 
   assert.equal(card.findAll((n) => n.tagName === "B").length, 0);
   const mask = byClass(card, "homask");
   assert.ok(mask && mask.textContent.includes(T.partLabels.question));
-  assert.ok(q.status.textContent.length > 0, "also in the live region");
+  assert.equal(card.findAll((n) => n.getAttribute("role") === "alert").length, 0, "no second announcement");
+  assert.ok(!q.status.textContent.includes("14416"), "said once, by the log the card sits in");
+  assert.equal(q.log.textContent.split("14416").length - 1, 1);
   q.h.destroy();
 });
 
@@ -262,7 +269,7 @@ test("an open request is read when the entry is opened: reply as text, withdraw 
   const reply = "Please check <img src=x onerror=alert(1)> https://example.org/a plan";
   const listed = view("replied", { reply: { text: reply, at: "2026-12-28T10:00:00Z" }, canMarkHelped: true });
   let helped = null;
-  const q = page({ list: () => resp(200, { requests: [listed, view("closed", { requestId: "old" })], texts: T }), helped: (u, init) => { helped = JSON.parse(init.body); return resp(200, { request: view("replied", { helped: true, reply: listed.reply }), thanks: T.helpedThanks }); } });
+  const q = page({ list: () => resp(200, { owner: OWNER_A, requests: [listed, view("closed", { requestId: "old" })], texts: T }), helped: (u, init) => { helped = JSON.parse(init.body); return resp(200, { request: view("replied", { helped: true, reply: listed.reply }), thanks: T.helpedThanks }); } });
   await q.open(); assert.equal(q.calls(/handover\/requests(\?|$)/, "GET").length, 0, "not read at open");
   await q.openCard();
   assert.equal(q.calls(/handover\/requests(\?|$)/, "GET").length, 1);
@@ -278,7 +285,7 @@ test("an open request is read when the entry is opened: reply as text, withdraw 
 });
 
 test("withdraw sends one call and shows the new status", async () => {
-  const q = page({ list: () => resp(200, { requests: [view("sent")], texts: T }) });
+  const q = page({ list: () => resp(200, { owner: OWNER_A, requests: [view("sent")], texts: T }) });
   await q.open(); await q.openCard();
   const w = q.button(T.withdrawLabel); w.fire("click"); w.fire("click"); await tick(60);
   assert.equal(q.calls(/\/handover\/requests\/req-1\/withdraw/, "POST").length, 1);
@@ -288,7 +295,7 @@ test("withdraw sends one call and shows the new status", async () => {
 });
 
 test("a student whose last request is closed gets a new form", async () => {
-  const q = page({ list: () => resp(200, { requests: [view("closed")], texts: T }) });
+  const q = page({ list: () => resp(200, { owner: OWNER_A, requests: [view("closed")], texts: T }) });
   await q.open(); await q.openCard();
   assert.ok(q.button(T.confirmLabel));
   q.h.destroy();
@@ -298,9 +305,9 @@ test("a sign-out answer clears the card, the typed text and the key at once; the
   let n = 0; const q = page({ create: () => { n += 1; return n === 1 ? resp(401, { error: "unauthorized" }) : resp(201, { outcome: "created", request: view("sent") }); } });
   await q.open(); await q.openCard(); q.boxes()[0].value = "TYPED-SECRET-WORDS"; q.boxes()[0].fire("input");
   q.button(T.confirmLabel).fire("click"); await tick(60);
-  assert.equal(q.card(), null);
+  assert.ok(q.card() === null);
   assert.ok(!q.log.textContent.includes("TYPED-SECRET-WORDS"));
-  assert.equal(q.entry(), null);
+  assert.ok(q.entry() === null);
   q.h.destroy();
 });
 
@@ -309,7 +316,7 @@ test("another student in the same tab: the token names a different student, so e
   await q.open(); await q.openCard(); q.boxes()[0].value = "FIRST-STUDENT-WORDS"; q.boxes()[0].fire("input"); q.o.switched = true;
   q.button(T.confirmLabel).fire("click"); await tick(80);
   assert.equal(q.calls(/handover\/requests(\?|$)/, "POST").length, 0);
-  assert.equal(q.card(), null);
+  assert.ok(q.card() === null);
   assert.ok(!q.shadow.textContent.includes("FIRST-STUDENT-WORDS"));
   q.h.destroy();
 });
@@ -317,7 +324,7 @@ test("another student in the same tab: the token names a different student, so e
 test("destroy clears the card and its text", async () => {
   const q = page(); await q.open(); await q.openCard(); const card = q.card();
   q.h.destroy();
-  assert.equal(card.parentNode, null);
+  assert.ok(card.parentNode === null);
 });
 
 test("nothing about the request reaches storage or the console", async () => {
@@ -332,7 +339,7 @@ test("nothing about the request reaches storage or the console", async () => {
 
 test("HTML in a part value shows as text", async () => {
   const evil = [{ key: "question", value: "<img src=x onerror=alert(1)><b>x</b>", maxLength: 400 }];
-  const q = page({ preview: () => resp(200, { enabled: true, parts: evil, texts: T }) });
+  const q = page({ preview: () => resp(200, { enabled: true, owner: OWNER_A, parts: evil, texts: T }) });
   await q.open(); await q.openCard();
   assert.equal(q.boxes()[0].value, evil[0].value);
   assert.equal(q.card().findAll((n) => n.tagName === "IMG" || n.tagName === "B").length, 0);
@@ -346,5 +353,232 @@ test("a Hindi page gets the preview in Hindi and the entry in Hindi words", asyn
   const e = byClass(q.shadow, "holink");
   assert.ok(/[\u0900-\u097f]/.test(e.textContent) && !q.entry(), "own words, not the English entry");
   assert.equal(e.parentNode.hidden, false);
+  q.h.destroy();
+});
+
+// ---- 28 Dec review repairs ------------------------------------------------------------------------------------------------------------------------
+const A_WORDS = [{ key: "question", value: "A-STUDENT-WORDS", maxLength: 400 }];
+const B_WORDS = [{ key: "question", value: "B-STUDENT-OWN", maxLength: 400 }];
+// Never assert.equal on a DOM node: a failure makes node print a diff of the whole cyclic tree and runs the machine out of memory.
+const posts = (q) => q.calls(/handover\/requests(\?|$)/, "POST").map((c) => JSON.parse(c.init.body));
+const closeBtn = (q) => q.shadow.find((n) => n.tagName === "BUTTON" && n.textContent === "Close" && n.parentNode && hasCls(n.parentNode, "savebtns"));
+
+test("P0: the host session becomes another student with no chat thread: the form shows only the new student's words and the POST carries the new owner", async () => {
+  const q = page({ parts: A_WORDS }); await q.open();
+  assert.ok(q.entry());
+  q.o.owner = OWNER_B; q.o.parts = B_WORDS; // the site's session is now student B
+  await q.openCard();
+  assert.deepEqual(q.boxes().map((b) => b.value), ["B-STUDENT-OWN"]);
+  assert.ok(!q.shadow.textContent.includes("A-STUDENT-WORDS"));
+  q.button(T.confirmLabel).fire("click"); await tick(60);
+  const sent = posts(q);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].owner, OWNER_B);
+  assert.deepEqual(sent[0].parts, [{ key: "question", value: "B-STUDENT-OWN" }]);
+  assert.ok(!JSON.stringify(q.calls(/handover/).map((c) => c.init.body)).includes("A-STUDENT-WORDS"));
+  q.h.destroy();
+});
+
+test("P0: a form A typed and left open is gone when B presses the entry; B's POST holds none of A's text", async () => {
+  const q = page({ parts: A_WORDS }); await q.open(); await q.openCard();
+  q.boxes()[0].value = "A-TYPED-SECRET"; q.boxes()[0].fire("input");
+  q.o.owner = OWNER_B; q.o.parts = B_WORDS;
+  await q.openCard(); // the entry is pressed again, now in B's session
+  assert.deepEqual(q.boxes().map((b) => b.value), ["B-STUDENT-OWN"]);
+  assert.ok(!q.shadow.textContent.includes("A-TYPED-SECRET"));
+  q.button(T.confirmLabel).fire("click"); await tick(60);
+  assert.ok(!JSON.stringify(posts(q)).includes("A-"));
+  q.h.destroy();
+});
+
+test("P0: a form built for A and sent after the session became B is refused by the owner check; nothing of A stays on the page, one plain line says why", async () => {
+  const q = page({ parts: A_WORDS }); await q.open(); await q.openCard();
+  q.boxes()[0].value = "A-TYPED-SECRET"; q.boxes()[0].fire("input");
+  q.o.owner = OWNER_B; // no press of the entry in between
+  q.button(T.confirmLabel).fire("click"); await tick(80);
+  assert.equal(posts(q)[0].owner, OWNER_A, "posts the owner the form was built with");
+  assert.ok(q.card() === null);
+  assert.ok(!q.shadow.textContent.includes("A-TYPED-SECRET") && !q.shadow.textContent.includes("A-STUDENT-WORDS"));
+  assert.ok(/changed/.test(q.status.textContent), "one plain line");
+  assert.ok(q.entry(), "the entry is read again for the new student");
+  q.h.destroy();
+});
+
+test("P0: a list that names another owner than the preview builds nothing", async () => {
+  const q = page({ list: () => resp(200, { owner: OWNER_B, requests: [view("sent")], texts: T }) });
+  await q.open(); await q.openCard();
+  assert.ok(q.card() === null);
+  assert.ok(!q.shadow.textContent.includes(T.status.sent));
+  q.h.destroy();
+});
+
+test("P1: token mode, the host switched student: pressing the entry renews the token first and reads nothing for the old student", async () => {
+  const reply = view("replied", { reply: { text: "A-PRIVATE-REPLY", at: "x" }, canMarkHelped: true });
+  const q = page({ signed: "token", studentAfter: "stu-2", list: () => resp(200, { owner: OWNER_A, requests: [reply], texts: T }) });
+  await q.open();
+  const before = q.calls(/handover/).length;
+  q.o.switched = true;
+  await q.openCard();
+  assert.equal(q.calls(/handover/).length, before, "no handover read after the switch");
+  assert.ok(!q.shadow.textContent.includes("A-PRIVATE-REPLY"));
+  assert.ok(q.card() === null);
+  q.h.destroy();
+});
+
+test("P1: the preview at opening never shows an open request line", async () => {
+  const q = page({ preview: () => resp(200, { enabled: true, owner: OWNER_A, parts: PARTS, texts: T, openRequest: view("sent") }) });
+  await q.open();
+  assert.equal(byClass(q.shadow, "holine").textContent, "");
+  q.h.destroy();
+});
+
+test("P1: the request card has a Close button; and after withdrawn, closed or helped the next press gives the new form", async () => {
+  // withdrawn
+  let state = [view("sent")];
+  let q = page({ list: () => resp(200, { owner: OWNER_A, requests: state, texts: T }), withdraw: () => { state = [view("withdrawn")]; return resp(200, { request: view("withdrawn") }); } });
+  await q.open(); await q.openCard();
+  assert.ok(closeBtn(q), "a Close button");
+  q.button(T.withdrawLabel).fire("click"); await tick(60);
+  assert.ok(q.card().textContent.includes(T.status.withdrawn));
+  await q.openCard();
+  assert.ok(q.button(T.confirmLabel), "new form after withdrawn, card still on screen when pressed");
+  q.h.destroy();
+  // closed by the counsellor while the card is on screen
+  state = [view("sent")];
+  q = page({ list: () => resp(200, { owner: OWNER_A, requests: state, texts: T }) });
+  await q.open(); await q.openCard();
+  state = [view("closed")];
+  await q.openCard();
+  assert.ok(q.button(T.confirmLabel), "new form after closed");
+  q.h.destroy();
+  // helped
+  state = [view("replied", { reply: { text: "ok", at: "x" }, canMarkHelped: true })];
+  q = page({ list: () => resp(200, { owner: OWNER_A, requests: state, texts: T }), helped: () => { state = [view("replied", { helped: true, reply: { text: "ok", at: "x" } })]; return resp(200, { request: state[0], thanks: T.helpedThanks }); } });
+  await q.open(); await q.openCard();
+  q.button(T.helpedYes).fire("click"); await tick(60);
+  assert.ok(q.card().textContent.includes(T.helpedThanks));
+  await q.openCard();
+  assert.ok(q.button(T.confirmLabel), "new form after helped");
+  q.h.destroy();
+});
+
+test("P1: Close removes the request card and puts focus on the entry", async () => {
+  const q = page({ list: () => resp(200, { owner: OWNER_A, requests: [view("sent")], texts: T }) });
+  await q.open(); const entry = q.entry(); await q.openCard();
+  closeBtn(q).fire("click"); await tick();
+  assert.ok(q.card() === null); assert.ok(q.doc.lastFocus === entry);
+  q.h.destroy();
+});
+
+test("P1: a form with typed text is kept and focused when the owner is the same", async () => {
+  const q = page(); await q.open(); await q.openCard();
+  q.boxes()[0].value = "KEEP-ME"; q.boxes()[0].fire("input");
+  const card = q.card(); q.doc.lastFocus = null;
+  await q.openCard();
+  assert.ok(q.card() === card); assert.equal(q.boxes()[0].value, "KEEP-ME"); assert.ok(q.doc.lastFocus === card);
+  q.h.destroy();
+});
+
+test("P1: a refused withdraw (409) re-reads the list once and shows the fresh request, with the reply, and one line", async () => {
+  let listed = [view("sent")];
+  const q = page({ list: () => resp(200, { owner: OWNER_A, requests: listed, texts: T }), withdraw: () => { listed = [view("replied", { reply: { text: "FRESH-REPLY", at: "x" }, canMarkHelped: true })]; return resp(409, { error: "not_allowed_now", status: "replied" }); } });
+  await q.open(); await q.openCard();
+  const reads = q.calls(/handover\/requests(\?|$)/, "GET").length;
+  q.button(T.withdrawLabel).fire("click"); await tick(80);
+  assert.equal(q.calls(/handover\/requests(\?|$)/, "GET").length, reads + 1);
+  assert.ok(q.card().textContent.includes("FRESH-REPLY"));
+  assert.ok(q.card().textContent.includes("open your request again") || q.card().textContent.includes("cannot be changed"));
+  assert.equal(q.button(T.withdrawLabel), null);
+  q.h.destroy();
+});
+
+test("P2: an action's 404 not_found re-reads the list and keeps the entry; 404 not_available hides it", async () => {
+  let listed = [view("sent")];
+  let q = page({ list: () => resp(200, { owner: OWNER_A, requests: listed, texts: T }), helped: () => resp(404, { error: "not_found" }), withdraw: () => { listed = [view("closed")]; return resp(404, { error: "not_found" }); } });
+  await q.open(); await q.openCard();
+  q.button(T.withdrawLabel).fire("click"); await tick(80);
+  assert.ok(q.entry(), "entry kept");
+  assert.ok(q.card().textContent.includes(T.status.closed));
+  q.h.destroy();
+  q = page({ list: () => resp(200, { owner: OWNER_A, requests: [view("sent")], texts: T }), withdraw: () => resp(404, { error: "not_available" }) });
+  await q.open(); await q.openCard();
+  q.button(T.withdrawLabel).fire("click"); await tick(60);
+  assert.ok(q.entry() === null); assert.ok(q.card() === null);
+  q.h.destroy();
+});
+
+test("P2: the feature turned off while a form is open: the next opening removes the form; a network failure only hides the entry", async () => {
+  const mode = { v: "ok" };
+  const q = page({ preview: () => { if (mode.v === "off") return resp(404, { error: "not_available" }); if (mode.v === "net") throw new Error("offline"); return resp(200, { enabled: true, owner: OWNER_A, parts: PARTS, texts: T }); } });
+  const shut = () => q.shadow.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Close chat").fire("click");
+  await q.open(); await q.openCard(); q.boxes()[0].value = "TYPED-STAYS"; q.boxes()[0].fire("input");
+  shut(); await tick(); mode.v = "net"; await q.open();
+  assert.ok(q.entry() === null, "entry hidden for this opening");
+  assert.ok(q.card() && q.boxes()[0].value === "TYPED-STAYS", "form and text stay");
+  shut(); await tick(); mode.v = "off"; await q.open();
+  assert.ok(q.card() === null); assert.ok(q.entry() === null);
+  assert.ok(!q.shadow.textContent.includes("TYPED-STAYS"));
+  q.h.destroy();
+});
+
+test("P2: the language on the card and the posted lang are the language of the texts that were read when the entry was pressed", async () => {
+  const q = page(); await q.open();
+  assert.ok(/lang=en/.test(q.calls(/handover\/preview/)[0].u));
+  q.doc.documentElement.lang = "hi"; // the page language changed after the panel was opened
+  await q.openCard();
+  assert.ok(q.calls(/handover\/preview/).some((c) => /lang=hi/.test(c.u)));
+  assert.equal(q.card().getAttribute("lang"), "hi");
+  assert.ok(q.card().textContent.includes("HI TITLE"));
+  q.button("HI SEND").fire("click"); await tick(60);
+  assert.equal(posts(q)[0].lang, "hi");
+  q.h.destroy();
+});
+
+test("P2: the line beside the entry follows send, withdraw and a re-read", async () => {
+  let listed = [];
+  const q = page({ list: () => resp(200, { owner: OWNER_A, requests: listed, texts: T }), create: () => { listed = [view("sent")]; return resp(201, { outcome: "created", request: view("sent") }); }, withdraw: () => { listed = [view("withdrawn")]; return resp(200, { request: view("withdrawn") }); } });
+  const line = () => byClass(q.shadow, "holine").textContent;
+  await q.open(); await q.openCard();
+  assert.equal(line(), "");
+  q.button(T.confirmLabel).fire("click"); await tick(60);
+  assert.equal(line(), T.status.sent);
+  q.button(T.withdrawLabel).fire("click"); await tick(60);
+  assert.equal(line(), "");
+  listed = [view("seen")]; await q.openCard();
+  assert.equal(line(), T.status.seen, "a re-read");
+  q.h.destroy();
+});
+
+test("P2: a late preview answer from an earlier opening does not undo a later one", async () => {
+  let release; const gate = new Promise((r) => { release = r; }); let n = 0;
+  const q = page({ preview: async () => { n += 1; if (n === 1) { await gate; return resp(404, { error: "not_available" }); } return resp(200, { enabled: true, owner: OWNER_A, parts: PARTS, texts: T }); } });
+  q.h.open(); await tick(20);
+  q.shadow.find((x) => x.tagName === "BUTTON" && x.getAttribute("aria-label") === "Close chat").fire("click"); await tick();
+  q.h.open(); await tick(40);
+  assert.ok(q.entry());
+  release(); await tick(40);
+  assert.ok(q.entry(), "the late 404 of the first opening is ignored");
+  q.h.destroy();
+});
+
+test("the crisis text is on the card once, first, with no alert role", async () => {
+  const q = page({ create: () => resp(201, { outcome: "created", request: view("sent", { urgent: true }), crisisMessage: "CALL-14416-NOW" }) });
+  await q.open(); await q.openCard(); q.button(T.confirmLabel).fire("click"); await tick(60);
+  assert.equal(q.card().children[0].textContent, "CALL-14416-NOW");
+  assert.equal(q.shadow.findAll((n) => n.getAttribute("role") === "alert").length, 0);
+  assert.ok(!q.status.textContent.includes("CALL-14416-NOW"));
+  q.h.destroy();
+});
+
+test("one press of the entry makes at most two handover reads, and a refused move at most one re-read", async () => {
+  let listed = [view("sent")];
+  const q = page({ list: () => resp(200, { owner: OWNER_A, requests: listed, texts: T }), withdraw: () => resp(409, { error: "not_allowed_now" }) });
+  await q.open();
+  const start = q.calls(/handover/).length;
+  await q.openCard(); await tick(100);
+  assert.equal(q.calls(/handover/).length - start, 2, "preview then list, nothing more");
+  const before = q.calls(/handover/).length;
+  q.button(T.withdrawLabel).fire("click"); await tick(150);
+  assert.equal(q.calls(/handover/).length - before, 2, "the withdraw and one list read");
   q.h.destroy();
 });

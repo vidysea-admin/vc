@@ -4,11 +4,12 @@ import assert from "node:assert/strict";
 import { COLLECTION_NAMES, createChatThread, proposeProfileFact, decideProfileFact, tenantScopedDb, moveHandover } from "@vc/db";
 import { INDEX_PLAN, createFakeDb } from "@vc/db/testing";
 import { HANDOVER_TEXTS } from "@vc/schemas";
-import { createHandoverApi, handoverTenantsFromEnv, withHandoverRoutes, HANDOVER_STUDENT_ROUTES } from "../src/handover.js";
+import { createHandoverApi, handoverOwnerTag, handoverTenantsFromEnv, withHandoverRoutes, HANDOVER_STUDENT_ROUTES } from "../src/handover.js";
 import { adult, call, studentToken, studentVerifier } from "./chat-fixtures.js";
 
 const base = (id: string) => `/v1/students/${id}/handover`;
 const KEY = (n: number) => `handover-key-${String(n).padStart(8, "0")}`;
+const own = (id = "stu-1", tenant = "tenant-a") => handoverOwnerTag(tenant, id); // 28 Dec: the owner tag a create must carry
 const PARTS = [{ key: "question", value: "Which course fits me?" }];
 
 function world(over: { enabled?: (t: string) => boolean; limit?: number; startMs?: number } = {}) {
@@ -30,7 +31,7 @@ const rows = (w: ReturnType<typeof world>) => w.fakeDb.collection(COLLECTION_NAM
 test("off by default: with no site listed every path answers not_available, in the asked language, and nothing is read or stored", async () => {
   const w = world({ enabled: handoverTenantsFromEnv({}) });
   const token = await tok();
-  for (const [m, p, b] of [["GET", `${base("stu-1")}/preview`], ["GET", `${base("stu-1")}/requests`], ["POST", `${base("stu-1")}/requests`, { requestKey: KEY(1), parts: PARTS }],
+  for (const [m, p, b] of [["GET", `${base("stu-1")}/preview`], ["GET", `${base("stu-1")}/requests`], ["POST", `${base("stu-1")}/requests`, { requestKey: KEY(1), owner: own(), parts: PARTS }],
     ["POST", `${base("stu-1")}/requests/r1/withdraw`, {}], ["POST", `${base("stu-1")}/requests/r1/helped`, { helped: true }]] as const) {
     const res = await call(w, m, `${p}${m === "GET" ? "?lang=hi" : ""}`, { token, ...(b ? { body: b } : {}) });
     assert.equal(res.status, 404, p);
@@ -102,17 +103,17 @@ test("preview for a student with nothing saved is an empty list the student can 
   assert.equal(empty.status, 200);
   assert.deepEqual(empty.json.parts, []);
   assert.equal(empty.json.lang, "en");
-  await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: PARTS } });
+  await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), owner: own(), parts: PARTS } });
   const again = await call(w, "GET", `${base("stu-1")}/preview`, { token: await tok() });
   assert.equal(again.json.openRequest.status, "sent");
 });
 
 test("create: the identity is the token's, never the body's; the body may not carry a student or a site", async () => {
   const w = world();
-  const bad = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: PARTS, studentId: "stu-9", tenantId: "tenant-z" } });
+  const bad = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), owner: own(), parts: PARTS, studentId: "stu-9", tenantId: "tenant-z" } });
   assert.equal(bad.status, 400);
   assert.equal(bad.json.error, "invalid_request");
-  const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok("stu-1", "tenant-a"), body: { requestKey: KEY(1), parts: PARTS } });
+  const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok("stu-1", "tenant-a"), body: { requestKey: KEY(1), owner: own(), parts: PARTS } });
   assert.equal(res.status, 201);
   assert.equal(res.json.outcome, "created");
   const row = rows(w)[0]!;
@@ -127,13 +128,13 @@ test("create: the identity is the token's, never the body's; the body may not ca
 test("create: a repeat of the key returns the same request, a second request returns the open one, with the right outcome and status", async () => {
   const w = world();
   const t = await tok();
-  const a = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(1), parts: PARTS } });
-  const b = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(1), parts: [{ key: "goal", value: "different" }] } });
+  const a = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(1), owner: own(), parts: PARTS } });
+  const b = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(1), owner: own(), parts: [{ key: "goal", value: "different" }] } });
   assert.equal(b.status, 200);
   assert.equal(b.json.outcome, "same_request");
   assert.equal(b.json.request.requestId, a.json.request.requestId);
   assert.deepEqual(b.json.request.parts, a.json.request.parts, "a repeat never changes what was stored");
-  const c = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(2), lang: "hi", parts: PARTS } });
+  const c = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(2), owner: own(), lang: "hi", parts: PARTS } });
   assert.equal(c.status, 200);
   assert.equal(c.json.outcome, "already_open");
   assert.equal(c.json.request.requestId, a.json.request.requestId);
@@ -145,19 +146,19 @@ test("create: every refusal is a 400 and stores nothing (empty parts, unknown ke
   const w = world();
   const t = await tok();
   const cases: unknown[] = [
-    { requestKey: KEY(1), parts: [] }, { requestKey: KEY(1), parts: [{ key: "phone", value: "9876543210" }] },
-    { requestKey: KEY(1), parts: [{ key: "goal", value: "x".repeat(500) }] }, { requestKey: "short", parts: PARTS },
-    { requestKey: KEY(1), parts: [{ key: "goal", value: "a" }, { key: "goal", value: "b" }] }, "not json{", { parts: PARTS },
+    { requestKey: KEY(1), owner: own(), parts: [] }, { requestKey: KEY(1), owner: own(), parts: [{ key: "phone", value: "9876543210" }] },
+    { requestKey: KEY(1), owner: own(), parts: [{ key: "goal", value: "x".repeat(500) }] }, { requestKey: "short", parts: PARTS },
+    { requestKey: KEY(1), owner: own(), parts: [{ key: "goal", value: "a" }, { key: "goal", value: "b" }] }, "not json{", { parts: PARTS },
   ];
   for (const body of cases) assert.equal((await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body })).status, 400, JSON.stringify(body));
-  const big = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: JSON.stringify({ requestKey: KEY(1), parts: PARTS, pad: "x".repeat(20_000) }) });
+  const big = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: JSON.stringify({ requestKey: KEY(1), owner: own(), parts: PARTS, pad: "x".repeat(20_000) }) });
   assert.equal(big.status, 413);
   assert.equal(rows(w).length, 0);
 });
 
 test("create: free text the student typed is masked like chat text (phone, email) before it is stored", async () => {
   const w = world();
-  const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: [
+  const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), owner: own(), parts: [
     { key: "question", value: "Call me on +91 98765 43210 or mail anu.test@example.org about MBA" }, { key: "goal", value: "Doctor" }] } });
   assert.equal(res.status, 201);
   const stored = JSON.stringify(rows(w));
@@ -168,9 +169,9 @@ test("create: free text the student typed is masked like chat text (phone, email
 
 test("list: only the student's own requests with status text and reply; another student's or another site's are never shown", async () => {
   const w = world();
-  const a = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok("stu-1"), body: { requestKey: KEY(1), parts: PARTS } });
-  await call(w, "POST", `${base("stu-2")}/requests`, { token: await tok("stu-2"), body: { requestKey: KEY(2), parts: PARTS } });
-  await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok("stu-1", "tenant-b"), body: { requestKey: KEY(3), parts: PARTS } });
+  const a = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok("stu-1"), body: { requestKey: KEY(1), owner: own(), parts: PARTS } });
+  await call(w, "POST", `${base("stu-2")}/requests`, { token: await tok("stu-2"), body: { requestKey: KEY(2), owner: own("stu-2", "tenant-a"), parts: PARTS } });
+  await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok("stu-1", "tenant-b"), body: { requestKey: KEY(3), owner: own("stu-1", "tenant-b"), parts: PARTS } });
   await moveHandover(w.dbFor("tenant-a"), { requestId: a.json.request.requestId, to: "replied", role: "counsellor", actorId: "counsellor-zz9", reply: { text: "<b>Try</b> biology" } });
   const list = await call(w, "GET", `${base("stu-1")}/requests?lang=hi`, { token: await tok("stu-1") });
   assert.equal(list.status, 200);
@@ -187,7 +188,7 @@ test("list: only the student's own requests with status text and reply; another 
 
 test("withdraw: allowed while waiting, refused after a reply; another student's request looks missing", async () => {
   const w = world();
-  const a = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: PARTS } });
+  const a = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), owner: own(), parts: PARTS } });
   const id = a.json.request.requestId;
   assert.equal((await call(w, "POST", `${base("stu-2")}/requests/${id}/withdraw`, { token: await tok("stu-2"), body: {} })).status, 404);
   const done = await call(w, "POST", `${base("stu-1")}/requests/${id}/withdraw`, { token: await tok(), body: {} });
@@ -196,7 +197,7 @@ test("withdraw: allowed while waiting, refused after a reply; another student's 
   const twice = await call(w, "POST", `${base("stu-1")}/requests/${id}/withdraw`, { token: await tok(), body: {} });
   assert.equal(twice.status, 409);
   assert.equal(twice.json.error, "not_allowed_now");
-  const b = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(2), parts: PARTS } });
+  const b = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(2), owner: own(), parts: PARTS } });
   await moveHandover(w.dbFor("tenant-a"), { requestId: b.json.request.requestId, to: "replied", role: "counsellor", actorId: "c1", reply: { text: "ok" } });
   const late = await call(w, "POST", `${base("stu-1")}/requests/${b.json.request.requestId}/withdraw`, { token: await tok(), body: {} });
   assert.equal(late.status, 409);
@@ -205,7 +206,7 @@ test("withdraw: allowed while waiting, refused after a reply; another student's 
 
 test("helped: after a reply, once, yes or no; before a reply and a second time are refused; the body must be exactly {helped: boolean}", async () => {
   const w = world();
-  const a = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: PARTS } });
+  const a = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), owner: own(), parts: PARTS } });
   const id = a.json.request.requestId;
   const path = `${base("stu-1")}/requests/${id}/helped`;
   assert.equal((await call(w, "POST", path, { token: await tok(), body: { helped: true } })).status, 409);
@@ -224,7 +225,7 @@ test("a student under erasure fence gets 409 student_fenced and nothing is writt
   const { requestErasure, confirmErasure } = await import("@vc/db");
   const { requestId } = await requestErasure(w.dbFor("tenant-a"), { studentId: "stu-1", requestedBy: "c-1", reason: "student_request" });
   await confirmErasure(w.dbFor("tenant-a"), { requestId, confirmedBy: "c-1" });
-  const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: PARTS } });
+  const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), owner: own(), parts: PARTS } });
   assert.equal(res.status, 409);
   assert.equal(res.json.error, "student_fenced");
   assert.equal(rows(w).length, 0);
@@ -279,7 +280,7 @@ function counsellorWorld(enabled: (t: string) => boolean = () => true) {
 }
 test("counsellor: list, open, reply, close for this site only; other sites' requests look missing; off by default", async () => {
   const w = counsellorWorld();
-  const mk = async (id: string, tenant: string, n: number) => (await call(w, "POST", `${base(id)}/requests`, { token: await tok(id, tenant), body: { requestKey: KEY(n), parts: [{ key: "question", value: `Question ${n}` }] } })).json.request.requestId as string;
+  const mk = async (id: string, tenant: string, n: number) => (await call(w, "POST", `${base(id)}/requests`, { token: await tok(id, tenant), body: { requestKey: KEY(n), owner: own(id, tenant), parts: [{ key: "question", value: `Question ${n}` }] } })).json.request.requestId as string;
   const a1 = await mk("stu-1", "tenant-a", 1);
   const a2 = await mk("stu-2", "tenant-a", 2);
   const b1 = await mk("stu-1", "tenant-b", 3);
@@ -359,23 +360,23 @@ function worldWith(extra: Record<string, unknown>) {
 
 test("crisis words in the confirmed text: the request is stored, marked urgent, and the answer carries chat's crisis message in the student's language", async () => {
   const w = world();
-  const en = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: [{ key: "question", value: "I want to kill myself, which course now?" }] } });
+  const en = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), owner: own(), parts: [{ key: "question", value: "I want to kill myself, which course now?" }] } });
   assert.equal(en.status, 201);
   assert.equal(en.json.request.urgent, true);
   assert.equal(en.json.crisisMessage, crisisMessageFor("en", "student"));
   assert.equal(rows(w)[0]!.urgent, true);
-  const hi = await call(w, "POST", `${base("stu-2")}/requests`, { token: await tok("stu-2"), body: { requestKey: KEY(2), parts: [{ key: "question", value: "mujhe jeena nahi hai" }] } });
+  const hi = await call(w, "POST", `${base("stu-2")}/requests`, { token: await tok("stu-2"), body: { requestKey: KEY(2), owner: own("stu-2", "tenant-a"), parts: [{ key: "question", value: "mujhe jeena nahi hai" }] } });
   assert.equal(hi.status, 201);
   assert.equal(hi.json.request.urgent, true);
   assert.equal(hi.json.crisisMessage, crisisMessageFor("hi-Latn", "student"));
-  const calm = await call(w, "POST", `${base("stu-3")}/requests`, { token: await tok("stu-3"), body: { requestKey: KEY(3), parts: PARTS } });
+  const calm = await call(w, "POST", `${base("stu-3")}/requests`, { token: await tok("stu-3"), body: { requestKey: KEY(3), owner: own("stu-3", "tenant-a"), parts: PARTS } });
   assert.equal(calm.json.crisisMessage, undefined);
   assert.equal(calm.json.request.urgent, undefined);
 });
 
 test("an urgent request is first in the counsellor list and shown as urgent, even though it is newer or older", async () => {
   const w = counsellorWorld();
-  const mk = async (id: string, n: number, value: string) => (await call(w, "POST", `${base(id)}/requests`, { token: await tok(id, "tenant-a"), body: { requestKey: KEY(n), parts: [{ key: "question", value }] } })).json.request.requestId as string;
+  const mk = async (id: string, n: number, value: string) => (await call(w, "POST", `${base(id)}/requests`, { token: await tok(id, "tenant-a"), body: { requestKey: KEY(n), owner: own(id), parts: [{ key: "question", value }] } })).json.request.requestId as string;
   const early = await mk("stu-1", 1, "Which course fits me?");
   const urgent = await mk("stu-2", 2, "I want to kill myself");
   const late = await mk("stu-3", 3, "Fees in Germany?");
@@ -423,7 +424,7 @@ test("the not-shared sentence is exact in every language: we do not add these, r
 
 test("invisible characters inside a typed number do not hide a phone number", async () => {
   const w = world();
-  const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: [{ key: "question", value: "call 98765\u200b43210 or 98\u200d765 43\u200c210" }] } });
+  const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), owner: own(), parts: [{ key: "question", value: "call 98765\u200b43210 or 98\u200d765 43\u200c210" }] } });
   assert.equal(res.status, 201);
   const stored = JSON.stringify(rows(w));
   assert.ok(!/98765|43210|98\\u|\u200b/.test(stored), stored);
@@ -436,7 +437,7 @@ test("a partner's server-key student, and a tenant the partner check names or ca
   assert.equal(r1.status, 404);
   assert.equal(r1.json.error, "not_available");
   const wt = worldWith({ isPartnerTenant: async () => { throw new Error("registry down"); } });
-  assert.equal((await call(wt, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: PARTS } })).status, 404);
+  assert.equal((await call(wt, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), owner: own(), parts: PARTS } })).status, 404);
   assert.equal(wt.fakeDb.collection(COLLECTION_NAMES.handover_requests).all().length, 0);
   const wf = worldWith({ isPartnerTenant: async () => false });
   assert.equal((await call(wf, "GET", `${base("stu-1")}/preview`, { token: await tok() })).status, 200);
@@ -465,7 +466,7 @@ test("a site that is off answers not_available even when the body is bad, and re
 test("two creates at once with different keys: one is created, the other gets the open one back, one row", async () => {
   const w = world();
   const t = await tok();
-  const [a, b] = await Promise.all([1, 2].map((n) => call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(n), parts: PARTS } })));
+  const [a, b] = await Promise.all([1, 2].map((n) => call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(n), owner: own(), parts: PARTS } })));
   assert.deepEqual([a!.json.outcome, b!.json.outcome].sort(), ["already_open", "created"]);
   assert.equal(a!.json.request.requestId, b!.json.request.requestId);
   assert.equal(rows(w).length, 1);
@@ -473,7 +474,7 @@ test("two creates at once with different keys: one is created, the other gets th
 
 test("a counsellor reply racing the student's withdraw: exactly one wins, the other is told it changed, and the final state is that of the winner", async () => {
   const w = counsellorWorld();
-  const made = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: PARTS } });
+  const made = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), owner: own(), parts: PARTS } });
   const id = made.json.request.requestId as string;
   const ca = await ctoken({ tenant: "tenant-a" });
   const [reply, withdraw] = await Promise.all([
@@ -487,7 +488,7 @@ test("a counsellor reply racing the student's withdraw: exactly one wins, the ot
 
 test("opening a request that is already seen, answered, or opened by two at once, is a 200 with the current request", async () => {
   const w = counsellorWorld();
-  const made = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: PARTS } });
+  const made = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), owner: own(), parts: PARTS } });
   const id = made.json.request.requestId as string;
   const ca = await ctoken({ tenant: "tenant-a" });
   const both = await Promise.all([w.ask("POST", `/v1/handover/requests/${id}/seen`, ca), w.ask("POST", `/v1/handover/requests/${id}/seen`, ca)]);
@@ -502,12 +503,12 @@ test("opening a request that is already seen, answered, or opened by two at once
 
 test("an admin's reply records the role and the id; never the word counsellor as an id", async () => {
   const w = counsellorWorld();
-  const made = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: PARTS } });
+  const made = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), owner: own(), parts: PARTS } });
   const id = made.json.request.requestId as string;
   const rep = await w.ask("POST", `/v1/handover/requests/${id}/reply`, await ctoken({ tenant: "tenant-a", role: "admin", counsellorId: "admin-q7" }), { text: "ok" });
   assert.equal(rep.json.request.reply.byRole, "admin");
   assert.equal(rep.json.request.reply.counsellorId, "admin-q7");
-  const direct = await moveHandover(w.dbFor("tenant-a"), { requestId: (await call(w, "POST", `${base("stu-2")}/requests`, { token: await tok("stu-2"), body: { requestKey: KEY(2), parts: PARTS } })).json.request.requestId, to: "replied", role: "counsellor", reply: { text: "x" } });
+  const direct = await moveHandover(w.dbFor("tenant-a"), { requestId: (await call(w, "POST", `${base("stu-2")}/requests`, { token: await tok("stu-2"), body: { requestKey: KEY(2), owner: own("stu-2", "tenant-a"), parts: PARTS } })).json.request.requestId, to: "replied", role: "counsellor", reply: { text: "x" } });
   assert.equal(direct.reply?.counsellorId, undefined);
 });
 
@@ -527,7 +528,7 @@ test("28 Dec: the widget on the two sites can call the five student handover sha
 
 test("a counsellor action with a refused sign-in is a 401 and changes nothing", async () => {
   const w = counsellorWorld();
-  const made = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: PARTS } });
+  const made = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), owner: own(), parts: PARTS } });
   const id = made.json.request.requestId as string;
   for (const [p, b] of [[`/v1/handover/requests/${id}/seen`, undefined], [`/v1/handover/requests/${id}/reply`, { text: "x" }], [`/v1/handover/requests/${id}/close`, undefined]] as const) {
     assert.equal((await w.ask("POST", p, "bad.token.value", b)).status, 401, p);
@@ -539,10 +540,10 @@ test("a counsellor action with a refused sign-in is a 401 and changes nothing", 
 test("a crisis draft while a plain request is open: the open row is raised, the answer carries the crisis message, the counsellor sees the new text", async () => {
   const w = counsellorWorld();
   const t = await tok();
-  const first = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(1), parts: PARTS } });
+  const first = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(1), owner: own(), parts: PARTS } });
   const ca = await ctoken({ tenant: "tenant-a" });
   await w.ask("POST", `/v1/handover/requests/${first.json.request.requestId}/seen`, ca);
-  const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(2), parts: [{ key: "question", value: "I want to kill myself, call 98765 43210" }] } });
+  const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(2), owner: own(), parts: [{ key: "question", value: "I want to kill myself, call 98765 43210" }] } });
   assert.equal(res.status, 200);
   assert.equal(res.json.outcome, "already_open");
   assert.equal(res.json.request.requestId, first.json.request.requestId);
@@ -555,7 +556,7 @@ test("a crisis draft while a plain request is open: the open row is raised, the 
   assert.ok(added.includes("kill myself") && added.includes("[PHONE]") && !added.includes("98765"), added);
   assert.equal((await w.ask("GET", "/v1/handover/requests", ca)).json.requests[0].urgent, true);
   // a calm second draft is still the old answer
-  const calm = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(3), parts: PARTS } });
+  const calm = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(3), owner: own(), parts: PARTS } });
   assert.equal(calm.json.outcome, "already_open");
   assert.equal(calm.json.crisisMessage, undefined);
 });
@@ -580,10 +581,38 @@ test("a message lookup or language check that throws after the guard said crisis
 
 test("fullwidth digits do not hide a phone number; text with nothing to mask is kept as typed", async () => {
   const w = world();
-  const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: [{ key: "question", value: "call ９８７６５４３２１０ please" }, { key: "goal", value: "Ｄoctor" }] } });
+  const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), owner: own(), parts: [{ key: "question", value: "call ９８７６５４３２１０ please" }, { key: "goal", value: "Ｄoctor" }] } });
   assert.equal(res.status, 201);
   const stored = JSON.stringify(rows(w));
   assert.ok(!stored.includes("９８７６５") && !stored.includes("98765"), stored);
   assert.ok(stored.includes("[PHONE]"));
   assert.ok(stored.includes("Ｄoctor"), "visible text unchanged when nothing was masked");
+});
+
+// 28 Dec (review): words read for one student must never be stored for another when the host session changes under the page.
+test("preview and list carry the caller's owner tag, the same for the same student and different for another student or site", async () => {
+  const w = world();
+  const a = await call(w, "GET", `${base("stu-1")}/preview`, { token: await tok() });
+  const b = await call(w, "GET", `${base("stu-1")}/requests`, { token: await tok() });
+  assert.match(a.json.owner, /^[0-9a-f]{16}$/);
+  assert.equal(a.json.owner, own());
+  assert.equal(b.json.owner, a.json.owner);
+  assert.notEqual(own("stu-2"), own());
+  assert.notEqual(own("stu-1", "tenant-b"), own());
+});
+
+test("a create for another owner is refused 409 owner_changed before anything is masked, counted or stored, even with crisis words", async () => {
+  const w = world();
+  for (const owner of [own("stu-2"), own("stu-1", "tenant-b"), "0000000000000000"]) {
+    const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), owner, parts: [{ key: "question", value: "mujhe jeena nahi hai, call 9876543210" }] } });
+    assert.equal(res.status, 409);
+    assert.deepEqual(res.json, { error: "owner_changed" });
+  }
+  assert.equal(rows(w).length, 0);
+  const noOwner = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: PARTS } });
+  assert.equal(noOwner.status, 400);
+  assert.equal(rows(w).length, 0);
+  const ok = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), owner: own(), parts: PARTS } });
+  assert.equal(ok.status, 201);
+  assert.equal(rows(w).length, 1);
 });

@@ -1220,14 +1220,14 @@ export const HANDOVER_STUDENT_API = {
   info: { title: "Virtual Counsellor: ask a human counsellor (student side)", version: "1.0.0" },
   paths: {
     "/v1/students/{studentId}/handover/preview": {
-      get: hStudentOp("previewHandover", "The draft of what would be shared. Nothing is stored. 200 {enabled, lang, parts:[{key, value, maxLength}], texts, openRequest?}", { parameters: [studentId, hLang], responses: { "200": ok("The draft"), ...errors } }),
+      get: hStudentOp("previewHandover", "The draft of what would be shared. Nothing is stored. 200 {enabled, owner, lang, parts:[{key, value, maxLength}], texts, openRequest?}", { parameters: [studentId, hLang], responses: { "200": ok("The draft"), ...errors } }),
     },
     "/v1/students/{studentId}/handover/requests": {
-      get: hStudentOp("listHandoverRequests", "The student's own requests with status text and reply. 200 {requests, texts}", { parameters: [studentId, hLang], responses: { "200": ok("The requests"), ...errors } }),
-      post: hStudentOp("createHandoverRequest", "Confirm and send: the parts as the student left them and a one-time request key. 201 {outcome:created, request, maskedKeys?, crisisMessage?}; 200 {outcome:same_request|already_open, request, message?}", {
+      get: hStudentOp("listHandoverRequests", "The student's own requests with status text and reply. 200 {owner, requests, texts}", { parameters: [studentId, hLang], responses: { "200": ok("The requests"), ...errors } }),
+      post: hStudentOp("createHandoverRequest", "Confirm and send: the parts as the student left them, a one-time request key and the owner tag the preview carried (another tag: 409 owner_changed, nothing stored). 201 {outcome:created, request, maskedKeys?, crisisMessage?}; 200 {outcome:same_request|already_open, request, message?}", {
         parameters: [studentId, hLang],
-        requestBody: { required: true, ...json({ type: "object", additionalProperties: false, required: ["requestKey", "parts"], properties: {
-          requestKey: { type: "string", pattern: "^[A-Za-z0-9_-]{16,64}$" }, lang: { enum: [...HANDOVER_LANGS] },
+        requestBody: { required: true, ...json({ type: "object", additionalProperties: false, required: ["requestKey", "owner", "parts"], properties: {
+          requestKey: { type: "string", pattern: "^[A-Za-z0-9_-]{16,64}$" }, owner: { type: "string", pattern: "^[0-9a-f]{16}$" }, lang: { enum: [...HANDOVER_LANGS] },
           parts: { type: "array", minItems: 1, maxItems: Object.keys(HANDOVER_PART_LIMITS).length, items: { type: "object", additionalProperties: false, required: ["key", "value"], properties: { key: { enum: Object.keys(HANDOVER_PART_LIMITS) }, value: { type: "string", minLength: 1 } } } } } }) },
         responses: { "200": ok("The same or the open request"), "201": ok("Created"), ...errors } }),
     },
