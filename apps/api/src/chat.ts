@@ -1306,7 +1306,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   }
   /** Row 23: the reply to a turn about the student's own application draft. An asked-for change is saved here, and "saved" is said only for a version that was read back.
    *  `keeps` false = this chat keeps no text or saving is off: nothing is read or written. `text` = this message, `before` = the reply the student is answering. */
-  async function draftReply(who: Who, asked: DraftAsk, keeps: boolean, text: string, before: string): Promise<{ message: string; draftId?: string; form?: true }> {
+  async function draftReply(who: Who, asked: DraftAsk, keeps: boolean, text: string, before: string, pin?: string): Promise<{ message: string; draftId?: string; form?: true }> {
     // 23 Dec (S-31): the one country of a text by its short name; undefined for a place the list does not know ("US") or several places.
     const countries = (s: string): string[] => countriesInLocalized(s).map((c) => (/^(?:england|scotland|wales)$/u.test(c) ? "uk" : c));
     const oneCountry = (s: string): string | undefined => { const all = countries(s); return all.length === 1 ? all[0] : undefined; };
@@ -1318,9 +1318,12 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     // The decision can copy a remembered country ("Canada") into its values beside "TU Munich"; that one is not the student's word.
     const ask: DraftAsk = { ...asked, values: asked.values.filter((v) => !(v.key === "country" && v.how !== "remove" && stale(v.value))) };
     // 28 Dec: a form ask that also carries values saves them first (the change path); the form is read after, so nothing the student gave is dropped silently.
-    if (asked.op === "form" && asked.values.length > 0 && keeps) {
-      const saved = await draftReply(who, { ...asked, op: "change" }, keeps, text, before);
-      const read = await draftReply(who, { ...asked, values: [], refused: undefined }, keeps, text, before);
+    if (asked.op === "form" && asked.values.length > 0 && keeps && pin === undefined) {
+      // The target is chosen once (the draft that maps to the form, else the newest) and both steps use its id.
+      let target: string | undefined;
+      try { const all = await listApplicationDrafts(who.db, { studentId: who.ctx.studentId }); target = (all.find((d) => mapUtsForm(d).mapped) ?? all[0])?.draftId; } catch { target = undefined; }
+      const saved = await draftReply(who, { ...asked, op: "change" }, keeps, text, before, target);
+      const read = await draftReply(who, { ...asked, values: [], refused: undefined }, keeps, text, before, target);
       return { ...read, message: `${saved.message}\n\n${read.message}` };
     }
     const own = { studentId: who.ctx.studentId };
@@ -1370,7 +1373,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const fits = named.length === 0 || renames ? [] : drafts.map((d) => ({ d, fit: draftNamed(d.lines, named) }));
       const found = (["same", "part", ...(ask.op === "open" ? ["open" as const] : [])] as const).flatMap((fit) => fits.filter((f) => f.fit === fit))[0];
       // 28 Dec: for the form ask the draft that maps is read (newest first), else the newest one.
-      const draft = ask.op === "form" ? found?.d ?? drafts.find((d) => mapUtsForm(d).mapped) ?? drafts[0] : ask.op === "open" && named.length > 0 ? found?.d : found?.d ?? drafts[0];
+      const pinned = pin === undefined ? undefined : drafts.find((d) => d.draftId === pin);
+      const draft = pinned ?? (ask.op === "form" ? found?.d ?? drafts.find((d) => mapUtsForm(d).mapped) ?? drafts[0] : ask.op === "open" && named.length > 0 ? found?.d : found?.d ?? drafts[0]);
       // On a new sheet the student's words of this chat go before a detail confirmed earlier: "for a law course" beside a confirmed "computer science" starts a law sheet.
       const told = (l: DraftLine): boolean => ask.values.some((v) => v.key === l.key && v.how !== "remove") && !(DRAFT_LIST_KEYS as readonly string[]).includes(l.key);
       const base: DraftSheet = draft ?? { lines: (await draftStart(who)).filter((l) => calmLine(l) && !told(l)), documents: [] };

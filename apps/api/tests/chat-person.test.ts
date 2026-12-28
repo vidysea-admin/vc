@@ -2238,3 +2238,18 @@ test("form: a form ask that also carries a value saves it first and then reads t
     assert.equal((r.json.applicationDraft as { form?: string }).form, "uts");
   } finally { w.cleanup(); }
 });
+
+test("form: a form ask with a value, beside an older UTS draft and a newer other one, saves to the UTS draft and leaves the other as it was", async () => {
+  const { w, say, drafts } = await draftWorld();
+  try {
+    await say("UTS Master of Information Technology July 2027", { draftOp: "change", draftValues: [{ key: "course", value: "Master of Information Technology" }, { key: "university", value: "UTS" }, { key: "intake", value: "July 2027" }] });
+    await say("new draft for Monash, Master of Data Science", { draftOp: "open", draftValues: [{ key: "course", value: "Master of Data Science" }, { key: "university", value: "Monash" }] });
+    const r = await say("IELTS 7, show me the UTS form", { draftOp: "form", draftValues: [{ key: "english_test", value: "IELTS 7" }] });
+    assert.match(r.message, /I read your draft for Master of Information Technology, UTS\./);
+    const all = await drafts(), has = (d: (typeof all)[number]) => d.lines.some((l) => l.key === "english_test" && l.value === "IELTS 7");
+    const uts = all.find((d) => d.lines.some((l) => l.key === "university" && l.value === "UTS"))!, monash = all.find((d) => d.lines.some((l) => l.value === "Monash"))!;
+    assert.ok(has(uts), "the value is on the UTS draft");
+    assert.ok(!has(monash), "the other draft is unchanged");
+    assert.deepEqual(monash.lines.map((l) => l.key).sort(), ["course", "university"]);
+  } finally { w.cleanup(); }
+});

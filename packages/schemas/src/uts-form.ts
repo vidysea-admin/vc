@@ -214,7 +214,7 @@ export function mapUtsForm(draft: UtsDraftInput): UtsView {
       const status: UtsStatus = d.kind === "office" ? "office" : d.kind === "yours" || d.kind === "not_kept" ? "yours" : !src || notDegree ? "missing" : d.check || asked ? "check" : "filled";
       const note = notDegree ? NOTES.degree_only : d.note ? NOTES[d.note] : d.kind === "office" ? NOTES.office : d.kind === "yours" ? NOTES.yours : d.kind === "not_kept" ? NOTES.not_kept : status === "check" ? NOTES.check : status === "missing" ? NOTES.empty : undefined;
       const shown = src !== undefined && !notDegree;
-      return { id: d.id, label: d.label, status, ...(shown ? { value: official ?? src!.value, from: FROM[src!.from] } : {}), ...(shown && official !== undefined && (d.id === "course" ? read!.kind !== "this" || !read!.exact : words(src!.value) !== words(official)) ? { own: cut(src!.value) } : {}), ...(note ? { note } : {}) };
+      return { id: d.id, label: d.label, status, ...(shown ? { value: official ?? src!.value, from: FROM[src!.from] } : {}), ...(shown && official !== undefined ? { own: cut(src!.value) } : {}), ...(note ? { note } : {}) };
     }),
     documents: s.documents.map((name) => ({ name, status: draft.documents.find((x) => x.name === name)?.status ?? "not_marked" as const })),
   }));

@@ -7050,8 +7050,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const site = platformOfPartner(input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId);
     // 28 Dec: the form ask is checked in code too: a question about a form is not the ask, and with no form named it is a plain show of the draft.
     const picked = d.draftOp ?? "open", kind = picked === "form" ? utsFormAsk(input.text) : "form";
-    if (kind === "info") return undefined;
-    const op = picked === "form" && kind === "other" ? "open" as const : picked, essay = d.draftEssay === true;
+    if (kind !== "form") return undefined; // a question, or no form named: no draft op, nothing is saved
+    const op = picked, essay = d.draftEssay === true;
     if (!site || distressAsk(t.typed) || distressAsk(input.text) || ["distress_support", "data_export", "data_erasure"].includes(d.intent)) return undefined;
     if (isOutOfScopeQuestion(input.text) && !isOwnEssayOrder(input.text)) return undefined;
     if (d.readers.includes("vidysea_applications") && op !== "submit" && !DRAFT_SAID_RE.test(t.typed)) return undefined;

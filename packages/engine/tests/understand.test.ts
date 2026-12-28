@@ -2207,11 +2207,11 @@ test("application draft form: the prompt names the form ask and what is not it; 
   assert.match(DECIDE_PROMPT, /It is NOT form/);
   const rows = readFileSync(new URL("./fixtures/draft-form-decide.jsonl", import.meta.url), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { id: string; text: string; lang: string; expect: "form" | "not_form" });
   const yes = rows.filter((r) => r.expect === "form"), no = rows.filter((r) => r.expect === "not_form");
-  assert.ok(yes.length >= 8 && no.length >= 7);
+  assert.ok(yes.length >= 8 && no.length >= 17);
   assert.deepEqual([...new Set(yes.map((r) => r.lang))].sort(), ["en", "hi", "hi-Latn"]);
   for (const r of yes) assert.equal((await draftTurn(r.text, { draftOp: "form" })).ask?.op, "form", r.id);
   // Whatever the model picks, a question about a form or a site is not the form ask, and with no form named it is a plain show of the draft.
   for (const r of no) { const got = (await draftTurn(r.text, { draftOp: "form" })).ask; assert.notEqual(got?.op, "form", r.id); }
-  for (const id of ["nf-1", "nf-2", "nf-3", "nf-6", "nf-7"]) assert.equal((await draftTurn(no.find((r) => r.id === id)!.text, { draftOp: "form" })).ask, undefined, id);
-  for (const id of ["nf-4", "nf-5"]) assert.equal((await draftTurn(no.find((r) => r.id === id)!.text, { draftOp: "form" })).ask?.op, "open", id);
+  // No form ask and no form named: no draft op at all, so the normal answer stands and nothing is saved.
+  for (const r of no) assert.equal((await draftTurn(r.text, { draftOp: "form" })).ask, undefined, r.id);
 });

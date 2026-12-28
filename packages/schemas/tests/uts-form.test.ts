@@ -89,7 +89,8 @@ test("plain spellings of the course are accepted with the student's own words sh
   }
   const exact = mapUtsForm(draftOf([MIT, UTS]));
   assert.equal(field(exact, "course").status, "filled");
-  assert.equal(field(exact, "course").own, undefined);
+  // The official text is the form's own: the student's line is shown as theirs beside it, never the official text under the student's label.
+  assert.equal(field(exact, "course").own, MIT.value);
 });
 
 test("intake: July or Spring with 2027 in English, Hinglish or Hindi; Spring alone is 'check this'; the student's words are kept beside the official name", () => {
@@ -101,6 +102,8 @@ test("intake: July or Spring with 2027 in English, Hinglish or Hindi; Spring alo
     assert.equal(field(v, "intake").value, UTS_FORM.intake);
   }
   assert.equal(field(take("Spring 2027"), "intake").own, "Spring 2027");
+  assert.equal(field(take("Spring (July) 2027"), "intake").own, "Spring (July) 2027");
+  assert.equal(field(take("July 2027"), "intake").own, "July 2027");
   for (const value of ["अगस्त 2027", "फरवरी 2027", "Autumn 2027", "Spring 2028"]) assert.equal(says(take(value)), "wrong_intake", value);
 });
 

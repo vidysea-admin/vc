@@ -3169,8 +3169,13 @@ export function draftFields(d: Record<string, unknown>): Record<string, unknown>
  */
 export function utsFormAsk(text: string): "form" | "info" | "other" {
   const t = text.normalize("NFKC").trim();
-  if (/^(?:how|what|where|which|when|why|who|is there|are there|does|do i)\b/i.test(t) || /(?:kya hai|kya hota|kaise (?:bhar|fill)|क्या है|कैसे (?:भर|भरे))/iu.test(t) || /\b(?:website|webpage|portal|requirements?|documents? (?:does|do|needed|required))\b/i.test(t)) return "info";
-  return /\bform\b|फ[\u093c]?ॉर्म|\u095e\u0949\u0930\u094d\u092e|फार्म/iu.test(t) ? "form" : "other";
+  if (!/\bform\b|फ[\u093c]?ॉर्म|\u095e\u0949\u0930\u094d\u092e|फार्म/iu.test(t)) return "other";
+  // 28 Dec: every ask that names the form is "info" (a question about it) unless the student plainly wishes to see, open or fill it from their own draft.
+  if (/^(?:how|what|where|which|when|why|who|is|are|does|do|should|can you tell|could you tell|tell me|give me|explain|please explain)\b/i.test(t) || /\b(?:how|where|what) (?:to|do|does|can|is|are)\b/i.test(t)
+    || /(?:kya hai|kya hota|kya mang|kaise|kahan|क्या|कैसे|कहाँ|कहां)/iu.test(t) || /\b(?:website|webpage|portal|requirements?|download|link|submit|agent|long|explain)\b/i.test(t)) return "info";
+  const wish = /\b(?:show|see|view|open|display|dikha|dikhao|dikhana|dekh|dekhna|dekhni|dekhu|dekhun|khol|kholo|milao|mila|go through|walk through|map|match|lay out|section by section)\b|दिखा|देख|खोल|मिला|हिस्सों/iu.test(t)
+    || /\b(?:fill|bhar|bharo)\b[^.?!]*\b(?:my (?:draft|details|sheet)|from my|for me|mere|meri)\b|भर[^.?!]*(?:मेरे|मेरी|ड्राफ़्ट|ड्राफ्ट)/iu.test(t);
+  return wish ? "form" : "info";
 }
 /** Plain-words gloss of each intent id, so the model chooses by meaning. Ids not listed here are described by their name. */
 const UNDERSTAND_GLOSS: Record<string, string> = {
