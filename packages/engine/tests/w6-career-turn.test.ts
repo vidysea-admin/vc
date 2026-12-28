@@ -42,15 +42,30 @@ test("29 Dec point 4: a career answer with no question ends with a question abou
   assert.doesNotMatch(stress.message, /draws you more/u);
 });
 
-test("29 Dec point 5: two interests and a project: two separate projects are asked again once, then a fixed plan", async () => {
+test("29 Dec point 5: two interests named: two separate projects are asked again once; a failed retry keeps the model's reply", async () => {
   const ctx = [{ q: "I like computers and drawing", a: "Here are some ideas." }, { q: "should I pick design or computer science?", a: "Design suits drawing; computer science suits code." }];
-  const two = { answer: "Try a mini project: sketch an app screen by hand, and the next weekend write a web page with code.", inScope: true };
+  const two = { answer: "First project: sketch an app screen by hand. Second project: write a web page with code.", inScope: true };
   const one = { answer: "Make a small comic web page: draw three panels, then put them on a page with simple code. Step 1: sketch the panels. Step 2: scan them. Step 3: write the page. Step 4: show a friend.", inScope: true };
-  const retried = await ask("fine, what is my next project?", (n) => (n === 1 ? two : one), ctx);
+  const retried = await ask("give me one project that uses both", (n) => (n === 1 ? two : one), ctx);
   assert.match(retried.message, /comic web page/u, retried.message);
   assert.ok(retried.calls >= 2);
-  const failed = await ask("fine, what is my next project?", () => two, ctx);
-  assert.match(failed.message, /Pick one small idea that uses both computers and drawing/u, failed.message);
-  const fine = await ask("fine, what is my next project?", () => one, ctx);
+  const failed = await ask("give me one project that uses both", () => two, ctx);
+  assert.match(failed.message, /First project: sketch an app screen/u, failed.message);
+  assert.doesNotMatch(failed.message, /Pick one small idea/u);
+  const fine = await ask("give me one project that uses both", () => one, ctx);
   assert.match(fine.message, /comic web page/u);
+  // never for one interest, a resume, or two ideas
+  for (const t of ["give me a project idea for computers", "projects for my resume", "two project ideas please"]) {
+    const r = await ask(t, () => two, ctx);
+    assert.equal(r.calls, 1, t);
+  }
+});
+test("29 Dec review 4 and 5: a liking is a reason told, buttons and fact asks get no reason question, Hindi liking counts", async () => {
+  const reply = () => ({ answer: "A pilot flies aircraft after training at a flying school.", inScope: true });
+  for (const t of ["I love flying. What does a pilot do?", "mujhe planes pasand hai, what does a pilot do?", "मुझे उड़ना पसंद है, what does a pilot do?", "What is the salary of a pilot?", "What are the fees for a pilot course?"])
+    assert.doesNotMatch((await ask(t, reply)).message, /draws you more/u, t);
+  const buttons = await ask("What does a pilot do?", () => ({ answer: "A pilot flies aircraft.", options: ["Flying", "Travel"], inScope: true }));
+  assert.doesNotMatch(buttons.message, /draws you more/u);
+  const none = await ask("What does a teacher do?", () => ({ answer: "A teacher teaches students.", inScope: true }));
+  assert.doesNotMatch(none.message, /What draws you to it/u);
 });

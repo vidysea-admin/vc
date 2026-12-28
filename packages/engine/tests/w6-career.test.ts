@@ -42,17 +42,46 @@ test("29 Dec overlap: rows whose ranges overlap are about the same, never ranked
   assert.match(en, /pilot \(2 to 3 years/u); assert.match(en, /software developer \(3 to 4 years/u); assert.match(en, /journalist \(3 years/u);
   assert.doesNotMatch(en, /needs the least study/u);
 });
-test("29 Dec T-07: engineer and doctor, the least is engineer, from the numbers", () => {
-  const en = yearsReplyFixed(`${FEW} (among doctor, engineer)`, "x", "en");
-  assert.match(en, /engineer needs the least study, usually 4 years/u, en);
-  assert.match(en, /Then come doctor at about 5 and a half years/u, en);
-  assert.match(en, /4 and a half years of study plus 1 year of internship/u);
-  assert.doesNotMatch(en, /NMC|ICAI|IAI\b/u);
+test("29 Dec T-07: the real question, answered from the table in the student's own words, verdict first", () => {
+  const exp = /^Engineering takes fewer years: usually 4 years, against about 5 and a half years for medicine \(4 and a half years of study plus 1 year of internship; a specialisation comes after that\)\. Years are counted after class 12/u;
+  for (const q of ["Which takes the fewest years to study, engineering or medicine?", "Which takes the fewest years to study, engineering and medicine?", "Which of these takes the fewest years? (among engineering medicine)", "Which of these takes the fewest years? (among engineering, medicine)"]) {
+    const out = yearsReplyFixed(q, "model text", "en");
+    assert.match(out, exp, `${q} => ${out}`);
+    assert.doesNotMatch(out, /NMC|ICAI|IAI\b/u);
+  }
+  assert.match(yearsReplyFixed("Kaunsa kam saal ki padhai hai, engineering ya medicine?", "x", "hi-Latn"), /^Engineering mein kam saal lagte hain/u);
+  assert.match(yearsReplyFixed("कौन सा कम साल की पढ़ाई है, engineering या medicine?", "x", "hi"), /^Engineering में कम साल लगते हैं/u);
+  assert.match(yearsReplyFixed("Which takes fewer years to study, engineering or design?", "x", "en"), /about the same time/u, "ranges that overlap are about the same");
 });
-test("29 Dec T-11: filler clause is dropped, the fact stays", () => {
-  const out = withoutCareerFiller("A typical day involves building models, sharing a strong foundation in quantitative reasoning and critical data interpretation. Next.");
-  assert.equal(out, "A typical day involves building models. Next.");
-  assert.doesNotMatch(withoutCareerFiller("They all share strong analytical skills."), /share strong/u);
+test("29 Dec review 2: ordinary sentences are never turned into the years table", () => {
+  const frame = " (among doctor, engineer, lawyer)";
+  for (const q of ["Which of these should I shortlist?", "Which of these has the shortest working hours?", "Which of these has long working hours?", "Which of these is a good career long term?",
+    "Which is a long way from my city?", "Which of these is the shortest course in Canada?", "Which of these needs the most years of experience?"])
+    assert.equal(yearsReplyFixed(q + frame, "model text", "en"), "model text", q);
+  assert.notEqual(yearsReplyFixed("Which of these needs the fewest years to become?" + frame, "model text", "en"), "model text");
+  assert.notEqual(yearsReplyFixed("Kitne saal ki padhai lagti hai?" + frame, "model text", "hi-Latn"), "model text");
+});
+test("29 Dec review 7: overlaps do not chain, they group with the lowest row", () => {
+  // pilot 2-3, software 3-4, data scientist 4 (overlaps software only): data scientist is ranked after the group
+  const en = yearsReplyFixed(`${FEW} (among pilot, software developer, data scientist)`, "x", "en");
+  assert.match(en, /pilot \(2 to 3 years[^)]*\) and software developer \(3 to 4 years[^)]*\) take about the same/u, en);
+  assert.match(en, /Then come data scientist at 4 years/u, en);
+});
+test("29 Dec review 3: no Indian entrance test outside India or on a study-abroad site", () => {
+  assert.doesNotMatch(withEntrance("I want to become a lawyer in canada", "Study law.", "en"), /CLAT/u);
+  assert.doesNotMatch(withEntrance("How do I become a doctor in USA?", "Study medicine.", "en"), /NEET/u);
+  assert.equal(entranceAsk("How do I become a doctor in USA?", "en"), "");
+  assert.equal(entranceAsk("How do I become a doctor?", "en", { abroad: true }), "");
+  assert.equal(entranceAsk("How do I become a doctor?", "en", { vidysea: true }), "");
+  assert.match(entranceAsk("How do I become a doctor in India?", "en", { vidysea: true }), /NEET/u);
+  assert.match(withEntrance("How do I become a doctor?", "Study.", "en"), /NEET/u);
+});
+test("29 Dec T-11: only the filler phrase goes, the facts stay, no stray dots", () => {
+  assert.equal(withoutCareerFiller("A typical day involves building models, sharing a strong foundation in quantitative reasoning and critical data interpretation. Next."), "A typical day involves building models. Next.");
+  assert.equal(withoutCareerFiller("A pilot, sharing a strong bond with the crew; the training lasts 2 years."), "A pilot; the training lasts 2 years.");
+  assert.equal(withoutCareerFiller("Engineers and doctors, sharing a strong foundation in logic, earn well and get respect."), "Engineers and doctors earn well and get respect.");
+  assert.equal(withoutCareerFiller("They all share strong analytical skills. A day is long."), "A day is long.");
+  assert.doesNotMatch(withoutCareerFiller("Good work. They all share strong analytical skills."), /\.\./u);
 });
 test("29 Dec T-05: a how-to-become ask names the entrance test and asks one question", () => {
   assert.match(withEntrance("How do I become a lawyer?", "Do a law degree.", "en"), /CLAT/u);
@@ -61,4 +90,13 @@ test("29 Dec T-05: a how-to-become ask names the entrance test and asks one ques
   assert.match(entranceAsk("How do I become a doctor?", "en"), /NEET\?$/u);
   assert.equal(entranceAsk("What does a lawyer earn?", "en"), "");
   assert.deepEqual(careerNamesIn("software engineer and lawyer"), ["software developer", "lawyer"]);
+});
+import { likedPair } from "../src/student/classify.js";
+test("29 Dec review 6: likedPair reads Devanagari, the combined-project ask fires only for both interests", async () => {
+  const { asksCombinedProject } = await import("../src/student/career-facts.js");
+  assert.deepEqual(likedPair([{ q: "मुझे कंप्यूटर और ड्रॉइंग पसंद है", a: "ok" }]), ["computers", "drawing"]);
+  const pair: [string, string] = ["computers", "drawing"];
+  assert.equal(asksCombinedProject("give me one project that uses both", pair), true);
+  assert.equal(asksCombinedProject("a project with drawing and a website", pair), true);
+  for (const t of ["give me a project idea for computers", "projects for my resume", "two project ideas please"]) assert.equal(asksCombinedProject(t, pair), false, t);
 });
