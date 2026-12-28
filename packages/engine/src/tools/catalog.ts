@@ -608,14 +608,57 @@ function feesLevel(text: string): "bachelor" | "master" | undefined {
 const ABOUT_LIVING = /(?<![\p{L}\p{M}])(?:to\s+live|living|rehn[ae]|रहन[ाे])(?![\p{L}\p{M}])/iu;
 /** A level the reply says the student already holds, or could do later, is not the one asked about: no fees are better than the wrong level's. */
 const LEVEL_HELD = W(String.raw`\b(?:already|later|once|finish\w*|completed|completing|hold|holds|held|after|pehle|ke\s+baad|baad\s+mein|kar\s+chuk\w*|ho\s+gay[ai])\b|\b(?:have|has|having|got)\s+(?:an?|your|the)\s+(?:\w+\s+)?(?:bachelor|master|degree|btech)|के\s+बाद|पहले|बाद\s+में|कर\s+चुक|हो\s+ग[यई]`);
-export function askWithLevel(ask: string, reply: string): string {
+export function askWithLevel(ask: string, reply: string, known?: "bachelor" | "master"): string {
   const flat = (text: string): string => text.normalize("NFC").toLowerCase().replaceAll("’", "'").replace(/\u093C/gu, "").replace(/\bb\.\s?tech\b/gu, "btech");
   const names = (text: string): readonly [boolean, boolean] => [FEES_MASTER.test(flat(text)), FEES_BACHELOR.test(flat(text))];
   if (feesLevel(ask) !== undefined || names(ask).includes(true) || ABOUT_LIVING.test(ask)) return ask;
+  // 28 Dec (signed, S-24): the level the student gave (this message, the talk, the saved draft or class) wins; the model's own "your bachelor's" is a guess and never counts.
+  if (known !== undefined) return `${ask} (${known === "master" ? "master's" : "bachelor's"})`;
+  reply = reply.replace(ASSUMED_LEVEL, " ");
   const [master, bachelor] = names(reply);
   if (flat(reply).split(/[.!?;।\n]+/u).some((part) => names(part).includes(true) && LEVEL_HELD.test(part))) return ask;
   return master === bachelor ? ask : `${ask} (${master ? "master's" : "bachelor's"})`;
 }
+/** 28 Dec (signed, S-24, S-13, S-31, S-HI): "for your bachelor's in computer science" said of a student whose level is master's, or not known at all. */
+const ASSUMED_LEVEL = /\byour\s+(bachelor|master)['\u2019]?s?(?:\s+degree)?(?=\s|[.,;:!?]|$)(?:\s+(?:in|of)\s+)?/giu;
+/** A person other than the student: their level is not the student's. */
+const OTHER_PERSON = /(?<![\p{L}\p{M}])(?:brother|sister|friend|cousin|sibling|son|daughter|neighbou?r|bhai|bhaiya|behen|behna|didi|dost|dosti|दोस्त|भाई|भैया|बहन|दीदी|मित्र)(?![\p{L}\p{M}])/iu;
+/** "I have / did / finished a bachelor's, now ...": the level the student is going to study is the next one. */
+const I_HOLD_BACHELOR = /(?<![\p{L}\p{M}])(?:i|main|mai|maine|मैं|मैंने)\s+(?:have|hold|did|completed|finished|got|done|kiya|ki|कर\s+चुका|कर\s+चुकी)\s+(?:an?\s+|my\s+|the\s+)?(?:bachelor|btech|b\.\s?tech|bsc|bba|bca|graduation|undergrad)/iu;
+const I_HOLD_BACHELOR_HI = /(?<![\p{L}\p{M}])(?:bachelors?|btech|b\.\s?tech|bsc|bba|bca|graduation|बैचलर्?स?|बीटेक|बी\.?\s?टेक|ग्रेजुएशन)\s+(?:kar\s+chuk\w+|kar\s+liya|ho\s+gay[ai]|complete\s+(?:ho|kar)\w*|कर\s+लिया|कर\s+चुक\w*|हो\s+गया|हो\s+गई|पूरा\s+(?:हो|कर)\w*)/iu;
+const I_HOLD_MASTER = /(?<![\p{L}\p{M}])(?:i|main|mai|maine|मैं|मैंने)\s+(?:have|hold|did|completed|finished|got|done)\s+(?:an?\s+|my\s+|the\s+)?(?:master|msc|mba|mtech|m\.\s?tech)/iu;
+/** The study level the student gave: their own first-person words first (newest first, this message before the talk), then the saved facts. Words about a brother, a friend or anyone else never count; a held degree means the next level. */
+export function degreeLevelOf(said: readonly string[], facts: readonly { key: string; value: string }[]): "bachelor" | "master" | undefined {
+  for (const t of said) {
+    if (OTHER_PERSON.test(t)) continue;
+    if (I_HOLD_MASTER.test(t)) return undefined;
+    if (I_HOLD_BACHELOR.test(t) || I_HOLD_BACHELOR_HI.test(t)) return "master";
+    const l = feesLevel(t); if (l !== undefined) return l;
+  }
+  const own = facts.filter((f) => /level|degree|study|class|grade|course|programme|program/iu.test(f.key));
+  for (const f of own) { const l = feesLevel(f.value); if (l !== undefined) return l; }
+  return undefined;
+}
+/** 28 Dec (signed, repair 1): when no level is known from the student, a claim about the level they will study ("at your bachelor's level", "for your bachelor's in Germany") loses just that phrase.
+ *  A level is never swapped for another, and a degree held (degree, certificate, transcript ...) is never touched. A known level changes nothing here: it goes into the prompt (`levelHint`). */
+const LVL = String.raw`your\s+(?:bachelor|master)['\u2019]?s?`;
+const LEVEL_CLAIMS: readonly [RegExp, string][] = [
+  [new RegExp(String.raw`\s+(?:at|for|in)\s+${LVL}\s+level(?![\p{L}\p{M}])(?!\s+(?:or|and|than|rather|vs\.?|versus)(?![\p{L}\p{M}]))`, "giu"), ""],
+  [new RegExp(String.raw`(?<![\p{L}\p{M}])((?:for|at|in)\s+)${LVL}(?!\s+(?:degrees?|certificates?|transcripts?|marksheets?|diplomas?|grades?|cgpa|results?|documents?)(?![\p{L}\p{M}]))\s+(?:in|of)\s+(?=\p{L})`, "giu"), "$1"],
+  [new RegExp(String.raw`\s+for\s+${LVL}(?=\s*[.,;:!?)\]]|\s*$)`, "giu"), ""],
+];
+export function withoutAssumedLevel(text: string, known?: "bachelor" | "master"): string {
+  if (known !== undefined) return text;
+  return text.split("\n").map((line) => {
+    // Tables, quoted source lines and lines that name both levels are left whole.
+    if (/[|>"“”]/u.test(line) || (/bachelor/iu.test(line) && /master/iu.test(line)) || /(?<![\p{L}\p{M}])(?:than|versus|vs\.?|compared)(?![\p{L}\p{M}])/iu.test(line)) return line;
+    const out = LEVEL_CLAIMS.reduce((x, [re, to]) => x.replace(re, to), line);
+    // Less is better: what is left must not be a fragment or a short question; then the line stays as written.
+    return out === line || (out.trim().split(/\s+/u).length >= 4 && !(/\?/u.test(out) && out.trim().split(/\s+/u).length < 5) && !/^\s*(?:or|and|than)(?![\p{L}\p{M}])/iu.test(out)) ? out : line;
+  }).join("\n");
+}
+/** The level the student gave, as a line for the model: it is told the level instead of the reply being rewritten afterwards. */
+export const levelHint = (level: "bachelor" | "master" | undefined): string => level === undefined ? "" : ` (The student's level of study, from their own words: ${level === "master" ? "master's" : "bachelor's"}. Do not name any other level as theirs.)`;
 const DEGREE_WORD = String.raw`(?:bachelor'?s?(?:\s+degree)?|b\.?\s?tech|b\.?\s?e\b|b\.?\s?eng|b\.?\s?sc|b\.?\s?com|bba|bca|ba\b|graduation|graduate|undergrad\w*|degree|ug\b|बीटेक|बी\.?\s?टेक|ग्रेजुएशन|स्नातक|बैचलर्?स?|बीएससी|बीकॉम|बीबीए)`;
 const AFTER_DEGREE = W(String.raw`\b(?:after|post|completed|finished|done\s+with)\s+(?:my\s+|the\s+|a\s+|an\s+)?${DEGREE_WORD}|${DEGREE_WORD}\s+(?:ke\s+baad|khatam|complete|ho\s+gaya|ho\s+gayi|pura|poora|के\s+बाद|पूरा|पूरी|हो\s+गया|हो\s+गई)`);
 const AT_SCHOOL = W(String.raw`\b(?:class|grade|std|standard)\s*(?:12|xii|twelve)\b|\b12\s*(?:th|वीं)|\b(?:12th|twelfth)\b|\bafter\s+(?:my\s+)?(?:school|intermediate|12)\b|\bschool\s+(?:ke\s+baad|khatam|pass)|बारहवीं|12\s*वीं|कक्षा\s*12|क्लास\s*12|स्कूल\s*के\s*बाद`);
@@ -1539,6 +1582,37 @@ export function documentsHint(text: string): string {
     ? " The student asks which documents they need. Give two short groups. First the university application: academic transcripts and degree or school certificates, language test score, CV, statement of purpose and references, plus any certificate that country asks Indian students for. Then the student visa: passport, admission letter, proof of funds and health insurance. Say that each university's own page has the final list."
     + ((GERMANY.test(t) || GERMAN_UNI.test(t)) && !OTHER_PLACE(t) ? " For Germany also name the APS certificate (APS India checks Indian academic documents; it takes at least two weeks and is part of the visa papers) and that many universities take applications through uni-assist (EUR 75 for the first course in a semester, EUR 30 for each further one)." : "")
     : "";
+}
+/** 28 Dec (signed, S-13, S-31): a documents list for Germany always names the APS certificate for Indian applicants, whatever the model wrote and whatever the device. One short line,
+ *  with APS India's own page; a reply that already says APS gets nothing. `own` is the student's own words and saved facts: another country of schooling than India gets no APS line. */
+const SCHOOLING_ELSEWHERE = /(?:(?<![\p{L}\p{M}])(?:i\s+am\s+from|i['’]m\s+from|i\s+come\s+from|i\s+(?:studied|study|did\s+my\s+schooling)\s+in|my\s+school(?:ing)?\s+(?:is\s+|was\s+)?in|school(?:ing)?\s+(?:is\s+|was\s+)?in|born\s+in|citizen\s+of)\s+(?:the\s+)?([\p{L}][\p{L} ]{1,24}))|(?:(?:school|schooling|nationality|citizenship|origin)[\w ]*:\s*([\p{L}][\p{L} ]{1,24}))/giu;
+const schoolingNotIndia = (own: string): boolean => [...own.matchAll(SCHOOLING_ELSEWHERE)].some((m) => { const c = countriesInLocalized(((m[1] ?? m[2]) ?? "").trim().toLowerCase()); return c.length > 0 && c.every((x) => x !== "india"); });
+export function apsInDocuments(text: string, message: string, lang: Lang, own = ""): { message: string; sources: Source[] } | undefined {
+  const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
+  if (!DOCUMENTS_ASK.test(t) || !(GERMANY.test(t) || GERMAN_UNI.test(t)) || OTHER_PLACE(t.replace(/\bindian?\b/gu, " ")) || /\baps\b|एपीएस/iu.test(message) || schoolingNotIndia(`${own}\n${text}`)) return undefined;
+  const line = { en: "For Indian applicants the APS certificate is also needed: APS India checks your academic documents, and it is part of the German student visa papers.",
+    "hi-Latn": "Indian applicants ke liye APS certificate bhi chahiye: APS India aapke academic documents check karta hai, aur yeh German student visa ke papers ka hissa hai.",
+    hi: "भारतीय आवेदकों के लिए APS सर्टिफ़िकेट भी चाहिए: APS India आपके शैक्षणिक दस्तावेज़ जाँचता है, और यह जर्मन स्टूडेंट वीज़ा के कागज़ों का हिस्सा है।" }[lang];
+  return { message: `${message.trimEnd()}\n\n${line}`, sources: [{ id: "de-docs-aps", kind: "web", title: "APS India: apply for APS verification", url: APS_PROCESS_URL }] };
+}
+/** The student asks to hear it again: nothing is left out of that reply. */
+const REPEAT_ASK = /(?<![\p{L}\p{M}])(?:again|repeat|once\s+more|one\s+more\s+time|dobara|dubara|phir\s+se|fir\s+se|ek\s+baar\s+aur)(?![\p{L}\p{M}])|फिर\s*से|फ़िर\s*से|दोबारा|दुबारा|एक\s+बार\s+और|फिर\s+बताइए/iu;
+/** A warning, correction, negation or safety line is never dropped as a repeat. */
+const NEVER_DROP = /(?<![\p{L}\p{M}])(?:not|no|never|don'?t|doesn'?t|isn'?t|aren'?t|without|instead|unless|if|but|only|wrong|correct\w*|sorry|helpline|emergency|unsafe|safe|safety|scam|fraud|pay|nahi|nahin|mat|galat|नहीं|मत|गलत)(?![\p{L}\p{M}])/iu;
+const wordsOf = (x: string): string[] => x.normalize("NFC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+/** 28 Dec (signed, S-13, S-31): a paragraph that is nearly the same text as one of our own earlier replies (most of its words, the same figures) is not said again; what is new stays.
+ *  Never when the student asks to hear it again; never a warning, a correction or a safety line; source, table and fixed lines stay; a reply that is only repeats is left whole. */
+export function withoutSaidParagraphs(message: string, earlier: readonly string[], ask = ""): string {
+  if (REPEAT_ASK.test(ask)) return message;
+  const before = earlier.flatMap((a) => a.split(/\n{2,}/u)).filter((x) => x.trim().length >= 60).map((x) => ({ w: new Set(wordsOf(x)), n: new Set(x.match(/\d[\d,.]*/gu) ?? []) }));
+  const fixed = (x: string): boolean => /https?:|\||^\s*[-•(]|^\s*(?:sources?|source:)/iu.test(x);
+  const again = (x: string): boolean => {
+    if (x.trim().length < 60 || NEVER_DROP.test(x)) return false;
+    const w = wordsOf(x), n = x.match(/\d[\d,.]*/gu) ?? [];
+    return before.some((e) => w.filter((t) => e.w.has(t)).length / Math.max(1, w.length) >= 0.8 && n.every((f) => e.n.has(f)));
+  };
+  const parts = message.split(/\n{2,}/u), kept = parts.filter((x) => fixed(x) || !again(x));
+  return kept.length === 0 || kept.length === parts.length ? message : kept.join("\n\n");
 }
 /** 24 Dec (T-20): "Tell me about studying in the Netherlands" asks to be told something; the phone got the search opened and not a word about the country. */
 const EXPLAIN_STUDY = [/(?<![\p{L}\p{M}])(?:tell\s+me|explain|know|learn|info(?:rmation)?|details?)\s+(?:(?:more|a\s+(?:bit|little)|something|everything)\s+)?(?:about|on)\s+(?:(?:the|higher)\s+)?(?:study(?:ing)?|studies|education|student\s+life|life|living)(?![\p{L}\p{M}])/iu,

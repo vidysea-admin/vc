@@ -1076,7 +1076,10 @@ test("remember: a correction shows the old and new value; a yes without the card
     const card = again.json.memoryConfirmation;
     assert.equal(card?.value, "Japan");
     const { currentValue: _old, key: _key, threadId: _thread, ...ref } = card;
-    assert.equal((await say("yes", { memoryConfirmation: ref })).message, "Saved. Target country: Japan.");
+    // 28 Dec (signed, S-29): a corrected detail is read back as the new value alone, without the old one beside it.
+    const readBack = (await say("yes", { memoryConfirmation: ref })).message;
+    assert.equal(readBack, "Saved. Your target country now says Japan.");
+    assert.doesNotMatch(readBack, /Canada/);
     assert.equal((await saved())["target-country"], "Japan");
     assert.deepEqual((await profile()).proposed, []);
   } finally { w.cleanup(); }
@@ -1416,7 +1419,7 @@ test("23 Dec: 'correction: it was the robotics club, not the coding club' right 
       assert.equal(change.json.memoryConfirmation?.currentValue, "coding club"); assert.equal(change.json.memoryConfirmation?.value, "robotics club");
       assert.deepEqual(await keptLines(profile), ["extracurricular=coding club"], "nothing changes before the yes");
       const done = await say("yes", { memoryConfirmation: refOf(change.json.memoryConfirmation) });
-      assert.equal(done.message, `Saved. ${ACT}: robotics club.`);
+      assert.equal(done.message, "Saved. Your activity outside class now says robotics club.");
       assert.deepEqual(await keptLines(profile), ["extracurricular=robotics club"]);
     } finally { w.cleanup(); }
   }
@@ -2251,5 +2254,13 @@ test("form: a form ask with a value, beside an older UTS draft and a newer other
     assert.ok(has(uts), "the value is on the UTS draft");
     assert.ok(!has(monash), "the other draft is unchanged");
     assert.deepEqual(monash.lines.map((l) => l.key).sort(), ["course", "university"]);
+test("28 Dec (signed, S-29): two details in one message, a club and an interest, are both offered for one confirm", async () => {
+  const { w, say, saved } = await rememberWorld([{ key: "extracurricular", value: "school robotics club", quote: "joined the school robotics club" }, { key: "interest", value: "building drones", quote: "like building drones" }]);
+  try {
+    const r = await say("Please remember: I joined the school robotics club this month and I like building drones.");
+    assert.match(r.message, /robotics club/); assert.match(r.message, /building drones/);
+    await say("yes");
+    const kept = await saved();
+    assert.equal(kept.extracurricular, "school robotics club"); assert.equal(kept.interest, "building drones");
   } finally { w.cleanup(); }
 });
