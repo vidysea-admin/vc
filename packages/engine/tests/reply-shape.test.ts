@@ -1015,3 +1015,17 @@ test("an even-handed comparison leaves tuition out only where the official fee l
     assert.doesNotMatch(choiceHint(q), /Write nothing about how high/u, q);
   }
 });
+
+test("29 Dec S-24: Germany against a fee-charging country has one pick, decided in code from the student's words, the same on a fresh ask and on the follow-up", () => {
+  const ask = "Germany or Ireland for computer science? I prefer English-taught programmes and my budget is 25 lakh. Which is better for me?";
+  const later = (lean: string) => `So which one do you recommend for me? (about the earlier question: comparing Germany and Ireland for computer science, budget 25 lakh, English-taught, leaning towards ${lean})`;
+  for (const hint of [choiceHint(ask), choiceHint(later("Ireland")), choiceHint(later("Germany"))]) {
+    assert.match(hint, /The pick is already decided: Ireland\./u, hint);
+    assert.match(hint, /English-taught courses/u);
+    assert.match(hint, /what would change the pick/u);
+    assert.match(hint, /Never name the student's own study level/u);
+  }
+  // no English wish, a budget wish: Germany; and no wish at all or another pair: no decided pick
+  assert.match(choiceHint("Germany or Ireland for computer science? My budget is 25 lakh. Which is better for me?"), /The pick is already decided: Germany\./u);
+  assert.doesNotMatch(choiceHint("UK or USA for a masters in data science, which is better for me?"), /already decided/u);
+});

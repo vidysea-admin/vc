@@ -185,6 +185,7 @@ import {
 import { withoutClosedOffers } from "./lang.js";
 import { assessmentListHint, guidanceNextOptions } from "./classify.js";
 import { offersClosedScheme } from "./lang.js";
+import { pairPickHint, LEVEL_RULE } from "./lang.js";
 import { BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, lastQuestionLine, payHint, workdayHint } from "./lang.js";
 import { NO_REPORT_LINE, MISSING_ASSESSMENT_NAMES_BY_LANG, MISSING_LEARNING_STYLE_BY_LANG, REPORT_WORDS } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
@@ -2234,7 +2235,9 @@ export function choiceHint(question: string, spanSaved = false): string {
   if (pair) {
     const both = `${carriedPairHint(pair)}${germanyFeesHint(pair)}`;
     if (asksWhatNext(own)) return `${carriedPairHint(pair, true)}${CHOICE_AMOUNTS}${COMPARE_HINTS.next}`;
-    return told ? `${both} Say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}` : `${both}${lean}${CHOICE_AMOUNTS}${gentle}`;
+    // 29 Dec (S-24): Germany against a fee-charging country: the pick is decided in code (same on every device), the model only words it.
+    const decided = told ? "" : pairPickHint(pair, ENGLISH_TAUGHT_RE.test(question), talkBudget(question) !== undefined);
+    return told ? `${both} Say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}` : `${both}${decided || lean}${decided ? LEVEL_RULE : ""}${CHOICE_AMOUNTS}${gentle}`;
   }
   const two = twoOptions(own);
   if (!two || question.includes(SIGNED_IN_CARRY)) return "";
@@ -2242,7 +2245,8 @@ export function choiceHint(question: string, spanSaved = false): string {
   if (!WANTS_LEAN_RE.test(own) && talkBudget(own) === undefined && !ENGLISH_TAUGHT_RE.test(own)) return two.places && !told ? sameCriteriaHint(two.places, feesShownBelow(own)) : "";
   if (told && two.places) return ` The question is about ${two.places.join(" and ")}: say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}`;
   const span = talkBudget(own) !== undefined && !/\b(?:total|whole|per\s+year|a\s+year|yearly|annual\w*|saal|poor[aie]|kul)\b|साल|कुल|पूर[ाेी]/iu.test(own) ? (spanSaved ? SPAN_ASKED : COMPARE_HINTS.span) : "";
-  return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${two.places && !saysWish(own) ? neither : lean}${germanyFeesHint(two.places ?? [])}${CHOICE_AMOUNTS}${gentle}${span}`;
+  const decided = two.places && saysWish(own) ? pairPickHint(two.places, ENGLISH_TAUGHT_RE.test(own), talkBudget(own) !== undefined) : "";
+  return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${decided || (two.places && !saysWish(own) ? neither : lean)}${decided ? LEVEL_RULE : ""}${germanyFeesHint(two.places ?? [])}${CHOICE_AMOUNTS}${gentle}${span}`;
 }
 function rupeeRangeHint(question: string): string {
   return MONEY_ASK.test(question) && !SITE_TOOL_ASK.test(question) && comparisonFrame(question) === undefined

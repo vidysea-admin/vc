@@ -1301,6 +1301,23 @@ export function germanyFeesHint(pair: readonly string[]): string {
   const other = pair.includes("Germany") ? pair.find((p) => TUITION_EVERY_YEAR.has(p)) : undefined;
   return other === undefined ? "" : ` Germany's state universities mostly charge no tuition fee, while universities in ${other} charge one every year: never write that ${other} costs less or is easier to afford than Germany. A lean to ${other} rests on another reason, such as more courses taught in English; the advantage named for Germany can be its low fees.`;
 }
+/**
+ * 29 Dec (S-24): the pick between Germany and a country that charges tuition is decided HERE from what the student said (English-taught, budget), not left to the model, so the same
+ * question gives the same pick on every device. Only the figures we hold are used: Germany's state universities mostly charge no tuition; the other country's courses are taught in English.
+ * Returns "" for any other pair. The reply still only suggests, and says what would change the pick.
+ */
+export function pairPickHint(pair: readonly string[], englishWanted: boolean, budgetStated: boolean): string {
+  const other = pair.length === 2 && pair.includes("Germany") ? pair.find((p) => TUITION_EVERY_YEAR.has(p)) : undefined;
+  if (other === undefined || (!englishWanted && !budgetStated)) return "";
+  const pick = englishWanted ? other : "Germany";
+  const reasons = englishWanted
+    ? `(1) the student asked for English-taught courses and ${other} teaches its courses in English; (2) ${budgetStated ? "the budget still covers lower-fee courses there, but the fee of the course must be checked" : "most of its courses are taught in English, so there is more to choose from"}`
+    : `(1) Germany's state universities mostly charge no tuition fee; (2) the budget goes further there`;
+  const change = englishWanted ? `${budgetStated ? "a tighter budget" : "fees mattering more than the language"} would turn it towards Germany, where state universities mostly charge no tuition` : `if the student needs every course taught in English, ${other} would suit better`;
+  return ` The pick is already decided: ${pick}. Open with "I would lean towards ${pick}", give exactly these two reasons in plain words: ${reasons}. Then one short sentence on what would change the pick: ${change}. Do not lean to the other country and do not give a different pick. It stays a suggestion.`;
+}
+/** 29 Dec (S-24): the study level is never guessed ("your bachelor's" for a student who saved a master's). */
+export const LEVEL_RULE = " Never name the student's own study level (bachelor's, master's) unless the student or the saved details in the brackets say it; the fee table's own label is not the student's level.";
 export const SPAN_ASKED = " Never ask again whether their budget is per year or for the whole course, and never say which it is unless they did.";
 /** 25 Dec (S-24): a later turn about the same two countries. The one question about the budget's span belongs to the first turn (`span`); asked again it reads as not listening. */
 export const carriedPairHint = (pair: readonly [string, string], next = false): string =>
