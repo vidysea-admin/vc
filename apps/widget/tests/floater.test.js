@@ -8812,3 +8812,16 @@ test("28 Dec: the Subject Selection note is left out when the reply already says
     } finally {w.q.h.destroy();}
   }
 });
+
+test("29 Dec S-HI: the general-knowledge note is in Hinglish and Hindi when the signed-in reply is", async () => {
+  const f = authFetch((url) => url === AUTH_BASE + '/threads/owned-1' ? resp(200, { threadId: 'owned-1', turns: [
+    { turnId: 'a', role: 'user', text: 'Hostel ka kharcha kitna hota hai?', at: '2026-10-27T10:01:00Z' },
+    { turnId: 'b', role: 'assistant', text: 'Hostel ka kharcha lagbhag 400 euro hota hai aur yeh shehar par nirbhar karta hai.', at: '2026-10-27T10:02:00Z', claims: [], sources: [], answerBasis: 'model_knowledge' },
+    { turnId: 'c', role: 'user', text: 'हॉस्टल का खर्च कितना है?', at: '2026-10-27T10:03:00Z' },
+    { turnId: 'd', role: 'assistant', text: 'हॉस्टल का खर्च लगभग 400 यूरो होता है।', at: '2026-10-27T10:04:00Z', claims: [], sources: [], answerBasis: 'model_knowledge' },
+  ] }) : null);
+  const q = setup(AUTH_CFG(), { fetch: f }); await q.h.ready; q.h.open();
+  const heads = q.log.findAll(hasClass("basis")).map((n) => byClass(n, "lbl").textContent);
+  assert.deepEqual(heads, ["Aam jaankari par aadharit (kripya jaanch lein)", "सामान्य जानकारी पर आधारित (कृपया जाँच लें)"]);
+  q.h.destroy();
+});
