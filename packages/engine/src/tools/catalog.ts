@@ -896,6 +896,13 @@ export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
   // 25 Dec (T-16, T-21): the reply can say "11,904 यूरो" or "29,710 Australian dollars" where the figure line says €11,904 or AUD 29,710.
   const amounts = (s: string): string[] => latinDigits(s).match(/(?:[€£]|\b(?:AUD|NZD)\s)\s?\d+(?:,\d+)*|CAN\$\d+(?:,\d+)*/gu) ?? [];
   const own = amounts(body), said = latinDigits(reply).normalize("NFC");
+  // 28 Dec (T-01): a rule in hours (no money; its line carries no link) that the reply already states with every one of its numbers is not said twice: only who says so stays, with the link.
+  if (own.length === 0 && at >= 3 && !line.endsWith(f.source.url) && /^(?:Official rule|आधिकारिक नियम)/u.test(line)) {
+    const nums = [...new Set(latinDigits(line.slice(at)).replace(/(?<!\d)20[2-3]\d(?!\d)/gu, " ").match(/\d+/gu) ?? [])];
+    const stated = nums.length > 0 && nums.every((n) => new RegExp(`(?<![\\d.,])${n}(?![\\d.,]?\\d)`, "u").test(said));
+    const lead = line.slice(0, at).replace(/^Official rule/u, lang === "en" ? "Source for the rule above" : "Upar ke rule ka source").replace(/^आधिकारिक नियम/u, "ऊपर के नियम का स्रोत");
+    return stated ? `${lead}${f.source.url}` : line;
+  }
   if (at < 3 || end <= at || !line.endsWith(f.source.url) || own.length === 0) return line;
   const all = own.every((a) => saysFigure(said, a));
   // 27 Dec (T-21, both graders): "a blocked account of €11,904" with the monthly limit left out gets that limit, not the year's amount once more.

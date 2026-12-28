@@ -4050,7 +4050,7 @@ export function careerTestHint(question: string): string {
 const CAREER_WORD_RE = /^(?:careers?|kariyar|professions?|become|banna|banun?|करियर|कैरियर|पेशा|बनना|बनूँ|बनूं)$/u;
 /** A careers ask in any words: it is no search for a university by itself. */
 export const CAREER_ASK_RE = /(?<![\p{L}\p{M}])(?:careers?|kariyar|professions?|करियर|कैरियर|पेशा)(?![\p{L}\p{M}])/iu;
-const OWN_PERSON_RE = /^(?:i|im|me|my|mujhe|mujhko|mere|mer[ai]|apn[aei]|मुझे|मुझको|मेरे|मेरा|मेरी|मैं|अपना|अपने|अपनी)$/u;
+const OWN_PERSON_RE = /^(?:i|im|me|my|mai|main|मै|mujhe|mujhko|mere|mer[ai]|apn[aei]|मुझे|मुझको|मेरे|मेरा|मेरी|मैं|अपना|अपने|अपनी)$/u;
 const CHOOSING_RE = /^(?:fits?|suits?|suitable|match(?:es|ing)?|right|best|ideal|perfect|good|better|choos(?:e|ing)|pick|take|select|should|based|according|help|suggest|recommend|options?|sahi|ach+[ai]|acch?h?[ai]|behtar|hisaa?b|mutabik|anusaa?r|chunu?n?a?|lena|chahiye|chaiye|madad|सही|अच्छा|बेहतर|बेस्ट|हिसाब|अनुसार|मुताबिक|चुनना|चुनूँ|चुनूं|चुनें|लेना|चाहिए|मदद)$/u;
 const PLAIN_ASK_WORDS = new Set((
   "a an the this that there what which who is are am be was will would could can may do does dont not no any some of to in on at as per for from with and or so if out about it " +
@@ -4059,10 +4059,12 @@ const PLAIN_ASK_WORDS = new Set((
   "hai hain h ho hu hun hoon hoga hogi honge rahega rahegi rahenge rhega kaun kaunsa kaunse kaunsi kon konsa konse konsi kya sa se si ke ki ka ko mai main mein liye lie ruchi pasand shauk sabse batao bataiye bata dijiye karna karu karun karo kare karein kar samajh nahi nahin nhi aa raha rha pata toh hi bhi aur ya wala baad " +
   "है हैं हूँ हूं हो होगा होगी होंगे रहेगा रहेगी रहेंगे कौन कौनसा कौनसे कौनसी सा से सी क्या के की का को में लिए लिये रुचि रुचियों रूचि पसंद शौक इंटरेस्ट सबसे बताओ बताइए बताइये बताएं बताएँ दो दीजिए करना करूँ करूं करो करें समझ नहीं आ रहा पता तो ही भी और या विकल्प ऑप्शन बाद"
 ).normalize("NFC").split(" "));
+// 28 Dec: "mai kya banu" says what to become, so it is a choosing ask without a choosing word.
+const BECOME_RE = /^(?:become|banna|banun?|बनना|बनूँ|बनूं)$/u;
 export function asksUnnamedInterest(question: string): boolean {
   const words = question.normalize("NFC").toLowerCase().replace(/['’]/gu, "").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
   const has = (re: RegExp): boolean => words.some((w) => re.test(w));
-  if (words.length > 40 || !has(CAREER_WORD_RE) || !has(OWN_PERSON_RE) || !has(CHOOSING_RE)) return false;
+  if (words.length > 40 || !has(CAREER_WORD_RE) || !has(OWN_PERSON_RE) || !(has(CHOOSING_RE) || has(BECOME_RE))) return false;
   // "Which of my career matches is best?" is about the student's own results, not about an interest.
   if (words.some((w, i) => /^match(?:es)?$/u.test(w) && /^(?:my|careers?|mere)$/u.test(words[i - 1] ?? "") && words[i + 1] !== "my")) return false;
   return words.every((w) => PLAIN_ASK_WORDS.has(w) || CAREER_WORD_RE.test(w) || OWN_PERSON_RE.test(w) || CHOOSING_RE.test(w));
