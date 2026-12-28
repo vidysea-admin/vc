@@ -1184,6 +1184,17 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
 
   async function pathwaysFacts(ctx: StudentAuthContext, notice?:ProfileReadNotice, turn?: object): Promise<ProfileFact[]> {
     if (!deps.profile) return [];
+    // 29 Dec (w6-slow): the other site's read does not depend on the own site's, so it starts beside it (it was read only after it). Same permit rules as below.
+    const otherAhead = otherSiteOf.get(ctx);
+    const signedAhead = deps.persons?.readLinkedProfile;
+    const runtimeAhead = otherAhead && !signedAhead ? deps.platformForTenant?.(otherAhead.tenantId) : undefined;
+    const readAhead = otherAhead && signedAhead ? () => signedAhead(otherAhead) : otherAhead && runtimeAhead ? () => readLinkedSiteFacts(runtimeAhead, otherAhead.studentId) : undefined;
+    let extraAhead: Promise<LinkedFacts> | undefined;
+    if (otherAhead && readAhead) {
+      linkedPermit.delete(ctx);
+      extraAhead = linkedFactsFor(ctx, otherAhead, readAhead);
+      extraAhead.catch(() => undefined); // an own-site failure below must not leave this one unhandled
+    }
     let facts: readonly ProfileFact[];
     try {
       facts = await deps.profile.facts({ tenantId: ctx.tenantId, studentId: ctx.studentId }, notice, turn);
@@ -1198,14 +1209,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       .map((f) => ({ key: f.key, value: f.value, source: f.source }));
     // unified-history: when the accounts are linked, the other site's existing read-only status joins the fixed facts, every turn. Its failure
     // never fails the turn (readLinkedSiteFacts never throws and drops only the fact that failed).
-    const other = otherSiteOf.get(ctx);
-    if (!other) return own;
-    const signedProfile = deps.persons?.readLinkedProfile;
-    const runtime = signedProfile ? undefined : deps.platformForTenant?.(other.tenantId);
-    const read = signedProfile ? () => signedProfile(other) : runtime ? () => readLinkedSiteFacts(runtime, other.studentId) : undefined;
-    if (!read) return own;
-    linkedPermit.delete(ctx);
-    const extra = await linkedFactsFor(ctx, other, read);
+    if (!extraAhead) return own;
+    const extra = await extraAhead;
     return [...own, ...extra.filter((e) => !own.some((o) => o.key === e.key))];
   }
 
