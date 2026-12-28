@@ -150,7 +150,7 @@ const PAGES: ReadonlyMap<string, CatalogTool> = new Map(PAGE_SPEC.map(([id, plat
 
 // Presentation only. Keep the name printed on the destination alongside the Hindi name.
 // Source attribution, page matching and host actions still use the original catalog.
-const HINDI_TOOL_NAMES: Readonly<Record<string, string>> = Object.freeze({
+export const HINDI_TOOL_NAMES: Readonly<Record<string, string>> = Object.freeze({
   ai_finder: "AI से यूनिवर्सिटी खोजें", university_finder: "यूनिवर्सिटी खोजें",
   college_compare: "कॉलेज की तुलना", course_compare: "कोर्स की तुलना",
   mbbs_guide: "MBBS की गाइड", shortlist: "मेरी शॉर्टलिस्ट", journey_map: "पढ़ाई की योजना",
@@ -171,7 +171,7 @@ const HINDI_TOOL_NAMES: Readonly<Record<string, string>> = Object.freeze({
   page_academics: "मेरी पढ़ाई", page_resources: "संसाधन लाइब्रेरी",
 });
 
-function displayToolLabel(tool: CatalogTool, lang: Lang): string {
+export function displayToolLabel(tool: CatalogTool, lang: Lang): string {
   const canonical = BY_ID.get(tool.id) ?? PAGES.get(tool.id);
   if (!canonical) return tool.label;
   const hindi = lang === "hi" && HINDI_TOOL_NAMES[tool.id];
@@ -1580,7 +1580,7 @@ export function barePageSources(text: string, sources: readonly Source[], partne
   return out;
 }
 
-type Lang = "en" | "hi-Latn" | "hi";
+export type Lang = "en" | "hi-Latn" | "hi";
 const HEAD: Readonly<Record<CatalogPlatform, Readonly<Record<Lang, string>>>> = Object.freeze({
   vidysea: Object.freeze({ en: "You can also use these on Vidysea:", "hi-Latn": "Aap Vidysea par ye tools bhi use kar sakte hain:", hi: "आप Vidysea पर ये टूल भी इस्तेमाल कर सकते हैं:" }),
   pathlynks: Object.freeze({ en: "You can also use these on PathLynks:", "hi-Latn": "Aap PathLynks par ye tools bhi use kar sakte hain:", hi: "आप PathLynks पर ये टूल भी इस्तेमाल कर सकते हैं:" }),
@@ -1619,7 +1619,7 @@ export function fitToolLines(message: string, tools: readonly CatalogTool[], lan
   }
   return undefined;
 }
-const AFTER_SIGN_IN: Readonly<Record<Lang, string>> = Object.freeze({ en: "(after sign-in)", "hi-Latn": "(sign-in ke baad)", hi: "(साइन-इन के बाद)" });
+export const AFTER_SIGN_IN: Readonly<Record<Lang, string>> = Object.freeze({ en: "(after sign-in)", "hi-Latn": "(sign-in ke baad)", hi: "(साइन-इन के बाद)" });
 /** Fixed lines from the catalog: a lead in the reply language, then "label: purpose url" per tool (purpose in the reply language; a signed-in tool ends with "(after sign-in)"). Never model text. */
 export function renderToolLines(tools: readonly CatalogTool[], lang: Lang): string | undefined {
   if (tools.length === 0) return undefined;
