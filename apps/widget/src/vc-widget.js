@@ -50,7 +50,7 @@
   var NUDGE_TEXT = "Hi! Have a question about careers, courses or colleges? Ask me.";
   var GREETING_BODY = "Ask me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor.";
   var GREETING = GREETING_TITLE + "\n" + GREETING_BODY;
-  var LOOKING_TEXT = "Looking for a sourced answer...", WAIT_TEXT = "One moment..."; // the words beside the typing dots
+  var LOOKING_TEXT = "Looking for a sourced answer...", WAIT_TEXT = "One moment...", SLOW_TEXT = "Still working on your answer. Thank you for waiting.", SLOW_MS = 1500; // the words beside the typing dots
   var DEFAULT_COLOR = "#0a1e44"; // Vidysea navy
   var DEFAULT_TITLE = "Virtual Counsellor";
   // 24x24 icon paths: a chat bubble (the base of Past chats), a compass (header mark), a chat bubble with lines (Past chats), a bookmark (What I remember).
@@ -2136,6 +2136,12 @@
       typing.hidden = !b;
       refreshControls();
       if (b) log.scrollTop = log.scrollHeight;
+    }
+    // 28 Dec (stream): a host that drops the stream (the PathLynks proxy) gets no early line from VC, so after SLOW_MS the waiting words say so honestly.
+    // One change only (the typing card is a status region, so a screen reader hears it once). A line from VC itself makes this unnecessary.
+    function slowWait(hasLead) {
+      var t = setTimeout(function () { if (busy && !destroyed && !hasLead()) typingText.textContent = SLOW_TEXT; }, SLOW_MS);
+      return function () { clearTimeout(t); };
     }
     function refreshControls() {
       var off = busy || dead || destroyed || !!waitTimer;
@@ -5566,12 +5572,12 @@
       var turnBody = {text:text,clientTurnId:turn.id}, carryId = peekGuestChatId(win);
       if (carryId) turnBody.guestChatId = carryId;
       addPage(turnBody, silent ? o : {page:pageNow()});
-      var leadEl = null, r;
+      var leadEl = null, r, stopSlow = slowWait(function () { return !!leadEl; });
       try {
         r = await resource('/threads/' + encodeURIComponent(selectedThread) + '/turns','POST',turnBody, silent ? undefined : function (lead) {
           if (!leadEl && turn.threadId === selectedThread) leadEl = addLead(lead); // another chat may be open by now
         });
-      } finally { removeLead(leadEl); }
+      } finally { stopSlow(); removeLead(leadEl); }
       if (signedPortal() && r.ok && r.body && r.body.state==="ok" && own(r.body,"liveRecord")) checkingPortal=true;
       if (checkingPortal && (r.status===401 || r.status===403 || r.status===404 ||
           (r.ok && r.body && r.body.state!=="escalated" && !await samePortalOwner()))) {

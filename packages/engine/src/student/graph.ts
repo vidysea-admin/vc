@@ -54,6 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, confirmedValue, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
+import { stepLeadFor, type LeadStep } from "../tools/catalog.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
@@ -5649,12 +5650,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (s.tool === "vidysea_progress" && deps.pathlynks?.getQuestProfile) return { result: await pathlynksTool(s.input, "pathlynks_quest_progress") };
           return { result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", decided: s.decided === true, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) };
         }
+        emitLead(s.input, s.replyLang ?? "en", s.screen, OWN_SHORTLIST_RE.test(s.input.text) ? "shortlist" : "record"); // 28 Dec (stream)
         return { result: await timedStage("site_data", () => pathlynksTool(s.input, s.tool as PathlynksToolName | VidyseaToolName, Boolean(s.priorFlag))) };
       }
       if (s.tool === "navigate_steps") return { result: await navigateTool(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", decided: s.decided === true, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) };
       // 3 Dec (T-SI-4): with no ranking behind it the placeholder line would be the whole reply. The ask goes to the knowledge base instead.
       if (s.tool==="rank_options" && s.input.mode==="authenticated" && OWN_SHORTLIST_RE.test(s.input.text) &&
           (platformOfPartner(s.input.auth.tenantId) || (deps.vidysea && deps.rankable===false))) {
+        emitLead(s.input, s.replyLang ?? "en", s.screen, "shortlist"); // 28 Dec (stream)
         return {result:await shortlistAnswer(s.input,true)};
       }
       if (s.tool === "rank_options" && deps.rankable === false) {
@@ -7762,13 +7765,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * When a safety screen runs on the turn (the route's every-turn screen or the B2-2 early no-source screen), the lead waits for it and is sent only
    * when the verdict is not "possible": a turn the model screen turns into the crisis message never shows a lead first. An outage sends no lead.
    */
-  function emitLead(input: StudentTurnInput, replyLang: ReplyLang, gate?: Promise<SafetyScreenVerdict>): void {
+  function emitLead(input: StudentTurnInput, replyLang: ReplyLang, gate?: Promise<SafetyScreenVerdict>, step?: LeadStep): void {
     const probe = turnProbeScope.getStore();
     // Streaming (a) review: a stress-shaped text gets no lead, whatever the screen later says.
     if (!probe?.onLead || leadSent.has(probe) || (input.mode === "authenticated" && !gate) || isOutOfScopeQuestion(input.text) || stressSignal(input.text)) return;
     let lead: ReturnType<typeof leadFor>;
     try {
       lead = leadFor(input.text, input.mode === "authenticated" ? input.auth.tenantId : input.publicPartner, replyLang);
+      // 28 Dec (stream): a signed-in turn with no tool line names the step that really runs (still only behind the screen, checked below).
+      if (step && input.mode === "authenticated") {
+        // a record read is the answer itself, so its step line beats a tool line; a search keeps its tool line and only renames the plain one
+        const own = step === "record" || step === "shortlist" || step === "compare";
+        const named = own || lead ? stepLeadFor(input.text, step, replyLang) : undefined;
+        if (named && (own || !lead || lead.tools.length === 0)) lead = named;
+      }
     } catch {
       return;
     }
@@ -7875,7 +7885,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // Only the final reply has checked tool exclusions for the previous question.
     const scoreTarget = input.mode === "anonymous" && !!input.publicPartner && BARE_SCORE_TARGET.test((lang.typed ?? input.text).normalize("NFKC").trim().replace(/\s+/gu," "));
     if (!scoreTarget && (authenticated || !(isNextStepAsk(lang.typed ?? "", true) || isNextStepAsk(input.text, true)))) {
-      emitLead(input, lang.reply, screen ?? early.noSource);
+      emitLead(input, lang.reply, screen ?? early.noSource, early.web ? "web" : twoOptions(input.text)?.places !== undefined ? "compare" : "search");
     }
     // Anonymous: structurally search-only, whatever the port offers (A15c, B24.6).
     const searchKb = deps.kb.searchKb.bind(deps.kb);

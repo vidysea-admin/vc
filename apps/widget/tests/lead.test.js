@@ -384,3 +384,31 @@ test("signed-in: a sign-out told in the stream is handled as a sign-out, and clo
   g.h.destroy(); await tick();
   assert.equal(byClass(g.log, "lead"), null);
 });
+
+// ---- 28 Dec (stream): the host drops the stream, so the widget says honestly that the answer is still coming ----------------------
+test("signed-in (28 Dec): with no stream, the waiting words change once after 1.5 s and the answer still arrives once", async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const base = "/api/v1/student/ai-counsellor/vc";
+  const q = await signedSetup(async () => { await gate; return okReply("Slow proxy answer."); }, { mode: "proxy", tokenUrl: undefined, apiBase: undefined, turnUrl: base + "/threads", authenticated: { basePath: base, getHeaders: () => ({}) } });
+  await sendText(q, "What is the EMI on a loan?");
+  const typing = byClass(q.shadow, "tt");
+  assert.match(typing.textContent, /Looking for a sourced answer/);
+  await tick(1300);
+  assert.match(typing.textContent, /Looking for a sourced answer/, "not yet at 1.3 s");
+  await tick(400);
+  assert.match(typing.textContent, /Still working on your answer/);
+  release(); await tick(40);
+  assert.match(q.log.textContent, /Slow proxy answer\./);
+  assert.equal(q.log.textContent.split("Slow proxy answer.").length - 1, 1);
+  assert.equal(typing.textContent, "");
+  assert.equal(q.turns().length, 1);
+  q.h.destroy();
+});
+
+test("signed-in (28 Dec): a fast answer never shows the slow line", async () => {
+  const q = await signedSetup(() => okReply("Quick."));
+  await sendText(q, "Hello"); await tick(1700);
+  assert.doesNotMatch(q.shadow.textContent, /Still working on your answer/);
+  q.h.destroy();
+});
