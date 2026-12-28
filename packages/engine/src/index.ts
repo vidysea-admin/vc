@@ -79,3 +79,6 @@ export {
 // vc-admin-control: the ingest side (spec S4, sync path only; chat never imports it) and the navigate_steps tool (S6).
 export * from "./ingest/index.js";
 export * from "./tools/navigate.js";
+
+// 29 Dec: the chat API draws two or three fixed answer buttons (which draft, change the country) with the same Chips surface the engine uses.
+export { chipsOnlyUi } from "./tools/catalog.js";

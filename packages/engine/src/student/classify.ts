@@ -4271,7 +4271,7 @@ export const KNOWN_UNIVERSITIES: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bUniversity of (?:Oxford|Cambridge|Edinburgh|Manchester|Warwick)\b|\bImperial College\b|\bKing['\u2019]s College London\b/iu, "uk"],
   [/\bUCL\b|\bLSE\b/u, "uk"],
   [/\bUniversity of (?:Toronto|British Columbia|Waterloo|Alberta)\b|\bMcGill\b/iu, "canada"], [/\bUBC\b/u, "canada"],
-  [/\bUniversity of (?:Melbourne|Sydney)\b|\bMonash\b/iu, "australia"], [/\bUNSW\b|\bANU\b/u, "australia"],
+  [/\bUniversity of (?:Melbourne|Sydney)\b|\bMonash\b/iu, "australia"], [/\bUNSW\b|\bANU\b|\bUTS\b|\bRMIT\b/u, "australia"], [/\bUniversity of Technology,? Sydney\b|\bMacquarie University\b|\bDeakin University\b/iu, "australia"], // 29 Dec: UTS and a few more, so a draft for them takes Australia, never the general wish
   [/\bStanford\b|\bHarvard\b|\bUC Berkeley\b|\bCarnegie Mellon\b|\bColumbia University\b|\bCornell\b/iu, "usa"], [/\bMIT\b|\bCMU\b/u, "usa"],
   [/\bNTU Singapore\b|\bNanyang Technological University\b/iu, "singapore"], [/\bNUS\b/u, "singapore"],
   [/\bTrinity College Dublin\b|\bUniversity College Dublin\b/iu, "ireland"], [/\bUCD\b/u, "ireland"],
