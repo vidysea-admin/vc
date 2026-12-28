@@ -328,6 +328,18 @@
     ["projects", 600, 1], ["activities", 600, 0], ["work_experience", 600, 0], ["career_goal", 300, 1], ["why_course", 600, 1], ["why_university", 600, 1], ["my_points", 2000, 1], ["budget", 300, 0]];
   var DRAFT_DOCS = ["passport", "class_10_marksheet", "class_12_marksheet", "transcript", "degree_certificate", "test_scores", "statement_of_purpose", "recommendation_letters", "resume"];
   var DRAFTS_MAX = 5;
+  // 28 Dec: the few words of "Ask a human counsellor" the server does not send (the entry, waiting and error lines). Hinglish and Hindi are not yet read by a person.
+  var HO_TEXT = {
+    en: { entry: "Ask a human counsellor", checking: "Checking...", sending: "Sending...", keepOne: "Keep at least one line to send.", masked: "Hidden before sending:",
+      busy: "Lots of requests right now. Please wait a few seconds and press again. Your words are kept.", later: "That did not work just now. Please try again in a moment. Your words are kept.",
+      offline: "No connection. Please try again. Your words are kept.", conflict: "This cannot be changed now. Please open your request again." },
+    "hi-Latn": { entry: "Insaani counsellor se poochhein", checking: "Dekh rahe hain...", sending: "Bhej rahe hain...", keepOne: "Bhejne ke liye kam se kam ek line rakhein.", masked: "Bhejne se pehle chhupaya gaya:",
+      busy: "Abhi bahut requests hain. Kuch second ruk kar phir dabayein. Aapke shabd bache hain.", later: "Abhi yeh nahi ho paya. Thodi der mein phir koshish karein. Aapke shabd bache hain.",
+      offline: "Connection nahi hai. Phir koshish karein. Aapke shabd bache hain.", conflict: "Ab ise badla nahi ja sakta. Apni request phir se kholein." },
+    hi: { entry: "\u0915\u093f\u0938\u0940 \u0907\u0902\u0938\u093e\u0928\u0940 \u0915\u093e\u0909\u0902\u0938\u0932\u0930 \u0938\u0947 \u092a\u0942\u091b\u0947\u0902", checking: "\u0926\u0947\u0916 \u0930\u0939\u0947 \u0939\u0948\u0902...", sending: "\u092d\u0947\u091c \u0930\u0939\u0947 \u0939\u0948\u0902...", keepOne: "\u092d\u0947\u091c\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u0915\u092e \u0938\u0947 \u0915\u092e \u090f\u0915 \u0932\u093e\u0907\u0928 \u0930\u0916\u0947\u0902\u0964", masked: "\u092d\u0947\u091c\u0928\u0947 \u0938\u0947 \u092a\u0939\u0932\u0947 \u091b\u093f\u092a\u093e\u092f\u093e \u0917\u092f\u093e:",
+      busy: "\u0905\u092d\u0940 \u092c\u0939\u0941\u0924 \u0905\u0928\u0941\u0930\u094b\u0927 \u0939\u0948\u0902\u0964 \u0915\u0941\u091b \u0938\u0947\u0915\u0902\u0921 \u0930\u0941\u0915\u0915\u0930 \u092b\u093f\u0930 \u0926\u092c\u093e\u090f\u0901\u0964 \u0906\u092a\u0915\u0947 \u0936\u092c\u094d\u0926 \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u0948\u0902\u0964", later: "\u0905\u092d\u0940 \u092f\u0939 \u0928\u0939\u0940\u0902 \u0939\u094b \u0938\u0915\u093e\u0964 \u0925\u094b\u0921\u093c\u0940 \u0926\u0947\u0930 \u092e\u0947\u0902 \u092b\u093f\u0930 \u0915\u094b\u0936\u093f\u0936 \u0915\u0930\u0947\u0902\u0964 \u0906\u092a\u0915\u0947 \u0936\u092c\u094d\u0926 \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u0948\u0902\u0964",
+      offline: "\u0915\u0928\u0947\u0915\u094d\u0936\u0928 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964 \u092b\u093f\u0930 \u0915\u094b\u0936\u093f\u0936 \u0915\u0930\u0947\u0902\u0964 \u0906\u092a\u0915\u0947 \u0936\u092c\u094d\u0926 \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u0948\u0902\u0964", conflict: "\u0905\u092c \u0907\u0938\u0947 \u092c\u0926\u0932\u093e \u0928\u0939\u0940\u0902 \u091c\u093e \u0938\u0915\u0924\u093e\u0964 \u0905\u092a\u0928\u0940 \u0930\u093f\u0915\u094d\u0935\u0947\u0938\u094d\u091f \u092b\u093f\u0930 \u0938\u0947 \u0916\u094b\u0932\u0947\u0902\u0964" }
+  };
   var DRAFT_TEXT = {
     en: {
       title: "My application draft", open: "Open my application draft",
@@ -1284,22 +1296,22 @@
   function createDirectClient(o) {
     var tokens = o.tokens || createTokenSession(o);
     var base = String(o.apiBase || "").replace(/\/+$/, "");
-    function sendOnce(t, path, init) {
+    function sendOnce(t, path, init, outside) {
       var headers = { authorization: "Bearer " + t.token, accept: init.stream === true ? "text/event-stream, application/json" : "application/json" };
       if (init.body !== undefined) headers["content-type"] = "application/json";
-      return o.transport(base + "/v1/students/" + encodeURIComponent(t.studentId) + "/chat" + path,
+      return o.transport(base + "/v1/students/" + encodeURIComponent(t.studentId) + (outside ? "" : "/chat") + path, // 28 Dec: outside = a student route that is not under /chat (handover)
         Object.assign({}, init, { stream: undefined, headers: headers, credentials: "omit", redirect: "error", cache: "no-store" }));
     }
     function cancelled(init) { return !!(init.signal && init.signal.aborted); }
-    async function call(path, init, singleAttempt) {
+    async function call(path, init, singleAttempt, outside) {
       var i = init || {};
       var t = await tokens.get();
       if (cancelled(i)) throw new Error("Cancelled");
-      var res = await sendOnce(t, path, i);
+      var res = await sendOnce(t, path, i, outside);
       if (!res || res.status !== 401 || singleAttempt) return res;
       t = await tokens.get(t.token);
       if (cancelled(i)) throw new Error("Cancelled");
-      return sendOnce(t, path, i);
+      return sendOnce(t, path, i, outside);
     }
     return {
       call: call, tokens: tokens,
@@ -1429,6 +1441,13 @@
       ".saverow,.actrow{margin-top:6px}.actrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.savebtns{display:flex;flex-wrap:wrap;gap:8px}.savebtns .uibtn{min-height:40px}",
       ".uibtn{align-self:flex-start;display:inline-block;padding:6px 14px;min-height:32px;box-sizing:border-box;border-radius:999px;border:1px solid var(--c);background:transparent;color:inherit;font:inherit;font-weight:700;font-size:13px;text-decoration:none;cursor:pointer}.uibtn.primary{background:var(--c);color:var(--ct)}",
       ".uibtn:disabled{opacity:.55;cursor:not-allowed}",
+      // 28 Dec: Ask a human counsellor: a quiet link in the footer, and its card in the chat
+      ".horow{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 10px;margin-bottom:2px}.horow[hidden]{display:none}",
+      ".holink{padding:6px 8px;min-height:32px;border:0;background:transparent;color:var(--navy);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}.holine{font-size:.74rem;color:var(--muted)}",
+      ".hocard{display:flex;flex-direction:column;gap:6px;max-width:100%}.hocard:focus{outline:2px solid var(--c);outline-offset:2px}.holabel{font-size:12px;font-weight:700;margin-top:4px}",
+      ".hocard textarea{width:100%;min-height:44px;font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;resize:vertical}",
+      ".hoskip{display:flex;align-items:center;gap:6px;font-size:12px}.hoskip input{width:18px;height:18px}.hocrisis{margin:0;padding:8px 10px;border:1px solid var(--red);border-radius:8px;color:var(--red-ink);white-space:pre-wrap;overflow-wrap:anywhere}",
+      ".horeply{white-space:pre-wrap}.honote{margin:0;font-size:12px;color:var(--muted)}.honote[data-error]{color:var(--red-ink)}",
       ".signin{display:inline-block;padding:6px 16px;border-radius:999px;background:var(--c);color:var(--ct);font-weight:700;text-decoration:none}",
       ".mic{flex:none;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line-2);border-radius:999px;background:var(--mic-bg);color:var(--navy);cursor:pointer;font:inherit;font-weight:600}",
       ".mic[hidden]{display:none}",
@@ -1768,6 +1787,189 @@
     var foot = el(doc, "div", "foot");
     foot.appendChild(el(doc, "span", "", FOOTER_TOP));
     foot.appendChild(el(doc, "span", "help", FOOTER_HELP));
+
+    // ---- 28 Dec: "Ask a human counsellor", the student's side. Signed-in only. The server's own texts are used wherever it sends them; HO_TEXT holds only what it does not.
+    // Nothing is stored (no storage, cookie, address or console); what the student typed and the request key live in this closure and go with hoReset.
+    var hoRow = null, hoEntry = null, hoLine = null, hoCard = null, hoNote = null, hoCrisis = "", hoParts = [], hoTexts = null, hoLang = "en", hoKey = "", hoSending = false, hoActing = false, hoEpoch = 0, hoAsked = -1, hoBoxes = [];
+    if (auth && authValid) {
+      hoRow = el(doc, "div", "horow"); hoRow.hidden = true;
+      hoEntry = el(doc, "button", "holink", HO_TEXT.en.entry); hoEntry.type = "button";
+      hoLine = el(doc, "span", "holine");
+      hoRow.appendChild(hoEntry); hoRow.appendChild(hoLine);
+      foot.insertBefore(hoRow, foot.children[0] || null);
+    }
+    function hoSay(text) { status.textContent = text; } // the widget's own live region
+    function hoWords() { return HO_TEXT[hoLang] || HO_TEXT.en; }
+    function hoTextsOk(t) {
+      return !!t && typeof t === "object" && ["title", "whatIsShared", "notShared", "editHint", "removeLabel", "confirmLabel", "cancelLabel", "replyHeading", "helpedAsk", "helpedYes", "helpedNo", "helpedThanks", "withdrawLabel"].every(function (k) { return typeof t[k] === "string"; }) &&
+        !!t.partLabels && typeof t.partLabels === "object" && !!t.status && typeof t.status === "object";
+    }
+    function hoRemoveCard() { if (hoCard && hoCard.parentNode) hoCard.parentNode.removeChild(hoCard); hoCard = null; hoNote = null; hoBoxes = []; }
+    // Sign-out, another student, a token change or a closed window: no word of the first student stays.
+    function hoReset(hideEntry) {
+      ++hoEpoch; hoRemoveCard(); hoKey = ""; hoCrisis = ""; hoSending = false; hoActing = false;
+      if (hideEntry !== false) { hoParts = []; hoAsked = -1; if (hoLine) hoLine.textContent = ""; if (hoRow) hoRow.hidden = true; }
+    }
+    function hoNewKey() {
+      var out = "", bytes = null;
+      try { if (win.crypto && win.crypto.getRandomValues) { bytes = new Uint8Array(24); win.crypto.getRandomValues(bytes); } } catch (e) { bytes = null; }
+      for (var i = 0; i < 24; i++) out += GUEST_CHAT_ALPHABET.charAt((bytes ? bytes[i] : Math.floor(Math.random() * 64)) % 64);
+      return out;
+    }
+    function hoPath(p) { return p + (p.indexOf("?") < 0 ? "?" : "&") + "lang=" + encodeURIComponent(hoLang); }
+    // One call. A 401/403 (sign-out, another student) or a 404 (feature off, or a route in between that does not know it) clears everything here and answers null.
+    async function hoCall(path, method, body) {
+      var epoch = hoEpoch, r = await resource(path, method, body, undefined, true);
+      if (epoch !== hoEpoch || destroyed) return null;
+      if (r.status === 401 || r.status === 403 || r.status === 404) { hoReset(true); return null; }
+      return r;
+    }
+    function hoErrorLine(r) {
+      var w = hoWords();
+      return r.status === 429 ? w.busy : r.status === 409 ? w.conflict : r.status === 0 ? w.offline : w.later;
+    }
+    // Asked when the panel opens, at most once per opening; never awaited by the chat.
+    function hoCheck() {
+      if (!hoRow || destroyed || hoAsked === (closings | 0)) return;
+      hoAsked = closings | 0; hoLang = draftLang();
+      var epoch = hoEpoch;
+      resource(hoPath("/handover/preview"), "GET", undefined, undefined, true).then(function (r) {
+        if (destroyed || epoch !== hoEpoch) return;
+        if (r.status === 401 || r.status === 403) { hoReset(true); return; }
+        var b = r.ok && r.status === 200 ? r.body : null;
+        if (!b || typeof b !== "object" || b.enabled !== true || !Array.isArray(b.parts) || !hoTextsOk(b.texts)) { hoRow.hidden = true; hoLine.textContent = ""; return; }
+        hoParts = b.parts.filter(function (p) { return p && typeof p.key === "string" && typeof p.value === "string" && p.maxLength > 0; });
+        hoTexts = b.texts;
+        hoEntry.textContent = hoWords().entry; hoEntry.setAttribute("lang", hoLang);
+        hoRow.hidden = false;
+        hoLine.textContent = b.openRequest && typeof b.openRequest.statusText === "string" ? b.openRequest.statusText : "";
+      }, function () { /* no answer: no entry */ });
+    }
+    function hoAdd(node) { hoRemoveCard(); hoCard = node; log.insertBefore(node, typing); log.scrollTop = log.scrollHeight; }
+    function hoCardBase() {
+      var c = el(doc, "div", "uicard hocard"); c.setAttribute("role", "group"); c.setAttribute("aria-label", hoTexts.title); c.setAttribute("tabindex", "-1"); c.setAttribute("lang", hoLang);
+      if (hoCrisis) { var cr = el(doc, "p", "hocrisis", hoCrisis); cr.setAttribute("role", "alert"); c.appendChild(cr); }
+      return c;
+    }
+    function hoPartLabel(key) { var l = hoTexts.partLabels[key]; return typeof l === "string" ? l : key; }
+    function hoShowForm() {
+      var c = hoCardBase(), t = hoTexts;
+      c.appendChild(el(doc, "p", "uitext h5", t.title));
+      c.appendChild(el(doc, "p", "uitext", t.whatIsShared));
+      c.appendChild(el(doc, "p", "uitext caption", t.editHint));
+      var boxes = [];
+      var parts = hoParts.length ? hoParts : [{ key: "question", value: "", maxLength: 400 }];
+      parts.forEach(function (p, i) {
+        var id = "vc-ho-" + i, label = el(doc, "label", "holabel", hoPartLabel(p.key)); label.setAttribute("for", id);
+        var box = el(doc, "textarea"); box.id = id; box.rows = 2; box.value = p.value; box.maxLength = p.maxLength; box.setAttribute("maxlength", String(p.maxLength)); box.setAttribute("aria-label", hoPartLabel(p.key));
+        var skip = el(doc, "input"); skip.setAttribute("type", "checkbox"); skip.setAttribute("aria-label", t.removeLabel + ": " + hoPartLabel(p.key));
+        var skipWrap = el(doc, "label", "hoskip"); skipWrap.appendChild(skip); skipWrap.appendChild(el(doc, "span", "", t.removeLabel));
+        listen(skip, "change", function () { box.disabled = !!skip.checked; });
+        c.appendChild(label); c.appendChild(box); c.appendChild(skipWrap);
+        boxes.push({ key: p.key, box: box, skip: skip });
+      });
+      c.appendChild(el(doc, "p", "uitext caption", t.notShared));
+      var note = el(doc, "p", "honote"); note.setAttribute("role", "status"); c.appendChild(note);
+      var row = el(doc, "div", "savebtns"), send = el(doc, "button", "uibtn primary", t.confirmLabel), cancel = el(doc, "button", "uibtn", t.cancelLabel);
+      send.type = "button"; cancel.type = "button";
+      listen(send, "click", function () { hoSend(send, boxes, note); });
+      listen(cancel, "click", function () { hoReset(false); if (hoEntry) hoEntry.focus(); });
+      row.appendChild(send); row.appendChild(cancel); c.appendChild(row);
+      hoAdd(c); hoNote = note; c.focus();
+    }
+    function hoShowRequest(req) {
+      var c = hoCardBase(), t = hoTexts, id = req && req.requestId;
+      var st = el(doc, "p", "uitext h5", typeof req.statusText === "string" && req.statusText ? req.statusText : String(t.status[req.status] || ""));
+      c.appendChild(st);
+      if (req.reply && typeof req.reply.text === "string") {
+        c.appendChild(el(doc, "p", "uitext caption", t.replyHeading));
+        c.appendChild(el(doc, "p", "uitext horeply", req.reply.text)); // plain text: a link in a reply stays text
+      }
+      var note = el(doc, "p", "honote"); note.setAttribute("role", "status"); c.appendChild(note);
+      var epoch = hoEpoch;
+      function act(btn, path, body, after) {
+        listen(btn, "click", async function () {
+          if (hoActing || epoch !== hoEpoch || !validId(id)) return;
+          hoActing = true;
+          try {
+            var o = await draftOwner();
+            if (epoch !== hoEpoch || destroyed) return;
+            if (!o) { hoReset(true); return; }
+            var r = o.ok ? await hoCall(path, "POST", body) : { ok: false, status: o.status || 0 };
+            if (!r || epoch !== hoEpoch) return;
+            if (!r.ok || !r.body || !r.body.request) { note.textContent = hoErrorLine(r); note.setAttribute("data-error", "1"); hoSay(note.textContent); return; }
+            after(r.body);
+          } finally { if (epoch === hoEpoch) hoActing = false; }
+        });
+      }
+      var row = el(doc, "div", "savebtns");
+      if (req.canWithdraw) {
+        var w = el(doc, "button", "uibtn", t.withdrawLabel); w.type = "button";
+        act(w, "/handover/requests/" + encodeURIComponent(id) + "/withdraw?lang=" + encodeURIComponent(hoLang), {}, function (b) { hoShowRequest(b.request); });
+        row.appendChild(w);
+      }
+      if (req.canMarkHelped) {
+        c.insertBefore(el(doc, "p", "uitext", t.helpedAsk), note);
+        [[t.helpedYes, true], [t.helpedNo, false]].forEach(function (a) {
+          var b = el(doc, "button", "uibtn", a[0]); b.type = "button";
+          act(b, "/handover/requests/" + encodeURIComponent(id) + "/helped?lang=" + encodeURIComponent(hoLang), { helped: a[1] }, function (r) {
+            hoShowRequest(r.request);
+            if (hoCard) hoCard.insertBefore(el(doc, "p", "uitext", typeof r.thanks === "string" ? r.thanks : t.helpedThanks), hoCard.children[hoCrisis ? 2 : 1] || null);
+          });
+          row.appendChild(b);
+        });
+      }
+      if (row.children.length) c.appendChild(row);
+      hoAdd(c); hoNote = note; c.focus(); hoSay(st.textContent);
+    }
+    async function hoSend(sendBtn, boxes, note) {
+      if (hoSending || destroyed || !hoCard) return;
+      var epoch = hoEpoch, parts = [];
+      boxes.forEach(function (b) { var v = String(b.box.value || "").trim(); if (!b.skip.checked && v) parts.push({ key: b.key, value: v.slice(0, Number(b.box.maxLength) > 0 ? Number(b.box.maxLength) : 4000) }); });
+      if (!parts.length) { note.textContent = hoWords().keepOne; return; }
+      hoSending = true; sendBtn.disabled = true; note.textContent = hoWords().sending; note.removeAttribute("data-error");
+      if (!hoKey) hoKey = hoNewKey();
+      var key = hoKey;
+      try {
+        var o = await draftOwner(); // another student may have signed in on the site meanwhile
+        if (epoch !== hoEpoch || destroyed) return;
+        if (!o) { hoReset(true); return; }
+        var r = o.ok ? await hoCall("/handover/requests", "POST", { requestKey: key, lang: hoLang, parts: parts }) : { ok: false, status: o.status || 0 };
+        if (!r || epoch !== hoEpoch) return;
+        var b = r.body;
+        if (r.ok && b && b.request && typeof b.request === "object") {
+          hoKey = ""; hoCrisis = typeof b.crisisMessage === "string" ? b.crisisMessage : "";
+          var already = b.outcome === "already_open" && typeof b.message === "string" ? b.message : "";
+          var said = [];
+          if (typeof b.notShared === "string") said.push(b.notShared);
+          if (Array.isArray(b.maskedKeys) && b.maskedKeys.length) said.push(hoWords().masked + " " + b.maskedKeys.map(hoPartLabel).join(", "));
+          hoShowRequest(b.request);
+          var at = hoCard.children[hoCrisis ? 1 : 0] || null;
+          if (already) hoCard.insertBefore(el(doc, "p", "uitext", already), at);
+          if (said.length) hoCard.insertBefore(el(doc, "p", "uitext caption homask", said.join(" ")), hoNote);
+          if (hoCrisis) hoSay(hoCrisis);
+          return;
+        }
+        note.textContent = hoErrorLine(r); note.setAttribute("data-error", "1"); hoSay(note.textContent);
+      } finally { if (epoch === hoEpoch) { hoSending = false; sendBtn.disabled = false; } }
+    }
+    // The entry: read the student's requests once, then show an open one or a reply, or the new form.
+    async function hoOpenEntry() {
+      if (!hoRow || destroyed || hoSending || hoActing) return;
+      if (hoCard && hoCard.parentNode) { hoCard.focus(); return; }
+      var epoch = hoEpoch; hoLang = draftLang(); hoSay(hoWords().checking);
+      var r = await hoCall(hoPath("/handover/requests"), "GET");
+      if (epoch !== hoEpoch || destroyed) return;
+      hoSay("");
+      if (hoRow.hidden) return; // 404 or a sign-out answer: reset already ran
+      var latest = null;
+      if (r && r.ok && r.body && Array.isArray(r.body.requests)) {
+        r.body.requests.forEach(function (x) { if (x && typeof x === "object" && validId(x.requestId) && (!latest || String(x.createdAt || "") > String(latest.createdAt || ""))) latest = x; });
+      }
+      if (latest && (latest.status === "sent" || latest.status === "seen" || (latest.status === "replied" && latest.canMarkHelped))) hoShowRequest(latest);
+      else hoShowForm();
+    }
+    if (hoEntry) listen(hoEntry, "click", function () { hoOpenEntry(); });
 
     // 28 Dec: on a phone, side by side, the student makes the chat half or full height (CSS shows it at phone width only)
     var sizer = null;
@@ -3997,7 +4199,7 @@
       }};
     }
     // onLead (a turn, 26 Dec): asks VC for the early line first. Only a window that calls VC itself reads a stream; a site's own route answers in one piece.
-    async function resource(path, method, body, onLead) {
+    async function resource(path, method, body, onLead, outside) {
       var res = null, streamed = false;
       if (!authValid || destroyed) return {ok:false,status:0};
       if (method && method !== 'GET') listCache = {}; // a write (turn, decision, new chat) makes every earlier list read stale
@@ -4006,7 +4208,7 @@
       try {
         var req = {method:method || 'GET', signal:ctl.signal, body:body === undefined ? undefined : JSON.stringify(body)};
         if (direct && onLead) req.stream = true;
-        res = await (direct ? direct.call(path, req, method==='POST' && signedPortal()) : hostFetch(authBase + path, req));
+        res = await (direct ? direct.call(path, req, method==='POST' && signedPortal(), outside) : hostFetch(authBase + path, req));
         var data;
         if (req.stream && isEventStream(res)) {
           streamed = true;
@@ -5136,7 +5338,7 @@
       clearHistory(); forgetGuestChat(); forgetSwitch(); retireFreshChoice();
       accountLines=undefined; pendingChoice=null; pendingTurn=null;
       memoryListeners.splice(0).forEach(function(off){off();});
-      memory.textContent=''; ownedThreads=[]; drawThreads(); draftReset();
+      memory.textContent=''; ownedThreads=[]; drawThreads(); draftReset(); hoReset(true);
       input.value='';updateCount();
       if (consentNeeded || listConsent) showConsentNote();
       else if (busyList) { busyList=false; add('err',"The chat is busy right now. Please try again in a moment."); }
@@ -5499,7 +5701,7 @@
       // the sign-in settles). An open panel and the unsent text are held in this page's memory only (never storage) for the next mount.
       try { win[CARRY_KEY] = page || tabRead(win, NO_RESTORE_KEY) === "1" ? null : { at: carryNow(), open: !panel.hidden, draft: waitingText && input.value.trim() ? waitingText + "\n" + input.value : input.value.trim() ? input.value : waitingText, sheet: Object.keys(draftWork).some(draftEdited) ? { at: draftAt, work: draftWork } : null, auth: !!auth, path: carryPath(), who: carryWho() }; var held = win[CARRY_KEY];
         if (held && typeof setTimeout === "function") { var drop = setTimeout(function () { if (win[CARRY_KEY] === held) win[CARRY_KEY] = null; }, CARRY_MS); if (drop && typeof drop.unref === "function") drop.unref(); } } catch (e) { /* frozen window */ }
-      draftReset(); input.value = ''; memory.textContent = ''; factsBox = null; threadSelect.textContent = ''; status.textContent = '';
+      draftReset(); hoReset(true); input.value = ''; memory.textContent = ''; factsBox = null; threadSelect.textContent = ''; status.textContent = '';
       if (host.parentNode) host.parentNode.removeChild(host);
       root.__vcWidgetMounted = false;
     }
@@ -5803,6 +6005,7 @@
       if (!everRevealed || logAtBottom) log.scrollTop = log.scrollHeight;
       everRevealed = true;
       hideNudge();
+      hoCheck(); // 28 Dec: one read of the handover preview per opening; the chat does not wait for it
       bubble.setAttribute("aria-expanded", "true");
       bubble.setAttribute("aria-label", "Close chat: " + cfg.title);
       if (!greeted && !auth) {
