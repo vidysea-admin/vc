@@ -1088,6 +1088,15 @@ function matchAll(text: string, patterns: readonly RegExp[]): string[] {
 }
 
 /**
+ * 28 Dec: "I feel so overwhelmed I could just disappear". Kept out of CRISIS_PATTERNS because it needs a negative lookahead (the pattern
+ * table is lookahead-free so the spaced-form tests can expand it): the same words followed by a place or time ("for a week", "into the
+ * library", "from the portal") are everyday talk. Subject must be I/we, so "the scholarship might disappear" stays quiet. Fixed
+ * alternation, no nested quantifier, linear.
+ */
+const HEDGED_DISAPPEAR =
+  /\b(i|we)\s+(could|might|should|may)\s+(as\s+well\s+)?(just\s+)?(disappear|vanish|not\s+exist|stop\s+existing|sleep\s+forever|not\s+wake\s+up|never\s+wake\s+up)\b(?!\s+(for|into|in|to|at|from|during|after|before|my|the|this|that|on|under|behind|inside)\b)/i;
+
+/**
  * Deterministic sweep over a single turn's text (D-020: recall only, nothing suppressed). Crisis-
  * level patterns take priority over concern-level ones — a turn that matches both is reported as
  * "crisis" only, since that is the severity the counsellor needs to act on. Every regex runs
@@ -1125,6 +1134,7 @@ export function crisisGuard(text: string): CrisisCheckResult {
     for (const token of matchTokens(view)) crisisMatched.add(`token:${token}`);
     for (const token of matchTokenPairs(view)) crisisMatched.add(token);
     if (matchPointContinuing(view)) crisisMatched.add("token:point-in-continuing");
+    if (HEDGED_DISAPPEAR.test(view)) crisisMatched.add("token:hedged-disappear");
   }
   if (matchPointContinuingPunctuated(text)) crisisMatched.add("token:point-in-continuing");
   for (const twin of new Set([squeezed, leetSqueezed, leetLSqueezed])) {

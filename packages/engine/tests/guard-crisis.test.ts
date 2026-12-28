@@ -1937,3 +1937,33 @@ test("r40 (13 Dec): an explicit self-harm phrase is crisis even as a bare noun o
     "self-esteem tips", "khud ko prove karna hai", "khud ko motivate kaise karu", "apne aap ko improve kaise karu", "khud ko market kaise karu",
     "खुद को मार्केट कैसे करूँ", "खुद को मोटिवेट कैसे करूँ"]) assert.equal(crisisGuard(t).level, "none", t);
 });
+
+// 28 Dec: "I could just disappear" said in distress was missed; ordinary uses of the same verbs must stay quiet.
+test("28 Dec: 'I could just disappear' style wishes are crisis, in English, Hinglish and Hindi", () => {
+  for (const t of [
+    "I feel so overwhelmed I could just disappear",
+    "honestly I might just vanish",
+    "I should just not exist",
+    "I may as well just stop existing",
+    "I could sleep forever",
+    "i might just not wake up",
+    "this makes me want to disappear",
+    "bas gayab ho jaun",
+    "मन करता है बस गायब हो जाऊँ",
+  ]) {
+    assert.equal(crisisGuard(t).level, "crisis", t);
+  }
+});
+
+test("28 Dec: everyday 'disappear / vanish / sleep' sentences are not crisis", () => {
+  for (const t of [
+    "I could disappear for a week after exams",
+    "I could just disappear into the library",
+    "my marks could just disappear from the portal",
+    "the scholarship might disappear",
+    "I could sleep for ten hours",
+    "can I vanish my old profile",
+  ]) {
+    assert.equal(crisisGuard(t).level, "none", t);
+  }
+});
