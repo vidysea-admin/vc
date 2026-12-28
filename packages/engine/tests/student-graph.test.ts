@@ -4585,7 +4585,7 @@ test("28 Dec (T-04): the own-data sign-in reply says what follows and carries ge
   const labels = (ui: unknown) => [...JSON.stringify(ui ?? "").matchAll(/"label":"([^"]+)"/gu)].map((m) => m[1]);
   const judge = failingJudges[0]![1];
   for (const [q, partner, first] of [["Show me my saved grades", "pathlynks-preprod", "Career options"], ["Show me my saved grades", "vidysea-dev", "Costs"], ["mere marks dikhao", "pathlynks-preprod", "Career options"], ["मेरे अंक दिखाओ", "pathlynks-preprod", "करियर विकल्प"],
-    ["Show me my shortlist", "vidysea-dev", "Costs"]] as const) {
+    ["Show me my shortlist", "vidysea-dev", "University Finder"]] as const) {
     const { out } = await gateTurn(q, judge(), partner);
     assert.equal(out.response.state, "sign_in_required", q);
     const said = [GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT].flatMap((t) => Object.entries(t)).find(([, t]) => t === out.response.message);

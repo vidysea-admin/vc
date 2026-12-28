@@ -1808,7 +1808,7 @@ export function chipsOnlyUi(items: readonly { label: string; ask: string }[]): U
   const parsed = UiSurfaceSchema.safeParse(surface);
   return parsed.success ? parsed.data : undefined;
 }
-type ChipGroup = "compare" | "fund" | "apply" | "career" | "find" | "results" | "matches" | "quest" | "why";
+type ChipGroup = "compare" | "fund" | "apply" | "career" | "find" | "results" | "matches" | "quest" | "why" | "careerAbroad" | "about" | "free" | "shortlist";
 /**
  * Fixed next questions per tool group: (label, ask). Each ask makes sense on its own (it names its topic), `{p}` is the place the reply named
  * when it named exactly one. Closed list, never model text.
@@ -1816,7 +1816,7 @@ type ChipGroup = "compare" | "fund" | "apply" | "career" | "find" | "results" | 
 const NEXT_QUESTIONS: Readonly<Record<ChipGroup, Readonly<Record<Lang, readonly (readonly [string, string])[]>>>> = Object.freeze({
   compare: {
     en: [["Compare fees", "How do I compare the tuition fees of two universities{p}?"], ["Living costs", "What are the living costs for an international student{p}?"]],
-    "hi-Latn": [["Fees compare", "Do universities ki tuition fees kaise compare karun{p}?"], ["Rehne ka kharcha", "International student ke liye rehne ka kharcha kitna hota hai{p}?"]],
+    "hi-Latn": [["Fees ki tulna", "Do universities ki tuition fees kaise compare karun{p}?"], ["Rehne ka kharcha", "International student ke liye rehne ka kharcha kitna hota hai{p}?"]],
     hi: [["फीस की तुलना", "दो विश्वविद्यालयों की ट्यूशन फीस की तुलना कैसे करूँ{p}?"], ["रहने का खर्च", "अंतरराष्ट्रीय छात्र के लिए रहने का खर्च कितना होता है{p}?"]],
   },
   fund: {
@@ -1831,8 +1831,8 @@ const NEXT_QUESTIONS: Readonly<Record<ChipGroup, Readonly<Record<Lang, readonly 
   },
   career: {
     en: [["Career options", "What career options fit my interests{p}?"], ["Choose a stream", "How do I choose the right stream after class 10 or 12{p}?"]],
-    "hi-Latn": [["Career options", "Meri ruchi ke hisaab se kaun se career options hain{p}?"], ["Stream chunna", "Class 10 ya 12 ke baad sahi stream kaise chunun{p}?"]],
-    hi: [["करियर विकल्प", "मेरी रुचि के अनुसार कौन से करियर विकल्प हैं{p}?"], ["स्ट्रीम चुनना", "10वीं या 12वीं के बाद सही स्ट्रीम कैसे चुनूँ{p}?"]],
+    "hi-Latn": [["Career options", "Meri ruchi ke hisaab se kaun se career options hain{p}?"], ["Stream kaise chunein?", "Class 10 ya 12 ke baad sahi stream kaise chunun{p}?"]],
+    hi: [["करियर विकल्प", "मेरी रुचि के अनुसार कौन से करियर विकल्प हैं{p}?"], ["स्ट्रीम कैसे चुनें?", "10वीं या 12वीं के बाद सही स्ट्रीम कैसे चुनूँ{p}?"]],
   },
   find: {
     en: [["Costs", "How much does it cost to study abroad{p}?"], ["Scholarships", "Which scholarships can an international student get{p}?"], ["Documents", "What documents do I need to apply to a university{p}?"]],
@@ -1842,18 +1842,39 @@ const NEXT_QUESTIONS: Readonly<Record<ChipGroup, Readonly<Record<Lang, readonly 
   // 23 Dec: the student's own records on PathLynks. Each ask reaches a record reader in its language (Hindi and Hinglish not human-vetted).
   results: {
     en: [["What my results mean", "What do my results mean for me?"], ["My career matches", "What are my top career matches?"], ["Completed assessments", "Which assessments have I completed?"]],
-    "hi-Latn": [["Results ka matlab", "Mere results ka matlab kya hai?"], ["Career matches", "Mere top career matches dikhao"], ["Poore hue assessments", "Mere completed assessments dikhao"]],
+    "hi-Latn": [["Results ka matlab", "Mere results ka matlab kya hai?"], ["Career matches", "Mere top career matches dikhao"], ["Poore kiye assessments", "Mere completed assessments dikhao"]],
     hi: [["नतीजों का मतलब", "मेरे रिजल्ट का मतलब क्या है?"], ["मेरे असेसमेंट", "मेरे असेसमेंट दिखाओ"]],
   },
   matches: {
     en: [["What my results mean", "What do my results mean for me?"], ["Completed assessments", "Which assessments have I completed?"], ["Career options", "What career options fit my interests?"]],
-    "hi-Latn": [["Results ka matlab", "Mere results ka matlab kya hai?"], ["Poore hue assessments", "Mere completed assessments dikhao"], ["Career options", "Meri ruchi ke hisaab se kaun se career options hain?"]],
+    "hi-Latn": [["Results ka matlab", "Mere results ka matlab kya hai?"], ["Poore kiye assessments", "Mere completed assessments dikhao"], ["Career options", "Meri ruchi ke hisaab se kaun se career options hain?"]],
     hi: [["नतीजों का मतलब", "मेरे रिजल्ट का मतलब क्या है?"], ["मेरे असेसमेंट", "मेरे असेसमेंट दिखाओ"], ["करियर विकल्प", "मेरी रुचि के अनुसार कौन से करियर विकल्प हैं?"]],
   },
   quest: {
     en: [["Next activity", "What is my next activity?"], ["My career matches", "What are my top career matches?"], ["Completed assessments", "Which assessments have I completed?"]],
-    "hi-Latn": [["Agli activity", "Meri agli activity kya hai?"], ["Career matches", "Mere top career matches dikhao"], ["Poore hue assessments", "Mere completed assessments dikhao"]],
+    "hi-Latn": [["Agli activity", "Meri agli activity kya hai?"], ["Career matches", "Mere top career matches dikhao"], ["Poore kiye assessments", "Mere completed assessments dikhao"]],
     hi: [["नतीजों का मतलब", "मेरे रिजल्ट का मतलब क्या है?"], ["मेरे असेसमेंट", "मेरे असेसमेंट दिखाओ"]],
+  },
+  // 28 Dec (w6): chips that follow from a reply on Vidysea. Fixed text, chosen by `siteFollowUps`; Hindi and Hinglish not human-vetted.
+  careerAbroad: {
+    en: [["Degree needed", "Which degree do I need for this career?"], ["Study years", "How many years of study does this career take?"], ["Where to study it", "Which country is good to study this career in?"]],
+    "hi-Latn": [["Kaun si degree chahiye", "Is career ke liye kaun si degree chahiye?"], ["Kitne saal padhna hoga", "Is career ke liye kitne saal padhna padta hai?"], ["Kis desh mein padhein", "Is career ke liye kis desh mein padhna accha rahega?"]],
+    hi: [["कौन सी डिग्री चाहिए", "इस करियर के लिए कौन सी डिग्री चाहिए?"], ["कितने साल पढ़ना होगा", "इस करियर के लिए कितने साल पढ़ना पड़ता है?"], ["किस देश में पढ़ें", "इस करियर के लिए किस देश में पढ़ना अच्छा रहेगा?"]],
+  },
+  about: {
+    en: [["Find universities", "How do I find universities on Vidysea?"], ["Compare colleges", "How do I compare colleges on Vidysea?"]],
+    "hi-Latn": [["Universities kaise dhundhein?", "Vidysea par universities kaise dhundhun?"], ["Colleges ki tulna", "Vidysea par colleges ki tulna kaise karun?"]],
+    hi: [["यूनिवर्सिटी खोजें", "Vidysea पर यूनिवर्सिटी कैसे खोजूँ?"], ["कॉलेज की तुलना", "Vidysea पर कॉलेज की तुलना कैसे करूँ?"]],
+  },
+  free: {
+    en: [["What is free", "What can I use on Vidysea for free?"], ["How to start", "How do I get started on Vidysea?"]],
+    "hi-Latn": [["Kya free hai", "Vidysea par free mein kya use kar sakta hoon?"], ["Shuru kaise karein", "Vidysea par shuru kaise karun?"]],
+    hi: [["क्या मुफ़्त है", "Vidysea पर मुफ़्त में क्या इस्तेमाल कर सकता हूँ?"], ["शुरू कैसे करें", "Vidysea पर शुरू कैसे करूँ?"]],
+  },
+  shortlist: {
+    en: [["University Finder", "How do I search for universities on Vidysea?"], ["Adding a university", "How do I add a university to my shortlist?"]],
+    "hi-Latn": [["University Finder", "Vidysea par universities kaise dhundhun?"], ["University kaise add karein?", "Shortlist mein university kaise add karun?"]],
+    hi: [["यूनिवर्सिटी फाइंडर", "Vidysea पर यूनिवर्सिटी कैसे खोजूँ?"], ["यूनिवर्सिटी जोड़ें", "शॉर्टलिस्ट में यूनिवर्सिटी कैसे जोड़ूँ?"]],
   },
   /** Only under matches that were read. */
   why: {
@@ -1889,6 +1910,32 @@ export function nextQuestionChips(tools: readonly CatalogTool[], lang: Lang, pla
 export function questionChips(group: ChipGroup, lang: Lang, asked?: string, at = ""): { label: string; ask: string }[] {
   const plain = (s: string) => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
   return NEXT_QUESTIONS[group][lang].map(([label, ask]) => ({ label, ask: ask.replace("{p}", at) })).filter(({ ask }) => asked === undefined || plain(ask) !== plain(asked));
+}
+
+/**
+ * 28 Dec (w6): a salary, "what does X do" or "careers for someone who likes X" answer on Vidysea is continued by this site's own next steps (degree,
+ * years, country), not by the PathLynks quiz and library. Asks to pick a career for oneself keep them, and so does a student who names a tool or asks
+ * for a quiz or test; both sites are free, so crossing over answers a need, never a habit. A short follow-up ("and in India?") takes the earlier ask.
+ */
+const CAREER_FACT_ASK = /\bsalar(?:y|ies)\b|\bpay(?:s|ing)?\b|\bearn(?:s|ings)?\b|\bwhat\s+does\s+an?\s+[a-z]+(?:\s+[a-z]+)?\s+do\b|\bwhich\s+careers?\s+(?:are|is)\s+(?:good|best)\s+for\s+(?:someone|people|those)\b|सैलरी|वेतन|\bkitni\s+salary\b/iu;
+export function careerFactAsk(text: string, prior?: string): boolean {
+  const t = (text ?? "").slice(0, 400).normalize("NFC");
+  return CAREER_FACT_ASK.test(t) || (t.length <= 40 && prior !== undefined && CAREER_FACT_ASK.test(prior.slice(0, 400).normalize("NFC")));
+}
+export function fitsAskOnSite(t: CatalogTool, partner: string | undefined, text: string, prior?: string): boolean {
+  if (platformOfPartner(partner) !== "vidysea" || toolSite(t) !== "pathlynks") return true;
+  if (/\b(?:quiz|test|assessment|library)\b|क्विज़|क्विज|टेस्ट|लाइब्रेरी/iu.test(text) || toolNamedIn(text, t)) return true;
+  return !careerFactAsk(text, prior);
+}
+const SHORTLIST_ASK = /short\s?-?list|saved\s+universit|शॉर्टलिस्ट|सेव/iu;
+const FREE_ASK = /\b(?:is|are)\s+(?:it|this|that|vidysea|all\s+this)\s+free\b|\bfree\s+(?:hai|to\s+use)\b|मुफ़्त|मुफ्त|फ्री/iu;
+const ABOUT_ASK = /\bwhat\s+is\s+vidysea\b|\babout\s+vidysea\b|\bvidysea\s+(?:kya\s+hai|ke\s+baare)|vidysea\s+क्या/iu;
+/** Fixed next questions that follow from the ask itself on Vidysea; undefined = this ask has none of its own (the older chips stand). */
+export function siteFollowUps(text: string, partner: string | undefined, lang: Lang, careerAsk = false): { label: string; ask: string }[] | undefined {
+  if (platformOfPartner(partner) !== "vidysea") return undefined;
+  const t = (text ?? "").slice(0, 400).normalize("NFC");
+  const group: ChipGroup | undefined = SHORTLIST_ASK.test(t) ? "shortlist" : FREE_ASK.test(t) ? "free" : ABOUT_ASK.test(t) ? "about" : careerAsk ? "careerAbroad" : undefined;
+  return group ? questionChips(group, lang, t) : undefined;
 }
 
 // ---- Tool-location asks ("Can I take the career quiz without signing up?", "Where can I see my career roadmap?") ----
