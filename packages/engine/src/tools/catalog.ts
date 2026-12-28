@@ -2034,9 +2034,18 @@ const NO_FILES_HERE: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.
   "hi-Latn": "Is chat mein file kholi ya check nahi ki ja sakti. Usmein jo likha hai, jaise marks ya course ke naam, woh yahan likh denge to hum uspar baat kar sakte hain.",
   hi: "इस चैट में फ़ाइल खोली या जाँची नहीं जा सकती। उसमें जो लिखा है, जैसे अंक या कोर्स के नाम, वह यहाँ लिख देंगे तो हम उस पर बात कर सकते हैं।",
 });
-/** The place papers go, and for an ask that VC checks them, that the chat reads no file. */
+/** 29 Dec (S-26): "Can I upload my transcript here so you can check it?" asks WHETHER; it is answered, and the page is offered, not opened. */
+export function isUploadHereQuestion(text: string): boolean {
+  return isUploadAsk(text) && UP_WHY_END.test((text ?? "").normalize("NFC"));
+}
+const NOT_IN_CHAT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
+  en: "Not in this chat; documents go into the Document Vault.",
+  "hi-Latn": "Is chat mein nahi; documents Document Vault mein jaate hain.",
+  hi: "इस चैट में नहीं; दस्तावेज़ Document Vault में जाते हैं।",
+});
+/** The place papers go, and for an ask that VC checks them, that the chat reads no file (said first, then the place). */
 export function withFileNote(message: string, text: string, lang: "en" | "hi-Latn" | "hi"): string {
-  return isUploadAsk(text) && UP_WHY_END.test(text.normalize("NFC")) ? `${message}\n\n${NO_FILES_HERE[lang]}` : message;
+  return isUploadHereQuestion(text) ? `${NOT_IN_CHAT[lang]}\n\n${message}\n\n${NO_FILES_HERE[lang]}` : message;
 }
 const OWN_WHERE: readonly { re: RegExp; vidysea?: string; pathlynks?: string }[] = [
   { re: new RegExp(String.raw`${NAV_LEAD}where\s+(?:are|(?:can|do)\s+i\s+${SEE})\s+my\s+(?:uploaded\s+)?documents?${NAV_PAGE}${NAV_TAIL}`, "iu"), vidysea: "documents" },
@@ -2121,7 +2130,7 @@ const HI_OPEN_VERB = new RegExp(String.raw`\s${HI_OPEN}[\s?.!।]*$`, "u");
 /** True when the message tells VC to open the page (`toolLocation` decides which). */
 export function isOpenCommand(text: string): boolean {
   const t = text ?? "";
-  return t.length <= 300 && (OPEN_VERB.test(t) || HI_OPEN_VERB.test(t) || START_SUBJECT_SELECTION.test(t) || isCompareUniversitiesAsk(t) || isUploadAsk(t));
+  return t.length <= 300 && (OPEN_VERB.test(t) || HI_OPEN_VERB.test(t) || START_SUBJECT_SELECTION.test(t) || isCompareUniversitiesAsk(t) || (isUploadAsk(t) && !isUploadHereQuestion(t)));
 }
 // 23 Dec (review): "I want to go to Germany, which documents do I need?" starts like "go to <page>" and was answered with a page. For a page that only the
 // decide call names, the ask itself must be the opening of something: one clause, no question in it and no second wish.

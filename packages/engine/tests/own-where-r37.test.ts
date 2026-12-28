@@ -138,7 +138,10 @@ test("23 Dec (S-26): an upload ask that wants VC to check the papers gets the pl
     const r = await ask("vidysea-dev", q);
     assert.match(r.message ?? "", /Document Vault/, q);
     assert.match(r.message ?? "", /can't open or check a file in this chat/, q);
-    assert.ok(r.hostAction?.url.endsWith(DOCS_PATH), q);
+    // 29 Dec (S-26): it asks WHETHER; the answer comes first and the page is a button, not opened by itself
+    assert.match(r.message ?? "", /^Not in this chat; documents go into the Document Vault\./, q);
+    assert.equal(r.hostAction, undefined, q);
+    assert.ok(r.sources.some((x) => (x.url ?? "").endsWith(DOCS_PATH) || JSON.stringify(x).includes(DOCS_PATH)), q);
     assert.match((await ask("pathlynks-preprod", q)).message ?? "", /Document Vault[\s\S]*can't open or check a file in this chat/, q);
     assert.match((await guest("pathlynks-preprod", q)).message ?? "", /can't open or check a file in this chat/, q);
     assert.match((await guest("vidysea-dev", q)).message ?? "", /Document Vault[\s\S]*can't open or check a file in this chat/, q);
