@@ -1937,7 +1937,12 @@ test("next step on PathLynks (S-WN): with nothing read, a short plan, its two pa
     const after = await go("What should I do next this month?", memory(`${said}\n\nShall I suggest careers that fit what you have shared?`));
     assert.match(after.response.message!, /1\. Finish the assessments in Know Yourself/, said);
     assert.match(JSON.stringify(after.cardUi ?? after.response.ui), /know-yourself/);
+    // 28 Dec (S-WN, a grader): the site's count says none is finished and the chat just said so: never ask it back. Careers just talked over are the ones to open.
+    assert.doesNotMatch(after.response.message!, /Have you finished any|pehle hi poora kar liya|पहले ही पूरा कर लिया/, said);
+    assert.match(after.response.message!, said === TOLD_CAREERS[lang].again ? /2\.[^\n]*(?:careers we just talked about|jin careers ki baat hui|जिन करियर की बात हुई)/ : /(?:Which day this week|Is hafte kis din|इस हफ़्ते किस दिन)[^\n]*\?$/, said);
+    assert.equal(after.response.message!.split("?").length - 1, 1, after.response.message);
   }
+  assert.match(message, /Have you finished any/, "nothing read: the question stays");
   assert.doesNotMatch((await go("What should I do next this month?", memory("Nursing needs biology in Class 12."))).response.message ?? "", /1\. Finish the assessments/);
   // 26 Dec: a results reply is kept as a receipt; with the site's signed count it is results talk, without one it is any record.
   const receipt = (value?: string, asked = "Show my results") => ({ memory: { messages: [{ role: "user", text: asked }, { role: "assistant", text: "Your portal records are checked live. Ask again to see the current result." }], facts: value ? [{ key: "assessment_status", value, source: "pathlynks" }] : [], revision: "r1" } });

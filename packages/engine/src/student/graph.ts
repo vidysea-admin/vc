@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, confirmedValue, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, feesShownBelow, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, STUDY_BUDGETS, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, STUDY_BUDGETS, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -76,7 +76,7 @@ import {
   CRISIS_MESSAGES,
   DEFAULT_REPLY_LANGS,
   GENERAL_GUIDANCE_PROMPT,
-  CHAT_MAX_SENTENCES, CAREER_RECEIPT, MONTH_PLAN, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, CHOICE_AMOUNTS, noResultsLine, noResultsSaid, noResultsAgain, carriedPairHint, chipsInScope, COMPARE_HINTS, WISH_WORDS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
+  CHAT_MAX_SENTENCES, CAREER_RECEIPT, MONTH_PLAN, monthPlanText, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, CHOICE_AMOUNTS, noResultsLine, noResultsSaid, noResultsAgain, carriedPairHint, chipsInScope, COMPARE_HINTS, WISH_WORDS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
   chatLength, chatLengthFor, toldCareersText,
   GENERAL_GUIDANCE_TIMEOUT_MS,
   GROUNDED_GUIDANCE_PROMPT,
@@ -8292,7 +8292,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // B2-3 (5 Dec): a money ask about Germany or the UK gets the curated figure as a fixed line, with its official source, guest and
       // signed-in alike, on both sites (a fact, not a site tool). Never on a decline, crisis, stress, helpline or sign-in reply.
       if (!useBudget && !noToolReply && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/14416|Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text)) {
-        const message = (result.response.message ?? "").trimEnd();
+        const shown = (result.response.message ?? "").trimEnd(), message = dollarNamed(shown);
+        if (message !== shown) result = { ...result, response: { ...result.response, message } };
         // 8 Dec (fix item 1): also when the question asked no amount but the reply names one for that place (PL-G-061, PL-G-071).
         // PL-G-061 (9 Dec, live): "जीवनयापन हेतु सालाना CAN$23,448" is not a funds word figureForReply knows, so the amount stood with no check
         // date. A web answer (every source a web page, official or not) that repeats exactly one curated figure's own amount in its own currency
@@ -9609,7 +9610,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const goal = saved && saved.length <= 40 && !sourceTurnUnsafe(saved) ? saved : undefined, first = !done ? words.start : goal ? words.doneGoal.replace("{goal}", () => goal) : words.done;
     const pages = openableTools("pathlynks").filter((p) => p.id === "career_library" || p.id === (done ? "my_matches" : "page_assessments")).reverse();
     const card = toolCardsUi(pages, lang, false);
-    return { result: movedReply(input, [...(signed ? [] : [words.unseen]), words.plan.replace("{first}", () => first), ...(activity ? [words.activity] : []), done ? words.askDone : words.askStart].join("\n\n"),
+    return { result: movedReply(input, monthPlanText(lang, first, signed?.done, activity === true, recent.map((x) => x.a)),
       { selectedTool: "navigate_steps", ...(card ? { cardUi: card } : {}) }) };
   }
   /** "What now?": one sentence and one page of the closed catalog, on the site the student is on. After a search: compare, then the shortlist; after a shortlist: cost,

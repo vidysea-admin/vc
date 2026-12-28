@@ -958,24 +958,37 @@ export const CAREER_RECEIPT = "Career categories are checked live. Ask again to 
  *  27 Dec: `doneGoal` starts from the matches and the one career goal the student confirmed ({goal}); `activity` only points to the site's next activity, never its name. Not human-vetted (Hindi, Hinglish). */
 export const MONTH_PLAN: Readonly<Record<"en" | "hi-Latn" | "hi", Readonly<Record<"plan" | "unseen" | "start" | "done" | "doneGoal" | "activity" | "askStart" | "askDone", string>>>> = Object.freeze({
   en: { unseen: "I can't see your progress from here right now, so this is a starting plan and not a reading of your results.",
-    plan: "Here is one way to use the next few weeks:\n1. {first}\n2. Open two careers in the Career Library. For each, note what a normal day is like and which subjects it needs.\n3. Come back and tell me which one you liked more and why. Then we can pick the step after that together.",
+    plan: "Here is one way to use the next few weeks:\n1. {first}\n2. {open} For each, note what a normal day is like and which subjects it needs.\n3. Come back and tell me which one you liked more and why. Then we can pick the step after that together.",
     start: "Finish the assessments in Know Yourself. Your career matches come from them.", done: "Open My Matches and pick the two careers that feel most like you.",
     doneGoal: "Open My Matches and pick one career that feels like you, to set next to your saved career goal, {goal}.",
     activity: "PathLynks also has a next activity ready for you. Ask me about your next activity whenever you like.",
     askStart: "Have you finished any of the assessments already?", askDone: "Which of your matches feels most like you so far?" },
   "hi-Latn": { unseen: "Mujhe abhi yahan se aapki progress nahi dikh rahi, isliye yeh ek shuruaati plan hai, aapke results ka matlab nahi.",
-    plan: "Agle kuch hafton ka ek tareeka yeh ho sakta hai:\n1. {first}\n2. Career Library mein do careers kholiye. Har ek ke liye likhiye ki aam din kaisa hota hai aur kaunse subjects chahiye.\n3. Phir mujhe bataiye ki kaunsa zyada pasand aaya aur kyun. Uske baad ka kadam hum saath mein chunenge.",
+    plan: "Agle kuch hafton ka ek tareeka yeh ho sakta hai:\n1. {first}\n2. {open} Har ek ke liye likhiye ki aam din kaisa hota hai aur kaunse subjects chahiye.\n3. Phir mujhe bataiye ki kaunsa zyada pasand aaya aur kyun. Uske baad ka kadam hum saath mein chunenge.",
     start: "Know Yourself mein assessments poore kijiye. Career matches unhi se aate hain.", done: "My Matches kholiye aur do careers chuniye jo aapko sabse zyada apne jaise lagein.",
     doneGoal: "My Matches kholiye aur ek career chuniye jo aapko apne jaisa lage, taaki use aapke saved career goal, {goal}, ke saath rakhkar dekh sakein.",
     activity: "PathLynks par aapke liye ek agli activity bhi hai. Jab chahein, mujhse apni agli activity ke baare mein poochhiye.",
     askStart: "Kya aapne koi assessment pehle hi poora kar liya hai?", askDone: "Ab tak kaunsa match aapko sabse zyada apne jaisa lagta hai?" },
   hi: { unseen: "मुझे अभी यहाँ से आपकी प्रगति नहीं दिख रही, इसलिए यह एक शुरुआती योजना है, आपके नतीजों का मतलब नहीं।",
-    plan: "अगले कुछ हफ़्तों का एक तरीका यह हो सकता है:\n1. {first}\n2. करियर लाइब्रेरी में दो करियर खोलिए। हर एक के लिए लिखिए कि आम दिन कैसा होता है और कौन से विषय चाहिए।\n3. फिर मुझे बताइए कि कौन सा ज़्यादा पसंद आया और क्यों। उसके बाद का कदम हम साथ में चुनेंगे।",
+    plan: "अगले कुछ हफ़्तों का एक तरीका यह हो सकता है:\n1. {first}\n2. {open} हर एक के लिए लिखिए कि आम दिन कैसा होता है और कौन से विषय चाहिए।\n3. फिर मुझे बताइए कि कौन सा ज़्यादा पसंद आया और क्यों। उसके बाद का कदम हम साथ में चुनेंगे।",
     start: "\"खुद को जानें\" में असेसमेंट पूरे कीजिए। करियर मैच उन्हीं से आते हैं।", done: "\"मेरे लिए उपयुक्त करियर\" खोलिए और दो करियर चुनिए जो आपको सबसे ज़्यादा अपने जैसे लगें।",
     doneGoal: "\"मेरे लिए उपयुक्त करियर\" खोलिए और एक करियर चुनिए जो आपको अपने जैसा लगे, ताकि उसे आपके सहेजे हुए करियर लक्ष्य, {goal}, के साथ रखकर देख सकें।",
     activity: "PathLynks पर आपके लिए एक अगली गतिविधि भी है। जब चाहें, मुझसे अपनी अगली गतिविधि के बारे में पूछिए।",
     askStart: "क्या आपने कोई असेसमेंट पहले ही पूरा कर लिया है?", askDone: "अब तक कौन सा मैच आपको सबसे ज़्यादा अपने जैसा लगता है?" },
 });
+/** 28 Dec (S-WN, a grader): the plan's second step and its question. With none finished by the site's own count, the plan never asks back whether one is; careers just talked over are the ones to open. Hindi and Hinglish not human-vetted. */
+const MONTH_STEP = {
+  en: { open: "Open two careers in the Career Library.", openTold: "In the Career Library, open two of the careers we just talked about.", askTold: "Which of those careers would you like to open first?", askNone: "Which day this week could you work on an assessment?" },
+  "hi-Latn": { open: "Career Library mein do careers kholiye.", openTold: "Abhi jin careers ki baat hui, unmein se do Career Library mein kholiye.", askTold: "Unmein se aap pehle kaunsa kholna chahenge?", askNone: "Is hafte kis din aap kisi assessment par kaam kar sakte hain?" },
+  hi: { open: "करियर लाइब्रेरी में दो करियर खोलिए।", openTold: "अभी जिन करियर की बात हुई, उनमें से दो करियर लाइब्रेरी में खोलिए।", askTold: "उनमें से आप पहले कौन सा खोलना चाहेंगे?", askNone: "इस हफ़्ते किस दिन आप किसी असेसमेंट पर काम कर सकते हैं?" },
+} as const;
+/** `done` = how many assessments the site signed as finished, undefined when it signed no count. */
+export function monthPlanText(lang: "en" | "hi-Latn" | "hi", first: string, done: number | undefined, activity: boolean, replies: readonly string[]): string {
+  const words = MONTH_PLAN[lang], step = MONTH_STEP[lang];
+  const told = done === 0 && replies.some((a) => Object.values(TOLD_CAREERS).some((w) => a.includes(w.from) || a.includes(w.again)));
+  return [...(done === undefined ? [words.unseen] : []), words.plan.replace("{first}", () => first).replace("{open}", told ? step.openTold : step.open), ...(activity ? [words.activity] : []),
+    done ? words.askDone : told ? step.askTold : done === 0 ? step.askNone : words.askStart].join("\n\n");
+}
 export const RESULTS_NOT_SEEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
   en: "I can't see your assessment results from here right now.",
   "hi-Latn": "Mujhe abhi yahan se aapke assessment results nahi dikh rahe.",

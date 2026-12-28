@@ -800,6 +800,23 @@ const FIGURE_MONEY: Readonly<Record<string, readonly [string, string]>> = {
   NZD: [String.raw`NZD|NZ\$`, String.raw`NZD\b|New\s+Zealand\s+dollars?\b|न्यू\s?[\p{L}\p{M}]*\s+डॉलर`],
   CAN$: [String.raw`CAD|C(?:AN|A)?\$`, String.raw`CAD\b|Canadian\s+dollars?\b|(?:कनाड|कनेड|कैनाड|कैनेड)[\p{L}\p{M}]*\s+डॉलर`],
 };
+/**
+ * 28 Dec (T-16, live): "सालाना 23,448 केंबियाई डॉलर". The model garbled the name of the currency, so the amount got no dated line either. Beside the exact
+ * amount of an official figure, a word that starts like that figure's own currency and names no real dollar is a slip of it. The amount, any other word and
+ * a reply with no such slip stay exactly as they are.
+ */
+const DOLLAR_HI: Readonly<Record<string, readonly [string, RegExp]>> = {
+  AUD: ["ऑस्ट्रेलियाई", /^(?![ऑआ]स्ट्रेलिय|अमे|अमरी)[अआऑऔ]/u], NZD: ["न्यूज़ीलैंड", /^(?!न्यू|नामी)न/u], CAN$: ["कनाडाई", /^(?!कनाड|कनेड|कैनाड|कैनेड|क[ेै]?र[ेि]?ब|क[ेै]मै?न)क/u],
+};
+export function dollarNamed(reply: string): string {
+  const text = reply.normalize("NFC");
+  const named = text.replace(/(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d{4,6})(\s+)([\p{L}\p{M}]{3,}(?:ई|यन))(?=\s+डॉलर)/gu, (all: string, n: string, gap: string, word: string) => {
+    const own = [...new Set(FIGURES.flatMap((f) => [...f.fact.matchAll(/(AUD|NZD|CAN\$)\s?(\d[\d,]*\d)/gu)].filter((m) => m[2]!.replace(/,/gu, "") === n.replace(/,/gu, "")).map((m) => m[1]!)))];
+    const right = own.length === 1 ? DOLLAR_HI[own[0]!]! : undefined;
+    return right?.[1].test(word) ? `${n}${gap}${right[0]}` : all;
+  });
+  return named === text ? reply : named;
+}
 /** Does the reply state this amount of a figure ("€11,904", "AUD 29,710"), however it writes the currency? */
 function saysFigure(reply: string, amount: string): boolean {
   const names = FIGURE_MONEY[amount.replace(/[\d,\s]+$/u, "")];
