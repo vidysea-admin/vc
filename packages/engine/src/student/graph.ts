@@ -54,6 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, confirmedValue, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
+import { toolForAsk, toolKnownFrom, toolAskLines } from "../tools/catalog.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
@@ -4259,6 +4260,10 @@ function shortlistNames(d: DecideOutput, t: MoveTurn): string[] {
 }
 /** 23 Dec: the decide call read the turn as an ask for a page: where papers go (Document Vault), or an order to open a page that it then called off-topic. A question about
  *  documents, a wish to go to a country and an ask to export or erase data are none (review): they keep their own answer. */
+/** 28 Dec (tools unit): the decide call chose to open one of the site's own tools (calculators, scholarship finder, tests, journey map, SOP checker). */
+function asksForTool(d: DecideOutput): boolean {
+  return d.move === "open_page" && d.readers.length === 0 && toolForAsk(d.page) !== undefined;
+}
 function asksForPage(d: DecideOutput, text: string): boolean {
   if (d.page === null || d.move !== "answer" || d.readers.length > 0 || (d.intent !== "off_topic" && DECIDE_BLOCKED_INTENTS.has(d.intent))) return false;
   const order = openOrder(text), abroad = countriesInLocalized(text).length > 0;
@@ -6994,6 +6999,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (d.move === "application_draft") return draftMove(d, t);
     const site = platformOfPartner(t.input.mode === "anonymous" ? t.input.publicPartner : t.input.auth.tenantId);
     if (!site || distressAsk(t.typed) || distressAsk(t.input.text) || isOutOfScopeQuestion(t.typed)) return undefined;
+    if (asksForTool(d)) return toolOpenMove(d, t);
     if (asksForPage(d, t.input.text)) return pagePlace(d, t);
     if (d.move === "answer" || (DECIDE_BLOCKED_INTENTS.has(d.intent) && !(d.move === "switch_site" && d.intent === "off_topic"))) return undefined;
     if (d.readers.length > 0 && d.move !== "save_to_pathlynks" && d.move !== "add_to_shortlist" && d.move !== "switch_site") return undefined; // the student's own records have their own readers
@@ -7314,6 +7320,23 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   function vaultSwitch(input: StudentTurnInput, lang: ReplyLang): StudentTurnResult | undefined {
     if (input.mode === "anonymous" || deps.blockPortalJourney || platformOfPartner(input.auth.tenantId) !== "pathlynks") return undefined;
     return movedReply(input, withFileNote(VAULT_ON_VIDYSEA[lang], input.text, lang), { selectedTool: "navigate_steps", journeyAction: { ui: portalSwitch("vy_dashboard", lang).ui } });
+  }
+  /** 28 Dec (tools unit): a tool the student asked for ("estimate my cost", "scholarship dhundo", "convert my CGPA") opens at once, beside the chat. The chat names what it already
+   *  knows (country, level, budget, score) in one line, says who does the work (the page calculates and saves, never the chat) and gives one next step. A tool this site does not
+   *  have is the other site's card. A guest gets the public page or the sign-in line from `renderToolLocation`. */
+  function toolOpenMove(d: DecideOutput, t: MoveTurn): Moved | undefined {
+    const { input } = t;
+    const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
+    const site = platformOfPartner(partner);
+    const tool = toolForAsk(d.page);
+    if (!site || !tool || asksToExplain(input.text)) return undefined;
+    const lang = wordsLang(d, t);
+    const signedIn = input.mode !== "anonymous";
+    const known = toolKnownFrom(`${t.typed} ${input.text}`, d.countries, talkBudget(t.typed));
+    const shown = renderToolLocation(tool, lang, signedIn, site);
+    const lines = toolSite(tool) === site ? toolAskLines(tool, known, lang) : "";
+    const result = movedReply(input, [shown.message, lines].filter((x) => x !== "").join("\n\n"), { selectedTool: "navigate_steps", ...(toolSite(tool) === site ? { openPage: tool } : { cardUi: toolCardsUi([tool], lang, !signedIn) }) });
+    return { result: { ...result, response: { ...result.response, sources: shown.sources } } };
   }
   /** The page the decide call named, as the word rules name it: its place, and the page itself opens for a signed-in student on their own site. */
   function pagePlace(d: DecideOutput, t: MoveTurn): Moved | undefined {

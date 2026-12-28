@@ -16,6 +16,7 @@
 
 import { INTEREST_CATEGORY_IDS, QUEST_TASK_PATTERNS, VIDYSEA_RECIPES } from "../tools/navigate.js";
 import { HINDI_COURSE_COMPARE_LOCATION, NEXT_STEP_RE } from "../tools/catalog.js";
+import { EXTRA_DECIDE_PAGE_IDS } from "../tools/catalog.js";
 import { HINGLISH_MARKERS, UNI_WORD_RE, fieldChoiceHint, sameYearsHint } from "./lang.js";
 import { ownShortlistQuestion } from "../tools/portal-journey.js";
 import { DEVANAGARI_CHAR_CLASS, LEARNING_TRIALS, LEARNING_STEPS, BIOLOGY_TRIALS, CAREER_DETAIL_KEY, type ReplyLang, GUEST_SAVED_UNIS_SIGN_IN_TEXT, GUEST_OWN_DATA_SIGN_IN_TEXT, PATHLYNKS_SIGN_IN_TEXT_HI_LATN, PATHLYNKS_REPHRASE_TEXT_HI_LATN, PATHLYNKS_SIGN_IN_TEXT_HI, PATHLYNKS_REPHRASE_TEXT_HI, PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT_HI_LATN, ANONYMOUS_REPHRASE_TEXT_HI_LATN, ANONYMOUS_SIGN_IN_TEXT_HI, ANONYMOUS_REPHRASE_TEXT_HI, ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_EXAMPLE_HI, PATHLYNKS_EXAMPLE_HI_LATN, PATHLYNKS_EXAMPLE_HI, replyLangIs, countriesInLocalized, UNSAVED_OFFER_BY_LANG, NOTHING_REMOVED_BY_LANG, detectScript, detectLanguageOffline, PAGE_CHIPS_BY_LANG, MOVE_WORDS, PAGE_OPENING_BY_LANG, type GuidanceOutcome } from "./lang.js";
@@ -3088,7 +3089,7 @@ export const UNDERSTAND_SKILL = "student-turn-understand";
 export const UNDERSTAND_HISTORY_CHARS = 280;
 /** Reader ids = the student's own record readers (the closed record list without "none"). profile_view is the remembered facts. */
 export const READER_IDS: readonly string[] = RECORDS.filter((r) => r !== "none");
-export const PAGE_IDS: readonly string[] = TOOL_CATALOG.map((t) => t.id);
+export const PAGE_IDS: readonly string[] = [...TOOL_CATALOG.map((t) => t.id), ...EXTRA_DECIDE_PAGE_IDS]; // 28 Dec: the site's GPA, test-score and SOP tools can be named too
 export const REFERS_TO = ["none", "last_answer", "earlier_turn"] as const;
 export const UNDERSTAND_LANGS = ["en", "hi", "hinglish"] as const;
 const oneOf = (list: readonly string[]) => z.enum(list as [string, ...string[]]);
