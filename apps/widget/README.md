@@ -68,6 +68,13 @@ Theme, page layout and memory picture (v1.3.0): three additions, no API change.
 - In Chrome at 360 × 640, the guest conversation measured 312 px inside the floating panel. In a signed-in session it measured 169.1 px with `What I remember` closed, 79.8 px with the sheet open and one saved fact, and 59.4 px with 12 facts. The sheet scrolls and keeps the footer and composer inside the panel. The picture truncates labels at 14 characters. The list shows each label in full.
 - Demo: `demo.html?layout=page`, `?theme=dark`, `?theme=auto`, `?auth=on&facts=5` and `?facts=hostile` against the stub (made-up facts only).
 
+Stitch layout (28 Dec 2026): no API change, no new attribute, nothing new is sent.
+
+- Home: a guest's welcome is followed by 3 or 4 starter questions for the site (PathLynks, Vidysea, or a general set), in Hindi on a Hindi page. Pressing one asks it as typed text; opening sends nothing; the row goes after the first question.
+- Phone (375 px): header buttons, sheet buttons, history list and save buttons are 44 px targets; nothing scrolls sideways.
+- Wide page (`data-vc-layout="page"`, signed in, 900 px or more): the chat history stands at the left as a list, the answer is a centred column of at most 760 px, and the Past chats button is not needed.
+- Escape closes an open sheet (Past chats, What I remember, My application draft) and puts focus back on its button; a second Escape closes the floating chat as before.
+
 Behaviour: Enter sends (Shift+Enter is a new line), Esc closes. 401/403 shows "Chat unavailable" and disables input. 429 shows a countdown for `Retry-After` seconds (1 to 300) and gives the message back to the box. The footer always shows Tele-MANAS 14416 / 112; an `escalated` reply is rendered as a crisis block with the same line. Model text is written with `textContent` only; source links must be http or https.
 
 ## Reusing voice in a host UI

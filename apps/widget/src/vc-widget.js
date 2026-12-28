@@ -50,6 +50,20 @@
   var NUDGE_TEXT = "Hi! Have a question about careers, courses or colleges? Ask me.";
   var GREETING_BODY = "Ask me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor.";
   var GREETING = GREETING_TITLE + "\n" + GREETING_BODY;
+  // 28 Dec (stitch, Home): starter questions under the welcome, by site. Each one is only a question the student may ask; pressing one asks it as typed text.
+  var STARTERS = {
+    pl: { en: ["Which careers suit my interests?", "What can I study after Class 10?", "How do I choose my subjects?", "How do I prepare for entrance exams?"],
+      hi: ["मेरी रुचि के हिसाब से कौन से करियर ठीक रहेंगे?", "10वीं के बाद मैं क्या पढ़ सकता हूँ?", "मैं अपने विषय कैसे चुनूँ?", "प्रवेश परीक्षा की तैयारी कैसे करूँ?"] },
+    vy: { en: ["Which countries are good for my course?", "How do I shortlist universities?", "What do I need to apply abroad?", "How much does it cost to study abroad?"],
+      hi: ["मेरे कोर्स के लिए कौन से देश अच्छे हैं?", "यूनिवर्सिटी की शॉर्टलिस्ट कैसे बनाऊँ?", "विदेश में आवेदन के लिए क्या चाहिए?", "विदेश में पढ़ाई का खर्च कितना आता है?"] },
+    any: { en: ["Which careers suit my interests?", "Which course should I take after school?", "How do I choose a college?"],
+      hi: ["मेरी रुचि के हिसाब से कौन से करियर ठीक रहेंगे?", "स्कूल के बाद मुझे कौन सा कोर्स लेना चाहिए?", "कॉलेज कैसे चुनूँ?"] }
+  };
+  var STARTERS_LABEL = { en: "Try asking", hi: "आप यह पूछ सकते हैं" };
+  function starterChoices(origin, hindi) {
+    var site = origin === PATHLYNKS_SITE ? "pl" : origin === VIDYSEA_SITE ? "vy" : "any";
+    return STARTERS[site][hindi ? "hi" : "en"];
+  }
   var LOOKING_TEXT = "Looking for a sourced answer...", WAIT_TEXT = "One moment..."; // the words beside the typing dots
   var DEFAULT_COLOR = "#0a1e44"; // Vidysea navy
   var DEFAULT_TITLE = "Virtual Counsellor";
@@ -1527,6 +1541,19 @@
       "@media (max-width:480px){.root[data-layout=float] .panel[data-size=half]{height:max(320px,50vh);height:max(320px,50dvh)}}",
       // a short viewport (a phone on its side, a small laptop window, the keyboard up): the fixed rows tighten so the footer with the helpline stays inside the panel; the two sheets scroll instead (F1)
       "@media (max-height:420px){.head{padding-top:4px;padding-bottom:8px}.log{padding:3px 12px}.status{min-height:0}form{margin:2px 8px 4px}.foot{padding:3px 28px 4px;line-height:1.3}.sessions{flex:0 1 auto;min-height:0;overflow-y:auto;padding:4px 12px}.memory{min-height:0}.map,.mapnote{display:none}.draft{padding-top:4px}.dbar{padding:3px 12px}.root[data-draft=open] form,.root[data-draft=open] .status{display:none}.root[data-draft=open] .log{flex-basis:0}}", // the composer is back as soon as the sheet closes
+      // 28 Dec (stitch): Home starters, 44 px touch targets on a phone, and on a wide page the history at the side with the answer in a centred column. Colours are theme variables only.
+      ".starters{display:flex;flex-wrap:wrap;gap:8px;align-self:flex-start;max-width:100%}",
+      ".starter{min-height:44px;padding:8px 14px;font:inherit;font-size:.88rem;text-align:left;color:var(--navy);background:var(--card);border:1px solid var(--muted);border-radius:16px;cursor:pointer}",
+      "@media (max-width:480px){.hbtn{width:44px;height:44px}.head.full .hbtn{width:44px}.mode{min-height:44px}.sessions button,.memory button{min-height:44px}.sessions select{min-height:44px}.savebtns .uibtn{min-height:44px}.ask .ask-head{min-height:44px}}",
+      "@media (min-width:768px){.root[data-layout=page] .log{padding-inline:max(12px,calc((100% - 760px) / 2))}.root[data-layout=page] form{margin-inline:max(10px,calc((100% - 760px) / 2))}}",
+      "@media (min-width:900px){.root[data-layout=page]:not([data-guest]) .panel{display:grid;grid-template-columns:300px minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto auto}" +
+        ".root[data-layout=page]:not([data-guest]) .head,.root[data-layout=page]:not([data-guest]) .foot{grid-column:1 / -1}" +
+        ".root[data-layout=page]:not([data-guest]) .head{grid-row:1}.root[data-layout=page]:not([data-guest]) .memory{grid-column:2;grid-row:2}.root[data-layout=page]:not([data-guest]) .draft{grid-column:2;grid-row:3}" +
+        ".root[data-layout=page]:not([data-guest]) .log{grid-column:2;grid-row:4}.root[data-layout=page]:not([data-guest]) .status{grid-column:2;grid-row:5}.root[data-layout=page]:not([data-guest]) .count{grid-column:2;grid-row:6}" +
+        ".root[data-layout=page]:not([data-guest]) form{grid-column:2;grid-row:7}.root[data-layout=page]:not([data-guest]) .foot{grid-row:8}" +
+        ".root[data-layout=page]:not([data-guest]) .sessions,.root[data-layout=page]:not([data-guest]) .sessions[hidden]{display:flex;flex-direction:column;align-items:stretch;grid-column:1;grid-row:2 / 8;min-height:0;overflow-y:auto;border-bottom:0;border-right:1px solid var(--line)}" +
+        ".root[data-layout=page]:not([data-guest]) .sessions select{flex:1 1 auto;min-height:0}" +
+        ".root[data-layout=page]:not([data-guest]) .hbtn[aria-controls=vc-sessions]{display:none}.root[data-layout=page]:not([data-guest]) .memory{max-height:40vh}}",
     ].join("\n");
   }
 
@@ -2111,9 +2138,25 @@
     var meCount = 0, busy = false, dead = !!auth && !authValid, waitTimer = null, greeted = false, readOnlyChat = false;
     var hist = []; // the one in-memory history both modes share: {node, cls, text}; never stored, never sent to the pop-out window
 
+    // 28 Dec (stitch, Home): the starter row under the guest welcome. A press asks that question as if typed; nothing is sent by opening.
+    var starterRow = null;
+    function dropStarters() { if (starterRow && starterRow.parentNode) starterRow.parentNode.removeChild(starterRow); starterRow = null; }
+    function showStarters() {
+      var hindi = isHindi(pageLang(doc)), row = el(doc, "div", "starters");
+      row.setAttribute("role", "group"); row.setAttribute("aria-label", STARTERS_LABEL[hindi ? "hi" : "en"]);
+      starterChoices(pageOrigin, hindi).forEach(function (q) {
+        var b = el(doc, "button", "starter", q);
+        b.type = "button";
+        b.addEventListener("click", function () { if (busy || dead || waitTimer || destroyed) return; input.value = q; submit(true); });
+        row.appendChild(b);
+      });
+      starterRow = row;
+      log.insertBefore(row, typing);
+    }
     function add(cls, text) {
       if (destroyed) return el(doc, "div");
       if (landingMenu && cls!=="note") removeLanding();
+      if (starterRow && cls === "me") dropStarters(); // 28 Dec: any first question, typed or pressed, ends the starters
       if (freshChoice && cls!=="note") retireFreshChoice();
       if (cls === "crisis" && draftOpen) setSheets(chatsOpen, memOpen); // the helpline is never behind the application draft; its edits stay
       var d = el(doc, "div", "m " + cls);
@@ -6086,6 +6129,7 @@
         w.textContent = "";
         w.appendChild(el(doc, "strong", "wt", GREETING_TITLE));
         w.appendChild(el(doc, "span", "", GREETING_BODY));
+        showStarters();
       }
       if (takeFocus) { if (!input.disabled) input.focus(); else close.focus(); }
       if (outcome && outcome.held) tellHeld();
@@ -6245,7 +6289,23 @@
     listen(input, "keydown", function (ev) {
       if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); submit(true); }
     });
+    // 28 Dec (stitch): Escape closes an open sheet first and gives focus back to the button that opened it; a second Escape closes the chat as before.
+    function closeSheetOnEscape(ev) {
+      if (!(chatsOpen || memOpen || draftOpen)) return false;
+      var opener = memOpen ? memBtn : chatsOpen ? chatsBtn : draftBtn;
+      setSheets(false, false, false);
+      ev.stopPropagation();
+      if (opener && typeof opener.focus === "function") opener.focus();
+      return true;
+    }
+    // 28 Dec (stitch): on a wide page the history list stands at the side (CSS), so the select becomes a real list; the same 900 px as the CSS, read from the window width on mount and on resize.
+    if (page && auth && typeof win.addEventListener === "function") {
+      var applyWide = function () { if (win.innerWidth >= 900) threadSelect.setAttribute("size", "8"); else threadSelect.removeAttribute("size"); };
+      applyWide();
+      win.addEventListener("resize", applyWide);
+    }
     listen(shadow, "keydown", function (ev) {
+      if (ev.key === "Escape" && closeSheetOnEscape(ev)) return;
       if (ev.key === "Escape" && !page && !panel.hidden) { ev.stopPropagation(); shut(); }
     });
 
