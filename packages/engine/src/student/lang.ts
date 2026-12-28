@@ -994,9 +994,9 @@ const MONTH_STEP = {
 /** 28 Dec (unit next): an activity that is ready goes first, with the reason; times only when the student named a period; the saved careers when they could be read.
  *  Hindi and Hinglish not human-vetted. */
 const MONTH_NEXT = {
-  en: { quest: "Open Career Quest and do the next activity PathLynks has ready for you. It is waiting there now.", saved: "Look at the careers you saved and compare two of them.", savedUnread: "I could not read your saved careers just now.", when: ["this week", "next week", "by the end of the month"] },
-  "hi-Latn": { quest: "Career Quest kholiye aur agli activity kijiye jo PathLynks ne aapke liye taiyaar rakhi hai. Woh abhi wahan intezaar kar rahi hai.", saved: "Jo careers aapne save kiye hain unhe dekhiye aur do ko compare kijiye.", savedUnread: "Mujhe abhi aapke saved careers padh nahi paaye.", when: ["is hafte", "agle hafte", "mahine ke end tak"] },
-  hi: { quest: "\"करियर की खोज\" खोलिए और अगली गतिविधि कीजिए जो PathLynks ने आपके लिए तैयार रखी है। वह अभी वहाँ इंतज़ार कर रही है।", saved: "जो करियर आपने सहेजे हैं उन्हें देखिए और दो की तुलना कीजिए।", savedUnread: "मुझसे अभी आपके सहेजे हुए करियर पढ़ नहीं गए।", when: ["इस हफ़्ते", "अगले हफ़्ते", "महीने के अंत तक"] },
+  en: { quest: "Open Career Quest and do the next activity PathLynks has ready for you. It is waiting there now.", saved: "Look at the careers you saved and compare two of them.", savedUnread: "I could not read your saved careers just now.", when: ["if you can, this week", "if you can, next week", "if you can, by the end of the month"] },
+  "hi-Latn": { quest: "Career Quest kholiye aur agli activity kijiye jo PathLynks ne aapke liye taiyaar rakhi hai. Woh abhi wahan intezaar kar rahi hai.", saved: "Jo careers aapne save kiye hain unhe dekhiye aur do ko compare kijiye.", savedUnread: "Mujhe abhi aapke saved careers padh nahi paaye.", when: ["ho sake to is hafte", "ho sake to agle hafte", "ho sake to mahine ke end tak"] },
+  hi: { quest: "\"करियर की खोज\" खोलिए और अगली गतिविधि कीजिए जो PathLynks ने आपके लिए तैयार रखी है। वह अभी वहाँ इंतज़ार कर रही है।", saved: "जो करियर आपने सहेजे हैं उन्हें देखिए और दो की तुलना कीजिए।", savedUnread: "मुझसे अभी आपके सहेजे हुए करियर पढ़ नहीं गए।", when: ["हो सके तो इस हफ़्ते", "हो सके तो अगले हफ़्ते", "हो सके तो महीने के अंत तक"] },
 } as const;
 /** `done` = how many assessments the site signed as finished, undefined when it signed no count.
  *  `more.activityFirst` = the site's next activity is ready (it is the first step, with no trailing pointer); `more.period` = add times; `more.saved` = saved careers counted, or "unread". */
@@ -1034,7 +1034,7 @@ const VY_NEXT = {
     why: { soon: "Something on it is due within two weeks.", open: "You have started it but not finished it.", start: "Nothing is started there yet." },
     whyFind: "Your shortlist is empty.", whyKeep: "Everything I could read is in place." },
   "hi-Latn": {
-    lead: "Main aapko yeh agla kadam sujhaunga:", later: "Uske baad:", unread: "Mujhe abhi aapke {list} padh nahi paaye, isliye isme kuch chhoot sakta hai.",
+    lead: "Aage ka kadam yeh ho sakta hai:", later: "Uske baad:", unread: "Mujhe abhi aapke {list} padh nahi paaye, isliye isme kuch chhoot sakta hai.",
     names: { shortlist: "shortlist", journey: "journey map", applications: "applications", visa: "visa records" },
     step: { journey: { soon: "Apna journey map kholiye aur jo step jaldi due hai use kijiye.", open: "Apna journey map aage badhaiye.", start: "Shortlist kiye hue ek programme ke liye journey map banaiye." },
       application: { soon: "Apni applications kholiye aur jiski deadline paas hai use dekhiye.", open: "Jo application shuru ki thi use poora kijiye. Submit aap khud dabate hain.", start: "Shortlist kiye hue programme ke liye application shuru kijiye." },
@@ -1044,7 +1044,7 @@ const VY_NEXT = {
     why: { soon: "Isme kuch do hafte ke andar due hai.", open: "Aapne ise shuru kiya hai par poora nahi kiya.", start: "Yahan abhi kuch shuru nahi hua hai." },
     whyFind: "Aapki shortlist khaali hai.", whyKeep: "Jo main padh paaya woh sab sahi jagah hai." },
   hi: {
-    lead: "मैं आपको यह अगला कदम सुझाऊँगा:", later: "उसके बाद:", unread: "मुझसे अभी आपके {list} पढ़ नहीं गए, इसलिए इसमें कुछ छूट सकता है।",
+    lead: "आगे का कदम यह हो सकता है:", later: "उसके बाद:", unread: "मुझसे अभी आपके {list} पढ़ नहीं गए, इसलिए इसमें कुछ छूट सकता है।",
     names: { shortlist: "शॉर्टलिस्ट", journey: "जर्नी मैप", applications: "आवेदन", visa: "वीज़ा रिकॉर्ड" },
     step: { journey: { soon: "अपना जर्नी मैप खोलिए और जो कदम जल्दी पूरा करना है उसे कीजिए।", open: "अपना जर्नी मैप आगे बढ़ाइए।", start: "शॉर्टलिस्ट किए हुए एक प्रोग्राम के लिए जर्नी मैप बनाइए।" },
       application: { soon: "अपने आवेदन खोलिए और जिसकी आख़िरी तारीख़ पास है उसे देखिए।", open: "जो आवेदन शुरू किया था उसे पूरा कीजिए। सबमिट आप खुद दबाते हैं।", start: "शॉर्टलिस्ट किए हुए प्रोग्राम के लिए आवेदन शुरू कीजिए।" },
@@ -1090,24 +1090,54 @@ export function vidyseaNextSteps(f: VyNextFacts, lang: "en" | "hi-Latn" | "hi"):
  *  Hindi and Hinglish not human-vetted. */
 export const CHEAPER_ASK_RE = /(?<![\p{L}\p{M}])(?:cheap(?:er|est)?|lower\s+(?:fees?|cost)|less\s+expensive|affordable|sast[ae]|sasti)(?![\p{L}\p{M}])|सस्ते|सस्ता|सस्ती|कम\s+फ़?ीस/iu;
 /** "the first two", "top two", "pehle do", "पहले दो": a place on the page, not a name. */
-export const FIRST_TWO_RE = /(?<![\p{L}\p{M}])(?:(?:first|top)\s+(?:two|2)|pehle\s+(?:do|2)|pahle\s+(?:do|2))(?![\p{L}\p{M}])|पहले\s+(?:दो|2)|शुरू\s+के\s+दो/iu;
-export function cheapestOnPage(rows: readonly { name: string; fee?: string | undefined }[]): { name: string; fee: string }[] {
-  const groups = new Map<string, { name: string; fee: string; n: number }[]>();
-  for (const r of rows) {
-    const m = r.fee === undefined ? null : /\d[\d,]*(?:\.\d+)?/.exec(r.fee);
-    if (!r.fee || !m) continue;
-    const key = r.fee.replace(m[0], "#").toLowerCase().replace(/\s+/g, " ").trim();
-    const g = groups.get(key) ?? [];
-    g.push({ name: r.name, fee: r.fee, n: Number(m[0].replace(/,/g, "")) });
-    groups.set(key, g);
+export const FIRST_TWO_RE = /(?<![\p{L}\p{M}])(?:(?:first|top)\s+(?:two|2)|pehle\s+(?:do|2)|pahle\s+(?:do|2))(?![\p{L}\p{M}])(?!\s+(?:years?|yrs?|semesters?|sems?|terms?|rounds?|months?|saal|sal|varsh|semester|round)(?![\p{L}\p{M}]))|(?:पहले\s+(?:दो|2)|शुरू\s+के\s+दो)(?![\p{L}\p{M}])(?!\s+(?:साल|वर्ष|सेमेस्टर|सेम|राउंड|महीने|टर्म))/iu;
+/** A card title as it is repeated in the chat: one line, no markup marks, at most 80 characters. */
+export const cleanTitle = (name: string): string => name.replace(/[\r\n\t\u2028\u2029]+/g, " ").replace(/[*_`#<>{}\[\]|~\\]+/g, "").replace(/\s+/g, " ").trim().slice(0, 80).trim();
+const CURRENCY = /^(?:[A-Za-z]{3}|[$\u00a3\u20ac\u20b9])$/;
+/** One plain amount: a currency (code or sign, before or after), digits with thousands commas and at most two decimals, an optional period word. Anything else (a range, "Free", "1.500", "10 lakh") is not plain. */
+function plainFee(fee: string | undefined): { cur: string; period: string; n: number } | undefined {
+  const t = (fee ?? "").normalize("NFKC").replace(/\s+/g, " ").trim();
+  const m = /^(?:([A-Za-z]{3}|[$\u00a3\u20ac\u20b9])\s?)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?(?:\s?([A-Za-z]{3}))?(?:\s?(?:\/|per\s+|a\s+)(year|yr|annum|semester|sem|term|month|course|credit)|\s(yearly|annually))?$/i.exec(t);
+  if (!m) return undefined;
+  const cur = (m[1] ?? m[4] ?? "").toUpperCase();
+  if ((m[1] && m[4]) || (cur !== "" && !CURRENCY.test(cur))) return undefined;
+  const n = Number(`${m[2]!.replace(/,/g, "")}${m[3] ?? ""}`);
+  const raw = (m[5] ?? m[6] ?? "").toLowerCase();
+  const period = raw === "yr" || raw === "annum" || raw === "yearly" || raw === "annually" ? "year" : raw === "sem" ? "semester" : raw;
+  return Number.isFinite(n) && n > 0 ? { cur, period, n } : undefined;
+}
+/** The fees of the cards in the order of lowest first, only when EVERY card shows one plain amount in the same currency and the same period; else []. Two or more cards are needed. */
+export function cheapestOnPage(rows: readonly { name: string; fee?: string | undefined }[], limit?: { n: number; cur?: string | undefined }): { name: string; fee: string }[] | "limit" {
+  if (rows.length < 2) return [];
+  const read = rows.map((r) => ({ r, f: plainFee(r.fee) }));
+  const first = read[0]!.f;
+  if (!first || read.some((x) => !x.f || x.f.cur !== first.cur || x.f.period !== first.period)) return [];
+  let list = read.map((x) => ({ name: x.r.name, fee: x.r.fee!, n: x.f!.n }));
+  if (limit) {
+    if (limit.cur !== undefined && limit.cur !== first.cur) return [];
+    list = list.filter((x) => x.n <= limit.n);
+    if (list.length === 0) return "limit";
   }
-  const best = [...groups.values()].sort((a, b) => b.length - a.length)[0];
-  return best && best.length >= 2 ? best.sort((a, b) => a.n - b.n).slice(0, 3).map(({ name, fee }) => ({ name, fee })) : [];
+  return list.sort((a, b) => a.n - b.n).slice(0, 3).map(({ name, fee }) => ({ name, fee }));
+}
+/** "under 10000", "below CAD 10,000", "10000 se kam", "10000 से कम": the number the student set as a limit; undefined when none or when it carries a unit word (lakh, k) the chat cannot weigh. */
+export function feeLimitAsked(text: string): { n: number; cur?: string } | "unit" | undefined {
+  const t = text.normalize("NFKC");
+  const m = /(?:under|below|less\s+than|within|up\s*to|upto|max(?:imum)?)\s*(?:([A-Za-z]{3}|[$\u00a3\u20ac\u20b9])\s*)?(\d[\d,]*(?:\.\d+)?)(\s*[\p{L}]+)?/iu.exec(t) ?? /(\d[\d,]*(?:\.\d+)?)(\s*[\p{L}]+)?\s*(?:se\s+kam|se\s+neeche|tak|से\s+कम|तक)/iu.exec(t);
+  if (!m) return undefined;
+  const first = /^(?:under|below|less|within|up|upto|max)/i.test(m[0]!);
+  const cur = first ? m[1] : undefined, num = first ? m[2]! : m[1]!, unit = (first ? m[3] : m[2])?.trim().toLowerCase();
+  if (unit && !/^(?:in|usd|cad|gbp|eur|aud|inr|se|tak)$/.test(unit) && !/^(?:se|से|तक)$/u.test(unit)) return "unit";
+  const n = Number(num.replace(/,/g, ""));
+  return Number.isFinite(n) && n > 0 ? { n, ...(cur ? { cur: cur.toUpperCase() } : {}) } : undefined;
 }
 export const CHEAPER_WORDS = {
-  en: { cant: "I cannot sort or filter the site's list from here.", lowest: "Of the cards on the page now, these show the lowest fee:", none: "The cards on the page now show no fee I can compare, so I cannot tell which are cheaper.", tail: "The filter window on the page can narrow the list." },
-  "hi-Latn": { cant: "Main site ki list ko yahan se sort ya filter nahi kar sakta.", lowest: "Abhi page ke cards mein sabse kam fee yeh dikha rahe hain:", none: "Abhi page ke cards mein aisi fee nahi dikh rahi jisse main compare kar sakoon, isliye nahi bata sakta ki kaun sasta hai.", tail: "Page ka filter window list ko aur chhota kar sakta hai." },
-  hi: { cant: "मैं यहाँ से साइट की सूची को सॉर्ट या फ़िल्टर नहीं कर सकता।", lowest: "अभी पेज के कार्ड में सबसे कम फ़ीस ये दिखा रहे हैं:", none: "अभी पेज के कार्ड में ऐसी फ़ीस नहीं दिख रही जिसकी मैं तुलना कर सकूँ, इसलिए नहीं बता सकता कि कौन सस्ते हैं।", tail: "पेज का फ़िल्टर विंडो सूची को और छोटा कर सकता है।" },
+  en: { cant: "I cannot sort or filter the site's list from here.", lowest: "Of the cards on the page now, these show the lowest fee:", lowestFirst: "Of the first {n} cards on the page, these show the lowest fee:",
+    none: "I cannot compare the fees on these cards for certain, so I cannot tell which are cheaper.", noneUnder: "None of the cards I can compare shows a fee within your limit.", tail: "The filter window on the page can narrow the list." },
+  "hi-Latn": { cant: "Site ki list ko yahan se sort ya filter nahi kiya ja sakta.", lowest: "Abhi page ke cards mein sabse kam fee yeh dikha rahe hain:", lowestFirst: "Page ke pehle {n} cards mein sabse kam fee yeh dikha rahe hain:",
+    none: "In cards ki fee ki pakki tulna nahi ho paati, isliye yeh nahi kaha ja sakta ki kaun sasta hai.", noneUnder: "Jin cards ki tulna ho paati hai unmein se kisi ki fee aapki seema ke andar nahi hai.", tail: "Page ke filter window se list aur chhoti ki ja sakti hai." },
+  hi: { cant: "साइट की सूची को यहाँ से सॉर्ट या फ़िल्टर नहीं किया जा सकता।", lowest: "अभी पेज के कार्ड में सबसे कम फ़ीस ये दिखा रहे हैं:", lowestFirst: "पेज के पहले {n} कार्ड में सबसे कम फ़ीस ये दिखा रहे हैं:",
+    none: "इन कार्ड की फ़ीस की पक्की तुलना नहीं हो पाती, इसलिए यह नहीं कहा जा सकता कि कौन सस्ते हैं।", noneUnder: "जिन कार्ड की तुलना हो पाती है उनमें से किसी की फ़ीस आपकी सीमा के अंदर नहीं है।", tail: "पेज के फ़िल्टर विंडो से सूची और छोटी की जा सकती है।" },
 } as const;
 export const RESULTS_NOT_SEEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
   en: "I can't see your assessment results from here right now.",

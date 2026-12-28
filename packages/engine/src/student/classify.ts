@@ -672,6 +672,9 @@ const NEXT_STEP_RES: RegExp[] = [
   /\bnext\s+steps?\s+(?:for\s+me|kya)\b/iu,
   /\bab\s+(?:mujhe\s+)?kya\s+kar(?:na|u|un|oon)\b/iu,
   /(?:मेरा|अगला)\s+(?:अगला\s+)?(?:कदम|स्टेप)/u,
+  // 28 Dec (unit next): whole-message asks in plain words; the caller anchors them to the whole text.
+  /\b(?:ab\s+(?:mujhe\s+)?|mujhe\s+ab\s+|(?:is|iss)\s+(?:hafte|mahine|mahina)\s+(?:mujhe\s+)?(?:ab\s+)?|aage\s+)kya\s+kar(?:na|u|un|oon)\b/iu,
+  /(?:^|\s)(?:(?:अब|आगे)\s*(?:मुझे\s*)?|मुझे\s*(?:अब\s*)?)क्या\s*(?:करूँ|करूं|करना|करें)/u,
 ];
 export function isNextStepAsk(text: string, bareOnly = false): boolean {
   const t = (text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
@@ -686,7 +689,7 @@ export function isNextStepAsk(text: string, bareOnly = false): boolean {
     const rest = bare.slice(match[0].length);
     if (/^(?:\s+(?:kya\s+hai|क्या\s+है))?$/iu.test(rest)) return true;
     // "Next step kya" and "ab mujhe kya karna" already include the question word.
-    return /\b(?:kya|karna)$/iu.test(match[0]) && /^\s+(?:hai|है)$/iu.test(rest);
+    return (/\b(?:kya|karna)$/iu.test(match[0]) && /^\s+(?:hai|है)$/iu.test(rest)) || (/(?:karna|करना)$/iu.test(match[0]) && /^\s+(?:hai|chahiye|chahie|है|चाहिए)$/iu.test(rest));
   });
 }
 
@@ -2404,6 +2407,9 @@ const OWN_PROGRESS_RULES: [StudentIntentTool, RegExp][] = [
   ["vidysea_progress", new RegExp(`${T_LEAD}where\\s+do\\s+i\\s+stand(?:\\s+(?:now|right\\s+now|so\\s+far))?${T_TAIL}`, "i")],
   ["vidysea_progress", new RegExp(`${T_LEAD}(?:so\\s+)?what(?:'s|\\s+is|\\s+should\\s+i\\s+do|\\s+do\\s+i\\s+do)?\\s+(?:my\\s+)?next(?:\\s+steps?)?(?:\\s+for\\s+me)?${T_TAIL}`, "i")],
   ["vidysea_progress", new RegExp(`${T_LEAD}(?:my\\s+)?next\\s+steps?${T_TAIL}`, "i")],
+  // 28 Dec (unit next): whole-message next-step asks in plain words, with an optional period; a topic (a class, field, country, intake) in the text keeps today's answer.
+  ["vidysea_progress", new RegExp(`${T_LEAD}(?:(?:is|iss)\\s+(?:hafte|mahine|mahina)\\s+)?(?:so\\s+)?(?:what\\s+(?:should|do|can|must)\\s+i\\s+do\\s+(?:next|now|then)|what(?:'s|\\s+is)?\\s+(?:my\\s+)?next(?:\\s+steps?)?(?:\\s+for\\s+me)?|(?:ab\\s+(?:mujhe\\s+)?|mujhe\\s+ab\\s+|(?:is|iss)\\s+(?:hafte|mahine|mahina)\\s+(?:mujhe\\s+)?(?:ab\\s+)?)kya\\s+(?:karu|karun|karoon|karna\\s+(?:hai|chahiye|chahie))|(?:ab\\s+)?aage\\s+kya\\s+karna\\s+(?:hai|chahiye|chahie))(?:\\s+(?:this|is|iss)\\s+(?:week|month|hafte|mahine|mahina))?${T_TAIL}`, "i")],
+  ["vidysea_progress", /^\s*(?:इस\s*(?:हफ(?:\u093c)?्ते|महीने)\s*)?(?:(?:अब|आगे)\s*(?:मुझे\s*)?|मुझे\s*(?:अब\s*)?)क्या\s*(?:करूँ|करूं|करना\s*(?:है|चाहिए)|करें)(?:\s*इस\s*(?:हफ(?:\u093c)?्ते|महीने))?[\s?.!।]*$/u],
   ["vidysea_progress", new RegExp(`${T_LEAD}(?:ab\\s+)?aage\\s+kya\\s+(?:karu|karun|karoon|karna\\s+hai)${T_TAIL}`, "i")],
   ["vidysea_progress", new RegExp(`${T_LEAD}(?:mera|meri)\\s+(?:progress|status)\\s+(?:dikhao|dikhaiye|batao|bataiye|kya\\s+hai)${T_TAIL}`, "i")],
   // 3 Dec (T-SI-9): "मेरे आवेदन की स्थिति क्या है", "मेरे आवेदन दिखाओ", "मेरी एप्लीकेशन का स्टेटस क्या है". "मेरे/मेरा/मेरी" is required.
@@ -4852,7 +4858,13 @@ const THIS_SPAN_RE = new RegExp(String.raw`^\s{0,3}${SPAN}[\s,]{1,3}|[\s,]{1,3}$
 /** "What should I do next", with or without "this month", and nothing else in it. */
 /** 28 Dec (unit next): the student named a period ("this month", "is mahine", "इस महीने"), so a plan may carry times. */
 export const namesPeriod = (text: string): boolean => THIS_SPAN_RE.test(text.normalize("NFC"));
-export const bareNextStep = (text: string): boolean => text.length <= 200 && isNextStepAsk(text.normalize("NFC").replace(THIS_SPAN_RE, ""), true);
+/** What is left of a bare ask once its period ("this month", "is mahine") is taken out: "kya karna chahiye" names a next step only beside that period. */
+const PERIOD_ASK_RE = /^(?:mujhe\s+)?(?:ab\s+)?kya\s+kar(?:na\s+(?:hai|chahiye|chahie)|u|un|oon)$|^(?:मुझे\s*)?(?:अब\s*)?क्या\s*(?:करूँ|करूं|करना\s*(?:है|चाहिए)|करें)$/iu;
+export const bareNextStep = (text: string): boolean => {
+  if (text.length > 200) return false;
+  const whole = text.normalize("NFC"), rest = whole.replace(THIS_SPAN_RE, "");
+  return isNextStepAsk(rest, true) || (rest !== whole && !isSavedDataAsk(rest) && PERIOD_ASK_RE.test(rest.replace(/[?!.।\s]+$/u, "").trim()));
+};
 /** What `applyMove` works from. `input.text` is the text models may see (a guest's is masked); `typed` is what was typed, read only by the stress check. */
 export interface MoveTurn { input: StudentTurnInput; typed: string; lang: ReplyLang; seen: readonly SeenTurn[] }
 export const STUDY_PLACE_RE = /\b(?:colleges?|universit(?:y|ies)|unis?|courses?|program(?:me)?s?|degrees?|schools?|institutes?|study|studies|studying|admissions?|scholarships?|go|going|move|moving|m\.?s|m\.?a|b\.?s|b\.?a|ph\.?d|llm|llb|meng|beng)\b/u;

@@ -2008,8 +2008,8 @@ test("next step on PathLynks (S-WN): with nothing read, a short plan, its two pa
     facts: [{ key: "assessment_status", value: "3 assessments completed", source: "pathlynks" }, ...(activity ? [{ key: "quest_next_step", value: "Join a science club", source: "pathlynks" }] : []),
       ...goals.map((value) => ({ key: "career_goal", value, source: "student-confirmed" })), ...over] } });
   // 28 Dec (unit next): the activity that is ready goes first with the button to its page; the plan carries times only when the student named a period.
-  for (const [text, first, when] of [["What should I do next this month?", /1\. Open Career Quest[^\n]*ready for you[^\n]*\(this week\)/, /\(next week\)[\s\S]*\(by the end of the month\)/],
-    ["is mahine ab mujhe kya karna hai?", /1\. Career Quest kholiye[^\n]*\(is hafte\)/, /\(agle hafte\)[\s\S]*\(mahine ke end tak\)/], ["इस महीने मेरा अगला कदम क्या है", /1\. "करियर की खोज" खोलिए[^\n]*\(इस हफ़्ते\)/u, /\(अगले हफ़्ते\)[\s\S]*\(महीने के अंत तक\)/u]] as const) {
+  for (const [text, first, when] of [["What should I do next this month?", /1\. Open Career Quest[^\n]*ready for you[^\n]*\(if you can, this week\)/, /\(if you can, next week\)[\s\S]*\(if you can, by the end of the month\)/],
+    ["is mahine ab mujhe kya karna hai?", /1\. Career Quest kholiye[^\n]*\(ho sake to is hafte\)/, /\(ho sake to agle hafte\)[\s\S]*\(ho sake to mahine ke end tak\)/], ["इस महीने मेरा अगला कदम क्या है", /1\. "करियर की खोज" खोलिए[^\n]*\(हो सके तो इस हफ़्ते\)/u, /\(हो सके तो अगले हफ़्ते\)[\s\S]*\(हो सके तो महीने के अंत तक\)/u]] as const) {
     const turn = await go(text, live(["Doctor"])), said = turn.response.message!;
     assert.match(said, first, text);
     assert.match(said, when, text);
@@ -2024,6 +2024,12 @@ test("next step on PathLynks (S-WN): with nothing read, a short plan, its two pa
     const said = (await go("What should I do next this month?", live(goals, [], undefined, [], false))).response.message!;
     assert.match(said, /1\. Open My Matches and pick the two careers/, String(goals));
     assert.doesNotMatch(said, /saved career goal|end my life|hopeless|coral/, String(goals));
+  }
+  // 28 Dec (repair): with the activity ready AND a goal that reads as distress, the activity goes first and the goal is still never repeated.
+  for (const goals of [["I want to end my life"], ["I feel hopeless"]]) {
+    const said = (await go("What should I do next this month?", live(goals))).response.message!;
+    assert.match(said, /1\. Open Career Quest/, String(goals));
+    assert.doesNotMatch(said, /saved career goal|end my life|hopeless/, String(goals));
   }
   // Stress in the recent talk: no plan, even when the matches came with it. Nothing talked over yet and no next activity: the plan, with the goal.
   assert.doesNotMatch((await go("What should I do next this month?", live(["Doctor"], [], ["I feel hopeless, show my career matches", "Which careers match me best?"]))).response.message ?? "", /My Matches and pick/);

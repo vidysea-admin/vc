@@ -40,6 +40,7 @@
  * The provider is any LlmProvider; production passes the configured FailoverProvider (B6). A provider
  * failure is the apology + `retryable` (A12), never a guessed answer.
  */
+import { cleanTitle, feeLimitAsked } from "./lang.js";
 import { vidyseaNextSteps, cheapestOnPage, CHEAPER_ASK_RE, CHEAPER_WORDS, FIRST_TWO_RE, type VyNextFacts } from "./lang.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
@@ -5650,7 +5651,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (s.tool === "vidysea_progress" && deps.pathlynks?.getQuestProfile) return { result: await pathlynksTool(s.input, "pathlynks_quest_progress") };
           return { result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", decided: s.decided === true, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) };
         }
-        return { result: await timedStage("site_data", () => pathlynksTool(s.input, s.tool as PathlynksToolName | VidyseaToolName, Boolean(s.priorFlag), s.tool === "vidysea_progress" && s.input.mode === "authenticated" && platformOfPartner(s.input.auth.tenantId) === "vidysea" && isNextStepAsk(s.input.text, true) ? askLang(s.replyLang, s.input.text) : false)) };
+        return { result: await timedStage("site_data", () => pathlynksTool(s.input, s.tool as PathlynksToolName | VidyseaToolName, Boolean(s.priorFlag), s.tool === "vidysea_progress" && s.input.mode === "authenticated" && platformOfPartner(s.input.auth.tenantId) === "vidysea" && (isNextStepAsk(s.input.text, true) || bareNextStep(s.input.text)) ? askLang(s.replyLang, s.input.text) : false)) };
       }
       if (s.tool === "navigate_steps") return { result: await navigateTool(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", decided: s.decided === true, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) };
       // 3 Dec (T-SI-4): with no ranking behind it the placeholder line would be the whole reply. The ask goes to the knowledge base instead.
@@ -6201,23 +6202,32 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       facts.journey = r.jm.rows.length;
       for (const row of r.jm.rows) {
         const f = allowedFields(row, PATHLYNKS_ALLOWED_COLUMNS.vidysea_journey_maps);
-        if (near(f.get("nextduedate"))) facts.soon.journey = true;
         const d = fieldInt(f, "milestonescompleted"), t = fieldInt(f, "milestonestotal");
-        if (t !== undefined && t > 0 && d !== undefined && d < t) facts.open.journey = true;
+        const allDone = d !== undefined && t !== undefined && t > 0 && d >= t;
+        if (!allDone && near(f.get("nextduedate"))) facts.soon.journey = true;
+        // "Started" only when the record counts a finished milestone; 0 of 5 says nothing of the kind.
+        if (d !== undefined && d > 0 && t !== undefined && d < t) facts.open.journey = true;
       }
     }
     if (r.ap?.rows) {
       facts.applications = r.ap.rows.length;
+      // The site's own status words (application_started, in_progress, submitted, offer_*, enrolled, rejected, closed_declined, accepted). A final or submitted row is never "finish" and never "due soon";
+      // a word not known says nothing beyond its dates.
       for (const row of r.ap.rows) {
         const f = allowedFields(row, PATHLYNKS_ALLOWED_COLUMNS.vidysea_applications);
-        const submitted = f.get("submissiondate") !== undefined;
-        if (!submitted && near(f.get("applicationdeadline"))) facts.soon.application = true;
-        if (!submitted) facts.open.application = true;
+        const status = (f.get("applicationstatus") ?? "").toLowerCase().trim().replace(/[\s-]+/g, "_");
+        const final = f.get("submissiondate") !== undefined || /^(?:submitted|offer_received|offer_accepted|offer_declined|accepted|enrolled|rejected|closed_declined|closed|declined|withdrawn)$/.test(status);
+        if (final) continue;
+        if (near(f.get("applicationdeadline"))) facts.soon.application = true;
+        if (/^(?:application_started|in_progress|started|draft)$/.test(status)) facts.open.application = true;
       }
     }
     if (r.vi?.rows) {
       facts.visa = r.vi.rows.length;
-      for (const row of r.vi.rows) if (near(allowedFields(row, PATHLYNKS_ALLOWED_COLUMNS.vidysea_visa).get("interviewdate"))) facts.soon.visa = true;
+      for (const row of r.vi.rows) {
+        const f = allowedFields(row, PATHLYNKS_ALLOWED_COLUMNS.vidysea_visa);
+        if (!/^(?:approved|granted|rejected|refused|completed|closed)$/.test((f.get("status") ?? "").toLowerCase().trim()) && near(f.get("interviewdate"))) facts.soon.visa = true;
+      }
     }
     return facts;
   }
@@ -6396,7 +6406,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             seen.read = true;
             const page = plan.page ? catalogTool(plan.page) : undefined;
             const card = page && toolCardsUi([page], nextStep, false);
-            return { ...done(plan.message.slice(0, PATHLYNKS_MESSAGE_MAX)), ...(card ? { cardUi: card } : {}) };
+            // The plan states what the records say (counts, near dates): it is kept as a receipt only, like every other record reply.
+            return { ...done(plan.message.slice(0, PATHLYNKS_MESSAGE_MAX)), livePortalResult: "vidysea_list" as const, ...(card ? { cardUi: card } : {}) };
           }
           const [sl, jm, ap, vi, fv, sc] = await Promise.all([
             guarded(() => port.getShortlistedProgrammes(studentId)), guarded(() => port.getJourneyMaps?.(studentId)), guarded(() => port.getApplications?.(studentId)),
@@ -7173,15 +7184,21 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const row = rows.find((r) => r.name === name);
       const about = row ? [row.city, row.rank && `${words.rank} ${row.rank}`, row.fee && `${words.fee} ${row.fee}`] : [compare.find((c) => c.name === name)?.uni];
       const shows = about.filter(Boolean).join(", ");
-      return `- ${name}${shows === "" ? "" : `: ${shows}`}`;
+      return `- ${cleanTitle(name)}${shows === "" ? "" : `: ${cleanTitle(shows)}`}`;
     };
     const message = written ?? `${words.shows}\n${names.map(line).join("\n")}`;
     return movedReply(input, countQuestionMarks(message) > 0 ? message : `${message}\n\n${words.matters}`);
   }
   function cheaperReply(page: PageState, t: MoveTurn): StudentTurnResult {
-    const lang = askLang(t.lang, t.typed), w = CHEAPER_WORDS[lang], low = cheapestOnPage(page.rows ?? []);
-    const message = [low.length >= 2 ? `${w.cant} ${w.lowest}\n${low.map((r) => `- ${r.name}: ${r.fee}`).join("\n")}` : `${w.cant} ${w.none}`, pageFiltersLine(page, lang), w.tail].filter((x) => x !== "").join("\n\n");
-    return movedReply(t.input, message, { nextChips: pageChips(page, t) });
+    const lang = askLang(t.lang, t.typed), w = CHEAPER_WORDS[lang], rows = page.rows ?? [];
+    // Only part of the list is on the page (more to load, or a larger count than the cards read): the lowest is the lowest of those cards, and said so.
+    const partial = page.more === true || (page.shown ?? 0) > rows.length;
+    const asked = feeLimitAsked(t.typed);
+    const low = asked === "unit" ? [] : cheapestOnPage(rows, asked);
+    const head = partial ? w.lowestFirst.replace("{n}", String(rows.length)) : w.lowest;
+    const list = Array.isArray(low) && low.length >= 2 || (Array.isArray(low) && low.length === 1 && asked !== undefined && asked !== "unit") ? low.map((r) => `- ${cleanTitle(r.name)}: ${cleanTitle(r.fee)}`).join("\n") : undefined;
+    const body = low === "limit" ? `${w.cant} ${w.noneUnder}` : list ? `${w.cant} ${head}\n${list}` : `${w.cant} ${w.none}`;
+    return movedReply(t.input, [body, pageFiltersLine(page, lang), w.tail].filter((x) => x !== "").join("\n\n"), { nextChips: pageChips(page, t) });
   }
   /** 23 Dec (S-WN): "what should I do next this month?" on PathLynks when no step of the student's own can be read and no choice is being talked over: a short plan and its two pages.
    *  Undefined = the turn keeps the path it had. */
@@ -7206,7 +7223,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const pages = openableTools("pathlynks").filter((p) => ids.includes(p.id)).sort((a, b) => (activityFirst ? ids.indexOf(a.id) - ids.indexOf(b.id) : ids.indexOf(b.id) - ids.indexOf(a.id)));
     const card = toolCardsUi(pages, lang, false);
     return { result: movedReply(input, monthPlanText(lang, first, signed?.done, activity === true, recent.map((x) => x.a), { activityFirst, period: namesPeriod(t.typed), ...(saved === undefined ? {} : { saved }) }),
-      { selectedTool: "navigate_steps", ...(card ? { cardUi: card } : {}) }) };
+      { selectedTool: "navigate_steps", livePortalResult: "activity", ...(savedRead?.status === "ok" ? { recordRead: true as const } : {}), ...(card ? { cardUi: card } : {}) }) };
   }
   /** "What now?": one sentence and one page of the closed catalog, on the site the student is on. After a search: compare, then the shortlist; after a shortlist: cost,
    *  scholarships or the visa. With nothing to go on from, the turn keeps the path it had (a signed-in student's own journey is read there). */
@@ -7222,7 +7239,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (page?.at === "search" && !["ready", "unreadable", "loading"].includes(page.state)) return { result: await pageReply(page, t) }; // nothing found: that comes first
       const from = page?.at === "shortlist" ? 2 : page?.at === "compare" ? 1 : page?.at === "search" ? (page.rows?.length === 1 ? 1 : 0) : searchSeen(t.seen) ? 0 : undefined;
       // 28 Dec (unit next): with no page or search to go on from, a signed-in student's own records say the next step.
-      if (from === undefined) return !guest && deps.vidysea && !deps.blockPortalJourney && input.mode === "authenticated" && input.auth.tenantId === partner ? { result: await pathlynksTool(input, "vidysea_progress", false, askLang(lang, t.typed)) } : undefined;
+      if (from === undefined) return !guest && deps.vidysea && !deps.blockPortalJourney && input.mode === "authenticated" && input.auth.tenantId === partner && (isNextStepAsk(t.typed, true) || bareNextStep(t.typed)) ? { result: await pathlynksTool(input, "vidysea_progress", false, askLang(lang, t.typed)) } : undefined;
       const steps = NEXT_STEPS.slice(from);
       const step = steps.find((s) => s === d.page) ?? steps.find((s) => !stepShown(s, t.seen)) ?? steps.at(-1)!;
       id = step;
@@ -7426,7 +7443,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   /** What the open page shows, from the page alone (the caller cleaned it). A page that is still loading, empty, broken or unreadable gets its fixed line and no model
    *  call. An empty search offers another country, and the same search without its budget when it held one. */
   async function pageReply(page: PageState, t: MoveTurn): Promise<StudentTurnResult> {
-    const { input, lang } = t;
+    const { input } = t;
+    const lang = askLang(t.lang, t.typed); // 28 Dec: the page answer follows the language the student typed in
     const fixed = pageSummaryText(page, lang);
     if (page.state !== "ready" || fixed === lineFor(PAGE_UNREADABLE_BY_LANG, lang)) {
       const again = page.state === "empty" && page.q !== undefined ? withoutBudget(page.q) : undefined;

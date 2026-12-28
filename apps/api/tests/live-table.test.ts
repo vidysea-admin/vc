@@ -353,3 +353,41 @@ for (const site of [pl, { ...vy, text: "Compare my shortlist.", fact: { ...vy.fa
     }
   });
 }
+
+// 28 Dec (unit next): the "what should I do next" plans state what the student's records say (counts, near dates, saved careers). They are delivered once and stored as a receipt only.
+for (const [site, tool, grant] of [[vy, "vidysea_progress", "vidysea_list"], [pl, "navigate_steps", "activity"]] as const) {
+  test("28 Dec next-plan " + site.tenant + ": the plan is shown once and only a neutral receipt is stored and replayed", async () => {
+    const extracted: unknown[] = [];
+    const w = world(site, {
+      usage: intercept(result => { result.selectedTool = tool; Object.assign(result, { livePortalResult: grant }); result.response.message = "1. SECRET-PLAN-STEP: your shortlist is empty."; }),
+      extractFacts: async t => { extracted.push(t.response); return []; },
+    });
+    try {
+      const token = await studentToken(adult(id, site.tenant)), thread = await newThread(w, token, id);
+      const ask = () => call(w, "POST", turnsPath(id, thread), { token, body: { text: "What should I do next?", clientTurnId: "plan" } });
+      const fresh = await ask();
+      assert.equal(fresh.status, 200, fresh.body);
+      assert.match(fresh.json.message, /SECRET-PLAN-STEP/);
+      await settle();
+      assert.deepEqual(extracted, []);
+      assert.doesNotMatch(everythingStored(w.fakeDb), /SECRET-PLAN-STEP|shortlist is empty/);
+      const replay = await ask();
+      assert.equal(replay.status, 200, replay.body);
+      assert.match(replay.json.message, /checked live/);
+      assert.doesNotMatch(replay.body, /SECRET-PLAN-STEP/);
+      const history = await call(w, "GET", threadsPath(id) + "/" + thread, { token });
+      assert.doesNotMatch(history.body + everythingStored(w.fakeDb), /SECRET-PLAN-STEP/);
+    } finally { w.cleanup(); }
+  });
+}
+test("28 Dec next-plan: the grant is refused on the wrong tool or the wrong site", async () => {
+  for (const [site, tool, grant] of [[vy, "search_kb", "vidysea_list"], [pl, "search_kb", "activity"], [pl, "vidysea_progress", "vidysea_list"]] as const) {
+    const w = world(site, { usage: intercept(result => { result.selectedTool = tool; Object.assign(result, { livePortalResult: grant }); result.response.message = "SECRET-PLAN-STEP"; }) });
+    try {
+      const token = await studentToken(adult(id, site.tenant)), thread = await newThread(w, token, id);
+      const r = await call(w, "POST", turnsPath(id, thread), { token, body: { text: "What should I do next?", clientTurnId: "bad" } });
+      assert.equal(r.status, 404, r.body);
+      assert.doesNotMatch(r.body + everythingStored(w.fakeDb), /SECRET-PLAN-STEP/);
+    } finally { w.cleanup(); }
+  }
+});

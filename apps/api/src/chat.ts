@@ -2278,11 +2278,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         const authorized = journeyOwner && persistText && leaseToken!==undefined && snapshot!==undefined &&
           !response.hostAction && !activityCheck && (!assessmentCheck || liveRecord==="assessment") && !matchCheck && !result.retryable &&
           ((liveRecord==="vidysea_list" && site==="vidysea-dev" && !switchCard &&
-             ["vidysea_applications","vidysea_visa","vidysea_favourites","vidysea_saved_scholarships","vidysea_journey_maps"].includes(result.selectedTool ?? "")) ||
+             ["vidysea_applications","vidysea_visa","vidysea_favourites","vidysea_saved_scholarships","vidysea_journey_maps","vidysea_progress"].includes(result.selectedTool ?? "")) ||
            (liveRecord==="assessment" && portalOwner && !switchCard &&
              (result.selectedTool==="pathlynks_assessment" || result.selectedTool==="pathlynks_report")) ||
            (liveRecord==="activity" && portalOwner && !switchCard && result.selectedTool==="pathlynks_year_plan" &&
              memory?.facts.some(f=>f.source==="pathlynks" && f.key==="quest_next_step")) ||
+           // 28 Dec (unit next): the month plan of a PathLynks student (counts, saved careers, the ready activity) is kept as a receipt too.
+           (liveRecord==="activity" && portalOwner && !switchCard && result.selectedTool==="navigate_steps") ||
            (liveRecord==="linked" && who.signedStudent && who.other && snapshot.policy.startsWith("linked-v1:") &&
              result.selectedTool==="navigate_steps" && (portalOwner
                ? who.other.tenantId==="vidysea-dev" && (destination==="vy_shortlist" || destination==="vy_journey")
