@@ -1847,6 +1847,27 @@ test("28 Dec (S-31): an essay question right after the sheet was shown does not 
   } finally { w.cleanup(); }
 });
 
+// 28 Dec (w5 signed): the live model left draftEssay off for "what would you fill in for my statement of purpose", so the draft list came again (with the budget).
+// An ask about what goes into the SOP is the essay path whatever flag came back: outline from known facts, one question, no budget, in all three languages.
+test("28 Dec (w5): a question about what goes into the SOP is answered as the SOP outline, not the sheet, even when the decision left draftEssay off", async () => {
+  const { w, say } = await draftWorld();
+  try {
+    const sheet = await say("Help me draft my application for a masters in computer science at TU Munich with my drone project and a budget of 25 lakh a year. Draft only, do not submit anything.", { draftOp: "open", draftValues: [{ key: "course", value: "masters in computer science" }, { key: "university", value: "TU Munich" }, { key: "projects", value: "drone project" }, { key: "budget", value: "25 lakh a year" }] });
+    assert.match(sheet.message, /- Course: masters in computer science/);
+    for (const [text, lang, outline, ask] of [
+      ["What would you fill in for my statement of purpose, from what you know about me?", "english", /1\. Opening: .*masters in computer science[\s\S]*What you have done: drone project/, /What drew you to this course\?$/],
+      ["SOP me kya likhu?", "hinglish", /1\. Shuruaat: .*masters in computer science[\s\S]*Aapne kya kiya hai: drone project/, /\?$/],
+      ["statement of purpose points", "english", /1\. Opening:/, /\?$/],
+    ] as const) {
+      const res = await say(text, { draftOp: "open", lang } as never);
+      assert.doesNotMatch(res.message, /udget|25 lakh|What did you study last|Kya aapne|pichhli padhai/i, res.message);
+      assert.match(res.message, outline, res.message);
+      assert.equal(questions(res.message), 1, res.message);
+      assert.match(res.message, ask, res.message);
+    }
+  } finally { w.cleanup(); }
+});
+
 test("28 Dec (S-31): only the same whole line counts as shown; a value changed on the sheet meanwhile is printed, also when it is the start of the older one", async () => {
   const { w, say } = await draftWorld();
   try {

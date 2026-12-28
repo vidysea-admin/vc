@@ -1422,7 +1422,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const notes = (w: ReturnType<typeof draftWith>): string[] => [...(w.tooLong ? [say(DRAFT_LINES.tooLong)] : []), ...(w.left.length > 0 ? [say(DRAFT_LINES.left, { list: listed(w.left) })] : []),
         ...(w.unmatched.length > 0 ? [say(DRAFT_LINES.unmatched, { list: labels(w.unmatched) })] : []), ...refused];
       if (first.changed.length === 0 && !(draft === undefined && base.lines.length > 0 && !first.tooLong && (ask.op === "save" || (ask.op === "change" && ask.values.length > 0)))) {
-        const over = draft ? rowsOf(draft).filter((r) => !OUTLINE_KEYS.has(r.key) || r.value.length > 100) : [];
+        const over = draft ? rowsOf(draft).filter((r) => (!OUTLINE_KEYS.has(r.key) || r.value.length > 100) && !(ask.essay && r.key === "budget")) : []; // 28 Dec: a budget is no part of an SOP
         const line = ask.op === "change" ? (notes(first).length > 0 ? [] : [draft && ask.values.length > 0 ? say(DRAFT_LINES.already, { n: draft.revision }) : say(DRAFT_LINES.unclear)])
           : ask.op === "save" ? [draft ? say(DRAFT_LINES.kept, { n: draft.revision }) : say(DRAFT_LINES.nothing)]
           // 25 Dec (S-31): asked about the essay, the sheet above the outline shows only what the outline does not hold (the country, documents, a long line it cuts).
