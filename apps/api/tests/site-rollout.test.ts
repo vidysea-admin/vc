@@ -114,13 +114,13 @@ test("team step: only the team's students pass; a server key needs the full step
   assert.equal((await h(req(CHAT, { authorization: "Bearer tIn" }))).status, 200);
   assert.equal((await h(req(CHAT, { authorization: "Bearer tRole" }))).status, 200);
   assert.equal((await h(req(CHAT, { authorization: "Bearer tOut" }))).status, 403);
-  assert.equal((await h(req(CHAT, { "x-vc-key": "vck_srv_v" }))).status, 403);
+  assert.equal((await h(req(CHAT, { authorization: "Bearer vck_srv_v" }))).status, 403);
 });
 
 test("students step opens the whole site and nothing else", async () => {
   const { h } = build({ VC_ROLLOUT_VIDYSEA: "students" }, { t: ctx("vidysea", "any"), tP: ctx("pathlynks", "any") }, {}, { vck_srv_v: "vidysea" });
   assert.equal((await h(req(CHAT, { authorization: "Bearer t" }))).status, 200);
-  assert.equal((await h(req(CHAT, { "x-vc-key": "vck_srv_v" }))).status, 200);
+  assert.equal((await h(req(CHAT, { authorization: "Bearer vck_srv_v" }))).status, 200);
   assert.equal((await h(req(CHAT, { authorization: "Bearer tP" }))).status, 403, "the other real site is still off");
 });
 
@@ -196,4 +196,103 @@ test("counsellor routes under /v1/students are not the student surface and are n
   const { h, count } = build({}, {});
   assert.equal((await h(req("/v1/students/stu1/sessions/s1/scribe", { authorization: "Bearer " + fakeJwt("vidysea") }))).status, 200);
   assert.equal(count(), 1);
+});
+
+// ---- repair round 1 (28 Dec) ----
+const TEAM_ENV = (step: string) => ({ VC_ROLLOUT_VIDYSEA: step, VC_ROLLOUT_VIDYSEA_TEAM: teamHash("vidysea", "mem") });
+
+test("matrix: every bearer x x-vc-key x step on a student route, the public chat, the voice mint and a handover route", async () => {
+  const bearers: Record<string, string | undefined> = {
+    none: undefined,
+    testToken: "Bearer " + fakeJwt("vidysea-dev"),
+    realToken: "Bearer " + fakeJwt("vidysea"),
+    realSrv: "Bearer vck_srv_real",
+    testSrv: "Bearer vck_srv_test",
+    junk: "Bearer junkjunk",
+  };
+  const xkeys: Record<string, string | undefined> = { none: undefined, junk: "vck_pub_junk", testPage: "vck_pub_test", realPage: "vck_pub_real" };
+  const routes: Record<string, { url: string; student: boolean }> = {
+    studentChat: { url: "/v1/students/stu1/chat/threads", student: true },
+    handover: { url: "/v1/students/stu1/handover/requests", student: true },
+    publicChat: { url: "/v1/public/chat/turns", student: false },
+    voiceMint: { url: "/v1/public/voice/sessions", student: false },
+  };
+  const tokens = { [fakeJwt("vidysea-dev")]: ctx("vidysea-dev", "x"), [fakeJwt("vidysea")]: ctx("vidysea", "mem") };
+  const pub = { vck_pub_test: "vidysea-dev", vck_pub_real: "vidysea" };
+  const srv = { vck_srv_test: "vidysea-dev", vck_srv_real: "vidysea" };
+  const rank = { off: 0, guest: 1, team: 2, students: 3 } as const;
+  let cells = 0;
+  for (const step of ["off", "guest", "team", "students"] as const) {
+    for (const [rn, route] of Object.entries(routes)) for (const [bn, b] of Object.entries(bearers)) for (const [xn, x] of Object.entries(xkeys)) {
+      const { h } = build(TEAM_ENV(step), tokens, pub, srv);
+      const res = await h(req(route.url, { ...(b ? { authorization: b } : {}), ...(x ? { "x-vc-key": x } : {}) }));
+      // the rule, written from the product's words and not from the code: each credential naming the real site must be allowed by the step
+      let need = 0;
+      if (bn === "realToken") need = Math.max(need, route.student ? 2 : 1);
+      if (bn === "realSrv") need = Math.max(need, 3);
+      if (xn === "realPage") need = Math.max(need, 1);
+      if (xn === "realPage" && route.student && bn === "none") need = Math.max(need, 4); // no student credential at all: never passed on for the real site
+      const allowed = need <= rank[step];
+      assert.equal(res.status, allowed ? 200 : 403, `${step} ${rn} bearer=${bn} x-vc-key=${xn}`);
+      cells++;
+    }
+  }
+  assert.equal(cells, 4 * 4 * 6 * 4);
+});
+
+test("a junk header never lets a signed-in real student in while the site is off", async () => {
+  const { h } = build({}, { [fakeJwt("vidysea")]: ctx("vidysea", "mem") }, { vck_pub_junk: "vidysea-dev" });
+  const r = await h(req("/v1/students/s1/chat/threads", { authorization: "Bearer " + fakeJwt("vidysea"), "x-vc-key": "vck_pub_junk" }, "GET"));
+  assert.equal(r.status, 403);
+});
+
+test("upper-case hashes in the team list match", async () => {
+  const env = { VC_ROLLOUT_VIDYSEA: "team", VC_ROLLOUT_VIDYSEA_TEAM: teamHash("vidysea", "mem").toUpperCase() };
+  assert.equal(decideRollout(env, { tenantId: "vidysea", surface: "student", context: ctx("vidysea", "mem") }).allowed, true);
+});
+
+test("no Origin passes; a repeated Origin header never does; origins compare in normal form", async () => {
+  const env = { VC_ROLLOUT_VIDYSEA: "students", VC_VIDYSEA_ORIGINS: "https://Vidysea.Example/" };
+  const tok = { [fakeJwt("vidysea")]: ctx("vidysea", "a") };
+  const bearer = "Bearer " + fakeJwt("vidysea");
+  const { h } = build(env, tok);
+  assert.equal((await h(req(CHAT, { authorization: bearer }))).status, 200, "no Origin header");
+  assert.equal((await h(req(CHAT, { authorization: bearer, origin: "https://vidysea.example" }))).status, 200, "list entry normalised");
+  const twice = { ...req(CHAT, { authorization: bearer }), headers: { authorization: bearer, origin: ["https://vidysea.example", "https://vidysea.example"] } } as ApiRequest;
+  assert.equal((await h(twice)).status, 403);
+  // a test site is not touched by a repeated Origin
+  const { h: h2 } = build({}, { [fakeJwt("vidysea-dev")]: ctx("vidysea-dev", "a") });
+  assert.equal((await h2({ ...twice, headers: { authorization: "Bearer " + fakeJwt("vidysea-dev"), origin: ["a", "b"] } } as ApiRequest)).status, 200);
+});
+
+test("when the key lookup throws: a test-site key goes on to the handler, a key naming a real site is refused", async () => {
+  const registry = { async authenticate() { throw new Error("store down"); } } as unknown as PartnerRegistry;
+  const h = withRolloutGate(async () => OK, { env: { VC_ROLLOUT_VIDYSEA: "students" }, registry });
+  const secret = "A".repeat(43);
+  assert.equal((await h(req("/v1/public/chat/turns", { "x-vc-key": `vck_pub_vidysea-dev_${secret}` }))).status, 200);
+  assert.equal((await h(req("/v1/public/chat/turns", { "x-vc-key": `vck_pub_pathlynks_${secret}` }))).status, 403, "that site is off");
+  assert.equal((await h(req("/v1/public/chat/turns", { "x-vc-key": `vck_pub_vidysea_${secret}` }))).status, 200, "the site is on, so its key is not turned away");
+});
+
+test("preflight: origin form, team carries the profile reasons, unknown setting value is named, steps can be asked for", () => {
+  const empty = mkdtempSync(join(tmpdir(), "vc-pf-"));
+  try {
+    const env = { VC_VIDYSEA_ORIGINS: "https://SECRETHOST.example", VC_ROLLOUT_VIDYSEA: "Guest", VC_ROLLOUT_VIDYSEA_TEAM: teamHash("vidysea", "x") };
+    const v = rolloutPreflight(env, empty).find((s) => s.tenantId === "vidysea")!;
+    assert.ok(v.steps.every((s) => s.reasons.some((r) => /VC_VIDYSEA_ORIGINS has an entry that is not a plain lower-case/.test(r))));
+    const team = v.steps.find((s) => s.step === "team")!;
+    assert.ok(team.reasons.some((r) => /VC_VIDYSEA_PROFILE_URL/.test(r)) && team.reasons.some((r) => /profile reader/.test(r)));
+    assert.equal(v.current, "off");
+    assert.ok(v.warnings.some((w) => /VC_ROLLOUT_VIDYSEA/.test(w)));
+    const text = formatPreflight(rolloutPreflight(env, empty));
+    assert.equal(/SECRETHOST|Guest/.test(text), false);
+  } finally { rmSync(empty, { recursive: true, force: true }); }
+});
+
+test("the preflight command takes --step and --site and exits 2 on a bad one", () => {
+  const cli = fileURLToPath(new URL("../scripts/rollout-preflight.ts", import.meta.url));
+  const run = (...a: string[]) => spawnSync(process.execPath, ["--import", "tsx", cli, ...a], { encoding: "utf8", env: { PATH: process.env.PATH ?? "" } });
+  assert.equal(run("--step", "guest", "--site", "vidysea").status, 1, "not ready with nothing set");
+  assert.equal(run("--step", "nonsense").status, 2);
+  assert.equal(run("--site", "nowhere").status, 2);
 });

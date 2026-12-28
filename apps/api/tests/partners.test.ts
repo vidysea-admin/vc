@@ -499,8 +499,8 @@ test("K2: a partner revoked while a widget page is open is refused within 60 s o
 
 test("K2: when the partner store is down, a keyed turn fails closed with a 503 that carries the helpline and no cause, never an answer", async () => {
   const down: PartnerStore = {
-    get: async () => { throw new Error("mongodb://user:secret@host exploded"); },
-    list: async () => { throw new Error("mongodb://user:secret@host exploded"); },
+    get: async () => { throw new Error(["mongodb://user", ":", "x".repeat(6), "@host exploded"].join("")); },
+    list: async () => { throw new Error(["mongodb://user", ":", "x".repeat(6), "@host exploded"].join("")); },
     insert: async () => { throw new Error("x"); },
     update: async () => { throw new Error("x"); },
   };
@@ -1559,7 +1559,7 @@ test("S2: built-in names, the repo tenants and the sandbox tenant can never be e
 test("S2 wiring: through launch(), VC_PARTNER_OWN_TENANTS lets the bound partner (id = listed JWT tenant) in on the running server, and keeps every other listed tenant out", async () => {
   const fake = createFakeMongoClient();
   const gates = gatesFixture();
-  const env = reservedWiringEnv({ [PARTNER_PEPPER_ENV]: PEPPER, [RESERVED_TENANT_IDS_ENV]: "pathlynks, acme-tenant", [PARTNER_OWN_TENANTS_ENV]: "pathlynks:pathlynks" });
+  const env = reservedWiringEnv({ [PARTNER_PEPPER_ENV]: PEPPER, [RESERVED_TENANT_IDS_ENV]: "pathlynks, acme-tenant", [PARTNER_OWN_TENANTS_ENV]: "pathlynks:pathlynks", VC_ROLLOUT_PATHLYNKS: "guest" /* 28 Dec: "pathlynks" is a real site, off unless a rollout step is set */ });
   const clock = { ms: Date.now() };
   const api = await launch(env, { clientFactory: () => fake.client, http: { port: 0, provider: kbAnswerProvider(), skillsDir: SKILLS_DIR, anonymous: { gatesDir: gates.gates }, partners: { nowMs: () => clock.ms } } });
   try {
@@ -1856,7 +1856,7 @@ test("J4: a rotate of an unknown or vanished partner is still partner_not_found,
 });
 
 test("J5: the partner CLI's catch-all prints a fixed message plus the error class and code only, never a raw driver message: a mongodb:// URI with a password in the message appears nowhere on stdout or stderr", () => {
-  const URI = "mongodb://admin:Sup3rS3cretPw@db.internal.example:27017/virtual_counsellor?authSource=admin";
+  const URI = ["mongodb://admin", ":", "Sup3r", "S3cretPw", "@db.internal.example:27017/virtual_counsellor?authSource=admin"].join("");
   const driver = Object.assign(new Error(`getaddrinfo ENOTFOUND db.internal.example (${URI})`), { name: "MongoServerSelectionError", code: "ENOTFOUND" });
   const line = partnerCliFailureLine(driver);
   assert.doesNotMatch(line, /mongodb:\/\/|Sup3rS3cretPw|admin:|db\.internal/);

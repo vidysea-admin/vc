@@ -76,6 +76,13 @@ export function decideRollout(env: Env, ask: RolloutAsk): RolloutDecision {
 
 const originsOf = (env: Env, site: RealSite): string[] => (env[site.originsEnv] ?? "").split(",").map((o) => o.trim()).filter((o) => o !== "");
 
+/** The site's configured origins in normal form. An entry that cannot be normalised is dropped here (the preflight reports it). */
+const normalOrigins = (env: Env, site: RealSite): string[] => {
+  const out: string[] = [];
+  for (const o of originsOf(env, site)) { try { out.push(normalizeOrigin(o)); } catch { /* reported by the preflight */ } }
+  return out;
+};
+
 const refuse = (): ApiResponse => respond(403, { error: "site_not_live", message: "VC is not switched on for this site yet." }, { "cache-control": "no-store" });
 const unauthorized = (): ApiResponse => respond(401, { error: "unauthorized" }, { "www-authenticate": 'Bearer realm="vc-api"' });
 
@@ -86,9 +93,14 @@ export interface RolloutGateDeps {
   studentTokens?: StudentJwtVerifier;
 }
 
+/** The partner id a key names in its own text (`vck_<scope>_<partnerId>_<secret>`); used only when the registry cannot be read. */
+const KEY_SHAPE = /^vck_(pub|srv)_(.+)_[A-Za-z0-9_-]{43}$/;
+
 /**
- * Wraps the public and student chat routes. A request whose tenant is a real site is let through only when its step allows it; every other request
- * (test sites, other partners, other paths, preflights) goes straight to `inner`. A failed lookup of a real site's credential is a refusal, never a pass.
+ * Wraps the public and student chat routes. EVERY credential in the request is looked at (bearer token or key, and x-vc-key); if any one names a real
+ * site, that site's step must allow it, else the request is refused. On a student route the handlers use only the bearer, and x-vc-key counts as a guest
+ * credential only; on a public route x-vc-key and a bearer key are the guest credentials. A request that names no real site (test sites, other partners, other
+ * paths, preflights) goes straight to `inner`, also when the key registry cannot be read. A real-site credential that cannot be checked is a refusal, never a pass.
  */
 export function withRolloutGate(inner: ApiHandler, deps: RolloutGateDeps): ApiHandler {
   return async (req) => {
@@ -99,43 +111,66 @@ export function withRolloutGate(inner: ApiHandler, deps: RolloutGateDeps): ApiHa
     const studentRoute = isStudentChatPath(pathname);
     if (!studentRoute && !pathname.startsWith("/v1/public/")) return inner(req);
 
+    // One Origin header, in normal form, on the site's list. No Origin (not a browser) passes; a repeated one never does.
     const origin = singleHeader(req.headers, "origin");
     const originOk = (tenantId: string): boolean => {
       const site = siteOf(tenantId);
-      const list = site ? originsOf(deps.env, site) : [];
-      return list.length === 0 || typeof origin !== "string" || list.includes(origin);
+      if (origin === null) return false;
+      const list = site ? normalOrigins(deps.env, site) : [];
+      if (list.length === 0 || origin === undefined) return true;
+      try { return list.includes(normalizeOrigin(origin)); } catch { return false; }
     };
-    const check = (tenantId: string, ask: Omit<RolloutAsk, "tenantId">): ApiResponse | undefined => {
-      if (!siteOf(tenantId)) return undefined;
-      return decideRollout(deps.env, { tenantId, ...ask }).allowed && originOk(tenantId) ? undefined : refuse();
+    const allow = (tenantId: string, ask: Omit<RolloutAsk, "tenantId">): boolean =>
+      !siteOf(tenantId) || (decideRollout(deps.env, { tenantId, ...ask }).allowed && originOk(tenantId));
+
+    /** Which tenant a key belongs to: the registry's answer, else (registry unreadable) the id the key itself names. */
+    const keyTenant = async (key: string): Promise<string | undefined> => {
+      const scope = key.startsWith("vck_srv_") ? "srv" : "pub";
+      try { return (await deps.registry?.authenticate(key, scope))?.partnerId; } catch { return KEY_SHAPE.exec(key)?.[2]; }
     };
 
-    // 1. a partner key: a page key in the header (guest chat), or a key as the bearer
     const headerKey = singleHeader(req.headers, PARTNER_KEY_HEADER);
     const authorization = singleHeader(req.headers, "authorization");
     const bearer = typeof authorization === "string" ? bearerToken(authorization) : undefined;
-    const key = typeof headerKey === "string" && headerKey.trim() !== "" ? headerKey.trim() : bearer?.startsWith("vck_") ? bearer : undefined;
-    if (key !== undefined) {
-      const scope = key.startsWith("vck_srv_") ? "srv" : "pub";
-      let partnerId: string | undefined;
-      try { partnerId = (await deps.registry?.authenticate(key, scope))?.partnerId; } catch { return refuse(); }
-      if (partnerId === undefined || !siteOf(partnerId)) return inner(req);
-      // a page key is public: it opens guest chat and nothing signed in
-      return check(partnerId, { surface: studentRoute ? (scope === "pub" ? "guest" : "server") : "guest" }) ?? (studentRoute && scope === "pub" ? refuse() : inner(req));
-    }
+    const bearerKey = bearer?.startsWith("vck_") ? bearer : undefined;
+    const bearerJwt = bearer !== undefined && bearerKey === undefined ? bearer : undefined;
+    const xKey = typeof headerKey === "string" && headerKey.trim() !== "" ? headerKey.trim() : undefined;
 
-    // 2. a student token
-    if (studentRoute && bearer !== undefined && deps.studentTokens) {
+    // x-vc-key: a guest credential (a server key there needs the full step)
+    if (xKey !== undefined) {
+      const t = await keyTenant(xKey);
+      if (t !== undefined && siteOf(t)) {
+        if (!allow(t, { surface: xKey.startsWith("vck_srv_") ? "server" : "guest" })) return refuse();
+        // the student handlers ignore x-vc-key, so a real-site key alone on a student route is no credential there
+        if (studentRoute && bearer === undefined) return refuse();
+      }
+    }
+    // a key as the bearer: a server key is the whole site; a page key is never a student
+    if (bearerKey !== undefined) {
+      const t = await keyTenant(bearerKey);
+      if (t !== undefined && siteOf(t)) {
+        const srv = bearerKey.startsWith("vck_srv_");
+        if (studentRoute && !srv) return refuse();
+        if (!allow(t, { surface: srv ? "server" : "guest" })) return refuse();
+      }
+    }
+    // a student token
+    if (bearerJwt !== undefined) {
       let context: StudentAuthContext | undefined;
+      const claimedOf = (): string | undefined => { try { const c = decodeJwt(bearerJwt).tenant; return typeof c === "string" ? c : undefined; } catch { return undefined; } };
       try {
-        context = await deps.studentTokens.verify(bearer);
+        if (studentRoute && deps.studentTokens) context = await deps.studentTokens.verify(bearerJwt);
       } catch {
         // a stale or bad token that names a real site stops here; any other goes on to the usual check
-        let claimed: unknown;
-        try { claimed = decodeJwt(bearer).tenant; } catch { claimed = undefined; }
-        return typeof claimed === "string" && siteOf(claimed) ? unauthorized() : inner(req);
+        const claimed = claimedOf();
+        if (claimed !== undefined && siteOf(claimed)) return unauthorized();
       }
-      return check(context.tenantId, { surface: "student", context }) ?? inner(req);
+      if (context !== undefined) {
+        if (!allow(context.tenantId, { surface: "student", context })) return refuse();
+      } else if (!studentRoute) {
+        const claimed = claimedOf();
+        if (claimed !== undefined && siteOf(claimed) && !allow(claimed, { surface: "guest" })) return refuse();
+      }
     }
     return inner(req);
   };
@@ -147,7 +182,7 @@ export function withRolloutGate(inner: ApiHandler, deps: RolloutGateDeps): ApiHa
 // ---------------------------------------------------------------------------
 
 export interface PreflightStep { step: Exclude<RolloutStep, "off">; ready: boolean; reasons: string[] }
-export interface SitePreflight { tenantId: string; current: RolloutStep; steps: PreflightStep[] }
+export interface SitePreflight { tenantId: string; current: RolloutStep; steps: PreflightStep[]; /** Notes about the setting itself (names only, never a value). */ warnings: string[] }
 
 export function rolloutPreflight(env: Env, gatesDir: string, now: Date = new Date()): SitePreflight[] {
   const on = (name: string): boolean => env[name] === "true";
@@ -161,7 +196,8 @@ export function rolloutPreflight(env: Env, gatesDir: string, now: Date = new Dat
     if (!set("VC_PARTNER_KEY_PEPPER")) out.push("VC_PARTNER_KEY_PEPPER is not set (partner keys are off)");
     const origins = originsOf(env, site);
     if (origins.length === 0) out.push(`${site.originsEnv} is not set (list the site's https origins)`);
-    for (const o of origins) { try { normalizeOrigin(o); if (!o.startsWith("https://")) throw new Error("http"); } catch { out.push(`${site.originsEnv} has an origin that is not a plain https origin`); break; } }
+    // the gate compares in normal form, so an entry that is not already in it (upper case, trailing slash, http, a path) is reported
+    for (const o of origins) { try { if (normalizeOrigin(o) !== o || !o.startsWith("https://")) throw new Error("form"); } catch { out.push(`${site.originsEnv} has an entry that is not a plain lower-case https origin (https://host[:port], no path)`); break; } }
     const reserved = (env.VC_RESERVED_TENANT_IDS ?? "").split(/[\s,]+/).filter(Boolean);
     if (reserved.includes(site.tenantId) && !(env.VC_PARTNER_OWN_TENANTS ?? "").split(/[\s,]+/).includes(`${site.tenantId}:${site.tenantId}`)) out.push(`VC_RESERVED_TENANT_IDS lists ${site.tenantId} but VC_PARTNER_OWN_TENANTS does not bind it`);
     return out;
@@ -170,17 +206,23 @@ export function rolloutPreflight(env: Env, gatesDir: string, now: Date = new Dat
     const guest = [...common(site)];
     if (!on("VC_ANONYMOUS_ENABLED")) guest.push("VC_ANONYMOUS_ENABLED is not true");
     guest.push(...gate("anonymous"));
+    // team students are read by the same profile reader as everyone, so team carries the profile reasons too
+    const profile: string[] = [];
+    if (!set(site.profileUrlEnv)) profile.push(`${site.profileUrlEnv} is not set (the site's student profile address)`);
+    profile.push("no signed profile reader for this site's real student ids is built yet (only the test sites' ids are read); the owner must supply the id format first");
     const team = [...common(site)];
     if (!on("VC_CHAT_ENABLED")) team.push("VC_CHAT_ENABLED is not true");
     team.push(...gate("student-routes"));
     const raw = (env[site.teamEnv] ?? "").split(",").map((h) => h.trim()).filter(Boolean);
     if (raw.length === 0) team.push(`the team list ${site.teamEnv} is empty (or give team students the group in their signed token and set one hash)`);
     else if (raw.some((h) => !/^[0-9a-fA-F]{64}$/.test(h))) team.push(`the team list ${site.teamEnv} has an entry that is not a 64-character hash`);
-    const students = [...team.filter((r) => !/team list/.test(r))];
-    if (!set(site.profileUrlEnv)) students.push(`${site.profileUrlEnv} is not set (the site's student profile address)`);
-    students.push("no signed profile reader for this site's real student ids is built yet (only the test sites' ids are read); the owner must supply the id format first");
+    const students = [...team.filter((r) => !/team list/.test(r)), ...profile];
+    team.push(...profile);
     const steps: PreflightStep[] = [guest, team, students].map((reasons, i) => ({ step: (["guest", "team", "students"] as const)[i]!, ready: reasons.length === 0, reasons }));
-    return { tenantId: site.tenantId, current: rolloutOf(env, site.tenantId), steps };
+    const warnings: string[] = [];
+    const rawStep = env[site.rolloutEnv];
+    if (rawStep !== undefined && !(ROLLOUT_STEPS as readonly string[]).includes(rawStep)) warnings.push(`${site.rolloutEnv} is set to a value that is not one of ${ROLLOUT_STEPS.join(", ")}; it counts as off`);
+    return { tenantId: site.tenantId, current: rolloutOf(env, site.tenantId), steps, warnings };
   });
 }
 
@@ -188,6 +230,7 @@ export function formatPreflight(sites: SitePreflight[]): string {
   const lines: string[] = [];
   for (const s of sites) {
     lines.push(`${s.tenantId}: rollout is now "${s.current}"`);
+    for (const w of s.warnings) lines.push(`  WARNING: ${w}`);
     for (const st of s.steps) {
       lines.push(`  ${st.step}: ${st.ready ? "READY" : "NOT READY"}`);
       for (const r of st.reasons) lines.push(`    - ${r}`);
