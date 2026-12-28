@@ -2727,8 +2727,10 @@ function signedInActivity(text: string, turns: readonly GuestContextTurn[]): str
 /** 28 Dec (w5 signed): the model left draftEssay off for "what would you fill in for my SOP" and the sheet came again. A plain look at the draft (nothing to change, save, submit or put on a form)
  *  that names the SOP is the essay path: an outline from known facts, never the sheet. A safety floor beside the decision, not a second reader of meaning. */
 const SOP_NAMED_RE = /\b(?:sop|statement\s+of\s+purpose|personal\s+statement)\b|एसओपी|स्टेटमेंट\s+ऑफ\s+पर्पस/iu;
+// An action on the draft itself (delete, show my draft, open, rename, restore, change) keeps the normal path.
+const DRAFT_ACTION_RE = /\b(?:delete|remove|erase|discard|clear|rename|restore|undo|change|edit|open|show\s+(?:me\s+)?(?:my\s+)?(?:application\s+)?draft|hata\w*|mita\w*|khol\w*|dikha\w*)\b|हटा|मिटा|डिलीट|खोल|दिखा|बदल/iu;
 function sopContentAsk(d: DecideOutput, text: string): boolean {
-  return (d.draftOp ?? "open") === "open" && (d.draftValues ?? []).length === 0 && SOP_NAMED_RE.test(text) && !isDraftLike(text, 60);
+  return (d.draftOp ?? "open") === "open" && (d.draftValues ?? []).length === 0 && SOP_NAMED_RE.test(text) && !DRAFT_ACTION_RE.test(text) && !isDraftLike(text, 60);
 }
 function applicationDocAsk(text: string): boolean {
   // Review B: an ask naming any other university or college, one that shows stress or crisis, or an operating-procedure "SOP" carries nothing.

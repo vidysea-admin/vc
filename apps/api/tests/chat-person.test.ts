@@ -1050,6 +1050,22 @@ test("remember: a yes after the cards were already used says so and changes noth
   } finally { w.cleanup(); }
 });
 
+// 28 Dec (w5 signed): the same amount told again without its period is no change; another currency still is.
+test("remember: the saved budget told again without the period raises no change question, a dollar amount does", async () => {
+  let turn = 0;
+  const told = ["₹25 lakh a year", "₹25 lakh", "$25 lakh"];
+  const { w, say } = await rememberWorld(() => [{ key: "budget", value: told[turn++]! }]);
+  try {
+    await say("remember that my budget is 25 lakh a year");
+    assert.match((await say("yes")).message, /^Saved\./);
+    const again = await say("remember that my budget is 25 lakh");
+    assert.doesNotMatch(again.message, /Should I change your budget|Budget: .*→/, again.message);
+    const dollar = await say("remember that my budget is $25 lakh");
+    assert.match(dollar.message, /Budget: ₹25 lakh a year → \$25 lakh/, dollar.message);
+    assert.match((await say("yes")).message, /Should I change your budget from "₹25 lakh a year" to "\$25 lakh"\?/);
+  } finally { w.cleanup(); }
+});
+
 test("remember: a correction shows the old and new value; a yes without the card reference never overwrites a saved detail (contract Q19)", async () => {
   let turn = 0;
   const { w, say, profile, saved, heardArgs } = await rememberWorld(() => turn++ === 0 ? [{ key: "target_country", value: "Canada" }] : [{ key: "target_country", value: "Japan" }, { key: "target_intake", value: "fall 2027" }]);
@@ -1865,6 +1881,23 @@ test("28 Dec (w5): a question about what goes into the SOP is answered as the SO
       assert.equal(questions(res.message), 1, res.message);
       assert.match(res.message, ask, res.message);
     }
+    // 28 Dec: Devanagari works too, and an action on the draft itself keeps its normal path (no outline).
+    const hi = await say("मेरे एसओपी में क्या लिखूँ?", { draftOp: "open", lang: "hi" } as never);
+    assert.match(hi.message, /1\. /, hi.message); assert.doesNotMatch(hi.message, /udget/);
+    for (const text of ["Delete my statement of purpose", "Show my draft, is the SOP done?"]) {
+      const res = await say(text, { draftOp: "open" });
+      assert.doesNotMatch(res.message, /1\. Opening:/, text + ": " + res.message);
+    }
+  } finally { w.cleanup(); }
+});
+
+test("28 Dec (w5): the same SOP question on PathLynks is the outline too, with no budget", async () => {
+  const { w, say } = await draftWorld("pathlynks");
+  try {
+    await say("Help me draft my application for a masters in computer science with my drone project and a budget of 25 lakh a year", { draftOp: "open", draftValues: [{ key: "course", value: "masters in computer science" }, { key: "projects", value: "drone project" }, { key: "budget", value: "25 lakh a year" }] });
+    const res = await say("What would you write in my SOP?", { draftOp: "open" });
+    assert.match(res.message, /1\. Opening: .*masters in computer science[\s\S]*What you have done: drone project/, res.message);
+    assert.doesNotMatch(res.message, /udget|25 lakh/); assert.equal(questions(res.message), 1, res.message);
   } finally { w.cleanup(); }
 });
 

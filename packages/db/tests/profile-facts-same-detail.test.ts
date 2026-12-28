@@ -26,6 +26,15 @@ test("the same value with less detail is not a change", async () => {
     ["budget", "₹25 lakh per year", "Rs 25 lakh"],
     ["target_country", "Germany (Munich)", "Germany"],
     ["target_country", "Germany", "germany."],
+    ["budget", "₹25,000 a year", "₹25000"],
+    ["budget", "₹25 lakh saal ka", "25 lakh"],
+    ["budget", "25 lakh har saal", "₹25 lakh"],
+    ["budget", "₹25 lakh सालाना", "25 lakh"],
+    ["budget", "20000 per semester", "Rs 20,000"],
+    ["budget", "25 lakh mahine ka", "25 lakh"],
+    ["budget", "$25,000 a year", "$25000"],
+    ["budget", "€10,000 a year", "10,000 euro"],
+    ["budget", "25 lakh", "INR 25 lakh"],
   ] as const) assert.equal(await pendingAfter(key, saved, told), undefined, `${saved} -> ${told}`);
 });
 
@@ -38,5 +47,17 @@ test("another amount, another period or a more exact value is still a change", a
     ["target_country", "Germany", "Germany (Munich)"],
     ["target_country", "Germany or France", "Germany"],
     ["target_country", "Germany", "France"],
+    ["budget", "₹25 lakh a year", "$25 lakh"],
+    ["budget", "₹25 lakh", "€25 lakh"],
+    ["budget", "$25 lakh", "€25 lakh"],
+    ["budget", "C$20,000", "A$20,000"],
+    ["budget", "£20,000 a year", "USD 20,000"],
+    ["budget", "€10,000 a year", "10,000"],
+    ["budget", "₹25 lakh saal ka", "25 lakh mahine ka"],
+    ["budget", "20000 per semester", "20000 a year"],
+    ["budget", "₹25 lakh सालाना", "25 lakh महीने"],
+    ["target_country", "Germany (Munich)", "Germany (Berlin)"],
+    ["target_country", "Germany", "not Germany"],
+    ["target_country", "not Germany", "Germany"],
   ] as const) assert.equal(await pendingAfter(key, saved, told), told, `${saved} -> ${told}`);
 });

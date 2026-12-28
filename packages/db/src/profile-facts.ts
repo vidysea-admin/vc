@@ -79,21 +79,39 @@ function rowIdentity(row: ProfileFactDoc): string | null {
 // is not a change, so no "Should I change ... from "Doctor" to "doctor"?" question is raised.
 // 28 Dec: the same value told with equal or LESS detail is no change either: the period left out ("25 lakh" for "25 lakh a year"), the rupee mark,
 // or a bracket left out ("Germany" for "Germany (Munich)"). Another amount, another period ("in total", "a month") or MORE detail still is a change.
+// A named foreign currency is part of the value: a missing currency equals only a saved rupee (or none), and one foreign currency never equals another.
+const NO_LETTER_BEFORE = "(?<![\\p{L}\\p{M}\\p{N}])", NO_LETTER_AFTER = "(?![\\p{L}\\p{M}\\p{N}])";
+const word = (alt: string) => new RegExp(`${NO_LETTER_BEFORE}(?:${alt})${NO_LETTER_AFTER}`, "u");
+const CURRENCIES: readonly [string, RegExp][] = [
+  ["cad", new RegExp(`c\\$|can\\$|${word("cad|canadian\\s+dollars?").source}`, "u")], ["aud", new RegExp(`a\\$|${word("aud|australian\\s+dollars?").source}`, "u")],
+  ["usd", new RegExp(`\\$|${word("usd|us\\s+dollars?|dollars?").source}`, "u")], ["eur", new RegExp(`€|${word("eur|euros?").source}`, "u")], ["gbp", new RegExp(`£|${word("gbp|pounds?").source}`, "u")],
+  ["", new RegExp(`₹|${word("rs\\.?|inr|rupees?|rupaye").source}`, "u")], // rupees are the default: no mark and a rupee mark say the same
+];
+const PERIODS: readonly [string, RegExp][] = [
+  ["y", word("(?:a|per|each|every)\\s*(?:year|yr|annum)|(?:har\\s+)?saal(?:\\s+ka)?|saalana|salana|yearly|annually|annual|p\\.?a\\.?|हर\\s+साल|साल(?:\\s+का)?|सालाना")],
+  ["m", word("(?:a|per|each|every)\\s*(?:month|mo)|(?:har\\s+)?(?:mahine|mahina)(?:\\s+ka)?|monthly|हर\\s+महीने|महीने(?:\\s+का)?|महीना")],
+  ["s", word("(?:a|per|each|every)\\s*semester|हर\\s+सेमेस्टर")],
+];
+const SLASH_PERIOD = /\/\s*(year|yr|month|mo)(?![\p{L}])/u;
 function sameFactValue(saved: string, next: string): boolean {
   const norm = (v: string) => v.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
   if (norm(saved) === norm(next)) return true;
   const parts = (v: string) => {
-    let t = norm(v).replace(/[₹]|\b(?:rs|inr)\b\.?|\brupees?\b/g, " ");
+    let t = norm(v).replace(/(?<=\d),(?=\d)/g, "");
+    let currency = "";
+    for (const [name, re] of CURRENCIES) { const m = re.exec(t); if (m) { if (currency === "") currency = name; t = t.replace(m[0], " "); if (name !== "") break; } }
     const inBrackets = [...t.matchAll(/[(\[]([^)\]]*)[)\]]/g)].map(m => m[1]!.trim()).join(" ");
     t = t.replace(/[(\[][^)\]]*[)\]]/g, " ");
-    const period = /\b(?:a|per|each|every|\/)\s*(year|yr|annum|month|mo)\b|\/\s*(year|yr|month|mo)\b|\b(yearly|annually|annual|monthly|pa|p\.a\.?)\b/.exec(t);
-    const unit = (period?.[1] ?? period?.[2] ?? period?.[3] ?? "").replace(/^(?:year|yr|annum|yearly|annually|annual|pa|p\.a\.?)$/, "y").replace(/^(?:month|mo|monthly)$/, "m");
-    if (period) t = t.replace(period[0], " ");
+    let unit = "";
+    const slash = SLASH_PERIOD.exec(t);
+    if (slash) { unit = /^(?:y)/.test(slash[1]!) ? "y" : "m"; t = t.replace(slash[0], " "); }
+    else for (const [name, re] of PERIODS) { const m = re.exec(t); if (m) { unit = name; t = t.replace(m[0], " "); break; } }
     const core = t.replace(/[^\p{L}\p{M}\p{N}.+#]+/gu, " ").replace(/\.(?=\s|$)/g, "").replace(/\s+/g, " ").trim();
-    return { core, inBrackets: inBrackets.replace(/\s+/g, " "), unit };
+    return { core, currency, inBrackets: inBrackets.replace(/\s+/g, " "), unit };
   };
   const a = parts(saved), b = parts(next);
-  return a.core !== "" && a.core === b.core && (b.unit === "" || b.unit === a.unit) && (b.inBrackets === "" || b.inBrackets === a.inBrackets);
+  // A saved foreign amount told with no currency is not the same; a foreign one over a rupee or empty saved value is not either.
+  return a.core !== "" && a.core === b.core && b.currency === a.currency && (b.unit === "" || b.unit === a.unit) && (b.inBrackets === "" || b.inBrackets === a.inBrackets);
 }
 
 function currentEnough(f: ProfileFactDoc, now: number): boolean {
