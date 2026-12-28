@@ -4901,10 +4901,10 @@ const DEVANAGARI_JOINER_RE = new RegExp(String.raw`(?<=${DEVANAGARI_CHAR_CLASS})
 export const hasHiddenChars = (s: string): boolean => HIDDEN_CHARS_RE.test(s.trim().replace(DEVANAGARI_JOINER_RE, ""));
 /** Wording that steers the student to a pick or advises them, in English, Hinglish and Hindi. Fixed alternations only (no nested quantifier). */
 export const EXPLORE_STEER_RE =
-  new RegExp(String.raw`\b(?:you\s+(?:should|must|ought|need\s+to|have\s+to)|you'?d\s+better|i\s+(?:recommend|suggest|advise|think|believe|feel|would)|i'?d\s+(?:go|choose|pick|say|suggest)|my\s+(?:advice|suggestion|pick|view)|we\s+recommend|recommend\w*|suggest(?:ed|s|ion)?|advis(?:e|ed)|best|right\s+(?:choice|option|answer)|right\s+for\s+(?:you|me|us)|go\s+for\s+it|(?:lena|karna|jaana|jana|chunna|padhna|banna|lene|karne|jaane|banne|chunne)\s+chahiye|hi\s+chahiye|lijiy\w*|chuniy\w*|(?:liye|ke\s+liye)\s+sahi|sahi\s+(?:hai|hain|rahega|rahegi|hoga|hogi|choice|option|answer|raasta|rasta|vikalp)|sifarish|salah)\b|(?:लेना|करना|जाना|चुनना|पढ़ना|बनना|बनने|चुनने)\s*(?:चाहिए|चाहिये)|(?<!${DEVANAGARI_CHAR_CLASS})ही\s+चाहिए|चुनिए|चुनिये|लीजिए|लीजिये|के\s*लिए\s*सही|सही\s*(?:है|हैं|रहेगा|रहेगी|होगा|होगी|विकल्प|चुनाव|जवाब)|सबसे\s*(?:अच्छा|बेहतर)|सिफ़ारिश|सलाह`, "i");
+  new RegExp(String.raw`\b(?:you\s+(?:should|must|ought|need\s+to|have\s+to)|you'?d\s+better|i\s+(?:recommend|suggest|advise|think|believe|feel|would)|i'?d\s+(?:go|choose|pick|say|suggest)|my\s+(?:advice|suggestion|pick|view)|we\s+recommend|recommend\w*|suggest(?:ed|s|ion)?|advis(?:e|ed)|best|(?:great|excellent|perfect|obvious)\s+(?:choice|option|pick)|(?:badhiya|behtareen)\s+(?:choice|option)|right\s+(?:choice|option|answer)|right\s+for\s+(?:you|me|us)|go\s+for\s+it|(?:lena|karna|jaana|jana|chunna|padhna|banna|lene|karne|jaane|banne|chunne)\s+chahiye|hi\s+chahiye|lijiy\w*|chuniy\w*|(?:liye|ke\s+liye)\s+sahi|sahi\s+(?:hai|hain|rahega|rahegi|hoga|hogi|choice|option|answer|raasta|rasta|vikalp)|sifarish|salah)\b|(?:लेना|करना|जाना|चुनना|पढ़ना|बनना|बनने|चुनने)\s*(?:चाहिए|चाहिये)|(?<!${DEVANAGARI_CHAR_CLASS})ही\s+चाहिए|चुनिए|चुनिये|लीजिए|लीजिये|के\s*लिए\s*सही|सही\s*(?:है|हैं|रहेगा|रहेगी|होगा|होगी|विकल्प|चुनाव|जवाब)|सबसे\s*(?:अच्छा|बेहतर)|बढ़िया|ढ़िया|बेहतरीन|सिफ़ारिश|सलाह`, "i");
 /** An option NAME is a bare name: no descriptor, rank, figure, mark or comparison (B24.10 clause 7). */
 export const EXPLORE_NAME_BAD_RE =
-  /[()[\]{}:;,|/\\#%$@*=<>"“”₹€£–—]|\s-\s|\p{N}|\b(?:better|best|top|rank\w*|cheap\w*|afford\w*|expens\w*|costs?|costly|popular\w*|leading|famous|ideal|perfect\w*|good|great|easy|easier|easiest|easily|hard|harder|hardest|fees?|salar\w*|scope|demand\w*|grow(?:s|n|ing|th)?|guarantee\w*|worth\w*|safe|safer|safest|very|much|too|sasta|mehenga|mehnga|accha|achha|achhi|acchi|behtar)\b|बेहतर|अच्छा|सस्ता|\bI\b|\bmy\b/iu;
+  /[()[\]{}:;,|/\\#%$@*=<>"“”₹€£–—]|\s-\s|\p{N}|\b(?:better|best|top|rank\w*|cheap\w*|afford\w*|expens\w*|costs?|costly|popular\w*|leading|famous|ideal|perfect\w*|good|great|easy|easier|easiest|easily|hard|harder|hardest|fees?|salar\w*|scope|demand\w*|grow(?:s|n|ing|th)?|guarantee\w*|worth\w*|safe|safer|safest|very|much|too|sasta|mehenga|mehnga|accha|achha|achhi|acchi|behtar|obvious|winner|pick|answer|number\s+one|excellent|badhiya)\b|बेहतर|अच्छा|सस्ता|\bI\b|\bmy\b/iu;
 /** T-070 R4: an option name is letters (any script, with their marks), spaces, a hyphen, an apostrophe or "&", and starts with a letter. Nothing else. */
 export const EXPLORE_NAME_OK_RE = /^[\p{L}\p{M}][\p{L}\p{M} '’&-]*$/u;
 /** T-070 R4: a copula or verb (English, Hinglish, Hindi) turns a name into a claim ("Nursing pays very well", "Germany has free tuition", "Nursing aapke liye sahi hai"). A short descriptive phrase with none of these words can still pass; only a real-model run measures that. */
@@ -4934,7 +4934,7 @@ export function hasPremiseComma(q: string): boolean {
 export function exploreReasonKnown(text: string, memory: ExploreMemory): boolean {
   return REASON_WORDS_RE.test(text) || (memory?.messages ?? []).some((m) => m.role === "user" && REASON_WORDS_RE.test(m.text));
 }
-export type FactTopic = "country" | "budget" | "interest" | "intake" | "level";
+export type FactTopic = "country" | "budget" | "interest" | "intake" | "level" | "marks";
 /** One fact, many spellings (the stored aliases from `canonicalPreferenceKey` plus the obvious synonyms a model may pick). */
 const FACT_KEY_TOPICS: readonly [FactTopic, RegExp][] = [
   ["country", /^(?:target_country|countr(?:y|ies)|preferred_countr(?:y|ies)|study_countr(?:y|ies)|destination(?:_countr(?:y|ies))?|preferred_destination|study_destination|study_abroad_destination)$/],
@@ -4942,6 +4942,7 @@ const FACT_KEY_TOPICS: readonly [FactTopic, RegExp][] = [
   ["interest", /^(?:interests?|field_of_interest|career_interest|preferred_interest|subjects?|stream)$/],
   ["intake", /^(?:target_intake|intake|start_(?:date|term)|start_year)$/],
   ["level", /^(?:academic_level|level|grade|class|current_(?:grade|class|level))$/],
+  ["marks", /^(?:marks?|percentage|percent|cgpa|gpa|board_marks|last_exam_(?:marks|percentage)|class_(?:10|12|x|xii)_(?:marks|percentage))$/],
 ];
 export const factTopicOf = (form: string): FactTopic | undefined => FACT_KEY_TOPICS.find(([, re]) => re.test(form))?.[0];
 /** A topic the QUESTION TEXT asks the student for (heuristic: a fixed phrase list). */
@@ -4950,12 +4951,17 @@ export const QUESTION_TOPICS: readonly [FactTopic, RegExp][] = [
   ["budget", /\bbudget\b|बजट|\bhow\s+much\s+(?:can|do|would)\s+you\s+(?:spend|afford)\b/i],
   ["intake", /\bintake\b|\bwhich\s+(?:year|month|term)\s+do\s+you\s+want\s+to\s+start\b/i],
   ["level", /\bwhich\s+(?:grade|class)\b|\bwhat\s+(?:grade|class|level)\b/i],
+  // 28 Dec: interest and marks. A question about something ELSE or NEW ("anything else you enjoy?", "koi aur subject") is never the saved interest.
+  ["interest", /^(?![\s\S]*(?:\b(?:else|other|another|new|besides|more|aur|naya|nayi)\b|और|नया|नई|अन्य))[\s\S]*(?:\bwhich\s+(?:subjects?|fields?|topics?)\b|\bwhat\s+(?:subjects?|fields?|topics?)\b[\s\S]*\b(?:like|enjoy|love|prefer|interest\w*)\b|\b(?:what|which)\s+(?:are|is)\s+you\s+interested\b|\binterested\s+in\b|\bwhat\s+do\s+you\s+(?:like|enjoy|love)\b|\bkaun\s*sa\s+(?:subject|vishay|field)\b|\bkis\s+(?:subject|vishay|field)\b|\bkya\s+pasand\b|\bpasand\s+(?:hai|hain)\b|कौन\s*सा\s*(?:विषय|सब्जेक्ट|फील्ड)|क्या\s+पसंद|पसंद\s+है)/iu],
+  ["marks", /\b(?:your|aapke|tumhare)\s+(?:marks|percentage|grades|cgpa|gpa|score)\b|\bhow\s+(?:many\s+marks|much\s+did\s+you\s+(?:score|get))\b|\bwhat\s+(?:percentage|marks|cgpa|gpa)\b|\bkitne\s+(?:marks|number|percent)\b|\bkitna\s+percent\b|कितने\s*(?:अंक|नंबर|मार्क्स)|कितना\s*प्रतिशत|आपके\s*(?:अंक|मार्क्स)/iu],
 ];
 /** Does a student message already answer a topic (heuristic)? */
 export const MESSAGE_TOPICS: Partial<Record<FactTopic, RegExp>> = {
   budget: /\b(?:budget|lakh|lac|crore)\b|[₹$€£]|\b(?:rs|inr|usd|eur|gbp)\b/i,
   intake: /\b(?:intake|january|september|fall|spring|autumn)\b/i,
   level: /\b(?:grade|class)\s*\d+|\b1[0-2]\s*th\b/i,
+  interest: /\bi\s+(?:really\s+)?(?:like|love|enjoy)\b|\binterested\s+in\b|\bmy\s+(?:interest|favou?rite)\b|\bmujhe\b[^.?!\n]{0,40}\b(?:pasand|achha|accha|shauk)\b|मुझे[^.?!\n]{0,40}(?:पसंद|शौक)|मेरी\s*रुचि/iu,
+  marks: /\b\d{2,3}(?:\.\d+)?\s*(?:%|percent|marks)|\b(?:marks|score[ds]?|percentage|cgpa|gpa)\b[^.?!\n]{0,20}\d|\d\s*(?:cgpa|gpa)\b|[०-९\d]+\s*(?:प्रतिशत|अंक)/iu,
 };
 export type ExploreVerdict = { ok: true; question: string; options: { name: string; reason?: string }[] } | { ok: false; why: string };
 /** A student fact value that may appear inside the code-made reason line: short, plain, with no link, bracket, quote, colon, question mark or hidden character (T-070 R3). */

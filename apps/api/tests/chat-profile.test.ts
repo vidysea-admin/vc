@@ -1738,7 +1738,7 @@ test("S13 fix-b: VC_MODEL_ANSWER switches only the answer call's model; unset ke
 // ---------------------------------------------------------------------------
 import type { EngineeringAlert } from "@vc/providers";
 
-const LITELLM_BASE_URL = "http://litellm.synthetic.test/v1";
+const LITELLM_BASE_URL = "https://litellm.synthetic.test/v1";
 const LITELLM_ENV = { VC_LLM_PROVIDER: "litellm", VC_LLM_MODEL: "synth-gateway-model", VC_LLM_BASE_URL: LITELLM_BASE_URL, OLLAMA_PRICE_USD_PER_MTOK: "1,4" };
 type LitellmSkill = "concern-classifier" | "fact-extraction" | "lang-detect" | "other";
 

@@ -543,3 +543,30 @@ test("C14 base spend (guard): createProvider with no hooks still builds the plai
   const plain = createProvider({ provider: "litellm", model: "m", baseUrl: "http://127.0.0.1:1/v1" }, {});
   assert.equal(plain.kind, "litellm");
 });
+
+// 28 Dec: a duplicate key in the model's JSON (last one wins in JSON.parse) is refused as invalid output, so the chain asks the next model.
+test("28 Dec: a duplicate key is refused as malformed output (top level, nested, fenced, unquoted)", async () => {
+  for (const content of ['{"answer": "a", "answer": "b"}', '{"answer": "a", "n": {"k": 1, "k": 2}}', '```json\n{"answer": "a", "answer": "b"}\n```', '{answer: "a", answer: "b"}',
+    '{"answer": "a", "list": [{"k": 1, "k": 2}]}', '{"answer": "a", "\\u0061nswer": "b"}']) {
+    const stub = await startStub(() => rawContent(content));
+    try {
+      const provider = new LiteLlmProvider({ model: "balanced", baseUrl: stub.baseUrl });
+      await assert.rejects(provider.generate({ skillName: "s", skillPrompt: "p", outputSchema: OutSchema, input: {} }), (err: unknown) => err instanceof LiteLlmMalformedResponseError, content);
+    } finally {
+      await stop(stub.server);
+    }
+  }
+});
+
+test("28 Dec: the same key in different objects, in an array of objects, or as text inside a string is fine", async () => {
+  for (const content of ['{"answer": "ok", "a": {"k": 1}, "b": {"k": 2}}', '{"answer": "ok", "list": [{"k": 1}, {"k": 2}]}', '{"answer": "say \\"answer\\": 1, \\"answer\\": 2", "x": "{\\"k\\":1,\\"k\\":2}"}']) {
+    const stub = await startStub(() => rawContent(content));
+    try {
+      const provider = new LiteLlmProvider({ model: "balanced", baseUrl: stub.baseUrl });
+      const out = await provider.generate({ skillName: "s", skillPrompt: "p", outputSchema: OutSchema, input: {} });
+      assert.ok(typeof out.answer === "string" && out.answer.length > 0, content);
+    } finally {
+      await stop(stub.server);
+    }
+  }
+});
