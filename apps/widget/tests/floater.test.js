@@ -8771,7 +8771,7 @@ test("voice ended: a call that ends by itself goes back to chat and keeps its er
 
 // 28 Dec (signed, S-SUB1, S-SUB2): the chat line and the note under it say the same thing once: when the reply already says it, the note is not added.
 test("28 Dec: the Subject Selection note is left out when the reply already says the same",async()=>{
-  for (const [opts,said] of [[{popup:true,reply:"I have opened Subject Selection. Press Got it on the page to start."},/Press Got it/g],[{reply:"The form is open on the page, so you can start."},/form is open/g]]) {
+  for (const [opts,said] of [[{popup:true,reply:"I have opened Subject Selection. Press Got it on the page to start."},/Press Got it/g],[{reply:"The form is open on the page, so you can start."},/form is open/g],[{reply:"I have opened Subject Selection for you."},/form is open|opened Subject Selection/g]]) {
     const w=addSubjectsWorld(opts);
     await w.q.h.ready;w.q.h.open();
     try {

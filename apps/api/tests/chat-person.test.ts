@@ -1077,7 +1077,7 @@ test("remember: a correction shows the old and new value; a yes without the card
     const { currentValue: _old, key: _key, threadId: _thread, ...ref } = card;
     // 28 Dec (signed, S-29): a corrected detail is read back as the new value alone, without the old one beside it.
     const readBack = (await say("yes", { memoryConfirmation: ref })).message;
-    assert.equal(readBack, "Saved. Now it says Japan.");
+    assert.equal(readBack, "Saved. Your target country now says Japan.");
     assert.doesNotMatch(readBack, /Canada/);
     assert.equal((await saved())["target-country"], "Japan");
     assert.deepEqual((await profile()).proposed, []);
@@ -1418,7 +1418,7 @@ test("23 Dec: 'correction: it was the robotics club, not the coding club' right 
       assert.equal(change.json.memoryConfirmation?.currentValue, "coding club"); assert.equal(change.json.memoryConfirmation?.value, "robotics club");
       assert.deepEqual(await keptLines(profile), ["extracurricular=coding club"], "nothing changes before the yes");
       const done = await say("yes", { memoryConfirmation: refOf(change.json.memoryConfirmation) });
-      assert.equal(done.message, "Saved. Now it says robotics club.");
+      assert.equal(done.message, "Saved. Your activity outside class now says robotics club.");
       assert.deepEqual(await keptLines(profile), ["extracurricular=robotics club"]);
     } finally { w.cleanup(); }
   }

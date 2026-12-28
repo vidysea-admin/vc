@@ -1,6 +1,9 @@
 // 28 Dec (signed): level read from the student, one-line asks, a documents list that names APS, no repeated paragraphs, class and board used.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { MockProvider } from "@vc/providers";
+import { runStudentTurn } from "../src/student/graph.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 import { GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, asksOneLine } from "../src/student/lang.js";
 import { apsInDocuments, askWithLevel, degreeLevelOf, withoutAssumedLevel, withoutSaidParagraphs } from "../src/tools/catalog.js";
 
@@ -12,12 +15,23 @@ test("the level is read from this message, then the talk, then the saved facts; 
   assert.equal(degreeLevelOf(["Germany or Ireland for CS?"], [{ key: "interest", value: "bachelor of robots" }]), undefined);
   assert.equal(degreeLevelOf(["Germany or Ireland for CS?"], []), undefined);
 });
-test("a reply never calls a level the student's own unless they gave it", () => {
+test("a level the student did not give is dropped as a claim about what they will study, and a level is never swapped", () => {
   const said = "I would lean towards Ireland for your bachelor's in computer science, since it is taught in English.";
-  assert.equal(withoutAssumedLevel(said, "master"), "I would lean towards Ireland for your master's in computer science, since it is taught in English.");
-  assert.doesNotMatch(withoutAssumedLevel(said), /bachelor|master/i);
-  assert.match(withoutAssumedLevel(said), /your studies in computer science/);
-  assert.equal(withoutAssumedLevel(said, "bachelor"), said);
+  assert.equal(withoutAssumedLevel(said), "I would lean towards Ireland for computer science, since it is taught in English.");
+  assert.equal(withoutAssumedLevel("Fees are lower at your bachelor's level[1]."), "Fees are lower[1].");
+  assert.equal(withoutAssumedLevel("For your master's in Germany, tuition is low."), "For Germany, tuition is low.");
+  // A known level changes nothing in the text; a degree held or a document is never touched.
+  assert.equal(withoutAssumedLevel(said, "master"), said);
+  for (const t of ["Documents: your bachelor's degree certificate and transcripts.", "Bring your bachelor's.", "If your bachelor's is in CS you can apply.", "Send your bachelor's degree for the master's.",
+    "your bachelor's, then your master's later.", "| Item | for your bachelor's in CS |", "> \"for your bachelor's in CS\" [1]"]) assert.equal(withoutAssumedLevel(t), t, t);
+  for (const k of ["bachelor", "master"] as const) assert.doesNotMatch(withoutAssumedLevel("Documents: your bachelor's degree certificate.", k), /master/);
+});
+test("a brother's or friend's level is not the student's; a held bachelor's means the master's is next", () => {
+  assert.equal(degreeLevelOf(["Germany or Ireland?", "My brother is doing his masters in Canada."], []), undefined);
+  assert.equal(degreeLevelOf(["mera bhai masters kar raha hai"], []), undefined);
+  assert.equal(degreeLevelOf(["मेरा भाई मास्टर्स कर रहा है"], []), undefined);
+  assert.equal(degreeLevelOf(["I have a bachelor's, now Germany or Ireland?"], []), "master");
+  assert.equal(degreeLevelOf(["I want a bachelor's in Canada", "My friend wants masters"], []), "bachelor");
 });
 test("the fee lines follow the level the student gave, never the model's guess", () => {
   const reply = "I would lean towards Ireland for your bachelor's in computer science.";
@@ -26,8 +40,8 @@ test("the fee lines follow the level the student gave, never the model's guess",
   assert.equal(askWithLevel("Germany or Ireland for a master's?", reply, "bachelor"), "Germany or Ireland for a master's?");
 });
 test("in one line is recognised in the three languages", () => {
-  for (const t of ["So which one do you recommend for me, in one line, and why?", "in one sentence please", "ek line mein batao", "एक लाइन में बताइए"]) assert.ok(asksOneLine(t), t);
-  for (const t of ["Write one line of my SOP", "Tell me about Germany"]) assert.equal(asksOneLine(t), false, t);
+  for (const t of ["So which one do you recommend for me, in one line, and why?", "in one sentence please", "ek line mein batao", "एक लाइन में बताइए", "in short, which one?", "Briefly please", "short answer?", "just one line", "sankshep mein batao", "chhota jawab do", "संक्षेप में बताइए"]) assert.ok(asksOneLine(t), t);
+  for (const t of ["Write one line of my SOP", "one line of advice for my SOP", "Tell me about Germany"]) assert.equal(asksOneLine(t), false, t);
 });
 test("a Germany documents list always names the APS certificate, once", () => {
   const out = apsInDocuments("What documents do I need to study in Germany?", "You need transcripts, a language score and a passport.", "en");
@@ -37,11 +51,28 @@ test("a Germany documents list always names the APS certificate, once", () => {
   assert.equal(apsInDocuments("What documents do I need to study in Canada?", "Bring transcripts.", "en"), undefined);
   assert.equal(apsInDocuments("How do I apply in Germany?", "Pick a course.", "en"), undefined);
 });
-test("a paragraph already said is not said again; new ones stay", () => {
+test("a paragraph our own earlier reply said is not said again; new ones stay; a repeat ask gets everything", () => {
   const aps = "APS certificate: Indian applicants have their academic documents checked by APS India, and it takes at least two weeks.";
   assert.equal(withoutSaidParagraphs(`${aps}\n\nAlso bring a passport copy.`, [`Steps:\n\n${aps}`]), "Also bring a passport copy.");
   assert.equal(withoutSaidParagraphs(aps, [aps]), aps);
   assert.equal(withoutSaidParagraphs("Short.\n\nOther.", ["Short.\n\nOther."]), "Short.\n\nOther.");
+  for (const ask of ["repeat the documents list", "say that again", "dobara batao", "फिर से बताइए"]) assert.equal(withoutSaidParagraphs(`${aps}\n\nAlso bring a passport copy.`, [aps], ask), `${aps}\n\nAlso bring a passport copy.`, ask);
+  // Source and fixed lines stay.
+  assert.equal(withoutSaidParagraphs(`${aps}\n\nhttps://aps-india.de/aps-process/`, [aps, "https://aps-india.de/aps-process/"]), "https://aps-india.de/aps-process/");
+});
+test("a reworded repeat of a named fact is dropped only when it brings nothing new", () => {
+  const first = "APS certificate: APS India checks Indian academic documents. It takes at least two weeks.";
+  const reworded = "You will also need the APS certificate, where APS India verifies your academic papers, and it takes two weeks at least.";
+  assert.equal(withoutSaidParagraphs(`${reworded}\n\nBring your passport and a language score.`, [first]), "Bring your passport and a language score.");
+  assert.match(withoutSaidParagraphs(`The APS fee is 18,000 rupees.\n\nBring your passport.`, [first]), /18,000/);
+  assert.match(withoutSaidParagraphs(`${reworded}\n\nBring your passport.`, [first], "tell me about APS"), /APS certificate/);
+});
+test("no APS line for a student schooled outside India", () => {
+  const ask = "What documents do I need to study in Germany?";
+  assert.ok(apsInDocuments(ask, "Bring transcripts.", "en", "class: 12"));
+  assert.equal(apsInDocuments(ask, "Bring transcripts.", "en", "I am from Nepal"), undefined);
+  assert.equal(apsInDocuments(ask, "Bring transcripts.", "en", "school_country: Nepal"), undefined);
+  assert.ok(apsInDocuments(ask, "Bring transcripts.", "en", "I am from India"));
 });
 test("both model prompts carry the level, class and already-said rules", () => {
   for (const p of [GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT]) {
@@ -49,4 +80,56 @@ test("both model prompts carry the level, class and already-said rules", () => {
     assert.match(p, /class or board, use it in plain words/);
     assert.match(p, /already told the student/);
   }
+});
+
+// ---- through runStudentTurn: a signed-in turn with a mock model, as the API runs it ----
+type Msg = { role: "user" | "assistant"; text: string };
+async function turn(text: string, guidance: Record<string, unknown>, messages: Msg[] = [], facts: { key: string; value: string; source: string }[] = []) {
+  const provider = new MockProvider({ responses: { "kb-general-guidance": guidance as never } });
+  const deps = { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, rankable: false } as never;
+  const out = await runStudentTurn(deps, { mode: "authenticated", auth: { role: "student", studentId: "syn-stu-9", tenantId: "sandbox" }, threadId: "th", turnId: "tu", text, memory: { messages, facts, revision: "r1" } } as never);
+  return { response: out.response, calls: provider.calls };
+}
+const GUIDE = { answer: "Ireland, because it is taught in English and fits your 25 lakh budget. It also has a shorter master's. Germany is cheaper though.", ask: "Which matters more to you?", options: ["Fees", "Visa"] };
+
+test("graph: in one line gives one sentence, no question back and no chips; the same ask without it keeps them", async () => {
+  const plain = await turn("Which one do you recommend for me, and why?", GUIDE);
+  assert.match(JSON.stringify(plain.response.ui ?? []) + (plain.response.message ?? ""), /Which matters more|Fees/);
+  for (const ask of ["So which one do you recommend for me, in one line, and why?", "which one, briefly?", "ek line mein batao kaunsa better hai", "संक्षेप में बताइए कौन सा बेहतर है"]) {
+    const r = (await turn(ask, GUIDE)).response;
+    assert.doesNotMatch(r.message ?? "", /\?/u, ask);
+    assert.doesNotMatch(r.message ?? "", /It also has a shorter/u, ask);
+    assert.doesNotMatch(JSON.stringify(r.ui ?? []), /Chips|Fees|Visa/u, ask);
+  }
+});
+test("graph: the level said earlier in the thread goes to the model and is never swapped in the text; the student's brother counts for nothing", async () => {
+  const said = [{ role: "user", text: "I want to do my masters abroad" }, { role: "assistant", text: "Which country?" }] as Msg[];
+  const mine = await turn("Germany or Ireland, which costs less for me?", { answer: "Documents: your bachelor's degree certificate and transcripts count for Germany." }, said);
+  assert.match(mine.calls.map((c) => JSON.stringify(c)).join("\n"), /level of study, from their own words: master's/);
+  assert.match(mine.response.message ?? "", /your bachelor's degree certificate/);
+  assert.doesNotMatch(mine.response.message ?? "", /your master's/);
+  const brother = await turn("Germany or Ireland, which costs less for me?", { answer: "Germany is cheaper for tuition at your bachelor's level." }, [{ role: "user", text: "My brother is doing his masters in Canada." }, { role: "assistant", text: "Nice." }]);
+  assert.doesNotMatch(brother.calls.map((c) => JSON.stringify(c)).join("\n"), /level of study, from their own words/);
+  assert.doesNotMatch(brother.response.message ?? "", /your bachelor's level/);
+});
+test("graph: a documents list for Germany names the APS certificate; not for a student from Nepal; a repeat ask repeats", async () => {
+  const docs = { answer: "Bring your transcripts, passport and a language score." };
+  const r = await turn("What documents do I need for Germany?", docs);
+  assert.match(r.response.message ?? "", /APS certificate/);
+  assert.ok(r.response.sources.some((x) => /aps-india/.test(x.url ?? "")));
+  const nepal = await turn("What documents do I need for Germany?", docs, [], [{ key: "school_country", value: "Nepal", source: "student-confirmed" }]);
+  assert.doesNotMatch(nepal.response.message ?? "", /APS certificate/);
+  const said = "Bring your transcripts, passport and a language score for your application to a German university this year.";
+  const again = await turn("repeat the documents list for Germany", { answer: said }, [{ role: "user", text: "documents for Germany" }, { role: "assistant", text: said }]);
+  assert.match(again.response.message ?? "", /Bring your transcripts/);
+});
+test("graph: the saved class and board reach the model in the prompt", async () => {
+  const r = await turn("which stream should I take", { answer: "Since you are in Class 10, think about science if you like maths." }, [], [{ key: "class", value: "Class 10", source: "student-confirmed" }, { key: "board", value: "CBSE", source: "student-confirmed" }]);
+  const sent = r.calls.map((c) => JSON.stringify(c)).join("\n");
+  assert.match(sent, /Class 10/); assert.match(sent, /CBSE/); assert.match(sent, /class or board, use it in plain words/);
+});
+test("graph: a fees question with no level known gets one short question back, and none once the level is known", async () => {
+  const fees = { answer: "Germany public universities charge little or no tuition fee." };
+  assert.match((await turn("Compare the cost of studying in Germany and Ireland", fees)).response.message ?? "", /Bachelor's or master's\?$/);
+  assert.doesNotMatch((await turn("Compare the cost of a master's in Germany and Ireland", fees)).response.message ?? "", /Bachelor's or master's\?/);
 });

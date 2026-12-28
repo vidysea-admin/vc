@@ -1577,8 +1577,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     return { message: [...saved, ...(change ? [memoryQuestion(change, choice.lang)] : [])].join(NL2), ...(change ? { asked: change } : {}) };
   }
   const decidedText = (p: MemoryPrompt, action: "confirm" | "reject", lang: FactLang): string => {
-    const table = action === "confirm" ? (p.currentValue !== undefined ? REMEMBER_LINES.savedChange : REMEMBER_LINES.saved) : p.currentValue === undefined ? REMEMBER_LINES.notSaved : REMEMBER_LINES.keptOld;
-    return fill(lineFor(table, lang), { label: plainFactLabel(p.key, lang), value: factText(p.key, p.value), old: factText(p.key, p.currentValue ?? "") });
+    // 28 Dec (signed, S-29): a corrected detail is read back as the new value with its label; when the value did not change, nothing is claimed.
+    const same = p.currentValue !== undefined && factText(p.key, p.value) === factText(p.key, p.currentValue);
+    const table = action === "confirm" ? (p.currentValue === undefined ? REMEMBER_LINES.saved : same ? REMEMBER_LINES.keptOld : REMEMBER_LINES.savedChange) : p.currentValue === undefined ? REMEMBER_LINES.notSaved : REMEMBER_LINES.keptOld;
+    const label = plainFactLabel(p.key, lang);
+    return fill(lineFor(table, lang), { label: table === REMEMBER_LINES.savedChange && lang === "en" ? label.toLowerCase() : label, value: factText(p.key, p.value), old: factText(p.key, p.currentValue ?? "") });
   };
 
   async function profileView({ ctx, db }: Who,cursor?:string): Promise<ReturnType<typeof ProfileResponseSchema.parse>> {

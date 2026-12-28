@@ -889,7 +889,8 @@ export function chatLength(text: string, max: number = CHAT_MAX_SENTENCES): stri
   return max === 1 && cut.split(/\s+/u).length < 3 ? firstSentences(t, 2) : cut;
 }
 /** 24 Dec (S-24): "in one line" gets one sentence. Closed wording, like the other cuts here: it only shortens. */
-const ONE_LINE_ASK = /\bin\s+(?:just\s+|only\s+)?(?:one|1|a\s+single)\s+(?:short\s+|simple\s+)?(?:line|sentence)\b(?!\s+(?:of|on|in\s+(?:my|a|an|the))\b)|\bek\s+(?:hi\s+)?(?:line|sentence|vakya)\s+(?:mein|me|main)\b|एक\s+(?:ही\s+)?(?:लाइन|वाक्य|पंक्ति)\s+में/iu;
+// 28 Dec (signed): also "in short", "briefly", "short answer", "just one line", "sankshep mein", "chhota jawab". "one line of advice for my SOP" is no such ask: the line is the thing asked for.
+const ONE_LINE_ASK = /(?<![\p{L}\p{M}])(?:in\s+short|briefly|short\s+answer|just\s+(?:one|1|a)\s+(?:line|sentence)|(?:sankshep|sanchhep|sankshipt)\s+(?:mein|me|main)|chh?ota\s+(?:sa\s+)?jawa?b)(?![\p{L}\p{M}])|संक्षेप\s+में|छोटा\s+(?:सा\s+)?जवाब|\bin\s+(?:just\s+|only\s+)?(?:one|1|a\s+single)\s+(?:short\s+|simple\s+)?(?:line|sentence)\b(?!\s+(?:of|on|in\s+(?:my|a|an|the))\b)|\bek\s+(?:hi\s+)?(?:line|sentence|vakya)\s+(?:mein|me|main)\b|एक\s+(?:ही\s+)?(?:लाइन|वाक्य|पंक्ति)\s+में/iu;
 /** 27 Dec (T-21): "फीस नहीं होती है." A Hindi sentence that ends in its verb gets the Hindi full stop; "डॉ." and the dots of a pause stay. */
 const HINDI_STOP_RE = /(?<![\p{L}\p{M}])(है|हैं|हो|हों|था|थी|थे|थीं|नहीं|सकता|सकती|सकते|[\p{L}\p{M}]+(?:गा|गी|गे|िए|िये|ें))\.(?=\s|$)/gu;
 /** 28 Dec (signed, S-24): the student asked for one line, so the reply is that: no question back, no chips, no table. */
@@ -2164,7 +2165,7 @@ export const REMEMBER_LINES = Object.freeze({
   off: lines("Saving details is off for this chat, so I cannot keep that.", "इस चैट में जानकारी सेव करना बंद है, इसलिए यह रखी नहीं जा सकती।", "Is chat mein details save karna band hai, isliye yeh rakhi nahi ja sakti."),
   saved: lines("Saved. {label}: {value}.", "सेव हो गया। {label}: {value}।", "Save ho gaya. {label}: {value}."),
   /** 28 Dec (signed, S-29): a corrected detail is read back as the new value alone, in one sentence; the old one is not kept beside it. */
-  savedChange: lines("Saved. Now it says {value}.", "सेव हो गया। अब यहाँ {value} लिखा है।", "Save ho gaya. Ab yahan {value} likha hai."),
+  savedChange: lines("Saved. Your {label} now says {value}.", "सेव हो गया। आपका {label} अब {value} है।", "Save ho gaya. Aapka {label} ab {value} hai."),
   savedList: lines("Saved:\n{list}", "सेव हो गया:\n{list}", "Save ho gaya:\n{list}"),
   /** 23 Dec: the student said yes and the detail could not be read back as saved (the write failed or is slow). The save question follows it, so another yes tries again. */
   notYet: lines("This is not saved yet:\n{list}\nThe save did not go through just now. Please say yes again in a moment.", "यह अभी सेव नहीं हुआ है:\n{list}\nइस बार सेव पूरा नहीं हो पाया। थोड़ी देर में फिर से हाँ लिखिए।", "Yeh abhi save nahi hua hai:\n{list}\nIs baar save poora nahi ho paya. Thodi der mein phir se haan likhiye."),
