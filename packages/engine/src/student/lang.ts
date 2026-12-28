@@ -2723,9 +2723,11 @@ export function canadaExams(text: string, lang: ReplyLang): { message: string; s
       "- IELTS: Academic वाला दें, General Training नहीं, और One Skill Retake के भरोसे न रहें। जैसे टोरंटो और UBC उसे नहीं मानतीं।\n- स्टडी परमिट: पुराने पेजों पर Student Direct Stream लिखा मिलता है, जिसमें एक तय स्कोर लगता था। कनाडा ने उसे 8 नवंबर 2024 को बंद कर दिया।\n\n" +
       "आख़िरी बात आपके प्रोग्राम के पेज की होती है, इसलिए टेस्ट बुक करने से पहले उसे देख लें।", "आवेदन किस प्रोग्राम और किस इंटेक के लिए है?", "आवेदन बैचलर्स के लिए है या मास्टर्स के लिए?"],
   }[lang];
+  // 29 Dec (T-15): the closed Student Direct Stream is a tangent on "IELTS or TOEFL"; its line and page come only when the student names it.
+  const sds = /(?<![\p{L}\p{M}])(?:student\s+direct\s+stream|sds)(?![\p{L}\p{M}])|एसडीएस|स्टूडेंट\s+डायरेक्ट\s+स्ट्रीम/iu.test(text);
   return {
-    message: `${said[0]}\n\n${level ? said[1] : said[2]}`,
-    sources: [...(masters && level ? [CA_PAGES.torontoPg, CA_PAGES.ubcPg, CA_PAGES.mcgillPg] : [CA_PAGES.torontoUg, CA_PAGES.ubcUg, CA_PAGES.mcgillUg]), CA_PAGES.sdsEnded],
+    message: `${sds ? said[0] : said[0].replace(/\n- (?:Study permit|स्टडी परमिट):[^\n]*/u, "")}\n\n${level ? said[1] : said[2]}`,
+    sources: [...(masters && level ? [CA_PAGES.torontoPg, CA_PAGES.ubcPg, CA_PAGES.mcgillPg] : [CA_PAGES.torontoUg, CA_PAGES.ubcUg, CA_PAGES.mcgillUg]), ...(sds ? [CA_PAGES.sdsEnded] : [])],
   };
 }
 

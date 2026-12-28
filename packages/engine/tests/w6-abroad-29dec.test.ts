@@ -69,3 +69,17 @@ test("T-13/S-13: a documents ask for Germany gets two short lists first, then on
   const hi = await guest("Germany ke liye kaunse documents chahiye masters ke liye?", dense);
   assert.match(hi.message!, /Academic:[\s\S]*Baaki:/u, hi.message);
 });
+
+test("T-15: IELTS or TOEFL for Canada names no Student Direct Stream unless the student does; the open-line is closed in every language", async () => {
+  const { canadaExams } = await import("../src/student/lang.js");
+  for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    const r = canadaExams("IELTS or TOEFL for Canada?", lang)!;
+    assert.doesNotMatch(r.message, /Direct Stream/u, lang);
+    assert.ok(!r.sources.some((s) => /canada\.ca/u.test(s.url)), lang);
+    assert.match(r.message, /IELTS/u);
+    assert.match(r.message, /TOEFL/u);
+  }
+  const asked = canadaExams("IELTS or TOEFL for Canada, and the SDS?", "en")!;
+  assert.match(asked.message, /Student Direct Stream[\s\S]*closed it on 8 November 2024/u);
+  assert.ok(asked.sources.some((s) => /canada\.ca/u.test(s.url)));
+});
