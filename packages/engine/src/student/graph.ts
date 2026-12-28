@@ -173,7 +173,8 @@ import {
 
 // 23 Dec: the reply wording tables live in ./lang.ts too (this file is at the repository's 1 MB limit for one file).
 import { withoutClosedOffers } from "./lang.js";
-import { assessmentListHint } from "./classify.js";
+import { assessmentListHint, guidanceNextOptions } from "./classify.js";
+import { offersClosedScheme } from "./lang.js";
 import { BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, lastQuestionLine, payHint, workdayHint } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
@@ -2148,7 +2149,7 @@ function openingOf(answer: string): string {
 export function guidanceHint(question: string): string {
   // B2-3 (5 Dec): a curated figure (Germany blocked account, UK living funds) rides on the same fixed hint, so the model and the web answer
   // use the table's amount instead of their own.
-  return placeHint(question) + figureHint(question) + careerTestHint(question) + assessmentListHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question) + payHint(question) + (careerFitHint(question) || workdayHint(question));
+  return placeHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question) + payHint(question) + (careerFitHint(question) || workdayHint(question));
 }
 /** 23 Dec (carry): the two countries of a carried talk ("(about the earlier question: comparing Canada and Ireland ...)"), as the engine writes them. */
 function carriedPair(question: string): [string, string] | undefined {
@@ -6931,7 +6932,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   /** Answer-quality batch (2 Dec): a judge-masked PathLynks guest question goes to the web as its redacted text (guestModelQuestion), as the
    * model-only path already sends it; only a turn with no judge verdict is rebuilt from topic tokens. */
   function firstWebQuestion(input: StudentTurnInput, judged: boolean): string {
-    return (judged && pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, WEB_QUESTION_MAX_CHARS) : webQuestion(input.text, pathlynksGuestTurn(input))) + guidanceHint(input.text) + choiceHint(input.text, budgetSpanSaved(input)) + officialSiteHint(input.text);
+    return (judged && pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, WEB_QUESTION_MAX_CHARS) : webQuestion(input.text, pathlynksGuestTurn(input))) + guidanceHint(input.text) + (pathlynksGuestTurn(input) ? assessmentListHint(input.text) : "") + choiceHint(input.text, budgetSpanSaved(input)) + officialSiteHint(input.text);
   }
   /** 14 Dec: for a named exam / body (closed map) the web call is asked to prefer the body's own site. Empty for any other ask. */
   function officialSiteHint(text: string): string {
@@ -7461,7 +7462,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   }
   /** The model-only answer call; `rule` is a fixed correction of an earlier try. */
   function modelGuidance(input: StudentTurnInput, replyLang: ReplyLang, rule = ""): Promise<GuidanceOutcome | undefined> {
-    return timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + choiceHint(input.text, budgetSpanSaved(input)) + shortlistHintFor(input) + rule, replyLang, rule: fieldRule(input.text), ...memoryData(input) }, Math.min(deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS)));
+    return timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + (pathlynksGuestTurn(input) ? assessmentListHint(input.text) : "") + choiceHint(input.text, budgetSpanSaved(input)) + shortlistHintFor(input) + rule, replyLang, rule: fieldRule(input.text), ...memoryData(input) }, Math.min(deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS)));
   }
 
   /**
@@ -7489,7 +7490,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const nextStepFor = (raw: GuidanceNext | undefined, said: string): GuidanceNextStep | undefined => {
       if (raw === undefined || priorFlag || stressSignal(typed ?? input.text)) return undefined;
       const safe = safeNextStep(raw, replyLang, { texts: [GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT], labels: [] });
-      const ask = safe.ask, options = chipsInScope(safe.options, [said, input.text, JSON.stringify(input.mode === "anonymous" ? input.context ?? "" : memoryTurns(input, 6))].join(" "));
+      // 28 Dec (review): a question or option that offers a closed scheme never shows; options answer a question, and level chips only a level question.
+      const ask = safe.ask !== undefined && offersClosedScheme(safe.ask) ? undefined : safe.ask;
+      const options = guidanceNextOptions(ask, said, chipsInScope(safe.options, [said, input.text, JSON.stringify(input.mode === "anonymous" ? input.context ?? "" : memoryTurns(input, 6))].join(" ")).filter((o) => !offersClosedScheme(o)));
       return ask === undefined && options.length === 0 ? undefined
         : { ...(ask !== undefined ? { ask } : {}), ...(options.length > 0 ? { chips: options.map((o) => ({ label: o, ask: o })) } : {}) };
     };

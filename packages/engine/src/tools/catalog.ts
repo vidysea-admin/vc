@@ -899,7 +899,15 @@ export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
   // 28 Dec (T-01): a rule in hours (no money; its line carries no link) that the reply already states with every one of its numbers is not said twice: only who says so stays, with the link.
   if (own.length === 0 && at >= 3 && !line.endsWith(f.source.url) && /^(?:Official rule|आधिकारिक नियम)/u.test(line)) {
     const nums = [...new Set(latinDigits(line.slice(at)).replace(/(?<!\d)20[2-3]\d(?!\d)/gu, " ").match(/\d+/gu) ?? [])];
-    const stated = nums.length > 0 && nums.every((n) => new RegExp(`(?<![\\d.,])${n}(?![\\d.,]?\\d)`, "u").test(said));
+    const hasNum = (n: string): RegExp => new RegExp(`(?<![\\d.,])${n}(?![\\d.,]?\\d)`, "u");
+    // Review (28 Dec): shortened only when the reply is certainly the same rule: its own country alone, and each limit beside its own words (term, holiday). Else the whole line.
+    const places = countriesInLocalized(reply).filter((c) => c !== "india");
+    const clauses = said.replace(/\b(?:outside|out\s+of|non)[-\s]term(?:\s+time)?\b/giu, " HOLIDAYS ").split(/[.;,\n]|\b(?:and|while|aur|jabki)\b|और/iu);
+    const near = (n: string, words: RegExp): boolean => clauses.some((c) => hasNum(n).test(c) && words.test(c));
+    const TERM = /\b(?:term|semester|classes|class\s+time|padhai)\b|सेमेस्टर|पढ़ाई/iu, HOLS = /\b(?:holidays?|vacations?|breaks?|june|july|august|september|chhutti\w*|HOLIDAYS)\b|छुट्टी/iu;
+    const sameRule = f.id === "ie_work_hours" && places.length === 1 && places[0] === "ireland"
+      && near("20", TERM) && !near("20", HOLS) && near("40", HOLS) && !near("40", TERM);
+    const stated = sameRule && nums.length > 0 && nums.every((n) => hasNum(n).test(said));
     const lead = line.slice(0, at).replace(/^Official rule/u, lang === "en" ? "Source for the rule above" : "Upar ke rule ka source").replace(/^आधिकारिक नियम/u, "ऊपर के नियम का स्रोत");
     return stated ? `${lead}${f.source.url}` : line;
   }

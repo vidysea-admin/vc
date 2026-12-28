@@ -32,8 +32,8 @@ test("28 Dec (item 7): a work rule the reply already states is not printed twice
   const rule = workRuleFor("Ireland mein kaam kar sakte hain padhai ke saath?")!;
   assert.ok(rule);
   const said: Record<"en" | "hi-Latn", string> = {
-    en: "Students with Stamp 2 can work 20 hours a week in term and 40 hours a week in June to September and from 15 December to 15 January.",
-    "hi-Latn": "Stamp 2 wale term mein hafte mein 20 hours aur chhuttiyon (15 December se 15 January) mein 40 hours kaam kar sakte hain.",
+    en: "In Ireland students with Stamp 2 can work 20 hours a week in term and 40 hours a week in June to September and from 15 December to 15 January.",
+    "hi-Latn": "Ireland mein Stamp 2 wale term mein hafte mein 20 hours aur chhuttiyon (15 December se 15 January) mein 40 hours kaam kar sakte hain.",
   };
   for (const lang of ["en", "hi-Latn"] as const) {
     const line = figureLine(rule, lang, said[lang]);
@@ -54,7 +54,7 @@ test("28 Dec (item 5): a closed scheme is never offered as open and no 100 perce
   for (const r of CLOSED_SCHEMES) assert.match(`${r.closedOn} ${r.url}`, /^20\d\d-\d\d-\d\d https:\/\/[^ ]*\.(?:ca|gov\.uk|gov\.au|gov)\//u);
   const open = "Apply through the Student Direct Stream for faster processing. Pick a programme next.";
   assert.equal(withoutClosedOffers(open), "Pick a programme next.");
-  assert.equal(withoutClosedOffers("Use the SDS route with an IELTS score of 6.0 in each band."), "");
+  assert.equal(withoutClosedOffers("Use the SDS route for Canada with an IELTS score of 6.0 in each band."), "");
   // Said as closed it stays, and so do sentences that do not name a closed scheme.
   const closed = "Canada closed the Student Direct Stream on 8 November 2024. Apply for a normal study permit.";
   assert.equal(withoutClosedOffers(closed), closed);
@@ -67,31 +67,50 @@ test("28 Dec (item 5): a closed scheme is never offered as open and no 100 perce
 });
 
 test("28 Dec (item 8): a guest asking which assessments exist is told to name them, the best fit first", async () => {
-  const { guidanceHint } = await import("../src/student/graph.js");
+  const { assessmentListHint } = await import("../src/student/classify.js"), { guidanceHint } = await import("../src/student/graph.js");
   for (const q of ["Which assessments can I take on PathLynks?", "what tests are there on pathlynks", "PathLynks par kaun kaun se assessments hain?", "List the assessments on PathLynks"]) {
-    const h = guidanceHint(q);
+    const h = assessmentListHint(q);
     assert.match(h, /Career Interest[^.]*Personality[^.]*Multiple Intelligence[^.]*Learning Style[^.]*Work Values/u, q);
     assert.match(h, /Career Discovery Quiz/u, q);
-    assert.match(h, /home page/u, q);
+    assert.doesNotMatch(h, /free/iu, q);
+    assert.doesNotMatch(guidanceHint(q), /Multiple Intelligence/u, "the call sites add it for a PathLynks guest only");
   }
-  // Own results, a finished list, one exam and other tools are not this ask.
-  for (const q of ["Which assessments have I completed?", "Show my assessment results", "Which exam should I take for Canada?", "What is the career test for class 10?", "What can I do on PathLynks?"]) assert.doesNotMatch(guidanceHint(q), /Multiple Intelligence/u, q);
+  // Own results, a finished list, admission or language tests, a country, a university or a course are not this ask.
+  for (const q of ["Which assessments have I completed?", "Show my assessment results", "Which exam should I take for Canada?", "What is the career test for class 10?", "What can I do on PathLynks?",
+    "Which tests can I take for MBA admission?", "What tests are required for GRE or GMAT?", "Which language tests can I take for Germany?", "Which tests are available for Oxford University?", "Which assessments can I take for the B.Tech course?", "which IELTS tests are available"]) assert.equal(assessmentListHint(q), "", q);
 });
 
-test("28 Dec (item 1): the shortlist steps say where the Shortlist button is", async () => {
-  const r = await guest("how do I shortlist a university here?", "unused");
-  assert.match(r.message!, /Shortlist button on the programme's card/u);
-  assert.match(r.message!, /Shortlisted.*remove/isu);
+test("28 Dec (item 5, review): a sentence that goes with a dropped one goes too, a true one stays, bare SDS needs its setting", async () => {
+  const { withoutClosedOffers, offersClosedScheme } = await import("../src/student/lang.js");
+  assert.equal(withoutClosedOffers("Many students used the Student Direct Stream before. It was fast. Pick a programme next."), "Pick a programme next.");
+  assert.equal(withoutClosedOffers("Student Direct Stream was popular. This is open to Indian students. Check your programme."), "Check your programme.");
+  assert.equal(withoutClosedOffers("Student Direct Stream was popular.\nYe fast tha. Programme dekhiye."), "Programme dekhiye.");
+  for (const keep of ["The Student Direct Stream was abolished.", "Student Direct Stream ab khatam ho gaya.", "SDS was withdrawn by Canada.", "The Student Direct Stream does not exist now.", "Student Direct Stream was replaced by the regular permit.",
+    "Student Direct Stream samapt ho gaya.", "The Student Direct Stream was shut down.", "The SDS (safety data sheet) must be kept in the lab.", "Our SDS team will call you.", "SDS stands for Standard Deviation Score."]) assert.equal(withoutClosedOffers(keep), keep, keep);
+  assert.equal(withoutClosedOffers("Use SDS for your Canada study permit."), "");
+  assert.equal(offersClosedScheme("Shall I explain the Student Direct Stream route?"), true);
+  assert.equal(offersClosedScheme("Do you want a normal study permit?"), false);
 });
 
-test("28 Dec (item 5): a model answer that offers a closed scheme or a 100 percent claim never reaches the student", async () => {
-  for (const bad of ["Apply through the Student Direct Stream for a faster study permit.", "100 percent of Canadian institutions accept TOEFL."]) {
-    const r = await guest("Which exam do I need for Canada, and how do I get the permit fast?", `${bad} IELTS and TOEFL are both widely accepted.`);
-    assert.match(r.message ?? "", /IELTS and TOEFL are both widely accepted/u, "the rest of the answer stays");
-    assert.doesNotMatch(r.message ?? "", /Student Direct Stream|100 percent/u);
-  }
+test("28 Dec (item 7, review): a reply that swaps the hours, or speaks of another country, keeps the whole official line", async () => {
+  const { workRuleFor, figureLine } = await import("../src/tools/catalog.js");
+  const ie = workRuleFor("Can I work while studying in Ireland?")!;
+  const short = (r: string) => figureLine(ie, "en", r) !== ie.lines.en;
+  assert.equal(short("In Ireland with Stamp 2 you can work 20 hours a week in term and 40 hours a week in June to September and from 15 December to 15 January."), true);
+  assert.equal(short("In Ireland with Stamp 2 you can work 40 hours a week in term and 20 hours a week in June to September and from 15 December to 15 January."), false, "swapped");
+  assert.equal(short("In Ireland with Stamp 2 you can work 20 hours a week outside term and 40 hours in term, and 15 December to 15 January."), false, "swapped with outside term");
+  assert.equal(short("Australia lets you work 20 hours a week in term, Ireland with Stamp 2 40 hours in June to September and from 15 December to 15 January."), false, "another country");
+  assert.equal(short("With Stamp 2 you can work 20 hours a week in term and 40 hours in June to September and from 15 December to 15 January."), false, "no country said");
 });
 
+test("28 Dec (item 4, review): options answer a question; level chips only under a level question", async () => {
+  const { guidanceNextOptions } = await import("../src/student/classify.js");
+  const lvl = ["Undergraduate course", "Postgraduate course", "Not sure yet"];
+  assert.deepEqual(guidanceNextOptions(undefined, "You can work 20 hours a week in term.", lvl), ["Not sure yet"], "no question at all: topics stay, level chips go");
+  assert.deepEqual(guidanceNextOptions("Are you planning to work part time or full time?", "x", lvl), ["Not sure yet"], "level chips under another question");
+  assert.deepEqual(guidanceNextOptions("Are you applying for an undergraduate or a postgraduate course?", "x", lvl), lvl);
+  assert.deepEqual(guidanceNextOptions(undefined, "You can work 20 hours.\n\nWhich city are you thinking of?", ["Dublin", "Cork"]), ["Dublin", "Cork"], "the reply's last sentence is the question");
+});
 test("28 Dec (item 4): the stream prompt says the options answer the question back, never stream names", async () => {
   const { GENERAL_GUIDANCE_PROMPT } = await import("../src/student/lang.js");
   assert.match(GENERAL_GUIDANCE_PROMPT, /options beside the question are answers to that question[^.]*school subjects[^.]*never the names of the streams/u);

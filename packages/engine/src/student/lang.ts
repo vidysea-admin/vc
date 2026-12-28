@@ -2545,15 +2545,28 @@ export function canadaExams(text: string, lang: ReplyLang): { message: string; s
 export const CLOSED_SCHEMES: readonly { name: RegExp; closedOn: string; url: string }[] = Object.freeze([
   { name: /(?<![\p{L}\p{M}])(?:Student\s+Direct\s+Stream|Nigeria\s+Student\s+Express|SDS)(?![\p{L}\p{M}])/u, closedOn: "2024-11-08", url: CA_PAGES.sdsEnded.url },
 ]);
-const CLOSED_SAID = /(?<![\p{L}\p{M}])(?:closed|ended|ending|discontinued|scrapped|stopped|no\s+longer|not\s+(?:open|available)|band\s+(?:ho|hai|kar|hua|hui))(?![\p{L}\p{M}])|बंद|खत्म|समाप्त/iu;
+const CLOSED_SAID = /(?<![\p{L}\p{M}])(?:closed|ended|ending|discontinued|scrapped|stopped|withdrawn|abolished|shut\s+down|replaced|no\s+longer|does\s+not\s+exist|doesn['’]t\s+exist|not\s+(?:open|available)|band\s+(?:ho|hai|kar|hua|hui)|khatam|samapt)(?![\p{L}\p{M}])|बंद|खत्म|समाप्त/iu;
+// The full names always count; the bare "SDS" only beside Canada, a study permit, a visa or a student (it is also a safety data sheet).
+const SDS_SETTING = /(?<![\p{L}\p{M}])(?:canada|canadian|study\s+permit|visa|students?|ircc)(?![\p{L}\p{M}])|कनाडा|वीज़ा|वीजा|छात्र/iu;
+/** Does this sentence offer a closed scheme without saying it has closed? */
+export function offersClosedScheme(sentence: string): boolean {
+  return CLOSED_SCHEMES.some((c) => (c.name.test(sentence) && (/Student\s+Direct\s+Stream|Nigeria\s+Student\s+Express/u.test(sentence) || SDS_SETTING.test(sentence)))) && !CLOSED_SAID.test(sentence);
+}
+// A sentence that goes on about the dropped one ("It was fast.") goes with it.
+const GOES_ON = /^\s*(?:it|this|that|they|ye|yeh|isme|isse|यह|ये|इस|उस|वह)(?![\p{L}\p{M}])/iu;
 const EVERY_ACCEPTS = /(?<![\d.,])100\s?(?:%|percent|per\s?cent|प्रतिशत)\s+(?:of\s+)?(?:the\s+|all\s+)?(?:[\p{L}\p{M}]+\s+)?(?:universit|institution|college|school|programme|program|संस्थ|यूनिवर्सिट|कॉलेज)/iu;
 const EVERY_ACCEPTS_TAIL = /(?<![\d.,])100\s?(?:%|percent|per\s?cent)\b/iu;
 /** A sentence that offers a closed scheme as open, or says every institution accepts a test, is dropped; the rest of the reply is untouched. Applied to model text. */
 export function withoutClosedOffers(message: string): string {
-  let changed = false;
+  let changed = false, dropped = false;
+  const every = (p: string): boolean => EVERY_ACCEPTS.test(p) || (EVERY_ACCEPTS_TAIL.test(p) && /\b(?:accept\w*|recogni[sz]\w*)\b/iu.test(p) && /\b(?:ielts|toefl|pte|duolingo)\b/iu.test(p));
   const out = message.split("\n").map((line) => {
     const parts = line.split(/(?<=[.!?।])\s+/u);
-    const kept = parts.filter((p) => !(CLOSED_SCHEMES.some((c) => c.name.test(p)) && !CLOSED_SAID.test(p)) && !(EVERY_ACCEPTS.test(p) || (EVERY_ACCEPTS_TAIL.test(p) && /\b(?:accept\w*|recogni[sz]\w*)\b/iu.test(p) && /\b(?:ielts|toefl|pte|duolingo)\b/iu.test(p))));
+    const kept = parts.filter((p) => {
+      const drop = offersClosedScheme(p) || every(p) || (dropped && GOES_ON.test(p) && !CLOSED_SAID.test(p));
+      dropped = drop;
+      return !drop;
+    });
     if (kept.length === parts.length) return line;
     changed = true;
     return kept.length > 0 ? kept.join(" ") : null;

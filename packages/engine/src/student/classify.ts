@@ -4047,11 +4047,22 @@ export function careerTestHint(question: string): string {
 // 28 Dec: "Which assessments can I take on PathLynks?" from a guest got a description of the home page. The five assessments are named in the site's own words (as in
 // ASSESSMENT_ABOUT) with the free quiz first. No figure here (the amount guard reads this hint).
 const ASSESSMENT_LIST_ASK = /\b(?:which|what|list|name|show|tell)\b[^.?!]{0,40}\b(?:assessments?|tests?)\b[^.?!]{0,60}\b(?:pathlynks|path\s*lynks|here|available|there|offer\w*|can\s+i\s+(?:take|do|try))\b|\b(?:pathlynks|path\s*lynks)\b[^.?!]{0,30}\b(?:kaun\s*(?:kaun\s*)?se|kaunse|konse)\s+(?:assessments?|tests?)\b|\bassessments?\b[^.?!]{0,30}\b(?:available|offered)\b/iu;
-const ASSESSMENT_NOT_LIST = /\b(?:my|mine|mere|mera|meri|completed|finished|done|results?|reports?|scores?|exam|ielts|toefl|neet|jee|class|stream|career\s+(?:test|quiz))\b/iu;
+// Not this ask: own results, an admission or language test, a country, a university or a course (review, 28 Dec).
+const ASSESSMENT_NOT_LIST = /\b(?:my|mine|mere|mera|meri|completed|finished|done|results?|reports?|scores?|exams?|ielts|toefl|pte|duolingo|gre|gmat|sat|act|lsat|mba|neet|jee|cuet|clat|cat|admissions?|entrance|language|class|stream|universit\w*|college|course|degree|programmes?|programs?|b\.?tech|m\.?tech|career\s+(?:test|quiz))\b/iu;
 export function assessmentListHint(question: string): string {
-  return ASSESSMENT_LIST_ASK.test(question) && !ASSESSMENT_NOT_LIST.test(question)
-    ? " Name the assessments on PathLynks as a short list, one line each, never a description of the home page: Career Interest (which kinds of work you would like), Personality, Multiple Intelligence, Learning Style, Work Values. The first line is the one that fits the student best (Career Interest, when they have not said otherwise), and say that the free Career Discovery Quiz is the quickest way to start. Give no number of questions or minutes."
+  return ASSESSMENT_LIST_ASK.test(question) && !ASSESSMENT_NOT_LIST.test(question) && countriesInLocalized(question).length === 0
+    ? " Name the assessments on PathLynks as a short list, one line each, never a description of the home page: Career Interest (which kinds of work you would like), Personality, Multiple Intelligence, Learning Style, Work Values. The first line is the one that fits the student best (Career Interest, when they have not said otherwise), and say that the Career Discovery Quiz is the quickest way to start. Give no number of questions or minutes."
     : "";
+}
+/** 28 Dec (review, T-01): the options of a guidance answer are answers to a question. The question is the model's own ask, else the last sentence of the reply when it is one; with none there are no options.
+ *  Study-level options stay only under a question about level, course or degree. */
+const LEVEL_OPTION = /undergrad|postgrad|post-grad|bachelor|master|\bphd\b|doctorate|\b(?:ug|pg)\b|स्नातक|बैचलर|मास्टर/iu;
+const LEVEL_QUESTION = /level|course|degree|programme|program|undergrad|postgrad|post-grad|bachelor|master|\bphd\b|\b(?:ug|pg)\b|कोर्स|डिग्री|स्नातक|बैचलर|मास्टर/iu;
+export function guidanceNextOptions(ask: string | undefined, said: string, options: readonly string[]): string[] {
+  const last = said.trim().split(/\n+/u).at(-1)?.split(/(?<=[.!?।])\s+/u).at(-1)?.trim() ?? "";
+  const question = ask !== undefined && ask.trim() !== "" ? ask : /[?？]\s*$/u.test(last) ? last : undefined;
+  // With no question at all the options are follow-up topics (pinned in reply-shape.test.ts), but never level chips.
+  return question !== undefined && LEVEL_QUESTION.test(question) ? [...options] : options.filter((o) => !LEVEL_OPTION.test(o));
 }
 // 28 Dec: "What career options fit my interests?" (a chip of the guest reply) named software careers to a student who had told no interest. With none told the reply asks
 // first and names no fit. Review: a list of tellings always missed one ("I am creative", "in tech"), so the rule is turned round: the ask holds a career word, the student's
