@@ -722,7 +722,9 @@ interface Conn {
   /** 28 Dec: the language the student spoke last (non-English once heard), used for the error sentences. Unset: English. */
   lang?: VoiceLang;
   /** 28 Dec: what an anonymous guest said about themselves in this call (memory only, never logged or stored), and the partial-line state for masking. */
-  guestItems: { lit: string; key?: string; re: RegExp }[];
+  guestItems: GuestItem[];
+  /** 28 Dec: the guest has said a number (also an unfinished one), so a trailing number in the model's partials is held back. */
+  guestSpoke: boolean;
   guestPrev: string[];
   guestLine: string;
   partialAcc: string;
@@ -759,6 +761,220 @@ interface Conn {
   memorySignature?: string;
   outputChain?: Promise<void>;
   outputQueuedBytes?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Guest masking (28 Dec). A guest's voice goes to the model unmasked (audio cannot be masked the way typed text is). On screen, what the model says back hides
+// ONLY what this guest said about themselves in this call: contact details and ID numbers. The guest's own words on their own screen stay as they said them
+// (accepted, the same as typed chat). The list lives in this connection's memory only; it is never logged or stored.
+// ---------------------------------------------------------------------------
+
+export const GUEST_HIDDEN = "[hidden]";
+/** Public helplines: never learned, never hidden (also not when the guest said one first). */
+const HELPLINE_DIGITS: ReadonlySet<string> = new Set(["18008914416", "14416", "112", "1098", "100", "108", "181"]);
+const isHelplineDigits = (d: string): boolean => HELPLINE_DIGITS.has(d) || (d.startsWith("91") && HELPLINE_DIGITS.has(d.slice(2)));
+const GUEST_ITEMS_MAX = 60;
+
+const DIGIT_WORDS = new Map<string, string>();
+for (const [d, words] of Object.entries({
+  "0": "zero oh shunya shunyo शून्य जीरो ज़ीरो",
+  "1": "one ek एक",
+  "2": "two do दो",
+  "3": "three teen tin तीन",
+  "4": "four char chaar चार",
+  "5": "five paanch panch पांच पाँच",
+  "6": "six chhe chhah chah छह छः छे",
+  "7": "seven saat सात",
+  "8": "eight aath आठ",
+  "9": "nine nau नौ",
+})) for (const w of words.split(" ")) DIGIT_WORDS.set(w, d);
+const REPEAT_WORDS = new Map<string, number>([["double", 2], ["triple", 3], ["dabal", 2], ["tripal", 3], ["डबल", 2], ["ट्रिपल", 3]]);
+const NUM_TOKEN = /[\d\u0966-\u096F]+|[\p{L}\p{M}]+|\+/gu;
+const NUM_GAP = /^[ \t.\-()]*$/;
+
+interface NumTok { s: number; e: number; d0: number; d1: number }
+/** One run of digits as the guest or the model said them: ASCII or Devanagari digits and digit words, with where it sits in the ORIGINAL text. */
+export interface NumRun { start: number; end: number; digits: string; toks: NumTok[]; plus: boolean }
+
+/** The "number view" of a text: every run of digits and spoken digit words (also "double nine"), one pass, linear in the text. `pending` is a trailing "double"/"triple". */
+export function guestNumberView(text: string): { runs: NumRun[]; pending?: number } {
+  const runs: NumRun[] = [];
+  let cur: NumRun | undefined;
+  let prevEnd = -1;
+  let plusAt = -1;
+  let rep: { n: number; s: number } | undefined;
+  const flush = (): void => { if (cur && cur.digits !== "") runs.push(cur); cur = undefined; };
+  for (const m of text.matchAll(NUM_TOKEN)) {
+    const w = m[0];
+    const s = m.index!;
+    const e = s + w.length;
+    const gap = s - prevEnd;
+    const near = prevEnd < 0 || gap === 0 || (gap === 1 && text.charCodeAt(prevEnd) === 32) || (gap <= 3 && NUM_GAP.test(text.slice(prevEnd, s)));
+    prevEnd = e;
+    if (w === "+") { flush(); rep = undefined; plusAt = s; continue; }
+    let d: string | undefined;
+    const c0 = w.charCodeAt(0);
+    if ((c0 >= 48 && c0 <= 57) || (c0 >= 0x966 && c0 <= 0x96f)) d = c0 >= 48 && c0 <= 57 && w.length === 1 ? w : w.replace(/[\u0966-\u096F]/g, (x) => String(x.charCodeAt(0) - 0x966));
+    else {
+      const lw = w.toLowerCase();
+      d = DIGIT_WORDS.get(lw);
+      const n = REPEAT_WORDS.get(lw);
+      if (d === undefined && n !== undefined) {
+        if (!near || !cur) flush();
+        rep = { n, s };
+        continue;
+      }
+    }
+    if (d === undefined) { flush(); rep = undefined; continue; }
+    if (!near) flush();
+    let tokStart = s;
+    if (rep) {
+      if (d.length === 1) { d = d.repeat(rep.n); tokStart = rep.s; }
+      rep = undefined;
+    }
+    if (!cur) {
+      const plus = plusAt >= 0 && tokStart - plusAt <= 2;
+      cur = { start: plus ? plusAt : tokStart, end: e, digits: "", toks: [], plus };
+    }
+    cur.toks.push({ s: tokStart, e, d0: cur.digits.length, d1: cur.digits.length + d.length });
+    cur.digits += d;
+    cur.end = e;
+  }
+  flush();
+  return rep ? { runs, pending: rep.s } : { runs };
+}
+
+/** The 10-digit key of a phone-shaped digit string (10-13 digits), or undefined. */
+function phoneKey(d: string, plus: boolean): string | undefined {
+  const n = d.length;
+  if (n < 10 || n > 13 || isHelplineDigits(d)) return undefined;
+  if (n === 10) return /^[6-9]/.test(d) ? d : undefined;
+  if (n === 11 && d[0] === "0") return /^[6-9]/.test(d[1]!) ? d.slice(1) : undefined;
+  if (plus || d.startsWith("00") || (n === 12 && d.startsWith("91"))) return d.slice(-10);
+  return undefined;
+}
+const PHONE_CUE = /(?:number|phone|mobile|call|whatsapp|contact|नंबर|फोन|फ़ोन|मोबाइल)/iu;
+
+/** What a guest said about themselves: a number (digits, a phone or another 10+ digit id) or a literal (email, handle, letters-and-digits id). `keep`: never dropped when the list is full. */
+export interface GuestItem { digits?: string; lit?: string; re?: RegExp; keep: boolean }
+const escapeRe = (t: string): string => t.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
+// A dot or @ may have a space around it when the model's words arrive in pieces ("name.guest" then "@example.org").
+const litPattern = (lit: string): RegExp => new RegExp(escapeRe(lit).replace(/\\\.|@/g, (m) => `\\s?${m}\\s?`), "gi");
+const SPOKEN_EMAIL = /(?:([\p{L}\p{N}_-]+(?:\s+(?:dot|underscore)\s+[\p{L}\p{N}_-]+)*)\s+)?(?:at\s+the\s+rate(?:\s+of)?|at)\s+([\p{L}\p{N}-]+(?:\s+dot\s+[\p{L}\p{N}-]+)+)/giu;
+/** "rahul at the rate gmail dot com" and "at gmail dot com" in their written form. */
+export function spokenEmails(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(SPOKEN_EMAIL)) {
+    const local = (m[1] ?? "").replace(/\s+dot\s+/gi, ".").replace(/\s+underscore\s+/gi, "_");
+    const domain = m[2]!.replace(/\s+dot\s+/gi, ".");
+    if (local !== "") out.push(`${local}@${domain}`);
+    out.push(`@${domain}`); // the word before "at" may be a plain word ("it is at gmail dot com"), so the domain alone is kept too (after the full form, which must hide first)
+  }
+  return out;
+}
+
+/** What `joined` (the guest's last lines) says about the guest. Never throws. */
+export function learnGuestItems(joined: string, spans: { text: string; tag: string }[]): { items: GuestItem[]; spokeNumber: boolean } {
+  const items: GuestItem[] = [];
+  const addDigits = (d: string, plus: boolean, wholeId: boolean): void => {
+    if (isHelplineDigits(d)) return;
+    const key = phoneKey(d, plus);
+    if (key !== undefined) items.push({ digits: key, keep: true });
+    else if (wholeId && d.length >= 4 && d.length <= 13) items.push({ digits: d, keep: false });
+  };
+  const { runs, pending } = guestNumberView(joined);
+  let spokeNumber = pending !== undefined;
+  for (const r of runs) {
+    if (r.digits.length >= 6) spokeNumber = true;
+    // Marks said in pairs ("95 87 78 65 91") are not a phone number unless the guest called them one.
+    const marksLike = r.toks.length >= 4 && r.toks.every((t) => t.d1 - t.d0 === 2) && !PHONE_CUE.test(joined.slice(Math.max(0, r.start - 40), r.start));
+    if (marksLike) continue;
+    for (let i = 0, found = 0; i < r.toks.length && found < 8; i++) {
+      for (let j = i, n = 0; j < r.toks.length; j++) {
+        n = r.toks[j]!.d1 - r.toks[i]!.d0;
+        if (n > 13) break;
+        if (n >= 10) {
+          const before = items.length;
+          addDigits(r.digits.slice(r.toks[i]!.d0, r.toks[j]!.d1), r.plus && i === 0, false);
+          found += items.length - before;
+        }
+      }
+    }
+  }
+  for (const x of spans) {
+    if (x.tag !== "CONTACT" && x.tag !== "ID") continue;
+    const lit = x.text.trim();
+    if (lit.length < 4 || lit.length > 100) continue;
+    if (/^[\s+().\-\d\u0966-\u096F]+$/u.test(lit)) {
+      // The engine tags a list of years or of marks too; those are not the guest's number.
+      const groups = lit.split(/[\s.\-]+/).filter((g) => g !== "");
+      const years = groups.length >= 2 && groups.every((g) => /^(?:19|20)\d\d$/.test(g));
+      const at = joined.indexOf(lit);
+      const marks = groups.length >= 4 && groups.every((g) => g.length === 2) && !PHONE_CUE.test(joined.slice(Math.max(0, at - 40), Math.max(0, at)));
+      if (!years && !marks) addDigits(lit.replace(/[\u0966-\u096F]/g, (q) => String(q.charCodeAt(0) - 0x966)).replace(/\D/g, ""), lit.startsWith("+"), true);
+    } else items.push({ lit, re: litPattern(lit), keep: lit.includes("@") });
+  }
+  for (const em of spokenEmails(joined)) items.push({ lit: em, re: litPattern(em), keep: true });
+  return { items, spokeNumber };
+}
+
+/** Add one learned item. A full list drops its oldest item that is not a phone or an email; learning never switches off. */
+export function addGuestItem(list: GuestItem[], item: GuestItem): void {
+  if (list.some((i) => (item.digits !== undefined ? i.digits === item.digits : i.lit !== undefined && i.lit.toLowerCase() === item.lit?.toLowerCase()))) return;
+  if (list.length >= GUEST_ITEMS_MAX) {
+    const at = list.findIndex((i) => !i.keep);
+    if (at < 0) return;
+    list.splice(at, 1);
+  }
+  list.push(item);
+}
+
+/** Replace what the guest said about themselves, compared by normal form (digits, digit words, Devanagari digits alike). Helplines stay. */
+export function maskGuestText(items: readonly GuestItem[], text: string): string {
+  if (items.length === 0) return text;
+  let out = text;
+  for (const i of items) if (i.re) { i.re.lastIndex = 0; out = out.replace(i.re, GUEST_HIDDEN); }
+  const nums = items.filter((i) => i.digits !== undefined);
+  if (nums.length === 0) return out;
+  const ranges: [number, number][] = [];
+  for (const r of guestNumberView(out).runs) {
+    if (isHelplineDigits(r.digits)) continue;
+    for (const it of nums) {
+      const d = it.digits!;
+      if (d.length < 10) { if (r.digits === d) ranges.push([r.start, r.end]); continue; }
+      // A long number hides where it sits between whole spoken pieces, also after a country code that shares a piece with it.
+      for (let at = r.digits.indexOf(d); at >= 0; at = r.digits.indexOf(d, at + 1)) {
+        const a = r.toks.findIndex((t) => t.d0 <= at && at < t.d1);
+        const z = r.toks.findIndex((t) => t.d1 === at + d.length);
+        if (a < 0 || z < a || isHelplineDigits(d)) continue;
+        ranges.push([a === 0 ? r.start : r.toks[a]!.s, r.toks[z]!.e]);
+      }
+    }
+  }
+  if (ranges.length === 0) return out;
+  ranges.sort((x, y) => x[0] - y[0]);
+  let res = "";
+  let at = 0;
+  for (const [s, e] of ranges) {
+    if (e <= at) continue;
+    res += out.slice(at, Math.max(at, s)) + GUEST_HIDDEN;
+    at = e;
+  }
+  return res + out.slice(at);
+}
+
+/** Where a trailing, still unfinished number or email starts (index into `masked`), or -1. Only the last 200 characters are looked at, so the cost stays flat. */
+export function guestHoldFrom(masked: string): number {
+  const base = Math.max(0, masked.length - 200);
+  const tail = masked.slice(base);
+  let from = -1;
+  const { runs, pending } = guestNumberView(tail);
+  const last = runs[runs.length - 1];
+  if (last && tail.slice(last.end).trim() === "") from = last.start;
+  if (pending !== undefined) from = last && last.end <= pending && pending - last.end <= 3 ? last.start : pending;
+  const em = /\S*@\S*$|(?:\S+\s+)?at\s+the\s+rate(?:\s+of)?(?:\s+\S*)?$/i.exec(tail);
+  if (em && (from < 0 || em.index < from)) from = em.index;
+  return from < 0 ? -1 : base + from;
 }
 
 // ---------------------------------------------------------------------------
@@ -984,83 +1200,62 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
       // the language stays as it was
     }
   }
-  /**
-   * 28 Dec: a guest's voice goes to the model unmasked (audio cannot be masked the way typed text is). On screen, what the model says back hides ONLY what this
-   * guest said themselves in this call: their contact details and ID numbers, found in their own transcripts (also a number said over two lines). Helplines,
-   * official links, dates, university numbers and names stay as spoken. The list lives in this connection's memory only; it is never logged or stored.
-   */
-  const HIDDEN = "[hidden]";
-  const NUMBER_RUN = /\+?\d(?:[\s.\-]?\d){5,}/g;
-  const lastTen = (digits: string): string => (digits.length > 10 ? digits.slice(-10) : digits);
-  const escapeRe = (t: string): string => t.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
-  // A dot or @ may have a space around it when the model's words arrive in pieces ("name.guest" then "@example.org").
-  const litPattern = (lit: string): RegExp => new RegExp(escapeRe(lit).replace(/\\\.|@/g, (m) => `\\s?${m}\\s?`), "gi");
   function learnGuest(c: Conn, joined: string): void {
-    if (!c.anon || c.guestItems.length >= 40) return;
+    if (!c.anon) return;
     try {
-      const seen: string[] = maskGuestIdentifiers(joined).spans.filter((x) => x.tag === "CONTACT" || x.tag === "ID").map((x) => x.text);
-      for (const m of joined.matchAll(NUMBER_RUN)) if (m[0].replace(/\D/g, "").length >= 10) seen.push(m[0]);
-      for (const raw of seen) {
-        const lit = raw.trim();
-        if (lit.length < 4 || lit.length > 100) continue;
-        const digits = lit.replace(/\D/g, "");
-        const key = digits.length >= 6 && /^[\s+().\-\d]+$/.test(lit) ? lastTen(digits) : undefined;
-        if (c.guestItems.some((i) => i.lit.toLowerCase() === lit.toLowerCase())) continue;
-        c.guestItems.push({ lit, ...(key !== undefined ? { key } : {}), re: litPattern(lit) });
-      }
+      const { items, spokeNumber } = learnGuestItems(joined, maskGuestIdentifiers(joined).spans);
+      if (spokeNumber) c.guestSpoke = true;
+      for (const i of items) addGuestItem(c.guestItems, i);
     } catch {
       // learning nothing is the safe direction only for the display; the model was already told not to repeat details
     }
   }
   function maskGuest(c: Conn, text: string): string {
-    if (!c.anon || c.guestItems.length === 0) return text;
-    let out = text;
-    for (const i of c.guestItems) { i.re.lastIndex = 0; out = out.replace(i.re, HIDDEN); }
-    const keys = new Set(c.guestItems.flatMap((i) => (i.key !== undefined ? [i.key] : [])));
-    if (keys.size > 0) out = out.replace(NUMBER_RUN, (run) => (keys.has(lastTen(run.replace(/\D/g, ""))) ? HIDDEN : run));
-    return out;
+    return c.anon ? maskGuestText(c.guestItems, text) : text;
   }
-  /** What the guest said so far, fed to learnGuest: the last two finished lines plus the one in progress, so a number said in pieces is seen whole. */
+  /** What the guest said so far, fed to learnGuest: the last five finished lines plus the one in progress, so a number said over several lines is seen whole. */
   function guestSaid(c: Conn, text: string, final: boolean): void {
     if (!c.anon) return;
     if (final) {
       learnGuest(c, [...c.guestPrev, text].join(" "));
       c.guestPrev.push(text);
-      if (c.guestPrev.length > 2) c.guestPrev.shift();
+      if (c.guestPrev.length > 5) c.guestPrev.shift();
       c.guestLine = "";
     } else {
       c.guestLine = c.guestLine ? `${c.guestLine} ${text}`.trim() : text.trim();
       learnGuest(c, [...c.guestPrev, c.guestLine].join(" "));
     }
   }
-  const guestSafe = maskGuest;
-  /** The audit flag names the uncited figure; a piece of the guest's own number (said in two parts) is hidden too. */
-  function flagDetail(c: Conn, detail: string): string {
+  /** The audit flag names the uncited figure; it is hidden when it is the guest's number or a piece of 6 or more digits of it. */
+  function flagDetail(c: Conn, detail: string, said = ""): string {
     if (!c.anon) return detail;
     const d = detail.replace(/\D/g, "");
-    if (d.length >= 3 && c.guestItems.some((i) => i.key !== undefined && i.key.includes(d))) return HIDDEN;
+    if (d.length >= 6 && c.guestItems.some((i) => i.digits !== undefined && i.digits.length >= 10 && i.digits.includes(d))) return GUEST_HIDDEN;
+    // A figure that is only a part of a number the line itself hides (the audit splits "98765 43210" in two) is hidden with it.
+    if (d.length >= 4 && guestNumberView(said).runs.some((r) => r.digits.includes(d) && maskGuestText(c.guestItems, said.slice(r.start, r.end)) !== said.slice(r.start, r.end))) return GUEST_HIDDEN;
     return maskGuest(c, detail);
   }
   /**
-   * An assistant partial for a guest. Partials are delta chunks, so a number said in two chunks must not slip out piece by piece: the whole turn so far is masked
-   * and a trailing run that could still become the guest's number or email is held back until it ends (the final line replaces everything). Plain words go out at once.
+   * An assistant partial for a guest. Partials are delta chunks, so the whole turn so far is masked and a trailing run of digits or digit words (or an unfinished
+   * email) is held back while the guest has said any number, until another word ends it. If a detail learned mid-turn changes what was already sent, no delta
+   * goes out for this chunk: the final line replaces the live text.
    */
   function guestPartial(c: Conn, chunk: string): string {
     c.partialAcc = c.partialAcc ? `${c.partialAcc} ${chunk}`.trim() : chunk.trim();
     const masked = maskGuest(c, c.partialAcc);
-    let hold = 0;
-    if (c.guestItems.length > 0) {
-      const tail = /(?:^|\s)([+(]?\d[\d\s.\-()]*|\S*@\S*)$/.exec(masked);
-      if (tail) hold = tail[1]!.length;
-      else {
-        const tok = /(\S+)$/.exec(masked)?.[1]?.toLowerCase();
-        if (tok !== undefined && tok.length >= 3 && c.guestItems.some((i) => i.key === undefined && i.lit.length > tok.length && i.lit.toLowerCase().startsWith(tok))) hold = tok.length;
-      }
-    }
-    const releasable = masked.slice(0, masked.length - hold).trimEnd();
-    const delta = releasable.startsWith(c.partialSent) ? releasable.slice(c.partialSent.length) : releasable;
+    const at = c.guestItems.length > 0 || c.guestSpoke ? guestHoldFrom(masked) : -1;
+    const releasable = (at < 0 ? masked : masked.slice(0, at)).trimEnd();
+    if (!releasable.startsWith(c.partialSent)) return "";
+    const delta = releasable.slice(c.partialSent.length);
     c.partialSent = releasable;
     return delta.trim();
+  }
+  /** At turn_complete: the held rest of the turn, masked. */
+  function guestRest(c: Conn): string {
+    if (!c.anon || c.partialAcc === "") return "";
+    const masked = maskGuest(c, c.partialAcc);
+    if (!masked.startsWith(c.partialSent)) return "";
+    return masked.slice(c.partialSent.length).trim();
   }
   const resetPartials = (c: Conn): void => { c.partialAcc = ""; c.partialSent = ""; };
 
@@ -1165,10 +1360,10 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
     const fixedCrisis = t.role === "assistant" && t.fixed === true;
     const inputLevel = t.role === "user" ? crisisGuard(t.text).level : "none";
     const crisisInput = inputLevel !== "none";
-    if (t.role === "user") { noteLanguage(c, t.text); guestSaid(c, t.text, true); } else resetPartials(c);
     if (!fixedCrisis && !crisisInput && !(await memoryCurrent(c))) return;
-    if (t.seq <= (c.lastTranscriptSeq ?? 0)) return;
+    if (t.seq <= (c.lastTranscriptSeq ?? 0)) return; // a replayed line changes no guest state
     c.lastTranscriptSeq = t.seq;
+    if (t.role === "user") { noteLanguage(c, t.text); guestSaid(c, t.text, true); } else resetPartials(c);
     const choice = [...c.pendingConfirms.values()].find(p => p.promptId === c.promptId);
     if (t.role === "user" && t.inputFinal && choice && t.inputContext === choice.promptId) {
       const answer = t.text.trim().toLowerCase().replace(/[.!?।]+$/u, "").trim();
@@ -1184,18 +1379,23 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
     }
     const { turnId, at } = assignTurn(c, t);
     if (t.role === "user") armSilence(c);
-    if (!fixedCrisis) sendEvent(c, { type: "transcript.final", role: t.role, text: clamp(t.role === "assistant" ? guestSafe(c, t.text) : t.text), turnId }); // the fixed message went out at the crisis event
+    if (!fixedCrisis) sendEvent(c, { type: "transcript.final", role: t.role, text: clamp(t.role === "assistant" ? maskGuest(c, t.text) : t.text), turnId }); // the fixed message went out at the crisis event
     // 28 Dec: a stressed (concern, not crisis) student gets the same flag as in text (ids and time only, kept for a minor too); the model's own instruction handles the tone.
-    if (inputLevel === "concern" && !c.anon) await crisisWrite(c, "voice_concern_flag_failed", () => recordStudentFlag(c.db, { studentId: c.claims.studentId, threadId: c.claims.threadId, turnId, kind: "concern" }, { now: new Date(at) }));
-    if (!c.persistText) return; // D-093 4A: the student is answered, nothing personal is stored
-    const stored = redact(c, t.text);
+    // 28 Dec: the concern flag is written beside the transcript line (it never holds back storing it); the sink, and so finalize's drain, waits for both. crisisWrite never throws.
+    const concern = inputLevel === "concern" && !c.anon ? crisisWrite(c, "voice_concern_flag_failed", () => recordStudentFlag(c.db, { studentId: c.claims.studentId, threadId: c.claims.threadId, turnId, kind: "concern" }, { now: new Date(at) })) : undefined;
     try {
-      await appendVoiceTurn(c.db, { studentId: c.claims.studentId, threadId: c.claims.threadId, turnId, role: t.role, text: stored, at });
-    } catch (err) {
-      if (endIfFenced(c, err)) return;
-      throw err; // LiveSession reports a sink failure as an error event
+      if (!c.persistText) return; // D-093 4A: the student is answered, nothing personal is stored
+      const stored = redact(c, t.text);
+      try {
+        await appendVoiceTurn(c.db, { studentId: c.claims.studentId, threadId: c.claims.threadId, turnId, role: t.role, text: stored, at });
+      } catch (err) {
+        if (endIfFenced(c, err)) return;
+        throw err; // LiveSession reports a sink failure as an error event
+      }
+      if (t.role === "user" && deps.extractFacts) await proposeFacts(c, turnId, t.text);
+    } finally {
+      await concern;
     }
-    if (t.role === "user" && deps.extractFacts) await proposeFacts(c, turnId, t.text);
   }
 
   async function proposeFacts(c: Conn, turnId: string, text: string): Promise<void> {
@@ -1246,7 +1446,7 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
     if (!(await memoryCurrent(c))) return;
     const reason = flagReasonFor(r.finding.reason);
     // The figure is shown; a listed speaker's name is never repeated (to the client or the store).
-    const detail = reason === "uncited_number" ? flagDetail(c, r.finding.detail.slice(0, 64)) : reason === "named_speaker" ? "a listed speaker was named" : "the answer could not be checked";
+    const detail = reason === "uncited_number" ? flagDetail(c, r.finding.detail.slice(0, 64), r.transcript) : reason === "named_speaker" ? "a listed speaker was named" : "the answer could not be checked";
     const flagKey = `${r.seq}|${reason}|${detail}`;
     if (c.flagsSent.has(flagKey)) return;
     c.flagsSent.add(flagKey);
@@ -1425,6 +1625,11 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
         const otherTurn = byId && ev.turnId !== c.readoutTurnId;
         const closesEarlierTurn = byId ? otherTurn : c.readoutEarlierTurnOpen === true;
         c.assistantTurnOpen = false;
+        {
+          // 28 Dec: the trailing run held back for a guest goes out now, masked (the final line replaces the live text anyway).
+          const rest = guestRest(c);
+          if (rest !== "") checkedOutput(c, Buffer.byteLength(rest), () => sendEvent(c, { type: "transcript.partial", role: "assistant", text: clamp(rest) }));
+        }
         resetPartials(c);
         if (closesEarlierTurn && !byId) { c.readoutEarlierTurnOpen = false; c.readoutOutputSeen = false; }
         const readoutPrompt = !closesEarlierTurn && c.readoutOutputSeen === true ? c.readoutPromptId : undefined;
@@ -1594,6 +1799,7 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
     const run = (async () => {
       const wasStarted = c.startedAtMs !== undefined;
       c.state = "closing";
+      c.guestPrev = []; // a guest's lines are not kept past the call
       // A closing connection is no longer a start waiting for the slot (U10 repair 2, item 3): an older waiter must not step aside for it.
       if (latestStart.get(c.key) === c) latestStart.delete(c.key);
       clearTimers(c);
@@ -2026,6 +2232,7 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
       usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
       crisisUtterances: [],
       guestItems: [],
+      guestSpoke: false,
       guestPrev: [],
       guestLine: "",
       partialAcc: "",

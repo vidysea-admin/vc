@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { listStudentFlags, tenantScopedDb } from "@vc/db";
+import { listChatTurns, listStudentFlags, tenantScopedDb } from "@vc/db";
 import { MockLiveProvider, type LiveProvider } from "@vc/providers";
 import { VOICE_DEFAULT_INSTRUCTION, VOICE_GUEST_INSTRUCTION, VOICE_START_TIMEOUT_MS } from "../src/voice.js";
 import { adult, newThread, studentToken, until, voiceWorld } from "./voice-fixtures.js";
@@ -206,6 +206,39 @@ test("W3-10: a signed-in student sees the model's words exactly as spoken: numbe
     await until(() => client.of("transcript.final").some((e) => e.role === "assistant"), "the line");
     assert.ok(client.of("transcript.partial").some((e) => e.text === line));
     assert.ok(client.of("transcript.final").some((e) => e.role === "assistant" && e.text === line));
+  } finally {
+    await w.cleanup();
+  }
+});
+
+test("W3-K: a slow concern flag write does not hold back storing the line; the session still waits for it before it ends", async () => {
+  const w = await voiceWorld();
+  try {
+    const threadId = await newThread(w.chat, await studentToken(adult()));
+    const { client } = await w.open(adult(), threadId);
+    const flags = w.fakeDb.collection<any>("student_flags");
+    const realUpdate = flags.updateOne.bind(flags);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    let started = false;
+    flags.updateOne = (async (...a: Parameters<typeof realUpdate>) => { started = true; await gate; return realUpdate(...a); }) as typeof flags.updateOne;
+    w.provider.backends[0]!.emitInputTranscript("mujhe bahut tension hai exam ki", true);
+    await until(() => started, "the flag write started");
+    const db = tenantScopedDb(w.rawDb, "tenant-a");
+    await until(() => client.of("transcript.final").some((e) => e.role === "user"), "the line is shown");
+    let stored = 0;
+    for (let i = 0; i < 100 && stored === 0; i++) {
+      stored = (await listChatTurns(db, { studentId: "stu-1", threadId })).filter((r) => r.channel === "voice").length;
+      if (stored === 0) await new Promise((r) => setTimeout(r, 10));
+    }
+    assert.equal(stored, 1, "the line is stored while the flag write is still waiting");
+    release();
+    let kinds: string[] = [];
+    for (let i = 0; i < 100 && !kinds.includes("concern"); i++) {
+      kinds = (await listStudentFlags(db, { studentId: "stu-1" })).map((f) => f.kind);
+      if (!kinds.includes("concern")) await new Promise((r) => setTimeout(r, 10));
+    }
+    assert.ok(kinds.includes("concern"));
   } finally {
     await w.cleanup();
   }

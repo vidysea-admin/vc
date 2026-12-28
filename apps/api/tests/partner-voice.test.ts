@@ -1397,3 +1397,84 @@ test("W3-2c: a guest's number said in pieces (two lines) and repeated in pieces 
     await pv.close();
   }
 });
+
+const partialTexts = (client: VoiceClient): string[] => client.of("transcript.partial").filter((e) => e.role === "assistant").map((e) => e.text as string);
+
+test("W3-2d: a number said over five short lines is learned, and the model's partials never show it, in digits or in words; the held rest goes out masked at turn_complete", async () => {
+  const pv = await pvWorld();
+  try {
+    const { client } = await openAnon(pv);
+    const b = pv.w.provider.backends[0]!;
+    for (const line of ["my number is 98765", "43", "2", "1", "0"]) b.emitInputTranscript(line, true);
+    await until(() => client.of("transcript.final").filter((e) => e.role === "user").length === 5, "five guest lines");
+    b.emitOutputTranscript("Thanks, I will not repeat nine eight seven six");
+    b.emitOutputTranscript("five four three two one zero");
+    b.emitOutputTranscript("and the fee is 5000");
+    b.emitTurnComplete();
+    await until(() => client.of("state").some((e) => e.state === "ok"), "the turn is complete");
+    const texts = partialTexts(client);
+    assert.ok(texts.length > 0);
+    const joined = texts.join(" ");
+    assert.ok(!/nine|eight|seven|zero|9876543210/i.test(joined), joined);
+    assert.ok(joined.includes("[hidden]"), "the held rest comes out masked");
+    assert.ok(joined.includes("5000"), "an ordinary trailing number is released at turn_complete");
+  } finally {
+    await pv.close();
+  }
+});
+
+test("W3-2e: a held trailing piece is dropped when the model is interrupted", async () => {
+  const pv = await pvWorld();
+  try {
+    const { client } = await openAnon(pv);
+    const b = pv.w.provider.backends[0]!;
+    b.emitInputTranscript("my number is 9876543210", true);
+    await until(() => client.of("transcript.final").some((e) => e.role === "user"), "the guest line");
+    b.emitOutputTranscript("Your number is nine eight");
+    await until(() => partialTexts(client).length > 0, "the plain words go out");
+    b.emitInterrupted();
+    await until(() => client.of("interrupted").length > 0, "interrupted");
+    assert.ok(!/nine|eight/i.test(partialTexts(client).join(" ")));
+  } finally {
+    await pv.close();
+  }
+});
+
+test("W3-2f: a detail learned in the middle of a turn sends no delta that would contradict what was shown; the final line is masked", async () => {
+  const pv = await pvWorld();
+  try {
+    const { client } = await openAnon(pv);
+    const b = pv.w.provider.backends[0]!;
+    b.emitOutputTranscript("Sure, your number 9876543210 is");
+    await until(() => partialTexts(client).length > 0, "first partial");
+    const before = partialTexts(client).length;
+    b.emitInputTranscript("it is 9876543210", true);
+    await until(() => client.of("transcript.final").some((e) => e.role === "user"), "the guest line");
+    b.emitOutputTranscript("noted today");
+    b.emitTurnComplete();
+    await until(() => client.of("transcript.final").some((e) => e.role === "assistant"), "the final line");
+    assert.equal(partialTexts(client).length, before, "no further delta for this turn");
+    const fin = client.of("transcript.final").find((e) => e.role === "assistant")!;
+    assert.ok(!String(fin.text).includes("9876543210"));
+  } finally {
+    await pv.close();
+  }
+});
+
+test("W3-2g: the audit flag hides a figure that is the guest's number or a piece of six or more digits of it, and shows an unrelated figure", async () => {
+  const pv = await pvWorld();
+  try {
+    const { client } = await openAnon(pv);
+    const b = pv.w.provider.backends[0]!;
+    b.emitInputTranscript("my number is 9876543210", true);
+    await until(() => client.of("transcript.final").some((e) => e.role === "user"), "the guest line");
+    b.emitOutputTranscript("The fee is 876543 and the seat count is 4521.");
+    b.emitTurnComplete();
+    await until(() => client.of("flag").length >= 2, "two flags");
+    const details = client.of("flag").map((e) => e.detail);
+    assert.ok(!details.includes("876543"), "a piece of six digits of the guest's number is hidden");
+    assert.ok(details.includes("4521"), "an unrelated figure is still shown");
+  } finally {
+    await pv.close();
+  }
+});
