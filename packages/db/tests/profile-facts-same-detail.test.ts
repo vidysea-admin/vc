@@ -35,6 +35,8 @@ test("the same value with less detail is not a change", async () => {
     ["budget", "$25,000 a year", "$25000"],
     ["budget", "€10,000 a year", "10,000 euro"],
     ["budget", "25 lakh", "INR 25 lakh"],
+    ["budget", "₹25,00,000 a year", "₹2500000"],
+    ["budget", "₹1,25,00,000", "12500000"],
   ] as const) assert.equal(await pendingAfter(key, saved, told), undefined, `${saved} -> ${told}`);
 });
 
@@ -57,6 +59,8 @@ test("another amount, another period or a more exact value is still a change", a
     ["budget", "20000 per semester", "20000 a year"],
     ["budget", "₹25 lakh सालाना", "25 lakh महीने"],
     ["target_country", "Germany (Munich)", "Germany (Berlin)"],
+    ["subjects", "11,12", "1112"],
+    ["marks", "10,5", "105"],
     ["target_country", "Germany", "not Germany"],
     ["target_country", "not Germany", "Germany"],
   ] as const) assert.equal(await pendingAfter(key, saved, told), told, `${saved} -> ${told}`);

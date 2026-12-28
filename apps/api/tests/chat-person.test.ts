@@ -1884,9 +1884,16 @@ test("28 Dec (w5): a question about what goes into the SOP is answered as the SO
     // 28 Dec: Devanagari works too, and an action on the draft itself keeps its normal path (no outline).
     const hi = await say("मेरे एसओपी में क्या लिखूँ?", { draftOp: "open", lang: "hi" } as never);
     assert.match(hi.message, /1\. /, hi.message); assert.doesNotMatch(hi.message, /udget/);
-    for (const text of ["Delete my statement of purpose", "Show my draft, is the SOP done?"]) {
+    // An action word inside a question about the content is still the content question.
+    for (const text of ["What would you change in my SOP?", "How should I open my SOP?", "What should my SOP open with?", "SOP points dikhao", "I want to open my SOP with my drone project, what else?", "What should I remove from my SOP?"]) {
       const res = await say(text, { draftOp: "open" });
-      assert.doesNotMatch(res.message, /1\. Opening:/, text + ": " + res.message);
+      assert.match(res.message, /1\. (?:Opening|Shuruaat):/, text + ": " + res.message);
+    }
+    const hiChange = await say("मेरे एसओपी में क्या बदलूं", { draftOp: "open", lang: "hi" } as never);
+    assert.match(hiChange.message, /1\. /, hiChange.message);
+    for (const text of ["Delete my statement of purpose", "Show my draft, is the SOP done?", "Change my SOP title to Berlin plan", "Open my SOP", "Kya aap meri SOP khol sakte ho?", "How do I delete my SOP?"]) {
+      const res = await say(text, { draftOp: "open" });
+      assert.doesNotMatch(res.message, /1\. (?:Opening|Shuruaat):/, text + ": " + res.message);
     }
   } finally { w.cleanup(); }
 });

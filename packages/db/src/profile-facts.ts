@@ -97,7 +97,7 @@ function sameFactValue(saved: string, next: string): boolean {
   const norm = (v: string) => v.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
   if (norm(saved) === norm(next)) return true;
   const parts = (v: string) => {
-    let t = norm(v).replace(/(?<=\d),(?=\d)/g, "");
+    let t = norm(v).replace(/(?<![\d,])\d{1,3}(?:,\d{2,3})*,\d{3}(?![\d,])/g, n => n.replaceAll(",", "")); // "25,000" and "25,00,000"; not a list such as "11,12"
     let currency = "";
     for (const [name, re] of CURRENCIES) { const m = re.exec(t); if (m) { if (currency === "") currency = name; t = t.replace(m[0], " "); if (name !== "") break; } }
     const inBrackets = [...t.matchAll(/[(\[]([^)\]]*)[)\]]/g)].map(m => m[1]!.trim()).join(" ");

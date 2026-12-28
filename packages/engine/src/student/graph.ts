@@ -2728,9 +2728,15 @@ function signedInActivity(text: string, turns: readonly GuestContextTurn[]): str
  *  that names the SOP is the essay path: an outline from known facts, never the sheet. A safety floor beside the decision, not a second reader of meaning. */
 const SOP_NAMED_RE = /\b(?:sop|statement\s+of\s+purpose|personal\s+statement)\b|एसओपी|स्टेटमेंट\s+ऑफ\s+पर्पस/iu;
 // An action on the draft itself (delete, show my draft, open, rename, restore, change) keeps the normal path.
-const DRAFT_ACTION_RE = /\b(?:delete|remove|erase|discard|clear|rename|restore|undo|change|edit|open|show\s+(?:me\s+)?(?:my\s+)?(?:application\s+)?draft|hata\w*|mita\w*|khol\w*|dikha\w*)\b|हटा|मिटा|डिलीट|खोल|दिखा|बदल/iu;
+const DRAFT_ACTION_RE = /\b(?:delete|remove|erase|discard|rename|restore|undo|hata\w*|mita\w*)\b|हटा|मिटा|डिलीट/iu;
+const DRAFT_SOFT_ACTION_RE = /\b(?:clear|change|edit|open|khol\w*|dikha\w*|badal\w*|badl\w*)\b|खोल|दिखा|बदल/iu;
+const DRAFT_SHOW_RE = /\bshow\s+(?:me\s+)?(?:my\s+)?(?:application\s+)?draft\b/iu;
+// "Open my SOP" is an order for the draft; "what would you change in my SOP?" and "SOP points dikhao" ask what goes into it.
+const SOP_WHAT_RE = /\b(?:what|which|points?|outline|kaun\w*)\b|\bkya\b(?!.*\bsakt)|क्या(?!.*सक)|कौन|पॉइंट|बिंदु/iu;
+const SOP_HOW_RE = /\bhow\s+(?:should|would|could)\b|\bkaise\b|कैसे/iu;
+const draftOrder = (text: string) => DRAFT_SHOW_RE.test(text) || (!SOP_WHAT_RE.test(text) && (DRAFT_ACTION_RE.test(text) || (DRAFT_SOFT_ACTION_RE.test(text) && !SOP_HOW_RE.test(text))));
 function sopContentAsk(d: DecideOutput, text: string): boolean {
-  return (d.draftOp ?? "open") === "open" && (d.draftValues ?? []).length === 0 && SOP_NAMED_RE.test(text) && !DRAFT_ACTION_RE.test(text) && !isDraftLike(text, 60);
+  return (d.draftOp ?? "open") === "open" && (d.draftValues ?? []).length === 0 && SOP_NAMED_RE.test(text) && !draftOrder(text) && !isDraftLike(text, 60);
 }
 function applicationDocAsk(text: string): boolean {
   // Review B: an ask naming any other university or college, one that shows stress or crisis, or an operating-procedure "SOP" carries nothing.
