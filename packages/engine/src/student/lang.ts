@@ -1301,6 +1301,48 @@ export function germanyFeesHint(pair: readonly string[]): string {
   const other = pair.includes("Germany") ? pair.find((p) => TUITION_EVERY_YEAR.has(p)) : undefined;
   return other === undefined ? "" : ` Germany's state universities mostly charge no tuition fee, while universities in ${other} charge one every year: never write that ${other} costs less or is easier to afford than Germany. A lean to ${other} rests on another reason, such as more courses taught in English; the advantage named for Germany can be its low fees.`;
 }
+/**
+ * 29 Dec (S-24): the pick between Germany and a country that charges tuition is decided HERE from what the student said (English-taught, budget), not left to the model, so the same
+ * question gives the same pick on every device. Only the figures we hold are used: Germany's state universities mostly charge no tuition; the other country's courses are taught in English.
+ * Returns "" for any other pair. The reply still only suggests, and says what would change the pick.
+ */
+export function pairPickHint(pair: readonly string[], englishWanted: boolean, budgetLakh: number | undefined): string {
+  const other = pair.length === 2 && pair.includes("Germany") ? pair.find((p) => TUITION_EVERY_YEAR.has(p)) : undefined;
+  const budgetStated = budgetLakh !== undefined;
+  if (other === undefined || (!englishWanted && !budgetStated)) return "";
+  // A budget under about 15 lakh is small beside a fee-charging country (the first year's living money alone is about 10 to 12 lakh): Germany stays the pick even with English wanted.
+  const small = budgetStated && budgetLakh < 15;
+  const pick = englishWanted && !small ? other : "Germany";
+  const reasons = pick === other
+    ? `(1) the student asked for English-taught courses and ${other} teaches its courses in English; (2) ${budgetStated ? "each course's fee must be checked against their budget" : "most of its courses are taught in English, so there is more to choose from"}`
+    : englishWanted
+      ? `(1) public universities in Germany mostly charge no tuition fee, which matters most at this budget; (2) English-taught courses exist there, but fewer, so the course must be checked for its teaching language`
+      : `(1) Germany's state universities mostly charge no tuition fee; (2) the budget goes further there`;
+  const change = pick === other ? `${budgetStated ? "a tighter budget" : "fees mattering more than the language"} would turn it towards Germany, where state universities mostly charge no tuition`
+    : englishWanted ? `a bigger budget would open ${other}'s many English-taught courses` : `if the student needs every course taught in English, ${other} would suit better`;
+  return ` The pick is already decided: ${pick}. Open with "I would lean towards ${pick}", give exactly these two reasons in plain words: ${reasons}. Then one short sentence on what would change the pick: ${change}. Do not lean to the other country and do not give a different pick. It stays a suggestion.${LEVEL_RULE}`;
+}
+const BACHELOR_RE = /\b(?:bachelor'?s?|undergrad\w*|ug|b\.?\s?tech|b\.?\s?sc|b\.?\s?com|bba|bca|llb|mbbs|b\.e|btech)\b/iu;
+const MASTER_RE = /\b(?:master'?s?|post-?grad\w*|pg|m\.?\s?tech|m\.?\s?sc|mba|mca|llm|mtech)\b/iu;
+/** Short names that are also ordinary words ("be", "ma" for mother): read only in capitals. */
+const BACHELOR_CAPS_RE = /\b(?:BE|BA)\b/u, MASTER_CAPS_RE = /\b(?:MS|MA)\b/u;
+/**
+ * 29 Dec (S-24): "your bachelor's" / "your master's" in a reply is kept only when that level is stated by the student's own words (`said`: the question and this chat's earlier messages)
+ * or by the saved details (`facts` values); otherwise the words become "your course". Pure text, one small function so the abroad unit can join its own overview check to it.
+ */
+export function withoutGuessedLevel(reply: string, said: string, facts: readonly { key: string; value: string }[] = []): string {
+  const evidence = `${said} ${facts.map((f) => `${f.key} ${f.value}`).join(" ")}`;
+  const stated = { bachelor: BACHELOR_RE.test(evidence) || BACHELOR_CAPS_RE.test(evidence), master: MASTER_RE.test(evidence) || MASTER_CAPS_RE.test(evidence) };
+  return reply.replace(/(?<![\p{L}\p{M}])your\s+(bachelor'?s?|master'?s?)(?:\s+(?:degree|programme|program|course))?(?![\p{L}\p{M}])/giu,
+    (all, level: string) => (/^bachelor/iu.test(level) ? stated.bachelor : stated.master) ? all : all.startsWith("Y") ? "Your course" : "your course");
+}
+/** The amount of a budget phrase as lakh ("25 lakh" 25, "1.5 crore" 150), undefined when it cannot be read. */
+export const budgetInLakh = (said: string | undefined): number | undefined => {
+  const m = /^(\d+(?:\.\d+)?)\s+(lakh|crore)$/iu.exec((said ?? "").trim());
+  return m ? Number(m[1]) * (m[2]!.toLowerCase() === "crore" ? 100 : 1) : undefined;
+};
+/** 29 Dec (S-24): the study level is never guessed ("your bachelor's" for a student who saved a master's). */
+export const LEVEL_RULE = " Never name the student's own study level (bachelor's, master's) unless the student or the saved details in the brackets say it; the fee table's own label is not the student's level.";
 export const SPAN_ASKED = " Never ask again whether their budget is per year or for the whole course, and never say which it is unless they did.";
 /** 25 Dec (S-24): a later turn about the same two countries. The one question about the budget's span belongs to the first turn (`span`); asked again it reads as not listening. */
 export const carriedPairHint = (pair: readonly [string, string], next = false): string =>
@@ -1327,7 +1369,7 @@ const NOTHING_NEW: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.fr
   hi: "पिछली बार देखने के बाद से कुछ नहीं बदला: अभी कोई असेसमेंट पूरा नहीं हुआ है, इसलिए दिखाने के लिए नतीजे नहीं हैं।",
 });
 /** "None finished yet" at the head of a reply, in any of the three languages, or the short line that follows it. */
-const noneSaid = (reply: string): boolean => (Object.keys(NOTHING_NEW) as (keyof typeof NOTHING_NEW)[]).some((l) => reply.startsWith(noResultsLine(l, undefined).slice(0, 40)) || reply.startsWith(NOTHING_NEW[l]));
+const noneSaid = (reply: string): boolean => (Object.keys(NOTHING_NEW) as (keyof typeof NOTHING_NEW)[]).some((l) => reply.startsWith(noResultsLine(l, undefined).slice(0, 40)) || reply.startsWith(NOTHING_NEW[l]) || reply.startsWith(NO_RESULTS_PLAIN[l]));
 /** A signed-in record reply is saved only as this neutral line (its values are never stored), so the student's own message says which record it was. */
 const RECORD_RECEIPT = "Your portal records are checked live.";
 const RESULTS_ASKED_RE = /(?<![\p{L}\p{M}])assessments?(?![\p{L}\p{M}])|असेसमेंट/iu; // named outright: career matches, goals, the report and others leave the same line
@@ -1343,13 +1385,22 @@ export function resultsJustTold(messages: readonly { role: string; text: string 
     && (ask === undefined || (RESULTS_MEANT_RE.test(first) && RESULTS_MEANT_RE.test(ask) && [ONE_ASSESSMENT_RE, REPORT_NAMED_RE].every((re) => !re.test(ask) || re.test(first))));
 }
 /** 25 Dec (S-25): the student asks for the results again and still has none. The last reply stands above, so the same block is not printed twice. `tail` = the page link and the question back. */
-export function noResultsAgain(messages: readonly { role: string; text: string }[] | undefined, lang: "en" | "hi-Latn" | "hi", full: string, tail: string): string {
+export function noResultsAgain(messages: readonly { role: string; text: string }[] | undefined, lang: "en" | "hi-Latn" | "hi", full: string, tail: string, now?: string): string {
   const none = noResultsLine(lang, undefined), said = noneSaid((messages ?? []).filter((m) => m.role === "assistant").at(-1)?.text ?? "") || resultsJustTold(messages);
-  return full.startsWith(none) && said ? NOTHING_NEW[lang] + tail : full;
+  if (!(full.startsWith(none) && said)) return full;
+  // 29 Dec (S-25): "since I last checked" only when the very same question was asked before in this chat; a different ask gets the plain short line.
+  const plain = (t: string | undefined): string => (t ?? "").normalize("NFC").toLowerCase().replace(/[\s?.!।]+/gu, " ").trim();
+  const asked = (messages ?? []).filter((m) => m.role === "user").map((m) => plain(m.text));
+  return now !== undefined && !asked.includes(plain(now)) ? NO_RESULTS_PLAIN[lang] + tail : NOTHING_NEW[lang] + tail;
 }
+const NO_RESULTS_PLAIN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
+  en: "No assessment is finished yet, so there are no results to show.",
+  "hi-Latn": "Abhi koi assessment poora nahi hua hai, isliye dikhane ke liye results nahi hain.",
+  hi: "अभी कोई असेसमेंट पूरा नहीं हुआ है, इसलिए दिखाने के लिए नतीजे नहीं हैं।",
+});
 /** Did this earlier reply say that the results could not be read, or that no assessment is finished? The next step then is the assessment. */
 export const noResultsSaid = (reply: string): boolean =>
-  (["en", "hi-Latn", "hi"] as const).some((l) => reply.includes(RESULTS_NEXT_STEP[l].slice(0, 50)) || reply.includes(TOLD_CAREERS[l].again) || reply.includes(NOTHING_NEW[l]) || reply.includes(noResultsLine(l, undefined).slice(0, 40)));
+  (["en", "hi-Latn", "hi"] as const).some((l) => reply.includes(RESULTS_NEXT_STEP[l].slice(0, 50)) || reply.includes(TOLD_CAREERS[l].again) || reply.includes(NOTHING_NEW[l]) || reply.includes(NO_RESULTS_PLAIN[l]) || reply.includes(noResultsLine(l, undefined).slice(0, 40)));
 /** 24 Dec (T-20): a chip about Germany under a talk of the Netherlands. A stray chip that names only countries nobody named goes; a list of countries (every chip names one) stays. */
 export const chipsInScope = (chips: string[], talk: string): string[] => {
   const talked = new Set(countriesInLocalized(talk.replace(/\bU\.\s?S\.(?:\s?A\.)?/gu, "USA").replace(/\bU\.\s?K\./gu, "UK")));
@@ -1382,7 +1433,7 @@ export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ide
   return `${told ? TOLD_CAREERS[lang].again : `${none1} ${TOLD_CAREERS[lang].from}`}\n\n${kept}${more}`;
 }
 export const TOLD_CAREERS_HINT =
-  " The student has finished no assessment, so there is no match list and no result to quote. When the text asks which careers fit or match them, name two or three career directions, each tied to one saved detail in memory, in two short sentences. When it asks why one of them fits, take the career named first in the last assistant message in memory, or else the one closest to the saved details, name every saved detail that points to it, say what that work does with each of them, and give one concrete thing worth checking; do not repeat the sentences of the earlier reply. Never call them results, scores or matches.";
+  " The student has finished no assessment, so there is no match list and no result to quote. When the text asks which careers fit or match them, name two or three career directions, each tied to one saved detail in memory, in two short sentences. When it asks why one of them fits, take the career named first in the last assistant message in memory, or else the one closest to the saved details, name every saved detail that points to it, say what that work does with each of them, and give one concrete thing worth checking; do not repeat the sentences of the earlier reply. Never call them results, scores or matches. 29 Dec: give the student's own facts as the reasons in plain words, as a person would ('you like building drones', 'you are in the coding club'), never in form language such as 'within your stated budget', 'your saved interest' or 'as stated'; a budget is named only as they said it, and a reason is never a definition of the career.";
 /** 23 Dec (carry): the fixed parts of `choiceHint` (graph.ts). */
 export const CHOICE_AMOUNTS = " Give an amount only when a shown source gives it, in rupees only when the source or a stated rate does, and call one of them cheaper only on that ground; speak of their budget only when they gave one, as 'your budget', and never repeat its amount.";
 /**
@@ -1760,7 +1811,7 @@ export async function generalGuidance(
     const ask = typeof settled.out?.ask === "string" ? stripPromptMarkers(settled.out.ask).trim() : "";
     const options = Array.isArray(settled.out?.options) ? settled.out.options.filter((o): o is string => typeof o === "string").map((o) => stripPromptMarkers(o).trim()).filter((o) => o !== "") : [];
     const next: GuidanceNext = { ...(ask !== "" ? { ask } : {}), ...(options.length > 0 ? { options } : {}) };
-    return { kind: "answer", text: unsaidPreference(ownBudgetUnsaid(answer, input.question), input.question, input.memory?.facts), sources: [], ...(next.ask !== undefined || next.options !== undefined ? { next: nextUnsaid(next, input.question) } : {}) };
+    return { kind: "answer", text: withoutGuessedLevel(unsaidPreference(ownBudgetUnsaid(answer, input.question), input.question, input.memory?.facts), `${input.question} ${(input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text).join(" ")}`, input.memory?.facts), sources: [], ...(next.ask !== undefined || next.options !== undefined ? { next: nextUnsaid(next, input.question) } : {}) };
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -2359,9 +2410,9 @@ export const REMEMBER_LINES = Object.freeze({
 });
 /** 23 Dec: "what was my budget?" when it is not among the saved details. */
 const DETAIL_NOT_SAVED: ByLang = lines(
-  "I have nothing saved yet for {label}. Tell me now and I will ask before saving it. If it still waits for your OK, it is under \"What I remember\".",
-  "{label} के लिए अभी कुछ सेव नहीं है। अभी बताइए, सेव करने से पहले आपसे पूछा जाएगा। अगर वह आपकी मंज़ूरी के इंतज़ार में है, तो \"What I remember\" में देखिए।",
-  "{label} ke liye abhi kuch save nahi hai. Abhi bataiye, save karne se pehle aapse poocha jayega. Agar woh aapke OK ke intezaar mein hai, to \"What I remember\" mein dekhiye.");
+  "I have nothing saved yet for {label}. What would you like me to note? Tell me here and I will ask before saving it. If it already waits for your OK, it is under \"What I remember\".",
+  "{label} के लिए अभी कुछ सेव नहीं है। आप क्या नोट करवाना चाहेंगे? यहीं बताइए, सेव करने से पहले आपसे पूछा जाएगा। अगर वह आपकी मंज़ूरी के इंतज़ार में है, तो \"What I remember\" में देखिए।",
+  "{label} ke liye abhi kuch save nahi hai. Aap kya note karwana chahenge? Yahin bataiye, save karne se pehle aapse poocha jayega. Agar woh aapke OK ke intezaar mein hai, to \"What I remember\" mein dekhiye.");
 const THAT_DETAIL: ByLang = lines("that detail", "उस जानकारी", "Us detail");
 const OTHER_DETAIL: ByLang = lines(" and the other detail", " और दूसरी जानकारी", " aur doosri detail");
 /** One line for every asked detail that is not saved (24 Dec, S-28: two almost equal lines stood under each other). A detail with no label of its own is "the other detail" beside a named one. */

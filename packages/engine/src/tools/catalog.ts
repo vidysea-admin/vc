@@ -2102,7 +2102,18 @@ const UP_HL_TAIL = String.raw`(?:karu|karun|karoon|karein|kare|karo|hoga|hogi|ho
 const UP_HI_PAPER = String.raw`(?:डॉक्यूमेंट्स|डॉक्यूमेंट|दस्तावेज़|दस्तावेज|मार्क\s?शीट्स|मार्क\s?शीट|ट्रांसक्रिप्ट्स|ट्रांसक्रिप्ट|पासपोर्ट|सर्टिफिकेट्स|सर्टिफिकेट|प्रमाण\s?पत्र|रिज़्यूमे|रिज्यूमे|एसओपी|एलओआर|SOP|LOR|CV)`;
 // "Can I upload my transcript here so you can check my documents?" (S-26): the same ask with what it is for. The chat reads no file, so the reply says that beside the place.
 const UP_WHY = String.raw`\s*,?\s+(?:so\s+(?:that\s+)?you\s+(?:can|could)|for\s+you\s+to|and\s+(?:can|could|will)\s+you)\s+(?:please\s+)?(?:check|review|see|read|verify|look\s+at|go\s+through)(?:\s+(?:it|them|(?:(?:my|the|these|all)\s+){0,2}${UP_PAPER}))?`;
+// 29 Dec (S-26 review): asks WHETHER the chat itself takes a file ("Can I upload my transcript here?", "kya main yahan marksheet upload kar sakta hoon"). They name the
+// place like any upload ask, but they are answered first and the page is offered, not opened.
+const HERE_TAIL = String.raw`[\s?.!,]*(?:(?:please|pls|plz)[\s?.!]*)?$`;
+const HERE_ASKS: readonly RegExp[] = [
+  new RegExp(String.raw`${NAV_LEAD}(?:can|could|may)\s+i\s+(?:please\s+)?upload\s+(?:(?:my|the|all\s+my|an?|some)\s+)?${UP_PAPERS}\s+here(?:${UP_WHY})?${HERE_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:can|could|will)\s+you\s+(?:please\s+)?(?:check|review|see|read|open|look\s+at|go\s+through)\s+(?:(?:my|the|all\s+my)\s+)?${UP_PAPERS}\s+if\s+i\s+upload\s+(?:it|them)\s+here${HERE_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}kya\s+(?:main|mai)\s+yahan\s+(?:(?:mera|meri|mere|apna|apni|apne)\s+)?${UP_PAPERS}\s+upload\s+kar\s+sakt[ai](?:\s*/\s*sakt[ai])?\s+(?:hoon|hu|hun)${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}yahan\s+(?:(?:mera|meri|mere|apna|apni|apne)\s+)?(?:${UP_PAPERS}\s+)?upload\s+kar\s+(?:du|doon|dun)${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`^\s*क्या\s+(?:मैं|मै)\s+(?:यहाँ|यहां)\s+(?:(?:मेरा|मेरी|मेरे|अपना|अपनी|अपने)\s+)?${UP_HI_PAPER}\s+अपलोड\s+कर\s+सकत[ाी](?:\s*/\s*सकत[ाी])?\s+(?:हूँ|हूं)[\s?.!।]*$`.normalize("NFC"), "iu"),
+];
 const UPLOAD_ASKS: readonly RegExp[] = [
+  ...HERE_ASKS,
   new RegExp(String.raw`${NAV_LEAD}where\s+(?:(?:do|can|should|will|must|could)\s+i|to)\s+${UP_VERB}\s+(?:(?:my|the|all\s+my)\s+)?${UP_PAPERS}(?:\s+for\s+my\s+applications?)?(?:\s+here)?${NAV_PAGE}(?:${UP_WHY})?${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`${NAV_LEAD}(?:(?:can|could)\s+(?:i|you)\s+(?:please\s+)?|i\s+(?:want|need|have|would\s+like)\s+to\s+|i['’]d\s+like\s+to\s+|help\s+me\s+)?upload\s+(?:(?:my|the|all\s+my|an?|some)\s+)?${UP_PAPERS}(?:\s+(?:here|somewhere))?${NAV_PAGE}(?:${UP_WHY})?${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`${NAV_LEAD}(?:(?:main|mai|mujhe)\s+)?(?:(?:mera|meri|mere|apna|apni|apne)\s+)?${UP_PAPERS}\s+(?:ko\s+)?(?:(?:kahan|kaha|kahaan|kidhar)(?:\s+(?:par|pe))?\s+${UP_VERB}|${UP_VERB}\s+(?:kahan|kaha|kahaan|kidhar))\s+${UP_HL_TAIL}${NAV_TAIL}`, "iu"),
@@ -2122,9 +2133,22 @@ const NO_FILES_HERE: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.
   "hi-Latn": "Is chat mein file kholi ya check nahi ki ja sakti. Usmein jo likha hai, jaise marks ya course ke naam, woh yahan likh denge to hum uspar baat kar sakte hain.",
   hi: "इस चैट में फ़ाइल खोली या जाँची नहीं जा सकती। उसमें जो लिखा है, जैसे अंक या कोर्स के नाम, वह यहाँ लिख देंगे तो हम उस पर बात कर सकते हैं।",
 });
-/** The place papers go, and for an ask that VC checks them, that the chat reads no file. */
+/** 29 Dec (S-26): "Can I upload my transcript here so you can check it?" asks WHETHER; it is answered, and the page is offered, not opened. */
+export function isUploadHereQuestion(text: string): boolean {
+  const t = (text ?? "").normalize("NFC");
+  return t.length <= 300 && (HERE_ASKS.some((re) => re.test(t)) || (isUploadAsk(t) && UP_WHY_END.test(t)));
+}
+const NOT_IN_CHAT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
+  en: "Not in this chat; documents go into the Document Vault.",
+  "hi-Latn": "Is chat mein nahi; documents Document Vault mein jaate hain.",
+  hi: "इस चैट में नहीं; दस्तावेज़ Document Vault में जाते हैं।",
+});
+/** The place papers go, and for an ask that VC checks them, that the chat reads no file (said first, then the place). */
 export function withFileNote(message: string, text: string, lang: "en" | "hi-Latn" | "hi"): string {
-  return isUploadAsk(text) && UP_WHY_END.test(text.normalize("NFC")) ? `${message}\n\n${NO_FILES_HERE[lang]}` : message;
+  if (!isUploadHereQuestion(text)) return message;
+  // a short Hinglish ask ("yahan upload kar du?") may not be read as Hinglish by the language check; its own words say so
+  const l = lang === "en" && /(?<![\p{L}\p{M}])yahan(?![\p{L}\p{M}])/iu.test(text) ? "hi-Latn" : lang;
+  return `${NOT_IN_CHAT[l]}\n\n${message}\n\n${NO_FILES_HERE[l]}`;
 }
 const OWN_WHERE: readonly { re: RegExp; vidysea?: string; pathlynks?: string }[] = [
   { re: new RegExp(String.raw`${NAV_LEAD}where\s+(?:are|(?:can|do)\s+i\s+${SEE})\s+my\s+(?:uploaded\s+)?documents?${NAV_PAGE}${NAV_TAIL}`, "iu"), vidysea: "documents" },
@@ -2209,7 +2233,7 @@ const HI_OPEN_VERB = new RegExp(String.raw`\s${HI_OPEN}[\s?.!।]*$`, "u");
 /** True when the message tells VC to open the page (`toolLocation` decides which). */
 export function isOpenCommand(text: string): boolean {
   const t = text ?? "";
-  return t.length <= 300 && (OPEN_VERB.test(t) || HI_OPEN_VERB.test(t) || START_SUBJECT_SELECTION.test(t) || isCompareUniversitiesAsk(t) || isUploadAsk(t));
+  return t.length <= 300 && (OPEN_VERB.test(t) || HI_OPEN_VERB.test(t) || START_SUBJECT_SELECTION.test(t) || isCompareUniversitiesAsk(t) || (isUploadAsk(t) && !isUploadHereQuestion(t)));
 }
 // 23 Dec (review): "I want to go to Germany, which documents do I need?" starts like "go to <page>" and was answered with a page. For a page that only the
 // decide call names, the ask itself must be the opening of something: one clause, no question in it and no second wish.

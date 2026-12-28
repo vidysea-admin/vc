@@ -2201,7 +2201,7 @@ test("25 Dec (S-25): 'what do my results mean' asked again with nothing finished
   const first = (await askOwn("What do my results mean?", {}, opts("Hello."))).result.response.message!;
   assert.match(first, /^You haven't finished any PathLynks assessment yet\./u);
   const again = (await askOwn("What do my results mean?", {}, opts(first))).result.response.message!;
-  assert.match(again, /^Nothing has changed since I last checked/u); assert.doesNotMatch(again, /drones|haven't finished any/u);
+  assert.match(again, /^No assessment is finished yet, so there are no results to show\./u); assert.doesNotMatch(again, /drones|haven't finished any|since I last checked/u); // 29 Dec: another way of asking, so no "since I last checked"
   assert.match(again, /Shall I suggest careers that fit what you have shared\?$/u);
 });
 

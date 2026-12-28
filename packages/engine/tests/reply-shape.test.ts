@@ -1015,3 +1015,67 @@ test("an even-handed comparison leaves tuition out only where the official fee l
     assert.doesNotMatch(choiceHint(q), /Write nothing about how high/u, q);
   }
 });
+
+test("29 Dec S-24: Germany against a fee-charging country has one pick, decided in code from the student's words, the same on a fresh ask and on the follow-up", () => {
+  const ask = "Germany or Ireland for computer science? I prefer English-taught programmes and my budget is 25 lakh. Which is better for me?";
+  const later = (lean: string) => `So which one do you recommend for me? (about the earlier question: comparing Germany and Ireland for computer science, budget 25 lakh, English-taught, leaning towards ${lean})`;
+  for (const hint of [choiceHint(ask), choiceHint(later("Ireland")), choiceHint(later("Germany"))]) {
+    assert.match(hint, /The pick is already decided: Ireland\./u, hint);
+    assert.match(hint, /English-taught courses/u);
+    assert.match(hint, /what would change the pick/u);
+    assert.match(hint, /Never name the student's own study level/u);
+  }
+  // no English wish, a budget wish: Germany; and no wish at all or another pair: no decided pick
+  assert.match(choiceHint("Germany or Ireland for computer science? My budget is 25 lakh. Which is better for me?"), /The pick is already decided: Germany\./u);
+  assert.doesNotMatch(choiceHint("UK or USA for a masters in data science, which is better for me?"), /already decided/u);
+});
+
+test("29 Dec S-WN: the no-assessment career instruction asks for the student's own facts in plain words, not form language (instruction only)", async () => {
+  const { TOLD_CAREERS_HINT } = await import("../src/student/lang.js");
+  assert.match(TOLD_CAREERS_HINT, /own facts as the reasons in plain words/u);
+  assert.match(TOLD_CAREERS_HINT, /never in form language such as 'within your stated budget'/u);
+});
+
+test("29 Dec S-24 review: the pick never claims the budget covers fees; a small budget keeps Germany even with English wanted; the level rule is on every pair hint", () => {
+  const small = "Germany or Ireland for computer science? I prefer English-taught programmes and my budget is 5 lakh. Which is better for me?";
+  const big = "Germany or Ireland for computer science? I prefer English-taught programmes and my budget is 25 lakh. Which is better for me?";
+  assert.match(choiceHint(small), /The pick is already decided: Germany\./u);
+  assert.match(choiceHint(small), /mostly charge no tuition fee/u);
+  assert.match(choiceHint(big), /The pick is already decided: Ireland\./u);
+  for (const h of [choiceHint(small), choiceHint(big)]) {
+    assert.doesNotMatch(h, /budget still covers|covers lower-fee/u, h);
+    assert.match(h, /Never name the student's own study level/u);
+  }
+  assert.match(choiceHint("Compare Germany and Ireland for computer science"), /Never name the student's own study level/u);
+  assert.match(choiceHint("Do I need IELTS for Germany or Ireland?"), /Never name the student's own study level/u);
+});
+
+test("29 Dec S-24 review: a level the student never stated is not said back; a stated level stays", async () => {
+  const { withoutGuessedLevel } = await import("../src/student/lang.js");
+  const r = "I would lean towards Germany, because for your bachelor's in computer science your budget goes further.";
+  assert.equal(withoutGuessedLevel(r, "Germany or Ireland for computer science?"), "I would lean towards Germany, because for your course in computer science your budget goes further.");
+  assert.equal(withoutGuessedLevel(r, "which is better", [{ key: "intended_degree", value: "masters" }]).includes("your course"), true, "a saved master's does not make it a bachelor's");
+  assert.equal(withoutGuessedLevel(r, "I want to do a bachelor's in computer science"), r);
+  assert.equal(withoutGuessedLevel("Your master's course fits.", "x", [{ key: "degree_level", value: "masters" }]), "Your master's course fits.");
+  // "be" and "ma" are ordinary words; BE and MS in capitals are degrees.
+  assert.equal(withoutGuessedLevel("Your bachelor's course lasts 3 years.", "I will be happy with anything", [{ key: "study_level", value: "Master's" }]), "Your course lasts 3 years.");
+  assert.equal(withoutGuessedLevel("For your master's, Ireland is short.", "meri ma bolti hai Ireland"), "For your course, Ireland is short.");
+  assert.equal(withoutGuessedLevel("For your master's, Ireland is short.", "MS in data science, which is better?"), "For your master's, Ireland is short.");
+  assert.equal(withoutGuessedLevel("Your bachelor's fits.", "I did BE in Pune"), "Your bachelor's fits.");
+});
+
+test("29 Dec S-24 recheck: the budget is read in digits and other currencies; a reply in English is no wish for English-taught courses", async () => {
+  const { choiceHint } = await import("../src/student/graph.js");
+  const pick = (q: string): string | undefined => /already decided: (\w+)/u.exec(choiceHint(q))?.[1];
+  const ask = (x: string): string => `Germany or Ireland for computer science, which do you recommend? ${x}`;
+  for (const x of ["I want English-taught courses and my budget is 5,00,000.", "I want English-taught courses, my budget is 10k euros.", "I want English-taught courses and my budget is 8 lakhs."]) assert.equal(pick(ask(x)), "Germany", x);
+  for (const x of ["I want English-taught courses and my budget is 25,00,000.", "I want English-taught courses and my budget is 25 lakhs.", "I want English-taught courses."]) assert.equal(pick(ask(x)), "Ireland", x);
+  for (const x of ["Please explain in English.", "I don't want to study in English."]) assert.notEqual(pick(ask(x)), "Ireland", x);
+});
+
+test("29 Dec review: 'not only in English' does not say the student wants English-taught", async () => {
+  const { ENGLISH_TAUGHT_RE } = await import("../src/student/classify.js");
+  assert.equal(ENGLISH_TAUGHT_RE.test("I speak German so not only in English is fine"), false);
+  assert.equal(ENGLISH_TAUGHT_RE.test("not in English please, German is fine"), false);
+  for (const t of ["English-taught programmes", "only in English", "taught in English", "I want it in English", "english medium"]) assert.equal(ENGLISH_TAUGHT_RE.test(t), true, t);
+});

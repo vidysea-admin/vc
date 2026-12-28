@@ -39,7 +39,8 @@ test("r37: a documents-needed question is not a page ask", async () => {
 const DOCS_PATH = "/student/journey-details?section=documents";
 const UPLOAD_ASKS = [
   "where can I upload my transcript?", "Where do I upload my marksheet", "where should I submit my passport?", "where can I upload my SOP?", "where to upload my 12th marksheet",
-  "Where can I upload my transcripts and passport?", "can I upload my LOR here?", "I want to upload my passport",
+  // 29 Dec (S-26): "can I upload my LOR here?" asks whether; it is answered first and the vault is a button (see the test at the end)
+  "Where can I upload my transcripts and passport?", "I want to upload my passport",
   "mera marksheet kahan upload karu", "apna passport kahan upload karna hai?", "main apni SOP kahan upload karun", "transcript kahan upload hoga?",
   "मेरी मार्कशीट कहाँ अपलोड करूँ?", "मैं अपना पासपोर्ट कहाँ अपलोड करूं", "अपना SOP कहाँ अपलोड करना है?",
 ];
@@ -138,11 +139,33 @@ test("23 Dec (S-26): an upload ask that wants VC to check the papers gets the pl
     const r = await ask("vidysea-dev", q);
     assert.match(r.message ?? "", /Document Vault/, q);
     assert.match(r.message ?? "", /can't open or check a file in this chat/, q);
-    assert.ok(r.hostAction?.url.endsWith(DOCS_PATH), q);
+    // 29 Dec (S-26): it asks WHETHER; the answer comes first and the page is a button, not opened by itself
+    assert.match(r.message ?? "", /^Not in this chat; documents go into the Document Vault\./, q);
+    assert.equal(r.hostAction, undefined, q);
+    assert.ok(r.sources.some((x) => (x.url ?? "").endsWith(DOCS_PATH) || JSON.stringify(x).includes(DOCS_PATH)), q);
     assert.match((await ask("pathlynks-preprod", q)).message ?? "", /Document Vault[\s\S]*can't open or check a file in this chat/, q);
     assert.match((await guest("pathlynks-preprod", q)).message ?? "", /can't open or check a file in this chat/, q);
     assert.match((await guest("vidysea-dev", q)).message ?? "", /Document Vault[\s\S]*can't open or check a file in this chat/, q);
   }
   assert.doesNotMatch((await ask("vidysea-dev", "where can I upload my transcript?")).message ?? "", /can't open or check/);
   for (const q of ["can you check my documents for Canada?", "Can I upload my transcript so you can tell me if I get into Oxford?"]) assert.equal(isUploadAsk(q), false, q);
+});
+
+// 29 Dec (S-26 review): every ask WHETHER the chat takes a file is answered first and the vault is a button; an ask for the place or an order to open still opens it.
+test("29 Dec (S-26): upload-here questions get the plain answer and a button, never an open; where/upload/open asks still open the vault", async () => {
+  const here: [string, RegExp][] = [["Can I upload my transcript here?", /^Not in this chat;/u], ["can you read my marksheet if I upload it here", /^Not in this chat;/u],
+    ["Can I upload my transcript here so you can check it? please", /^Not in this chat;/u], ["kya main yahan marksheet upload kar sakta/sakti hoon", /^Is chat mein nahi;/u],
+    ["yahan upload kar du?", /^Is chat mein nahi;/u], ["क्या मैं यहाँ अपनी मार्कशीट अपलोड कर सकता/सकती हूँ", /^इस चैट में नहीं;/u]];
+  for (const [q, lead] of here) {
+    for (const r of [await ask("vidysea-dev", q), await guest("vidysea-dev", q)]) {
+      assert.match(r.message ?? "", lead, q + ": " + r.message);
+      assert.equal(r.hostAction, undefined, q);
+    }
+    assert.ok(((await ask("vidysea-dev", q)).sources ?? []).some((x) => JSON.stringify(x).includes(DOCS_PATH)), q + ": the vault is offered");
+  }
+  for (const q of ["where can I upload my transcript?", "upload my transcript", "open the document vault", "document vault kholo", "Document Vault खोलो"]) {
+    const r = await ask("vidysea-dev", q);
+    assert.ok(r.hostAction?.url.endsWith(DOCS_PATH), q + ": " + JSON.stringify(r.hostAction));
+    assert.doesNotMatch(r.message ?? "", /^Not in this chat/u, q);
+  }
 });

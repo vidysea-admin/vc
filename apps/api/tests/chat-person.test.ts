@@ -2328,3 +2328,17 @@ test("28 Dec (signed, S-29): two details in one message, a club and an interest,
     assert.equal(kept.extracurricular, "school robotics club"); assert.equal(kept.interest, "building drones");
   } finally { w.cleanup(); }
 });
+
+test("29 Dec (S-31): interests and clubs confirmed after the sheet was made still reach the SOP outline", async () => {
+  const { w, say, known } = await draftWorld();
+  try {
+    await known("target_country", "Canada");
+    await say("Help me draft my application for a masters in computer science with my drone project", { draftOp: "open", draftValues: [{ key: "course", value: "masters in computer science" }, { key: "projects", value: "drone project" }] });
+    await known("interest", "building drones"); await known("extracurricular", "coding club");
+    const essay = await say("What would you fill in for my statement of purpose, from what you know about me?", { draftOp: "open", draftEssay: true });
+    assert.match(essay.message, /What you have done: drone project/, essay.message);
+    // the outline's own line for activities: the saved interest and club
+    const again = await say("What would you fill in for my statement of purpose?", { draftOp: "open", draftEssay: true });
+    assert.match(again.message, /2\. What you have done: [^\n]*building drones[^\n]*coding club|2\. What you have done: [^\n]*coding club[^\n]*building drones/, again.message);
+  } finally { w.cleanup(); }
+});

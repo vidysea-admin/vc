@@ -2514,3 +2514,59 @@ test("application draft: a new draft for a course that has one is told so with t
     assert.equal((await save({ lines: [{ key: "course", value: "Physics" }], owner: theirs }, "stu-2", other)).status, 200);
   } finally { w.cleanup(); }
 });
+
+// 29 Dec (S-28): a change that waits from ANOTHER chat of the same student is decided with the chat that proposed it; the owner check is unchanged.
+test("S-28: a pending change from another chat is confirmed from here with its own chat id; another student gets 404 and a wrong chat id is refused", async () => {
+  const { proposeProfileFact, decideProfileFact } = await import("@vc/db");
+  const w = chatWorld({ deps: { memoryPolicyForTenant: enabledPolicy } });
+  try {
+    const t1 = await studentToken(adult("stu-1")), t2 = await studentToken(adult("stu-2"));
+    const old = await newThread(w, t1), now = await newThread(w, t1), db = w.deps.dbForTenant("tenant-a");
+    const fact = await proposeProfileFact(db, { studentId: "stu-1", key: "interest", value: "Biology", threadId: old, turnId: "t1" });
+    assert.ok(fact);
+    await decideProfileFact(db, { studentId: "stu-1", factId: fact.factId, action: "confirm", value: "Biology" });
+    await proposeProfileFact(db, { studentId: "stu-1", key: "interest", value: "Chemistry", threadId: old, turnId: "t2" });
+    const item = (await call(w, "GET", profilePath("stu-1"), { token: t1 })).json.proposed?.[0] ?? (await call(w, "GET", profilePath("stu-1"), { token: t1 })).json.facts[0];
+    const p = item.pendingChange;
+    assert.equal(p.threadId, old, "the profile says which chat proposed it");
+    const path = `/v1/students/stu-1/chat/profile/facts/${fact.factId}/decision`;
+    const body = (threadId: string) => ({ action: "confirm", threadId, value: p.value, candidateId: p.candidateId, expectedVersion: p.version });
+    // another student: the fact is not theirs
+    const foreign = (await call(w, "POST", `/v1/students/stu-2/chat/profile/facts/${fact.factId}/decision`, { token: t2, body: body(old) })).status;
+    assert.ok(foreign === 404 || foreign === 409, "refused: " + foreign); // the chat id is not stu-2's (409) or the fact is not (404)
+    assert.equal((await db.collection(COLLECTION_NAMES.profile_facts).findOne({ _id: fact.factId } as never) as { pendingChange?: unknown } | null)?.pendingChange !== undefined, true, "the change still waits");
+    assert.equal((await call(w, "GET", profilePath("stu-2"), { token: t2 })).json.facts.length + ((await call(w, "GET", profilePath("stu-2"), { token: t2 })).json.proposed?.length ?? 0), 0, "another student sees nothing waiting");
+    // the current chat is not the proposing chat: refused as before
+    assert.equal((await call(w, "POST", path, { token: t1, body: body(now) })).status, 409);
+    // the proposing chat, named from another chat: accepted
+    const done = await call(w, "POST", path, { token: t1, body: body(old) });
+    assert.equal(done.status, 200, done.body);
+  } finally { w.cleanup(); }
+});
+
+// 29 Dec (S-28 review): the details waiting from another chat reach the "what do you remember" reply, only for this student and only while long-term memory is on.
+test("S-28 turn: a detail proposed in chat A is named when the student asks in chat B; off with long-term memory off; never for another student; a failing store leaves a sane reply", async () => {
+  const { proposeProfileFact } = await import("@vc/db");
+  const ask = async (w: ReturnType<typeof chatWorld>, token: string, id: string, thread: string, who = "stu-1") =>
+    (await call(w, "POST", turnsPath(who, thread), { token, body: { text: "What do you remember about me?", clientTurnId: id } }));
+  for (const mode of ["on", "off", "other"] as const) {
+    const w = chatWorld({ deps: { memoryPolicyForTenant: mode === "off" ? async () => ({ ...DEFAULT_MEMORY_POLICY, longTermEnabled: false }) : enabledPolicy } });
+    try {
+      const t1 = await studentToken(adult("stu-1")), t2 = await studentToken(adult("stu-2"));
+      const a = await newThread(w, t1), b = await newThread(w, t1), db = w.deps.dbForTenant("tenant-a");
+      await proposeProfileFact(db, { studentId: "stu-1", key: "interest", value: "Zoology", threadId: a, turnId: "t1" });
+      let res;
+      if (mode === "other") res = await ask(w, t2, "w-" + mode, await newThread(w, t2, "stu-2"), "stu-2");
+      else {
+        res = await ask(w, t1, "w-" + mode, b);
+      }
+      assert.equal(res.status, 200, mode + " " + res.body);
+      const said = String(res.json.message ?? "");
+      if (mode === "on") assert.match(said, /Zoology/u, said); else assert.doesNotMatch(said, /Zoology/u, mode + ": " + said);
+      assert.ok(said.length > 0, mode);
+    } finally { w.cleanup(); }
+  }
+  // a store that throws leaves no waiting list and no exception
+  const { waitingFactsOf } = await import("../src/chat.js");
+  assert.deepEqual(await waitingFactsOf({ collection: () => { throw new Error("store down"); } } as never, "stu-1", new Date()), []);
+});

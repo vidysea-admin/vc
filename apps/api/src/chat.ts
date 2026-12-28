@@ -1372,10 +1372,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     };
     const essay = ask.essay ? [say(who.ctx.tenantId.startsWith("vidysea") ? DRAFT_LINES.essay : DRAFT_LINES.essayThere)] : [];
     // S-31: beside "the essay stays in your words", the order it can take with the student's own points in place.
+    const OUTLINE_SAVED: ReadonlySet<string> = new Set<DraftLine["key"]>(["projects", "activities", "work_experience"]);
     const OUTLINE_KEYS: ReadonlySet<string> = new Set<DraftLine["key"]>(["projects", "activities", "work_experience", "why_course", "why_university", "career_goal"]);
+    // 29 Dec (S-31): interests, clubs and activities the student confirmed AFTER the sheet was made are not on it; the outline takes them from the saved details (same owner scope as the sheet start).
+    let savedLines: DraftLine[] = []; // read below, only after the `keeps` check
     const outline = (sheet: readonly DraftLine[]): string[] => {
       if (!ask.essay) return [];
-      const of = (...keys: DraftLine["key"][]): string => keys.flatMap((k) => sheet.filter((l) => l.key === k && calmLine(l)).map((l) => cut(l.value, 100))).join("; ");
+      const of = (...keys: DraftLine["key"][]): string => keys.flatMap((k) => { const own = sheet.filter((l) => l.key === k && calmLine(l)); return (own.length > 0 || !OUTLINE_SAVED.has(k) ? own : savedLines.filter((l) => l.key === k && calmLine(l))).map((l) => cut(l.value, 100)); }).join("; ");
       const add = say(DRAFT_LINES.toAdd);
       return [say(DRAFT_LINES.outline, { course: of("course") || say(DRAFT_LINES.thisCourse), done: of("projects", "activities", "work_experience") || add, why_course: of("why_course") || add,
         place: of("university") || say(DRAFT_LINES.thisPlace), why_university: of("why_university") || add, career_goal: of("career_goal") || add })];
@@ -1385,6 +1388,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const next = nextOf(ask.values);
       return reply(ask.op === "submit" ? [say(DRAFT_LINES.submit)] : [say(DRAFT_LINES.off), ...essay, ...(next ? [say(DRAFT_QUESTIONS[next])] : [])]);
     }
+    if (ask.essay) savedLines = await draftStart(who).catch((): DraftLine[] => []);
     let writing = false;
     try {
       const drafts = await listApplicationDrafts(who.db, own);
@@ -2118,6 +2122,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       let snapshotChanged=false;
       let revision="";
       let memory:Awaited<ReturnType<typeof loadStudentMemoryContext>>|undefined;
+      let waitingFacts:{key:string;value:string}[]|undefined;
       if(!crisis){
         try{
           policy=await memoryPolicy(ctx.tenantId);
@@ -2127,6 +2132,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             emptyVidyseaLists=undefined;
             const liveFacts=policy.longTermEnabled?await pathwaysFacts(ctx, notice, profileTurn):[];
             memory=await loadStudentMemoryContext(db,{studentId:ctx.studentId,threadId,turnId,before:now.toISOString(),policy,liveFacts,linkedTag:linkedPermit.get(ctx)});
+            // 29 Dec (S-28): the details waiting for a yes, from any chat of this student (same studentId filter as every profile read), only for a question about what is remembered.
+            if(policy.longTermEnabled&&MEMORY_ASK_RE.test(text)) waitingFacts=await waitingFactsOf(db,ctx.studentId,nowDate());
             if(delivery && policy.longTermEnabled && policy.maxFacts>0){
               delivery.context="ready";
               delivery.arrived=recordPresence(liveFacts);
@@ -2222,6 +2229,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
                 turnId,
                 text,
                 ...(memory?{memory}:{}),
+                ...(waitingFacts&&waitingFacts.length>0?{waitingFacts}:{}),
                 // Side by side runs on the two test sites only, as on the guest route.
                 ...(journeySite && turnPage ? { page: turnPage } : {}),
                 ...(journeySite && parsed.success && parsed.data.outcome === true ? { outcome: true as const } : {}),
@@ -2946,6 +2954,21 @@ function namesSaved(text: string, saved: readonly { value: string }[]): boolean 
 
 /** Server-only shared text/voice memory read. Caller must establish consent and resolve fresh policy. */
 const SITE_LIST_FACT_KEYS:ReadonlySet<string>=new Set(["shortlist","applications","journey_plans","visa_applications","favourites","saved_scholarships"]);
+/** 29 Dec (S-28): a loose test for "what do you remember about me" in the three scripts; only then are the waiting details read. */
+const MEMORY_ASK_RE=/remember|yaad|याद|know about me|knew about me|मेरे बारे में/iu;
+/** 29 Dec (S-28): this student's details that wait for a yes (a new detail, or a change to a saved one), whichever chat proposed them. Read only; the student id is the scope. */
+export async function waitingFactsOf(db:Db,studentId:string,now:Date):Promise<{key:string;value:string}[]>{
+ try{
+  const rows=await listProfileFacts(db,{studentId,limit:20,now});
+  return rows.flatMap(f=>{
+   const value=f.pendingChange?.value??(f.status==="proposed"?f.value:undefined);
+   const key=canonicalPreferenceKey(f.key);
+   // the same rule as memoryPromptOf: a detail kept out of the chat is not named
+   if(value!==undefined&&(keptOutOfChat(f.key,value,f.pendingChange?.quote??f.quote)??"marks")!=="marks")return [];
+   return value===undefined||key===null?[]:[{key:publicFactKey(key),value:redactPii(value).text.slice(0,200)}];
+  }).slice(0,10);
+ }catch{return [];}
+}
 export async function loadStudentMemoryContext(db:Db,input:{studentId:string;threadId:string;turnId?:string;before?:string;policy:MemoryPolicy;liveFacts?:readonly ProfileFact[];linkedTag?:string}){
  await assertStudentNotFenced(db,input.studentId);
  const policy=parseMemoryPolicy(input.policy)??NO_MEMORY_POLICY;

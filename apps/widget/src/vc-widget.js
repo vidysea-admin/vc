@@ -79,7 +79,7 @@
       signAgain: "Please sign in again. Your question is kept for Retry.", noReply: "Could not get a reply. Your question is kept for Retry.",
       askTitle: "Save to your profile?", askAria: "Save to your profile? {n} {items}", item: "item", items: "items", save: "Save", dontSave: "Don't save", forget: "Forget", correct: "Correct", correctValue: "Correct value for ", changeTo: "change to ",
       nothing: "Nothing saved yet.", otherChat: "Proposed in another chat; open that chat to confirm or reject it.", memChanged: "Memory changed. Please review the current choice and try again.", memFail: "Memory could not be updated. Please review and try again.",
-      rejected: "Change rejected; your confirmed preference is kept.", forgotten: "Preference forgotten.", updated: "Memory updated.", yesNo: "Please reply yes or no to the exact change shown, or use its buttons." },
+      rejected: "Change rejected; your confirmed preference is kept.", forgotten: "Preference forgotten.", updated: "Memory updated.", insteadOf: "instead of", yesNo: "Please reply yes or no to the exact change shown, or use its buttons." },
     hi: { greetTitle: "नमस्ते, मैं वर्चुअल काउंसलर हूँ।", greetBody: "करियर, कोर्स और कॉलेज के बारे में मुझसे पूछिए। मैं एक AI हूँ और मुझसे गलती हो सकती है, इसलिए ज़रूरी बातें किसी काउंसलर से ज़रूर जाँच लीजिए।", nudge: "नमस्ते! करियर, कोर्स या कॉलेज के बारे में कोई सवाल है? मुझसे पूछिए।",
       footTop: "AI मदद करता है, फ़ैसला विद्यार्थी का होता है। यह किसी काउंसलर की जगह नहीं लेता।", chats: "पिछली चैट", memory: "What I remember", /* the feature's own name, kept in English in every text (two engine tests pin it) */ mode: "बातचीत का तरीका", chat: "चैट", voice: "वॉइस", chatMode: "चैट मोड", voiceMode: "वॉइस मोड", pop: "नई विंडो में खोलें",
       close: "चैट बंद करें", openChat: "चैट खोलें", closeChat: "चैट बंद करें", log: "बातचीत", typing: "जवाब लिखा जा रहा है", message: "आपका संदेश", placeholder: "अपना सवाल लिखें", send: "भेजें",
@@ -92,7 +92,7 @@
       signAgain: "कृपया फिर से साइन इन कीजिए। आपका सवाल \"दोबारा भेजें\" के लिए रखा है।", noReply: "जवाब नहीं मिल सका। आपका सवाल \"दोबारा भेजें\" के लिए रखा है।",
       askTitle: "प्रोफ़ाइल में सेव करें?", askAria: "प्रोफ़ाइल में सेव करें? {n} {items}", item: "बात", items: "बातें", save: "सेव करें", dontSave: "सेव न करें", forget: "भूल जाएँ", correct: "सुधारें", correctValue: "सही जानकारी: ", changeTo: "बदलें: ",
       nothing: "अभी कुछ सेव नहीं है।", otherChat: "यह दूसरी चैट में सुझाया गया था। पुष्टि करने या मना करने के लिए वह चैट खोलिए।", memChanged: "सेव की हुई जानकारी बदल गई है। कृपया मौजूदा विकल्प देखकर फिर कोशिश करें।", memFail: "सेव की हुई जानकारी अपडेट नहीं हो सकी। कृपया देखकर फिर कोशिश करें।",
-      rejected: "बदलाव नहीं माना गया; आपकी पुष्टि की हुई पसंद बनी रहेगी।", forgotten: "पसंद हटा दी गई।", updated: "जानकारी अपडेट हो गई।", yesNo: "कृपया दिखाए गए बदलाव के लिए हाँ या नहीं लिखिए, या उसके बटन दबाइए।" }
+      rejected: "बदलाव नहीं माना गया; आपकी पुष्टि की हुई पसंद बनी रहेगी।", forgotten: "पसंद हटा दी गई।", updated: "जानकारी अपडेट हो गई।", insteadOf: "की जगह", yesNo: "कृपया दिखाए गए बदलाव के लिए हाँ या नहीं लिखिए, या उसके बटन दबाइए।" }
   };
   // 28 Dec (T-048): the two standalone "I can't verify" lines the live page check replaces, in every language the engine says them in (MISSING_ASSESSMENT_NAMES_BY_LANG, MISSING_LEARNING_STYLE_BY_LANG).
   var UNVERIFIED_NAMES = ["I can't verify the names of your completed assessments yet.", "Aapke poore hue assessments ke naam abhi pakke taur par nahi dekhe ja sakte.", "आपके पूरे किए गए असेसमेंट के नाम अभी पक्के तौर पर नहीं देखे जा सकते।"];
@@ -478,6 +478,9 @@
   };
   // Words that make a line written in Latin letters Hinglish: only the language of the sheet's own texts hangs on it.
   var HINGLISH_WORDS = /(?:^|[^A-Za-z])(?:aap|aapk[aei]|hai|hain|mujhe|mera|meri|kya|nahi|nahin|mein|batao|dikhao|karo|karna|chahiye|yahan)(?![A-Za-z])/gi;
+  // 29 Dec (S-HI review): one Hinglish word in an English line ("What is the fee for mera course?") is not a Hinglish line; two or more are.
+  var HINGLISH_LINE_WORDS = /(?:^|[^A-Za-z])(?:aap|aapk[aei]|hai|hain|ho|hota|hoti|hote|mujhe|mera|meri|mere|kya|nahi|nahin|mein|batao|bataiye|dikhao|karo|karna|karta|karti|chahiye|yahan|ka|ki|ke|kitna|kitni|kitne|aur|yeh|ye|woh|par|se|kharcha|kharch|sakta|sakti|sakte|lagbhag|kaise|kab|kahan)(?![A-Za-z])/gi;
+  function hinglishCount(t) { return (String(t || "").match(HINGLISH_LINE_WORDS) || []).length; }
 
   function isHindi(lang) {
     return /^hi(-|_|$)/i.test(String(lang || "").trim());
@@ -2718,12 +2721,14 @@
       else if (r.modelKnowledge && r.state !== "sign_in_required") {
         var basis = el(doc, "details", "src basis");
         // 28 Dec: two graders read the bare "Sources" with nothing to count as an empty line; the label now says what the answer rests on
-        var heading = el(doc, "summary", "lbl", lang === "hi" ? "सामान्य जानकारी पर आधारित (कृपया जाँच लें)" : "Based on general knowledge (please check)");
+        // 29 Dec (S-HI): the label follows the reply's own script and the student's last line, in Hindi, Hinglish or English (a signed-in chat has no fixed page language).
+        var bl10 = lang === "hi" || /[\u0900-\u097f]/.test(m) ? "hi" : lastSaidHinglish() || hinglishCount(m) >= 2 ? "hi-Latn" : subjectLang() === "hi" ? "hi" : "en";
+        var heading = el(doc, "summary", "lbl", bl10 === "hi" ? "सामान्य जानकारी पर आधारित (कृपया जाँच लें)" : bl10 === "hi-Latn" ? "Aam jaankari par based (please check kar lein)" : "Based on general knowledge (please check)");
         var bl = el(doc, "div", "srclist");
-        var note = el(doc, "span", "basisnote", lang === "hi" ? "यह जवाब मेरी अपनी जानकारी पर आधारित है। मुझे कोई प्रासंगिक स्रोत नहीं मिला।" : "From my own knowledge: I did not find a relevant source.");
-        if (lang) {
-          heading.setAttribute("lang", lang);
-          note.setAttribute("lang", lang);
+        var note = el(doc, "span", "basisnote", bl10 === "hi" ? "यह जवाब मेरी अपनी जानकारी पर आधारित है। मुझे कोई प्रासंगिक स्रोत नहीं मिला।" : bl10 === "hi-Latn" ? "Yeh jawab meri apni jaankari se hai; mujhe is par koi source nahi mila." : "From my own knowledge: I did not find a relevant source.");
+        if (lang || bl10 !== "en") {
+          heading.setAttribute("lang", lang || bl10);
+          note.setAttribute("lang", lang || bl10);
         }
         basis.appendChild(heading);
         bl.appendChild(note);
@@ -2794,6 +2799,10 @@
         open:"Subject Selection \u0916\u0941\u0932\u093e \u0939\u0941\u0906 \u0939\u0948\u0964",
         fail:"Subject Selection \u0928\u0939\u0940\u0902 \u0916\u0941\u0932 \u092a\u093e\u092f\u093e\u0964 \u0907\u0938 Career Selection \u092a\u0947\u091c \u092a\u0930 \u0935\u093f\u0937\u092f\u094b\u0902 \u0935\u093e\u0932\u093e \u0939\u093f\u0938\u094d\u0938\u093e \u0916\u094b\u0932\u093f\u090f\u0964"}
     };
+    function lastSaidHinglish() { // the student's own last line, two or more Hinglish words
+      for (var i = hist.length - 1; i >= 0; i--) { if (hist[i].cls !== "me") continue; return hinglishCount(hist[i].text) >= 2; }
+      return false;
+    }
     function subjectLang() { // the student's own last line first, else the chat as the page lines read it (draftLang)
       for (var i = hist.length - 1; i >= 0; i--) {
         if (hist[i].cls !== "me") continue;
@@ -4610,15 +4619,17 @@
       return true;
     }
     // t057 run8 C6: the API decides a candidate only from the thread that proposed it (profile-facts requireCandidateThread -> 409 memory_changed); a threadless candidate never matches
+    // 29 Dec (S-28): a candidate proposed in ANOTHER chat of the same student is decided from here too: the decision carries the chat that proposed it, and the API
+    // still checks that this chat is the student's own and that it is the one the candidate came from. Only a candidate with no usable chat id has no way to be decided.
     function foreignCandidate(item) {
       var p = item.pendingChange;
-      return !!(p && (typeof p.threadId !== 'string' || !p.threadId || p.threadId !== selectedThread));
+      return !!(p && (typeof p.threadId !== 'string' || !validId(p.threadId)));
     }
     function candidateFor(item) {
       var p = item.pendingChange;
       if (foreignCandidate(item)) return null;
       if (!item.readOnly && validId(item.factId) && p && validId(p.candidateId) && typeof p.version === 'string' && p.version.length > 0 && p.version.length <= 128 && typeof p.value === 'string' && p.value.length > 0 && p.value.length <= 1000) {
-        return {factId:item.factId,key:item.key,value:p.value,oldValue:item.status === 'confirmed' ? item.value : null,candidateId:p.candidateId,expectedVersion:p.version,threadId:selectedThread};
+        return {factId:item.factId,key:item.key,value:p.value,oldValue:item.status === 'confirmed' ? item.value : null,candidateId:p.candidateId,expectedVersion:p.version,threadId:p.threadId};
       }
       return null;
     }
@@ -5257,17 +5268,20 @@
     }
     function savedAs(choice) {
       var key = choice.key || (choice.shown && choice.shown.key), v = typeof choice.value === 'string' ? choice.value.trim() : '', cut = Array.from(v);
-      return key && v ? ' ' + factName(key) + ': ' + (cut.length > 120 ? cut.slice(0, 120).join('') + '\u2026' : v) : '';
+      var was = typeof choice.oldValue === 'string' ? choice.oldValue.trim() : '', wasCut = Array.from(was);
+      // 29 Dec (S-29): a changed detail reads back with the value it replaces ("... instead of ..."); Hindi puts the old value first.
+      var tail = !was || was === v ? '' : (ui() === CHROME_TEXT.hi ? ' (' + (wasCut.length > 120 ? wasCut.slice(0, 120).join('') + '\u2026' : was) + ' ' + ui().insteadOf + ')' : ' ' + ui().insteadOf + ' ' + (wasCut.length > 120 ? wasCut.slice(0, 120).join('') + '\u2026' : was));
+      return key && v ? ' ' + factName(key) + ': ' + (cut.length > 120 ? cut.slice(0, 120).join('') + '\u2026' : v) + tail : '';
     }
     async function decideMemory(choice, action) {
-      if (destroyed || busy || !choice || choice.threadId !== selectedThread || !selectedThread) return false;
+      if (destroyed || busy || !choice || typeof choice.threadId !== 'string' || !validId(choice.threadId) || !selectedThread) return false;
       var thread = selectedThread;
       setBusy(true); if (voiceCtl) voiceCtl.stop();
       if (signedPortal() && !await prepareIdleChat(input.value.trim(),choice)) {
         if (!destroyed) setBusy(false);
         return false;
       }
-      var body = {action:action,threadId:thread};
+      var body = {action:action,threadId:choice.threadId}; // 29 Dec: the chat that proposed it (this chat for most)
       if (action !== 'erase') body.value = choice.value;
       if (choice.candidateId) { body.candidateId = choice.candidateId; body.expectedVersion = choice.expectedVersion; }
       var r = await resource('/profile/facts/' + encodeURIComponent(choice.factId) + '/decision', 'POST', body);

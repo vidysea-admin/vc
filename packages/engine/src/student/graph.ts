@@ -57,7 +57,7 @@ import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, O
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
 import { mapQuestion, mapReply } from "../tools/platform-map.js";
-import { toolForAsk, toolKnownFrom, toolAskLines, isToolOrder, stepLeadFor, type LeadStep } from "../tools/catalog.js";
+import { RUPEES, toolForAsk, toolKnownFrom, toolAskLines, isToolOrder, stepLeadFor, type LeadStep } from "../tools/catalog.js";
 import { addLeadFor } from "../tools/catalog.js";
 import { afterOfferReply } from "../tools/after-offer.js";
 import { asksOneLine } from "./lang.js";
@@ -188,6 +188,7 @@ import { withoutClosedOffers } from "./lang.js";
 import { assessmentListHint, guidanceNextOptions } from "./classify.js";
 import { fitsAskOnSite, siteFollowUps, testAskTools } from "../tools/catalog.js";
 import { offersClosedScheme } from "./lang.js";
+import { pairPickHint, LEVEL_RULE, budgetInLakh } from "./lang.js";
 import { BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, lastQuestionLine, payHint, workdayHint } from "./lang.js";
 import { NO_REPORT_LINE, MISSING_ASSESSMENT_NAMES_BY_LANG, MISSING_LEARNING_STYLE_BY_LANG, REPORT_WORDS } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
@@ -890,7 +891,7 @@ async function whatResultsMean(text: string, of: "results" | "report", studentId
   if (zero) {
     const open = Math.max(signed?.started ?? 0, isRow(live) && typeof live.inProgress === "number" ? live.inProgress : 0);
     const w = TOLD_CAREERS[lang], told = toldLine(memory, lang, flagged);
-    return { message: noResultsAgain(memory?.messages, lang, noResultsLine(lang, open > 0 ? { count: open } : undefined) + told, ""), page: "pathlynks_assessment", shown: true,
+    return { message: noResultsAgain(memory?.messages, lang, noResultsLine(lang, open > 0 ? { count: open } : undefined) + told, "", text), page: "pathlynks_assessment", shown: true,
       ...(told ? { ask: w.ask, chips: [{ label: w.chip, ask: w.say }] } : { chips: questionChips("career", lang) }) };
   }
   const agrees = liveDone === undefined || signed === undefined || liveDone === signed.done;
@@ -2238,7 +2239,28 @@ function pickOrCompare(input: StudentTurnInput): boolean {
 export const fieldRule = (q: string): string => (sourceTurnUnsafe(q) || twoOptions(q.split(` ${SIGNED_IN_CARRY}`)[0]!) ? "" : fieldHint(q));
 /** Does the message ask for a pick, or say what the choice should rest on (money, English, exams, work)? */
 const saysWish = (own: string): boolean => WANTS_PICK_RE.test(own) || talkBudget(own) !== undefined || ENGLISH_TAUGHT_RE.test(own) || STUDY_FACT_RE.test(own) || WISH_WORDS.some((re) => re.test(own));
+/** The student's stated budget in lakh for the pick (the frame of a follow-up carries it as "budget 25 lakh"); a budget given with no readable amount counts as stated, with no figure. */
+const pickBudget = (q: string): number | undefined => budgetInLakh(talkBudget(q)) ?? budgetInLakh(/budget\s+(\d+(?:\.\d+)?\s+(?:lakh|crore))/iu.exec(q)?.[1]) ?? plainBudget(q);
+/** The same budget written in digits or in another currency ("my budget is 5,00,000", "I can spend 10k euros"), in lakh; undefined when no money word stands by it or the currency has no rate here. */
+function plainBudget(q: string): number | undefined {
+  for (const part of latinDigits(q).split(/(?<=[?!।;\n])\s*|(?<=\.)\s+/u)) {
+    if (!/(?<![\p{L}\p{M}])(?:budget|bajat|afford|spend|बजट)(?![\p{L}\p{M}])/iu.test(part)) continue;
+    for (const m of part.matchAll(/(€|£|\$|₹|\b(?:rs|inr|eur|gbp|usd|cad|aud)\b\.?)?\s*(?<![\d,.])(\d{1,3}(?:,\d{2,3})+|\d+(?:\.\d+)?)\s*(k\b|thousand\b|hazaa?r\b|हज\u093C?ार)?\s*(€|£|\$|euros?\b|eur\b|pounds?\b|gbp\b|dollars?\b|usd\b|cad\b|aud\b)?/giu)) {
+      const amount = Number(m[2]!.replace(/,/gu, "")) * (m[3] ? 1000 : 1), unit = `${m[1] ?? ""} ${m[4] ?? ""}`.toLowerCase();
+      const rate = /€|eur/u.test(unit) ? RUPEES.EUR : /£|gbp|pound/u.test(unit) ? RUPEES.GBP : /cad/u.test(unit) ? RUPEES.CAD : /aud/u.test(unit) ? RUPEES.AUD : /\$|usd|dollar/u.test(unit) ? undefined : 1;
+      // A bare small number is no amount of rupees ("budget 25" says no unit).
+      if (rate === undefined || amount * rate < 50_000) continue;
+      return (amount * rate) / 100_000;
+    }
+  }
+  return undefined;
+}
 export function choiceHint(question: string, spanSaved = false): string {
+  const hint = choiceHintCore(question, spanSaved);
+  // 29 Dec (S-24): whatever the hint for two countries says, the student's own level is never guessed.
+  return hint !== "" && !hint.includes(LEVEL_RULE) && (carriedPair(question) !== undefined || twoOptions(question.split(` ${SIGNED_IN_CARRY}`)[0]!)?.places !== undefined) ? hint + LEVEL_RULE : hint;
+}
+function choiceHintCore(question: string, spanSaved = false): string {
   const pair = carriedPair(question);
   const own = question.split(` ${SIGNED_IN_CARRY}`)[0]!;
   const { gentle, lean, neither } = COMPARE_HINTS;
@@ -2247,9 +2269,11 @@ export function choiceHint(question: string, spanSaved = false): string {
   if (asked && asksLivingCost(own) && !asksWhatNext(own)) return `${livingCostHint([asked[0]!, asked[1]!])}${pair ? SPAN_ASKED : ""}${gentle}`;
   const told = !WANTS_PICK_RE.test(own) && (ASKS_TO_BE_TOLD_RE.test(own) || (!pair && NAMES_FACT_RE.test(own)) || (pair ? STUDY_FACT_RE.test(own) || (pointsThere(own) && /\?/u.test(own)) : STUDY_FACT_RE.test(own) && TALK_ASKS_RE.test(own)));
   if (pair) {
-    const both = `${carriedPairHint(pair)}${germanyFeesHint(pair)}`;
+    const both = `${carriedPairHint(pair)}${germanyFeesHint(pair)}${LEVEL_RULE}`;
     if (asksWhatNext(own)) return `${carriedPairHint(pair, true)}${CHOICE_AMOUNTS}${COMPARE_HINTS.next}`;
-    return told ? `${both} Say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}` : `${both}${lean}${CHOICE_AMOUNTS}${gentle}`;
+    // 29 Dec (S-24): Germany against a fee-charging country: the pick is decided in code (same on every device), the model only words it.
+    const decided = told ? "" : pairPickHint(pair, wantsEnglishTaught(question) === true, pickBudget(question));
+    return told ? `${both} Say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}` : `${both}${decided || lean}${CHOICE_AMOUNTS}${gentle}`;
   }
   const two = twoOptions(own);
   if (!two || question.includes(SIGNED_IN_CARRY)) return "";
@@ -2257,7 +2281,8 @@ export function choiceHint(question: string, spanSaved = false): string {
   if (!WANTS_LEAN_RE.test(own) && talkBudget(own) === undefined && !ENGLISH_TAUGHT_RE.test(own)) return two.places && !told ? sameCriteriaHint(two.places, feesShownBelow(own)) : "";
   if (told && two.places) return ` The question is about ${two.places.join(" and ")}: say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}`;
   const span = talkBudget(own) !== undefined && !/\b(?:total|whole|per\s+year|a\s+year|yearly|annual\w*|saal|poor[aie]|kul)\b|साल|कुल|पूर[ाेी]/iu.test(own) ? (spanSaved ? SPAN_ASKED : COMPARE_HINTS.span) : "";
-  return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${two.places && !saysWish(own) ? neither : lean}${germanyFeesHint(two.places ?? [])}${CHOICE_AMOUNTS}${gentle}${span}`;
+  const decided = two.places && saysWish(own) ? pairPickHint(two.places, wantsEnglishTaught(own) === true, pickBudget(own)) : "";
+  return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${decided || (two.places && !saysWish(own) ? neither : lean)}${decided ? "" : LEVEL_RULE}${germanyFeesHint(two.places ?? [])}${CHOICE_AMOUNTS}${gentle}${span}`;
 }
 function rupeeRangeHint(question: string): string {
   return MONEY_ASK.test(question) && !SITE_TOOL_ASK.test(question) && comparisonFrame(question) === undefined
@@ -3638,18 +3663,33 @@ function lastQuestionReply(input: StudentTurnInput, lang: ReplyLang): string | u
   const also = last && recallReply(input, [...input.text.matchAll(OWN_DETAIL_RE)].map((m) => m[1]!).slice(0, 3), lang);
   return also ? `${also}\n\n${last}` : last;
 }
+/** 29 Dec (S-28): one line naming the details that wait for a yes (from any chat of this student), or "" when none. */
+function waitingLine(input: StudentTurnInput, saved: readonly string[], replyLang: ReplyLang): string {
+  if (input.mode !== "authenticated") return "";
+  const lang = replyLangIs(replyLang, "hi") ? 2 : replyLangIs(replyLang, "hi-Latn") ? 1 : 0;
+  const names = memoryLines((input.waitingFacts ?? []).map((f) => ({ ...f, source: "student-confirmed" })), replyLang)
+    .map((l) => l.replace(/^- /u, "").replace(/ \([^()]*\)$/u, "")).filter((l) => !saved.some((s) => s.startsWith(`- ${l} (`)));
+  const list = [...new Set(names)];
+  if (list.length === 0) return "";
+  const n = list.length, joined = list.join("; ");
+  return [`${n} ${n === 1 ? "point waits" : "points wait"} for your OK: ${joined}. You can confirm or reject ${n === 1 ? "it" : "them"} under the "What I remember" button.`,
+    `${n} baat${n === 1 ? "" : "ein"} aapke OK ka intezaar kar rahi ${n === 1 ? "hai" : "hain"}: ${joined}. ${n === 1 ? "Ise" : "Inhein"} "What I remember" button mein confirm ya reject kar sakte hain.`,
+    `${n} बात${n === 1 ? "" : "ें"} आपकी मंज़ूरी का इंतज़ार कर रही ${n === 1 ? "है" : "हैं"}: ${joined}। ${n === 1 ? "इसे" : "इन्हें"} "What I remember" बटन में पक्का या रद्द कर सकते हैं।`][lang]!;
+}
 function profileMemoryReply(input: StudentTurnInput, replyLang: ReplyLang): string | undefined {
   if (input.mode !== "authenticated") return undefined;
   const lang = replyLangIs(replyLang, "hi") ? 2 : replyLangIs(replyLang, "hi-Latn") ? 1 : 0;
   const lines = memoryLines(memoryFacts(input), replyLang);
-  if (lines.length === 0) {
+  const waiting = waitingLine(input, lines, replyLang);
+  if (lines.length === 0 && waiting === "") {
     return ["I haven't saved anything about you yet. Tell me your goals or interests and press Save when I ask.",
       "Maine abhi aapke baare mein kuch save nahi kiya hai. Apne goals ya interests batayiye aur jab main poochhun to Save dabayiye.",
       "मैंने अभी आपके बारे में कुछ सेव नहीं किया है। अपने लक्ष्य या रुचियाँ बताइए और जब मैं पूछूँ तो Save दबाइए।"][lang]!;
   }
   const head = ["Here is what I remember about you:", "Aapke baare mein mujhe yeh yaad hai:", "आपके बारे में मुझे यह याद है:"][lang]!;
   const tail = ["Items still waiting for your OK are under the \"What I remember\" button.", "Jo baatein aapke OK ka intezaar kar rahi hain woh \"What I remember\" button mein hain.", "जो बातें आपकी मंज़ूरी का इंतज़ार कर रही हैं वे \"What I remember\" बटन में हैं।"][lang]!;
-  return `${head}\n${lines.join("\n")}\n\n${tail}`;
+  if (lines.length === 0) return `${waiting}`;
+  return `${head}\n${lines.join("\n")}\n\n${waiting === "" ? tail : waiting}`;
 }
 const LIVE_RECORD_KEYS = new Set(["shortlist","quest_next_step","Vidysea shortlisted programmes","Vidysea journey maps"]);
 const memoryData=(input:StudentTurnInput)=>{
@@ -6649,7 +6689,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         }
         const told = evidence.none && explain !== "learning_style" ? toldLine(input.memory, lang, priorFlag || sourceTurnUnsafe(input.text)) : "";
         const end = told + tail + (told && "\n\n" + TOLD_CAREERS[lang].ask);
-        const message = noResultsAgain(input.memory?.messages, lang, (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - end.length) + end, end.slice(told.length));
+        const message = noResultsAgain(input.memory?.messages, lang, (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - end.length) + end, end.slice(told.length), input.text);
         const check = input.auth.tenantId === "pathlynks-preprod" && evidence.assessmentCheck;
         const liveAssessment = input.auth.tenantId==="pathlynks-preprod" && evidence.verified;
         if (liveAssessment && deps.blockPortalJourney) return done("I couldn't verify this student session. Please sign in again.");
