@@ -51,6 +51,39 @@
   var GREETING_BODY = "Ask me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor.";
   var GREETING = GREETING_TITLE + "\n" + GREETING_BODY;
   var LOOKING_TEXT = "Looking for a sourced answer...", WAIT_TEXT = "One moment..."; // the words beside the typing dots
+  // 28 Dec (T-048): the controls, notices and errors of the chat in English and Hindi. The page language (<html lang>) or a student writing Devanagari picks Hindi;
+  // a student writing Hinglish keeps the English controls. No word names the chat's or the student's gender. A test in tests/hindi-chrome.test.js walks both.
+  var CHROME_TEXT = {
+    en: { greetTitle: GREETING_TITLE, greetBody: GREETING_BODY, nudge: NUDGE_TEXT, footTop: FOOTER_TOP, chats: "Past chats", memory: "What I remember", mode: "Conversation mode", chat: "Chat", voice: "Voice", chatMode: "Chat mode", voiceMode: "Voice mode", pop: "Open in a new window",
+      close: "Close chat", openChat: "Open chat", closeChat: "Close chat", log: "Conversation", typing: "The counsellor is typing", message: "Your message", placeholder: "Type your question", send: "Send",
+      retry: "Retry", readOnly: "Read-only chat", newChat: "New chat", startNew: "Start new chat", history: "Chat history", yourMemory: "Your memory", dismiss: "Dismiss greeting", mic: "Start voice conversation",
+      waiting: "Waiting for a reply...", chatDown: "Chat unavailable.", unavailable: "Chat unavailable right now. Please try again later.",
+      tooLong: "Your message is too long. Please shorten it to {n} characters.", tooFast: "You are sending messages too fast. Please wait {n} seconds and try again.",
+      network: "Could not reach the service. Check your connection and try again.", tooLong413: "That message is too long. Please shorten it.", wrong: "Something went wrong. Please try again.",
+      busy: "Lots of questions at once \u2014 please wait a few seconds and try again.", chatBusy: "The chat is busy right now. Please try again in a moment.", cantVerify: "I couldn't verify this chat. Please check your login and try again.",
+      stillWorking: "Still working on your last question. Please wait a few seconds, then press Retry.", stateChanged: "Memory or chat state changed. Review the current choice, then retry your message.",
+      signAgain: "Please sign in again. Your question is kept for Retry.", noReply: "Could not get a reply. Your question is kept for Retry.",
+      askTitle: "Save to your profile?", askAria: "Save to your profile? {n} {items}", item: "item", items: "items", save: "Save", dontSave: "Don't save", forget: "Forget", correct: "Correct", correctValue: "Correct value for ", changeTo: "change to ",
+      nothing: "Nothing saved yet.", otherChat: "Proposed in another chat; open that chat to confirm or reject it.", memChanged: "Memory changed. Please review the current choice and try again.", memFail: "Memory could not be updated. Please review and try again.",
+      rejected: "Change rejected; your confirmed preference is kept.", forgotten: "Preference forgotten.", updated: "Memory updated.", yesNo: "Please reply yes or no to the exact change shown, or use its buttons." },
+    hi: { greetTitle: "नमस्ते, मैं वर्चुअल काउंसलर हूँ।", greetBody: "करियर, कोर्स और कॉलेज के बारे में मुझसे पूछिए। मैं एक AI हूँ और मुझसे गलती हो सकती है, इसलिए ज़रूरी बातें किसी काउंसलर से ज़रूर जाँच लीजिए।", nudge: "नमस्ते! करियर, कोर्स या कॉलेज के बारे में कोई सवाल है? मुझसे पूछिए।",
+      footTop: "AI मदद करता है, फ़ैसला विद्यार्थी का होता है। यह किसी काउंसलर की जगह नहीं लेता।", chats: "पिछली चैट", memory: "What I remember", mode: "बातचीत का तरीका", chat: "चैट", voice: "वॉइस", chatMode: "चैट मोड", voiceMode: "वॉइस मोड", pop: "नई विंडो में खोलें",
+      close: "चैट बंद करें", openChat: "चैट खोलें", closeChat: "चैट बंद करें", log: "बातचीत", typing: "जवाब लिखा जा रहा है", message: "आपका संदेश", placeholder: "अपना सवाल लिखें", send: "भेजें",
+      retry: "दोबारा भेजें", readOnly: "सिर्फ़ पढ़ने वाली चैट", newChat: "नई चैट", startNew: "नई चैट शुरू करें", history: "चैट का इतिहास", yourMemory: "आपकी सेव की हुई जानकारी", dismiss: "अभिवादन बंद करें", mic: "आवाज़ में बातचीत शुरू करें",
+      waiting: "जवाब का इंतज़ार है...", chatDown: "चैट अभी उपलब्ध नहीं है।", unavailable: "चैट अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर कोशिश करें।",
+      tooLong: "आपका संदेश बहुत लंबा है। कृपया उसे {n} अक्षरों तक छोटा करें।", tooFast: "संदेश बहुत तेज़ी से भेजे जा रहे हैं। कृपया {n} सेकंड रुककर फिर कोशिश करें।",
+      network: "सेवा तक नहीं पहुँचा जा सका। कृपया अपना कनेक्शन देखकर फिर कोशिश करें।", tooLong413: "वह संदेश बहुत लंबा है। कृपया उसे छोटा करें।", wrong: "कुछ गड़बड़ हो गई। कृपया फिर कोशिश करें।",
+      busy: "अभी बहुत सवाल आ रहे हैं। कृपया कुछ सेकंड रुककर फिर कोशिश करें।", chatBusy: "चैट अभी व्यस्त है। कृपया थोड़ी देर में फिर कोशिश करें।", cantVerify: "इस चैट की पुष्टि नहीं हो सकी। कृपया अपना लॉगिन देखकर फिर कोशिश करें।",
+      stillWorking: "आपके पिछले सवाल पर अभी काम चल रहा है। कृपया कुछ सेकंड रुककर \"दोबारा भेजें\" दबाइए।", stateChanged: "याद की गई जानकारी या चैट बदल गई है। कृपया मौजूदा विकल्प देखिए, फिर अपना संदेश दोबारा भेजिए।",
+      signAgain: "कृपया फिर से साइन इन कीजिए। आपका सवाल \"दोबारा भेजें\" के लिए रखा है।", noReply: "जवाब नहीं मिल सका। आपका सवाल \"दोबारा भेजें\" के लिए रखा है।",
+      askTitle: "प्रोफ़ाइल में सेव करें?", askAria: "प्रोफ़ाइल में सेव करें? {n} {items}", item: "बात", items: "बातें", save: "सेव करें", dontSave: "सेव न करें", forget: "भूल जाएँ", correct: "सुधारें", correctValue: "सही जानकारी: ", changeTo: "बदलना: ",
+      nothing: "अभी कुछ सेव नहीं है।", otherChat: "यह दूसरी चैट में सुझाया गया था। पुष्टि करने या मना करने के लिए वह चैट खोलिए।", memChanged: "सेव की हुई जानकारी बदल गई है। कृपया मौजूदा विकल्प देखकर फिर कोशिश करें।", memFail: "सेव की हुई जानकारी अपडेट नहीं हो सकी। कृपया देखकर फिर कोशिश करें।",
+      rejected: "बदलाव मना कर दिया गया; आपकी पुष्टि की हुई पसंद बनी रहेगी।", forgotten: "पसंद भुला दी गई।", updated: "जानकारी अपडेट हो गई।", yesNo: "कृपया दिखाए गए बदलाव के लिए हाँ या नहीं लिखिए, या उसके बटन दबाइए।" }
+  };
+  // 28 Dec (T-048): the two standalone "I can't verify" lines the live page check replaces, in every language the engine says them in (MISSING_ASSESSMENT_NAMES_BY_LANG, MISSING_LEARNING_STYLE_BY_LANG).
+  var UNVERIFIED_NAMES = ["I can't verify the names of your completed assessments yet.", "Aapke poore hue assessments ke naam abhi pakke taur par nahi dekhe ja sakte.", "आपके पूरे हुए असेसमेंट के नाम अभी पक्के तौर पर नहीं देखे जा सकते।"];
+  var UNVERIFIED_STYLE = ["I can't verify your learning-style result yet.", "Aapke learning style ka result abhi pakke taur par nahi dekha ja sakta.", "आपकी सीखने की शैली का नतीजा अभी पक्के तौर पर नहीं देखा जा सकता।"];
+  function chromeFor(lang) { return CHROME_TEXT[isHindi(lang) ? "hi" : "en"]; } // by the page language: for what is drawn once
   var DEFAULT_COLOR = "#0a1e44"; // Vidysea navy
   var DEFAULT_TITLE = "Virtual Counsellor";
   // 24x24 icon paths: a chat bubble (the base of Past chats), a compass (header mark), a chat bubble with lines (Past chats), a bookmark (What I remember).
@@ -1682,7 +1715,7 @@
 
     var bubble = el(doc, "button", "bubble");
     bubble.type = "button";
-    bubble.setAttribute("aria-label", "Open chat: " + cfg.title);
+    bubble.setAttribute("aria-label", chromeFor(pageLang(doc)).openChat + ": " + cfg.title);
     bubble.setAttribute("aria-expanded", "false");
     bubble.setAttribute("aria-controls", "vc-panel");
     bubble.appendChild(launcherLogo(doc));
@@ -1785,7 +1818,7 @@
     form.appendChild(sendBtn);
 
     var foot = el(doc, "div", "foot");
-    foot.appendChild(el(doc, "span", "", FOOTER_TOP));
+    foot.appendChild(el(doc, "span", "", chromeFor(pageLang(doc)).footTop));
     foot.appendChild(el(doc, "span", "help", FOOTER_HELP));
 
     // ---- 28 Dec: "Ask a human counsellor", the student's side. Signed-in only. The server's own texts are used wherever it sends them; HO_TEXT holds only what it does not.
@@ -2063,7 +2096,7 @@
     var chatsOpen = false, memOpen = false, factsBox = null, askOpen = true, askHeadNow = null, askBodyNow = null, askTouched = false; // askOpen: the Save to your profile? drop-down, in memory only; askHeadNow: its header button in the current build
     function factsSheet(note) {
       factsBox = el(doc, "div", "facts"); factsBox.id = "vc-facts"; factsBox.hidden = !memOpen;
-      factsBox.appendChild(el(doc, "strong", "", "What I remember"));
+      factsBox.appendChild(el(doc, "strong", "", ui().memory));
       if (note) factsBox.appendChild(el(doc, "p", "", note));
       return factsBox;
     }
@@ -2100,8 +2133,8 @@
     var nudge = null, nudgeTimers = [], openedNote = false;
     if (!page && cfg.greet !== false) {
       nudge = el(doc, "div", "nudge"); nudge.hidden = true;
-      var nudgeOpen = el(doc, "button", "nudge-open", NUDGE_TEXT); nudgeOpen.type = "button";
-      var nudgeX = el(doc, "button", "nudge-x", "×"); nudgeX.type = "button"; nudgeX.setAttribute("aria-label", "Dismiss greeting");
+      var nudgeOpen = el(doc, "button", "nudge-open", chromeFor(pageLang(doc)).nudge); nudgeOpen.type = "button";
+      var nudgeX = el(doc, "button", "nudge-x", "×"); nudgeX.type = "button"; nudgeX.setAttribute("aria-label", chromeFor(pageLang(doc)).dismiss);
       nudge.appendChild(nudgeOpen); nudge.appendChild(nudgeX);
       wrap.appendChild(nudge);
     }
@@ -2144,17 +2177,34 @@
       sendBtn.disabled = off || readOnlyChat;
       modeVoice.disabled = readOnlyChat;
       input.readOnly = readOnlyChat;
-      input.placeholder = readOnlyChat ? "Read-only chat" : guestHindi ? "अपना सवाल लिखें" : "Type your question";
-      if (auth) sendBtn.textContent = pendingTurn ? "Retry" : "Send";
-      else {
-        input.setAttribute("aria-label", guestHindi ? "आपका संदेश" : "Your message");
-        input.setAttribute("lang", guestHindi ? "hi" : "en");
-        sendBtn.setAttribute("lang", guestHindi ? "hi" : "en");
-        sendBtn.textContent = guestHindi ? "भेजें" : "Send";
-      }
+      applyChrome();
       input.disabled = dead || destroyed;
       if (!dead && !busy && !waitTimer) status.textContent = "";
     }
+    // 28 Dec (T-048): Hindi when the page is Hindi or the student writes Devanagari; Hinglish and English keep the English controls. A guest follows the last question (guestHindi).
+    // Signed in: the last line the student wrote (Devanagari is Hindi, anything else English), else the page language.
+    function studentHindi() {
+      for (var i = (hist ? hist.length : 0) - 1; i >= 0; i--) {
+        if (hist[i].cls !== "me") continue;
+        var said = String(hist[i].text || "");
+        if (/[\u0900-\u097f]/.test(said)) return true;
+        if (/[A-Za-z]{2}/.test(said)) return false;
+      }
+      return isHindi(pageLang(doc));
+    }
+    function ui() { return CHROME_TEXT[(auth ? studentHindi() : guestHindi) ? "hi" : "en"]; }
+    function applyChrome() {
+      var C = ui(), lg = C === CHROME_TEXT.hi ? "hi" : "en";
+      function name(n, text) { if (n) { n.setAttribute("aria-label", text); if (n.getAttribute("title")) n.setAttribute("title", text); } }
+      name(chatsBtn, C.chats); name(memBtn, C.memory);
+      modes.setAttribute("aria-label", C.mode); modeChat.textContent = C.chat; modeVoice.textContent = C.voice; name(modeChat, C.chatMode); name(modeVoice, C.voiceMode);
+      name(pop, C.pop); name(close, C.close); name(log, C.log); name(typing, C.typing);
+      newChat.textContent = C.newChat; name(newChat, C.startNew); name(threadSelect, C.history); name(memory, C.yourMemory);
+      input.placeholder = readOnlyChat ? C.readOnly : C.placeholder;
+      input.setAttribute("aria-label", C.message); input.setAttribute("lang", lg); sendBtn.setAttribute("lang", lg);
+      sendBtn.textContent = auth && pendingTurn ? C.retry : C.send;
+    }
+    applyChrome();
     // A chip: a link (new tab, no opener) only for an http(s) address that sanitizeUrl accepted; plain text otherwise.
     function chip(text, href) {
       var c = el(doc, href ? "a" : "span", "chip", text);
@@ -3494,10 +3544,10 @@
           if (check.names && summary && Number(summary[1]) !== seen.names.length) return clearEvidence();
           var styles = check.learning && seen.button ? visibleStyles() : [];
           var next = held.original.split("\n").map(function(part) {
-            if (check.names && seen.names.length && part === "I can't verify the names of your completed assessments yet.")
+            if (check.names && seen.names.length && UNVERIFIED_NAMES.indexOf(part) >= 0)
               return "Marked Done in Know Yourself: " + joinLabels(seen.names) + ".";
-            if (styles.length && part === "I can't verify your learning-style result yet.") return styleAdvice(styles, check.biology);
-            if (check.learning && seen.button && part === "I can't verify your learning-style result yet.")
+            if (styles.length && UNVERIFIED_STYLE.indexOf(part) >= 0) return styleAdvice(styles, check.biology);
+            if (check.learning && seen.button && UNVERIFIED_STYLE.indexOf(part) >= 0)
               return held.prompt;
             if ((styles.length || (check.learning && seen.button)) &&
                 (part.indexOf("While you check, ") === 0 || part === "Open your Learning Style report in Know Yourself so I can suggest a biology exercise based on your result.")) return "";
@@ -4024,12 +4074,12 @@
     var ACT_TEXT = {
       "shortlist.add": {
         en: { label: "Shortlist", busy: "Adding to your shortlist...", done: "Shortlisted", dup: "Already in your shortlist.", signin: "Sign in on the site to do this.", fail: "Could not do this here. It was not added.", unsure: "Could not do this here: the site did not answer. Open your list to see if it was added.", unseen: "The site answered, but this is not showing on your list yet. Open your list to check.", page: "Open the page", tick: "I want to add this to my shortlist" },
-        hi: { label: "शॉर्टलिस्ट करें", busy: "शॉर्टलिस्ट में जोड़ा जा रहा है...", done: "शॉर्टलिस्ट हो गया", dup: "यह पहले से आपकी शॉर्टलिस्ट में है।", signin: "यह करने के लिए साइट पर साइन इन करें।", fail: "यहाँ यह नहीं हो सका। इसे जोड़ा नहीं गया।", unsure: "यहाँ यह नहीं हो सका: साइट से जवाब नहीं आया। जुड़ा या नहीं, यह अपनी सूची खोलकर देख लें।", unseen: "साइट से जवाब आया, पर यह अभी आपकी सूची में नहीं दिख रहा। अपनी सूची खोलकर देख लें।", page: "पेज खोलें", tick: "मैं इसे अपनी शॉर्टलिस्ट में जोड़ना चाहता/चाहती हूँ" }
+        hi: { label: "शॉर्टलिस्ट करें", busy: "शॉर्टलिस्ट में जोड़ा जा रहा है...", done: "शॉर्टलिस्ट हो गया", dup: "यह पहले से आपकी शॉर्टलिस्ट में है।", signin: "यह करने के लिए साइट पर साइन इन करें।", fail: "यहाँ यह नहीं हो सका। इसे जोड़ा नहीं गया।", unsure: "यहाँ यह नहीं हो सका: साइट से जवाब नहीं आया। जुड़ा या नहीं, यह अपनी सूची खोलकर देख लें।", unseen: "साइट से जवाब आया, पर यह अभी आपकी सूची में नहीं दिख रहा। अपनी सूची खोलकर देख लें।", page: "पेज खोलें", tick: "ठीक है, इसे मेरी शॉर्टलिस्ट में जोड़ दीजिए" }
       }
     };
     ACT_TEXT["pl.university.add"] = {
       en: { label: "Add", busy: "Adding to your universities...", done: "Added", after: "Added. Your roadmap has to be built again.", reload: "Reload the page", full: "The site did not add it. You can have up to 8.", signin: "Sign in on the site to do this.", unsure: "The site did not answer. Open your list to see if it was added.", fail: "Could not do this here.", page: "Open your list", tick: "I want to add this university" },
-      hi: { label: "जोड़ें", busy: "आपकी यूनिवर्सिटी सूची में जोड़ा जा रहा है...", done: "जुड़ गया", after: "जुड़ गया। आपका रोडमैप फिर से बनाना होगा।", reload: "पेज दोबारा लोड करें", full: "साइट ने इसे नहीं जोड़ा। आप ज़्यादा से ज़्यादा 8 रख सकते हैं।", signin: "यह करने के लिए साइट पर साइन इन करें।", unsure: "साइट से जवाब नहीं आया। अपनी सूची खोलकर देख लें कि यह जुड़ा या नहीं।", fail: "यहाँ यह नहीं हो सका।", page: "अपनी सूची खोलें", tick: "मैं यह विश्वविद्यालय जोड़ना चाहता/चाहती हूँ" }
+      hi: { label: "जोड़ें", busy: "आपकी यूनिवर्सिटी सूची में जोड़ा जा रहा है...", done: "जुड़ गया", after: "जुड़ गया। आपका रोडमैप फिर से बनाना होगा।", reload: "पेज दोबारा लोड करें", full: "साइट ने इसे नहीं जोड़ा। आप ज़्यादा से ज़्यादा 8 रख सकते हैं।", signin: "यह करने के लिए साइट पर साइन इन करें।", unsure: "साइट से जवाब नहीं आया। अपनी सूची खोलकर देख लें कि यह जुड़ा या नहीं।", fail: "यहाँ यह नहीं हो सका।", page: "अपनी सूची खोलें", tick: "ठीक है, इस विश्वविद्यालय को मेरी सूची में जोड़ दीजिए" }
     };
     function raiseHostAction(id, status) {
       try {
@@ -4328,7 +4378,7 @@
     var NOT_SENT_TEXT = {
       en:"Your message was not sent. It is still in the box. Please press Send again.",
       "hi-Latn":"Aapka message nahi gaya. Woh box mein hi hai. Kripya Send phir se dabayein.",
-      hi:"\u0906\u092a\u0915\u093e \u0938\u0902\u0926\u0947\u0936 \u0928\u0939\u0940\u0902 \u0917\u092f\u093e\u0964 \u0935\u0939 \u092c\u0949\u0915\u094d\u0938 \u092e\u0947\u0902 \u0939\u0940 \u0939\u0948\u0964 \u0915\u0943\u092a\u092f\u093e Send \u092b\u093f\u0930 \u0938\u0947 \u0926\u092c\u093e\u090f\u0901\u0964"
+      hi:"\u0906\u092a\u0915\u093e \u0938\u0902\u0926\u0947\u0936 \u0928\u0939\u0940\u0902 \u0917\u092f\u093e\u0964 \u0935\u0939 \u092c\u0949\u0915\u094d\u0938 \u092e\u0947\u0902 \u0939\u0940 \u0939\u0948\u0964 \u0915\u0943\u092a\u092f\u093e \u092d\u0947\u091c\u0947\u0902 \u092b\u093f\u0930 \u0938\u0947 \u0926\u092c\u093e\u090f\u0901\u0964"
     };
     function typedLang() { // the language of the draft in the box, else of the chat
       var typed = String(input.value || "");
@@ -4583,7 +4633,7 @@
         function ask(text) {
           if (!askCard) {
             askCard = el(doc,'div','ask'); askHead = el(doc,'button','ask-head'); askHead.type = 'button';
-            askHead.appendChild(el(doc,'strong','','Save to your profile?'));
+            askHead.appendChild(el(doc,'strong','',ui().askTitle));
             askCount = el(doc,'span','ask-n','0'); askHead.appendChild(askCount);
             var arrow = el(doc,'span','ask-arrow'); arrow.setAttribute('aria-hidden','true'); askHead.appendChild(arrow);
             askBody = el(doc,'div','ask-body'); askBody.id = 'vc-ask-body'; askHead.setAttribute('aria-controls','vc-ask-body');
@@ -4592,36 +4642,36 @@
             listen(head,'click',function () { askOpen = !askOpen; askTouched = true; show(); },memoryListeners);
             askCard.appendChild(askHead); askCard.appendChild(askBody); asks.appendChild(askCard); show();
           }
-          askN++; askCount.textContent = String(askN); askHead.setAttribute('aria-label','Save to your profile? ' + askN + (askN === 1 ? ' item' : ' items'));
+          askN++; askCount.textContent = String(askN); askHead.setAttribute('aria-label',ui().askAria.replace('{n}',String(askN)).replace('{items}',askN === 1 ? ui().item : ui().items));
           var line = el(doc,'div','ask-row'); line.appendChild(el(doc,'p','',text));
           askBody.appendChild(line); return line;
         }
         var label = plainKey(item.key.slice(0,128));
         if (choice && selectedThread) {
           var line = ask(label + ': ' + (choice.oldValue === null ? choice.value : choice.oldValue + ' → ' + choice.value));
-          button(line,'Save','confirm',choice,'change to ' + label); button(line,"Don't save",'reject',choice,'change to ' + label); choices.push(choice);
+          button(line,ui().save,'confirm',choice,ui().changeTo + label); button(line,ui().dontSave,'reject',choice,ui().changeTo + label); choices.push(choice);
         } else if (!item.readOnly && foreignCandidate(item)) {
-          row.appendChild(el(doc,'p','','Proposed in another chat; open that chat to confirm or reject it.'));
+          row.appendChild(el(doc,'p','',ui().otherChat));
         } else if (!item.readOnly && item.status === 'proposed' && validId(item.factId)) {
-          button(ask(label + ': ' + item.value.slice(0,1000)),'Save','confirm',{factId:item.factId,value:item.value,threadId:selectedThread,shown:item},label);
+          button(ask(label + ': ' + item.value.slice(0,1000)),ui().save,'confirm',{factId:item.factId,value:item.value,threadId:selectedThread,shown:item},label);
         }
         if (!item.readOnly && validId(item.factId)) {
           var edit = el(doc,'input'); edit.type='text'; edit.maxLength=1000; edit.value=item.value;
-          edit.setAttribute('aria-label','Correct value for ' + label);
-          var correct = el(doc,'button','','Correct'); correct.type='button'; correct.setAttribute('aria-label','Correct ' + label);
+          edit.setAttribute('aria-label',ui().correctValue + label);
+          var correct = el(doc,'button','',ui().correct); correct.type='button'; correct.setAttribute('aria-label',ui().correct + ' ' + label);
           listen(correct,'click',function () {
             var value=edit.value.trim();
             if (value && value.length <= 1000) decideMemory({factId:item.factId,value:value,threadId:selectedThread,shown:item},'correct');
           },memoryListeners);
           row.appendChild(edit); row.appendChild(correct);
-          button(row,'Forget','erase',{factId:item.factId,threadId:selectedThread,shown:item},label); // Forget erases the saved fact itself, so its label names the fact, not a pending change
+          button(row,ui().forget,'erase',{factId:item.factId,threadId:selectedThread,shown:item},label); // Forget erases the saved fact itself, so its label names the fact, not a pending change
         }
         facts.appendChild(row); rows++; valid.push(item); if (!firstRow) firstRow = row;
       });
       if (previousLines && (previousLines.length!==accountLines.length || previousLines.some(function(n,i){
         return n.textContent!==accountLines[i].textContent;
       }))) { if (busy && onlyShortlistGrew(previousLines,accountLines)) clearShown(); else clearEvidence(); }
-      if (!rows) facts.appendChild(el(doc,'p','','Nothing saved yet.'));
+      if (!rows) facts.appendChild(el(doc,'p','',ui().nothing));
       else { var pic = memoryPicture(doc, valid); facts.insertBefore(pic.svg, firstRow); if (pic.note) facts.insertBefore(pic.note, firstRow); if (memOpen) fitPicture(); }
       if (choices.length === 1) pendingChoice = choices[0];
       if (!askCard) { askOpen = true; askTouched = false; } // nothing pending: the next new item arrives open
@@ -5061,9 +5111,9 @@
       if (r.consent) {
         showConsentNote(); // the note, not "Memory could not be updated": retrying cannot fix a missing consent
       } else if (r.status === 409) {
-        status.textContent = 'Memory changed. Please review the current choice and try again.';
-      } else if (!r.ok) status.textContent = 'Memory could not be updated. Please review and try again.';
-      else add('note', action === 'reject' ? 'Change rejected; your confirmed preference is kept.' : action === 'erase' ? 'Preference forgotten.' : 'Memory updated.' + savedAs(choice)); // 28 Dec (S-29): says what is now saved
+        status.textContent = ui().memChanged;
+      } else if (!r.ok) status.textContent = ui().memFail;
+      else add('note', action === 'reject' ? ui().rejected : action === 'erase' ? ui().forgotten : ui().updated + savedAs(choice)); // 28 Dec (S-29): says what is now saved
       return r.ok;
     }
     function showReadOnlyChat(site, refused) {
@@ -5412,8 +5462,8 @@
       memory.textContent=''; ownedThreads=[]; drawThreads(); draftReset(); hoReset(true);
       input.value='';updateCount();
       if (consentNeeded || listConsent) showConsentNote();
-      else if (busyList) { busyList=false; add('err',"The chat is busy right now. Please try again in a moment."); }
-      else add('err',"I couldn't verify this chat. Please check your login and try again.");
+      else if (busyList) { busyList=false; add('err',ui().chatBusy); }
+      else add('err',ui().cantVerify);
       return false;
     }
     // A busy list or profile (429/5xx) is not a login problem: keep the chat and the draft, say so calmly, send nothing.
@@ -5482,7 +5532,7 @@
     async function submitAuthenticated(fromComposer,restoredRead,o) {
       var silent = !!(o && o.silent), text = silent ? o.text : input.value.trim(), answered = false;
       if (!text || busy || dead || destroyed || readOnlyChat || (silent && !selectedThread)) return;
-      if (text.length > MAX_TEXT) { add('err', TOO_LONG_TEXT); return; } // never sent, never cleared: the server would answer 400
+      if (text.length > MAX_TEXT) { add('err', ui().tooLong.replace('{n}', fmt(MAX_TEXT))); return; } // never sent, never cleared: the server would answer 400
       // Bind at Send, before a reply can arrive on a different panel or
       // account. Suggested questions from cards do not authorise a UI read.
       var submittedScope = fromComposer === true ? currentAssessmentPanel(text) || currentShortlistPanel(text) : null;
@@ -5502,7 +5552,7 @@
       }
       var answer = pendingChoice && !answerAsksElse(pendingChoice.value) ? yesNo(text) : '';
       if (answer) {
-        if (answer === 'unsure') { add('note','Please reply yes or no to the exact change shown, or use its buttons.'); return; }
+        if (answer === 'unsure') { add('note',ui().yesNo); return; }
         var decided = await decideMemory(pendingChoice,answer);
         if (decided && input.value.trim() === text) input.value = '';
         return;
@@ -5696,7 +5746,7 @@
         if (r.status === 409 && r.body && r.body.error === 'turn_in_progress') {
           // The server is still running this same turn (e.g. the host proxy cut the wait early). Keep the SAME id: once it finishes, Retry is
           // replayed idempotently by the API. A fresh id here would start a second concurrent turn.
-          add('err','Still working on your last question. Please wait a few seconds, then press Retry.');
+          add('err',ui().stillWorking);
         } else if (r.status === 409 && r.body && r.body.error === 'thread_on_other_site') {
           if (input.value.trim() !== text) { input.value = text + '\n' + input.value; updateCount(); }
           showReadOnlyChat(null, true);
@@ -5705,10 +5755,10 @@
           // A stale published answer must not be replayed or automatically regenerated.
           // A deliberate subsequent Retry gets a new key only when server says the snapshot changed.
           if (r.body && r.body.retryWithNewTurn === true && /^(memory_changed|policy_changed|stale_memory|stale_response)$/.test(r.body.error || '')) pendingTurn.freshOnRetry = true;
-          add('err','Memory or chat state changed. Review the current choice, then retry your message.');
+          add('err',ui().stateChanged);
         } else if (r.status === 429) {
-          add('err',BUSY_TEXT); // calm busy note; restoreDraft above already put the student's text back
-        } else add('err',r.status === 401 || r.status === 403 ? 'Please sign in again. Your question is kept for Retry.' : 'Could not get a reply. Your question is kept for Retry.');
+          add('err',ui().busy); // calm busy note; restoreDraft above already put the student's text back
+        } else add('err',r.status === 401 || r.status === 403 ? ui().signAgain : ui().noReply);
       }
       // The student may type the precise action instead of pressing the
       // button. A general question, model output or replay cannot open it.
@@ -5787,7 +5837,7 @@
       if (auth) return submitAuthenticated(fromComposer, false, o);
       var silent = !!(o && o.silent), again = !!(o && o.again), text = silent || again ? o.text : input.value.trim(); // again: the same message after a short wait
       if (!text || busy || dead || waitTimer) return;
-      if (text.length > MAX_TEXT) { add("err", TOO_LONG_TEXT); return; } // the API rejects over 4000 with a 400; keep the text in the box
+      if (text.length > MAX_TEXT) { add("err", ui().tooLong.replace("{n}", fmt(MAX_TEXT))); return; } // the API rejects over 4000 with a 400; keep the text in the box
       if (!silent && !again) {
         if (hindiLetter.test(text)) guestHindi = true;
         else if (latinLetter.test(text)) guestHindi = false;
@@ -5797,7 +5847,7 @@
       }
       var shows = silent ? o : { page: pageNow() };
       setBusy(true, LOOKING_TEXT);
-      status.textContent = "Waiting for a reply...";
+      status.textContent = ui().waiting;
       var r;
       var ctl = typeof AbortController === "function" ? new AbortController() : null;
       if (ctl) controllers.add(ctl);
@@ -5831,18 +5881,18 @@
       else if (r.kind === "unavailable") {
         restoreDraft(text);
         dead = true;
-        add("err", UNAVAILABLE_TEXT);
-        status.textContent = "Chat unavailable.";
+        add("err", ui().unavailable);
+        status.textContent = ui().chatDown;
         refreshControls();
       } else if (r.kind === "rate" && !again && r.wait <= AUTO_RESEND_MAX_S) {
         // 24 Dec (T-03): the guest limit is per network address, so a school lab reaches it on a first question. The message goes once more by itself.
         startWait(r.wait, text, function () { submit(false, { text: text, again: true }); });
       } else if (r.kind === "rate") {
-        add("err", "You are sending messages too fast. Please wait " + r.wait + " seconds and try again.");
+        add("err", ui().tooFast.replace("{n}", String(r.wait)));
         startWait(r.wait, text);
-      } else if (r.kind === "network") { restoreDraft(text); add("err", "Could not reach the service. Check your connection and try again."); }
+      } else if (r.kind === "network") { restoreDraft(text); add("err", ui().network); }
       // 30 Nov (owner): errors stay short; the footer shows the Tele-MANAS line under every chat, so the error does not repeat it.
-      else { restoreDraft(text); add("err", r.status === 413 ? "That message is too long. Please shorten it." : "Something went wrong. Please try again."); }
+      else { restoreDraft(text); add("err", r.status === 413 ? ui().tooLong413 : ui().wrong); }
       if (!dead && !waitTimer) input.focus();
     }
 
@@ -6078,14 +6128,14 @@
       hideNudge();
       hoCheck(); // 28 Dec: one read of the handover preview per opening; the chat does not wait for it
       bubble.setAttribute("aria-expanded", "true");
-      bubble.setAttribute("aria-label", "Close chat: " + cfg.title);
+      bubble.setAttribute("aria-label", chromeFor(pageLang(doc)).closeChat + ": " + cfg.title);
       if (!greeted && !auth) {
         greeted = true;
-        var w = add("bot", GREETING); // one history line, drawn as the welcome card: a title, then the AI and can-make-mistakes notice
+        var w = add("bot", chromeFor(pageLang(doc)).greetTitle + "\n" + chromeFor(pageLang(doc)).greetBody); // one history line, drawn as the welcome card: a title, then the AI and can-make-mistakes notice
         w.className += " welcome";
         w.textContent = "";
-        w.appendChild(el(doc, "strong", "wt", GREETING_TITLE));
-        w.appendChild(el(doc, "span", "", GREETING_BODY));
+        w.appendChild(el(doc, "strong", "wt", chromeFor(pageLang(doc)).greetTitle));
+        w.appendChild(el(doc, "span", "", chromeFor(pageLang(doc)).greetBody));
       }
       if (takeFocus) { if (!input.disabled) input.focus(); else close.focus(); }
       if (outcome && outcome.held) tellHeld();
@@ -6097,7 +6147,7 @@
       micBtn = el(doc, "button", "mic");
       micBtn.type = "button";
       micBtn.setAttribute("aria-pressed", "false");
-      micBtn.setAttribute("aria-label", "Start voice conversation");
+      micBtn.setAttribute("aria-label", chromeFor(pageLang(doc)).mic);
       var ns = "http://www.w3.org/2000/svg";
       var svg = doc.createElementNS(ns, "svg");
       svg.setAttribute("viewBox", "0 0 24 24");
@@ -6217,7 +6267,7 @@
       panel.hidden = true;
       if (sideBySide) { layoutDock(); layoutRoom(); queueLift(); }
       bubble.setAttribute("aria-expanded", "false");
-      bubble.setAttribute("aria-label", "Open chat: " + cfg.title);
+      bubble.setAttribute("aria-label", chromeFor(pageLang(doc)).openChat + ": " + cfg.title);
       bubble.focus();
     }
 
@@ -6446,7 +6496,7 @@
       // 19 Dec (live): a 429 on the first list left a signed-in student with no chats and, by the host's next move, in guest mode. A 429 says nothing
       // about the login: say so calmly, wait as told (bounded) and read the list up to two more times. Only a real 401/403 ends signed-in mode.
       for (var sr = 0; !destroyed && !loaded && lastListStatus === 429 && sr < 2; sr++) {
-        if (sr === 0) add('note', BUSY_TEXT);
+        if (sr === 0) add('note', ui().busy);
         var longWait = lastRetryAfterMs > shortRetryMs;
         if (lastRetryAfterMs > 60000) break;
         var delay = longWait ? lastRetryAfterMs : Math.min(retryCapMs, lastRetryAfterMs || 3000);

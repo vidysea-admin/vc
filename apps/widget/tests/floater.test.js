@@ -695,8 +695,9 @@ test("T-077 guest composer starts in the page language and never changes signed-
   const a = setup(AUTH_CFG(), {pageLang:"hi-IN",fetch:f});
   await a.h.ready;
   await sendText(a, "मेरा सवाल");
-  assert.equal(a.input.getAttribute("aria-label"), "Your message");
-  assert.equal(byClass(a.shadow, "send").textContent, "Retry");
+  // 28 Dec (T-048, brief "hindi"): a signed-in student on a Hindi page, writing Hindi, now gets Hindi controls too, Retry included.
+  assert.equal(a.input.getAttribute("aria-label"), "आपका संदेश");
+  assert.equal(byClass(a.shadow, "send").textContent, "दोबारा भेजें");
   a.h.destroy();
 });
 
