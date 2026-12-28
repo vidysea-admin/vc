@@ -1606,7 +1606,7 @@ export function handOffOnly(message: string, ask: string, nextStep = false): boo
   const hand = parts.filter((x) => SITE_HAND_OFF.test(x));
   if (hand.length === 0) return false;
   const rest = parts.filter((x) => !SITE_HAND_OFF.test(x) && !/[?？]$/u.test(x)).join(" ");
-  return !/[\d€$£₹]/u.test(rest) && rest.split(/\s+/u).filter(Boolean).length <= 6;
+  return !/[\d€$£₹]|\b(?:takes?|needs?|costs?|must|requires?|days?|weeks?|months?|years?)\b/iu.test(rest) && rest.split(/\s+/u).filter(Boolean).length <= 6;
 }
 export const handsToSites = (message: string, ask = "", nextStep = false): boolean => handOffOnly(message, ask, nextStep);
 /** The one line that goes with the University Finder button when level and subject are already known. */

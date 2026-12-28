@@ -84,6 +84,10 @@ test("T-15: IELTS or TOEFL for Canada names no Student Direct Stream unless the 
   assert.ok(asked.sources.some((s) => /canada\.ca/u.test(s.url)));
 });
 
+test("T-16 recheck: an amount inside the closing question still gets its rupee value, before the source line", async () => {
+  const m = (await guest("How much money do I need to show for an Australian student visa?", "For a year you need to show AUD 29,710 in funds, want to know the fees too?")).message!;
+  assert.match(m, /AUD 29,710[\s\S]*₹17\.9 lakh/u, m);
+});
 test("T-16: a visa-funds answer shows the amount in rupees, then the other ways to show the money, and the question last", async () => {
   const model = "For an Australian student visa you show AUD 29,710 for 12 months of living costs, plus travel and the first year's fees.\n\nDo you want to know the course fees too?";
   const r = await guest("How much money do I need to show for an Australian student visa?", model);
@@ -263,6 +267,8 @@ test("taken-level question: only the closing plan question is rewritten", async 
 test("overview hint also fires for Hinglish and Hindi overview asks", async () => {
   const { guidanceHint } = await import("../src/student/graph.js");
   for (const q of ["Canada ke baare mein batao", "Germany mein padhai kaisi hai", "Germany padhne ke liye kaisa hai", "कनाडा के बारे में बताओ"]) assert.match(guidanceHint(q), /overview of studying/u, q);
+  for (const q of ["Canada visa ke baare mein batao", "Canada scholarship ke baare mein batao", "Canada PR ke baare mein batao", "Germany blocked account ke baare mein batao", "Ireland mein work visa ke baare mein bataiye", "Canada mein padhai kaise karein", "UK mein padhne ke liye loan kaisa milega", "कनाडा वीज़ा के बारे में बताओ", "Tell me about the Canada student visa"]) assert.doesNotMatch(guidanceHint(q), /overview of studying/u, q);
+  for (const q of ["Tell me about studying in Germany", "Tell me about studying in Canada"]) assert.match(guidanceHint(q), /overview of studying/u, q);
 });
 test("Germany multi-year cost: the rupee line is a real number", async () => {
   // RUPEES is frozen, so a missing rate cannot be faked here; the guard in the function returns the plain estimate in that case.

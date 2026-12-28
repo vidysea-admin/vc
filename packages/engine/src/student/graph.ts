@@ -2266,9 +2266,11 @@ function amountGuardHint(question: string, answer: string): string {
   return countriesInLocalized(answer).some((c) => c !== "india") || ABROAD_WORDS.test(answer) ? hint.replace(RUPEE_RANGE_HINT, "") : hint;
 }
 /** 29 Dec (T-20): "Tell me about studying in X": one fixed order, and no level the student did not tell. */
-const OVERVIEW_WORDS = /\b(?:\w+\s+)?(?:ke\s+)?baare\s+mein\s+(?:batao|bataiye|bataye|bataao)\b|\bmein\s+padhai\s+(?:kaisi|kaisa|kaise)\b|\bpadhne\s+(?:ke\s+liye\s+)?(?:\w+\s+)?kaisa\b|के\s+बारे\s+में\s+बता|में\s+पढ़ाई\s+कैसी|पढ़ने\s+के\s+लिए\s+कैसा/iu;
+const OVERVIEW_WORDS = /\b(?:\w+\s+)?(?:ke\s+)?baare\s+mein\s+(?:batao|bataiye|bataye|bataao)\b|\bmein\s+padhai\s+(?:kaisi|kaisa)\b|\bpadhne\s+(?:ke\s+liye\s+)?(?:\w+\s+)?kaisa\b|के\s+बारे\s+में\s+बता|में\s+पढ़ाई\s+कैसी|पढ़ने\s+के\s+लिए\s+कैसा/iu;
+/** One named matter of that country ("Canada visa ke baare mein batao") is no overview ask. */
+const ONE_MATTER = /(?<![\p{L}\p{M}])(?:visas?|permits?|p\.?r\.?|residency|scholarships?|loans?|ielts|toefl|pte|gre|gmat|aps|blocked\s+account|insurance|jobs?|work|salary|fees?|kharcha|costs?|documents?|sop|lor|deadlines?|intakes?|admissions?|eligibility|rankings?|hostels?|accommodation)(?![\p{L}\p{M}])|वी[ज]\u093C?ा|परमिट|स्कॉलरशिप|छात्रवृत्ति|लोन|नौकरी|फ[ी]स|खर्च|दस्तावे|दाखि/iu;
 function overviewHint(question: string): string {
-  return (asksToExplain(question) || OVERVIEW_WORDS.test(question)) && singleDestination(question) !== undefined
+  return !ONE_MATTER.test(question) && (asksToExplain(question) || OVERVIEW_WORDS.test(question)) && singleDestination(question) !== undefined
     ? ` The student asks for an overview of studying in this country. Give it in this order, one or two short sentences each: what the country is good for, then the study language and how long a degree takes, then the cost, then work after study. Do not start with a money figure.${LEVEL_RULE} Do not assume a bachelor's or a master's: if the level matters, ask which one at the end.`
     : "";
 }
@@ -5939,7 +5941,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // it measures library and model coverage (neither answered), and the curated line is no answer from either (review, 9 Dec).
           const onlyOfficial = body === "" && result.response.state === "no_sourced_answer" && isOfficialSource(src);
           // 29 Dec (T-16): the question back stays last; the amount gets its rupee value and the official line (with the other ways to show the money) right after it.
-          const askTail = nextAsk !== undefined && body.endsWith(nextAsk) ? nextAsk : splitQuestionTail(body).tail, head = askTail ? body.slice(0, body.length - askTail.length).trimEnd() : body;
+          const split = splitQuestionTail(body), said = split.head === "" && fundsRupeeLine(fig, s.replyLang ?? "en", body) !== "";
+          const askTail = nextAsk !== undefined && body.endsWith(nextAsk) ? nextAsk : said ? undefined : split.tail, head = askTail ? body.slice(0, body.length - askTail.length).trimEnd() : body;
           const rupee = fundsRupeeLine(fig, s.replyLang ?? "en", head);
           result = { ...result, response: { ...result.response, message: [head, rupee, line, askTail ?? ""].filter((x) => x !== "").join("\n\n"), sources, ...(onlyOfficial ? { state: "ok" as const } : {}) } };
         }
