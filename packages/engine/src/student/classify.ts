@@ -5202,7 +5202,7 @@ export type FirstWeb = GuidanceOutcome | undefined | "skip";
 export type GuidanceNextStep = { ask?: string; chips?: { label: string; ask: string }[] };
 export type GuidanceAnswer = { message: string; sources: Source[]; modelKnowledge?: true; next?: GuidanceNextStep };
 /** B2-2: work a turn starts before its library search ends (guests 5 Dec, signed-in 7 Dec). */
-export interface EarlyGuestWork { noSource?: Promise<SafetyScreenVerdict>; web?: Promise<FirstWeb>; model?: Promise<GuidanceOutcome | undefined | "skip"> }
+export interface EarlyGuestWork { noSource?: Promise<SafetyScreenVerdict>; web?: Promise<FirstWeb>; /** 28 Dec: the first web call really started (the same rule as `startFirstWeb`). */ webRuns?: boolean; model?: Promise<GuidanceOutcome | undefined | "skip"> }
 export const last = <T>() => Annotation<T>({ reducer: (_prev: T, next: T) => next, default: () => undefined as T });
 export const STUDENT_NODES = { gate: "gate", crisis: "crisis", route: "route", answer: "answer_from_kb", coach: "coach", explore: "explore", tool: "feature_tool", finish: "finish" } as const;
 export const emptyResponse = (input: StudentTurnInput, state: TurnResponse["state"], message: string): TurnResponse => ({

@@ -50,7 +50,7 @@
   var NUDGE_TEXT = "Hi! Have a question about careers, courses or colleges? Ask me.";
   var GREETING_BODY = "Ask me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor.";
   var GREETING = GREETING_TITLE + "\n" + GREETING_BODY;
-  var LOOKING_TEXT = "Looking for a sourced answer...", WAIT_TEXT = "One moment...", SLOW_TEXT = "Still working on your answer. Thank you for waiting.", SLOW_MS = 1500; // the words beside the typing dots
+  var LOOKING_TEXT = "Looking for a sourced answer...", WAIT_TEXT = "One moment...", SLOW_MS = 1500, SLOW_TEXTS = { en: "Still working on your answer. Thank you for waiting.", "hi-Latn": "Aapka jawab abhi taiyaar ho raha hai. Intezaar ke liye shukriya.", hi: "आपका जवाब अभी तैयार हो रहा है। इंतज़ार के लिए धन्यवाद।" }; // the words beside the typing dots
   var DEFAULT_COLOR = "#0a1e44"; // Vidysea navy
   var DEFAULT_TITLE = "Virtual Counsellor";
   // 24x24 icon paths: a chat bubble (the base of Past chats), a compass (header mark), a chat bubble with lines (Past chats), a bookmark (What I remember).
@@ -1754,6 +1754,7 @@
     log.setAttribute("aria-label", "Conversation");
     var typing = el(doc, "div", "typing");
     typing.setAttribute("role", "status");
+    typing.setAttribute("aria-live", "off"); // 28 Dec: the status line below speaks the wait, once per change
     typing.setAttribute("aria-label", "The counsellor is typing");
     typing.hidden = true;
     typing.appendChild(el(doc, "i"));
@@ -2133,16 +2134,21 @@
       busy = b;
       if (!b) checkingPortal = false;
       typingText.textContent = b ? why || WAIT_TEXT : "";
+      typingText.setAttribute("lang", "en");
       typing.hidden = !b;
       refreshControls();
+      if (b) status.textContent = typingText.textContent; // 28 Dec: the status line is the one live region that speaks the wait; the typing card is silent
       if (b) log.scrollTop = log.scrollHeight;
     }
     // 28 Dec (stream): a host that drops the stream (the PathLynks proxy) gets no early line from VC, so after SLOW_MS the waiting words say so honestly.
     // One change only (the typing card is a status region, so a screen reader hears it once). A line from VC itself makes this unnecessary.
-    function slowWait(hasLead) {
-      var t = setTimeout(function () { if (busy && !destroyed && !hasLead()) typingText.textContent = SLOW_TEXT; }, SLOW_MS);
+    function slowWait(hasLead, typed) {
+      var lang = /[\u0900-\u097f]/.test(typed) ? "hi" : (String(typed).match(HINGLISH_WORDS) || []).length >= 1 ? "hi-Latn" : "en";
+      var t = setTimeout(function () { if (busy && !destroyed && !hasLead()) { typingText.textContent = SLOW_TEXTS[lang]; typingText.setAttribute("lang", lang === "hi" ? "hi" : "en"); status.textContent = SLOW_TEXTS[lang]; } }, SLOW_MS);
       return function () { clearTimeout(t); };
     }
+    // A lead line (the log announces it) replaces the waiting words, so nothing is said twice.
+    function quietWait() { if (busy) { typingText.textContent = ""; status.textContent = ""; } }
     function refreshControls() {
       var off = busy || dead || destroyed || !!waitTimer;
       threadSelect.disabled = off; newChat.disabled = off;
@@ -5572,10 +5578,10 @@
       var turnBody = {text:text,clientTurnId:turn.id}, carryId = peekGuestChatId(win);
       if (carryId) turnBody.guestChatId = carryId;
       addPage(turnBody, silent ? o : {page:pageNow()});
-      var leadEl = null, r, stopSlow = slowWait(function () { return !!leadEl; });
+      var leadEl = null, r, stopSlow = slowWait(function () { return !!leadEl; }, text);
       try {
         r = await resource('/threads/' + encodeURIComponent(selectedThread) + '/turns','POST',turnBody, silent ? undefined : function (lead) {
-          if (!leadEl && turn.threadId === selectedThread) leadEl = addLead(lead); // another chat may be open by now
+          if (!leadEl && turn.threadId === selectedThread) { leadEl = addLead(lead); quietWait(); } // another chat may be open by now
         });
       } finally { stopSlow(); removeLead(leadEl); }
       if (signedPortal() && r.ok && r.body && r.body.state==="ok" && own(r.body,"liveRecord")) checkingPortal=true;
@@ -5812,7 +5818,7 @@
       var context = target ? (liveScoreContext ? guestTurns.slice(-1) : []) : guestTurns.slice();
       if (!silent) { liveScoreContext = false; guestAsked = true; }
       var leadEl = null;
-      try { r = await send(gap ? Object.assign({},cfg,{signinInvite:false}) : cfg, text, fetchImpl, ctl && ctl.signal, win.location && win.location.pathname, context, guestChatId(win), function (lead) { if (!leadEl) leadEl = addLead(lead); }, shows); } finally { if (ctl) controllers.delete(ctl); removeLead(leadEl); if (!destroyed) setBusy(false); }
+      try { r = await send(gap ? Object.assign({},cfg,{signinInvite:false}) : cfg, text, fetchImpl, ctl && ctl.signal, win.location && win.location.pathname, context, guestChatId(win), function (lead) { if (!leadEl) { leadEl = addLead(lead); quietWait(); } }, shows); } finally { if (ctl) controllers.delete(ctl); removeLead(leadEl); if (!destroyed) setBusy(false); }
       if (destroyed || (silent && r.kind !== "reply")) return false;
       if (r.kind === "reply") {
         var shownEl = showReply(r);

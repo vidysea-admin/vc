@@ -18,7 +18,8 @@ const rows = [{ item_type: "university", item_name: "Example University" }, { it
 function screen(severity: "none" | "possible"): LlmProvider {
   return { kind: "mock", model: "screen-fake", generate: async <T,>(_r: GenerateRequest<T>): Promise<T> => ({ severity, likelyBenign: severity === "none", rationale: "test" }) as T };
 }
-function world(o: { severity?: "none" | "possible"; slowMs?: number; web?: boolean } = {}) {
+function world(o: { severity?: "none" | "possible"; slowMs?: number; web?: boolean; reader?: boolean; block?: boolean; facts?: { key: string; value: string; source: string }[]; remainingMs?: number } = {}) {
+  const webCalls = { n: 0 };
   const slowMs = o.slowMs ?? 0;
   const reader = {
     vidysea: {
@@ -33,19 +34,21 @@ function world(o: { severity?: "none" | "possible"; slowMs?: number; web?: boole
   const d = {
     kb, provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, pathlynksTimeoutMs: 2000,
     safetyScreen: { provider: screen(o.severity ?? "none"), authenticated: true, timeoutMs: 2000 },
-    ...(o.web ? { grounding: new MockGroundedAnswerer(async () => ({ text: "Plain web text.", sources: [{ url: "https://www.example.org/x", title: "Example" }] })) } : {}),
-    ...reader,
+    ...(o.web ? { grounding: new MockGroundedAnswerer(async () => { webCalls.n += 1; return { text: "Plain web text.", sources: [{ url: "https://www.example.org/x", title: "Example" }] }; }) } : {}),
+    ...(o.block ? { blockPortalJourney: true } : {}),
+    ...(o.reader === false ? {} : reader),
   } as unknown as StudentGraphDeps;
-  const input = (text: string) => ({ mode: "authenticated", auth: AUTH, threadId: "th-1", turnId: "tu-1", text, memory: { messages: [], facts: [], revision: "r1" } }) as never;
+  const input = (text: string) => ({ mode: "authenticated", auth: AUTH, threadId: "th-1", turnId: "tu-1", text, memory: { messages: [], facts: o.facts ?? [], revision: "r1" } }) as never;
   return {
     stream: async (text: string) => {
       const leads: { lead: Lead; at: number }[] = [];
       const t0 = Date.now();
       let finished = false;
-      const out = await runStudentTurn(d, input(text), { onLead: (l) => { assert.equal(finished, false, "the line comes before the final response"); leads.push({ lead: l, at: Date.now() - t0 }); } });
+      const out = await runStudentTurn(d, input(text), { ...(o.remainingMs !== undefined ? { remainingMs: () => o.remainingMs! } : {}), onLead: (l) => { assert.equal(finished, false, "the line comes before the final response"); leads.push({ lead: l, at: Date.now() - t0 }); } });
       finished = true;
       return { out, leads, total: Date.now() - t0 };
     },
+    webCalls,
     plain: (text: string) => runStudentTurn(d, input(text)),
   };
 }
@@ -93,12 +96,46 @@ test("web turn: when the web call runs beside the library the line says both", a
   assert.ok(s.leads[0]!.at < 1500);
 });
 
-test("compare turn on slow fakes: two places named say the options are compared", async () => {
-  const w = world({ slowMs: 1800 });
-  const s = await w.stream("Germany or Ireland for computer science?");
-  assert.equal(s.leads.length, 1);
-  assert.match(s.leads[0]!.lead.text, /^Comparing your two options\.$/);
-  assert.ok(s.leads[0]!.at < 1500);
+test("compare turn on slow fakes: a pick or a comparison of two says so, with the web on or off; an eligibility question does not", async () => {
+  for (const web of [false, true]) {
+    const w = world({ slowMs: 1800, web });
+    for (const t of ["Compare Germany and Canada", "Which is better, Germany or Ireland for computer science?"]) {
+      const s = await w.stream(t);
+      assert.equal(s.leads.length, 1, t);
+      assert.match(s.leads[0]!.lead.text, /^Comparing your two options\.$/, `${t} web=${web}`);
+      assert.ok(s.leads[0]!.at < 1500);
+    }
+    const e = await w.stream("Can I study MBA in Germany or UK?");
+    assert.ok(e.leads.every((l) => !/Comparing/.test(l.lead.text)), "an eligibility question is not a comparison");
+  }
+});
+
+test("web step: said only when a web call really starts; every skip case says no web and makes no web call", async () => {
+  const ASK = "Which subjects are needed for engineering?";
+  const on = world({ slowMs: 100, web: true });
+  const s = await on.stream(ASK);
+  assert.match(s.leads[0]!.lead.text, /^Searching the library and the web\.$/);
+  assert.ok(on.webCalls.n >= 1);
+  const cases: [string, ReturnType<typeof world>, string][] = [
+    ["profile ask with saved facts", world({ slowMs: 100, web: true, facts: [{ key: "target_country", value: "Germany", source: "student-confirmed" }] }), "Which country is saved in my profile for study?"],
+    ["too little turn budget", world({ slowMs: 100, web: true, remainingMs: 50 }), ASK],
+    ["no grounding", world({ slowMs: 100, web: false }), ASK],
+  ];
+  for (const [name, w, text] of cases) {
+    const r = await w.stream(text);
+    assert.ok(r.leads.every((l) => !/web/i.test(l.lead.text)), `${name}: ${JSON.stringify(r.leads)}`);
+    assert.equal(w.webCalls.n, 0, `${name}: web calls`);
+  }
+});
+
+test("a turn whose record step is refused (no port, journey blocked) sends no step line", async () => {
+  // (the favourites list of a journey-blocked student is a real read, so only the shortlist is refused there)
+  for (const [w, asks] of [[world({ reader: false }), ["show my favourite universities", "show my shortlist"]], [world({ block: true }), ["show my shortlist"]]] as const) {
+    for (const t of asks) {
+      const s = await w.stream(t);
+      assert.deepEqual(s.leads.filter((l) => /^Reading your/.test(l.lead.text)), [], t);
+    }
+  }
 });
 
 test("Hindi and Hinglish asks get the line in their own language", async () => {
