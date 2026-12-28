@@ -116,32 +116,39 @@ function readMetric(v: unknown): ReportMetric {
 
 function readReport(v: unknown): SiteReport {
   const o = asObj(v);
-  const modes = asObj(o.modes);
+  const kinds = (x: unknown) => {
+    const k = asObj(x);
+    return { guest: readMetric(k.guest), signedIn: readMetric(k.signedIn), voice: readMetric(k.voice) };
+  };
+  const ans = asObj(o.answers);
   const times = asObj(o.answerTimeMs);
   const hand = asObj(o.handovers);
   const prof = asObj(o.profileRecords);
   const topics = asObj(o.topics);
+  const other = topics.other === undefined ? undefined : asObj(topics.other);
   return {
     siteId: str(o.siteId),
     from: str(o.from),
     to: str(o.to),
-    conversations: readMetric(o.conversations),
-    messages: readMetric(o.messages),
-    modes: { guest: readMetric(modes.guest), signedIn: readMetric(modes.signedIn), voice: readMetric(modes.voice) },
-    noAnswerShare: readMetric(o.noAnswerShare),
+    conversations: kinds(o.conversations),
+    modes: kinds(o.modes),
+    answers: { answered: readMetric(ans.answered), noSource: readMetric(ans.noSource), failed: readMetric(ans.failed), safety: readMetric(ans.safety) },
     answerTimeMs: { p50: readMetric(times.p50), p90: readMetric(times.p90) },
     costUsd: readMetric(o.costUsd),
     handovers: { finder: readMetric(hand.finder), counsellor: readMetric(hand.counsellor) },
     profileRecords: { needed: readMetric(prof.needed), arrived: readMetric(prof.arrived), missing: readMetric(prof.missing) },
     testTurns: readMetric(o.testTurns),
     topics: {
+      // A topic whose count is not a number is dropped, never shown as a number it does not have.
       items: Array.isArray(topics.items)
-        ? topics.items.map(t => {
+        ? topics.items.flatMap(t => {
             const r = asObj(t);
-            return { topic: str(r.topic), count: typeof r.count === "number" ? r.count : null, ...(typeof r.fewerThan === "number" ? { fewerThan: r.fewerThan } : {}) };
+            return typeof r.count === "number" ? [{ topic: str(r.topic), count: r.count }] : [];
           })
         : null,
+      ...(other ? { other: { count: typeof other.count === "number" ? other.count : null, ...(typeof other.fewerThan === "number" ? { fewerThan: other.fewerThan } : {}) } } : {}),
       ...(typeof topics.reason === "string" ? { reason: topics.reason } : {}),
+      ...(topics.partial === true ? { partial: true } : {}),
     },
   };
 }

@@ -41,8 +41,13 @@ export default function SiteReportPage() {
       features={features.data ?? []}
       students={students.data ?? []}
       canWrite={can(role, "site.write")}
-      error={action.error ?? report.error ?? features.error ?? students.error}
-      loading={report.loading}
+      reportLoading={report.loading}
+      reportError={report.error}
+      featuresLoading={features.loading}
+      featuresError={features.error}
+      studentsLoading={students.loading}
+      studentsError={students.error}
+      actionError={action.error}
       busy={action.busy}
       notice={notice}
       onMonth={setMonth}

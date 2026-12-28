@@ -11,19 +11,20 @@ import type { FeatureItem, SiteReport } from "../src/app/admin/_lib/types";
 
 const m = (value: number | null, reason?: string) => ({ value, ...(reason ? { reason } : {}) });
 const NR = "not recorded: turns in this period were saved before this figure was tracked";
+const kinds = (g: number | null, s: number | null, v: number | null) => ({ guest: m(g), signedIn: m(s), voice: m(v) });
 const full: SiteReport = {
   siteId: "site-a", from: "2026-10-31T18:30:00.000Z", to: "2026-11-30T18:30:00.000Z",
-  conversations: m(120), messages: m(480),
-  modes: { guest: m(100), signedIn: m(380), voice: m(7) },
-  noAnswerShare: m(0.125), answerTimeMs: { p50: m(1800), p90: m(5200) }, costUsd: m(12.34),
+  conversations: kinds(20, 100, 7), modes: kinds(100, 380, 7),
+  answers: { answered: m(400), noSource: m(50), failed: m(10), safety: m(20) },
+  answerTimeMs: { p50: m(1800), p90: m(5200) }, costUsd: m(12.34),
   handovers: { finder: m(9), counsellor: m(0) },
   profileRecords: { needed: m(40), arrived: m(36), missing: m(4) },
   testTurns: m(3),
-  topics: { items: [{ topic: "careers", count: 60 }, { topic: "visa_and_money", count: null, fewerThan: 5 }] },
+  topics: { items: [{ topic: "careers", count: 60 }], other: { count: null, fewerThan: 5 } },
 };
 const empty: SiteReport = {
-  ...full, conversations: m(0), messages: m(0), modes: { guest: m(0), signedIn: m(0), voice: m(0) },
-  noAnswerShare: m(null, "not recorded: there were no chat turns in this period"), answerTimeMs: { p50: m(null, "x"), p90: m(null, "x") },
+  ...full, conversations: kinds(0, 0, 0), modes: kinds(0, 0, 0),
+  answers: { answered: m(null, NR), noSource: m(null, NR), failed: m(null, NR), safety: m(null, NR) }, answerTimeMs: { p50: m(null, "x"), p90: m(null, "x") },
   costUsd: m(null, "not recorded: there were no turns in this period"), handovers: { finder: m(null, NR), counsellor: m(null, NR) },
   profileRecords: { needed: m(null, NR), arrived: m(null, NR), missing: m(null, NR) }, testTurns: m(null, "not recorded: no test accounts are marked for this site"),
   topics: { items: null, reason: NR },
@@ -33,33 +34,64 @@ const features: FeatureItem[] = [
   { key: "pathlynks_career_fit", kind: "action", state: "on", reason: "pathlynks data source connected" },
   { key: "search_kb", kind: "action", state: "not_controllable", reason: "always available; there is no switch for it here" },
 ];
-const props = { siteName: "Site A", month: "2026-11", report: full as SiteReport | null, features, students: [{ keyPrefix: "ab12cd34" }], canWrite: true, error: null, loading: false, busy: false, notice: null, onMonth: () => undefined, onMark: async () => undefined, onUnmark: async () => undefined };
+const props = { siteName: "Site A", month: "2026-11", report: full as SiteReport | null, features, students: [{ keyPrefix: "ab12cd34" }], canWrite: true, reportLoading: false, reportError: null as string | null, featuresLoading: false, featuresError: null as string | null, studentsLoading: false, studentsError: null as string | null, actionError: null as string | null, busy: false, notice: null as string | null, onMonth: () => undefined, onMark: async () => undefined, onUnmark: async () => undefined };
 
-test("report screen: normal month shows each figure with plain labels, IST month, shares as percent, time in seconds", () => {
+test("report screen: normal month shows each figure with plain labels, IST month, time in seconds; guest, signed-in and voice are separate and there is no mixed sum", () => {
   const html = renderToStaticMarkup(<SiteReportView {...props} />);
-  for (const t of ["Conversations", "Messages", "Guest", "Signed in", "Voice", "University Finder", "human counsellor", "Test accounts"]) assert.ok(html.includes(t), t);
-  assert.match(html, /data-testid="rep-conversations"[^>]*>120</);
-  assert.match(html, /data-testid="rep-noanswer"[^>]*>12\.5%</);
+  for (const t of ["Guest conversations", "Signed-in conversations", "Voice sessions", "Safety replies", "No sourced answer", "University Finder", "human counsellor", "Test accounts"]) assert.ok(html.includes(t), t);
+  assert.match(html, /data-testid="rep-conv-guest"[^>]*>20</);
+  assert.match(html, /data-testid="rep-conv-signedin"[^>]*>100</);
+  assert.match(html, /data-testid="rep-safety"[^>]*>20</);
+  assert.match(html, /data-testid="rep-failed"[^>]*>10</);
   assert.match(html, /data-testid="rep-p50"[^>]*>1\.8 s</);
   assert.match(html, /data-testid="rep-cost"[^>]*>\$12\.34</);
-  assert.match(html, /data-testid="rep-finder"[^>]*>9</);
   assert.match(html, /data-testid="rep-counsellor"[^>]*>0</, "a recorded zero is shown as 0");
-  assert.ok(html.includes("fewer than 5"));
+  assert.ok(!html.includes('data-testid="rep-conversations"') && !html.includes('data-testid="rep-messages"'), "no mixed total");
   assert.ok(html.includes("India time"));
 });
 
-test("report screen: a figure with no record says so in words and never shows 0", () => {
+test("report screen: topics show 'fewer than 5' as one group without a number, never a hidden topic's name or count", () => {
+  const html = renderToStaticMarkup(<SiteReportView {...props} />);
+  assert.match(html, /data-testid="topics-other"[^>]*><td>Other topics<\/td><td[^>]*>fewer than 5</);
+  assert.ok(!html.includes("Visa"));
+  const grouped = renderToStaticMarkup(<SiteReportView {...props} report={{ ...full, topics: { items: [{ topic: "careers", count: 60 }], other: { count: 9 } } }} />);
+  assert.match(grouped, /data-testid="topics-other"[^>]*><td>Other topics<\/td><td[^>]*>9</);
+});
+
+test("report screen: a figure with no record says so in words and never shows 0; a partial figure says why", () => {
   const html = renderToStaticMarkup(<SiteReportView {...props} report={empty} />);
   assert.match(html, /data-testid="rep-finder"[^>]*>Not recorded</);
   assert.match(html, /data-testid="rep-cost"[^>]*>Not recorded</);
-  assert.match(html, /data-testid="rep-noanswer"[^>]*>Not recorded</);
+  assert.match(html, /data-testid="rep-answered"[^>]*>Not recorded</);
   assert.ok(html.includes("saved before this figure was tracked"));
   assert.ok(html.includes("No topics to show"));
+  const partial = renderToStaticMarkup(<SiteReportView {...props} report={{ ...full, modes: { ...full.modes, guest: { value: 100, partial: true, reason: "guest rows are kept 90 days" } } }} />);
+  assert.ok(partial.includes("Partly counted: guest rows are kept 90 days"));
 });
 
-test("report screen: loading, error and no-report states are plain words", () => {
-  assert.ok(renderToStaticMarkup(<SiteReportView {...props} report={null} loading />).includes("Loading"));
-  assert.ok(renderToStaticMarkup(<SiteReportView {...props} report={null} error="You are not allowed to do that." />).includes("You are not allowed to do that."));
+test("report screen: each section has its own loading, error and empty state, and one failure does not blank the others", () => {
+  const loading = renderToStaticMarkup(<SiteReportView {...props} report={null} reportLoading featuresLoading studentsLoading students={[]} features={[]} />);
+  for (const id of ["loading-use-of-the-chat", "loading-student-records", "loading-topics", "loading-what-is-switched-on", "loading-test-accounts"]) assert.ok(loading.includes(`data-testid="${id}"`), id);
+  const reportFail = renderToStaticMarkup(<SiteReportView {...props} report={null} reportError="The report could not be loaded." />);
+  assert.ok(reportFail.includes('data-testid="error-use-of-the-chat"') && reportFail.includes('data-testid="error-topics"'));
+  assert.ok(reportFail.includes('data-testid="features-table"') && reportFail.includes('data-testid="feat-search_kb"'), "the switched-on list still shows");
+  const featFail = renderToStaticMarkup(<SiteReportView {...props} featuresError="The list could not be loaded." features={[]} />);
+  assert.ok(featFail.includes('data-testid="error-what-is-switched-on"') && featFail.includes('data-testid="rep-p50"'));
+  const empties = renderToStaticMarkup(<SiteReportView {...props} report={null} features={[]} students={[]} />);
+  for (const id of ["empty-use-of-the-chat", "empty-what-is-switched-on", "empty-test-accounts"]) assert.ok(empties.includes(`data-testid="${id}"`), id);
+  const studentFail = renderToStaticMarkup(<SiteReportView {...props} studentsError="The marks could not be loaded." students={[]} />);
+  assert.ok(studentFail.includes('data-testid="error-test-accounts"'));
+});
+
+test("report screen: the live region is always mounted and only its text changes", () => {
+  const texts = [props, { ...props, reportLoading: true }, { ...props, reportError: "x", report: null }, { ...props, notice: "Marked." }].map((p) => {
+    const html = renderToStaticMarkup(<SiteReportView {...p} />);
+    const hit = /<div role="status" aria-live="polite"[^>]*data-testid="live-status">([^<]*)<\/div>/.exec(html);
+    assert.ok(hit, "the live region is in every state");
+    assert.equal((html.match(/role="status"/g) ?? []).length, 1, "exactly one status region");
+    return hit![1];
+  });
+  assert.deepEqual(texts, ["The report is ready.", "Loading the report.", "The report could not be loaded.", "Marked."]);
 });
 
 test("report screen: switched-on list shows on, off and 'not controllable here'", () => {
@@ -87,12 +119,12 @@ test("IST month window: the month runs from midnight India time to the next midn
 test("client: report, features and test-student calls use the site routes; a plain id is only ever sent in the body of the mark call", async () => {
   const calls: { url: string; method: string; body?: string }[] = [];
   const client = createAdminClient({
-    fetch: (async (url: string, init?: RequestInit) => { calls.push({ url: String(url).replace(PROXY_BASE, ""), method: init?.method ?? "GET", body: init?.body as string | undefined }); return new Response(JSON.stringify({ features: [], accounts: [{ keyPrefix: "ab12cd34" }], messages: { value: 5 } }), { status: 200 }); }) as typeof fetch,
+    fetch: (async (url: string, init?: RequestInit) => { calls.push({ url: String(url).replace(PROXY_BASE, ""), method: init?.method ?? "GET", body: init?.body as string | undefined }); return new Response(JSON.stringify({ features: [], accounts: [{ keyPrefix: "ab12cd34" }], modes: { guest: { value: 5 } } }), { status: 200 }); }) as typeof fetch,
     getToken: () => "tok", onUnauthorized: () => undefined,
   });
   const r = await client.siteReport("site-a", "2026-11");
-  assert.equal(r.messages.value, 5);
-  assert.equal(r.conversations.value, null, "a missing figure reads as not recorded, never 0");
+  assert.equal(r.modes.guest.value, 5);
+  assert.equal(r.conversations.guest.value, null, "a missing figure reads as not recorded, never 0");
   await client.siteFeatures("site-a");
   assert.deepEqual(await client.testStudents("site-a"), [{ keyPrefix: "ab12cd34" }]);
   await client.markTestStudent("site-a", "student-77");

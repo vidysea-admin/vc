@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import type { FeatureItem, ReportMetric, SiteReport, TestStudentMark } from "../_lib/types";
 import { ErrorBanner, PageHeading } from "./ui";
 
@@ -12,8 +12,15 @@ export interface SiteReportViewProps {
   features: FeatureItem[];
   students: TestStudentMark[];
   canWrite: boolean;
-  error: string | null;
-  loading: boolean;
+  /** Each section has its own loading and error state, so one failed read does not blank the others. */
+  reportLoading: boolean;
+  reportError: string | null;
+  featuresLoading: boolean;
+  featuresError: string | null;
+  studentsLoading: boolean;
+  studentsError: string | null;
+  /** The error of a write (mark or remove). */
+  actionError: string | null;
   busy: boolean;
   notice: string | null;
   onMonth: (month: string) => void;
@@ -41,7 +48,7 @@ function Figure({ label, testId, m, fmt }: { label: string; testId: string; m: R
       <div className="adm-tile-value">
         <span data-testid={testId}>{show(m, fmt)}</span>
       </div>
-      {m.reason ? <div className="adm-muted">{m.value === null ? m.reason.replace(/^not recorded:\s*/i, "") : `Partly counted: ${m.reason}`}</div> : null}
+      {m.reason ? <div className="adm-muted">{m.value === null ? m.reason.replace(/^not recorded:\s*/i, "") : `${m.partial ? "Partly counted" : "Note"}: ${m.reason}`}</div> : null}
     </div>
   );
 }
@@ -50,7 +57,49 @@ const pct = (n: number) => `${(Math.round(n * 1000) / 10).toString()}%`;
 const secs = (ms: number) => `${(Math.round(ms / 100) / 10).toString()} s`;
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
-export function SiteReportView({ siteName, month, report, features, students, canWrite, error, loading, busy, notice, onMonth, onMark, onUnmark }: SiteReportViewProps) {
+const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/** A section's own states: loading, then error, then empty, then the content. */
+function Section({ label, title, loading, error, empty, emptyText, children }: { label: string; title: string; loading: boolean; error: string | null; empty: boolean; emptyText: string; children: ReactNode }) {
+  return (
+    <section className="adm-card" aria-label={label}>
+      <h2>{title}</h2>
+      {loading ? <p className="adm-note" data-testid={`loading-${slug(label)}`}>Loading...</p> : error ? <p className="adm-alert" role="alert" data-testid={`error-${slug(label)}`}>{error}</p> : empty ? <p className="adm-note" data-testid={`empty-${slug(label)}`}>{emptyText}</p> : children}
+    </section>
+  );
+}
+
+/** One topic table: shown topics with numbers, then ONE group for everything hidden (a number only when 5 or more together). */
+function TopicsTable({ topics }: { topics: SiteReport["topics"] }) {
+  return (
+    <div className="adm-scroll">
+      <table className="adm-table" data-testid="topics-table">
+        <thead>
+          <tr>
+            <th>Topic</th>
+            <th className="adm-num">Turns</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(topics.items ?? []).map(t => (
+            <tr key={t.topic}>
+              <td>{TOPIC_LABEL[t.topic] ?? humanize(t.topic)}</td>
+              <td className="adm-num">{t.count.toLocaleString("en-US")}</td>
+            </tr>
+          ))}
+          {topics.other ? (
+            <tr data-testid="topics-other">
+              <td>Other topics</td>
+              <td className="adm-num">{topics.other.count === null ? `fewer than ${topics.other.fewerThan ?? 5}` : topics.other.count.toLocaleString("en-US")}</td>
+            </tr>
+          ) : null}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function SiteReportView({ siteName, month, report, features, students, canWrite, reportLoading, reportError, featuresLoading, featuresError, studentsLoading, studentsError, actionError, busy, notice, onMonth, onMark, onUnmark }: SiteReportViewProps) {
   const [studentId, setStudentId] = useState("");
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -59,13 +108,16 @@ export function SiteReportView({ siteName, month, report, features, students, ca
     setStudentId("");
     void onMark(id);
   };
+  // One live region, always mounted: only its text changes (a region added after the page loads is often not announced).
+  const live = notice ?? (reportLoading ? "Loading the report." : reportError ? "The report could not be loaded." : report ? "The report is ready." : "");
   return (
     <div>
       <p>
         <Link href="/admin/sites">Back to sites</Link>
       </p>
       <PageHeading title={`Usage report: ${siteName}`} />
-      <ErrorBanner error={error} />
+      <div role="status" aria-live="polite" className="adm-note" data-testid="live-status">{live}</div>
+      <ErrorBanner error={actionError} />
       <form className="adm-filters" onSubmit={e => e.preventDefault()}>
         <label className="adm-field">
           <span>Month</span>
@@ -74,96 +126,97 @@ export function SiteReportView({ siteName, month, report, features, students, ca
       </form>
       <p className="adm-note">Months run from midnight to midnight India time. These are counts only: no student words, names or ids are shown. Test accounts are left out of every figure.</p>
 
-      {loading ? <p className="adm-note" role="status">Loading...</p> : null}
-      {!loading && !report && !error ? <p className="adm-note">There is no report to show.</p> : null}
-
-      {report ? (
-        <>
-          <section className="adm-tiles" aria-label="Use of the chat">
-            <Figure label="Conversations" testId="rep-conversations" m={report.conversations} />
-            <Figure label="Messages" testId="rep-messages" m={report.messages} />
-            <Figure label="Guest" testId="rep-guest" m={report.modes.guest} />
-            <Figure label="Signed in" testId="rep-signedin" m={report.modes.signedIn} />
-            <Figure label="Voice sessions" testId="rep-voice" m={report.modes.voice} />
-            <Figure label="Turns with no answer or a failure" testId="rep-noanswer" m={report.noAnswerShare} fmt={pct} />
-            <Figure label="Usual answer time (median)" testId="rep-p50" m={report.answerTimeMs.p50} fmt={secs} />
-            <Figure label="Slow answer time (90 in 100 are faster)" testId="rep-p90" m={report.answerTimeMs.p90} fmt={secs} />
-            <Figure label="Model cost" testId="rep-cost" m={report.costUsd} fmt={usd} />
-            <Figure label="Handed over to University Finder" testId="rep-finder" m={report.handovers.finder} />
-            <Figure label="Handed over to a human counsellor" testId="rep-counsellor" m={report.handovers.counsellor} />
-            <Figure label="Turns from test accounts" testId="rep-test" m={report.testTurns} />
-          </section>
-
-          <section className="adm-card" aria-label="Student records">
-            <h2>Student records on signed-in turns</h2>
+      <Section label="Use of the chat" title="Use of the chat" loading={reportLoading} error={reportError} empty={!report} emptyText="There is no report to show.">
+        {report ? (
+          <>
+            <h3>Conversations</h3>
             <div className="adm-tiles">
-              <Figure label="Turns that needed the record" testId="rep-rec-needed" m={report.profileRecords.needed} />
-              <Figure label="Record arrived" testId="rep-rec-arrived" m={report.profileRecords.arrived} />
-              <Figure label="Record missing" testId="rep-rec-missing" m={report.profileRecords.missing} />
+              <Figure label="Guest conversations" testId="rep-conv-guest" m={report.conversations.guest} />
+              <Figure label="Signed-in conversations" testId="rep-conv-signedin" m={report.conversations.signedIn} />
+              <Figure label="Voice sessions" testId="rep-conv-voice" m={report.conversations.voice} />
             </div>
-          </section>
+            <h3>Messages</h3>
+            <div className="adm-tiles">
+              <Figure label="Guest messages" testId="rep-guest" m={report.modes.guest} />
+              <Figure label="Signed-in messages" testId="rep-signedin" m={report.modes.signedIn} />
+              <Figure label="Voice sessions" testId="rep-voice" m={report.modes.voice} />
+            </div>
+            <h3>How chat answers ended</h3>
+            <div className="adm-tiles">
+              <Figure label="Answered" testId="rep-answered" m={report.answers.answered} />
+              <Figure label="No sourced answer" testId="rep-nosource" m={report.answers.noSource} />
+              <Figure label="Failed" testId="rep-failed" m={report.answers.failed} />
+              <Figure label="Safety replies" testId="rep-safety" m={report.answers.safety} />
+            </div>
+            <h3>Speed, cost and handovers</h3>
+            <div className="adm-tiles">
+              <Figure label="Usual answer time (median)" testId="rep-p50" m={report.answerTimeMs.p50} fmt={secs} />
+              <Figure label="Slow answer time (90 in 100 are faster)" testId="rep-p90" m={report.answerTimeMs.p90} fmt={secs} />
+              <Figure label="Model cost" testId="rep-cost" m={report.costUsd} fmt={usd} />
+              <Figure label="Handed over to University Finder" testId="rep-finder" m={report.handovers.finder} />
+              <Figure label="Handed over to a human counsellor" testId="rep-counsellor" m={report.handovers.counsellor} />
+              <Figure label="Turns from test accounts" testId="rep-test" m={report.testTurns} />
+            </div>
+          </>
+        ) : null}
+      </Section>
 
-          <section className="adm-card" aria-label="Topics">
-            <h2>What students ask about</h2>
-            {report.topics.items === null ? (
-              <p className="adm-note" data-testid="topics-empty">No topics to show. {report.topics.reason ? report.topics.reason.replace(/^not recorded:\s*/i, "") : ""}</p>
-            ) : (
-              <div className="adm-scroll">
-                <table className="adm-table" data-testid="topics-table">
-                  <thead>
-                    <tr>
-                      <th>Topic</th>
-                      <th className="adm-num">Turns</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {report.topics.items.map(t => (
-                      <tr key={t.topic}>
-                        <td>{TOPIC_LABEL[t.topic] ?? humanize(t.topic)}</td>
-                        <td className="adm-num">{t.count === null ? `fewer than ${t.fewerThan ?? 5}` : t.count.toLocaleString("en-US")}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <p className="adm-note">Topics are counted from a fixed list. A topic with fewer than 5 turns is not shown as a number.</p>
-          </section>
-        </>
-      ) : null}
-
-      <section className="adm-card" aria-label="What is switched on">
-        <h2>What is switched on</h2>
-        {features.length === 0 ? (
-          <p className="adm-note">Nothing to list yet.</p>
-        ) : (
-          <div className="adm-scroll">
-            <table className="adm-table" data-testid="features-table">
-              <thead>
-                <tr>
-                  <th>Feature or chat action</th>
-                  <th>State</th>
-                  <th>Why</th>
-                </tr>
-              </thead>
-              <tbody>
-                {features.map(f => (
-                  <tr key={f.key}>
-                    <td>{humanize(f.key)}</td>
-                    <td data-testid={`feat-${f.key}`}>{STATE_LABEL[f.state]}</td>
-                    <td className="adm-muted">{f.reason}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <Section label="Student records" title="Student records on signed-in turns" loading={reportLoading} error={reportError} empty={!report} emptyText="There is no report to show.">
+        {report ? (
+          <div className="adm-tiles">
+            <Figure label="Turns that needed the record" testId="rep-rec-needed" m={report.profileRecords.needed} />
+            <Figure label="Record shown" testId="rep-rec-arrived" m={report.profileRecords.arrived} />
+            <Figure label="Record not shown" testId="rep-rec-missing" m={report.profileRecords.missing} />
           </div>
-        )}
-      </section>
+        ) : null}
+      </Section>
+
+      <Section
+        label="Topics"
+        title="What students ask about"
+        loading={reportLoading}
+        error={reportError}
+        empty={!report || report.topics.items === null}
+        emptyText={report?.topics.items === null ? `No topics to show. ${report.topics.reason ? report.topics.reason.replace(/^not recorded:\s*/i, "") : ""}` : "There is no report to show."}
+      >
+        {report ? (
+          <>
+            {report.topics.reason ? <p className="adm-muted">{report.topics.partial ? "Partly counted" : "Note"}: {report.topics.reason}</p> : null}
+            <TopicsTable topics={report.topics} />
+            <p className="adm-note">Topics are counted from a fixed list. Topics with fewer than 5 turns are not shown as numbers and are grouped together.</p>
+          </>
+        ) : null}
+      </Section>
+
+      <Section label="What is switched on" title="What is switched on" loading={featuresLoading} error={featuresError} empty={features.length === 0} emptyText="Nothing to list yet.">
+        <div className="adm-scroll">
+          <table className="adm-table" data-testid="features-table">
+            <thead>
+              <tr>
+                <th>Feature or chat action</th>
+                <th>State</th>
+                <th>Why</th>
+              </tr>
+            </thead>
+            <tbody>
+              {features.map(f => (
+                <tr key={f.key}>
+                  <td>{humanize(f.key)}</td>
+                  <td data-testid={`feat-${f.key}`}>{STATE_LABEL[f.state]}</td>
+                  <td className="adm-muted">{f.reason}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
 
       <section className="adm-card" aria-label="Test accounts">
         <h2>Test accounts</h2>
         <p className="adm-note">Marked test students are left out of the figures above. Only a short code is kept for each, never the student id.</p>
-        {students.length === 0 ? <p className="adm-note">No test accounts are marked for this site.</p> : null}
+        {studentsLoading ? <p className="adm-note" data-testid="loading-test-accounts">Loading...</p> : null}
+        {!studentsLoading && studentsError ? <p className="adm-alert" role="alert" data-testid="error-test-accounts">{studentsError}</p> : null}
+        {!studentsLoading && !studentsError && students.length === 0 ? <p className="adm-note" data-testid="empty-test-accounts">No test accounts are marked for this site.</p> : null}
         {students.map(s => (
           <div className="adm-keyrow" key={s.keyPrefix}>
             <code>{s.keyPrefix}</code>
@@ -187,7 +240,6 @@ export function SiteReportView({ siteName, month, report, features, students, ca
         ) : (
           <p className="adm-note">Read-only: marking test accounts needs the admin role.</p>
         )}
-        {notice ? <p className="adm-note" role="status">{notice}</p> : null}
       </section>
     </div>
   );
