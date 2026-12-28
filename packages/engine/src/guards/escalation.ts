@@ -113,9 +113,11 @@ export interface EscalationRecipients {
 export type RecipientResolver = (ctx: { sessionId: string; studentId: string }) => Promise<EscalationRecipients>;
 
 export interface EscalationAlert {
-  event: "escalation_unrouted" | "concern_review_failed";
+  event: "escalation_unrouted" | "concern_review_failed" | "concern_classifier_unavailable";
   escalationId?: string;
   sessionId: string;
+  /** 28 Dec: set by concern_classifier_unavailable. */
+  turnId?: string;
   errorName?: string;
 }
 
@@ -488,6 +490,10 @@ async function runReview(
       { provider: deps.classifier.provider, skillPrompt: deps.classifier.skillPrompt, timeoutMs: deps.classifier.config.timeoutMs, deadlineAt: classifierDeadline, preflight: budget.authorize, signal: controller.signal, now },
     );
     result.reviewed.push({ turnId: turn.turnId, annotation });
+    // 28 Dec: a classifier timeout or error was silent (the turn stays flagged by the guard). One text-free line: event, error name, ids only. No counter exists in this module.
+    if (annotation.status === "unavailable") {
+      try { (deps.alert ?? defaultAlert)({ event: "concern_classifier_unavailable", sessionId: input.sessionId, turnId: turn.turnId, errorName: annotation.errorName }); } catch { /* a failing alert hook must not stop the review */ }
+    }
     await budget.authorize!();
     // Publication consumes the original review budget; classification cannot restart it.
     const _id = input.sessionId + ":" + turn.turnId;

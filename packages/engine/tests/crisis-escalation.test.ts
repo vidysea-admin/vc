@@ -1051,3 +1051,14 @@ test("ISS-126: a budget that refuses early after the writer deadline passed leav
     process.off("unhandledRejection", onUnhandled);
   }
 });
+
+// 28 Dec: a classifier timeout or error used to leave no trace; now one text-free alert line names it.
+test("28 Dec: a classifier timeout raises one text-free alert with the turn id", async () => {
+  const w = world({ provider: new HangingProvider(), timeoutMs: 20 });
+  await escalateTurns(w.db, input([turn("t2", CRISIS_TEXT)]), w.deps);
+  await w.reviews[0]!;
+  const unavailable = w.alerts.filter((a) => a.event === "concern_classifier_unavailable");
+  assert.equal(unavailable.length, 1);
+  assert.deepEqual(unavailable[0], { event: "concern_classifier_unavailable", sessionId: SESSION, turnId: "t2", errorName: "ConcernClassifierTimeoutError" });
+  assert.ok(!JSON.stringify(w.alerts).includes("kill myself"));
+});
