@@ -5210,7 +5210,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
           // 28 Dec (w5 guest): "scholarship dhundo mere liye" is a search for the student, not a request for saved records; the judge's stored_data on it is answered as general.
           if (judged?.verdict === "stored_data" && floor.spans.length === 0 && isFindForMeAsk(input.text)) {
-            judged = { ...judged, verdict: "general", masked: input.text };
+            judged = { ...judged, verdict: "general", masked: judged.masked !== "" ? judged.masked : input.text };
           }
           if (judged?.verdict === "stored_data") {
             gateLog("stored_data", "sign_in");
@@ -7174,11 +7174,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (toolId !== undefined) return toolOpenMove(d, t, toolId);
     if (d.move === "open_page" && toolForAsk(d.page) !== undefined) return undefined;
     if (asksForPage(d, t.input.text)) return pagePlace(d, t);
-    // 28 Dec (w5 guest): a reason given for a career wish ("Because I love flying and my uncle is one") is answered, whichever search or question move the model chose.
-    if ((d.move === "open_page" || d.move === "ask_why" || d.move === "cross_question") && answersCareerWhy(t.input.text, t.seen)) return undefined;
     if (d.move === "answer" || (DECIDE_BLOCKED_INTENTS.has(d.intent) && !(d.move === "switch_site" && d.intent === "off_topic"))) return undefined;
     if (d.readers.length > 0 && d.move !== "save_to_pathlynks" && d.move !== "add_to_shortlist" && d.move !== "switch_site") return undefined; // the student's own records have their own readers
     if (ownPageAsk(d, t.input.mode === "anonymous" ? t.input.publicPartner : t.input.auth.tenantId, t.input.text)) return pagePlace(d, t);
+    // 28 Dec (w5 guest): a reason given for a career wish ("Because I love flying and my uncle is one") is answered, whichever search or question move the model chose.
+    if ((d.move === "open_page" || d.move === "ask_why" || d.move === "cross_question") && answersCareerWhy(t.input.text, t.seen)) return undefined;
     // 28 Dec (unit next): "show cheaper ones" beside an open search: the chat cannot sort the site's list, so it says so and names the lowest fees on the cards now.
     if ((d.move === "open_page" || d.move === "summarise_page" || d.move === "help_conclude") && t.input.page && SHOW_WORD_RE.test(t.typed) && CHEAPER_ASK_RE.test(t.typed)) {
       const page = cleanPage(t.input.page, t.input);
