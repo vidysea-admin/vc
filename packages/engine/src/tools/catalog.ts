@@ -657,6 +657,14 @@ export function withoutAssumedLevel(text: string, known?: "bachelor" | "master")
     return out === line || (out.trim().split(/\s+/u).length >= 4 && !(/\?/u.test(out) && out.trim().split(/\s+/u).length < 5) && !/^\s*(?:or|and|than)(?![\p{L}\p{M}])/iu.test(out)) ? out : line;
   }).join("\n");
 }
+/** 29 Dec (T-20): a closing question that takes a level for granted ("right after your bachelor's, or a master's first?") when none was told asks for the level instead. `known` = the level the student gave. */
+const LEVEL_TAKEN = /(?<![\p{L}\p{M}])(?:after|post|on\s+finishing|once\s+you\s+finish|when\s+you\s+finish)\s+(?:your|the|a|an)\s+(?:bachelor|master)['\u2019]?s?|(?<![\p{L}\p{M}])your\s+(?:bachelor|master)['\u2019]?s?(?![\p{L}\p{M}])/iu;
+export function withoutTakenLevelQuestion(message: string, known: "bachelor" | "master" | undefined, lang: Lang): string {
+  if (known !== undefined) return message;
+  const paras = message.trimEnd().split(/\n{2,}/u), last = paras.at(-1) ?? "";
+  if (paras.length < 2 || last.includes("\n") || !/[?？]$/u.test(last) || !LEVEL_TAKEN.test(last)) return message;
+  return [...paras.slice(0, -1), dmy("Are you planning a bachelor's or a master's?", "Aap bachelor's plan kar rahe hain ya master's?", "आप बैचलर्स की सोच रहे हैं या मास्टर्स की?", lang)].join("\n\n");
+}
 /** The level the student gave, as a line for the model: it is told the level instead of the reply being rewritten afterwards. */
 export const levelHint = (level: "bachelor" | "master" | undefined): string => level === undefined ? "" : ` (The student's level of study, from their own words: ${level === "master" ? "master's" : "bachelor's"}. Do not name any other level as theirs.)`;
 const DEGREE_WORD = String.raw`(?:bachelor'?s?(?:\s+degree)?|b\.?\s?tech|b\.?\s?e\b|b\.?\s?eng|b\.?\s?sc|b\.?\s?com|bba|bca|ba\b|graduation|graduate|undergrad\w*|degree|ug\b|बीटेक|बी\.?\s?टेक|ग्रेजुएशन|स्नातक|बैचलर्?स?|बीएससी|बीकॉम|बीबीए)`;

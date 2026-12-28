@@ -61,6 +61,8 @@ import { toolForAsk, toolKnownFrom, toolAskLines, isToolOrder, stepLeadFor, type
 import { afterOfferReply } from "../tools/after-offer.js";
 import { asksOneLine } from "./lang.js";
 import { apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
+import { LEVEL_RULE } from "./lang.js";
+import { withoutTakenLevelQuestion } from "../tools/catalog.js";
 import { fundsRupeeLine, germanyCostSigned, germanyDocumentList, siteHandOffAsk } from "../tools/catalog.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
@@ -2162,7 +2164,7 @@ function openingOf(answer: string): string {
 export function guidanceHint(question: string): string {
   // B2-3 (5 Dec): a curated figure (Germany blocked account, UK living funds) rides on the same fixed hint, so the model and the web answer
   // use the table's amount instead of their own.
-  return placeHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question) + payHint(question) + (careerFitHint(question) || workdayHint(question));
+  return placeHint(question) + overviewHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question) + payHint(question) + (careerFitHint(question) || workdayHint(question));
 }
 /** 28 Dec (sound): the sounding-board note for a text and the talk so far. No note when another hint of the same call already asks the question back (careers, a workday, two options): one question only. */
 export function soundingNote(text: string, seen: readonly SeenTurn[], known: boolean): string {
@@ -2262,6 +2264,12 @@ function amountGuardHint(question: string, answer: string): string {
   const pair = f === undefined ? figuresForCompare(question) : [];
   const hint = fh === "" ? base : f !== undefined ? base.replace(fh, ` ${figureAmounts(f)}`) : pair.length === 2 ? base.replace(fh, ` ${pair.map(figureAmounts).join(" ")}`) : base;
   return countriesInLocalized(answer).some((c) => c !== "india") || ABROAD_WORDS.test(answer) ? hint.replace(RUPEE_RANGE_HINT, "") : hint;
+}
+/** 29 Dec (T-20): "Tell me about studying in X": one fixed order, and no level the student did not tell. */
+function overviewHint(question: string): string {
+  return asksToExplain(question) && singleDestination(question) !== undefined
+    ? ` The student asks for an overview of studying in this country. Give it in this order, one or two short sentences each: what the country is good for, then the study language and how long a degree takes, then the cost, then work after study. Do not start with a money figure.${LEVEL_RULE} Do not assume a bachelor's or a master's: if the level matters, ask which one at the end.`
+    : "";
 }
 function placeHint(question: string): string {
   if (comparisonOptions(question).length > 0) return " Start with one sentence that names which one of these options it is, then explain briefly.";
@@ -5951,7 +5959,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (aps && aps.message.length <= STUDENT_MESSAGE_MAX - 400) result = { ...result, response: { ...result.response, message: aps.message, sources: [...result.response.sources, ...aps.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))] } };
           else if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
         // 28 Dec (signed): the reply never calls a level "yours" unless the student gave it.
-        { const m0 = result.response.message ?? "", m1 = withoutAssumedLevel(m0, givenLevel(s.input)); if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
+        { const m0 = result.response.message ?? "", m1 = withoutTakenLevelQuestion(withoutAssumedLevel(m0, givenLevel(s.input)), givenLevel(s.input), s.replyLang ?? "en"); if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
         const pair = fig || oneLineAsk ? [] : figuresForCompare(s.input.text);
         const pairMsg = (result.response.message ?? "").trimEnd();
         // Review (10 Dec): a figure whose page the reply already cites is not repeated; the other one still gets its dated line.
