@@ -41,7 +41,7 @@
  * failure is the apology + `retryable` (A12), never a guessed answer.
  */
 import { cleanTitle, feeLimitAsked } from "./lang.js";
-import { vidyseaNextSteps, cheapestOnPage, CHEAPER_ASK_RE, CHEAPER_WORDS, FIRST_TWO_RE, type VyNextFacts } from "./lang.js";
+import { vidyseaNextSteps, pathlynksNextStep, cheapestOnPage, CHEAPER_ASK_RE, CHEAPER_WORDS, FIRST_TWO_RE, type VyNextFacts } from "./lang.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
@@ -5750,7 +5750,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // Senior review: with no Vidysea port the Vidysea-only tools must not answer "can't see your Vidysea data". The generic progress asks go to Career Quest when
         // the Pathlynks port can read it; everything else goes to the knowledge base, exactly like a search_kb turn.
         // 3 Dec (T-SI-9): a signed-in student on a Vidysea site asking for one of their lists gets it from the signed profile, or its page.
-        const listFromProfile = isNativeListTool(s.tool) && s.input.mode === "authenticated" && platformOfPartner(s.input.auth.tenantId) === "vidysea";
+        const listFromProfile = (isNativeListTool(s.tool) || (s.tool === "vidysea_progress" && (isNextStepAsk(s.input.text, true) || bareNextStep(s.input.text)))) && s.input.mode === "authenticated" && platformOfPartner(s.input.auth.tenantId) === "vidysea"; // 29 Dec (w6-next): "what next" too
         if (!deps.vidysea && VIDYSEA_ONLY_TOOLS.has(s.tool as string) && !listFromProfile) {
           if (s.tool === "vidysea_progress" && deps.pathlynks?.getQuestProfile) return { result: await pathlynksTool(s.input, "pathlynks_quest_progress") };
           return { result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", decided: s.decided === true, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) };
@@ -6356,6 +6356,46 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     }
     return facts;
   }
+  /** 29 Dec (w6-next): the same four-record facts for "what next", read from the facts the site signed (the live sites have no database port). A list the site sent gives its row
+   *  count; a list proven empty (`emptyVidyseaLists`) gives 0; an absent or cut-to-nothing list stays undefined = "could not read", never "none". Only the student's own vidysea facts count.
+   *  Dates and names stay here; only counts and near-date flags leave. */
+  function vidyseaNextFactsSigned(input: Extract<StudentTurnInput, { mode: "authenticated" }>, at: Date): VyNextFacts {
+    const today = new Date(at.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+    const limit = new Date(at.getTime() + 330 * 60_000 + 14 * 86_400_000).toISOString().slice(0, 10);
+    const near = (row: string, ...keys: string[]): boolean => keys.some((k) => { const d = new RegExp(`(?:^|[ ,(])${k}: (\\d{4}-\\d{2}-\\d{2})`).exec(row)?.[1]; return d !== undefined && d >= today && d <= limit; });
+    const status = (row: string): string => (/(?:^|[ ,(])status: ([^,)]+)/.exec(row)?.[1] ?? "").toLowerCase().trim().replace(/[\s-]+/g, "_");
+    const unsafe = (v: string): boolean => /[\u0000-\u001f\u007f<>@]|https?:|www\.|:\/\//i.test(v);
+    const rowsOf = (key: string): { rows: string[]; count: number } | undefined => {
+      const fact = input.memory?.facts.find((f) => f.source === "vidysea" && f.key === key);
+      const list = fact && !unsafe(fact.value) ? factListRows(fact.value) : undefined;
+      return list ? { rows: list.rows, count: list.rows.length + list.more } : undefined;
+    };
+    const proven = (key: string): boolean => input.emptyVidyseaLists?.some((k) => k === key) === true;
+    const facts: VyNextFacts = { soon: {}, open: {} };
+    const count = (key: string): number | undefined => rowsOf(key)?.count ?? (proven(key) ? 0 : undefined);
+    const sl = count("shortlist"), jm = count("journey_plans"), ap = rowsOf("applications"), vi = rowsOf("visa_applications"), ms = rowsOf("open_milestones");
+    if (sl !== undefined) facts.shortlist = sl;
+    if (jm !== undefined) facts.journey = jm;
+    if (ap) {
+      facts.applications = ap.count;
+      for (const row of ap.rows) {
+        const st = status(row);
+        if (/submit|offer_|^(?:accepted|enrolled|rejected|closed|closed_declined|declined|withdrawn)$/.test(st) || /(?:^|[ ,(])submission/.test(row)) continue;
+        if (near(row, "deadline")) facts.soon.application = true;
+        if (/^(?:application_started|in_progress|started|draft)$/.test(st)) facts.open.application = true;
+      }
+    } else if (proven("applications")) facts.applications = 0;
+    if (vi) {
+      facts.visa = vi.count;
+      for (const row of vi.rows) if (!/^(?:approved|granted|rejected|refused|completed|closed)$/.test(status(row)) && near(row, "interview")) facts.soon.visa = true;
+    } else if (proven("visa_applications")) facts.visa = 0;
+    // The journey's own milestones (the open ones only): a near deadline, or one already begun.
+    for (const row of ms?.rows ?? []) {
+      if (near(row, "deadline", "due")) facts.soon.journey = true;
+      if (/^(?:in_progress|started)$/.test(status(row))) facts.open.journey = true;
+    }
+    return facts;
+  }
   async function pathlynksTool(input: StudentTurnInput, requested: PathlynksToolName | VidyseaToolName, priorFlag = false, begin?: () => void, nextStep: ReplyLang | false = false): Promise<StudentTurnResult> {
     // 28 Dec (stream): `begin` sends the step line; every read below calls it just before the port is asked, so a refusal never shows a step.
     const seen = { read: false, ...(begin ? { begin } : {}) };
@@ -6467,6 +6507,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (!isPathlynksTool(tool)) {
       const port = deps.vidysea;
       if (!port) {
+        // 29 Dec (w6-next): "what next" has no port either; it is built from the signed facts, with the same rules as the port version.
+        if (tool === "vidysea_progress" && nextStep !== false) {
+          if (input.auth.tenantId === "vidysea-dev" && deps.blockPortalJourney) return cantRead();
+          const plan = vidyseaNextSteps(vidyseaNextFactsSigned(input, now()), nextStep);
+          if (!plan) return cantRead();
+          seen.read = true;
+          const page = plan.page ? catalogTool(plan.page) : undefined;
+          const card = page && toolCardsUi([page], nextStep, false);
+          return { ...done(plan.message.slice(0, PATHLYNKS_MESSAGE_MAX)), livePortalResult: "vidysea_list" as const, ...(card ? { cardUi: card } : {}) };
+        }
         // 3 Dec (T-SI-9): no reader on this site; the list the site sent in the signed profile, then its page. Never a guess.
         const factCfg = isNativeListTool(tool) ? NATIVE_LIST_FACT[tool] : undefined;
         const fact = factCfg ? input.memory?.facts.find((f) => f.source === "vidysea" && f.key === factCfg.key) : undefined;
@@ -7344,6 +7394,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const body = low === "limit" ? `${w.cant} ${w.noneUnder}` : low === "same" ? w.same.replace("{n}", String(rows.length)).replace("{fee}", () => cleanTitle(rows[0]!.fee!)) : list ? `${w.cant} ${head}\n${list}` : `${w.cant} ${w.none}`;
     return movedReply(t.input, [body, pageFiltersLine(page, lang), w.tail].filter((x) => x !== "").join("\n\n"), { nextChips: pageChips(page, t) });
   }
+  /** 29 Dec (w6-next): the signed PathLynks facts as `pathlynksNextStep` wants them. A value that is long, holds markup or looks like a link is left out. */
+  function signedNextStep(memory: ExploreMemory, signed: { done: number; started: number } | undefined, lang: "en" | "hi-Latn" | "hi"): { message: string; page: string } | undefined {
+    const fact = (key: string): string | undefined => memory?.facts.find((f) => f.source === "pathlynks" && f.key === key)?.value;
+    const plain = (v: string | undefined, max: number): string | undefined => v && v.length <= max && !/[\u0000-\u001f\u007f<>@;]|https?:|www\./i.test(v) && !sourceTurnUnsafe(v) ? v.trim() : undefined;
+    const matches = signedMatches(memory), top = matches ? pathlynksCategoryName(signedCategoryRanks(matches)[0]?.category) : undefined;
+    const savedFact = fact("saved_careers"), savedList = savedFact ? factListRows(savedFact) : undefined;
+    const subjects = plain(fact("chosen_subjects")?.replace(/,\s*more not shown$/i, ""), 80);
+    return pathlynksNextStep({ ...(signed ? { started: signed.started, done: signed.done } : {}), ...(top ? { firstMatch: top } : {}),
+      ...(savedList ? { saved: savedList.rows.length + savedList.more } : {}), ...(plain(fact("grade"), 20) ? { grade: plain(fact("grade"), 20)! } : {}), ...(subjects ? { subjects } : {}) }, lang);
+  }
   /** 23 Dec (S-WN): "what should I do next this month?" on PathLynks when no step of the student's own can be read and no choice is being talked over: a short plan and its two pages.
    *  Undefined = the turn keeps the path it had. */
   async function monthPlan(t: MoveTurn): Promise<Moved | undefined> {
@@ -7357,6 +7417,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const onResults = (signed?.done ?? 0) > 0 && last && own(last) && recent.some((x) => own(x) && (x.a === CAREER_RECEIPT || OWN_RESULTS_ASK_RE.test(x.q)));
     const activity = input.memory?.facts.some((f) => f.source === "pathlynks" && f.key === "quest_next_step");
     if (recent.some((x) => sourceTurnUnsafe(x.q)) || !onResults && (activity || last && !recent.some((x) => noResultsSaid(x.a)))) return undefined;
+    // 29 Dec (w6-next): with no activity ready, what the site signed (open assessment, first match, saved careers, grade, subjects) gives ONE step with its reason and one page; the general plan below stays for a student with no such fact.
+    if (!activity && !deps.pathlynks) { // with a port the live-read plan below runs; the live sites have none
+      const own = signedNextStep(input.memory, signed, askLang(t.lang, t.typed));
+      if (own) {
+        const page = openableTools("pathlynks").filter((p) => p.id === own.page);
+        const card = toolCardsUi(page, askLang(t.lang, t.typed), false);
+        return { result: movedReply(input, own.message, { selectedTool: "navigate_steps", livePortalResult: "activity", ...(card ? { cardUi: card } : {}) }) };
+      }
+    }
     const lang = askLang(t.lang, t.typed), words = MONTH_PLAN[lang], done = (signed?.done ?? 0) > 0, goal = savedGoal(input.memory), first = !done ? words.start : goal ? words.doneGoal.replace("{goal}", () => goal) : words.done;
     // 28 Dec (unit next): a ready activity goes first with the button to its page. The saved careers are read beside it, within the usual limit; a miss is said, never "none".
     const activityFirst = activity === true;
@@ -7383,7 +7452,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (page?.at === "search" && !["ready", "unreadable", "loading"].includes(page.state)) return { result: await pageReply(page, t) }; // nothing found: that comes first
       const from = page?.at === "shortlist" ? 2 : page?.at === "compare" ? 1 : page?.at === "search" ? (page.rows?.length === 1 ? 1 : 0) : searchSeen(t.seen) ? 0 : undefined;
       // 28 Dec (unit next): with no page or search to go on from, a signed-in student's own records say the next step.
-      if (from === undefined) return !guest && deps.vidysea && !deps.blockPortalJourney && input.mode === "authenticated" && input.auth.tenantId === partner && (isNextStepAsk(t.typed, true) || bareNextStep(t.typed)) ? { result: await pathlynksTool(input, "vidysea_progress", false, undefined, askLang(lang, t.typed)) } : undefined;
+      if (from === undefined) return !guest && !deps.blockPortalJourney && input.mode === "authenticated" && input.auth.tenantId === partner && (isNextStepAsk(t.typed, true) || bareNextStep(t.typed)) ? { result: await pathlynksTool(input, "vidysea_progress", false, undefined, askLang(lang, t.typed)) } : undefined;
       const steps = NEXT_STEPS.slice(from);
       const step = steps.find((s) => s === d.page) ?? steps.find((s) => !stepShown(s, t.seen)) ?? steps.at(-1)!;
       id = step;

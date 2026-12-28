@@ -1094,6 +1094,44 @@ export function vidyseaNextSteps(f: VyNextFacts, lang: "en" | "hi-Latn" | "hi"):
   if (unread.length > 0) lines.push(w.unread.replace("{list}", () => unread.join(", ")));
   return { message: lines.join("\n\n"), ...(first ? { page: VY_NEXT_PAGE[first.kind] } : {}) };
 }
+/** 29 Dec (w6-next): "what should I do next?" on PathLynks from the facts the site signed: the assessment still open, the first match, the saved careers, with the student's own grade and subjects as one
+ *  closing line. One step, its reason, one page. An unread fact is never said as "none": a missing saved list gives a neutral reason. Undefined = nothing specific signed (a bare count of finished or no assessments): the general plan, which already says it, stays.
+ *  Hindi and Hinglish not human-vetted. */
+export interface PlNextFacts { started?: number; done?: number; firstMatch?: string; saved?: number; grade?: string; subjects?: string }
+const PL_NEXT = {
+  en: { lead: "Here is the one step I would take next:",
+    finish: "Finish the assessment you started in Know Yourself.", finishWhy: "You have {n} started and not finished, and your career matches come from finished ones.",
+    start: "Start an assessment in Know Yourself.", startWhy: "None is finished yet, and your career matches come from them.",
+    first: "Open My Matches and look at your first match, {m}. Save a career from it if it feels like you.", firstWhy: "Your results are ready and you have not saved a career yet.", firstNeutral: "Your results are ready and this shows what each match involves.",
+    saved: "Open your saved careers and compare two of them.", savedWhy: "You have already saved {n}, so comparing is the next thing to learn from.",
+    open: "Open My Matches and pick the careers that feel most like you.", openWhy: "You have finished an assessment, so your matches are waiting.",
+    tail: "You are in {grade}.", tailSubjects: "Your chosen subjects: {subjects}.", tailBoth: "You are in {grade} and your chosen subjects are {subjects}." },
+  "hi-Latn": { lead: "Agla ek kadam jo main sujhaunga:",
+    finish: "Know Yourself mein jo assessment shuru kiya tha use poora kijiye.", finishWhy: "Aapke {n} shuru hue par poore nahi hue, aur career matches poore assessments se aate hain.",
+    start: "Know Yourself mein ek assessment shuru kijiye.", startWhy: "Abhi koi poora nahi hua hai, aur career matches unhi se aate hain.",
+    first: "My Matches kholiye aur apna pehla match, {m}, dekhiye. Usme se koi career pasand aaye to save kijiye.", firstWhy: "Aapke results taiyaar hain aur abhi koi career save nahi hua hai.", firstNeutral: "Aapke results taiyaar hain aur isse har match ka matlab samajh aata hai.",
+    saved: "Apne saved careers kholiye aur do ko compare kijiye.", savedWhy: "Aapne {n} pehle hi save kiye hain, isliye ab compare karna agla kadam hai.",
+    open: "My Matches kholiye aur jo careers aapko apne jaise lagein unhe chuniye.", openWhy: "Aapne ek assessment poora kiya hai, isliye matches taiyaar hain.",
+    tail: "Aap {grade} mein hain.", tailSubjects: "Aapke chune hue subjects: {subjects}.", tailBoth: "Aap {grade} mein hain aur aapke chune hue subjects {subjects} hain." },
+  hi: { lead: "अगला एक कदम जो मैं सुझाऊँगा:",
+    finish: "\"खुद को जानें\" में जो असेसमेंट शुरू किया था उसे पूरा कीजिए।", finishWhy: "आपके {n} शुरू हुए पर पूरे नहीं हुए, और करियर मैच पूरे असेसमेंट से आते हैं।",
+    start: "\"खुद को जानें\" में एक असेसमेंट शुरू कीजिए।", startWhy: "अभी कोई पूरा नहीं हुआ है, और करियर मैच उन्हीं से आते हैं।",
+    first: "\"मेरे लिए उपयुक्त करियर\" खोलिए और अपना पहला मैच, {m}, देखिए। उसमें से कोई करियर पसंद आए तो सहेज लीजिए।", firstWhy: "आपके नतीजे तैयार हैं और अभी कोई करियर सहेजा नहीं गया है।", firstNeutral: "आपके नतीजे तैयार हैं और इससे हर मैच का मतलब समझ आता है।",
+    saved: "अपने सहेजे हुए करियर खोलिए और दो की तुलना कीजिए।", savedWhy: "आपने {n} पहले ही सहेजे हैं, इसलिए अब तुलना करना अगला कदम है।",
+    open: "\"मेरे लिए उपयुक्त करियर\" खोलिए और जो करियर आपको अपने जैसे लगें उन्हें चुनिए।", openWhy: "आपने एक असेसमेंट पूरा किया है, इसलिए मैच तैयार हैं।",
+    tail: "आप {grade} में हैं।", tailSubjects: "आपके चुने हुए विषय: {subjects}।", tailBoth: "आप {grade} में हैं और आपके चुने हुए विषय {subjects} हैं।" },
+} as const;
+export function pathlynksNextStep(f: PlNextFacts, lang: "en" | "hi-Latn" | "hi"): { message: string; page: string } | undefined {
+  const w = PL_NEXT[lang], n = (t: string, k: string, v: string): string => t.replace(k, () => v);
+  let step: string, why: string, page = "page_assessments";
+  if ((f.started ?? 0) > 0) { step = w.finish; why = n(w.finishWhy, "{n}", String(f.started)); }
+  else if (f.done !== undefined && f.done > 0 && f.firstMatch && f.saved === undefined) { step = n(w.first, "{m}", f.firstMatch); why = w.firstNeutral; page = "my_matches"; }
+  else if (f.done !== undefined && f.done > 0 && f.saved !== undefined && f.saved > 0) { step = w.saved; why = n(w.savedWhy, "{n}", String(f.saved)); page = "my_matches"; }
+  else if (f.done !== undefined && f.done > 0 && f.firstMatch) { step = n(w.first, "{m}", f.firstMatch); why = w.firstWhy; page = "my_matches"; }
+  else return undefined;
+  const tail = f.grade && f.subjects ? n(n(w.tailBoth, "{grade}", f.grade), "{subjects}", f.subjects) : f.grade ? n(w.tail, "{grade}", f.grade) : f.subjects ? n(w.tailSubjects, "{subjects}", f.subjects) : "";
+  return { message: `${w.lead}\n${step} ${why}${tail ? `\n\n${tail}` : ""}`, page };
+}
 /** 28 Dec (unit next): "show cheaper ones" / "saste wale dikhao" beside an open search page. The chat cannot sort or filter the site's list, so it says that and names, from the cards
  *  on the page now, the ones that show the lowest fee when two or more fees are comparable (same currency word or sign). Nothing is invented: a fee is shown as the card shows it.
  *  Hindi and Hinglish not human-vetted. */
