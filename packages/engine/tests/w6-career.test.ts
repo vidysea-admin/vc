@@ -103,11 +103,11 @@ test("29 Dec review 6: likedPair reads Devanagari, the combined-project ask fire
 
 test("29 Dec recheck 2: one known career, its figure first, no contradicting year in the model text", () => {
   for (const [q, lang, re] of [
-    ["How many years to become a doctor?", "en", /^Doctor usually takes about 5 and a half years after class 12/u],
-    ["doctor banne mein kitne saal lagte hain", "hi-Latn", /^Doctor mein 12th ke baad aam taur par lagbhag saade 5 saal lagte hain/u],
+    ["How many years to become a doctor?", "en", /^Becoming a doctor usually takes about 5 and a half years after class 12/u],
+    ["doctor banne mein kitne saal lagte hain", "hi-Latn", /^Doctor banne mein 12th ke baad aam taur par lagbhag saade 5 saal lagte hain/u],
     ["How many years does MBBS take?", "en", /^MBBS usually takes about 5 and a half years/u],
-    ["How long does it take to become a pilot?", "en", /^Pilot usually takes 2 to 3 years/u],
-    ["डॉक्टर बनने में कितने साल लगते हैं", "hi", /^डॉक्टर में 12वीं के बाद आमतौर पर लगभग साढ़े 5 साल लगते हैं/u],
+    ["How long does it take to become a pilot?", "en", /^Becoming a pilot usually takes 2 to 3 years/u],
+    ["डॉक्टर बनने में कितने साल लगते हैं", "hi", /^डॉक्टर बनने में 12वीं के बाद आमतौर पर लगभग साढ़े 5 साल लगते हैं/u],
   ] as const) {
     const out = yearsReplyFixed(q, "It takes 8 years in all. Then you may specialise.", lang);
     assert.match(out, re, `${q} => ${out}`);
@@ -116,6 +116,8 @@ test("29 Dec recheck 2: one known career, its figure first, no contradicting yea
   }
   assert.equal(yearsReplyFixed("How many years of experience does a doctor need?", "kept", "en"), "kept");
   assert.equal(yearsReplyFixed("How many years to become a doctor in Canada?", "kept", "en"), "kept");
+  assert.equal(yearsReplyFixed("How many years old should I be to become a pilot?", "kept", "en"), "kept");
+  assert.match(yearsReplyFixed("How many years to become a doctor?", "It takes 8 years.\n\n- Study biology\n- Practise papers", "en"), /\n\n- Study biology\n- Practise papers$/u, "a list keeps its lines");
   assert.match(yearsReplyFixed("इंजीनियरिंग या मेडिकल, किसमें कम साल लगते हैं?", "x", "hi"), /^इंजीनियरिंग में कम साल लगते हैं/u);
 });
 test("29 Dec recheck 3 to 5: duration asks get no reason question, filler cut is clean, a common room stays, no partner means PathLynks", () => {

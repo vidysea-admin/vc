@@ -142,7 +142,7 @@ export function questionOneCareer(own: string): YearsOption | undefined {
 }
 /** Only a question about the length of study: years to study or to become, a course length, "padhai". Work hours, experience and "long term" are not. */
 const STUDY_LENGTH_RE = /(?<![\p{L}\p{M}])(?:years?\s+(?:of\s+(?:study|studying|education|college)|to\s+(?:study|become|complete|qualify))|(?:fewest|least|fewer|less|most|more|maximum|minimum)\s+(?:number\s+of\s+)?years|(?:shortest|longest)\s+(?:course|degree|study)|course\s+(?:length|duration)|study\s+(?:time|duration)|how\s+many\s+years|how\s+long\s+(?:is|does|do)\s+(?:the\s+)?(?:study|course|degree)|kitne\s+saal|kam\s+saal|saal\s+(?:ki|ka)\s+padhai|padhai)(?![\p{L}\p{M}])|कितने\s+साल|कम\s+साल|साल\s+की\s+पढ़ाई|पढ़ाई/iu;
-const NOT_STUDY_RE = /(?<![\p{L}\p{M}])(?:experience|working\s+hours?|work\s+hours?|shift|shortlist|long[- ]term|city|distance|salary|retire\w*)(?![\p{L}\p{M}])/iu;
+const NOT_STUDY_RE = /(?<![\p{L}\p{M}])(?:experience|working\s+hours?|work\s+hours?|shift|shortlist|long[- ]term|city|distance|salary|retire\w*|old|age|umar|umra|visa|loan|bond|contract|valid\w*)(?![\p{L}\p{M}])|उम्र|अनुभव/iu;
 export const asksStudyYears = (own: string): boolean => (STUDY_LENGTH_RE.test(own) || HOW_MANY_YEARS_RE.test(own)) && !NOT_STUDY_RE.test(own) && countriesInLocalized(own).every((c) => c === "india");
 
 const JOIN = { en: " and ", hl: " aur ", hi: " और " } as const;
@@ -226,9 +226,15 @@ const YEAR_FIGURE_RE = /\d+(?:\.\d+)?\s*(?:-|to|se|से)?\s*\d*\s*(?:years?|yr
 function yearsOne(o: YearsOption, text: string, lang: ReplyLang): string {
   const l = lng(lang), end = l === "hi" ? "।" : ".";
   const route = ROUTES[o.career.route][l], fig = figureText(o.career, lang);
-  const first = l === "en" ? `${cap(o.label)} usually takes ${fig} after class 12 (${route})${end}` : l === "hl" ? `${cap(o.label)} mein 12th ke baad aam taur par ${fig} lagte hain (${route})${end}` : `${cap(o.label)} में 12वीं के बाद आमतौर पर ${fig} लगते हैं (${route})${end}`;
-  const rest = text.split(/(?<=[.!?।])\s+/u).filter((x) => x.trim() !== "" && !YEAR_FIGURE_RE.test(x));
-  return [first, ...rest].join(" ");
+  // A person ("doctor") is something one becomes; a course ("MBBS", "engineering") takes its years itself.
+  const person = o.label.toLowerCase() === o.career.name || /^(?:डॉक्टर|इंजीनियर|वकील|पायलट|सीए|मनोवैज्ञानिक|डिज़ाइनर|डिजाइनर)$/u.test(o.label.normalize("NFC"));
+  const who = !person ? cap(o.label) : l === "en" ? `Becoming ${/^[aeiou]/iu.test(o.label) ? "an" : "a"} ${o.label}` : l === "hl" ? `${cap(o.label)} banne` : `${o.label} बनने`;
+  const first = l === "en" ? `${who} usually takes ${fig} after class 12 (${route})${end}` : l === "hl" ? `${who} mein 12th ke baad aam taur par ${fig} lagte hain (${route})${end}` : `${who} में 12वीं के बाद आमतौर पर ${fig} लगते हैं (${route})${end}`;
+  // The separators stay, so a list or a second paragraph keeps its shape.
+  const parts = text.split(/((?<=[.!?।])\s+|\n+)/u);
+  let rest = "";
+  for (let i = 0; i < parts.length; i += 2) if (parts[i]!.trim() !== "" && !YEAR_FIGURE_RE.test(parts[i]!)) rest += `${i === 0 ? " " : parts[i - 1]!}${parts[i]!}`;
+  return `${first}${rest === "" || /^\s/u.test(rest) ? rest : ` ${rest}`}`;
 }
 
 /**
