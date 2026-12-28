@@ -32,6 +32,7 @@ import { z } from "zod";
 import {
   ADMIN_ROLES,
   AdminStoreError,
+  REPORT_MAX_DAYS,
   SecretsError,
   aggregateMetrics,
   aggregateSiteReport,
@@ -103,7 +104,7 @@ const NETWORK_TIMEOUT_MS = 60_000;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2}))?$/;
 /** The longest range one report reads. */
-const REPORT_MAX_RANGE_MS = 366 * 24 * 3600 * 1000;
+const REPORT_MAX_RANGE_MS = REPORT_MAX_DAYS * 24 * 3600 * 1000; // 28 Dec: at most 62 days (one month and a bit); the store counts in the database
 
 /** A source names a credential env var outside the PATHLYNKS_* / GITHUB_* allow-list; nothing was read from the environment. */
 class CredentialRefError extends Error {
@@ -243,6 +244,11 @@ interface RouteDef {
   pattern: readonly string[];
   minRole: AdminRole;
   action: string;
+  /**
+   * 28 Dec: the site rule, closed by default. An admin tied to one site (`siteId`) may use only routes marked here: "open" (`me`, and the already filtered
+   * `sites` list) or "site" (the site in the path, segment 1, must equal the admin's site). A route with no mark answers 403 to such an admin, so a new route is refused until someone marks it.
+   */
+  scope?: "open" | "site";
   run(ctx: Ctx): Promise<Result>;
 }
 
@@ -363,7 +369,8 @@ export function withAdminRoutes(inner: ApiHandler, deps: AdminRoutesDeps | undef
 
       const write = method !== "GET";
       const target = segs.length > 1 ? (segs[1] ?? route.action) : route.action;
-      if (ROLE_RANK[actor.role] < ROLE_RANK[route.minRole] || (write && actor.role === "viewer")) {
+      const siteAllowed = actor.siteId === undefined || route.scope === "open" || (route.scope === "site" && segs[1] === actor.siteId);
+      if (!siteAllowed || ROLE_RANK[actor.role] < ROLE_RANK[route.minRole] || (write && actor.role === "viewer")) {
         if (!(await audit(actor.email, route.action, target, false))) return respond(500, { error: "audit_unavailable" });
         return respond(403, { error: "forbidden" });
       }
@@ -406,6 +413,12 @@ function unaudited(res: ApiResponse): ApiResponse {
     /* fall through */
   }
   return respond(500, { error: "audit_unavailable" });
+}
+
+/** "<METHOD> <path> <scope>" for every route: "open", "site" or "none" (the site rule's marks; a site-tied admin is refused on "none"). The site-rule test walks this whole list. */
+export function adminRouteScopes(): string[] {
+  const noop = (): void => undefined;
+  return buildRoutes({} as AdminRoutesDeps, noop).map((r) => `${r.method} ${r.pattern.join("/")} ${r.scope ?? "none"}`).concat("POST login none");
 }
 
 /** "<METHOD> <path> <minRole>" for every route this module serves: the role-matrix test diffs its table against this list (VA5). */
@@ -460,8 +473,6 @@ function buildRoutes(d: AdminRoutesDeps, log: (l: Record<string, unknown>) => vo
   const noPartners = (): Result => err(503, "partners_not_configured");
   const siteIdOf = (c: Ctx): string => c.segs[1]!;
   const sourceIdOf = (c: Ctx): string => c.segs[1]!;
-  /** An admin tied to one site may not touch another: 403, the same answer as a role refusal. */
-  const siteScopeDenied = (c: Ctx): Result | undefined => (c.actor.siteId !== undefined && c.actor.siteId !== siteIdOf(c) ? err(403, "forbidden") : undefined);
   const partnerSummary = async (id: string) => (await listPartners(d.partnerStore)).find((p) => p.partnerId === id);
 
   /**
@@ -487,6 +498,7 @@ function buildRoutes(d: AdminRoutesDeps, log: (l: Record<string, unknown>) => vo
       pattern: ["me"],
       minRole: "viewer",
       action: "me",
+      scope: "open",
       run: async (c) => ok(200, { id: adminIdOf(c.actor.email), email: c.actor.email, role: c.actor.role, ...(c.actor.siteId === undefined ? {} : { siteId: c.actor.siteId }) }),
     },
 
@@ -537,6 +549,7 @@ function buildRoutes(d: AdminRoutesDeps, log: (l: Record<string, unknown>) => vo
       pattern: ["sites"],
       minRole: "viewer",
       action: "sites.list",
+      scope: "open",
       run: async (c) => ok(200, { sites: (await listPartners(d.partnerStore)).filter((p) => c.actor.siteId === undefined || p.partnerId === c.actor.siteId) }),
     },
     {
@@ -578,16 +591,15 @@ function buildRoutes(d: AdminRoutesDeps, log: (l: Record<string, unknown>) => vo
       pattern: ["sites", "*", "report"],
       minRole: "viewer",
       action: "sites.report",
+      scope: "site",
       run: async (c) => {
-        const denied = siteScopeDenied(c);
-        if (denied) return denied;
         const from = c.url.searchParams.get("from");
         const to = c.url.searchParams.get("to");
         const f = from !== null && ISO_DATE.test(from) ? Date.parse(from) : NaN;
         const t = to !== null && ISO_DATE.test(to) ? Date.parse(to) : NaN;
         if (!Number.isFinite(f) || !Number.isFinite(t) || !(f < t) || t - f > REPORT_MAX_RANGE_MS) return err(400, "range");
         if (!(await partnerSummary(siteIdOf(c)))) return err(404, "not_found");
-        return ok(200, await aggregateSiteReport(d.db, { siteId: siteIdOf(c), from: new Date(f).toISOString(), to: new Date(t).toISOString() }));
+        return ok(200, await aggregateSiteReport(d.db, { siteId: siteIdOf(c), from: new Date(f).toISOString(), to: new Date(t).toISOString(), now: new Date(nowMs()) }));
       },
     },
     {
@@ -595,9 +607,8 @@ function buildRoutes(d: AdminRoutesDeps, log: (l: Record<string, unknown>) => vo
       pattern: ["sites", "*", "features"],
       minRole: "viewer",
       action: "sites.features",
+      scope: "site",
       run: async (c) => {
-        const denied = siteScopeDenied(c);
-        if (denied) return denied;
         const siteId = siteIdOf(c);
         if (!(await partnerSummary(siteId))) return err(404, "not_found");
         const policy = await resolveMemoryPolicy(d.partnerStore, siteId);
@@ -632,9 +643,8 @@ function buildRoutes(d: AdminRoutesDeps, log: (l: Record<string, unknown>) => vo
       pattern: ["sites", "*", "test-students"],
       minRole: "viewer",
       action: "sites.test_students",
+      scope: "site",
       run: async (c) => {
-        const denied = siteScopeDenied(c);
-        if (denied) return denied;
         const keys = await d.store.testAccounts.list(siteIdOf(c));
         // Only a short prefix leaves: enough to tell marks apart, never the whole key.
         return ok(200, { accounts: keys.map((k) => ({ keyPrefix: k.slice(0, 8) })) });
@@ -645,9 +655,8 @@ function buildRoutes(d: AdminRoutesDeps, log: (l: Record<string, unknown>) => vo
       pattern: ["sites", "*", "test-students"],
       minRole: "admin",
       action: "sites.test_students.mark",
+      scope: "site",
       run: async (c) => {
-        const denied = siteScopeDenied(c);
-        if (denied) return denied;
         const siteId = siteIdOf(c);
         if (Object.keys(c.body).some((k) => k !== "studentKey" && k !== "studentId")) return err(400, "invalid_request");
         let key = str(c.body.studentKey);
@@ -666,9 +675,8 @@ function buildRoutes(d: AdminRoutesDeps, log: (l: Record<string, unknown>) => vo
       pattern: ["sites", "*", "test-students", "*"],
       minRole: "admin",
       action: "sites.test_students.unmark",
+      scope: "site",
       run: async (c) => {
-        const denied = siteScopeDenied(c);
-        if (denied) return denied;
         // The list shows an 8-character prefix only; it names the mark to remove when exactly one mark of this site starts with it.
         const given = c.segs[3]!;
         if (!/^[0-9a-f]{8,64}$/.test(given)) return err(400, "invalid_request");

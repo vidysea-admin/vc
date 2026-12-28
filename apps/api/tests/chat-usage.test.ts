@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { createAdminStore, studentKeyOf } from "@vc/db";
 import { createFakeDb } from "@vc/db/testing";
 import { createUsageSink } from "../src/admin-routes.js";
-import { adult, call, chatWorld, CRISIS_TEXT, everythingStored, newThread, studentToken, turnsPath } from "./chat-fixtures.js";
+import { adult, call, chatWorld, CRISIS_TEXT, GERMANY_QUESTION, everythingStored, newThread, studentToken, turnsPath } from "./chat-fixtures.js";
 import { MASTER_KEY } from "./admin-fixtures.js";
 
 const SITE = "pathlynks";
@@ -169,4 +169,53 @@ test("feature 26: a chat turn's usage row carries a fixed topic, a profile statu
   } finally {
     u.w.cleanup();
   }
+});
+
+test("28 Dec: the chat writer stores exact topic, action, handover, profile and outcome for given turns (a constant would fail)", async () => {
+  const cases: Array<{ text: string; want: Record<string, unknown>; guardrail?: string; answered: boolean }> = [
+    { text: GERMANY_QUESTION, want: { topic: "general_questions", profile: "not_needed", outcome: "answered" }, answered: true },
+    { text: CRISIS_TEXT, want: { topic: "general_questions", profile: "not_needed", outcome: "safety" }, guardrail: "crisis", answered: false },
+    // A record tool was chosen but no live portal record was shown on this site: "missing", although the reply itself was fine.
+    { text: "show me my shortlisted programmes", want: { topic: "shortlist", profile: "missing", outcome: "answered" }, answered: true },
+    { text: "tell me about careers that suit me", want: { topic: "careers", profile: "missing", outcome: "answered" }, answered: true },
+  ];
+  for (const [i, c] of cases.entries()) {
+    const u = usageWorld();
+    try {
+      const id = `stu-f26-exact-${i}`;
+      const token = await studentToken(adult(id, SITE));
+      const threadId = await newThread(u.w, token, id);
+      const res = await call(u.w, "POST", turnsPath(id, threadId), { token, body: { text: c.text, clientTurnId: `exact-${i}` } });
+      assert.equal(res.status, 200, res.body);
+      const rows = u.rows();
+      assert.equal(rows.length, 1, c.text);
+      const row = rows[0]!;
+      for (const [k, v] of Object.entries(c.want)) assert.equal(row[k], v, `${c.text}: ${k}`);
+      assert.equal(row.guardrail, c.guardrail, c.text);
+      assert.equal(row.answered, c.answered, c.text);
+      assert.equal(row.action, undefined, c.text); // no host link in these replies
+      assert.equal(row.handover, undefined, c.text);
+      assert.equal(row.conversationKey, studentKeyOf(hmacKeyOf(MASTER_KEY), SITE, `conversation:${threadId}`), "the key is the keyed hash of the thread id");
+    } finally {
+      u.w.cleanup();
+    }
+  }
+});
+
+test("28 Dec: conversationKey is written only by the usage sink, as a keyed hash of the conversation id, and the id itself is never stored", async () => {
+  const admin = createFakeDb();
+  const store = createAdminStore(admin.db, { masterKey: MASTER_KEY });
+  const sink = createUsageSink(store, MASTER_KEY, () => "2026-11-10T10:00:00.000Z");
+  const meter = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
+  await sink.record({ siteId: SITE, studentId: "stu-k1", mode: "chat", latencyMs: 5, answered: true, conversationId: "thread-secret-1" }, meter);
+  await sink.record({ siteId: SITE, mode: "guest", latencyMs: 5, answered: true, conversationId: "GuestChatIdAAAAAAAAAAAA" }, meter);
+  const rows = admin.fakeDb.collection("turn_usage").all() as Record<string, unknown>[];
+  assert.equal(rows[0]!.conversationKey, studentKeyOf(hmacKeyOf(MASTER_KEY), SITE, "conversation:thread-secret-1"));
+  assert.match(String(rows[1]!.conversationKey), /^[0-9a-f]{64}$/);
+  assert.ok(!JSON.stringify(rows).includes("thread-secret-1") && !JSON.stringify(rows).includes("GuestChatIdAAAA"));
+  // a stored row can only carry a 64-hex value there: anything else loses the new fields, never the row
+  await store.usage.record({ at: "2026-11-10T10:00:00.000Z", siteId: SITE, mode: "chat", inputTokens: 0, outputTokens: 0, costUsd: 0, latencyMs: 1, answered: true, conversationKey: "thread-secret-1", topic: "careers" } as never);
+  const last = (admin.fakeDb.collection("turn_usage").all() as Record<string, unknown>[])[2]!;
+  assert.equal(last.conversationKey, undefined);
+  assert.equal(last.topic, undefined);
 });

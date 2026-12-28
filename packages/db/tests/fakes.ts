@@ -73,6 +73,11 @@ function matchesFilter(doc: Record<string, unknown>, filter: Filter): boolean {
             return valueMatches(actual, arg);
           case "$in":
             return (arg as unknown[]).some((candidate) => valueMatches(actual, candidate));
+          // 28 Dec (feature 26): $ne / $nin match a missing field, as the server does.
+          case "$ne":
+            return !valueMatches(actual, arg);
+          case "$nin":
+            return !(arg as unknown[]).some((candidate) => valueMatches(actual, candidate));
           case "$type":
             if (arg !== "string") throw new Error("FakeCollection: unsupported $type");
             return typeof actual === "string";
@@ -242,6 +247,11 @@ export class FakeCursor<T> {
     return this;
   }
 
+  skip(n: number): FakeCursor<T> {
+    if (n > 0) this.docs = this.docs.slice(n);
+    return this;
+  }
+
   async toArray(): Promise<T[]> {
     return this.docs;
   }
@@ -352,11 +362,50 @@ export class FakeCollection<T extends { _id: string }> {
    * (ISS-t-007-c1-1: `{purposeTags: purpose}` matches a doc whose purposeTags include it). Returns copies so a
    * caller mutating a result never mutates the stored doc (driver semantics).
    */
-  find(filter: Filter = {}, options: { projection?: Record<string, 0 | 1> } = {}): FakeCursor<T> {
+  find(filter: Filter = {}, options: { projection?: Record<string, 0 | 1>; sort?: Record<string, 1 | -1>; skip?: number; limit?: number; allowDiskUse?: boolean } = {}): FakeCursor<T> {
     const matched = [...this.docs.values()]
       .filter((doc) => matchesFilter(doc as unknown as Record<string, unknown>, filter))
       .map((doc) => project(cloneDoc(doc), options.projection));
-    return new FakeCursor(matched);
+    const cursor = new FakeCursor(matched);
+    if (options.sort) cursor.sort(options.sort);
+    if (options.skip) cursor.skip(options.skip);
+    if (options.limit) cursor.limit(options.limit);
+    return cursor;
+  }
+
+  /**
+   * 28 Dec (feature 26): the few pipeline stages the site report uses: $match, $group (_id null, "$path" or an object of "$path"s; $sum of a number or "$path"; $first is not needed) and $count.
+   * An unknown stage throws, so a test never passes on a pipeline this fake did not really run.
+   */
+  aggregate(pipeline: Array<Record<string, unknown>>, _options?: Record<string, unknown>): FakeCursor<Record<string, unknown>> {
+    let docs: Array<Record<string, unknown>> = [...this.docs.values()].map((d) => cloneDoc(d) as unknown as Record<string, unknown>);
+    const val = (doc: Record<string, unknown>, spec: unknown): unknown => {
+      if (typeof spec === "string" && spec.startsWith("$")) return getPath(doc, spec.slice(1)) ?? null;
+      if (spec !== null && typeof spec === "object") return Object.fromEntries(Object.entries(spec).map(([k, v]) => [k, val(doc, v)]));
+      return spec;
+    };
+    for (const stage of pipeline) {
+      const [op, arg] = Object.entries(stage)[0]!;
+      if (op === "$match") docs = docs.filter((d) => matchesFilter(d, arg as Filter));
+      else if (op === "$count") docs = [{ [arg as string]: docs.length }];
+      else if (op === "$group") {
+        const { _id, ...accs } = arg as Record<string, Record<string, unknown>>;
+        const groups = new Map<string, Record<string, unknown>>();
+        for (const d of docs) {
+          const id = val(d, _id);
+          const k = JSON.stringify(id);
+          const g = groups.get(k) ?? { _id: id, ...Object.fromEntries(Object.keys(accs).map((a) => [a, 0])) };
+          for (const [name, acc] of Object.entries(accs)) {
+            if (!("$sum" in acc)) throw new Error(`FakeCollection: unsupported accumulator ${Object.keys(acc)[0]}`);
+            const add = val(d, acc.$sum);
+            g[name] = (g[name] as number) + (typeof add === "number" ? add : 0);
+          }
+          groups.set(k, g);
+        }
+        docs = [...groups.values()];
+      } else throw new Error(`FakeCollection: unsupported pipeline stage ${op}`);
+    }
+    return new FakeCursor(docs);
   }
 
   async insertOne(doc: T): Promise<{ insertedId: string }> {

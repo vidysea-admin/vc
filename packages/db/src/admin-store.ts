@@ -84,7 +84,7 @@ const TOOL_TOPIC: Record<string, UsageTopic> = {
   explore: "explore", rank_options: "explore", coach_draft_feedback: "explore",
   data_erasure: "data_requests", data_export: "data_requests",
 };
-/** Tools that read the student's own portal record (the profile record had to arrive for the reply). */
+/** Tools that read the student's own portal record: for these a reply is "record arrived" only when the engine says the live record was shown. */
 const RECORD_TOOLS = new Set(["vidysea_profile", "vidysea_shortlisted_programmes", "vidysea_profile_assessment", "vidysea_pathlynks_snapshot", "vidysea_journey_maps", "vidysea_applications", "vidysea_visa", "vidysea_favourites", "vidysea_saved_scholarships", "vidysea_progress", "pathlynks_quest_progress", "pathlynks_goals", "pathlynks_year_plan", "pathlynks_profile", "pathlynks_saved_careers", "pathlynks_compare", "pathlynks_assessment", "pathlynks_career_fit", "pathlynks_report"]);
 
 /** Exact pages of Vidysea's site (packages/engine/src/tools/navigate.ts, catalog.ts): University Finder is /search and the AI University Finder page; the "talk to a counsellor" route is /packages (VY-G-053). PathLynks has no such page. */
@@ -92,11 +92,25 @@ const FINDER_PATHS: ReadonlySet<string> = new Set(["/search", "/ai-university-fi
 const COUNSELLOR_PATHS: ReadonlySet<string> = new Set(["/packages"]);
 
 /**
- * 28 Dec: the new usage fields from data the turn already has (the chosen tool name, the opened link, the reply state). No text goes in, none comes out.
- * A link to the site's University Finder is a handover to it; a link to a counselling page is a handover to a human counsellor.
+ * 28 Dec: how a turn ended, in four plain kinds. THE one place that maps the reply states (TURN_STATES / ANONYMOUS_STATES in packages/schemas/src/student-api.ts:
+ * ok, concern, escalated, no_sourced_answer, sign_in_required) to a figure. Safety replies (concern, escalated) are their own figure, never counted as failures.
+ * "sign_in_required" is the site working as designed (the guest is asked to sign in), so it counts as answered. A provider failure (retryable apology) is "failed".
  */
-export function usageFieldsOf(i: { selectedTool?: string; hostActionUrl?: string; ok: boolean; retryable?: boolean; signedIn: boolean }): { topic: UsageTopic; action?: UsageAction; handover?: UsageHandover; profile: UsageProfile } {
-  const topic = (i.selectedTool !== undefined && TOOL_TOPIC[i.selectedTool]) || "general_questions";
+export const USAGE_OUTCOMES = ["answered", "no_source", "failed", "safety"] as const;
+export type UsageOutcome = (typeof USAGE_OUTCOMES)[number];
+export function usageOutcomeOf(i: { state: string; retryable?: boolean }): UsageOutcome {
+  if (i.state === "escalated" || i.state === "concern") return "safety";
+  if (i.retryable === true) return "failed";
+  if (i.state === "no_sourced_answer") return "no_source";
+  return "answered";
+}
+
+/**
+ * 28 Dec: the new usage fields from data the turn already has (the chosen tool name, the opened link, the reply state, whether the record tool showed the live record).
+ * No text goes in, none comes out. A link to the site's University Finder is a handover to it; a link to a counselling page is a handover to a human counsellor.
+ */
+export function usageFieldsOf(i: { selectedTool?: string; hostActionUrl?: string; state: string; retryable?: boolean; signedIn: boolean; recordArrived?: boolean }): { topic: UsageTopic; action?: UsageAction; handover?: UsageHandover; profile: UsageProfile; outcome: UsageOutcome } {
+  const topic = (i.selectedTool !== undefined && Object.hasOwn(TOOL_TOPIC, i.selectedTool) ? TOOL_TOPIC[i.selectedTool] : undefined) ?? "general_questions";
   let action: UsageAction | undefined;
   let handover: UsageHandover | undefined;
   if (i.hostActionUrl !== undefined) {
@@ -107,8 +121,8 @@ export function usageFieldsOf(i: { selectedTool?: string; hostActionUrl?: string
     else action = "other_link";
   }
   const needsRecord = i.signedIn && i.selectedTool !== undefined && RECORD_TOOLS.has(i.selectedTool);
-  const profile: UsageProfile = !needsRecord ? "not_needed" : i.ok && i.retryable !== true ? "arrived" : "missing";
-  return { topic, ...(action ? { action } : {}), ...(handover ? { handover } : {}), profile };
+  const profile: UsageProfile = !needsRecord ? "not_needed" : i.recordArrived === true ? "arrived" : "missing";
+  return { topic, ...(action ? { action } : {}), ...(handover ? { handover } : {}), profile, outcome: usageOutcomeOf(i) };
 }
 
 /** The USD to INR rate used when the caller passes none (the API passes the configured VC_USD_INR_RATE). */
@@ -191,6 +205,8 @@ export interface TurnUsageDoc {
   action?: UsageAction;
   handover?: UsageHandover;
   profile?: UsageProfile;
+  /** How the turn ended (see usageOutcomeOf). */
+  outcome?: UsageOutcome;
   /** HMAC of (site, conversation id): lets a report count conversations without holding the id. */
   conversationKey?: string;
   /** H4: set by the store on a guest row only (90 days after `at`); the planned partial expiry index removes the row then. */
@@ -350,6 +366,22 @@ export interface AdminStore {
     mark(siteId: string, studentKey: string, markedBy: string): Promise<void>;
     unmark(siteId: string, studentKey: string): Promise<boolean>;
   };
+}
+
+/** 28 Dec: the optional fixed-list fields of a usage row. One bad value drops ALL of them and keeps the row (its cost, time and mode still count); it never loses the row. */
+function newFields(input: Pick<TurnUsageInput, "topic" | "action" | "handover" | "profile" | "outcome" | "conversationKey">): Partial<Pick<TurnUsageDoc, "topic" | "action" | "handover" | "profile" | "outcome" | "conversationKey">> {
+  try {
+    return {
+      ...(input.topic === undefined ? {} : { topic: oneOf(input.topic, USAGE_TOPICS, "topic") }),
+      ...(input.action === undefined ? {} : { action: oneOf(input.action, USAGE_ACTIONS, "action") }),
+      ...(input.handover === undefined ? {} : { handover: oneOf(input.handover, USAGE_HANDOVERS, "handover") }),
+      ...(input.profile === undefined ? {} : { profile: oneOf(input.profile, USAGE_PROFILES, "profile") }),
+      ...(input.outcome === undefined ? {} : { outcome: oneOf(input.outcome, USAGE_OUTCOMES, "outcome") }),
+      ...(input.conversationKey === undefined ? {} : { conversationKey: pattern(input.conversationKey, STUDENT_KEY, "conversationKey (must be a 64-hex HMAC)") }),
+    };
+  } catch {
+    return {};
+  }
 }
 
 export function createAdminStore(db: Db, options: AdminStoreOptions = {}): AdminStore {
@@ -535,7 +567,7 @@ export function createAdminStore(db: Db, options: AdminStoreOptions = {}): Admin
 
     usage: {
       async record(input) {
-        onlyKeys(plainObject(input, "turn usage"), ["at", "siteId", "studentKey", "mode", "inputTokens", "outputTokens", "costUsd", "latencyMs", "guardrail", "answered", "stages", "topic", "action", "handover", "profile", "conversationKey"], "turn usage");
+        onlyKeys(plainObject(input, "turn usage"), ["at", "siteId", "studentKey", "mode", "inputTokens", "outputTokens", "costUsd", "latencyMs", "guardrail", "answered", "stages", "topic", "action", "handover", "profile", "outcome", "conversationKey"], "turn usage");
         if (typeof input.answered !== "boolean") invalid("answered must be a boolean");
         const doc: TurnUsageDoc = {
           _id: randomUUID(),
@@ -550,11 +582,7 @@ export function createAdminStore(db: Db, options: AdminStoreOptions = {}): Admin
           ...(input.guardrail === undefined ? {} : { guardrail: pattern(input.guardrail, GUARDRAIL_NAME, "guardrail (a rule name, not text)") }),
           answered: input.answered,
           ...(input.stages === undefined ? {} : { stages: stageTimes(input.stages) }),
-          ...(input.topic === undefined ? {} : { topic: oneOf(input.topic, USAGE_TOPICS, "topic") }),
-          ...(input.action === undefined ? {} : { action: oneOf(input.action, USAGE_ACTIONS, "action") }),
-          ...(input.handover === undefined ? {} : { handover: oneOf(input.handover, USAGE_HANDOVERS, "handover") }),
-          ...(input.profile === undefined ? {} : { profile: oneOf(input.profile, USAGE_PROFILES, "profile") }),
-          ...(input.conversationKey === undefined ? {} : { conversationKey: pattern(input.conversationKey, STUDENT_KEY, "conversationKey (must be a 64-hex HMAC)") }),
+          ...newFields(input),
         };
         if (doc.mode === "guest") doc.expiresAt = new Date(Date.parse(doc.at) + GUEST_USAGE_RETENTION_DAYS * 24 * 60 * 60 * 1000);
         await usageC().insertOne(doc as never);
@@ -654,35 +682,52 @@ export async function aggregateMetrics(db: Db, query: MetricsQuery): Promise<Met
 }
 
 // ------------------------------------------------------------------ feature 26: per-site report
-/** One figure of the report. `value` null means "not recorded" and `reason` says why in plain words; `partial` means some turns of the range lacked the field. */
+/** One figure of the report. `value` null means "not recorded" and `reason` says why in plain words; `partial` means some turns of the range lacked the field or the data is incomplete (see `reason`). */
 export interface ReportMetric {
   value: number | null;
   reason?: string;
   partial?: true;
 }
+export interface TopicItem {
+  topic: UsageTopic;
+  count: number;
+}
 export interface SiteReport {
   siteId: string;
   from: string;
   to: string;
-  conversations: ReportMetric;
-  messages: ReportMetric;
+  /** Conversations per kind; there is no mixed sum. A voice session counts as one conversation. */
+  conversations: { guest: ReportMetric; signedIn: ReportMetric; voice: ReportMetric };
+  /** Messages (turns) per kind; there is no mixed sum. A voice row is one session. */
   modes: { guest: ReportMetric; signedIn: ReportMetric; voice: ReportMetric };
-  noAnswerShare: ReportMetric;
+  /** How chat turns ended (guest + signed-in text). Safety replies are their own figure, not failures. */
+  answers: { answered: ReportMetric; noSource: ReportMetric; failed: ReportMetric; safety: ReportMetric };
   answerTimeMs: { p50: ReportMetric; p90: ReportMetric };
   costUsd: ReportMetric;
   handovers: { finder: ReportMetric; counsellor: ReportMetric };
   profileRecords: { needed: ReportMetric; arrived: ReportMetric; missing: ReportMetric };
   testTurns: ReportMetric;
-  topics: { items: Array<{ topic: UsageTopic; count: number | null; fewerThan?: number }> | null; reason?: string };
+  /** Topics under 5 turns are never shown with a number. Hidden topics are given as ONE group ("other"), and a single hidden topic is folded into it with the smallest shown one, so nothing can be subtracted. */
+  topics: { items: TopicItem[] | null; other?: { count: number | null; fewerThan?: number }; reason?: string; partial?: true };
 }
-const REPORT_PROJECTION = { at: 1, siteId: 1, studentKey: 1, mode: 1, costUsd: 1, latencyMs: 1, answered: 1, topic: 1, action: 1, handover: 1, profile: 1, conversationKey: 1 } as const;
+export const REPORT_MAX_DAYS = 62;
+export const GUEST_PARTIAL_REASON = "guest rows are kept 90 days";
+/** Under this many different signed-in students in the range, the report shows signed-in turns only. */
+export const SIGNED_IN_MIN_STUDENTS = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+interface UsageBucket {
+  _id: { mode: UsageMode; outcome: UsageOutcome | null; topic: UsageTopic | null; handover: UsageHandover | null; profile: UsageProfile | null };
+  n: number;
+  cost: number;
+}
 
 /**
- * Aggregates turn_usage for ONE site over [from, to) (instants; the caller picks IST month edges). Rows of marked test accounts are left out of every
- * figure and counted in `testTurns`. A figure that depends on the 28 Dec fields counts only rows that carry them (`topic` marks a row as recorded):
- * none recorded gives null + reason, some recorded gives the count with `partial`. Chat and guest rows are turns; a voice row is one session.
+ * Aggregates turn_usage for ONE site over [from, to) (at most 62 days; the caller picks IST month edges). Done in the database ($group / $count / one-row sorted reads), never by loading rows.
+ * Rows of marked test accounts are left out of every figure and counted in `testTurns`. A figure that depends on the 28 Dec fields counts only rows that carry them:
+ * none recorded gives null + reason, some recorded gives the count with `partial`. A range that starts before the guest-row retention (90 days before `now`) marks guest and mixed figures partial.
  */
-export async function aggregateSiteReport(db: Db, query: { siteId: string; from: string | Date; to: string | Date }): Promise<SiteReport> {
+export async function aggregateSiteReport(db: Db, query: { siteId: string; from: string | Date; to: string | Date; now?: Date }): Promise<SiteReport> {
   const siteId = pattern(query.siteId, SITE_ID, "siteId");
   let from: string;
   let to: string;
@@ -693,53 +738,132 @@ export async function aggregateSiteReport(db: Db, query: { siteId: string; from:
     throw new AdminStoreError("range", "from and to must be valid dates");
   }
   if (!(from < to)) throw new AdminStoreError("range", "from must be before to");
-  const all = await db.collection<TurnUsageDoc>("turn_usage").find({ siteId, at: { $gte: from, $lt: to } } as never, { projection: REPORT_PROJECTION as never }).toArray();
-  const testKeys = new Set((await db.collection<TestAccountDoc>("test_accounts").find({ siteId } as never).toArray()).map((t) => t.studentKey));
-  const isTest = (r: TurnUsageDoc): boolean => r.studentKey !== undefined && testKeys.has(r.studentKey);
-  const rows = all.filter((r) => !isTest(r));
-  const turns = rows.filter((r) => r.mode !== "voice");
-  const voice = rows.filter((r) => r.mode === "voice");
-  const recorded = turns.filter((r) => r.topic !== undefined);
+  if (Date.parse(to) - Date.parse(from) > REPORT_MAX_DAYS * DAY_MS) throw new AdminStoreError("range", `the range may be at most ${REPORT_MAX_DAYS} days`);
+  const nowMs = (query.now ?? new Date()).getTime();
+  const guestPartial = Date.parse(from) < nowMs - GUEST_USAGE_RETENTION_DAYS * DAY_MS;
+
+  const usage = db.collection<TurnUsageDoc>("turn_usage");
+  const testKeys = (await db.collection<TestAccountDoc>("test_accounts").find({ siteId } as never).toArray()).map((t) => t.studentKey);
+  const base = { siteId, at: { $gte: from, $lt: to } };
+  const real = testKeys.length === 0 ? base : { ...base, studentKey: { $nin: testKeys } };
+  const countOf = (filter: Record<string, unknown>): Promise<number> => usage.countDocuments(filter as never);
+  const distinct = async (filter: Record<string, unknown>, field: string): Promise<number> => {
+    const out = await usage.aggregate<{ n: number }>([{ $match: filter }, { $group: { _id: `$${field}` } }, { $count: "n" }]).toArray();
+    return out[0]?.n ?? 0;
+  };
+
+  // One bounded result: a bucket per (mode, outcome, topic, handover, profile) that occurs, at most a few hundred.
+  const raw = await usage
+    .aggregate<UsageBucket>([
+      { $match: real },
+      { $group: { _id: { mode: "$mode", outcome: "$outcome", topic: "$topic", handover: "$handover", profile: "$profile" }, n: { $sum: 1 }, cost: { $sum: "$costUsd" } } },
+    ])
+    .toArray();
+  // The server leaves a missing field out of the group key object; read it as null.
+  const buckets: UsageBucket[] = raw.map((b) => ({ ...b, _id: { mode: b._id.mode, outcome: b._id.outcome ?? null, topic: b._id.topic ?? null, handover: b._id.handover ?? null, profile: b._id.profile ?? null } }));
+  const sum = (pick: (b: UsageBucket) => boolean, field: "n" | "cost" = "n"): number => buckets.filter(pick).reduce((a, b) => a + b[field], 0);
+  const isTurn = (b: UsageBucket): boolean => b._id.mode !== "voice";
+  const turnsN = sum(isTurn);
+  const guestN = sum((b) => b._id.mode === "guest");
+  const chatN = sum((b) => b._id.mode === "chat");
+  const voiceN = sum((b) => b._id.mode === "voice");
+  const totalN = turnsN + voiceN;
+
   const NOT_YET = "not recorded: turns in this period were saved before this figure was tracked";
   const NO_TURNS = "not recorded: there were no chat turns in this period";
   const num = (value: number): ReportMetric => ({ value });
-  /** A count over `recorded` rows: null when no turn recorded the field, partial when only some did. */
-  const fromRecorded = (count: number): ReportMetric => {
-    if (turns.length === 0) return { value: null, reason: NO_TURNS };
-    if (recorded.length === 0) return { value: null, reason: NOT_YET };
-    return recorded.length < turns.length ? { value: count, partial: true, reason: "counted only from turns that recorded it" } : num(count);
+  const withReason = (m: ReportMetric, reason: string): ReportMetric => ({ ...m, partial: true, reason: m.reason === undefined ? reason : `${m.reason}; ${reason}` });
+  /** A guest or mixed figure over a range that reaches past guest retention is incomplete. A figure that is null (nothing to show) stays as it is. */
+  const guesty = (m: ReportMetric): ReportMetric => (guestPartial && m.value !== null ? withReason(m, GUEST_PARTIAL_REASON) : m);
+  /** A count over the rows that carry one field: `recordedN` of `ofN` rows carry it. */
+  const recordedMetric = (count: number, recordedN: number, ofN: number): ReportMetric => {
+    if (ofN === 0) return { value: null, reason: NO_TURNS };
+    if (recordedN === 0) return { value: null, reason: NOT_YET };
+    return recordedN < ofN ? { value: count, partial: true, reason: "counted only from turns that recorded it" } : num(count);
   };
-  const share = (n: number, d: number): ReportMetric => (d === 0 ? { value: null, reason: NO_TURNS } : num(snap(n / d)));
 
-  const keyed = new Set(turns.filter((r) => r.conversationKey !== undefined).map((r) => r.conversationKey!));
-  const unkeyed = turns.filter((r) => r.conversationKey === undefined).length;
-  let conversations: ReportMetric;
-  if (turns.length > 0 && keyed.size === 0) conversations = voice.length > 0 ? { value: voice.length, partial: true, reason: "voice sessions only: chat conversations were not recorded in this period" } : { value: null, reason: NOT_YET };
-  else conversations = unkeyed > 0 ? { value: keyed.size + voice.length, partial: true, reason: "counted only from turns that recorded it" } : num(keyed.size + voice.length);
+  // conversations: distinct keyed ids per kind; a turn without a key (an old row) makes the figure partial.
+  const conversationsOf = async (mode: "guest" | "chat", turnsOfKind: number): Promise<ReportMetric> => {
+    if (turnsOfKind === 0) return { value: 0 };
+    const keyedRows = await countOf({ ...real, mode, conversationKey: { $exists: true } });
+    if (keyedRows === 0) return { value: null, reason: NOT_YET };
+    const value = await distinct({ ...real, mode, conversationKey: { $exists: true } }, "conversationKey");
+    return keyedRows < turnsOfKind ? { value, partial: true, reason: "counted only from turns that recorded it" } : num(value);
+  };
 
-  const times = turns.map((r) => r.latencyMs);
-  const timeMetric = (p: number): ReportMetric => (times.length === 0 ? { value: null, reason: NO_TURNS } : num(nearestRank(times, p)));
-  const cost = rows.reduce((a, r) => a + r.costUsd, 0);
-  const costMetric: ReportMetric = rows.length === 0 ? { value: null, reason: "not recorded: there were no turns in this period" } : cost === 0 ? { value: null, reason: "not recorded: no model cost was reported for these turns" } : num(snap(cost));
+  // Small site: with fewer than 5 different signed-in students, the signed-in side shows only the number of turns.
+  const signedInStudents = chatN + voiceN === 0 ? 0 : await distinct({ ...real, mode: { $in: ["chat", "voice"] }, studentKey: { $exists: true } }, "studentKey");
+  const smallSite = signedInStudents > 0 && signedInStudents < SIGNED_IN_MIN_STUDENTS;
+  const SMALL = `fewer than ${SIGNED_IN_MIN_STUDENTS} different signed-in students this period, so only the number of turns is shown`;
+  const smallMetric: ReportMetric = { value: null, reason: SMALL };
 
-  const needed = recorded.filter((r) => r.profile !== undefined && r.profile !== "not_needed");
+  const conversations = {
+    guest: guesty(await conversationsOf("guest", guestN)),
+    signedIn: smallSite ? smallMetric : await conversationsOf("chat", chatN),
+    voice: num(voiceN),
+  };
+
+  // answers: only turns that carry an outcome count; a count with some turns lacking one is partial.
+  const withOutcome = sum((b) => isTurn(b) && b._id.outcome !== null);
+  const outcomeMetric = (kind: UsageOutcome): ReportMetric => guesty(recordedMetric(sum((b) => isTurn(b) && b._id.outcome === kind), withOutcome, turnsN));
+  const answers = { answered: outcomeMetric("answered"), noSource: outcomeMetric("no_source"), failed: outcomeMetric("failed"), safety: outcomeMetric("safety") };
+
+  // answer time: the value at nearest rank, read as ONE row of the sorted field (sort + skip + limit), never the whole list.
+  const turnFilter = { ...real, mode: { $ne: "voice" } };
+  const timeAt = async (p: number): Promise<ReportMetric> => {
+    if (turnsN === 0) return { value: null, reason: NO_TURNS };
+    const rank = Math.min(turnsN, Math.max(1, Math.ceil((p * turnsN) / 100)));
+    const [row] = await usage.find(turnFilter as never, { projection: { latencyMs: 1 }, sort: { latencyMs: 1 }, skip: rank - 1, limit: 1, allowDiskUse: true } as never).toArray();
+    return row === undefined ? { value: null, reason: NO_TURNS } : guesty(num(row.latencyMs));
+  };
+
+  const cost = sum(() => true, "cost");
+  const costMetric: ReportMetric = totalN === 0 ? { value: null, reason: "not recorded: there were no turns in this period" } : cost === 0 ? { value: null, reason: "not recorded: no model cost was reported for these turns" } : guesty(num(snap(cost)));
+
+  const topicRows = sum((b) => isTurn(b) && b._id.topic !== null);
+  const handoverMetric = (kind: UsageHandover): ReportMetric => guesty(recordedMetric(sum((b) => isTurn(b) && b._id.handover === kind), topicRows, turnsN));
+
+  // profile records are a signed-in figure (only a signed-in turn can need one).
+  const chatWithProfile = sum((b) => b._id.mode === "chat" && b._id.profile !== null);
+  const needed = sum((b) => b._id.mode === "chat" && (b._id.profile === "arrived" || b._id.profile === "missing"));
+  const profileMetric = (n: number): ReportMetric => (smallSite ? smallMetric : recordedMetric(n, chatWithProfile, chatN));
+
   const counts = new Map<UsageTopic, number>();
-  for (const r of recorded) if ((USAGE_TOPICS as readonly string[]).includes(r.topic!)) counts.set(r.topic!, (counts.get(r.topic!) ?? 0) + 1);
-  const items = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([topic, count]) => (count < TOPIC_MIN_COUNT ? { topic, count: null, fewerThan: TOPIC_MIN_COUNT } : { topic, count }));
+  for (const b of buckets) if (isTurn(b) && b._id.topic !== null && (USAGE_TOPICS as readonly string[]).includes(b._id.topic)) counts.set(b._id.topic, (counts.get(b._id.topic) ?? 0) + b.n);
+  const ordered = [...counts].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
+  let shown = ordered.filter(([, n]) => n >= TOPIC_MIN_COUNT);
+  const hidden = ordered.filter(([, n]) => n < TOPIC_MIN_COUNT);
+  let other: { count: number | null; fewerThan?: number } | undefined;
+  if (hidden.length > 0) {
+    const group = [...hidden];
+    // One hidden topic alone could be found by subtraction from the totals: fold the smallest shown topic into the group.
+    if (group.length === 1 && shown.length > 0) group.push(shown.pop()!);
+    const total = group.reduce((a, [, n]) => a + n, 0);
+    other = total >= TOPIC_MIN_COUNT ? { count: total } : { count: null, fewerThan: TOPIC_MIN_COUNT };
+  }
+  const topics: SiteReport["topics"] =
+    topicRows === 0
+      ? { items: null, reason: turnsN === 0 ? NO_TURNS : NOT_YET }
+      : { items: shown.map(([topic, count]) => ({ topic, count })), ...(other ? { other } : {}), ...(topicRows < turnsN ? { partial: true as const, reason: "counted only from turns that recorded it" } : {}) };
+  if (guestPartial && topicRows > 0) {
+    topics.partial = true;
+    topics.reason = topics.reason === undefined ? GUEST_PARTIAL_REASON : `${topics.reason}; ${GUEST_PARTIAL_REASON}`;
+  }
+
+  const testTurns: ReportMetric = testKeys.length === 0 ? { value: null, reason: "not recorded: no test accounts are marked for this site" } : num(await countOf({ ...base, studentKey: { $in: testKeys } }));
 
   return {
     siteId,
     from,
     to,
     conversations,
-    messages: num(turns.length),
-    modes: { guest: num(turns.filter((r) => r.mode === "guest").length), signedIn: num(turns.filter((r) => r.mode === "chat").length), voice: num(voice.length) },
-    noAnswerShare: share(turns.filter((r) => r.answered === false).length, turns.length),
-    answerTimeMs: { p50: timeMetric(50), p90: timeMetric(90) },
+    modes: { guest: guesty(num(guestN)), signedIn: num(chatN), voice: num(voiceN) },
+    answers,
+    answerTimeMs: { p50: await timeAt(50), p90: await timeAt(90) },
     costUsd: costMetric,
-    handovers: { finder: fromRecorded(recorded.filter((r) => r.handover === "finder").length), counsellor: fromRecorded(recorded.filter((r) => r.handover === "counsellor").length) },
-    profileRecords: { needed: fromRecorded(needed.length), arrived: fromRecorded(needed.filter((r) => r.profile === "arrived").length), missing: fromRecorded(needed.filter((r) => r.profile === "missing").length) },
-    testTurns: testKeys.size === 0 ? { value: null, reason: "not recorded: no test accounts are marked for this site" } : num(all.length - rows.length),
-    topics: recorded.length === 0 ? { items: null, reason: turns.length === 0 ? NO_TURNS : NOT_YET } : { items },
+    handovers: { finder: handoverMetric("finder"), counsellor: handoverMetric("counsellor") },
+    profileRecords: { needed: profileMetric(needed), arrived: profileMetric(sum((b) => b._id.mode === "chat" && b._id.profile === "arrived")), missing: profileMetric(sum((b) => b._id.mode === "chat" && b._id.profile === "missing")) },
+    testTurns,
+    topics,
   };
 }

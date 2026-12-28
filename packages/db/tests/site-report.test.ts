@@ -4,12 +4,14 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AdminStoreError, aggregateSiteReport, createAdminStore, studentKeyOf, usageFieldsOf, USAGE_TOPICS } from "../src/admin-store.js";
+import { AdminStoreError, aggregateSiteReport, createAdminStore, GUEST_PARTIAL_REASON, studentKeyOf, usageFieldsOf, usageOutcomeOf, USAGE_TOPICS } from "../src/admin-store.js";
 import { createFakeDb } from "./fakes.js";
 
 const HMAC = "test-hmac-key-not-real-0123456789-abcdef";
 const FROM = "2026-11-01T00:00:00.000Z";
 const TO = "2026-12-01T00:00:00.000Z";
+const NOW = new Date("2026-12-05T00:00:00.000Z"); // 34 days after FROM: inside guest retention
+const LATE = new Date("2027-03-01T00:00:00.000Z"); // 120 days after FROM: past it
 const key = (site: string, id: string) => studentKeyOf(HMAC, site, id);
 const conv = (n: number) => String(n).padStart(64, "0");
 
@@ -34,74 +36,121 @@ function world() {
 }
 const rec = { topic: "general_questions", profile: "not_needed" };
 
-test("usage.record accepts the new optional fields and refuses a value outside the fixed lists or any text", async () => {
+const rep = (db: Parameters<typeof aggregateSiteReport>[0], over: Partial<Parameters<typeof aggregateSiteReport>[1]> = {}) => aggregateSiteReport(db, { siteId: "site-a", from: FROM, to: TO, now: NOW, ...over });
+
+test("usage.record keeps the row and drops ALL the new fields when one of them is bad; no text is ever stored", async () => {
   const { fakeDb, add } = world();
-  await add({ topic: "careers", action: "finder", handover: "finder", profile: "arrived", conversationKey: conv(1) });
-  const row = fakeDb.collection<Row>("turn_usage").all()[0]!;
-  assert.equal(row.topic, "careers");
-  assert.equal(row.handover, "finder");
-  for (const bad of [{ topic: "tell me about my marks" }, { action: "x y" }, { handover: "yes" }, { profile: "ok" }, { conversationKey: "thread-1" }]) {
-    await assert.rejects(add(bad), AdminStoreError, JSON.stringify(bad));
+  await add({ topic: "careers", action: "finder", handover: "finder", profile: "arrived", outcome: "answered", conversationKey: conv(1) });
+  let row = fakeDb.collection<Row>("turn_usage").all()[0]!;
+  assert.deepEqual([row.topic, row.handover, row.outcome, row.conversationKey], ["careers", "finder", "answered", conv(1)]);
+  for (const bad of [{ topic: "tell me about my marks" }, { action: "x y" }, { handover: "yes" }, { profile: "ok" }, { outcome: "great" }, { conversationKey: "thread-1" }]) {
+    await add({ topic: "careers", costUsd: 0.5, ...bad });
   }
-  assert.equal(fakeDb.collection("turn_usage").size(), 1);
+  const rows = fakeDb.collection<Row>("turn_usage").all();
+  assert.equal(rows.length, 7); // a bad new field never loses the row
+  for (const r of rows.slice(1)) {
+    assert.equal(r.costUsd, 0.5);
+    for (const k of ["topic", "action", "handover", "profile", "outcome", "conversationKey"]) assert.equal(r[k], undefined, k); // all dropped together
+  }
+  assert.ok(!JSON.stringify(rows).includes("my marks"));
+  // an unknown KEY is still a programmer error
+  await assert.rejects(add({ message: "hello" }), AdminStoreError);
+  row = rows[0]!;
 });
 
 test("old rows without the new fields still work (an old row is just not counted in the new figures)", async () => {
   const { db, add } = world();
   await add();
-  const r = await aggregateSiteReport(db, { siteId: "site-a", from: FROM, to: TO });
-  assert.equal(r.messages.value, 1);
+  const r = await rep(db);
+  assert.equal(r.modes.signedIn.value, 1);
   assert.equal(r.handovers.finder.value, null);
   assert.match(r.handovers.finder.reason!, /not recorded/i);
+  assert.equal(r.answers.answered.value, null);
+  assert.match(r.answers.answered.reason!, /not recorded/i);
 });
 
-test("usageFieldsOf: topic from the chosen tool, handover from the opened link, profile from the portal read; no text in, none out", () => {
-  assert.equal(usageFieldsOf({ selectedTool: "pathlynks_career_fit", ok: true, signedIn: true }).topic, "careers");
-  assert.equal(usageFieldsOf({ selectedTool: "search_kb", ok: true, signedIn: true }).topic, "general_questions");
-  assert.equal(usageFieldsOf({ selectedTool: undefined, ok: true, signedIn: false }).topic, "general_questions");
-  assert.equal(usageFieldsOf({ selectedTool: "something_new", ok: true, signedIn: true }).topic, "general_questions");
-  const f = usageFieldsOf({ selectedTool: "navigate_steps", hostActionUrl: "https://x.test/ai-university-finder-study-abroad?q=1", ok: true, signedIn: true });
+test("usageFieldsOf: topic from the chosen tool, handover from the opened link, profile from the record result; no text in, none out", () => {
+  const base = { state: "ok", signedIn: true };
+  assert.equal(usageFieldsOf({ ...base, selectedTool: "pathlynks_career_fit" }).topic, "careers");
+  assert.equal(usageFieldsOf({ ...base, selectedTool: "search_kb" }).topic, "general_questions");
+  assert.equal(usageFieldsOf({ ...base, signedIn: false }).topic, "general_questions");
+  assert.equal(usageFieldsOf({ ...base, selectedTool: "something_new" }).topic, "general_questions");
+  // Names that exist on every object must not be read as topics (own keys only).
+  for (const t of ["constructor", "toString", "__proto__", "hasOwnProperty"]) assert.equal(usageFieldsOf({ ...base, selectedTool: t }).topic, "general_questions", t);
+  const f = usageFieldsOf({ ...base, selectedTool: "navigate_steps", hostActionUrl: "https://x.test/ai-university-finder-study-abroad?q=1" });
   assert.equal(f.handover, "finder");
   assert.equal(f.action, "finder");
-  const c = usageFieldsOf({ hostActionUrl: "https://x.test/packages", ok: true, signedIn: true });
-  assert.equal(c.handover, "counsellor");
-  assert.equal(usageFieldsOf({ hostActionUrl: "https://x.test/search?q=universities", ok: true, signedIn: true }).handover, "finder");
-  // Only the exact pages count; a look-alike path or a page that merely mentions counselling is another link.
-  for (const u of ["https://x.test/counselling-tips", "https://x.test/search/extra", "https://x.test/packages/x", "https://x.test/university-finder"]) assert.equal(usageFieldsOf({ hostActionUrl: u, ok: true, signedIn: true }).handover, undefined, u);
-  const o = usageFieldsOf({ hostActionUrl: "https://x.test/colleges", ok: true, signedIn: true });
+  assert.equal(usageFieldsOf({ ...base, hostActionUrl: "https://x.test/packages" }).handover, "counsellor");
+  assert.equal(usageFieldsOf({ ...base, hostActionUrl: "https://x.test/search?q=universities" }).handover, "finder");
+  for (const u of ["https://x.test/counselling-tips", "https://x.test/search/extra", "https://x.test/packages/x", "https://x.test/university-finder"]) assert.equal(usageFieldsOf({ ...base, hostActionUrl: u }).handover, undefined, u);
+  const o = usageFieldsOf({ ...base, hostActionUrl: "https://x.test/colleges" });
   assert.equal(o.handover, undefined);
   assert.equal(o.action, "other_link");
-  assert.equal(usageFieldsOf({ selectedTool: "pathlynks_profile", ok: true, signedIn: true }).profile, "arrived");
-  assert.equal(usageFieldsOf({ selectedTool: "pathlynks_profile", ok: false, signedIn: true }).profile, "missing");
-  assert.equal(usageFieldsOf({ selectedTool: "pathlynks_profile", ok: true, retryable: true, signedIn: true }).profile, "missing");
-  assert.equal(usageFieldsOf({ selectedTool: "search_kb", ok: true, signedIn: true }).profile, "not_needed");
-  assert.equal(usageFieldsOf({ selectedTool: "pathlynks_profile", ok: true, signedIn: false }).profile, "not_needed");
+  // profile: the record tool's own result decides, not the reply state.
+  assert.equal(usageFieldsOf({ ...base, selectedTool: "pathlynks_profile", recordArrived: true }).profile, "arrived");
+  assert.equal(usageFieldsOf({ ...base, selectedTool: "pathlynks_profile", recordArrived: false }).profile, "missing");
+  assert.equal(usageFieldsOf({ ...base, selectedTool: "pathlynks_profile" }).profile, "missing");
+  assert.equal(usageFieldsOf({ ...base, selectedTool: "search_kb", recordArrived: true }).profile, "not_needed");
+  assert.equal(usageFieldsOf({ ...base, selectedTool: "pathlynks_profile", signedIn: false, recordArrived: true }).profile, "not_needed");
   for (const t of ["careers", "general_questions"]) assert.ok((USAGE_TOPICS as readonly string[]).includes(t));
 });
 
-test("report: counts, modes, no-answer share, answer time, cost for one site and range (hand computed)", async () => {
-  const { db, add } = world();
-  await add({ ...rec, latencyMs: 1000, conversationKey: conv(1), costUsd: 0.01 });
-  await add({ ...rec, latencyMs: 2000, conversationKey: conv(1), costUsd: 0.02, answered: false });
-  await add({ ...rec, latencyMs: 3000, conversationKey: conv(2), costUsd: 0.03, mode: "guest", studentKey: undefined });
-  await add({ ...rec, latencyMs: 4000, conversationKey: conv(3), costUsd: 0.04 });
-  await add({ mode: "voice", latencyMs: 600000, costUsd: 0.1 });
-  const r = await aggregateSiteReport(db, { siteId: "site-a", from: FROM, to: TO });
-  assert.equal(r.messages.value, 4); // chat + guest turns
-  assert.deepEqual([r.modes.signedIn.value, r.modes.guest.value, r.modes.voice.value], [3, 1, 1]);
-  assert.equal(r.conversations.value, 4); // 3 keyed chat/guest conversations + 1 voice session
-  assert.equal(r.noAnswerShare.value, 0.25);
-  assert.equal(r.answerTimeMs.p50.value, 2000); // voice session length is not an answer time
-  assert.equal(r.answerTimeMs.p90.value, 4000);
-  assert.equal(r.costUsd.value, 0.2);
+test("outcome mapping: safety replies are their own kind, never failures; every real reply state is covered", () => {
+  assert.equal(usageOutcomeOf({ state: "ok" }), "answered");
+  assert.equal(usageOutcomeOf({ state: "no_sourced_answer" }), "no_source");
+  assert.equal(usageOutcomeOf({ state: "escalated" }), "safety");
+  assert.equal(usageOutcomeOf({ state: "concern" }), "safety");
+  assert.equal(usageOutcomeOf({ state: "sign_in_required" }), "answered");
+  assert.equal(usageOutcomeOf({ state: "ok", retryable: true }), "failed");
+  assert.equal(usageOutcomeOf({ state: "escalated", retryable: true }), "safety"); // a crisis reply is never called a failure
 });
 
-test("report: zero turns is a real 0 for counts but 'not recorded' for shares, times and per-turn figures, never 0", async () => {
+test("report: counts per kind, answers split, answer time, cost for one site and range (hand computed)", async () => {
+  const { db, add } = world();
+  const st = (n: number) => key("site-a", `s-${n}`);
+  await add({ ...rec, studentKey: st(1), latencyMs: 1000, conversationKey: conv(1), costUsd: 0.01, outcome: "answered" });
+  await add({ ...rec, studentKey: st(2), latencyMs: 2000, conversationKey: conv(1), costUsd: 0.02, outcome: "no_source" });
+  await add({ ...rec, latencyMs: 3000, conversationKey: conv(2), costUsd: 0.03, mode: "guest", studentKey: undefined, outcome: "failed" });
+  await add({ ...rec, studentKey: st(3), latencyMs: 4000, conversationKey: conv(3), costUsd: 0.04, outcome: "safety" });
+  await add({ ...rec, studentKey: st(4), latencyMs: 1500, conversationKey: conv(3), costUsd: 0.015, outcome: "answered" });
+  await add({ ...rec, studentKey: st(5), latencyMs: 2500, conversationKey: conv(3), costUsd: 0.025, outcome: "answered" });
+  await add({ mode: "voice", studentKey: st(1), latencyMs: 600000, costUsd: 0.1 });
+  const r = await rep(db);
+  assert.deepEqual([r.modes.signedIn.value, r.modes.guest.value, r.modes.voice.value], [5, 1, 1]);
+  assert.deepEqual([r.conversations.signedIn.value, r.conversations.guest.value, r.conversations.voice.value], [2, 1, 1]);
+  assert.deepEqual([r.answers.answered.value, r.answers.noSource.value, r.answers.failed.value, r.answers.safety.value], [3, 1, 1, 1]);
+  assert.equal(r.answerTimeMs.p50.value, 2000); // sorted 1000 1500 2000 2500 3000 4000; the voice session length is not an answer time
+  assert.equal(r.answerTimeMs.p90.value, 4000);
+  assert.equal(r.costUsd.value, 0.24);
+  assert.ok(!("messages" in r) && !("noAnswerShare" in r), "no mixed sum, no old share");
+});
+
+test("report: the answer time comes from sorted one-row reads, never from loading the rows", async () => {
+  const { db, add, fakeDb } = world();
+  for (const ms of [5000, 100, 900, 300, 700, 200, 800, 400, 600, 500]) await add({ ...rec, latencyMs: ms });
+  const usage = fakeDb.collection<Row>("turn_usage") as unknown as { find: (f: unknown, o?: Record<string, unknown>) => unknown };
+  const calls: Array<Record<string, unknown> | undefined> = [];
+  const orig = usage.find.bind(usage);
+  usage.find = (f, o) => (calls.push(o), orig(f, o));
+  const r = await rep(db);
+  assert.equal(r.answerTimeMs.p50.value, 500);
+  assert.equal(r.answerTimeMs.p90.value, 900);
+  assert.equal(calls.length, 2);
+  for (const o of calls) assert.equal(o?.limit, 1);
+});
+
+test("report: more than 62 days is refused", async () => {
   const { db } = world();
-  const r = await aggregateSiteReport(db, { siteId: "site-a", from: FROM, to: TO });
-  assert.equal(r.messages.value, 0);
-  assert.equal(r.noAnswerShare.value, null);
-  assert.ok(r.noAnswerShare.reason);
+  await rep(db, { from: "2026-10-01T00:00:00.000Z", to: "2026-12-02T00:00:00.000Z" }); // exactly 62 days
+  await assert.rejects(rep(db, { from: "2026-10-01T00:00:00.000Z", to: "2026-12-02T00:00:00.001Z" }), (e: unknown) => e instanceof AdminStoreError && e.code === "range");
+});
+
+test("report: zero turns is a real 0 for counts but 'not recorded' for times and per-turn figures, never 0", async () => {
+  const { db } = world();
+  const r = await rep(db);
+  assert.equal(r.modes.signedIn.value, 0);
+  assert.equal(r.answers.answered.value, null);
+  assert.ok(r.answers.answered.reason);
   assert.equal(r.answerTimeMs.p50.value, null);
   assert.equal(r.costUsd.value, null);
   assert.equal(r.topics.items, null);
@@ -110,7 +159,7 @@ test("report: zero turns is a real 0 for counts but 'not recorded' for shares, t
 test("report: cost that is zero on every row is not recorded, not 0", async () => {
   const { db, add } = world();
   await add({ ...rec, costUsd: 0 });
-  const r = await aggregateSiteReport(db, { siteId: "site-a", from: FROM, to: TO });
+  const r = await rep(db);
   assert.equal(r.costUsd.value, null);
   assert.match(r.costUsd.reason!, /cost/i);
 });
@@ -122,58 +171,115 @@ test("report: range edges are from-inclusive, to-exclusive; another site is left
   await add({ ...rec, at: TO });
   await add({ ...rec, at: "2026-10-31T23:59:59.999Z" });
   await add({ ...rec, siteId: "site-b", studentKey: key("site-b", "s1") });
-  const r = await aggregateSiteReport(db, { siteId: "site-a", from: FROM, to: TO });
-  assert.equal(r.messages.value, 2);
-  // An IST month (caller passes the instants) holds exactly the rows between the two instants.
-  const ist = await aggregateSiteReport(db, { siteId: "site-a", from: "2026-10-31T18:30:00.000Z", to: "2026-11-30T18:30:00.000Z" });
-  assert.equal(ist.messages.value, 2); // FROM row + the 2026-10-31T23:59 row; not the 2026-11-30T23:59 one
+  assert.equal((await rep(db)).modes.signedIn.value, 2);
+  const ist = await rep(db, { from: "2026-10-31T18:30:00.000Z", to: "2026-11-30T18:30:00.000Z" });
+  assert.equal(ist.modes.signedIn.value, 2); // FROM row + the 2026-10-31T23:59 row; not the 2026-11-30T23:59 one
 });
 
 test("report: bad range or bad site is refused", async () => {
   const { db } = world();
-  await assert.rejects(aggregateSiteReport(db, { siteId: "site-a", from: TO, to: FROM }), AdminStoreError);
-  await assert.rejects(aggregateSiteReport(db, { siteId: "bad site!", from: FROM, to: TO }), AdminStoreError);
-  await assert.rejects(aggregateSiteReport(db, { siteId: "site-a", from: "nope", to: TO }), AdminStoreError);
+  await assert.rejects(rep(db, { from: TO, to: FROM }), AdminStoreError);
+  await assert.rejects(rep(db, { siteId: "bad site!" }), AdminStoreError);
+  await assert.rejects(rep(db, { from: "nope" }), AdminStoreError);
 });
 
-test("report: handovers, profile records and conversations count only rows that recorded the field; a mixed month says partial", async () => {
+test("report: handovers and profile records count only rows that recorded the field; a mixed month says partial", async () => {
   const { db, add } = world();
   await add(); // old row: no new fields
   await add({ ...rec, handover: "finder", action: "finder", conversationKey: conv(1) });
   await add({ ...rec, handover: "counsellor", action: "counsellor", conversationKey: conv(1) });
   await add({ ...rec, topic: "careers", profile: "arrived", conversationKey: conv(2) });
   await add({ ...rec, topic: "careers", profile: "missing", conversationKey: conv(2) });
-  const r = await aggregateSiteReport(db, { siteId: "site-a", from: FROM, to: TO });
+  // six distinct students keep the signed-in side out of the small-site rule
+  for (let i = 0; i < 6; i++) await add({ ...rec, studentKey: key("site-a", `many-${i}`) });
+  const r = await rep(db);
   assert.equal(r.handovers.finder.value, 1);
   assert.equal(r.handovers.finder.partial, true);
   assert.equal(r.handovers.counsellor.value, 1);
   assert.equal(r.profileRecords.arrived.value, 1);
   assert.equal(r.profileRecords.missing.value, 1);
   assert.equal(r.profileRecords.needed.value, 2);
-  assert.equal(r.conversations.value, 2);
-  assert.equal(r.conversations.partial, true);
+  assert.equal(r.conversations.signedIn.value, 2);
+  assert.equal(r.conversations.signedIn.partial, true);
 });
 
 test("report: a month that is fully recorded is not partial and a recorded zero is a real 0", async () => {
   const { db, add } = world();
-  await add({ ...rec, conversationKey: conv(1) });
-  const r = await aggregateSiteReport(db, { siteId: "site-a", from: FROM, to: TO });
+  await add({ ...rec, conversationKey: conv(1), outcome: "answered" });
+  const r = await rep(db);
   assert.equal(r.handovers.finder.value, 0);
   assert.equal(r.handovers.finder.partial, undefined);
-  assert.equal(r.conversations.value, 1);
+  assert.equal(r.answers.failed.value, 0);
 });
 
-test("report: topics are counts per fixed key; fewer than 5 is hidden; an unknown stored topic is not shown as text", async () => {
+test("report: a range that starts before guest retention marks guest and mixed figures partial, with the reason; signed-in figures stay whole", async () => {
+  const { db, add } = world();
+  for (let i = 0; i < 6; i++) await add({ ...rec, studentKey: key("site-a", `s-${i}`), conversationKey: conv(i + 1), outcome: "answered", handover: "finder" });
+  await add({ ...rec, mode: "guest", studentKey: undefined, conversationKey: conv(50), outcome: "answered" });
+  const recent = await rep(db); // 34 days
+  assert.equal(recent.modes.guest.partial, undefined);
+  assert.equal(recent.answers.answered.partial, undefined);
+  const old = await rep(db, { now: LATE }); // 120 days: guest rows older than 90 days are gone
+  for (const m of [old.modes.guest, old.conversations.guest, old.answers.answered, old.answerTimeMs.p50, old.costUsd, old.handovers.finder]) {
+    assert.equal(m.partial, true);
+    assert.match(m.reason!, new RegExp(GUEST_PARTIAL_REASON));
+  }
+  assert.equal(old.topics.partial, true);
+  assert.match(old.topics.reason!, new RegExp(GUEST_PARTIAL_REASON));
+  assert.equal(old.modes.signedIn.partial, undefined);
+  assert.equal(old.conversations.signedIn.partial, undefined);
+  assert.equal(old.modes.guest.value, 1); // the number itself is unchanged; only the label changes
+  // exactly 90 days is still whole
+  const edge = await rep(db, { now: new Date(Date.parse(FROM) + 90 * 86400000) });
+  assert.equal(edge.modes.guest.partial, undefined);
+});
+
+test("report: topics under 5 are never shown with a number, and what is hidden cannot be found by subtraction", async () => {
   const { db, add, fakeDb } = world();
-  for (let i = 0; i < 5; i++) await add({ ...rec, topic: "careers" });
+  for (let i = 0; i < 6; i++) await add({ ...rec, topic: "careers" });
   for (let i = 0; i < 4; i++) await add({ ...rec, topic: "visa_and_money" });
   await fakeDb.collection<Row>("turn_usage").insertOne({ _id: "x", at: "2026-11-11T00:00:00.000Z", siteId: "site-a", mode: "chat", inputTokens: 1, outputTokens: 1, costUsd: 1, latencyMs: 1, answered: true, topic: "my marks are 71 in maths" } as never);
-  const r = await aggregateSiteReport(db, { siteId: "site-a", from: FROM, to: TO });
-  const items = r.topics.items!;
-  assert.deepEqual(items.find((t) => t.topic === "careers"), { topic: "careers", count: 5 });
-  assert.deepEqual(items.find((t) => t.topic === "visa_and_money"), { topic: "visa_and_money", count: null, fewerThan: 5 });
-  assert.ok(items.every((t) => (USAGE_TOPICS as readonly string[]).includes(t.topic)));
-  assert.ok(!JSON.stringify(r).includes("71 in maths"));
+  const one = await rep(db);
+  // one hidden topic (4): folded with the smallest shown one (6) into a single group of 10
+  assert.deepEqual(one.topics.items, []);
+  assert.deepEqual(one.topics.other, { count: 10 });
+  assert.ok(!JSON.stringify(one).includes("71 in maths"));
+  assert.ok(!JSON.stringify(one.topics).includes("visa_and_money"));
+  // two hidden topics are given as ONE group (4 + 2 together)
+  await add({ ...rec, topic: "planning" });
+  await add({ ...rec, topic: "planning" });
+  const two = await rep(db);
+  assert.deepEqual(two.topics.items, [{ topic: "careers", count: 6 }]);
+  assert.deepEqual(two.topics.other, { count: 6 });
+  assert.ok(!JSON.stringify(two.topics).includes("planning") && !JSON.stringify(two.topics).includes("visa_and_money"));
+});
+
+test("report: a hidden group under 5 shows 'fewer than 5' and no number", async () => {
+  const { db, add } = world();
+  for (let i = 0; i < 6; i++) await add({ ...rec, topic: "careers" });
+  await add({ ...rec, topic: "visa_and_money" });
+  await add({ ...rec, topic: "planning" });
+  const r = await rep(db);
+  assert.deepEqual(r.topics.items, [{ topic: "careers", count: 6 }]);
+  assert.deepEqual(r.topics.other, { count: null, fewerThan: 5 });
+  const only = world();
+  await only.add({ ...rec, topic: "explore" });
+  assert.deepEqual((await rep(only.db)).topics.other, { count: null, fewerThan: 5 }); // nothing shown to fold with
+});
+
+test("report: fewer than 5 different signed-in students shows signed-in turns only, and says why; 5 or more shows the full figures", async () => {
+  const { db, add } = world();
+  for (let i = 0; i < 4; i++) await add({ ...rec, studentKey: key("site-a", `s-${i}`), conversationKey: conv(i + 1), profile: "arrived" });
+  const small = await rep(db);
+  assert.equal(small.modes.signedIn.value, 4);
+  assert.equal(small.conversations.signedIn.value, null);
+  assert.match(small.conversations.signedIn.reason!, /fewer than 5/);
+  assert.equal(small.profileRecords.arrived.value, null);
+  assert.match(small.profileRecords.arrived.reason!, /fewer than 5/);
+  await add({ ...rec, studentKey: key("site-a", "s-4"), conversationKey: conv(5), profile: "arrived" });
+  const big = await rep(db);
+  assert.equal(big.conversations.signedIn.value, 5);
+  assert.equal(big.conversations.signedIn.reason, undefined);
 });
 
 test("test accounts: marked keys are excluded from every figure and counted on their own; the list is per site and never holds a plain id", async () => {
@@ -184,9 +290,8 @@ test("test accounts: marked keys are excluded from every figure and counted on t
   await add({ ...rec, studentKey: t, conversationKey: conv(9) });
   await add({ ...rec, studentKey: t, conversationKey: conv(9), costUsd: 5 });
   await add({ ...rec, conversationKey: conv(1) });
-  const r = await aggregateSiteReport(db, { siteId: "site-a", from: FROM, to: TO });
-  assert.equal(r.messages.value, 1);
-  assert.equal(r.conversations.value, 1);
+  const r = await rep(db);
+  assert.equal(r.modes.signedIn.value, 1);
   assert.equal(r.costUsd.value, 0.01);
   assert.equal(r.testTurns.value, 2);
   assert.deepEqual(await store.testAccounts.list("site-a"), [t]);
@@ -198,7 +303,7 @@ test("test accounts: marked keys are excluded from every figure and counted on t
 
 test("test accounts: with none marked the test-turn figure is 'not recorded', not 0; a malformed key is refused", async () => {
   const { db, store } = world();
-  const r = await aggregateSiteReport(db, { siteId: "site-a", from: FROM, to: TO });
+  const r = await rep(db);
   assert.equal(r.testTurns.value, null);
   assert.match(r.testTurns.reason!, /no test accounts/i);
   await assert.rejects(store.testAccounts.mark("site-a", "student-123", "x"), AdminStoreError);

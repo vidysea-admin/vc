@@ -8,7 +8,7 @@ import { studentKeyOf } from "@vc/db";
 import { signAdminToken } from "../src/admin-auth.js";
 import { addPartner, updatePartner } from "../src/partners.js";
 import { createHash } from "node:crypto";
-import { usageStudentKeyOf } from "../src/admin-routes.js";
+import { adminRouteScopes, usageStudentKeyOf } from "../src/admin-routes.js";
 import { ADMIN_PATH, JWT_SECRET, T0, adminWorld, passwordHash, type World } from "./admin-fixtures.js";
 
 const HM = "test-hmac-key-not-real-0123456789-abcdef";
@@ -35,9 +35,9 @@ test("report route: one read gives the figures for a site and range; a figure wi
   const res = await w.call("GET", `${ADMIN_PATH}sites/site-a/report?${RANGE}`, { token: await w.token("viewer") });
   assert.equal(res.status, 200, res.body);
   assert.equal(res.json.siteId, "site-a");
-  assert.equal(res.json.messages.value, 5);
-  assert.equal(res.json.conversations.value, null);
-  assert.ok(res.json.conversations.reason);
+  assert.equal(res.json.modes.signedIn.value, 5);
+  assert.equal(res.json.conversations.signedIn.value, null); // 5 rows of ONE student: fewer than 5 students, and no conversation key on these rows
+  assert.ok(res.json.conversations.signedIn.reason);
   assert.deepEqual(res.json.topics.items, [{ topic: "careers", count: 5 }]);
   assert.equal(res.json.testTurns.value, null);
 });
@@ -59,18 +59,66 @@ test("report route: refusals - bad range, bad site id, unknown site, no token", 
   assert.equal((await w.call("GET", `${ADMIN_PATH}sites/site-a/report?${RANGE}`)).status, 401);
 });
 
-test("site scope: an admin tied to one site reads only that site's report, features and marks; others get 403 and the list shows only theirs", async () => {
+/** The routes a site-tied admin may use, and only for their own site where the path names one. Written out here on purpose: marking a new route in the table fails this test until it is listed. */
+const SITE_OPEN = new Set(["GET me", "GET sites"]);
+const SITE_OWN = new Set(["GET sites/*/report", "GET sites/*/features", "GET sites/*/test-students", "POST sites/*/test-students", "DELETE sites/*/test-students/*"]);
+
+test("site rule: a site-tied admin is refused on EVERY route of the table except `me`, the filtered sites list and the five marked ones, and those only for their own site (even as super-admin)", async () => {
+  const w = await world();
+  await w.store.users.create({ email: "scoped-super@vc.test", passwordHash: await passwordHash(), role: "super-admin", siteId: "site-a" });
+  const token = (await signAdminToken({ sub: "scoped-super@vc.test", role: "super-admin" }, JWT_SECRET, w.clock.ms)).token;
+  const table = adminRouteScopes().filter((r) => !r.startsWith("POST login "));
+  assert.ok(table.length >= 22, `the whole table is walked (${table.length} routes)`);
+  const concrete = (pattern: string, site: string) => pattern.split("/").map((seg, i) => (seg !== "*" ? seg : i === 1 && pattern.startsWith("sites/") ? site : "a".repeat(i === 1 ? 24 : 8))).join("/");
+  const seen = new Set<string>();
+  for (const row of table) {
+    const [method, pattern, scope] = row.split(" ") as [string, string, string];
+    const key = `${method} ${pattern}`;
+    seen.add(key);
+    const own = SITE_OWN.has(key);
+    const open = SITE_OPEN.has(key);
+    // the marks in the table are exactly the expected ones
+    assert.equal(scope, open ? "open" : own ? "site" : "none", `table mark of ${key}`);
+    const q = pattern.endsWith("/report") ? `?${RANGE}` : "";
+    const onOwn = await w.call(method, `${ADMIN_PATH}${concrete(pattern, "site-a")}${q}`, { token, ...(method === "GET" ? {} : { body: {} }) });
+    const onOther = await w.call(method, `${ADMIN_PATH}${concrete(pattern, "site-b")}${q}`, { token, ...(method === "GET" ? {} : { body: {} }) });
+    if (open) {
+      assert.notEqual(onOwn.status, 403, key);
+      assert.notEqual(onOther.status, 403, key);
+    } else if (own) {
+      assert.notEqual(onOwn.status, 403, `${key} on their own site`);
+      assert.equal(onOther.status, 403, `${key} on another site`);
+    } else {
+      assert.equal(onOwn.status, 403, `${key} on their own site`);
+      assert.equal(onOther.status, 403, `${key} on another site`);
+    }
+  }
+  for (const k of [...SITE_OPEN, ...SITE_OWN]) assert.ok(seen.has(k), `${k} is in the route table`);
+  // the filtered list shows only their site; `me` carries it; an unscoped admin still sees both
+  assert.deepEqual((await w.call("GET", `${ADMIN_PATH}sites`, { token })).json.sites.map((s: { partnerId: string }) => s.partnerId), ["site-a"]);
+  assert.equal((await w.call("GET", `${ADMIN_PATH}me`, { token })).json.siteId, "site-a");
+  assert.equal((await w.call("GET", `${ADMIN_PATH}sites`, { token: await w.token("admin") })).json.sites.length, 2);
+});
+
+test("site rule: the refusals change nothing (no key rotated, no site changed, no source read) and a refused write leaves an ok:false audit row", async () => {
   const w = await world();
   const token = await scopedToken(w, "site-a");
-  assert.equal((await w.call("GET", `${ADMIN_PATH}sites/site-a/report?${RANGE}`, { token })).status, 200);
-  for (const p of ["report?" + RANGE, "features", "test-students"]) assert.equal((await w.call("GET", `${ADMIN_PATH}sites/site-b/${p}`, { token })).status, 403, p);
-  assert.equal((await w.call("POST", `${ADMIN_PATH}sites/site-b/test-students`, { token, body: { studentKey: "a".repeat(64) } })).status, 403);
-  const list = await w.call("GET", `${ADMIN_PATH}sites`, { token });
-  assert.deepEqual(list.json.sites.map((s: { partnerId: string }) => s.partnerId), ["site-a"]);
-  // an unscoped admin still sees both
-  assert.equal((await w.call("GET", `${ADMIN_PATH}sites`, { token: await w.token("admin") })).json.sites.length, 2);
-  const me = await w.call("GET", `${ADMIN_PATH}me`, { token });
-  assert.equal(me.json.siteId, "site-a");
+  const before = JSON.stringify((await w.call("GET", `${ADMIN_PATH}sites`, { token: await w.token("admin") })).json);
+  for (const [m, p, body] of [["POST", "sites/site-a/keys/rotate", { scope: "pub" }], ["PATCH", "sites/site-a", { name: "Renamed" }], ["POST", "sites/site-a/revoke", {}]] as const) {
+    assert.equal((await w.call(m, ADMIN_PATH + p, { token, body })).status, 403, p);
+  }
+  assert.equal((await w.call("GET", `${ADMIN_PATH}sources`, { token })).status, 403);
+  assert.equal((await w.call("GET", `${ADMIN_PATH}metrics?from=2026-11-01T00:00:00.000Z&to=2026-12-01T00:00:00.000Z`, { token })).status, 403);
+  assert.equal((await w.call("GET", `${ADMIN_PATH}audit`, { token })).status, 403);
+  assert.equal(JSON.stringify((await w.call("GET", `${ADMIN_PATH}sites`, { token: await w.token("admin") })).json), before);
+  assert.ok(w.auditRows().filter((r) => r.ok === false).length >= 3);
+});
+
+test("report route: the range is at most 62 days; one second more is a 400", async () => {
+  const w = await world();
+  const token = await w.token("viewer");
+  assert.equal((await w.call("GET", `${ADMIN_PATH}sites/site-a/report?from=2026-10-01T00:00:00.000Z&to=2026-12-02T00:00:00.000Z`, { token })).status, 200);
+  assert.equal((await w.call("GET", `${ADMIN_PATH}sites/site-a/report?from=2026-10-01T00:00:00.000Z&to=2026-12-02T00:00:01.000Z`, { token })).status, 400);
 });
 
 test("test accounts: mark by hashed key (or by id when the server can hash it), list shows only a short prefix, unmark removes; the report then leaves them out", async () => {
@@ -93,7 +141,7 @@ test("test accounts: mark by hashed key (or by id when the server can hash it), 
   await w.store.usage.record(rowFor("site-a", { studentKey: key }) as never);
   await w.store.usage.record(rowFor("site-a") as never);
   const rep = await w.call("GET", `${ADMIN_PATH}sites/site-a/report?${RANGE}`, { token: viewer });
-  assert.equal(rep.json.messages.value, 1);
+  assert.equal(rep.json.modes.signedIn.value, 1);
   assert.equal(rep.json.testTurns.value, 1);
   assert.equal((await w.call("DELETE", `${ADMIN_PATH}sites/site-b/test-students/${key.slice(0, 8)}`, { token: admin })).status, 404, "another site's mark cannot be removed");
   assert.equal((await w.call("DELETE", `${ADMIN_PATH}sites/site-a/test-students/${key.slice(0, 8)}`, { token: admin })).status, 200);

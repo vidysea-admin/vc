@@ -1265,7 +1265,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
               withDeadline(
                 (async () => {
                   if (!charge(usageBudgetState, deps.usageBudget ?? GUEST_USAGE_BUDGET)) return;
-                  await usage.record({ siteId: tenantKey, mode: "guest", latencyMs: Math.max(0, Date.now() - turnStart), answered: parsed.data.state === "ok", ...(chatId === undefined ? {} : { conversationId: chatId }), fields: usageFieldsOf({ ...(result.selectedTool === undefined ? {} : { selectedTool: result.selectedTool }), ...(parsed.data.hostAction ? { hostActionUrl: parsed.data.hostAction.url } : {}), ok: parsed.data.state === "ok", signedIn: false }), ...(parsed.data.state === "escalated" ? { guardrail: "crisis" } : {}), ...(Object.keys(stages).length > 0 ? { stages: { ...stages } } : {}) }, meter);
+                  await usage.record({ siteId: tenantKey, mode: "guest", latencyMs: Math.max(0, Date.now() - turnStart), answered: parsed.data.state === "ok", ...(chatId === undefined ? {} : { conversationId: chatId }), fields: usageFieldsOf({ ...(result.selectedTool === undefined ? {} : { selectedTool: result.selectedTool }), ...(parsed.data.hostAction ? { hostActionUrl: parsed.data.hostAction.url } : {}), state: parsed.data.state, ...(result.retryable === true ? { retryable: true } : {}), signedIn: false }), ...(parsed.data.state === "escalated" ? { guardrail: "crisis" } : {}), ...(Object.keys(stages).length > 0 ? { stages: { ...stages } } : {}) }, meter);
                 })(),
                 deadlineMs,
               ).catch(() => safeLog({ level: "error", event: "anonymous_usage_failed", ts: new Date().toISOString() })),
