@@ -7384,7 +7384,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
     if ((d.refersTo !== "none" && d.searchText === null) || asksSchoolChoice(input.text) || asksToExplain(input.text)) return undefined; // it points back, and nothing says at what; or it is about school
     // 28 Dec (live): the chip "What career options fit my interests?" opened a university search for "career options". A careers ask with no field, level, college or country is answered.
-    if (asksUnnamedInterest(t.typed) || (asksCareersOnly(input.text, d.searchText ?? "") && d.countries.length === 0 && countriesInLocalized(input.text).length === 0)) return undefined;
+    if (asksUnnamedInterest(t.typed) || (asksCareersOnly(input.text, d.searchText ?? "") && ((d.countries.length === 0 && countriesInLocalized(input.text).length === 0) || FACT_ASKED_RE.test(t.typed)))) return undefined; // "Which careers pay most in Germany?" is a question too; "a career in data science in Germany" may open the search
     // 23 Dec (T-24): "I prefer English-speaking countries" while two countries are weighed says which one fits. It is no search.
     if (ENGLISH_TAUGHT_RE.test(input.text) && !SHOW_WORD_RE.test(input.text) && !UNI_WORD_RE.test(input.text) && countriesInLocalized(withoutEnglish(input.text)).length === 0 && talkWaits(t.seen)) return undefined;
     // 27 Dec (live): "mera budget 25 lakh hai" while two countries are weighed goes on with the comparison, unless colleges were asked for before.

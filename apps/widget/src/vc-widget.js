@@ -2464,7 +2464,19 @@
     function removeLead(node) {
       if (node && node.parentNode) node.parentNode.removeChild(node);
     }
-    function addHelpline(m) { add("crisis", (m || "It sounds like you may be going through a hard time.") + "\n" + HELP); }
+    function addHelpline(m) { add("crisis", (m || "It sounds like you may be going through a hard time.") + "\n" + HELP); showEnd(); }
+    // 28 Dec: the newest answer is read from its first line. One that fits stays with its end in view; one taller than the chat window opens at its top.
+    // late: something added under an answer already on screen; it never moves a student who is reading elsewhere in the chat.
+    function showEnd(late) {
+      if (late && !logAtBottom) return;
+      log.scrollTop = log.scrollHeight;
+      var i = hist.length - 1, first = i < 0 ? null : hist[i].node;
+      for (; i >= 0 && hist[i].cls !== "me"; i--) first = hist[i].node;
+      if (i < 0) first = hist.length ? hist[hist.length - 1].node : null; // no question in this chat yet: only the newest line counts
+      if (!first || !first.getBoundingClientRect || !log.getBoundingClientRect) return;
+      var a = first.getBoundingClientRect(), b = log.getBoundingClientRect();
+      if (b.height > 0 && a.height > 0 && a.top < b.top) log.scrollTop += a.top - b.top - 8;
+    }
     function showReply(r, evidence) {
       var m = r.message;
       // Live and restored guest turns use the question's language, even when a cited title is in English.
@@ -2583,7 +2595,7 @@
       if (auth && r.profile && r.profile.length) { // signed-in only: an anonymous visitor has no profile, whatever a reply carries
         bubbleEl.appendChild(chipRow("used", "From your profile", r.profile.map(function (f) { return chip(factName(f.key) + ": " + f.value + (f.from ? " · " + f.from : "")); })));
       }
-      log.scrollTop = log.scrollHeight;
+      showEnd();
       return bubbleEl;
     }
     // 5 Dec 2026 (Umesh: "search krna chaiyee frontend mai"): a live reply's page action opens the site's own search. Only this page's own site and
@@ -3521,7 +3533,7 @@
             bubbleEl.appendChild(button);
             if (wait) held.timer = setTimeout(function(){ paint(wait-1); },250);
           }
-          log.scrollTop = log.scrollHeight;
+          showEnd(true);
         } catch(e) { clearEvidence(); }
       }
       paint(0);
@@ -3706,7 +3718,7 @@
         moveToSearch(h, bubbleEl, true);
       });
       row.appendChild(b); bubbleEl.appendChild(row); bubbleEl.vcOpenRow = row;
-      log.scrollTop = log.scrollHeight;
+      showEnd(true);
     }
     function dropRow(n) { if (n && n.parentNode) n.parentNode.removeChild(n); }
     function openSearch(h, bubbleEl) {
@@ -3768,7 +3780,7 @@
         b.type = "button"; b.addEventListener("click", function () { if (!destroyed && !dead && !busy && !waitTimer && d.parentNode) press(); });
         row.appendChild(b); d.appendChild(row);
       }
-      log.insertBefore(d, typing); log.scrollTop = log.scrollHeight;
+      log.insertBefore(d, typing); showEnd(true);
       outcomeLine = d;
     }
     // The page is read again with every question, so what the last search showed is not told after it, also when a slow page change still comes.
@@ -3858,7 +3870,7 @@
       if (named < 2 || !says(doc, "[data-search-university-card] button", /^\+?\s*Compare$/i)) return;
       comparePointed = words;
       bubbleEl.appendChild(el(doc, "p", "uitext caption", (/[ऀ-ॿ]/.test(r.message) ? PAGE_LINES.hi : PAGE_LINES.en).compare));
-      log.scrollTop = log.scrollHeight;
+      showEnd(true);
     }
     // The chat was closed when the page settled (a phone, or the student closed it): opening it is asking.
     function tellHeld() {
@@ -4165,7 +4177,7 @@
           }
         }
         bubbleEl.appendChild(wrap);
-        log.scrollTop = log.scrollHeight;
+        showEnd(true);
       } catch (e) {
         try { if (root.console && root.console.warn) root.console.warn("VC: programme cards unavailable"); } catch (e2) { /* nothing */ }
       }

@@ -4047,9 +4047,9 @@ export function careerTestHint(question: string): string {
 // 28 Dec: "What career options fit my interests?" (a chip of the guest reply) named software careers to a student who had told no interest. With none told the reply asks
 // first and names no fit. Review: a list of tellings always missed one ("I am creative", "in tech"), so the rule is turned round: the ask holds a career word, the student's
 // own person, a word of choosing, and otherwise nothing but the everyday words below. One word more and it is left to the model. No figure stands in the note.
-const CAREER_WORD_RE = /^(?:careers?|kariyar|professions?|become|banna|banun?|करियर|कैरियर|पेशा|बनना|बनूँ|बनूं)$/u;
+const CAREER_WORD_RE = /^(?:careers?|carr(?:e|ee)rs?|kariy[ae]r|karier|professions?|become|banna|banun?|करियर|कैरियर|पेशा|बनना|बनूँ|बनूं)$/u;
 /** A careers ask in any words: it is no search for a university by itself. */
-export const CAREER_ASK_RE = /(?<![\p{L}\p{M}])(?:careers?|kariyar|professions?|करियर|कैरियर|पेशा)(?![\p{L}\p{M}])/iu;
+export const CAREER_ASK_RE = /(?<![\p{L}\p{M}])(?:careers?|carr(?:e|ee)rs?|kariy[ae]r|karier|professions?|करियर|कैरियर|पेशा)(?![\p{L}\p{M}])/iu;
 const OWN_PERSON_RE = /^(?:i|im|me|my|mujhe|mujhko|mere|mer[ai]|apn[aei]|मुझे|मुझको|मेरे|मेरा|मेरी|मैं|अपना|अपने|अपनी)$/u;
 const CHOOSING_RE = /^(?:fits?|suits?|suitable|match(?:es|ing)?|right|best|ideal|perfect|good|better|choos(?:e|ing)|pick|take|select|should|based|according|help|suggest|recommend|options?|sahi|ach+[ai]|acch?h?[ai]|behtar|hisaa?b|mutabik|anusaa?r|chunu?n?a?|lena|chahiye|chaiye|madad|सही|अच्छा|बेहतर|बेस्ट|हिसाब|अनुसार|मुताबिक|चुनना|चुनूँ|चुनूं|चुनें|लेना|चाहिए|मदद)$/u;
 const PLAIN_ASK_WORDS = new Set((
@@ -5087,7 +5087,9 @@ export const NAMES_CARDS_RE = /(?<![\p{L}\p{M}])(?:universit(?:y|ies)|colleges?|
  *  "what is the course fee there?" and "masters ka kharcha batao" ask for a fact, "which universities give scholarships?" and "masters with low fees" for a list. */
 export const SEARCH_THING = String.raw`(?:col+eges?|universit(?:y|ies)|unis?|institutes?|courses?|program(?:me)?s?|degrees?|कॉलेज[\p{L}\p{M}]*|यूनिवर्सिटी[\p{L}\p{M}]*|विश्वविद्यालय[\p{L}\p{M}]*|कोर्स[\p{L}\p{M}]*)`;
 const SEARCH_LEVEL = String.raw`(?:masters?|m\.?s\.?c?|m\.?b\.?a|m\.?tech|b\.?tech|bachelors?|ph\.?d|mbbs|मास्टर्?स?|एम\.?बी\.?ए|बैचलर्?स?|बी\.?टेक|एम\.?टेक|पी\.?एच\.?डी)`;
-const LEVEL_TO_STUDY_RE = new RegExp(String.raw`(?<!(?<!\p{L})after\s+(?:(?:a|an|my|the|doing)\s+)?)(?<![\p{L}\p{M}\p{N}])${SEARCH_LEVEL}(?![\p{L}\p{M}\p{N}])(?!\s+(?:(?:in\s+)?(?:\p{L}+\s+){0,2}ke\s+baad|के\s+बाद))`, "iu");
+// Review (28 Dec): "show me BCA options", "LLB admission" name a course to study as much as "masters" does. "ba" and "ma" alone are also Hindi words, so they need their dots.
+const OTHER_DEGREE = String.raw`(?:b\.?\s?(?:ca|sc|com|ba|des|arch|pharma?|ed|pt|voc|fa|ds)|b\.a|m\.a|ll\.?\s?[bm]|m\.?\s?(?:ca|com|des|arch|pharma?|phil|ed)|diplomas?|admissions?|बी\.?सी\.?ए|बी\.?एस\.?सी|बी\.?कॉम|एल\.?एल\.?बी|डिप्लोमा|एडमिशन|दाखिला)`;
+const LEVEL_TO_STUDY_RE = new RegExp(String.raw`(?<!(?<!\p{L})(?:after|with)\s+(?:(?:a|an|my|the|doing)\s+)?)(?<![\p{L}\p{M}\p{N}])(?:${SEARCH_LEVEL}|${OTHER_DEGREE})(?![\p{L}\p{M}\p{N}])(?!\s+(?:(?:in\s+)?(?:\p{L}+\s+){0,2}ke\s+baad|के\s+बाद))`, "iu");
 /** 28 Dec (live): asks about careers and names no college, course or level to study: "Which careers can I do after 12th commerce?" is no university search. */
 export const asksCareersOnly = (said: string, searchText = ""): boolean => CAREER_ASK_RE.test(`${said} ${searchText}`) && !UNI_WORD_RE.test(said) && !LEVEL_TO_STUDY_RE.test(said);
 /** A wish about the fact ("low fees", "with scholarship", "kam kharcha"): it says which courses, it asks nothing. */

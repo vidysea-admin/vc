@@ -220,8 +220,13 @@ test("decide: a careers ask never opens the university search, on either site, w
     assert.equal(out.response.hostAction, undefined, seen);
     assert.doesNotMatch(out.response.message ?? "", /public search/i, seen);
   }
-  // A field with a country, or a college word, is still a search.
-  for (const [text, over] of [[FIND, { searchText: FIND, countries: ["Canada"] }], ["Show me universities in Canada for a career in nursing", { searchText: "nursing universities in Canada", countries: ["Canada"] }]] as const) {
+  // Review: a country in a careers question does not make it a search either, told now or before.
+  for (const [text, countries] of [["Which careers pay most in Germany?", ["Germany"]], ["Which careers pay the most?", ["Germany"]]] as const) {
+    const out = await world({ kbMs: 10, screenMs: 10, webMs: 10, decide: { ms: 10, out: decided({ move: "open_page", searchText: "careers", countries: [...countries] }) } }).run(text, { publicPartner: "vidysea-dev" });
+    assert.equal(out.response.hostAction, undefined, JSON.stringify([text, out.response]));
+  }
+  // A field with a country, a college word, or a degree to study beside the career, is still a search.
+  for (const [text, over] of [["I want a career in IT, show me BCA options in Canada", { searchText: "BCA in Canada", countries: ["Canada"] }], ["career in law, LLB admission in Canada", { searchText: "LLB in Canada", countries: ["Canada"] }], [FIND, { searchText: FIND, countries: ["Canada"] }], ["Show me universities in Canada for a career in nursing", { searchText: "nursing universities in Canada", countries: ["Canada"] }]] as const) {
     const out = await world({ kbMs: 10, screenMs: 10, webMs: 10, decide: { ms: 10, out: decided({ move: "open_page", ...over }) } }).run(text);
     assert.equal(out.response.hostAction?.type, "open", JSON.stringify([text, out.response]));
   }

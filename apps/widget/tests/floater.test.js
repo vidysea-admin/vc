@@ -1208,6 +1208,21 @@ test('SS-1: a thread longer than 200 turns shows its newest 200, ending with the
   assert.ok(!texts.includes('turn 0'),'the oldest turns are not drawn');
   q.h.destroy();
 });
+// 28 Dec: a reply taller than the chat window used to leave its first lines above the window; the student had to scroll up to start reading.
+test('a tall reply opens at its first line, a short one keeps its end in view, and a reader who moved on is not pulled back',async()=>{
+  let height=900;const q=setup({},{fetch:async()=>okReply("A long answer.")});q.h.open();
+  const real=FakeEl.prototype.getBoundingClientRect;
+  FakeEl.prototype.getBoundingClientRect=function(){const box=(top,h)=>({left:0,right:300,width:300,top,height:h,bottom:top+h});
+    if(this===q.log)return box(100,400);
+    return /(^| )m bot( |$)/.test(this.className)?box(500-height,height):real.call(this);}; // the log stands at its end: the newest answer ends at 500
+  try{
+    q.log.scrollHeight=2000;q.log.clientHeight=400;
+    await sendText(q,"Tell me about studying in Canada");
+    assert.equal(q.log.scrollTop,2000-500-8,'900 tall in a window of 400: its first line is 500 above, with a little air');
+    height=120;await sendText(q,"Thanks, and Ireland?");
+    assert.equal(q.log.scrollTop,2000,'it fits: the end stays in view');
+  }finally{FakeEl.prototype.getBoundingClientRect=real;q.h.destroy();}
+});
 // PL-65 (r34, 7 Dec): a long signed-in thread loads while the panel is still hidden (scrollHeight is 0 then), so the log sat at the oldest message.
 // Opening the widget must put the log at the latest message.
 test('PL-65: opening the widget after a long thread loaded scrolls the log to the latest message',async()=>{

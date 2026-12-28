@@ -2160,7 +2160,11 @@ test("27 Dec (T-11, both graders): a job ask is told what the day and the skills
 });
 
 test("28 Dec: a careers ask that names no interest is asked first, never told careers as a fit", async () => {
-  const { asksUnnamedInterest, careerFitHint } = await import("../src/student/classify.js"), { guidanceHint } = await import("../src/student/graph.js");
+  const { asksUnnamedInterest, careerFitHint, asksCareersOnly } = await import("../src/student/classify.js"), { guidanceHint } = await import("../src/student/graph.js");
+  // Review: misspelt career words count; a degree to study beside the career makes it a course ask, a degree already done does not.
+  for (const q of ["kariyer kaunsa sahi hai mere liye", "which carrer suits me"]) assert.equal(asksUnnamedInterest(q), true, q);
+  for (const q of ["careers after BCA", "What careers can I do with a BSc?", "BCA ke baad career", "मास्टर के बाद कौन सा करियर", "Which careers pay most in Germany"]) assert.equal(asksCareersOnly(q), true, q);
+  for (const q of ["I want a career in IT, show me BCA options", "career in law, LLB admission", "career and B.Sc nursing", "career in design, B.Des", "MBA for my career", "career in nursing diploma"]) assert.equal(asksCareersOnly(q), false, q);
   for (const q of ["What career options fit my interests?", "What career options fit my interests in Vidysea?", "Which careers match my personality?", "Which career suits me?", "what career is right for me", "Which career is best for me?", "careers based on my strengths",
     "meri ruchi ke hisaab se kaun sa career sahi hai?", "mere interest ke hisab se career batao", "mere liye kaun sa career sahi rahega?", "मेरी रुचि के हिसाब से कौन सा करियर सही है?", "मेरे लिए कौन सा करियर सही रहेगा?",
     "Help me choose a career", "Suggest a career for me", "What career should I do?", "Career options for me?", "What are the best career options for me?", "I don't know what career to choose", "Tell me careers matching my interests", "I am in class 11. Which career is right for me?",
