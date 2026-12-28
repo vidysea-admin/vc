@@ -355,7 +355,7 @@ test("T-057 r3: a Vidysea-tenant services turn uses the stored nav_catalogue eve
     ["scholarship-guidance", "Scholarship Guidance", "Finding scholarships."],
     ["career-counselling", "Career Counselling", "Planning the career after study."],
   ] as const;
-  const api = await startApi({ MONGODB_URL: "mongodb://fake-host/ignored", VC_GATE_APPROVER: "Umesh", VC_CHAT_ENABLED: "true", VC_ADMIN_MASTER_KEY: MASTER_KEY }, {
+  const api = await startApi({ MONGODB_URL: "mongodb://fake-host/ignored", VC_GATE_APPROVER: "Umesh", VC_ROLLOUT_PATHLYNKS: "students", VC_ROLLOUT_VIDYSEA: "students", VC_CHAT_ENABLED: "true", VC_ADMIN_MASTER_KEY: MASTER_KEY }, {
     clientFactory: () => fake.client,
     admin: {
       sources: { version: 1, siteId: "pathlynks", sources: [pg("pathlynks-db", "pathlynks", "pathlynks"), gh("pathlynks-frontend", "pathlynks", "pathlynks"), gh("vidysea-frontend", "vidysea", "vidysea"), pg("vidysea-db", "vidysea", "vidysea", false)] },

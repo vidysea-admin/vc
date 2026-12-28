@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "go-live-gate": "tsx scripts/go-live-gate.ts",
+    "rollout-preflight": "tsx scripts/rollout-preflight.ts",
     "partner": "tsx scripts/partner.ts",
     "admin": "tsx scripts/admin.ts"
   },
