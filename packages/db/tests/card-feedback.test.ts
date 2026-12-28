@@ -147,6 +147,29 @@ test("two first presses racing: a duplicate-key error (11000) on the upsert is r
   await assert.rejects(recordCardFeedback(a, { ...base, cardId: `card_${"c".repeat(24)}`, value: "up" }), /disk/);
 });
 
+test("two presses with different values, one after the other or colliding on the first insert, end with one row holding the last one", async () => {
+  const { a, fakeDb } = setup();
+  await recordCardFeedback(a, { ...base, value: "up" });
+  await recordCardFeedback(a, { ...base, value: "down" });
+  await recordCardFeedback(a, { ...base, value: "up" });
+  assert.deepEqual(rows(fakeDb).map((r) => r["value"]), ["up"]);
+  const coll = fakeDb.collection(COLLECTION_NAMES.card_feedback) as unknown as { updateOne: (...args: unknown[]) => Promise<unknown> };
+  const real = coll.updateOne.bind(coll);
+  const second = { ...base, sessionId: "ses-2" };
+  let first = true;
+  coll.updateOne = async (...args: unknown[]) => {
+    if (first) {
+      first = false;
+      await recordCardFeedback(a, { ...second, value: "up" }); // another press with the other value inserts first
+      throw Object.assign(new Error("E11000 duplicate key"), { code: 11000 });
+    }
+    return real(...args);
+  };
+  await recordCardFeedback(a, { ...second, value: "down" });
+  assert.deepEqual((await listCardFeedback(a, second)).map((f) => f.value), ["down"]);
+  assert.equal(rows(fakeDb).length, 2, "one per session");
+});
+
 test("a thumb re-sent a week later stays in the week it was first given", async () => {
   const { a } = setup();
   await recordCardFeedback(a, { ...base, value: "up" }, { now: new Date("2026-12-22T10:00:00Z") });

@@ -106,8 +106,10 @@ export const LABELS = {
   thumbDown: "Not helpful",
   thumbSaving: "Saving",
   thumbSaved: "Saved",
+  thumbRemoved: "Rating removed",
   thumbFailed: "Could not save, try again",
   thumbsLoadFailed: "Saved ratings could not be loaded",
+  thumbsRetry: "Load ratings again",
 } as const;
 
 /** UI-only dictionaries: student values, evidence and protocol enums are never rewritten. */
@@ -200,8 +202,10 @@ const HINDI_LABELS = {
   "thumbDown": "उपयोगी नहीं",
   "thumbSaving": "सहेज रहे हैं",
   "thumbSaved": "सहेजा गया",
+  "thumbRemoved": "रेटिंग हटाई गई",
   "thumbFailed": "सहेजा नहीं गया, फिर कोशिश करें",
-  "thumbsLoadFailed": "सहेजी रेटिंग नहीं मिलीं"
+  "thumbsLoadFailed": "सहेजी रेटिंग नहीं मिलीं",
+  "thumbsRetry": "रेटिंग फिर लाएँ"
 } satisfies Record<keyof typeof LABELS, string>;
 
 const EN_ENUMS = {

@@ -114,7 +114,7 @@ export function refreshButtonProps(busy: boolean, hasRequest: boolean): { disabl
 export type ThumbValue = "up" | "down";
 export type SendResult = "saved" | "removed" | "failed";
 /** What one card's thumbs show. `value` is the last value the SERVER confirmed; `saving` and `failed` never change it. */
-export interface FeedbackEntry { value: ThumbValue | null; status: "idle" | "saving" | "saved" | "failed" }
+export interface FeedbackEntry { value: ThumbValue | null; status: "idle" | "saving" | "saved" | "removed" | "failed" }
 
 /** One press to the server. Only a parsed reply of the right kind is a success; anything else (a throw, a 503, a wrong body) is `failed`. */
 export async function sendCardFeedback(
@@ -174,13 +174,60 @@ export function createFeedbackController(
       put(cardId, { value: before.value, status: "saving" });
       const result = await send(cardId, cardKind, before.value === which ? "remove" : which);
       if (result === "failed") put(cardId, { value: before.value, status: "failed" });
-      else put(cardId, { value: result === "removed" ? null : which, status: "saved" });
+      else put(cardId, { value: result === "removed" ? null : which, status: result });
     },
     /** Saved thumbs read from the server; a card the counsellor already touched keeps what it has. */
     hydrate(saved: Record<string, ThumbValue>): void {
       for (const [id, value] of Object.entries(saved)) if (!entries[id]) put(id, { value, status: "idle" });
     },
   };
+}
+
+/** `retrying`: a read after a failed one, so the "Try again" button can stay on screen (and keep focus) while it runs. */
+export type ThumbsLoadState = "loading" | "loaded" | "failed" | "retrying";
+
+/**
+ * Reads the saved thumbs, and reads them again on "Try again". Apart from React so a test can drive it.
+ * A press while a read is running does nothing; a stopped loader (another session, page closed) changes nothing.
+ */
+export function createThumbsLoader(
+  load: () => Promise<Record<string, ThumbValue> | null>,
+  sink: { hydrate(saved: Record<string, ThumbValue>): void; setState(state: ThumbsLoadState): void },
+) {
+  let state: ThumbsLoadState | null = null;
+  let stopped = false;
+  const put = (next: ThumbsLoadState) => {
+    state = next;
+    sink.setState(next);
+  };
+  return {
+    async run(): Promise<void> {
+      if (stopped || state === "loading" || state === "retrying") return;
+      put(state === "failed" ? "retrying" : "loading");
+      const saved = await load().catch(() => null);
+      if (stopped) return;
+      if (saved !== null) sink.hydrate(saved);
+      put(saved === null ? "failed" : "loaded");
+    },
+    stop(): void {
+      stopped = true;
+    },
+  };
+}
+
+/** The line under the cards when the saved thumbs could not be read, with a button that reads them again. */
+export function ThumbsLoadLine({ state, d, onRetry }: { state: ThumbsLoadState; d: Dictionary; onRetry: () => void }) {
+  return (
+    <>
+      {/* Always mounted, so a screen reader announces the text when it fills in (and again after a second failure). */}
+      <p className="muted" role="status" data-testid="thumbs-load-failed">{state === "failed" ? d.labels.thumbsLoadFailed : ""}</p>
+      {state === "failed" || state === "retrying" ? (
+        <button type="button" className="btn btn-quiet" data-testid="thumbs-retry" aria-disabled={state === "retrying"} onClick={onRetry}>
+          {d.labels.thumbsRetry}
+        </button>
+      ) : null}
+    </>
+  );
 }
 
 function display(value: unknown): string {
@@ -250,7 +297,7 @@ function Thumbs({ card, entry, d, enabled, onPress }: { card: Card; entry: Feedb
     <div className="thumbs" role="group" aria-label={d.labels.thumbGroup} data-testid={`thumbs-${card.id}`}>
       <button {...props("up")}>{d.labels.thumbUp}</button> <button {...props("down")}>{d.labels.thumbDown}</button>{" "}
       <span className="muted" role="status" data-testid={`thumb-status-${card.id}`}>
-        {entry.status === "saving" ? d.labels.thumbSaving : entry.status === "saved" ? d.labels.thumbSaved : entry.status === "failed" ? d.labels.thumbFailed : null}
+        {entry.status === "saving" ? d.labels.thumbSaving : entry.status === "saved" ? d.labels.thumbSaved : entry.status === "removed" ? d.labels.thumbRemoved : entry.status === "failed" ? d.labels.thumbFailed : null}
       </span>
     </div>
   );
@@ -359,7 +406,9 @@ export function CardsPanel({ request, initialView, initialLocale = "en", initial
   );
 
   const [feedback, setFeedback] = useState<Record<string, FeedbackEntry>>(initialFeedback ?? {});
-  const [thumbsLoadFailed, setThumbsLoadFailed] = useState(false);
+  const [thumbsLoad, setThumbsLoad] = useState<ThumbsLoadState>("loading");
+  const thumbsLoader = useRef<ReturnType<typeof createThumbsLoader> | null>(null);
+  const cardsHeading = useRef<HTMLHeadingElement>(null);
   const [thumbs] = useState(() =>
     createFeedbackController(
       (cardId, cardKind, action) => (requestRef.current ? sendCardFeedback(fetch, requestRef.current, cardId, cardKind, action) : Promise.resolve("failed" as const)),
@@ -372,17 +421,18 @@ export function CardsPanel({ request, initialView, initialLocale = "en", initial
   const sessionId = request?.sessionId;
   useEffect(() => {
     if (!thumbsEnabled || !studentId || !sessionId) return;
-    let live = true;
-    void loadCardFeedback(fetch, { studentId, sessionId }).then((saved) => {
-      if (!live) return;
-      if (saved === null) setThumbsLoadFailed(true);
-      else thumbs.hydrate(saved);
+    const loader = createThumbsLoader(() => loadCardFeedback(fetch, { studentId, sessionId }), {
+      hydrate: (saved) => {
+        thumbs.hydrate(saved);
+        // "Try again" goes away when the read works: focus on it moves to the cards heading instead of dropping to the page.
+        if (document.activeElement?.getAttribute("data-testid") === "thumbs-retry") cardsHeading.current?.focus();
+      },
+      setState: setThumbsLoad,
     });
-    return () => {
-      live = false;
-    };
+    thumbsLoader.current = loader;
+    void loader.run();
+    return () => loader.stop();
   }, [thumbsEnabled, studentId, sessionId, thumbs]);
-
   return (
     <main className="shell">
       <header className="head">
@@ -401,7 +451,7 @@ export function CardsPanel({ request, initialView, initialLocale = "en", initial
       </header>
       {view.state === "cards" ? <PreBrief brief={view.preBrief} d={d} /> : null}
       <section aria-labelledby="cards-h" data-testid="cards-panel" aria-busy={busy}>
-        <h2 id="cards-h">{d.labels.sectionCards}</h2>
+        <h2 id="cards-h" ref={cardsHeading} tabIndex={-1}>{d.labels.sectionCards}</h2>
         <div className="choices">
           <label>
             <input
@@ -420,8 +470,7 @@ export function CardsPanel({ request, initialView, initialLocale = "en", initial
         <div aria-live="polite" data-testid="cards-live">
           <StateBlock view={view} d={d} feedback={feedback} canRate={request !== null} thumbsEnabled={thumbsEnabled} onThumb={(card, which) => void thumbs.press(card.id, card.type, which)} />
         </div>
-        {/* Always mounted when thumbs are on, so a screen reader announces the text when it fills in. */}
-        {thumbsEnabled && view.state === "cards" ? <p className="muted" role="status" data-testid="thumbs-load-failed">{thumbsLoadFailed ? d.labels.thumbsLoadFailed : ""}</p> : null}
+        {thumbsEnabled && view.state === "cards" ? <ThumbsLoadLine state={thumbsLoad} d={d} onRetry={() => void thumbsLoader.current?.run()} /> : null}
       </section>
       {request && view.state !== "escalated" ? (
         <section aria-labelledby="transcript-h">

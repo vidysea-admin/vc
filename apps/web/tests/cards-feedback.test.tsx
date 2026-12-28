@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CardsPanel, createFeedbackController, loadCardFeedback, sendCardFeedback, type FeedbackEntry } from "../src/components/CardsPanel";
+import { CardsPanel, ThumbsLoadLine, createFeedbackController, createThumbsLoader, loadCardFeedback, sendCardFeedback, type FeedbackEntry } from "../src/components/CardsPanel";
 import { requestCardFeedback, requestCardFeedbackList } from "../src/server/cards-service";
 import * as localeLabels from "../src/components/labels";
 import * as seed from "../demo/seed";
@@ -96,7 +96,51 @@ test("pressing the pressed thumb again removes it; a second press while saving i
   assert.deepEqual(sent, ["up", "remove"]);
   release("removed");
   await second;
-  assert.deepEqual(state.card_w, { value: null, status: "saved" });
+  assert.deepEqual(state.card_w, { value: null, status: "removed" }, "taking a rating back never says Saved");
+});
+
+test("the status line under a removed rating says it was removed, in both languages", () => {
+  for (const l of ["en", "hi"] as const) {
+    const out = renderToStaticMarkup(<CardsPanel request={REQUEST} initialView={VIEW} initialLocale={l} thumbsEnabled initialFeedback={{ card_w: { value: null, status: "removed" } }} />);
+    const line = out.match(/data-testid="thumb-status-card_w"[^>]*>([^<]*)</)?.[1];
+    assert.equal(line, dict(l).labels.thumbRemoved);
+    assert.notEqual(line, dict(l).labels.thumbSaved);
+  }
+});
+
+test("a failed read of the saved thumbs can be tried again; the message goes away once it works", async () => {
+  const replies: (Record<string, "up" | "down"> | null | Error)[] = [null, new Error("down"), { card_w: "up" }];
+  const states: string[] = [];
+  const hydrated: unknown[] = [];
+  let calls = 0;
+  const loader = createThumbsLoader(async () => { calls++; const r = replies.shift()!; if (r instanceof Error) throw r; return r; }, { hydrate: (s) => { hydrated.push(s); }, setState: (s) => { states.push(s); } });
+  await loader.run();
+  assert.deepEqual(states, ["loading", "failed"]);
+  const second = loader.run();
+  void loader.run();
+  await second;
+  assert.equal(calls, 2, "a press while it is loading sends nothing");
+  await loader.run();
+  assert.deepEqual(states, ["loading", "failed", "retrying", "failed", "retrying", "loaded"]);
+  assert.deepEqual(hydrated, [{ card_w: "up" }]);
+});
+
+test("a loader stopped while reading (another session) changes nothing", async () => {
+  let release!: (v: Record<string, "up">) => void;
+  const seen: unknown[] = [];
+  const loader = createThumbsLoader(() => new Promise((r) => { release = r; }), { hydrate: (s) => { seen.push(s); }, setState: (s) => { seen.push(s); } });
+  const p = loader.run();
+  loader.stop();
+  release({ card_w: "up" });
+  await p;
+  assert.deepEqual(seen, ["loading"]);
+});
+
+test("the load line: text and button after a failure, button kept (not pressable) while retrying, neither otherwise", () => {
+  const line = (state: "loading" | "loaded" | "failed" | "retrying") => renderToStaticMarkup(<ThumbsLoadLine state={state} d={dict("en") as never} onRetry={() => {}} />);
+  assert.ok(line("failed").includes(dict("en").labels.thumbsLoadFailed!) && line("failed").includes('aria-disabled="false"'));
+  assert.ok(line("retrying").includes('aria-disabled="true"') && !line("retrying").includes(dict("en").labels.thumbsLoadFailed!));
+  for (const s of ["loading", "loaded"] as const) assert.equal(line(s).includes("<button"), false, s);
 });
 
 test("hydrate fills saved thumbs without overwriting a card the counsellor already touched", async () => {
@@ -140,7 +184,7 @@ test("service: the runtime's confirmed reply is passed on; no writer, a throw, o
 });
 
 test("new labels exist in both dictionaries, hi is Devanagari, short, no full stop", () => {
-  for (const key of ["thumbGroup", "thumbUp", "thumbDown", "thumbSaving", "thumbSaved", "thumbFailed", "thumbsLoadFailed"]) {
+  for (const key of ["thumbGroup", "thumbUp", "thumbDown", "thumbSaving", "thumbSaved", "thumbRemoved", "thumbFailed", "thumbsLoadFailed", "thumbsRetry"]) {
     for (const l of ["en", "hi"] as const) {
       const t = dict(l).labels[key];
       assert.ok(t && t.split(/\s+/).length <= 6 && !/[.!]$/.test(t), `${l}.${key}`);
