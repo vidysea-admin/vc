@@ -697,8 +697,26 @@ const NEXT_STEP_RES: RegExp[] = [
   /(?:मेरा|अगला)\s+(?:अगला\s+)?(?:कदम|स्टेप)/u,
   // 28 Dec (unit next): whole-message asks in plain words; the caller anchors them to the whole text.
   /\b(?:ab\s+(?:mujhe\s+)?|mujhe\s+ab\s+|(?:is|iss)\s+(?:hafte|mahine|mahina)\s+(?:mujhe\s+)?(?:ab\s+)?|aage\s+)kya\s+kar(?:na|u|un|oon)\b/iu,
+  // 29 Dec (w6-next): short whole-message forms; "what next year fees" and "now what do I do about visa" have words after them, so they stay out (a bare-mode match must end the text).
+  /\bwhat\s+next\b(?!\s+\p{L})/iu, /\bwhat\s+now\b(?!\s+\p{L})/iu, /\bnow\s+what\b(?!\s+\p{L})/iu,
+  /\b(?:mera\s+|meri\s+)?(?:next\s+step|agla\s+kadam|agla\s+step)\s+kya\s+(?:hai|hoga)\b/iu,
+  /\b(?:ab\s+)?aage\s+kya\s+kar(?:ein|en)\b/iu,
+  /(?:^|\s)(?:मेरा\s+)?अगला\s+(?:कदम|स्टेप)\s+क्या\s+(?:है|होगा)/u,
   /(?:^|\s)(?:(?:अब|आगे)\s*(?:मुझे\s*)?|मुझे\s*(?:अब\s*)?)क्या\s*(?:करूँ|करूं|करना|करें)/u,
 ];
+/** 29 Dec (w6-next, A): "which assessments are left / pending / baaki" as a whole message, with the assessments as the subject. A sentence that only holds the word "left" or "pending" is no such ask. */
+const LEFT_WORD = String.raw`(?:left|remaining|pending|still\s+to\s+(?:do|take|complete|finish)|to\s+(?:do|take|complete|finish))`;
+const LEFT_ASSESSMENT_RES: RegExp[] = [
+  new RegExp(String.raw`^(?:(?:ok|okay|so|hi|hey|please)[\s,]+)*(?:which|what)\s+(?:of\s+)?(?:my\s+)?assessments?\s+(?:are|is|do\s+i\s+have)?\s*(?:still\s+)?${LEFT_WORD}(?:\s+(?:for\s+me|to\s+(?:do|take)))?$`, "iu"),
+  new RegExp(String.raw`^(?:my\s+)?assessments?\s+(?:still\s+)?${LEFT_WORD}(?:\s+for\s+me)?$`, "iu"),
+  /^(?:mere\s+)?(?:kaun\s*se|kaunse|konsa|konse|kaun\s+sa)\s+(?:mere\s+)?assessments?\s+(?:abhi\s+)?(?:baaki|baki|bacha|bache|pending)(?:\s+(?:hain|hai|hein))?$/iu,
+  /^(?:maine|maine\s+abhi\s+tak)\s+kaun\s*se\s+assessments?\s+nahi\s+(?:diye|kiye|diya|kiya)$/iu,
+  /^(?:मेरे\s+)?(?:कौन\s*से|कौनसे)\s+(?:मेरे\s+)?असेसमेंट\s+(?:अभी\s+)?(?:बाकी|बचे|शेष)(?:\s+हैं|\s+है)?$/u,
+];
+export const isLeftAssessmentsAsk = (text: string): boolean => {
+  const t = (text ?? "").normalize("NFC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim().replace(/[?!.।\s]+$/u, "");
+  return t.length > 0 && t.length <= 90 && LEFT_ASSESSMENT_RES.some((re) => re.test(t));
+};
 export function isNextStepAsk(text: string, bareOnly = false): boolean {
   const t = (text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
   if (t.length === 0 || t.length > 200 || isSavedDataAsk(t)) return false;
@@ -2434,6 +2452,9 @@ const OWN_PROGRESS_RULES: [StudentIntentTool, RegExp][] = [
   ["vidysea_progress", new RegExp(`${T_LEAD}(?:(?:is|iss)\\s+(?:hafte|mahine|mahina)\\s+)?(?:so\\s+)?(?:what\\s+(?:should|do|can|must)\\s+i\\s+do\\s+(?:next|now|then)|what(?:'s|\\s+is)?\\s+(?:my\\s+)?next(?:\\s+steps?)?(?:\\s+for\\s+me)?|(?:ab\\s+(?:mujhe\\s+)?|mujhe\\s+ab\\s+|(?:is|iss)\\s+(?:hafte|mahine|mahina)\\s+(?:mujhe\\s+)?(?:ab\\s+)?)kya\\s+(?:karu|karun|karoon|karna\\s+(?:hai|chahiye|chahie))|(?:ab\\s+)?aage\\s+kya\\s+karna\\s+(?:hai|chahiye|chahie))(?:\\s+(?:this|is|iss)\\s+(?:week|month|hafte|mahine|mahina))?${T_TAIL}`, "i")],
   ["vidysea_progress", /^\s*(?:इस\s*(?:हफ(?:\u093c)?्ते|महीने)\s*)?(?:(?:अब|आगे)\s*(?:मुझे\s*)?|मुझे\s*(?:अब\s*)?)क्या\s*(?:करूँ|करूं|करना\s*(?:है|चाहिए)|करें)(?:\s*इस\s*(?:हफ(?:\u093c)?्ते|महीने))?[\s?.!।]*$/u],
   ["vidysea_progress", new RegExp(`${T_LEAD}(?:ab\\s+)?aage\\s+kya\\s+(?:karu|karun|karoon|karna\\s+hai)${T_TAIL}`, "i")],
+  // 29 Dec (w6-next): short whole-message forms of the same ask.
+  ["vidysea_progress", new RegExp(`${T_LEAD}(?:what\\s+(?:next|now)|now\\s+what|where\\s+(?:do|should)\\s+i\\s+start|(?:mera\\s+|meri\\s+)?(?:next\\s+step|agla\\s+kadam|agla\\s+step)\\s+kya\\s+(?:hai|hoga)|(?:ab\\s+)?aage\\s+kya\\s+kar(?:ein|en))${T_TAIL}`, "i")],
+  ["vidysea_progress", /^\s*(?:मेरा\s+)?अगला\s+(?:कदम|स्टेप)\s+क्या\s+(?:है|होगा)[\s?.!।]*$/u],
   ["vidysea_progress", new RegExp(`${T_LEAD}(?:mera|meri)\\s+(?:progress|status)\\s+(?:dikhao|dikhaiye|batao|bataiye|kya\\s+hai)${T_TAIL}`, "i")],
   // 3 Dec (T-SI-9): "मेरे आवेदन की स्थिति क्या है", "मेरे आवेदन दिखाओ", "मेरी एप्लीकेशन का स्टेटस क्या है". "मेरे/मेरा/मेरी" is required.
   ["vidysea_applications", /^\s*(?:मेरे|मेरा|मेरी)\s+(?:आवेदनों|आवेदन|एप्लीकेशंस|एप्लिकेशंस|एप्लीकेशन|एप्लिकेशन)(?:\s+(?:की|का|के))?(?:\s+(?:स्थिति|स्टेटस|प्रगति))?(?:\s+(?:क्या\s+है|दिखाओ|बताओ|बताइए|दिखाइए))?[\s?.!।]*$/],

@@ -1099,37 +1099,41 @@ export function vidyseaNextSteps(f: VyNextFacts, lang: "en" | "hi-Latn" | "hi"):
  *  Hindi and Hinglish not human-vetted. */
 export interface PlNextFacts { started?: number; done?: number; firstMatch?: string; saved?: number; grade?: string; subjects?: string }
 const PL_NEXT = {
-  en: { lead: "Here is the one step I would take next:",
-    finish: "Finish the assessment you started in Know Yourself.", finishWhy: "You have {n} started and not finished, and your career matches come from finished ones.",
+  en: { lead: "Here is one step to take next:",
+    finish: "Finish the assessment you started in Know Yourself.", finishWhy: "You have {n} started and not finished, and your career matches come from finished ones.", finishWhyOne: "You have 1 started and not finished, and your career matches come from finished ones.",
     start: "Start an assessment in Know Yourself.", startWhy: "None is finished yet, and your career matches come from them.",
     first: "Open My Matches and look at your first match, {m}. Save a career from it if it feels like you.", firstWhy: "Your results are ready and you have not saved a career yet.", firstNeutral: "Your results are ready and this shows what each match involves.",
-    saved: "Open your saved careers and compare two of them.", savedWhy: "You have already saved {n}, so comparing is the next thing to learn from.",
+    savedOne: "Open your saved career and save one more, so you can compare.", savedOneWhy: "You have saved one so far, and comparing needs two.", saved: "Open your saved careers and compare two of them.", savedWhy: "You have already saved {n}, so comparing is the next thing to learn from.",
     open: "Open My Matches and pick the careers that feel most like you.", openWhy: "You have finished an assessment, so your matches are waiting.",
     tail: "You are in {grade}.", tailSubjects: "Your chosen subjects: {subjects}.", tailBoth: "You are in {grade} and your chosen subjects are {subjects}." },
-  "hi-Latn": { lead: "Agla ek kadam jo main sujhaunga:",
-    finish: "Know Yourself mein jo assessment shuru kiya tha use poora kijiye.", finishWhy: "Aapke {n} shuru hue par poore nahi hue, aur career matches poore assessments se aate hain.",
+  "hi-Latn": { lead: "Agla kadam yeh ho sakta hai:",
+    finish: "Know Yourself mein jo assessment shuru kiya tha use poora kijiye.", finishWhy: "Aapke {n} shuru hue par poore nahi hue, aur career matches poore assessments se aate hain.", finishWhyOne: "Aapka 1 assessment shuru hua hai, poora nahi hua, aur career matches poore assessments se aate hain.",
     start: "Know Yourself mein ek assessment shuru kijiye.", startWhy: "Abhi koi poora nahi hua hai, aur career matches unhi se aate hain.",
     first: "My Matches kholiye aur apna pehla match, {m}, dekhiye. Usme se koi career pasand aaye to save kijiye.", firstWhy: "Aapke results taiyaar hain aur abhi koi career save nahi hua hai.", firstNeutral: "Aapke results taiyaar hain aur isse har match ka matlab samajh aata hai.",
-    saved: "Apne saved careers kholiye aur do ko compare kijiye.", savedWhy: "Aapne {n} pehle hi save kiye hain, isliye ab compare karna agla kadam hai.",
+    savedOne: "Apna saved career kholiye aur ek aur save kijiye, taaki compare kar sakein.", savedOneWhy: "Abhi ek hi save hua hai, aur compare karne ke liye do chahiye.", saved: "Apne saved careers kholiye aur do ko compare kijiye.", savedWhy: "Aapne {n} pehle hi save kiye hain, isliye ab compare karna agla kadam hai.",
     open: "My Matches kholiye aur jo careers aapko apne jaise lagein unhe chuniye.", openWhy: "Aapne ek assessment poora kiya hai, isliye matches taiyaar hain.",
     tail: "Aap {grade} mein hain.", tailSubjects: "Aapke chune hue subjects: {subjects}.", tailBoth: "Aap {grade} mein hain aur aapke chune hue subjects {subjects} hain." },
-  hi: { lead: "अगला एक कदम जो मैं सुझाऊँगा:",
-    finish: "\"खुद को जानें\" में जो असेसमेंट शुरू किया था उसे पूरा कीजिए।", finishWhy: "आपके {n} शुरू हुए पर पूरे नहीं हुए, और करियर मैच पूरे असेसमेंट से आते हैं।",
+  hi: { lead: "अगला कदम यह हो सकता है:",
+    finish: "\"खुद को जानें\" में जो असेसमेंट शुरू किया था उसे पूरा कीजिए।", finishWhy: "आपके {n} शुरू हुए पर पूरे नहीं हुए, और करियर मैच पूरे असेसमेंट से आते हैं।", finishWhyOne: "आपका 1 असेसमेंट शुरू हुआ है, पूरा नहीं हुआ, और करियर मैच पूरे असेसमेंट से आते हैं।",
     start: "\"खुद को जानें\" में एक असेसमेंट शुरू कीजिए।", startWhy: "अभी कोई पूरा नहीं हुआ है, और करियर मैच उन्हीं से आते हैं।",
     first: "\"मेरे लिए उपयुक्त करियर\" खोलिए और अपना पहला मैच, {m}, देखिए। उसमें से कोई करियर पसंद आए तो सहेज लीजिए।", firstWhy: "आपके नतीजे तैयार हैं और अभी कोई करियर सहेजा नहीं गया है।", firstNeutral: "आपके नतीजे तैयार हैं और इससे हर मैच का मतलब समझ आता है।",
-    saved: "अपने सहेजे हुए करियर खोलिए और दो की तुलना कीजिए।", savedWhy: "आपने {n} पहले ही सहेजे हैं, इसलिए अब तुलना करना अगला कदम है।",
+    savedOne: "अपना सहेजा हुआ करियर खोलिए और एक और सहेजिए, ताकि तुलना कर सकें।", savedOneWhy: "अभी एक ही सहेजा गया है, और तुलना के लिए दो चाहिए।", saved: "अपने सहेजे हुए करियर खोलिए और दो की तुलना कीजिए।", savedWhy: "आपने {n} पहले ही सहेजे हैं, इसलिए अब तुलना करना अगला कदम है।",
     open: "\"मेरे लिए उपयुक्त करियर\" खोलिए और जो करियर आपको अपने जैसे लगें उन्हें चुनिए।", openWhy: "आपने एक असेसमेंट पूरा किया है, इसलिए मैच तैयार हैं।",
     tail: "आप {grade} में हैं।", tailSubjects: "आपके चुने हुए विषय: {subjects}।", tailBoth: "आप {grade} में हैं और आपके चुने हुए विषय {subjects} हैं।" },
 } as const;
 export function pathlynksNextStep(f: PlNextFacts, lang: "en" | "hi-Latn" | "hi"): { message: string; page: string } | undefined {
   const w = PL_NEXT[lang], n = (t: string, k: string, v: string): string => t.replace(k, () => v);
   let step: string, why: string, page = "page_assessments";
-  if ((f.started ?? 0) > 0) { step = w.finish; why = n(w.finishWhy, "{n}", String(f.started)); }
+  if ((f.started ?? 0) > 0) { step = w.finish; why = f.started === 1 ? w.finishWhyOne : n(w.finishWhy, "{n}", String(f.started)); }
   else if (f.done !== undefined && f.done > 0 && f.firstMatch && f.saved === undefined) { step = n(w.first, "{m}", f.firstMatch); why = w.firstNeutral; page = "my_matches"; }
-  else if (f.done !== undefined && f.done > 0 && f.saved !== undefined && f.saved > 0) { step = w.saved; why = n(w.savedWhy, "{n}", String(f.saved)); page = "my_matches"; }
+  else if (f.done !== undefined && f.done > 0 && f.saved === 1 && !f.firstMatch) { step = w.savedOne; why = w.savedOneWhy; page = "my_matches"; }
+  else if (f.done !== undefined && f.done > 0 && f.saved === 1) { step = n(w.first, "{m}", f.firstMatch!); why = w.firstNeutral; page = "my_matches"; }
+  else if (f.done !== undefined && f.done > 0 && f.saved !== undefined && f.saved > 1) { step = w.saved; why = n(w.savedWhy, "{n}", String(f.saved)); page = "my_matches"; }
   else if (f.done !== undefined && f.done > 0 && f.firstMatch) { step = n(w.first, "{m}", f.firstMatch); why = w.firstWhy; page = "my_matches"; }
   else return undefined;
-  const tail = f.grade && f.subjects ? n(n(w.tailBoth, "{grade}", f.grade), "{subjects}", f.subjects) : f.grade ? n(w.tail, "{grade}", f.grade) : f.subjects ? n(w.tailSubjects, "{subjects}", f.subjects) : "";
+  // A bare number is a class ("Class 10"); the tail line carries the "in / mein / में".
+  const grade = f.grade && /^\d{1,2}$/.test(f.grade) ? (lang === "hi" ? `कक्षा ${f.grade}` : `Class ${f.grade}`) : f.grade;
+  const tail = grade && f.subjects ? n(n(w.tailBoth, "{grade}", grade), "{subjects}", f.subjects) : grade ? n(w.tail, "{grade}", grade) : f.subjects ? n(w.tailSubjects, "{subjects}", f.subjects) : "";
   return { message: `${w.lead}\n${step} ${why}${tail ? `\n\n${tail}` : ""}`, page };
 }
 /** 29 Dec (w6-next, B): "show my saved careers" opens the page that holds them; this is the line beside it when no saved career was signed. Hindi and Hinglish not human-vetted. */
@@ -1146,22 +1150,22 @@ const PL_FIVE = [
   { re: /work\s+values?/i, en: "Work Values", "hi-Latn": "Work Values", hi: "वर्क वैल्यूज़" },
 ] as const;
 const PL_LEFT = {
-  en: { done: "Done: {x}.", left: "Still left: {x}.", all: "All five PathLynks assessments are finished.", count: "I can see {n} finished, but not their names, so I can't say which are left. The five are: {x}.", started: " {n} started and not finished.",
+  en: { done: "Done: {x}.", left: "Still left: {x}.", all: "All five PathLynks assessments are finished.", count: "I can see {n} finished, but not their names, so I can't say which are left. The five are: {x}.", started: " {n} started and not finished.", startedOne: " 1 started and not finished.",
     none: "I can't see your assessment progress from here right now. The five on PathLynks are: {x}.", open: "Open Know Yourself to see and start the ones that are left." },
-  "hi-Latn": { done: "Ho chuke: {x}.", left: "Abhi baaki: {x}.", all: "PathLynks ke paanchon assessments poore ho chuke hain.", count: "Mujhe {n} poore dikh rahe hain, par unke naam nahi, isliye bata nahi sakta ki kaunse baaki hain. Paanch assessments yeh hain: {x}.", started: " {n} shuru hue par poore nahi hue.",
-    none: "Mujhe abhi yahan se aapki assessment progress nahi dikh rahi. PathLynks par paanch assessments yeh hain: {x}.", open: "Baaki wale dekhne aur shuru karne ke liye Know Yourself kholiye." },
-  hi: { done: "पूरे हो चुके: {x}।", left: "अभी बाकी: {x}।", all: "PathLynks के पाँचों असेसमेंट पूरे हो चुके हैं।", count: "मुझे {n} पूरे दिख रहे हैं, पर उनके नाम नहीं, इसलिए बता नहीं सकता कि कौन से बाकी हैं। पाँच असेसमेंट ये हैं: {x}।", started: " {n} शुरू हुए पर पूरे नहीं हुए।",
-    none: "मुझे अभी यहाँ से आपकी असेसमेंट प्रगति नहीं दिख रही। PathLynks पर पाँच असेसमेंट ये हैं: {x}।", open: "बाकी देखने और शुरू करने के लिए \"खुद को जानें\" खोलिए।" },
+  "hi-Latn": { done: "Ho chuke: {x}.", left: "Abhi baaki: {x}.", all: "PathLynks ke paanchon assessments poore ho chuke hain.", count: "{n} poore dikh rahe hain, par unke naam abhi padhe nahi ja sake, isliye yeh nahi kaha ja sakta ki kaunse baaki hain. Paanch assessments yeh hain: {x}.", started: " {n} shuru hue par poore nahi hue.", startedOne: " Aapka 1 assessment shuru hua hai, poora nahi hua.",
+    none: "Aapki assessment progress abhi yahan se dikh nahi rahi. PathLynks par paanch assessments yeh hain: {x}.", open: "Baaki wale dekhne aur shuru karne ke liye Know Yourself kholiye." },
+  hi: { done: "पूरे हो चुके: {x}।", left: "अभी बाकी: {x}।", all: "PathLynks के पाँचों असेसमेंट पूरे हो चुके हैं।", count: "{n} पूरे दिख रहे हैं, पर उनके नाम अभी पढ़े नहीं जा सके, इसलिए यह नहीं कहा जा सकता कि कौन से बाकी हैं। पाँच असेसमेंट ये हैं: {x}।", started: " {n} शुरू हुए पर पूरे नहीं हुए।", startedOne: " आपका 1 असेसमेंट शुरू हुआ है, पूरा नहीं हुआ।",
+    none: "आपकी असेसमेंट प्रगति अभी यहाँ से दिख नहीं रही। PathLynks पर पाँच असेसमेंट ये हैं: {x}।", open: "बाकी देखने और शुरू करने के लिए \"खुद को जानें\" खोलिए।" },
 } as const;
 export function assessmentsLeftText(f: { done?: number; started?: number; titles: readonly string[] }, lang: "en" | "hi-Latn" | "hi"): string {
   const w = PL_LEFT[lang], all = PL_FIVE.map((a) => a[lang]).join(lang === "hi" ? ", " : ", ");
   if (f.done === undefined) return `${w.none.replace("{x}", () => all)}\n\n${w.open}`;
   const hit = f.titles.map((t) => PL_FIVE.findIndex((a) => a.re.test(t)));
   const named = f.titles.length === f.done && f.titles.length > 0 && hit.every((i) => i >= 0) && new Set(hit).size === hit.length;
-  if (!named && !(f.done === 0 && f.titles.length === 0)) return `${w.count.replace("{n}", String(f.done)).replace("{x}", () => all)}${f.started ? w.started.replace("{n}", String(f.started)) : ""}\n\n${w.open}`;
+  if (!named && !(f.done === 0 && f.titles.length === 0)) return `${w.count.replace("{n}", String(f.done)).replace("{x}", () => all)}${f.started ? (f.started === 1 ? w.startedOne : w.started.replace("{n}", String(f.started))) : ""}\n\n${w.open}`;
   const doneNames = hit.map((i) => PL_FIVE[i]![lang]), left = PL_FIVE.filter((_, i) => !hit.includes(i)).map((a) => a[lang]);
   const lines = [...(doneNames.length ? [w.done.replace("{x}", () => doneNames.join(", "))] : []), left.length ? w.left.replace("{x}", () => left.join(", ")) : w.all];
-  return `${lines.join("\n")}${f.started ? w.started : ""}`.replace("{n}", String(f.started ?? 0)) + (left.length ? `\n\n${w.open}` : "");
+  return `${lines.join("\n")}${f.started ? (f.started === 1 ? w.startedOne : w.started) : ""}`.replace("{n}", String(f.started ?? 0)) + (left.length ? `\n\n${w.open}` : "");
 }
 /** 28 Dec (unit next): "show cheaper ones" / "saste wale dikhao" beside an open search page. The chat cannot sort or filter the site's list, so it says that and names, from the cards
  *  on the page now, the ones that show the lowest fee when two or more fees are comparable (same currency word or sign). Nothing is invented: a fee is shown as the card shows it.

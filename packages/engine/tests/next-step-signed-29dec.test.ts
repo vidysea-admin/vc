@@ -89,6 +89,9 @@ test("PathLynks, signed facts only: matches present and none saved names the fir
   assert.match(m, /My Matches|matches/i);
   const saved = (await ask("pathlynks-preprod", "What should I do next?", [...facts, P("saved_careers", "Doctor")])).response.message ?? "";
   assert.doesNotMatch(saved, /not saved|have not saved/i);
+  const exact = "Here is one step to take next:\nOpen My Matches and look at your first match, Healthcare and Medicine. Save a career from it if it feels like you. Your results are ready and this shows what each match involves.";
+  assert.equal(m, exact);
+  assert.equal(saved, exact, "one saved career is not 'compare two'");
 });
 
 // ---- 29 Dec (coordinator A, B, C): the same live conditions, no port, no decided move that helps ----
@@ -147,4 +150,82 @@ test("C: a wish for a college shows and searches the topic only, in the line and
     assert.match(all, topic, `${text}: ${all}`);
     assert.doesNotMatch(all, /chahiye|want a college|चाहिए|mujhe/i, `${text}: the frame words stay out: ${all}`);
   }
+});
+
+// ---- 29 Dec review repairs (items 1 to 8) ----
+import { pathlynksNextStep, assessmentsLeftText } from "../src/student/lang.js";
+import { isLeftAssessmentsAsk } from "../src/student/classify.js";
+import { topicOnly } from "../src/student/graph.js";
+
+test("R1: one saved career is never 'compare two'; two or more is", () => {
+  const one = pathlynksNextStep({ done: 3, firstMatch: "Healthcare", saved: 1 }, "en")!.message;
+  assert.doesNotMatch(one, /compare two/i);
+  assert.match(one, /Healthcare/);
+  const none = pathlynksNextStep({ done: 3, saved: 1 }, "en")!.message;
+  assert.doesNotMatch(none, /compare two/i);
+  assert.match(none, /saved career/i);
+  assert.match(pathlynksNextStep({ done: 3, firstMatch: "Healthcare", saved: 2 }, "en")!.message, /compare two/i);
+});
+
+test("R2: 'which assessments are left' is a tight shape, never an ordinary sentence with the word left", () => {
+  for (const t of ["I left school, which assessment suits me", "I left the assessment", "I left my assessment halfway", "I did the assessment and left a review", "What is left in the personality assessment?",
+    "I am left with 2 questions in assessment", "left side of the assessment page", "बाकी सब ठीक है असेसमेंट अच्छा था", "my assessment result not yet shown", "assessment not completed error",
+    "When will the pending assessment result come", "IELTS assessment pending, what to do", "maine assessment chhod diya"]) assert.equal(isLeftAssessmentsAsk(t), false, t);
+  for (const t of ["Which assessments are still left for me?", "which assessments are pending", "assessments left?", "kaun se assessments baaki hain?", "konsa assessment baki hai",
+    "मेरे कौन से असेसमेंट बाकी हैं?", "maine kaun se assessment nahi diye"]) assert.equal(isLeftAssessmentsAsk(t), true, t);
+});
+
+test("R3: saved careers open only for a show, open or where ask; a friend's list never answers with the student's own", async () => {
+  const facts = [P("saved_careers", "Doctor; Pilot")];
+  for (const t of ["remove a saved career", "delete saved career", "how do saved careers work", "how many careers can I save", "what is a saved career"]) {
+    const out = await plain("pathlynks-preprod", t, facts);
+    assert.equal((out as { openPage?: unknown }).openPage, undefined, `${t}: must not open the page`);
+    assert.doesNotMatch(out.response.message ?? "", /Your saved careers are in Favourites/, t);
+  }
+  for (const t of ["mere dost ke saved careers", "show saved careers of my sister", "show my friend's saved careers"]) {
+    const out = await plain("pathlynks-preprod", t, facts, "hinglish");
+    assert.doesNotMatch(JSON.stringify([out.response.message, (out as { openPage?: unknown }).openPage ?? ""]), /Doctor|Pilot|Your saved careers are in Favourites/, `${t}: ${out.response.message}`);
+  }
+  assert.match(openedPage(await plain("pathlynks-preprod", "where are my saved careers", [])), /favorite/);
+});
+
+test("R4: topicOnly keeps a college name whole and leaves no stray join or filler word", () => {
+  assert.equal(topicOnly("I want College of Engineering Pune"), "College of Engineering Pune");
+  assert.equal(topicOnly("I want a Commerce College Jaipur"), "Commerce College Jaipur");
+  assert.equal(topicOnly("I want a college for commerce"), "commerce");
+  assert.equal(topicOnly("mujhe college chahiye computer science ke liye"), "computer science");
+  assert.equal(topicOnly("mujhe computer science mein college chahiye"), "computer science");
+  assert.equal(topicOnly("mujhe jo college chahiye commerce ke liye"), "commerce");
+});
+
+test("R5: short forms of 'what next' reach the signed step; a topic or a trouble does not", async () => {
+  const facts = [V("shortlist", "SECRET-PROG (at: SECRET-UNI)"), V("applications", `SECRET-UNI SECRET-PROG (status: application_started, deadline: ${SOON})`), V("journey_plans", "SECRET-PROG (at: SECRET-UNI)")];
+  for (const t of ["ok so what next", "next step kya hai", "mera agla kadam kya hai", "अगला कदम क्या है", "aage kya karein", "what now", "now what", "where do I start"]) {
+    const m = (await plain("vidysea-dev", t, facts)).response.message ?? "";
+    assert.match(m, /application|आवेदन/i, `${t}: ${m}`);
+  }
+  for (const t of ["what next year fees", "ab kya karu visa reject ho gaya"]) {
+    const m = (await plain("vidysea-dev", t, facts)).response.message ?? "";
+    assert.doesNotMatch(m, /Here is what I would do next|Aage ka kadam|आगे का कदम/, `${t}: ${m}`);
+  }
+});
+
+test("R6: a status the site has not finished ('ready_to_submit') with a near deadline is a step; the site's final statuses are not", async () => {
+  const mk = (status: string) => [V("shortlist", "A (at: B)"), V("applications", `B A (status: ${status}, deadline: ${SOON})`), V("journey_plans", "A (at: B)"), V("visa_applications", "x (status: approved)")];
+  const first = (m: string) => m.split("\n").find((l) => /^1\./.test(l)) ?? "";
+  assert.match(first((await ask("vidysea-dev", "What should I do next?", mk("ready_to_submit"))).response.message ?? ""), /application/i);
+  for (const done of ["submitted", "offer_received", "enrolled"]) assert.doesNotMatch(first((await ask("vidysea-dev", "What should I do next?", mk(done))).response.message ?? ""), /application/i, done);
+});
+
+test("R7 and R8: a bare grade number is a class; Hindi and Hinglish keep a neutral voice and the singular", () => {
+  assert.match(pathlynksNextStep({ done: 3, firstMatch: "Healthcare", grade: "10" }, "en")!.message, /Class 10/);
+  assert.match(pathlynksNextStep({ done: 3, firstMatch: "Healthcare", grade: "10" }, "hi-Latn")!.message, /Class 10 mein/);
+  assert.match(pathlynksNextStep({ done: 3, firstMatch: "Healthcare", grade: "10" }, "hi")!.message, /कक्षा 10 में/u);
+  for (const lang of ["hi-Latn", "hi"] as const) {
+    const texts = [pathlynksNextStep({ started: 1, done: 1 }, lang)!.message, pathlynksNextStep({ started: 2, done: 1 }, lang)!.message, pathlynksNextStep({ done: 3, firstMatch: "X", saved: 2 }, lang)!.message,
+      assessmentsLeftText({ done: 2, titles: [] }, lang), assessmentsLeftText({ titles: [] }, lang)].join("\n");
+    assert.doesNotMatch(texts, /sujhaunga|सुझाऊँगा|bata nahi sakta|बता नहीं सकता/i, lang);
+  }
+  assert.match(pathlynksNextStep({ started: 1, done: 1 }, "hi-Latn")!.message, /Aapka 1 assessment shuru hua hai, poora nahi hua/);
+  assert.match(pathlynksNextStep({ started: 1, done: 1 }, "hi")!.message, /आपका 1 असेसमेंट शुरू हुआ है, पूरा नहीं हुआ/u);
 });

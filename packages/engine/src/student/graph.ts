@@ -41,6 +41,7 @@
  * failure is the apology + `retryable` (A12), never a guessed answer.
  */
 import { cleanTitle, feeLimitAsked } from "./lang.js";
+import { isLeftAssessmentsAsk } from "./classify.js";
 import { vidyseaNextSteps, pathlynksNextStep, assessmentsLeftText, SAVED_CAREERS_IN_PAGE, cheapestOnPage, CHEAPER_ASK_RE, CHEAPER_WORDS, FIRST_TWO_RE, type VyNextFacts } from "./lang.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
@@ -516,8 +517,6 @@ const NATIVE_LIST_TOOLS: Record<NativeListTool, { read: (p: NativePort, id: stri
   vidysea_favourites: { read: (p, id) => p.getFavourites?.(id), line: favouriteLine, title: "Your favourites on Vidysea:", empty: "You have no favourites on Vidysea yet.", recipe: "favourites", ask: "open my favourites" },
   vidysea_saved_scholarships: { read: (p, id) => p.getSavedScholarships?.(id), line: scholarshipLine, title: "Your saved scholarships on Vidysea:", empty: "You have no saved scholarships on Vidysea yet.", recipe: "scholarships", ask: "open my scholarships" },
 };
-/** 29 Dec (w6-next, A): "which assessments are left / pending / baaki". */
-const LEFT_ASSESSMENTS_RE = /\bassessments?\b[^.?!]{0,40}\b(?:left|remaining|pending|baaki|bacha|bache|still\s+to|to\s+(?:do|take|finish|complete)|not\s+(?:done|taken|finished|completed|yet))\b|\b(?:left|remaining|pending|baaki|bache)\b[^.?!]{0,25}\b(?:assessments?)\b|(?:असेसमेंट)[^.?!]{0,30}(?:बाकी|बचे|शेष)|(?:बाकी|बचे)[^.?!]{0,30}असेसमेंट/iu;
 const isNativeListTool = (t: unknown): t is NativeListTool => typeof t === "string" && Object.prototype.hasOwnProperty.call(NATIVE_LIST_TOOLS, t);
 
 /** A list of rows as numbered lines, or undefined when rows exist but none can be shown (treated as "can't see", never as an empty list). */
@@ -4031,15 +4030,32 @@ function onlyDropsFiller(sentence: string, reworded: string): boolean {
   const gone = lost.join(" ");
   return !ASK_PART_RE.test(gone) && !COUNTRY_RULED_OUT_RE.test(gone) && !ABOVE_SAID_RE.test(gone) && !saysStudy(gone) && !saysBudget(gone) && !/\d/u.test(latinDigits(gone)) && countriesInLocalized(gone).length === 0;
 }
+/** 29 Dec (w6-next, repair): "show / open / list / where are my saved careers" may open Favourites. "remove a saved career", "how do saved careers work", "what is a saved career"
+ *  keep the old reply, and another person's list never opens the student's own. */
+export function savedCareersShowAsk(text: string, ownStudentId: string): boolean {
+  const t = text.normalize("NFC").trim();
+  if (/\b(?:remove|delete|clear|how|what\s+is|what\s+are|can\s+i|could\s+i|limit|maximum|kitne|kaise|kya\s+hai)\b|हटा|डिलीट|कैसे|कितने|क्या\s+है/iu.test(t)) return false;
+  if (ownerOfAsk(t, ownStudentId) !== "own") return false;
+  return /\b(?:show|open|list|see|view|display|where|dikha|dikhao|kholo|khol|dekh|dekhna|dekhao)\b|दिखा|खोल|देख|कहाँ|कहां|\bkahan\b/iu.test(t) || t.split(/\s+/).length <= 4;
+}
+/** 29 Dec (w6-next): the site's own finished application statuses, shared by the port and the signed version of "what next" ("ready_to_submit" is not one). */
+const APPLICATION_FINAL_STATUS = /^(?:submitted|offer_received|offer_accepted|offer_declined|accepted|enrolled|rejected|closed_declined|closed|declined|withdrawn)$/;
 /** 29 Dec (w6-next, C): "mujhe college chahiye computer science ke liye" searched and showed the whole sentence. The frame words of a wish for a college or course (a closed list in the three
  *  languages) are cut and the topic stays. Only when the sentence has such a noun AND a wish word, and something is left; else the sentence stands. */
 const WISH_FRAME = /^(?:i|want|wants|need|needs|wanna|a|an|the|some|good|best|please|looking|for|to|me|get|find|show|mujhe|mera|meri|main|mai|ek|koi|achha|achhe|accha|chahiye|chaiye|chahta|chahti|hoon|hai|hain|ke|ka|ki|liye|lie|dikhao|batao|मुझे|मैं|एक|कोई|अच्छा|अच्छे|चाहिए|चाहता|चाहती|हूँ|हूं|है|हैं|के|का|की|लिए|दिखाओ|बताओ)$/iu;
 const FRAME_NOUN = /^(?:colleges?|universit(?:y|ies)|uni|courses?|कॉलेज|कॉलेजेस|यूनिवर्सिटी|कोर्स)$/iu;
 const FRAME_WISH = /^(?:want|wants|need|needs|wanna|looking|chahiye|chaiye|chahta|chahti|चाहिए|चाहता|चाहती)$/iu;
-function topicOnly(sentence: string): string {
+const EDGE_FILLER = /^(?:of|in|on|mein|me|jo|se|ko|wala|wali|wale|में|से|को|जो|वाला|वाली)$/iu;
+export function topicOnly(sentence: string): string {
   const words = sentence.split(" ").filter((w) => w !== ""), clean = (w: string): string => w.replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu, "");
   if (!words.some((w) => FRAME_NOUN.test(clean(w))) || !words.some((w) => FRAME_WISH.test(clean(w))) || countriesInLocalized(sentence).length > 0) return sentence;
-  const rest = words.filter((w) => !WISH_FRAME.test(clean(w)) && !FRAME_NOUN.test(clean(w))).join(" ");
+  // A name keeps its noun: "College of Engineering Pune", "Commerce College Jaipur". Sentence start and "I" are not capitals that name something.
+  const caps = (k: number): boolean => k > 0 && k < words.length && clean(words[k]!) !== "I" && /^\p{Lu}/u.test(clean(words[k]!));
+  const keep = words.map((w, k) => FRAME_NOUN.test(clean(w)) && (/^of$/i.test(clean(words[k + 1] ?? "")) || caps(k - 1) || caps(k + 1)));
+  const kept = words.filter((w, k) => keep[k] || (!WISH_FRAME.test(clean(w)) && !FRAME_NOUN.test(clean(w))));
+  while (kept.length > 0 && EDGE_FILLER.test(clean(kept[0]!))) kept.shift();
+  while (kept.length > 0 && EDGE_FILLER.test(clean(kept[kept.length - 1]!))) kept.pop();
+  const rest = kept.join(" ");
   return rest.length >= 3 ? rest : sentence;
 }
 /** The words for the search address: the student's own sentence (its short form when it is long), else the model's Latin rewording of it, else undefined (the closed-list label is used). */
@@ -5615,7 +5631,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
         }
         // 29 Dec (w6-next, A): "which assessments are left" is about the site's own assessments, answered from the signed facts with no model.
-        const leftAsk = LEFT_ASSESSMENTS_RE.test(s.typedText ?? input.text) && !/kitn[aeio]|how\s+many|कितन[ेाी]/iu.test(s.typedText ?? input.text) ? assessmentsLeft({ input, typed: s.typedText ?? input.text, lang: langState.replyLang, seen: seenTurns }) : undefined;
+        const leftAsk = isLeftAssessmentsAsk(s.typedText ?? input.text) ? assessmentsLeft({ input, typed: s.typedText ?? input.text, lang: langState.replyLang, seen: seenTurns }) : undefined;
         if (leftAsk) return { ...langState, ...leftAsk };
         if (explained && plan?.kind !== "refuse" && !unplaced?.unsure) {
           return { ...langState, input: { ...mine, explain: explained.kind === "why_match" ? "why_match" as const : explained.of },
@@ -6357,7 +6373,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       for (const row of r.ap.rows) {
         const f = allowedFields(row, PATHLYNKS_ALLOWED_COLUMNS.vidysea_applications);
         const status = (f.get("applicationstatus") ?? "").toLowerCase().trim().replace(/[\s-]+/g, "_");
-        const final = f.get("submissiondate") !== undefined || /^(?:submitted|offer_received|offer_accepted|offer_declined|accepted|enrolled|rejected|closed_declined|closed|declined|withdrawn)$/.test(status);
+        const final = f.get("submissiondate") !== undefined || APPLICATION_FINAL_STATUS.test(status);
         if (final) continue;
         if (near(f.get("applicationdeadline"))) facts.soon.application = true;
         if (/^(?:application_started|in_progress|started|draft)$/.test(status)) facts.open.application = true;
@@ -6396,7 +6412,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       facts.applications = ap.count;
       for (const row of ap.rows) {
         const st = status(row);
-        if (/submit|offer_|^(?:accepted|enrolled|rejected|closed|closed_declined|declined|withdrawn)$/.test(st) || /(?:^|[ ,(])submission/.test(row)) continue;
+        if (APPLICATION_FINAL_STATUS.test(st)) continue; // the site's own finished statuses, the same list as the port version
         if (near(row, "deadline")) facts.soon.application = true;
         if (/^(?:application_started|in_progress|started|draft)$/.test(st)) facts.open.application = true;
       }
@@ -6713,10 +6729,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const tail = shape ? `${shape.reason ? `\n\n${shape.reason}` : ""}\n\n${CAREER_FIT_QUESTION[lang]}` : "";
         const message = (head.slice(0, Math.max(0, PATHLYNKS_MESSAGE_MAX - tail.length - linkPart.length)) + linkPart + tail).slice(0, PATHLYNKS_MESSAGE_MAX);
         return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [],
-          ...(preprodFit ? {liveCareerRanking:true} : {}), ...(shape ? { nextChips: shape.chips } : {}), ...(pageTool === "pathlynks_saved_careers" && page ? { openPage: page } : {}) }; // 29 Dec: asked to see them, the page opens
+          ...(preprodFit ? {liveCareerRanking:true} : {}), ...(shape ? { nextChips: shape.chips } : {}), ...(pageTool === "pathlynks_saved_careers" && page && savedCareersShowAsk(input.text, input.auth.studentId) ? { openPage: page } : {}) }; // 29 Dec: asked to see them, the page opens
       }
       // 29 Dec (w6-next): "show my saved careers" with none signed opens Favourites with a line that fits, not "can't read your results".
-      if (pageTool === "pathlynks_saved_careers" && page) {
+      if (pageTool === "pathlynks_saved_careers" && page && savedCareersShowAsk(input.text, input.auth.studentId)) {
         const l = dataPageLang(input.text), link = renderDataPageLink(page, l);
         return { response: { ...emptyResponse(input, "ok", `${SAVED_CAREERS_IN_PAGE[l]}\n\n${link.line}`), sources: link.sources }, selectedTool: tool, claimSourceKinds: [], openPage: page };
       }
