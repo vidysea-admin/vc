@@ -2256,6 +2256,17 @@ export const DRAFT_LABELS: Readonly<Record<DraftKey | DraftDocumentName, ByLang>
   degree_certificate: lines("Degree certificate", "डिग्री सर्टिफिकेट", "Degree certificate"), test_scores: lines("Test scores", "टेस्ट स्कोर", "Test scores"), statement_of_purpose: lines("Statement of purpose", "स्टेटमेंट ऑफ पर्पस", "Statement of purpose"), recommendation_letters: lines("Recommendation letters", "सिफ़ारिश पत्र", "Recommendation letters"), resume: lines("Resume", "रिज़्यूमे", "Resume"),
 });
 export const DRAFT_DOCUMENT_STATUS: Readonly<Record<"ready" | "missing", ByLang>> = Object.freeze({ ready: lines("ready", "तैयार", "ready"), missing: lines("missing", "बाकी", "baaki") });
+/** 28 Dec (unit "form"): the reply to "see my draft on the UTS form". {filled}, {total}, {need}, {url} and {intake} are filled by the caller. Nothing is submitted from here. */
+export const DRAFT_FORM_LINES = Object.freeze({
+  mapped: lines("{filled} of {total} fields are filled, {check} to check, {missing} missing, {yours} only you. This is your draft read against the UTS form for the Master of Information Technology ({intake}).\nOpen \"My application draft\" and press \"See this on the UTS form\" to go through it section by section. Official form: {url}\nYou fill and submit the form yourself on UTS's own site. Nothing is sent from this chat.",
+    "{total} में से {filled} खाने भरे हैं, {check} देखने हैं, {missing} बाकी हैं, {yours} सिर्फ़ आप भरेंगे। यह UTS के Master of Information Technology ({intake}) के फ़ॉर्म पर आपका ड्राफ्ट है।\n\"मेरा आवेदन ड्राफ्ट\" खोलकर \"UTS फ़ॉर्म पर देखें\" दबाएँ और हर हिस्सा देखें। आधिकारिक फ़ॉर्म: {url}\nफ़ॉर्म आप खुद UTS की अपनी साइट पर भरते और जमा करते हैं। इस चैट से कुछ नहीं भेजा जाता।",
+    "{total} mein se {filled} khane bhare hain, {check} dekhne hain, {missing} baaki hain, {yours} sirf aap bharenge. Yeh UTS ke Master of Information Technology ({intake}) ke form par aapka draft hai.\n\"Mera application draft\" kholkar \"UTS form par dekhein\" dabayein aur har hissa dekhein. Official form: {url}\nForm aap khud UTS ki apni site par bharte aur jama karte hain. Is chat se kuch nahi bheja jaata."),
+  none: lines("You have no saved application draft yet, so there is nothing to put on the UTS form. Tell me the course and intake you have in mind and I will start one.",
+    "अभी आपका कोई आवेदन ड्राफ्ट सेव नहीं है, इसलिए UTS फ़ॉर्म पर दिखाने को कुछ नहीं है। कोर्स और इनटेक बताइए, मैं एक शुरू कर देता हूँ।",
+    "Abhi aapka koi application draft save nahi hai, isliye UTS form par dikhane ko kuch nahi hai. Course aur intake bataiye, main ek shuru kar deta hoon."),
+  read: lines("I read your draft for {title}.", "मैंने आपका {title} वाला ड्राफ्ट देखा।", "Maine aapka {title} wala draft dekha."),
+  other: lines("Your other draft for {title} is kept as it is. Ask for it by its course or university if you want it read against the form.", "आपका {title} वाला दूसरा ड्राफ्ट वैसा ही है। उसे फ़ॉर्म से मिलाना हो तो उसका कोर्स या यूनिवर्सिटी बताइए।", "Aapka {title} wala doosra draft waisa hi hai. Use form se milana ho to uska course ya university bataiye."),
+});
 /** The one question that brings the next line, in the order it is asked: for the application, and for a student who is thinking about the essay. */
 export const DRAFT_ASK_ORDER: Readonly<Record<"sheet" | "essay", readonly (typeof DRAFT_CORE_KEYS)[number][]>> = Object.freeze({
   sheet: ["course", "country", "university", "intake", "qualification", "score", "english_test", "why_course", "projects", "career_goal", "why_university", "my_points"],

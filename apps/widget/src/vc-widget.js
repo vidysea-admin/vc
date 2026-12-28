@@ -387,6 +387,21 @@
       busy: "\u0905\u092d\u0940 \u092c\u0939\u0941\u0924 \u0905\u0928\u0941\u0930\u094b\u0927 \u0939\u0948\u0902\u0964 \u0915\u0941\u091b \u0938\u0947\u0915\u0902\u0921 \u0930\u0941\u0915\u0915\u0930 \u092b\u093f\u0930 \u0926\u092c\u093e\u090f\u0901\u0964 \u0906\u092a\u0915\u0947 \u0936\u092c\u094d\u0926 \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u0948\u0902\u0964", later: "\u0905\u092d\u0940 \u092f\u0939 \u0928\u0939\u0940\u0902 \u0939\u094b \u0938\u0915\u093e\u0964 \u0925\u094b\u0921\u093c\u0940 \u0926\u0947\u0930 \u092e\u0947\u0902 \u092b\u093f\u0930 \u0915\u094b\u0936\u093f\u0936 \u0915\u0930\u0947\u0902\u0964 \u0906\u092a\u0915\u0947 \u0936\u092c\u094d\u0926 \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u0948\u0902\u0964",
       offline: "\u0915\u0928\u0947\u0915\u094d\u0936\u0928 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964 \u092b\u093f\u0930 \u0915\u094b\u0936\u093f\u0936 \u0915\u0930\u0947\u0902\u0964 \u0906\u092a\u0915\u0947 \u0936\u092c\u094d\u0926 \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u0948\u0902\u0964", conflict: "\u0905\u092c \u0907\u0938\u0947 \u092c\u0926\u0932\u093e \u0928\u0939\u0940\u0902 \u091c\u093e \u0938\u0915\u0924\u093e\u0964 \u0905\u092a\u0928\u0940 \u0930\u093f\u0915\u094d\u0935\u0947\u0938\u094d\u091f \u092b\u093f\u0930 \u0938\u0947 \u0916\u094b\u0932\u0947\u0902\u0964" }
   };
+  // 28 Dec (unit "form"): the words of the draft's view against the UTS form. The field names and rules come from the API (three languages); only these frame words live here.
+  var FORM_TEXT = {
+    en: { own: "You wrote: {v}", notYet: "This view is not available for this draft yet.", open: "See this on the UTS form", title: "Your draft on the UTS form", back: "Back to my draft", loading: "Reading your draft against the form...", failed: "The form view could not be opened just now. Your draft has not changed.", again: "Try again",
+      count: "{filled} of {total} filled, {check} to check, {missing} missing, {yours} only you", official: "Official UTS form", from: { profile: "from your profile", chat: "told in chat", sheet: "typed in the sheet" },
+      status: { filled: "Filled", check: "Check this", missing: "Missing", yours: "Only you", office: "Office only" }, papers: "Documents", docs: { ready: "ready", missing: "missing", not_marked: "not marked" },
+      copy: "Copy section", copied: "Copied. Paste it into the form.", copyHere: "Select and copy this text:", none: "Nothing in this section to copy yet.", safe: "Nothing is submitted or sent from here. You fill and submit the form yourself on UTS's own site." },
+    "hi-Latn": { own: "Aapne likha: {v}", notYet: "Yeh view abhi is draft ke liye available nahi hai.", open: "UTS form par dekhein", title: "UTS form par aapka draft", back: "Mere draft par wapas", loading: "Aapka draft form se mila rahe hain...", failed: "Form wala view abhi khul nahi paya. Aapka draft nahi badla hai.", again: "Phir koshish karein",
+      count: "{total} mein se {filled} bhare, {check} dekhne hain, {missing} baaki, {yours} sirf aap", official: "Official UTS form", from: { profile: "profile se", chat: "chat mein bataya", sheet: "sheet par likha" },
+      status: { filled: "Bhara hai", check: "Dekh lein", missing: "Baaki", yours: "Sirf aap", office: "Sirf daftar" }, papers: "Documents", docs: { ready: "ready", missing: "baaki", not_marked: "tick nahi" },
+      copy: "Section copy karein", copied: "Copy ho gaya. Ise form mein paste karein.", copyHere: "Is text ko select karke copy karein:", none: "Is section mein copy karne ko abhi kuch nahi.", safe: "Yahan se kuch jama ya bheja nahi jaata. Form aap khud UTS ki apni site par bharte aur jama karte hain." },
+    hi: { own: "\u0906\u092a\u0928\u0947 \u0932\u093f\u0916\u093e: {v}", notYet: "\u092f\u0939 \u0935\u094d\u092f\u0942 \u0905\u092d\u0940 \u0907\u0938 \u0921\u094d\u0930\u093e\u092b\u094d\u091f \u0915\u0947 \u0932\u093f\u090f \u0909\u092a\u0932\u092c\u094d\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964", open: "UTS \u092b\u093c\u0949\u0930\u094d\u092e \u092a\u0930 \u0926\u0947\u0916\u0947\u0902", title: "UTS \u092b\u093c\u0949\u0930\u094d\u092e \u092a\u0930 \u0906\u092a\u0915\u093e \u0921\u094d\u0930\u093e\u092b\u094d\u091f", back: "\u092e\u0947\u0930\u0947 \u0921\u094d\u0930\u093e\u092b\u094d\u091f \u092a\u0930 \u0935\u093e\u092a\u0938", loading: "\u0906\u092a\u0915\u093e \u0921\u094d\u0930\u093e\u092b\u094d\u091f \u092b\u093c\u0949\u0930\u094d\u092e \u0938\u0947 \u092e\u093f\u0932\u093e \u0930\u0939\u0947 \u0939\u0948\u0902...", failed: "\u092b\u093c\u0949\u0930\u094d\u092e \u0935\u093e\u0932\u093e \u0935\u094d\u092f\u0942 \u0905\u092d\u0940 \u0916\u0941\u0932 \u0928\u0939\u0940\u0902 \u092a\u093e\u092f\u093e\u0964 \u0906\u092a\u0915\u093e \u0921\u094d\u0930\u093e\u092b\u094d\u091f \u0928\u0939\u0940\u0902 \u092c\u0926\u0932\u093e\u0964", again: "\u092b\u093f\u0930 \u0915\u094b\u0936\u093f\u0936 \u0915\u0930\u0947\u0902",
+      count: "{total} \u092e\u0947\u0902 \u0938\u0947 {filled} \u092d\u0930\u0947, {check} \u0926\u0947\u0916\u0928\u0947 \u0939\u0948\u0902, {missing} \u092c\u093e\u0915\u0940, {yours} \u0938\u093f\u0930\u094d\u092b\u093c \u0906\u092a", official: "UTS \u0915\u093e \u0906\u0927\u093f\u0915\u093e\u0930\u093f\u0915 \u092b\u093c\u0949\u0930\u094d\u092e", from: { profile: "\u092a\u094d\u0930\u094b\u092b\u093c\u093e\u0907\u0932 \u0938\u0947", chat: "\u091a\u0948\u091f \u092e\u0947\u0902 \u092c\u0924\u093e\u092f\u093e", sheet: "\u0936\u0940\u091f \u092a\u0930 \u0932\u093f\u0916\u093e" },
+      status: { filled: "\u092d\u0930\u093e \u0939\u0948", check: "\u0926\u0947\u0916 \u0932\u0947\u0902", missing: "\u092c\u093e\u0915\u0940", yours: "\u0938\u093f\u0930\u094d\u092b\u093c \u0906\u092a", office: "\u0938\u093f\u0930\u094d\u092b\u093c \u0926\u092b\u093c\u094d\u0924\u0930" }, papers: "\u0926\u0938\u094d\u0924\u093e\u0935\u0947\u091c\u093c", docs: { ready: "\u0924\u0948\u092f\u093e\u0930", missing: "\u092c\u093e\u0915\u0940", not_marked: "\u0928\u093f\u0936\u093e\u0928 \u0928\u0939\u0940\u0902" },
+      copy: "\u0939\u093f\u0938\u094d\u0938\u093e \u0915\u0949\u092a\u0940 \u0915\u0930\u0947\u0902", copied: "\u0915\u0949\u092a\u0940 \u0939\u094b \u0917\u092f\u093e\u0964 \u0907\u0938\u0947 \u092b\u093c\u0949\u0930\u094d\u092e \u092e\u0947\u0902 \u092a\u0947\u0938\u094d\u091f \u0915\u0930\u0947\u0902\u0964", copyHere: "\u0907\u0938 \u091f\u0947\u0915\u094d\u0938\u094d\u091f \u0915\u094b \u091a\u0941\u0928\u0915\u0930 \u0915\u0949\u092a\u0940 \u0915\u0930\u0947\u0902:", none: "\u0907\u0938 \u0939\u093f\u0938\u094d\u0938\u0947 \u092e\u0947\u0902 \u0905\u092d\u0940 \u0915\u0949\u092a\u0940 \u0915\u0930\u0928\u0947 \u0915\u094b \u0915\u0941\u091b \u0928\u0939\u0940\u0902\u0964", safe: "\u092f\u0939\u093e\u0901 \u0938\u0947 \u0915\u0941\u091b \u091c\u092e\u093e \u092f\u093e \u092d\u0947\u091c\u093e \u0928\u0939\u0940\u0902 \u091c\u093e\u0924\u093e\u0964 \u092b\u093c\u0949\u0930\u094d\u092e \u0906\u092a \u0916\u0941\u0926 UTS \u0915\u0940 \u0905\u092a\u0928\u0940 \u0938\u093e\u0907\u091f \u092a\u0930 \u092d\u0930\u0924\u0947 \u0914\u0930 \u091c\u092e\u093e \u0915\u0930\u0924\u0947 \u0939\u0948\u0902\u0964" }
+  };
   var DRAFT_TEXT = {
     en: {
       title: "My application draft", open: "Open my application draft",
@@ -4828,6 +4843,8 @@
     var draftBusy = false, draftNext = null, draftSent = "", draftAsking = false, draftOlder = false, draftEpoch = 0;
     // draftMark: whose list this is, as the server marked it (no name, no id). draftHold: the sheet waits for that mark, so nothing on it is shown.
     var draftMark = "", draftHold = false;
+    // 28 Dec: the view of the open draft against the UTS form: null = the sheet; else {id, state: "loading"|"ready"|"failed", view, copy: section id whose text is shown}.
+    var draftForm = null;
     function draftLang() { // of the newest line in the chat, as the page lines do
       for (var i = hist.length - 1; i >= 0; i--) {
         if (hist[i].cls !== "bot" && hist[i].cls !== "me") continue;
@@ -4929,7 +4946,7 @@
     }
     function draftWhy(r, other) { return r.consent ? CONSENT_TEXT : r.status === 429 ? draftText().busy : r.status === 401 || r.status === 403 ? draftText().signIn : other; }
     function draftForget() { // the student may be another one: no word of the first stays
-      draftLoaded = null; draftFailed = draftAt = draftSent = draftMark = ""; draftWork = Object.create(null); draftFresh = draftAsking = draftOlder = draftHold = false; draftBad = [];
+      draftLoaded = null; draftForm = null; draftFailed = draftAt = draftSent = draftMark = ""; draftWork = Object.create(null); draftFresh = draftAsking = draftOlder = draftHold = false; draftBad = [];
     }
     function draftReset() {
       ++draftEpoch; draftForget(); draftBusy = false; draftNext = null;
@@ -5061,6 +5078,55 @@
         return {done:true,says:T.deleted};
       });
     }
+    // 28 Dec (unit "form"): the draft by section of the UTS form. Read only: the server maps it, nothing is saved or sent from here.
+    async function openUtsForm() {
+      var id = draftAt, epoch = draftEpoch; if (!id) return;
+      draftForm = {id:id,state:"loading",view:null,copy:""}; drawDraft(); if (draftTitle) draftTitle.focus();
+      var r = await resource('/drafts/' + encodeURIComponent(id)); // the read of one draft also carries utsForm
+      if (destroyed || epoch !== draftEpoch || !draftForm || draftForm.id !== id) return;
+      var u = r.ok && r.body ? r.body.utsForm : null;
+      if (u && (u.mapped === true || u.mapped === false) && u.form) { draftForm.state = "ready"; draftForm.view = u; } else draftForm.state = r.ok && r.body && r.body.draft ? "unavailable" : "failed"; // a draft sent without the view is not a failed read
+      drawDraft(); if (draftTitle) draftTitle.focus();
+    }
+    function drawUtsForm(put, button) {
+      var lang = draftLang(), F = FORM_TEXT[lang], v = draftForm.view;
+      draftTitle.textContent = F.title; draftBox.setAttribute("aria-label", F.title);
+      button(draftBody, "formback", F.back, function () { draftForm = null; drawDraft(); if (draftTitle) draftTitle.focus(); });
+      if (draftForm.state === "loading") { put(draftBody, "p", "", F.loading); return; }
+      if (draftForm.state === "unavailable") { put(draftBody, "p", "", F.notYet); return; }
+      if (draftForm.state === "failed" || !v) { put(draftBody, "p", "", F.failed); button(draftBody, "formagain", F.again, function () { openUtsForm(); }); return; }
+      if (!v.mapped) { put(draftBody, "p", "dbad", v.message ? (v.message[lang] || v.message.en) : F.notYet); return; }
+      var c = v.counts || {};
+      put(draftBody, "p", "dcount", fillIn(F.count, {filled:c.filled,total:c.total,check:c.check,missing:c.missing,yours:c.yours}));
+      var link = put(draftBody, "p", "dsmall");
+      if (typeof v.form.formUrl === "string" && v.form.formUrl.indexOf("https://www.uts.edu.au/") === 0) {
+        var a = put(link, "a", "", F.official + " (" + v.form.version + ")"); a.href = v.form.formUrl; a.target = "_blank"; a.rel = "noopener noreferrer";
+      }
+      put(draftBody, "p", "dsmall", F.safe);
+      v.sections.forEach(function (s) {
+        var part = put(draftBody, "div", "dsec"); put(part, "strong", "", s.part + ". " + (s.label[lang] || s.label.en));
+        s.fields.forEach(function (x) {
+          var row = put(part, "div", "dline"); put(row, "span", x.status === "filled" ? "dtag" : "dtag flag", (F.status[x.status] || x.status) + (x.from ? " \u00b7 " + F.from[x.from] : "") + ": " + (x.label[lang] || x.label.en));
+          if (x.value) put(row, "p", "", x.value);
+          if (x.own) put(row, "p", "dsmall", fillIn(F.own, {v:x.own}));
+          if (x.note) put(row, "p", "dsmall", x.note[lang] || x.note.en);
+        });
+        if (s.documents.length) put(part, "p", "dsmall", F.papers + ": " + s.documents.map(function (d) { return (DRAFT_DOCS.indexOf(d.name) >= 0 ? DRAFT_TEXT[lang].docs[DRAFT_DOCS.indexOf(d.name)] : d.name) + " " + (F.docs[d.status] || d.status); }).join(", "));
+        var text = s.fields.filter(function (x) { return (x.status === "filled" || x.status === "check") && x.value; }).map(function (x) { return (x.label[lang] || x.label.en) + ": " + x.value; }).join("\n");
+        var cb = button(part, "copy-" + s.id, F.copy, function () { copySection(s.id, text); }); cb.setAttribute("aria-label", F.copy + ": " + (s.label[lang] || s.label.en));
+        if (draftForm.copy === s.id) {
+          if (!text) put(part, "p", "dsmall", F.none);
+          else if (draftForm.copied) put(part, "p", "dsmall", F.copied);
+          else { put(part, "p", "dsmall", F.copyHere); var ta = put(part, "textarea", ""); ta.readOnly = true; ta.value = text; ta.rows = 3; }
+        }
+      });
+    }
+    async function copySection(id, text) {
+      var ok = false; draftForm.copy = id; draftForm.copied = false;
+      try { if (text && typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; } } catch (e) { ok = false; }
+      if (destroyed || !draftForm) return;
+      draftForm.copied = ok; drawDraft();
+    }
     function draftControls() { // off while a write is on its way; the lines stay open for typing
       if (draftSave) { draftSave.disabled = draftBusy; draftSave.textContent = draftText().save; }
       Object.keys(draftCtl).forEach(function (k) { var n = draftCtl[k]; if (n.tagName === "BUTTON" || n.tagName === "SELECT") n.disabled = draftBusy; });
@@ -5078,6 +5144,7 @@
     function drawDraft() {
       if (!draftBox || destroyed) return;
       var T = draftText(), act = shadow.activeElement, kept = "", caret = null, top = draftBox.scrollTop, now = draftNow(), canEdit = !!draftLoaded && draftLoaded.enabled;
+      if (draftForm && (!now || draftForm.id !== draftAt)) draftForm = null; // another draft, or none: back to the sheet
       if (!draftBody) {
         draftTitle = el(doc, "strong", ""); draftTitle.setAttribute("tabindex", "-1");
         draftBody = el(doc, "div", "dbody"); draftBar = el(doc, "div", "dbar"); draftSave = el(doc, "button", "dsave"); draftSave.type = "button";
@@ -5088,7 +5155,7 @@
       Object.keys(draftCtl).forEach(function (k) { if (act && draftCtl[k] === act) { kept = k; try { caret = [act.selectionStart, act.selectionEnd]; } catch (e) { /* not a text box */ } } });
       draftListeners.splice(0).forEach(function (off) { off(); }); draftCtl = {};
       draftBox.setAttribute("lang", draftLang()); draftBox.setAttribute("aria-label", T.title); draftTitle.textContent = T.title; draftBody.textContent = "";
-      draftBar.hidden = !draftLoaded || draftHold || (!canEdit && !now);
+      draftBar.hidden = !draftLoaded || draftHold || (!canEdit && !now) || !!draftForm;
       if (canEdit && !draftSave.parentNode) draftBar.insertBefore(draftSave, draftNote); else if (!canEdit && draftSave.parentNode) draftBar.removeChild(draftSave);
       function put(parent, tag, cls, text) { var n = el(doc, tag, cls, text); parent.appendChild(n); return n; }
       function button(parent, name, text, fn) { var b = put(parent, "button", "", text); b.type = "button"; draftCtl[name] = b; listen(b, "click", fn, draftListeners); return b; }
@@ -5096,6 +5163,7 @@
         put(draftBody, "p", "", draftFailed || T.loading);
         if (draftFailed) button(draftBody, "again", T.again, function () { loadDraft("", true); });
       } else if (!canEdit && !now) put(draftBody, "p", "", T.off);
+      else if (draftForm) drawUtsForm(put, button);
       else {
         put(draftBody, "p", "", T.about); put(draftBody, "p", "dsmall", T.form);
         if (!canEdit) put(draftBody, "p", "", T.off);
@@ -5139,6 +5207,7 @@
         var acts = put(draftBody, "div", "drow");
         if (canEdit) undo = button(acts, "undo", T.undo, function () { delete draftWork[draftAt]; draftBad = []; draftSay(""); drawDraft(); draftTitle.focus(); });
         tally();
+        if (now) button(acts, "utsform", FORM_TEXT[draftLang()].open, function () { openUtsForm(); }); // 28 Dec
         if (now && canEdit) {
           var older = button(acts, "older", T.versions, function () { draftOlder = !draftOlder; drawDraft(); }); older.setAttribute("aria-expanded", draftOlder ? "true" : "false");
           var box = put(draftBody, "div", "dvers"), earlier = now.versions.filter(function (v) { return v.version !== now.revision; }); box.id = "vc-draft-versions"; box.hidden = !draftOlder; older.setAttribute("aria-controls", box.id);
@@ -5166,6 +5235,11 @@
       b.type = "button"; b.setAttribute("lang", draftLang());
       listen(b, "click", function () { if (destroyed) return; setSheets(false, false, true); loadDraft(id, true); if (draftTitle) draftTitle.focus(); });
       row.appendChild(b); bubbleEl.appendChild(row);
+      if (id && about.form === "uts") { // 28 Dec: the reply was about the UTS form: its button opens the draft and the form view
+        var fb = el(doc, "button", "uibtn", FORM_TEXT[draftLang()].open); fb.type = "button"; fb.setAttribute("lang", draftLang());
+        listen(fb, "click", async function () { if (destroyed) return; setSheets(false, false, true); await loadDraft(id, true); if (!destroyed && draftAt === id) openUtsForm(); });
+        row.appendChild(fb);
+      }
       if (draftOpen) loadDraft("", false);
     }
     function savedAs(choice) {

@@ -368,6 +368,7 @@ export const FactDecisionRequestSchema = z
   .refine((d) => (d.candidateId === undefined) === (d.expectedVersion === undefined), { message: "candidate and version must be paired" })
   .refine((d) => (d.action !== "reject" && d.candidateId === undefined) || (d.candidateId !== undefined && d.expectedVersion !== undefined && d.value !== undefined), { message: "candidate decision needs candidate, version and displayed value" });
 
+import { UtsViewSchema } from "./uts-form.js";
 // ---------------------------------------------------------------------------
 // The student's own application draft (row 23, 23 Dec 2026)
 // ---------------------------------------------------------------------------
@@ -427,7 +428,8 @@ export const DraftListResponseSchema = z.object({
   owner: DraftOwner.optional(),
 }).strict();
 export type DraftListResponse = z.infer<typeof DraftListResponseSchema>;
-export const DraftResponseSchema = z.object({ draft: ApplicationDraftSchema }).strict();
+/** 28 Dec: `utsForm` comes only with a read of one draft: the draft against the UTS form (see uts-form.ts). */
+export const DraftResponseSchema = z.object({ draft: ApplicationDraftSchema, utsForm: UtsViewSchema.optional() }).strict();
 /** The caller never says where a value came from: the server compares it with what was there. No draftId (revision 0) = a new draft. */
 export const DraftSaveRequestSchema = z.object({
   draftId: DraftId.optional(), revision: z.number().int().min(0).max(1_000_000),
@@ -700,7 +702,7 @@ export const TurnResponseSchema = z
     /** 23 Dec: only with a switch card that leaves something for the other site: the random one-time code of that note. Never stored (the server keeps its hash), absent on replay. */
     switchCode: z.string().regex(ARRIVAL_CODE_RE).optional(),
     /** Row 23 (23 Dec): this reply is about the student's own application draft, so the widget offers the sheet (`draftId`: the one it speaks of). Signed-in only; never stored. */
-    applicationDraft: z.object({ draftId: DraftId.optional() }).strict().optional(),
+    applicationDraft: z.object({ draftId: DraftId.optional(), form: z.literal("uts").optional() }).strict().optional(),
   })
   .strict();
 export type TurnResponse = z.infer<typeof TurnResponseSchema>;
