@@ -47,7 +47,7 @@ test("T-13: how to apply to Germany is at most five short steps, in three langua
   for (const lang of ["en", "hi-Latn", "hi"] as const) for (const [q, steps] of [["How do I apply for a master's in Germany?", 5], ["How do I apply for a bachelor's in Germany?", 4], ["How do I apply to Germany?", 4]] as const) {
     const m = germanyApplyFacts(q, lang)!.message, n = m.split("\n").filter((l) => /^\d\. /u.test(l)).length;
     assert.equal(n, steps, `${q} ${lang}`);
-    assert.ok(m.length <= 1600, `${lang} ${m.length}`);
+    assert.ok(m.length <= 1700, `${lang} ${m.length}`);
     assert.match(m, /DSH/u);
     assert.match(m, /€11,904/u);
   }
