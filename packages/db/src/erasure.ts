@@ -121,7 +121,7 @@ import type { EdgeDoc } from "./edges.js";
 import type { ChatThreadDoc, ChatTurnDoc, StudentUsageDoc } from "./chat-threads.js";
 import type { ProfileFactDoc } from "./profile-facts.js";
 import type { ApplicationDraftsDoc } from "./persons.js";
-import type { StudentFlagDoc } from "./student-logs.js";
+import type { CardFeedbackDoc, StudentFlagDoc } from "./student-logs.js";
 // T-025: the fence sweep runs per tenant. tenant.ts imports nothing at runtime, so this adds no cycle.
 import { TENANT_FIELD, TENANT_ID_PATTERN, stripDocument, tenantIdOf, tenantScopedDb } from "./tenant.js";
 
@@ -1655,6 +1655,8 @@ export const ERASURE_PLAN: readonly ErasureStep[] = [
   { collection: COLLECTION_NAMES.vc_arrivals, phase: 1, filter: byStudent, residue: byStudent },
   // Row 23: the student's application drafts, one document per student under the same flat studentId.
   { collection: COLLECTION_NAMES.vc_application_drafts, phase: 1, filter: byStudent, residue: byStudent },
+  // T-050: a counsellor's thumb on a live card carries the flat studentId (ids, card kind, value, reason; no words).
+  { collection: COLLECTION_NAMES.card_feedback, phase: 1, filter: byStudent, residue: byStudent },
   { collection: COLLECTION_NAMES.facts, phase: 2, filter: factsById, residue: byStudent }, // active AND retired
   { collection: COLLECTION_NAMES.sessions, phase: 2, filter: sessionsById, residue: byStudent },
   { collection: COLLECTION_NAMES.scribe_resolutions, phase: 2, filter: claimsByThread, residue: byStudent },
@@ -1704,7 +1706,7 @@ function mergeSelectors(base: ErasureSelectors, add: CarriedSelectors | undefine
 
 /**
  * Collections deliberately NOT erased, with the reason. A test requires every COLLECTION_NAMES
- * entry to be in ERASURE_PLAN or here, so a future cards/feedback collection (none exists yet)
+ * entry to be in ERASURE_PLAN or here, so a future collection
  * fails that test until it is added to the plan.
  */
 export const ERASURE_EXEMPT_COLLECTIONS = {
@@ -2148,6 +2150,8 @@ export interface StudentExport {
   profileFacts: ProfileFactDoc[];
   usage: StudentUsageDoc[];
   flags: StudentFlagDoc[];
+  /** T-050: the counsellors' thumbs on this student's live cards (ids, card kind, value, reason; no words). */
+  cardFeedback: CardFeedbackDoc[];
   /** Row 23: the application drafts the student saved, every kept version. */
   applicationDrafts: ApplicationDraftsDoc["drafts"];
 }
@@ -2217,6 +2221,7 @@ export async function exportStudent(db: Db, studentId: string): Promise<StudentE
       .sort((x, y) => x.key.localeCompare(y.key)),
     usage: usage.sort((x, y) => x.month.localeCompare(y.month)),
     flags: flags.sort((x, y) => x.at.localeCompare(y.at) || x._id.localeCompare(y._id)),
+    cardFeedback: (await db.collection<CardFeedbackDoc>(COLLECTION_NAMES.card_feedback).find({ studentId }).toArray()).sort((x, y) => x._id.localeCompare(y._id)),
     applicationDrafts: (await db.collection<ApplicationDraftsDoc>(COLLECTION_NAMES.vc_application_drafts).findOne({ studentId }))?.drafts ?? [],
     checkpoints: {
       threads: [...s.threadIds].sort(),

@@ -203,6 +203,7 @@ export const INDEX_PLAN: IndexSpec[] = [
   { collection: COLLECTION_NAMES.profile_facts, keys: { studentId: 1 }, name: "profile_facts_studentId" },
   { collection: COLLECTION_NAMES.student_usage, keys: { studentId: 1 }, name: "student_usage_studentId" },
   { collection: COLLECTION_NAMES.student_flags, keys: { studentId: 1 }, name: "student_flags_studentId" },
+  { collection: COLLECTION_NAMES.card_feedback, keys: { studentId: 1 }, name: "card_feedback_studentId" },
   { collection: COLLECTION_NAMES.chat_gap_counts, keys: { tenantId: 1, date: 1 }, name: "chat_gap_counts_tenantId_date" },
   // unified-history (unit E): vc_person_links is read by (tenantId, studentId) on every signed-in turn, and one site account has at most one
   // link (the unique index; `_id` is already unique per tenant, this keeps it true if the id scheme ever changes). The vcPersonId index finds

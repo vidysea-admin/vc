@@ -229,11 +229,18 @@ export type AudioChunkMeta = z.infer<typeof AudioChunkMetaSchema>;
 // FeedbackEvent (plan.md §3 step 7)
 // ---------------------------------------------------------------------------
 
+/** 28 Dec (T-050): the fixed reasons a counsellor may give with a thumb. No free text is ever stored. */
+export const CARD_FEEDBACK_REASONS = ["not_relevant", "already_known", "unclear", "wrong_timing"] as const;
+export const CardFeedbackReasonSchema = z.enum(CARD_FEEDBACK_REASONS);
+export type CardFeedbackReason = z.infer<typeof CardFeedbackReasonSchema>;
+
+/** `remove` takes the thumb back. `ts` is set by the server; the counsellor comes from the token, never from here. */
 export const FeedbackEventSchema = z.object({
   cardId: z.string().min(1),
-  action: z.enum(["up", "down"]),
+  cardKind: CardTypeSchema,
+  action: z.enum(["up", "down", "remove"]),
   ts: z.number(),
-  note: z.string().optional(),
+  reason: CardFeedbackReasonSchema.optional(),
 });
 export type FeedbackEvent = z.infer<typeof FeedbackEventSchema>;
 
