@@ -14,15 +14,15 @@
  * - planner down / schema-invalid -> "ai_unavailable" / "planner_failed": the check-in (if any) and
  *   the pre-brief still come back; no unverified card ever does (B2)
  *
- * Read-only: the graph writes nothing. The feedback entry below explicitly refuses persistence
- * until T050 supplies its reviewed durable writer. A live-cards run is a stateless request (the caller sends the recent window),
+ * Read-only: the graph writes nothing. Card feedback (T-050) is the two plain functions at the end of this file, outside the graph.
+ * A live-cards run is a stateless request (the caller sends the recent window),
  * so the graph is compiled WITHOUT a checkpointer: there is nothing to resume.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { isDeepStrictEqual } from "node:util";
 import { ProviderAuthorizationRefusedError } from "@vc/providers";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
-import { requireConsent, assertStudentNotFenced, tenantIdOf } from "@vc/db";
+import { requireConsent, assertStudentNotFenced, tenantIdOf, listCardFeedback, recordCardFeedback, removeCardFeedback } from "@vc/db";
 import type { PreBriefCard, FeedbackEvent } from "@vc/schemas";
 import { PreBriefCardSchema } from "@vc/schemas";
 import type { ScribeEscalation, ScribeTurn } from "../scribe/schemas.js";
@@ -303,16 +303,41 @@ export async function buildPreBriefFor(deps: Pick<LiveCardsDeps, "db" | "now">, 
   return PreBriefCardSchema.parse(buildPreBrief(knownFacts, relevance));
 }
 
-/** Feedback remains OPEN (T050). Authorize reads only; never claim persistence or fabricate an ID. */
+/**
+ * T-050 (28 Dec): a counsellor's thumb on a card. Same gates as every live-cards entry (tenant scope, consent, erasure fence), then one
+ * stored row per (student, session, card, counsellor): a repeat or retry changes nothing, a new value replaces, `remove` deletes.
+ * The row holds ids, the card kind, the value and a fixed-list reason only. The counsellor id comes from the verified token.
+ */
 export async function recordLiveCardFeedback(
   db: LiveCardsDeps["db"],
   input: { studentId: string; sessionId: string; counsellorId: string; event: FeedbackEvent },
   options: { deadlineMs?: number } = {},
-): Promise<{ _id: string }> {
+): Promise<{ status: "saved" | "removed" }> {
   if (!tenantIdOf(db)) throw new ProviderAuthorizationRefusedError();
   await requireConsent(db, input.studentId, LIVE_CARDS_PURPOSE);
   await assertStudentNotFenced(db, input.studentId, options.deadlineMs !== undefined ? { timeoutMS: options.deadlineMs } : {});
-  const unavailable = new Error("Card feedback persistence is unavailable.");
-  unavailable.name = "CardFeedbackUnavailableError";
-  throw unavailable;
+  const key = { studentId: input.studentId, sessionId: input.sessionId, cardId: input.event.cardId, counsellorId: input.counsellorId };
+  if (input.event.action === "remove") {
+    await removeCardFeedback(db, key);
+    return { status: "removed" };
+  }
+  await recordCardFeedback(
+    db,
+    { ...key, cardKind: input.event.cardKind, value: input.event.action, ...(input.event.reason ? { reason: input.event.reason } : {}) },
+    { now: new Date(input.event.ts) },
+  );
+  return { status: "saved" };
+}
+
+/** The thumbs this counsellor gave in this session, so a reloaded panel shows them. Same gates as the writer; reads only. */
+export async function readLiveCardFeedback(
+  db: LiveCardsDeps["db"],
+  input: { studentId: string; sessionId: string; counsellorId: string },
+  options: { deadlineMs?: number } = {},
+): Promise<{ cardId: string; cardKind: string; value: "up" | "down"; reason?: string; updatedAt: string }[]> {
+  if (!tenantIdOf(db)) throw new ProviderAuthorizationRefusedError();
+  await requireConsent(db, input.studentId, LIVE_CARDS_PURPOSE);
+  await assertStudentNotFenced(db, input.studentId, options.deadlineMs !== undefined ? { timeoutMS: options.deadlineMs } : {});
+  const rows = await listCardFeedback(db, input);
+  return rows.map((r) => ({ cardId: r.cardId, cardKind: r.cardKind, value: r.value, ...(r.reason ? { reason: r.reason } : {}), updatedAt: r.updatedAt }));
 }
