@@ -319,7 +319,7 @@ const FRAUD_LINE = L(
   "Please do not pay anything yet. Confirm the payment details with the university itself, using the contact on its own official website, not the one an agent or a message gave you. A real university does not ask for a deposit into a personal account or in crypto.",
   "Abhi kuch bhi pay mat kijiye. Payment ki details university se hi confirm kijiye, uski apni official website ke contact par, kisi agent ya message ke diye contact par nahi. Asli university personal account ya crypto mein deposit nahi maangti.",
   "अभी कुछ भी भुगतान मत कीजिए। भुगतान की जानकारी यूनिवर्सिटी से ही पक्की कीजिए, उसकी अपनी आधिकारिक वेबसाइट के संपर्क पर, किसी एजेंट या मैसेज के दिए संपर्क पर नहीं। असली यूनिवर्सिटी निजी खाते या क्रिप्टो में डिपॉज़िट नहीं माँगती।");
-const FRAUD_AFTER = L("If you like, tell me the offers you hold and I can put them side by side.", "Chahein to jo offers aapke paas hain bataiye, main unhein saath-saath rakh deta hoon.", "चाहें तो जो ऑफ़र आपके पास हैं बताइए, मैं उन्हें आमने-सामने रख दूँगा।");
+const FRAUD_AFTER = L("If you like, tell me the offers you hold and I can put them side by side.", "Chahein to jo offers aapke paas hain bataiye, unhein yahan saath-saath rakhkar dekhte hain.", "चाहें तो जो ऑफ़र आपके पास हैं बताइए, उन्हें यहाँ आमने-सामने रखकर देखते हैं।");
 const WORK_NOTE = L("Work rules for each country are on the official pages below.", "Har desh ke kaam ke niyam neeche diye official pages par hain.", "हर देश के काम के नियम नीचे दिए आधिकारिक पेजों पर हैं।");
 const labelOf = (lang: ReplyLang): Map<string, Field | "country"> => new Map((Object.keys(FIELD_LABEL) as (Field | "country")[]).flatMap((k) => (["en", "hi-Latn", "hi"] as const).map((l) => [FIELD_LABEL[k][l], k] as const)));
 

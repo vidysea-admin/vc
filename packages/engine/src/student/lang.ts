@@ -2262,8 +2262,8 @@ export const DRAFT_FORM_LINES = Object.freeze({
     "{total} में से {filled} खाने भरे हैं, {check} देखने हैं, {missing} बाकी हैं, {yours} सिर्फ़ आप भरेंगे। यह UTS के Master of Information Technology ({intake}) के फ़ॉर्म पर आपका ड्राफ्ट है।\n\"मेरा आवेदन ड्राफ्ट\" खोलकर \"UTS फ़ॉर्म पर देखें\" दबाएँ और हर हिस्सा देखें। आधिकारिक फ़ॉर्म: {url}\nफ़ॉर्म आप खुद UTS की अपनी साइट पर भरते और जमा करते हैं। इस चैट से कुछ नहीं भेजा जाता।",
     "{total} mein se {filled} khane bhare hain, {check} dekhne hain, {missing} baaki hain, {yours} sirf aap bharenge. Yeh UTS ke Master of Information Technology ({intake}) ke form par aapka draft hai.\n\"Mera application draft\" kholkar \"UTS form par dekhein\" dabayein aur har hissa dekhein. Official form: {url}\nForm aap khud UTS ki apni site par bharte aur jama karte hain. Is chat se kuch nahi bheja jaata."),
   none: lines("You have no saved application draft yet, so there is nothing to put on the UTS form. Tell me the course and intake you have in mind and I will start one.",
-    "अभी आपका कोई आवेदन ड्राफ्ट सेव नहीं है, इसलिए UTS फ़ॉर्म पर दिखाने को कुछ नहीं है। कोर्स और इनटेक बताइए, मैं एक शुरू कर देता हूँ।",
-    "Abhi aapka koi application draft save nahi hai, isliye UTS form par dikhane ko kuch nahi hai. Course aur intake bataiye, main ek shuru kar deta hoon."),
+    "अभी आपका कोई आवेदन ड्राफ्ट सेव नहीं है, इसलिए UTS फ़ॉर्म पर दिखाने को कुछ नहीं है। कोर्स और इनटेक बताइए, फिर एक नया ड्राफ्ट शुरू करते हैं।",
+    "Abhi aapka koi application draft save nahi hai, isliye UTS form par dikhane ko kuch nahi hai. Course aur intake bataiye, phir ek naya draft shuru karte hain."),
   read: lines("I read your draft for {title}.", "मैंने आपका {title} वाला ड्राफ्ट देखा।", "Maine aapka {title} wala draft dekha."),
   other: lines("Your other draft for {title} is kept as it is. Ask for it by its course or university if you want it read against the form.", "आपका {title} वाला दूसरा ड्राफ्ट वैसा ही है। उसे फ़ॉर्म से मिलाना हो तो उसका कोर्स या यूनिवर्सिटी बताइए।", "Aapka {title} wala doosra draft waisa hi hai. Use form se milana ho to uska course ya university bataiye."),
 });
