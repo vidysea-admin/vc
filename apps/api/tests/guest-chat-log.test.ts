@@ -624,9 +624,9 @@ test("D-177 fix 2: with no claim key the carry-over is off (nothing read or clai
 // D-181: cost per guest answer (a text-free turn_usage row, independent of VC_GUEST_LOG_TENANTS)
 // ---------------------------------------------------------------------------------------------------------------------
 
-async function usageGuestWorld(env: Record<string, string | undefined>) {
+async function usageGuestWorld(env: Record<string, string | undefined>, masterKey: string = MASTER_KEY) {
   const admin = createFakeDb();
-  const sink = createUsageSink(createAdminStore(admin.db, { masterKey: MASTER_KEY }), MASTER_KEY);
+  const sink = createUsageSink(createAdminStore(admin.db, { masterKey }), masterKey);
   const fake = createFakeMongoClient();
   const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
   const pepper = "synthetic-fixture-pepper-for-guest-log";
@@ -665,6 +665,17 @@ test("D-181 a guest turn writes one text-free turn_usage row with mode guest, wi
       for (const bad of [CHAT_ID, "Germany", "198.51.100.88", QUESTION]) assert.equal(text.includes(bad), false, bad);
     } finally { u.w.cleanup(); }
   }
+});
+
+test("28 Dec: the conversation key of a usage row depends on the server's key: the same chat id gives the same value under one key and another under a second", async () => {
+  const keyOf = async (masterKey: string) => {
+    const u = await usageGuestWorld({}, masterKey);
+    try { assert.equal((await turn(u.w, QUESTION, { ...u.vOpts, ip: "198.51.100.89" }, { chatId: CHAT_ID })).status, 200); return String(u.rows()[0]!.conversationKey); } finally { u.w.cleanup(); }
+  };
+  const second = Buffer.alloc(32, 7).toString("base64");
+  const [a, again, b] = [await keyOf(MASTER_KEY), await keyOf(MASTER_KEY), await keyOf(second)];
+  assert.match(a, /^[0-9a-f]{64}$/); assert.match(b, /^[0-9a-f]{64}$/);
+  assert.equal(again, a); assert.notEqual(b, a);
 });
 
 test("D-181 a failing usage sink never fails the guest answer", async () => {

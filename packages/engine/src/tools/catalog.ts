@@ -2058,9 +2058,12 @@ export function ownPageAsk(d: { move: string; page: string | null; countries: re
 const OWN_CHOICE = /(?<![\p{L}\p{M}])(?:should\s+i|shall\s+i|(?:suits?|right\s+for|best\s+for|good\s+for|better\s+for)\s+me|(?:do|can|must)\s+i\s+(?:take|choose|pick)|l(?:u|un|oon)|chun(?:u|un|oon)|लूँ|लूं|चुनूँ|चुनूं)(?![\p{L}\p{M}])/iu;
 const FOR_ME = /(?<![\p{L}\p{M}])(?:mujhe|mere\s+(?:liye|ko)|मुझे|मेरे\s+(?:लिए|लिये|को))(?![\p{L}\p{M}])/iu;
 const CHOICE_WORD = /(?<![\p{L}\p{M}])(?:sahi|theek|thik|best|behtar|acch?[aie]|l(?:ena|eni|ene)|chun(?:na|ni|ne)|choose|select|सही|ठीक|बेस्ट|बेहतर|अच्छ[ाेी]|लेन[ाेी]|चुनन[ाेी])(?![\p{L}\p{M}])/iu;
-/** "… leni chahiye" with nobody named: the student's own. A "ko" (whose?) or "use/unhe" makes it somebody else's; the student's own "mujhe" is FOR_ME. */
+/** "… leni chahiye" with nobody named: the student's own. A "ko" (whose?), "use/unhe" or a person's "ke liye" makes it somebody else's; the student's own
+ *  "mujhe" is FOR_ME, and "uske/iske liye" is mostly the goal just named ("doctor banna hai, uske liye ..."). */
 const NEED_TAKE = /(?<![\p{L}\p{M}])(?:l(?:ena|eni|ene)|chun(?:na|ni|ne)|लेन[ाेी]|चुनन[ाेी])\s+(?:chahiye|chaiye|chahie|chahiyen|चाहिए|चाहिये)(?![\p{L}\p{M}])/iu;
-const SOMEONE = /(?<![\p{L}\p{M}])(?:ko|use|usko|unhe|unhein|unko|isko|inko|को|उसे|उसको|उन्हें|उनको|इसे|इन्हें)(?![\p{L}\p{M}])/iu;
+const SOMEONE = new RegExp(String.raw`(?<![\p{L}\p{M}])(?:ko|use|usko|unhe|unhein|unko|isko|inko|को|उसे|उसको|उन्हें|उनको|इसे|इन्हें|` +
+  String.raw`(?:unke|inke|(?:students?|bac+h+[eo]n?|bhai|bhaiya|behen|behan|bahan|didi|bet[aei]|betiyon|doston?|dost|friends?|brothers?|sisters?|sons?|daughters?|cousins?|kids?|child(?:ren)?|ladk\p{L}+)\s+ke)\s+liye|` +
+  String.raw`(?:उनके|इनके|(?:छात्र|विद्यार्थ|बच्च|भाई|भाइय|बहन|दीदी|बेट|दोस्त|लड\u093C?क)[\p{L}\p{M}]*\s+के)\s+(?:लिए|लिये))(?![\p{L}\p{M}])`, "iu");
 const LATER_STUDY = /(?<![\p{L}\p{M}])(?:semester|degree|engineering\s+(?:stream|branch)|graduation|सेमेस्टर|डिग्री|ग्रेजुएशन)(?![\p{L}\p{M}])/iu;
 export function ownSubjectQuestion(text: string): boolean {
   const t = (text ?? "").normalize("NFC");

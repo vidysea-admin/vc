@@ -542,13 +542,119 @@ test("28 Dec: the hidden card is hidden by the style too, and a press by the sam
   assert.match(require("node:fs").readFileSync(require.resolve("../src/vc-widget.js"), "utf8"), /\.hocard\[hidden\]\{display:none\}/);
   const mode = { v: "ok" };
   const okAnswer = () => resp(200, { enabled: true, owner: OWNER_A, parts: PARTS, texts: T });
-  const q = page({ preview: () => { if (mode.v === "never") { mode.v = "ok"; return new Promise(() => {}); } return okAnswer(); } });
+  const q = page({ preview: () => { if (mode.v === "never") { mode.v = "ok"; return new Promise((r) => { mode.end = () => r(okAnswer()); }); } return okAnswer(); } });
   await q.open(); await q.openCard(); q.boxes()[0].value = "KEEP-ME"; q.boxes()[0].fire("input");
   q.shadow.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Close chat").fire("click"); await tick(); mode.v = "never"; await q.open();
   assert.ok(q.card().hidden === true);
   await q.openCard();
   assert.ok(!q.card().hidden); assert.equal(q.boxes()[0].value, "KEEP-ME");
+  q.h.destroy(); mode.end(); // answered at last, or the widget's 130 s limit keeps this run open
+});
+
+// What a person can read in the panel: hidden parts are skipped, a box counts with what is typed in it.
+const seen = (root) => { const out = []; (function walk(n, hid) { hid = hid || n.hidden; if (!hid && n._text) out.push(n._text); if (!hid && n.tagName === "TEXTAREA") out.push(n.value); for (const c of n.children) walk(c, hid); })(root, false); return out.join(" | "); };
+const shutPanel = (q) => q.shadow.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Close chat").fire("click");
+// The preview answers by mode.v: "ok" (the same student), "other", "out" (401), "busy" (429), or "slow" (waits for mode.free(kind)).
+function modePage(mode, extra) {
+  const answer = (v) => v === "out" ? resp(401, { error: "unauthorized" }) : v === "busy" ? resp(429, { error: "busy" }) : resp(200, { enabled: true, owner: v === "other" ? OWNER_B : OWNER_A, parts: v === "other" ? [] : PARTS, texts: T });
+  return page(Object.assign({ preview: () => mode.v === "slow" ? new Promise((r) => { mode.free = (v) => r(answer(v)); }) : answer(mode.v) }, extra || {}));
+}
+
+test("28 Dec: an answer that comes back after the window was closed and opened again shows nothing until the same student is confirmed", async () => {
+  for (const kind of ["send", "withdraw", "withdraw refused"]) for (const next of ["ok", "other", "out", "busy"]) {
+    const name = `${kind}, then ${next}`, mode = { v: "ok" }; let late = null;
+    const slow = (answer) => () => new Promise((r) => { late = () => r(answer()); });
+    const q = modePage(mode, kind === "send" ? { create: slow(() => resp(201, { outcome: "created", request: view("sent") })) }
+      : { list: () => resp(200, { owner: OWNER_A, requests: [view("sent")], texts: T }), withdraw: slow(() => kind === "withdraw" ? resp(200, { request: view("withdrawn") }) : resp(503, { error: "later" })) });
+    await q.open(); await q.openCard();
+    if (kind === "send") { q.boxes()[0].value = "KEEP-ME"; q.boxes()[0].fire("input"); }
+    q.button(kind === "send" ? T.confirmLabel : T.withdrawLabel).fire("click"); await tick(40);
+    assert.equal(typeof late, "function", name);
+    shutPanel(q); await tick(); mode.v = next === "busy" ? "busy" : "slow"; await q.open();
+    const nothing = (when) => {
+      const text = seen(q.shadow);
+      for (const w of [T.status.sent, T.status.withdrawn, "KEEP-ME", PARTS[0].value, T.withdrawLabel]) assert.ok(!text.includes(w), `${name}, ${when}: ${w}`);
+      assert.equal(byClass(q.shadow, "holine").textContent, "", `${name}, ${when}: the line`);
+      assert.equal(q.status.textContent, "", `${name}, ${when}: the status`);
+    };
+    nothing("reopened"); late(); await tick(40); nothing("the late answer is in");
+    if (next !== "busy") { mode.free(next); await tick(40); }
+    if (next === "ok") {
+      assert.ok(q.card() && !q.card().hidden, name + ": the same student sees it");
+      assert.ok(q.card().textContent.includes(kind === "withdraw" ? T.status.withdrawn : T.status.sent), name);
+      assert.equal(byClass(q.shadow, "holine").textContent, kind === "withdraw" ? "" : T.status.sent, name);
+    } else nothing("the answer of the opening is in");
+    if (next === "other" || next === "out") assert.ok(q.card() === null, name + ": taken out, not only hidden");
+    q.h.destroy();
+  }
+});
+
+test("28 Dec: another student, or a sign-out, found at the opening takes the card, its line and its status text away", async () => {
+  for (const next of ["other", "out"]) {
+    const mode = { v: "ok" }, q = modePage(mode); await q.open(); await q.openCard();
+    q.boxes()[0].value = "KEEP-ME"; q.boxes()[0].fire("input");
+    shutPanel(q); await tick(); mode.v = next; await q.open();
+    assert.ok(q.card() === null, next); assert.ok(!seen(q.shadow).includes("KEEP-ME") && !q.shadow.textContent.includes(PARTS[1].value), next);
+    assert.equal(byClass(q.shadow, "holine").textContent, ""); assert.equal(q.status.textContent, "");
+    assert.equal(!!q.entry(), next === "other", next);
+    q.h.destroy();
+  }
+});
+
+test("28 Dec: an old error line does not come back at a later opening; the request's own line does", async () => {
+  const mode = { v: "ok" }, q = modePage(mode, { list: () => resp(200, { owner: OWNER_A, requests: [view("sent")], texts: T }) });
+  const line = () => byClass(q.shadow, "holine").textContent;
+  await q.open(); await q.openCard(); q.card().findAll((n) => n.tagName === "BUTTON").pop().fire("click"); await tick();
+  assert.ok(q.card() === null); assert.equal(line(), T.status.sent);
+  mode.v = "busy"; await q.openCard(); const error = line();
+  assert.ok(error && error !== T.status.sent, "an error is said"); assert.equal(q.status.textContent, error);
+  shutPanel(q); await tick(); mode.v = "ok"; await q.open();
+  assert.equal(line(), T.status.sent); assert.equal(q.status.textContent, "");
   q.h.destroy();
+});
+
+test("28 Dec: a card out of sight sends nothing; a press belongs to the opening it was made in", async () => {
+  const mode = { v: "ok" }, q = modePage(mode); await q.open(); await q.openCard();
+  shutPanel(q); await tick(); mode.v = "busy"; await q.open();
+  assert.ok(q.card().hidden); q.button(T.confirmLabel).fire("click"); await tick(40);
+  assert.equal(q.calls(/handover\/requests/, "POST").length, 0);
+  q.h.destroy();
+  const m2 = { v: "ok" }, p = modePage(m2); await p.open(); m2.v = "slow"; await p.openCard(); const free = m2.free;
+  shutPanel(p); await tick(); m2.v = "ok"; await p.open(); free("ok"); await tick(40);
+  assert.ok(p.card() === null, "a press of the closed window builds nothing"); assert.equal(p.status.textContent, "", "nor leaves its word");
+  await p.openCard(); assert.ok(p.card() && !p.card().hidden);
+  p.h.destroy();
+});
+
+test("28 Dec: a changed student found while the window is closed is said, and read again, at the next opening", async () => {
+  let owner = OWNER_A, late = null;
+  const q = page({ list: () => resp(200, { owner, requests: owner === OWNER_A ? [view("sent")] : [], texts: T }), withdraw: () => new Promise((r) => { late = () => r(resp(409, { error: "not_allowed_now" })); }) });
+  await q.open(); await q.openCard(); q.button(T.withdrawLabel).fire("click"); await tick(40);
+  shutPanel(q); await tick(); q.o.owner = owner = OWNER_B; late(); await tick(60);
+  const before = q.calls(/handover\/preview/).length; assert.ok(q.card() === null);
+  await q.open();
+  assert.equal(q.calls(/handover\/preview/).length, before + 1, "asked at the opening, not while closed");
+  assert.match(byClass(q.shadow, "holine").textContent, /changed/); assert.ok(q.entry());
+  q.h.destroy();
+});
+
+test("28 Dec: a form taller than the chat opens at its title, a short card at the end; the status is written once, on the card, and goes to the line under the entry when the card is closed", async () => {
+  const real = FakeEl.prototype.getBoundingClientRect; let tall = 700;
+  FakeEl.prototype.getBoundingClientRect = function () { return /hocard/.test(this.className) ? { left: 0, top: -300, width: 333, height: tall, right: 333, bottom: tall - 300 } : /(^| )log( |$)/.test(this.className) ? { left: 0, top: 100, width: 359, height: 150, right: 359, bottom: 250 } : real.call(this); };
+  try {
+    const q = page({ list: null }); await q.open(); q.log.scrollHeight = 1000;
+    await q.openCard();
+    assert.equal(q.log.scrollTop, 600, "1000 at the end, then up by the 400 the title is above the window");
+    tall = 110; q.button(T.confirmLabel).fire("click"); await tick(40);
+    assert.equal(q.log.scrollTop, 1000);
+    assert.equal(q.status.textContent, "");
+    const row = byClass(q.shadow, "holine").parentNode;
+    assert.ok(hasCls(row, "hoopen"));
+    q.button("Close").fire("click"); await tick();
+    assert.ok(!hasCls(row, "hoopen")); assert.equal(byClass(q.shadow, "holine").textContent, T.status.sent);
+    assert.match(require("node:fs").readFileSync(require.resolve("../src/vc-widget.js"), "utf8"), /\.hoopen \.holine\{display:none\}/);
+    q.h.destroy();
+  } finally { FakeEl.prototype.getBoundingClientRect = real; }
 });
 
 test("P2: the language on the card and the posted lang are the language of the texts that were read when the entry was pressed", async () => {
