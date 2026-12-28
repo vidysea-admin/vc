@@ -813,7 +813,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     if (prev !== undefined && !prev.released && prev.until > nowMs()) crisisSlots.set(key, prev);
   };
   // w1-chat-privacy (ISS-157): the per-student, per-kind-of-turn write budget (the key carries the kind, see handleTurn). Fixed window, oldest evicted (an eviction can only hand a student a fresh budget, never block one).
-  const crisisBudgets = new Map<string, { used: number; until: number }>();
+  const crisisBudgets = new Map<string, { used: number; until: number; refunds?: number }>();
   const crisisWritesMax = Math.max(1, Math.floor(deps.crisisWritesPerStudent ?? CRISIS_MAX_WRITES_PER_STUDENT));
   /** Spends one write unit for this student; false when the window's budget is used up. */
   const takeCrisisBudget = (key: string): boolean => {
@@ -832,7 +832,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   /** 28 Dec: gives one unit back to the window it was spent in (never below 0). A window that has since ended is left alone. */
   const refundCrisisBudget = (key: string, until: number) => {
     const found = crisisBudgets.get(key);
-    if (found !== undefined && found.until === until && found.used > 0) found.used--;
+    // Refunds are capped at the budget itself per window, so a port that stays down cannot lift the bound (28 Dec repair).
+    if (found !== undefined && found.until === until && found.used > 0 && (found.refunds ?? 0) < crisisWritesMax) { found.used--; found.refunds = (found.refunds ?? 0) + 1; }
   };
   /** True when the holder escalated within the bounded wait; false when it failed or is still in flight after it. */
   const awaitHolder = async (slot: CrisisSlot): Promise<boolean> => {

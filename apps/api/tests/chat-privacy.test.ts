@@ -1267,7 +1267,7 @@ test("28 Dec: failed escalate writes do not use up the crisis write budget; a la
   const w = chatWorld({ deps: { crisisWritesPerStudent: 2, escalateForTenant: () => async (input) => { if (failing) throw new Error("port down"); sent.push(input); } } });
   try {
     const token = await studentToken(adult());
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 2; i++) {
       const res = await call(w, "POST", turnsPath("stu-1", await newThread(w, token)), { token, body: { text: CRISIS_TEXT, clientTurnId: `d28-fail-${i}` } });
       assert.ok(helplineOk(res), "the helpline is shown even when the write fails");
     }
@@ -1275,7 +1275,7 @@ test("28 Dec: failed escalate writes do not use up the crisis write budget; a la
     failing = false;
     const ok = await call(w, "POST", turnsPath("stu-1", await newThread(w, token)), { token, body: { text: CRISIS_TEXT, clientTurnId: "d28-ok" } });
     assert.ok(helplineOk(ok));
-    assert.equal(sent.length, 1, "the real crisis after N failed writes is escalated");
+    assert.equal(sent.length, 1, "the real crisis after failed writes (within the refund cap) is escalated");
   } finally {
     w.cleanup();
   }
@@ -1287,6 +1287,23 @@ test("28 Dec: writes that succeeded still spend the budget (the cap holds)", asy
     const token = await studentToken(adult());
     for (let i = 0; i < 6; i++) await call(w, "POST", turnsPath("stu-1", await newThread(w, token)), { token, body: { text: CRISIS_TEXT, clientTurnId: `d28-cap-${i}` } });
     assert.equal(w.escalations.length, 2);
+  } finally {
+    w.cleanup();
+  }
+});
+
+// 28 Dec repair: refunds are themselves capped, so a port that is down for good cannot lift the write bound.
+test("28 Dec repair: an always-failing port over 50 turns stays near the cap in flag rows and port calls", async () => {
+  let calls = 0;
+  const w = chatWorld({ deps: { crisisWritesPerStudent: 2, limitsForTenant: () => ({ requestsPerMinute: 1000 }), escalateForTenant: () => async () => { calls++; throw new Error("port down"); } } });
+  try {
+    const token = await studentToken(adult());
+    for (let i = 0; i < 50; i++) {
+      const res = await call(w, "POST", turnsPath("stu-1", await newThread(w, token)), { token, body: { text: CRISIS_TEXT, clientTurnId: `d28-down-${i}` } });
+      assert.ok(helplineOk(res));
+    }
+    assert.ok(flagRows(w).length <= 4, `flag rows ${flagRows(w).length}`);
+    assert.ok(calls <= 4 * 3, `port calls ${calls}`);
   } finally {
     w.cleanup();
   }
