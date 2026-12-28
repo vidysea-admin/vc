@@ -58,6 +58,7 @@ import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSe
 export { pageForDataTool, renderDataPage };
 import { mapQuestion, mapReply } from "../tools/platform-map.js";
 import { toolForAsk, toolKnownFrom, toolAskLines, isToolOrder, stepLeadFor, type LeadStep } from "../tools/catalog.js";
+import { addLeadFor } from "../tools/catalog.js";
 import { afterOfferReply } from "../tools/after-offer.js";
 import { asksOneLine } from "./lang.js";
 import { apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
@@ -4305,6 +4306,13 @@ const isChipPress = (text: string, chip: "openIt" | "showFirst"): boolean => Obj
 const isOpenPress = (text: string): boolean => isChipPress(text, "openIt") || isChipPress(text, "showFirst");
 /** Such a chip says what it does, so its press opens the search however the model read a few words. */
 const pressedMove = (d: DecideOutput, text: string): DecideOutput => (isOpenPress(text) ? { ...d, move: "open_page", refersTo: "last_answer", readers: [], searchText: d.move === "open_page" ? d.searchText : null } : d);
+/** 29 Dec (w6-slow): what an add ask names, for its first line: undefined for a how-to question or an ask that names nothing ("add it", "add 3 universities"). */
+const ADD_HOWTO_RE = /(?<![\p{L}\p{M}])(?:how|kaise|kaisa|कैसे)(?![\p{L}\p{M}])/iu;
+function addLeadKind(text: string): "programme" | "university" | undefined {
+  const item = shortlistItem(text);
+  if (item === undefined || ADD_HOWTO_RE.test(text) || !namesAPick(item)) return undefined;
+  return namesProgramme(item) ? "programme" : "university";
+}
 /** What to look for: the student's own words between "add" and "to my shortlist", and the decide call's short form of them. The short form counts only when every name in
  *  it stands in what the student wrote or the chat said (a text in Devanagari cannot hold the Latin names, so there it must name something itself): a name out of the
  *  model's memory is never looked up. With neither, the universities the decide call took from the text. */
@@ -5520,6 +5528,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (input.mode === "authenticated" && platformOfPartner(input.auth.tenantId)) {
         // 22 Dec (side by side): a pressed save says what it does, so it needs no decide call.
         const pressLang = savePress?.lang ?? langState.replyLang;
+        // 29 Dec (w6-slow): a plain add to the Vidysea shortlist says at once, behind the safety screen, that the programme is being looked for; the decide call and the site search follow.
+        if (platformOfPartner(input.auth.tenantId) === "vidysea" && deps.siteSearch && (deps.siteSearchTenants ?? []).includes(input.auth.tenantId) && !deps.blockPortalJourney
+          && plainAdd(undefined, input.auth.tenantId, input.text) !== undefined && !refusesChange(input.text) && addLeadKind(input.text) !== undefined) emitLead(input, langState.replyLang, langState.screen, "add");
         const pressed = savePress && await applyMove({ intent: "navigate_steps", readers: [], page: null, refersTo: "none", lang: "en", move: "save_to_pathlynks", searchText: null, countries: [],
           question: null, options: [], picks: savePress.picks }, { input, typed: s.typedText ?? input.text, lang: pressLang, seen: seenTurns });
         if (pressed) return { ...langState, replyLang: pressLang, decided: true as const, ...pressed };
@@ -8010,7 +8021,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * When a safety screen runs on the turn (the route's every-turn screen or the B2-2 early no-source screen), the lead waits for it and is sent only
    * when the verdict is not "possible": a turn the model screen turns into the crisis message never shows a lead first. An outage sends no lead.
    */
-  function emitLead(input: StudentTurnInput, replyLang: ReplyLang, gate?: Promise<SafetyScreenVerdict>, step?: LeadStep): void {
+  function emitLead(input: StudentTurnInput, replyLang: ReplyLang, gate?: Promise<SafetyScreenVerdict>, step?: LeadStep | "add"): void {
     const probe = turnProbeScope.getStore();
     // Streaming (a) review: a stress-shaped text gets no lead, whatever the screen later says.
     if (!probe?.onLead || leadSent.has(probe) || (input.mode === "authenticated" && !gate) || isOutOfScopeQuestion(input.text) || stressSignal(input.text)) return;
@@ -8018,7 +8029,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     try {
       lead = leadFor(input.text, input.mode === "authenticated" ? input.auth.tenantId : input.publicPartner, replyLang);
       // 28 Dec (stream): a signed-in turn with no tool line names the step that really runs (still only behind the screen, checked below).
-      if (step && input.mode === "authenticated") {
+      if (step === "add") { if (input.mode === "authenticated") { const kind = addLeadKind(input.text); lead = kind ? addLeadFor(input.text, replyLang, kind) : undefined; } } // 29 Dec: the add card's own step line
+      else if (step && input.mode === "authenticated") {
         // a record read is the answer itself, so its step line beats a tool line; a search keeps its tool line and only renames the plain one
         const own = step === "record" || step === "shortlist" || step === "compare";
         const named = own || lead ? stepLeadFor(input.text, step, replyLang) : undefined;
