@@ -1529,7 +1529,7 @@ const CHOICE_CUE_RE = /(?<![\p{L}\p{M}])(?:between|torn|confus\w*|(?:me|mein)\s+
 const CHOICE_OTHER_RE = /(?<![\p{L}\p{M}])(?:else|others?|another|apart\s+from|besides|neither|nor|instead|alternatives?|alawa|dono\s+(?:hi\s+)?nah?in?|(?:kuch|koi)\s+(?:aur|alag)|aur\s+(?:kya|kuch|koi|kaun\w*))(?![\p{L}\p{M}])|अलावा|(?:कुछ|कोई)\s+और|और\s+(?:क्या|कुछ|कोई)/iu;
 /** A named measure (length, cost, pay, difficulty) is answered as that measure, not as a choice of fit. */
 const CHOICE_MEASURE_RE = /(?<![\p{L}\p{M}])(?:short\w*|long\w*|quick\w*|cheap\w*|eas(?:y|ier|iest)|hard\w*|tough\w*|difficult|pays?|paid|paying|salar\w*|earn\w*|fees?|costs?|sast[aei]|aa?saa?n|mushkil|demand|scope|jobs?|naukri)(?![\p{L}\p{M}])|सस्त|आसान|मुश्किल|फीस|सैलरी|वेतन|नौकरी/iu;
-const LIKING_RE = /(?<![\p{L}\p{M}])(?:likes?|loves?|enjoys?|interest(?:ed)?|good\s+at|passionate|pasand|psand|shauk|ruchi)(?![\p{L}\p{M}])|पसंद|रुचि|शौक/iu;
+export const LIKING_RE = /(?<![\p{L}\p{M}])(?:likes?|loves?|enjoys?|interest(?:ed)?|good\s+at|passionate|pasand|psand|shauk|ruchi)(?![\p{L}\p{M}])|पसंद|रुचि|शौक/iu;
 const NOT_LIKING_RE = /(?<![\p{L}\p{M}])(?:not|never|hate|nah?in?|(?:do|does|did|is|am)n['’]?t)(?![\p{L}\p{M}])|नहीं/iu;
 export const EARLIER_CARRY = " (about the earlier question: ";
 export interface FieldChoice { readonly pair: readonly [string, string]; /** The other closed subject words of the message or of its carried turn, in order. */ readonly said: readonly string[] }
@@ -1551,6 +1551,16 @@ export function fieldChoice(raw: string): FieldChoice | undefined {
     if (a === undefined || b === undefined || a === b || (left.length > 1 && /,/u.test(parts[0]!))) continue;
     const said = [...new Set([...fieldItems(own), ...fieldItems(carried)])].filter((w) => w !== a && w !== b);
     return { pair: [a, b], said };
+  }
+  return undefined;
+}
+/** 29 Dec (w6-career): the first two closed subject words of the latest earlier question that told a liking ("I like computers and drawing"); undefined when none. */
+const HI_LIKED: ReadonlyArray<readonly [RegExp, string]> = [[/कंप्यूटर|कम्प्यूटर/u, "computers"], [/ड्रॉइंग|ड्राइंग|चित्रकारी|स्केच/u, "drawing"], [/कोडिंग|प्रोग्रामिंग/u, "coding"], [/संगीत/u, "music"], [/गणित/u, "maths"], [/पेंटिंग/u, "painting"]];
+export function likedPair(seen: readonly SeenTurn[]): [string, string] | undefined {
+  for (const t of [...seen].reverse()) {
+    if (!LIKING_RE.test(t.q) || NOT_LIKING_RE.test(t.q)) continue;
+    const words = [...new Set([...HI_LIKED.filter(([re]) => re.test(t.q)).map(([, w]) => w), ...fieldItems(t.q).filter((w) => !/\p{Script=Devanagari}/u.test(w))])];
+    if (words.length >= 2) return [words[0]!, words[1]!];
   }
   return undefined;
 }
