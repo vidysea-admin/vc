@@ -1337,3 +1337,26 @@ test("signed-in-token-hook C6 guard: through the started server a REVOKED partne
     cleanupGates(gates);
   }
 });
+
+test("W3-2: an anonymous voice session with no configured instruction is told the guest rules; what the model says back never shows a phone number or email on screen", async () => {
+  const pv = await pvWorld();
+  try {
+    const { client } = await openAnon(pv);
+    const text = pv.w.provider.configs[0]!.systemInstruction ?? "";
+    assert.match(text, /not signed in/);
+    assert.match(text, /Never ask for, repeat or use a name, phone number, email/);
+    const b = pv.w.provider.backends[0]!;
+    b.emitOutputTranscript("You can ring 9876543210 or write to sample.person@example.org for that.");
+    b.emitTurnComplete();
+    await until(() => client.of("transcript.final").some((e) => e.role === "assistant"), "the assistant line");
+    const shown = JSON.stringify(client.events);
+    assert.ok(!shown.includes("9876543210"), "no phone number on the visitor's screen");
+    assert.ok(!shown.includes("sample.person@example.org"), "no email on the visitor's screen");
+    // ordinary text is untouched
+    b.emitOutputTranscript("Engineering has many branches.");
+    b.emitTurnComplete();
+    await until(() => client.of("transcript.final").some((e) => e.text === "Engineering has many branches."), "the plain line is kept as it is");
+  } finally {
+    await pv.close();
+  }
+});
