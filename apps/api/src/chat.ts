@@ -813,7 +813,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     if (prev !== undefined && !prev.released && prev.until > nowMs()) crisisSlots.set(key, prev);
   };
   // w1-chat-privacy (ISS-157): the per-student, per-kind-of-turn write budget (the key carries the kind, see handleTurn). Fixed window, oldest evicted (an eviction can only hand a student a fresh budget, never block one).
-  const crisisBudgets = new Map<string, { used: number; until: number }>();
+  const crisisBudgets = new Map<string, { used: number; until: number; refunds?: number }>();
   const crisisWritesMax = Math.max(1, Math.floor(deps.crisisWritesPerStudent ?? CRISIS_MAX_WRITES_PER_STUDENT));
   /** Spends one write unit for this student; false when the window's budget is used up. */
   const takeCrisisBudget = (key: string): boolean => {
@@ -828,6 +828,12 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     while (crisisBudgets.size >= CRISIS_MAX_TRACKED_THREADS) crisisBudgets.delete(crisisBudgets.keys().next().value as string);
     crisisBudgets.set(key, { used: 1, until: t + CRISIS_WRITE_WINDOW_MS });
     return true;
+  };
+  /** 28 Dec: gives one unit back to the window it was spent in (never below 0). A window that has since ended is left alone. */
+  const refundCrisisBudget = (key: string, until: number) => {
+    const found = crisisBudgets.get(key);
+    // Refunds are capped at the budget itself per window, so a port that stays down cannot lift the bound (28 Dec repair).
+    if (found !== undefined && found.until === until && found.used > 0 && (found.refunds ?? 0) < crisisWritesMax) { found.used--; found.refunds = (found.refunds ?? 0) + 1; }
   };
   /** True when the holder escalated within the bounded wait; false when it failed or is still in flight after it. */
   const awaitHolder = async (slot: CrisisSlot): Promise<boolean> => {
@@ -846,7 +852,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
 
   // p1-u8r item 5: the redaction of the turn in flight, read by the cached `escalate` wrapper (the graph deps are shared across students).
   // Cycle 2: the same per-turn scope records whether this turn's escalate port was really called and succeeded.
-  type Redactors = { full: (s: string) => string; minimal: (s: string) => string; escalated?: boolean; /** S13 fix A3: the graph reported a content gap; it is counted once, after the answer is released. */ gapPending?: boolean };
+  type Redactors = { full: (s: string) => string; minimal: (s: string) => string; escalated?: boolean; /** 28 Dec: the escalate port itself threw (a known failure, unlike a timeout still in flight). */ escalateFailed?: boolean; /** S13 fix A3: the graph reported a content gap; it is counted once, after the answer is released. */ gapPending?: boolean };
   const redactionScope = new AsyncLocalStorage<Redactors>();
   const memoryUseScope=new AsyncLocalStorage<(use?:"match")=>Promise<boolean>>();
   /** 22 Dec: the deciding step carries the student's remembered facts as `known` and the earlier turns as `turns`; the same check stands in front of it. */
@@ -884,8 +890,14 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const inner = variant === "full" ? deps.escalateForTenant?.(tenantId, db) : undefined;
       const escalate: StudentGraphDeps["escalate"] | undefined = inner
         ? async (input) => {
-            const out = await inner({ ...input, turns: input.turns.map((t) => ({ ...t, text: escalationText(t.text), translatedText: escalationText(t.translatedText) })) });
             const scope = redactionScope.getStore();
+            let out: Awaited<ReturnType<typeof inner>>;
+            try {
+              out = await inner({ ...input, turns: input.turns.map((t) => ({ ...t, text: escalationText(t.text), translatedText: escalationText(t.translatedText) })) });
+            } catch (err) {
+              if (scope !== undefined) scope.escalateFailed = true;
+              throw err;
+            }
             if (scope !== undefined) scope.escalated = true;
             return out;
           }
@@ -1980,7 +1992,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     // Fix cycles 1-2: the budget is kept per KIND of turn: its write path (full, or textless for an over-long turn or an unconsented minor, where the flag row
     // is the only crisis record) AND its crisis level, so a concern-level turn can never spend what a crisis-level turn needs on any path; the writes per
     // kind, and so in all, stay capped.
-    const overBudget = slotKey !== undefined && (holdsSlot || loose) && !takeCrisisBudget(sha256(`budget\u0000${ctx.tenantId}\u0000${ctx.studentId}\u0000${slotRank === 0 ? "textless" : "full"}\u0000${level}`));
+    const budgetKey = sha256(`budget\u0000${ctx.tenantId}\u0000${ctx.studentId}\u0000${slotRank === 0 ? "textless" : "full"}\u0000${level}`);
+    const overBudget = slotKey !== undefined && (holdsSlot || loose) && !takeCrisisBudget(budgetKey);
+    // 28 Dec: the unit this turn spent and the window it belongs to, so a write that failed outright can give it back (see the finally below).
+    const budgetUntil = slotKey !== undefined && (holdsSlot || loose) && !overBudget ? crisisBudgets.get(budgetKey)?.until : undefined;
+    let turnScope: Redactors | undefined;
     const quiet = (taken !== undefined && !taken.holds && !loose) || overBudget;
     let slotConfirmed = false;
     const runTurn = async (): Promise<ApiResponse> => {
@@ -1992,6 +2008,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const allNames = [...knownNames, ...stated];
       const redact = (s: string): string => redactPii(s, { knownNames: allNames }).text;
       const redactors: Redactors = { full: redact, minimal: (s) => redactPii(s, { knownNames: allNames, introductions: false }).text };
+      turnScope = redactors;
 
       // Cycle 1: a retry of a crisis turn that was already completed (same clientTurnId, same redacted text) is replayed even when this retry is
       // quiet, so the graph is not run again and nothing new is written. The stored answer is what the first call returned.
@@ -2631,6 +2648,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     try {
       return await runTurn();
     } finally {
+      // 28 Dec: the escalate port threw and no escalation went through: the write budget unit is given back. A success, or a write still in flight, stays spent.
+      if (budgetUntil !== undefined && turnScope?.escalateFailed === true && turnScope.escalated !== true) refundCrisisBudget(budgetKey, budgetUntil);
       if (holdsSlot && !slotConfirmed) releaseCrisisSlot(slotKey!, taken!.slot, taken!.prev);
     }
   }

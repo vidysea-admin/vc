@@ -185,6 +185,14 @@ export const VOICE_ACTIVE_CAP_RETRY_AFTER_SEC = 30;
 export function anonymousCapLimit(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : fallback;
 }
+/**
+ * 28 Dec: one queued crisis utterance. `text` undefined = nothing may be kept; `at` is the time of its last words, `done` once the escalation
+ * has read it (nothing is added after that).
+ */
+export interface CrisisUtterance { text: string | undefined; at: number; done: boolean; /** Ends the wait for the rest of the utterance at once (set while the escalation waits). */ release?: () => void }
+/** 28 Dec: the escalation waits this long (ms) after the last words of the crisis utterance, at most VOICE_CRISIS_SETTLE_MAX_MS in all. Kept under the live resume gap. */
+export const VOICE_CRISIS_QUIET_MS_DEFAULT = 1000;
+export const VOICE_CRISIS_SETTLE_MAX_MS = 3000;
 /** U10 repair 1: a crisis flag / escalation write is tried this many times in all (one retry). */
 export const VOICE_CRISIS_WRITE_ATTEMPTS = 2;
 /**
@@ -375,6 +383,10 @@ export interface VoiceApiDeps {
    * releases the slot (the writes themselves go on in the background). Default VOICE_DRAIN_TIMEOUT_MS_DEFAULT; an unref'd real timer.
    */
   drainTimeoutMs?: number;
+  /** 28 Dec: quiet time (ms) after the last words of a crisis utterance before it is escalated, so the rest of the utterance is included. Default VOICE_CRISIS_QUIET_MS_DEFAULT; 0 = no wait. */
+  crisisQuietMs?: number;
+  /** 28 Dec: longest wait (ms) for the rest of a crisis utterance, however long the student talks on. Default VOICE_CRISIS_SETTLE_MAX_MS. */
+  crisisSettleMaxMs?: number;
   /** U10w item 3: bound on a start's wait for a predecessor's in-flight provider connect (default VOICE_CONNECT_OVERLAP_WAIT_MS_DEFAULT); on expiry it proceeds and logs `voice_connect_overlap`. */
   connectOverlapWaitMs?: number;
 }
@@ -714,7 +726,14 @@ interface Conn {
    * order, so `onCrisisRecord` takes the head. `""` = the utterance had no words; `undefined` = nothing may be kept (an unconsented
    * minor). Never inferred from seq adjacency: an unanswered earlier turn sits right before a no-words crisis reply too.
    */
-  crisisUtterances: (string | undefined)[];
+  crisisUtterances: CrisisUtterance[];
+  /** 28 Dec: the newest crisis entry while its utterance may still be going on; later chunks of the same utterance are added to it. */
+  crisisOpen?: CrisisUtterance;
+  /** 28 Dec: escalations running in the background (flag already written), and the entries still waiting for the rest of their utterance. finalize waits for the tasks. */
+  crisisTasks: Set<Promise<void>>;
+  crisisSettling: Set<CrisisUtterance>;
+  /** Set once the connection is closing: no more waiting, every escalation goes out with the words so far. */
+  crisisClosing?: boolean;
   /** U10s H3: the turn ids already used by a crisis flag/escalation on this connection (a reused id would dedupe a later crisis away). */
   crisisTurnIds: Set<string>;
   /** T-061: the language detected (detectLanguageOffline) on the latest crisis utterance, read when LiveSession builds the crisis message. Unset: English. */
@@ -1085,7 +1104,11 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
   function detectForConn(c: Conn, text: string): ReturnType<LiveCrisisDetector> {
     const capture = () => {
       // Not capped: each entry is consumed by its own crisis record, and dropping one would shift every later crisis onto the wrong words.
-      c.crisisUtterances.push(c.persistText ? text.trim() : undefined);
+      const entry: CrisisUtterance = { text: c.persistText ? text.trim() : undefined, at: Date.now(), done: false };
+      // A new crisis closes the earlier open one: its words never land in both.
+      if (c.crisisOpen !== undefined) closeCrisisEntry(c.crisisOpen);
+      c.crisisUtterances.push(entry);
+      c.crisisOpen = entry;
       // T-061: the crisis reply follows the language of THIS utterance, as in chat (crisisMessageFor). LiveSession reads the message right after this
       // detection, so the latest value is this crisis's. A detection that cannot be made leaves English, the safe default.
       try { c.crisisLang = detectLanguageOffline(text).lang; } catch { c.crisisLang = undefined; }
@@ -1570,9 +1593,45 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
    * The only crisis with a configured port that is not escalated is a student whose words may not be stored (an unconsented minor) or one
    * fenced for erasure, and each such skip leaves a text-free log line.
    */
+  const crisisQuietMs = () => (deps.crisisQuietMs !== undefined && Number.isFinite(deps.crisisQuietMs) && deps.crisisQuietMs >= 0 ? deps.crisisQuietMs : VOICE_CRISIS_QUIET_MS_DEFAULT);
+  const crisisSettleMax = () => (deps.crisisSettleMaxMs !== undefined && Number.isFinite(deps.crisisSettleMaxMs) && deps.crisisSettleMaxMs >= 0 ? deps.crisisSettleMaxMs : VOICE_CRISIS_SETTLE_MAX_MS);
+  /** 28 Dec: ends an entry's wait (and its timer) now; later words are no longer added to it. */
+  function closeCrisisEntry(entry: CrisisUtterance): void {
+    entry.done = true;
+    entry.release?.();
+  }
+  /**
+   * 28 Dec: waits until the crisis utterance has been quiet for crisisQuietMs (at most crisisSettleMax in all), then freezes it. Runs outside the
+   * LiveSession sink chain, so later transcript lines and a second crisis's flag are never held back. The timer is a real, unref'd one counted in
+   * allTimers; a closing connection, a newer crisis or the cap release the wait at once.
+   */
+  async function settleCrisisUtterance(c: Conn, entry: CrisisUtterance): Promise<void> {
+    const quiet = crisisQuietMs();
+    const max = crisisSettleMax();
+    const started = Date.now();
+    c.crisisSettling.add(entry);
+    try {
+      while (!entry.done && !c.crisisClosing && entry.text !== undefined) {
+        const now = Date.now();
+        const wait = Math.min(entry.at + quiet - now, max - (now - started));
+        if (wait <= 0) break;
+        await new Promise<void>((resolve) => {
+          const handle = setTimeout(() => { allTimers.delete(handle); entry.release = undefined; resolve(); }, wait);
+          handle.unref?.();
+          allTimers.add(handle);
+          entry.release = () => { clearTimeout(handle); allTimers.delete(handle); entry.release = undefined; resolve(); };
+        });
+      }
+    } finally {
+      c.crisisSettling.delete(entry);
+      entry.done = true;
+    }
+  }
+
   async function onCrisisRecord(c: Conn, r: LiveCrisisRecord): Promise<void> {
     // The words of THIS crisis utterance, captured when it was detected (consumed here, so a later crisis never sees them).
-    const raw = c.crisisUtterances.shift();
+    const entry = c.crisisUtterances.shift();
+    const raw = entry?.text;
     if (c.anon) {
       // pc-voice V2: a visitor has no student, thread or tenant to flag or escalate for, exactly like the anonymous text route. The ONLY write is the text-free
       // aggregate counter (a failed or slow write is logged by name and never delays or blocks the crisis message, which LiveSession has already played).
@@ -1593,16 +1652,6 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
         if (timer !== undefined) clearTimeout(timer);
       }
       return;
-    }
-    // U10s H1: a throwing redaction must never lose the flag or the escalation: the words are dropped (the fixed text-free marker is
-    // escalated instead, never the raw words) and the failure is logged without text.
-    let words: string | undefined;
-    if (raw !== undefined && raw !== "" && c.persistText) {
-      try {
-        words = clamp(redact(c, raw), 2000);
-      } catch {
-        logEvent("voice_crisis_redact_failed");
-      }
     }
     // Ids and time only: kept even for an unconsented minor, exactly like the text path's crisis flag.
     // U10s H3: each crisis gets its own id, or the flag's and the escalation port's upserts (keyed on the turn id) would fold a second crisis
@@ -1625,6 +1674,24 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
     if (flag === "fenced") {
       logEvent("voice_crisis_escalate_skipped_fenced");
       return;
+    }
+    // 28 Dec: the flag is written (above) and the sink chain moves on. The escalation is built from the finished utterance in the background: it waits
+    // (bounded) until the last words are old enough, then takes what the entry holds. finalize waits for it, so it is escalated exactly once.
+    const task = escalateCrisis(c, entry, turnId).finally(() => c.crisisTasks.delete(task));
+    c.crisisTasks.add(task);
+  }
+
+  async function escalateCrisis(c: Conn, entry: CrisisUtterance | undefined, turnId: string): Promise<void> {
+    if (entry !== undefined) await settleCrisisUtterance(c, entry);
+    // U10s H1: a throwing redaction must never lose the flag or the escalation: the words are dropped (the fixed text-free marker is
+    // escalated instead, never the raw words) and the failure is logged without text.
+    let words: string | undefined;
+    if (entry?.text !== undefined && entry.text !== "" && c.persistText) {
+      try {
+        words = clamp(redact(c, entry.text), 2000);
+      } catch {
+        logEvent("voice_crisis_redact_failed");
+      }
     }
     // No words of its own (an empty utterance): a fixed, text-free marker, never an earlier turn's words.
     const text = words !== undefined && words !== "" ? words : VOICE_CRISIS_NO_WORDS_TEXT;
@@ -1663,6 +1730,15 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
         checkedOutput(c, ev.data.byteLength, () => sendAudio(c, ev.data));
         return;
       case "transcript":
+        // 28 Dec: more words of a crisis utterance that was already detected go to the same queued entry (final or not; only while text may be kept).
+        // Only chunks that follow the last one closely belong to it: a longer pause is a new utterance (the live session's resume gap is longer still).
+        if (ev.role === "user") {
+          const open = c.crisisOpen;
+          if (open !== undefined && !open.done && open.text !== undefined && ev.text.trim() !== "" && Date.now() - open.at < Math.min(crisisQuietMs(), VOICE_CRISIS_QUIET_MS_DEFAULT)) {
+            open.text = `${open.text} ${ev.text.trim()}`.trim();
+            open.at = Date.now();
+          }
+        }
         // Final transcripts come from the sink (ordered, with turn ids); only partial chunks are relayed here.
         if (!ev.final) {
           armSilence(c);
@@ -1870,6 +1946,9 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
       // A closing connection is no longer a start waiting for the slot (U10 repair 2, item 3): an older waiter must not step aside for it.
       if (latestStart.get(c.key) === c) latestStart.delete(c.key);
       clearTimers(c);
+      // 28 Dec: no more waiting for the rest of a crisis utterance: every pending escalation goes out now with the words so far.
+      c.crisisClosing = true;
+      for (const e of [...c.crisisSettling]) closeCrisisEntry(e);
       // U10w item 3: a provider connect still in flight is not waited for here (a hung connect must not hold the socket or the slot), but the
       // next start for this student waits for it (bounded), so two paid provider sessions never overlap.
       if (c.connecting && !c.connectDone) {
@@ -1893,7 +1972,8 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
         // (item 6: an escalation port has no deadline of its own), so a hung write cannot hold the socket, the session or the slot.
         let drainTimer: ReturnType<typeof setTimeout> | undefined;
         const drained: Promise<boolean> = session.drain().then(
-          () => false,
+          // The crisis escalations run in the background after their flag: wait for them too (they were created while the sink chain drained).
+          () => Promise.all([...c.crisisTasks]).then(() => false),
           (err: unknown) => {
             logEvent("voice_drain_failed", err);
             return false;
@@ -2298,6 +2378,8 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
       turnBySeq: new Map(),
       usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
       crisisUtterances: [],
+      crisisTasks: new Set(),
+      crisisSettling: new Set(),
       guestItems: [],
       guestSpoke: false,
       guestPrev: [],

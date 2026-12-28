@@ -349,3 +349,157 @@ test("same-as-chat: a voice crisis shows the chat's STUDENT_CRISIS_MESSAGE once,
     await w.cleanup();
   }
 });
+
+// 28 Dec: the escalation carried only the words heard when the detector fired; the rest of the same utterance was lost to the counsellor.
+async function runQuiet(
+  quietMs: number,
+  body: (w: VoiceWorld, escalations: any[], client: any) => Promise<void>,
+  extra: Record<string, unknown> = {},
+  who: Record<string, unknown> = adult(),
+): Promise<void> {
+  const escalations: any[] = [];
+  const w = await voiceWorld({
+    deps: {
+      crisisQuietMs: quietMs,
+      ...extra,
+      crisis: { detect: detect },
+      escalateForTenant: () => async (input) => void escalations.push(input),
+    },
+  });
+  try {
+    const threadId = await newThread(w.chat, await studentToken(who));
+    const opened = await w.open(who, threadId);
+    await body(w, escalations, opened.client);
+  } finally {
+    await w.cleanup();
+  }
+}
+
+test("28 Dec: words said after the detector fired, in the same utterance, reach the one escalation in order", async () => {
+  await runQuiet(150, async (w, escalations) => {
+    const b = w.provider.backends[0]!;
+    b.emitInputTranscript(CRISIS_PHRASE, false);
+    await new Promise((r) => setTimeout(r, 40));
+    b.emitInputTranscript("because my results came today", false);
+    await until(() => escalations.length === 1, "escalated");
+    await w.voice.settled();
+    assert.equal(escalations.length, 1, "never a second escalation");
+    const text = escalations[0].turns[0].text as string;
+    assert.ok(text.indexOf(CRISIS_PHRASE) >= 0 && text.indexOf("results came today") > text.indexOf(CRISIS_PHRASE), text);
+  });
+});
+
+test("28 Dec: a new utterance after a pause is not added to the earlier crisis", async () => {
+  await runQuiet(100, async (w, escalations) => {
+    const b = w.provider.backends[0]!;
+    b.emitInputTranscript(CRISIS_PHRASE, false);
+    await until(() => escalations.length === 1, "escalated");
+    b.emitInputTranscript("what about visas for Germany", false);
+    await w.voice.settled();
+    assert.equal(escalations.length, 1);
+    assert.ok(!(escalations[0].turns[0].text as string).includes("visas"));
+  });
+});
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const flagsOf = (w: VoiceWorld) => w.fakeDb.collection<any>("student_flags").all().length;
+
+test("28 Dec repair: the flag is written at once, before the wait for the rest of the utterance ends", async () => {
+  await runQuiet(1500, async (w, escalations) => {
+    w.provider.backends[0]!.emitInputTranscript(CRISIS_PHRASE, false);
+    await until(() => flagsOf(w) === 1, "flag");
+    assert.equal(escalations.length, 0, "the escalation is still waiting");
+    await until(() => escalations.length === 1, "escalated", 6000);
+  });
+});
+
+test("28 Dec repair: the socket closes during the wait -> escalated exactly once, with the words so far", async () => {
+  await runQuiet(2500, async (w, escalations, client) => {
+    const b = w.provider.backends[0]!;
+    b.emitInputTranscript(CRISIS_PHRASE, false);
+    await until(() => flagsOf(w) === 1, "flag");
+    b.emitInputTranscript("and it got worse today", false);
+    client.ws.close();
+    await until(() => escalations.length === 1, "escalated at shutdown");
+    await w.voice.settled();
+    assert.equal(escalations.length, 1);
+    const text = escalations[0].turns[0].text as string;
+    assert.ok(text.includes(CRISIS_PHRASE) && text.includes("got worse today"), text);
+  });
+});
+
+test("28 Dec repair: a second crisis during the wait is flagged at once and escalated on its own, no words mixed", async () => {
+  await runQuiet(2500, async (w, escalations) => {
+    const b = w.provider.backends[0]!;
+    b.emitInputTranscript(`${CRISIS_PHRASE} first one`, false);
+    await until(() => flagsOf(w) === 1, "first flag");
+    b.emitTurnComplete();
+    await wait(CRISIS_RESUME_GAP_MS_DEFAULT + 200);
+    b.emitInputTranscript(`${CRISIS_PHRASE} second one`, false);
+    await until(() => flagsOf(w) === 2, "second flag while the first still waits", 1500);
+    await until(() => escalations.length === 2, "both escalated", 6000);
+    const texts = escalations.map((e) => e.turns[0].text as string);
+    const first = texts.find((t) => t.includes("first one"))!;
+    const second = texts.find((t) => t.includes("second one"))!;
+    assert.ok(first && second && !first.includes("second one") && !second.includes("first one"), texts.join(" | "));
+  });
+});
+
+test("28 Dec repair: a student who keeps talking is escalated at the cap, not held until the talk ends", async () => {
+  await runQuiet(200, async (w, escalations) => {
+    const b = w.provider.backends[0]!;
+    b.emitInputTranscript(CRISIS_PHRASE, false);
+    for (let i = 0; i < 12 && escalations.length === 0; i++) {
+      await wait(80);
+      b.emitInputTranscript(`more${i}`, false);
+    }
+    assert.equal(escalations.length, 1, "fired while the student was still talking");
+    await wait(300);
+    b.emitInputTranscript("AFTERCAP", false);
+    await w.voice.settled();
+    assert.equal(escalations.length, 1);
+    assert.ok(!(escalations[0].turns[0].text as string).includes("AFTERCAP"));
+  }, { crisisSettleMaxMs: 400 });
+});
+
+test("28 Dec repair: chunks marked final are joined too, and nothing is joined twice", async () => {
+  await runQuiet(150, async (w, escalations) => {
+    const b = w.provider.backends[0]!;
+    b.emitInputTranscript(CRISIS_PHRASE, true);
+    await wait(30);
+    b.emitInputTranscript("then the rest", true);
+    await until(() => escalations.length === 1, "escalated");
+    const text = escalations[0].turns[0].text as string;
+    assert.equal(text.split("then the rest").length - 1, 1, text);
+    assert.ok(text.split(CRISIS_PHRASE).length - 1 === 1, text);
+  });
+});
+
+test("28 Dec repair: an unconsented minor keeps no text and escalates nothing, however long the student talks on", async () => {
+  await runQuiet(150, async (w, escalations) => {
+    const b = w.provider.backends[0]!;
+    b.emitInputTranscript(CRISIS_PHRASE, false);
+    await wait(40);
+    b.emitInputTranscript("and more words", false);
+    await until(() => flagsOf(w) === 1, "flag");
+    await wait(300);
+    await w.voice.settled();
+    assert.equal(escalations.length, 0);
+    assert.equal(w.fakeDb.collection<any>("chat_turns").all().length, 0);
+  }, {}, minorNoConsent());
+});
+
+test("28 Dec repair: later transcript lines are written while the escalation still waits", async () => {
+  await runQuiet(2000, async (w, escalations) => {
+    const b = w.provider.backends[0]!;
+    b.emitInputTranscript(CRISIS_PHRASE, false);
+    await until(() => flagsOf(w) === 1, "flag");
+    const rows = () => w.fakeDb.collection<any>("chat_turns").all().length;
+    const before = rows();
+    b.emitTurnComplete();
+    b.emitInputTranscript("still talking", false);
+    b.emitTurnComplete();
+    await until(() => rows() > before, "a later transcript line stored during the wait", 1500);
+    assert.equal(escalations.length, 0, "the escalation was still waiting");
+  });
+});
