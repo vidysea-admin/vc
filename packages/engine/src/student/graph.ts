@@ -55,7 +55,7 @@ import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, O
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
 import { mapQuestion, mapReply } from "../tools/platform-map.js";
-import { toolForAsk, toolKnownFrom, toolAskLines, isToolOrder } from "../tools/catalog.js";
+import { toolForAsk, toolKnownFrom, toolAskLines, isToolOrder, stepLeadFor, type LeadStep } from "../tools/catalog.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
@@ -2200,6 +2200,11 @@ function twoOptions(question: string): { places?: [string, string] } | undefined
   if (!picks) return undefined;
   if (new Set(KNOWN_UNIVERSITIES.flatMap(([re]) => [...text.matchAll(new RegExp(re.source, `${re.flags}g`))].map((m) => m[0].toLowerCase()))).size === 2) return {};
   return PROGRAMME_PAIR_RE.test(text) ? {} : undefined;
+}
+/** 28 Dec (stream): two options set side by side AND a pick or a comparison asked ("Can I study MBA in Germany or UK" is an eligibility question, not a comparison). */
+function pickOrCompare(input: StudentTurnInput): boolean {
+  const t = input.text;
+  return twoOptions(t)?.places !== undefined && (WANTS_PICK_RE.test(t) || COMPARE_Q_RE.test(t) || /(?<![\p{L}\p{M}])(?:compare\w*|comparison|vs\.?|versus)(?![\p{L}\p{M}])/iu.test(t));
 }
 /**
  * 23 Dec (carry): how a choice between two is answered. Two short sentences, because a chat reply is cut there: the lean with its reason, then the other one; the question back is
@@ -5695,13 +5700,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (s.tool === "vidysea_progress" && deps.pathlynks?.getQuestProfile) return { result: await pathlynksTool(s.input, "pathlynks_quest_progress") };
           return { result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", decided: s.decided === true, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) };
         }
-        return { result: await timedStage("site_data", () => pathlynksTool(s.input, s.tool as PathlynksToolName | VidyseaToolName, Boolean(s.priorFlag))) };
+        return { result: await timedStage("site_data", () => pathlynksTool(s.input, s.tool as PathlynksToolName | VidyseaToolName, Boolean(s.priorFlag), () => emitLead(s.input, s.replyLang ?? "en", s.screen, OWN_SHORTLIST_RE.test(s.input.text) ? "shortlist" : "record"))) };
       }
       if (s.tool === "navigate_steps") return { result: await navigateTool(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", decided: s.decided === true, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) };
       // 3 Dec (T-SI-4): with no ranking behind it the placeholder line would be the whole reply. The ask goes to the knowledge base instead.
       if (s.tool==="rank_options" && s.input.mode==="authenticated" && OWN_SHORTLIST_RE.test(s.input.text) &&
           (platformOfPartner(s.input.auth.tenantId) || (deps.vidysea && deps.rankable===false))) {
-        return {result:await shortlistAnswer(s.input,true)};
+        return {result:await shortlistAnswer(s.input,true,()=>emitLead(s.input, s.replyLang ?? "en", s.screen, "shortlist"))};
       }
       if (s.tool === "rank_options" && deps.rankable === false) {
         return { result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", decided: s.decided === true, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) };
@@ -6104,12 +6109,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
 
   // T-055.9. Direct reads, context follow-ups and comparisons use one owner-scoped
   // snapshot. A failed native call must not silently fall back to an older copy.
-  async function shortlistAnswer(input: StudentTurnInput, compare=false): Promise<StudentTurnResult> {
-    const seen = { read: false };
+  async function shortlistAnswer(input: StudentTurnInput, compare=false, begin?: () => void): Promise<StudentTurnResult> {
+    const seen = { read: false, ...(begin ? { begin } : {}) };
     const r = await shortlistAnswerRead(input, compare, seen);
     return seen.read ? { ...r, recordRead: true } : r;
   }
-  async function shortlistAnswerRead(input: StudentTurnInput, compare: boolean, seen: { read: boolean }): Promise<StudentTurnResult> {
+  async function shortlistAnswerRead(input: StudentTurnInput, compare: boolean, seen: { read: boolean; begin?: () => void }): Promise<StudentTurnResult> {
     const tool = "vidysea_shortlisted_programmes" as const;
     const done = (message:string):StudentTurnResult => ({response:emptyResponse(input,"ok",message), selectedTool:tool, claimSourceKinds:[],noToolReply:true});
     if (input.mode !== "authenticated") return {response:emptyResponse(input,"sign_in_required",ANONYMOUS_SIGN_IN_TEXT),claimSourceKinds:[]};
@@ -6175,6 +6180,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     } else {
       let timer:ReturnType<typeof setTimeout>|undefined;
       try {
+        seen.begin?.();
         out = await Promise.race([
           port.getShortlistedProgrammes(input.auth.studentId),
           new Promise<undefined>(resolve=>{timer=setTimeout(()=>resolve(undefined),deps.pathlynksTimeoutMs??PATHLYNKS_DEFAULT_TIMEOUT_MS);}),
@@ -6235,12 +6241,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     return {...listed(lines.join("\n"), !compare),...(recordRows ? {recordRows} : {})};
   }
 
-  async function pathlynksTool(input: StudentTurnInput, requested: PathlynksToolName | VidyseaToolName, priorFlag = false): Promise<StudentTurnResult> {
-    const seen = { read: false };
+  async function pathlynksTool(input: StudentTurnInput, requested: PathlynksToolName | VidyseaToolName, priorFlag = false, begin?: () => void): Promise<StudentTurnResult> {
+    // 28 Dec (stream): `begin` sends the step line; every read below calls it just before the port is asked, so a refusal never shows a step.
+    const seen = { read: false, ...(begin ? { begin } : {}) };
     const r = await pathlynksToolRead(input, requested, priorFlag, seen);
     return seen.read && r.recordRead !== true ? { ...r, recordRead: true } : r;
   }
-  async function pathlynksToolRead(input: StudentTurnInput, requested: PathlynksToolName | VidyseaToolName, priorFlag: boolean, seen: { read: boolean }): Promise<StudentTurnResult> {
+  async function pathlynksToolRead(input: StudentTurnInput, requested: PathlynksToolName | VidyseaToolName, priorFlag: boolean, seen: { read: boolean; begin?: () => void }): Promise<StudentTurnResult> {
     // T-057: "which careers suit me" / "my report" on a Vidysea site read the Pathlynks results synced into Vidysea; on a Pathlynks site the
     // snapshot tool reads the live fit scores instead. Each surface reads only its own platform database.
     const tool: PathlynksToolName | VidyseaToolName =
@@ -6251,7 +6258,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const publicFit = preprodFit ? {liveCareerRanking:false} : {};
     const done = (message: string): StudentTurnResult => ({ response: emptyResponse(input, "ok", message), selectedTool: tool, claimSourceKinds: [] });
     const studentId = input.auth.studentId;
-    if (tool === "vidysea_shortlisted_programmes") return shortlistAnswer(input);
+    if (tool === "vidysea_shortlisted_programmes") return shortlistAnswer(input, false, seen.begin);
     const native = tool.startsWith("vidysea_");
     const unavailable = native || deps.vidysea ? "I can't see your Vidysea data right now" : PATHLYNKS_UNAVAILABLE_TEXT;
     // 3 Dec (Vidysea T-SI-7): a native read that fails or times out names the page that shows the records, when the catalog has one for this site.
@@ -6293,6 +6300,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const ownerText = input.text.replace(/\b(?:them|they|their)\b/gi,"the matches");
       if (namesAnotherStudent(ownerText,studentId,input.ownRecord)) return {...done(PATHLYNKS_OWN_DATA_ONLY_TEXT),...publicFit};
       if (matchesBlocked || deps.blockPortalJourney) return {...done(PATHLYNKS_UNAVAILABLE_TEXT),...publicFit};
+      if (match.kind === "categories") seen.begin?.();
       const ranked = match.kind === "categories"
         ? await rankedCategories(studentId,input.memory,deps.pathlynks,deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS,match.limit) : undefined;
       if (ranked) seen.read = true;
@@ -6384,6 +6392,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           };
           if (isNativeListTool(tool)) {
             const cfg = NATIVE_LIST_TOOLS[tool];
+            seen.begin?.();
             const out = await guarded(() => cfg.read(port, studentId));
             if (!out?.rows) return done(unavailable);
             seen.read = true;
@@ -6400,6 +6409,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const countLine = text ? listCountLine(tool, input.text, named.length, cut, listLang, dbUni) : [];
             return done((text ? [...countLine, text].join("\n") : unavailable).slice(0, PATHLYNKS_MESSAGE_MAX));
           }
+          seen.begin?.();
           const [sl, jm, ap, vi, fv, sc] = await Promise.all([
             guarded(() => port.getShortlistedProgrammes(studentId)), guarded(() => port.getJourneyMaps?.(studentId)), guarded(() => port.getApplications?.(studentId)),
             guarded(() => port.getVisaApplications?.(studentId)), guarded(() => port.getFavourites?.(studentId)), guarded(() => port.getSavedScholarships?.(studentId)),
@@ -6432,6 +6442,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
           return done(lines.join("\n").slice(0, PATHLYNKS_MESSAGE_MAX));
         }
+        seen.begin?.();
         const read = tool === "vidysea_profile" ? port.getStudentProfile(studentId)
           : tool === "vidysea_pathlynks_snapshot" ? (port.getPathlynksSnapshot ? port.getPathlynksSnapshot(studentId) : Promise.resolve({ ok: false } as { ok: boolean; rows?: Record<string, unknown>[]; truncated?: boolean })) : port.getProfileAssessment(studentId);
         const out = await Promise.race([
@@ -6556,6 +6567,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
         }
       };
+      seen.begin?.();
       const out = await Promise.race([call(), stop]);
       if (!out || out.status !== "ok") return {...done(PATHLYNKS_UNAVAILABLE_TEXT),...publicFit};
       seen.read = true;
@@ -7004,13 +7016,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     return { line: replyLangIs(lang, "hi") ? hi : replyLangIs(lang, "hi-Latn") ? hiLatn : en, sources };
   }
   /** The first grounded web call of a no-source answer, or "skip" when there is no grounding or too little of the turn budget is left. Never throws. */
+  /** The one rule for whether the first web call starts (shared with the signed-in step line, which may only say "the web" when this is true). */
+  function firstWebStarts(input: StudentTurnInput, profileFallback = false): boolean {
+    // D-238 review (15 Dec): a turn with a stress or crisis signal never sends its text to the web search; the model-only answer stays.
+    if (stressSignal(input.text) || crisisGuard(input.text).level !== "none") return false;
+    return !!deps.grounding && turnRemainingMs() - TURN_BUDGET_MARGIN_MS >= GROUNDED_MIN_CALL_MS && (profileFallback || !profileAskWithFacts(input));
+  }
   function startFirstWeb(input: StudentTurnInput, replyLang: ReplyLang, judged: boolean, profileFallback = false): Promise<FirstWeb> {
     const grounding = deps.grounding;
-    const remaining = turnRemainingMs();
-    const groundedBudgetMs = remaining - TURN_BUDGET_MARGIN_MS;
-    // D-238 review (15 Dec): a turn with a stress or crisis signal never sends its text to the web search; the model-only answer stays.
-    if (stressSignal(input.text) || crisisGuard(input.text).level !== "none") return Promise.resolve("skip");
-    if (!grounding || groundedBudgetMs < GROUNDED_MIN_CALL_MS || (!profileFallback && profileAskWithFacts(input))) return Promise.resolve("skip");
+    const groundedBudgetMs = turnRemainingMs() - TURN_BUDGET_MARGIN_MS;
+    if (!grounding || !firstWebStarts(input, profileFallback)) return Promise.resolve("skip");
     const timeoutMs = deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS;
     return timedStage("web", () => groundedGuidance(grounding, { question: firstWebQuestion(input, judged), replyLang, rule: fieldRule(input.text) }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, groundedBudgetMs)));
   }
@@ -7523,9 +7538,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       ? gate.then((v): Awaited<NonNullable<EarlyGuestWork["model"]>> | Promise<GuidanceOutcome | undefined> => (v.verdict === "possible" || turnRemainingMs() < GENERAL_MIN_REMAINING_MS ? "skip" as const : modelGuidance(input, replyLang)), () => "skip" as const) : undefined;
     model?.catch(() => undefined);
     if (!gate || !deps.grounding) return { ...(noSource ? { noSource } : {}), ...(model ? { model } : {}) };
+    const webRuns = firstWebStarts(input);
     const web = gate.then((v) => (v.verdict === "possible" ? "skip" as const : startFirstWeb(input, replyLang, judged)), () => "skip" as const);
     web.catch(() => undefined); // read only when the library has no answer
-    return { ...(noSource ? { noSource } : {}), web, ...(model ? { model } : {}) };
+    return { ...(noSource ? { noSource } : {}), web, ...(webRuns ? { webRuns } : {}), ...(model ? { model } : {}) };
   }
   /** The model-only answer call; `rule` is a fixed correction of an earlier try. */
   function modelGuidance(input: StudentTurnInput, replyLang: ReplyLang, rule = ""): Promise<GuidanceOutcome | undefined> {
@@ -7834,13 +7850,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * When a safety screen runs on the turn (the route's every-turn screen or the B2-2 early no-source screen), the lead waits for it and is sent only
    * when the verdict is not "possible": a turn the model screen turns into the crisis message never shows a lead first. An outage sends no lead.
    */
-  function emitLead(input: StudentTurnInput, replyLang: ReplyLang, gate?: Promise<SafetyScreenVerdict>): void {
+  function emitLead(input: StudentTurnInput, replyLang: ReplyLang, gate?: Promise<SafetyScreenVerdict>, step?: LeadStep): void {
     const probe = turnProbeScope.getStore();
     // Streaming (a) review: a stress-shaped text gets no lead, whatever the screen later says.
     if (!probe?.onLead || leadSent.has(probe) || (input.mode === "authenticated" && !gate) || isOutOfScopeQuestion(input.text) || stressSignal(input.text)) return;
     let lead: ReturnType<typeof leadFor>;
     try {
       lead = leadFor(input.text, input.mode === "authenticated" ? input.auth.tenantId : input.publicPartner, replyLang);
+      // 28 Dec (stream): a signed-in turn with no tool line names the step that really runs (still only behind the screen, checked below).
+      if (step && input.mode === "authenticated") {
+        // a record read is the answer itself, so its step line beats a tool line; a search keeps its tool line and only renames the plain one
+        const own = step === "record" || step === "shortlist" || step === "compare";
+        const named = own || lead ? stepLeadFor(input.text, step, replyLang) : undefined;
+        if (named && (own || !lead || lead.tools.length === 0)) lead = named;
+      }
     } catch {
       return;
     }
@@ -7947,7 +7970,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // Only the final reply has checked tool exclusions for the previous question.
     const scoreTarget = input.mode === "anonymous" && !!input.publicPartner && BARE_SCORE_TARGET.test((lang.typed ?? input.text).normalize("NFKC").trim().replace(/\s+/gu," "));
     if (!scoreTarget && (authenticated || !(isNextStepAsk(lang.typed ?? "", true) || isNextStepAsk(input.text, true)))) {
-      emitLead(input, lang.reply, screen ?? early.noSource);
+      emitLead(input, lang.reply, screen ?? early.noSource, authenticated ? (pickOrCompare(input) ? "compare" : early.webRuns ? "web" : "search") : undefined);
     }
     // Anonymous: structurally search-only, whatever the port offers (A15c, B24.6).
     const searchKb = deps.kb.searchKb.bind(deps.kb);

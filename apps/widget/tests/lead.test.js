@@ -384,3 +384,63 @@ test("signed-in: a sign-out told in the stream is handled as a sign-out, and clo
   g.h.destroy(); await tick();
   assert.equal(byClass(g.log, "lead"), null);
 });
+
+// ---- 28 Dec (stream): the host drops the stream, so the widget says honestly that the answer is still coming ----------------------
+test("signed-in (28 Dec): with no stream, the waiting words change once after 1.5 s and the answer still arrives once", async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const base = "/api/v1/student/ai-counsellor/vc";
+  const q = await signedSetup(async () => { await gate; return okReply("Slow proxy answer."); }, { mode: "proxy", tokenUrl: undefined, apiBase: undefined, turnUrl: base + "/threads", authenticated: { basePath: base, getHeaders: () => ({}) } });
+  await sendText(q, "What is the EMI on a loan?");
+  const typing = byClass(q.shadow, "tt");
+  assert.match(typing.textContent, /Looking for a sourced answer/);
+  await tick(1300);
+  assert.match(typing.textContent, /Looking for a sourced answer/, "not yet at 1.3 s");
+  await tick(400);
+  assert.match(typing.textContent, /Still working on your answer/);
+  release(); await tick(40);
+  assert.match(q.log.textContent, /Slow proxy answer\./);
+  assert.equal(q.log.textContent.split("Slow proxy answer.").length - 1, 1);
+  assert.equal(typing.textContent, "");
+  assert.equal(q.turns().length, 1);
+  q.h.destroy();
+});
+
+test("signed-in (28 Dec): a fast answer never shows the slow line", async () => {
+  const q = await signedSetup(() => okReply("Quick."));
+  await sendText(q, "Hello"); await tick(1700);
+  assert.doesNotMatch(q.shadow.textContent, /Still working on your answer/);
+  q.h.destroy();
+});
+
+test("signed-in (28 Dec): a line that arrives after the slow words replaces them, so one status shows; the typing card is silent", async () => {
+  const st = openStream();
+  const q = await signedSetup(() => sseResponse(st.s));
+  await sendText(q, "What is the EMI on an education loan?");
+  const typing = byClass(q.shadow, "tt");
+  const card = byClass(q.shadow, "typing");
+  assert.equal(card.getAttribute("aria-live"), "off");
+  await tick(1700);
+  // a stream that has sent nothing yet still counts as no line: the slow words show
+  assert.match(typing.textContent, /Still working on your answer/);
+  st.put("lead", LEAD); await tick();
+  assert.equal(typing.textContent, "");
+  assert.doesNotMatch(q.log.textContent, /Still working/);
+  assert.match(byClass(q.log, "lead").textContent, /Working on your answer/);
+  st.put("turn", TURN); st.close(); await tick(40);
+  assert.match(q.log.textContent, /Final answer text\./);
+  q.h.destroy();
+});
+
+test("signed-in (28 Dec): the slow words follow the language of the last typed message", async () => {
+  for (const [typed, re] of [["मुझे लोन के बारे में बताओ", /इंतज़ार/], ["mujhe loan ke baare mein batao", /Intezaar/], ["What is a loan?", /Thank you for waiting/]]) {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const q = await signedSetup(async () => { await gate; return okReply("Done."); });
+    await sendText(q, typed);
+    await tick(1700);
+    assert.match(byClass(q.shadow, "tt").textContent, re, typed);
+    release(); await tick(40);
+    q.h.destroy();
+  }
+});

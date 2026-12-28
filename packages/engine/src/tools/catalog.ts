@@ -306,6 +306,26 @@ export function leadFor(text: string, partner: string | undefined, lang: Lang): 
   const low = raw.normalize("NFC").toLowerCase().replace(/़/gu, "");
   return STUDY_TOPIC.test(low) && !LOW_MOOD.test(low) ? { text: PLAIN_LEAD_TEXT[lang] ?? PLAIN_LEAD_TEXT.en, tools: [] } : undefined;
 }
+/**
+ * 28 Dec (stream): a signed-in turn that fits no tool still says, in plain words, which step is really running. A closed list of steps, one fixed
+ * sentence per reply language, no tools, no student words. A crisis, distress or low-mood text gets none. Hindi and Hinglish: not yet vetted by a Hindi speaker.
+ */
+export const LEAD_STEPS = ["shortlist", "record", "search", "web", "compare"] as const;
+export type LeadStep = (typeof LEAD_STEPS)[number];
+const STEP_LEAD_TEXT: Readonly<Record<LeadStep, Readonly<Record<Lang, string>>>> = Object.freeze({
+  shortlist: { en: "Reading your shortlist.", "hi-Latn": "Aapki shortlist padhi ja rahi hai.", hi: "आपकी शॉर्टलिस्ट पढ़ी जा रही है।" },
+  record: { en: "Reading your records.", "hi-Latn": "Aapke records padhe ja rahe hain.", hi: "आपके रिकॉर्ड पढ़े जा रहे हैं।" },
+  search: { en: "Searching the library.", "hi-Latn": "Library mein dhoondha ja raha hai.", hi: "लाइब्रेरी में खोजा जा रहा है।" },
+  web: { en: "Searching the library and the web.", "hi-Latn": "Library aur web mein dhoondha ja raha hai.", hi: "लाइब्रेरी और वेब में खोजा जा रहा है।" },
+  compare: { en: "Comparing your two options.", "hi-Latn": "Aapke do options ki tulna ki ja rahi hai.", hi: "आपके दो विकल्पों की तुलना की जा रही है।" },
+});
+export function stepLeadFor(text: string, step: LeadStep, lang: Lang): { text: string; tools: CatalogTool[] } | undefined {
+  const raw = (text ?? "").slice(0, 2000);
+  if (crisisGuard(raw).level !== "none") return undefined;
+  const low = raw.normalize("NFC").toLowerCase().replace(/़/gu, "");
+  if (DISTRESS.test(low) || LOW_MOOD.test(low)) return undefined;
+  return { text: STEP_LEAD_TEXT[step][lang] ?? STEP_LEAD_TEXT[step].en, tools: [] };
+}
 /** Streaming (a): the first line when no tool fits. Hindi and Hinglish sentences: not yet vetted by a Hindi speaker. */
 const PLAIN_LEAD_TEXT: Readonly<Record<Lang, string>> = Object.freeze({
   en: "Working on your answer.",

@@ -166,3 +166,39 @@ test("leadStream: a turn that fails after its line ends with an error event; one
   assert.deepEqual(events(await collect(refused)).at(-1), { event: "error", data: { status: 503, body: { error: "busy" } } });
   await assert.rejects(leadStream(req, async () => { throw new Error("early"); }, mapped), /early/);
 });
+
+// ---------------------------------------------------------------------------
+// 28 Dec (stream): a signed-in turn that fits no tool names the step that runs; a broken stream never doubles a turn.
+// ---------------------------------------------------------------------------
+const SUBJECTS_ASK = "Which subjects are needed for engineering?";
+
+test("signed-in (28 Dec): a question that fits no tool streams the step line, then the plain answer; the line is stored nowhere", async () => {
+  const a = signedWorld(); const b = signedWorld();
+  try {
+    const plain = await signedTurn(a, SUBJECTS_ASK, undefined);
+    const s = await signedTurn(b, SUBJECTS_ASK, SSE);
+    assert.deepEqual(s.ev.map((e) => e.event), ["lead", "turn"]);
+    assert.equal(s.ev[0]!.data.text, "Searching the library.");
+    assert.deepEqual(s.ev[0]!.data.tools, []);
+    assert.deepEqual(sameTurn(s.ev[1]!.data), sameTurn(JSON.parse(plain.res.body)));
+    assert.doesNotMatch(everythingStored(b.fakeDb), /Searching the library/);
+  } finally { a.cleanup(); b.cleanup(); }
+});
+
+test("signed-in (28 Dec): a stream nobody reads, then the same turn id sent again, stores the question once", async () => {
+  const w = signedWorld();
+  try {
+    const token = await studentToken(adult("stu-1", "vidysea-dev"));
+    const thread = await newThread(w, token);
+    const body = { text: SUBJECTS_ASK, clientTurnId: "dup-stream-1" };
+    const first = await w.handler(chatRequest("POST", turnsPath("stu-1", thread), { token, body, headers: { accept: SSE } }));
+    assert.ok(first.stream, "a stream was opened");
+    await settle(); // the connection broke: the stream is never read
+    const again = await w.handler(chatRequest("POST", turnsPath("stu-1", thread), { token, body, headers: { accept: SSE } }));
+    if (again.stream) await collect(again);
+    await settle();
+    assert.ok(again.status === 200 || again.status === 409, String(again.status));
+    const stored = everythingStored(w.fakeDb);
+    assert.equal(stored.split(SUBJECTS_ASK).length - 1, 1, "the question is stored once");
+  } finally { w.cleanup(); }
+});
