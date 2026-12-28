@@ -151,3 +151,17 @@ test("Germany cost: a guest keeps the guest path, and a country with no fixed es
   const visa = await signedTurn("How much money for a Germany visa for two years?", MASTERS);
   assert.doesNotMatch(visa.response.message ?? "", /twice that/u);
 });
+
+test("T-15 step 2: the Toronto TOEFL minimums for an undergraduate programme are named, with the graduate caveat, in three languages", async () => {
+  const { canadaScores } = await import("../src/student/lang.js");
+  for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    const r = canadaScores("IELTS / TOEFL", lang)!;
+    const row = r.message.split("\n").find((l) => /Toronto: .*TOEFL|Toronto: .*TOEFL iBT/u.test(l)) ?? "";
+    assert.match(row, /4\.5/u, `${lang}: ${row}`);
+    assert.match(row, /4\.0/u);
+    assert.match(row, /89/u);
+    assert.match(row, /22/u);
+    assert.ok(r.sources.some((s) => s.url === "https://future.utoronto.ca/english-language-requirements"), lang);
+  }
+  assert.doesNotMatch(canadaScores("IELTS", "en")!.message, /Toronto: TOEFL/u, "an IELTS-only ask gets no TOEFL row");
+});
