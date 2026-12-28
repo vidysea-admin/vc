@@ -106,6 +106,7 @@ import {
   readApplicationDraft,
   restoreApplicationDraft,
   saveApplicationDraft,
+  usageFieldsOf,
   type DraftSaved,
 } from "@vc/db";
 import {
@@ -446,7 +447,7 @@ export interface UsageMeter {
  */
 export interface TurnUsageSink {
   scope<T>(fn: (meter: UsageMeter) => Promise<T>): Promise<T>;
-  record(entry: { siteId: string; studentId?: string; mode: "chat" | "voice" | "guest"; latencyMs: number; answered: boolean; guardrail?: string; stages?: Record<string, number> }, meter: UsageMeter): Promise<void>;
+  record(entry: { siteId: string; studentId?: string; mode: "chat" | "voice" | "guest"; latencyMs: number; answered: boolean; guardrail?: string; stages?: Record<string, number>; fields?: ReturnType<typeof usageFieldsOf>; conversationId?: string }, meter: UsageMeter): Promise<void>;
 }
 
 /** A server-verified pairing for two specific tenants. */
@@ -2492,7 +2493,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         if (deps.usage) {
           const guardrail = response.state === "escalated" ? "crisis" : response.state === "concern" ? "concern" : undefined;
           await deps.usage
-            .record({ siteId: ctx.tenantId, studentId: ctx.studentId, mode: "chat", latencyMs: Math.max(0, nowMs() - turnStartedMs), answered: response.state === "ok", ...(guardrail ? { guardrail } : {}), ...(Object.keys(stages).length > 0 ? { stages: { ...stages } } : {}) }, meter)
+            .record({ siteId: ctx.tenantId, studentId: ctx.studentId, mode: "chat", latencyMs: Math.max(0, nowMs() - turnStartedMs), answered: response.state === "ok", conversationId: threadId, fields: usageFieldsOf({ ...(result.selectedTool === undefined ? {} : { selectedTool: result.selectedTool }), ...(response.hostAction ? { hostActionUrl: response.hostAction.url } : {}), ok: response.state === "ok", signedIn: true }), ...(guardrail ? { guardrail } : {}), ...(Object.keys(stages).length > 0 ? { stages: { ...stages } } : {}) }, meter)
             .catch(() => logEvent("chat_usage_write_failed"));
         }
         if (redactors.gapPending === true) await incrementGapCount(db, { kind: "no_sourced_answer" }, { now: nowDate() }).catch(() => logEvent("chat_write_failed", { write: "gap" }));

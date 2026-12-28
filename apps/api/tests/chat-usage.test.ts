@@ -152,3 +152,21 @@ test("7 Dec speed: a signed-in turn's row carries its step times as named whole 
     u.w.cleanup();
   }
 });
+
+test("feature 26: a chat turn's usage row carries a fixed topic, a profile status and a keyed conversation hash, and no text or raw thread id", async () => {
+  const u = usageWorld();
+  try {
+    const token = await studentToken(adult("stu-usage-f26", SITE));
+    const threadId = await newThread(u.w, token, "stu-usage-f26");
+    const res = await call(u.w, "POST", turnsPath("stu-usage-f26", threadId), { token, body: { text: `tell me about careers ${CANARY}`, clientTurnId: "u-f26-1" } });
+    assert.equal(res.status, 200, res.body);
+    const row = u.rows()[0]!;
+    assert.ok(typeof row.topic === "string" && ["careers", "general_questions"].includes(row.topic), String(row.topic));
+    assert.ok(["arrived", "missing", "not_needed"].includes(String(row.profile)));
+    assert.match(String(row.conversationKey), /^[0-9a-f]{64}$/);
+    const text = JSON.stringify(u.rows());
+    assert.ok(!text.includes(threadId) && !text.includes(CANARY));
+  } finally {
+    u.w.cleanup();
+  }
+});

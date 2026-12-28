@@ -69,6 +69,7 @@ import {
   createPostgresTestPort,
   createUsageSink,
   seedSourcesFromConfig,
+  usageStudentKeyOf,
   usdInrFromEnv,
   withAdminRoutes,
   type AdminPostgresPort,
@@ -1242,6 +1243,8 @@ export async function startApi(
               ...(partnerPepper !== undefined ? { partnerCtx: { pepper: partnerPepper, reservedIds: partnerReservedIds, ownTenants: partnerOwnTenants } } : {}),
               jwtSecret: adminJwtSecret,
               ...(adminUsdInr !== undefined ? { usdInrRate: adminUsdInr } : {}),
+              // 28 Dec: lets an admin mark a test student by id; the id is hashed on arrival, never stored or logged.
+              ...(adminMasterKey ? { studentKeyOf: usageStudentKeyOf(adminMasterKey) } : {}),
               ...(options.admin?.nowMs ? { nowMs: options.admin.nowMs } : {}),
               ...(options.admin?.clientKey ? { clientKey: options.admin.clientKey } : {}),
               github: options.admin?.github ?? ((token) => createGithubPort(token)),

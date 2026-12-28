@@ -34,6 +34,7 @@ import {
   AdminStoreError,
   SecretsError,
   aggregateMetrics,
+  aggregateSiteReport,
   errorLabel,
   type AdminRole,
   type AdminStore,
@@ -43,6 +44,7 @@ import {
 import {
   GithubFetchError,
   STUDENT_HUB_FILES,
+  STUDENT_TOOLS,
   applyServiceCopy,
   buildBackendKg,
   buildFrontendKg,
@@ -76,6 +78,7 @@ import {
   PartnerError,
   addPartner,
   listPartners,
+  resolveMemoryPolicy,
   revokePartner,
   rotatePartner,
   unrevokePartner,
@@ -97,6 +100,10 @@ const ADMIN_ID = /^[0-9a-f]{24}$/;
 const ROLE_RANK: Record<AdminRole, number> = { viewer: 1, admin: 2, "super-admin": 3 };
 const UNKNOWN_ACTOR = "unknown";
 const NETWORK_TIMEOUT_MS = 60_000;
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2}))?$/;
+/** The longest range one report reads. */
+const REPORT_MAX_RANGE_MS = 366 * 24 * 3600 * 1000;
 
 /** A source names a credential env var outside the PATHLYNKS_* / GITHUB_* allow-list; nothing was read from the environment. */
 class CredentialRefError extends Error {
@@ -146,6 +153,8 @@ export interface AdminRoutesDeps {
   jwtSecret: Uint8Array;
   /** USD to INR for costPerStudentInr. Undefined = the store default. */
   usdInrRate?: number;
+  /** 28 Dec: turns a plain student id into the keyed hash turn_usage stores (never kept). Absent: a test student can be marked by key only. */
+  studentKeyOf?: (siteId: string, studentId: string) => string;
   nowMs?: () => number;
   /** The limiter key of a request (default: the normalised X-Real-IP). */
   clientKey?: (req: Pick<ApiRequest, "headers">) => string | undefined;
@@ -168,7 +177,7 @@ export function adminIdOf(email: string): string {
   return createHash("sha256").update(`vc-admin-id:v1\0${email}`).digest("hex").slice(0, 24);
 }
 
-const adminView = (u: AdminUserSummary) => ({ id: adminIdOf(u.email), email: u.email, role: u.role, disabled: u.disabled, createdAt: u.createdAt });
+const adminView = (u: AdminUserSummary) => ({ id: adminIdOf(u.email), email: u.email, role: u.role, disabled: u.disabled, createdAt: u.createdAt, ...(u.siteId === undefined ? {} : { siteId: u.siteId }) });
 
 const bearerOf = (req: ApiRequest): string | undefined => {
   const raw = req.headers.authorization;
@@ -215,6 +224,8 @@ interface Result {
 interface Actor {
   email: string;
   role: AdminRole;
+  /** 28 Dec: an admin tied to one site sees only that site in the insight routes. */
+  siteId?: string;
 }
 
 interface Ctx {
@@ -343,7 +354,7 @@ export function withAdminRoutes(inner: ApiHandler, deps: AdminRoutesDeps | undef
         }
       }
       if (!user || user.disabled) return respond(401, { error: "unauthorized" }, { "www-authenticate": 'Bearer realm="vc-admin"' });
-      const actor: Actor = { email: user.email, role: user.role };
+      const actor: Actor = { email: user.email, role: user.role, ...(user.siteId === undefined ? {} : { siteId: user.siteId }) };
 
       const matching = ROUTES.filter((r) => matches(r.pattern, segs));
       if (matching.length === 0) return respond(404, { error: "not_found" });
@@ -449,6 +460,8 @@ function buildRoutes(d: AdminRoutesDeps, log: (l: Record<string, unknown>) => vo
   const noPartners = (): Result => err(503, "partners_not_configured");
   const siteIdOf = (c: Ctx): string => c.segs[1]!;
   const sourceIdOf = (c: Ctx): string => c.segs[1]!;
+  /** An admin tied to one site may not touch another: 403, the same answer as a role refusal. */
+  const siteScopeDenied = (c: Ctx): Result | undefined => (c.actor.siteId !== undefined && c.actor.siteId !== siteIdOf(c) ? err(403, "forbidden") : undefined);
   const partnerSummary = async (id: string) => (await listPartners(d.partnerStore)).find((p) => p.partnerId === id);
 
   /**
@@ -474,7 +487,7 @@ function buildRoutes(d: AdminRoutesDeps, log: (l: Record<string, unknown>) => vo
       pattern: ["me"],
       minRole: "viewer",
       action: "me",
-      run: async (c) => ok(200, { id: adminIdOf(c.actor.email), email: c.actor.email, role: c.actor.role }),
+      run: async (c) => ok(200, { id: adminIdOf(c.actor.email), email: c.actor.email, role: c.actor.role, ...(c.actor.siteId === undefined ? {} : { siteId: c.actor.siteId }) }),
     },
 
     // ----- admins (super-admin)
@@ -495,7 +508,9 @@ function buildRoutes(d: AdminRoutesDeps, log: (l: Record<string, unknown>) => vo
         const password = c.body.password;
         if (email === undefined || !isRole(c.body.role)) return err(400, "invalid_admin");
         if (passwordPolicyError(password) !== undefined) return err(400, "invalid_admin");
-        const created = await d.store.users.create({ email, passwordHash: await hashPassword(password as string), role: c.body.role });
+        const siteId = c.body.siteId === undefined ? undefined : str(c.body.siteId);
+        if (c.body.siteId !== undefined && siteId === undefined) return err(400, "invalid_admin");
+        const created = await d.store.users.create({ email, passwordHash: await hashPassword(password as string), role: c.body.role, ...(siteId === undefined ? {} : { siteId }) });
         return ok(201, { admin: adminView(created) }, created.email);
       },
     },
@@ -522,7 +537,7 @@ function buildRoutes(d: AdminRoutesDeps, log: (l: Record<string, unknown>) => vo
       pattern: ["sites"],
       minRole: "viewer",
       action: "sites.list",
-      run: async () => ok(200, { sites: await listPartners(d.partnerStore) }),
+      run: async (c) => ok(200, { sites: (await listPartners(d.partnerStore)).filter((p) => c.actor.siteId === undefined || p.partnerId === c.actor.siteId) }),
     },
     {
       method: "POST",
@@ -555,6 +570,112 @@ function buildRoutes(d: AdminRoutesDeps, log: (l: Record<string, unknown>) => vo
         if (Object.keys(c.body).some(k => !["name", "origins", "memoryPolicy"].includes(k))) return err(400, "invalid_site");
         const partner = await updatePartner(d.partnerStore, siteIdOf(c), { ...(name === undefined ? {} : { name }), ...(origins === undefined ? {} : { origins }), ...(memoryPolicy ? { memoryPolicy } : {}) });
         return ok(200, { partner });
+      },
+    },
+    // ----- feature 26 (28 Dec): per-site report, what is switched on, test students. Counts and fixed keys only: no student text, id or key leaves these handlers.
+    {
+      method: "GET",
+      pattern: ["sites", "*", "report"],
+      minRole: "viewer",
+      action: "sites.report",
+      run: async (c) => {
+        const denied = siteScopeDenied(c);
+        if (denied) return denied;
+        const from = c.url.searchParams.get("from");
+        const to = c.url.searchParams.get("to");
+        const f = from !== null && ISO_DATE.test(from) ? Date.parse(from) : NaN;
+        const t = to !== null && ISO_DATE.test(to) ? Date.parse(to) : NaN;
+        if (!Number.isFinite(f) || !Number.isFinite(t) || !(f < t) || t - f > REPORT_MAX_RANGE_MS) return err(400, "range");
+        if (!(await partnerSummary(siteIdOf(c)))) return err(404, "not_found");
+        return ok(200, await aggregateSiteReport(d.db, { siteId: siteIdOf(c), from: new Date(f).toISOString(), to: new Date(t).toISOString() }));
+      },
+    },
+    {
+      method: "GET",
+      pattern: ["sites", "*", "features"],
+      minRole: "viewer",
+      action: "sites.features",
+      run: async (c) => {
+        const denied = siteScopeDenied(c);
+        if (denied) return denied;
+        const siteId = siteIdOf(c);
+        if (!(await partnerSummary(siteId))) return err(404, "not_found");
+        const policy = await resolveMemoryPolicy(d.partnerStore, siteId);
+        const onOff = (on: boolean, yes: string, no: string) => ({ state: on ? ("on" as const) : ("off" as const), reason: on ? yes : no });
+        const mine = (await d.store.sources.list(siteId)).filter((s) => s.config.enabled !== false);
+        const platforms = new Set<string>();
+        for (const s of mine) if (s.kind === "postgres" && (s.hasSecret || typeof s.config.passwordRef === "string")) platforms.add(s.config.platform === "vidysea" ? "vidysea" : "pathlynks");
+        let nav = false;
+        for (const s of mine) {
+          if (s.kind !== "github") continue;
+          const art = await d.store.artifacts.getLatest(s.id, "nav_catalogue");
+          if (art && Array.isArray(art.data.routes)) nav = true;
+        }
+        const features: { key: string; kind: "feature" | "action"; state: "on" | "off" | "not_controllable"; reason: string }[] = [
+          { key: "memory_short_term", kind: "feature", ...onOff(policy.shortTermEnabled, "site setting: on", "site setting: off") },
+          { key: "memory_long_term", kind: "feature", ...onOff(policy.longTermEnabled, "site setting: on", "site setting: off") },
+          { key: "memory_learning", kind: "feature", ...onOff(policy.learningEnabled, "site setting: on", "site setting: off") },
+        ];
+        for (const tool of STUDENT_TOOLS) {
+          const n: string = tool.name;
+          if (n === "ask_knowledge_base" || n === "get_session") continue;
+          const platform = n.startsWith("vidysea_") ? "vidysea" : n.startsWith("pathlynks_") ? "pathlynks" : undefined;
+          if (n === "navigate_steps") features.push({ key: n, kind: "action", ...onOff(nav, "navigation catalogue synced", "no synced navigation catalogue") });
+          else if (platform) features.push({ key: n, kind: "action", ...onOff(platforms.has(platform), `${platform} data source connected`, `no ${platform} data source connected`) });
+          else features.push({ key: n, kind: "action", state: "not_controllable", reason: "always available; there is no switch for it here" });
+        }
+        return ok(200, { siteId, features });
+      },
+    },
+    {
+      method: "GET",
+      pattern: ["sites", "*", "test-students"],
+      minRole: "viewer",
+      action: "sites.test_students",
+      run: async (c) => {
+        const denied = siteScopeDenied(c);
+        if (denied) return denied;
+        const keys = await d.store.testAccounts.list(siteIdOf(c));
+        // Only a short prefix leaves: enough to tell marks apart, never the whole key.
+        return ok(200, { accounts: keys.map((k) => ({ keyPrefix: k.slice(0, 8) })) });
+      },
+    },
+    {
+      method: "POST",
+      pattern: ["sites", "*", "test-students"],
+      minRole: "admin",
+      action: "sites.test_students.mark",
+      run: async (c) => {
+        const denied = siteScopeDenied(c);
+        if (denied) return denied;
+        const siteId = siteIdOf(c);
+        if (Object.keys(c.body).some((k) => k !== "studentKey" && k !== "studentId")) return err(400, "invalid_request");
+        let key = str(c.body.studentKey);
+        if (key === undefined && str(c.body.studentId) !== undefined) {
+          if (!d.studentKeyOf) return err(501, "not_configured");
+          key = d.studentKeyOf(siteId, str(c.body.studentId)!);
+        }
+        if (key === undefined || !/^[0-9a-f]{64}$/.test(key)) return err(400, "invalid_request");
+        if (!(await partnerSummary(siteId))) return err(404, "not_found");
+        await d.store.testAccounts.mark(siteId, key, c.actor.email);
+        return ok(201, { keyPrefix: key.slice(0, 8) }, `${siteId} ${key.slice(0, 8)}`);
+      },
+    },
+    {
+      method: "DELETE",
+      pattern: ["sites", "*", "test-students", "*"],
+      minRole: "admin",
+      action: "sites.test_students.unmark",
+      run: async (c) => {
+        const denied = siteScopeDenied(c);
+        if (denied) return denied;
+        // The list shows an 8-character prefix only; it names the mark to remove when exactly one mark of this site starts with it.
+        const given = c.segs[3]!;
+        if (!/^[0-9a-f]{8,64}$/.test(given)) return err(400, "invalid_request");
+        const hits = (await d.store.testAccounts.list(siteIdOf(c))).filter((k) => k.startsWith(given));
+        if (hits.length !== 1) return err(404, "not_found");
+        const removed = await d.store.testAccounts.unmark(siteIdOf(c), hits[0]!);
+        return removed ? ok(200, { removed: true }, `${siteIdOf(c)} ${given.slice(0, 8)}`) : err(404, "not_found");
       },
     },
     {
@@ -1056,12 +1177,23 @@ export function usdInrFromEnv(env: Record<string, string | undefined>): number |
  * (domain-separated, never the master key itself), so a usage row never holds a student id and the same student is one key across turns. The meter
  * is an AsyncLocalStorage the chain's `onUsage` adds to while a turn runs inside `scope`.
  */
+/** The HMAC key turn_usage uses for student keys, derived (domain-separated) from the master key. The route that marks a test student hashes with the same key. */
+export function usageHmacKey(masterKey: string): string {
+  return createHash("sha256").update(`vc-usage-student-key|${masterKey}`).digest("hex");
+}
+
+/** The hash a usage row stores for (site, student id): the same key the sink uses, so a marked test student matches their rows. */
+export function usageStudentKeyOf(masterKey: string): (siteId: string, studentId: string) => string {
+  const hmacKey = usageHmacKey(masterKey);
+  return (siteId, studentId) => studentKeyOf(hmacKey, siteId, studentId);
+}
+
 export function createUsageSink(
   store: Pick<AdminStore, "usage">,
   masterKey: string,
   nowIso: () => string = () => new Date().toISOString(),
 ): TurnUsageSink & { addUsage(u: { actual?: string; inputTokens?: number; outputTokens?: number; usd?: number }): void } {
-  const hmacKey = createHash("sha256").update(`vc-usage-student-key|${masterKey}`).digest("hex");
+  const hmacKey = usageHmacKey(masterKey);
   const als = new AsyncLocalStorage<UsageMeter>();
   return {
     scope: (fn) => {
@@ -1088,6 +1220,9 @@ export function createUsageSink(
         answered: entry.answered,
         ...(entry.guardrail === undefined ? {} : { guardrail: entry.guardrail }),
         ...(entry.stages === undefined ? {} : { stages: entry.stages }),
+        // 28 Dec: the fixed-list fields (feature 26) and a keyed hash of the conversation id; neither holds text or a raw id.
+        ...(entry.fields ?? {}),
+        ...(entry.conversationId === undefined ? {} : { conversationKey: studentKeyOf(hmacKey, entry.siteId, `conversation:${entry.conversationId}`) }),
       });
     },
   };
