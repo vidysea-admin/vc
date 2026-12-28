@@ -144,3 +144,74 @@ test("page (part B): the model is told the page's filters are the only active on
   assert.match(out.response.message ?? "", /Alpha University[\s\S]*Filters on now: degree level Master/);
   assert.doesNotMatch(out.response.message ?? "", /Canada/, "the old filter is never said to be on");
 });
+
+// ---- part B, traced on both test sites: the page now differs from the first wish ----
+const FEE_PAGE = { v: 1 as const, at: "search" as const, state: "ready" as const, q: "masters in computer science in Canada", shown: 3, filters: [{ k: "degree_level", v: "Master" }],
+  rows: [{ name: "Alpha University", city: "Toronto", fee: "CAD 20,000" }, { name: "Beta University", city: "Ottawa", fee: "CAD 15,000" }, { name: "Gamma University", city: "Calgary", fee: "CAD 9,000" }] };
+const TALK = { memory: { revision: "r", facts: [], messages: [{ role: "user" as const, text: "masters in computer science in Canada under 10 lakh" }, { role: "assistant" as const, text: "Opening the university search." }] } };
+const onPage = (tenantId: string, text: string, move: Partial<DecideOutput>, page: unknown = FEE_PAGE, lang: DecideOutput["lang"] = "en") =>
+  runStudentTurn(deps({ provider: fake(() => ({ notJson: true })), understand: { provider: fake(() => decided({ lang, ...move })), env: { [UNDERSTAND_MODE_ENV]: "decide" } } } as never), {
+    mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId }, threadId: "t-1", turnId: "u-1", text, page, ...TALK } as never);
+for (const site of ["vidysea-dev", "pathlynks-preprod"]) {
+  test(`page (${site}): "compare the first two" uses the first two rows on the page now`, async () => {
+    for (const [text, lang] of [["compare the first two", "en"], ["pehle do compare karo", "hinglish"], ["पहले दो की तुलना करो", "hi"]] as const) {
+      const m = (await onPage(site, text, { move: "help_conclude", lang })).response.message ?? "";
+      assert.match(m, /Alpha University/, `${text}: ${m}`);
+      assert.match(m, /Beta University/, text);
+      assert.doesNotMatch(m, /Gamma University|Canada|10 lakh/, `${text}: only the two rows, no old wish`);
+    }
+  });
+  test(`page (${site}): "show cheaper ones" says what the chat cannot do and names the lowest fees on the cards now`, async () => {
+    for (const [text, lang, cant] of [["show cheaper ones", "en", /cannot sort or filter/], ["saste wale dikhao", "hinglish", /sort ya filter nahi/], ["सस्ते वाले दिखाओ", "hi", /सॉर्ट/u]] as const) {
+      const m = (await onPage(site, text, { move: "open_page", lang })).response.message ?? "";
+      assert.match(m, cant, `${text}: ${m}`);
+      assert.match(m, /- Gamma University: CAD 9,000\n- Beta University: CAD 15,000/, text);
+      assert.match(m, /degree level Master/, "only the filter that is on now");
+      assert.doesNotMatch(m, /Canada|10 lakh/, "the old wish is not said to be active");
+    }
+    const none = (await onPage(site, "show cheaper ones", { move: "open_page" }, { ...FEE_PAGE, rows: FEE_PAGE.rows.map(({ fee: _f, ...r }) => r) })).response.message ?? "";
+    assert.match(none, /no fee I can compare/);
+    assert.doesNotMatch(none, /- Gamma/);
+  });
+}
+
+// ---- part A, PathLynks: the activity that is ready goes first ----
+import { CAREER_RECEIPT } from "../src/student/lang.js";
+const plAsk = (text: string, opts: { activity?: boolean; done?: number; saved?: "ok" | "empty" | "down" | "hangs" | "none"; goal?: string; lang?: DecideOutput["lang"] }) => {
+  const facts = [{ key: "assessment_status", value: `${opts.done ?? 3} assessments completed`, source: "pathlynks" }, ...(opts.activity ? [{ key: "quest_next_step", value: "SECRET-ACTIVITY", source: "pathlynks" }] : []),
+    ...(opts.goal ? [{ key: "career_goal", value: opts.goal, source: "student-confirmed" }] : [])];
+  const pathlynks = opts.saved === "none" || opts.saved === undefined ? undefined : { getSavedCareers: async () => opts.saved === "hangs" ? new Promise(() => {}) : opts.saved === "down" ? { status: "unavailable" } : { status: "ok", data: opts.saved === "empty" ? [] : [{ career: "SECRET-CAREER" }] } };
+  return runStudentTurn(deps({ ...(pathlynks ? { pathlynks: pathlynks as never } : {}), understand: { provider: fake(() => decided({ lang: opts.lang ?? "en" })), env: { [UNDERSTAND_MODE_ENV]: "decide" } } } as never), {
+    mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: "pathlynks-preprod" }, threadId: "t-1", turnId: "u-1", text,
+    memory: { revision: "r", facts, messages: opts.done === 0 ? [] : [{ role: "user", text: "Which careers match me best?" }, { role: "assistant", text: CAREER_RECEIPT }] } } as never);
+};
+
+test("next (PathLynks): a ready activity is the first step with its button; times only when a period was named; short; three languages", async () => {
+  for (const [text, lang, first, when] of [["What should I do next this month?", "en", /1\. Open Career Quest[^\n]*ready for you[^\n]*\(this week\)/, /\(next week\)[\s\S]*\(by the end of the month\)/],
+    ["is mahine ab mujhe kya karna hai?", "hinglish", /1\. Career Quest kholiye[^\n]*\(is hafte\)/, /\(agle hafte\)/], ["इस महीने मेरा अगला कदम क्या है", "hi", /1\. "करियर की खोज" खोलिए[^\n]*\(इस हफ़्ते\)/u, /\(अगले हफ़्ते\)/u]] as const) {
+    const out = await plAsk(text, { activity: true, saved: "empty", goal: "Doctor", lang });
+    const m = out.response.message ?? "";
+    assert.match(m, first, m); assert.match(m, when, text);
+    assert.ok(m.length <= 750, `${m.length}`);
+    assert.equal(m.split("?").length - 1, 1, m);
+    assert.doesNotMatch(m, /SECRET/);
+    assert.match(JSON.stringify(out.cardUi ?? out.response.ui), /career-quest[\s\S]*my-matches/);
+  }
+  const plain = (await plAsk("What should I do next?", { activity: true, saved: "empty" })).response.message ?? "";
+  assert.match(plain, /1\. Open Career Quest/); assert.doesNotMatch(plain, /this week|next week|end of the month/);
+});
+
+test("next (PathLynks): without an activity the step follows the assessments and the goal; saved careers are read beside, and a miss is said as could not read", async () => {
+  assert.match((await plAsk("What should I do next this month?", { done: 0, saved: "none" })).response.message ?? "", /1\. Finish the assessments in Know Yourself/);
+  assert.match((await plAsk("What should I do next this month?", { goal: "Doctor", saved: "none" })).response.message ?? "", /1\. Open My Matches[^\n]*Doctor/);
+  const have = (await plAsk("What should I do next this month?", { saved: "ok" })).response.message ?? "";
+  assert.match(have, /2\. Look at the careers you saved/); assert.doesNotMatch(have, /SECRET|could not read/);
+  for (const bad of ["down", "hangs"] as const) {
+    const started = Date.now();
+    const m = (await plAsk("What should I do next this month?", { saved: bad })).response.message ?? "";
+    assert.ok(Date.now() - started < 2000);
+    assert.match(m, /I could not read your saved careers/); assert.doesNotMatch(m, /no saved|none saved/i);
+    assert.match(m, /1\. Open My Matches/);
+  }
+  assert.match((await plAsk("ab kya karu", { saved: "down", lang: "hinglish" })).response.message ?? "", /saved careers padh nahi/);
+});

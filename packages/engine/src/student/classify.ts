@@ -4850,6 +4850,8 @@ export type SeenTurn = { q: string; a: string };
 const SPAN = String.raw`(?:(?:in\s{1,3})?(?:this|the\s{1,3}next|the\s{1,3}coming)\s{1,3}(?:few\s{1,3})?(?:weeks?|months?)|(?:is|iss|isi)\s{1,3}(?:mahine|hafte)(?:\s{1,3}(?:mein|me))?|इस\s{1,3}(?:महीने|हफ़्ते|हफ्ते)(?:\s{1,3}में)?)`;
 const THIS_SPAN_RE = new RegExp(String.raw`^\s{0,3}${SPAN}[\s,]{1,3}|[\s,]{1,3}${SPAN}(?=[\s?!.।]{0,5}$)`, "iu");
 /** "What should I do next", with or without "this month", and nothing else in it. */
+/** 28 Dec (unit next): the student named a period ("this month", "is mahine", "इस महीने"), so a plan may carry times. */
+export const namesPeriod = (text: string): boolean => THIS_SPAN_RE.test(text.normalize("NFC"));
 export const bareNextStep = (text: string): boolean => text.length <= 200 && isNextStepAsk(text.normalize("NFC").replace(THIS_SPAN_RE, ""), true);
 /** What `applyMove` works from. `input.text` is the text models may see (a guest's is masked); `typed` is what was typed, read only by the stress check. */
 export interface MoveTurn { input: StudentTurnInput; typed: string; lang: ReplyLang; seen: readonly SeenTurn[] }

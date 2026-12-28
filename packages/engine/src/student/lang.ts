@@ -991,11 +991,25 @@ const MONTH_STEP = {
   "hi-Latn": { open: "Career Library mein do careers kholiye.", openTold: "Abhi jin careers ki baat hui, unmein se do Career Library mein kholiye.", askTold: "Unmein se aap pehle kaunsa kholna chahenge?", askNone: "Is hafte kis din aap kisi assessment par kaam kar sakte hain?" },
   hi: { open: "करियर लाइब्रेरी में दो करियर खोलिए।", openTold: "अभी जिन करियर की बात हुई, उनमें से दो करियर लाइब्रेरी में खोलिए।", askTold: "उनमें से आप पहले कौन सा खोलना चाहेंगे?", askNone: "इस हफ़्ते किस दिन आप किसी असेसमेंट पर काम कर सकते हैं?" },
 } as const;
-/** `done` = how many assessments the site signed as finished, undefined when it signed no count. */
-export function monthPlanText(lang: "en" | "hi-Latn" | "hi", first: string, done: number | undefined, activity: boolean, replies: readonly string[]): string {
-  const words = MONTH_PLAN[lang], step = MONTH_STEP[lang];
+/** 28 Dec (unit next): an activity that is ready goes first, with the reason; times only when the student named a period; the saved careers when they could be read.
+ *  Hindi and Hinglish not human-vetted. */
+const MONTH_NEXT = {
+  en: { quest: "Open Career Quest and do the next activity PathLynks has ready for you. It is waiting there now.", saved: "Look at the careers you saved and compare two of them.", savedUnread: "I could not read your saved careers just now.", when: ["this week", "next week", "by the end of the month"] },
+  "hi-Latn": { quest: "Career Quest kholiye aur agli activity kijiye jo PathLynks ne aapke liye taiyaar rakhi hai. Woh abhi wahan intezaar kar rahi hai.", saved: "Jo careers aapne save kiye hain unhe dekhiye aur do ko compare kijiye.", savedUnread: "Mujhe abhi aapke saved careers padh nahi paaye.", when: ["is hafte", "agle hafte", "mahine ke end tak"] },
+  hi: { quest: "\"करियर की खोज\" खोलिए और अगली गतिविधि कीजिए जो PathLynks ने आपके लिए तैयार रखी है। वह अभी वहाँ इंतज़ार कर रही है।", saved: "जो करियर आपने सहेजे हैं उन्हें देखिए और दो की तुलना कीजिए।", savedUnread: "मुझसे अभी आपके सहेजे हुए करियर पढ़ नहीं गए।", when: ["इस हफ़्ते", "अगले हफ़्ते", "महीने के अंत तक"] },
+} as const;
+/** `done` = how many assessments the site signed as finished, undefined when it signed no count.
+ *  `more.activityFirst` = the site's next activity is ready (it is the first step, with no trailing pointer); `more.period` = add times; `more.saved` = saved careers counted, or "unread". */
+export function monthPlanText(lang: "en" | "hi-Latn" | "hi", first: string, done: number | undefined, activity: boolean, replies: readonly string[], more: { activityFirst?: boolean; period?: boolean; saved?: number | "unread" } = {}): string {
+  const words = MONTH_PLAN[lang], step = MONTH_STEP[lang], next = MONTH_NEXT[lang];
   const told = done === 0 && replies.some((a) => Object.values(TOLD_CAREERS).some((w) => a.includes(w.from) || a.includes(w.again)));
-  return [...(done === undefined ? [words.unseen] : []), words.plan.replace("{first}", () => first).replace("{open}", told ? step.openTold : step.open), ...(activity ? [words.activity] : []),
+  const open = typeof more.saved === "number" && more.saved > 0 ? next.saved : told ? step.openTold : step.open;
+  let plan = words.plan.replace("{first}", () => more.activityFirst ? next.quest : first).replace("{open}", () => open);
+  if (more.period) {
+    let i = 0;
+    plan = plan.split("\n").map((l) => (/^[123]\. /.test(l) ? `${l} (${next.when[i++]})` : l)).join("\n");
+  }
+  return [...(done === undefined ? [words.unseen] : []), plan, ...(activity && !more.activityFirst ? [words.activity] : []), ...(more.saved === "unread" ? [next.savedUnread] : []),
     done ? words.askDone : told ? step.askTold : done === 0 ? step.askNone : words.askStart].join("\n\n");
 }
 /** 28 Dec (unit next): "what should I do next?" on Vidysea, from the student's own records. Only counts and near-date flags go in; no name, count or date
@@ -1071,6 +1085,30 @@ export function vidyseaNextSteps(f: VyNextFacts, lang: "en" | "hi-Latn" | "hi"):
   if (unread.length > 0) lines.push(w.unread.replace("{list}", () => unread.join(", ")));
   return { message: lines.join("\n\n"), ...(first ? { page: VY_NEXT_PAGE[first.kind] } : {}) };
 }
+/** 28 Dec (unit next): "show cheaper ones" / "saste wale dikhao" beside an open search page. The chat cannot sort or filter the site's list, so it says that and names, from the cards
+ *  on the page now, the ones that show the lowest fee when two or more fees are comparable (same currency word or sign). Nothing is invented: a fee is shown as the card shows it.
+ *  Hindi and Hinglish not human-vetted. */
+export const CHEAPER_ASK_RE = /(?<![\p{L}\p{M}])(?:cheap(?:er|est)?|lower\s+(?:fees?|cost)|less\s+expensive|affordable|sast[ae]|sasti)(?![\p{L}\p{M}])|सस्ते|सस्ता|सस्ती|कम\s+फ़?ीस/iu;
+/** "the first two", "top two", "pehle do", "पहले दो": a place on the page, not a name. */
+export const FIRST_TWO_RE = /(?<![\p{L}\p{M}])(?:(?:first|top)\s+(?:two|2)|pehle\s+(?:do|2)|pahle\s+(?:do|2))(?![\p{L}\p{M}])|पहले\s+(?:दो|2)|शुरू\s+के\s+दो/iu;
+export function cheapestOnPage(rows: readonly { name: string; fee?: string | undefined }[]): { name: string; fee: string }[] {
+  const groups = new Map<string, { name: string; fee: string; n: number }[]>();
+  for (const r of rows) {
+    const m = r.fee === undefined ? null : /\d[\d,]*(?:\.\d+)?/.exec(r.fee);
+    if (!r.fee || !m) continue;
+    const key = r.fee.replace(m[0], "#").toLowerCase().replace(/\s+/g, " ").trim();
+    const g = groups.get(key) ?? [];
+    g.push({ name: r.name, fee: r.fee, n: Number(m[0].replace(/,/g, "")) });
+    groups.set(key, g);
+  }
+  const best = [...groups.values()].sort((a, b) => b.length - a.length)[0];
+  return best && best.length >= 2 ? best.sort((a, b) => a.n - b.n).slice(0, 3).map(({ name, fee }) => ({ name, fee })) : [];
+}
+export const CHEAPER_WORDS = {
+  en: { cant: "I cannot sort or filter the site's list from here.", lowest: "Of the cards on the page now, these show the lowest fee:", none: "The cards on the page now show no fee I can compare, so I cannot tell which are cheaper.", tail: "The filter window on the page can narrow the list." },
+  "hi-Latn": { cant: "Main site ki list ko yahan se sort ya filter nahi kar sakta.", lowest: "Abhi page ke cards mein sabse kam fee yeh dikha rahe hain:", none: "Abhi page ke cards mein aisi fee nahi dikh rahi jisse main compare kar sakoon, isliye nahi bata sakta ki kaun sasta hai.", tail: "Page ka filter window list ko aur chhota kar sakta hai." },
+  hi: { cant: "मैं यहाँ से साइट की सूची को सॉर्ट या फ़िल्टर नहीं कर सकता।", lowest: "अभी पेज के कार्ड में सबसे कम फ़ीस ये दिखा रहे हैं:", none: "अभी पेज के कार्ड में ऐसी फ़ीस नहीं दिख रही जिसकी मैं तुलना कर सकूँ, इसलिए नहीं बता सकता कि कौन सस्ते हैं।", tail: "पेज का फ़िल्टर विंडो सूची को और छोटा कर सकता है।" },
+} as const;
 export const RESULTS_NOT_SEEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
   en: "I can't see your assessment results from here right now.",
   "hi-Latn": "Mujhe abhi yahan se aapke assessment results nahi dikh rahe.",
