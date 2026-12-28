@@ -2154,6 +2154,23 @@ function carriedPair(question: string): [string, string] | undefined {
   const pair = [m?.[1], m?.[2]].map((x) => (x === undefined ? undefined : exactCountryName(x)));
   return pair[0] && pair[1] && pair[0] !== pair[1] ? [titleCase(pair[0]), titleCase(pair[1])] : undefined;
 }
+/**
+ * 28 Dec (T-24): "what is my next step?" and "which one do you recommend?" in an open study talk that has come to one country: the site's own search for the
+ * subject and that country. The caller offers it as a card with a button; the page does not move, because the student did not ask for a search. A
+ * recommendation must open with that same country in the reply. Undefined with no country settled on, no subject or level, or any other ask.
+ */
+export function talkSearch(question: string, reply: string): SiteSearch | undefined {
+  const at = question.indexOf(` ${SIGNED_IN_CARRY}`);
+  if (at < 0) return undefined;
+  const own = question.slice(0, at), frame = question.slice(at + SIGNED_IN_CARRY.length + 1);
+  const place = (/(?:^|, )(?:leaning towards|studying in) ([A-Z][A-Za-z ]{1,30})[,)]/u.exec(frame) ?? [])[1];
+  const country = place === undefined ? undefined : exactCountryName(place);
+  if (country === undefined) return undefined;
+  const next = asksWhatNext(own);
+  if (!next && (!asksFinalPick(own) || !openingOf(reply).includes(place!.toLowerCase()) || carriedPair(question)?.some((c) => c !== place && openingOf(reply).includes(c.toLowerCase())))) return undefined;
+  const about = frame.replace(/^comparing [A-Za-z ]+? and [A-Za-z ]+? for /u, "").split(/[,)]/u)[0]!;
+  return /^(?:comparing|studying in) /u.test(about) ? undefined : siteSearchFor(`${about} in ${place}`, country);
+}
 /** The two options a question sets side by side: two countries, two known universities or two courses. Undefined for one, for three and for a carried list. */
 function twoOptions(question: string): { places?: [string, string] } | undefined {
   const text = question.replace(/\bIndians?\b/gu, " ").replace(/भारतीय/gu, " ");
@@ -5231,8 +5248,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
                     { id: "study-ireland-language", kind: "web", title: "Education in Ireland · Why study in Ireland?", url: "https://www.educationinireland.com/en/why-study-in-ireland" },
                     { id: "study-germany-language", kind: "web", title: "DAAD · Finding a degree programme", url: "https://www.daad.de/en/studying-in-germany/universities/the-right-degree-programme/" },
                   ];
+                  // 28 Dec (T-24): the next step also offers the site's own search for the subject in Ireland; the page does not move.
+                  const found = rawStep && (deps.siteSearchTenants ?? []).includes(input.publicPartner) ? siteSearchFor(`${field} in Ireland`, "ireland") : undefined;
+                  const cardUi = found && toolCardsUi([], "en", true, found);
                   // Finish applies the held safety verdict before counting the linked answer.
-                  return { ...langState, result: {
+                  return { ...langState, result: { ...(cardUi ? { cardUi } : {}),
                     response: { ...emptyResponse(input, "no_sourced_answer", message), sources, answerBasis: "web" as const },
                     selectedTool: "search_kb" as const, claimSourceKinds: [], noToolReply: true, guidanceAnswer: { searchFailed: false },
                   } };
@@ -5912,11 +5932,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           && !carriesEarlierQuestion(s.input.text)
           ? siteSearchFor(s.input.text, singleDestination(s.input.text), { nearest: r.sources.some((x) => x.id === "vidysea-search-nearest") })
           : undefined;
+        const offered = search ?? (!s.decided && !noToolReply && partner !== undefined && platformOfPartner(partner) === "vidysea" && (deps.siteSearchTenants ?? []).includes(partner)
+          ? talkSearch(s.input.text, r.message ?? "") : undefined);
         // 13 Dec: an answered ("ok") reply with tools also carries 2-3 fixed next-question chips.
         // 14 Dec (reply shape): the guarded options of a guidance answer replace the fixed chips (and show on their own when no tool card is drawn).
         const modelChips = nextChips && nextChips.length > 0 ? nextChips : undefined;
         const ui = cardUi ?? (countryChips && r.state === "ok" ? chipsOnlyUi(countryChips) : undefined)
-          ?? toolCardsUi(tools, search ? s.replyLang ?? "en" : cardLang, guest, search, modelChips ? { lang: s.replyLang ?? "en", items: modelChips }
+          ?? toolCardsUi(tools, offered ? s.replyLang ?? "en" : cardLang, guest, offered, modelChips ? { lang: s.replyLang ?? "en", items: modelChips }
             : r.state === "ok" ? { lang: s.replyLang ?? "en", place: singleDestination(s.input.text), asked: s.input.text } : undefined)
           ?? (modelChips ? chipsOnlyUi(modelChips) : undefined);
         // A guest is only moved to a page that needs no sign-in, and nobody to the other site (its card opens it in a new tab).

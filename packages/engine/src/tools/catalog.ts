@@ -1310,10 +1310,10 @@ const APS_DMAT_URL = "https://aps-india.de/dmat/";
 const UA_STANDARD_URL = "https://www.uni-assist.de/en/how-to-apply/plan-your-application/standard-procedure/";
 const UA_FEES_URL = "https://www.uni-assist.de/en/faqs/apply-online/";
 const UA_LANG_URL = "https://www.uni-assist.de/en/how-to-apply/plan-your-application/language-certificates/";
-const APPLY_ASK = W(String.raw`\bappl(?:y|ying|ication|ications)\b|\badmissions?\b|आवेदन|एडमिशन|दाखिला`);
+const APPLY_ASK = W(String.raw`\bappl(?:y|ying|ication|ications)\b|\badmissions?\b|आवेदन|अप्लाई|एडमिशन|दाखिला`);
 const NOT_APPLY_TOPIC = W(String.raw`\bjobs?\b|\bnaukri\b|नौकरी|\bjob\s+seeker`);
 // 28 Dec review: "a German university/college" is Germany for an apply ask; "German language/course" is not. A visa, status, PhD or non-India asker gets other answers.
-const GERMAN_UNI = W(String.raw`\bgerman\s+(?:universit\w*|college\w*|uni\b|institut\w*)|\bjarman\s+(?:universit\w*|college\w*)|जर्मन\s+(?:यूनिवर्सिटी|यूनिवर्सिटीज|कॉलेज|विश्वविद्यालय|संस्थान)`);
+const GERMAN_UNI = W(String.raw`\bgerman\s+(?:public\s+|state\s+|private\s+)?(?:universit\w*|college\w*|uni\b|institut\w*)|\bjarman\s+(?:universit\w*|college\w*)|जर्मन\s+(?:यूनिवर्सिटी|यूनिवर्सिटीज|कॉलेज|विश्वविद्यालय|संस्थान)`);
 const APPLY_VISA = W(String.raw`\bvis+a+\b|\bvija\b|वीजा|वीसा|\bpermit\b`);
 const APPLY_STATUS = W(String.raw`\bstatus\b|\btrack(?:ing)?\b|\bresult\b|स्टेटस|स्थिति|\bkahan\s+tak\b`);
 const NOT_FROM_INDIA = W(String.raw`\b(?:i\s*(?:am|'m)|im|main|mai)\s+(?:an?\s+)?(?:german|eu|european|swiss|austrian|american|british)\b|\b(?:i\s*(?:am|'m)|im)\s+from\s+(?!india)\w+|\bgerman\s+(?:school\s+leavers?|citizens?|nationals?|residents?)\b|\bnon[\s-]*indian\b|(?:मैं|मै)\s+(?:एक\s+)?(?:जर्मन|यूरोपीय|अमेरिकी|ब्रिटिश)|जर्मन\s+(?:नागरिक|निवासी)|\bgerman\s+(?:hoon|hun|hu)\b`);
@@ -1323,8 +1323,44 @@ const dmy = (en: string, hiLatn: string, hi: string, lang: Lang): string => ({ e
 const ownWords = (text: string): string => (text ?? "").split(/\s*\((?:follow-up to: "|about the earlier question: )/iu)[0]!;
 /** A turn that needs care gets no list or steps from this file, whichever words say so. */
 const needsCare = (text: string): boolean => crisisGuard(text).level !== "none" || stressSignal(text);
+/**
+ * 28 Dec review: a list of distress words always misses one ("I was abused by my teacher; how to apply ...", "..., I am being bullied"). So the fixed steps and the
+ * scholarship list are the other way round: they stand only for a message made wholly of plain study wording. One word this file does not know (a person, a harm, a passport,
+ * a loan, a citizenship) and the ordinary answer, with its own safety screen, is given instead. No "not", "no", "can't", "end" or "all" here on purpose.
+ */
+const PLAIN_STUDY_WORDS: ReadonlySet<string> = new Set((String.raw`
+i i'm im i've am is are be been was were a an the for to in at of on from with and or my me we our you your he he's she she's his her it its this that there here do does did can could should would will
+want wants wanted wanna need needs like please pls plz kindly hi hello hey sir mam maam madam thanks thank get getting take give tell show find know help let how what what's which where who are if so any some
+best good top available open eligible eligibility step steps process procedure way ways start starting begin now next year years month months intake winter summer fall autumn spring after before later then also just
+currently finish finished finishing complete completed completing done doing pursuing passed pass have has having got had going go plan planning think thinking looking interested about through via online direct directly guide explain requirement requirements
+required criteria details detail information info offered offer offers give given based merit fully partially full partial funded funding government private public state both more most other options option again
+university universities uni unis college colleges school institute institutes institution degree degrees course courses programme programmes program programs bachelor bachelors master masters ms msc ma mba mim meng mtech btech
+b m u k e tech sc com be bsc bcom ba bba bca beng ug pg undergraduate undergrad postgraduate postgrad graduate graduates graduation graduated diploma semester sem student students study studying studies abroad
+admission admissions apply applying applied applicant applicants application applications enrol enroll join seat scholarship scholarships bursary bursaries fellowship fellowships
+india indian indians international germany german deutschland jarmany jarmani jarman berlin munich hamburg heidelberg aachen stuttgart dresden frankfurt bonn cologne leipzig tu tum rwth uk united kingdom britain british england london
+scotland wales canada canadian kanada toronto vancouver france french paris
+class grade std standard th xii twelve twelfth intermediate board cbse icse marks mark percent percentage cgpa gpa score scored backlog backlogs experience ielts toefl gre gmat aps assist english taught language
+pcm pcb pcmb son daughter bete brother sister child kid beta beti bhai behen didi parent
+computer science cs cse it ai ml data analytics analysis artificial intelligence machine learning cyber cybersecurity security software hardware information technology it robotics automation mechatronics mechanical civil electrical
+electronics communication ece eee biomedical chemical aerospace automotive automobile aeronautical industrial engineering engineer engineers engineered business administration management finance marketing accounting accountancy commerce economics
+law psychology health nursing biotechnology biotech biology microbiology physics chemistry mathematics maths math statistics architecture design media education medicine medical pharmacy hospitality hotel tourism agriculture environmental
+environment energy renewable sustainability arts humanities history political sociology literature journalism supply chain logistics international relations hr human resources subject subjects field stream
+comparing leaning towards budget lakh lakhs earlier question follow-up follow up
+main mai mein me mujhe mera meri mere hum hame hamen hame aap kya kaise kese kaisa kaun kaunsa kaunsi kaunse konsa konsi sa si se ke ki ka ko ne hai hain hoon hun hu ho hoga hogi karna karni karne kare karen karein karu karun karoon karoo kru kro karo
+kar karke krna krni kr karta karti rahi raha rahe sakta sakti sakte skta skti chahiye chaiye chahie chahta chahti chahte lena leni lene le lu loon len lein liye liya padhna padhne padhai padh padhke jana jaana jaane jane jaun jaaun batao bataiye bataye bata dijiye do
+baad pehle phir wahan vahan waha yahan aur ya bhi ab abhi toh hi ji yaar koi kuch kon mil milta milti milegi milega mile kitni kitna tarika tareeka tarike prakriya videsh kaksha saath ek saal vidyarthi chhatra chhatravritti sarkari
+मैं मै में मे मुझे मेरा मेरी मेरे हम हमें आप क्या कैसे कैसा कौन कौनसी कौनसा सी सा से के की का को ने है हैं हूँ हूं हो होगा होगी करना करनी करने करें करे करूँ करूं करू करो कर करके करता करती रहा रही रहे सकता सकती सकते चाहिए चाहता चाहती चाहते लेना लेनी लेने ले लूँ लूं लें लिए
+पढना पढने पढाई पढ जाना जाने बताओ बताइए बताइये बताएं बता दो दीजिए दें बाद पहले फिर वहाँ वहां यहाँ यहां और या भी अब अभी तो ही जी कोई कुछ मिल मिलती मिलता मिलेगी मिलेगा मिले कितनी एक साथ
+आवेदन अप्लाई एडमिशन दाखिला दाखिले स्कॉलरशिप स्कालरशिप छात्रवृत्ति छात्रवृत्तियाँ यूनिवर्सिटी यूनिवर्सिटीज विश्वविद्यालय विश्वविद्यालयों कॉलेज कॉलेजों संस्थान कोर्स डिग्री मास्टर मास्टर्स बैचलर बैचलर्स एमबीए एमएस बीटेक बी टेक स्नातक परास्नातक ग्रेजुएशन
+छात्र छात्रों छात्रा स्टूडेंट स्टूडेंट्स भारत भारतीय इंडियन जर्मनी जर्मन बर्लिन म्यूनिख यूके ब्रिटेन इंग्लैंड लंदन यूनाइटेड किंगडम कनाडा कैनेडा टोरंटो फ्रांस विदेश कक्षा क्लास वीं वी बारहवीं प्रक्रिया तरीका स्टेप स्टेप्स प्रोसेस बेटा बेटी बेटे
+कंप्यूटर कम्प्यूटर साइंस विज्ञान इंजीनियरिंग मैकेनिकल सिविल इलेक्ट्रिकल डेटा डाटा सॉफ्टवेयर आईटी मैनेजमेंट बिजनेस फाइनेंस मार्केटिंग कॉमर्स कानून नर्सिंग साइकोलॉजी मेडिसिन अर्थशास्त्र
+`).normalize("NFC").replace(/\u093C/gu, "").split(/\s+/u).filter(Boolean));
+/** Every word of the message is plain study wording, a number, a mark or a class. "Work experience" is a phrase of its own, so a bare "work" stays unknown. */
+const plainStudyAsk = (text: string): boolean => (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "").replace(/[\u2018\u2019\u02BC]/gu, "'").replace(/\bwork(?:ing)?\s+(?:experience|ex)\b/gu, " ")
+  .split(/[^\p{L}\p{M}\p{N}'\u200B-\u200D%]+/u).map((w) => w.replace(/^'+|'+$/gu, "")).filter(Boolean)
+  .every((w) => PLAIN_STUDY_WORDS.has(w) || PLAIN_STUDY_WORDS.has(w.replace(/'s$/u, "")) || /^\p{N}{1,4}(?:%|th|st|nd|rd|वीं|वी|lpa|k)?$/u.test(w));
 /** "After class 10", "10th ke baad", "I am in class 9", "my 12 year old": too early for a degree. A mark next to a later level ("10th 85%, 12th 90%") is not. */
-const BEFORE_CLASS_12 = W(String.raw`\b(?:after|in|from)\s+(?:my\s+)?(?:(?:class|grade|std|standard)\s*(?:[1-9]|10|ix|x)|(?:[1-9]|10)(?:th|nd|rd|st))\b|\b(?:class|grade|std)\s*(?:[1-9]|10)(?:th)?\s+(?:student|mein|me|main|ke\s+baad)\b|\b(?:[1-9]|10)th\s+(?:ke\s+baad|(?:class\s+)?(?:mein|me|main)\s+h\w+|(?:class\s+|grade\s+)?student)\b|\b(?:[5-9]|1[0-5])[\s-]*(?:years?|yrs?)[\s-]*old\b|(?:[1-9]|10|[१-९]|१०)\s*(?:वीं|वी)\s+(?:कक्षा\s+)?(?:के\s+बाद|में\s+ह)|(?:नौवीं|दसवीं)\s+(?:कक्षा\s+)?(?:के\s+बाद|में\s+ह)`);
+const BEFORE_CLASS_12 = W(String.raw`\b(?:class|grade|std|standard|kaksha)\s*(?:[1-9]|1[01]|ix|x|xi|nine|ten|eleven)(?:th)?\b|\b(?:[1-9]|1[01])(?:th|nd|rd|st)\b(?!\s*(?:years?|sem\b|semester|intake|attempt|round|saal|of\b))|\b(?:ninth|tenth|eleventh|school\s+students?)\b|\b(?:[1-9]|1[0-6])[\s-]*(?:years?|yrs?|saal|sal)\b(?=[\s-]*(?:old|ka\b|ki\b|ke\b))|\b(?:i\s*(?:am|'m)|im|he(?:\s+is|'s)|she(?:\s+is|'s)|(?:son|daughter|child|kid|brother|sister)(?:\s+is|'s)?|main|mai|aged?)\s+(?:just\s+|only\s+|now\s+)?(?:[1-9]|1[0-6])\b(?!\s*(?:%|th\b|st\b|nd\b|rd\b|percent|marks?|months?))|(?:[1-9]|1[01]|[१-९]|१[०१])\s*(?:वीं|वी)|(?:नौवीं|दसवीं|ग्यारहवीं)|(?:कक्षा|क्लास)\s*(?:[1-9]|1[01]|[१-९]|१[०१])(?![\p{N}])|(?:[1-9]|1[0-6]|[१-९]|१[०-६])\s*साल\s+(?:का|की|के)`);
 const CLASS_12_NAMED = W(String.raw`\b12th\b|\b(?:class|grade|std|standard|after)\s*12\b|\bxii\b|\btwelfth\b|12\s*वीं|१२\s*वीं|बारहवीं`);
 /** A child, or a student who has not reached class 12, with no later level named in the same words. */
 const tooYoungForDegree = (t: string): boolean => feesLevel(t) !== "master" && !CLASS_12_NAMED.test(t) && (BEFORE_CLASS_12.test(t) || (SCHOOL_AGE.test(t) && feesLevel(t) === undefined));
@@ -1332,7 +1368,7 @@ const tooYoungForDegree = (t: string): boolean => feesLevel(t) !== "master" && !
 export function germanyApplyFacts(text: string, lang: Lang): { message: string; sources: Source[] } | undefined {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
   if (!(GERMANY.test(t) || GERMAN_UNI.test(t)) || !APPLY_ASK.test(t) || OTHER_PLACE(t.replace(/\bindian?\b/gu, " "))) return undefined;
-  if ([SCHOLARSHIP_ASK, MONEY_ASK, TUITION_ONLY, DISTRESS, NOT_APPLY_TOPIC, APPLY_VISA, APPLY_STATUS, PHD_ASK, NOT_FROM_INDIA].some((re) => re.test(t)) || tooYoungForDegree(t) || needsCare(text)) return undefined;
+  if ([SCHOLARSHIP_ASK, MONEY_ASK, TUITION_ONLY, DISTRESS, NOT_APPLY_TOPIC, APPLY_VISA, APPLY_STATUS, PHD_ASK, NOT_FROM_INDIA].some((re) => re.test(t)) || tooYoungForDegree(t) || !plainStudyAsk(text) || needsCare(text)) return undefined;
   const level = feesLevel(t), dmat = level === "master", school = level === "bachelor" && AT_SCHOOL.test(t), de = FIGURES[0]!;
   const d = D28(lang), bd = ({ en: "checked 5 Dec 2026", "hi-Latn": "5 Dec 2026 ko dekha", hi: "5 दिसंबर 2026 को देखा" })[lang];
   const steps: string[] = [
@@ -1412,7 +1448,7 @@ const PHD_ASK = W(String.raw`\bph\.?\s?d\b|\bdoctora\w*|पीएचडी`);
 /** Scholarships open to Indian students for a scholarship ask about exactly one of the UK, Germany, Canada or France: only those at the level asked (both when none is named), each with what it pays, its window and its official page. */
 export function indiaScholarships(text: string, lang: Lang): { message: string; sources: Source[] } | undefined {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
-  if (!SCHOLARSHIP_ASK.test(ownWords(t)) || [DISTRESS, SCHOOL_AGE, PHD_ASK, NOT_APPLY_TOPIC, SCHOLARSHIP_EXPLAIN].some((re) => re.test(t)) || tooYoungForDegree(t) || needsCare(text)) return undefined;
+  if (!SCHOLARSHIP_ASK.test(ownWords(t)) || [DISTRESS, PHD_ASK, NOT_APPLY_TOPIC, NOT_FROM_INDIA, SCHOLARSHIP_EXPLAIN].some((re) => re.test(t)) || tooYoungForDegree(t) || !plainStudyAsk(text) || needsCare(text)) return undefined;
   const hits = Object.entries(SCH_COUNTRY).filter(([, [re]]) => re.test(t)).map(([k]) => k);
   // 28 Dec review: any second country the engine's own list finds (UAE, Dubai, Japan, Singapore, Scotland with Germany...) means no single-country list.
   const named = new Set(countriesInLocalized(t).filter((c) => c !== "india").map((c) => (["england", "scotland", "wales"].includes(c) ? "uk" : c)));

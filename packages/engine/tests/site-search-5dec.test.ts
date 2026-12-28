@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
-import { singleDestination, searchWordsAreSafe } from "../src/student/graph.js";
+import { singleDestination, searchWordsAreSafe, talkSearch } from "../src/student/graph.js";
 import { SITE_SEARCH_API, buildSiteSearch, createSiteSearchClient, parseSiteSearch, siteSearchFor } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
@@ -438,4 +438,41 @@ test("decide: a short form that only leaves words out is used whatever its lengt
     assert.equal(qOf(out.response.hostAction?.url), want, text);
     assert.doesNotMatch(JSON.stringify(out.response), /Riya|Sharma|zorana|98765|43210/i, text);
   }
+});
+
+test("28 Dec (T-24): the next step of a talk that leans to one country offers the site's search as a card, and the page stays", async () => {
+  const url = "https://dev-new.vidysea.com/search?q=Computer%20science%20programmes%20in%20Ireland&countries=Ireland";
+  const context = [
+    { q: "Germany or Ireland for computer science?", a: "Germany has low fees. Ireland teaches in English. Which one thing matters most to you?" },
+    { q: "I prefer English-speaking countries", a: "I would lean towards Ireland, because most degrees there are taught in English." },
+  ];
+  // The fixed reply (a language preference right before), and the written one (any other wording of the same talk).
+  const written = [context[0]!, { q: "Which one is better for me?", a: "I would lean towards Ireland, because most degrees there are taught in English." }];
+  for (const turns of [context, written]) {
+    const next = await guestWorld()("fine, what is my next step?", "vidysea-dev", { context: turns });
+    assert.ok(["ok", "no_sourced_answer"].includes(next.response.state), next.response.state);
+    assert.equal(cardUrls(next.response.ui)[0], url, next.response.message);
+    assert.equal(next.response.hostAction, undefined, "suggested, not asked for: the page does not move");
+  }
+  assert.ok(!cardUrls((await guestWorld()("fine, what is my next step?", "pathlynks-preprod", { context })).response.ui).includes(url));
+  assert.ok(!cardUrls((await guestWorld({ siteSearchTenants: [] })("fine, what is my next step?", "vidysea-dev", { context })).response.ui).includes(url));
+});
+
+test("28 Dec (T-24): which talks and replies give a search", () => {
+  const f = (about: string) => ` (about the earlier question: ${about})`;
+  const pair = f("comparing Germany and Ireland for computer science, budget 25 lakh, English-taught, leaning towards Ireland");
+  const at = (q: string, reply = "Start with two universities.") => talkSearch(q, reply)?.label;
+  assert.equal(at("what should I do next?" + pair), "Computer science programmes in Ireland");
+  assert.equal(at("ab aage kya karu?" + pair), "Computer science programmes in Ireland");
+  assert.equal(at("What next?" + f("comparing Canada and United Kingdom for masters data science, leaning towards United Kingdom")), "Master data science programmes in United Kingdom");
+  assert.equal(at("What next?" + f("masters data science, studying in Ireland, budget 30 lakh")), "Master data science programmes in Ireland");
+  // A recommendation: only when the reply opens with that country and not with the other one.
+  assert.equal(at("So which one do you recommend for me?" + pair, "I would lean towards Ireland, because courses are in English."), "Computer science programmes in Ireland");
+  assert.equal(at("So which one do you recommend for me?" + pair, "I would lean towards Germany, because it costs less."), undefined);
+  assert.equal(at("So which one do you recommend for me?" + pair, "Germany and Ireland both fit."), undefined);
+  // No country settled on, no subject, another ask, or no talk at all.
+  assert.equal(at("What next?" + f("comparing Germany and Ireland for computer science")), undefined);
+  assert.equal(at("What next?" + f("comparing Germany and Ireland, leaning towards Ireland")), undefined);
+  assert.equal(at("How much does it cost there?" + pair), undefined);
+  assert.equal(at("What should I do next?"), undefined);
 });

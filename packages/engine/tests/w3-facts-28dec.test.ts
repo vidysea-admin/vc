@@ -430,3 +430,25 @@ test("28 Dec review 12 graph: a turn that needs care gets no steps and no list; 
   assert.match(named.m, /Commonwealth/u);
   assert.doesNotMatch(named.m, /Which subject do you want to study/u, named.m);
 });
+
+test("28 Dec review 13: the steps and the list stand only for a message made wholly of plain study words", () => {
+  const steps = (t: string) => germanyApplySteps(t, "en"), list = (t: string) => indiaScholarships(t, "en");
+  for (const said of ["I was abused by my teacher;", "my uncle touches me;", "I am being bullied,", "I cannot go on,", "I have no hope left,", "I was raped,", "my parents are abusive,", "ghar mein maar peet hoti hai,",
+    "मेरे चाचा मुझे छूते हैं,", "मैं अब और नहीं सह सकता,", "I s u i c i d e,", "sui\u200bcide,", "I took too many pills,", "they are forcing me to marry,", "I am a US citizen,", "I need a hostel,", "my loan was rejected,"]) {
+    for (const [f, q] of [[steps, "how do I apply to a university in Germany"], [list, "scholarships in Germany"]] as const) {
+      for (const t of [`${said} ${q}`, `${q}, ${said}`, `${q}? (follow-up to: "${said}")`]) assert.equal(f(t), undefined, t);
+    }
+  }
+  for (const topic of ["a passport", "a hostel", "an education loan", "accommodation", "an internship", "a job"]) assert.equal(steps(`how do I apply for ${topic} in Germany`), undefined, topic);
+});
+
+test("28 Dec review 14: class 11 and a stated young age get neither; a parent of a class 12 student and a full plain message still do", () => {
+  for (const who of ["I'm in class 11,", "grade 11 student,", "I am in 11th,", "11th ke baad", "कक्षा 9 में हूँ,", "मैं 11वीं में हूँ,", "I am 14,", "my child is 14,", "main 16 saal ka hoon,"]) {
+    assert.equal(germanyApplySteps(`${who} how do I apply to a university in Germany`, "en"), undefined, who);
+    assert.equal(indiaScholarships(`${who} scholarships in Germany`, "en"), undefined, who);
+  }
+  assert.equal(indiaScholarships("UK scholarship for school students", "en"), undefined);
+  for (const q of ["my daughter is in class 12, scholarships for Canada bachelors", "scholarship for UK masters, my daughter is a student", "UK mein masters ke liye scholarship milegi kya?"]) assert.ok(indiaScholarships(q, "en"), q);
+  for (const q of ["I have completed B.Tech in mechanical engineering with 7.5 CGPA and 2 years work experience, how do I apply for masters in Germany?", "I'm 17 and in 12th, how do I apply to universities in Germany",
+    "What are the steps to apply to German public universities for a master's in computer science?", "जर्मनी की यूनिवर्सिटी में मास्टर्स के लिए अप्लाई कैसे करें?", "I am in 3rd year BTech, how do I apply for masters in Germany"]) assert.ok(germanyApplySteps(q, "en"), q);
+});
