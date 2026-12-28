@@ -421,15 +421,28 @@
     permission: "Microphone access is blocked, so voice is off. You can keep typing here, or allow the microphone in your browser settings and try again.",
     no_mic: "No microphone was found, so voice is off. You can keep typing here.",
     unsupported: "Voice is not supported in this browser. You can keep typing here.",
-    unavailable: "Voice is unavailable right now. You can keep typing here."
+    unavailable: "Voice is unavailable right now. You can keep typing here.",
+    quota: "This month's voice time is used up. You can keep typing here."
+  };
+  // 28 Dec: the same notes in Hindi (the widget has two note languages, en and hi; a Hinglish page gets the English one, as every other note does)
+  var VOICE_FALLBACK_HI = {
+    permission: "माइक्रोफ़ोन की अनुमति बंद है, इसलिए वॉइस बंद है। आप यहाँ टाइप कर सकते हैं, या ब्राउज़र सेटिंग में माइक्रोफ़ोन की अनुमति देकर फिर कोशिश करें।",
+    no_mic: "कोई माइक्रोफ़ोन नहीं मिला, इसलिए वॉइस बंद है। आप यहाँ टाइप कर सकते हैं।",
+    unsupported: "इस ब्राउज़र में वॉइस काम नहीं करती। आप यहाँ टाइप कर सकते हैं।",
+    unavailable: "वॉइस अभी उपलब्ध नहीं है। आप यहाँ टाइप कर सकते हैं।",
+    quota: "इस महीने का वॉइस समय पूरा हो गया है। आप यहाँ टाइप कर सकते हैं।"
+  };
+  var VOICE_ACTIVITY_TEXT = {
+    en: { listening: "Listening", thinking: "Thinking", speaking: "Speaking", stop: "Stop talking" },
+    hi: { listening: "सुन रहा हूँ", thinking: "सोच रहा हूँ", speaking: "बोल रहा हूँ", stop: "बोलना बंद करें" }
   };
 
   // What the log shows when the voice add-on falls back to text (the voice.js "fallback" event).
   function voiceFallbackText(d, lang) {
-    var text = VOICE_FALLBACK_TEXT[d.reason];
+    var hi = isHindi(lang), text = (hi && VOICE_FALLBACK_HI[d.reason]) || VOICE_FALLBACK_TEXT[d.reason];
     if (d.reason === "busy") text = busyText(lang) + "\n" + helpText(lang);
     else if (d.reason === "off") text = (isHindi(lang) ? VOICE_OFF_TEXT.hi : VOICE_OFF_TEXT.en) + "\n" + helpText(lang);
-    else if (d.reason === "rate") text = "Too many voice requests. Please wait " + d.wait + " seconds, or type your question.";
+    else if (d.reason === "rate") text = hi ? "वॉइस के बहुत ज़्यादा अनुरोध हुए। कृपया " + d.wait + " सेकंड रुकें, या अपना सवाल टाइप करें।" : "Too many voice requests. Please wait " + d.wait + " seconds, or type your question.";
     else if (!text) text = "Voice could not start. You can keep typing here." + (d.helpline ? "\n" + d.helpline : "");
     return text;
   }
@@ -1403,6 +1416,7 @@
       "textarea{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 0;border:0;outline:0;resize:none;height:44px;max-height:96px;background:transparent;color:var(--ink)}",
       "textarea::placeholder{color:var(--ph);opacity:1}",
       ".send{flex:none;min-width:64px;min-height:44px;padding:0 16px;font:inherit;font-size:.9rem;font-weight:700;color:var(--ct);background:var(--c);border:0;border-radius:999px;cursor:pointer}",
+      ".stoptalk{flex:none;min-height:44px;padding:0 12px;font:inherit;font-size:.85rem;font-weight:700;color:var(--ink);background:var(--card);border:1px solid var(--line-2);border-radius:999px;cursor:pointer}.stoptalk[hidden]{display:none}",
       ".send:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}",
       ".signinrow{display:block;margin-top:8px}",
       ".pagebtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}",
@@ -5817,9 +5831,24 @@
       svg.appendChild(pth);
       micBtn.appendChild(svg);
       form.insertBefore(micBtn, sendBtn);
+      // 28 Dec: the newer voice.js reports what the call is doing (activity) and can be told to stop talking (interrupt); an older one has neither, and then there is no line and no button
+      var stopBtn = null, VA = VOICE_ACTIVITY_TEXT[isHindi(pageLang(doc)) ? "hi" : "en"];
+      if (typeof lib.create === "function") {
+        stopBtn = el(doc, "button", "stoptalk", VA.stop);
+        stopBtn.type = "button";
+        stopBtn.hidden = true;
+        form.insertBefore(stopBtn, micBtn);
+        listen(stopBtn, "click", function () { if (voiceCtl && typeof voiceCtl.interrupt === "function") voiceCtl.interrupt(); });
+      }
       var on = {
+        activity: function (a) {
+          if (destroyed || !voiceCtl || typeof voiceCtl.interrupt !== "function") return;
+          if (VA[a] && a !== "stop") status.textContent = VA[a]; // the status line already has its room and is read out politely
+          stopBtn.hidden = a !== "speaking";
+        },
         state: function (s) {
           if (destroyed) return;
+          if (s === "idle" && stopBtn) stopBtn.hidden = true;
           var active = s !== "idle";
           micBtn.setAttribute("aria-pressed", active ? "true" : "false");
           micBtn.setAttribute("aria-label", active ? "Stop voice conversation" : "Start voice conversation");
@@ -5870,6 +5899,8 @@
           if (auth) { refreshProfile(); refreshThreads(); }
           liveLine.user = liveLine.assistant = null; liveText.user = liveText.assistant = ""; crisisLine = null; crisisHasMsg = false;
           if (!busy && !waitTimer && !dead) status.textContent = "Voice ended.";
+          if (stopBtn) stopBtn.hidden = true;
+          setMode("chat"); // 28 Dec: a call that ends by itself leaves no empty voice screen; any error sentence is already a line in the log
         }
       };
       Object.keys(on).forEach(function (name) {

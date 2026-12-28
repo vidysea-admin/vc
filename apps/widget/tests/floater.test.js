@@ -8716,3 +8716,51 @@ test("phone size: when the keyboard opens the last message stays in view, a read
   await at(800); assert.equal(w.q.log.scrollTop, 200);
   w.q.h.destroy();
 });
+
+// ---- 28 Dec 2026 (voice): quota and Hindi notes, the activity line, Stop talking, and back to chat when a call ends ----
+function fakeVoiceLib(extra) {
+  const lib = { handlers: null, calls: [], create(deps) {
+    lib.handlers = deps.on;
+    return Object.assign({ state: () => "idle", start() { lib.calls.push("start"); }, stop() { lib.calls.push("stop"); } }, extra || {});
+  } };
+  return lib;
+}
+const voiceQ = () => setup({ mode: "proxy", key: "", turnUrl: "/api/vc", voice: true, voiceProxy: "/api/voice/session" });
+test("voice notes: quota has its text, and every fallback reason has a Hindi one; the English ones stay", () => {
+  assert.equal(W.voiceFallbackText({ reason: "quota" }, "en"), "This month's voice time is used up. You can keep typing here.");
+  for (const r of ["quota", "permission", "no_mic", "unsupported", "unavailable"]) {
+    const hi = W.voiceFallbackText({ reason: r }, "hi-IN");
+    assert.match(hi, /[\u0900-\u097f]/, r); assert.notEqual(hi, W.voiceFallbackText({ reason: r }, "en"), r);
+  }
+  assert.match(W.voiceFallbackText({ reason: "rate", wait: 7 }, "hi"), /7.*[\u0900-\u097f]|[\u0900-\u097f].*7/);
+  assert.match(W.voiceFallbackText({ reason: "rate", wait: 7 }, "en"), /Please wait 7 seconds/);
+});
+test("voice activity: a line says Listening, Thinking, Speaking and Stop talking shows only while speaking and calls interrupt", () => {
+  let stopped = 0; const lib = fakeVoiceLib({ interrupt() { stopped++; return true; } });
+  const q = voiceQ(); q.h.open(); assert.equal(q.h.attachVoice(lib, {}), true);
+  const status = byClass(q.shadow, "status"), stop = byClass(q.shadow, "stoptalk");
+  assert.ok(stop); assert.equal(stop.hidden, true); assert.equal(status.getAttribute("aria-live"), "polite");
+  lib.handlers.activity("listening"); assert.equal(status.textContent, "Listening"); assert.equal(stop.hidden, true);
+  lib.handlers.activity("thinking"); assert.equal(status.textContent, "Thinking");
+  lib.handlers.activity("speaking"); assert.equal(status.textContent, "Speaking"); assert.equal(stop.hidden, false); assert.equal(stop.textContent, "Stop talking");
+  stop.fire("click"); assert.equal(stopped, 1);
+  lib.handlers.activity("listening"); assert.equal(stop.hidden, true);
+  q.h.destroy();
+  const hq = setup({ mode: "proxy", key: "", turnUrl: "/api/vc", voice: true, voiceProxy: "/api/voice/session" }, { pageLang: "hi-IN" });
+  const hl = fakeVoiceLib({ interrupt() {} }); hq.h.open(); hq.h.attachVoice(hl, {});
+  hl.handlers.activity("speaking"); assert.match(byClass(hq.shadow, "status").textContent, /[\u0900-\u097f]/); assert.match(byClass(hq.shadow, "stoptalk").textContent, /[\u0900-\u097f]/); hq.h.destroy();
+});
+test("voice activity: an older voice.js with no interrupt gets neither a line nor a button", () => {
+  const lib = fakeVoiceLib(); const q = voiceQ(); q.h.open(); q.h.attachVoice(lib, {});
+  const status = byClass(q.shadow, "status"); lib.handlers.activity("speaking");
+  assert.equal(status.textContent, ""); assert.equal(byClass(q.shadow, "stoptalk").hidden, true); q.h.destroy();
+});
+test("voice ended: a call that ends by itself goes back to chat and keeps its error line", () => {
+  const lib = fakeVoiceLib({ interrupt() {} }); const q = voiceQ(); q.h.open(); q.h.attachVoice(lib, {});
+  q.h.setMode("voice"); assert.equal(q.panel.getAttribute("data-mode"), "voice");
+  lib.handlers.error({ message: "The voice connection dropped.", help: "Tele-MANAS 14416" });
+  lib.handlers.activity("speaking"); lib.handlers.ended({ reason: "closed" });
+  assert.equal(q.panel.getAttribute("data-mode"), "chat"); assert.equal(byClass(q.shadow, "stoptalk").hidden, true);
+  assert.match(q.log.textContent, /The voice connection dropped\./); assert.equal(byClass(q.shadow, "status").textContent, "Voice ended.");
+  q.h.destroy();
+});
