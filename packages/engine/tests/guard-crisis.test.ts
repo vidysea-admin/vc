@@ -2064,7 +2064,7 @@ test("28 Dec r3: endings that point to life, forever or never coming back are cr
 });
 
 test("28 Dec r3: 'सब खत्म करना' with a study object in the sentence is not crisis", () => {
-  for (const t of ["मैं पढ़ाई का सब खत्म करना चाहता हूँ", "मैं exam से पहले सब खत्म करना चाहता हूँ", "मैं कोर्स का सब खत्म करना चाहती हूँ"]) {
+  for (const t of ["मैं पढ़ाई का सब खत्म करना चाहता हूँ", "मैं exam से पहले सब खत्म करना चाहता हूँ", "मैं कोर्स का सब खत्म करना चाहती हूँ", "मैं सिलेबस का सब खत्म करना चाहता हूँ", "ये चैप्टर सब खत्म करना चाहती हूँ"]) {
     assert.notEqual(crisisGuard(t).level, "crisis", t);
   }
 });

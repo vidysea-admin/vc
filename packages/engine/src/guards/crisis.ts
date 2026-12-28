@@ -1135,7 +1135,7 @@ function hedgedDisappear(view: string): boolean {
 }
 /** 28 Dec: "मैं सब खत्म करना चाहता हूँ" ("I want to end it all") is crisis unless a study object stands in the sentence (exam, course, form, studies). */
 const HINDI_END_ALL = /सब\s+(?:कुछ\s+)?खत्म\s+कर(?:ना|ने)\s+(?:चाहता|चाहती)/;
-const STUDY_OBJECT = /exam|course|form|assignment|project|homework|पढ़ाई|पढाई|कोर्स|परीक्षा|एग्जाम|फॉर्म|होमवर्क|प्रोजेक्ट|असाइनमेंट/i;
+const STUDY_OBJECT = /exam|course|form|assignment|project|homework|पढ़ाई|पढाई|कोर्स|परीक्षा|एग्जाम|फॉर्म|होमवर्क|प्रोजेक्ट|असाइनमेंट|syllabus|chapter|सिलेबस|चैप्टर|पाठ|रिवीजन/i;
 function hindiEndAll(view: string): boolean {
   return HINDI_END_ALL.test(view) && !STUDY_OBJECT.test(view);
 }
