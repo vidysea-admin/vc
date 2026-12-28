@@ -2724,6 +2724,20 @@ function signedInActivity(text: string, turns: readonly GuestContextTurn[]): str
   return text;
 }
 
+/** 28 Dec (w5 signed): the model left draftEssay off for "what would you fill in for my SOP" and the sheet came again. A plain look at the draft (nothing to change, save, submit or put on a form)
+ *  that names the SOP is the essay path: an outline from known facts, never the sheet. A safety floor beside the decision, not a second reader of meaning. */
+const SOP_NAMED_RE = /\b(?:sop|statement\s+of\s+purpose|personal\s+statement)\b|एसओपी|स्टेटमेंट\s+ऑफ\s+पर्पस/iu;
+// An action on the draft itself (delete, show my draft, open, rename, restore, change) keeps the normal path.
+const DRAFT_ACTION_RE = /\b(?:delete|remove|erase|discard|rename|restore|undo|hata\w*|mita\w*)\b|हटा|मिटा|डिलीट/iu;
+const DRAFT_SOFT_ACTION_RE = /\b(?:clear|change|edit|open|khol\w*|dikha\w*|badal\w*|badl\w*)\b|खोल|दिखा|बदल/iu;
+const DRAFT_SHOW_RE = /\bshow\s+(?:me\s+)?(?:my\s+)?(?:application\s+)?draft\b/iu;
+// "Open my SOP" is an order for the draft; "what would you change in my SOP?" and "SOP points dikhao" ask what goes into it.
+const SOP_WHAT_RE = /\b(?:what|which|points?|outline|kaun\w*)\b|\bkya\b(?!.*\bsakt)|क्या(?!.*सक)|कौन|पॉइंट|बिंदु/iu;
+const SOP_HOW_RE = /\bhow\s+(?:should|would|could)\b|\bkaise\b|कैसे/iu;
+const draftOrder = (text: string) => DRAFT_SHOW_RE.test(text) || (!SOP_WHAT_RE.test(text) && (DRAFT_ACTION_RE.test(text) || (DRAFT_SOFT_ACTION_RE.test(text) && !SOP_HOW_RE.test(text))));
+function sopContentAsk(d: DecideOutput, text: string): boolean {
+  return (d.draftOp ?? "open") === "open" && (d.draftValues ?? []).length === 0 && SOP_NAMED_RE.test(text) && !draftOrder(text) && !isDraftLike(text, 60);
+}
 function applicationDocAsk(text: string): boolean {
   // Review B: an ask naming any other university or college, one that shows stress or crisis, or an operating-procedure "SOP" carries nothing.
   return OWN_POSSESSIVE_RE.test(text) && APPLICATION_DOC_RE.test(text) && classifyIntent(text) === "search_kb" && !isSavedDataAsk(text) &&
@@ -7229,7 +7243,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // 28 Dec: the form ask is checked in code too: a question about a form is not the ask, and with no form named it is a plain show of the draft.
     const picked = d.draftOp ?? "open", kind = picked === "form" ? utsFormAsk(input.text) : "form";
     if (kind !== "form") return undefined; // a question, or no form named: no draft op, nothing is saved
-    const op = picked, essay = d.draftEssay === true;
+    const op = picked, essay = d.draftEssay === true || sopContentAsk(d, input.text);
     if (!site || distressAsk(t.typed) || distressAsk(input.text) || ["distress_support", "data_export", "data_erasure"].includes(d.intent)) return undefined;
     if (isOutOfScopeQuestion(input.text) && !isOwnEssayOrder(input.text)) return undefined;
     if (d.readers.includes("vidysea_applications") && op !== "submit" && !DRAFT_SAID_RE.test(t.typed)) return undefined;
