@@ -1554,6 +1554,15 @@ export function fieldChoice(raw: string): FieldChoice | undefined {
   }
   return undefined;
 }
+/** 29 Dec (w6-career): the first two closed subject words of the latest earlier question that told a liking ("I like computers and drawing"); undefined when none. */
+export function likedPair(seen: readonly SeenTurn[]): [string, string] | undefined {
+  for (const t of [...seen].reverse()) {
+    if (!LIKING_RE.test(t.q) || NOT_LIKING_RE.test(t.q)) continue;
+    const words = [...new Set(fieldItems(t.q))];
+    if (words.length >= 2) return [words[0]!, words[1]!];
+  }
+  return undefined;
+}
 /** The closed words of the liking the student told in the turn before ("I like computers and drawing"), for a choice that gives no reason of its own; "" when there is none. */
 export function likingBefore(text: string, lastQ: string): string {
   const choice = LIKING_RE.test(lastQ) && !NOT_LIKING_RE.test(lastQ) ? fieldChoice(text) : undefined;
