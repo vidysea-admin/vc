@@ -1304,7 +1304,7 @@ export function germanyFeesHint(pair: readonly string[]): string {
 /**
  * 29 Dec (S-24): the pick between Germany and a country that charges tuition is decided HERE from what the student said (English-taught, budget), not left to the model, so the same
  * question gives the same pick on every device. Only the figures we hold are used: Germany's state universities mostly charge no tuition; the other country's courses are taught in English.
- * Returns "" for any other pair. The reply still only suggests, and says what would change the pick.
+ * Returns "" for any other pair. The reply still only suggests, and says what would change the pick. No digit stands in it (the amount guard reads the hint).
  */
 export function pairPickHint(pair: readonly string[], englishWanted: boolean, budgetLakh: number | undefined): string {
   const other = pair.length === 2 && pair.includes("Germany") ? pair.find((p) => TUITION_EVERY_YEAR.has(p)) : undefined;
@@ -1314,10 +1314,10 @@ export function pairPickHint(pair: readonly string[], englishWanted: boolean, bu
   const small = budgetStated && budgetLakh < 15;
   const pick = englishWanted && !small ? other : "Germany";
   const reasons = pick === other
-    ? `(1) the student asked for English-taught courses and ${other} teaches its courses in English; (2) ${budgetStated ? "each course's fee must be checked against their budget" : "most of its courses are taught in English, so there is more to choose from"}`
+    ? `first, the student asked for English-taught courses and ${other} teaches its courses in English; second, ${budgetStated ? "each course's fee must be checked against their budget" : "most of its courses are taught in English, so there is more to choose from"}`
     : englishWanted
-      ? `(1) public universities in Germany mostly charge no tuition fee, which matters most at this budget; (2) English-taught courses exist there, but fewer, so the course must be checked for its teaching language`
-      : `(1) Germany's state universities mostly charge no tuition fee; (2) the budget goes further there`;
+      ? `first, public universities in Germany mostly charge no tuition fee, which matters most at this budget; second, English-taught courses exist there, but fewer, so the course must be checked for its teaching language`
+      : `first, Germany's state universities mostly charge no tuition fee; second, the budget goes further there`;
   const change = pick === other ? `${budgetStated ? "a tighter budget" : "fees mattering more than the language"} would turn it towards Germany, where state universities mostly charge no tuition`
     : englishWanted ? `a bigger budget would open ${other}'s many English-taught courses` : `if the student needs every course taught in English, ${other} would suit better`;
   return ` The pick is already decided: ${pick}. Open with "I would lean towards ${pick}", give exactly these two reasons in plain words: ${reasons}. Then one short sentence on what would change the pick: ${change}. Do not lean to the other country and do not give a different pick. It stays a suggestion.${LEVEL_RULE}`;

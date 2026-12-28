@@ -5234,10 +5234,16 @@ test("on PathLynks a college search is offered only to a student who spoke of st
   }
   const unsure = { q: "I am confused which career to choose", a: "What do you enjoy?" };
   for (const [text, context] of [["btech in biotechnology", []], ["I like biology", [{ q: "I want to study in Germany", a: "What do you enjoy?" }]], ["show me colleges for biology", []], ["show me engineering options", []],
-    ["I like machines", [{ q: "I want to do engineering", a: "What draws you to it?" }]], ["show me MA psychology", []], ["show me nursing options", [unsure]], ["मुझे बीएससी नर्सिंग दिखाइए", []], ["mujhe bahar padhna hai, nursing dikhao", [unsure]],
-    ["I like machines", [unsure, { q: "I want to do engineering", a: "What draws you to it?" }]], ["I like biology", [{ q: "I am confused which college in Germany to choose", a: "What do you enjoy?" }]]] as const) {
+    ["show me MA psychology", []], ["show me nursing options", [unsure]], ["मुझे बीएससी नर्सिंग दिखाइए", []], ["mujhe bahar padhna hai, nursing dikhao", [unsure]],
+    ["I like biology", [{ q: "I am confused which college in Germany to choose", a: "What do you enjoy?" }]]] as const) {
     const out = await sideWorld({ site: "pathlynks-preprod", move: open("bachelors in biology") }).guest(text, { context: [...context] });
     assert.match(cards(out), /vidysea\.com\/search/, text);
+  }
+  // 28 Dec (w5 guest, answersCareerWhy): the reason given for a wish ("I want to do engineering" / "What draws you to it?") is answered, not turned into a search.
+  for (const before of [[], [unsure]]) {
+    const out = await sideWorld({ site: "pathlynks-preprod", move: open("bachelors in engineering") }).guest("I like machines", { context: [...before, { q: "I want to do engineering", a: "What draws you to it?" }] });
+    assert.doesNotMatch(cards(out), /vidysea\.com\/search|vy_search/);
+    assert.ok((out.response.message ?? "").length > 0);
   }
 });
 
@@ -5686,7 +5692,9 @@ test("carry B: the comparison is asked for a lean first, then the other one, the
     assert.doesNotMatch(hint, /first says which one you lean towards/, text); assert.match(hint, /shown source/, text); assert.match(hint, /do not decide/, text);
     assert.doesNotMatch(hint.slice(hint.indexOf(" The student is choosing between")), /\d/, text);
   }
-  for (const text of ["Germany or Ireland for computer science, taught in English?", "Germany or Ireland for me?", "UK ya Canada, mere liye?", "Germany or Ireland, something cheap", "Germany ya Ireland, budget kam hai", "Germany or Ireland for PR?", "जर्मनी या आयरलैंड, नौकरी के लिए", "जर्मनी या आयरलैंड, सस्ता"]) assert.match(choiceHint(text), /first says which one you lean towards/, text);
+  // 29 Dec (S-24): Germany against a fee-charging country with English wanted: the pick itself is decided in code, so every device gives the same one.
+  assert.match(choiceHint("Germany or Ireland for computer science, taught in English?"), /The pick is already decided: Ireland\. Open with "I would lean towards Ireland"/);
+  for (const text of ["Germany or Ireland for me?", "UK ya Canada, mere liye?", "Germany or Ireland, something cheap", "Germany ya Ireland, budget kam hai", "Germany or Ireland for PR?", "जर्मनी या आयरलैंड, नौकरी के लिए", "जर्मनी या आयरलैंड, सस्ता"]) assert.match(choiceHint(text), /first says which one you lean towards/, text);
   for (const text of ["Canada and Ireland visa fees", "masters in Canada", "Is Toronto or Montreal colder?", "Germany, Ireland or Canada?",
     "Compare masters in computer science in Canada and Australia for an Indian student"]) assert.doesNotMatch(choiceHint(text), /which one you lean towards/, text);
   for (const text of ["Compare masters in computer science in Canada and Australia, my budget is 30 lakh", "Compare Canada and Australia, only English medium"]) assert.match(choiceHint(text), /which one you lean towards/, text);
