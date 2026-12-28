@@ -1132,6 +1132,37 @@ export function pathlynksNextStep(f: PlNextFacts, lang: "en" | "hi-Latn" | "hi")
   const tail = f.grade && f.subjects ? n(n(w.tailBoth, "{grade}", f.grade), "{subjects}", f.subjects) : f.grade ? n(w.tail, "{grade}", f.grade) : f.subjects ? n(w.tailSubjects, "{subjects}", f.subjects) : "";
   return { message: `${w.lead}\n${step} ${why}${tail ? `\n\n${tail}` : ""}`, page };
 }
+/** 29 Dec (w6-next, B): "show my saved careers" opens the page that holds them; this is the line beside it when no saved career was signed. Hindi and Hinglish not human-vetted. */
+export const SAVED_CAREERS_IN_PAGE: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
+  en: "Your saved careers are in Favourites.", "hi-Latn": "Aapke saved careers Favourites mein hain.", hi: "आपके सेव किए हुए करियर \"पसंदीदा करियर\" पेज में हैं।",
+});
+/** 29 Dec (w6-next, A): "which assessments are left?" on PathLynks, from the signed assessment facts and the site's five assessments (the closed list of `assessmentListHint`).
+ *  Names are matched by their key words; one that matches none stops the "left" list (said as a count only). Hindi and Hinglish not human-vetted. */
+const PL_FIVE = [
+  { re: /interest/i, en: "Career Interest", "hi-Latn": "Career Interest", hi: "करियर इंटरेस्ट" },
+  { re: /personality/i, en: "Personality", "hi-Latn": "Personality", hi: "पर्सनैलिटी" },
+  { re: /multiple\s+intelligence/i, en: "Multiple Intelligence", "hi-Latn": "Multiple Intelligence", hi: "मल्टीपल इंटेलिजेंस" },
+  { re: /learning\s+style/i, en: "Learning Style", "hi-Latn": "Learning Style", hi: "लर्निंग स्टाइल" },
+  { re: /work\s+values?/i, en: "Work Values", "hi-Latn": "Work Values", hi: "वर्क वैल्यूज़" },
+] as const;
+const PL_LEFT = {
+  en: { done: "Done: {x}.", left: "Still left: {x}.", all: "All five PathLynks assessments are finished.", count: "I can see {n} finished, but not their names, so I can't say which are left. The five are: {x}.", started: " {n} started and not finished.",
+    none: "I can't see your assessment progress from here right now. The five on PathLynks are: {x}.", open: "Open Know Yourself to see and start the ones that are left." },
+  "hi-Latn": { done: "Ho chuke: {x}.", left: "Abhi baaki: {x}.", all: "PathLynks ke paanchon assessments poore ho chuke hain.", count: "Mujhe {n} poore dikh rahe hain, par unke naam nahi, isliye bata nahi sakta ki kaunse baaki hain. Paanch assessments yeh hain: {x}.", started: " {n} shuru hue par poore nahi hue.",
+    none: "Mujhe abhi yahan se aapki assessment progress nahi dikh rahi. PathLynks par paanch assessments yeh hain: {x}.", open: "Baaki wale dekhne aur shuru karne ke liye Know Yourself kholiye." },
+  hi: { done: "पूरे हो चुके: {x}।", left: "अभी बाकी: {x}।", all: "PathLynks के पाँचों असेसमेंट पूरे हो चुके हैं।", count: "मुझे {n} पूरे दिख रहे हैं, पर उनके नाम नहीं, इसलिए बता नहीं सकता कि कौन से बाकी हैं। पाँच असेसमेंट ये हैं: {x}।", started: " {n} शुरू हुए पर पूरे नहीं हुए।",
+    none: "मुझे अभी यहाँ से आपकी असेसमेंट प्रगति नहीं दिख रही। PathLynks पर पाँच असेसमेंट ये हैं: {x}।", open: "बाकी देखने और शुरू करने के लिए \"खुद को जानें\" खोलिए।" },
+} as const;
+export function assessmentsLeftText(f: { done?: number; started?: number; titles: readonly string[] }, lang: "en" | "hi-Latn" | "hi"): string {
+  const w = PL_LEFT[lang], all = PL_FIVE.map((a) => a[lang]).join(lang === "hi" ? ", " : ", ");
+  if (f.done === undefined) return `${w.none.replace("{x}", () => all)}\n\n${w.open}`;
+  const hit = f.titles.map((t) => PL_FIVE.findIndex((a) => a.re.test(t)));
+  const named = f.titles.length === f.done && f.titles.length > 0 && hit.every((i) => i >= 0) && new Set(hit).size === hit.length;
+  if (!named && !(f.done === 0 && f.titles.length === 0)) return `${w.count.replace("{n}", String(f.done)).replace("{x}", () => all)}${f.started ? w.started.replace("{n}", String(f.started)) : ""}\n\n${w.open}`;
+  const doneNames = hit.map((i) => PL_FIVE[i]![lang]), left = PL_FIVE.filter((_, i) => !hit.includes(i)).map((a) => a[lang]);
+  const lines = [...(doneNames.length ? [w.done.replace("{x}", () => doneNames.join(", "))] : []), left.length ? w.left.replace("{x}", () => left.join(", ")) : w.all];
+  return `${lines.join("\n")}${f.started ? w.started : ""}`.replace("{n}", String(f.started ?? 0)) + (left.length ? `\n\n${w.open}` : "");
+}
 /** 28 Dec (unit next): "show cheaper ones" / "saste wale dikhao" beside an open search page. The chat cannot sort or filter the site's list, so it says that and names, from the cards
  *  on the page now, the ones that show the lowest fee when two or more fees are comparable (same currency word or sign). Nothing is invented: a fee is shown as the card shows it.
  *  Hindi and Hinglish not human-vetted. */

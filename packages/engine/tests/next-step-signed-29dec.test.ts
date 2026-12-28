@@ -90,3 +90,61 @@ test("PathLynks, signed facts only: matches present and none saved names the fir
   const saved = (await ask("pathlynks-preprod", "What should I do next?", [...facts, P("saved_careers", "Doctor")])).response.message ?? "";
   assert.doesNotMatch(saved, /not saved|have not saved/i);
 });
+
+// ---- 29 Dec (coordinator A, B, C): the same live conditions, no port, no decided move that helps ----
+const plain = (tenantId: string, text: string, facts: Fact[], lang: DecideOutput["lang"] = "en") =>
+  runStudentTurn(deps({ understand: { provider: fake(() => decided({ lang, move: "none" as never, intent: "search_kb" })), env: { [UNDERSTAND_MODE_ENV]: "decide" } } } as never), {
+    mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId }, threadId: "t-1", turnId: "u-1", text, memory: { revision: "r", facts, messages: [] },
+  } as never);
+const LEFT = [["Which assessments are still left for me?", "en"], ["kaun se assessments baaki hain?", "hinglish"], ["मेरे कौन से असेसमेंट बाकी हैं?", "hi"]] as const;
+const openedPage = (o: { response?: unknown; openPage?: unknown; cardUi?: unknown }) => JSON.stringify([o.openPage ?? "", o.cardUi ?? "", o.response ?? ""]);
+
+test("A: 'which assessments are left' names what is done and what is left from the site's own five, with no model and the Assessments page", async () => {
+  const facts = [P("assessment_status", "2 assessments completed; Learning Style; Personality")];
+  for (const [text, lang] of LEFT) {
+    const out = await plain("pathlynks-preprod", text, facts, lang);
+    const m = out.response.message ?? "";
+    assert.doesNotMatch(m, /JEE|school or exam portal|don't have access/i, `${text}: ${m}`);
+    const hi = lang === "hi";
+    assert.match(m, hi ? /करियर इंटरेस्ट/u : /Career Interest/, `${text}: left names ${m}`);
+    assert.match(m, hi ? /मल्टीपल इंटेलिजेंस/u : /Multiple Intelligence/);
+    assert.match(m, hi ? /वर्क वैल्यूज़/u : /Work Values/);
+    assert.doesNotMatch(m.split(/\n/).find((l) => /Career Interest|करियर इंटरेस्ट/u.test(l)) ?? "", /Learning Style|Personality|लर्निंग स्टाइल|पर्सनैलिटी/u, "done ones are not in the left line");
+    assert.match(openedPage(out), /know-yourself|page_assessments/, `${text}: page`);
+    if (lang === "hi") assert.match(m, /[\u0900-\u097f]/u);
+  }
+  // Names not signed: an honest count line, never a made-up list of what is left.
+  const noNames = (await plain("pathlynks-preprod", "Which assessments are still left for me?", [P("assessment_status", "2 assessments completed")])).response.message ?? "";
+  assert.match(noNames, /2/);
+  assert.doesNotMatch(noNames, /left: .*Career Interest|still to do: .*Career Interest/i);
+  assert.match(noNames, /Know Yourself/);
+  // No fact at all.
+  const none = (await plain("pathlynks-preprod", "Which assessments are still left for me?", [])).response.message ?? "";
+  assert.match(none, /can't see|could not|couldn't/i);
+  assert.match(none, /Know Yourself/);
+  assert.doesNotMatch(none, /JEE/);
+});
+
+test("B: 'show my saved careers' opens Favourites with a fitting line, and names the saved careers when the facts hold them", async () => {
+  for (const text of ["Show my saved careers", "show my saved careers please"]) {
+    const bare = await plain("pathlynks-preprod", text, []);
+    assert.match(openedPage(bare), /favorite|page_saved_careers/, `${text}: ${bare.response.message}`);
+    assert.doesNotMatch(bare.response.message ?? "", /can't read your PathLynks results from the chat yet/);
+    assert.match(bare.response.message ?? "", /Favourites/);
+    const named = await plain("pathlynks-preprod", text, [P("saved_careers", "Doctor; Pilot")]);
+    assert.match(named.response.message ?? "", /Doctor/);
+    assert.match(named.response.message ?? "", /Pilot/);
+    assert.match(openedPage(named), /favorite|page_saved_careers/);
+  }
+});
+
+test("C: a wish for a college shows and searches the topic only, in the line and in the link, in all three languages", async () => {
+  for (const [text, lang, topic] of [["mujhe college chahiye computer science ke liye", "hinglish", /computer science/i], ["I want a college for commerce", "en", /commerce/i], ["मुझे कंप्यूटर साइंस के लिए कॉलेज चाहिए", "hi", /कंप्यूटर साइंस|Computer science/u]] as const) {
+    const out = await runStudentTurn(deps({ understand: { provider: fake(() => decided({ lang, move: "open_page" as never, intent: "navigate_steps" as never })), env: { [UNDERSTAND_MODE_ENV]: "decide" } } } as never), {
+      mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: "pathlynks-preprod" }, threadId: "t-1", turnId: "u-1", text, memory: { revision: "r", facts: [], messages: [] },
+    } as never);
+    const all = JSON.stringify([out.response.message, out.response.ui, (out as { arrivalSearch?: unknown }).arrivalSearch]);
+    assert.match(all, topic, `${text}: ${all}`);
+    assert.doesNotMatch(all, /chahiye|want a college|चाहिए|mujhe/i, `${text}: the frame words stay out: ${all}`);
+  }
+});

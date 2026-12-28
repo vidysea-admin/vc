@@ -41,7 +41,7 @@
  * failure is the apology + `retryable` (A12), never a guessed answer.
  */
 import { cleanTitle, feeLimitAsked } from "./lang.js";
-import { vidyseaNextSteps, pathlynksNextStep, cheapestOnPage, CHEAPER_ASK_RE, CHEAPER_WORDS, FIRST_TWO_RE, type VyNextFacts } from "./lang.js";
+import { vidyseaNextSteps, pathlynksNextStep, assessmentsLeftText, SAVED_CAREERS_IN_PAGE, cheapestOnPage, CHEAPER_ASK_RE, CHEAPER_WORDS, FIRST_TWO_RE, type VyNextFacts } from "./lang.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
@@ -516,6 +516,8 @@ const NATIVE_LIST_TOOLS: Record<NativeListTool, { read: (p: NativePort, id: stri
   vidysea_favourites: { read: (p, id) => p.getFavourites?.(id), line: favouriteLine, title: "Your favourites on Vidysea:", empty: "You have no favourites on Vidysea yet.", recipe: "favourites", ask: "open my favourites" },
   vidysea_saved_scholarships: { read: (p, id) => p.getSavedScholarships?.(id), line: scholarshipLine, title: "Your saved scholarships on Vidysea:", empty: "You have no saved scholarships on Vidysea yet.", recipe: "scholarships", ask: "open my scholarships" },
 };
+/** 29 Dec (w6-next, A): "which assessments are left / pending / baaki". */
+const LEFT_ASSESSMENTS_RE = /\bassessments?\b[^.?!]{0,40}\b(?:left|remaining|pending|baaki|bacha|bache|still\s+to|to\s+(?:do|take|finish|complete)|not\s+(?:done|taken|finished|completed|yet))\b|\b(?:left|remaining|pending|baaki|bache)\b[^.?!]{0,25}\b(?:assessments?)\b|(?:असेसमेंट)[^.?!]{0,30}(?:बाकी|बचे|शेष)|(?:बाकी|बचे)[^.?!]{0,30}असेसमेंट/iu;
 const isNativeListTool = (t: unknown): t is NativeListTool => typeof t === "string" && Object.prototype.hasOwnProperty.call(NATIVE_LIST_TOOLS, t);
 
 /** A list of rows as numbered lines, or undefined when rows exist but none can be shown (treated as "can't see", never as an empty list). */
@@ -4029,6 +4031,17 @@ function onlyDropsFiller(sentence: string, reworded: string): boolean {
   const gone = lost.join(" ");
   return !ASK_PART_RE.test(gone) && !COUNTRY_RULED_OUT_RE.test(gone) && !ABOVE_SAID_RE.test(gone) && !saysStudy(gone) && !saysBudget(gone) && !/\d/u.test(latinDigits(gone)) && countriesInLocalized(gone).length === 0;
 }
+/** 29 Dec (w6-next, C): "mujhe college chahiye computer science ke liye" searched and showed the whole sentence. The frame words of a wish for a college or course (a closed list in the three
+ *  languages) are cut and the topic stays. Only when the sentence has such a noun AND a wish word, and something is left; else the sentence stands. */
+const WISH_FRAME = /^(?:i|want|wants|need|needs|wanna|a|an|the|some|good|best|please|looking|for|to|me|get|find|show|mujhe|mera|meri|main|mai|ek|koi|achha|achhe|accha|chahiye|chaiye|chahta|chahti|hoon|hai|hain|ke|ka|ki|liye|lie|dikhao|batao|मुझे|मैं|एक|कोई|अच्छा|अच्छे|चाहिए|चाहता|चाहती|हूँ|हूं|है|हैं|के|का|की|लिए|दिखाओ|बताओ)$/iu;
+const FRAME_NOUN = /^(?:colleges?|universit(?:y|ies)|uni|courses?|कॉलेज|कॉलेजेस|यूनिवर्सिटी|कोर्स)$/iu;
+const FRAME_WISH = /^(?:want|wants|need|needs|wanna|looking|chahiye|chaiye|chahta|chahti|चाहिए|चाहता|चाहती)$/iu;
+function topicOnly(sentence: string): string {
+  const words = sentence.split(" ").filter((w) => w !== ""), clean = (w: string): string => w.replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu, "");
+  if (!words.some((w) => FRAME_NOUN.test(clean(w))) || !words.some((w) => FRAME_WISH.test(clean(w))) || countriesInLocalized(sentence).length > 0) return sentence;
+  const rest = words.filter((w) => !WISH_FRAME.test(clean(w)) && !FRAME_NOUN.test(clean(w))).join(" ");
+  return rest.length >= 3 ? rest : sentence;
+}
 /** The words for the search address: the student's own sentence (its short form when it is long), else the model's Latin rewording of it, else undefined (the closed-list label is used). */
 function searchWordsOf(d: DecideOutput, t: MoveTurn): string | undefined {
   const sentence = tidyWords(t.input.text);
@@ -4051,7 +4064,7 @@ function searchWordsOf(d: DecideOutput, t: MoveTurn): string | undefined {
       && numbers(sentence).every((n) => numbers(reworded).includes(n)) && countriesInLocalized(sentence).every((c) => countriesInLocalized(reworded).includes(c))
       && (!saysBudget(sentence) || saysBudget(reworded)) && (exploreWords(sentence).match(new RegExp(CONDITION_RE.source, "gu")) ?? []).every((x) => exploreWords(reworded).includes(` ${x} `))
       && exploreWords(reworded).trim().split(" ").every((w) => SEARCH_JOIN_WORDS.has(w) || own.some((x) => exploreWords(x).includes(` ${w} `)));
-    return short ? reworded : sentence;
+    return short ? reworded : topicOnly(sentence);
   }
   if (repeats) return reworded;
   return ownOk && countriesInLocalized(sentence).length > 0 ? sentence : undefined;
@@ -5601,6 +5614,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             return { ...langState, result: { response: emptyResponse(input, "ok", PATHLYNKS_OWN_DATA_ONLY_TEXT), claimSourceKinds: [], noToolReply: true } };
           }
         }
+        // 29 Dec (w6-next, A): "which assessments are left" is about the site's own assessments, answered from the signed facts with no model.
+        const leftAsk = LEFT_ASSESSMENTS_RE.test(s.typedText ?? input.text) && !/kitn[aeio]|how\s+many|कितन[ेाी]/iu.test(s.typedText ?? input.text) ? assessmentsLeft({ input, typed: s.typedText ?? input.text, lang: langState.replyLang, seen: seenTurns }) : undefined;
+        if (leftAsk) return { ...langState, ...leftAsk };
         if (explained && plan?.kind !== "refuse" && !unplaced?.unsure) {
           return { ...langState, input: { ...mine, explain: explained.kind === "why_match" ? "why_match" as const : explained.of },
             tool: explained.kind === "why_match" ? "pathlynks_career_fit" as const : "pathlynks_report" as const, priorFlag: await readPriorFlag(input) };
@@ -6697,7 +6713,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const tail = shape ? `${shape.reason ? `\n\n${shape.reason}` : ""}\n\n${CAREER_FIT_QUESTION[lang]}` : "";
         const message = (head.slice(0, Math.max(0, PATHLYNKS_MESSAGE_MAX - tail.length - linkPart.length)) + linkPart + tail).slice(0, PATHLYNKS_MESSAGE_MAX);
         return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [],
-          ...(preprodFit ? {liveCareerRanking:true} : {}), ...(shape ? { nextChips: shape.chips } : {}) };
+          ...(preprodFit ? {liveCareerRanking:true} : {}), ...(shape ? { nextChips: shape.chips } : {}), ...(pageTool === "pathlynks_saved_careers" && page ? { openPage: page } : {}) }; // 29 Dec: asked to see them, the page opens
+      }
+      // 29 Dec (w6-next): "show my saved careers" with none signed opens Favourites with a line that fits, not "can't read your results".
+      if (pageTool === "pathlynks_saved_careers" && page) {
+        const l = dataPageLang(input.text), link = renderDataPageLink(page, l);
+        return { response: { ...emptyResponse(input, "ok", `${SAVED_CAREERS_IN_PAGE[l]}\n\n${link.line}`), sources: link.sources }, selectedTool: tool, claimSourceKinds: [], openPage: page };
       }
       if (!page) return {...done(PATHLYNKS_UNAVAILABLE_TEXT),...publicFit};
       // 22 Dec: asked for advice and not for the results, the remembered facts answer; the page that holds the results is named below.
@@ -7393,6 +7414,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const list = Array.isArray(low) && low.length >= 2 || (Array.isArray(low) && low.length === 1 && asked !== undefined && asked !== "unit") ? low.map((r) => `- ${cleanTitle(r.name)}: ${cleanTitle(r.fee)}`).join("\n") : undefined;
     const body = low === "limit" ? `${w.cant} ${w.noneUnder}` : low === "same" ? w.same.replace("{n}", String(rows.length)).replace("{fee}", () => cleanTitle(rows[0]!.fee!)) : list ? `${w.cant} ${head}\n${list}` : `${w.cant} ${w.none}`;
     return movedReply(t.input, [body, pageFiltersLine(page, lang), w.tail].filter((x) => x !== "").join("\n\n"), { nextChips: pageChips(page, t) });
+  }
+  /** 29 Dec (w6-next, A): "which assessments are still left for me?" on PathLynks is about the site's own assessments, never an exam portal. Done and left come from the signed facts and the closed list of five; the Assessments page opens. */
+  function assessmentsLeft(t: MoveTurn): Moved | undefined {
+    const { input } = t;
+    if (input.mode === "anonymous" || platformOfPartner(input.auth.tenantId) !== "pathlynks" || stressSignal(t.typed) || distressAsk(t.typed) || new RegExp(`\\b${CLOSE_PERSON}\\b|दोस्त|भाई|बहन`, "iu").test(t.typed)) return undefined;
+    const lang = askLang(t.lang, t.typed), page = openableTools("pathlynks").find((p) => p.id === "page_assessments");
+    if (!page) return undefined;
+    const fact = input.memory?.facts.find((f) => f.source === "pathlynks" && f.key === "assessment_status")?.value;
+    const [summary, ...titles] = (fact ?? "").split(/;\s+/);
+    const count = /^(\d+) assessments? completed(?:, (\d+) started and not finished)?$/.exec(summary ?? "");
+    const message = assessmentsLeftText({ ...(count ? { done: Number(count[1]), started: Number(count[2] ?? 0) } : {}), titles: titles.map((x) => x.trim()).filter((x) => x !== "") }, lang);
+    return { result: movedReply(input, message, { selectedTool: "navigate_steps", openPage: page, livePortalResult: "assessment" as const }) };
   }
   /** 29 Dec (w6-next): the signed PathLynks facts as `pathlynksNextStep` wants them. A value that is long, holds markup or looks like a link is left out. */
   function signedNextStep(memory: ExploreMemory, signed: { done: number; started: number } | undefined, lang: "en" | "hi-Latn" | "hi"): { message: string; page: string } | undefined {
