@@ -17,4 +17,4 @@ export {
   type LiveCardsDeps,
   type PlanOutput,
 } from "./nodes.js";
-export { LIVE_CARDS_NODES, LiveCardsState, buildLiveCardsGraph, buildPreBriefFor, recordLiveCardFeedback, runLiveCards } from "./graph.js";
+export { LIVE_CARDS_NODES, LiveCardsState, buildLiveCardsGraph, buildPreBriefFor, readLiveCardFeedback, recordLiveCardFeedback, runLiveCards } from "./graph.js";

@@ -52,6 +52,7 @@ import {
   getErasureRequest,
   getFactsByIds,
   hasStudentSession,
+  sessionsCollection,
   isStudentFenced,
   readActiveProfile,
   readSessionTranscript,
@@ -79,6 +80,7 @@ import {
   createScribeCheckpointer,
   inspectScribe,
   readStudentConcerns,
+  readLiveCardFeedback,
   recordLiveCardFeedback,
   resumeScribe,
   runLiveCards,
@@ -91,7 +93,7 @@ import {
   type WebhookOutbox,
 } from "@vc/engine";
 import { AiUnavailableError, ProviderAuthorizationRefusedError, type LlmProvider } from "@vc/providers";
-import { ErasureReasonSchema } from "@vc/schemas";
+import { CardFeedbackReasonSchema, CardTypeSchema, ErasureReasonSchema } from "@vc/schemas";
 import { bearerToken, type ApiRole, type AuthContext, type JwtVerifier } from "./auth.js";
 import { OPENAPI_DOCUMENT } from "./openapi.js";
 
@@ -306,9 +308,9 @@ const ReconfirmBodySchema = z.object({ confirmToken: z.string().min(1).max(256) 
 const LiveCardsBodySchema = z.object({ turns: z.unknown(), quiet: z.boolean().optional() }).strict();
 /** A card id as the Verifier makes it (packages/engine cards/verifier.ts: `card_` + 24 hex). */
 export const CARD_ID_PATTERN = /^card_[0-9a-f]{24}$/;
-/** T-010: a thumbs up/down. `ts` is set by the server and `counsellorId` comes from the token, never the body. */
+/** T-050: a thumbs up/down (or `remove`). `ts` is set by the server and `counsellorId` comes from the token, never the body. The reason is a fixed list: no free text. */
 const CardFeedbackBodySchema = z
-  .object({ cardId: z.string().regex(CARD_ID_PATTERN), action: z.enum(["up", "down"]), note: z.string().max(500).optional() })
+  .object({ cardId: z.string().regex(CARD_ID_PATTERN), cardKind: CardTypeSchema, action: z.enum(["up", "down", "remove"]), reason: CardFeedbackReasonSchema.optional() })
   .strict();
 
 function parseWith<T extends ZodTypeAny>(schema: T, value: unknown): z.infer<T> {
@@ -328,6 +330,15 @@ function normaliseActor(value: string): string {
   return value.trim().toLowerCase();
 }
 
+/**
+ * T-050: card feedback may come DURING a live window, before the scribe has written the sessions row (like liveCards). So a missing row is
+ * allowed; a row that exists and belongs to another student is the same 404 as the neighbouring session routes.
+ */
+async function sessionOfAnotherStudent(ctx: RouteContext): Promise<boolean> {
+  const row = await sessionsCollection(ctx.store()).findOne({ _id: ctx.params.sessionId! }, { projection: { studentId: 1 } });
+  return row !== null && row.studentId !== ctx.params.studentId;
+}
+
 /** A session route's path must name a session this student owns in this tenant, else 404. */
 async function requireSession(ctx: RouteContext): Promise<boolean> {
   return hasStudentSession(ctx.store(), { studentId: ctx.params.studentId!, sessionId: ctx.params.sessionId! });
@@ -337,8 +348,6 @@ const NOT_FOUND: Result = { status: 404, body: { error: "not_found" } };
 /** T-010: the one consent refusal body (the same literal mapError gives a ConsentRequiredError). */
 const CONSENT_REQUIRED: Result = { status: 403, body: { error: "consent_required" } };
 const CARDS_UNAVAILABLE: Result = { status: 503, body: { error: "cards_unavailable" } };
-/** T-010 / T-050: card feedback is NOT persisted (no writer is built); the route says so, always. */
-const CARD_FEEDBACK_UNAVAILABLE: Result = { status: 503, body: { error: "card_feedback_unavailable" } };
 
 /** G2: the options every executeErasure call gets (the guest-chat sweep needs the claim key). */
 let guestClaimsWithoutKeyLogged = false;
@@ -563,23 +572,39 @@ const ROUTES: RouteDef[] = [
     path: "/v1/students/{studentId}/sessions/{sessionId}/cards/feedback",
     roles: ANY_ROLE,
     body: CardFeedbackBodySchema,
-    // T-010 / T-050: consent, then fence, then the engine's typed "unavailable" (no writer exists). Never 201,
-    // never a feedbackId, nothing stored; the T-050 writer will change only the outcome of this call.
+    // T-050: consent and the erasure fence are checked inside the engine (403 consent_required / 409 student_fenced); then one stored
+    // row per (student, session, card, counsellor token). The counsellor is the verified token's, never the body's.
     run: async (ctx) => {
       const body = ctx.body as z.infer<typeof CardFeedbackBodySchema>;
-      await recordLiveCardFeedback(
+      if (await sessionOfAnotherStudent(ctx)) return NOT_FOUND;
+      // 28 Dec: cardId and cardKind are NOT checked against the session: live cards are never stored (stateless window), so there is nothing to check against.
+      const saved = await recordLiveCardFeedback(
         ctx.store(),
         {
           studentId: ctx.params.studentId!,
           sessionId: ctx.params.sessionId!,
           counsellorId: ctx.auth.counsellorId,
-          event: { cardId: body.cardId, action: body.action, ts: Date.now(), ...(body.note !== undefined ? { note: body.note } : {}) },
+          event: { cardId: body.cardId, cardKind: body.cardKind, action: body.action, ts: Date.now(), ...(body.reason !== undefined ? { reason: body.reason } : {}) },
         },
         ctx.writerDeadlineMs !== undefined ? { deadlineMs: ctx.writerDeadlineMs } : {},
       );
-      // The engine throws CardFeedbackUnavailableError today; if a writer ever returns, this route still
-      // claims nothing until T-050 changes it deliberately.
-      return CARD_FEEDBACK_UNAVAILABLE;
+      return { status: 200, body: saved };
+    },
+  },
+  {
+    id: "listCardFeedback",
+    method: "GET",
+    path: "/v1/students/{studentId}/sessions/{sessionId}/cards/feedback",
+    roles: ANY_ROLE,
+    // T-050: the calling counsellor's own thumbs in this session, so a reloaded panel shows what was saved. Same gates as the write.
+    run: async (ctx) => {
+      if (await sessionOfAnotherStudent(ctx)) return NOT_FOUND;
+      const feedback = await readLiveCardFeedback(
+        ctx.store(),
+        { studentId: ctx.params.studentId!, sessionId: ctx.params.sessionId!, counsellorId: ctx.auth.counsellorId },
+        ctx.writerDeadlineMs !== undefined ? { deadlineMs: ctx.writerDeadlineMs } : {},
+      );
+      return { status: 200, body: { feedback } };
     },
   },
   {
@@ -762,7 +787,7 @@ function eventStudentId(event: WebhookEvent): string {
 }
 
 /** T-010: the routes whose engine errors get the cards-only mappings in mapError. */
-const CARDS_ROUTE_IDS: ReadonlySet<string> = new Set(["getPreBrief", "liveCards", "cardFeedback"]);
+const CARDS_ROUTE_IDS: ReadonlySet<string> = new Set(["getPreBrief", "liveCards", "cardFeedback", "listCardFeedback"]);
 
 /** Known errors to fixed responses. Returns null for an unexpected error (a logged 500). */
 function mapError(err: unknown, routeId: string): Result | null {
@@ -787,12 +812,8 @@ function mapError(err: unknown, routeId: string): Result | null {
   if (err instanceof Error && err.name === "ChainBudgetExhaustedError") return { status: 503, body: { error: "ai_unavailable" } };
   // T-010: a provider authorization refusal (fence or consent lost mid-run) is a constant 403 on every route.
   if (err instanceof ProviderAuthorizationRefusedError) return { status: 403, body: { error: "authorization_refused" } };
-  // T-010: the next two are matched by exact name on an Error and ONLY for the cards routes, so no other
-  // route's (logged 500) behaviour changes. CardFeedbackUnavailableError is a plain Error with .name set.
-  if (CARDS_ROUTE_IDS.has(routeId) && err instanceof Error) {
-    if (err.name === "AbortError") return { status: 503, body: { error: "cards_deadline" } };
-    if (err.name === "CardFeedbackUnavailableError") return CARD_FEEDBACK_UNAVAILABLE;
-  }
+  // T-010: matched by exact name on an Error and ONLY for the cards routes, so no other route's (logged 500) behaviour changes.
+  if (CARDS_ROUTE_IDS.has(routeId) && err instanceof Error && err.name === "AbortError") return { status: 503, body: { error: "cards_deadline" } };
   // Counts-only receipt (no ids, no values): the request stays retryable.
   if (err instanceof ErasureIncompleteError) return { status: 500, body: { error: "erasure_incomplete", receipt: err.receipt } };
   return null;

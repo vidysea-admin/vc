@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { connectFromEnv } from "@vc/db";
 import { compileScribeGraph, initScribeCheckpointer, inspectScribe, resumeScribe, scribeThreadId, startScribe } from "@vc/engine";
 import { createProvider, loadProviderConfig } from "@vc/providers";
-import type { CardsRequest } from "./contracts";
+import type { CardFeedbackListRequest, CardFeedbackRequest, CardsRequest } from "./contracts";
 import type { ApprovalRuntime } from "./approval-service";
 import type { SessionRuntime } from "./session-service";
 
@@ -35,6 +35,12 @@ export interface WebRuntime extends ApprovalRuntime, SessionRuntime {
    */
   liveDemo?: CardsRequest;
   liveCards?: (input: CardsRequest) => Promise<unknown>;
+  /**
+   * T-050, demo only: the thumbs, written under the runtime's OWN counsellor identity (never one from the request). The live runtime has no
+   * counsellor identity, so it sets neither and the panel shows no thumbs.
+   */
+  cardFeedback?: (input: CardFeedbackRequest) => Promise<unknown>;
+  listCardFeedback?: (input: CardFeedbackListRequest) => Promise<unknown>;
 }
 
 const KEY = Symbol.for("vc.web.runtime");

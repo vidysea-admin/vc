@@ -564,6 +564,7 @@ test("B15: the receipt counts match what was actually there (read back, per coll
     [COLLECTION_NAMES.student_flags]: 0,
     [COLLECTION_NAMES.vc_person_links]: 0, // unified-history: this fixture never links a student to a person
     [COLLECTION_NAMES.vc_arrivals]: 0, // G6 2B: this fixture never leaves an arrival note
+    [COLLECTION_NAMES.card_feedback]: 0, // T-050: this fixture never records a card thumb (card-feedback.test.ts covers it)
     [COLLECTION_NAMES.vc_application_drafts]: 0, // row 23: this fixture never saves an application draft
   };
   assert.equal(a.factIds.length, 3);

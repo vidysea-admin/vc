@@ -41,6 +41,7 @@ const STUDENT_ID_COLLECTIONS = [
   COLLECTION_NAMES.profile_facts,
   COLLECTION_NAMES.student_usage,
   COLLECTION_NAMES.student_flags,
+  COLLECTION_NAMES.card_feedback,
 ];
 
 test("T-035: safety collection lookup indexes lead with tenant then student/session", () => {
