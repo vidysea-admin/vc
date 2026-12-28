@@ -4383,7 +4383,7 @@ export interface StudyTalk { readonly countries: readonly string[]; readonly wor
   /** The one of the two the last question asked a fact about: "there" right after it means that one, and the choice stays open. */ readonly focus?: string }
 /** A question for a cost, an exam, a visa, a scholarship, papers or work: a fact to answer, never the words of a search. */
 export const STUDY_FACT_RE = /(?<![\p{L}\p{M}])(?:costs?|expens(?:es?|ive)|fees?|tuition|kharch\p{L}*|living|exams?|tests?|ielts|toefl|pte|gre|gmat|duolingo|visas?|scholarships?|funding|loans?|documents?|papers|eligib\p{L}*|requirements?|deadlines?|intakes?|jobs?|work|खर्च[\p{L}\p{M}]*|फ\u093C?ीस|परीक्षा\p{M}*|एग्ज\u093C?ाम|आईईएलटीएस|वीज\u093C?ा|स्कॉलरशिप|छात्रवृत्ति|लोन|दस्तावेज\u093C?|नौकरी|काम)(?![\p{L}\p{M}])/iu;
-export const ENGLISH_TAUGHT_RE = /\benglish[\s-]*(?:medium|taught|speaking)\b|\b(?:in|taught\s+in|only)\s+english\b|\benglish\s+(?:mein|me|main)\b|(?:अंग्रेज\u093C?ी|इंग्लिश)\s*(?:माध्यम|मीडियम|में)/iu;
+export const ENGLISH_TAUGHT_RE = /\benglish[\s-]*(?:medium|taught|speaking)\b|(?<!\bnot\s+(?:only\s+)?)\b(?:in|taught\s+in|only)\s+english\b|\benglish\s+(?:mein|me|main)\b|(?:अंग्रेज\u093C?ी|इंग्लिश)\s*(?:माध्यम|मीडियम|में)/iu;
 export const TALK_NO_RE = /\b(?:not|no|never|cannot|nahi+n?|nhi|mat|(?:do|does|did|is|are|was|would|should|could|ca|wo)n['’]?t)\b|नहीं|(?<![\p{L}\p{M}])मत(?![\p{L}\p{M}])/iu;
 /** A wish about the words of the reply ("explain in English", "I don't speak in English well") says nothing about the course. */
 export const TALK_REPLY_WORDS_RE = /(?<![\p{L}\p{M}])(?:reply|answer|explain|speak|talk|tell|say|write|bata\w*|samjha\w*|bol\w*|likh\w*|jawab|बता[\p{L}\p{M}]*|समझा[\p{L}\p{M}]*|बोल[\p{L}\p{M}]*|लिख[\p{L}\p{M}]*|जवाब)(?![\p{L}\p{M}])/iu;

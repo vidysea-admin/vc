@@ -8822,6 +8822,17 @@ test("29 Dec S-HI: the general-knowledge note is in Hinglish and Hindi when the 
   ] }) : null);
   const q = setup(AUTH_CFG(), { fetch: f }); await q.h.ready; q.h.open();
   const heads = q.log.findAll(hasClass("basis")).map((n) => byClass(n, "lbl").textContent);
-  assert.deepEqual(heads, ["Aam jaankari par aadharit (kripya jaanch lein)", "सामान्य जानकारी पर आधारित (कृपया जाँच लें)"]);
+  assert.deepEqual(heads, ["Aam jaankari par based (please check kar lein)", "सामान्य जानकारी पर आधारित (कृपया जाँच लें)"]);
+  q.h.destroy();
+});
+
+test("29 Dec S-HI review: one Hinglish word in an English line keeps the English heading", async () => {
+  const f = authFetch((url) => url === AUTH_BASE + '/threads/owned-1' ? resp(200, { threadId: 'owned-1', turns: [
+    { turnId: 'a', role: 'user', text: 'What is the fee for mera course?', at: '2026-10-27T10:01:00Z' },
+    { turnId: 'b', role: 'assistant', text: 'Fees differ by university, so check the course page for the exact figure.', at: '2026-10-27T10:02:00Z', claims: [], sources: [], answerBasis: 'model_knowledge' },
+  ] }) : null);
+  const q = setup(AUTH_CFG(), { fetch: f }); await q.h.ready; q.h.open();
+  const heads = q.log.findAll(hasClass("basis")).map((n) => byClass(n, "lbl").textContent);
+  assert.deepEqual(heads, ["Based on general knowledge (please check)"]);
   q.h.destroy();
 });

@@ -478,6 +478,9 @@
   };
   // Words that make a line written in Latin letters Hinglish: only the language of the sheet's own texts hangs on it.
   var HINGLISH_WORDS = /(?:^|[^A-Za-z])(?:aap|aapk[aei]|hai|hain|mujhe|mera|meri|kya|nahi|nahin|mein|batao|dikhao|karo|karna|chahiye|yahan)(?![A-Za-z])/gi;
+  // 29 Dec (S-HI review): one Hinglish word in an English line ("What is the fee for mera course?") is not a Hinglish line; two or more are.
+  var HINGLISH_LINE_WORDS = /(?:^|[^A-Za-z])(?:aap|aapk[aei]|hai|hain|ho|hota|hoti|hote|mujhe|mera|meri|mere|kya|nahi|nahin|mein|batao|bataiye|dikhao|karo|karna|karta|karti|chahiye|yahan|ka|ki|ke|kitna|kitni|kitne|aur|yeh|ye|woh|par|se|kharcha|kharch|sakta|sakti|sakte|lagbhag|kaise|kab|kahan)(?![A-Za-z])/gi;
+  function hinglishCount(t) { return (String(t || "").match(HINGLISH_LINE_WORDS) || []).length; }
 
   function isHindi(lang) {
     return /^hi(-|_|$)/i.test(String(lang || "").trim());
@@ -2719,10 +2722,10 @@
         var basis = el(doc, "details", "src basis");
         // 28 Dec: two graders read the bare "Sources" with nothing to count as an empty line; the label now says what the answer rests on
         // 29 Dec (S-HI): the label follows the reply's own script and the student's last line, in Hindi, Hinglish or English (a signed-in chat has no fixed page language).
-        var bl10 = lang === "hi" || /[\u0900-\u097f]/.test(m) ? "hi" : subjectLang() === "hi-Latn" || (String(m).match(HINGLISH_WORDS) || []).length >= 2 ? "hi-Latn" : subjectLang() === "hi" ? "hi" : "en";
-        var heading = el(doc, "summary", "lbl", bl10 === "hi" ? "सामान्य जानकारी पर आधारित (कृपया जाँच लें)" : bl10 === "hi-Latn" ? "Aam jaankari par aadharit (kripya jaanch lein)" : "Based on general knowledge (please check)");
+        var bl10 = lang === "hi" || /[\u0900-\u097f]/.test(m) ? "hi" : lastSaidHinglish() || hinglishCount(m) >= 2 ? "hi-Latn" : subjectLang() === "hi" ? "hi" : "en";
+        var heading = el(doc, "summary", "lbl", bl10 === "hi" ? "सामान्य जानकारी पर आधारित (कृपया जाँच लें)" : bl10 === "hi-Latn" ? "Aam jaankari par based (please check kar lein)" : "Based on general knowledge (please check)");
         var bl = el(doc, "div", "srclist");
-        var note = el(doc, "span", "basisnote", bl10 === "hi" ? "यह जवाब मेरी अपनी जानकारी पर आधारित है। मुझे कोई प्रासंगिक स्रोत नहीं मिला।" : bl10 === "hi-Latn" ? "Yeh jawab meri apni jaankari par aadharit hai. Mujhe koi sambandhit source nahi mila." : "From my own knowledge: I did not find a relevant source.");
+        var note = el(doc, "span", "basisnote", bl10 === "hi" ? "यह जवाब मेरी अपनी जानकारी पर आधारित है। मुझे कोई प्रासंगिक स्रोत नहीं मिला।" : bl10 === "hi-Latn" ? "Yeh jawab meri apni jaankari se hai; mujhe is par koi source nahi mila." : "From my own knowledge: I did not find a relevant source.");
         if (lang || bl10 !== "en") {
           heading.setAttribute("lang", lang || bl10);
           note.setAttribute("lang", lang || bl10);
@@ -2796,6 +2799,10 @@
         open:"Subject Selection \u0916\u0941\u0932\u093e \u0939\u0941\u0906 \u0939\u0948\u0964",
         fail:"Subject Selection \u0928\u0939\u0940\u0902 \u0916\u0941\u0932 \u092a\u093e\u092f\u093e\u0964 \u0907\u0938 Career Selection \u092a\u0947\u091c \u092a\u0930 \u0935\u093f\u0937\u092f\u094b\u0902 \u0935\u093e\u0932\u093e \u0939\u093f\u0938\u094d\u0938\u093e \u0916\u094b\u0932\u093f\u090f\u0964"}
     };
+    function lastSaidHinglish() { // the student's own last line, two or more Hinglish words
+      for (var i = hist.length - 1; i >= 0; i--) { if (hist[i].cls !== "me") continue; return hinglishCount(hist[i].text) >= 2; }
+      return false;
+    }
     function subjectLang() { // the student's own last line first, else the chat as the page lines read it (draftLang)
       for (var i = hist.length - 1; i >= 0; i--) {
         if (hist[i].cls !== "me") continue;

@@ -1035,3 +1035,33 @@ test("29 Dec S-WN: the no-assessment career instruction asks for the student's o
   assert.match(TOLD_CAREERS_HINT, /own facts as the reasons in plain words/u);
   assert.match(TOLD_CAREERS_HINT, /never in form language such as 'within your stated budget'/u);
 });
+
+test("29 Dec S-24 review: the pick never claims the budget covers fees; a small budget keeps Germany even with English wanted; the level rule is on every pair hint", () => {
+  const small = "Germany or Ireland for computer science? I prefer English-taught programmes and my budget is 5 lakh. Which is better for me?";
+  const big = "Germany or Ireland for computer science? I prefer English-taught programmes and my budget is 25 lakh. Which is better for me?";
+  assert.match(choiceHint(small), /The pick is already decided: Germany\./u);
+  assert.match(choiceHint(small), /mostly charge no tuition fee/u);
+  assert.match(choiceHint(big), /The pick is already decided: Ireland\./u);
+  for (const h of [choiceHint(small), choiceHint(big)]) {
+    assert.doesNotMatch(h, /budget still covers|covers lower-fee/u, h);
+    assert.match(h, /Never name the student's own study level/u);
+  }
+  assert.match(choiceHint("Compare Germany and Ireland for computer science"), /Never name the student's own study level/u);
+  assert.match(choiceHint("Do I need IELTS for Germany or Ireland?"), /Never name the student's own study level/u);
+});
+
+test("29 Dec S-24 review: a level the student never stated is not said back; a stated level stays", async () => {
+  const { withoutGuessedLevel } = await import("../src/student/lang.js");
+  const r = "I would lean towards Germany, because for your bachelor's in computer science your budget goes further.";
+  assert.equal(withoutGuessedLevel(r, "Germany or Ireland for computer science?"), "I would lean towards Germany, because for your course in computer science your budget goes further.");
+  assert.equal(withoutGuessedLevel(r, "which is better", [{ key: "intended_degree", value: "masters" }]).includes("your course"), true, "a saved master's does not make it a bachelor's");
+  assert.equal(withoutGuessedLevel(r, "I want to do a bachelor's in computer science"), r);
+  assert.equal(withoutGuessedLevel("Your master's course fits.", "x", [{ key: "degree_level", value: "masters" }]), "Your master's course fits.");
+});
+
+test("29 Dec review: 'not only in English' does not say the student wants English-taught", async () => {
+  const { ENGLISH_TAUGHT_RE } = await import("../src/student/classify.js");
+  assert.equal(ENGLISH_TAUGHT_RE.test("I speak German so not only in English is fine"), false);
+  assert.equal(ENGLISH_TAUGHT_RE.test("not in English please, German is fine"), false);
+  for (const t of ["English-taught programmes", "only in English", "taught in English", "I want it in English", "english medium"]) assert.equal(ENGLISH_TAUGHT_RE.test(t), true, t);
+});

@@ -1365,7 +1365,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const OUTLINE_SAVED: ReadonlySet<string> = new Set<DraftLine["key"]>(["projects", "activities", "work_experience"]);
     const OUTLINE_KEYS: ReadonlySet<string> = new Set<DraftLine["key"]>(["projects", "activities", "work_experience", "why_course", "why_university", "career_goal"]);
     // 29 Dec (S-31): interests, clubs and activities the student confirmed AFTER the sheet was made are not on it; the outline takes them from the saved details (same owner scope as the sheet start).
-    const savedLines = ask.essay ? await draftStart(who).catch((): DraftLine[] => []) : [];
+    let savedLines: DraftLine[] = []; // read below, only after the `keeps` check
     const outline = (sheet: readonly DraftLine[]): string[] => {
       if (!ask.essay) return [];
       const of = (...keys: DraftLine["key"][]): string => keys.flatMap((k) => { const own = sheet.filter((l) => l.key === k && calmLine(l)); return (own.length > 0 || !OUTLINE_SAVED.has(k) ? own : savedLines.filter((l) => l.key === k && calmLine(l))).map((l) => cut(l.value, 100)); }).join("; ");
@@ -1378,6 +1378,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const next = nextOf(ask.values);
       return reply(ask.op === "submit" ? [say(DRAFT_LINES.submit)] : [say(DRAFT_LINES.off), ...essay, ...(next ? [say(DRAFT_QUESTIONS[next])] : [])]);
     }
+    if (ask.essay) savedLines = await draftStart(who).catch((): DraftLine[] => []);
     let writing = false;
     try {
       const drafts = await listApplicationDrafts(who.db, own);
@@ -2944,14 +2945,16 @@ function namesSaved(text: string, saved: readonly { value: string }[]): boolean 
 /** Server-only shared text/voice memory read. Caller must establish consent and resolve fresh policy. */
 const SITE_LIST_FACT_KEYS:ReadonlySet<string>=new Set(["shortlist","applications","journey_plans","visa_applications","favourites","saved_scholarships"]);
 /** 29 Dec (S-28): a loose test for "what do you remember about me" in the three scripts; only then are the waiting details read. */
-const MEMORY_ASK_RE=/remember|yaad|याद|know about me|saved|noted|stored|jaanti|जानते|जानती/iu;
+const MEMORY_ASK_RE=/remember|yaad|याद|know about me|knew about me|मेरे बारे में/iu;
 /** 29 Dec (S-28): this student's details that wait for a yes (a new detail, or a change to a saved one), whichever chat proposed them. Read only; the student id is the scope. */
-async function waitingFactsOf(db:Db,studentId:string,now:Date):Promise<{key:string;value:string}[]>{
+export async function waitingFactsOf(db:Db,studentId:string,now:Date):Promise<{key:string;value:string}[]>{
  try{
   const rows=await listProfileFacts(db,{studentId,limit:20,now});
   return rows.flatMap(f=>{
    const value=f.pendingChange?.value??(f.status==="proposed"?f.value:undefined);
    const key=canonicalPreferenceKey(f.key);
+   // the same rule as memoryPromptOf: a detail kept out of the chat is not named
+   if(value!==undefined&&(keptOutOfChat(f.key,value,f.pendingChange?.quote??f.quote)??"marks")!=="marks")return [];
    return value===undefined||key===null?[]:[{key:publicFactKey(key),value:redactPii(value).text.slice(0,200)}];
   }).slice(0,10);
  }catch{return [];}

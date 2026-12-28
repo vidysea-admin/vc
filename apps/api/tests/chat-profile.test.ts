@@ -2543,3 +2543,30 @@ test("S-28: a pending change from another chat is confirmed from here with its o
     assert.equal(done.status, 200, done.body);
   } finally { w.cleanup(); }
 });
+
+// 29 Dec (S-28 review): the details waiting from another chat reach the "what do you remember" reply, only for this student and only while long-term memory is on.
+test("S-28 turn: a detail proposed in chat A is named when the student asks in chat B; off with long-term memory off; never for another student; a failing store leaves a sane reply", async () => {
+  const { proposeProfileFact } = await import("@vc/db");
+  const ask = async (w: ReturnType<typeof chatWorld>, token: string, id: string, thread: string, who = "stu-1") =>
+    (await call(w, "POST", turnsPath(who, thread), { token, body: { text: "What do you remember about me?", clientTurnId: id } }));
+  for (const mode of ["on", "off", "other"] as const) {
+    const w = chatWorld({ deps: { memoryPolicyForTenant: mode === "off" ? async () => ({ ...DEFAULT_MEMORY_POLICY, longTermEnabled: false }) : enabledPolicy } });
+    try {
+      const t1 = await studentToken(adult("stu-1")), t2 = await studentToken(adult("stu-2"));
+      const a = await newThread(w, t1), b = await newThread(w, t1), db = w.deps.dbForTenant("tenant-a");
+      await proposeProfileFact(db, { studentId: "stu-1", key: "interest", value: "Zoology", threadId: a, turnId: "t1" });
+      let res;
+      if (mode === "other") res = await ask(w, t2, "w-" + mode, await newThread(w, t2, "stu-2"), "stu-2");
+      else {
+        res = await ask(w, t1, "w-" + mode, b);
+      }
+      assert.equal(res.status, 200, mode + " " + res.body);
+      const said = String(res.json.message ?? "");
+      if (mode === "on") assert.match(said, /Zoology/u, said); else assert.doesNotMatch(said, /Zoology/u, mode + ": " + said);
+      assert.ok(said.length > 0, mode);
+    } finally { w.cleanup(); }
+  }
+  // a store that throws leaves no waiting list and no exception
+  const { waitingFactsOf } = await import("../src/chat.js");
+  assert.deepEqual(await waitingFactsOf({ collection: () => { throw new Error("store down"); } } as never, "stu-1", new Date()), []);
+});

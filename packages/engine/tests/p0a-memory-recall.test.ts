@@ -166,19 +166,24 @@ test("S-28: the memory reply names the saved facts, then one line says how many 
   const waits = [{ key: "study_plan", value: "science" }, { key: "interest", value: "computers" }];
   const say = await runWaiting("What do you remember about me?", [{ key: "grade", value: "10", source: "pathlynks" }], waits);
   assert.match(say, /Class \/ grade: 10/u);
-  assert.match(say, /2 points wait for your yes: .*science.*computers/su, say);
+  assert.match(say, /2 points wait for your OK: .*science.*computers/su, say);
   assert.doesNotMatch(say, /\n- [^\n]*science/u, "waiting details are not listed as saved");
   const one = await runWaiting("What do you remember about me?", [{ key: "grade", value: "10", source: "pathlynks" }], [waits[1]!]);
-  assert.match(one, /1 point waits for your yes: .*computers/su, one);
+  assert.match(one, /1 point waits for your OK: .*computers/su, one);
   const hl = await runWaiting("mere baare mein kya yaad hai", [{ key: "grade", value: "10", source: "pathlynks" }], waits);
-  assert.match(hl, /2 baatein aapki haan ka intezaar kar rahi hain/u, hl);
+  assert.match(hl, /2 baatein aapke OK ka intezaar kar rahi hain/u, hl);
   assert.doesNotMatch(hl, /\p{Script=Devanagari}/u);
   const hi = await runWaiting("मेरे बारे में क्या याद है", [{ key: "grade", value: "10", source: "pathlynks" }], waits);
-  assert.match(hi, /2 बातें आपकी हाँ का इंतज़ार कर रही हैं/u, hi);
-  assert.match(await runWaiting("What do you remember about me?", [], waits), /2 points wait for your yes/u, "only waiting items: still named");
+  assert.match(hi, /2 बातें आपकी मंज़ूरी का इंतज़ार कर रही हैं/u, hi);
+  for (const m of [say, one, hl, hi]) assert.doesNotMatch(m, /say yes|yes or no|haan ya nahi|हाँ या नहीं|yes\b/iu, "the line never promises a typed yes: " + m);
+  assert.match(await runWaiting("What do you remember about me?", [], waits), /2 points wait for your OK/u, "only waiting items: still named");
 });
 test("S-28: with nothing waiting the old closing line stays; an unsaved detail asks the student to tell it now", async () => {
   assert.match(await runWaiting("What do you remember about me?", [{ key: "grade", value: "10", source: "pathlynks" }], []), /Items still waiting for your OK are under/u);
   const said = await run("what was my budget?", MANY.slice(1));
   assert.match(said, /What would you like me to note\?/u, said);
+});
+test("S-28: a guest turn cannot carry the waiting list", async () => {
+  const { StudentTurnInputSchema } = await import("../src/student/classify.js");
+  assert.equal(StudentTurnInputSchema.safeParse({ mode: "anonymous", text: "what do you remember about me", waitingFacts: [{ key: "interest", value: "x" }] }).success, false);
 });

@@ -1306,16 +1306,39 @@ export function germanyFeesHint(pair: readonly string[]): string {
  * question gives the same pick on every device. Only the figures we hold are used: Germany's state universities mostly charge no tuition; the other country's courses are taught in English.
  * Returns "" for any other pair. The reply still only suggests, and says what would change the pick.
  */
-export function pairPickHint(pair: readonly string[], englishWanted: boolean, budgetStated: boolean): string {
+export function pairPickHint(pair: readonly string[], englishWanted: boolean, budgetLakh: number | undefined): string {
   const other = pair.length === 2 && pair.includes("Germany") ? pair.find((p) => TUITION_EVERY_YEAR.has(p)) : undefined;
+  const budgetStated = budgetLakh !== undefined;
   if (other === undefined || (!englishWanted && !budgetStated)) return "";
-  const pick = englishWanted ? other : "Germany";
-  const reasons = englishWanted
-    ? `(1) the student asked for English-taught courses and ${other} teaches its courses in English; (2) ${budgetStated ? "the budget still covers lower-fee courses there, but the fee of the course must be checked" : "most of its courses are taught in English, so there is more to choose from"}`
-    : `(1) Germany's state universities mostly charge no tuition fee; (2) the budget goes further there`;
-  const change = englishWanted ? `${budgetStated ? "a tighter budget" : "fees mattering more than the language"} would turn it towards Germany, where state universities mostly charge no tuition` : `if the student needs every course taught in English, ${other} would suit better`;
-  return ` The pick is already decided: ${pick}. Open with "I would lean towards ${pick}", give exactly these two reasons in plain words: ${reasons}. Then one short sentence on what would change the pick: ${change}. Do not lean to the other country and do not give a different pick. It stays a suggestion.`;
+  // A budget under about 15 lakh is small beside a fee-charging country (the first year's living money alone is about 10 to 12 lakh): Germany stays the pick even with English wanted.
+  const small = budgetStated && budgetLakh < 15;
+  const pick = englishWanted && !small ? other : "Germany";
+  const reasons = pick === other
+    ? `(1) the student asked for English-taught courses and ${other} teaches its courses in English; (2) ${budgetStated ? "each course's fee must be checked against their budget" : "most of its courses are taught in English, so there is more to choose from"}`
+    : englishWanted
+      ? `(1) public universities in Germany mostly charge no tuition fee, which matters most at this budget; (2) English-taught courses exist there, but fewer, so the course must be checked for its teaching language`
+      : `(1) Germany's state universities mostly charge no tuition fee; (2) the budget goes further there`;
+  const change = pick === other ? `${budgetStated ? "a tighter budget" : "fees mattering more than the language"} would turn it towards Germany, where state universities mostly charge no tuition`
+    : englishWanted ? `a bigger budget would open ${other}'s many English-taught courses` : `if the student needs every course taught in English, ${other} would suit better`;
+  return ` The pick is already decided: ${pick}. Open with "I would lean towards ${pick}", give exactly these two reasons in plain words: ${reasons}. Then one short sentence on what would change the pick: ${change}. Do not lean to the other country and do not give a different pick. It stays a suggestion.${LEVEL_RULE}`;
 }
+const BACHELOR_RE = /\b(?:bachelor'?s?|undergrad\w*|ug|b\.?\s?tech|b\.?\s?sc|b\.?\s?com|bba|b\.?e|btech)\b/iu;
+const MASTER_RE = /\b(?:master'?s?|post-?grad\w*|pg|m\.?\s?tech|m\.?\s?sc|mba|mtech)\b/iu;
+/**
+ * 29 Dec (S-24): "your bachelor's" / "your master's" in a reply is kept only when that level is stated by the student's own words (`said`: the question and this chat's earlier messages)
+ * or by the saved details (`facts` values); otherwise the words become "your course". Pure text, one small function so the abroad unit can join its own overview check to it.
+ */
+export function withoutGuessedLevel(reply: string, said: string, facts: readonly { key: string; value: string }[] = []): string {
+  const evidence = `${said} ${facts.map((f) => `${f.key} ${f.value}`).join(" ")}`;
+  const stated = { bachelor: BACHELOR_RE.test(evidence), master: MASTER_RE.test(evidence) };
+  return reply.replace(/(?<![\p{L}\p{M}])your\s+(bachelor'?s?|master'?s?)(?:\s+(?:degree|programme|program|course))?(?![\p{L}\p{M}])/giu,
+    (all, level: string) => (/^bachelor/iu.test(level) ? stated.bachelor : stated.master) ? all : "your course");
+}
+/** The amount of a budget phrase as lakh ("25 lakh" 25, "1.5 crore" 150), undefined when it cannot be read. */
+export const budgetInLakh = (said: string | undefined): number | undefined => {
+  const m = /^(\d+(?:\.\d+)?)\s+(lakh|crore)$/iu.exec((said ?? "").trim());
+  return m ? Number(m[1]) * (m[2]!.toLowerCase() === "crore" ? 100 : 1) : undefined;
+};
 /** 29 Dec (S-24): the study level is never guessed ("your bachelor's" for a student who saved a master's). */
 export const LEVEL_RULE = " Never name the student's own study level (bachelor's, master's) unless the student or the saved details in the brackets say it; the fee table's own label is not the student's level.";
 export const SPAN_ASKED = " Never ask again whether their budget is per year or for the whole course, and never say which it is unless they did.";
@@ -1778,7 +1801,7 @@ export async function generalGuidance(
     const ask = typeof settled.out?.ask === "string" ? stripPromptMarkers(settled.out.ask).trim() : "";
     const options = Array.isArray(settled.out?.options) ? settled.out.options.filter((o): o is string => typeof o === "string").map((o) => stripPromptMarkers(o).trim()).filter((o) => o !== "") : [];
     const next: GuidanceNext = { ...(ask !== "" ? { ask } : {}), ...(options.length > 0 ? { options } : {}) };
-    return { kind: "answer", text: unsaidPreference(ownBudgetUnsaid(answer, input.question), input.question, input.memory?.facts), sources: [], ...(next.ask !== undefined || next.options !== undefined ? { next: nextUnsaid(next, input.question) } : {}) };
+    return { kind: "answer", text: withoutGuessedLevel(unsaidPreference(ownBudgetUnsaid(answer, input.question), input.question, input.memory?.facts), `${input.question} ${(input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text).join(" ")}`, input.memory?.facts), sources: [], ...(next.ask !== undefined || next.options !== undefined ? { next: nextUnsaid(next, input.question) } : {}) };
   } finally {
     if (timer) clearTimeout(timer);
   }
