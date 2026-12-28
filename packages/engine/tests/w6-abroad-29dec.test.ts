@@ -8,9 +8,9 @@ import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixt
 
 const DAY = () => new Date("2026-12-17T12:00:00Z");
 // A guest turn offline: the model answer (and the web answer, when given) are the given texts; the privacy judge says "general".
-async function guest(text: string, answer: string, o: { web?: string; partner?: "pathlynks-preprod" | "vidysea-dev"; context?: { q: string; a: string }[] } = {}) {
+async function guest(text: string, answer: string, o: { web?: string; next?: string; partner?: "pathlynks-preprod" | "vidysea-dev"; context?: { q: string; a: string }[] } = {}) {
   const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
-  const provider = new MockProvider({ responses: { "kb-general-guidance": { answer, inScope: true } as never } });
+  const provider = new MockProvider({ responses: { "kb-general-guidance": { answer, inScope: true, ...(o.next ? { nextLines: o.next } : {}) } as never } });
   const grounded = new MockGroundedAnswerer(async () => ({ text: o.web ?? answer, sources: o.web ? [{ title: "Education in Ireland", url: "https://www.educationinireland.com/en/fees" }, { title: "Immigration", url: "https://www.irishimmigration.ie/students" }] : [] }));
   const judge: LlmProvider = { kind: "mock", model: "judge-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
     assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
@@ -82,4 +82,14 @@ test("T-15: IELTS or TOEFL for Canada names no Student Direct Stream unless the 
   const asked = canadaExams("IELTS or TOEFL for Canada, and the SDS?", "en")!;
   assert.match(asked.message, /Student Direct Stream[\s\S]*closed it on 8 November 2024/u);
   assert.ok(asked.sources.some((s) => /canada\.ca/u.test(s.url)));
+});
+
+test("T-16: a visa-funds answer shows the amount in rupees, then the other ways to show the money, and the question last", async () => {
+  const model = "For an Australian student visa you show AUD 29,710 for 12 months of living costs, plus travel and the first year's fees.\n\nDo you want to know the course fees too?";
+  const r = await guest("How much money do I need to show for an Australian student visa?", model);
+  const m = r.message!;
+  assert.match(m, /AUD 29,710[\s\S]*₹17\.9 lakh[\s\S]*education loan[\s\S]*Do you want to know the course fees too\?/u, m);
+  assert.equal(m.split("?").length - 1, 1, m);
+  const hi = await guest("ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?", "ऑस्ट्रेलियाई वीज़ा के लिए 29,710 AUD दिखाने होते हैं।\n\nक्या आप कोर्स फ़ीस भी जानना चाहेंगे?");
+  assert.match(hi.message!, /₹17\.9 लाख[\s\S]*एजुकेशन लोन[\s\S]*जानना चाहेंगे\?/u, hi.message);
 });

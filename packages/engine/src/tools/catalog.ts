@@ -983,6 +983,18 @@ export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
   const lead = line.slice(0, at).replace(/^Official figure/u, lang === "en" ? "Source for the amounts above" : "Upar ki rakam ka source").replace(/^आधिकारिक आँकड़ा/u, "ऊपर की रकम का स्रोत");
   return `${lead}${all ? "" : `${f.part![lang]}; `}${rest === "" ? "" : `${rest} `}${f.source.url}`;
 }
+/** 29 Dec (T-16): the visa-funds amount the reply states, in rupees as well, in the same rounded style as the cost cards. Only the first amount of the figure (the year's money), only when the reply says it and shows no rupee amount yet. */
+const FUNDS_CUR: Readonly<Record<string, string>> = { au_living_funds: "AUD", ca_living_funds: "CAD", nz_living_funds: "NZD", ie_living_funds: "EUR", de_blocked_account: "EUR" };
+export function fundsRupeeLine(f: CuratedFigure, lang: Lang, reply: string): string {
+  const cur = FUNDS_CUR[f.id], rate = cur ? RUPEES[cur] : undefined;
+  if (!cur || !rate || /₹|\blakh\b|लाख/iu.test(reply)) return "";
+  const first = /(?:€|AUD\s|NZD\s|CAN\$)\s?(\d+(?:,\d+)*)/u.exec(f.lines.en)?.[1];
+  const said = latinDigits(reply);
+  if (!first || !said.includes(first)) return "";
+  const rupees = `₹${lakhs(Number(first.replace(/,/gu, "")) * rate)}`;
+  return ({ en: `In rupees that is about ${rupees} lakh (rounded, at 22 Dec 2026 rates).`, "hi-Latn": `Rupaye mein yeh lagbhag ${rupees} lakh hai (round kiya hua, 22 Dec 2026 ke rate par).`,
+    hi: `रुपये में यह लगभग ${rupees} लाख है (राउंड किया हुआ, 22 दिसंबर 2026 की दरों पर)।` })[lang];
+}
 export function figureSource(f: CuratedFigure): Source {
   return { id: `figure-${f.id}`, kind: "web", title: f.source.title, url: f.source.url };
 }

@@ -61,7 +61,7 @@ import { toolForAsk, toolKnownFrom, toolAskLines, isToolOrder, stepLeadFor, type
 import { afterOfferReply } from "../tools/after-offer.js";
 import { asksOneLine } from "./lang.js";
 import { apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
-import { germanyDocumentList } from "../tools/catalog.js";
+import { fundsRupeeLine, germanyDocumentList } from "../tools/catalog.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
@@ -5929,7 +5929,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // text, and none remains. A reply that keeps model text keeps its state. The no_answer count / gap already written by noAnswer stays:
           // it measures library and model coverage (neither answered), and the curated line is no answer from either (review, 9 Dec).
           const onlyOfficial = body === "" && result.response.state === "no_sourced_answer" && isOfficialSource(src);
-          result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + line, sources, ...(onlyOfficial ? { state: "ok" as const } : {}) } };
+          // 29 Dec (T-16): the question back stays last; the amount gets its rupee value and the official line (with the other ways to show the money) right after it.
+          const askTail = nextAsk !== undefined && body.endsWith(nextAsk) ? nextAsk : /(?:^|\n\n)([^\n]{4,200}[?？])$/u.exec(body)?.[1], head = askTail ? body.slice(0, body.length - askTail.length).trimEnd() : body;
+          const rupee = fundsRupeeLine(fig, s.replyLang ?? "en", head);
+          result = { ...result, response: { ...result.response, message: [head, rupee, line, askTail ?? ""].filter((x) => x !== "").join("\n\n"), sources, ...(onlyOfficial ? { state: "ok" as const } : {}) } };
         }
         // PL-G-070 (10 Dec, live): a cost comparison of two curated places gets both official, dated lines and both official pages, once each.
         // 28 Dec (signed, S-13, S-31): what our own earlier replies already said is not said again (never when the student asks to hear it again), and a Germany documents list always names the APS certificate.
