@@ -1917,7 +1917,14 @@ export function questionChips(group: ChipGroup, lang: Lang, asked?: string, at =
  * years, country), not by the PathLynks quiz and library. Asks to pick a career for oneself keep them, and so does a student who names a tool or asks
  * for a quiz or test; both sites are free, so crossing over answers a need, never a habit. A short follow-up ("and in India?") takes the earlier ask.
  */
-const CAREER_FACT_ASK = /\bsalar(?:y|ies)\b|\bpay(?:s|ing)?\b|\bearn(?:s|ings)?\b|\bwhat\s+does\s+an?\s+[a-z]+(?:\s+[a-z]+)?\s+do\b|\bwhich\s+careers?\s+(?:are|is)\s+(?:good|best)\s+for\s+(?:someone|people|those)\b|सैलरी|वेतन|\bkitni\s+salary\b/iu;
+const CAREER_FACT_ASK = new RegExp([
+  String.raw`\bsalar(?:y|ies)\b`, String.raw`\bkitni\s+salary\b`, "सैलरी", "वेतन",
+  // 29 Dec: pay and earn count only when they ask what a named job pays; "pay the visa fee" and "earn while studying" are not this.
+  String.raw`\bhow\s+much\s+(?:does|do|will|would)\s+(?:an?\s+|the\s+)?[a-z]+(?:\s+[a-z]+){0,2}\s+(?:earn|make|get\s+paid)\b`,
+  String.raw`\bwhat\s+(?:does|do)\s+(?:an?\s+|the\s+)?[a-z]+(?:\s+[a-z]+){0,2}\s+(?:earn|make|get\s+paid)\b`,
+  String.raw`\bpay\s+(?:of|for)\s+(?:an?\s+|the\s+)?[a-z]+(?:\s+[a-z]+){0,2}\s+in\b`,
+  String.raw`\bwhat\s+does\s+an?\s+[a-z]+(?:\s+[a-z]+)?\s+do\b`, String.raw`\bwhich\s+careers?\s+(?:are|is)\s+(?:good|best)\s+for\s+(?:someone|people|those)\b`,
+].join("|"), "iu");
 export function careerFactAsk(text: string, prior?: string): boolean {
   const t = (text ?? "").slice(0, 400).normalize("NFC");
   return CAREER_FACT_ASK.test(t) || (t.length <= 40 && prior !== undefined && CAREER_FACT_ASK.test(prior.slice(0, 400).normalize("NFC")));
@@ -1927,8 +1934,26 @@ export function fitsAskOnSite(t: CatalogTool, partner: string | undefined, text:
   if (/\b(?:quiz|test|assessment|library)\b|क्विज़|क्विज|टेस्ट|लाइब्रेरी/iu.test(text) || toolNamedIn(text, t)) return true;
   return !careerFactAsk(text, prior);
 }
-const SHORTLIST_ASK = /short\s?-?list|saved\s+universit|शॉर्टलिस्ट|सेव/iu;
-const FREE_ASK = /\b(?:is|are)\s+(?:it|this|that|vidysea|all\s+this)\s+free\b|\bfree\s+(?:hai|to\s+use)\b|मुफ़्त|मुफ्त|फ्री/iu;
+// 29 Dec (w6, T-15): a question about an English or admission test score is answered by the Test Requirements page, not the Visa card. A question that names the visa keeps it.
+const TEST_SCORE_ASK = W(String.raw`\b(?:ielts|toefl|pte|duolingo|gre|gmat|sat|act)\b|आईईएलटीएस|टोफेल|जीआरई|\b(?:english|language)\s+(?:test|score|exam)s?\b`);
+const VISA_WORD = W(String.raw`\bvisas?\b|वीज़?ा|वीजा`);
+export function testAskTools(tools: readonly CatalogTool[], partner: string | undefined, text: string, prior?: string): CatalogTool[] {
+  if (platformOfPartner(partner) !== "vidysea" || !tools.some((t) => t.intents.includes("visa"))) return [...tools];
+  const t = (text ?? "").slice(0, 400).normalize("NFC");
+  const about = TEST_SCORE_ASK.test(t) || (t.length <= 80 && prior !== undefined && TEST_SCORE_ASK.test(prior.slice(0, 400).normalize("NFC")));
+  if (!about || VISA_WORD.test(t)) return [...tools];
+  const test = catalogTool("test_requirements");
+  const rest = tools.filter((x) => !x.intents.includes("visa") && x !== test);
+  return test ? [test, ...rest].slice(0, 2) : rest;
+}
+
+const SHORTLIST_ASK = /short\s?-?list|saved\s+universit|शॉर्टलिस्ट|सेव(?![\u0900-\u097F])/iu;
+// 29 Dec: the subject is the site, "it" or "this" (never free scholarships, free translation or "free to apply"); "free to use" is the only "free to" that counts.
+const FREE_ASK = new RegExp([
+  String.raw`\b(?:is|are)\s+(?:it|this|that|vidysea|all\s+this)\s+free(?:\s+to\s+use|\s+of\s+cost)?\s*[?.!]*\s*$`,
+  String.raw`\b(?:kya\s+)?(?:ye|yeh|it|vidysea)\s+(?:bilkul\s+)?free\s+hai(?:\s+kya)?\b`, String.raw`\bfree\s+hai\s+kya\s+(?:ye|yeh|vidysea)\b`,
+  "(?:क्या\\s+)?(?:यह|ये|Vidysea)\\s+(?:मुफ़्त|मुफ्त|फ्री)\\s+है", "(?:मुफ़्त|मुफ्त|फ्री)\\s+है\\s+क्या\\s+(?:यह|ये|Vidysea)",
+].join("|").normalize("NFC"), "iu");
 const ABOUT_ASK = /\bwhat\s+is\s+vidysea\b|\babout\s+vidysea\b|\bvidysea\s+(?:kya\s+hai|ke\s+baare)|vidysea\s+क्या/iu;
 /** Fixed next questions that follow from the ask itself on Vidysea; undefined = this ask has none of its own (the older chips stand). */
 export function siteFollowUps(text: string, partner: string | undefined, lang: Lang, careerAsk = false): { label: string; ask: string }[] | undefined {

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider } from "@vc/providers";
 import { runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { careerFactAsk, catalogTool, fitsAskOnSite, questionChips, siteFollowUps } from "../src/tools/catalog.js";
+import { needsGuestContext, resolveGuestFollowUp } from "../src/student/graph.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const ANSWER = "A data analyst in Germany earns a good salary. Which city should we look at?";
@@ -70,4 +71,73 @@ test("5: a first decided question never stands bare: one plain sentence comes fi
   const said = out.response.message ?? "";
   assert.match(said, /depends on what you want/, said);
   assert.match(said, /What do you want this degree to lead to\?$/, said);
+});
+
+// ---- review repairs (cycle 1) ----
+const CAREER_ASKS = ["Which degree do I need for this career?", "How many years of study does this career take?", "Which country is good to study this career in?",
+  "Is career ke liye kaun si degree chahiye?", "Is career ke liye kitne saal padhna padta hai?", "Is career ke liye kis desh mein padhna accha rahega?",
+  "इस करियर के लिए कौन सी डिग्री चाहिए?", "इस करियर के लिए कितने साल पढ़ना पड़ता है?", "इस करियर के लिए किस देश में पढ़ना अच्छा रहेगा?"];
+const SALARY_Q = "What is the salary of a data analyst in Germany?";
+test("1: every career chip ask is a follow-up and carries the earlier career question; a first message with no earlier turn is untouched", () => {
+  const ctx = [{ q: SALARY_Q, a: "A data analyst in Germany earns well." }];
+  for (const ask of CAREER_ASKS) {
+    assert.equal(needsGuestContext(ask, ctx), true, ask);
+    assert.match(resolveGuestFollowUp(ask, ctx), /data analyst/u, ask);
+    assert.equal(needsGuestContext(ask, []), false, ask);
+    assert.equal(resolveGuestFollowUp(ask, []), ask, ask);
+  }
+});
+test("1: tapping a career chip after the salary question sends the career to the model and the web query", async () => {
+  for (const ask of [CAREER_ASKS[0]!, CAREER_ASKS[4]!, CAREER_ASKS[8]!]) {
+    const echo = (r: unknown) => ({ verdict: "general", masked: (r as { question: string }).question.replace(/^<<<GUEST_QUESTION\n/, "").replace(/\nGUEST_QUESTION>>>$/, ""), reason: "x" });
+    const judge = new MockProvider({ responses: { "guest-privacy-judge": echo as never } });
+    const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: ANSWER } as never } });
+    const webQueries: string[] = [];
+    const d = { guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 }, kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW,
+      hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined, careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) },
+      grounding: new MockGroundedAnswerer(async (req: unknown) => { webQueries.push(JSON.stringify(req)); return { text: ANSWER, sources: [] }; }) };
+    await runStudentTurn(d as never, { mode: "anonymous", text: ask, publicPartner: "vidysea-dev", context: [{ q: SALARY_Q, a: "A data analyst in Germany earns well." }] } as never);
+    assert.match(JSON.stringify(provider.calls) + webQueries.join(" "), /data analyst/iu, ask);
+  }
+});
+test("2: Devanagari service words are not a shortlist ask", () => {
+  for (const t of ["सेवा करना चाहता हूँ", "सेवा शर्तें क्या हैं"]) assert.equal(siteFollowUps(t, "vidysea-dev", "hi"), undefined, t);
+  assert.ok(siteFollowUps("मेरी यूनिवर्सिटी सेव करो", "vidysea-dev", "hi"));
+});
+test("3: only the site, it or this being free gets the free chips", () => {
+  for (const t of ["मुफ़्त स्कॉलरशिप कौन सी हैं", "फ्री ट्रांसलेशन", "फ्री में पढ़ाई कहाँ होती है", "Is it free to apply to universities?", "free scholarships kaun si hain"]) assert.equal(siteFollowUps(t, "vidysea-dev", "en"), undefined, t);
+  for (const t of ["is it free?", "Is Vidysea free to use?", "kya ye free hai?", "क्या यह मुफ़्त है?"]) assert.ok(siteFollowUps(t, "vidysea-dev", "en"), t);
+});
+test("4: pay and earn count only when they ask what a named job pays", () => {
+  for (const t of ["how do I pay the visa fee", "can I pay in instalments", "scholarship pays full fees?", "I earn 5 lakhs, can I afford Germany?", "can I earn while studying", "part time pay in Australia"]) assert.equal(careerFactAsk(t), false, t);
+  for (const t of ["how much does a nurse earn", "what do doctors get paid", "pay of a data analyst in Germany"]) assert.equal(careerFactAsk(t), true, t);
+});
+async function leadTurn(text: string, extra: Record<string, unknown>, signedIn = false) {
+  const decided = { intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "ask_why", searchText: null, countries: [], question: "What do you want this to lead to?", options: ["Research", "A job"], picks: [], about: "none" };
+  const echo = (r: unknown) => ({ verdict: "general", masked: (r as { question: string }).question.replace(/^<<<GUEST_QUESTION\n/, "").replace(/\nGUEST_QUESTION>>>$/, ""), reason: "x" });
+  const understand = { env: { VC_UNDERSTAND_MODE: "decide" }, onTurn: () => undefined, provider: new MockProvider({ responses: { "student-turn-decide": (() => decided) as never } }) };
+  const d = { guestPrivacyJudge: { provider: new MockProvider({ responses: { "guest-privacy-judge": echo as never } }), timeoutMs: 2000, hedgeMs: 1500 }, kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: !signedIn }), provider: new MockProvider({ responses: {} }), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined, understand };
+  const input = signedIn ? { mode: "authenticated", auth: { studentId: "s1", role: "student", tenantId: "vidysea-dev" }, threadId: "th", turnId: "tu", text, ...extra } : { mode: "anonymous", text, publicPartner: "vidysea-dev", ...extra };
+  return (await runStudentTurn(d as never, input as never)).response.message ?? "";
+}
+test("5: the lead shows on a first-turn choice question only", async () => {
+  const q = "Which masters should I do and where";
+  assert.match(await leadTurn(q, {}), /depends on what you want/);
+  assert.doesNotMatch(await leadTurn("hi", {}), /depends on what you want/);
+  assert.doesNotMatch(await leadTurn("I feel so low today", {}), /depends on what you want/);
+  const ctx = [1, 2].map((n) => ({ q: `earlier question ${n} about studying`, a: `answer ${n}.` }));
+  assert.doesNotMatch(await leadTurn(q, { context: ctx }), /depends on what you want/);
+  assert.match(await leadTurn(q, {}, true), /depends on what you want/);
+});
+
+test("T-15: a test-score ask on Vidysea gets Test Requirements, not Visa; a visa ask keeps Visa (English and Hinglish)", async () => {
+  for (const q of ["IELTS or TOEFL for Canada?", "Canada ke liye IELTS ya TOEFL chahiye?", "IELTS ya TOEFL kaun sa lun?"]) {
+    const r = await guest(q, "vidysea-dev", ["visa"]);
+    assert.ok(r.ids.includes("catalog-test_requirements"), `${q}: ${r.ids}`);
+    assert.ok(!r.ids.includes("catalog-visa") && !/Visa/.test(r.ui.replace(/Visa Readiness/g, "")), `${q}: ${r.ids} ${r.ui}`);
+  }
+  for (const q of ["does the visa need IELTS?", "visa ke liye IELTS chahiye kya?"]) {
+    const r = await guest(q, "vidysea-dev", ["visa"]);
+    assert.ok(r.ids.includes("catalog-visa"), `${q}: ${r.ids}`);
+  }
 });
