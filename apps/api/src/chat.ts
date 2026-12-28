@@ -1436,7 +1436,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         const all = drafts.map((d) => ({ d, title: titleOf(d.lines) })).filter((x) => x.title !== "");
         if (all.length >= 2) return { message: [say(DRAFT_LINES.pick, { list: all.slice(0, 5).map((x) => x.title).join("; ") }), ...essay].join(NL2), choices: all.slice(0, 3).map((x) => ({ label: cut(x.title, 40), ask: say(DRAFT_LINES.openAsk, { title: x.title }) })) };
       }
-      const draft = pinned ?? (ask.op === "form" ? found?.d ?? (active && (mapUtsForm(active).mapped || mapUtsForm(active).reason === "other_country") ? active : undefined) ?? drafts.find((d) => mapUtsForm(d).mapped) ?? drafts[0] : ask.op === "open" && named.length > 0 ? found?.d : found?.d ?? active ?? drafts[0]);
+      const draft = pinned ?? (ask.op === "form" ? found?.d ?? (active && (() => { const v = mapUtsForm(active); return v.mapped || v.reason === "other_country"; })() ? active : undefined) ?? drafts.find((d) => mapUtsForm(d).mapped) ?? drafts[0] : ask.op === "open" && named.length > 0 ? found?.d : found?.d ?? active ?? drafts[0]);
       // The country button was made for one version of one draft: when that draft now says something else, nothing is saved.
       const offered = offeredCountryFrom(before), nowCountry = draft?.lines.find((l) => l.key === "country")?.value;
       if (draft && writes && offered !== undefined && ask.values.some((v) => v.key === "country") && nowCountry !== undefined && small(nowCountry) !== small(offered))
