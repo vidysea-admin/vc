@@ -668,8 +668,8 @@ export function isSavedDataAsk(text: string): boolean {
  * university / course noun and "for me", plus words from the closed lists below, in any order. One other token (a name, "my", "applied", "status", "saved")
  * makes it false, and the privacy judge's verdict stands.
  */
-const FIND_VERBS = new Set(("find search suggest recommend get show dhundo dhundho dhoondo dhoondho khojo batao dikhao chahiye chaiye ढूंढो ढूँढो खोजो बताओ दिखाओ चाहिए").split(" "));
-const FIND_FILLERS = new Set(("some good best a an the any kuch koi achhi achha achhe अच्छी अच्छा अच्छे कोई कुछ masters bachelors mba btech undergraduate postgraduate please plz pls kripya कृपया").split(" "));
+const FIND_VERBS = new Set(("find search suggest recommend get show dhundo dhundho dhoondo dhoondho dhund dhundh dhoond dhoondh khojo batao bata dikhao dikha chahiye chaiye ढूंढो ढूँढो ढूंढ ढूँढ खोजो बताओ दिखाओ चाहिए").split(" "));
+const FIND_FILLERS = new Set(("some good best a an the any kuch koi achhi achha achhe अच्छी अच्छा अच्छे कोई कुछ masters bachelors mba btech undergraduate postgraduate do dijiye दो दीजिए please plz pls kripya कृपया").split(" "));
 const FIND_NOUNS = /^(?:scholarships?|colleges?|universit(?:y|ies)|courses?|स्कॉलरशिप(?:्स)?|कॉलेज(?:ेस)?|यूनिवर्सिटी|कोर्स)$/u;
 export function isFindForMeAsk(text: string): boolean {
   const t = (text ?? "").normalize("NFKC").toLowerCase().replace(/\bfor me\b|\bmere liye\b|मेरे लिए/gu, " _me ").replace(/\blook for\b/gu, " find ").replace(/\bmujhe\b|मुझे/gu, " _me ");
@@ -677,7 +677,7 @@ export function isFindForMeAsk(text: string): boolean {
   if (tokens.length === 0 || tokens.length > 9) return false;
   let verb = false, noun = false, me = false;
   for (const w of tokens) {
-    if (w === "_me") me = true;
+    if (w === "_me" || w === "me") me = true;
     else if (FIND_VERBS.has(w)) verb = true;
     else if (FIND_NOUNS.test(w)) noun = true;
     else if (!FIND_FILLERS.has(w) && countriesInLocalized(w).length === 0) return false;
@@ -4197,6 +4197,11 @@ const SOUND_FAMILY = " The first sentence reacts to what they said in plain word
 const REASON_START_RE = /^(?:because|since|as|kyunki|kyonki|kyuki|क्योंकि|i|i'm|im|me|my|mine|we|it|it's|its|mujhe|mera|meri|mere|main|मुझे|मेरा|मेरी|मेरे|मैं)(?![\p{L}\p{M}])/iu;
 const ASK_OR_MOVE_RE = /(?<![\p{L}\p{M}])(?:take|go|goto|open|tell|explore|compare|show|find|search|list|give|start|begin|let|check|see|visit|read|watch|play|book|call|talk|help|suggest|recommend|kholo|khol|dikhao|batao|bata|chalo|jao|le|chaliye|बताओ|दिखाओ|खोलो|चलो|ले)(?![\p{L}\p{M}])/iu;
 const searchIntentRe = (): RegExp => new RegExp(`${SHOW_WORD_RE.source}|(?<![\\p{L}\\p{M}])(?:which|suggest|recommend|admissions?|apply|applying|application|abroad|overseas|vide?sh\\w*|study\\s+(?:in|at)|want\\s+to\\s+(?:study|do|pursue)\\s+(?:in|at|from))(?![\\p{L}\\p{M}])|विदेश|एडमिशन|सर्च`, "iu");
+// "mujhe college batao", "I need a course", "mujhe flying school join karna hai", a bare "college": the student asks for one, whatever word the sentence starts with.
+const STUDY_THING = "col+eges?|universit\\w*|uni|courses?|scholarships?|institut\\w*|academ\\w*|schools?|degrees?|quiz|tests?|results?|कॉलेज\\S*|यूनिवर्सिटी\\S*|विश्वविद्यालय\\S*|कोर्स\\S*|स्कॉलरशिप\\S*|स्कूल\\S*|क्विज़?";
+const STUDY_THING_RE = new RegExp(`(?<![\\p{L}\\p{M}])(?:${STUDY_THING})(?![\\p{L}\\p{M}])`, "iu"), ONLY_STUDY_THING_RE = new RegExp(`^(?:(?:a|an|the|some|good|best|koi|achh?[aei]|कोई|अच्छा|अच्छे)\\s+)*(?:${STUDY_THING})$`, "iu");
+const ASKS_ONE_RE = /(?<![\p{L}\p{M}])(?:wants?|wanna|need|needs|looking\s+for|join|chahiye|chaiye|chahta|chahti|bata\w*|dikha\w*|dho?o?u?ndh?\w*|khoj\w*)(?![\p{L}\p{M}])|चाहिए|चाहता|चाहती|बता|दिखा|ढूंढ|ढूँढ|खोज|जॉइन/iu;
+const asksForStudyThing = (b: string): boolean => ONLY_STUDY_THING_RE.test(b) || (ASKS_ONE_RE.test(b) && STUDY_THING_RE.test(b));
 const wishAsksSearch = (w: string): boolean => ASKS_TO_SEE_RE.test(w) || COLLEGE_WISH_RE.test(w.normalize("NFKC")) || LIST_ASK_RE.test(w) || countriesInLocalized(w).length > 0;
 export function answersCareerWhy(text: string, seen: readonly SeenTurn[]): boolean {
   const own = (text ?? "").normalize("NFC").split(` ${SIGNED_IN_CARRY}`)[0]!.trim();
@@ -4204,7 +4209,7 @@ export function answersCareerWhy(text: string, seen: readonly SeenTurn[]): boole
   if (last === undefined || last.a === "" || !statesWish(last.q) || !canBeAnswer(own)) return false;
   const body = own.replace(/[?？!.\s]+$/u, "");
   const reason = REASON_START_RE.test(body) || (body.split(/\s+/u).length <= 4 && !ASK_OR_MOVE_RE.test(body));
-  if (!reason || searchIntentRe().test(body) || countriesInLocalized(body).length > 0) return false;
+  if (!reason || searchIntentRe().test(body) || asksForStudyThing(body) || countriesInLocalized(body).length > 0) return false;
   return !wishAsksSearch(last.q);
 }
 /**

@@ -68,7 +68,7 @@ test("a student who asked for a college or a country, then gave the reason, stil
 const NOT_FIND = ["find my scholarship application status", "show my applications to universities", "show colleges I applied to", "show my courses", "show my wishlist of colleges", "find the colleges I liked",
   "list my chosen universities", "find my counsellor's notes on colleges", "mere liye jo scholarships apply kiye wo batao", "show Priya's college list", "find colleges for my friend priya"];
 const FIND = ["scholarship dhundo mere liye", "scholarship chahiye mujhe", "mere liye scholarships batao", "मेरे लिए स्कॉलरशिप ढूंढो", "find scholarships for me", "mere liye college dhundo", "mere liye course dhundo",
-  "please find some good colleges for me", "kripya mere liye achhi university dhundo", "Search scholarships for me, please.", "कृपया मुझे कोई कॉलेज बताओ"];
+  "please find some good colleges for me", "kripya mere liye achhi university dhundo", "Search scholarships for me, please.", "कृपया मुझे कोई कॉलेज बताओ", "find me scholarships", "find me a scholarship please", "mujhe scholarship dhundh do", "mere liye scholarship dhoondh do"];
 test("find-for-me is true only for the bare closed shape", () => {
   for (const t of FIND) assert.equal(isFindForMeAsk(t), true, t);
   for (const t of NOT_FIND) assert.equal(isFindForMeAsk(t), false, t);
@@ -91,10 +91,13 @@ test("a sentence with a lowercase name never reaches the model or a search when 
 
 const WISH_TURN = [{ q: "I want to become a pilot", a: "What draws you to becoming a pilot?" }];
 test("not reasons: orders and asks after the why question are not answered as a reason", () => {
-  for (const t of ["take me to the quiz", "go to the quiz page", "open the career library", "Tell me more", "Explore careers", "compare it with engineering", "show me colleges", "because I want to work abroad", "I want to study in Germany"]) assert.equal(answersCareerWhy(t, WISH_TURN), false, t);
+  for (const t of ["take me to the quiz", "go to the quiz page", "open the career library", "Tell me more", "Explore careers", "compare it with engineering", "show me colleges", "because I want to work abroad", "I want to study in Germany",
+    "mujhe college batao", "मुझे कॉलेज बताओ", "मुझे कॉलेज चाहिए", "mujhe college chahiye", "mujhe course batao", "mujhe pilot courses chahiye", "mujhe scholarship chahiye", "mujhe quiz chahiye", "mujhe flying school join karna hai",
+    "I need colleges", "i want colleges", "I need a course", "I want colleges in Pune", "I want a scholarship", "college", "Because I want my results"]) assert.equal(answersCareerWhy(t, WISH_TURN), false, t);
 });
 test("reasons that only mention a study word are still reasons", () => {
-  for (const t of ["my uncle teaches at a university", "my dad studied at a college and loved it", "I took a course on it and loved it", "it is a good degree", "the money", "the uniform", "flying", "because I love flying and my uncle is one", "mujhe udna pasand hai", "मुझे उड़ना पसंद है और मेरे चाचा पायलट हैं"])
+  for (const t of ["my uncle teaches at a university", "my dad studied at a college and loved it", "I took a course on it and loved it", "it is a good degree", "the money", "the uniform", "flying", "because I love flying and my uncle is one", "mujhe udna pasand hai", "मुझे उड़ना पसंद है और मेरे चाचा पायलट हैं",
+    "money", "paisa", "salary", "पैसा", "uncle pilot hain", "mujhe izzat chahiye", "I want to make my parents proud because they worked hard", "my school had a flying club", "मुझे पैसा चाहिए"])
     assert.equal(answersCareerWhy(t, WISH_TURN), true, t);
 });
 test("only the wish turn the why belongs to counts, not the whole chat", () => {
