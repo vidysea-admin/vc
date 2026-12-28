@@ -1064,6 +1064,28 @@ export const REPORT_UNREAD: Readonly<Record<Own, string>> = Object.freeze({
   "hi-Latn": "Combined Report se aapke assessment results abhi padhe nahi ja sakte.",
   hi: "Combined Report से आपके असेसमेंट के नतीजे अभी पढ़े नहीं जा सकते।",
 });
+/** 28 Dec (T-048): the fixed lines that were English in a Hindi or Hinglish turn. No first-person verbs, so no gender is chosen for the chat. */
+export const NO_REPORT_LINE: Readonly<Record<Own, string>> = Object.freeze({
+  en: "I don't see a Combined Report on your PathLynks account yet.",
+  "hi-Latn": "Aapke PathLynks account par abhi koi Combined Report nahi dikh rahi.",
+  hi: "आपके PathLynks अकाउंट पर अभी कोई Combined Report नहीं दिख रही।",
+});
+export const MISSING_ASSESSMENT_NAMES_BY_LANG: Readonly<Record<Own, string>> = Object.freeze({
+  en: "I can't verify the names of your completed assessments yet.",
+  "hi-Latn": "Aapke poore hue assessments ke naam abhi pakke taur par nahi dekhe ja sakte.",
+  hi: "आपके पूरे किए गए असेसमेंट के नाम अभी पक्के तौर पर नहीं देखे जा सकते।",
+});
+export const MISSING_LEARNING_STYLE_BY_LANG: Readonly<Record<Own, string>> = Object.freeze({
+  en: "I can't verify your learning-style result yet.",
+  "hi-Latn": "Aapke learning style ka result abhi pakke taur par nahi dekha ja sakta.",
+  hi: "आपकी सीखने की शैली का नतीजा अभी पक्के तौर पर नहीं देखा जा सकता।",
+});
+/** The headings of the Combined Report summary. The Sources line stays as it is: it names the data source. */
+export const REPORT_WORDS: Readonly<Record<Own, Readonly<Record<"head" | "strengths" | "grow" | "advice", string>>>> = Object.freeze({
+  en: { head: "Your Pathlynks Combined Report, in short:", strengths: "Strengths", grow: "Areas to grow", advice: "Recommendation" },
+  "hi-Latn": { head: "Aapki PathLynks Combined Report, sankshep mein:", strengths: "Aapki khoobiyan", grow: "Jahan aur kaam kar sakte hain", advice: "Sujhav" },
+  hi: { head: "आपकी PathLynks Combined Report, संक्षेप में:", strengths: "आपकी खूबियाँ", grow: "जहाँ और काम कर सकते हैं", advice: "सुझाव" },
+});
 /** How many assessments are finished, and what they look at. */
 export function finishedLine(lang: Own, n: number, names: readonly string[]): string {
   const about = aboutLines(lang, names), list = !about && names.length > 0 ? `: ${names.join(", ")}` : "";
@@ -2153,12 +2175,12 @@ export const REMEMBER_LINES = Object.freeze({
   /** The save question. A typed yes or no right after it answers exactly the listed items. */
   ask: lines("Should I save this to your profile? Say yes or no.", "क्या मैं इसे आपकी प्रोफ़ाइल में सेव कर दूँ? हाँ या नहीं लिखिए।", "Kya main ise aapki profile mein save kar doon? Haan ya nahi likhiye."),
   /** Used when the answer above already asks something, so a yes would be unclear. */
-  card: lines("It is not saved yet. Press Save on the card to keep it.", "यह अभी सेव नहीं हुआ है। रखने के लिए कार्ड पर Save दबाइए।", "Yeh abhi save nahi hua hai. Rakhne ke liye card par Save dabaiye."),
+  card: lines("It is not saved yet. Press Save on the card to keep it.", "यह अभी सेव नहीं हुआ है। रखने के लिए कार्ड पर \"सेव करें\" दबाइए।", "Yeh abhi save nahi hua hai. Rakhne ke liye card par Save dabaiye."),
   already: lines("I already have this saved:\n{list}", "यह पहले से सेव है:\n{list}", "Yeh pehle se save hai:\n{list}"),
   account: lines("Your name, class, marks, school and contact details belong in your account on this site, so I do not save them from the chat.", "आपका नाम, कक्षा, अंक, स्कूल और संपर्क की जानकारी इस साइट के आपके अकाउंट में रहती है, इसलिए वह चैट से सेव नहीं होती।", "Aapka naam, class, marks, school aur contact details is site ke aapke account mein rehte hain, isliye woh chat se save nahi hote."),
   private: lines("I do not save health, religion, caste, family income or similar private details.", "सेहत, धर्म, जाति, परिवार की आय या ऐसी निजी जानकारी यहाँ सेव नहीं की जाती।", "Sehat, dharm, jaati, family income ya aisi private details yahan save nahi ki jaati."),
   nothing: lines("I could not find a detail to save in that message.", "उस संदेश में सेव करने लायक कोई जानकारी नहीं मिली।", "Us message mein save karne layak koi detail nahi mili."),
-  late: lines("I am still noting that down. It is not saved yet. If a Save card does not appear here in a few seconds, please send it once more.", "यह अभी नोट हो रहा है। यह अभी सेव नहीं हुआ है। कुछ सेकंड में यहाँ Save कार्ड न दिखे, तो कृपया एक बार फिर भेजिए।", "Yeh abhi note ho raha hai. Yeh abhi save nahi hua hai. Kuch second mein yahan Save card na dikhe, to please ek baar phir bhejiye."),
+  late: lines("I am still noting that down. It is not saved yet. If a Save card does not appear here in a few seconds, please send it once more.", "यह अभी नोट हो रहा है। यह अभी सेव नहीं हुआ है। कुछ सेकंड में यहाँ सेव का कार्ड न दिखे, तो कृपया एक बार फिर भेजिए।", "Yeh abhi note ho raha hai. Yeh abhi save nahi hua hai. Kuch second mein yahan Save card na dikhe, to please ek baar phir bhejiye."),
   failed: lines("I could not note that detail just now, so it is not saved. Please send it once more.", "वह जानकारी अभी नोट नहीं हो पाई, इसलिए सेव नहीं है। कृपया एक बार फिर भेजिए।", "Woh detail abhi note nahi ho payi, isliye save nahi hai. Please ek baar phir bhejiye."),
   off: lines("Saving details is off for this chat, so I cannot keep that.", "इस चैट में जानकारी सेव करना बंद है, इसलिए यह रखी नहीं जा सकती।", "Is chat mein details save karna band hai, isliye yeh rakhi nahi ja sakti."),
   saved: lines("Saved. {label}: {value}.", "सेव हो गया। {label}: {value}।", "Save ho gaya. {label}: {value}."),
@@ -2169,7 +2191,7 @@ export const REMEMBER_LINES = Object.freeze({
   keptOld: lines("Kept {old}. {label} has not changed.", "{old} ही रखा गया है। {label} नहीं बदला।", "{old} hi rakha gaya hai. {label} nahi badla."),
   nothingLeft: lines("Nothing from that list is waiting to be saved. You can see or change saved details under \"What I remember\".", "उस सूची में से कुछ भी सेव होने के लिए बाकी नहीं है। सेव की हुई जानकारी \"What I remember\" में देखी या बदली जा सकती है।", "Us list mein se kuch bhi save hone ke liye baaki nahi hai. Save ki hui details \"What I remember\" mein dekhi ya badli ja sakti hain."),
   /** A change already asked about and answered with a typed yes: only its card carries the reference that lets it replace a saved detail (contract Q19). */
-  useCard: lines("To change {label} from \"{old}\" to \"{value}\", press Save on the card.", "\"{label}\" को \"{old}\" से बदलकर \"{value}\" करने के लिए कार्ड पर Save दबाइए।", "\"{label}\" ko \"{old}\" se badalkar \"{value}\" karne ke liye card par Save dabaiye."),
+  useCard: lines("To change {label} from \"{old}\" to \"{value}\", press Save on the card.", "\"{label}\" को \"{old}\" से बदलकर \"{value}\" करने के लिए कार्ड पर \"सेव करें\" दबाइए।", "\"{label}\" ko \"{old}\" se badalkar \"{value}\" karne ke liye card par Save dabaiye."),
   askNew: lines("Should I remember {label} as \"{value}\"? Please confirm or say no.", "क्या मैं \"{label}\" के लिए \"{value}\" याद रखूँ? हाँ या नहीं लिखिए।", "Kya main \"{label}\" ke liye \"{value}\" yaad rakhoon? Haan ya nahi likhiye."),
   askChange: lines("Should I change {label} from \"{old}\" to \"{value}\"? Please confirm or say no.", "क्या मैं \"{label}\" को \"{old}\" से बदलकर \"{value}\" कर दूँ? हाँ या नहीं लिखिए।", "Kya main \"{label}\" ko \"{old}\" se badalkar \"{value}\" kar doon? Haan ya nahi likhiye."),
 });
@@ -2342,7 +2364,7 @@ export const GUEST_SAVED_UNIS_SIGN_IN_TEXT: Readonly<Record<ReplyLang, string>> 
 export const NOTHING_REMOVED_BY_LANG = {
   en: "I haven't removed anything. To remove a saved detail, open \"What I remember\" and press Forget beside it.",
   "hi-Latn": "Maine kuch hataya nahi hai. Koi saved detail hatani ho to \"What I remember\" kholiye aur uske saamne Forget dabaiye.",
-  hi: "मैंने कुछ हटाया नहीं है। कोई सेव की हुई जानकारी हटानी हो तो \"What I remember\" खोलिए और उसके सामने Forget दबाइए।",
+  hi: "मैंने कुछ हटाया नहीं है। कोई सेव की हुई जानकारी हटानी हो तो \"What I remember\" खोलिए और उसके सामने \"भूल जाएँ\" दबाइए।",
 } as const;
 export const UNSAVED_OFFER_BY_LANG = {
   en: "I haven't saved or changed anything yet. If you want me to remember it, say \"remember that\" and I'll ask you to confirm.",
@@ -2418,14 +2440,14 @@ export const SHORTLIST_WORDS: Readonly<Record<ReplyLang, Readonly<Record<"one" |
     dup: "{name} पहले से आपकी Vidysea शॉर्टलिस्ट में है, इसलिए कुछ नहीं जोड़ा गया।", none: "Vidysea की खोज में मुझे {q} नहीं मिला, इसलिए कुछ नहीं जोड़ा गया। नीचे की खोज में आप इसे खुद देख सकते हैं।",
     down: "Vidysea की खोज से अभी जवाब नहीं आया, इसलिए कुछ नहीं जोड़ा गया। नीचे की खोज खोलकर आप वहीं से शॉर्टलिस्ट कर सकते हैं।",
     which: "आपकी Vidysea शॉर्टलिस्ट में किस यूनिवर्सिटी का कौन सा कोर्स जोड़ना है? दोनों के नाम लिखिए।", guest: "इसे अपनी Vidysea शॉर्टलिस्ट में जोड़ने के लिए साइन इन कीजिए; नीचे की खोज बिना अकाउंट के भी खुलती है।",
-    title: "इस कोर्स को अपनी Vidysea शॉर्टलिस्ट में जोड़ें", programme: "कोर्स", university: "यूनिवर्सिटी", place: "जगह", tick: "मैं इसे अपनी शॉर्टलिस्ट में जोड़ना चाहता/चाहती हूँ", button: "शॉर्टलिस्ट करें", search: "Vidysea पर खोजें", open: "खोलें" },
+    title: "इस कोर्स को अपनी Vidysea शॉर्टलिस्ट में जोड़ें", programme: "कोर्स", university: "यूनिवर्सिटी", place: "जगह", tick: "ठीक है, इसे मेरी शॉर्टलिस्ट में जोड़ दीजिए", button: "शॉर्टलिस्ट करें", search: "Vidysea पर खोजें", open: "खोलें" },
   "hi-Latn": { it: "ye programme", missed: "Vidysea search mein mujhe {q} nahi mila.", unread: "Vidysea search mein {q} abhi nahi dekha ja saka.", rest: "Ek baar mein teen hi dikhte hain; baaki inke baad poochh lijiye.",
     one: "Mujhe Vidysea par {name} mila. Ise apni shortlist mein jodne ke liye box par tick kijiye aur Shortlist dabaiye. Usse pehle kuch nahi judta.",
     many: "Vidysea par ye programmes aapki baat se milte hain. Jo chahiye us par tick kijiye aur Shortlist dabaiye. Usse pehle kuch nahi judta.",
     dup: "{name} pehle se aapki Vidysea shortlist mein hai, isliye kuch nahi joda gaya.", none: "Vidysea search mein mujhe {q} nahi mila, isliye kuch nahi joda gaya. Neeche ki search mein aap ise khud dekh sakte hain.",
     down: "Vidysea search se abhi jawab nahi aaya, isliye kuch nahi joda gaya. Neeche ki search kholkar aap wahin se Shortlist kar sakte hain.",
     which: "Aapki Vidysea shortlist mein kis university ka kaun sa programme jodna hai? Dono ke naam likhiye.", guest: "Ise apni Vidysea shortlist mein jodne ke liye sign in kijiye; neeche ki search bina account ke bhi khulti hai.",
-    title: "Is programme ko apni Vidysea shortlist mein jodein", programme: "Programme", university: "University", place: "Jagah", tick: "Main ise apni shortlist mein jodna chahta/chahti hoon", button: "Shortlist", search: "Vidysea par search", open: "Kholein" },
+    title: "Is programme ko apni Vidysea shortlist mein jodein", programme: "Programme", university: "University", place: "Jagah", tick: "Theek hai, ise meri shortlist mein jod dijiye", button: "Shortlist", search: "Vidysea par search", open: "Kholein" },
 };
 
 /** Where a student's papers are uploaded, for a signed-in PathLynks student: the switch card goes with it. NOT human-vetted yet in Hindi and Hinglish. */

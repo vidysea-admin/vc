@@ -179,6 +179,7 @@ import { withoutClosedOffers } from "./lang.js";
 import { assessmentListHint, guidanceNextOptions } from "./classify.js";
 import { offersClosedScheme } from "./lang.js";
 import { BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, lastQuestionLine, payHint, workdayHint } from "./lang.js";
+import { NO_REPORT_LINE, MISSING_ASSESSMENT_NAMES_BY_LANG, MISSING_LEARNING_STYLE_BY_LANG, REPORT_WORDS } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
 // ---------------------------------------------------------------------------
@@ -368,7 +369,7 @@ export function careerFitMessage(categories: ReadonlyArray<unknown>, careers: Re
 }
 
 /** T-057 C2: the latest Combined Report summary (the student's own report), bounded and attributed. */
-export function reportMessage(row: Record<string, unknown> | null, maxLength = PATHLYNKS_MESSAGE_MAX): string | undefined {
+export function reportMessage(row: Record<string, unknown> | null, maxLength = PATHLYNKS_MESSAGE_MAX, lang: "en" | "hi-Latn" | "hi" = "en"): string | undefined {
   if (!row) return undefined;
   const summary = shown(row.summary, 1_200);
   const strengths = shownList(row.strengths, 6);
@@ -376,12 +377,13 @@ export function reportMessage(row: Record<string, unknown> | null, maxLength = P
   const rec = shown(row.recommendation, 600);
   if (!summary && strengths.length === 0 && grow.length === 0) return undefined;
   const sources = "Sources: Pathlynks combined_report_llm_data.";
+  const w = REPORT_WORDS[lang]; // 28 Dec: the headings follow the language of the ask
   const body = [
-    "Your Pathlynks Combined Report, in short:",
+    w.head,
     ...(summary ? [summary] : []),
-    ...(strengths.length ? [`Strengths: ${strengths.join("; ")}.`] : []),
-    ...(grow.length ? [`Areas to grow: ${grow.join("; ")}.`] : []),
-    ...(rec ? [`Recommendation: ${rec}`] : []),
+    ...(strengths.length ? [`${w.strengths}: ${strengths.join("; ")}.`] : []),
+    ...(grow.length ? [`${w.grow}: ${grow.join("; ")}.`] : []),
+    ...(rec ? [`${w.advice}: ${rec}`] : []),
   ].join("\n");
   // The citation always survives the reply cap: the body is cut first.
   return `${body.slice(0, Math.max(0, maxLength - sources.length - 1))}\n${sources}`;
@@ -597,19 +599,19 @@ async function assessmentEvidence(
     } else if (!asksNames && !learning) notSeen();
     if (noneSaid) { /* the none-yet line already answers the names ask */ }
     else if (asksNames && hasTitles) { lines.push(titles.map(t => "- " + cleanText(t)).join("\n")); verified=true; }
-    else if (asksNames) lines.push(MISSING_ASSESSMENT_NAMES);
+    else if (asksNames) lines.push(MISSING_ASSESSMENT_NAMES_BY_LANG[lang]);
   }
   if (style) lines.push(style);
   if (missing && explain && (noAssessments || startedSome)) sayNone();
-  else if (missing) lines.push(unread ?? MISSING_LEARNING_STYLE);
+  else if (missing) lines.push(unread ?? MISSING_LEARNING_STYLE_BY_LANG[lang]);
   if (biology && !useReportStep) lines.push(BIOLOGY_PRACTICE);
   if (biology && useReportStep && !styleConflict) lines.push("Open your Learning Style report in Know Yourself so I can suggest a biology exercise based on your result.");
   if (asksReport) {
-    const detail = reportMessage(report ?? null, maxLength - lines.join("\n").length - 1);
+    const detail = reportMessage(report ?? null, maxLength - lines.join("\n").length - 1, lang);
     if (detail) { lines.push(detail); verified=true; }
     else if ((noAssessments || startedSome) && !asksLearning) sayNone();
     else if (!asksLearning || /\bcombined report\b/i.test(text)) {
-      if (report === null) lines.push("I don't see a Combined Report on your PathLynks account yet."); else if (verified || names || learning) { lines.push(REPORT_UNREAD[lang]); reportUnread = !asksNames && !asksLearning; } else notSeen();
+      if (report === null) lines.push(NO_REPORT_LINE[lang]); else if (verified || names || learning) { lines.push(REPORT_UNREAD[lang]); reportUnread = !asksNames && !asksLearning; } else notSeen();
     }
   }
   // With a screen check on its way the page may still show the result, so "you may not have finished one" is not said beside it.
@@ -6593,7 +6595,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           break;
         case "pathlynks_report":
           if (data !== null && !isRecord(data)) return done(PATHLYNKS_UNAVAILABLE_TEXT);
-          message = reportMessage(data) ?? "I don't see a Combined Report on your Pathlynks account yet.";
+          { const rl = dataPageLang(input.text); message = reportMessage(data, undefined, rl) ?? (rl === "en" ? "I don't see a Combined Report on your Pathlynks account yet." : NO_REPORT_LINE[rl]); }
           break;
         case "pathlynks_quest_progress": {
           if (data !== null && !isRecord(data)) return done(PATHLYNKS_UNAVAILABLE_TEXT);
