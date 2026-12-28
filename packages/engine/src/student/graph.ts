@@ -185,6 +185,7 @@ import {
 // 23 Dec: the reply wording tables live in ./lang.ts too (this file is at the repository's 1 MB limit for one file).
 import { withoutClosedOffers } from "./lang.js";
 import { assessmentListHint, guidanceNextOptions } from "./classify.js";
+import { fitsAskOnSite, siteFollowUps, testAskTools } from "../tools/catalog.js";
 import { offersClosedScheme } from "./lang.js";
 import { BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, lastQuestionLine, payHint, workdayHint } from "./lang.js";
 import { NO_REPORT_LINE, MISSING_ASSESSMENT_NAMES_BY_LANG, MISSING_LEARNING_STYLE_BY_LANG, REPORT_WORDS } from "./lang.js";
@@ -1938,11 +1939,15 @@ function homeCountries(text: string): string[] {
   for (const m of text.matchAll(/\bfrom\s+(?:the\s+)?([\p{L}]+(?:\s+[\p{L}]+)?)/giu)) out.push(...countriesInLocalized(m[1]!));
   return out;
 }
+/** 29 Dec (w6): the next-question chips under a career answer on Vidysea say "this career" / "is career ke liye" / "इस करियर के लिए"; with an earlier turn they are a follow-up about its career. */
+// "this career fair", "that career day" name an event, not the career talked about before.
+const CAREER_CHIP_ASK = /\b(?:this|that)\s+career\b(?!\s+(?:fair|day|expo|event|talk|session|webinar|week|counsell?ing|counsell?or|page|library|test|quiz|quest|guide|site|portal|cent(?:er|re))s?\b)|\bis\s+career\s+ke\s+liye\b|इस\s+करियर\s+के\s+लिए/iu;
+const careerChipFollowUp = (text: string): boolean => text.length <= 90 && CAREER_CHIP_ASK.test(text.normalize("NFC"));
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
   ((context?.length ?? 0) > 0 && BARE_SCORE_TARGET.test(text.normalize("NFKC").trim().replace(/\s+/gu, " "))) ||
   // r39: a distressed ask never opens the context judge (it carries nothing either; see carryPreviousQuestion).
-  (context?.length ?? 0) > 0 && !distressAsk(text) && !newTermAsk(text, context) && (isNextStepAsk(text, true) || listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || topicAskShape(text) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || BUDGET_FIT_RE.test(text) || namedFollowUpKind(text) !== undefined || referenceStepFollowUp(text) || prepExamFollowUp(text, context ?? []) || likingBefore(text, context!.at(-1)!.q) !== "");
+  (context?.length ?? 0) > 0 && !distressAsk(text) && !newTermAsk(text, context) && (isNextStepAsk(text, true) || listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || topicAskShape(text) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || BUDGET_FIT_RE.test(text) || namedFollowUpKind(text) !== undefined || referenceStepFollowUp(text) || prepExamFollowUp(text, context ?? []) || careerChipFollowUp(text) || likingBefore(text, context!.at(-1)!.q) !== "");
 /** FR-VD5: a pronoun follow-up with no topic, subject or country of its own ("How long is it valid for?"). */
 function pronounFollowUp(text: string): boolean {
   // Review (two blind reviewers): a bare pronoun matched chit-chat and new questions ("Is it hard?", "Thank you, that helps", "What is IT?").
@@ -3130,6 +3135,11 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
     const lastQ = context[context.length - 1]?.q ?? "";
     if (countriesIn(lastQ).length === 0 && pathlynksSubjectWords(lastQ).length === 0) return typed;
   }
+  // 29 Dec (w6): a tap on "Which degree do I need for this career?" carries the earlier career question (masked, judged), like any other follow-up.
+  if (careerChipFollowUp(fixed) && !distressAsk(fixed)) {
+    const carried = carryPreviousQuestion(fixed, context, redact);
+    if (carried) return carried;
+  }
   if (guestCarryShapeBase(fixed)) {
     // P0-f2: the earlier question's own words never cross; only allow-listed subject and topic words and one country do.
     // A cost ask whose earlier question holds anything personal (identity or possessive words, digits, an address or a link) carries only
@@ -4120,6 +4130,10 @@ function talkTopic(turns: readonly SeenTurn[]): { label: string; path: string; t
 
 /** The model's question, or undefined when a rule refuses it: one plain sentence in the reply language, no figure or claim of its own, no ask for a personal detail, and
  *  nothing the chat already knows. */
+/** "Where is my shortlist?", "which documents do I need?": a fact or a place on the site, not a choice to talk over. */
+const FACT_WHICH_RE = /\bwhere\s+(?:is|are|can\s+i\s+(?:find|see|open))\b|\b(?:which|konsa|konse|konsi|kaunsa|kaunse|kaunsi|kaun\s+(?:sa|se|si))\s+(?:documents?|papers?|certificates?|forms?|pages?|visas?|exams?|tests?|fees?)\b|(?:कौन\s*(?:सा|से|सी))\s+(?:दस्तावेज़|दस्तावेज|डॉक्यूमेंट|काग़ज़|कागज|फ़ॉर्म|फॉर्म|वीज़ा|वीजा|परीक्षा|टेस्ट)|(?:shortlist|page|documents?)\s+(?:kahan|kahaan)\b/iu;
+/** 29 Dec (w6): a choice question (best, which, should I, where) in English, Hinglish or Hindi; a greeting or a feeling is not one. */
+const CHOICE_ASK_RE = /\b(?:best|which|should\s+i|where|konsa|konse|konsi|kaunsa|kaunse|kaunsi|kaun\s+(?:sa|se|si)|kahan|kahaan)\b|कौन\s*(?:सा|से|सी)|कहाँ|कहां/iu;
 function moveQuestion(raw: string | null, t: MoveTurn): string | undefined {
   if (raw === null) return undefined;
   const own = ownWords(t);
@@ -5999,6 +6013,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // 2 Dec (owner): a general study ask on the Vidysea key gets one fixed line that names Vidysea's own tool (University Finder, College Compare,
       // Course Compare, Career Library), and the tool joins the sources. Closed vocabulary on the masked text; never on crisis, sign-in or error replies.
       // Gated on the reply KIND, not on state alone: the out-of-scope decline (`noToolReply`), sign-in, crisis, stress and error replies carry no tool.
+      let careerDropped = false; // 28 Dec (w6): the career tools of this turn were left out for the site; its own next steps stand under the answer
       if (s.input.mode === "anonymous" && !noToolReply && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text)) {
         const noTool = s.guestNoTool ?? catalogToolGuard(s.input.text);
         // B2-5 (5 Dec): the judge's valid pick stays first; when it names none, times out or is down, the closed intent table (career, course
@@ -6007,7 +6022,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const judged = s.guestTools !== undefined && !noTool && !asksUnnamedInterest(s.input.text) ? toolsForSite(s.guestTools, s.input.publicPartner) : [];
         // 6 Dec (PL-57): the intent pick made before the earlier turns were dropped (guestCarryTools) is used when present.
         const intent = judged.length > 0 || noTool ? [] : s.guestCarryTools !== undefined ? toolsForSite(s.guestCarryTools, s.input.publicPartner) : intentToolsFor(s.input.text, s.input.publicPartner);
-        const chosen = judged.length > 0 ? judged : intent.length > 0 ? intent : s.guestTools !== undefined ? [] : undefined;
+        const chosenAll = judged.length > 0 ? judged : intent.length > 0 ? intent : s.guestTools !== undefined ? [] : undefined;
+        // 28 Dec (w6): on Vidysea a career or salary answer is not followed by the PathLynks quiz and library unless the student asked to pick a career or named them.
+        const guestPartner = s.input.publicPartner, guestPrior = s.input.context?.at(-1)?.q;
+        const chosen = chosenAll && testAskTools(chosenAll.filter((t) => fitsAskOnSite(t, guestPartner, s.input.text, guestPrior)), guestPartner, s.input.text, guestPrior);
+        if (chosenAll !== undefined && chosen !== undefined && chosen.length < chosenAll.length) careerDropped = true;
         // Review 2 Dec: an empty pick (judge said none, or the ids were for the other site) falls back to the old word-pattern promo unless the
         // topic guard says this ask never carries a tool.
         if (chosen !== undefined && chosen.length > 0) {
@@ -6033,7 +6052,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
               result = { ...result, response: { ...result.response, message: message + "\n\n" + fit.extra + tail, sources, ...(fit.signIn ? { signInSuggested: true } : {}) } };
             }
           }
-        } else if (!noTool) {
+        } else if (!noTool && !careerDropped) {
         const promo = guestToolPromo(s.input.publicPartner, s.input.text, s.replyLang ?? "en");
         if (promo && !(result.response.message ?? "").includes(promo.source.url ?? "") && (result.response.message ?? "").trimEnd().length + 2 + promo.line.length <= STUDENT_MESSAGE_MAX - 400) {
           const message = (result.response.message ?? "").trimEnd();
@@ -6085,7 +6104,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           ? talkSearch(s.input.text, r.message ?? "") : undefined);
         // 13 Dec: an answered ("ok") reply with tools also carries 2-3 fixed next-question chips.
         // 14 Dec (reply shape): the guarded options of a guidance answer replace the fixed chips (and show on their own when no tool card is drawn).
-        const modelChips = nextChips && nextChips.length > 0 ? nextChips : undefined;
+        // 28 Dec (w6): on Vidysea the chips follow from the ask itself (what it is, free, shortlist, a career or salary answer); the model's own answers to its question come first.
+        const siteChips = guest && r.state === "ok" && !offered ? siteFollowUps(s.input.text, partner, s.replyLang ?? "en", careerDropped) : undefined;
+        const modelChips = nextChips && nextChips.length > 0 ? nextChips : siteChips && siteChips.length > 0 ? siteChips : undefined;
         const ui = cardUi ?? (oneLineAsk ? undefined : (countryChips && r.state === "ok" ? chipsOnlyUi(countryChips) : undefined)
           ?? toolCardsUi(tools, offered ? s.replyLang ?? "en" : cardLang, guest, offered, modelChips ? { lang: s.replyLang ?? "en", items: modelChips }
             : r.state === "ok" ? { lang: s.replyLang ?? "en", place: singleDestination(s.input.text), asked: s.input.text } : undefined)
@@ -6104,7 +6125,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const gate = s.input.mode === "anonymous" && r.state === "sign_in_required" && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text)
         ? ([[GUEST_OWN_DATA_SIGN_IN_TEXT, "career"], [GUEST_SAVED_UNIS_SIGN_IN_TEXT, "find"]] as const).flatMap(([table, group]) => (["en", "hi-Latn", "hi"] as const).filter((l) => table[l] === r.message).map((l) => ({ l, group })))[0] : undefined;
       if (gate && s.input.mode === "anonymous") {
-        const ui = chipsOnlyUi(questionChips(platformOfPartner(s.input.publicPartner) === "vidysea" ? "find" : gate.group, gate.l));
+        const ui = chipsOnlyUi(questionChips(platformOfPartner(s.input.publicPartner) === "vidysea" ? (gate.group === "find" ? "shortlist" : "find") : gate.group, gate.l)); // 28 Dec (w6): a saved-universities ask on Vidysea gets the finder and adding chips
         if (ui) done = { ...done, response: TurnResponseSchema.parse({ ...r, ui }) };
       }
       // 8 Dec (PL-70, Umesh: option c): a PathLynks reply never links the Vidysea dev site. Every Vidysea link (text, sources, cards) points to
@@ -7231,7 +7252,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const { showFirst } = MOVE_WORDS[t.lang];
         const chips = (moveChips(d.options, t.lang).nextChips ?? []).slice(0, opened ? 2 : 3);
         const nextChips = opened ? [...chips, { label: showFirst, ask: showFirst }] : chips;
-        return { result: movedReply(t.input, question, nextChips.length > 0 ? { nextChips } : {}) };
+        // 29 Dec (w6, T-22): only the first turn of the chat and a choice question with no country named never stands bare; one plain sentence says why it is asked. Hindi and Hinglish not human-vetted.
+        const lead = t.seen.length === 0 && CHOICE_ASK_RE.test(t.input.text.normalize("NFC")) && !FACT_WHICH_RE.test(t.input.text.normalize("NFC")) && d.countries.length === 0 && countriesInLocalized(t.input.text).length === 0 ? { en: "The best choice depends on what you want from it, so one quick question first.", "hi-Latn": "Sahi choice is par depend karti hai ki aap isse kya chahte hain, isliye pehle ek chhota sawaal.", hi: "सही चुनाव इस पर निर्भर है कि आप इससे क्या चाहते हैं, इसलिए पहले एक छोटा सवाल।" }[t.lang] : undefined;
+        return { result: movedReply(t.input, lead ? `${lead}\n\n${question}` : question, nextChips.length > 0 ? { nextChips } : {}) };
       }
       // 23 Dec (carry): every page sends its state, the home page too. A question that is not about its results keeps the path to the ordinary answer.
       case "summarise_page":
