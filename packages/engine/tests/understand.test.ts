@@ -533,8 +533,9 @@ test("Study budget: for a master's in Ireland a web answer needs both the tuitio
   assert.match(official, /^For a master’s in Ireland, plan for roughly €35,000–€67,000 for one year in Dublin, tuition and living together \(about ₹34\.7–66\.3 lakh\)\./u);
   assert.match(official, /€14,000.*€40,000[\s\S]*€21,050.*€27,050/);
   const both = await ask("In 2026, tuition for a master's in Ireland is €12,000 to €35,000 a year. In 2026, living costs in Dublin are about €1,500 a month.");
-  assert.match(both, /€12,000 to €35,000[\s\S]*€1,500 a month/u);
-  assert.doesNotMatch(both, /€21,050/u);
+  // 29 Dec (w6-abroad, T-01): the fixed estimate now wins even when the web answer gives both amounts (the live one mixed in a minimum-funds figure).
+  assert.match(both, /€35,000–€67,000[\s\S]*€21,050/u);
+  assert.doesNotMatch(both, /€1,500 a month/u);
 });
 
 // 27 Dec (live): "Netherlands me masters ka kharcha kitna hai?" said no amount can be given, while the English question got the official estimates.

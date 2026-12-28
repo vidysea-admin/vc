@@ -6047,6 +6047,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           await recordNoAnswer(s.input, guidanceAnswer.searchFailed);
         }
       }
+      // 29 Dec (T-01): the model writes the Hinglish verb as two words; a Hinglish reply spells it "jaanna".
+      if (replyLangIs(s.replyLang, "hi-Latn") && /\bjaan na\b/iu.test(result.response.message ?? "")) result = { ...result, response: { ...result.response, message: (result.response.message ?? "").replace(/\bjaan na\b/giu, (m) => m.replace(/\s/u, "")) } };
       const outside =s.detectedLang !== undefined && isOutsideAllowList({ lang: s.detectedLang }, replyLangs);
       let done = finish(s.input, result, outside, s.typedText);
       // Unit C1 (3 Dec): the catalog tools the reply already names come as cards with an Open button (A2UI). Only on an answered or no-source

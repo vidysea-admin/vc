@@ -2464,8 +2464,8 @@ const budgetSentences = (text: string): string[] => text.replace(/:[ \t]*\n/gu, 
 export const namesTuition = (text: string): boolean => budgetSentences(text).some((s) => /tuition|\bfees?\b|ट्यूशन|फ़ीस|फ़ीस|फीस/iu.test(s) && hasMoneyAmount(s));
 /** 27 Dec (T-01, both graders): what a year costs is tuition and living. For a master's in Ireland a web answer stands only when it gives an amount for both; for the Netherlands the tuition is enough.
  *  Germany (T-21): the official amounts always lead, because most state universities charge no tuition and a web answer names one private college's fee or none. */
-export const namesBudget = (text: string, place: StudyBudget): boolean => place !== "de" && namesTuition(text) &&
-  (place !== "ie-masters" || budgetSentences(text).some((s) => /\b(?:living|rent|accommodation|housing|re?hn[ae]|kiray[ae])\b|रहन[ेा]|किराय[ाे]|किराए/iu.test(s) && hasMoneyAmount(s)));
+// 29 Dec (T-01): Ireland too: a web answer gave the tuition and a minimum-funds figure and won on one device, the fixed estimate on the other. The fixed estimate always leads now.
+export const namesBudget = (text: string, place: StudyBudget): boolean => place === "nl" && namesTuition(text);
 export type StudyBudget = "ie-masters" | "nl" | "de";
 const wordSet = (words: string): ReadonlySet<string> => new Set(words.normalize("NFC").split(" "));
 const BUDGET_PLACE: ReadonlyMap<string, StudyBudget> = new Map([..."netherlands holland नीदरलैंड नीदरलैंड्स नीदरलैण्ड नीदरलैण्ड्स हॉलैंड".normalize("NFC").split(" ").map((w) => [w, "nl"] as const),
