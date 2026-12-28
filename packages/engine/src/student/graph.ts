@@ -3585,6 +3585,7 @@ export interface StudentTurnResult {
    * public fallback. A missing classification must never allow persistence. */
   liveCareerRanking?: boolean;
   /** Internal marker for owner-scoped results. Keep these values out of saved turns and extraction. */
+  recordRead?: true; // 28 Dec: set only where a signed-in portal read succeeded, even for an empty list (admin report)
   livePortalResult?: "shortlist"|"activity"|"linked"|"assessment"|"vidysea_list";
   /** G6 part 2B: the closed-list Vidysea search of a released vy_search switch card (a same-site "/search?..." path, never the student's
    * words). The API keeps it only as a one-time note for the linked Vidysea account; it is never stored with the turn or sent to a model. */
@@ -6004,6 +6005,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   // T-055.9. Direct reads, context follow-ups and comparisons use one owner-scoped
   // snapshot. A failed native call must not silently fall back to an older copy.
   async function shortlistAnswer(input: StudentTurnInput, compare=false): Promise<StudentTurnResult> {
+    const seen = { read: false };
+    const r = await shortlistAnswerRead(input, compare, seen);
+    return seen.read ? { ...r, recordRead: true } : r;
+  }
+  async function shortlistAnswerRead(input: StudentTurnInput, compare: boolean, seen: { read: boolean }): Promise<StudentTurnResult> {
     const tool = "vidysea_shortlisted_programmes" as const;
     const done = (message:string):StudentTurnResult => ({response:emptyResponse(input,"ok",message), selectedTool:tool, claimSourceKinds:[],noToolReply:true});
     if (input.mode !== "authenticated") return {response:emptyResponse(input,"sign_in_required",ANONYMOUS_SIGN_IN_TEXT),claimSourceKinds:[]};
@@ -6077,6 +6083,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       finally { if (timer) clearTimeout(timer); }
     }
     if (out?.ok!==true || !Array.isArray(out.rows)) return unavailable();
+    seen.read = true;
     if (out.rows.length===0) {
       if (out.truncated) return unavailable();
       const guide = await toolGuidance("university_search", "best universities");
@@ -6129,6 +6136,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   }
 
   async function pathlynksTool(input: StudentTurnInput, requested: PathlynksToolName | VidyseaToolName, priorFlag = false): Promise<StudentTurnResult> {
+    const seen = { read: false };
+    const r = await pathlynksToolRead(input, requested, priorFlag, seen);
+    return seen.read && r.recordRead !== true ? { ...r, recordRead: true } : r;
+  }
+  async function pathlynksToolRead(input: StudentTurnInput, requested: PathlynksToolName | VidyseaToolName, priorFlag: boolean, seen: { read: boolean }): Promise<StudentTurnResult> {
     // T-057: "which careers suit me" / "my report" on a Vidysea site read the Pathlynks results synced into Vidysea; on a Pathlynks site the
     // snapshot tool reads the live fit scores instead. Each surface reads only its own platform database.
     const tool: PathlynksToolName | VidyseaToolName =
@@ -6183,6 +6195,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (matchesBlocked || deps.blockPortalJourney) return {...done(PATHLYNKS_UNAVAILABLE_TEXT),...publicFit};
       const ranked = match.kind === "categories"
         ? await rankedCategories(studentId,input.memory,deps.pathlynks,deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS,match.limit) : undefined;
+      if (ranked) seen.read = true;
       const none = match.kind === "categories" && !ranked?.recordRows ? await noneFinished() : undefined;
       if (none) return none;
       const page = pageForDataTool(ranked ? "pathlynks_career_fit" : "pathlynks_assessment",input.auth.tenantId);
@@ -6273,6 +6286,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const cfg = NATIVE_LIST_TOOLS[tool];
             const out = await guarded(() => cfg.read(port, studentId));
             if (!out?.rows) return done(unavailable);
+            seen.read = true;
             if (out.rows.length === 0) {
               const guide = await toolGuidance(cfg.recipe, cfg.ask);
               return done((guide ? `${cfg.empty} Here is how to start:\n${guide}` : cfg.empty).slice(0, PATHLYNKS_MESSAGE_MAX));
@@ -6291,6 +6305,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             guarded(() => port.getVisaApplications?.(studentId)), guarded(() => port.getFavourites?.(studentId)), guarded(() => port.getSavedScholarships?.(studentId)),
           ]);
           if (![sl, jm, ap, vi, fv, sc].some((r) => r !== undefined)) return done(unavailable);
+          seen.read = true;
           const count = (r: NativeRead): string => (r?.rows ? `${r.truncated === true ? "at least " : ""}${r.rows.length}` : "can't see right now");
           const n = (r: NativeRead): number | undefined => (r?.rows ? r.rows.length : undefined);
           let doneMs = 0, totalMs = 0, msOk = jm?.rows !== undefined && jm.rows.length > 0;
@@ -6324,6 +6339,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           new Promise<undefined>(resolve=>{nativeTimer=setTimeout(()=>resolve(undefined),deps.pathlynksTimeoutMs??PATHLYNKS_DEFAULT_TIMEOUT_MS);}),
         ]);
         if (!out?.ok || !Array.isArray(out.rows)) return cantRead();
+        seen.read = true;
         const row = out.rows[0] ?? null;
         if (row !== null && (typeof row !== "object" || Array.isArray(row))) return done(unavailable);
         if (tool === "vidysea_pathlynks_snapshot") return done((snapshotMessage(row) ?? "I don't see your Pathlynks results on Vidysea yet.").slice(0, PATHLYNKS_MESSAGE_MAX));
@@ -6442,6 +6458,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       };
       const out = await Promise.race([call(), stop]);
       if (!out || out.status !== "ok") return {...done(PATHLYNKS_UNAVAILABLE_TEXT),...publicFit};
+      seen.read = true;
       const data = out.data;
       const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
       let message: string;

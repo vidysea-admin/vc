@@ -8,6 +8,8 @@ import { createHash } from "node:crypto";
 import { createAdminStore, studentKeyOf } from "@vc/db";
 import { createFakeDb } from "@vc/db/testing";
 import { createUsageSink } from "../src/admin-routes.js";
+import { MockProvider } from "@vc/providers";
+import { recordingKb } from "./anonymous-fixtures.js";
 import { adult, call, chatWorld, CRISIS_TEXT, GERMANY_QUESTION, everythingStored, newThread, studentToken, turnsPath } from "./chat-fixtures.js";
 import { MASTER_KEY } from "./admin-fixtures.js";
 
@@ -218,4 +220,27 @@ test("28 Dec: conversationKey is written only by the usage sink, as a keyed hash
   const last = (admin.fakeDb.collection("turn_usage").all() as Record<string, unknown>[])[2]!;
   assert.equal(last.conversationKey, undefined);
   assert.equal(last.topic, undefined);
+});
+
+test("28 Dec: a signed-in turn that ends in the retryable apology is counted as failed, with no text; a sink that throws never changes the reply", async () => {
+  for (const throwing of [false, true]) {
+    const kb = recordingKb();
+    kb.searchKb = () => new Promise(() => undefined);
+    const screen = new MockProvider({ responses: { "concern-classifier": { severity: "none", likelyBenign: true, rationale: "synthetic" } as never } });
+    const u = usageWorld({ kb, deps: { turnDeadlineMs: 80, graph: { safetyScreen: { provider: screen } } } }, throwing ? (s) => ({ ...s, record: async () => { throw new Error("sink down"); } }) : undefined);
+    try {
+      const res = await turn(u.w, "stu-usage-fail", `${GERMANY_QUESTION} ${CANARY}`, 90);
+      assert.equal(res.status, 200, res.body);
+      assert.match(res.json.message, /try again/i);
+      if (throwing) continue;
+      const rows = u.rows();
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0]!.outcome, "failed");
+      assert.equal(rows[0]!.answered, false);
+      assert.equal(rows[0]!.mode, "chat");
+      assert.ok(!JSON.stringify(rows).includes(CANARY) && !JSON.stringify(rows).includes("stu-usage-fail"));
+    } finally {
+      u.w.cleanup();
+    }
+  }
 });

@@ -126,7 +126,7 @@ export interface SiteReport {
   /** Messages (turns) per kind. There is no mixed sum. */
   modes: { guest: ReportMetric; signedIn: ReportMetric; voice: ReportMetric };
   /** How chat turns ended; safety replies are their own figure, not failures. */
-  answers: { answered: ReportMetric; noSource: ReportMetric; failed: ReportMetric; safety: ReportMetric };
+  answers: { answered: ReportMetric; noSource: ReportMetric; failed: ReportMetric; safety: ReportMetric; signInAsked: ReportMetric };
   answerTimeMs: { p50: ReportMetric; p90: ReportMetric };
   costUsd: ReportMetric;
   handovers: { finder: ReportMetric; counsellor: ReportMetric };

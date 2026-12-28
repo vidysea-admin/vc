@@ -15,7 +15,7 @@ const kinds = (g: number | null, s: number | null, v: number | null) => ({ guest
 const full: SiteReport = {
   siteId: "site-a", from: "2026-10-31T18:30:00.000Z", to: "2026-11-30T18:30:00.000Z",
   conversations: kinds(20, 100, 7), modes: kinds(100, 380, 7),
-  answers: { answered: m(400), noSource: m(50), failed: m(10), safety: m(20) },
+  answers: { answered: m(400), noSource: m(50), failed: m(10), safety: m(20), signInAsked: m(3) },
   answerTimeMs: { p50: m(1800), p90: m(5200) }, costUsd: m(12.34),
   handovers: { finder: m(9), counsellor: m(0) },
   profileRecords: { needed: m(40), arrived: m(36), missing: m(4) },
@@ -24,7 +24,7 @@ const full: SiteReport = {
 };
 const empty: SiteReport = {
   ...full, conversations: kinds(0, 0, 0), modes: kinds(0, 0, 0),
-  answers: { answered: m(null, NR), noSource: m(null, NR), failed: m(null, NR), safety: m(null, NR) }, answerTimeMs: { p50: m(null, "x"), p90: m(null, "x") },
+  answers: { answered: m(null, NR), noSource: m(null, NR), failed: m(null, NR), safety: m(null, NR), signInAsked: m(null, NR) }, answerTimeMs: { p50: m(null, "x"), p90: m(null, "x") },
   costUsd: m(null, "not recorded: there were no turns in this period"), handovers: { finder: m(null, NR), counsellor: m(null, NR) },
   profileRecords: { needed: m(null, NR), arrived: m(null, NR), missing: m(null, NR) }, testTurns: m(null, "not recorded: no test accounts are marked for this site"),
   topics: { items: null, reason: NR },
@@ -42,6 +42,7 @@ test("report screen: normal month shows each figure with plain labels, IST month
   assert.match(html, /data-testid="rep-conv-guest"[^>]*>20</);
   assert.match(html, /data-testid="rep-conv-signedin"[^>]*>100</);
   assert.match(html, /data-testid="rep-safety"[^>]*>20</);
+  assert.match(html, /data-testid="rep-signin"[^>]*>3</);
   assert.match(html, /data-testid="rep-failed"[^>]*>10</);
   assert.match(html, /data-testid="rep-p50"[^>]*>1\.8 s</);
   assert.match(html, /data-testid="rep-cost"[^>]*>\$12\.34</);
@@ -135,4 +136,15 @@ test("client: report, features and test-student calls use the site routes; a pla
   ]);
   assert.equal(calls[3]!.body, JSON.stringify({ studentId: "student-77" }));
   assert.ok(calls.filter((_, i) => i !== 3).every((c) => !(c.body ?? "").includes("student-77") && !c.url.includes("student-77")));
+});
+
+test("useLoad view: data and error belong to a key; a changed key shows no old data and counts as loading until the new load lands", async () => {
+  const { viewFor } = await import("../src/app/admin/_lib/use-load");
+  const res = { key: "site-a|2026-11", data: { n: 1 }, error: null };
+  assert.deepEqual(viewFor(res, "site-a|2026-11", false), { data: { n: 1 }, error: null, loading: false });
+  assert.deepEqual(viewFor(res, "site-b|2026-11", false), { data: null, error: null, loading: true }); // another site: nothing of site-a is shown
+  assert.deepEqual(viewFor(res, "site-a|2026-10", true), { data: null, error: null, loading: true }); // another month
+  assert.deepEqual(viewFor({ ...res, data: null, error: "x" }, "site-a|2026-11", false), { data: null, error: "x", loading: false });
+  assert.deepEqual(viewFor(null, "k", false), { data: null, error: null, loading: true });
+  assert.equal(viewFor(res, "site-a|2026-11", true).loading, true); // a reload on the same key keeps the data and says loading
 });

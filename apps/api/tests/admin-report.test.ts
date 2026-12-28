@@ -12,7 +12,7 @@ import { adminRouteScopes, usageStudentKeyOf } from "../src/admin-routes.js";
 import { ADMIN_PATH, JWT_SECRET, T0, adminWorld, passwordHash, type World } from "./admin-fixtures.js";
 
 const HM = "test-hmac-key-not-real-0123456789-abcdef";
-const RANGE = "from=2026-11-01T00:00:00.000Z&to=2026-12-01T00:00:00.000Z";
+const RANGE = "from=2026-10-31T18:30:00.000Z&to=2026-11-30T18:30:00.000Z";
 const rowFor = (site: string, over: Record<string, unknown> = {}) => ({
   at: "2026-11-10T08:00:00.000Z", siteId: site, studentKey: studentKeyOf(HM, site, "s1"), mode: "chat", inputTokens: 1, outputTokens: 1, costUsd: 0.01, latencyMs: 900, answered: true, topic: "careers", profile: "not_needed", ...over,
 });
@@ -38,7 +38,8 @@ test("report route: one read gives the figures for a site and range; a figure wi
   assert.equal(res.json.modes.signedIn.value, 5);
   assert.equal(res.json.conversations.signedIn.value, null); // 5 rows of ONE student: fewer than 5 students, and no conversation key on these rows
   assert.ok(res.json.conversations.signedIn.reason);
-  assert.deepEqual(res.json.topics.items, [{ topic: "careers", count: 5 }]);
+  assert.equal(res.json.topics.items, null); // one student only: the signed-in part of the topics is hidden
+  assert.ok(res.json.topics.reason);
   assert.equal(res.json.testTurns.value, null);
 });
 
@@ -108,17 +109,45 @@ test("site rule: the refusals change nothing (no key rotated, no site changed, n
     assert.equal((await w.call(m, ADMIN_PATH + p, { token, body })).status, 403, p);
   }
   assert.equal((await w.call("GET", `${ADMIN_PATH}sources`, { token })).status, 403);
-  assert.equal((await w.call("GET", `${ADMIN_PATH}metrics?from=2026-11-01T00:00:00.000Z&to=2026-12-01T00:00:00.000Z`, { token })).status, 403);
+  assert.equal((await w.call("GET", `${ADMIN_PATH}metrics?from=2026-10-31T18:30:00.000Z&to=2026-11-30T18:30:00.000Z`, { token })).status, 403);
   assert.equal((await w.call("GET", `${ADMIN_PATH}audit`, { token })).status, 403);
   assert.equal(JSON.stringify((await w.call("GET", `${ADMIN_PATH}sites`, { token: await w.token("admin") })).json), before);
   assert.ok(w.auditRows().filter((r) => r.ok === false).length >= 3);
 });
 
-test("report route: the range is at most 62 days; one second more is a 400", async () => {
+test("report route: only whole IST calendar months, inside 62 days; every other range is a 400 with its own code", async () => {
   const w = await world();
   const token = await w.token("viewer");
-  assert.equal((await w.call("GET", `${ADMIN_PATH}sites/site-a/report?from=2026-10-01T00:00:00.000Z&to=2026-12-02T00:00:00.000Z`, { token })).status, 200);
-  assert.equal((await w.call("GET", `${ADMIN_PATH}sites/site-a/report?from=2026-10-01T00:00:00.000Z&to=2026-12-02T00:00:01.000Z`, { token })).status, 400);
+  const get = async (q: string) => w.call("GET", `${ADMIN_PATH}sites/site-a/report?${q}`, { token });
+  // Oct 1 to Dec 1 (IST) is 61 days: allowed. Oct 1 to Jan 1 is 92 days: over the cap.
+  assert.equal((await get("from=2026-09-30T18:30:00.000Z&to=2026-11-30T18:30:00.000Z")).status, 200);
+  assert.equal((await get("from=2026-09-30T18:30:00.000Z&to=2026-12-31T18:30:00.000Z")).status, 400);
+  // The same instants written with the IST offset are the same months.
+  assert.equal((await get("from=2026-11-01T00:00:00.000%2B05:30&to=2026-12-01T00:00:00%2B05:30")).status, 200);
+  // UTC month edges, a mid-month start, a mid-day end, and a start one second late are refused as not whole IST months.
+  for (const q of [
+    "from=2026-11-01T00:00:00.000Z&to=2026-12-01T00:00:00.000Z",
+    "from=2026-11-14T18:30:00.000Z&to=2026-11-30T18:30:00.000Z",
+    "from=2026-10-31T18:30:00.000Z&to=2026-11-15T18:30:00.000Z",
+    "from=2026-10-31T18:30:01.000Z&to=2026-11-30T18:30:00.000Z",
+  ]) {
+    const res = await get(q);
+    assert.equal(res.status, 400, q);
+    assert.match(res.body, /range_whole_months/, q);
+  }
+});
+
+test("report route: dates must exist, carry an offset and hold real clock values (no 31 February, no 24:00)", async () => {
+  const w = await world();
+  const token = await w.token("viewer");
+  const get = async (q: string) => w.call("GET", `${ADMIN_PATH}sites/site-a/report?${q}`, { token });
+  for (const q of [
+    "from=2026-02-31T00:00:00.000%2B05:30&to=2026-03-31T00:00:00.000%2B05:30",
+    "from=2026-10-31T18:30:00.000Z&to=2026-11-30T24:00:00Z",
+    "from=2026-10-31T18:30:00.000&to=2026-11-30T18:30:00.000Z", // no offset
+    "from=2026-11-01&to=2026-12-01", // a bare date has no offset either
+    "from=2026-10-31T18:60:00.000Z&to=2026-11-30T18:30:00.000Z",
+  ]) assert.equal((await get(q)).status, 400, q);
 });
 
 test("test accounts: mark by hashed key (or by id when the server can hash it), list shows only a short prefix, unmark removes; the report then leaves them out", async () => {

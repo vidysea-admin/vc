@@ -147,6 +147,7 @@ export function SiteReportView({ siteName, month, report, features, students, ca
               <Figure label="No sourced answer" testId="rep-nosource" m={report.answers.noSource} />
               <Figure label="Failed" testId="rep-failed" m={report.answers.failed} />
               <Figure label="Safety replies" testId="rep-safety" m={report.answers.safety} />
+              <Figure label="Asked to sign in" testId="rep-signin" m={report.answers.signInAsked} />
             </div>
             <h3>Speed, cost and handovers</h3>
             <div className="adm-tiles">

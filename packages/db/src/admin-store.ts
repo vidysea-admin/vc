@@ -94,14 +94,15 @@ const COUNSELLOR_PATHS: ReadonlySet<string> = new Set(["/packages"]);
 /**
  * 28 Dec: how a turn ended, in four plain kinds. THE one place that maps the reply states (TURN_STATES / ANONYMOUS_STATES in packages/schemas/src/student-api.ts:
  * ok, concern, escalated, no_sourced_answer, sign_in_required) to a figure. Safety replies (concern, escalated) are their own figure, never counted as failures.
- * "sign_in_required" is the site working as designed (the guest is asked to sign in), so it counts as answered. A provider failure (retryable apology) is "failed".
+ * "sign_in_required" (the guest is asked to sign in) is its own figure "sign_in", never counted as answered. A provider failure (retryable apology) is "failed".
  */
-export const USAGE_OUTCOMES = ["answered", "no_source", "failed", "safety"] as const;
+export const USAGE_OUTCOMES = ["answered", "no_source", "failed", "safety", "sign_in"] as const;
 export type UsageOutcome = (typeof USAGE_OUTCOMES)[number];
 export function usageOutcomeOf(i: { state: string; retryable?: boolean }): UsageOutcome {
   if (i.state === "escalated" || i.state === "concern") return "safety";
   if (i.retryable === true) return "failed";
   if (i.state === "no_sourced_answer") return "no_source";
+  if (i.state === "sign_in_required") return "sign_in";
   return "answered";
 }
 
@@ -701,7 +702,7 @@ export interface SiteReport {
   /** Messages (turns) per kind; there is no mixed sum. A voice row is one session. */
   modes: { guest: ReportMetric; signedIn: ReportMetric; voice: ReportMetric };
   /** How chat turns ended (guest + signed-in text). Safety replies are their own figure, not failures. */
-  answers: { answered: ReportMetric; noSource: ReportMetric; failed: ReportMetric; safety: ReportMetric };
+  answers: { answered: ReportMetric; noSource: ReportMetric; failed: ReportMetric; safety: ReportMetric; signInAsked: ReportMetric };
   answerTimeMs: { p50: ReportMetric; p90: ReportMetric };
   costUsd: ReportMetric;
   handovers: { finder: ReportMetric; counsellor: ReportMetric };
@@ -761,13 +762,19 @@ export async function aggregateSiteReport(db: Db, query: { siteId: string; from:
     .toArray();
   // The server leaves a missing field out of the group key object; read it as null.
   const buckets: UsageBucket[] = raw.map((b) => ({ ...b, _id: { mode: b._id.mode, outcome: b._id.outcome ?? null, topic: b._id.topic ?? null, handover: b._id.handover ?? null, profile: b._id.profile ?? null } }));
-  const sum = (pick: (b: UsageBucket) => boolean, field: "n" | "cost" = "n"): number => buckets.filter(pick).reduce((a, b) => a + b[field], 0);
+  const sumOf = (rows: UsageBucket[], pick: (b: UsageBucket) => boolean, field: "n" | "cost" = "n"): number => rows.filter(pick).reduce((a, b) => a + b[field], 0);
+  const guestN = sumOf(buckets, (b) => b._id.mode === "guest");
+  const chatN = sumOf(buckets, (b) => b._id.mode === "chat");
+  const voiceN = sumOf(buckets, (b) => b._id.mode === "voice");
+  // Small site: with fewer than 5 different signed-in students, every figure that mixes in the signed-in side is read from guest rows only,
+  // so no total, topic, answer, cost, time or mode figure carries a signed-in part that could be found by subtraction.
+  const signedInStudents = chatN + voiceN === 0 ? 0 : await distinct({ ...real, mode: { $in: ["chat", "voice"] }, studentKey: { $exists: true } }, "studentKey");
+  const smallSite = signedInStudents > 0 && signedInStudents < SIGNED_IN_MIN_STUDENTS;
+  const view = smallSite ? buckets.filter((b) => b._id.mode === "guest") : buckets;
+  const sum = (pick: (b: UsageBucket) => boolean, field: "n" | "cost" = "n"): number => sumOf(view, pick, field);
   const isTurn = (b: UsageBucket): boolean => b._id.mode !== "voice";
   const turnsN = sum(isTurn);
-  const guestN = sum((b) => b._id.mode === "guest");
-  const chatN = sum((b) => b._id.mode === "chat");
-  const voiceN = sum((b) => b._id.mode === "voice");
-  const totalN = turnsN + voiceN;
+  const totalN = sum(() => true);
 
   const NOT_YET = "not recorded: turns in this period were saved before this figure was tracked";
   const NO_TURNS = "not recorded: there were no chat turns in this period";
@@ -791,9 +798,6 @@ export async function aggregateSiteReport(db: Db, query: { siteId: string; from:
     return keyedRows < turnsOfKind ? { value, partial: true, reason: "counted only from turns that recorded it" } : num(value);
   };
 
-  // Small site: with fewer than 5 different signed-in students, the signed-in side shows only the number of turns.
-  const signedInStudents = chatN + voiceN === 0 ? 0 : await distinct({ ...real, mode: { $in: ["chat", "voice"] }, studentKey: { $exists: true } }, "studentKey");
-  const smallSite = signedInStudents > 0 && signedInStudents < SIGNED_IN_MIN_STUDENTS;
   const SMALL = `fewer than ${SIGNED_IN_MIN_STUDENTS} different signed-in students this period, so only the number of turns is shown`;
   const smallMetric: ReportMetric = { value: null, reason: SMALL };
 
@@ -806,10 +810,17 @@ export async function aggregateSiteReport(db: Db, query: { siteId: string; from:
   // answers: only turns that carry an outcome count; a count with some turns lacking one is partial.
   const withOutcome = sum((b) => isTurn(b) && b._id.outcome !== null);
   const outcomeMetric = (kind: UsageOutcome): ReportMetric => guesty(recordedMetric(sum((b) => isTurn(b) && b._id.outcome === kind), withOutcome, turnsN));
-  const answers = { answered: outcomeMetric("answered"), noSource: outcomeMetric("no_source"), failed: outcomeMetric("failed"), safety: outcomeMetric("safety") };
+  // Failed signed-in turns are written only from this release: signed-in rows saved before it carry no outcome, so a failed count over them is not a plain figure.
+  const FAILED_NOTE = "failed signed-in turns are recorded only from this release";
+  const chatNoOutcome = sum((b) => b._id.mode === "chat" && b._id.outcome === null);
+  const failedMetric = (): ReportMetric => {
+    const m = outcomeMetric("failed");
+    return chatNoOutcome > 0 ? guesty({ value: m.value, partial: true, reason: FAILED_NOTE }) : m;
+  };
+  const answers = { answered: outcomeMetric("answered"), noSource: outcomeMetric("no_source"), failed: failedMetric(), safety: outcomeMetric("safety"), signInAsked: outcomeMetric("sign_in") };
 
   // answer time: the value at nearest rank, read as ONE row of the sorted field (sort + skip + limit), never the whole list.
-  const turnFilter = { ...real, mode: { $ne: "voice" } };
+  const turnFilter = smallSite ? { ...real, mode: "guest" } : { ...real, mode: { $ne: "voice" } };
   const timeAt = async (p: number): Promise<ReportMetric> => {
     if (turnsN === 0) return { value: null, reason: NO_TURNS };
     const rank = Math.min(turnsN, Math.max(1, Math.ceil((p * turnsN) / 100)));
@@ -829,16 +840,16 @@ export async function aggregateSiteReport(db: Db, query: { siteId: string; from:
   const profileMetric = (n: number): ReportMetric => (smallSite ? smallMetric : recordedMetric(n, chatWithProfile, chatN));
 
   const counts = new Map<UsageTopic, number>();
-  for (const b of buckets) if (isTurn(b) && b._id.topic !== null && (USAGE_TOPICS as readonly string[]).includes(b._id.topic)) counts.set(b._id.topic, (counts.get(b._id.topic) ?? 0) + b.n);
+  for (const b of view) if (isTurn(b) && b._id.topic !== null && (USAGE_TOPICS as readonly string[]).includes(b._id.topic)) counts.set(b._id.topic, (counts.get(b._id.topic) ?? 0) + b.n);
   const ordered = [...counts].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
   let shown = ordered.filter(([, n]) => n >= TOPIC_MIN_COUNT);
   const hidden = ordered.filter(([, n]) => n < TOPIC_MIN_COUNT);
   let other: { count: number | null; fewerThan?: number } | undefined;
   if (hidden.length > 0) {
     const group = [...hidden];
-    // One hidden topic alone could be found by subtraction from the totals: fold the smallest shown topic into the group.
-    if (group.length === 1 && shown.length > 0) group.push(shown.pop()!);
-    const total = group.reduce((a, [, n]) => a + n, 0);
+    // The hidden group must reach 5 or it could be found by subtraction from a total: fold the smallest shown topics into it until it does.
+    let total = group.reduce((a, [, n]) => a + n, 0);
+    while (total < TOPIC_MIN_COUNT && shown.length > 0) { const [t, n] = shown.pop()!; group.push([t, n]); total += n; }
     other = total >= TOPIC_MIN_COUNT ? { count: total } : { count: null, fewerThan: TOPIC_MIN_COUNT };
   }
   const topics: SiteReport["topics"] =
@@ -852,13 +863,17 @@ export async function aggregateSiteReport(db: Db, query: { siteId: string; from:
 
   const testTurns: ReportMetric = testKeys.length === 0 ? { value: null, reason: "not recorded: no test accounts are marked for this site" } : num(await countOf({ ...base, studentKey: { $in: testKeys } }));
 
+  // A hidden topic group with no shown row to fold into means every turn is in it: the turn totals would give the hidden figure, so they are hidden too.
+  const totalsHidden = topics.other !== undefined && topics.other.count === null;
+  const TOTALS: ReportMetric = { value: null, reason: "fewer than 5 turns in this period, so the totals are not shown" };
+  const hiddenAnswers = { answered: TOTALS, noSource: TOTALS, failed: TOTALS, safety: TOTALS, signInAsked: TOTALS };
   return {
     siteId,
     from,
     to,
     conversations,
-    modes: { guest: guesty(num(guestN)), signedIn: num(chatN), voice: num(voiceN) },
-    answers,
+    modes: totalsHidden ? { guest: TOTALS, signedIn: TOTALS, voice: num(voiceN) } : { guest: guesty(num(guestN)), signedIn: num(chatN), voice: num(voiceN) },
+    answers: totalsHidden ? hiddenAnswers : answers,
     answerTimeMs: { p50: await timeAt(50), p90: await timeAt(90) },
     costUsd: costMetric,
     handovers: { finder: handoverMetric("finder"), counsellor: handoverMetric("counsellor") },

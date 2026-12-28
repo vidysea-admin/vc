@@ -1181,6 +1181,8 @@ export async function startApi(
         ...(env.VC_GUEST_CLAIM_KEY ? { guestClaimKey: env.VC_GUEST_CLAIM_KEY } : {}),
         // B1: the erasure sweep of the (not tenant-scoped) guest chat log; exposes that one collection only.
         guestLogDb: () => guestLogOnlyDb(db),
+        // 28 Dec (feature 26): the erasure also deletes the student's test-student mark. Needs the admin master key (the mark key is derived from it).
+        ...(adminMasterKey ? { testMarks: { keyOf: usageStudentKeyOf(adminMasterKey), db: () => db } } : {}),
         ...(webhookDestinationUrl
           ? {
               webhooks: {

@@ -158,6 +158,8 @@ export interface ApiDeps {
    * rows carry `tenant`) and would match nothing. Absent = with a claim key the erasure request fails (retryable) rather than report the guest log purged.
    */
   guestLogDb?: () => Db;
+  /** 28 Dec (feature 26): erases the student's test-student mark with the rest. keyOf is the usage HMAC key function; db is the UNSCOPED handle (the mark lives in test_accounts). */
+  testMarks?: { keyOf(siteId: string, studentId: string): string; db: () => Db };
   /**
    * T-034 (B21 "Events"): where fact.approved / erasure.requested webhook events are enqueued after
    * their write durably succeeds (@vc/engine webhooks/schemas.ts's buildFactApprovedEvent /
@@ -242,6 +244,8 @@ interface RouteContext {
   guestClaimKey?: string;
   /** B1: see ApiDeps.guestLogDb. */
   guestLogDb?: () => Db;
+  /** 28 Dec: see ApiDeps.testMarks. */
+  testMarks?: { keyOf(siteId: string, studentId: string): string; db: () => Db };
   log?: (line: ApiLogLine) => void;
   /**
    * T-034 (B21 "Events"): enqueues 0+ signed-webhook events. A no-op when `deps.webhooks` is not
@@ -351,9 +355,10 @@ const CARDS_UNAVAILABLE: Result = { status: 503, body: { error: "cards_unavailab
 
 /** G2: the options every executeErasure call gets (the guest-chat sweep needs the claim key). */
 let guestClaimsWithoutKeyLogged = false;
-function erasureOptions(ctx: RouteContext): { guestClaimKey?: string; guestLogDb?: () => Db; guestTenants: string[]; warn: (event: "guest_claims_present_without_key") => void } {
+function erasureOptions(ctx: RouteContext): { guestClaimKey?: string; guestLogDb?: () => Db; testMarks?: { keyOf(siteId: string, studentId: string): string; db: () => Db }; guestTenants: string[]; warn: (event: "guest_claims_present_without_key") => void } {
   return {
     ...(ctx.guestClaimKey !== undefined ? { guestClaimKey: ctx.guestClaimKey } : {}),
+    ...(ctx.testMarks ? { testMarks: ctx.testMarks } : {}),
     ...(ctx.guestLogDb ? { guestLogDb: ctx.guestLogDb } : {}), // the factory itself: executeErasure calls it inside its own error handling (N1)
     // N3: guestTenants is the CALLER's tenant. That assumes the counsellor and the student share a tenant (a student claims a guest chat under the tenant they sign in to).
     guestTenants: [ctx.auth.tenantId],
@@ -887,6 +892,7 @@ export function createApiHandler(deps: ApiDeps): ApiHandler {
         },
         ...(deps.guestClaimKey !== undefined ? { guestClaimKey: deps.guestClaimKey } : {}),
         ...(deps.guestLogDb ? { guestLogDb: deps.guestLogDb } : {}),
+        ...(deps.testMarks ? { testMarks: deps.testMarks } : {}),
         log,
         webhooksConfigured: deps.webhooks !== undefined,
         recordWebhookReadbackFailure: async ({ studentId, sessionId, gapId, detail, error }) => {

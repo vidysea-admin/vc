@@ -50,6 +50,7 @@ interface Row {
 const VIEWER_ID = adminIdOf(ADMIN_EMAILS.viewer);
 const GITHUB_BODY = { kind: "github", id: "gh-2", owner: "acme", repo: "frontend", branch: "main", service: "frontend" };
 const RANGE = "from=2026-10-01T00:00:00.000Z&to=2026-10-02T00:00:00.000Z";
+const REPORT_RANGE = "from=2026-09-30T18:30:00.000Z&to=2026-10-31T18:30:00.000Z"; // whole IST month
 const TABLE: Row[] = [
   { method: "GET", pattern: "me", path: "me", min: "viewer", ok: 200 },
   { method: "GET", pattern: "admins", path: "admins", min: "super-admin", ok: 200 },
@@ -59,7 +60,7 @@ const TABLE: Row[] = [
   { method: "POST", pattern: "sites", path: "sites", body: { name: "New Site", origins: ["https://new.example"] }, min: "admin", ok: 201 },
   { method: "PATCH", pattern: "sites/*", path: "sites/pathlynks", body: { name: "Renamed" }, min: "admin", ok: 200 },
   { method: "POST", pattern: "sites/*/keys/rotate", path: "sites/pathlynks/keys/rotate", body: { scope: "pub" }, min: "admin", ok: 200 },
-  { method: "GET", pattern: "sites/*/report", path: `sites/pathlynks/report?${RANGE}`, min: "viewer", ok: 200 },
+  { method: "GET", pattern: "sites/*/report", path: `sites/pathlynks/report?${REPORT_RANGE}`, min: "viewer", ok: 200 },
   { method: "GET", pattern: "sites/*/features", path: "sites/pathlynks/features", min: "viewer", ok: 200 },
   { method: "GET", pattern: "sites/*/test-students", path: "sites/pathlynks/test-students", min: "viewer", ok: 200 },
   { method: "POST", pattern: "sites/*/test-students", path: "sites/pathlynks/test-students", body: { studentKey: "cd".repeat(32) }, min: "admin", ok: 201 },

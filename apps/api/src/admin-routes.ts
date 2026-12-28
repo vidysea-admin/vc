@@ -102,7 +102,31 @@ const ROLE_RANK: Record<AdminRole, number> = { viewer: 1, admin: 2, "super-admin
 const UNKNOWN_ACTOR = "unknown";
 const NETWORK_TIMEOUT_MS = 60_000;
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2}))?$/;
+// 28 Dec: a report edge is a full instant WITH an offset, checked field by field (no 24:00, no 31 February), and must be the first of an IST month at 00:00.
+const REPORT_INSTANT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/;
+const IST_OFFSET_MS = 330 * 60 * 1000;
+/** The instant for a strict ISO string, or NaN when any field is out of range or the date does not exist (round trip). */
+function strictInstant(text: string | null): number {
+  const m = text === null ? null : REPORT_INSTANT.exec(text);
+  if (!m) return NaN;
+  const [y, mo, d, h, mi, se] = [m[1], m[2], m[3], m[4], m[5], m[6]].map(Number) as [number, number, number, number, number, number];
+  if (h > 23 || mi > 59 || se > 59) return NaN;
+  const probe = new Date(Date.UTC(y, mo - 1, d, h, mi, se));
+  if (probe.getUTCFullYear() !== y || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) return NaN;
+  let offset = 0;
+  if (m[8] !== "Z") {
+    const [oh, om] = m[8]!.slice(1).split(":").map(Number) as [number, number];
+    if (oh > 23 || om > 59) return NaN;
+    offset = (m[8]![0] === "-" ? -1 : 1) * (oh * 60 + om) * 60 * 1000;
+  }
+  const t = Date.parse(text!);
+  return Number.isFinite(t) && t === probe.getTime() - offset + Number((m[7] ?? "0").padEnd(3, "0")) ? t : NaN;
+}
+/** True when the instant is the first of a month at 00:00:00.000 in IST. */
+const isIstMonthStart = (t: number): boolean => {
+  const d = new Date(t + IST_OFFSET_MS);
+  return d.getUTCDate() === 1 && d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0;
+};
 /** The longest range one report reads. */
 const REPORT_MAX_RANGE_MS = REPORT_MAX_DAYS * 24 * 3600 * 1000; // 28 Dec: at most 62 days (one month and a bit); the store counts in the database
 
@@ -595,9 +619,11 @@ function buildRoutes(d: AdminRoutesDeps, log: (l: Record<string, unknown>) => vo
       run: async (c) => {
         const from = c.url.searchParams.get("from");
         const to = c.url.searchParams.get("to");
-        const f = from !== null && ISO_DATE.test(from) ? Date.parse(from) : NaN;
-        const t = to !== null && ISO_DATE.test(to) ? Date.parse(to) : NaN;
+        const f = strictInstant(from);
+        const t = strictInstant(to);
+        // Only whole IST calendar months: from the first of a month 00:00 IST to the first of a later month 00:00 IST (the current month runs to its end), at most 62 days.
         if (!Number.isFinite(f) || !Number.isFinite(t) || !(f < t) || t - f > REPORT_MAX_RANGE_MS) return err(400, "range");
+        if (!isIstMonthStart(f) || !isIstMonthStart(t)) return err(400, "range_whole_months");
         if (!(await partnerSummary(siteIdOf(c)))) return err(404, "not_found");
         return ok(200, await aggregateSiteReport(d.db, { siteId: siteIdOf(c), from: new Date(f).toISOString(), to: new Date(t).toISOString(), now: new Date(nowMs()) }));
       },

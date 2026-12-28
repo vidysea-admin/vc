@@ -19,11 +19,12 @@ type Row = Record<string, unknown>;
 function world() {
   const { fakeDb, db } = createFakeDb();
   const store = createAdminStore(db, {});
+  let n = 0; // the default student rotates over six, so a test is not in the small-site rule unless it says so
   const add = (over: Row = {}) =>
     store.usage.record({
       at: "2026-11-10T08:00:00.000Z",
       siteId: "site-a",
-      studentKey: key("site-a", "s1"),
+      studentKey: key("site-a", `default-${n++ % 6}`),
       mode: "chat",
       inputTokens: 10,
       outputTokens: 5,
@@ -100,7 +101,7 @@ test("outcome mapping: safety replies are their own kind, never failures; every 
   assert.equal(usageOutcomeOf({ state: "no_sourced_answer" }), "no_source");
   assert.equal(usageOutcomeOf({ state: "escalated" }), "safety");
   assert.equal(usageOutcomeOf({ state: "concern" }), "safety");
-  assert.equal(usageOutcomeOf({ state: "sign_in_required" }), "answered");
+  assert.equal(usageOutcomeOf({ state: "sign_in_required" }), "sign_in"); // counted apart, never as answered
   assert.equal(usageOutcomeOf({ state: "ok", retryable: true }), "failed");
   assert.equal(usageOutcomeOf({ state: "escalated", retryable: true }), "safety"); // a crisis reply is never called a failure
 });
@@ -158,7 +159,7 @@ test("report: zero turns is a real 0 for counts but 'not recorded' for times and
 
 test("report: cost that is zero on every row is not recorded, not 0", async () => {
   const { db, add } = world();
-  await add({ ...rec, costUsd: 0 });
+  for (let i = 0; i < 6; i++) await add({ ...rec, costUsd: 0 });
   const r = await rep(db);
   assert.equal(r.costUsd.value, null);
   assert.match(r.costUsd.reason!, /cost/i);
@@ -205,7 +206,7 @@ test("report: handovers and profile records count only rows that recorded the fi
 
 test("report: a month that is fully recorded is not partial and a recorded zero is a real 0", async () => {
   const { db, add } = world();
-  await add({ ...rec, conversationKey: conv(1), outcome: "answered" });
+  for (let i = 0; i < 6; i++) await add({ ...rec, conversationKey: conv(i + 1), outcome: "answered" });
   const r = await rep(db);
   assert.equal(r.handovers.finder.value, 0);
   assert.equal(r.handovers.finder.partial, undefined);
@@ -260,11 +261,17 @@ test("report: a hidden group under 5 shows 'fewer than 5' and no number", async 
   await add({ ...rec, topic: "visa_and_money" });
   await add({ ...rec, topic: "planning" });
   const r = await rep(db);
-  assert.deepEqual(r.topics.items, [{ topic: "careers", count: 6 }]);
-  assert.deepEqual(r.topics.other, { count: null, fewerThan: 5 });
+  // two hidden topics of 1 + 1 reach no 5: the smallest shown topic (6) is folded in, so the group is 8 and nothing is left to subtract
+  assert.deepEqual(r.topics.items, []);
+  assert.deepEqual(r.topics.other, { count: 8 });
   const only = world();
-  await only.add({ ...rec, topic: "explore" });
-  assert.deepEqual((await rep(only.db)).topics.other, { count: null, fewerThan: 5 }); // nothing shown to fold with
+  await only.add({ ...rec, topic: "explore", mode: "guest", studentKey: undefined });
+  const o = await rep(only.db);
+  assert.deepEqual(o.topics.other, { count: null, fewerThan: 5 }); // nothing shown to fold with
+  // ... so the totals that would give the hidden figure are hidden too
+  assert.equal(o.modes.guest.value, null);
+  assert.equal(o.modes.signedIn.value, null);
+  for (const m of Object.values(o.answers)) assert.equal(m.value, null);
 });
 
 test("report: fewer than 5 different signed-in students shows signed-in turns only, and says why; 5 or more shows the full figures", async () => {
@@ -289,10 +296,10 @@ test("test accounts: marked keys are excluded from every figure and counted on t
   await store.testAccounts.mark("site-a", t, "viewer-1"); // idempotent
   await add({ ...rec, studentKey: t, conversationKey: conv(9) });
   await add({ ...rec, studentKey: t, conversationKey: conv(9), costUsd: 5 });
-  await add({ ...rec, conversationKey: conv(1) });
+  for (let i = 0; i < 6; i++) await add({ ...rec, conversationKey: conv(i + 1) });
   const r = await rep(db);
-  assert.equal(r.modes.signedIn.value, 1);
-  assert.equal(r.costUsd.value, 0.01);
+  assert.equal(r.modes.signedIn.value, 6);
+  assert.equal(r.costUsd.value, 0.06);
   assert.equal(r.testTurns.value, 2);
   assert.deepEqual(await store.testAccounts.list("site-a"), [t]);
   assert.deepEqual(await store.testAccounts.list("site-b"), []);
@@ -307,4 +314,56 @@ test("test accounts: with none marked the test-turn figure is 'not recorded', no
   assert.equal(r.testTurns.value, null);
   assert.match(r.testTurns.reason!, /no test accounts/i);
   await assert.rejects(store.testAccounts.mark("site-a", "student-123", "x"), AdminStoreError);
+});
+
+test("small group: with fewer than 5 signed-in students no figure carries a signed-in part, and none can be found by subtraction", async () => {
+  const { db, add } = world();
+  // guest rows: 7 careers (answered), 6 planning (no_source); signed-in rows: 3 students, 6 turns about careers (the hidden part)
+  for (let i = 0; i < 7; i++) await add({ ...rec, mode: "guest", studentKey: undefined, topic: "careers", outcome: "answered", costUsd: 0.01, latencyMs: 100 });
+  for (let i = 0; i < 6; i++) await add({ ...rec, mode: "guest", studentKey: undefined, topic: "planning", outcome: "no_source", costUsd: 0.01, latencyMs: 100 });
+  for (let i = 0; i < 6; i++) await add({ ...rec, studentKey: key("site-a", `small-${i % 3}`), topic: "careers", outcome: "answered", handover: "finder", action: "finder", costUsd: 1, latencyMs: 9000, conversationKey: conv(i % 3 + 1) });
+  await add({ mode: "voice", studentKey: key("site-a", "small-0"), latencyMs: 600000, costUsd: 3 });
+  const r = await rep(db);
+  // every mixed figure equals the guest-only figure
+  assert.deepEqual(r.topics.items, [{ topic: "careers", count: 7 }, { topic: "planning", count: 6 }]);
+  assert.deepEqual([r.answers.answered.value, r.answers.noSource.value], [7, 6]);
+  assert.equal(r.handovers.finder.value, 0);
+  assert.equal(r.costUsd.value, 0.13);
+  assert.equal(r.answerTimeMs.p90.value, 100);
+  assert.equal(r.modes.guest.value, 13);
+  // the signed-in side itself shows only its turn count
+  assert.equal(r.modes.signedIn.value, 6);
+  assert.equal(r.conversations.signedIn.value, null);
+  // nothing shown can be turned into the hidden signed-in part: no shown figure moves when signed-in rows are added
+  const before = JSON.stringify({ ...r, modes: { ...r.modes, signedIn: null, voice: null }, conversations: { ...r.conversations, signedIn: null, voice: null } });
+  await add({ ...rec, studentKey: key("site-a", "small-1"), topic: "careers", outcome: "failed", handover: "counsellor", action: "counsellor", costUsd: 7, latencyMs: 50000 });
+  const r2 = await rep(db);
+  assert.equal(JSON.stringify({ ...r2, modes: { ...r2.modes, signedIn: null, voice: null }, conversations: { ...r2.conversations, signedIn: null, voice: null } }), before);
+});
+
+test("hidden topic group: a group under 5 folds shown topics until it reaches 5, so total minus shown never gives a hidden figure", async () => {
+  const { db, add } = world();
+  for (let i = 0; i < 9; i++) await add({ ...rec, topic: "careers" });
+  for (let i = 0; i < 5; i++) await add({ ...rec, topic: "planning" });
+  await add({ ...rec, topic: "visa_and_money" });
+  await add({ ...rec, topic: "explore" });
+  const r = await rep(db);
+  const shownSum = (r.topics.items ?? []).reduce((a, t) => a + t.count, 0);
+  assert.deepEqual(r.topics.other, { count: 7 }); // 1 + 1 + the smallest shown (5)
+  assert.equal(r.modes.signedIn.value! - shownSum, 7); // what is left is the shown group, never one hidden topic
+});
+
+test("failed signed-in turns: signed-in rows saved before the outcome field make the figure carry the note, never a plain 0; sign-in asks are their own figure", async () => {
+  const { db, add } = world();
+  for (let i = 0; i < 6; i++) await add({ ...rec, outcome: "answered" });
+  await add({ ...rec, outcome: "sign_in", mode: "guest", studentKey: undefined });
+  const whole = await rep(db);
+  assert.equal(whole.answers.failed.value, 0);
+  assert.equal(whole.answers.failed.reason, undefined);
+  assert.equal(whole.answers.signInAsked.value, 1);
+  assert.equal(whole.answers.answered.value, 6);
+  await add({ ...rec }); // an older signed-in row without outcome
+  const old = await rep(db);
+  assert.equal(old.answers.failed.partial, true);
+  assert.match(old.answers.failed.reason!, /failed signed-in turns are recorded only from this release/);
 });

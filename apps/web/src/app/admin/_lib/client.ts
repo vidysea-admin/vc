@@ -132,7 +132,7 @@ function readReport(v: unknown): SiteReport {
     to: str(o.to),
     conversations: kinds(o.conversations),
     modes: kinds(o.modes),
-    answers: { answered: readMetric(ans.answered), noSource: readMetric(ans.noSource), failed: readMetric(ans.failed), safety: readMetric(ans.safety) },
+    answers: { answered: readMetric(ans.answered), noSource: readMetric(ans.noSource), failed: readMetric(ans.failed), safety: readMetric(ans.safety), signInAsked: readMetric(ans.signInAsked) },
     answerTimeMs: { p50: readMetric(times.p50), p90: readMetric(times.p90) },
     costUsd: readMetric(o.costUsd),
     handovers: { finder: readMetric(hand.finder), counsellor: readMetric(hand.counsellor) },
