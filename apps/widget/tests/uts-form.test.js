@@ -50,8 +50,8 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 15));
 const BASE = "/api/v1/student/ai-counsellor/vc";
 const L = (en) => ({ en, hi: "\u0939\u093f\u0902" + en, "hi-Latn": "hl " + en });
 const FORM = { id: "uts-intl-pg-coursework", version: "400_036", versionDate: "October 2026", checkedOn: "2026-12-21", course: "Master of Information Technology", courseCode: "C04295", intake: "Spring (July) 2027", formUrl: "https://www.uts.edu.au/x/form.pdf", courseUrl: "https://www.uts.edu.au/c", guidanceUrl: "https://www.uts.edu.au/g" };
-const VIEW = { mapped: true, form: FORM, counts: { total: 5, filled: 2, needYou: 3, missing: 0, check: 1, yours: 2 }, sections: [
-  { id: "programme", part: "1", label: L("Programme and intake"), documents: [], fields: [{ id: "course", label: L("Programme"), status: "filled", value: "Master of Information Technology (C04295)", from: "chat" }, { id: "intake", label: L("Intake"), status: "filled", value: "Spring (July) 2027", from: "profile" }] },
+const VIEW = { mapped: true, form: FORM, counts: { total: 5, filled: 1, check: 2, missing: 0, yours: 2 }, sections: [
+  { id: "programme", part: "1", label: L("Programme and intake"), documents: [], fields: [{ id: "course", label: L("Programme"), status: "filled", value: "Master of Information Technology (C04295)", from: "chat" }, { id: "intake", label: L("Intake"), status: "check", value: "Spring (July) 2027", own: "Spring 2027", from: "profile" }] },
   { id: "study", part: "4", label: L("Study history"), documents: [{ name: "transcript", status: "ready" }], fields: [{ id: "qualification", label: L("Last qualification"), status: "check", value: "BSc Physics", from: "sheet", note: L("Check it") }] },
   { id: "citizenship", part: "3", label: L("Citizenship"), documents: [], fields: [{ id: "citizenship", label: L("Citizenship and category"), status: "yours", note: L("Only you can answer this") }] },
 ] };
@@ -91,7 +91,7 @@ test("the sheet offers the UTS form view; pressing it reads the form route once 
   open.fire("click"); await tick(60);
   assert.equal(q.calls(/\/drafts\/d-1$/).length, 1);
   const text = q.box().textContent;
-  assert.match(text, /2 of 5 filled, 3 need you/);
+  assert.match(text, /1 of 5 filled, 2 to check, 0 missing, 2 only you/);
   assert.match(text, /1\. Programme and intake/); assert.match(text, /Master of Information Technology \(C04295\)/);
   assert.match(text, /Check this \u00b7 sheet \u00b7?|Check this/); assert.match(text, /typed in the sheet/);
   assert.match(text, /Only you: Citizenship and category/);
@@ -99,6 +99,7 @@ test("the sheet offers the UTS form view; pressing it reads the form route once 
   const link = q.box().find((n) => n.tagName === "A");
   assert.equal(link.href, FORM.formUrl); assert.equal(link.rel, "noopener noreferrer");
   assert.match(text, /Nothing is submitted or sent from here/);
+  assert.match(text, /You wrote: Spring 2027/);
   assert.ok(!q.box().find((n) => n.tagName === "INPUT"), "a read-only view has no inputs");
   assert.ok(byClass(q.box(), "dbar").hidden === true, "the save bar is hidden in the form view");
   q.btn("Back to my draft").fire("click"); await tick(30);
@@ -123,15 +124,24 @@ test("copy section puts only the filled values on the clipboard, never an only-y
 
 test("a draft for another course shows the plain reason and no sections; a failed read says the draft is unchanged and can be retried", async () => {
   let n = 0;
-  const q = page({ form: () => (++n === 1 ? resp(200, { draft: DRAFT, utsForm: { mapped: false, reason: "other_course", form: FORM } }) : n === 2 ? resp(500, { error: "internal" }) : resp(200, { draft: DRAFT, utsForm: VIEW })) });
+  const q = page({ form: () => (++n === 1 ? resp(200, { draft: DRAFT, utsForm: { mapped: false, reason: "other_course", form: FORM, says: "course \"MSc Computer Science\"", message: L("Your draft says course \"MSc Computer Science\". Only the UTS Master of Information Technology (C04295) form is mapped today. Change the course line.") } }) : n === 2 ? resp(500, { error: "internal" }) : resp(200, { draft: DRAFT, utsForm: VIEW })) });
   await openSheet(q);
   q.btn("See this on the UTS form").fire("click"); await tick(60);
-  assert.match(q.box().textContent, /Only the UTS form for the Master of Information Technology is mapped today/);
+  assert.match(q.box().textContent, /Your draft says course "MSc Computer Science"\. Only the UTS Master of Information Technology \(C04295\) form is mapped today\. Change the course line/);
   assert.ok(!/Programme and intake/.test(q.box().textContent));
   q.btn("Back to my draft").fire("click"); await tick(30);
   q.btn("See this on the UTS form").fire("click"); await tick(60);
   assert.match(q.box().textContent, /could not be opened just now\. Your draft has not changed/);
   q.btn("Try again").fire("click"); await tick(60);
-  assert.match(q.box().textContent, /2 of 5 filled/);
+  assert.match(q.box().textContent, /1 of 5 filled, 2 to check/);
+  q.h.destroy();
+});
+
+test("a draft sent without the form view says it is not available yet, not 'try again'; a failed read still offers it", async () => {
+  const q = page({ form: () => resp(200, { draft: DRAFT }) });
+  await openSheet(q);
+  q.btn("See this on the UTS form").fire("click"); await tick(60);
+  assert.match(q.box().textContent, /This view is not available for this draft yet\./);
+  assert.ok(!q.btn("Try again"), "no retry for an answer that came");
   q.h.destroy();
 });

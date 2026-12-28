@@ -2,6 +2,7 @@
  * W14 "understand" step: understandTurn, mode resolution and shadow (never changes the reply, one text-free line). Review cycle 5: a guest
  * call starts only after the privacy judge said "general", on the judge's masked text, with no history. Made-up text only; every provider is a fake.
  */
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type LlmProvider } from "@vc/providers";
@@ -2199,4 +2200,18 @@ test("application draft form: a guest gets the sign-in line alone and nothing is
   const signed = await draftTurn("show my draft on the UTS form", { draftOp: "form" });
   assert.equal(signed.ask?.op, "form");
   assert.deepEqual(signed.ask?.values, []);
+});
+
+test("application draft form: the prompt names the form ask and what is not it; a fixture of asks and non-asks is held by code even when the model picks form", async () => {
+  assert.match(DECIDE_PROMPT, /form only when it asks to see THEIR OWN saved draft laid out on the UTS application form/);
+  assert.match(DECIDE_PROMPT, /It is NOT form/);
+  const rows = readFileSync(new URL("./fixtures/draft-form-decide.jsonl", import.meta.url), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { id: string; text: string; lang: string; expect: "form" | "not_form" });
+  const yes = rows.filter((r) => r.expect === "form"), no = rows.filter((r) => r.expect === "not_form");
+  assert.ok(yes.length >= 8 && no.length >= 7);
+  assert.deepEqual([...new Set(yes.map((r) => r.lang))].sort(), ["en", "hi", "hi-Latn"]);
+  for (const r of yes) assert.equal((await draftTurn(r.text, { draftOp: "form" })).ask?.op, "form", r.id);
+  // Whatever the model picks, a question about a form or a site is not the form ask, and with no form named it is a plain show of the draft.
+  for (const r of no) { const got = (await draftTurn(r.text, { draftOp: "form" })).ask; assert.notEqual(got?.op, "form", r.id); }
+  for (const id of ["nf-1", "nf-2", "nf-3", "nf-6", "nf-7"]) assert.equal((await draftTurn(no.find((r) => r.id === id)!.text, { draftOp: "form" })).ask, undefined, id);
+  for (const id of ["nf-4", "nf-5"]) assert.equal((await draftTurn(no.find((r) => r.id === id)!.text, { draftOp: "form" })).ask?.op, "open", id);
 });

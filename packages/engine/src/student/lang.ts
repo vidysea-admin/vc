@@ -2235,24 +2235,14 @@ export const DRAFT_LABELS: Readonly<Record<DraftKey | DraftDocumentName, ByLang>
 export const DRAFT_DOCUMENT_STATUS: Readonly<Record<"ready" | "missing", ByLang>> = Object.freeze({ ready: lines("ready", "तैयार", "ready"), missing: lines("missing", "बाकी", "baaki") });
 /** 28 Dec (unit "form"): the reply to "see my draft on the UTS form". {filled}, {total}, {need}, {url} and {intake} are filled by the caller. Nothing is submitted from here. */
 export const DRAFT_FORM_LINES = Object.freeze({
-  mapped: lines("Your draft read against the UTS form for the Master of Information Technology ({intake}): {filled} of {total} fields are filled, {need} need you.\nOpen \"My application draft\" and press \"See this on the UTS form\" to go through it section by section. Official form: {url}\nYou fill and submit the form yourself on UTS's own site. Nothing is sent from this chat.",
-    "UTS के मास्टर ऑफ़ इन्फ़ॉर्मेशन टेक्नोलॉजी ({intake}) के फ़ॉर्म पर आपका ड्राफ्ट: {total} में से {filled} खाने भरे हैं, {need} में आपकी ज़रूरत है।\n\"मेरा आवेदन ड्राफ्ट\" खोलकर \"UTS फ़ॉर्म पर देखें\" दबाएँ और हर हिस्सा देखें। आधिकारिक फ़ॉर्म: {url}\nफ़ॉर्म आप खुद UTS की अपनी साइट पर भरते और जमा करते हैं। इस चैट से कुछ नहीं भेजा जाता।",
-    "UTS ke Master of Information Technology ({intake}) ke form par aapka draft: {total} mein se {filled} khane bhare hain, {need} mein aapki zaroorat hai.\n\"Mera application draft\" kholkar \"UTS form par dekhein\" dabayein aur har hissa dekhein. Official form: {url}\nForm aap khud UTS ki apni site par bharte aur jama karte hain. Is chat se kuch nahi bheja jaata."),
+  mapped: lines("{filled} of {total} fields are filled, {check} to check, {missing} missing, {yours} only you. This is your draft read against the UTS form for the Master of Information Technology ({intake}).\nOpen \"My application draft\" and press \"See this on the UTS form\" to go through it section by section. Official form: {url}\nYou fill and submit the form yourself on UTS's own site. Nothing is sent from this chat.",
+    "{total} में से {filled} खाने भरे हैं, {check} देखने हैं, {missing} बाकी हैं, {yours} सिर्फ़ आप भरेंगे। यह UTS के Master of Information Technology ({intake}) के फ़ॉर्म पर आपका ड्राफ्ट है।\n\"मेरा आवेदन ड्राफ्ट\" खोलकर \"UTS फ़ॉर्म पर देखें\" दबाएँ और हर हिस्सा देखें। आधिकारिक फ़ॉर्म: {url}\nफ़ॉर्म आप खुद UTS की अपनी साइट पर भरते और जमा करते हैं। इस चैट से कुछ नहीं भेजा जाता।",
+    "{total} mein se {filled} khane bhare hain, {check} dekhne hain, {missing} baaki hain, {yours} sirf aap bharenge. Yeh UTS ke Master of Information Technology ({intake}) ke form par aapka draft hai.\n\"Mera application draft\" kholkar \"UTS form par dekhein\" dabayein aur har hissa dekhein. Official form: {url}\nForm aap khud UTS ki apni site par bharte aur jama karte hain. Is chat se kuch nahi bheja jaata."),
   none: lines("You have no saved application draft yet, so there is nothing to put on the UTS form. Tell me the course and intake you have in mind and I will start one.",
     "अभी आपका कोई आवेदन ड्राफ्ट सेव नहीं है, इसलिए UTS फ़ॉर्म पर दिखाने को कुछ नहीं है। कोर्स और इनटेक बताइए, मैं एक शुरू कर देता हूँ।",
     "Abhi aapka koi application draft save nahi hai, isliye UTS form par dikhane ko kuch nahi hai. Course aur intake bataiye, main ek shuru kar deta hoon."),
-  other_course: lines("Only the UTS form for the Master of Information Technology is mapped today, and this draft is for another course or university. Your draft is unchanged.",
-    "आज सिर्फ़ UTS के मास्टर ऑफ़ इन्फ़ॉर्मेशन टेक्नोलॉजी का फ़ॉर्म जोड़ा गया है, और यह ड्राफ्ट किसी दूसरे कोर्स या यूनिवर्सिटी का है। आपका ड्राफ्ट वैसा ही है।",
-    "Aaj sirf UTS ke Master of Information Technology ka form joda gaya hai, aur yeh draft kisi doosre course ya university ka hai. Aapka draft waisa hi hai."),
-  no_target: lines("Your draft has no course or university yet. Add the course and intake, and I can read it against the UTS form for the Master of Information Technology.",
-    "आपके ड्राफ्ट में अभी कोर्स या यूनिवर्सिटी नहीं है। कोर्स और इनटेक जोड़ें, फिर मैं उसे UTS के मास्टर ऑफ़ इन्फ़ॉर्मेशन टेक्नोलॉजी के फ़ॉर्म से मिला दूँगा।",
-    "Aapke draft mein abhi course ya university nahi hai. Course aur intake jodein, phir main use UTS ke Master of Information Technology ke form se mila doonga."),
-  wrong_course_code: lines("This draft names a different course code than C04295, so it is not reused for the UTS Master of Information Technology form. Your draft is unchanged.",
-    "इस ड्राफ्ट में C04295 से अलग कोर्स कोड है, इसलिए इसे UTS के मास्टर ऑफ़ इन्फ़ॉर्मेशन टेक्नोलॉजी फ़ॉर्म पर इस्तेमाल नहीं किया गया। आपका ड्राफ्ट वैसा ही है।",
-    "Is draft mein C04295 se alag course code hai, isliye ise UTS ke Master of Information Technology form par istemaal nahi kiya gaya. Aapka draft waisa hi hai."),
-  wrong_intake: lines("This draft's intake is not {intake}, so it is not reused for this form. Your draft is unchanged.",
-    "इस ड्राफ्ट का इनटेक {intake} नहीं है, इसलिए इसे इस फ़ॉर्म पर इस्तेमाल नहीं किया गया। आपका ड्राफ्ट वैसा ही है।",
-    "Is draft ka intake {intake} nahi hai, isliye ise is form par istemaal nahi kiya gaya. Aapka draft waisa hi hai."),
+  read: lines("I read your draft for {title}.", "मैंने आपका {title} वाला ड्राफ्ट देखा।", "Maine aapka {title} wala draft dekha."),
+  other: lines("Your other draft for {title} is kept as it is. Ask for it by its course or university if you want it read against the form.", "आपका {title} वाला दूसरा ड्राफ्ट वैसा ही है। उसे फ़ॉर्म से मिलाना हो तो उसका कोर्स या यूनिवर्सिटी बताइए।", "Aapka {title} wala doosra draft waisa hi hai. Use form se milana ho to uska course ya university bataiye."),
 });
 /** The one question that brings the next line, in the order it is asked: for the application, and for a student who is thinking about the essay. */
 export const DRAFT_ASK_ORDER: Readonly<Record<"sheet" | "essay", readonly (typeof DRAFT_CORE_KEYS)[number][]>> = Object.freeze({

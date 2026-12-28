@@ -9,6 +9,7 @@ import { COLLECTION_NAMES, decideProfileFact, proposeProfileFact } from "@vc/db"
 import { MockProvider } from "@vc/providers";
 import { OUTCOME_TURN_TEXT } from "@vc/schemas";
 import { createStudentFactExtractor, type StudentGraphDeps } from "@vc/engine";
+import { PARTNER_OPENAPI } from "../src/openapi.js";
 import { nameInSearch, searchPathWithoutName } from "../src/chat.js";
 import { firstQuick } from "../src/index.js";
 import { applySettingsFile, readSettingsFile } from "../src/main.js";
@@ -2156,10 +2157,18 @@ test("form: asked in chat, the reply gives the counts and the official link, off
     const before = (await drafts())[0]!;
     const r = await say("show it on the UTS form", { draftOp: "form" });
     assert.equal(r.status, 200, r.body);
-    assert.match(r.message, /Master of Information Technology \(Spring \(July\) 2027\): \d+ of \d+ fields are filled, \d+ need you\./);
+    assert.match(r.message, /^I read your draft for Master of Information Technology, UTS\.\n\n\d+ of \d+ fields are filled, \d+ to check, \d+ missing, \d+ only you\./);
     assert.match(r.message, /https:\/\/www\.uts\.edu\.au\/globalassets\/.*400|uts-international-postgraduate-application-form\.pdf/);
     assert.match(r.message, /Nothing is sent from this chat/);
     assert.deepEqual(r.json.applicationDraft, { draftId: before.draftId, form: "uts" });
+    // The published contract accepts the very reply the API sent (both documents).
+    for (const doc of [PARTNER_OPENAPI] as unknown as { components: { schemas: Record<string, { properties: Record<string, unknown> }> } }[]) {
+      const rule = doc.components.schemas.TurnResponse?.properties.applicationDraft as { additionalProperties: boolean; properties: Record<string, { enum?: string[] }> };
+      for (const [k, v] of Object.entries(r.json.applicationDraft as Record<string, string>)) {
+        assert.ok(k in rule.properties, `applicationDraft.${k} is documented`);
+        if (rule.properties[k]!.enum) assert.ok(rule.properties[k]!.enum!.includes(v), `${k} value is allowed`);
+      }
+    }
     assert.equal((await drafts())[0]!.revision, before.revision, "no new version");
   } finally { w.cleanup(); }
 });
@@ -2169,7 +2178,7 @@ test("form: a draft for another course is told so plainly and no form view is of
   try {
     await say("MSc Computer Science at Somewhere University", { draftOp: "change", draftValues: [{ key: "course", value: "MSc Computer Science" }, { key: "university", value: "Somewhere University" }] });
     const r = await say("see it on the UTS form", { draftOp: "form" });
-    assert.match(r.message, /Only the UTS form for the Master of Information Technology is mapped today/);
+    assert.match(r.message, /course "MSc Computer Science", university "Somewhere University".*Only the UTS Master of Information Technology \(C04295\) form is mapped today/);
     assert.equal((r.json.applicationDraft as { form?: string }).form, undefined);
     const none = await draftWorld();
     try { assert.match((await none.say("see it on the UTS form", { draftOp: "form" })).message, /no saved application draft/); } finally { none.w.cleanup(); }
@@ -2184,10 +2193,48 @@ test("form read: the owner reads the mapped form; another student's token and an
     const mine = await call(w, "GET", `/v1/students/${studentId}/chat/drafts/${id}`, { token });
     assert.equal(mine.status, 200, mine.body);
     assert.equal(mine.json.utsForm.mapped, true);
-    assert.ok(mine.json.utsForm.counts.filled >= 2 && mine.json.utsForm.counts.needYou > 0);
+    assert.ok(mine.json.utsForm.counts.filled >= 2 && mine.json.utsForm.counts.yours > 0);
     const other = await tokenFor(OTHER_VID, VT);
     assert.notEqual((await call(w, "GET", `/v1/students/${studentId}/chat/drafts/${id}`, { token: other })).status, 200, "their token on my path");
     assert.equal((await call(w, "GET", `/v1/students/${OTHER_VID}/chat/drafts/${id}`, { token: other })).status, 404, "my draft id under their own path");
     assert.equal((await call(w, "GET", `/v1/students/${studentId}/chat/drafts/nope`, { token })).status, 404);
+  } finally { w.cleanup(); }
+});
+
+test("form: with an older UTS draft and a newer other one, the draft that maps is read, named, and the other is offered", async () => {
+  const { w, say, drafts } = await draftWorld();
+  try {
+    await say("UTS Master of Information Technology July 2027", { draftOp: "change", draftValues: [{ key: "course", value: "Master of Information Technology" }, { key: "university", value: "UTS" }, { key: "intake", value: "July 2027" }] });
+    await say("new draft for Monash, Master of Data Science", { draftOp: "open", draftValues: [{ key: "course", value: "Master of Data Science" }, { key: "university", value: "Monash" }] });
+    assert.equal((await drafts()).length, 2);
+    const r = await say("show it on the UTS form", { draftOp: "form" });
+    assert.match(r.message, /^I read your draft for Master of Information Technology, UTS\./);
+    assert.match(r.message, /fields are filled/);
+    assert.match(r.message, /Your other draft for Master of Data Science, Monash is kept as it is/);
+    assert.equal((r.json.applicationDraft as { form?: string }).form, "uts");
+    assert.equal((await drafts()).length, 2);
+  } finally { w.cleanup(); }
+});
+
+test("form: when no draft maps, the newest is read and the refusal quotes its own words and what to change", async () => {
+  const { w, say } = await draftWorld();
+  try {
+    await say("Master of Information Technology, Spring 2027", { draftOp: "change", draftValues: [{ key: "course", value: "Master of Information Technology" }, { key: "intake", value: "2027" }, { key: "country", value: "Canada" }] });
+    const r = await say("show it on the UTS form", { draftOp: "form" });
+    assert.match(r.message, /^I read your draft for Master of Information Technology\./);
+    assert.match(r.message, /course "Master of Information Technology".*no university.*add the university line "UTS"/);
+    assert.equal((r.json.applicationDraft as { form?: string }).form, undefined);
+  } finally { w.cleanup(); }
+});
+
+test("form: a form ask that also carries a value saves it first and then reads the form, so nothing is dropped silently", async () => {
+  const { w, say, drafts } = await draftWorld();
+  try {
+    await say("UTS Master of Information Technology July 2027", { draftOp: "change", draftValues: [{ key: "course", value: "Master of Information Technology" }, { key: "university", value: "UTS" }, { key: "intake", value: "July 2027" }] });
+    const r = await say("show it on the UTS form, IELTS 7", { draftOp: "form", draftValues: [{ key: "english_test", value: "IELTS 7" }] });
+    assert.match(r.message, /Saved in your application draft, version 2:\n- English test: IELTS 7/);
+    assert.match(r.message, /fields are filled/);
+    assert.equal((await drafts())[0]!.lines.find((l) => l.key === "english_test")?.value, "IELTS 7");
+    assert.equal((r.json.applicationDraft as { form?: string }).form, "uts");
   } finally { w.cleanup(); }
 });
