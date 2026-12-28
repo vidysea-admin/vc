@@ -1676,7 +1676,7 @@ function amountHint(text: string): string {
   // PL-G-070 (10 Dec): a two-place cost comparison gets both places' official figures; tuition is left to the universities' own pages.
   const pair = figuresForCompare(text);
   return pair.length === 2
-    ? ` Official figures to use for the two places: ${pair.map((x) => `${x.fact} (checked ${readOn(x.asOf, "en")})`).join("; and ")}. These are the minimum living-cost amounts each visa asks a student to show, not the full cost, so do not say which place is cheaper from them alone; tuition depends on the university and course, so give no tuition amount and do not say that tuition is high or that it varies. Use exactly these figures and give no other amount for them. They are printed for the student right under your answer, so do not write them yourself.`
+    ? ` Official figures to use for the two places: ${pair.map((x) => `${x.fact} (checked ${readOn(x.asOf, "en")})`).join("; and ")}. These are the minimum living-cost amounts each visa asks a student to show, not the full cost, so do not say which place is cheaper from them alone; tuition depends on the university and course, so give no tuition amount and do not say that tuition is high or that it varies. Use exactly these figures and give no other amount for them. They are printed for the student right under your answer, so do not write them yourself. Keep your own text short: the verdict or the main difference in the first sentence, then at most one short sentence for each place (about 60 words in all), because the figure lines under it carry the detail.`
     : "";
 }
 

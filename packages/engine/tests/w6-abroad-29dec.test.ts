@@ -193,3 +193,10 @@ test("T-24 whole turn: level and subject known gives the University Finder butto
   assert.doesNotMatch(open.message!, /admissions pages/u);
 }
 );
+
+test("T-12/T-23: a two-country figure comparison tells the model to give the verdict first and stay short", async () => {
+  const { guidanceHint } = await import("../src/student/graph.js");
+  const hint = guidanceHint("Compare masters in computer science in Canada and Australia for an Indian student, which costs less to live?");
+  if (/Official figures to use for the two places/u.test(hint)) assert.match(hint, /verdict or the main difference in the first sentence[\s\S]*about 60 words/u);
+  assert.match(guidanceHint("What is the cost of living in Canada versus Australia for a student?"), /about 60 words/u);
+});
