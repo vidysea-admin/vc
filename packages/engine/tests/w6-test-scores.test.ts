@@ -1,0 +1,47 @@
+// 29 Dec 2026 (wave 6, unit "after"): "What are my test scores?" on Vidysea is answered from the signed `test_scores` fact. Made-up data.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { MockProvider } from "@vc/providers";
+import { runStudentTurn, UNDERSTAND_MODE_ENV, type StudentGraphDeps } from "../src/student/graph.js";
+import { isOwnTestScoresAsk, ownTestScoresReply } from "../src/student/graph.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
+
+const deps = (): StudentGraphDeps => ({
+  kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 } }), provider: new MockProvider({ responses: {} }), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW,
+  hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
+  detectLanguage: async () => ({ lang: "en", script: "latin", confidence: 0.9, source: "model" }),
+}) as never;
+const ask = (text: string, facts: { key: string; value: string; source: "vidysea" | "pathlynks" }[], empty?: string[]) =>
+  runStudentTurn(deps(), {
+    mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text,
+    memory: { revision: "r", facts, messages: [{ role: "user", text: "Open my test scores" }, { role: "assistant", text: "Test Scores is in your Vidysea account." }] },
+    ...(empty ? { emptyVidyseaLists: empty } : {}),
+  } as never);
+void UNDERSTAND_MODE_ENV;
+
+const ROWS = "IELTS 7.5 (status: taken; taken: 2026-03-02); TOEFL 98 (status: planned; planned: 2027-01-10)";
+test("test scores: the signed list is shown with the page button, and the saved turn carries a receipt not the rows", async () => {
+  for (const [text, lang] of [["What are my test scores?", "en"], ["mere test scores kya hain", "hinglish"], ["मेरे टेस्ट स्कोर क्या हैं", "hi"]] as const) {
+    const out = await ask(text, [{ key: "test_scores", value: ROWS, source: "vidysea" }]);
+    const m = out.response.message ?? "";
+    assert.match(m, /IELTS 7\.5/u, `${lang}: ${m}`);
+    assert.match(m, /TOEFL 98/u);
+    assert.doesNotMatch(m, /can't see|general knowledge|bachelor/iu);
+    assert.match(m, /\/student\/test-score/u, "the page button");
+    assert.equal((out as { livePortalResult?: string }).livePortalResult ?? (out as { result?: { livePortalResult?: string } }).result?.livePortalResult, "vidysea_list");
+  }
+});
+
+test("test scores: none saved is said only when the profile proved the list empty; an absent key is 'could not read'", async () => {
+  const none = await ask("What are my test scores?", [], ["test_scores"]);
+  assert.match(none.response.message ?? "", /No test score is saved/u);
+  const unread = await ask("What are my test scores?", []);
+  assert.match(unread.response.message ?? "", /could not read your test scores/u);
+  assert.doesNotMatch(unread.response.message ?? "", /No test score is saved/u);
+});
+
+test("test scores: only a plain look at the own scores takes this path", () => {
+  for (const t of ["What are my test scores?", "show my IELTS score", "mere scores dikhao", "मेरे स्कोर बताओ"]) assert.equal(isOwnTestScoresAsk(t), true, t);
+  for (const t of ["What IELTS score do I need for Canada?", "how can I improve my IELTS score", "book my IELTS test", "what are test scores"]) assert.equal(isOwnTestScoresAsk(t), false, t);
+  assert.equal(ownTestScoresReply([{ key: "test_scores", value: "x https://evil.example", source: "vidysea" }], undefined, "en").shown, false);
+});

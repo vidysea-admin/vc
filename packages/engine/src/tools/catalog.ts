@@ -2358,6 +2358,7 @@ const COUNSELLOR_ASK: readonly RegExp[] = [
 const DATA_TOOL_PAGE: Readonly<Record<string, string>> = Object.freeze({
   pathlynks_career_fit: "my_matches", vidysea_shortlisted_programmes: "shortlist", vidysea_applications: "applications", vidysea_journey_maps: "journey_map",
   vidysea_visa: "visa", vidysea_saved_scholarships: "scholarships", vidysea_favourites: "page_favourites",
+  vidysea_test_scores: "page_test_scores",
   pathlynks_profile: "page_profile", pathlynks_saved_careers: "page_saved_careers", pathlynks_compare: "page_career_compare", pathlynks_assessment: "page_assessments",
   pathlynks_report: "page_report", pathlynks_quest_progress: "page_quest", pathlynks_goals: "page_quest", pathlynks_year_plan: "page_quest",
 });

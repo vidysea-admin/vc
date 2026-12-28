@@ -4796,7 +4796,7 @@ const ASKED_BACK_RES = [
 ];
 /** "what was my budget?": the one detail a short plain question asks back. Any other wording is the decide call's to read. */
 export const askedBack = (text: string): string[] => ASKED_BACK_RES.flatMap((re) => re.exec(text.normalize("NFKC"))?.[1] ?? []).slice(0, 1);
-export const VIDYSEA_LIST_KEYS = ["applications","visa_applications","journey_plans","shortlist","saved_scholarships","favourites"] as const;
+export const VIDYSEA_LIST_KEYS = ["applications","visa_applications","journey_plans","shortlist","saved_scholarships","favourites","test_scores"] as const;
 /** 22 Dec (side by side): the open page as the widget read it (untrusted, never stored), and the mark of the one automatic outcome turn. */
 const PAGE_INPUT_FIELDS = { page: PageStateSchema.optional(), outcome: z.literal(true).optional() };
 export const StudentTurnInputSchema = z.discriminatedUnion("mode", [

@@ -650,6 +650,36 @@ function factListRows(value: string): { rows: string[]; more: number; atLeast: b
   return { rows: rows.slice(0, FACT_LIST_MAX_ROWS), more: more + Math.max(0, rows.length - FACT_LIST_MAX_ROWS), atLeast: siteCut };
 }
 
+// ---- 29 Dec (w6 after): "what are my test scores?" on Vidysea, answered from the signed profile's `test_scores` list ----------------------------------
+const TEST_SCORE_OWN = /\b(?:my|mine|mere|meri|mera)\b|मेरे|मेरी|मेरा/iu;
+const TEST_SCORE_NOUN = /\btest\s+scores?\b|\bscores?\b|\bielts\b|\btoefl\b|\bpte\b|\bduolingo\b|\bgmat\b|\bgre\b|\bSAT\b|स्कोर/u;
+const TEST_SCORE_LOOKUP = /\bwhat\b|\bwhich\b|\bshow\b|\bsee\b|\btell\b|\blist\b|\bdo\s+i\s+have\b|\bkya\b|\bkitn\w+\b|\bdikha\w*\b|\bbata\w*\b|क्या|कितने|दिखा|बता/iu;
+const TEST_SCORE_OTHER = /\bneed\b|\brequire\w*\b|\bimprove\b|\bgood\b|\bminimum\b|\bcut-?off\b|\bhow\s+(?:to|can|do)\b|\bconvert\b|\bshould\b|\bwill\b|\bchances?\b|\bpredict\w*\b|\bbook\b|\bregister\b|\bschedule\b|\bretake\b|\bupload\b|\badd\b|\bprepar\w*\b|\bcheck\s+my\s+(?:sop|essay)\b|\bsop\b/iu;
+/** The student asks to see their own saved test scores (not what a score must be, how to raise it, or to book a test). */
+export function isOwnTestScoresAsk(text: string): boolean {
+  return TEST_SCORE_OWN.test(text) && TEST_SCORE_NOUN.test(text) && TEST_SCORE_LOOKUP.test(text) && !TEST_SCORE_OTHER.test(text);
+}
+const TEST_SCORES_LINES = {
+  title: { en: "Your test scores on Vidysea:", "hi-Latn": "Vidysea par aapke test scores:", hi: "Vidysea पर आपके टेस्ट स्कोर:" },
+  empty: { en: "No test score is saved on your Vidysea account yet.", "hi-Latn": "Aapke Vidysea account mein abhi koi test score save nahi hai.", hi: "आपके Vidysea अकाउंट में अभी कोई टेस्ट स्कोर सेव नहीं है।" },
+  unread: { en: "I could not read your test scores just now, so I will not guess them.", "hi-Latn": "Aapke test scores abhi padhe nahi ja sake, isliye main andaza nahi lagaunga.", hi: "आपके टेस्ट स्कोर अभी पढ़े नहीं जा सके, इसलिए मैं अंदाज़ा नहीं लगाऊँगा।" },
+} as const;
+/**
+ * The saved test scores from the signed facts (key `test_scores`, source vidysea): the rows, "none saved" only when the profile proved the list empty,
+ * "could not read" otherwise. `shown` is false for the last one. Record values stay out of any saved turn (the caller sets the live receipt).
+ */
+export function ownTestScoresReply(facts: readonly { key: string; value: string; source: string }[], emptyLists: readonly string[] | undefined, lang: "en" | "hi-Latn" | "hi"): { body: string; shown: boolean } {
+  const fact = facts.find((f) => f.source === "vidysea" && f.key === "test_scores");
+  const unsafe = fact !== undefined && /[\u0000-\u001f\u007f<>@]|https?:|www\.|:\/\//i.test(fact.value);
+  const list = fact && !unsafe ? factListRows(fact.value) : undefined;
+  if (list && list.rows.length > 0) {
+    const more = factListMoreLine(list, lang);
+    return { body: [TEST_SCORES_LINES.title[lang], ...list.rows.map((r) => `- ${r}`), ...more].join("\n"), shown: true };
+  }
+  if (!fact && emptyLists?.some((k) => k === "test_scores")) return { body: TEST_SCORES_LINES.empty[lang], shown: true };
+  return { body: TEST_SCORES_LINES.unread[lang], shown: false };
+}
+
 // Words that name the kind of record, never which university the student means.
 const DEADLINE_FILTER_STOP = new Set(["university", "universities", "college", "programme", "program", "course", "application", "applications", "deadline", "deadlines", "submit", "scholarship",
   "next", "upcoming", "show", "list", "date", "dates", "last", "what", "which", "when", "tell", "give", "please", "mine", "have", "there", "pending", "saare", "sabhi", "batao", "dikhao", "kab", "tak"]);
@@ -5546,6 +5576,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             return { ...langState, result: { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: "vidysea_journey_maps", claimSourceKinds: [], noToolReply: true,
               ...(input.auth.tenantId === "vidysea-dev" ? { livePortalResult: "vidysea_list" as const } : {}) } };
           }
+        }
+        // 29 Dec (w6 after): "what are my test scores?" is answered from the signed `test_scores` list, with the page button; never a general-knowledge guess.
+        if (platformOfPartner(input.auth.tenantId) === "vidysea" && !deps.blockPortalJourney && isOwnTestScoresAsk(input.text) && !stressSignal(input.text)) {
+          const lang = dataPageLang(input.text);
+          const own = ownTestScoresReply(input.memory?.facts ?? [], input.emptyVidyseaLists, lang);
+          const page = pageForDataTool("vidysea_test_scores", input.auth.tenantId);
+          const link = page ? renderDataPageLink(page, lang) : undefined;
+          const tail = link ? `\n\n${link.line}` : "";
+          const message = own.body.slice(0, Math.max(0, PATHLYNKS_MESSAGE_MAX - tail.length)) + tail;
+          return { ...langState, result: { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: "navigate_steps" as const, claimSourceKinds: [], noToolReply: true,
+            ...(input.auth.tenantId === "vidysea-dev" ? { livePortalResult: "vidysea_list" as const } : {}) } };
         }
         const journey = portalJourney(input.auth.tenantId,s.typedText ?? input.text);
         if (journey && !stressSignal(input.text)) {

@@ -1211,7 +1211,7 @@ export type ProfileReadNotice = (reader:"signed"|"native"|"missing", shape?:Prof
 // A missing profile fact, a filtered row or a trimmed array never proves zero.
 const EMPTY_LIST_KEYS = {
   applications:"applications", visaApplications:"visa_applications", journeyMaps:"journey_plans",
-  shortlist:"shortlist", savedScholarships:"saved_scholarships", favourites:"favourites",
+  shortlist:"shortlist", savedScholarships:"saved_scholarships", favourites:"favourites", testScores:"test_scores",
 } as const;
 function verifiedEmptyLists(profile:Record<string,unknown>):readonly string[] {
   const markers=profile.truncated;
