@@ -2019,7 +2019,7 @@ const UP_WHY = String.raw`\s*,?\s+(?:so\s+(?:that\s+)?you\s+(?:can|could)|for\s+
 const HERE_TAIL = String.raw`[\s?.!,]*(?:(?:please|pls|plz)[\s?.!]*)?$`;
 const HERE_ASKS: readonly RegExp[] = [
   new RegExp(String.raw`${NAV_LEAD}(?:can|could|may)\s+i\s+(?:please\s+)?upload\s+(?:(?:my|the|all\s+my|an?|some)\s+)?${UP_PAPERS}\s+here(?:${UP_WHY})?${HERE_TAIL}`, "iu"),
-  new RegExp(String.raw`${NAV_LEAD}(?:can|could|will)\s+you\s+(?:please\s+)?(?:check|review|see|read|open|look\s+at|go\s+through)\s+(?:(?:my|the|all\s+my)\s+)?${UP_PAPERS}\s+if\s+i\s+upload\s+(?:it|them)\s+here${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:can|could|will)\s+you\s+(?:please\s+)?(?:check|review|see|read|open|look\s+at|go\s+through)\s+(?:(?:my|the|all\s+my)\s+)?${UP_PAPERS}\s+if\s+i\s+upload\s+(?:it|them)\s+here${HERE_TAIL}`, "iu"),
   new RegExp(String.raw`${NAV_LEAD}kya\s+(?:main|mai)\s+yahan\s+(?:(?:mera|meri|mere|apna|apni|apne)\s+)?${UP_PAPERS}\s+upload\s+kar\s+sakt[ai](?:\s*/\s*sakt[ai])?\s+(?:hoon|hu|hun)${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`${NAV_LEAD}yahan\s+(?:(?:mera|meri|mere|apna|apni|apne)\s+)?(?:${UP_PAPERS}\s+)?upload\s+kar\s+(?:du|doon|dun)${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`^\s*क्या\s+(?:मैं|मै)\s+(?:यहाँ|यहां)\s+(?:(?:मेरा|मेरी|मेरे|अपना|अपनी|अपने)\s+)?${UP_HI_PAPER}\s+अपलोड\s+कर\s+सकत[ाी](?:\s*/\s*सकत[ाी])?\s+(?:हूँ|हूं)[\s?.!।]*$`.normalize("NFC"), "iu"),

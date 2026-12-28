@@ -1322,17 +1322,19 @@ export function pairPickHint(pair: readonly string[], englishWanted: boolean, bu
     : englishWanted ? `a bigger budget would open ${other}'s many English-taught courses` : `if the student needs every course taught in English, ${other} would suit better`;
   return ` The pick is already decided: ${pick}. Open with "I would lean towards ${pick}", give exactly these two reasons in plain words: ${reasons}. Then one short sentence on what would change the pick: ${change}. Do not lean to the other country and do not give a different pick. It stays a suggestion.${LEVEL_RULE}`;
 }
-const BACHELOR_RE = /\b(?:bachelor'?s?|undergrad\w*|ug|b\.?\s?tech|b\.?\s?sc|b\.?\s?com|bba|b\.?e|btech)\b/iu;
-const MASTER_RE = /\b(?:master'?s?|post-?grad\w*|pg|m\.?\s?tech|m\.?\s?sc|mba|mtech)\b/iu;
+const BACHELOR_RE = /\b(?:bachelor'?s?|undergrad\w*|ug|b\.?\s?tech|b\.?\s?sc|b\.?\s?com|bba|bca|llb|mbbs|b\.e|btech)\b/iu;
+const MASTER_RE = /\b(?:master'?s?|post-?grad\w*|pg|m\.?\s?tech|m\.?\s?sc|mba|mca|llm|mtech)\b/iu;
+/** Short names that are also ordinary words ("be", "ma" for mother): read only in capitals. */
+const BACHELOR_CAPS_RE = /\b(?:BE|BA)\b/u, MASTER_CAPS_RE = /\b(?:MS|MA)\b/u;
 /**
  * 29 Dec (S-24): "your bachelor's" / "your master's" in a reply is kept only when that level is stated by the student's own words (`said`: the question and this chat's earlier messages)
  * or by the saved details (`facts` values); otherwise the words become "your course". Pure text, one small function so the abroad unit can join its own overview check to it.
  */
 export function withoutGuessedLevel(reply: string, said: string, facts: readonly { key: string; value: string }[] = []): string {
   const evidence = `${said} ${facts.map((f) => `${f.key} ${f.value}`).join(" ")}`;
-  const stated = { bachelor: BACHELOR_RE.test(evidence), master: MASTER_RE.test(evidence) };
+  const stated = { bachelor: BACHELOR_RE.test(evidence) || BACHELOR_CAPS_RE.test(evidence), master: MASTER_RE.test(evidence) || MASTER_CAPS_RE.test(evidence) };
   return reply.replace(/(?<![\p{L}\p{M}])your\s+(bachelor'?s?|master'?s?)(?:\s+(?:degree|programme|program|course))?(?![\p{L}\p{M}])/giu,
-    (all, level: string) => (/^bachelor/iu.test(level) ? stated.bachelor : stated.master) ? all : "your course");
+    (all, level: string) => (/^bachelor/iu.test(level) ? stated.bachelor : stated.master) ? all : all.startsWith("Y") ? "Your course" : "your course");
 }
 /** The amount of a budget phrase as lakh ("25 lakh" 25, "1.5 crore" 150), undefined when it cannot be read. */
 export const budgetInLakh = (said: string | undefined): number | undefined => {

@@ -57,7 +57,7 @@ import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, O
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
 import { mapQuestion, mapReply } from "../tools/platform-map.js";
-import { toolForAsk, toolKnownFrom, toolAskLines, isToolOrder, stepLeadFor, type LeadStep } from "../tools/catalog.js";
+import { RUPEES, toolForAsk, toolKnownFrom, toolAskLines, isToolOrder, stepLeadFor, type LeadStep } from "../tools/catalog.js";
 import { afterOfferReply } from "../tools/after-offer.js";
 import { asksOneLine } from "./lang.js";
 import { apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
@@ -2225,7 +2225,21 @@ export const fieldRule = (q: string): string => (sourceTurnUnsafe(q) || twoOptio
 /** Does the message ask for a pick, or say what the choice should rest on (money, English, exams, work)? */
 const saysWish = (own: string): boolean => WANTS_PICK_RE.test(own) || talkBudget(own) !== undefined || ENGLISH_TAUGHT_RE.test(own) || STUDY_FACT_RE.test(own) || WISH_WORDS.some((re) => re.test(own));
 /** The student's stated budget in lakh for the pick (the frame of a follow-up carries it as "budget 25 lakh"); a budget given with no readable amount counts as stated, with no figure. */
-const pickBudget = (q: string): number | undefined => budgetInLakh(talkBudget(q)) ?? budgetInLakh(/budget\s+(\d+(?:\.\d+)?\s+(?:lakh|crore))/iu.exec(q)?.[1]);
+const pickBudget = (q: string): number | undefined => budgetInLakh(talkBudget(q)) ?? budgetInLakh(/budget\s+(\d+(?:\.\d+)?\s+(?:lakh|crore))/iu.exec(q)?.[1]) ?? plainBudget(q);
+/** The same budget written in digits or in another currency ("my budget is 5,00,000", "I can spend 10k euros"), in lakh; undefined when no money word stands by it or the currency has no rate here. */
+function plainBudget(q: string): number | undefined {
+  for (const part of latinDigits(q).split(/(?<=[?!।;\n])\s*|(?<=\.)\s+/u)) {
+    if (!/(?<![\p{L}\p{M}])(?:budget|bajat|afford|spend|बजट)(?![\p{L}\p{M}])/iu.test(part)) continue;
+    for (const m of part.matchAll(/(€|£|\$|₹|\b(?:rs|inr|eur|gbp|usd|cad|aud)\b\.?)?\s*(?<![\d,.])(\d{1,3}(?:,\d{2,3})+|\d+(?:\.\d+)?)\s*(k\b|thousand\b|hazaa?r\b|हज\u093C?ार)?\s*(€|£|\$|euros?\b|eur\b|pounds?\b|gbp\b|dollars?\b|usd\b|cad\b|aud\b)?/giu)) {
+      const amount = Number(m[2]!.replace(/,/gu, "")) * (m[3] ? 1000 : 1), unit = `${m[1] ?? ""} ${m[4] ?? ""}`.toLowerCase();
+      const rate = /€|eur/u.test(unit) ? RUPEES.EUR : /£|gbp|pound/u.test(unit) ? RUPEES.GBP : /cad/u.test(unit) ? RUPEES.CAD : /aud/u.test(unit) ? RUPEES.AUD : /\$|usd|dollar/u.test(unit) ? undefined : 1;
+      // A bare small number is no amount of rupees ("budget 25" says no unit).
+      if (rate === undefined || amount * rate < 50_000) continue;
+      return (amount * rate) / 100_000;
+    }
+  }
+  return undefined;
+}
 export function choiceHint(question: string, spanSaved = false): string {
   const hint = choiceHintCore(question, spanSaved);
   // 29 Dec (S-24): whatever the hint for two countries says, the student's own level is never guessed.
@@ -2243,7 +2257,7 @@ function choiceHintCore(question: string, spanSaved = false): string {
     const both = `${carriedPairHint(pair)}${germanyFeesHint(pair)}${LEVEL_RULE}`;
     if (asksWhatNext(own)) return `${carriedPairHint(pair, true)}${CHOICE_AMOUNTS}${COMPARE_HINTS.next}`;
     // 29 Dec (S-24): Germany against a fee-charging country: the pick is decided in code (same on every device), the model only words it.
-    const decided = told ? "" : pairPickHint(pair, ENGLISH_TAUGHT_RE.test(question), pickBudget(question));
+    const decided = told ? "" : pairPickHint(pair, wantsEnglishTaught(question) === true, pickBudget(question));
     return told ? `${both} Say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}` : `${both}${decided || lean}${CHOICE_AMOUNTS}${gentle}`;
   }
   const two = twoOptions(own);
@@ -2252,7 +2266,7 @@ function choiceHintCore(question: string, spanSaved = false): string {
   if (!WANTS_LEAN_RE.test(own) && talkBudget(own) === undefined && !ENGLISH_TAUGHT_RE.test(own)) return two.places && !told ? sameCriteriaHint(two.places, feesShownBelow(own)) : "";
   if (told && two.places) return ` The question is about ${two.places.join(" and ")}: say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}`;
   const span = talkBudget(own) !== undefined && !/\b(?:total|whole|per\s+year|a\s+year|yearly|annual\w*|saal|poor[aie]|kul)\b|साल|कुल|पूर[ाेी]/iu.test(own) ? (spanSaved ? SPAN_ASKED : COMPARE_HINTS.span) : "";
-  const decided = two.places && saysWish(own) ? pairPickHint(two.places, ENGLISH_TAUGHT_RE.test(own), pickBudget(own)) : "";
+  const decided = two.places && saysWish(own) ? pairPickHint(two.places, wantsEnglishTaught(own) === true, pickBudget(own)) : "";
   return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${decided || (two.places && !saysWish(own) ? neither : lean)}${decided ? "" : LEVEL_RULE}${germanyFeesHint(two.places ?? [])}${CHOICE_AMOUNTS}${gentle}${span}`;
 }
 function rupeeRangeHint(question: string): string {
@@ -3636,8 +3650,8 @@ function waitingLine(input: StudentTurnInput, saved: readonly string[], replyLan
   if (list.length === 0) return "";
   const n = list.length, joined = list.join("; ");
   return [`${n} ${n === 1 ? "point waits" : "points wait"} for your OK: ${joined}. You can confirm or reject ${n === 1 ? "it" : "them"} under the "What I remember" button.`,
-    `${n} baat${n === 1 ? "" : "ein"} aapke OK ka intezaar kar rahi ${n === 1 ? "hai" : "hain"}: ${joined}. Inhein "What I remember" button mein confirm ya reject kar sakte hain.`,
-    `${n} बात${n === 1 ? "" : "ें"} आपकी मंज़ूरी का इंतज़ार कर रही ${n === 1 ? "है" : "हैं"}: ${joined}। इन्हें "What I remember" बटन में पक्का या रद्द कर सकते हैं।`][lang]!;
+    `${n} baat${n === 1 ? "" : "ein"} aapke OK ka intezaar kar rahi ${n === 1 ? "hai" : "hain"}: ${joined}. ${n === 1 ? "Ise" : "Inhein"} "What I remember" button mein confirm ya reject kar sakte hain.`,
+    `${n} बात${n === 1 ? "" : "ें"} आपकी मंज़ूरी का इंतज़ार कर रही ${n === 1 ? "है" : "हैं"}: ${joined}। ${n === 1 ? "इसे" : "इन्हें"} "What I remember" बटन में पक्का या रद्द कर सकते हैं।`][lang]!;
 }
 function profileMemoryReply(input: StudentTurnInput, replyLang: ReplyLang): string | undefined {
   if (input.mode !== "authenticated") return undefined;

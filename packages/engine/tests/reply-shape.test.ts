@@ -1057,6 +1057,20 @@ test("29 Dec S-24 review: a level the student never stated is not said back; a s
   assert.equal(withoutGuessedLevel(r, "which is better", [{ key: "intended_degree", value: "masters" }]).includes("your course"), true, "a saved master's does not make it a bachelor's");
   assert.equal(withoutGuessedLevel(r, "I want to do a bachelor's in computer science"), r);
   assert.equal(withoutGuessedLevel("Your master's course fits.", "x", [{ key: "degree_level", value: "masters" }]), "Your master's course fits.");
+  // "be" and "ma" are ordinary words; BE and MS in capitals are degrees.
+  assert.equal(withoutGuessedLevel("Your bachelor's course lasts 3 years.", "I will be happy with anything", [{ key: "study_level", value: "Master's" }]), "Your course lasts 3 years.");
+  assert.equal(withoutGuessedLevel("For your master's, Ireland is short.", "meri ma bolti hai Ireland"), "For your course, Ireland is short.");
+  assert.equal(withoutGuessedLevel("For your master's, Ireland is short.", "MS in data science, which is better?"), "For your master's, Ireland is short.");
+  assert.equal(withoutGuessedLevel("Your bachelor's fits.", "I did BE in Pune"), "Your bachelor's fits.");
+});
+
+test("29 Dec S-24 recheck: the budget is read in digits and other currencies; a reply in English is no wish for English-taught courses", async () => {
+  const { choiceHint } = await import("../src/student/graph.js");
+  const pick = (q: string): string | undefined => /already decided: (\w+)/u.exec(choiceHint(q))?.[1];
+  const ask = (x: string): string => `Germany or Ireland for computer science, which do you recommend? ${x}`;
+  for (const x of ["I want English-taught courses and my budget is 5,00,000.", "I want English-taught courses, my budget is 10k euros.", "I want English-taught courses and my budget is 8 lakhs."]) assert.equal(pick(ask(x)), "Germany", x);
+  for (const x of ["I want English-taught courses and my budget is 25,00,000.", "I want English-taught courses and my budget is 25 lakhs.", "I want English-taught courses."]) assert.equal(pick(ask(x)), "Ireland", x);
+  for (const x of ["Please explain in English.", "I don't want to study in English."]) assert.notEqual(pick(ask(x)), "Ireland", x);
 });
 
 test("29 Dec review: 'not only in English' does not say the student wants English-taught", async () => {
