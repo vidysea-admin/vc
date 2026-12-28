@@ -49,7 +49,7 @@ test("C: masking compares by normal form in both directions; a short id hides on
   assert.equal(mask(items, "You said nine eight seven six five four three two one zero."), `You said ${GUEST_HIDDEN}.`);
   assert.equal(mask(items, "you said ९८७६५४३२१०."), `you said ${GUEST_HIDDEN}.`);
   assert.equal(mask(items, "number 98765 43210 ok"), `number ${GUEST_HIDDEN} ok`);
-  assert.equal(mask(items, "number +91 98765 43210 ok"), `number +91 ${GUEST_HIDDEN} ok`);
+  assert.equal(mask(items, "number +91 98765 43210 ok"), `number ${GUEST_HIDDEN} ok`);
   const spoken = learn("nine eight seven six five four three two one zero");
   assert.equal(mask(spoken, "it is 9876543210"), `it is ${GUEST_HIDDEN}`);
   const id = learn("my roll number is 12345");

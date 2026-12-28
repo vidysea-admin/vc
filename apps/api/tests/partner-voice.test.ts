@@ -1440,6 +1440,25 @@ test("W3-2e: a held trailing piece is dropped when the model is interrupted", as
   }
 });
 
+test("W3-2e2: a written email split mid-word across two partials never shows", async () => {
+  const pv = await pvWorld();
+  try {
+    const { client } = await openAnon(pv);
+    const b = pv.w.provider.backends[0]!;
+    b.emitInputTranscript("write to rahul@example.org please", true);
+    await until(() => client.of("transcript.final").some((e) => e.role === "user"), "the guest line");
+    b.emitOutputTranscript("Noted r");
+    await until(() => partialTexts(client).length > 0, "first partial");
+    b.emitOutputTranscript("ahul@example.org ok");
+    b.emitTurnComplete();
+    await until(() => client.of("transcript.final").some((e) => e.role === "assistant"), "the final line");
+    const shown = JSON.stringify(client.events.filter((e) => e.role !== "user"));
+    assert.ok(!/rahul|ahul@|example\.org/i.test(shown), shown);
+  } finally {
+    await pv.close();
+  }
+});
+
 test("W3-2f: a detail learned in the middle of a turn sends no delta that would contradict what was shown; the final line is masked", async () => {
   const pv = await pvWorld();
   try {

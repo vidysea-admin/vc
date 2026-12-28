@@ -729,6 +729,8 @@ interface Conn {
   guestLine: string;
   partialAcc: string;
   partialSent: string;
+  /** 28 Dec: the glued partials of the last assistant turn, kept past turn_complete so the final line is masked from them. */
+  partialLast: string;
   startTimer?: unknown;
   turnBySeq: Map<number, string>;
   /** `${seq}|${reason}|${detail}` of the flags already sent: one listed speaker named under three aliases is one flag, not three. */
@@ -790,14 +792,17 @@ for (const [d, words] of Object.entries({
 })) for (const w of words.split(" ")) DIGIT_WORDS.set(w, d);
 const REPEAT_WORDS = new Map<string, number>([["double", 2], ["triple", 3], ["dabal", 2], ["tripal", 3], ["डबल", 2], ["ट्रिपल", 3]]);
 const NUM_TOKEN = /[\d\u0966-\u096F]+|[\p{L}\p{M}]+|\+/gu;
-const NUM_GAP = /^[ \t.\-()]*$/;
+// 28 Dec: a short gap of spaces, commas, dots, dashes, slashes, brackets, NBSP or zero-width marks does not end a number run ("98765, 43210").
+const NUM_GAP = /^[\s\u00a0\u200b-\u200d\u2060\ufeff,.\-\u2010-\u2015/()[\]]*$/;
+const FULL_WIDTH = /[\uff10-\uff19]/g;
 
 interface NumTok { s: number; e: number; d0: number; d1: number }
 /** One run of digits as the guest or the model said them: ASCII or Devanagari digits and digit words, with where it sits in the ORIGINAL text. */
 export interface NumRun { start: number; end: number; digits: string; toks: NumTok[]; plus: boolean }
 
 /** The "number view" of a text: every run of digits and spoken digit words (also "double nine"), one pass, linear in the text. `pending` is a trailing "double"/"triple". */
-export function guestNumberView(text: string): { runs: NumRun[]; pending?: number } {
+export function guestNumberView(raw: string): { runs: NumRun[]; pending?: number } {
+  const text = raw.replace(FULL_WIDTH, (x) => String.fromCharCode(x.charCodeAt(0) - 0xff10 + 48)); // same length: positions stay those of the original
   const runs: NumRun[] = [];
   let cur: NumRun | undefined;
   let prevEnd = -1;
@@ -809,7 +814,7 @@ export function guestNumberView(text: string): { runs: NumRun[]; pending?: numbe
     const s = m.index!;
     const e = s + w.length;
     const gap = s - prevEnd;
-    const near = prevEnd < 0 || gap === 0 || (gap === 1 && text.charCodeAt(prevEnd) === 32) || (gap <= 3 && NUM_GAP.test(text.slice(prevEnd, s)));
+    const near = prevEnd < 0 || gap === 0 || (gap <= 4 && NUM_GAP.test(text.slice(prevEnd, s)));
     prevEnd = e;
     if (w === "+") { flush(); rep = undefined; plusAt = s; continue; }
     let d: string | undefined;
@@ -860,15 +865,49 @@ export interface GuestItem { digits?: string; lit?: string; re?: RegExp; keep: b
 const escapeRe = (t: string): string => t.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
 // A dot or @ may have a space around it when the model's words arrive in pieces ("name.guest" then "@example.org").
 const litPattern = (lit: string): RegExp => new RegExp(escapeRe(lit).replace(/\\\.|@/g, (m) => `\\s?${m}\\s?`), "gi");
-const SPOKEN_EMAIL = /(?:([\p{L}\p{N}_-]+(?:\s+(?:dot|underscore)\s+[\p{L}\p{N}_-]+)*)\s+)?(?:at\s+the\s+rate(?:\s+of)?|at)\s+([\p{L}\p{N}-]+(?:\s+dot\s+[\p{L}\p{N}-]+)+)/giu;
-/** "rahul at the rate gmail dot com" and "at gmail dot com" in their written form. */
+// 28 Dec: an email is hidden in its written form and in the words the model says it with (at / at the rate / at the rate of, dot, underscore, dash).
+const AT_WORDS = String.raw`at(?:\s+the\s+rate(?:\s+of)?)?`;
+function emailPattern(lit: string): string {
+  let out = "";
+  for (let k = 0; k < lit.length; k++) {
+    const ch = lit[k]!;
+    if (ch === "@") out += k === 0 ? String.raw`(?:\s?@\s?|\b${AT_WORDS}\s+)` : String.raw`(?:\s?@\s?|\s+${AT_WORDS}\s+)`;
+    else if (ch === ".") out += String.raw`(?:\s?\.\s?|\s+dot\s+)`;
+    else if (ch === "_") out += String.raw`(?:\s?_\s?|\s+underscore\s+)`;
+    else if (ch === "-") out += String.raw`(?:-|\s+(?:dash|hyphen)\s+)`;
+    else out += escapeRe(ch);
+  }
+  return out;
+}
+const emailRe = (...lits: string[]): RegExp => new RegExp(lits.map(emailPattern).join("|"), "gi");
+const WORD_LABEL = /^[\p{L}\p{N}-]+$/u;
+const LOCAL_LABEL = /^[\p{L}\p{N}_.-]+$/u;
+const trimWord = (t: string): string => t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+/** "rahul at the rate gmail dot com" and "at gmail dot com" in their written form: `[full, @domain]` per spoken address, or `[@domain]` alone. One pass over word tokens with bounded look-around, so the cost is linear. */
 export function spokenEmails(text: string): string[] {
+  const w = (text.length > 4000 ? text.slice(-4000) : text).split(/\s+/).map(trimWord).filter((t) => t !== "");
+  const lc = w.map((t) => t.toLowerCase());
   const out: string[] = [];
-  for (const m of text.matchAll(SPOKEN_EMAIL)) {
-    const local = (m[1] ?? "").replace(/\s+dot\s+/gi, ".").replace(/\s+underscore\s+/gi, "_");
-    const domain = m[2]!.replace(/\s+dot\s+/gi, ".");
+  for (let i = 0; i < w.length; i++) {
+    if (lc[i] !== "at") continue;
+    let k = i + 1;
+    if (lc[k] === "the" && lc[k + 1] === "rate") { k += 2; if (lc[k] === "of") k++; }
+    const labels: string[] = [];
+    if (k < w.length && WORD_LABEL.test(w[k]!) && lc[k] !== "dot") {
+      labels.push(w[k]!);
+      while (labels.length < 6 && lc[k + 1] === "dot" && k + 2 < w.length && WORD_LABEL.test(w[k + 2]!) && lc[k + 2] !== "dot") { labels.push(w[k + 2]!); k += 2; }
+    }
+    if (labels.length < 2) continue;
+    const domain = labels.join(".");
+    const parts: string[] = [];
+    let j = i - 1;
+    if (j >= 0 && LOCAL_LABEL.test(w[j]!) && lc[j] !== "dot" && lc[j] !== "underscore") {
+      parts.unshift(w[j]!);
+      while (parts.length < 12 && j >= 2 && (lc[j - 1] === "dot" || lc[j - 1] === "underscore") && LOCAL_LABEL.test(w[j - 2]!)) { parts.unshift(w[j - 2]!, lc[j - 1] === "dot" ? "." : "_"); j -= 2; }
+    }
+    const local = parts.join("").replace(/^\.+|\.+$/g, "");
     if (local !== "") out.push(`${local}@${domain}`);
-    out.push(`@${domain}`); // the word before "at" may be a plain word ("it is at gmail dot com"), so the domain alone is kept too (after the full form, which must hide first)
+    out.push(`@${domain}`); // the word before "at" may be a plain word ("it is at gmail dot com"), so the domain alone is kept too
   }
   return out;
 }
@@ -905,16 +944,21 @@ export function learnGuestItems(joined: string, spans: { text: string; tag: stri
     if (x.tag !== "CONTACT" && x.tag !== "ID") continue;
     const lit = x.text.trim();
     if (lit.length < 4 || lit.length > 100) continue;
-    if (/^[\s+().\-\d\u0966-\u096F]+$/u.test(lit)) {
+    if (/^[\s+().,\-\d\u0966-\u096F\uff10-\uff19]+$/u.test(lit)) {
       // The engine tags a list of years or of marks too; those are not the guest's number.
-      const groups = lit.split(/[\s.\-]+/).filter((g) => g !== "");
+      const groups = lit.split(/[\s.,\-]+/).filter((g) => g !== "");
       const years = groups.length >= 2 && groups.every((g) => /^(?:19|20)\d\d$/.test(g));
       const at = joined.indexOf(lit);
       const marks = groups.length >= 4 && groups.every((g) => g.length === 2) && !PHONE_CUE.test(joined.slice(Math.max(0, at - 40), Math.max(0, at)));
-      if (!years && !marks) addDigits(lit.replace(/[\u0966-\u096F]/g, (q) => String(q.charCodeAt(0) - 0x966)).replace(/\D/g, ""), lit.startsWith("+"), true);
-    } else items.push({ lit, re: litPattern(lit), keep: lit.includes("@") });
+      if (!years && !marks) addDigits(lit.replace(/[\u0966-\u096F]/g, (q) => String(q.charCodeAt(0) - 0x966)).replace(/[\uff10-\uff19]/g, (q) => String(q.charCodeAt(0) - 0xff10)).replace(/\D/g, ""), lit.startsWith("+"), true);
+    } else items.push({ lit, re: lit.includes("@") ? emailRe(lit) : litPattern(lit), keep: lit.includes("@") });
   }
-  for (const em of spokenEmails(joined)) items.push({ lit: em, re: litPattern(em), keep: true });
+  const spoken = spokenEmails(joined);
+  for (let q = 0; q < spoken.length; q++) {
+    const em = spoken[q]!;
+    // The domain on its own (after a full address) is a droppable extra: one address takes one fixed slot.
+    items.push({ lit: em, re: emailRe(em), keep: !(em.startsWith("@") && q > 0 && !spoken[q - 1]!.startsWith("@") && spoken[q - 1]!.endsWith(em)) });
+  }
   return { items, spokeNumber };
 }
 
@@ -922,8 +966,9 @@ export function learnGuestItems(joined: string, spans: { text: string; tag: stri
 export function addGuestItem(list: GuestItem[], item: GuestItem): void {
   if (list.some((i) => (item.digits !== undefined ? i.digits === item.digits : i.lit !== undefined && i.lit.toLowerCase() === item.lit?.toLowerCase()))) return;
   if (list.length >= GUEST_ITEMS_MAX) {
-    const at = list.findIndex((i) => !i.keep);
-    if (at < 0) return;
+    // 28 Dec: when only phones and emails are left, the oldest of them goes (a new phone is never refused); a droppable extra never evicts one.
+    let at = list.findIndex((i) => !i.keep);
+    if (at < 0) { if (!item.keep) return; at = 0; }
     list.splice(at, 1);
   }
   list.push(item);
@@ -933,7 +978,8 @@ export function addGuestItem(list: GuestItem[], item: GuestItem): void {
 export function maskGuestText(items: readonly GuestItem[], text: string): string {
   if (items.length === 0) return text;
   let out = text;
-  for (const i of items) if (i.re) { i.re.lastIndex = 0; out = out.replace(i.re, GUEST_HIDDEN); }
+  // Emails first: the engine may also tag a piece of a spoken address ("s at gmail dot com"), which must not cut the whole one short.
+  for (const mails of [true, false]) for (const i of items) if (i.re && !!i.lit?.includes("@") === mails) { i.re.lastIndex = 0; out = out.replace(i.re, GUEST_HIDDEN); }
   const nums = items.filter((i) => i.digits !== undefined);
   if (nums.length === 0) return out;
   const ranges: [number, number][] = [];
@@ -947,7 +993,11 @@ export function maskGuestText(items: readonly GuestItem[], text: string): string
         const a = r.toks.findIndex((t) => t.d0 <= at && at < t.d1);
         const z = r.toks.findIndex((t) => t.d1 === at + d.length);
         if (a < 0 || z < a || isHelplineDigits(d)) continue;
-        ranges.push([a === 0 ? r.start : r.toks[a]!.s, r.toks[z]!.e]);
+        // 28 Dec: a country code before the number (+91, 0, "plus nine one") goes into the hidden range.
+        const cc = at > 0 && /^(?:0{1,2}|0?0?91)$/.test(r.digits.slice(0, at));
+        let from = a === 0 || cc ? r.start : r.toks[a]!.s;
+        if (from === r.start) from -= /\bplus\s*$/i.exec(out.slice(Math.max(0, from - 8), from))?.[0].length ?? 0;
+        ranges.push([from, r.toks[z]!.e]);
       }
     }
   }
@@ -964,7 +1014,7 @@ export function maskGuestText(items: readonly GuestItem[], text: string): string
 }
 
 /** Where a trailing, still unfinished number or email starts (index into `masked`), or -1. Only the last 200 characters are looked at, so the cost stays flat. */
-export function guestHoldFrom(masked: string): number {
+export function guestHoldFrom(masked: string, holdWord = false): number {
   const base = Math.max(0, masked.length - 200);
   const tail = masked.slice(base);
   let from = -1;
@@ -974,6 +1024,8 @@ export function guestHoldFrom(masked: string): number {
   if (pending !== undefined) from = last && last.end <= pending && pending - last.end <= 3 ? last.start : pending;
   const em = /\S*@\S*$|(?:\S+\s+)?at\s+the\s+rate(?:\s+of)?(?:\s+\S*)?$/i.exec(tail);
   if (em && (from < 0 || em.index < from)) from = em.index;
+  // 28 Dec: while an email is known, the last word may be the start of it ("r" + "ahul@...") and is held until the next chunk shows what it is.
+  if (holdWord) { const lw = /\S+$/.exec(tail); if (lw && (from < 0 || lw.index < from)) from = lw.index; }
   return from < 0 ? -1 : base + from;
 }
 
@@ -1241,9 +1293,18 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
    * goes out for this chunk: the final line replaces the live text.
    */
   function guestPartial(c: Conn, chunk: string): string {
-    c.partialAcc = c.partialAcc ? `${c.partialAcc} ${chunk}`.trim() : chunk.trim();
+    const hasMail = c.guestItems.some((i) => i.lit?.includes("@"));
+    const t = chunk.trim();
+    const spaced = c.partialAcc ? `${c.partialAcc} ${t}` : t;
+    c.partialAcc = spaced;
+    // A word cut in two chunks ("r" + "ahul@..."): if joining without a space hides more, the pieces were one word.
+    if (hasMail && c.partialAcc !== t && t !== "") {
+      const glued = spaced.slice(0, spaced.length - t.length - 1) + t;
+      if (maskGuest(c, glued).split(GUEST_HIDDEN).length > maskGuest(c, spaced).split(GUEST_HIDDEN).length) c.partialAcc = glued;
+    }
+    c.partialLast = c.partialAcc;
     const masked = maskGuest(c, c.partialAcc);
-    const at = c.guestItems.length > 0 || c.guestSpoke ? guestHoldFrom(masked) : -1;
+    const at = c.guestItems.length > 0 || c.guestSpoke ? guestHoldFrom(masked, hasMail) : -1;
     const releasable = (at < 0 ? masked : masked.slice(0, at)).trimEnd();
     if (!releasable.startsWith(c.partialSent)) return "";
     const delta = releasable.slice(c.partialSent.length);
@@ -1363,7 +1424,13 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
     if (!fixedCrisis && !crisisInput && !(await memoryCurrent(c))) return;
     if (t.seq <= (c.lastTranscriptSeq ?? 0)) return; // a replayed line changes no guest state
     c.lastTranscriptSeq = t.seq;
-    if (t.role === "user") { noteLanguage(c, t.text); guestSaid(c, t.text, true); } else resetPartials(c);
+    // 28 Dec: the shown line is masked from the glued partials when they only differ from the final text in spaces (a word cut in two chunks).
+    let shownText = t.text;
+    if (t.role === "user") { noteLanguage(c, t.text); guestSaid(c, t.text, true); } else {
+      if (c.anon && c.partialLast !== "" && c.partialLast !== t.text && c.partialLast.replace(/\s+/g, "") === t.text.replace(/\s+/g, "")) shownText = c.partialLast;
+      c.partialLast = "";
+      resetPartials(c);
+    }
     const choice = [...c.pendingConfirms.values()].find(p => p.promptId === c.promptId);
     if (t.role === "user" && t.inputFinal && choice && t.inputContext === choice.promptId) {
       const answer = t.text.trim().toLowerCase().replace(/[.!?।]+$/u, "").trim();
@@ -1379,7 +1446,7 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
     }
     const { turnId, at } = assignTurn(c, t);
     if (t.role === "user") armSilence(c);
-    if (!fixedCrisis) sendEvent(c, { type: "transcript.final", role: t.role, text: clamp(t.role === "assistant" ? maskGuest(c, t.text) : t.text), turnId }); // the fixed message went out at the crisis event
+    if (!fixedCrisis) sendEvent(c, { type: "transcript.final", role: t.role, text: clamp(t.role === "assistant" ? maskGuest(c, shownText) : t.text), turnId }); // the fixed message went out at the crisis event
     // 28 Dec: a stressed (concern, not crisis) student gets the same flag as in text (ids and time only, kept for a minor too); the model's own instruction handles the tone.
     // 28 Dec: the concern flag is written beside the transcript line (it never holds back storing it); the sink, and so finalize's drain, waits for both. crisisWrite never throws.
     const concern = inputLevel === "concern" && !c.anon ? crisisWrite(c, "voice_concern_flag_failed", () => recordStudentFlag(c.db, { studentId: c.claims.studentId, threadId: c.claims.threadId, turnId, kind: "concern" }, { now: new Date(at) })) : undefined;
@@ -2237,6 +2304,7 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
       guestLine: "",
       partialAcc: "",
       partialSent: "",
+      partialLast: "",
       crisisTurnIds: new Set(),
       flagsSent: new Set(),
       pendingConfirms: new Map(),
