@@ -61,6 +61,7 @@ import { createApiHandler, createApiServer, createTenantWiring, withHealthRoutes
 import { loadSourcesFile, mongoSourceForTenant, postgresSourceForTenant, type SourcesFile, type ProfileFact } from "@vc/schemas";
 import type { QuestDbLike } from "@vc/mcp-pathlynks";
 import { adminJwtSecretFromEnv } from "./admin-auth.js";
+import { withRolloutGate } from "./site-rollout.js";
 import {
   createGithubPort,
   createLivePathlynksPort,
@@ -1244,7 +1245,8 @@ export async function startApi(
             ...(partnerRegistry ? { isPartnerTenant: (t: string) => partnerRegistry.isPartnerTenantClaim(t) } : {}),
             ...(chatSetup.chat.sandboxTenantId !== undefined ? { sandboxTenantId: chatSetup.chat.sandboxTenantId } : {}) })
         : undefined;
-      const publicHandler = withPartnerRoutes(withVoiceRoutes(withHandoverRoutes(withChatRoutes(withAnonymousRoutes(handler, anonymousHandler), chatHandler), handoverHandler), voice?.handler), partnerRegistry, partnerStudentTokens);
+      // 28 Dec (golive): the real-site rollout gate sits inside the CORS wrapper; real PathLynks and Vidysea are off unless their rollout setting says otherwise.
+      const publicHandler = withPartnerRoutes(withRolloutGate(withVoiceRoutes(withHandoverRoutes(withChatRoutes(withAnonymousRoutes(handler, anonymousHandler), chatHandler), handoverHandler), voice?.handler), { env, ...(partnerRegistry ? { registry: partnerRegistry } : {}), ...((chatSetup?.verifier ?? voiceSetup?.verifier ?? partnerStudentTokens) ? { studentTokens: (chatSetup?.verifier ?? voiceSetup?.verifier ?? partnerStudentTokens)! } : {}) }), partnerRegistry, partnerStudentTokens);
       // vc-admin-control: /admin/api/* is answered here, before every other wrapper; with no VC_ADMIN_JWT_SECRET nothing is mounted.
       const mountedHandler =
         adminStore && adminJwtSecret

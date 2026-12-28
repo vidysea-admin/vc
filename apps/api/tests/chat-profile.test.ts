@@ -199,7 +199,7 @@ const httpBase = (extra: Record<string, unknown> = {}) => ({ port: 0, verifier: 
 
 test("Q1/Q14: default live profile grounds ordinary guidance, projects grade only and never looks up an unconsented student", async () => {
   const fake=createFakeMongoClient(), f=gatesFixture(), provider=kbAnswerProvider(), calls:string[]=[];
-  const api=await startApi({MONGODB_URL:"mongodb://fake-host/ignored",VC_GATE_APPROVER:"Umesh",VC_CHAT_ENABLED:"true",VC_ADMIN_MASTER_KEY:MASTER_KEY},{clientFactory:()=>fake.client,admin:{sources:{siteId:"pathlynks",sources:[]},pathlynks:{
+  const api=await startApi({MONGODB_URL:"mongodb://fake-host/ignored",VC_GATE_APPROVER:"Umesh",VC_ROLLOUT_PATHLYNKS:"students",VC_ROLLOUT_VIDYSEA:"students",VC_CHAT_ENABLED:"true",VC_ADMIN_MASTER_KEY:MASTER_KEY},{clientFactory:()=>fake.client,admin:{sources:{siteId:"pathlynks",sources:[]},pathlynks:{
     getStudentProfile:async(id)=>{calls.push(id);return {status:"ok",data:{name:"Synthetic Name",grade:"12",date_of_birth:"DOB-PROFILE-CANARY",detailed_report:"REPORT-PROFILE-CANARY"}};},
     getSavedCareers:async()=>({status:"ok",data:[]}),getCompareList:async()=>({status:"ok",data:[]}),getAssessmentStatus:async()=>({status:"ok",data:null}),
   }},http:httpBase({provider,chat:{memoryPolicyForTenant:enabledPolicy,kb:recordingKb(),speakers:SPEAKERS,gatesDir:f.gates,verifier:studentVerifier()}})});
@@ -1153,7 +1153,7 @@ test("K1 (pc-hardening-3) startApi: with partners on, a student JWT whose tenant
     const f = gatesFixture();
     await addPartner(createMongoPartnerStore(fake.client.db(VC_DB_NAME)), { name: "Pathlynks" }, { pepper: PEPPER, now: () => new Date() });
     const api = await startApi(
-      { MONGODB_URL: "mongodb://fake-host/ignored", VC_GATE_APPROVER: "Umesh", VC_CHAT_ENABLED: "true", VC_PARTNER_KEY_PEPPER: PEPPER, ...extraEnv },
+      { MONGODB_URL: "mongodb://fake-host/ignored", VC_GATE_APPROVER: "Umesh", VC_ROLLOUT_PATHLYNKS: "students", VC_ROLLOUT_VIDYSEA: "students", VC_CHAT_ENABLED: "true", VC_PARTNER_KEY_PEPPER: PEPPER, ...extraEnv },
       { clientFactory: () => fake.client, http: httpBase({ chat: { memoryPolicyForTenant:enabledPolicy, kb: recordingKb(), speakers: SPEAKERS, gatesDir: f.gates, verifier: studentVerifier(), profile: { facts: async () => [] } } }) },
     );
     try {
@@ -1515,7 +1515,7 @@ test("memory prompt: the question text is added to the answer once per pending c
 test("S12 runtime boot: exact enabled tenant selects its native text/profile adapter and never the bootstrap platform", async () => {
  const fake=createFakeMongoClient(),f=gatesFixture(),seen:string[]=[];
  const source=(siteId:string,platform:"pathlynks"|"vidysea",enabled=true)=>({kind:"postgres" as const,id:siteId+"-db",siteId,platform,enabled,host:siteId+".synthetic.test",port:5432,database:"synthetic",user:"readonly",sslmode:"verify-full" as const,passwordRef:platform==="vidysea"?"VIDYSEA_DB_PASSWORD":"PATHLYNKS_DB_PASSWORD",tables:["users","students","student_shortlisted_courses","ai_profile_assessments"]});
- const api=await startApi({MONGODB_URL:"mongodb://fake-host/ignored",VC_GATE_APPROVER:"Umesh",VC_CHAT_ENABLED:"true",VC_ADMIN_MASTER_KEY:MASTER_KEY},{clientFactory:()=>fake.client,admin:{sources:{version:1,siteId:"pathlynks",sources:[source("pathlynks","pathlynks"),source("vidysea","vidysea"),source("disabled","vidysea",false)]},pathlynks:{
+ const api=await startApi({MONGODB_URL:"mongodb://fake-host/ignored",VC_GATE_APPROVER:"Umesh",VC_ROLLOUT_PATHLYNKS:"students",VC_ROLLOUT_VIDYSEA:"students",VC_CHAT_ENABLED:"true",VC_ADMIN_MASTER_KEY:MASTER_KEY},{clientFactory:()=>fake.client,admin:{sources:{version:1,siteId:"pathlynks",sources:[source("pathlynks","pathlynks"),source("vidysea","vidysea"),source("disabled","vidysea",false)]},pathlynks:{
   getStudentProfile:async(id)=>{seen.push("path:"+id);return {status:"ok",data:{grade:"12"}};},
   getSavedCareers:async(id)=>{seen.push("careers:"+id);return {status:"ok",data:[{career:"Marine Biologist"}]};},getCompareList:async()=>({status:"ok",data:[]}),getAssessmentStatus:async()=>({status:"ok",data:null})
  },vidysea:{

@@ -93,3 +93,32 @@ Today's answers (D-112, 2026-10-25) closed code and policy questions only; they 
 | Tele-MANAS 14416 test call record (section 3). | Umesh | D-108 item 6 |
 | Hindi text sign-off: Umesh signed off the LK10 crisis wording (D-108 item 1); any other Hindi or Hinglish student-facing text still needs a named sign-off. | Umesh | D-108 item 1 |
 | OPEN (B15 erasure, ISS-t-029-rev-2): legacy erasure request rows with status `failed` that pre-date T-029 lack `approvedBy`, so `executeErasure` refuses them (fail-safe, `packages/db/src/erasure.ts:1711`). Before live cutover each such row in the live `virtual_counsellor` DB needs a re-approval or a gated migration. A migration is a production write and so a human gate; nothing runs now and no DB query was made for this note. Related: `failed` webhook_outbox rows hold an erasure until drained (`qa/gates/erasure-failed-hold.md`). | Umesh | `qa/issues.jsonl` ISS-t-029-rev-2, `qa/manifests/w1-erasure-outbox.md`, `qa/gates/erasure-failed-hold.md` |
+
+## 6. Real sites: the three-step switch (28 Dec, left OFF)
+
+Real PathLynks (`pathlynks`) and real Vidysea (`vidysea`) are built in and switched off. Nothing here is on until a person sets a value.
+The test sites (`pathlynks-preprod`, `vidysea-dev`) are not touched by any of these settings.
+
+| Setting (per site: `PATHLYNKS` or `VIDYSEA`) | What it does |
+|---|---|
+| `VC_ROLLOUT_<SITE>` | Exactly one of `off`, `guest`, `team`, `students`. Unset, empty or any other word means `off`. |
+| `VC_<SITE>_ORIGINS` | Comma list of the site's https origins. Any other origin on a request for that site is refused. |
+| `VC_ROLLOUT_<SITE>_TEAM` | Comma list of 64-character hashes of the own-team students (see below). Never raw ids. |
+| `VC_<SITE>_PROFILE_URL` | The site's student profile address (see "open" below). |
+
+Steps. Each step includes the one before it:
+1. `guest`: the public chat (page key) only. Nobody signs in. A page key never reaches a student route.
+2. `team`: signed-in students who are on the hashed team list, or whose signed token carries the claim `vcGroup` = `team`. Everyone else gets a plain refusal.
+3. `students`: every student of the site, and the site's server key.
+
+A refused request gets HTTP 403 `site_not_live` (or 401 for a stale token) and no data of the site is read. The widget shows a guest "Chat unavailable" and a signed-in student the usual sign-in text. Each refusal writes one `rollout_refused` log line (site, step, route class; nothing else). Switching off does not end voice sockets already open or tokens minted in the last 60 seconds. Only the ids `pathlynks` and `vidysea` are governed; each step and each `partner add` needs Umesh's yes that day (runbook).
+
+Team hash: `sha256("<tenant>:<studentId>")` in hex, for example `printf 'vidysea:<id>' | sha256sum`. Put only hashes in the setting.
+
+Turn back: set `VC_ROLLOUT_<SITE>` to the lower step (or `off`) and restart or redeploy. One setting, one site, no code change.
+
+Check before each step: `pnpm -C apps/api rollout-preflight` (read only; no database; prints setting names, never values; exit 1 while anything is not ready).
+It also checks the go-live gate records (section 2).
+
+Open before `students` can be ready: a signed profile reader for the real sites' own student ids is not built (the readers know only the test sites' id format).
+Owner: Umesh with the site teams to give the id format. The preflight keeps `students` NOT READY until then.

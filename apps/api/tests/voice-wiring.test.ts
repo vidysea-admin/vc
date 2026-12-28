@@ -843,3 +843,20 @@ test("wire-fix-1: voice declares and runs the vidysea_* tracking tools and the p
   assert.equal(seen.length, before);
 });
 
+
+test("golive repair 2: voice on and chat off, a real-site token cannot mint a voice session at step off, while a test tenant still can", async () => {
+  const b = await boot({ VC_VOICE_ENABLED: "true" }, {});
+  try {
+    const mint = async (tenant: string) => {
+      const threadId = "th-g-" + tenant;
+      await createChatThread(b.db, { studentId: "stu-1", textStored: true, threadId });
+      const jwt = await studentToken(adult("stu-1", tenant));
+      return (await fetch(sessionUrl(b.port, threadId), { method: "POST", headers: { authorization: `Bearer ${jwt}`, "content-type": "application/json" }, body: "{}" })).status;
+    };
+    assert.equal(await mint("pathlynks"), 403);
+    assert.equal(await mint("vidysea"), 403);
+    assert.equal(await mint("tenant-a"), 201);
+  } finally {
+    await b.stop();
+  }
+});

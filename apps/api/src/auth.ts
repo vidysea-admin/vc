@@ -370,6 +370,8 @@ export interface StudentAuthContext {
   minor: boolean;
   /** true only when the guardian-consent claim is the boolean true. */
   guardianConsent: boolean;
+  /** 28 Dec (golive): true when the signed token carries `vcGroup: "team"`; read only by the rollout gate's team step. */
+  team?: true;
 }
 
 export interface StudentJwtVerifier {
@@ -416,7 +418,7 @@ function studentContextFrom(payload: JWTPayload, names: StudentClaimNames): Stud
   const underAge = typeof age === "number" && Number.isFinite(age) && age < 18;
   const statedAdult = p[names.isMinor] === false || (typeof age === "number" && Number.isFinite(age) && age >= 18);
   const minor = p[names.isMinor] === true || underAge || !statedAdult;
-  return { tenantId: tenant, studentId, role: STUDENT_ROLE, minor, guardianConsent: p[names.guardianConsent] === true };
+  return { tenantId: tenant, studentId, role: STUDENT_ROLE, minor, guardianConsent: p[names.guardianConsent] === true, ...(p.vcGroup === "team" ? { team: true as const } : {}) };
 }
 
 /** Builds the student verifier once at startup. Performs no I/O itself. */
