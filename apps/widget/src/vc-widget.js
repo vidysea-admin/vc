@@ -5727,7 +5727,9 @@
         var d = sizerDrag; sizerDrag = null;
         if (!d || (ev.pointerId !== undefined && ev.pointerId !== d.id)) return;
         var dy = ev.clientY - d.y;
-        if (Math.abs(dy) >= 24) { sizerDragged = true; setSize(dy < 0 ? "full" : "half", true); } // a drag up makes it bigger, down smaller
+        if (Math.abs(dy) < 24) return;
+        sizerDragged = true; setSize(dy < 0 ? "full" : "half", true); // a drag up makes it bigger, down smaller
+        setTimeout(function () { sizerDragged = false; }, 300); // a browser that sends no click after a drag must not swallow the next key press
       });
       listen(sizer, "pointercancel", function () { sizerDrag = null; });
       paintSize();
@@ -5840,15 +5842,22 @@
         form.insertBefore(stopBtn, micBtn);
         listen(stopBtn, "click", function () { if (voiceCtl && typeof voiceCtl.interrupt === "function") voiceCtl.interrupt(); });
       }
+      // a keyboard user who just pressed Stop talking keeps their place: the focus goes to the mic when the button goes away
+      function hideStop() {
+        if (!stopBtn || stopBtn.hidden) return;
+        var held = shadow.activeElement === stopBtn;
+        stopBtn.hidden = true;
+        if (held) micBtn.focus();
+      }
       var on = {
         activity: function (a) {
           if (destroyed || !voiceCtl || typeof voiceCtl.interrupt !== "function") return;
           if (VA[a] && a !== "stop") status.textContent = VA[a]; // the status line already has its room and is read out politely
-          stopBtn.hidden = a !== "speaking";
+          if (a === "speaking") stopBtn.hidden = false; else hideStop();
         },
         state: function (s) {
           if (destroyed) return;
-          if (s === "idle" && stopBtn) stopBtn.hidden = true;
+          if (s === "idle") hideStop();
           var active = s !== "idle";
           micBtn.setAttribute("aria-pressed", active ? "true" : "false");
           micBtn.setAttribute("aria-label", active ? "Stop voice conversation" : "Start voice conversation");
@@ -5899,7 +5908,7 @@
           if (auth) { refreshProfile(); refreshThreads(); }
           liveLine.user = liveLine.assistant = null; liveText.user = liveText.assistant = ""; crisisLine = null; crisisHasMsg = false;
           if (!busy && !waitTimer && !dead) status.textContent = "Voice ended.";
-          if (stopBtn) stopBtn.hidden = true;
+          hideStop();
           setMode("chat"); // 28 Dec: a call that ends by itself leaves no empty voice screen; any error sentence is already a line in the log
         }
       };

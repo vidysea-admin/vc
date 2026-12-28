@@ -8644,6 +8644,8 @@ test("phone size: a handle of 44 px sizes the chat by tap, keys and drag; aria-e
   s.fire("click"); assert.equal(panel.getAttribute("data-size"), "half", "the click that ends a drag is not a second tap");
   s.fire("pointerdown", { clientY: 470, pointerId: 4 }); s.fire("pointerup", { clientY: 380, pointerId: 4 }); assert.equal(panel.getAttribute("data-size"), "full", "dragged up");
   s.fire("pointerdown", { clientY: 470, pointerId: 5 }); s.fire("pointerup", { clientY: 472, pointerId: 5 }); s.fire("click"); assert.equal(panel.getAttribute("data-size"), "half", "a short press is a tap");
+  s.fire("pointerdown", { clientY: 470, pointerId: 6 }); s.fire("pointerup", { clientY: 380, pointerId: 6 }); assert.equal(panel.getAttribute("data-size"), "full");
+  await new Promise((r) => setTimeout(r, 340)); s.fire("click"); assert.equal(panel.getAttribute("data-size"), "half", "no click followed the drag: the next key press still works");
   const css = byClass(w.q.shadow, "root").parentNode.children[0].textContent;
   assert.match(css, /\.sizer\{display:none/, "not drawn above phone width");
   const phone = /@media \(max-width:480px\)\{([^@]*?)\}\s*\n/.exec(css) || [null, css];
@@ -8744,7 +8746,8 @@ test("voice activity: a line says Listening, Thinking, Speaking and Stop talking
   lib.handlers.activity("thinking"); assert.equal(status.textContent, "Thinking");
   lib.handlers.activity("speaking"); assert.equal(status.textContent, "Speaking"); assert.equal(stop.hidden, false); assert.equal(stop.textContent, "Stop talking");
   stop.fire("click"); assert.equal(stopped, 1);
-  lib.handlers.activity("listening"); assert.equal(stop.hidden, true);
+  q.shadow.activeElement = stop; lib.handlers.activity("listening"); assert.equal(stop.hidden, true);
+  const mic = byClass(q.shadow, "mic"); assert.ok(mic.focused > 0, "the focus goes to the mic when the button goes away");
   q.h.destroy();
   const hq = setup({ mode: "proxy", key: "", turnUrl: "/api/vc", voice: true, voiceProxy: "/api/voice/session" }, { pageLang: "hi-IN" });
   const hl = fakeVoiceLib({ interrupt() {} }); hq.h.open(); hq.h.attachVoice(hl, {});
