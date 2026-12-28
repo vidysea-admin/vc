@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { decideProfileFact, listProfileFacts, proposeProfileFact, tenantScopedDb } from "../src/index.js";
+import { createFakeDb } from "./fakes.js";
+
+const studentId = "synthetic-student";
+const then = new Date("2024-06-01T00:00:00Z");
+
+// 28 Dec: saved "₹25 lakh a year", told "₹25 lakh" drew "Should I change ...?". The same thing with equal or less detail is no change; another amount,
+// another period or a more exact value still is. One comparison (sameFactValue) serves every key.
+async function pendingAfter(key: string, saved: string, told: string): Promise<string | undefined> {
+  const site = tenantScopedDb(createFakeDb().db, "vidysea-dev");
+  const fact = await proposeProfileFact(site, { studentId, key, value: saved }, { now: then });
+  assert.ok(fact);
+  await decideProfileFact(site, { studentId, factId: fact.factId, action: "confirm", value: saved }, { now: then });
+  await proposeProfileFact(site, { studentId, key, value: told }, { now: then });
+  const row = (await listProfileFacts(site, { studentId }))[0] as { value: string; pendingChange?: { value: string } };
+  assert.equal(row.value, saved, "the saved value is never replaced by a proposal");
+  return row.pendingChange?.value;
+}
+
+test("the same value with less detail is not a change", async () => {
+  for (const [key, saved, told] of [
+    ["budget", "₹25 lakh a year", "₹25 lakh"],
+    ["budget", "₹25 lakh a year", "25 lakh"],
+    ["budget", "₹25 lakh per year", "Rs 25 lakh"],
+    ["target_country", "Germany (Munich)", "Germany"],
+    ["target_country", "Germany", "germany."],
+  ] as const) assert.equal(await pendingAfter(key, saved, told), undefined, `${saved} -> ${told}`);
+});
+
+test("another amount, another period or a more exact value is still a change", async () => {
+  for (const [key, saved, told] of [
+    ["budget", "₹25 lakh a year", "₹30 lakh"],
+    ["budget", "₹25 lakh a year", "₹25 lakh in total"],
+    ["budget", "₹25 lakh a year", "₹25 lakh a month"],
+    ["budget", "₹25 lakh", "₹25 lakh a year"],
+    ["target_country", "Germany", "Germany (Munich)"],
+    ["target_country", "Germany or France", "Germany"],
+    ["target_country", "Germany", "France"],
+  ] as const) assert.equal(await pendingAfter(key, saved, told), told, `${saved} -> ${told}`);
+});

@@ -77,9 +77,23 @@ function rowIdentity(row: ProfileFactDoc): string | null {
 
 // 14 Dec: "Doctor" and "doctor" are one value. A text that differs from the saved one only in letter case or spacing
 // is not a change, so no "Should I change ... from "Doctor" to "doctor"?" question is raised.
+// 28 Dec: the same value told with equal or LESS detail is no change either: the period left out ("25 lakh" for "25 lakh a year"), the rupee mark,
+// or a bracket left out ("Germany" for "Germany (Munich)"). Another amount, another period ("in total", "a month") or MORE detail still is a change.
 function sameFactValue(saved: string, next: string): boolean {
   const norm = (v: string) => v.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
-  return norm(saved) === norm(next);
+  if (norm(saved) === norm(next)) return true;
+  const parts = (v: string) => {
+    let t = norm(v).replace(/[₹]|\b(?:rs|inr)\b\.?|\brupees?\b/g, " ");
+    const inBrackets = [...t.matchAll(/[(\[]([^)\]]*)[)\]]/g)].map(m => m[1]!.trim()).join(" ");
+    t = t.replace(/[(\[][^)\]]*[)\]]/g, " ");
+    const period = /\b(?:a|per|each|every|\/)\s*(year|yr|annum|month|mo)\b|\/\s*(year|yr|month|mo)\b|\b(yearly|annually|annual|monthly|pa|p\.a\.?)\b/.exec(t);
+    const unit = (period?.[1] ?? period?.[2] ?? period?.[3] ?? "").replace(/^(?:year|yr|annum|yearly|annually|annual|pa|p\.a\.?)$/, "y").replace(/^(?:month|mo|monthly)$/, "m");
+    if (period) t = t.replace(period[0], " ");
+    const core = t.replace(/[^\p{L}\p{M}\p{N}.+#]+/gu, " ").replace(/\.(?=\s|$)/g, "").replace(/\s+/g, " ").trim();
+    return { core, inBrackets: inBrackets.replace(/\s+/g, " "), unit };
+  };
+  const a = parts(saved), b = parts(next);
+  return a.core !== "" && a.core === b.core && (b.unit === "" || b.unit === a.unit) && (b.inBrackets === "" || b.inBrackets === a.inBrackets);
 }
 
 function currentEnough(f: ProfileFactDoc, now: number): boolean {
