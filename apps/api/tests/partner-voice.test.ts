@@ -1337,3 +1337,163 @@ test("signed-in-token-hook C6 guard: through the started server a REVOKED partne
     cleanupGates(gates);
   }
 });
+
+test("W3-2: an anonymous voice session with no configured instruction is told the guest rules; the model's plain text is shown as it is", async () => {
+  const pv = await pvWorld();
+  try {
+    const { client } = await openAnon(pv);
+    const text = pv.w.provider.configs[0]!.systemInstruction ?? "";
+    assert.match(text, /not signed in/);
+    assert.match(text, /Never ask for, repeat or use a name, phone number, email/);
+    const b = pv.w.provider.backends[0]!;
+    // ordinary text is untouched
+    b.emitOutputTranscript("Engineering has many branches.");
+    b.emitTurnComplete();
+    await until(() => client.of("transcript.final").some((e) => e.text === "Engineering has many branches."), "the plain line is kept as it is");
+  } finally {
+    await pv.close();
+  }
+});
+
+const KEEP_LINE = "Call the helpline 1800-891-4416, read https://www.aicte-india.org/ , the date is 15/01/2026 and the office is +44 20 7946 0000.";
+
+test("W3-2b: a guest's own number and email never show on screen, but helplines, official links, dates and university numbers stay as spoken", async () => {
+  const pv = await pvWorld();
+  try {
+    const { client } = await openAnon(pv);
+    const b = pv.w.provider.backends[0]!;
+    b.emitInputTranscript("my number is 9876543210 and my email is Test.Guest@Example.org", true);
+    await until(() => client.of("transcript.final").some((e) => e.role === "user"), "the guest line");
+    b.emitOutputTranscript(`${KEEP_LINE} You said 9876543210 and test.guest@example.org.`);
+    b.emitTurnComplete();
+    await until(() => client.of("transcript.final").some((e) => e.role === "assistant"), "the assistant line");
+    const shown = JSON.stringify([...client.of("transcript.partial"), ...client.of("transcript.final").filter((e) => e.role === "assistant"), ...client.of("flag")]);
+    for (const keep of ["1800-891-4416", "https://www.aicte-india.org/", "15/01/2026", "+44 20 7946 0000"]) assert.ok(shown.includes(keep), keep);
+    assert.ok(!shown.includes("9876543210"));
+    assert.ok(!/test\.guest@example\.org/i.test(shown));
+  } finally {
+    await pv.close();
+  }
+});
+
+test("W3-2c: a guest's number said in pieces (two lines) and repeated in pieces by the model (two partials) never shows, and ordinary words are not held back", async () => {
+  const pv = await pvWorld();
+  try {
+    const { client } = await openAnon(pv);
+    const b = pv.w.provider.backends[0]!;
+    b.emitInputTranscript("my number is 98765", false);
+    b.emitInputTranscript("43210", true);
+    await until(() => client.of("transcript.final").some((e) => e.role === "user"), "the guest line");
+    b.emitOutputTranscript("Engineering has many branches and your number is 98765");
+    await until(() => client.of("transcript.partial").some((e) => e.role === "assistant"), "first partial");
+    assert.ok(client.of("transcript.partial").some((e) => /Engineering has many branches/.test(e.text)), "normal words go out at once");
+    b.emitOutputTranscript("43210 so we can talk.");
+    b.emitTurnComplete();
+    await until(() => client.of("transcript.final").some((e) => e.role === "assistant"), "the final line");
+    const shown = JSON.stringify(client.events.filter((e) => e.role !== "user"));
+    assert.ok(!shown.includes("98765"), "no piece of the number");
+    assert.ok(!shown.includes("43210"), "no piece of the number");
+  } finally {
+    await pv.close();
+  }
+});
+
+const partialTexts = (client: VoiceClient): string[] => client.of("transcript.partial").filter((e) => e.role === "assistant").map((e) => e.text as string);
+
+test("W3-2d: a number said over five short lines is learned, and the model's partials never show it, in digits or in words; the held rest goes out masked at turn_complete", async () => {
+  const pv = await pvWorld();
+  try {
+    const { client } = await openAnon(pv);
+    const b = pv.w.provider.backends[0]!;
+    for (const line of ["my number is 98765", "43", "2", "1", "0"]) b.emitInputTranscript(line, true);
+    await until(() => client.of("transcript.final").filter((e) => e.role === "user").length === 5, "five guest lines");
+    b.emitOutputTranscript("Thanks, I will not repeat nine eight seven six");
+    b.emitOutputTranscript("five four three two one zero");
+    b.emitOutputTranscript("and the fee is 5000");
+    b.emitTurnComplete();
+    await until(() => client.of("state").some((e) => e.state === "ok"), "the turn is complete");
+    const texts = partialTexts(client);
+    assert.ok(texts.length > 0);
+    const joined = texts.join(" ");
+    assert.ok(!/nine|eight|seven|zero|9876543210/i.test(joined), joined);
+    assert.ok(joined.includes("[hidden]"), "the held rest comes out masked");
+    assert.ok(joined.includes("5000"), "an ordinary trailing number is released at turn_complete");
+  } finally {
+    await pv.close();
+  }
+});
+
+test("W3-2e: a held trailing piece is dropped when the model is interrupted", async () => {
+  const pv = await pvWorld();
+  try {
+    const { client } = await openAnon(pv);
+    const b = pv.w.provider.backends[0]!;
+    b.emitInputTranscript("my number is 9876543210", true);
+    await until(() => client.of("transcript.final").some((e) => e.role === "user"), "the guest line");
+    b.emitOutputTranscript("Your number is nine eight");
+    await until(() => partialTexts(client).length > 0, "the plain words go out");
+    b.emitInterrupted();
+    await until(() => client.of("interrupted").length > 0, "interrupted");
+    assert.ok(!/nine|eight/i.test(partialTexts(client).join(" ")));
+  } finally {
+    await pv.close();
+  }
+});
+
+test("W3-2e2: a written email split mid-word across two partials never shows", async () => {
+  const pv = await pvWorld();
+  try {
+    const { client } = await openAnon(pv);
+    const b = pv.w.provider.backends[0]!;
+    b.emitInputTranscript("write to rahul@example.org please", true);
+    await until(() => client.of("transcript.final").some((e) => e.role === "user"), "the guest line");
+    b.emitOutputTranscript("Noted r");
+    await until(() => partialTexts(client).length > 0, "first partial");
+    b.emitOutputTranscript("ahul@example.org ok");
+    b.emitTurnComplete();
+    await until(() => client.of("transcript.final").some((e) => e.role === "assistant"), "the final line");
+    const shown = JSON.stringify(client.events.filter((e) => e.role !== "user"));
+    assert.ok(!/rahul|ahul@|example\.org/i.test(shown), shown);
+  } finally {
+    await pv.close();
+  }
+});
+
+test("W3-2f: a detail learned in the middle of a turn sends no delta that would contradict what was shown; the final line is masked", async () => {
+  const pv = await pvWorld();
+  try {
+    const { client } = await openAnon(pv);
+    const b = pv.w.provider.backends[0]!;
+    b.emitOutputTranscript("Sure, your number 9876543210 is");
+    await until(() => partialTexts(client).length > 0, "first partial");
+    const before = partialTexts(client).length;
+    b.emitInputTranscript("it is 9876543210", true);
+    await until(() => client.of("transcript.final").some((e) => e.role === "user"), "the guest line");
+    b.emitOutputTranscript("noted today");
+    b.emitTurnComplete();
+    await until(() => client.of("transcript.final").some((e) => e.role === "assistant"), "the final line");
+    assert.equal(partialTexts(client).length, before, "no further delta for this turn");
+    const fin = client.of("transcript.final").find((e) => e.role === "assistant")!;
+    assert.ok(!String(fin.text).includes("9876543210"));
+  } finally {
+    await pv.close();
+  }
+});
+
+test("W3-2g: the audit flag hides a figure that is the guest's number or a piece of six or more digits of it, and shows an unrelated figure", async () => {
+  const pv = await pvWorld();
+  try {
+    const { client } = await openAnon(pv);
+    const b = pv.w.provider.backends[0]!;
+    b.emitInputTranscript("my number is 9876543210", true);
+    await until(() => client.of("transcript.final").some((e) => e.role === "user"), "the guest line");
+    b.emitOutputTranscript("The fee is 876543 and the seat count is 4521.");
+    b.emitTurnComplete();
+    await until(() => client.of("flag").length >= 2, "two flags");
+    const details = client.of("flag").map((e) => e.detail);
+    assert.ok(!details.includes("876543"), "a piece of six digits of the guest's number is hidden");
+    assert.ok(details.includes("4521"), "an unrelated figure is still shown");
+  } finally {
+    await pv.close();
+  }
+});

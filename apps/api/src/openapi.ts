@@ -843,7 +843,7 @@ export const STUDENT_API_DRAFT = {
       "and binary PCM16 frames. Every server event has an eventId; reconnect with start.lastEventId to resume. Spoken output is audited after the fact (A9b), not enforced pre-send.",
     audio: { format: "pcm16", inputSampleRateHz: 16000, outputSampleRateHz: 24000, framing: "binary" },
     clientEvents: {
-      start: eventDoc(["threadId"], { threadId: idStr, lastEventId: eventId }),
+      start: eventDoc(["threadId"], { threadId: idStr, lastEventId: eventId, lang: { enum: ["en", "hi", "hi-Latn"] } }),
       interrupt: eventDoc([], {}),
       end: eventDoc([], {}),
       confirm: eventDoc(["key", "accepted"], { key: str({ minLength: 1, maxLength: 128 }), accepted: { type: "boolean" },value:str({minLength:1,maxLength:1000}),candidateId:idStr,expectedVersion:idStr,threadId:idStr,promptId:idStr }),
@@ -868,6 +868,7 @@ export const STUDENT_API_DRAFT = {
         },
       }),
       error: eventDoc(["eventId", "code", "message"], { eventId, code: str({ minLength: 1, maxLength: 64 }), message: str({ maxLength: 500 }) }),
+      interrupted: eventDoc(["eventId"], { eventId }),
     },
   },
   paths: {

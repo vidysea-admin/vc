@@ -84,12 +84,41 @@
     return out;
   }
 
+  // 28 Dec (w3 voice): plain sentences this file shows itself, in English, Hindi and Hinglish. The language is the one the student spoke last, else the page's.
+  var TEXT = {
+    connection_lost: {
+      en: "The voice connection was lost. You can keep typing here, or tap the mic to try again.",
+      hi: "वॉइस कनेक्शन टूट गया। आप यहीं टाइप कर सकते हैं, या माइक दबाकर फिर कोशिश करें।",
+      "hi-Latn": "Voice connection toot gaya. Aap yahin type karein, ya mic dabakar phir koshish karein."
+    },
+    tab_hidden: {
+      en: "Voice was paused because this tab was hidden. Tap the mic to start again, or type here.",
+      hi: "यह टैब छिपा हुआ था, इसलिए वॉइस रोक दिया गया। फिर शुरू करने के लिए माइक दबाएँ, या यहीं टाइप करें।",
+      "hi-Latn": "Yeh tab chhipa hua tha, isliye voice rok diya gaya. Phir shuru karne ke liye mic dabayein, ya yahin type karein."
+    }
+  };
+  var HINGLISH_RE = /(?:^|[^a-z])(?:aap|aapko|hai|hain|mujhe|mera|meri|kya|nahi|nahin|mein|batao|bataiye|chahiye|kaise|kaisa|ke|ka|ki|ko|se|kar|karo|karna|baare)(?![a-z])/gi;
+  function langOfText(text, prev) {
+    var t = String(text || "");
+    if (/[\u0900-\u097f]/.test(t)) return "hi";
+    var m = t.match(HINGLISH_RE);
+    if (m && m.length >= 2) return "hi-Latn";
+    if (t.trim().split(/\s+/).length >= 4) return "en"; // a short English-looking line ("ok") never flips a Hindi talk
+    return prev;
+  }
+  function pageLang(d) {
+    var l = "";
+    try { l = String((d && d.documentElement && d.documentElement.lang) || ""); } catch (e) { /* no document */ }
+    if (/^hi-latn/i.test(l)) return "hi-Latn";
+    return /^hi(-|_|$)/i.test(l) ? "hi" : "en";
+  }
+
   // ---- browser audio (not exercised by the node tests; see the manifest's live-browser step) -------------------------
 
   function browserAudio(r) {
     var Ctx = r && (r.AudioContext || r.webkitAudioContext);
     if (!Ctx) return null;
-    var ctx = null, head = 0;
+    var ctx = null, head = 0, live = [];
     function ensure() {
       if (!ctx) ctx = new Ctx();
       if (ctx.state === "suspended" && ctx.resume) ctx.resume();
@@ -121,9 +150,16 @@
         var t = Math.max(c.currentTime, head);
         node.start(t);
         head = t + ab.duration;
+        live.push(node);
+        node.onended = function () { live = live.filter(function (n) { return n !== node; }); };
+      },
+      // 28 Dec: the student spoke over the answer; what is already queued must stop at once, not play on for seconds.
+      flush: function () {
+        var q = live; live = []; head = 0;
+        q.forEach(function (n) { try { n.onended = null; n.stop(); } catch (e) { /* already ended */ } });
       },
       close: function () {
-        head = 0;
+        head = 0; live = [];
         if (ctx) { try { ctx.close(); } catch (e) { /* ignore */ } ctx = null; }
       }
     };
@@ -142,11 +178,49 @@
     var WS = o.WebSocket || root.WebSocket;
     var md = o.mediaDevices !== undefined ? o.mediaDevices : root.navigator && root.navigator.mediaDevices;
     var audio = o.audio || browserAudio(root);
+    var doc = o.document !== undefined ? o.document : root.document;
+    var timers = o.timers || { setTimeout: function (fn, ms) { return setTimeout(fn, ms); }, clearTimeout: function (h) { clearTimeout(h); } };
+    var hiddenStopMs = typeof o.hiddenStopMs === "number" && o.hiddenStopMs > 0 ? o.hiddenStopMs : 120000;
 
     var pendingConfirm = null, activeThread = null;
     var state = "idle"; // idle | connecting | listening
     var gen = 0; // bumps on every stop, so a start that was cancelled while waiting finds out
     var ws = null, stream = null, stopCapture = null, crisisShown = false, crisisAwait = false, ended = false, opened = false;
+    var lang = pageLang(doc), errorShown = false, activity = "", hiddenTimer = null, visListening = false;
+
+    function setActivity(a) {
+      if (activity === a) return;
+      activity = a;
+      emit("activity", a);
+    }
+    function say(code) {
+      var t = TEXT[code];
+      return t[lang] || t.en;
+    }
+    // A tab left hidden keeps the microphone open. After a while the call ends and says so (a quick look at another tab is fine).
+    function onVisibility() {
+      if (!doc) return;
+      if (doc.hidden) {
+        if (hiddenTimer === null && state !== "idle") {
+          hiddenTimer = timers.setTimeout(function () {
+            hiddenTimer = null;
+            if (state === "idle") return;
+            errorShown = true;
+            emit("error", { code: "tab_hidden", message: say("tab_hidden"), help: HELP });
+            stop();
+          }, hiddenStopMs);
+        }
+      } else if (hiddenTimer !== null) {
+        timers.clearTimeout(hiddenTimer);
+        hiddenTimer = null;
+      }
+    }
+    function watchVisibility(on) {
+      if (!doc || typeof doc.addEventListener !== "function") return;
+      if (on && !visListening) { doc.addEventListener("visibilitychange", onVisibility); visListening = true; }
+      else if (!on && visListening) { doc.removeEventListener("visibilitychange", onVisibility); visListening = false; }
+      if (!on && hiddenTimer !== null) { timers.clearTimeout(hiddenTimer); hiddenTimer = null; }
+    }
 
     function emit(name, arg) {
       try { if (h[name]) h[name](arg); } catch (e) { /* a handler must not break the session */ }
@@ -168,6 +242,8 @@
     }
     function releaseMic() {
       pendingConfirm = null; activeThread = null;
+      watchVisibility(false);
+      activity = "";
       if (stopCapture) { try { stopCapture(); } catch (e) { /* ignore */ } stopCapture = null; }
       if (stream) {
         stopTracks(stream);
@@ -208,6 +284,7 @@
       var mine = ++gen;
       setState("connecting");
       ended = false;
+      errorShown = false;
       crisisShown = false;
       crisisAwait = false;
       opened = false;
@@ -254,6 +331,8 @@
         try { busy = await res.json(); } catch (e) { /* not JSON: a plain rate limit */ }
         if (mine !== gen) { stopTracks(mic); return false; }
         if (busy && typeof busy === "object" && busy.error === "voice_busy") return fail({ reason: "busy", wait: told || 30 });
+        // 28 Dec: a spent monthly allowance is not a rate limit (its Retry-After is the start of next month): no "wait 300 seconds", just typing.
+        if (busy && typeof busy === "object" && busy.error === "voice_quota_exceeded") return fail({ reason: "quota" });
         return fail({ reason: "rate", wait: told || 60 });
       }
       var body = null;
@@ -293,25 +372,36 @@
       sock.onopen = function () {
         if (ws !== sock) return;
         opened = true;
-        try { sock.send(JSON.stringify({ type: "start", threadId: threadId })); } catch (e) { /* closing */ }
+        var startMsg = { type: "start", threadId: threadId };
+        if (lang !== "en") startMsg.lang = lang; // 28 Dec: the page language, so a failure before the first spoken word is in it too (English sends nothing, as before)
+        try { sock.send(JSON.stringify(startMsg)); } catch (e) { /* closing */ }
         stopCapture = audio.capture(stream, function (chunk) {
           if (ws === sock && sock.readyState === 1) {
             try { sock.send(chunk); } catch (e) { /* closing */ }
           }
         });
         setState("listening");
+        setActivity("listening");
+        watchVisibility(true);
+        onVisibility();
       };
       sock.onmessage = function (ev) {
         if (ws !== sock) return;
         onMessage(ev && ev.data);
       };
       sock.onerror = function () { /* the close event follows and carries the outcome */ };
-      sock.onclose = function () {
+      sock.onclose = function (ev) {
         if (ws !== sock) return;
         ws = null;
         releaseMic();
         setState("idle");
         if (opened) {
+          // 28 Dec: a connection that dropped by itself (no server sentence before it) must not end in silence.
+          var code = ev && ev.code;
+          if (!errorShown && !ended && (code === 1006 || code === 1001 || code === 1011 || code === 1012 || code === 1013 || code === 1014 || code === 1015)) {
+            errorShown = true;
+            emit("error", { code: "connection_lost", message: say("connection_lost"), help: HELP });
+          }
           if (!ended) { ended = true; emit("ended", { reason: "closed" }); }
         } else {
           emit("fallback", { reason: "network" });
@@ -331,6 +421,7 @@
       if (typeof data !== "string") {
         // A binary frame is the counsellor's audio (PCM16, 24 kHz): play it as it comes.
         if (data && typeof data.byteLength === "number" && audio && audio.play) {
+          setActivity("speaking");
           try { audio.play(data); } catch (e) { /* a playback hiccup must not end the session */ }
         }
         return;
@@ -348,6 +439,10 @@
             emit("crisis", { help: HELP, message: m.text.slice(0, 8000) });
             return;
           }
+          if (m.role === "user" && typeof m.text === "string") {
+            lang = langOfText(m.text, lang);
+            if (m.type === "transcript.final") setActivity("thinking");
+          } else if (m.role === "assistant") setActivity("speaking");
           if ((m.role === "user" || m.role === "assistant") && typeof m.text === "string") {
             emit("transcript", { role: m.role, text: m.text.slice(0, 8000), final: m.type === "transcript.final" });
           }
@@ -357,13 +452,18 @@
           return;
         case "state":
           if (m.state === "escalated") crisis();
-          else if (m.state === "ok") { crisisAwait = false; crisisShown = false; } // a normal turn end: no crisis message is coming, and the signal is over
+          else if (m.state === "ok") { crisisAwait = false; crisisShown = false; setActivity("listening"); } // a normal turn end: no crisis message is coming, and the signal is over
           return;
         case "flag":
           if (m.reason === "crisis_detected") crisis();
           return;
+        case "interrupted": // the server saw the student talk over the answer: what is queued must not play on
+          if (audio && audio.flush) { try { audio.flush(); } catch (e) { /* ignore */ } }
+          setActivity("listening");
+          return;
         case "error":
           if (typeof m.code === "string" && !FATAL_NONE[m.code]) {
+            errorShown = true;
             emit("error", { code: m.code.slice(0, 64), message: typeof m.message === "string" ? m.message.slice(0, 500) : "", help: HELP });
           }
           return;
@@ -396,7 +496,16 @@
       if (wasOpen && !ended) { ended = true; emit("ended", { reason: "stopped" }); }
     }
 
-    return { start: start, stop: stop, state: function () { return state; }, confirm: function (choice, accepted) {
+    // The student's own "stop talking": tells the server and drops what is queued here. False when there is no call.
+    function interrupt() {
+      if (!ws || ws.readyState !== 1 || !opened) return false;
+      try { ws.send(JSON.stringify({ type: "interrupt" })); } catch (e) { return false; }
+      if (audio && audio.flush) { try { audio.flush(); } catch (e) { /* ignore */ } }
+      setActivity("listening");
+      return true;
+    }
+
+    return { start: start, stop: stop, interrupt: interrupt, activity: function () { return activity; }, state: function () { return state; }, confirm: function (choice, accepted) {
       if (!pendingConfirm || !ws || ws.readyState !== 1 || typeof accepted !== "boolean" || !choice) return false;
       var p = pendingConfirm;
       if (["key", "value", "candidateId", "expectedVersion", "threadId", "promptId"].some(function (k) { return choice[k] !== p[k]; })) return false;

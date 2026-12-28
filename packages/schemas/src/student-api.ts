@@ -880,6 +880,7 @@ export const VOICE_SERVER_EVENT_TYPES = [
   "flag",
   "confirm",
   "error",
+  "interrupted", // 28 Dec: the student talked over the answer; the client drops audio it has queued
 ] as const;
 export const VOICE_CLIENT_EVENT_TYPES = ["start", "interrupt", "end", "confirm"] as const;
 
@@ -895,6 +896,7 @@ export const VoiceServerEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("flag"), eventId, reason: z.enum(VOICE_FLAG_REASONS), detail: z.string().max(500).optional() }).strict(),
   z.object({ type: z.literal("confirm"), eventId, fact: z.object({ key: z.string().min(1).max(128), value: z.string().min(1).max(1000), candidateId: z.string().min(1).max(128).optional(), expectedVersion: z.string().min(1).max(128).optional(), currentValue: z.string().min(1).max(1000).optional() }).strict(), threadId: eventId.optional(), promptId: eventId.optional(), question: z.string().min(1).max(2400).optional() }).strict(),
   z.object({ type: z.literal("error"), eventId, code: z.string().min(1).max(64), message: z.string().max(500) }).strict(),
+  z.object({ type: z.literal("interrupted"), eventId }).strict(),
 ]).superRefine((event, ctx) => {
   if (event.type === "confirm" && ((event.fact.candidateId === undefined) !== (event.fact.expectedVersion === undefined))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: "candidate and version must be paired" });
@@ -904,7 +906,7 @@ export type VoiceServerEvent = z.infer<typeof VoiceServerEventSchema>;
 
 /** Client -> server control messages (audio is binary PCM16 frames). */
 export const VoiceClientEventSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("start"), threadId: z.string().min(1).max(128), lastEventId: eventId.optional() }).strict(),
+  z.object({ type: z.literal("start"), threadId: z.string().min(1).max(128), lastEventId: eventId.optional(), lang: z.enum(["en", "hi", "hi-Latn"]).optional() }).strict(),
   z.object({ type: z.literal("interrupt") }).strict(),
   z.object({ type: z.literal("end") }).strict(),
   z.object({ type: z.literal("confirm"), key: z.string().min(1).max(128), accepted: z.boolean(), value: z.string().min(1).max(1000).optional(), candidateId: eventId.optional(), expectedVersion: eventId.optional(), threadId: eventId.optional(), promptId: eventId.optional() }).strict(),
