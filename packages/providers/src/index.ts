@@ -263,6 +263,7 @@ export function loadProviderConfig(env: ProviderEnv): ProviderConfig {
       }
       attemptTimeoutMs = n;
     }
+    assertGatewayUrl(env.VC_LLM_BASE_URL);
     return {
       provider: "litellm",
       model: env.VC_LLM_MODEL,
@@ -865,6 +866,47 @@ export class LiteLlmMalformedResponseError extends Error {
   }
 }
 
+/** 28 Dec: the gateway address must be an http(s) URL, https unless it is this machine. The error names the variable, never the value. */
+function assertGatewayUrl(value: string): void {
+  let url: URL | undefined;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    url = undefined;
+  }
+  const local = url !== undefined && (url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]");
+  if (url === undefined || !(url.protocol === "https:" || (url.protocol === "http:" && local))) {
+    throw new Error("loadProviderConfig: VC_LLM_BASE_URL must be an http(s) URL, and https unless the host is localhost, 127.0.0.1 or ::1");
+  }
+}
+
+/**
+ * 28 Dec: does the JSON text repeat a key inside one object? JSON.parse keeps the last one silently, so the model's first answer would be lost.
+ * One pass; strings are skipped whole (a key-like text inside a value never counts); each object has its own key set.
+ */
+function hasDuplicateKey(text: string): boolean {
+  const stack: { obj: boolean; keys: Set<string>; expectKey: boolean }[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (c === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+      const top = stack[stack.length - 1];
+      if (top?.obj && top.expectKey) {
+        const key = JSON.parse(text.slice(i, j + 1)) as string;
+        if (top.keys.has(key)) return true;
+        top.keys.add(key);
+        top.expectKey = false;
+      }
+      i = j;
+    } else if (c === "{") stack.push({ obj: true, keys: new Set(), expectKey: true });
+    else if (c === "[") stack.push({ obj: false, keys: new Set(), expectKey: false });
+    else if (c === "}" || c === "]") stack.pop();
+    else if (c === "," && stack[stack.length - 1]?.obj) stack[stack.length - 1]!.expectKey = true;
+  }
+  return false;
+}
+
 /**
  * golive-json-robust: some models on the litellm/ollama path answer HTTP 200 with JSON inside a
  * ```json fence, or with JS-style unquoted keys. Bounded tolerance, nothing more: (1) strip ONE
@@ -875,14 +917,19 @@ export class LiteLlmMalformedResponseError extends Error {
 function parseModelJson(content: string): unknown {
   const text = content.trim().replace(/^```[A-Za-z]*[ \t]*\r?\n?/, "").replace(/\r?\n?```$/, "").trim();
   try {
-    return JSON.parse(text);
-  } catch {
+    const value: unknown = JSON.parse(text);
+    if (hasDuplicateKey(text)) throw new Error("duplicate key");
+    return value;
+  } catch (e) {
+    if (e instanceof Error && e.message === "duplicate key") throw e;
     // Split into string literals and the rest; the key-quoting regex only ever touches the rest.
     const repaired = text
       .split(/("(?:[^"\\]|\\.)*")/)
       .map((part, i) => (i % 2 === 1 ? part : part.replace(/([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:/g, '$1"$2":')))
       .join("");
-    return JSON.parse(repaired);
+    const value: unknown = JSON.parse(repaired);
+    if (hasDuplicateKey(repaired)) throw new Error("duplicate key");
+    return value;
   }
 }
 

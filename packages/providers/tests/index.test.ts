@@ -879,3 +879,18 @@ test("PL-23 review: a relative Location resolves on the redirect host and is ref
   assert.deepEqual(cancelled, [{ title: "daad.de", url: "https://daad.de/" }]);
   assert.ok(calls.every((c) => c.init?.signal?.aborted), "an already-cancelled call sends no live request");
 });
+
+// 28 Dec: VC_LLM_BASE_URL must be an http(s) URL, https unless the host is this machine; the error never prints the value.
+test("28 Dec: VC_LLM_BASE_URL needs http(s), and https unless localhost, 127.0.0.1 or ::1", () => {
+  const base = { VC_LLM_PROVIDER: "litellm", VC_LLM_MODEL: "m" };
+  for (const ok of ["https://gateway.example.com/v1", "http://localhost:4000/v1", "http://127.0.0.1:4000/v1", "http://[::1]:4000/v1", "https://127.0.0.1/v1"]) {
+    assert.equal((loadProviderConfig({ ...base, VC_LLM_BASE_URL: ok }) as { baseUrl: string }).baseUrl, ok);
+  }
+  for (const bad of ["gateway.example.com/v1", "ftp://gateway.example.com", "http://gateway.example.com/v1", "javascript:alert(1)", "file:///etc/passwd", "http://localhost.evil.com/v1", "http://", "  ", "http://user:secret-pass@gateway.example.com/v1"]) {
+    assert.throws(
+      () => loadProviderConfig({ ...base, VC_LLM_BASE_URL: bad }),
+      (err: unknown) => err instanceof Error && /VC_LLM_BASE_URL/.test(err.message) && (bad.trim() === "" || !err.message.includes(bad.trim())) && !err.message.includes("secret-pass"),
+      bad,
+    );
+  }
+});
