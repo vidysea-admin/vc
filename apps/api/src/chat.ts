@@ -1200,6 +1200,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       facts = await deps.profile.facts({ tenantId: ctx.tenantId, studentId: ctx.studentId }, notice, turn);
     } catch {
       logEvent("chat_profile_unavailable");
+      // 29 Dec (w6-slow): the other site's read ran ahead of this failed turn; what it left (cached facts, permit) is dropped as soon as it settles, as if it had never started.
+      if (extraAhead) {
+        const clean = () => { linkedFactsCache.delete(subjectKey(ctx)); linkedPermit.delete(ctx); };
+        extraAhead.then(clean, clean);
+      }
       throw new ChatProfileUnavailableError();
     }
     // A local reader cannot supply another portal's labelled records. Only

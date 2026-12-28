@@ -77,3 +77,20 @@ test("add to shortlist: no first line when the safety screen says possible, for 
   const elsewhere = await addTurn("add MSc Computer Science at University of Toronto to my PathLynks list", "none");
   assert.ok(elsewhere.leads.every((l) => !/Looking for that programme/.test(l)));
 });
+
+// Review cycle 1: the add line is said only when something is looked up by name, and says "programme" only when a programme is named.
+test("add to shortlist: no line for a how-to question or an ask that names nothing; a bare university gets the plain 'looking that up' line", async () => {
+  for (const text of ["शॉर्टलिस्ट में यूनिवर्सिटी कैसे जोड़ें", "shortlist mein university kaise add karte hain", "how do I add a university to my shortlist",
+    "add it to my shortlist", "add this to my shortlist", "add all of them to my shortlist", "add 3 universities to my shortlist"]) {
+    const r = await addTurn(text, "none");
+    assert.deepEqual(r.leads, [], text);
+  }
+  const named = await addTurn("add MSc Data Science at Mannheim to my shortlist", "none");
+  assert.deepEqual(named.leads, ["Looking for that programme on Vidysea."]);
+  const bare = await addTurn("add TU Munich to my shortlist", "none");
+  assert.deepEqual(bare.leads, ["Looking that up on Vidysea."]);
+  const hl = await addTurn("TU Munich ko meri shortlist mein add karo", "none");
+  assert.deepEqual(hl.leads, ["Vidysea par yeh dhoondha ja raha hai."]);
+  const hi = await addTurn("मेरी शॉर्टलिस्ट में TU Munich जोड़ दो", "none");
+  assert.deepEqual(hi.leads, ["Vidysea पर यह खोजा जा रहा है।"]);
+});

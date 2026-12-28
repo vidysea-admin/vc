@@ -330,17 +330,17 @@ export function stepLeadFor(text: string, step: LeadStep, lang: Lang): { text: s
  * 29 Dec (w6-slow): "add <programme> to my shortlist" takes a decide call and a search of the site before its card is ready. This line says that step in plain words, once the
  * safety screen has cleared. Kept apart from LEAD_STEPS (those are steps of a read). No tools, no student words. Hindi and Hinglish: not yet vetted by a Hindi speaker.
  */
-const ADD_LEAD_TEXT: Readonly<Record<Lang, string>> = Object.freeze({
-  en: "Looking for that programme on Vidysea.",
-  "hi-Latn": "Vidysea par woh programme dhoondha ja raha hai.",
-  hi: "Vidysea पर वह प्रोग्राम खोजा जा रहा है।",
+const ADD_LEAD_TEXT: Readonly<Record<"programme" | "university", Readonly<Record<Lang, string>>>> = Object.freeze({
+  programme: { en: "Looking for that programme on Vidysea.", "hi-Latn": "Vidysea par woh programme dhoondha ja raha hai.", hi: "Vidysea पर वह प्रोग्राम खोजा जा रहा है।" },
+  // a bare university name: the line must not say "programme"
+  university: { en: "Looking that up on Vidysea.", "hi-Latn": "Vidysea par yeh dhoondha ja raha hai.", hi: "Vidysea पर यह खोजा जा रहा है।" },
 });
-export function addLeadFor(text: string, lang: Lang): { text: string; tools: CatalogTool[] } | undefined {
+export function addLeadFor(text: string, lang: Lang, named: "programme" | "university" = "programme"): { text: string; tools: CatalogTool[] } | undefined {
   const raw = (text ?? "").slice(0, 2000);
   if (crisisGuard(raw).level !== "none") return undefined;
   const low = raw.normalize("NFC").toLowerCase().replace(/़/gu, "");
   if (DISTRESS.test(low) || LOW_MOOD.test(low)) return undefined;
-  return { text: ADD_LEAD_TEXT[lang] ?? ADD_LEAD_TEXT.en, tools: [] };
+  return { text: ADD_LEAD_TEXT[named][lang] ?? ADD_LEAD_TEXT[named].en, tools: [] };
 }
 /** Streaming (a): the first line when no tool fits. Hindi and Hinglish sentences: not yet vetted by a Hindi speaker. */
 const PLAIN_LEAD_TEXT: Readonly<Record<Lang, string>> = Object.freeze({
