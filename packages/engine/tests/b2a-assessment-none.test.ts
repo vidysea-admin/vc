@@ -117,8 +117,9 @@ test("S-25: the saved neutral line after a question about the results counts as 
   const again = async (before: string, saved = RECEIPT, text = "Show my assessment results") => (await runStudentTurn(deps(port(NONE, DOWN)),
     { ...turn(text), memory: { revision: "synthetic", messages: [{ role: "user", text: before }, { role: "assistant", text: saved }], facts: [] } as never })).response.message ?? "";
   for (const before of ["What do my PathLynks records say about me? List my assessment results and what they mean for my career choice.", "Show my assessment results", "मेरे असेसमेंट के नतीजे दिखाओ"])
-    assert.match(await again(before), /^Nothing has changed since I last checked/u, before);
-  assert.match(await again("Show my assessment results", RECEIPT, "What do my assessment results mean?"), /^Nothing has changed/u);
+    // 29 Dec (S-25): "since I last checked" only for the very same ask; another way of asking gets the plain short line
+    assert.match(await again(before), before === "Show my assessment results" ? /^Nothing has changed since I last checked/u : /^No assessment is finished yet, so there are no results to show\./u, before);
+  assert.match(await again("Show my assessment results", RECEIPT, "What do my assessment results mean?"), /^No assessment is finished yet, so there are no results to show\./u);
   for (const before of ["What is my next activity?", "What do you remember about me?", "Show my shortlist results", "What does my progress report say?", "Is my school report card linked?", "Show my career match results", "What do my goals results say?", "mera report dikhao"]) assert.match(await again(before), /^You haven't finished any/u, before);
   assert.match(await again("Show my assessment results", "I can't read your results right now."), /^You haven't finished any/u);
 });

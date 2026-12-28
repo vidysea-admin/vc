@@ -1327,7 +1327,7 @@ const NOTHING_NEW: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.fr
   hi: "पिछली बार देखने के बाद से कुछ नहीं बदला: अभी कोई असेसमेंट पूरा नहीं हुआ है, इसलिए दिखाने के लिए नतीजे नहीं हैं।",
 });
 /** "None finished yet" at the head of a reply, in any of the three languages, or the short line that follows it. */
-const noneSaid = (reply: string): boolean => (Object.keys(NOTHING_NEW) as (keyof typeof NOTHING_NEW)[]).some((l) => reply.startsWith(noResultsLine(l, undefined).slice(0, 40)) || reply.startsWith(NOTHING_NEW[l]));
+const noneSaid = (reply: string): boolean => (Object.keys(NOTHING_NEW) as (keyof typeof NOTHING_NEW)[]).some((l) => reply.startsWith(noResultsLine(l, undefined).slice(0, 40)) || reply.startsWith(NOTHING_NEW[l]) || reply.startsWith(NO_RESULTS_PLAIN[l]));
 /** A signed-in record reply is saved only as this neutral line (its values are never stored), so the student's own message says which record it was. */
 const RECORD_RECEIPT = "Your portal records are checked live.";
 const RESULTS_ASKED_RE = /(?<![\p{L}\p{M}])assessments?(?![\p{L}\p{M}])|असेसमेंट/iu; // named outright: career matches, goals, the report and others leave the same line
@@ -1343,13 +1343,22 @@ export function resultsJustTold(messages: readonly { role: string; text: string 
     && (ask === undefined || (RESULTS_MEANT_RE.test(first) && RESULTS_MEANT_RE.test(ask) && [ONE_ASSESSMENT_RE, REPORT_NAMED_RE].every((re) => !re.test(ask) || re.test(first))));
 }
 /** 25 Dec (S-25): the student asks for the results again and still has none. The last reply stands above, so the same block is not printed twice. `tail` = the page link and the question back. */
-export function noResultsAgain(messages: readonly { role: string; text: string }[] | undefined, lang: "en" | "hi-Latn" | "hi", full: string, tail: string): string {
+export function noResultsAgain(messages: readonly { role: string; text: string }[] | undefined, lang: "en" | "hi-Latn" | "hi", full: string, tail: string, now?: string): string {
   const none = noResultsLine(lang, undefined), said = noneSaid((messages ?? []).filter((m) => m.role === "assistant").at(-1)?.text ?? "") || resultsJustTold(messages);
-  return full.startsWith(none) && said ? NOTHING_NEW[lang] + tail : full;
+  if (!(full.startsWith(none) && said)) return full;
+  // 29 Dec (S-25): "since I last checked" only when the very same question was asked before in this chat; a different ask gets the plain short line.
+  const plain = (t: string | undefined): string => (t ?? "").normalize("NFC").toLowerCase().replace(/[\s?.!।]+/gu, " ").trim();
+  const asked = (messages ?? []).filter((m) => m.role === "user").map((m) => plain(m.text));
+  return now !== undefined && !asked.includes(plain(now)) ? NO_RESULTS_PLAIN[lang] + tail : NOTHING_NEW[lang] + tail;
 }
+const NO_RESULTS_PLAIN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
+  en: "No assessment is finished yet, so there are no results to show.",
+  "hi-Latn": "Abhi koi assessment poora nahi hua hai, isliye dikhane ke liye results nahi hain.",
+  hi: "अभी कोई असेसमेंट पूरा नहीं हुआ है, इसलिए दिखाने के लिए नतीजे नहीं हैं।",
+});
 /** Did this earlier reply say that the results could not be read, or that no assessment is finished? The next step then is the assessment. */
 export const noResultsSaid = (reply: string): boolean =>
-  (["en", "hi-Latn", "hi"] as const).some((l) => reply.includes(RESULTS_NEXT_STEP[l].slice(0, 50)) || reply.includes(TOLD_CAREERS[l].again) || reply.includes(NOTHING_NEW[l]) || reply.includes(noResultsLine(l, undefined).slice(0, 40)));
+  (["en", "hi-Latn", "hi"] as const).some((l) => reply.includes(RESULTS_NEXT_STEP[l].slice(0, 50)) || reply.includes(TOLD_CAREERS[l].again) || reply.includes(NOTHING_NEW[l]) || reply.includes(NO_RESULTS_PLAIN[l]) || reply.includes(noResultsLine(l, undefined).slice(0, 40)));
 /** 24 Dec (T-20): a chip about Germany under a talk of the Netherlands. A stray chip that names only countries nobody named goes; a list of countries (every chip names one) stays. */
 export const chipsInScope = (chips: string[], talk: string): string[] => {
   const talked = new Set(countriesInLocalized(talk.replace(/\bU\.\s?S\.(?:\s?A\.)?/gu, "USA").replace(/\bU\.\s?K\./gu, "UK")));

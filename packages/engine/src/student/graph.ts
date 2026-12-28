@@ -887,7 +887,7 @@ async function whatResultsMean(text: string, of: "results" | "report", studentId
   if (zero) {
     const open = Math.max(signed?.started ?? 0, isRow(live) && typeof live.inProgress === "number" ? live.inProgress : 0);
     const w = TOLD_CAREERS[lang], told = toldLine(memory, lang, flagged);
-    return { message: noResultsAgain(memory?.messages, lang, noResultsLine(lang, open > 0 ? { count: open } : undefined) + told, ""), page: "pathlynks_assessment", shown: true,
+    return { message: noResultsAgain(memory?.messages, lang, noResultsLine(lang, open > 0 ? { count: open } : undefined) + told, "", text), page: "pathlynks_assessment", shown: true,
       ...(told ? { ask: w.ask, chips: [{ label: w.chip, ask: w.say }] } : { chips: questionChips("career", lang) }) };
   }
   const agrees = liveDone === undefined || signed === undefined || liveDone === signed.done;
@@ -6620,7 +6620,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         }
         const told = evidence.none && explain !== "learning_style" ? toldLine(input.memory, lang, priorFlag || sourceTurnUnsafe(input.text)) : "";
         const end = told + tail + (told && "\n\n" + TOLD_CAREERS[lang].ask);
-        const message = noResultsAgain(input.memory?.messages, lang, (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - end.length) + end, end.slice(told.length));
+        const message = noResultsAgain(input.memory?.messages, lang, (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - end.length) + end, end.slice(told.length), input.text);
         const check = input.auth.tenantId === "pathlynks-preprod" && evidence.assessmentCheck;
         const liveAssessment = input.auth.tenantId==="pathlynks-preprod" && evidence.verified;
         if (liveAssessment && deps.blockPortalJourney) return done("I couldn't verify this student session. Please sign in again.");
