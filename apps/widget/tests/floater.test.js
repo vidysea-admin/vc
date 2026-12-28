@@ -2301,6 +2301,8 @@ test("14 Dec (live, Vidysea dev): a save card published after the reply never hi
           if (tn) { const i = tn.data.indexOf("END-OF-REPLY"); rg.setStart(tn, i); rg.setEnd(tn, i + 12); const r = rg.getBoundingClientRect(); endVisible = r.height > 0 && r.top >= lr.top - 0.5 && r.bottom <= lr.bottom + 0.5; }
           const ask = sh.querySelector(".ask-head");
           return { scrolls: log.scrollHeight > log.clientHeight, gap: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), endVisible, logH: Math.round(lr.height), card: !!ask, expanded: ask ? ask.getAttribute("aria-expanded") : null }; });
+        // CHANGED ON PURPOSE (28 Dec): a reply taller than the window opens at its first line, so the student reads down to its end first.
+        await page.evaluate(async () => { const log = window.__h.host.shadowRoot.querySelector(".log"); log.scrollTop = log.scrollHeight; await new Promise((r) => setTimeout(r, 60)); });
         const before = await read();
         assert.equal(before.scrolls, true, label + ": the fixture conversation scrolls"); assert.equal(before.card, false, label + ": no card yet");
         assert.equal(before.endVisible, true, label + ": the newest reply's last words are on screen before the card");

@@ -1608,6 +1608,8 @@
       ".starters{display:flex;flex-wrap:wrap;gap:8px;align-self:flex-start;max-width:100%}",
       ".starter{min-height:44px;padding:8px 14px;font:inherit;font-size:.88rem;text-align:left;color:var(--navy);background:var(--card);border:1px solid var(--muted);border-radius:16px;cursor:pointer}",
       "@media (max-width:480px){.hbtn{width:44px;height:44px}.head.full .hbtn{width:44px}.mode{min-height:44px}.sessions button,.memory button{min-height:44px}.sessions select{min-height:44px}.savebtns .uibtn{min-height:44px}.ask .ask-head{min-height:44px}}",
+      // a very short phone window (the keyboard is up): the history row gives its height back to the conversation and, on the full-page layout, to the folded save card
+      "@media (max-width:480px) and (max-height:479.98px){.sessions button,.memory button,.sessions select{min-height:36px}.root[data-layout=page] .memory:has(.ask-head[aria-expanded=false]){min-height:42px}}",
       "@media (min-width:768px){.root[data-layout=page] .log,.root[data-layout=page] .asks,.root[data-layout=page] .facts,.root[data-layout=page] .draft{padding-inline:max(12px,calc((100% - 760px) / 2))}.root[data-layout=page] form{margin-inline:max(10px,calc((100% - 760px) / 2))}}",
       "@media (min-width:900px){.root[data-layout=page]:not([data-guest]) .panel{display:grid;grid-template-columns:300px minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto auto}" +
         ".root[data-layout=page]:not([data-guest]) .head,.root[data-layout=page]:not([data-guest]) .foot{grid-column:1 / -1}" +
@@ -5109,8 +5111,9 @@
       var c = v.counts || {};
       put(draftBody, "p", "dcount", fillIn(F.count, {filled:c.filled,total:c.total,check:c.check,missing:c.missing,yours:c.yours}));
       var link = put(draftBody, "p", "dsmall");
-      if (typeof v.form.formUrl === "string" && v.form.formUrl.indexOf("https://www.uts.edu.au/") === 0) {
-        var a = put(link, "a", "", F.official + " (" + v.form.version + ")"); a.href = v.form.formUrl; a.target = "_blank"; a.rel = "noopener noreferrer";
+      var formUrl = httpUrl(v.form.formUrl); // only the university's own site is ever linked as the official form
+      if (formUrl && formUrl.protocol === "https:" && formUrl.hostname === "www.uts.edu.au" && !formUrl.port && !formUrl.username && !formUrl.password) {
+        var a = put(link, "a", "", F.official + " (" + v.form.version + ")"); a.href = formUrl.href; a.target = "_blank"; a.rel = "noopener noreferrer";
       }
       put(draftBody, "p", "dsmall", F.safe);
       v.sections.forEach(function (s) {
