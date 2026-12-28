@@ -1407,7 +1407,7 @@
       ".pagebtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}",
       ".pagebtn{display:inline-block;padding:6px 14px;border-radius:999px;background:var(--c);color:var(--ct);font-weight:700;text-decoration:none;font-size:13px}",
       // Unit C1: cards and buttons (A2UI). Wrap on a narrow screen; a card never wider than the bubble.
-      ".vc-records{font-size:13px;line-height:1.4;width:100%;border-collapse:collapse;table-layout:fixed;overflow-wrap:anywhere;white-space:normal}.vc-records caption{font-size:14px;font-weight:700;text-align:start;padding-bottom:8px}.vc-records td,.vc-records th{border-bottom:1px solid var(--line);padding:7px 5px;vertical-align:top;text-align:start}.vc-records th{background:var(--card);color:var(--ink);font-weight:600}.vc-records+p{margin-top:8px}.vc-ranks tr>:first-child{width:18%}.vc-ranks tr>:last-child{width:26%}.vc-ranks td:last-child{font-variant-numeric:tabular-nums}",
+      ".vc-records{font-size:13px;line-height:1.4;width:100%;border-collapse:collapse;table-layout:fixed;overflow-wrap:anywhere;white-space:normal}.vc-records caption{font-size:14px;font-weight:700;text-align:start;padding-bottom:8px}.vc-records td,.vc-records th{border-bottom:1px solid var(--line);padding:7px 5px;vertical-align:top;text-align:start}.vc-records th{background:var(--card);color:var(--ink);font-weight:600}.vc-records+p{margin-top:8px}.vc-pair{margin:8px 0}.vc-pair th[scope=colgroup]{font-size:12px;background:transparent;border-bottom:0;padding-top:12px}.pairafter{margin-top:8px}.vc-ranks tr>:first-child{width:18%}.vc-ranks tr>:last-child{width:26%}.vc-ranks td:last-child{font-variant-numeric:tabular-nums}",
       ".uisurf{display:flex;flex-direction:column;gap:8px;margin-top:8px;max-width:100%}.uicol{display:flex;flex-direction:column;gap:6px}.uirow{display:flex;flex-wrap:wrap;gap:6px}",
       ".uicard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);color:var(--ink);overflow-wrap:anywhere}.uitext{margin:0;font-size:13px;line-height:1.4}.uitext.h5{font-weight:700;font-size:14px}.uitext.caption{font-size:12px;opacity:.8}",
       ".uichips{display:flex;flex-wrap:wrap;gap:6px}.uibtn.chip{background:transparent;color:inherit}.uisteps{margin:0;padding-left:20px}.uitick{display:block;margin:6px 0;font-size:13px}",
@@ -2203,9 +2203,15 @@
             bubbleEl.textContent = "";
             claimSlot = el(doc, "div");
             bubbleEl.appendChild(claimSlot);
-            if (m.length > paragraph.length) bubbleEl.appendChild(el(doc, "span", "", m.slice(paragraph.length)));
+            if (m.length > paragraph.length) {
+              var restText = m.slice(paragraph.length), restPair = parsePairBlock(restText);
+              if (restPair) { var restBox = el(doc, "div"); drawPairTable(restBox, restPair); bubbleEl.appendChild(restBox); }
+              else bubbleEl.appendChild(el(doc, "span", "", restText));
+            }
           }
         }
+        // 28 Dec: a two-country comparison block of official figures becomes one table (the saved history text stays the engine's text)
+        if (!evidence && !claimSlot && !ranking && !liveRecord) { var plainPair = parsePairBlock(m); if (plainPair) drawPairTable(bubbleEl, plainPair); }
         if (evidence && r.state === "ok") {
           var localLine = el(doc,"div","",m);
           bubbleEl.textContent = "";
@@ -2848,6 +2854,56 @@
       if (/^(?:\d+\. |- )/m.test(rest)) return;
       return {title:title.replace(/:$/,""),headers:ranks?["Rank","Career category","Fit"]:
         /[\u0900-\u097f]/.test(title)?["\u0935\u093f\u0936\u094d\u0935\u0935\u093f\u0926\u094d\u092f\u093e\u0932\u092f","\u0915\u094b\u0930\u094d\u0938"]:["University","Programme"],rows:rows,note:rest};
+    }
+    // 28 Dec: the engine's two-country block (packages/engine catalog.ts PAIR_LEAD, pairFeeLines): a lead line ending in ":" then exactly two "Name: text" lines,
+    // once per group, with the same two names each time. Any other shape returns null and the text stays plain.
+    var PAIR_LEADS = [
+      "First-year living money each student visa asks you to show (a minimum; fees are extra):",
+      "Pehle saal ka rehne ka kharcha jo student visa ke liye dikhana hota hai (minimum hai, fees alag):",
+      "पहले साल के रहने का खर्च जो स्टूडेंट वीज़ा के लिए दिखाना होता है (यह न्यूनतम है, फीस अलग):"
+    ];
+    function nfc(t) { t = String(t); return t.normalize ? t.normalize("NFC") : t; }
+    function pairNamed(line) {
+      var m = /^([^:\d\n]{1,40}): (\S.*)$/.exec(line || "");
+      return m && m[1].trim() ? { name: m[1].trim(), text: m[2] } : null;
+    }
+    function parsePairBlock(text) {
+      var lines = String(text).split(/\r?\n/), start = -1, i;
+      for (i = 0; i < lines.length; i++) if (PAIR_LEADS.indexOf(nfc(lines[i]).replace(/\s+$/, "")) >= 0) { start = i; break; }
+      if (start < 0) return null;
+      var items = [], names = null, pos = start;
+      while (pos < lines.length) {
+        var a = /:\s*$/.test(lines[pos]) ? pairNamed(lines[pos + 1]) : null, b = a ? pairNamed(lines[pos + 2]) : null;
+        if (a && b) {
+          if (!names) names = [a.name, b.name];
+          if (a.name !== names[0] || b.name !== names[1] || names[0] === names[1]) return null;
+          items.push({ head: lines[pos].replace(/\s+$/, ""), a: a.text, b: b.text });
+          pos += 3;
+        } else if (!items.length) return null;
+        else { items.push({ note: lines[pos] }); pos += 1; }
+      }
+      var end = items.length;
+      while (end > 0 && items[end - 1].note !== undefined) end -= 1; // lines after the last group stay as text below
+      for (i = 0; i < end; i++) if (items[i].note !== undefined && !items[i].note.trim()) return null; // a gap inside the block: not the engine's shape
+      var after = items.slice(end).map(function (n) { return n.note; }).join("\n").replace(/^\s+|\s+$/g, "");
+      return { before: lines.slice(0, start).join("\n").replace(/^\s+|\s+$/g, ""), names: names, items: items.slice(0, end), after: after };
+    }
+    function drawPairTable(box, p) {
+      box.textContent = "";
+      if (p.before) box.appendChild(el(doc, "div", "pairbefore", p.before));
+      var table = el(doc, "table", "vc-records vc-pair"), top = el(doc, "tr");
+      p.names.forEach(function (n) { var th = el(doc, "th", "", n); th.setAttribute("scope", "col"); top.appendChild(th); });
+      table.appendChild(top);
+      p.items.forEach(function (it) {
+        var tr = el(doc, "tr"), cell;
+        if (it.note !== undefined) { cell = el(doc, "td", "", it.note); cell.setAttribute("colspan", "2"); tr.appendChild(cell); table.appendChild(tr); return; }
+        cell = el(doc, "th", "", it.head); cell.setAttribute("colspan", "2"); cell.setAttribute("scope", "colgroup"); tr.appendChild(cell); table.appendChild(tr);
+        var row = el(doc, "tr");
+        row.appendChild(el(doc, "td", "", it.a)); row.appendChild(el(doc, "td", "", it.b));
+        table.appendChild(row);
+      });
+      box.appendChild(table);
+      if (p.after) box.appendChild(el(doc, "div", "pairafter", p.after));
     }
     function showRecordTable(line, result, fallback) {
       if (!result || !result.rows.length) { line.textContent=fallback; return; }
