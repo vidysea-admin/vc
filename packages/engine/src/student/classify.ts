@@ -4070,6 +4070,49 @@ export function asksUnnamedInterest(question: string): boolean {
 export const careerFitHint = (question: string): string => (asksUnnamedInterest(question)
   ? " (The student asks which careers fit them. If neither the question nor the given facts tell an interest, a subject or a strength, name no career as a fit and do not guess one: the first sentence says that it depends on what they enjoy doing; the second sets out three quite different kinds of work in plain words, each with an example career; the question back asks which of these sounds most like them, and its options are those kinds of work. If one is told, the first sentence names three or four careers for it as a plain list without brackets and the second says what a usual day in them is like.)"
   : "");
+/**
+ * 28 Dec (sound): the sounding board for a guest and a signed-in student alike. `statesWish` says a message is the student's own wish or decision ("I want to
+ * become a pilot", "BTech ya BSc?"); a fact ask, a "how", a show/open request and two countries are not. The words only choose which note goes along; the
+ * note says "if", so the model decides what the message means.
+ */
+const WISH_LEAD_EN = String.raw`(?<![\p{L}\p{M}])(?:i|we)(?:'m|\s+am|'ll|\s+will|'d|\s+would)?\s+(?:really\s+|just\s+)?`;
+const WISH_RES: readonly RegExp[] = [
+  new RegExp(String.raw`${WISH_LEAD_EN}(?:want|wanna|wish|hope|plan|planning|aim|aiming|decided|dream|dreaming|thinking|going|trying|choosing)(?:\s+(?:to|of|about|for))?\s+(?:to\s+)?(?:study|studying|do|doing|become|becoming|be|join|joining|take|taking|pursue|pursuing|go|work|working|start|opt|settle|major|get\s+into|an?\s|the\s)`, "iu"),
+  new RegExp(String.raw`${WISH_LEAD_EN}(?:taking|choosing|joining|picking|take|choose|join|pick|opt\s+for|go\s+for|go\s+with|going\s+for|going\s+with)\s+\p{L}`, "iu"),
+  /(?<![\p{L}\p{M}])(?:main|mai|mein|mujhe|hum)(?![\p{L}\p{M}])[^?]{0,60}?(?<![\p{L}\p{M}])(?:banna|karna|padhna|lena|jaana|jana|karni|leni)\s+(?:chahta|chahti|chahte|hai)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:main|mai|mein)(?![\p{L}\p{M}])[^?]{0,40}?(?<![\p{L}\p{M}])(?:lunga|lungi|karunga|karungi|jaunga|jaungi|padhunga|padhungi|chununga|chunungi|banunga|banungi)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])maine(?![\p{L}\p{M}])[^?]{0,40}?(?:decide|tay|choose|chun\w*)/iu,
+  /(?<![ऀ-ॿ])(?:मैं|मै|मुझे|हम)(?![ऀ-ॿ])[^?]{0,60}?(?:बनना|करना|पढ़ना|लेना|जाना)\s+(?:चाहता|चाहती|चाहते|है)(?![ऀ-ॿ])|(?<![ऀ-ॿ])(?:मैं|मै)(?![ऀ-ॿ])[^?]{0,40}?(?:लूँगा|लूंगा|लूँगी|लूंगी|करूँगा|करूंगा|करूँगी|करूंगी|जाऊँगा|जाऊंगा|जाऊँगी|जाऊंगी|चुनूँगा|चुनूंगा|चुनूँगी|चुनूंगी)|मैंने[^?]{0,40}?(?:तय|चुन)/u,
+];
+const WISH_FACT_ASK_RE = /(?<![\p{L}\p{M}])(?:what|how|why|when|where|who|whom|whose|kya|kitn[aei]|kaise|kab|kahan|kyun|kon|kaun)(?![\p{L}\p{M}])|क्या|कैसे|कितन[ाीे]|कब|कहाँ|कहां|क्यों|कौन/iu;
+const TWO_WAY_RE = /^[^?.!,]{2,40}\s(?:ya|or|vs\.?|बनाम|या)\s[^?.!,]{2,40}\??$/iu;
+export function statesWish(text: string): boolean {
+  const own = (text ?? "").normalize("NFC").split(` ${SIGNED_IN_CARRY}`)[0]!.trim();
+  if (own === "" || own.length > 300 || own.split(/\s+/u).length > 45) return false;
+  if (SHOW_WORD_RE.test(own) || MONEY_ASK.test(own) || FEE_COST_ASK.test(own) || STUDY_FACT_RE.test(own) || /(?<![\p{L}\p{M}])(?:apply|application|know|knowing|see|check|compare|save|book|talk|speak|call)(?![\p{L}\p{M}])/iu.test(own)) return false;
+  if (countriesInLocalized(own).length > 0 && !WISH_RES.some((re) => re.test(own))) return false;
+  if (WISH_RES.some((re) => re.test(own))) return !(/\?/u.test(own) && WISH_FACT_ASK_RE.test(own));
+  // "BTech ya BSc?": two plain options of the student's own, no place, no university and no fact word.
+  return TWO_WAY_RE.test(own) && own.split(/\s+/u).length <= 8 && countriesInLocalized(own).length === 0 && !UNI_WORD_RE.test(own) && !WISH_FACT_ASK_RE.test(own);
+}
+const SOUND_FAMILY = " The first sentence reacts to what they said in plain words. Then two or three options to look at, each with one short reason that is about the option and not about the student; name no country, college or career they did not mention, rank nothing and give no figure of any kind. Test one assumption gently, as a thing to check and not as a fact about this student (for example a step many people overlook, such as a medical check, an entrance exam or what the route costs).";
+/**
+ * 28 Dec (sound): the note that makes a stated wish a talk and not an information block. Once per topic: when an earlier turn of this talk held a wish, a short
+ * answer is used and a conclusion is given, never the same question again. `known`: the saved profile already tells the reason. Empty for anything else.
+ */
+export function soundingHint(question: string, seen: readonly SeenTurn[] = [], known = false): string {
+  const own = (question ?? "").normalize("NFC").split(` ${SIGNED_IN_CARRY}`)[0]!;
+  const open = seen.some((x) => x.a !== "" && statesWish(x.q));
+  const wish = statesWish(own);
+  if (open) {
+    if (wish && !REASON_WORDS_RE.test(own)) return "";
+    if (!wish && (/\?/u.test(own) || own.trim() === "" || own.split(/\s+/u).length > 30 || WISH_FACT_ASK_RE.test(own) || SHOW_WORD_RE.test(own))) return "";
+    return " (The student has answered the question you asked before. The first sentence uses their answer in their own words; then say in two short sentences where it points and give one next step they can take. Do not ask the same question again, do not ask for the reason again and do not give a new list of options.)";
+  }
+  if (!wish) return "";
+  const told = known || REASON_WORDS_RE.test(own) || seen.some((x) => REASON_WORDS_RE.test(x.q));
+  return ` (The student states a wish or a decision, not a fact question. Answer as a good counsellor, not as an information block.${SOUND_FAMILY} ${told
+    ? "The student has already told why, so do not ask why; end with ONE short question that tests the assumption or asks about a limit they have (time, money, place)."
+    : "End with ONE short question about their reason or a limit they have (time, money, place)."} Never decide for them.)`;
+}
 // score-pl-guest-9 (8 Dec, PL-G-010/014): a pay or fees follow-up ("Which of those pays the most in India?", "Aur fees kitni lagti hai?") came
 // back with no range at all. Only without a foreign destination, whose own hint asks for that country's figures.
 // Review (8 Dec): "pay" only as earnings ("pays the most", "pay is good") and "package" only as salary, so "How do I pay for the quiz?" stays out.
