@@ -566,6 +566,7 @@ test("B15: the receipt counts match what was actually there (read back, per coll
     [COLLECTION_NAMES.vc_arrivals]: 0, // G6 2B: this fixture never leaves an arrival note
     [COLLECTION_NAMES.card_feedback]: 0, // T-050: this fixture never records a card thumb (card-feedback.test.ts covers it)
     [COLLECTION_NAMES.vc_application_drafts]: 0, // row 23: this fixture never saves an application draft
+    [COLLECTION_NAMES.handover_requests]: 0, // 28 Dec: this fixture never asks for a counsellor (covered in handover.test.ts)
   };
   assert.equal(a.factIds.length, 3);
   const requestId = await confirmedRequest(db, a.studentId);

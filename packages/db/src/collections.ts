@@ -112,6 +112,8 @@ export const COLLECTION_NAMES = {
   // T-050 (28 Dec): one counsellor's thumb on one live card, keyed by (student, session, card, counsellor). Ids, card kind, value and a
   // fixed-list reason only: no student words, no card text. Erased and exported with the student (src/student-logs.ts).
   card_feedback: "card_feedback",
+  // 28 Dec, feature 21 (src/handover.ts): "ask a human counsellor", one document per request with a flat studentId; erased and exported with the student; finished ones expire (TTL on expiresAt).
+  handover_requests: "handover_requests",
   // Name constants only — owned by the university-kb unit (ARCHITECTURE Q1).
   universities: "universities",
   courses: "courses",

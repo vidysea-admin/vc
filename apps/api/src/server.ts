@@ -40,6 +40,8 @@ import {
   ErasureSelfApproveError,
   ErasureStateError,
   FencedWriterDeadlineError,
+  HandoverMoveError,
+  HandoverNotFoundError,
   StudentFencedError,
   approveErasure,
   confirmErasure,
@@ -51,9 +53,14 @@ import {
   exportStudent,
   getErasureRequest,
   getFactsByIds,
+  getHandoverRequest,
+  handoverDetail,
+  handoverSummary,
   hasStudentSession,
   sessionsCollection,
   isStudentFenced,
+  listHandoverQueue,
+  moveHandover,
   readActiveProfile,
   readSessionTranscript,
   requestErasure,
@@ -93,7 +100,7 @@ import {
   type WebhookOutbox,
 } from "@vc/engine";
 import { AiUnavailableError, ProviderAuthorizationRefusedError, type LlmProvider } from "@vc/providers";
-import { CardFeedbackReasonSchema, CardTypeSchema, ErasureReasonSchema } from "@vc/schemas";
+import { CardFeedbackReasonSchema, CardTypeSchema, ErasureReasonSchema, HANDOVER_STATUSES, HandoverReplyBodySchema } from "@vc/schemas";
 import { bearerToken, type ApiRole, type AuthContext, type JwtVerifier } from "./auth.js";
 import { OPENAPI_DOCUMENT } from "./openapi.js";
 
@@ -191,6 +198,8 @@ export interface ApiDeps {
    * answers 503 cards_unavailable (the pre-brief and card-feedback routes need no provider).
    */
   cards?: LiveCardsWiring;
+  /** 28 Dec, feature 21: whether this site has "ask a human counsellor" (VC_HANDOVER_TENANTS). Absent = off; the handover routes answer 404 not_available. */
+  handoverEnabled?: (tenantId: string) => boolean;
 }
 
 /**
@@ -237,6 +246,8 @@ interface RouteContext {
   writerDeadlineMs?: number;
   /** T-010: the live-cards wiring; absent = POST .../cards is 503 cards_unavailable. */
   cards?: LiveCardsWiring;
+  /** 28 Dec: this counsellor's site has the handover feature on. */
+  handoverOn: boolean;
   /** T-029: throws ErasureConfigError when the workflow is not configured. */
   erasureConfig: () => ErasureWorkflowConfig;
   guestClaimKey?: string;
@@ -347,6 +358,10 @@ async function requireSession(ctx: RouteContext): Promise<boolean> {
 const NOT_FOUND: Result = { status: 404, body: { error: "not_found" } };
 /** T-010: the one consent refusal body (the same literal mapError gives a ConsentRequiredError). */
 const CONSENT_REQUIRED: Result = { status: 403, body: { error: "consent_required" } };
+/** 28 Dec: a site without the handover feature answers like a path that is not there, with a code the page can read. */
+/** 28 Dec: an admin's answer is recorded as an admin, never under the word "counsellor". */
+const handoverActorRole = (role: string): "counsellor" | "admin" => (role === "admin" ? "admin" : "counsellor");
+const HANDOVER_OFF: Result = { status: 404, body: { error: "not_available" } };
 const CARDS_UNAVAILABLE: Result = { status: 503, body: { error: "cards_unavailable" } };
 
 /** G2: the options every executeErasure call gets (the guest-chat sweep needs the claim key). */
@@ -721,6 +736,92 @@ const ROUTES: RouteDef[] = [
     roles: ADMIN,
     run: async (ctx) => ({ status: 200, body: await executeErasure(ctx.store(), ctx.params.requestId!, erasureOptions(ctx)) }),
   },
+  // 28 Dec, feature 21: the counsellor side of "ask a human counsellor". The site is the token's tenant, so a counsellor only ever sees this site's requests.
+  {
+    id: "listHandoverRequests",
+    method: "GET",
+    path: "/v1/handover/requests",
+    roles: ANY_ROLE,
+    run: async (ctx) => {
+      if (!ctx.handoverOn) return HANDOVER_OFF;
+      const q = ctx.query;
+      const status = q.get("status") ?? undefined;
+      const limit = q.get("limit");
+      if ([...q.keys()].some((k) => !["status", "limit", "cursor"].includes(k)) || (status !== undefined && !(HANDOVER_STATUSES as readonly string[]).includes(status))
+        || (limit !== null && !/^(?:[1-9]|[1-4][0-9]|50)$/.test(limit))) throw new BadRequest("invalid_request");
+      let page;
+      try {
+        page = await listHandoverQueue(ctx.store(), { ...(status ? { status: status as (typeof HANDOVER_STATUSES)[number] } : {}), ...(limit ? { limit: Number(limit) } : {}), ...(q.get("cursor") ? { cursor: q.get("cursor")! } : {}) });
+      } catch (err) {
+        if (err instanceof TypeError) throw new BadRequest("invalid_request");
+        throw err;
+      }
+      const now = new Date();
+      return { status: 200, body: { requests: page.items.map((r) => handoverSummary(r, now)), ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}) } };
+    },
+  },
+  {
+    id: "getHandoverRequest",
+    method: "GET",
+    path: "/v1/handover/requests/{handoverId}",
+    roles: ANY_ROLE,
+    run: async (ctx) => {
+      if (!ctx.handoverOn) return HANDOVER_OFF;
+      const r = await getHandoverRequest(ctx.store(), { requestId: ctx.params.handoverId! });
+      return r ? { status: 200, body: { request: handoverDetail(r, new Date()) } } : NOT_FOUND;
+    },
+  },
+  {
+    id: "seenHandoverRequest",
+    method: "POST",
+    path: "/v1/handover/requests/{handoverId}/seen",
+    roles: ANY_ROLE,
+    run: async (ctx) => {
+      if (!ctx.handoverOn) return HANDOVER_OFF;
+      const db = ctx.store();
+      const id = ctx.params.handoverId!;
+      // Opening an already-seen or answered request is not an error: the page may call this on every open.
+      const now = await getHandoverRequest(db, { requestId: id });
+      if (!now) return NOT_FOUND;
+      let r = now;
+      if (now.status === "sent") {
+        try {
+          r = await moveHandover(db, { requestId: id, to: "seen", role: "counsellor", actorId: ctx.auth.counsellorId, actorRole: handoverActorRole(ctx.auth.role) });
+        } catch (err) {
+          // 28 Dec: two openers at once, or a reply that came first: the compare-and-set lost, so read again and return what it is now (seen is idempotent).
+          if (!(err instanceof HandoverMoveError)) throw err;
+          const again = await getHandoverRequest(db, { requestId: id });
+          if (!again) return NOT_FOUND;
+          r = again;
+        }
+      }
+      return { status: 200, body: { request: handoverDetail(r, new Date()) } };
+    },
+  },
+  {
+    id: "replyHandoverRequest",
+    method: "POST",
+    path: "/v1/handover/requests/{handoverId}/reply",
+    roles: ANY_ROLE,
+    body: HandoverReplyBodySchema,
+    run: async (ctx) => {
+      if (!ctx.handoverOn) return HANDOVER_OFF;
+      const { text } = ctx.body as z.infer<typeof HandoverReplyBodySchema>;
+      const r = await moveHandover(ctx.store(), { requestId: ctx.params.handoverId!, to: "replied", role: "counsellor", actorId: ctx.auth.counsellorId, actorRole: handoverActorRole(ctx.auth.role), reply: { text } });
+      return { status: 200, body: { request: handoverDetail(r, new Date()) } };
+    },
+  },
+  {
+    id: "closeHandoverRequest",
+    method: "POST",
+    path: "/v1/handover/requests/{handoverId}/close",
+    roles: ANY_ROLE,
+    run: async (ctx) => {
+      if (!ctx.handoverOn) return HANDOVER_OFF;
+      const r = await moveHandover(ctx.store(), { requestId: ctx.params.handoverId!, to: "closed", role: "counsellor", actorId: ctx.auth.counsellorId, actorRole: handoverActorRole(ctx.auth.role) });
+      return { status: 200, body: { request: handoverDetail(r, new Date()) } };
+    },
+  },
   {
     id: "exportStudent",
     method: "GET",
@@ -804,6 +905,8 @@ function mapError(err: unknown, routeId: string): Result | null {
   if (err instanceof ErasureStateError) return { status: 409, body: { error: "erasure_state" } };
   if (err instanceof ErasureRequestAlreadyOpenError) return { status: 409, body: { error: "erasure_already_open" } };
   if (err instanceof StudentFencedError) return { status: 409, body: { error: "student_fenced" } };
+  if (err instanceof HandoverNotFoundError) return NOT_FOUND;
+  if (err instanceof HandoverMoveError) return { status: 409, body: { error: "not_allowed_now", status: err.current } };
   if ((err as { code?: unknown } | null)?.code === 11000) return { status: 409, body: { error: "conflict" } };
   if (err instanceof FencedWriterDeadlineError) return { status: 503, body: { error: "writer_deadline" } };
   if (err instanceof AiUnavailableError) return { status: 503, body: { error: "ai_unavailable" } };
@@ -881,6 +984,7 @@ export function createApiHandler(deps: ApiDeps): ApiHandler {
         graph: () => deps.graphForTenant(tenantId!),
         ...(deps.writerDeadlineMs !== undefined ? { writerDeadlineMs: deps.writerDeadlineMs } : {}),
         ...(deps.cards ? { cards: deps.cards } : {}),
+        handoverOn: tenantId !== undefined && deps.handoverEnabled?.(tenantId) === true,
         erasureConfig: () => {
           if (!deps.erasureConfig) throw new ErasureConfigError("the erasure approver workflow is not configured");
           return deps.erasureConfig();
