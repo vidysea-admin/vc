@@ -78,3 +78,22 @@ test("a liking of a study subject or field does make it known", () => {
     assert.ok(asksKnownFact(draft("Which subject do you like?"), "ok", memory([], [said])), said);
   }
 });
+
+// Re-check 28 Dec: a dislike, a pastime and a scholarship are no known interest; a test score is no marks question.
+test("a dislike does not make the interest known, but a like beside it does", () => {
+  for (const said of ["I'm not interested in biology", "I am not interested in medicine", "not really interested in law", "I don't like maths", "मुझे गणित पसंद नहीं है", "mujhe maths pasand nahi", "Mujhe maths bilkul pasand nahi hai", "मुझे गणित बिल्कुल पसंद नहीं"]) {
+    assert.ok(!asksKnownFact(draft("Which subject do you like?"), "ok", memory([], [said])), said);
+  }
+  for (const said of ["I don't like maths but I like biology", "maths pasand nahi, biology pasand hai", "I do not like law. I love biology", "मुझे गणित पसंद नहीं है लेकिन मुझे जीव विज्ञान पसंद है"]) {
+    assert.ok(asksKnownFact(draft("Which subject do you like?"), "ok", memory([], [said])), said);
+  }
+});
+test("a pastime or a scholarship is no study subject", () => {
+  for (const said of ["I like to travel", "I'm interested in a scholarship", "I love travelling", "I like scholarships"]) {
+    assert.ok(!asksKnownFact(draft("Which subject do you like?"), "ok", memory([], [said])), said);
+  }
+});
+test("the marks question: own board marks yes, a test score no", () => {
+  assert.ok(asksKnownFact(draft("आपके 12वीं में कितने प्रतिशत आए?"), "hello", SAVED));
+  for (const q of ["What score did you get in IELTS?", "Aapka IELTS mein kitna score aaya?", "What did you score in GRE?"]) assert.ok(!asksKnownFact(draft(q), "hello", SAVED), q);
+});

@@ -4947,17 +4947,26 @@ export const QUESTION_TOPICS: readonly [FactTopic, RegExp][] = [
   ["level", /\bwhich\s+(?:grade|class)\b|\bwhat\s+(?:grade|class|level)\b/i],
   // 28 Dec: interest and marks. A question about something ELSE or NEW ("anything else you enjoy?", "koi aur subject") is never the saved interest.
   ["interest", /^(?![\s\S]*(?:(?<![\p{L}\p{M}])(?:else|other|another|new|besides|more|aur|naya|nayi)(?![\p{L}\p{M}])|और|नया|नई|अन्य))[\s\S]*(?:(?<![\p{L}\p{M}])(?:which|what)\s+(?:\w+\s+)?(?:subjects?|fields?|topics?|activities|hobbies)\s+do\s+you\s+(?:like|enjoy|love|prefer)(?!\s+(?:to|about|for|in)(?![\p{L}\p{M}]))|(?<![\p{L}\p{M}])(?:which|what)\s+(?:subjects?|fields?|topics?)\s+(?:interests?|excites?|appeals?\s+to)\s+you|(?<![\p{L}\p{M}])(?:which|what)\s+(?:subjects?|fields?)\s+are\s+you\s+(?:interested\s+in|into|passionate\s+about)\s*[?.!]*\s*$|(?<![\p{L}\p{M}])what\s+are\s+you\s+(?:interested\s+in|passionate\s+about)\s*[?.!]*\s*$|(?<![\p{L}\p{M}])what\s+do\s+you\s+(?:like|enjoy|love)\s+(?:studying|learning|most|best)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:(?:aapko|tumhe|tumko)\s+)?(?:kaun\s*sa|kaunsa|kaunse|kon\s*sa|kis)\s+(?:subjects?|vishay|field|topic)\w*\s+(?:(?:aapko|tumhe|tumko)\s+)?(?:pasand|psand|achh?a|shauk)(?![\p{L}\p{M}])|(?:आपको\s*)?कौन\s*(?:सा|से)\s*(?:विषय|सब्जेक्ट|फील्ड|क्षेत्र)\s*(?:आपको\s*)?(?:\S+\s+)?(?:पसंद|रुचिकर))/iu],
-  ["marks", /(?<![\p{L}\p{M}])(?:your|aapke|apke|tumhare)\s+(?:\w+\s+)?(?:marks|percentage|percent|grades|cgpa|gpa)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])how\s+(?:many\s+marks|much)\s+did\s+you\s+(?:score|get|got|obtain|secure)|(?<![\p{L}\p{M}])what\s+(?:percentage|marks|cgpa|gpa|score)\s+(?:did|have)\s+you\s+(?:get|score|scored|got|obtained|secure)|(?<![\p{L}\p{M}])kitne\s+(?:marks|number|percent)\s+(?:aaye|aaya|aye|mile|mila|laye|laaye)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])kitna\s+percent\s+(?:aaya|mila|laya)|(?:आपके|तुम्हारे)\s*(?:कितने\s*)?(?:अंक|नंबर|मार्क्स|प्रतिशत)|कितने\s*(?:अंक|नंबर|मार्क्स)\s*(?:आए|आये|मिले)/iu],
+  ["marks", /^(?![\s\S]*(?<![\p{L}\p{M}])(?:ielts|toefl|pte|gre|gmat|sat|duolingo|cat|gate|jee|neet|cuet)(?![\p{L}\p{M}]))[\s\S]*?(?:(?<![\p{L}\p{M}])(?:your|aapke|apke|tumhare)\s+(?:\w+\s+)?(?:marks|percentage|percent|grades|cgpa|gpa)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])how\s+(?:many\s+marks|much)\s+did\s+you\s+(?:score|get|got|obtain|secure)|(?<![\p{L}\p{M}])what\s+(?:percentage|marks|cgpa|gpa|score)\s+(?:did|have)\s+you\s+(?:get|score|scored|got|obtained|secure)|(?<![\p{L}\p{M}])kitne\s+(?:marks|number|percent)\s+(?:aaye|aaya|aye|mile|mila|laye|laaye)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])kitna\s+percent\s+(?:aaya|mila|laya)|(?:आपके|तुम्हारे)\s*(?:कितने\s*)?(?:अंक|नंबर|मार्क्स|प्रतिशत)|कितने\s*(?:अंक|नंबर|मार्क्स)\s*(?:आए|आये|मिले)|आपके\s+(?:\S+\s+){0,3}?कितने\s*(?:अंक|नंबर|मार्क्स|प्रतिशत))/iu],
 ];
 /** Does a student message already answer a topic (heuristic)? */
 /** 28 Dec review: words of the PathLynks topic list that are things to play or do, so a liking of them is no liking of a study subject. */
-const PLAY_ACTIVITY_WORDS: ReadonlySet<string> = new Set("sports sport cricket football hockey badminton tennis chess athletics swimming games gaming fitness dance dancing singing".split(" "));
+const PLAY_ACTIVITY_WORDS: ReadonlySet<string> = new Set("sports sport cricket football hockey badminton tennis chess athletics swimming games gaming fitness dance dancing singing travel travelling traveling trips".split(" "));
+const LIKING_PHRASE_RE = /\bi\s+(?:really\s+)?(?:like|love|enjoy)\b|\binterested\s+in\b|\bmy\s+(?:interest|favou?rite)\b|\bmujhe\b[^.?!\n]{0,40}\b(?:pasand|achha|accha|shauk)\b|मुझे[^.?!\n]{0,40}(?:पसंद|शौक)|मेरी\s*रुचि|\bpasand\s+(?:hai|hain|aata|aati)\b|पसंद\s+(?:है|हैं|आता|आती)/iu;
+/** A clause that turns the liking round ("not interested", "pasand nahi", "नहीं", dislike, hate). */
+const NOT_LIKED_RE = /(?<![\p{L}\p{M}])(?:not|never|no|don['’]?t|doesn['’]?t|dislike[sd]?|hate[sd]?|nah?in?|nhi)(?![\p{L}\p{M}])|नहीं|नापसंद/iu;
+/** Clause breaks: punctuation, "but", "lekin", "magar", "par", "लेकिन", "मगर". Linear: one split. */
+const CLAUSE_BREAK_RE = /[,;.!?।\n]+|(?<![\p{L}\p{M}])(?:but|lekin|magar|par)(?![\p{L}\p{M}])|लेकिन|मगर/iu;
+/** 28 Dec review: one clause that says "I like X" with a study subject, field or career named, not negated; a place, a pastime or a scholarship is not one. */
+function likesAStudySubject(s: string): boolean {
+  return s.split(CLAUSE_BREAK_RE).some((c) => LIKING_PHRASE_RE.test(c) && !NOT_LIKED_RE.test(c) && pathlynksSubjectWords(c).some((w) => !PLAY_ACTIVITY_WORDS.has(w) && !NOT_A_FIELD.has(w)));
+}
 export const MESSAGE_TOPICS: Partial<Record<FactTopic, { test(s: string): boolean }>> = {
   budget: /\b(?:budget|lakh|lac|crore)\b|[₹$€£]|\b(?:rs|inr|usd|eur|gbp)\b/i,
   intake: /\b(?:intake|january|september|fall|spring|autumn)\b/i,
   level: /\b(?:grade|class)\s*\d+|\b1[0-2]\s*th\b/i,
   // 28 Dec review: a liking counts only when a study subject, field or career is named (pathlynksSubjectWords), never a place or a sport.
-  interest: { test: (s: string): boolean => /\bi\s+(?:really\s+)?(?:like|love|enjoy)\b|\binterested\s+in\b|\bmy\s+(?:interest|favou?rite)\b|\bmujhe\b[^.?!\n]{0,40}\b(?:pasand|achha|accha|shauk)\b|मुझे[^.?!\n]{0,40}(?:पसंद|शौक)|मेरी\s*रुचि/iu.test(s) && pathlynksSubjectWords(s).some((w) => !PLAY_ACTIVITY_WORDS.has(w)) },
+  interest: { test: likesAStudySubject },
   marks: /\b\d{2,3}(?:\.\d+)?\s*(?:%|percent|marks)|\b(?:marks|score[ds]?|percentage|cgpa|gpa)\b[^.?!\n]{0,20}\d|\d\s*(?:cgpa|gpa)\b|[०-९\d]+\s*(?:प्रतिशत|अंक)/iu,
 };
 export type ExploreVerdict = { ok: true; question: string; options: { name: string; reason?: string }[] } | { ok: false; why: string };
