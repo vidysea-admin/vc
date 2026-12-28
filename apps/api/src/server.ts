@@ -577,6 +577,7 @@ const ROUTES: RouteDef[] = [
     run: async (ctx) => {
       const body = ctx.body as z.infer<typeof CardFeedbackBodySchema>;
       if (await sessionOfAnotherStudent(ctx)) return NOT_FOUND;
+      // 28 Dec: cardId and cardKind are NOT checked against the session: live cards are never stored (stateless window), so there is nothing to check against.
       const saved = await recordLiveCardFeedback(
         ctx.store(),
         {

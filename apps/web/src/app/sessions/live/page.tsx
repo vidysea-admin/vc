@@ -19,5 +19,7 @@ export default async function LiveSessionPage() {
   const rt = await getRuntime();
   const request = rt.liveDemo ?? null;
   const view = request ? (await requestCards(rt, request)).body : ({ state: "cards_unavailable" } as const);
-  return <CardsPanel request={request} initialView={view} initialLocale={locale} />;
+  // Thumbs only when the server has a counsellor identity and a writer (the demo runtime); the live runtime has neither.
+  const thumbsEnabled = typeof rt.cardFeedback === "function" && typeof rt.listCardFeedback === "function";
+  return <CardsPanel request={request} initialView={view} initialLocale={locale} thumbsEnabled={thumbsEnabled} />;
 }

@@ -118,7 +118,7 @@ const checkIn = card("card_i", "check-in", "Would it help to pause and check in?
 const view = (cards: unknown[], extra: Record<string, unknown> = {}) => ({ ...shown(cards), ...extra });
 type Locale = "en" | "hi";
 const html = (v: unknown, locale: Locale = "en", request: typeof REQUEST | null = REQUEST) =>
-  renderToStaticMarkup(<CardsPanel request={request} initialView={v} initialLocale={locale} />);
+  renderToStaticMarkup(<CardsPanel request={request} initialView={v} initialLocale={locale} thumbsEnabled />);
 const dictOf = (l: Locale) => dict(l);
 
 /** Text nodes of static markup, entity-decoded and trimmed (the ui.test.tsx pattern). */

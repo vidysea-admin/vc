@@ -124,3 +124,32 @@ test("erasing a student deletes their thumbs only, with the receipt line; the ex
   const line = done.receipt.collections.find((l) => l.collection === COLLECTION_NAMES.card_feedback);
   assert.deepEqual([line?.deleted, line?.remaining], [1, 0]);
 });
+
+test("two first presses racing: a duplicate-key error (11000) on the upsert is retried once, ending with one row", async () => {
+  const { a, fakeDb } = setup();
+  const coll = fakeDb.collection(COLLECTION_NAMES.card_feedback) as unknown as { updateOne: (...args: unknown[]) => Promise<unknown> };
+  const real = coll.updateOne.bind(coll);
+  let calls = 0;
+  coll.updateOne = async (...args: unknown[]) => {
+    calls += 1;
+    if (calls === 1) {
+      await real(...args); // the other press wins the insert, then ours collides
+      throw Object.assign(new Error("E11000 duplicate key"), { code: 11000 });
+    }
+    return real(...args);
+  };
+  await recordCardFeedback(a, { ...base, value: "down" });
+  assert.equal(calls, 2);
+  assert.equal(rows(fakeDb).length, 1);
+  assert.equal((await listCardFeedback(a, base))[0]!.value, "down");
+  // Any other error is not swallowed.
+  coll.updateOne = async () => { throw new Error("disk"); };
+  await assert.rejects(recordCardFeedback(a, { ...base, cardId: `card_${"c".repeat(24)}`, value: "up" }), /disk/);
+});
+
+test("a thumb re-sent a week later stays in the week it was first given", async () => {
+  const { a } = setup();
+  await recordCardFeedback(a, { ...base, value: "up" }, { now: new Date("2026-12-22T10:00:00Z") });
+  await recordCardFeedback(a, { ...base, value: "up" }, { now: new Date("2026-12-30T10:00:00Z") });
+  assert.deepEqual(await countCardFeedbackByKind(a), [{ weekStart: "2026-12-21", cardKind: "widen", up: 1, down: 0 }]);
+});

@@ -16,7 +16,7 @@
 import type { Collection, Db } from "mongodb";
 import { CARD_FEEDBACK_REASONS, CardTypeSchema, type CardFeedbackReason } from "@vc/schemas";
 import { COLLECTION_NAMES } from "./collections.js";
-import { fencedStudentWrite, requireNonEmptyFields, requireScopedDb } from "./chat-threads.js";
+import { fencedStudentWrite, isDuplicateKey, requireNonEmptyFields, requireScopedDb } from "./chat-threads.js";
 
 export const STUDENT_FLAG_KINDS = ["crisis", "concern"] as const;
 export type StudentFlagKind = (typeof STUDENT_FLAG_KINDS)[number];
@@ -137,15 +137,24 @@ export async function recordCardFeedback(
     db,
     input.studentId,
     async (op) => {
-      const res = await feedbackOf(db).updateOne(
-        { _id, studentId: input.studentId } as never,
-        {
-          $set: { cardKind: input.cardKind, value: input.value, updatedAt: at, ...(input.reason === undefined ? {} : { reason: input.reason }) },
-          ...(input.reason === undefined ? { $unset: { reason: "" } } : {}),
-          $setOnInsert: { sessionId: input.sessionId, cardId: input.cardId, counsellorId: input.counsellorId, createdAt: at },
-        } as never,
-        { upsert: true, ...op },
-      );
+      const upsert = () =>
+        feedbackOf(db).updateOne(
+          { _id, studentId: input.studentId } as never,
+          {
+            $set: { cardKind: input.cardKind, value: input.value, updatedAt: at, ...(input.reason === undefined ? {} : { reason: input.reason }) },
+            ...(input.reason === undefined ? { $unset: { reason: "" } } : {}),
+            $setOnInsert: { sessionId: input.sessionId, cardId: input.cardId, counsellorId: input.counsellorId, createdAt: at },
+          } as never,
+          { upsert: true, ...op },
+        );
+      // Two first presses at once: the loser's upsert can hit E11000; the row now exists, so run it once more (as claimChatTurn does).
+      let res;
+      try {
+        res = await upsert();
+      } catch (err) {
+        if (!isDuplicateKey(err)) throw err;
+        res = await upsert();
+      }
       if (res.upsertedCount === 1) created.push(_id);
     },
     () => (created.length === 0 ? Promise.resolve() : feedbackOf(db).deleteMany({ _id: { $in: created }, studentId: input.studentId } as never)),
@@ -183,15 +192,16 @@ function weekStartOf(iso: string): string {
 }
 
 /**
- * Counts only, for the admin view: thumbs up and down per card kind per week of the last change, for this tenant. No student, session,
+ * Counts only, for the admin view: thumbs up and down per card kind per week the thumb was FIRST given (createdAt, so a re-send never
+ * moves a thumb to another week; `updatedAt` is the last press), for this tenant. No student, session,
  * counsellor or card id leaves it. `from` (YYYY-MM-DD) drops earlier weeks. It reads the tenant's rows (projected) and groups here.
  */
 export async function countCardFeedbackByKind(db: Db, options: { from?: string } = {}): Promise<CardFeedbackWeekCount[]> {
   requireScopedDb(db, "countCardFeedbackByKind");
-  const rows = (await feedbackOf(db).find({} as never, { projection: { cardKind: 1, value: 1, updatedAt: 1 } as never }).toArray()) as CardFeedbackDoc[];
+  const rows = (await feedbackOf(db).find({} as never, { projection: { cardKind: 1, value: 1, createdAt: 1 } as never }).toArray()) as CardFeedbackDoc[];
   const groups = new Map<string, CardFeedbackWeekCount>();
   for (const r of rows) {
-    const weekStart = weekStartOf(r.updatedAt);
+    const weekStart = weekStartOf(r.createdAt);
     if (options.from !== undefined && weekStart < options.from) continue;
     const key = `${weekStart}|${r.cardKind}`;
     const g = groups.get(key) ?? { weekStart, cardKind: r.cardKind, up: 0, down: 0 };

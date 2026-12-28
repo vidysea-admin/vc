@@ -8,6 +8,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CardsPanel, createFeedbackController, loadCardFeedback, sendCardFeedback, type FeedbackEntry } from "../src/components/CardsPanel";
 import { requestCardFeedback, requestCardFeedbackList } from "../src/server/cards-service";
 import * as localeLabels from "../src/components/labels";
+import * as seed from "../demo/seed";
+import { POST as feedbackPost, GET as feedbackGet } from "../src/app/api/cards/feedback/route";
+import { setRuntimeForTests } from "../src/server/runtime";
 
 type Dict = { labels: Record<string, string> };
 const dict = (l: "en" | "hi"): Dict => (localeLabels as unknown as { getDictionary(l: "en" | "hi"): Dict }).getDictionary(l);
@@ -18,7 +21,7 @@ const PRE_BRIEF = { knownFacts: [], openQuestions: [], doNotAsk: [] };
 const VIEW = { state: "cards", status: "ok", cards: [card("card_w", "widen", "Has the student looked at Ireland too?"), card("card_c", "compare", "Compare option a with option b")], held: 0, suppressedByQuiet: 0, droppedCount: 0, knowledge: "ok", quiet: false, preBrief: PRE_BRIEF };
 const REQUEST = { sessionId: "demo-s1", studentId: "demo-student-5", quiet: false, turns: [{ turnId: "t1", speaker: "student" as const, lang: "en", text: "I like computer science.", translatedText: "I like computer science.", ts: 1 }] };
 const html = (initialFeedback?: Record<string, FeedbackEntry>, locale: "en" | "hi" = "en") =>
-  renderToStaticMarkup(<CardsPanel request={REQUEST} initialView={VIEW} initialLocale={locale} {...(initialFeedback ? { initialFeedback } : {})} />);
+  renderToStaticMarkup(<CardsPanel request={REQUEST} initialView={VIEW} initialLocale={locale} thumbsEnabled {...(initialFeedback ? { initialFeedback } : {})} />);
 const button = (out: string, testid: string) => out.match(new RegExp(`<button[^>]*data-testid="${testid}"[^>]*>`))?.[0] ?? "";
 
 test("each card has two quiet buttons with aria-pressed; nothing says saved before a press", () => {
@@ -144,4 +147,44 @@ test("new labels exist in both dictionaries, hi is Devanagari, short, no full st
       if (l === "hi") assert.match(t!, /[ऀ-ॿ]/);
     }
   }
+});
+
+test("without a counsellor identity on the server the panel shows no thumbs and reads nothing", () => {
+  const out = renderToStaticMarkup(<CardsPanel request={REQUEST} initialView={VIEW} />);
+  assert.equal((out.match(/<button/g) ?? []).length, 1, "only refresh");
+  assert.equal(out.includes("thumb-"), false);
+  assert.equal(out.includes("thumbs-load-failed"), false);
+});
+
+test("the load-failed line is always mounted (empty) so a screen reader announces it when it fills", () => {
+  const out = html();
+  const el = out.match(/<p[^>]*data-testid="thumbs-load-failed"[^>]*>[^<]*<\/p>/)?.[0] ?? "";
+  assert.ok(el.includes('role="status"'), el);
+  assert.equal(el.includes(dict("en").labels.thumbsLoadFailed!), false, "empty until a load fails");
+});
+
+test("demo runtime: the thumb is saved under the server's demo counsellor, never one from the request; it reads back; it is in the db", async () => {
+  const rt = (await seed.createDemoRuntime()) as Awaited<ReturnType<typeof seed.createDemoRuntime>> & { cardFeedback?: (i: never) => Promise<unknown>; listCardFeedback?: (i: never) => Promise<unknown> };
+  assert.equal(typeof rt.cardFeedback, "function");
+  assert.equal(typeof rt.listCardFeedback, "function");
+  setRuntimeForTests(rt as never);
+  const ids = { studentId: rt.liveDemo.studentId, sessionId: rt.liveDemo.sessionId };
+  const body = { ...ids, cardId: "card_w", cardKind: "widen", action: "up" };
+  const post = (b: unknown) => feedbackPost(new Request("http://x/api/cards/feedback", { method: "POST", body: JSON.stringify(b) }));
+  const ok = await post(body);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { state: "saved" });
+  assert.equal((await post({ ...body, counsellorId: "someone-else" })).status, 400, "no counsellor id from the body");
+  const list = await feedbackGet(new Request(`http://x/api/cards/feedback?studentId=${ids.studentId}&sessionId=${ids.sessionId}`));
+  assert.deepEqual(await list.json(), { state: "ok", feedback: [{ cardId: "card_w", value: "up" }] });
+  assert.equal(JSON.stringify(await (await feedbackGet(new Request(`http://x/api/cards/feedback?studentId=${ids.studentId}&sessionId=${ids.sessionId}`))).json()).includes("counsellor"), false);
+  const removed = await post({ ...body, action: "remove" });
+  assert.deepEqual(await removed.json(), { state: "removed" });
+});
+
+test("a runtime with no feedback writer answers failed (the page then shows no thumbs)", async () => {
+  setRuntimeForTests({ mode: "live" } as never);
+  const res = await feedbackPost(new Request("http://x/api/cards/feedback", { method: "POST", body: JSON.stringify({ studentId: "s1", sessionId: "x1", cardId: "card_w", cardKind: "widen", action: "up" }) }));
+  assert.equal(res.status, 503);
+  assert.deepEqual(await res.json(), { state: "failed" });
 });

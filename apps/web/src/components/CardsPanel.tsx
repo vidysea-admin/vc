@@ -256,7 +256,7 @@ function Thumbs({ card, entry, d, enabled, onPress }: { card: Card; entry: Feedb
   );
 }
 
-function CardList({ view, d, feedback, canRate, onThumb }: { view: Shown; d: Dictionary; feedback: Record<string, FeedbackEntry>; canRate: boolean; onThumb: (card: Card, which: ThumbValue) => void }) {
+function CardList({ view, d, feedback, canRate, thumbsEnabled, onThumb }: { view: Shown; d: Dictionary; feedback: Record<string, FeedbackEntry>; canRate: boolean; thumbsEnabled: boolean; onThumb: (card: Card, which: ThumbValue) => void }) {
   const types = d.enums.cardType as Record<string, string>;
   const cards = orderCards(view.cards);
   return (
@@ -284,7 +284,7 @@ function CardList({ view, d, feedback, canRate, onThumb }: { view: Shown; d: Dic
                   ))}
                 </ul>
               </details>
-              <Thumbs card={card} entry={feedback[card.id] ?? { value: null, status: "idle" }} d={d} enabled={canRate} onPress={(which) => onThumb(card, which)} />
+              {thumbsEnabled ? <Thumbs card={card} entry={feedback[card.id] ?? { value: null, status: "idle" }} d={d} enabled={canRate} onPress={(which) => onThumb(card, which)} /> : null}
             </li>
           ))}
         </ol>
@@ -301,10 +301,10 @@ function CardList({ view, d, feedback, canRate, onThumb }: { view: Shown; d: Dic
   );
 }
 
-function StateBlock({ view, d, feedback, canRate, onThumb }: { view: CardsView; d: Dictionary; feedback: Record<string, FeedbackEntry>; canRate: boolean; onThumb: (card: Card, which: ThumbValue) => void }) {
+function StateBlock({ view, d, feedback, canRate, thumbsEnabled, onThumb }: { view: CardsView; d: Dictionary; feedback: Record<string, FeedbackEntry>; canRate: boolean; thumbsEnabled: boolean; onThumb: (card: Card, which: ThumbValue) => void }) {
   switch (view.state) {
     case "cards":
-      return <CardList view={view} d={d} feedback={feedback} canRate={canRate} onThumb={onThumb} />;
+      return <CardList view={view} d={d} feedback={feedback} canRate={canRate} thumbsEnabled={thumbsEnabled} onThumb={onThumb} />;
     case "escalated":
       return (
         <div className="banner banner-bad" data-state="escalated" data-testid="escalation-block" role="alert">
@@ -341,9 +341,11 @@ export interface CardsPanelProps {
   initialLocale?: UiLocale;
   /** Saved thumbs the page already knows (the panel also reads them from the server on load). */
   initialFeedback?: Record<string, FeedbackEntry>;
+  /** The server has a counsellor identity and a feedback writer. When false (the default) the card shows no thumbs and none are read. */
+  thumbsEnabled?: boolean;
 }
 
-export function CardsPanel({ request, initialView, initialLocale = "en", initialFeedback }: CardsPanelProps) {
+export function CardsPanel({ request, initialView, initialLocale = "en", initialFeedback, thumbsEnabled = false }: CardsPanelProps) {
   const [locale] = useUiLocale(initialLocale);
   const d = getDictionary(locale);
   // The toggle is never stored and never read from the request: the page always opens unticked.
@@ -369,7 +371,7 @@ export function CardsPanel({ request, initialView, initialLocale = "en", initial
   const studentId = request?.studentId;
   const sessionId = request?.sessionId;
   useEffect(() => {
-    if (!studentId || !sessionId) return;
+    if (!thumbsEnabled || !studentId || !sessionId) return;
     let live = true;
     void loadCardFeedback(fetch, { studentId, sessionId }).then((saved) => {
       if (!live) return;
@@ -379,7 +381,7 @@ export function CardsPanel({ request, initialView, initialLocale = "en", initial
     return () => {
       live = false;
     };
-  }, [studentId, sessionId, thumbs]);
+  }, [thumbsEnabled, studentId, sessionId, thumbs]);
 
   return (
     <main className="shell">
@@ -416,9 +418,10 @@ export function CardsPanel({ request, initialView, initialLocale = "en", initial
           </button>
         </div>
         <div aria-live="polite" data-testid="cards-live">
-          <StateBlock view={view} d={d} feedback={feedback} canRate={request !== null} onThumb={(card, which) => void thumbs.press(card.id, card.type, which)} />
+          <StateBlock view={view} d={d} feedback={feedback} canRate={request !== null} thumbsEnabled={thumbsEnabled} onThumb={(card, which) => void thumbs.press(card.id, card.type, which)} />
         </div>
-        {thumbsLoadFailed && view.state === "cards" ? <p className="muted" role="status" data-testid="thumbs-load-failed">{d.labels.thumbsLoadFailed}</p> : null}
+        {/* Always mounted when thumbs are on, so a screen reader announces the text when it fills in. */}
+        {thumbsEnabled && view.state === "cards" ? <p className="muted" role="status" data-testid="thumbs-load-failed">{thumbsLoadFailed ? d.labels.thumbsLoadFailed : ""}</p> : null}
       </section>
       {request && view.state !== "escalated" ? (
         <section aria-labelledby="transcript-h">
