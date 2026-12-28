@@ -5024,7 +5024,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const replyLang = resolveReplyLang(offline, replyLangs, input.text);
         // 29 Dec: on a turn that tells offers or follows our table the model reads them first (one call, a time limit); code keeps only values the
         // student typed. A failed or slow call leaves the pattern reader as before.
-        const modelOffers = deps.understand?.provider && offerTurnLikely(input.text, talk) ? await runOffersRead(deps.understand.provider, offersReadInput(redactPersonalIdentifiers(input.text, deps.speakers, []), talk.map((x) => ({ q: redactPersonalIdentifiers(x.q, deps.speakers, []), a: x.a })))) : null;
+        // 29 Dec: the text that leaves for the model is masked like any guest model text (emails, links, handles, phones, birth dates), earlier turns too; a signed-in student's email and phone are masked.
+        const mask = (x: string): string => (input.mode === "anonymous" ? guestModelQuestion(x, deps.speakers) : maskEmails(redactPersonalIdentifiers(x, deps.speakers, [])).replace(/\+?\d(?:[\s.-]?\d){9,}/gu, "[phone]"));
+        const wait = Math.min(OFFERS_READ_TIMEOUT_MS, turnRemainingMs() - 1500);
+        const modelOffers = deps.understand?.provider && wait >= 1000 && offerTurnLikely(input.text, talk) ? await runOffersRead(deps.understand.provider, offersReadInput(mask(input.text), talk.map((x) => ({ q: mask(x.q), a: x.a }))), { timeoutMs: wait }) : null;
         const offer = afterOfferReply(input.text, talk, replyLang, { signedIn: input.mode !== "anonymous", ...(modelOffers ? { modelOffers } : {}), ...(input.mode !== "anonymous" ? { facts: allowedFacts(input).map((f) => `${f.key}: ${f.value}`) } : {}) });
         if (offer) {
           const choiceUi = offer.choices ? chipsOnlyUi(offer.choices) : undefined;

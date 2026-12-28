@@ -157,3 +157,102 @@ test("universityFieldCountries: short and long names resolve, an unknown one sta
     assert.deepEqual(universityFieldCountries(name), [want], name);
   assert.deepEqual(universityFieldCountries("Lakeside College"), []);
 });
+
+// ---- through the graph (repair round, 29 Dec): a Vidysea guest, the model read is a fake provider --------------------------------------------------
+import { MockGroundedAnswerer, MockProvider } from "@vc/providers";
+import { runStudentTurn, UNDERSTAND_MODE_ENV, type StudentGraphDeps } from "../src/student/graph.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
+
+const sent: string[] = [];
+function gDeps(offers?: (input: unknown) => unknown | Promise<unknown>): StudentGraphDeps {
+  const screen = { kind: "mock", model: "screen-fake", generate: async () => ({ severity: "none", likelyBenign: true, rationale: "test" }) } as never;
+  const judge = { kind: "mock", model: "judge-fake", generate: async (req: { input: { question: string } }) => ({ verdict: "general", masked: req.input.question.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length), reason: "study_question" }) } as never;
+  const understand = offers ? { provider: { kind: "mock", model: "offers-fake", generate: async (req: { skillName: string; input: unknown }) => {
+    if (req.skillName !== "student-offers-read") return { notJson: true };
+    sent.push(JSON.stringify(req.input));
+    return offers(req.input);
+  } }, env: { [UNDERSTAND_MODE_ENV]: "decide" } } : undefined;
+  return {
+    kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }),
+    provider: new MockProvider({ responses: { "kb-general-guidance": { answer: "A general answer." } as never } }), skillsDir: SKILLS_DIR, speakers: SPEAKERS,
+    now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
+    careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
+    grounding: new MockGroundedAnswerer(async () => ({ text: "A general answer.", sources: [] })),
+    guestPrivacyJudge: { provider: judge }, safetyScreen: { provider: screen, anonymous: "no_source", timeoutMs: 2_000 },
+    ...(understand ? { understand } : {}),
+  } as unknown as StudentGraphDeps;
+}
+const guestSays = (deps: StudentGraphDeps, text: string, context?: { q: string; a: string }[]) =>
+  runStudentTurn(deps, { mode: "anonymous", text, publicPartner: "vidysea-dev", ...(context ? { context } : {}) } as never).then((r) => r.response.message ?? "");
+const TWO = "I have offers from UCD and TU Munich. UCD fees are 28000 euros with a 5000 euro scholarship. TU Munich fees are 6000 euros. Which should I accept?";
+
+test("offer graph (repair): a model read that never answers falls back to the pattern reader within the limit", async () => {
+  const m = await guestSays(gDeps(() => new Promise(() => {})), TWO);
+  assert.match(m, /28000 euros/u);
+  assert.match(m, /6000 euros/u);
+});
+
+test("offer graph (repair): no provider at all, the pattern reader answers", async () => {
+  const m = await guestSays(gDeps(), TWO);
+  assert.match(m, /UCD[\s\S]*28000 euros/u);
+  assert.match(m, /TU Munich[\s\S]*6000 euros/u);
+});
+
+test("offer graph (repair): a model that swaps fee and scholarship does not move the pattern's cells", async () => {
+  const m = await guestSays(gDeps(() => ({ offers: [{ name: "UCD", fees: "5000 euro", scholarship: "28000 euros" }, { name: "TU Munich", fees: "6000 euros" }] })), TWO);
+  assert.match(m, /UCD[^\n]*\n[^\n]*28000 euros/u, m);
+  assert.doesNotMatch(m, /\n[^\n]*:\s*5000 euro\s*\n[^\n]*\n[^\n]*28000/u);
+  assert.match(m, /5000 euro/u);
+  assert.doesNotMatch(m, /Fees[^\n]*5000 euro/u, m);
+});
+
+test("offer graph (repair): amounts told for no university in particular are left out and one question asks whose they are", async () => {
+  for (const offers of [undefined, () => ({ offers: [{ name: "UCD", fees: "20k" }, { name: "TU Munich", fees: "28k" }] })]) {
+    const m = await guestSays(gDeps(offers), "I have offers from UCD and TU Munich. One is 20k, the other 28k. Which should I accept?");
+    assert.match(m, /could not tell which amount belongs to which university/u, m);
+    assert.doesNotMatch(m, /Fees[^\n]*(?:20k|28k)/u, m);
+  }
+});
+
+test("offer graph (repair): Hindi lakh amounts and a Hindi deposit land in their cells", async () => {
+  const m = await guestSays(gDeps(), "मेरे पास यूसीडी और टीयू म्यूनिख के ऑफ़र हैं। यूसीडी की फीस 25 लाख रुपये है, डिपॉज़िट 2000 यूरो है 15 मार्च तक। टीयू म्यूनिख की फीस ₹10 लाख है। कौन सा लूँ?");
+  assert.match(m, /25 लाख रुपये/u, m);
+  assert.match(m, /₹10 लाख/u, m);
+  assert.match(m, /2000 यूरो/u, m);
+  assert.match(m, /15 March/u, m);
+});
+
+test("offer graph (repair): job offers are no university table", async () => {
+  const m = await guestSays(gDeps(), "I have offers from Flipkart and Amazon, which should I accept?");
+  assert.doesNotMatch(m, /Fees:/u);
+});
+
+test("offer graph (repair): the text sent to the model is masked, and a deposit date survives", async () => {
+  sent.length = 0;
+  await guestSays(gDeps(() => ({ offers: [] })), "I have offers from UCD and TU Munich, UCD deposit 2000 euros by 15 March. Mail me at riya.test@example.com or call +91 98765 43210, @riya_t.");
+  assert.equal(sent.length, 1);
+  assert.doesNotMatch(sent[0]!, /riya\.test|example\.com|98765|43210|@riya_t/u);
+  assert.match(sent[0]!, /15 March/u);
+});
+
+test("offer graph (repair): a message with no offer facts does not call the model", async () => {
+  sent.length = 0;
+  await guestSays(gDeps(() => ({ offers: [] })), "I have an offer letter");
+  assert.equal(sent.length, 0);
+});
+
+test("visa (repair): 'I don't have my passport yet, only offer letter' holds the offer letter and not the passport", () => {
+  const r = afterOfferReply("I don't have my passport yet, only offer letter. Am I ready for the visa for Germany?", [], "en", { signedIn: false })!;
+  assert.equal(r.kind, "visa");
+  assert.match(r.message, /Offer or admission letter[^\n]*done/u, r.message);
+  assert.match(r.message, /Passport valid for the whole stay[^\n]*missing/u, r.message);
+});
+
+test("offers (repair): a value told again that the table already holds is noted, whole-token checks refuse 20 inside 20k", () => {
+  const first = afterOfferReply(TWO_T, [], "en", { signedIn: false })!;
+  const again = afterOfferReply("TU Munich fees are 6000 euros", [{ q: TWO_T, a: first.message }], "en", { signedIn: false })!;
+  assert.match(again.message, /Already noted: TU Munich/u, again.message);
+  const merged = mergeModelOffers(offersFrom(["I have offers from UCD and TU Munich. UCD fee is 20k euros."]), { offers: [{ name: "UCD", scholarship: "20" }] }, ["I have offers from UCD and TU Munich. UCD fee is 20k euros."]);
+  assert.equal(merged.find((o) => o.name === "UCD")?.scholarship, undefined);
+});
+const TWO_T = "I have offers from UCD and TU Munich. UCD fees are 28000 euros. TU Munich fees are 6000 euros. Which should I accept?";
