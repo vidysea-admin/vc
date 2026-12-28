@@ -120,6 +120,7 @@ import {
   withChatRoutes,
   type ChatApiDeps,
 } from "./chat.js";
+import { createHandoverApi, handoverTenantsFromEnv, withHandoverRoutes } from "./handover.js";
 import { devPairingFromEnv, profilePairingFromReaders } from "./dev-pairing.js";
 import {
   VoiceConfigError,
@@ -205,6 +206,7 @@ export * from "./partners.js";
 export * from "./go-live-gate.js";
 export * from "./anonymous.js";
 export * from "./chat.js";
+export * from "./handover.js";
 export * from "./voice.js";
 
 export function apiStatus(): string {
@@ -1171,6 +1173,8 @@ export async function startApi(
         verifier: guardCounsellorVerifier(httpSetup.verifier),
         dbForTenant: wiring.dbForTenant,
         graphForTenant: wiring.graphForTenant,
+        // 28 Dec, feature 21: "ask a human counsellor" is on only for the sites listed in VC_HANDOVER_TENANTS.
+        handoverEnabled: handoverTenantsFromEnv(env),
         // T-010: live cards are counsellor-facing, so they use the counsellor/scribe provider (httpSetup.provider), NOT the student chain.
         cards: { provider: httpSetup.provider, skillsDir: httpSetup.skillsDir, ...(http?.kb ? { kb: http.kb } : {}) },
         ...(http?.log ? { log: http.log } : {}),
@@ -1231,7 +1235,11 @@ export async function startApi(
             { enabled: true, gatesDir: chatSetup.chat.gatesDir ?? DEFAULT_GATES_DIR, env },
           )
         : undefined;
-      const publicHandler = withPartnerRoutes(withVoiceRoutes(withChatRoutes(withAnonymousRoutes(handler, anonymousHandler), chatHandler), voice?.handler), partnerRegistry, partnerStudentTokens);
+      // 28 Dec, feature 21: the student side of "ask a human counsellor", mounted with the chat (same student sign-in, same go-live gate), off per site by default.
+      const handoverHandler = chatSetup
+        ? createHandoverApi({ verifier: chatSetup.verifier, ...(partnerRegistry ? { partners: partnerRegistry } : {}), dbForTenant: wiring.dbForTenant, enabledForTenant: handoverTenantsFromEnv(env) })
+        : undefined;
+      const publicHandler = withPartnerRoutes(withVoiceRoutes(withHandoverRoutes(withChatRoutes(withAnonymousRoutes(handler, anonymousHandler), chatHandler), handoverHandler), voice?.handler), partnerRegistry, partnerStudentTokens);
       // vc-admin-control: /admin/api/* is answered here, before every other wrapper; with no VC_ADMIN_JWT_SECRET nothing is mounted.
       const mountedHandler =
         adminStore && adminJwtSecret

@@ -205,7 +205,7 @@ test("T-025 api: every auth failure on every protected route is the same 401, an
     ["no role", { token: await token({ tenant: "tenant-a", counsellorId: "c1" }) }],
   ];
   const protectedRoutes = API_ROUTES.filter((r) => r.roles !== "public");
-  assert.equal(protectedRoutes.length, 16, "T-025's 10 routes + T-029's reconfirm, approve and reject + T-010 added pre-brief, live cards and card feedback");
+  assert.equal(protectedRoutes.length, 21, "T-025 10 routes + T-029 reconfirm, approve, reject + T-010 pre-brief, live cards, card feedback + 5 handover counsellor routes (28 Dec)");
   let first: { body: string; headers: Record<string, string> } | undefined;
   for (const route of protectedRoutes) {
     for (const [label, cred] of bad) {

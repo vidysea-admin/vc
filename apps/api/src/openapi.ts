@@ -21,6 +21,10 @@ import {
   DRAFT_REFUSALS,
   DRAFT_VERSIONS_MAX,
   FACT_DECISION_ACTIONS,
+  HANDOVER_LANGS,
+  HANDOVER_PART_LIMITS,
+  HANDOVER_REPLY_MAX,
+  HANDOVER_STATUSES,
   MAX_TURN_TEXT_LENGTH,
   PROFILE_FACT_SOURCES,
   ARRIVAL_CODE_RE,
@@ -38,6 +42,7 @@ const REQUEST_ID = { type: "string", pattern: "^[0-9a-f]{24}$" } as const;
 const studentId = { name: "studentId", in: "path", required: true, schema: ID } as const;
 const sessionId = { name: "sessionId", in: "path", required: true, schema: ID } as const;
 const requestId = { name: "requestId", in: "path", required: true, schema: REQUEST_ID } as const;
+const handoverId = { name: "handoverId", in: "path", required: true, schema: { type: "string", minLength: 1, maxLength: 128 } } as const;
 
 const errors = {
   "400": { $ref: "#/components/responses/BadRequest" },
@@ -382,6 +387,25 @@ export const OPENAPI_DOCUMENT = {
         parameters: [requestId],
         responses: { "200": ok("The erasure outcome"), ...errors },
       },
+    },
+    // 28 Dec, feature 21: the counsellor side of "ask a human counsellor" (the student side is HANDOVER_STUDENT_API below). Off per site: 404 not_available.
+    "/v1/handover/requests": {
+      get: { operationId: "listHandoverRequests", summary: "This site's requests for a counsellor, unanswered first then newest first, paged. Each row carries waitingMinutes while it waits", "x-roles": ["counsellor", "admin"],
+        parameters: [{ name: "status", in: "query", required: false, schema: { enum: [...HANDOVER_STATUSES] } }, { name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 50 } }, { name: "cursor", in: "query", required: false, schema: { type: "string" } }],
+        responses: { "200": ok("{requests:[{requestId, studentId, status, createdAt, updatedAt, waitingMinutes?, excerpt, hasReply}], nextCursor?}"), ...errors } },
+    },
+    "/v1/handover/requests/{handoverId}": {
+      get: { operationId: "getHandoverRequest", summary: "One request: the parts the student chose to share, the reply, every move with time and role, and whether it helped", "x-roles": ["counsellor", "admin"], parameters: [handoverId], responses: { "200": ok("{request}"), ...errors } },
+    },
+    "/v1/handover/requests/{handoverId}/seen": {
+      post: { operationId: "seenHandoverRequest", summary: "Mark a sent request seen (a request already seen or answered is returned unchanged)", "x-roles": ["counsellor", "admin"], parameters: [handoverId], responses: { "200": ok("{request}"), ...errors } },
+    },
+    "/v1/handover/requests/{handoverId}/reply": {
+      post: { operationId: "replyHandoverRequest", summary: "Reply once, in plain text (1 to 1500 characters), from sent or seen", "x-roles": ["counsellor", "admin"], parameters: [handoverId],
+        requestBody: { required: true, ...json({ type: "object", additionalProperties: false, required: ["text"], properties: { text: { type: "string", minLength: 1, maxLength: HANDOVER_REPLY_MAX } } }) }, responses: { "200": ok("{request}"), ...errors } },
+    },
+    "/v1/handover/requests/{handoverId}/close": {
+      post: { operationId: "closeHandoverRequest", summary: "Close a request (from sent, seen or replied)", "x-roles": ["counsellor", "admin"], parameters: [handoverId], responses: { "200": ok("{request}"), ...errors } },
     },
     "/v1/students/{studentId}/export": {
       get: {
@@ -1150,5 +1174,38 @@ export const PARTNER_OPENAPI = {
       }),
     },
     ...applicationDraftPaths("PartnerApplication", studentOp, studentHeaders, studentCommon),
+  },
+} as const;
+
+/**
+ * 28 Dec, feature 21: the student side of "ask a human counsellor". Kept apart from STUDENT_API_DRAFT on purpose: that draft is pinned equal to CHAT_ROUTES, and these
+ * five paths are served by handover.ts (a separate handler with its own per-site switch). tests/handover-openapi.test.ts keeps this list equal to HANDOVER_STUDENT_ROUTES.
+ * Every path answers 404 `not_available` (with `message` in the asked language) when the site has the feature off.
+ */
+const hLang = { name: "lang", in: "query", required: false, schema: { enum: [...HANDOVER_LANGS] } } as const;
+const hStudentOp = (operationId: string, summary: string, extra: object = {}) => ({ operationId, summary, "x-roles": ["student"], ...extra });
+export const HANDOVER_STUDENT_API = {
+  openapi: "3.1.0",
+  info: { title: "Virtual Counsellor: ask a human counsellor (student side)", version: "1.0.0" },
+  paths: {
+    "/v1/students/{studentId}/handover/preview": {
+      get: hStudentOp("previewHandover", "The draft of what would be shared. Nothing is stored. 200 {enabled, lang, parts:[{key, value, maxLength}], texts, openRequest?}", { parameters: [studentId, hLang], responses: { "200": ok("The draft"), ...errors } }),
+    },
+    "/v1/students/{studentId}/handover/requests": {
+      get: hStudentOp("listHandoverRequests", "The student's own requests with status text and reply. 200 {requests, texts}", { parameters: [studentId, hLang], responses: { "200": ok("The requests"), ...errors } }),
+      post: hStudentOp("createHandoverRequest", "Confirm and send: the parts as the student left them and a one-time request key. 201 {outcome:created, request, maskedKeys?}; 200 {outcome:same_request|already_open, request, message?}", {
+        parameters: [studentId, hLang],
+        requestBody: { required: true, ...json({ type: "object", additionalProperties: false, required: ["requestKey", "parts"], properties: {
+          requestKey: { type: "string", pattern: "^[A-Za-z0-9_-]{16,64}$" }, lang: { enum: [...HANDOVER_LANGS] },
+          parts: { type: "array", minItems: 1, maxItems: Object.keys(HANDOVER_PART_LIMITS).length, items: { type: "object", additionalProperties: false, required: ["key", "value"], properties: { key: { enum: Object.keys(HANDOVER_PART_LIMITS) }, value: { type: "string", minLength: 1 } } } } } }) },
+        responses: { "200": ok("The same or the open request"), "201": ok("Created"), ...errors } }),
+    },
+    "/v1/students/{studentId}/handover/requests/{handoverId}/withdraw": {
+      post: hStudentOp("withdrawHandoverRequest", "Take the request back, until it is replied. 200 {request}; 409 not_allowed_now", { parameters: [studentId, handoverId], responses: { "200": ok("The request"), ...errors } }),
+    },
+    "/v1/students/{studentId}/handover/requests/{handoverId}/helped": {
+      post: hStudentOp("markHandoverHelped", "After a reply, once: did it help. 200 {request, thanks}; 409 not_allowed_now", {
+        parameters: [studentId, handoverId], requestBody: { required: true, ...json({ type: "object", additionalProperties: false, required: ["helped"], properties: { helped: { type: "boolean" } } }) }, responses: { "200": ok("The request"), ...errors } }),
+    },
   },
 } as const;

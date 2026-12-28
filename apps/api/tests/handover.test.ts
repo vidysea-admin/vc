@@ -11,12 +11,12 @@ const base = (id: string) => `/v1/students/${id}/handover`;
 const KEY = (n: number) => `handover-key-${String(n).padStart(8, "0")}`;
 const PARTS = [{ key: "question", value: "Which course fits me?" }];
 
-function world(over: { enabled?: (t: string) => boolean; limit?: number } = {}) {
+function world(over: { enabled?: (t: string) => boolean; limit?: number; startMs?: number } = {}) {
   const { db, fakeDb } = createFakeDb();
   for (const spec of INDEX_PLAN.filter((i) => i.collection === COLLECTION_NAMES.handover_requests && i.unique)) {
     fakeDb.collection(COLLECTION_NAMES.handover_requests).declareUniqueIndex(Object.keys(spec.keys), spec.partialFilterExpression ? { partialFilterExpression: spec.partialFilterExpression } : {});
   }
-  const clock = { ms: Date.parse("2026-12-28T10:00:00.000Z") };
+  const clock = { ms: over.startMs ?? Date.parse("2026-12-28T10:00:00.000Z") };
   const dbFor = (t: string) => tenantScopedDb(db, t);
   const handler = createHandoverApi({
     verifier: studentVerifier(), dbForTenant: dbFor, enabledForTenant: over.enabled ?? (() => true),
@@ -251,4 +251,92 @@ test("withHandoverRoutes sends only the handover paths to this handler; the rout
   assert.equal(withHandoverRoutes(main, undefined), main);
   assert.ok(HANDOVER_STUDENT_ROUTES.every((r) => r.roles === "student" && r.path.startsWith("/v1/students/{studentId}/handover/")));
   assert.equal(HANDOVER_STUDENT_ROUTES.length, 5);
+});
+
+// ---------------------------------------------------------------------------
+// The counsellor side (server.ts), through the same handler the counsellor API uses.
+// ---------------------------------------------------------------------------
+import { generateKeyPairSync } from "node:crypto";
+import { SignJWT } from "jose";
+import { createApiHandler, createJwtVerifier, jwtConfigFromEnv, type ApiRequest } from "../src/index.js";
+
+const ckeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
+async function ctoken(claims: { tenant: string; counsellorId?: string; role?: string }): Promise<string> {
+  return new SignJWT({ tenant: claims.tenant, counsellorId: claims.counsellorId ?? "counsellor-zz9", role: claims.role ?? "counsellor" })
+    .setProtectedHeader({ alg: "RS256" }).setIssuedAt().setIssuer("https://counsellor.synthetic.test").setAudience("vc-counsellor").setExpirationTime(Math.floor(Date.now() / 1000) + 300).sign(ckeys.privateKey);
+}
+function counsellorWorld(enabled: (t: string) => boolean = () => true) {
+  // The counsellor routes read the real clock for the waiting time, so the requests are written 30 minutes in the past.
+  const w = world({ startMs: Date.now() - 30 * 60_000 });
+  const verifier = createJwtVerifier(jwtConfigFromEnv({ VC_JWT_ISSUER: "https://counsellor.synthetic.test", VC_JWT_AUDIENCE: "vc-counsellor", VC_JWT_PUBLIC_KEY: ckeys.publicKey.export({ type: "spki", format: "pem" }).toString() }));
+  const handler = createApiHandler({ verifier, dbForTenant: w.dbFor, graphForTenant: () => { throw new Error("no graph"); }, handoverEnabled: enabled, log: () => {} });
+  const ask = async (method: string, path: string, token: string | undefined, body?: unknown) => {
+    const req: ApiRequest = { method, url: path, headers: token ? { authorization: `Bearer ${token}` } : {}, readBody: async () => (body === undefined ? "" : JSON.stringify(body)) };
+    const res = await handler(req);
+    return Object.assign(res, { json: JSON.parse(res.body) });
+  };
+  return { ...w, ask };
+}
+test("counsellor: list, open, reply, close for this site only; other sites' requests look missing; off by default", async () => {
+  const w = counsellorWorld();
+  const mk = async (id: string, tenant: string, n: number) => (await call(w, "POST", `${base(id)}/requests`, { token: await tok(id, tenant), body: { requestKey: KEY(n), parts: [{ key: "question", value: `Question ${n}` }] } })).json.request.requestId as string;
+  const a1 = await mk("stu-1", "tenant-a", 1);
+  const a2 = await mk("stu-2", "tenant-a", 2);
+  const b1 = await mk("stu-1", "tenant-b", 3);
+  const ca = await ctoken({ tenant: "tenant-a" });
+  assert.equal((await w.ask("GET", "/v1/handover/requests", undefined)).status, 401);
+  const stu = await tok();
+  assert.equal((await w.ask("GET", "/v1/handover/requests", stu)).status, 401, "a student token is not a counsellor token");
+  const list = await w.ask("GET", "/v1/handover/requests", ca);
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.json.requests.map((r: any) => r.requestId), [a2, a1]);
+  assert.ok(list.json.requests.every((r: any) => r.status === "sent" && typeof r.excerpt === "string"));
+  const seenCall = await w.ask("POST", `/v1/handover/requests/${a1}/seen`, ca);
+  assert.equal(seenCall.json.request.status, "seen");
+  assert.equal((await w.ask("POST", `/v1/handover/requests/${a1}/seen`, ca)).json.request.status, "seen");
+  assert.equal((await w.ask("GET", `/v1/handover/requests/${b1}`, ca)).status, 404);
+  assert.equal((await w.ask("POST", `/v1/handover/requests/${b1}/reply`, ca, { text: "hi" })).status, 404);
+  assert.equal((await w.ask("POST", `/v1/handover/requests/${b1}/close`, ca)).status, 404);
+  assert.equal((await w.ask("POST", `/v1/handover/requests/${a1}/reply`, ca, { text: "" })).status, 400);
+  assert.equal((await w.ask("POST", `/v1/handover/requests/${a1}/reply`, ca, { text: "x", extra: 1 })).status, 400);
+  const rep = await w.ask("POST", `/v1/handover/requests/${a1}/reply`, ca, { text: "<script>alert(1)</script> Try biology" });
+  assert.equal(rep.status, 200);
+  assert.equal(rep.json.request.reply.text, "<script>alert(1)</script> Try biology");
+  assert.equal(rep.json.request.reply.counsellorId, "counsellor-zz9");
+  assert.equal((await w.ask("POST", `/v1/handover/requests/${a1}/reply`, ca, { text: "again" })).status, 409);
+  const detail = await w.ask("GET", `/v1/handover/requests/${a1}`, ca);
+  assert.deepEqual(detail.json.request.history.map((h: any) => h.status), ["sent", "seen", "replied"]);
+  assert.equal(detail.json.request.waitingMinutes, undefined);
+  const waiting = await w.ask("GET", `/v1/handover/requests/${a2}`, ca);
+  assert.ok(waiting.json.request.waitingMinutes >= 25, "a clear waiting time for a request still waiting");
+  assert.equal((await w.ask("POST", `/v1/handover/requests/${a1}/close`, ca)).json.request.status, "closed");
+  assert.equal((await w.ask("POST", `/v1/handover/requests/${a1}/close`, ca)).status, 409);
+  // the unanswered request comes first, the closed one last; a status filter and a bad query
+  const again = await w.ask("GET", "/v1/handover/requests?limit=1", ca);
+  assert.equal(again.json.requests[0].requestId, a2);
+  assert.ok(again.json.nextCursor);
+  const next = await w.ask("GET", `/v1/handover/requests?limit=1&cursor=${again.json.nextCursor}`, ca);
+  assert.equal(next.json.requests[0].requestId, a1);
+  assert.equal((await w.ask("GET", "/v1/handover/requests?status=closed", ca)).json.requests.length, 1);
+  for (const q of ["status=bogus", "limit=0", "limit=99", "cursor=not!a!cursor", "other=1"]) assert.equal((await w.ask("GET", `/v1/handover/requests?${q}`, ca)).status, 400, q);
+  // the student sees the reply and the status through their own path
+  const mine = await call(w, "GET", `${base("stu-1")}/requests`, { token: await tok("stu-1", "tenant-a") });
+  assert.equal(mine.json.requests[0].status, "closed");
+  assert.equal(mine.json.requests[0].reply.text, "<script>alert(1)</script> Try biology");
+});
+
+test("counsellor routes answer not_available when the site has the feature off (the default)", async () => {
+  const w = counsellorWorld(() => false);
+  const ca = await ctoken({ tenant: "tenant-a" });
+  for (const [m, p, b] of [["GET", "/v1/handover/requests"], ["GET", "/v1/handover/requests/x1"], ["POST", "/v1/handover/requests/x1/seen"], ["POST", "/v1/handover/requests/x1/reply", { text: "a" }], ["POST", "/v1/handover/requests/x1/close"]] as const) {
+    const res = await w.ask(m, p, ca, b);
+    assert.equal(res.status, 404, p);
+    assert.equal(res.json.error, "not_available");
+  }
+});
+
+test("an admin-role counsellor token works too; an approver token does not", async () => {
+  const w = counsellorWorld();
+  assert.equal((await w.ask("GET", "/v1/handover/requests", await ctoken({ tenant: "tenant-a", role: "admin" }))).status, 200);
+  assert.equal((await w.ask("GET", "/v1/handover/requests", await ctoken({ tenant: "tenant-a", role: "approver" }))).status, 403);
 });

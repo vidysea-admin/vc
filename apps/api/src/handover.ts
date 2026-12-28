@@ -63,8 +63,8 @@ export const HANDOVER_STUDENT_ROUTES: readonly ApiRoute[] = Object.freeze(
       ["previewHandover", "GET", "/v1/students/{studentId}/handover/preview"],
       ["createHandoverRequest", "POST", "/v1/students/{studentId}/handover/requests"],
       ["listHandoverRequests", "GET", "/v1/students/{studentId}/handover/requests"],
-      ["withdrawHandoverRequest", "POST", "/v1/students/{studentId}/handover/requests/{requestId}/withdraw"],
-      ["markHandoverHelped", "POST", "/v1/students/{studentId}/handover/requests/{requestId}/helped"],
+      ["withdrawHandoverRequest", "POST", "/v1/students/{studentId}/handover/requests/{handoverId}/withdraw"],
+      ["markHandoverHelped", "POST", "/v1/students/{studentId}/handover/requests/{handoverId}/helped"],
     ] as const
   ).map(([id, method, path]) => ({ id, method, path, roles: "student" }) as unknown as ApiRoute),
 );
@@ -309,7 +309,7 @@ export function createHandoverApi(deps: HandoverApiDeps): ApiHandler {
         });
       }
       case "withdrawHandoverRequest": {
-        const r = await moveHandover(db, { requestId: matched.params.requestId!, to: "withdrawn", role: "student", studentId: who.studentId }, { now });
+        const r = await moveHandover(db, { requestId: matched.params.handoverId!, to: "withdrawn", role: "student", studentId: who.studentId }, { now });
         return respond(200, { request: studentView(r, lang) });
       }
       case "markHandoverHelped": {
@@ -317,7 +317,7 @@ export function createHandoverApi(deps: HandoverApiDeps): ApiHandler {
         if (!body.ok) return body.res;
         const asked = HandoverHelpedBodySchema.safeParse(body.value);
         if (!asked.success) return fail(400, "invalid_request");
-        const r = await markHandoverHelped(db, { requestId: matched.params.requestId!, studentId: who.studentId, helped: asked.data.helped }, { now });
+        const r = await markHandoverHelped(db, { requestId: matched.params.handoverId!, studentId: who.studentId, helped: asked.data.helped }, { now });
         return respond(200, { request: studentView(r, lang), thanks: handoverTexts(lang).helpedThanks });
       }
     }
