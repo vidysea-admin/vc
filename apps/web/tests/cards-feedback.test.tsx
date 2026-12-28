@@ -1,0 +1,147 @@
+/**
+ * T-050 (28 Dec): the thumbs on a live card. The panel shows "saved" only after the server confirmed, says plainly when saving failed,
+ * and shows the saved thumb after a reload. Static markup and a controller driven with fake promises (apps/web has no DOM setup).
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CardsPanel, createFeedbackController, loadCardFeedback, sendCardFeedback, type FeedbackEntry } from "../src/components/CardsPanel";
+import { requestCardFeedback, requestCardFeedbackList } from "../src/server/cards-service";
+import * as localeLabels from "../src/components/labels";
+
+type Dict = { labels: Record<string, string> };
+const dict = (l: "en" | "hi"): Dict => (localeLabels as unknown as { getDictionary(l: "en" | "hi"): Dict }).getDictionary(l);
+
+const SRC = { type: "transcript", id: "t1", quote: "computer science" };
+const card = (id: string, type: string, prompt: string) => ({ id, type, prompt, sources: [SRC], confidence: 0.7 });
+const PRE_BRIEF = { knownFacts: [], openQuestions: [], doNotAsk: [] };
+const VIEW = { state: "cards", status: "ok", cards: [card("card_w", "widen", "Has the student looked at Ireland too?"), card("card_c", "compare", "Compare option a with option b")], held: 0, suppressedByQuiet: 0, droppedCount: 0, knowledge: "ok", quiet: false, preBrief: PRE_BRIEF };
+const REQUEST = { sessionId: "demo-s1", studentId: "demo-student-5", quiet: false, turns: [{ turnId: "t1", speaker: "student" as const, lang: "en", text: "I like computer science.", translatedText: "I like computer science.", ts: 1 }] };
+const html = (initialFeedback?: Record<string, FeedbackEntry>, locale: "en" | "hi" = "en") =>
+  renderToStaticMarkup(<CardsPanel request={REQUEST} initialView={VIEW} initialLocale={locale} {...(initialFeedback ? { initialFeedback } : {})} />);
+const button = (out: string, testid: string) => out.match(new RegExp(`<button[^>]*data-testid="${testid}"[^>]*>`))?.[0] ?? "";
+
+test("each card has two quiet buttons with aria-pressed; nothing says saved before a press", () => {
+  const out = html();
+  for (const id of ["card_w", "card_c"]) {
+    for (const which of ["up", "down"]) {
+      const b = button(out, `thumb-${which}-${id}`);
+      assert.ok(b.includes('aria-pressed="false"'), `${which} ${id}: ${b}`);
+      assert.ok(b.includes('type="button"'));
+    }
+  }
+  assert.equal((out.match(/<button/g) ?? []).length, 1 + 4, "refresh plus two per card");
+  assert.equal(out.includes(dict("en").labels.thumbSaved!), false);
+});
+
+test("after a reload the saved thumb is shown as pressed (en and hi)", () => {
+  for (const locale of ["en", "hi"] as const) {
+    const out = html({ card_w: { value: "down", status: "idle" } }, locale);
+    assert.ok(button(out, "thumb-down-card_w").includes('aria-pressed="true"'));
+    assert.ok(button(out, "thumb-up-card_w").includes('aria-pressed="false"'));
+    assert.ok(button(out, "thumb-up-card_c").includes('aria-pressed="false"'));
+    assert.match(out, new RegExp(dict(locale).labels.thumbDown!));
+  }
+});
+
+test("saved text appears only for a confirmed press; failed text for a failed one", () => {
+  const d = dict("en").labels;
+  const saved = html({ card_w: { value: "up", status: "saved" } });
+  assert.ok(saved.includes(`>${d.thumbSaved}<`));
+  const failed = html({ card_w: { value: null, status: "failed" } });
+  assert.ok(failed.includes(`>${d.thumbFailed}<`));
+  assert.equal(failed.includes(`>${d.thumbSaved}<`), false);
+  assert.ok(button(failed, "thumb-up-card_w").includes('aria-pressed="false"'), "a failed press is not shown as pressed");
+});
+
+function drive(send: (cardId: string, cardKind: string, action: string) => Promise<"saved" | "removed" | "failed">) {
+  const state: Record<string, FeedbackEntry> = {};
+  const history: string[] = [];
+  const c = createFeedbackController(send as never, { set: (id, e) => { state[id] = e; history.push(`${id}:${e.value}:${e.status}`); } });
+  return { c, state, history };
+}
+
+test("a press is 'saving' first and 'saved' only after the server confirmed; the thumb is pressed only once confirmed", async () => {
+  let release!: (v: "saved") => void;
+  const { c, state, history } = drive(() => new Promise((r) => { release = r as never; }));
+  const p = c.press("card_w", "widen", "up");
+  assert.deepEqual(state.card_w, { value: null, status: "saving" }, "not pressed, not saved yet");
+  release("saved");
+  await p;
+  assert.deepEqual(state.card_w, { value: "up", status: "saved" });
+  assert.deepEqual(history, ["card_w:null:saving", "card_w:up:saved"]);
+});
+
+test("a failed save never shows saved and keeps the old confirmed value", async () => {
+  const results: ("saved" | "failed")[] = ["saved", "failed"];
+  const { c, state } = drive(async () => results.shift()!);
+  await c.press("card_w", "widen", "up");
+  await c.press("card_w", "widen", "down");
+  assert.deepEqual(state.card_w, { value: "up", status: "failed" });
+});
+
+test("pressing the pressed thumb again removes it; a second press while saving is ignored", async () => {
+  const sent: string[] = [];
+  let release!: (v: "saved" | "removed") => void;
+  const { c, state } = drive((id, kind, action) => { sent.push(action); return new Promise((r) => { release = r as never; }); });
+  const first = c.press("card_w", "widen", "up");
+  void c.press("card_w", "widen", "down");
+  assert.deepEqual(sent, ["up"], "the second press during saving sent nothing");
+  release("saved");
+  await first;
+  const second = c.press("card_w", "widen", "up");
+  assert.deepEqual(sent, ["up", "remove"]);
+  release("removed");
+  await second;
+  assert.deepEqual(state.card_w, { value: null, status: "saved" });
+});
+
+test("hydrate fills saved thumbs without overwriting a card the counsellor already touched", async () => {
+  const { c, state } = drive(async () => "saved");
+  await c.press("card_c", "compare", "down");
+  c.hydrate({ card_w: "down", card_c: "up" });
+  assert.deepEqual(state.card_w, { value: "down", status: "idle" });
+  assert.deepEqual(state.card_c, { value: "down", status: "saved" });
+});
+
+test("sendCardFeedback and loadCardFeedback: only a parsed saved/removed reply counts; anything else is failed or null", async () => {
+  const reply = (status: number, body: unknown) => (async () => ({ ok: status < 300, status, json: async () => body }) as Response) as typeof fetch;
+  assert.equal(await sendCardFeedback(reply(200, { state: "saved" }), REQUEST, "card_w", "widen", "up"), "saved");
+  assert.equal(await sendCardFeedback(reply(200, { state: "removed" }), REQUEST, "card_w", "widen", "remove"), "removed");
+  assert.equal(await sendCardFeedback(reply(200, { state: "saved" }), REQUEST, "card_w", "widen", "remove"), "failed", "a reply that does not match the press");
+  assert.equal(await sendCardFeedback(reply(503, { state: "failed" }), REQUEST, "card_w", "widen", "up"), "failed");
+  assert.equal(await sendCardFeedback(reply(200, { oops: 1 }), REQUEST, "card_w", "widen", "up"), "failed");
+  assert.equal(await sendCardFeedback((async () => { throw new Error("offline"); }) as typeof fetch, REQUEST, "card_w", "widen", "up"), "failed");
+  assert.deepEqual(await loadCardFeedback(reply(200, { state: "ok", feedback: [{ cardId: "card_w", value: "up" }] }), REQUEST), { card_w: "up" });
+  assert.equal(await loadCardFeedback(reply(503, { state: "failed" }), REQUEST), null);
+});
+
+test("service: the runtime's confirmed reply is passed on; no writer, a throw, or a wrong reply is failed (never saved)", async () => {
+  const body = { studentId: "s1", sessionId: "x1", cardId: "card_w", cardKind: "widen", action: "up" };
+  assert.deepEqual((await requestCardFeedback({ cardFeedback: async () => ({ status: "saved" }) }, body)).body, { state: "saved" });
+  assert.deepEqual((await requestCardFeedback({ cardFeedback: async () => ({ status: "removed" }) }, { ...body, action: "remove" })).body, { state: "removed" });
+  for (const rt of [{}, { cardFeedback: async () => { throw new Error("db"); } }, { cardFeedback: async () => ({ status: "removed" }) }, { cardFeedback: async () => null }]) {
+    const res = await requestCardFeedback(rt, body);
+    assert.deepEqual(res.body, { state: "failed" });
+    assert.notEqual(res.status, 200);
+  }
+  const consent = await requestCardFeedback({ cardFeedback: async () => { throw Object.assign(new Error("x"), { name: "ConsentRequiredError" }); } }, body);
+  assert.equal(consent.status, 403);
+  for (const bad of [{ ...body, cardKind: "x" }, { ...body, counsellorId: "other" }, { ...body, action: "love" }, null]) {
+    assert.equal((await requestCardFeedback({ cardFeedback: async () => ({ status: "saved" }) }, bad)).status, 400);
+  }
+  const list = await requestCardFeedbackList({ listCardFeedback: async () => [{ cardId: "card_w", value: "up", reason: "unclear", counsellorId: "c1" }] }, { studentId: "s1", sessionId: "x1" });
+  assert.deepEqual(list.body, { state: "ok", feedback: [{ cardId: "card_w", value: "up" }] }, "only card id and value leave the service");
+  assert.equal((await requestCardFeedbackList({}, { studentId: "s1", sessionId: "x1" })).status, 503);
+  assert.equal((await requestCardFeedbackList({ listCardFeedback: async () => "nope" }, { studentId: "s1", sessionId: "x1" })).status, 502);
+});
+
+test("new labels exist in both dictionaries, hi is Devanagari, short, no full stop", () => {
+  for (const key of ["thumbGroup", "thumbUp", "thumbDown", "thumbSaving", "thumbSaved", "thumbFailed", "thumbsLoadFailed"]) {
+    for (const l of ["en", "hi"] as const) {
+      const t = dict(l).labels[key];
+      assert.ok(t && t.split(/\s+/).length <= 6 && !/[.!]$/.test(t), `${l}.${key}`);
+      if (l === "hi") assert.match(t!, /[ऀ-ॿ]/);
+    }
+  }
+});

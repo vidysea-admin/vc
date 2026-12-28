@@ -282,22 +282,18 @@ test("a 10,000-character single word and quote are rendered, escaped, without a 
   assert.equal((out.match(new RegExp(word, "g")) ?? []).length, 2, "the prompt and the quote");
 });
 
-test("no feedback anywhere (B25.7)", () => {
-  assert.equal(existsSync(new URL("../src/app/api/cards/feedback/route.ts", import.meta.url)), false, "no feedback route");
-  const walk = (dir: URL): URL[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(new URL(`${e.name}/`, dir)) : [new URL(e.name, dir)]));
-  for (const file of walk(new URL("../src/", import.meta.url)).filter((u) => /\.tsx?$/.test(u.pathname))) {
-    const text = readFileSync(file, "utf8");
-    assert.equal(/submitCardFeedback|CardFeedback/.test(text), false, `${file.pathname}: a feedback export`);
-  }
-  for (const locale of ["en", "hi"] as const) {
-    const d = dictOf(locale);
-    for (const [k, v] of Object.entries({ ...d.labels })) assert.equal(/feedback|useful|saved/i.test(`${k} ${v}`), false, `${locale}.${k}`);
-  }
-  for (const v of [view([widen, compare, checkIn]), view([]), { state: "cards_unavailable" }, { state: "escalated", level: "crisis", turnId: "t2" }]) {
+// T-050 (28 Dec) replaces the old B25.7 "no feedback anywhere" test on purpose: card feedback is now stored, so the panel has two thumbs per
+// card. What stays true: no fake success (nothing says "saved" or shows a pressed thumb before the server confirmed), and the only other
+// controls are the refresh button and the quiet toggle. cards-feedback.test.tsx drives the saved / failed / reload behaviour.
+test("thumbs, not fake feedback: two buttons per card, none pressed or saved at rest, no other control (B25.7 replaced by T-050)", () => {
+  assert.equal(existsSync(new URL("../src/app/api/cards/feedback/route.ts", import.meta.url)), true, "the feedback route exists");
+  const saved = dictOf("en").labels.thumbSaved!;
+  for (const [v, cards] of [[view([widen, compare, checkIn]), 3], [view([]), 0], [{ state: "cards_unavailable" }, 0], [{ state: "escalated", level: "crisis", turnId: "t2" }, 0]] as const) {
     const out = html(v);
-    assert.equal((out.match(/<button/g) ?? []).length, 1, "exactly one button (refresh)");
+    assert.equal((out.match(/<button/g) ?? []).length, 1 + 2 * cards, "refresh plus two thumbs per card");
     assert.equal((out.match(/<input/g) ?? []).length, 1, "exactly one input (quiet toggle)");
-    assert.equal(/thumb|saved|aria-pressed|vote/i.test(out), false);
+    assert.equal(/aria-pressed="true"/.test(out), false, "nothing is pressed before the server says so");
+    assert.equal(out.includes(`>${saved}<`), false, "no saved message at rest");
   }
 });
 

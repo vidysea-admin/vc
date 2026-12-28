@@ -11,13 +11,29 @@
  */
 import { ZodError } from "zod";
 import { LiveCardsResultSchema, type LiveCardsParsedInput } from "@vc/engine/cards/schemas";
-import { CardsRequestSchema, CardsViewSchema, type CardsView } from "./contracts";
+import {
+  CardFeedbackListReplySchema,
+  CardFeedbackListRequestSchema,
+  CardFeedbackReplySchema,
+  CardFeedbackRequestSchema,
+  CardsRequestSchema,
+  CardsViewSchema,
+  type CardFeedbackListReply,
+  type CardFeedbackListRequest,
+  type CardFeedbackReply,
+  type CardFeedbackRequest,
+  type CardsView,
+} from "./contracts";
 import type { Reply } from "./session-service";
 
 /** What apps/web/demo/seed.ts (demo) implements. The live runtime has no cards path (B25.9). */
 export interface CardsRuntime {
   /** What comes back is untrusted until LiveCardsResultSchema parses it (the view is built from the parse). */
   liveCards?(input: LiveCardsParsedInput): Promise<unknown>;
+  /** T-050: store, replace or remove the signed-in counsellor's thumb (the API's recordLiveCardFeedback). What comes back is untrusted until parsed. */
+  cardFeedback?(input: CardFeedbackRequest): Promise<unknown>;
+  /** T-050: that counsellor's saved thumbs for the session. */
+  listCardFeedback?(input: CardFeedbackListRequest): Promise<unknown>;
 }
 
 function issuesOf(err: ZodError): string[] {
@@ -76,4 +92,40 @@ export async function requestCards(rt: CardsRuntime, rawBody: unknown): Promise<
     throw err; // an unknown error is a genuine 500; nothing of it goes into a body
   }
   return toView(result) ?? unavailable();
+}
+
+/**
+ * T-050: save, replace or remove one thumb. A reply says `saved` or `removed` only when the runtime's own reply parsed as such; every other
+ * outcome (no writer, consent, fence, a throw) is `failed`, so the panel never shows a saved state that did not happen.
+ */
+export async function requestCardFeedback(rt: CardsRuntime, rawBody: unknown): Promise<Reply<CardFeedbackReply>> {
+  const parsed = CardFeedbackRequestSchema.safeParse(rawBody);
+  if (!parsed.success) return { status: 400, body: { state: "failed" } };
+  if (typeof rt.cardFeedback !== "function") return { status: 503, body: { state: "failed" } };
+  try {
+    const out = (await rt.cardFeedback(parsed.data)) as { status?: unknown } | null;
+    const reply = CardFeedbackReplySchema.safeParse({ state: out?.status });
+    if (reply.success && reply.data.state === (parsed.data.action === "remove" ? "removed" : "saved")) return { status: 200, body: reply.data };
+    return { status: 502, body: { state: "failed" } };
+  } catch (err) {
+    const name = errorName(err);
+    return { status: name === "ConsentRequiredError" || name === "ProviderAuthorizationRefusedError" || name === "StudentFencedError" ? 403 : 503, body: { state: "failed" } };
+  }
+}
+
+/** T-050: the counsellor's saved thumbs, so a reloaded panel shows them. Any failure is `failed`, never an empty "ok". */
+export async function requestCardFeedbackList(rt: CardsRuntime, rawQuery: unknown): Promise<Reply<CardFeedbackListReply>> {
+  const parsed = CardFeedbackListRequestSchema.safeParse(rawQuery);
+  if (!parsed.success) return { status: 400, body: { state: "failed" } };
+  if (typeof rt.listCardFeedback !== "function") return { status: 503, body: { state: "failed" } };
+  try {
+    const out = (await rt.listCardFeedback(parsed.data)) as unknown[] | null;
+    const reply = CardFeedbackListReplySchema.safeParse({
+      state: "ok",
+      feedback: Array.isArray(out) ? out.map((r) => ({ cardId: (r as { cardId?: unknown })?.cardId, value: (r as { value?: unknown })?.value })) : null,
+    });
+    return reply.success ? { status: 200, body: reply.data } : { status: 502, body: { state: "failed" } };
+  } catch {
+    return { status: 503, body: { state: "failed" } };
+  }
 }

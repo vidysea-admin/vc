@@ -4,7 +4,7 @@
  * Client-safe: imports only zod, @vc/schemas and the engine's schema module (no db, no graph).
  */
 import { z } from "zod";
-import { CardSchema, CounsellorDecisionSchema, PreBriefCardSchema } from "@vc/schemas";
+import { CardSchema, CardTypeSchema, CounsellorDecisionSchema, PreBriefCardSchema } from "@vc/schemas";
 import { KnowledgeStatusSchema, LiveCardsInputSchema, MAX_VISIBLE_CARDS } from "@vc/engine/cards/schemas";
 import {
   ApprovalRequestSchema,
@@ -153,3 +153,24 @@ export const CardsViewSchema = z.union([
   InvalidSchema,
 ]);
 export type CardsView = z.infer<typeof CardsViewSchema>;
+
+// ---------------------------------------------------------------------------
+// T-050 (28 Dec): the thumbs on a card. The panel shows "saved" only from a parsed `saved` / `removed` reply.
+// ---------------------------------------------------------------------------
+
+const IdSchema = z.string().min(1).max(128);
+/** POST /api/cards/feedback body. No counsellor id: the runtime knows who is signed in. */
+export const CardFeedbackRequestSchema = z
+  .object({ studentId: IdSchema, sessionId: IdSchema, cardId: IdSchema, cardKind: CardTypeSchema, action: z.enum(["up", "down", "remove"]) })
+  .strict();
+export type CardFeedbackRequest = z.infer<typeof CardFeedbackRequestSchema>;
+/** GET /api/cards/feedback query. */
+export const CardFeedbackListRequestSchema = z.object({ studentId: IdSchema, sessionId: IdSchema }).strict();
+export type CardFeedbackListRequest = z.infer<typeof CardFeedbackListRequestSchema>;
+export const CardFeedbackReplySchema = z.union([z.object({ state: z.enum(["saved", "removed"]) }).strict(), z.object({ state: z.literal("failed") }).strict()]);
+export type CardFeedbackReply = z.infer<typeof CardFeedbackReplySchema>;
+export const CardFeedbackListReplySchema = z.union([
+  z.object({ state: z.literal("ok"), feedback: z.array(z.object({ cardId: IdSchema, value: z.enum(["up", "down"]) }).strict()).max(500) }).strict(),
+  z.object({ state: z.literal("failed") }).strict(),
+]);
+export type CardFeedbackListReply = z.infer<typeof CardFeedbackListReplySchema>;
