@@ -28,6 +28,16 @@ export function defaultRange(now: Date = new Date()): { from: string; to: string
   return { from, to };
 }
 
+/** 28 Dec: a "YYYY-MM" month in India time (UTC+05:30), as the two instants the report route takes: from inclusive, to exclusive. */
+export function istMonthWindow(month: string): { from: string; to: string } {
+  const m = /^(\d{4})-(\d{2})$/.exec(month);
+  const y = m ? Number(m[1]) : NaN;
+  const mo = m ? Number(m[2]) : NaN;
+  if (!m || mo < 1 || mo > 12) throw new RangeError("month must be YYYY-MM");
+  const edge = (yy: number, mm: number) => new Date(Date.UTC(yy, mm - 1, 1) - 5.5 * 3_600_000).toISOString();
+  return { from: edge(y, mo), to: mo === 12 ? edge(y + 1, 1) : edge(y, mo + 1) };
+}
+
 /**
  * The window the API is asked for. The picker's To date is INCLUSIVE (the default is today), but the API's `to` is an exclusive instant, so the
  * request carries the day after: otherwise a default window would never contain a single row stamped today.

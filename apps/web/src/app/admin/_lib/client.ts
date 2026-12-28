@@ -3,7 +3,8 @@
  * (api/admin-session/proxy/* -> /admin/api/*). The JWT is held in memory by the caller and sent ONLY in the Authorization header.
  * Failures become AdminApiError with a fixed sentence: raw server text is never shown.
  */
-import type { AdminRole, AdminSummary, AuditEntry, KeyScope, Metrics, MetricsQuery, MemoryPolicy, SiteSummary, SourceActionResult, SourceInput, SourceSummary } from "./types";
+import { istMonthWindow } from "./format";
+import type { AdminRole, AdminSummary, AuditEntry, FeatureItem, KeyScope, Metrics, ReportMetric, SiteReport, TestStudentMark, MetricsQuery, MemoryPolicy, SiteSummary, SourceActionResult, SourceInput, SourceSummary } from "./types";
 
 export const PROXY_BASE = "/api/admin-session/proxy";
 
@@ -35,6 +36,7 @@ function sentenceFor(status: number): string {
   if (status === 404) return "That item was not found.";
   if (status === 409) return "That already exists or changed in the meantime.";
   if (status === 429) return "Too many attempts. Wait a minute and try again.";
+  if (status === 501) return "This is not switched on for this server yet.";
   if (status === 503) return "The admin service is not configured.";
   return "The admin service had a problem. Try again.";
 }
@@ -102,6 +104,45 @@ function readMetrics(v: unknown): Metrics {
     latencyP95: num(o.latencyP95),
     guardrailHits: num(o.guardrailHits),
     unanswered: num(o.unanswered),
+  };
+}
+
+function readMetric(v: unknown): ReportMetric {
+  const o = asObj(v);
+  // A missing or malformed figure is "not recorded", never 0.
+  if (typeof o.value !== "number" || !Number.isFinite(o.value)) return { value: null, reason: str(o.reason, "not recorded") };
+  return { value: o.value, ...(typeof o.reason === "string" ? { reason: o.reason } : {}), ...(o.partial === true ? { partial: true } : {}) };
+}
+
+function readReport(v: unknown): SiteReport {
+  const o = asObj(v);
+  const modes = asObj(o.modes);
+  const times = asObj(o.answerTimeMs);
+  const hand = asObj(o.handovers);
+  const prof = asObj(o.profileRecords);
+  const topics = asObj(o.topics);
+  return {
+    siteId: str(o.siteId),
+    from: str(o.from),
+    to: str(o.to),
+    conversations: readMetric(o.conversations),
+    messages: readMetric(o.messages),
+    modes: { guest: readMetric(modes.guest), signedIn: readMetric(modes.signedIn), voice: readMetric(modes.voice) },
+    noAnswerShare: readMetric(o.noAnswerShare),
+    answerTimeMs: { p50: readMetric(times.p50), p90: readMetric(times.p90) },
+    costUsd: readMetric(o.costUsd),
+    handovers: { finder: readMetric(hand.finder), counsellor: readMetric(hand.counsellor) },
+    profileRecords: { needed: readMetric(prof.needed), arrived: readMetric(prof.arrived), missing: readMetric(prof.missing) },
+    testTurns: readMetric(o.testTurns),
+    topics: {
+      items: Array.isArray(topics.items)
+        ? topics.items.map(t => {
+            const r = asObj(t);
+            return { topic: str(r.topic), count: typeof r.count === "number" ? r.count : null, ...(typeof r.fewerThan === "number" ? { fewerThan: r.fewerThan } : {}) };
+          })
+        : null,
+      ...(typeof topics.reason === "string" ? { reason: topics.reason } : {}),
+    },
   };
 }
 
@@ -210,6 +251,29 @@ export function createAdminClient(deps: AdminClientDeps) {
       const p = new URLSearchParams({ from: q.from, to: q.to });
       if (q.siteId) p.set("siteId", q.siteId);
       return readMetrics(await call("GET", `/metrics?${p.toString()}`));
+    },
+    /** `month` is "YYYY-MM"; the window is that month in India time. */
+    async siteReport(siteId: string, month: string): Promise<SiteReport> {
+      const w = istMonthWindow(month);
+      return readReport(await call("GET", `/sites/${id(siteId)}/report?${new URLSearchParams({ from: w.from, to: w.to }).toString()}`));
+    },
+    async siteFeatures(siteId: string): Promise<FeatureItem[]> {
+      const o = await call("GET", `/sites/${id(siteId)}/features`);
+      return asArr(o.features).map(f => {
+        const r = asObj(f);
+        return { key: str(r.key), kind: r.kind === "feature" ? "feature" : "action", state: r.state === "on" || r.state === "off" ? r.state : "not_controllable", reason: str(r.reason) };
+      });
+    },
+    async testStudents(siteId: string): Promise<TestStudentMark[]> {
+      const o = await call("GET", `/sites/${id(siteId)}/test-students`);
+      return asArr(o.accounts).map(a => ({ keyPrefix: str(asObj(a).keyPrefix) }));
+    },
+    /** The student id goes in the request body once; the server hashes it and keeps only the hash. */
+    async markTestStudent(siteId: string, studentId: string): Promise<void> {
+      await call("POST", `/sites/${id(siteId)}/test-students`, { studentId });
+    },
+    async unmarkTestStudent(siteId: string, keyPrefix: string): Promise<void> {
+      await call("DELETE", `/sites/${id(siteId)}/test-students/${id(keyPrefix)}`);
     },
     async audit(): Promise<AuditEntry[]> {
       const o = await call("GET", "/audit");

@@ -110,3 +110,34 @@ export interface MetricsQuery {
   to: string;
   siteId?: string;
 }
+
+/** 28 Dec (feature 26): one figure of the per-site report. `value` null = "not recorded" and `reason` says why. Counts and fixed keys only: no student text. */
+export interface ReportMetric {
+  value: number | null;
+  reason?: string;
+  partial?: boolean;
+}
+export interface SiteReport {
+  siteId: string;
+  from: string;
+  to: string;
+  conversations: ReportMetric;
+  messages: ReportMetric;
+  modes: { guest: ReportMetric; signedIn: ReportMetric; voice: ReportMetric };
+  noAnswerShare: ReportMetric;
+  answerTimeMs: { p50: ReportMetric; p90: ReportMetric };
+  costUsd: ReportMetric;
+  handovers: { finder: ReportMetric; counsellor: ReportMetric };
+  profileRecords: { needed: ReportMetric; arrived: ReportMetric; missing: ReportMetric };
+  testTurns: ReportMetric;
+  topics: { items: { topic: string; count: number | null; fewerThan?: number }[] | null; reason?: string };
+}
+export interface FeatureItem {
+  key: string;
+  kind: "feature" | "action";
+  state: "on" | "off" | "not_controllable";
+  reason: string;
+}
+export interface TestStudentMark {
+  keyPrefix: string;
+}

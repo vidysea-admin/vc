@@ -92,6 +92,11 @@ export function SiteDetailView({ role, site, revealed, error, busy, onSave, onRo
         </span>
       </PageHeading>
       <p className="adm-muted adm-mono">{site.partnerId}</p>
+      <p>
+        <Link href={`/admin/sites/${encodeURIComponent(site.partnerId)}/report`} data-testid="open-report">
+          Open the usage report for this site
+        </Link>
+      </p>
       <ErrorBanner error={error} />
       <KeyRevealPanel revealed={revealed} onDismiss={onDismissReveal} />
       {!siteWritable ? <ReadOnlyNote role={role} /> : null}
