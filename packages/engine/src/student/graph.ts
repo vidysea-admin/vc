@@ -54,6 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, confirmedValue, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
+import { mapQuestion, mapReply } from "../tools/platform-map.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
@@ -4930,7 +4931,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const directGuidance = input.mode !== "anonymous" ? undefined
         : input.publicPartner === "pathlynks-preprod" ? pathlynksPublicGuidance(input.text, input.publicPage)
         : input.publicPartner === "vidysea-dev" ? vidyseaPublicGuidance(input.text) : undefined;
-      let guidance = directGuidance;
+      // 28 Dec (platform map): a platform question ("what can I do here?") is answered from the map, not by the short site overview.
+      let guidance = input.mode === "anonymous" && mapQuestion(input.text, input.publicPartner) !== undefined ? undefined : directGuidance;
       // A guest can ask where to click, but cannot view or change a saved list here.
       // Ignore only terminal punctuation. A second request must take its own route.
       const howTo = !guidance && input.mode === "anonymous" && input.publicPartner === "vidysea-dev"
@@ -4953,7 +4955,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const fixedExit = input.mode === "anonymous" && (guidance !== undefined ||
         isSignInToolAsk(matchText) || /\b(?:sops?|statement\s+of\s+purpose|personal\s+statement)\b/i.test(matchText) ||
         isOutOfScopeQuestion(matchText) || isOffTopicQuestion(matchText) ||
-        (maskGuestIdentifiers(input.text).spans.length === 0 && toolLocation(input.text, input.publicPartner) !== undefined));
+        (maskGuestIdentifiers(input.text).spans.length === 0 && (toolLocation(input.text, input.publicPartner) !== undefined || mapQuestion(input.text, input.publicPartner) !== undefined)));
       const judgedGuest = input.mode === "anonymous" && (input.publicPartner === "pathlynks-preprod" || input.publicPartner === "vidysea-dev") &&
         !isSavedDataAsk(input.text) && !fixedExit;
       const judgeStart = Date.now();
@@ -5084,6 +5086,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
               await count("answered");
               const shown = renderToolLocation(located, askLang(langState.replyLang, input.text), false, platformOfPartner(input.publicPartner));
               return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
+            }
+            // 28 Dec (platform map): "what can I do here", "what should I do before X", "difference between X and Y", "where is X": fixed lines from the map, no model call.
+            const mapAsked = mapQuestion(input.text, input.publicPartner);
+            const mapShown = mapAsked && mapReply(mapAsked, input.publicPartner, false, askLang(langState.replyLang, input.text));
+            if (mapShown) {
+              gateLog("no_judge", "answer");
+              await count("answered");
+              return { ...langState, result: { response: { ...emptyResponse(input, "ok", mapShown.message), sources: mapShown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true } };
             }
           }
           // The judge is the ONLY call after this point that sees the raw question, the same as the language detector and the safety screen
@@ -5450,7 +5460,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           } };
         }
         // C-S1: the same public sources apply, but a signed-in student can use Compare directly.
-        const overview = platformOfPartner(input.auth.tenantId) === "vidysea" ? vidyseaOverviewGuidance(textForMatching(input.text), "student") : undefined;
+        const overview = platformOfPartner(input.auth.tenantId) === "vidysea" && mapQuestion(input.text, input.auth.tenantId) === undefined ? vidyseaOverviewGuidance(textForMatching(input.text), "student") : undefined;
         if (overview) {
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", siteHelpInScript(overview.message, overview.sources, langState.replyLang)), sources: overview.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true } };
         }
@@ -5535,6 +5545,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const shown = located.id === "subject_selection" && isOpenCommand(input.text) ? renderSubjectChoice(located, lang) : renderToolLocation(located, lang, true, platformOfPartner(input.auth.tenantId));
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", withFileNote(shown.message, input.text, lang)), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
         }
+        // 28 Dec (platform map): the four questions about the platform, answered from the map for a signed-in student too.
+        const mapAsked = mapQuestion(input.text, input.auth.tenantId);
+        const mapShown = mapAsked && mapReply(mapAsked, input.auth.tenantId, true, askLang(langState.replyLang, input.text));
+        if (mapShown) return { ...langState, result: { response: { ...emptyResponse(input, "ok", mapShown.message), sources: mapShown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true } };
         if (plan?.kind === "read") {
           // 22 Dec (side by side): "add … to my PathLynks" is a save, not a read of the PathLynks profile. The model says which one it is.
           const ran = SAVE_ASK_RE.test(input.text) ? await signedDecision : undefined;
