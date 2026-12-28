@@ -244,6 +244,7 @@ export function offersFrom(texts: readonly string[], seed: readonly OfferFacts[]
       const inClause = find(clause);
       if (inClause.length === 0 && ownerless(clause)) { carried = undefined; continue; }
       let last: string | undefined = inClause.length === 1 ? inClause[0] : carried;
+      const said = new Map<string, string>(); // the deposit amount told earlier in this clause, by offer
       for (const piece of pieces) {
         const here = find(piece);
         // 29 Dec: a piece that names a university we did not join is not given to the one before it, nor are the pieces that follow it.
@@ -253,6 +254,9 @@ export function offersFrom(texts: readonly string[], seed: readonly OfferFacts[]
         if (!owner) continue;
         const o = offers.get(owner)!;
         const got = factsOfPiece(piece, here.length === 1);
+        // 29 Dec: "deposit 2000 euros, by 15 March" told in two pieces of one clause: the date joins the amount, it does not replace it.
+        if (got.deposit !== undefined && !/ by /u.test(got.deposit) && new RegExp(`^(?:${DAY_DATE.source})$`, "iu").test(got.deposit) && said.has(owner)) got.deposit = `${said.get(owner)} by ${got.deposit}`;
+        else if (got.deposit !== undefined && amountsIn(got.deposit).length > 0 && !/ by /u.test(got.deposit)) said.set(owner, got.deposit);
         for (const [k, v] of Object.entries(got)) if (k !== "feePeriod") (o as unknown as Record<string, string>)[k] = v;
         if (got.fees !== undefined) { if (got.feePeriod) o.feePeriod = got.feePeriod as FeePeriod; else delete o.feePeriod; }
       }

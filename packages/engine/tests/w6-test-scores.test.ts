@@ -41,9 +41,9 @@ test("test scores: none saved is said only when the profile proved the list empt
 });
 
 test("test scores: only the plain look at the own list fires; uses of a score, other scores and a second record do not", () => {
-  for (const t of ["What are my test scores?", "show my IELTS score", "Show me my IELTS", "do I have any test scores saved", "my test scores please", "mere test scores dikhao", "mere test scores kya hain", "mera IELTS score kitna hai", "मेरे स्कोर बताओ", "मेरे टेस्ट स्कोर क्या हैं"]) assert.equal(isOwnTestScoresAsk(t), true, t);
+  for (const t of ["What are my test scores?", "show my IELTS score", "Show me my IELTS", "do I have any test scores saved", "my test scores please", "mere test scores dikhao", "mere test scores kya hain", "mera IELTS score kitna hai", "मेरे स्कोर बताओ", "मेरे टेस्ट स्कोर क्या हैं", "मेरा IELTS स्कोर बताओ", "मेरा आईईएलटीएस स्कोर क्या है"]) assert.equal(isOwnTestScoresAsk(t), true, t);
   for (const t of ["What IELTS score do I need for Canada?", "how can I improve my IELTS score", "book my IELTS test", "what are test scores", "Which universities accept my IELTS score?", "is my IELTS score enough for Leeds", "my IELTS score is 7, what now",
-    "what is my budget and my test score", "what are my aptitude scores", "mere board marks kya hain", "mera score kaafi hai kya", "what are my IELTS requirements", "my quiz score kya hai"]) assert.equal(isOwnTestScoresAsk(t), false, t);
+    "what is my budget and my test score", "what are my aptitude scores", "mere board marks kya hain", "mera score kaafi hai kya", "what are my IELTS requirements", "my quiz score kya hai", "मेरा IELTS स्कोर कम है, क्या कनाडा के लिए काफी है", "मेरा IELTS स्कोर कितना चाहिए"]) assert.equal(isOwnTestScoresAsk(t), false, t);
   assert.equal(ownTestScoresReply([{ key: "test_scores", value: "x https://evil.example", source: "vidysea" }], undefined, "en").shown, false);
 });
 

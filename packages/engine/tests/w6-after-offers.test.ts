@@ -256,3 +256,12 @@ test("offers (repair): a value told again that the table already holds is noted,
   assert.equal(merged.find((o) => o.name === "UCD")?.scholarship, undefined);
 });
 const TWO_T = "I have offers from UCD and TU Munich. UCD fees are 28000 euros. TU Munich fees are 6000 euros. Which should I accept?";
+
+test("a deposit told in two pieces of one clause keeps the amount beside the date, in Hindi and English", () => {
+  for (const said of ["UCD का डिपॉज़िट 2000 यूरो है, 15 मार्च तक", "UCD deposit is 2000 euros, reply by 15 March"]) {
+    const [ucd] = offersFrom(["I have offers from UCD and TU Munich", said]).filter((o) => o.name === "UCD");
+    assert.match(ucd?.deposit ?? "", /2000 (?:यूरो|euros) by 15 March/iu, said);
+  }
+  // A date told alone is still the reply date, and an amount told in an earlier message is not joined to a new date by itself.
+  assert.equal(offersFrom(["I have offers from UCD and TU Munich", "UCD deadline is 15 March"]).find((o) => o.name === "UCD")?.deposit, "15 March");
+});
