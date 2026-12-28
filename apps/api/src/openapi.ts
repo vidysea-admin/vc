@@ -513,7 +513,7 @@ const applicationDraftPaths = <C extends object>(name: string, op: (o: object) =
         requestBody: { required: true, ...json(ref("DraftSaveRequest")) }, responses: { "200": ok("The draft as a second read found it", one), ...common, ...tooLarge, "400": refused("`invalid_request`, `not_kept_here` with the lines, or `helpline` with the lines and the fixed help message to show"), "409": refused("`changed_elsewhere`, `same_target`, `draft_limit`, `memory_off`, `another_student` or `student_fenced`") } }),
     },
     "/v1/students/{studentId}/chat/drafts/{draftId}": {
-      get: op({ operationId: `get${name}Draft`, summary: "One application draft", parameters: [studentId, draftId, ...headers], responses: { "200": ok("The draft", one), ...common } }),
+      get: op({ operationId: `get${name}Draft`, summary: "One application draft, and the same draft read against the UTS Master of Information Technology form (C04295, Spring 2027). Read only: nothing is submitted", parameters: [studentId, draftId, ...headers], responses: { "200": ok("The draft and `utsForm`: `mapped` false carries a `reason`; true carries the form sections (each field with value, origin and what only the student can answer) and counts", { ...one, properties: { ...one.properties, utsForm: { type: "object", additionalProperties: true } } }), ...common } }),
     },
     "/v1/students/{studentId}/chat/drafts/{draftId}/restore": {
       post: op({ operationId: `restore${name}Draft`, summary: "Bring an earlier version back, as a new version", parameters: [studentId, draftId, ...headers],

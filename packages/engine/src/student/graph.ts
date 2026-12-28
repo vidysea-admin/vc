@@ -7057,7 +7057,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (op === "submit") return { result: movedReply(input, lineFor(DRAFT_LINES.submit, lang)) };
       if (input.invite === false || lineShown(DRAFT_LINES.guest, t.seen)) return undefined;
       const next = DRAFT_ASK_ORDER.essay.find((k) => !lineShown(DRAFT_QUESTIONS[k], t.seen)) ?? "why_course";
-      const result = movedReply(input, `${lineFor(DRAFT_LINES.guest, lang)}\n\n${lineFor(DRAFT_QUESTIONS[next], lang)}`);
+      // 28 Dec: "see it on the UTS form" gets the sign-in line alone, without a question about the essay.
+      const result = movedReply(input, op === "form" ? lineFor(DRAFT_LINES.guest, lang) : `${lineFor(DRAFT_LINES.guest, lang)}\n\n${lineFor(DRAFT_QUESTIONS[next], lang)}`);
       return { result: { ...result, response: { ...result.response, signInSuggested: true } } };
     }
     if (deps.blockPortalJourney) return undefined; // an unverified session changes nothing

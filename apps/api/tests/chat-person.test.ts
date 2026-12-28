@@ -2145,3 +2145,49 @@ test("AI order: the settings file refuses anything but model names in that shape
     assert.throws(() => applySettingsFile({}, JSON.stringify({ version: 1, settings: { VC_TEXT_CHAIN: bad } })), /VC_TEXT_CHAIN/, JSON.stringify(bad));
   }
 });
+
+// ---------------------------------------------------------------------------
+// 28 Dec (unit "form"): the saved draft read against the UTS form
+// ---------------------------------------------------------------------------
+test("form: asked in chat, the reply gives the counts and the official link, offers the form view, and changes nothing", async () => {
+  const { w, say, drafts } = await draftWorld();
+  try {
+    await say("UTS, Master of Information Technology, Spring 2027, BSc Physics", { draftOp: "change", draftValues: [{ key: "course", value: "Master of Information Technology" }, { key: "university", value: "UTS" }, { key: "intake", value: "Spring 2027" }, { key: "qualification", value: "BSc Physics" }] });
+    const before = (await drafts())[0]!;
+    const r = await say("show it on the UTS form", { draftOp: "form" });
+    assert.equal(r.status, 200, r.body);
+    assert.match(r.message, /Master of Information Technology \(Spring \(July\) 2027\): \d+ of \d+ fields are filled, \d+ need you\./);
+    assert.match(r.message, /https:\/\/www\.uts\.edu\.au\/globalassets\/.*400|uts-international-postgraduate-application-form\.pdf/);
+    assert.match(r.message, /Nothing is sent from this chat/);
+    assert.deepEqual(r.json.applicationDraft, { draftId: before.draftId, form: "uts" });
+    assert.equal((await drafts())[0]!.revision, before.revision, "no new version");
+  } finally { w.cleanup(); }
+});
+
+test("form: a draft for another course is told so plainly and no form view is offered", async () => {
+  const { w, say } = await draftWorld();
+  try {
+    await say("MSc Computer Science at Somewhere University", { draftOp: "change", draftValues: [{ key: "course", value: "MSc Computer Science" }, { key: "university", value: "Somewhere University" }] });
+    const r = await say("see it on the UTS form", { draftOp: "form" });
+    assert.match(r.message, /Only the UTS form for the Master of Information Technology is mapped today/);
+    assert.equal((r.json.applicationDraft as { form?: string }).form, undefined);
+    const none = await draftWorld();
+    try { assert.match((await none.say("see it on the UTS form", { draftOp: "form" })).message, /no saved application draft/); } finally { none.w.cleanup(); }
+  } finally { w.cleanup(); }
+});
+
+test("form read: the owner reads the mapped form; another student's token and another student's id are refused", async () => {
+  const { w, say, drafts, token, studentId } = await draftWorld();
+  try {
+    await say("UTS, Master of Information Technology, July 2027", { draftOp: "change", draftValues: [{ key: "course", value: "Master of Information Technology" }, { key: "university", value: "UTS" }, { key: "intake", value: "July 2027" }] });
+    const id = (await drafts())[0]!.draftId;
+    const mine = await call(w, "GET", `/v1/students/${studentId}/chat/drafts/${id}`, { token });
+    assert.equal(mine.status, 200, mine.body);
+    assert.equal(mine.json.utsForm.mapped, true);
+    assert.ok(mine.json.utsForm.counts.filled >= 2 && mine.json.utsForm.counts.needYou > 0);
+    const other = await tokenFor(OTHER_VID, VT);
+    assert.notEqual((await call(w, "GET", `/v1/students/${studentId}/chat/drafts/${id}`, { token: other })).status, 200, "their token on my path");
+    assert.equal((await call(w, "GET", `/v1/students/${OTHER_VID}/chat/drafts/${id}`, { token: other })).status, 404, "my draft id under their own path");
+    assert.equal((await call(w, "GET", `/v1/students/${studentId}/chat/drafts/nope`, { token })).status, 404);
+  } finally { w.cleanup(); }
+});

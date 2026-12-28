@@ -2189,3 +2189,14 @@ test("25 Dec (S-25): 'what do my results mean' asked again with nothing finished
   assert.match(again, /^Nothing has changed since I last checked/u); assert.doesNotMatch(again, /drones|haven't finished any/u);
   assert.match(again, /Shall I suggest careers that fit what you have shared\?$/u);
 });
+
+// 28 Dec (unit "form"): "see it on the UTS form"
+test("application draft form: a guest gets the sign-in line alone and nothing is kept; a signed-in ask passes on as the form ask", async () => {
+  const guest = await runStudentTurn(deps({ ...echoJudge, ...understandDeps(decided({ move: "application_draft", draftOp: "form" }), DECIDE_ENV) }), { mode: "anonymous", text: "show my draft on the UTS form", context: [], publicPartner: "vidysea-dev" } as never);
+  assert.equal(guest.response.message, DRAFT_LINES.guest.en);
+  assert.equal(guest.response.signInSuggested, true);
+  assert.equal(guest.draftAsk, undefined);
+  const signed = await draftTurn("show my draft on the UTS form", { draftOp: "form" });
+  assert.equal(signed.ask?.op, "form");
+  assert.deepEqual(signed.ask?.values, []);
+});

@@ -161,6 +161,7 @@ import {
   type ProfileFact,
   type TurnResponse,
 } from "@vc/schemas";
+import { mapUtsForm, UTS_FORM } from "@vc/schemas"; // 28 Dec: the draft against the UTS form
 import {
   CAREER_RECEIPT,
   CRISIS_MESSAGES,
@@ -181,6 +182,7 @@ import {
   DRAFT_DOCUMENT_STATUS,
   DRAFT_LABELS,
   DRAFT_LINES,
+  DRAFT_FORM_LINES,
   DRAFT_QUESTIONS,
   REMEMBER_LINES,
   resolveReplyLang,
@@ -1304,7 +1306,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   }
   /** Row 23: the reply to a turn about the student's own application draft. An asked-for change is saved here, and "saved" is said only for a version that was read back.
    *  `keeps` false = this chat keeps no text or saving is off: nothing is read or written. `text` = this message, `before` = the reply the student is answering. */
-  async function draftReply(who: Who, asked: DraftAsk, keeps: boolean, text: string, before: string): Promise<{ message: string; draftId?: string }> {
+  async function draftReply(who: Who, asked: DraftAsk, keeps: boolean, text: string, before: string): Promise<{ message: string; draftId?: string; form?: true }> {
     // 23 Dec (S-31): the one country of a text by its short name; undefined for a place the list does not know ("US") or several places.
     const countries = (s: string): string[] => countriesInLocalized(s).map((c) => (/^(?:england|scotland|wales)$/u.test(c) ? "uk" : c));
     const oneCountry = (s: string): string | undefined => { const all = countries(s); return all.length === 1 ? all[0] : undefined; };
@@ -1379,6 +1381,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         if (!draft) return [other !== "" ? say(DRAFT_LINES.fresh, { title, other }) : say(DRAFT_LINES.freshMore, { title })];
         return found?.fit === "same" && (ask.op === "open" || draft === drafts[0]) ? [] : [say(DRAFT_LINES.which, { title })];
       };
+      if (ask.op === "form") {
+        // 28 Dec: the draft read against the UTS form. Counts and the link only; the fields are on the sheet. Nothing is saved, sent or submitted.
+        if (!draft) return reply([say(DRAFT_FORM_LINES.none)]);
+        const view = mapUtsForm(draft);
+        if (!view.mapped) return reply([say(DRAFT_FORM_LINES[view.reason], { intake: UTS_FORM.intake })], draft);
+        return { ...reply([say(DRAFT_FORM_LINES.mapped, { intake: UTS_FORM.intake, filled: view.counts.filled, total: view.counts.total, need: view.counts.needYou, url: UTS_FORM.formUrl })], draft), form: true as const };
+      }
       if (ask.op === "submit") {
         const missing = [...DRAFT_CORE_KEYS.filter((k) => !base.lines.some((l) => l.key === k)), ...base.documents.filter((d) => d.status === "missing").map((d) => d.name)];
         return reply([say(DRAFT_LINES.submit), missing.length > 0 ? say(DRAFT_LINES.missing, { list: missing.map(inText).join(", ") }) : say(DRAFT_LINES.complete)], draft);
@@ -2397,8 +2406,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           const own = [...knownNames, ...statedNames(text)];
           const barred = (v: DraftAsk["values"][number]): boolean => v.how !== "remove" && DRAFT_KEYS.some((k) => k === v.key && draftValueProblem(k, v.value, own) !== undefined);
           const refused = [...(draftAsk.refused ?? []), ...draftAsk.values.filter(barred).map((v) => v.key)];
-          const { message, draftId } = await draftReply(who, { ...draftAsk, values: draftAsk.values.filter((v) => !barred(v)), refused }, keeps, text, before);
-          response = TurnResponseSchema.parse({ ...response, message, ...(keeps ? { applicationDraft: draftId === undefined ? {} : { draftId } } : {}) });
+          const { message, draftId, form } = await draftReply(who, { ...draftAsk, values: draftAsk.values.filter((v) => !barred(v)), refused }, keeps, text, before);
+          response = TurnResponseSchema.parse({ ...response, message, ...(keeps ? { applicationDraft: draftId === undefined ? {} : { draftId, ...(form ? { form: "uts" as const } : {}) } } : {}) });
         } catch (err) { await abandon(); throw err; }
       }
 
@@ -2798,7 +2807,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       }
       case "getApplicationDraft": {
         const draft = await readApplicationDraft(db, { studentId: ctx.studentId, draftId: matched.params.draftId! });
-        return draft ? respond(200, DraftResponseSchema.parse({ draft })) : NOT_FOUND();
+        // 28 Dec: the same read also carries the draft against the UTS form (read only; the owner check is the one above, another student's id is a 404).
+        return draft ? respond(200, DraftResponseSchema.parse({ draft, utsForm: mapUtsForm(draft) })) : NOT_FOUND();
       }
       case "saveApplicationDraft": {
         const body = await readJson(req);
