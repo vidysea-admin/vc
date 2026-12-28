@@ -1362,10 +1362,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     };
     const essay = ask.essay ? [say(who.ctx.tenantId.startsWith("vidysea") ? DRAFT_LINES.essay : DRAFT_LINES.essayThere)] : [];
     // S-31: beside "the essay stays in your words", the order it can take with the student's own points in place.
+    const OUTLINE_SAVED: ReadonlySet<string> = new Set<DraftLine["key"]>(["projects", "activities", "work_experience"]);
     const OUTLINE_KEYS: ReadonlySet<string> = new Set<DraftLine["key"]>(["projects", "activities", "work_experience", "why_course", "why_university", "career_goal"]);
+    // 29 Dec (S-31): interests, clubs and activities the student confirmed AFTER the sheet was made are not on it; the outline takes them from the saved details (same owner scope as the sheet start).
+    const savedLines = ask.essay ? await draftStart(who).catch((): DraftLine[] => []) : [];
     const outline = (sheet: readonly DraftLine[]): string[] => {
       if (!ask.essay) return [];
-      const of = (...keys: DraftLine["key"][]): string => keys.flatMap((k) => sheet.filter((l) => l.key === k && calmLine(l)).map((l) => cut(l.value, 100))).join("; ");
+      const of = (...keys: DraftLine["key"][]): string => keys.flatMap((k) => { const own = sheet.filter((l) => l.key === k && calmLine(l)); return (own.length > 0 || !OUTLINE_SAVED.has(k) ? own : savedLines.filter((l) => l.key === k && calmLine(l))).map((l) => cut(l.value, 100)); }).join("; ");
       const add = say(DRAFT_LINES.toAdd);
       return [say(DRAFT_LINES.outline, { course: of("course") || say(DRAFT_LINES.thisCourse), done: of("projects", "activities", "work_experience") || add, why_course: of("why_course") || add,
         place: of("university") || say(DRAFT_LINES.thisPlace), why_university: of("why_university") || add, career_goal: of("career_goal") || add })];

@@ -1029,3 +1029,9 @@ test("29 Dec S-24: Germany against a fee-charging country has one pick, decided 
   assert.match(choiceHint("Germany or Ireland for computer science? My budget is 25 lakh. Which is better for me?"), /The pick is already decided: Germany\./u);
   assert.doesNotMatch(choiceHint("UK or USA for a masters in data science, which is better for me?"), /already decided/u);
 });
+
+test("29 Dec S-WN: the no-assessment career instruction asks for the student's own facts in plain words, not form language (instruction only)", async () => {
+  const { TOLD_CAREERS_HINT } = await import("../src/student/lang.js");
+  assert.match(TOLD_CAREERS_HINT, /own facts as the reasons in plain words/u);
+  assert.match(TOLD_CAREERS_HINT, /never in form language such as 'within your stated budget'/u);
+});
