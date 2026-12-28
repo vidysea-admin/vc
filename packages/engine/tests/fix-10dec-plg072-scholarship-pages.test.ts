@@ -238,7 +238,9 @@ test("(b) end to end: PL-G-072 with only consultancy sources ends with the offic
   const blogOnly: Web = { text: "Yes, Indian students can apply for the Lester B. Pearson International Scholarship and the Vanier Canada Graduate Scholarships.", sources: [{ url: "https://www.leapscholar.com/blog/canada", title: "leapscholar.com" }] };
   const w = world([blogOnly], "Yes, Indian students can apply for the Vanier Canada Graduate Scholarships.");
   const out = await w.run("Are there scholarships for Indian students in Canada?");
-  assert.doesNotMatch(msg(out), /Pearson|Vanier/, msg(out));
+  // 28 Dec: Pearson now stands on the University of Toronto's own page (checked that day); the blog's other name does not.
+  assert.doesNotMatch(msg(out), /Vanier/, msg(out));
+  if (/Pearson/.test(msg(out))) assert.ok(urls(out).includes("https://future.utoronto.ca/pearson/about/"), JSON.stringify(out.response.sources));
   assert.ok(urls(out).includes(CA.url), JSON.stringify(out.response.sources));
   assert.ok(!urls(out).some((u) => u.includes("leapscholar")));
 });

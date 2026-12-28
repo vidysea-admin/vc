@@ -1349,7 +1349,7 @@ export function germanyApplyFacts(text: string, lang: Lang): { message: string; 
       `Visa ke paise: pehle saal ke liye €11,904 ka blocked account, jisme se har mahine zyada se zyada €992 milte hain (German Missions in India, ${bd}).`,
       `वीज़ा के पैसे: पहले साल के लिए €11,904 का ब्लॉक्ड अकाउंट, जिसमें से हर महीने ज़्यादा से ज़्यादा €992 निकाले जा सकते हैं (German Missions in India, ${bd})।`, lang),
   ];
-  const lead = dmy("Applying to a German university from India, step by step:", "India se German university mein apply karne ke steps:", "भारत से जर्मन यूनिवर्सिटी में आवेदन के चरण:", lang);
+  const lead = dmy(GERMANY_APPLY_LEADS[0]!, GERMANY_APPLY_LEADS[1]!, GERMANY_APPLY_LEADS[2]!, lang);
   const tail = dmy("This is a guide, not a promise of admission or a visa.", "Yeh ek guide hai, admission ya visa ka vaada nahi.", "यह एक गाइड है, दाखिले या वीज़ा का वादा नहीं।", lang);
   const src = (id: string, title: string, url: string): Source => ({ id, kind: "web", title, url });
   return {
@@ -1359,6 +1359,17 @@ export function germanyApplyFacts(text: string, lang: Lang): { message: string; 
       src("de-apply-language", "uni-assist: language certificates", UA_LANG_URL), figureSource(de)],
   };
 }
+
+const HOW_ASK = W(String.raw`\bhow\b|\bsteps?\b|\bprocess\b|\bprocedure\b|\bkaise\b|\bkese\b|\btarik[ae]\b|\bprakriya\b|कैसे|प्रक्रिया|तरीका|स्टेप|प्रोसेस`);
+const DEADLINE_ASK = W(String.raw`\bdeadlines?\b|\blast\s+date\b|\bwhen\b|\bkab\b|\bhow\s+(?:much|many|long|hard|difficult|likely|late|early)\b|कब|आखिरी|अंतिम`);
+/** The steps above, only when the student's own words (not the question a follow-up carries) ask how to apply. A documents or deadline ask keeps its own answer. */
+export function germanyApplySteps(text: string, lang: Lang): { message: string; sources: Source[] } | undefined {
+  const own = (text ?? "").split(' (follow-up to: "')[0]!.normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
+  if (!APPLY_ASK.test(own) || !HOW_ASK.test(own) || DEADLINE_ASK.test(own) || DOCUMENTS_ASK.test(own)) return undefined;
+  return germanyApplyFacts(text, lang);
+}
+/** The first line of the steps, in every language: a talk that already holds one does not print the block again. */
+export const GERMANY_APPLY_LEADS: readonly string[] = ["Applying to a German university from India, step by step:", "India se German university mein apply karne ke steps:", "भारत से जर्मन यूनिवर्सिटी में आवेदन के चरण:"];
 
 // ---- 28 Dec 2026 (T-14, T-20): scholarships open to Indian students, per country, bachelor's and master's apart. Each page was opened on 28 Dec 2026. ----
 interface IndiaScholarship { readonly country: string; readonly levels: readonly ("bachelor" | "master")[]; readonly id: string; readonly title: string; readonly url: string; readonly text: Readonly<Record<Lang, readonly string[]>> }
@@ -1392,7 +1403,7 @@ const PHD_ASK = W(String.raw`\bph\.?\s?d\b|\bdoctora\w*|पीएचडी`);
 /** Scholarships open to Indian students for a scholarship ask about exactly one of the UK, Germany, Canada or France: only those at the level asked (both when none is named), each with what it pays, its window and its official page. */
 export function indiaScholarships(text: string, lang: Lang): { message: string; sources: Source[] } | undefined {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
-  if (!SCHOLARSHIP_ASK.test(t) || DISTRESS.test(t) || SCHOOL_AGE.test(t) || PHD_ASK.test(t)) return undefined;
+  if (!SCHOLARSHIP_ASK.test(t) || DISTRESS.test(t) || SCHOOL_AGE.test(t) || PHD_ASK.test(t) || SCHOLARSHIP_EXPLAIN.test(t)) return undefined;
   const hits = Object.entries(SCH_COUNTRY).filter(([, [re]]) => re.test(t)).map(([k]) => k);
   // 28 Dec review: any second country the engine's own list finds (UAE, Dubai, Japan, Singapore, Scotland with Germany...) means no single-country list.
   const named = new Set(countriesInLocalized(t).filter((c) => c !== "india").map((c) => (["england", "scotland", "wales"].includes(c) ? "uk" : c)));
@@ -1411,6 +1422,17 @@ export function indiaScholarships(text: string, lang: Lang): { message: string; 
     message: [lead, ...body, tail, ...(page ? [page.lines[lang]] : [])].join("\n\n"),
     sources: [...items.map((x): Source => ({ id: `india-scholarship-${x.country}-${x.id}`, kind: "web", title: x.title, url: x.url })), ...(page ? [scholarshipSource(page)] : [])],
   };
+}
+
+/** "How do scholarships work?" asks for an explanation, not for the list. */
+const SCHOLARSHIP_EXPLAIN = W(String.raw`\bhow\s+(?:do|does|did)\s+(?:\S+\s+){0,4}works?\b|\bkaise\s+kaam\b|कैसे\s+काम`);
+/** The one question that ends the scholarship list and the application steps: the level when it is open, else the subject, else none. */
+export function guideNextAsk(text: string, lang: Lang, subjectKnown?: false): string;
+export function guideNextAsk(text: string, lang: Lang, subjectKnown: boolean): string | undefined;
+export function guideNextAsk(text: string, lang: Lang, subjectKnown = false): string | undefined {
+  return feesLevel((text ?? "").normalize("NFC").toLowerCase()) === undefined
+    ? dmy("Are you planning a bachelor's or a master's?", "Aap bachelor's plan kar rahe hain ya master's?", "आप बैचलर्स की सोच रहे हैं या मास्टर्स की?", lang)
+    : subjectKnown ? undefined : dmy("Which subject do you want to study?", "Aap kaunsa subject padhna chahte hain?", "आप कौन सा विषय पढ़ना चाहते हैं?", lang);
 }
 
 /** Fixed text added to the model and web question: the model uses this figure and no other amount for it. */

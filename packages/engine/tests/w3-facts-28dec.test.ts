@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { FIGURES, documentsHint, STUDY_BUDGETS, figureSources, germanyApplyFacts, indiaScholarships, isOfficialSource, studyBudgetFor, studyCostLine } from "../src/tools/catalog.js";
+import { detectLanguageOffline } from "../src/student/lang.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const LANGS = ["en", "hi-Latn", "hi"] as const;
@@ -195,11 +196,12 @@ function guest(reply: string) {
   return (text: string) => runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" } as never);
 }
 
-test("28 Dec (T-01) graph: the general card for a master's in Germany shows living and fees as two lines, with no level's university fee", async () => {
+test("28 Dec (T-01) graph: the general card for a master's in Germany shows living and fees as two lines, with the fee of that level only", async () => {
   const out = await guest("Most state universities charge no tuition.")("How much does a master's in Germany cost?");
   const m = out.response.message ?? "";
   assert.match(m, /\nLiving: €11,904[^\n]*€850[^\n]*2021[^\n]*\nFees: [^\n]*€1,500/u, m);
-  assert.doesNotMatch(m, /€2,000|€4,000/u, "the static card names no level's fee; studyBudgetFor adds the one that fits");
+  assert.match(m, /€4,000/u, "the master's fee at the university that charges one");
+  assert.doesNotMatch(m, /€2,000/u, "not the bachelor's one");
   const hosts = out.response.sources.map((s) => new URL(s.url!).hostname);
   for (const h of ["india.diplo.de", "www.daad.de", "www.studierendenwerke.de"]) assert.ok(hosts.includes(h), `${h} in ${hosts.join()}`);
 });
@@ -285,4 +287,108 @@ test("28 Dec review 8: the Germany card names a level's fee only when the ask na
     assert.match(mast.message, /\n\n[^\n]*\?$/u, "the question still ends the card");
   }
   assert.equal(studyBudgetFor("nl", "x", "en").message, STUDY_BUDGETS.nl.message.en);
+});
+
+// ---- 28 Dec: the checked steps and the scholarship list inside the chat's answers ----
+const WEB_BLOG = [{ url: "https://www.somestudyblog.com/germany", title: "Blog" }];
+function site(reply: string, opts: { sources?: { url: string; title: string }[]; nextAsk?: string; partner?: "vidysea-dev" | "pathlynks-preprod" } = {}) {
+  const judge: LlmProvider = {
+    kind: "mock", model: "judge-fake",
+    generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+      const q = (req.input as { question: string }).question.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length);
+      return { verdict: "general", masked: q, reason: "study_question", tools: [] } as T;
+    },
+  };
+  const screen: LlmProvider = { kind: "mock", model: "screen-fake", generate: async <T,>(): Promise<T> => ({ severity: "none", likelyBenign: true, rationale: "test" }) as T };
+  const d = {
+    kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }),
+    provider: new MockProvider({ responses: { "kb-general-guidance": { answer: reply, ...(opts.nextAsk ? { nextAsk: opts.nextAsk } : {}) } as never } }), skillsDir: SKILLS_DIR, speakers: SPEAKERS,
+    now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
+    careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
+    grounding: new MockGroundedAnswerer(async () => ({ text: reply, sources: opts.sources ?? [] })), detectLanguage: async (t: string) => detectLanguageOffline(t),
+    guestPrivacyJudge: { provider: judge }, safetyScreen: { provider: screen, anonymous: "no_source", timeoutMs: 2_000 },
+  } as unknown as StudentGraphDeps;
+  return async (text: string, context?: { q: string; a: string }[]) => {
+    const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: opts.partner ?? "pathlynks-preprod", ...(context ? { context } : {}) } as never);
+    return { state: out.response.state, basis: out.response.answerBasis, m: out.response.message ?? "", urls: out.response.sources.map((s) => s.url ?? "") };
+  };
+}
+const MODEL = "Check each university page and prepare your papers early.";
+const LEAD = { en: "Applying to a German university from India, step by step:", "hi-Latn": "India se German university mein apply karne ke steps:", hi: "भारत से जर्मन यूनिवर्सिटी में आवेदन के चरण:" } as const;
+
+test("28 Dec (T-13) graph: a how-to-apply ask for Germany gets the checked steps and official pages only, in three languages, on both sites", async () => {
+  for (const partner of ["vidysea-dev", "pathlynks-preprod"] as const) {
+    for (const [q, lang] of [["How do I apply to a university in Germany from India?", "en"], ["Germany mein masters ke liye apply kaise karein?", "hi-Latn"], ["जर्मनी में मास्टर्स के लिए आवेदन कैसे करें?", "hi"]] as const) {
+      const out = await site(MODEL, { sources: WEB_BLOG, partner })(q);
+      assert.ok(out.m.startsWith(LEAD[lang]), `${partner}/${q}: ${out.m}`);
+      assert.equal(out.state, "ok");
+      assert.equal(out.basis, "web");
+      assert.ok(!out.m.includes(MODEL), "the model summary is replaced");
+      assert.ok(!out.urls.some((u) => u.includes("somestudyblog")), out.urls.join());
+      assert.ok(out.urls.some((u) => u.startsWith("https://aps-india.de/")) && out.urls.some((u) => u.startsWith("https://www.uni-assist.de/")), out.urls.join());
+      assert.equal(out.m.split("€11,904").length - 1, 1, "the visa money stands once");
+      assert.match(out.m, lang === "en" ? /Are you planning a bachelor's or a master's\?/u : lang === "hi-Latn" ? /kaunsa subject/u : /कौन सा विषय/u, "one question back");
+    }
+  }
+});
+
+test("28 Dec (T-13) graph: with the level and the subject named the steps ask neither again", async () => {
+  const out = await site(MODEL)("How do I apply for a master's in computer science in Germany?");
+  assert.ok(out.m.startsWith(LEAD.en), out.m);
+  assert.doesNotMatch(out.m, /Which subject do you want|bachelor's or a master's\?/u);
+});
+
+test("28 Dec (T-13) graph: a named university keeps its own answer above the steps, with the web page still cited", async () => {
+  const out = await site(MODEL, { sources: WEB_BLOG })("How do I apply to TU Munich for a master's in Germany?");
+  assert.ok(out.m.startsWith(MODEL), out.m);
+  assert.ok(out.m.includes(LEAD.en), out.m);
+  assert.ok(out.urls.some((u) => u.includes("somestudyblog")), out.urls.join());
+  assert.ok(out.urls.findIndex((u) => u.includes("aps-india.de")) < out.urls.findIndex((u) => u.includes("somestudyblog")), "official pages first");
+});
+
+test("28 Dec (T-13) graph: steps stand once in a talk; a deadline, documents or other-country ask keeps its own answer", async () => {
+  const q = "How do I apply to a university in Germany from India?";
+  const again = await site(MODEL)("How do I apply in Germany then?", [{ q, a: `${LEAD.en}\n1. Pick the course` }]);
+  assert.ok(!again.m.includes(LEAD.en), again.m);
+  const docs = await site(MODEL)("What documents do I need for it?", [{ q, a: "You apply on the university page." }]);
+  assert.ok(!docs.m.includes(LEAD.en), docs.m);
+  for (const other of ["What is the deadline to apply in Germany?", "How do I apply to a university in Canada?", "What documents do I need to apply for a master's in Germany?"]) {
+    const out = await site(MODEL)(other);
+    assert.ok(!out.m.includes(LEAD.en), `${other}: ${out.m}`);
+  }
+});
+
+test("28 Dec (T-13) graph: a stressed student never gets the steps in place of care", async () => {
+  const out = await site(MODEL)("I am so stressed and scared, how do I apply to Germany?");
+  assert.ok(!out.m.includes(LEAD.en), out.m);
+});
+
+test("28 Dec (T-14, T-20) graph: a scholarship ask with no web source gets the checked list and one question; a sourced web answer keeps its own text", async () => {
+  const web = "Two awards fit engineering students in Germany.";
+  const plain = await site(web)("Are there scholarships for Indian students in Germany?");
+  assert.match(plain.m, /Deutschlandstipendium/u);
+  assert.match(plain.m, /Are you planning a bachelor's or a master's\?/u);
+  assert.ok(plain.urls.length > 0 && plain.urls.every((u) => u.startsWith("https://")), plain.urls.join());
+  const uk = await site(web)("What scholarships are there for a master's in the UK?");
+  assert.match(uk.m, /Commonwealth/u);
+  assert.match(uk.m, /Which subject do you want to study\?/u);
+  const hi = await site(web)("जर्मनी में भारतीय छात्रों के लिए कौन सी छात्रवृत्ति है?");
+  assert.match(hi.m, /Deutschlandstipendium/u);
+  assert.match(hi.m, /बैचलर्स/u);
+  const official = await site(web, { sources: [{ url: "https://www.daad.de/en/", title: "DAAD" }] })("Are there scholarships for Indian students in Germany?");
+  assert.ok(official.m.includes(web), "a sourced web answer keeps its own text");
+  const explain = await site(web)("How do scholarships work in Germany?");
+  assert.doesNotMatch(explain.m, /Deutschlandstipendium/u, explain.m);
+  const particular = await site(web, { sources: WEB_BLOG })("Scholarships in Germany for computer science students");
+  assert.ok(particular.m.includes(web), particular.m);
+  const none = await site(web)("Scholarships in Germany for computer science students");
+  assert.match(none.m, /Deutschlandstipendium/u, "no web page to stand on: the checked list");
+});
+
+test("28 Dec (T-01) graph: the Germany budget card names the fee of the level asked", async () => {
+  const master = await site("Most state universities charge no tuition.")("How much does a master's in Germany cost?");
+  const bachelor = await site("Most state universities charge no tuition.")("How much does a bachelor's in Germany cost?");
+  assert.notEqual(master.m, bachelor.m);
+  assert.doesNotMatch(master.m, /€2,000|€3,000/u, "no bachelor's amount");
+  assert.doesNotMatch(bachelor.m, /€4,000|€6,000/u, "no master's amount");
 });

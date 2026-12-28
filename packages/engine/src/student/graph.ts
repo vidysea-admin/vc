@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, confirmedValue, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, STUDY_BUDGETS, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -5716,9 +5716,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         !result.response.claims.length && (!result.response.sources.length || result.response.sources.every(x => x.kind === "web") && !namesBudget(result.response.message ?? "", s.studyBudget)) &&
         !/14416|Tele-MANAS/.test(result.response.message ?? "");
       if (useBudget) {
-        const { message, sources } = STUDY_BUDGETS[s.studyBudget!];
+        // 28 Dec: the Germany card names a university's fee only for the level asked (the question a bare "how much?" carries counts too).
+        const { message, sources } = studyBudgetFor(s.studyBudget!, s.input.text, s.replyLang ?? "en");
         nextChips = undefined;
-        result = { ...result, response: { ...emptyResponse(s.input, "no_sourced_answer", message[s.replyLang ?? "en"]), sources: [...sources], answerBasis: "web" } };
+        result = { ...result, response: { ...emptyResponse(s.input, "no_sourced_answer", message), sources: [...sources], answerBasis: "web" } };
       }
       // Live 26c4bad6 (10 Dec, goal-66 bucket B): "IIT ki hostel fees kitni hai?" got a generic rupee range with no source, and with the guest
       // masker's [NAME] in place of "IIT" the route never saw the college. A fee ask about one named college whose reply still shows an amount
@@ -5760,7 +5761,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // Live re-check (9 Dec, 195a7458): an official page among the web sources (canada.ca next to a blog) no longer skips the dated line.
         // Group 1 (10 Dec, live 6c5efd0b): a model-only answer (PL-G-061, no sources) and a tool-sourced one (VY-G-139) repeated CAN$23,448
         // with no date. Any answer that repeats exactly one curated figure's own amount now gets the dated line; the state is unchanged (D-110).
-        const fig = figureForReply(s.input.text, message) ?? figureRepeatedIn(s.input.text, message);
+        const earlier = s.input.mode === "anonymous" ? ((s.raw as { context?: { a: string }[] } | undefined)?.context ?? s.input.context ?? []).map((c) => c.a) : (s.input.memory?.messages ?? []).map((m) => m.text);
+        // 28 Dec (T-13): "how do I apply in Germany?" gets the checked steps (APS, uni-assist, language, visa money) with their official pages. They
+        // take the place of the model's own summary, whose question back stays last; with a university named the summary stays above them.
+        const steps = result.response.claims.length > 0 || earlier.some((a) => GERMANY_APPLY_LEADS.some((lead) => a.includes(lead))) ? undefined : germanyApplySteps(s.input.text, s.replyLang ?? "en");
+        if (steps) {
+          const asks = nextAsk !== undefined && message.endsWith(nextAsk) ? nextAsk : undefined;
+          // A guest's steps never end without a question: the level, then the subject, whichever the talk has not named.
+          const ask = asks ?? (s.input.mode === "anonymous" ? guideNextAsk(s.input.text, s.replyLang ?? "en", fieldIn(s.input.text) !== undefined) : undefined);
+          const own = universityCountries(s.input.text).length === 0 ? "" : withoutNoSourceText(asks === undefined ? message : message.slice(0, message.length - asks.length).trimEnd());
+          const { answerBasis: _was, ...rest } = result.response;
+          result = { ...result, response: { ...rest, message: [own, steps.message, ask ?? ""].filter((x) => x !== "").join("\n\n"),
+            sources: own === "" ? steps.sources : withOfficialFirst(rest.sources, steps.sources.filter((y) => !rest.sources.some((x) => x.id === y.id || x.url === y.url))), answerBasis: "web" as const, ...(own === "" ? { state: "ok" as const } : {}) } };
+        }
+        const fig = steps ? undefined : figureForReply(s.input.text, message) ?? figureRepeatedIn(s.input.text, message);
         const line = fig ? studyCostLine(fig, s.replyLang ?? "en", s.input.text, message) + figureLine(fig, s.replyLang ?? "en", message) : "";
         // Review 5 Dec: room is also kept for the guest invite added next, whose trim would otherwise cut the figure line from the end.
         const inviteRoom = s.guestInvite ? guestInviteLines(s.replyLang ?? "en").join("\n").length + 4 : 0;
@@ -5782,7 +5796,6 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // Review (10 Dec): a figure whose page the reply already cites is not repeated; the other one still gets its dated line.
         const pairMissing = pair.length === 2 ? pair.filter((f) => !pairMsg.includes(f.source.url)) : [];
         // 23 Dec: the block stands once in a talk; a follow-up that is still about the same two countries does not print it again.
-        const earlier = s.input.mode === "anonymous" ? ((s.raw as { context?: { a: string }[] } | undefined)?.context ?? s.input.context ?? []).map((c) => c.a) : (s.input.memory?.messages ?? []).map((m) => m.text);
         const told = pairMissing.length > 0 && earlier.some((a) => Object.values(PAIR_LEAD).some((lead) => a.includes(lead)) && pairMissing.every((f) => a.includes(figureLine(f, "en").match(/[€£]?\d[\d,]{4,}|£1,\d{3}/u)?.[0] ?? figureLine(f, "en"))));
         const pairLines = pairMissing.length === 0 || told ? "" : pairFigureLines(pair, pairMissing, s.replyLang ?? "en", FEES_ONLY_BUDGET_RE.test(s.input.text) ? undefined : talkBudget(s.input.text) ?? /, budget (\d[\d.]* (?:lakh|crore))/u.exec(s.input.text)?.[1], s.input.text);
         if (pairLines !== "" && pairMsg.length + 4 + pairLines.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
@@ -6680,6 +6693,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       (input.publicPartner === "pathlynks-preprod" || input.publicPartner === "vidysea-dev");
     // 25 Dec (T-14): the checked Ireland answer (more than one source) also stands before a web answer, which named one award and no amount.
     {
+      // 28 Dec: the checked list for Indian students (UK, Germany, Canada, France) stands when the web answer has no source; a sourced one keeps its own text.
+      const schLang = replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en";
+      const india = (guidance?.sources ?? []).length === 0 ? indiaScholarships(input.text, schLang) : undefined;
+      if (india) return { ...reply([india.message, guideNextAsk(input.text, schLang)].join("\n\n"), india.sources), guidanceAnswer: { searchFailed } };
       const sch = scholarshipFallback(input.text, replyLang, standaloneGuest);
       if (sch && (guidance?.sources.length === 0 || sch.sources.length > 1)) return { ...reply(sch.message, sch.sources), guidanceAnswer: { searchFailed } };
     }
