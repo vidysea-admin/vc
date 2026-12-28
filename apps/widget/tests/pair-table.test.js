@@ -170,3 +170,21 @@ test("pair table: a reply restored from history after a page change shows the sa
   assert.match(q.log.textContent, /Intro line\./);
   q.h.destroy();
 });
+
+// Part 2 (28 Dec): the closed line under an answer with no web source said "Sources" with nothing to count; it now says what the answer rests on.
+const summaries = (q) => q.log.findAll((n) => n.tagName === "SUMMARY").map((n) => n.textContent);
+test("general-knowledge label: no source -> says so (English and Hindi); real sources keep Sources (n)", async () => {
+  const noSrc = mount("German public universities usually charge no tuition.", { extra: { state: "no_sourced_answer", answerBasis: "model_knowledge" } });
+  await noSrc.ask("fees in Germany?");
+  assert.deepEqual(summaries(noSrc), ["Based on general knowledge (please check)"]);
+  noSrc.h.destroy();
+  const hi = mount("जर्मनी में सरकारी यूनिवर्सिटी में आम तौर पर ट्यूशन नहीं लगती।", { extra: { state: "no_sourced_answer", answerBasis: "model_knowledge" } });
+  await hi.ask("जर्मनी में फीस कितनी है?");
+  assert.deepEqual(summaries(hi), ["सामान्य जानकारी पर आधारित (कृपया जाँच लें)"]);
+  assert.match(hi.log.textContent, /मुझे कोई प्रासंगिक स्रोत नहीं मिला/, "the opened note keeps its meaning");
+  hi.h.destroy();
+  const withSrc = mount("A web answer.", { extra: { state: "no_sourced_answer", answerBasis: "model_knowledge", sources: [{ id: "web:1", kind: "web", title: "daad.de", url: "https://www.daad.de/" }] } });
+  await withSrc.ask("fees in Germany?");
+  assert.deepEqual(summaries(withSrc), ["Sources (1)"]);
+  withSrc.h.destroy();
+});

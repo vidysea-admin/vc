@@ -2266,7 +2266,8 @@
       // 2 Dec (Umesh): the "own knowledge" note goes in the same closed Sources dropdown as real sources, not as an open line under the reply
       else if (r.modelKnowledge && r.state !== "sign_in_required") {
         var basis = el(doc, "details", "src basis");
-        var heading = el(doc, "summary", "lbl", lang === "hi" ? "स्रोत" : "Sources");
+        // 28 Dec: two graders read the bare "Sources" with nothing to count as an empty line; the label now says what the answer rests on
+        var heading = el(doc, "summary", "lbl", lang === "hi" ? "सामान्य जानकारी पर आधारित (कृपया जाँच लें)" : "Based on general knowledge (please check)");
         var bl = el(doc, "div", "srclist");
         var note = el(doc, "span", "basisnote", lang === "hi" ? "यह जवाब मेरी अपनी जानकारी पर आधारित है। मुझे कोई प्रासंगिक स्रोत नहीं मिला।" : "From my own knowledge: I did not find a relevant source.");
         if (lang) {

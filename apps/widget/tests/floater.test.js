@@ -669,7 +669,7 @@ test("T-077 guest answer controls preserve disclosure, invitation guards and cri
     q.h.open();
     for (const question of ["42?","स्रोत?","मेरी सूची","मदद"]) await sendText(q,question);
     const basis=byClass(q.log,"basis");
-    assert.equal(basis.children[0].textContent,"स्रोत");
+    assert.equal(basis.children[0].textContent,"सामान्य जानकारी पर आधारित (कृपया जाँच लें)"); // 28 Dec: nothing to count, so the label says what the answer rests on
     assert.equal(basis.children[0].getAttribute("lang"),"hi");
     assert.equal(byClass(basis,"basisnote").textContent,"यह जवाब मेरी अपनी जानकारी पर आधारित है। मुझे कोई प्रासंगिक स्रोत नहीं मिला।");
     assert.equal(byClass(basis,"basisnote").getAttribute("lang"),"hi");
@@ -4499,10 +4499,10 @@ test("step-5 note: an answer from the model's own knowledge says so where the so
       assert.equal(basis.tagName.toLowerCase(), "details", "the note is a dropdown");
       assert.ok(!basis.open, "the dropdown starts closed");
       assert.equal(byClass(basis, "lbl").tagName.toLowerCase(), "summary");
-      assert.equal(byClass(basis, "lbl").textContent, "Sources");
+      assert.equal(byClass(basis, "lbl").textContent, "Based on general knowledge (please check)");
     }
   }
-  assert.deepEqual(notes, ["Sources" + NOTE, null, null, null, null], "only a model-knowledge reply with nothing to show gets the note, and only the fixed wording");
+  assert.deepEqual(notes, ["Based on general knowledge (please check)" + NOTE, null, null, null, null], "only a model-knowledge reply with nothing to show gets the note, and only the fixed wording");
 });
 
 test("step-5 note, hostile: no note on a crisis or sign-in reply or for look-alike markers", async () => {
@@ -4531,7 +4531,7 @@ test("step-5 note: a reopened signed-in chat shows the note on the replayed mode
   const q = setup(AUTH_CFG(), { fetch: f }); await q.h.ready; q.h.open();
   const notes = q.log.findAll(hasClass("basis"));
   assert.equal(notes.length, 1);
-  assert.equal(notes[0].textContent, "SourcesFrom my own knowledge: I did not find a relevant source.");
+  assert.equal(notes[0].textContent, "Based on general knowledge (please check)From my own knowledge: I did not find a relevant source.");
   assert.equal(notes[0].tagName.toLowerCase(), "details");
   q.h.destroy();
 });
