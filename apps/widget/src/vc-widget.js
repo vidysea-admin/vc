@@ -67,21 +67,21 @@
       nothing: "Nothing saved yet.", otherChat: "Proposed in another chat; open that chat to confirm or reject it.", memChanged: "Memory changed. Please review the current choice and try again.", memFail: "Memory could not be updated. Please review and try again.",
       rejected: "Change rejected; your confirmed preference is kept.", forgotten: "Preference forgotten.", updated: "Memory updated.", yesNo: "Please reply yes or no to the exact change shown, or use its buttons." },
     hi: { greetTitle: "नमस्ते, मैं वर्चुअल काउंसलर हूँ।", greetBody: "करियर, कोर्स और कॉलेज के बारे में मुझसे पूछिए। मैं एक AI हूँ और मुझसे गलती हो सकती है, इसलिए ज़रूरी बातें किसी काउंसलर से ज़रूर जाँच लीजिए।", nudge: "नमस्ते! करियर, कोर्स या कॉलेज के बारे में कोई सवाल है? मुझसे पूछिए।",
-      footTop: "AI मदद करता है, फ़ैसला विद्यार्थी का होता है। यह किसी काउंसलर की जगह नहीं लेता।", chats: "पिछली चैट", memory: "What I remember", mode: "बातचीत का तरीका", chat: "चैट", voice: "वॉइस", chatMode: "चैट मोड", voiceMode: "वॉइस मोड", pop: "नई विंडो में खोलें",
+      footTop: "AI मदद करता है, फ़ैसला विद्यार्थी का होता है। यह किसी काउंसलर की जगह नहीं लेता।", chats: "पिछली चैट", memory: "What I remember", /* the feature's own name, kept in English in every text (two engine tests pin it) */ mode: "बातचीत का तरीका", chat: "चैट", voice: "वॉइस", chatMode: "चैट मोड", voiceMode: "वॉइस मोड", pop: "नई विंडो में खोलें",
       close: "चैट बंद करें", openChat: "चैट खोलें", closeChat: "चैट बंद करें", log: "बातचीत", typing: "जवाब लिखा जा रहा है", message: "आपका संदेश", placeholder: "अपना सवाल लिखें", send: "भेजें",
-      retry: "दोबारा भेजें", readOnly: "सिर्फ़ पढ़ने वाली चैट", newChat: "नई चैट", startNew: "नई चैट शुरू करें", history: "चैट का इतिहास", yourMemory: "आपकी सेव की हुई जानकारी", dismiss: "अभिवादन बंद करें", mic: "आवाज़ में बातचीत शुरू करें",
+      retry: "दोबारा भेजें", readOnly: "सिर्फ़ पढ़ने के लिए चैट", newChat: "नई चैट", startNew: "नई चैट शुरू करें", history: "चैट का इतिहास", yourMemory: "आपकी सेव की हुई जानकारी", dismiss: "स्वागत संदेश बंद करें", mic: "आवाज़ में बातचीत शुरू करें",
       waiting: "जवाब का इंतज़ार है...", chatDown: "चैट अभी उपलब्ध नहीं है।", unavailable: "चैट अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर कोशिश करें।",
       tooLong: "आपका संदेश बहुत लंबा है। कृपया उसे {n} अक्षरों तक छोटा करें।", tooFast: "संदेश बहुत तेज़ी से भेजे जा रहे हैं। कृपया {n} सेकंड रुककर फिर कोशिश करें।",
-      network: "सेवा तक नहीं पहुँचा जा सका। कृपया अपना कनेक्शन देखकर फिर कोशिश करें।", tooLong413: "वह संदेश बहुत लंबा है। कृपया उसे छोटा करें।", wrong: "कुछ गड़बड़ हो गई। कृपया फिर कोशिश करें।",
+      network: "सेवा से जुड़ा नहीं जा सका। कृपया इंटरनेट देखकर फिर कोशिश करें।", tooLong413: "वह संदेश बहुत लंबा है। कृपया उसे छोटा करें।", wrong: "कुछ गड़बड़ हो गई। कृपया फिर कोशिश करें।",
       busy: "अभी बहुत सवाल आ रहे हैं। कृपया कुछ सेकंड रुककर फिर कोशिश करें।", chatBusy: "चैट अभी व्यस्त है। कृपया थोड़ी देर में फिर कोशिश करें।", cantVerify: "इस चैट की पुष्टि नहीं हो सकी। कृपया अपना लॉगिन देखकर फिर कोशिश करें।",
       stillWorking: "आपके पिछले सवाल पर अभी काम चल रहा है। कृपया कुछ सेकंड रुककर \"दोबारा भेजें\" दबाइए।", stateChanged: "याद की गई जानकारी या चैट बदल गई है। कृपया मौजूदा विकल्प देखिए, फिर अपना संदेश दोबारा भेजिए।",
       signAgain: "कृपया फिर से साइन इन कीजिए। आपका सवाल \"दोबारा भेजें\" के लिए रखा है।", noReply: "जवाब नहीं मिल सका। आपका सवाल \"दोबारा भेजें\" के लिए रखा है।",
-      askTitle: "प्रोफ़ाइल में सेव करें?", askAria: "प्रोफ़ाइल में सेव करें? {n} {items}", item: "बात", items: "बातें", save: "सेव करें", dontSave: "सेव न करें", forget: "भूल जाएँ", correct: "सुधारें", correctValue: "सही जानकारी: ", changeTo: "बदलना: ",
+      askTitle: "प्रोफ़ाइल में सेव करें?", askAria: "प्रोफ़ाइल में सेव करें? {n} {items}", item: "बात", items: "बातें", save: "सेव करें", dontSave: "सेव न करें", forget: "भूल जाएँ", correct: "सुधारें", correctValue: "सही जानकारी: ", changeTo: "बदलें: ",
       nothing: "अभी कुछ सेव नहीं है।", otherChat: "यह दूसरी चैट में सुझाया गया था। पुष्टि करने या मना करने के लिए वह चैट खोलिए।", memChanged: "सेव की हुई जानकारी बदल गई है। कृपया मौजूदा विकल्प देखकर फिर कोशिश करें।", memFail: "सेव की हुई जानकारी अपडेट नहीं हो सकी। कृपया देखकर फिर कोशिश करें।",
-      rejected: "बदलाव मना कर दिया गया; आपकी पुष्टि की हुई पसंद बनी रहेगी।", forgotten: "पसंद भुला दी गई।", updated: "जानकारी अपडेट हो गई।", yesNo: "कृपया दिखाए गए बदलाव के लिए हाँ या नहीं लिखिए, या उसके बटन दबाइए।" }
+      rejected: "बदलाव नहीं माना गया; आपकी पुष्टि की हुई पसंद बनी रहेगी।", forgotten: "पसंद हटा दी गई।", updated: "जानकारी अपडेट हो गई।", yesNo: "कृपया दिखाए गए बदलाव के लिए हाँ या नहीं लिखिए, या उसके बटन दबाइए।" }
   };
   // 28 Dec (T-048): the two standalone "I can't verify" lines the live page check replaces, in every language the engine says them in (MISSING_ASSESSMENT_NAMES_BY_LANG, MISSING_LEARNING_STYLE_BY_LANG).
-  var UNVERIFIED_NAMES = ["I can't verify the names of your completed assessments yet.", "Aapke poore hue assessments ke naam abhi pakke taur par nahi dekhe ja sakte.", "आपके पूरे हुए असेसमेंट के नाम अभी पक्के तौर पर नहीं देखे जा सकते।"];
+  var UNVERIFIED_NAMES = ["I can't verify the names of your completed assessments yet.", "Aapke poore hue assessments ke naam abhi pakke taur par nahi dekhe ja sakte.", "आपके पूरे किए गए असेसमेंट के नाम अभी पक्के तौर पर नहीं देखे जा सकते।"];
   var UNVERIFIED_STYLE = ["I can't verify your learning-style result yet.", "Aapke learning style ka result abhi pakke taur par nahi dekha ja sakta.", "आपकी सीखने की शैली का नतीजा अभी पक्के तौर पर नहीं देखा जा सकता।"];
   function chromeFor(lang) { return CHROME_TEXT[isHindi(lang) ? "hi" : "en"]; } // by the page language: for what is drawn once
   var DEFAULT_COLOR = "#0a1e44"; // Vidysea navy
@@ -454,6 +454,21 @@
     return /^hi(-|_|$)/i.test(String(lang || "").trim());
   }
 
+  // 28 Dec (T-048): the language a typed line gives the controls, one rule for guest and signed in. "hi" for any Devanagari letter; "en" for a line with two or more real
+  // Latin words ("tell me about fees"); "" (no change) for the rest: one word, ok/thanks, a code or exam name (B.Tech, IELTS, MBA), digits, emoji. Hinglish is Latin, so it gives English controls.
+  var FILLER_WORDS = /^(?:ok|okay|yes|no|yeah|yep|thanks|thank|you|sure|hi|hello|please|hmm|oh|k)$/i;
+  function lineLang(text) {
+    var said = String(text || "");
+    if (/(?=\p{L})\p{Script=Devanagari}/u.test(said)) return "hi";
+    var words = said.match(/[A-Za-z][A-Za-z.]*/g) || [], real = 0;
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (w.indexOf(".") >= 0 || FILLER_WORDS.test(w) || (w.length > 1 && w === w.toUpperCase())) continue; // a code, an exam, a filler
+      real++;
+    }
+    return real >= 2 ? "en" : "";
+  }
+
   function helpText(lang) {
     return isHindi(lang) ? HELP_HI : HELP;
   }
@@ -479,7 +494,7 @@
   };
   var VOICE_ACTIVITY_TEXT = {
     en: { listening: "Listening", thinking: "Thinking", speaking: "Speaking", stop: "Stop talking" },
-    hi: { listening: "सुन रहा हूँ", thinking: "सोच रहा हूँ", speaking: "बोल रहा हूँ", stop: "बोलना बंद करें" }
+    hi: { listening: "सुन रहे हैं", thinking: "सोच रहे हैं", speaking: "बोल रहे हैं", stop: "बोलना बंद करें" }
   };
 
   // What the log shows when the voice add-on falls back to text (the voice.js "fallback" event).
@@ -1818,7 +1833,7 @@
     form.appendChild(sendBtn);
 
     var foot = el(doc, "div", "foot");
-    foot.appendChild(el(doc, "span", "", chromeFor(pageLang(doc)).footTop));
+    var footTop = el(doc, "span", "", chromeFor(pageLang(doc)).footTop); foot.appendChild(footTop);
     foot.appendChild(el(doc, "span", "help", FOOTER_HELP));
 
     // ---- 28 Dec: "Ask a human counsellor", the student's side. Signed-in only. The server's own texts are used wherever it sends them; HO_TEXT holds only what it does not.
@@ -2182,13 +2197,12 @@
       if (!dead && !busy && !waitTimer) status.textContent = "";
     }
     // 28 Dec (T-048): Hindi when the page is Hindi or the student writes Devanagari; Hinglish and English keep the English controls. A guest follows the last question (guestHindi).
-    // Signed in: the last line the student wrote (Devanagari is Hindi, anything else English), else the page language.
+    // Signed in: the last line the student wrote that says a language (lineLang), else the page language.
     function studentHindi() {
       for (var i = (hist ? hist.length : 0) - 1; i >= 0; i--) {
         if (hist[i].cls !== "me") continue;
-        var said = String(hist[i].text || "");
-        if (/[\u0900-\u097f]/.test(said)) return true;
-        if (/[A-Za-z]{2}/.test(said)) return false;
+        var kind = lineLang(hist[i].text);
+        if (kind) return kind === "hi";
       }
       return isHindi(pageLang(doc));
     }
@@ -2203,6 +2217,7 @@
       input.placeholder = readOnlyChat ? C.readOnly : C.placeholder;
       input.setAttribute("aria-label", C.message); input.setAttribute("lang", lg); sendBtn.setAttribute("lang", lg);
       sendBtn.textContent = auth && pendingTurn ? C.retry : C.send;
+      footTop.textContent = C.footTop; // the footer's first line follows the controls (the helpline line below it is never changed)
     }
     applyChrome();
     // A chip: a link (new tab, no opener) only for an http(s) address that sanitizeUrl accepted; plain text otherwise.
@@ -2382,8 +2397,7 @@
         if (!t || typeof t.q !== "string" || typeof t.a !== "string" || !t.q || t.state === "escalated") return;
         var question = t.q.slice(0, MAX_TEXT), automatic = question === OUTCOME_TURN_TEXT; // 22 Dec: the chat's own turn about the page; nobody typed it
         if (automatic) { /* its answer is drawn, its text is not */ }
-        else if (hindiLetter.test(question)) guestHindi = true;
-        else if (latinLetter.test(question)) guestHindi = false;
+        else { var ql = lineLang(question); if (ql) guestHindi = ql === "hi"; }
         if (!automatic) add("me", question);
         var r = normalizeReply({ state: t.state, message: t.a.slice(0, 8000), sources: t.sources, claims: [] });
         if (t.a || r.state !== "ok") showReply(r);
@@ -2414,6 +2428,8 @@
       var same = false, ok = false;
       try { var u = new URL(href); ok = u.protocol === "https:" && !u.username && !u.password && !u.port && UI_HOSTS.indexOf(u.hostname) >= 0; same = ok && !!pageHost && u.host === pageHost; } catch (e) { same = false; ok = false; }
       if (!same && !ok) return null;
+      // 28 Dec: the page is already open, so there is nothing to open
+      if (same) { try { var here = carryPath().replace(/(.)\/+$/, "$1"), there = new URL(href).pathname.replace(/(.)\/+$/, "$1"); if (here && here === there) return null; } catch (e) { /* keep the link */ } }
       var a = el(doc, "a", cls, label);
       a.href = href;
       if (same) a.addEventListener("click", markReopen);
@@ -5839,8 +5855,7 @@
       if (!text || busy || dead || waitTimer) return;
       if (text.length > MAX_TEXT) { add("err", ui().tooLong.replace("{n}", fmt(MAX_TEXT))); return; } // the API rejects over 4000 with a 400; keep the text in the box
       if (!silent && !again) {
-        if (hindiLetter.test(text)) guestHindi = true;
-        else if (latinLetter.test(text)) guestHindi = false;
+        var tl = lineLang(text); if (tl) guestHindi = tl === "hi";
         newQuestion();
         add("me", text);
         input.value = ""; updateCount();

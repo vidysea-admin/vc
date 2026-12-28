@@ -1073,7 +1073,7 @@ export const NO_REPORT_LINE: Readonly<Record<Own, string>> = Object.freeze({
 export const MISSING_ASSESSMENT_NAMES_BY_LANG: Readonly<Record<Own, string>> = Object.freeze({
   en: "I can't verify the names of your completed assessments yet.",
   "hi-Latn": "Aapke poore hue assessments ke naam abhi pakke taur par nahi dekhe ja sakte.",
-  hi: "आपके पूरे हुए असेसमेंट के नाम अभी पक्के तौर पर नहीं देखे जा सकते।",
+  hi: "आपके पूरे किए गए असेसमेंट के नाम अभी पक्के तौर पर नहीं देखे जा सकते।",
 });
 export const MISSING_LEARNING_STYLE_BY_LANG: Readonly<Record<Own, string>> = Object.freeze({
   en: "I can't verify your learning-style result yet.",
@@ -1083,8 +1083,8 @@ export const MISSING_LEARNING_STYLE_BY_LANG: Readonly<Record<Own, string>> = Obj
 /** The headings of the Combined Report summary. The Sources line stays as it is: it names the data source. */
 export const REPORT_WORDS: Readonly<Record<Own, Readonly<Record<"head" | "strengths" | "grow" | "advice", string>>>> = Object.freeze({
   en: { head: "Your Pathlynks Combined Report, in short:", strengths: "Strengths", grow: "Areas to grow", advice: "Recommendation" },
-  "hi-Latn": { head: "Aapki PathLynks Combined Report, sankshep mein:", strengths: "Aapki khoobiyan", grow: "Jahan sudhaar ho sakta hai", advice: "Sujhav" },
-  hi: { head: "आपकी PathLynks Combined Report, संक्षेप में:", strengths: "आपकी खूबियाँ", grow: "जहाँ सुधार हो सकता है", advice: "सुझाव" },
+  "hi-Latn": { head: "Aapki PathLynks Combined Report, sankshep mein:", strengths: "Aapki khoobiyan", grow: "Jahan aur kaam kar sakte hain", advice: "Sujhav" },
+  hi: { head: "आपकी PathLynks Combined Report, संक्षेप में:", strengths: "आपकी खूबियाँ", grow: "जहाँ और काम कर सकते हैं", advice: "सुझाव" },
 });
 /** How many assessments are finished, and what they look at. */
 export function finishedLine(lang: Own, n: number, names: readonly string[]): string {

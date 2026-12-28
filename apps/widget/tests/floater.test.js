@@ -686,7 +686,7 @@ test("T-077 guest answer controls preserve disclosure, invitation guards and cri
   }
 });
 
-test("T-077 guest composer starts in the page language and never changes signed-in retry", async () => {
+test("T-077 guest composer starts in the page language; a signed-in student on a Hindi page gets the Hindi controls and Retry", async () => {
   const q = setup({}, {pageLang:"hi-IN"});
   assert.equal(q.input.getAttribute("aria-label"), "आपका संदेश");
   assert.equal(byClass(q.shadow, "send").textContent, "भेजें");

@@ -74,3 +74,25 @@ test("Hindi texts hold no Latin words beyond the allow-list, Hinglish none in De
   assert.deepEqual(r.latin, []);
   assert.deepEqual(r.deva, []);
 });
+
+// 28 Dec repair: no Hindi or Hinglish fixed line names a gender for the student or the counsellor. Passive lines ("nahi ki ja sakti") agree with the thing and are fine.
+test("fixed Hindi and Hinglish lines carry no gendered first-person or addressee form", async () => {
+  const { readFileSync } = await import("node:fs");
+  const root = new URL("../../../", import.meta.url);
+  const files = ["packages/engine/src/student/lang.ts", "packages/engine/src/student/classify.ts", "packages/engine/src/student/graph.ts", "packages/engine/src/tools/catalog.ts", "packages/engine/src/tools/navigate.ts", "apps/widget/src/vc-widget.js"];
+  const GENDERED = /चाहत[ाी]|(?:ता|ती)\s+(?:हूँ|हूं)|(?:रहा|रही)\s+(?:हूँ|हूं)|सकत[ाी]\s+(?:हूँ|हूं)|(?:गया|गई|गयी)\s+(?:हूँ|हूं)|\bchaht[ai]\b|\b(?:karta|karti|sakta|sakti|raha|rahi|gaya|gayi)\s+hoon\b|(?<!\b(?:ja|khul)\s)\b(?:sakta|sakti)\b(?!\s+hai)/iu;
+  const found: string[] = [];
+  for (const f of files) {
+    readFileSync(new URL(f, root), "utf8").split("\n").forEach((line, i) => {
+      if (/^\s*(?:\/\/|\*|\/\*)/.test(line)) return;
+      for (const m of line.matchAll(/"(?:[^"\\\n]|\\.)*"|`(?:[^`\\\n]|\\.)*`/g)) {
+        const t = m[0];
+        if (/\(\?:|\\[bsdwpP]|\[\^/.test(t)) continue; // a pattern
+        const words = t.split(/\s+/).length;
+        if (words < 3 || (words >= 8 && !/[.?!।:;,]/.test(t))) continue; // one word of a list, or a word list the classifier reads: not a text
+        if (GENDERED.test(t)) found.push(`${f}:${i + 1} ${t.slice(0, 80)}`);
+      }
+    });
+  }
+  assert.deepEqual(found, []);
+});

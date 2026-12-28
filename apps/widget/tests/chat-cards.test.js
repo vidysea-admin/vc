@@ -705,3 +705,16 @@ test("C5: the card and its answers in Hindi", async () => {
   const q = await addPage({ ui }); assert.match(q.log.textContent, /विश्वविद्यालय: Heidelberg University/); tickIt(q); await q.press("Add"); assert.ok(q.btn("जुड़ गया")); assert.match(q.log.textContent, /जुड़ गया। आपका रोडमैप फिर से बनाना होगा।/); assert.deepEqual(linkTo(q, "पेज दोबारा लोड करें"), [PL + "/career-quest/roadmap"]); q.h.destroy();
   const full = await addPage({ ui, add: () => resp(400, {}) }); tickIt(full); await full.press("Add"); assert.match(full.log.textContent, /साइट ने इसे नहीं जोड़ा। आप ज़्यादा से ज़्यादा 8 रख सकते हैं।/); full.h.destroy();
 });
+
+// 28 Dec repair: a tool card whose page is already open has no open button; on another page it has one.
+test("ToolCard: no open button when the page is already open", async () => {
+  const here = page({ ui: surface([toolCard]), path: "/search" });
+  await here.ask();
+  assert.equal(here.log.findAll((n) => n.tagName === "A" && n.textContent === "Open").length, 0);
+  assert.match(here.log.textContent, /University Search/);
+  here.h.destroy();
+  const other = page({ ui: surface([toolCard]), path: "/student/dashboard" });
+  await other.ask();
+  assert.equal(other.log.findAll((n) => n.tagName === "A" && n.textContent === "Open").length, 1);
+  other.h.destroy();
+});

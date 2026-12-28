@@ -62,7 +62,7 @@ function page(o) {
     return resp(200, { state: "ok", message: o.reply || "Here is what I found.", claims: [], sources: [] });
   };
   const base = { ok: true, errors: [], title: "Career Counsellor", color: "#1f5fbf", voice: false, warnings: [], theme: "light", layout: "float" };
-  const cfg = Object.assign(base, { mode: "proxy", key: "", turnUrl: BASE + "/threads", authenticated: { basePath: BASE, getHeaders: async () => ({ Authorization: "Bearer aaaa.bbbb.cccc" }) }, site: "" });
+  const cfg = o.guest ? Object.assign(base, { mode: "key", key: "vck_pub_acme_SECRETSECRETSECRET", turnUrl: "https://vc.example.org/v1/public/chat/turns", site: "acme" }) : Object.assign(base, { mode: "proxy", key: "", turnUrl: BASE + "/threads", authenticated: { basePath: BASE, getHeaders: async () => ({ Authorization: "Bearer aaaa.bbbb.cccc" }) }, site: "" });
   const h = W.mount(cfg, doc, fetchImpl, { win, nudgeMs: [0, 0], profilePollMs: [] });
   const shadow = h.host.shadowRoot;
   return { h, doc, shadow, input: shadow.find((n) => n.tagName === "TEXTAREA"), send: byClass(shadow, "send") };
@@ -106,3 +106,22 @@ test("the greeting card and the footer follow the page language", async () => {
   assert.match(foot(en), /AI assists\. The student decides\. Not a substitute for a counsellor\./);
   hi.h.destroy(); en.h.destroy();
 });
+
+// 28 Dec repair: short Latin lines (ok, thanks, a code, an exam name) do not end Hindi; a real English line does. One rule for guest and signed in.
+for (const guest of [false, true]) {
+  test((guest ? "guest" : "signed in") + ": Hindi stays after ok, B.Tech, IELTS, thanks; English comes with a real English line, and the footer follows", async () => {
+    const q = page({ guest }); q.h.open(); await tick(40);
+    const foot = () => byClass(q.shadow, "foot").textContent;
+    await say(q, "मुझे इंजीनियरिंग के बारे में बताइए"); await tick(40);
+    assert.equal(labels(q).send, "भेजें");
+    for (const short of ["ok", "B.Tech", "IELTS", "thanks", "Thank you", "MBA"]) {
+      await say(q, short); await tick(40);
+      assert.equal(labels(q).send, "भेजें", short);
+      assert.match(foot(), /विद्यार्थी का होता है/, short);
+    }
+    await say(q, "tell me about the fees please"); await tick(40);
+    assert.equal(labels(q).send, "Send");
+    assert.match(foot(), /AI assists\. The student decides/);
+    q.h.destroy();
+  });
+}
