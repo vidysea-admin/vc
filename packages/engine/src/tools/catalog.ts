@@ -523,7 +523,7 @@ const DE_FEES_SAY: Readonly<Record<Lang, string>> = Object.freeze({
 });
 const DE_FEES_SOURCE: Source = Object.freeze({ id: "fees-de_blocked_account", kind: "web", title: "DAAD: costs of education and living", url: DE_FEES_URL });
 /** 28 Dec (T-12, both graders: Australia's tuition was missing): Australia publishes no range, but its government's course list gives each course's total fee (read 28 Dec 2026), so two named
- *  examples stand there, each total divided by its years. Never shown as a range, and never for an MBA, which none of them is. */
+ *  examples stand there, each total divided by its years. Never shown as a range, and never for an MBA or another subject, which none of them is. */
 const AU_COURSES = "https://search.studyaustralia.gov.au/course/";
 const AU_EXAMPLES: Readonly<Record<"bachelor" | "master", readonly { readonly at: string; readonly total: number; readonly years: number; readonly url: string }[]>> = Object.freeze({
   master: [{ at: "Southern Cross University", total: 52000, years: 2, url: AU_COURSES + "master-of-information-technology/7944248b46063a7fd60606b96b0b003a" }, { at: "University of Melbourne", total: 128000, years: 2, url: AU_COURSES + "master-of-information-technology/aa68186fd4bde470779daf6ed24f38d4" }],
@@ -532,9 +532,9 @@ const AU_EXAMPLES: Readonly<Record<"bachelor" | "master", readonly { readonly at
 function auFees(level: "bachelor" | "master", lang: Lang): string {
   const said = AU_EXAMPLES[level].map((x) => `${x.at} AUD ${(x.total / x.years).toLocaleString("en-US")} (${{ en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang]} ₹${lakhs((x.total / x.years) * RUPEES.AUD!)} ${lang === "hi" ? "लाख" : "lakh"})`).join(", ");
   const degree = level === "master" ? "Master" : "Bachelor", two = AU_EXAMPLES[level].length > 1;
-  return { en: `no official range is published; ${two ? "two examples" : "one example"} for a ${degree} of IT: ${said} (Study Australia, checked 28 Dec 2026)`,
-    "hi-Latn": `koi official range nahi hai; ${degree} of IT ${two ? "ke do udaharan" : "ka ek udaharan"}: ${said} (Study Australia, 28 Dec 2026 ko dekha)`,
-    hi: `कोई आधिकारिक रेंज नहीं है; ${degree} of IT ${two ? "के दो उदाहरण" : "का एक उदाहरण"}: ${said} (Study Australia, 28 दिसंबर 2026 को देखा)` }[lang];
+  return { en: `no official range is published; ${two ? "two examples" : "one example"} for a ${degree} of IT (other subjects differ): ${said} (Study Australia, checked 28 Dec 2026)`,
+    "hi-Latn": `koi official range nahi hai; ${degree} of IT ${two ? "ke do udaharan" : "ka ek udaharan"} (doosre subjects ki fees alag): ${said} (Study Australia, 28 Dec 2026 ko dekha)`,
+    hi: `कोई आधिकारिक रेंज नहीं है; ${degree} of IT ${two ? "के दो उदाहरण" : "का एक उदाहरण"} (दूसरे विषयों की फीस अलग): ${said} (Study Australia, 28 दिसंबर 2026 को देखा)` }[lang];
 }
 /** "How much does it cost to study in Germany?" asks what the course costs too; a visa, funds or living-cost ask does not. */
 const STUDY_COST_WORD = W(String.raw`\bcosts?\b|\bexpens\w*|\bkharch\w*|खर्च`);
@@ -555,6 +555,10 @@ function feesLevel(text: string): "bachelor" | "master" | undefined {
   const t = text.normalize("NFC").toLowerCase().replaceAll("’", "'"), m = FEES_MASTER.test(t), b = FEES_BACHELOR.test(t);
   return m && b ? (FEES_DONE.test(t) ? "master" : undefined) : m === b ? undefined : m ? "master" : "bachelor";
 }
+/** 28 Dec (review): the Australian examples are IT courses, so a master's in nursing or law gets none of them. */
+const OTHER_SUBJECT = /(?<![\p{L}\p{M}])(?:(?:mechanical|civil|electrical|electronics|biomedical|chemical|aerospace|automotive)\s+engineering|business|management|finance|marketing|accounting|economics|law|psychology|public\s+health|nursing|biotech\w*|biology|physics|chemistry|math\w*|statistics|architecture|design|media|medicine|mbbs|pharmacy|hospitality|hotel|social\s+work|teaching|physiotherapy|dentistry)(?![\p{L}\p{M}])|नर्सिंग|कानून|मैनेजमेंट|बिज\u093C?नेस|फ\u093C?ाइनेंस|साइकोलॉजी|मेडिसिन/iu;
+const COMPUTING = /(?<![\p{L}\p{M}])(?:comput\w*|cse?|ai|artificial\s+intelligence|data|machine\s+learning|cyber\w*|software|information\s+technology)(?![\p{L}\p{M}])|कंप्यूटर|कम्प्यूटर/iu;
+const showsAuFees = (level: "bachelor" | "master", text: string): boolean => { const t = text.normalize("NFC"); return !asksMba(level, text) && (!OTHER_SUBJECT.test(t) || COMPUTING.test(t) || /\bIT\b/.test(t)); };
 const asksMba = (level: string, text: string): boolean => level === "master" && /(?<![\p{L}\p{M}])mba(?![\p{L}\p{M}])|एमबीए/iu.test(text);
 function pairFeeLines(pair: readonly CuratedFigure[], lang: Lang, text: string): string[] {
   const level = feesLevel(text);
@@ -566,7 +570,7 @@ function pairFeeLines(pair: readonly CuratedFigure[], lang: Lang, text: string):
   return [lead, ...pair.map((f) => {
     const name = PAIR_SHORT[f.id]!.name[lang], fees = PAIR_FEES[f.id];
     if (f.id === "de_blocked_account") return `${name}: ${DE_FEES_SAY[lang]}`;
-    if (f.id === "au_living_funds" && !mba) return `${name}: ${auFees(level, lang)}`;
+    if (f.id === "au_living_funds" && showsAuFees(level, text)) return `${name}: ${auFees(level, lang)}`;
     if (!fees) return `${name}: ${{ en: "I have no official figure for this yet, so check the fee on the programme's own page", "hi-Latn": "iska official figure abhi mere paas nahi hai, programme ke apne page par fee dekhiye", hi: "इसका आधिकारिक आँकड़ा अभी मेरे पास नहीं है, कोर्स के अपने पेज पर फीस देखिए" }[lang]}`;
     const amounts = fees[level], money = amounts.map((a) => `${fees.sign}${a.toLocaleString("en-US")}`).join("–"), rupees = amounts.map((a) => lakhs(a * RUPEES[fees.cur]!)).join("–");
     return `${name}: ${amounts.length === 1 ? average : ""}${money}, ${about} ₹${rupees} ${lakh} (${fees.by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(FEES_READ, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`;
@@ -610,7 +614,7 @@ export const feesShownBelow = (text: string): boolean => feesLevel(text) !== und
 /** The official pages behind the comparison block: each country's living-money page, then its tuition page when a fee line is printed. */
 export function pairSources(pair: readonly CuratedFigure[], shown: readonly CuratedFigure[], text: string): Source[] {
   const level = feesLevel(text);
-  return [...shown.map(figureSource), ...(level === undefined ? [] : pair.flatMap((f): Source[] => { const x = PAIR_FEES[f.id]; return f.id === "de_blocked_account" ? [DE_FEES_SOURCE] : f.id === "au_living_funds" && !asksMba(level, text) ? AU_EXAMPLES[level].map((e, i) => ({ id: `fees-${f.id}-${level}-${i}`, kind: "web", title: `Study Australia: ${level === "master" ? "Master" : "Bachelor"} of IT, ${e.at}`, url: e.url })) : x ? [{ id: `fees-${f.id}-${level}`, kind: "web", title: `${x.by}: tuition fees`, url: x.url[level] }] : []; }))];
+  return [...shown.map(figureSource), ...(level === undefined ? [] : pair.flatMap((f): Source[] => { const x = PAIR_FEES[f.id]; return f.id === "de_blocked_account" ? [DE_FEES_SOURCE] : f.id === "au_living_funds" && showsAuFees(level, text) ? AU_EXAMPLES[level].map((e, i) => ({ id: `fees-${f.id}-${level}-${i}`, kind: "web", title: `Study Australia: ${level === "master" ? "Master" : "Bachelor"} of IT, ${e.at}`, url: e.url })) : x ? [{ id: `fees-${f.id}-${level}`, kind: "web", title: `${x.by}: tuition fees`, url: x.url[level] }] : []; }))];
 }
 const lakhs = (rupees: number): string => String(Math.round(rupees / 10_000) / 10);
 /** "30 lakh", "1 crore" in rupees; undefined for a range or anything else, which gets no sum. */

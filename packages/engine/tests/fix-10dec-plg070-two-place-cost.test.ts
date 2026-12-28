@@ -192,7 +192,7 @@ test("23 Dec: a follow-up on the same two countries does not print the figures a
 test("24 Dec: a comparison that names a level gets the official yearly tuition; a country without a figure is said so", async () => {
   const t12 = await guest("Both take one to two years.")("Compare masters in computer science in Canada and Australia for an Indian student");
   const m = t12.response.message ?? "";
-  assert.match(m, /Official tuition for one year, international master's students:\nCanada: average CAN\$24,028, about ₹15\.5 lakh \(EduCanada, checked 24 Dec 2026\)\nAustralia: no official range is published; two examples for a Master of IT: Southern Cross University AUD 26,000 \(about ₹[\d.]+ lakh\), University of Melbourne AUD 64,000 \(about ₹[\d.]+ lakh\) \(Study Australia, checked 28 Dec 2026\)/u, m);
+  assert.match(m, /Official tuition for one year, international master's students:\nCanada: average CAN\$24,028, about ₹15\.5 lakh \(EduCanada, checked 24 Dec 2026\)\nAustralia: no official range is published; two examples for a Master of IT \(other subjects differ\): Southern Cross University AUD 26,000 \(about ₹[\d.]+ lakh\), University of Melbourne AUD 64,000 \(about ₹[\d.]+ lakh\) \(Study Australia, checked 28 Dec 2026\)/u, m);
   assert.equal(t12.response.sources.filter((x) => x.url?.startsWith("https://search.studyaustralia.gov.au/course/master-of-information-technology/")).length, 2, "each example has its own page");
   assert.ok(t12.response.sources.some((x) => x.url?.startsWith("https://www.educanada.ca/")), JSON.stringify(t12.response.sources));
   const t23 = (await guest(LEANS)(T23)).response.message ?? "";
@@ -207,11 +207,18 @@ test("24 Dec: a comparison that names a level gets the official yearly tuition; 
   assert.match(none.response.message ?? "", /Germany: state universities mostly charge no tuition, only a semester contribution of €70–€430;[^\n]*€1,500 a semester[^\n]*\(DAAD, checked 24 Dec 2026\)\nAustralia: no official range is published; two examples/u);
   assert.deepEqual(none.response.sources.filter((x) => x.id.startsWith("fees-")).map((x) => new URL(x.url!).hostname), ["www.daad.de", "search.studyaustralia.gov.au", "search.studyaustralia.gov.au"]);
   // 28 Dec: a bachelor's ask gets its own example, a Hinglish ask gets the same line in Hinglish, and an MBA ask gets no IT degree as a stand-in.
-  assert.match((await guest()("Compare the cost of a bachelor's in Canada and Australia")).response.message ?? "", /Australia: no official range is published; one example for a Bachelor of IT: University of Canberra AUD 38,000 /u);
-  assert.match((await guest()("Canada ya Australia, masters ka kharcha kahan kam hai?")).response.message ?? "", /Australia: koi official range nahi hai; Master of IT ke do udaharan: Southern Cross University AUD 26,000 /u);
+  assert.match((await guest()("Compare the cost of a bachelor's in Canada and Australia")).response.message ?? "", /Australia: no official range is published; one example for a Bachelor of IT \(other subjects differ\): University of Canberra AUD 38,000 /u);
+  assert.match((await guest()("Canada ya Australia, masters ka kharcha kahan kam hai?")).response.message ?? "", /Australia: koi official range nahi hai; Master of IT ke do udaharan \(doosre subjects ki fees alag\): Southern Cross University AUD 26,000 /u);
   const mba = await guest()("Compare the cost of an MBA in Canada and Australia");
   assert.match(mba.response.message ?? "", /Australia: I have no official figure for this yet/u, mba.response.message ?? "");
   assert.ok(!mba.response.sources.some((x) => x.url?.includes("studyaustralia")), "no course page for an MBA");
+  // 28 Dec (review): the examples are IT courses, so another subject gets neither them nor their pages; an IT ask still does.
+  for (const q of ["Compare the cost of a masters in nursing in Canada and Australia", "Compare the cost of a master's in law in Canada and Australia"]) {
+    const other = await guest()(q);
+    assert.doesNotMatch(other.response.message ?? "", /Master of IT/u, q);
+    assert.ok(!other.response.sources.some((x) => x.url?.includes("studyaustralia")), q);
+  }
+  assert.match((await guest()("Compare the cost of a masters in data science in Canada and Australia")).response.message ?? "", /two examples for a Master of IT/u);
   const open = await guest()("Germany vs UK, which is cheaper to live in?");
   assert.doesNotMatch(open.response.message ?? "", /Official tuition/u, "no level named, no fee line");
   assert.ok(!open.response.sources.some((x) => x.id.startsWith("fees-")));

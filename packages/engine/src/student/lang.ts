@@ -1058,7 +1058,7 @@ const aboutLines = (lang: Own, names: readonly string[]): string => {
   return names.some(about) ? `${names.length === 1 ? { en: "What it looks at:", "hi-Latn": "Yeh kya dekhta hai:", hi: "यह क्या देखता है:" }[lang] : { en: "What each one looks at:", "hi-Latn": "Har ek kya dekhta hai:", hi: "हर एक क्या देखता है:" }[lang]}\n${names.map((n) => `- ${n}${about(n) ? `: ${about(n)}` : ""}`).join("\n")}` : "";
 };
 /** "assessment results", "assessment ke natije", "असेसमेंट के नतीजे": what follows the word when the results are meant, not the list of assessments. */
-export const OF_RESULT = String.raw`\s+(?:(?:ke|ki|के|की)\s+)?(?:results?|scores?|reports?|nat(?:ee|i)je|नतीज|रिज\u093C?ल्ट|परिणाम|स्कोर|रिपोर्ट)`;
+export const OF_RESULT = String.raw`\s+(?:(?:k[aeio]|mein|के|की|का|को|में)\s+)?(?:(?:results?|scores?|reports?|nat(?:ee|i)j[ea])(?![\p{L}\p{M}])|नतीज|रिज\u093C?ल्ट|परिणाम|स्कोर|रिपोर्ट)`;
 export const REPORT_UNREAD: Readonly<Record<Own, string>> = Object.freeze({
   en: "I can't read your assessment results from the Combined Report right now.",
   "hi-Latn": "Combined Report se aapke assessment results abhi padhe nahi ja sakte.",
@@ -1070,11 +1070,15 @@ export function finishedLine(lang: Own, n: number, names: readonly string[]): st
   return { en: `You have finished ${n} assessment${n === 1 ? "" : "s"}${list}.`, "hi-Latn": `Aapne ${n} assessment${n === 1 ? "" : "s"} poore kiye hain${list}.`, hi: `आपने ${n} असेसमेंट पूरे किए हैं${list}।` }[lang] + (about && ` ${about}`);
 }
 /** Where the student reads what an assessment found about them. */
-export const VIEW_REPORT: Readonly<Record<Own, string>> = Object.freeze({
+const VIEW_REPORT: Readonly<Record<Own, string>> = Object.freeze({
   en: "What each one found about you is in its own report: open My Report and press View Report beside it.",
   "hi-Latn": "Har ek mein aapke baare mein kya nikla, woh uski apni report mein hai: My Report kholiye aur uske saamne View Report dabaiye.",
   hi: "हर एक में आपके बारे में क्या निकला, वह उसकी अपनी रिपोर्ट में है: My Report खोलिए और उसके सामने View Report दबाइए।",
 });
+/** The report itself is asked for, not only the results. */
+export const REPORT_NAMED_RE = /(?<![\p{L}\p{M}])reports?(?![\p{L}\p{M}])|रिपोर्ट/iu;
+/** The same, and for a student who asked for the report itself, that the chat did not open it. */
+export const viewReport = (lang: Own, asked: boolean): string => (asked ? { en: "I can't open the report here. ", "hi-Latn": "Report yahan nahi khul sakti. ", hi: "रिपोर्ट यहाँ नहीं खुल सकती। " }[lang] : "") + VIEW_REPORT[lang];
 /** Why a match is there: the finished assessments, and what the site does not tell. `strong` = the traits it does name. */
 export function matchReason(lang: Own, o: { one: boolean; scored: boolean; strong: string; done: number; names: readonly string[] }): string {
   const { one, scored, strong } = o, about = strong || !one ? "" : aboutLines(lang, o.names), list = !about && o.names.length > 0 ? `: ${o.names.join(", ")}` : "";
@@ -1096,10 +1100,14 @@ export function matchQuestion(lang: Own, match: string, goal?: string, other?: {
     hi: `आपका सहेजा हुआ करियर लक्ष्य, ${goal}, ${other.name} में आता है, जो इस सूची में नंबर ${other.place} पर है।` }[lang] };
   return { ask: `${{ en: `Your saved career goal is ${goal}.`, "hi-Latn": `Aapka saved career goal ${goal} hai.`, hi: `आपका सहेजा हुआ करियर लक्ष्य ${goal} है।` }[lang]} ${which}` };
 }
-/** The results asked for again right after they were told: short, complete in itself, and a choice between the top matches. */
-export function resultsInShort(lang: Own, n: number, names: readonly string[], best: string, top: readonly string[]): { message: string; ask: string } {
-  const list = names.length > 0 ? ` (${names.join(", ")})` : "", or = { en: "or", "hi-Latn": "ya", hi: "या" }[lang], pick = top.length > 1 ? `${top.slice(0, -1).join(", ")} ${or} ${top.at(-1)}` : top.join("");
-  return { message: `${{ en: `In short: you have finished ${n} assessment${n === 1 ? "" : "s"}${list}.`, "hi-Latn": `Short mein: aapne ${n} assessment${n === 1 ? "" : "s"} poore kiye hain${list}.`, hi: `संक्षेप में: आपने ${n} असेसमेंट पूरे किए हैं${list}।` }[lang]} ${best} ${VIEW_REPORT[lang]}`,
+/** The results asked for again right after they were told: short, complete in itself, and a choice between the top matches; undefined with nothing to choose from.
+ *  A choice asks by place ("my second match"), so the name from the student's record is not saved as their own message. */
+export function resultsInShort(lang: Own, n: number, names: readonly string[], best: string, matches: readonly string[]): { message: string; ask: string; chips: { label: string; ask: string }[] } | undefined {
+  const place = { en: ["first", "second", "third"], "hi-Latn": ["pehla", "doosra", "teesra"], hi: ["पहला", "दूसरा", "तीसरा"] }[lang];
+  const chips = matches.slice(0, 3).map((label, i) => ({ label, ask: { en: `Why does my ${place[i]} match fit me?`, "hi-Latn": `Mera ${place[i]} match mere liye kyun sahi hai?`, hi: `मेरा ${place[i]} मैच मेरे लिए क्यों सही है?` }[lang] })).filter((c) => c.label.length <= 60), top = chips.map((c) => c.label);
+  if (top.length < 2) return undefined;
+  const list = names.length > 0 ? ` (${names.join(", ")})` : "", or = { en: "or", "hi-Latn": "ya", hi: "या" }[lang], pick = `${top.slice(0, -1).join(", ")} ${or} ${top.at(-1)}`;
+  return { chips, message: `${{ en: `In short: you have finished ${n} assessment${n === 1 ? "" : "s"}${list}.`, "hi-Latn": `Short mein: aapne ${n} assessment${n === 1 ? "" : "s"} poore kiye hain${list}.`, hi: `संक्षेप में: आपने ${n} असेसमेंट पूरे किए हैं${list}।` }[lang]} ${best} ${VIEW_REPORT[lang]}`,
     ask: { en: `Which would you enjoy most on an ordinary working day: ${pick}?`, "hi-Latn": `Ek aam kaam ke din mein aapko sabse zyada kya pasand aayega: ${pick}?`, hi: `काम के एक आम दिन में आपको सबसे ज़्यादा क्या पसंद आएगा: ${pick}?` }[lang] };
 }
 /** 27 Dec: words of a wish between two countries: little money, staying on, work. "PR" in capitals only: "pr" is also "par" (on). */
@@ -1142,10 +1150,14 @@ const RECORD_RECEIPT = "Your portal records are checked live.";
 const RESULTS_ASKED_RE = /(?<![\p{L}\p{M}])assessments?(?![\p{L}\p{M}])|असेसमेंट/iu; // named outright: career matches, goals, the report and others leave the same line
 /** "My shortlist results", "my school report card", "progress report": another record was asked for, so nothing about assessments was told. */
 const OTHER_RESULT_RE = /(?<![\p{L}\p{M}])(?:short-?list|favou?rite|visa|applications?|universit|college|programme|program|scholarship|progress|school|board|exam|report\s+card|activit|linked|vidysea)|शॉर्टलिस्ट|वीज\u093C?ा|स्कूल|बोर्ड|परीक्षा|प्रगति|यूनिवर्सिटी|कॉलेज/iu;
-/** Was the reply before this one about the student's assessment results? It is saved as its receipt only. */
-export function resultsJustTold(messages: readonly { role: string; text: string }[] | undefined): boolean {
+/** What the results say was asked for, not only which assessments are finished; and one assessment asked about by name. */
+const RESULTS_MEANT_RE = /results?|scores?|reports?|\bmeans?\b|matlab|nat(?:ee|i)j|नतीज|रिज\u093C?ल्ट|परिणाम|स्कोर|रिपोर्ट|मतलब/iu;
+const ONE_ASSESSMENT_RE = /learning[\s-]*style|personality|intelligence|career\s+interest|work\s+values?|सीखने\s+की\s+शैली|व्यक्तित्व|पर्सनैलिटी/iu;
+/** Was the reply before this one about the student's assessment results? It is saved as its receipt only. With `now`, the question asked this time: is it the same ask once more? */
+export function resultsJustTold(messages: readonly { role: string; text: string }[] | undefined, now?: string): boolean {
   const at = (messages ?? []).map((m) => m.role).lastIndexOf("assistant"), before = messages?.[at - 1];
-  return (messages?.[at]?.text ?? "").startsWith(RECORD_RECEIPT) && before?.role === "user" && RESULTS_ASKED_RE.test(before.text) && !OTHER_RESULT_RE.test(before.text.normalize("NFC"));
+  return (messages?.[at]?.text ?? "").startsWith(RECORD_RECEIPT) && before?.role === "user" && RESULTS_ASKED_RE.test(before.text) && !OTHER_RESULT_RE.test(before.text.normalize("NFC"))
+    && (now === undefined || (RESULTS_MEANT_RE.test(before.text.normalize("NFC")) && (!ONE_ASSESSMENT_RE.test(now) || ONE_ASSESSMENT_RE.test(before.text))));
 }
 /** 25 Dec (S-25): the student asks for the results again and still has none. The last reply stands above, so the same block is not printed twice. `tail` = the page link and the question back. */
 export function noResultsAgain(messages: readonly { role: string; text: string }[] | undefined, lang: "en" | "hi-Latn" | "hi", full: string, tail: string): string {
