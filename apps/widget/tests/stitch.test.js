@@ -147,7 +147,7 @@ test("wide page: history stands at the side and the answer is a centred, readabl
   assert.match(wide, /data-layout=page\]:not\(\[data-guest\]\)\{?[^}]*\.panel\{[^}]*display:grid/, "the page panel becomes two columns for a signed-in student");
   assert.match(wide, /\.sessions\[hidden\]\{[^}]*display:flex/, "the history list shows even while its sheet is closed");
   assert.match(wide, /aria-controls=vc-sessions\]\{display:none/, "the Past chats toggle goes away when the list is always there");
-  assert.match(css, /@media \(min-width:768px\)\{[^\n]*\.log\{[^}]*padding-(inline|left)[^}]*760px/, "the answer column is capped near 760 px");
+  assert.match(css, /@media \(min-width:768px\)\{[^\n]*\.log[,{][^}]*padding-(inline|left)[^}]*760px/, "the answer column is capped near 760 px");
   assert.ok(!/min-width:900px[^\n]*data-guest\]\s*\.sessions/.test(css), "guests have no history column");
 });
 
@@ -176,4 +176,58 @@ test("Escape closes an open sheet first and puts focus back on its button", asyn
   q.shadow.fire("keydown", { key: "Escape" });
   assert.ok(q.shadow.find(hasCls("panel")).hidden === true, "a second Escape closes the chat as before");
   q.h.destroy();
+});
+
+test("Escape while an input method is composing does nothing, with a sheet open and with none", async () => {
+  const q = mount({ signed: true }); q.h.open(); await tick(40);
+  const panel = q.shadow.find(hasCls("panel")), sessions = q.shadow.find(hasCls("sessions"));
+  q.byLabel("Past chats").fire("click");
+  for (const init of [{ key: "Escape", isComposing: true }, { key: "Escape", keyCode: 229 }]) {
+    q.shadow.fire("keydown", init);
+    assert.ok(sessions.hidden === false && panel.hidden === false, "sheet and chat stay " + JSON.stringify(init));
+  }
+  q.shadow.fire("keydown", { key: "Escape" });
+  for (const init of [{ key: "Escape", isComposing: true }, { key: "Escape", keyCode: 229 }]) {
+    q.shadow.fire("keydown", init);
+    assert.ok(panel.hidden === false, "chat stays open while composing");
+  }
+  q.h.destroy();
+});
+
+test("the wide-page resize handler is removed on destroy: mount, destroy, mount leaves one", () => {
+  const doc = makeDoc(), handlers = [];
+  const win = { innerWidth: 1366, innerHeight: 800, addEventListener(t, f) { if (t === "resize") handlers.push(f); }, removeEventListener(t, f) { const i = handlers.indexOf(f); if (i >= 0) handlers.splice(i, 1); }, open() { return null; }, resizeTo() {}, location: { origin: "https://acme.example", pathname: "/", search: "", assign() {} } };
+  const cfg = { ok: true, errors: [], title: "VC", color: "#0a1e44", voice: false, warnings: [], theme: "light", layout: "page", mode: "proxy", key: "", turnUrl: BASE + "/threads", authenticated: { basePath: BASE, getHeaders: async () => ({}) }, site: "" };
+  const f = async () => resp(200, { threads: [], memory: { items: [] } });
+  const a = W.mount(cfg, doc, f, { win, freshMs: 0, nudgeMs: [0, 0], profilePollMs: [] });
+  const n = handlers.length; a.destroy();
+  assert.ok(handlers.length < n || n === 0 || handlers.length === 0, "the first widget's handlers are gone");
+  const before = handlers.length;
+  const b = W.mount(cfg, makeDoc(), f, { win, freshMs: 0, nudgeMs: [0, 0], profilePollMs: [] });
+  assert.ok(handlers.length === before + 1, "one resize handler for the second widget");
+  b.destroy();
+  assert.equal(handlers.length, before);
+});
+
+test("wide page: Escape from a sheet whose opener is hidden puts focus in the message box", async () => {
+  const q = mount({ layout: "page", signed: true, width: 1366 }); q.h.open(); await tick(40);
+  const sheet = q.byLabel("Past chats");
+  sheet.fire("click");
+  q.shadow.fire("keydown", { key: "Escape" });
+  assert.ok(q.doc.activeElement === q.input, "focus is in the message box");
+  q.h.destroy();
+});
+
+test("a starter pressed from the keyboard leaves focus in the message box", async () => {
+  const q = mount({ origin: VY }); q.h.open(); await tick();
+  q.starters()[1].fire("click"); await tick(40);
+  assert.ok(q.doc.activeElement === q.input);
+  q.h.destroy();
+});
+
+test("wide page: the profile card and sheets share the centred 760 px column with the answers", () => {
+  const { css } = mount({ layout: "page", signed: true });
+  const line = css.split("\n").find((l) => /@media \(min-width:768px\)/.test(l));
+  assert.match(line, /\.asks[^{]*\{[^}]*760px/);
+  assert.match(line, /\.facts/);
 });

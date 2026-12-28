@@ -1545,7 +1545,7 @@
       ".starters{display:flex;flex-wrap:wrap;gap:8px;align-self:flex-start;max-width:100%}",
       ".starter{min-height:44px;padding:8px 14px;font:inherit;font-size:.88rem;text-align:left;color:var(--navy);background:var(--card);border:1px solid var(--muted);border-radius:16px;cursor:pointer}",
       "@media (max-width:480px){.hbtn{width:44px;height:44px}.head.full .hbtn{width:44px}.mode{min-height:44px}.sessions button,.memory button{min-height:44px}.sessions select{min-height:44px}.savebtns .uibtn{min-height:44px}.ask .ask-head{min-height:44px}}",
-      "@media (min-width:768px){.root[data-layout=page] .log{padding-inline:max(12px,calc((100% - 760px) / 2))}.root[data-layout=page] form{margin-inline:max(10px,calc((100% - 760px) / 2))}}",
+      "@media (min-width:768px){.root[data-layout=page] .log,.root[data-layout=page] .asks,.root[data-layout=page] .facts,.root[data-layout=page] .draft{padding-inline:max(12px,calc((100% - 760px) / 2))}.root[data-layout=page] form{margin-inline:max(10px,calc((100% - 760px) / 2))}}",
       "@media (min-width:900px){.root[data-layout=page]:not([data-guest]) .panel{display:grid;grid-template-columns:300px minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto auto}" +
         ".root[data-layout=page]:not([data-guest]) .head,.root[data-layout=page]:not([data-guest]) .foot{grid-column:1 / -1}" +
         ".root[data-layout=page]:not([data-guest]) .head{grid-row:1}.root[data-layout=page]:not([data-guest]) .memory{grid-column:2;grid-row:2}.root[data-layout=page]:not([data-guest]) .draft{grid-column:2;grid-row:3}" +
@@ -2147,7 +2147,7 @@
       starterChoices(pageOrigin, hindi).forEach(function (q) {
         var b = el(doc, "button", "starter", q);
         b.type = "button";
-        b.addEventListener("click", function () { if (busy || dead || waitTimer || destroyed) return; input.value = q; submit(true); });
+        b.addEventListener("click", function () { if (busy || dead || waitTimer || destroyed) return; input.value = q; submit(true); if (!input.disabled) input.focus(); });
         row.appendChild(b);
       });
       starterRow = row;
@@ -6295,16 +6295,18 @@
       var opener = memOpen ? memBtn : chatsOpen ? chatsBtn : draftBtn;
       setSheets(false, false, false);
       ev.stopPropagation();
-      if (opener && typeof opener.focus === "function") opener.focus();
+      var gone = opener === chatsBtn && page && win.innerWidth >= 900; // the Past chats button is hidden on a wide page: focus goes to the message box
+      if (!gone && opener && typeof opener.focus === "function") opener.focus(); else if (!input.disabled) input.focus();
       return true;
     }
     // 28 Dec (stitch): on a wide page the history list stands at the side (CSS), so the select becomes a real list; the same 900 px as the CSS, read from the window width on mount and on resize.
     if (page && auth && typeof win.addEventListener === "function") {
       var applyWide = function () { if (win.innerWidth >= 900) threadSelect.setAttribute("size", "8"); else threadSelect.removeAttribute("size"); };
       applyWide();
-      win.addEventListener("resize", applyWide);
+      listen(win, "resize", applyWide); // removed with the others on destroy
     }
     listen(shadow, "keydown", function (ev) {
+      if (ev.key === "Escape" && (ev.isComposing || ev.keyCode === 229)) return; // an input method (Hindi typing) uses Escape to cancel its own text
       if (ev.key === "Escape" && closeSheetOnEscape(ev)) return;
       if (ev.key === "Escape" && !page && !panel.hidden) { ev.stopPropagation(); shut(); }
     });
