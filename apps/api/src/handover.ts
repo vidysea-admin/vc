@@ -43,7 +43,7 @@ import {
   type HandoverLang,
   type HandoverPartKey,
 } from "@vc/schemas";
-import { crisisGuard, crisisMessageFor, detectLanguageOffline } from "@vc/engine";
+import { STUDENT_CRISIS_MESSAGE, crisisGuard, crisisMessageFor, detectLanguageOffline } from "@vc/engine";
 import { AnonymousRateLimiter } from "./anonymous.js";
 import { AuthError, bearerToken, type StudentAuthContext, type StudentJwtVerifier } from "./auth.js";
 import { isEligibleMemoryFact } from "./chat.js";
@@ -165,7 +165,10 @@ const stripInvisible = (s: string): string => s.replace(/\p{Cf}/gu, "");
  * they are not masked here either; the draft text tells the student to remove anything of that kind they typed.
  */
 export function maskedPart(key: HandoverPartKey, raw: string): { value: string; masked: boolean } {
-  const out = redactPii(stripInvisible(raw).replace(/\s+/g, " ").trim());
+  const plain = stripInvisible(raw).replace(/\s+/g, " ").trim();
+  // 28 Dec: the masking looks at the NFKC form (fullwidth digits "９８７６５..." are digits too); the student's visible text is kept as typed when nothing was masked.
+  const out = redactPii(plain.normalize("NFKC"));
+  if (out.counts.email + out.counts.phone + out.counts.name === 0) out.text = plain;
   const max = HANDOVER_PART_LIMITS[key];
   let value = out.text;
   if (value.length > max) {
@@ -215,15 +218,32 @@ export async function buildHandoverPreview(db: Db, studentId: string): Promise<A
   return parts;
 }
 
-/** 28 Dec: crisis words in the confirmed text, by the check chat uses. A check that throws returns "not urgent" and never loses the request. */
-export function crisisInParts(parts: ReadonlyArray<{ value: string }>): { urgent: boolean; message?: string } {
+/** Hinglish crisis words the offline language check reads as English ("khudkushi karunga"), so the reply is still in the student's language. */
+const HINGLISH_CRISIS_WORDS = /\b(?:khud\s*kush|khatam\s+kar|mar\s+ja|marna\s+chah|jeena\s+nahi|jina\s+nahi|zindagi\s+(?:khatam|nahi))/i;
+
+/**
+ * 28 Dec: crisis words in the confirmed text, by the check chat uses. Urgent is set the moment the guard says crisis; only the message lookup is guarded
+ * (a failure there gives the fixed English line with the helpline). A guard that itself throws returns "not urgent" and never loses the request.
+ * Language: the offline detection when it says hi or hi-Latn, else Hinglish crisis words, else the request's language when it is hi or hi-Latn, else English.
+ */
+export function crisisInParts(
+  parts: ReadonlyArray<{ value: string }>,
+  lang?: HandoverLang,
+  fns: { messageFor?: typeof crisisMessageFor; detect?: typeof detectLanguageOffline } = {},
+): { urgent: boolean; message?: string } {
+  let text: string;
   try {
-    const text = stripInvisible(parts.map((p) => p.value).join("\n"));
+    text = stripInvisible(parts.map((p) => p.value).join("\n")).normalize("NFKC");
     if (crisisGuard(text).level !== "crisis") return { urgent: false };
-    const lang = detectLanguageOffline(text).lang;
-    return { urgent: true, message: crisisMessageFor(lang, "student") };
   } catch {
     return { urgent: false };
+  }
+  try {
+    const detected = (fns.detect ?? detectLanguageOffline)(text).lang;
+    const use = detected === "hi" || detected === "hi-Latn" ? detected : HINGLISH_CRISIS_WORDS.test(text) ? "hi-Latn" : lang === "hi" || lang === "hi-Latn" ? lang : "en";
+    return { urgent: true, message: (fns.messageFor ?? crisisMessageFor)(use, "student") };
+  } catch {
+    return { urgent: true, message: STUDENT_CRISIS_MESSAGE };
   }
 }
 
@@ -353,7 +373,7 @@ export function createHandoverApi(deps: HandoverApiDeps): ApiHandler {
         });
         const createLang = asked.data.lang ?? lang;
         await assertStudentNotFenced(db, who.studentId);
-        const crisis = crisisInParts(asked.data.parts); // the words as typed, before masking
+        const crisis = crisisInParts(asked.data.parts, createLang); // the words as typed, before masking
         const out = await createHandoverRequest(db, { studentId: who.studentId, requestKey: asked.data.requestKey, lang: createLang, parts, urgent: crisis.urgent }, { now });
         return respond(out.outcome === "created" ? 201 : 200, {
           outcome: out.outcome,

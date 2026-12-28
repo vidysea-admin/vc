@@ -77,6 +77,24 @@ export function RequestDetail(p: {
           </div>
         ))}
       </dl>
+      {r.additions && r.additions.length > 0 ? (
+        <>
+          <h3>Added later by the student</h3>
+          {r.additions.map((add) => (
+            <div key={add.at} data-testid="handover-addition">
+              <p>Added later, {add.at.slice(0, 16).replace("T", " ")}</p>
+              <dl>
+                {add.parts.map((part) => (
+                  <div key={part.key}>
+                    <dt>{partLabel(part.key)}</dt>
+                    <dd style={{ whiteSpace: "pre-wrap" }}>{part.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ))}
+        </>
+      ) : null}
       {r.reply ? (
         <>
           <h3>Your reply</h3>

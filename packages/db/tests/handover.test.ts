@@ -211,3 +211,76 @@ test("the student's export leaves out counsellorId and actorId; the kind of user
 test("the queue by status has its own index { tenantId, status, sortKey }", () => {
   assert.ok(INDEX_PLAN.some((i) => i.collection === COLLECTION_NAMES.handover_requests && JSON.stringify(i.keys) === JSON.stringify({ tenantId: 1, status: 1, sortKey: 1 })));
 });
+
+// 28 Dec fix round 2: urgent text meeting an open request
+const URGENT = [{ key: "question" as const, value: "I want to end my life" }];
+const urgentOf = (db: ReturnType<typeof tenantScopedDb>, n: number, opts: ReturnType<typeof world>["opts"], parts = URGENT) =>
+  createHandoverRequest(db, { studentId: "stu-1", requestKey: KEY(n), lang: "en", parts, urgent: true }, opts);
+
+test("urgent text on an open non-urgent request raises that row: urgent, first in the queue, the new text added with its date", async () => {
+  const { A, opts } = world();
+  await mk(A, "stu-9", 9, opts);
+  const first = (await mk(A, "stu-1", 1, opts)).request;
+  const out = await urgentOf(A, 2, opts);
+  assert.equal(out.outcome, "already_open");
+  assert.equal(out.escalated, true);
+  assert.equal(out.request.requestId, first.requestId);
+  assert.equal(out.request.urgent, true);
+  assert.equal(out.request.status, "sent");
+  assert.deepEqual(out.request.additions?.map((a) => a.parts[0]!.value), ["I want to end my life"]);
+  assert.ok(out.request.additions![0]!.at);
+  assert.equal((await listHandoverQueue(A, {})).items[0]!.requestId, first.requestId);
+  // a plain second draft keeps the old answer and changes nothing
+  const plain = await mk(A, "stu-1", 3, opts);
+  assert.equal(plain.outcome, "already_open");
+  assert.equal(plain.request.additions?.length, 1);
+});
+
+test("an urgent draft on a request a counsellor already saw brings it back as sent and urgent; later reads keep it first", async () => {
+  const { A, opts } = world();
+  const r = (await mk(A, "stu-1", 1, opts)).request;
+  await moveHandover(A, { requestId: r.requestId, to: "seen", role: "counsellor", actorId: "c1" }, opts);
+  const out = await urgentOf(A, 2, opts);
+  assert.equal(out.request.status, "sent");
+  assert.equal(out.request.urgent, true);
+  const seenAgain = await moveHandover(A, { requestId: r.requestId, to: "seen", role: "counsellor", actorId: "c1" }, opts);
+  assert.equal(seenAgain.urgent, true);
+  assert.equal((await listHandoverQueue(A, {})).items[0]!.requestId, r.requestId);
+});
+
+test("only the newest three additions are kept", async () => {
+  const { A, opts } = world();
+  await mk(A, "stu-1", 1, opts);
+  for (let i = 0; i < 5; i++) await urgentOf(A, 10 + i, opts, [{ key: "question", value: `urgent ${i}` }]);
+  const got = (await listStudentHandovers(A, { studentId: "stu-1" }))[0]!;
+  assert.deepEqual(got.additions!.map((a) => a.parts[0]!.value), ["urgent 2", "urgent 3", "urgent 4"]);
+});
+
+test("the open request finished between the read and the update: the urgent text becomes a new urgent request, not lost", async () => {
+  const { A, opts, fakeDb } = world();
+  const r = (await mk(A, "stu-1", 1, opts)).request;
+  const coll = fakeDb.collection(COLLECTION_NAMES.handover_requests) as unknown as { updateOne: (f: unknown, u: unknown, o?: unknown) => Promise<unknown> };
+  const real = coll.updateOne.bind(coll);
+  let once = true;
+  coll.updateOne = async (f, u, o) => {
+    if (once) { once = false; await real({ requestId: r.requestId }, { $set: { status: "withdrawn", updatedAt: "2026-12-28T11:00:00.000Z" }, $unset: { open: "" } }); }
+    return real(f, u, o);
+  };
+  const out = await urgentOf(A, 2, opts);
+  assert.equal(out.outcome, "created");
+  assert.notEqual(out.request.requestId, r.requestId);
+  assert.equal(out.request.urgent, true);
+  assert.equal(out.request.parts[0]!.value, "I want to end my life");
+});
+
+test("the export and the erasure cover the additions", async () => {
+  const { A, opts, fakeDb } = world();
+  await mk(A, "stu-1", 1, opts);
+  await urgentOf(A, 2, opts);
+  const exp = await exportStudent(A, "stu-1");
+  assert.ok(JSON.stringify(exp.handoverRequests).includes("I want to end my life"));
+  const { requestId } = await requestErasure(A, { studentId: "stu-1", requestedBy: "c-1", reason: "student_request" });
+  await confirmTwiceAndApprove(A, { requestId, confirmedBy: "c-1" });
+  await executeErasure(A, requestId);
+  assert.equal((fakeDb.collection(COLLECTION_NAMES.handover_requests).all() as unknown[]).length, 0);
+});

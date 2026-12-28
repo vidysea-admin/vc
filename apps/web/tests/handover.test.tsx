@@ -188,3 +188,11 @@ test("a refused sign-in (401) from load, open or an action returns to the token 
   assert.deepEqual(await c.close("r-1"), { ok: false, reason: "unauthorized" });
   assert.deepEqual(await c.seen("r-1"), { ok: false, reason: "unauthorized" });
 });
+
+test("detail: later urgent additions are listed with their date, as text", () => {
+  const detail = { ...item({ status: "sent", urgent: true }), lang: "en", parts: [{ key: "question", value: "q" }], history: [], additions: [{ at: "2026-12-28T12:00:00.000Z", parts: [{ key: "question", value: "<b>new</b> words" }] }] };
+  const html = renderToStaticMarkup(<RequestDetail request={detail as never} busy={false} onReply={() => undefined} onClose={() => undefined} onBack={() => undefined} />);
+  assert.match(html, /Added later/);
+  assert.match(html, /2026-12-28/);
+  assert.match(html, /&lt;b&gt;new&lt;\/b&gt; words/);
+});

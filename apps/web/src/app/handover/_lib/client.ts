@@ -23,6 +23,8 @@ export interface HandoverDetailView extends HandoverSummaryView {
   history: { status: string; at: string; role: string; actorRole?: string }[];
   reply?: { text: string; at: string };
   helped?: boolean;
+  /** 28 Dec: urgent text the student confirmed later while this request was open (newest 3). */
+  additions?: { at: string; parts: { key: string; value: string }[] }[];
 }
 export interface HandoverList { requests: HandoverSummaryView[]; nextCursor?: string }
 

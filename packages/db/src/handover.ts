@@ -29,6 +29,12 @@ export interface HandoverHistoryEntry {
   /** 28 Dec: which kind of counsellor-side user moved it (an admin is not a counsellor). */
   actorRole?: HandoverActorRole;
 }
+export interface HandoverAddition {
+  at: string;
+  parts: HandoverPart[];
+}
+/** How many later urgent additions one open request keeps (the newest). */
+export const HANDOVER_ADDITIONS_KEPT = 3;
 export type HandoverActorRole = "counsellor" | "admin";
 export interface HandoverRequestDoc {
   _id: string;
@@ -42,6 +48,8 @@ export interface HandoverRequestDoc {
   open?: true;
   /** 28 Dec: crisis words were found in what the student confirmed. The request is kept and listed first. */
   urgent?: true;
+  /** 28 Dec: urgent text the student confirmed later, while this request was still open. The newest HANDOVER_ADDITIONS_KEPT are kept. */
+  additions?: HandoverAddition[];
   /** Orders the queue with one sort: unanswered first, then newest first. Rewritten on every move. */
   sortKey: string;
   createdAt: string;
@@ -85,17 +93,59 @@ const nowOf = (o: Clock): Date => (o.now ?? (() => new Date()))();
 
 export type CreateOutcome = "created" | "same_request" | "already_open";
 
+/**
+ * 28 Dec: the student already has an open request and confirms a new draft with crisis words. The open row is raised in one compare-and-set update on its
+ * updatedAt: urgent, back to "sent" (unread, even if a counsellor had seen it), a new sort key, and the new masked text as a dated addition (newest 3 kept).
+ * Returns undefined when the row changed under us (the caller re-reads once); the finished-in-between case is the caller's retry of the create.
+ */
+async function raiseOpenRequest(db: Db, row: HandoverRequestDoc, parts: readonly HandoverPart[], at: string): Promise<HandoverRequest | undefined> {
+  const additions = [...(row.additions ?? []), { at, parts: parts.map((p) => ({ ...p })) as HandoverPart[] }].slice(-HANDOVER_ADDITIONS_KEPT);
+  const entry: HandoverHistoryEntry = { status: "sent", at, role: "student" };
+  const res = await fencedStudentWrite(
+    db,
+    row.studentId,
+    (op) => rowsOf(db).updateOne(
+      { _id: row.requestId, open: true, updatedAt: row.updatedAt } as never,
+      { $set: { urgent: true, status: "sent", updatedAt: at, sortKey: sortKeyOf("sent", row.createdAt, row.requestId, true), additions }, $addToSet: { history: entry } } as never,
+      op,
+    ),
+    () => Promise.resolve(),
+  );
+  if (res.matchedCount !== 1) return undefined;
+  return publicOf((await rowsOf(db).findOne({ _id: row.requestId } as never))!);
+}
+
 export async function createHandoverRequest(
   db: Db,
   input: { studentId: string; requestKey: string; lang: HandoverLang; parts: readonly HandoverPart[]; urgent?: boolean },
   options: Clock = {},
-): Promise<{ outcome: CreateOutcome; request: HandoverRequest }> {
+  retried = false,
+): Promise<{ outcome: CreateOutcome; request: HandoverRequest; escalated?: true }> {
   requireScopedDb(db, "createHandoverRequest");
   requireNonEmptyFields({ studentId: input.studentId, requestKey: input.requestKey }, "createHandoverRequest");
   const { studentId, requestKey } = input;
   const byKey = async () => rowsOf(db).findOne({ studentId, requestKey } as never);
+  // Urgent text meeting an open request: raise it (twice at most, then hand back what is there). A row that finished meanwhile means a fresh create.
+  const raise = async (outcome: CreateOutcome, first: HandoverRequestDoc): Promise<{ outcome: CreateOutcome; request: HandoverRequest; escalated?: true } | "retry"> => {
+    let row: HandoverRequestDoc | null = first;
+    for (let i = 0; i < 2 && row; i++) {
+      if (!row.open) return "retry";
+      if (row.urgent && row.status === "sent" && i === 0 && outcome === "same_request") return { outcome, request: publicOf(row) };
+      const raised = await raiseOpenRequest(db, row, input.parts, nowOf(options).toISOString());
+      if (raised) return { outcome, request: raised, escalated: true };
+      row = await rowsOf(db).findOne({ _id: first.requestId } as never);
+    }
+    return row?.open ? { outcome, request: publicOf(row) } : "retry";
+  };
   const existing = await byKey();
-  if (existing) return { outcome: "same_request", request: publicOf(existing) };
+  if (existing) {
+    if (input.urgent && existing.open && !retried) {
+      const out = await raise("same_request", existing);
+      if (out !== "retry") return out;
+      return { outcome: "same_request", request: publicOf((await byKey()) ?? existing) }; // finished meanwhile: the same key is the same request
+    }
+    return { outcome: "same_request", request: publicOf(existing) };
+  }
   const requestId = (options.newId ?? randomUUID)();
   const at = nowOf(options).toISOString();
   const doc: HandoverRequestDoc = {
@@ -117,7 +167,13 @@ export async function createHandoverRequest(
     const same = await byKey();
     if (same) return { outcome: "same_request", request: publicOf(same) };
     const open = await rowsOf(db).findOne({ studentId, open: true } as never);
+    if (open && input.urgent) {
+      const out = await raise("already_open", open);
+      if (out !== "retry") return out;
+      if (!retried) return createHandoverRequest(db, input, options, true);
+    }
     if (open) return { outcome: "already_open", request: publicOf(open) };
+    if (!retried) return createHandoverRequest(db, input, options, true);
     throw err;
   }
   return { outcome: "created", request: publicOf(doc) };

@@ -534,3 +534,56 @@ test("a counsellor action with a refused sign-in is a 401 and changes nothing", 
   }
   assert.equal(rows(w)[0]!.status, "sent");
 });
+
+// 28 Dec fix round 2
+test("a crisis draft while a plain request is open: the open row is raised, the answer carries the crisis message, the counsellor sees the new text", async () => {
+  const w = counsellorWorld();
+  const t = await tok();
+  const first = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(1), parts: PARTS } });
+  const ca = await ctoken({ tenant: "tenant-a" });
+  await w.ask("POST", `/v1/handover/requests/${first.json.request.requestId}/seen`, ca);
+  const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(2), parts: [{ key: "question", value: "I want to kill myself, call 98765 43210" }] } });
+  assert.equal(res.status, 200);
+  assert.equal(res.json.outcome, "already_open");
+  assert.equal(res.json.request.requestId, first.json.request.requestId);
+  assert.equal(res.json.request.urgent, true);
+  assert.equal(res.json.crisisMessage, crisisMessageFor("en", "student"));
+  const detail = await w.ask("GET", `/v1/handover/requests/${first.json.request.requestId}`, ca);
+  assert.equal(detail.json.request.status, "sent");
+  assert.equal(detail.json.request.urgent, true);
+  const added = JSON.stringify(detail.json.request.additions);
+  assert.ok(added.includes("kill myself") && added.includes("[PHONE]") && !added.includes("98765"), added);
+  assert.equal((await w.ask("GET", "/v1/handover/requests", ca)).json.requests[0].urgent, true);
+  // a calm second draft is still the old answer
+  const calm = await call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(3), parts: PARTS } });
+  assert.equal(calm.json.outcome, "already_open");
+  assert.equal(calm.json.crisisMessage, undefined);
+});
+
+test("crisis message language: Hinglish crisis words and the Hindi screen get their own language; English text on an English screen stays English", async () => {
+  const { crisisInParts } = await import("../src/handover.js");
+  for (const t of ["khudkushi karunga", "life khatam kar dunga", "mar jana chahta hu"]) assert.equal(crisisInParts([{ value: t }], "en").message, crisisMessageFor("hi-Latn", "student"), t);
+  assert.equal(crisisInParts([{ value: "I want to kill myself" }], "hi").message, crisisMessageFor("hi", "student"));
+  assert.equal(crisisInParts([{ value: "I want to kill myself" }], "hi-Latn").message, crisisMessageFor("hi-Latn", "student"));
+  assert.equal(crisisInParts([{ value: "I want to kill myself" }], "en").message, crisisMessageFor("en", "student"));
+  assert.equal(crisisInParts([{ value: "मैं मरना चाहता हूँ" }], "en").message, crisisMessageFor("hi", "student"));
+});
+
+test("a message lookup or language check that throws after the guard said crisis still marks the request urgent, with the fixed English line", async () => {
+  const { crisisInParts } = await import("../src/handover.js");
+  const { STUDENT_CRISIS_MESSAGE } = await import("@vc/engine");
+  const boom = () => { throw new Error("lookup down"); };
+  assert.deepEqual(crisisInParts([{ value: "I want to kill myself" }], "en", { messageFor: boom }), { urgent: true, message: STUDENT_CRISIS_MESSAGE });
+  assert.deepEqual(crisisInParts([{ value: "I want to kill myself" }], "en", { detect: boom }), { urgent: true, message: STUDENT_CRISIS_MESSAGE });
+  assert.match(STUDENT_CRISIS_MESSAGE, /\d{4}|helpline|Tele/i);
+});
+
+test("fullwidth digits do not hide a phone number; text with nothing to mask is kept as typed", async () => {
+  const w = world();
+  const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: [{ key: "question", value: "call ９８７６５４３２１０ please" }, { key: "goal", value: "Ｄoctor" }] } });
+  assert.equal(res.status, 201);
+  const stored = JSON.stringify(rows(w));
+  assert.ok(!stored.includes("９８７６５") && !stored.includes("98765"), stored);
+  assert.ok(stored.includes("[PHONE]"));
+  assert.ok(stored.includes("Ｄoctor"), "visible text unchanged when nothing was masked");
+});
