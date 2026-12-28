@@ -40,6 +40,7 @@
  * The provider is any LlmProvider; production passes the configured FailoverProvider (B6). A provider
  * failure is the apology + `retryable` (A12), never a guessed answer.
  */
+import { vidyseaNextSteps, type VyNextFacts } from "./lang.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
@@ -152,7 +153,7 @@ import { HI_L, HI_PART, HI_RELATION, HI_REC, HI_PRONOUN, HI_JI_RE, CLOSE_PERSON,
 export { CRISIS_FORBIDDEN_PATTERNS, GUEST_WEB_RETRY_MAX_MS, SHORTLIST_CHAT_CHANGE_TEXT, SHORTLIST_SEARCH_ADD_TEXT, PATHLYNKS_UNAVAILABLE_TEXT, PATHLYNKS_OWN_DATA_ONLY_TEXT, dataPageLang, isOwnDeadlineAsk, pathlynksCategoryFit, STUDENT_TOOLS, EXTRA_INTENTS, INTENTS, RECORDS, UNDERSTAND_TIMEOUT_MS, UNDERSTAND_TURN_TIMEOUT_MS, UNDERSTAND_SKILL, READER_IDS, PAGE_IDS, REFERS_TO, UnderstandOutputSchema, DECIDE_SKILL, UNDERSTAND_DECIDE_TIMEOUT_MS, MOVES, ABOUT, DRAFT_OPS, DRAFT_HOWS, UNDERSTAND_PROMPT, DECIDE_PROMPT, UNDERSTAND_MODE_ENV, resolveUnderstandMode, CAPABILITY_MANIFEST_SKILL, KB_ANSWER_SKILL, isDraftLike, DEFAULT_SEARCH_SCORE_THRESHOLD, PAGEANT_TEXT, GOSSIP_TEXT, ADULT_TEXT, COMPETITOR_SOURCE, isCompetitorSource, GUEST_PRIVACY_JUDGE_SKILL, GUEST_JUDGE_TIMEOUT_MS, GUEST_JUDGE_HEDGE_MS, guestGateLine, guestInviteLines, guestOwnDataSignInText, SITE_HELP_LEAD, siteHelpInScript, isSearchResultsUrl, isStoreOrChangeAsk, isForumSource, signInCopy, guestSignInCopy, GUEST_NO_INVITE_TEXT, GUEST_GENERAL_PROMPT_TEXT, guestNoInviteText, GUEST_CONTEXT_MAX_TURNS, GUEST_CONTEXT_Q_MAX, GUEST_CONTEXT_A_MAX, LIST_REF_CLARIFY_TEXT, fixListTypos, ORDINAL_CLARIFY_TEXT, ordinalClarifyText, bareListReference, listRefClarifyText, FEE_RANGE_MARK, withoutLiveShortlist, withoutPlatformClaims, withoutCalmingOpener, keepAsk, opensWithCorrection, withoutSaveOffer, withoutUnbackedSaveClaims, trimAtBoundary, MAX_STUDENT_TEXT, StudentAuthRequiredError, StudentInputInvalidError, EXPLORE_SKILL, deniesStudent, TURN_STAGES, STUDENT_NODES, LINKED_FACTS_DEADLINE_MS } from "./classify.js";
 export type { PathlynksResult, PathlynksPort, VidyseaReadonlyPort, VidyseaToolName, PathlynksToolName, StudentToolName, StudentTool, UnderstandOutput, DecideOutput, UnderstandTurnInput, DecideTurnInput, UnderstandRun, DecideRun, UnderstandMode, UnderstandEvent, StudentGraphConfig, CrisisFlagRecord, GapRecord, AnonymousCounterKind, GuestJudgeVerdict, GuestGateEvent, GuestJudgeReason, GuestContextTurn, StudentWriteKind, StudentAuth, StudentTurnInput, DraftAsk, TurnStage, LinkedSiteFact } from "./classify.js";
 import { COUNTRY_OWN_ASK_RES, COUNTRY_VALUE_BAD_RE, PROFILE_ASK_FACT_VETO, TARGET_COUNTRY_KEYS, isLibraryQuestion, isProfileAsk, ASKS_TO_BE_TOLD_RE, NAMES_FACT_RE, asksUnnamedInterest, asksLivingCost, asksCareersOnly, careerFitHint, OTHER_FIELD_QUALIFIERS, WANTS_PICK_RE, fieldChoice, fieldHint, likingBefore, listedOptions } from "./classify.js";
-import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, fitsPage, pageEvidence, pageSummaryText, type SiteSearch } from "../tools/navigate.js";
+import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, fitsPage, pageEvidence, pageFiltersLine, pageSummaryText, type SiteSearch } from "../tools/navigate.js";
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
 export const withProductionVidyseaLinks = (text: string): string => text.replace(DEV_VIDYSEA_ORIGIN, VIDYSEA_PRODUCTION);
@@ -5649,7 +5650,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (s.tool === "vidysea_progress" && deps.pathlynks?.getQuestProfile) return { result: await pathlynksTool(s.input, "pathlynks_quest_progress") };
           return { result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", decided: s.decided === true, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) };
         }
-        return { result: await timedStage("site_data", () => pathlynksTool(s.input, s.tool as PathlynksToolName | VidyseaToolName, Boolean(s.priorFlag))) };
+        return { result: await timedStage("site_data", () => pathlynksTool(s.input, s.tool as PathlynksToolName | VidyseaToolName, Boolean(s.priorFlag), s.tool === "vidysea_progress" && s.input.mode === "authenticated" && platformOfPartner(s.input.auth.tenantId) === "vidysea" && isNextStepAsk(s.input.text, true) ? askLang(s.replyLang, s.input.text) : false)) };
       }
       if (s.tool === "navigate_steps") return { result: await navigateTool(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", decided: s.decided === true, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) };
       // 3 Dec (T-SI-4): with no ranking behind it the placeholder line would be the whole reply. The ask goes to the knowledge base instead.
@@ -6189,12 +6190,43 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     return {...listed(lines.join("\n"), !compare),...(recordRows ? {recordRows} : {})};
   }
 
-  async function pathlynksTool(input: StudentTurnInput, requested: PathlynksToolName | VidyseaToolName, priorFlag = false): Promise<StudentTurnResult> {
+  /** 28 Dec (unit next): what the four study-path records say, as counts and near-date flags only (a name or a date never leaves here). A record not read stays undefined. */
+  function vidyseaNextFacts(r: { sl: NativeRead; jm: NativeRead; ap: NativeRead; vi: NativeRead }, at: Date): VyNextFacts {
+    const today = new Date(at.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+    const limit = new Date(at.getTime() + 330 * 60_000 + 14 * 86_400_000).toISOString().slice(0, 10);
+    const near = (d: string | undefined): boolean => d !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= today && d <= limit;
+    const facts: VyNextFacts = { soon: {}, open: {} };
+    if (r.sl?.rows) facts.shortlist = r.sl.rows.length;
+    if (r.jm?.rows) {
+      facts.journey = r.jm.rows.length;
+      for (const row of r.jm.rows) {
+        const f = allowedFields(row, PATHLYNKS_ALLOWED_COLUMNS.vidysea_journey_maps);
+        if (near(f.get("nextduedate"))) facts.soon.journey = true;
+        const d = fieldInt(f, "milestonescompleted"), t = fieldInt(f, "milestonestotal");
+        if (t !== undefined && t > 0 && d !== undefined && d < t) facts.open.journey = true;
+      }
+    }
+    if (r.ap?.rows) {
+      facts.applications = r.ap.rows.length;
+      for (const row of r.ap.rows) {
+        const f = allowedFields(row, PATHLYNKS_ALLOWED_COLUMNS.vidysea_applications);
+        const submitted = f.get("submissiondate") !== undefined;
+        if (!submitted && near(f.get("applicationdeadline"))) facts.soon.application = true;
+        if (!submitted) facts.open.application = true;
+      }
+    }
+    if (r.vi?.rows) {
+      facts.visa = r.vi.rows.length;
+      for (const row of r.vi.rows) if (near(allowedFields(row, PATHLYNKS_ALLOWED_COLUMNS.vidysea_visa).get("interviewdate"))) facts.soon.visa = true;
+    }
+    return facts;
+  }
+  async function pathlynksTool(input: StudentTurnInput, requested: PathlynksToolName | VidyseaToolName, priorFlag = false, nextStep: ReplyLang | false = false): Promise<StudentTurnResult> {
     const seen = { read: false };
-    const r = await pathlynksToolRead(input, requested, priorFlag, seen);
+    const r = await pathlynksToolRead(input, requested, priorFlag, seen, nextStep);
     return seen.read && r.recordRead !== true ? { ...r, recordRead: true } : r;
   }
-  async function pathlynksToolRead(input: StudentTurnInput, requested: PathlynksToolName | VidyseaToolName, priorFlag: boolean, seen: { read: boolean }): Promise<StudentTurnResult> {
+  async function pathlynksToolRead(input: StudentTurnInput, requested: PathlynksToolName | VidyseaToolName, priorFlag: boolean, seen: { read: boolean }, nextStep: ReplyLang | false = false): Promise<StudentTurnResult> {
     // T-057: "which careers suit me" / "my report" on a Vidysea site read the Pathlynks results synced into Vidysea; on a Pathlynks site the
     // snapshot tool reads the live fit scores instead. Each surface reads only its own platform database.
     const tool: PathlynksToolName | VidyseaToolName =
@@ -6353,6 +6385,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const dbUni = !cut && tool === "vidysea_favourites" ? universityCount(named.map((r) => allowedFields(r, PATHLYNKS_ALLOWED_COLUMNS.vidysea_favourites).get("itemtype"))) : undefined;
             const countLine = text ? listCountLine(tool, input.text, named.length, cut, listLang, dbUni) : [];
             return done((text ? [...countLine, text].join("\n") : unavailable).slice(0, PATHLYNKS_MESSAGE_MAX));
+          }
+          // 28 Dec (unit next): "what next" needs only the four records of the study path, read at the same time within the same limit.
+          if (tool === "vidysea_progress" && nextStep !== false) {
+            const [sl, jm, ap, vi] = await Promise.all([
+              guarded(() => port.getShortlistedProgrammes(studentId)), guarded(() => port.getJourneyMaps?.(studentId)), guarded(() => port.getApplications?.(studentId)), guarded(() => port.getVisaApplications?.(studentId)),
+            ]);
+            const plan = vidyseaNextSteps(vidyseaNextFacts({ sl, jm, ap, vi }, now()), nextStep);
+            if (!plan) return done(unavailable);
+            seen.read = true;
+            const page = plan.page ? catalogTool(plan.page) : undefined;
+            const card = page && toolCardsUi([page], nextStep, false);
+            return { ...done(plan.message.slice(0, PATHLYNKS_MESSAGE_MAX)), ...(card ? { cardUi: card } : {}) };
           }
           const [sl, jm, ap, vi, fv, sc] = await Promise.all([
             guarded(() => port.getShortlistedProgrammes(studentId)), guarded(() => port.getJourneyMaps?.(studentId)), guarded(() => port.getApplications?.(studentId)),
@@ -7159,7 +7203,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (platformOfPartner(partner) === "vidysea") {
       if (page?.at === "search" && !["ready", "unreadable", "loading"].includes(page.state)) return { result: await pageReply(page, t) }; // nothing found: that comes first
       const from = page?.at === "shortlist" ? 2 : page?.at === "compare" ? 1 : page?.at === "search" ? (page.rows?.length === 1 ? 1 : 0) : searchSeen(t.seen) ? 0 : undefined;
-      if (from === undefined) return undefined;
+      // 28 Dec (unit next): with no page or search to go on from, a signed-in student's own records say the next step.
+      if (from === undefined) return !guest && deps.vidysea && !deps.blockPortalJourney && input.mode === "authenticated" && input.auth.tenantId === partner ? { result: await pathlynksTool(input, "vidysea_progress", false, askLang(lang, t.typed)) } : undefined;
       const steps = NEXT_STEPS.slice(from);
       const step = steps.find((s) => s === d.page) ?? steps.find((s) => !stepShown(s, t.seen)) ?? steps.at(-1)!;
       id = step;
@@ -7353,7 +7398,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (budget < GROUNDED_MIN_CALL_MS) return undefined;
     const said = asked === "" ? "" : `${(pathlynksGuestTurn(input) ? modelQuestion(asked) : asked).slice(0, MAX_STUDENT_TEXT)} `;
     const noFee = page.rows?.some((r) => r.fee) ? "" : " No fee is on the cards: if cost matters to the student, say only that the cards show no fee.";
-    const question = `${said}(The page the student has open on the site is in publicEvidence. ${task} Write every university name exactly as it is on the page, with the place from its own card and the rank when its card has one. Name no other university and give no figure that is not on the page.${noFee} Do not say that the results are all in one country, that they fit a budget or that they are all there is. Do not call one the best and do not choose for the student. Ask one short question that helps them narrow the choice.)`;
+    const question = `${said}(The page the student has open on the site is in publicEvidence. ${task} Write every university name exactly as it is on the page, with the place from its own card and the rank when its card has one. Name no other university and give no figure that is not on the page. The filters line of the page lists the filters that are on now: they are the only filters you may call active, and a filter or wish the student spoke of earlier that is not in it is not applied now, so never say it still is (say the page is no longer limited by it).${noFee} Do not say that the results are all in one country, that they fit a budget or that they are all there is. Do not call one the best and do not choose for the student. Ask one short question that helps them narrow the choice.)`;
     const [out, priorFlag] = await Promise.all([
       timedStage("model", () => generalGuidance(deps.provider, { question, replyLang: lang, ...memoryData(input), groundedEvidence: pageEvidence(page) }, budget)).catch(() => undefined),
       readPriorFlag(input),
@@ -7376,7 +7421,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const written = await askAboutPage(page, t, asked, automatic ? "Say in one or two short sentences what the page is showing now, name two or three of the universities, and relate them to what the student said."
       : "Answer the student from that page alone, in one or two short sentences, naming two or three of the universities.");
     const noFee = !automatic && COST_ASK_RE.test(input.text) && !page.rows?.some((r) => r.fee) ? ` ${PAGE_CHIPS_BY_LANG[lang].noFee}` : "";
-    return movedReply(input, written ?? fixed + noFee, { nextChips: pageChips(page, t) });
+    return movedReply(input, written ?? [fixed + noFee, pageFiltersLine(page, lang)].filter((x) => x !== "").join(" "), { nextChips: pageChips(page, t) });
   }
   /** Open the site's own search. `named` = only when a level, a field or a country is known, for a turn that did not ask to see anything. */
   function openSearchMove(d: DecideOutput, t: MoveTurn, named = false): Moved | undefined {

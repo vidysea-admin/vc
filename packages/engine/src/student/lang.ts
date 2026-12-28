@@ -998,6 +998,79 @@ export function monthPlanText(lang: "en" | "hi-Latn" | "hi", first: string, done
   return [...(done === undefined ? [words.unseen] : []), words.plan.replace("{first}", () => first).replace("{open}", told ? step.openTold : step.open), ...(activity ? [words.activity] : []),
     done ? words.askDone : told ? step.askTold : done === 0 ? step.askNone : words.askStart].join("\n\n");
 }
+/** 28 Dec (unit next): "what should I do next?" on Vidysea, from the student's own records. Only counts and near-date flags go in; no name, count or date
+ *  is ever written into the message. Hindi and Hinglish are not human-vetted. */
+export type VyNextKind = "journey" | "application" | "visa" | "find" | "keep";
+export interface VyNextFacts {
+  shortlist?: number; journey?: number; applications?: number; visa?: number;
+  /** A date of this record falls within the next two weeks. */
+  soon: { journey?: boolean; application?: boolean; visa?: boolean };
+  /** Started and not finished. */
+  open: { journey?: boolean; application?: boolean };
+}
+const VY_NEXT = {
+  en: {
+    lead: "Here is what I would do next:", later: "After that:", unread: "I could not read your {list} just now, so this may miss something.",
+    names: { shortlist: "shortlist", journey: "journey map", applications: "applications", visa: "visa records" },
+    step: { journey: { soon: "Open your journey map and do the step that is due soon.", open: "Continue your journey map.", start: "Make a journey map for one of your shortlisted programmes." },
+      application: { soon: "Open your applications and check the one whose deadline is near.", open: "Finish the application you started. You press submit yourself.", start: "Start an application for a programme you shortlisted." },
+      visa: { soon: "Open your visa page and get ready for the date that is close.", open: "Continue your visa checklist.", start: "Start your visa checklist." },
+      find: { soon: "", open: "", start: "Find programmes in University Explorer and shortlist the ones you like." },
+      keep: { soon: "", open: "", start: "Keep your journey milestones up to date and check back any time." } },
+    why: { soon: "Something on it is due within two weeks.", open: "You have started it but not finished it.", start: "Nothing is started there yet." },
+    whyFind: "Your shortlist is empty.", whyKeep: "Everything I could read is in place." },
+  "hi-Latn": {
+    lead: "Main aapko yeh agla kadam sujhaunga:", later: "Uske baad:", unread: "Mujhe abhi aapke {list} padh nahi paaye, isliye isme kuch chhoot sakta hai.",
+    names: { shortlist: "shortlist", journey: "journey map", applications: "applications", visa: "visa records" },
+    step: { journey: { soon: "Apna journey map kholiye aur jo step jaldi due hai use kijiye.", open: "Apna journey map aage badhaiye.", start: "Shortlist kiye hue ek programme ke liye journey map banaiye." },
+      application: { soon: "Apni applications kholiye aur jiski deadline paas hai use dekhiye.", open: "Jo application shuru ki thi use poora kijiye. Submit aap khud dabate hain.", start: "Shortlist kiye hue programme ke liye application shuru kijiye." },
+      visa: { soon: "Apna visa page kholiye aur paas aati tareekh ki taiyari kijiye.", open: "Apni visa checklist aage badhaiye.", start: "Apni visa checklist shuru kijiye." },
+      find: { soon: "", open: "", start: "University Explorer mein programmes dhoondhiye aur pasand wale shortlist kijiye." },
+      keep: { soon: "", open: "", start: "Apne journey milestones update rakhiye aur kabhi bhi wapas aaiye." } },
+    why: { soon: "Isme kuch do hafte ke andar due hai.", open: "Aapne ise shuru kiya hai par poora nahi kiya.", start: "Yahan abhi kuch shuru nahi hua hai." },
+    whyFind: "Aapki shortlist khaali hai.", whyKeep: "Jo main padh paaya woh sab sahi jagah hai." },
+  hi: {
+    lead: "मैं आपको यह अगला कदम सुझाऊँगा:", later: "उसके बाद:", unread: "मुझसे अभी आपके {list} पढ़ नहीं गए, इसलिए इसमें कुछ छूट सकता है।",
+    names: { shortlist: "शॉर्टलिस्ट", journey: "जर्नी मैप", applications: "आवेदन", visa: "वीज़ा रिकॉर्ड" },
+    step: { journey: { soon: "अपना जर्नी मैप खोलिए और जो कदम जल्दी पूरा करना है उसे कीजिए।", open: "अपना जर्नी मैप आगे बढ़ाइए।", start: "शॉर्टलिस्ट किए हुए एक प्रोग्राम के लिए जर्नी मैप बनाइए।" },
+      application: { soon: "अपने आवेदन खोलिए और जिसकी आख़िरी तारीख़ पास है उसे देखिए।", open: "जो आवेदन शुरू किया था उसे पूरा कीजिए। सबमिट आप खुद दबाते हैं।", start: "शॉर्टलिस्ट किए हुए प्रोग्राम के लिए आवेदन शुरू कीजिए।" },
+      visa: { soon: "अपना वीज़ा पेज खोलिए और पास आती तारीख़ की तैयारी कीजिए।", open: "अपनी वीज़ा चेकलिस्ट आगे बढ़ाइए।", start: "अपनी वीज़ा चेकलिस्ट शुरू कीजिए।" },
+      find: { soon: "", open: "", start: "University Explorer में प्रोग्राम ढूँढिए और पसंद वाले शॉर्टलिस्ट कीजिए।" },
+      keep: { soon: "", open: "", start: "अपने जर्नी माइलस्टोन अपडेट रखिए और कभी भी वापस आइए।" } },
+    why: { soon: "इसमें कुछ दो हफ़्ते के अंदर पूरा करना है।", open: "आपने इसे शुरू किया है पर पूरा नहीं किया।", start: "यहाँ अभी कुछ शुरू नहीं हुआ है।" },
+    whyFind: "आपकी शॉर्टलिस्ट खाली है।", whyKeep: "जो मैं पढ़ पाया वह सब ठीक जगह है।" },
+} as const;
+/** The catalog page each step opens. */
+export const VY_NEXT_PAGE: Readonly<Record<VyNextKind, string>> = { journey: "journey_map", application: "applications", visa: "visa", find: "university_finder", keep: "journey_map" };
+/** One step, at most two later ones, the records that could not be read, and the page of the first step. Undefined = nothing was read. */
+export function vidyseaNextSteps(f: VyNextFacts, lang: "en" | "hi-Latn" | "hi"): { message: string; page?: string } | undefined {
+  const w = VY_NEXT[lang];
+  const known = [f.shortlist, f.journey, f.applications, f.visa];
+  if (known.every((x) => x === undefined)) return undefined;
+  const found: { kind: VyNextKind; tier: "soon" | "open" | "start" }[] = [];
+  const add = (kind: VyNextKind, tier: "soon" | "open" | "start"): void => { if (!found.some((s) => s.kind === kind)) found.push({ kind, tier }); };
+  const order = [["soon", "journey"], ["soon", "application"], ["soon", "visa"], ["open", "journey"], ["open", "application"]] as const;
+  for (const [tier, kind] of order) if (tier === "soon" ? f.soon[kind as "journey"] : f.open[kind as "journey"]) add(kind, tier);
+  if (f.shortlist === 0) add("find", "start");
+  else {
+    if (f.journey === 0) add("journey", "start");
+    if (f.applications === 0) add("application", "start");
+    if (f.visa === 0) add("visa", "start");
+  }
+  const unread = ([["shortlist", f.shortlist], ["journey", f.journey], ["applications", f.applications], ["visa", f.visa]] as const).filter(([, n]) => n === undefined).map(([k]) => w.names[k]);
+  if (found.length === 0 && unread.length === 0) add("keep", "start");
+  const steps = found.slice(0, 3);
+  const text = (s: (typeof steps)[number]): string => w.step[s.kind][s.tier];
+  const why = (s: (typeof steps)[number]): string => s.kind === "find" ? w.whyFind : s.kind === "keep" ? w.whyKeep : w.why[s.tier];
+  const lines: string[] = [];
+  const first = steps[0];
+  if (first) {
+    lines.push(`${w.lead}\n1. ${text(first)} ${why(first)}`);
+    if (steps.length > 1) lines.push(`${w.later}\n${steps.slice(1).map((s, i) => `${i + 2}. ${text(s)}`).join("\n")}`);
+  }
+  if (unread.length > 0) lines.push(w.unread.replace("{list}", () => unread.join(", ")));
+  return { message: lines.join("\n\n"), ...(first ? { page: VY_NEXT_PAGE[first.kind] } : {}) };
+}
 export const RESULTS_NOT_SEEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
   en: "I can't see your assessment results from here right now.",
   "hi-Latn": "Mujhe abhi yahan se aapke assessment results nahi dikh rahe.",
