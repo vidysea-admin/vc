@@ -2068,10 +2068,10 @@ export function ownPageAsk(d: { move: string; page: string | null; countries: re
 }
 // ---- 28 Dec (tools unit): the site's own tools opened from chat, with what is known named in one line ----
 // No Vidysea tool page reads a query parameter (checked in the site code), so nothing is prefilled by link: the values are said in the chat line.
-/** The tool pages the decide call may name for "do this for me" asks (the first six are catalog ids; the rest are pages of the platform map). */
-export const TOOL_ASK_IDS: readonly string[] = ["cost_calculator", "scholarship_finder", "loan_estimator", "test_requirements", "journey_map", "profile_strength", "page_gpa", "page_test_scores", "page_sop"];
+/** The tool pages the decide call may name for "do this for me" asks (the first six are catalog ids; the rest are pages of the platform map). The Test Scores page is left out: /student/test-score is not a route of the site code (checked 28 Dec). */
+export const TOOL_ASK_IDS: readonly string[] = ["cost_calculator", "scholarship_finder", "loan_estimator", "test_requirements", "journey_map", "profile_strength", "page_gpa", "page_sop"];
 /** Page ids the decide call can name that are not in the judge's catalog. */
-export const EXTRA_DECIDE_PAGE_IDS: readonly string[] = ["page_gpa", "page_test_scores", "page_sop"];
+export const EXTRA_DECIDE_PAGE_IDS: readonly string[] = ["page_gpa", "page_sop"];
 /** The tool a decided page id names, on either site (a tool the student's site does not have leads to the other site's card). */
 export function toolForAsk(id: string | null): CatalogTool | undefined {
   return id !== null && TOOL_ASK_IDS.includes(id) ? (catalogTool(id) ?? PAGES.get(id)) : undefined;
@@ -2085,7 +2085,8 @@ const LEVEL_WORDS: readonly (readonly [RegExp, string])[] = [
 /** What the student's own words already give a tool: country, level, a score. The budget is passed in by the caller (it reads it with the chat's own budget rule). Nothing is guessed. */
 export function toolKnownFrom(text: string, countries: readonly string[], budget?: string): ToolKnown {
   const t = (text ?? "").normalize("NFC").slice(0, 400);
-  const country = countries.find((c) => c !== "") ?? countriesInLocalized(t)[0];
+  const said = countries.find((c) => c !== "") ?? countriesInLocalized(t)[0];
+  const country = said && (said.length <= 3 ? said.toUpperCase() : said.replace(/(^|\s)\p{L}/gu, (m) => m.toUpperCase()));
   const level = LEVEL_WORDS.find(([re]) => re.test(t))?.[1];
   const m = /(?<![\p{L}\p{M}\d.])(\d{1,3}(?:\.\d{1,2})?)\s*(?:cgpa|gpa|\/\s*(?:10|4)\b|%)|(?:cgpa|gpa)\s*(?:of|is|hai|:)?\s*(\d{1,2}(?:\.\d{1,2})?)/iu.exec(t);
   const score = m?.[1] ?? m?.[2];
@@ -2108,14 +2109,24 @@ const TOOL_WORK: Readonly<Record<string, Readonly<Record<Lang, string>>>> = Obje
   page_gpa: { en: "The page does the conversion; I do not convert it here.", "hi-Latn": "Conversion page karta hai; main yahan convert nahi karta.", hi: "कन्वर्ज़न पेज करता है; मैं यहाँ कन्वर्ट नहीं करता।" },
   profile_strength: { en: "The page scores your profile; I do not score it here.", "hi-Latn": "Profile ka score page deta hai; main yahan score nahi deta.", hi: "प्रोफ़ाइल का स्कोर पेज देता है; मैं यहाँ स्कोर नहीं देता।" },
   journey_map: { en: "Nothing is saved until you confirm it on that page. I do not save a journey map from this chat, so you generate and save it there.", "hi-Latn": "Page par aapke confirm karne se pehle kuch save nahi hota. Main is chat se journey map save nahi karta, use wahin banayein aur save karein.", hi: "पेज पर आपके पक्का करने से पहले कुछ सेव नहीं होता। मैं इस चैट से जर्नी मैप सेव नहीं करता, उसे वहीं बनाएं और सेव करें।" },
+  page_sop: { en: "Paste your text into the tool on that page; I do not read or check it here.", "hi-Latn": "Apna text page par tool mein paste karein; main ise yahan nahi padhta ya check nahi karta.", hi: "अपना टेक्स्ट पेज पर टूल में पेस्ट करें; मैं इसे यहाँ नहीं पढ़ता या जाँचता।" },
   scholarship_finder: { en: "The page runs the search and shows what it finds.", "hi-Latn": "Search page chalata hai aur jo milta hai woh dikhata hai.", hi: "सर्च पेज चलाता है और जो मिलता है वह दिखाता है।" },
   test_requirements: { en: "The page lists the tests for each programme you have shortlisted.", "hi-Latn": "Page aapke shortlist kiye har programme ke tests dikhata hai.", hi: "पेज आपके शॉर्टलिस्ट किए हर प्रोग्राम के टेस्ट दिखाता है।" },
 });
 const NEXT_LINE: Readonly<Record<Lang, string>> = Object.freeze({
   en: "After that, you could open {label}.", "hi-Latn": "Uske baad {label} khol sakte hain.", hi: "उसके बाद {label} खोल सकते हैं।",
 });
+// 28 Dec (repair): an ORDER opens a tool, a question is answered. A question word anywhere, or a "can I / do I / is" opening, makes it a question; an order needs an open / do-it verb.
+// Read on the part before a colon or line break, so a pasted essay after "check my SOP:" is never read. A safety floor on the decide call's pick, not a new meaning list. Hindi and Hinglish: not human-vetted.
+const TOOL_QUESTION = /(?<![\p{L}\p{M}])(?:what|whats|why|how|when|which|who|whom|whose|explain|define|meaning|tell\s+me|kya|kaise|kaisa|kyun|kyu|kab|kaun\w*|kitn\w*|kis|क्या|कैसे|क्यों|कब|कौन|कितन\w*|किस|समझाओ|बताओ|बताइए)(?![\p{L}\p{M}])|^\W*(?:(?:ok|okay|so|and|please|pls)\W+)*(?:can\s+i|could\s+i|may\s+i|should\s+i|do\s+i|does|did|is|are|was|will\s+i|would\s+i|am\s+i)(?![\p{L}\p{M}])/iu;
+const TOOL_ORDER = /(?<![\p{L}\p{M}])(?:open|start|begin|show|use|run|launch|take\s+me\s+to|go\s+to|convert|calculate|estimate|find|search|check|generate|make|create|build|compute|work\s+out|figure\s+out|kholo|kholiye|khol|shuru|dikhao|dikhaiye|dhundo|dhoondo|dhundh|khojo|nikalo|nikaalo|banao|bana|karo|kariye|kijiye|chahiye|laga\s+do|lagao|kar\s+do|लगा\s+दो|कर\s+दो|खोलो|खोलिए|खोलें|शुरू|दिखाओ|दिखाइए|खोजो|खोजें|ढूंढो|ढूँढो|निकालो|कन्वर्ट|चेक|बनाओ|बनाइए|करो|कीजिए|करें|चाहिए)(?![\p{L}\p{M}])/iu;
+export function isToolOrder(text: string): boolean {
+  const head = (text ?? "").normalize("NFC").split(/[:\n]/u)[0]!.slice(0, 200);
+  return !TOOL_QUESTION.test(head) && TOOL_ORDER.test(head);
+}
 /** The lines that follow an opened tool: what is known (if anything), who does the work, and the one next step. Fixed text only; the values come from the student's own message. */
 export function toolAskLines(t: CatalogTool, known: ToolKnown, lang: Lang): string {
+  if (t.id === "page_sop") return TOOL_WORK["page_sop"]![lang]; // the essay is the student's own text: nothing is read from it
   const names = KNOWN_LABELS[lang];
   const list = (["country", "level", "budget", "score"] as const).filter((k) => known[k] !== undefined && (k !== "score" || ["page_gpa", "profile_strength"].includes(t.id)) && (k !== "budget" || t.id !== "page_gpa"))
     .map((k) => `${names[k]}: ${known[k]}`).join(", ");
