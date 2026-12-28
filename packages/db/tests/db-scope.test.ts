@@ -211,6 +211,7 @@ const STUDENT_DATA_COLLECTIONS = [
   "profile_facts",
   "student_usage",
   "student_flags",
+  "card_feedback",
   "vc_application_drafts",
   "escalation_notifications",
   "crisis_flag_reviews",

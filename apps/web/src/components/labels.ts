@@ -100,6 +100,16 @@ export const LABELS = {
   stateAccessRefused: "Access refused",
   stateEscalated: "Safety flag",
   stateCardsUnavailable: "Cards unavailable right now",
+  // T-050 (28 Dec): the two thumbs on a card and what they say back. "Saved" is shown only after the server confirmed.
+  thumbGroup: "Was this card helpful",
+  thumbUp: "Helpful",
+  thumbDown: "Not helpful",
+  thumbSaving: "Saving",
+  thumbSaved: "Saved",
+  thumbRemoved: "Rating removed",
+  thumbFailed: "Could not save, try again",
+  thumbsLoadFailed: "Saved ratings could not be loaded",
+  thumbsRetry: "Load ratings again",
 } as const;
 
 /** UI-only dictionaries: student values, evidence and protocol enums are never rewritten. */
@@ -186,7 +196,16 @@ const HINDI_LABELS = {
   "stateConsentRequired": "सहमति आवश्यक",
   "stateAccessRefused": "पहुँच अस्वीकृत",
   "stateEscalated": "सुरक्षा चेतावनी",
-  "stateCardsUnavailable": "अभी कार्ड उपलब्ध नहीं"
+  "stateCardsUnavailable": "अभी कार्ड उपलब्ध नहीं",
+  "thumbGroup": "क्या यह कार्ड उपयोगी था",
+  "thumbUp": "उपयोगी",
+  "thumbDown": "उपयोगी नहीं",
+  "thumbSaving": "सहेज रहे हैं",
+  "thumbSaved": "सहेजा गया",
+  "thumbRemoved": "रेटिंग हटाई गई",
+  "thumbFailed": "सहेजा नहीं गया, फिर कोशिश करें",
+  "thumbsLoadFailed": "सहेजी रेटिंग नहीं मिलीं",
+  "thumbsRetry": "रेटिंग फिर लाएँ"
 } satisfies Record<keyof typeof LABELS, string>;
 
 const EN_ENUMS = {

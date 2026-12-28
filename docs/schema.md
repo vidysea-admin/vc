@@ -5,7 +5,7 @@ schemas in `packages/schemas`. Regenerate after any data-model change; `--check`
 All collections live in the single `virtual_counsellor` database (D-008/D-009). External read-only sources
 (Pathlynks / Vidysea Postgres) are documented in `docs/data-sources.md`.
 
-Collections: 36 · document interfaces bound: 27 · indexes: 50 · zod object schemas: 69
+Collections: 37 · document interfaces bound: 28 · indexes: 51 · zod object schemas: 69
 
 ## Collection index
 
@@ -14,6 +14,7 @@ Collections: 36 · document interfaces bound: 27 · indexes: 50 · zod object sc
 | `admin_users` | - | 1 | 1 |
 | `anonymous_counters` | AnonymousCounterDoc | 0 | 2 |
 | `audit_log` | - | 2 | 1 |
+| `card_feedback` | CardFeedbackDoc | 1 | 2 |
 | `chat_gap_counts` | GapCountDoc | 1 | 2 |
 | `chat_threads` | ChatThreadDoc | 1 | 2 |
 | `chat_turns` | ChatTurnDoc | 3 | 3 |
@@ -57,9 +58,11 @@ erDiagram
     chat_threads ||--o{ chat_turns : threadId
     chat_threads ||--o{ profile_facts : threadId
     chat_threads ||--o{ student_flags : threadId
+    sessions ||--o{ card_feedback : sessionId
     sessions ||--o{ crisis_flag_reviews : sessionId
     sessions ||--o{ escalation_notifications : sessionId
     sessions ||--o{ session_transcripts : sessionId
+    students ||--o{ card_feedback : studentId
     students ||--o{ chat_threads : studentId
     students ||--o{ chat_turns : studentId
     students ||--o{ crisis_flag_reviews : studentId
@@ -118,6 +121,29 @@ Indexes:
 - `audit_log_actorId_at`: {"actorId":1,"at":-1}
 
 Touched by: `packages/db/src/erasure.ts`
+
+### `card_feedback`
+
+**CardFeedbackDoc** (`packages/db/src/student-logs.ts`)
+
+| Field | Type | Required |
+|---|---|---|
+| `_id` | string | yes |
+| `studentId` | string | yes |
+| `sessionId` | string | yes |
+| `cardId` | string | yes |
+| `counsellorId` | string | yes |
+| `cardKind` | string | yes |
+| `value` | CardFeedbackValue | yes |
+| `reason` | CardFeedbackReason |  |
+| `createdAt` | string | yes |
+| `updatedAt` | string | yes |
+
+Indexes:
+
+- `card_feedback_studentId`: {"studentId":1}
+
+Touched by: `packages/db/src/erasure.ts`, `packages/db/src/student-logs.ts`
 
 ### `chat_gap_counts`
 
@@ -1059,9 +1085,10 @@ Validated shapes at module and API boundaries. `?` = optional.
 | Field | Type |
 |---|---|
 | `cardId` | string |
-| `action` | "up" \| "down" |
+| `cardKind` | "widen" \| "challenge" \| "clarify" \| "compare" \| "evidence" \| "check-in" |
+| `action` | "up" \| "down" \| "remove" |
 | `ts` | number |
-| `note` | string? |
+| `reason` | "not_relevant" \| "already_known" \| "unclear" \| "wrong_timing"? |
 
 ### FieldSpecSchema
 

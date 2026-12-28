@@ -32,6 +32,8 @@ import {
   createScribeCheckpointer,
   inspectScribe,
   resumeScribe,
+  readLiveCardFeedback,
+  recordLiveCardFeedback,
   runLiveCards,
   SCRIBE_PURPOSE,
   scribeThreadId,
@@ -48,7 +50,7 @@ import { AiUnavailableError, MockProvider, type GenerateRequest, type LlmProvide
 import { SummaryInputSchema } from "@vc/engine/scribe/schemas";
 import { z } from "zod";
 import type { ApprovalRuntime } from "../src/server/approval-service";
-import type { CardsRequest } from "../src/server/contracts";
+import type { CardFeedbackListRequest, CardFeedbackRequest, CardsRequest } from "../src/server/contracts";
 import type { SessionRuntime } from "../src/server/session-service";
 
 export const DEMO_THREADS = {
@@ -128,6 +130,9 @@ export interface DemoReadback {
   decisions: { threadId: string; rejected: { key: string; reason?: string }[]; decidedAt: string }[];
 }
 
+/** The one signed-in identity of the demo runtime. */
+const DEMO_COUNSELLOR_ID = "vc-demo-counsellor";
+
 export interface DemoRuntime extends ApprovalRuntime, SessionRuntime {
   mode: "demo";
   threads: typeof DEMO_THREADS;
@@ -135,6 +140,9 @@ export interface DemoRuntime extends ApprovalRuntime, SessionRuntime {
   liveDemo: CardsRequest;
   /** T-072: the REAL live-cards graph (runLiveCards) over the demo db, the mock planner and verifier. */
   liveCards: (input: CardsRequest) => Promise<LiveCardsResult>;
+  /** T-050: the thumbs, written under the demo counsellor below (never one from the request). */
+  cardFeedback: (input: CardFeedbackRequest) => Promise<{ status: "saved" | "removed" }>;
+  listCardFeedback: (input: CardFeedbackListRequest) => Promise<{ cardId: string; value: "up" | "down" }[]>;
   /** T-072: how many provider calls the cards graph has made (proves a crisis window made none). */
   cardsCalls: () => number;
   readback(studentId: string): DemoReadback;
@@ -401,11 +409,15 @@ export async function createDemoRuntime(): Promise<DemoRuntime> {
   return {
     mode: "demo",
     graph,
-    engine: { inspectScribe, resumeScribe: (graph, response, opts) => resumeScribe(graph, response, { ...opts, counsellorId: "vc-demo-counsellor" }) },
+    engine: { inspectScribe, resumeScribe: (graph, response, opts) => resumeScribe(graph, response, { ...opts, counsellorId: DEMO_COUNSELLOR_ID }) },
     threads: DEMO_THREADS,
     liveDemo: DEMO_LIVE_REQUEST,
     liveCards: (input) => runLiveCards(cardsDeps, input),
     cardsCalls: () => cardsProvider.calls.length,
+    cardFeedback: (i) =>
+      recordLiveCardFeedback(db, { studentId: i.studentId, sessionId: i.sessionId, counsellorId: DEMO_COUNSELLOR_ID, event: { cardId: i.cardId, cardKind: i.cardKind, action: i.action, ts: Date.now() } }),
+    listCardFeedback: async (i) =>
+      (await readLiveCardFeedback(db, { studentId: i.studentId, sessionId: i.sessionId, counsellorId: DEMO_COUNSELLOR_ID })).map((r) => ({ cardId: r.cardId, value: r.value })),
     startSession: (input: ScribeInput): Promise<ScribeOutcome> =>
       startScribe(sessionGraph, input, { threadId: scribeThreadId(input.sessionId) }),
     readback(studentId: string): DemoReadback {

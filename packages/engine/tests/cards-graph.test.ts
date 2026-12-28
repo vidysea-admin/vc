@@ -15,6 +15,7 @@ import {
   MAX_VISIBLE_CARDS,
   buildPreBriefFor,
   buildLiveCardsGraph,
+  readLiveCardFeedback,
   recordLiveCardFeedback,
   semanticVerify,
   runLiveCards,
@@ -358,18 +359,32 @@ test("T049 deadline aborts held planner and prevents late semantic execution", a
   assert.equal(h.provider.calls.length, 0);
 });
 
-test("T050 scoped consented feedback reports unavailable without writing any registered collection", async () => {
+test("T050 a consented thumb is stored once, replaced when the mind changes, removed on request, and read back", async () => {
   const h = makeCardsHarness();
-  const snapshot = Object.fromEntries(Object.values(COLLECTION_NAMES).map(name => [name, h.fakeDb.collection(name).all()]));
-  await assert.rejects(recordLiveCardFeedback(h.db, { studentId: STUDENT_ID, sessionId: "session", counsellorId: "staff", event: { cardId: "card_a", ts: 1788220800000, action: "up" } }), { name: "CardFeedbackUnavailableError" });
-  assert.deepEqual(Object.fromEntries(Object.values(COLLECTION_NAMES).map(name => [name, h.fakeDb.collection(name).all()])), snapshot);
+  const rows = () => h.fakeDb.collection(COLLECTION_NAMES.card_feedback).all();
+  const input = (action: "up" | "down" | "remove", reason?: "unclear") => ({ studentId: STUDENT_ID, sessionId: "session", counsellorId: "staff", event: { cardId: "card_a", cardKind: "widen" as const, ts: 1788220800000, action, ...(reason ? { reason } : {}) } });
+  assert.deepEqual(await recordLiveCardFeedback(h.db, input("up")), { status: "saved" });
+  await recordLiveCardFeedback(h.db, input("up"));
+  assert.equal(rows().length, 1, "a retry is not a second row");
+  await recordLiveCardFeedback(h.db, input("down", "unclear"));
+  const read = { studentId: STUDENT_ID, sessionId: "session", counsellorId: "staff" };
+  assert.deepEqual((await readLiveCardFeedback(h.db, read)).map((r) => [r.cardId, r.cardKind, r.value, r.reason]), [["card_a", "widen", "down", "unclear"]]);
+  assert.deepEqual(await recordLiveCardFeedback(h.db, input("remove")), { status: "removed" });
+  assert.deepEqual(await readLiveCardFeedback(h.db, read), []);
+});
+
+test("T050 reading thumbs has the same consent, tenant and fence gates", async () => {
+  const read = { studentId: STUDENT_ID, sessionId: "session", counsellorId: "staff" };
+  const { db } = createFakeDb();
+  await assert.rejects(readLiveCardFeedback(db as never, read), { name: "ProviderAuthorizationRefusedError" });
+  await assert.rejects(readLiveCardFeedback(makeCardsHarness({ consent: false }).db, read), { name: "ConsentRequiredError" });
 });
 
 test("T050 unscoped feedback refuses before every collection read or write", async () => {
   const h = makeCardsHarness();
   let accesses = 0;
   const unscoped = new Proxy({} as typeof h.db, { get: (_target, key) => { if (key === "collection") { accesses += 1; throw new Error("unexpected collection access"); } return undefined; } });
-  await assert.rejects(recordLiveCardFeedback(unscoped, { studentId: STUDENT_ID, sessionId: "session", counsellorId: "staff", event: { cardId: "card_a", ts: 1788220800000, action: "up" } }), { name: "ProviderAuthorizationRefusedError" });
+  await assert.rejects(recordLiveCardFeedback(unscoped, { studentId: STUDENT_ID, sessionId: "session", counsellorId: "staff", event: { cardId: "card_a", cardKind: "widen", ts: 1788220800000, action: "up" } }), { name: "ProviderAuthorizationRefusedError" });
   assert.equal(accesses, 0);
 });
 
@@ -377,7 +392,7 @@ test("T050 other tenant and absent consent refuse without fabricating feedback",
   const h = makeCardsHarness();
   const { db } = createFakeDb();
   const other = tenantScopedDb(db, "other-tenant");
-  for (const scoped of [other, makeCardsHarness({ consent: false }).db]) await assert.rejects(recordLiveCardFeedback(scoped, { studentId: STUDENT_ID, sessionId: "session", counsellorId: "staff", event: { cardId: "card_a", ts: 1788220800000, action: "up" } }), { name: "ConsentRequiredError" });
+  for (const scoped of [other, makeCardsHarness({ consent: false }).db]) await assert.rejects(recordLiveCardFeedback(scoped, { studentId: STUDENT_ID, sessionId: "session", counsellorId: "staff", event: { cardId: "card_a", cardKind: "widen", ts: 1788220800000, action: "up" } }), { name: "ConsentRequiredError" });
 });
 
 
@@ -386,7 +401,7 @@ test("T050 active fence refuses feedback and leaves every collection unchanged",
   const key = erasureFenceKey(STUDENT_ID);
   h.fakeDb.collection(COLLECTION_NAMES.erasure_fences).seed({ _id: `cards-test:${key}`, tenantId: "cards-test", studentKey: key, requestId: "blocked", createdAt: new Date().toISOString() });
   const snapshot = Object.fromEntries(Object.values(COLLECTION_NAMES).map(name => [name, h.fakeDb.collection(name).all()]));
-  await assert.rejects(recordLiveCardFeedback(h.db, { studentId: STUDENT_ID, sessionId: "session", counsellorId: "staff", event: { cardId: "card_a", ts: 1, action: "up" } }), { name: "ConsentRequiredError" });
+  await assert.rejects(recordLiveCardFeedback(h.db, { studentId: STUDENT_ID, sessionId: "session", counsellorId: "staff", event: { cardId: "card_a", cardKind: "widen", ts: 1, action: "up" } }), { name: "ConsentRequiredError" });
   assert.deepEqual(Object.fromEntries(Object.values(COLLECTION_NAMES).map(name => [name, h.fakeDb.collection(name).all()])), snapshot);
 });
 

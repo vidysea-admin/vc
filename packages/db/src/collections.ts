@@ -111,6 +111,9 @@ export const COLLECTION_NAMES = {
   // Row 23 (23 Dec): the student's own application drafts, one document per site account ({ _id: studentId, studentId, rev, drafts }), written
   // through that site's tenant-scoped Db. At most 5 drafts of 10 versions; erased and exported with the student.
   vc_application_drafts: "vc_application_drafts",
+  // T-050 (28 Dec): one counsellor's thumb on one live card, keyed by (student, session, card, counsellor). Ids, card kind, value and a
+  // fixed-list reason only: no student words, no card text. Erased and exported with the student (src/student-logs.ts).
+  card_feedback: "card_feedback",
   // Name constants only — owned by the university-kb unit (ARCHITECTURE Q1).
   universities: "universities",
   courses: "courses",

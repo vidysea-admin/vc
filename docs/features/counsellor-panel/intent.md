@@ -81,7 +81,7 @@ The student is not a user of this screen. The screen shows a window of a counsel
 Fixed by the maker before this plan. Umesh asked for the port in chat on 22 Nov 2026 and is informed. None of them is a question for him now.
 - It is a reference screen in `apps/web`, and the screen says so in words that come from the labels file. The production counsellor UI stays the client team's (B21).
 - Data path: the in-process runtime on synthetic demo data, as today's pages. No login. No live student data.
-- Feedback is not ported. The API cannot save a vote (T-050 is open and the feedback route always returns 503), so the screen shows no thumbs control and no "saved" message. `apps/web/src/app/api/cards/feedback/route.ts` is not added.
+- Feedback is ported (changed 28 Dec, freeze feature 9 / T-050; the API now saves a thumb). The screen has two thumbs per card when the server has a counsellor identity, and shows "saved" only after the server confirmed. `apps/web/src/app/api/cards/feedback/route.ts` exists.
 - The conversation turns come from the synthetic demo window in `apps/web/demo/seed.ts`.
 - User types: only the counsellor types already confirmed in `docs/intent.md`. No new user type.
 - New files are limited to those `a252ce11` added, minus the feedback route.
