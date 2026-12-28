@@ -2351,9 +2351,9 @@ export const REMEMBER_LINES = Object.freeze({
 });
 /** 23 Dec: "what was my budget?" when it is not among the saved details. */
 const DETAIL_NOT_SAVED: ByLang = lines(
-  "I have nothing saved yet for {label}. Tell me now and I will ask before saving it. If it still waits for your OK, it is under \"What I remember\".",
-  "{label} के लिए अभी कुछ सेव नहीं है। अभी बताइए, सेव करने से पहले आपसे पूछा जाएगा। अगर वह आपकी मंज़ूरी के इंतज़ार में है, तो \"What I remember\" में देखिए।",
-  "{label} ke liye abhi kuch save nahi hai. Abhi bataiye, save karne se pehle aapse poocha jayega. Agar woh aapke OK ke intezaar mein hai, to \"What I remember\" mein dekhiye.");
+  "I have nothing saved yet for {label}. What would you like me to note? Tell me here and I will ask before saving it. If it already waits for your OK, it is under \"What I remember\".",
+  "{label} के लिए अभी कुछ सेव नहीं है। आप क्या नोट करवाना चाहेंगे? यहीं बताइए, सेव करने से पहले आपसे पूछा जाएगा। अगर वह आपकी मंज़ूरी के इंतज़ार में है, तो \"What I remember\" में देखिए।",
+  "{label} ke liye abhi kuch save nahi hai. Aap kya note karwana chahenge? Yahin bataiye, save karne se pehle aapse poocha jayega. Agar woh aapke OK ke intezaar mein hai, to \"What I remember\" mein dekhiye.");
 const THAT_DETAIL: ByLang = lines("that detail", "उस जानकारी", "Us detail");
 const OTHER_DETAIL: ByLang = lines(" and the other detail", " और दूसरी जानकारी", " aur doosri detail");
 /** One line for every asked detail that is not saved (24 Dec, S-28: two almost equal lines stood under each other). A detail with no label of its own is "the other detail" beside a named one. */

@@ -4812,6 +4812,8 @@ export const StudentTurnInputSchema = z.discriminatedUnion("mode", [
       /** Validated page/presentation metadata, never identity, facts or permission. */
       quest: QuestContextSchema.optional(),
       memory:InternalMemorySchema.optional(),
+      /** 29 Dec (S-28). Internal only, set by the route: the student's own details that wait for a yes, from any of their chats. Named in "what do you remember", never sent to a model. */
+      waitingFacts: z.array(z.object({ key: z.string().min(1).max(128), value: z.string().min(1).max(1000) }).strict()).max(10).optional(),
       // Internal only. Never accepted from the widget or passed to a model.
       emptyVidyseaLists:z.array(z.enum(VIDYSEA_LIST_KEYS)).max(VIDYSEA_LIST_KEYS.length).optional(),
       /** 22 Dec. Internal only, set by the route: the student asks for advice for themself, so the remembered facts answer and not the web. */

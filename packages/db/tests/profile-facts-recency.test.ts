@@ -552,3 +552,27 @@ test("opening an old count is one compare-and-set: a decision that starts in bet
   await assert.rejects(readStudentMemorySnapshot(other.site, studentId, later(6)), /still down|pending/i); assert.equal(other.marker().pendingCompensations, 1);
   void facts;
 });
+
+// 29 Dec (S-28): a change waiting from another chat is decided with the chat that proposed it. The owner check (tenant and student) is unchanged:
+// another student's id, or another tenant, finds no fact, and a wrong chat id is still refused.
+test("a pending change from another chat is confirmed with its own chat id; another student or tenant cannot decide or see it", async () => {
+  const { db } = createFakeDb();
+  const site = tenantScopedDb(db, "pathlynks-preprod");
+  const fact = await proposeProfileFact(site, { studentId, key: "career_goal", value: "Doctor", threadId: "t1" }, { now: then });
+  assert.ok(fact);
+  await decideProfileFact(site, { studentId, factId: fact.factId, action: "confirm", value: "Doctor" }, { now: then });
+  await proposeProfileFact(site, { studentId, key: "career_goal", value: "Pilot", threadId: "t-old" }, { now: then });
+  const row = (await site.collection("profile_facts").findOne({ factId: fact.factId } as never)) as { pendingChange?: { candidateId: string; version: string; value: string; threadId?: string } } | null;
+  const p = row!.pendingChange!;
+  assert.equal(p.threadId, "t-old");
+  const ref = { factId: fact.factId, action: "confirm" as const, candidateId: p.candidateId, expectedVersion: p.version, value: p.value, requireCandidateThread: true };
+  // another student, and another tenant: nothing to decide, nothing listed
+  await assert.rejects(decideProfileFact(site, { ...ref, studentId: "stu-other", threadId: "t-old" }, { now: then }));
+  await assert.rejects(decideProfileFact(tenantScopedDb(db, "vidysea-dev"), { ...ref, studentId, threadId: "t-old" }, { now: then }));
+  assert.deepEqual(await listProfileFacts(site, { studentId: "stu-other" }), []);
+  // the current chat id is still refused: the decision must name the chat that proposed it
+  await assert.rejects(decideProfileFact(site, { ...ref, studentId, threadId: "t-now" }, { now: then }), /ProfileFactChanged/);
+  const done = await decideProfileFact(site, { ...ref, studentId, threadId: "t-old" }, { now: then });
+  assert.equal(done?.value, "Pilot");
+  assert.equal(done?.status, "confirmed");
+});

@@ -3615,18 +3615,33 @@ function lastQuestionReply(input: StudentTurnInput, lang: ReplyLang): string | u
   const also = last && recallReply(input, [...input.text.matchAll(OWN_DETAIL_RE)].map((m) => m[1]!).slice(0, 3), lang);
   return also ? `${also}\n\n${last}` : last;
 }
+/** 29 Dec (S-28): one line naming the details that wait for a yes (from any chat of this student), or "" when none. */
+function waitingLine(input: StudentTurnInput, saved: readonly string[], replyLang: ReplyLang): string {
+  if (input.mode !== "authenticated") return "";
+  const lang = replyLangIs(replyLang, "hi") ? 2 : replyLangIs(replyLang, "hi-Latn") ? 1 : 0;
+  const names = memoryLines((input.waitingFacts ?? []).map((f) => ({ ...f, source: "student-confirmed" })), replyLang)
+    .map((l) => l.replace(/^- /u, "").replace(/ \([^()]*\)$/u, "")).filter((l) => !saved.some((s) => s.startsWith(`- ${l} (`)));
+  const list = [...new Set(names)];
+  if (list.length === 0) return "";
+  const n = list.length, joined = list.join("; ");
+  return [`${n} ${n === 1 ? "point waits" : "points wait"} for your yes: ${joined}. Say yes or no here, or use the "What I remember" button.`,
+    `${n} baat${n === 1 ? "" : "ein"} aapki haan ka intezaar kar rahi ${n === 1 ? "hai" : "hain"}: ${joined}. Yahin haan ya nahi likhiye, ya "What I remember" button dabaiye.`,
+    `${n} बात${n === 1 ? "" : "ें"} आपकी हाँ का इंतज़ार कर रही ${n === 1 ? "है" : "हैं"}: ${joined}। यहीं हाँ या नहीं लिखिए, या "What I remember" बटन दबाइए।`][lang]!;
+}
 function profileMemoryReply(input: StudentTurnInput, replyLang: ReplyLang): string | undefined {
   if (input.mode !== "authenticated") return undefined;
   const lang = replyLangIs(replyLang, "hi") ? 2 : replyLangIs(replyLang, "hi-Latn") ? 1 : 0;
   const lines = memoryLines(memoryFacts(input), replyLang);
-  if (lines.length === 0) {
+  const waiting = waitingLine(input, lines, replyLang);
+  if (lines.length === 0 && waiting === "") {
     return ["I haven't saved anything about you yet. Tell me your goals or interests and press Save when I ask.",
       "Maine abhi aapke baare mein kuch save nahi kiya hai. Apne goals ya interests batayiye aur jab main poochhun to Save dabayiye.",
       "मैंने अभी आपके बारे में कुछ सेव नहीं किया है। अपने लक्ष्य या रुचियाँ बताइए और जब मैं पूछूँ तो Save दबाइए।"][lang]!;
   }
   const head = ["Here is what I remember about you:", "Aapke baare mein mujhe yeh yaad hai:", "आपके बारे में मुझे यह याद है:"][lang]!;
   const tail = ["Items still waiting for your OK are under the \"What I remember\" button.", "Jo baatein aapke OK ka intezaar kar rahi hain woh \"What I remember\" button mein hain.", "जो बातें आपकी मंज़ूरी का इंतज़ार कर रही हैं वे \"What I remember\" बटन में हैं।"][lang]!;
-  return `${head}\n${lines.join("\n")}\n\n${tail}`;
+  if (lines.length === 0) return `${waiting}`;
+  return `${head}\n${lines.join("\n")}\n\n${waiting === "" ? tail : waiting}`;
 }
 const LIVE_RECORD_KEYS = new Set(["shortlist","quest_next_step","Vidysea shortlisted programmes","Vidysea journey maps"]);
 const memoryData=(input:StudentTurnInput)=>{

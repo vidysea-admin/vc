@@ -154,3 +154,31 @@ test("strengths and talents are the report's to answer; they are never said to b
   assert.match((await ask("what are my skills?", MANY, {})).said, /nothing saved yet for/, "a skill is a detail the chat keeps");
   assert.match((await ask("what are my skills?", [...MANY, { key: "skill", value: "python", source: "student-confirmed" }], {})).said, /python/);
 });
+
+// 29 Dec (S-28): details waiting for a yes (proposed in any chat of this student) are named in the reply, in one line, and the student is told how to answer.
+function runWaiting(text: string, facts: Fact[], waitingFacts: { key: string; value: string }[]) {
+  const provider = new MockProvider({ responses: {} });
+  const d: StudentGraphDeps = { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, rankable: false };
+  const input = { mode: "authenticated", auth: AUTH, threadId: "th", turnId: "tu", text, memory: { messages: [], facts, revision: "r1" }, waitingFacts };
+  return runStudentTurn(d, input as never).then((out) => out.response.message ?? "");
+}
+test("S-28: the memory reply names the saved facts, then one line says how many wait for a yes and which", async () => {
+  const waits = [{ key: "study_plan", value: "science" }, { key: "interest", value: "computers" }];
+  const say = await runWaiting("What do you remember about me?", [{ key: "grade", value: "10", source: "pathlynks" }], waits);
+  assert.match(say, /Class \/ grade: 10/u);
+  assert.match(say, /2 points wait for your yes: .*science.*computers/su, say);
+  assert.doesNotMatch(say, /\n- [^\n]*science/u, "waiting details are not listed as saved");
+  const one = await runWaiting("What do you remember about me?", [{ key: "grade", value: "10", source: "pathlynks" }], [waits[1]!]);
+  assert.match(one, /1 point waits for your yes: .*computers/su, one);
+  const hl = await runWaiting("mere baare mein kya yaad hai", [{ key: "grade", value: "10", source: "pathlynks" }], waits);
+  assert.match(hl, /2 baatein aapki haan ka intezaar kar rahi hain/u, hl);
+  assert.doesNotMatch(hl, /\p{Script=Devanagari}/u);
+  const hi = await runWaiting("मेरे बारे में क्या याद है", [{ key: "grade", value: "10", source: "pathlynks" }], waits);
+  assert.match(hi, /2 बातें आपकी हाँ का इंतज़ार कर रही हैं/u, hi);
+  assert.match(await runWaiting("What do you remember about me?", [], waits), /2 points wait for your yes/u, "only waiting items: still named");
+});
+test("S-28: with nothing waiting the old closing line stays; an unsaved detail asks the student to tell it now", async () => {
+  assert.match(await runWaiting("What do you remember about me?", [{ key: "grade", value: "10", source: "pathlynks" }], []), /Items still waiting for your OK are under/u);
+  const said = await run("what was my budget?", MANY.slice(1));
+  assert.match(said, /What would you like me to note\?/u, said);
+});

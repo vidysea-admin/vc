@@ -1058,16 +1058,25 @@ test('t057 run8 voice: a spoken confirm answer that gets no final line is closed
   q.h.destroy();
 });
 
-test('t057 run8 C6: a candidate proposed in another thread shows no Confirm/Reject (the API answers 409 for it); one from this thread does',async()=>{
+test('t057 run8 C6 / 29 Dec S-28: a candidate proposed in another chat of the same student is confirmable from here with the chat that proposed it; one with no chat id shows no Confirm/Reject',async()=>{
   const item=(threadId,status)=>({factId:'fact-1',key:'target_country',value:status==='proposed'?'Canada':'India',status,readOnly:false,pendingChange:{candidateId:'cand-9',version:'v-9',value:'Canada',proposedAt:'2026-11-01T10:00:00Z',threadId}});
-  // a candidate with no threadId also gets 409 (profile-facts.ts:256-257 compares it with the request thread)
-  for (const [threadId,status] of [['owned-0','confirmed'],['owned-0','proposed'],[undefined,'confirmed']]) {
-    const f=authFetch((url)=>url.endsWith('/profile')?resp(200,{memory:{items:[item(threadId,status)]}}):undefined);
+  // a candidate with no threadId cannot be decided (the API compares it with the request thread)
+  {
+    const f=authFetch((url)=>url.endsWith('/profile')?resp(200,{memory:{items:[item(undefined,'confirmed')]}}):undefined);
     const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
     const box=byClass(q.shadow,'memory');
-    assert.equal(box.findAll(n=>n.tagName==='BUTTON'&&/^(Confirm|Reject)$/.test(n.textContent)).length,0,status+': no Confirm/Reject for another thread\'s candidate');
-    assert.match(box.textContent,/another chat/,status+': says where it was proposed');
-    assert.ok(byLabel(q.shadow,'Forget target country'),status+': Forget stays available');
+    assert.equal(box.findAll(n=>n.tagName==='BUTTON'&&/^(Confirm|Reject)$/.test(n.textContent)).length,0,'no Confirm/Reject without a chat id');
+    assert.match(box.textContent,/another chat/,'says where it was proposed');
+    assert.ok(byLabel(q.shadow,'Forget target country'),'Forget stays available');
+    q.h.destroy();
+  }
+  for (const status of ['confirmed','proposed']) {
+    const f=authFetch((url)=>url.endsWith('/profile')?resp(200,{memory:{items:[item('owned-0',status)]}}):undefined);
+    const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
+    byLabel(q.shadow,'Save change to target country').fire('click');await new Promise(r=>setTimeout(r,10));
+    const d=f.calls.find(c=>c.url.endsWith('/decision'));
+    assert.ok(d,status+': an item from another chat can be confirmed here');
+    assert.deepEqual(JSON.parse(d.init.body),{action:'confirm',threadId:'owned-0',value:'Canada',candidateId:'cand-9',expectedVersion:'v-9'});
     q.h.destroy();
   }
   const f=authFetch((url)=>url.endsWith('/profile')?resp(200,{memory:{items:[item('owned-1','proposed')]}}):undefined);

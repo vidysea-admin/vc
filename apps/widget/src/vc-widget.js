@@ -4610,15 +4610,17 @@
       return true;
     }
     // t057 run8 C6: the API decides a candidate only from the thread that proposed it (profile-facts requireCandidateThread -> 409 memory_changed); a threadless candidate never matches
+    // 29 Dec (S-28): a candidate proposed in ANOTHER chat of the same student is decided from here too: the decision carries the chat that proposed it, and the API
+    // still checks that this chat is the student's own and that it is the one the candidate came from. Only a candidate with no usable chat id has no way to be decided.
     function foreignCandidate(item) {
       var p = item.pendingChange;
-      return !!(p && (typeof p.threadId !== 'string' || !p.threadId || p.threadId !== selectedThread));
+      return !!(p && (typeof p.threadId !== 'string' || !validId(p.threadId)));
     }
     function candidateFor(item) {
       var p = item.pendingChange;
       if (foreignCandidate(item)) return null;
       if (!item.readOnly && validId(item.factId) && p && validId(p.candidateId) && typeof p.version === 'string' && p.version.length > 0 && p.version.length <= 128 && typeof p.value === 'string' && p.value.length > 0 && p.value.length <= 1000) {
-        return {factId:item.factId,key:item.key,value:p.value,oldValue:item.status === 'confirmed' ? item.value : null,candidateId:p.candidateId,expectedVersion:p.version,threadId:selectedThread};
+        return {factId:item.factId,key:item.key,value:p.value,oldValue:item.status === 'confirmed' ? item.value : null,candidateId:p.candidateId,expectedVersion:p.version,threadId:p.threadId};
       }
       return null;
     }
@@ -5260,14 +5262,14 @@
       return key && v ? ' ' + factName(key) + ': ' + (cut.length > 120 ? cut.slice(0, 120).join('') + '\u2026' : v) : '';
     }
     async function decideMemory(choice, action) {
-      if (destroyed || busy || !choice || choice.threadId !== selectedThread || !selectedThread) return false;
+      if (destroyed || busy || !choice || typeof choice.threadId !== 'string' || !validId(choice.threadId) || !selectedThread) return false;
       var thread = selectedThread;
       setBusy(true); if (voiceCtl) voiceCtl.stop();
       if (signedPortal() && !await prepareIdleChat(input.value.trim(),choice)) {
         if (!destroyed) setBusy(false);
         return false;
       }
-      var body = {action:action,threadId:thread};
+      var body = {action:action,threadId:choice.threadId}; // 29 Dec: the chat that proposed it (this chat for most)
       if (action !== 'erase') body.value = choice.value;
       if (choice.candidateId) { body.candidateId = choice.candidateId; body.expectedVersion = choice.expectedVersion; }
       var r = await resource('/profile/facts/' + encodeURIComponent(choice.factId) + '/decision', 'POST', body);

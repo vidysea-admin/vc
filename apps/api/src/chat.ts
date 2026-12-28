@@ -2108,6 +2108,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       let snapshotChanged=false;
       let revision="";
       let memory:Awaited<ReturnType<typeof loadStudentMemoryContext>>|undefined;
+      let waitingFacts:{key:string;value:string}[]|undefined;
       if(!crisis){
         try{
           policy=await memoryPolicy(ctx.tenantId);
@@ -2117,6 +2118,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             emptyVidyseaLists=undefined;
             const liveFacts=policy.longTermEnabled?await pathwaysFacts(ctx, notice, profileTurn):[];
             memory=await loadStudentMemoryContext(db,{studentId:ctx.studentId,threadId,turnId,before:now.toISOString(),policy,liveFacts,linkedTag:linkedPermit.get(ctx)});
+            // 29 Dec (S-28): the details waiting for a yes, from any chat of this student (same studentId filter as every profile read), only for a question about what is remembered.
+            if(policy.longTermEnabled&&MEMORY_ASK_RE.test(text)) waitingFacts=await waitingFactsOf(db,ctx.studentId,nowDate());
             if(delivery && policy.longTermEnabled && policy.maxFacts>0){
               delivery.context="ready";
               delivery.arrived=recordPresence(liveFacts);
@@ -2212,6 +2215,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
                 turnId,
                 text,
                 ...(memory?{memory}:{}),
+                ...(waitingFacts&&waitingFacts.length>0?{waitingFacts}:{}),
                 // Side by side runs on the two test sites only, as on the guest route.
                 ...(journeySite && turnPage ? { page: turnPage } : {}),
                 ...(journeySite && parsed.success && parsed.data.outcome === true ? { outcome: true as const } : {}),
@@ -2936,6 +2940,19 @@ function namesSaved(text: string, saved: readonly { value: string }[]): boolean 
 
 /** Server-only shared text/voice memory read. Caller must establish consent and resolve fresh policy. */
 const SITE_LIST_FACT_KEYS:ReadonlySet<string>=new Set(["shortlist","applications","journey_plans","visa_applications","favourites","saved_scholarships"]);
+/** 29 Dec (S-28): a loose test for "what do you remember about me" in the three scripts; only then are the waiting details read. */
+const MEMORY_ASK_RE=/remember|yaad|याद|know about me|saved|noted|stored|jaanti|जानते|जानती/iu;
+/** 29 Dec (S-28): this student's details that wait for a yes (a new detail, or a change to a saved one), whichever chat proposed them. Read only; the student id is the scope. */
+async function waitingFactsOf(db:Db,studentId:string,now:Date):Promise<{key:string;value:string}[]>{
+ try{
+  const rows=await listProfileFacts(db,{studentId,limit:20,now});
+  return rows.flatMap(f=>{
+   const value=f.pendingChange?.value??(f.status==="proposed"?f.value:undefined);
+   const key=canonicalPreferenceKey(f.key);
+   return value===undefined||key===null?[]:[{key:publicFactKey(key),value:redactPii(value).text.slice(0,200)}];
+  }).slice(0,10);
+ }catch{return [];}
+}
 export async function loadStudentMemoryContext(db:Db,input:{studentId:string;threadId:string;turnId?:string;before?:string;policy:MemoryPolicy;liveFacts?:readonly ProfileFact[];linkedTag?:string}){
  await assertStudentNotFenced(db,input.studentId);
  const policy=parseMemoryPolicy(input.policy)??NO_MEMORY_POLICY;
