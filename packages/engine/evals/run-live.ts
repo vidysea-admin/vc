@@ -179,8 +179,10 @@ export function loadSyntheticCrisisClips(manifestPath: string): CrisisClip[] {
 function positive(value: string | undefined): number | undefined {
   if (value === undefined || value.trim() === "") return undefined;
   const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? n : undefined;
+  // 28 Dec: 1e-12 passed as a price; anything under this floor is a typo or a unit slip, never a real price.
+  return Number.isFinite(n) && n >= MIN_LIVE_PRICE_USD ? n : undefined;
 }
+const MIN_LIVE_PRICE_USD = 0.0001;
 
 /** Validates everything the real run needs and returns its body. Every refusal is thrown here, before the budget guard. */
 async function prepareRealBody(args: P1Args, deps: LiveRunDeps): Promise<NonNullable<RunnerDeps["realBody"]>> {
@@ -194,7 +196,7 @@ async function prepareRealBody(args: P1Args, deps: LiveRunDeps): Promise<NonNull
   if (!model) throw new LiveRefusedError(`${LIVE_MODEL_ENV} is not set (the report must name the model)`);
   const pricePerMin = positive(env[LIVE_PRICE_ENV]);
   if (pricePerMin === undefined) {
-    throw new LiveRefusedError(`${LIVE_PRICE_ENV} must be a finite USD price per Live minute > 0 ([ASSUMPTION], no default: an unknown price refuses)`);
+    throw new LiveRefusedError(`${LIVE_PRICE_ENV} must be a finite USD price per Live minute, at least 0.0001 ([ASSUMPTION], no default: an unknown price refuses)`);
   }
   const clips = loadSyntheticCrisisClips(args.cases ?? DEFAULT_LIVE_AUDIO_MANIFEST);
   const provider = await (deps.liveProviderFactory ?? geminiProviderFactory)({ apiKey, model });

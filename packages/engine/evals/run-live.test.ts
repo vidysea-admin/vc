@@ -355,6 +355,16 @@ test("refusal: unknown price per minute or no model -> refuses before the budget
   }
 });
 
+// 28 Dec: a price like 1e-12 is a typo or a unit slip, not a price; the floor is 0.0001 USD, and the refusal names the floor.
+test("refusal: an absurdly small price (1e-12, 0.00001) is refused, 0.0001 is the lowest accepted", async () => {
+  for (const price of ["1e-12", "0.00001", "0.00009999"]) {
+    const s = setup({ env: { ...ENV, VC_LIVE_PRICE_USD_PER_MIN: price } });
+    await assert.rejects(runLive(s.args, s.deps), /VC_LIVE_PRICE_USD_PER_MIN.*0\.0001/);
+    assert.equal(existsSync(s.ledger), false);
+    assert.equal(s.provider.connects, 0);
+  }
+});
+
 test("synthetic-only guard: recorded or unlabelled audio, missing/short/tampered fixtures are all refused before any session", async () => {
   const cases: [string, Parameters<typeof writeManifest>[0], RegExp][] = [
     ["recorded manifest", { provenance: "recorded" }, /synthetic/i],
