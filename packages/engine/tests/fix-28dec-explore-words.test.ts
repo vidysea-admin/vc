@@ -49,3 +49,32 @@ test("a marks question is not asked when marks are saved or said", () => {
   assert.ok(asksKnownFact(draft("आपके कितने अंक आए थे?"), "hello", memory([{ key: "percentage", value: "80" }])));
   assert.ok(!asksKnownFact(draft("What were your marks in class 10?"), "hello", memory([])));
 });
+
+// Review 28 Dec: the interest and marks questions are narrow; plural praise steers.
+test("plural praise steers", () => {
+  for (const q of ["Are these great choices for you?", "Are these perfect options?", "Which of these are obvious picks?", "Excellent choices, right?"]) assert.ok(EXPLORE_STEER_RE.test(q), q);
+});
+
+const SAVED = memory([{ key: "interests", value: "biology" }, { key: "marks", value: "82" }]);
+test("questions that ask something new are never 'known fact' questions, even with interest and marks saved", () => {
+  for (const q of ["Which subjects are required for engineering?", "What do you like about the city?", "Are you interested in studying in Germany?", "Which field has the best scope?",
+    "Which subject would you like to study abroad?", "What marks do you need for NEET?",
+    "Engineering ke liye kaunse subjects zaroori hain?", "Shehar mein aapko kya pasand hai?", "NEET ke liye kitne marks chahiye?", "Germany mein padhne mein aapki ruchi hai?",
+    "इंजीनियरिंग के लिए कौन से विषय ज़रूरी हैं?", "शहर में आपको क्या पसंद है?", "NEET के लिए कितने अंक चाहिए?"]) assert.ok(!asksKnownFact(draft(q), "hello", SAVED), q);
+});
+test("the student's own liking of subjects and own marks are known-fact questions (English, Hinglish, Hindi)", () => {
+  for (const q of ["Which subjects do you like most?", "What subjects do you enjoy?", "What are you interested in?", "What do you enjoy studying?", "Which subject interests you?",
+    "What are your marks in class 10?", "What percentage did you score?", "How many marks did you get?",
+    "Aapko kaunse subjects pasand hain?", "Kaunsa subject aapko pasand hai?", "Aapke kitne marks aaye the?",
+    "आपको कौन से विषय पसंद हैं?", "आपके कितने अंक आए थे?"]) assert.ok(asksKnownFact(draft(q), "hello", SAVED), q);
+});
+test("a liking of a place or a sport does not make the subject interest known", () => {
+  for (const said of ["I like Germany", "I'm interested in Germany", "I love cricket", "Mujhe Germany pasand hai", "मुझे क्रिकेट पसंद है"]) {
+    assert.ok(!asksKnownFact(draft("Which subject do you like?"), "ok", memory([], [said])), said);
+  }
+});
+test("a liking of a study subject or field does make it known", () => {
+  for (const said of ["I like biology", "I love maths and physics", "I'm interested in nursing", "Mujhe biology pasand hai", "मुझे गणित पसंद है"]) {
+    assert.ok(asksKnownFact(draft("Which subject do you like?"), "ok", memory([], [said])), said);
+  }
+});
