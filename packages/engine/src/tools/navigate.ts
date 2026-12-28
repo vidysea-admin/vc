@@ -2852,10 +2852,17 @@ export function pageEvidence(page: PageState): string {
   const one = (v: string): string => v.replace(/\s+/gu, " ").trim();
   if (page.q) lines.push(`q: ${one(page.q)}`);
   if (page.filters?.length) lines.push(`filters: ${page.filters.map((f) => `${one(f.k)}=${one(f.v)}`).join("; ")}`);
+  else if (page.at === "search" && page.state === "ready") lines.push("filters: none on now (any filter named earlier is off)");
   if (page.shown !== undefined) lines.push(`shown: ${page.shown} cards visible now${page.more ? ", more may follow" : ""}`);
   if (page.rows?.length) lines.push("rows:", ...page.rows.map((r) => `- ${[r.name, r.city, r.rank ? `rank ${r.rank}` : undefined, r.fee ? `fee ${r.fee}` : undefined].filter(Boolean).map((v) => one(String(v))).join(" | ")}`));
   if (page.compare?.length) lines.push("compare:", ...page.compare.map((c) => `- ${[c.name, c.uni].filter(Boolean).map((v) => one(String(v))).join(" | ")}`));
   return lines.join("\n");
+}
+const PAGE_FILTERS_ON: Readonly<Record<"en" | "hi" | "hi-Latn", string>> = { en: "Filters on now:", "hi-Latn": "Abhi ye filters lage hain:", hi: "अभी ये फ़िल्टर लगे हैं:" };
+/** 28 Dec (unit next): the filters on the page now, read from the page and not from the chat, so a filter the student took off by hand is never named. "" = none on. */
+export function pageFiltersLine(page: PageState, lang: "en" | "hi" | "hi-Latn"): string {
+  if (!page.filters?.length) return "";
+  return `${PAGE_FILTERS_ON[lang]} ${page.filters.map((f) => `${f.k.replace(/_/g, " ")} ${f.v.replace(/\|/g, ", ")}`).join("; ")}.`;
 }
 /** The fixed summary of the open page, used when no model reply passes `fitsPage`. Only names and numbers read from the page; never a total. */
 export function pageSummaryText(page: PageState, lang: "en" | "hi" | "hi-Latn"): string {
