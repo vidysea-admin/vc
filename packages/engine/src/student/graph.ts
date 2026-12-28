@@ -61,7 +61,7 @@ import { toolForAsk, toolKnownFrom, toolAskLines, isToolOrder, stepLeadFor, type
 import { afterOfferReply } from "../tools/after-offer.js";
 import { asksOneLine } from "./lang.js";
 import { apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
-import { fundsRupeeLine, germanyDocumentList } from "../tools/catalog.js";
+import { fundsRupeeLine, germanyCostSigned, germanyDocumentList, siteHandOffAsk } from "../tools/catalog.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
@@ -5990,6 +5990,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
         }
       }
+      // 29 Dec (T-24): a next step that only sends the student to university websites asks the one missing point (level or subject) instead.
+      if (s.input.mode === "anonymous" && guidanceAnswer && result.response.state !== "escalated" && !result.response.claims.length && !stressSignal(s.typedText ?? s.input.text)) {
+        const said = [...(s.input.context ?? []).map((c) => c.q), s.input.text];
+        const handOff = siteHandOffAsk(result.response.message ?? "", said, fieldIn(said.join(" ")) !== undefined, s.replyLang ?? "en");
+        if (handOff) { nextChips = undefined; result = { ...result, response: { ...result.response, message: handOff } }; }
+      }
       const inviteOff = s.input.mode === "anonymous" && s.input.invite === false;
       if (s.guestInvite && !inviteOff && (result.response.state === "ok" || result.response.state === "no_sourced_answer")) {
         const [free, signIn] = guestInviteLines(s.replyLang ?? "en");
@@ -6921,6 +6927,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const { message, sources } = analystPay(analystMarket);
       return { ...reply(message, sources), guidanceAnswer: { searchFailed } };
     }
+    // 29 Dec: a signed-in Vidysea student's cost ask about Germany gets the fixed estimate at once (no model wait), for the level they said or saved.
+    const deCost = input.mode === "authenticated" && !priorFlag && platformOfPartner(input.auth.tenantId) === "vidysea"
+      ? germanyCostSigned(input.text, givenLevel(input), replyLang) : undefined;
+    if (deCost) return { ...reply(deCost.message, [...deCost.sources]), guidanceAnswer: { searchFailed } };
     const exams = !searchFailed && !priorFlag && (judged || input.mode !== "anonymous") ? canadaExams(input.text, replyLang) : undefined; // T-15
     if (exams) return { ...reply(exams.message, exams.sources), guidanceAnswer: { searchFailed } };
     const guidance = await expertGuidance(input, priorFlag, replyLang, judged, early?.web, false, typed, early?.model);
@@ -8181,7 +8191,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // LK5 (D-105 Q2): a non-English turn is searched with a one-off English rewrite (nothing stored); failure uses the original text.
       const query = scoreTarget && lang.detected !== undefined && isNonEnglish(lang.detected)
         ? "What score is required?" + (publicQuestion.includes(SIGNED_IN_CARRY) ? " " + publicQuestion.slice(publicQuestion.indexOf(SIGNED_IN_CARRY)) : "")
-        : lang.detected !== undefined && isNonEnglish(lang.detected) ? await timedStage("rewrite", () => rewriteToEnglishQuery(deps.provider, publicQuestion, deps.rewriteTimeoutMs)) : publicQuestion;
+        : lang.detected !== undefined && isNonEnglish(lang.detected) && !(authenticated && !priorFlag && platformOfPartner(input.auth.tenantId) === "vidysea" && germanyCostSigned(input.text, undefined, "en") !== undefined) ? await timedStage("rewrite", () => rewriteToEnglishQuery(deps.provider, publicQuestion, deps.rewriteTimeoutMs)) : publicQuestion;
       const ahead = authenticated ? turnScreenScope.getStore()?.kb : undefined;
       const search = await (ahead?.query === query ? ahead.run : timedStage("kb_search", () => searchKb(query)));
       if (search.status === "ok") {

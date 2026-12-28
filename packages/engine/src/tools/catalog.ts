@@ -1572,6 +1572,15 @@ export function indiaScholarships(text: string, lang: Lang): { message: string; 
 
 /** "How do scholarships work?" asks for an explanation, not for the list. */
 const SCHOLARSHIP_EXPLAIN = W(String.raw`\bhow\s+(?:do|does|did)\s+(?:\S+\s+){0,4}works?\b|\bkaise\s+kaam\b|कैसे\s+काम`);
+/** 29 Dec (T-24): a guest's "what is my next step?" that the model answered by sending the student to university or admissions websites. When the level or the subject is still missing,
+ *  the reply asks that one point instead (the model's own sentences are dropped, not cut); with both known the reply stays. `said` = the student's own words so far. */
+const SITE_HAND_OFF = /\b(?:visit|check|look\s+at|browse|go\s+to|explore|review)\b[^.!?\n]{0,90}\b(?:admissions?\s+pages?|(?:university|official|uni)\s+(?:web)?sites?|course\s+finder\s+portals?|official\s+portals?|portals?|websites?)\b/iu;
+export function siteHandOffAsk(message: string, said: readonly string[], subjectKnown: boolean, lang: Lang): string | undefined {
+  if (!SITE_HAND_OFF.test(message)) return undefined;
+  const ask = guideNextAsk(said.join(" "), lang, subjectKnown);
+  if (ask === undefined) return undefined;
+  return `${dmy("One thing first, so the next step fits you.", "Pehle ek baat, taaki agla kadam aapke hisaab se ho.", "पहले एक बात, ताकि अगला कदम आपके हिसाब से हो।", lang)}\n\n${ask}`;
+}
 /** The one question that ends the scholarship list and the application steps: the level when it is open, else the subject, else none. */
 export function guideNextAsk(text: string, lang: Lang, subjectKnown?: false): string;
 export function guideNextAsk(text: string, lang: Lang, subjectKnown: boolean): string | undefined;
@@ -2579,6 +2588,38 @@ export const STUDY_BUDGETS: Readonly<Record<StudyBudget, { readonly message: Rea
         `फीस: ${DE_FEES_SAY.hi}।\n(रुपये की रकम राउंड की हुई है, 22 दिसंबर 2026 की दरों पर।)\n\nकौन सा कोर्स और कौन सा शहर आपके मन में है?` },
     sources: [figureSource(FIGURES.find((f) => f.id === "de_blocked_account")!), DE_FEES_SOURCE, DE_DSW_SOURCE] },
 });
+/**
+ * 29 Dec (coordinator, live): a signed-in student asked "How much will Germany cost me for two years?" and waited 11 s for general text about a bachelor's. Germany is the only country with a
+ * fixed estimate that fits (the others keep their path). The ask must be only a cost ask about Germany, with or without a number of years (2 to 5); anything else (visa, scholarship, funds, a
+ * second place, any other word) is not this question. `level` = what the student said or saved: only that level's TUM fee is added, and none when the level is not known.
+ * For N years the living part is stated as the plain multiple of the yearly amount, before any yearly rise.
+ */
+const YEARS_NAMED = /(?:for\s+)?(\d{1,2}|[०-९]{1,2}|one|two|three|four|five|ek|do|teen|char|chaar|paanch|एक|दो|तीन|चार|पाँच|पांच)\s*(?:years?|yrs?|saal|sal|saalon|साल|वर्ष)(?:\s+(?:ka|ke|ki|ke\s+liye|का|की|के|के\s+लिए))?/iu;
+const YEAR_NUMBER: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3, four: 4, five: 5, ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पाँच": 5, "पांच": 5 };
+const COST_EXTRA = wordSet("how much will would does do it me my for to the a an total overall whole entire in cost costs");
+// The visa-funds and living-only asks keep their own answers (the cost words "kharcha" and "how much will it cost" are the question here, so MONEY_ASK is too wide).
+const FUNDS_ONLY_ASK = W(String.raw`\bblocked\s+account|\bsperrkonto|ब्लॉक्ड\s*अकाउंट|\bproof\s+of\s+(?:funds|finance)|\bfunds?\b|\bbank\b|\bmaintenance\b|\bliving\b|\brehne\b|रहने|\bvisa\b|वीज़ा|वीजा`);
+export function germanyCostSigned(text: string, level: "bachelor" | "master" | undefined, lang: Lang): { message: string; sources: readonly Source[] } | undefined {
+  const t = (text ?? "").slice(0, 400).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
+  const named = YEARS_NAMED.exec(t), raw = named?.[1];
+  const years = raw === undefined ? 1 : YEAR_NUMBER[raw] ?? Number(latinDigits(raw));
+  if (!Number.isInteger(years) || years < 1 || years > 5) return undefined;
+  if ([SCHOLARSHIP_ASK, FUNDS_ONLY_ASK, TUITION_ONLY, DISTRESS, APPLY_VISA, NOT_FROM_INDIA, PHD_ASK].some((re) => re.test(t)) || OTHER_PLACE(t.replace(/\bindian?\b/gu, " ")) || needsCare(text)) return undefined;
+  const words = budgetWords(named ? t.replace(YEARS_NAMED, " ") : t);
+  const places = new Set(words.flatMap((w) => BUDGET_PLACE.get(w) ?? []));
+  if (places.size !== 1 || !places.has("de") || !words.some((w) => BUDGET_COST.has(w) || w === "cost" || w === "costs") ||
+    !words.every((w) => BUDGET_PLACE.has(w) || COST_EXTRA.has(w) || [BUDGET_COST, BUDGET_FILLER, BUDGET_STUDY, BUDGET_MASTERS, BUDGET_BACHELORS].some((set) => set.has(w)))) return undefined;
+  const base = studyBudgetFor("de", level === "master" ? "master's" : level === "bachelor" ? "bachelor's" : "", lang);
+  if (years < 2) return base;
+  const at = base.message.search(/\n\((?:Rupee|Rupaye|रुपये)/u);
+  if (at < 0) return base;
+  const total = 11904 * years, euros = `€${total.toLocaleString("en-US")}`, rupees = `₹${lakhs(total * RUPEES.EUR!)}`;
+  const times = ({ 2: { en: "twice", "hi-Latn": "do guna", hi: "दोगुना" }, 3: { en: "three times", "hi-Latn": "teen guna", hi: "तीन गुना" }, 4: { en: "four times", "hi-Latn": "chaar guna", hi: "चार गुना" }, 5: { en: "five times", "hi-Latn": "paanch guna", hi: "पाँच गुना" } } as const)[years as 2 | 3 | 4 | 5];
+  const line = dmy(`For ${years} years the living part is about ${times.en} that, ${euros} (about ${rupees} lakh), before any yearly rise; fees come on top each semester.`,
+    `${years} saal ke liye rehne ka hissa lagbhag ${times["hi-Latn"]} hai, ${euros} (lagbhag ${rupees} lakh), saalana badhotri se pehle; fees har semester upar se lagti hain.`,
+    `${years} साल के लिए रहने का हिस्सा लगभग ${times.hi} है, ${euros} (लगभग ${rupees} लाख), सालाना बढ़ोतरी से पहले; फीस हर सेमेस्टर ऊपर से लगती है।`, lang);
+  return { message: base.message.slice(0, at) + "\n" + line + base.message.slice(at), sources: base.sources };
+}
 /**
  * 28 Dec review: the card and its pages for a study-budget ask. For Germany the card names no level's university fee; when the ask names the master's or the
  * bachelor's (or a B.Tech / class 12 that means one), TUM's fee for that level only is added to the Fees line, with the TUM page. Other places: as stored.

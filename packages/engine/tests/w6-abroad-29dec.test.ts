@@ -93,3 +93,61 @@ test("T-16: a visa-funds answer shows the amount in rupees, then the other ways 
   const hi = await guest("ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?", "ऑस्ट्रेलियाई वीज़ा के लिए 29,710 AUD दिखाने होते हैं।\n\nक्या आप कोर्स फ़ीस भी जानना चाहेंगे?");
   assert.match(hi.message!, /₹17\.9 लाख[\s\S]*एजुकेशन लोन[\s\S]*जानना चाहेंगे\?/u, hi.message);
 });
+
+// 29 Dec (T-24): checked on the function only; a whole guest "next step" turn is answered by another path in the fakes (see the report).
+test("T-24: a reply that only sends the student to university websites becomes the one missing question", async () => {
+  const { siteHandOffAsk } = await import("../src/tools/catalog.js");
+  const model = "Visit the admissions pages of Trinity College Dublin or University College Dublin to review their module lists.\n\nWould you like to look at the course modules first?";
+  const said = ["Germany or Ireland for computer science?", "I prefer English-speaking countries", "fine, what is my next step?"];
+  assert.match(siteHandOffAsk(model, said, true, "en")!, /^One thing first[\s\S]*bachelor's or a master's\?$/u);
+  assert.match(siteHandOffAsk(model, said, true, "hi-Latn")!, /^Pehle ek baat[\s\S]*master's\?$/u);
+  assert.equal(siteHandOffAsk(model, [...said, "a master's"], true, "en"), undefined, "level and subject known: left as written");
+  assert.equal(siteHandOffAsk("Compare tuition and language first.", said, true, "en"), undefined);
+});
+
+// Coordinator finding (29 Dec): a signed-in Vidysea student asked what Germany costs for two years and waited for general text about a bachelor's.
+// Signed turn as the live API runs it: facts in the memory, no database port, a model that must not be needed.
+async function signedTurn(text: string, facts: { key: string; value: string; source: string }[] = [], tenantId = "vidysea-dev") {
+  const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: "For a bachelor's degree at a public German university, tuition is usually free. Which course are you looking at?", inScope: true } as never } });
+  const deps = { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: DAY, hasPriorFlag: NO_PRIOR_FLAG, rankable: false } as never;
+  const out = await runStudentTurn(deps, { mode: "authenticated", auth: { role: "student", studentId: "syn-stu-9", tenantId }, threadId: "th", turnId: "tu", text, memory: { messages: [], facts, revision: "r1" } } as never);
+  return { response: out.response, calls: provider.calls };
+}
+const MASTERS = [{ key: "study_level", value: "master's", source: "student-confirmed" }];
+
+test("signed-in Germany cost: the fixed estimate, for the saved level, with the years as a plain multiple, and no model call", async () => {
+  for (const [q, re] of [
+    ["How much will Germany cost me for two years?", /For 2 years the living part is about twice that, €23,808 \(about ₹23\.5 lakh\), before any yearly rise/u, "en"],
+    ["Germany mein 2 saal ka kharcha kitna hoga?", /2 saal ke liye rehne ka hissa lagbhag do guna hai, €23,808/u, "hi-Latn"],
+    ["जर्मनी में दो साल का खर्च कितना होगा?", /2 साल के लिए रहने का हिस्सा लगभग दोगुना है, €23,808/u, "hi"],
+  ] as unknown as [string, RegExp][]) {
+    const r = await signedTurn(q, MASTERS);
+    const m = r.response.message!;
+    assert.match(m, re, `${q}: ${m}`);
+    assert.match(m, /€12,000–€12,800/u, m);
+    assert.doesNotMatch(m, /bachelor|बैचलर/iu, `a saved master's is never answered as a bachelor's: ${m}`);
+    assert.match(m, /TUM|tum\.de|Technical University of Munich/iu, m);
+    assert.deepEqual(r.calls.map((c) => (c as { skillName?: string }).skillName), [], "no model call");
+    assert.ok(r.response.sources.some((s) => /tum\.de/u.test(s.url ?? "")), JSON.stringify(r.response.sources));
+  }
+  const bach = (await signedTurn("How much will Germany cost me for two years?", [{ key: "study_level", value: "bachelor's", source: "student-confirmed" }])).response.message!;
+  assert.match(bach, /twice that/u);
+  assert.doesNotMatch(bach, /master's/u);
+  const one = (await signedTurn("How much does Germany cost?", MASTERS)).response.message!;
+  assert.doesNotMatch(one, /twice that|yearly rise/u, "no years named: the yearly estimate only");
+  const unknownLevel = (await signedTurn("How much will Germany cost me for two years?")).response.message!;
+  assert.match(unknownLevel, /twice that/u);
+  assert.doesNotMatch(unknownLevel, /TUM/u, "level unknown: no level's university fee");
+});
+
+test("Germany cost: a guest keeps the guest path, and a country with no fixed estimate keeps today's path", async () => {
+  const g = await guest("Germany me padhai ka kharcha kitna hai?", "Kharcha course par nirbhar karta hai.");
+  assert.match(g.message!, /€12,000–€12,800/u);
+  const canada = await signedTurn("How much will Canada cost me for two years?", MASTERS);
+  assert.match(canada.response.message!, /bachelor's degree at a public German university/u, "the model path, unchanged");
+  assert.equal(canada.calls.length > 0, true);
+  const pl = await signedTurn("How much will Germany cost me for two years?", MASTERS, "pathlynks-preprod");
+  assert.doesNotMatch(pl.response.message ?? "", /twice that/u, "Vidysea students only");
+  const visa = await signedTurn("How much money for a Germany visa for two years?", MASTERS);
+  assert.doesNotMatch(visa.response.message ?? "", /twice that/u);
+});
