@@ -109,3 +109,104 @@ test("W3-5: a start whose provider never connects ends with one plain error (not
     await w.cleanup();
   }
 });
+
+test("W3-6: the student talking over the answer reaches the client as an interrupted event (provider event in, socket event out)", async () => {
+  const w = await voiceWorld();
+  try {
+    const threadId = await newThread(w.chat, await studentToken(adult()));
+    const { client } = await w.open(adult(), threadId);
+    w.provider.backends[0]!.emitOutputTranscript("Engineering has many");
+    w.provider.backends[0]!.emitInterrupted();
+    await until(() => client.of("interrupted").length === 1, "the interrupted event");
+    assert.deepEqual(Object.keys(client.of("interrupted")[0]).sort(), ["eventId", "type"]);
+  } finally {
+    await w.cleanup();
+  }
+});
+
+async function openWithStart(w: Awaited<ReturnType<typeof voiceWorld>>, threadId: string, extra: Record<string, unknown>) {
+  const res = await w.connect(await w.mint(adult(), threadId), { threadId });
+  assert.ok(res.ok);
+  if (!res.ok) throw new Error("refused");
+  res.client.send({ type: "start", threadId, ...extra });
+  return res.client;
+}
+
+test("W3-7: a start that names the page language (hi) makes the first failure Hindi, before the student has said a word; a bad value is refused", async () => {
+  const w = await voiceWorld();
+  try {
+    const threadId = await newThread(w.chat, await studentToken(adult()));
+    const before = w.provider.backends.length;
+    const client = await openWithStart(w, threadId, { lang: "hi" });
+    await until(() => w.provider.backends.length > before, "provider session");
+    w.provider.backends[before]!.emitError("provider hiccup");
+    await until(() => client.of("error").length === 1, "the error");
+    assert.match(client.of("error")[0].message, /[\u0900-\u097f]/);
+
+    const c2 = await openWithStart(w, threadId, { lang: "fr" });
+    await until(() => c2.of("error").length >= 1, "bad lang refused");
+    assert.equal(c2.of("error")[0].code, "bad_event");
+  } finally {
+    await w.cleanup();
+  }
+});
+
+test("W3-8: a concern flag write that fails does not stop the turn: the line is still shown, the failure is logged text-free, the session goes on", async () => {
+  const w = await voiceWorld();
+  try {
+    const threadId = await newThread(w.chat, await studentToken(adult()));
+    const { client } = await w.open(adult(), threadId);
+    const flags = w.fakeDb.collection<any>("student_flags");
+    flags.updateOne = (async () => { throw new Error("flag store down secret-detail-xyz"); }) as typeof flags.updateOne;
+    const b = w.provider.backends[0]!;
+    b.emitInputTranscript("mujhe bahut tension hai exam ki", true);
+    await until(() => w.logs.some((l) => l.event === "voice_concern_flag_failed"), "the failure is logged");
+    assert.ok(!JSON.stringify(w.logs).includes("secret-detail-xyz"));
+    assert.ok(client.of("transcript.final").some((e) => e.role === "user"));
+    b.emitOutputTranscript("That sounds hard. Tele-MANAS 14416 is free.");
+    b.emitTurnComplete();
+    await until(() => client.of("transcript.final").some((e) => e.role === "assistant"), "the turn still completes");
+    assert.equal(client.closed, false);
+  } finally {
+    await w.cleanup();
+  }
+});
+
+test("W3-9: a start that times out and then has its connect rejected gives the student exactly one error sentence", async () => {
+  let reject!: (e: Error) => void;
+  const live: LiveProvider = { connect: () => new Promise<never>((_r, rej) => { reject = rej; }) };
+  const w = await voiceWorld({ live });
+  try {
+    const threadId = await newThread(w.chat, await studentToken(adult()));
+    const res = await w.connect(await w.mint(adult(), threadId), { threadId });
+    assert.ok(res.ok);
+    if (!res.ok) return;
+    res.client.send({ type: "start", threadId });
+    await until(() => w.voice.stats().activeSessions === 1, "starting");
+    w.timers.advance(VOICE_START_TIMEOUT_MS);
+    reject(new Error("provider down"));
+    await until(() => res.client.closed, "closed");
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(res.client.of("error").length, 1);
+  } finally {
+    await w.cleanup();
+  }
+});
+
+test("W3-10: a signed-in student sees the model's words exactly as spoken: numbers, links, emails and dates are never masked", async () => {
+  const w = await voiceWorld();
+  try {
+    const threadId = await newThread(w.chat, await studentToken(adult()));
+    const { client } = await w.open(adult(), threadId);
+    const line = "Call 1800-891-4416 or write to help@example.org, see https://www.aicte-india.org/ by 15/01/2026.";
+    const b = w.provider.backends[0]!;
+    b.emitInputTranscript("my number is 9876543210", true);
+    b.emitOutputTranscript(line);
+    b.emitTurnComplete();
+    await until(() => client.of("transcript.final").some((e) => e.role === "assistant"), "the line");
+    assert.ok(client.of("transcript.partial").some((e) => e.text === line));
+    assert.ok(client.of("transcript.final").some((e) => e.role === "assistant" && e.text === line));
+  } finally {
+    await w.cleanup();
+  }
+});

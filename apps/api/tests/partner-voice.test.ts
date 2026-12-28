@@ -1338,7 +1338,7 @@ test("signed-in-token-hook C6 guard: through the started server a REVOKED partne
   }
 });
 
-test("W3-2: an anonymous voice session with no configured instruction is told the guest rules; what the model says back never shows a phone number or email on screen", async () => {
+test("W3-2: an anonymous voice session with no configured instruction is told the guest rules; the model's plain text is shown as it is", async () => {
   const pv = await pvWorld();
   try {
     const { client } = await openAnon(pv);
@@ -1346,16 +1346,53 @@ test("W3-2: an anonymous voice session with no configured instruction is told th
     assert.match(text, /not signed in/);
     assert.match(text, /Never ask for, repeat or use a name, phone number, email/);
     const b = pv.w.provider.backends[0]!;
-    b.emitOutputTranscript("You can ring 9876543210 or write to sample.person@example.org for that.");
-    b.emitTurnComplete();
-    await until(() => client.of("transcript.final").some((e) => e.role === "assistant"), "the assistant line");
-    const shown = JSON.stringify(client.events);
-    assert.ok(!shown.includes("9876543210"), "no phone number on the visitor's screen");
-    assert.ok(!shown.includes("sample.person@example.org"), "no email on the visitor's screen");
     // ordinary text is untouched
     b.emitOutputTranscript("Engineering has many branches.");
     b.emitTurnComplete();
     await until(() => client.of("transcript.final").some((e) => e.text === "Engineering has many branches."), "the plain line is kept as it is");
+  } finally {
+    await pv.close();
+  }
+});
+
+const KEEP_LINE = "Call the helpline 1800-891-4416, read https://www.aicte-india.org/ , the date is 15/01/2026 and the office is +44 20 7946 0000.";
+
+test("W3-2b: a guest's own number and email never show on screen, but helplines, official links, dates and university numbers stay as spoken", async () => {
+  const pv = await pvWorld();
+  try {
+    const { client } = await openAnon(pv);
+    const b = pv.w.provider.backends[0]!;
+    b.emitInputTranscript("my number is 9876543210 and my email is Test.Guest@Example.org", true);
+    await until(() => client.of("transcript.final").some((e) => e.role === "user"), "the guest line");
+    b.emitOutputTranscript(`${KEEP_LINE} You said 9876543210 and test.guest@example.org.`);
+    b.emitTurnComplete();
+    await until(() => client.of("transcript.final").some((e) => e.role === "assistant"), "the assistant line");
+    const shown = JSON.stringify([...client.of("transcript.partial"), ...client.of("transcript.final").filter((e) => e.role === "assistant"), ...client.of("flag")]);
+    for (const keep of ["1800-891-4416", "https://www.aicte-india.org/", "15/01/2026", "+44 20 7946 0000"]) assert.ok(shown.includes(keep), keep);
+    assert.ok(!shown.includes("9876543210"));
+    assert.ok(!/test\.guest@example\.org/i.test(shown));
+  } finally {
+    await pv.close();
+  }
+});
+
+test("W3-2c: a guest's number said in pieces (two lines) and repeated in pieces by the model (two partials) never shows, and ordinary words are not held back", async () => {
+  const pv = await pvWorld();
+  try {
+    const { client } = await openAnon(pv);
+    const b = pv.w.provider.backends[0]!;
+    b.emitInputTranscript("my number is 98765", false);
+    b.emitInputTranscript("43210", true);
+    await until(() => client.of("transcript.final").some((e) => e.role === "user"), "the guest line");
+    b.emitOutputTranscript("Engineering has many branches and your number is 98765");
+    await until(() => client.of("transcript.partial").some((e) => e.role === "assistant"), "first partial");
+    assert.ok(client.of("transcript.partial").some((e) => /Engineering has many branches/.test(e.text)), "normal words go out at once");
+    b.emitOutputTranscript("43210 so we can talk.");
+    b.emitTurnComplete();
+    await until(() => client.of("transcript.final").some((e) => e.role === "assistant"), "the final line");
+    const shown = JSON.stringify(client.events.filter((e) => e.role !== "user"));
+    assert.ok(!shown.includes("98765"), "no piece of the number");
+    assert.ok(!shown.includes("43210"), "no piece of the number");
   } finally {
     await pv.close();
   }

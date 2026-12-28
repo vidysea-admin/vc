@@ -372,7 +372,9 @@
       sock.onopen = function () {
         if (ws !== sock) return;
         opened = true;
-        try { sock.send(JSON.stringify({ type: "start", threadId: threadId })); } catch (e) { /* closing */ }
+        var startMsg = { type: "start", threadId: threadId };
+        if (lang !== "en") startMsg.lang = lang; // 28 Dec: the page language, so a failure before the first spoken word is in it too (English sends nothing, as before)
+        try { sock.send(JSON.stringify(startMsg)); } catch (e) { /* closing */ }
         stopCapture = audio.capture(stream, function (chunk) {
           if (ws === sock && sock.readyState === 1) {
             try { sock.send(chunk); } catch (e) { /* closing */ }

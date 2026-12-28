@@ -152,3 +152,13 @@ test("W3-V5: the activity line follows the call: listening, thinking after the s
   assert.deepEqual(s.of("activity"), ["listening", "thinking", "speaking", "listening"]);
   assert.deepEqual(s.of("state"), ["connecting", "listening"], "the state events themselves are unchanged");
 });
+
+test("W3-V6: a Hindi page names its language in the start message (English sends nothing extra); an event type this add-on does not know is ignored without an error", async () => {
+  const hi = await started({ document: fakeDoc("hi-IN") });
+  assert.deepEqual(hi.ws.json()[0], { type: "start", threadId: "anonymous", lang: "hi" });
+  const en = await started();
+  assert.deepEqual(en.ws.json()[0], { type: "start", threadId: "anonymous" });
+  en.ws.say({ type: "some_future_event", eventId: "x.1" });
+  assert.equal(en.of("error").length, 0);
+  assert.equal(en.vc.state(), "listening");
+});

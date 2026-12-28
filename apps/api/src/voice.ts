@@ -721,6 +721,12 @@ interface Conn {
   crisisLang?: string;
   /** 28 Dec: the language the student spoke last (non-English once heard), used for the error sentences. Unset: English. */
   lang?: VoiceLang;
+  /** 28 Dec: what an anonymous guest said about themselves in this call (memory only, never logged or stored), and the partial-line state for masking. */
+  guestItems: { lit: string; key?: string; re: RegExp }[];
+  guestPrev: string[];
+  guestLine: string;
+  partialAcc: string;
+  partialSent: string;
   startTimer?: unknown;
   turnBySeq: Map<number, string>;
   /** `${seq}|${reason}|${detail}` of the flags already sent: one listed speaker named under three aliases is one flag, not three. */
@@ -979,18 +985,84 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
     }
   }
   /**
-   * 28 Dec: a guest's voice goes to the model unmasked (audio cannot be masked the way typed text is), so what the model SAYS back is masked on screen when it
-   * repeats a phone, email, link or ID number. Names are left alone here (a name in a model reply is a university or a person it was asked about).
+   * 28 Dec: a guest's voice goes to the model unmasked (audio cannot be masked the way typed text is). On screen, what the model says back hides ONLY what this
+   * guest said themselves in this call: their contact details and ID numbers, found in their own transcripts (also a number said over two lines). Helplines,
+   * official links, dates, university numbers and names stay as spoken. The list lives in this connection's memory only; it is never logged or stored.
    */
-  function guestSafe(c: Conn, text: string): string {
-    if (!c.anon) return text;
+  const HIDDEN = "[hidden]";
+  const NUMBER_RUN = /\+?\d(?:[\s.\-]?\d){5,}/g;
+  const lastTen = (digits: string): string => (digits.length > 10 ? digits.slice(-10) : digits);
+  const escapeRe = (t: string): string => t.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
+  // A dot or @ may have a space around it when the model's words arrive in pieces ("name.guest" then "@example.org").
+  const litPattern = (lit: string): RegExp => new RegExp(escapeRe(lit).replace(/\\\.|@/g, (m) => `\\s?${m}\\s?`), "gi");
+  function learnGuest(c: Conn, joined: string): void {
+    if (!c.anon || c.guestItems.length >= 40) return;
     try {
-      const m = maskGuestIdentifiers(text);
-      return m.spans.some((x) => x.tag === "CONTACT" || x.tag === "ID") ? m.masked : text;
+      const seen: string[] = maskGuestIdentifiers(joined).spans.filter((x) => x.tag === "CONTACT" || x.tag === "ID").map((x) => x.text);
+      for (const m of joined.matchAll(NUMBER_RUN)) if (m[0].replace(/\D/g, "").length >= 10) seen.push(m[0]);
+      for (const raw of seen) {
+        const lit = raw.trim();
+        if (lit.length < 4 || lit.length > 100) continue;
+        const digits = lit.replace(/\D/g, "");
+        const key = digits.length >= 6 && /^[\s+().\-\d]+$/.test(lit) ? lastTen(digits) : undefined;
+        if (c.guestItems.some((i) => i.lit.toLowerCase() === lit.toLowerCase())) continue;
+        c.guestItems.push({ lit, ...(key !== undefined ? { key } : {}), re: litPattern(lit) });
+      }
     } catch {
-      return text;
+      // learning nothing is the safe direction only for the display; the model was already told not to repeat details
     }
   }
+  function maskGuest(c: Conn, text: string): string {
+    if (!c.anon || c.guestItems.length === 0) return text;
+    let out = text;
+    for (const i of c.guestItems) { i.re.lastIndex = 0; out = out.replace(i.re, HIDDEN); }
+    const keys = new Set(c.guestItems.flatMap((i) => (i.key !== undefined ? [i.key] : [])));
+    if (keys.size > 0) out = out.replace(NUMBER_RUN, (run) => (keys.has(lastTen(run.replace(/\D/g, ""))) ? HIDDEN : run));
+    return out;
+  }
+  /** What the guest said so far, fed to learnGuest: the last two finished lines plus the one in progress, so a number said in pieces is seen whole. */
+  function guestSaid(c: Conn, text: string, final: boolean): void {
+    if (!c.anon) return;
+    if (final) {
+      learnGuest(c, [...c.guestPrev, text].join(" "));
+      c.guestPrev.push(text);
+      if (c.guestPrev.length > 2) c.guestPrev.shift();
+      c.guestLine = "";
+    } else {
+      c.guestLine = c.guestLine ? `${c.guestLine} ${text}`.trim() : text.trim();
+      learnGuest(c, [...c.guestPrev, c.guestLine].join(" "));
+    }
+  }
+  const guestSafe = maskGuest;
+  /** The audit flag names the uncited figure; a piece of the guest's own number (said in two parts) is hidden too. */
+  function flagDetail(c: Conn, detail: string): string {
+    if (!c.anon) return detail;
+    const d = detail.replace(/\D/g, "");
+    if (d.length >= 3 && c.guestItems.some((i) => i.key !== undefined && i.key.includes(d))) return HIDDEN;
+    return maskGuest(c, detail);
+  }
+  /**
+   * An assistant partial for a guest. Partials are delta chunks, so a number said in two chunks must not slip out piece by piece: the whole turn so far is masked
+   * and a trailing run that could still become the guest's number or email is held back until it ends (the final line replaces everything). Plain words go out at once.
+   */
+  function guestPartial(c: Conn, chunk: string): string {
+    c.partialAcc = c.partialAcc ? `${c.partialAcc} ${chunk}`.trim() : chunk.trim();
+    const masked = maskGuest(c, c.partialAcc);
+    let hold = 0;
+    if (c.guestItems.length > 0) {
+      const tail = /(?:^|\s)([+(]?\d[\d\s.\-()]*|\S*@\S*)$/.exec(masked);
+      if (tail) hold = tail[1]!.length;
+      else {
+        const tok = /(\S+)$/.exec(masked)?.[1]?.toLowerCase();
+        if (tok !== undefined && tok.length >= 3 && c.guestItems.some((i) => i.key === undefined && i.lit.length > tok.length && i.lit.toLowerCase().startsWith(tok))) hold = tok.length;
+      }
+    }
+    const releasable = masked.slice(0, masked.length - hold).trimEnd();
+    const delta = releasable.startsWith(c.partialSent) ? releasable.slice(c.partialSent.length) : releasable;
+    c.partialSent = releasable;
+    return delta.trim();
+  }
+  const resetPartials = (c: Conn): void => { c.partialAcc = ""; c.partialSent = ""; };
 
   async function memoryState(c: Conn): Promise<{ policy: MemoryPolicy; revision: string; signature: string; valid: boolean }> {
     const off = { policy: NO_MEMORY_POLICY, revision: "", signature: "unavailable", valid: false };
@@ -1093,7 +1165,7 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
     const fixedCrisis = t.role === "assistant" && t.fixed === true;
     const inputLevel = t.role === "user" ? crisisGuard(t.text).level : "none";
     const crisisInput = inputLevel !== "none";
-    if (t.role === "user") noteLanguage(c, t.text);
+    if (t.role === "user") { noteLanguage(c, t.text); guestSaid(c, t.text, true); } else resetPartials(c);
     if (!fixedCrisis && !crisisInput && !(await memoryCurrent(c))) return;
     if (t.seq <= (c.lastTranscriptSeq ?? 0)) return;
     c.lastTranscriptSeq = t.seq;
@@ -1174,7 +1246,7 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
     if (!(await memoryCurrent(c))) return;
     const reason = flagReasonFor(r.finding.reason);
     // The figure is shown; a listed speaker's name is never repeated (to the client or the store).
-    const detail = reason === "uncited_number" ? guestSafe(c, r.finding.detail.slice(0, 64)) : reason === "named_speaker" ? "a listed speaker was named" : "the answer could not be checked";
+    const detail = reason === "uncited_number" ? flagDetail(c, r.finding.detail.slice(0, 64)) : reason === "named_speaker" ? "a listed speaker was named" : "the answer could not be checked";
     const flagKey = `${r.seq}|${reason}|${detail}`;
     if (c.flagsSent.has(flagKey)) return;
     c.flagsSent.add(flagKey);
@@ -1330,8 +1402,10 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
           if (ev.role === "assistant") {
             c.assistantTurnOpen = true;
             if (c.readoutPromptId !== undefined && readoutOwnsOutput(c, ev.turnId)) c.readoutOutputSeen = true;
-          }
-          checkedOutput(c, Buffer.byteLength(ev.text), () => sendEvent(c, { type: "transcript.partial", role: ev.role, text: clamp(ev.role === "assistant" ? guestSafe(c, ev.text) : ev.text) }));
+          } else guestSaid(c, ev.text, false);
+          const shown = ev.role === "assistant" && c.anon ? guestPartial(c, ev.text) : ev.text;
+          if (shown === "") return; // a trailing run held back for a guest (it goes out masked, or as it is, once it ends)
+          checkedOutput(c, Buffer.byteLength(shown), () => sendEvent(c, { type: "transcript.partial", role: ev.role, text: clamp(shown) }));
         }
         return;
       case "usage":
@@ -1351,6 +1425,7 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
         const otherTurn = byId && ev.turnId !== c.readoutTurnId;
         const closesEarlierTurn = byId ? otherTurn : c.readoutEarlierTurnOpen === true;
         c.assistantTurnOpen = false;
+        resetPartials(c);
         if (closesEarlierTurn && !byId) { c.readoutEarlierTurnOpen = false; c.readoutOutputSeen = false; }
         const readoutPrompt = !closesEarlierTurn && c.readoutOutputSeen === true ? c.readoutPromptId : undefined;
         const emit = async () => {
@@ -1369,6 +1444,9 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
       case "interrupted":
         // S13 fix-c3b: the provider cancelled the open reply; it can no longer produce the turn_complete that would have been consumed, and the output it already produced is not the readout's.
         c.assistantTurnOpen = false;
+        resetPartials(c);
+        // 28 Dec: tell the client, so audio it has already queued stops playing.
+        sendEvent(c, { type: "interrupted" });
         if (c.readoutEarlierTurnOpen === true) { c.readoutEarlierTurnOpen = false; c.readoutOutputSeen = false; }
         return;
       case "crisis":
@@ -1645,11 +1723,12 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
     return true;
   }
 
-  async function handleStart(c: Conn, threadId: string, lastEventId: string | undefined): Promise<void> {
+  async function handleStart(c: Conn, threadId: string, lastEventId: string | undefined, lang?: VoiceLang): Promise<void> {
     if (c.state !== "awaiting_start") {
       sendError(c, "already_started");
       return;
     }
+    if (lang !== undefined) c.lang = lang; // 28 Dec: the page language, so a failure before the first spoken word is in it too
     if (threadId !== c.claims.threadId) {
       sendError(c, "forbidden");
       void finalize(c, 1008);
@@ -1798,7 +1877,8 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
       session = await connecting;
     } catch (err) {
       // A12: any Live failure, LiveConfigError included, is an error event; the thread and text chat are untouched.
-      sendError(c, err instanceof LiveConfigError ? "live_config" : "live_unavailable");
+      // 28 Dec: not when the start timer already told the student and closed the connection (one sentence, not two).
+      if (c.state === "starting") sendError(c, err instanceof LiveConfigError ? "live_config" : "live_unavailable");
       logEvent("voice_live_connect_failed", err);
       void finalize(c, 1011);
       return;
@@ -1891,7 +1971,7 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
     const ev = parsed.data;
     switch (ev.type) {
       case "start":
-        await handleStart(c, ev.threadId, ev.lastEventId);
+        await handleStart(c, ev.threadId, ev.lastEventId, ev.lang);
         return;
       case "interrupt":
         if (c.state !== "active" || !c.session) {
@@ -1945,6 +2025,11 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
       turnBySeq: new Map(),
       usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
       crisisUtterances: [],
+      guestItems: [],
+      guestPrev: [],
+      guestLine: "",
+      partialAcc: "",
+      partialSent: "",
       crisisTurnIds: new Set(),
       flagsSent: new Set(),
       pendingConfirms: new Map(),
