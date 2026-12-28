@@ -2254,6 +2254,9 @@ test("form: a form ask with a value, beside an older UTS draft and a newer other
     assert.ok(has(uts), "the value is on the UTS draft");
     assert.ok(!has(monash), "the other draft is unchanged");
     assert.deepEqual(monash.lines.map((l) => l.key).sort(), ["course", "university"]);
+  } finally { w.cleanup(); }
+});
+
 test("28 Dec (signed, S-29): two details in one message, a club and an interest, are both offered for one confirm", async () => {
   const { w, say, saved } = await rememberWorld([{ key: "extracurricular", value: "school robotics club", quote: "joined the school robotics club" }, { key: "interest", value: "building drones", quote: "like building drones" }]);
   try {
