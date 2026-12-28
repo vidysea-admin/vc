@@ -3906,6 +3906,15 @@ function personNameIn(text: string): boolean {
   return words.some((w, i) => /^\p{L}{3,}$/u.test(w) && !/^(?:universit|college|institut|school)/iu.test(words[i + 1] ?? "") && maskGuestIdentifiers(`${w.toLowerCase()} ke baad`).spans.some((x) => x.tag === "NAME"));
 }
 const allowedFacts = (input: StudentTurnInput): readonly { key: string; value: string }[] => memoryData(input).memory?.facts ?? [];
+/** 28 Dec (signed, repair 2): a school student (any class from 6 to 12 saved or told) or a PathLynks student is never asked bachelor's or master's. */
+const schoolStudent = (input: StudentTurnInput): boolean => {
+  const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
+  if (partner !== undefined && platformOfPartner(partner) === "pathlynks") return true;
+  const inRange = (v: string): boolean => { const n = /(?:^|[^\d])(\d{1,2})(?:\s*(?:th|st|nd|rd|वीं))?(?:[^\d]|$)/u.exec(latinDigits(v))?.[1]; return n !== undefined && Number(n) >= 6 && Number(n) <= 12; };
+  const said = [input.text, ...(input.mode === "anonymous" ? (input.context ?? []).map((c) => c.q) : (input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text))];
+  return allowedFacts(input).some((f) => /class|grade|standard/iu.test(f.key) && inRange(f.value))
+    || said.some((t) => { const m = /(?:class|grade|std|कक्षा|क्लास)\s*(\d{1,2})|(\d{1,2})\s*(?:th|वीं)/iu.exec(latinDigits(t)); const n = Number(m?.[1] ?? m?.[2]); return n >= 6 && n <= 12; });
+};
 /** 28 Dec (signed): the study level the student gave: this message, then their earlier words (newest first), then the saved facts. Undefined when none is known. */
 const givenLevel = (input: StudentTurnInput): "bachelor" | "master" | undefined => {
   const talk = input.mode === "anonymous" ? (input.context ?? []).map((c) => c.q) : (input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text);
@@ -5834,7 +5843,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // PL-G-070 (10 Dec, live): a cost comparison of two curated places gets both official, dated lines and both official pages, once each.
         // 28 Dec (signed, S-13, S-31): what our own earlier replies already said is not said again (never when the student asks to hear it again), and a Germany documents list always names the APS certificate.
         { const ours = s.input.mode === "anonymous" ? earlier : (s.input.memory?.messages ?? []).filter((m) => m.role === "assistant").map((m) => m.text);
-          const m0 = result.response.message ?? "", m1 = withoutSaidParagraphs(m0, ours, s.input.text), own = [s.input.text, ...allowedFacts(s.input).map((f) => `${f.key}: ${f.value}`)].join("\n");
+          const m0 = result.response.message ?? "", m1 = guidanceAnswer === undefined ? m0 : withoutSaidParagraphs(m0, ours, s.input.text), own = [s.input.text, ...allowedFacts(s.input).map((f) => `${f.key}: ${f.value}`)].join("\n");
           const aps = apsInDocuments(s.input.text, m1, s.replyLang ?? "en", own);
           if (aps && aps.message.length <= STUDENT_MESSAGE_MAX - 400) result = { ...result, response: { ...result.response, message: aps.message, sources: [...result.response.sources, ...aps.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))] } };
           else if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
@@ -5855,7 +5864,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + pairLines, sources: withOfficialFirst(fewerWeb(result.response, add), add), ...(onlyOfficial ? { state: "ok" as const } : {}) } };
         }
         // 28 Dec (signed, repair 8): a fees question with no level known from the student gets one short question back, when the reply has none yet. No figure is made up.
-        if (!oneLineAsk && givenLevel(s.input) === undefined && FEE_COST_ASK.test(s.input.text) && pair.length === 2 && !/[?？]/u.test(result.response.message ?? "") && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && withoutNoSourceText(result.response.message ?? "") !== "") {
+        if (!oneLineAsk && givenLevel(s.input) === undefined && !schoolStudent(s.input) && !earlier.some((a) => /(?:Bachelor's or master's\?|Bachelor's ya master's\?|बैचलर्स या मास्टर्स\?)\s*$/u.test(a)) && FEE_COST_ASK.test(s.input.text) && pair.length === 2 && !/[?？]/u.test(result.response.message ?? "") && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && withoutNoSourceText(result.response.message ?? "") !== "") {
           const q = { en: "Bachelor's or master's?", "hi-Latn": "Bachelor's ya master's?", hi: "बैचलर्स या मास्टर्स?" }[s.replyLang === "hi" || s.replyLang === "hi-Latn" ? s.replyLang : "en"];
           result = { ...result, response: { ...result.response, message: `${(result.response.message ?? "").trimEnd()}\n\n${q}` } };
         }

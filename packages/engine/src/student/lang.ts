@@ -890,12 +890,18 @@ export function chatLength(text: string, max: number = CHAT_MAX_SENTENCES): stri
 }
 /** 24 Dec (S-24): "in one line" gets one sentence. Closed wording, like the other cuts here: it only shortens. */
 // 28 Dec (signed): also "in short", "briefly", "short answer", "just one line", "sankshep mein", "chhota jawab". "one line of advice for my SOP" is no such ask: the line is the thing asked for.
-const ONE_LINE_ASK = /(?<![\p{L}\p{M}])(?:in\s+short|briefly|short\s+answer|just\s+(?:one|1|a)\s+(?:line|sentence)|(?:sankshep|sanchhep|sankshipt)\s+(?:mein|me|main)|chh?ota\s+(?:sa\s+)?jawa?b)(?![\p{L}\p{M}])|संक्षेप\s+में|छोटा\s+(?:सा\s+)?जवाब|\bin\s+(?:just\s+|only\s+)?(?:one|1|a\s+single)\s+(?:short\s+|simple\s+)?(?:line|sentence)\b(?!\s+(?:of|on|in\s+(?:my|a|an|the))\b)|\bek\s+(?:hi\s+)?(?:line|sentence|vakya)\s+(?:mein|me|main)\b|एक\s+(?:ही\s+)?(?:लाइन|वाक्य|पंक्ति)\s+में/iu;
+const ONE_LINE_ASK = /(?<![\p{L}\p{M}])(?:in\s+short(?!\s+(?:supply|term|run|time|notice))|briefly|just\s+(?:one|1|a)\s+(?:line|sentence)|(?:sankshep|sanchhep|sankshipt)\s+(?:mein|me|main)|chh?ota\s+(?:sa\s+)?jawa?b)(?![\p{L}\p{M}])|संक्षेप\s+में|छोटा\s+(?:सा\s+)?जवाब|\bin\s+(?:just\s+|only\s+)?(?:one|1|a\s+single)\s+(?:short\s+|simple\s+)?(?:line|sentence)\b(?!\s+(?:of|on|in\s+(?:my|a|an|the))\b)|\bek\s+(?:hi\s+)?(?:line|sentence|vakya)\s+(?:mein|me|main)\b|एक\s+(?:ही\s+)?(?:लाइन|वाक्य|पंक्ति)\s+में/iu;
 /** 27 Dec (T-21): "फीस नहीं होती है." A Hindi sentence that ends in its verb gets the Hindi full stop; "डॉ." and the dots of a pause stay. */
 const HINDI_STOP_RE = /(?<![\p{L}\p{M}])(है|हैं|हो|हों|था|थी|थे|थीं|नहीं|सकता|सकती|सकते|[\p{L}\p{M}]+(?:गा|गी|गे|िए|िये|ें))\.(?=\s|$)/gu;
 /** 28 Dec (signed, S-24): the student asked for one line, so the reply is that: no question back, no chips, no table. */
-export const asksOneLine = (ask: string): boolean => ONE_LINE_ASK.test(ask);
-export const chatLengthFor = (text: string, ask: string): string => chatLength(text, ONE_LINE_ASK.test(ask) ? 1 : CHAT_MAX_SENTENCES).replace(HINDI_STOP_RE, "$1।");
+export const asksOneLine = (ask: string): boolean => {
+  const m = ONE_LINE_ASK.exec(ask);
+  if (m === null) return false;
+  // Any negated form ("not in one line", "एक लाइन में नहीं") is no such ask.
+  const NEG = /(?<![\p{L}\p{M}])(?:not|no|nahi|nahin|nhi|mat|don'?t|नहीं|मत)(?![\p{L}\p{M}])/iu;
+  return !NEG.test(ask.slice(Math.max(0, m.index - 14), m.index)) && !NEG.test(ask.slice(m.index + m[0].length, m.index + m[0].length + 14));
+};
+export const chatLengthFor = (text: string, ask: string): string => chatLength(text, asksOneLine(ask) ? 1 : CHAT_MAX_SENTENCES).replace(HINDI_STOP_RE, "$1।");
 function firstSentences(t: string, max: number = CHAT_MAX_SENTENCES): string {
   const re = /[.!?।]+(?=\s)/gu;
   let count = 0;

@@ -1581,7 +1581,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const same = p.currentValue !== undefined && factText(p.key, p.value) === factText(p.key, p.currentValue);
     const table = action === "confirm" ? (p.currentValue === undefined ? REMEMBER_LINES.saved : same ? REMEMBER_LINES.keptOld : REMEMBER_LINES.savedChange) : p.currentValue === undefined ? REMEMBER_LINES.notSaved : REMEMBER_LINES.keptOld;
     const label = plainFactLabel(p.key, lang);
-    return fill(lineFor(table, lang), { label: table === REMEMBER_LINES.savedChange && lang === "en" ? label.toLowerCase() : label, value: factText(p.key, p.value), old: factText(p.key, p.currentValue ?? "") });
+    return fill(lineFor(table, lang), { label: table === REMEMBER_LINES.savedChange && lang === "en" ? label.replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase()) : label, value: factText(p.key, p.value), old: factText(p.key, p.currentValue ?? "") });
   };
 
   async function profileView({ ctx, db }: Who,cursor?:string): Promise<ReturnType<typeof ProfileResponseSchema.parse>> {
