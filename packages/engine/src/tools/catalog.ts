@@ -1252,12 +1252,12 @@ export function figureHint(text: string): string {
 }
 function amountHint(text: string): string {
   const f = figureFor(text);
-  if (f) return ` Official figure to use: ${f.fact} (checked ${f.asOf}). Use exactly this figure and give no other amount for it.${f.id !== "de_blocked_account" ? "" :
+  if (f) return ` Official figure to use: ${f.fact} (checked ${readOn(f.asOf, "en")}). Use exactly this figure and give no other amount for it.${f.id !== "de_blocked_account" ? "" :
     ` Call it "blocked account (Sperrkonto)", in Devanagari "ब्लॉक्ड अकाउंट (Sperrkonto)".${asksStudyCost(text) ? " Say nothing about tuition or the semester contribution: a fixed line with both follows the answer." : ""}`}`;
   // PL-G-070 (10 Dec): a two-place cost comparison gets both places' official figures; tuition is left to the universities' own pages.
   const pair = figuresForCompare(text);
   return pair.length === 2
-    ? ` Official figures to use for the two places: ${pair.map((x) => `${x.fact} (checked ${x.asOf})`).join("; and ")}. These are the minimum living-cost amounts each visa asks a student to show, not the full cost, so do not say which place is cheaper from them alone; tuition depends on the university and course, so give no tuition amount and do not say that tuition is high or that it varies. Use exactly these figures and give no other amount for them. They are printed for the student right under your answer, so do not write them yourself.`
+    ? ` Official figures to use for the two places: ${pair.map((x) => `${x.fact} (checked ${readOn(x.asOf, "en")})`).join("; and ")}. These are the minimum living-cost amounts each visa asks a student to show, not the full cost, so do not say which place is cheaper from them alone; tuition depends on the university and course, so give no tuition amount and do not say that tuition is high or that it varies. Use exactly these figures and give no other amount for them. They are printed for the student right under your answer, so do not write them yourself.`
     : "";
 }
 

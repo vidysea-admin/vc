@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, guidanceHint, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
-import { FIGURES, PAIR_LEAD, asksToExplain, documentsHint, figureFor, figureLine, figuresForCompare, withoutUnsourcedAmounts } from "../src/tools/catalog.js";
+import { FIGURES, PAIR_LEAD, asksToExplain, documentsHint, figureFor, figureHint, figureLine, workHint, figuresForCompare, withoutUnsourcedAmounts } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const UK_URL = "https://www.gov.uk/student-visa/money";
@@ -215,6 +215,12 @@ test("25 Dec (T-16, T-21): an amount said with the currency in words, or after t
     ["au_living_funds", "खर्च के लिए 29,710 ऑस्ट्रेलियन डॉलर दिखाने होते हैं।"], ["au_living_funds", "29,710 ऑस्ट्रेलियाई डॉलर"], ["au_living_funds", "रहने के लिए ऑस्ट्रेलियन डॉलर 29,710 दिखाने होंगे"], ["au_living_funds", "ऑस्ट्रेलियन डॉलर (AUD) 29,710"], ["au_living_funds", "Australian dollars 29,710"], ["au_living_funds", "You show A$29,710."], ["au_living_funds", "29,710 Australian dollars"], ["au_living_funds", "AU$29,710"],
     ["uk_living_funds", "लंदन में 1,570 पाउंड और बाहर £1,203"], ["ca_living_funds", "साल के 23,448 कनाडाई डॉलर"], ["ca_living_funds", "CAD 23,448"], ["ca_living_funds", "C$23,448"], ["nz_living_funds", "NZ$20,000 or 1,667 न्यूज़ीलैंड डॉलर"]] as const) assert.ok(short(id, reply), reply);
   for (const [id, reply] of [["de_blocked_account", "11,904 यूरो"], ["de_blocked_account", "11,904 students and 992 यूरो"], ["au_living_funds", "29,710 अमेरिकी डॉलर"], ["au_living_funds", "अमेरिकी डॉलर 29,710"], ["au_living_funds", "50,000 Australian dollars 29,710 students"], ["au_living_funds", "50 Australian dollars) 29,710 places"], ["au_living_funds", "29,710 डॉलर"], ["au_living_funds", "NZ$29,710"], ["ca_living_funds", "AUD 23,448"], ["ca_living_funds", "123,448 कनाडाई डॉलर"], ["au_living_funds", "29,710.50 Australian dollars"]] as const) assert.ok(!short(id, reply), reply);
+});
+test("28 Dec (T-16, live): no note to the model carries a raw 2026-12-10 date, which a Hindi reply copied", () => {
+  for (const q of ["ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?", "how much money do I need to show for Germany?", "Germany or Canada, which is cheaper for an Indian student?", "Can I work while studying in Ireland?", "Can I stay in Germany after my masters?"]) {
+    const note = figureHint(q) + workHint(q);
+    assert.match(note, /\(checked \d{1,2} \p{L}{3,4} 20\d{2}\)/u, q); assert.doesNotMatch(note, /20\d{2}-\d{2}-\d{2}/, q);
+  }
 });
 test("24 Dec: a reply that already states every amount of a figure is not told them again", () => {
   const f = figureFor("how much money do I need to show for Germany?")!;
