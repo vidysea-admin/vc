@@ -56,6 +56,7 @@ import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSe
 export { pageForDataTool, renderDataPage };
 import { mapQuestion, mapReply } from "../tools/platform-map.js";
 import { toolForAsk, toolKnownFrom, toolAskLines, isToolOrder, stepLeadFor, type LeadStep } from "../tools/catalog.js";
+import { afterOfferReply } from "../tools/after-offer.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
@@ -4935,6 +4936,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           ...(screen ? { screen } : {}),
           result: { response: emptyResponse(input, "ok", stressOpenAskFor(input.text)), claimSourceKinds: [], noToolReply: true },
         };
+      }
+      // 28 Dec (wave 4, offer): after an offer arrives, a student on Vidysea asks to compare offers, whether the visa is ready, or what to do before leaving.
+      // Fixed text from the student's own words in this talk plus the official tables; nothing is saved, sent or accepted (tools/after-offer.ts).
+      if (!stressSignal(input.text) && !distressAsk(input.text) && (input.mode === "anonymous" ? input.publicPartner === "vidysea-dev" : platformOfPartner(input.auth.tenantId) === "vidysea")) {
+        const talk = input.mode === "anonymous" ? (input.context ?? []).map(({ q, a }) => ({ q, a })) : memoryTurns(input, 12);
+        const offline = detectLanguageOffline(input.text);
+        const replyLang = resolveReplyLang(offline, replyLangs, input.text);
+        const offer = afterOfferReply(input.text, talk, replyLang, { signedIn: input.mode !== "anonymous", ...(input.mode !== "anonymous" ? { facts: allowedFacts(input).map((f) => `${f.key}: ${f.value}`) } : {}) });
+        if (offer) {
+          knownLang = { detected: offline.lang, reply: replyLang };
+          if (input.mode === "anonymous") await count("answered");
+          return { detectedLang: offline.lang, replyLang, ...(screen ? { screen } : {}),
+            result: { response: { ...emptyResponse(input, "ok", offer.message), sources: offer.sources }, selectedTool: "navigate_steps" as const, claimSourceKinds: [], noToolReply: true } };
+        }
       }
       // Speed (Vidysea retest f9d5fa3b, 4 Dec: 7-25 s per answer): the guest privacy judge and the context judges no longer wait for the
       // language model; they start here, in parallel with it, on the same raw text they already read below. A turn answered before the judge
