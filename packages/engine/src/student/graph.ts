@@ -76,7 +76,7 @@ import {
   CRISIS_MESSAGES,
   DEFAULT_REPLY_LANGS,
   GENERAL_GUIDANCE_PROMPT,
-  CHAT_MAX_SENTENCES, CAREER_RECEIPT, MONTH_PLAN, monthPlanText, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, CHOICE_AMOUNTS, noResultsLine, noResultsSaid, noResultsAgain, resultsJustTold, resultsInShort, finishedLine, matchReason, matchQuestion, VIEW_REPORT, OF_RESULT, REPORT_UNREAD, carriedPairHint, chipsInScope, COMPARE_HINTS, WISH_WORDS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
+  CHAT_MAX_SENTENCES, CAREER_RECEIPT, MONTH_PLAN, monthPlanText, RESULTS_NEXT_STEP, RESULTS_NOT_SEEN, sameCriteriaHint, CHOICE_AMOUNTS, noResultsLine, noResultsSaid, noResultsAgain, resultsJustTold, resultsInShort, finishedLine, matchReason, matchQuestion, viewReport, REPORT_NAMED_RE, OF_RESULT, REPORT_UNREAD, carriedPairHint, chipsInScope, COMPARE_HINTS, WISH_WORDS, BARE_ANSWER, TOLD_CAREERS, TOLD_CAREERS_HINT, CAREER_DETAIL_KEY,
   chatLength, chatLengthFor, toldCareersText,
   GENERAL_GUIDANCE_TIMEOUT_MS,
   TOLD_CAREERS_WAIT_MS,
@@ -1251,8 +1251,8 @@ async function whatResultsMean(text: string, of: "results" | "report", studentId
   const read = lines.length > 0;
   if (signed && agrees && signed.done > 0) {
     // 28 Dec (S-25x): asked again right after they were told, the results come short and end in a choice.
-    const names = numbers.slice(0, 3).map((r) => r.name).filter((x) => x.length <= 60);
-    if (best && !body && names.length > 1 && resultsJustTold(memory?.messages)) return { ...resultsInShort(lang, signed.done, signed.names, best, names), page: "pathlynks_report", shown: true, more: true, chips: names.map((x) => ({ label: x, ask: x })) };
+    const short = best && !body && resultsJustTold(memory?.messages, text) ? resultsInShort(lang, signed.done, signed.names, best, numbers.map((r) => r.name)) : undefined;
+    if (short) return { ...short, page: "pathlynks_report", shown: true, more: true };
     lines.unshift(finishedLine(lang, signed.done, signed.names));
   }
   if (!read) {
@@ -1264,7 +1264,7 @@ async function whatResultsMean(text: string, of: "results" | "report", studentId
   const career = top ? careersUnder(memory, top.name)[0] ?? top.name : undefined;
   const trial = body?.next ?? step?.[1];
   if (trial !== undefined || career) lines.push(careerTrial(lang, career ?? "", trial));
-  if (!body) lines.push(VIEW_REPORT[lang]);
+  if (!body) lines.push(viewReport(lang, REPORT_NAMED_RE.test(text)));
   const intro = { en: "This is what your PathLynks results say, in plain words:", "hi-Latn": "Aapke PathLynks results aasaan shabdon mein yeh kehte hain:", hi: "आपके PathLynks नतीजे आसान शब्दों में यह कहते हैं:" }[lang];
   return { message: [intro, ...lines].join("\n"), ...(top ? { ask: matchQuestion(lang, top.name).ask } : {}), page: "pathlynks_report", shown: true, more: true, chips: questionChips(top ? "why" : "results", lang, text) };
 }
