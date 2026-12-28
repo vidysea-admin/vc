@@ -472,6 +472,7 @@
   // opens the chat later. After a crisis reply the tab keeps NO_RESTORE_KEY ("1") and never reads its chat back (the crisis row may not have been logged).
   var CARRY_KEY = "__vcWidgetCarry", CARRY_MS = 3000; // R37-12: what an open chat leaves for a remount, page memory only
   var REOPEN_KEY = "vc-reopen";
+  var SIZE_KEY = "vc-size"; // 28 Dec: the phone chat height in this tab (same tab storage as REOPEN_KEY): "half" or "full" chosen by the student, "auto" half set by the chat
   var REOPEN_MAX_MS = 120000;
   var NO_RESTORE_KEY = "vc-guest-crisis";
   var GUEST_HISTORY_MAX = 10;
@@ -1484,9 +1485,13 @@
       ".map .pr rect{stroke-dasharray:4 3}", // a proposed fact is dashed: the outline, not colour alone, tells it from a confirmed one
       ".map text{font-size:12px;fill:var(--ink)}",
       ".map .vt{fill:var(--muted)}",
-      "@media (max-width:480px){.panel{left:8px;right:8px;width:auto;bottom:calc(80px + var(--lift,0px))}.root{right:12px;bottom:calc(12px + var(--lift,0px))}.head.full{gap:4px;padding-left:12px}.head.full .mark{display:none}.head.full h2{font-size:.9rem}.head.full .hbtn{width:34px}.head.full .mode{padding:0 7px;font-size:.75rem}}",
+      // 28 Dec: the phone height handle (side by side only): a 44 px tap row at the top of the panel; half height leaves the page above it in view. No motion is added.
+      ".sizer{display:none;flex:none;align-items:center;justify-content:center;width:100%;min-height:44px;padding:0;border:0;background:transparent;cursor:ns-resize;touch-action:none;-webkit-tap-highlight-color:transparent}.sizer::before{content:\"\";width:44px;height:5px;border-radius:3px;background:var(--line-2)}.sizer:focus-visible{outline:3px solid rgba(60,178,251,.6);outline-offset:-3px}",
+      "@media (max-width:480px){.panel{left:8px;right:8px;width:auto;bottom:calc(80px + var(--lift,0px))}.sizer{display:flex}.root{right:12px;bottom:calc(12px + var(--lift,0px))}.head.full{gap:4px;padding-left:12px}.head.full .mark{display:none}.head.full h2{font-size:.9rem}.head.full .hbtn{width:34px}.head.full .mode{padding:0 7px;font-size:.75rem}}",
       // Guest answers need room above the composer. Signed-in panels keep their existing save-card geometry.
       "@media (max-width:480px) and (orientation:portrait){.root[data-layout=float][data-guest] .panel{height:max(240px,min(560px,calc(100vh - 100px - var(--lift,0px))));height:max(240px,min(560px,calc(100dvh - 100px - var(--lift,0px))))}}",
+      // 28 Dec: after the guest rule above, which has the same weight: the half height of the phone chat
+      "@media (max-width:480px){.root[data-layout=float] .panel[data-size=half]{height:max(320px,50vh);height:max(320px,50dvh)}}",
       // a short viewport (a phone on its side, a small laptop window, the keyboard up): the fixed rows tighten so the footer with the helpline stays inside the panel; the two sheets scroll instead (F1)
       "@media (max-height:420px){.head{padding-top:4px;padding-bottom:8px}.log{padding:3px 12px}.status{min-height:0}form{margin:2px 8px 4px}.foot{padding:3px 28px 4px;line-height:1.3}.sessions{flex:0 1 auto;min-height:0;overflow-y:auto;padding:4px 12px}.memory{min-height:0}.map,.mapnote{display:none}.draft{padding-top:4px}.dbar{padding:3px 12px}.root[data-draft=open] form,.root[data-draft=open] .status{display:none}.root[data-draft=open] .log{flex-basis:0}}", // the composer is back as soon as the sheet closes
     ].join("\n");
@@ -1750,6 +1755,15 @@
     foot.appendChild(el(doc, "span", "", FOOTER_TOP));
     foot.appendChild(el(doc, "span", "help", FOOTER_HELP));
 
+    // 28 Dec: on a phone, side by side, the student makes the chat half or full height (CSS shows it at phone width only)
+    var sizer = null;
+    if (sideBySide && !page) {
+      sizer = el(doc, "button", "sizer");
+      sizer.type = "button";
+      sizer.setAttribute("aria-expanded", "true");
+      sizer.setAttribute("aria-controls", "vc-panel");
+      panel.appendChild(sizer);
+    }
     panel.appendChild(head);
     var sessions = el(doc, "div", "sessions"), threadSelect = el(doc, "select"), newChat = el(doc, "button", "", "New chat");
     sessions.id = "vc-sessions";
@@ -3349,6 +3363,7 @@
         // A guest's turns come back on the new page only through the guest chat id; without it (or without the reopen marker) the page stays.
         // SS-2 (5 Dec): an "s" after the time says the chat itself opened the search, so the new page redraws the "Opened on the site" line (no text stored).
         if (tabWrite(win, REOPEN_KEY, String(Date.now()) + (isSearch ? "s" : ""))) {
+          if (!panel.hidden) halfForMove();
           try { loc.assign(u.href); done = true; hostLeaving = true; } catch (e) { done = false; tabRemove(win, REOPEN_KEY); }
         }
       }
@@ -3416,6 +3431,7 @@
     // Leaves the marks the next page needs: open again (REOPEN_KEY), and read the outcome of this search once, in this tab and this chat only.
     function markMove(path, tries) {
       if (!(auth || peekGuestChatId(win)) || !tabWrite(win, REOPEN_KEY, String(Date.now()) + "s")) return false;
+      if (!panel.hidden) halfForMove(); // 28 Dec: the next page opens the chat at half height, so the result is in view
       if (chatNow()) tabWrite(win, OUTCOME_KEY, JSON.stringify({ t: Date.now(), path: path, chat: chatNow(), n: tries || 0 }));
       return true;
     }
@@ -3442,7 +3458,8 @@
         if (kept.length) said.push(el(doc, "p", "uitext caption kept", T.kept + kept.join("; ")));
         said.forEach(function (n) { bubbleEl.appendChild(n); });
       }
-      if (done && !hostLeaving && narrow()) { if (!panel.hidden) shut(); showOpenedNote(h.said || T.opened + h.label); } // a phone shows the chat or the page, not both
+      // a phone shows the chat or the page, not both; 28 Dec: at half height both are in view, so the chat stays open there
+      if (done && !hostLeaving && narrow() && !(!panel.hidden && halfForMove())) { if (!panel.hidden) shut(); showOpenedNote(h.said || T.opened + h.label); }
       // A slow or blocked page change: say so and give the button. The marks stay, so a page that comes late still gets its outcome.
       if (target !== before) moveTimer = later(function () {
         if (destroyed || herePath() + hereSearch() !== before) return;
@@ -5453,6 +5470,7 @@
       stopOutcome();
       destroyed = true; ++threadEpoch; ++profileEpoch; clearTimeout(noAnswerTimer); forgetGuestChat();
       layoutDock(); // the page gets its width back
+      layoutRoom(); // and its bottom room
       clearTimeout(portalTimer);
       if (direct) direct.tokens.clear();
       controllers.forEach(function (c) { c.abort(); }); controllers.clear();
@@ -5640,7 +5658,82 @@
       var end = headerEnd(vp().w - DOCK_W / 2), top = end > 0 ? end + 4 : end;
       if (top >= 0 && top !== dockTop) { dockTop = top; panel.style.top = top + "px"; }
     }
-    if (sideBySide && win.addEventListener) listen(win, "resize", layoutDock);
+    if (sideBySide && win.addEventListener) listen(win, "resize", function () { layoutDock(); layoutRoom(); });
+    // 28 Dec (phone, side by side): the chat can be half or full height. Half leaves the page above it to scroll and tap, and the page gets room under it to scroll
+    // to its own bottom. The student's choice (tap, arrow keys or drag on the handle) is kept in this tab like open and closed; a size the chat set itself ("auto", when it
+    // opened a page) is half and never overrides a choice. Nothing here moves on a desktop: the handle is not drawn there and no rule of data-size applies.
+    var phoneSize = "full", sizeByHand = false, roomStyle = null, sizerDrag = null, sizerDragged = false;
+    (function () {
+      var kept = sizer ? tabRead(win, SIZE_KEY) : null;
+      if (kept === "half" || kept === "full") { phoneSize = kept; sizeByHand = true; }
+      else if (kept === "auto") phoneSize = "half";
+    })();
+    function paintSize() {
+      if (!sizer) return;
+      var hi = !!guestHindi && !auth;
+      panel.setAttribute("data-size", phoneSize);
+      sizer.setAttribute("aria-expanded", phoneSize === "full" ? "true" : "false");
+      sizer.setAttribute("aria-label", hi ? "चैट की ऊँचाई" : "Chat height");
+      if (hi) sizer.setAttribute("lang", "hi"); else sizer.removeAttribute && sizer.removeAttribute("lang");
+      layoutRoom();
+    }
+    function dropGeom() { // a frozen place from touching the header: the handle's size wins on a phone
+      geom = null;
+      ["left", "top", "width", "height", "right", "bottom"].forEach(function (k) { panel.style[k] = ""; });
+      layoutDock();
+    }
+    function setSize(size, hand) {
+      if (destroyed || !sizer || (size !== "half" && size !== "full")) return;
+      if (hand) sizeByHand = true;
+      phoneSize = size;
+      if (geom && narrow()) dropGeom();
+      tabWrite(win, SIZE_KEY, sizeByHand ? size : "auto");
+      paintSize();
+      queueLift();
+    }
+    // The chat is opening a page or a search of the site: on a phone it goes to half height so the result is in view, unless the student chose a size. Returns whether
+    // the open chat may stay open (half height); a student's full height still gives way to the page, as before.
+    function halfForMove() {
+      if (!sizer || !narrow()) return false;
+      if (!sizeByHand) setSize("half", false);
+      return phoneSize === "half";
+    }
+    function sizerToggle() { setSize(phoneSize === "full" ? "half" : "full", true); }
+    if (sizer) {
+      listen(sizer, "click", function () { if (sizerDragged) { sizerDragged = false; return; } sizerToggle(); });
+      listen(sizer, "keydown", function (ev) {
+        if (ev.key === "ArrowUp" || ev.key === "ArrowDown") { ev.preventDefault(); setSize(ev.key === "ArrowUp" ? "full" : "half", true); }
+      });
+      listen(sizer, "pointerdown", function (ev) {
+        if (ev.button > 0 || ev.isPrimary === false) return;
+        sizerDragged = false; sizerDrag = { id: ev.pointerId, y: ev.clientY };
+        try { sizer.setPointerCapture(ev.pointerId); } catch (e) { /* capture unsupported */ }
+      });
+      listen(sizer, "pointerup", function (ev) {
+        var d = sizerDrag; sizerDrag = null;
+        if (!d || (ev.pointerId !== undefined && ev.pointerId !== d.id)) return;
+        var dy = ev.clientY - d.y;
+        if (Math.abs(dy) >= 24) { sizerDragged = true; setSize(dy < 0 ? "full" : "half", true); } // a drag up makes it bigger, down smaller
+      });
+      listen(sizer, "pointercancel", function () { sizerDrag = null; });
+      paintSize();
+    }
+    function layoutRoom() {
+      var on = !!sizer && sideBySide && !destroyed && !panel.hidden && phoneSize === "half" && !geom && narrow();
+      if (!on) {
+        if (roomStyle) { if (roomStyle.parentNode) roomStyle.parentNode.removeChild(roomStyle); roomStyle = null; }
+        return;
+      }
+      if (keyboardPx()) return; // the chat is lifted over the keyboard: keep the room measured before
+      var n = Math.ceil(vp().h - panel.getBoundingClientRect().top);
+      if (!(n > 0)) return;
+      if (!roomStyle || roomStyle.isConnected === false) {
+        roomStyle = doc.createElement("style");
+        roomStyle.setAttribute("data-vc-room", "");
+        (doc.head || doc.documentElement).appendChild(roomStyle);
+      }
+      roomStyle.textContent = "html{padding-bottom:" + n + "px!important}";
+    }
     // The lower edge of the site's fixed header at this x: 0 for none, -1 when it cannot be measured now (behind an open window of the site).
     function headerEnd(x) {
       if (!canLift || pageSwitchedOff()) return -1;
@@ -5687,7 +5780,7 @@
       if (destroyed) return;
       if (geom) { var v0 = vp(); applyGeom(clampRect(geom, v0.w, v0.h)); }
       panel.hidden = false;
-      if (sideBySide) { layoutDock(); queueLift(); }
+      if (sideBySide) { layoutDock(); layoutRoom(); queueLift(); }
       foldAskIfCramped();
       // PL-65: history drawn while the panel was hidden had no height to scroll to; the first open, or a log left at the bottom, shows the latest
       // message. A student who scrolled up to older messages and closed the panel is not jumped down on reopen.
@@ -5808,7 +5901,7 @@
       clearReportHint();
       if (voiceCtl) voiceCtl.stop(); // closing the panel ends the call and releases the mic
       panel.hidden = true;
-      if (sideBySide) { layoutDock(); queueLift(); }
+      if (sideBySide) { layoutDock(); layoutRoom(); queueLift(); }
       bubble.setAttribute("aria-expanded", "false");
       bubble.setAttribute("aria-label", "Open chat: " + cfg.title);
       bubble.focus();
@@ -5900,6 +5993,7 @@
     var panelLift = "", panelMax = "";
     function fitPanel(lift) {
       var h = win.innerHeight, base = win.innerWidth <= 480 ? 80 : 84, up = lift, max = "", key;
+      var atBottom = log.scrollHeight - log.scrollTop - (log.clientHeight || 0) < 40; // 28 Dec: read before the box changes size
       if (!panel.hidden && !geom && !dockStyle) {
         key = keyboardPx();
         if (key) { up = Math.max(0, key + 8 - base); max = Math.floor(win.visualViewport.height - 16) + "px"; }
@@ -5918,8 +6012,11 @@
           if (end > 0 && h - base - up - end - 4 >= 240) max = h - base - up - end - 4 + "px";
         }
       }
+      var resized = panelLift !== up + "px" || panelMax !== max;
       if (panelLift !== up + "px") { panelLift = up + "px"; panel.style.setProperty("--lift", panelLift); }
       if (panelMax !== max || (max && panel.style.maxHeight !== max)) { panelMax = max; panel.style.maxHeight = max; }
+      // the keyboard opening or closing changes the log's height: a reader at the newest message stays there, one who scrolled up is not moved
+      if (resized && atBottom && !panel.hidden) log.scrollTop = log.scrollHeight;
     }
     function queueLift() {
       if (liftQueued || destroyed || !canLift) return;
@@ -5981,7 +6078,7 @@
     try { onSearch = String((win.location || {}).pathname || "") === "/search"; } catch (e) { onSearch = false; }
     // 22 Dec: side by side that holds for every page an Open in the chat led to, not only the search. The account pages the chat checks after it
     // opens them (assessments, shortlist, subjects, activity) still open the chat: their check needs the open window.
-    var keepClosed = narrow() && ((reopenSearch && onSearch) || (sideBySide && reopen && !activityArrival && (reopenSearch || reopenM[2] === "")));
+    var keepClosed = narrow() && ((reopenSearch && onSearch) || (sideBySide && reopen && !activityArrival && (reopenSearch || reopenM[2] === ""))) && !(sizer && phoneSize === "half"); // 28 Dec: half height leaves the result in view
     if (sideBySide) outcomeMark = takeOutcomeMark();
     function openedLine() {
       var line = reopenSearch && showOpenedHere();
