@@ -2654,6 +2654,15 @@
       }
       return draftLang();
     }
+    // 28 Dec (signed, S-SUB1, S-SUB2): a note that says what the reply above it already says is not shown twice. The reply's words are checked, never the page's.
+    var SUBJECT_SAID = {covered:/\bgot it\b|\u0926\u092c\u093e\u0907\u090f/i, form:/\bform\b[^.!?\n]{0,40}\b(?:open|opened|khul|khula)\b|\bopen(?:ed)?\b[^.!?\n]{0,40}\bform\b|\u092b\u093c?\u0949\u0930\u094d\u092e[^\u0964.\n]{0,30}\u0916\u0941\u0932/i};
+    function subjectNote(note, T, kind) {
+      var said = false;
+      for (var i = hist.length - 1; i >= 0 && hist[i].cls !== "me"; i--) if (hist[i].cls === "bot" && SUBJECT_SAID[kind] && SUBJECT_SAID[kind].test(hist[i].text)) said = true;
+      if (!said) { setLine(note, T[kind]); return; }
+      for (var j = 0; j < hist.length; j++) if (hist[j].node === note) { hist.splice(j, 1); break; }
+      if (note.parentNode) note.parentNode.removeChild(note);
+    }
     function checkSubjectTab() {
       if (!auth || !authValid || destroyed || panel.hidden || readOnlyChat || !portalHere(subjectsPage) || !ownsSelectedThread()) return;
       var epoch=threadEpoch, generation=scopeVersion, tries=0, covers=0, clicked=false, T=SUBJECT_NOTES[subjectLang()], note=add("note",T.check);
@@ -2683,7 +2692,7 @@
           if (formOpen()) {
             // The site's own first-visit message can lie over the form. It stays the student's to close.
             var covered=Array.prototype.some.call(doc.querySelectorAll("h2"),function(h){return h.textContent.trim()==="Why Career Selection is Important?" && portalVisible(h);});
-            setLine(note,covered ? T.covered : T.form);
+            subjectNote(note,T,covered ? "covered" : "form");
             // Stay with it while the message covers the form (about 60 s, slower), so the note follows the student closing it. Never click it for them.
             if (covered && ++covers<=60) portalTimer=setTimeout(inspect,1000);
             return;

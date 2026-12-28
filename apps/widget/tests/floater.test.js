@@ -5603,7 +5603,7 @@ test("T055.8 a fresh signed subject request opens the tab on arrival and checks 
 });
 // 25 Dec: the live PathLynks page has no tabs any more, only a card with an "Add subjects" button that opens the form on the same page.
 function addSubjectsWorld(opts={}) {
-  const w=subjectWorld(true);
+  const w=subjectWorld(true,undefined,subjectQ,opts.reply?{delay:actReply({type:"open",url:portalRoutes[0].origin+"/subject-selection",label:"Subject Selection"},{message:opts.reply})}:{});
   const visible={isConnected:true,getClientRects:()=>[{width:34,height:18}]};
   const add={...visible,textContent:"Add subjects",click(){w.clicked++;}};
   const popup={...visible,textContent:"Why Career Selection is Important?"};
@@ -8767,4 +8767,17 @@ test("voice ended: a call that ends by itself goes back to chat and keeps its er
   assert.equal(q.panel.getAttribute("data-mode"), "chat"); assert.equal(byClass(q.shadow, "stoptalk").hidden, true);
   assert.match(q.log.textContent, /The voice connection dropped\./); assert.equal(byClass(q.shadow, "status").textContent, "Voice ended.");
   q.h.destroy();
+});
+
+// 28 Dec (signed, S-SUB1, S-SUB2): the chat line and the note under it say the same thing once: when the reply already says it, the note is not added.
+test("28 Dec: the Subject Selection note is left out when the reply already says the same",async()=>{
+  for (const [opts,said] of [[{popup:true,reply:"I have opened Subject Selection. Press Got it on the page to start."},/Press Got it/g],[{reply:"The form is open on the page, so you can start."},/form is open/g]]) {
+    const w=addSubjectsWorld(opts);
+    await w.q.h.ready;w.q.h.open();
+    try {
+      await sendText(w.q,"Open Subject Selection.");
+      assert.equal(w.clicked,1,JSON.stringify(opts));
+      assert.equal((w.q.log.textContent.match(said)||[]).length,1,w.q.log.textContent);
+    } finally {w.q.h.destroy();}
+  }
 });

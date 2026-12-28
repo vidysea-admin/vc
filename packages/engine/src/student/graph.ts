@@ -54,6 +54,8 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, confirmedValue, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
+import { asksOneLine } from "./lang.js";
+import { apsInDocuments, withoutSaidParagraphs, degreeLevelOf, withoutAssumedLevel } from "../tools/catalog.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
@@ -3904,6 +3906,11 @@ function personNameIn(text: string): boolean {
   return words.some((w, i) => /^\p{L}{3,}$/u.test(w) && !/^(?:universit|college|institut|school)/iu.test(words[i + 1] ?? "") && maskGuestIdentifiers(`${w.toLowerCase()} ke baad`).spans.some((x) => x.tag === "NAME"));
 }
 const allowedFacts = (input: StudentTurnInput): readonly { key: string; value: string }[] => memoryData(input).memory?.facts ?? [];
+/** 28 Dec (signed): the study level the student gave: this message, then their earlier words (newest first), then the saved facts. Undefined when none is known. */
+const givenLevel = (input: StudentTurnInput): "bachelor" | "master" | undefined => {
+  const talk = input.mode === "anonymous" ? (input.context ?? []).map((c) => c.q) : (input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text);
+  return degreeLevelOf([input.text, ...[...talk].reverse()], allowedFacts(input));
+};
 /**
  * May these words go into the address of the site's search page? Latin script, at most 200 characters, and no link, address, placeholder, long digit run,
  * personal detail or statement, crisis phrase or name the chat knows the student by. A destination country or city is not a personal detail.
@@ -5677,6 +5684,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const { noSourceReply, noToolReply, guidanceAnswer, openPage, screenOutage, journeyAction, recordRows, countryChips, arrivalSearch, cardUi, nextChips: heldNextChips, nextAsk, ...held } = s.result;
       let nextChips = heldNextChips;
       let result: StudentTurnResult = held;
+      // 28 Dec (signed, S-24): "in one line" gets the one sentence only: the question back and the chips are left off (the card and the table below too).
+      const oneLineAsk = asksOneLine(s.input.text);
+      if (oneLineAsk) {
+        nextChips = undefined;
+        const said = held.response.message ?? "";
+        if (nextAsk !== undefined && said.endsWith(nextAsk)) result = { ...held, response: { ...held.response, message: said.slice(0, said.length - nextAsk.length).trim() } };
+      }
       // LK5: nothing is released before the screen has answered. "Possible", an error, a timeout or invalid output replaces the reply
       // with the fixed crisis message. Only a real "possible" raises the flag log and the escalation; an outage is reported text-free.
       const heldScreen = s.screen;
@@ -5818,13 +5832,19 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + line, sources, ...(onlyOfficial ? { state: "ok" as const } : {}) } };
         }
         // PL-G-070 (10 Dec, live): a cost comparison of two curated places gets both official, dated lines and both official pages, once each.
-        const pair = fig ? [] : figuresForCompare(s.input.text);
+        // 28 Dec (signed, S-13, S-31): what the chat already said is not said again, and a Germany documents list always names the APS certificate.
+        { const m0 = result.response.message ?? "", m1 = withoutSaidParagraphs(m0, earlier), aps = apsInDocuments(s.input.text, m1, s.replyLang ?? "en");
+          if (aps && aps.message.length <= STUDENT_MESSAGE_MAX - 400) result = { ...result, response: { ...result.response, message: aps.message, sources: [...result.response.sources, ...aps.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))] } };
+          else if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
+        // 28 Dec (signed): the reply never calls a level "yours" unless the student gave it.
+        { const m0 = result.response.message ?? "", m1 = withoutAssumedLevel(m0, givenLevel(s.input)); if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
+        const pair = fig || oneLineAsk ? [] : figuresForCompare(s.input.text);
         const pairMsg = (result.response.message ?? "").trimEnd();
         // Review (10 Dec): a figure whose page the reply already cites is not repeated; the other one still gets its dated line.
         const pairMissing = pair.length === 2 ? pair.filter((f) => !pairMsg.includes(f.source.url)) : [];
         // 23 Dec: the block stands once in a talk; a follow-up that is still about the same two countries does not print it again.
         const told = pairMissing.length > 0 && earlier.some((a) => Object.values(PAIR_LEAD).some((lead) => a.includes(lead)) && pairMissing.every((f) => a.includes(figureLine(f, "en").match(/[€£]?\d[\d,]{4,}|£1,\d{3}/u)?.[0] ?? figureLine(f, "en"))));
-        const feeAsk = askWithLevel(s.input.text, pairMsg);
+        const feeAsk = askWithLevel(s.input.text, pairMsg, givenLevel(s.input));
         const pairLines = pairMissing.length === 0 || told ? "" : pairFigureLines(pair, pairMissing, s.replyLang ?? "en", FEES_ONLY_BUDGET_RE.test(s.input.text) ? undefined : talkBudget(s.input.text) ?? /, budget (\d[\d.]* (?:lakh|crore))/u.exec(s.input.text)?.[1], feeAsk);
         if (pairLines !== "" && pairMsg.length + 4 + pairLines.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
           const body = withoutNoSourceText(pairMsg);
@@ -5949,7 +5969,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // 13 Dec: an answered ("ok") reply with tools also carries 2-3 fixed next-question chips.
         // 14 Dec (reply shape): the guarded options of a guidance answer replace the fixed chips (and show on their own when no tool card is drawn).
         const modelChips = nextChips && nextChips.length > 0 ? nextChips : undefined;
-        const ui = cardUi ?? (countryChips && r.state === "ok" ? chipsOnlyUi(countryChips) : undefined)
+        const ui = oneLineAsk ? undefined : cardUi ?? (countryChips && r.state === "ok" ? chipsOnlyUi(countryChips) : undefined)
           ?? toolCardsUi(tools, offered ? s.replyLang ?? "en" : cardLang, guest, offered, modelChips ? { lang: s.replyLang ?? "en", items: modelChips }
             : r.state === "ok" ? { lang: s.replyLang ?? "en", place: singleDestination(s.input.text), asked: s.input.text } : undefined)
           ?? (modelChips ? chipsOnlyUi(modelChips) : undefined);
@@ -6907,7 +6927,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // Every refusal check sees the FULL model text (plus any suffix) first; only then is the answer cut to chat length (owner, 28 Nov 2026).
     const whole = full + suffix;
     if (hasExplicitLink(whole) || isDraftLike(whole, Number.POSITIVE_INFINITY)) return undefined;
-    const raw = chatLengthFor(full, input.text) + suffix;
+    const raw = withoutAssumedLevel(chatLengthFor(full, input.text), givenLevel(input)) + suffix;
     // S13 fix-b: a deterministic floor, whatever the model or injected text said: no promised outcome is ever shown.
     if (promisesOutcome(whole)) return undefined;
     if ([GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT].some((prompt) => hasVerbatimRun(whole, prompt))) return undefined;

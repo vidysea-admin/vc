@@ -1577,7 +1577,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     return { message: [...saved, ...(change ? [memoryQuestion(change, choice.lang)] : [])].join(NL2), ...(change ? { asked: change } : {}) };
   }
   const decidedText = (p: MemoryPrompt, action: "confirm" | "reject", lang: FactLang): string => {
-    const table = action === "confirm" ? REMEMBER_LINES.saved : p.currentValue === undefined ? REMEMBER_LINES.notSaved : REMEMBER_LINES.keptOld;
+    const table = action === "confirm" ? (p.currentValue !== undefined ? REMEMBER_LINES.savedChange : REMEMBER_LINES.saved) : p.currentValue === undefined ? REMEMBER_LINES.notSaved : REMEMBER_LINES.keptOld;
     return fill(lineFor(table, lang), { label: plainFactLabel(p.key, lang), value: factText(p.key, p.value), old: factText(p.key, p.currentValue ?? "") });
   };
 
