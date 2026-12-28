@@ -2151,7 +2151,7 @@ export function guidanceHint(question: string): string {
 }
 /** 28 Dec (sound): the sounding-board note for a text and the talk so far. No note when another hint of the same call already asks the question back (careers, a workday, two options): one question only. */
 export function soundingNote(text: string, seen: readonly SeenTurn[], known: boolean): string {
-  return soundingHint(text, seen, known, careerFitHint(text) !== "" || workdayHint(text) !== "" || choiceHint(text) !== "");
+  return soundingHint(text, seen, known, (t) => careerFitHint(t) !== "" || workdayHint(t) !== "" || choiceHint(t) !== "" || fieldRule(t) !== "");
 }
 /** The note of this turn: the talk so far (a guest's context or a student's saved messages) and whether the saved talk already tells why. */
 function soundingFor(input: StudentTurnInput): string {

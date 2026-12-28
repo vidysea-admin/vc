@@ -18,6 +18,9 @@ const NOT_WISHES = [
   // repair 1: negated, distress, or not about study or work
   "mujhe kuch nahi karna hai", "मुझे कुछ नहीं करना है", "main kuch nahi karna chahta", "I want to be dead", "I want to do nothing", "I want to go home", "mujhe engineering nahi karni hai",
   "I want to go for a walk", "I want to do it", "mujhe counsellor se baat karni hai", "mujhe marna hai", "I don't want to study law", "I want to die",
+  // repair 2: a conditional, leaving a field, a fact about a date
+  "if I want to do MBBS what next", "agar main MBBS karna chahta hoon to kya karun", "jab main MBBS karna chahta hoon", "I want to take a break from engineering", "I want to quit law", "I want to drop commerce", "I want to leave science",
+  "I will do my exam in May", "I will study tomorrow", "I will do my homework",
 ];
 
 test("a stated wish or decision is a wish, a fact ask, an open request, a negation or distress is not", () => {
@@ -70,8 +73,27 @@ test("a greeting, an ok, a request, a correction, distress or a new question aft
   for (const q of ["hello", "ok", "okay thanks", "haan", "upload my marksheet", "I want to talk to a counsellor", "no, I meant Germany", "nahi, mera matlab Germany tha", "I want to die", "mujhe marna hai", "What is the fee?", "Which exam is needed?", "show me colleges"]) {
     assert.doesNotMatch(soundingHint(q, ASKED), /answered the question/u, q);
   }
-  // No question was asked in the reply: nothing was answered.
-  assert.equal(soundingHint("because I love planes", [{ q: "I want to become a pilot", a: "Nice goal." }]), "");
+  // A feeling is no answer; a real answer that ends in "?" still is.
+  assert.doesNotMatch(soundingHint("I'm tired", ASKED), /answered the question/u);
+  assert.match(soundingHint("because I love planes?", ASKED), /answered the question/u);
+  // The reply need not carry a question mark; what counts is that the earlier turn really got the wish note.
+  assert.match(soundingHint("because I love planes", [{ q: "I want to become a pilot", a: "Nice goal." }]), /answered the question/u);
+  const repeated = [{ q: "I want to do MBBS", a: "Nice. Why MBBS?" }, { q: "I really want to do MBBS", a: "Good." }];
+  assert.equal(soundingHint("because I love helping", repeated), "", "the earlier turn was a repeat and got no note");
+});
+
+test("a field choice ('A ya B') keeps the note out, the field rule asks it", async () => {
+  const { soundingNote, fieldRule } = await import("../src/student/graph.js");
+  for (const q of ["BTech ya BSc?", "main commerce lunga ya science", "I want to take commerce or science"]) {
+    assert.notEqual(fieldRule(q), "", q);
+    assert.equal(soundingNote(q, [], false), "", q);
+  }
+});
+
+test("the note does not forbid the figures another hint of the call asks for", () => {
+  const h = soundingHint("I want to become a pilot", []);
+  assert.doesNotMatch(h, /no figure of any kind/u);
+  assert.match(h, /react and ask first[^)]*no figure unless it comes from the sources given for this turn/u);
 });
 
 test("once per topic, not once per talk: a new field is sounded again", () => {
@@ -130,6 +152,17 @@ test("a guest whose page was reloaded and the talk restored from the client cont
   assert.ok(asked(p, ANSWERED), seenQuestions(p));
   const later = fake(() => ANSWER); await guest("because I love planes", later, [...restored, { q: "what is IELTS", a: "An English test." }]);
   assert.ok(!asked(later, ANSWERED));
+});
+
+test("a country alone goes to the model with no question asked, so it gets the note, for a guest on both sites and a signed-in student", async () => {
+  for (const text of ["I want to study in Germany", "I want to study in Canada"]) {
+    for (const partner of ["vidysea-dev", "pathlynks-preprod"]) {
+      const p = fake(() => ANSWER); await runStudentTurn(baseDeps(p), { mode: "anonymous", text, publicPartner: partner, context: [] } as never);
+      assert.ok(asked(p, NOTE), `${partner} ${text}`);
+    }
+    const p = fake(() => ANSWER); await signed(text, p);
+    assert.ok(asked(p, NOTE), `signed ${text}`);
+  }
 });
 
 test("a distress sentence gets the crisis answer and never the note", async () => {
