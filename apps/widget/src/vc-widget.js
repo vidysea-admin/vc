@@ -421,15 +421,28 @@
     permission: "Microphone access is blocked, so voice is off. You can keep typing here, or allow the microphone in your browser settings and try again.",
     no_mic: "No microphone was found, so voice is off. You can keep typing here.",
     unsupported: "Voice is not supported in this browser. You can keep typing here.",
-    unavailable: "Voice is unavailable right now. You can keep typing here."
+    unavailable: "Voice is unavailable right now. You can keep typing here.",
+    quota: "This month's voice time is used up. You can keep typing here."
+  };
+  // 28 Dec: the same notes in Hindi (the widget has two note languages, en and hi; a Hinglish page gets the English one, as every other note does)
+  var VOICE_FALLBACK_HI = {
+    permission: "माइक्रोफ़ोन की अनुमति बंद है, इसलिए वॉइस बंद है। आप यहाँ टाइप कर सकते हैं, या ब्राउज़र सेटिंग में माइक्रोफ़ोन की अनुमति देकर फिर कोशिश करें।",
+    no_mic: "कोई माइक्रोफ़ोन नहीं मिला, इसलिए वॉइस बंद है। आप यहाँ टाइप कर सकते हैं।",
+    unsupported: "इस ब्राउज़र में वॉइस काम नहीं करती। आप यहाँ टाइप कर सकते हैं।",
+    unavailable: "वॉइस अभी उपलब्ध नहीं है। आप यहाँ टाइप कर सकते हैं।",
+    quota: "इस महीने का वॉइस समय पूरा हो गया है। आप यहाँ टाइप कर सकते हैं।"
+  };
+  var VOICE_ACTIVITY_TEXT = {
+    en: { listening: "Listening", thinking: "Thinking", speaking: "Speaking", stop: "Stop talking" },
+    hi: { listening: "सुन रहा हूँ", thinking: "सोच रहा हूँ", speaking: "बोल रहा हूँ", stop: "बोलना बंद करें" }
   };
 
   // What the log shows when the voice add-on falls back to text (the voice.js "fallback" event).
   function voiceFallbackText(d, lang) {
-    var text = VOICE_FALLBACK_TEXT[d.reason];
+    var hi = isHindi(lang), text = (hi && VOICE_FALLBACK_HI[d.reason]) || VOICE_FALLBACK_TEXT[d.reason];
     if (d.reason === "busy") text = busyText(lang) + "\n" + helpText(lang);
     else if (d.reason === "off") text = (isHindi(lang) ? VOICE_OFF_TEXT.hi : VOICE_OFF_TEXT.en) + "\n" + helpText(lang);
-    else if (d.reason === "rate") text = "Too many voice requests. Please wait " + d.wait + " seconds, or type your question.";
+    else if (d.reason === "rate") text = hi ? "वॉइस के बहुत ज़्यादा अनुरोध हुए। कृपया " + d.wait + " सेकंड रुकें, या अपना सवाल टाइप करें।" : "Too many voice requests. Please wait " + d.wait + " seconds, or type your question.";
     else if (!text) text = "Voice could not start. You can keep typing here." + (d.helpline ? "\n" + d.helpline : "");
     return text;
   }
@@ -472,6 +485,7 @@
   // opens the chat later. After a crisis reply the tab keeps NO_RESTORE_KEY ("1") and never reads its chat back (the crisis row may not have been logged).
   var CARRY_KEY = "__vcWidgetCarry", CARRY_MS = 3000; // R37-12: what an open chat leaves for a remount, page memory only
   var REOPEN_KEY = "vc-reopen";
+  var SIZE_KEY = "vc-size"; // 28 Dec: the phone chat height in this tab (same tab storage as REOPEN_KEY): "half" or "full" chosen by the student, "auto" half set by the chat
   var REOPEN_MAX_MS = 120000;
   var NO_RESTORE_KEY = "vc-guest-crisis";
   var GUEST_HISTORY_MAX = 10;
@@ -1402,12 +1416,13 @@
       "textarea{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 0;border:0;outline:0;resize:none;height:44px;max-height:96px;background:transparent;color:var(--ink)}",
       "textarea::placeholder{color:var(--ph);opacity:1}",
       ".send{flex:none;min-width:64px;min-height:44px;padding:0 16px;font:inherit;font-size:.9rem;font-weight:700;color:var(--ct);background:var(--c);border:0;border-radius:999px;cursor:pointer}",
+      ".stoptalk{flex:none;min-height:44px;padding:0 12px;font:inherit;font-size:.85rem;font-weight:700;color:var(--ink);background:var(--card);border:1px solid var(--line-2);border-radius:999px;cursor:pointer}.stoptalk[hidden]{display:none}",
       ".send:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}",
       ".signinrow{display:block;margin-top:8px}",
       ".pagebtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}",
       ".pagebtn{display:inline-block;padding:6px 14px;border-radius:999px;background:var(--c);color:var(--ct);font-weight:700;text-decoration:none;font-size:13px}",
       // Unit C1: cards and buttons (A2UI). Wrap on a narrow screen; a card never wider than the bubble.
-      ".vc-records{font-size:13px;line-height:1.4;width:100%;border-collapse:collapse;table-layout:fixed;overflow-wrap:anywhere;white-space:normal}.vc-records caption{font-size:14px;font-weight:700;text-align:start;padding-bottom:8px}.vc-records td,.vc-records th{border-bottom:1px solid var(--line);padding:7px 5px;vertical-align:top;text-align:start}.vc-records th{background:var(--card);color:var(--ink);font-weight:600}.vc-records+p{margin-top:8px}.vc-ranks tr>:first-child{width:18%}.vc-ranks tr>:last-child{width:26%}.vc-ranks td:last-child{font-variant-numeric:tabular-nums}",
+      ".vc-records{font-size:13px;line-height:1.4;width:100%;border-collapse:collapse;table-layout:fixed;overflow-wrap:anywhere;white-space:normal}.vc-records caption{font-size:14px;font-weight:700;text-align:start;padding-bottom:8px}.vc-records td,.vc-records th{border-bottom:1px solid var(--line);padding:7px 5px;vertical-align:top;text-align:start}.vc-records th{background:var(--card);color:var(--ink);font-weight:600}.vc-records+p{margin-top:8px}.vc-pair{margin:8px 0}.vc-pair th[scope=colgroup]{font-size:12px;background:transparent;border-bottom:0;padding-top:12px}.pairafter{margin-top:8px}.vc-ranks tr>:first-child{width:18%}.vc-ranks tr>:last-child{width:26%}.vc-ranks td:last-child{font-variant-numeric:tabular-nums}",
       ".uisurf{display:flex;flex-direction:column;gap:8px;margin-top:8px;max-width:100%}.uicol{display:flex;flex-direction:column;gap:6px}.uirow{display:flex;flex-wrap:wrap;gap:6px}",
       ".uicard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);color:var(--ink);overflow-wrap:anywhere}.uitext{margin:0;font-size:13px;line-height:1.4}.uitext.h5{font-weight:700;font-size:14px}.uitext.caption{font-size:12px;opacity:.8}",
       ".uichips{display:flex;flex-wrap:wrap;gap:6px}.uibtn.chip{background:transparent;color:inherit}.uisteps{margin:0;padding-left:20px}.uitick{display:block;margin:6px 0;font-size:13px}",
@@ -1484,9 +1499,13 @@
       ".map .pr rect{stroke-dasharray:4 3}", // a proposed fact is dashed: the outline, not colour alone, tells it from a confirmed one
       ".map text{font-size:12px;fill:var(--ink)}",
       ".map .vt{fill:var(--muted)}",
-      "@media (max-width:480px){.panel{left:8px;right:8px;width:auto;bottom:calc(80px + var(--lift,0px))}.root{right:12px;bottom:calc(12px + var(--lift,0px))}.head.full{gap:4px;padding-left:12px}.head.full .mark{display:none}.head.full h2{font-size:.9rem}.head.full .hbtn{width:34px}.head.full .mode{padding:0 7px;font-size:.75rem}}",
+      // 28 Dec: the phone height handle (side by side only): a 44 px tap row at the top of the panel; half height leaves the page above it in view. No motion is added.
+      ".sizer{display:none;flex:none;align-items:center;justify-content:center;width:100%;min-height:44px;padding:0;border:0;background:transparent;cursor:ns-resize;touch-action:none;-webkit-tap-highlight-color:transparent}.sizer::before{content:\"\";width:44px;height:5px;border-radius:3px;background:var(--line-2)}.sizer:focus-visible{outline:3px solid rgba(60,178,251,.6);outline-offset:-3px}",
+      "@media (max-width:480px){.panel{left:8px;right:8px;width:auto;bottom:calc(80px + var(--lift,0px))}.sizer{display:flex}.root{right:12px;bottom:calc(12px + var(--lift,0px))}.head.full{gap:4px;padding-left:12px}.head.full .mark{display:none}.head.full h2{font-size:.9rem}.head.full .hbtn{width:34px}.head.full .mode{padding:0 7px;font-size:.75rem}}",
       // Guest answers need room above the composer. Signed-in panels keep their existing save-card geometry.
       "@media (max-width:480px) and (orientation:portrait){.root[data-layout=float][data-guest] .panel{height:max(240px,min(560px,calc(100vh - 100px - var(--lift,0px))));height:max(240px,min(560px,calc(100dvh - 100px - var(--lift,0px))))}}",
+      // 28 Dec: after the guest rule above, which has the same weight: the half height of the phone chat
+      "@media (max-width:480px){.root[data-layout=float] .panel[data-size=half]{height:max(320px,50vh);height:max(320px,50dvh)}}",
       // a short viewport (a phone on its side, a small laptop window, the keyboard up): the fixed rows tighten so the footer with the helpline stays inside the panel; the two sheets scroll instead (F1)
       "@media (max-height:420px){.head{padding-top:4px;padding-bottom:8px}.log{padding:3px 12px}.status{min-height:0}form{margin:2px 8px 4px}.foot{padding:3px 28px 4px;line-height:1.3}.sessions{flex:0 1 auto;min-height:0;overflow-y:auto;padding:4px 12px}.memory{min-height:0}.map,.mapnote{display:none}.draft{padding-top:4px}.dbar{padding:3px 12px}.root[data-draft=open] form,.root[data-draft=open] .status{display:none}.root[data-draft=open] .log{flex-basis:0}}", // the composer is back as soon as the sheet closes
     ].join("\n");
@@ -1750,6 +1769,15 @@
     foot.appendChild(el(doc, "span", "", FOOTER_TOP));
     foot.appendChild(el(doc, "span", "help", FOOTER_HELP));
 
+    // 28 Dec: on a phone, side by side, the student makes the chat half or full height (CSS shows it at phone width only)
+    var sizer = null;
+    if (sideBySide && !page) {
+      sizer = el(doc, "button", "sizer");
+      sizer.type = "button";
+      sizer.setAttribute("aria-expanded", "true");
+      sizer.setAttribute("aria-controls", "vc-panel");
+      panel.appendChild(sizer);
+    }
     panel.appendChild(head);
     var sessions = el(doc, "div", "sessions"), threadSelect = el(doc, "select"), newChat = el(doc, "button", "", "New chat");
     sessions.id = "vc-sessions";
@@ -2203,9 +2231,15 @@
             bubbleEl.textContent = "";
             claimSlot = el(doc, "div");
             bubbleEl.appendChild(claimSlot);
-            if (m.length > paragraph.length) bubbleEl.appendChild(el(doc, "span", "", m.slice(paragraph.length)));
+            if (m.length > paragraph.length) {
+              var restText = m.slice(paragraph.length), restPair = parsePairBlock(restText);
+              if (restPair) { var restBox = el(doc, "div"); drawPairTable(restBox, restPair); bubbleEl.appendChild(restBox); }
+              else bubbleEl.appendChild(el(doc, "span", "", restText));
+            }
           }
         }
+        // 28 Dec: a two-country comparison block of official figures becomes one table (the saved history text stays the engine's text)
+        if (!evidence && !claimSlot && !ranking && !liveRecord) { var plainPair = parsePairBlock(m); if (plainPair) drawPairTable(bubbleEl, plainPair); }
         if (evidence && r.state === "ok") {
           var localLine = el(doc,"div","",m);
           bubbleEl.textContent = "";
@@ -2260,7 +2294,8 @@
       // 2 Dec (Umesh): the "own knowledge" note goes in the same closed Sources dropdown as real sources, not as an open line under the reply
       else if (r.modelKnowledge && r.state !== "sign_in_required") {
         var basis = el(doc, "details", "src basis");
-        var heading = el(doc, "summary", "lbl", lang === "hi" ? "स्रोत" : "Sources");
+        // 28 Dec: two graders read the bare "Sources" with nothing to count as an empty line; the label now says what the answer rests on
+        var heading = el(doc, "summary", "lbl", lang === "hi" ? "सामान्य जानकारी पर आधारित (कृपया जाँच लें)" : "Based on general knowledge (please check)");
         var bl = el(doc, "div", "srclist");
         var note = el(doc, "span", "basisnote", lang === "hi" ? "यह जवाब मेरी अपनी जानकारी पर आधारित है। मुझे कोई प्रासंगिक स्रोत नहीं मिला।" : "From my own knowledge: I did not find a relevant source.");
         if (lang) {
@@ -2849,6 +2884,56 @@
       return {title:title.replace(/:$/,""),headers:ranks?["Rank","Career category","Fit"]:
         /[\u0900-\u097f]/.test(title)?["\u0935\u093f\u0936\u094d\u0935\u0935\u093f\u0926\u094d\u092f\u093e\u0932\u092f","\u0915\u094b\u0930\u094d\u0938"]:["University","Programme"],rows:rows,note:rest};
     }
+    // 28 Dec: the engine's two-country block (packages/engine catalog.ts PAIR_LEAD, pairFeeLines): a lead line ending in ":" then exactly two "Name: text" lines,
+    // once per group, with the same two names each time. Any other shape returns null and the text stays plain.
+    var PAIR_LEADS = [
+      "First-year living money each student visa asks you to show (a minimum; fees are extra):",
+      "Pehle saal ka rehne ka kharcha jo student visa ke liye dikhana hota hai (minimum hai, fees alag):",
+      "पहले साल के रहने का खर्च जो स्टूडेंट वीज़ा के लिए दिखाना होता है (यह न्यूनतम है, फीस अलग):"
+    ];
+    function nfc(t) { t = String(t); return t.normalize ? t.normalize("NFC") : t; }
+    function pairNamed(line) {
+      var m = /^([^:\d\n]{1,40}): (\S.*)$/.exec(line || "");
+      return m && m[1].trim() ? { name: m[1].trim(), text: m[2] } : null;
+    }
+    function parsePairBlock(text) {
+      var lines = String(text).split(/\r?\n/), start = -1, i;
+      for (i = 0; i < lines.length; i++) if (PAIR_LEADS.indexOf(nfc(lines[i]).replace(/\s+$/, "")) >= 0) { start = i; break; }
+      if (start < 0) return null;
+      var items = [], names = null, pos = start;
+      while (pos < lines.length) {
+        var a = /:\s*$/.test(lines[pos]) ? pairNamed(lines[pos + 1]) : null, b = a ? pairNamed(lines[pos + 2]) : null;
+        if (a && b) {
+          if (!names) names = [a.name, b.name];
+          if (a.name !== names[0] || b.name !== names[1] || names[0] === names[1]) return null;
+          items.push({ head: lines[pos].replace(/\s+$/, ""), a: a.text, b: b.text });
+          pos += 3;
+        } else if (!items.length) return null;
+        else { items.push({ note: lines[pos] }); pos += 1; }
+      }
+      var end = items.length;
+      while (end > 0 && items[end - 1].note !== undefined) end -= 1; // lines after the last group stay as text below
+      for (i = 0; i < end; i++) if (items[i].note !== undefined && !items[i].note.trim()) return null; // a gap inside the block: not the engine's shape
+      var after = items.slice(end).map(function (n) { return n.note; }).join("\n").replace(/^\s+|\s+$/g, "");
+      return { before: lines.slice(0, start).join("\n").replace(/^\s+|\s+$/g, ""), names: names, items: items.slice(0, end), after: after };
+    }
+    function drawPairTable(box, p) {
+      box.textContent = "";
+      if (p.before) box.appendChild(el(doc, "div", "pairbefore", p.before));
+      var table = el(doc, "table", "vc-records vc-pair"), top = el(doc, "tr");
+      p.names.forEach(function (n) { var th = el(doc, "th", "", n); th.setAttribute("scope", "col"); top.appendChild(th); });
+      table.appendChild(top);
+      p.items.forEach(function (it) {
+        var tr = el(doc, "tr"), cell;
+        if (it.note !== undefined) { cell = el(doc, "td", "", it.note); cell.setAttribute("colspan", "2"); tr.appendChild(cell); table.appendChild(tr); return; }
+        cell = el(doc, "th", "", it.head); cell.setAttribute("colspan", "2"); cell.setAttribute("scope", "colgroup"); tr.appendChild(cell); table.appendChild(tr);
+        var row = el(doc, "tr");
+        row.appendChild(el(doc, "td", "", it.a)); row.appendChild(el(doc, "td", "", it.b));
+        table.appendChild(row);
+      });
+      box.appendChild(table);
+      if (p.after) box.appendChild(el(doc, "div", "pairafter", p.after));
+    }
     function showRecordTable(line, result, fallback) {
       if (!result || !result.rows.length) { line.textContent=fallback; return; }
       var children=[], components=[{id:"root",component:"Column",children:children}];
@@ -3292,6 +3377,7 @@
         // A guest's turns come back on the new page only through the guest chat id; without it (or without the reopen marker) the page stays.
         // SS-2 (5 Dec): an "s" after the time says the chat itself opened the search, so the new page redraws the "Opened on the site" line (no text stored).
         if (tabWrite(win, REOPEN_KEY, String(Date.now()) + (isSearch ? "s" : ""))) {
+          if (!panel.hidden) halfForMove();
           try { loc.assign(u.href); done = true; hostLeaving = true; } catch (e) { done = false; tabRemove(win, REOPEN_KEY); }
         }
       }
@@ -3359,6 +3445,7 @@
     // Leaves the marks the next page needs: open again (REOPEN_KEY), and read the outcome of this search once, in this tab and this chat only.
     function markMove(path, tries) {
       if (!(auth || peekGuestChatId(win)) || !tabWrite(win, REOPEN_KEY, String(Date.now()) + "s")) return false;
+      if (!panel.hidden) halfForMove(); // 28 Dec: the next page opens the chat at half height, so the result is in view
       if (chatNow()) tabWrite(win, OUTCOME_KEY, JSON.stringify({ t: Date.now(), path: path, chat: chatNow(), n: tries || 0 }));
       return true;
     }
@@ -3385,7 +3472,8 @@
         if (kept.length) said.push(el(doc, "p", "uitext caption kept", T.kept + kept.join("; ")));
         said.forEach(function (n) { bubbleEl.appendChild(n); });
       }
-      if (done && !hostLeaving && narrow()) { if (!panel.hidden) shut(); showOpenedNote(h.said || T.opened + h.label); } // a phone shows the chat or the page, not both
+      // a phone shows the chat or the page, not both; 28 Dec: at half height both are in view, so the chat stays open there
+      if (done && !hostLeaving && narrow() && !(!panel.hidden && halfForMove())) { if (!panel.hidden) shut(); showOpenedNote(h.said || T.opened + h.label); }
       // A slow or blocked page change: say so and give the button. The marks stay, so a page that comes late still gets its outcome.
       if (target !== before) moveTimer = later(function () {
         if (destroyed || herePath() + hereSearch() !== before) return;
@@ -5396,6 +5484,7 @@
       stopOutcome();
       destroyed = true; ++threadEpoch; ++profileEpoch; clearTimeout(noAnswerTimer); forgetGuestChat();
       layoutDock(); // the page gets its width back
+      layoutRoom(); // and its bottom room
       clearTimeout(portalTimer);
       if (direct) direct.tokens.clear();
       controllers.forEach(function (c) { c.abort(); }); controllers.clear();
@@ -5583,7 +5672,82 @@
       var end = headerEnd(vp().w - DOCK_W / 2), top = end > 0 ? end + 4 : end;
       if (top >= 0 && top !== dockTop) { dockTop = top; panel.style.top = top + "px"; }
     }
-    if (sideBySide && win.addEventListener) listen(win, "resize", layoutDock);
+    if (sideBySide && win.addEventListener) listen(win, "resize", function () { layoutDock(); layoutRoom(); });
+    // 28 Dec (phone, side by side): the chat can be half or full height. Half leaves the page above it to scroll and tap, and the page gets room under it to scroll
+    // to its own bottom. The student's choice (tap, arrow keys or drag on the handle) is kept in this tab like open and closed; a size the chat set itself ("auto", when it
+    // opened a page) is half and never overrides a choice. Nothing here moves on a desktop: the handle is not drawn there and no rule of data-size applies.
+    var phoneSize = "full", sizeByHand = false, roomStyle = null, sizerDrag = null, sizerDragged = false;
+    (function () {
+      var kept = sizer ? tabRead(win, SIZE_KEY) : null;
+      if (kept === "half" || kept === "full") { phoneSize = kept; sizeByHand = true; }
+      else if (kept === "auto") phoneSize = "half";
+    })();
+    function paintSize() {
+      if (!sizer) return;
+      var hi = !!guestHindi && !auth;
+      panel.setAttribute("data-size", phoneSize);
+      sizer.setAttribute("aria-expanded", phoneSize === "full" ? "true" : "false");
+      sizer.setAttribute("aria-label", hi ? "चैट की ऊँचाई" : "Chat height");
+      if (hi) sizer.setAttribute("lang", "hi"); else sizer.removeAttribute && sizer.removeAttribute("lang");
+      layoutRoom();
+    }
+    function dropGeom() { // a frozen place from touching the header: the handle's size wins on a phone
+      geom = null;
+      ["left", "top", "width", "height", "right", "bottom"].forEach(function (k) { panel.style[k] = ""; });
+      layoutDock();
+    }
+    function setSize(size, hand) {
+      if (destroyed || !sizer || (size !== "half" && size !== "full")) return;
+      if (hand) sizeByHand = true;
+      phoneSize = size;
+      if (geom && narrow()) dropGeom();
+      tabWrite(win, SIZE_KEY, sizeByHand ? size : "auto");
+      paintSize();
+      queueLift();
+    }
+    // The chat is opening a page or a search of the site: on a phone it goes to half height so the result is in view, unless the student chose a size. Returns whether
+    // the open chat may stay open (half height); a student's full height still gives way to the page, as before.
+    function halfForMove() {
+      if (!sizer || !narrow()) return false;
+      if (!sizeByHand) setSize("half", false);
+      return phoneSize === "half";
+    }
+    function sizerToggle() { setSize(phoneSize === "full" ? "half" : "full", true); }
+    if (sizer) {
+      listen(sizer, "click", function () { if (sizerDragged) { sizerDragged = false; return; } sizerToggle(); });
+      listen(sizer, "keydown", function (ev) {
+        if (ev.key === "ArrowUp" || ev.key === "ArrowDown") { ev.preventDefault(); setSize(ev.key === "ArrowUp" ? "full" : "half", true); }
+      });
+      listen(sizer, "pointerdown", function (ev) {
+        if (ev.button > 0 || ev.isPrimary === false) return;
+        sizerDragged = false; sizerDrag = { id: ev.pointerId, y: ev.clientY };
+        try { sizer.setPointerCapture(ev.pointerId); } catch (e) { /* capture unsupported */ }
+      });
+      listen(sizer, "pointerup", function (ev) {
+        var d = sizerDrag; sizerDrag = null;
+        if (!d || (ev.pointerId !== undefined && ev.pointerId !== d.id)) return;
+        var dy = ev.clientY - d.y;
+        if (Math.abs(dy) >= 24) { sizerDragged = true; setSize(dy < 0 ? "full" : "half", true); } // a drag up makes it bigger, down smaller
+      });
+      listen(sizer, "pointercancel", function () { sizerDrag = null; });
+      paintSize();
+    }
+    function layoutRoom() {
+      var on = !!sizer && sideBySide && !destroyed && !panel.hidden && phoneSize === "half" && !geom && narrow();
+      if (!on) {
+        if (roomStyle) { if (roomStyle.parentNode) roomStyle.parentNode.removeChild(roomStyle); roomStyle = null; }
+        return;
+      }
+      if (keyboardPx()) return; // the chat is lifted over the keyboard: keep the room measured before
+      var n = Math.ceil(vp().h - panel.getBoundingClientRect().top);
+      if (!(n > 0)) return;
+      if (!roomStyle || roomStyle.isConnected === false) {
+        roomStyle = doc.createElement("style");
+        roomStyle.setAttribute("data-vc-room", "");
+        (doc.head || doc.documentElement).appendChild(roomStyle);
+      }
+      roomStyle.textContent = "html{padding-bottom:" + n + "px!important}";
+    }
     // The lower edge of the site's fixed header at this x: 0 for none, -1 when it cannot be measured now (behind an open window of the site).
     function headerEnd(x) {
       if (!canLift || pageSwitchedOff()) return -1;
@@ -5630,7 +5794,7 @@
       if (destroyed) return;
       if (geom) { var v0 = vp(); applyGeom(clampRect(geom, v0.w, v0.h)); }
       panel.hidden = false;
-      if (sideBySide) { layoutDock(); queueLift(); }
+      if (sideBySide) { layoutDock(); layoutRoom(); queueLift(); }
       foldAskIfCramped();
       // PL-65: history drawn while the panel was hidden had no height to scroll to; the first open, or a log left at the bottom, shows the latest
       // message. A student who scrolled up to older messages and closed the panel is not jumped down on reopen.
@@ -5667,9 +5831,24 @@
       svg.appendChild(pth);
       micBtn.appendChild(svg);
       form.insertBefore(micBtn, sendBtn);
+      // 28 Dec: the newer voice.js reports what the call is doing (activity) and can be told to stop talking (interrupt); an older one has neither, and then there is no line and no button
+      var stopBtn = null, VA = VOICE_ACTIVITY_TEXT[isHindi(pageLang(doc)) ? "hi" : "en"];
+      if (typeof lib.create === "function") {
+        stopBtn = el(doc, "button", "stoptalk", VA.stop);
+        stopBtn.type = "button";
+        stopBtn.hidden = true;
+        form.insertBefore(stopBtn, micBtn);
+        listen(stopBtn, "click", function () { if (voiceCtl && typeof voiceCtl.interrupt === "function") voiceCtl.interrupt(); });
+      }
       var on = {
+        activity: function (a) {
+          if (destroyed || !voiceCtl || typeof voiceCtl.interrupt !== "function") return;
+          if (VA[a] && a !== "stop") status.textContent = VA[a]; // the status line already has its room and is read out politely
+          stopBtn.hidden = a !== "speaking";
+        },
         state: function (s) {
           if (destroyed) return;
+          if (s === "idle" && stopBtn) stopBtn.hidden = true;
           var active = s !== "idle";
           micBtn.setAttribute("aria-pressed", active ? "true" : "false");
           micBtn.setAttribute("aria-label", active ? "Stop voice conversation" : "Start voice conversation");
@@ -5720,6 +5899,8 @@
           if (auth) { refreshProfile(); refreshThreads(); }
           liveLine.user = liveLine.assistant = null; liveText.user = liveText.assistant = ""; crisisLine = null; crisisHasMsg = false;
           if (!busy && !waitTimer && !dead) status.textContent = "Voice ended.";
+          if (stopBtn) stopBtn.hidden = true;
+          setMode("chat"); // 28 Dec: a call that ends by itself leaves no empty voice screen; any error sentence is already a line in the log
         }
       };
       Object.keys(on).forEach(function (name) {
@@ -5751,7 +5932,7 @@
       clearReportHint();
       if (voiceCtl) voiceCtl.stop(); // closing the panel ends the call and releases the mic
       panel.hidden = true;
-      if (sideBySide) { layoutDock(); queueLift(); }
+      if (sideBySide) { layoutDock(); layoutRoom(); queueLift(); }
       bubble.setAttribute("aria-expanded", "false");
       bubble.setAttribute("aria-label", "Open chat: " + cfg.title);
       bubble.focus();
@@ -5843,6 +6024,7 @@
     var panelLift = "", panelMax = "";
     function fitPanel(lift) {
       var h = win.innerHeight, base = win.innerWidth <= 480 ? 80 : 84, up = lift, max = "", key;
+      var atBottom = log.scrollHeight - log.scrollTop - (log.clientHeight || 0) < 40; // 28 Dec: read before the box changes size
       if (!panel.hidden && !geom && !dockStyle) {
         key = keyboardPx();
         if (key) { up = Math.max(0, key + 8 - base); max = Math.floor(win.visualViewport.height - 16) + "px"; }
@@ -5861,8 +6043,11 @@
           if (end > 0 && h - base - up - end - 4 >= 240) max = h - base - up - end - 4 + "px";
         }
       }
+      var resized = panelLift !== up + "px" || panelMax !== max;
       if (panelLift !== up + "px") { panelLift = up + "px"; panel.style.setProperty("--lift", panelLift); }
       if (panelMax !== max || (max && panel.style.maxHeight !== max)) { panelMax = max; panel.style.maxHeight = max; }
+      // the keyboard opening or closing changes the log's height: a reader at the newest message stays there, one who scrolled up is not moved
+      if (resized && atBottom && !panel.hidden) log.scrollTop = log.scrollHeight;
     }
     function queueLift() {
       if (liftQueued || destroyed || !canLift) return;
@@ -5924,7 +6109,7 @@
     try { onSearch = String((win.location || {}).pathname || "") === "/search"; } catch (e) { onSearch = false; }
     // 22 Dec: side by side that holds for every page an Open in the chat led to, not only the search. The account pages the chat checks after it
     // opens them (assessments, shortlist, subjects, activity) still open the chat: their check needs the open window.
-    var keepClosed = narrow() && ((reopenSearch && onSearch) || (sideBySide && reopen && !activityArrival && (reopenSearch || reopenM[2] === "")));
+    var keepClosed = narrow() && ((reopenSearch && onSearch) || (sideBySide && reopen && !activityArrival && (reopenSearch || reopenM[2] === ""))) && !(sizer && phoneSize === "half"); // 28 Dec: half height leaves the result in view
     if (sideBySide) outcomeMark = takeOutcomeMark();
     function openedLine() {
       var line = reopenSearch && showOpenedHere();

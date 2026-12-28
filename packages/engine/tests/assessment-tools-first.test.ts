@@ -346,9 +346,9 @@ test("28 Dec (S-25x): asked again right after, the results come short and end in
   const done = {...status, value:"3 assessments completed; Learning Style; Personality; Multiple Intelligence"};
   const top = {key:"career_matches", value:["Technology (fit: 97, careers: Tester)","Healthcare (fit: 96, careers: Doctor, Nurse)","Education (fit: 96, careers: Teacher)","Finance (fit: 95, careers: Auditor)"].join("; "), source:"pathlynks" as const};
   const ports = {getAssessmentStatus: unavailable, getCombinedReportSummary: unavailable, getStudentProfile: unavailable, getSavedCareers: unavailable, getCompareList: unavailable};
-  const after = async (before: string, text: string, answer = "Your portal records are checked live.") => (await runStudentTurn({
-    kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, pathlynks: ports, pathlynksTimeoutMs: 100,
-  }, { mode: "authenticated", auth, threadId: "t", turnId: "r", text, memory: { revision:"r1", messages:[{role:"user",text:before},{role:"assistant",text:answer}] as never, facts:[done,top] } })).response;
+  const after = async (before: string, text: string, answer = "Your portal records are checked live.", over: Partial<PathlynksPort> = {}, facts: Fact[] = [done,top]) => (await runStudentTurn({
+    kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, pathlynks: {...ports,...over}, pathlynksTimeoutMs: 100,
+  }, { mode: "authenticated", auth, threadId: "t", turnId: "r", text, memory: { revision:"r1", messages:[{role:"user",text:before},{role:"assistant",text:answer}] as never, facts } })).response;
   const first = "What do my PathLynks records say about me? List my assessment results and what they mean for my career choice.";
   const again = await after(first,"Show my assessment results"), said = again.message ?? "";
   assert.match(said,/^In short: you have finished 3 assessments \(Learning Style, Personality, Multiple Intelligence\)/);
@@ -357,6 +357,17 @@ test("28 Dec (S-25x): asked again right after, the results come short and end in
   assert.match(said,/Technology, Healthcare or Education\?$/);
   assert.doesNotMatch(said,/One thing to try|- Personality:/);
   assert.deepEqual(chipsOf(again.ui).map(c=>c.label),["Technology","Healthcare","Education"]);
+  // The tap asks by place, so the name from the record is not saved as the student's own words, and the ask is one the record answers.
+  assert.deepEqual(chipsOf(again.ui).map(c=>c.ask),["Why does my first match fit me?","Why does my second match fit me?","Why does my third match fit me?"]);
+  assert.match((await after(first,"Why does my second match fit me?")).message ?? "",/Healthcare/);
+  // A report that can be read says more than the short form could: its words are told, never replaced by it.
+  const report = {getCombinedReportSummary: async () => ({status:"ok" as const,data:{summary:"Spatial reasoning is a strength.",recommendation:"Try a model-making club."}})};
+  for (const q of ["Show my assessment results","What do my results mean for me?"]) assert.match((await after(first,q,undefined,report)).message ?? "",/Spatial reasoning is a strength/,q);
+  // The reply before only named the finished assessments, or this ask is about one of them: the whole explanation.
+  for (const [before,now] of [["Which assessments have I finished?","Show my assessment results"],[first,"What do my personality results mean?"],[first,"Explain my report"],[first,"Which assessments have I finished?"]] as const)
+    assert.doesNotMatch((await after(before,now)).message ?? "",/^In short: /,`${before} -> ${now}`);
+  // One match gives nothing to choose from.
+  assert.doesNotMatch((await after(first,"Show my assessment results",undefined,{},[done,{...top,value:"Technology (fit: 97, careers: Tester)"}])).message ?? "",/^In short: /);
   // Another record, or an answer that was no record, came before: the whole explanation.
   for (const [before,answer] of [["Show my shortlist results",undefined],["Which assessments should I take?","Start with Learning Style."]] as const)
     assert.match((await after(before,"Show my assessment results",answer)).message ?? "",/What each one looks at:/,before);
@@ -368,7 +379,13 @@ test("28 Dec: the results asked for in Hinglish or Hindi are explained in that l
   const latin = await ask("mere assessment results dikhao",[status,matches],ports), hindi = await ask("मेरे असेसमेंट के नतीजे दिखाओ",[status,matches],ports);
   assert.match(latin,/2 assessments poore kiye hain\. Har ek kya dekhta hai:\n- Learning Style: aap [\s\S]*Healthcare/); assert.doesNotMatch(latin,/I can't read|right now/);
   assert.match(hindi,/2 असेसमेंट पूरे किए हैं। हर एक क्या देखता है:\n- Learning Style: आप [\s\S]*Healthcare/); assert.doesNotMatch(hindi,/I can't read|right now/);
+  for (const text of ["mera assessment ka result kya hai","mere assessment ka natija dikhao"]) assert.match(await ask(text,[status,matches],ports),/Healthcare/,text);
   for (const text of ["Mere completed assessments dikhao","मेरे असेसमेंट दिखाओ"]) { const m = await ask(text,[status,matches],ports); assert.match(m,/- Personality/,text); assert.doesNotMatch(m,/Healthcare|What each|kya dekhta|क्या देखता/,text); }
+});
+test("28 Dec (review): asked for the report itself, the reply says the chat did not open it; asked for the results it does not", async () => {
+  const ports = {getAssessmentStatus: unavailable, getCombinedReportSummary: unavailable};
+  assert.match(await ask("explain my report",[status,matches],ports),/I can't open the report here\. /);
+  assert.doesNotMatch(await ask("Show my assessment results.",[status,matches],ports),/can't open/);
 });
 test("28 Dec (S-25x): an assessment the chat has no words for is only named, and an unread name list gives the count", async () => {
   const ports = {getAssessmentStatus: unavailable, getCombinedReportSummary: unavailable};
