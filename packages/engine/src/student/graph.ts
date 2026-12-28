@@ -153,6 +153,7 @@ import {
   foreignScriptForHi,
   CAREER_FIT_QUESTION, careerFitReason, careerTrial, nearLevel, nearLine, budgetSpanSaved, SPAN_ASKED,
 } from "./lang.js";
+import { answersCareerWhy, isFindForMeAsk } from "./classify.js";
 import { OWN_PROGRAMME_UNIVERSITIES, REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isNextStepAsk, isSavedDataAsk, isStoredDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, fieldOptionItems, firstFieldOptions, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
 export { isProfileAsk } from "./classify.js";
 import { utsFormAsk } from "./classify.js"; // 28 Dec: the form ask guard
@@ -5221,6 +5222,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (judged?.verdict === "stored_data" && lastQ !== "" && floor.spans.length === 0 && (isNextStepAsk(input.text) || isNextStepAsk(input.text, true))) {
             judged = { ...judged, verdict: "general", masked: input.text };
           }
+          // 28 Dec (w5 guest): "scholarship dhundo mere liye" is a search for the student, not a request for saved records; the judge's stored_data on it is answered as general.
+          if (judged?.verdict === "stored_data" && floor.spans.length === 0 && isFindForMeAsk(input.text)) {
+            judged = { ...judged, verdict: "general", masked: judged.masked !== "" ? judged.masked : input.text };
+          }
           if (judged?.verdict === "stored_data") {
             gateLog("stored_data", "sign_in");
             return guestSignIn(floor.spans.length === 0 && !isStoreOrChangeAsk(input.text));
@@ -7186,6 +7191,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (d.move === "answer" || (DECIDE_BLOCKED_INTENTS.has(d.intent) && !(d.move === "switch_site" && d.intent === "off_topic"))) return undefined;
     if (d.readers.length > 0 && d.move !== "save_to_pathlynks" && d.move !== "add_to_shortlist" && d.move !== "switch_site") return undefined; // the student's own records have their own readers
     if (ownPageAsk(d, t.input.mode === "anonymous" ? t.input.publicPartner : t.input.auth.tenantId, t.input.text)) return pagePlace(d, t);
+    // 28 Dec (w5 guest): a reason given for a career wish ("Because I love flying and my uncle is one") is answered, whichever search or question move the model chose.
+    if ((d.move === "open_page" || d.move === "ask_why" || d.move === "cross_question") && answersCareerWhy(t.input.text, t.seen)) return undefined;
     // 28 Dec (unit next): "show cheaper ones" beside an open search: the chat cannot sort the site's list, so it says so and names the lowest fees on the cards now.
     if ((d.move === "open_page" || d.move === "summarise_page" || d.move === "help_conclude") && t.input.page && SHOW_WORD_RE.test(t.typed) && CHEAPER_ASK_RE.test(t.typed)) {
       const page = cleanPage(t.input.page, t.input);

@@ -663,6 +663,28 @@ export function isSavedDataAsk(text: string): boolean {
 }
 
 /**
+ * 28 Dec (w5 guest): "scholarship dhundo mere liye", "find scholarships for me", "mere liye college dhundo" ask to SEARCH for the student; "mere liye" / "for me"
+ * is no request for saved records. NARROW: true only when the whole message (politeness and punctuation aside) is a find verb, a scholarship / college /
+ * university / course noun and "for me", plus words from the closed lists below, in any order. One other token (a name, "my", "applied", "status", "saved")
+ * makes it false, and the privacy judge's verdict stands.
+ */
+const FIND_VERBS = new Set(("find search suggest recommend get show dhundo dhundho dhoondo dhoondho dhund dhundh dhoond dhoondh khojo batao bata dikhao dikha chahiye chaiye ढूंढो ढूँढो ढूंढ ढूँढ खोजो बताओ दिखाओ चाहिए").split(" "));
+const FIND_FILLERS = new Set(("some good best a an the any kuch koi achhi achha achhe अच्छी अच्छा अच्छे कोई कुछ masters bachelors mba btech undergraduate postgraduate do dijiye दो दीजिए please plz pls kripya कृपया").split(" "));
+const FIND_NOUNS = /^(?:scholarships?|colleges?|universit(?:y|ies)|courses?|स्कॉलरशिप(?:्स)?|कॉलेज(?:ेस)?|यूनिवर्सिटी|कोर्स)$/u;
+export function isFindForMeAsk(text: string): boolean {
+  const t = (text ?? "").normalize("NFKC").toLowerCase().replace(/\bfor me\b|\bmere liye\b|मेरे लिए/gu, " _me ").replace(/\blook for\b/gu, " find ").replace(/\bmujhe\b|मुझे/gu, " _me ");
+  const tokens = t.replace(/[^\p{L}\p{M}\p{N}_\s]/gu, " ").split(/\s+/u).filter((w) => w !== "");
+  if (tokens.length === 0 || tokens.length > 9) return false;
+  let verb = false, noun = false, me = false;
+  for (const w of tokens) {
+    if (w === "_me" || w === "me") me = true;
+    else if (FIND_VERBS.has(w)) verb = true;
+    else if (FIND_NOUNS.test(w)) noun = true;
+    else if (!FIND_FILLERS.has(w) && countriesInLocalized(w).length === 0) return false;
+  }
+  return verb && noun && me;
+}
+/**
  * r37 P0 (15 Dec): "fine, what is my next step?" after a guest chat asks VC to conclude from that chat, not for saved data. True only for a
  * next-step ask that names no saved data (isSavedDataAsk false). The caller also requires earlier turns in the chat.
  */
@@ -4167,6 +4189,30 @@ function canBeAnswer(own: string): boolean {
 }
 const SOUND_FAMILY = " The first sentence reacts to what they said in plain words. Then two or three options to look at, each with one short reason that is about the option and not about the student; name no country, college or career they did not mention, rank nothing; react and ask first, and give no figure unless it comes from the sources given for this turn. Test one assumption gently, as a thing to check and not as a fact about this student (for example a step many people overlook, such as a medical check, an entrance exam or what the route costs).";
 /**
+ * 28 Dec (w5 guest): the message is the student's reason for a career wish just told, asked about right before ("What draws you to becoming a pilot?").
+ * It must have a REASON shape (because / since / as, a first-person or family statement, or a short noun phrase with no verb of asking or moving), must ask
+ * for no search (find, show, which, admission, apply, abroad, a country), and the wish turn it answers must have asked for none either. Only that wish
+ * turn counts, not the whole chat. Such a reason is answered, never turned into a search.
+ */
+const REASON_START_RE = /^(?:because|since|as|kyunki|kyonki|kyuki|क्योंकि|i|i'm|im|me|my|mine|we|it|it's|its|mujhe|mera|meri|mere|main|मुझे|मेरा|मेरी|मेरे|मैं)(?![\p{L}\p{M}])/iu;
+const ASK_OR_MOVE_RE = /(?<![\p{L}\p{M}])(?:take|go|goto|open|tell|explore|compare|show|find|search|list|give|start|begin|let|check|see|visit|read|watch|play|book|call|talk|help|suggest|recommend|kholo|khol|dikhao|batao|bata|chalo|jao|le|chaliye|बताओ|दिखाओ|खोलो|चलो|ले)(?![\p{L}\p{M}])/iu;
+const searchIntentRe = (): RegExp => new RegExp(`${SHOW_WORD_RE.source}|(?<![\\p{L}\\p{M}])(?:which|suggest|recommend|admissions?|apply|applying|application|abroad|overseas|vide?sh\\w*|study\\s+(?:in|at)|want\\s+to\\s+(?:study|do|pursue)\\s+(?:in|at|from))(?![\\p{L}\\p{M}])|विदेश|एडमिशन|सर्च`, "iu");
+// "mujhe college batao", "I need a course", "mujhe flying school join karna hai", a bare "college": the student asks for one, whatever word the sentence starts with.
+const STUDY_THING = "col+eges?|universit\\w*|uni|courses?|scholarships?|institut\\w*|academ\\w*|schools?|degrees?|quiz|tests?|results?|कॉलेज\\S*|यूनिवर्सिटी\\S*|विश्वविद्यालय\\S*|कोर्स\\S*|स्कॉलरशिप\\S*|स्कूल\\S*|क्विज़?";
+const STUDY_THING_RE = new RegExp(`(?<![\\p{L}\\p{M}])(?:${STUDY_THING})(?![\\p{L}\\p{M}])`, "iu"), ONLY_STUDY_THING_RE = new RegExp(`^(?:(?:a|an|the|some|good|best|koi|achh?[aei]|कोई|अच्छा|अच्छे)\\s+)*(?:${STUDY_THING})$`, "iu");
+const ASKS_ONE_RE = /(?<![\p{L}\p{M}])(?:wants?|wanna|need|needs|looking\s+for|join|chahiye|chaiye|chahta|chahti|bata\w*|dikha\w*|dho?o?u?ndh?\w*|khoj\w*)(?![\p{L}\p{M}])|चाहिए|चाहता|चाहती|बता|दिखा|ढूंढ|ढूँढ|खोज|जॉइन/iu;
+const asksForStudyThing = (b: string): boolean => ONLY_STUDY_THING_RE.test(b) || (ASKS_ONE_RE.test(b) && STUDY_THING_RE.test(b));
+const wishAsksSearch = (w: string): boolean => ASKS_TO_SEE_RE.test(w) || COLLEGE_WISH_RE.test(w.normalize("NFKC")) || LIST_ASK_RE.test(w) || countriesInLocalized(w).length > 0;
+export function answersCareerWhy(text: string, seen: readonly SeenTurn[]): boolean {
+  const own = (text ?? "").normalize("NFC").split(` ${SIGNED_IN_CARRY}`)[0]!.trim();
+  const last = seen.at(-1);
+  if (last === undefined || last.a === "" || !statesWish(last.q) || !canBeAnswer(own)) return false;
+  const body = own.replace(/[?？!.\s]+$/u, "");
+  const reason = REASON_START_RE.test(body) || (body.split(/\s+/u).length <= 4 && !ASK_OR_MOVE_RE.test(body));
+  if (!reason || searchIntentRe().test(body) || asksForStudyThing(body) || countriesInLocalized(body).length > 0) return false;
+  return !wishAsksSearch(last.q);
+}
+/**
  * 28 Dec (sound): the note that makes a stated wish a talk and not an information block. Once per topic: when an earlier turn of this talk held a wish, a short
  * answer is used and a conclusion is given, never the same question again. `known`: the saved profile already tells the reason. Empty for anything else.
  */
@@ -4179,7 +4225,8 @@ export function soundingHint(question: string, seen: readonly SeenTurn[] = [], k
   const last = seen.at(-1);
   const gotNote = last !== undefined && last.a !== "" && statesWish(last.q) && !other(last.q) && !seen.slice(0, -1).some((x) => x.a !== "" && statesWish(x.q) && sameWishTopic(x.q, last.q));
   if (gotNote && canBeAnswer(own)) {
-    return " (The student has answered the question you asked before. The first sentence uses their answer in their own words; then say in two short sentences where it points and give one next step they can take. Do not ask the same question again, do not ask for the reason again and do not give a new list of options.)";
+    // 28 Dec (w5 guest): the reply also ends with ONE next question about the career itself, never the reason again.
+    return " (The student has answered the question you asked before. The first sentence uses their answer in their own words; then say in two short sentences where it points and give one next step they can take. Do not ask the same question again, do not ask for the reason again and do not give a new list of options. End with exactly ONE short question about what they want to know next about it.)";
   }
   if (!wish || other(own)) return "";
   // Once per topic: the same field, course or country said again is not sounded again; a new one is.
