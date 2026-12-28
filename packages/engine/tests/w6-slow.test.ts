@@ -37,3 +37,43 @@ test("a plain order to open a known page is answered without waiting for the dec
     assert.ok((out.response.message ?? "") !== "", text);
   }
 });
+
+// S-26 step 1: "add <programme> to my shortlist" took 8.5 s to the first word because nothing was said until the decide call and the site search were done.
+const hex = (n: number) => String(n).padStart(24, "a");
+const FOUND = { data: { total: 1, universities: [{ id: hex(1), name: "University of Toronto", city: "Toronto", country: "Canada", courses: [{ course_id: hex(11), course_name: "Master of Science in Computer Science", course_slug: "c-11" }] }] } };
+const screenOf = (severity: "none" | "possible"): StudentGraphDeps["safetyScreen"] => ({ authenticated: true, timeoutMs: 2000, provider: { kind: "mock", model: "screen-fake",
+  generate: async <T,>(): Promise<T> => ({ severity, likelyBenign: severity === "none", rationale: "test" }) as T } });
+async function addTurn(text: string, severity: "none" | "possible", searchMs = 300) {
+  const events: string[] = [];
+  const leads: string[] = [];
+  const over: Partial<StudentGraphDeps> = { ...slowDecide(dec({ intent: "navigate_steps", move: "add_to_shortlist" as DecideOutput["move"] }), { done: false, started: 0 }, searchMs),
+    siteSearchTenants: [vy], safetyScreen: screenOf(severity),
+    siteSearch: { search: async () => { events.push("search-start"); await new Promise((r) => setTimeout(r, searchMs)); events.push("search-end"); return FOUND; } } } as never;
+  const out = await student(text, over, vy, { onLead: (l) => { events.push("lead"); leads.push(l.text); } });
+  events.push("response");
+  return { out, events, leads };
+}
+
+test("add to shortlist: a first line comes after the safety screen and before the site search ends, in three languages", async () => {
+  for (const [text, said] of [
+    ["add MSc Computer Science at University of Toronto to my shortlist", /^Looking for that programme on Vidysea\.$/],
+    ["University of Toronto ka MSc Computer Science meri shortlist mein add karo", /^Vidysea par woh programme dhoondha ja raha hai\.$/],
+    ["मेरी शॉर्टलिस्ट में यूनिवर्सिटी ऑफ टोरंटो का एमएससी कंप्यूटर साइंस जोड़ दो", /^Vidysea पर वह प्रोग्राम खोजा जा रहा है।$/],
+  ] as const) {
+    const r = await addTurn(text, "none");
+    assert.equal(r.leads.length, 1, `${text}: ${r.events.join(",")}`);
+    assert.match(r.leads[0]!, said, text);
+    assert.ok(r.events.indexOf("lead") < r.events.indexOf("search-end"), `${text}: ${r.events.join(",")}`);
+    assert.ok(r.events.indexOf("lead") < r.events.indexOf("response"), text);
+    assert.ok((r.out.response.message ?? "") !== "" && r.out.response.state === "ok", text);
+  }
+});
+
+test("add to shortlist: no first line when the safety screen says possible, for a stress text, or when the ask names PathLynks", async () => {
+  const flagged = await addTurn("add MSc Computer Science at University of Toronto to my shortlist", "possible");
+  assert.deepEqual(flagged.leads, []);
+  const stressed = await addTurn("I feel so low, add MSc Computer Science at University of Toronto to my shortlist", "none");
+  assert.deepEqual(stressed.leads, []);
+  const elsewhere = await addTurn("add MSc Computer Science at University of Toronto to my PathLynks list", "none");
+  assert.ok(elsewhere.leads.every((l) => !/Looking for that programme/.test(l)));
+});
