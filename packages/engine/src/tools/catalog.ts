@@ -2933,14 +2933,35 @@ function isBackRef(p: string): boolean {
   return BACK_REF_SOURCE.test(p) || p.trim().split(/\s+/u).length <= 6;
 }
 const MONEY_TOPIC = /(?<![\p{L}\p{M}])(?:fees?|costs?|expens\w*|money|amounts?|afford\w*|cheap\w*|tuition|salar\w*|earn\w*|pay|paid|stipends?|funds?|funding|budgets?|loans?|scholarships?|rents?|prices?|kharch\w*|paisa|paise|kamai|rakam)(?![\p{L}\p{M}])|फ\u093c?ीस|ख\u093c?र्च|पैस|सैलरी|वेतन|कमाई|रकम|राशि|लोन|छात्रवृत्ति|स्कॉलरशिप|ट्यूशन|बजट/iu;
+/**
+ * 28 Dec: is the year tied to THIS amount sentence? True when the sentence names a year itself, when the next sentence or line is a source line
+ * ("Source: ... 2026") naming one, or when the amount sits in a list whose heading line directly above ("Fees for 2026/27:") names one.
+ */
+const SOURCE_LEAD = /^\s*(?:[-*•]\s+)?(?:\*\*)?(?:sources?|source\s+of\s+figures?|via|according\s+to|as\s+per|स्रोत|srot)\b/iu;
+function amountIsDated(rawLines: readonly string[], li: number, parts: readonly string[], pi: number): boolean {
+  if (YEAR.test(parts[pi] ?? "")) return true;
+  // Amount sentences that follow each other in one line share the year of the first ("Fees for 2026 are $20000. Hostel is $2000 a month.");
+  // any sentence without an amount between them ends the run.
+  for (let k = pi - 1; k >= 0 && hasMoneyAmount(parts[k] ?? ""); k--) if (YEAR.test(parts[k]!)) return true;
+  const nextPart = parts[pi + 1];
+  if (nextPart !== undefined && SOURCE_LEAD.test(nextPart) && YEAR.test(nextPart)) return true;
+  const nextLine = rawLines[li + 1];
+  if (pi === parts.length - 1 && nextLine !== undefined && SOURCE_LEAD.test(nextLine) && YEAR.test(nextLine)) return true;
+  const isItem = (l: string): boolean => /^\s*(?:[-*•]|\d+[.)])\s+/u.test(l);
+  let up = li - 1;
+  if (isItem(rawLines[li]!)) while (up >= 0 && isItem(rawLines[up]!)) up--;
+  const above = up >= 0 ? rawLines[up]! : "";
+  return !isItem(above) && /[:：]\s*(?:\*\*)?\s*$|^\s*#{1,6}\s|^\s*\*\*[^*]+\*\*\s*$/u.test(above) && YEAR.test(above);
+}
 function stripUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string, shownWeb?: boolean, question?: string): string | undefined {
   if (!hasMoneyAmount(text)) return text;
   // Review (8 Dec): an official page shown keeps its amounts when the answer names the year. R2 (9 Dec, live re-score b4374f45, PL-G-059/070):
   // with no year, one official page let every amount through, a blog's tuition range included, so an undated answer is checked sentence by
   // sentence like any other (the v2 rule: any number comes with a source and a date, else none).
-  if (sources.some(isOfficialSource) && YEAR.test(text)) return text;
+  // 28 Dec: the year must now sit with the amount itself (see amountIsDated), not anywhere in the reply; the check runs per sentence below.
   // PL-G-021 review B (10 Dec): a university page counts only when no other kind of source is shown beside it.
-  if (sources.some(isUniversityPage) && sources.every((x) => isOfficialSource(x) || isUniversityPage(x)) && YEAR.test(text)) return text;
+  const datedPageOk = sources.some(isOfficialSource) || (sources.some(isUniversityPage) && sources.every((x) => isOfficialSource(x) || isUniversityPage(x)));
+  const rawLines = text.split("\n");
   // Review cycle 2 (9 Dec): "~28" marks a context number of a curated figure; it passes only in a sentence with an allowed amount, not as money.
   const context = new Set((hint.match(/~\d+/g) ?? []).map((x) => x.slice(1)));
   const allowed = new Set(digitsOf(hint.replace(/~\d+/g, " ")));
@@ -2965,7 +2986,7 @@ function stripUnsourcedAmounts(text: string, sources: readonly { title?: string 
   const opener = (p: string): boolean => /:\s*$/u.test(p) || (/!\s*$/u.test(p) && p.trim().split(/\s+/u).length <= 4);
   // PL-G-021 review A: carried across lines and bullets, so a back-reference on the next line goes too.
   let prevGone = false;
-  const lines = text.split("\n").map((line) => {
+  const lines = rawLines.map((line, li) => {
     const headLine = isHead(line);
     // Review (8 Dec): "Rs. 4,50,000" and "approx. €900" are one sentence, so a full stop after those words never splits.
     const parts = line.split(/(?<=[.!?।])(?<!\b(?:Rs|rs|RS|approx|Approx|vs|e\.g|i\.e|St|Dr|No|no)\.)(?<!^\s*\d+[.)])\s+/u);
@@ -2981,6 +3002,7 @@ function stripUnsourcedAmounts(text: string, sources: readonly { title?: string 
       // Review B: never a sentence with a number (an allowed official figure stays; any other amount meets the money check below).
       if (after && isBackRef(p.replace(/^\s*(?:[-*•]|\d+[.)])\s+/u, "")) && !/[\d०-९]/u.test(p.replace(/^\s*\d+[.)]\s+/u, ""))) { prevGone = true; return false; }
       if (!hasMoneyAmount(p)) return true;
+      if (datedPageOk && amountIsDated(rawLines, li, parts, parts.indexOf(p))) return true;
       const ds = digitsOf(p).filter((d) => d.length >= 2);
       // Review cycle 2 (9 Dec): a one-digit amount ("£9 booking fee") beside an allowed amount no longer rides through on it.
       if (ds.length > 0 && ds.every((d) => allowed.has(d) || (context.has(d) && !asMoney(p, d))) && ds.some((d) => allowed.has(d)) &&
