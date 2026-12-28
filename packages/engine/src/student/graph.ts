@@ -58,7 +58,7 @@ import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSe
 export { pageForDataTool, renderDataPage };
 import { mapQuestion, mapReply } from "../tools/platform-map.js";
 import { toolForAsk, toolKnownFrom, toolAskLines, isToolOrder, stepLeadFor, type LeadStep } from "../tools/catalog.js";
-import { afterOfferReply } from "../tools/after-offer.js";
+import { afterOfferReply, offerTurnLikely, offersReadInput, ModelOffersSchema, OFFERS_SKILL, OFFERS_PROMPT, type ModelOffers } from "../tools/after-offer.js";
 import { asksOneLine } from "./lang.js";
 import { apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
@@ -1103,6 +1103,13 @@ export function runUnderstand(provider: LlmProvider, input: UnderstandTurnInput,
 /** 22 Dec (side by side): the decide call, with the same deadline and the same four outcomes. */
 export function runDecide(provider: LlmProvider, input: DecideTurnInput, opts: { timeoutMs?: number } = {}): Promise<DecideRun> {
   return typedCall((signal) => provider.generate({ skillName: DECIDE_SKILL, skillPrompt: DECIDE_PROMPT, outputSchema: DecideOutputSchema, input: decideInput(input), signal }), DecideOutputSchema, opts.timeoutMs ?? UNDERSTAND_DECIDE_TIMEOUT_MS);
+}
+
+/** 29 Dec: the structured read of told offers (tools/after-offer.ts checks every value); same deadline rules as the decide call, never throws. */
+export const OFFERS_READ_TIMEOUT_MS = 6000;
+export async function runOffersRead(provider: LlmProvider, input: ReturnType<typeof offersReadInput>, opts: { timeoutMs?: number } = {}): Promise<ModelOffers | null> {
+  const run = await typedCall<ModelOffers>((signal) => provider.generate({ skillName: OFFERS_SKILL, skillPrompt: OFFERS_PROMPT, outputSchema: ModelOffersSchema, input, signal }), ModelOffersSchema, opts.timeoutMs ?? OFFERS_READ_TIMEOUT_MS);
+  return run.out;
 }
 
 /** The parsed answer, or null on a timeout, an error or a schema failure. */
@@ -4977,12 +4984,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const talk = input.mode === "anonymous" ? (input.context ?? []).map(({ q, a }) => ({ q, a })) : memoryTurns(input, 12);
         const offline = detectLanguageOffline(input.text);
         const replyLang = resolveReplyLang(offline, replyLangs, input.text);
-        const offer = afterOfferReply(input.text, talk, replyLang, { signedIn: input.mode !== "anonymous", ...(input.mode !== "anonymous" ? { facts: allowedFacts(input).map((f) => `${f.key}: ${f.value}`) } : {}) });
+        // 29 Dec: on a turn that tells offers or follows our table the model reads them first (one call, a time limit); code keeps only values the
+        // student typed. A failed or slow call leaves the pattern reader as before.
+        const modelOffers = deps.understand?.provider && offerTurnLikely(input.text, talk) ? await runOffersRead(deps.understand.provider, offersReadInput(redactPersonalIdentifiers(input.text, deps.speakers, []), talk.map((x) => ({ q: redactPersonalIdentifiers(x.q, deps.speakers, []), a: x.a })))) : null;
+        const offer = afterOfferReply(input.text, talk, replyLang, { signedIn: input.mode !== "anonymous", ...(modelOffers ? { modelOffers } : {}), ...(input.mode !== "anonymous" ? { facts: allowedFacts(input).map((f) => `${f.key}: ${f.value}`) } : {}) });
         if (offer) {
+          const choiceUi = offer.choices ? chipsOnlyUi(offer.choices) : undefined;
           knownLang = { detected: offline.lang, reply: replyLang };
           if (input.mode === "anonymous") await count("answered");
           return { detectedLang: offline.lang, replyLang, ...(screen ? { screen } : {}),
-            result: { response: { ...emptyResponse(input, "ok", offer.message), sources: offer.sources }, selectedTool: "navigate_steps" as const, claimSourceKinds: [], noToolReply: true } };
+            result: { response: { ...emptyResponse(input, "ok", offer.message), sources: offer.sources, ...(choiceUi ? { ui: choiceUi } : {}) }, selectedTool: "navigate_steps" as const, claimSourceKinds: [], noToolReply: true } };
         }
       }
       // Speed (Vidysea retest f9d5fa3b, 4 Dec: 7-25 s per answer): the guest privacy judge and the context judges no longer wait for the
