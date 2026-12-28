@@ -60,6 +60,57 @@ export type SyncStatus = (typeof SYNC_STATUSES)[number];
 export const USAGE_MODES = ["chat", "voice", "guest"] as const;
 export type UsageMode = (typeof USAGE_MODES)[number];
 
+/** 28 Dec: the fixed topic list (a coarse key from the tool the turn used; never student text). */
+export const USAGE_TOPICS = ["careers", "assessment", "shortlist", "applications", "visa_and_money", "profile", "planning", "navigation", "explore", "data_requests", "general_questions"] as const;
+export type UsageTopic = (typeof USAGE_TOPICS)[number];
+export const USAGE_ACTIONS = ["finder", "counsellor", "other_link"] as const;
+export type UsageAction = (typeof USAGE_ACTIONS)[number];
+export const USAGE_HANDOVERS = ["finder", "counsellor"] as const;
+export type UsageHandover = (typeof USAGE_HANDOVERS)[number];
+export const USAGE_PROFILES = ["arrived", "missing", "not_needed"] as const;
+export type UsageProfile = (typeof USAGE_PROFILES)[number];
+/** A topic with fewer turns than this is shown as "fewer than 5" (small-count hiding). */
+export const TOPIC_MIN_COUNT = 5;
+
+const TOOL_TOPIC: Record<string, UsageTopic> = {
+  pathlynks_career_fit: "careers",
+  pathlynks_assessment: "assessment", pathlynks_report: "assessment", vidysea_profile_assessment: "assessment",
+  vidysea_shortlisted_programmes: "shortlist", vidysea_favourites: "shortlist", pathlynks_saved_careers: "shortlist", pathlynks_compare: "shortlist",
+  vidysea_applications: "applications", vidysea_journey_maps: "applications", vidysea_progress: "applications",
+  vidysea_visa: "visa_and_money", vidysea_saved_scholarships: "visa_and_money",
+  vidysea_profile: "profile", vidysea_pathlynks_snapshot: "profile", pathlynks_profile: "profile", profile_view: "profile", profile_correct: "profile", profile_confirm: "profile",
+  pathlynks_quest_progress: "planning", pathlynks_goals: "planning", pathlynks_year_plan: "planning",
+  navigate_steps: "navigation", channel_switch: "navigation",
+  explore: "explore", rank_options: "explore", coach_draft_feedback: "explore",
+  data_erasure: "data_requests", data_export: "data_requests",
+};
+/** Tools that read the student's own portal record (the profile record had to arrive for the reply). */
+const RECORD_TOOLS = new Set(["vidysea_profile", "vidysea_shortlisted_programmes", "vidysea_profile_assessment", "vidysea_pathlynks_snapshot", "vidysea_journey_maps", "vidysea_applications", "vidysea_visa", "vidysea_favourites", "vidysea_saved_scholarships", "vidysea_progress", "pathlynks_quest_progress", "pathlynks_goals", "pathlynks_year_plan", "pathlynks_profile", "pathlynks_saved_careers", "pathlynks_compare", "pathlynks_assessment", "pathlynks_career_fit", "pathlynks_report"]);
+
+/** Exact pages of Vidysea's site (packages/engine/src/tools/navigate.ts, catalog.ts): University Finder is /search and the AI University Finder page; the "talk to a counsellor" route is /packages (VY-G-053). PathLynks has no such page. */
+const FINDER_PATHS: ReadonlySet<string> = new Set(["/search", "/ai-university-finder-study-abroad"]);
+const COUNSELLOR_PATHS: ReadonlySet<string> = new Set(["/packages"]);
+
+/**
+ * 28 Dec: the new usage fields from data the turn already has (the chosen tool name, the opened link, the reply state). No text goes in, none comes out.
+ * A link to the site's University Finder is a handover to it; a link to a counselling page is a handover to a human counsellor.
+ */
+export function usageFieldsOf(i: { selectedTool?: string; hostActionUrl?: string; ok: boolean; retryable?: boolean; signedIn: boolean }): { topic: UsageTopic; action?: UsageAction; handover?: UsageHandover; profile: UsageProfile } {
+  const topic = (i.selectedTool !== undefined && TOOL_TOPIC[i.selectedTool]) || "general_questions";
+  let action: UsageAction | undefined;
+  let handover: UsageHandover | undefined;
+  if (i.hostActionUrl !== undefined) {
+    let path = "";
+    try { path = new URL(i.hostActionUrl).pathname.toLowerCase(); } catch { /* an unreadable link counts as another link */ }
+    if (FINDER_PATHS.has(path)) { action = "finder"; handover = "finder"; }
+    else if (COUNSELLOR_PATHS.has(path)) { action = "counsellor"; handover = "counsellor"; }
+    else action = "other_link";
+  }
+  const needsRecord = i.signedIn && i.selectedTool !== undefined && RECORD_TOOLS.has(i.selectedTool);
+  const profile: UsageProfile = !needsRecord ? "not_needed" : i.ok && i.retryable !== true ? "arrived" : "missing";
+  return { topic, ...(action ? { action } : {}), ...(handover ? { handover } : {}), profile };
+}
+
 /** The USD to INR rate used when the caller passes none (the API passes the configured VC_USD_INR_RATE). */
 export const DEFAULT_USD_INR_RATE = 85;
 
@@ -73,6 +124,8 @@ export interface AdminUserDoc {
   role: AdminRole;
   disabled: boolean;
   createdAt: string;
+  /** 28 Dec: when set, this admin sees only this site in the insight routes. */
+  siteId?: string;
 }
 /** An admin user as listed: never the hash. */
 export interface AdminUserSummary {
@@ -80,6 +133,7 @@ export interface AdminUserSummary {
   role: AdminRole;
   disabled: boolean;
   createdAt: string;
+  siteId?: string;
 }
 export interface SourceSyncRecord {
   at: string;
@@ -132,10 +186,24 @@ export interface TurnUsageDoc {
   answered: boolean;
   /** 7 Dec (speed): how long each named step of the turn took, whole ms. Step names and numbers only. */
   stages?: Record<string, number>;
+  /** 28 Dec (feature 26): optional text-free fields from data the turn already had. Old rows lack them and stay valid. */
+  topic?: UsageTopic;
+  action?: UsageAction;
+  handover?: UsageHandover;
+  profile?: UsageProfile;
+  /** HMAC of (site, conversation id): lets a report count conversations without holding the id. */
+  conversationKey?: string;
   /** H4: set by the store on a guest row only (90 days after `at`); the planned partial expiry index removes the row then. */
   expiresAt?: Date;
 }
 /** What a caller hands `usage.record`. No text of any kind. `studentKey` is omitted for an anonymous turn. */
+export interface TestAccountDoc {
+  _id: string;
+  siteId: string;
+  studentKey: string;
+  markedBy: string;
+  markedAt: string;
+}
 export type TurnUsageInput = Omit<TurnUsageDoc, "_id" | "at" | "expiresAt"> & { at?: string };
 /** H4: how long a guest turn_usage row is kept. */
 export const GUEST_USAGE_RETENTION_DAYS = 90;
@@ -248,7 +316,7 @@ export interface AdminStoreOptions {
 
 export interface AdminStore {
   users: {
-    create(input: { email: string; passwordHash: string; role: AdminRole }): Promise<AdminUserSummary>;
+    create(input: { email: string; passwordHash: string; role: AdminRole; siteId?: string }): Promise<AdminUserSummary>;
     /** Includes the hash: for the login check only; never hand the result to a route response. */
     findByEmail(email: string): Promise<AdminUserDoc | null>;
     list(): Promise<AdminUserSummary[]>;
@@ -276,6 +344,12 @@ export interface AdminStore {
   usage: {
     record(input: TurnUsageInput): Promise<void>;
   };
+  /** 28 Dec: per-site marks of test students, by the same keyed hash turn_usage stores (never a plain id). */
+  testAccounts: {
+    list(siteId: string): Promise<string[]>;
+    mark(siteId: string, studentKey: string, markedBy: string): Promise<void>;
+    unmark(siteId: string, studentKey: string): Promise<boolean>;
+  };
 }
 
 export function createAdminStore(db: Db, options: AdminStoreOptions = {}): AdminStore {
@@ -284,6 +358,7 @@ export function createAdminStore(db: Db, options: AdminStoreOptions = {}): Admin
   const artifactsC = (): Collection<SourceArtifactDoc> => db.collection<SourceArtifactDoc>("source_artifacts");
   const auditC = (): Collection<AuditLogDoc> => db.collection<AuditLogDoc>("audit_log");
   const usageC = (): Collection<TurnUsageDoc> => db.collection<TurnUsageDoc>("turn_usage");
+  const testC = (): Collection<TestAccountDoc> => db.collection<TestAccountDoc>("test_accounts");
 
   // Refuse a malformed master key now (startup / construction), not at the first secret write.
   const configured = options.masterKey ?? process.env[MASTER_KEY_ENV];
@@ -293,7 +368,7 @@ export function createAdminStore(db: Db, options: AdminStoreOptions = {}): Admin
     return masterKey;
   };
 
-  const summaryOfUser = (u: AdminUserDoc): AdminUserSummary => ({ email: u.email, role: u.role, disabled: u.disabled, createdAt: u.createdAt });
+  const summaryOfUser = (u: AdminUserDoc): AdminUserSummary => ({ email: u.email, role: u.role, disabled: u.disabled, createdAt: u.createdAt, ...(u.siteId === undefined ? {} : { siteId: u.siteId }) });
   const summaryOfSource = (s: SourceDoc): SourceSummary => ({
     id: s._id,
     siteId: s.siteId,
@@ -311,7 +386,7 @@ export function createAdminStore(db: Db, options: AdminStoreOptions = {}): Admin
         if (typeof input.passwordHash !== "string" || input.passwordHash.length === 0 || input.passwordHash.length > 1024) {
           invalid("passwordHash must be a non-empty hash string");
         }
-        const doc: AdminUserDoc = { _id: email, email, passwordHash: input.passwordHash, role, disabled: false, createdAt: new Date().toISOString() };
+        const doc: AdminUserDoc = { _id: email, email, passwordHash: input.passwordHash, role, disabled: false, createdAt: new Date().toISOString(), ...(input.siteId === undefined ? {} : { siteId: pattern(input.siteId, SITE_ID, "siteId") }) };
         try {
           await usersC().insertOne(doc as never);
         } catch (err) {
@@ -460,7 +535,7 @@ export function createAdminStore(db: Db, options: AdminStoreOptions = {}): Admin
 
     usage: {
       async record(input) {
-        onlyKeys(plainObject(input, "turn usage"), ["at", "siteId", "studentKey", "mode", "inputTokens", "outputTokens", "costUsd", "latencyMs", "guardrail", "answered", "stages"], "turn usage");
+        onlyKeys(plainObject(input, "turn usage"), ["at", "siteId", "studentKey", "mode", "inputTokens", "outputTokens", "costUsd", "latencyMs", "guardrail", "answered", "stages", "topic", "action", "handover", "profile", "conversationKey"], "turn usage");
         if (typeof input.answered !== "boolean") invalid("answered must be a boolean");
         const doc: TurnUsageDoc = {
           _id: randomUUID(),
@@ -475,9 +550,32 @@ export function createAdminStore(db: Db, options: AdminStoreOptions = {}): Admin
           ...(input.guardrail === undefined ? {} : { guardrail: pattern(input.guardrail, GUARDRAIL_NAME, "guardrail (a rule name, not text)") }),
           answered: input.answered,
           ...(input.stages === undefined ? {} : { stages: stageTimes(input.stages) }),
+          ...(input.topic === undefined ? {} : { topic: oneOf(input.topic, USAGE_TOPICS, "topic") }),
+          ...(input.action === undefined ? {} : { action: oneOf(input.action, USAGE_ACTIONS, "action") }),
+          ...(input.handover === undefined ? {} : { handover: oneOf(input.handover, USAGE_HANDOVERS, "handover") }),
+          ...(input.profile === undefined ? {} : { profile: oneOf(input.profile, USAGE_PROFILES, "profile") }),
+          ...(input.conversationKey === undefined ? {} : { conversationKey: pattern(input.conversationKey, STUDENT_KEY, "conversationKey (must be a 64-hex HMAC)") }),
         };
         if (doc.mode === "guest") doc.expiresAt = new Date(Date.parse(doc.at) + GUEST_USAGE_RETENTION_DAYS * 24 * 60 * 60 * 1000);
         await usageC().insertOne(doc as never);
+      },
+    },
+
+    testAccounts: {
+      async list(siteId) {
+        const rows = await testC().find({ siteId: pattern(siteId, SITE_ID, "siteId") } as never).toArray();
+        return rows.map((r) => r.studentKey).sort();
+      },
+      async mark(siteId, studentKey, markedBy) {
+        const site = pattern(siteId, SITE_ID, "siteId");
+        const key = pattern(studentKey, STUDENT_KEY, "studentKey (must be the 64-hex HMAC, never an id)");
+        await testC().updateOne({ _id: `${site}:${key}` } as never, { $setOnInsert: { siteId: site, studentKey: key, markedBy: shortText(markedBy, "markedBy"), markedAt: new Date().toISOString() } } as never, { upsert: true });
+      },
+      async unmark(siteId, studentKey) {
+        const site = pattern(siteId, SITE_ID, "siteId");
+        const key = pattern(studentKey, STUDENT_KEY, "studentKey (must be the 64-hex HMAC, never an id)");
+        const res = await testC().deleteOne({ _id: `${site}:${key}` } as never);
+        return res.deletedCount === 1;
       },
     },
   };
@@ -552,5 +650,96 @@ export async function aggregateMetrics(db: Db, query: MetricsQuery): Promise<Met
     latencyP95: nearestRank(latencies, 95),
     guardrailHits,
     unanswered,
+  };
+}
+
+// ------------------------------------------------------------------ feature 26: per-site report
+/** One figure of the report. `value` null means "not recorded" and `reason` says why in plain words; `partial` means some turns of the range lacked the field. */
+export interface ReportMetric {
+  value: number | null;
+  reason?: string;
+  partial?: true;
+}
+export interface SiteReport {
+  siteId: string;
+  from: string;
+  to: string;
+  conversations: ReportMetric;
+  messages: ReportMetric;
+  modes: { guest: ReportMetric; signedIn: ReportMetric; voice: ReportMetric };
+  noAnswerShare: ReportMetric;
+  answerTimeMs: { p50: ReportMetric; p90: ReportMetric };
+  costUsd: ReportMetric;
+  handovers: { finder: ReportMetric; counsellor: ReportMetric };
+  profileRecords: { needed: ReportMetric; arrived: ReportMetric; missing: ReportMetric };
+  testTurns: ReportMetric;
+  topics: { items: Array<{ topic: UsageTopic; count: number | null; fewerThan?: number }> | null; reason?: string };
+}
+const REPORT_PROJECTION = { at: 1, siteId: 1, studentKey: 1, mode: 1, costUsd: 1, latencyMs: 1, answered: 1, topic: 1, action: 1, handover: 1, profile: 1, conversationKey: 1 } as const;
+
+/**
+ * Aggregates turn_usage for ONE site over [from, to) (instants; the caller picks IST month edges). Rows of marked test accounts are left out of every
+ * figure and counted in `testTurns`. A figure that depends on the 28 Dec fields counts only rows that carry them (`topic` marks a row as recorded):
+ * none recorded gives null + reason, some recorded gives the count with `partial`. Chat and guest rows are turns; a voice row is one session.
+ */
+export async function aggregateSiteReport(db: Db, query: { siteId: string; from: string | Date; to: string | Date }): Promise<SiteReport> {
+  const siteId = pattern(query.siteId, SITE_ID, "siteId");
+  let from: string;
+  let to: string;
+  try {
+    from = isoTime(query.from, "from");
+    to = isoTime(query.to, "to");
+  } catch {
+    throw new AdminStoreError("range", "from and to must be valid dates");
+  }
+  if (!(from < to)) throw new AdminStoreError("range", "from must be before to");
+  const all = await db.collection<TurnUsageDoc>("turn_usage").find({ siteId, at: { $gte: from, $lt: to } } as never, { projection: REPORT_PROJECTION as never }).toArray();
+  const testKeys = new Set((await db.collection<TestAccountDoc>("test_accounts").find({ siteId } as never).toArray()).map((t) => t.studentKey));
+  const isTest = (r: TurnUsageDoc): boolean => r.studentKey !== undefined && testKeys.has(r.studentKey);
+  const rows = all.filter((r) => !isTest(r));
+  const turns = rows.filter((r) => r.mode !== "voice");
+  const voice = rows.filter((r) => r.mode === "voice");
+  const recorded = turns.filter((r) => r.topic !== undefined);
+  const NOT_YET = "not recorded: turns in this period were saved before this figure was tracked";
+  const NO_TURNS = "not recorded: there were no chat turns in this period";
+  const num = (value: number): ReportMetric => ({ value });
+  /** A count over `recorded` rows: null when no turn recorded the field, partial when only some did. */
+  const fromRecorded = (count: number): ReportMetric => {
+    if (turns.length === 0) return { value: null, reason: NO_TURNS };
+    if (recorded.length === 0) return { value: null, reason: NOT_YET };
+    return recorded.length < turns.length ? { value: count, partial: true, reason: "counted only from turns that recorded it" } : num(count);
+  };
+  const share = (n: number, d: number): ReportMetric => (d === 0 ? { value: null, reason: NO_TURNS } : num(snap(n / d)));
+
+  const keyed = new Set(turns.filter((r) => r.conversationKey !== undefined).map((r) => r.conversationKey!));
+  const unkeyed = turns.filter((r) => r.conversationKey === undefined).length;
+  let conversations: ReportMetric;
+  if (turns.length > 0 && keyed.size === 0) conversations = voice.length > 0 ? { value: voice.length, partial: true, reason: "voice sessions only: chat conversations were not recorded in this period" } : { value: null, reason: NOT_YET };
+  else conversations = unkeyed > 0 ? { value: keyed.size + voice.length, partial: true, reason: "counted only from turns that recorded it" } : num(keyed.size + voice.length);
+
+  const times = turns.map((r) => r.latencyMs);
+  const timeMetric = (p: number): ReportMetric => (times.length === 0 ? { value: null, reason: NO_TURNS } : num(nearestRank(times, p)));
+  const cost = rows.reduce((a, r) => a + r.costUsd, 0);
+  const costMetric: ReportMetric = rows.length === 0 ? { value: null, reason: "not recorded: there were no turns in this period" } : cost === 0 ? { value: null, reason: "not recorded: no model cost was reported for these turns" } : num(snap(cost));
+
+  const needed = recorded.filter((r) => r.profile !== undefined && r.profile !== "not_needed");
+  const counts = new Map<UsageTopic, number>();
+  for (const r of recorded) if ((USAGE_TOPICS as readonly string[]).includes(r.topic!)) counts.set(r.topic!, (counts.get(r.topic!) ?? 0) + 1);
+  const items = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([topic, count]) => (count < TOPIC_MIN_COUNT ? { topic, count: null, fewerThan: TOPIC_MIN_COUNT } : { topic, count }));
+
+  return {
+    siteId,
+    from,
+    to,
+    conversations,
+    messages: num(turns.length),
+    modes: { guest: num(turns.filter((r) => r.mode === "guest").length), signedIn: num(turns.filter((r) => r.mode === "chat").length), voice: num(voice.length) },
+    noAnswerShare: share(turns.filter((r) => r.answered === false).length, turns.length),
+    answerTimeMs: { p50: timeMetric(50), p90: timeMetric(90) },
+    costUsd: costMetric,
+    handovers: { finder: fromRecorded(recorded.filter((r) => r.handover === "finder").length), counsellor: fromRecorded(recorded.filter((r) => r.handover === "counsellor").length) },
+    profileRecords: { needed: fromRecorded(needed.length), arrived: fromRecorded(needed.filter((r) => r.profile === "arrived").length), missing: fromRecorded(needed.filter((r) => r.profile === "missing").length) },
+    testTurns: testKeys.size === 0 ? { value: null, reason: "not recorded: no test accounts are marked for this site" } : num(all.length - rows.length),
+    topics: recorded.length === 0 ? { items: null, reason: turns.length === 0 ? NO_TURNS : NOT_YET } : { items },
   };
 }

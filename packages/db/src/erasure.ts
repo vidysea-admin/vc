@@ -1732,6 +1732,8 @@ export const ERASURE_EXEMPT_COLLECTIONS = {
     "vc-admin-control: append-only record of Admin Console writes (staff actor id, action, target, ok); it must survive and names no student",
   [COLLECTION_NAMES.vc_persons]:
     "unified-history (unit E): one row per VC person holding only a random id, a status, a merge pointer and timestamps; it names no student, tenant or subject (the per-site link rows in vc_person_links do, and are erased by studentId), so there is nothing to erase for a student",
+  [COLLECTION_NAMES.test_accounts]:
+    "feature 26: per-site list of keyed hashes an admin marked as test students (HMAC, never an id or text); a mark is staff configuration, so nothing to erase for a student",
   [COLLECTION_NAMES.turn_usage]:
     "vc-admin-control: one text-free usage row per turn (site, HMAC student key, tokens, cost, latency, guardrail name); no message text and no raw student id, so there is nothing to erase for a student",
 } as const;

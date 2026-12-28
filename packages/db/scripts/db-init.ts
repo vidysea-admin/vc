@@ -222,6 +222,7 @@ export const INDEX_PLAN: IndexSpec[] = [
   { collection: COLLECTION_NAMES.audit_log, keys: { actorId: 1, at: -1 }, name: "audit_log_actorId_at" },
   { collection: COLLECTION_NAMES.turn_usage, keys: { siteId: 1, at: 1 }, name: "turn_usage_siteId_at" },
   { collection: COLLECTION_NAMES.turn_usage, keys: { at: 1 }, name: "turn_usage_at" },
+  { collection: COLLECTION_NAMES.test_accounts, keys: { siteId: 1 }, name: "test_accounts_siteId" },
   // D-177: the guest chat log. 30-day expiry on `at` (the only expiry index in the plan); UNIQUE { chatId, seq } so a turn can never overwrite another;
   // The sign-in claim and the writer read by chatId (the prefix of the unique { chatId, seq } index) and filter tenant and seq on those few rows (at most 50 per chat id);
   // the claim marker is read by _id. There is deliberately no { chatId, tenant } index.
