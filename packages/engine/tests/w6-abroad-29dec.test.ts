@@ -41,3 +41,31 @@ test("T-01: Hinglish \"jaan na\" is written \"jaanna\"", async () => {
   assert.doesNotMatch(r.message!, /jaan na/u);
   assert.match(r.message!, /jaanna hai/u);
 });
+
+test("T-13: how to apply to Germany is at most five short steps, in three languages, and the dMAT step only for a master's", async () => {
+  const { germanyApplyFacts } = await import("../src/tools/catalog.js");
+  for (const lang of ["en", "hi-Latn", "hi"] as const) for (const [q, steps] of [["How do I apply for a master's in Germany?", 5], ["How do I apply for a bachelor's in Germany?", 4], ["How do I apply to Germany?", 4]] as const) {
+    const m = germanyApplyFacts(q, lang)!.message, n = m.split("\n").filter((l) => /^\d\. /u.test(l)).length;
+    assert.equal(n, steps, `${q} ${lang}`);
+    assert.ok(m.length <= 1600, `${lang} ${m.length}`);
+    assert.match(m, /DSH/u);
+    assert.match(m, /€11,904/u);
+  }
+});
+
+test("T-13/S-13: a documents ask for Germany gets two short lists first, then one line on uni-assist and one question", async () => {
+  const dense = "For your master's application to Germany, you need two groups of documents: academic transcripts, degree certificates, a language test score, a CV, a statement of purpose, references, and the mandatory APS certificate. For your student visa, you need a blocked account of €11,904 for the first year with at most €992 released monthly.\n\nWhich intake are you aiming for, and have you taken your language test yet?";
+  const context = [{ q: "How do I apply for a masters in Germany?", a: "Applying to a German university from India, step by step: 1. Pick the course." }];
+  for (const [q, lead, partner] of [["what documents do I need for it?", /^Documents for a German university application from India:/u, "vidysea-dev"], ["what documents do I need for it?", /^Documents for a German university application from India:/u, "pathlynks-preprod"]] as const) {
+    const r = await guest(q, dense, { context, partner });
+    const m = r.message!;
+    assert.match(m, lead, m);
+    assert.ok(m.indexOf("Academic:") < m.indexOf("The rest:") && m.indexOf("The rest:") < m.indexOf("uni-assist"), m);
+    assert.match(m, /transcripts/iu);
+    assert.doesNotMatch(m, /€11,904/u, "the visa money is not part of the documents list");
+    assert.equal(m.split("?").length - 1, 1, m);
+    assert.ok(r.sources.some((s) => /aps-india/u.test(s.url ?? "")), JSON.stringify(r.sources));
+  }
+  const hi = await guest("Germany ke liye kaunse documents chahiye masters ke liye?", dense);
+  assert.match(hi.message!, /Academic:[\s\S]*Baaki:/u, hi.message);
+});

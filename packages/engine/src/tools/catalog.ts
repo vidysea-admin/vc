@@ -1463,9 +1463,10 @@ export function germanyApplyFacts(text: string, lang: Lang): { message: string; 
   const level = feesLevel(t), dmat = level === "master", school = level === "bachelor" && AT_SCHOOL.test(t), de = FIGURES[0]!;
   const d = D28(lang), bd = ({ en: "checked 5 Dec 2026", "hi-Latn": "5 Dec 2026 ko dekha", hi: "5 दिसंबर 2026 को देखा" })[lang];
   const steps: string[] = [
-    dmy("Pick the course and read its page: each university sets its own entry rules, language level and deadline, so deadlines differ.",
-      "Course chuniye aur uska page padhiye: entry rules, language level aur deadline har university khud tay karti hai, isliye deadlines alag hoti hain.",
-      "कोर्स चुनिए और उसका पेज पढ़िए: दाखिले के नियम, भाषा का स्तर और आख़िरी तारीख़ हर यूनिवर्सिटी खुद तय करती है, इसलिए तारीख़ें अलग होती हैं।", lang),
+    // 29 Dec (T-13): at most five short steps; the language test sits in the first one.
+    dmy(`Pick the course and read its page: each university sets its own entry rules and deadline. Language: German (DSH, TestDaF, Goethe or DSD) or English (IELTS or TOEFL), at the level the university sets (uni-assist, ${d}).`,
+      `Course chuniye aur uska page padhiye: entry rules aur deadline har university khud tay karti hai. Language: German (DSH, TestDaF, Goethe ya DSD) ya English (IELTS ya TOEFL), jo level university tay kare (uni-assist, ${d}).`,
+      `कोर्स चुनिए और उसका पेज पढ़िए: दाखिले के नियम और आख़िरी तारीख़ हर यूनिवर्सिटी खुद तय करती है। भाषा: जर्मन (DSH, TestDaF, Goethe या DSD) या अंग्रेज़ी (IELTS या TOEFL), उस स्तर पर जो यूनिवर्सिटी तय करे (uni-assist, ${d})।`, lang),
     dmy(`APS certificate: Indian applicants have their academic documents checked by APS India, and the certificate is part of the German student visa papers. It takes at least two weeks, often longer, and the fee is not refunded (APS India, ${d}).`,
       `APS certificate: Indian applicants ke academic documents APS India check karta hai, aur yeh certificate German student visa ke papers ka hissa hai. Ismein kam se kam do hafte lagte hain, aksar zyada, aur fee wapas nahi hoti (APS India, ${d}).`,
       `APS सर्टिफ़िकेट: भारतीय आवेदकों के शैक्षणिक दस्तावेज़ APS India जाँचता है, और यह सर्टिफ़िकेट जर्मन स्टूडेंट वीज़ा के कागज़ों का हिस्सा है। इसमें कम से कम दो हफ़्ते लगते हैं, अक्सर ज़्यादा, और फीस वापस नहीं होती (APS India, ${d})।`, lang),
@@ -1478,9 +1479,6 @@ export function germanyApplyFacts(text: string, lang: Lang): { message: string; 
     dmy(`uni-assist: many universities take applications through it. It costs €75 for the first course in a semester and €30 for each further one; allow 4 to 6 weeks, and apply at least 8 weeks before the university's deadline (uni-assist, ${d}).`,
       `uni-assist: kai universities application isi ke zariye leti hain. Ek semester mein pehle course ke €75 aur har agle course ke €30 lagte hain; 4 se 6 hafte lagte hain, aur university ki deadline se kam se kam 8 hafte pehle apply kijiye (uni-assist, ${d}).`,
       `uni-assist: कई यूनिवर्सिटी आवेदन इसी के ज़रिए लेती हैं। एक सेमेस्टर में पहले कोर्स के €75 और हर अगले कोर्स के €30 लगते हैं; 4 से 6 हफ़्ते लगते हैं, और यूनिवर्सिटी की आख़िरी तारीख़ से कम से कम 8 हफ़्ते पहले आवेदन कीजिए (uni-assist, ${d})।`, lang),
-    dmy(`Language: German (DSH, TestDaF, Goethe or DSD) or English (IELTS or TOEFL); each university sets the level (uni-assist, ${d}).`,
-      `Language: German (DSH, TestDaF, Goethe ya DSD) ya English (IELTS ya TOEFL); level har university tay karti hai (uni-assist, ${d}).`,
-      `भाषा: जर्मन (DSH, TestDaF, Goethe या DSD) या अंग्रेज़ी (IELTS या TOEFL); स्तर हर यूनिवर्सिटी तय करती है (uni-assist, ${d})।`, lang),
     dmy(`Visa money: a blocked account of €11,904 for the first year, with at most €992 released a month (German Missions in India, ${bd}).`,
       `Visa ke paise: pehle saal ke liye €11,904 ka blocked account, jisme se har mahine zyada se zyada €992 milte hain (German Missions in India, ${bd}).`,
       `वीज़ा के पैसे: पहले साल के लिए €11,904 का ब्लॉक्ड अकाउंट, जिसमें से हर महीने ज़्यादा से ज़्यादा €992 निकाले जा सकते हैं (German Missions in India, ${bd})।`, lang),
@@ -1594,6 +1592,22 @@ export function apsInDocuments(text: string, message: string, lang: Lang, own = 
     "hi-Latn": "Indian applicants ke liye APS certificate bhi chahiye: APS India aapke academic documents check karta hai, aur yeh German student visa ke papers ka hissa hai.",
     hi: "भारतीय आवेदकों के लिए APS सर्टिफ़िकेट भी चाहिए: APS India आपके शैक्षणिक दस्तावेज़ जाँचता है, और यह जर्मन स्टूडेंट वीज़ा के कागज़ों का हिस्सा है।" }[lang];
   return { message: `${message.trimEnd()}\n\n${line}`, sources: [{ id: "de-docs-aps", kind: "web", title: "APS India: apply for APS verification", url: APS_PROCESS_URL }] };
+}
+/** 29 Dec (T-13, S-13): "what documents do I need?" for Germany is answered in two short lists (academic; the rest), then one line on uni-assist and the visa papers, whatever the model wrote.
+ *  Same gate as the model hint (a degree ask for Germany, not a visa-only ask) and the same India-schooling check as the APS line. The caller adds the one question. */
+export function germanyDocumentList(text: string, lang: Lang, own = ""): { message: string; sources: Source[] } | undefined {
+  const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
+  if (!DOCUMENTS_ASK.test(t) || !ABROAD_STUDY.test(t) || VISA_ONLY.test(t) || !(GERMANY.test(t) || GERMAN_UNI.test(t)) || OTHER_PLACE(t.replace(/\bindian?\b/gu, " ")) || schoolingNotIndia(`${own}\n${text}`)) return undefined;
+  const d = D28(lang);
+  const message = dmy(
+    `Documents for a German university application from India:\nAcademic:\n- Transcripts and degree or school certificates\n- APS certificate: APS India checks your academic documents (at least two weeks)\n- Language test score\nThe rest:\n- CV, statement of purpose and references\n- Passport\n\n` +
+      `Many universities take applications through uni-assist: €75 for the first course, €30 for each further one (uni-assist, ${d}). The visa papers (admission letter, health insurance, proof of funds) come after admission. Each university's page has the final list.`,
+    `India se German university application ke documents:\nAcademic:\n- Transcripts aur degree ya school certificates\n- APS certificate: APS India aapke academic documents check karta hai (kam se kam do hafte)\n- Language test ka score\nBaaki:\n- CV, statement of purpose aur references\n- Passport\n\n` +
+      `Kai universities application uni-assist ke zariye leti hain: pehle course ke €75, har agle ke €30 (uni-assist, ${d}). Visa ke papers (admission letter, health insurance, proof of funds) admission ke baad aate hain. Final list har university ke page par hoti hai.`,
+    `भारत से जर्मन यूनिवर्सिटी के आवेदन के दस्तावेज़:\nशैक्षणिक:\n- ट्रांसक्रिप्ट और डिग्री या स्कूल सर्टिफ़िकेट\n- APS सर्टिफ़िकेट: APS India आपके शैक्षणिक दस्तावेज़ जाँचता है (कम से कम दो हफ़्ते)\n- भाषा टेस्ट का स्कोर\nबाकी:\n- CV, स्टेटमेंट ऑफ़ पर्पस और रेफ़रेंस\n- पासपोर्ट\n\n` +
+      `कई यूनिवर्सिटी आवेदन uni-assist के ज़रिए लेती हैं: पहले कोर्स के €75, हर अगले के €30 (uni-assist, ${d})। वीज़ा के कागज़ (एडमिशन लेटर, हेल्थ इंश्योरेंस, फंड का सबूत) दाखिले के बाद आते हैं। अंतिम सूची हर यूनिवर्सिटी के पेज पर होती है।`, lang);
+  const src = (id: string, title: string, url: string): Source => ({ id, kind: "web", title, url });
+  return { message, sources: [src("de-docs-aps", "APS India: apply for APS verification", APS_PROCESS_URL), src("de-docs-uniassist-fees", "uni-assist: FAQs, apply online", UA_FEES_URL)] };
 }
 /** The student asks to hear it again: nothing is left out of that reply. */
 const REPEAT_ASK = /(?<![\p{L}\p{M}])(?:again|repeat|once\s+more|one\s+more\s+time|dobara|dubara|phir\s+se|fir\s+se|ek\s+baar\s+aur)(?![\p{L}\p{M}])|फिर\s*से|फ़िर\s*से|दोबारा|दुबारा|एक\s+बार\s+और|फिर\s+बताइए/iu;

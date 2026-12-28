@@ -61,6 +61,7 @@ import { toolForAsk, toolKnownFrom, toolAskLines, isToolOrder, stepLeadFor, type
 import { afterOfferReply } from "../tools/after-offer.js";
 import { asksOneLine } from "./lang.js";
 import { apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
+import { germanyDocumentList } from "../tools/catalog.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
@@ -5932,6 +5933,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         }
         // PL-G-070 (10 Dec, live): a cost comparison of two curated places gets both official, dated lines and both official pages, once each.
         // 28 Dec (signed, S-13, S-31): what our own earlier replies already said is not said again (never when the student asks to hear it again), and a Germany documents list always names the APS certificate.
+        // 29 Dec (T-13, S-13): a Germany documents ask gets the two short lists in place of the model's paragraph; its question back stays last.
+        { const docs = guidanceAnswer !== undefined && !steps && result.response.claims.length === 0
+            ? germanyDocumentList(s.input.text, s.replyLang ?? "en", [s.input.text, ...allowedFacts(s.input).map((f) => `${f.key}: ${f.value}`)].join("\n")) : undefined;
+          if (docs) {
+            const m = (result.response.message ?? "").trimEnd(), asks = nextAsk !== undefined && m.endsWith(nextAsk) ? nextAsk : undefined;
+            const ask = asks ?? (s.input.mode === "anonymous" ? guideNextAsk(s.input.text, s.replyLang ?? "en", fieldIn(s.input.text) !== undefined) : undefined);
+            result = { ...result, response: { ...result.response, message: [docs.message, ask ?? ""].filter((x) => x !== "").join("\n\n"),
+              sources: withOfficialFirst(result.response.sources, docs.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))) } };
+          } }
         { const ours = s.input.mode === "anonymous" ? earlier : (s.input.memory?.messages ?? []).filter((m) => m.role === "assistant").map((m) => m.text);
           const m0 = result.response.message ?? "", m1 = guidanceAnswer === undefined ? m0 : withoutSaidParagraphs(m0, ours, s.input.text), own = [s.input.text, ...allowedFacts(s.input).map((f) => `${f.key}: ${f.value}`)].join("\n");
           const aps = apsInDocuments(s.input.text, m1, s.replyLang ?? "en", own);
