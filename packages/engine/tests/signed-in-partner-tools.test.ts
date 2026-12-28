@@ -93,13 +93,16 @@ test("the location route stays narrow: a general subject question, a data ask an
   assert.equal(toolLocation("is there a tool to help me choose my subjects", "pathlynks-preprod")?.id, "subject_selection");
 });
 
-test("guests are unchanged: 'my saved universities' still gets the sign-in reply, a bare 'shortlist page' ask is no tool pointer", async () => {
+test("guests: 'my saved universities' still gets the sign-in reply; 'where is the shortlist page' names the page with its sign-in note and moves nothing", async () => {
   const d = deps();
   const guest = (text: string) => ({ mode: "anonymous" as const, publicPartner: "vidysea-dev" as const, text });
   const saved = await runStudentTurn(d, guest("Where can I see my saved universities?") as never);
   assert.equal(saved.response.state, "sign_in_required");
   const bare = await runStudentTurn(d, guest("Where is the shortlist page?") as never);
-  assert.ok(!bare.response.sources.some((s) => s.id === "catalog-shortlist"));
+  // 28 Dec: the platform map answers the place question (it used to go to the library search and come back with an unrelated line).
+  assert.ok(bare.response.sources.some((s) => s.id === "catalog-shortlist"));
+  assert.match(bare.response.message, /after sign-in/);
+  assert.equal((bare.response as { action?: unknown }).action, undefined);
 });
 
 test("a crisis message that also asks where a tool is gets the crisis reply, never a tool line", async () => {
