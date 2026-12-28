@@ -172,6 +172,7 @@ import {
   countriesInLocalized,
   crisisGuard,
   universityCountries,
+  universityFieldCountries,
   crisisMessageFor,
   detectLanguageOffline,
   keepAsk,
@@ -182,6 +183,7 @@ import {
   DRAFT_DOCUMENT_STATUS,
   DRAFT_LABELS,
   DRAFT_LINES,
+  chipsOnlyUi,
   DRAFT_FORM_LINES,
   DRAFT_QUESTIONS,
   REMEMBER_LINES,
@@ -244,6 +246,27 @@ const LEVEL_RANK = { none: 0, concern: 1, crisis: 2 } as const;
 export const GUARDIAN_CONSENT_REPLY = `To chat with me, a parent or guardian needs to give consent first. Please ask them to allow it in your account, then come back. ${TELE_MANAS_LINE}`;
 /** Chat-extracted facts kept per turn (a model cannot flood a student's profile). */
 export const MAX_PROPOSED_FACTS_PER_TURN = 5;
+
+/**
+ * 29 Dec: the draft this chat is about, read from our own earlier replies. Every draft reply carries a line that names the draft (course, university);
+ * the newest such line wins. Nothing is stored for this: the turns of the chat are the memory.
+ */
+const DRAFT_NAME_RES: RegExp[] = (["en", "hi", "hi-Latn"] as const).flatMap((lang) => [DRAFT_LINES.named, DRAFT_LINES.which, DRAFT_FORM_LINES.read].map((table) =>
+  new RegExp(`^${lineFor(table, lang).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace("\\{title\\}", "(.+?)")}$`, "mu")));
+/** 29 Dec: the country the chat offered to change ("from X to Australia"), read back from the reply the student answers; undefined when the reply offered nothing. */
+const FIX_COUNTRY_RES: RegExp[] = (["en", "hi", "hi-Latn"] as const).map((lang) =>
+  new RegExp(lineFor(DRAFT_FORM_LINES.fixCountry, lang).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace("\\{from\\}", "(.+?)"), "u"));
+export function offeredCountryFrom(before: string): string | undefined {
+  for (const re of FIX_COUNTRY_RES) { const hit = re.exec(before)?.[1]; if (hit) return hit.trim(); }
+  return undefined;
+}
+export function chatDraftTitle(messages: readonly { role: string; text: string }[]): string | undefined {
+  for (const m of [...messages].reverse()) {
+    if (m.role !== "assistant") continue;
+    for (const re of DRAFT_NAME_RES) { const hit = re.exec(m.text)?.[1]; if (hit) return hit.trim(); }
+  }
+  return undefined;
+}
 
 /** The closed list of chat routes; equals the draft's student paths minus voice (a test keeps them equal). */
 export const CHAT_ROUTES: readonly ApiRoute[] = Object.freeze(
@@ -1259,6 +1282,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   const draftOwner = (ctx: StudentAuthContext): string => sha256(`application-draft-owner|${ctx.tenantId}|${ctx.studentId}`).slice(0, 32);
   /** Words of distress are answered, never kept or read out as a line of a sheet. */
   const calmLine = (l: { value: string }): boolean => crisisGuard(l.value).level === "none";
+  /** 29 Dec: the name a draft goes by in the chat (course, university); every draft reply carries it and the next turn matches on it. */
+  const draftTitle = (lines: readonly DraftLine[]): string => {
+    const one = ["course", "university"].flatMap((k) => lines.filter((l) => l.key === k && calmLine(l)).map((l) => l.value)).join(", ").replace(/\s+/gu, " ");
+    return one.length > 120 ? `${one.slice(0, 117)}...` : one;
+  };
   const small = (s: string): string => s.replace(/\s+/gu, " ").trim().toLowerCase();
   const DRAFT_PLAIN_WORDS = new Set("a an the my at in on of and with to from is was it that this project projects line entry mera meri mere ka ki ke wala wali मेरा मेरी मेरे का की के वाला वाली प्रोजेक्ट".split(" "));
   const draftWords = (s: string): string[] => s.normalize("NFKC").toLowerCase().match(/\p{N}+(?:[.,]\p{N}+)*|[\p{L}\p{M}]+/gu) ?? [];
@@ -1328,24 +1356,27 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   }
   /** Row 23: the reply to a turn about the student's own application draft. An asked-for change is saved here, and "saved" is said only for a version that was read back.
    *  `keeps` false = this chat keeps no text or saving is off: nothing is read or written. `text` = this message, `before` = the reply the student is answering. */
-  async function draftReply(who: Who, asked: DraftAsk, keeps: boolean, text: string, before: string, pin?: string): Promise<{ message: string; draftId?: string; form?: true }> {
+  async function draftReply(who: Who, asked: DraftAsk, keeps: boolean, text: string, before: string, pin?: string, chatTitle?: string): Promise<{ message: string; draftId?: string; form?: true; choices?: { label: string; ask: string }[] }> {
     // 23 Dec (S-31): the one country of a text by its short name; undefined for a place the list does not know ("US") or several places.
     const countries = (s: string): string[] => countriesInLocalized(s).map((c) => (/^(?:england|scotland|wales)$/u.test(c) ? "uk" : c));
     const oneCountry = (s: string): string | undefined => { const all = countries(s); return all.length === 1 ? all[0] : undefined; };
-    const places = universityCountries(asked.values.filter((v) => v.key === "university" && v.how !== "remove").map((v) => v.value).join(", ")), place = places.length === 1 ? places[0] : undefined;
+    const places = universityFieldCountries(asked.values.filter((v) => v.key === "university" && v.how !== "remove").map((v) => v.value).join(", ")), place = places.length === 1 ? places[0] : undefined;
     /** This country is in this very message, or the message speaks of the country line itself, so it is the student's own word and stays beside any university. */
     const heardNow = (country: string): boolean => countries(text).includes(country) || /\b(?:country|desh)\b|देश/iu.test(text);
     /** Another country than the named university's, not said now: a detail remembered from earlier. */
     const stale = (value: string): boolean => { const c = oneCountry(value); return place !== undefined && c !== undefined && c !== place && !heardNow(c); };
     // The decision can copy a remembered country ("Canada") into its values beside "TU Munich"; that one is not the student's word.
-    const ask: DraftAsk = { ...asked, values: asked.values.filter((v) => !(v.key === "country" && v.how !== "remove" && stale(v.value))) };
+    const unknownUni = asked.values.some((v) => v.key === "university" && v.how !== "remove") && places.length === 0;
+    // 29 Dec: beside a university the list does not know, a country the student did not say now is a remembered one and is dropped too.
+    const unsaid = (value: string): boolean => unknownUni && !text.toLowerCase().includes(value.toLowerCase()) && !(oneCountry(value) !== undefined && heardNow(oneCountry(value)!));
+    const ask: DraftAsk = { ...asked, values: asked.values.filter((v) => !(v.key === "country" && v.how !== "remove" && (stale(v.value) || unsaid(v.value)))) };
     // 28 Dec: a form ask that also carries values saves them first (the change path); the form is read after, so nothing the student gave is dropped silently.
     if (asked.op === "form" && asked.values.length > 0 && keeps && pin === undefined) {
-      // The target is chosen once (the draft that maps to the form, else the newest) and both steps use its id.
-      let target: string | undefined;
-      try { const all = await listApplicationDrafts(who.db, { studentId: who.ctx.studentId }); target = (all.find((d) => mapUtsForm(d).mapped) ?? all[0])?.draftId; } catch { target = undefined; }
-      const saved = await draftReply(who, { ...asked, op: "change" }, keeps, text, before, target);
-      const read = await draftReply(who, { ...asked, values: [], refused: undefined }, keeps, text, before, target);
+      // 29 Dec: nothing is picked here. The change step chooses the draft by the same rules as any change (the one this chat showed, the only one, else it asks)
+      // and the form is read on the draft it saved into; when it saved nothing (asked which, gone, changed since) that reply stands alone.
+      const saved = await draftReply(who, { ...asked, op: "change" }, keeps, text, before, undefined, chatTitle);
+      if (saved.draftId === undefined) return saved;
+      const read = await draftReply(who, { ...asked, values: [], refused: undefined }, keeps, text, before, saved.draftId, chatTitle);
       return { ...read, message: `${saved.message}\n\n${read.message}` };
     }
     const own = { studentId: who.ctx.studentId };
@@ -1359,7 +1390,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const listed = (rows: DraftAsk["values"]): string => bullets([...rows.slice(0, 6).map(row), ...(rows.length > 6 ? [say(DRAFT_LINES.more, { n: rows.length - 6 })] : [])]);
     const rowsOf = (s: DraftSheet): DraftValue[] => [...s.lines.filter(calmLine), ...s.documents.map((d) => ({ key: d.name, value: d.status }))];
     const labels = (keys: readonly DraftValue["key"][]): string => [...DRAFT_KEYS, ...DRAFT_DOCUMENTS].filter((k) => keys.includes(k)).map((k) => say(DRAFT_LABELS[k])).join(", ");
-    const titleOf = (lines: readonly DraftLine[]): string => cut(["course", "university"].flatMap((k) => lines.filter((l) => l.key === k && calmLine(l)).map((l) => l.value)).join(", "), 120);
+    const titleOf = draftTitle;
     const refused = ask.refused?.length ? [say(DRAFT_LINES.refused, { list: labels(ask.refused) })] : [];
     // One question that brings the next line. One the student was just asked and did not answer is not asked again.
     const nextOf = (lines: readonly { key: string }[]) => {
@@ -1383,7 +1414,12 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       return [say(DRAFT_LINES.outline, { course: of("course") || say(DRAFT_LINES.thisCourse), done: of("projects", "activities", "work_experience") || add, why_course: of("why_course") || add,
         place: of("university") || say(DRAFT_LINES.thisPlace), why_university: of("why_university") || add, career_goal: of("career_goal") || add })];
     };
-    const reply = (parts: string[], draft?: ApplicationDraft) => ({ message: parts.join(NL2), ...(draft ? { draftId: draft.draftId } : {}) });
+    // 29 Dec: a reply about a draft names it (course, university) unless it already does; the next turn of this chat reads that line to know which draft the talk is about.
+    const reply = (parts: string[], draft?: ApplicationDraft) => {
+      const title = draft ? titleOf(draft.lines) : "";
+      const body = title !== "" && !parts.some((x) => x.includes(title)) ? [...parts.slice(0, 1), say(DRAFT_LINES.named, { title }), ...parts.slice(1)] : parts;
+      return { message: body.join(NL2), ...(draft ? { draftId: draft.draftId } : {}) };
+    };
     if (!keeps) {
       const next = nextOf(ask.values);
       return reply(ask.op === "submit" ? [say(DRAFT_LINES.submit)] : [say(DRAFT_LINES.off), ...essay, ...(next ? [say(DRAFT_QUESTIONS[next])] : [])]);
@@ -1400,17 +1436,43 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const found = (["same", "part", ...(ask.op === "open" ? ["open" as const] : [])] as const).flatMap((fit) => fits.filter((f) => f.fit === fit))[0];
       // 28 Dec: for the form ask the draft that maps is read (newest first), else the newest one.
       const pinned = pin === undefined ? undefined : drafts.find((d) => d.draftId === pin);
-      const draft = pinned ?? (ask.op === "form" ? found?.d ?? drafts.find((d) => mapUtsForm(d).mapped) ?? drafts[0] : ask.op === "open" && named.length > 0 ? found?.d : found?.d ?? drafts[0]);
+      // 29 Dec: the draft this chat opened or showed last stays the one that changes and answers, until another is named or opened.
+      const titled = pinned === undefined && chatTitle !== undefined ? drafts.filter((d) => titleOf(d.lines) === chatTitle) : [];
+      const active = titled.length === 1 ? titled[0] : undefined;
+      const writes = ask.op === "change" || ask.op === "save";
+      const plain = (named.length === 0 || renames) && !(ask.op === "open" && named.length > 0);
+      // Two drafts of one name, or the named draft gone: a save is not guessed onto another one.
+      if (pinned === undefined && found === undefined && plain && chatTitle !== undefined && drafts.length > 0 && ((titled.length >= 2 && (writes || ask.op === "form")) || (titled.length === 0 && drafts.length >= 1 && writes)))
+        return { message: [say(titled.length >= 2 ? DRAFT_LINES.twin : DRAFT_LINES.gone, { title: chatTitle }), ...essay].join(NL2) };
+      // Two drafts, none named, none opened in this chat: nothing is guessed (a save would land in the newest, which may be the wrong one).
+      const unsure = pinned === undefined && drafts.length >= 2 && found === undefined && active === undefined && ask.op !== "form" && plain;
+      if (unsure) {
+        const all = drafts.map((d) => ({ d, title: titleOf(d.lines) })).filter((x) => x.title !== "");
+        if (all.length >= 2) return { message: [say(DRAFT_LINES.pick, { list: all.slice(0, 5).map((x) => x.title).join("; ") }), ...essay].join(NL2), choices: all.slice(0, 3).map((x) => ({ label: cut(x.title, 40), ask: say(DRAFT_LINES.openAsk, { title: x.title }) })) };
+      }
+      const draft = pinned ?? (ask.op === "form" ? found?.d ?? (active && (() => { const v = mapUtsForm(active); return v.mapped || v.reason === "other_country"; })() ? active : undefined) ?? drafts.find((d) => mapUtsForm(d).mapped) ?? drafts[0] : ask.op === "open" && named.length > 0 ? found?.d : found?.d ?? active ?? drafts[0]);
+      // The country button was made for one version of one draft: when that draft now says something else, nothing is saved.
+      const offered = offeredCountryFrom(before), nowCountry = draft?.lines.find((l) => l.key === "country")?.value;
+      if (draft && writes && offered !== undefined && ask.values.some((v) => v.key === "country") && nowCountry !== undefined && small(nowCountry) !== small(offered))
+        return { message: [say(DRAFT_LINES.movedOn, { title: titleOf(draft.lines), now: cut(nowCountry, 40) }), ...essay].join(NL2) };
       // On a new sheet the student's words of this chat go before a detail confirmed earlier: "for a law course" beside a confirmed "computer science" starts a law sheet.
       const told = (l: DraftLine): boolean => ask.values.some((v) => v.key === l.key && v.how !== "remove") && !(DRAFT_LIST_KEYS as readonly string[]).includes(l.key);
       const base: DraftSheet = draft ?? { lines: (await draftStart(who)).filter((l) => calmLine(l) && !told(l)), documents: [] };
       // A country kept from earlier ("Canada") does not stand beside a university of this message that is in Germany. One the student typed on the sheet or says in this message stays.
+      const stale0 = (value: string): boolean => text.toLowerCase().includes(value.toLowerCase()) || (oneCountry(value) !== undefined && heardNow(oneCountry(value)!));
+      const uniName = asked.values.find((v) => v.key === "university" && v.how !== "remove")?.value;
+      const toldCountry = ask.values.some((v) => v.key === "country");
       const put = (sheet: DraftSheet): ReturnType<typeof draftWith> => {
         const w = draftWith(sheet, ask, text, found !== undefined, renames), of = (key: DraftKey): DraftLine | undefined => w.sheet.lines.find((l) => l.key === key), was = of("country");
-        if (place === undefined || was === undefined || was.from === "typed" || ask.values.some((v) => v.key === "country") || !stale(was.value)) return w;
+        // 29 Dec: a university the list does not know takes no country from a wish the student saved elsewhere; the country stays open and is asked once.
+        if (draft === undefined && uniName !== undefined && place === undefined && places.length === 0 && !toldCountry && was !== undefined && was.from === "saved" && !stale0(was.value))
+          return draftWith(sheet, { ...ask, values: [...ask.values, { key: "country", value: was.value, how: "remove" }] }, text, found !== undefined, renames);
+        if (place === undefined || toldCountry || (was !== undefined && (was.from === "typed" || !stale(was.value)))) return w;
         const value = place.length <= 3 ? place.toUpperCase() : place.replace(/(?<!\p{L})\p{L}/gu, (c) => c.toUpperCase());
         return draftWith(sheet, { ...ask, values: [...ask.values, { key: "country", value, how: "replace" }] }, text, found !== undefined, renames);
       };
+      const askCountry = (lines: readonly DraftLine[]): string[] => uniName !== undefined && places.length === 0 && !toldCountry && countries(text).length === 0 && !lines.some((l) => l.key === "country") && !before.includes(say(DRAFT_LINES.askCountry, { uni: cut(uniName, 60) }))
+        ? [say(DRAFT_LINES.askCountry, { uni: cut(uniName, 60) })] : [];
       // Which sheet this is, when that is not plain from what the student named.
       const about = (lines: readonly DraftLine[]): string[] => {
         const title = titleOf(lines), other = drafts.length === 1 ? titleOf(drafts[0]!.lines) : "";
@@ -1423,6 +1485,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         if (!draft) return reply([say(DRAFT_FORM_LINES.none)]);
         const view = mapUtsForm(draft), title = titleOf(draft.lines), left = drafts.filter((d) => d.draftId !== draft.draftId).map((d) => titleOf(d.lines)).filter((x) => x !== "");
         const lead = title === "" ? [] : [say(DRAFT_FORM_LINES.read, { title })], rest = left.length > 0 ? [say(DRAFT_FORM_LINES.other, { title: left[0]! })] : [];
+        if (!view.mapped && view.reason === "other_country") {
+          // 29 Dec: UTS is in Australia; the draft says another country. One button (or a yes) changes the line, then the form view follows.
+          const from = draft.lines.find((l) => l.key === "country")?.value ?? "";
+          return { ...reply([...lead, say(DRAFT_FORM_LINES.fixCountry, { from: cut(from, 40) }), ...rest], draft), choices: [{ label: say(DRAFT_FORM_LINES.fixLabel), ask: say(DRAFT_FORM_LINES.fixAsk) }] };
+        }
         if (!view.mapped) return reply([...lead, view.message[ask.lang === "hi" || ask.lang === "hi-Latn" ? ask.lang : "en"], ...rest], draft);
         const c = view.counts;
         return { ...reply([...lead, say(DRAFT_FORM_LINES.mapped, { intake: UTS_FORM.intake, filled: c.filled, total: c.total, check: c.check, missing: c.missing, yours: c.yours, url: UTS_FORM.formUrl }), ...rest], draft), form: true as const };
@@ -1434,7 +1501,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const first = put(base);
       // Whatever the student gave and the sheet does not hold is said in the same reply.
       const notes = (w: ReturnType<typeof draftWith>): string[] => [...(w.tooLong ? [say(DRAFT_LINES.tooLong)] : []), ...(w.left.length > 0 ? [say(DRAFT_LINES.left, { list: listed(w.left) })] : []),
-        ...(w.unmatched.length > 0 ? [say(DRAFT_LINES.unmatched, { list: labels(w.unmatched) })] : []), ...refused];
+        ...(w.unmatched.length > 0 ? [say(DRAFT_LINES.unmatched, { list: labels(w.unmatched) })] : []), ...refused, ...askCountry(w.sheet.lines)];
       if (first.changed.length === 0 && !(draft === undefined && base.lines.length > 0 && !first.tooLong && (ask.op === "save" || (ask.op === "change" && ask.values.length > 0)))) {
         const over = draft ? rowsOf(draft).filter((r) => (!OUTLINE_KEYS.has(r.key) || r.value.length > 100) && !(ask.essay && r.key === "budget")) : []; // 28 Dec: a budget is no part of an SOP
         const line = ask.op === "change" ? (notes(first).length > 0 ? [] : [draft && ask.values.length > 0 ? say(DRAFT_LINES.already, { n: draft.revision }) : say(DRAFT_LINES.unclear)])
@@ -2459,8 +2526,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           const own = [...knownNames, ...statedNames(text)];
           const barred = (v: DraftAsk["values"][number]): boolean => v.how !== "remove" && DRAFT_KEYS.some((k) => k === v.key && draftValueProblem(k, v.value, own) !== undefined);
           const refused = [...(draftAsk.refused ?? []), ...draftAsk.values.filter(barred).map((v) => v.key)];
-          const { message, draftId, form } = await draftReply(who, { ...draftAsk, values: draftAsk.values.filter((v) => !barred(v)), refused }, keeps, text, before);
-          response = TurnResponseSchema.parse({ ...response, message, ...(keeps ? { applicationDraft: draftId === undefined ? {} : { draftId, ...(form ? { form: "uts" as const } : {}) } } : {}) });
+          const { message, draftId, form, choices } = await draftReply(who, { ...draftAsk, values: draftAsk.values.filter((v) => !barred(v)), refused }, keeps, text, before, undefined, chatDraftTitle(memory?.messages ?? []));
+          const choiceUi = choices ? chipsOnlyUi(choices) : undefined;
+          response = TurnResponseSchema.parse({ ...response, ...(choiceUi ? { ui: choiceUi } : {}), message, ...(keeps ? { applicationDraft: draftId === undefined ? {} : { draftId, ...(form ? { form: "uts" as const } : {}) } } : {}) });
         } catch (err) { await abandon(); throw err; }
       }
 

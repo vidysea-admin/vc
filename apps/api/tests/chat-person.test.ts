@@ -1723,8 +1723,7 @@ test("draft turn (S-31): a country remembered from earlier does not stand beside
     ["draft my application for MSc Informatics at TU Munich", [uni("TU Munich")], { key: "country", value: "Germany", from: "chat" }],
     ["draft my application for University of Oxford", [uni("University of Oxford")], { key: "country", value: "UK", from: "chat" }],
     ["draft my application for University of Toronto", [uni("University of Toronto")], { key: "country", value: "Canada", from: "saved" }],
-    ["draft my application for Lakeside College", [uni("Lakeside College")], { key: "country", value: "Canada", from: "saved" }],
-    ["TU Munich, and Canada is my country", [uni("TU Munich"), { key: "country", value: "Canada" }], { key: "country", value: "Canada", from: "chat" }],
+        ["TU Munich, and Canada is my country", [uni("TU Munich"), { key: "country", value: "Canada" }], { key: "country", value: "Canada", from: "chat" }],
   ] as const) {
     const { w, say, drafts, known } = await draftWorld();
     try {
@@ -2314,7 +2313,8 @@ test("form: a form ask with a value, beside an older UTS draft and a newer other
     const uts = all.find((d) => d.lines.some((l) => l.key === "university" && l.value === "UTS"))!, monash = all.find((d) => d.lines.some((l) => l.value === "Monash"))!;
     assert.ok(has(uts), "the value is on the UTS draft");
     assert.ok(!has(monash), "the other draft is unchanged");
-    assert.deepEqual(monash.lines.map((l) => l.key).sort(), ["course", "university"]);
+    // 29 Dec: Monash is a known university, so its country is written on the new sheet even when no wish was saved.
+    assert.deepEqual(monash.lines.map((l) => l.key).sort(), ["country", "course", "university"]);
   } finally { w.cleanup(); }
 });
 
@@ -2340,5 +2340,123 @@ test("29 Dec (S-31): interests and clubs confirmed after the sheet was made stil
     // the outline's own line for activities: the saved interest and club
     const again = await say("What would you fill in for my statement of purpose?", { draftOp: "open", draftEssay: true });
     assert.match(again.message, /2\. What you have done: [^\n]*building drones[^\n]*coding club|2\. What you have done: [^\n]*coding club[^\n]*building drones/, again.message);
+  } finally { w.cleanup(); }
+});
+
+// 29 Dec (wave 6, after): the draft the chat opened is the one that changes; two drafts and none opened = ask which; UTS takes Australia.
+const CS_TU = [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }];
+const MIT_UTS = [{ key: "course", value: "Master of Information Technology" }, { key: "university", value: "UTS" }];
+const intakeOf = (d: { lines: { key: string; value: string }[] }) => d.lines.find((l) => l.key === "intake")?.value;
+test("draft turn (29 Dec): after a draft is opened in this chat, a change and a question go to that one, naming it; a new chat asks which of two, saving nothing", async () => {
+  const { w, say, drafts, newChat } = await draftWorld();
+  try {
+    await say("start my computer science draft at TU Munich", { draftOp: "open", draftValues: CS_TU });
+    await say("start my Master of Information Technology draft at UTS", { draftOp: "open", draftValues: MIT_UTS });
+    assert.equal((await drafts()).length, 2);
+    await newChat();
+    const open = await say("Open my application draft for computer science at TU Munich", { draftOp: "open", draftValues: CS_TU });
+    assert.match(open.message, /computer science, TU Munich/);
+    const chg = await say("Change the intake to October 2027", { draftOp: "change", draftValues: [{ key: "intake", value: "October 2027" }] });
+    assert.match(chg.message, /Saved in your application draft/);
+    assert.match(chg.message, /computer science, TU Munich/, "the save reply names the draft it changed");
+    const all = await drafts();
+    const tu = all.find((d) => d.lines.some((l) => l.value === "TU Munich"))!, uts = all.find((d) => d.lines.some((l) => l.value === "UTS"))!;
+    assert.equal(intakeOf(tu), "October 2027");
+    assert.equal(intakeOf(uts), undefined, "the UTS draft is untouched");
+    const miss = await say("What is still missing in my draft?", { draftOp: "open" });
+    assert.match(miss.message, /computer science, TU Munich/);
+    assert.doesNotMatch(miss.message, /Information Technology/);
+    // A new chat knows nothing of the opened one: two drafts and none named, so it asks and saves nothing.
+    await newChat();
+    const before = JSON.stringify(await drafts());
+    const ask = await say("Change the intake to March 2028", { draftOp: "change", draftValues: [{ key: "intake", value: "March 2028" }] });
+    assert.match(ask.message, /more than one application draft.*computer science, TU Munich; Master of Information Technology, UTS/s, ask.message);
+    assert.equal(JSON.stringify(await drafts()), before, "nothing was saved");
+    const ui = JSON.stringify(ask.json.ui ?? "");
+    assert.match(ui, /Open my application draft for computer science, TU Munich/);
+    assert.match(ui, /Open my application draft for Master of Information Technology, UTS/);
+  } finally { w.cleanup(); }
+});
+
+test("draft turn (29 Dec): a draft for UTS takes Australia, never the general wish", async () => {
+  const { w, say, drafts, known } = await draftWorld();
+  try {
+    await known("target_country", "Canada");
+    const r = await say("Help me draft my application for the Master of Information Technology at UTS", { draftOp: "open", draftValues: MIT_UTS });
+    assert.equal(r.status, 200, r.body);
+    const d = (await drafts())[0]!;
+    assert.equal(d.lines.find((l) => l.key === "country")?.value, "Australia");
+  } finally { w.cleanup(); }
+});
+
+test("form (29 Dec): a UTS draft that says Canada asks to change it to Australia with one button, and does it with a read-back, then shows the form", async () => {
+  const { w, say, drafts } = await draftWorld();
+  try {
+    await say("UTS Master of Information Technology July 2027 Canada", { draftOp: "change", draftValues: [...MIT_UTS, { key: "intake", value: "July 2027" }, { key: "country", value: "Canada" }] });
+    const r = await say("Show my draft on the UTS form", { draftOp: "form" });
+    assert.match(r.message, /UTS is in Australia\. Shall I change the country in this draft from Canada to Australia\?/);
+    assert.match(JSON.stringify(r.json.ui ?? ""), /Yes, change it to Australia/);
+    assert.equal((await drafts())[0]!.lines.find((l) => l.key === "country")?.value, "Canada", "nothing changed before the yes");
+    const yes = await say("Yes, change the country in this draft to Australia and show it on the UTS form", { draftOp: "form", draftValues: [{ key: "country", value: "Australia", how: "replace" }] });
+    assert.match(yes.message, /Saved in your application draft/);
+    assert.match(yes.message, /Country: Australia/);
+    assert.match(yes.message, /fields are filled/);
+    assert.equal((yes.json.applicationDraft as { form?: string }).form, "uts");
+    assert.equal((await drafts())[0]!.lines.find((l) => l.key === "country")?.value, "Australia");
+  } finally { w.cleanup(); }
+});
+
+// 29 Dec (repair of the blind reviews): the button goes to the draft shown; twin names and a gone draft ask; an unknown university leaves the country open.
+test("form (29 Dec): two drafts, the country button saves into the one the chat showed, not the newest or the one that maps", async () => {
+  const { w, say, drafts, newChat } = await draftWorld();
+  try {
+    await say("UTS Master of Information Technology July 2027 Canada", { draftOp: "change", draftValues: [...MIT_UTS, { key: "intake", value: "July 2027" }, { key: "country", value: "Canada" }] });
+    await say("start my computer science draft at TU Munich", { draftOp: "open", draftValues: CS_TU });
+    await newChat();
+    await say("Open my application draft for Master of Information Technology, UTS (country Canada)", { draftOp: "open", draftValues: MIT_UTS });
+    const r = await say("Show my draft on the UTS form", { draftOp: "form" });
+    assert.match(r.message, /from Canada to Australia/);
+    const yes = await say("Yes, change the country in this draft to Australia and show it on the UTS form", { draftOp: "form", draftValues: [{ key: "country", value: "Australia", how: "replace" }] });
+    assert.match(yes.message, /Saved in your application draft/);
+    const all = await drafts();
+    assert.equal(all.find((d) => d.lines.some((l) => l.value === "UTS"))!.lines.find((l) => l.key === "country")?.value, "Australia");
+    assert.notEqual(all.find((d) => d.lines.some((l) => l.value === "TU Munich"))!.lines.find((l) => l.key === "country")?.value, "Australia");
+  } finally { w.cleanup(); }
+});
+
+test("form (29 Dec): the country button on a new chat with two drafts asks which and saves nothing", async () => {
+  const { w, say, drafts, newChat } = await draftWorld();
+  try {
+    await say("UTS Master of Information Technology July 2027 Canada", { draftOp: "change", draftValues: [...MIT_UTS, { key: "country", value: "Canada" }] });
+    await say("start my computer science draft at TU Munich", { draftOp: "open", draftValues: CS_TU });
+    await newChat();
+    const before = JSON.stringify(await drafts());
+    const yes = await say("Yes, change the country in this draft to Australia and show it on the UTS form", { draftOp: "form", draftValues: [{ key: "country", value: "Australia", how: "replace" }] });
+    assert.match(yes.message, /more than one application draft/);
+    assert.equal(JSON.stringify(await drafts()), before);
+  } finally { w.cleanup(); }
+});
+
+test("draft turn (29 Dec): more than two drafts are all named and the first three get a button", async () => {
+  const { w, say, drafts, newChat } = await draftWorld();
+  try {
+    for (const [c, u] of [["law", "UTS"], ["design", "RMIT"], ["biology", "TU Munich"], ["finance", "Monash"]] as const)
+      await say(`start my ${c} draft at ${u}`, { draftOp: "open", draftValues: [{ key: "course", value: c }, { key: "university", value: u }] });
+    assert.equal((await drafts()).length, 4);
+    await newChat();
+    const r = await say("Change the intake to March 2028", { draftOp: "change", draftValues: [{ key: "intake", value: "March 2028" }] });
+    for (const t of ["law, UTS", "design, RMIT", "biology, TU Munich", "finance, Monash"]) assert.match(r.message, new RegExp(t));
+    assert.equal((JSON.stringify(r.json.ui ?? "").match(/Open my application draft for/g) ?? []).length, 3);
+  } finally { w.cleanup(); }
+});
+
+test("draft turn (29 Dec): a university the list does not know takes no saved country; the country is asked once", async () => {
+  const { w, say, drafts, known } = await draftWorld();
+  try {
+    await known("target_country", "Canada");
+    const r = await say("draft my application for Lakeside College", { draftOp: "open", draftValues: [{ key: "university", value: "Lakeside College" }] });
+    assert.equal(r.status, 200, r.body);
+    assert.equal((await drafts())[0]!.lines.find((l) => l.key === "country"), undefined);
+    assert.match(r.message, /do not know which country Lakeside College is in/);
   } finally { w.cleanup(); }
 });

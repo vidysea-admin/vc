@@ -59,7 +59,7 @@ export { pageForDataTool, renderDataPage };
 import { mapQuestion, mapReply } from "../tools/platform-map.js";
 import { RUPEES, toolForAsk, toolKnownFrom, toolAskLines, isToolOrder, stepLeadFor, type LeadStep } from "../tools/catalog.js";
 import { addLeadFor } from "../tools/catalog.js";
-import { afterOfferReply } from "../tools/after-offer.js";
+import { afterOfferReply, offerTurnLikely, offersReadInput, ModelOffersSchema, OFFERS_SKILL, OFFERS_PROMPT, type ModelOffers } from "../tools/after-offer.js";
 import { asksOneLine } from "./lang.js";
 import { apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
 import { withoutTakenLevelQuestion } from "../tools/catalog.js";
@@ -656,6 +656,39 @@ function factListRows(value: string): { rows: string[]; more: number; atLeast: b
   return { rows: rows.slice(0, FACT_LIST_MAX_ROWS), more: more + Math.max(0, rows.length - FACT_LIST_MAX_ROWS), atLeast: siteCut };
 }
 
+// ---- 29 Dec (w6 after): "what are my test scores?" on Vidysea, answered from the signed profile's `test_scores` list ----------------------------------
+// The list itself is asked for: "my test scores", "my IELTS score", "mere scores". A sentence that wants a use of the scores (a university, a need, a fit)
+// or another kind of score is not this ask; neither is a statement of a score or a second record in the same sentence.
+const TEST_SCORE_PHRASE = /\b(?:my|mine|mere|meri|mera)\s+(?:(?:saved|all|current|latest)\s+)?(?:test\s+)?(?:scores?|(?:ielts|toefl|pte|gre|gmat|duolingo|sat)(?:\s+scores?|(?=\s*[?.!,]*\s*(?:please|pls|dikhao|dikha\w*|batao|bata\w*|kya|hai|hain|$))))\b|\b(?:test\s+scores?|scores?)\s+(?:of\s+mine|saved)\b|(?:मेरे|मेरी|मेरा)\s+(?:(?:टेस्ट|परीक्षा\s+के|ielts|toefl|pte|gre|gmat|duolingo|sat|आईईएलटीएस|आइईएलटीएस|आयलेट्स|आइलेट्स|टॉ[इय]?फ[लॅ]*|टोफ[ेल]*ल?|पीटीई|जीआरई|जीमैट|डुओलिंगो|सैट)\s+(?:के\s+|का\s+)?)?(?:स्कोर|अंक)|\b(?:any|my)\s+test\s+scores?\s+saved\b|\bdo\s+i\s+have\s+any\s+test\s+scores?\b/iu;
+const TEST_SCORE_LOOKUP = /\bwhat\b|\bwhich\b|\bshow\b|\bsee\b|\btell\b|\blist\b|\bdo\s+i\s+have\b|\bplease\b|\bkya\b|\bkitn\w+\b|\bdikha\w*\b|\bbata\w*\b|\bhain\b|\bhai\b|क्या|कितने|कितना|दिखा|बता|हैं|है/iu;
+const TEST_SCORE_NOT = /\buniversit\w*|\bcolleges?\b|\bcourses?\b|\bprogramm?es?\b|\baccept\w*|\bsuits?\b|\bneed\w*|\benough\b|\bminimum\b|\brequire\w*|\bimprove\b|\bgood\b|\bcut-?off\b|\bhow\s+(?:to|can|do)\b|\bconvert\b|\bshould\b|\bwill\b|\bchances?\b|\bpredict\w*\b|\bbook\b|\bregister\b|\bschedule\b|\bretake\b|\bupload\b|\badd\b|\bprepar\w*|\bsop\b|\baptitude\b|\bquiz\b|\bassessment\b|\bboard\b|\bexam\s+marks\b|\bmarks\b|\bchahiye\b|\bkaafi\b|\bkafi\b|\bzaroorat\b|\bscored\b|\bscore\s+(?:is|was)\b|\bmy\s+\w+\s+score\s+(?:is|was)\b|चाहिए|काफ़ी|काफी|ज़रूरत|यूनिवर्सिटी|कॉलेज|कोर्स/iu;
+// A second record or detail asked in the same sentence: the normal path answers that sentence, so this reply would drop half of it.
+const TEST_SCORE_OTHER_RECORD = /\bbudget\b|\bshortlist\w*|\bapplications?\b|\bdeadlines?\b|\bvisa\b|\bjourney\b|\bfavourites?\b|\bscholarships?\b|\bprofile\b|\bintake\b|\bcountry\b|\bname\b|\bsaved\s+(?!test)\w+|बजट|शॉर्टलिस्ट|आवेदन|वीज़ा|प्रोफ़ाइल/iu;
+/** The student asks to see their own saved test scores (not what a score must be, how to raise it, a university's fit, or a second thing beside it). */
+export function isOwnTestScoresAsk(text: string): boolean {
+  return TEST_SCORE_PHRASE.test(text) && TEST_SCORE_LOOKUP.test(text) && !TEST_SCORE_NOT.test(text) && !TEST_SCORE_OTHER_RECORD.test(text);
+}
+const TEST_SCORES_LINES = {
+  title: { en: "Your test scores on Vidysea:", "hi-Latn": "Vidysea par aapke test scores:", hi: "Vidysea पर आपके टेस्ट स्कोर:" },
+  empty: { en: "No test score is saved on your Vidysea account yet.", "hi-Latn": "Aapke Vidysea account mein abhi koi test score save nahi hai.", hi: "आपके Vidysea अकाउंट में अभी कोई टेस्ट स्कोर सेव नहीं है।" },
+  unread: { en: "I could not read your test scores just now, so I will not guess them.", "hi-Latn": "Aapke test scores abhi padhe nahi ja sake, isliye main andaza nahi lagaunga.", hi: "आपके टेस्ट स्कोर अभी पढ़े नहीं जा सके, इसलिए मैं अंदाज़ा नहीं लगाऊँगा।" },
+} as const;
+/**
+ * The saved test scores from the signed facts (key `test_scores`, source vidysea): the rows, "none saved" only when the profile proved the list empty,
+ * "could not read" otherwise. `shown` is false for the last one. Record values stay out of any saved turn (the caller sets the live receipt).
+ */
+export function ownTestScoresReply(facts: readonly { key: string; value: string; source: string }[], emptyLists: readonly string[] | undefined, lang: "en" | "hi-Latn" | "hi"): { body: string; shown: boolean } {
+  const fact = facts.find((f) => f.source === "vidysea" && f.key === "test_scores");
+  const unsafe = fact !== undefined && /[\u0000-\u001f\u007f<>@]|https?:|www\.|:\/\//i.test(fact.value);
+  const list = fact && !unsafe ? factListRows(fact.value) : undefined;
+  if (list && list.rows.length > 0) {
+    const more = factListMoreLine(list, lang);
+    return { body: [TEST_SCORES_LINES.title[lang], ...list.rows.map((r) => `- ${r}`), ...more].join("\n"), shown: true };
+  }
+  if (!fact && emptyLists?.some((k) => k === "test_scores")) return { body: TEST_SCORES_LINES.empty[lang], shown: true };
+  return { body: TEST_SCORES_LINES.unread[lang], shown: false };
+}
+
 // Words that name the kind of record, never which university the student means.
 const DEADLINE_FILTER_STOP = new Set(["university", "universities", "college", "programme", "program", "course", "application", "applications", "deadline", "deadlines", "submit", "scholarship",
   "next", "upcoming", "show", "list", "date", "dates", "last", "what", "which", "when", "tell", "give", "please", "mine", "have", "there", "pending", "saare", "sabhi", "batao", "dikhao", "kab", "tak"]);
@@ -1109,6 +1142,13 @@ export function runUnderstand(provider: LlmProvider, input: UnderstandTurnInput,
 /** 22 Dec (side by side): the decide call, with the same deadline and the same four outcomes. */
 export function runDecide(provider: LlmProvider, input: DecideTurnInput, opts: { timeoutMs?: number } = {}): Promise<DecideRun> {
   return typedCall((signal) => provider.generate({ skillName: DECIDE_SKILL, skillPrompt: DECIDE_PROMPT, outputSchema: DecideOutputSchema, input: decideInput(input), signal }), DecideOutputSchema, opts.timeoutMs ?? UNDERSTAND_DECIDE_TIMEOUT_MS);
+}
+
+/** 29 Dec: the structured read of told offers (tools/after-offer.ts checks every value); same deadline rules as the decide call, never throws. */
+export const OFFERS_READ_TIMEOUT_MS = 6000;
+export async function runOffersRead(provider: LlmProvider, input: ReturnType<typeof offersReadInput>, opts: { timeoutMs?: number } = {}): Promise<ModelOffers | null> {
+  const run = await typedCall<ModelOffers>((signal) => provider.generate({ skillName: OFFERS_SKILL, skillPrompt: OFFERS_PROMPT, outputSchema: ModelOffersSchema, input, signal }), ModelOffersSchema, opts.timeoutMs ?? OFFERS_READ_TIMEOUT_MS);
+  return run.out;
 }
 
 /** The parsed answer, or null on a timeout, an error or a schema failure. */
@@ -2419,6 +2459,11 @@ function shortPlaces(text: string): string[] {
 export function universityCountries(text: string): string[] {
   const t = text.normalize("NFC");
   return [...new Set(KNOWN_UNIVERSITIES.filter(([re]) => re.test(t)).map(([, c]) => c))];
+}
+/** 29 Dec: the country of a university FIELD (a draft's university line): a bare short name in any case ("uts", "uq") is read as its capitals. Free text keeps the strict list. */
+export function universityFieldCountries(value: string): string[] {
+  const t = value.normalize("NFC").trim();
+  return universityCountries(/^\p{Ll}{2,5}$/u.test(t) ? t.toUpperCase() : t);
 }
 const UK_PARTS = new Set(["england", "scotland", "wales"]);
 /**
@@ -5062,12 +5107,19 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const talk = input.mode === "anonymous" ? (input.context ?? []).map(({ q, a }) => ({ q, a })) : memoryTurns(input, 12);
         const offline = detectLanguageOffline(input.text);
         const replyLang = resolveReplyLang(offline, replyLangs, input.text);
-        const offer = afterOfferReply(input.text, talk, replyLang, { signedIn: input.mode !== "anonymous", ...(input.mode !== "anonymous" ? { facts: allowedFacts(input).map((f) => `${f.key}: ${f.value}`) } : {}) });
+        // 29 Dec: on a turn that tells offers or follows our table the model reads them first (one call, a time limit); code keeps only values the
+        // student typed. A failed or slow call leaves the pattern reader as before.
+        // 29 Dec: the text that leaves for the model is masked like any guest model text (emails, links, handles, phones, birth dates), earlier turns too; a signed-in student's email and phone are masked.
+        const mask = (x: string): string => (input.mode === "anonymous" ? guestModelQuestion(x, deps.speakers) : maskEmails(redactPersonalIdentifiers(x, deps.speakers, [])).replace(/\+?\d(?:[\s.-]?\d){9,}/gu, "[phone]"));
+        const wait = Math.min(OFFERS_READ_TIMEOUT_MS, turnRemainingMs() - 1500);
+        const modelOffers = deps.understand?.provider && wait >= 1000 && offerTurnLikely(input.text, talk) ? await runOffersRead(deps.understand.provider, offersReadInput(mask(input.text), talk.map((x) => ({ q: mask(x.q), a: x.a }))), { timeoutMs: wait }) : null;
+        const offer = afterOfferReply(input.text, talk, replyLang, { signedIn: input.mode !== "anonymous", ...(modelOffers ? { modelOffers } : {}), ...(input.mode !== "anonymous" ? { facts: allowedFacts(input).map((f) => `${f.key}: ${f.value}`) } : {}) });
         if (offer) {
+          const choiceUi = offer.choices ? chipsOnlyUi(offer.choices) : undefined;
           knownLang = { detected: offline.lang, reply: replyLang };
           if (input.mode === "anonymous") await count("answered");
           return { detectedLang: offline.lang, replyLang, ...(screen ? { screen } : {}),
-            result: { response: { ...emptyResponse(input, "ok", offer.message), sources: offer.sources }, selectedTool: "navigate_steps" as const, claimSourceKinds: [], noToolReply: true } };
+            result: { response: { ...emptyResponse(input, "ok", offer.message), sources: offer.sources, ...(choiceUi ? { ui: choiceUi } : {}) }, selectedTool: "navigate_steps" as const, claimSourceKinds: [], noToolReply: true } };
         }
       }
       // Speed (Vidysea retest f9d5fa3b, 4 Dec: 7-25 s per answer): the guest privacy judge and the context judges no longer wait for the
@@ -5623,6 +5675,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             return { ...langState, result: { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: "vidysea_journey_maps", claimSourceKinds: [], noToolReply: true,
               ...(input.auth.tenantId === "vidysea-dev" ? { livePortalResult: "vidysea_list" as const } : {}) } };
           }
+        }
+        // 29 Dec (w6 after): "what are my test scores?" is answered from the signed `test_scores` list, with the page button; never a general-knowledge guess.
+        if (platformOfPartner(input.auth.tenantId) === "vidysea" && !deps.blockPortalJourney && isOwnTestScoresAsk(input.text) && !stressSignal(input.text)) {
+          const lang = dataPageLang(input.text);
+          const own = ownTestScoresReply(input.memory?.facts ?? [], input.emptyVidyseaLists, lang);
+          const page = pageForDataTool("vidysea_test_scores", input.auth.tenantId);
+          const link = page ? renderDataPageLink(page, lang) : undefined;
+          const tail = link ? `\n\n${link.line}` : "";
+          const message = own.body.slice(0, Math.max(0, PATHLYNKS_MESSAGE_MAX - tail.length)) + tail;
+          return { ...langState, result: { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: "navigate_steps" as const, claimSourceKinds: [], noToolReply: true,
+            ...(own.shown ? { livePortalResult: "vidysea_list" as const } : {}) } }; // every Vidysea tenant: a reply that shows live score rows must not be stored with them
         }
         const journey = portalJourney(input.auth.tenantId,s.typedText ?? input.text);
         if (journey && !stressSignal(input.text)) {

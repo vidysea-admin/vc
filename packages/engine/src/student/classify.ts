@@ -4281,7 +4281,10 @@ export const KNOWN_UNIVERSITIES: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bUniversity of (?:Oxford|Cambridge|Edinburgh|Manchester|Warwick)\b|\bImperial College\b|\bKing['\u2019]s College London\b/iu, "uk"],
   [/\bUCL\b|\bLSE\b/u, "uk"],
   [/\bUniversity of (?:Toronto|British Columbia|Waterloo|Alberta)\b|\bMcGill\b/iu, "canada"], [/\bUBC\b/u, "canada"],
-  [/\bUniversity of (?:Melbourne|Sydney)\b|\bMonash\b/iu, "australia"], [/\bUNSW\b|\bANU\b/u, "australia"],
+  [/\bUniversity of (?:Melbourne|Sydney)\b|\bMonash\b/iu, "australia"], [/\bUNSW\b|\bANU\b|\bUTS\b|\bRMIT\b|\bUQ\b|\bUWA\b|\bQUT\b/u, "australia"],
+  // 29 Dec: more Australian, UK and Canadian names the review named; a short name is read in capitals, a long one in any case.
+  [/\bUniv(?:ersity)?\.? of Technology,? Sydney\b|\bMacquarie University\b|\bDeakin University\b|\bGriffith University\b|\bUniversity of Queensland\b|\bUniversity of Western Australia\b|\bQueensland University of Technology\b|\bCurtin University\b|\bSwinburne\b|\bUniversity of Adelaide\b|\bUniversity of New South Wales\b|\bWestern Sydney University\b/iu, "australia"],
+  [/\bUniversity of (?:Leeds|York|Sheffield|Birmingham|Bristol|Nottingham|Southampton|Glasgow|Liverpool|Exeter|Durham|Bath)\b|\bLeeds\b/iu, "uk"], [/\bConcordia University\b/iu, "canada"],
   [/\bStanford\b|\bHarvard\b|\bUC Berkeley\b|\bCarnegie Mellon\b|\bColumbia University\b|\bCornell\b/iu, "usa"], [/\bMIT\b|\bCMU\b/u, "usa"],
   [/\bNTU Singapore\b|\bNanyang Technological University\b/iu, "singapore"], [/\bNUS\b/u, "singapore"],
   [/\bTrinity College Dublin\b|\bUniversity College Dublin\b/iu, "ireland"], [/\bUCD\b/u, "ireland"],
@@ -4806,7 +4809,7 @@ const ASKED_BACK_RES = [
 ];
 /** "what was my budget?": the one detail a short plain question asks back. Any other wording is the decide call's to read. */
 export const askedBack = (text: string): string[] => ASKED_BACK_RES.flatMap((re) => re.exec(text.normalize("NFKC"))?.[1] ?? []).slice(0, 1);
-export const VIDYSEA_LIST_KEYS = ["applications","visa_applications","journey_plans","shortlist","saved_scholarships","favourites"] as const;
+export const VIDYSEA_LIST_KEYS = ["applications","visa_applications","journey_plans","shortlist","saved_scholarships","favourites","test_scores"] as const;
 /** 22 Dec (side by side): the open page as the widget read it (untrusted, never stored), and the mark of the one automatic outcome turn. */
 const PAGE_INPUT_FIELDS = { page: PageStateSchema.optional(), outcome: z.literal(true).optional() };
 export const StudentTurnInputSchema = z.discriminatedUnion("mode", [
