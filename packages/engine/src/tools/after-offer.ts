@@ -29,6 +29,8 @@ const TOLD_OFFER = new RegExp([
   "मुझे[^.;!?\\n]{0,80}ऑफ़?र[^.;!?\\n]{0,30}(?:मिला|मिले|मिली|आया|आए)", "मेरे\\s+पास[^.;!?\\n]{0,80}ऑफ़?र",
 ].join("|"), "iu");
 const ACCEPT_ASK = /\baccept|\bchoose|\bpick\b|\bselect|\bdecide|\bbetter\b|\bbest\b|\bcheaper\b|\bcompare|\bwhich\b|\bkaun|\bkonsa|\bkaunsa|\bkon\s+sa|\bchun|\bbehtar|\blu(?:n|\b)|स्वीकार|चुन|कौन|तुलना|बेहतर/iu;
+// "what about fees?", "fees ka kya?" right after our table: the table goes on, it is not a new web question.
+const FEE_FOLLOW = /\b(?:fees?|tuition)\b|फ़?ीस/iu;
 const ACCEPT_ONLY = /\baccept|\bconfirm\b|स्वीकार/iu;
 // A short follow-up after our table: a question about the same choice, or a bare yes.
 const OFF_TOPIC_WORD = /\buniversit|\bcolleges?\b|\bcourses?\b|\bprogramm?es?\b|\bdegrees?\b|\bloans?\b|\bvisa\b|\bielts\b|\bscholarships?\b|\bjob|\bsalary\b|\bcareer/iu;
@@ -109,7 +111,7 @@ function periodOf(piece: string): FeePeriod | undefined {
   if (/\btotal\b|\bwhole\s+course\b|\bentire\b|\bfull\s+course\b|\bin\s+total\b|\bpoore\s+course\b|पूरे\s+कोर्स|कुल/iu.test(piece)) return "total";
   if (/\bsemesters?\b|\bper\s+sem\b|\bterm\b|सेमेस्टर/iu.test(piece)) return "semester";
   if (/\bper\s+month\b|\ba\s+month\b|\bmonthly\b|\bmahine\b|\bmahina\b|प्रति\s+माह|हर\s+महीने/iu.test(piece)) return "month";
-  if (/\bper\s+(?:year|yr|annum|saal)\b|\ba\s+year\b|\byearly\b|\bannual\w*|\bsaalana\b|\bhar\s+saal\b|\beach\s+year\b|\bevery\s+year\b|\/\s*(?:year|yr)\b|सालाना|हर\s+साल|प्रति\s+वर्ष|साल\s+की/iu.test(piece)) return "year";
+  if (/\bper\s+(?:year|yr|annum|saal)\b|\ba\s+year\b|\byearly\b|\bannual\w*|\bsaalana\b|\bhar\s+saal\b|\beach\s+year\b|\bevery\s+year\b|\/\s*(?:year|yr)\b|सालाना|हर\s+साल|प्रति\s+वर्ष|साल\s+की|\bsaal\s+ki\b/iu.test(piece)) return "year";
   return undefined;
 }
 
@@ -122,13 +124,26 @@ function amountNear(piece: string, cue: RegExp): string | undefined {
   return all.find((a) => a.at >= c.index)?.text ?? all.at(-1)?.text;
 }
 
+/** A scholarship amount only when it stands right after the scholarship cue, or just before it ("a 2,000 scholarship"); a fee beside "with scholarship" is not one. */
+function scholarAmount(piece: string): string | undefined {
+  const c = SCHOLAR_CUE.exec(piece);
+  if (!c) return undefined;
+  const feeAt = FEE_CUE.exec(piece)?.index;
+  const all = amountsIn(piece);
+  const after = all.find((a) => a.at >= c.index && (feeAt === undefined || feeAt < c.index || a.at < feeAt));
+  if (after) return after.text;
+  const before = all.filter((a) => a.at < c.index).at(-1);
+  if (before && /^\s*(?:a|an|of|worth)?\s*$/iu.test(piece.slice(before.at + before.text.length, c.index))) return before.text;
+  return undefined;
+}
+
 function factsOfPiece(piece: string, named: boolean): Partial<Record<Field | "feePeriod", string>> {
   const out: Partial<Record<Field | "feePeriod", string>> = {};
   if (THIRD.test(piece) && !FIRST.test(piece.replace(/\bmy\s+(?:friend|brother|sister|cousin)/giu, ""))) return out;
   const money = amountsIn(piece);
   const feePiece = piece.replace(/\bliving\s+(?:costs?|expenses?)\b/giu, (m) => " ".repeat(m.length));
   const schol = SCHOLAR_CUE.test(piece);
-  if (schol) out.scholarship = SCHOL_NONE.test(piece) ? "none" : amountNear(piece, SCHOLAR_CUE) ?? "yes";
+  if (schol) out.scholarship = SCHOL_NONE.test(piece) ? "none" : scholarAmount(piece) ?? "yes";
   if (NO_FEE.test(piece)) out.fees = "none";
   else if (money.length > 0) {
     let fee: string | undefined;
@@ -210,6 +225,10 @@ const VISA_READY = /\bready\b|\breadiness\b|\bchecklist\b|\bam\s+i\s+set\b|\bwha
 const VISA_OTHER = /\bfees?\b|\bcharges?\b|\bcost\b|\bprocessing\b|\bhow\s+long\b|\bwhere\b|\bopen\b|\bpage\b|\btool\b|\binterview\b|\bpost[\s-]?study\b|\bafter\s+(?:my\s+)?(?:studies|graduation|study)\b|kahan|कहाँ|कहां|फीस|फ़ीस|\brejected?\b|\bwill\s+i\s+get\b|\bchances?\b|\bdocuments?\b|\bdocs\b|\bapply\b|\bhard\b|\bdifficult\b/iu;
 const DEPART_ASK = /\bpre[\s-]?departure\b|\bbefore\s+(?:i\s+)?(?:leave|leaving|fly|flying|going|depart\w*|travel\w*|move|moving)\b|\bpacking\b|\bwhat\s+(?:do|should)\s+i\s+(?:do|prepare|pack)\b.*\bbefore\b|(?:jaane|jane|nikalne|rawana\s+hone)\s+se\s+pehle|जाने\s+से\s+पहले|निकलने\s+से\s+पहले|रवाना|विदेश\s+जाने\s+से\s+पहले/iu;
 const DEPART_OTHER = /\bwhere\b|\bopen\b|\bpage\b|\btool\b|kahan|कहाँ|कहां/iu;
+// "before applying", "before the interview", "work part-time before I leave": a different question, not the going-abroad list.
+const DEPART_NOT = /\bappl(?:y|ying|ication)\b|\binterviews?\b|\bpart[\s-]?time\b|\bwork\w*\b|\bexams?\b|\bsubmit\w*\b|\bscholarships?\b|\bloan\b|\bshortlist\w*\b/iu;
+const ABROAD = /\babroad\b|\boverseas\b|\bflights?\b|\bleave\s+india\b|\bvidesh\b|विदेश|\b(?:fly|flying|go|going|move|moving|travel\w*|leave|leaving)\s+to\s+(?:the\s+)?[a-z]{3,}\b/iu;
+const aboutAbroad = (t: string): boolean => countriesInLocalized(t).some((c) => c !== "india") || ABROAD.test(t);
 // Signs of an advance-fee scam around an offer: pay a person, in crypto, or "today or lose the seat".
 const FRAUD = /\bpersonal\s+(?:bank\s+)?(?:account|upi)\b|\bcrypto\w*|\bbitcoin\b|\busdt\b|\bwestern\s+union\b|\bgift\s+cards?\b|\bpay\s+(?:today|now|immediately)\s+or\s+(?:lose|miss|forfeit)|\bor\s+(?:i|you|we)\s+(?:will\s+)?(?:lose|miss)\s+(?:the\s+)?(?:seat|offer|admission)|\bor\s+lose\s+(?:the\s+)?(?:seat|offer|admission)|\b(?:agent|consultant)\b[^.;!?\n]{0,50}\b(?:asks?|says?|wants?|told)\b[^.;!?\n]{0,40}\bpay|\bwhatsapp\b[^.;!?\n]{0,40}\b(?:pay|deposit)\b|\bguaranteed\s+(?:visa|admission)\b|पर्सनल\s+अकाउंट|क्रिप्टो|\bpersonal\s+account\s+mein\b/iu;
 const PAY_CUE = /\bdeposit\b|\bpay\w*\b|\bfees?\b|\bseat\b|\bpaise\b|जमा|भुगतान|पैसे/iu;
@@ -232,13 +251,13 @@ const hasVisaLead = (a: string): boolean => /isa checklist|isa ki checklist|व�
 export function afterOfferAsk(text: string, earlierStudent: readonly string[], earlierAnswers: readonly string[] = []): AfterOfferKind | undefined {
   const t = norm(text);
   if (t.length > 1200) return undefined;
-  if (VISA_WORD.test(t) && VISA_READY.test(t) && !VISA_OTHER.test(t)) return "visa";
-  if (DEPART_ASK.test(t) && !DEPART_OTHER.test(t)) return "depart";
+  if (VISA_WORD.test(t) && VISA_READY.test(t) && !VISA_OTHER.test(t) && !(THIRD.test(t) && !FIRST.test(t.replace(/\bmy\s+(?:friend|brother|sister|cousin)/giu, "")))) return "visa";
+  if (DEPART_ASK.test(t) && !DEPART_OTHER.test(t) && !DEPART_NOT.test(t) && (/\bpre[\s-]?departure\b/iu.test(t) || aboutAbroad(t) || earlierStudent.some((q) => aboutAbroad(norm(q)) || TOLD_OFFER.test(norm(q)) || VISA_WORD.test(norm(q))))) return "depart";
   const lastA = earlierAnswers.at(-1) ?? "";
   const told = offersFrom([...earlierStudent, t], offersFromAnswer(lastA));
   if (told.length < 2) return undefined;
   if (TOLD_OFFER.test(t) && ACCEPT_ASK.test(t) && !BANKISH.test(t)) return "compare";
-  if (hasLead(lastA) && (YES.test(t) || (ACCEPT_ASK.test(t) && t.split(/\s+/u).length <= 14 && !OFF_TOPIC_WORD.test(t) && !BANKISH.test(t)))) return "compare";
+  if (hasLead(lastA) && ((FEE_FOLLOW.test(t) && t.split(/\s+/u).length <= 8 && !BANKISH.test(t)) || YES.test(t) || (ACCEPT_ASK.test(t) && t.split(/\s+/u).length <= 14 && !OFF_TOPIC_WORD.test(t) && !BANKISH.test(t)))) return "compare";
   if (ACCEPT_ONLY.test(t) && !BANKISH.test(t) && earlierStudent.some((q) => TOLD_OFFER.test(norm(q)))) return "compare";
   return undefined;
 }
@@ -417,10 +436,12 @@ function mineOnly(texts: readonly string[]): string[] {
   return out;
 }
 
+// A wish, a plan, a condition or a question ticks nothing.
+const WISHY = /\?|\b(?:want|wants|wish|hope|planning|plan|will|would|if|should|could|going\s+to|whether|chahta|chahti|chahiye|agar)\b|अगर|चाहता|चाहती|चाहिए/iu;
 function stepStatus(step: Step, said: readonly string[], facts: readonly string[], offerCount: number): Status {
   let status: Status = step.key === "offer" && offerCount > 0 ? "done" : "unknown";
   for (const clause of [...mineOnly(said), ...facts]) {
-    if (!step.cue.test(clause)) continue;
+    if (!step.cue.test(clause) || WISHY.test(clause)) continue;
     if (NEG.test(clause)) status = "missing";
     else if (POS.test(clause) || (step.score && /\d(?:\.\d)?/u.test(clause))) status = "done";
   }
@@ -437,6 +458,7 @@ function chosenCountry(text: string, said: readonly string[], offers: readonly O
   if (now.length > 1) return undefined;
   const fromOffers = [...new Set(offers.map((o) => o.country).filter((c): c is string => c !== undefined))];
   if (fromOffers.length === 1) return fromOffers[0];
+  if (fromOffers.length > 1) return undefined; // offers in two countries: ask which, never take it from other talk
   const talk = [...new Set(said.flatMap(named))];
   return talk.length === 1 ? talk[0] : undefined;
 }

@@ -297,3 +297,40 @@ test("offer graph: a signed-in Vidysea student continues the offers from the sav
   const two = await run("UCD fee is €18,000 per year", [{ role: "user", text: q1 }, { role: "assistant", text: one.response.message ?? "" }]);
   assert.ok((two.response.message ?? "").includes("€18,000 (per year)"), two.response.message);
 });
+
+test("offer repair 2: the pre-departure list is only about going abroad", () => {
+  for (const s of ["what should I do before applying to universities", "Can I work part-time before I leave?", "what to do before leaving for the interview", "what should I do before I leave the house"]) {
+    assert.equal(afterOfferAsk(s, []), undefined, s);
+  }
+  for (const s of ["what to do before I fly to Germany", "before I leave India what should I prepare", "pre-departure checklist please", "what should I do before my flight"]) {
+    assert.equal(afterOfferAsk(s, []), "depart", s);
+  }
+  assert.equal(afterOfferAsk("what should I do before I leave", ["I got a visa for Germany"]), "depart");
+  assert.equal(afterOfferAsk("what should I do before I leave", []), undefined);
+});
+
+test("offer repair 2: a scholarship amount is only one that stands at the scholarship; a fee beside it is not one", () => {
+  const sch = (text: string) => offersFrom([`I have offers from UCD and TU Munich. ${text}`]).find((o) => o.name === "UCD")!;
+  assert.equal(sch("UCD fee €8,000 per year with scholarship").scholarship, "yes");
+  assert.equal(sch("UCD fee €1,000 per year after a 50% waiver").scholarship, "yes");
+  assert.equal(sch("UCD scholarship €2,000").scholarship, "€2,000");
+  assert.equal(sch("UCD gives a €2,000 scholarship").scholarship, "€2,000");
+});
+
+test("offer repair 2: a fee follow-up right after our table continues the table", () => {
+  const first = afterOfferReply("I have offers from TU Munich and UCD, which should I accept?", [], "en", opts)!;
+  for (const q of ["what about fees?", "fees ka kya?"]) {
+    const r = afterOfferReply(q, [{ q: "I have offers from TU Munich and UCD, which should I accept?", a: first.message }], "en", opts);
+    assert.equal(r?.kind, "compare", q);
+  }
+});
+
+test("offer repair 2: a visa ask about someone else, wishes and questions tick nothing, two countries ask which", () => {
+  assert.equal(afterOfferAsk("my sister has an offer from UCL and a visa ready", []), undefined);
+  const r = afterOfferReply("am I ready for the visa?", [{ q: "I want to have insurance. If I get IELTS 7 I will go to Germany. Will an IELTS of 5.5 be enough?", a: "" }], "en", opts)!;
+  assert.ok(r && r.kind === "visa");
+  assert.doesNotMatch(r.message, /(?:insurance|English)[^\n]*done/iu, r.message);
+  const two = afterOfferReply("Am I ready for the visa?", [{ q: "I have offers from TU Munich and UCD. The weather in Dublin is cold.", a: "" }], "en", opts)!;
+  assert.ok(two && two.kind === "visa");
+  assert.match(two.message, /which country/iu, two.message);
+});
