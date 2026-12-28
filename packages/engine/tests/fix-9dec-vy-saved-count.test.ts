@@ -151,3 +151,17 @@ test("VY-S-030 review 2: the university split is shown only when every row's typ
   const typed = await ask(q, [], READER([{ item_type: "University", item_name: "Example University" }, { item_type: "programme", item_name: "MSc Data Science" }]));
   assert.ok(typed.response.message.startsWith("You have 2 favourites saved on Vidysea, 1 of them universities.\n"), typed.response.message);
 });
+
+// 28 Dec (admin report): the engine says "the portal record was read" itself, only where a read succeeded, also for an empty list, never from a display flag.
+test("28 Dec recordRead: set when the reader answered (also an empty list), absent when it failed or only the signed profile was used", async () => {
+  const some = await ask("show my favourite universities", [], READER([{ item_type: "university", item_name: "Example University" }]));
+  assert.equal((some as { recordRead?: true }).recordRead, true);
+  const empty = await ask("show my favourite universities", [], READER([]));
+  assert.equal((empty as { recordRead?: true }).recordRead, true);
+  const failed = await ask("show my favourite universities", [], { vidysea: { getStudentProfile: async () => ({ ok: true, rows: [] }), getShortlistedProgrammes: async () => ({ ok: true, rows: [] }), getFavourites: async () => ({ ok: false }) } });
+  assert.equal((failed as { recordRead?: true }).recordRead, undefined);
+  const shortlistEmpty = await ask("show my shortlisted programmes", [], READER([]));
+  assert.equal((shortlistEmpty as { recordRead?: true }).recordRead, true);
+  const fromProfile = await ask("show my favourite universities", [FAVS]);
+  assert.equal((fromProfile as { recordRead?: true }).recordRead, undefined);
+});

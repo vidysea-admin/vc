@@ -98,6 +98,8 @@ export const COLLECTION_NAMES = {
   source_artifacts: "source_artifacts",
   audit_log: "audit_log",
   turn_usage: "turn_usage",
+  // 28 Dec (feature 26): per-site marks of test students by keyed hash ({ _id: site:key, siteId, studentKey, markedBy, markedAt }); no plain id.
+  test_accounts: "test_accounts",
   // unified-history (unit E): one student across both sites. vc_persons: one row per VC person (random id, status, merge marker; no
   // student id, so nothing to erase). vc_person_links: one row per site account (tenantId, studentId, vcPersonId), written through that
   // site's tenant-scoped Db so a site's erasure removes its own link. Both live only in the virtual_counsellor database.

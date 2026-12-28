@@ -50,6 +50,7 @@ import {
   type ErasureRequestDoc,
 } from "../src/erasure.js";
 import { TEST_ERASURE_CONFIG, confirmTwiceAndApprove } from "../src/testing.js";
+import { studentKeyOf } from "../src/admin-store.js";
 import { applyApprovedDiff, recordSessionTranscript, readSessionTranscript, resolveCitationSpan } from "../src/facts.js";
 import { DEFAULT_MONGO_CLIENT_TIMEOUT_MS } from "../src/client.js";
 import { tenantIdOf, tenantScopedDb } from "../src/tenant.js";
@@ -2622,4 +2623,38 @@ test("N1/E1: a guestLogDb factory that throws (a scoped handle) fails only the g
   const line = err.receipt.collections.find((l: any) => l.collection === COLLECTION_NAMES.guest_chat_log);
   assert.ok(line && line.outcome === "failed" && line.error === "guest_log_db_required");
   assert.equal((log.all() as any[])[0].q, "RAW-QUESTION");
+});
+
+// ---------------------------------------------------------------------------
+// 28 Dec (feature 26): a marked test student is erased with the student (the mark is keyed by the student's id, so it is theirs)
+// ---------------------------------------------------------------------------
+
+const MARK_KEY = "synthetic-usage-key-for-erasure-test-0123456789";
+const markKeyOf = (site: string, studentId: string) => studentKeyOf(MARK_KEY, site, studentId);
+
+test("test marks: erasing a student deletes their own mark on each site, counts it on the receipt, and leaves other students' marks", async () => {
+  const { db, fakeDb, a } = await seedTwo();
+  const marks = coll(fakeDb, COLLECTION_NAMES.test_accounts);
+  const mark = (site: string, id: string) => ({ _id: `${site}:${markKeyOf(site, id)}`, siteId: site, studentKey: markKeyOf(site, id), markedBy: "viewer-1", markedAt: "2026-11-01T00:00:00.000Z" });
+  marks.seed(mark("tenant-a", a.studentId));
+  marks.seed(mark("tenant-b", a.studentId)); // the same student on a second site
+  marks.seed(mark("tenant-a", "stu-B"));
+  const requestId = await confirmedRequest(db, a.studentId);
+  const out = await executeErasure(db, requestId, { guestTenants: ["tenant-a", "tenant-b"], testMarks: { keyOf: markKeyOf, db: () => db } });
+  assert.equal(out.status, "completed");
+  assert.deepEqual(marks.all().map((m: any) => m._id), [`tenant-a:${markKeyOf("tenant-a", "stu-B")}`]);
+  assert.ok(out.receipt.collections.some((l) => l.collection === COLLECTION_NAMES.test_accounts && l.outcome === "purged" && l.deleted === 2 && l.remaining === 0));
+});
+
+test("test marks: a scoped Db is refused for the mark sweep and the request stays retryable (never a silent 'purged')", async () => {
+  const { db, a } = await seedTwo();
+  const scoped = tenantScopedDb(db, "tenant-a");
+  const requestId = await confirmedRequest(db, a.studentId);
+  await assert.rejects(executeErasure(db, requestId, { guestTenants: ["tenant-a"], testMarks: { keyOf: markKeyOf, db: () => scoped } }), (e: unknown) => e instanceof ErasureIncompleteError && e.receipt.collections.some((l) => l.collection === COLLECTION_NAMES.test_accounts && l.outcome === "failed"));
+});
+
+test("test marks: without the option the erasure is as before and no mark line is added", async () => {
+  const { db, a } = await seedTwo();
+  const out = await executeErasure(db, await confirmedRequest(db, a.studentId), {});
+  assert.ok(out.status === "completed" && !out.receipt.collections.some((l) => l.collection === COLLECTION_NAMES.test_accounts));
 });

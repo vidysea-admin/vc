@@ -8,7 +8,9 @@ import { createHash } from "node:crypto";
 import { createAdminStore, studentKeyOf } from "@vc/db";
 import { createFakeDb } from "@vc/db/testing";
 import { createUsageSink } from "../src/admin-routes.js";
-import { adult, call, chatWorld, CRISIS_TEXT, everythingStored, newThread, studentToken, turnsPath } from "./chat-fixtures.js";
+import { MockProvider } from "@vc/providers";
+import { recordingKb } from "./anonymous-fixtures.js";
+import { adult, call, chatWorld, CRISIS_TEXT, GERMANY_QUESTION, everythingStored, newThread, studentToken, turnsPath } from "./chat-fixtures.js";
 import { MASTER_KEY } from "./admin-fixtures.js";
 
 const SITE = "pathlynks";
@@ -150,5 +152,95 @@ test("7 Dec speed: a signed-in turn's row carries its step times as named whole 
     assert.ok(!JSON.stringify(u.rows()).includes(CANARY));
   } finally {
     u.w.cleanup();
+  }
+});
+
+test("feature 26: a chat turn's usage row carries a fixed topic, a profile status and a keyed conversation hash, and no text or raw thread id", async () => {
+  const u = usageWorld();
+  try {
+    const token = await studentToken(adult("stu-usage-f26", SITE));
+    const threadId = await newThread(u.w, token, "stu-usage-f26");
+    const res = await call(u.w, "POST", turnsPath("stu-usage-f26", threadId), { token, body: { text: `tell me about careers ${CANARY}`, clientTurnId: "u-f26-1" } });
+    assert.equal(res.status, 200, res.body);
+    const row = u.rows()[0]!;
+    assert.ok(typeof row.topic === "string" && ["careers", "general_questions"].includes(row.topic), String(row.topic));
+    assert.ok(["arrived", "missing", "not_needed"].includes(String(row.profile)));
+    assert.match(String(row.conversationKey), /^[0-9a-f]{64}$/);
+    const text = JSON.stringify(u.rows());
+    assert.ok(!text.includes(threadId) && !text.includes(CANARY));
+  } finally {
+    u.w.cleanup();
+  }
+});
+
+test("28 Dec: the chat writer stores exact topic, action, handover, profile and outcome for given turns (a constant would fail)", async () => {
+  const cases: Array<{ text: string; want: Record<string, unknown>; guardrail?: string; answered: boolean }> = [
+    { text: GERMANY_QUESTION, want: { topic: "general_questions", profile: "not_needed", outcome: "answered" }, answered: true },
+    { text: CRISIS_TEXT, want: { topic: "general_questions", profile: "not_needed", outcome: "safety" }, guardrail: "crisis", answered: false },
+    // A record tool was chosen but no live portal record was shown on this site: "missing", although the reply itself was fine.
+    { text: "show me my shortlisted programmes", want: { topic: "shortlist", profile: "missing", outcome: "answered" }, answered: true },
+    { text: "tell me about careers that suit me", want: { topic: "careers", profile: "missing", outcome: "answered" }, answered: true },
+  ];
+  for (const [i, c] of cases.entries()) {
+    const u = usageWorld();
+    try {
+      const id = `stu-f26-exact-${i}`;
+      const token = await studentToken(adult(id, SITE));
+      const threadId = await newThread(u.w, token, id);
+      const res = await call(u.w, "POST", turnsPath(id, threadId), { token, body: { text: c.text, clientTurnId: `exact-${i}` } });
+      assert.equal(res.status, 200, res.body);
+      const rows = u.rows();
+      assert.equal(rows.length, 1, c.text);
+      const row = rows[0]!;
+      for (const [k, v] of Object.entries(c.want)) assert.equal(row[k], v, `${c.text}: ${k}`);
+      assert.equal(row.guardrail, c.guardrail, c.text);
+      assert.equal(row.answered, c.answered, c.text);
+      assert.equal(row.action, undefined, c.text); // no host link in these replies
+      assert.equal(row.handover, undefined, c.text);
+      assert.equal(row.conversationKey, studentKeyOf(hmacKeyOf(MASTER_KEY), SITE, `conversation:${threadId}`), "the key is the keyed hash of the thread id");
+    } finally {
+      u.w.cleanup();
+    }
+  }
+});
+
+test("28 Dec: conversationKey is written only by the usage sink, as a keyed hash of the conversation id, and the id itself is never stored", async () => {
+  const admin = createFakeDb();
+  const store = createAdminStore(admin.db, { masterKey: MASTER_KEY });
+  const sink = createUsageSink(store, MASTER_KEY, () => "2026-11-10T10:00:00.000Z");
+  const meter = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
+  await sink.record({ siteId: SITE, studentId: "stu-k1", mode: "chat", latencyMs: 5, answered: true, conversationId: "thread-secret-1" }, meter);
+  await sink.record({ siteId: SITE, mode: "guest", latencyMs: 5, answered: true, conversationId: "GuestChatIdAAAAAAAAAAAA" }, meter);
+  const rows = admin.fakeDb.collection("turn_usage").all() as Record<string, unknown>[];
+  assert.equal(rows[0]!.conversationKey, studentKeyOf(hmacKeyOf(MASTER_KEY), SITE, "conversation:thread-secret-1"));
+  assert.match(String(rows[1]!.conversationKey), /^[0-9a-f]{64}$/);
+  assert.ok(!JSON.stringify(rows).includes("thread-secret-1") && !JSON.stringify(rows).includes("GuestChatIdAAAA"));
+  // a stored row can only carry a 64-hex value there: anything else loses the new fields, never the row
+  await store.usage.record({ at: "2026-11-10T10:00:00.000Z", siteId: SITE, mode: "chat", inputTokens: 0, outputTokens: 0, costUsd: 0, latencyMs: 1, answered: true, conversationKey: "thread-secret-1", topic: "careers" } as never);
+  const last = (admin.fakeDb.collection("turn_usage").all() as Record<string, unknown>[])[2]!;
+  assert.equal(last.conversationKey, undefined);
+  assert.equal(last.topic, undefined);
+});
+
+test("28 Dec: a signed-in turn that ends in the retryable apology is counted as failed, with no text; a sink that throws never changes the reply", async () => {
+  for (const throwing of [false, true]) {
+    const kb = recordingKb();
+    kb.searchKb = () => new Promise(() => undefined);
+    const screen = new MockProvider({ responses: { "concern-classifier": { severity: "none", likelyBenign: true, rationale: "synthetic" } as never } });
+    const u = usageWorld({ kb, deps: { turnDeadlineMs: 80, graph: { safetyScreen: { provider: screen } } } }, throwing ? (s) => ({ ...s, record: async () => { throw new Error("sink down"); } }) : undefined);
+    try {
+      const res = await turn(u.w, "stu-usage-fail", `${GERMANY_QUESTION} ${CANARY}`, 90);
+      assert.equal(res.status, 200, res.body);
+      assert.match(res.json.message, /try again/i);
+      if (throwing) continue;
+      const rows = u.rows();
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0]!.outcome, "failed");
+      assert.equal(rows[0]!.answered, false);
+      assert.equal(rows[0]!.mode, "chat");
+      assert.ok(!JSON.stringify(rows).includes(CANARY) && !JSON.stringify(rows).includes("stu-usage-fail"));
+    } finally {
+      u.w.cleanup();
+    }
   }
 });

@@ -35,7 +35,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { fileURLToPath } from "node:url";
 import { AnonymousTurnOptionsSchema, AnonymousTurnResponseSchema, ANONYMOUS_COUNTER_KINDS, GUEST_CHAT_ID_PATTERN, PageStateSchema, resolveLimits, type PageState } from "@vc/schemas";
-import { GUEST_CLAIM_ERASED, MIN_AUDIT_HMAC_KEY_LENGTH } from "@vc/db";
+import { GUEST_CLAIM_ERASED, MIN_AUDIT_HMAC_KEY_LENGTH, usageFieldsOf } from "@vc/db";
 import type { AnonymousCounterDoc, GuestChatLogDoc } from "@vc/db";
 import {
   PATHLYNKS_PUBLIC_PAGE_IDS,
@@ -1265,7 +1265,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
               withDeadline(
                 (async () => {
                   if (!charge(usageBudgetState, deps.usageBudget ?? GUEST_USAGE_BUDGET)) return;
-                  await usage.record({ siteId: tenantKey, mode: "guest", latencyMs: Math.max(0, Date.now() - turnStart), answered: parsed.data.state === "ok", ...(parsed.data.state === "escalated" ? { guardrail: "crisis" } : {}), ...(Object.keys(stages).length > 0 ? { stages: { ...stages } } : {}) }, meter);
+                  await usage.record({ siteId: tenantKey, mode: "guest", latencyMs: Math.max(0, Date.now() - turnStart), answered: parsed.data.state === "ok", ...(chatId === undefined ? {} : { conversationId: chatId }), fields: usageFieldsOf({ ...(result.selectedTool === undefined ? {} : { selectedTool: result.selectedTool }), ...(parsed.data.hostAction ? { hostActionUrl: parsed.data.hostAction.url } : {}), state: parsed.data.state, ...(result.retryable === true ? { retryable: true } : {}), signedIn: false }), ...(parsed.data.state === "escalated" ? { guardrail: "crisis" } : {}), ...(Object.keys(stages).length > 0 ? { stages: { ...stages } } : {}) }, meter);
                 })(),
                 deadlineMs,
               ).catch(() => safeLog({ level: "error", event: "anonymous_usage_failed", ts: new Date().toISOString() })),

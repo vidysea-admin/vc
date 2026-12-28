@@ -106,6 +106,7 @@ import {
   readApplicationDraft,
   restoreApplicationDraft,
   saveApplicationDraft,
+  usageFieldsOf,
   type DraftSaved,
 } from "@vc/db";
 import {
@@ -446,7 +447,7 @@ export interface UsageMeter {
  */
 export interface TurnUsageSink {
   scope<T>(fn: (meter: UsageMeter) => Promise<T>): Promise<T>;
-  record(entry: { siteId: string; studentId?: string; mode: "chat" | "voice" | "guest"; latencyMs: number; answered: boolean; guardrail?: string; stages?: Record<string, number> }, meter: UsageMeter): Promise<void>;
+  record(entry: { siteId: string; studentId?: string; mode: "chat" | "voice" | "guest"; latencyMs: number; answered: boolean; guardrail?: string; stages?: Record<string, number>; fields?: ReturnType<typeof usageFieldsOf>; conversationId?: string }, meter: UsageMeter): Promise<void>;
 }
 
 /** A server-verified pairing for two specific tenants. */
@@ -2327,6 +2328,12 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       // A12: the provider chain failed. The apology is shown, nothing is kept and nothing is counted, so the retry runs again.
       if (result.retryable) {
         await abandon();
+        // 28 Dec: the failed turn is counted too (text-free, outcome "failed"); a write failure never reaches the reply.
+        if (deps.usage) {
+          await deps.usage
+            .record({ siteId: ctx.tenantId, studentId: ctx.studentId, mode: "chat", latencyMs: Math.max(0, nowMs() - turnStartedMs), answered: false, conversationId: threadId, fields: usageFieldsOf({ ...(result.selectedTool === undefined ? {} : { selectedTool: result.selectedTool }), state: response.state, retryable: true, signedIn: true }) }, meter)
+            .catch(() => logEvent("chat_usage_write_failed"));
+        }
         if (snapshot?.policy.startsWith("linked-v1:") && !await publicationCurrent())
           return respond(409,{error:"memory_changed",retryWithNewTurn:true});
         return respond(200, response);
@@ -2492,7 +2499,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         if (deps.usage) {
           const guardrail = response.state === "escalated" ? "crisis" : response.state === "concern" ? "concern" : undefined;
           await deps.usage
-            .record({ siteId: ctx.tenantId, studentId: ctx.studentId, mode: "chat", latencyMs: Math.max(0, nowMs() - turnStartedMs), answered: response.state === "ok", ...(guardrail ? { guardrail } : {}), ...(Object.keys(stages).length > 0 ? { stages: { ...stages } } : {}) }, meter)
+            .record({ siteId: ctx.tenantId, studentId: ctx.studentId, mode: "chat", latencyMs: Math.max(0, nowMs() - turnStartedMs), answered: response.state === "ok", conversationId: threadId, fields: usageFieldsOf({ ...(result.selectedTool === undefined ? {} : { selectedTool: result.selectedTool }), ...(response.hostAction ? { hostActionUrl: response.hostAction.url } : {}), state: response.state, signedIn: true, recordArrived: result.recordRead === true }), ...(guardrail ? { guardrail } : {}), ...(Object.keys(stages).length > 0 ? { stages: { ...stages } } : {}) }, meter)
             .catch(() => logEvent("chat_usage_write_failed"));
         }
         if (redactors.gapPending === true) await incrementGapCount(db, { kind: "no_sourced_answer" }, { now: nowDate() }).catch(() => logEvent("chat_write_failed", { write: "gap" }));

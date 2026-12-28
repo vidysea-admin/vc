@@ -1051,6 +1051,12 @@ export interface ExecuteErasureOptions {
    * rows. Absent with an unscoped `db` = `db` is used. Absent with a scoped `db` = the guest sweep fails the request (never a silent "purged").
    */
   guestLogDb?: Db | (() => Db);
+  /**
+   * 28 Dec (feature 26): a marked test student is erased with the student. The mark is keyed by the student's id (HMAC), so it is theirs. `keyOf(site, studentId)` is the same keyed hash the usage rows
+   * and the admin console use (the API passes it from the admin master key; this package never holds that key). `db` is an UNSCOPED handle (or factory) for test_accounts, which carries `siteId`, not `tenantId`.
+   * The sites are `guestTenants`, else the tenant of `db`. A failure fails the request like any other collection; absent = no sweep.
+   */
+  testMarks?: { keyOf(siteId: string, studentId: string): string; db?: Db | (() => Db) };
   /** H3: called with "guest_claims_present_without_key" when this store holds claim markers but no usable claim key was given (the route logs it once). */
   warn?: (event: "guest_claims_present_without_key") => void;
 }
@@ -1737,6 +1743,8 @@ export const ERASURE_EXEMPT_COLLECTIONS = {
     "vc-admin-control: append-only record of Admin Console writes (staff actor id, action, target, ok); it must survive and names no student",
   [COLLECTION_NAMES.vc_persons]:
     "unified-history (unit E): one row per VC person holding only a random id, a status, a merge pointer and timestamps; it names no student, tenant or subject (the per-site link rows in vc_person_links do, and are erased by studentId), so there is nothing to erase for a student",
+  [COLLECTION_NAMES.test_accounts]:
+    "feature 26: per-site list of keyed hashes an admin marked as test students (HMAC, never an id or text). The mark is derived from the student's id, so it is erased with the student by the keyed sweep in executeErasure (options.testMarks), which has no plan step because the key is not a selector",
   [COLLECTION_NAMES.turn_usage]:
     "vc-admin-control: one text-free usage row per turn (site, HMAC student key, tokens, cost, latency, guardrail name); no message text and no raw student id, so there is nothing to erase for a student",
 } as const;
@@ -1963,6 +1971,28 @@ export async function executeErasure(db: Db, requestId: string, options: Execute
       }
     }
 
+    // 28 Dec: the test-student mark (see ExecuteErasureOptions.testMarks). Deleted and read back by its exact _id (site:key).
+    let marksLine: ErasureCollectionLine | undefined;
+    if (options.testMarks !== undefined && !halt) {
+      const name = COLLECTION_NAMES.test_accounts;
+      try {
+        const given = options.testMarks.db;
+        const handle = (typeof given === "function" ? given() : given) ?? db;
+        if (tenantIdOf(handle) !== undefined) throw Object.assign(new Error("test_marks_db_required"), { name: "test_marks_db_required" });
+        const own = tenantIdOf(db);
+        const sites = [...new Set(options.guestTenants ?? (own === undefined ? [] : [own]))];
+        if (sites.length === 0) throw Object.assign(new Error("test_marks_sites_required"), { name: "test_marks_sites_required" });
+        const ids = sites.map((site) => `${site}:${options.testMarks!.keyOf(site, studentId)}`);
+        const res = await handle.collection<Record<string, unknown>>(name).deleteMany({ _id: { $in: ids } } as never, { timeoutMS: ERASURE_PURGE_OP_TIMEOUT_MS });
+        deleted.set(name, (deleted.get(name) ?? 0) + (res.deletedCount ?? 0));
+        const remaining = await handle.collection<Record<string, unknown>>(name).countDocuments({ _id: { $in: ids } } as never, { timeoutMS: ERASURE_PURGE_OP_TIMEOUT_MS });
+        marksLine = { collection: name, outcome: "purged", deleted: deleted.get(name) ?? 0, remaining };
+      } catch (err) {
+        failed.set(name, errorLabel(err));
+        marksLine = { collection: name, outcome: "failed", deleted: deleted.get(name) ?? 0, remaining: Number.MAX_SAFE_INTEGER, error: errorLabel(err) };
+      }
+    }
+
     if (guestKey === undefined && rounds === 1 && options.warn && guestDbUsable) {
       try {
         for (const tenant of new Set(options.guestTenants ?? [])) {
@@ -2000,6 +2030,7 @@ export async function executeErasure(db: Db, requestId: string, options: Execute
       collections.push(line);
     }
     if (guestLine) collections.push(guestLine);
+    if (marksLine) collections.push(marksLine);
     totalRemaining = Math.min(
       Number.MAX_SAFE_INTEGER,
       collections.reduce((sum, l) => sum + l.remaining, 0),

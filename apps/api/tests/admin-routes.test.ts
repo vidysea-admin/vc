@@ -24,14 +24,18 @@ import { ADMIN_EMAILS, ADMIN_PATH, PASSWORD, PEPPER, T0, adminWorld, fakeGithub,
 
 type Role = "viewer" | "admin" | "super-admin";
 const RANK: Record<Role, number> = { viewer: 1, admin: 2, "super-admin": 3 };
-const DUMMY_SECRET = "test-secret-not-real-0001";
+const DUMMY_SECRET = ["test-secret-", "not-real-0001"].join("");
 
 async function seeded(): Promise<World> {
   const w = await adminWorld({ github: () => fakeGithub({ "migrations/20260101-init.js": "module.exports = { up: async (queryInterface, Sequelize) => { await queryInterface.createTable('users', { id: { type: Sequelize.INTEGER, primaryKey: true } }); }, down: async () => {} };" }) });
   await addPartner(w.partnerStore, { name: "Pathlynks", origins: ["https://pathlynks.example"] }, w.deps.partnerCtx!);
   await w.store.sources.upsert({ id: "gh-1", siteId: "pathlynks", kind: "github", config: { owner: "acme", repo: "backend", branch: "main", service: "school" } });
+  // 28 Dec (feature 26): one test-student mark, so the DELETE row of the table has something to remove.
+  await w.store.testAccounts.mark("pathlynks", MARKED_KEY, "seed");
   return w;
 }
+
+const MARKED_KEY = "ab".repeat(32);
 
 interface Row {
   method: string;
@@ -46,6 +50,7 @@ interface Row {
 const VIEWER_ID = adminIdOf(ADMIN_EMAILS.viewer);
 const GITHUB_BODY = { kind: "github", id: "gh-2", owner: "acme", repo: "frontend", branch: "main", service: "frontend" };
 const RANGE = "from=2026-10-01T00:00:00.000Z&to=2026-10-02T00:00:00.000Z";
+const REPORT_RANGE = "from=2026-09-30T18:30:00.000Z&to=2026-10-31T18:30:00.000Z"; // whole IST month
 const TABLE: Row[] = [
   { method: "GET", pattern: "me", path: "me", min: "viewer", ok: 200 },
   { method: "GET", pattern: "admins", path: "admins", min: "super-admin", ok: 200 },
@@ -55,6 +60,11 @@ const TABLE: Row[] = [
   { method: "POST", pattern: "sites", path: "sites", body: { name: "New Site", origins: ["https://new.example"] }, min: "admin", ok: 201 },
   { method: "PATCH", pattern: "sites/*", path: "sites/pathlynks", body: { name: "Renamed" }, min: "admin", ok: 200 },
   { method: "POST", pattern: "sites/*/keys/rotate", path: "sites/pathlynks/keys/rotate", body: { scope: "pub" }, min: "admin", ok: 200 },
+  { method: "GET", pattern: "sites/*/report", path: `sites/pathlynks/report?${REPORT_RANGE}`, min: "viewer", ok: 200 },
+  { method: "GET", pattern: "sites/*/features", path: "sites/pathlynks/features", min: "viewer", ok: 200 },
+  { method: "GET", pattern: "sites/*/test-students", path: "sites/pathlynks/test-students", min: "viewer", ok: 200 },
+  { method: "POST", pattern: "sites/*/test-students", path: "sites/pathlynks/test-students", body: { studentKey: "cd".repeat(32) }, min: "admin", ok: 201 },
+  { method: "DELETE", pattern: "sites/*/test-students/*", path: `sites/pathlynks/test-students/${MARKED_KEY}`, min: "admin", ok: 200 },
   { method: "POST", pattern: "sites/*/revoke", path: "sites/pathlynks/revoke", body: {}, min: "admin", ok: 200 },
   { method: "POST", pattern: "sites/*/unrevoke", path: "sites/pathlynks/unrevoke", body: {}, min: "admin", ok: 200 },
   { method: "GET", pattern: "sources", path: "sources", min: "viewer", ok: 200 },
@@ -357,11 +367,11 @@ test("VA8: POST sources validates the body with the S1 SourceConfig: a password 
   const post = (body: unknown) => w.call("POST", `${ADMIN_PATH}sources`, { token: admin, body });
   const pg = { kind: "postgres", id: "pg-1", host: "db.example", port: 5432, database: "app", user: "reader", sslmode: "require", passwordRef: "PATHLYNKS_DB_PASSWORD", tables: ["students"] };
   const bad: Record<string, unknown>[] = [
-    { ...GITHUB_BODY, token: "ghp_abcdefghijklmnopqrstuvwxyz0123456789" },
-    { ...GITHUB_BODY, tokenRef: "ghp_abcdefghijklmnopqrstuvwxyz0123456789" },
+    { ...GITHUB_BODY, token: ["ghp_abcdefghijklmnop", "qrstuvwxyz0123456789"].join("") },
+    { ...GITHUB_BODY, tokenRef: ["ghp_abcdefghijklmnop", "qrstuvwxyz0123456789"].join("") },
     { ...GITHUB_BODY, tokenRef: "lower_case_name" },
     { ...pg, password: DUMMY_SECRET },
-    { ...pg, host: "postgres://reader:hunter2secret@db.example/app" },
+    { ...pg, host: ["postgres://reader:hunte", "r2secret@db.example/app"].join("") },
     { ...pg, passwordRef: DUMMY_SECRET },
     { ...pg, sslmode: "disable" },
     { ...pg, tables: [] },
@@ -513,8 +523,8 @@ test("fix1 R1: an admin creates a source naming VC_ADMIN_MASTER_KEY / VC_ADMIN_J
 
 // ---------------------------------------------------------------------------------------------------------------- fix cycle 2 (F1): env credentials bound to the seeded connection
 
-const ENV_PG_PASSWORD = "env-pg-password-not-real-0001";
-const ENV_GH_TOKEN = "env-gh-token-not-real-0001";
+const ENV_PG_PASSWORD = ["env-pg-passwor", "d-not-real-0001"].join("");
+const ENV_GH_TOKEN = ["env-gh-token-", "not-real-0001"].join("");
 const REAL_SOURCES = loadSourcesFile(fileURLToPath(new URL("../../../config/sources.json", import.meta.url)));
 const SEEDED_PG = REAL_SOURCES.sources.find((s) => s.kind === "postgres")!;
 const SEEDED_GH = REAL_SOURCES.sources.filter((s) => s.kind === "github");

@@ -69,6 +69,7 @@ import {
   createPostgresTestPort,
   createUsageSink,
   seedSourcesFromConfig,
+  usageStudentKeyOf,
   usdInrFromEnv,
   withAdminRoutes,
   type AdminPostgresPort,
@@ -1184,6 +1185,8 @@ export async function startApi(
         ...(env.VC_GUEST_CLAIM_KEY ? { guestClaimKey: env.VC_GUEST_CLAIM_KEY } : {}),
         // B1: the erasure sweep of the (not tenant-scoped) guest chat log; exposes that one collection only.
         guestLogDb: () => guestLogOnlyDb(db),
+        // 28 Dec (feature 26): the erasure also deletes the student's test-student mark. Needs the admin master key (the mark key is derived from it).
+        ...(adminMasterKey ? { testMarks: { keyOf: usageStudentKeyOf(adminMasterKey), db: () => db } } : {}),
         ...(webhookDestinationUrl
           ? {
               webhooks: {
@@ -1252,6 +1255,8 @@ export async function startApi(
               ...(partnerPepper !== undefined ? { partnerCtx: { pepper: partnerPepper, reservedIds: partnerReservedIds, ownTenants: partnerOwnTenants } } : {}),
               jwtSecret: adminJwtSecret,
               ...(adminUsdInr !== undefined ? { usdInrRate: adminUsdInr } : {}),
+              // 28 Dec: lets an admin mark a test student by id; the id is hashed on arrival, never stored or logged.
+              ...(adminMasterKey ? { studentKeyOf: usageStudentKeyOf(adminMasterKey) } : {}),
               ...(options.admin?.nowMs ? { nowMs: options.admin.nowMs } : {}),
               ...(options.admin?.clientKey ? { clientKey: options.admin.clientKey } : {}),
               github: options.admin?.github ?? ((token) => createGithubPort(token)),

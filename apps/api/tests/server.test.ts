@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { SignJWT, type JWTPayload } from "jose";
-import { COLLECTION_NAMES, ERASURE_PENDING_TTL_MS, VC_DB_NAME, erasureFenceKey, getVcDb, guestClaimedBy, guestLogOnlyDb, tenantScopedDb } from "@vc/db";
+import { COLLECTION_NAMES, ERASURE_PENDING_TTL_MS, VC_DB_NAME, erasureFenceKey, getVcDb, guestClaimedBy, guestLogOnlyDb, studentKeyOf, tenantScopedDb } from "@vc/db";
 import { createFakeMongoClient, INDEX_PLAN, TEST_ERASURE_CONFIG, type FakeDb } from "@vc/db/testing";
 import { AiUnavailableError, MockProvider, ProviderAuthorizationRefusedError, type MockResponse } from "@vc/providers";
 import { InMemoryWebhookEmitGapLedger, InMemoryWebhookOutbox, runLiveCards, type KnowledgeAsker, type WebhookEmitGapLedger, type WebhookEvent, type WebhookOutbox } from "@vc/engine";
@@ -1907,4 +1907,40 @@ test("N1 api: a guestLogDb factory that throws (what guestLogOnlyDb does for a s
   const lines = ((done.json.receipt as any).collections as any[]);
   const guest = lines.find((l) => l.collection === COLLECTION_NAMES.guest_chat_log);
   assert.ok(guest && guest.outcome === "failed" && guest.error === "guest_log_db_required");
+});
+
+// 28 Dec (feature 26): the erasure route removes the student's test-student mark when the API is wired with testMarks (through the real route and erasureOptions).
+async function testMarkWorld(wired: boolean) {
+  const holder: { w?: World } = {};
+  const hmac = "synthetic-usage-hmac-key-0123456789-abcdef";
+  const keyOf = (site: string, id: string) => studentKeyOf(hmac, site, id);
+  const w = world({
+    erasureConfig: () => ({ auditHmacKey: TEST_ERASURE_CONFIG.auditHmacKey, autoDelete: true }),
+    ...(wired ? { testMarks: { keyOf, db: () => holder.w!.rawDb } } : {}),
+  });
+  holder.w = w;
+  await scribeToApproval(w, "tenant-a");
+  const marks = w.fakeDb.collection<Record<string, unknown> & { _id: string }>(COLLECTION_NAMES.test_accounts);
+  const mine = keyOf("tenant-a", STUDENT);
+  const other = keyOf("tenant-a", "student-other");
+  marks.seed({ _id: `tenant-a:${mine}`, siteId: "tenant-a", studentKey: mine, markedBy: "viewer-1", at: new Date() });
+  marks.seed({ _id: `tenant-a:${other}`, siteId: "tenant-a", studentKey: other, markedBy: "viewer-1", at: new Date() });
+  const counsellor = await as("tenant-a", "counsellor-1", "counsellor");
+  const requestId = (await call(w, "POST", `/v1/students/${STUDENT}/erasure-requests`, { token: counsellor, body: { reason: "student_request" } })).json.requestId as string;
+  const first = await call(w, "POST", `/v1/erasure-requests/${requestId}/confirm`, { token: counsellor });
+  const done = await call(w, "POST", `/v1/erasure-requests/${requestId}/reconfirm`, { token: counsellor, body: { confirmToken: first.json.confirmToken } });
+  return { marks, done, mine, other };
+}
+
+test("feature 26 api: the erasure route deletes that student's test-student mark and only that one, when testMarks is wired", async () => {
+  const { marks, done, mine, other } = await testMarkWorld(true);
+  assert.equal(done.status, 200, done.body);
+  const ids = marks.all().map((r) => r._id);
+  assert.ok(!ids.includes(`tenant-a:${mine}`), "the student's mark is gone");
+  assert.ok(ids.includes(`tenant-a:${other}`), "another student's mark stays");
+});
+
+test("feature 26 api: without the testMarks wiring the mark stays (this is what the wiring changes)", async () => {
+  const { marks, mine } = await testMarkWorld(false);
+  assert.ok(marks.all().some((r) => r._id === `tenant-a:${mine}`));
 });

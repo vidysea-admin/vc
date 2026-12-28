@@ -110,3 +110,37 @@ export interface MetricsQuery {
   to: string;
   siteId?: string;
 }
+
+/** 28 Dec (feature 26): one figure of the per-site report. `value` null = "not recorded" and `reason` says why. Counts and fixed keys only: no student text. */
+export interface ReportMetric {
+  value: number | null;
+  reason?: string;
+  partial?: boolean;
+}
+export interface SiteReport {
+  siteId: string;
+  from: string;
+  to: string;
+  /** Conversations per kind. There is no mixed sum. */
+  conversations: { guest: ReportMetric; signedIn: ReportMetric; voice: ReportMetric };
+  /** Messages (turns) per kind. There is no mixed sum. */
+  modes: { guest: ReportMetric; signedIn: ReportMetric; voice: ReportMetric };
+  /** How chat turns ended; safety replies are their own figure, not failures. */
+  answers: { answered: ReportMetric; noSource: ReportMetric; failed: ReportMetric; safety: ReportMetric; signInAsked: ReportMetric };
+  answerTimeMs: { p50: ReportMetric; p90: ReportMetric };
+  costUsd: ReportMetric;
+  handovers: { finder: ReportMetric; counsellor: ReportMetric };
+  profileRecords: { needed: ReportMetric; arrived: ReportMetric; missing: ReportMetric };
+  testTurns: ReportMetric;
+  /** `other` is ONE group for every hidden topic (never a list), so a hidden number cannot be found by subtraction. */
+  topics: { items: { topic: string; count: number }[] | null; other?: { count: number | null; fewerThan?: number }; reason?: string; partial?: boolean };
+}
+export interface FeatureItem {
+  key: string;
+  kind: "feature" | "action";
+  state: "on" | "off" | "not_controllable";
+  reason: string;
+}
+export interface TestStudentMark {
+  keyPrefix: string;
+}
