@@ -9,8 +9,11 @@
  *    (the widget then keeps today's links). Checked after the token, so the site is the verified one.
  *  - Identity is the verified token (a student JWT, or a partner server key with the student headers, as in chat.ts). The path student must match it; the body
  *    never carries a student or a site.
- *  - Preview stores nothing. It reads the student's own saved details (confirmed profile facts) and last question, drops anything that is a phone, email,
- *    parent detail or assessment result, and masks the rest with the chat's own redaction (redactPii).
+ *  - Preview stores nothing. It reads the student's own saved details (confirmed profile facts) and last question. 28 Dec: the details come from an
+ *    ALLOW-LIST of keys (goal, country, course, level, intake, budget, city), never a block-list, so a key we did not think of is left out. Everything is
+ *    masked with the chat's own redaction (redactPii). What the student types themselves is masked the same way but is theirs to remove (the text says so).
+ *  - 28 Dec: crisis words in the confirmed text keep the request (stored, marked urgent, listed first) and the answer carries chat's crisis message and helpline.
+ *    A partner's server-key student has no counsellor to read it (404), the sandbox site takes synthetic students only (as chat), a site that is off answers 404 first.
  *  - Texts are in English, Hinglish and Hindi (@vc/schemas HANDOVER_TEXTS); none promises a time to answer.
  */
 import {
@@ -35,10 +38,12 @@ import {
   HandoverCreateBodySchema,
   HandoverHelpedBodySchema,
   handoverTexts,
+  isSyntheticStudentId,
   redactPii,
   type HandoverLang,
   type HandoverPartKey,
 } from "@vc/schemas";
+import { crisisGuard, crisisMessageFor, detectLanguageOffline } from "@vc/engine";
 import { AnonymousRateLimiter } from "./anonymous.js";
 import { AuthError, bearerToken, type StudentAuthContext, type StudentJwtVerifier } from "./auth.js";
 import { isEligibleMemoryFact } from "./chat.js";
@@ -97,6 +102,10 @@ export function withHandoverRoutes(main: ApiHandler, handover: ApiHandler | unde
 export interface HandoverApiDeps {
   verifier: StudentJwtVerifier;
   partners?: Pick<PartnerRegistry, "authenticate">;
+  /** 28 Dec: true when the tenant id is a partner's (no counsellor reads a partner's students here). Throws are treated as true (fail closed). */
+  isPartnerTenant?: (tenantId: string) => Promise<boolean>;
+  /** 28 Dec: the sandbox site takes synthetic students only (same rule as chat.ts). */
+  sandboxTenantId?: string;
   dbForTenant(tenantId: string): Db;
   /** From handoverTenantsFromEnv. Called with the verified tenant only. */
   enabledForTenant(tenantId: string): boolean;
@@ -121,6 +130,7 @@ export function studentView(r: HandoverRequest, lang: HandoverLang) {
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
     parts: r.parts,
+    ...(r.urgent ? { urgent: true as const } : {}),
     ...(r.reply ? { reply: { text: r.reply.text, at: r.reply.at } } : {}),
     ...(r.helped === undefined ? {} : { helped: r.helped }),
     canWithdraw: r.status === "sent" || r.status === "seen",
@@ -132,14 +142,30 @@ export function studentView(r: HandoverRequest, lang: HandoverLang) {
 // The draft
 // ---------------------------------------------------------------------------
 
-const ASSESSMENT_OR_CONTACT = /parent|guardian|father|mother|family|income|score|assess|result|percentile|match|rank|phone|mobile|email|address|name|password/i;
-const GOAL_KEY = /goal|aspiration|dream|career/i;
-const COUNTRY_KEY = /countr|destination/i;
-const COURSE_KEY = /course|programme|program|degree|stream|field|subject|major/i;
+/**
+ * 28 Dec: the ONLY saved details that may enter the draft, by their normal key (lower case, letters and digits joined with "_"). Marks, percentage, grade,
+ * cgpa, health, caste, religion, income and anything about a parent are not here, so they can never get in, and a new kind of key stays out until it is added.
+ */
+const SAFE_KEYS: Record<string, HandoverPartKey | "point"> = {
+  career_goal: "goal", goal: "goal", aspiration: "goal", dream_career: "goal", intended_career: "goal", target_career: "goal", career_aspiration: "goal",
+  target_country: "countries", preferred_country: "countries", country: "countries", study_country: "countries", destination_country: "countries", country_preference: "countries",
+  course_interest: "course", course: "course", intended_course: "course", intended_major: "course", field_of_study: "course", programme_interest: "course", preferred_course: "course",
+  study_level: "point", level_of_study: "point", degree_level: "point", intake: "point", preferred_intake: "point", intake_year: "point", budget: "point", budget_band: "point",
+  city_preference: "point", preferred_city: "point",
+};
+const POINT_LABELS: Record<string, string> = { study_level: "level", level_of_study: "level", degree_level: "level", preferred_intake: "intake", intake_year: "intake", budget_band: "budget", city_preference: "city", preferred_city: "city" };
+const normKey = (key: string): string => key.trim().replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 
-/** Masks phone numbers, emails and stated names with the chat's own rule, then cuts to the part's limit at a word edge. */
+/** Zero-width and other invisible format characters hide digits and words from the masking ("98765\u200b43210"), so they are removed first. */
+const stripInvisible = (s: string): string => s.replace(/\p{Cf}/gu, "");
+
+/**
+ * Masks phone numbers, emails and stated names with the chat's own rule, then cuts to the part's limit at a word edge.
+ * 28 Dec: invisible characters are stripped first. Spelled-out emails ("a at gmail dot com") are NOT recognised by redactPii (it has no option for them), so
+ * they are not masked here either; the draft text tells the student to remove anything of that kind they typed.
+ */
 export function maskedPart(key: HandoverPartKey, raw: string): { value: string; masked: boolean } {
-  const out = redactPii(raw.replace(/\s+/g, " ").trim());
+  const out = redactPii(stripInvisible(raw).replace(/\s+/g, " ").trim());
   const max = HANDOVER_PART_LIMITS[key];
   let value = out.text;
   if (value.length > max) {
@@ -171,18 +197,34 @@ export async function buildHandoverPreview(db: Db, studentId: string): Promise<A
   }
   let facts: Awaited<ReturnType<typeof listProfileFacts>> = [];
   try {
-    facts = (await listProfileFacts(db, { studentId, status: "confirmed", limit: 21 })).filter((f) => isEligibleMemoryFact(f.key) && !/parent|guardian|father|mother/i.test(f.key));
+    facts = (await listProfileFacts(db, { studentId, status: "confirmed", limit: 21 })).filter((f) => isEligibleMemoryFact(f.key) && SAFE_KEYS[normKey(f.key)] !== undefined);
   } catch (err) {
     if (err instanceof StudentFencedError) throw err;
   }
-  const joined = (re: RegExp) => facts.filter((f) => re.test(f.key) && !ASSESSMENT_OR_CONTACT.test(f.key.replace(re, ""))).map((f) => f.value).join(", ");
-  add("goal", joined(GOAL_KEY));
-  add("countries", joined(COUNTRY_KEY));
-  add("course", joined(COURSE_KEY));
-  const used = (k: string) => GOAL_KEY.test(k) || COUNTRY_KEY.test(k) || COURSE_KEY.test(k);
-  const others = facts.filter((f) => !used(f.key) && !ASSESSMENT_OR_CONTACT.test(f.key)).slice(0, 3);
-  others.forEach((f, i) => add(`point_${i + 1}` as HandoverPartKey, `${f.key.replace(/[_-]+/g, " ")}: ${f.value}`));
+  const joined = (part: HandoverPartKey) => facts.filter((f) => SAFE_KEYS[normKey(f.key)] === part).map((f) => f.value).join(", ");
+  add("goal", joined("goal"));
+  add("countries", joined("countries"));
+  add("course", joined("course"));
+  // Only three "point" slots exist, so the most useful come first: level, intake, budget, then city.
+  const POINT_ORDER = ["level", "intake", "budget", "city"];
+  const rank = (k: string): number => { const i = POINT_ORDER.indexOf(POINT_LABELS[k] ?? k); return i < 0 ? POINT_ORDER.length : i; };
+  facts.filter((f) => SAFE_KEYS[normKey(f.key)] === "point").sort((x, y) => rank(normKey(x.key)) - rank(normKey(y.key))).slice(0, 3).forEach((f, i) => {
+    const k = normKey(f.key);
+    add(`point_${i + 1}` as HandoverPartKey, `${POINT_LABELS[k] ?? k.replace(/_/g, " ")}: ${f.value}`);
+  });
   return parts;
+}
+
+/** 28 Dec: crisis words in the confirmed text, by the check chat uses. A check that throws returns "not urgent" and never loses the request. */
+export function crisisInParts(parts: ReadonlyArray<{ value: string }>): { urgent: boolean; message?: string } {
+  try {
+    const text = stripInvisible(parts.map((p) => p.value).join("\n"));
+    if (crisisGuard(text).level !== "crisis") return { urgent: false };
+    const lang = detectLanguageOffline(text).lang;
+    return { urgent: true, message: crisisMessageFor(lang, "student") };
+  } catch {
+    return { urgent: false };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -267,10 +309,21 @@ export function createHandoverApi(deps: HandoverApiDeps): ApiHandler {
 
     const who = await authenticate(req);
     if ("status" in who) return who;
+    const tokenHeader = req.headers.authorization;
+    const viaPartnerKey = isPartnerKeyToken(bearerToken(typeof tokenHeader === "string" ? tokenHeader : undefined) ?? "");
     // The token's student is the only student this token acts for; any other path looks like a missing resource.
     if (matched.params.studentId !== who.studentId) return fail(404, "not_found");
     const lang = langOf(url.searchParams);
-    if (!deps.enabledForTenant(who.tenantId)) return fail(404, "not_available", { message: handoverTexts(lang).notAvailable });
+    // 28 Dec: the site switch is checked before the body is read. A partner's own student has no counsellor to read the request, so it is "not available" too.
+    const notAvailable = () => fail(404, "not_available", { message: handoverTexts(lang).notAvailable });
+    if (!deps.enabledForTenant(who.tenantId)) return notAvailable();
+    if (viaPartnerKey) return notAvailable();
+    try {
+      if (deps.isPartnerTenant && (await deps.isPartnerTenant(who.tenantId))) return notAvailable();
+    } catch {
+      return notAvailable();
+    }
+    if (deps.sandboxTenantId !== undefined && who.tenantId === deps.sandboxTenantId && !isSyntheticStudentId(who.studentId)) return fail(403, "sandbox_synthetic_only");
     const verdict = limiter.check(`${who.tenantId}\u0000${who.studentId}`);
     if (!verdict.allowed) return fail(429, "rate_limited", {}, { "retry-after": String(verdict.retryAfterSec) });
 
@@ -300,10 +353,12 @@ export function createHandoverApi(deps: HandoverApiDeps): ApiHandler {
         });
         const createLang = asked.data.lang ?? lang;
         await assertStudentNotFenced(db, who.studentId);
-        const out = await createHandoverRequest(db, { studentId: who.studentId, requestKey: asked.data.requestKey, lang: createLang, parts }, { now });
+        const crisis = crisisInParts(asked.data.parts); // the words as typed, before masking
+        const out = await createHandoverRequest(db, { studentId: who.studentId, requestKey: asked.data.requestKey, lang: createLang, parts, urgent: crisis.urgent }, { now });
         return respond(out.outcome === "created" ? 201 : 200, {
           outcome: out.outcome,
           request: studentView(out.request, createLang),
+          ...(crisis.urgent && crisis.message ? { crisisMessage: crisis.message } : {}),
           ...(out.outcome === "created" && maskedKeys.length ? { maskedKeys } : {}),
           ...(out.outcome === "already_open" ? { message: handoverTexts(createLang).tooManyOpen } : {}),
         });

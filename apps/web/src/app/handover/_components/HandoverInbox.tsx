@@ -27,6 +27,13 @@ const REASON_TEXT: Record<HandoverReason, string> = {
 };
 export const reasonText = (r: HandoverReason) => REASON_TEXT[r];
 
+/** 28 Dec: what any failed call does to the screen. A refused sign-in (401) always returns to the token form, whichever call it came from. */
+export const failureEffect = (reason: HandoverReason): { message: string; backToSignIn: boolean } => ({ message: reasonText(reason), backToSignIn: reason === "unauthorized" });
+
+/** 28 Dec: plain words for the part keys the student's draft uses (never "point_1" on screen). */
+const PART_LABELS: Record<string, string> = { question: "Question", goal: "Goal", countries: "Countries", course: "Course or field", point_1: "Point 1", point_2: "Point 2", point_3: "Point 3" };
+export const partLabel = (key: string): string => PART_LABELS[key] ?? "Detail";
+
 export function InboxList({ items, onOpen }: { items: HandoverSummaryView[]; onOpen: (id: string) => void }) {
   if (items.length === 0) return <p data-testid="handover-empty">No requests yet.</p>;
   return (
@@ -34,6 +41,7 @@ export function InboxList({ items, onOpen }: { items: HandoverSummaryView[]; onO
       {items.map((r) => (
         <li key={r.requestId} data-testid="handover-row">
           <button type="button" onClick={() => onOpen(r.requestId)} style={{ width: "100%", textAlign: "left", padding: "0.6rem", marginBottom: "0.4rem" }}>
+            {r.urgent ? <strong data-testid="handover-urgent" style={{ color: "#b00020" }}>Urgent · </strong> : null}
             <strong>{r.status}</strong>
             {r.waitingMinutes !== undefined ? <span> · {formatWaiting(r.waitingMinutes)}</span> : null}
             <div>{r.excerpt}</div>
@@ -58,13 +66,13 @@ export function RequestDetail(p: {
   return (
     <section data-testid="handover-detail">
       <button type="button" onClick={p.onBack}>Back to the list</button>
-      <h2>Request ({r.status})</h2>
+      <h2>Request ({r.status}){r.urgent ? " · Urgent" : ""}</h2>
       {r.waitingMinutes !== undefined ? <p>{formatWaiting(r.waitingMinutes)}</p> : null}
       <h3>What the student chose to share</h3>
       <dl>
         {r.parts.map((part) => (
           <div key={part.key}>
-            <dt>{part.key}</dt>
+            <dt>{partLabel(part.key)}</dt>
             <dd style={{ whiteSpace: "pre-wrap" }}>{part.value}</dd>
           </div>
         ))}
@@ -91,6 +99,7 @@ export function RequestDetail(p: {
 }
 
 export function HandoverInbox() {
+  const [booted, setBooted] = useState(false);
   const [token, setToken] = useState("");
   const [draft, setDraft] = useState("");
   const [items, setItems] = useState<HandoverSummaryView[] | null>(null);
@@ -103,6 +112,20 @@ export function HandoverInbox() {
   useEffect(() => {
     const saved = window.sessionStorage.getItem(TOKEN_KEY);
     if (saved) setToken(saved);
+    setBooted(true);
+  }, []);
+
+  // 28 Dec: every failure goes through here. A refused sign-in (401) anywhere, on load, open or an action, returns to the token form with the message.
+  const failed = useCallback((reason: HandoverReason) => {
+    const effect = failureEffect(reason);
+    setError(effect.message);
+    if (effect.backToSignIn) {
+      window.sessionStorage.removeItem(TOKEN_KEY);
+      setToken("");
+      setItems(null);
+      setOpen(null);
+      setCursor(undefined);
+    }
   }, []);
 
   const load = useCallback(async (more?: string) => {
@@ -110,15 +133,11 @@ export function HandoverInbox() {
     setBusy(true);
     const res = await client.list({ limit: 20, ...(more ? { cursor: more } : {}) });
     setBusy(false);
-    if (!res.ok) {
-      setError(reasonText(res.reason));
-      if (res.reason === "unauthorized") window.sessionStorage.removeItem(TOKEN_KEY);
-      return;
-    }
+    if (!res.ok) return failed(res.reason);
     setError(null);
     setItems((prev) => (more && prev ? [...prev, ...res.data.requests] : res.data.requests));
     setCursor(res.data.nextCursor);
-  }, [client]);
+  }, [client, failed]);
   useEffect(() => { void load(); }, [load]);
 
   const openOne = async (id: string) => {
@@ -126,52 +145,70 @@ export function HandoverInbox() {
     setBusy(true);
     const res = await client.seen(id);
     setBusy(false);
-    if (!res.ok) return setError(reasonText(res.reason));
+    if (!res.ok) return failed(res.reason);
     setError(null);
     setOpen(res.data.request);
   };
   const act = async (run: () => ReturnType<NonNullable<typeof client>["reply"]>) => {
+    if (!client || !open) return;
+    const id = open.requestId;
     setBusy(true);
     const res = await run();
+    if (!res.ok) {
+      // A 409 means someone moved it first: read it again so the screen shows what it is now.
+      if (res.reason === "not_allowed_now") {
+        const now = await client.detail(id);
+        if (now.ok) setOpen(now.data.request);
+        else if (!now.ok && now.reason === "unauthorized") { setBusy(false); return failed("unauthorized"); }
+      }
+      setBusy(false);
+      return failed(res.reason);
+    }
     setBusy(false);
-    if (!res.ok) return setError(reasonText(res.reason));
     setError(null);
     setOpen(res.data.request);
     void load();
   };
 
-  if (!token) {
-    return (
-      <form onSubmit={(e) => { e.preventDefault(); window.sessionStorage.setItem(TOKEN_KEY, draft.trim()); setToken(draft.trim()); setDraft(""); }}>
+  const message = !booted || (token && items === null && !error) ? "Loading..." : error;
+  let body;
+  if (!booted) body = null;
+  else if (!token) {
+    body = (
+      <form onSubmit={(e) => { e.preventDefault(); window.sessionStorage.setItem(TOKEN_KEY, draft.trim()); setError(null); setToken(draft.trim()); setDraft(""); }}>
         <label>
           Counsellor sign-in token
           <input type="password" autoComplete="off" value={draft} onChange={(e) => setDraft(e.target.value)} style={{ display: "block", width: "100%" }} />
         </label>
         <button type="submit" disabled={draft.trim().length < 10}>Open inbox</button>
-        {error ? <p role="alert">{error}</p> : null}
       </form>
     );
+  } else {
+    body = (
+      <div>
+        {open ? (
+          <RequestDetail
+            request={open}
+            busy={busy}
+            onBack={() => { setOpen(null); void load(); }}
+            onReply={(t) => void act(() => client!.reply(open.requestId, t))}
+            onClose={() => void act(() => client!.close(open.requestId))}
+          />
+        ) : items === null ? null : (
+          <>
+            <InboxList items={items} onOpen={(id) => void openOne(id)} />
+            {cursor ? <button type="button" disabled={busy} onClick={() => void load(cursor)}>Show more</button> : null}
+          </>
+        )}
+        <p><button type="button" onClick={() => { window.sessionStorage.removeItem(TOKEN_KEY); setToken(""); setItems(null); setOpen(null); setError(null); }}>Sign out</button></p>
+      </div>
+    );
   }
+  // One polite live region for every message (loading, errors); it is always in the page so a screen reader hears changes.
   return (
     <div>
-      {error ? <p role="alert" data-testid="handover-error">{error}</p> : null}
-      {open ? (
-        <RequestDetail
-          request={open}
-          busy={busy}
-          onBack={() => { setOpen(null); void load(); }}
-          onReply={(t) => void act(() => client!.reply(open.requestId, t))}
-          onClose={() => void act(() => client!.close(open.requestId))}
-        />
-      ) : items === null ? (
-        <p>{busy ? "Loading..." : ""}</p>
-      ) : (
-        <>
-          <InboxList items={items} onOpen={(id) => void openOne(id)} />
-          {cursor ? <button type="button" disabled={busy} onClick={() => void load(cursor)}>Show more</button> : null}
-        </>
-      )}
-      <p><button type="button" onClick={() => { window.sessionStorage.removeItem(TOKEN_KEY); setToken(""); setItems(null); setOpen(null); }}>Sign out</button></p>
+      <div role="status" aria-live="polite" data-testid="handover-status">{message}</div>
+      {body}
     </div>
   );
 }

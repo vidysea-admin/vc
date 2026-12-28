@@ -39,7 +39,7 @@ test("detail: shared parts are listed, a reply box shows only while a reply is a
     ...item({ status: "seen" }),
     lang: "en",
     parts: [{ key: "question", value: "<script>alert(1)</script> help me" }, { key: "goal", value: "Become a nurse" }],
-    history: [{ to: "sent", at: "2026-12-28T10:00:00.000Z", role: "student" }],
+    history: [{ status: "sent", at: "2026-12-28T10:00:00.000Z", role: "student" }],
   };
   const html = renderToStaticMarkup(<RequestDetail request={detail as never} busy={false} onReply={() => undefined} onClose={() => undefined} onBack={() => undefined} />);
   assert.doesNotMatch(html, /<script>/);
@@ -126,4 +126,65 @@ test("proxy: not configured and upstream down give fixed codes", async () => {
   const down = await handoverProxy(req(), ["requests"], { upstreamBase: "https://api.example.test", fetch: async () => { throw new Error("secret detail"); } });
   assert.equal(down.status, 503);
   assert.doesNotMatch(await down.text(), /secret detail/);
+});
+
+// 28 Dec fix round
+import { HandoverInbox, partLabel } from "../src/app/handover/_components/HandoverInbox";
+
+test("list: an urgent request is tagged Urgent; part keys read as plain labels", () => {
+  const html = renderToStaticMarkup(<InboxList items={[item({ urgent: true })]} onOpen={() => undefined} />);
+  assert.match(html, /Urgent/);
+  assert.equal(partLabel("point_1"), "Point 1");
+  assert.equal(partLabel("countries"), "Countries");
+  const detail = { ...item({ status: "seen" }), lang: "en", parts: [{ key: "point_2", value: "budget: 20 lakh" }], history: [] };
+  const d = renderToStaticMarkup(<RequestDetail request={detail as never} busy={false} onReply={() => undefined} onClose={() => undefined} onBack={() => undefined} />);
+  assert.match(d, /Point 2/);
+  assert.doesNotMatch(d, /point_2/);
+});
+
+test("inbox: the first render says Loading inside one polite live region", () => {
+  const html = renderToStaticMarkup(<HandoverInbox />);
+  assert.match(html, /Loading/);
+  assert.equal((html.match(/aria-live="polite"/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /role="alert"/);
+});
+
+test("proxy: a body is counted in bytes (Hindi is 3 bytes a letter) and content-length is checked first", async () => {
+  let calls = 0;
+  const deps = { upstreamBase: "https://api.example.test", fetch: (async () => { calls++; return new Response("{}", { status: 200 }); }) as typeof fetch };
+  const post = (body: string, headers: Record<string, string> = {}) =>
+    handoverProxy(new Request("http://web.test/api/handover/requests/r-1/reply", { method: "POST", headers: { authorization: "Bearer abc.def.ghi", ...headers }, body }), ["requests", "r-1", "reply"], deps);
+  const hindi = "क".repeat(3000); // 3000 characters, 9000 bytes
+  assert.ok(hindi.length < 8 * 1024);
+  assert.equal((await post(JSON.stringify({ text: hindi }))).status, 413);
+  assert.equal(calls, 0);
+  assert.equal((await post("{}", { "content-length": "99999" })).status, 413);
+  assert.equal(calls, 0);
+  assert.equal((await post(JSON.stringify({ text: "क".repeat(500) }))).status, 200);
+});
+
+test("proxy: an upstream body passes on 2xx or a known error code; anything else becomes a fixed error", async () => {
+  const via = (status: number, body: string) =>
+    handoverProxy(new Request("http://web.test/api/handover/requests", { headers: { authorization: "Bearer abc.def.ghi" } }), ["requests"], { upstreamBase: "https://api.example.test", fetch: (async () => new Response(body, { status })) as typeof fetch });
+  assert.equal(await (await via(200, '{"requests":[]}')).text(), '{"requests":[]}');
+  const known = await via(409, '{"error":"not_allowed_now","status":"closed","leak":"stack"}');
+  assert.equal(known.status, 409);
+  assert.doesNotMatch(await known.text(), /stack/);
+  const odd = await via(500, '{"error":"Mongo password is hunter2"}');
+  assert.equal(odd.status, 502);
+  assert.doesNotMatch(await odd.text(), /hunter2/);
+  const html = await via(502, "<html>upstream gateway trace</html>");
+  assert.equal(html.status, 502);
+  assert.doesNotMatch(await html.text(), /trace/);
+});
+
+test("a refused sign-in (401) from load, open or an action returns to the token form with the message; other failures stay where they are", async () => {
+  const { failureEffect, reasonText } = await import("../src/app/handover/_components/HandoverInbox");
+  assert.deepEqual(failureEffect("unauthorized"), { message: reasonText("unauthorized"), backToSignIn: true });
+  for (const r of ["forbidden", "not_found", "not_allowed_now", "invalid", "down", "not_available"] as const) assert.equal(failureEffect(r).backToSignIn, false, r);
+  // the client turns a 401 from a reply or a close into that same reason
+  const c = createHandoverClient({ fetch: async () => new Response("{}", { status: 401 }), token: "t" });
+  assert.deepEqual(await c.reply("r-1", "hi"), { ok: false, reason: "unauthorized" });
+  assert.deepEqual(await c.close("r-1"), { ok: false, reason: "unauthorized" });
+  assert.deepEqual(await c.seen("r-1"), { ok: false, reason: "unauthorized" });
 });

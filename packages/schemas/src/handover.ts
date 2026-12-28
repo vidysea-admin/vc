@@ -75,13 +75,15 @@ export interface HandoverTexts {
   withdrawLabel: string;
   notAvailable: string;
   tooManyOpen: string;
+  /** 28 Dec: the counsellor list tag for a request that has crisis words in it. */
+  urgentLabel: string;
 }
 
 export const HANDOVER_TEXTS: Record<HandoverLang, HandoverTexts> = {
   en: {
     title: "Ask a counsellor to read this",
     whatIsShared: "A counsellor from this site will read only what is listed below. You can change or remove any part before you send.",
-    notShared: "Not shared: your phone number, email, parent details and assessment scores.",
+    notShared: "We do not add your phone number, email, parent details or assessment scores. Please remove any of these that you typed yourself.",
     editHint: "Edit a line or remove it. Nothing is sent until you confirm.",
     removeLabel: "Remove",
     confirmLabel: "Send to a counsellor",
@@ -102,11 +104,12 @@ export const HANDOVER_TEXTS: Record<HandoverLang, HandoverTexts> = {
     withdrawLabel: "Take my request back",
     notAvailable: "Asking a counsellor from here is not available on this site. The links to counsellors stay as they are.",
     tooManyOpen: "You already have a request waiting. Here it is.",
+    urgentLabel: "Urgent",
   },
   "hi-Latn": {
     title: "Counsellor se ise padhne ko kahein",
     whatIsShared: "Is site ke counsellor sirf wahi padhenge jo neeche likha hai. Bhejne se pehle aap koi bhi line badal ya hata sakte hain.",
-    notShared: "Share nahi hota: aapka phone number, email, parents ki details aur assessment ke score.",
+    notShared: "Hum aapka phone number, email, parents ki details ya assessment ke score nahi jodte. Agar aapne khud kuch likha ho, to use hata dein.",
     editHint: "Koi line badlein ya hata dein. Aap confirm karein tab tak kuch nahi bhejta.",
     removeLabel: "Hatayein",
     confirmLabel: "Counsellor ko bhejein",
@@ -127,11 +130,12 @@ export const HANDOVER_TEXTS: Record<HandoverLang, HandoverTexts> = {
     withdrawLabel: "Meri request wapas lein",
     notAvailable: "Yahan se counsellor ko request bhejna is site par abhi available nahi hai. Counsellor ke links pehle jaise hi rahenge.",
     tooManyOpen: "Aapki ek request pehle se intezaar mein hai. Yeh rahi.",
+    urgentLabel: "Zaroori",
   },
   hi: {
     title: "काउंसलर से इसे पढ़ने को कहें",
     whatIsShared: "इस साइट के काउंसलर सिर्फ वही पढ़ेंगे जो नीचे लिखा है। भेजने से पहले आप कोई भी लाइन बदल या हटा सकते हैं।",
-    notShared: "साझा नहीं होता: आपका फोन नंबर, ईमेल, माता-पिता की जानकारी और असेसमेंट के स्कोर।",
+    notShared: "हम आपका फोन नंबर, ईमेल, माता-पिता की जानकारी या असेसमेंट के स्कोर नहीं जोड़ते। अगर आपने खुद कुछ लिखा हो, तो उसे हटा दें।",
     editHint: "कोई लाइन बदलें या हटा दें। आप पक्का करें, उससे पहले कुछ नहीं भेजा जाता।",
     removeLabel: "हटाएँ",
     confirmLabel: "काउंसलर को भेजें",
@@ -152,6 +156,7 @@ export const HANDOVER_TEXTS: Record<HandoverLang, HandoverTexts> = {
     withdrawLabel: "मेरी रिक्वेस्ट वापस लें",
     notAvailable: "यहाँ से काउंसलर को रिक्वेस्ट भेजना इस साइट पर अभी उपलब्ध नहीं है। काउंसलर के लिंक पहले जैसे ही रहेंगे।",
     tooManyOpen: "आपकी एक रिक्वेस्ट पहले से इंतज़ार में है। यह रही।",
+    urgentLabel: "ज़रूरी",
   },
 };
 

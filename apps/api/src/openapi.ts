@@ -1193,7 +1193,7 @@ export const HANDOVER_STUDENT_API = {
     },
     "/v1/students/{studentId}/handover/requests": {
       get: hStudentOp("listHandoverRequests", "The student's own requests with status text and reply. 200 {requests, texts}", { parameters: [studentId, hLang], responses: { "200": ok("The requests"), ...errors } }),
-      post: hStudentOp("createHandoverRequest", "Confirm and send: the parts as the student left them and a one-time request key. 201 {outcome:created, request, maskedKeys?}; 200 {outcome:same_request|already_open, request, message?}", {
+      post: hStudentOp("createHandoverRequest", "Confirm and send: the parts as the student left them and a one-time request key. 201 {outcome:created, request, maskedKeys?, crisisMessage?}; 200 {outcome:same_request|already_open, request, message?}", {
         parameters: [studentId, hLang],
         requestBody: { required: true, ...json({ type: "object", additionalProperties: false, required: ["requestKey", "parts"], properties: {
           requestKey: { type: "string", pattern: "^[A-Za-z0-9_-]{16,64}$" }, lang: { enum: [...HANDOVER_LANGS] },

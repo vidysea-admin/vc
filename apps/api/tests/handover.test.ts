@@ -340,3 +340,197 @@ test("an admin-role counsellor token works too; an approver token does not", asy
   assert.equal((await w.ask("GET", "/v1/handover/requests", await ctoken({ tenant: "tenant-a", role: "admin" }))).status, 200);
   assert.equal((await w.ask("GET", "/v1/handover/requests", await ctoken({ tenant: "tenant-a", role: "approver" }))).status, 403);
 });
+
+// ---------------------------------------------------------------------------
+// 28 Dec fix round
+// ---------------------------------------------------------------------------
+import { crisisMessageFor } from "@vc/engine";
+
+function worldWith(extra: Record<string, unknown>) {
+  const { db, fakeDb } = createFakeDb();
+  for (const spec of INDEX_PLAN.filter((i) => i.collection === COLLECTION_NAMES.handover_requests && i.unique)) {
+    fakeDb.collection(COLLECTION_NAMES.handover_requests).declareUniqueIndex(Object.keys(spec.keys), spec.partialFilterExpression ? { partialFilterExpression: spec.partialFilterExpression } : {});
+  }
+  const clock = { ms: Date.now() - 30 * 60_000 };
+  const dbFor = (t: string) => tenantScopedDb(db, t);
+  const handler = createHandoverApi({ verifier: studentVerifier(), dbForTenant: dbFor, enabledForTenant: () => true, now: () => new Date((clock.ms += 1000)), nowMs: () => clock.ms, ...extra } as never);
+  return { handler, fakeDb, dbFor, clock };
+}
+
+test("crisis words in the confirmed text: the request is stored, marked urgent, and the answer carries chat's crisis message in the student's language", async () => {
+  const w = world();
+  const en = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: [{ key: "question", value: "I want to kill myself, which course now?" }] } });
+  assert.equal(en.status, 201);
+  assert.equal(en.json.request.urgent, true);
+  assert.equal(en.json.crisisMessage, crisisMessageFor("en", "student"));
+  assert.equal(rows(w)[0]!.urgent, true);
+  const hi = await call(w, "POST", `${base("stu-2")}/requests`, { token: await tok("stu-2"), body: { requestKey: KEY(2), parts: [{ key: "question", value: "mujhe jeena nahi hai" }] } });
+  assert.equal(hi.status, 201);
+  assert.equal(hi.json.request.urgent, true);
+  assert.equal(hi.json.crisisMessage, crisisMessageFor("hi-Latn", "student"));
+  const calm = await call(w, "POST", `${base("stu-3")}/requests`, { token: await tok("stu-3"), body: { requestKey: KEY(3), parts: PARTS } });
+  assert.equal(calm.json.crisisMessage, undefined);
+  assert.equal(calm.json.request.urgent, undefined);
+});
+
+test("an urgent request is first in the counsellor list and shown as urgent, even though it is newer or older", async () => {
+  const w = counsellorWorld();
+  const mk = async (id: string, n: number, value: string) => (await call(w, "POST", `${base(id)}/requests`, { token: await tok(id, "tenant-a"), body: { requestKey: KEY(n), parts: [{ key: "question", value }] } })).json.request.requestId as string;
+  const early = await mk("stu-1", 1, "Which course fits me?");
+  const urgent = await mk("stu-2", 2, "I want to kill myself");
+  const late = await mk("stu-3", 3, "Fees in Germany?");
+  const ca = await ctoken({ tenant: "tenant-a" });
+  const list = await w.ask("GET", "/v1/handover/requests", ca);
+  assert.deepEqual(list.json.requests.map((r: any) => r.requestId), [urgent, late, early]);
+  assert.equal(list.json.requests[0].urgent, true);
+  assert.equal(list.json.requests[1].urgent, undefined);
+  const seen = await w.ask("POST", `/v1/handover/requests/${urgent}/seen`, ca);
+  assert.equal(seen.json.request.urgent, true);
+  assert.equal((await w.ask("GET", "/v1/handover/requests", ca)).json.requests[0].requestId, urgent, "still first after it is seen");
+});
+
+test("a crisis check that fails does not lose the request", async () => {
+  const { crisisInParts } = await import("../src/handover.js");
+  assert.deepEqual(crisisInParts([{ value: undefined as unknown as string }]), { urgent: false });
+});
+
+test("the draft is built from an allow-list: goal, country, course, level, intake, budget, city come in; marks, grade, cgpa, health, caste, religion, income, parent never do", async () => {
+  const w = world();
+  const db = w.dbFor("tenant-a");
+  await createChatThread(db, { studentId: "stu-1", textStored: true, threadId: "th-1" }, { now: new Date("2026-12-27T10:00:00Z") });
+  const facts: Array<[string, string]> = [
+    ["career_goal", "Become a nurse"], ["target_country", "Canada"], ["course_interest", "Nursing"], ["study_level", "Bachelor"], ["preferred_intake", "September 2027"], ["budget", "20 to 25 lakh"], ["city_preference", "Toronto"],
+    ["marks_class_12", "88"], ["percentage", "91"], ["grade", "A"], ["cgpa", "8.9"], ["health_condition", "asthma"], ["caste", "x"], ["religion", "y"], ["family_income", "7 crore"], ["parent_occupation", "teacher"], ["hobby", "Chess"],
+  ];
+  for (const [key, value] of facts) {
+    const f = await proposeProfileFact(db, { studentId: "stu-1", key, value, threadId: "th-1", turnId: "t-1" } as never, { now: new Date("2026-12-27T10:00:02Z") }).catch(() => undefined); // "grade" is refused as an account field
+    if (f) await decideProfileFact(db, { studentId: "stu-1", factId: f.factId, action: "confirm" } as never, { now: new Date("2026-12-27T10:00:03Z") });
+  }
+  const res = await call(w, "GET", `${base("stu-1")}/preview`, { token: await tok() });
+  const all = JSON.stringify(res.json.parts);
+  for (const bad of ["88", "91", "8.9", "asthma", "teacher", "Chess", "7 crore", "cgpa", "percentage", "religion", "caste"]) assert.ok(!all.includes(bad), bad);
+  for (const good of ["Become a nurse", "Canada", "Nursing", "Bachelor", "September 2027", "20 to 25 lakh"]) assert.ok(all.includes(good), good);
+  assert.ok(!all.includes("Toronto"), "only three point slots: level, intake and budget come before city");
+  assert.ok(res.json.parts.filter((p: any) => p.key.startsWith("point_")).length <= 3);
+});
+
+test("the not-shared sentence is exact in every language: we do not add these, remove any you typed", () => {
+  assert.match(HANDOVER_TEXTS.en.notShared, /do not add/);
+  assert.match(HANDOVER_TEXTS.en.notShared, /remove/);
+  assert.match(HANDOVER_TEXTS["hi-Latn"].notShared, /nahi jodte/);
+  assert.match(HANDOVER_TEXTS.hi.notShared, /नहीं जोड़ते/);
+});
+
+test("invisible characters inside a typed number do not hide a phone number", async () => {
+  const w = world();
+  const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: [{ key: "question", value: "call 98765\u200b43210 or 98\u200d765 43\u200c210" }] } });
+  assert.equal(res.status, 201);
+  const stored = JSON.stringify(rows(w));
+  assert.ok(!/98765|43210|98\\u|\u200b/.test(stored), stored);
+  assert.ok(stored.includes("[PHONE]"));
+});
+
+test("a partner's server-key student, and a tenant the partner check names or cannot check, get not_available (fail closed)", async () => {
+  const wp = worldWith({ isPartnerTenant: async () => true });
+  const r1 = await call(wp, "GET", `${base("stu-1")}/preview`, { token: await tok() });
+  assert.equal(r1.status, 404);
+  assert.equal(r1.json.error, "not_available");
+  const wt = worldWith({ isPartnerTenant: async () => { throw new Error("registry down"); } });
+  assert.equal((await call(wt, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: PARTS } })).status, 404);
+  assert.equal(wt.fakeDb.collection(COLLECTION_NAMES.handover_requests).all().length, 0);
+  const wf = worldWith({ isPartnerTenant: async () => false });
+  assert.equal((await call(wf, "GET", `${base("stu-1")}/preview`, { token: await tok() })).status, 200);
+  const wk = worldWith({ partners: { authenticate: async () => ({ partnerId: "tenant-a", name: "p", allowedOrigins: [] }) } });
+  const pk = await call(wk, "GET", `${base("stu-1")}/preview`, { headers: { authorization: "Bearer vcp_srv_x", "x-vc-student-id": "stu-1" } });
+  assert.notEqual(pk.status, 200, "a partner key never reaches the draft");
+});
+
+test("the sandbox site takes synthetic students only", async () => {
+  const w = worldWith({ sandboxTenantId: "tenant-a" });
+  const res = await call(w, "GET", `${base("stu-1")}/preview`, { token: await tok("stu-1", "tenant-a") });
+  assert.equal(res.status, 403);
+  assert.equal(res.json.error, "sandbox_synthetic_only");
+  assert.equal((await call(w, "GET", `${base("stu-1")}/preview`, { token: await tok("stu-1", "tenant-b") })).status, 200);
+});
+
+test("a site that is off answers not_available even when the body is bad, and reads nothing", async () => {
+  const w = world({ enabled: () => false });
+  const res = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: "not json{" });
+  assert.equal(res.status, 404);
+  assert.equal(res.json.error, "not_available");
+  const big = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: JSON.stringify({ pad: "x".repeat(20_000) }) });
+  assert.equal(big.status, 404);
+});
+
+test("two creates at once with different keys: one is created, the other gets the open one back, one row", async () => {
+  const w = world();
+  const t = await tok();
+  const [a, b] = await Promise.all([1, 2].map((n) => call(w, "POST", `${base("stu-1")}/requests`, { token: t, body: { requestKey: KEY(n), parts: PARTS } })));
+  assert.deepEqual([a!.json.outcome, b!.json.outcome].sort(), ["already_open", "created"]);
+  assert.equal(a!.json.request.requestId, b!.json.request.requestId);
+  assert.equal(rows(w).length, 1);
+});
+
+test("a counsellor reply racing the student's withdraw: exactly one wins, the other is told it changed, and the final state is that of the winner", async () => {
+  const w = counsellorWorld();
+  const made = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: PARTS } });
+  const id = made.json.request.requestId as string;
+  const ca = await ctoken({ tenant: "tenant-a" });
+  const [reply, withdraw] = await Promise.all([
+    w.ask("POST", `/v1/handover/requests/${id}/reply`, ca, { text: "Try biology" }),
+    call(w, "POST", `${base("stu-1")}/requests/${id}/withdraw`, { token: await tok(), body: {} }),
+  ]);
+  assert.deepEqual([reply.status, withdraw.status].sort(), [200, 409]);
+  const final = rows(w)[0]!;
+  assert.equal(final.status, reply.status === 200 ? "replied" : "withdrawn");
+});
+
+test("opening a request that is already seen, answered, or opened by two at once, is a 200 with the current request", async () => {
+  const w = counsellorWorld();
+  const made = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: PARTS } });
+  const id = made.json.request.requestId as string;
+  const ca = await ctoken({ tenant: "tenant-a" });
+  const both = await Promise.all([w.ask("POST", `/v1/handover/requests/${id}/seen`, ca), w.ask("POST", `/v1/handover/requests/${id}/seen`, ca)]);
+  assert.deepEqual(both.map((r) => r.status), [200, 200]);
+  assert.ok(both.every((r) => r.json.request.status === "seen"));
+  assert.equal(rows(w)[0]!.history.filter((h: any) => h.status === "seen").length, 1);
+  await w.ask("POST", `/v1/handover/requests/${id}/reply`, ca, { text: "ok" });
+  const late = await w.ask("POST", `/v1/handover/requests/${id}/seen`, ca);
+  assert.equal(late.status, 200);
+  assert.equal(late.json.request.status, "replied");
+});
+
+test("an admin's reply records the role and the id; never the word counsellor as an id", async () => {
+  const w = counsellorWorld();
+  const made = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: PARTS } });
+  const id = made.json.request.requestId as string;
+  const rep = await w.ask("POST", `/v1/handover/requests/${id}/reply`, await ctoken({ tenant: "tenant-a", role: "admin", counsellorId: "admin-q7" }), { text: "ok" });
+  assert.equal(rep.json.request.reply.byRole, "admin");
+  assert.equal(rep.json.request.reply.counsellorId, "admin-q7");
+  const direct = await moveHandover(w.dbFor("tenant-a"), { requestId: (await call(w, "POST", `${base("stu-2")}/requests`, { token: await tok("stu-2"), body: { requestKey: KEY(2), parts: PARTS } })).json.request.requestId, to: "replied", role: "counsellor", reply: { text: "x" } });
+  assert.equal(direct.reply?.counsellorId, undefined);
+});
+
+test("28 Dec: the widget on the two sites can call the five student handover shapes (CORS path), and near misses are refused", async () => {
+  const { isStudentChatPath, isCorsEligiblePath } = await import("../src/partners.js");
+  for (const p of ["/v1/students/stu-1/handover/preview", "/v1/students/stu-1/handover/requests", "/v1/students/stu-1/handover/requests/r-1/withdraw", "/v1/students/stu-1/handover/requests/r-1/helped"]) {
+    assert.equal(isStudentChatPath(p), true, p);
+    assert.equal(isCorsEligiblePath(p), true, p);
+  }
+  for (const p of ["/v1/students/stu-1/handover", "/v1/students/stu-1/handover/", "/v1/students/stu-1/handover/preview/x", "/v1/students/stu-1/handover/requests/r-1", "/v1/students/stu-1/handover/requests/r-1/seen",
+    "/v1/students/stu-1/handover/requests/r-1/withdraw/x", "/v1/students/stu-1/handoverx/preview", "/v1/students/stu-1/handover/requests//withdraw", "/v1/students/../handover/preview", "/v1/handover/requests", "/v1/handover/requests/r-1/reply",
+    "/v1/students/stu-1/handover/Preview", "/v1/students/stu-1/handover/requests/r-1/helped/"]) {
+    assert.equal(isStudentChatPath(p), false, p);
+    assert.equal(isCorsEligiblePath(p), false, p);
+  }
+});
+
+test("a counsellor action with a refused sign-in is a 401 and changes nothing", async () => {
+  const w = counsellorWorld();
+  const made = await call(w, "POST", `${base("stu-1")}/requests`, { token: await tok(), body: { requestKey: KEY(1), parts: PARTS } });
+  const id = made.json.request.requestId as string;
+  for (const [p, b] of [[`/v1/handover/requests/${id}/seen`, undefined], [`/v1/handover/requests/${id}/reply`, { text: "x" }], [`/v1/handover/requests/${id}/close`, undefined]] as const) {
+    assert.equal((await w.ask("POST", p, "bad.token.value", b)).status, 401, p);
+  }
+  assert.equal(rows(w)[0]!.status, "sent");
+});

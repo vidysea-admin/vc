@@ -1019,6 +1019,7 @@ export const PUBLIC_VOICE_SESSIONS_PATH = "/v1/public/voice/sessions";
  */
 export function isStudentChatPath(pathname: string): boolean {
   const seg = pathname.split("/");
+  if (isStudentHandoverPath(seg)) return true;
   const id = (s: string | undefined): boolean => s !== undefined && PATH_ID_PATTERN.test(s);
   if (seg.length < 6 || seg[0] !== "" || seg[1] !== "v1" || seg[2] !== "students" || !id(seg[3]) || seg[4] !== "chat") return false;
   const rest = seg.slice(5);
@@ -1031,6 +1032,14 @@ export function isStudentChatPath(pathname: string): boolean {
   if (rest[0] === "arrival") return rest.length === 2 && rest[1] === "arm";
   if (rest[0] === "profile") return rest.length === 1 || (rest.length === 4 && rest[1] === "facts" && id(rest[2]) && rest[3] === "decision");
   return false;
+}
+
+/** 28 Dec: the five student handover shapes (preview, requests, withdraw, helped); the counsellor routes (/v1/handover/...) are never here. */
+function isStudentHandoverPath(seg: string[]): boolean {
+  const id = (s: string | undefined): boolean => s !== undefined && PATH_ID_PATTERN.test(s);
+  if (seg.length < 6 || seg[0] !== "" || seg[1] !== "v1" || seg[2] !== "students" || !id(seg[3]) || seg[4] !== "handover") return false;
+  if (seg.length === 6) return seg[5] === "preview" || seg[5] === "requests";
+  return seg.length === 8 && seg[5] === "requests" && id(seg[6]) && (seg[7] === "withdraw" || seg[7] === "helped");
 }
 
 /**

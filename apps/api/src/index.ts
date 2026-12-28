@@ -1237,7 +1237,9 @@ export async function startApi(
         : undefined;
       // 28 Dec, feature 21: the student side of "ask a human counsellor", mounted with the chat (same student sign-in, same go-live gate), off per site by default.
       const handoverHandler = chatSetup
-        ? createHandoverApi({ verifier: chatSetup.verifier, ...(partnerRegistry ? { partners: partnerRegistry } : {}), dbForTenant: wiring.dbForTenant, enabledForTenant: handoverTenantsFromEnv(env) })
+        ? createHandoverApi({ verifier: chatSetup.verifier, ...(partnerRegistry ? { partners: partnerRegistry } : {}), dbForTenant: wiring.dbForTenant, enabledForTenant: handoverTenantsFromEnv(env),
+            ...(partnerRegistry ? { isPartnerTenant: (t: string) => partnerRegistry.isPartnerTenantClaim(t) } : {}),
+            ...(chatSetup.chat.sandboxTenantId !== undefined ? { sandboxTenantId: chatSetup.chat.sandboxTenantId } : {}) })
         : undefined;
       const publicHandler = withPartnerRoutes(withVoiceRoutes(withHandoverRoutes(withChatRoutes(withAnonymousRoutes(handler, anonymousHandler), chatHandler), handoverHandler), voice?.handler), partnerRegistry, partnerStudentTokens);
       // vc-admin-control: /admin/api/* is answered here, before every other wrapper; with no VC_ADMIN_JWT_SECRET nothing is mounted.

@@ -130,7 +130,7 @@ test("the queue: unanswered first, newest first within each group, paged without
   await assert.rejects(listHandoverQueue(A, { cursor: "not a cursor!" }), TypeError);
 });
 
-test("a terminal request expires after the retention window; an open one never does", async () => {
+test("a terminal request expires after the retention window; an open one 180 days after it was sent", async () => {
   const { A, opts, fakeDb } = world();
   const open = (await mk(A, "stu-1", 1, opts)).request;
   const done = (await mk(A, "stu-2", 2, opts)).request;
@@ -138,7 +138,7 @@ test("a terminal request expires after the retention window; an open one never d
   const rows = fakeDb.collection(COLLECTION_NAMES.handover_requests).all() as unknown as Array<{ _id: string; expiresAt?: Date; updatedAt: string }>;
   const o = rows.find((r) => r._id.endsWith(open.requestId))!;
   const d = rows.find((r) => r._id.endsWith(done.requestId))!;
-  assert.equal(o.expiresAt, undefined);
+  assert.equal(o.expiresAt!.getTime() - Date.parse(open.createdAt), HANDOVER_RETENTION_DAYS * 86_400_000); // 28 Dec: waiting requests expire too
   assert.equal(d.expiresAt!.getTime() - Date.parse(d.updatedAt), HANDOVER_RETENTION_DAYS * 86_400_000);
   const ttl = INDEX_PLAN.find((i) => i.collection === COLLECTION_NAMES.handover_requests && i.expireAfterSeconds === 0);
   assert.deepEqual(ttl?.keys, { expiresAt: 1 });
@@ -181,4 +181,33 @@ test("waiting time is a plain count of minutes for a waiting request and absent 
   assert.equal(handoverWaitingMinutes(done, later), undefined);
   assert.equal("waitingMinutes" in handoverDetail(done, later), false);
   assert.equal(handoverDetail(r, later).parts.length, 2);
+});
+
+// 28 Dec fix round
+test("a request still waiting expires 180 days after it was sent; seen does not move that; urgent sorts first", async () => {
+  const { A, opts, fakeDb } = world();
+  const r = (await createHandoverRequest(A, { studentId: "stu-1", requestKey: KEY(1), lang: "en", parts: PARTS }, opts)).request;
+  const u = (await createHandoverRequest(A, { studentId: "stu-2", requestKey: KEY(2), lang: "en", parts: PARTS, urgent: true }, opts)).request;
+  const rowsNow = () => fakeDb.collection(COLLECTION_NAMES.handover_requests).all() as unknown as Array<{ _id: string; expiresAt?: Date; createdAt: string; urgent?: true }>;
+  const before = rowsNow().find((x) => x._id.endsWith(r.requestId))!;
+  assert.equal(before.expiresAt!.getTime() - Date.parse(before.createdAt), HANDOVER_RETENTION_DAYS * 86_400_000);
+  await moveHandover(A, { requestId: r.requestId, to: "seen", role: "counsellor", actorId: "c1", actorRole: "counsellor" }, opts);
+  assert.equal(rowsNow().find((x) => x._id.endsWith(r.requestId))!.expiresAt!.getTime(), before.expiresAt!.getTime());
+  assert.equal(u.urgent, true);
+  assert.deepEqual((await listHandoverQueue(A, {})).items.map((x) => x.requestId), [u.requestId, r.requestId]);
+});
+
+test("the student's export leaves out counsellorId and actorId; the kind of user stays", async () => {
+  const { A, opts } = world();
+  const r = (await mk(A, "stu-1", 1, opts)).request;
+  await moveHandover(A, { requestId: r.requestId, to: "replied", role: "counsellor", actorId: "c-secret-1", actorRole: "admin", reply: { text: "ok" } }, opts);
+  const exp = await exportStudent(A, "stu-1");
+  const text = JSON.stringify(exp.handoverRequests);
+  assert.ok(!text.includes("c-secret-1"), text);
+  assert.ok(!text.includes("counsellorId") && !text.includes("actorId"));
+  assert.ok(text.includes("admin"));
+});
+
+test("the queue by status has its own index { tenantId, status, sortKey }", () => {
+  assert.ok(INDEX_PLAN.some((i) => i.collection === COLLECTION_NAMES.handover_requests && JSON.stringify(i.keys) === JSON.stringify({ tenantId: 1, status: 1, sortKey: 1 })));
 });

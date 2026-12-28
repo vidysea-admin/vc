@@ -2154,7 +2154,7 @@ export interface StudentExport {
   /** Row 23: the application drafts the student saved, every kept version. */
   applicationDrafts: ApplicationDraftsDoc["drafts"];
   /** 28 Dec: the requests for a human counsellor, with their replies. The one-time key and the queue key are internal and left out. */
-  handoverRequests: Array<Omit<HandoverRequestDoc, "requestKey" | "sortKey" | "open" | "expiresAt">>;
+  handoverRequests: Array<Omit<HandoverRequestDoc, "requestKey" | "sortKey" | "open" | "expiresAt" | "reply" | "history"> & { history: Array<Omit<HandoverRequestDoc["history"][number], "actorId">>; reply?: Omit<NonNullable<HandoverRequestDoc["reply"]>, "counsellorId"> }>;
 }
 
 /** Read-only per-student JSON bundle. Uses the same selectors as the erasure, so it covers what erasure deletes. */
@@ -2224,7 +2224,12 @@ export async function exportStudent(db: Db, studentId: string): Promise<StudentE
     flags: flags.sort((x, y) => x.at.localeCompare(y.at) || x._id.localeCompare(y._id)),
     applicationDrafts: (await db.collection<ApplicationDraftsDoc>(COLLECTION_NAMES.vc_application_drafts).findOne({ studentId }))?.drafts ?? [],
     handoverRequests: (await db.collection<HandoverRequestDoc>(COLLECTION_NAMES.handover_requests).find({ studentId }).toArray())
-      .map(({ requestKey: _k, sortKey: _s, open: _o, expiresAt: _e, ...row }) => row)
+      // 28 Dec: the student's copy leaves out the counsellor's own ids (counsellorId on the reply, actorId on each move); the kind of user and the times stay.
+      .map(({ requestKey: _k, sortKey: _s, open: _o, expiresAt: _e, reply, history, ...row }) => ({
+        ...row,
+        history: history.map(({ actorId: _a, ...h }) => h),
+        ...(reply ? { reply: (({ counsellorId: _c, ...r }) => r)(reply) } : {}),
+      }))
       .sort((x, y) => x.createdAt.localeCompare(y.createdAt)),
     checkpoints: {
       threads: [...s.threadIds].sort(),

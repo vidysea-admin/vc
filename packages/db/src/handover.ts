@@ -8,7 +8,7 @@
  *  - Moves are a closed table (HANDOVER_MOVES in @vc/schemas) applied with a compare-and-set on the current status, so two racing writers cannot both win.
  *  - Every move is recorded in `history` with its time and role. The counsellor's id is kept on the reply and in history, never the student's contact data.
  *  - Retention: a finished request (replied, closed, withdrawn) carries `expiresAt` = last change + HANDOVER_RETENTION_DAYS and the TTL index removes it.
- *    A request still waiting never expires. Erasure and the export cover the collection by studentId (erasure.ts).
+ *    28 Dec: a request still waiting also expires, HANDOVER_RETENTION_DAYS after it was sent (a counsellor who never answers does not keep it forever). Erasure and the export cover the collection by studentId (erasure.ts).
  *  - Nothing here sends anything: no email, SMS, WhatsApp or call to a site.
  */
 import { randomUUID } from "node:crypto";
@@ -26,7 +26,10 @@ export interface HandoverHistoryEntry {
   at: string;
   role: HandoverRole;
   actorId?: string;
+  /** 28 Dec: which kind of counsellor-side user moved it (an admin is not a counsellor). */
+  actorRole?: HandoverActorRole;
 }
+export type HandoverActorRole = "counsellor" | "admin";
 export interface HandoverRequestDoc {
   _id: string;
   requestId: string;
@@ -37,12 +40,14 @@ export interface HandoverRequestDoc {
   status: HandoverStatus;
   /** true only while sent or seen (the partial unique index). Removed on every other state. */
   open?: true;
+  /** 28 Dec: crisis words were found in what the student confirmed. The request is kept and listed first. */
+  urgent?: true;
   /** Orders the queue with one sort: unanswered first, then newest first. Rewritten on every move. */
   sortKey: string;
   createdAt: string;
   updatedAt: string;
   history: HandoverHistoryEntry[];
-  reply?: { text: string; at: string; counsellorId: string };
+  reply?: { text: string; at: string; counsellorId?: string; byRole?: HandoverActorRole };
   helped?: boolean;
   helpedAt?: string;
   expiresAt?: Date;
@@ -65,10 +70,11 @@ export class HandoverMoveError extends Error {
 const rowsOf = (db: Db): Collection<HandoverRequestDoc> => db.collection<HandoverRequestDoc>(COLLECTION_NAMES.handover_requests);
 const isOpen = (s: HandoverStatus): boolean => (HANDOVER_OPEN as readonly string[]).includes(s);
 const publicOf = ({ _id: _i, open: _o, sortKey: _s, expiresAt: _e, requestKey: _k, ...rest }: HandoverRequestDoc): HandoverRequest => rest;
+const HANDOVER_DAY_MS = DAY_MS;
 
-/** "0" = still waiting for a counsellor, "1" = answered or finished; then a newest-first number, then the id so keys never tie. */
-function sortKeyOf(status: HandoverStatus, createdAt: string, requestId: string): string {
-  return `${isOpen(status) ? "0" : "1"}:${String(9_999_999_999_999 - Date.parse(createdAt)).padStart(13, "0")}:${requestId}`;
+/** "0" = still waiting and urgent, "1" = still waiting, "2" = answered or finished; then a newest-first number, then the id so keys never tie. */
+function sortKeyOf(status: HandoverStatus, createdAt: string, requestId: string, urgent = false): string {
+  return `${isOpen(status) ? (urgent ? "0" : "1") : "2"}:${String(9_999_999_999_999 - Date.parse(createdAt)).padStart(13, "0")}:${requestId}`;
 }
 
 interface Clock {
@@ -81,7 +87,7 @@ export type CreateOutcome = "created" | "same_request" | "already_open";
 
 export async function createHandoverRequest(
   db: Db,
-  input: { studentId: string; requestKey: string; lang: HandoverLang; parts: readonly HandoverPart[] },
+  input: { studentId: string; requestKey: string; lang: HandoverLang; parts: readonly HandoverPart[]; urgent?: boolean },
   options: Clock = {},
 ): Promise<{ outcome: CreateOutcome; request: HandoverRequest }> {
   requireScopedDb(db, "createHandoverRequest");
@@ -94,8 +100,9 @@ export async function createHandoverRequest(
   const at = nowOf(options).toISOString();
   const doc: HandoverRequestDoc = {
     _id: requestId, requestId, studentId, requestKey, lang: input.lang, parts: input.parts.map((p) => ({ ...p })) as HandoverPart[],
-    status: "sent", open: true, sortKey: sortKeyOf("sent", at, requestId), createdAt: at, updatedAt: at,
+    status: "sent", open: true, ...(input.urgent ? { urgent: true as const } : {}), sortKey: sortKeyOf("sent", at, requestId, input.urgent === true), createdAt: at, updatedAt: at,
     history: [{ status: "sent", at, role: "student" }],
+    expiresAt: new Date(Date.parse(at) + HANDOVER_RETENTION_DAYS * HANDOVER_DAY_MS),
   };
   try {
     await fencedStudentWrite(
@@ -131,7 +138,7 @@ export async function listStudentHandovers(db: Db, input: { studentId: string; l
   return rows.map(publicOf);
 }
 
-const CURSOR_RE = /^[01]:\d{13}:[A-Za-z0-9_-]{1,128}$/;
+const CURSOR_RE = /^[012]:\d{13}:[A-Za-z0-9_-]{1,128}$/;
 const encodeCursor = (k: string): string => Buffer.from(k).toString("base64url");
 function decodeCursor(c: string): string {
   const k = c.length <= 256 ? Buffer.from(c, "base64url").toString() : "";
@@ -163,6 +170,8 @@ export interface MoveInput {
   role: HandoverRole;
   /** A counsellor's id from the verified token. */
   actorId?: string;
+  /** "admin" or "counsellor", from the verified token's role. */
+  actorRole?: HandoverActorRole;
   /** A student's own id from the verified token: the request must belong to it. */
   studentId?: string;
   reply?: { text: string; counsellorId?: string };
@@ -184,10 +193,13 @@ export async function moveHandover(db: Db, input: MoveInput, options: Clock = {}
   const iso = at.toISOString();
   const actorId = input.role === "counsellor" ? input.actorId : undefined;
   const finished = input.to !== "seen"; // replied, closed and withdrawn start the retention clock
-  const set: Record<string, unknown> = { status: input.to, updatedAt: iso, sortKey: sortKeyOf(input.to, row.createdAt, row.requestId) };
+  const set: Record<string, unknown> = { status: input.to, updatedAt: iso, sortKey: sortKeyOf(input.to, row.createdAt, row.requestId, row.urgent === true) };
   if (finished) set.expiresAt = new Date(at.getTime() + HANDOVER_RETENTION_DAYS * DAY_MS);
-  if (input.to === "replied") set.reply = { text, at: iso, counsellorId: input.reply?.counsellorId ?? actorId ?? "counsellor" };
-  const entry: HandoverHistoryEntry = { status: input.to, at: iso, role: input.role, ...(actorId ? { actorId } : {}) };
+  // 28 Dec: who answered is the verified id when there is one (never a made-up word) plus the kind of user; an unknown id is simply left out.
+  const actorRole = input.role === "counsellor" ? input.actorRole : undefined;
+  const replyBy = input.reply?.counsellorId ?? actorId;
+  if (input.to === "replied") set.reply = { text, at: iso, ...(replyBy ? { counsellorId: replyBy } : {}), ...(actorRole ? { byRole: actorRole } : {}) };
+  const entry: HandoverHistoryEntry = { status: input.to, at: iso, role: input.role, ...(actorId ? { actorId } : {}), ...(actorRole ? { actorRole } : {}) };
   // Compare and set on the status read above: if another writer moved it first, this changes nothing and the caller is told.
   // An update cannot bring back an erased row, so the fence check runs and the undo has nothing to put back.
   const res = await fencedStudentWrite(
@@ -232,6 +244,7 @@ export function handoverSummary(r: HandoverRequest, now: Date) {
   const waitingMinutes = handoverWaitingMinutes(r, now);
   return {
     requestId: r.requestId, studentId: r.studentId, status: r.status, createdAt: r.createdAt, updatedAt: r.updatedAt,
+    ...(r.urgent ? { urgent: true as const } : {}),
     ...(waitingMinutes === undefined ? {} : { waitingMinutes }),
     excerpt: first ? first.value.slice(0, 120) : "", hasReply: r.reply !== undefined,
   };

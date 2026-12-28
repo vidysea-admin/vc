@@ -54,3 +54,10 @@ test("every language has every text, never promises a time and always says a per
   assert.equal(handoverTexts("fr"), HANDOVER_TEXTS.en);
   assert.equal(handoverTexts("hi"), HANDOVER_TEXTS.hi);
 });
+
+test("28 Dec: every language has an urgent label and the not-shared line says what we do not add", () => {
+  for (const l of ["en", "hi-Latn", "hi"] as const) {
+    assert.ok(HANDOVER_TEXTS[l].urgentLabel.length > 0);
+    assert.ok(HANDOVER_TEXTS[l].notShared.length > 20);
+  }
+});

@@ -348,6 +348,8 @@ const NOT_FOUND: Result = { status: 404, body: { error: "not_found" } };
 /** T-010: the one consent refusal body (the same literal mapError gives a ConsentRequiredError). */
 const CONSENT_REQUIRED: Result = { status: 403, body: { error: "consent_required" } };
 /** 28 Dec: a site without the handover feature answers like a path that is not there, with a code the page can read. */
+/** 28 Dec: an admin's answer is recorded as an admin, never under the word "counsellor". */
+const handoverActorRole = (role: string): "counsellor" | "admin" => (role === "admin" ? "admin" : "counsellor");
 const HANDOVER_OFF: Result = { status: 404, body: { error: "not_available" } };
 const CARDS_UNAVAILABLE: Result = { status: 503, body: { error: "cards_unavailable" } };
 /** T-010 / T-050: card feedback is NOT persisted (no writer is built); the route says so, always. */
@@ -756,7 +758,18 @@ const ROUTES: RouteDef[] = [
       // Opening an already-seen or answered request is not an error: the page may call this on every open.
       const now = await getHandoverRequest(db, { requestId: id });
       if (!now) return NOT_FOUND;
-      const r = now.status === "sent" ? await moveHandover(db, { requestId: id, to: "seen", role: "counsellor", actorId: ctx.auth.counsellorId }) : now;
+      let r = now;
+      if (now.status === "sent") {
+        try {
+          r = await moveHandover(db, { requestId: id, to: "seen", role: "counsellor", actorId: ctx.auth.counsellorId, actorRole: handoverActorRole(ctx.auth.role) });
+        } catch (err) {
+          // 28 Dec: two openers at once, or a reply that came first: the compare-and-set lost, so read again and return what it is now (seen is idempotent).
+          if (!(err instanceof HandoverMoveError)) throw err;
+          const again = await getHandoverRequest(db, { requestId: id });
+          if (!again) return NOT_FOUND;
+          r = again;
+        }
+      }
       return { status: 200, body: { request: handoverDetail(r, new Date()) } };
     },
   },
@@ -769,7 +782,7 @@ const ROUTES: RouteDef[] = [
     run: async (ctx) => {
       if (!ctx.handoverOn) return HANDOVER_OFF;
       const { text } = ctx.body as z.infer<typeof HandoverReplyBodySchema>;
-      const r = await moveHandover(ctx.store(), { requestId: ctx.params.handoverId!, to: "replied", role: "counsellor", actorId: ctx.auth.counsellorId, reply: { text, counsellorId: ctx.auth.counsellorId } });
+      const r = await moveHandover(ctx.store(), { requestId: ctx.params.handoverId!, to: "replied", role: "counsellor", actorId: ctx.auth.counsellorId, actorRole: handoverActorRole(ctx.auth.role), reply: { text } });
       return { status: 200, body: { request: handoverDetail(r, new Date()) } };
     },
   },
@@ -780,7 +793,7 @@ const ROUTES: RouteDef[] = [
     roles: ANY_ROLE,
     run: async (ctx) => {
       if (!ctx.handoverOn) return HANDOVER_OFF;
-      const r = await moveHandover(ctx.store(), { requestId: ctx.params.handoverId!, to: "closed", role: "counsellor", actorId: ctx.auth.counsellorId });
+      const r = await moveHandover(ctx.store(), { requestId: ctx.params.handoverId!, to: "closed", role: "counsellor", actorId: ctx.auth.counsellorId, actorRole: handoverActorRole(ctx.auth.role) });
       return { status: 200, body: { request: handoverDetail(r, new Date()) } };
     },
   },

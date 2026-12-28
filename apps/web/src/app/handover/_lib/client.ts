@@ -14,11 +14,13 @@ export interface HandoverSummaryView {
   waitingMinutes?: number;
   excerpt: string;
   hasReply: boolean;
+  /** 28 Dec: crisis words were found; the list shows it first with an "Urgent" tag. */
+  urgent?: boolean;
 }
 export interface HandoverDetailView extends HandoverSummaryView {
   lang: string;
   parts: { key: string; value: string }[];
-  history: { to: string; at: string; role: string }[];
+  history: { status: string; at: string; role: string; actorRole?: string }[];
   reply?: { text: string; at: string };
   helped?: boolean;
 }
