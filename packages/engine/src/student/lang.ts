@@ -1373,8 +1373,8 @@ const OTHER_SCRIPT_TALK_RE = /(?<![a-z])(?:japan|chin(?:a|ese)\b|mandarin|canton
 /**
  * 28 Dec: a model wrote "suits\u6570\u636e-like work" in an English reply. Letters of a script that the talk never touches fail the output, so the chain asks its next model.
  */
-export function ownScriptOnly<T>(schema: z.ZodType<T>, talk: string): z.ZodType<T> {
-  return STRAY_SCRIPT_RE.test(talk) || OTHER_SCRIPT_TALK_RE.test(talk) ? schema : (schema.refine((out) => !STRAY_SCRIPT_RE.test(String((out as { answer?: unknown }).answer ?? "")), "letters of another script") as unknown as z.ZodType<T>);
+export function ownScriptOnly<T>(schema: z.ZodType<T>, talk: string, replyLang?: ReplyLang): z.ZodType<T> {
+  return replyLang === "hi" || STRAY_SCRIPT_RE.test(talk) || OTHER_SCRIPT_TALK_RE.test(talk) ? schema : (schema.refine((out) => !STRAY_SCRIPT_RE.test(String((out as { answer?: unknown }).answer ?? "")), "letters of another script") as unknown as z.ZodType<T>);
 }
 
 /** Words that make a capitalised pair a place, course, exam or similar and not a person (reply-shape output guard). */
@@ -1565,7 +1565,8 @@ export async function generalGuidance(
         skillName: GENERAL_GUIDANCE_SKILL,
         thinking: "off", // 27 Dec: a written reply came back empty or late when the model used its room for hidden thinking
         skillPrompt: input.rule ? `${GENERAL_GUIDANCE_PROMPT}\n${input.rule.trim()}${input.rule === sameYearsHint ? YEARS_WORK_KEY : ""}` : GENERAL_GUIDANCE_PROMPT,
-        outputSchema: ownScriptOnly(GeneralGuidanceOutputSchema as unknown as z.ZodType<z.output<typeof GeneralGuidanceOutputSchema>>, [input.question, ...(input.memory?.messages ?? []).map((m) => m.text)].join("\n")),
+        // A Hindi reply has its own rule for another script (foreignScriptForHi: asked again once with HI_SCRIPT_RULE), so it is not failed here (B1-2).
+        outputSchema: ownScriptOnly(GeneralGuidanceOutputSchema as unknown as z.ZodType<z.output<typeof GeneralGuidanceOutputSchema>>, [input.question, ...(input.memory?.messages ?? []).map((m) => m.text)].join("\n"), input.replyLang),
         input: { question: withoutUnsaidBudget(input.question, input.memory), replyLang: input.replyLang, ...(input.memory?{memory:{...input.memory,facts:factsForChoice(input.question,input.memory.facts)}}:{}),...(input.groundedEvidence?{publicEvidence:input.groundedEvidence.slice(0,6000)}:{}) },
         signal: controller.signal,
       }))().then((out) => ({ out }), () => ({ out: undefined }));
