@@ -212,6 +212,21 @@ test("decide: a page the chat opens is held until the same screen clears; a \"po
   }
 });
 
+// 28 Dec (live): the chip "What career options fit my interests?" was sent to the university search as "career options".
+test("decide: a careers ask never opens the university search, on either site, whatever page the model picked", async () => {
+  for (const publicPartner of ["pathlynks-preprod", "vidysea-dev"]) for (const [text, searchText] of [["What career options fit my interests?", "career options"], ["Which careers can I do after 12th commerce?", "careers"], ["mere liye kaun sa career sahi rahega?", "career"]] as const) {
+    const out = await world({ kbMs: 10, screenMs: 10, webMs: 10, decide: { ms: 10, out: decided({ move: "open_page", searchText }) } }).run(text, { publicPartner });
+    const seen = JSON.stringify([publicPartner, text, out.response]);
+    assert.equal(out.response.hostAction, undefined, seen);
+    assert.doesNotMatch(out.response.message ?? "", /public search/i, seen);
+  }
+  // A field with a country, or a college word, is still a search.
+  for (const [text, over] of [[FIND, { searchText: FIND, countries: ["Canada"] }], ["Show me universities in Canada for a career in nursing", { searchText: "nursing universities in Canada", countries: ["Canada"] }]] as const) {
+    const out = await world({ kbMs: 10, screenMs: 10, webMs: 10, decide: { ms: 10, out: decided({ move: "open_page", ...over }) } }).run(text);
+    assert.equal(out.response.hostAction?.type, "open", JSON.stringify([text, out.response]));
+  }
+});
+
 test("decide: the early screen gets the masked text only, and never starts for a question the judge kept back", async () => {
   const w = world({ kbMs: 10, screenMs: 10, webMs: 10, decide: { ms: 50, out: decided() } });
   await w.run("My phone is 9876543210. " + Q);

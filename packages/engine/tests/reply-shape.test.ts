@@ -4,7 +4,7 @@
 // one fixed question and 3 fixed chips whose asks route to a real reply.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
+import { FailoverProvider, MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { BUDGET_TWO_WAYS_BY_LANG, COMPARE_HINTS, nearLevel, nearLine, sameYearsHint, groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance, ownBudgetUnsaid, toldCareersText, TOLD_CAREERS, unsaidPreference, likelyPersonName } from "../src/student/lang.js";
 import { choiceHint, fieldRule, guidanceHint, CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, plainReplyText, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, MOVES, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
 import { type NavCatalogue } from "../src/tools/navigate.js";
@@ -81,6 +81,21 @@ test("groundedGuidance returns the parsed next and a text without the markers; g
   assert.ok(bad?.kind === "answer");
   assert.equal(bad.text, ANSWER);
   assert.equal(bad.next, undefined);
+});
+
+test("28 Dec: an answer with letters of a script the talk never touches goes to the next model", async () => {
+  const stray = "Solving problems suits \u6570\u636e\u5206\u6790-like work.", ask = async (question: string, first: object, memory?: object) => {
+    const chain = new FailoverProvider({ chain: [first, { answer: ANSWER }].map((answer) => new MockProvider({ responses: { "kb-general-guidance": answer as never } })), sleep: async () => {}, random: () => 0, onExhausted: () => {} });
+    const out = await generalGuidance(chain, { question, replyLang: "en", ...(memory ? { memory: memory as never } : {}) });
+    return out?.kind === "answer" ? out.text : undefined;
+  };
+  assert.equal(await ask("Which career is right for me?", { answer: stray }), ANSWER);
+  assert.equal(await ask("What does a machine learning engineer do? I have my transcript.", { answer: stray }), ANSWER, "machine and transcript name no script");
+  assert.equal(await ask("Which career is right for me?", { answer: "Fine.", ask: "\u4f60\u60f3?", options: ["\u043f\u0440\u0438 one", "Two"] }), "Fine.", "a question or a choice with such letters is left out on its own (fix 2-4)");
+  // A talk about such a language may quote its letters, and Hindi letters are never stray.
+  assert.equal(await ask("How do I say hello in Japanese?", { answer: "Say \u3053\u3093\u306b\u3061\u306f." }), "Say \u3053\u3093\u306b\u3061\u306f.");
+  assert.equal(await ask("And good night?", { answer: "Say \u3053\u3093\u3070\u3093\u306f." }, { messages: [{ role: "user", text: "How do I say hello in Japanese?" }], facts: [], revision: "1" }), "Say \u3053\u3093\u3070\u3093\u306f.");
+  assert.equal(await ask("Which career is right for me?", { answer: "यह आपकी पसंद पर है।" }), "यह आपकी पसंद पर है।");
 });
 
 // ---- graph: model-only (JSON) path ----

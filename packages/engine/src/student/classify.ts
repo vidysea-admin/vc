@@ -16,7 +16,7 @@
 
 import { INTEREST_CATEGORY_IDS, QUEST_TASK_PATTERNS, VIDYSEA_RECIPES } from "../tools/navigate.js";
 import { HINDI_COURSE_COMPARE_LOCATION, NEXT_STEP_RE } from "../tools/catalog.js";
-import { HINGLISH_MARKERS, fieldChoiceHint, sameYearsHint } from "./lang.js";
+import { HINGLISH_MARKERS, UNI_WORD_RE, fieldChoiceHint, sameYearsHint } from "./lang.js";
 import { ownShortlistQuestion } from "../tools/portal-journey.js";
 import { DEVANAGARI_CHAR_CLASS, LEARNING_TRIALS, LEARNING_STEPS, BIOLOGY_TRIALS, CAREER_DETAIL_KEY, type ReplyLang, GUEST_SAVED_UNIS_SIGN_IN_TEXT, GUEST_OWN_DATA_SIGN_IN_TEXT, PATHLYNKS_SIGN_IN_TEXT_HI_LATN, PATHLYNKS_REPHRASE_TEXT_HI_LATN, PATHLYNKS_SIGN_IN_TEXT_HI, PATHLYNKS_REPHRASE_TEXT_HI, PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT_HI_LATN, ANONYMOUS_REPHRASE_TEXT_HI_LATN, ANONYMOUS_SIGN_IN_TEXT_HI, ANONYMOUS_REPHRASE_TEXT_HI, ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_EXAMPLE_HI, PATHLYNKS_EXAMPLE_HI_LATN, PATHLYNKS_EXAMPLE_HI, replyLangIs, countriesInLocalized, UNSAVED_OFFER_BY_LANG, NOTHING_REMOVED_BY_LANG, detectScript, detectLanguageOffline, PAGE_CHIPS_BY_LANG, MOVE_WORDS, PAGE_OPENING_BY_LANG, type GuidanceOutcome } from "./lang.js";
 import { TOOL_CATALOG, isOfficialSource, isNamedOfficialHost, platformOfPartner } from "../tools/catalog.js";
@@ -4044,6 +4044,32 @@ export function careerTestHint(question: string): string {
     ? " Start with one sentence saying yes: the site's own Career Discovery Quiz is a short test for this, then explain briefly; do not open with 'there is no single test'."
     : "";
 }
+// 28 Dec: "What career options fit my interests?" (a chip of the guest reply) named software careers to a student who had told no interest. With none told the reply asks
+// first and names no fit. Review: a list of tellings always missed one ("I am creative", "in tech"), so the rule is turned round: the ask holds a career word, the student's
+// own person, a word of choosing, and otherwise nothing but the everyday words below. One word more and it is left to the model. No figure stands in the note.
+const CAREER_WORD_RE = /^(?:careers?|kariyar|professions?|become|banna|banun?|करियर|कैरियर|पेशा|बनना|बनूँ|बनूं)$/u;
+/** A careers ask in any words: it is no search for a university by itself. */
+export const CAREER_ASK_RE = /(?<![\p{L}\p{M}])(?:careers?|kariyar|professions?|करियर|कैरियर|पेशा)(?![\p{L}\p{M}])/iu;
+const OWN_PERSON_RE = /^(?:i|im|me|my|mujhe|mujhko|mere|mer[ai]|apn[aei]|मुझे|मुझको|मेरे|मेरा|मेरी|मैं|अपना|अपने|अपनी)$/u;
+const CHOOSING_RE = /^(?:fits?|suits?|suitable|match(?:es|ing)?|right|best|ideal|perfect|good|better|choos(?:e|ing)|pick|take|select|should|based|according|help|suggest|recommend|options?|sahi|ach+[ai]|acch?h?[ai]|behtar|hisaa?b|mutabik|anusaa?r|chunu?n?a?|lena|chahiye|chaiye|madad|सही|अच्छा|बेहतर|बेस्ट|हिसाब|अनुसार|मुताबिक|चुनना|चुनूँ|चुनूं|चुनें|लेना|चाहिए|मदद)$/u;
+const PLAIN_ASK_WORDS = new Set((
+  "a an the this that there what which who is are am be was will would could can may do does dont not no any some of to in on at as per for from with and or so if out about it " +
+  "path paths choice choices interest interests strength strengths personality skill skills passion passions hobby hobbies talent talents ability abilities own " +
+  "tell show give find finding know sure confused idea ideas think guess please pls plz hi hello hey you your really most more go going want need have get like enjoy now future life after class grade student 8 9 10 11 12 8th 9th 10th 11th 12th vidysea pathlynks india " +
+  "hai hain h ho hu hun hoon hoga hogi honge rahega rahegi rahenge rhega kaun kaunsa kaunse kaunsi kon konsa konse konsi kya sa se si ke ki ka ko mai main mein liye lie ruchi pasand shauk sabse batao bataiye bata dijiye karna karu karun karo kare karein kar samajh nahi nahin nhi aa raha rha pata toh hi bhi aur ya wala baad " +
+  "है हैं हूँ हूं हो होगा होगी होंगे रहेगा रहेगी रहेंगे कौन कौनसा कौनसे कौनसी सा से सी क्या के की का को में लिए लिये रुचि रुचियों रूचि पसंद शौक इंटरेस्ट सबसे बताओ बताइए बताइये बताएं बताएँ दो दीजिए करना करूँ करूं करो करें समझ नहीं आ रहा पता तो ही भी और या विकल्प ऑप्शन बाद"
+).normalize("NFC").split(" "));
+export function asksUnnamedInterest(question: string): boolean {
+  const words = question.normalize("NFC").toLowerCase().replace(/['’]/gu, "").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  const has = (re: RegExp): boolean => words.some((w) => re.test(w));
+  if (words.length > 40 || !has(CAREER_WORD_RE) || !has(OWN_PERSON_RE) || !has(CHOOSING_RE)) return false;
+  // "Which of my career matches is best?" is about the student's own results, not about an interest.
+  if (words.some((w, i) => /^match(?:es)?$/u.test(w) && /^(?:my|careers?|mere)$/u.test(words[i - 1] ?? "") && words[i + 1] !== "my")) return false;
+  return words.every((w) => PLAIN_ASK_WORDS.has(w) || CAREER_WORD_RE.test(w) || OWN_PERSON_RE.test(w) || CHOOSING_RE.test(w));
+}
+export const careerFitHint = (question: string): string => (asksUnnamedInterest(question)
+  ? " (The student asks which careers fit them. If neither the question nor the given facts tell an interest, a subject or a strength, name no career as a fit and do not guess one: the first sentence says that it depends on what they enjoy doing; the second sets out three quite different kinds of work in plain words, each with an example career; the question back asks which of these sounds most like them, and its options are those kinds of work. If one is told, the first sentence names three or four careers for it as a plain list without brackets and the second says what a usual day in them is like.)"
+  : "");
 // score-pl-guest-9 (8 Dec, PL-G-010/014): a pay or fees follow-up ("Which of those pays the most in India?", "Aur fees kitni lagti hai?") came
 // back with no range at all. Only without a foreign destination, whose own hint asks for that country's figures.
 // Review (8 Dec): "pay" only as earnings ("pays the most", "pay is good") and "package" only as salary, so "How do I pay for the quiz?" stays out.
@@ -4058,6 +4084,11 @@ export const ABROAD_WORDS = /\b(?:abroad|overseas|videsh|uzbekistan|kyrgyzstan|k
 export const FEE_COST_ASK = /(?<![\p{L}\p{N}])(?:fees?|costs?|tuition|kharch[ae]?|cheap(?:er|est)?|sast[aie]|फीस|खर्च[ाे]?|सस्त[ाीे])(?![\p{L}\p{N}])/iu;
 // VY-G-125 (9 Dec): "वहाँ रहने का खर्च कितना है?" (living cost) got the fee hint and the model called the question unclear.
 export const LIVING_ASK = /(?<![\p{L}\p{N}])(?:living|rehne|rehna|रहने|रहना)(?![\p{L}\p{N}])/iu;
+/** 28 Dec (live): only the living cost is asked: a word of living and a word of cost, and nothing about fees, a course or the whole bill. */
+const LIVES_THERE_RE = /(?<![\p{L}\p{M}\p{N}])(?:live|living|rents?|kiraya|reh?na|reh?ne|rahn[ae]|रहने|रहना|किराया)(?![\p{L}\p{M}\p{N}])/iu;
+const LESS_OR_MORE_RE = /(?<![\p{L}\p{M}\p{N}])(?:cheap\w*|expens\w*|cost\w*|afford\w*|less|lower|higher|kharch\w*|sast[aei]|meh?n?ga|meh?n?g[ei]|kam|सस्त[ाीे]|मह[ंँ]ग[ाीे]|खर्च[ाे]?|कम|ज\u093C?्यादा)(?![\p{L}\p{M}\p{N}])/iu;
+const WHOLE_BILL_RE = /(?<![\p{L}\p{M}\p{N}])(?:total|overall|whole|kul|poor[aei]|stud(?:y|ying)|padh\w*|courses?|programmes?|programs?|degrees?|कुल|पूर[ाेी]|पढ[\p{L}\p{M}]*|कोर्स)(?![\p{L}\p{M}\p{N}])/iu;
+export const asksLivingCost = (own: string): boolean => LIVES_THERE_RE.test(own) && LESS_OR_MORE_RE.test(own) && !TUITION_WORD.test(own) && !WHOLE_BILL_RE.test(own.normalize("NFC"));
 export const TUITION_WORD = /(?<![\p{L}\p{N}])(?:fees?|tuition|फीस|ट्यूशन)(?![\p{L}\p{N}])/iu;
 export const DOCS_ASK = /(?<![\p{L}\p{N}])(?:documents?|docs|requirements?|requir(?:e|ed)|eligib\p{L}*|admission|apply|visa|kaagaz|dastavez\p{L}*|दस्तावेज़?|योग्यता|वीज़?ा)(?![\p{L}\p{N}])/iu;
 export const CHEAPEST_ASK = /(?<![\p{L}\p{N}])(?:cheap(?:er|est)|(?:most |more )?affordable|least expensive|less expensive|lowest (?:fees?|costs?)|sast[aie]|सस्त[ाीे])(?![\p{L}\p{N}])/iu;
@@ -5056,6 +5087,9 @@ export const NAMES_CARDS_RE = /(?<![\p{L}\p{M}])(?:universit(?:y|ies)|colleges?|
  *  "what is the course fee there?" and "masters ka kharcha batao" ask for a fact, "which universities give scholarships?" and "masters with low fees" for a list. */
 export const SEARCH_THING = String.raw`(?:col+eges?|universit(?:y|ies)|unis?|institutes?|courses?|program(?:me)?s?|degrees?|कॉलेज[\p{L}\p{M}]*|यूनिवर्सिटी[\p{L}\p{M}]*|विश्वविद्यालय[\p{L}\p{M}]*|कोर्स[\p{L}\p{M}]*)`;
 const SEARCH_LEVEL = String.raw`(?:masters?|m\.?s\.?c?|m\.?b\.?a|m\.?tech|b\.?tech|bachelors?|ph\.?d|mbbs|मास्टर्?स?|एम\.?बी\.?ए|बैचलर्?स?|बी\.?टेक|एम\.?टेक|पी\.?एच\.?डी)`;
+const LEVEL_TO_STUDY_RE = new RegExp(String.raw`(?<!(?<!\p{L})after\s+(?:(?:a|an|my|the|doing)\s+)?)(?<![\p{L}\p{M}\p{N}])${SEARCH_LEVEL}(?![\p{L}\p{M}\p{N}])(?!\s+(?:(?:in\s+)?(?:\p{L}+\s+){0,2}ke\s+baad|के\s+बाद))`, "iu");
+/** 28 Dec (live): asks about careers and names no college, course or level to study: "Which careers can I do after 12th commerce?" is no university search. */
+export const asksCareersOnly = (said: string, searchText = ""): boolean => CAREER_ASK_RE.test(`${said} ${searchText}`) && !UNI_WORD_RE.test(said) && !LEVEL_TO_STUDY_RE.test(said);
 /** A wish about the fact ("low fees", "with scholarship", "kam kharcha"): it says which courses, it asks nothing. */
 export const SEARCH_WISH = String.raw`(?:with|without|under|below|within|wal[aei]|low(?:er|est)?|less|no|free|good|better|best|more|high(?:er)?|cheap\w*|affordable|kam|zyada|acch?h?[aei]|achh?[aei]|sast[aei]|bina|वाल[ाेी]|कम|ज\u093C?्यादा|अच्छ[ाेी]|सस्त[ाेी]|बिना|मुफ\u093C?्त)`;
 export const WORD_ENDS = String.raw`(?![\p{L}\p{M}])`, WORD_STARTS = String.raw`(?<![\p{L}\p{M}])`;

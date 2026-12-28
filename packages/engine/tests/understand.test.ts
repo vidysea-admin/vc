@@ -1627,6 +1627,38 @@ test("carry (review): the counsellor's own lean wins over a kind word for the ot
   for (const q of ["I want English medium", "mujhe English medium chahiye", "मुझे अंग्रेज़ी माध्यम चाहिए", "I want to study in English"]) assert.match(carriedAfter(PAIR, q), /comparing Canada and Ireland.*English-taught/, q);
 });
 
+// 28 Dec (S-24 live): the first reply leaned towards Ireland, the one-line answer to "which one do you recommend" said Germany.
+test("carry: an \"if\" about the other country does not undo the counsellor's lean, and the next reply keeps to that lean", () => {
+  const first = { q: "Germany or Ireland for computer science? I prefer English-taught programmes and my budget is 25 lakh. Which is better for me?", a: "" };
+  const ask = "So which one do you recommend for me, in one line, and why?";
+  const after = (a: string) => carryStudyTalk(ask, [{ ...first, a }]) ?? "";
+  for (const a of ["I would lean towards Ireland for your bachelor's in computer science, since most of its degrees are taught in English and your budget is a yearly one; Germany's state universities mostly charge no tuition fee, which is a real advantage if you are open to German-taught or partly English-taught options.",
+    "I would lean towards Ireland because teaching is in English. If you are open to learning German, Germany costs less."]) {
+    assert.match(after(a), /leaning towards Ireland\)$/, a);
+    assert.match(choiceHint(after(a)), /Keep to that leaning when you name one pick/, a);
+  }
+  // The lean itself hangs on the "if": nothing is settled.
+  for (const a of ["If this budget is for the whole course, I would lean towards Germany.", "I would lean towards Germany, if this budget is for the whole course.", "I would lean towards Germany if you are ready to learn German."]) assert.doesNotMatch(after(a), /leaning towards/, a);
+});
+
+// 28 Dec (live): "Which is cheaper to live in, Germany or Ireland?" was answered with tuition fees and the language of teaching.
+test("living cost: which of two countries costs less to live in gets its own note; the cost of studying keeps the comparison", () => {
+  const asked = /^ The student asks only about the cost of living in (\w+) and (\w+)\./;
+  const talk = [{ q: "Germany or Ireland for computer science? my budget is 25 lakh", a: "Both countries teach this course." }];
+  for (const q of ["Which is cheaper to live in, Germany or Ireland?", "Is Germany or Ireland cheaper for living?", "Which has lower living costs, Ireland or Germany?", "Is rent higher in Ireland or Germany?", "kahan rehna sasta hai, Germany ya Ireland?", "Germany ya Ireland, kahan rehne ka kharcha kam hai?", "जर्मनी या आयरलैंड, कहाँ रहना सस्ता है?"]) {
+    const hint = choiceHint(q);
+    assert.deepEqual([...(asked.exec(hint) ?? [])].slice(1).sort(), ["Germany", "Ireland"], `${q}: ${hint}`);
+    assert.match(hint, /Write nothing about tuition, language or work, no amount of money/, q);
+    assert.doesNotMatch(hint, /\d|₹|€/u, "the amount guard reads the hint");
+  }
+  for (const q of ["which one is cheaper to live in?", "Which has lower living costs?", "wahan rehna sasta hai?"]) {
+    const carried = carryStudyTalk(q, talk) ?? "";
+    assert.match(carried, /comparing Germany and Ireland/, q);
+    assert.match(choiceHint(carried), asked, q);
+  }
+  for (const q of ["Which is cheaper, Germany or Ireland?", "Germany or Ireland: total cost of living and studying?", "Which has lower tuition fees and living costs, Germany or Ireland?", "Germany ya Ireland mein padhai aur rehne ka kharcha kitna hai?", "I want to live in Germany or Ireland, which is better?"]) assert.doesNotMatch(choiceHint(q), asked, q);
+});
+
 // ---------------------------------------------------------------------------
 // 23 Dec: whose record is it, and an ask to have a record explained
 // ---------------------------------------------------------------------------
@@ -2125,6 +2157,28 @@ test("27 Dec (T-11, both graders): a job ask is told what the day and the skills
     "I like Canada, what jobs are there?", "I like Germany and want a job there", "I am interested in the job market in Germany",
     "I like learning through diagrams. Suggest one biology activity related to my career goal.", "I like the career library, how do I use it?"]) assert.equal(workdayHint(q), "", q);
   for (const q of ["What does an actuary do?", "Which careers suit someone who enjoys economics?"]) assert.doesNotMatch(workdayHint(q), /\d|₹|€/u, "the amount guard reads the hint");
+});
+
+test("28 Dec: a careers ask that names no interest is asked first, never told careers as a fit", async () => {
+  const { asksUnnamedInterest, careerFitHint } = await import("../src/student/classify.js"), { guidanceHint } = await import("../src/student/graph.js");
+  for (const q of ["What career options fit my interests?", "What career options fit my interests in Vidysea?", "Which careers match my personality?", "Which career suits me?", "what career is right for me", "Which career is best for me?", "careers based on my strengths",
+    "meri ruchi ke hisaab se kaun sa career sahi hai?", "mere interest ke hisab se career batao", "mere liye kaun sa career sahi rahega?", "मेरी रुचि के हिसाब से कौन सा करियर सही है?", "मेरे लिए कौन सा करियर सही रहेगा?",
+    "Help me choose a career", "Suggest a career for me", "What career should I do?", "Career options for me?", "What are the best career options for me?", "I don't know what career to choose", "Tell me careers matching my interests", "I am in class 11. Which career is right for me?",
+    "mere interest ke according career batao", "mujhe kaun sa career lena chahiye", "career choose karne me help karo mujhe".replace("karne", "karna"), "mujhe kya banna chahiye?", "मुझे कौन सा करियर चुनना चाहिए?", "मुझे क्या बनना चाहिए?"]) {
+    assert.equal(asksUnnamedInterest(q), true, q);
+    assert.match(guidanceHint(q), /name no career as a fit[^)]*which of these sounds most like them[^)]*\)$/u, q);
+    assert.match(careerFitHint(q), /If one is told, [^)]*usual day/u, `${q}: an interest told earlier still gets the careers`);
+    assert.doesNotMatch(guidanceHint(q), /three or four careers as a plain list without brackets; the second/u, "one note, not two");
+    assert.doesNotMatch(careerFitHint(q), /\d|₹|€/u, "the amount guard reads the hint");
+  }
+  // The interest is in the message: the careers are named, as before.
+  for (const q of ["I like drawing, which career suits me?", "Which careers fit my interest in biology?", "What careers fit my interests: art and music?", "mujhe maths pasand hai, mere liye kaun sa career sahi rahega?", "मुझे जानवर पसंद हैं, मेरे लिए कौन सा करियर सही रहेगा?", "Which careers are good for someone who likes economics?", "I am good at chess. Which career is right for me?",
+    "which career fits me, I am creative", "Which career suits me, I am a good communicator", "Which career suits me, I am introvert", "Which career suits me, I am good with people", "Which career suits me? I am curious about space", "Which career should I choose in tech?", "Which career suits me, I am afraid of blood", "Which career suits me, I want a government job",
+    "मुझे पेंटिंग अच्छी लगती है, मेरे लिए कौन सा करियर सही है", "Which career is best for my brother?", 'Which career suits me? (about the earlier question: "I love drawing")', "Which career suits me? (for studying in Germany)", "Which of my career matches is best for me?", "What are good careers?"]) {
+    assert.equal(asksUnnamedInterest(q), false, q);
+    assert.doesNotMatch(guidanceHint(q), /name no career/u, q);
+  }
+  for (const q of ["Which university is best for me?", "Which stream suits me?", "Is there a test that tells me which career suits me?", "Show my career report", "What does a pilot do?", "Is Germany right for me?", "What does a career in law pay?", "Which country is best for my career?", "Which career counsellor is best for me?", "Which career is best for me in Germany?"]) assert.equal(asksUnnamedInterest(q), false, q);
 });
 
 test("25 Dec (S-25): 'what do my results mean' asked again with nothing finished gets the short line, not the same block", async () => {

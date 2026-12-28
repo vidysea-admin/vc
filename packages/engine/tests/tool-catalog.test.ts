@@ -271,7 +271,7 @@ test("e2e tenants: PathLynks gets only PathLynks tools, Vidysea only Vidysea too
   assert.ok(pl.msg.includes("You can also use these on PathLynks:"));
   assert.ok(!pl.msg.includes(VIDYSEA_PREPROD));
   const vd = await turn(q, "vidysea-dev", judge(withTools(["career_library", "vidysea_career_library", "vidysea_discover"])));
-  assert.deepEqual(vd.sources.filter((s) => s.id.startsWith("catalog-")).map((s) => s.id), ["catalog-vidysea_career_library", "catalog-vidysea_discover"]);
+  assert.deepEqual(vd.sources.filter((s) => s.id.startsWith("catalog-")).map((s) => s.id), ["catalog-vidysea_discover", "catalog-vidysea_career_library"]); // 28 Dec: no interest told, so the quiz stands first
   // 7 Dec: Vidysea has no career library or quiz page (a 404 page with status 200), so both link to PathLynks.
   assert.ok(vd.msg.includes(PATHLYNKS_PREPROD + "/career-library"));
   assert.ok(!/dev-new\.vidysea\.com\/(?:career-library|discover)/.test(vd.msg + JSON.stringify(vd.sources)));
@@ -294,6 +294,15 @@ test("B2-5 fallback: no tool verdict (judge down, or verdict without tools) gets
   // A judge pick, when it names valid tools, still wins over the table.
   const picked = await turn(q, "vidysea-dev", judge(withTools(["applications"])));
   assert.deepEqual(picked.sources.filter((s) => s.id.startsWith("catalog-")).map((s) => s.id), ["catalog-applications"]);
+});
+
+test("28 Dec: a careers ask that names no interest leads to the short quiz, whatever the judge picked", async () => {
+  for (const [partner, quiz] of [["pathlynks-preprod", "discover"], ["vidysea-dev", "vidysea_discover"]] as const) {
+    const r = await turn("What career options fit my interests?", partner, judge(withTools([partner === "vidysea-dev" ? "vidysea_career_library" : "career_library"])));
+    assert.equal(r.sources.filter((s) => s.id.startsWith("catalog-"))[0]?.id, `catalog-${quiz}`, r.msg);
+  }
+  const named = await turn("I like drawing, which careers suit me?", "pathlynks-preprod", judge(withTools(["career_library"])));
+  assert.deepEqual(named.sources.filter((s) => s.id.startsWith("catalog-") && s.id.endsWith("discover")), [], "an interest is told: the judge's pick stands");
 });
 
 // ---- Unit B fix round (2 Dec): tester findings 1-6 ----
