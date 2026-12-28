@@ -272,6 +272,12 @@ test("next: both plans are kept as a receipt (engine result carries the grant); 
   assert.notEqual((await plAsk("What should I do next this month?", { saved: "down" }) as { recordRead?: boolean }).recordRead, true);
 });
 
+test("next step: two lead words before the ask still make it the ask", async () => {
+  const { bareNextStep, isNextStepAsk } = await import("../src/student/classify.js");
+  for (const t of ["okay so what should I do next.", "ok, then what should I do next?", "fine, what should I do next this month?"]) assert.ok(isNextStepAsk(t, true) || bareNextStep(t), t);
+  for (const t of ["okay so what should my friend do next", "so then what should I do next in germany"]) assert.ok(!isNextStepAsk(t, true) && !bareNextStep(t), t);
+});
+
 test("cheaper: only when every card shows one plain amount in one currency and one period", () => {
   const r = (...fees: (string | undefined)[]) => fees.map((fee, i) => ({ name: `U${i}`, ...(fee === undefined ? {} : { fee }) }));
   assert.deepEqual(cheapestOnPage(r("CAD 20,000", "CAD 9,000", "CAD 15,000")).map((x) => (x as { name: string }).name), ["U1", "U2", "U0"]);

@@ -683,7 +683,7 @@ export function isNextStepAsk(text: string, bareOnly = false): boolean {
   if (!bareOnly) return NEXT_STEP_RES.some((re) => re.test(t));
   // A qualified question ("what should I do next if ...") supplies its own topic.
   if (NEXT_STEP_RE.test(t)) return true;
-  const bare = t.replace(/^(?:fine|ok(?:ay)?|so|then|alright)[\s,.!]+/iu, "").replace(/[?!.।]+$/u, "").trim();
+  const bare = t.replace(/^(?:(?:fine|ok(?:ay)?|so|then|alright)[\s,.!]+){1,3}/iu, "").replace(/[?!.।]+$/u, "").trim();
   return NEXT_STEP_RES.some(re => {
     const match = re.exec(bare);
     if (match?.index !== 0) return false;
