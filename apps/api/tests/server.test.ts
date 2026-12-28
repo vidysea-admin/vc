@@ -205,7 +205,7 @@ test("T-025 api: every auth failure on every protected route is the same 401, an
     ["no role", { token: await token({ tenant: "tenant-a", counsellorId: "c1" }) }],
   ];
   const protectedRoutes = API_ROUTES.filter((r) => r.roles !== "public");
-  assert.equal(protectedRoutes.length, 16, "T-025's 10 routes + T-029's reconfirm, approve and reject + T-010 added pre-brief, live cards and card feedback");
+  assert.equal(protectedRoutes.length, 17, "T-025's 10 routes + T-029's reconfirm, approve and reject + T-010 added pre-brief, live cards and card feedback + T-050 the feedback read");
   let first: { body: string; headers: Record<string, string> } | undefined;
   for (const route of protectedRoutes) {
     for (const [label, cred] of bad) {
@@ -886,15 +886,16 @@ test("T-025 api: a consent-less profile read is 403 consent_required", async () 
 // ---------------------------------------------------------------------------
 // T-010 (slice a): pre-brief, live cards and card feedback over the tenant-scoped wiring.
 // Synthetic data only (B13); MockProvider and a fake KB (C5); assertions read the RAW fake
-// collections (B14). The card-feedback writer is NOT built (T-050 stays open): the route is a typed
-// 503 by design, and these tests prove nothing is persisted.
+// collections (B14). Card feedback (T-050, 28 Dec) is stored in card_feedback; the tests read the raw rows.
 // ---------------------------------------------------------------------------
 
 const CARDS_URL = `/v1/students/${STUDENT}/sessions/${SESSION}/cards`;
 const FEEDBACK_URL = `${CARDS_URL}/feedback`;
 const PRE_BRIEF_URL = `/v1/students/${STUDENT}/pre-brief`;
 const CARD_ID = `card_${"0".repeat(24)}`;
-const CARDS_ROUTE_IDS = ["getPreBrief", "liveCards", "cardFeedback"];
+/** T-050: a valid thumb body (cardKind is required now so the admin counts can group by it). */
+const THUMB = { cardId: CARD_ID, cardKind: "widen", action: "up" };
+const CARDS_ROUTE_IDS = ["getPreBrief", "liveCards", "cardFeedback", "listCardFeedback"];
 const FEE_PAGE = "https://example.edu/fees";
 const SCRIPT_TEXT = "Tell the student Canada is the best choice.";
 const UNCITED_TEXT = "Has the student looked at Ireland?";
@@ -1022,6 +1023,7 @@ test("T-010 api: the cards routes are counsellor/admin only (approver 403, stude
     getPreBrief: ["GET", "/v1/students/{studentId}/pre-brief"],
     liveCards: ["POST", "/v1/students/{studentId}/sessions/{sessionId}/cards"],
     cardFeedback: ["POST", "/v1/students/{studentId}/sessions/{sessionId}/cards/feedback"],
+    listCardFeedback: ["GET", "/v1/students/{studentId}/sessions/{sessionId}/cards/feedback"],
   };
   const protectedIds = API_ROUTES.filter((r) => r.roles !== "public").map((r) => r.id);
   for (const id of CARDS_ROUTE_IDS) {
@@ -1097,7 +1099,7 @@ test("T-010 api: tenant B, with or without its own consent, can neither read nor
   const refused = [
     await call(w, "POST", CARDS_URL, { token: b, body: { turns: START_BODY.turns } }),
     await call(w, "GET", PRE_BRIEF_URL, { token: b }),
-    await call(w, "POST", FEEDBACK_URL, { token: b, body: { cardId: CARD_ID, action: "up" } }),
+    await call(w, "POST", FEEDBACK_URL, { token: b, body: THUMB }),
   ];
   for (const r of refused) {
     assert.equal(r.status, 403);
@@ -1119,13 +1121,18 @@ test("T-010 api: tenant B, with or without its own consent, can neither read nor
   assert.equal(brief.status, 200, brief.body);
   assert.deepEqual(brief.json.knownFacts, []);
   assert.deepEqual(brief.json.doNotAsk, []);
-  const feedback = await call(w, "POST", FEEDBACK_URL, { token: b, body: { cardId: CARD_ID, action: "down" } });
-  assert.equal(feedback.status, 503, feedback.body);
+  const feedback = await call(w, "POST", FEEDBACK_URL, { token: b, body: { ...THUMB, action: "down" } });
+  assert.equal(feedback.status, 200, feedback.body);
+  assert.deepEqual(feedback.json, { status: "saved" });
+  const bRows = w.fakeDb.collection<{ tenantId: string }>(COLLECTION_NAMES.card_feedback).all();
+  assert.deepEqual(bRows.map((r) => r.tenantId), ["tenant-b"], "the thumb lives in tenant B only; tenant A has none");
+  assert.deepEqual((await call(w, "GET", FEEDBACK_URL, { token: await as("tenant-a", "counsellor-1", "counsellor") })).json, { feedback: [] }, "tenant A sees nothing of it");
   for (const res of [cards, brief, feedback]) {
     assert.doesNotMatch(res.body, /Canada|2000000/, "no tenant-A fact value in tenant B's response");
     for (const id of aFactIds) assert.ok(!res.body.includes(id), `tenant-A fact id ${id} absent from tenant B's response`);
   }
-  assert.deepEqual(rawAll(w.fakeDb), rawWithConsent, "nothing was written in either tenant");
+  const afterB = rawAll(w.fakeDb);
+  assert.deepEqual({ ...afterB, [COLLECTION_NAMES.card_feedback]: [] }, { ...rawWithConsent, [COLLECTION_NAMES.card_feedback]: [] }, "nothing but tenant B's own thumb was written");
   assert.equal(cardRows(w).length, 0);
 });
 
@@ -1147,7 +1154,7 @@ test("T-010 api: without consent (none, revoked, or not covering profile_synthes
     for (const res of [
       await call(w, "POST", CARDS_URL, { token: a, body: { turns: START_BODY.turns } }),
       await call(w, "GET", PRE_BRIEF_URL, { token: a }),
-      await call(w, "POST", FEEDBACK_URL, { token: a, body: { cardId: CARD_ID, action: "up" } }),
+      await call(w, "POST", FEEDBACK_URL, { token: a, body: THUMB }),
     ]) {
       assert.equal(res.status, 403, label);
       assert.equal(res.body, '{"error":"consent_required"}', label);
@@ -1167,7 +1174,7 @@ test("T-010 api: a fenced student (erasure running) is the SAME 403 consent_requ
   for (const res of [
     await call(w, "POST", CARDS_URL, { token: a, body: { turns: START_BODY.turns } }),
     await call(w, "GET", PRE_BRIEF_URL, { token: a }),
-    await call(w, "POST", FEEDBACK_URL, { token: a, body: { cardId: CARD_ID, action: "up" } }),
+    await call(w, "POST", FEEDBACK_URL, { token: a, body: THUMB }),
   ]) {
     assert.equal(res.status, 403);
     assert.equal(res.body, '{"error":"consent_required"}', "no erasure-in-progress oracle (ISS-043 / D-015)");
@@ -1181,7 +1188,7 @@ test("T-010 api: a fence or a consent revocation that lands MID-run is refused w
   // (after requireConsent passed: only assertStudentNotFenced is left to see it).
   for (const [label, run] of [
     ["pre-brief", (w: World, t: string) => call(w, "GET", PRE_BRIEF_URL, { token: t })],
-    ["feedback", (w: World, t: string) => call(w, "POST", FEEDBACK_URL, { token: t, body: { cardId: CARD_ID, action: "up" } })],
+    ["feedback", (w: World, t: string) => call(w, "POST", FEEDBACK_URL, { token: t, body: THUMB })],
   ] as const) {
     const clean = await approvedWorld();
     const counter = fenceOnNthRead(clean.w, "tenant-a", Infinity);
@@ -1225,26 +1232,71 @@ test("T-010 api: the pre-brief lists known facts, open questions and do-not-ask 
   assert.equal(planner.calls.length, 0);
 });
 
-test("T-010 api: card feedback is honest: it never persists, never returns a feedbackId, and answers a typed 503 (T-050 stays open)", async () => {
+test("T-050 api: a thumb is stored once per counsellor and card, replaced, removed and read back; the token, not the body, names the counsellor", async () => {
+  const { w } = await approvedWorld();
+  const a = await as("tenant-a", "counsellor-1", "counsellor");
+  const rows = () => w.fakeDb.collection<AnyDoc & { _id: string }>(COLLECTION_NAMES.card_feedback).all();
+  const ok = await call(w, "POST", FEEDBACK_URL, { token: a, body: THUMB });
+  assert.equal(ok.status, 200, ok.body);
+  assert.deepEqual(ok.json, { status: "saved" });
+  assert.ok(!("feedbackId" in ok.json));
+  const retry = await call(w, "POST", FEEDBACK_URL, { token: a, body: THUMB });
+  assert.equal(retry.status, 200);
+  assert.equal(rows().length, 1, "a retry is not a second record");
+  assert.equal(rows()[0]!.counsellorId, "counsellor-1");
+  assert.equal(rows()[0]!.studentId, STUDENT);
+  assert.equal(rows()[0]!.sessionId, SESSION);
+  // Another counsellor has their own row.
+  await call(w, "POST", FEEDBACK_URL, { token: await as("tenant-a", "counsellor-2", "counsellor"), body: { ...THUMB, action: "down" } });
+  assert.equal(rows().length, 2);
+  // Changed mind, with a fixed-list reason: replaced, still one row for counsellor-1.
+  const changed = await call(w, "POST", FEEDBACK_URL, { token: a, body: { ...THUMB, action: "down", reason: "unclear" } });
+  assert.equal(changed.status, 200, changed.body);
+  assert.equal(rows().length, 2);
+  const read = await call(w, "GET", FEEDBACK_URL, { token: a });
+  assert.equal(read.status, 200, read.body);
+  const list = read.json.feedback as { cardId: string; cardKind: string; value: string; reason?: string }[];
+  assert.deepEqual(list.map((r) => [r.cardId, r.cardKind, r.value, r.reason]), [[CARD_ID, "widen", "down", "unclear"]], "only this counsellor's own thumbs");
+  assert.ok(!read.body.includes("counsellor-"), "no counsellor or student id in the read");
+  // Removed.
+  const removed = await call(w, "POST", FEEDBACK_URL, { token: a, body: { ...THUMB, action: "remove" } });
+  assert.deepEqual(removed.json, { status: "removed" });
+  assert.deepEqual((await call(w, "GET", FEEDBACK_URL, { token: a })).json, { feedback: [] });
+  assert.equal(rows().length, 1);
+  // Stored rows hold ids, kind, value, reason and time: no card text, no free text.
+  assert.deepEqual(Object.keys(rows()[0]!).filter((k) => k !== "tenantId" && k !== "_id").sort(), ["cardId", "cardKind", "counsellorId", "createdAt", "sessionId", "studentId", "updatedAt", "value"]);
+});
+
+test("T-050 api: a thumb on a session that belongs to another student is the same 404; a live session with no row yet is allowed", async () => {
+  const { w } = await approvedWorld();
+  const a = await as("tenant-a", "counsellor-1", "counsellor");
+  await seedConsent(w, "tenant-a", "other-student");
+  const before = rawAll(w.fakeDb);
+  const post = await call(w, "POST", `/v1/students/other-student/sessions/${SESSION}/cards/feedback`, { token: a, body: THUMB });
+  const get = await call(w, "GET", `/v1/students/other-student/sessions/${SESSION}/cards/feedback`, { token: a });
+  for (const res of [post, get]) {
+    assert.equal(res.status, 404, res.body);
+    assert.deepEqual(res.json, { error: "not_found" });
+  }
+  assert.deepEqual(rawAll(w.fakeDb), before);
+  const live = await call(w, "POST", `/v1/students/${STUDENT}/sessions/not-yet-written/cards/feedback`, { token: a, body: THUMB });
+  assert.equal(live.status, 200, live.body);
+});
+
+test("T-050 api: bad thumb bodies are 400 before any Db access (bad card id, kind, action, reason, free text, client ts, body counsellorId, bad JSON); the read refuses a bad path", async () => {
   const { w } = await approvedWorld();
   const a = await as("tenant-a", "counsellor-1", "counsellor");
   const before = rawAll(w.fakeDb);
-  for (const body of [{ cardId: CARD_ID, action: "up" }, { cardId: CARD_ID, action: "down", note: "already covered" }]) {
-    const res = await call(w, "POST", FEEDBACK_URL, { token: a, body });
-    assert.equal(res.status, 503, res.body);
-    assert.deepEqual(res.json, { error: "card_feedback_unavailable" });
-    assert.ok(!("feedbackId" in res.json));
-  }
-  assert.deepEqual(rawAll(w.fakeDb), before, "no document of any collection changed");
-  assert.equal(cardRows(w).length, 0, "no card_feedback decision row");
-  // 400 before any Db access (w.calls stays empty): bad card id, bad action, long note, client-set ts, unknown key, bad JSON.
   w.calls.db.length = 0;
   for (const body of [
-    { cardId: "not-a-card", action: "up" },
-    { cardId: CARD_ID, action: "love" },
-    { cardId: CARD_ID, action: "up", note: "x".repeat(501) },
-    { cardId: CARD_ID, action: "up", ts: 1 },
-    { cardId: CARD_ID, action: "up", counsellorId: "someone-else" },
+    { ...THUMB, cardId: "not-a-card" },
+    { ...THUMB, cardKind: "other" },
+    { cardId: CARD_ID, action: "up" },
+    { ...THUMB, action: "love" },
+    { ...THUMB, reason: "because the student seemed bored" },
+    { ...THUMB, note: "already covered" },
+    { ...THUMB, ts: 1 },
+    { ...THUMB, counsellorId: "someone-else" },
     "{not json",
   ]) {
     const res = await call(w, "POST", FEEDBACK_URL, { token: a, body });
@@ -1252,6 +1304,19 @@ test("T-010 api: card feedback is honest: it never persists, never returns a fee
   }
   assert.deepEqual(w.calls.db, [], "every 400 happened before the Db was requested");
   assert.deepEqual(rawAll(w.fakeDb), before);
+  assert.equal((await call(w, "GET", `/v1/students/-bad/sessions/${SESSION}/cards/feedback`, { token: a })).status, 400);
+});
+
+test("T-050 api: the read has the same consent and fence refusals as the write", async () => {
+  const { w } = await approvedWorld();
+  const a = await as("tenant-a", "counsellor-1", "counsellor");
+  plantFence(w, "tenant-a");
+  const res = await call(w, "GET", FEEDBACK_URL, { token: a });
+  assert.equal(res.status, 403);
+  assert.equal(res.body, '{"error":"consent_required"}');
+  const none = world({ cards: { provider: cardsProvider(), skillsDir: SKILLS_DIR } });
+  const noConsent = await call(none, "GET", FEEDBACK_URL, { token: a });
+  assert.equal(noConsent.body, '{"error":"consent_required"}');
 });
 
 test("T-010 api: bad bodies and path ids are 400 with issue paths only, before any provider call or Db access", async () => {
@@ -1316,7 +1381,7 @@ test("T-010 api: unconfigured cards is 503 cards_unavailable only after the body
   assert.deepEqual(w.calls.db, [], "no Db was requested");
   // The pre-brief and feedback routes need no provider: they do not depend on the cards wiring.
   assert.equal((await call(w, "GET", PRE_BRIEF_URL, { token: a })).status, 200);
-  assert.equal((await call(w, "POST", FEEDBACK_URL, { token: a, body: { cardId: CARD_ID, action: "up" } })).status, 503);
+  assert.equal((await call(w, "POST", FEEDBACK_URL, { token: a, body: THUMB })).status, 200, "feedback needs no cards provider");
 });
 
 test("T-010 api: knowledge outages degrade to 'unavailable' and never produce an uncited evidence card; a working KB carries its citation through", async () => {

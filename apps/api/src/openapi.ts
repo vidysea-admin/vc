@@ -263,24 +263,54 @@ export const OPENAPI_DOCUMENT = {
       post: {
         operationId: "cardFeedback",
         summary:
-          "T-010: a thumbs up/down on a live card. NOT persisted: no feedback writer exists yet (T-050), so a consented, un-fenced request is always 503 card_feedback_unavailable and nothing is stored",
+          "T-050: a thumbs up/down on a live card, or `remove` to take it back. One record per (student, session, card, counsellor from the token): a repeat changes nothing, a new value replaces. Stores ids, the card kind, the value, an optional reason from a fixed list and the time; no student words, no card text",
         "x-roles": ["counsellor", "admin"],
         parameters: [studentId, sessionId],
         requestBody: {
           required: true,
           ...json({
             type: "object",
-            required: ["cardId", "action"],
+            required: ["cardId", "cardKind", "action"],
             additionalProperties: false,
             properties: {
               cardId: { type: "string", pattern: "^card_[0-9a-f]{24}$" },
-              action: { enum: ["up", "down"] },
-              note: { type: "string", maxLength: 500 },
+              cardKind: { enum: ["widen", "challenge", "clarify", "compare", "evidence", "check-in"] },
+              action: { enum: ["up", "down", "remove"] },
+              reason: { enum: ["not_relevant", "already_known", "unclear", "wrong_timing"] },
             },
           }),
         },
         responses: {
-          "503": { description: "Card feedback is not persisted (T-050 is open); nothing was stored", ...json({ $ref: "#/components/schemas/Error" }) },
+          "200": ok("The thumb was saved or removed", { type: "object", required: ["status"], properties: { status: { enum: ["saved", "removed"] } } }),
+          ...errors,
+        },
+      },
+      get: {
+        operationId: "listCardFeedback",
+        summary: "T-050: the calling counsellor's own thumbs in this session (what a reloaded panel shows). Same consent and erasure-fence checks as the write",
+        "x-roles": ["counsellor", "admin"],
+        parameters: [studentId, sessionId],
+        responses: {
+          "200": ok("The saved thumbs", {
+            type: "object",
+            required: ["feedback"],
+            properties: {
+              feedback: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["cardId", "cardKind", "value", "updatedAt"],
+                  properties: {
+                    cardId: { type: "string" },
+                    cardKind: { type: "string" },
+                    value: { enum: ["up", "down"] },
+                    reason: { enum: ["not_relevant", "already_known", "unclear", "wrong_timing"] },
+                    updatedAt: { type: "string", format: "date-time" },
+                  },
+                },
+              },
+            },
+          }),
           ...errors,
         },
       },
