@@ -254,10 +254,10 @@ test("24 Dec: asking to be told about studying somewhere is no search", () => {
 test("24 Dec: the cost of studying in Germany comes with the DAAD's fees before the visa money; a living or visa ask does not", async () => {
   const hi = await guest("ज़्यादातर सरकारी यूनिवर्सिटी में ट्यूशन फीस नहीं होती।")("जर्मनी में इंजीनियरिंग की पढ़ाई का खर्च कितना है?");
   const m = hi.response.message ?? "";
-  assert.match(m, /जर्मनी में फीस: [^\n]*€70–€430[^\n]*€1,500[^\n]*।\n\nआधिकारिक आँकड़ा[^\n]*€11,904/u, m);
+  assert.match(m, /जर्मनी में फीस: [^\n]*€70–€430[^\n]*€1,500[^\n]*।\n\nजर्मनी में रहना: [^\n]*€850[^\n]*\n\nआधिकारिक आँकड़ा[^\n]*€11,904/u, m);
   assert.ok(hi.response.sources.some((x) => x.url?.startsWith("https://www.daad.de/")), JSON.stringify(hi.response.sources));
   const en = await guest("Most state universities charge no tuition.")("How much is the total cost of studying in Germany?");
-  assert.match(en.response.message ?? "", /Fees in Germany: state universities[^\n]*\.\n\nOfficial figure/u, en.response.message);
+  assert.match(en.response.message ?? "", /Fees in Germany: state universities[^\n]*\.\n\nLiving in Germany: [^\n]*\n\nOfficial figure/u, en.response.message);
   const away = await guest("It depends on the city.")("I live in Delhi. How much does it cost to study in Germany?");
   assert.match(away.response.message ?? "", /Fees in Germany/u, away.response.message);
   for (const q of ["Living cost in Germany for a student?", "Germany student visa funds requirement?", "financial requirements for Germany", "How much money should I have in my account for Germany?", "money needed for Germany study", "What is the total cost of studying in Ireland?"]) {
