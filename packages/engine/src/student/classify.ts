@@ -663,6 +663,20 @@ export function isSavedDataAsk(text: string): boolean {
 }
 
 /**
+ * 28 Dec (w5 guest): "scholarship dhundo mere liye", "find scholarships for me", "mere liye college dhundo" ask the chat or site to SEARCH for
+ * the student; "mere liye" / "for me" is not a request for saved records. True for a find/show verb with a scholarship, college, course or
+ * university noun and no records word. The privacy judge read the "me" and said stored_data (live, Vidysea guest); this keeps that turn answered.
+ */
+export function isFindForMeAsk(text: string): boolean {
+  const t = (text ?? "").normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+  if (t.length === 0 || t.length > 80 || isSavedDataAsk(t)) return false;
+  const edge = (w: string) => new RegExp(`(?<![\\p{L}\\p{M}])(?:${w})(?![\\p{L}\\p{M}])`, "u");
+  if (edge("marks?|results?|scores?|grades?|reports?|profile|saved|shortlist\\w*|account|history|rank|नतीजे?|रिज़?ल्ट|मार्क्स|ग्रेड|रिपोर्ट|प्रोफ़?ाइल|सेव\\S*|शॉर्टलिस्ट").test(t)) return false;
+  const noun = edge("scholarships?|colleges?|courses?|universit(?:y|ies)|programs?|programmes?|स्कॉलरशिप\\S*|छात्रवृत्ति\\S*|कॉलेज\\S*|कोर्स\\S*|यूनिवर्सिटी\\S*");
+  const verb = edge("find|search|look for|suggest|recommend|list|show|dhundo|dhundho|dhoondo|dhundh|dhoondh|khojo|batao|bata do|bataiye|suggest karo|chahiye|chaiye|ढूंढो|ढूँढो|ढूंढिए|खोजो|बताओ|बताइए|चाहिए");
+  return noun.test(t) && verb.test(t);
+}
+/**
  * r37 P0 (15 Dec): "fine, what is my next step?" after a guest chat asks VC to conclude from that chat, not for saved data. True only for a
  * next-step ask that names no saved data (isSavedDataAsk false). The caller also requires earlier turns in the chat.
  */
@@ -4167,6 +4181,17 @@ function canBeAnswer(own: string): boolean {
 }
 const SOUND_FAMILY = " The first sentence reacts to what they said in plain words. Then two or three options to look at, each with one short reason that is about the option and not about the student; name no country, college or career they did not mention, rank nothing; react and ask first, and give no figure unless it comes from the sources given for this turn. Test one assumption gently, as a thing to check and not as a fact about this student (for example a step many people overlook, such as a medical check, an entrance exam or what the route costs).";
 /**
+ * 28 Dec (w5 guest): the message is the student's reason for a career wish just told, asked about right before ("What draws you to becoming a pilot?"),
+ * and neither this message nor the talk so far asked for a college, a course, a search or a country. Such a reason is answered, never turned into a search.
+ */
+export function answersCareerWhy(text: string, seen: readonly SeenTurn[]): boolean {
+  const own = (text ?? "").normalize("NFC").split(` ${SIGNED_IN_CARRY}`)[0]!;
+  const last = seen.at(-1);
+  if (last === undefined || last.a === "" || !statesWish(last.q) || !canBeAnswer(own)) return false;
+  const wishesSearch = (w: string): boolean => ASKS_TO_SEE_RE.test(w) || COLLEGE_WISH_RE.test(w.normalize("NFKC")) || LIST_ASK_RE.test(w) || countriesInLocalized(w).length > 0;
+  return !wishesSearch(own) && !seen.some((x) => wishesSearch(x.q));
+}
+/**
  * 28 Dec (sound): the note that makes a stated wish a talk and not an information block. Once per topic: when an earlier turn of this talk held a wish, a short
  * answer is used and a conclusion is given, never the same question again. `known`: the saved profile already tells the reason. Empty for anything else.
  */
@@ -4179,7 +4204,8 @@ export function soundingHint(question: string, seen: readonly SeenTurn[] = [], k
   const last = seen.at(-1);
   const gotNote = last !== undefined && last.a !== "" && statesWish(last.q) && !other(last.q) && !seen.slice(0, -1).some((x) => x.a !== "" && statesWish(x.q) && sameWishTopic(x.q, last.q));
   if (gotNote && canBeAnswer(own)) {
-    return " (The student has answered the question you asked before. The first sentence uses their answer in their own words; then say in two short sentences where it points and give one next step they can take. Do not ask the same question again, do not ask for the reason again and do not give a new list of options.)";
+    // 28 Dec (w5 guest): the reply also ends with ONE next question about the career itself, never the reason again.
+    return " (The student has answered the question you asked before. The first sentence uses their answer in their own words; then say in two short sentences where it points and give one next step they can take. Do not ask the same question again, do not ask for the reason again and do not give a new list of options. End with exactly ONE short question about what they want to know next about it.)";
   }
   if (!wish || other(own)) return "";
   // Once per topic: the same field, course or country said again is not sounded again; a new one is.
