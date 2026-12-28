@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider } from "@vc/providers";
 import { runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
-import { careerFactAsk, catalogTool, fitsAskOnSite, questionChips, siteFollowUps } from "../src/tools/catalog.js";
+import { careerFactAsk, catalogTool, fitsAskOnSite, questionChips, siteFollowUps, testAskTools } from "../src/tools/catalog.js";
 import { needsGuestContext, resolveGuestFollowUp } from "../src/student/graph.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
@@ -128,6 +128,16 @@ test("5: the lead shows on a first-turn choice question only", async () => {
   const ctx = [1, 2].map((n) => ({ q: `earlier question ${n} about studying`, a: `answer ${n}.` }));
   assert.doesNotMatch(await leadTurn(q, { context: ctx }), /depends on what you want/);
   assert.match(await leadTurn(q, {}, true), /depends on what you want/);
+  for (const t of ["Where is my shortlist?", "which documents do I need?", "kaun se documents chahiye"]) assert.doesNotMatch(await leadTurn(t, {}), /depends on what you want/, t);
+});
+test("1: an event named after careers is a new topic, not a follow-up", () => {
+  const ctx = [{ q: SALARY_Q, a: "A data analyst in Germany earns well." }];
+  for (const t of ["this career fair is on Monday", "that career day is on Friday?"]) assert.equal(resolveGuestFollowUp(t, ctx), t, t);
+});
+test("T-15: act and sat as ordinary words are not a test ask", () => {
+  const visa = catalogTool("visa")!;
+  for (const t of ["act fast please", "I sat in the exam"]) assert.deepEqual(testAskTools([visa], "vidysea-dev", t), [visa], t);
+  for (const t of ["SAT or ACT for the US?", "what sat score do I need"]) assert.ok(!testAskTools([visa], "vidysea-dev", t).includes(visa), t);
 });
 
 test("T-15: a test-score ask on Vidysea gets Test Requirements, not Visa; a visa ask keeps Visa (English and Hinglish)", async () => {

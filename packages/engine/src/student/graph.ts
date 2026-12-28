@@ -1939,7 +1939,8 @@ function homeCountries(text: string): string[] {
   return out;
 }
 /** 29 Dec (w6): the next-question chips under a career answer on Vidysea say "this career" / "is career ke liye" / "इस करियर के लिए"; with an earlier turn they are a follow-up about its career. */
-const CAREER_CHIP_ASK = /\b(?:this|that)\s+career\b|\bis\s+career\s+ke\s+liye\b|इस\s+करियर\s+के\s+लिए/iu;
+// "this career fair", "that career day" name an event, not the career talked about before.
+const CAREER_CHIP_ASK = /\b(?:this|that)\s+career\b(?!\s+(?:fair|day|expo|event|talk|session|webinar|week|counsell?ing|counsell?or|page|library|test|quiz|quest|guide|site|portal|cent(?:er|re))s?\b)|\bis\s+career\s+ke\s+liye\b|इस\s+करियर\s+के\s+लिए/iu;
 const careerChipFollowUp = (text: string): boolean => text.length <= 90 && CAREER_CHIP_ASK.test(text.normalize("NFC"));
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
@@ -4128,6 +4129,8 @@ function talkTopic(turns: readonly SeenTurn[]): { label: string; path: string; t
 
 /** The model's question, or undefined when a rule refuses it: one plain sentence in the reply language, no figure or claim of its own, no ask for a personal detail, and
  *  nothing the chat already knows. */
+/** "Where is my shortlist?", "which documents do I need?": a fact or a place on the site, not a choice to talk over. */
+const FACT_WHICH_RE = /\bwhere\s+(?:is|are|can\s+i\s+(?:find|see|open))\b|\b(?:which|konsa|konse|konsi|kaunsa|kaunse|kaunsi|kaun\s+(?:sa|se|si))\s+(?:documents?|papers?|certificates?|forms?|pages?|visas?|exams?|tests?|fees?)\b|(?:कौन\s*(?:सा|से|सी))\s+(?:दस्तावेज़|दस्तावेज|डॉक्यूमेंट|काग़ज़|कागज|फ़ॉर्म|फॉर्म|वीज़ा|वीजा|परीक्षा|टेस्ट)|(?:shortlist|page|documents?)\s+(?:kahan|kahaan)\b/iu;
 /** 29 Dec (w6): a choice question (best, which, should I, where) in English, Hinglish or Hindi; a greeting or a feeling is not one. */
 const CHOICE_ASK_RE = /\b(?:best|which|should\s+i|where|konsa|konse|konsi|kaunsa|kaunse|kaunsi|kaun\s+(?:sa|se|si)|kahan|kahaan)\b|कौन\s*(?:सा|से|सी)|कहाँ|कहां/iu;
 function moveQuestion(raw: string | null, t: MoveTurn): string | undefined {
@@ -7239,7 +7242,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const chips = (moveChips(d.options, t.lang).nextChips ?? []).slice(0, opened ? 2 : 3);
         const nextChips = opened ? [...chips, { label: showFirst, ask: showFirst }] : chips;
         // 29 Dec (w6, T-22): only the first turn of the chat and a choice question with no country named never stands bare; one plain sentence says why it is asked. Hindi and Hinglish not human-vetted.
-        const lead = t.seen.length === 0 && CHOICE_ASK_RE.test(t.input.text.normalize("NFC")) && d.countries.length === 0 && countriesInLocalized(t.input.text).length === 0 ? { en: "The best choice depends on what you want from it, so one quick question first.", "hi-Latn": "Sahi choice is par depend karti hai ki aap isse kya chahte hain, isliye pehle ek chhota sawaal.", hi: "सही चुनाव इस पर निर्भर है कि आप इससे क्या चाहते हैं, इसलिए पहले एक छोटा सवाल।" }[t.lang] : undefined;
+        const lead = t.seen.length === 0 && CHOICE_ASK_RE.test(t.input.text.normalize("NFC")) && !FACT_WHICH_RE.test(t.input.text.normalize("NFC")) && d.countries.length === 0 && countriesInLocalized(t.input.text).length === 0 ? { en: "The best choice depends on what you want from it, so one quick question first.", "hi-Latn": "Sahi choice is par depend karti hai ki aap isse kya chahte hain, isliye pehle ek chhota sawaal.", hi: "सही चुनाव इस पर निर्भर है कि आप इससे क्या चाहते हैं, इसलिए पहले एक छोटा सवाल।" }[t.lang] : undefined;
         return { result: movedReply(t.input, lead ? `${lead}\n\n${question}` : question, nextChips.length > 0 ? { nextChips } : {}) };
       }
       // 23 Dec (carry): every page sends its state, the home page too. A question that is not about its results keeps the path to the ordinary answer.

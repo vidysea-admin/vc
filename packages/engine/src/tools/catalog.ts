@@ -1868,8 +1868,8 @@ const NEXT_QUESTIONS: Readonly<Record<ChipGroup, Readonly<Record<Lang, readonly 
   },
   free: {
     en: [["What is free", "What can I use on Vidysea for free?"], ["How to start", "How do I get started on Vidysea?"]],
-    "hi-Latn": [["Kya free hai", "Vidysea par free mein kya use kar sakta hoon?"], ["Shuru kaise karein", "Vidysea par shuru kaise karun?"]],
-    hi: [["क्या मुफ़्त है", "Vidysea पर मुफ़्त में क्या इस्तेमाल कर सकता हूँ?"], ["शुरू कैसे करें", "Vidysea पर शुरू कैसे करूँ?"]],
+    "hi-Latn": [["Kya free hai", "Vidysea par free mein kya-kya milta hai?"], ["Shuru kaise karein", "Vidysea par shuru kaise karun?"]],
+    hi: [["क्या मुफ़्त है", "Vidysea पर मुफ़्त में क्या-क्या मिलता है?"], ["शुरू कैसे करें", "Vidysea पर शुरू कैसे करूँ?"]],
   },
   shortlist: {
     en: [["University Finder", "How do I search for universities on Vidysea?"], ["Adding a university", "How do I add a university to my shortlist?"]],
@@ -1935,12 +1935,12 @@ export function fitsAskOnSite(t: CatalogTool, partner: string | undefined, text:
   return !careerFactAsk(text, prior);
 }
 // 29 Dec (w6, T-15): a question about an English or admission test score is answered by the Test Requirements page, not the Visa card. A question that names the visa keeps it.
-const TEST_SCORE_ASK = W(String.raw`\b(?:ielts|toefl|pte|duolingo|gre|gmat|sat|act)\b|आईईएलटीएस|टोफेल|जीआरई|\b(?:english|language)\s+(?:test|score|exam)s?\b`);
+const TEST_SCORE_ASK = W(String.raw`\b(?:ielts|toefl|pte|duolingo|gre|gmat|(?:sat|act)\s+(?:score|exam|test)s?)\b|आईईएलटीएस|टोफेल|जीआरई|\b(?:english|language)\s+(?:test|score|exam)s?\b`);
 const VISA_WORD = W(String.raw`\bvisas?\b|वीज़?ा|वीजा`);
 export function testAskTools(tools: readonly CatalogTool[], partner: string | undefined, text: string, prior?: string): CatalogTool[] {
   if (platformOfPartner(partner) !== "vidysea" || !tools.some((t) => t.intents.includes("visa"))) return [...tools];
   const t = (text ?? "").slice(0, 400).normalize("NFC");
-  const about = TEST_SCORE_ASK.test(t) || (t.length <= 80 && prior !== undefined && TEST_SCORE_ASK.test(prior.slice(0, 400).normalize("NFC")));
+  const about = TEST_SCORE_ASK.test(t) || /\b(?:SAT|ACT)\b/.test(t) || (t.length <= 80 && prior !== undefined && TEST_SCORE_ASK.test(prior.slice(0, 400).normalize("NFC")));
   if (!about || VISA_WORD.test(t)) return [...tools];
   const test = catalogTool("test_requirements");
   const rest = tools.filter((x) => !x.intents.includes("visa") && x !== test);
