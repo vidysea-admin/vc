@@ -1051,7 +1051,7 @@ const VY_NEXT = {
       find: { soon: "", open: "", start: "University Explorer mein programmes dhoondhiye aur pasand wale shortlist kijiye." },
       keep: { soon: "", open: "", start: "Apne journey milestones update rakhiye aur kabhi bhi wapas aaiye." } },
     why: { soon: "Isme kuch do hafte ke andar due hai.", open: "Aapne ise shuru kiya hai par poora nahi kiya.", start: "Yahan abhi kuch shuru nahi hua hai." },
-    whyFind: "Aapki shortlist khaali hai.", whyKeep: "Jo main padh paaya woh sab sahi jagah hai." },
+    whyFind: "Aapki shortlist khaali hai.", whyKeep: "Jo padha ja saka woh sab sahi jagah hai." },
   hi: {
     lead: "आगे का कदम यह हो सकता है:", later: "उसके बाद:", unread: "मुझसे अभी आपके {list} पढ़ नहीं गए, इसलिए इसमें कुछ छूट सकता है।",
     names: { shortlist: "शॉर्टलिस्ट", journey: "जर्नी मैप", applications: "आवेदन", visa: "वीज़ा रिकॉर्ड" },
@@ -1061,7 +1061,7 @@ const VY_NEXT = {
       find: { soon: "", open: "", start: "University Explorer में प्रोग्राम ढूँढिए और पसंद वाले शॉर्टलिस्ट कीजिए।" },
       keep: { soon: "", open: "", start: "अपने जर्नी माइलस्टोन अपडेट रखिए और कभी भी वापस आइए।" } },
     why: { soon: "इसमें कुछ दो हफ़्ते के अंदर पूरा करना है।", open: "आपने इसे शुरू किया है पर पूरा नहीं किया।", start: "यहाँ अभी कुछ शुरू नहीं हुआ है।" },
-    whyFind: "आपकी शॉर्टलिस्ट खाली है।", whyKeep: "जो मैं पढ़ पाया वह सब ठीक जगह है।" },
+    whyFind: "आपकी शॉर्टलिस्ट खाली है।", whyKeep: "जो पढ़ा जा सका वह सब ठीक जगह है।" },
 } as const;
 /** The catalog page each step opens. */
 export const VY_NEXT_PAGE: Readonly<Record<VyNextKind, string>> = { journey: "journey_map", application: "applications", visa: "visa", find: "university_finder", keep: "journey_map" };
@@ -1115,8 +1115,8 @@ function plainFee(fee: string | undefined): { cur: string; period: string; n: nu
   const period = raw === "yr" || raw === "annum" || raw === "yearly" || raw === "annually" ? "year" : raw === "sem" ? "semester" : raw;
   return Number.isFinite(n) && n > 0 ? { cur, period, n } : undefined;
 }
-/** The fees of the cards in the order of lowest first, only when EVERY card shows one plain amount in the same currency and the same period; else []. Two or more cards are needed. */
-export function cheapestOnPage(rows: readonly { name: string; fee?: string | undefined }[], limit?: { n: number; cur?: string | undefined }): { name: string; fee: string }[] | "limit" {
+/** The fees of the cards in the order of lowest first, only when EVERY card shows one plain amount in the same currency and the same period; else []. Two or more cards are needed. Cards with an equal fee stay together: a tie at the cut is shown whole or not at all, and "same" = every card shows one fee, so none is the cheapest. */
+export function cheapestOnPage(rows: readonly { name: string; fee?: string | undefined }[], limit?: { n: number; cur?: string | undefined }): { name: string; fee: string }[] | "limit" | "same" {
   if (rows.length < 2) return [];
   const read = rows.map((r) => ({ r, f: plainFee(r.fee) }));
   const first = read[0]!.f;
@@ -1126,8 +1126,10 @@ export function cheapestOnPage(rows: readonly { name: string; fee?: string | und
     if (limit.cur !== undefined && limit.cur !== first.cur) return [];
     list = list.filter((x) => x.n <= limit.n);
     if (list.length === 0) return "limit";
-  }
-  return list.sort((a, b) => a.n - b.n).slice(0, 3).map(({ name, fee }) => ({ name, fee }));
+  } else if (list.every((x) => x.n === list[0]!.n)) return "same";
+  list.sort((a, b) => a.n - b.n);
+  const cut = list[Math.min(3, list.length) - 1]!.n, whole = list.filter((x) => x.n <= cut), below = whole.filter((x) => x.n < cut);
+  return (whole.length > 5 && below.length >= 2 ? below : whole).map(({ name, fee }) => ({ name, fee }));
 }
 /** "under 10000", "below CAD 10,000", "10000 se kam", "10000 से कम": the number the student set as a limit; undefined when none or when it carries a unit word (lakh, k) the chat cannot weigh. */
 export function feeLimitAsked(text: string): { n: number; cur?: string } | "unit" | undefined {
@@ -1141,11 +1143,11 @@ export function feeLimitAsked(text: string): { n: number; cur?: string } | "unit
   return Number.isFinite(n) && n > 0 ? { n, ...(cur ? { cur: cur.toUpperCase() } : {}) } : undefined;
 }
 export const CHEAPER_WORDS = {
-  en: { cant: "I cannot sort or filter the site's list from here.", lowest: "Of the cards on the page now, these show the lowest fee:", lowestFirst: "Of the first {n} cards on the page, these show the lowest fee:",
+  en: { cant: "I cannot sort or filter the site's list from here.", lowest: "Of the cards on the page now, these show the lowest fee:", lowestFirst: "Of the first {n} cards on the page, these show the lowest fee:", same: "The {n} cards I can read on the page all show the same fee: {fee}.",
     none: "I cannot compare the fees on these cards for certain, so I cannot tell which are cheaper.", noneUnder: "None of the cards I can compare shows a fee within your limit.", tail: "The filter window on the page can narrow the list." },
-  "hi-Latn": { cant: "Site ki list ko yahan se sort ya filter nahi kiya ja sakta.", lowest: "Abhi page ke cards mein sabse kam fee yeh dikha rahe hain:", lowestFirst: "Page ke pehle {n} cards mein sabse kam fee yeh dikha rahe hain:",
+  "hi-Latn": { cant: "Site ki list ko yahan se sort ya filter nahi kiya ja sakta.", lowest: "Abhi page ke cards mein sabse kam fee yeh dikha rahe hain:", lowestFirst: "Page ke pehle {n} cards mein sabse kam fee yeh dikha rahe hain:", same: "Page ke jo {n} cards padhe ja sake, un sab par ek hi fee hai: {fee}.",
     none: "In cards ki fee ki pakki tulna nahi ho paati, isliye yeh nahi kaha ja sakta ki kaun sasta hai.", noneUnder: "Jin cards ki tulna ho paati hai unmein se kisi ki fee aapki seema ke andar nahi hai.", tail: "Page ke filter window se list aur chhoti ki ja sakti hai." },
-  hi: { cant: "साइट की सूची को यहाँ से सॉर्ट या फ़िल्टर नहीं किया जा सकता।", lowest: "अभी पेज के कार्ड में सबसे कम फ़ीस ये दिखा रहे हैं:", lowestFirst: "पेज के पहले {n} कार्ड में सबसे कम फ़ीस ये दिखा रहे हैं:",
+  hi: { cant: "साइट की सूची को यहाँ से सॉर्ट या फ़िल्टर नहीं किया जा सकता।", lowest: "अभी पेज के कार्ड में सबसे कम फ़ीस ये दिखा रहे हैं:", lowestFirst: "पेज के पहले {n} कार्ड में सबसे कम फ़ीस ये दिखा रहे हैं:", same: "पेज के जो {n} कार्ड पढ़े जा सके, उन सब पर एक ही फ़ीस है: {fee}।",
     none: "इन कार्ड की फ़ीस की पक्की तुलना नहीं हो पाती, इसलिए यह नहीं कहा जा सकता कि कौन सस्ते हैं।", noneUnder: "जिन कार्ड की तुलना हो पाती है उनमें से किसी की फ़ीस आपकी सीमा के अंदर नहीं है।", tail: "पेज के फ़िल्टर विंडो से सूची और छोटी की जा सकती है।" },
 } as const;
 export const RESULTS_NOT_SEEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({

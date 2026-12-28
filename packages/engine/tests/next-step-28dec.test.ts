@@ -278,6 +278,12 @@ test("cheaper: only when every card shows one plain amount in one currency and o
   for (const bad of [["CAD 20,000", "Free"], ["CAD 10,000 - 50,000", "CAD 9,000"], ["CAD 20,000 per year", "CAD 9,000 per semester"], ["EUR 1.500", "EUR 900"], ["CAD 20,000", "USD 9,000"],
     ["CAD 20,000", "9,000"], ["CAD 20,000", undefined], ["CAD 0", "CAD 9,000"], ["10 lakh", "5 lakh"], ["CAD 20,000", "CAD 9,000 + housing"]]) assert.deepEqual(cheapestOnPage(r(...bad)), [], bad.join(" | "));
   assert.deepEqual(cheapestOnPage(r("CAD 20,000")), []);
+  // 28 Dec (re-check): equal fees are never ranked. All the same = "same"; a tie at the third place is shown whole, or left out when it would fill the reply.
+  const names = (...f: string[]): unknown => { const x = cheapestOnPage(r(...f)); return Array.isArray(x) ? x.map((y) => y.name) : x; };
+  assert.equal(names("CAD 10,000", "CAD 10,000", "CAD 10,000", "CAD 10,000"), "same");
+  assert.deepEqual(names("CAD 9,000", "CAD 8,000", "CAD 8,000", "CAD 9,000", "CAD 9,000"), ["U1", "U2", "U0", "U3", "U4"]);
+  assert.deepEqual(names("CAD 9,000", "CAD 8,000", "CAD 8,000", "CAD 9,000", "CAD 9,000", "CAD 9,000"), ["U1", "U2"]);
+  assert.deepEqual(cheapestOnPage(r("CAD 9,000", "CAD 9,000"), { n: 10000 }), [{ name: "U0", fee: "CAD 9,000" }, { name: "U1", fee: "CAD 9,000" }]);
   assert.equal(cheapestOnPage(r("CAD 20,000", "CAD 9,000"), { n: 5000 }), "limit");
   assert.deepEqual(cheapestOnPage(r("CAD 20,000", "CAD 9,000"), { n: 10000 }), [{ name: "U1", fee: "CAD 9,000" }]);
   assert.deepEqual(cheapestOnPage(r("CAD 20,000", "CAD 9,000"), { n: 10000, cur: "USD" }), []);
@@ -294,6 +300,8 @@ for (const site of ["vidysea-dev", "pathlynks-preprod"]) {
       const m = await say("show cheaper ones", mk(fees, { shown: fees.length }));
       assert.match(m, /cannot compare the fees on these cards for certain/, fees.join("|")); assert.doesNotMatch(m, /- Card/);
     }
+    const same = await say("show cheaper ones", mk(["CAD 10,000", "CAD 10,000", "CAD 10,000", "CAD 10,000"], { shown: 4 }));
+    assert.match(same, /The 4 cards I can read on the page all show the same fee: CAD 10,000\./); assert.doesNotMatch(same, /- Card|lowest fee/);
     // More than the cards read: "of the first N cards".
     const part = await say("show cheaper ones", mk(["CAD 20,000", "CAD 9,000", "CAD 15,000"], { more: true }));
     assert.match(part, /Of the first 3 cards on the page/); assert.doesNotMatch(part, /of the cards on the page now/i);

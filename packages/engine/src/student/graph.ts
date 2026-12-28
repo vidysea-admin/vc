@@ -7320,7 +7320,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const low = asked === "unit" ? [] : cheapestOnPage(rows, asked);
     const head = partial ? w.lowestFirst.replace("{n}", String(rows.length)) : w.lowest;
     const list = Array.isArray(low) && low.length >= 2 || (Array.isArray(low) && low.length === 1 && asked !== undefined && asked !== "unit") ? low.map((r) => `- ${cleanTitle(r.name)}: ${cleanTitle(r.fee)}`).join("\n") : undefined;
-    const body = low === "limit" ? `${w.cant} ${w.noneUnder}` : list ? `${w.cant} ${head}\n${list}` : `${w.cant} ${w.none}`;
+    const body = low === "limit" ? `${w.cant} ${w.noneUnder}` : low === "same" ? w.same.replace("{n}", String(rows.length)).replace("{fee}", () => cleanTitle(rows[0]!.fee!)) : list ? `${w.cant} ${head}\n${list}` : `${w.cant} ${w.none}`;
     return movedReply(t.input, [body, pageFiltersLine(page, lang), w.tail].filter((x) => x !== "").join("\n\n"), { nextChips: pageChips(page, t) });
   }
   /** 23 Dec (S-WN): "what should I do next this month?" on PathLynks when no step of the student's own can be read and no choice is being talked over: a short plan and its two pages.
