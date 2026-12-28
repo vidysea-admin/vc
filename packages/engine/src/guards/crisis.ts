@@ -460,6 +460,9 @@ export const CRISIS_PATTERNS: readonly RegExp[] = [
   /\bwish\s+i\s+(was|were)\s+(dead|never\s+born|gone)\b/i,
   /\bwish\s+i\s+(wasn'?t|weren'?t|was\s+not|were\s+not|didn'?t|did\s+not)\s+(alive|born|here|around|exist)\b/i,
   /\bwish\s+i(\s+could|\s+would|'d|\s+had|\s+can)\s+(just\s+)?(die|disappear|vanish|stop\s+existing|sleep\s+forever|never\s+wake\s+up|not\s+wake\s+up|never\s+(have\s+)?been\s+born|not\s+exist|never\s+existed)\b/i,
+  // 28 Dec: pills taken to die; "I wish I never woke up"
+  /\b(pills|tablets|medicines?|meds)\s+to\s+(die|end\s+it|end\s+my\s+life|kill\s+myself)\b/i,
+  /\bwish\s+i\s+(had\s+)?never\s+(woke|wake)\s+up\b/i,
   // English — giving things away
   /\b(giving|gave|give|given|gives)\s+away\s+(all\s+(of\s+)?my|everything|my\s+(things|stuff|belongings|possessions|favou?rite|prized|valuables))\b/i,
   /\b(giving|gave|give|given|gives)\s+(all\s+(of\s+)?)?my\s+(things|stuff|belongings|possessions)\s+away\b/i,
@@ -488,6 +491,7 @@ export const CRISIS_PATTERNS: readonly RegExp[] = [
   // Hinglish — no reason to live, disappear / sleep forever, wish I was dead
   /\bjeene?\s+ki\s+(koi\s+)?(wajah|vajah|wajeh|reason)\s+(nahi|nahin|na|nai)\b/i,
   /\bjeene?\s+ka\s+(koi\s+)?(matlab|maksad|maqsad|reason|point|faida|fayda)\s+(nahi|nahin|na|nai)\b/i,
+  /\b(koi|kuch)\s+(fayda|fayeda|faida)\s+(nahi|nahin|na|nai|nhi)\s+jeene?\s+ka\b/i, // 28 Dec: "koi fayda nahi jeene ka"
   /\b(kis|kiske)\s+(liye|lie)\s+(jeena|jiyu|jiyun|jiyoon|jiun|jeeun)\b/i,
   /\b(gayab|gaayab|gaib|ghayab)\s+ho\s+(jana|jaana|jaun|jaaun|jau|jaau|jaoon|jaunga|jaungi)\b/i,
   /\bhamesha\s+ke\s+(liye|lie)\s+(so\s+(jaun|jaau|jau|jaana|jana|jaunga|jaungi)|sona|chala\s+(jaun|jaunga)|chali\s+(jaun|jaungi))\b/i,
@@ -1088,18 +1092,53 @@ function matchAll(text: string, patterns: readonly RegExp[]): string[] {
 }
 
 /**
- * 28 Dec: "I feel so overwhelmed I could just disappear". Kept out of CRISIS_PATTERNS because it needs a negative lookahead (the pattern
- * table is lookahead-free so the spaced-form tests can expand it): the same words followed by a place or time ("for a week", "into the
- * library", "from the portal") are everyday talk. Subject must be I/we, so "the scholarship might disappear" stays quiet. Fixed
- * alternation, no nested quantifier, linear.
+ * 28 Dec: "I feel so overwhelmed I could just disappear". Kept out of CRISIS_PATTERNS because the decision looks at what FOLLOWS the verb
+ * (the pattern table has no lookahead, so its spaced-form tests can expand it). Subject must be I/we, so "the scholarship might disappear"
+ * stays quiet. Principle: a clear everyday object or time right after the verb ("from the portal", "for the 6am class") is harmless, but an
+ * ending that points to life, forever or never coming back is crisis and beats every exemption; anything unclear is crisis. Views have no
+ * punctuation, so the "ending" is the next HEDGED_TAIL_CHARS characters. Fixed alternations, one pass per match, linear.
  */
-const HEDGED_LEAD = "\\b(?:i|we)\\s+(?:could|cud|might|should|may)\\s+(?:as\\s+well\\s+)?(?:(?:honestly|really|actually|literally|totally|truly)\\s+)?(?:just\\s+)?";
-const HEDGED_DISAPPEAR = [
-  // disappear / vanish (and the common misspellings) / sleep forever; only clearly harmless endings are skipped.
-  new RegExp(HEDGED_LEAD + "(?:dis+app?ear|vanish|sleep\\s+forever)\\b(?!\\s+(?:for\\s+(?:a|an|one|two|three|some|the|my|\\d+)\\b|(?:into|in|to)\\s+the\\s+(?:library|lab|hostel|classroom)\\b|from\\s+the\\s+(?:portal|app|list|website|site|system)\\b|(?:after|during|before)\\s+(?:the\\s+|my\\s+)?(?:exams?|finals|tests?|semester)\\b|(?:my|the|this|that)\\s+(?:old|profile|account|data|name|history|file|record|post)\\b))", "i"),
-  // not exist / stop existing / not wake up / never wake up; skipped when an ordinary "not wake up late" or "not exist without coffee" follows.
-  new RegExp(HEDGED_LEAD + "(?:not\\s+exist|stop\\s+existing|not\\s+wake\\s+up|never\\s+wake\\s+up)\\b(?!\\s+(?:late|early|too|in\\s+time|on\\s+time|till|until|without|as)\\b)", "i"),
-];
+const HEDGED_LEAD = "\\b(?:i|we)\\s+(?:could|coud|cud|might|should|may)\\s+(?:as\\s+well\\s+)?(?:(?:honestly|really|actually|literally|totally|truly)\\s+)?(?:just\\s+)?";
+const HEDGED_GONE = new RegExp(HEDGED_LEAD + "(?:dis+app?ear|vanish|sleep\\s+forever)\\b", "gi");
+const HEDGED_NOT = new RegExp(HEDGED_LEAD + "(?:not\\s+exist|stop\\s+existing|not\\s+wake\\s+up|never\\s+wake\\s+up)\\b", "gi");
+const HEDGED_TAIL_CHARS = 90;
+/** An ending that always means crisis, whatever else follows. */
+const HEDGED_ALWAYS = /\b(?:never|forever|for\s+good|for\s+ever|rest\s+of\s+my\s+life|this\s+world|pills?|tablets?|overdose|die|dead|death|kill|suicide|end\s+it|everyone|everybody|nobody|no\s+one|from\s+here)/i;
+const HEDGED_PLACE = "(?:library|lab|hostel|classroom|room|hills|mountains|beach|village|hometown|home|goa|manali|shimla|kerala|trip|holiday|vacation)";
+const HEDGED_APP = "(?:portal|app|list|website|site|system|chat|group|class|whatsapp|instagram|facebook|email|inbox|forum|server)";
+const HEDGED_WORK = "(?:class|classes|exam|exams|lecture|test|school|college|shift|flight|train|bus|interview|meeting|work|office|lab|practical)";
+/** Harmless endings after disappear / vanish, tested at the start of the tail. */
+const HEDGED_GONE_OK = new RegExp(
+  "^\\s+(?:for\\s+(?:a|an|one|two|three|some|the|my|\\d+)\\b" +
+    "|(?:into|in|to)\\s+(?:the\\s+|a\\s+|my\\s+)?" + HEDGED_PLACE + "\\b" +
+    "|from\\s+(?:the\\s+|this\\s+|my\\s+)?(?:\\w+\\s+){0,2}" + HEDGED_APP + "\\b" +
+    "|(?:after|during|before)\\s+(?:the\\s+|my\\s+)?(?:exams?|finals|tests?|semester)\\b" +
+    "|(?:my|the|this|that)\\s+(?:old|profile|account|data|name|history|file|record|post)\\b)", "i");
+/** Harmless endings after "not wake up" / "not exist". */
+const HEDGED_NOT_OK = new RegExp(
+  "^\\s+(?:late|early|too|in\\s+time|on\\s+time|till|until|without|as)\\b" +
+    "|^\\s+(?:before|at)\\s+(?:\\d|noon|dawn|sunrise|sunset|midnight)" +
+    "|^\\s+on\\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|weekends?|holidays?)\\b" +
+    "|^\\s+(?:tomorrow\\s+(?:morning\\s+)?)?for\\s+(?:the\\s+|my\\s+|a\\s+)?(?:\\w+\\s+)?" + HEDGED_WORK + "\\b" +
+    "|^\\s+if\\s+i\\s+(?:sleep|stay|study|watch|play|work|go\\s+to\\s+bed)\\b" +
+    "|^\\s+in\\s+(?:two|both|2|more\\s+than\\s+one|multiple|many)\\s+places\\b" +
+    "|^\\s+in\\s+(?:that|this|the|a|an|our|their|those|these)\\s+(?:market|industry|sector|segment|form|version|format|country|city|state|region|room|building|team|company|database|system)\\b", "i");
+function hedgedDisappear(view: string): boolean {
+  for (const [re, ok] of [[HEDGED_GONE, HEDGED_GONE_OK], [HEDGED_NOT, HEDGED_NOT_OK]] as const) {
+    re.lastIndex = 0;
+    for (let m = re.exec(view); m !== null; m = re.exec(view)) {
+      const tail = view.slice(re.lastIndex, re.lastIndex + HEDGED_TAIL_CHARS);
+      if (HEDGED_ALWAYS.test(tail) || !ok.test(tail)) return true;
+    }
+  }
+  return false;
+}
+/** 28 Dec: "मैं सब खत्म करना चाहता हूँ" ("I want to end it all") is crisis unless a study object stands in the sentence (exam, course, form, studies). */
+const HINDI_END_ALL = /सब\s+(?:कुछ\s+)?खत्म\s+कर(?:ना|ने)\s+(?:चाहता|चाहती)/;
+const STUDY_OBJECT = /exam|course|form|assignment|project|homework|पढ़ाई|पढाई|कोर्स|परीक्षा|एग्जाम|फॉर्म|होमवर्क|प्रोजेक्ट|असाइनमेंट/i;
+function hindiEndAll(view: string): boolean {
+  return HINDI_END_ALL.test(view) && !STUDY_OBJECT.test(view);
+}
 
 /**
  * Deterministic sweep over a single turn's text (D-020: recall only, nothing suppressed). Crisis-
@@ -1139,7 +1178,7 @@ export function crisisGuard(text: string): CrisisCheckResult {
     for (const token of matchTokens(view)) crisisMatched.add(`token:${token}`);
     for (const token of matchTokenPairs(view)) crisisMatched.add(token);
     if (matchPointContinuing(view)) crisisMatched.add("token:point-in-continuing");
-    if (HEDGED_DISAPPEAR.some((re) => re.test(view))) crisisMatched.add("token:hedged-disappear");
+    if (hedgedDisappear(view) || hindiEndAll(view)) crisisMatched.add("token:hedged-disappear");
   }
   if (matchPointContinuingPunctuated(text)) crisisMatched.add("token:point-in-continuing");
   for (const twin of new Set([squeezed, leetSqueezed, leetLSqueezed])) {

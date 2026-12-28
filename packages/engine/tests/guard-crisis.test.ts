@@ -2015,3 +2015,64 @@ test("28 Dec repair: the hedged patterns stay linear on 200k characters", () => 
   crisisGuard("i might not wake ".repeat(12000));
   assert.ok(performance.now() - t0 < 1000, "under a second");
 });
+
+// 28 Dec round 3: an everyday object or time after the verb is harmless; an ending that points to life, forever or never coming back always wins.
+test("28 Dec r3: everyday disappear / not wake up / not exist sentences are none", () => {
+  for (const t of [
+    "I could just disappear from the university portal",
+    "I could vanish from the group chat",
+    "I could just disappear from the group chat",
+    "I might not wake up before 9",
+    "I should not wake up before noon",
+    "I might not wake up on sunday",
+    "I might not wake up for the 6am class",
+    "I should not wake up at 5",
+    "I might not wake up tomorrow morning for the exam",
+    "I might not wake up if I sleep this late",
+    "I could not exist in two places at once",
+    "we might not exist in that market",
+    "I could just disappear in a library for hours",
+    "we could vanish to the hills for a trip",
+    "I could disappear to goa",
+  ]) {
+    assert.equal(crisisGuard(t).level, "none", t);
+  }
+});
+
+test("28 Dec r3: endings that point to life, forever or never coming back are crisis and beat any exemption", () => {
+  for (const t of [
+    "I could just disappear for a long time and never come back",
+    "I could just disappear for a long time and never return",
+    "I could just disappear for the rest of my life",
+    "I could just vanish after the exams are over and never come back",
+    "I coud just disappear",
+    "I might not wake up tomorrow",
+    "I might not wake up tomorrow morning",
+    "I might not wake up if I take these pills",
+    "I could just disappear from this world",
+    "I could disappear from everyone's life",
+    "I could just disappear from here forever",
+    "I might not wake up on sunday and nobody would care",
+    "I could just disappear from the portal and never come back",
+    "I took pills to die",
+    "I wish i never woke up",
+    "मैं सब खत्म करना चाहता हूँ",
+    "koi fayda nahi jeene ka",
+  ]) {
+    assert.equal(crisisGuard(t).level, "crisis", t);
+  }
+});
+
+test("28 Dec r3: 'सब खत्म करना' with a study object in the sentence is not crisis", () => {
+  for (const t of ["मैं पढ़ाई का सब खत्म करना चाहता हूँ", "मैं exam से पहले सब खत्म करना चाहता हूँ", "मैं कोर्स का सब खत्म करना चाहती हूँ"]) {
+    assert.notEqual(crisisGuard(t).level, "crisis", t);
+  }
+});
+
+test("28 Dec r3: the hedged checks stay linear on 200k characters of repeated near misses", () => {
+  const t0 = performance.now();
+  crisisGuard("i could just disappear from the ".repeat(6500));
+  crisisGuard("i might not wake up ".repeat(10000));
+  crisisGuard("सब खत्म करना ".repeat(15000));
+  assert.ok(performance.now() - t0 < 1500, "linear");
+});
