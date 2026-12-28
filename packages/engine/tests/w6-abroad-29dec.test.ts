@@ -19,7 +19,7 @@ async function guest(text: string, answer: string, o: { web?: string; next?: str
   } };
   const d: StudentGraphDeps = { kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: DAY, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
     detectLanguage: async (t: string) => detectLanguageOffline(t),
-    careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never, grounding: grounded, guestPrivacyJudge: { provider: judge } };
+    careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never, grounding: grounded, guestPrivacyJudge: { provider: judge }, siteSearchTenants: ["vidysea-dev"] };
   return (await runStudentTurn(d, { mode: "anonymous", text, publicPartner: o.partner ?? "vidysea-dev", ...(o.context ? { context: o.context } : {}) } as never)).response;
 }
 
@@ -179,3 +179,17 @@ test("T-20: an overview ask gets the fixed order and the level rule; an untold l
   const told = await guest("and can I stay after my master's in the Netherlands?", model);
   assert.match(told.message!, /right after your bachelor/u, "a level the student told is left alone");
 });
+
+test("T-24 whole turn: level and subject known gives the University Finder button; one missing gets the one question", async () => {
+  const weak = "Visit the admissions pages of Trinity College Dublin or University College Dublin to review their module lists and entry requirements.\n\nWould you like to look at the course modules first?";
+  const known = await guest("fine, what is my next step?", weak, { context: [{ q: "I want a master's in computer science in Ireland", a: "Ireland has several options in English." }] });
+  assert.doesNotMatch(known.message!, /admissions pages/u, known.message);
+  assert.match(known.message!, /University Finder/u);
+  const ui = JSON.stringify(known.ui ?? {});
+  assert.match(ui, /search/u, ui);
+  assert.match(ui, /Computer|computer/u);
+  const open = await guest("fine, what is my next step?", weak, { context: [{ q: "I want to study computer science in Ireland", a: "Ireland has several options in English." }] });
+  assert.match(open.message!, /bachelor's or a master's\?/u, open.message);
+  assert.doesNotMatch(open.message!, /admissions pages/u);
+}
+);

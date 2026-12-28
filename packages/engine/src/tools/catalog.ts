@@ -1583,6 +1583,11 @@ const SCHOLARSHIP_EXPLAIN = W(String.raw`\bhow\s+(?:do|does|did)\s+(?:\S+\s+){0,
 /** 29 Dec (T-24): a guest's "what is my next step?" that the model answered by sending the student to university or admissions websites. When the level or the subject is still missing,
  *  the reply asks that one point instead (the model's own sentences are dropped, not cut); with both known the reply stays. `said` = the student's own words so far. */
 const SITE_HAND_OFF = /\b(?:visit|check|look\s+at|browse|go\s+to|explore|review)\b[^.!?\n]{0,90}\b(?:admissions?\s+pages?|(?:university|official|uni)\s+(?:web)?sites?|course\s+finder\s+portals?|official\s+portals?|portals?|websites?)\b/iu;
+export const handsToSites = (message: string): boolean => SITE_HAND_OFF.test(message);
+/** The one line that goes with the University Finder button when level and subject are already known. */
+export const finderLine = (label: string, lang: Lang): string => dmy(`Your next step: open the University Finder with what you have told me (${label}), and compare fees and entry rules on a few results.`,
+  `Aapka agla kadam: University Finder kholiye, jo aapne bataya hai usi ke saath (${label}), aur kuch results par fees aur entry rules compare kijiye.`,
+  `आपका अगला कदम: जो आपने बताया है उसी के साथ University Finder खोलिए (${label}), और कुछ नतीजों पर फीस और दाखिले के नियम तुलना कीजिए।`, lang);
 export function siteHandOffAsk(message: string, said: readonly string[], subjectKnown: boolean, lang: Lang): string | undefined {
   if (!SITE_HAND_OFF.test(message)) return undefined;
   const ask = guideNextAsk(said.join(" "), lang, subjectKnown);
