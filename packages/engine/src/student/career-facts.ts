@@ -82,6 +82,8 @@ const ALIASES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^engineering$|^btech$|^b\.?tech$/iu, "engineer"], [/^medicine$|^medical$|^mbbs$/iu, "doctor"], [/^law$|^llb$/iu, "lawyer"], [/^architecture$/iu, "architect"],
   [/^design$/iu, "designer"], [/^pharmacy$/iu, "pharmacist"], [/^nursing$/iu, "nurse"], [/^psychology$/iu, "psychologist"], [/^journalism$/iu, "journalist"],
   [/^animation$/iu, "animator"], [/^economics$/iu, "economist"], [/^aviation$/iu, "pilot"],
+  [/^(?:डॉक्टर|मेडिकल|एमबीबीएस)$/u, "doctor"], [/^(?:इंजीनियर|इंजीनियरिंग)$/u, "engineer"], [/^(?:वकील|लॉ)$/u, "lawyer"], [/^पायलट$/u, "pilot"],
+  [/^सीए$/u, "chartered accountant"], [/^मनोवैज्ञानिक$/u, "psychologist"], [/^(?:डिज़ाइनर|डिजाइनर)$/u, "designer"],
 ];
 const careerOf = (text: string): Career | undefined => {
   const t = text.trim().replace(/\s+/gu, " ");
@@ -117,19 +119,31 @@ export function knownYearsOptions(question: string): YearsOption[] | undefined {
   const found = opts as YearsOption[];
   return new Set(found.map((o) => o.career.name)).size === found.length ? found : undefined;
 }
-/** The two fields a years question names itself ("... engineering or medicine?"), by the student's own words; undefined for none or for more than two. */
-export function questionYearsPair(own: string): YearsOption[] | undefined {
+/** The fields a years question names itself, by the student's own words, once each, in order. */
+function questionCareers(own: string): YearsOption[] {
   const hits: YearsOption[] = [];
   for (const w of own.normalize("NFC").split(/[^\p{L}\p{M}.]+/u).filter((x) => x !== "")) {
     const c = ALIASES.some(([re]) => re.test(w)) || CAREERS.some((x) => x.name === w.toLowerCase()) ? careerOf(w) : undefined;
     if (c !== undefined && !hits.some((h) => h.career.name === c.name)) hits.push({ career: c, label: w });
   }
+  for (const n of careerNamesIn(own)) if (!hits.some((h) => h.career.name === n)) hits.push({ career: CAREERS.find((c) => c.name === n)!, label: n });
+  return hits;
+}
+/** The two fields a years question names itself ("... engineering or medicine?"); undefined for none or for more than two. */
+export function questionYearsPair(own: string): YearsOption[] | undefined {
+  const hits = questionCareers(own);
   return hits.length === 2 && /(?<![\p{L}\p{M}])(?:or|and|ya|aur|vs|versus|between)(?![\p{L}\p{M}])|या|और/iu.test(own) ? hits : undefined;
+}
+/** "How many years to become a doctor?": one known career and a question about how long. */
+const HOW_MANY_YEARS_RE = /(?<![\p{L}\p{M}])(?:how\s+many\s+years|how\s+long\s+(?:does\s+it\s+take|will\s+it\s+take|do\s+(?:i|we)\s+(?:study|need))|(?:years?|saal)\s+(?:lagte|lagta|lagenge)|kitne\s+saal)(?![\p{L}\p{M}])|कितने\s+साल|कितना\s+समय/iu;
+export function questionOneCareer(own: string): YearsOption | undefined {
+  const hits = questionCareers(own);
+  return hits.length === 1 && HOW_MANY_YEARS_RE.test(own) ? hits[0] : undefined;
 }
 /** Only a question about the length of study: years to study or to become, a course length, "padhai". Work hours, experience and "long term" are not. */
 const STUDY_LENGTH_RE = /(?<![\p{L}\p{M}])(?:years?\s+(?:of\s+(?:study|studying|education|college)|to\s+(?:study|become|complete|qualify))|(?:fewest|least|fewer|less|most|more|maximum|minimum)\s+(?:number\s+of\s+)?years|(?:shortest|longest)\s+(?:course|degree|study)|course\s+(?:length|duration)|study\s+(?:time|duration)|how\s+many\s+years|how\s+long\s+(?:is|does|do)\s+(?:the\s+)?(?:study|course|degree)|kitne\s+saal|kam\s+saal|saal\s+(?:ki|ka)\s+padhai|padhai)(?![\p{L}\p{M}])|कितने\s+साल|कम\s+साल|साल\s+की\s+पढ़ाई|पढ़ाई/iu;
 const NOT_STUDY_RE = /(?<![\p{L}\p{M}])(?:experience|working\s+hours?|work\s+hours?|shift|shortlist|long[- ]term|city|distance|salary|retire\w*)(?![\p{L}\p{M}])/iu;
-export const asksStudyYears = (own: string): boolean => STUDY_LENGTH_RE.test(own) && !NOT_STUDY_RE.test(own) && countriesInLocalized(own).every((c) => c === "india");
+export const asksStudyYears = (own: string): boolean => (STUDY_LENGTH_RE.test(own) || HOW_MANY_YEARS_RE.test(own)) && !NOT_STUDY_RE.test(own) && countriesInLocalized(own).every((c) => c === "india");
 
 const JOIN = { en: " and ", hl: " aur ", hi: " और " } as const;
 const joinNames = (xs: readonly string[], l: "en" | "hl" | "hi"): string => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")}${JOIN[l]}${xs.at(-1)!}`);
@@ -207,6 +221,16 @@ function yearsPair(a: YearsOption, b: YearsOption, lang: ReplyLang): string {
   return `${v} ${ctx}`;
 }
 
+const YEAR_FIGURE_RE = /\d+(?:\.\d+)?\s*(?:-|to|se|से)?\s*\d*\s*(?:years?|yrs?|saal|साल)|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:years?|saal)\b|साल/iu;
+/** One career: its figure sentence first, then the model's sentences that carry no other year figure. */
+function yearsOne(o: YearsOption, text: string, lang: ReplyLang): string {
+  const l = lng(lang), end = l === "hi" ? "।" : ".";
+  const route = ROUTES[o.career.route][l], fig = figureText(o.career, lang);
+  const first = l === "en" ? `${cap(o.label)} usually takes ${fig} after class 12 (${route})${end}` : l === "hl" ? `${cap(o.label)} mein 12th ke baad aam taur par ${fig} lagte hain (${route})${end}` : `${cap(o.label)} में 12वीं के बाद आमतौर पर ${fig} लगते हैं (${route})${end}`;
+  const rest = text.split(/(?<=[.!?।])\s+/u).filter((x) => x.trim() !== "" && !YEAR_FIGURE_RE.test(x));
+  return [first, ...rest].join(" ");
+}
+
 /**
  * A reply to a years question: the code's own sentence when the question really asks the length of study and every option is a known
  * career (from the carried list or from the question's own pair); otherwise the model text is left alone.
@@ -215,18 +239,21 @@ export function yearsReplyFixed(question: string, text: string, lang: ReplyLang)
   const own = question.replace(FRAME_RE, "");
   if (!asksStudyYears(own)) return text;
   const options = knownYearsOptions(question) ?? questionYearsPair(own);
-  if (options === undefined) return text;
+  if (options === undefined) {
+    const one = questionOneCareer(own);
+    return one === undefined ? text : yearsOne(one, text, lang);
+  }
   return options.length === 2 ? yearsPair(options[0]!, options[1]!, lang) : yearsComparison(options, lang);
 }
 
 /** Filler that adds no fact: "..., sharing a strong foundation in logic". The clause goes, the rest of the sentence stays. */
-const FILLER = String.raw`(?:(?:they|these(?:\s+\w+)?)\s+(?:all\s+)?share|sharing|which\s+share|all\s+sharing)\s+(?:a\s+|an\s+)?(?:strong|solid|common|deep|shared)\s+[^.!?,;]*`;
+const FILLER = String.raw`(?:(?:they|these(?:\s+\w+)?)\s+(?:all\s+)?share|sharing|which\s+share|all\s+sharing)\s+(?:a\s+|an\s+)?(?:strong|solid|common|deep|shared)\s+(?:(?:analytical|logical|mathematical|technical|critical|quantitative|problem-solving|creative|basic)\s+)?(?:foundations?|bases?|grounding|understanding|skills?|bonds?|interests?|passions?|backgrounds?|basis|focus|knowledge|abilit(?:y|ies)|mindsets?|approach|logic|reasoning)\b[^.!?,;]*`;
 const FILLER_BETWEEN_RE = new RegExp(String.raw`\s*,\s*${FILLER}\s*,`, "giu");
 const FILLER_RE = new RegExp(String.raw`\s*[,;]?\s*(?:and\s+)?${FILLER}`, "giu");
 /** Only the filler phrase goes, up to the next comma, semicolon or full stop; a sentence that was nothing but filler goes whole. */
 export function withoutCareerFiller(text: string): string {
   return text.replace(FILLER_BETWEEN_RE, "").replace(FILLER_RE, "")
-    .replace(/(^|(?<=[.!?]\s))[,;]?\s*[.!?]+\s*/gu, "$1").replace(/([.!?])\s*\.(?=\s|$)/gu, "$1").replace(/\s+([.!?,;])/gu, "$1").replace(/[ \t]{2,}/gu, " ").trim();
+    .replace(/(^|(?<=[.!?]\s))[,;]?\s*[.!?]+\s*/gu, "$1").replace(/([.!?])\s*\.(?=\s|$)/gu, "$1").replace(/\s+([.!?,;])/gu, "$1").replace(/[,;]\s*(?=[.!?]|$)/gu, "").replace(/[ \t]{2,}/gu, " ").trim();
 }
 
 /** The career a "how do I become ..." question asks about and its known entrance test, when there is one (point 3). */
@@ -295,7 +322,7 @@ const SIDES: Readonly<Record<string, Readonly<Record<"en" | "hl" | "hi", readonl
 };
 const REASON_Q_RE = /(?:which\s+part|draws\s+you|kheenchta|खींचता|ruchi\s+zyada|रुचि\s+ज़्यादा|what\s+(?:draws|attracts|do\s+you\s+(?:like|enjoy))|what\s+is\s+it\s+about|kaun\s*sa\s+(?:hissa|part)|kis\s+cheez|kya\s+pasand|कौन\s*सा\s+(?:हिस्सा|भाग)|क्या\s+पसंद|किस\s+चीज़)/iu;
 /** A fee, eligibility, salary or other fact question: the answer is the fact, no reason question beside it. */
-const FACT_ASK_RE = /(?<![\p{L}\p{M}])(?:fees?|cost|salary|salaries|pay|eligib\w*|cut-?offs?|age\s+limit|qualifications?|syllabus|exam\s+dates?|kharcha|kharch|vetan)(?![\p{L}\p{M}])|फीस|सैलरी|वेतन|योग्यता/iu;
+const FACT_ASK_RE = /(?<![\p{L}\p{M}])(?:how\s+many\s+years|how\s+long|kitne\s+saal|duration|years?|fees?|cost|salary|salaries|pay|eligib\w*|cut-?offs?|age\s+limit|qualifications?|syllabus|exam\s+dates?|kharcha|kharch|vetan)(?![\p{L}\p{M}])|फीस|सैलरी|वेतन|योग्यता|कितने\s+साल/iu;
 const REASON_TOLD_RE = /(?<![\p{L}\p{M}])(?:because|since|as\s+i|kyunki|kyonki|isliye|isliye)(?![\p{L}\p{M}])|क्योंकि|इसलिए/iu;
 
 /** What the earlier turns of the chat say about the reason: told by the student, or already asked by us. Booleans only, so a guest's earlier words never cross. */

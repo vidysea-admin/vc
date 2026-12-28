@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolveGuestFollowUp } from "../src/student/graph.js";
-import { careerNamesIn, entranceAsk, withEntrance, withoutCareerFiller, yearsReplyFixed } from "../src/student/career-facts.js";
+import { careerNamesIn, entranceAsk, reasonAsk, withEntrance, withoutCareerFiller, yearsReplyFixed } from "../src/student/career-facts.js";
 
 const Q1 = "What are good careers for someone who likes maths?";
 const A1 = "Good careers for someone who likes maths include data scientist, actuary, financial analyst, and cryptographer. A usual day involves analysing data.";
@@ -99,4 +99,28 @@ test("29 Dec review 6: likedPair reads Devanagari, the combined-project ask fire
   assert.equal(asksCombinedProject("give me one project that uses both", pair), true);
   assert.equal(asksCombinedProject("a project with drawing and a website", pair), true);
   for (const t of ["give me a project idea for computers", "projects for my resume", "two project ideas please"]) assert.equal(asksCombinedProject(t, pair), false, t);
+});
+
+test("29 Dec recheck 2: one known career, its figure first, no contradicting year in the model text", () => {
+  for (const [q, lang, re] of [
+    ["How many years to become a doctor?", "en", /^Doctor usually takes about 5 and a half years after class 12/u],
+    ["doctor banne mein kitne saal lagte hain", "hi-Latn", /^Doctor mein 12th ke baad aam taur par lagbhag saade 5 saal lagte hain/u],
+    ["How many years does MBBS take?", "en", /^MBBS usually takes about 5 and a half years/u],
+    ["How long does it take to become a pilot?", "en", /^Pilot usually takes 2 to 3 years/u],
+    ["डॉक्टर बनने में कितने साल लगते हैं", "hi", /^डॉक्टर में 12वीं के बाद आमतौर पर लगभग साढ़े 5 साल लगते हैं/u],
+  ] as const) {
+    const out = yearsReplyFixed(q, "It takes 8 years in all. Then you may specialise.", lang);
+    assert.match(out, re, `${q} => ${out}`);
+    assert.doesNotMatch(out, /8 years/u);
+    assert.match(out, /specialise/u);
+  }
+  assert.equal(yearsReplyFixed("How many years of experience does a doctor need?", "kept", "en"), "kept");
+  assert.equal(yearsReplyFixed("How many years to become a doctor in Canada?", "kept", "en"), "kept");
+  assert.match(yearsReplyFixed("इंजीनियरिंग या मेडिकल, किसमें कम साल लगते हैं?", "x", "hi"), /^इंजीनियरिंग में कम साल लगते हैं/u);
+});
+test("29 Dec recheck 3 to 5: duration asks get no reason question, filler cut is clean, a common room stays, no partner means PathLynks", () => {
+  assert.equal(reasonAsk({ text: "How many years to become a pilot?", said: "A pilot trains.", hasAsk: false, state: { told: false, asked: false }, lang: "en", careerAsk: false }), "");
+  assert.equal(withoutCareerFiller("Engineers, sharing a strong foundation in logic;"), "Engineers");
+  assert.equal(withoutCareerFiller("Nurses, sharing a common room with staff, rest well."), "Nurses, sharing a common room with staff, rest well.");
+  assert.match(withEntrance("How do I become a lawyer?", "Study.", "en", { vidysea: false }), /CLAT/u);
 });

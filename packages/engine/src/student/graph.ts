@@ -2169,13 +2169,13 @@ export function soundingNote(text: string, seen: readonly SeenTurn[], known: boo
   return soundingHint(text, seen, known, (t) => careerFitHint(t) !== "" || workdayHint(t) !== "" || choiceHint(t) !== "" || fieldRule(t) !== "");
 }
 /** 29 Dec: what the earlier turns say, as closed facts only: the two liked words, the reason state and whether a place outside India came up. A guest's turns are dropped before the model call, so this rides on the input like `sounding`. */
-function talkFrom(seen: readonly SeenTurn[]): { liked: [string, string] | undefined; state: ReturnType<typeof reasonState>; abroad: boolean } {
-  return { liked: likedPair(seen), state: reasonState(seen), abroad: seen.some((t) => countriesInLocalized(t.q).some((c) => c !== "india")) };
+function talkFrom(seen: readonly SeenTurn[]): { liked: [string, string] | undefined; state: ReturnType<typeof reasonState>; abroad: boolean; moved: boolean } {
+  return { liked: likedPair(seen), state: reasonState(seen), abroad: seen.some((t) => countriesInLocalized(t.q).some((c) => c !== "india")), moved: /(?<![\p{L}\p{M}])(?:fees?|colleges?|universit\w*|exams?|cut-?offs?|scholarships?|admissions?|kharcha|कॉलेज|फीस|परीक्षा)(?![\p{L}\p{M}])/iu.test(seen.at(-1)?.q ?? "") };
 }
 const talkOf = (input: StudentTurnInput): ReturnType<typeof talkFrom> =>
   (input as { talk?: ReturnType<typeof talkFrom> }).talk ?? talkFrom(input.mode === "anonymous" ? (input.context ?? []).map(({ q, a }) => ({ q, a })) : memoryTurns(input, 6));
 /** No Indian entrance test on a study-abroad site, or when the chat is about a place outside India. */
-const entranceCtx = (input: StudentTurnInput): { vidysea: boolean; abroad: boolean } => ({ vidysea: input.mode === "anonymous" ? input.publicPartner !== "pathlynks-preprod" : false, abroad: talkOf(input).abroad });
+const entranceCtx = (input: StudentTurnInput): { vidysea: boolean; abroad: boolean } => ({ vidysea: input.mode === "anonymous" ? /^vidysea/iu.test(input.publicPartner ?? "") : /vidysea/iu.test((input as { tenantId?: string }).tenantId ?? ""), abroad: talkOf(input).abroad });
 /** The note of this turn: the talk so far (a guest's context or a student's saved messages) and whether the saved talk already tells why. */
 function soundingFor(input: StudentTurnInput): string {
   // A guest's earlier turns are dropped before the model call; the note was written from them first and rides on the input (it holds no student words).
@@ -7853,7 +7853,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     }
     // 29 Dec: two interests the student named and a project asked: ONE project that holds both, asked again once with the fault named, else a fixed plan.
     const liked = plain?.kind === "answer" ? talkOf(input).liked : undefined;
-    const pair = liked !== undefined && asksCombinedProject(input.text, liked) ? liked : undefined;
+    // A bare "what next" after a liked pair counts when the reply itself speaks of a project or a task, on PathLynks and not after a talk of colleges, fees or exams.
+    const nextAsk = plain?.kind === "answer" && asksWhatNext(input.text.split(" (")[0]!) && /(?<![\p{L}\p{M}])(?:projects?|tasks?|mini|prototype)(?![\p{L}\p{M}])|प्रोजेक्ट|टास्क/iu.test(plain.text) && !entranceCtx(input).vidysea && !talkOf(input).moved;
+    const pair = liked !== undefined && (asksCombinedProject(input.text, liked) || nextAsk) ? liked : undefined;
     if (plain?.kind === "answer" && pair !== undefined && !priorFlag && !stressSignal(input.text) && projectFault(plain.text, pair) !== "" && left() - TURN_BUDGET_MARGIN_MS >= GROUNDED_MIN_CALL_MS) {
       // After a failed retry the model's own reply stays: a fixed plan would overwrite a usable answer.
       const again = await modelGuidance(input, replyLang, " " + projectFault(plain.text, pair));

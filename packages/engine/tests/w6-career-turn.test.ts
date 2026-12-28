@@ -69,3 +69,17 @@ test("29 Dec review 4 and 5: a liking is a reason told, buttons and fact asks ge
   const none = await ask("What does a teacher do?", () => ({ answer: "A teacher teaches students.", inScope: true }));
   assert.doesNotMatch(none.message, /What draws you to it/u);
 });
+
+test("29 Dec T-08 step 3: a bare next-step ask after a liked pair gets the combined-project check; not on Vidysea, not after a college talk, not without a project", async () => {
+  const ctx = [{ q: "I like computers and drawing", a: "Here are a few nearby options you could look at." }, { q: "should I pick design or computer science?", a: "Since you enjoy drawing, design could be a good fit." }];
+  const real = { answer: "To help decide between design and computer science, try a small dual-track mini project: spend a weekend sketching out a user interface for a mobile app by hand, and the following weekend write a simple interactive script or webpage using basic code.", inScope: true };
+  const one = { answer: "Make a small comic web page: draw three panels, then put them on a page with simple code. Step 1: sketch. Step 2: scan. Step 3: write the page.", inScope: true };
+  for (const t of ["fine, what is my next step?", "ok what next", "what should I do next"]) {
+    const r = await ask(t, (n) => (n === 1 ? real : one), ctx);
+    assert.match(r.message, /comic web page/u, `${t}: ${r.message}`);
+    const kept = await ask(t, () => real, ctx);
+    assert.match(kept.message, /dual-track/u, "a failed retry keeps the model's reply");
+  }
+  assert.equal((await ask("what should I do next", () => ({ answer: "Talk to your teacher and read about both fields.", inScope: true }), ctx)).calls, 1, "no project in the reply");
+  assert.equal((await ask("what should I do next", () => real, [...ctx, { q: "what are the college fees?", a: "Fees vary." }])).calls, 1, "the talk moved to colleges and fees");
+});
