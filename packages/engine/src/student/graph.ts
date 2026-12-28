@@ -41,7 +41,8 @@
  * failure is the apology + `retryable` (A12), never a guessed answer.
  */
 import { cleanTitle, feeLimitAsked } from "./lang.js";
-import { vidyseaNextSteps, cheapestOnPage, CHEAPER_ASK_RE, CHEAPER_WORDS, FIRST_TWO_RE, type VyNextFacts } from "./lang.js";
+import { isLeftAssessmentsAsk } from "./classify.js";
+import { vidyseaNextSteps, pathlynksNextStep, assessmentsLeftText, SAVED_CAREERS_IN_PAGE, cheapestOnPage, CHEAPER_ASK_RE, CHEAPER_WORDS, FIRST_TWO_RE, type VyNextFacts } from "./lang.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
@@ -4148,6 +4149,34 @@ function onlyDropsFiller(sentence: string, reworded: string): boolean {
   const gone = lost.join(" ");
   return !ASK_PART_RE.test(gone) && !COUNTRY_RULED_OUT_RE.test(gone) && !ABOVE_SAID_RE.test(gone) && !saysStudy(gone) && !saysBudget(gone) && !/\d/u.test(latinDigits(gone)) && countriesInLocalized(gone).length === 0;
 }
+/** 29 Dec (w6-next, repair): "show / open / list / where are my saved careers" may open Favourites. "remove a saved career", "how do saved careers work", "what is a saved career"
+ *  keep the old reply, and another person's list never opens the student's own. */
+export function savedCareersShowAsk(text: string, ownStudentId: string): boolean {
+  const t = text.normalize("NFC").trim();
+  if (/\b(?:remove|delete|clear|compare|rank|best|save|add|how|what\s+is|what\s+are|can\s+i|could\s+i|limit|maximum|kitne|kaise|kya\s+hai)\b|तुलना|जोड़|हटा|डिलीट|कैसे|कितने|क्या\s+है/iu.test(t)) return false;
+  if (ownerOfAsk(t, ownStudentId) !== "own") return false;
+  return /\b(?:show|open|list|see|view|display|where|dikha|dikhao|kholo|khol|dekh|dekhna|dekhao)\b|दिखा|खोल|देख|कहाँ|कहां|\bkahan\b/iu.test(t) || /^(?:(?:my|mere|meri|मेरे|मेरी)\s+)?(?:saved\s+careers?|(?:सेव|सहेजे)\s+(?:किए\s+)?(?:हुए\s+)?करियर)(?:\s+(?:list|please|pls))?[?!.।\s]*$/iu.test(t);
+}
+/** 29 Dec (w6-next): the site's own finished application statuses, shared by the port and the signed version of "what next" ("ready_to_submit" is not one). */
+const APPLICATION_FINAL_STATUS = /^(?:submitted|offer_received|offer_accepted|offer_declined|accepted|enrolled|rejected|closed_declined|closed|declined|withdrawn)$/;
+/** 29 Dec (w6-next, C): "mujhe college chahiye computer science ke liye" searched and showed the whole sentence. The frame words of a wish for a college or course (a closed list in the three
+ *  languages) are cut and the topic stays. Only when the sentence has such a noun AND a wish word, and something is left; else the sentence stands. */
+const WISH_FRAME = /^(?:i|want|wants|need|needs|wanna|a|an|the|some|good|best|please|looking|for|to|me|get|find|show|mujhe|mera|meri|main|mai|ek|koi|achha|achhe|accha|chahiye|chaiye|chahta|chahti|hoon|hai|hain|ke|ka|ki|liye|lie|dikhao|batao|मुझे|मैं|एक|कोई|अच्छा|अच्छे|चाहिए|चाहता|चाहती|हूँ|हूं|है|हैं|के|का|की|लिए|दिखाओ|बताओ)$/iu;
+const FRAME_NOUN = /^(?:colleges?|universit(?:y|ies)|uni|courses?|कॉलेज|कॉलेजेस|यूनिवर्सिटी|कोर्स)$/iu;
+const FRAME_WISH = /^(?:want|wants|need|needs|wanna|looking|chahiye|chaiye|chahta|chahti|चाहिए|चाहता|चाहती)$/iu;
+const EDGE_FILLER = /^(?:of|in|on|mein|me|jo|se|ko|wala|wali|wale|में|से|को|जो|वाला|वाली)$/iu;
+export function topicOnly(sentence: string): string {
+  const words = sentence.replace(/\bnear\s+(?:me|by)\b|\bnearby\b/giu, " ").split(" ").filter((w) => w !== "" && !/^(?:mein|jo|ho|में|जो|हो)$/iu.test(w)), clean = (w: string): string => w.replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu, "");
+  if (!words.some((w) => FRAME_NOUN.test(clean(w))) || !words.some((w) => FRAME_WISH.test(clean(w))) || countriesInLocalized(sentence).length > 0) return sentence;
+  // A name keeps its noun: "College of Engineering Pune", "Commerce College Jaipur". Sentence start and "I" are not capitals that name something.
+  const caps = (k: number): boolean => k > 0 && k < words.length && clean(words[k]!) !== "I" && /^\p{Lu}/u.test(clean(words[k]!));
+  const keep = words.map((w, k) => FRAME_NOUN.test(clean(w)) && (/^of$/i.test(clean(words[k + 1] ?? "")) || caps(k - 1) || caps(k + 1)));
+  const kept = words.filter((w, k) => keep[k] || (!WISH_FRAME.test(clean(w)) && !FRAME_NOUN.test(clean(w))));
+  while (kept.length > 0 && EDGE_FILLER.test(clean(kept[0]!))) kept.shift();
+  while (kept.length > 0 && EDGE_FILLER.test(clean(kept[kept.length - 1]!))) kept.pop();
+  const rest = kept.join(" ");
+  return rest.length >= 3 ? rest : sentence;
+}
 /** The words for the search address: the student's own sentence (its short form when it is long), else the model's Latin rewording of it, else undefined (the closed-list label is used). */
 function searchWordsOf(d: DecideOutput, t: MoveTurn): string | undefined {
   const sentence = tidyWords(t.input.text);
@@ -4170,7 +4199,7 @@ function searchWordsOf(d: DecideOutput, t: MoveTurn): string | undefined {
       && numbers(sentence).every((n) => numbers(reworded).includes(n)) && countriesInLocalized(sentence).every((c) => countriesInLocalized(reworded).includes(c))
       && (!saysBudget(sentence) || saysBudget(reworded)) && (exploreWords(sentence).match(new RegExp(CONDITION_RE.source, "gu")) ?? []).every((x) => exploreWords(reworded).includes(` ${x} `))
       && exploreWords(reworded).trim().split(" ").every((w) => SEARCH_JOIN_WORDS.has(w) || own.some((x) => exploreWords(x).includes(` ${w} `)));
-    return short ? reworded : sentence;
+    return short ? reworded : topicOnly(sentence);
   }
   if (repeats) return reworded;
   return ownOk && countriesInLocalized(sentence).length > 0 ? sentence : undefined;
@@ -5752,6 +5781,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             return { ...langState, result: { response: emptyResponse(input, "ok", PATHLYNKS_OWN_DATA_ONLY_TEXT), claimSourceKinds: [], noToolReply: true } };
           }
         }
+        // 29 Dec (w6-next, A): "which assessments are left" is about the site's own assessments, answered from the signed facts with no model.
+        const leftAsk = isLeftAssessmentsAsk(s.typedText ?? input.text) ? assessmentsLeft({ input, typed: s.typedText ?? input.text, lang: langState.replyLang, seen: seenTurns }) : undefined;
+        if (leftAsk) return { ...langState, ...leftAsk };
         if (explained && plan?.kind !== "refuse" && !unplaced?.unsure) {
           return { ...langState, input: { ...mine, explain: explained.kind === "why_match" ? "why_match" as const : explained.of },
             tool: explained.kind === "why_match" ? "pathlynks_career_fit" as const : "pathlynks_report" as const, priorFlag: await readPriorFlag(input) };
@@ -5901,7 +5933,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // Senior review: with no Vidysea port the Vidysea-only tools must not answer "can't see your Vidysea data". The generic progress asks go to Career Quest when
         // the Pathlynks port can read it; everything else goes to the knowledge base, exactly like a search_kb turn.
         // 3 Dec (T-SI-9): a signed-in student on a Vidysea site asking for one of their lists gets it from the signed profile, or its page.
-        const listFromProfile = isNativeListTool(s.tool) && s.input.mode === "authenticated" && platformOfPartner(s.input.auth.tenantId) === "vidysea";
+        const listFromProfile = (isNativeListTool(s.tool) || (s.tool === "vidysea_progress" && (isNextStepAsk(s.input.text, true) || bareNextStep(s.input.text)))) && s.input.mode === "authenticated" && platformOfPartner(s.input.auth.tenantId) === "vidysea"; // 29 Dec (w6-next): "what next" too
         if (!deps.vidysea && VIDYSEA_ONLY_TOOLS.has(s.tool as string) && !listFromProfile) {
           if (s.tool === "vidysea_progress" && deps.pathlynks?.getQuestProfile) return { result: await pathlynksTool(s.input, "pathlynks_quest_progress") };
           return { result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", decided: s.decided === true, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) };
@@ -6529,7 +6561,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       for (const row of r.ap.rows) {
         const f = allowedFields(row, PATHLYNKS_ALLOWED_COLUMNS.vidysea_applications);
         const status = (f.get("applicationstatus") ?? "").toLowerCase().trim().replace(/[\s-]+/g, "_");
-        const final = f.get("submissiondate") !== undefined || /^(?:submitted|offer_received|offer_accepted|offer_declined|accepted|enrolled|rejected|closed_declined|closed|declined|withdrawn)$/.test(status);
+        const final = f.get("submissiondate") !== undefined || APPLICATION_FINAL_STATUS.test(status);
         if (final) continue;
         if (near(f.get("applicationdeadline"))) facts.soon.application = true;
         if (/^(?:application_started|in_progress|started|draft)$/.test(status)) facts.open.application = true;
@@ -6541,6 +6573,46 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const f = allowedFields(row, PATHLYNKS_ALLOWED_COLUMNS.vidysea_visa);
         if (!/^(?:approved|granted|rejected|refused|completed|closed)$/.test((f.get("status") ?? "").toLowerCase().trim()) && near(f.get("interviewdate"))) facts.soon.visa = true;
       }
+    }
+    return facts;
+  }
+  /** 29 Dec (w6-next): the same four-record facts for "what next", read from the facts the site signed (the live sites have no database port). A list the site sent gives its row
+   *  count; a list proven empty (`emptyVidyseaLists`) gives 0; an absent or cut-to-nothing list stays undefined = "could not read", never "none". Only the student's own vidysea facts count.
+   *  Dates and names stay here; only counts and near-date flags leave. */
+  function vidyseaNextFactsSigned(input: Extract<StudentTurnInput, { mode: "authenticated" }>, at: Date): VyNextFacts {
+    const today = new Date(at.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+    const limit = new Date(at.getTime() + 330 * 60_000 + 14 * 86_400_000).toISOString().slice(0, 10);
+    const near = (row: string, ...keys: string[]): boolean => keys.some((k) => { const d = new RegExp(`(?:^|[ ,(])${k}: (\\d{4}-\\d{2}-\\d{2})`).exec(row)?.[1]; return d !== undefined && d >= today && d <= limit; });
+    const status = (row: string): string => (/(?:^|[ ,(])status: ([^,)]+)/.exec(row)?.[1] ?? "").toLowerCase().trim().replace(/[\s-]+/g, "_");
+    const unsafe = (v: string): boolean => /[\u0000-\u001f\u007f<>@]|https?:|www\.|:\/\//i.test(v);
+    const rowsOf = (key: string): { rows: string[]; count: number } | undefined => {
+      const fact = input.memory?.facts.find((f) => f.source === "vidysea" && f.key === key);
+      const list = fact && !unsafe(fact.value) ? factListRows(fact.value) : undefined;
+      return list ? { rows: list.rows, count: list.rows.length + list.more } : undefined;
+    };
+    const proven = (key: string): boolean => input.emptyVidyseaLists?.some((k) => k === key) === true;
+    const facts: VyNextFacts = { soon: {}, open: {} };
+    const count = (key: string): number | undefined => rowsOf(key)?.count ?? (proven(key) ? 0 : undefined);
+    const sl = count("shortlist"), jm = count("journey_plans"), ap = rowsOf("applications"), vi = rowsOf("visa_applications"), ms = rowsOf("open_milestones");
+    if (sl !== undefined) facts.shortlist = sl;
+    if (jm !== undefined) facts.journey = jm;
+    if (ap) {
+      facts.applications = ap.count;
+      for (const row of ap.rows) {
+        const st = status(row);
+        if (APPLICATION_FINAL_STATUS.test(st)) continue; // the site's own finished statuses, the same list as the port version
+        if (near(row, "deadline")) facts.soon.application = true;
+        if (/^(?:application_started|in_progress|started|draft)$/.test(st)) facts.open.application = true;
+      }
+    } else if (proven("applications")) facts.applications = 0;
+    if (vi) {
+      facts.visa = vi.count;
+      for (const row of vi.rows) if (!/^(?:approved|granted|rejected|refused|completed|closed)$/.test(status(row)) && near(row, "interview")) facts.soon.visa = true;
+    } else if (proven("visa_applications")) facts.visa = 0;
+    // The journey's own milestones (the open ones only): a near deadline, or one already begun.
+    for (const row of ms?.rows ?? []) {
+      if (near(row, "deadline", "due")) facts.soon.journey = true;
+      if (/^(?:in_progress|started)$/.test(status(row))) facts.open.journey = true;
     }
     return facts;
   }
@@ -6655,6 +6727,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (!isPathlynksTool(tool)) {
       const port = deps.vidysea;
       if (!port) {
+        // 29 Dec (w6-next): "what next" has no port either; it is built from the signed facts, with the same rules as the port version.
+        if (tool === "vidysea_progress" && nextStep !== false) {
+          if (input.auth.tenantId === "vidysea-dev" && deps.blockPortalJourney) return cantRead();
+          const plan = vidyseaNextSteps(vidyseaNextFactsSigned(input, now()), nextStep);
+          if (!plan) return cantRead();
+          seen.read = true;
+          const page = plan.page ? catalogTool(plan.page) : undefined;
+          const card = page && toolCardsUi([page], nextStep, false);
+          return { ...done(plan.message.slice(0, PATHLYNKS_MESSAGE_MAX)), livePortalResult: "vidysea_list" as const, ...(card ? { cardUi: card } : {}) };
+        }
         // 3 Dec (T-SI-9): no reader on this site; the list the site sent in the signed profile, then its page. Never a guess.
         const factCfg = isNativeListTool(tool) ? NATIVE_LIST_FACT[tool] : undefined;
         const fact = factCfg ? input.memory?.facts.find((f) => f.source === "vidysea" && f.key === factCfg.key) : undefined;
@@ -6835,7 +6917,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const tail = shape ? `${shape.reason ? `\n\n${shape.reason}` : ""}\n\n${CAREER_FIT_QUESTION[lang]}` : "";
         const message = (head.slice(0, Math.max(0, PATHLYNKS_MESSAGE_MAX - tail.length - linkPart.length)) + linkPart + tail).slice(0, PATHLYNKS_MESSAGE_MAX);
         return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [],
-          ...(preprodFit ? {liveCareerRanking:true} : {}), ...(shape ? { nextChips: shape.chips } : {}) };
+          ...(preprodFit ? {liveCareerRanking:true} : {}), ...(shape ? { nextChips: shape.chips } : {}), ...(pageTool === "pathlynks_saved_careers" && page && savedCareersShowAsk(input.text, input.auth.studentId) ? { openPage: page } : {}) }; // 29 Dec: asked to see them, the page opens
+      }
+      // 29 Dec (w6-next): "show my saved careers" with none signed opens Favourites with a line that fits, not "can't read your results".
+      if (pageTool === "pathlynks_saved_careers" && page && savedCareersShowAsk(input.text, input.auth.studentId)) {
+        const l = dataPageLang(input.text), link = renderDataPageLink(page, l);
+        return { response: { ...emptyResponse(input, "ok", `${SAVED_CAREERS_IN_PAGE[l]}\n\n${link.line}`), sources: link.sources }, selectedTool: tool, claimSourceKinds: [], openPage: page };
       }
       if (!page) return {...done(PATHLYNKS_UNAVAILABLE_TEXT),...publicFit};
       // 22 Dec: asked for advice and not for the results, the remembered facts answer; the page that holds the results is named below.
@@ -7540,6 +7627,28 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const body = low === "limit" ? `${w.cant} ${w.noneUnder}` : low === "same" ? w.same.replace("{n}", String(rows.length)).replace("{fee}", () => cleanTitle(rows[0]!.fee!)) : list ? `${w.cant} ${head}\n${list}` : `${w.cant} ${w.none}`;
     return movedReply(t.input, [body, pageFiltersLine(page, lang), w.tail].filter((x) => x !== "").join("\n\n"), { nextChips: pageChips(page, t) });
   }
+  /** 29 Dec (w6-next, A): "which assessments are still left for me?" on PathLynks is about the site's own assessments, never an exam portal. Done and left come from the signed facts and the closed list of five; the Assessments page opens. */
+  function assessmentsLeft(t: MoveTurn): Moved | undefined {
+    const { input } = t;
+    if (input.mode === "anonymous" || platformOfPartner(input.auth.tenantId) !== "pathlynks" || stressSignal(t.typed) || distressAsk(t.typed) || new RegExp(`\\b${CLOSE_PERSON}\\b|दोस्त|भाई|बहन`, "iu").test(t.typed)) return undefined;
+    const lang = askLang(t.lang, t.typed), page = openableTools("pathlynks").find((p) => p.id === "page_assessments");
+    if (!page) return undefined;
+    const fact = input.memory?.facts.find((f) => f.source === "pathlynks" && f.key === "assessment_status")?.value;
+    const [summary, ...titles] = (fact ?? "").split(/;\s+/);
+    const count = /^(\d+) assessments? completed(?:, (\d+) started and not finished)?$/.exec(summary ?? "");
+    const message = assessmentsLeftText({ ...(count ? { done: Number(count[1]), started: Number(count[2] ?? 0) } : {}), titles: titles.map((x) => x.trim()).filter((x) => x !== "") }, lang);
+    return { result: movedReply(input, message, { selectedTool: "navigate_steps", openPage: page, livePortalResult: "assessment" as const }) };
+  }
+  /** 29 Dec (w6-next): the signed PathLynks facts as `pathlynksNextStep` wants them. A value that is long, holds markup or looks like a link is left out. */
+  function signedNextStep(memory: ExploreMemory, signed: { done: number; started: number } | undefined, lang: "en" | "hi-Latn" | "hi"): { message: string; page: string } | undefined {
+    const fact = (key: string): string | undefined => memory?.facts.find((f) => f.source === "pathlynks" && f.key === key)?.value;
+    const plain = (v: string | undefined, max: number): string | undefined => v && v.length <= max && !/[\u0000-\u001f\u007f<>@;]|https?:|www\./i.test(v) && !sourceTurnUnsafe(v) ? v.trim() : undefined;
+    const matches = signedMatches(memory), top = matches ? pathlynksCategoryName(signedCategoryRanks(matches)[0]?.category) : undefined;
+    const savedFact = fact("saved_careers"), savedList = savedFact ? factListRows(savedFact) : undefined;
+    const subjects = plain(fact("chosen_subjects")?.replace(/,\s*more not shown$/i, ""), 80);
+    return pathlynksNextStep({ ...(signed ? { started: signed.started, done: signed.done } : {}), ...(top ? { firstMatch: top } : {}),
+      ...(savedList && !savedList.atLeast ? { saved: savedList.rows.length + savedList.more } : {}), ...(plain(fact("grade"), 20) ? { grade: plain(fact("grade"), 20)! } : {}), ...(subjects ? { subjects } : {}) }, lang);
+  }
   /** 23 Dec (S-WN): "what should I do next this month?" on PathLynks when no step of the student's own can be read and no choice is being talked over: a short plan and its two pages.
    *  Undefined = the turn keeps the path it had. */
   async function monthPlan(t: MoveTurn): Promise<Moved | undefined> {
@@ -7553,6 +7662,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const onResults = (signed?.done ?? 0) > 0 && last && own(last) && recent.some((x) => own(x) && (x.a === CAREER_RECEIPT || OWN_RESULTS_ASK_RE.test(x.q)));
     const activity = input.memory?.facts.some((f) => f.source === "pathlynks" && f.key === "quest_next_step");
     if (recent.some((x) => sourceTurnUnsafe(x.q)) || !onResults && (activity || last && !recent.some((x) => noResultsSaid(x.a)))) return undefined;
+    // 29 Dec (w6-next): with no activity ready, what the site signed (open assessment, first match, saved careers, grade, subjects) gives ONE step with its reason and one page; the general plan below stays for a student with no such fact.
+    if (!activity && !deps.pathlynks) { // with a port the live-read plan below runs; the live sites have none
+      const own = signedNextStep(input.memory, signed, askLang(t.lang, t.typed));
+      if (own) {
+        const page = openableTools("pathlynks").filter((p) => p.id === own.page);
+        const card = toolCardsUi(page, askLang(t.lang, t.typed), false);
+        return { result: movedReply(input, own.message, { selectedTool: "navigate_steps", livePortalResult: "activity", ...(card ? { cardUi: card } : {}) }) };
+      }
+    }
     const lang = askLang(t.lang, t.typed), words = MONTH_PLAN[lang], done = (signed?.done ?? 0) > 0, goal = savedGoal(input.memory), first = !done ? words.start : goal ? words.doneGoal.replace("{goal}", () => goal) : words.done;
     // 28 Dec (unit next): a ready activity goes first with the button to its page. The saved careers are read beside it, within the usual limit; a miss is said, never "none".
     const activityFirst = activity === true;
@@ -7579,7 +7697,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (page?.at === "search" && !["ready", "unreadable", "loading"].includes(page.state)) return { result: await pageReply(page, t) }; // nothing found: that comes first
       const from = page?.at === "shortlist" ? 2 : page?.at === "compare" ? 1 : page?.at === "search" ? (page.rows?.length === 1 ? 1 : 0) : searchSeen(t.seen) ? 0 : undefined;
       // 28 Dec (unit next): with no page or search to go on from, a signed-in student's own records say the next step.
-      if (from === undefined) return !guest && deps.vidysea && !deps.blockPortalJourney && input.mode === "authenticated" && input.auth.tenantId === partner && (isNextStepAsk(t.typed, true) || bareNextStep(t.typed)) ? { result: await pathlynksTool(input, "vidysea_progress", false, undefined, askLang(lang, t.typed)) } : undefined;
+      if (from === undefined) return !guest && !deps.blockPortalJourney && input.mode === "authenticated" && input.auth.tenantId === partner && (isNextStepAsk(t.typed, true) || bareNextStep(t.typed)) ? { result: await pathlynksTool(input, "vidysea_progress", false, undefined, askLang(lang, t.typed)) } : undefined;
       const steps = NEXT_STEPS.slice(from);
       const step = steps.find((s) => s === d.page) ?? steps.find((s) => !stepShown(s, t.seen)) ?? steps.at(-1)!;
       id = step;
