@@ -12,7 +12,7 @@ import {
 } from "../src/student/graph.js";
 import { fieldChoice, listedOptions } from "../src/student/classify.js";
 import { namesTuition, RUPEES } from "../src/tools/catalog.js";
-import { analystPay, canadaExams, CAREER_RECEIPT, chipsInScope, detectLanguageOffline, DRAFT_LINES, noResultsLine, TOLD_CAREERS } from "../src/student/lang.js";
+import { analystPay, canadaExams, CAREER_RECEIPT, chipsInScope, detectLanguageOffline, DRAFT_LINES, noResultsLine, TOLD_CAREERS, TOLD_CAREERS_WAIT_MS, within } from "../src/student/lang.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const good: UnderstandOutput = { intent: "explore", readers: [], page: null, refersTo: "none", lang: "en" };
@@ -1276,13 +1276,13 @@ const MEM = { revision: "r1", messages: [], facts: [
   { key: "x_internal_code", value: "77", source: "pathlynks" },
 ] };
 /** A web answer that would win if it were asked, and a model that answers from memory. */
-const askOwn = async (text: string, over: Partial<DecideOutput>, opts: { tenantId?: string; memory?: unknown; web?: string; lang?: string; model?: unknown; pathlynks?: unknown; onRemember?: () => void; webSources?: []; flagged?: boolean } = {}) => {
+const askOwn = async (text: string, over: Partial<DecideOutput>, opts: { tenantId?: string; memory?: unknown; web?: string; lang?: string; model?: unknown; pathlynks?: unknown; onRemember?: () => void; webSources?: []; flagged?: boolean; waitMs?: number } = {}) => {
   const web = new MockGroundedAnswerer(async () => ({ text: opts.web ?? "Many students pick a field by looking at jobs and course length across several countries first.", sources: opts.webSources ?? [{ title: "Guide", url: "https://www.example.edu/guide" }] }));
   const model = fake((r) => ((r as unknown as { skillName: string }).skillName === "kb-general-guidance"
     ? opts.model ?? { answer: "Since you enjoy building drones, aerospace or robotics would suit you well. Start with one small project this month.", inScope: true } : {}));
   const u = understandDeps(decided(over), DECIDE_ENV);
   // No expert-answer tool here, so a question the library cannot answer goes where it goes on the test sites: to the web or the model.
-  const result = await runStudentTurn(deps({ ...u, provider: model, grounding: web, kb: fakeKb({ anonymous: true, search: { status: "ok", hits: [], dropped: 0 } }), ...(opts.flagged ? { hasPriorFlag: async () => true } : {}), ...(opts.pathlynks ? { pathlynks: opts.pathlynks } as never : {}), ...(opts.lang ? { detectLanguage: async () => ({ lang: opts.lang, script: opts.lang === "hi" ? "devanagari" : "latin", confidence: 0.9, source: "model" }) } as never : {}) }), {
+  const result = await runStudentTurn(deps({ ...u, provider: model, grounding: web, kb: fakeKb({ anonymous: true, search: { status: "ok", hits: [], dropped: 0 } }), ...(opts.flagged ? { hasPriorFlag: async () => true } : {}), ...(opts.waitMs ? { expertTimeoutMs: opts.waitMs } : {}), ...(opts.pathlynks ? { pathlynks: opts.pathlynks } as never : {}), ...(opts.lang ? { detectLanguage: async () => ({ lang: opts.lang, script: opts.lang === "hi" ? "devanagari" : "latin", confidence: 0.9, source: "model" }) } as never : {}) }), {
     mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: opts.tenantId ?? "pathlynks-preprod" }, threadId: "t-1", turnId: "u-1", text, memory: opts.memory ?? MEM,
   } as never, { ...(opts.onRemember ? { onRemember: opts.onRemember } : {}) });
   return { result, web: web.calls.length, asked: (model.calls as { skillName: string; input: { memory?: { facts: { value: string }[] } } }[]).filter((c) => c.skillName === "kb-general-guidance") };
@@ -1373,6 +1373,22 @@ test("careers that fit me: with no results reader the remembered facts answer, a
 const EMPTY_PORT = { getStudentProfile: async () => ({ status: "ok", data: null }), getSavedCareers: async () => ({ status: "ok", data: [] }), getCompareList: async () => ({ status: "ok", data: [] }),
   getCategoryFits: async () => ({ status: "ok", data: [] }), getAssessmentStatus: async () => ({ status: "ok", data: { status: "none", completed: 0, inProgress: 0, totalResponses: 0 } }), getCombinedReportSummary: async () => ({ status: "unavailable" }) };
 const ZERO = { key: "assessment_status", value: "0 assessments completed", source: "pathlynks" };
+test("28 Dec: within() gives the value in time, undefined after the wait, throws an early failure and ignores a late one", async () => {
+  const after = <T,>(ms: number, end: () => T): Promise<T> => new Promise((resolve, reject) => { setTimeout(() => { try { resolve(end()); } catch (e) { reject(e as Error); } }, ms); });
+  assert.equal(await within(after(5, () => "ideas"), 500), "ideas");
+  assert.equal(await within(new Promise<string>(() => undefined), 20), undefined);
+  await assert.rejects(within(after(5, () => { throw new Error("early"); }), 500), /early/u);
+  assert.equal(await within(after(60, () => { throw new Error("late"); }), 10), undefined);
+  await new Promise((r) => setTimeout(r, 90)); // a late failure reaches nobody (node would end the test run on an unhandled one)
+  assert.equal(TOLD_CAREERS_WAIT_MS, 8_000);
+});
+test("28 Dec (S-25, 13 s live): career ideas that take too long are not waited for; what the student told is shown with a retry", async () => {
+  const started = Date.now();
+  const { result } = await askOwn("Which careers match me best?", { readers: ["pathlynks_career_fit"] } as never, { pathlynks: EMPTY_PORT, waitMs: 60, model: new Promise(() => undefined), memory: { ...MEM, facts: [...MEM.facts, ZERO] } });
+  assert.ok(Date.now() - started < 4_000, `took ${Date.now() - started} ms`);
+  assert.match(result.response.message!, /^You haven't finished any PathLynks assessment yet\.[\s\S]*What I can go on for now is what you told me: Interest: building drones\.[\s\S]*Shall I try once more\?$/u, result.response.message!);
+  assert.equal(result.response.state, "ok");
+});
 test("24 Dec: no finished assessment, careers asked: what the student told the chat answers, and it is never called a result", async () => {
   for (const [text, over] of [["Which careers match me best?", { readers: ["pathlynks_career_fit"] }], ["Why does the first one fit me?", { readers: ["pathlynks_career_fit"] }]] as const) {
     const { result, web, asked } = await askOwn(text, over as never, { pathlynks: EMPTY_PORT, memory: { ...MEM, facts: [...MEM.facts, ZERO] } });

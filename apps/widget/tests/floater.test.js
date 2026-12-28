@@ -669,7 +669,7 @@ test("T-077 guest answer controls preserve disclosure, invitation guards and cri
     q.h.open();
     for (const question of ["42?","स्रोत?","मेरी सूची","मदद"]) await sendText(q,question);
     const basis=byClass(q.log,"basis");
-    assert.equal(basis.children[0].textContent,"स्रोत");
+    assert.equal(basis.children[0].textContent,"सामान्य जानकारी पर आधारित (कृपया जाँच लें)"); // 28 Dec: nothing to count, so the label says what the answer rests on
     assert.equal(basis.children[0].getAttribute("lang"),"hi");
     assert.equal(byClass(basis,"basisnote").textContent,"यह जवाब मेरी अपनी जानकारी पर आधारित है। मुझे कोई प्रासंगिक स्रोत नहीं मिला।");
     assert.equal(byClass(basis,"basisnote").getAttribute("lang"),"hi");
@@ -4499,10 +4499,10 @@ test("step-5 note: an answer from the model's own knowledge says so where the so
       assert.equal(basis.tagName.toLowerCase(), "details", "the note is a dropdown");
       assert.ok(!basis.open, "the dropdown starts closed");
       assert.equal(byClass(basis, "lbl").tagName.toLowerCase(), "summary");
-      assert.equal(byClass(basis, "lbl").textContent, "Sources");
+      assert.equal(byClass(basis, "lbl").textContent, "Based on general knowledge (please check)");
     }
   }
-  assert.deepEqual(notes, ["Sources" + NOTE, null, null, null, null], "only a model-knowledge reply with nothing to show gets the note, and only the fixed wording");
+  assert.deepEqual(notes, ["Based on general knowledge (please check)" + NOTE, null, null, null, null], "only a model-knowledge reply with nothing to show gets the note, and only the fixed wording");
 });
 
 test("step-5 note, hostile: no note on a crisis or sign-in reply or for look-alike markers", async () => {
@@ -4531,7 +4531,7 @@ test("step-5 note: a reopened signed-in chat shows the note on the replayed mode
   const q = setup(AUTH_CFG(), { fetch: f }); await q.h.ready; q.h.open();
   const notes = q.log.findAll(hasClass("basis"));
   assert.equal(notes.length, 1);
-  assert.equal(notes[0].textContent, "SourcesFrom my own knowledge: I did not find a relevant source.");
+  assert.equal(notes[0].textContent, "Based on general knowledge (please check)From my own knowledge: I did not find a relevant source.");
   assert.equal(notes[0].tagName.toLowerCase(), "details");
   q.h.destroy();
 });
@@ -8245,9 +8245,9 @@ test("side by side, phone: the chat stays closed over the page it opened; the no
   assert.equal(none.q.panel.hidden, true); assert.equal(none.outcomes().length, 0, "nothing is sent while the chat is closed"); assert.ok(!none.button("Retry"));
   said().fire("click"); assert.ok(await none.until(() => none.outcomes().length === 1, 3000), "the tap asks the server"); await tick(30);
   assert.equal(none.outcomes()[0].page.state, "empty"); assert.ok(!none.button("Retry")); assert.equal(none.q.log.textContent.split("found nothing").length, 2, "said once"); none.q.h.destroy();
-  // the same-page change tucks the chat away as well
+  // the same-page change: 28 Dec (phone size) the chat no longer tucks away but goes to half height, so the result is in view (a full height the student chose still tucks away: see "phone size")
   const s = sideTab({ vw: 390, vh: 800, nudgeMs: [100000, 100000], path: "/search", search: "?q=old", page: () => livePage({ loading: true }) }); await askSide(s);
-  assert.equal(s.hist.pushed.length, 1); assert.equal(s.q.panel.hidden, true); s.q.h.destroy();
+  assert.equal(s.hist.pushed.length, 1); assert.equal(s.q.panel.hidden, false); assert.equal(s.q.panel.getAttribute("data-size"), "half"); s.q.h.destroy();
   // a page other than the search, opened by the chat: closed too, with a line
   const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()));
   const c = sideTab({ vw: 390, vh: 800, nudgeMs: [100000, 100000], path: "/scholarships", tab }); await tick(20);
@@ -8623,4 +8623,144 @@ test("signin button: a site with no setting lends its own log-in link; any other
   assert.deepEqual(await shown({ signInUrl: "/signin?next=home" }, "/login"), ["/signin?next=home"], "the site's own setting wins");
   for (const bad of [null, "https://evil.test/login", "//evil.test", "javascript:alert(1)"]) assert.deepEqual(await shown({}, bad), [], String(bad));
   assert.deepEqual(await shown({ signinInvite: false }, "/login"), []);
+});
+
+// ---- 28 Dec 2026 (phone size): the chat beside the site on a phone can be made half or full height; nothing covered, keyboard safe ----
+const sizerOf = (w) => byClass(w.q.shadow, "sizer");
+const roomOf = (w) => w.q.doc.documentElement.findAll((n) => n.attrs && "data-vc-room" in n.attrs);
+const PHONE = { vw: 390, vh: 800, nudgeMs: [100000, 100000] };
+test("phone size: a handle of 44 px sizes the chat by tap, keys and drag; aria-expanded says which; the choice is kept in this tab only", async () => {
+  const w = sideTab(PHONE); await w.q.h.ready; w.q.h.open(); await tick(6);
+  const s = sizerOf(w), panel = w.q.panel;
+  assert.ok(s, "a handle"); assert.equal(s.tagName, "BUTTON"); assert.equal(s.type, "button");
+  assert.equal(panel.getAttribute("data-size"), "full"); assert.equal(s.getAttribute("aria-expanded"), "true"); assert.ok(s.getAttribute("aria-label"));
+  assert.equal(panel.children[0], s, "the handle is the first thing in the panel");
+  s.fire("click"); assert.equal(panel.getAttribute("data-size"), "half"); assert.equal(s.getAttribute("aria-expanded"), "false"); assert.equal(w.tab.store.get("vc-size"), "half");
+  s.fire("click"); assert.equal(panel.getAttribute("data-size"), "full"); assert.equal(w.tab.store.get("vc-size"), "full");
+  s.fire("keydown", { key: "ArrowDown" }); assert.equal(panel.getAttribute("data-size"), "half");
+  s.fire("keydown", { key: "ArrowUp" }); assert.equal(panel.getAttribute("data-size"), "full");
+  s.fire("pointerdown", { clientY: 400, pointerId: 3 }); s.fire("pointermove", { clientY: 460, pointerId: 3, buttons: 1 }); s.fire("pointerup", { clientY: 470, pointerId: 3 });
+  assert.equal(panel.getAttribute("data-size"), "half", "dragged down");
+  s.fire("click"); assert.equal(panel.getAttribute("data-size"), "half", "the click that ends a drag is not a second tap");
+  s.fire("pointerdown", { clientY: 470, pointerId: 4 }); s.fire("pointerup", { clientY: 380, pointerId: 4 }); assert.equal(panel.getAttribute("data-size"), "full", "dragged up");
+  s.fire("pointerdown", { clientY: 470, pointerId: 5 }); s.fire("pointerup", { clientY: 472, pointerId: 5 }); s.fire("click"); assert.equal(panel.getAttribute("data-size"), "half", "a short press is a tap");
+  const css = byClass(w.q.shadow, "root").parentNode.children[0].textContent;
+  assert.match(css, /\.sizer\{display:none/, "not drawn above phone width");
+  const phone = /@media \(max-width:480px\)\{([^@]*?)\}\s*\n/.exec(css) || [null, css];
+  assert.match(css, /@media \(max-width:480px\)\{[^@]*\.sizer\{display:flex/, "drawn on a phone");
+  assert.match(css, /\.sizer\{[^}]*min-height:44px/, "44 px tap target"); assert.match(css, /\.sizer\{[^}]*touch-action:none/);
+  assert.match(css, /\.root\[data-layout=float\] \.panel\[data-size=half\]\{height:/);
+  assert.doesNotMatch(css, /data-size[^}]*transition|\.sizer[^}]*transition/, "no motion to reduce");
+  w.q.h.destroy();
+});
+test("phone size: a size dragged by the header gives way to the handle; the handle is not built where there is no side by side", async () => {
+  const w = sideTab(PHONE); await w.q.h.ready; w.q.h.open(); await tick(6);
+  w.q.head.fire("pointerdown", { clientX: 100, clientY: 30, pointerId: 9 }); w.q.head.fire("pointerup", { pointerId: 9 });
+  assert.ok(w.q.panel.style.height, "the first press on the header froze the panel"); 
+  sizerOf(w).fire("click");
+  assert.equal(w.q.panel.style.height || "", ""); assert.equal(w.q.panel.style.left || "", ""); assert.equal(w.q.panel.getAttribute("data-size"), "half");
+  w.q.h.destroy();
+  const off = sideTab(Object.assign({ cfg: { sideBySide: false } }, PHONE)); await off.q.h.ready; assert.equal(sizerOf(off), null); off.q.h.destroy();
+  const wide = sideTab({ vw: 1280, vh: 800 }); await wide.q.h.ready; wide.q.h.open(); await tick(6); sizerOf(wide).fire("click"); assert.ok(wide.q.panel.getAttribute("data-size")); wide.q.h.destroy();
+});
+test("phone size: the chosen size survives a page change on the same site, the way open and closed does", async () => {
+  const tab = tabSession(REOPEN_ID);
+  const first = sideTab(Object.assign({ tab }, PHONE)); await first.q.h.ready; first.q.h.open(); await tick(6); sizerOf(first).fire("click"); first.q.h.destroy();
+  assert.equal(tab.store.get("vc-size"), "half");
+  tab.store.set("vc-reopen", String(Date.now()) + "s");
+  const next = sideTab(Object.assign({ tab, path: "/search", search: DE_SEARCH }, PHONE)); await next.q.h.ready; await tick(30);
+  assert.equal(next.q.panel.getAttribute("data-size"), "half"); assert.equal(next.q.panel.hidden, false, "half height leaves the page in view, so the chat comes back open");
+  next.q.h.destroy();
+  tab.store.set("vc-size", "full"); tab.store.set("vc-reopen", String(Date.now()) + "s");
+  const full = sideTab(Object.assign({ tab, path: "/search", search: DE_SEARCH }, PHONE)); await full.q.h.ready; await tick(30);
+  assert.equal(full.q.panel.getAttribute("data-size"), "full"); assert.equal(full.q.panel.hidden, true, "full height would cover the result: closed, as before");
+  full.q.h.destroy();
+});
+test("phone size: when the chat opens a page or search on the site, the phone chat goes to half height and stays open, unless the student sized it by hand", async () => {
+  const auto = sideTab(Object.assign({ path: "/search", search: "?q=old", page: () => cardsPage(5) }, PHONE));
+  await askSide(auto); await tick(30);
+  assert.equal(auto.hist.pushed.length, 1, "the page's own search moved");
+  assert.equal(auto.q.panel.hidden, false); assert.equal(auto.q.panel.getAttribute("data-size"), "half"); assert.equal(auto.tab.store.get("vc-size"), "auto", "not a hand choice");
+  auto.q.h.destroy();
+  const hand = sideTab(Object.assign({ path: "/search", search: "?q=old", page: () => cardsPage(5) }, PHONE)); await hand.q.h.ready; hand.q.h.open(); await tick(6);
+  sizerOf(hand).fire("click"); sizerOf(hand).fire("click"); assert.equal(hand.q.panel.getAttribute("data-size"), "full");
+  await sendText(hand.q, "btech from germany under 20 lakh"); await tick(40);
+  assert.equal(hand.hist.pushed.length, 1); assert.equal(hand.q.panel.getAttribute("data-size"), "full", "the student's size is not changed for them"); assert.equal(hand.tab.store.get("vc-size"), "full");
+  assert.equal(hand.q.panel.hidden, true, "a full-height chat still gives way to the page, as before");
+  hand.q.h.destroy();
+  const nav = sideTab(Object.assign({ path: "/", search: "" }, PHONE)); await askSide(nav); await tick(30);
+  assert.equal(nav.loads.length, 1, "a full page change"); assert.equal(nav.tab.store.get("vc-size"), "auto", "the next page opens the chat at half height");
+  nav.q.h.destroy();
+  const wide = sideTab({ vw: 1280, vh: 800, path: "/search", search: "?q=old", page: () => cardsPage(5) }); await askSide(wide); await tick(30);
+  assert.equal(wide.tab.store.has("vc-size"), false, "desktop is untouched"); assert.equal(wide.q.panel.hidden, false); wide.q.h.destroy();
+});
+test("phone size: at half height the page keeps room to scroll to its own bottom, and the room goes when the chat closes or grows", async () => {
+  const w = sideTab(PHONE); await w.q.h.ready;
+  w.q.panel.getBoundingClientRect = () => ({ left: 8, right: 382, width: 374, top: 430, bottom: 720, height: 290 });
+  w.q.h.open(); await tick(6); assert.equal(roomOf(w).length, 0, "full height: the student chose to cover the page");
+  sizerOf(w).fire("click"); assert.equal(roomOf(w).length, 1); assert.match(roomOf(w)[0].textContent, /html\{padding-bottom:370px!important\}/);
+  sizerOf(w).fire("click"); assert.equal(roomOf(w).length, 0);
+  sizerOf(w).fire("click"); assert.equal(roomOf(w).length, 1); w.q.close.fire("click"); await tick(6); assert.equal(roomOf(w).length, 0, "closed: nothing left on the page");
+  w.q.h.open(); await tick(6); assert.equal(roomOf(w).length, 1); w.q.h.destroy(); assert.equal(roomOf(w).length, 0, "destroy undoes all");
+});
+test("phone size: when the keyboard opens the last message stays in view, a reader who scrolled up is not moved, and closing the keyboard keeps the place", async () => {
+  const lay = laidOut([FAB_PHONE]), vv = { height: 800, offsetTop: 0, scale: 1, on: {}, addEventListener(t, fn) { (vv.on[t] = vv.on[t] || []).push(fn); }, removeEventListener(t, fn) { vv.on[t] = (vv.on[t] || []).filter((f) => f !== fn); } };
+  const w = sideTab(Object.assign({ dress(doc, win) { lay.dress(doc, win); win.visualViewport = vv; } }, PHONE));
+  w.q.panel.getBoundingClientRect = () => ({ left: 8, right: 382, width: 374, top: 160, bottom: 720, height: 560 });
+  const at = async (height) => { Object.assign(vv, { height }); (vv.on.resize || []).slice().forEach((f) => f({ type: "resize" })); await tick(6); };
+  w.q.h.open(); w.q.shadow.activeElement = w.q.input; await tick(6);
+  w.q.log.scrollHeight = 1000; w.q.log.scrollTop = 990;
+  await at(460); assert.equal(w.q.log.scrollTop, 1000, "last message still at the bottom of the shorter log");
+  w.q.log.scrollTop = 995; await at(800); assert.equal(w.q.log.scrollTop, 1000, "and again when the keyboard goes");
+  w.q.log.scrollTop = 200; await at(460); assert.equal(w.q.log.scrollTop, 200, "someone reading older lines stays there");
+  await at(800); assert.equal(w.q.log.scrollTop, 200);
+  w.q.h.destroy();
+});
+
+// ---- 28 Dec 2026 (voice): quota and Hindi notes, the activity line, Stop talking, and back to chat when a call ends ----
+function fakeVoiceLib(extra) {
+  const lib = { handlers: null, calls: [], create(deps) {
+    lib.handlers = deps.on;
+    return Object.assign({ state: () => "idle", start() { lib.calls.push("start"); }, stop() { lib.calls.push("stop"); } }, extra || {});
+  } };
+  return lib;
+}
+const voiceQ = () => setup({ mode: "proxy", key: "", turnUrl: "/api/vc", voice: true, voiceProxy: "/api/voice/session" });
+test("voice notes: quota has its text, and every fallback reason has a Hindi one; the English ones stay", () => {
+  assert.equal(W.voiceFallbackText({ reason: "quota" }, "en"), "This month's voice time is used up. You can keep typing here.");
+  for (const r of ["quota", "permission", "no_mic", "unsupported", "unavailable"]) {
+    const hi = W.voiceFallbackText({ reason: r }, "hi-IN");
+    assert.match(hi, /[\u0900-\u097f]/, r); assert.notEqual(hi, W.voiceFallbackText({ reason: r }, "en"), r);
+  }
+  assert.match(W.voiceFallbackText({ reason: "rate", wait: 7 }, "hi"), /7.*[\u0900-\u097f]|[\u0900-\u097f].*7/);
+  assert.match(W.voiceFallbackText({ reason: "rate", wait: 7 }, "en"), /Please wait 7 seconds/);
+});
+test("voice activity: a line says Listening, Thinking, Speaking and Stop talking shows only while speaking and calls interrupt", () => {
+  let stopped = 0; const lib = fakeVoiceLib({ interrupt() { stopped++; return true; } });
+  const q = voiceQ(); q.h.open(); assert.equal(q.h.attachVoice(lib, {}), true);
+  const status = byClass(q.shadow, "status"), stop = byClass(q.shadow, "stoptalk");
+  assert.ok(stop); assert.equal(stop.hidden, true); assert.equal(status.getAttribute("aria-live"), "polite");
+  lib.handlers.activity("listening"); assert.equal(status.textContent, "Listening"); assert.equal(stop.hidden, true);
+  lib.handlers.activity("thinking"); assert.equal(status.textContent, "Thinking");
+  lib.handlers.activity("speaking"); assert.equal(status.textContent, "Speaking"); assert.equal(stop.hidden, false); assert.equal(stop.textContent, "Stop talking");
+  stop.fire("click"); assert.equal(stopped, 1);
+  lib.handlers.activity("listening"); assert.equal(stop.hidden, true);
+  q.h.destroy();
+  const hq = setup({ mode: "proxy", key: "", turnUrl: "/api/vc", voice: true, voiceProxy: "/api/voice/session" }, { pageLang: "hi-IN" });
+  const hl = fakeVoiceLib({ interrupt() {} }); hq.h.open(); hq.h.attachVoice(hl, {});
+  hl.handlers.activity("speaking"); assert.match(byClass(hq.shadow, "status").textContent, /[\u0900-\u097f]/); assert.match(byClass(hq.shadow, "stoptalk").textContent, /[\u0900-\u097f]/); hq.h.destroy();
+});
+test("voice activity: an older voice.js with no interrupt gets neither a line nor a button", () => {
+  const lib = fakeVoiceLib(); const q = voiceQ(); q.h.open(); q.h.attachVoice(lib, {});
+  const status = byClass(q.shadow, "status"); lib.handlers.activity("speaking");
+  assert.equal(status.textContent, ""); assert.equal(byClass(q.shadow, "stoptalk").hidden, true); q.h.destroy();
+});
+test("voice ended: a call that ends by itself goes back to chat and keeps its error line", () => {
+  const lib = fakeVoiceLib({ interrupt() {} }); const q = voiceQ(); q.h.open(); q.h.attachVoice(lib, {});
+  q.h.setMode("voice"); assert.equal(q.panel.getAttribute("data-mode"), "voice");
+  lib.handlers.error({ message: "The voice connection dropped.", help: "Tele-MANAS 14416" });
+  lib.handlers.activity("speaking"); lib.handlers.ended({ reason: "closed" });
+  assert.equal(q.panel.getAttribute("data-mode"), "chat"); assert.equal(byClass(q.shadow, "stoptalk").hidden, true);
+  assert.match(q.log.textContent, /The voice connection dropped\./); assert.equal(byClass(q.shadow, "status").textContent, "Voice ended.");
+  q.h.destroy();
 });
