@@ -40,6 +40,7 @@ const NEEDS_FIRST: Readonly<Record<string, readonly string[]>> = Object.freeze({
   visa: ["applications"],
   page_offers: ["applications"],
   page_offer_comparison: ["page_offers"],
+  // Source: the catalogue's own `next` chain (discover -> my_matches), not the text of the quiz page.
   my_matches: ["discover"],
   subject_selection: ["my_matches"],
   page_report: ["page_assessments"],
@@ -167,15 +168,23 @@ const AFTER_LOGIN = (l: string): Said => T(`After you sign in you can also use: 
 const ALSO = (s: string, l: string): Said => T(`Also on ${s}: ${l}.`, `${s} par ye bhi hain: ${l}.`, `${s} पर ये भी हैं: ${l}।`);
 const BEFORE_HEAD = (l: string): Said => T(`Before ${l}, it helps to do this first:`, `${l} se pehle ye karna madad karta hai:`, `${l} से पहले यह करना मददगार है:`);
 const THEN: Said = T("After that:", "Uske baad:", "उसके बाद:");
-const FIRST_NONE = (l: string): Said => T(`${l} has no step you must do first. You can open it any time:`, `${l} se pehle koi zaroori step nahi hai. Aap ise kabhi bhi khol sakte hain:`, `${l} से पहले कोई ज़रूरी कदम नहीं है। आप इसे कभी भी खोल सकते हैं:`);
+const FIRST_NONE = (l: string): Said => T(`I do not know of a step that has to come before ${l}. You can open it here:`, `${l} se pehle kisi zaroori step ki mujhe jaankari nahi hai. Aap ise yahan khol sakte hain:`, `${l} से पहले किसी ज़रूरी कदम की मुझे जानकारी नहीं है। आप इसे यहाँ खोल सकते हैं:`);
 const DIFF_HEAD = (a: string, b: string): Said => T(`${a} and ${b} are two different pages:`, `${a} aur ${b} do alag pages hain:`, `${a} और ${b} दो अलग पेज हैं:`);
-const MAX_LINKS = 6, MAX_NAMES = 8;
+const MAX_LINKS = 4, MAX_NAMES = 3, SHORT = 42;
+const MORE: Said = T("Ask me about any of these, or for more pages.", "In mein se kisi ke bare mein poochiye, ya aur pages ke liye kahiye.", "इनमें से किसी के बारे में पूछिए, या और पेजों के लिए कहिए।");
+/** The first part of a purpose, cut at a word, so a list of pages stays short on a phone. */
+function shortPurpose(text: string): string {
+  const first = text.split(/[.।;:,]/u)[0]!.trim();
+  if (first.length <= SHORT) return first;
+  const cut = first.slice(0, SHORT);
+  return cut.slice(0, Math.max(cut.lastIndexOf(" "), 20)).trim();
+}
 
 /** One page line: name, what it is for, the address, and "(after sign-in)" for a guest on a page that needs an account. */
-function pageLine(e: MapEntry, lang: Lang, signedIn: boolean, here: CatalogPlatform): string {
+function pageLine(e: MapEntry, lang: Lang, signedIn: boolean, here: CatalogPlatform, brief = false): string {
   const note = e.auth === "signed-in" && !signedIn ? " " + AFTER_SIGN_IN[lang] : "";
   const site = e.site === here ? "" : ` (${SITE_NAME[e.site]})`;
-  return `${displayToolLabel(e.tool, lang)}: ${e.purpose[lang]} ${e.url}${note}${site}`;
+  return `${displayToolLabel(e.tool, lang)}: ${brief ? shortPurpose(e.purpose[lang]) : e.purpose[lang]} ${e.url}${note}${site}`;
 }
 const sources = (es: readonly MapEntry[]): Source[] => es.map((e) => toolSource(e.tool));
 
@@ -191,7 +200,7 @@ export function mapReply(q: MapQuestion, partner: string | undefined, signedIn: 
     const all = mapEntries(q.site), name = SITE_NAME[q.site];
     const open = (signedIn ? all : all.filter((e) => e.auth === "guest")).slice(0, MAX_LINKS);
     const rest = all.filter((e) => !open.includes(e)).slice(0, MAX_NAMES).map((e) => displayToolLabel(e.tool, lang)).join(", ");
-    const lines = [open.length > 0 ? (signedIn ? HEAD_SIGNED(name) : HEAD_GUEST(name))[lang] : "", ...open.map((e) => pageLine(e, lang, signedIn, here)), rest === "" ? "" : (signedIn ? ALSO(name, rest) : AFTER_LOGIN(rest))[lang]];
+    const lines = [open.length > 0 ? (signedIn ? HEAD_SIGNED(name) : HEAD_GUEST(name))[lang] : "", ...open.map((e) => pageLine(e, lang, signedIn, here, true)), rest === "" ? "" : (signedIn ? ALSO(name, rest) : AFTER_LOGIN(rest))[lang], MORE[lang]];
     return { message: lines.filter((l) => l !== "").join("\n"), sources: sources(open) };
   }
   if (q.kind === "before") {

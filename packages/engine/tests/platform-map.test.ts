@@ -58,13 +58,19 @@ test("what can I do here: a guest gets the open pages and a sign-in note for the
     assert.ok(urls(r.message).length > 0, r.message);
     for (const u of urls(r.message)) assert.equal(new URL(u).host, host, u);
     assert.match(r.message, /sign[ -]?in/i);
-    assert.ok(r.message.includes(signedOnly), `${signedOnly} is named as after sign-in`);
     // a page that needs sign-in is never offered to a guest as a plain link
     for (const line of r.message.split("\n")) if (line.includes(signedOnly) && urls(line).length > 0) assert.match(line, /sign[ -]?in/i, line);
   }
   const signed = answer("what tools are there on this site", VY, true)!;
   assert.ok(urls(signed.message).length >= 3);
   assert.ok(signed.sources.length >= 3);
+  // short enough for a phone: at most 4 links, under about 700 characters, and a closing line
+  for (const partner of [VY, PL]) for (const signedIn of [false, true]) for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    const r = answer("What can I do here?", partner, signedIn, lang)!;
+    assert.ok(urls(r.message).length <= 4, `${partner} ${signedIn} ${lang}`);
+    assert.ok(r.message.length <= 720, `${partner} ${signedIn} ${lang}: ${r.message.length}`);
+    assert.match(r.message.split("\n").at(-1)!, /Ask me|poochiye|पूछिए/u);
+  }
 });
 
 test("where do I find X: the page, its link, and the sign-in note for a guest", () => {
@@ -92,7 +98,8 @@ test("what should I do before X: the steps that come first, with links", () => {
   assert.match(g.message, /Application Status/);
   assert.match(g.message, /sign[ -]?in/i);
   const none = answer("What should I do before the GPA Calculator page?", VY, true)!;
-  assert.match(none.message, /no step|nothing/i);
+  assert.match(none.message, /do not know of a step/i);
+  assert.doesNotMatch(none.message, /no step you must/i);
   assert.match(none.message, /gpa_calculator/);
   const hl = answer("Offers page se pehle kya karna chahiye?", VY, true, "hi-Latn")!;
   assert.match(hl.message, /Application Status/);

@@ -5546,7 +5546,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", withFileNote(shown.message, input.text, lang)), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
         }
         // 28 Dec (platform map): the four questions about the platform, answered from the map for a signed-in student too.
-        const mapAsked = mapQuestion(input.text, input.auth.tenantId);
+        // A record the student has a reader for ("where is my visa") is answered by the read plan below, not by the page line.
+        const mapAsked = plan?.kind === "read" ? undefined : mapQuestion(input.text, input.auth.tenantId);
         const mapShown = mapAsked && mapReply(mapAsked, input.auth.tenantId, true, askLang(langState.replyLang, input.text));
         if (mapShown) return { ...langState, result: { response: { ...emptyResponse(input, "ok", mapShown.message), sources: mapShown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true } };
         if (plan?.kind === "read") {

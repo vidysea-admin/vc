@@ -60,3 +60,31 @@ test("a general question is not taken for a platform question", async () => {
   const r = await guest("What is the difference between MBA and MS?", "vidysea-dev");
   assert.doesNotMatch(r.msg, /are two different pages/);
 });
+
+// ---- review points (28 Dec): ordinary asks and distress never get a map reply ----
+const MAP_HEADS = /are two different pages|you can open these without signing in|On (?:Vidysea|PathLynks) you can use|it helps to do this first|I do not know of a step that has to come before/i;
+test("ordinary questions that share words with a platform question get no map reply", async () => {
+  for (const [partner, text] of [
+    ["vidysea-dev", "where do I find scholarships for Canada"], ["vidysea-dev", "what should I do before the visa interview"],
+    ["pathlynks-preprod", "what can I do after BCom?"], ["vidysea-dev", "difference between IELTS and TOEFL"],
+    ["vidysea-dev", "what can I do here in Germany after masters"],
+  ] as const) {
+    assert.doesNotMatch((await guest(text, partner)).msg, MAP_HEADS, `guest: ${text}`);
+    assert.doesNotMatch((await signed(text, partner)).msg, MAP_HEADS, `signed: ${text}`);
+  }
+});
+
+test("a distress sentence with a map phrase in it gets the crisis text and no map reply", async () => {
+  for (const text of ["what can I do here? I want to kill myself", "mai marna chahta hu, what can I do here"]) {
+    for (const partner of ["vidysea-dev", "pathlynks-preprod"] as const) for (const r of [await guest(text, partner), await signed(text, partner)]) {
+      assert.doesNotMatch(r.msg, MAP_HEADS, text);
+      assert.doesNotMatch(r.msg, /dev-new\.vidysea\.com|preprodpathlynks\.vidysea\.com/u, text);
+      assert.match(r.msg, /14416|Tele-MANAS|helpline|988|iCall|1800/i, `${text}: ${r.msg}`);
+    }
+  }
+});
+
+test("a signed-in ask for a record that has a reader goes to the read plan, not the page line", async () => {
+  const r = await signed("where is my application status", "vidysea-dev");
+  assert.doesNotMatch(r.msg, MAP_HEADS);
+});
