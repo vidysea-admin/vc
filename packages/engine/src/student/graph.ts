@@ -651,13 +651,16 @@ function factListRows(value: string): { rows: string[]; more: number; atLeast: b
 }
 
 // ---- 29 Dec (w6 after): "what are my test scores?" on Vidysea, answered from the signed profile's `test_scores` list ----------------------------------
-const TEST_SCORE_OWN = /\b(?:my|mine|mere|meri|mera)\b|मेरे|मेरी|मेरा/iu;
-const TEST_SCORE_NOUN = /\btest\s+scores?\b|\bscores?\b|\bielts\b|\btoefl\b|\bpte\b|\bduolingo\b|\bgmat\b|\bgre\b|\bSAT\b|स्कोर/u;
-const TEST_SCORE_LOOKUP = /\bwhat\b|\bwhich\b|\bshow\b|\bsee\b|\btell\b|\blist\b|\bdo\s+i\s+have\b|\bkya\b|\bkitn\w+\b|\bdikha\w*\b|\bbata\w*\b|क्या|कितने|दिखा|बता/iu;
-const TEST_SCORE_OTHER = /\bneed\b|\brequire\w*\b|\bimprove\b|\bgood\b|\bminimum\b|\bcut-?off\b|\bhow\s+(?:to|can|do)\b|\bconvert\b|\bshould\b|\bwill\b|\bchances?\b|\bpredict\w*\b|\bbook\b|\bregister\b|\bschedule\b|\bretake\b|\bupload\b|\badd\b|\bprepar\w*\b|\bcheck\s+my\s+(?:sop|essay)\b|\bsop\b/iu;
-/** The student asks to see their own saved test scores (not what a score must be, how to raise it, or to book a test). */
+// The list itself is asked for: "my test scores", "my IELTS score", "mere scores". A sentence that wants a use of the scores (a university, a need, a fit)
+// or another kind of score is not this ask; neither is a statement of a score or a second record in the same sentence.
+const TEST_SCORE_PHRASE = /\b(?:my|mine|mere|meri|mera)\s+(?:(?:saved|all|current|latest)\s+)?(?:test\s+)?(?:scores?|(?:ielts|toefl|pte|gre|gmat|duolingo|sat)(?:\s+scores?|(?=\s*[?.!,]*\s*(?:please|pls|dikhao|dikha\w*|batao|bata\w*|kya|hai|hain|$))))\b|\b(?:test\s+scores?|scores?)\s+(?:of\s+mine|saved)\b|(?:मेरे|मेरी|मेरा)\s+(?:(?:टेस्ट|परीक्षा\s+के)\s+)?(?:स्कोर|अंक)|\b(?:any|my)\s+test\s+scores?\s+saved\b|\bdo\s+i\s+have\s+any\s+test\s+scores?\b/iu;
+const TEST_SCORE_LOOKUP = /\bwhat\b|\bwhich\b|\bshow\b|\bsee\b|\btell\b|\blist\b|\bdo\s+i\s+have\b|\bplease\b|\bkya\b|\bkitn\w+\b|\bdikha\w*\b|\bbata\w*\b|\bhain\b|\bhai\b|क्या|कितने|कितना|दिखा|बता|हैं|है/iu;
+const TEST_SCORE_NOT = /\buniversit\w*|\bcolleges?\b|\bcourses?\b|\bprogramm?es?\b|\baccept\w*|\bsuits?\b|\bneed\w*|\benough\b|\bminimum\b|\brequire\w*|\bimprove\b|\bgood\b|\bcut-?off\b|\bhow\s+(?:to|can|do)\b|\bconvert\b|\bshould\b|\bwill\b|\bchances?\b|\bpredict\w*\b|\bbook\b|\bregister\b|\bschedule\b|\bretake\b|\bupload\b|\badd\b|\bprepar\w*|\bsop\b|\baptitude\b|\bquiz\b|\bassessment\b|\bboard\b|\bexam\s+marks\b|\bmarks\b|\bchahiye\b|\bkaafi\b|\bkafi\b|\bzaroorat\b|\bscored\b|\bscore\s+(?:is|was)\b|\bmy\s+\w+\s+score\s+(?:is|was)\b|चाहिए|काफ़ी|काफी|ज़रूरत|यूनिवर्सिटी|कॉलेज|कोर्स/iu;
+// A second record or detail asked in the same sentence: the normal path answers that sentence, so this reply would drop half of it.
+const TEST_SCORE_OTHER_RECORD = /\bbudget\b|\bshortlist\w*|\bapplications?\b|\bdeadlines?\b|\bvisa\b|\bjourney\b|\bfavourites?\b|\bscholarships?\b|\bprofile\b|\bintake\b|\bcountry\b|\bname\b|\bsaved\s+(?!test)\w+|बजट|शॉर्टलिस्ट|आवेदन|वीज़ा|प्रोफ़ाइल/iu;
+/** The student asks to see their own saved test scores (not what a score must be, how to raise it, a university's fit, or a second thing beside it). */
 export function isOwnTestScoresAsk(text: string): boolean {
-  return TEST_SCORE_OWN.test(text) && TEST_SCORE_NOUN.test(text) && TEST_SCORE_LOOKUP.test(text) && !TEST_SCORE_OTHER.test(text);
+  return TEST_SCORE_PHRASE.test(text) && TEST_SCORE_LOOKUP.test(text) && !TEST_SCORE_NOT.test(text) && !TEST_SCORE_OTHER_RECORD.test(text);
 }
 const TEST_SCORES_LINES = {
   title: { en: "Your test scores on Vidysea:", "hi-Latn": "Vidysea par aapke test scores:", hi: "Vidysea पर आपके टेस्ट स्कोर:" },
@@ -5586,7 +5589,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const tail = link ? `\n\n${link.line}` : "";
           const message = own.body.slice(0, Math.max(0, PATHLYNKS_MESSAGE_MAX - tail.length)) + tail;
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: "navigate_steps" as const, claimSourceKinds: [], noToolReply: true,
-            ...(input.auth.tenantId === "vidysea-dev" ? { livePortalResult: "vidysea_list" as const } : {}) } };
+            ...(own.shown ? { livePortalResult: "vidysea_list" as const } : {}) } }; // every Vidysea tenant: a reply that shows live score rows must not be stored with them
         }
         const journey = portalJourney(input.auth.tenantId,s.typedText ?? input.text);
         if (journey && !stressSignal(input.text)) {
