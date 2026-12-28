@@ -224,6 +224,26 @@ test("24 Dec: a comparison that names a level gets the official yearly tuition; 
   assert.doesNotMatch(open.response.message ?? "", /Official tuition/u, "no level named, no fee line");
   assert.ok(!open.response.sources.some((x) => x.id.startsWith("fees-")));
 });
+test("28 Dec (S-24): an ask with no level, answered for one level, gets that level's official fees and pages; a reply about both or none gets none", async () => {
+  const ask = "Germany or Ireland for computer science? I prefer English-taught programmes and my budget is 25 lakh. Which is better for me?";
+  const one = await guest("I would lean towards Ireland, since most bachelor's degrees there are taught in English. Germany has strong technical universities.")(ask), m = one.response.message ?? "";
+  assert.match(m, /bachelor's students \(not medicine\):\nGermany: state universities mostly charge no tuition[^\n]*\nIreland: €10,300–€29,000/u, m);
+  assert.match(m, /\nGermany: about ₹[\d.]+ lakh; most state universities fit[^\n]*\nIreland: about ₹[\d.]+ lakh; /u, m);
+  assert.deepEqual(one.response.sources.filter((x) => x.id.startsWith("fees-")).map((x) => new URL(x.url!).hostname), ["www.daad.de", "www.educationinireland.com"]);
+  assert.match((await guest("I would lean towards Ireland. Germany is still worth comparing for your bachelor's. Have you checked which Irish universities offer the course you want at bachelor's level?")(ask)).response.message ?? "", /bachelor's students \(not medicine\)/u);
+  assert.match((await guest("I would lean towards Ireland for a master's in computer science. Germany has strong technical universities.")(ask)).response.message ?? "", /master's students:\nGermany: [^\n]*\nIreland: €12,000–€40,000/u);
+  for (const reply of ["I would lean towards Ireland. Germany has strong technical universities.", "Ireland teaches most bachelor's and master's degrees in English. Germany has strong technical universities.",
+    // a level the student already holds, or one for later, is not the level asked about
+    "Ireland suits you; since you already have a bachelor's degree, check the fees. Germany has strong technical universities.", "I would lean towards Ireland. A master's can come later, and Germany is strong too.",
+    "I would lean towards Ireland. With your B.Tech completed, Germany is open too.", "Main Ireland ki taraf jaunga. Bachelor's ke baad Germany bhi khula hai."]) {
+    const none = await guest(reply)(ask);
+    assert.doesNotMatch(none.response.message ?? "", /Official tuition/u, reply);
+    assert.ok(!none.response.sources.some((x) => x.id.startsWith("fees-")), reply);
+  }
+  // the student's own words win: a level they named is never changed by the reply's
+  assert.match((await guest("Both teach most bachelor's degrees in English.")("Germany or Ireland for a masters in computer science, budget 25 lakh, which is better?")).response.message ?? "", /master's students:\nGermany/u);
+});
+
 test("28 Dec (T-23): beside the official pages at most two other web pages stay, a video never; without official pages the list is unchanged", async () => {
   const web = [{ title: "Video", url: "https://www.youtube.com/watch?v=1" }, { title: "Blog A", url: "https://blog-a.example.com/x" }, { title: "Blog B", url: "https://blog-b.example.com/x" }, { title: "Blog C", url: "https://blog-c.example.com/x" }, { title: "UKVI", url: "https://www.gov.uk/browse/visas-immigration" }];
   const hosts = (r: Awaited<ReturnType<ReturnType<typeof guest>>>) => r.response.sources.map((x) => new URL(x.url!).hostname);

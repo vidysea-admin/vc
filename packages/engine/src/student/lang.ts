@@ -1121,6 +1121,12 @@ export const COMPARE_HINTS = {
   next: " They ask what to do next. The first sentence is the step itself: one action they can do this week that moves this choice on, keeping to the leaning in the brackets. The second says how to do it or what to look for. Do not describe or compare the two countries again, and do not ask for their class or interests again. Suggest and do not decide for them. If the sources shown name universities in the country they lean to, name two of those as places to start; if not, name none and ask which kind of university they want to look at. Give no fee, deadline or visa figure that no shown source states. The question back is one easy question they may skip.",
   span: " The question back asks, in words and with no number, whether that budget is per year or for the whole course, unless their saved details already say which; then ask one other easy question instead. While that is not known, the first sentence starts with the condition, in the student's language: 'If this budget is for the whole course, I would lean towards ...' (Hinglish 'Agar yeh budget poore course ke liye hai, to mera jhukaav ... ki taraf hai').",
 } as const;
+/** 28 Dec (S-24, live): "Ireland fits your budget better" stood above the official figures, which say the opposite: Germany's state universities mostly charge no tuition (DAAD). No figure here. */
+const TUITION_EVERY_YEAR: ReadonlySet<string> = new Set(["Ireland", "UK", "United Kingdom", "Canada", "Australia", "New Zealand", "USA", "United States"]);
+export function germanyFeesHint(pair: readonly string[]): string {
+  const other = pair.includes("Germany") ? pair.find((p) => TUITION_EVERY_YEAR.has(p)) : undefined;
+  return other === undefined ? "" : ` Germany's state universities mostly charge no tuition fee, while universities in ${other} charge one every year: never write that ${other} costs less or is easier to afford than Germany. A lean to ${other} rests on another reason, such as more courses taught in English; the advantage named for Germany can be its low fees.`;
+}
 export const SPAN_ASKED = " Never ask again whether their budget is per year or for the whole course, and never say which it is unless they did.";
 /** 25 Dec (S-24): a later turn about the same two countries. The one question about the budget's span belongs to the first turn (`span`); asked again it reads as not listening. */
 export const carriedPairHint = (pair: readonly [string, string], next = false): string =>
@@ -2307,16 +2313,16 @@ export const STYLE_UNREAD = { "hi-Latn": "Aapka learning style result abhi padha
  * grades, reports and results show after sign-in, instead of the generic personal-details line. Fixed text, no model call, both partners.
  */
 export const GUEST_OWN_DATA_SIGN_IN_TEXT: Readonly<Record<ReplyLang, string>> = Object.freeze({
-  en: "Your saved grades, reports and results show only after you sign in. Sign in to see them, or ask me a general question in the meantime.",
-  "hi-Latn": "Aapke saved grades, reports aur results sign in ke baad hi dikhte hain. Unhe dekhne ke liye sign in karein, ya tab tak koi general sawaal poochhiye.",
-  hi: "आपके सेव किए गए ग्रेड, रिपोर्ट और नतीजे साइन इन के बाद ही दिखते हैं। उन्हें देखने के लिए साइन इन करें, या तब तक कोई सामान्य सवाल पूछिए।",
+  en: "Your grades, reports and results are private, so they show only after you sign in. After that, we can talk here about what they mean and which careers and courses they point to. Until then, ask me anything general about careers or studies.",
+  "hi-Latn": "Aapke grades, reports aur results private hain, isliye sign in ke baad hi dikhte hain. Uske baad hum yahin baat kar sakte hain ki unka matlab kya hai aur kaun se careers aur courses aapke liye sahi ho sakte hain. Tab tak careers ya padhai ke baare mein koi bhi general sawaal poochhiye.",
+  hi: "आपके ग्रेड, रिपोर्ट और नतीजे निजी हैं, इसलिए साइन इन के बाद ही दिखते हैं। उसके बाद हम यहीं बात कर सकते हैं कि उनका मतलब क्या है और कौन से करियर और कोर्स आपके लिए सही हो सकते हैं। तब तक करियर या पढ़ाई के बारे में कोई भी सामान्य सवाल पूछिए।",
 });
 
 /** VC-82 (2 Dec retest): an ask for saved universities or the shortlist names those, not grades. Hindi and Hinglish lines NOT human-vetted yet. */
 export const GUEST_SAVED_UNIS_SIGN_IN_TEXT: Readonly<Record<ReplyLang, string>> = Object.freeze({
-  en: "Your saved universities and shortlist show only after you sign in. Sign in to see them, or ask me a general question in the meantime.",
-  "hi-Latn": "Aapki saved universities aur shortlist sign in ke baad hi dikhti hain. Unhe dekhne ke liye sign in karein, ya tab tak koi general sawaal poochhiye.",
-  hi: "आपकी सेव की हुई यूनिवर्सिटी और शॉर्टलिस्ट साइन इन के बाद ही दिखती हैं। उन्हें देखने के लिए साइन इन करें, या तब तक कोई सामान्य सवाल पूछिए।",
+  en: "Your saved universities and shortlist are private, so they show only after you sign in. After that, we can compare them here and think about your next step. Until then, ask me anything general about universities or studies.",
+  "hi-Latn": "Aapki saved universities aur shortlist private hain, isliye sign in ke baad hi dikhti hain. Uske baad hum yahin unki tulna karke agla step soch sakte hain. Tab tak universities ya padhai ke baare mein koi bhi general sawaal poochhiye.",
+  hi: "आपकी सेव की हुई यूनिवर्सिटी और शॉर्टलिस्ट निजी हैं, इसलिए साइन इन के बाद ही दिखती हैं। उसके बाद हम यहीं उनकी तुलना करके अगला कदम सोच सकते हैं। तब तक यूनिवर्सिटी या पढ़ाई के बारे में कोई भी सामान्य सवाल पूछिए।",
 });
 
 /** 23 Dec (review): in place of a claim that a remembered detail was removed; the chat removes none. */

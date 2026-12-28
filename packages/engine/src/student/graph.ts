@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { explainRequest, NOT_A_PERSON, namesOwnRecord, ordinalIn, OWN_BETWEEN, OWN_THING, pointsAtPerson, portalMatchRequest, portalPlan, confirmedValue, readConfirmedGoal, withoutOwnReferences, type ExplainRequest, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, portalSwitch, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -172,7 +172,7 @@ import {
 } from "./claims.js";
 
 // 23 Dec: the reply wording tables live in ./lang.ts too (this file is at the repository's 1 MB limit for one file).
-import { BIOLOGY_TRIALS, COACH_FALLBACK, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, lastQuestionLine, payHint, workdayHint } from "./lang.js";
+import { BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, lastQuestionLine, payHint, workdayHint } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
 // ---------------------------------------------------------------------------
@@ -2198,7 +2198,7 @@ export function choiceHint(question: string, spanSaved = false): string {
   // "Do I need IELTS for Canada or Ireland?" asks for no winner: what was asked is told for each of the two.
   const told = !WANTS_PICK_RE.test(own) && (ASKS_TO_BE_TOLD_RE.test(own) || (!pair && NAMES_FACT_RE.test(own)) || (pair ? STUDY_FACT_RE.test(own) || (pointsThere(own) && /\?/u.test(own)) : STUDY_FACT_RE.test(own) && TALK_ASKS_RE.test(own)));
   if (pair) {
-    const both = carriedPairHint(pair);
+    const both = `${carriedPairHint(pair)}${germanyFeesHint(pair)}`;
     if (asksWhatNext(own)) return `${carriedPairHint(pair, true)}${CHOICE_AMOUNTS}${COMPARE_HINTS.next}`;
     return told ? `${both} Say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}` : `${both}${lean}${CHOICE_AMOUNTS}${gentle}`;
   }
@@ -2208,7 +2208,7 @@ export function choiceHint(question: string, spanSaved = false): string {
   if (!WANTS_LEAN_RE.test(own) && talkBudget(own) === undefined && !ENGLISH_TAUGHT_RE.test(own)) return two.places && !told ? sameCriteriaHint(two.places, feesShownBelow(own)) : "";
   if (told && two.places) return ` The question is about ${two.places.join(" and ")}: say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}`;
   const span = talkBudget(own) !== undefined && !/\b(?:total|whole|per\s+year|a\s+year|yearly|annual\w*|saal|poor[aie]|kul)\b|साल|कुल|पूर[ाेी]/iu.test(own) ? (spanSaved ? SPAN_ASKED : COMPARE_HINTS.span) : "";
-  return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${two.places && !saysWish(own) ? neither : lean}${CHOICE_AMOUNTS}${gentle}${span}`;
+  return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${two.places && !saysWish(own) ? neither : lean}${germanyFeesHint(two.places ?? [])}${CHOICE_AMOUNTS}${gentle}${span}`;
 }
 function rupeeRangeHint(question: string): string {
   return MONEY_ASK.test(question) && !SITE_TOOL_ASK.test(question) && comparisonFrame(question) === undefined
@@ -5819,10 +5819,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const pairMissing = pair.length === 2 ? pair.filter((f) => !pairMsg.includes(f.source.url)) : [];
         // 23 Dec: the block stands once in a talk; a follow-up that is still about the same two countries does not print it again.
         const told = pairMissing.length > 0 && earlier.some((a) => Object.values(PAIR_LEAD).some((lead) => a.includes(lead)) && pairMissing.every((f) => a.includes(figureLine(f, "en").match(/[€£]?\d[\d,]{4,}|£1,\d{3}/u)?.[0] ?? figureLine(f, "en"))));
-        const pairLines = pairMissing.length === 0 || told ? "" : pairFigureLines(pair, pairMissing, s.replyLang ?? "en", FEES_ONLY_BUDGET_RE.test(s.input.text) ? undefined : talkBudget(s.input.text) ?? /, budget (\d[\d.]* (?:lakh|crore))/u.exec(s.input.text)?.[1], s.input.text);
+        const feeAsk = askWithLevel(s.input.text, pairMsg);
+        const pairLines = pairMissing.length === 0 || told ? "" : pairFigureLines(pair, pairMissing, s.replyLang ?? "en", FEES_ONLY_BUDGET_RE.test(s.input.text) ? undefined : talkBudget(s.input.text) ?? /, budget (\d[\d.]* (?:lakh|crore))/u.exec(s.input.text)?.[1], feeAsk);
         if (pairLines !== "" && pairMsg.length + 4 + pairLines.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
           const body = withoutNoSourceText(pairMsg);
-          const add = pairSources(pair, pairMissing, s.input.text).filter((src) => !result.response.sources.some((x) => x.id === src.id || x.url === src.url));
+          const add = pairSources(pair, pairMissing, feeAsk).filter((src) => !result.response.sources.some((x) => x.id === src.id || x.url === src.url));
           const onlyOfficial = body === "" && result.response.state === "no_sourced_answer";
           result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + pairLines, sources: withOfficialFirst(fewerWeb(result.response, add), add), ...(onlyOfficial ? { state: "ok" as const } : {}) } };
         }
@@ -5954,6 +5955,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (ui || action) done = { ...done, response: TurnResponseSchema.parse({ ...r, ...(ui ? { ui } : {}), ...(action ? { hostAction: { type: "open", ...action } } : {}) }) };
         if (journeyAction && !guest && r.state==="ok" && !ui && !action)
           done = { ...done, response:TurnResponseSchema.parse({...r,...journeyAction}), ...(arrivalSearch && journeyAction.ui ? { arrivalSearch } : {}) };
+      }
+      // 28 Dec (T-04, both graders): "Show my results" from a guest got a sign-in button and nothing else to do. Under that one reply stand general questions, in its language;
+      // never a card, and never on the personal-details or invite-off line, a stressed or a possible-crisis turn.
+      const gate = s.input.mode === "anonymous" && r.state === "sign_in_required" && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text)
+        ? ([[GUEST_OWN_DATA_SIGN_IN_TEXT, "career"], [GUEST_SAVED_UNIS_SIGN_IN_TEXT, "find"]] as const).flatMap(([table, group]) => (["en", "hi-Latn", "hi"] as const).filter((l) => table[l] === r.message).map((l) => ({ l, group })))[0] : undefined;
+      if (gate && s.input.mode === "anonymous") {
+        const ui = chipsOnlyUi(questionChips(platformOfPartner(s.input.publicPartner) === "vidysea" ? "find" : gate.group, gate.l));
+        if (ui) done = { ...done, response: TurnResponseSchema.parse({ ...r, ui }) };
       }
       // 8 Dec (PL-70, Umesh: option c): a PathLynks reply never links the Vidysea dev site. Every Vidysea link (text, sources, cards) points to
       // the production site, which serves the same pages. The Vidysea dev widget keeps its own site's links.

@@ -2443,6 +2443,7 @@
       n.kids.forEach(function (k) { box.appendChild(uiNode(k, guestLines)); });
       return box;
     }
+    function chipsOnly(ui) { return !!ui && (ui.t === "Chips" || (!!ui.kids && ui.kids.length > 0 && ui.kids.every(chipsOnly))); }
     function addUi(bubbleEl, ui, guestMessage) {
       if (!ui || !bubbleEl) return;
       var wrap = el(doc, "div", "uisurf");
@@ -2536,7 +2537,8 @@
         if ((r.state === "ok" || webAnswer) && r.signInSuggested === true) addSignIn(bubbleEl, lang);
       }
       // Unit C1: cards only on an answer (never on a crisis, sign-in or error reply; escalated returned above)
-      if (r.state === "ok" || r.state === "no_sourced_answer") addUi(bubbleEl, r.ui, m);
+      // 28 Dec: a sign-in reply may carry question chips and nothing else; anything with a card in it is still not drawn
+      if (r.state === "ok" || r.state === "no_sourced_answer" || (r.state === "sign_in_required" && chipsOnly(r.ui))) addUi(bubbleEl, r.ui, m);
       if (r.state === "ok" && r.claims.length) {
         var ul = el(doc, "ul", claimSlot ? "claims answer" : "claims");
         ul.setAttribute("role", "list"); // list-style:none drops the list role in some browsers

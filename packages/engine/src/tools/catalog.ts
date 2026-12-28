@@ -583,6 +583,19 @@ function feesLevel(text: string): "bachelor" | "master" | undefined {
   if (!m && !b && AT_SCHOOL.test(t)) return "bachelor";
   return m && b ? (FEES_DONE.test(t) ? "master" : undefined) : m === b ? undefined : m ? "master" : "bachelor";
 }
+/** 28 Dec (S-24): "Germany or Ireland for computer science?" names no level, and the reply answers for the one the student has saved: the fees shown are that level's. The ask's
+ *  own level always wins, and a reply about both levels or none adds nothing; nor does it when the ask is about living there. For the fee lines and their pages only. */
+const ABOUT_LIVING = /(?<![\p{L}\p{M}])(?:to\s+live|living|rehn[ae]|रहन[ाे])(?![\p{L}\p{M}])/iu;
+/** A level the reply says the student already holds, or could do later, is not the one asked about: no fees are better than the wrong level's. */
+const LEVEL_HELD = W(String.raw`\b(?:already|later|once|finish\w*|completed|completing|hold|holds|held|after|pehle|ke\s+baad|baad\s+mein|kar\s+chuk\w*|ho\s+gay[ai])\b|\b(?:have|has|having|got)\s+(?:an?|your|the)\s+(?:\w+\s+)?(?:bachelor|master|degree|btech)|के\s+बाद|पहले|बाद\s+में|कर\s+चुक|हो\s+ग[यई]`);
+export function askWithLevel(ask: string, reply: string): string {
+  const flat = (text: string): string => text.normalize("NFC").toLowerCase().replaceAll("’", "'").replace(/\u093C/gu, "").replace(/\bb\.\s?tech\b/gu, "btech");
+  const names = (text: string): readonly [boolean, boolean] => [FEES_MASTER.test(flat(text)), FEES_BACHELOR.test(flat(text))];
+  if (feesLevel(ask) !== undefined || names(ask).includes(true) || ABOUT_LIVING.test(ask)) return ask;
+  const [master, bachelor] = names(reply);
+  if (flat(reply).split(/[.!?;।\n]+/u).some((part) => names(part).includes(true) && LEVEL_HELD.test(part))) return ask;
+  return master === bachelor ? ask : `${ask} (${master ? "master's" : "bachelor's"})`;
+}
 const DEGREE_WORD = String.raw`(?:bachelor'?s?(?:\s+degree)?|b\.?\s?tech|b\.?\s?e\b|b\.?\s?eng|b\.?\s?sc|b\.?\s?com|bba|bca|ba\b|graduation|graduate|undergrad\w*|degree|ug\b|बीटेक|बी\.?\s?टेक|ग्रेजुएशन|स्नातक|बैचलर्?स?|बीएससी|बीकॉम|बीबीए)`;
 const AFTER_DEGREE = W(String.raw`\b(?:after|post|completed|finished|done\s+with)\s+(?:my\s+|the\s+|a\s+|an\s+)?${DEGREE_WORD}|${DEGREE_WORD}\s+(?:ke\s+baad|khatam|complete|ho\s+gaya|ho\s+gayi|pura|poora|के\s+बाद|पूरा|पूरी|हो\s+गया|हो\s+गई)`);
 const AT_SCHOOL = W(String.raw`\b(?:class|grade|std|standard)\s*(?:12|xii|twelve)\b|\b12\s*(?:th|वीं)|\b(?:12th|twelfth)\b|\bafter\s+(?:my\s+)?(?:school|intermediate|12)\b|\bschool\s+(?:ke\s+baad|khatam|pass)|बारहवीं|12\s*वीं|कक्षा\s*12|क्लास\s*12|स्कूल\s*के\s*बाद`);
@@ -2062,8 +2075,8 @@ const CHOICE_WORD = /(?<![\p{L}\p{M}])(?:sahi|theek|thik|best|behtar|acch?[aie]|
  *  "mujhe" is FOR_ME, and "uske/iske liye" is mostly the goal just named ("doctor banna hai, uske liye ..."). */
 const NEED_TAKE = /(?<![\p{L}\p{M}])(?:l(?:ena|eni|ene)|chun(?:na|ni|ne)|लेन[ाेी]|चुनन[ाेी])\s+(?:chahiye|chaiye|chahie|chahiyen|चाहिए|चाहिये)(?![\p{L}\p{M}])/iu;
 const SOMEONE = new RegExp(String.raw`(?<![\p{L}\p{M}])(?:ko|use|usko|unhe|unhein|unko|isko|inko|को|उसे|उसको|उन्हें|उनको|इसे|इन्हें|` +
-  String.raw`(?:unke|inke|(?:students?|bac+h+[eo]n?|bhai|bhaiya|behen|behan|bahan|didi|bet[aei]|betiyon|doston?|dost|friends?|brothers?|sisters?|sons?|daughters?|cousins?|kids?|child(?:ren)?|ladk\p{L}+)\s+ke)\s+liye|` +
-  String.raw`(?:उनके|इनके|(?:छात्र|विद्यार्थ|बच्च|भाई|भाइय|बहन|दीदी|बेट|दोस्त|लड\u093C?क)[\p{L}\p{M}]*\s+के)\s+(?:लिए|लिये))(?![\p{L}\p{M}])`, "iu");
+  String.raw`(?:unke|inke|sabke|(?:students?|ba(?:cch|chch|chh|ch)(?:[eoi]n?|iy[ao]n?)|girls?|boys?|parents?|teachers?|papa|mumm?y|moms?|dads?|mama|mami|chacha|chachi|pita(?:\s?ji)?|mata(?:\s?ji)?|bhabhi|bhatij[aei]|bhanj[aei]|niece|nephew|log(?:on)?|kisi|sabhi|sab|classmates?|bhai|bhaiya|behen|behan|bahan|didi|bet[aei]|betiyon|doston?|dost|friends?|brothers?|sisters?|sons?|daughters?|cousins?|kids?|child(?:ren)?|ladk\p{L}+)\s+ke)\s+liye|` +
+  String.raw`(?:उनके|इनके|सबके|(?:छात्र|विद्यार्थ|स्टूडेंट|लोग|पापा|मम्मी|माता|पिता|मामा|चाचा|टीचर|शिक्षक|भतीज|भांज|किसी|सभी|बच्च|भाई|भाइय|बहन|दीदी|बेट|दोस्त|लड\u093C?क)[\p{L}\p{M}]*\s+के)\s+(?:लिए|लिये))(?![\p{L}\p{M}])`, "iu");
 const LATER_STUDY = /(?<![\p{L}\p{M}])(?:semester|degree|engineering\s+(?:stream|branch)|graduation|सेमेस्टर|डिग्री|ग्रेजुएशन)(?![\p{L}\p{M}])/iu;
 export function ownSubjectQuestion(text: string): boolean {
   const t = (text ?? "").normalize("NFC");

@@ -619,6 +619,12 @@ test("28 Dec: a card out of sight sends nothing; a press belongs to the opening 
   assert.ok(q.card().hidden); q.button(T.confirmLabel).fire("click"); await tick(40);
   assert.equal(q.calls(/handover\/requests/, "POST").length, 0);
   q.h.destroy();
+  // the buttons of a request already sent, too: withdraw, and both answers to "did it help?"
+  const m3 = { v: "ok" }, w = modePage(m3, { list: () => resp(200, { owner: OWNER_A, requests: [view("replied", { reply: { text: "ok", at: "x" }, canWithdraw: true, canMarkHelped: true })], texts: T }) });
+  await w.open(); await w.openCard(); shutPanel(w); await tick(); m3.v = "busy"; await w.open(); assert.ok(w.card().hidden);
+  for (const label of [T.withdrawLabel, T.helpedYes, T.helpedNo]) { assert.ok(w.button(label), label); w.button(label).fire("click"); await tick(40); }
+  assert.equal(w.calls(/handover\/requests/, "POST").length, 0);
+  w.h.destroy();
   const m2 = { v: "ok" }, p = modePage(m2); await p.open(); m2.v = "slow"; await p.openCard(); const free = m2.free;
   shutPanel(p); await tick(); m2.v = "ok"; await p.open(); free("ok"); await tick(40);
   assert.ok(p.card() === null, "a press of the closed window builds nothing"); assert.equal(p.status.textContent, "", "nor leaves its word");

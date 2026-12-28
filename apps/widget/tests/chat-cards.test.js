@@ -519,6 +519,20 @@ test("C1 widget: a crisis or sign-in reply that carries ui draws nothing", async
   }
 });
 
+test("28 Dec (T-04): a sign-in reply draws its question chips, and only when nothing else came with them", async () => {
+  const q = page({ state: "sign_in_required", ui: surface([chips]), message: "They show after you sign in." });
+  await q.ask();
+  assert.equal(q.log.findAll((n) => /uichips/.test(n.className)).length, 1);
+  assert.ok(q.btn("Costs"));
+  q.h.destroy();
+  for (const [state, ui] of [["escalated", surface([chips])], ["sign_in_required", surface([toolCard])], ["sign_in_required", surface([chips, toolCard])]]) {
+    const p = page({ state, ui, message: "They show after you sign in." });
+    await p.ask();
+    assert.equal(p.log.findAll((n) => /uicard|uichips/.test(n.className)).length, 0, state + JSON.stringify(ui).length);
+    p.h.destroy();
+  }
+});
+
 test("C1 widget: a card button opens the page's own site in this tab, another platform host in a new tab, any other host not at all (rule 6)", async () => {
   const other = Object.assign({}, toolCard, { open: { href: "https://www.vidysea.com/x" } }); // a platform host, but not this page's host
   const q = page({ ui: surface([other, chips]) });

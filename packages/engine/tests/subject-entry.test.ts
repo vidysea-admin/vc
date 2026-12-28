@@ -123,6 +123,12 @@ test("28 Dec: an own-choice question without \"mujhe\", and \"kon se\" written a
   for (const text of ["students ko kaun si stream leni chahiye", "use kaun si stream leni chahiye", "उसे कौन सी स्ट्रीम लेनी चाहिए", "bhai ko kaun si stream leni chahiye", "बच्चों को कौन से विषय लेने चाहिए", "ladkiyon ko kaun se subjects lene chahiye",
     "students ke liye kaun si stream leni chahiye", "bhai ke liye kaun si stream leni chahiye", "unke liye kaun se subjects lene chahiye", "bacchon ke liye kaunse subjects lene chahiye",
     "बेटी के लिए कौन सी स्ट्रीम लेनी चाहिए", "लड़कियों के लिए कौन से विषय लेने चाहिए", "छात्रों के लिये कौन सी स्ट्रीम लेनी चाहिए"]) assert.equal(ownSubjectQuestion(text), false, text);
+  // Review 28 Dec: other spellings and other people, too; a degree's name before "ke liye" is not a person.
+  for (const text of ["bachchon ke liye kaunse subjects lene chahiye", "bachche ke liye kaun si stream leni chahiye", "bachchi ke liye kaun si stream leni chahiye", "bachhe ke liye kaun si stream leni chahiye", "papa ke liye kaun si stream leni chahiye",
+    "girls ke liye kaun si stream leni chahiye", "logon ke liye kaunse subjects lene chahiye", "bhatije ke liye kaun si stream leni chahiye", "kisi ke liye kaunsi stream leni chahiye", "sabhi ke liye kaunse subjects lene chahiye",
+    "classmates ke liye kaun si stream leni chahiye", "parents ke liye kaun si stream leni chahiye", "mama ke liye kaun si stream leni chahiye", "pitaji ke liye kaun si stream leni chahiye", "dads ke liye kaun si stream leni chahiye", "bhanja ke liye kaun si stream leni chahiye", "teacher ke liye kaun si stream leni chahiye", "माता-पिता के लिए कौन से विषय लेने चाहिए", "niece ke liye kaun si stream leni chahiye", "मम्मी के लिए कौन से विषय लेने चाहिए", "भतीजे के लिए कौन सी स्ट्रीम लेनी चाहिए", "किसी के लिए कौन सी स्ट्रीम लेनी चाहिए",
+    "लोगों के लिए कौन से विषय लेने चाहिए"]) assert.equal(ownSubjectQuestion(text), false, text);
+  for (const text of ["logistics ke liye kaun si stream leni chahiye", "boycott ke baad kaun si stream leni chahiye"]) assert.equal(ownSubjectQuestion(text), true, text);
   // "for that" is the goal just named, not a person
   for (const text of ["engineering ke liye kaun si stream leni chahiye", "doctor banna hai, uske liye kaun si stream leni chahiye", "डॉक्टर बनना है, इसके लिए कौन से विषय लेने चाहिए"]) assert.equal(ownSubjectQuestion(text), true, text);
 });

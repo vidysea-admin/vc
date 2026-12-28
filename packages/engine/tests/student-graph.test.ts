@@ -4579,7 +4579,39 @@ test("VC-63 (00048): judgeGuestQuestionWithReason names each failure; a stated m
 // ---------------------------------------------------------------------------
 // 00049: VC-66 / T-5 own-data sign-in copy, VC-67 / T-6 site help in the asker's script, VC-72 / PL-33 search-results and forum sources.
 // ---------------------------------------------------------------------------
-import { GUEST_OWN_DATA_SIGN_IN_TEXT, SITE_HELP_LEAD, siteHelpInScript, isSearchResultsUrl, isForumSource, isStoreOrChangeAsk } from "../src/student/graph.js";
+import { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SITE_HELP_LEAD, siteHelpInScript, isSearchResultsUrl, isForumSource, isStoreOrChangeAsk } from "../src/student/graph.js";
+
+test("28 Dec (T-04): the own-data sign-in reply says what follows and carries general questions as chips; a stressed, invite-off or personal-details turn carries none", async () => {
+  const labels = (ui: unknown) => [...JSON.stringify(ui ?? "").matchAll(/"label":"([^"]+)"/gu)].map((m) => m[1]);
+  const judge = failingJudges[0]![1];
+  for (const [q, partner, first] of [["Show me my saved grades", "pathlynks-preprod", "Career options"], ["Show me my saved grades", "vidysea-dev", "Costs"], ["mere marks dikhao", "pathlynks-preprod", "Career options"], ["मेरे अंक दिखाओ", "pathlynks-preprod", "करियर विकल्प"],
+    ["Show me my shortlist", "vidysea-dev", "Costs"]] as const) {
+    const { out } = await gateTurn(q, judge(), partner);
+    assert.equal(out.response.state, "sign_in_required", q);
+    const said = [GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT].flatMap((t) => Object.entries(t)).find(([, t]) => t === out.response.message);
+    assert.ok(said, `${q}: ${out.response.message}`);
+    const got = labels(out.response.ui);
+    assert.ok(got.length >= 2 && got.length <= 3, `${q}: ${got}`);
+    assert.equal(/[\u0900-\u097F]/u.test(got.join("")), said[0] === "hi", `${q}: the chips are in the language of the line above them`);
+    if (said[0] !== "hi-Latn") assert.equal(got[0], first, q);
+    assert.ok(!JSON.stringify(out.response.ui).includes("ToolCard"), "questions only, no card");
+    assert.equal(out.response.hostAction, undefined);
+  }
+  for (const text of Object.values(GUEST_OWN_DATA_SIGN_IN_TEXT)) assert.ok(!/Sign in to see them|sakta hoon|सकता हूँ/u.test(text), text);
+  for (const q of ["Show me my saved grades. My phone is 9876543210", "Show me my saved grades, I am so stressed and I can't sleep", "Remember my phone number is 9876543210"]) {
+    const { out } = await gateTurn(q, judge(), "pathlynks-preprod");
+    assert.equal(out.response.ui, undefined, `${q}: ${out.response.state}`);
+  }
+  // sign-in invites switched off by the host, and a possible crisis: no chips either
+  const off = deps({ kb: noSourceKb(true), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk()), guestPrivacyJudge: { provider: judge().provider, timeoutMs: 50 } } as never);
+  const quiet = await runStudentTurn(off.d, { mode: "anonymous", text: "Show me my saved grades", publicPartner: "vidysea-dev", invite: false } as never);
+  assert.equal(quiet.response.ui, undefined, "invites off");
+  const screen = new MockProvider({ responses: { "concern-classifier": screenOutG("high") as never } });
+  const risky = deps({ kb: noSourceKb(true), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk()), guestPrivacyJudge: { provider: judge().provider, timeoutMs: 50 }, safetyScreen: { provider: screen, anonymous: true } } as never);
+  const held = await runStudentTurn(risky.d, { mode: "anonymous", text: "Show me my saved grades", publicPartner: "pathlynks-preprod" } as never);
+  assert.equal(held.response.ui, undefined, `possible crisis: ${held.response.state}`);
+  assert.equal(held.response.state, "escalated");
+});
 
 test("VC-66 (00049): a guest own-data ask is told its grades, reports and results show after sign-in, on both partners, whatever the judge does", async () => {
   for (const partner of ["pathlynks-preprod", "vidysea-dev"] as const) {
@@ -5624,6 +5656,16 @@ test("carry A: beside open results, a limit asked of the cards and a choice afte
       assert.ok(askedOf(w).startsWith(text) && /comparing Canada and Ireland/.test(askedOf(w)), `${who}: ${text}: ${askedOf(w)}`);
     }
   }
+});
+
+test("28 Dec (S-24): with Germany and a country that charges tuition, the hint forbids calling the other one cheaper; without Germany it says nothing", () => {
+  for (const text of ["Germany or Ireland for computer science? I prefer English-taught programmes and my budget is 25 lakh. Which is better for me?", "UK or Germany, which is better for me?", "Germany or Ireland for computer science?",
+    "So which one do you recommend? (about the earlier question: comparing Germany and Ireland for computer science, budget 25 lakh)"]) {
+    const hint = choiceHint(text);
+    assert.match(hint, /Germany's state universities mostly charge no tuition fee[\s\S]*never write that (?:Ireland|UK) costs less or is easier to afford/u, text);
+    assert.doesNotMatch(hint.slice(hint.indexOf(" The student is ")), /\d/, "no figure stands in it");
+  }
+  for (const text of ["Canada or Ireland, which is better for me?", "Germany or France, which is better for me?", "Germany or Norway, which is better for me?", "TU Munich or RWTH Aachen, which is better for robotics?"]) assert.doesNotMatch(choiceHint(text), /charge no tuition fee/u, text);
 });
 
 test("carry B: the comparison is asked for a lean first, then the other one, the student's own budget and wishes, and one step to skip", () => {
