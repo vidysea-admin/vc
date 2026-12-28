@@ -102,7 +102,10 @@ test("S-25: results asked again in the same saved chat, with none finished: a sh
       said.push(String(res.json.message));
     }
     assert.match(said[0]!,/^You haven't finished any PathLynks assessment yet/);
-    for (const again of said.slice(1)) { assert.match(again,/^Nothing has changed since I last checked/); assert.match(again,/Know Yourself/); }
+    // 29 Dec: a different ask gets the plain short line; "since I last checked" is only for the very same question asked again.
+    assert.match(said[1]!,/^No assessment is finished yet, so there are no results to show\./);
+    assert.match(said[2]!,/^Nothing has changed since I last checked/);
+    for (const again of said.slice(1)) { assert.match(again,/Know Yourself/); assert.ok(again.length<said[0]!.length); }
     const history=await call(w,"GET",threadsPath(id)+"/"+th,{token});
     assert.match(history.json.turns[1].text,/checked live/);
   } finally {w.cleanup()}
