@@ -3746,7 +3746,7 @@ function exploreWords(text: string): string {
 const factKeyForm = (key: string): string => (canonicalPreferenceKey(key) ?? key).trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 
 /** B24.10 clause (4): does the draft ask for a fact that is already in the student's facts, or whose answer is in the turn or an earlier student message? */
-function asksKnownFact(draft: ExploreDraft, text: string, memory: ExploreMemory): boolean {
+export function asksKnownFact(draft: ExploreDraft, text: string, memory: ExploreMemory): boolean {
   const facts = memory?.facts ?? [];
   const knownForms = new Set(facts.map((f) => factKeyForm(f.key)));
   const knownTopics = new Set(facts.map((f) => factTopicOf(factKeyForm(f.key))).filter((t): t is FactTopic => t !== undefined));
