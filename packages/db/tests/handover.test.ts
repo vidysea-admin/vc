@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   COLLECTION_NAMES, HANDOVER_RETENTION_DAYS, HandoverMoveError, HandoverNotFoundError, createHandoverRequest, executeErasure, exportStudent,
-  getHandoverRequest, listHandoverQueue, listStudentHandovers, markHandoverHelped, moveHandover, requestErasure, tenantScopedDb,
+  getHandoverRequest, handoverDetail, handoverSummary, handoverWaitingMinutes, listHandoverQueue, listStudentHandovers, markHandoverHelped, moveHandover, requestErasure, tenantScopedDb,
 } from "../src/index.js";
 import { INDEX_PLAN, confirmTwiceAndApprove } from "../src/testing.js";
 import { createFakeDb } from "./fakes.js";
@@ -166,4 +166,19 @@ test("a fenced student gets no new request", async () => {
   const { requestId } = await requestErasure(A, { studentId: "stu-1", requestedBy: "c-1", reason: "student_request" });
   await (await import("../src/index.js")).confirmErasure(A, { requestId, confirmedBy: "c-1" });
   await assert.rejects(mk(A, "stu-1", 1, opts), /fence/i);
+});
+
+test("waiting time is a plain count of minutes for a waiting request and absent once answered; the list row shows the start of the question only", async () => {
+  const { A, opts } = world();
+  const r = (await createHandoverRequest(A, { studentId: "stu-1", requestKey: KEY(1), lang: "en", parts: [{ key: "goal", value: "g" }, { key: "question", value: "q".repeat(300) }] }, opts)).request;
+  const later = new Date(Date.parse(r.createdAt) + 125 * 60_000 + 5_000);
+  assert.equal(handoverWaitingMinutes(r, later), 125);
+  const row = handoverSummary(r, later);
+  assert.equal(row.waitingMinutes, 125);
+  assert.equal(row.excerpt, "q".repeat(120));
+  assert.equal("parts" in row, false);
+  const done = await moveHandover(A, { requestId: r.requestId, to: "closed", role: "counsellor", actorId: "c1" }, opts);
+  assert.equal(handoverWaitingMinutes(done, later), undefined);
+  assert.equal("waitingMinutes" in handoverDetail(done, later), false);
+  assert.equal(handoverDetail(r, later).parts.length, 2);
 });

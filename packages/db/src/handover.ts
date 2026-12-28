@@ -220,3 +220,25 @@ export async function markHandoverHelped(db: Db, input: { requestId: string; stu
   if (res.matchedCount !== 1) throw new HandoverMoveError("not_allowed_now", row.status);
   return publicOf((await rowsOf(db).findOne({ _id: row.requestId } as never))!);
 }
+
+/** Whole minutes a still-waiting request has waited (sent or seen); undefined once it is answered or finished. A plain fact, never an estimate of when a reply comes. */
+export function handoverWaitingMinutes(r: Pick<HandoverRequest, "status" | "createdAt">, now: Date): number | undefined {
+  return isOpen(r.status) ? Math.max(0, Math.floor((now.getTime() - Date.parse(r.createdAt)) / 60_000)) : undefined;
+}
+
+/** What a counsellor's list row shows: who (the site's own student id), what state, how long it has waited, and the start of the question. */
+export function handoverSummary(r: HandoverRequest, now: Date) {
+  const first = r.parts.find((p) => p.key === "question") ?? r.parts[0];
+  const waitingMinutes = handoverWaitingMinutes(r, now);
+  return {
+    requestId: r.requestId, studentId: r.studentId, status: r.status, createdAt: r.createdAt, updatedAt: r.updatedAt,
+    ...(waitingMinutes === undefined ? {} : { waitingMinutes }),
+    excerpt: first ? first.value.slice(0, 120) : "", hasReply: r.reply !== undefined,
+  };
+}
+
+/** The counsellor's detail: everything the student chose to share, the reply, the moves with time and role, and whether it helped. */
+export function handoverDetail(r: HandoverRequest, now: Date) {
+  const waitingMinutes = handoverWaitingMinutes(r, now);
+  return { ...r, ...(waitingMinutes === undefined ? {} : { waitingMinutes }) };
+}
