@@ -2409,6 +2409,11 @@ export function universityCountries(text: string): string[] {
   const t = text.normalize("NFC");
   return [...new Set(KNOWN_UNIVERSITIES.filter(([re]) => re.test(t)).map(([, c]) => c))];
 }
+/** 29 Dec: the country of a university FIELD (a draft's university line): a bare short name in any case ("uts", "uq") is read as its capitals. Free text keeps the strict list. */
+export function universityFieldCountries(value: string): string[] {
+  const t = value.normalize("NFC").trim();
+  return universityCountries(/^\p{Ll}{2,5}$/u.test(t) ? t.toUpperCase() : t);
+}
 const UK_PARTS = new Set(["england", "scotland", "wales"]);
 /**
  * VC-81: whether a library hit may answer a question about `dest`. India is ignored (most library text is written for Indian students), the

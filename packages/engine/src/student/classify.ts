@@ -4271,7 +4271,10 @@ export const KNOWN_UNIVERSITIES: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bUniversity of (?:Oxford|Cambridge|Edinburgh|Manchester|Warwick)\b|\bImperial College\b|\bKing['\u2019]s College London\b/iu, "uk"],
   [/\bUCL\b|\bLSE\b/u, "uk"],
   [/\bUniversity of (?:Toronto|British Columbia|Waterloo|Alberta)\b|\bMcGill\b/iu, "canada"], [/\bUBC\b/u, "canada"],
-  [/\bUniversity of (?:Melbourne|Sydney)\b|\bMonash\b/iu, "australia"], [/\bUNSW\b|\bANU\b|\bUTS\b|\bRMIT\b/u, "australia"], [/\bUniversity of Technology,? Sydney\b|\bMacquarie University\b|\bDeakin University\b/iu, "australia"], // 29 Dec: UTS and a few more, so a draft for them takes Australia, never the general wish
+  [/\bUniversity of (?:Melbourne|Sydney)\b|\bMonash\b/iu, "australia"], [/\bUNSW\b|\bANU\b|\bUTS\b|\bRMIT\b|\bUQ\b|\bUWA\b|\bQUT\b/u, "australia"],
+  // 29 Dec: more Australian, UK and Canadian names the review named; a short name is read in capitals, a long one in any case.
+  [/\bUniv(?:ersity)?\.? of Technology,? Sydney\b|\bMacquarie University\b|\bDeakin University\b|\bGriffith University\b|\bUniversity of Queensland\b|\bUniversity of Western Australia\b|\bQueensland University of Technology\b|\bCurtin University\b|\bSwinburne\b|\bUniversity of Adelaide\b|\bUniversity of New South Wales\b|\bWestern Sydney University\b/iu, "australia"],
+  [/\bUniversity of (?:Leeds|York|Sheffield|Birmingham|Bristol|Nottingham|Southampton|Glasgow|Liverpool|Exeter|Durham|Bath)\b|\bLeeds\b/iu, "uk"], [/\bConcordia University\b/iu, "canada"],
   [/\bStanford\b|\bHarvard\b|\bUC Berkeley\b|\bCarnegie Mellon\b|\bColumbia University\b|\bCornell\b/iu, "usa"], [/\bMIT\b|\bCMU\b/u, "usa"],
   [/\bNTU Singapore\b|\bNanyang Technological University\b/iu, "singapore"], [/\bNUS\b/u, "singapore"],
   [/\bTrinity College Dublin\b|\bUniversity College Dublin\b/iu, "ireland"], [/\bUCD\b/u, "ireland"],

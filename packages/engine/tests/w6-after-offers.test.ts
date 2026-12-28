@@ -147,3 +147,13 @@ test("visa checklist: 'I have my offer letter and passport' marks the passport a
   assert.match(neg.message, /Passport valid[^\n]*you have one/u);
   assert.match(neg.message, /Health insurance: missing/u);
 });
+
+// 29 Dec: short and long names of universities the draft flow must place (group B repair).
+test("universityFieldCountries: short and long names resolve, an unknown one stays open", async () => {
+  const { universityFieldCountries } = await import("../src/student/graph.js");
+  for (const [name, want] of [["UTS", "australia"], ["University of Technology Sydney", "australia"], ["RMIT", "australia"], ["UQ", "australia"], ["Griffith University", "australia"],
+    ["University of Leeds", "uk"], ["Leeds", "uk"], ["UWA", "australia"], ["University of Adelaide", "australia"], ["Curtin University", "australia"], ["QUT", "australia"],
+    ["Swinburne University", "australia"], ["UNSW", "australia"], ["Concordia University", "canada"], ["TU Munich", "germany"]] as const)
+    assert.deepEqual(universityFieldCountries(name), [want], name);
+  assert.deepEqual(universityFieldCountries("Lakeside College"), []);
+});
