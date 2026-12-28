@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, guidanceHint, runStudentTurn, scholarshipFallback, type StudentGraphDeps } from "../src/student/graph.js";
-import { SCHOLARSHIP_PAGES } from "../src/tools/catalog.js";
+import { IRELAND_SCHOLARSHIPS, SCHOLARSHIP_PAGES } from "../src/tools/catalog.js";
 import { fieldIn } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
@@ -120,6 +120,15 @@ test("Ireland scholarships: localise the offer, fee status and both Indian deadl
   }
 });
 
+test("28 Dec (T-15): the Ireland answer is two short numbered lists in all three languages, with the same dates and amounts", () => {
+  for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    const t = IRELAND_SCHOLARSHIPS[lang], lines = t.split("\n");
+    assert.deepEqual(lines.filter((l) => /^\d\. /u.test(l)).map((l) => l[0]), ["1", "2"], lang);
+    assert.equal(lines.filter((l) => l.startsWith("• ")).length, 8, lang);
+    assert.ok(Math.max(...lines.map((l) => l.length)) <= 200, `${lang}: no long paragraph`);
+    for (const fact of ["50%", "100%", "28", "31", "€10,000", "60", "2027", "25", "17"]) assert.ok(t.includes(fact), `${lang}: ${fact}`);
+  }
+});
 test("Ireland scholarships: leave personal, other country, named award and year asks alone; the checked answer stands before a thin web answer", async () => {
   for (const q of ["Am I eligible for scholarships for Indian students in Ireland?", "UCD scholarships for Indian students in Ireland?",
     "Scholarships for Indian students in Northern Ireland?", "Scholarships for Indian students in Ireland and Canada?",

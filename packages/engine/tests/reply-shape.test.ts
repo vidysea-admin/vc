@@ -324,7 +324,7 @@ for (const text of [
   // No web result was supplied. The graph adds tool links and, for cost questions, curated visa and tuition sources.
   const evidence = response.sources.filter((s) => !s.id.startsWith("catalog-"));
   assert.deepEqual(evidence.map((s) => new URL(s.url!).hostname).sort(),
-    ["www.canada.ca", "www.educanada.ca", "www.legislation.gov.au"]);
+    ["search.studyaustralia.gov.au", "search.studyaustralia.gov.au", "www.canada.ca", "www.educanada.ca", "www.legislation.gov.au"]);
   assert.ok(response.message?.startsWith(answer + "\n\n" + ask));
   assert.equal(response.message?.split(ask).length, 2);
 });
@@ -359,7 +359,8 @@ for (const { context, text, answer, ask } of [
   const prompt = web ? grounded[0]!.systemPrompt : plain[0]!.skillPrompt;
   assert.match(prompt, /next step.*two fields.*one small reversible project/i);
   assert.match(prompt, /one concrete task per field.*why trying both.*decision/i);
-  assert.match(prompt, /one reflection question.*ask or NEXT/i);
+  assert.match(prompt, /one easy question they can answer now.*ask or NEXT/i);
+  assert.match(prompt, /never ask how a trial felt before it is done/i);
   assert.match(prompt, /do not assume.*restart/i);
   assert.ok(response.message?.startsWith(answer + "\n\n" + ask));
   assert.equal(response.message?.split(ask).length, 2);

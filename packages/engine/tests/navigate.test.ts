@@ -983,6 +983,7 @@ test("30 Nov unit 4: Vidysea pricing, plans, packages, cost, credits and contact
     assert.ok(urls(g).includes(VS + "/packages") && urls(g).includes(VS + "/contact"), `${q}: ${urls(g).join(" ")}`);
     assert.match(g.message, /\/packages\b/, q);
     assert.match(g.message, /\/contact\b/, q);
+    assert.ok(g.message.split("\n").length === 2 && g.message.length < 520, `${q}: 28 Dec, two lines, not a list of pages`);
   }
   const contact = vidyseaPublicGuidance("How do I contact Vidysea?");
   assert.ok(contact && urls(contact).includes(VS + "/contact"));
