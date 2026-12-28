@@ -4045,13 +4045,33 @@ export function careerTestHint(question: string): string {
     ? " Start with one sentence saying yes: the site's own Career Discovery Quiz is a short test for this, then explain briefly; do not open with 'there is no single test'."
     : "";
 }
+// 28 Dec: "Which assessments can I take on PathLynks?" from a guest got a description of the home page. The five assessments are named in the site's own words (as in
+// ASSESSMENT_ABOUT) with the free quiz first. No figure here (the amount guard reads this hint).
+const ASSESSMENT_LIST_ASK = /\b(?:which|what|list|name|show|tell)\b[^.?!]{0,40}\b(?:assessments?|tests?)\b[^.?!]{0,60}\b(?:pathlynks|path\s*lynks|here|available|there|offer\w*|can\s+i\s+(?:take|do|try))\b|\b(?:pathlynks|path\s*lynks)\b[^.?!]{0,30}\b(?:kaun\s*(?:kaun\s*)?se|kaunse|konse)\s+(?:assessments?|tests?)\b|\bassessments?\b[^.?!]{0,30}\b(?:available|offered)\b/iu;
+// Not this ask: own results, an admission or language test, a country, a university or a course (review, 28 Dec).
+const ASSESSMENT_NOT_LIST = /\b(?:my|mine|mere|mera|meri|completed|finished|done|results?|reports?|scores?|exams?|ielts|toefl|pte|duolingo|gre|gmat|sat|act|lsat|mba|neet|jee|cuet|clat|cat|admissions?|entrance|language|class|stream|universit\w*|college|course|degree|programmes?|programs?|b\.?tech|m\.?tech|career\s+(?:test|quiz))\b/iu;
+export function assessmentListHint(question: string): string {
+  return ASSESSMENT_LIST_ASK.test(question) && !ASSESSMENT_NOT_LIST.test(question) && countriesInLocalized(question).length === 0
+    ? " Name the assessments on PathLynks as a short list, one line each, never a description of the home page: Career Interest (which kinds of work you would like), Personality, Multiple Intelligence, Learning Style, Work Values. The first line is the one that fits the student best (Career Interest, when they have not said otherwise), and say that the Career Discovery Quiz is the quickest way to start. Give no number of questions or minutes."
+    : "";
+}
+/** 28 Dec (review, T-01): the options of a guidance answer are answers to a question. The question is the model's own ask, else the last sentence of the reply when it is one; with none there are no options.
+ *  Study-level options stay only under a question about level, course or degree. */
+const LEVEL_OPTION = /undergrad|postgrad|post-grad|bachelor|master|\bphd\b|doctorate|\b(?:ug|pg)\b|स्नातक|बैचलर|मास्टर/iu;
+const LEVEL_QUESTION = /level|course|degree|programme|program|undergrad|postgrad|post-grad|bachelor|master|\bphd\b|\b(?:ug|pg)\b|कोर्स|डिग्री|स्नातक|बैचलर|मास्टर/iu;
+export function guidanceNextOptions(ask: string | undefined, said: string, options: readonly string[]): string[] {
+  const last = said.trim().split(/\n+/u).at(-1)?.split(/(?<=[.!?।])\s+/u).at(-1)?.trim() ?? "";
+  const question = ask !== undefined && ask.trim() !== "" ? ask : /[?？]\s*$/u.test(last) ? last : undefined;
+  // With no question at all the options are follow-up topics (pinned in reply-shape.test.ts), but never level chips.
+  return question !== undefined && LEVEL_QUESTION.test(question) ? [...options] : options.filter((o) => !LEVEL_OPTION.test(o));
+}
 // 28 Dec: "What career options fit my interests?" (a chip of the guest reply) named software careers to a student who had told no interest. With none told the reply asks
 // first and names no fit. Review: a list of tellings always missed one ("I am creative", "in tech"), so the rule is turned round: the ask holds a career word, the student's
 // own person, a word of choosing, and otherwise nothing but the everyday words below. One word more and it is left to the model. No figure stands in the note.
 const CAREER_WORD_RE = /^(?:careers?|carr(?:e|ee)rs?|kariy[ae]r|karier|professions?|become|banna|banun?|करियर|कैरियर|पेशा|बनना|बनूँ|बनूं)$/u;
 /** A careers ask in any words: it is no search for a university by itself. */
 export const CAREER_ASK_RE = /(?<![\p{L}\p{M}])(?:careers?|carr(?:e|ee)rs?|kariy[ae]r|karier|professions?|करियर|कैरियर|पेशा)(?![\p{L}\p{M}])/iu;
-const OWN_PERSON_RE = /^(?:i|im|me|my|mujhe|mujhko|mere|mer[ai]|apn[aei]|मुझे|मुझको|मेरे|मेरा|मेरी|मैं|अपना|अपने|अपनी)$/u;
+const OWN_PERSON_RE = /^(?:i|im|me|my|mai|main|मै|mujhe|mujhko|mere|mer[ai]|apn[aei]|मुझे|मुझको|मेरे|मेरा|मेरी|मैं|अपना|अपने|अपनी)$/u;
 const CHOOSING_RE = /^(?:fits?|suits?|suitable|match(?:es|ing)?|right|best|ideal|perfect|good|better|choos(?:e|ing)|pick|take|select|should|based|according|help|suggest|recommend|options?|sahi|ach+[ai]|acch?h?[ai]|behtar|hisaa?b|mutabik|anusaa?r|chunu?n?a?|lena|chahiye|chaiye|madad|सही|अच्छा|बेहतर|बेस्ट|हिसाब|अनुसार|मुताबिक|चुनना|चुनूँ|चुनूं|चुनें|लेना|चाहिए|मदद)$/u;
 const PLAIN_ASK_WORDS = new Set((
   "a an the this that there what which who is are am be was will would could can may do does dont not no any some of to in on at as per for from with and or so if out about it " +
@@ -4060,10 +4080,12 @@ const PLAIN_ASK_WORDS = new Set((
   "hai hain h ho hu hun hoon hoga hogi honge rahega rahegi rahenge rhega kaun kaunsa kaunse kaunsi kon konsa konse konsi kya sa se si ke ki ka ko mai main mein liye lie ruchi pasand shauk sabse batao bataiye bata dijiye karna karu karun karo kare karein kar samajh nahi nahin nhi aa raha rha pata toh hi bhi aur ya wala baad " +
   "है हैं हूँ हूं हो होगा होगी होंगे रहेगा रहेगी रहेंगे कौन कौनसा कौनसे कौनसी सा से सी क्या के की का को में लिए लिये रुचि रुचियों रूचि पसंद शौक इंटरेस्ट सबसे बताओ बताइए बताइये बताएं बताएँ दो दीजिए करना करूँ करूं करो करें समझ नहीं आ रहा पता तो ही भी और या विकल्प ऑप्शन बाद"
 ).normalize("NFC").split(" "));
+// 28 Dec: "mai kya banu" says what to become, so it is a choosing ask without a choosing word.
+const BECOME_RE = /^(?:become|banna|banun?|बनना|बनूँ|बनूं)$/u;
 export function asksUnnamedInterest(question: string): boolean {
   const words = question.normalize("NFC").toLowerCase().replace(/['’]/gu, "").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
   const has = (re: RegExp): boolean => words.some((w) => re.test(w));
-  if (words.length > 40 || !has(CAREER_WORD_RE) || !has(OWN_PERSON_RE) || !has(CHOOSING_RE)) return false;
+  if (words.length > 40 || !has(CAREER_WORD_RE) || !has(OWN_PERSON_RE) || !(has(CHOOSING_RE) || has(BECOME_RE))) return false;
   // "Which of my career matches is best?" is about the student's own results, not about an interest.
   if (words.some((w, i) => /^match(?:es)?$/u.test(w) && /^(?:my|careers?|mere)$/u.test(words[i - 1] ?? "") && words[i + 1] !== "my")) return false;
   return words.every((w) => PLAIN_ASK_WORDS.has(w) || CAREER_WORD_RE.test(w) || OWN_PERSON_RE.test(w) || CHOOSING_RE.test(w));
@@ -4091,12 +4113,14 @@ const TWO_WAY_RE = /^[^?.!,]{2,40}\s(?:ya|or|vs\.?|बनाम|या)\s[^?.!,]
 const WISH_NEGATED_RE = /(?<![\p{L}\p{M}])(?:not|never|no|nah?in?|nhi|mat|don'?t|dont|doesn'?t|won'?t|cannot|can'?t)(?![\p{L}\p{M}])|नहीं|नही|मत/iu;
 /** 28 Dec (sound, repair 2): a conditional at the start, leaving or pausing a field, and a plan with a date ("I will do my exam in May") are no wish for the note. */
 const WISH_NOT_RE = /^\s*(?:if|agar|jab|jo|अगर|यदि|जब)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:break|leave|leaving|quit|quitting|drop|dropping|give\s+up|chhod\w*)(?![\p{L}\p{M}])|छोड़\S*|(?<![\p{L}\p{M}])(?:tomorrow|today|tonight|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next\s+(?:week|month)|(?:in|by|on)\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*)(?![\p{L}\p{M}])/iu;
+/** 28 Dec: "which stream should I choose if I like computers?" asks for help to choose, with or without a "?"; it is no wish the student told, and its own rule answers it. */
+const WHICH_ASK_RE = /(?<![\p{L}\p{M}])(?:which|what)\s+(?:[\p{L}\p{M}]+\s+){0,4}?(?:should|shall|do|can|could|must)\s+(?:i|we)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])k(?:au|o)n\s?-?s[aei](?![\p{L}\p{M}])|कौन/iu;
 /** The study or work thing a wish is about: a field, course, degree, job or stream the closed subject list knows, or a country. Nothing else is a wish for the note. */
 const wishTopic = (own: string): string[] => [...new Set([...pathlynksSubjectWords(own).map((w) => w.toLowerCase()), ...countriesInLocalized(own)])];
 export function statesWish(text: string): boolean {
   const own = (text ?? "").normalize("NFC").split(` ${SIGNED_IN_CARRY}`)[0]!.trim();
   if (own === "" || own.length > 300 || own.split(/\s+/u).length > 45) return false;
-  if (sourceTurnUnsafe(own) || WISH_NEGATED_RE.test(own) || WISH_NOT_RE.test(own)) return false;
+  if (sourceTurnUnsafe(own) || WISH_NEGATED_RE.test(own) || WISH_NOT_RE.test(own) || WHICH_ASK_RE.test(own)) return false;
   if (SHOW_WORD_RE.test(own) || MONEY_ASK.test(own) || FEE_COST_ASK.test(own) || STUDY_FACT_RE.test(own) || /(?<![\p{L}\p{M}])(?:apply|application|know|knowing|see|check|compare|save|book|talk|speak|call|baat)(?![\p{L}\p{M}])/iu.test(own)) return false;
   if (wishTopic(own).length === 0) return false;
   if (WISH_RES.some((re) => re.test(own))) return !(/\?/u.test(own) && WISH_FACT_ASK_RE.test(own));

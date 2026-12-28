@@ -21,6 +21,8 @@ const NOT_WISHES = [
   // repair 2: a conditional, leaving a field, a fact about a date
   "if I want to do MBBS what next", "agar main MBBS karna chahta hoon to kya karun", "jab main MBBS karna chahta hoon", "I want to take a break from engineering", "I want to quit law", "I want to drop commerce", "I want to leave science",
   "I will do my exam in May", "I will study tomorrow", "I will do my homework",
+  // merge: a question that asks which one to choose is no told wish
+  "Which stream should I choose after 10th if I like computers?", "I like computers. Which stream should I choose after class 10?", "which stream should I take after 10th", "what course should I do after 12th commerce", "mujhe kaunsi stream leni hai", "main kon si branch lunga engineering mein",
 ];
 
 test("a stated wish or decision is a wish, a fact ask, an open request, a negation or distress is not", () => {

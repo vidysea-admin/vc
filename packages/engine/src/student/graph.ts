@@ -175,6 +175,9 @@ import {
 } from "./claims.js";
 
 // 23 Dec: the reply wording tables live in ./lang.ts too (this file is at the repository's 1 MB limit for one file).
+import { withoutClosedOffers } from "./lang.js";
+import { assessmentListHint, guidanceNextOptions } from "./classify.js";
+import { offersClosedScheme } from "./lang.js";
 import { BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, lastQuestionLine, payHint, workdayHint } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
@@ -5019,9 +5022,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (guidance) {
           await count("answered");
           const message = shortlistHelp ? {
-            en: "Open University Finder, choose the university and select the programme you want to save.\n\nSign in, then choose Shortlist on the programme. If the button already says Shortlisted, leave it as it is. Clicking it again can remove the programme.\n\nOpen Shortlisted in the sidebar to check your list. Or tell me the course and country here, and I will open matching programmes.",
-            "hi-Latn": "University Finder kholein, university chunein aur uska programme select karein.\n\nSign in karke programme par Shortlist dabayein. Agar Shortlisted dikh raha hai, dobara na dabayein. Programme list se hat sakta hai.\n\nApni list dekhne ke liye sidebar mein Shortlisted kholein. Ya yahan course aur country batayein, matching programmes khul jayenge.",
-            hi: "University Finder खोलें। यूनिवर्सिटी चुनें और उसमें अपना कोर्स खोलें।\n\nसाइन इन करके कोर्स पर Shortlist दबाएँ। अगर पहले से Shortlisted लिखा है तो दोबारा न दबाएँ। इससे कोर्स सूची से हट सकता है।\n\nअपनी सूची देखने के लिए साइडबार में Shortlisted खोलें। या यहाँ कोर्स और देश बताएँ, मिलते कोर्स खुल जाएँगे।",
+            en: "Open University Finder, choose the university and select the programme you want to save.\n\nSign in, then choose the Shortlist button on the programme's card. If the button already says Shortlisted, leave it as it is. Clicking it again can remove the programme.\n\nOpen Shortlisted in the sidebar to check your list. Or tell me the course and country here, and I will open matching programmes.",
+            "hi-Latn": "University Finder kholein, university chunein aur uska programme select karein.\n\nSign in karke programme ke card par Shortlist button dabayein. Agar Shortlisted dikh raha hai, dobara na dabayein. Programme list se hat sakta hai.\n\nApni list dekhne ke liye sidebar mein Shortlisted kholein. Ya yahan course aur country batayein, matching programmes khul jayenge.",
+            hi: "University Finder खोलें। यूनिवर्सिटी चुनें और उसमें अपना कोर्स खोलें।\n\nसाइन इन करके कोर्स के कार्ड पर Shortlist बटन दबाएँ। अगर पहले से Shortlisted लिखा है तो दोबारा न दबाएँ। इससे कोर्स सूची से हट सकता है।\n\nअपनी सूची देखने के लिए साइडबार में Shortlisted खोलें। या यहाँ कोर्स और देश बताएँ, मिलते कोर्स खुल जाएँगे।",
           }[langState.replyLang] : siteHelpInScript(guidance.message, guidance.sources, langState.replyLang);
           return {
             ...langState,
@@ -6955,7 +6958,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (promisesOutcome(whole)) return undefined;
     if ([GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT].some((prompt) => hasVerbatimRun(whole, prompt))) return undefined;
     // PL-61/PL-43: a sentence claiming a feature of this platform is dropped; the engine adds the real tool lines.
-    const answer = withoutPlatformClaims(withoutNoSourceText(noQuoteGuard(redactPersonalIdentifiers(raw, deps.speakers, []), deps.speakers).text.trim()));
+    const answer = withoutClosedOffers(withoutPlatformClaims(withoutNoSourceText(noQuoteGuard(redactPersonalIdentifiers(raw, deps.speakers, []), deps.speakers).text.trim())));
     if (answer === "" || isOutOfScopeReply(answer)) return undefined;
     // B1-2 (H8, 5 Dec): a Hindi reply is never shown with letters of another script; the caller retries once or falls back.
     if (replyLang === "hi" && foreignScriptForHi(answer)) return undefined;
@@ -6972,7 +6975,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   /** Answer-quality batch (2 Dec): a judge-masked PathLynks guest question goes to the web as its redacted text (guestModelQuestion), as the
    * model-only path already sends it; only a turn with no judge verdict is rebuilt from topic tokens. */
   function firstWebQuestion(input: StudentTurnInput, judged: boolean): string {
-    return (judged && pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, WEB_QUESTION_MAX_CHARS) : webQuestion(input.text, pathlynksGuestTurn(input))) + guidanceHint(input.text) + choiceHint(input.text, budgetSpanSaved(input)) + soundingFor(input) + officialSiteHint(input.text);
+    return (judged && pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, WEB_QUESTION_MAX_CHARS) : webQuestion(input.text, pathlynksGuestTurn(input))) + guidanceHint(input.text) + (pathlynksGuestTurn(input) ? assessmentListHint(input.text) : "") + choiceHint(input.text, budgetSpanSaved(input)) + soundingFor(input) + officialSiteHint(input.text);
   }
   /** 14 Dec: for a named exam / body (closed map) the web call is asked to prefer the body's own site. Empty for any other ask. */
   function officialSiteHint(text: string): string {
@@ -7526,7 +7529,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   }
   /** The model-only answer call; `rule` is a fixed correction of an earlier try. */
   function modelGuidance(input: StudentTurnInput, replyLang: ReplyLang, rule = ""): Promise<GuidanceOutcome | undefined> {
-    return timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + choiceHint(input.text, budgetSpanSaved(input)) + soundingFor(input) + shortlistHintFor(input) + rule, replyLang, rule: fieldRule(input.text), ...memoryData(input) }, Math.min(deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS)));
+    return timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + (pathlynksGuestTurn(input) ? assessmentListHint(input.text) : "") + choiceHint(input.text, budgetSpanSaved(input)) + soundingFor(input) + shortlistHintFor(input) + rule, replyLang, rule: fieldRule(input.text), ...memoryData(input) }, Math.min(deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS)));
   }
 
   /**
@@ -7554,7 +7557,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const nextStepFor = (raw: GuidanceNext | undefined, said: string): GuidanceNextStep | undefined => {
       if (raw === undefined || priorFlag || stressSignal(typed ?? input.text)) return undefined;
       const safe = safeNextStep(raw, replyLang, { texts: [GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT], labels: [] });
-      const ask = safe.ask, options = chipsInScope(safe.options, [said, input.text, JSON.stringify(input.mode === "anonymous" ? input.context ?? "" : memoryTurns(input, 6))].join(" "));
+      // 28 Dec (review): a question or option that offers a closed scheme never shows; options answer a question, and level chips only a level question.
+      const ask = safe.ask !== undefined && offersClosedScheme(safe.ask) ? undefined : safe.ask;
+      const options = guidanceNextOptions(ask, said, chipsInScope(safe.options, [said, input.text, JSON.stringify(input.mode === "anonymous" ? input.context ?? "" : memoryTurns(input, 6))].join(" ")).filter((o) => !offersClosedScheme(o)));
       return ask === undefined && options.length === 0 ? undefined
         : { ...(ask !== undefined ? { ask } : {}), ...(options.length > 0 ? { chips: options.map((o) => ({ label: o, ask: o })) } : {}) };
     };

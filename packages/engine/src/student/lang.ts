@@ -949,7 +949,7 @@ export const EXAM_IN_INDIA_LINE =
 export const REPLY_SHAPE_LINE =
   "Reply shape: (1) the fact. (2) One reason tied to THIS student, kept inside the same short answer: when memory holds confirmed facts, name the saved fact and its saved value; with no saved facts, use only what the student said in this chat; when nothing is known about the student, add no reason and never invent one. (3) Then ONE short question back (why that choice, what matters most to them, or whether they have considered an alternative) or 2 to 3 short options the student can tap; both may be given. The question and the options are separate from the answer text and do not count towards its length. The answer itself must not contain a question: the question goes only in \"ask\" (or NEXT), never inside the answer text. The question back moves their plan forward (the country, the course, the level, the intake, a test they have already taken); never ask which format of a test they prefer. Never state or assume a level of study (bachelor's, master's) that neither the student nor memory has given: where it matters, cover both or ask.";
 const STREAM_FIT_LINE =
-  "For a first school stream choice question with a stated interest, no named stream, no explicit measure and no relevant confirmed fact, offer two possible streams. Describe a different concrete activity tied to that interest for each in two short sentences total (about 40 words). Do not rank or recommend either yet, or assume aptitude, eligibility or subject availability. Ask just what they enjoy about that interest in a separate ask or NEXT, in their reply language. An interest in this question alone is not a saved fact. " +
+  "For a first school stream choice question with a stated interest, no named stream, no explicit measure and no relevant confirmed fact, offer two possible streams. Describe a different concrete activity tied to that interest for each in two short sentences total (about 40 words). Do not rank or recommend either yet, or assume aptitude, eligibility or subject availability. Ask just what they enjoy about that interest in a separate ask or NEXT, in their reply language. An interest in this question alone is not a saved fact. The options beside the question are answers to that question (what they enjoy about the interest, or school subjects if it asks about subjects), never the names of the streams. " +
   "When a student weighs two school streams for personal fit without a specific measure, use the first two short sentences to give each stream a distinct reason to consider it. Name one concrete activity per stream. Connect it to a stated interest when relevant. Avoid declaring a universal winner. Give one short question in ask or NEXT about the student's confidence in a subject they mentioned, or which activity they would enjoy if none was mentioned. If they express uncertainty about maths, ask which maths tasks they feel comfortable trying. Never infer low ability from uncertainty. Keep the question separate from the answer and use the student's reply language. " +
   "When they ask which stream suits them and name no interest, and none is saved, do not stop at a list of names: open with what the choice depends on (what they enjoy, the subjects they do well in and the career they have in mind), then say in one plain sentence what the daily study of each stream is like (for example doing experiments and maths, reading accounts and business cases, or reading, writing and discussing society), and ask which of these they enjoy most in school work. A class or grade they said or that is saved is a fact: speak to a student of that class, and do not open the answer by repeating it.";
 const MEASURE_COMPARISON_LINE =
@@ -2540,6 +2540,39 @@ export function canadaExams(text: string, lang: ReplyLang): { message: string; s
     message: `${said[0]}\n\n${level ? said[1] : said[2]}`,
     sources: [...(masters && level ? [CA_PAGES.torontoPg, CA_PAGES.ubcPg, CA_PAGES.mcgillPg] : [CA_PAGES.torontoUg, CA_PAGES.ubcUg, CA_PAGES.mcgillUg]), CA_PAGES.sdsEnded],
   };
+}
+
+/** 28 Dec (T-15): schemes that have closed, each with the day it closed and the official page that says so. A reply never offers one as open: add a row only from an official page. */
+export const CLOSED_SCHEMES: readonly { name: RegExp; closedOn: string; url: string }[] = Object.freeze([
+  { name: /(?<![\p{L}\p{M}])(?:Student\s+Direct\s+Stream|Nigeria\s+Student\s+Express|SDS)(?![\p{L}\p{M}])/u, closedOn: "2024-11-08", url: CA_PAGES.sdsEnded.url },
+]);
+const CLOSED_SAID = /(?<![\p{L}\p{M}])(?:closed|ended|ending|discontinued|scrapped|stopped|withdrawn|abolished|shut\s+down|replaced|no\s+longer|does\s+not\s+exist|doesn['’]t\s+exist|not\s+(?:open|available)|band\s+(?:ho|hai|kar|hua|hui)|khatam|samapt)(?![\p{L}\p{M}])|बंद|खत्म|समाप्त/iu;
+// The full names always count; the bare "SDS" only beside Canada, a study permit, a visa or a student (it is also a safety data sheet).
+const SDS_SETTING = /(?<![\p{L}\p{M}])(?:canada|canadian|study\s+permit|visa|students?|ircc)(?![\p{L}\p{M}])|कनाडा|वीज़ा|वीजा|छात्र/iu;
+/** Does this sentence offer a closed scheme without saying it has closed? */
+export function offersClosedScheme(sentence: string): boolean {
+  return CLOSED_SCHEMES.some((c) => (c.name.test(sentence) && (/Student\s+Direct\s+Stream|Nigeria\s+Student\s+Express/u.test(sentence) || SDS_SETTING.test(sentence)))) && !CLOSED_SAID.test(sentence);
+}
+// A sentence that goes on about the dropped one ("It was fast.") goes with it.
+const GOES_ON = /^\s*(?:it|this|that|they|ye|yeh|isme|isse|यह|ये|इस|उस|वह)(?![\p{L}\p{M}])/iu;
+const EVERY_ACCEPTS = /(?<![\d.,])100\s?(?:%|percent|per\s?cent|प्रतिशत)\s+(?:of\s+)?(?:the\s+|all\s+)?(?:[\p{L}\p{M}]+\s+)?(?:universit|institution|college|school|programme|program|संस्थ|यूनिवर्सिट|कॉलेज)/iu;
+const EVERY_ACCEPTS_TAIL = /(?<![\d.,])100\s?(?:%|percent|per\s?cent)\b/iu;
+/** A sentence that offers a closed scheme as open, or says every institution accepts a test, is dropped; the rest of the reply is untouched. Applied to model text. */
+export function withoutClosedOffers(message: string): string {
+  let changed = false, dropped = false;
+  const every = (p: string): boolean => EVERY_ACCEPTS.test(p) || (EVERY_ACCEPTS_TAIL.test(p) && /\b(?:accept\w*|recogni[sz]\w*)\b/iu.test(p) && /\b(?:ielts|toefl|pte|duolingo)\b/iu.test(p));
+  const out = message.split("\n").map((line) => {
+    const parts = line.split(/(?<=[.!?।])\s+/u);
+    const kept = parts.filter((p) => {
+      const drop = offersClosedScheme(p) || every(p) || (dropped && GOES_ON.test(p) && !CLOSED_SAID.test(p));
+      dropped = drop;
+      return !drop;
+    });
+    if (kept.length === parts.length) return line;
+    changed = true;
+    return kept.length > 0 ? kept.join(" ") : null;
+  }).filter((l): l is string => l !== null).join("\n");
+  return changed ? out.trim() : message;
 }
 
 /** 23 Dec (T-15): the English minimums three Canadian universities publish, each read on its own page on 23 Dec 2026. Other countries keep the plain "check the course page" line.
