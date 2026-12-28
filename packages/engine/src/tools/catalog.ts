@@ -4,7 +4,7 @@
  * entry reads its label, purpose, auth and link from an existing recipe (see tests/tool-catalog.test.ts).
  */
 import { A2UI_VC_CATALOG_V1, A2UI_VERSION, UiComponentSchema, UiSurfaceSchema, type Source, type UiAction, type UiComponent, type UiSurface } from "@vc/schemas";
-import { crisisGuard } from "../guards/crisis.js";
+import { crisisGuard, stressSignal } from "../guards/crisis.js";
 import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, recipeLink, type SiteSearch } from "./navigate.js";
 import { countriesInLocalized, type ReplyLang } from "../student/lang.js";
 
@@ -1319,11 +1319,20 @@ const APPLY_STATUS = W(String.raw`\bstatus\b|\btrack(?:ing)?\b|\bresult\b|स्
 const NOT_FROM_INDIA = W(String.raw`\b(?:i\s*(?:am|'m)|im|main|mai)\s+(?:an?\s+)?(?:german|eu|european|swiss|austrian|american|british)\b|\b(?:i\s*(?:am|'m)|im)\s+from\s+(?!india)\w+|\bgerman\s+(?:school\s+leavers?|citizens?|nationals?|residents?)\b|\bnon[\s-]*indian\b|(?:मैं|मै)\s+(?:एक\s+)?(?:जर्मन|यूरोपीय|अमेरिकी|ब्रिटिश)|जर्मन\s+(?:नागरिक|निवासी)|\bgerman\s+(?:hoon|hun|hu)\b`);
 const OTHER_PLACE = (t: string): boolean => [UK, CANADA, FRANCE, NEW_ZEALAND, IRELAND_FIG, AUSTRALIA_FIG, OTHER_COUNTRY, EXTRA_PLACE].some((re) => re.test(t));
 const dmy = (en: string, hiLatn: string, hi: string, lang: Lang): string => ({ en, "hi-Latn": hiLatn, hi })[lang];
+/** What the student wrote in this turn, without the earlier question a guest's or a signed-in student's follow-up carries. */
+const ownWords = (text: string): string => (text ?? "").split(/\s*\((?:follow-up to: "|about the earlier question: )/iu)[0]!;
+/** A turn that needs care gets no list or steps from this file, whichever words say so. */
+const needsCare = (text: string): boolean => crisisGuard(text).level !== "none" || stressSignal(text);
+/** "After class 10", "10th ke baad", "I am in class 9", "my 12 year old": too early for a degree. A mark next to a later level ("10th 85%, 12th 90%") is not. */
+const BEFORE_CLASS_12 = W(String.raw`\b(?:after|in|from)\s+(?:my\s+)?(?:(?:class|grade|std|standard)\s*(?:[1-9]|10|ix|x)|(?:[1-9]|10)(?:th|nd|rd|st))\b|\b(?:class|grade|std)\s*(?:[1-9]|10)(?:th)?\s+(?:student|mein|me|main|ke\s+baad)\b|\b(?:[1-9]|10)th\s+(?:ke\s+baad|(?:class\s+)?(?:mein|me|main)\s+h\w+|(?:class\s+|grade\s+)?student)\b|\b(?:[5-9]|1[0-5])[\s-]*(?:years?|yrs?)[\s-]*old\b|(?:[1-9]|10|[१-९]|१०)\s*(?:वीं|वी)\s+(?:कक्षा\s+)?(?:के\s+बाद|में\s+ह)|(?:नौवीं|दसवीं)\s+(?:कक्षा\s+)?(?:के\s+बाद|में\s+ह)`);
+const CLASS_12_NAMED = W(String.raw`\b12th\b|\b(?:class|grade|std|standard|after)\s*12\b|\bxii\b|\btwelfth\b|12\s*वीं|१२\s*वीं|बारहवीं`);
+/** A child, or a student who has not reached class 12, with no later level named in the same words. */
+const tooYoungForDegree = (t: string): boolean => feesLevel(t) !== "master" && !CLASS_12_NAMED.test(t) && (BEFORE_CLASS_12.test(t) || (SCHOOL_AGE.test(t) && feesLevel(t) === undefined));
 /** The application steps for Germany (APS, uni-assist, language, visa money) for a how-to-apply ask about Germany alone, or undefined. The dMAT note is for master's asks and open asks. */
 export function germanyApplyFacts(text: string, lang: Lang): { message: string; sources: Source[] } | undefined {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
   if (!(GERMANY.test(t) || GERMAN_UNI.test(t)) || !APPLY_ASK.test(t) || OTHER_PLACE(t.replace(/\bindian?\b/gu, " "))) return undefined;
-  if ([SCHOLARSHIP_ASK, MONEY_ASK, TUITION_ONLY, DISTRESS, NOT_APPLY_TOPIC, APPLY_VISA, APPLY_STATUS, PHD_ASK, NOT_FROM_INDIA].some((re) => re.test(t))) return undefined;
+  if ([SCHOLARSHIP_ASK, MONEY_ASK, TUITION_ONLY, DISTRESS, NOT_APPLY_TOPIC, APPLY_VISA, APPLY_STATUS, PHD_ASK, NOT_FROM_INDIA].some((re) => re.test(t)) || tooYoungForDegree(t) || needsCare(text)) return undefined;
   const level = feesLevel(t), dmat = level === "master", school = level === "bachelor" && AT_SCHOOL.test(t), de = FIGURES[0]!;
   const d = D28(lang), bd = ({ en: "checked 5 Dec 2026", "hi-Latn": "5 Dec 2026 ko dekha", hi: "5 दिसंबर 2026 को देखा" })[lang];
   const steps: string[] = [
@@ -1364,7 +1373,7 @@ const HOW_ASK = W(String.raw`\bhow\b|\bsteps?\b|\bprocess\b|\bprocedure\b|\bkais
 const DEADLINE_ASK = W(String.raw`\bdeadlines?\b|\blast\s+date\b|\bwhen\b|\bkab\b|\bhow\s+(?:much|many|long|hard|difficult|likely|late|early)\b|कब|आखिरी|अंतिम`);
 /** The steps above, only when the student's own words (not the question a follow-up carries) ask how to apply. A documents or deadline ask keeps its own answer. */
 export function germanyApplySteps(text: string, lang: Lang): { message: string; sources: Source[] } | undefined {
-  const own = (text ?? "").split(' (follow-up to: "')[0]!.normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
+  const own = ownWords(text).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
   if (!APPLY_ASK.test(own) || !HOW_ASK.test(own) || DEADLINE_ASK.test(own) || DOCUMENTS_ASK.test(own)) return undefined;
   return germanyApplyFacts(text, lang);
 }
@@ -1403,7 +1412,7 @@ const PHD_ASK = W(String.raw`\bph\.?\s?d\b|\bdoctora\w*|पीएचडी`);
 /** Scholarships open to Indian students for a scholarship ask about exactly one of the UK, Germany, Canada or France: only those at the level asked (both when none is named), each with what it pays, its window and its official page. */
 export function indiaScholarships(text: string, lang: Lang): { message: string; sources: Source[] } | undefined {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
-  if (!SCHOLARSHIP_ASK.test(t) || DISTRESS.test(t) || SCHOOL_AGE.test(t) || PHD_ASK.test(t) || SCHOLARSHIP_EXPLAIN.test(t)) return undefined;
+  if (!SCHOLARSHIP_ASK.test(ownWords(t)) || [DISTRESS, SCHOOL_AGE, PHD_ASK, NOT_APPLY_TOPIC, SCHOLARSHIP_EXPLAIN].some((re) => re.test(t)) || tooYoungForDegree(t) || needsCare(text)) return undefined;
   const hits = Object.entries(SCH_COUNTRY).filter(([, [re]]) => re.test(t)).map(([k]) => k);
   // 28 Dec review: any second country the engine's own list finds (UAE, Dubai, Japan, Singapore, Scotland with Germany...) means no single-country list.
   const named = new Set(countriesInLocalized(t).filter((c) => c !== "india").map((c) => (["england", "scotland", "wales"].includes(c) ? "uk" : c)));

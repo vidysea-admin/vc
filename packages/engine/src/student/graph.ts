@@ -6695,8 +6695,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     {
       // 28 Dec: the checked list for Indian students (UK, Germany, Canada, France) stands when the web answer has no source; a sourced one keeps its own text.
       const schLang = replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en";
-      const india = (guidance?.sources ?? []).length === 0 ? indiaScholarships(input.text, schLang) : undefined;
-      if (india) return { ...reply([india.message, guideNextAsk(input.text, schLang)].join("\n\n"), india.sources), guidanceAnswer: { searchFailed } };
+      const india = !priorFlag && (guidance?.sources ?? []).length === 0 ? indiaScholarships(input.text, schLang) : undefined;
+      if (india) return { ...reply([india.message, guideNextAsk(input.text, schLang, fieldIn(input.text) !== undefined) ?? ""].filter((x) => x !== "").join("\n\n"), india.sources), guidanceAnswer: { searchFailed } };
       const sch = scholarshipFallback(input.text, replyLang, standaloneGuest);
       if (sch && (guidance?.sources.length === 0 || sch.sources.length > 1)) return { ...reply(sch.message, sch.sources), guidanceAnswer: { searchFailed } };
     }

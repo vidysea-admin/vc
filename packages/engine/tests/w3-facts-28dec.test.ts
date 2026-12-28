@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
-import { FIGURES, documentsHint, STUDY_BUDGETS, figureSources, germanyApplyFacts, indiaScholarships, isOfficialSource, studyBudgetFor, studyCostLine } from "../src/tools/catalog.js";
+import { FIGURES, documentsHint, STUDY_BUDGETS, figureSources, germanyApplyFacts, germanyApplySteps, indiaScholarships, isOfficialSource, studyBudgetFor, studyCostLine } from "../src/tools/catalog.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
@@ -391,4 +391,42 @@ test("28 Dec (T-01) graph: the Germany budget card names the fee of the level as
   assert.notEqual(master.m, bachelor.m);
   assert.doesNotMatch(master.m, /€2,000|€3,000/u, "no bachelor's amount");
   assert.doesNotMatch(bachelor.m, /€4,000|€6,000/u, "no master's amount");
+});
+
+test("28 Dec review 9: the question a signed-in follow-up carries never brings the steps or the scholarship list on its own", () => {
+  for (const [own, carried] of [["Do I need IELTS?", "How do I apply to a university in Germany?"], ["which is better?", "How do I apply in Germany for masters"]] as const) {
+    for (const text of [`${own} (follow-up to: "${carried}")`, `${own} (about the earlier question: "${carried}")`]) assert.equal(germanyApplySteps(text, "en"), undefined, text);
+  }
+  assert.ok(germanyApplySteps('How do I apply? (about the earlier question: "Universities in Germany for computer science")', "en"), "the country may come from the earlier question");
+  for (const text of ['which is better? (about the earlier question: "scholarships for Indian students in the UK")', 'which is better? (follow-up to: "scholarships for Indian students in the UK")']) assert.equal(indiaScholarships(text, "en"), undefined, text);
+  assert.ok(indiaScholarships('any scholarships? (about the earlier question: "a master\'s in the UK")', "en"));
+});
+
+test("28 Dec review 10: a child or a student before class 12 gets neither the steps nor the list; a class 12 or later student still does", () => {
+  for (const who of ["after class 10", "after 10th", "my son is 8 years old,", "I am in class 9,", "10th ke baad", "main 9th mein hoon,", "10वीं के बाद", "दसवीं के बाद", "for my 12 year old daughter"]) {
+    assert.equal(germanyApplySteps(`${who} how to apply to a university in Germany`, "en"), undefined, who);
+    assert.equal(indiaScholarships(`${who} scholarships for studying in Germany`, "en"), undefined, who);
+  }
+  for (const who of ["after class 12", "I got 85% in 10th and 90% in 12th,", "12वीं के बाद", "I have 80% in 10th, for masters", "after BTech", "my son wants a master's,"]) {
+    assert.ok(germanyApplySteps(`${who} how to apply to a university in Germany`, "en"), who);
+  }
+});
+
+test("28 Dec review 11: words of distress get neither the steps nor the list, whichever way they are said", () => {
+  for (const bad of ["I don't want to live anymore", "jeena nahi chahta", "मुझे जीना नहीं है", "I feel worthless and I can't cope with the pressure", "मुझे बहुत तनाव है,"]) {
+    assert.equal(germanyApplySteps(`${bad} how do I apply to a university in Germany`, "en"), undefined, bad);
+    assert.equal(indiaScholarships(`${bad} scholarships in Germany`, "en"), undefined, bad);
+  }
+  assert.equal(indiaScholarships("scholarships and jobs in Germany after my studies", "en"), undefined, "a jobs ask");
+});
+
+test("28 Dec review 12 graph: a turn that needs care gets no steps and no list; a named subject is not asked again", async () => {
+  for (const q of ["I don't want to live, how do I apply to Germany?", "jeena nahi chahta, Germany mein scholarship kaise milegi"]) {
+    const out = await site(MODEL)(q);
+    for (const lead of Object.values(LEAD)) assert.ok(!out.m.includes(lead), out.m);
+    assert.doesNotMatch(out.m, /Deutschlandstipendium/u, out.m);
+  }
+  const named = await site("Two awards fit you.")("Scholarships for a master's in computer science in the UK");
+  assert.match(named.m, /Commonwealth/u);
+  assert.doesNotMatch(named.m, /Which subject do you want to study/u, named.m);
 });
