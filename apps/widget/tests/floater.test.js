@@ -4242,7 +4242,8 @@ test("dx mount: chats, history and memory load from VC's own paths with a bearer
   assert.equal(JSON.parse(turn.init.body).text, "Which course?");
   assert.ok(JSON.parse(turn.init.body).clientTurnId);
   for (const c of w.vcCalls()) {
-    assert.ok(c.url.startsWith(DX_CHAT + "/"), c.url);
+    // 28 Dec: the one other student route is the handover preview, read once when the panel opens (same bearer, same checks below)
+    assert.ok(c.url.startsWith(DX_CHAT + "/") || c.url.startsWith(DX_CHAT.replace(/\/chat$/, "") + "/handover/preview"), c.url);
     assert.equal(c.init.headers.authorization, "Bearer site.tok.SECRET1");
     assert.equal(c.init.credentials, "omit");
     assert.equal(c.init.redirect, "error");

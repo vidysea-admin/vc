@@ -20,3 +20,10 @@ test("the counsellor handover routes are in the route table for counsellor and a
   for (const r of mine) assert.deepEqual([...(r.roles as readonly string[])], ["counsellor", "admin"]);
   assert.ok(!API_ROUTES.some((r) => r.path.includes("/handover") && r.path.startsWith("/v1/students/")));
 });
+
+test("28 Dec: the create body document requires the owner tag, 16 lower-case hex", () => {
+  const post = (HANDOVER_STUDENT_API.paths as any)["/v1/students/{studentId}/handover/requests"].post;
+  const schema = post.requestBody.content["application/json"].schema;
+  assert.ok(schema.required.includes("owner"));
+  assert.equal(schema.properties.owner.pattern, "^[0-9a-f]{16}$");
+});

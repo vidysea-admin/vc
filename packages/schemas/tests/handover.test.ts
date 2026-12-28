@@ -7,21 +7,23 @@ import {
 } from "../src/index.js";
 
 const KEY = "k".repeat(20);
+const OWNER = "0123456789abcdef";
 
 test("a create body takes known parts within their limits and nothing else", () => {
-  assert.ok(HandoverCreateBodySchema.safeParse({ requestKey: KEY, parts: [{ key: "question", value: " Which course? " }] }).success);
-  const trimmed = HandoverCreateBodySchema.parse({ requestKey: KEY, parts: [{ key: "goal", value: "  doctor " }] });
+  assert.ok(HandoverCreateBodySchema.safeParse({ requestKey: KEY, owner: OWNER, parts: [{ key: "question", value: " Which course? " }] }).success);
+  const trimmed = HandoverCreateBodySchema.parse({ requestKey: KEY, owner: OWNER, parts: [{ key: "goal", value: "  doctor " }] });
   assert.equal(trimmed.parts[0]!.value, "doctor");
   const bad = [
-    { requestKey: KEY, parts: [] },
-    { requestKey: "short", parts: [{ key: "goal", value: "x" }] },
-    { requestKey: KEY, parts: [{ key: "phone", value: "9999999999" }] },
-    { requestKey: KEY, parts: [{ key: "goal", value: "x" }, { key: "goal", value: "y" }] },
-    { requestKey: KEY, parts: [{ key: "goal", value: "x".repeat(HANDOVER_PART_LIMITS.goal + 1) }] },
-    { requestKey: KEY, parts: [{ key: "goal", value: "   " }] },
-    { requestKey: KEY, parts: [{ key: "goal", value: "x" }], studentId: "stu-1" },
-    { requestKey: KEY, parts: [{ key: "goal", value: "x", extra: 1 }] },
+    { requestKey: KEY, owner: OWNER, parts: [] },
+    { requestKey: "short", owner: OWNER, parts: [{ key: "goal", value: "x" }] },
+    { requestKey: KEY, owner: OWNER, parts: [{ key: "phone", value: "9999999999" }] },
+    { requestKey: KEY, owner: OWNER, parts: [{ key: "goal", value: "x" }, { key: "goal", value: "y" }] },
+    { requestKey: KEY, owner: OWNER, parts: [{ key: "goal", value: "x".repeat(HANDOVER_PART_LIMITS.goal + 1) }] },
+    { requestKey: KEY, owner: OWNER, parts: [{ key: "goal", value: "   " }] },
+    { requestKey: KEY, owner: OWNER, parts: [{ key: "goal", value: "x" }], studentId: "stu-1" },
+    { requestKey: KEY, owner: OWNER, parts: [{ key: "goal", value: "x", extra: 1 }] },
   ];
+  bad.push({ requestKey: KEY, parts: [{ key: "goal", value: "x" }] }, { requestKey: KEY, owner: "ABCDEF0123456789", parts: [{ key: "goal", value: "x" }] }, { requestKey: KEY, owner: "0123", parts: [{ key: "goal", value: "x" }] }); // 28 Dec: the owner tag is required, 16 lower-case hex
   for (const b of bad) assert.equal(HandoverCreateBodySchema.safeParse(b).success, false, JSON.stringify(b));
 });
 

@@ -328,6 +328,18 @@
     ["projects", 600, 1], ["activities", 600, 0], ["work_experience", 600, 0], ["career_goal", 300, 1], ["why_course", 600, 1], ["why_university", 600, 1], ["my_points", 2000, 1], ["budget", 300, 0]];
   var DRAFT_DOCS = ["passport", "class_10_marksheet", "class_12_marksheet", "transcript", "degree_certificate", "test_scores", "statement_of_purpose", "recommendation_letters", "resume"];
   var DRAFTS_MAX = 5;
+  // 28 Dec: the few words of "Ask a human counsellor" the server does not send (the entry, waiting and error lines). Hinglish and Hindi are not yet read by a person.
+  var HO_TEXT = {
+    en: { close: "Close", changed: "The account signed in here changed. Please open \"Ask a human counsellor\" again.", entry: "Ask a human counsellor", checking: "Checking...", sending: "Sending...", keepOne: "Keep at least one line to send.", masked: "Hidden before sending:",
+      busy: "Lots of requests right now. Please wait a few seconds and press again. Your words are kept.", later: "That did not work just now. Please try again in a moment. Your words are kept.",
+      offline: "No connection. Please try again. Your words are kept.", conflict: "This cannot be changed now. Please open your request again." },
+    "hi-Latn": { close: "Band karein", changed: "Yahan sign-in kiya hua account badal gaya hai. Kripya \"Insaani counsellor se poochhein\" phir se kholein.", entry: "Insaani counsellor se poochhein", checking: "Dekh rahe hain...", sending: "Bhej rahe hain...", keepOne: "Bhejne ke liye kam se kam ek line rakhein.", masked: "Bhejne se pehle chhupaya gaya:",
+      busy: "Abhi bahut requests hain. Kuch second ruk kar phir dabayein. Aapke shabd bache hain.", later: "Abhi yeh nahi ho paya. Thodi der mein phir koshish karein. Aapke shabd bache hain.",
+      offline: "Connection nahi hai. Phir koshish karein. Aapke shabd bache hain.", conflict: "Ab ise badla nahi ja sakta. Apni request phir se kholein." },
+    hi: { close: "\u092c\u0902\u0926 \u0915\u0930\u0947\u0902", changed: "\u092f\u0939\u093e\u0901 \u0938\u093e\u0907\u0928-\u0907\u0928 \u0915\u093f\u092f\u093e \u0939\u0941\u0906 \u0905\u0915\u093e\u0909\u0902\u091f \u092c\u0926\u0932 \u0917\u092f\u093e \u0939\u0948\u0964 \u0915\u0943\u092a\u092f\u093e \"\u0915\u093f\u0938\u0940 \u0907\u0902\u0938\u093e\u0928\u0940 \u0915\u093e\u0909\u0902\u0938\u0932\u0930 \u0938\u0947 \u092a\u0942\u091b\u0947\u0902\" \u092b\u093f\u0930 \u0938\u0947 \u0916\u094b\u0932\u0947\u0902\u0964", entry: "\u0915\u093f\u0938\u0940 \u0907\u0902\u0938\u093e\u0928\u0940 \u0915\u093e\u0909\u0902\u0938\u0932\u0930 \u0938\u0947 \u092a\u0942\u091b\u0947\u0902", checking: "\u0926\u0947\u0916 \u0930\u0939\u0947 \u0939\u0948\u0902...", sending: "\u092d\u0947\u091c \u0930\u0939\u0947 \u0939\u0948\u0902...", keepOne: "\u092d\u0947\u091c\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u0915\u092e \u0938\u0947 \u0915\u092e \u090f\u0915 \u0932\u093e\u0907\u0928 \u0930\u0916\u0947\u0902\u0964", masked: "\u092d\u0947\u091c\u0928\u0947 \u0938\u0947 \u092a\u0939\u0932\u0947 \u091b\u093f\u092a\u093e\u092f\u093e \u0917\u092f\u093e:",
+      busy: "\u0905\u092d\u0940 \u092c\u0939\u0941\u0924 \u0905\u0928\u0941\u0930\u094b\u0927 \u0939\u0948\u0902\u0964 \u0915\u0941\u091b \u0938\u0947\u0915\u0902\u0921 \u0930\u0941\u0915\u0915\u0930 \u092b\u093f\u0930 \u0926\u092c\u093e\u090f\u0901\u0964 \u0906\u092a\u0915\u0947 \u0936\u092c\u094d\u0926 \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u0948\u0902\u0964", later: "\u0905\u092d\u0940 \u092f\u0939 \u0928\u0939\u0940\u0902 \u0939\u094b \u0938\u0915\u093e\u0964 \u0925\u094b\u0921\u093c\u0940 \u0926\u0947\u0930 \u092e\u0947\u0902 \u092b\u093f\u0930 \u0915\u094b\u0936\u093f\u0936 \u0915\u0930\u0947\u0902\u0964 \u0906\u092a\u0915\u0947 \u0936\u092c\u094d\u0926 \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u0948\u0902\u0964",
+      offline: "\u0915\u0928\u0947\u0915\u094d\u0936\u0928 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964 \u092b\u093f\u0930 \u0915\u094b\u0936\u093f\u0936 \u0915\u0930\u0947\u0902\u0964 \u0906\u092a\u0915\u0947 \u0936\u092c\u094d\u0926 \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u0948\u0902\u0964", conflict: "\u0905\u092c \u0907\u0938\u0947 \u092c\u0926\u0932\u093e \u0928\u0939\u0940\u0902 \u091c\u093e \u0938\u0915\u0924\u093e\u0964 \u0905\u092a\u0928\u0940 \u0930\u093f\u0915\u094d\u0935\u0947\u0938\u094d\u091f \u092b\u093f\u0930 \u0938\u0947 \u0916\u094b\u0932\u0947\u0902\u0964" }
+  };
   var DRAFT_TEXT = {
     en: {
       title: "My application draft", open: "Open my application draft",
@@ -1284,22 +1296,22 @@
   function createDirectClient(o) {
     var tokens = o.tokens || createTokenSession(o);
     var base = String(o.apiBase || "").replace(/\/+$/, "");
-    function sendOnce(t, path, init) {
+    function sendOnce(t, path, init, outside) {
       var headers = { authorization: "Bearer " + t.token, accept: init.stream === true ? "text/event-stream, application/json" : "application/json" };
       if (init.body !== undefined) headers["content-type"] = "application/json";
-      return o.transport(base + "/v1/students/" + encodeURIComponent(t.studentId) + "/chat" + path,
+      return o.transport(base + "/v1/students/" + encodeURIComponent(t.studentId) + (outside ? "" : "/chat") + path, // 28 Dec: outside = a student route that is not under /chat (handover)
         Object.assign({}, init, { stream: undefined, headers: headers, credentials: "omit", redirect: "error", cache: "no-store" }));
     }
     function cancelled(init) { return !!(init.signal && init.signal.aborted); }
-    async function call(path, init, singleAttempt) {
+    async function call(path, init, singleAttempt, outside) {
       var i = init || {};
       var t = await tokens.get();
       if (cancelled(i)) throw new Error("Cancelled");
-      var res = await sendOnce(t, path, i);
+      var res = await sendOnce(t, path, i, outside);
       if (!res || res.status !== 401 || singleAttempt) return res;
       t = await tokens.get(t.token);
       if (cancelled(i)) throw new Error("Cancelled");
-      return sendOnce(t, path, i);
+      return sendOnce(t, path, i, outside);
     }
     return {
       call: call, tokens: tokens,
@@ -1429,6 +1441,13 @@
       ".saverow,.actrow{margin-top:6px}.actrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.savebtns{display:flex;flex-wrap:wrap;gap:8px}.savebtns .uibtn{min-height:40px}",
       ".uibtn{align-self:flex-start;display:inline-block;padding:6px 14px;min-height:32px;box-sizing:border-box;border-radius:999px;border:1px solid var(--c);background:transparent;color:inherit;font:inherit;font-weight:700;font-size:13px;text-decoration:none;cursor:pointer}.uibtn.primary{background:var(--c);color:var(--ct)}",
       ".uibtn:disabled{opacity:.55;cursor:not-allowed}",
+      // 28 Dec: Ask a human counsellor: a quiet link in the footer, and its card in the chat
+      ".horow{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 10px;margin-bottom:2px}.horow[hidden]{display:none}",
+      ".holink{padding:6px 8px;min-height:32px;border:0;background:transparent;color:var(--navy);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}.holine{font-size:.74rem;color:var(--muted)}",
+      ".hocard{display:flex;flex-direction:column;gap:6px;max-width:100%}.hocard:focus{outline:2px solid var(--c);outline-offset:2px}.holabel{font-size:12px;font-weight:700;margin-top:4px}",
+      ".hocard textarea{width:100%;min-height:44px;font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;resize:vertical}",
+      ".hoskip{display:flex;align-items:center;gap:6px;font-size:12px}.hoskip input{width:18px;height:18px}.hocrisis{margin:0;padding:8px 10px;border:1px solid var(--red);border-radius:8px;color:var(--red-ink);white-space:pre-wrap;overflow-wrap:anywhere}",
+      ".horeply{white-space:pre-wrap}.honote{margin:0;font-size:12px;color:var(--muted)}.honote[data-error]{color:var(--red-ink)}",
       ".signin{display:inline-block;padding:6px 16px;border-radius:999px;background:var(--c);color:var(--ct);font-weight:700;text-decoration:none}",
       ".mic{flex:none;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line-2);border-radius:999px;background:var(--mic-bg);color:var(--navy);cursor:pointer;font:inherit;font-weight:600}",
       ".mic[hidden]{display:none}",
@@ -1768,6 +1787,242 @@
     var foot = el(doc, "div", "foot");
     foot.appendChild(el(doc, "span", "", FOOTER_TOP));
     foot.appendChild(el(doc, "span", "help", FOOTER_HELP));
+
+    // ---- 28 Dec: "Ask a human counsellor", the student's side. Signed-in only. The server's own texts are used wherever it sends them; HO_TEXT holds only what it does not.
+    // Nothing is stored (no storage, cookie, address or console); what the student typed and the request key live in this closure and go with hoReset.
+    // The form and the request card are built only from answers read when the entry is pressed, and only when the preview and the list carry the same owner tag
+    // (the server's short tag of the signed-in student). The host session can change under the page; words read for one student are never shown or sent for another.
+    var hoRow = null, hoEntry = null, hoLine = null, hoCard = null, hoNote = null, hoForm = false, hoCrisis = "", hoData = null, hoOwner = "", hoKey = "", hoPending = "";
+    var hoSending = false, hoActing = false, hoEpoch = 0, hoAsked = -1, hoOpenSeq = 0, hoPressSeq = 0;
+    if (auth && authValid) {
+      hoRow = el(doc, "div", "horow"); hoRow.hidden = true;
+      hoEntry = el(doc, "button", "holink", HO_TEXT.en.entry); hoEntry.type = "button";
+      hoLine = el(doc, "span", "holine");
+      hoRow.appendChild(hoEntry); hoRow.appendChild(hoLine);
+      foot.insertBefore(hoRow, foot.children[0] || null);
+    }
+    var HO_OWNER_RE = /^[0-9a-f]{16}$/;
+    function hoSay(text) { status.textContent = text; } // the widget's own live region
+    function hoWords(lang) { return HO_TEXT[lang || (hoData && hoData.lang) || "en"] || HO_TEXT.en; }
+    function hoTextsOk(t) {
+      return !!t && typeof t === "object" && ["title", "whatIsShared", "notShared", "editHint", "removeLabel", "confirmLabel", "cancelLabel", "replyHeading", "helpedAsk", "helpedYes", "helpedNo", "helpedThanks", "withdrawLabel"].every(function (k) { return typeof t[k] === "string"; }) &&
+        !!t.partLabels && typeof t.partLabels === "object" && !!t.status && typeof t.status === "object";
+    }
+    // The answer of a preview, with the language it was asked in kept beside its texts; null when it is not a usable "yes, here".
+    function hoParse(b, lang) {
+      if (!b || typeof b !== "object" || b.enabled !== true || !Array.isArray(b.parts) || !hoTextsOk(b.texts) || typeof b.owner !== "string" || !HO_OWNER_RE.test(b.owner)) return null;
+      return { owner: b.owner, lang: lang, texts: b.texts, parts: b.parts.filter(function (p) { return p && typeof p.key === "string" && typeof p.value === "string" && p.maxLength > 0; }) };
+    }
+    function hoRemoveCard() { if (hoCard && hoCard.parentNode) hoCard.parentNode.removeChild(hoCard); hoCard = null; hoNote = null; hoForm = false; }
+    // Sign-out, another student, a token change or a closed window: no word of the first student stays.
+    function hoReset(hideEntry) {
+      ++hoEpoch; hoRemoveCard(); hoKey = ""; hoCrisis = ""; hoSending = false; hoActing = false;
+      if (hideEntry !== false) { hoData = null; hoOwner = ""; hoPending = ""; hoAsked = -1; if (hoLine) hoLine.textContent = ""; if (hoRow) hoRow.hidden = true; }
+    }
+    // The signed-in account is not the one the words belong to: everything of the first goes, one plain line is said, and the entry is read again for the one signed in now.
+    function hoChanged() {
+      var w = hoWords(draftLang());
+      hoReset(true); hoPending = w.changed; hoSay(w.changed); hoCheck();
+    }
+    function hoNewKey() {
+      var out = "", bytes = null;
+      try { if (win.crypto && win.crypto.getRandomValues) { bytes = new Uint8Array(24); win.crypto.getRandomValues(bytes); } } catch (e) { bytes = null; }
+      for (var i = 0; i < 24; i++) out += GUEST_CHAT_ALPHABET.charAt((bytes ? bytes[i] : Math.floor(Math.random() * 64)) % 64);
+      return out;
+    }
+    function hoPath(p, lang) { return p + (p.indexOf("?") < 0 ? "?" : "&") + "lang=" + encodeURIComponent(lang); }
+    // One call. A 401/403 (sign-out, another student) clears everything here and answers null. A 404 "not_available" (or, for a read, any 404) means the feature is not here: same.
+    // An action's 404 "not_found" (an unknown request) is answered to the caller, which reads the list again.
+    async function hoCall(path, method, body, action) {
+      var epoch = hoEpoch, r = await resource(path, method, body, undefined, true);
+      if (epoch !== hoEpoch || destroyed) return null;
+      if (r.status === 401 || r.status === 403) { hoReset(true); return null; }
+      if (r.status === 404 && !(action && r.body && r.body.error === "not_found")) { hoReset(true); return null; }
+      return r;
+    }
+    function hoErrorLine(r, lang) {
+      var w = hoWords(lang);
+      return r.status === 429 ? w.busy : r.status === 409 ? w.conflict : r.status === 0 ? w.offline : w.later;
+    }
+    // The line beside the entry follows what the student's last known request is.
+    function hoSetLine(req) {
+      if (!hoLine) return;
+      hoLine.textContent = req && typeof req.statusText === "string" && (req.status === "sent" || req.status === "seen" || (req.status === "replied" && req.canMarkHelped)) ? req.statusText : "";
+    }
+    // Asked when the panel opens, at most once per opening; never awaited by the chat. It decides whether the entry shows. It never builds a form and never shows a request.
+    function hoCheck() {
+      if (!hoRow || destroyed || hoAsked === (closings | 0)) return;
+      hoAsked = closings | 0;
+      var epoch = hoEpoch, seq = ++hoOpenSeq, lang = draftLang(), opening = hoAsked;
+      resource(hoPath("/handover/preview", lang), "GET", undefined, undefined, true).then(function (r) {
+        if (destroyed || epoch !== hoEpoch || seq !== hoOpenSeq) return; // an answer from an earlier opening or a reset
+        if (r.status === 401 || r.status === 403 || r.status === 404) { hoReset(true); hoAsked = opening; return; }
+        if (!r.ok) { hoRow.hidden = true; return; } // no answer or busy: no entry for this opening, an open form stays
+        var data = r.status === 200 ? hoParse(r.body, lang) : null;
+        if (!data) { hoReset(true); hoAsked = opening; return; } // feature off, or an answer without a valid owner: not here
+        var known = hoOwner || (hoData && hoData.owner) || "";
+        if (known && known !== data.owner) { hoReset(true); hoAsked = opening; }
+        if (!hoCard) hoData = data; // texts and parts under an open card are never replaced
+        hoEntry.textContent = hoWords(hoData ? hoData.lang : lang).entry; hoEntry.setAttribute("lang", hoData ? hoData.lang : lang);
+        hoRow.hidden = false;
+        if (hoPending) { hoLine.textContent = hoPending; hoPending = ""; }
+      }, function () { if (!destroyed && epoch === hoEpoch && seq === hoOpenSeq) hoRow.hidden = true; });
+    }
+    function hoAdd(node) { hoRemoveCard(); hoCard = node; log.insertBefore(node, typing); log.scrollTop = log.scrollHeight; }
+    function hoCardBase(data) {
+      var c = el(doc, "div", "uicard hocard"); c.setAttribute("role", "group"); c.setAttribute("aria-label", data.texts.title); c.setAttribute("tabindex", "-1"); c.setAttribute("lang", data.lang);
+      if (hoCrisis) c.appendChild(el(doc, "p", "hocrisis", hoCrisis)); // plain text, read out once by the log it sits in
+      return c;
+    }
+    function hoPartLabel(data, key) { var l = data.texts.partLabels[key]; return typeof l === "string" ? l : key; }
+    function hoShowForm(data) {
+      var c = hoCardBase(data), t = data.texts;
+      c.appendChild(el(doc, "p", "uitext h5", t.title));
+      c.appendChild(el(doc, "p", "uitext", t.whatIsShared));
+      c.appendChild(el(doc, "p", "uitext caption", t.editHint));
+      var boxes = [];
+      var parts = data.parts.length ? data.parts : [{ key: "question", value: "", maxLength: 400 }];
+      parts.forEach(function (p, i) {
+        var id = "vc-ho-" + i, label = el(doc, "label", "holabel", hoPartLabel(data, p.key)); label.setAttribute("for", id);
+        var box = el(doc, "textarea"); box.id = id; box.rows = 2; box.value = p.value; box.maxLength = p.maxLength; box.setAttribute("maxlength", String(p.maxLength)); box.setAttribute("aria-label", hoPartLabel(data, p.key));
+        var skip = el(doc, "input"); skip.setAttribute("type", "checkbox"); skip.setAttribute("aria-label", t.removeLabel + ": " + hoPartLabel(data, p.key));
+        var skipWrap = el(doc, "label", "hoskip"); skipWrap.appendChild(skip); skipWrap.appendChild(el(doc, "span", "", t.removeLabel));
+        listen(skip, "change", function () { box.disabled = !!skip.checked; });
+        c.appendChild(label); c.appendChild(box); c.appendChild(skipWrap);
+        boxes.push({ key: p.key, box: box, skip: skip });
+      });
+      c.appendChild(el(doc, "p", "uitext caption", t.notShared));
+      var note = el(doc, "p", "honote"); note.setAttribute("role", "status"); c.appendChild(note);
+      var row = el(doc, "div", "savebtns"), send = el(doc, "button", "uibtn primary", t.confirmLabel), cancel = el(doc, "button", "uibtn", t.cancelLabel);
+      send.type = "button"; cancel.type = "button";
+      listen(send, "click", function () { hoSend(send, boxes, note, data); });
+      listen(cancel, "click", function () { hoReset(false); if (hoEntry) hoEntry.focus(); });
+      row.appendChild(send); row.appendChild(cancel); c.appendChild(row);
+      hoAdd(c); hoNote = note; hoForm = true; hoOwner = data.owner; hoSetLine(null); c.focus();
+    }
+    // lead: one plain line above the status (already_open, or "this changed, here is the current state").
+    function hoShowRequest(req, data, lead) {
+      var c = hoCardBase(data), t = data.texts, id = req && req.requestId;
+      if (lead) c.appendChild(el(doc, "p", "uitext", lead));
+      var st = el(doc, "p", "uitext h5", typeof req.statusText === "string" && req.statusText ? req.statusText : String(t.status[req.status] || ""));
+      c.appendChild(st);
+      if (req.reply && typeof req.reply.text === "string") {
+        c.appendChild(el(doc, "p", "uitext caption", t.replyHeading));
+        c.appendChild(el(doc, "p", "uitext horeply", req.reply.text)); // plain text: a link in a reply stays text
+      }
+      var note = el(doc, "p", "honote"); note.setAttribute("role", "status"); c.appendChild(note);
+      var epoch = hoEpoch;
+      // Re-read the list once after a refused move and show what is true now, with one line.
+      async function reread() {
+        var l = await hoCall(hoPath("/handover/requests", data.lang), "GET");
+        if (!l || epoch !== hoEpoch) return;
+        if (l.ok && l.body && typeof l.body.owner === "string" && l.body.owner !== data.owner) { hoChanged(); return; }
+        var list = l.ok && l.body && Array.isArray(l.body.requests) ? l.body.requests : null;
+        var fresh = list && list.filter(function (x) { return x && x.requestId === id; })[0];
+        if (fresh) { hoShowRequest(fresh, data, hoWords(data.lang).conflict); hoSetLine(fresh); hoSay(hoWords(data.lang).conflict); return; }
+        note.textContent = hoErrorLine({ status: 409 }, data.lang); note.setAttribute("data-error", "1"); hoSay(note.textContent);
+      }
+      function act(btn, path, body, after) {
+        listen(btn, "click", async function () {
+          if (hoActing || epoch !== hoEpoch || !validId(id)) return;
+          hoActing = true;
+          try {
+            var o = await draftOwner();
+            if (epoch !== hoEpoch || destroyed) return;
+            if (!o) { hoReset(true); return; }
+            var r = o.ok ? await hoCall(path, "POST", body, true) : { ok: false, status: o.status || 0 };
+            if (!r || epoch !== hoEpoch) return;
+            if (!r.ok && (r.status === 409 || r.status === 404)) { hoActing = false; await reread(); return; }
+            if (!r.ok || !r.body || !r.body.request) { note.textContent = hoErrorLine(r, data.lang); note.setAttribute("data-error", "1"); hoSay(note.textContent); return; }
+            after(r.body);
+          } finally { if (epoch === hoEpoch) hoActing = false; }
+        });
+      }
+      var row = el(doc, "div", "savebtns");
+      if (req.canWithdraw) {
+        var w = el(doc, "button", "uibtn", t.withdrawLabel); w.type = "button";
+        act(w, "/handover/requests/" + encodeURIComponent(id) + "/withdraw?lang=" + encodeURIComponent(data.lang), {}, function (b) { hoShowRequest(b.request, data); });
+        row.appendChild(w);
+      }
+      if (req.canMarkHelped) {
+        c.insertBefore(el(doc, "p", "uitext", t.helpedAsk), note);
+        [[t.helpedYes, true], [t.helpedNo, false]].forEach(function (a) {
+          var b = el(doc, "button", "uibtn", a[0]); b.type = "button";
+          act(b, "/handover/requests/" + encodeURIComponent(id) + "/helped?lang=" + encodeURIComponent(data.lang), { helped: a[1] }, function (r) {
+            hoShowRequest(r.request, data, typeof r.thanks === "string" ? r.thanks : t.helpedThanks);
+          });
+          row.appendChild(b);
+        });
+      }
+      var close = el(doc, "button", "uibtn", hoWords(data.lang).close); close.type = "button";
+      listen(close, "click", function () { hoReset(false); if (hoEntry) hoEntry.focus(); });
+      row.appendChild(close);
+      c.appendChild(row);
+      hoAdd(c); hoNote = note; hoOwner = data.owner; hoSetLine(req); c.focus(); hoSay(st.textContent);
+    }
+    async function hoSend(sendBtn, boxes, note, data) {
+      if (hoSending || destroyed || !hoCard) return;
+      var epoch = hoEpoch, parts = [];
+      boxes.forEach(function (b) { var v = String(b.box.value || "").trim(); if (!b.skip.checked && v) parts.push({ key: b.key, value: v.slice(0, Number(b.box.maxLength) > 0 ? Number(b.box.maxLength) : 4000) }); });
+      if (!parts.length) { note.textContent = hoWords(data.lang).keepOne; return; }
+      hoSending = true; sendBtn.disabled = true; note.textContent = hoWords(data.lang).sending; note.removeAttribute("data-error");
+      if (!hoKey) hoKey = hoNewKey();
+      var key = hoKey;
+      try {
+        var o = await draftOwner(); // another student may have signed in on the site meanwhile
+        if (epoch !== hoEpoch || destroyed) return;
+        if (!o) { hoReset(true); return; }
+        var r = o.ok ? await hoCall("/handover/requests", "POST", { requestKey: key, owner: data.owner, lang: data.lang, parts: parts }, true) : { ok: false, status: o.status || 0 };
+        if (!r || epoch !== hoEpoch) return;
+        var b = r.body;
+        if (r.status === 409 && b && b.error === "owner_changed") { hoChanged(); return; }
+        if (r.ok && b && b.request && typeof b.request === "object") {
+          hoKey = ""; hoCrisis = typeof b.crisisMessage === "string" ? b.crisisMessage : "";
+          var already = b.outcome === "already_open" && typeof b.message === "string" ? b.message : "";
+          var masked = Array.isArray(b.maskedKeys) && b.maskedKeys.length ? hoWords(data.lang).masked + " " + b.maskedKeys.map(function (k) { return hoPartLabel(data, k); }).join(", ") : "";
+          hoShowRequest(b.request, data, already);
+          if (masked) hoCard.insertBefore(el(doc, "p", "uitext caption homask", masked), hoNote);
+          return;
+        }
+        note.textContent = hoErrorLine(r, data.lang); note.setAttribute("data-error", "1"); hoSay(note.textContent);
+      } finally { if (epoch === hoEpoch) { hoSending = false; sendBtn.disabled = false; } }
+    }
+    // The entry. Every press: confirm the login, read the preview again, then the list; build from these two fresh answers only, and only when both name the same owner.
+    // A form with typed, unsent text is kept (and focused) when the owner is still the same.
+    async function hoOpenEntry() {
+      if (!hoRow || destroyed || hoSending || hoActing) return;
+      var epoch = hoEpoch, seq = ++hoPressSeq, lang = draftLang();
+      function stale() { return destroyed || epoch !== hoEpoch || seq !== hoPressSeq; }
+      hoSay(hoWords(lang).checking);
+      if (direct) { // a token held for the first student must not read for the next one
+        var who = await renewOwner();
+        if (stale()) return;
+        if (who === "drop") { hoSay(hoWords(lang).offline); hoLine.textContent = hoWords(lang).offline; return; }
+        if (who !== "ok") { hoChanged(); return; }
+      }
+      var p = await hoCall(hoPath("/handover/preview", lang), "GET");
+      if (!p || stale()) return;
+      var data = p.ok && p.status === 200 ? hoParse(p.body, lang) : null;
+      if (!p.ok) { var line = hoErrorLine(p, lang); hoSay(line); hoLine.textContent = line; return; }
+      if (!data) { hoReset(true); return; } // no valid owner or not enabled: the feature is not here
+      var known = hoOwner || (hoData && hoData.owner) || "";
+      if (known && known !== data.owner) hoReset(true); // another student: nothing of the first stays
+      if (destroyed || seq !== hoPressSeq) return;
+      epoch = hoEpoch; // after a reset for another student the press goes on with the new state
+      if (hoForm && hoCard && hoCard.parentNode) { hoSay(""); hoCard.focus(); return; } // typed, unsent text of the same student
+      var l = await hoCall(hoPath("/handover/requests", lang), "GET");
+      if (!l || stale()) return;
+      hoSay("");
+      var lb = l.ok ? l.body : null;
+      if (!lb || typeof lb.owner !== "string" || !Array.isArray(lb.requests)) { var m = hoErrorLine(l.ok ? { status: 500 } : l, lang); hoSay(m); hoLine.textContent = m; return; }
+      if (lb.owner !== data.owner) { hoChanged(); return; }
+      hoData = data; hoOwner = data.owner; hoEntry.textContent = hoWords(lang).entry; hoRow.hidden = false;
+      var latest = null;
+      lb.requests.forEach(function (x) { if (x && typeof x === "object" && validId(x.requestId) && (!latest || String(x.createdAt || "") > String(latest.createdAt || ""))) latest = x; });
+      if (latest && (latest.status === "sent" || latest.status === "seen" || (latest.status === "replied" && latest.canMarkHelped))) hoShowRequest(latest, data);
+      else hoShowForm(data);
+    }
+    if (hoEntry) listen(hoEntry, "click", function () { hoOpenEntry(); });
 
     // 28 Dec: on a phone, side by side, the student makes the chat half or full height (CSS shows it at phone width only)
     var sizer = null;
@@ -3997,7 +4252,7 @@
       }};
     }
     // onLead (a turn, 26 Dec): asks VC for the early line first. Only a window that calls VC itself reads a stream; a site's own route answers in one piece.
-    async function resource(path, method, body, onLead) {
+    async function resource(path, method, body, onLead, outside) {
       var res = null, streamed = false;
       if (!authValid || destroyed) return {ok:false,status:0};
       if (method && method !== 'GET') listCache = {}; // a write (turn, decision, new chat) makes every earlier list read stale
@@ -4006,7 +4261,7 @@
       try {
         var req = {method:method || 'GET', signal:ctl.signal, body:body === undefined ? undefined : JSON.stringify(body)};
         if (direct && onLead) req.stream = true;
-        res = await (direct ? direct.call(path, req, method==='POST' && signedPortal()) : hostFetch(authBase + path, req));
+        res = await (direct ? direct.call(path, req, method==='POST' && signedPortal(), outside) : hostFetch(authBase + path, req));
         var data;
         if (req.stream && isEventStream(res)) {
           streamed = true;
@@ -5136,7 +5391,7 @@
       clearHistory(); forgetGuestChat(); forgetSwitch(); retireFreshChoice();
       accountLines=undefined; pendingChoice=null; pendingTurn=null;
       memoryListeners.splice(0).forEach(function(off){off();});
-      memory.textContent=''; ownedThreads=[]; drawThreads(); draftReset();
+      memory.textContent=''; ownedThreads=[]; drawThreads(); draftReset(); hoReset(true);
       input.value='';updateCount();
       if (consentNeeded || listConsent) showConsentNote();
       else if (busyList) { busyList=false; add('err',"The chat is busy right now. Please try again in a moment."); }
@@ -5499,7 +5754,7 @@
       // the sign-in settles). An open panel and the unsent text are held in this page's memory only (never storage) for the next mount.
       try { win[CARRY_KEY] = page || tabRead(win, NO_RESTORE_KEY) === "1" ? null : { at: carryNow(), open: !panel.hidden, draft: waitingText && input.value.trim() ? waitingText + "\n" + input.value : input.value.trim() ? input.value : waitingText, sheet: Object.keys(draftWork).some(draftEdited) ? { at: draftAt, work: draftWork } : null, auth: !!auth, path: carryPath(), who: carryWho() }; var held = win[CARRY_KEY];
         if (held && typeof setTimeout === "function") { var drop = setTimeout(function () { if (win[CARRY_KEY] === held) win[CARRY_KEY] = null; }, CARRY_MS); if (drop && typeof drop.unref === "function") drop.unref(); } } catch (e) { /* frozen window */ }
-      draftReset(); input.value = ''; memory.textContent = ''; factsBox = null; threadSelect.textContent = ''; status.textContent = '';
+      draftReset(); hoReset(true); input.value = ''; memory.textContent = ''; factsBox = null; threadSelect.textContent = ''; status.textContent = '';
       if (host.parentNode) host.parentNode.removeChild(host);
       root.__vcWidgetMounted = false;
     }
@@ -5803,6 +6058,7 @@
       if (!everRevealed || logAtBottom) log.scrollTop = log.scrollHeight;
       everRevealed = true;
       hideNudge();
+      hoCheck(); // 28 Dec: one read of the handover preview per opening; the chat does not wait for it
       bubble.setAttribute("aria-expanded", "true");
       bubble.setAttribute("aria-label", "Close chat: " + cfg.title);
       if (!greeted && !auth) {

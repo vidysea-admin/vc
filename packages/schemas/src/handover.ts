@@ -48,8 +48,10 @@ const partsOf = z
   .refine((parts) => new Set(parts.map((p) => p.key)).size === parts.length, "a part key may appear once");
 
 /** POST .../handover/requests. The student and the site come from the verified token, never from this body. */
+export const HANDOVER_OWNER_RE = /^[0-9a-f]{16}$/;
+/** 28 Dec: `owner` is the short opaque tag of the signed-in student that the preview and list answers carry (apps/api handoverOwnerTag). A request made for another tag is refused (409 owner_changed). */
 export const HandoverCreateBodySchema = z
-  .object({ requestKey: z.string().regex(HANDOVER_KEY_RE), lang: z.enum(HANDOVER_LANGS).optional(), parts: partsOf })
+  .object({ requestKey: z.string().regex(HANDOVER_KEY_RE), owner: z.string().regex(HANDOVER_OWNER_RE), lang: z.enum(HANDOVER_LANGS).optional(), parts: partsOf })
   .strict();
 export type HandoverCreateBody = z.infer<typeof HandoverCreateBodySchema>;
 export const HandoverHelpedBodySchema = z.object({ helped: z.boolean() }).strict();

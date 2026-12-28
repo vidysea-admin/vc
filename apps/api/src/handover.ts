@@ -16,6 +16,7 @@
  *    A partner's server-key student has no counsellor to read it (404), the sandbox site takes synthetic students only (as chat), a site that is off answers 404 first.
  *  - Texts are in English, Hinglish and Hindi (@vc/schemas HANDOVER_TEXTS); none promises a time to answer.
  */
+import { createHash } from "node:crypto";
 import {
   StudentFencedError,
   FencedWriterDeadlineError,
@@ -112,6 +113,11 @@ export interface HandoverApiDeps {
   now?: () => Date;
   nowMs?: () => number;
   limitPerMinute?: number;
+}
+
+/** 28 Dec: a short opaque tag of the signed-in student. Preview and list answers carry it; a create must send it back, so words read for one student are never stored for another (409 owner_changed). */
+export function handoverOwnerTag(tenantId: string, studentId: string): string {
+  return createHash("sha256").update(`vc-handover-owner:v1\0${tenantId}\0${studentId}`).digest("hex").slice(0, 16);
 }
 
 const fail = (status: number, error: string, extra: Record<string, unknown> = {}, headers?: Record<string, string>): ApiResponse => respond(status, { error, ...extra }, headers);
@@ -353,17 +359,19 @@ export function createHandoverApi(deps: HandoverApiDeps): ApiHandler {
       case "previewHandover": {
         const parts = await buildHandoverPreview(db, who.studentId);
         const open = (await listStudentHandovers(db, { studentId: who.studentId, limit: 5 })).find((r) => r.status === "sent" || r.status === "seen");
-        return respond(200, { enabled: true, lang, parts, texts: handoverTexts(lang), ...(open ? { openRequest: studentView(open, lang) } : {}) });
+        return respond(200, { enabled: true, owner: handoverOwnerTag(who.tenantId, who.studentId), lang, parts, texts: handoverTexts(lang), ...(open ? { openRequest: studentView(open, lang) } : {}) });
       }
       case "listHandoverRequests": {
         const list = await listStudentHandovers(db, { studentId: who.studentId });
-        return respond(200, { requests: list.map((r) => studentView(r, langOf(url.searchParams, r.lang))), texts: handoverTexts(lang) });
+        return respond(200, { owner: handoverOwnerTag(who.tenantId, who.studentId), requests: list.map((r) => studentView(r, langOf(url.searchParams, r.lang))), texts: handoverTexts(lang) });
       }
       case "createHandoverRequest": {
         const body = await readJson(req);
         if (!body.ok) return body.res;
         const asked = HandoverCreateBodySchema.safeParse(body.value);
         if (!asked.success) return fail(400, "invalid_request");
+        // 28 Dec: before the words are masked, counted or checked for crisis, they must belong to this token's student (the host session may have changed under the page).
+        if (asked.data.owner !== handoverOwnerTag(who.tenantId, who.studentId)) return fail(409, "owner_changed");
         // The student's own words get the same masking as a chat turn before they are stored.
         const maskedKeys: string[] = [];
         const parts = asked.data.parts.map((p) => {

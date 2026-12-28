@@ -424,7 +424,9 @@ test("nine quick messages in one minute are all sent and stay inside both limits
   try {
     for(let i=1;i<=9;i++){await w.ask("Question number "+i);await settle(w,i);clock+=6500;}
     assert.equal(count(w,/\/turns$/),9);
-    assert.ok(w.calls.length<=30,"requests: "+w.calls.length);
+    // 28 Dec: the handover preview has its own limiter in the API (handover.ts), so it does not use the chat's 30 a minute
+    const chatCalls=w.calls.filter(c=>!/\/handover\//.test(c[0])).length;
+    assert.ok(chatCalls<=30,"requests: "+chatCalls);
     assert.ok(count(w,/\/(?:threads|profile)$/)<=21,"reads: "+count(w,/\/(?:threads|profile)$/));
     assert.doesNotMatch(w.out.textContent,/Lots of questions|busy right now/);
   } finally {w.h.destroy();}
