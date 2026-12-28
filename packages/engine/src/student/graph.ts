@@ -4900,7 +4900,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       // 28 Dec (wave 4, offer): after an offer arrives, a student on Vidysea asks to compare offers, whether the visa is ready, or what to do before leaving.
       // Fixed text from the student's own words in this talk plus the official tables; nothing is saved, sent or accepted (tools/after-offer.ts).
-      if (!stressSignal(input.text) && (input.mode === "anonymous" ? input.publicPartner === "vidysea-dev" : platformOfPartner(input.auth.tenantId) === "vidysea")) {
+      if (!stressSignal(input.text) && !distressAsk(input.text) && (input.mode === "anonymous" ? input.publicPartner === "vidysea-dev" : platformOfPartner(input.auth.tenantId) === "vidysea")) {
         const talk = input.mode === "anonymous" ? (input.context ?? []).map(({ q, a }) => ({ q, a })) : memoryTurns(input, 12);
         const offline = detectLanguageOffline(input.text);
         const replyLang = resolveReplyLang(offline, replyLangs, input.text);

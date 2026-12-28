@@ -13,33 +13,59 @@ import { catalogTool, FIGURES, figureLine, figureSource, STAY_RULES, toolSource,
 import { KNOWN_UNIVERSITIES } from "../student/classify.js";
 import { countriesInLocalized, type ReplyLang } from "../student/lang.js";
 
-export type AfterOfferKind = "compare" | "visa" | "depart";
+export type AfterOfferKind = "compare" | "visa" | "depart" | "fraud";
 export interface AfterOfferReply { readonly kind: AfterOfferKind; readonly message: string; readonly sources: Source[] }
 export interface AfterOfferTurn { readonly q: string; readonly a: string }
 
 // ---- reading the student's words -------------------------------------------------------------------------------------------------------------
 const OFFER_WORD = /\boffers?\b|offer[\s-]*letters?|\badmits?\b|\bacceptance\s+letters?\b|ऑफ़?र|प्रवेश\s*पत्र/iu;
-const ACCEPT_ASK = /\baccept|\bchoose|\bpick\b|\bselect|\bdecide|\bbetter\b|\bcompare|\bwhich\b|\bkaun|\bkonsa|\bkaunsa|\bkon\s+sa|\bchun|\bbehtar|\blu(?:n|\b)|स्वीकार|चुन|कौन|तुलना|बेहतर/iu;
+// A told offer: the student says they hold one. "Does Leeds offer MBA?" and "which loan offers lower interest" are no told offer.
+const TOLD_OFFER = new RegExp([
+  String.raw`\b(?:i|we)\s*(?:['’]ve|\s+have|\s+got|\s+received|\s+hold|\s+had|\s+was\s+given|\s+am\s+holding)\b[^.;!?\n]{0,60}\b(?:offers?|admits?|acceptances?|offer[\s-]*letters?)\b`,
+  String.raw`\b(?:got|received|holding)\b[^.;!?\n]{0,40}\boffers?\b`,
+  String.raw`\bmere\s+paas\b[^.;!?\n]{0,80}\boffers?\b`,
+  String.raw`\bmujhe\b[^.;!?\n]{0,80}\b(?:offers?|admission)\b[^.;!?\n]{0,30}\b(?:mila|mile|mili|aaya|aaye|aayi)\b`,
+  String.raw`\boffers?\b[^.;!?\n]{0,15}\b(?:hai|hain|mila|mile|mili|aaya|aaye)\b`,
+  "मुझे[^.;!?\\n]{0,80}ऑफ़?र[^.;!?\\n]{0,30}(?:मिला|मिले|मिली|आया|आए)", "मेरे\\s+पास[^.;!?\\n]{0,80}ऑफ़?र",
+].join("|"), "iu");
+const ACCEPT_ASK = /\baccept|\bchoose|\bpick\b|\bselect|\bdecide|\bbetter\b|\bbest\b|\bcheaper\b|\bcompare|\bwhich\b|\bkaun|\bkonsa|\bkaunsa|\bkon\s+sa|\bchun|\bbehtar|\blu(?:n|\b)|स्वीकार|चुन|कौन|तुलना|बेहतर/iu;
 const ACCEPT_ONLY = /\baccept|\bconfirm\b|स्वीकार/iu;
+// A short follow-up after our table: a question about the same choice, or a bare yes.
+const OFF_TOPIC_WORD = /\buniversit|\bcolleges?\b|\bcourses?\b|\bprogramm?es?\b|\bdegrees?\b|\bloans?\b|\bvisa\b|\bielts\b|\bscholarships?\b|\bjob|\bsalary\b|\bcareer/iu;
+const YES = /^\s*(?:yes|yeah|yep|ok(?:ay)?|sure|haan|han|ha|haa|ji|जी|हाँ|हां|ठीक\s+है)\s*[.!]*\s*$/iu;
 const FEE_CUE = /\bfees?\b|\btuition\b|\bcost\b|\bkharch\w*|फ़?ीस|ट्यूशन/iu;
+const NO_FEE = /\b(?:no|zero|nil|without)\s+(?:tuition\s+)?(?:fees?|tuition)\b|\b(?:fees?|tuition)\s+(?:is\s+|are\s+)?(?:waived|free|nil|zero)\b|\btuition[\s-]free\b|(?:फ़?ीस|फीस)\s*(?:माफ़?|नहीं)|\bfees?\s+(?:nahi|nahin|maaf)\b/iu;
 const SCHOLAR_CUE = /\bscholarships?\b|\bwaiver\b|\bstipend\b|\bgrant\b|स्कॉलरशिप|छात्रवृत्ति/iu;
+const SCHOL_NONE = /(?:\bno|\bnot|\bwithout|\bdid\s*n['’]?t|\bdidn['’]?t|\bnever|\bnahi+n?|\bnhi)\b[^.;]{0,25}(?:scholarships?|waiver|stipend|स्कॉलरशिप|छात्रवृत्ति)|(?:scholarships?|स्कॉलरशिप|छात्रवृत्ति)\s+(?:nahi+n?|nhi|नहीं)|(?:स्कॉलरशिप|छात्रवृत्ति)\s*(?:नहीं|नही)/iu;
+const OTHER_MONEY = /\bdeposit\b|\bliving\b|\brent\b|\bloans?\b|\bbudget\b|\bsalary\b|\bfunds?\b|\bflights?\b|\bvisa\b|\bsavings\b|\bincome\b|\bemi\b|\binsurance\b|\bhostel\b|\baccommodation\b|\bscholarships?\b|\bwaiver\b|\bstipend\b|जमा|बजट|लोन|स्कॉलरशिप/iu;
 const DEPOSIT_CUE = /\bdeposit\b|\bdeadline\b|\blast\s+date\b|\baccept(?:ance)?\s+by\b|\breply\s+by\b|\brespond\s+by\b|\badvance\b|जमा|आखिरी|अंतिम\s+तारीख/iu;
 const START_CUE = /\bstart(?:s|ing)?\b|\bbegin\w*|\bintake\b|\bcommence\w*|\bsemester\b|\bsession\b|\bshuru\b|शुरू/iu;
 const COND_CUE = /\bunconditional\b|\bconditional\b|\bconditions?\b|\bmust\b|\brequires?\b|\brequired\b|\bneeds?\s+to\b|शर्त/iu;
 const CITY_CUE = /\b(?:city|campus|located|based)\s+(?:is\s+)?(?:in\s+|at\s+)?([A-Z][\p{L}-]+)|शहर\s+([A-Z][\p{L}-]+)/u;
 const LENGTH_CUE = /\b(?:course|programme|program|degree|duration|masters?|bachelors?|msc|ms|mba)\b|कोर्स|पाठ्यक्रम/iu;
-const NEGATION = /\bno\b|\bnot\b|\bwithout\b|\bnahi+n?\b|\bnhi\b|नहीं/iu;
+const THIRD = /\b(?:friend|brother|sister|cousin|neighbou?r|dost|bhai|behen|didi|papa|mummy|mom|dad|father|mother|he|she|they|his|her|their|someone|somebody)\b|दोस्त|भाई|बहन|पापा|मम्मी|उसने|उसके|उनके/iu;
+const FIRST = /\b(?:i|me|my|mine|we|our|mera|meri|mere|mujhe|main|maine|hum|humne)\b|मेरा|मेरी|मेरे|मुझे|मैं|मैंने|हमारे/iu;
+const BANKISH = /\b(?:sbi|hdfc|icici|axis|pnb|bank|loan|finance|credila|avanse|mpower|prodigy|nbfc|interest|emi)\b|\bloans?\b|लोन|ऋण/iu;
+// Hindi spellings of names the student can type in Devanagari.
+const HINDI_NAMES: readonly (readonly [RegExp, string])[] = [[/यूसीडी/gu, " UCD "], [/यूसीएल/gu, " UCL "], [/यूबीसी/gu, " UBC "], [/टीयू\s*म्यूनिख|टी\.?\s*यू\.?\s*म्यूनिख/gu, " TU Munich "], [/टीयूएम/gu, " TUM "]];
+const norm = (t: string): string => HINDI_NAMES.reduce((x, [re, to]) => x.replace(re, to), t.normalize("NFC"));
 const CUR = String.raw`(?:€|£|\$|₹|can\$|us\$|a\$|nz\$|rs\.?|inr|eur|gbp|usd|cad|aud|nzd|chf)`;
 const AMOUNT = new RegExp(String.raw`${CUR}\s?\d[\d,.]*\d?\s?(?:k|lakhs?|lacs?|crores?|thousand|million)?(?![\p{L}\p{N}])|\d[\d,.]*\d?\s?(?:k|lakhs?|lacs?|crores?|thousand)?\s?(?:euros?|pounds?|dollars?|rupees?|rs\.?|inr|eur|gbp|usd|cad|aud|₹|€|£|लाख|यूरो|डॉलर|रुपये|पाउंड)(?![\p{L}])`, "giu");
 const MONTH = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
 const DAY_DATE = new RegExp(String.raw`\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?${MONTH}\b(?:\s+\d{4})?|\b${MONTH}\s+\d{1,2}(?:st|nd|rd|th)?\b(?:,?\s+\d{4})?|\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b`, "iu");
 const MONTH_YEAR = new RegExp(String.raw`\b${MONTH}\s+\d{4}\b|\b(?:winter|summer|fall|autumn|spring)\s+(?:semester\s+|intake\s+|term\s+)?\d{4}\b|\b(?:winter|summer|fall|autumn|spring)\s+(?:semester|intake|term)\b|\b${MONTH}\s+(?:intake|batch)\b`, "iu");
-const LEAD_STOP = new Set(["i", "i've", "i'm", "ive", "im", "which", "what", "should", "can", "could", "please", "hi", "hello", "hey", "mujhe", "mere", "meri", "main", "maine", "mera", "aur", "ab", "both", "is", "my", "the", "offers", "offer", "admission", "accept", "also", "now", "and", "or", "but", "so", "yes", "no", "am", "are", "do", "how", "kya", "ya", "if", "when", "where", "why", "pls", "ok", "okay", "thanks"]);
+const LEAD_STOP = new Set(["i", "i've", "i'm", "ive", "im", "which", "what", "should", "can", "could", "please", "hi", "hello", "hey", "mujhe", "mere", "meri", "main", "maine", "mera", "aur", "ab", "both", "is", "my", "the", "offers", "offer", "admission", "accept", "also", "now", "and", "or", "but", "so", "yes", "no", "am", "are", "do", "how", "kya", "ya", "if", "when", "where", "why", "pls", "ok", "okay", "thanks", "we", "got", "received"]);
 const NOT_A_NAME = /^(?:ielts|toefl|pte|gre|gmat|sat|act|visa|india|indian|euro|inr|mba|ms|msc|btech|mtech|phd|cs)$/iu;
+// A leading name that is really a city of a UK university written as "University of <City>" when the text names no country.
+const UK_CITIES = /\b(?:leeds|manchester|edinburgh|glasgow|sheffield|birmingham|bristol|nottingham|southampton|liverpool|durham|exeter|warwick|london|cardiff|belfast|newcastle|aberdeen|bath|york|lancaster|leicester|loughborough|surrey|sussex|reading)\b/iu;
 
 const clausesOf = (text: string): string[] => (text.normalize("NFC").match(/[^.;!?\n।]+[.;!?\n।]?/gu) ?? []).map((c) => c.trim()).filter((c) => c !== "");
 const statements = (text: string): string[] => clausesOf(text).filter((c) => !c.endsWith("?"));
+/** Clauses that tell something. A question clause still gives the told part before its ask ("TU Munich fee is 1,500, which should I accept?"). */
+const ASK_PIECE = /\b(?:which|what|should|can|could|how|kaun|konsa|kaunsa|kya|kitna|kitni)\b|कौन|क्या|कितना|कितनी/iu;
+const toldClauses = (text: string): string[] => clausesOf(text).flatMap((c) => (c.endsWith("?") ? [c.slice(0, -1).split(PIECE_SPLIT).map((p) => p.trim()).filter((p) => p !== "" && !ASK_PIECE.test(p)).join(", ")].filter((x) => x !== "") : [c]));
 const trimAmount = (a: string): string => a.trim().replace(/[.,]+$/u, "");
+const PIECE_SPLIT = /,\s+|\band\b|\baur\b|\bwhile\b|\bbut\b|\blekin\b|\bpar\b|\bwhereas\b|\bhowever\b|और|जबकि|लेकिन|मगर/iu;
 
 /** Capitalised runs of a clause ("TU Munich", "UCD", "University College Dublin"), without sentence-start words. */
 function nameRuns(clause: string): string[] {
@@ -49,7 +75,7 @@ function nameRuns(clause: string): string[] {
     while (words.length > 0 && LEAD_STOP.has(words[0]!.toLowerCase().replace(/[.,]+$/u, ""))) words.shift();
     while (words.length > 0 && LEAD_STOP.has(words.at(-1)!.toLowerCase().replace(/[.,]+$/u, ""))) words.pop();
     const name = words.join(" ").replace(/[.,]+$/u, "");
-    if (name.length < 2 || name.length > 50 || words.length > 6 || NOT_A_NAME.test(name)) continue;
+    if (name.length < 2 || name.length > 50 || words.length > 6 || NOT_A_NAME.test(name) || BANKISH.test(name)) continue;
     if (words.length === 1 && countriesInLocalized(name).length > 0) continue; // a country is not a university
     if (new RegExp(`^${MONTH}$`, "iu").test(name)) continue;
     out.push(name);
@@ -57,26 +83,35 @@ function nameRuns(clause: string): string[] {
   return out;
 }
 
-/** The universities a student told offers from: known names anywhere in an offer clause, and capitalised runs in it. */
-export function offerNames(texts: readonly string[]): string[] {
-  const seen = new Map<string, string>();
-  const add = (n: string): void => {
-    const key = n.toLowerCase();
-    if (![...seen.keys()].some((k) => k === key || k.includes(key) || key.includes(k))) seen.set(key, n);
-  };
-  for (const text of texts) {
+const sameName = (a: string, b: string): boolean => { const x = a.toLowerCase(), y = b.toLowerCase(); return x === y || x.includes(y) || y.includes(x); };
+
+/** The universities a student told offers from: only in a clause where the student says they hold an offer (a friend's, a loan's or "does X offer" are none). */
+export function offerNames(texts: readonly string[], seed: readonly string[] = []): string[] {
+  const seen: string[] = [...seed];
+  const add = (n: string): void => { if (!seen.some((k) => sameName(k, n))) seen.push(n); };
+  for (const text of texts.map(norm)) {
     for (const clause of clausesOf(text)) {
-      if (!OFFER_WORD.test(clause)) continue;
+      if (!TOLD_OFFER.test(clause) || THIRD.test(clause) || BANKISH.test(clause)) continue;
       for (const [re] of KNOWN_UNIVERSITIES) { const g = new RegExp(re.source, re.flags.replace("g", "") + "g"); for (const m of clause.matchAll(g)) add(m[0]); }
       for (const n of nameRuns(clause)) add(n);
     }
   }
-  return [...seen.values()];
+  return seen;
 }
 
-export interface OfferFacts { name: string; fees?: string; scholarship?: string; deposit?: string; start?: string; conditions?: string; city?: string; length?: string; country?: string }
+export type FeePeriod = "year" | "semester" | "month" | "total";
+export interface OfferFacts { name: string; fees?: string; feePeriod?: FeePeriod; scholarship?: string; deposit?: string; start?: string; conditions?: string; city?: string; length?: string; country?: string }
 const FIELDS = ["fees", "scholarship", "deposit", "start", "conditions", "city", "length"] as const;
 type Field = (typeof FIELDS)[number];
+
+/** What time a fee covers, as the student said it; undefined when they did not say. */
+function periodOf(piece: string): FeePeriod | undefined {
+  if (/\btotal\b|\bwhole\s+course\b|\bentire\b|\bfull\s+course\b|\bin\s+total\b|\bpoore\s+course\b|पूरे\s+कोर्स|कुल/iu.test(piece)) return "total";
+  if (/\bsemesters?\b|\bper\s+sem\b|\bterm\b|सेमेस्टर/iu.test(piece)) return "semester";
+  if (/\bper\s+month\b|\ba\s+month\b|\bmonthly\b|\bmahine\b|\bmahina\b|प्रति\s+माह|हर\s+महीने/iu.test(piece)) return "month";
+  if (/\bper\s+(?:year|yr|annum|saal)\b|\ba\s+year\b|\byearly\b|\bannual\w*|\bsaalana\b|\bhar\s+saal\b|\beach\s+year\b|\bevery\s+year\b|\/\s*(?:year|yr)\b|सालाना|हर\s+साल|प्रति\s+वर्ष|साल\s+की/iu.test(piece)) return "year";
+  return undefined;
+}
 
 const amountsIn = (piece: string): { text: string; at: number }[] => [...piece.matchAll(AMOUNT)].map((m) => ({ text: trimAmount(m[0]), at: m.index ?? 0 }));
 /** The amount nearest after the cue (else before it), exactly as typed. */
@@ -87,15 +122,25 @@ function amountNear(piece: string, cue: RegExp): string | undefined {
   return all.find((a) => a.at >= c.index)?.text ?? all.at(-1)?.text;
 }
 
-function factsOfPiece(piece: string): Partial<Record<Field, string>> {
-  const out: Partial<Record<Field, string>> = {};
+function factsOfPiece(piece: string, named: boolean): Partial<Record<Field | "feePeriod", string>> {
+  const out: Partial<Record<Field | "feePeriod", string>> = {};
+  if (THIRD.test(piece) && !FIRST.test(piece.replace(/\bmy\s+(?:friend|brother|sister|cousin)/giu, ""))) return out;
   const money = amountsIn(piece);
+  const feePiece = piece.replace(/\bliving\s+(?:costs?|expenses?)\b/giu, (m) => " ".repeat(m.length));
   const schol = SCHOLAR_CUE.test(piece);
-  if (schol) out.scholarship = NEGATION.test(piece) && money.length === 0 ? "none" : amountNear(piece, SCHOLAR_CUE) ?? "yes";
-  if (FEE_CUE.test(piece) && money.length > 0) {
-    // "fees 18,000 with a 2,000 scholarship": the fee is the amount after its own cue, not the scholarship's.
-    const f = amountNear(piece, FEE_CUE);
-    if (f !== undefined && (!schol || f !== out.scholarship || money.length === 1)) out.fees = f;
+  if (schol) out.scholarship = SCHOL_NONE.test(piece) ? "none" : amountNear(piece, SCHOLAR_CUE) ?? "yes";
+  if (NO_FEE.test(piece)) out.fees = "none";
+  else if (money.length > 0) {
+    let fee: string | undefined;
+    if (FEE_CUE.test(feePiece)) {
+      // "fees 18,000 with a 2,000 scholarship": the fee is the amount after its own cue; one amount goes to the nearer cue before it.
+      fee = amountNear(feePiece, FEE_CUE);
+      if (schol && money.length === 1) {
+        const at = money[0]!.at, f = Math.max(...[...piece.matchAll(new RegExp(FEE_CUE.source, "giu"))].map((m) => m.index!).filter((i) => i <= at), -1), s = Math.max(...[...piece.matchAll(new RegExp(SCHOLAR_CUE.source, "giu"))].map((m) => m.index!).filter((i) => i <= at), -1);
+        if (s > f) fee = undefined;
+      }
+    } else if (named && !OTHER_MONEY.test(piece) && money.length === 1) fee = money[0]!.text; // an amount beside the name and nothing else it could be
+    if (fee !== undefined) { out.fees = fee; const p = periodOf(piece); if (p) out.feePeriod = p; }
   }
   if (DEPOSIT_CUE.test(piece)) { const d = DAY_DATE.exec(piece)?.[0]; if (d) out.deposit = d.trim(); }
   if (START_CUE.test(piece)) { const s = MONTH_YEAR.exec(piece)?.[0]; if (s) out.start = s.trim(); }
@@ -108,23 +153,27 @@ function factsOfPiece(piece: string): Partial<Record<Field, string>> {
   }
   const city = CITY_CUE.exec(piece); if (city) out.city = (city[1] ?? city[2])!;
   const len = /(\d+(?:\.\d+)?)[\s-]*(years?|yrs?|months?|saal|साल|महीने?)/iu.exec(piece);
-  if (len && LENGTH_CUE.test(piece) && !schol) out.length = `${len[1]} ${len[2]}`;
+  if (len && LENGTH_CUE.test(piece) && !schol && !money.length) out.length = `${len[1]} ${len[2]}`;
   return out;
 }
 
-/** Offers and what the student told about each, read from the student's own texts, oldest first: a later value replaces an earlier one. */
-export function offersFrom(texts: readonly string[]): OfferFacts[] {
-  const names = offerNames(texts);
-  const offers = new Map<string, OfferFacts>(names.map((n) => [n, { name: n }]));
+/**
+ * Offers and what the student told about each, read from the student's own texts, oldest first: a later value replaces an earlier one.
+ * `seed` is the table of our own earlier answer (see `offersFromAnswer`), so names and cells survive the guest chat's short window.
+ */
+export function offersFrom(texts: readonly string[], seed: readonly OfferFacts[] = []): OfferFacts[] {
+  const clean = texts.map(norm);
+  const names = offerNames(clean, seed.map((o) => o.name));
+  const offers = new Map<string, OfferFacts>(names.map((n) => [n, { ...(seed.find((o) => o.name === n) ?? { name: n }) }]));
   const esc = (x: string): string => x.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   // A later short form ("Leeds" for "University of Leeds") counts when it is the last word of one name only.
   const tails = new Map(names.map((n) => [n, n.split(/\s+/u).at(-1)!]));
   const alias = (n: string): string | undefined => { const t = tails.get(n)!; return t.length >= 4 && n.includes(" ") && !/^(?:university|college|institute|school|technology)$/iu.test(t) && [...tails.values()].filter((x) => x.toLowerCase() === t.toLowerCase()).length === 1 ? t : undefined; };
   const find = (piece: string): string[] => names.filter((n) => [n, alias(n)].some((x) => x !== undefined && new RegExp(`(?<![\\p{L}\\p{N}])${esc(x)}(?![\\p{L}\\p{N}])`, "iu").test(piece)));
-  for (const text of texts) {
+  for (const text of clean) {
     let carried: string | undefined;
-    for (const clause of statements(text)) {
-      const pieces = clause.split(/,\s+|\band\b|\baur\b|\bwhile\b|\bbut\b|और|जबकि|लेकिन/iu).map((p) => p.trim()).filter((p) => p !== "");
+    for (const clause of toldClauses(text)) {
+      const pieces = clause.split(PIECE_SPLIT).map((p) => p.trim()).filter((p) => p !== "");
       let last: string | undefined = find(clause).length === 1 ? find(clause)[0] : carried;
       for (const piece of pieces) {
         const here = find(piece);
@@ -132,12 +181,14 @@ export function offersFrom(texts: readonly string[]): OfferFacts[] {
         if (here.length === 1) last = here[0];
         if (!owner) continue;
         const o = offers.get(owner)!;
-        for (const [k, v] of Object.entries(factsOfPiece(piece))) (o as unknown as Record<string, string>)[k] = v;
+        const got = factsOfPiece(piece, here.length === 1);
+        for (const [k, v] of Object.entries(got)) if (k !== "feePeriod") (o as unknown as Record<string, string>)[k] = v;
+        if (got.fees !== undefined) { if (got.feePeriod) o.feePeriod = got.feePeriod as FeePeriod; else delete o.feePeriod; }
       }
       carried = last;
     }
   }
-  for (const o of offers.values()) o.country = offerCountry(o.name, texts);
+  for (const o of offers.values()) o.country ??= offerCountry(o.name, clean);
   return [...offers.values()];
 }
 
@@ -149,37 +200,46 @@ function offerCountry(name: string, texts: readonly string[]): string | undefine
     const c = countriesInLocalized(clause).filter((x) => x !== "india");
     if (c.length === 1) return c[0];
   }
-  return undefined;
+  return /^(?:university\s+of|the\s+university\s+of)\s+/iu.test(name) && UK_CITIES.test(name) ? "uk" : undefined;
 }
 
 // ---- the three asks ---------------------------------------------------------------------------------------------------------------------------
 const VISA_WORD = /\bvisas?\b|\bvija\b|वीज़?ा|वीजा/iu;
-const VISA_READY = /\bready\b|\breadiness\b|\bprepared?\b|\bchecklist\b|\bsteps?\b|\bdocuments?\b|\bprocess\b|\bset\b|\btayy?aar|\btaiyaar|तैयार|\bpreparation\b|\bkya\s+kya\b|क्या\s+क्या|\bwhat\s+do\s+i\s+need/iu;
-const VISA_OTHER = /\bfees?\b|\bcharges?\b|\bcost\b|\bprocessing\b|\bhow\s+long\b|\bwhere\b|\bopen\b|\bpage\b|\btool\b|\binterview\b|\bpost[\s-]?study\b|\bafter\s+(?:my\s+)?(?:studies|graduation|study)\b|kahan|कहाँ|कहां|फीस|फ़ीस|\brejected?\b|\bwill\s+i\s+get\b|\bchances?\b/iu;
+// Only a readiness or checklist ask. "what documents do I need for the visa" or "how do I apply" keep their present answer.
+const VISA_READY = /\bready\b|\breadiness\b|\bchecklist\b|\bam\s+i\s+set\b|\bwhat(?:['’]s|\s+is)\s+left\b|\btayy?aar|\btaiyaar|तैयार|चेकलिस्ट|\bbaaki\s+kya\b/iu;
+const VISA_OTHER = /\bfees?\b|\bcharges?\b|\bcost\b|\bprocessing\b|\bhow\s+long\b|\bwhere\b|\bopen\b|\bpage\b|\btool\b|\binterview\b|\bpost[\s-]?study\b|\bafter\s+(?:my\s+)?(?:studies|graduation|study)\b|kahan|कहाँ|कहां|फीस|फ़ीस|\brejected?\b|\bwill\s+i\s+get\b|\bchances?\b|\bdocuments?\b|\bdocs\b|\bapply\b|\bhard\b|\bdifficult\b/iu;
 const DEPART_ASK = /\bpre[\s-]?departure\b|\bbefore\s+(?:i\s+)?(?:leave|leaving|fly|flying|going|depart\w*|travel\w*|move|moving)\b|\bpacking\b|\bwhat\s+(?:do|should)\s+i\s+(?:do|prepare|pack)\b.*\bbefore\b|(?:jaane|jane|nikalne|rawana\s+hone)\s+se\s+pehle|जाने\s+से\s+पहले|निकलने\s+से\s+पहले|रवाना|विदेश\s+जाने\s+से\s+पहले/iu;
 const DEPART_OTHER = /\bwhere\b|\bopen\b|\bpage\b|\btool\b|kahan|कहाँ|कहां/iu;
+// Signs of an advance-fee scam around an offer: pay a person, in crypto, or "today or lose the seat".
+const FRAUD = /\bpersonal\s+(?:bank\s+)?(?:account|upi)\b|\bcrypto\w*|\bbitcoin\b|\busdt\b|\bwestern\s+union\b|\bgift\s+cards?\b|\bpay\s+(?:today|now|immediately)\s+or\s+(?:lose|miss|forfeit)|\bor\s+(?:i|you|we)\s+(?:will\s+)?(?:lose|miss)\s+(?:the\s+)?(?:seat|offer|admission)|\bor\s+lose\s+(?:the\s+)?(?:seat|offer|admission)|\b(?:agent|consultant)\b[^.;!?\n]{0,50}\b(?:asks?|says?|wants?|told)\b[^.;!?\n]{0,40}\bpay|\bwhatsapp\b[^.;!?\n]{0,40}\b(?:pay|deposit)\b|\bguaranteed\s+(?:visa|admission)\b|पर्सनल\s+अकाउंट|क्रिप्टो|\bpersonal\s+account\s+mein\b/iu;
+const PAY_CUE = /\bdeposit\b|\bpay\w*\b|\bfees?\b|\bseat\b|\bpaise\b|जमा|भुगतान|पैसे/iu;
 
-/** Headings that say a compare table follows; the next turn finds them to know the student is still talking about the same offers. */
+/** Headings that say an offers reply follows; the next turn finds them to know the student is still talking about the same offers. */
 const LEAD: Readonly<Record<ReplyLang, string>> = {
   en: "Your offers side by side, as you told me:",
   "hi-Latn": "Aapke offers saath-saath, jaisa aapne bataya:",
   hi: "आपके ऑफ़र आमने-सामने, जैसा आपने बताया:",
 };
+const hasLead = (a: string): boolean => Object.values(LEAD).some((l) => a.includes(l));
+// Both visa headings carry one of these.
+const hasVisaLead = (a: string): boolean => /isa checklist|isa ki checklist|वीज़ा की चेकलिस्ट/u.test(a);
 
 /**
  * Which of the three asks this turn is, or undefined. A floor only: the word lists are small and the reply is text and sources, never an action.
- * `earlier` is the talk so far: a compare reply already given makes a turn that only adds a value to an offer a follow-up (checked by the caller).
+ * Offers count only when the student says they hold them. `earlierAnswers` are our own earlier answers: while the last one is our offers table,
+ * a short question about the same choice, or a bare yes, goes on with it.
  */
-export function afterOfferAsk(text: string, earlierStudent: readonly string[]): AfterOfferKind | undefined {
-  const t = text.normalize("NFC");
+export function afterOfferAsk(text: string, earlierStudent: readonly string[], earlierAnswers: readonly string[] = []): AfterOfferKind | undefined {
+  const t = norm(text);
   if (t.length > 1200) return undefined;
   if (VISA_WORD.test(t) && VISA_READY.test(t) && !VISA_OTHER.test(t)) return "visa";
   if (DEPART_ASK.test(t) && !DEPART_OTHER.test(t)) return "depart";
-  const all = [...earlierStudent, t];
-  const told = offersFrom(all);
+  const lastA = earlierAnswers.at(-1) ?? "";
+  const told = offersFrom([...earlierStudent, t], offersFromAnswer(lastA));
   if (told.length < 2) return undefined;
-  if (OFFER_WORD.test(t) && ACCEPT_ASK.test(t)) return "compare";
-  if (ACCEPT_ONLY.test(t) && earlierStudent.length > 0 && told.length >= 2) return "compare";
+  if (TOLD_OFFER.test(t) && ACCEPT_ASK.test(t) && !BANKISH.test(t)) return "compare";
+  if (hasLead(lastA) && (YES.test(t) || (ACCEPT_ASK.test(t) && t.split(/\s+/u).length <= 14 && !OFF_TOPIC_WORD.test(t) && !BANKISH.test(t)))) return "compare";
+  if (ACCEPT_ONLY.test(t) && !BANKISH.test(t) && earlierStudent.some((q) => TOLD_OFFER.test(norm(q)))) return "compare";
   return undefined;
 }
 
@@ -191,11 +251,11 @@ const FIELD_LABEL: Readonly<Record<Field | "country", Text3>> = {
   country: L("Country", "Desh", "देश"),
 };
 const NOT_TOLD = L("not told yet", "abhi bataya nahi", "अभी बताया नहीं");
-const NO_SCHOLAR = L("none", "nahi", "नहीं");
+const NO_VALUE = L("none", "nahi", "नहीं");
 const YES_SCHOLAR = L("yes, amount not told", "haan, amount nahi bataya", "हाँ, राशि नहीं बताई");
 const NO_CONDITIONS = L("none (unconditional)", "koi nahi (unconditional)", "कोई नहीं (बिना शर्त)");
 const ASK_FIELD: Readonly<Record<Field, Text3>> = {
-  fees: L("What are the yearly fees for %s?", "%s ki saal ki fees kitni hai?", "%s की सालाना फीस कितनी है?"),
+  fees: L("What are the fees for %s, and for what period?", "%s ki fees kitni hain, aur kis avadhi ki?", "%s की फीस कितनी है, और किस अवधि की?"),
   scholarship: L("Is there a scholarship with %s, and how much?", "Kya %s ke saath scholarship hai, aur kitni?", "क्या %s के साथ स्कॉलरशिप है, और कितनी?"),
   deposit: L("By what date must you reply or pay a deposit for %s?", "%s ke liye kis tareekh tak jawab ya deposit dena hai?", "%s के लिए किस तारीख तक जवाब या डिपॉज़िट देना है?"),
   start: L("When does the course at %s start?", "%s ka course kab shuru hota hai?", "%s का कोर्स कब शुरू होता है?"),
@@ -219,48 +279,103 @@ const fundsFigure = (c: string): CuratedFigure | undefined => {
 const workFigure = (c: string): CuratedFigure | undefined => WORK_RULES.find((f) => f.id === `${PREFIX[c]}_work_hours`);
 const stayFigure = (c: string): CuratedFigure | undefined => STAY_RULES.find((f) => f.id === `${PREFIX[c]}_stay`);
 
+const CUR_WORDS: readonly (readonly [RegExp, string])[] = [[/can\$|\bcad\b/iu, "CAD"], [/\ba\$|\baud\b/iu, "AUD"], [/\bnz\$|\bnzd\b/iu, "NZD"], [/\bchf\b/iu, "CHF"], [/€|\beuros?\b|\beur\b|यूरो/iu, "€"], [/£|\bpounds?\b|\bgbp\b|पाउंड/iu, "£"],
+  [/\bus\$|\busd\b|\bdollars?\b|डॉलर|\$/iu, "$"], [/₹|\brs\.?(?![\p{L}])|\binr\b|\brupees?\b|रुपये|लाख/iu, "₹"]];
+/** The number and the money of an amount as typed, or undefined when the money is not one of the known ones. */
 const numberOf = (money: string): { cur: string; n: number } | undefined => {
-  const m = /^(€|£|\$|₹|[a-z$]+\.?)?\s?(\d[\d,.]*)\s?(k|lakhs?|lacs?)?/iu.exec(money.toLowerCase());
-  const tail = /(euros?|pounds?|dollars?|rupees?|eur|gbp|usd|inr|cad|aud)\s*$/iu.exec(money)?.[1]?.toLowerCase();
-  if (!m) return undefined;
-  const raw = Number(m[2]!.replace(/,/gu, ""));
+  const cur = CUR_WORDS.find(([re]) => re.test(money))?.[1];
+  const m = /(\d[\d,.]*)\s?(k|lakhs?|lacs?|crores?|thousand|million|लाख)?/iu.exec(money);
+  if (!cur || !m) return undefined;
+  const raw = Number(m[1]!.replace(/,/gu, "").replace(/\.$/u, ""));
   if (!Number.isFinite(raw)) return undefined;
-  const mult = m[3] === "k" ? 1000 : m[3] ? 100000 : 1;
-  const cur = (m[1] ?? tail ?? "").replace(/s$/u, "").replace(/\.$/u, "");
-  return { cur: { euro: "€", eur: "€", pound: "£", gbp: "£", dollar: "$", usd: "$", rupee: "₹", inr: "₹", rs: "₹" }[cur] ?? cur, n: raw * mult };
+  const w = (m[2] ?? (/लाख/u.test(money) ? "lakh" : "")).toLowerCase();
+  return { cur, n: raw * (w === "k" || w === "thousand" ? 1e3 : w.startsWith("lakh") || w.startsWith("lac") || w === "लाख" ? 1e5 : w.startsWith("crore") ? 1e7 : w === "million" ? 1e6 : 1) };
 };
 
-function compareReply(offers: readonly OfferFacts[], lang: ReplyLang, signedIn: boolean): AfterOfferReply {
+const PERIOD_LABEL: Readonly<Record<FeePeriod, Text3>> = {
+  year: L("per year", "saal ke", "सालाना"), semester: L("per semester", "semester ke", "प्रति सेमेस्टर"), month: L("per month", "mahine ke", "प्रति माह"), total: L("whole course", "poore course ke", "पूरे कोर्स की"),
+};
+const PERIOD_ASK = L("Are the fees you told me per year, per semester or for the whole course?", "Jo fees aapne bataayi woh saal ki hain, semester ki ya poore course ki?", "आपने जो फीस बताई वह सालाना है, प्रति सेमेस्टर या पूरे कोर्स की?");
+const FRAUD_LINE = L(
+  "Please do not pay anything yet. Confirm the payment details with the university itself, using the contact on its own official website, not the one an agent or a message gave you. A real university does not ask for a deposit into a personal account or in crypto.",
+  "Abhi kuch bhi pay mat kijiye. Payment ki details university se hi confirm kijiye, uski apni official website ke contact par, kisi agent ya message ke diye contact par nahi. Asli university personal account ya crypto mein deposit nahi maangti.",
+  "अभी कुछ भी भुगतान मत कीजिए। भुगतान की जानकारी यूनिवर्सिटी से ही पक्की कीजिए, उसकी अपनी आधिकारिक वेबसाइट के संपर्क पर, किसी एजेंट या मैसेज के दिए संपर्क पर नहीं। असली यूनिवर्सिटी निजी खाते या क्रिप्टो में डिपॉज़िट नहीं माँगती।");
+const FRAUD_AFTER = L("If you like, tell me the offers you hold and I can put them side by side.", "Chahein to jo offers aapke paas hain bataiye, main unhein saath-saath rakh deta hoon.", "चाहें तो जो ऑफ़र आपके पास हैं बताइए, मैं उन्हें आमने-सामने रख दूँगा।");
+const WORK_NOTE = L("Work rules for each country are on the official pages below.", "Har desh ke kaam ke niyam neeche diye official pages par hain.", "हर देश के काम के नियम नीचे दिए आधिकारिक पेजों पर हैं।");
+const labelOf = (lang: ReplyLang): Map<string, Field | "country"> => new Map((Object.keys(FIELD_LABEL) as (Field | "country")[]).flatMap((k) => (["en", "hi-Latn", "hi"] as const).map((l) => [FIELD_LABEL[k][l], k] as const)));
+
+/** The offers in our own earlier table (name, country and cells), so a guest chat that kept only a few turns still knows them. */
+export function offersFromAnswer(answer: string): OfferFacts[] {
+  if (!hasLead(answer)) return [];
+  const labels = labelOf("en");
+  const none = new Set([...Object.values(NOT_TOLD)]);
+  const out: OfferFacts[] = [];
+  for (const block of answer.split("\n\n")) {
+    const lines = block.split("\n").map((l) => l.trim());
+    const known = lines.slice(1).filter((l) => labels.has(l.split(": ")[0]!));
+    if (lines.length < 3 || known.length < 3) continue;
+    const head = /^(.+?)(?:\s+\((.+)\))?$/u.exec(lines[0]!);
+    if (!head) continue;
+    const o: OfferFacts = { name: head[1]! };
+    const country = head[2] ? countriesInLocalized(head[2]).filter((c) => c !== "india")[0] : undefined;
+    if (country) o.country = country;
+    for (const l of known) {
+      const at = l.indexOf(": "), key = labels.get(l.slice(0, at))!;
+      let v = l.slice(at + 2).trim();
+      if (key === "country" || none.has(v)) continue;
+      if (key === "fees") {
+        for (const [p, t] of Object.entries(PERIOD_LABEL)) for (const x of Object.values(t)) if (v.endsWith(` (${x})`)) { o.feePeriod = p as FeePeriod; v = v.slice(0, -(x.length + 3)); }
+        o.fees = Object.values(NO_VALUE).includes(v) ? "none" : v;
+        continue;
+      }
+      if (key === "scholarship") v = Object.values(NO_VALUE).includes(v) ? "none" : Object.values(YES_SCHOLAR).includes(v) ? "yes" : v;
+      if (key === "conditions" && Object.values(NO_CONDITIONS).includes(v)) v = "none";
+      (o as unknown as Record<string, string>)[key] = v;
+    }
+    out.push(o);
+  }
+  return out;
+}
+
+function compareReply(offers: readonly OfferFacts[], lang: ReplyLang, fraud: boolean): AfterOfferReply {
   const shown = offers.slice(0, 3);
   const cell = (o: OfferFacts, f: Field): string => {
     const v = o[f];
     if (v === undefined) return NOT_TOLD[lang];
-    if (f === "scholarship") return v === "none" ? NO_SCHOLAR[lang] : v === "yes" ? YES_SCHOLAR[lang] : v;
+    if (f === "fees") return v === "none" ? NO_VALUE[lang] : o.feePeriod ? `${v} (${PERIOD_LABEL[o.feePeriod][lang]})` : v;
+    if (f === "scholarship") return v === "none" ? NO_VALUE[lang] : v === "yes" ? YES_SCHOLAR[lang] : v;
     if (f === "conditions" && v === "none") return NO_CONDITIONS[lang];
     return v;
   };
-  const row = (label: string, cells: readonly string[]): string => `${label} | ${cells.join(" | ")}`;
-  const countries = shown.map((o) => (o.country ? countryLabel(o.country, lang) : NOT_TOLD[lang]));
-  const table = [row("", shown.map((o) => o.name)), row(FIELD_LABEL.country[lang], countries), ...FIELDS.map((f) => row(FIELD_LABEL[f][lang], shown.map((o) => cell(o, f))))];
-  // Work rules from the official tables, once per country; a country with none gets no line (nothing from memory).
+  // One short block per offer, "label: value" on its own lines. The widget draws a table only under its own pair headings, so no "|" here.
+  const blocks = shown.map((o) => [`${o.name}${o.country ? ` (${countryLabel(o.country, lang)})` : ""}`, ...FIELDS.map((f) => `${FIELD_LABEL[f][lang]}: ${cell(o, f)}`)].join("\n"));
+  // Work rules come from the official tables, once per country; their lines are long, so the reply points to the pages.
   const sources: Source[] = [];
-  const rules: string[] = [];
   for (const c of [...new Set(shown.map((o) => o.country).filter((x): x is string => x !== undefined))]) {
     const r = workFigure(c) ?? stayFigure(c);
-    if (r) { rules.push(`${countryLabel(c, lang)}: ${r.lines[lang]}`); sources.push(workSource(r)); }
+    if (r) sources.push(workSource(r));
   }
-  // The leaning: only when every offer has a fee in the same currency, and always with its reason and its limits.
-  const nums = shown.map((o) => (o.fees ? numberOf(o.fees) : undefined));
+  // The leaning: only when every offer has a fee in the same money and for the same period, and always with its reason and its limits.
+  const nums = shown.map((o) => (o.fees && o.fees !== "none" ? numberOf(o.fees) : o.fees === "none" ? { cur: "", n: 0 } : undefined));
+  const fees = shown.every((o) => o.fees !== undefined);
+  const periods = new Set(shown.map((o) => o.feePeriod ?? "?"));
   let lean = "";
-  if (nums.every((n) => n !== undefined) && new Set(nums.map((n) => n!.cur)).size === 1 && new Set(nums.map((n) => n!.n)).size > 1) {
-    const low = shown[nums.map((n) => n!.n).indexOf(Math.min(...nums.map((n) => n!.n)))]!;
-    lean = { en: `From what you told me, ${low.name} has the lower fees (${low.fees}). That is only one thing; scholarship, city, work rules and your own plans matter too, and the choice is yours.`,
-      "hi-Latn": `Aapne jo bataya uske hisaab se ${low.name} ki fees kam hain (${low.fees}). Yeh sirf ek baat hai; scholarship, shehar, kaam ke niyam aur aapki apni yojana bhi matter karti hain, aur faisla aapka hai.`,
-      hi: `आपने जो बताया उसके हिसाब से ${low.name} की फीस कम है (${low.fees})। यह सिर्फ़ एक बात है; स्कॉलरशिप, शहर, काम के नियम और आपकी अपनी योजना भी मायने रखती हैं, और फैसला आपका है।` }[lang];
-  } else {
-    lean = { en: "I cannot lean either way yet: the fees are not told for every offer in the same money, and the choice is yours.",
-      "hi-Latn": "Abhi main kisi taraf jhuk nahi sakta: har offer ki fees ek hi currency mein nahi bataayi gayi, aur faisla aapka hai.",
-      hi: "अभी मैं किसी तरफ़ झुक नहीं सकता: हर ऑफ़र की फीस एक ही मुद्रा में नहीं बताई गई, और फैसला आपका है।" }[lang];
+  if (!fraud) {
+    if (fees && nums.every((n) => n !== undefined) && new Set(nums.map((n) => n!.cur).filter((c) => c !== "")).size <= 1 && periods.size === 1 && !periods.has("?") && new Set(nums.map((n) => n!.n)).size > 1) {
+      const ns = nums.map((n) => n!.n), low = shown[ns.indexOf(Math.min(...ns))]!;
+      const fee = `${low.fees === "none" ? NO_VALUE[lang] : low.fees} ${PERIOD_LABEL[low.feePeriod!][lang]}`.trim();
+      lean = { en: `From what you told me, ${low.name} has the lower fees (${fee}). That is only one thing; scholarship, city, work rules and your own plans matter too, and the choice is yours.`,
+        "hi-Latn": `Aapne jo bataya uske hisaab se ${low.name} ki fees kam hain (${fee}). Yeh sirf ek baat hai; scholarship, shehar, kaam ke niyam aur aapki apni yojana bhi matter karti hain, aur faisla aapka hai.`,
+        hi: `आपने जो बताया उसके हिसाब से ${low.name} की फीस कम है (${fee})। यह सिर्फ़ एक बात है; स्कॉलरशिप, शहर, काम के नियम और आपकी अपनी योजना भी मायने रखती हैं, और फैसला आपका है।` }[lang];
+    } else if (fees && nums.every((n) => n !== undefined)) {
+      lean = { en: "The fees are not for the same period or money, or the period is not told, so I cannot say which is lower yet. The choice is yours.",
+        "hi-Latn": "Fees ek hi avadhi ya currency ki nahi hain, ya avadhi bataayi nahi gayi, isliye abhi nahi keh sakta kaun si kam hai. Faisla aapka hai.",
+        hi: "फीस एक ही अवधि या मुद्रा की नहीं है, या अवधि बताई नहीं गई, इसलिए अभी नहीं कह सकता कौन सी कम है। फैसला आपका है।" }[lang];
+    } else {
+      lean = { en: "I cannot lean either way yet: the fees are not told for every offer. The choice is yours.",
+        "hi-Latn": "Abhi main kisi taraf jhuk nahi sakta: har offer ki fees nahi bataayi gayi. Faisla aapka hai.",
+        hi: "अभी मैं किसी तरफ़ झुक नहीं सकता: हर ऑफ़र की फीस नहीं बताई गई। फैसला आपका है।" }[lang];
+    }
   }
   // One question back, about the most important gap.
   let ask = "";
@@ -268,11 +383,10 @@ function compareReply(offers: readonly OfferFacts[], lang: ReplyLang, signedIn: 
     const missing = shown.find((o) => o[f] === undefined);
     if (missing) { ask = ASK_FIELD[f][lang].replace("%s", missing.name); break; }
   }
+  if (ask === "" && fees && periods.has("?") ) ask = PERIOD_ASK[lang];
   if (ask === "") ask = { en: "Which of these matters most to you: cost, city or the course itself?", "hi-Latn": "Inmein se aapke liye sabse zaroori kya hai: kharch, shehar ya course?", hi: "इनमें से आपके लिए सबसे ज़रूरी क्या है: खर्च, शहर या कोर्स?" }[lang];
   const extra = offers.length > 3 ? { en: `I show the first three of your ${offers.length} offers.`, "hi-Latn": `Main aapke ${offers.length} offers mein se pehle teen dikha raha hoon.`, hi: `मैं आपके ${offers.length} ऑफ़र में से पहले तीन दिखा रहा हूँ।` }[lang] : "";
-  const rulesHead = rules.length > 0 ? { en: "Work rules for each country (official pages):", "hi-Latn": "Har desh ke kaam ke niyam (official pages):", hi: "हर देश के काम के नियम (आधिकारिक पेज):" }[lang] : "";
-  const message = [LEAD[lang], table.join("\n"), extra, rules.length > 0 ? `${rulesHead}\n${rules.map((r) => `- ${r}`).join("\n")}` : "", lean, ask].filter((x) => x !== "").join("\n\n");
-  void signedIn;
+  const message = [...(fraud ? [FRAUD_LINE[lang]] : []), LEAD[lang], ...blocks, extra, sources.length > 0 ? WORK_NOTE[lang] : "", lean, ask].filter((x) => x !== "").join("\n\n");
   return { kind: "compare", message, sources };
 }
 
@@ -290,9 +404,22 @@ const STEPS: readonly Step[] = [
 const NEG = /\bno\b|\bnot\b|\bdon'?t\b|\bhaven'?t\b|\bnot\s+yet\b|\bpending\b|\bneed\s+to\b|\bstill\b|\bnahi+n?\b|\bnhi\b|\bbaaki\b|\babhi\s+tak\b|नहीं|बाकी|अभी\s+तक/iu;
 const POS = /\bhave\b|\bhas\b|\bgot\b|\breceived\b|\bready\b|\bdone\b|\bcompleted\b|\bbooked\b|\barranged\b|\bpaid\b|\bopened\b|\bsanctioned\b|\bvalid\b|\bhai\b|\bhain\b|\bmil\s+gaya\b|\bho\s+gaya\b|\btayy?aar\b|है|हैं|मिल\s+गया|हो\s+गया|तैयार|वैध/iu;
 
-function stepStatus(step: Step, said: readonly string[], offerCount: number): Status {
+/** The pieces of the student's own texts that speak about the student: a friend's or a relative's clause marks no step. */
+function mineOnly(texts: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const text of texts.map(norm)) {
+    let mine = true;
+    for (const clause of statements(text)) for (const piece of clause.split(PIECE_SPLIT).map((p) => p.trim()).filter((p) => p !== "")) {
+      if (THIRD.test(piece)) mine = false; else if (FIRST.test(piece)) mine = true;
+      if (mine) out.push(piece);
+    }
+  }
+  return out;
+}
+
+function stepStatus(step: Step, said: readonly string[], facts: readonly string[], offerCount: number): Status {
   let status: Status = step.key === "offer" && offerCount > 0 ? "done" : "unknown";
-  for (const text of said) for (const clause of statements(text)) {
+  for (const clause of [...mineOnly(said), ...facts]) {
     if (!step.cue.test(clause)) continue;
     if (NEG.test(clause)) status = "missing";
     else if (POS.test(clause) || (step.score && /\d(?:\.\d)?/u.test(clause))) status = "done";
@@ -314,11 +441,11 @@ function chosenCountry(text: string, said: readonly string[], offers: readonly O
   return talk.length === 1 ? talk[0] : undefined;
 }
 
-function visaReply(country: string | undefined, said: readonly string[], offers: readonly OfferFacts[], lang: ReplyLang, signedIn: boolean): AfterOfferReply {
+function visaReply(country: string | undefined, said: readonly string[], facts: readonly string[], offers: readonly OfferFacts[], lang: ReplyLang, signedIn: boolean, fraud: boolean): AfterOfferReply {
   const sources: Source[] = [];
   const head = country ? { en: `Visa checklist for ${countryLabel(country, lang)}, from what you told me:`, "hi-Latn": `${countryLabel(country, lang)} ke visa ki checklist, aapke bataye hue ke hisaab se:`, hi: `${countryLabel(country, lang)} के वीज़ा की चेकलिस्ट, आपके बताए के हिसाब से:` }[lang]
     : { en: "A visa checklist in plain steps, from what you told me:", "hi-Latn": "Visa ki checklist saaf steps mein, aapke bataye hue ke hisaab se:", hi: "वीज़ा की चेकलिस्ट सीधे चरणों में, आपके बताए के हिसाब से:" }[lang];
-  const list = STEPS.map((s, i) => `${i + 1}. ${s.label[lang]}: ${STATUS_WORD[stepStatus(s, said, offers.length)][lang]}`).join("\n");
+  const list = STEPS.map((s, i) => `${i + 1}. ${s.label[lang]}: ${STATUS_WORD[stepStatus(s, said, facts, offers.length)][lang]}`).join("\n");
   const lines: string[] = [];
   const fig = country ? fundsFigure(country) : undefined;
   if (fig) { lines.push(figureLine(fig, lang)); sources.push(figureSource(fig)); }
@@ -329,7 +456,7 @@ function visaReply(country: string | undefined, said: readonly string[], offers:
   const tail = { en: "This is a checklist, not a promise: only the embassy decides a visa.", "hi-Latn": "Yeh ek checklist hai, vaada nahi: visa ka faisla sirf embassy karti hai.", hi: "यह एक चेकलिस्ट है, वादा नहीं: वीज़ा का फैसला सिर्फ़ दूतावास करता है।" }[lang];
   const ask = country ? { en: "Which of the missing steps would you like to start with?", "hi-Latn": "Baaki steps mein se kis se shuru karna chahenge?", hi: "बाकी चरणों में से किससे शुरू करना चाहेंगे?" }[lang]
     : { en: "Which country is your offer from, so I can add its official figures?", "hi-Latn": "Aapka offer kis desh ka hai, taaki main uske official figures jodun?", hi: "आपका ऑफ़र किस देश का है, ताकि मैं उसके आधिकारिक आँकड़े जोड़ूँ?" }[lang];
-  return { kind: "visa", message: [head, list, ...lines, tail, ask].join("\n\n"), sources };
+  return { kind: "visa", message: [...(fraud ? [FRAUD_LINE[lang]] : []), head, list, ...lines, tail, ask].join("\n\n"), sources };
 }
 
 // ---- pre-departure ---------------------------------------------------------------------------------------------------------------------------
@@ -354,7 +481,7 @@ const DEPART_ITEMS: Readonly<Record<"now" | "month" | "week", readonly Text3[]>>
   ],
 };
 
-function departReply(country: string | undefined, lang: ReplyLang, signedIn: boolean): AfterOfferReply {
+function departReply(country: string | undefined, lang: ReplyLang, signedIn: boolean, fraud: boolean): AfterOfferReply {
   const sources: Source[] = [];
   const head = country ? { en: `Before you leave for ${countryLabel(country, lang)}:`, "hi-Latn": `${countryLabel(country, lang)} jaane se pehle:`, hi: `${countryLabel(country, lang)} जाने से पहले:` }[lang]
     : { en: "Before you leave:", "hi-Latn": "Jaane se pehle:", hi: "जाने से पहले:" }[lang];
@@ -372,26 +499,39 @@ function departReply(country: string | undefined, lang: ReplyLang, signedIn: boo
   if (signedIn) { const t = catalogTool("page_predeparture"); if (t) sources.push(toolSource(t)); }
   const ask = country ? { en: "Which of these would you like to start with?", "hi-Latn": "Inmein se kis se shuru karna chahenge?", hi: "इनमें से किससे शुरू करना चाहेंगे?" }[lang]
     : { en: "Which country are you going to, so I can fit the list to it?", "hi-Latn": "Aap kis desh ja rahe hain, taaki main list usi ke hisaab se karun?", hi: "आप किस देश जा रहे हैं, ताकि मैं सूची उसी के हिसाब से करूँ?" }[lang];
-  return { kind: "depart", message: [head, ...blocks, ...country_lines, ask].join("\n\n"), sources };
+  return { kind: "depart", message: [...(fraud ? [FRAUD_LINE[lang]] : []), head, ...blocks, ...country_lines, ask].join("\n\n"), sources };
 }
 
 /**
- * The reply to an after-offer turn, or undefined. `earlier` is the talk so far (this chat only); `facts` are the student's remembered details
- * as "key: value" text, used only to mark checklist steps and never shown. A turn that only adds a value to an offer already compared is answered
- * again with the table filled in (the earlier reply names LEAD).
+ * The reply to an after-offer turn, or undefined (the turn then goes on as before). `earlier` is the talk so far (this chat only); `facts` are the
+ * student's remembered details as "key: value" text, used only to mark checklist steps, never read as offers and never shown. Our own earlier table
+ * or checklist, when it is the last answer, lets a short follow-up go on with it.
  */
 export function afterOfferReply(text: string, earlier: readonly AfterOfferTurn[], lang: ReplyLang, opts: { signedIn: boolean; facts?: readonly string[] }): AfterOfferReply | undefined {
+  const t = norm(text);
   const before = earlier.map((x) => x.q).filter((q) => q !== "");
-  let kind = afterOfferAsk(text, before);
-  const said = [...before, text, ...(opts.facts ?? [])];
-  if (kind === undefined) {
-    // A follow-up that fills a gap in offers already compared.
-    const compared = earlier.slice(-4).some((x) => Object.values(LEAD).some((l) => x.a.includes(l)));
-    if (compared && offersFrom(said).length >= 2 && JSON.stringify(offersFrom(said)) !== JSON.stringify(offersFrom([...before, ...(opts.facts ?? [])]))) kind = "compare";
+  const answers = earlier.map((x) => x.a);
+  const lastA = answers.at(-1) ?? "";
+  const facts = (opts.facts ?? []).map((f) => f.replace(/_/gu, " "));
+  const seed = offersFromAnswer(lastA);
+  const fraud = FRAUD.test(t) && PAY_CUE.test(t);
+  let kind = afterOfferAsk(t, before, answers);
+  if (kind === undefined && hasLead(lastA)) {
+    // A turn that only adds a value to an offer already compared.
+    const withIt = offersFrom([...before, t], seed);
+    if (withIt.length >= 2 && JSON.stringify(withIt) !== JSON.stringify(offersFrom(before, seed))) kind = "compare";
   }
-  if (kind === undefined) return undefined;
-  const offers = offersFrom(said);
-  if (kind === "compare") return compareReply(offers, lang, opts.signedIn);
-  const country = chosenCountry(text, [...before], offers);
-  return kind === "visa" ? visaReply(country, said, offers, lang, opts.signedIn) : departReply(country, lang, opts.signedIn);
+  if (kind === undefined && hasVisaLead(lastA)) {
+    const marks = (ts: readonly string[]): string => STEPS.map((s) => stepStatus(s, ts, [], 0)).join();
+    if (YES.test(t) || marks([...before, t]) !== marks(before)) kind = "visa";
+  }
+  const offers = offersFrom([...before, t], seed);
+  if (kind === undefined) {
+    // An advance-fee sign next to an offer or a deposit: say so first, whatever else was asked.
+    if (fraud && (OFFER_WORD.test(t) || /\bdeposit\b|\bseat\b|\badmission\b/iu.test(t) || offers.length > 0)) return { kind: "fraud", message: `${FRAUD_LINE[lang]}\n\n${FRAUD_AFTER[lang]}`, sources: [] };
+    return undefined;
+  }
+  if (kind === "compare") return compareReply(offers, lang, fraud);
+  const country = chosenCountry(t, before, offers);
+  return kind === "visa" ? visaReply(country, [...before, t], facts, offers, lang, opts.signedIn, fraud) : departReply(country, lang, opts.signedIn, fraud);
 }
