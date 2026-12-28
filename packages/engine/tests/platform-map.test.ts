@@ -6,7 +6,7 @@ import { join, sep } from "node:path";
 import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD } from "../src/tools/navigate.js";
 import { catalogTool, openablePages, openableTools, toolUrl } from "../src/tools/catalog.js";
 import { PORTAL_READERS } from "../src/tools/portal-index.js";
-import { PLATFORM_MAP, mapEntries, mapQuestion, mapReply, routeMatches, missingRoutes, nextRouteFiles } from "../src/tools/platform-map.js";
+import { PLATFORM_MAP, mapEntries, mapQuestion, mapReply, routeMatches, missingRoutes, nextRouteFiles, shortPurpose } from "../src/tools/platform-map.js";
 
 const VY = "vidysea-dev", PL = "pathlynks-preprod";
 const HOSTS = new Set([new URL(VIDYSEA_PREPROD).host, new URL(PATHLYNKS_PREPROD).host]);
@@ -64,11 +64,12 @@ test("what can I do here: a guest gets the open pages and a sign-in note for the
   const signed = answer("what tools are there on this site", VY, true)!;
   assert.ok(urls(signed.message).length >= 3);
   assert.ok(signed.sources.length >= 3);
-  // short enough for a phone: at most 4 links, under about 700 characters, and a closing line
+  // short enough for a phone: at most 4 links (the chat window draws the addresses as buttons, so only the words count) and a closing line
   for (const partner of [VY, PL]) for (const signedIn of [false, true]) for (const lang of ["en", "hi-Latn", "hi"] as const) {
     const r = answer("What can I do here?", partner, signedIn, lang)!;
     assert.ok(urls(r.message).length <= 4, `${partner} ${signedIn} ${lang}`);
-    assert.ok(r.message.length <= 720, `${partner} ${signedIn} ${lang}: ${r.message.length}`);
+    const words = r.message.replace(/https?:\/\/\S+/g, "").length;
+    assert.ok(words <= 620, `${partner} ${signedIn} ${lang}: ${words}`);
     assert.match(r.message.split("\n").at(-1)!, /Ask me|poochiye|पूछिए/u);
   }
 });
@@ -168,3 +169,14 @@ for (const [site, dir] of [["vidysea", "D:/vc/.worktrees/vc-vidysea-frontend/src
     assert.deepEqual(missingRoutes(mine, routes), KNOWN_GONE[site]);
   });
 }
+
+test("28 Dec: the one-line purpose of every page is whole or ends at a full clause, never inside a phrase", () => {
+  assert.equal(shortPurpose("Search universities and programmes by country, subject and budget, then open a result for fees and details."), "Search universities and programmes by country, subject and budget");
+  assert.equal(shortPurpose("देश, विषय और बजट के हिसाब से यूनिवर्सिटी और प्रोग्राम खोजें, फिर फीस और जानकारी के लिए कोई नतीजा खोलें।"), "देश, विषय और बजट के हिसाब से यूनिवर्सिटी और प्रोग्राम खोजें");
+  const HANGING = /(?:^|\s)(?:a|an|the|your|and|or|of|to|by|from|with|on|in|at|how|what|each|aur|ya|ke|ki|ka|ko|se|mein|और|या|के|की|का|को|से|में)$/iu;
+  for (const e of PLATFORM_MAP) for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    const s = shortPurpose(e.purpose[lang]);
+    assert.ok(e.purpose[lang].startsWith(s) && s.length >= 15 && s.length <= 100, `${lang}: ${s}`);
+    assert.doesNotMatch(s, HANGING, `${lang}: ${s}`);
+  }
+});

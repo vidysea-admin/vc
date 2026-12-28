@@ -13,7 +13,8 @@ const LATIN_OK = new Set([
   "google", "gmail", "whatsapp", "linkedin", "youtube", "kb", "tele", "manas", "x7", // Tele-MANAS 24x7 is the helpline's own name
 ]);
 // Labels the sites themselves show in English: a Hindi text names them as the student will see them.
-const SITE_LABELS = ["Combined Report", "Document Vault", "Know Yourself", "Career Quest", "SOP Checker", "University Finder", "Shortlisted", "Profile Building", "Subject Selection", "Got it", "What I remember"];
+const SITE_LABELS = ["Combined Report", "Document Vault", "Know Yourself", "Career Quest", "SOP Checker", "University Finder", "Shortlisted", "Profile Building", "Subject Selection", "Got it", "What I remember",
+  "Master of Information Technology", "UTS"]; // the official names on the university's own form
 // Crisis lines are safety texts and stay as they are; the catalog tables quote official body and programme names (sources).
 // STYLE_UNREAD and SITE_HELP_LEAD exist only for a Hindi or Hinglish turn, so they have no English line.
 const EXEMPT = ["lang.CRISIS_MESSAGES", "lang.STYLE_UNREAD", "classify.SITE_HELP_LEAD", "catalog.FIGURES", "catalog.STAY_RULES", "catalog.WORK_RULES", "catalog.STUDY_BUDGETS", "catalog.SCHOLARSHIP_PAGES", "catalog.IRELAND_SCHOLARSHIPS"];

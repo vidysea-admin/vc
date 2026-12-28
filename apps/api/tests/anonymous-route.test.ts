@@ -225,7 +225,9 @@ test("Vidysea guest answers the observed public questions only for its verified 
     for (const question of ["What does Vidysea help students with?", "What can I do here?", "How does Vidysea help me choose a university?", "vidysea kya karta hai"]) {
       const result = await ask(w, question, { ...opts, ip: "203.0.113.24" });
       assert.equal(result.json.state, "ok", question);
-      assert.ok(result.json.sources.some((source: { url?: string }) => source.url === origin + "/about"), question);
+      // CHANGED ON PURPOSE (28 Dec, site map): "What can I do here?" is answered with the site's own tools and their links, not the About page.
+      const expected = question === "What can I do here?" ? "/search?q=universities" : "/about";
+      assert.ok(result.json.sources.some((source: { url?: string }) => source.url === origin + expected), question);
     }
     for (const question of ["How do I sign up?", "Which careers can I explore here?"]) {
       const result = await ask(w, question, { ...opts, ip: "203.0.113.25" });

@@ -170,14 +170,14 @@ const BEFORE_HEAD = (l: string): Said => T(`Before ${l}, it helps to do this fir
 const THEN: Said = T("After that:", "Uske baad:", "उसके बाद:");
 const FIRST_NONE = (l: string): Said => T(`I do not know of a step that has to come before ${l}. You can open it here:`, `${l} se pehle kisi zaroori step ki mujhe jaankari nahi hai. Aap ise yahan khol sakte hain:`, `${l} से पहले किसी ज़रूरी कदम की मुझे जानकारी नहीं है। आप इसे यहाँ खोल सकते हैं:`);
 const DIFF_HEAD = (a: string, b: string): Said => T(`${a} and ${b} are two different pages:`, `${a} aur ${b} do alag pages hain:`, `${a} और ${b} दो अलग पेज हैं:`);
-const MAX_LINKS = 4, MAX_NAMES = 3, SHORT = 42;
+const MAX_LINKS = 4, MAX_NAMES = 3, SHORT = 72;
 const MORE: Said = T("Ask me about any of these, or for more pages.", "In mein se kisi ke bare mein poochiye, ya aur pages ke liye kahiye.", "इनमें से किसी के बारे में पूछिए, या और पेजों के लिए कहिए।");
-/** The first part of a purpose, cut at a word, so a list of pages stays short on a phone. */
-function shortPurpose(text: string): string {
-  const first = text.split(/[.।;:,]/u)[0]!.trim();
-  if (first.length <= SHORT) return first;
-  const cut = first.slice(0, SHORT);
-  return cut.slice(0, Math.max(cut.lastIndexOf(" "), 20)).trim();
+// Where a long purpose may end: before the next step in English, after the first verb in Hindi and Hinglish.
+const CLAUSE = /^(?:.{12,}?(?=[.;:]\s|, (?:then|with|in|based)\b| (?:based on|to (?:see|find|get)|and (?:see|open|track|sort|get))\b)|.{18,}?(?:\b(?:dekhein|khojein|chunein|karein|dein|jaanchein|lagayein|paayein)\b|(?:देखें|खोजें|चुनें|करें|दें|जांचें|लगाएं|पाएं)(?![\u0900-\u097F])))/u;
+/** A purpose as one short line: whole when it is short, else its first full clause. Never cut inside a phrase ("... programmes by"). */
+export function shortPurpose(text: string): string {
+  const whole = text.replace(/[.।]\s*$/u, "");
+  return whole.length <= SHORT ? whole : CLAUSE.exec(whole)?.[0] ?? whole;
 }
 
 /** One page line: name, what it is for, the address, and "(after sign-in)" for a guest on a page that needs an account. */
