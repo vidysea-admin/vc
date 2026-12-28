@@ -349,3 +349,51 @@ test("same-as-chat: a voice crisis shows the chat's STUDENT_CRISIS_MESSAGE once,
     await w.cleanup();
   }
 });
+
+// 28 Dec: the escalation carried only the words heard when the detector fired; the rest of the same utterance was lost to the counsellor.
+async function runQuiet(
+  quietMs: number,
+  body: (w: VoiceWorld, escalations: any[]) => Promise<void>,
+): Promise<void> {
+  const escalations: any[] = [];
+  const w = await voiceWorld({
+    deps: {
+      crisisQuietMs: quietMs,
+      crisis: { detect: detect },
+      escalateForTenant: () => async (input) => void escalations.push(input),
+    },
+  });
+  try {
+    const threadId = await newThread(w.chat, await studentToken(adult()));
+    await w.open(adult(), threadId);
+    await body(w, escalations);
+  } finally {
+    await w.cleanup();
+  }
+}
+
+test("28 Dec: words said after the detector fired, in the same utterance, reach the one escalation in order", async () => {
+  await runQuiet(150, async (w, escalations) => {
+    const b = w.provider.backends[0]!;
+    b.emitInputTranscript(CRISIS_PHRASE, false);
+    await new Promise((r) => setTimeout(r, 40));
+    b.emitInputTranscript("because my results came today", false);
+    await until(() => escalations.length === 1, "escalated");
+    await w.voice.settled();
+    assert.equal(escalations.length, 1, "never a second escalation");
+    const text = escalations[0].turns[0].text as string;
+    assert.ok(text.indexOf(CRISIS_PHRASE) >= 0 && text.indexOf("results came today") > text.indexOf(CRISIS_PHRASE), text);
+  });
+});
+
+test("28 Dec: a new utterance after a pause is not added to the earlier crisis", async () => {
+  await runQuiet(100, async (w, escalations) => {
+    const b = w.provider.backends[0]!;
+    b.emitInputTranscript(CRISIS_PHRASE, false);
+    await until(() => escalations.length === 1, "escalated");
+    b.emitInputTranscript("what about visas for Germany", false);
+    await w.voice.settled();
+    assert.equal(escalations.length, 1);
+    assert.ok(!(escalations[0].turns[0].text as string).includes("visas"));
+  });
+});
