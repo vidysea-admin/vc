@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
-import { FIGURES, documentsHint, figureSources, germanyApplyFacts, indiaScholarships, isOfficialSource, studyCostLine } from "../src/tools/catalog.js";
+import { FIGURES, documentsHint, STUDY_BUDGETS, figureSources, germanyApplyFacts, indiaScholarships, isOfficialSource, studyBudgetFor, studyCostLine } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const LANGS = ["en", "hi-Latn", "hi"] as const;
@@ -99,7 +99,7 @@ test("28 Dec (T-13): the dMAT line is for master's asks only; a bachelor's ask h
   assert.match(master, /13 Mar 2027/u);
   const bach = germanyApplyFacts("How do I apply for a bachelor's in Germany?", "en")!.message;
   assert.doesNotMatch(bach, /dMAT/u);
-  assert.ok(germanyApplyFacts("How do I apply to Germany?", "en")!.message.includes("dMAT"), "level unknown keeps the master's note, labelled for master's");
+  assert.doesNotMatch(germanyApplyFacts("How do I apply to Germany?", "en")!.message, /dMAT/u, "no level named: no dMAT step (28 Dec review)");
 });
 
 test("28 Dec (T-13): the wrong country, two countries, a money ask, a scholarship ask and an unrelated question get no apply steps", () => {
@@ -195,12 +195,13 @@ function guest(reply: string) {
   return (text: string) => runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" } as never);
 }
 
-test("28 Dec (T-01) graph: a general ask for a master's in Germany shows living and fees as two lines, with TUM and the survey, and their pages", async () => {
+test("28 Dec (T-01) graph: the general card for a master's in Germany shows living and fees as two lines, with no level's university fee", async () => {
   const out = await guest("Most state universities charge no tuition.")("How much does a master's in Germany cost?");
   const m = out.response.message ?? "";
-  assert.match(m, /\nLiving: €11,904[^\n]*€850[^\n]*2021[^\n]*\nFees: [^\n]*€1,500[^\n]*TUM[^\n]*€4,000 or €6,000 for a master's/u, m);
+  assert.match(m, /\nLiving: €11,904[^\n]*€850[^\n]*2021[^\n]*\nFees: [^\n]*€1,500/u, m);
+  assert.doesNotMatch(m, /€2,000|€4,000/u, "the static card names no level's fee; studyBudgetFor adds the one that fits");
   const hosts = out.response.sources.map((s) => new URL(s.url!).hostname);
-  for (const h of ["india.diplo.de", "www.daad.de", "www.tum.de", "www.studierendenwerke.de"]) assert.ok(hosts.includes(h), `${h} in ${hosts.join()}`);
+  for (const h of ["india.diplo.de", "www.daad.de", "www.studierendenwerke.de"]) assert.ok(hosts.includes(h), `${h} in ${hosts.join()}`);
 });
 
 test("28 Dec (T-01) graph: an ask that names a subject gets tuition and living on two lines above the visa figure", async () => {
@@ -209,4 +210,79 @@ test("28 Dec (T-01) graph: an ask that names a subject gets tuition and living o
   assert.match(m, /Fees in Germany: [^\n]*€1,500[^\n]*€4,000[^\n]*\n\nLiving in Germany: [^\n]*€850[^\n]*\n\nOfficial figure[^\n]*€11,904/u, m);
   const hosts = out.response.sources.map((s) => new URL(s.url!).hostname);
   for (const h of ["www.daad.de", "www.tum.de", "www.studierendenwerke.de"]) assert.ok(hosts.includes(h), `${h} in ${hosts.join()}`);
+});
+
+// ---- 28 Dec review fixes (items 1 to 8) ----
+const apply = (q: string, lang: (typeof LANGS)[number] = "en") => germanyApplyFacts(q, lang);
+
+test("28 Dec review 1: visa, status, PhD and non-India asks get no apply steps, in three languages", () => {
+  for (const q of ["How do I apply for a Germany student visa?", "Germany visa application kaise kare", "जर्मनी वीज़ा के लिए आवेदन कैसे करें",
+    "What is the status of my application to Germany?", "Germany ke liye application ka status kya hai", "जर्मनी के आवेदन का स्टेटस क्या है",
+    "How do I apply for a PhD in Germany?", "Germany mein PhD ke liye apply kaise karein", "जर्मनी में पीएचडी के लिए आवेदन कैसे करें",
+    "I am a German school leaver, how do I apply to TU Berlin", "Main German hoon, Germany mein apply kaise karu", "मैं जर्मन नागरिक हूँ, जर्मनी में आवेदन कैसे करूँ"]) assert.equal(apply(q), undefined, q);
+});
+
+test("28 Dec review 4: a German university or college counts as Germany; German language or course does not", () => {
+  for (const q of ["How do I apply to a German university for MBA?", "German college mein apply kaise karein", "जर्मन यूनिवर्सिटी में आवेदन कैसे करें", "Apply to a German university for a master's"])
+    for (const lang of LANGS) assert.ok(apply(q, lang), `${q} / ${lang}`);
+  for (const q of ["How do I apply for a German language course?", "German course ke liye apply kaise karein", "जर्मन भाषा कोर्स के लिए आवेदन कैसे करें"]) assert.equal(apply(q), undefined, q);
+  assert.ok(documentsHint("What documents do I need to apply to a German university for a master's?").includes("APS"), "documents hint");
+});
+
+test("28 Dec review 2: no level, no dMAT; class 12 is bachelor's; after a B.Tech or graduation is master's", () => {
+  const dmat = (q: string): boolean => /dMAT/u.test(apply(q)!.message);
+  assert.equal(dmat("How do I apply to a university in Germany?"), false);
+  assert.equal(dmat("I am in class 12, how do I apply to Germany?"), false);
+  assert.equal(dmat("12th ke baad Germany mein apply kaise karein"), false);
+  assert.equal(dmat("मैं बारहवीं के बाद जर्मनी में आवेदन कैसे करूँ"), false);
+  assert.equal(dmat("After my B.Tech how do I apply to Germany?"), true);
+  assert.equal(dmat("BTech ke baad Germany mein apply kaise karein"), true);
+  assert.equal(dmat("बीटेक के बाद जर्मनी में आवेदन कैसे करें"), true);
+  assert.equal(dmat("After graduation how do I apply to Germany?"), true);
+  for (const lang of LANGS) {
+    const out = studyCostLine(DE, lang, "What is the cost of studying in Germany after my B.Tech?", "");
+    assert.match(out, /€4,000/u, lang);
+    assert.doesNotMatch(out, /€2,000|€3,000/u, lang);
+  }
+  assert.match(studyCostLine(DE, "hi-Latn", "BTech ke baad Germany mein padhai ka kharcha kitna hai?", ""), /€4,000/u);
+  assert.match(studyCostLine(DE, "hi", "बीटेक के बाद जर्मनी में पढ़ाई का खर्च कितना है?", ""), /€4,000/u);
+  assert.match(studyCostLine(DE, "en", "What is the cost of studying in Germany after class 12?", ""), /€2,000/u);
+});
+
+test("28 Dec review 3: a class 12 student gets one plain line to check entry with the university, in three languages", () => {
+  for (const [q, lang] of [["I am in class 12, how do I apply to Germany?", "en"], ["12th ke baad Germany mein apply kaise karein", "hi-Latn"], ["मैं बारहवीं के बाद जर्मनी में आवेदन कैसे करूँ", "hi"]] as const) {
+    const m = apply(q, lang)!.message;
+    assert.match(m, lang === "en" ? /Class 12[^\n]*university[^\n]*uni-assist/u : lang === "hi-Latn" ? /Class 12[^\n]*university[^\n]*uni-assist/u : /12वीं[^\n]*यूनिवर्सिटी[^\n]*uni-assist/u, m);
+  }
+  assert.doesNotMatch(apply("After my B.Tech how do I apply to Germany?")!.message, /Class 12/u);
+});
+
+test("28 Dec review 6: the dMAT step names the registration date and the fields as the APS page does", () => {
+  for (const lang of LANGS) {
+    const m = apply(lang === "hi" ? "बीटेक के बाद जर्मनी में आवेदन कैसे करें" : lang === "hi-Latn" ? "BTech ke baad Germany mein apply kaise karein" : "After my B.Tech how do I apply to Germany?", lang)!.message;
+    assert.match(m, lang === "hi" ? /29 जून 2026/u : /29 June 2026/u, lang);
+    for (const w of ["B.Tech", "B.Eng"]) assert.ok(m.includes(w), `${w} ${lang}`);
+    if (lang === "en") for (const w of ["Commerce", "Economics", "Business", "Management", "Tourism", "exempt"]) assert.ok(m.includes(w), w);
+  }
+});
+
+test("28 Dec review 5: a scholarship ask that names a second country gets no single-country list", () => {
+  for (const q of ["Scholarships for Indian students in the UK and UAE", "Scholarships for Indian students in Germany or Dubai", "scholarships in Japan and Germany for Indian students",
+    "Scholarships in Singapore or the UK for a master's", "Scholarships in Scotland and Germany for Indian students", "UK aur Germany ke alawa Dubai mein scholarship", "जर्मनी या यूएई में भारतीय छात्रों के लिए स्कॉलरशिप", "जर्मनी और जापान में स्कॉलरशिप"])
+    assert.equal(indiaScholarships(q, "en"), undefined, q);
+  assert.ok(indiaScholarships("Scholarships in Germany for Indian students", "en"));
+  assert.ok(indiaScholarships("जर्मनी में भारतीय छात्रों के लिए स्कॉलरशिप", "hi"));
+});
+
+test("28 Dec review 8: the Germany card names a level's fee only when the ask names that level", () => {
+  for (const lang of LANGS) {
+    const bach = studyBudgetFor("de", "How much does a bachelor's in Germany cost?", lang), mast = studyBudgetFor("de", "How much does a master's in Germany cost?", lang), none = studyBudgetFor("de", "How much does it cost to study in Germany?", lang);
+    assert.match(bach.message, /€2,000/u); assert.doesNotMatch(bach.message, /€4,000|€6,000/u);
+    assert.match(mast.message, /€4,000/u); assert.doesNotMatch(mast.message, /€2,000|€3,000/u);
+    assert.doesNotMatch(none.message, /€2,000|€4,000|TUM/u);
+    assert.ok(bach.sources.some((x) => x.url?.includes("tum.de")) && mast.sources.some((x) => x.url?.includes("tum.de")));
+    assert.ok(!none.sources.some((x) => x.url?.includes("tum.de")));
+    assert.match(mast.message, /\n\n[^\n]*\?$/u, "the question still ends the card");
+  }
+  assert.equal(studyBudgetFor("nl", "x", "en").message, STUDY_BUDGETS.nl.message.en);
 });
