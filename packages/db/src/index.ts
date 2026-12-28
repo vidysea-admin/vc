@@ -11,3 +11,4 @@ export * from "./persons.js";
 export * from "./profile-facts.js";
 export * from "./student-logs.js";
 export * from "./admin-store.js";
+export * from "./handover.js";

@@ -213,6 +213,12 @@ export const INDEX_PLAN: IndexSpec[] = [
   // G6 part 2B: an arrival note nobody reads is removed after it expires (lookups are by _id, so no other index).
   { collection: COLLECTION_NAMES.vc_arrivals, keys: { expiresAt: 1 }, name: "vc_arrivals_expiry", expireAfterSeconds: 0 },
   { collection: COLLECTION_NAMES.vc_persons, keys: { status: 1 }, name: "vc_persons_status" },
+  // 28 Dec, feature 21 (src/handover.ts): one open request per student, one request per one-time key, the queue order, the erasure lookup and the expiry of finished requests.
+  { collection: COLLECTION_NAMES.handover_requests, keys: { tenantId: 1, studentId: 1 }, name: "handover_requests_tenantId_studentId_one_open", unique: true, partialFilterExpression: { open: true } },
+  { collection: COLLECTION_NAMES.handover_requests, keys: { tenantId: 1, studentId: 1, requestKey: 1 }, name: "handover_requests_tenantId_studentId_requestKey_unique", unique: true },
+  { collection: COLLECTION_NAMES.handover_requests, keys: { tenantId: 1, sortKey: 1 }, name: "handover_requests_queue" },
+  { collection: COLLECTION_NAMES.handover_requests, keys: { studentId: 1 }, name: "handover_requests_studentId" },
+  { collection: COLLECTION_NAMES.handover_requests, keys: { expiresAt: 1 }, name: "handover_requests_expiry", expireAfterSeconds: 0 },
   // vc-admin-control S2: the Admin Console collections (src/admin-store.ts). None is tenant-scoped or student-bearing, none is unique
   // beyond the built-in _id (admin_users._id IS the lower-cased email, so email uniqueness needs no extra index) and none expires.
   { collection: COLLECTION_NAMES.admin_users, keys: { role: 1 }, name: "admin_users_role" },

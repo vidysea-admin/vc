@@ -122,6 +122,7 @@ import type { ChatThreadDoc, ChatTurnDoc, StudentUsageDoc } from "./chat-threads
 import type { ProfileFactDoc } from "./profile-facts.js";
 import type { ApplicationDraftsDoc } from "./persons.js";
 import type { StudentFlagDoc } from "./student-logs.js";
+import type { HandoverRequestDoc } from "./handover.js";
 // T-025: the fence sweep runs per tenant. tenant.ts imports nothing at runtime, so this adds no cycle.
 import { TENANT_FIELD, TENANT_ID_PATTERN, stripDocument, tenantIdOf, tenantScopedDb } from "./tenant.js";
 
@@ -1655,6 +1656,8 @@ export const ERASURE_PLAN: readonly ErasureStep[] = [
   { collection: COLLECTION_NAMES.vc_arrivals, phase: 1, filter: byStudent, residue: byStudent },
   // Row 23: the student's application drafts, one document per student under the same flat studentId.
   { collection: COLLECTION_NAMES.vc_application_drafts, phase: 1, filter: byStudent, residue: byStudent },
+  // 28 Dec, feature 21: the student's counsellor requests carry a flat studentId.
+  { collection: COLLECTION_NAMES.handover_requests, phase: 1, filter: byStudent, residue: byStudent },
   { collection: COLLECTION_NAMES.facts, phase: 2, filter: factsById, residue: byStudent }, // active AND retired
   { collection: COLLECTION_NAMES.sessions, phase: 2, filter: sessionsById, residue: byStudent },
   { collection: COLLECTION_NAMES.scribe_resolutions, phase: 2, filter: claimsByThread, residue: byStudent },
@@ -2150,6 +2153,8 @@ export interface StudentExport {
   flags: StudentFlagDoc[];
   /** Row 23: the application drafts the student saved, every kept version. */
   applicationDrafts: ApplicationDraftsDoc["drafts"];
+  /** 28 Dec: the requests for a human counsellor, with their replies. The one-time key and the queue key are internal and left out. */
+  handoverRequests: Array<Omit<HandoverRequestDoc, "requestKey" | "sortKey" | "open" | "expiresAt">>;
 }
 
 /** Read-only per-student JSON bundle. Uses the same selectors as the erasure, so it covers what erasure deletes. */
@@ -2218,6 +2223,9 @@ export async function exportStudent(db: Db, studentId: string): Promise<StudentE
     usage: usage.sort((x, y) => x.month.localeCompare(y.month)),
     flags: flags.sort((x, y) => x.at.localeCompare(y.at) || x._id.localeCompare(y._id)),
     applicationDrafts: (await db.collection<ApplicationDraftsDoc>(COLLECTION_NAMES.vc_application_drafts).findOne({ studentId }))?.drafts ?? [],
+    handoverRequests: (await db.collection<HandoverRequestDoc>(COLLECTION_NAMES.handover_requests).find({ studentId }).toArray())
+      .map(({ requestKey: _k, sortKey: _s, open: _o, expiresAt: _e, ...row }) => row)
+      .sort((x, y) => x.createdAt.localeCompare(y.createdAt)),
     checkpoints: {
       threads: [...s.threadIds].sort(),
       checkpointDocs: await db.collection(COLLECTION_NAMES.scribe_checkpoints).countDocuments(byThread(s)),

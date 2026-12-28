@@ -109,6 +109,8 @@ export const COLLECTION_NAMES = {
   // Row 23 (23 Dec): the student's own application drafts, one document per site account ({ _id: studentId, studentId, rev, drafts }), written
   // through that site's tenant-scoped Db. At most 5 drafts of 10 versions; erased and exported with the student.
   vc_application_drafts: "vc_application_drafts",
+  // 28 Dec, feature 21 (src/handover.ts): "ask a human counsellor", one document per request with a flat studentId; erased and exported with the student; finished ones expire (TTL on expiresAt).
+  handover_requests: "handover_requests",
   // Name constants only — owned by the university-kb unit (ARCHITECTURE Q1).
   universities: "universities",
   courses: "courses",

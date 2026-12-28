@@ -565,6 +565,7 @@ test("B15: the receipt counts match what was actually there (read back, per coll
     [COLLECTION_NAMES.vc_person_links]: 0, // unified-history: this fixture never links a student to a person
     [COLLECTION_NAMES.vc_arrivals]: 0, // G6 2B: this fixture never leaves an arrival note
     [COLLECTION_NAMES.vc_application_drafts]: 0, // row 23: this fixture never saves an application draft
+    [COLLECTION_NAMES.handover_requests]: 0, // 28 Dec: this fixture never asks for a counsellor (covered in handover.test.ts)
   };
   assert.equal(a.factIds.length, 3);
   const requestId = await confirmedRequest(db, a.studentId);
