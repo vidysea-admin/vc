@@ -658,9 +658,14 @@ export function withoutAssumedLevel(text: string, known?: "bachelor" | "master")
   }).join("\n");
 }
 /** 29 Dec (T-20): a closing question that takes a level for granted ("right after your bachelor's, or a master's first?") when none was told asks for the level instead. `known` = the level the student gave. */
-const LEVEL_TAKEN = /(?<![\p{L}\p{M}])(?:after|post|on\s+finishing|once\s+you\s+finish|when\s+you\s+finish)\s+(?:your|the|a|an)\s+(?:bachelor|master)['\u2019]?s?|(?<![\p{L}\p{M}])your\s+(?:bachelor|master)['\u2019]?s?(?![\p{L}\p{M}])/iu;
-export function withoutTakenLevelQuestion(message: string, known: "bachelor" | "master" | undefined, lang: Lang): string {
-  if (known !== undefined) return message;
+const LEVEL_TAKEN = new RegExp(
+  String.raw`(?<![\p{L}\p{M}])(?:after|post|on\s+finishing|once\s+you\s+finish|when\s+you\s+finish)\s+(?:your|the|a|an)\s+(?:bachelor|master)['\u2019]?s?(?![\p{L}\p{M}])`
+  + String.raw`|(?<![\p{L}\p{M}])(?:apne|aapke|aapne|apna)\s+(?:bachelor|master)['\u2019]?s?\s+(?:ke\s+baad|khatam|poora|pura)(?![\p{L}\p{M}])`
+  + String.raw`|(?<![\p{L}\p{M}])(?:बैचलर्?स?|मास्टर्?स?)\s+(?:के\s+बाद|पूरा|खत्म)(?![\p{L}\p{M}])`, "iu");
+/** Any degree the student named (held or planned) in the chat or the saved facts: the closing question may then stay. */
+const DEGREE_NAMED = /(?<![\p{L}\p{M}])(?:bachelor|master|b\.?\s?tech|m\.?\s?tech|b\.?\s?sc|m\.?\s?sc|bba|mba|bca|mca|phd|बैचलर्?स?|मास्टर्?स?|बीटेक|एमटेक)/iu;
+export function withoutTakenLevelQuestion(message: string, known: "bachelor" | "master" | undefined, lang: Lang, said = ""): string {
+  if (known !== undefined || DEGREE_NAMED.test(said)) return message;
   const paras = message.trimEnd().split(/\n{2,}/u), last = paras.at(-1) ?? "";
   if (paras.length < 2 || last.includes("\n") || !/[?？]$/u.test(last) || !LEVEL_TAKEN.test(last)) return message;
   return [...paras.slice(0, -1), dmy("Are you planning a bachelor's or a master's?", "Aap bachelor's plan kar rahe hain ya master's?", "आप बैचलर्स की सोच रहे हैं या मास्टर्स की?", lang)].join("\n\n");
@@ -1583,13 +1588,33 @@ const SCHOLARSHIP_EXPLAIN = W(String.raw`\bhow\s+(?:do|does|did)\s+(?:\S+\s+){0,
 /** 29 Dec (T-24): a guest's "what is my next step?" that the model answered by sending the student to university or admissions websites. When the level or the subject is still missing,
  *  the reply asks that one point instead (the model's own sentences are dropped, not cut); with both known the reply stays. `said` = the student's own words so far. */
 const SITE_HAND_OFF = /\b(?:visit|check|look\s+at|browse|go\s+to|explore|review)\b[^.!?\n]{0,90}\b(?:admissions?\s+pages?|(?:university|official|uni)\s+(?:web)?sites?|course\s+finder\s+portals?|official\s+portals?|portals?|websites?)\b/iu;
-export const handsToSites = (message: string): boolean => SITE_HAND_OFF.test(message);
+/** 29 Dec repair: the closing question of a reply, only when the LAST SENTENCE is a question; the rest is the head. Works for one paragraph, two, and Hindi (। and ?). */
+export function splitQuestionTail(body: string): { head: string; tail?: string } {
+  const m = /(?:^|(?<=[.!?।？])\s+)([^.!?।？\n]{2,200}[?？])$/u.exec(body.trimEnd());
+  if (!m || m[1] === undefined) return { head: body };
+  const tail = m[1];
+  const t = body.trimEnd();
+  return { head: t.slice(0, t.length - tail.length).trimEnd(), tail };
+}
+/** 29 Dec repair: a find-programmes or find-universities ask in the student's own words (the next-step reader covers the other one). */
+const FIND_ASK = /\b(?:find|suggest|shortlist|recommend|which|list|show|batao|bataiye|dikhao)\b[^.!?\n]{0,50}\b(?:programm?es?|universit(?:y|ies)|courses?|colleges?)\b|\b(?:programm?es?|universit(?:y|ies)|courses?|colleges?)\b[^.!?\n]{0,30}\b(?:batao|bataiye|dikhao|suggest)\b/iu;
+/** True only when the reply is a hand-off to websites and nothing else of substance: the student asked for a next step or for programmes, a hand-off sentence is there, and what is left
+ *  once those sentences are gone has no figure and at most a few words besides questions. A fee, a rule or a named fact with "check the official website" stays untouched. */
+export function handOffOnly(message: string, ask: string, nextStep = false): boolean {
+  if (!(nextStep || FIND_ASK.test(ask))) return false;
+  const parts = message.split(/(?<=[.!?।])\s+|\n+/u).map((x) => x.trim()).filter((x) => x.length > 0);
+  const hand = parts.filter((x) => SITE_HAND_OFF.test(x));
+  if (hand.length === 0) return false;
+  const rest = parts.filter((x) => !SITE_HAND_OFF.test(x) && !/[?？]$/u.test(x)).join(" ");
+  return !/[\d€$£₹]/u.test(rest) && rest.split(/\s+/u).filter(Boolean).length <= 6;
+}
+export const handsToSites = (message: string, ask = "", nextStep = false): boolean => handOffOnly(message, ask, nextStep);
 /** The one line that goes with the University Finder button when level and subject are already known. */
 export const finderLine = (label: string, lang: Lang): string => dmy(`Your next step: open the University Finder with what you have told me (${label}), and compare fees and entry rules on a few results.`,
   `Aapka agla kadam: University Finder kholiye, jo aapne bataya hai usi ke saath (${label}), aur kuch results par fees aur entry rules compare kijiye.`,
   `आपका अगला कदम: जो आपने बताया है उसी के साथ University Finder खोलिए (${label}), और कुछ नतीजों पर फीस और दाखिले के नियम तुलना कीजिए।`, lang);
-export function siteHandOffAsk(message: string, said: readonly string[], subjectKnown: boolean, lang: Lang): string | undefined {
-  if (!SITE_HAND_OFF.test(message)) return undefined;
+export function siteHandOffAsk(message: string, said: readonly string[], subjectKnown: boolean, lang: Lang, nextStep = false): string | undefined {
+  if (!handOffOnly(message, said[said.length - 1] ?? "", nextStep)) return undefined;
   const ask = guideNextAsk(said.join(" "), lang, subjectKnown);
   if (ask === undefined) return undefined;
   return `${dmy("One thing first, so the next step fits you.", "Pehle ek baat, taaki agla kadam aapke hisaab se ho.", "पहले एक बात, ताकि अगला कदम आपके हिसाब से हो।", lang)}\n\n${ask}`;
@@ -2626,7 +2651,9 @@ export function germanyCostSigned(text: string, level: "bachelor" | "master" | u
   if (years < 2) return base;
   const at = base.message.search(/\n\((?:Rupee|Rupaye|रुपये)/u);
   if (at < 0) return base;
-  const total = 11904 * years, euros = `€${total.toLocaleString("en-US")}`, rupees = `₹${lakhs(total * RUPEES.EUR!)}`;
+  const rate = RUPEES.EUR;
+  if (rate === undefined || !Number.isFinite(rate)) return base;
+  const total = 11904 * years, euros = `€${total.toLocaleString("en-US")}`, rupees = `₹${lakhs(total * rate)}`;
   const times = ({ 2: { en: "twice", "hi-Latn": "do guna", hi: "दोगुना" }, 3: { en: "three times", "hi-Latn": "teen guna", hi: "तीन गुना" }, 4: { en: "four times", "hi-Latn": "chaar guna", hi: "चार गुना" }, 5: { en: "five times", "hi-Latn": "paanch guna", hi: "पाँच गुना" } } as const)[years as 2 | 3 | 4 | 5];
   const line = dmy(`For ${years} years the living part is about ${times.en} that, ${euros} (about ${rupees} lakh), before any yearly rise; fees come on top each semester.`,
     `${years} saal ke liye rehne ka hissa lagbhag ${times["hi-Latn"]} hai, ${euros} (lagbhag ${rupees} lakh), saalana badhotri se pehle; fees har semester upar se lagti hain.`,

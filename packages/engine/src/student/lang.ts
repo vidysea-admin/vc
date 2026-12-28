@@ -2768,7 +2768,7 @@ export function withoutClosedOffers(message: string): string {
 
 /** 23 Dec (T-15): the English minimums three Canadian universities publish, each read on its own page on 23 Dec 2026. Other countries keep the plain "check the course page" line.
  *  Undefined for an exam none of them was read for. Hindi and Hinglish NOT human-vetted yet. */
-export function canadaScores(exams: string, lang: ReplyLang): { message: string; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {
+export function canadaScores(exams: string, lang: ReplyLang, masters = false): { message: string; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {
   const ielts = /IELTS/iu.test(exams), toefl = /TOEFL/iu.test(exams);
   if (!ielts && !toefl) return undefined;
   const words = {
@@ -2786,11 +2786,11 @@ export function canadaScores(exams: string, lang: ReplyLang): { message: string;
   const { ug, pg, part } = words;
   const rows = [
     ...(ielts ? [`- University of Toronto: IELTS 6.5 (${ug}, ${part} 6.0), 7.0 (${pg}, ${part} 6.5)`, `- University of British Columbia: IELTS 6.5 (${ug} / ${pg}, ${part} 6.0)`, `- McGill University: IELTS 6.5 (${ug} / ${pg})`] : []),
-    ...(toefl ? [words.torontoToefl, `- University of British Columbia: TOEFL iBT 90/120 (${ug} / ${pg})`, `- McGill University: TOEFL iBT 86/120 (${pg})`] : []),
+    ...(toefl ? (masters ? [`- University of British Columbia: TOEFL iBT 90/120 (${ug} / ${pg})`, `- McGill University: TOEFL iBT 86/120 (${pg})`, words.torontoToefl] : [words.torontoToefl, `- University of British Columbia: TOEFL iBT 90/120 (${ug} / ${pg})`, `- McGill University: TOEFL iBT 86/120 (${pg})`]) : []),
   ];
   return {
     message: `${words.head}\n${rows.join("\n")}\n\n${words.tail}\n\n${words.ask}`,
-    sources: [...(ielts ? [CA_PAGES.torontoUg, CA_PAGES.torontoPg] : []), CA_PAGES.ubcUg, CA_PAGES.ubcPg, ...(ielts ? [CA_PAGES.mcgillUg] : []), CA_PAGES.mcgillPg],
+    sources: [...(ielts ? [CA_PAGES.torontoUg, CA_PAGES.torontoPg] : toefl ? [CA_PAGES.torontoUg] : []), CA_PAGES.ubcUg, CA_PAGES.ubcPg, ...(ielts ? [CA_PAGES.mcgillUg] : []), CA_PAGES.mcgillPg],
   };
 }
 

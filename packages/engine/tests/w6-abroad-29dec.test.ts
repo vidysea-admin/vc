@@ -99,10 +99,10 @@ test("T-24: a reply that only sends the student to university websites becomes t
   const { siteHandOffAsk } = await import("../src/tools/catalog.js");
   const model = "Visit the admissions pages of Trinity College Dublin or University College Dublin to review their module lists.\n\nWould you like to look at the course modules first?";
   const said = ["Germany or Ireland for computer science?", "I prefer English-speaking countries", "fine, what is my next step?"];
-  assert.match(siteHandOffAsk(model, said, true, "en")!, /^One thing first[\s\S]*bachelor's or a master's\?$/u);
-  assert.match(siteHandOffAsk(model, said, true, "hi-Latn")!, /^Pehle ek baat[\s\S]*master's\?$/u);
-  assert.equal(siteHandOffAsk(model, [...said, "a master's"], true, "en"), undefined, "level and subject known: left as written");
-  assert.equal(siteHandOffAsk("Compare tuition and language first.", said, true, "en"), undefined);
+  assert.match(siteHandOffAsk(model, said, true, "en", true)!, /^One thing first[\s\S]*bachelor's or a master's\?$/u);
+  assert.match(siteHandOffAsk(model, said, true, "hi-Latn", true)!, /^Pehle ek baat[\s\S]*master's\?$/u);
+  assert.equal(siteHandOffAsk(model, [...said, "a master's"], true, "en", true), undefined, "level and subject known: left as written");
+  assert.equal(siteHandOffAsk("Compare tuition and language first.", said, true, "en", true), undefined);
 });
 
 // Coordinator finding (29 Dec): a signed-in Vidysea student asked what Germany costs for two years and waited for general text about a bachelor's.
@@ -199,4 +199,74 @@ test("T-12/T-23: a two-country figure comparison tells the model to give the ver
   const hint = guidanceHint("Compare masters in computer science in Canada and Australia for an Indian student, which costs less to live?");
   if (/Official figures to use for the two places/u.test(hint)) assert.match(hint, /verdict or the main difference in the first sentence[\s\S]*about 60 words/u);
   assert.match(guidanceHint("What is the cost of living in Canada versus Australia for a student?"), /about 60 words/u);
+});
+
+// Repair 29 Dec: the hand-off rule fires only for a next-step or find-programmes ask whose reply has nothing else of substance.
+test("hand-off rule: sentences that must NOT fire", async () => {
+  const { handOffOnly, siteHandOffAsk } = await import("../src/tools/catalog.js");
+  const cases: [string, string, boolean][] = [
+    ["How much is the Canada student visa fee?", "The Canada study permit fee is CAD 150. Please check the official IRCC website for the latest amount.", false],
+    ["What is my next step?", "Your IELTS score needs to be 6.5. Check the official university website for the exact rule.", false],
+    ["What is my next step?", "The German blocked account is about 11,904 euros a year. Visit the official DAAD website to confirm.", false],
+    ["Which universities in Ireland?", "Trinity and UCD both teach in English. Browse their admissions pages for the intake dates in 2027.", false],
+    ["Does Canada allow work?", "Yes, on a study permit you may work part time. Check the official portal for hours.", false],
+    ["What is IELTS?", "IELTS is an English test. Visit the official IELTS website to book it.", false],
+    ["How do I apply to Germany?", "First choose a programme, then apply through uni-assist or the university. Check the official website for deadlines in October.", false],
+    ["Is Australia safe?", "Australia is generally safe for students. Look at the official university website for campus safety.", false],
+    ["What is the tuition fee?", "Fees differ by programme. Check the university website.", false],
+    ["How long is a master's in the UK?", "Usually one year. Visit the official website to confirm for your course.", false],
+    ["Tell me about scholarships", "Several scholarships exist for Indian students. Check the official portal.", false],
+    ["Do I need a visa?", "Yes, most students need a visa. Visit the embassy website for steps.", false],
+    ["What is my next step?", "Write your statement of purpose and ask two teachers for letters. Then check the university website for the deadline.", false],
+    ["Compare Canada and Germany", "Germany has low fees and Canada has more work hours. Review the official websites for details.", false],
+    ["How is Toronto?", "Toronto is large and diverse. Explore the university website for housing.", false],
+    ["Thanks", "You are welcome. Visit the university website anytime.", false],
+  ];
+  for (const [ask, msg, want] of cases) assert.equal(handOffOnly(msg, ask, /next step/iu.test(ask)), want, `${ask} | ${msg}`);
+  assert.equal(handOffOnly("Visit the admissions pages of Trinity College Dublin to review modules.\n\nWould you like to look at the course modules first?", "what is my next step?", true), true);
+  assert.equal(handOffOnly("Visit the official university websites to compare programmes.", "Suggest universities for me", false), true);
+  assert.equal(siteHandOffAsk("The visa fee is CAD 150. Check the official IRCC website.", ["computer science in Canada", "What is my next step?"], true, "en", true), undefined);
+});
+
+test("question tail: only the last sentence, only when it is a question", async () => {
+  const { splitQuestionTail } = await import("../src/tools/catalog.js");
+  assert.deepEqual(splitQuestionTail("You need proof of funds. Which country do you prefer?"), { head: "You need proof of funds.", tail: "Which country do you prefer?" });
+  assert.deepEqual(splitQuestionTail("You need proof of funds.\n\nWhich country do you prefer?"), { head: "You need proof of funds.", tail: "Which country do you prefer?" });
+  assert.deepEqual(splitQuestionTail("Which country do you prefer?"), { head: "", tail: "Which country do you prefer?" });
+  assert.deepEqual(splitQuestionTail("You need proof of funds."), { head: "You need proof of funds." });
+  assert.deepEqual(splitQuestionTail("Is it fine? You need proof of funds."), { head: "Is it fine? You need proof of funds." });
+  assert.deepEqual(splitQuestionTail("आपको फंड का प्रमाण चाहिए। आप कौन सा देश चाहते हैं?"), { head: "आपको फंड का प्रमाण चाहिए।", tail: "आप कौन सा देश चाहते हैं?" });
+});
+
+test("Canada TOEFL scores: Toronto page is a source; a master's student does not see the undergraduate row first", async () => {
+  const { canadaScores } = await import("../src/student/lang.js");
+  const ug = canadaScores("TOEFL", "en")!;
+  assert.ok(ug.sources.some((x) => /future\.utoronto\.ca/u.test(x.url)), JSON.stringify(ug.sources));
+  assert.match(ug.message.split("\n")[1]!, /Toronto/u);
+  const pg = canadaScores("TOEFL", "en", true)!;
+  assert.ok(pg.sources.some((x) => /future\.utoronto\.ca/u.test(x.url)));
+  const rows = pg.message.split("\n").filter((l) => l.startsWith("- "));
+  assert.match(rows[0]!, /British Columbia/u);
+  assert.match(rows[rows.length - 1]!, /Toronto[\s\S]*undergraduate/u);
+});
+
+test("taken-level question: only the closing plan question is rewritten", async () => {
+  const { withoutTakenLevelQuestion: f } = await import("../src/tools/catalog.js");
+  const mk = (q: string) => `You can stay and work after study.\n\n${q}`;
+  for (const q of ["Which of your master's courses interest you?", "What is your master's subject?", "Is your bachelor's from a recognised university?"]) assert.equal(f(mk(q), undefined, "en"), mk(q), q);
+  assert.match(f(mk("Do you want to work right after your bachelor's, or study a master's first?"), undefined, "en"), /Are you planning a bachelor's or a master's\?$/u);
+  assert.equal(f(mk("Do you want to work right after your bachelor's, or study a master's first?"), undefined, "en", "I have a master's in physics"), mk("Do you want to work right after your bachelor's, or study a master's first?"));
+  assert.match(f(mk("Kya aap apne bachelor's ke baad kaam karna chahte hain?"), undefined, "hi-Latn"), /Aap bachelor's plan kar rahe hain ya master's\?$/u);
+  assert.match(f(mk("क्या आप मास्टर्स के बाद काम करना चाहते हैं?"), undefined, "hi"), /आप बैचलर्स की सोच रहे हैं या मास्टर्स की\?$/u);
+});
+
+test("overview hint also fires for Hinglish and Hindi overview asks", async () => {
+  const { guidanceHint } = await import("../src/student/graph.js");
+  for (const q of ["Canada ke baare mein batao", "Germany mein padhai kaisi hai", "Germany padhne ke liye kaisa hai", "कनाडा के बारे में बताओ"]) assert.match(guidanceHint(q), /overview of studying/u, q);
+});
+test("Germany multi-year cost: the rupee line is a real number", async () => {
+  // RUPEES is frozen, so a missing rate cannot be faked here; the guard in the function returns the plain estimate in that case.
+  const { germanyCostSigned } = await import("../src/tools/catalog.js");
+  const r = germanyCostSigned("How much will Germany cost me for two years?", "master", "en");
+  assert.ok(r !== undefined && !/NaN/u.test(r.message) && /23,808/u.test(r.message), JSON.stringify(r));
 });

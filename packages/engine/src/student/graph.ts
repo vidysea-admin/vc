@@ -63,7 +63,7 @@ import { asksOneLine } from "./lang.js";
 import { apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
 import { LEVEL_RULE } from "./lang.js";
 import { withoutTakenLevelQuestion } from "../tools/catalog.js";
-import { finderLine, handsToSites, fundsRupeeLine, germanyCostSigned, germanyDocumentList, siteHandOffAsk } from "../tools/catalog.js";
+import { splitQuestionTail, finderLine, handsToSites, fundsRupeeLine, germanyCostSigned, germanyDocumentList, siteHandOffAsk } from "../tools/catalog.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
@@ -2266,8 +2266,9 @@ function amountGuardHint(question: string, answer: string): string {
   return countriesInLocalized(answer).some((c) => c !== "india") || ABROAD_WORDS.test(answer) ? hint.replace(RUPEE_RANGE_HINT, "") : hint;
 }
 /** 29 Dec (T-20): "Tell me about studying in X": one fixed order, and no level the student did not tell. */
+const OVERVIEW_WORDS = /\b(?:\w+\s+)?(?:ke\s+)?baare\s+mein\s+(?:batao|bataiye|bataye|bataao)\b|\bmein\s+padhai\s+(?:kaisi|kaisa|kaise)\b|\bpadhne\s+(?:ke\s+liye\s+)?(?:\w+\s+)?kaisa\b|के\s+बारे\s+में\s+बता|में\s+पढ़ाई\s+कैसी|पढ़ने\s+के\s+लिए\s+कैसा/iu;
 function overviewHint(question: string): string {
-  return asksToExplain(question) && singleDestination(question) !== undefined
+  return (asksToExplain(question) || OVERVIEW_WORDS.test(question)) && singleDestination(question) !== undefined
     ? ` The student asks for an overview of studying in this country. Give it in this order, one or two short sentences each: what the country is good for, then the study language and how long a degree takes, then the cost, then work after study. Do not start with a money figure.${LEVEL_RULE} Do not assume a bachelor's or a master's: if the level matters, ask which one at the end.`
     : "";
 }
@@ -5938,7 +5939,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // it measures library and model coverage (neither answered), and the curated line is no answer from either (review, 9 Dec).
           const onlyOfficial = body === "" && result.response.state === "no_sourced_answer" && isOfficialSource(src);
           // 29 Dec (T-16): the question back stays last; the amount gets its rupee value and the official line (with the other ways to show the money) right after it.
-          const askTail = nextAsk !== undefined && body.endsWith(nextAsk) ? nextAsk : /(?:^|\n\n)([^\n]{4,200}[?？])$/u.exec(body)?.[1], head = askTail ? body.slice(0, body.length - askTail.length).trimEnd() : body;
+          const askTail = nextAsk !== undefined && body.endsWith(nextAsk) ? nextAsk : splitQuestionTail(body).tail, head = askTail ? body.slice(0, body.length - askTail.length).trimEnd() : body;
           const rupee = fundsRupeeLine(fig, s.replyLang ?? "en", head);
           result = { ...result, response: { ...result.response, message: [head, rupee, line, askTail ?? ""].filter((x) => x !== "").join("\n\n"), sources, ...(onlyOfficial ? { state: "ok" as const } : {}) } };
         }
@@ -5959,7 +5960,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (aps && aps.message.length <= STUDENT_MESSAGE_MAX - 400) result = { ...result, response: { ...result.response, message: aps.message, sources: [...result.response.sources, ...aps.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))] } };
           else if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
         // 28 Dec (signed): the reply never calls a level "yours" unless the student gave it.
-        { const m0 = result.response.message ?? "", m1 = withoutTakenLevelQuestion(withoutAssumedLevel(m0, givenLevel(s.input)), givenLevel(s.input), s.replyLang ?? "en"); if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
+        { const m0 = result.response.message ?? "", m1 = withoutTakenLevelQuestion(withoutAssumedLevel(m0, givenLevel(s.input)), givenLevel(s.input), s.replyLang ?? "en", [...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : []), s.input.text, ...allowedFacts(s.input).map((f) => f.value)].join(" ")); if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
         const pair = fig || oneLineAsk ? [] : figuresForCompare(s.input.text);
         const pairMsg = (result.response.message ?? "").trimEnd();
         // Review (10 Dec): a figure whose page the reply already cites is not repeated; the other one still gets its dated line.
@@ -6000,11 +6001,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       let finderUi: ReturnType<typeof toolCardsUi>;
       // 29 Dec (T-24): a next step that only sends the student to university websites asks the one missing point (level or subject) instead.
-      if (s.input.mode === "anonymous" && guidanceAnswer && result.response.state !== "escalated" && !result.response.claims.length && !stressSignal(s.typedText ?? s.input.text)) {
+      if (s.input.mode === "anonymous" && platformOfPartner(s.input.publicPartner) !== "pathlynks" && guidanceAnswer && result.response.state !== "escalated" && !result.response.claims.length && !stressSignal(s.typedText ?? s.input.text)) {
         const said = [...(s.input.context ?? []).map((c) => c.q), s.input.text];
-        const handOff = siteHandOffAsk(result.response.message ?? "", said, fieldIn(said.join(" ")) !== undefined, s.replyLang ?? "en");
+        const handOff = siteHandOffAsk(result.response.message ?? "", said, fieldIn(said.join(" ")) !== undefined, s.replyLang ?? "en", isNextStepAsk(s.input.text));
         if (handOff) { nextChips = undefined; result = { ...result, response: { ...result.response, message: handOff } }; }
-        else if (handsToSites(result.response.message ?? "")) {
+        else if (handsToSites(result.response.message ?? "", s.input.text, isNextStepAsk(s.input.text))) {
           // Level and subject both known (the ask above found nothing missing): the site's own search for them is offered as a button instead of a trip to university websites.
           const partner = s.input.publicPartner;
           const msg = result.response.message ?? "";
@@ -6960,7 +6961,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const refs = examBodiesIn(names); // PTE is a weak alias outside an exam context.
       const country = singleDestination(topic);
       const label = names && country ? titleCase(country) + " · " + names + "\n\n" : "";
-      const checked = country === "canada" ? canadaScores(names, replyLang) : undefined;
+      const checked = country === "canada" ? canadaScores(names, replyLang, givenLevel(input) === "master") : undefined;
       if (checked) return { ...reply(label + checked.message, checked.sources), guidanceAnswer: { searchFailed } };
       const message = replyLangIs(replyLang,"hi")
         ? "अभी न्यूनतम स्कोर की पुष्टि नहीं हुई है। कोर्स के प्रवेश पेज पर कुल स्कोर और हर सेक्शन की शर्त अलग-अलग देखें।\n\n" +
