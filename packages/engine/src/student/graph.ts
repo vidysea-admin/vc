@@ -2149,13 +2149,17 @@ export function guidanceHint(question: string): string {
   // use the table's amount instead of their own.
   return placeHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question) + payHint(question) + (careerFitHint(question) || workdayHint(question));
 }
-/** 28 Dec (sound): the sounding-board note of this turn: the talk so far (a guest's context or a student's saved messages) and whether the saved profile already tells why. */
+/** 28 Dec (sound): the sounding-board note for a text and the talk so far. No note when another hint of the same call already asks the question back (careers, a workday, two options): one question only. */
+export function soundingNote(text: string, seen: readonly SeenTurn[], known: boolean): string {
+  return soundingHint(text, seen, known, careerFitHint(text) !== "" || workdayHint(text) !== "" || choiceHint(text) !== "");
+}
+/** The note of this turn: the talk so far (a guest's context or a student's saved messages) and whether the saved talk already tells why. */
 function soundingFor(input: StudentTurnInput): string {
   // A guest's earlier turns are dropped before the model call; the note was written from them first and rides on the input (it holds no student words).
   const carried = (input as { sounding?: string }).sounding;
   if (carried !== undefined) return carried;
   const seen = input.mode === "anonymous" ? (input.context ?? []).map(({ q, a }) => ({ q, a })) : memoryTurns(input, 6);
-  return soundingHint(input.text, seen, input.mode === "authenticated" && exploreReasonKnown(input.text, input.memory));
+  return soundingNote(input.text, seen, input.mode === "authenticated" && exploreReasonKnown(input.text, input.memory));
 }
 /** 23 Dec (carry): the two countries of a carried talk ("(about the earlier question: comparing Canada and Ireland ...)"), as the engine writes them. */
 function carriedPair(question: string): [string, string] | undefined {
@@ -5340,7 +5344,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
               return { ...langState, result: { response: emptyResponse(input, "ok", clarify), claimSourceKinds: [] } };
             }
             const { context: _context, ...withoutContext } = input;
-            const maskedInput = { ...withoutContext, text: masked, sounding: soundingHint(masked, (input.context ?? []).map(({ q, a }) => ({ q, a }))) };
+            const maskedInput = { ...withoutContext, text: masked, sounding: soundingNote(masked, (input.context ?? []).map(({ q, a }) => ({ q, a })), false) };
             // W14 review cycle 6: the judge's own mask of this question only; never the follow-up text, which carries earlier turns' words.
             understand?.afterGeneralVerdict(judgeOwnVerdict ?? "", judgeMask);
             // 6 Dec (PL-57): the earlier turns are dropped below, so the intent tools are picked here. A bare next-step follow-up ("Okay, what should

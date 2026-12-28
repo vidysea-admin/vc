@@ -4084,34 +4084,52 @@ const WISH_RES: readonly RegExp[] = [
 ];
 const WISH_FACT_ASK_RE = /(?<![\p{L}\p{M}])(?:what|how|why|when|where|who|whom|whose|kya|kitn[aei]|kaise|kab|kahan|kyun|kon|kaun)(?![\p{L}\p{M}])|क्या|कैसे|कितन[ाीे]|कब|कहाँ|कहां|क्यों|कौन/iu;
 const TWO_WAY_RE = /^[^?.!,]{2,40}\s(?:ya|or|vs\.?|बनाम|या)\s[^?.!,]{2,40}\??$/iu;
+/** 28 Dec (sound, repair): a negated wish ("mujhe engineering nahi karni hai", "I don't want ...") is no wish. */
+const WISH_NEGATED_RE = /(?<![\p{L}\p{M}])(?:not|never|no|nah?in?|nhi|mat|don'?t|dont|doesn'?t|won'?t|cannot|can'?t)(?![\p{L}\p{M}])|नहीं|नही|मत/iu;
+/** The study or work thing a wish is about: a field, course, degree, job or stream the closed subject list knows, or a country. Nothing else is a wish for the note. */
+const wishTopic = (own: string): string[] => [...new Set([...pathlynksSubjectWords(own).map((w) => w.toLowerCase()), ...countriesInLocalized(own)])];
 export function statesWish(text: string): boolean {
   const own = (text ?? "").normalize("NFC").split(` ${SIGNED_IN_CARRY}`)[0]!.trim();
   if (own === "" || own.length > 300 || own.split(/\s+/u).length > 45) return false;
-  if (SHOW_WORD_RE.test(own) || MONEY_ASK.test(own) || FEE_COST_ASK.test(own) || STUDY_FACT_RE.test(own) || /(?<![\p{L}\p{M}])(?:apply|application|know|knowing|see|check|compare|save|book|talk|speak|call)(?![\p{L}\p{M}])/iu.test(own)) return false;
-  if (countriesInLocalized(own).length > 0 && !WISH_RES.some((re) => re.test(own))) return false;
+  if (sourceTurnUnsafe(own) || WISH_NEGATED_RE.test(own)) return false;
+  if (SHOW_WORD_RE.test(own) || MONEY_ASK.test(own) || FEE_COST_ASK.test(own) || STUDY_FACT_RE.test(own) || /(?<![\p{L}\p{M}])(?:apply|application|know|knowing|see|check|compare|save|book|talk|speak|call|baat)(?![\p{L}\p{M}])/iu.test(own)) return false;
+  if (wishTopic(own).length === 0) return false;
   if (WISH_RES.some((re) => re.test(own))) return !(/\?/u.test(own) && WISH_FACT_ASK_RE.test(own));
   // "BTech ya BSc?": two plain options of the student's own, no place, no university and no fact word.
   return TWO_WAY_RE.test(own) && own.split(/\s+/u).length <= 8 && countriesInLocalized(own).length === 0 && !UNI_WORD_RE.test(own) && !WISH_FACT_ASK_RE.test(own);
+}
+/** Same topic: the two wishes share a field, course, job or country. */
+const sameWishTopic = (a: string, b: string): boolean => { const x = wishTopic(a.normalize("NFC")); return wishTopic(b.normalize("NFC")).some((w) => x.includes(w)); };
+const ACK_ONLY_RE = /^(?:(?:hi+|hello|hey|ok(?:ay)?|k|thanks?|thank\s+you|yes|yep|yeah|no|nope|haan|han|nahi|nahin|nhi|theek\s+hai|thik\s+hai|accha|acha|hmm+|ji|namaste|bye|हाँ|हां|नहीं|ठीक\s+है|नमस्ते|धन्यवाद|शुक्रिया)[\s,.!]*)+$/iu;
+const ACTION_RE = /(?<![\p{L}\p{M}])(?:upload|download|send|share|save|book|delete|remove|open|contact|connect|talk|speak|call|baat|schedule|sign|login|log|register|attach|add|show|find|search|list)(?![\p{L}\p{M}])|बात|खोल|दिखा/iu;
+const CORRECTION_RE = /^\s*(?:no|nope|nahi|nahin|nhi|नहीं|actually|sorry|wait|arre|are)[\s,.!]|(?<![\p{L}\p{M}])(?:i\s+meant|i\s+mean|meant|wrong|galat|mera\s+matlab)(?![\p{L}\p{M}])|मेरा\s+मतलब|गलत/iu;
+/** Can this message be the student's answer to the question just asked? Not a greeting or a bare ok, a request or an action, a correction, distress, a new question or a new wish without a reason. */
+function canBeAnswer(own: string): boolean {
+  const t = own.normalize("NFC").trim();
+  if (t === "" || t.split(/\s+/u).length > 30 || /[?？]/u.test(t) || WISH_FACT_ASK_RE.test(t)) return false;
+  if (ACK_ONLY_RE.test(t) || ACTION_RE.test(t) || CORRECTION_RE.test(t) || sourceTurnUnsafe(t)) return false;
+  return !statesWish(t) || REASON_WORDS_RE.test(t);
 }
 const SOUND_FAMILY = " The first sentence reacts to what they said in plain words. Then two or three options to look at, each with one short reason that is about the option and not about the student; name no country, college or career they did not mention, rank nothing and give no figure of any kind. Test one assumption gently, as a thing to check and not as a fact about this student (for example a step many people overlook, such as a medical check, an entrance exam or what the route costs).";
 /**
  * 28 Dec (sound): the note that makes a stated wish a talk and not an information block. Once per topic: when an earlier turn of this talk held a wish, a short
  * answer is used and a conclusion is given, never the same question again. `known`: the saved profile already tells the reason. Empty for anything else.
  */
-export function soundingHint(question: string, seen: readonly SeenTurn[] = [], known = false): string {
+export function soundingHint(question: string, seen: readonly SeenTurn[] = [], known = false, otherAsk = false): string {
   const own = (question ?? "").normalize("NFC").split(` ${SIGNED_IN_CARRY}`)[0]!;
-  const open = seen.some((x) => x.a !== "" && statesWish(x.q));
   const wish = statesWish(own);
-  if (open) {
-    if (wish && !REASON_WORDS_RE.test(own)) return "";
-    if (!wish && (/\?/u.test(own) || own.trim() === "" || own.split(/\s+/u).length > 30 || WISH_FACT_ASK_RE.test(own) || SHOW_WORD_RE.test(own))) return "";
+  // The answer note goes only on the turn right after the reply that asked, and only when the message can be an answer to it.
+  const last = seen.at(-1);
+  if (last !== undefined && /[?？]/u.test(last.a) && statesWish(last.q) && canBeAnswer(own)) {
     return " (The student has answered the question you asked before. The first sentence uses their answer in their own words; then say in two short sentences where it points and give one next step they can take. Do not ask the same question again, do not ask for the reason again and do not give a new list of options.)";
   }
-  if (!wish) return "";
+  if (!wish || otherAsk) return "";
+  // Once per topic: the same field, course or country said again is not sounded again; a new one is.
+  if (seen.some((x) => x.a !== "" && statesWish(x.q) && sameWishTopic(x.q, own))) return "";
   const told = known || REASON_WORDS_RE.test(own) || seen.some((x) => REASON_WORDS_RE.test(x.q));
   return ` (The student states a wish or a decision, not a fact question. Answer as a good counsellor, not as an information block.${SOUND_FAMILY} ${told
-    ? "The student has already told why, so do not ask why; end with ONE short question that tests the assumption or asks about a limit they have (time, money, place)."
-    : "End with ONE short question about their reason or a limit they have (time, money, place)."} Never decide for them.)`;
+    ? "The student has already told why, so do not ask why; end with exactly ONE short question that asks about one limit they have (time, or money, or place; pick one), nothing else."
+    : "End with exactly ONE short question that asks only for their reason, nothing else: no second question, no \"and\" joining two asks, no question about a limit."} Never decide for them.)`;
 }
 // score-pl-guest-9 (8 Dec, PL-G-010/014): a pay or fees follow-up ("Which of those pays the most in India?", "Aur fees kitni lagti hai?") came
 // back with no range at all. Only without a foreign destination, whose own hint asks for that country's figures.
