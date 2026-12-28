@@ -2066,6 +2066,81 @@ export function ownPageAsk(d: { move: string; page: string | null; countries: re
   return platformOfPartner(partner) === "pathlynks" && d.move === "open_page" && d.page === "subject_selection" && d.countries.length === 0 && !COLLEGE_ASK.test(text) && !NOT_OWN_SUBJECTS.test(text.normalize("NFC")) &&
     (!WHICH_SUBJECTS.test(text.normalize("NFC")) || NAMES_SUBJECT_PAGE.test(text.normalize("NFC")));
 }
+// ---- 28 Dec (tools unit): the site's own tools opened from chat, with what is known named in one line ----
+// No Vidysea tool page reads a query parameter (checked in the site code), so nothing is prefilled by link: the values are said in the chat line.
+/** The tool pages the decide call may name for "do this for me" asks (the first six are catalog ids; the rest are pages of the platform map). The Test Scores page is left out: /student/test-score is not a route of the site code (checked 28 Dec). */
+export const TOOL_ASK_IDS: readonly string[] = ["cost_calculator", "scholarship_finder", "loan_estimator", "test_requirements", "journey_map", "profile_strength", "page_gpa", "page_sop"];
+/** Page ids the decide call can name that are not in the judge's catalog. */
+export const EXTRA_DECIDE_PAGE_IDS: readonly string[] = ["page_gpa", "page_sop"];
+/** The tool a decided page id names, on either site (a tool the student's site does not have leads to the other site's card). */
+export function toolForAsk(id: string | null): CatalogTool | undefined {
+  return id !== null && TOOL_ASK_IDS.includes(id) ? (catalogTool(id) ?? PAGES.get(id)) : undefined;
+}
+export interface ToolKnown { readonly country?: string; readonly level?: string; readonly budget?: string; readonly score?: string }
+const LEVEL_WORDS: readonly (readonly [RegExp, string])[] = [
+  [/(?<![\p{L}\p{M}])(?:masters?|master['’]s|ms|msc|mtech|mba|मास्टर्स|एमबीए)(?![\p{L}\p{M}])/iu, "masters"],
+  [/(?<![\p{L}\p{M}])(?:bachelors?|bachelor['’]s|btech|b\.tech|bsc|बैचलर्स|बीटेक)(?![\p{L}\p{M}])/iu, "bachelors"],
+  [/(?<![\p{L}\p{M}])(?:phd|doctorate)(?![\p{L}\p{M}])/iu, "PhD"],
+];
+/** What the student's own words already give a tool: country, level, a score. The budget is passed in by the caller (it reads it with the chat's own budget rule). Nothing is guessed. */
+export function toolKnownFrom(text: string, countries: readonly string[], budget?: string): ToolKnown {
+  const t = (text ?? "").normalize("NFC").slice(0, 400);
+  const inText = countriesInLocalized(t);
+  const said = countries.find((c) => c !== "") ?? (inText.length === 1 ? inText[0] : undefined); // two countries and nothing to choose by: none shown
+  const country = said && (said.length <= 3 ? said.toUpperCase() : said.replace(/(^|\s)\p{L}/gu, (m) => m.toUpperCase()));
+  const level = LEVEL_WORDS.find(([re]) => re.test(t))?.[1];
+  const m = /(?<![\p{L}\p{M}\d.])(\d{1,3}(?:\.\d{1,2})?)\s*(?:cgpa|gpa|\/\s*(?:10|4)\b|%)|(?:cgpa|gpa)\s*(?:of|is|hai|:)?\s*(\d{1,2}(?:\.\d{1,2})?)/iu.exec(t);
+  const score = m?.[1] ?? m?.[2];
+  return { ...(country ? { country } : {}), ...(level ? { level } : {}), ...(budget ? { budget } : {}), ...(score ? { score } : {}) };
+}
+const KNOWN_LEAD: Readonly<Record<Lang, string>> = Object.freeze({
+  en: "From your message I have: {list}. Please enter or confirm these on the page.",
+  "hi-Latn": "Aapke message se mere paas yeh hai: {list}. Inhe page par daalein ya confirm karein.",
+  hi: "आपके संदेश से मेरे पास यह है: {list}। इन्हें पेज पर डालें या पक्का करें।",
+});
+const KNOWN_LABELS: Readonly<Record<Lang, Readonly<Record<keyof ToolKnown, string>>>> = Object.freeze({
+  en: { country: "country", level: "level", budget: "budget", score: "score" },
+  "hi-Latn": { country: "desh", level: "level", budget: "budget", score: "score" },
+  hi: { country: "देश", level: "स्तर", budget: "बजट", score: "स्कोर" },
+});
+/** Who does the work, said plainly for the tools that calculate or save. The chat calculates nothing and saves nothing for these. Hindi and Hinglish: not human-vetted. */
+const TOOL_WORK: Readonly<Record<string, Readonly<Record<Lang, string>>>> = Object.freeze({
+  cost_calculator: { en: "The page works out the estimate; I do not calculate it here.", "hi-Latn": "Anumaan page khud nikalta hai; main yahan hisaab nahi lagata.", hi: "अनुमान पेज खुद निकालता है; मैं यहाँ हिसाब नहीं लगाता।" },
+  loan_estimator: { en: "The page works out the loan and EMI; I do not calculate them here.", "hi-Latn": "Loan aur EMI page khud nikalta hai; main yahan hisaab nahi lagata.", hi: "लोन और EMI पेज खुद निकालता है; मैं यहाँ हिसाब नहीं लगाता।" },
+  page_gpa: { en: "The page does the conversion; I do not convert it here.", "hi-Latn": "Conversion page karta hai; main yahan convert nahi karta.", hi: "कन्वर्ज़न पेज करता है; मैं यहाँ कन्वर्ट नहीं करता।" },
+  profile_strength: { en: "The page scores your profile; I do not score it here.", "hi-Latn": "Profile ka score page deta hai; main yahan score nahi deta.", hi: "प्रोफ़ाइल का स्कोर पेज देता है; मैं यहाँ स्कोर नहीं देता।" },
+  journey_map: { en: "Nothing is saved until you confirm it on that page. I do not save a journey map from this chat, so you generate and save it there.", "hi-Latn": "Page par aapke confirm karne se pehle kuch save nahi hota. Main is chat se journey map save nahi karta, use wahin banayein aur save karein.", hi: "पेज पर आपके पक्का करने से पहले कुछ सेव नहीं होता। मैं इस चैट से जर्नी मैप सेव नहीं करता, उसे वहीं बनाएं और सेव करें।" },
+  page_sop: { en: "Paste your text into the tool on that page; I do not read or check it here.", "hi-Latn": "Apna text page par tool mein paste karein; main ise yahan nahi padhta ya check nahi karta.", hi: "अपना टेक्स्ट पेज पर टूल में पेस्ट करें; मैं इसे यहाँ नहीं पढ़ता या जाँचता।" },
+  scholarship_finder: { en: "The page runs the search and shows what it finds.", "hi-Latn": "Search page chalata hai aur jo milta hai woh dikhata hai.", hi: "सर्च पेज चलाता है और जो मिलता है वह दिखाता है।" },
+  test_requirements: { en: "The page lists the tests for each programme you have shortlisted.", "hi-Latn": "Page aapke shortlist kiye har programme ke tests dikhata hai.", hi: "पेज आपके शॉर्टलिस्ट किए हर प्रोग्राम के टेस्ट दिखाता है।" },
+});
+const NEXT_LINE: Readonly<Record<Lang, string>> = Object.freeze({
+  en: "After that, you could open {label}.", "hi-Latn": "Uske baad {label} khol sakte hain.", hi: "उसके बाद {label} खोल सकते हैं।",
+});
+// 28 Dec (repair): an ORDER opens a tool, a question is answered. A question word anywhere, or a "can I / do I / is" opening, makes it a question; an order needs an open / do-it verb.
+// Read on the part before a colon or line break, so a pasted essay after "check my SOP:" is never read. A safety floor on the decide call's pick, not a new meaning list. Hindi and Hinglish: not human-vetted.
+const TOOL_QUESTION = /(?<![\p{L}\p{M}])(?:what|whats|why|how|when|which|who|whom|whose|explain|define|meaning|tell\s+me|kya|kaise|kaisa|kyun|kyu|kab|kaun\w*|kitn\w*|kis|क्या|कैसे|क्यों|कब|कौन|कितन\w*|किस|समझाओ|बताओ|बताइए)(?![\p{L}\p{M}])|^\W*(?:(?:ok|okay|so|and|please|pls)\W+)*(?:can\s+i|could\s+i|may\s+i|should\s+i|do\s+i|does|did|is|are|was|will\s+i|would\s+i|am\s+i)(?![\p{L}\p{M}])/iu;
+const TOOL_ORDER = /(?<![\p{L}\p{M}])(?:open|start|begin|show|use|run|launch|take\s+me\s+to|go\s+to|convert|calculate|estimate|find|search|check|generate|make|create|build|compute|work\s+out|figure\s+out|kholo|kholiye|khol|shuru|dikhao|dikhaiye|dhundo|dhoondo|dhundh|khojo|nikalo|nikaalo|banao|bana|karo|kariye|kijiye|chalao|chalaiye|chala\s+do|chalaye|badal|badlo|chahiye|laga\s+do|lagao|kar\s+do|लगा\s+दो|कर\s+दो|खोलो|खोलिए|खोलें|शुरू|दिखाओ|दिखाइए|खोजो|खोजें|ढूंढो|ढूँढो|निकालो|कन्वर्ट|चेक|खोल|चलाओ|चलाइए|चलाएं|बदल|बनाओ|बनाइए|करो|कीजिए|करें|चाहिए)(?![\p{L}\p{M}])/iu;
+const TOOL_REFUSAL = /(?<![\p{L}\p{M}])(?:don['’]?t|do\s+not|doesn['’]?t|never|stop|no\s+need|mat|nahi+n?|nhi|नहीं|मत)(?![\p{L}\p{M}])/iu;
+export function isToolOrder(text: string): boolean {
+  // "why don't you open ..." and "kya aap ... khol sakte ho" are polite orders, not questions.
+  const head = (text ?? "").normalize("NFC").split(/[:\n]/u)[0]!.slice(0, 200)
+    .replace(/(?<![\p{L}\p{M}])why\s+(?:don['’]?t|do\s+not)\s+you(?![\p{L}\p{M}])/iu, "please")
+    .replace(/(?<![\p{L}\p{M}])(?:kya|क्या)\s+(?:aap|tum|आप|तुम)(?![\p{L}\p{M}])(?=[^?]*(?:sakte|sakti|sakta|sako|सकते|सकती|सकता|सकें))/iu, "please");
+  if (TOOL_QUESTION.test(head)) return false;
+  // A clause that holds an order verb and a refusal ("don't open ...", "mat kholo") is refused; another clause may still order.
+  const verbs = head.split(/[,;!?।]+/u).filter((c) => TOOL_ORDER.test(c));
+  return verbs.length > 0 && verbs.every((c) => !TOOL_REFUSAL.test(c));
+}
+/** The lines that follow an opened tool: what is known (if anything), who does the work, and the one next step. Fixed text only; the values come from the student's own message. */
+export function toolAskLines(t: CatalogTool, known: ToolKnown, lang: Lang): string {
+  if (t.id === "page_sop") return TOOL_WORK["page_sop"]![lang]; // the essay is the student's own text: nothing is read from it
+  const names = KNOWN_LABELS[lang];
+  const list = (["country", "level", "budget", "score"] as const).filter((k) => known[k] !== undefined && (k !== "score" || ["page_gpa", "profile_strength"].includes(t.id)) && (k !== "budget" || t.id !== "page_gpa"))
+    .map((k) => `${names[k]}: ${known[k]}`).join(", ");
+  const next = t.next ? catalogTool(t.next) : undefined;
+  return [list === "" ? "" : KNOWN_LEAD[lang].replace("{list}", () => list), TOOL_WORK[t.id]?.[lang] ?? "", next ? NEXT_LINE[lang].replace("{label}", () => displayToolLabel(next, lang)) : ""].filter((x) => x !== "").join("\n");
+}
 /** 28 Dec: the student's own open question about which stream or subjects to take ("Which stream should I take?", "kaunse subjects lu?"). It is answered in the chat; the
  *  Subject Selection card is offered beside the answer, never opened. A course after school, an exam's list or somebody else's choice is not this question. */
 const OWN_CHOICE = /(?<![\p{L}\p{M}])(?:should\s+i|shall\s+i|(?:suits?|right\s+for|best\s+for|good\s+for|better\s+for)\s+me|(?:do|can|must)\s+i\s+(?:take|choose|pick)|l(?:u|un|oon)|chun(?:u|un|oon)|लूँ|लूं|चुनूँ|चुनूं)(?![\p{L}\p{M}])/iu;
