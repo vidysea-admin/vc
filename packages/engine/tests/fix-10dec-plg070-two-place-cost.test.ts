@@ -46,7 +46,7 @@ test("PL-G-070: the hint names both figures; both amounts survive the amount gua
   assert.doesNotMatch(out, /35,000/u, out);
 });
 
-function guest(reply?: string) {
+function guest(reply?: string, web: { title: string; url: string }[] = []) {
   const judge: LlmProvider = {
     kind: "mock", model: "judge-fake",
     generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
@@ -62,7 +62,7 @@ function guest(reply?: string) {
     provider: new MockProvider({ responses: { "kb-general-guidance": { answer } as never } }), skillsDir: SKILLS_DIR, speakers: SPEAKERS,
     now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
     careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
-    grounding: new MockGroundedAnswerer(async () => ({ text: answer, sources: [] })),
+    grounding: new MockGroundedAnswerer(async () => ({ text: answer, sources: web })),
     guestPrivacyJudge: { provider: judge }, safetyScreen: { provider: screen, anonymous: "no_source", timeoutMs: 2_000 },
   };
   return (text: string, partner = "pathlynks-preprod", context?: { q: string; a: string }[]) => runStudentTurn(d, { mode: "anonymous", text, publicPartner: partner, ...(context ? { context } : {}) } as never);
@@ -192,7 +192,8 @@ test("23 Dec: a follow-up on the same two countries does not print the figures a
 test("24 Dec: a comparison that names a level gets the official yearly tuition; a country without a figure is said so", async () => {
   const t12 = await guest("Both take one to two years.")("Compare masters in computer science in Canada and Australia for an Indian student");
   const m = t12.response.message ?? "";
-  assert.match(m, /Official tuition for one year, international master's students:\nCanada: average CAN\$24,028, about ₹15\.5 lakh \(EduCanada, checked 24 Dec 2026\)\nAustralia: I have no official figure for this yet/u, m);
+  assert.match(m, /Official tuition for one year, international master's students:\nCanada: average CAN\$24,028, about ₹15\.5 lakh \(EduCanada, checked 24 Dec 2026\)\nAustralia: no official range is published; two examples for a Master of IT: Southern Cross University AUD 26,000 \(about ₹[\d.]+ lakh\), University of Melbourne AUD 64,000 \(about ₹[\d.]+ lakh\) \(Study Australia, checked 28 Dec 2026\)/u, m);
+  assert.equal(t12.response.sources.filter((x) => x.url?.startsWith("https://search.studyaustralia.gov.au/course/master-of-information-technology/")).length, 2, "each example has its own page");
   assert.ok(t12.response.sources.some((x) => x.url?.startsWith("https://www.educanada.ca/")), JSON.stringify(t12.response.sources));
   const t23 = (await guest(LEANS)(T23)).response.message ?? "";
   assert.match(t23, /UK: £9,000–£30,000, lagbhag ₹10\.6–35\.4 lakh \(Study UK, British Council, 24 Dec 2026 ko dekha\)/u, t23);
@@ -203,11 +204,28 @@ test("24 Dec: a comparison that names a level gets the official yearly tuition; 
   const done = (await guest()("I finished my bachelor's. Compare the cost of a masters in UK and Canada")).response.message ?? "";
   assert.match(done, /master's students:\nUK: £9,000–£30,000/u, done);
   const none = await guest()("Compare the cost of a masters in Germany and Australia");
-  assert.match(none.response.message ?? "", /Germany: state universities mostly charge no tuition, only a semester contribution of €70–€430;[^\n]*€1,500 a semester[^\n]*\(DAAD, checked 24 Dec 2026\)\nAustralia: I have no official figure for this yet/u);
-  assert.deepEqual(none.response.sources.filter((x) => x.id.startsWith("fees-")).map((x) => new URL(x.url!).hostname), ["www.daad.de"]);
+  assert.match(none.response.message ?? "", /Germany: state universities mostly charge no tuition, only a semester contribution of €70–€430;[^\n]*€1,500 a semester[^\n]*\(DAAD, checked 24 Dec 2026\)\nAustralia: no official range is published; two examples/u);
+  assert.deepEqual(none.response.sources.filter((x) => x.id.startsWith("fees-")).map((x) => new URL(x.url!).hostname), ["www.daad.de", "search.studyaustralia.gov.au", "search.studyaustralia.gov.au"]);
+  // 28 Dec: a bachelor's ask gets its own example, a Hinglish ask gets the same line in Hinglish, and an MBA ask gets no IT degree as a stand-in.
+  assert.match((await guest()("Compare the cost of a bachelor's in Canada and Australia")).response.message ?? "", /Australia: no official range is published; one example for a Bachelor of IT: University of Canberra AUD 38,000 /u);
+  assert.match((await guest()("Canada ya Australia, masters ka kharcha kahan kam hai?")).response.message ?? "", /Australia: koi official range nahi hai; Master of IT ke do udaharan: Southern Cross University AUD 26,000 /u);
+  const mba = await guest()("Compare the cost of an MBA in Canada and Australia");
+  assert.match(mba.response.message ?? "", /Australia: I have no official figure for this yet/u, mba.response.message ?? "");
+  assert.ok(!mba.response.sources.some((x) => x.url?.includes("studyaustralia")), "no course page for an MBA");
   const open = await guest()("Germany vs UK, which is cheaper to live in?");
   assert.doesNotMatch(open.response.message ?? "", /Official tuition/u, "no level named, no fee line");
   assert.ok(!open.response.sources.some((x) => x.id.startsWith("fees-")));
+});
+test("28 Dec (T-23): beside the official pages at most two other web pages stay, a video never; without official pages the list is unchanged", async () => {
+  const web = [{ title: "Video", url: "https://www.youtube.com/watch?v=1" }, { title: "Blog A", url: "https://blog-a.example.com/x" }, { title: "Blog B", url: "https://blog-b.example.com/x" }, { title: "Blog C", url: "https://blog-c.example.com/x" }, { title: "UKVI", url: "https://www.gov.uk/browse/visas-immigration" }];
+  const hosts = (r: Awaited<ReturnType<ReturnType<typeof guest>>>) => r.response.sources.map((x) => new URL(x.url!).hostname);
+  const said = "The UK degree is shorter. Canada gives more time to work after the degree.";
+  const cost = hosts(await guest(said, web)("Compare the cost of a masters in UK and Canada"));
+  assert.deepEqual(cost.filter((h) => h.endsWith(".example.com")), ["blog-a.example.com", "blog-b.example.com"], cost.join(" "));
+  assert.ok(cost.includes("www.educanada.ca") && cost.includes("www.gov.uk") && !cost.includes("www.youtube.com"), cost.join(" "));
+  const plain = hosts(await guest("A longer course gives more time for projects.", web)("Is a longer course better for projects?"));
+  assert.deepEqual(plain.filter((h) => h.endsWith(".example.com")).length, 3, plain.join(" "));
+  assert.ok(!plain.includes("www.youtube.com"), plain.join(" "));
 });
 test("25 Dec (T-16, T-21): an amount said with the currency in words, or after the number, is said too", () => {
   const short = (id: string, reply: string) => { const f = FIGURES.find((x) => x.id === id)!; return figureLine(f, "hi", reply) !== f.lines.hi; };
