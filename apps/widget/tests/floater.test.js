@@ -1077,6 +1077,10 @@ test('t057 run8 C6 / 29 Dec S-28: a candidate proposed in another chat of the sa
     const d=f.calls.find(c=>c.url.endsWith('/decision'));
     assert.ok(d,status+': an item from another chat can be confirmed here');
     assert.deepEqual(JSON.parse(d.init.body),{action:'confirm',threadId:'owned-0',value:'Canada',candidateId:'cand-9',expectedVersion:'v-9'});
+    // 29 Dec (S-29): a changed saved detail reads back with the value it replaced; a new one without
+    const said=byClass(q.shadow,'log').textContent;
+    if(status==='confirmed')assert.match(said,/Memory updated\. Target country: Canada instead of India/,said);
+    else assert.doesNotMatch(said,/instead of/,said);
     q.h.destroy();
   }
   const f=authFetch((url)=>url.endsWith('/profile')?resp(200,{memory:{items:[item('owned-1','proposed')]}}):undefined);
