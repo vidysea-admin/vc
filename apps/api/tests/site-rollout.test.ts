@@ -296,3 +296,38 @@ test("the preflight command takes --step and --site and exits 2 on a bad one", (
   assert.equal(run("--step", "nonsense").status, 2);
   assert.equal(run("--site", "nowhere").status, 2);
 });
+
+// ---- repair round 2 (28 Dec) ----
+test("a set but unparsable origins list never means no list", async () => {
+  const bearer = "Bearer " + fakeJwt("vidysea");
+  for (const list of ["https://v.example/app", "v.example", "https://v.example, nonsense", ""]) {
+    const env = { VC_ROLLOUT_VIDYSEA: "students", VC_VIDYSEA_ORIGINS: list };
+    const { h } = build(env, { [fakeJwt("vidysea")]: ctx("vidysea", "a") });
+    const bad = list.trim() !== "";
+    assert.equal((await h(req(CHAT, { authorization: bearer, origin: "https://evil.example" }))).status, bad ? 403 : 200, `evil, list=${list}`);
+    if (list === "https://v.example, nonsense") assert.equal((await h(req(CHAT, { authorization: bearer, origin: "https://v.example" }))).status, 403, "mixed list is refused whole");
+    assert.equal((await h(req(CHAT, { authorization: bearer }))).status, 200, "no Origin still passes");
+  }
+});
+
+test("the site id is matched with case folded", async () => {
+  assert.equal(rolloutOf({ VC_ROLLOUT_VIDYSEA: "students" }, "Vidysea"), "students");
+  const { h } = build({}, { [fakeJwt("PathLynks")]: ctx("PathLynks", "a") });
+  assert.equal((await h(req(CHAT, { authorization: "Bearer " + fakeJwt("PathLynks") }))).status, 403);
+  assert.equal(decideRollout({}, { tenantId: "PATHLYNKS", surface: "guest" }).allowed, false);
+});
+
+test("no student verifier: a token naming a real site is refused, any other goes on", async () => {
+  const h = withRolloutGate(async () => OK, { env: { VC_ROLLOUT_PATHLYNKS: "students" } });
+  assert.equal((await h(req(CHAT, { authorization: "Bearer " + fakeJwt("pathlynks") }))).status, 403);
+  assert.equal((await h(req(CHAT, { authorization: "Bearer " + fakeJwt("tenant-a") }))).status, 200);
+});
+
+test("a refusal writes one text-free line: event, site, step, route class", async () => {
+  const lines: Record<string, unknown>[] = [];
+  const h = withRolloutGate(async () => OK, { env: { VC_ROLLOUT_VIDYSEA: "guest" }, log: (l) => lines.push(l),
+    studentTokens: { async verify() { return ctx("vidysea", "secret-student-id"); } } as never });
+  await h(req(CHAT, { authorization: "Bearer " + fakeJwt("vidysea") }));
+  assert.deepEqual(lines, [{ event: "rollout_refused", site: "vidysea", step: "guest", route: "student" }]);
+  assert.equal(JSON.stringify(lines).includes("secret-student-id") || JSON.stringify(lines).includes("eyJ"), false);
+});

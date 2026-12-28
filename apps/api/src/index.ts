@@ -1246,7 +1246,7 @@ export async function startApi(
             ...(chatSetup.chat.sandboxTenantId !== undefined ? { sandboxTenantId: chatSetup.chat.sandboxTenantId } : {}) })
         : undefined;
       // 28 Dec (golive): the real-site rollout gate sits inside the CORS wrapper; real PathLynks and Vidysea are off unless their rollout setting says otherwise.
-      const publicHandler = withPartnerRoutes(withRolloutGate(withVoiceRoutes(withHandoverRoutes(withChatRoutes(withAnonymousRoutes(handler, anonymousHandler), chatHandler), handoverHandler), voice?.handler), { env, ...(partnerRegistry ? { registry: partnerRegistry } : {}), ...((chatSetup?.verifier ?? partnerStudentTokens) ? { studentTokens: (chatSetup?.verifier ?? partnerStudentTokens)! } : {}) }), partnerRegistry, partnerStudentTokens);
+      const publicHandler = withPartnerRoutes(withRolloutGate(withVoiceRoutes(withHandoverRoutes(withChatRoutes(withAnonymousRoutes(handler, anonymousHandler), chatHandler), handoverHandler), voice?.handler), { env, ...(partnerRegistry ? { registry: partnerRegistry } : {}), ...((chatSetup?.verifier ?? voiceSetup?.verifier ?? partnerStudentTokens) ? { studentTokens: (chatSetup?.verifier ?? voiceSetup?.verifier ?? partnerStudentTokens)! } : {}) }), partnerRegistry, partnerStudentTokens);
       // vc-admin-control: /admin/api/* is answered here, before every other wrapper; with no VC_ADMIN_JWT_SECRET nothing is mounted.
       const mountedHandler =
         adminStore && adminJwtSecret

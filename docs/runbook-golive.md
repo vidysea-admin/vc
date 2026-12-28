@@ -41,11 +41,17 @@ Who
 
 Order: `guest`, look for an hour, then `team`, look for a day, then `students`. Never skip a step.
 
-Turn back (any time): set `VC_ROLLOUT_<SITE>` to `off` (or the step below) and redeploy. The site's students then get a plain "not switched on yet" and VC reads nothing of theirs.
+Turn back (any time): set `VC_ROLLOUT_<SITE>` to `off` (or the step below) and redeploy. The widget then shows a guest "Chat unavailable" and a signed-in student the usual sign-in text (not a "not switched on" message), and VC reads nothing of the site's students. It does NOT end voice sockets that are already open, nor tokens minted in the last 60 seconds; both run out by themselves.
 
 First hour after a step, look at:
-1. The share of 403 `site_not_live` answers on that site: some are expected for the steps below; a sudden rise right after the change means a wrong origin or list.
+1. The count of `rollout_refused` log lines (one text-free line per refusal: event, site, step, route class; no id, token or text), and the share of 403 `site_not_live` answers on that site: some are expected for the steps below; a sudden rise right after the change means a wrong origin or list.
 2. The alerts in the table above, especially `alert_safety_screen_outage`: any one of them in the first hour means turn back first, then look.
 3. Answers with no source or the fixed crisis text: a rise means the knowledge base or the model key is wrong.
 4. Latency of a normal turn against the test site's usual figure.
 5. A real student's report of a wrong or missing answer: note it and turn back if it is about a wrong fact.
+
+Approvals and care (28 Dec)
+- Each switch step (`guest`, `team`, `students`) and each `partner add` for a real site is a change to a live system: it needs Umesh's own yes on the day it is done. An earlier yes does not carry over.
+- The team list holds plain hashes of ids that are easy to guess, so anyone who reads the setting can test a guess. Treat `VC_ROLLOUT_<SITE>_TEAM` as sensitive: not in tickets, chats or logs.
+- Only the ids `pathlynks` and `vidysea` are governed by the rollout setting. A partner registered under any other id is not, so check the id at `partner add`.
+- A set but unreadable origins list refuses every browser request for that site until it is fixed (the preflight names the setting).

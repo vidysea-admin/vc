@@ -35,7 +35,8 @@ export const REAL_SITES: readonly RealSite[] = [
 ];
 
 type Env = Record<string, string | undefined>;
-const siteOf = (tenantId: string): RealSite | undefined => REAL_SITES.find((s) => s.tenantId === tenantId);
+/** Case and width folded (a token saying "PathLynks" is still the real site). */
+const siteOf = (tenantId: string): RealSite | undefined => { const t = tenantId.normalize("NFKC").toLowerCase(); return REAL_SITES.find((s) => s.tenantId === t); };
 
 /** The step of a real site; off for anything not exactly one of the four words. A tenant that is not a real site has no step (undefined by use of `siteOf`). */
 export function rolloutOf(env: Env, tenantId: string): RolloutStep {
@@ -68,10 +69,10 @@ export function decideRollout(env: Env, ask: RolloutAsk): RolloutDecision {
   if (ask.surface === "server") return step === "students" ? { allowed: true } : no("a server key needs the students step");
   if (step === "students") return { allowed: true };
   const ctx = ask.context;
-  if (!ctx || ctx.tenantId !== ask.tenantId) return no("no verified student of this site");
+  if (!ctx || siteOf(ctx.tenantId) !== site) return no("no verified student of this site");
   if ((ctx as { team?: boolean }).team === true) return { allowed: true };
   const listed = (env[site.teamEnv] ?? "").split(",").map((h) => h.trim().toLowerCase()).filter((h) => /^[0-9a-f]{64}$/.test(h));
-  return listed.includes(teamHash(ask.tenantId, ctx.studentId)) ? { allowed: true } : no("not on the team");
+  return listed.includes(teamHash(site.tenantId, ctx.studentId)) ? { allowed: true } : no("not on the team");
 }
 
 const originsOf = (env: Env, site: RealSite): string[] => (env[site.originsEnv] ?? "").split(",").map((o) => o.trim()).filter((o) => o !== "");
@@ -91,6 +92,8 @@ export interface RolloutGateDeps {
   registry?: PartnerRegistry;
   /** The same student verifier the chat routes use (partner keys first, then the guarded global one). */
   studentTokens?: StudentJwtVerifier;
+  /** One text-free line per refusal. Default: a JSON line on stderr. */
+  log?: (line: Record<string, unknown>) => void;
 }
 
 /** The partner id a key names in its own text (`vck_<scope>_<partnerId>_<secret>`); used only when the registry cannot be read. */
@@ -116,9 +119,18 @@ export function withRolloutGate(inner: ApiHandler, deps: RolloutGateDeps): ApiHa
     const originOk = (tenantId: string): boolean => {
       const site = siteOf(tenantId);
       if (origin === null) return false;
+      if (origin === undefined) return true;
+      // a set list with any entry that does not normalise is never "no list": every browser request is refused until it is fixed
+      if (site && originsOf(deps.env, site).some((o) => { try { normalizeOrigin(o); return false; } catch { return true; } })) return false;
       const list = site ? normalOrigins(deps.env, site) : [];
-      if (list.length === 0 || origin === undefined) return true;
+      if (list.length === 0) return true;
       try { return list.includes(normalizeOrigin(origin)); } catch { return false; }
+    };
+    const deny = (tenantId: string, res: ApiResponse = refuse()): ApiResponse => {
+      const site = siteOf(tenantId);
+      const line = { event: "rollout_refused", site: site?.tenantId ?? "unknown", step: rolloutOf(deps.env, site?.tenantId ?? ""), route: studentRoute ? "student" : "public" };
+      try { (deps.log ?? ((l) => console.error(JSON.stringify(l))))(line); } catch { /* a log never changes the answer */ }
+      return res;
     };
     const allow = (tenantId: string, ask: Omit<RolloutAsk, "tenantId">): boolean =>
       !siteOf(tenantId) || (decideRollout(deps.env, { tenantId, ...ask }).allowed && originOk(tenantId));
@@ -140,9 +152,9 @@ export function withRolloutGate(inner: ApiHandler, deps: RolloutGateDeps): ApiHa
     if (xKey !== undefined) {
       const t = await keyTenant(xKey);
       if (t !== undefined && siteOf(t)) {
-        if (!allow(t, { surface: xKey.startsWith("vck_srv_") ? "server" : "guest" })) return refuse();
+        if (!allow(t, { surface: xKey.startsWith("vck_srv_") ? "server" : "guest" })) return deny(t);
         // the student handlers ignore x-vc-key, so a real-site key alone on a student route is no credential there
-        if (studentRoute && bearer === undefined) return refuse();
+        if (studentRoute && bearer === undefined) return deny(t);
       }
     }
     // a key as the bearer: a server key is the whole site; a page key is never a student
@@ -150,8 +162,8 @@ export function withRolloutGate(inner: ApiHandler, deps: RolloutGateDeps): ApiHa
       const t = await keyTenant(bearerKey);
       if (t !== undefined && siteOf(t)) {
         const srv = bearerKey.startsWith("vck_srv_");
-        if (studentRoute && !srv) return refuse();
-        if (!allow(t, { surface: srv ? "server" : "guest" })) return refuse();
+        if (studentRoute && !srv) return deny(t);
+        if (!allow(t, { surface: srv ? "server" : "guest" })) return deny(t);
       }
     }
     // a student token
@@ -163,13 +175,17 @@ export function withRolloutGate(inner: ApiHandler, deps: RolloutGateDeps): ApiHa
       } catch {
         // a stale or bad token that names a real site stops here; any other goes on to the usual check
         const claimed = claimedOf();
-        if (claimed !== undefined && siteOf(claimed)) return unauthorized();
+        if (claimed !== undefined && siteOf(claimed)) return deny(claimed, unauthorized());
       }
       if (context !== undefined) {
-        if (!allow(context.tenantId, { surface: "student", context })) return refuse();
+        if (!allow(context.tenantId, { surface: "student", context })) return deny(context.tenantId);
+      } else if (studentRoute && !deps.studentTokens) {
+        // nothing here can check the token, so one that names a real site is not passed on
+        const claimed = claimedOf();
+        if (claimed !== undefined && siteOf(claimed)) return deny(claimed);
       } else if (!studentRoute) {
         const claimed = claimedOf();
-        if (claimed !== undefined && siteOf(claimed) && !allow(claimed, { surface: "guest" })) return refuse();
+        if (claimed !== undefined && siteOf(claimed) && !allow(claimed, { surface: "guest" })) return deny(claimed);
       }
     }
     return inner(req);

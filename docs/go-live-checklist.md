@@ -111,7 +111,7 @@ Steps. Each step includes the one before it:
 2. `team`: signed-in students who are on the hashed team list, or whose signed token carries the claim `vcGroup` = `team`. Everyone else gets a plain refusal.
 3. `students`: every student of the site, and the site's server key.
 
-A refused request gets HTTP 403 `site_not_live` (or 401 for a stale token) and no data of the site is read.
+A refused request gets HTTP 403 `site_not_live` (or 401 for a stale token) and no data of the site is read. The widget shows a guest "Chat unavailable" and a signed-in student the usual sign-in text. Each refusal writes one `rollout_refused` log line (site, step, route class; nothing else). Switching off does not end voice sockets already open or tokens minted in the last 60 seconds. Only the ids `pathlynks` and `vidysea` are governed; each step and each `partner add` needs Umesh's yes that day (runbook).
 
 Team hash: `sha256("<tenant>:<studentId>")` in hex, for example `printf 'vidysea:<id>' | sha256sum`. Put only hashes in the setting.
 
