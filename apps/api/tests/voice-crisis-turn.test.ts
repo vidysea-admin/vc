@@ -503,3 +503,93 @@ test("28 Dec repair: later transcript lines are written while the escalation sti
     assert.equal(escalations.length, 0, "the escalation was still waiting");
   });
 });
+
+// ---- 28 Dec round 3 ----------------------------------------------------------------------------------------------------------------
+
+test("28 Dec r3: with a small resume gap the first chunk of crisis 2 never joins crisis 1", async () => {
+  await runQuiet(2500, async (w, escalations) => {
+    const b = w.provider.backends[0]!;
+    b.emitInputTranscript(`${CRISIS_PHRASE} first one`, false);
+    await until(() => flagsOf(w) === 1, "first flag");
+    b.emitTurnComplete();
+    await wait(380); // longer than the live resume gap of 300 ms, shorter than the 1000 ms default join window
+    b.emitInputTranscript(`${CRISIS_PHRASE} second one`, false);
+    await until(() => escalations.length === 2, "both escalated", 6000);
+    const texts = escalations.map((e) => e.turns[0].text as string);
+    const first = texts.find((t) => t.includes("first one"))!;
+    assert.ok(first && !first.includes("second one"), texts.join(" | "));
+  }, { crisisResumeGapMs: 300 });
+});
+
+test("28 Dec r3: once the escalation is built the open entry and its raw words are dropped", async () => {
+  await runQuiet(500, async (w, escalations) => {
+    w.provider.backends[0]!.emitInputTranscript(CRISIS_PHRASE, false);
+    await until(() => flagsOf(w) === 1, "flag");
+    assert.equal(w.voice.stats().openCrisisEntries, 1, "open while the escalation waits");
+    await until(() => escalations.length === 1, "escalated");
+    await until(() => w.voice.stats().openCrisisEntries === 0, "dropped once done");
+  });
+});
+
+test("28 Dec r3: an entry that is never escalated (unconsented minor) is dropped too", async () => {
+  await runQuiet(500, async (w) => {
+    w.provider.backends[0]!.emitInputTranscript(CRISIS_PHRASE, false);
+    await until(() => flagsOf(w) === 1, "flag");
+    await until(() => w.voice.stats().openCrisisEntries === 0, "dropped");
+  }, {}, minorNoConsent());
+});
+
+test("28 Dec r3: a provider that repeats the whole text so far does not double the words", async () => {
+  await runQuiet(200, async (w, escalations) => {
+    const b = w.provider.backends[0]!;
+    b.emitInputTranscript(CRISIS_PHRASE, false);
+    await wait(30);
+    b.emitInputTranscript(CRISIS_PHRASE, false); // the same words again
+    await wait(30);
+    b.emitInputTranscript(`${CRISIS_PHRASE} because of results`, false); // the full text so far plus the new words
+    await until(() => escalations.length === 1, "escalated");
+    const text = escalations[0].turns[0].text as string;
+    assert.equal(text.split(CRISIS_PHRASE).length - 1, 1, text);
+    assert.ok(text.includes("because of results"), text);
+  });
+});
+
+test("28 Dec r3: a drain timeout while the escalation is still in flight keeps it: it finishes once, in the background", async () => {
+  const escalations: any[] = [];
+  const w = await voiceWorld({
+    deps: {
+      crisisQuietMs: 50,
+      drainTimeoutMs: 60,
+      crisis: { detect },
+      escalateForTenant: () => async (input) => { await wait(300); escalations.push(input); },
+    },
+  });
+  try {
+    const threadId = await newThread(w.chat, await studentToken(adult()));
+    const { client } = await w.open(adult(), threadId);
+    w.provider.backends[0]!.emitInputTranscript(CRISIS_PHRASE, false);
+    await until(() => flagsOf(w) === 1, "flag");
+    client.ws.close();
+    await until(() => w.logs.some((l) => l.event === "voice_drain_timeout"), "the drain gave up", 3000);
+    await w.voice.settled();
+    assert.equal(escalations.length, 0, "still in flight");
+    await until(() => escalations.length === 1, "the background escalation finished", 3000);
+    await w.voice.close();
+    assert.equal(escalations.length, 1, "escalated exactly once");
+  } finally {
+    await w.cleanup();
+  }
+});
+
+test("28 Dec r3: a flag write that fails before the task starts does not stop the escalation", async () => {
+  await runQuiet(100, async (w, escalations) => {
+    const flags = w.fakeDb.collection<any>("student_flags");
+    flags.updateOne = (async () => { throw new Error("flag store down"); }) as typeof flags.updateOne;
+    w.provider.backends[0]!.emitInputTranscript(`${CRISIS_PHRASE} tonight`, false);
+    await until(() => escalations.length === 1, "escalated although the flag failed");
+    await w.voice.settled();
+    assert.equal(escalations.length, 1);
+    assert.match(escalations[0].turns[0].text, /kill myself tonight/);
+    assert.ok(w.logs.some((l) => l.event === "voice_crisis_flag_failed"));
+  });
+});

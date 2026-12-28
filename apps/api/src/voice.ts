@@ -88,6 +88,7 @@ import {
   type LiveToolDeclaration,
   type LiveTranscriptSink,
 } from "@vc/providers";
+import { CRISIS_RESUME_GAP_MS_DEFAULT } from "@vc/providers";
 import { AuthError, bearerToken, type StudentAuthContext, type StudentJwtVerifier } from "./auth.js";
 import {
   ANONYMOUS_MAX_LIMITER_KEYS,
@@ -189,7 +190,7 @@ export function anonymousCapLimit(value: unknown, fallback: number): number {
  * 28 Dec: one queued crisis utterance. `text` undefined = nothing may be kept; `at` is the time of its last words, `done` once the escalation
  * has read it (nothing is added after that).
  */
-export interface CrisisUtterance { text: string | undefined; at: number; done: boolean; /** Ends the wait for the rest of the utterance at once (set while the escalation waits). */ release?: () => void }
+export interface CrisisUtterance { text: string | undefined; at: number; done: boolean; /** Ends the wait for the rest of the utterance at once (set while the escalation waits). */ release?: () => void; /** Set once its escalation task owns it. */ owned?: boolean }
 /** 28 Dec: the escalation waits this long (ms) after the last words of the crisis utterance, at most VOICE_CRISIS_SETTLE_MAX_MS in all. Kept under the live resume gap. */
 export const VOICE_CRISIS_QUIET_MS_DEFAULT = 1000;
 export const VOICE_CRISIS_SETTLE_MAX_MS = 3000;
@@ -387,6 +388,8 @@ export interface VoiceApiDeps {
   crisisQuietMs?: number;
   /** 28 Dec: longest wait (ms) for the rest of a crisis utterance, however long the student talks on. Default VOICE_CRISIS_SETTLE_MAX_MS. */
   crisisSettleMaxMs?: number;
+  /** 28 Dec: passed to LiveSession (crisisResumeGapMs): the pause that starts a new utterance after a crisis. The join window for later words is kept shorter than it. */
+  crisisResumeGapMs?: number;
   /** U10w item 3: bound on a start's wait for a predecessor's in-flight provider connect (default VOICE_CONNECT_OVERLAP_WAIT_MS_DEFAULT); on expiry it proceeds and logs `voice_connect_overlap`. */
   connectOverlapWaitMs?: number;
 }
@@ -423,6 +426,8 @@ export interface VoiceStats {
   liveSessions: number;
   /** Armed timers of this API (silence, cap, start). */
   timers: number;
+  /** 28 Dec: connections that still hold the words of a crisis utterance (dropped once its escalation is built). */
+  openCrisisEntries: number;
   /** Closed connections whose JSON events are still kept for resume. */
   retainedLogs: number;
   /** Token ids remembered for the single-use check (expired ones are dropped lazily). */
@@ -1595,6 +1600,13 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
    */
   const crisisQuietMs = () => (deps.crisisQuietMs !== undefined && Number.isFinite(deps.crisisQuietMs) && deps.crisisQuietMs >= 0 ? deps.crisisQuietMs : VOICE_CRISIS_QUIET_MS_DEFAULT);
   const crisisSettleMax = () => (deps.crisisSettleMaxMs !== undefined && Number.isFinite(deps.crisisSettleMaxMs) && deps.crisisSettleMaxMs >= 0 ? deps.crisisSettleMaxMs : VOICE_CRISIS_SETTLE_MAX_MS);
+  /** 28 Dec: the entry is finished with: it stops taking words and its raw text is forgotten. */
+  function dropCrisisEntry(c: Conn, entry: CrisisUtterance | undefined): void {
+    if (entry === undefined) return;
+    entry.done = true;
+    entry.text = undefined;
+    if (c.crisisOpen === entry) c.crisisOpen = undefined;
+  }
   /** 28 Dec: ends an entry's wait (and its timer) now; later words are no longer added to it. */
   function closeCrisisEntry(entry: CrisisUtterance): void {
     entry.done = true;
@@ -1629,6 +1641,16 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
   }
 
   async function onCrisisRecord(c: Conn, r: LiveCrisisRecord): Promise<void> {
+    const queued = c.crisisUtterances[0];
+    try {
+      await recordCrisis(c, r);
+    } finally {
+      // A path that does not escalate (anonymous, no port, unconsented minor, fenced) never hands the entry to a task: forget its words now.
+      if (queued !== undefined && queued.owned !== true) dropCrisisEntry(c, queued);
+    }
+  }
+
+  async function recordCrisis(c: Conn, r: LiveCrisisRecord): Promise<void> {
     // The words of THIS crisis utterance, captured when it was detected (consumed here, so a later crisis never sees them).
     const entry = c.crisisUtterances.shift();
     const raw = entry?.text;
@@ -1677,6 +1699,7 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
     }
     // 28 Dec: the flag is written (above) and the sink chain moves on. The escalation is built from the finished utterance in the background: it waits
     // (bounded) until the last words are old enough, then takes what the entry holds. finalize waits for it, so it is escalated exactly once.
+    if (entry !== undefined) entry.owned = true;
     const task = escalateCrisis(c, entry, turnId).finally(() => c.crisisTasks.delete(task));
     c.crisisTasks.add(task);
   }
@@ -1693,6 +1716,7 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
         logEvent("voice_crisis_redact_failed");
       }
     }
+    dropCrisisEntry(c, entry); // the raw words are not kept a moment longer than the redacted copy needs
     // No words of its own (an empty utterance): a fixed, text-free marker, never an earlier turn's words.
     const text = words !== undefined && words !== "" ? words : VOICE_CRISIS_NO_WORDS_TEXT;
     let unavailable = false;
@@ -1732,10 +1756,17 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
       case "transcript":
         // 28 Dec: more words of a crisis utterance that was already detected go to the same queued entry (final or not; only while text may be kept).
         // Only chunks that follow the last one closely belong to it: a longer pause is a new utterance (the live session's resume gap is longer still).
+        // The window is also kept under the live session's resume gap (less a margin), so the first chunk of a new crisis, which comes after that gap, is never joined here.
         if (ev.role === "user") {
           const open = c.crisisOpen;
-          if (open !== undefined && !open.done && open.text !== undefined && ev.text.trim() !== "" && Date.now() - open.at < Math.min(crisisQuietMs(), VOICE_CRISIS_QUIET_MS_DEFAULT)) {
-            open.text = `${open.text} ${ev.text.trim()}`.trim();
+          const gap = deps.crisisResumeGapMs !== undefined && Number.isFinite(deps.crisisResumeGapMs) ? deps.crisisResumeGapMs : CRISIS_RESUME_GAP_MS_DEFAULT;
+          const join = Math.max(0, Math.min(crisisQuietMs(), VOICE_CRISIS_QUIET_MS_DEFAULT, gap - 200));
+          const chunk = ev.text.trim();
+          if (open !== undefined && !open.done && open.text !== undefined && chunk !== "" && Date.now() - open.at < join) {
+            // A provider may repeat the whole text so far (same words, or the same words plus new ones): never add the same words twice.
+            if (chunk === open.text) { /* a full repeat: nothing new */ }
+            else if (chunk.startsWith(`${open.text} `)) open.text = chunk;
+            else open.text = `${open.text} ${chunk}`.trim();
             open.at = Date.now();
           }
         }
@@ -1863,6 +1894,7 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
       sink,
       captureInputContext: () => c.microphonePromptId === c.promptId ? c.promptId : undefined,
       detectCrisis: (text) => detectForConn(c, text),
+      ...(deps.crisisResumeGapMs !== undefined ? { crisisResumeGapMs: deps.crisisResumeGapMs } : {}),
       // T-061: the text is read by LiveSession when a crisis fires (never earlier except the constructor's non-empty check, which sees English), so it is
       // a getter: the vetted message for the language of the crisis utterance, the same crisisMessageFor the chat uses. No new crisis text lives here.
       crisisMessage: {
@@ -2704,6 +2736,7 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
       activeSessions: activeByStudent.size,
       liveSessions: liveOpen,
       timers: allTimers.size,
+      openCrisisEntries: [...conns].filter((k) => k.crisisOpen !== undefined).length,
       retainedLogs: retained.size,
       usedTokens: usedTokens.size,
     }),
