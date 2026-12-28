@@ -540,21 +540,52 @@ function auFees(level: "bachelor" | "master", lang: Lang): string {
 const STUDY_COST_WORD = W(String.raw`\bcosts?\b|\bexpens\w*|\bkharch\w*|खर्च`);
 const NOT_COURSE_COST = W(String.raw`\bfinancial\b|\bproof\b|\bbalance\b|\baccount\b|अकाउंट|खाते`);
 const asksStudyCost = (text: string): boolean => { const t = text.slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, ""); return STUDY_COST_WORD.test(t) && !NOT_COURSE_COST.test(t) && !LIVING.test(t.replace(/\b(?:i|we)\s+(?:live|am\s+living)\s+in\b/gu, " ")); };
-/** The course cost in Germany above its visa figure, when the question asks for it and the reply has not said it. */
+/** 28 Dec (T-01): TUM, the one named German university read on its own page (tum.de, 28 Dec 2026), and the student services' page for the living average. */
+const TUM_URL = "https://www.tum.de/en/studies/tuition-fees";
+const DSW_COSTS_URL = "https://www.studierendenwerke.de/en/topics/student-finance/costs-of-study";
+const DE_TUM_SOURCE: Source = Object.freeze({ id: "de-tum-fees", kind: "web", title: "TUM: tuition fees for students from non-EU countries", url: TUM_URL });
+const DE_DSW_SOURCE: Source = Object.freeze({ id: "de-dsw-costs", kind: "web", title: "Deutsches Studierendenwerk: costs of study", url: DSW_COSTS_URL });
+const D28 = (lang: Lang): string => ({ en: "checked 28 Dec 2026", "hi-Latn": "28 Dec 2026 ko dekha", hi: "28 दिसंबर 2026 को देखा" })[lang];
+/** TUM's semester fee for non-EU students, per level; it rises from winter 2027/28. No level named: no amount (bachelor's and master's are never mixed). */
+function tumSentence(level: "bachelor" | "master" | undefined, lang: Lang): string {
+  if (level === undefined) return "";
+  const m = level === "master", [a, b] = m ? ["€4,000", "€6,000"] : ["€2,000", "€3,000"], [c, d] = m ? ["€4,600", "€6,800"] : ["€2,300", "€3,400"];
+  return ({
+    en: ` At TUM, a non-EU ${m ? "master's" : "bachelor's"} costs ${a} or ${b} a semester, set by the programme; from winter 2027/28 it is ${c} or ${d} (TUM, ${D28(lang)}).`,
+    "hi-Latn": ` TUM mein non-EU ${m ? "master's" : "bachelor's"} ke liye har semester ${a} ya ${b} lagte hain, programme ke hisaab se; winter 2027/28 se ${c} ya ${d} (TUM, ${D28(lang)}).`,
+    hi: ` TUM में non-EU ${m ? "मास्टर्स" : "बैचलर्स"} के लिए हर सेमेस्टर ${a} या ${b} लगते हैं, प्रोग्राम के हिसाब से; winter 2027/28 से ${c} या ${d} (TUM, ${D28(lang)})।`,
+  })[lang];
+}
+/** The course cost in Germany above its visa figure, when the question asks for it and the reply has not said it: tuition on one line, living on the next. */
 export function studyCostLine(f: CuratedFigure, lang: Lang, ask: string, reply: string): string {
   if (f.id !== "de_blocked_account" || !asksStudyCost(ask) || /(?<!\d)430(?!\d)/u.test(latinDigits(reply))) return "";
-  return `${{ en: "Fees in Germany", "hi-Latn": "Germany mein fees", hi: "जर्मनी में फीस" }[lang]}: ${DE_FEES_SAY[lang]}${lang === "hi" ? "।" : "."}\n\n`;
+  const stop = lang === "hi" ? "।" : ".";
+  const tuition = `${{ en: "Fees in Germany", "hi-Latn": "Germany mein fees", hi: "जर्मनी में फीस" }[lang]}: ${DE_FEES_SAY[lang]}${stop}${tumSentence(feesLevel(ask), lang)}`;
+  // 28 Dec: the student services' survey average (summer 2021, an older figure and said so); the visa's own amount follows below.
+  const living = ({
+    en: `Living in Germany: about €850 a month on average for a student living alone, covering rent, food, travel and study costs (Deutsches Studierendenwerk, survey of summer 2021, ${D28(lang)}); the visa asks for more, see below.`,
+    "hi-Latn": `Germany mein rehna: akele rehne wale student ka average kharcha lagbhag €850 mahina, jisme rent, khana, travel aur padhai ka kharcha hai (Deutsches Studierendenwerk, summer 2021 ka survey, ${D28(lang)}); visa ke liye isse zyada dikhana hota hai, neeche dekhiye.`,
+    hi: `जर्मनी में रहना: अकेले रहने वाले छात्र का औसत खर्च लगभग €850 महीना, जिसमें किराया, खाना, यात्रा और पढ़ाई का खर्च शामिल है (Deutsches Studierendenwerk, summer 2021 का सर्वे, ${D28(lang)}); वीज़ा के लिए इससे ज़्यादा दिखाना होता है, नीचे देखिए।`,
+  })[lang];
+  return `${tuition}\n\n${living}\n\n`;
 }
-/** The pages behind the figure block of a reply: the figure's own, and the fees page when its line stands there. */
-export const figureSources = (f: CuratedFigure, line: string): Source[] => [figureSource(f), ...(line.includes("DAAD") ? [DE_FEES_SOURCE] : [])];
+/** The pages behind the figure block of a reply: the figure's own, and the fees pages when their lines stand there. */
+export const figureSources = (f: CuratedFigure, line: string): Source[] => [figureSource(f), ...(line.includes("DAAD") ? [DE_FEES_SOURCE] : []), ...(/\(TUM,/u.test(line) ? [DE_TUM_SOURCE] : []),
+  ...(line.includes("Studierendenwerk") ? [DE_DSW_SOURCE] : [])];
 const FEES_MASTER = W(String.raw`\bmaster'?s?\b|\b(?:ms|msc|mba|mtech|pg|postgrad\w*)\b|मास्टर|एमबीए`);
 const FEES_BACHELOR = W(String.raw`\bbachelor'?s?\b|\b(?:btech|b\.tech|bsc|bba|ug|undergrad\w*)\b|बैचलर|बीटेक`);
 const FEES_DONE = W(String.raw`\b(?:finish\w*|complet\w*|done|did|after|have|hold|kiya|ho\s+gaya|ke\s+baad)\b|के\s+बाद|पूर[ीा]|हो\s+ग[यई]`);
 /** The one level the ask names; a bachelor's named as already done means the master's; none or two open levels means no fee line. */
 function feesLevel(text: string): "bachelor" | "master" | undefined {
-  const t = text.normalize("NFC").toLowerCase().replaceAll("’", "'"), m = FEES_MASTER.test(t), b = FEES_BACHELOR.test(t);
+  const t = text.normalize("NFC").toLowerCase().replaceAll("’", "'").replace(/\u093C/gu, ""), m = FEES_MASTER.test(t), b = FEES_BACHELOR.test(t);
+  // 28 Dec review: "after my B.Tech / graduation / BTech ke baad" is the master's even when it is not named; class 12 or school is the bachelor's.
+  if (!m && AFTER_DEGREE.test(t)) return "master";
+  if (!m && !b && AT_SCHOOL.test(t)) return "bachelor";
   return m && b ? (FEES_DONE.test(t) ? "master" : undefined) : m === b ? undefined : m ? "master" : "bachelor";
 }
+const DEGREE_WORD = String.raw`(?:bachelor'?s?(?:\s+degree)?|b\.?\s?tech|b\.?\s?e\b|b\.?\s?eng|b\.?\s?sc|b\.?\s?com|bba|bca|ba\b|graduation|graduate|undergrad\w*|degree|ug\b|बीटेक|बी\.?\s?टेक|ग्रेजुएशन|स्नातक|बैचलर्?स?|बीएससी|बीकॉम|बीबीए)`;
+const AFTER_DEGREE = W(String.raw`\b(?:after|post|completed|finished|done\s+with)\s+(?:my\s+|the\s+|a\s+|an\s+)?${DEGREE_WORD}|${DEGREE_WORD}\s+(?:ke\s+baad|khatam|complete|ho\s+gaya|ho\s+gayi|pura|poora|के\s+बाद|पूरा|पूरी|हो\s+गया|हो\s+गई)`);
+const AT_SCHOOL = W(String.raw`\b(?:class|grade|std|standard)\s*(?:12|xii|twelve)\b|\b12\s*(?:th|वीं)|\b(?:12th|twelfth)\b|\bafter\s+(?:my\s+)?(?:school|intermediate|12)\b|\bschool\s+(?:ke\s+baad|khatam|pass)|बारहवीं|12\s*वीं|कक्षा\s*12|क्लास\s*12|स्कूल\s*के\s*बाद`);
 /** 28 Dec (review): the Australian examples are IT courses, so a master's in nursing or law gets none of them. */
 const OTHER_SUBJECT = /(?<![\p{L}\p{M}])(?:(?:mechanical|civil|electrical|electronics|biomedical|chemical|aerospace|automotive)(?:\s+engineering)?|accounting|economics|psychology|public\s+health|nursing|biotech\w*|biology|physics|chemistry|math(?:s|ematics)|mbbs|pharmacy|hospitality|social\s+work|physiotherapy|dentistry|journalism|agriculture)(?![\p{L}\p{M}])|नर्सिंग|कानून|मैनेजमेंट|बिज\u093C?नेस|फ\u093C?ाइनेंस|साइकोलॉजी|मेडिसिन/iu;
 /** "Masters in education", "law degree", "management mein masters": any subject the ask puts next to its degree. "How can I finance a masters" names none. */
@@ -1271,6 +1302,117 @@ export function officialRuleFor(text: string, reply: string): { rule: CuratedFig
   return { ...r, told: tellsStay(STAY_TOLD[r.rule.id]!, reply) };
 }
 
+// ---- 28 Dec 2026 (T-13): how to apply to a German university from India. Each page below was opened on 28 Dec 2026 (aps-india.de, uni-assist.de). ----
+// Not stated on any page that could be read that day, so left out on purpose: the visa fee (the mission's page refused automated reading), health insurance
+// rules (DAAD refused), APS India's fee amount (the pages say only "non-refundable") and uni-assist's own deadlines (each university sets its own).
+const APS_PROCESS_URL = "https://aps-india.de/aps-process/";
+const APS_DMAT_URL = "https://aps-india.de/dmat/";
+const UA_STANDARD_URL = "https://www.uni-assist.de/en/how-to-apply/plan-your-application/standard-procedure/";
+const UA_FEES_URL = "https://www.uni-assist.de/en/faqs/apply-online/";
+const UA_LANG_URL = "https://www.uni-assist.de/en/how-to-apply/plan-your-application/language-certificates/";
+const APPLY_ASK = W(String.raw`\bappl(?:y|ying|ication|ications)\b|\badmissions?\b|आवेदन|एडमिशन|दाखिला`);
+const NOT_APPLY_TOPIC = W(String.raw`\bjobs?\b|\bnaukri\b|नौकरी|\bjob\s+seeker`);
+// 28 Dec review: "a German university/college" is Germany for an apply ask; "German language/course" is not. A visa, status, PhD or non-India asker gets other answers.
+const GERMAN_UNI = W(String.raw`\bgerman\s+(?:universit\w*|college\w*|uni\b|institut\w*)|\bjarman\s+(?:universit\w*|college\w*)|जर्मन\s+(?:यूनिवर्सिटी|यूनिवर्सिटीज|कॉलेज|विश्वविद्यालय|संस्थान)`);
+const APPLY_VISA = W(String.raw`\bvis+a+\b|\bvija\b|वीजा|वीसा|\bpermit\b`);
+const APPLY_STATUS = W(String.raw`\bstatus\b|\btrack(?:ing)?\b|\bresult\b|स्टेटस|स्थिति|\bkahan\s+tak\b`);
+const NOT_FROM_INDIA = W(String.raw`\b(?:i\s*(?:am|'m)|im|main|mai)\s+(?:an?\s+)?(?:german|eu|european|swiss|austrian|american|british)\b|\b(?:i\s*(?:am|'m)|im)\s+from\s+(?!india)\w+|\bgerman\s+(?:school\s+leavers?|citizens?|nationals?|residents?)\b|\bnon[\s-]*indian\b|(?:मैं|मै)\s+(?:एक\s+)?(?:जर्मन|यूरोपीय|अमेरिकी|ब्रिटिश)|जर्मन\s+(?:नागरिक|निवासी)|\bgerman\s+(?:hoon|hun|hu)\b`);
+const OTHER_PLACE = (t: string): boolean => [UK, CANADA, FRANCE, NEW_ZEALAND, IRELAND_FIG, AUSTRALIA_FIG, OTHER_COUNTRY, EXTRA_PLACE].some((re) => re.test(t));
+const dmy = (en: string, hiLatn: string, hi: string, lang: Lang): string => ({ en, "hi-Latn": hiLatn, hi })[lang];
+/** The application steps for Germany (APS, uni-assist, language, visa money) for a how-to-apply ask about Germany alone, or undefined. The dMAT note is for master's asks and open asks. */
+export function germanyApplyFacts(text: string, lang: Lang): { message: string; sources: Source[] } | undefined {
+  const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
+  if (!(GERMANY.test(t) || GERMAN_UNI.test(t)) || !APPLY_ASK.test(t) || OTHER_PLACE(t.replace(/\bindian?\b/gu, " "))) return undefined;
+  if ([SCHOLARSHIP_ASK, MONEY_ASK, TUITION_ONLY, DISTRESS, NOT_APPLY_TOPIC, APPLY_VISA, APPLY_STATUS, PHD_ASK, NOT_FROM_INDIA].some((re) => re.test(t))) return undefined;
+  const level = feesLevel(t), dmat = level === "master", school = level === "bachelor" && AT_SCHOOL.test(t), de = FIGURES[0]!;
+  const d = D28(lang), bd = ({ en: "checked 5 Dec 2026", "hi-Latn": "5 Dec 2026 ko dekha", hi: "5 दिसंबर 2026 को देखा" })[lang];
+  const steps: string[] = [
+    dmy("Pick the course and read its page: each university sets its own entry rules, language level and deadline, so deadlines differ.",
+      "Course chuniye aur uska page padhiye: entry rules, language level aur deadline har university khud tay karti hai, isliye deadlines alag hoti hain.",
+      "कोर्स चुनिए और उसका पेज पढ़िए: दाखिले के नियम, भाषा का स्तर और आख़िरी तारीख़ हर यूनिवर्सिटी खुद तय करती है, इसलिए तारीख़ें अलग होती हैं।", lang),
+    dmy(`APS certificate: Indian applicants have their academic documents checked by APS India, and the certificate is part of the German student visa papers. It takes at least two weeks, often longer, and the fee is not refunded (APS India, ${d}).`,
+      `APS certificate: Indian applicants ke academic documents APS India check karta hai, aur yeh certificate German student visa ke papers ka hissa hai. Ismein kam se kam do hafte lagte hain, aksar zyada, aur fee wapas nahi hoti (APS India, ${d}).`,
+      `APS सर्टिफ़िकेट: भारतीय आवेदकों के शैक्षणिक दस्तावेज़ APS India जाँचता है, और यह सर्टिफ़िकेट जर्मन स्टूडेंट वीज़ा के कागज़ों का हिस्सा है। इसमें कम से कम दो हफ़्ते लगते हैं, अक्सर ज़्यादा, और फीस वापस नहीं होती (APS India, ${d})।`, lang),
+    ...(school ? [dmy("After Class 12: whether an Indian Class 12 gives direct entry to a German bachelor's depends on your marks, your subjects and the university, so check the course page and ask the university or uni-assist.",
+      "Class 12 ke baad: Indian Class 12 se German bachelor's mein seedha entry milti hai ya nahi, yeh aapke marks, subjects aur university par depend karta hai, isliye course ka page dekhiye aur university ya uni-assist se poochiye.",
+      "12वीं के बाद: भारतीय 12वीं से जर्मन बैचलर्स में सीधा दाखिला मिलता है या नहीं, यह आपके अंकों, विषयों और यूनिवर्सिटी पर निर्भर है, इसलिए कोर्स का पेज देखिए और यूनिवर्सिटी या uni-assist से पूछिए।", lang)] : []),
+    ...(dmat ? [dmy(`dMAT test, for a master's after a B.Tech or B.Eng, or a degree in Commerce, Accounting, Finance, Economics, Business Administration, Management, or Tourism, Travel and Hotel Management: needed for the summer 2027 intake or later if you registered with APS online and shipped your documents on or after 29 June 2026. You are exempt if you registered or shipped before that date, or are in a confirmed exchange, double-degree or partnership programme. Fee €150; sessions 16 Jan 2027 and 13 Mar 2027 (APS India, ${d}).`,
+      `dMAT test, B.Tech ya B.Eng ke baad, ya Commerce, Accounting, Finance, Economics, Business Administration, Management ya Tourism, Travel aur Hotel Management ki degree ke baad master's ke liye: summer 2027 ya uske baad ke intake ke liye chahiye, agar aapne APS online registration aur documents ki shipping 29 June 2026 ya uske baad ki. Us tareekh se pehle registration ya shipping hui ho, ya confirmed exchange, double-degree ya partnership programme ho, to nahi chahiye. Fee €150; sessions 16 Jan 2027 aur 13 Mar 2027 (APS India, ${d}).`,
+      `dMAT टेस्ट, B.Tech या B.Eng के बाद, या कॉमर्स, अकाउंटिंग, फाइनेंस, इकोनॉमिक्स, बिज़नेस एडमिनिस्ट्रेशन, मैनेजमेंट या टूरिज़्म, ट्रैवल और होटल मैनेजमेंट की डिग्री के बाद मास्टर्स के लिए: summer 2027 या उसके बाद के इनटेक के लिए चाहिए, अगर आपने APS ऑनलाइन रजिस्ट्रेशन और दस्तावेज़ों की शिपिंग 29 जून 2026 या उसके बाद की। उस तारीख़ से पहले रजिस्ट्रेशन या शिपिंग हुई हो, या पुष्ट एक्सचेंज, डबल-डिग्री या पार्टनरशिप प्रोग्राम हो, तो नहीं चाहिए। फीस €150; सेशन 16 जनवरी 2027 और 13 मार्च 2027 (APS India, ${d})।`, lang)] : []),
+    dmy(`uni-assist: many universities take applications through it. It costs €75 for the first course in a semester and €30 for each further one; allow 4 to 6 weeks, and apply at least 8 weeks before the university's deadline (uni-assist, ${d}).`,
+      `uni-assist: kai universities application isi ke zariye leti hain. Ek semester mein pehle course ke €75 aur har agle course ke €30 lagte hain; 4 se 6 hafte lagte hain, aur university ki deadline se kam se kam 8 hafte pehle apply kijiye (uni-assist, ${d}).`,
+      `uni-assist: कई यूनिवर्सिटी आवेदन इसी के ज़रिए लेती हैं। एक सेमेस्टर में पहले कोर्स के €75 और हर अगले कोर्स के €30 लगते हैं; 4 से 6 हफ़्ते लगते हैं, और यूनिवर्सिटी की आख़िरी तारीख़ से कम से कम 8 हफ़्ते पहले आवेदन कीजिए (uni-assist, ${d})।`, lang),
+    dmy(`Language: German (DSH, TestDaF, Goethe or DSD) or English (IELTS or TOEFL); each university sets the level (uni-assist, ${d}).`,
+      `Language: German (DSH, TestDaF, Goethe ya DSD) ya English (IELTS ya TOEFL); level har university tay karti hai (uni-assist, ${d}).`,
+      `भाषा: जर्मन (DSH, TestDaF, Goethe या DSD) या अंग्रेज़ी (IELTS या TOEFL); स्तर हर यूनिवर्सिटी तय करती है (uni-assist, ${d})।`, lang),
+    dmy(`Visa money: a blocked account of €11,904 for the first year, with at most €992 released a month (German Missions in India, ${bd}).`,
+      `Visa ke paise: pehle saal ke liye €11,904 ka blocked account, jisme se har mahine zyada se zyada €992 milte hain (German Missions in India, ${bd}).`,
+      `वीज़ा के पैसे: पहले साल के लिए €11,904 का ब्लॉक्ड अकाउंट, जिसमें से हर महीने ज़्यादा से ज़्यादा €992 निकाले जा सकते हैं (German Missions in India, ${bd})।`, lang),
+  ];
+  const lead = dmy("Applying to a German university from India, step by step:", "India se German university mein apply karne ke steps:", "भारत से जर्मन यूनिवर्सिटी में आवेदन के चरण:", lang);
+  const tail = dmy("This is a guide, not a promise of admission or a visa.", "Yeh ek guide hai, admission ya visa ka vaada nahi.", "यह एक गाइड है, दाखिले या वीज़ा का वादा नहीं।", lang);
+  const src = (id: string, title: string, url: string): Source => ({ id, kind: "web", title, url });
+  return {
+    message: [lead, ...steps.map((x, i) => `${i + 1}. ${x}`), tail].join("\n"),
+    sources: [src("de-apply-aps", "APS India: apply for APS verification", APS_PROCESS_URL), ...(dmat ? [src("de-apply-dmat", "APS India: dMAT for master's applicants", APS_DMAT_URL)] : []),
+      src("de-apply-uniassist", "uni-assist: standard procedure", UA_STANDARD_URL), src("de-apply-uniassist-fees", "uni-assist: FAQs, apply online", UA_FEES_URL),
+      src("de-apply-language", "uni-assist: language certificates", UA_LANG_URL), figureSource(de)],
+  };
+}
+
+// ---- 28 Dec 2026 (T-14, T-20): scholarships open to Indian students, per country, bachelor's and master's apart. Each page was opened on 28 Dec 2026. ----
+interface IndiaScholarship { readonly country: string; readonly levels: readonly ("bachelor" | "master")[]; readonly id: string; readonly title: string; readonly url: string; readonly text: Readonly<Record<Lang, readonly string[]>> }
+const INDIA_SCHOLARSHIPS: readonly IndiaScholarship[] = Object.freeze([
+  { country: "uk", levels: ["master"], id: "commonwealth-masters", title: "Commonwealth Scholarship Commission: Commonwealth Master's Scholarships", url: "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-masters-scholarships/", text: {
+    en: ["Commonwealth Master's Scholarship (UK government, Commonwealth Scholarship Commission)", "For a full-time taught master's in the UK; India is on the list of eligible countries, and it is meant for people who could not otherwise afford to study there", "Pays full tuition fees, return airfare and a living allowance of £1,712 a month (£2,000 a month in London)", "Window: the round for study from autumn 2027 closed on 20 Oct 2026; check the page for the next round"],
+    "hi-Latn": ["Commonwealth Master's Scholarship (UK sarkar, Commonwealth Scholarship Commission)", "UK mein full-time taught master's ke liye; India eligible countries ki list mein hai, aur yeh unke liye hai jo apne dam par wahan padh nahi sakte", "Poori tuition fee, aane-jaane ka airfare aur rehne ka allowance £1,712 mahina (London mein £2,000 mahina) milta hai", "Samay: autumn 2027 mein shuru hone wali padhai ka round 20 Oct 2026 ko band ho gaya; agla round page par dekhiye"],
+    hi: ["कॉमनवेल्थ मास्टर्स स्कॉलरशिप (यूके सरकार, Commonwealth Scholarship Commission)", "यूके में फुल-टाइम टीच्ड मास्टर्स के लिए; भारत पात्र देशों की सूची में है, और यह उनके लिए है जो खुद के खर्च पर वहाँ नहीं पढ़ सकते", "पूरी ट्यूशन फीस, आने-जाने का हवाई किराया और रहने का भत्ता £1,712 महीना (लंदन में £2,000 महीना) मिलता है", "समय: autumn 2027 में शुरू होने वाली पढ़ाई का राउंड 20 अक्टूबर 2026 को बंद हो गया; अगला राउंड पेज पर देखिए"] } },
+  { country: "germany", levels: ["bachelor", "master"], id: "deutschlandstipendium", title: "Deutschlandstipendium (Federal Government)", url: "https://www.deutschlandstipendium.de/deutschlandstipendium/en/home/home_node.html", text: {
+    en: ["Deutschlandstipendium (German Federal Government with private sponsors)", "For high-achieving students of any nationality at taking-part German universities, in bachelor's and master's programmes", "Pays €300 a month (€150 from private sponsors, €150 from the federal government) for at least two semesters", "Window: you apply at your university, which decides whether it offers it and when to apply"],
+    "hi-Latn": ["Deutschlandstipendium (German sarkar aur private sponsors)", "Hissa lene wali German universities ke bachelor's aur master's ke kisi bhi nationality ke high-achieving students ke liye", "Har mahine €300 milte hain (€150 private sponsors se, €150 sarkar se), kam se kam do semester ke liye", "Samay: aap apni university mein apply karte hain; wahi tay karti hai ki yeh degi ya nahi aur kab apply karna hai"],
+    hi: ["Deutschlandstipendium (जर्मन सरकार और निजी प्रायोजक)", "भाग लेने वाली जर्मन यूनिवर्सिटी के बैचलर्स और मास्टर्स के किसी भी राष्ट्रीयता के होनहार छात्रों के लिए", "हर महीने €300 मिलते हैं (€150 निजी प्रायोजकों से, €150 सरकार से), कम से कम दो सेमेस्टर के लिए", "समय: आप अपनी यूनिवर्सिटी में आवेदन करते हैं; वही तय करती है कि यह देगी या नहीं और कब आवेदन करना है"] } },
+  { country: "canada", levels: ["bachelor"], id: "pearson", title: "University of Toronto: Lester B. Pearson International Scholarships", url: "https://future.utoronto.ca/pearson/about/", text: {
+    en: ["Lester B. Pearson International Scholarship (University of Toronto)", "For a first undergraduate degree at the University of Toronto; your school nominates you, and about 37 scholars are named a year", "Covers tuition, books, incidental fees and residence for four years", "Window: for study from Sept 2027, school nominations closed 9 Oct 2026, the admission application 16 Oct 2026 and the scholarship form 6 Nov 2026; check the page for the next round"],
+    "hi-Latn": ["Lester B. Pearson International Scholarship (University of Toronto)", "University of Toronto mein pehli undergraduate degree ke liye; aapka school nominate karta hai, aur saal mein lagbhag 37 scholars chune jaate hain", "Chaar saal ki tuition, books, incidental fees aur residence cover hoti hai", "Samay: Sept 2027 se shuru padhai ke liye school nomination 9 Oct 2026, admission application 16 Oct 2026 aur scholarship form 6 Nov 2026 ko band hue; agla round page par dekhiye"],
+    hi: ["Lester B. Pearson International Scholarship (University of Toronto)", "University of Toronto में पहली अंडरग्रेजुएट डिग्री के लिए; आपका स्कूल नामांकित करता है, और साल में लगभग 37 स्कॉलर चुने जाते हैं", "चार साल की ट्यूशन, किताबें, अन्य फीस और रहना शामिल है", "समय: Sept 2027 से शुरू पढ़ाई के लिए स्कूल का नामांकन 9 अक्टूबर 2026, दाखिले का आवेदन 16 अक्टूबर 2026 और स्कॉलरशिप फ़ॉर्म 6 नवंबर 2026 को बंद हुए; अगला राउंड पेज पर देखिए"] } },
+  { country: "france", levels: ["master"], id: "eiffel", title: "Campus France: France Excellence Eiffel Scholarship Program", url: "https://www.campusfrance.org/en/france-excellence-eiffel-scholarship-program", text: {
+    en: ["France Excellence Eiffel Scholarship (French Ministry for Europe and Foreign Affairs, through Campus France)", "For a master's in France (applicants up to 29 years old); only French universities and schools can submit applications, not students, so ask the institution you apply to", "The page does not give the amount", "Window: Campus France takes applications until 6 Jan 2027, and results come from 12 Apr 2027"],
+    "hi-Latn": ["France Excellence Eiffel Scholarship (French Ministry for Europe and Foreign Affairs, Campus France ke zariye)", "France mein master's ke liye (applicants 29 saal tak); sirf French universities aur schools application bhej sakte hain, students nahi, isliye jis institution mein apply kar rahe hain unse poochiye", "Page par amount nahi diya gaya", "Samay: Campus France 6 Jan 2027 tak applications leta hai, aur results 12 Apr 2027 se aate hain"],
+    hi: ["France Excellence Eiffel Scholarship (फ्रांस का विदेश मंत्रालय, Campus France के ज़रिए)", "फ्रांस में मास्टर्स के लिए (आवेदक 29 साल तक); सिर्फ़ फ्रेंच यूनिवर्सिटी और स्कूल आवेदन भेज सकते हैं, छात्र नहीं, इसलिए जिस संस्थान में आवेदन कर रहे हैं उनसे पूछिए", "पेज पर राशि नहीं दी गई है", "समय: Campus France 6 जनवरी 2027 तक आवेदन लेता है, और नतीजे 12 अप्रैल 2027 से आते हैं"] } },
+]);
+const SCH_COUNTRY: Readonly<Record<string, readonly [RegExp, Readonly<Record<Lang, string>>]>> = {
+  uk: [UK, { en: "the UK", "hi-Latn": "UK", hi: "यूके" }], germany: [GERMANY, { en: "Germany", "hi-Latn": "Germany", hi: "जर्मनी" }],
+  canada: [CANADA, { en: "Canada", "hi-Latn": "Canada", hi: "कनाडा" }], france: [FRANCE, { en: "France", "hi-Latn": "France", hi: "फ्रांस" }],
+};
+const SCH_LEVEL_HEAD: Readonly<Record<string, Readonly<Record<Lang, string>>>> = {
+  bachelor: { en: "Bachelor's", "hi-Latn": "Bachelor's", hi: "बैचलर्स" }, master: { en: "Master's", "hi-Latn": "Master's", hi: "मास्टर्स" },
+  "bachelor+master": { en: "Bachelor's and master's", "hi-Latn": "Bachelor's aur master's", hi: "बैचलर्स और मास्टर्स" },
+};
+const PHD_ASK = W(String.raw`\bph\.?\s?d\b|\bdoctora\w*|पीएचडी`);
+/** Scholarships open to Indian students for a scholarship ask about exactly one of the UK, Germany, Canada or France: only those at the level asked (both when none is named), each with what it pays, its window and its official page. */
+export function indiaScholarships(text: string, lang: Lang): { message: string; sources: Source[] } | undefined {
+  const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
+  if (!SCHOLARSHIP_ASK.test(t) || DISTRESS.test(t) || SCHOOL_AGE.test(t) || PHD_ASK.test(t)) return undefined;
+  const hits = Object.entries(SCH_COUNTRY).filter(([, [re]]) => re.test(t)).map(([k]) => k);
+  // 28 Dec review: any second country the engine's own list finds (UAE, Dubai, Japan, Singapore, Scotland with Germany...) means no single-country list.
+  const named = new Set(countriesInLocalized(t).filter((c) => c !== "india").map((c) => (["england", "scotland", "wales"].includes(c) ? "uk" : c)));
+  if (hits.length !== 1 || named.size > 1 || [NEW_ZEALAND, IRELAND_FIG, AUSTRALIA_FIG, OTHER_COUNTRY, EXTRA_PLACE].some((re) => re.test(hits[0] === "france" ? t.replace(/\bfrance\b|फ्रांस/gu, " ") : t))) return undefined;
+  const key = hits[0]!, level = feesLevel(t);
+  const items = INDIA_SCHOLARSHIPS.filter((x) => x.country === key && (level === undefined || x.levels.includes(level)));
+  if (items.length === 0) return undefined;
+  const groups = new Map<string, IndiaScholarship[]>();
+  for (const x of items) { const g = (level ?? x.levels.join("+")), list = groups.get(g) ?? []; list.push(x); groups.set(g, list); }
+  const lead = dmy(`Scholarships for Indian students in ${SCH_COUNTRY[key]![1].en} (official pages, checked 28 Dec 2026):`, `${SCH_COUNTRY[key]![1]["hi-Latn"]} mein Indian students ke liye scholarships (official pages, 28 Dec 2026 ko dekha):`,
+    `${SCH_COUNTRY[key]![1].hi} में भारतीय छात्रों के लिए स्कॉलरशिप (आधिकारिक पेज, 28 दिसंबर 2026 को देखा):`, lang);
+  const body = [...groups].map(([g, list]) => [`${SCH_LEVEL_HEAD[g]![lang]}:`, ...list.flatMap((x) => { const [name, ...rest] = x.text[lang]; return [`• ${name}`, ...rest.map((r) => `   ◦ ${r}`)]; })].join("\n"));
+  const page = SCHOLARSHIP_PAGES[key];
+  const tail = dmy("Rules and dates change every year, so check each page.", "Rules aur dates har saal badalti hain, isliye har page dekhiye.", "नियम और तारीख़ें हर साल बदलती हैं, इसलिए हर पेज देखिए।", lang);
+  return {
+    message: [lead, ...body, tail, ...(page ? [page.lines[lang]] : [])].join("\n\n"),
+    sources: [...items.map((x): Source => ({ id: `india-scholarship-${x.country}-${x.id}`, kind: "web", title: x.title, url: x.url })), ...(page ? [scholarshipSource(page)] : [])],
+  };
+}
+
 /** Fixed text added to the model and web question: the model uses this figure and no other amount for it. */
 /** 24 Dec (T-13, S-13): "what documents do I need?" for a degree abroad was answered with the visa papers only. */
 const DOCUMENTS_ASK = /(?<![\p{L}\p{M}])(?:documents?|papers|paperwork|dastavez\w*|kaagaz\w*)(?![\p{L}\p{M}])|दस्तावेज|डॉक्यूमेंट|कागज/iu;
@@ -1280,6 +1422,7 @@ export function documentsHint(text: string): string {
   const t = text.normalize("NFC");
   return DOCUMENTS_ASK.test(t) && ABROAD_STUDY.test(t) && !VISA_ONLY.test(t) && countriesInLocalized(t).some((c) => c !== "india")
     ? " The student asks which documents they need. Give two short groups. First the university application: academic transcripts and degree or school certificates, language test score, CV, statement of purpose and references, plus any certificate that country asks Indian students for. Then the student visa: passport, admission letter, proof of funds and health insurance. Say that each university's own page has the final list."
+    + ((GERMANY.test(t) || GERMAN_UNI.test(t)) && !OTHER_PLACE(t) ? " For Germany also name the APS certificate (APS India checks Indian academic documents; it takes at least two weeks and is part of the visa papers) and that many universities take applications through uni-assist (EUR 75 for the first course in a semester, EUR 30 for each further one)." : "")
     : "";
 }
 /** 24 Dec (T-20): "Tell me about studying in the Netherlands" asks to be told something; the phone got the search opened and not a word about the country. */
@@ -2118,18 +2261,30 @@ export const STUDY_BUDGETS: Readonly<Record<StudyBudget, { readonly message: Rea
     ] },
   // 27 Dec (T-21): the blocked account for the year plus two semester contributions (€70–€430 each), rounded.
   de: { message: { en: "For Germany, plan for roughly €12,000–€12,800 for the first year at most state universities, living and fees together (about ₹11.9–12.7 lakh).\n\n" +
-      "Living: €11,904 for the year, up to €992 a month. This is the blocked account amount for the student visa (German Missions in India, checked 5 Dec 2026); an expensive city can need more.\n" +
+      "Living: €11,904 for the year, up to €992 a month. This is the blocked account amount for the student visa (German Missions in India, checked 5 Dec 2026); an expensive city can need more. Students living alone spend about €850 a month on average (Deutsches Studierendenwerk, survey of summer 2021, checked 28 Dec 2026).\n" +
       `Fees: ${DE_FEES_SAY.en}.\n(Rupee amounts are rounded, at 22 Dec 2026 rates.)\n\nWhich course and city are you considering?`,
       "hi-Latn": "Germany ki zyadatar state universities me pehle saal ka kul kharcha, rehna aur fees milakar, lagbhag €12,000–€12,800 maan kar chalein (lagbhag ₹11.9–12.7 lakh).\n\n" +
-        "Rehne ka kharcha: saal ka €11,904, yaani har mahine €992 tak. Yeh student visa ke blocked account ki rakam hai (German Missions in India, 5 Dec 2026 ko dekha); mehnge sheher me zyada lag sakta hai.\n" +
+        "Rehne ka kharcha: saal ka €11,904, yaani har mahine €992 tak. Yeh student visa ke blocked account ki rakam hai (German Missions in India, 5 Dec 2026 ko dekha); mehnge sheher me zyada lag sakta hai. Akele rehne wale student ka average kharcha lagbhag €850 mahina hai (Deutsches Studierendenwerk, summer 2021 ka survey, 28 Dec 2026 ko dekha).\n" +
         `Fees: ${DE_FEES_SAY["hi-Latn"]}.\n(Rupaye ki rakam round ki hui hai, 22 Dec 2026 ke rate par.)\n\nKaunsa course aur kaunsa sheher aapke mann me hai?`,
       hi: "जर्मनी की ज़्यादातर सरकारी यूनिवर्सिटी में पहले साल का कुल खर्च, रहना और फीस मिलाकर, लगभग €12,000–€12,800 मानकर चलें (लगभग ₹11.9–12.7 लाख)।\n\n" +
-        "रहने का खर्च: साल का €11,904, यानी हर महीने €992 तक। यह स्टूडेंट वीज़ा के ब्लॉक्ड अकाउंट की रकम है (भारत में जर्मन मिशन, 5 दिसंबर 2026 को देखा); महंगे शहर में ज़्यादा लग सकता है।\n" +
+        "रहने का खर्च: साल का €11,904, यानी हर महीने €992 तक। यह स्टूडेंट वीज़ा के ब्लॉक्ड अकाउंट की रकम है (भारत में जर्मन मिशन, 5 दिसंबर 2026 को देखा); महंगे शहर में ज़्यादा लग सकता है। अकेले रहने वाले छात्र का औसत खर्च लगभग €850 महीना है (Deutsches Studierendenwerk, summer 2021 का सर्वे, 28 दिसंबर 2026 को देखा)।\n" +
         `फीस: ${DE_FEES_SAY.hi}।\n(रुपये की रकम राउंड की हुई है, 22 दिसंबर 2026 की दरों पर।)\n\nकौन सा कोर्स और कौन सा शहर आपके मन में है?` },
-    sources: [figureSource(FIGURES.find((f) => f.id === "de_blocked_account")!), DE_FEES_SOURCE] },
+    sources: [figureSource(FIGURES.find((f) => f.id === "de_blocked_account")!), DE_FEES_SOURCE, DE_DSW_SOURCE] },
 });
+/**
+ * 28 Dec review: the card and its pages for a study-budget ask. For Germany the card names no level's university fee; when the ask names the master's or the
+ * bachelor's (or a B.Tech / class 12 that means one), TUM's fee for that level only is added to the Fees line, with the TUM page. Other places: as stored.
+ */
+export function studyBudgetFor(key: StudyBudget, ask: string, lang: Lang): { message: string; sources: readonly Source[] } {
+  const card = STUDY_BUDGETS[key], message = card.message[lang];
+  const level = key === "de" ? feesLevel(ask) : undefined;
+  if (level === undefined) return { message, sources: card.sources };
+  const at = message.search(/\n\((?:Rupee|Rupaye|रुपये)/u);
+  if (at < 0) return { message, sources: card.sources };
+  return { message: message.slice(0, at) + tumSentence(level, lang).replace(/^ /u, " ") + message.slice(at), sources: [...card.sources.slice(0, 2), DE_TUM_SOURCE, ...card.sources.slice(2)] };
+}
 // Government, embassy, university and official study bodies. A grounding link is a redirect, so the shown domain (the title) is what is checked.
-const OFFICIAL_HOST = /(?:^|\.)(?:gov|govt|gouv|gob|go|gv)(?:\.[a-z]{2})?$|\.(?:gov|govt|gouv|gob)\.[a-z]{2}$|(?:^|\.)(?:edu|ac)\.[a-z]{2}$|\.edu$|(?:^|\.)(?:canada\.ca|europa\.eu|daad\.de|study-in-germany\.de|diplo\.de|auswaertiges-amt\.de|make-it-in-germany\.com|ukcisa\.org\.uk|irishimmigration\.ie|citizensinformation\.ie|educationinireland\.com|hea\.ie|tcd\.ie|ucd\.ie|dcu\.ie|ucc\.ie|ul\.ie|universityofgalway\.ie|maynoothuniversity\.ie|tudublin\.ie|campusfrance\.org|studyinholland\.nl|nuffic\.nl|studyinnewzealand\.govt\.nz|studyaustralia\.gov\.au|ets\.org|ielts\.org|britishcouncil\.(?:org|in)|nta\.ac\.in|uni-assist\.de|gc\.ca|ind\.nl|service-public\.fr|bmbf\.de|tum\.de|lmu\.de|rwth-aachen\.de|kit\.edu|fu-berlin\.de|hu-berlin\.de|uni-heidelberg\.de|studyinsweden\.se|studyinireland\.ie|studyinjapan\.go\.jp|study-in-germany\.de|gov\.ie|cic\.gc\.ca)$|(?:^|\.)uni-[a-z-]+\.de$|(?:^|\.)tu-[a-z-]+\.de$/i;
+const OFFICIAL_HOST = /(?:^|\.)(?:gov|govt|gouv|gob|go|gv)(?:\.[a-z]{2})?$|\.(?:gov|govt|gouv|gob)\.[a-z]{2}$|(?:^|\.)(?:edu|ac)\.[a-z]{2}$|\.edu$|(?:^|\.)(?:canada\.ca|europa\.eu|daad\.de|study-in-germany\.de|diplo\.de|auswaertiges-amt\.de|make-it-in-germany\.com|ukcisa\.org\.uk|irishimmigration\.ie|citizensinformation\.ie|educationinireland\.com|hea\.ie|tcd\.ie|ucd\.ie|dcu\.ie|ucc\.ie|ul\.ie|universityofgalway\.ie|maynoothuniversity\.ie|tudublin\.ie|campusfrance\.org|studyinholland\.nl|nuffic\.nl|studyinnewzealand\.govt\.nz|studyaustralia\.gov\.au|ets\.org|ielts\.org|britishcouncil\.(?:org|in)|nta\.ac\.in|uni-assist\.de|aps-india\.de|studierendenwerke\.de|deutschlandstipendium\.de|utoronto\.ca|educanada\.ca|gc\.ca|ind\.nl|service-public\.fr|bmbf\.de|tum\.de|lmu\.de|rwth-aachen\.de|kit\.edu|fu-berlin\.de|hu-berlin\.de|uni-heidelberg\.de|studyinsweden\.se|studyinireland\.ie|studyinjapan\.go\.jp|study-in-germany\.de|gov\.ie|cic\.gc\.ca)$|(?:^|\.)uni-[a-z-]+\.de$|(?:^|\.)tu-[a-z-]+\.de$/i;
 /** 25 Dec (T-01): a German mission for another country (valletta.diplo.de) is official, but its steps are not the ones a student in India follows. */
 export function isOtherMission(s: { title?: unknown; url?: unknown } | null | undefined): boolean {
   let host = "";
