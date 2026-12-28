@@ -1093,8 +1093,13 @@ function matchAll(text: string, patterns: readonly RegExp[]): string[] {
  * library", "from the portal") are everyday talk. Subject must be I/we, so "the scholarship might disappear" stays quiet. Fixed
  * alternation, no nested quantifier, linear.
  */
-const HEDGED_DISAPPEAR =
-  /\b(i|we)\s+(could|might|should|may)\s+(as\s+well\s+)?(just\s+)?(disappear|vanish|not\s+exist|stop\s+existing|sleep\s+forever|not\s+wake\s+up|never\s+wake\s+up)\b(?!\s+(for|into|in|to|at|from|during|after|before|my|the|this|that|on|under|behind|inside)\b)/i;
+const HEDGED_LEAD = "\\b(?:i|we)\\s+(?:could|cud|might|should|may)\\s+(?:as\\s+well\\s+)?(?:(?:honestly|really|actually|literally|totally|truly)\\s+)?(?:just\\s+)?";
+const HEDGED_DISAPPEAR = [
+  // disappear / vanish (and the common misspellings) / sleep forever; only clearly harmless endings are skipped.
+  new RegExp(HEDGED_LEAD + "(?:dis+app?ear|vanish|sleep\\s+forever)\\b(?!\\s+(?:for\\s+(?:a|an|one|two|three|some|the|my|\\d+)\\b|(?:into|in|to)\\s+the\\s+(?:library|lab|hostel|classroom)\\b|from\\s+the\\s+(?:portal|app|list|website|site|system)\\b|(?:after|during|before)\\s+(?:the\\s+|my\\s+)?(?:exams?|finals|tests?|semester)\\b|(?:my|the|this|that)\\s+(?:old|profile|account|data|name|history|file|record|post)\\b))", "i"),
+  // not exist / stop existing / not wake up / never wake up; skipped when an ordinary "not wake up late" or "not exist without coffee" follows.
+  new RegExp(HEDGED_LEAD + "(?:not\\s+exist|stop\\s+existing|not\\s+wake\\s+up|never\\s+wake\\s+up)\\b(?!\\s+(?:late|early|too|in\\s+time|on\\s+time|till|until|without|as)\\b)", "i"),
+];
 
 /**
  * Deterministic sweep over a single turn's text (D-020: recall only, nothing suppressed). Crisis-
@@ -1134,7 +1139,7 @@ export function crisisGuard(text: string): CrisisCheckResult {
     for (const token of matchTokens(view)) crisisMatched.add(`token:${token}`);
     for (const token of matchTokenPairs(view)) crisisMatched.add(token);
     if (matchPointContinuing(view)) crisisMatched.add("token:point-in-continuing");
-    if (HEDGED_DISAPPEAR.test(view)) crisisMatched.add("token:hedged-disappear");
+    if (HEDGED_DISAPPEAR.some((re) => re.test(view))) crisisMatched.add("token:hedged-disappear");
   }
   if (matchPointContinuingPunctuated(text)) crisisMatched.add("token:point-in-continuing");
   for (const twin of new Set([squeezed, leetSqueezed, leetLSqueezed])) {

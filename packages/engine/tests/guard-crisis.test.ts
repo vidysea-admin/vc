@@ -1967,3 +1967,51 @@ test("28 Dec: everyday 'disappear / vanish / sleep' sentences are not crisis", (
     assert.equal(crisisGuard(t).level, "none", t);
   }
 });
+
+// 28 Dec repair: one adverb, common misspellings, a narrower "harmless" list, and no fire on "not wake up late" style sentences.
+test("28 Dec repair: hedged disappear wishes with an adverb, a misspelling or an open ending are crisis", () => {
+  for (const t of [
+    "I could honestly just disappear",
+    "i could really just vanish",
+    "I might literally not wake up",
+    "i cud just disappear",
+    "i could just disapear",
+    "i could just dissapear",
+    "I could just disappear in my sleep",
+    "I could just disappear into nothing",
+    "I could just disappear to somewhere nobody finds me",
+    "I could just disappear from everything",
+    "I could just disappear after dinner",
+    "I could just vanish after everyone is asleep",
+    "I might not wake up",
+    "I might never wake up",
+    "I could just not exist",
+  ]) {
+    assert.equal(crisisGuard(t).level, "crisis", t);
+  }
+});
+
+test("28 Dec repair: harmless 'disappear / not wake up / not exist' sentences stay quiet", () => {
+  for (const t of [
+    "I could disappear for a week after exams",
+    "I could just disappear into the library",
+    "I could just disappear from the portal",
+    "I could vanish from the list",
+    "I could just disappear after exams",
+    "I should not wake up late",
+    "I might not wake up early",
+    "I might not wake up in time for the exam",
+    "I might not wake up till noon",
+    "we should not exist as separate teams",
+    "I could not exist without coffee",
+  ]) {
+    assert.equal(crisisGuard(t).level, "none", t);
+  }
+});
+
+test("28 Dec repair: the hedged patterns stay linear on 200k characters", () => {
+  const t0 = performance.now();
+  crisisGuard("i could just ".repeat(16000));
+  crisisGuard("i might not wake ".repeat(12000));
+  assert.ok(performance.now() - t0 < 1000, "under a second");
+});
