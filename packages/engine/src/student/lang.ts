@@ -2857,13 +2857,13 @@ export function canadaExams(text: string, lang: ReplyLang): { message: string; s
   const masters = MASTERS_SAID.test(t), level = masters !== BACHELORS_SAID.test(t);
   const said = {
     en: ["One English test is enough, and it can be IELTS or TOEFL. The University of Toronto, the University of British Columbia (UBC) and McGill all accept both IELTS Academic and TOEFL iBT (checked 27 Dec 2026).\n\n" +
-      "- IELTS: take Academic, not General Training, and do not count on a One Skill Retake. Toronto and UBC, for example, do not accept it.\n- Study permit: older pages mention the Student Direct Stream, which asked for a set score. Canada closed it on 8 November 2024.\n\n" +
+      "- IELTS: take Academic, not General Training. A One Skill Retake means redoing only one part of the test. Some universities, such as Toronto and UBC, do not accept it: they want one full test.\n- Study permit: older pages mention the Student Direct Stream, which asked for a set score. Canada closed it on 8 November 2024.\n\n" +
       "Your own programme's page has the final word, so check it before you book.", "Which programme and intake are you applying for?", "Are you applying for a bachelor's or a master's?"],
     "hi-Latn": ["Ek English test kaafi hai, IELTS ya TOEFL mein se koi bhi. University of Toronto, University of British Columbia (UBC) aur McGill, teeno IELTS Academic aur TOEFL iBT dono maante hain (27 Dec 2026 ko dekha gaya).\n\n" +
-      "- IELTS: Academic wala dein, General Training nahi, aur One Skill Retake ke bharose na rahein. Jaise Toronto aur UBC use nahi maante.\n- Study permit: purane pages par Student Direct Stream likha milta hai, jisme ek tay score lagta tha. Canada ne use 8 November 2024 ko band kar diya.\n\n" +
+      "- IELTS: Academic wala dein, General Training nahi. One Skill Retake ka matlab hai test ka sirf ek hissa dobara dena. Toronto aur UBC jaisi kuch universities ise nahi maantin: woh ek poora test maangti hain.\n- Study permit: purane pages par Student Direct Stream likha milta hai, jisme ek tay score lagta tha. Canada ne use 8 November 2024 ko band kar diya.\n\n" +
       "Aakhri baat aapke programme ke page ki hoti hai, isliye test book karne se pehle use dekh lein.", "Aap kis programme aur kis intake ke liye apply kar rahe hain?", "Aap bachelor's ke liye apply kar rahe hain ya master's ke liye?"],
     hi: ["एक इंग्लिश टेस्ट काफ़ी है, IELTS या TOEFL में से कोई भी। यूनिवर्सिटी ऑफ़ टोरंटो, यूनिवर्सिटी ऑफ़ ब्रिटिश कोलंबिया (UBC) और मैकगिल, तीनों IELTS Academic और TOEFL iBT दोनों मानती हैं (27 दिसंबर 2026 को देखा गया)।\n\n" +
-      "- IELTS: Academic वाला दें, General Training नहीं, और One Skill Retake के भरोसे न रहें। जैसे टोरंटो और UBC उसे नहीं मानतीं।\n- स्टडी परमिट: पुराने पेजों पर Student Direct Stream लिखा मिलता है, जिसमें एक तय स्कोर लगता था। कनाडा ने उसे 8 नवंबर 2024 को बंद कर दिया।\n\n" +
+      "- IELTS: Academic वाला दें, General Training नहीं। One Skill Retake का मतलब है टेस्ट का सिर्फ़ एक हिस्सा दोबारा देना। टोरंटो और UBC जैसी कुछ यूनिवर्सिटी इसे नहीं मानतीं: वे एक पूरा टेस्ट माँगती हैं।\n- स्टडी परमिट: पुराने पेजों पर Student Direct Stream लिखा मिलता है, जिसमें एक तय स्कोर लगता था। कनाडा ने उसे 8 नवंबर 2024 को बंद कर दिया।\n\n" +
       "आख़िरी बात आपके प्रोग्राम के पेज की होती है, इसलिए टेस्ट बुक करने से पहले उसे देख लें।", "आवेदन किस प्रोग्राम और किस इंटेक के लिए है?", "आवेदन बैचलर्स के लिए है या मास्टर्स के लिए?"],
   }[lang];
   // 29 Dec (T-15): the closed Student Direct Stream is a tangent on "IELTS or TOEFL"; its line and page come only when the student names it.
@@ -2909,20 +2909,23 @@ export function withoutClosedOffers(message: string): string {
 
 /** 23 Dec (T-15): the English minimums three Canadian universities publish, each read on its own page on 23 Dec 2026. Other countries keep the plain "check the course page" line.
  *  Undefined for an exam none of them was read for. Hindi and Hinglish NOT human-vetted yet. */
-export function canadaScores(exams: string, lang: ReplyLang, masters = false): { message: string; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {
+export function canadaScores(exams: string, lang: ReplyLang, masters = false, level?: "bachelor" | "master"): { message: string; chips: { label: string; ask: string }[]; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {
   const ielts = /IELTS/iu.test(exams), toefl = /TOEFL/iu.test(exams);
   if (!ielts && !toefl) return undefined;
   const words = {
     en: { head: "There is no single score for Canada. Each university sets its own. These are official minimums, checked on 23 Dec 2026:", ug: "bachelor's", pg: "master's", part: "each section",
       tail: "Some programmes ask for more, so check the overall score and each section on your own programme's page.", ask: "Which programme and intake are you planning for?",
       // 29 Dec: read on future.utoronto.ca and the UTM, UTSC and international-guide pages; undergraduate only (the 1 to 6 scale is the TOEFL iBT for tests from 21 Jan 2026).
-      torontoToefl: "- University of Toronto: TOEFL iBT for an undergraduate programme: 4.5 overall, with 4.5 in Writing and 4.0 in Speaking (tests taken on or after 21 Jan 2026, new 1 to 6 scale); 89 total with 22 in Speaking and 22 in Writing for earlier tests (checked 29 Dec 2026). Graduate programmes set their own score." },
+      torontoToefl: "- University of Toronto: undergraduate programmes, TOEFL iBT taken from 21 Jan 2026 (new 1 to 6 scale): 4.5 overall, 4.5 Writing, 4.0 Speaking. Older tests: 89 overall, with 22 in Speaking and Writing (checked 29 Dec 2026). Graduate programmes: each sets its own score.",
+      next: [["Documents", "What documents do I need to apply to a university in Canada?"], ["Deadlines", "What are the usual application deadlines in Canada?"], ["Find universities", "Help me find universities in Canada"]] },
     hi: { head: "कनाडा के लिए कोई एक स्कोर तय नहीं है। हर यूनिवर्सिटी अपना स्कोर तय करती है। ये आधिकारिक न्यूनतम स्कोर हैं (23 दिसंबर 2026 को देखे गए):", ug: "बैचलर्स", pg: "मास्टर्स", part: "हर सेक्शन",
       tail: "कुछ प्रोग्राम ज़्यादा स्कोर माँगते हैं, इसलिए अपने प्रोग्राम के पेज पर कुल स्कोर और हर सेक्शन की शर्त देखिए।", ask: "आपको किस प्रोग्राम और किस इंटेक के लिए स्कोर चाहिए?",
-      torontoToefl: "- University of Toronto: अंडरग्रेजुएट प्रोग्राम के लिए TOEFL iBT: कुल 4.5, Writing में 4.5 और Speaking में 4.0 (21 जनवरी 2026 या उसके बाद के टेस्ट, नई 1 से 6 की स्केल); पहले के टेस्ट के लिए कुल 89, Speaking में 22 और Writing में 22 (29 दिसंबर 2026 को देखा)। ग्रेजुएट प्रोग्राम अपना स्कोर खुद तय करते हैं." },
+      torontoToefl: "- University of Toronto: अंडरग्रेजुएट प्रोग्राम, 21 जनवरी 2026 से दिया TOEFL iBT (नई 1 से 6 की स्केल): कुल 4.5, Writing 4.5, Speaking 4.0। पुराने टेस्ट: कुल 89, Speaking और Writing में 22 (29 दिसंबर 2026 को देखा)। ग्रेजुएट प्रोग्राम: हर एक अपना स्कोर खुद तय करता है।",
+      next: [["दस्तावेज़", "कनाडा की यूनिवर्सिटी में आवेदन के लिए कौन से दस्तावेज़ चाहिए?"], ["डेडलाइन", "कनाडा में आवेदन की आम डेडलाइन क्या होती हैं?"], ["यूनिवर्सिटी खोजें", "कनाडा की यूनिवर्सिटी खोजने में मदद करो"]] },
     "hi-Latn": { head: "Canada ke liye koi ek score tay nahi hai. Har university apna score tay karti hai. Yeh official minimum hain (23 Dec 2026 ko dekhe gaye):", ug: "bachelor's", pg: "master's", part: "har section",
       tail: "Kuch programme zyada maangte hain, isliye apne programme ke page par overall score aur har section ka minimum dekhiye.", ask: "Aapko kis programme aur kis intake ke liye score chahiye?",
-      torontoToefl: "- University of Toronto: undergraduate programme ke liye TOEFL iBT: overall 4.5, Writing mein 4.5 aur Speaking mein 4.0 (21 Jan 2026 ya uske baad ke test, nayi 1 se 6 ki scale); pehle ke tests ke liye total 89, Speaking mein 22 aur Writing mein 22 (29 Dec 2026 ko dekha). Graduate programme apna score khud tay karte hain." },
+      torontoToefl: "- University of Toronto: undergraduate programme, 21 Jan 2026 se diya TOEFL iBT (nayi 1 se 6 ki scale): overall 4.5, Writing 4.5, Speaking 4.0. Purane tests: overall 89, Speaking aur Writing mein 22 (29 Dec 2026 ko dekha). Graduate programme: har ek apna score khud tay karta hai.",
+      next: [["Documents", "Canada ki university mein apply karne ke liye kaun se documents chahiye?"], ["Deadlines", "Canada mein application ki aam deadlines kya hoti hain?"], ["University dhundhein", "Canada ki universities dhundhne mein madad karo"]] },
   }[lang];
   const { ug, pg, part } = words;
   const rows = [
@@ -2931,6 +2934,9 @@ export function canadaScores(exams: string, lang: ReplyLang, masters = false): {
   ];
   return {
     message: `${words.head}\n${rows.join("\n")}\n\n${words.tail}\n\n${words.ask}`,
+    // 29 Dec (T-15): the score reply gets next steps for Canada (fixed asks that name the place).
+    // 29 Dec (steps repair): when the level is known the finder text carries it, so the ask opens the right finder.
+    chips: words.next.map(([label, ask], i) => ({ label, ask: i === 2 && level !== undefined ? ({ en: `Help me find ${level === "master" ? "master's" : "bachelor's"} programs in Canada`, "hi-Latn": `Canada mein ${level === "master" ? "master's" : "bachelor's"} programs dhundhne mein madad karo`, hi: `कनाडा में ${level === "master" ? "मास्टर्स" : "बैचलर्स"} प्रोग्राम खोजने में मदद करो` } as const)[lang] : ask })),
     sources: [...(ielts ? [CA_PAGES.torontoUg, CA_PAGES.torontoPg] : toefl ? [CA_PAGES.torontoUg] : []), CA_PAGES.ubcUg, CA_PAGES.ubcPg, ...(ielts ? [CA_PAGES.mcgillUg] : []), CA_PAGES.mcgillPg],
   };
 }
