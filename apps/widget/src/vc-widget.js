@@ -1485,6 +1485,8 @@
       ".src[open]>summary::before{transform:rotate(90deg)}",
       ".src>summary:focus-visible{outline:2px solid var(--link);outline-offset:2px;border-radius:4px}",
       ".srclist{margin-top:6px}",
+      ".foldline,.foldtext{margin-top:6px;font-size:.85rem;overflow-wrap:anywhere}.foldtext{white-space:pre-line}.fold .vc-records{margin-top:6px}.fold+.pairbefore{margin-top:8px}",
+      ".fold.step{margin:2px 0;padding:0;border-top:0}.fold.step>summary{font-size:inherit;font-weight:inherit;color:inherit;align-items:baseline}",
       ".basisnote{font-size:.75rem;color:var(--muted)}",
       ".lbl{flex:none;font-size:.75rem;font-weight:700;color:var(--muted)}",
       ".used .chip{background:var(--used-bg);border-color:var(--used-line)}",
@@ -2620,7 +2622,7 @@
       if (b.height > 0 && a.height > 0 && a.top < b.top) log.scrollTop += a.top - b.top - 8;
     }
     function showReply(r, evidence) {
-      var m = r.message;
+      var m = withoutCardLines(r.message, r.ui);
       // Live and restored guest turns use the question's language, even when a cited title is in English.
       var lang = auth ? null : guestHindi ? "hi" : "en";
       var pages = { text: m, buttons: [] };
@@ -2628,6 +2630,7 @@
         // a page a card under the answer already opens gets no second button (its bare address still leaves the text)
         pages = pageButtons(m, r.sources, uiOpenPaths(r.ui)); m = pages.text;
       }
+      else m = r.message;
       if (r.state === "escalated") { addHelpline(m); return; }
       var bubbleEl, claimSlot;
       // PL-23 (1 Dec): a web-grounded answer (no knowledge-base claim, but real links) is an answer, not a "could not find" note
@@ -2636,7 +2639,7 @@
         bubbleEl = add("note", m || (lang === "hi" ? "मुझे इस सवाल का जवाब किसी स्रोत में नहीं मिला। किसी काउंसलर से पूछें या सवाल दूसरे शब्दों में लिखें।" : "I could not find a sourced answer to that. Please ask a counsellor, or try rephrasing."));
         if (!m && lang) bubbleEl.setAttribute("lang", lang);
         // 29 Dec (S-24): a comparison shown as a general-knowledge note is a real table too
-        var notePair = m ? parsePairBlock(m) : null; if (notePair) drawPairTable(bubbleEl, notePair);
+        if (m) drawShaped(bubbleEl, m);
         addPageButtons(bubbleEl, pages.buttons);
         // 25 Dec (T-05): the note told the student to sign in and gave no button
         if (r.signInSuggested === true) addSignIn(bubbleEl, lang);
@@ -2660,14 +2663,13 @@
             claimSlot = el(doc, "div");
             bubbleEl.appendChild(claimSlot);
             if (m.length > paragraph.length) {
-              var restText = m.slice(paragraph.length), restPair = parsePairBlock(restText);
-              if (restPair) { var restBox = el(doc, "div"); drawPairTable(restBox, restPair); bubbleEl.appendChild(restBox); }
-              else bubbleEl.appendChild(el(doc, "span", "", restText));
+              var restText = m.slice(paragraph.length), restBox = el(doc, "div");
+              bubbleEl.appendChild(drawShaped(restBox, restText) ? restBox : el(doc, "span", "", restText));
             }
           }
         }
         // 28 Dec: a two-country comparison block of official figures becomes one table (the saved history text stays the engine's text)
-        if (!evidence && !claimSlot && !ranking && !liveRecord) { var plainPair = parsePairBlock(m); if (plainPair) drawPairTable(bubbleEl, plainPair); }
+        if (!evidence && !claimSlot && !ranking && !liveRecord) drawShaped(bubbleEl, m);
         if (evidence && r.state === "ok") {
           var localLine = el(doc,"div","",m);
           bubbleEl.textContent = "";
@@ -3360,15 +3362,138 @@
       while (end > 0 && items[end - 1].note !== undefined) end -= 1; // lines after the last group stay as text below
       for (i = 0; i < end; i++) if (items[i].note !== undefined && !items[i].note.trim()) return null; // a gap inside the block: not the engine's shape
       var after = items.slice(end).map(function (n) { return n.note; }).join("\n").replace(/^\s+|\s+$/g, "");
-      return { before: lines.slice(0, start).join("\n").replace(/^\s+|\s+$/g, ""), names: names, items: items.slice(0, end), after: after };
+      return { before: lines.slice(0, start).join("\n").replace(/^\s+|\s+$/g, ""), names: names, items: items.slice(0, end), after: after, lang: PAIR_LEADS.indexOf(nfc(lines[start]).replace(/\s+$/, "")) };
+    }
+    // 29 Dec (score v14: five answers marked down as a wall of figures): the answer, its caveats and the question stay open; the working behind it (which page each figure was read on,
+    // the rupee-rate note, the parts of a total, the small print of one step) sits in a closed fold the student opens with one press. Nothing is dropped, and a shape not known stays plain text.
+    var FOLD_WORDS = {
+      from: ["Where these figures are from", "Ye aankde kahan se hain", "ये आंकड़े कहाँ से हैं"],
+      sum: ["How this adds up: living cost and fees", "Poora hisaab: rehne ka kharcha aur fees", "पूरा हिसाब: रहने का खर्च और फीस"],
+      parts: ["Living and fees, one by one", "Rehna aur fees, alag-alag", "रहना और फीस, अलग-अलग"]
+    };
+    var RATE_NOTE = /^\((?:Rupee amounts are rounded|Rupaye |रुपये )[^()]*\)\s*$/;
+    var READ_ON = /\s*\(([^()]*(?:, checked \d| ko dekha$| को देखा$)[^()]*)\)\s*$/;
+    var BUDGET_LEFT = /^(?:Your ₹[\d.]+ lakh budget, after |₹[\d.]+ lakh mein se |₹[\d.]+ लाख में से )/;
+    // A caution is never put behind a press: a text with one of these words stays open.
+    var NEVER_FOLD = /helpline|emergency|unsafe|danger|suicid|self.?harm|scam|fraud|dhokha|thagi|khatra|(?:call|dial) \d|हेल्पलाइन|आपात|असुरक्षित|खतरा|ख़तरा|धोखा|ठगी|आत्महत्या/i;
+    function foldBox(title, lang) {
+      var box = el(doc, "details", "src fold"), sum = el(doc, "summary", "lbl", title);
+      if (lang) sum.setAttribute("lang", lang);
+      box.appendChild(sum);
+      return box;
     }
     function drawPairTable(box, p) {
       box.textContent = "";
       if (p.before) box.appendChild(el(doc, "div", "pairbefore", p.before));
+      var after = p.after ? p.after.split("\n") : [], rate = after.filter(function (l) { return RATE_NOTE.test(nfc(l)); });
+      var left = p.items.filter(function (it) { return it.head && BUDGET_LEFT.test(nfc(it.head)); });
+      var lang = ["en", "hi-Latn", "hi"][p.lang], fold = null, shown = p.items;
+      if (left.length === 1) { // the student named a budget: what it leaves for fees is the answer; the two official groups it is worked out from are the working
+        shown = left.concat(p.items.filter(function (it) { return it.note !== undefined; }));
+        fold = foldBox(FOLD_WORDS.sum[p.lang], lang);
+        fold.appendChild(pairTable(p.names, p.items.filter(function (it) { return it.head && it !== left[0]; })));
+      } else {
+        var read = p.names.map(function () { return []; });
+        var bare = p.items.map(function (it) {
+          if (it.note !== undefined) return it;
+          var cells = [it.a, it.b].map(function (t, i) { var m = READ_ON.exec(t); if (!m || !m.index) return t; read[i].push(m[1]); return t.slice(0, m.index); });
+          return { head: it.head, a: cells[0], b: cells[1] };
+        });
+        if (read[0].length && read[1].length) {
+          shown = bare;
+          fold = foldBox(FOLD_WORDS.from[p.lang], lang);
+          p.names.forEach(function (n, i) { fold.appendChild(el(doc, "div", "foldline", n + ": " + read[i].join("; "))); });
+        }
+      }
+      if (fold) {
+        rate.forEach(function (l) { fold.appendChild(el(doc, "div", "foldline", l)); });
+        after = after.filter(function (l) { return rate.indexOf(l) < 0; });
+      }
+      box.appendChild(pairTable(p.names, shown));
+      var rest = after.join("\n").replace(/^\s+|\s+$/g, "");
+      if (rest) box.appendChild(el(doc, "div", "pairafter", rest));
+      if (fold) box.appendChild(fold);
+    }
+    // One place's yearly cost (packages/engine catalog.ts STUDY_BUDGETS): the total on the first line, its parts, the rate note, then the question.
+    function foldCost(text) {
+      var lines = String(text).split(/\r?\n/), at = -1, i;
+      for (i = 0; i < lines.length; i++) {
+        if (PAIR_LEADS.indexOf(nfc(lines[i]).replace(/\s+$/, "")) >= 0) return null;
+        if (at < 0 && RATE_NOTE.test(nfc(lines[i]))) at = i;
+      }
+      if (at < 3 || lines[0].indexOf("₹") < 0 || lines[1].trim() || !lines[2].trim()) return null;
+      // every line that folds must be a cost part (an amount of money in it) and no caution; anything else and the text stays as it is
+      if (!lines.slice(2, at).every(function (x) { return !x.trim() || (/[€£$₹]\s?\d/.test(x) && !NEVER_FOLD.test(nfc(x))); })) return null;
+      var l = /^\(Rupee /.test(lines[at]) ? 0 : /^\(Rupaye /.test(lines[at]) ? 1 : 2;
+      return [{ text: lines[0] }, { title: FOLD_WORDS.parts[l], lang: ["en", "hi-Latn", "hi"][l], text: lines.slice(2, at + 1).join("\n") }, { text: lines.slice(at + 1).join("\n") }];
+    }
+    // A numbered step that ends in ":" with two or more indented "- " lines under it: the step keeps its place and name, its lines open on a press.
+    // Three or more long "1. Name: text" steps make a wall on a phone: each long one shows its name and opens on a press, the first stands open.
+    function foldSteps(text) {
+      var lines = String(text).split(/\r?\n/), out = [], open = [], i = 0, folds = 0, LONG = /^(\d{1,2}\. [^:]{2,60}):\s+(\S.*)$/;
+      var many = lines.filter(function (l) { return l.length > 160 && LONG.test(l); }).length >= 3;
+      while (i < lines.length) {
+        var end = i + 1;
+        if (/^\d{1,2}\. \S.*:\s*$/.test(lines[i])) while (end < lines.length && /^ {2,}- \S/.test(lines[end])) end += 1;
+        var warns = NEVER_FOLD.test(nfc(lines.slice(i, end).join("\n")));
+        if (end - i > 2 && !warns) {
+          if (open.length) out.push({ text: open.join("\n") });
+          out.push({ title: lines[i].replace(/:\s*$/, ""), text: lines.slice(i + 1, end).map(function (l) { return l.replace(/^ +/, ""); }).join("\n"), step: true });
+          open = []; folds += 1; i = end;
+        } else if (many && !warns && end === i + 1 && lines[i].length > 160 && LONG.test(lines[i])) {
+          var one = LONG.exec(lines[i]);
+          if (open.length) out.push({ text: open.join("\n") });
+          out.push({ title: one[1], text: one[2], step: true, open: !folds });
+          open = []; folds += 1; i = end;
+        } else { open.push(lines[i]); i += 1; }
+      }
+      if (open.length) out.push({ text: open.join("\n") });
+      return folds ? out : null;
+    }
+    // Draws a reply text that has a two-country table or a part to fold. False = nothing drawn, the plain text stays as it is.
+    function drawShaped(box, text) {
+      var pair = parsePairBlock(text);
+      if (pair) { drawPairTable(box, pair); return true; }
+      var parts = foldCost(text) || foldSteps(text);
+      if (!parts) return false;
+      box.textContent = "";
+      parts.forEach(function (p) {
+        var t = p.text.replace(/^\s*\n|\s+$/g, "");
+        if (!t) return;
+        if (!p.title) { box.appendChild(el(doc, "div", "pairbefore", t)); return; }
+        var f = foldBox(p.title, p.lang);
+        if (p.step) f.className += " step";
+        if (p.open) f.open = true;
+        f.appendChild(el(doc, "div", "foldtext", t));
+        box.appendChild(f);
+      });
+      return true;
+    }
+    // The tools a reply offers stood there twice: a text line (name, purpose, address) and the card with the same name and purpose. The card stays. Only when EVERY tool line of the
+    // block has its card (name, purpose and address the same); the text sent back as context is the engine's own (guestTurns keeps r.message).
+    var TOOL_HEADS = /^(?:You can also use these on (?:Vidysea|PathLynks):|Aap (?:Vidysea|PathLynks) par ye tools bhi use kar sakte hain:|आप (?:Vidysea|PathLynks) पर ये टूल भी इस्तेमाल कर सकते हैं:)\s*$/;
+    function withoutCardLines(text, ui) {
+      var cards = [], after = / \((?:after sign-in|sign-in ke baad|साइन-इन के बाद)\)\s*$/;
+      function addr(u) { try { return new URL(u).href; } catch (e) { return u; } }
+      (function walk(n) { if (!n || typeof n !== "object") return; if (n.t === "ToolCard") cards.push(nfc(n.label + ": " + n.purpose).replace(after, "") + " " + addr(n.open)); (n.kids || []).forEach(walk); })(ui);
+      if (!cards.length || !text) return text;
+      var lines = String(text).split(/\r?\n/), h = 0;
+      while (h < lines.length && !TOOL_HEADS.test(nfc(lines[h]))) h += 1;
+      var e = h + 1;
+      while (e < lines.length && / https:\/\/\S+/.test(lines[e])) {
+        var url = / (https:\/\/\S+)/.exec(lines[e])[1];
+        if (cards.indexOf(nfc(lines[e]).replace(" " + url, "").replace(after, "").replace(/\s+$/, "") + " " + addr(url)) < 0) return text;
+        e += 1;
+      }
+      if (e <= h + 1) return text;
+      var top = lines.slice(0, h).join("\n").replace(/\s+$/, ""), rest = lines.slice(e).join("\n").replace(/^\s+/, "");
+      return top && rest ? top + "\n\n" + rest : top || rest || text;
+    }
+    function pairTable(names, items) {
       var table = el(doc, "table", "vc-records vc-pair"), top = el(doc, "tr");
-      p.names.forEach(function (n) { var th = el(doc, "th", "", n); th.setAttribute("scope", "col"); top.appendChild(th); });
+      names.forEach(function (n) { var th = el(doc, "th", "", n); th.setAttribute("scope", "col"); top.appendChild(th); });
       table.appendChild(top);
-      p.items.forEach(function (it) {
+      items.forEach(function (it) {
         var tr = el(doc, "tr"), cell;
         if (it.note !== undefined) { cell = el(doc, "td", "", it.note); cell.setAttribute("colspan", "2"); tr.appendChild(cell); table.appendChild(tr); return; }
         cell = el(doc, "th", "", it.head); cell.setAttribute("colspan", "2"); cell.setAttribute("scope", "colgroup"); tr.appendChild(cell); table.appendChild(tr);
@@ -3376,8 +3501,7 @@
         row.appendChild(el(doc, "td", "", it.a)); row.appendChild(el(doc, "td", "", it.b));
         table.appendChild(row);
       });
-      box.appendChild(table);
-      if (p.after) box.appendChild(el(doc, "div", "pairafter", p.after));
+      return table;
     }
     function showRecordTable(line, result, fallback) {
       if (!result || !result.rows.length) { line.textContent=fallback; return; }
