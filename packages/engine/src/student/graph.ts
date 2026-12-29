@@ -4071,7 +4071,7 @@ function personNameIn(text: string): boolean {
 }
 /** 29 Dec (w7 fix 4): the earlier replies of this chat (a guest's carried turns, a student's saved messages), to say a known class and interest only once. */
 const earlierReplies = (input: StudentTurnInput): string[] => (input.mode === "anonymous" ? (input.context ?? []).map((c) => c.a) : (input.memory?.messages ?? []).filter((m) => m.role === "assistant").map((m) => m.text));
-const allowedFacts = (input: StudentTurnInput): readonly { key: string; value: string }[] => memoryData(input).memory?.facts ?? [];
+const allowedFacts = (input: StudentTurnInput): readonly { key: string; value: string; source?: string }[] => memoryData(input).memory?.facts ?? [];
 /** 28 Dec (signed, repair 2): a school student (any class from 6 to 12 saved or told) or a PathLynks student is never asked bachelor's or master's. */
 const schoolStudent = (input: StudentTurnInput): boolean => {
   const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;

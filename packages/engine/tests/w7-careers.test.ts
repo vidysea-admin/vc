@@ -231,6 +231,15 @@ test("29 Dec w7 fix 4: the known class and interest open only a plain stream, su
   assert.equal(frames("hi", [{ key: "grade", value: "10" }]), "क्योंकि आप कक्षा 10 में हैं, यह आपके लिए है। x");
   assert.equal(frames("hi", f("computers")), "क्योंकि आपको computers पसंद है, यह आपके लिए है। x");
   assert.equal(frames("hi", both), "क्योंकि आप कक्षा 10 में हैं और आपको computers पसंद है, यह आपके लिए है। x");
+  // Review 2: a class from the site's signed profile is never written out in a reply that is saved; one the student told in chat is.
+  const signed = both.map((x) => ({ ...x, source: x.key === "grade" ? "pathlynks" : "student-confirmed" }));
+  assert.equal(frames("en", signed), "Going by the class in your profile and your interest in computers, here is what fits you. x");
+  for (const l of ["en", "hi-Latn", "hi"] as const) {
+    const m = frames(l, signed);
+    assert.doesNotMatch(`${m} ${frames(l, signed.filter((x) => x.key === "grade"))}`, /10/u, m);
+    assert.equal(withKnownBasis("t.", q, signed, l, [m]), "t.", m);
+  }
+  assert.equal(frames("en", both.map((x) => ({ ...x, source: "student-confirmed" }))), "Since you are in class 10 and like computers, here is what fits you. x");
   assert.doesNotMatch(frames("hi", f("maths, physics")), /आप आपको/u);
 });
 
@@ -243,6 +252,9 @@ test("29 Dec w7 fix 5: the least/most claim is read at the career nearest to the
   assert.equal(rankClaimContradicts("Pilot: 2 years, lawyer 5 years, engineer 4 years. The most is the pilot."), true);
   assert.equal(rankClaimContradicts("Doctor 5.5 saal, engineer 4 saal. Doctor mein sabse kam padhai lagti hai."), true);
   assert.equal(rankClaimContradicts("Engineer 4 saal, doctor 5.5 saal. Engineer mein sabse kam padhai lagti hai."), false);
+  assert.equal(rankClaimContradicts("Engineer 4 years, lawyer 5 years, so engineer is the shortest way in."), false);
+  assert.equal(rankClaimContradicts("Engineer 4 years, lawyer 5 years, so lawyer is the shortest way in."), true);
+  assert.equal(rankClaimContradicts("Doctor sabse kam saal: engineer 4 saal, doctor 5.5 saal. Sabse kam doctor."), true);
   assert.equal(rankClaimContradicts("डॉक्टर 5.5 साल, इंजीनियर 4 साल। डॉक्टर में सबसे कम पढ़ाई लगती है।"), true);
   assert.equal(rankClaimContradicts("इंजीनियर 4 साल, डॉक्टर 5.5 साल। इंजीनियर में सबसे कम पढ़ाई लगती है।"), false);
   assert.equal(rankClaimContradicts("Doctor 5.5 saal, engineer 4 saal. Doctor mein sabse zyada padhai lagti hai."), false);

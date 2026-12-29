@@ -178,6 +178,10 @@ export function rankClaimContradicts(text: string): boolean {
       if (m !== null && seg.slice(0, m.index).length <= 60 && !first.has(h.name)) first.set(h.name, Number(m[1]));
     });
   });
+  // A career named twice in one sentence is one hit there: its figure may stand in the later clause ("Doctor sabse kam: engineer 4 saal, doctor 5.5 saal").
+  for (const part of sentences.flatMap((sent) => sent.split(/[,;:]/u))) {
+    for (const h of careerFieldHits(part)) { const m = YEARS_AT_RE.exec(part.slice(h.end)); if (m !== null && m.index <= 60 && !first.has(h.name)) first.set(h.name, Number(m[1])); }
+  }
   for (let si = 0; si < sentences.length; si++) {
     const sent = sentences[si]!, hits = hitsOf[si]!;
     if (PAY_RE.test(sent) || hits.length === 0) continue;
@@ -188,7 +192,7 @@ export function rankClaimContradicts(text: string): boolean {
         // the career of the same clause ("... the most is the lawyer and the least is the pilot"); with none there, the nearest of the sentence
         const cuts = [0, ...[...sent.matchAll(CLAUSE_CUT_RE)].map((c) => c.index!), sent.length];
         const lo = Math.max(...cuts.filter((c) => c <= at)), hi = Math.min(...cuts.filter((c) => c >= end));
-        const inClause = hits.filter((h) => h.at >= lo && h.end <= hi);
+        const inClause = careerFieldHits(sent.slice(lo, hi)).map((h) => ({ ...h, at: h.at + lo, end: h.end + lo }));
         const claimed = [...(inClause.length > 0 ? inClause : hits)].sort((a, b) => dist(a) - dist(b))[0]!.name;
         const own = first.get(claimed);
         if (own === undefined) continue;
@@ -535,7 +539,7 @@ const STAGE_TALK_RE = /(?<![\p{L}\p{M}])(?:streams?|subjects?|careers?|courses?|
  * ("Since you are in class 10 and like computers, here is what fits you."). Nothing is added when the facts hold neither, when the question is
  * about something else, or when the reply already says them.
  */
-export function withKnownBasis(text: string, question: string, facts: readonly { key: string; value: string }[], lang: ReplyLang, earlier: readonly string[] = []): string {
+export function withKnownBasis(text: string, question: string, facts: readonly { key: string; value: string; source?: string }[], lang: ReplyLang, earlier: readonly string[] = []): string {
   if (!STAGE_TALK_RE.test(question) || FACT_ASK_RE.test(question) || OTHER_PERSON_RE.test(question)) return text;
   // 29 Dec (w7 fix 4): said once per chat, on the first reply that would carry it.
   if (earlier.some((a) => BASIS_OPEN_RE.test(a.trimStart()))) return text;
@@ -554,6 +558,13 @@ export function withKnownBasis(text: string, question: string, facts: readonly {
   const like = joinNames(likeList, l);
   const plural = likeList.length > 1;
   const parts: string[] = [];
+  // 29 Dec (w7 review 2): the saved turn never holds a value of the site's signed record, so a class that comes from the profile is spoken of, not written out.
+  if (g !== undefined && facts.some((f) => /^(?:grade|class|standard|academic_level)$/iu.test(f.key) && f.source !== undefined && f.source !== "student-confirmed")) {
+    const both = likeList.length > 0;
+    return `${l === "en" ? `Going by the class in your profile${both ? ` and your interest in ${like}` : ""}, here is what fits you.`
+      : l === "hl" ? `Aapke profile ki class${both ? ` aur ${like} mein aapki ruchi` : ""} ko dekhkar, yeh aapke liye hai.`
+        : `आपकी प्रोफ़ाइल की कक्षा${both ? ` और ${like} में आपकी रुचि` : ""} को देखकर, यह आपके लिए है।`} ${text}`;
+  }
   if (l === "en") { if (g !== undefined) parts.push(`are in class ${g}`); if (likeList.length > 0) parts.push(`like ${like}`); }
   else if (l === "hl") { if (g !== undefined) parts.push(`aap class ${g} mein hain`); if (likeList.length > 0) parts.push(`aapko ${like} pasand ${plural ? "hain" : "hai"}`); }
   else { if (g !== undefined) parts.push(`आप कक्षा ${g} में हैं`); if (likeList.length > 0) parts.push(`आपको ${like} पसंद ${plural ? "हैं" : "है"}`); }
@@ -563,7 +574,7 @@ export function withKnownBasis(text: string, question: string, facts: readonly {
   return `${open} ${text}`;
 }
 /** The opening line withKnownBasis writes, in any language: an earlier reply that carries it means it was already said. */
-const BASIS_OPEN_RE = /^(?:Since you |Kyunki aap|क्योंकि आप)[^.।]{0,160}(?:here is what fits you\.|yeh aapke liye hai\.|यह आपके लिए है।)/u;
+const BASIS_OPEN_RE = /^(?:Since you |Going by the class |Kyunki aap|Aapke profile ki class|क्योंकि आप|आपकी प्रोफ़ाइल की कक्षा)[^.।]{0,160}(?:here is what fits you\.|yeh aapke liye hai\.|यह आपके लिए है।)/u;
 const NOT_AN_INTEREST_RE = /(?<![\p{L}\p{M}])(?:not|no|never|hate|hates|dislike|dislikes|don['’]?t|nahi|nahin)(?![\p{L}\p{M}])|नहीं|health|mental|anxiet|stress|depress|therap|trauma|panic|sad|lonel|disorder|cancer/iu;
 /** An interest the code already knows as a school subject, field or career word (the closed list of classify.ts), alone: never a health word, a negation or a sentence. */
 function knownInterest(v: string): boolean {
