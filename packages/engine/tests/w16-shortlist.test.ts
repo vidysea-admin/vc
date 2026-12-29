@@ -39,8 +39,14 @@ test("shortlistUniversityWords: only one university written in full after at/fro
   assert.equal(shortlistUniversityWords("masters in computer science at University of Kassel"), "University of Kassel");
   assert.equal(shortlistUniversityWords("MSc Computer Science from the University of Toronto"), "University of Toronto");
   assert.equal(shortlistUniversityWords("computer science at Technical University of Munich"), "Technical University of Munich");
+  assert.equal(shortlistUniversityWords("computer science at University of Applied Sciences Berlin"), "University of Applied Sciences Berlin");
+  assert.equal(shortlistUniversityWords("computer science at Otto von Guericke University Magdeburg"), "Otto von Guericke University Magdeburg");
   for (const t of ["University of Kassel", "add it", "MSc Computer Science at TUM", "MSc CS at University of Kassel and University of Rostock",
-    "MSc CS at University of Kassel, University of Rostock", "computer science in Germany", "masters at the library", "at University of Kassel"])
+    "MSc CS at University of Kassel, University of Rostock", "computer science in Germany", "masters at the library", "at University of Kassel",
+    // more than a name was written: nothing of it goes to the site
+    "masters in computer science at University of Kassel we are broke", "masters in computer science at University of Kassel i feel hopeless",
+    "masters in computer science at University of Kassel my dad has cancer", "masters in computer science at Kassel University but papa ill",
+    "masters in computer science at University of Kassel kyunki paise nahi hain", "masters in computer science at University of Kassel father lost job badly today"])
     assert.equal(shortlistUniversityWords(t), undefined, t);
 });
 
@@ -87,6 +93,31 @@ test("shortlist speed: no match, wrong university or a cut list: the full search
   out = await student("add masters in computer science at University of Kassel to my shortlist", { ...s.deps, ...deciding(dec()) });
   assert.deepEqual(ids(out.response.ui), [hex(11)]);
   assert.equal(s.asked.length, 2);
+});
+
+test("shortlist speed: a quick search that hangs never holds the turn: the full search answers after a short wait", async () => {
+  let n = 0;
+  const asked: string[] = [];
+  const hanging = { siteSearchTenants: [vy], siteSearch: { search: async (s: { url: string }) => {
+    n += 1; asked.push(new URL(s.url).searchParams.get("q") ?? "");
+    if (n === 1) { await new Promise((r) => setTimeout(r, 6_000)); throw new Error("timed out"); }
+    return body(KASSEL);
+  } } } as unknown as Partial<StudentGraphDeps>;
+  const t = Date.now();
+  const out = await student("add masters in computer science at University of Kassel to my shortlist", { ...hanging, ...deciding(dec(), [], 30) });
+  const took = Date.now() - t;
+  assert.deepEqual(ids(out.response.ui), [hex(11)], out.response.message);
+  assert.equal(asked.length, 2);
+  assert.ok(took < 4_500, `the card came after ${took} ms`);
+});
+
+test("shortlist speed: a hard moment, a private detail or words beyond the name send no quick search", async () => {
+  for (const text of ["add masters in computer science at University of Kassel to my shortlist, i want to die", "add masters in computer science at University of Kassel i feel hopeless to my shortlist",
+    "add masters in computer science at University of Kassel to my shortlist, call me on 9876501234", "add masters in computer science at University of Kassel we are broke to my shortlist"]) {
+    const s = site(byUniversity);
+    await student(text, { ...s.deps, ...deciding(dec()) });
+    assert.ok(!s.asked.some((a) => /^University of Kassel/.test(a.q)), `${text}: ${JSON.stringify(s.asked)}`);
+  }
 });
 
 test("shortlist speed: account and turn checks: no quick search for another site, a guest, a PathLynks save or a turn with no time left", async () => {

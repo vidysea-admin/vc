@@ -5399,7 +5399,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         turnStore.kb = { query, run };
       }
       // 30 Dec (w16 speed): "add <programme> at <university> to my shortlist" looks the university up by its name alone, beside the decision (that search answers in under a second).
-      if (turnStore && input.mode === "authenticated") {
+      if (signedDecision && turnStore && redactPersonalIdentifiers(input.text, deps.speakers, []) === input.text) {
         const quick = quickShortlistSearch(input);
         if (quick) { quick.run.catch(() => undefined); turnStore.shortlist = quick; }
       }
@@ -8095,6 +8095,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const noList = nextChips.length === 0 && exploreWords(input.text) === exploreWords(SAVE_SHORTLIST_ASK) ? `${words.noList} ` : "";
     return { result: movedReply(input, `${noList}${words.which} ${nextChips.length > 0 ? words.choose : words.type}`, nextChips.length > 0 ? { nextChips } : {}) };
   }
+  /** A slow quick search never holds the turn: it began with the turn, and after this wait the full search goes on without it. */
+  const QUICK_SEARCH_WAIT_MS = 1_200;
+  const withinMs = async <T,>(run: Promise<T>, ms: number): Promise<T | undefined> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try { return await Promise.race([run, new Promise<undefined>((done) => { timer = setTimeout(() => done(undefined), ms); })]); } finally { clearTimeout(timer); }
+  };
   /** 30 Dec (w16 speed): the site's search for the one university an add ask names in full, started at once and read by `shortlistReply` only when it names the same university.
    *  Only a signed-in student of a Vidysea partner with the search on, a plain add that is not for PathLynks, and time for a search. The words are those of the address rules. */
   function quickShortlistSearch(input: StudentTurnInput): { uni: string; run: Promise<ShortlistPick[] | undefined> } | undefined {
@@ -8149,7 +8155,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // The quick search (the university's own name) answers first. It stands only when exactly this university gave the match, written in full by the student, with a list that was
     // not cut at its page size; anything else, or no answer, goes on to the full search below.
     const early = guest ? undefined : turnScreenScope.getStore()?.shortlist;
-    const quickRows = early && names.length > 0 && names.every((n) => exploreWords(n).includes(exploreWords(early.uni))) ? await early.run : undefined;
+    const quickRows = early && names.length > 0 && names.every((n) => exploreWords(n).includes(exploreWords(early.uni))) ? await withinMs(early.run, QUICK_SEARCH_WAIT_MS) : undefined;
     const quick = quickRows && look(quickRows);
     const quickSure = quick !== undefined && quick.found.length > 0 && quick.missed.length === 0 && !quick.more &&
       quick.found.every((r) => exploreWords(early!.uni).includes(exploreWords(r.university)) && quickRows!.filter((x) => x.universityId === r.universityId).length < 20);
