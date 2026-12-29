@@ -138,6 +138,7 @@ for (const partner of ["pathlynks-preprod","vidysea-dev"] as const) {
     ["IELTS or TOEFL for United Kingdom?", "UK", ["IELTS","TOEFL"]],
     ["IELTS or TOEFL for the UK?", "UK", ["IELTS","TOEFL"]],
     ["Is PTE accepted in the United States?", "USA", ["PTE"]],
+    ["Is PTE accepted in Canada?", "Canada", ["PTE"]], // the published Canada list holds IELTS and TOEFL only, so PTE alone is still looked up
     ["Is IELTS required in New Zealand?", "New Zealand", ["IELTS"]],
     ["Which exam do I need for the United Arab Emirates, IELTS or TOEFL?", "UAE", ["IELTS","TOEFL"]],
   ] as const) test("T-15 destination and exam / "+partner+" / "+question,async()=>{
