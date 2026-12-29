@@ -49,3 +49,22 @@ test("29 Dec w7 T-03: with no carried list, a contradicting model reply is repla
   assert.doesNotMatch(out, /needs the least study at 4/u);
   assert.equal(yearsReplyFixed(FEW, "Software developer needs the least study at 3 years, then actuary at 5 years.", "en"), "Software developer needs the least study at 3 years, then actuary at 5 years.");
 });
+
+import { MockGroundedAnswerer, MockProvider } from "@vc/providers";
+import { runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
+
+test("29 Dec w7 T-05: a Hindi greeting gets three starter buttons in Hindi; thanks gets none", async () => {
+  const d: StudentGraphDeps = {
+    kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider: new MockProvider({ responses: {} }), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW,
+    hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined, grounding: new MockGroundedAnswerer(async () => ({ text: "x", sources: [] })),
+  };
+  const ask = (text: string, publicPartner: string) => runStudentTurn(d, { mode: "anonymous", text, publicPartner } as never);
+  for (const [text, site, re] of [["नमस्ते, क्या आप मदद कर सकते हैं?", "pathlynks-preprod", /[\u0900-\u097F]/u], ["hello", "vidysea-dev", /countries/u], ["namaste", "pathlynks-preprod", /ruchi/u]] as const) {
+    const out = await ask(text, site);
+    const json = JSON.stringify(out.response.ui ?? null);
+    assert.equal((json.match(/"ask"/gu) ?? []).length, 3, `${text}: ${json}`);
+    assert.match(json, re, text);
+  }
+  assert.equal((await ask("धन्यवाद", "pathlynks-preprod")).response.ui, undefined);
+});

@@ -158,7 +158,7 @@ import {
   CAREER_FIT_QUESTION, careerFitReason, careerTrial, nearLevel, nearLine, budgetSpanSaved, SPAN_ASKED,
 } from "./lang.js";
 import { answersCareerWhy, isFindForMeAsk, likedPair } from "./classify.js";
-import { OWN_PROGRAMME_UNIVERSITIES, REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isNextStepAsk, isSavedDataAsk, isStoredDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, fieldOptionItems, firstFieldOptions, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { OWN_PROGRAMME_UNIVERSITIES, REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isNextStepAsk, isSavedDataAsk, isStoredDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, fieldOptionItems, firstFieldOptions, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, isGreetingReply, greetingChips, type StudentIntentTool } from "./classify.js";
 export { isProfileAsk } from "./classify.js";
 import { utsFormAsk, ownDraftOnForm, ownDraftGap, unnamedTwoAsk } from "./classify.js"; // 28 Dec: the form ask guard
 import { asksCombinedProject, careerFieldList, careerNamesIn, entranceAsk, projectFault, reasonAsk, reasonState, withEntrance, withoutCareerFiller, yearsReplyFixed } from "./career-facts.js";
@@ -5078,10 +5078,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (smallTalk !== undefined) {
         const detected = detectLanguageOffline(input.text);
         if (input.mode === "anonymous") await count("answered");
+        const smallLang = resolveReplyLang(detected, replyLangs, input.text);
+        // 29 Dec (w7 T-05): a greeting is followed by 3 starter questions in the student's language, as the other greetings of the site are.
+        const partnerOf = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
+        const sitePlatform = partnerOf === undefined ? undefined : platformOfPartner(partnerOf);
+        const greetUi = isGreetingReply(smallTalk) ? chipsOnlyUi(greetingChips(sitePlatform === "pathlynks" || sitePlatform === "vidysea" ? sitePlatform : undefined, /\p{Script=Devanagari}/u.test(smallTalk) ? "hi" : smallTalk.startsWith("Namaste!") ? "hi-Latn" : "en")) : undefined;
         return {
           detectedLang: detected.lang,
-          replyLang: resolveReplyLang(detected, replyLangs, input.text),
-          result: { response: emptyResponse(input, "ok", smallTalk), claimSourceKinds: [] },
+          replyLang: smallLang,
+          result: { response: greetUi ? TurnResponseSchema.parse({ ...emptyResponse(input, "ok", smallTalk), ui: greetUi }) : emptyResponse(input, "ok", smallTalk), claimSourceKinds: [] },
         };
       }
       // LK5: the model safety screen starts first, so it runs in parallel with detection, retrieval and the answer call. finish awaits it.
