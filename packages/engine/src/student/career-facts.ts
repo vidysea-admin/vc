@@ -42,9 +42,9 @@ export interface Career {
   readonly say?: Words;
   readonly route: Route;
   /** Entrance test or gate that is well known for this way in (point 3), "" when there is none to name. */
-  readonly exam?: { readonly names: string; readonly re: RegExp; readonly en: string; readonly hl: string; readonly hi: string; /** The short exam name the question back uses (29 Dec w7 fix), never a word cut from the long text. */ readonly short: Words };
+  readonly exam?: { readonly names: string; readonly re: RegExp; readonly en: string; readonly hl: string; readonly hi: string; /** A second plain sentence after the test (lawyer: the 3-year LLB has its own tests). */ readonly extra?: Words; /** The short exam name the question back uses (29 Dec w7 fix), never a word cut from the long text. */ readonly short: Words };
 }
-const exam = (names: string, en: string, hl: string, hi: string, short: Words, re = new RegExp(names.split(/,\s*/u).join("|"), "iu")) => ({ names, re, en, hl, hi, short });
+const exam = (names: string, en: string, hl: string, hi: string, short: Words, re = new RegExp(names.split(/,\s*/u).join("|"), "iu"), extra?: Words) => ({ names, re, en, hl, hi, short, ...(extra !== undefined ? { extra } : {}) });
 
 export const CAREERS: readonly Career[] = [
   { name: "data scientist", re: /\bdata\s+scientists?\b/iu, years: 4, route: "b4s" },
@@ -55,19 +55,19 @@ export const CAREERS: readonly Career[] = [
   { name: "cryptographer", re: /\bcryptographers?\b/iu, years: 4, route: "b4s" },
   { name: "software developer", re: /\bsoftware\s+(?:developers?|engineers?)\b/iu, years: 3, high: 4, route: "b34" },
   { name: "engineer", re: /\b(?:civil|mechanical|electrical|electronics|chemical)\s+engineers?\b|\bengineers?\b/iu, years: 4, route: "b4",
-    exam: exam("JEE", "JEE (Main, and Advanced for the IITs)", "JEE (Main, IIT ke liye Advanced)", "जेईई (मेन, आईआईटी के लिए एडवांस्ड)", { en: "JEE", hl: "JEE", hi: "जेईई" }) },
+    exam: exam("JEE", "JEE (Main, and Advanced for the IITs)", "JEE (Main, IIT ke liye Advanced)", "जेईई मेन (आईआईटी के लिए जेईई एडवांस्ड भी)", { en: "JEE", hl: "JEE", hi: "जेईई" }) },
   { name: "doctor", re: /\bdoctors?\b|\bmbbs\b/iu, years: 5.5, route: "mbbs",
     exam: exam("NEET", "NEET-UG", "NEET-UG", "नीट-यूजी", { en: "NEET", hl: "NEET", hi: "नीट" }) },
   { name: "lawyer", re: /\blawyers?\b|\badvocates?\b/iu, years: 5, route: "law5",
-    exam: exam("CLAT", "CLAT (the 3-year LLB after any degree takes its own tests)", "CLAT (kisi bhi degree ke baad 3 saal ki LLB ke apne tests hote hain)", "क्लैट (किसी भी डिग्री के बाद 3 साल की एलएलबी के अपने टेस्ट होते हैं)", { en: "CLAT", hl: "CLAT", hi: "क्लैट" }) },
+    exam: exam("CLAT", "CLAT", "CLAT", "क्लैट", { en: "CLAT", hl: "CLAT", hi: "क्लैट" }, undefined, { en: "A 3-year LLB after any degree is also possible; it has its own entrance tests.", hl: "Kisi bhi degree ke baad 3 saal ki LLB bhi ho sakti hai; uske entrance tests alag hote hain.", hi: "किसी भी डिग्री के बाद 3 साल की एलएलबी भी की जा सकती है; उसकी प्रवेश परीक्षाएँ अलग होती हैं।" }) },
   { name: "architect", re: /\barchitects?\b/iu, years: 5, route: "barch",
     exam: exam("NATA, JEE Paper 2", "NATA or JEE Main Paper 2", "NATA ya JEE Main Paper 2", "नाटा या जेईई मेन पेपर 2", { en: "NATA", hl: "NATA", hi: "नाटा" }) },
   { name: "designer", re: /\b(?:graphic|fashion|product|ux|ui|interior)?\s*designers?\b/iu, years: 4, route: "b4d",
     exam: exam("NID DAT, NIFT, UCEED", "NID DAT, NIFT or UCEED", "NID DAT, NIFT ya UCEED", "एनआईडी डैट, निफ्ट या यूसीड", { en: "NID DAT, NIFT or UCEED", hl: "NID DAT, NIFT ya UCEED", hi: "एनआईडी डैट, निफ्ट या यूसीड" }, /NID|NIFT|UCEED/iu) },
   { name: "chartered accountant", re: /\bchartered\s+accountants?\b|\bCA\b/u, years: 3.5, high: 5, route: "ca", say: { en: "at least 3 and a half years, usually 4 to 5", hl: "kam se kam saade 3 saal, aam taur par 4 se 5 saal", hi: "कम से कम साढ़े 3 साल, आमतौर पर 4 से 5 साल" },
-    exam: exam("CA Foundation", "the CA Foundation exam", "CA Foundation exam", "सीए फाउंडेशन परीक्षा", { en: "the CA Foundation exam", hl: "CA Foundation exam", hi: "सीए फाउंडेशन परीक्षा" }) },
+    exam: exam("CA Foundation", "the CA Foundation exam", "CA Foundation exam", "सीए फाउंडेशन", { en: "the CA Foundation exam", hl: "CA Foundation exam", hi: "सीए फाउंडेशन परीक्षा" }) },
   { name: "defence officer", re: /\b(?:army|navy|air\s*force|defen[cs]e)\s+(?:officers?|careers?)\b/iu, years: 4, route: "nda",
-    exam: exam("NDA", "the NDA exam (after class 12)", "NDA exam (12th ke baad)", "एनडीए परीक्षा (12वीं के बाद)", { en: "the NDA exam", hl: "NDA exam", hi: "एनडीए परीक्षा" }) },
+    exam: exam("NDA", "the NDA exam (after class 12)", "NDA exam (12th ke baad)", "एनडीए (12वीं के बाद)", { en: "the NDA exam", hl: "NDA exam", hi: "एनडीए परीक्षा" }) },
   { name: "pilot", re: /\bpilots?\b/iu, years: 2, high: 3, route: "pilot" },
   { name: "economist", re: /\beconomists?\b/iu, years: 5, route: "ma5" },
   { name: "psychologist", re: /\bpsychologists?\b/iu, years: 5, route: "psy" },
@@ -295,19 +295,17 @@ export function yearsComparison(options0: readonly YearsOption[], lang: ReplyLan
   const nameOf = (o: Career): string => labelOf.get(o) ?? o.name;
   const def = { en: "Counting the years after class 12 by the usual shortest way in:", hl: "12th ke baad ke saalon ko, andar aane ke usual sabse chhote raaste se ginein to:", hi: "12वीं के बाद के सालों को, अंदर आने के आमतौर पर सबसे छोटे रास्ते से गिनें तो:" }[l];
   const route = (o: Career): string => ROUTES[o.route][l];
-  const each = (o: Career): string => `${nameOf(o)} (${figureText(o, lang)}; ${route(o)})`;
-  const uniq = (xs: string[]): string[] => xs.filter((r, i, a) => a.indexOf(r) === i);
   const end = l === "hi" ? "।" : ".";
   const g0 = gs[0]!;
+  const names0 = joinNames(g0.map((o) => nameOf(o)), l);
+  // 29 Dec (w8 T-03): a first sentence with the answer, then one short line per career with its figure and way in (no figure changed, only the shape).
   let head: string;
-  if (g0.length === 1) head = l === "en" ? `${def} ${nameOf(g0[0]!)} needs the least study, usually ${figureText(g0[0]!, lang)} (${route(g0[0]!)})${end}` : l === "hl" ? `${def} ${nameOf(g0[0]!)} mein sabse kam padhai lagti hai, aam taur par ${figureText(g0[0]!, lang)} (${route(g0[0]!)})${end}` : `${def} ${nameOf(g0[0]!)} में सबसे कम पढ़ाई लगती है, आमतौर पर ${figureText(g0[0]!, lang)} (${route(g0[0]!)})${end}`;
-  else if (g0.every((o) => sameRange(o, g0[0]!))) head = l === "en" ? `${def} ${joinNames(g0.map((o) => nameOf(o)), l)} need the least study, usually ${figureText(g0[0]!, lang)} (${uniq(g0.map(route)).join("; ")})${end}` : l === "hl" ? `${def} ${joinNames(g0.map((o) => nameOf(o)), l)} mein sabse kam padhai lagti hai, aam taur par ${figureText(g0[0]!, lang)} (${uniq(g0.map(route)).join("; ")})${end}` : `${def} ${joinNames(g0.map((o) => nameOf(o)), l)} में सबसे कम पढ़ाई लगती है, आमतौर पर ${figureText(g0[0]!, lang)} (${uniq(g0.map(route)).join("; ")})${end}`;
-  else head = l === "en" ? `${def} ${joinNames(g0.map(each), l)} take about the same study, the least of these${end}` : l === "hl" ? `${def} ${joinNames(g0.map(each), l)} mein lagbhag barabar padhai lagti hai, in sabmein sabse kam${end}` : `${def} ${joinNames(g0.map(each), l)} में लगभग बराबर पढ़ाई लगती है, इन सबमें सबसे कम${end}`;
-  const rest = gs.slice(1).map((g) => (g.length === 1 || g.every((o) => sameRange(o, g[0]!))
-    ? (l === "en" ? `${joinNames(g.map((o) => nameOf(o)), l)} at ${figureText(g[0]!, lang)} (${uniq(g.map(route)).join("; ")})` : l === "hl" ? `${joinNames(g.map((o) => nameOf(o)), l)} mein ${figureText(g[0]!, lang)} (${uniq(g.map(route)).join("; ")})` : `${joinNames(g.map((o) => nameOf(o)), l)} में ${figureText(g[0]!, lang)} (${uniq(g.map(route)).join("; ")})`)
-    : (l === "en" ? `${joinNames(g.map(each), l)}, about the same` : l === "hl" ? `${joinNames(g.map(each), l)}, lagbhag barabar` : `${joinNames(g.map(each), l)}, लगभग बराबर`)));
-  if (rest.length === 0) return head;
-  return `${head} ${l === "en" ? "Then come " : l === "hl" ? "Phir " : "फिर "}${joinNames(rest, l)}${end}`;
+  if (g0.length === 1 || g0.every((o) => sameRange(o, g0[0]!))) {
+    const fig = figureText(g0[0]!, lang), many = g0.length > 1;
+    head = l === "en" ? `${def} ${names0} ${many ? "need" : "needs"} the least study, usually ${fig}${end}` : l === "hl" ? `${def} ${names0} mein sabse kam padhai lagti hai, aam taur par ${fig}${end}` : `${def} ${names0} में सबसे कम पढ़ाई लगती है, आमतौर पर ${fig}${end}`;
+  } else head = l === "en" ? `${def} ${names0} take about the same study, the least of these${end}` : l === "hl" ? `${def} ${names0} mein lagbhag barabar padhai lagti hai, in sabmein sabse kam${end}` : `${def} ${names0} में लगभग बराबर पढ़ाई लगती है, इन सबमें सबसे कम${end}`;
+  const lines = gs.flat().map((o) => `- ${cap(nameOf(o))}: ${figureText(o, lang)} (${route(o)})`);
+  return `${head}\n${lines.join("\n")}`;
 }
 
 const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
@@ -388,7 +386,7 @@ const noFigureLine = (names: readonly string[], lang: ReplyLang): string => {
 };
 
 /** Filler that adds no fact: "..., sharing a strong foundation in logic". The clause goes, the rest of the sentence stays. */
-const FILLER = String.raw`(?:(?:they|these(?:\s+\w+)?)\s+(?:all\s+)?share|sharing|which\s+share|all\s+sharing)\s+(?:a\s+|an\s+)?(?:strong|solid|common|deep|shared)\s+(?:(?:analytical|logical|mathematical|technical|critical|quantitative|problem-solving|creative|basic)\s+)?(?:foundations?|bases?|grounding|understanding|skills?|bonds?|interests?|passions?|backgrounds?|basis|focus|knowledge|abilit(?:y|ies)|mindsets?|approach|logic|reasoning)\b[^.!?,;]*`;
+const FILLER = String.raw`(?:(?:they|these(?:\s+\w+)?)\s+(?:all\s+)?share|sharing|which\s+share|all\s+sharing|using|requiring|relying\s+on|applying)\s+(?:a\s+|an\s+)?(?:strong|solid|common|deep|shared|heavy|great|high|significant|similar|equal)\s+(?:(?:analytical|logical|mathematical|technical|critical|quantitative|statistical|problem-solving|creative|basic)\s+(?:(?:and|or)\s+)?)*(?:foundations?|bases?|grounding|understanding|skills?|bonds?|interests?|passions?|backgrounds?|basis|focus|knowledge|abilit(?:y|ies)|mindsets?|approach|logic|reasoning|reliance|dependence|emphasis)\b[^.!?,;]*`;
 const FILLER_BETWEEN_RE = new RegExp(String.raw`\s*,\s*${FILLER}\s*,`, "giu");
 const FILLER_RE = new RegExp(String.raw`\s*[,;]?\s*(?:and\s+)?${FILLER}`, "giu");
 /** Only the filler phrase goes, up to the next comma, semicolon or full stop; a sentence that was nothing but filler goes whole. */
@@ -472,6 +470,11 @@ function isBareBecomeAsk(own: string, name: string): boolean {
   t = t.replace(ASK_WORDS_RE, " ").replace(FILLER_WORDS_RE, " ").replace(FILLER_WORDS_RE, " ");
   return t.replace(/[\p{P}\p{S}\s]+/gu, "") === "";
 }
+/** The sentence that names the usual entrance test (and, for law, the other way in): "The usual entrance test for this is CLAT. ...". */
+function entranceSentences(x: NonNullable<Career["exam"]>, l: "en" | "hl" | "hi"): string {
+  const one = l === "en" ? `The usual entrance test for this is ${x.en}.` : l === "hl" ? `Iske liye aam taur par entrance test ${x.hl} hai.` : `इसके लिए आमतौर पर ${x.hi} परीक्षा देनी होती है।`;
+  return x.extra === undefined ? one : `${one} ${x.extra[l]}`;
+}
 /** The path reply: the usual way in, the entrance test when one is known, one honest line that it is general information. `ask` is the question back. */
 export function careerPathReply(question: string, lang: ReplyLang, ctx: EntranceCtx = {}): { text: string; ask: string } | undefined {
   const c = pathCareer(question, ctx);
@@ -479,7 +482,7 @@ export function careerPathReply(question: string, lang: ReplyLang, ctx: Entrance
   const l = lng(lang), route = ROUTES[c.route][l];
   const art = /^[aeiou]/iu.test(c.name) ? "an" : "a";
   const head = l === "en" ? `To become ${art} ${c.name}, the usual way in is ${route}.` : l === "hl" ? `${cap(c.name)} banne ka aam raasta hai ${route}.` : `${PATH_HI[c.name]} बनने का आम रास्ता है ${route}।`;
-  const test = c.exam === undefined ? "" : l === "en" ? ` The usual entrance test for this is ${c.exam.en}.` : l === "hl" ? ` Iske liye aam taur par entrance test hai ${c.exam.hl}.` : ` इसके लिए आमतौर पर प्रवेश परीक्षा है ${c.exam.hi}।`;
+  const test = c.exam === undefined ? "" : ` ${entranceSentences(c.exam, l)}`;
   const note = l === "en" ? " This is general information, so please check the latest details with the college or the exam body." : l === "hl" ? " Yeh aam jaankari hai, isliye latest details college ya exam body se check kar lein." : " यह सामान्य जानकारी है, इसलिए ताज़ा जानकारी कॉलेज या परीक्षा संस्था से जाँच लें।";
   return { text: `${head}${test}${note}`, ask: entranceAsk(question, lang, ctx) };
 }
@@ -498,6 +501,42 @@ const STREAM_WHY_ASK = {
   en: ["I enjoy building things and coding. Which stream should I choose?", "I enjoy solving problems and maths. Which stream should I choose?", "I enjoy understanding how things work. Which stream should I choose?"],
   hl: ["Mujhe cheezein banana aur coding pasand hai. Kaun si stream chunun?", "Mujhe problems aur maths solve karna pasand hai. Kaun si stream chunun?", "Mujhe samajhna pasand hai ki cheezein kaise kaam karti hain. Kaun si stream chunun?"],
   hi: ["मुझे चीज़ें बनाना और कोडिंग पसंद है। कौन सी स्ट्रीम चुनूँ?", "मुझे समस्याएँ और गणित हल करना पसंद है। कौन सी स्ट्रीम चुनूँ?", "मुझे यह समझना पसंद है कि चीज़ें कैसे काम करती हैं। कौन सी स्ट्रीम चुनूँ?"],
+} as const;
+/**
+ * 29 Dec (w8 T-02): the realistic streams for a liking, one short sentence before the question. Suggestions in "usual way in" words, never "only" or a promise;
+ * a liking with no row here keeps the plain STREAM_WHY text.
+ */
+const STREAM_LIKINGS: ReadonlyArray<{ re: RegExp; label: Words; en: string; hl: string; hi: string }> = [
+  { re: /comput|(?<![\p{L}\p{M}])cod(?:e|ing)(?![\p{L}\p{M}])|programming|कंप्यूटर|कम्प्यूटर|कोडिंग/iu, label: { en: "computers", hl: "computers", hi: "कंप्यूटर" },
+    en: "Science with maths (PCM, with computer science) is the usual way in; commerce with maths and informatics practices also leads to BCA and business-tech courses.",
+    hl: "Science with maths (PCM, computer science ke saath) aam raasta hai; maths aur informatics practices ke saath commerce se bhi BCA aur business-tech courses ka raasta khulta hai.",
+    hi: "गणित के साथ साइंस (पीसीएम, कंप्यूटर साइंस के साथ) आमतौर पर अपनाया जाने वाला रास्ता है; गणित और इन्फॉर्मेटिक्स प्रैक्टिसेस के साथ कॉमर्स से भी बीसीए और बिज़नेस-टेक कोर्स का रास्ता खुलता है।" },
+  { re: /biolog|जीव\s*विज्ञान|बायोलॉजी/iu, label: { en: "biology", hl: "biology", hi: "बायोलॉजी" },
+    en: "Science with biology (PCB) is the usual way in for medicine, nursing, pharmacy and biotech; PCMB keeps engineering open as well.",
+    hl: "Biology ke saath science (PCB) medicine, nursing, pharmacy aur biotech ka aam raasta hai; PCMB se engineering ka raasta bhi khula rehta hai.",
+    hi: "बायोलॉजी के साथ साइंस (पीसीबी) मेडिसिन, नर्सिंग, फार्मेसी और बायोटेक का आम रास्ता है; पीसीएमबी से इंजीनियरिंग का रास्ता भी खुला रहता है।" },
+  { re: /draw|(?<![\p{L}\p{M}])art(?![\p{L}\p{M}])|design|sketch|paint|ड्रॉइं|ड्राइं|चित्र|कला|डिज़ाइन|डिजाइन/iu, label: { en: "drawing and design", hl: "drawing aur design", hi: "ड्रॉइंग और डिज़ाइन" },
+    en: "Arts or humanities is a common home for drawing and design, and design courses (through exams such as UCEED, NID and NIFT) take students from most streams, so science or commerce stay open too.",
+    hl: "Drawing aur design ke liye arts ya humanities aam hai, aur design courses (UCEED, NID, NIFT jaise exams se) zyadatar streams ke students ko lete hain, isliye science ya commerce bhi khule rehte hain.",
+    hi: "ड्रॉइंग और डिज़ाइन के लिए आर्ट्स या ह्यूमैनिटीज़ आम रास्ता है, और डिज़ाइन कोर्स (यूसीड, एनआईडी, निफ्ट जैसी परीक्षाओं से) ज़्यादातर स्ट्रीम के छात्रों को लेते हैं, इसलिए साइंस या कॉमर्स भी खुले रहते हैं।" },
+  { re: /math|गणित|मैथ/iu, label: { en: "maths", hl: "maths", hi: "गणित" },
+    en: "Science with maths (PCM) is the usual way in; commerce with maths also leads to economics, statistics and finance courses.",
+    hl: "Maths ke saath science (PCM) aam raasta hai; maths ke saath commerce se bhi economics, statistics aur finance courses ka raasta khulta hai.",
+    hi: "गणित के साथ साइंस (पीसीएम) आम रास्ता है; गणित के साथ कॉमर्स से भी अर्थशास्त्र, सांख्यिकी और फाइनेंस कोर्स का रास्ता खुलता है।" },
+  { re: /business|money|finance|accounts?(?![\p{L}\p{M}])|accountancy|trading|बिज़नेस|बिजनेस|पैसे|फाइनेंस|अकाउंट|व्यापार/iu, label: { en: "business and money", hl: "business aur paise", hi: "बिज़नेस और पैसे" },
+    en: "Commerce (with accountancy, business studies and economics) is the usual way in; adding maths keeps finance, data and economics courses open.",
+    hl: "Commerce (accountancy, business studies aur economics ke saath) aam raasta hai; maths jodne se finance, data aur economics courses khule rehte hain.",
+    hi: "कॉमर्स (अकाउंटेंसी, बिज़नेस स्टडीज़ और अर्थशास्त्र के साथ) आम रास्ता है; गणित जोड़ने से फाइनेंस, डेटा और अर्थशास्त्र के कोर्स खुले रहते हैं।" },
+];
+const STREAM_WHY_GENERIC_CHIPS = {
+  en: ["The hands-on side", "The ideas behind it", "Using it to help people"],
+  hl: ["Hands-on wala hissa", "Uske peeche ke ideas", "Logon ki madad karna"],
+  hi: ["हाथ से करने वाला हिस्सा", "उसके पीछे के विचार", "लोगों की मदद करना"],
+} as const;
+const STREAM_WHY_GENERIC_ASK = {
+  en: (lab: string) => [`I enjoy the hands-on side of ${lab}. Which stream should I choose?`, `I enjoy the ideas behind ${lab}. Which stream should I choose?`, `I enjoy using ${lab} to help people. Which stream should I choose?`],
+  hl: (lab: string) => [`Mujhe ${lab} ka hands-on hissa pasand hai. Kaun si stream chunun?`, `Mujhe ${lab} ke peeche ke ideas pasand hain. Kaun si stream chunun?`, `Mujhe ${lab} se logon ki madad karna pasand hai. Kaun si stream chunun?`],
+  hi: (lab: string) => [`मुझे ${lab} का हाथ से करने वाला हिस्सा पसंद है। कौन सी स्ट्रीम चुनूँ?`, `मुझे ${lab} के पीछे के विचार पसंद हैं। कौन सी स्ट्रीम चुनूँ?`, `मुझे ${lab} से लोगों की मदद करना पसंद है। कौन सी स्ट्रीम चुनूँ?`],
 } as const;
 /** Streams a student may name: two or more means a comparison, not an open question. */
 const STREAM_NAMES: ReadonlyArray<RegExp> = [/\bsciences?\b|विज्ञान|साइंस/iu, /\bcommerce\b|कॉमर्स/iu, /\barts\b|\bhumanities\b|आर्ट्स/iu, /\bpcmb?\b|\bpcb\b/iu, /\bvocational\b|वोकेशनल/iu];
@@ -530,7 +569,14 @@ function bareStreamAsk(text: string): boolean {
 export function streamWhyReply(text: string, state: ReasonState, lang: ReplyLang): { say: string; chips: { label: string; ask: string }[] } | undefined {
   if (state.told || state.asked || text.length > 160 || !STREAM_WORD_RE.test(text) || !STREAM_CHOOSE_RE.test(text) || !LIKING_RE.test(text) || DIRECT_ASK_RE.test(text) || FRAME_RE.test(text) || !bareStreamAsk(text)) return undefined;
   const l = lng(lang), t = STREAM_WHY[l];
-  return { say: t.say, chips: t.chips.map((label, i) => ({ label, ask: STREAM_WHY_ASK[l][i]! })) };
+  const own = text.replace(/(?<![\p{L}\p{M}])streams?(?![\p{L}\p{M}])|स्ट्रीम/giu, " ");
+  const liking = STREAM_LIKINGS.find((x) => x.re.test(own));
+  // The question is the same line as before; only the sentence that names the streams is new.
+  const question = t.say.slice(t.say.search(l === "hi" ? /आपको इसमें सबसे/u : l === "hl" ? /Aapko ismein sabse/u : /What do you enjoy most/u));
+  if (liking === undefined) return { say: t.say, chips: t.chips.map((label, i) => ({ label, ask: STREAM_WHY_ASK[l][i]! })) };
+  if (liking.label.en === "computers") return { say: `${liking[l]} ${question}`, chips: t.chips.map((label, i) => ({ label, ask: STREAM_WHY_ASK[l][i]! })) };
+  const lab = liking.label[l];
+  return { say: `${liking[l]} ${question}`, chips: STREAM_WHY_GENERIC_CHIPS[l].map((label, i) => ({ label, ask: STREAM_WHY_GENERIC_ASK[l](lab)[i]! })) };
 }
 
 // ---- 29 Dec (w7 S-HI): the CBSE subject name, and the known class and interest said in the opening words ----
@@ -598,7 +644,7 @@ export function withEntrance(question: string, text: string, lang: ReplyLang, ct
   const c = entranceCareer(question, ctx);
   if (c?.exam === undefined || c.exam.re.test(text)) return text;
   const l = lng(lang);
-  const line = l === "en" ? `The usual entrance test for this is ${c.exam.en}.` : l === "hl" ? `Iske liye aam taur par entrance test hai ${c.exam.hl}.` : `इसके लिए आमतौर पर प्रवेश परीक्षा है ${c.exam.hi}।`;
+  const line = entranceSentences(c.exam, l);
   return `${text.trimEnd()} ${line}`;
 }
 

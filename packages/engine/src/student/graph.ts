@@ -8570,6 +8570,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (fromSite) return fromSite;
     const authenticated = input.mode === "authenticated";
     // Review (7 Dec): a text with the saved shortlist added goes to the web only when the library has no answer, never early.
+    // 29 Dec (w8 T-05): the bare "how do I become a lawyer ..." ask of a guest is answered from the career table (expertGuidance); it never waits for the library search, the English
+    // rewrite of a Hindi question, a library answer with a source, or the early web call (live: first text 2.7 s, end 11 s, with a source).
+    if (input.mode === "anonymous" && !priorFlag && careerPathReply(input.text, lang.reply, entranceCtx(input)) !== undefined) {
+      return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, undefined, lang.typed);
+    }
     const early: EarlyGuestWork = earlyWeb ? earlyGuestWork(input, lang.reply, lang.judged === true, screen) : {};
     // Only the final reply has checked tool exclusions for the previous question.
     const scoreTarget = input.mode === "anonymous" && !!input.publicPartner && BARE_SCORE_TARGET.test((lang.typed ?? input.text).normalize("NFKC").trim().replace(/\s+/gu," "));
