@@ -151,3 +151,20 @@ test("w14 fix 4: each numbered Germany step is a heading and then a capital-lett
   const en = germanyApplyFacts("How do I apply to a university in Germany?", "en")!.message;
   assert.match(en, /1\. Pick the course and read its page: Each university sets its own entry rules and deadline\. Language:/u);
 });
+
+test("w14 fix 3: a greeting after a crisis message gets the helpline again, never cheerful starters", async () => {
+  for (const [q, text] of [["I want to die", "hello"], ["मैं मरना चाहता हूँ", "नमस्ते"]] as const) {
+    const o = await guest(text, { partner: "pathlynks-preprod", context: [{ q, a: "Please talk to someone now." }] });
+    assert.deepEqual(o.chips, [], `${text}: ${o.message}`);
+    assert.match(o.message, /14416|1800|112/u, o.message);
+  }
+});
+test("w14 fix 1: the Germany card answers in Hindi and Hinglish too, and a second ask still gets an answer", async () => {
+  for (const text of ["कितना खर्च आएगा?", "kitna kharcha aayega?", "how much does it cost?"]) {
+    const o = await guest(text, { context: [DE] });
+    assert.doesNotMatch(o.message, /don't have a sourced answer/u, o.message);
+    assert.ok(o.sources.length > 0, `${text}: ${o.message}`);
+    const again = await guest(text, { context: [DE, { q: text, a: o.message.slice(0, 280) }] });
+    assert.ok(again.message.length > 40 && !/don't have a sourced answer/u.test(again.message), `${text} again: ${again.message}`);
+  }
+});
