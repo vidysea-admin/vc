@@ -577,3 +577,20 @@ test("29 Dec (S-29): 'not robotics' without the last word is the same correction
   const two = [...known, { key: "interest", value: "robotics kit" }];
   const q = nothing(); await hear(q, "it's the coding club, not robotics", two); assert.equal(q.calls.length, 1, "two saved values start with robotics: not read here");
 });
+
+test("29 Dec (S-29, review): a bare general word is no detail, a model fact that failed its check is not replaced, and a closing 'please' does not hide the statement", async () => {
+  for (const text of ["I like making", "I like watching", "I like learning", "I like playing", "I love school", "I like class", "I enjoy flying", "I like junior college", "I joined the school club", "I like table"])
+    assert.deepEqual(await hear(nothing(), text, []), [], text);
+  assert.deepEqual(await hear(provider([cand("extracurricular", "chess club", "words the student never typed")]), "I am in the chess club", []), []);
+  assert.deepEqual(pairs(await hear(nothing(), "Please remember I like drones please", [])), [["interest", "drones"]]);
+  assert.deepEqual(pairs(await hear(nothing(), "I like watching films", [])), [["interest", "watching films"]]);
+});
+
+test("29 Dec (S-29, review): 'I joined the chess club, not robotics' says nothing about leaving the saved robotics club", async () => {
+  const known = [{ key: "extracurricular", value: "school robotics club" }];
+  for (const text of ["I joined the chess club, not robotics", "Correction: I joined the chess club, not robotics"]) {
+    const p = nothing(); const facts = await hear(p, text, known);
+    assert.ok(facts.every((f) => f.replaces === undefined), text); assert.equal(p.calls.length, 1, text);
+  }
+  assert.deepEqual((await hear(nothing(), "I joined the coding club, not the robotics club", known)).map((f) => [f.value, f.replaces]), [["coding club", "school robotics club"]]);
+});

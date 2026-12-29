@@ -1377,7 +1377,8 @@ function plainCorrection(text: string, known: readonly { key: string; value: str
     // 29 Dec (S-29): "not robotics" is "not the robotics club" when exactly one saved value of the list starts with that word.
     const lead = words[from]!.toLowerCase();
     const startsWith = known.filter((o) => listedDetailGroup(o.key) && o.value.trim().split(/\s+/u).filter((w, i, all) => i >= all.length - 2 || !/^(?:school|college|class|our|my|the)$/iu.test(w))[0]?.toLowerCase() === lead).length;
-    const held = startsWith === 1 ? String.raw`(?:${heldFull}|${ARTICLE}${lead})` : heldFull, other = ARTICLE + String.raw`((?:[A-Za-z][A-Za-z'&-]*\s+){1,4}${words.at(-1)!})`;
+    // "I joined the chess club, not robotics" does not say the robotics club was left: there the saved value is named in full.
+    const held = startsWith === 1 && !/^\W*(?:correction\W+)?i\s+joined\b/iu.test(text) ? String.raw`(?:${heldFull}|${ARTICLE}${lead})` : heldFull, other = ARTICLE + String.raw`((?:[A-Za-z][A-Za-z'&-]*\s+){1,4}${words.at(-1)!})`;
     const is = String.raw`(?:it\s+(?:was|is)|it['’]s|i\s+(?:meant|mean|joined))\s+`, hai = String.raw`(?:\s+(?:hai|tha|thi|hoon))?`, no = String.raw`(?:nahi|nahin|nhi)`;
     const read = (next: string, old: string): string | undefined => [
       String.raw`(?:${is})?${next}[\s,;-]+(?:and\s+)?not\s+${old}`,
@@ -1408,15 +1409,17 @@ const HN_VERBS: Readonly<Record<string, string>> = { banana: "building", banane:
 const GROUP_NOUN = String.raw`(club|team|society|band|क्लब|टीम)`;
 const NOT_PLAIN_STATEMENT_RE = wholeWord(String.raw`not|never|no|don['’]?t|didn['’]?t|doesn['’]?t|can['’]?t|won['’]?t|without|left|quit|used\s+to|was|were|want|wanted|wish|hope|hoping|plan|planning|will|shall|going|try|trying|dream|` +
   String.raw`nahi|nahin|nhi|chahta|chahti|chahte|nahi|mere|meri|mera|apne|bhai|behen|dost|नहीं|नही|चाहता|चाहती|मेरे|मेरी|मेरा|भाई|बहन|दोस्त|छोड़ा|छोड़|था|थी`, "iu");
+/** A value of only these words ("making", "school club") says nothing about the student. */
+const GENERAL_WORDS = new Set("school college class junior senior public table lawn building making flying playing solving designing creating learning watching".split(" "));
 function plainWords(raw: string): string | undefined {
   const words = raw.trim().split(/\s+/u).filter((w) => w !== "");
   if (words.length === 0 || words.length > 4) return undefined;
   const out = words.map((w) => HI_WORDS[w] ?? w.toLowerCase());
-  return out.every((w) => PLAIN_ACTIVITY_WORDS.has(w)) ? out.join(" ") : undefined;
+  return out.every((w) => PLAIN_ACTIVITY_WORDS.has(w)) && out.some((w) => !GENERAL_WORDS.has(w)) ? out.join(" ") : undefined;
 }
 function plainStatement(text: string): { key: string; value: string; quote: string }[] {
   if (text.length > 200 || /[?؟]/u.test(text) || NOT_PLAIN_STATEMENT_RE.test(text) || NOT_A_SWAP_RE.test(text)) return [];
-  const body = text.replace(/^\s*(?:(?:please|pls|kindly)\s+)?(?:remember|note|save)(?:\s+this)?(?:\s+that)?\s*[:,-]?\s*/iu, "").replace(/[\s,.;!]*(?:(?:please|pls)\s+)?(?:(?:remember|save|note)(?:\s+(?:it|this|that))?(?:\s+please)?)?[\s.!।]*$/iu, "");
+  const body = text.replace(/^\s*(?:(?:please|pls|kindly)\s+)?(?:remember|note|save)(?:\s+this)?(?:\s+that)?\s*[:,-]?\s*/iu, "").replace(/[\s,.;!]*(?:(?:please|pls)(?:\s+|(?=[.!।]*$)))?(?:(?:remember|save|note)(?:\s+(?:it|this|that))?(?:\s+please)?)?[\s.!।]*$/iu, "");
   const when = String.raw`(?:\s+(?:this\s+(?:week|month|year|term)|last\s+(?:week|month)|today|recently|now|just\s+now|is\s+hafte|is\s+mahine|abhi|हाल\s+ही\s+में|आज))?`;
   const lead = String.raw`(?:(?:the|my|our)\s+)?`;
   const out: { key: string; value: string; quote: string }[] = [];
