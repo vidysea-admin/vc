@@ -4442,7 +4442,7 @@
     async function resource(path, method, body, onLead, outside) {
       var res = null, streamed = false;
       if (!authValid || destroyed) return {ok:false,status:0};
-      if (method && method !== 'GET') listCache = {}; // a write (turn, decision, new chat) makes every earlier list read stale
+      if (method && method !== 'GET') dropReads(path); // a write (turn, decision, new chat) makes every earlier list read stale
       var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 130000);
       controllers.add(ctl);
       try {
@@ -4477,12 +4477,21 @@
         var arrived = !!res && typeof res.status === 'number';
         return {ok:false,status:e && e.signedOut ? 401 : 0,timedOut:!!ctl.signal.aborted,noAnswer:!(e && e.signedOut) && (arrived && !streamed ? res.status >= 500 : true)};
       }
-      finally { clearTimeout(timer); controllers.delete(ctl); if (method && method !== 'GET') listCache = {}; }
+      finally { clearTimeout(timer); controllers.delete(ctl); if (method && method !== 'GET') dropReads(path); }
+    }
+    // 29 Dec (S-29, 60 calls a minute): a memory decision changes the profile only. Who owns the chat and which chats there are did not change, so the
+    // thread list read a second ago still stands; every other write (turn, new chat) drops both lists as before.
+    function dropReads(path) {
+      if (/^\/profile\/facts\/[^/]+\/decision$/.test(String(path))) delete listCache['/profile'];
+      else listCache = {};
     }
     // 19 Dec (live): the widget spent the API's 30 reads a minute on its own list and profile reads, so a real turn got 429. A good GET /threads or /profile
     // is reused for FRESH_MS and concurrent calls share one request. Every write (turn, decision, new chat) and every 401/403 drops the lot, so the check
     // after a turn always reads again. A failed read is never kept.
     var listCache = {}, freshMs = (env && typeof env.freshMs === 'number') ? env.freshMs : 5000;
+    // 29 Dec: a turn takes about 6 s, so the owner proof read before it fell out of the 5 s window and was read again right after. The chat list (who owns what)
+    // is kept 10 s; a turn, a new chat or any 401/403 still drops it, and a test that sets freshMs to 0 keeps 0.
+    var threadsFreshMs = freshMs > 0 ? Math.max(freshMs, 10000) : 0;
     var shortRetryMs = 15000;
     var retryCapMs = (env && typeof env.retryAfterCapMs === 'number') ? env.retryAfterCapMs : shortRetryMs;
     var coolUntil = 0, lastListStatus = 0, lastRetryAfterMs = 0;
@@ -4510,9 +4519,11 @@
     function copyRes(r) { return r && r.body !== undefined && r.body !== null ? Object.assign({}, r, {body:JSON.parse(JSON.stringify(r.body))}) : Object.assign({}, r); }
     function cachedGet(path, force) {
       var c = listCache[path], t = profileNow();
+      // 29 Dec: even a forced owner check shares a good chat-list read taken in the last 2 s (a Save and the next question, back to back); never the profile.
+      if (force && c && path === '/threads' && c.res && t >= c.at && t - c.at < Math.min(2000, freshMs)) return Promise.resolve(copyRes(c.res));
       if (!force && c) {
         if (c.pending) return c.pending.then(copyRes);
-        if (c.res && t >= c.at && t - c.at < freshMs) return Promise.resolve(copyRes(c.res));
+        if (c.res && t >= c.at && t - c.at < (path === '/threads' ? threadsFreshMs : freshMs)) return Promise.resolve(copyRes(c.res));
       }
       var e = {pending:null,res:null,at:0};
       listCache[path] = e;
@@ -5297,7 +5308,11 @@
       } else if (r.status === 409) {
         status.textContent = ui().memChanged;
       } else if (!r.ok) status.textContent = ui().memFail;
-      else add('note', action === 'reject' ? ui().rejected : action === 'erase' ? ui().forgotten : ui().updated + savedAs(choice)); // 28 Dec (S-29): says what is now saved
+      else {
+        var readBack = action === 'reject' ? ui().rejected : action === 'erase' ? ui().forgotten : ui().updated + savedAs(choice); // 28 Dec (S-29): says what is now saved
+        add('note', readBack);
+        if (memOpen) status.textContent = readBack; // 29 Dec: with the memory sheet open the log is covered, so the same line shows on the status line too
+      }
       return r.ok;
     }
     function showReadOnlyChat(site, refused) {
