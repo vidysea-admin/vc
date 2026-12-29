@@ -566,6 +566,21 @@ test("29 Dec w9: a guest's earlier line that holds something personal or a hard 
     else assert.match(r.message, /14416|1098/u, q); // the hard moment comes first, whatever is asked next
   }
 });
+test("29 Dec w10: a career or study line with health, family, money or 'I am ...' in it is held, however short; plain lines still come back", async () => {
+  const HELD = "Your earlier messages are still above in this chat. What would you like to look at next?";
+  for (const site of ["vidysea-dev", "pathlynks-preprod"]) {
+    for (const q of ["How to become a doctor if I am blind?", "How to become a doctor if I am deaf?", "How to become a pilot, mom is ill?", "pilot kaise bante hain agar papa nahi hain?", "How to become a doctor, I am adopted?",
+      "How to become a lawyer, I am a girl?", "doctor kaise bante hain, hum gareeb hain", "How do I become an actuary in St Xavier school?", "Is a masters abroad possible, I am Muslim?", "Which course is good if my mother is sick?",
+      "Which college is good, main blind hoon?", "मैं गरीब हूँ, डॉक्टर कैसे बनते हैं?"]) {
+      const r = await w9Guest("What was I asking before?", [{ q, a: "Let us look at that." }], site);
+      assert.equal(r.message, HELD, `${site} ${q}`);
+    }
+    for (const q of ["How much does a masters in Germany cost?", "Is an MBA in Canada worth it?", "How do I become an actuary?", "Which stream should I choose for computer science?", "Compare universities in Ireland and Germany"]) {
+      const r = await w9Guest("What was I asking before?", [{ q, a: "Let us look at that." }], site);
+      assert.ok(r.message.includes(q.replace(/\?$/u, "")), `${site} ${q}: ${r.message}`);
+    }
+  }
+});
 test("29 Dec w9: a second ask in the same message, own records and stress do not take the 'asked before' line", async () => {
   const talk = [{ q: "How much does a masters in Germany cost?", a: "About 11 lakh a year." }];
   for (const t of ["What was I asking before and what does Canada cost?", "What was I asking? Tell me about masters in Canada."]) assert.doesNotMatch((await w9Guest(t, talk, "vidysea-dev")).message, /Your last question here was/u, t);

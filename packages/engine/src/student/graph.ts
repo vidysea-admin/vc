@@ -3791,12 +3791,16 @@ function recallReply(input: StudentTurnInput, asked: readonly string[], replyLan
   const one = found.length === 1 ? `${found[0]!.slice(2)}${lang === "hi" ? "।" : "."}` : found.join("\n");
   return [one, detailsNotSaved(missing, lang)].filter((x) => x !== "").join("\n\n");
 }
+/** "I am blind", "main ... hoon", "hum ... hain", "मैं ... हूँ": the line says what the student is. */
+const SAYS_WHAT_I_AM_RE = /\b(?:i\s+am|i\s*['’]\s*m|im|we\s+are)\b|\b(?:main|mai|mein|hum)\b.*\b(?:hoon|hun|hu|hoo|hain|hai|tha|thi)\b|(?<![\p{L}\p{M}])(?:मैं|हम).*(?:हूँ|हूं|हैं|था|थी)(?![\p{L}\p{M}])/iu;
 /** 29 Dec (w9): the personal test of a guest line, read without its study places ("masters in Germany" is no contact detail); a held line is never quoted. */
 function guestQuoteHeld(q: string): boolean {
-  // "How do I become an actuary?" is the plain way to ask about a career, not a word about the student: held only for a masked detail, own numbers or a hard moment.
-  if (q.trim().split(/\s+/u).length <= 9 && careerPathReply(q, "en") !== undefined && maskGuestIdentifiers(q).spans.length === 0 && !/\d/u.test(q) && !distressAsk(q) && !guestOwnDataAsk(q)) return false;
+  // "How do I become an actuary?", with nothing else in it, is the plain way to ask about a career, not a word about the student.
+  if (careerPathReply(q, "en") !== undefined && maskGuestIdentifiers(q).spans.length === 0 && !/\d/u.test(q) && !distressAsk(q) && !guestOwnDataAsk(q)) return false;
   const places = maskGuestIdentifiers(q).spans.filter((x) => x.tag === "CITY" && countriesInLocalized(x.text).length > 0);
-  return guestTextIsPersonal(places.reduce((t, x) => t.replaceAll(x.text, "abroad"), q));
+  // Review, 29 Dec: health, family, money, a school's name and "I am ..." are personal too, however short the line is.
+  const t = places.reduce((out, x) => out.replaceAll(x.text, "abroad"), q);
+  return SAYS_WHAT_I_AM_RE.test(t) || isStoredDataAsk(t) || guestTextIsPersonal(t);
 }
 /** Is "what was I asking before?" the whole message? With a second ask in it ("... and what does Canada cost?") the usual path answers. */
 function onlyAsksBefore(text: string): boolean {
@@ -3813,7 +3817,7 @@ function lastQuestionReply(input: StudentTurnInput, lang: ReplyLang): string | u
   const q = typedLines.filter((t) => t.trim() !== "" && t.trim() !== OUTCOME_TURN_TEXT && !ASKED_BEFORE_RE.test(t)).at(-1)?.replace(/\s+/gu, " ").trim();
   // Only a plain study or career question is said back: never one that may show distress, and none with a contact detail.
   // 29 Dec: a country name ("masters in Germany") is a study place, not a contact detail: it withholds no question; a person's name that is also a country (Georgia) still does.
-  const last = q !== undefined && !namesOtherSite(input.text, tenantId) && ((guest && guestQuoteHeld(q)) || distressAsk(q) || HARD_LINE_RE.test(q) || maskGuestIdentifiers(q).spans.some((x) => x.tag !== "CITY" || countriesInLocalized(x.text).length === 0) || !(saysStudy(q) || asksAFact(q) || STUDY_WORD_RE.test(q) || careerFieldHits(q).length > 0)) ? undefined : lastQuestionLine(q, lang, input.text, tenantId);
+  const last = q !== undefined && !namesOtherSite(input.text, tenantId) && ((guest && guestQuoteHeld(q)) || distressAsk(q) || HARD_LINE_RE.test(q) || maskGuestIdentifiers(q).spans.some((x) => x.tag !== "CITY" || countriesInLocalized(x.text).length === 0) || !(saysStudy(q) || asksAFact(q) || STUDY_WORD_RE.test(q) || (guest ? careerPathReply(q, "en") !== undefined : careerFieldHits(q).length > 0))) ? undefined : lastQuestionLine(q, lang, input.text, tenantId);
   // "What is my budget and what was I asking about?": the detail asked by name is said too.
   const also = last && !guest && recallReply(input, [...input.text.matchAll(OWN_DETAIL_RE)].map((m) => m[1]!).slice(0, 3), lang);
   return also ? `${also}\n\n${last}` : last;
