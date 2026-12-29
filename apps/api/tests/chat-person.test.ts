@@ -2575,7 +2575,13 @@ test("30 Dec (w14): the Save card of that message saves the new detail only, and
     await say("first"); await settle(); await say("yes");
     const card = (await say("Please remember: I joined the school robotics club this month and I like building drones.")).json.memoryConfirmation;
     assert.equal(card?.value, "school robotics club");
-    assert.equal(await press(card), 200);
+    // a typed no under that same message saves nothing and keeps what was saved
+    const no = await say("no");
+    assert.doesNotMatch(no.message, /^Saved/u, no.message);
+    assert.deepEqual(await keptLines(profile), ["interest=building drones"]);
+    const card2 = (await say("Please remember: I joined the school robotics club this month and I like building drones.")).json.memoryConfirmation;
+    assert.equal(card2?.value, "school robotics club");
+    assert.equal(await press(card2), 200);
     assert.deepEqual(await keptLines(profile), ["extracurricular=school robotics club", "interest=building drones"]);
     const again = await say("Please remember: I joined the school robotics club this month and I like building drones.");
     assert.match(again.message, /^I already have this saved:\n- /u, again.message); assert.doesNotMatch(again.message, /\(Already saved|Should I save/u);

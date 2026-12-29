@@ -7650,7 +7650,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   function guardedGuidance(full0: string, input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, suffix = ""): string | undefined {
     // 29 Dec: years figures come from one table in code; filler clauses go; a named career's entrance test is always said.
     // 30 Dec (w14): a signed-in reply never calls a subject, mark or strength the student's own unless the saved facts or their messages say so.
-    const own = input.mode === "authenticated" ? [...allowedFacts(input).map((f) => f.value), ...(input.waitingFacts ?? []).map((f) => f.value), ...(input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text), input.text] : undefined;
+    const own = input.mode === "authenticated" ? [...[...allowedFacts(input), ...(input.waitingFacts ?? [])].map((f) => `${f.key}: ${f.value}`), ...(input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text), input.text] : undefined;
     const full = withSubjectNames(withEntrance(input.text, yearsReplyFixed(input.text, withoutCareerFiller(own ? withoutOwnedSubjects(full0, own) : full0), replyLang), replyLang, entranceCtx(input)));
     // Every refusal check sees the FULL model text (plus any suffix) first; only then is the answer cut to chat length (owner, 28 Nov 2026).
     const whole = full + suffix;
