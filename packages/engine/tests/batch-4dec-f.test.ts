@@ -55,7 +55,8 @@ test("speed: the screen sees the judge-masked text, never the raw guest text, an
 
 test("speed: the web call still waits for the screen verdict", async () => {
   const w = world({ screen: async () => { await sleep(400); return { severity: "none", likelyBenign: true, rationale: "test" }; } });
-  await runStudentTurn(w.d, { mode: "anonymous", text: Q, publicPartner: "pathlynks-preprod" } as never);
+  // 29 Dec: a bare "How do I become a pilot?" is answered from the checked career table without a web call (its own test, w7-careers); this ask still goes to the web.
+  await runStudentTurn(w.d, { mode: "anonymous", text: "What does a pilot do in a normal week in India?", publicPartner: "pathlynks-preprod" } as never);
   assert.ok(w.times.webAt >= w.times.screenDone && w.times.screenDone > 0, `web ${w.times.webAt} screen ${w.times.screenDone}`);
 });
 

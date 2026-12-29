@@ -2219,6 +2219,9 @@ function openingOf(answer: string): string {
 /** 29 Dec (w8 S-25): a question that speaks of no country, degree, study abroad or intake. */
 const ABROAD_ASK_RE = /(?<![\p{L}\p{M}])(?:abroad|overseas|intake|degrees?|master'?s?|bachelor'?s?|universit\w+|colleges?|admission|apply|study(?:ing)?|videsh)(?![\p{L}\p{M}])|विदेश|इनटेक|डिग्री|मास्टर|बैचलर|यूनिवर्सिटी|कॉलेज|एडमिशन/iu;
 const askedAbroad = (q: string): boolean => ABROAD_ASK_RE.test(q) || countriesInLocalized(q).length > 0;
+/** Asks FOR careers ("which careers match me", "career options", "kaun se careers sahi hain"), not for something else beside the word career ("an activity for my career goal"). */
+const WANTS_CAREERS_RE = /(?<![\p{L}\p{M}])(?:which|what|suggest|recommend|some|any|best|top|good|list|show)\s+(?:[\p{L}'’]+\s+){0,3}?(?:careers?|professions?)(?![\p{L}\p{M}])(?!\s+(?:goals?|choices?|plans?|library|tests?|quiz|paths?|counsel\w*))|(?<![\p{L}\p{M}])(?:careers?|professions?)\s+(?:options?|ideas?|match\w*|suit\w*|fit\w*|that|for\s+me|sahi|ach+h?[ea])(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:kaun\w*|koi|kuch)\s+(?:s[aei]\s+)?(?:\p{L}+\s+){0,2}?careers?(?![\p{L}\p{M}])|(?:कौन[\p{L}\p{M}]*|कोई|कुछ)\s*(?:स[ाेी]\s+)?(?:करियर|कैरियर)|(?:करियर|कैरियर)\s+(?:सही|अच्छ|मेरे)/iu;
+const wantsCareers = (own: string): boolean => asksCareersOnly(own) && WANTS_CAREERS_RE.test(own);
 const CAREER_FIT_FOLLOW_RE = /(?<![\p{L}\p{M}])(?:why|kyun|kyon)(?![\p{L}\p{M}])[^?]{0,60}?(?<![\p{L}\p{M}])(?:fit|fits|suit|suits|match|matches|sahi)(?![\p{L}\p{M}])|क्यों[^?]{0,60}?(?:फिट|सही|सूट|मैच)/iu;
 /**
  * 29 Dec (w8 S-25): "Which careers match me best?" is answered with careers and the reason for each from what the student told, nothing about a country, a degree abroad or an intake
@@ -2227,7 +2230,7 @@ const CAREER_FIT_FOLLOW_RE = /(?<![\p{L}\p{M}])(?:why|kyun|kyon)(?![\p{L}\p{M}])
 export function careersOnlyHint(question: string): string {
   const own = question.split(` ${SIGNED_IN_CARRY}`)[0]!;
   if (askedAbroad(own)) return "";
-  const careers = asksCareersOnly(own), why = CAREER_FIT_FOLLOW_RE.test(own);
+  const careers = wantsCareers(own), why = CAREER_FIT_FOLLOW_RE.test(own);
   if (!careers && !why) return "";
   return ` (${careers ? "The question is about careers: answer with careers and, for each, its reason from what the student told. Say nothing about a country, a degree abroad or an intake, even if a saved detail names one. " : ""}Link a career to the student's goal only when it really leads there; otherwise say plainly how it differs from the goal.)`;
 }
@@ -2241,7 +2244,7 @@ const ABROAD_WORD_RE = /(?<![\p{L}\p{M}])(?:abroad|overseas|intake|degrees?|mast
  */
 export function withoutAbroadTalk(reply: string, question: string): string {
   const own = question.split(` ${SIGNED_IN_CARRY}`)[0]!;
-  if (!asksCareersOnly(own) || askedAbroad(own)) return reply;
+  if (!wantsCareers(own) || askedAbroad(own)) return reply;
   const out = reply.split("\n").map((line) => {
     if (/^\s*(?:[-•*|#]|\d+[.)]\s)/u.test(line)) return line;
     const parts = line.split(/(?<=[.!?।])\s+/u);
