@@ -765,6 +765,11 @@ export const LIKELY_LEVEL_NOTE = {
   master: { en: "I am showing master's fees, as the detail waiting for your OK says master's. Tell me if that is wrong.", "hi-Latn": "Yeh fees master's ki hai, kyunki aapke OK ka intezaar kar rahi baat mein master's hai. Galat ho to bataiye.", hi: "यह फीस मास्टर्स की है, क्योंकि आपकी मंज़ूरी का इंतज़ार कर रही बात में मास्टर्स है। गलत हो तो बताइए।" },
   bachelor: { en: "I am showing bachelor's fees, as the detail waiting for your OK says bachelor's. Tell me if that is wrong.", "hi-Latn": "Yeh fees bachelor's ki hai, kyunki aapke OK ka intezaar kar rahi baat mein bachelor's hai. Galat ho to bataiye.", hi: "यह फीस बैचलर्स की है, क्योंकि आपकी मंज़ूरी का इंतज़ार कर रही बात में बैचलर्स है। गलत हो तो बताइए।" },
 } as const;
+/** 29 Dec (S-24): no level came from the student, so the table shows the one the reply itself speaks of: the line says which level it is and that the other differs. */
+export const GUESSED_LEVEL_NOTE = {
+  master: { en: "These fees are for master's courses; bachelor's fees differ.", "hi-Latn": "Yeh fees master's courses ki hain; bachelor's ki fees alag hoti hain.", hi: "यह फीस मास्टर्स कोर्स की है; बैचलर्स की फीस अलग होती है।" },
+  bachelor: { en: "These fees are for bachelor's courses; master's fees differ.", "hi-Latn": "Yeh fees bachelor's courses ki hain; master's ki fees alag hoti hain.", hi: "यह फीस बैचलर्स कोर्स की है; मास्टर्स की फीस अलग होती है।" },
+} as const;
 /** 29 Dec (T-20): a closing question that takes a level for granted ("right after your bachelor's, or a master's first?") when none was told asks for the level instead. `known` = the level the student gave. */
 const LEVEL_TAKEN = new RegExp(
   String.raw`(?<![\p{L}\p{M}])(?:after|post|on\s+finishing|once\s+you\s+finish|when\s+you\s+finish)\s+(?:your|the|a|an)\s+(?:bachelor|master)['\u2019]?s?(?![\p{L}\p{M}])`
@@ -824,6 +829,32 @@ function pairFeeLines(pair: readonly CuratedFigure[], lang: Lang, text: string):
     return `${name}: ${amounts.length === 1 ? average : ""}${money}, ${about} ₹${rupees} ${lakh} (${fees.by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(FEES_READ, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`;
   }), ...(mba ? [{ en: "These cover all master's subjects; I have no separate official MBA figure. MBA fees can be higher, so check the programme page.", "hi-Latn": "Yeh sabhi master's subjects ke liye hai, MBA ka alag official figure mere paas nahi hai. MBA ki fee zyada ho sakti hai, programme page par dekhiye.", hi: "ये सभी मास्टर्स विषयों के लिए हैं, MBA का अलग आधिकारिक आँकड़ा मेरे पास नहीं है। MBA की फीस ज़्यादा हो सकती है, कोर्स के पेज पर देखिए।" }[lang]] : [])];
 }
+/** 29 Dec (S-24): how one year's official fees sit against what a budget leaves for them: one rule for the table's words and for the hint the model reads. */
+type FitKey = "all" | "some" | "none" | "avgFits" | "avgOver" | "state";
+function fitKey(f: CuratedFigure, rest: number, level: "bachelor" | "master"): FitKey | undefined {
+  const fees = PAIR_FEES[f.id];
+  if (f.id === "de_blocked_account") return rest >= 100_000 ? "state" : undefined;
+  if (!fees) return undefined;
+  const [low, high] = [fees[level][0]!, fees[level].at(-1)!].map((a) => a * RUPEES[fees.cur]!) as [number, number];
+  return fees[level].length === 1 ? (low <= rest ? "avgFits" : "avgOver") : high <= rest ? "all" : low <= rest ? "some" : "none";
+}
+const FIT_WORDS: Readonly<Record<FitKey, string>> = { all: "every official fee fits the budget", some: "the lower-fee courses fit the budget and the costlier ones do not", none: "even the lowest fee is more than what is left",
+  avgFits: "the average fee fits the budget, though some courses cost more", avgOver: "the average fee is more than what is left", state: "most state universities fit the budget, as they charge no tuition" };
+/**
+ * 29 Dec (S-24): what the budget leaves for fees in each country, in words and with no digit (the amount guard reads hints), from the same figures and rule as the table below the reply.
+ * "" when the ask is not a two-country comparison with a budget. `budgetRupees` is the student's own budget; `level` the one the table uses.
+ */
+export function budgetFitWords(text: string, budgetRupees: number | undefined, level: "bachelor" | "master"): string {
+  const pair = figuresForCompare(text);
+  if (budgetRupees === undefined || pair.length !== 2) return "";
+  const parts = pair.map((f) => {
+    const rest = budgetRupees - PAIR_SHORT[f.id]!.year * RUPEES[PAIR_SHORT[f.id]!.cur]!, name = PAIR_SHORT[f.id]!.name.en;
+    if (rest < 50_000) return `in ${name} almost nothing is left for fees`;
+    const k = fitKey(f, rest, level);
+    return k === undefined ? "" : `in ${name} ${FIT_WORDS[k]}`;
+  }).filter((x) => x !== "");
+  return parts.length === 2 ? parts.join("; ") : "";
+}
 /**
  * 25 Dec (T-23, both graders): the sum and the fees stood there and the student had to put them together; code compares, never the model. 27 Dec (T-23, too dense): one block at the end,
  * what the budget leaves after the first year's living money and, when the ask names a level, whether one year's fees fit it, one line per country.
@@ -838,14 +869,7 @@ function pairBudgetLines(pair: readonly CuratedFigure[], lang: Lang, text: strin
     avgOver: { en: "the average fee is more than this, so look for lower-fee courses", "hi-Latn": "average fee isse zyada hai, isliye kam fees wale courses dekhiye", hi: "औसत फीस इससे ज़्यादा है, इसलिए कम फीस वाले कोर्स देखिए" },
     state: { en: "most state universities fit, as they charge no tuition", "hi-Latn": "zyadatar state universities fit hoti hain, kyunki wahan tuition fee nahi hai", hi: "ज़्यादातर सरकारी यूनिवर्सिटी इसमें आती हैं, क्योंकि वहाँ ट्यूशन फीस नहीं है" },
   };
-  const fits = (f: CuratedFigure, rest: number): string => {
-    const fees = PAIR_FEES[f.id];
-    if (level === undefined) return "";
-    if (f.id === "de_blocked_account") return rest >= 100_000 ? say.state[lang] : "";
-    if (!fees) return "";
-    const [low, high] = [fees[level][0]!, fees[level].at(-1)!].map((a) => a * RUPEES[fees.cur]!) as [number, number];
-    return say[fees[level].length === 1 ? (low <= rest ? "avgFits" : "avgOver") : high <= rest ? "all" : low <= rest ? "some" : "none"][lang];
-  };
+  const fits = (f: CuratedFigure, rest: number): string => { const k = level === undefined ? undefined : fitKey(f, rest, level); return k === undefined ? "" : say[k][lang]; };
   return [
     { en: `Your ₹${lakhs(own)} lakh budget, after the first year's living money, leaves this for fees:`, "hi-Latn": `₹${lakhs(own)} lakh mein se pehle saal ka rehna nikalne ke baad fees ke liye:`, hi: `₹${lakhs(own)} लाख में से पहले साल का रहना निकालने के बाद फीस के लिए:` }[lang],
     ...pair.map((f) => {
