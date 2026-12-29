@@ -4883,7 +4883,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const partnerKey = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
       const polished = withoutHindiToolBrackets(withoutBodyAddresses(replyDigits(response.message ?? "", typed), typed), platformOfPartnerForText(partnerKey));
       if (polished !== response.message) response = { ...response, message: polished };
-      if (response.claims.some((c) => replyDigits(c.text) !== c.text)) response = { ...response, claims: response.claims.map((c) => ({ ...c, text: replyDigits(c.text) })) };
+      if (response.claims.some((c) => replyDigits(c.text, typed) !== c.text)) response = { ...response, claims: response.claims.map((c) => ({ ...c, text: replyDigits(c.text, typed) })) };
     }
     // P1 W3 / D-093 3A: ordinary stress language ("pressure bahut hai") is not a crisis flag. The turn is answered as usual with a
     // soft check-in and Tele-MANAS 14416. D-110: the order is the empathy line first, then the reply (the answer, the sign-in or the

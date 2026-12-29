@@ -26,7 +26,7 @@ test("address: a bare address is said by its short name, so no sentence loses it
     ["The rules are at https://www.legislation.gov.au/F2019L01366/latest/text.", "The rules are at legislation.gov.au."],
     ["Apply via https://uni-assist.de.", "Apply via uni-assist.de."], ["Visit https://www.uni-assist.de/en/how-to-apply/ for details.", "Visit uni-assist.de for details."],
     ["Have you opened www.uni-assist.de?", "Have you opened uni-assist.de?"], ["Sources: https://www.aps-india.de/x", "Sources: aps-india.de"],
-    ["आधिकारिक साइट: https://www.aps-india.de/x देखें।", "आधिकारिक साइट: aps-india.de देखें।"],
+    ["आधिकारिक साइट: https://www.aps-india.de/x देखें।", "आधिकारिक साइट: aps-india.de देखें।"], ["Use “https://a.org/x” now.", "Use “a.org” now."],
   ] as const) for (const q of ["", "official site do", "कहाँ apply करूँ", "where do I apply"]) assert.equal(withoutBodyAddresses(said, q), want, said);
 });
 

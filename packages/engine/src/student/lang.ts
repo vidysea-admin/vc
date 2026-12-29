@@ -2965,7 +2965,7 @@ export const latinDigits = (text: string, typed = ""): string => /[\u0966-\u096F
   : text.replace(/[\u0966-\u096F]/gu, (d) => String(d.charCodeAt(0) - 0x0966));
 
 const ADDRESS_ASK_RE = /(?<![\p{L}\p{M}])(?:web\s*sites?|links?|urls?|web\s*address(?:es)?|site\s+address|portal)(?![\p{L}\p{M}])|वेबसाइट|वेब\s*साइट|लिंक|वेब\s*पता|साइट\s+का\s+पता|पोर्टल/iu;
-const ADDRESS_SRC = String.raw`(?<![\p{L}\p{N}@._-])(?:https?:\/\/|www\.)[^\s<>"')\]]*[^\s<>"')\].,;:!?।]`;
+const ADDRESS_SRC = String.raw`(?<![\p{L}\p{N}@._-])(?:https?:\/\/|www\.)[^\s<>"')\]“”‘’»]*[^\s<>"')\]“”‘’».,;:!?।]`;
 const ADDRESS_LEAD = String.raw`(?:(?<![\p{L}\p{M}])(?:see|source|sources|link|dekhein|dekhiye|dekho|देखें|देखिए|स्रोत|लिंक)(?![\p{L}\p{M}])\s*[:：]?\s*)?`;
 const hostOf = (u: string): string | undefined => { try { return new URL(/^www\./iu.test(u) ? `https://${u}` : u).host.replace(/^www\./iu, ""); } catch { return undefined; } };
 
