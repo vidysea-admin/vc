@@ -87,7 +87,7 @@ test("w14 fix 3: a signed-in 'why does the first one fit me?' reply drops the su
   const said = await turn("Why does the first one fit me?", facts, invented, [{ role: "user", text: "I am good at maths and physics" }, { role: "assistant", text: "Pilot." }]);
   assert.match(said.message, /your maths and physics in Class 12/u, said.message);
   const { GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT } = await import("../src/student/lang.js");
-  for (const p of [GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT]) assert.match(p, /said as a need \(\\?"a pilot needs maths and physics in class 12\\?"\), never as the student's own/u);
+  for (const p of [GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT]) assert.match(p, /said as a need \(\\?"an architect needs maths in class 12\\?"\), never as the student's own/u);
 });
 
 // ---- Fix 4: which stream suits me ----
