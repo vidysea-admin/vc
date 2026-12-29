@@ -170,6 +170,7 @@ import {
   TELE_MANAS_LINE,
   TURN_STAGES,
   countriesInLocalized,
+  settledCountry,
   asksOneLine,
   TARGET_COUNTRY_KEYS,
   crisisGuard,
@@ -327,14 +328,12 @@ export interface PathlynksProfilePort {
  * The student's own words decide: two countries named in them settle nothing; one country named settles that country only; none named settles
  * nothing when the reply names two or more. Other details pass untouched.
  */
-export function keepSettledCountry<T extends { key: string; value: string }>(facts: readonly T[], text: string, reply: string | undefined): T[] {
-  const named = countriesInLocalized(text);
-  const replyNamed = reply === undefined ? [] : countriesInLocalized(reply);
+export function keepSettledCountry<T extends { key: string; value: string }>(facts: readonly T[], text: string, _reply?: string | undefined): T[] {
+  // 30 Dec (repair): only the student's own words settle a country; a reply that names one never does. Home country, "X, not Y" and the like: see settledCountry.
+  const settled = settledCountry(text);
   return facts.filter((f) => {
     if (canonicalPreferenceKey(f.key) !== "target_country" && !TARGET_COUNTRY_KEYS.has(f.key.toLowerCase())) return true;
-    if (named.length >= 2) return false;
-    if (named.length === 1) return countriesInLocalized(f.value).every((c) => c === named[0]);
-    return replyNamed.length < 2;
+    return settled !== undefined && countriesInLocalized(f.value).every((c) => c === settled);
   });
 }
 
@@ -2216,10 +2215,12 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             // Discard redaction preflight metadata. Only the current turn's own read counts.
             emptyVidyseaLists=undefined;
             const liveFacts=policy.longTermEnabled?await pathwaysFacts(ctx, notice, profileTurn):[];
-            memory=await loadStudentMemoryContext(db,{studentId:ctx.studentId,threadId,turnId,before:now.toISOString(),policy,liveFacts,linkedTag:linkedPermit.get(ctx)});
-            // 29 Dec (S-28): the details waiting for a yes, from any chat of this student (same studentId filter as every profile read), only for a question about what is remembered.
-            // 29 Dec (S-24): also read for any ask, so a level that still waits for the student's yes is used as the likely level.
-            if(policy.longTermEnabled) waitingFacts=await waitingFactsOf(db,ctx.studentId,nowDate());
+            // 30 Dec (repair): the details waiting for a yes (S-28; S-24 uses a waiting level as the likely level) are read beside the memory load, and given up after 1 s: never a delay or a failure for the turn.
+            const waitingRead=policy.longTermEnabled?waitingFactsWithin(db,ctx.studentId,nowDate()):Promise.resolve([] as {key:string;value:string}[]);
+            try{
+              memory=await loadStudentMemoryContext(db,{studentId:ctx.studentId,threadId,turnId,before:now.toISOString(),policy,liveFacts,linkedTag:linkedPermit.get(ctx)});
+            }finally{ void waitingRead.catch(()=>undefined); }
+            if(policy.longTermEnabled) waitingFacts=await waitingRead;
             if(delivery && policy.longTermEnabled && policy.maxFacts>0){
               delivery.context="ready";
               delivery.arrived=recordPresence(liveFacts);
@@ -3047,6 +3048,15 @@ const SITE_LIST_FACT_KEYS:ReadonlySet<string>=new Set(["shortlist","applications
 /** 29 Dec (S-28): a loose test for "what do you remember about me" in the three scripts; only then are the waiting details read. */
 const MEMORY_ASK_RE=/remember|yaad|याद|know about me|knew about me|मेरे बारे में/iu;
 /** 29 Dec (S-28): this student's details that wait for a yes (a new detail, or a change to a saved one), whichever chat proposed them. Read only; the student id is the scope. */
+/** 30 Dec (repair): `waitingFactsOf` that never takes longer than `limitMs` (1 s) and never rejects: a slow or failing read is an empty list. */
+export async function waitingFactsWithin(db:Db,studentId:string,now:Date,limitMs=1000,read:typeof waitingFactsOf=waitingFactsOf):Promise<{key:string;value:string}[]>{
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ try{
+  const late=new Promise<{key:string;value:string}[]>(resolve=>{timer=setTimeout(()=>resolve([]),limitMs);});
+  return await Promise.race([read(db,studentId,now).catch(()=>[] as {key:string;value:string}[]),late]);
+ }catch{return [];}
+ finally{clearTimeout(timer);}
+}
 export async function waitingFactsOf(db:Db,studentId:string,now:Date):Promise<{key:string;value:string}[]>{
  try{
   const rows=await listProfileFacts(db,{studentId,limit:20,now});

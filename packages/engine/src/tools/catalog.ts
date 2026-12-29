@@ -631,7 +631,7 @@ export function askWithLevel(ask: string, reply: string, known?: "bachelor" | "m
   // 28 Dec (signed, S-24): the level the student gave (this message, the talk, the saved draft or class) wins; the model's own "your bachelor's" is a guess and never counts.
   if (known !== undefined) return `${ask} (${known === "master" ? "master's" : "bachelor's"})`;
   // 29 Dec (S-24): a question the model asks ("Are you applying for a bachelor's course?") is a question, not a level the student gave.
-  reply = reply.replace(ASSUMED_LEVEL, " ").replace(/[^.!?।\n]*[?？]/gu, (q) => LEVEL_Q_START.test(q.trim()) ? " " : q);
+  reply = reply.replace(ASSUMED_LEVEL, " ").replace(/[^.!?।\n]*[?？]/gu, (q) => LEVEL_Q_ONLY.test(q.trim().replaceAll("\u2019", "'")) || LEVEL_Q_PLUS.test(q.trim().replaceAll("\u2019", "'")) ? " " : q);
   const [master, bachelor] = names(reply);
   if (flat(reply).split(/[.!?;।\n]+/u).some((part) => names(part).includes(true) && LEVEL_HELD.test(part))) return ask;
   return master === bachelor ? ask : `${ask} (${master ? "master's" : "bachelor's"})`;
@@ -675,37 +675,40 @@ export function withoutAssumedLevel(text: string, known?: "bachelor" | "master")
   }).join("\n");
 }
 /** 29 Dec (S-24): a question that asks which level the student is applying for (the model's own, or ours) when the level is already known. Only a question that opens as a question to the student and names a level. */
-const LEVEL_Q_OPEN = String.raw`(?:are\s+you\s+(?:applying|planning|looking|going|thinking|interested)|will\s+you\s+be\s+applying|do\s+you\s+(?:want|plan)\s+to\s+(?:apply|study|do|take|go|pursue)|(?:kya\s+)?aap(?=[^?]*\b(?:apply|padh\w*|plan|soch\w*)\b)|(?:क्या\s+)?आप(?=[^?]*(?:आवेदन|पढ़|सोच|प्लान)))`;
-const LEVEL_Q_WORD = String.raw`(?:bachelor|master|बैचलर्?स?|मास्टर्?स?)`;
-const LEVEL_Q_JOIN = String.raw`(?:,\s*)?(?:and|aur|और)\s+(?=(?:how|when|which|what|kab|kaun|kitn|कब|कौन|कितन|कैसे|कौन))`;
-const LEVEL_Q_START = new RegExp(String.raw`^${LEVEL_Q_OPEN}[^?？]*?${LEVEL_Q_WORD}`, "iu");
-const LEVEL_Q_ONLY = new RegExp(String.raw`^${LEVEL_Q_OPEN}[^?？]*?${LEVEL_Q_WORD}[^?？]*[?？]$`, "iu");
-const LEVEL_Q_PLUS = new RegExp(String.raw`^${LEVEL_Q_OPEN}[^?？,]*?${LEVEL_Q_WORD}[^?？,]*?${LEVEL_Q_JOIN}(.+[?？])$`, "iu");
+// 30 Dec (repair): only a question that asks for NOTHING but the level goes: "Are you applying for a bachelor's or a master's?". Anything more in it ("... in CS or data science", "... a PhD", "... scholarship from DAAD") stays.
+const LV = String.raw`(?:an?\s+)?(?:bachelor|master)['\u2019]?s?(?:\s+(?:degree|course|programme|program|level))?`;
+const LV_HI = String.raw`(?:बैचलर्?स?|मास्टर्?स?)(?:\s+(?:डिग्री|कोर्स))?`;
+const Q_EN = String.raw`(?:are\s+you\s+(?:applying|planning|looking|going|thinking)(?:\s+(?:for|at|to\s+apply\s+for|to\s+study|to\s+do|on|of))?|will\s+you\s+be\s+applying\s+for|do\s+you\s+(?:want|plan)\s+to\s+(?:apply\s+for|study|do|take|pursue))\s+${LV}(?:\s+(?:or|and)\s+${LV})?(?:\s+(?:this\s+time|first|right\s+now|now))?`;
+const Q_HL = String.raw`(?:kya\s+)?aap\s+${LV}(?:\s+(?:ke\s+liye|ki))?\s+(?:apply|plan|soch|padh)\w*(?:\s+(?:kar|rahe|raha|rahi|hain|ho|chahte)){0,4}(?:\s+(?:ya|aur)\s+${LV}(?:\s+(?:ke\s+liye|ki))?)?`;
+const Q_HI = String.raw`(?:क्या\s+)?आप\s+${LV_HI}(?:\s+के\s+लिए)?(?:\s+(?:या|और)\s+${LV_HI}(?:\s+के\s+लिए)?)?\s+(?:आवेदन|प्लान|सोच|पढ़)\S*(?:\s+(?:कर|रहे|रहा|रही|हैं|हो|चाहते))*`;
+const LEVEL_Q_START = new RegExp(String.raw`^(?:${Q_EN}|${Q_HL}|${Q_HI})\s*[?？]$`, "iu");
+const LEVEL_Q_ONLY = LEVEL_Q_START;
+const LEVEL_Q_PLUS = new RegExp(String.raw`^(?:${Q_EN}|${Q_HL}|${Q_HI})\s*(?:,\s*)?(?:and|aur|और)\s+(.+[?？])$`, "iu");
 export function withoutKnownLevelQuestion(message: string, known: "bachelor" | "master" | undefined): string {
   if (known === undefined || !/[?？]/u.test(message)) return message;
-  return message.split("\n").map((line) => {
+  const out = message.split("\n").map((line) => {
     if (/[|>]/u.test(line)) return line;
-    const kept = line.split(/(?<=[.!?।？])\s+/u).flatMap((sentence) => {
+    return line.split(/(?<=[.!?।？])\s+/u).flatMap((sentence) => {
       const t = sentence.trim().replaceAll("\u2019", "'");
       const plus = LEVEL_Q_PLUS.exec(t);
-      if (plus) { const rest = plus[1]!.trim(); return [rest.slice(0, 1).toUpperCase() + rest.slice(1)]; }
-      return LEVEL_Q_ONLY.test(t) && !/(?<![\p{L}\p{M}])(?:and|aur|और)(?![\p{L}\p{M}])/iu.test(t) ? [] : [sentence];
+      if (plus) { const rest = plus[1]!.trim(); return rest.split(/\s+/u).length >= 3 ? [rest.slice(0, 1).toUpperCase() + rest.slice(1)] : []; }
+      return LEVEL_Q_ONLY.test(t) ? [] : [sentence];
     }).join(" ");
-    return kept;
   }).filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n").replace(/\n{3,}/gu, "\n\n").trim();
+  return out === "" ? message : out;
 }
 /**
  * 29 Dec (T-24, phone): the student is always addressed directly. "Which one thing matters most to them?" asked of the student says "to you". Only a question that has no one else
  * in it (no parents, universities, colleges, employers, friends or "they") and says "matters ... to them" (or the Hinglish and Hindi of it) is changed; any other "them" stays.
  */
-const OTHERS_NAMED = /(?<![\p{L}\p{M}])(?:parents?|mother|father|mom|dad|family|friends?|universit\w*|colleges?|schools?|employers?|companies|teachers?|counsellors?|they|their|applicants?|students?|mummy|papa|ghar\s+wale|दोस्त|माता|पिता|परिवार|यूनिवर्सिटी|कॉलेज)(?![\p{L}\p{M}])/iu;
+const OTHERS_NAMED = /(?<![\p{L}\p{M}])(?:parents?|mother|father|mom|dad|family|friends?|universit\w*|colleges?|schools?|employers?|companies|teachers?|counsellors?|they|their|applicants?|students?|mummy|papa|child(?:ren)?|kids?|sons?|daughters?|bachh?[aeo]\w*|bacch?[aeo]\w*|bete|beta|beti|ghar\s+wale|बच्चे|बच्चा|बच्चों|बेटे|बेटा|बेटी|दोस्त|माता|पिता|परिवार|यूनिवर्सिटी|कॉलेज)(?![\p{L}\p{M}])/iu;
 const MATTERS_THEM = /(?<![\p{L}\p{M}])((?:matter|matters|mattered|count|counts|is\s+important|are\s+important|are\s+most\s+important)(?:\s+(?:the\s+)?(?:most|more|first))?\s+)(to|for)\s+them(?![\p{L}\p{M}])/giu;
 const MATTERS_UNKE = /(?<![\p{L}\p{M}])((?:sabse\s+(?:zyada\s+)?(?:zaroori|important|matter\s+karta\s+hai|matter\s+karti\s+hai)|zyada\s+(?:zaroori|important))[^?\n]{0,30}?\s)unke\s+liye(?![\p{L}\p{M}])/giu;
 const MATTERS_UNKE_HI = /(सबसे\s+(?:ज़्यादा|ज्यादा)?\s*(?:ज़रूरी|जरूरी|अहम|महत्वपूर्ण)[^?\n]{0,30}?\s)उनके\s+लिए/gu;
 export function addressedToYou(message: string): string {
   if (!/[?？]/u.test(message) || !/them|unke|उनके/iu.test(message)) return message;
   return message.split("\n").map((line) => line.split(/(?<=[.!?।？])\s+/u).map((sentence) => {
-    if (!/[?？]\s*$/u.test(sentence) || OTHERS_NAMED.test(sentence)) return sentence;
+    if (!/[?？]\s*$/u.test(sentence) || OTHERS_NAMED.test(line)) return sentence; // the whole line: "Universities decide what matters to them. Which matters most to them?" keeps its "them"
     return sentence.replace(MATTERS_THEM, "$1$2 you").replace(MATTERS_UNKE, "$1aapke liye").replace(MATTERS_UNKE_HI, "$1आपके लिए");
   }).join(" ")).join("\n");
 }
@@ -1652,7 +1655,11 @@ export function indiaScholarships(text: string, lang: Lang): { message: string; 
 const SCHOLARSHIP_EXPLAIN = W(String.raw`\bhow\s+(?:do|does|did)\s+(?:\S+\s+){0,4}works?\b|\bkaise\s+kaam\b|कैसे\s+काम`);
 /** 29 Dec (T-24): a guest's "what is my next step?" that the model answered by sending the student to university or admissions websites. When the level or the subject is still missing,
  *  the reply asks that one point instead (the model's own sentences are dropped, not cut); with both known the reply stays. `said` = the student's own words so far. */
-const SITE_HAND_OFF = /\b(?:visit|check|look\s+at|browse|go\s+to|explore|review)\b[^.!?\n]{0,180}\b(?:admissions?\s+pages?|(?:university|official|uni)\s+(?:web)?sites?|course\s+finder\s+portals?|official\s+portals?|portals?|websites?)\b/iu;
+const SITE_HAND_OFF = /\b(?:visit|check|look\s+at|browse|go\s+to|explore|review)\b[^.!?\n]{0,90}\b(?:admissions?\s+pages?|(?:university|official|uni)\s+(?:web)?sites?|course\s+finder\s+portals?|official\s+portals?|portals?|websites?)\b/iu;
+/** 30 Dec (repair): a long hand-off sentence counts only when it ENDS with the portal or website to visit (optionally "this week"), so a good answer that mentions a portal inside a longer sentence is never one. */
+const SITE_HAND_OFF_END = /\b(?:visit|check|look\s+at|browse|go\s+to|explore|review)\b[^.!?\n]{0,220}\b(?:on|at|via|through|in)\s+(?:the\s+)?[^.!?\n]{0,100}\b(?:portals?|websites?|admissions?\s+pages?|official\s+pages?)\b(?:\s+(?:this|next)\s+(?:week|month))?\s*[.!]?\s*$/iu;
+// A long sentence (over 22 words) that does not end with the place to visit is an answer that mentions a site, not a hand-off.
+const isSiteHandOff = (x: string): boolean => SITE_HAND_OFF_END.test(x) || (SITE_HAND_OFF.test(x) && x.split(/\s+/u).filter(Boolean).length <= 22);
 /** 29 Dec repair: the closing question of a reply, only when the LAST SENTENCE is a question; the rest is the head. Works for one paragraph, two, and Hindi (। and ?). */
 export function splitQuestionTail(body: string): { head: string; tail?: string } {
   const m = /(?:^|(?<=[.!?।？])\s+)([^.!?।？\n]{2,200}[?？])$/u.exec(body.trimEnd());
@@ -1668,22 +1675,47 @@ const FIND_ASK = /\b(?:find|suggest|shortlist|recommend|which|list|show|batao|ba
 export function handOffOnly(message: string, ask: string, nextStep = false): boolean {
   if (!(nextStep || FIND_ASK.test(ask))) return false;
   const parts = message.split(/(?<=[.!?।])\s+|\n+/u).map((x) => x.trim()).filter((x) => x.length > 0);
-  const hand = parts.filter((x) => SITE_HAND_OFF.test(x));
+  const hand = parts.filter((x) => isSiteHandOff(x));
   if (hand.length === 0) return false;
   // 29 Dec (T-24): a sentence that only says the visit "will help clarify your path" is filler, not substance.
   const FILLER = /(?<![\p{L}\p{M}])(?:will|would|can|could)\s+help\s+(?:you\s+)?(?:to\s+)?(?:clarify|decide|understand|narrow|compare|shape)/iu;
-  const rest = parts.filter((x) => !SITE_HAND_OFF.test(x) && !/[?？]$/u.test(x) && !(nextStep && FILLER.test(x))).join(" ");
+  const rest = parts.filter((x) => !isSiteHandOff(x) && !/[?？]$/u.test(x) && !(nextStep && FILLER.test(x))).join(" ");
   // 29 Dec (T-24): for a next-step ask, two generic sentences of advice around the hand-off ("Reviewing their criteria will help clarify your path") are no substance either.
   return !/[\d€$£₹]|\b(?:takes?|needs?|costs?|must|requires?|days?|weeks?|months?|years?)\b/iu.test(rest) && rest.split(/\s+/u).filter(Boolean).length <= 6;
 }
 export const handsToSites = (message: string, ask = "", nextStep = false): boolean => handOffOnly(message, ask, nextStep);
 /**
+ * 30 Dec (S-24 repair): the one country a student's OWN words settle on, or undefined when they settle none (no country, two still weighed, or all of them negated).
+ * India as the home country is no second country. A country that is negated ("X, not Y", "X instead of Y", "X over Y", "forget Y", "Y nahi", "Y नहीं") never counts; what is left must be one.
+ */
+const NEG_BEFORE = /(?<![\p{L}\p{M}])(?:not|instead\s+of|rather\s+than|over|forget|ignore|drop|skip|except|unlike)(?![\p{L}\p{M}])([^.,;!?\n]*)/giu;
+const NEG_AFTER = /([\p{L}\p{M}]+)\s+(?:nahi|nahin|nhi|mat|नहीं|नही|मत|ke\s+baj\w+|ki\s+jagah|के\s+बजाय|की\s+जगह)(?![\p{L}\p{M}])/giu;
+export function settledCountry(text: string): string | undefined {
+  const all = countriesInLocalized(text);
+  const negated = new Set<string>();
+  for (const m of text.matchAll(NEG_BEFORE)) for (const c of countriesInLocalized(m[1] ?? "")) negated.add(c);
+  for (const m of text.matchAll(NEG_AFTER)) for (const c of countriesInLocalized(m[1] ?? "")) negated.add(c);
+  let left = all.filter((c) => !negated.has(c));
+  if (left.length > 1) left = left.filter((c) => c !== "india");
+  return left.length === 1 ? left[0] : undefined;
+}
+/**
  * 29 Dec (T-24): the country our own earlier reply leaned to ("I'd explore Ireland first", "I would lean towards Ireland"): the first country named just after such a phrase. Undefined when
  * the reply names none, so a comparison that only lists both countries leaves no leaning.
  */
-const LEANS = /(?<![\p{L}\p{M}])(?:lean(?:ing)?\s+(?:towards?|to)|explore|start\s+with|go\s+(?:with|for)|pick|choose|recommend|suggest|prefer|favour|favor)(?![\p{L}\p{M}])([^.!?\n]{0,60})/giu;
+// 30 Dec (repair): a lean is taken only from ONE clause that names ONE country, holds a lean word and no negation, condition ("if", "unless", "agar") or crowd ("many", "some", "kai").
+const LEAN_WORD = /(?<![\p{L}\p{M}])(?:lean(?:ing)?\s+(?:towards?|to)|start\s+with|go\s+(?:with|for)|pick|choose|recommend|suggest(?:ion)?|prefer|favou?r|(?:is|are)\s+(?:the\s+)?(?:better|best)|behtar|jhukaav|taraf|chun\w*|salah|sujhav|shuru|शुरू|सलाह|झुकाव|तरफ|ओर|चुन\w*|बेहतर)(?![\p{L}\p{M}])|explore[^.,;:]{0,40}\bfirst\b/iu;
+const LEAN_BLOCK = /(?<![\p{L}\p{M}])(?:not|never|avoid|without|nahi|nahin|nhi|mat|नहीं|नही|मत|many|some|most|several|kai|kuch|कई|कुछ)(?![\p{L}\p{M}])|n['\u2019]t(?![\p{L}\p{M}])/iu;
+const LEAN_COND = /(?<![\p{L}\p{M}])(?:if|unless|whether|agar|jab|अगर|यदि)(?![\p{L}\p{M}])/iu;
 export function leaningCountry(reply: string | undefined): string | undefined {
-  for (const m of (reply ?? "").matchAll(LEANS)) { const c = countriesInLocalized(m[1] ?? ""); if (c.length === 1 && c[0] !== "india") return c[0]; }
+  for (const sentence of (reply ?? "").split(/[.!?।\n]+/u)) {
+    if (LEAN_COND.test(sentence)) continue;
+    for (const clause of sentence.split(/[,;:]\s*|\s+(?:but|though|while|whereas|lekin|par|magar|लेकिन|मगर)\s+/iu)) {
+      if (LEAN_BLOCK.test(clause) || !LEAN_WORD.test(clause)) continue;
+      const only = settledCountry(clause);
+      if (only !== undefined && only !== "india") return only;
+    }
+  }
   return undefined;
 }
 /** 29 Dec (T-24): the first official step for Germany from the application steps above (their first line and its two uni-assist pages), or undefined for any other country: no other country has sourced steps here. */

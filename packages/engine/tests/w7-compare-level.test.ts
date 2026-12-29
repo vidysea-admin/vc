@@ -19,6 +19,7 @@ test("close misses stay: other questions, an unknown level, tables", () => {
 
 // ---- through runStudentTurn, as the API runs a signed-in turn ----
 import { MockProvider } from "@vc/providers";
+import { asksOneLine } from "../src/student/lang.js";
 import { runStudentTurn } from "../src/student/graph.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 async function turn(text: string, guidance: Record<string, unknown>, extra: Record<string, unknown> = {}, facts: { key: string; value: string; source: string }[] = []) {
@@ -125,4 +126,77 @@ test("the 'figures change, check the official page' sentence goes when the dated
   assert.equal(withoutChangeFiller("Mera jhukaav UK ki taraf hai.\nRakam har saal badalti hai, isliye current figure official university, embassy ya government page par check karein."), "Mera jhukaav UK ki taraf hai.");
   assert.equal(withoutChangeFiller("I lean to the UK. Figures change every year, so check the official page."), "I lean to the UK.");
   for (const t of ["Fees change every year in the UK: about 12,000 pounds, so check the page.", "Canada fees change by province, so check the page of Canada.", "I lean to the UK because fees vary less."]) assert.equal(withoutChangeFiller(t), t, t);
+});
+
+// ---- 30 Dec repair of 912f2c28 ----
+import { settledCountry, handsToSites as hands2 } from "../src/tools/catalog.js";
+test("repair 2/9: a negated, conditional or crowd lean is no lean; a clause with one country and a lean word is", () => {
+  const none = ["I would not recommend Ireland for a tight budget. Germany is cheaper.", "I don't suggest Germany; the blocked account is high. Ireland is easier.", "Main Ireland ko recommend nahi karunga.",
+    "I would not pick Germany unless you speak German. Ireland is easier.", "Please don't choose Ireland yet.", "many pick Germany for cost", "Many students prefer Germany for its fees, but Ireland teaches in English.",
+    "If cost matters most, start with Germany; if speed matters, Ireland.", "Pick the country by cost: Germany is cheaper than Ireland.", "मैं आयरलैंड चुनने की सलाह नहीं दूँगा।", "Explore Canada's University Finder page.", "I can't suggest one country without your budget."];
+  for (const t of none) assert.equal(leaningCountry(t), undefined, t);
+  const yes: [string, string][] = [["Ireland is costlier, so I'd go for Germany.", "germany"], ["I would lean towards Ireland for CS.", "ireland"], ["I'd explore Ireland first.", "ireland"], ["Mera jhukaav UK ki taraf hai.", "uk"],
+    ["Main Ireland ko recommend nahi karunga, Germany behtar hai.", "germany"], ["मैं आयरलैंड चुनने की सलाह नहीं दूँगा, जर्मनी बेहतर है।", "germany"], ["I'd start with Germany: no tuition. Ireland costs more.", "germany"], ["Mera suggestion hai Germany ke bajay Ireland.", "ireland"]];
+  for (const [t, c] of yes) assert.equal(leaningCountry(t), c, t);
+});
+test("repair 1b/3: what the student's own words settle", () => {
+  assert.equal(settledCountry("ok Germany looks better"), "germany");
+  assert.equal(settledCountry("I am from India and want to study in Germany"), "germany");
+  assert.equal(settledCountry("Germany or Canada for CS?"), undefined);
+  assert.equal(settledCountry("next step?"), undefined);
+  assert.equal(settledCountry("forget Germany, I want Canada"), "canada");
+});
+test("repair 4: 'briefly' is a one-line ask only with an answer verb or as the first or last word", () => {
+  for (const t of ["briefly, which is cheaper?", "which is cheaper, briefly?", "please answer briefly: which is cheaper", "tell me briefly which is cheaper", "Which is cheaper? Briefly."]) assert.equal(asksOneLine(t), true, t);
+  for (const t of ["I lived in Dubai briefly, which country is cheaper?", "I briefly studied in Germany, which course is best?", "main Dubai mein briefly raha, kaunsa desh sasta hai?"]) assert.equal(asksOneLine(t), false, t);
+});
+test("repair 5/12: 'them' that means a child or the people named on the line stays", () => {
+  for (const t of ["Aapke bachhe ke liye sabse zaroori kya hai unke liye?", "What matters most to your son: cost or work, to them?", "आपके बच्चे के लिए सबसे ज़रूरी बात उनके लिए क्या है?",
+    "Universities decide what matters to them. Which matters most to them?", "Is it your daughter who decides? What matters most to them?"]) assert.equal(addressedToYou(t), t, t);
+  assert.equal(addressedToYou("Germany is cheaper. Ireland teaches in English.\n\nWhich one thing matters most to them?"), "Germany is cheaper. Ireland teaches in English.\n\nWhich one thing matters most to you?");
+});
+test("repair 6: a portal named once inside a longer, real answer is no hand-off", () => {
+  const next = (m: string) => hands2(m, "what is my next step?", true);
+  for (const m of [
+    "Check whether the course you pick is taught in English, has no tuition at public universities and offers a post-study work route, and note that the DAAD portal lists such courses with deadlines for the next intake.",
+    "Compare the programme length, the credit requirements, the scholarships and the language scores of three universities, then record them on the Vidysea portal to see which course gives the best value.",
+    "Visit the Education in Ireland site, which says non-EU students pay between 10,000 and 29,000 euro a year.",
+    "Check your marks against each of the three courses you shortlisted for the intake next year in Ireland and Germany, because the admissions page of each university sets its own minimum scores, and the portal only opens in October.",
+    "Review your budget first: tuition, rent and the visa funds add up, and the official university website gives the exact numbers for each course you shortlisted.",
+    "Explore the finder with your subject and budget, then read each course's own page for the exact fee that applies to you, because fees differ by course and intake year."]) assert.equal(next(m), false, m);
+  assert.equal(next("Check the exact module structures and English-taught computer science admission requirements on the Trinity College Dublin and University College Dublin portals this week."), true);
+});
+test("repair 10: only a question that asks for nothing but the level goes", () => {
+  const keepQ = ["Are you planning to study a master's in CS or data science?", "Do you want to apply for a bachelor's in Germany or Ireland?", "Are you interested in a master's scholarship from DAAD?", "Are you looking at a master's or a PhD?"];
+  for (const q of keepQ) assert.equal(withoutKnownLevelQuestion(`Ireland suits you.\n\n${q}`, "master"), `Ireland suits you.\n\n${q}`, q);
+  assert.equal(withoutKnownLevelQuestion("Ireland suits you.\n\nAre you applying for a bachelor's or a master's?", "master"), "Ireland suits you.\n\nAre you applying for a bachelor's or a master's?".replace("\n\nAre you applying for a bachelor's or a master's?", ""));
+  assert.equal(withoutKnownLevelQuestion("Ireland suits you.\n\nAap bachelor's ke liye apply kar rahe hain, aur kab?", "master"), "Ireland suits you.");
+  assert.equal(withoutKnownLevelQuestion("Ireland suits you.\n\nAre you applying for a bachelor's course, and how soon do you want to start?", "master"), "Ireland suits you.\n\nHow soon do you want to start?");
+  assert.equal(withoutKnownLevelQuestion("Are you applying for a bachelor's?", "master"), "Are you applying for a bachelor's?", "never an empty message");
+});
+test("repair 7: the Hindi filler goes with the dated figures, a fact stays", () => {
+  assert.equal(withoutChangeFiller("मेरा झुकाव यूके की तरफ है।\nरकम हर साल बदलती है, इसलिए सरकारी पेज पर जाँच लें।"), "मेरा झुकाव यूके की तरफ है।");
+  assert.equal(withoutChangeFiller("फीस हर साल बदलती है: यूके में लगभग 12000 पाउंड, जाँच लें।"), "फीस हर साल बदलती है: यूके में लगभग 12000 पाउंड, जाँच लें।");
+});
+const SAID = "Germany or Canada for a master's in computer science?";
+test("repair 3 (turn): the student's own last choice decides the finder, before our own lean", async () => {
+  const context = [{ q: SAID, a: "I would lean towards Ireland." }, { q: "ok Germany looks better", a: "Good, Germany has no tuition at public universities." }];
+  const r = await guest("ok, what is my next step?", ADVICE, context);
+  assert.match(JSON.stringify(r.ui ?? []), /germany/iu);
+  assert.doesNotMatch(JSON.stringify(r.ui ?? []), /ireland/iu);
+  assert.match(r.message ?? "", /Pick the course and read its page/u);
+});
+test("repair 3 (turn): two countries still weighed and no lean gives the finder without a country", async () => {
+  const r = await guest("ok, what is my next step?", ADVICE, [{ q: SAID, a: "Both have strong courses." }]);
+  assert.match(r.message ?? "", /University Finder/u);
+  assert.doesNotMatch(JSON.stringify(r.ui ?? []), /countries=/iu);
+});
+test("repair 3b (turn, signed in): the same help for a signed-in Vidysea student; their own records reader is not replaced", async () => {
+  const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: ADVICE, inScope: true } as never } });
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const deps = { kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, rankable: false, siteSearchTenants: ["vidysea-dev"] } as never;
+  const messages = [{ role: "user", text: SAID }, { role: "assistant", text: "I would lean towards Ireland, because fees are fine." }];
+  const out = await runStudentTurn(deps, { mode: "authenticated", auth: { role: "student", studentId: "syn-stu-9", tenantId: "vidysea-dev" }, threadId: "th", turnId: "tu", text: "fine, what is my next step?", memory: { messages, facts: [], revision: "r1" } } as never);
+  assert.doesNotMatch(out.response.message ?? "", /Trinity|portals/u);
+  assert.match(JSON.stringify(out.response.ui ?? []), /ireland/iu);
 });
