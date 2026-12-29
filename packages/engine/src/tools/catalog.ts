@@ -180,17 +180,20 @@ export function displayToolLabel(tool: CatalogTool, lang: Lang): string {
 
 /**
  * 29 Dec (unit hindi): in the body of a Hindi reply the tool is named by its Hindi name only. The English name in brackets after it stays
- * once per reply on Vidysea (its pages show the English names), and nowhere on PathLynks (its Hindi pages carry the Hindi name, "करियर लाइब्रेरी").
+ * once per reply for a Vidysea page (its pages show the English names), and never for a PathLynks page read on PathLynks (its Hindi pages carry
+ * the Hindi name, "करियर लाइब्रेरी"). A PathLynks student sent to Vidysea still reads "(Document Vault)" once: that is the name printed there.
  * Only a catalogue label right after Devanagari is removed; the cards and buttons keep `displayToolLabel`.
  */
 let toolBracketRe: RegExp | undefined;
+let pathlynksLabels: ReadonlySet<string> | undefined;
 export function withoutHindiToolBrackets(text: string, platform: CatalogPlatform | undefined): string {
   if (!text.includes("(")) return text;
   toolBracketRe ??= new RegExp(String.raw`(?<=[\u0900-\u097F])\s?\(\s*(${[...new Set([...BY_ID.values(), ...PAGES.values()].map((t) => t.label))]
     .sort((x, y) => y.length - x.length).map((l) => l.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("|")})\s*\)`, "gu");
-  const seen = new Set<string>();
+  pathlynksLabels ??= new Set([...BY_ID.values(), ...PAGES.values()].filter((t) => t.platform === "pathlynks").map((t) => t.label));
+  const own = pathlynksLabels, seen = new Set<string>();
   return text.replace(toolBracketRe, (m, label: string) => {
-    if (platform === "vidysea" && !seen.has(label)) { seen.add(label); return m; }
+    if ((platform === "vidysea" || (platform === "pathlynks" && !own.has(label))) && !seen.has(label)) { seen.add(label); return m; }
     return "";
   });
 }

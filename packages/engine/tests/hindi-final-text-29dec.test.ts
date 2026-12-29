@@ -64,8 +64,13 @@ test("tool names: PathLynks shows the Hindi name only; Vidysea keeps the English
   assert.equal(withoutHindiToolBrackets(pl, "pathlynks"), "आप करियर लाइब्रेरी देखिए। करियर लाइब्रेरी में खोजिए।");
   const vy = "यूनिवर्सिटी खोजें (University Finder) खोलिए। फिर यूनिवर्सिटी खोजें (University Finder) में फ़िल्टर लगाइए।";
   assert.equal(withoutHindiToolBrackets(vy, "vidysea"), "यूनिवर्सिटी खोजें (University Finder) खोलिए। फिर यूनिवर्सिटी खोजें में फ़िल्टर लगाइए।");
-  const fixed = "खर्च का हिसाब (Cost Calculator) खोलिए";
-  assert.equal(withoutHindiToolBrackets(fixed, "pathlynks"), fixed.replace(" (Cost Calculator)", ""), "any catalogue label, not only the listed ones");
+  const fixed = "मेरी रिपोर्ट (My Report) खोलिए";
+  assert.equal(withoutHindiToolBrackets(fixed, "pathlynks"), fixed.replace(" (My Report)", ""), "any PathLynks label, not only the listed ones");
+});
+
+test("tool names: a Vidysea page named on PathLynks keeps its English name once, as it is printed there", () => {
+  const t = "दस्तावेज़ों का फ़ोल्डर (Document Vault) आपके Vidysea अकाउंट में है। दस्तावेज़ों का फ़ोल्डर (Document Vault) में अपलोड करें, फिर करियर लाइब्रेरी (Career Library) देखिए।";
+  assert.equal(withoutHindiToolBrackets(t, "pathlynks"), "दस्तावेज़ों का फ़ोल्डर (Document Vault) आपके Vidysea अकाउंट में है। दस्तावेज़ों का फ़ोल्डर में अपलोड करें, फिर करियर लाइब्रेरी देखिए।");
 });
 
 test("tool names: close misses stay as written", () => {
