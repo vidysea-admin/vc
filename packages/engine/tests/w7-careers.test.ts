@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolveGuestFollowUp } from "../src/student/graph.js";
-import { careerFieldNamesIn, rankClaimContradicts, yearsReplyFixed } from "../src/student/career-facts.js";
+import { careerFieldNamesIn, careerOf, rankClaimContradicts, yearsReplyFixed } from "../src/student/career-facts.js";
 
 const FEW = "Which of these needs the least years of study?";
 const Q1 = "careers for someone who likes maths";
@@ -16,7 +16,7 @@ test("29 Dec w7 T-03: careers named as fields, persons, plurals, Hindi and Hingl
 test("29 Dec w7 T-03: a reply that names fields gets the same code-made answer as one that names careers", () => {
   const A = "Good fits are data science, actuarial science, financial analysis and software engineering.";
   const q = resolveGuestFollowUp(FEW, [{ q: Q1, a: A }]);
-  assert.match(q, /\(among data scientist, actuary, financial analyst, software developer\)$/u, q);
+  assert.match(q, /\(among data science, actuarial science, financial analysis, software engineering\)$/u, q);
   const en = yearsReplyFixed(q, "Software needs the least at 4 years, then actuarial at 3 years.", "en");
   assert.match(en, /^Counting the years after class 12/u, en);
   assert.match(en, /about the same|needs the least/u);
@@ -306,4 +306,21 @@ test("29 Dec w7 fix 8: a direct stream ask with a liking goes to the model, with
       assert.doesNotMatch(out.response.message ?? "", /What do you enjoy most about it/u);
     }
   }
+});
+
+test("29 Dec w7 review: the career list is carried for a years question about careers only; other questions and lists keep the answer's words", () => {
+  const A = "Good fits are data science, actuarial science, financial analysis and software engineering.";
+  assert.match(resolveGuestFollowUp("Which of these pays the most?", [{ q: Q1, a: A }]), /\(among data science actuarial science/u);
+  assert.match(resolveGuestFollowUp(FEW, [{ q: Q1, a: "Data scientists, actuaries and software engineers do well." }]), /\(among data scientist, actuary, software (?:developer|engineer)\)$/u);
+  const C = "After 12th commerce you can study law, economics, design and journalism.";
+  assert.doesNotMatch(resolveGuestFollowUp(FEW, [{ q: "What courses can I do after 12th commerce?", a: C }]), /lawyer|economist|designer|journalist/u);
+  // "study" beside "careers" is still a list of careers.
+  assert.match(resolveGuestFollowUp(FEW, [{ q: "Which careers can I study for with maths?", a: A }]), /\(among data science, actuarial science/u);
+});
+
+test("29 Dec w7 review: a field named whole finds its table row, a part of a longer name does not", () => {
+  assert.equal(careerOf("actuarial science")?.name, "actuary");
+  assert.equal(careerOf("software engineering")?.name, "software developer");
+  assert.equal(careerOf("डेटा साइंस")?.name, "data scientist");
+  for (const x of ["computer science", "data science club", "graphic design school", "hacking"]) assert.equal(careerOf(x), undefined, x);
 });

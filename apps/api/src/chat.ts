@@ -331,7 +331,7 @@ export interface PathlynksProfilePort {
  */
 export function keepSettledCountry<T extends { key: string; value: string }>(facts: readonly T[], text: string, _reply?: string | undefined): T[] {
   // 30 Dec (repair): only the student's own words settle a country; a reply that names one never does. Home country, "X, not Y" and the like: see settledCountry.
-  const settled = settledCountry(text);
+  const settled = settledCountry(text, true);
   return facts.filter((f) => {
     if (canonicalPreferenceKey(f.key) !== "target_country" && !TARGET_COUNTRY_KEYS.has(f.key.toLowerCase())) return true;
     return settled !== undefined && countriesInLocalized(f.value).every((c) => c === settled);

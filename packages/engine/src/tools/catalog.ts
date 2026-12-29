@@ -759,8 +759,8 @@ export function withoutChangeFiller(message: string): string {
 }
 /** 29 Dec (S-24): when the level comes only from a detail that still waits for the student's yes, the fee lines say so in a few words. */
 export const LIKELY_LEVEL_NOTE = {
-  master: { en: "I am showing master's fees, as the detail waiting for your OK says master's. Tell me if that is wrong.", "hi-Latn": "Main master's ki fees dikha raha hoon, kyunki aapke OK ka intezaar kar rahi baat mein master's hai. Galat ho to bataiye.", hi: "मैं मास्टर्स की फीस दिखा रहा हूँ, क्योंकि आपकी मंज़ूरी का इंतज़ार कर रही बात में मास्टर्स है। गलत हो तो बताइए।" },
-  bachelor: { en: "I am showing bachelor's fees, as the detail waiting for your OK says bachelor's. Tell me if that is wrong.", "hi-Latn": "Main bachelor's ki fees dikha raha hoon, kyunki aapke OK ka intezaar kar rahi baat mein bachelor's hai. Galat ho to bataiye.", hi: "मैं बैचलर्स की फीस दिखा रहा हूँ, क्योंकि आपकी मंज़ूरी का इंतज़ार कर रही बात में बैचलर्स है। गलत हो तो बताइए।" },
+  master: { en: "I am showing master's fees, as the detail waiting for your OK says master's. Tell me if that is wrong.", "hi-Latn": "Yeh fees master's ki hai, kyunki aapke OK ka intezaar kar rahi baat mein master's hai. Galat ho to bataiye.", hi: "यह फीस मास्टर्स की है, क्योंकि आपकी मंज़ूरी का इंतज़ार कर रही बात में मास्टर्स है। गलत हो तो बताइए।" },
+  bachelor: { en: "I am showing bachelor's fees, as the detail waiting for your OK says bachelor's. Tell me if that is wrong.", "hi-Latn": "Yeh fees bachelor's ki hai, kyunki aapke OK ka intezaar kar rahi baat mein bachelor's hai. Galat ho to bataiye.", hi: "यह फीस बैचलर्स की है, क्योंकि आपकी मंज़ूरी का इंतज़ार कर रही बात में बैचलर्स है। गलत हो तो बताइए।" },
 } as const;
 /** 29 Dec (T-20): a closing question that takes a level for granted ("right after your bachelor's, or a master's first?") when none was told asks for the level instead. `known` = the level the student gave. */
 const LEVEL_TAKEN = new RegExp(
@@ -1756,17 +1756,22 @@ export const handsToSites = (message: string, ask = "", nextStep = false): boole
 // they want or will go to is it, unless the other still stands open (asked about, or listed beside it).
 const NOT_COUNTRY = /(?<![\p{L}\p{M}])(?:not|instead\s+of|rather\s+than|over|forget|ignore|drop|skip|except|unlike|(?:(?:(?:do|does|did|wo|ca|would|should)n['\u2019]?t|never|cannot)\s+(?:\p{L}+\s+){0,2}?(?:want|like|prefer|go|going|choose|pick|consider)))(?![\p{L}\p{M}])([^.,;!?\n]*)/giu;
 const NO_COUNTRY = /(?<![\p{L}\p{M}])no\s+((?:the\s+)?\p{L}+)/giu;
-const COUNTRY_NOT = /([\p{L}\p{M}]+)(?:\s+(?:mein|me|ko|to|toh|में|को|तो))?\s+(?:nahi|nahin|nhi|mat|नहीं|नही|मत|ke\s+baj\w+|ki\s+jagah|के\s+बजाय|की\s+जगह)(?![\p{L}\p{M}])(?!\s+(?:pata|maloom|malum|socha|decide|पता|मालूम|सोचा))/giu;
+const COUNTRY_NOT = /([\p{L}\p{M}]+)(?:\s+(?:mein|me|ko|to|toh|में|को|तो))?\s+(?:nahi|nahin|nhi|mat|नहीं|नही|मत|ch+od\w*|छोड़\S*|ke\s+baj\w+|ki\s+jagah|के\s+बजाय|की\s+जगह)(?![\p{L}\p{M}])(?!\s+(?:pata|maloom|malum|socha|decide|पता|मालूम|सोचा))/giu;
 const CLAUSE_END = /([.,;:!?।？\n]+)|\s+(?:but|so|because|since|though|lekin|magar|isliye|kyunki|लेकिन|मगर|इसलिए|क्योंकि)\s+/giu;
 const OTHERS_WISH = /^\s*(?:and\s+|aur\s+|और\s+)?(?:my|our|mere|mera|meri|hamare|मेरे|मेरा|मेरी|हमारे)\s+(?:\p{L}+\s+)?(?:brother|sister|friend|cousin|parent|mother|father|mom|mum|dad|mummy|papa|uncle|aunt|wife|husband|family|teacher|bhai|behen|didi|dost|gharwal|भाई|बहन|दोस्त|माता|पिता|मम्मी|पापा|परिवार|घरवाल)/iu;
-const SPEAKS_OF_SELF = /(?<![\p{L}\p{M}])(?:i|we|main|mai|hum|mujhe|मैं|मुझे|हम)(?![\p{L}\p{M}])/iu;
-const LIVES_IN = /(?<![\p{L}\p{M}])(?:i\s+(?:live|stay|was\s+born|grew\s+up)|(?:i\s+(?:am|was)|i['\u2019]m)(?:\s+(?:now|currently|already|living|staying|based|originally|studying|working))?)\s+(?:now\s+|currently\s+)?(?:in|from)\s+((?:the\s+)?\p{L}+(?:\s+\p{L}+)?)|([\p{L}\p{M}]+)\s+(?:mein|me|में)\s+(?:reh\w+|रह\S+)/giu;
+/** 29 Dec (repair 3): "papa chahte hain Germany", "dost Germany ja raha hai": someone else is the one who wants or goes. "bhai Germany jana hai" only calls a friend, so a verb about the other person is needed. */
+const OTHERS_BARE = /^\s*(?:and\s+|aur\s+|और\s+)?(?:(?:the|all)\s+)?(?:brother|sister|friends?|cousin|parents?|mother|father|mom|mum|dad|mummy|papa|uncle|aunt|family|teacher|bhai|bhaiya|behen|didi|dost|gharwale?|भाई|बहन|दीदी|दोस्त|माता|पिता|मम्मी|पापा|परिवार|घरवाले)(?![\p{L}\p{M}])[^.,;!?।\n]*(?<![\p{L}\p{M}])(?:wants?|says?|said|likes?|prefers?|lives?|studies|works|went|is|are|chaht[eai]|bolt[eai]|keht[eai]|reht[eai]|(?:raha|rahi|rahe)\s+(?:hai|hain|h)|चाहत[ेाी]|बोलत[ेाी]|कहत[ेाी]|रहत[ेाी]|(?:रहा|रही|रहे)\s+(?:है|हैं))(?![\p{L}\p{M}])/iu;
+const SPEAKS_OF_SELF = /(?<![\p{L}\p{M}])(?:i|we|main|mai|hum|mujhe|hu|hun|hoon|मैं|मुझे|हम|हूँ|हूं)(?![\p{L}\p{M}])/iu;
+const LIVES_IN = /(?<![\p{L}\p{M}])(?<!(?:if|when|once|after|agar|that)\s)(?:i(?:['\u2019]ve|\s+have|\s+used\s+to)?\s+(?:lived?|stay(?:ed)?|work(?:ed)?|studied|been|was\s+born|grew\s+up)|(?:i\s+(?:am|was)|i['\u2019]m)(?:\s+(?:now|currently|already|living|staying|based|originally|studying|working))?)\s+(?:now\s+|currently\s+)?(?:in|from)\s+((?:the\s+)?\p{L}+(?:\s+\p{L}+)?)|([\p{L}\p{M}]+)\s+(?:mein|me|में)\s+(?:r[ae]h(?!n)\w+|रह(?!न)\S+|tha|thi|kaam\s+kart\w+|था|थी|काम\s+करत\S+)/giu;
 const CHOICE = /(?<![\p{L}\p{M}])(?:(?:want|wanna|like|love|plan|planning|going|decided)\s+to\s+(?:go|move|study|settle|apply|choose|pick|do)|i\s+(?:really\s+|only\s+|just\s+|still\s+)?(?:want|prefer|choose|chose|pick|picked)(?!\s+to(?![\p{L}\p{M}]))|(?:i\s+will|i['\u2019]ll)\s+(?:go|choose|pick|apply|take|study)|my\s+(?:target|choice|pick|final\s+choice|first\s+choice|dream)|chalega|chahiye|jaunga|jaungi|jaana?\s+(?:hai|chaht\w+)|karna\s+hai|pakka|final|चलेगा|चाहिए|जाऊँगा|जाऊंगा|जाऊँगी|जाऊंगी|जाना\s+(?:है|चाहत\S+))(?![\p{L}\p{M}])/iu;
 const STILL_WEIGHS = /(?<![\p{L}\p{M}])(?:or|between|vs|versus|either|both|compare|comparing|maybe|perhaps|if|agar|ya|shayad|dono|या|शायद|दोनों|अगर)(?![\p{L}\p{M}])/iu;
 const ASKS = /^\s*(?:should|shall|can|could|is|are|do|does|which|what|why|how|kya|kaun\w*|क्या|कौन\S*)(?![\p{L}\p{M}])/iu;
 /** "Germany? No, Ireland" / "Canada. Actually, Ireland": the country right after the correction. */
 const CORRECTION = /(?:^|[.,;!?।]\s*)(?:(?:no|nope|nah|nahi|नहीं)\s*,|(?:actually|sorry|i\s+mean)\s*,?)\s*([^.,;!?।\n]+)(?![^.,;!।\n]*\?)/giu;
-export function settledCountry(text: string): string | undefined {
+/** 29 Dec (repair 3): said only as a perhaps or a wish, or as not decided. Read only where the country would be SAVED (`firm`); a search button may still use it. */
+const HEDGE = /(?<![\p{L}\p{M}])(?:maybe|perhaps|might|may\s+(?:go|apply|choose|study)|wish|if|agar|shayad|ho\s+sakt\w+|kaash|शायद|अगर|काश|हो\s+सकत\S+)(?![\p{L}\p{M}])/iu;
+const NOT_DECIDED = /(?<![\p{L}\p{M}])(?:not\s+(?:yet\s+)?(?:sure|final|fixed|decided|confirmed)|(?:final|pakka|sure|decide|fix|confirm|पक्का|फाइनल|तय)\s+(?:nahi|nahin|nhi|नहीं|नही))(?![\p{L}\p{M}])/iu;
+export function settledCountry(text: string, firm = false): string | undefined {
   const abroad = (x: string): string[] => countriesInLocalized(x).filter((c) => c !== "india");
   const parts: { t: string; asked: boolean }[] = [];
   let at = 0;
@@ -1777,7 +1782,11 @@ export function settledCountry(text: string): string | undefined {
     for (const re of [NOT_COUNTRY, NO_COUNTRY, COUNTRY_NOT]) for (const m of t.matchAll(re)) for (const c of countriesInLocalized(m[1] ?? "")) out.add(c);
     for (const m of t.matchAll(LIVES_IN)) for (const c of abroad(m[1] ?? m[2] ?? "")) out.add(c);
   }
-  const mine = parts.filter(({ t }) => !(OTHERS_WISH.test(t) && !SPEAKS_OF_SELF.test(t)));
+  const mine = parts.filter(({ t }) => !((OTHERS_WISH.test(t) || OTHERS_BARE.test(t)) && !SPEAKS_OF_SELF.test(t)));
+  if (firm) {
+    const loose = mine.filter(({ t }) => abroad(t).length > 0).some(({ t }) => { const h = t.search(HEDGE), w = t.search(CHOICE); return NOT_DECIDED.test(t) || (h >= 0 && !(w >= 0 && w < h)); });
+    if (loose) return undefined;
+  }
   for (const { t } of mine) for (const c of countriesInLocalized(t)) if (!out.has(c)) all.add(c);
   let left = [...all];
   if (left.length > 1) left = left.filter((c) => c !== "india");
@@ -1906,8 +1915,8 @@ export function docsLanguageAsk(modelAsk: string | undefined, said: string, lang
   if ((modelAsk !== undefined && LANG_TEST_WORD.test(modelAsk)) || LANG_TEST_WORD.test(said.normalize("NFC"))) return undefined;
   const ask = dmy("Have you taken your English or German language test yet?", "Kya aapne English ya German language test de diya hai?", "क्या आपने अंग्रेज़ी या जर्मन भाषा का टेस्ट दे दिया है?", lang);
   const chips = ({ en: [["Yes, tests are done", "Yes, my language test is done"], ["Preparing for tests now", "I am preparing for the language test now"], ["Which language test is better?", "Which language test is better for Germany?"]],
-    "hi-Latn": [["Haan, test ho gaya", "Haan, mera language test ho gaya"], ["Abhi taiyari kar raha hoon", "Main abhi language test ki taiyari kar raha hoon"], ["Kaunsa test behtar hai?", "Germany ke liye kaunsa language test behtar hai?"]],
-    hi: [["हाँ, टेस्ट हो गया", "हाँ, मेरा भाषा का टेस्ट हो गया"], ["अभी तैयारी कर रहा हूँ", "मैं अभी भाषा के टेस्ट की तैयारी कर रहा हूँ"], ["कौन सा टेस्ट बेहतर है?", "जर्मनी के लिए कौन सा भाषा टेस्ट बेहतर है?"]] } as const)[lang].map(([label, a]) => ({ label, ask: a }));
+    "hi-Latn": [["Haan, test ho gaya", "Haan, mera language test ho gaya"], ["Abhi taiyari chal rahi hai", "Abhi language test ki taiyari chal rahi hai"], ["Kaunsa test behtar hai?", "Germany ke liye kaunsa language test behtar hai?"]],
+    hi: [["हाँ, टेस्ट हो गया", "हाँ, मेरा भाषा का टेस्ट हो गया"], ["अभी तैयारी चल रही है", "अभी भाषा के टेस्ट की तैयारी चल रही है"], ["कौन सा टेस्ट बेहतर है?", "जर्मनी के लिए कौन सा भाषा टेस्ट बेहतर है?"]] } as const)[lang].map(([label, a]) => ({ label, ask: a }));
   return { ask, chips };
 }
 /** The student asks to hear it again: nothing is left out of that reply. */

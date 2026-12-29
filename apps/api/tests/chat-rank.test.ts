@@ -56,11 +56,11 @@ function rankWorld(over: { port?: OptionDataPort; deps?: Partial<ChatApiDeps>; o
 }
 
 /** The student says the facts in chat (proposed), then confirms each one through the decision route. */
-async function sayAndConfirm(ctx: { w: ChatWorld; proposals: Map<string, Fact[]> }, tenant: string, studentId: string, facts: Fact[], confirm = true): Promise<string> {
+async function sayAndConfirm(ctx: { w: ChatWorld; proposals: Map<string, Fact[]> }, tenant: string, studentId: string, facts: Fact[], confirm = true, text = GERMANY_QUESTION): Promise<string> {
   const token = await studentToken(adult(studentId, tenant));
   const threadId = await newThread(ctx.w, token, studentId);
   ctx.proposals.set(`${tenant}|${studentId}`, facts);
-  const said = await call(ctx.w, "POST", turnsPath(studentId, threadId), { token, body: { text: GERMANY_QUESTION } });
+  const said = await call(ctx.w, "POST", turnsPath(studentId, threadId), { token, body: { text } });
   assert.equal(said.status, 200);
   await settle(); // p1-lk9 C2: extraction runs after the reply
   if (confirm) {
@@ -510,7 +510,7 @@ test("U6w cycle 1 C11 (checker B P3 / A note): non-vacuous C5: an anonymous rout
 
 test("S12 runtime ranking: confirmed canonical preference supersedes supplied alias without two countries", async () => {
  const ctx=rankWorld({deps:{profile:{facts:async()=>[{key:"preferred_country",value:"Germany",source:"vidysea" as const}]}}});
- try{const threadId=await sayAndConfirm(ctx,"tenant-a","stu-1",[{key:"target_country",value:"Canada"}]);const out=await rankTurn(ctx.w,"tenant-a","stu-1",threadId);
+ try{const threadId=await sayAndConfirm(ctx,"tenant-a","stu-1",[{key:"target_country",value:"Canada"}],true,"I want to study engineering in Canada.");const out=await rankTurn(ctx.w,"tenant-a","stu-1",threadId);
  assert.deepEqual(out.json.profileFactsUsed,[{key:"target-country",value:"Canada",source:"student-confirmed"}]);
  }finally{ctx.w.cleanup();}
 });

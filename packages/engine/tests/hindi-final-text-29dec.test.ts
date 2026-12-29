@@ -91,3 +91,11 @@ test("what can you do: one sentence and at most four short points, in three lang
     assert.doesNotMatch(cleaned, /साइन इन|sign in/iu, `${lang}: no-invite removal still works`);
   }
 });
+
+test("29 Dec: with the reply's source list given, a listed address is said by its site name and one that stands nowhere else is kept", () => {
+  const u = "https://www.josaa.nic.in/seats";
+  assert.equal(withoutBodyAddresses(`Official site: ${u}`, "", ["https://josaa.nic.in/"]), "Official site: josaa.nic.in");
+  assert.equal(withoutBodyAddresses(`Official site: ${u}`, "", ["https://other.org/a"]), `Official site: ${u}`);
+  assert.equal(withoutBodyAddresses(`Official site: ${u}`, "", []), `Official site: ${u}`);
+  assert.equal(withoutBodyAddresses(`Funds must be shown (${u}). Next.`, "", ["https://josaa.nic.in/"]), "Funds must be shown. Next.");
+});

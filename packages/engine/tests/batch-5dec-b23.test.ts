@@ -108,7 +108,7 @@ test("B2-3 graph: a Germany cost ask carries the fixed figure line and its sourc
     assert.equal(out.response.state, "ok", out.response.message);
     assert.match(out.response.message ?? "", /€11,904/u, q);
     assert.ok(out.response.sources.some((x) => x.url === DE_URL), JSON.stringify(out.response.sources));
-    assert.equal((out.response.message ?? "").split(DE_URL).length - 1, 1, "the figure line appears once");
+    assert.equal((out.response.message ?? "").split("india.diplo.de").length - 1, 1, "the figure line appears once, its source by its short site name");
   }
   assert.ok(seen.length > 0 && seen.every((q) => /11,904/u.test(q)), seen.join(" | "));
   const pl = await guest()("UK student visa funds kitne chahiye?", "pathlynks-preprod");

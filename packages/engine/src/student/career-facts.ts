@@ -85,12 +85,14 @@ const ALIASES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(?:डॉक्टर|मेडिकल|एमबीबीएस)$/u, "doctor"], [/^(?:इंजीनियर|इंजीनियरिंग)$/u, "engineer"], [/^(?:वकील|लॉ)$/u, "lawyer"], [/^पायलट$/u, "pilot"],
   [/^सीए$/u, "chartered accountant"], [/^मनोवैज्ञानिक$/u, "psychologist"], [/^(?:डिज़ाइनर|डिजाइनर)$/u, "designer"],
 ];
-const careerOf = (text: string): Career | undefined => {
+export const careerOf = (text: string): Career | undefined => {
   const t = text.trim().replace(/\s+/gu, " ");
   const named = CAREERS.find((c) => c.name === t.toLowerCase()) ?? CAREERS.find((c) => new RegExp(`^(?:${c.re.source})$`, c.re.flags).test(t));
   if (named !== undefined) return named;
   const alias = ALIASES.find(([re]) => re.test(t));
-  return alias === undefined ? undefined : CAREERS.find((c) => c.name === alias[1]);
+  if (alias !== undefined) return CAREERS.find((c) => c.name === alias[1]);
+  // A carried option may stand as its field ("actuarial science", "software engineering"): the whole option, never a part of it.
+  return CAREERS.find((c) => { const alt = FIELD_ALT[c.name]; return alt !== undefined && new RegExp(`^(?:${alt})$`, "iu").test(t); });
 };
 
 /** The careers of a text, once each, in the order they stand, by their full table names. */
@@ -132,7 +134,7 @@ const FIELD_ALT: Readonly<Record<string, string>> = {
   animator: String.raw`animation|एनिमेटर`,
 };
 interface CareerHit { readonly at: number; readonly end: number; readonly name: string }
-function careerFieldHits(text: string): CareerHit[] {
+export function careerFieldHits(text: string): CareerHit[] {
   const found: CareerHit[] = [];
   for (const c of CAREERS) {
     const alt = FIELD_ALT[c.name];
@@ -145,6 +147,7 @@ function careerFieldHits(text: string): CareerHit[] {
 /** The table careers a text names, by career name, field, person, plural or Hindi spelling, once each, in order. */
 export const careerFieldNamesIn = (text: string): string[] => careerFieldHits(text).map((h) => h.name);
 
+const FIELD_WORD_RE = /^[a-z ]*(?:science|analytics|analysis|engineering|development|cryptography|medicine|law|architecture|design|aviation|economics|psychology|pharmacy|nursing|journalism|animation)$/u;
 /**
  * 29 Dec (w7 T-03): the carried options of a reply that named careers as fields or in Hindi: the table careers it names, in order,
  * and the closed option words that match none of them, kept by their own words so the answer can say they have no figure.
@@ -153,8 +156,10 @@ export const careerFieldNamesIn = (text: string): string[] => careerFieldHits(te
 export function careerFieldList(answer: string, words: readonly string[], max: number): string[] {
   const hits = careerFieldHits(answer);
   if (hits.length < 2) return [];
+  // A field keeps the answer's own words ("data science"), a person or a Hindi spelling takes the table name.
+  const label = (h: CareerHit): string => { const own = answer.slice(h.at, h.end).toLowerCase().replace(/\s+/gu, " "); return FIELD_WORD_RE.test(own) && careerOf(own)?.name === h.name ? own : h.name; };
   const rest = words.filter((w) => !hits.some((h) => careerOf(w)?.name === h.name || answer.slice(h.at, h.end).toLowerCase().includes(w.toLowerCase().slice(0, 5)) || h.name.includes(w.toLowerCase().slice(0, 5))));
-  return [...hits.map((h) => h.name), ...rest].slice(0, max);
+  return [...hits.map(label), ...rest].slice(0, max);
 }
 const YEARS_AT_RE = /(\d+(?:\.\d+)?)(?:\s*(?:-|to|se|से)\s*\d+(?:\.\d+)?)?\s*(?:years?|yrs?|saal|साल)/iu;
 const CLAUSE_CUT_RE = /[,;:]|(?<![\p{L}\p{M}])(?:and|but|while|whereas|aur|lekin|par)(?![\p{L}\p{M}])|और|लेकिन/giu;

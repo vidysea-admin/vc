@@ -3016,18 +3016,20 @@ const hostOf = (u: string): string | undefined => { try { return new URL(/^www\.
 /**
  * 29 Dec (unit hindi): the sources are listed under the reply, so its body holds no raw address of another site. A bracketed or "see" address is
  * dropped with its brackets; a bare one is said by its short name ("uni-assist.de"), so the sentence round it stays whole. Kept: an address the
- * student asked for or typed, and the two sites' own page links (the page link lines the widget draws as buttons).
+ * student asked for or typed, the two sites' own page links (the page link lines the widget draws as buttons), and, when `listed` (the reply's
+ * source addresses) is given, an address whose site is not among them: a link the student can find nowhere else is never cut.
  */
 const OWN_SITE_HOST = /(?:^|\.)(?:vidysea|pathlynks)\.com$/iu;
-export function withoutBodyAddresses(text: string, question: string): string {
+export function withoutBodyAddresses(text: string, question: string, listed?: readonly string[]): string {
   if (!new RegExp(ADDRESS_SRC, "iu").test(text) || ADDRESS_ASK_RE.test(question)) return text;
   let removed = false;
+  const shown = listed === undefined ? undefined : new Set(listed.map(hostOf));
   const one = new RegExp(ADDRESS_SRC, "iu");
   const all = new RegExp(String.raw`\[([^\]\n]{1,200})\]\(\s*${ADDRESS_SRC}\s*\)|\s*[(\[（]\s*${ADDRESS_LEAD}${ADDRESS_SRC}\s*[)\]）]|${ADDRESS_SRC}`, "giu");
   let out = text.replace(all, (m: string, label?: string) => {
     const url = one.exec(m)![0];
     const host = hostOf(url);
-    if (host === undefined || OWN_SITE_HOST.test(host) || question.includes(url)) return m;
+    if (host === undefined || OWN_SITE_HOST.test(host) || question.includes(url) || (shown !== undefined && !shown.has(host))) return m;
     removed = true;
     if (label !== undefined) return label;
     return /^\s*[(\[（]/u.test(m) ? "" : host;

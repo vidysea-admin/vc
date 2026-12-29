@@ -247,3 +247,16 @@ test("review 2 (turn, signed in): a saved or waiting level and a saved subject a
     assert.match(JSON.stringify(out.response.ui ?? []), /ireland/iu);
   }
 });
+test("review 3: someone else's wish, a past stay and a dropped country are no choice; the student's own is", () => {
+  for (const t of ["mom wants Germany", "papa chahte hain Germany", "parents chahte hain Germany", "पापा जर्मनी चाहते हैं", "dost Germany ja raha hai", "I lived in Canada", "I stayed in Germany", "I work in Canada", "I studied in Germany",
+    "I lived in Ireland for 2 years", "I have worked in Germany", "main Germany mein rehta hoon", "main Canada mein kaam karta hoon"]) assert.equal(settledCountry(t), undefined, t);
+  for (const [t, c] of [["I studied in Germany, want Ireland", "ireland"], ["bhai Germany mein padh raha hai, mujhe Ireland jana hai", "ireland"], ["Germany ko chhodo, Ireland", "ireland"], ["Germany chodo, Ireland batao", "ireland"],
+    ["bhai Germany jana hai", "germany"], ["bhai Germany chahiye", "germany"], ["papa main Germany jana chahta hoon", "germany"], ["bhai Germany ja raha hu", "germany"], ["mujhe Germany mein rehna hai", "germany"], ["if I work in Germany after masters", "germany"],
+    ["मुझे जर्मनी में रहना है", "germany"], ["I want to work in Canada", "canada"], ["I want to live in Ireland", "ireland"]] as const) assert.equal(settledCountry(t), c, t);
+});
+test("review 3: a perhaps, a wish or 'not final' is never saved as the target country, a search button may still use it", () => {
+  for (const t of ["maybe Germany", "shayad Germany", "I might go to Germany", "wish I could go to Germany", "if Germany then fine", "agar Germany mile to", "Germany ho sakta hai", "Germany final nahi hai", "Germany pakka nahi hai", "शायद जर्मनी",
+    "I am not sure about Germany", "agar Germany mile to chalega", "जर्मनी पक्का नहीं है"]) assert.equal(settledCountry(t, true), undefined, t);
+  assert.equal(settledCountry("maybe Germany"), "germany");
+  for (const t of ["I want Germany if the fees are low", "Germany final hai", "Germany", "I want to go to Germany", "Mujhe Germany jana hai", "Which universities in Germany are good for CS?", "Germany in May"]) assert.equal(settledCountry(t, true), "germany", t);
+});

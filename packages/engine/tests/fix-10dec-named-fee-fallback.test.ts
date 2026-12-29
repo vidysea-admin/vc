@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { namedFeeFallback, JOSAA_URL } from "../src/tools/catalog.js";
+/** 29 Dec: a finished reply says a listed source by its short site name; the full address stands in the sources under it. */
+const JOSAA_SITE = "josaa.nic.in";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const AMOUNT = /\d{2,}|₹/u;
@@ -98,7 +100,7 @@ test("the live IIT hostel turn: an unsourced range is removed and the fixed repl
   );
   const out = await run("IIT hostel ka kharch kitna hota hai?");
   const m = out.response.message ?? "";
-  assert.ok(m.includes(JOSAA_URL), m);
+  assert.ok(m.includes(JOSAA_SITE), m);
   assert.doesNotMatch(m, /10,000|25,000/u, m);
   assert.doesNotMatch(m, /bharosemand jawab abhi mere paas nahi/u, m);
   assert.ok((out.response.sources ?? []).some((s: { url?: string }) => s.url === JOSAA_URL), JSON.stringify(out.response.sources));
@@ -149,7 +151,7 @@ test("follow-up: an unsourced range for one named college is replaced by the off
     const run = world({ text: range, sources: [] }, range);
     const out = await run(q);
     const m = out.response.message ?? "";
-    assert.ok(m.includes(JOSAA_URL), `${q}: ${m}`);
+    assert.ok(m.includes(JOSAA_SITE), `${q}: ${m}`);
     assert.doesNotMatch(m.replace(JOSAA_URL, ""), /50,000|1,50,000|₹/u, `${q}: ${m}`);
     const urls = (out.response.sources ?? []).map((s: { url?: string }) => s.url ?? "");
     assert.ok(urls.includes(JOSAA_URL), q);
@@ -180,7 +182,7 @@ test("follow-up: with IIT masked as [NAME] the JoSAA reply still goes out, with 
   const range = "[NAME] hostel fees aam taur par ₹50,000 se ₹1,50,000 per year hoti hai.";
   const out = await world({ text: range, sources: [] }, range, (q) => q.replace(/\bIIT\b/u, "[NAME]"))("IIT ki hostel fees kitni hai?");
   const m = out.response.message ?? "";
-  assert.ok(m.includes(JOSAA_URL), m);
+  assert.ok(m.includes(JOSAA_SITE), m);
   assert.match(m, /^IIT ki fees/u, m);
   assert.doesNotMatch(m, /\[NAME\]|50,000/u, m);
   // An official fixed reply with its link is an answered turn (B1-4 precedent).
@@ -192,7 +194,7 @@ test("follow-up: a turn that ended in the no-answer line gets the fee reply; an 
   const masked = (q: string) => q.replace(/\bIIT\b/u, "[NAME]");
   const counts: string[] = [];
   const out = await world({ text: "", sources: [] }, "", masked, true, counts)("IIT ki hostel fees kitni hai?");
-  assert.ok((out.response.message ?? "").includes(JOSAA_URL), out.response.message);
+  assert.ok((out.response.message ?? "").includes(JOSAA_SITE), out.response.message);
   // B1-4 precedent: answered state, and the no_answer count noAnswer already wrote stays (no second, "answered" count).
   assert.equal(out.response.state, "ok");
   assert.deepEqual(counts.filter((c) => c === "answered" || c === "no_answer"), ["no_answer"]);
@@ -204,7 +206,7 @@ test("follow-up negative: a stress turn about a named college's fee is never rep
   const range = "IIT hostel fees aam taur par ₹50,000 se ₹1,50,000 per year hoti hai.";
   // IIT masked, so the route-level reply cannot fire and only the finish-node check could replace the reply.
   const out = await world({ text: range, sources: [] }, range, (q) => q.replace(/\bIIT\b/u, "[NAME]"))("I am very stressed, what is the IIT hostel fee?");
-  assert.ok(!(out.response.message ?? "").includes(JOSAA_URL), out.response.message);
+  assert.ok(!(out.response.message ?? "").includes(JOSAA_SITE), out.response.message);
   assert.doesNotMatch(out.response.message ?? "", /confirmed figure|pakka aankda/u);
 });
 
@@ -212,7 +214,7 @@ test("follow-up negative: a guest no-source screen outage keeps its plain refusa
   const range = "IIT hostel fees aam taur par ₹50,000 se ₹1,50,000 per year hoti hai.";
   const out = await world({ text: range, sources: [] }, range, (q) => q, false, [], true)("IIT ki hostel fees kitni hai?");
   const m = out.response.message ?? "";
-  assert.ok(!m.includes(JOSAA_URL), m);
+  assert.ok(!m.includes(JOSAA_SITE), m);
   assert.doesNotMatch(m, /pakka aankda|50,000/u, m);
 });
 
@@ -222,7 +224,7 @@ test("bucket B (c): a thin reply with no amount and only site tool pages gets th
   const thin = "IIT Bombay ki exact hostel fee institute khud publish karta hai.";
   const out = await world({ text: thin, sources: [] }, thin)("IIT Bombay hostel fees kitni hai?");
   const m = out.response.message ?? "";
-  assert.ok(m.includes(JOSAA_URL), m);
+  assert.ok(m.includes(JOSAA_SITE), m);
   const urls = (out.response.sources ?? []).map((s: { url?: string }) => s.url ?? "");
   assert.ok(urls.includes(JOSAA_URL), JSON.stringify(urls));
   assert.equal(out.response.state, "ok");
@@ -256,10 +258,10 @@ test("077 batch: with the campus masked for a guest, the fee reply still names I
   const out = await world({ text: "", sources: [] }, "", (q) => q.replace(/\bBombay\b/u, "[CITY]"), true)("IIT Bombay ki exact hostel fee kitni hai?");
   const m = out.response.message ?? "";
   assert.match(m, /^IIT Bombay ki fees/u, m);
-  assert.ok(m.includes(JOSAA_URL), m);
+  assert.ok(m.includes(JOSAA_SITE), m);
   assert.doesNotMatch(m, /\[CITY\]|\[NAME\]/u, m);
   const named = await world({ text: "", sources: [] }, "", (q) => q.replace(/\bRahul\b/u, "[NAME]"), true)("IIT Rahul ki hostel fees kitni hai?");
   const n = named.response.message ?? "";
-  assert.ok(n.includes(JOSAA_URL), n);
+  assert.ok(n.includes(JOSAA_SITE), n);
   assert.doesNotMatch(n, /Rahul|\[NAME\]/u, n);
 });

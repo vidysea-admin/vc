@@ -3779,7 +3779,8 @@ test("29 Dec (hindi): the finished 'what can you do' reply is a lead and at most
       const t = await judgedTurn(q, general, partner);
       const lines = t.out.response.message.split("\n");
       assert.ok(lines.length >= 3 && lines.length <= 5, `${partner}: ${q}: ${lines.length} lines`);
-      assert.doesNotMatch(t.out.response.message, /https?:\/\//u, `${partner}: ${q}: no raw address`);
+      // The sites' own pages stay in the text: the widget turns them into buttons (withoutBodyAddresses).
+      assert.doesNotMatch(t.out.response.message.replace(/ \(https:\/\/[a-z-]+\.(?:vidysea|pathlynks)\.com[^\s()]*\)/gu, ""), /https?:\/\//u, `${partner}: ${q}: no raw address`);
       assert.doesNotMatch(t.out.response.message, /[\u0966-\u096F]/u, `${partner}: ${q}: one digit style`);
     }
   }
@@ -4380,7 +4381,10 @@ test("vidyax T-1..T-3: guidanceCorrection and guidanceHint", async () => {
   const fu1 = { q: "What careers are there other than engineering?", a: "Besides engineering, you could look at management (BBA, MBA), law, design or psychology." };
   const fu2 = { q: "Which of those pays better in India?", a: "Management and law usually pay better in India." };
   const fu3 = resolveGuestFollowUp("inme se kaunsa sabse kam saal ka course hai?", [fu1, fu2]);
-  assert.match(fu3, /\(among [a-z ]+\)$/, fu3);
+  assert.match(fu3, /\(among [a-z ]+(?:, [a-z ]+)*\)$/, fu3);
+  assert.equal(guidanceCorrection("Which is the shortest? (among john law, smith, lawyer)", "Listed: law, design and more."), undefined, "typed names are no options");
+  assert.match(guidanceCorrection("Which of those pays better in India? (among lawyer, designer, management in India)", "It depends on many things.") ?? "", /lawyer, designer, management/);
+  assert.equal(guidanceCorrection("Which of those pays better in India? (among lawyer, designer, management in India)", "Management usually pays better, then law."), undefined);
   assert.notEqual(guidanceCorrection(fu3, "Management courses BBA, MBA, Law, aur BA programs mein alag-alag tarah se padhaye jaate hain, design bhi."), undefined, "listing every option is no pick");
   assert.equal(guidanceCorrection(fu3, "Design sabse kam saal ka hai: 3 saal ka B.Des, jabki law 5 saal ka hai."), undefined, "a pick naming one or two options passes");
 });

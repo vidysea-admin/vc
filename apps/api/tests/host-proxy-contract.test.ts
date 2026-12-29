@@ -156,7 +156,10 @@ function widgetCalls(src = readFileSync(WIDGET_SRC, "utf8")): string[] {
   // Only count cached literals while the helper still uses the GET default.
   const cached = /function cachedGet\(path,\s*force\)\s*\{([\s\S]*?)\n    \}/.exec(src);
   assert.ok(cached);
-  assert.match(cached[1]!, /e\.pending\s*=\s*resource\(path\)\.then/);
+  assert.match(cached[1]!, /return cachedRead\(path,\s*force\);/, "the owner check hands the same path on");
+  const read = /function cachedRead\(path,\s*force\)\s*\{([\s\S]*?)\n    \}/.exec(src);
+  assert.ok(read);
+  assert.match(read[1]!, /e\.pending\s*=\s*resource\(path\)\.then/);
   assert.match(src, /async function resource\(path, method, body(?:, \w+)*\)\s*\{[^]*?var req = \{method:method \|\| 'GET'/);
   for (const call of src.matchAll(/cachedGet\(\s*['"](\/[^'"]+)['"]/g)) {
     out.add("GET " + call[1]!.split("?")[0]);

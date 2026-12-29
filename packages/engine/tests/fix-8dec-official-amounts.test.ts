@@ -124,7 +124,9 @@ test("PL-G-069 unit (10 Dec): the blog amount equal to the curated INZ figure is
     [{ url: REDIRECT, title: "iegc.nz" }])("New Zealand student visa funds requirement?");
   const m = out.response.message ?? "";
   assert.match(m, /NZD \$20,000 per year/, m);
-  assert.match(m, /immigration\.govt\.nz\/process-to-apply/, m);
+  // 29 Dec: the body says a listed source by its short site name; the full page address is in the sources.
+  assert.match(m, /immigration\.govt\.nz/, m);
+  assert.ok(out.response.sources.some((s) => /immigration\.govt\.nz\/process-to-apply/u.test(s.url ?? "")), JSON.stringify(out.response.sources));
 });
 
 test("PL-G-069 graph: the same amount from the official page with its year is shown", async () => {
