@@ -195,7 +195,7 @@ import { assessmentListHint, guidanceNextOptions } from "./classify.js";
 import { fitsAskOnSite, siteFollowUps, testAskTools } from "../tools/catalog.js";
 import { offersClosedScheme } from "./lang.js";
 import { pairPickHint, LEVEL_RULE, budgetInLakh } from "./lang.js";
-import { namesOtherSite, otherSiteWithPoints, BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, lastQuestionLine, payHint, workdayHint } from "./lang.js";
+import { namesOtherSite, otherSiteWithPoints, BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, QUESTION_ABOVE, lastQuestionLine, payHint, workdayHint } from "./lang.js";
 import { NO_REPORT_LINE, MISSING_ASSESSMENT_NAMES_BY_LANG, MISSING_LEARNING_STYLE_BY_LANG, REPORT_WORDS } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
@@ -3793,6 +3793,8 @@ function recallReply(input: StudentTurnInput, asked: readonly string[], replyLan
 }
 /** 29 Dec (w9): the personal test of a guest line, read without its study places ("masters in Germany" is no contact detail); a held line is never quoted. */
 function guestQuoteHeld(q: string): boolean {
+  // "How do I become an actuary?" is the plain way to ask about a career, not a word about the student: held only for a masked detail, own numbers or a hard moment.
+  if (q.trim().split(/\s+/u).length <= 9 && careerPathReply(q, "en") !== undefined && maskGuestIdentifiers(q).spans.length === 0 && !/\d/u.test(q) && !distressAsk(q) && !guestOwnDataAsk(q)) return false;
   const places = maskGuestIdentifiers(q).spans.filter((x) => x.tag === "CITY" && countriesInLocalized(x.text).length > 0);
   return guestTextIsPersonal(places.reduce((t, x) => t.replaceAll(x.text, "abroad"), q));
 }
@@ -3811,7 +3813,7 @@ function lastQuestionReply(input: StudentTurnInput, lang: ReplyLang): string | u
   const q = typedLines.filter((t) => t.trim() !== "" && t.trim() !== OUTCOME_TURN_TEXT && !ASKED_BEFORE_RE.test(t)).at(-1)?.replace(/\s+/gu, " ").trim();
   // Only a plain study or career question is said back: never one that may show distress, and none with a contact detail.
   // 29 Dec: a country name ("masters in Germany") is a study place, not a contact detail: it withholds no question; a person's name that is also a country (Georgia) still does.
-  const last = q !== undefined && !namesOtherSite(input.text, tenantId) && ((guest && guestQuoteHeld(q)) || distressAsk(q) || HARD_LINE_RE.test(q) || maskGuestIdentifiers(q).spans.some((x) => x.tag !== "CITY" || countriesInLocalized(x.text).length === 0) || !(saysStudy(q) || asksAFact(q) || STUDY_WORD_RE.test(q))) ? undefined : lastQuestionLine(q, lang, input.text, tenantId);
+  const last = q !== undefined && !namesOtherSite(input.text, tenantId) && ((guest && guestQuoteHeld(q)) || distressAsk(q) || HARD_LINE_RE.test(q) || maskGuestIdentifiers(q).spans.some((x) => x.tag !== "CITY" || countriesInLocalized(x.text).length === 0) || !(saysStudy(q) || asksAFact(q) || STUDY_WORD_RE.test(q) || careerFieldHits(q).length > 0)) ? undefined : lastQuestionLine(q, lang, input.text, tenantId);
   // "What is my budget and what was I asking about?": the detail asked by name is said too.
   const also = last && !guest && recallReply(input, [...input.text.matchAll(OWN_DETAIL_RE)].map((m) => m[1]!).slice(0, 3), lang);
   return also ? `${also}\n\n${last}` : last;
@@ -5423,11 +5425,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (publicNav) return { ...langState, result: publicNav };
         // 29 Dec (w9): "what was I asking before?" is about this very chat, which the guest's own browser holds: no private record, so no sign-in line.
         if (onlyAsksBefore(input.text) && !stressSignal(input.text) && !distressAsk(input.text) && !guestOwnDataAsk(input.text) && maskGuestIdentifiers(input.text).spans.length === 0) {
-          const lastAsked = lastQuestionReply(input, langState.replyLang ?? "en");
-          if (lastAsked !== undefined) {
-            await count("answered");
-            return { ...langState, result: { response: emptyResponse(input, "ok", lastAsked), claimSourceKinds: [], noToolReply: true } };
-          }
+          // A line that is not said back (a contact detail, a hard moment) gets the honest line, never "your grades are private": the chat itself shows it.
+          await count("answered");
+          return { ...langState, result: { response: emptyResponse(input, "ok", lastQuestionReply(input, langState.replyLang ?? "en") ?? QUESTION_ABOVE[langState.replyLang ?? "en"]), claimSourceKinds: [], noToolReply: true } };
         }
         // tool-first: an ask for a sign-in site tool names the tool and says sign-in is needed (no link); the student's own numbers keep the plain sign-in text.
         // Review D: "write my SOP" / "help me write a statement of purpose" names SOP Checker (sign-in), not the topic decline.

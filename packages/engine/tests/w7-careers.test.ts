@@ -550,13 +550,20 @@ test("29 Dec w9: a guest's 'what was I asking before?' gets the last question of
   assert.doesNotMatch(en.message, /sign in/iu);
   assert.equal(en.modelCalls, 0);
   assert.match((await w9Guest("main pehle kya pooch raha tha?", talk, "vidysea-dev")).message, /masters in Germany/u);
+  // A career ask with no study word in it is a question to give back too (live, 29 Dec: it got "your grades are private").
+  for (const site of ["pathlynks-preprod", "vidysea-dev"]) for (const q of ["How do I become an actuary?", "pilot kaise bante hain?", "वकील कैसे बनते हैं?", "How can I become a chartered accountant?"]) {
+    const said = (await w9Guest("What was I asking before?", [{ q, a: "A degree, then exams." }], site)).message;
+    assert.ok(said.includes(`Your last question here was: "${q}"`), `${site} ${q}: ${said}`);
+  }
   assert.match((await w9Guest("What was I asking before?", [], "vidysea-dev")).message, /There is no earlier question in this chat/u);
   assert.match((await w9Guest("What was I asking on PathLynks?", talk, "vidysea-dev")).message, /can't see your PathLynks chat/u);
 });
 test("29 Dec w9: a guest's earlier line that holds something personal or a hard moment is not said back", async () => {
-  for (const q of ["My name is Rohan Mehta, which college is good for me?", "Call me on 98765 43210 about masters fees", "Which stream if my father beats me?", "I want to die, is science hard?", "My email is rohan@example.com, which course?", "Can Priya Sharma get admission in Germany?"]) {
+  for (const q of ["My name is Rohan Mehta, which college is good for me?", "Call me on 98765 43210 about masters fees", "Which stream if my father beats me?", "I want to die, is science hard?", "My email is rohan@example.com, which course?", "Can Priya Sharma get admission in Germany?", "How can Priya Sharma become a doctor?", "I scored 82%, how do I become a lawyer?"]) {
     const r = await w9Guest("What was I asking before?", [{ q, a: "Let us look at that." }], "vidysea-dev");
-    assert.doesNotMatch(r.message, /Rohan|98765|beats|die|example\.com|Priya/u, `${q}: ${r.message}`);
+    assert.doesNotMatch(r.message, /Rohan|98765|beats|die|example\.com|Priya|82/u, `${q}: ${r.message}`);
+    if (!/beats me|want to die/u.test(q)) assert.equal(r.message, "Your earlier messages are still above in this chat. What would you like to look at next?", q);
+    else assert.match(r.message, /14416|1098/u, q); // the hard moment comes first, whatever is asked next
   }
 });
 test("29 Dec w9: a second ask in the same message, own records and stress do not take the 'asked before' line", async () => {

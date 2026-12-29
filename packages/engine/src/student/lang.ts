@@ -3035,6 +3035,12 @@ export function otherSiteWithPoints(points: readonly string[], lang: ReplyLang, 
     "hi-Latn": `Aapki ${other} wali chat yahan se nahi dikhti, sirf ${here} ki yeh chat dikhti hai. Aapki batayi yeh baatein mere paas hain: ${said}. Kya wahan isi ke baare mein pooch rahe the?`,
   }[lang];
 }
+/** 29 Dec: the guest's last line is not said back here, and the chat on their own screen still shows it. Hindi and Hinglish NOT human-vetted. */
+export const QUESTION_ABOVE = {
+  en: "Your earlier messages are still above in this chat. What would you like to look at next?",
+  hi: "आपके पहले के संदेश इसी चैट में ऊपर हैं। अब क्या देखना है?",
+  "hi-Latn": "Aapke pehle ke messages isi chat mein upar hain. Ab kya dekhna hai?",
+} as const;
 export function lastQuestionLine(q: string | undefined, lang: ReplyLang, asked = "", tenantId = ""): string {
   // 24 Dec (S-27): they asked about the other site's chat, which is not read here. This chat's question is never passed off as that one.
   const [other, here] = sitePair(tenantId);
