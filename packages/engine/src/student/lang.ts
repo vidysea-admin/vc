@@ -3100,14 +3100,15 @@ export function studyAsks(p: TalkPoints, lang: ReplyLang): Record<TalkAspect, { 
   };
 }
 /** "What was I asking on the other site?", from the topic the student brought over: the topic, and two asks to go on with. `points` undefined = the label is said as it is. */
-export function broughtTopicReply(label: string, points: TalkPoints | undefined, lang: ReplyLang, tenantId: string): { message: string; chips: { label: string; ask: string }[] } {
+export function broughtTopicReply(label: string, points: TalkPoints | undefined, lang: ReplyLang, tenantId: string): { message: string; topic: string; chips: { label: string; ask: string }[] } {
   const [other] = sitePair(tenantId), it = points ? studySaid(points, lang) : label, aspect = points?.aspect;
   const what = !aspect ? it : lang === "en" ? `${{ documents: "the documents for", cost: "the cost of", scholarships: "scholarships for", visa: "the student visa for", apply: "how to apply for", universities: "universities for" }[aspect]} ${it}`
     : `${it} ${(lang === "hi" ? { documents: "के दस्तावेज़ों", cost: "के खर्च", scholarships: "की स्कॉलरशिप", visa: "के स्टूडेंट वीज़ा", apply: "के लिए आवेदन करने", universities: "की यूनिवर्सिटी" }
       : { documents: "ke documents", cost: "ke kharche", scholarships: "ki scholarships", visa: "ke student visa", apply: "ke liye apply karne", universities: "ki universities" })[aspect]}`;
   const asks = points && studyAsks(points, lang);
+  const topic = { en: `On ${other} you were asking about ${what}.`, hi: `${other} पर आपका सवाल ${what} के बारे में था।`, "hi-Latn": `${other} par aapka sawaal ${what} ke baare mein tha.` }[lang];
   return {
-    message: { en: `On ${other} you were asking about ${what}. Shall we go on with that?`, hi: `${other} पर आपका सवाल ${what} के बारे में था। क्या वहीं से आगे बढ़ें?`, "hi-Latn": `${other} par aapka sawaal ${what} ke baare mein tha. Kya wahin se aage badhein?` }[lang],
+    topic, message: `${topic} ${{ en: "Shall we go on with that?", hi: "क्या वहीं से आगे बढ़ें?", "hi-Latn": "Kya wahin se aage badhein?" }[lang]}`,
     chips: asks ? [asks[aspect ?? "documents"], aspect === "universities" ? asks.documents : asks.universities] : [],
   };
 }
@@ -3115,14 +3116,15 @@ const GO_ON_RE = new RegExp([
   // "where was I shortlisted?", "what was I doing wrong?" and "where I left my degree" ask something else.
   String.raw`(?:\bwhere\s+(?:were\s+we|was\s+i|(?:did\s+)?(?:we|i)\s+(?:left|leave|stop(?:ped)?|were|was)(?:\s+off)?)|\bwhat\s+(?:were\s+we|was\s+i|we\s+were|i\s+was)\s+(?:asking|talking|discussing|saying|doing|looking))(?=\W*$|\W+(?:please|pls)\b|\s+(?:about|at|on|with|before|last|earlier|yesterday|there|then|again|from|and|asking|talking)\b)`,
   String.raw`\b(?:continue|carry\s+on|go\s+on|resume|pick\s+(?:(?:it|this|that)\s+)?up)\s+(?:(?:it|this|that|with|from|on|to)\s+)*(?:(?<=\bfrom\s)there|pathlynks|(?:my|our|the|that)\s+(?:last\s+|previous\s+|old\s+|earlier\s+)?(?:pathlynks\s+)?(?:chat|talk|conversation|discussion|question|topic))\b`,
-  String.raw`^\W*(?:(?:ok(?:ay)?|yes|so|please|hi|hello|let['’]?s)\W+)*(?:continue|carry\s+on|go\s+on|resume|aage\s+bad\w*)(?:\W+please)?\W*$`,
+  String.raw`^\W*(?:(?:ok(?:ay)?|yes|so|please|hi|hello|let['’]?s)\W+)*(?:(?:can|could|shall)\s+we\s+)?(?:continue|carry\s+on|go\s+on|resume|aage\s+bad\w*(?:\s+hai?n)?)(?:\W+please)?\W*$`,
+  String.raw`^\W*(?:(?:ठीक|हाँ|हां|जी|चलो|चलिए)\W+)*(?:आगे\s+बढ[\p{L}\p{M}]*|जारी\s+रख[\p{L}\p{M}]*)(?:\s+हैं)?\W*$`,
   // "kahan" and "hum ... baat" only in the past: "kahan rukna chahiye?" and "hum kya baat karein?" ask something else.
   String.raw`\b(?:jaha+n?|waha+n?|wahi+n?)\s+(?:(?:se|tak|par|pe|hum|ham|hu?mne|hamne|maine|main|baat)\s+){0,3}(?:chh?od\w*|ruk\w*|the\b|aage\s+bad\w*|continue|shuru\s+kar\w*)|\bkaha+n?\s+(?:\p{L}+\s+){0,3}(?:chh?od[aei]|ruk[aei]|the)\b|\b(?:hum|ham|hu?mne|hamne)\s+(?:log\s+)?(?:\p{L}+\s+){0,3}(?:kya|kis)\s+(?:\p{L}+\s+){0,3}baat\w*\s+(?:\p{L}+\s+){0,2}th[aei]\b|\bkya\s+baat\w*\s+(?:(?:kar|ho|chal)\w*\s+rah\w*|hui)\s+th[aei]\b|\bwali\s+baat\w*\s+(?:aage|continue|phir)\b`,
   String.raw`(?:जहाँ|जहां|वहाँ|वहां|वहीं|वहीँ)\s+(?:\S+\s+){0,3}?(?:छोड|रुक|थे|आगे\s+बढ|शुरू)|(?:कहाँ|कहां)\s+(?:\S+\s+){0,3}?(?:छोड\S*|रुक[ाेी]|थे)(?![\p{L}\p{M}])|(?:हम|किस|क्या)\s+(?:\S+\s+){0,4}?बात\S*\s+(?:\S+\s+){0,2}?थ[ाेी](?![\p{L}\p{M}])`,
 ].join("|"), "iu");
 /** The only words "where were we?" is said in. A country, a cost, "my marks" or any other word makes it a question of its own. */
 const WHERE_WORDS: ReadonlySet<string> = new Set((`what where which when was were we i did do you remember recall the a that this it there then here about at on in from to of with my our us me last previous old earlier before time
-  yesterday today just now again please pls so ok okay yes yeah hi hello hey let lets s can could would like want continue carry go going resume pick picked picking up left leave leaving off stop stopped asking talking saying discussing doing
+  yesterday today just now again shall please pls so ok okay yes yeah hi hello hey let lets s can could would like want continue carry go going resume pick picked picking up left leave leaving off stop stopped asking talking saying discussing doing
   looking ask asked talk talked chat conversation discussion question topic site website other pathlynks path lynks links vidysea tell remind back take start started and exactly actually thing same
   main mai mein maine mujhe hum ham humne hamne hu humara hamara humari hamari log kya kis kiske kiski kahan kaha kahaan jahan jaha jahaan wahan waha wahaan wahin wahi yahan yaha se tak par pe ka ki ke ko baare bare baat baatein baatcheet
   kar karte karta karti kiya ho hui hua rah raha rahe rahi rha rhe rhi tha thi the thaa thee pooch puch poochh puchh poocha pucha poochha puchha poochi puchi pooche puche poochta puchta poochti puchti sawal sawaal aakhri akhri pichhla pichla pichhli pichli pichhle pichle pehle
@@ -3140,6 +3142,14 @@ export function asksWhereWeWere(text: string): boolean {
   if ((text.normalize("NFC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).some((w) => !WHERE_WORDS.has(w))) return false;
   return parts.length > 0 && parts.length <= 3 && parts.every((x) => x.trim().split(/\s+/u).length <= 16 && (ASKED_BEFORE_RE.test(x) || GO_ON_RE.test(x) || /^\W*(?:hi|hello|hey|namaste|नमस्ते|ok(?:ay)?|please|thanks|thank you|धन्यवाद)\W*$/iu.test(x)))
     && parts.some((x) => ASKED_BEFORE_RE.test(x) || GO_ON_RE.test(x)) && !SECOND_ASK_RE.test(text);
+}
+/** 30 Dec (S-27): the student does not only ask what the talk was about, but says to go on with it. Read together with asksWhereWeWere. */
+const SAYS_GO_ON = /\b(?:continue|carry\s+on|go\s+on|resume|pick\s+(?:(?:it|this|that)\s+)?up|aage\s+bad\w*|shuru\s+kar\w*)\b|आगे\s+बढ|जारी\s+रख|शुरू\s+कर/iu;
+/** The words the Vidysea widget's own "Continue here" button sends around the topic (goOnAsk in vc-widget.js). */
+const PRESSED_GO_ON = /^(?:let['’]s continue with \u0000|\u0000 पर आगे बात करते हैं)[^\p{L}\p{N}]*$/iu;
+export function saysGoOn(text: string, topic: string): boolean {
+  const t = text.normalize("NFC").trim();
+  return (asksWhereWeWere(t) && SAYS_GO_ON.test(t)) || PRESSED_GO_ON.test(t.toLowerCase().replace(topic.toLowerCase(), "\u0000"));
 }
 /** A second ask in the same message ("... and what does Canada cost?"). */
 export const SECOND_ASK_RE = /(?<![\p{L}\p{M}])(?:and|also|aur|और)\s+(?:also\s+)?(?:what|how|which|when|where|who|is|are|can|do|does|tell|show|kya|kitn\p{L}*|kaise|kaun|क्या|कितन\p{L}*|कैसे|कौन)(?![\p{L}\p{M}])/iu;

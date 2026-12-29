@@ -2075,10 +2075,27 @@ export function germanyDocumentList(text: string, lang: Lang, own = "", given?: 
   const src = (id: string, title: string, url: string): Source => ({ id, kind: "web", title, url });
   return { message, sources: [src("de-docs-aps", "APS India: apply for APS verification", APS_PROCESS_URL), src("de-docs-uniassist-fees", "uni-assist: FAQs, apply online", UA_FEES_URL)] };
 }
+/** 30 Dec (S-27): the talk about the papers for Germany goes on in a new chat: what comes first, in order (the full list stood in the earlier chat). Same checked facts as germanyDocumentList.
+ *  Undefined for a student schooled outside India. Hindi and Hinglish NOT human-vetted. */
+export function germanyDocumentsFirst(level: "Bachelor" | "Master" | "Doctorate" | undefined, lang: Lang, own: string): { message: string; sources: Source[] } | undefined {
+  if (schoolingNotIndia(own)) return undefined;
+  const school = level === "Bachelor";
+  return {
+    message: dmy(
+      `Let's go on from there. What to do first:\n- Collect your transcripts and ${school ? "school certificates" : level === undefined ? "degree or school certificates" : "degree certificate"} (your current papers if you are still studying): the next step needs them.\n- APS certificate: APS India checks these papers, which takes at least two weeks.\n- Language proof: an English or a German test, whichever the course asks for.`,
+      `Wahin se aage badhte hain. Pehle yeh karein:\n- Apne transcripts aur ${school ? "school certificates" : level === undefined ? "degree ya school certificates" : "degree certificate"} jama karein (abhi padh rahe hain to abhi tak ke papers): agle step mein yahi lagte hain.\n- APS certificate: APS India yahi papers check karta hai, kam se kam do hafte lagte hain.\n- Language proof: English ya German test, jo course maange.`,
+      `वहीं से आगे बढ़ते हैं। पहले यह करें:\n- अपने ट्रांसक्रिप्ट और ${school ? "स्कूल सर्टिफ़िकेट" : level === undefined ? "डिग्री या स्कूल सर्टिफ़िकेट" : "डिग्री सर्टिफ़िकेट"} जमा करें (पढ़ाई चल रही हो तो अब तक के कागज़): अगले कदम में यही लगते हैं।\n- APS सर्टिफ़िकेट: APS India यही कागज़ जाँचता है, कम से कम दो हफ़्ते लगते हैं।\n- भाषा का प्रमाण: अंग्रेज़ी या जर्मन टेस्ट, जो कोर्स माँगे।`, lang),
+    sources: [{ id: "de-docs-aps", kind: "web", title: "APS India: apply for APS verification", url: APS_PROCESS_URL },
+      { id: "de-docs-uniassist-certs", kind: "web", title: "uni-assist: educational certificates and translations", url: UA_CERTS_URL }],
+  };
+}
 /** 29 Dec (T-13, S-13 phone): the documents list names a language test, so while that is open the question under it is about the language test and the buttons answer that question
  *  (the model's own closing question was once about the intake, with intake buttons). Undefined when the model's question already is about the test, or the student has spoken of a test. */
 const LANG_TEST_WORD = /(?<![\p{L}\p{M}])(?:language|ielts|toefl|pte|duolingo|testdaf|goethe|dsh|dsd|bhasha)(?![\p{L}\p{M}])|भाषा|आईईएलटीएस|टोफेल/iu;
-export function docsLanguageAsk(modelAsk: string | undefined, said: string, lang: Lang): { ask: string; chips: { label: string; ask: string }[] } | undefined {
+/** A saved "Preferred language: Hindi" is about the chat, not about a language test. */
+const CHAT_LANGUAGE_FACT = /^[\t ]*(?:(?:preferred|chat|reply|spoken|home|native|first)[ _]+)?languages?[\t ]*:[\t ]*(?:(?:hindi|english|hinglish|tamil|telugu|marathi|bengali|gujarati|punjabi|kannada|malayalam|urdu|odia|assamese|and)[ ,&\/]*)+$/gimu;
+export function docsLanguageAsk(modelAsk: string | undefined, told: string, lang: Lang): { ask: string; chips: { label: string; ask: string }[] } | undefined {
+  const said = told.replace(CHAT_LANGUAGE_FACT, "");
   if ((modelAsk !== undefined && LANG_TEST_WORD.test(modelAsk)) || LANG_TEST_WORD.test(said.normalize("NFC"))) return undefined;
   const ask = dmy("Have you taken your English or German language test yet?", "Kya aapne English ya German language test de diya hai?", "क्या आपने अंग्रेज़ी या जर्मन भाषा का टेस्ट दे दिया है?", lang);
   const chips = ({ en: [["Yes, tests are done", "Yes, my language test is done"], ["Preparing for tests now", "I am preparing for the language test now"], ["Which language test is better?", "Which language test is better for Germany?"]],

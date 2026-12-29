@@ -65,7 +65,7 @@ import { asksOneLine } from "./lang.js";
 import { GUESSED_LEVEL_NOTE, budgetFitWords, apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
 import { withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, addressedToYou, leaningCountry, germanyFirstStep, withoutChangeFiller, settledCountry } from "../tools/catalog.js";
 import { withoutTakenLevelQuestion, withoutRedundantLevelQuestion } from "../tools/catalog.js";
-import { splitQuestionTail, finderLine, handsToSites, holdsRealStep, fundsRupeeLine, germanyCostSigned, germanyDocumentList, siteHandOffAsk } from "../tools/catalog.js";
+import { splitQuestionTail, finderLine, handsToSites, holdsRealStep, fundsRupeeLine, germanyCostSigned, germanyDocumentList, germanyDocumentsFirst, siteHandOffAsk } from "../tools/catalog.js";
 import { type CatalogTool, pageOpensLine, pairMissingPart, asksCheaperOf, asksOnlyCheaper, pairCostVerdict, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, docsLanguageAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
@@ -195,7 +195,7 @@ import { assessmentListHint, guidanceNextOptions } from "./classify.js";
 import { fitsAskOnSite, siteFollowUps, testAskTools } from "../tools/catalog.js";
 import { offersClosedScheme } from "./lang.js";
 import { pairPickHint, LEVEL_RULE, budgetInLakh } from "./lang.js";
-import { namesOtherSite, otherSiteWithPoints, asksWhereWeWere, namesOwnSubject, broughtTopicReply, studyAsks, SECOND_ASK_RE, BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_OWN_DATA_REPEAT_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, QUESTION_ABOVE, lastQuestionLine, payHint, workdayHint } from "./lang.js";
+import { namesOtherSite, otherSiteWithPoints, asksWhereWeWere, saysGoOn, namesOwnSubject, broughtTopicReply, studyAsks, SECOND_ASK_RE, BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_OWN_DATA_REPEAT_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, QUESTION_ABOVE, lastQuestionLine, payHint, workdayHint } from "./lang.js";
 import { NO_REPORT_LINE, MISSING_ASSESSMENT_NAMES_BY_LANG, MISSING_LEARNING_STYLE_BY_LANG, REPORT_WORDS } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
@@ -3849,15 +3849,26 @@ function lastQuestionReply(input: StudentTurnInput, lang: ReplyLang): string | u
 }
 /** 30 Dec (S-27): "what was I asking there?" or "where were we?", from the topic this student brought over (closed words). A chat that has a question of its own answers with that, unless the other site is named.
  *  "What was I asking about the UK visa?" names its own subject: it gets the topic only when that is what was brought over. */
-function broughtTopic(input: StudentTurnInput, lang: ReplyLang): { message: string; chips: { label: string; ask: string }[] } | undefined {
+function broughtTopic(input: StudentTurnInput, lang: ReplyLang): { message: string; chips: { label: string; ask: string }[]; sources?: Source[] } | undefined {
   if (input.mode !== "authenticated" || !input.carriedTopic || distressAsk(input.text)) return undefined;
   // Only the clause that asks back is read: "what was I asking there, and what is my budget?" still gets the topic.
   const label = input.carriedTopic.toLowerCase(), asked = input.text.split(/[,;?？!।\n]+|\.\s|(?<![\p{L}\p{M}])(?:and|aur|और)(?![\p{L}\p{M}])/iu).filter((x) => ASKED_BEFORE_RE.test(x)).join(" ") || input.text;
   const named = [...countriesInLocalized(asked), fieldIn(asked) ?? "", ...(asked.toLowerCase().match(new RegExp(STUDY_WORD_RE.source, "giu")) ?? []).filter((w) => w !== "abroad").map((w) => w.slice(0, 6))].filter((w) => w !== "");
   // A subject no list knows ("the interview", "hostels") is a subject of its own too.
-  if (!asksWhereWeWere(input.text) && (asked.search(OWN_DETAIL_RE) >= 0 || named.some((w) => !label.includes(w.toLowerCase())) || (named.length === 0 && namesOwnSubject(asked)))) return undefined;
+  const goOn = saysGoOn(input.text, input.carriedTopic);
+  // The Hindi button carries the English label, so its own words say the language.
+  if (goOn && /\p{Script=Devanagari}/u.test(input.text)) lang = "hi";
+  if (!goOn && !asksWhereWeWere(input.text) && (asked.search(OWN_DETAIL_RE) >= 0 || named.some((w) => !label.includes(w.toLowerCase())) || (named.length === 0 && namesOwnSubject(asked)))) return undefined;
   const ownQuestion = memoryTurns(input, 50).some(({ q }) => !asksWhereWeWere(q) && !isSmallTalk(q));
-  return ownQuestion && !namesOtherSite(input.text, input.auth.tenantId) ? undefined : broughtTopicReply(input.carriedTopic, talkPoints(input.carriedTopic), lang, input.auth.tenantId);
+  if (ownQuestion && !namesOtherSite(input.text, input.auth.tenantId)) return undefined;
+  const points = talkPoints(input.carriedTopic), reply = broughtTopicReply(input.carriedTopic, points, lang, input.auth.tenantId);
+  // 30 Dec (S-27): "continue" goes on in the same reply where the next step is checked (the papers for Germany); another topic is offered with its buttons.
+  const facts = allowedFacts(input).map((f) => `${f.key}: ${f.value}`).join("\n");
+  const first = goOn && points?.aspect === "documents" && points.place === "Germany" ? germanyDocumentsFirst(points.level, lang, facts) : undefined;
+  if (!points || !first) return reply;
+  const { universities } = studyAsks(points, lang), test = docsLanguageAsk(undefined, facts, lang);
+  const ask = test?.ask ?? { en: "Shall we look for universities for it next?", hi: "क्या अब इसके लिए यूनिवर्सिटी देखें?", "hi-Latn": "Kya ab iske liye universities dekhein?" }[lang];
+  return { message: `${reply.topic} ${first.message}\n\n${ask}`, chips: test ? [...test.chips.slice(0, 2), universities] : [universities, reply.chips[0]!], sources: first.sources };
 }
 /** 29 Dec (S-27): "what was I asking on the other site?": the study, place and intake this site holds of the student (waiting ones first, never a site record), and two asks to go on with. */
 function otherSitePoints(input: StudentTurnInput, lang: ReplyLang): { message: string; chips: { label: string; ask: string }[] } | undefined {
@@ -5896,14 +5907,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const oneDetail = (names: readonly string[]) => {
         const asksBack = ASKED_BEFORE_RE.test(input.text), replyLang = langState.replyLang ?? "en";
         const points = (asksBack || (names.length > 0 && names.every((n) => factKeyForm(n) === "last_question")) ? broughtTopic(input, replyLang) : undefined) ?? (asksBack && !stressSignal(input.text) ? otherSitePoints(input, replyLang) : undefined);
-        if (points) return { ...langState, result: { response: emptyResponse(input, "ok", points.message), selectedTool: "profile_view" as const, claimSourceKinds: [], noToolReply: true, nextChips: points.chips } };
+        if (points) return { ...langState, result: { response: { ...emptyResponse(input, "ok", points.message), sources: "sources" in points ? points.sources ?? [] : [] }, selectedTool: "profile_view" as const, claimSourceKinds: [], noToolReply: true, nextChips: points.chips } };
         const message = stressSignal(input.text) ? undefined : names.some((n) => factKeyForm(n) === "last_question") && (ASKED_BEFORE_RE.test(input.text) || names.every((n) => factKeyForm(n) === "last_question")) ? lastQuestionReply(input, langState.replyLang ?? "en") : recallReply(input, names.filter((n) => factKeyForm(n) !== "last_question"), langState.replyLang ?? "en");
         return message === undefined ? undefined : { ...langState, result: { response: emptyResponse(input, "ok", message), selectedTool: "profile_view" as const, claimSourceKinds: [], noToolReply: true } };
       };
       if (input.mode === "authenticated" && platformOfPartner(input.auth.tenantId)) {
         // 30 Dec (S-27): the student came over from PathLynks and asks to go on: the topic they brought answers at once.
-        const brought = input.carriedTopic && asksWhereWeWere(input.text) ? broughtTopic(input, langState.replyLang ?? "en") : undefined;
-        if (brought) return { ...langState, result: { response: emptyResponse(input, "ok", brought.message), selectedTool: "profile_view" as const, claimSourceKinds: [], noToolReply: true, nextChips: brought.chips } };
+        const brought = input.carriedTopic && (asksWhereWeWere(input.text) || saysGoOn(input.text, input.carriedTopic)) ? broughtTopic(input, langState.replyLang ?? "en") : undefined;
+        if (brought) return { ...langState, result: { response: { ...emptyResponse(input, "ok", brought.message), sources: brought.sources ?? [] }, selectedTool: "profile_view" as const, claimSourceKinds: [], noToolReply: true, nextChips: brought.chips } };
         // 22 Dec (side by side): a pressed save says what it does, so it needs no decide call.
         const pressLang = savePress?.lang ?? langState.replyLang;
         // 29 Dec (w6-slow): a plain add to the Vidysea shortlist says at once, behind the safety screen, that the programme is being looked for; the decide call and the site search follow.
@@ -6172,7 +6183,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const tool = s.tool as keyof typeof TOOL_MESSAGES;
       // 26 Dec (S-27): "what was I asking about?" is the last question, not the list of saved details.
       const points = tool === "profile_view" && ASKED_BEFORE_RE.test(s.input.text) && !stressSignal(s.input.text) ? broughtTopic(s.input, s.replyLang ?? "en") ?? otherSitePoints(s.input, s.replyLang ?? "en") : undefined;
-      if (points) return { result: { response: emptyResponse(s.input, "ok", points.message), selectedTool: tool, claimSourceKinds: [], noToolReply: true, nextChips: points.chips } };
+      if (points) return { result: { response: { ...emptyResponse(s.input, "ok", points.message), sources: "sources" in points ? points.sources ?? [] : [] }, selectedTool: tool, claimSourceKinds: [], noToolReply: true, nextChips: points.chips } };
       const lastAsked = tool === "profile_view" && ASKED_BEFORE_RE.test(s.input.text) && !stressSignal(s.input.text) ? lastQuestionReply(s.input, s.replyLang ?? "en") : undefined;
       if (lastAsked !== undefined) return { result: { response: emptyResponse(s.input, "ok", lastAsked), selectedTool: tool, claimSourceKinds: [], noToolReply: true } };
       // PL-67: a profile view that asks for the saved country names it in front of the fixed line.

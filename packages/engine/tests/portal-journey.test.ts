@@ -215,14 +215,10 @@ test("S-27: no topic without one, on a personal matter, or on Vidysea; null once
 const TOPIC="documents for a master's in computer science in Germany";
 test("S-27: 'what was I asking on PathLynks?' is answered on Vidysea from the topic brought over, in the student's language, without a model",async()=>{
   for (const [text,reply] of [
-    ["Continue from where we left off on PathLynks. What was I asking about?","On PathLynks you were asking about the documents for a master's in computer science in Germany. Shall we go on with that?"],
     ["Where were we?","On PathLynks you were asking about the documents for a master's in computer science in Germany. Shall we go on with that?"],
     ["what was I asking about?","On PathLynks you were asking about the documents for a master's in computer science in Germany. Shall we go on with that?"],
-    ["continue","On PathLynks you were asking about the documents for a master's in computer science in Germany. Shall we go on with that?"],
     ["Main PathLynks par kya pooch raha tha?","PathLynks par aapka sawaal Germany mein computer science ki masters ke documents ke baare mein tha. Kya wahin se aage badhein?"],
-    ["Jahan humne chhoda tha wahin se aage badho","PathLynks par aapka sawaal Germany mein computer science ki masters ke documents ke baare mein tha. Kya wahin se aage badhein?"],
     ["मैं PathLynks पर क्या पूछ रहा था?","PathLynks पर आपका सवाल Germany में computer science की मास्टर्स के दस्तावेज़ों के बारे में था। क्या वहीं से आगे बढ़ें?"],
-    ["हमने जहाँ छोड़ा था वहीं से आगे बढ़ते हैं","PathLynks पर आपका सवाल Germany में computer science की मास्टर्स के दस्तावेज़ों के बारे में था। क्या वहीं से आगे बढ़ें?"],
   ] as const) {
     const out=await talk(vy,text,[],{carriedTopic:TOPIC});
     assert.equal(out.response.message,reply,text);
@@ -232,6 +228,62 @@ test("S-27: 'what was I asking on PathLynks?' is answered on Vidysea from the to
     assert.match(chips,/universities|यूनिवर्सिटी/iu,text);
     assert.equal(out.calls.length,0,"no model");
   }
+});
+// 30 Dec (S-27, w16): "continue" goes on at once: the topic, what comes first, and the next question. "What was I asking?" alone keeps its short line above.
+test("S-27: 'continue from where we left off' goes on with the Germany documents in the same reply, without a model",async()=>{
+  for (const [text,topic,first,ask,chip] of [
+    ["Continue from where we left off on PathLynks. What was I asking about?","On PathLynks you were asking about the documents for a master's in computer science in Germany.",/transcripts[^\n]*\n- APS certificate[^\n]*two weeks[^\n]*\n- Language proof/i,"Have you taken your English or German language test yet?",/tests are done/],
+    ["continue","On PathLynks you were asking about the documents for a master's in computer science in Germany.",/APS certificate/,"Have you taken your English or German language test yet?",/Preparing for tests/],
+    ["Can we continue?","On PathLynks you were asking about the documents for a master's in computer science in Germany.",/APS certificate/,"Have you taken your English or German language test yet?",/tests are done/],
+    ["Let's pick up where we left off","On PathLynks you were asking about the documents for a master's in computer science in Germany.",/APS certificate/,"Have you taken your English or German language test yet?",/tests are done/],
+    ["Let's continue with documents for a master's in computer science in Germany.","On PathLynks you were asking about the documents for a master's in computer science in Germany.",/APS certificate/,"Have you taken your English or German language test yet?",/tests are done/],
+    ["Jahan humne chhoda tha wahin se aage badho","PathLynks par aapka sawaal Germany mein computer science ki masters ke documents ke baare mein tha.",/transcript[^\n]*\n- APS certificate[^\n]*do hafte/,"Kya aapne English ya German language test de diya hai?",/test ho gaya/],
+    ["हमने जहाँ छोड़ा था वहीं से आगे बढ़ते हैं","PathLynks पर आपका सवाल Germany में computer science की मास्टर्स के दस्तावेज़ों के बारे में था।",/ट्रांसक्रिप्ट[^\n]*\n- APS सर्टिफ़िकेट[^\n]*दो हफ़्ते/u,"क्या आपने अंग्रेज़ी या जर्मन भाषा का टेस्ट दे दिया है?",/टेस्ट हो गया/u],
+    ["documents for a master's in computer science in Germany पर आगे बात करते हैं।","PathLynks पर आपका सवाल Germany में computer science की मास्टर्स के दस्तावेज़ों के बारे में था।",/APS सर्टिफ़िकेट/u,"क्या आपने अंग्रेज़ी या जर्मन भाषा का टेस्ट दे दिया है?",/टेस्ट हो गया/u],
+  ] as [string,string,RegExp,string,RegExp][]) {
+    const out=await talk(vy,text,[],{carriedTopic:TOPIC}), m=out.response.message??"";
+    assert.ok(m.startsWith(topic),`${text}\n${m}`);
+    assert.match(m,first,text);
+    assert.ok(m.endsWith(ask),`${text}\n${m}`);
+    assert.doesNotMatch(m,/Shall we go on|Kya wahin se|क्या वहीं से/u,text);
+    assert.equal((m.match(/[?？]/gu)??[]).length,1,"one question");
+    assert.equal(out.response.state,"ok");
+    const chips=JSON.stringify(out.response.ui??[]);
+    assert.match(chips,chip,text);
+    assert.match(chips,/universities|यूनिवर्सिटी/iu,text);
+    assert.ok(out.response.sources.some((x)=>x.url==="https://aps-india.de/aps-process/"),"the official page is named");
+    assert.equal(out.calls.length,0,"no model");
+  }
+});
+test("S-27: going on asks nothing the student already told, names no papers for another place, and never talks over this chat's own question",async()=>{
+  const told=await talk(vy,"continue",[],{carriedTopic:TOPIC,memory:{revision:"r",messages:[],facts:[{key:"IELTS score",value:"7.0",source:"student-confirmed"}]}});
+  assert.match(told.response.message??"",/APS certificate/);
+  assert.doesNotMatch(told.response.message??"",/Have you taken/);
+  assert.match(told.response.message??"",/universit[^?]*\?$/i);
+  const bachelor=await talk(vy,"continue",[],{carriedTopic:"documents for a bachelor's in physics in Germany"});
+  assert.match(bachelor.response.message??"",/school certificates/i);
+  assert.doesNotMatch(bachelor.response.message??"",/degree certificate/i);
+  for (const label of ["documents for a master's in nursing in Canada","documents for a master's in nursing","cost of a bachelor's in Germany","documents for a master's in Germany and Canada","University search"]) {
+    const m=(await talk(vy,"Continue from where we left off on PathLynks.",[],{carriedTopic:label})).response.message??"";
+    assert.match(m,/Shall we go on with that\?$/,label);
+    assert.doesNotMatch(m,/APS/,label);
+  }
+  // 30 Dec (review): a saved chat language is not a language test, and no saved value is said
+  const spoken=(await talk(vy,"continue",[],{carriedTopic:TOPIC,memory:{revision:"r",messages:[],facts:[{key:"Preferred language",value:"Hindi",source:"student-confirmed"},{key:"Budget",value:"25 lakh",source:"student-confirmed"}]}})).response.message??"";
+  assert.match(spoken,/Have you taken your English or German language test yet\?$/);
+  assert.doesNotMatch(spoken,/25|lakh|Hindi/);
+  // more than "go on" in the message: the go-on reply never swallows the rest
+  for (const text of [`Let's continue with ${TOPIC} and also scholarships`,`${TOPIC} पर आगे बात करते हैं और खर्च भी बताइए`,"I want to continue my studies in Canada","continue with my application"])
+    assert.doesNotMatch((await talk(vy,text,[],{carriedTopic:TOPIC})).response.message??"",/Let's go on from there|वहीं से आगे बढ़ते हैं। पहले/u,text);
+  // a hard moment never gets it
+  for (const text of ["Continue from where we left off. I want to die.","continue, I am so stressed"]) assert.doesNotMatch((await talk(vy,text,[],{carriedTopic:TOPIC})).response.message??"",/APS|On PathLynks you were/,text);
+  for (const [text,said] of [["aage badhte hain",/transcripts/],["आगे बढ़ते हैं",/ट्रांसक्रिप्ट/u],["आगे बढ़ें",/ट्रांसक्रिप्ट/u]] as const) assert.match((await talk(vy,text,[],{carriedTopic:TOPIC})).response.message??"",said,text);
+  // schooling outside India: the APS certificate is for Indian applicants
+  assert.doesNotMatch((await talk(vy,"continue",[],{carriedTopic:TOPIC,memory:{revision:"r",messages:[],facts:[{key:"Nationality",value:"Nepal",source:"student-confirmed"}]}})).response.message??"",/APS/);
+  assert.doesNotMatch((await talk(vy,"continue",["What are the fees in Canada?"],{carriedTopic:TOPIC})).response.message??"",/On PathLynks/);
+  // another subject in the button's words, or a second ask, is a question of its own
+  for (const text of ["Let's continue with documents for a master's in nursing in Canada.","Let's continue with documents for a master's in computer science in Germany. What does it cost?","I am so stressed. Let's continue with documents for a master's in computer science in Germany."])
+    assert.doesNotMatch((await talk(vy,text,[],{carriedTopic:TOPIC})).response.message??"",/^On PathLynks you were asking/,text);
 });
 test("S-27: every aspect reads as a sentence, and a label of another shape is said as it is",async()=>{
   for (const [label,what] of [["cost of a bachelor's in Canada","the cost of a bachelor's in Canada"],["scholarships for a doctorate in physics","scholarships for a doctorate in physics"],
