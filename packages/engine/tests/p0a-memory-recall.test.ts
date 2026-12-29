@@ -39,9 +39,11 @@ test("memory asks classify as profile_view; saves, follow-ups and general asks d
 
 test("signed-in memory ask lists facts with plain labels and sources, no raw keys", async () => {
   const msg = await run("What do you remember about me so far?");
-  assert.match(msg, /Career goal: robotics engineer \(you confirmed it in chat\)/u);
-  assert.match(msg, /Subject you want to study: Computer Science \(from your PathLynks profile\)/u);
-  assert.match(msg, /Target country: Germany \(from Vidysea\)/u);
+  // 29 Dec (w12): the source is said once per group, not on every line.
+  assert.match(msg, /You confirmed these in chat:\n- Career goal: robotics engineer\n/u);
+  assert.match(msg, /From your PathLynks profile:\n- Subject you want to study: Computer Science\n/u);
+  assert.match(msg, /From Vidysea:\n- Target country: Germany\n/u);
+  assert.doesNotMatch(msg, /\(you confirmed it in chat\)|\(from /u);
   assert.doesNotMatch(msg, /career_goal|intended_major|target_country/u);
   assert.match(msg, /What I remember/u);
 });
@@ -85,15 +87,16 @@ test("progress keys, the site's unknown keys and live-record keys are never list
   assert.match(await run("what do you remember about me", [{ key: "science_club", value: "robotics, twice a week", source: "student-confirmed" }]), /- Science club: robotics, twice a week/u);
 });
 
-test("more than 10 facts are capped at 10 lines", async () => {
+test("more than 10 facts are capped at 10 facts shown", async () => {
   const facts: Fact[] = Array.from({ length: 15 }, (_, i) => ({ key: "interest", value: `topic${i}`, source: "student-confirmed" as const }));
   const msg = await run("what do you remember about me", facts.slice(0, 15));
-  assert.equal(msg.split("\n").filter((l) => l.startsWith("- ")).length, 10);
+  // 29 Dec (w12): the values of one label stand on one line, so the cap counts the facts shown.
+  assert.equal(msg.match(/topic\d+/gu)?.length, 10);
 });
 
 test("Devanagari reply lists facts with Hindi labels", async () => {
   const msg = await run("मेरे बारे में क्या याद है");
-  assert.match(msg, /लक्ष्य देश: Germany \(Vidysea से\)/u);
+  assert.match(msg, /Vidysea से:\n- लक्ष्य देश: Germany\n/u);
   assert.match(msg, /करियर लक्ष्य/u);
 });
 
