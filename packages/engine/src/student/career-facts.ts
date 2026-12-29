@@ -424,6 +424,32 @@ export function careerPathReply(question: string, lang: ReplyLang, ctx: Entrance
   return { text: `${head}${test}${note}`, ask: entranceAsk(question, lang, ctx) };
 }
 
+// ---- 29 Dec (w7 T-02): an open stream question with only a liking asks why first ----
+const STREAM_WORD_RE = /(?<![\p{L}\p{M}])streams?(?![\p{L}\p{M}])|स्ट्रीम|स्ट्रीम्स/iu;
+const STREAM_CHOOSE_RE = /(?<![\p{L}\p{M}])(?:choose|pick|take|select|which|kaun\s*s[ia]|konsi|kaunsi|lun|lu|chunu|chunun|chuno)(?![\p{L}\p{M}])|चुन|कौन\s*सी|कौनसी|लूं|लूँ|लेनी|लेना/iu;
+/** The student wants the answer itself, a list or a comparison now: "just tell me", "directly", "compare", "all streams". */
+const DIRECT_ASK_RE = /(?<![\p{L}\p{M}])(?:just\s+tell|tell\s+me\s+(?:directly|straight)|directly|straight|bas\s+bata\w*|seedha\s+bata\w*|compare|comparison|difference|all\s+(?:the\s+)?streams|list|without\s+asking|don'?t\s+ask|no\s+questions)(?![\p{L}\p{M}])|सीधे|बस\s+बता|तुलना|फर्क|अंतर|सभी\s+स्ट्रीम|सारी\s+स्ट्रीम/iu;
+const STREAM_WHY = {
+  en: { say: "That is a good place to start, and several streams keep that door open. What do you enjoy most about it?", chips: ["Building things or coding", "Solving problems and maths", "Understanding how things work"] },
+  hl: { say: "Yeh ek achhi shuruaat hai, aur kai streams mein yeh raasta khula rehta hai. Aapko ismein sabse zyada kya pasand hai?", chips: ["Cheezein banana ya coding", "Problems aur maths solve karna", "Samajhna ki cheezein kaise kaam karti hain"] },
+  hi: { say: "यह एक अच्छी शुरुआत है, और कई स्ट्रीम में यह रास्ता खुला रहता है। आपको इसमें सबसे ज़्यादा क्या पसंद है?", chips: ["चीज़ें बनाना या कोडिंग", "समस्याएँ और गणित हल करना", "यह समझना कि चीज़ें कैसे काम करती हैं"] },
+} as const;
+const STREAM_WHY_ASK = {
+  en: ["I enjoy building things and coding. Which stream should I choose?", "I enjoy solving problems and maths. Which stream should I choose?", "I enjoy understanding how things work. Which stream should I choose?"],
+  hl: ["Mujhe cheezein banana aur coding pasand hai. Kaun si stream chunun?", "Mujhe problems aur maths solve karna pasand hai. Kaun si stream chunun?", "Mujhe samajhna pasand hai ki cheezein kaise kaam karti hain. Kaun si stream chunun?"],
+  hi: ["मुझे चीज़ें बनाना और कोडिंग पसंद है। कौन सी स्ट्रीम चुनूँ?", "मुझे समस्याएँ और गणित हल करना पसंद है। कौन सी स्ट्रीम चुनूँ?", "मुझे यह समझना पसंद है कि चीज़ें कैसे काम करती हैं। कौन सी स्ट्रीम चुनूँ?"],
+} as const;
+/**
+ * The first reply to an open stream question ("which stream should I choose if I like computers?") that gives only a liking: one friendly line, ONE
+ * question about what they enjoy in it, and 3 buttons; the streams come after the answer. undefined when the student asks for the answer itself, the reason
+ * is already told or asked, or the message is no stream choice or names no liking.
+ */
+export function streamWhyReply(text: string, state: ReasonState, lang: ReplyLang): { say: string; chips: { label: string; ask: string }[] } | undefined {
+  if (state.told || state.asked || text.length > 160 || !STREAM_WORD_RE.test(text) || !STREAM_CHOOSE_RE.test(text) || !LIKING_RE.test(text) || DIRECT_ASK_RE.test(text) || FRAME_RE.test(text)) return undefined;
+  const l = lng(lang), t = STREAM_WHY[l];
+  return { say: t.say, chips: t.chips.map((label, i) => ({ label, ask: STREAM_WHY_ASK[l][i]! })) };
+}
+
 /** One plain sentence naming the entrance test, added only when the reply does not name it already. */
 export function withEntrance(question: string, text: string, lang: ReplyLang, ctx: EntranceCtx = {}): string {
   const c = entranceCareer(question, ctx);

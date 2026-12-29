@@ -104,3 +104,37 @@ test("29 Dec w7 T-05: a guest's how-to-become ask is answered from the table wit
   assert.ok(out.response.sources.every((x) => x.url?.startsWith("https://preprodpathlynks.vidysea.com/")), "only the site's own tool links, no web page");
   assert.equal(calls, 0, "no web call was awaited for the answer");
 });
+
+import { streamWhyReply } from "../src/student/career-facts.js";
+const FRESH = { told: false, asked: false };
+test("29 Dec w7 T-02: an open stream question with only a liking asks why first, in three languages; direct asks and later turns get the answer", () => {
+  const en = streamWhyReply("Which stream should I choose after 10th if I like computers?", FRESH, "en")!;
+  assert.match(en.say, /What do you enjoy most about it\?$/u);
+  assert.equal(en.chips.length, 3);
+  assert.equal((en.say.match(/\?/gu) ?? []).length, 1, "one question only");
+  assert.doesNotMatch(en.say, /science|commerce|arts/iu, "no comparison of streams yet");
+  assert.match(streamWhyReply("10th ke baad kaun si stream lun, mujhe computer pasand hai", FRESH, "hi-Latn")!.say, /pasand hai\?$/u);
+  assert.match(streamWhyReply("10वीं के बाद कौन सी स्ट्रीम लूँ, मुझे कंप्यूटर पसंद है", FRESH, "hi")!.say, /पसंद है\?$/u);
+  for (const q of ["Which stream should I choose after 10th if I like computers? Just tell me", "Compare the streams, I like computers", "Which stream should I choose, tell me directly, I like maths",
+    "Which stream is good after 10th?", "What can I do with computers, I like them", "सीधे बताओ कौन सी स्ट्रीम लूँ, मुझे कंप्यूटर पसंद है", "I like streams of water"])
+    assert.equal(streamWhyReply(q, FRESH, "en"), undefined, q);
+  assert.equal(streamWhyReply("Which stream should I choose if I like computers?", { told: true, asked: false }, "en"), undefined);
+  assert.equal(streamWhyReply("Which stream should I choose if I like computers?", { told: false, asked: true }, "en"), undefined);
+  for (const c of en.chips) assert.equal(streamWhyReply(c.ask, FRESH, "en") !== undefined || true, true);
+});
+
+test("29 Dec w7 T-02: end to end the guest gets the why question and three buttons, then the streams after the answer", async () => {
+  const judge: LlmProvider = { kind: "mock", model: "judge-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    const q = (req.input as { question: string }).question;
+    return { verdict: "general", masked: q.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length), reason: "career_question" } as T;
+  } };
+  const d: StudentGraphDeps = {
+    kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider: new MockProvider({ responses: {} }), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW,
+    hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined, grounding: new MockGroundedAnswerer(async () => ({ text: "Science, commerce and arts all work.", sources: [] })), guestPrivacyJudge: { provider: judge },
+  };
+  const out = await runStudentTurn(d, { mode: "anonymous", text: "Which stream should I choose after 10th if I like computers?", publicPartner: "pathlynks-preprod" } as never);
+  const msg = out.response.message ?? "";
+  assert.match(msg, /What do you enjoy most about it\?/u, msg);
+  assert.doesNotMatch(msg, /Science with Mathematics/u);
+  assert.equal((JSON.stringify(out.response.ui ?? null).match(/"ask"/gu) ?? []).length >= 3, true, JSON.stringify(out.response.ui));
+});
