@@ -505,7 +505,7 @@ test("Study budget: give separate dated tuition and living estimates after empty
     assert.doesNotMatch(JSON.stringify(response), /Tuition varies|choosing a stream|Compare streams|€10,000|€833/);
     const official = response.sources.slice(0, 2).map(s => s.url);
     if (country === "Ireland") {
-      assert.match(message, /2025.26.*non-EU.*€14,000.*€40,000.*€15,000.*€30,000/i);
+      assert.match(message, /outside the EU.*2025.26.*€14,000.*€40,000.*€15,000.*€30,000/i);
       assert.match(message, /Dublin.*€21,050.*€27,050.*year/i);
       assert.equal(/sign in/i.test(message), prior.length === 0, text);
       assert.deepEqual(official, ["https://www.educationinireland.com/en/plan-your-study-abroad/postgraduate-tuition-fees", "https://www.tcd.ie/study/international/welcome/cost-of-living/"]);
