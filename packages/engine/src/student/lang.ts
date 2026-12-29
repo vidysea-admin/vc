@@ -2957,3 +2957,38 @@ export function lastQuestionLine(q: string | undefined, lang: ReplyLang, asked =
   const said = Array.from(q).length > 200 ? `${Array.from(q).slice(0, 200).join("")}…` : q;
   return { en: `Your last question here was: "${said}"\n\nShall we go on from there?`, hi: `यहाँ आपका पिछला सवाल था: "${said}"\n\nक्या वहीं से आगे बढ़ें?`, "hi-Latn": `Yahan aapka pichhla sawaal tha: "${said}"\n\nKya wahin se aage badhein?` }[lang];
 }
+
+/** 29 Dec (unit hindi): one digit style in a reply. Devanagari digits become Latin ones ("२९,७१० डॉलर" beside "₹17.9 लाख" read as two styles).
+ *  `typed`: words of the student's own message that the reply holds in quotation marks stay letter for letter. */
+export const latinDigits = (text: string, typed = ""): string => /[\u0966-\u096F]/u.test(typed)
+  ? text.split(/("[^"\n]{1,2000}"|“[^”\n]{1,2000}”)/u).map((p, i) => i % 2 === 1 && typed.includes(p.slice(1, -1)) ? p : latinDigits(p)).join("")
+  : text.replace(/[\u0966-\u096F]/gu, (d) => String(d.charCodeAt(0) - 0x0966));
+
+const ADDRESS_ASK_RE = /(?<![\p{L}\p{M}])(?:web\s*sites?|links?|urls?|web\s*address(?:es)?|site\s+address|portal)(?![\p{L}\p{M}])|वेबसाइट|वेब\s*साइट|लिंक|वेब\s*पता|साइट\s+का\s+पता|पोर्टल/iu;
+const ADDRESS_SRC = String.raw`(?<![\p{L}\p{N}@._-])(?:https?:\/\/|www\.)[^\s<>"')\]“”‘’»]*[^\s<>"')\]“”‘’».,;:!?।]`;
+const ADDRESS_LEAD = String.raw`(?:(?<![\p{L}\p{M}])(?:see|source|sources|link|dekhein|dekhiye|dekho|देखें|देखिए|स्रोत|लिंक)(?![\p{L}\p{M}])\s*[:：]?\s*)?`;
+const hostOf = (u: string): string | undefined => { try { return new URL(/^www\./iu.test(u) ? `https://${u}` : u).host.replace(/^www\./iu, ""); } catch { return undefined; } };
+
+/**
+ * 29 Dec (unit hindi): the sources are listed under the reply, so its body holds no raw address of another site. A bracketed or "see" address is
+ * dropped with its brackets; a bare one is said by its short name ("uni-assist.de"), so the sentence round it stays whole. Kept: an address the
+ * student asked for or typed, and the two sites' own page links (the page link lines the widget draws as buttons).
+ */
+const OWN_SITE_HOST = /(?:^|\.)(?:vidysea|pathlynks)\.com$/iu;
+export function withoutBodyAddresses(text: string, question: string): string {
+  if (!new RegExp(ADDRESS_SRC, "iu").test(text) || ADDRESS_ASK_RE.test(question)) return text;
+  let removed = false;
+  const one = new RegExp(ADDRESS_SRC, "iu");
+  const all = new RegExp(String.raw`\[([^\]\n]{1,200})\]\(\s*${ADDRESS_SRC}\s*\)|\s*[(\[（]\s*${ADDRESS_LEAD}${ADDRESS_SRC}\s*[)\]）]|${ADDRESS_SRC}`, "giu");
+  let out = text.replace(all, (m: string, label?: string) => {
+    const url = one.exec(m)![0];
+    const host = hostOf(url);
+    if (host === undefined || OWN_SITE_HOST.test(host) || question.includes(url)) return m;
+    removed = true;
+    if (label !== undefined) return label;
+    return /^\s*[(\[（]/u.test(m) ? "" : host;
+  });
+  if (!removed) return text;
+  out = out.replace(/[ \t]{2,}/gu, " ").replace(/[ \t]+([.,;:!?।])/gu, "$1").replace(/,\s*([.!?।])/gu, "$1").replace(/\(\s*\)/gu, "");
+  return out;
+}

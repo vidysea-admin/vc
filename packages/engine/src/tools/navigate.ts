@@ -1242,7 +1242,8 @@ export function isVcSelfAsk(text: string): boolean { return text.length <= INTEN
 /** Loose form for the judge's site_help route: the question is about "you" / the counsellor and names no site page. */
 // Review 1 Dec: "you" alone is not enough ("Can you explain this page?"): it must be followed by a capability or identity word.
 const VC_SELF_LOOSE = /(?:\b(?:you|u|yourself)\b|\b(?:tum|aap)\b|(?:^|\s)(?:आप|तुम)(?=\s|$)|virtual\s+counsell?or)[^.?!]{0,40}?(?:\b(?:able|help|offer|kaun|madad|do|capable)\b|मदद|कौन|क्या\s+कर)|\b(?:who|what)\s+(?:are|r)\s+(?:you|u)\b/iu;
-const PATHLYNKS_VC_SELF = "I'm the Virtual Counsellor on PathLynks, an AI guide for careers. I can help you explore careers and streams, explain what a career involves and what to study for it, and answer general questions about courses and entrance exams, in English, Hindi or Hinglish. Browse careers in Career Library (/career-library) or try the Career Discovery quiz (/discover). Sign in for advice on your own case. You make the decisions.";
+// 29 Dec (T-21): one sentence and four short points, so the "what can you do" answer is no wall of text.
+const PATHLYNKS_VC_SELF = "I'm the Virtual Counsellor on PathLynks, an AI guide for careers; you make the decisions.\n• Explore careers and streams, and what to study for each\n• Answer questions on courses and entrance exams, in English, Hindi or Hinglish\n• Browse careers in Career Library (/career-library) or try the Career Discovery quiz (/discover)\n• Sign in for advice on your own case";
 
 const libraryMessage = "Career Library (/career-library) is public. Pick a category and open a career to see what it involves.";
 const discoveryMessage = "Try the public, picture-based Career Discovery quiz (/discover) to explore possible career areas.";
@@ -1744,7 +1745,7 @@ function vidyseaVcSelf(): { message: string; sources: Source[] } {
   const finder = vidyseaPublicTools[0]!.source;
   const compare = vidyseaPublicTools[1]!.source;
   return {
-    message: `I'm the Virtual Counsellor on Vidysea, an AI guide for study and careers. I can help you choose a career and a course, and answer questions about universities, admissions, exams like IELTS, visas, scholarships and costs, in India and abroad. Search universities and programmes in University Finder (${finder.url}) or sign in to compare colleges in College Compare (${compare.url}). Sign in for advice on your own case. You make the decisions.`,
+    message: `I'm the Virtual Counsellor on Vidysea, an AI guide for study and careers; you make the decisions.\n• Help you choose a career and a course\n• Answer questions on universities, admissions, exams like IELTS, visas, scholarships and costs\n• Search universities and programmes in University Finder (${finder.url})\n• Sign in for advice on your own case, and to compare colleges in College Compare (${compare.url})`,
     sources: [finder, compare, vidyseaAbout],
   };
 }
@@ -1754,7 +1755,7 @@ function vidyseaVcSelf(): { message: string; sources: Source[] } {
  * (PathLynks, Vidysea, Career Library, University Finder ...) and links stay as written. Fixed text, not human-vetted yet.
  * Returns undefined for any other message, which then keeps the lead-line path.
  */
-const VIDYSEA_SELF_RE = /^I'm the Virtual Counsellor on Vidysea, .* in University Finder \((https:\/\/[^\s)]+)\) or sign in to compare colleges in College Compare \((https:\/\/[^\s)]+)\)\. Sign in for advice on your own case\. You make the decisions\.$/u;
+const VIDYSEA_SELF_RE = /^I'm the Virtual Counsellor on Vidysea, [^\n]*\n• Help you choose a career and a course\n• Answer questions on [^\n]*\n• Search universities and programmes in University Finder \((https:\/\/[^\s)]+)\)\n• Sign in for advice on your own case, and to compare colleges in College Compare \((https:\/\/[^\s)]+)\)$/u;
 export function vcSelfInLang(message: string, lang: "hi" | "hi-Latn"): string | undefined {
   // r35 (12 Dec): the PathLynks overview, home, Career Library and counsellor answers are translated whole, so no English body follows the
   // lead line. Hindi and Hinglish text NOT human-vetted yet.
@@ -1765,8 +1766,8 @@ export function vcSelfInLang(message: string, lang: "hi" | "hi-Latn"): string | 
   if (parts) return parts.map((m) => PL_SITE_HELP_IN_LANG.get(m)![lang]).join(" ");
   if (message === PATHLYNKS_VC_SELF) {
     return lang === "hi"
-      ? "मैं PathLynks पर Virtual Counsellor हूँ, करियर के लिए एक AI गाइड। मुझसे करियर और स्ट्रीम चुनने में मदद लीजिए, पूछिए कि किसी करियर में क्या काम होता है और उसके लिए क्या पढ़ना होता है, या कोर्स और प्रवेश परीक्षाओं के सामान्य सवाल पूछिए, अंग्रेज़ी, हिंदी या हिंग्लिश में। Career Library (/career-library) में करियर देखिए या Career Discovery quiz (/discover) आज़माइए। अपने मामले पर सलाह के लिए साइन इन करें। फ़ैसले आप ही लेते हैं।"
-      : "Main PathLynks par Virtual Counsellor hoon, career ke liye ek AI guide. Mujhse careers aur streams chunne mein madad lijiye, poochhiye ki kisi career mein kya kaam hota hai aur uske liye kya padhna hota hai, ya courses aur entrance exams ke general sawaal poochhiye, English, Hindi ya Hinglish mein. Career Library (/career-library) mein careers dekhiye ya Career Discovery quiz (/discover) try kijiye. Apne case par salah ke liye sign in karein. Faisle aap hi lete hain.";
+      ? "मैं PathLynks पर Virtual Counsellor हूँ, करियर के लिए एक AI गाइड; फ़ैसले आप ही लेते हैं।\n• करियर और स्ट्रीम खोजने में मदद, और हर एक के लिए क्या पढ़ना है\n• कोर्स और प्रवेश परीक्षाओं के सवालों के जवाब, अंग्रेज़ी, हिंदी या हिंग्लिश में\n• करियर लाइब्रेरी (/career-library) में करियर देखिए या Career Discovery quiz (/discover) आज़माइए\n• अपने मामले पर सलाह के लिए साइन इन करें"
+      : "Main PathLynks par Virtual Counsellor hoon, career ke liye ek AI guide; faisle aap hi lete hain.\n• Careers aur streams chunne mein madad, aur har ek ke liye kya padhna hai\n• Courses aur entrance exams ke sawaalon ke jawab, English, Hindi ya Hinglish mein\n• Career Library (/career-library) mein careers dekhiye ya Career Discovery quiz (/discover) try kijiye\n• Apne case par salah ke liye sign in karein";
   }
   const v = VIDYSEA_SELF_RE.exec(message);
   if (v) {
@@ -1774,8 +1775,8 @@ export function vcSelfInLang(message: string, lang: "hi" | "hi-Latn"): string | 
     // Review B nit (6 Dec): only the site's own links are carried into the translated text.
     if (!finder!.startsWith(`${VIDYSEA_PREPROD}/`) || !compare!.startsWith(`${VIDYSEA_PREPROD}/`)) return undefined;
     return lang === "hi"
-      ? `मैं Vidysea पर Virtual Counsellor हूँ, पढ़ाई और करियर के लिए एक AI गाइड। मुझसे करियर और कोर्स चुनने में मदद लीजिए, या भारत और विदेश की यूनिवर्सिटी, एडमिशन, IELTS जैसी परीक्षाओं, वीज़ा, स्कॉलरशिप और खर्च के सवाल पूछिए। University Finder (${finder}) में यूनिवर्सिटी और प्रोग्राम खोजिए या साइन इन करके College Compare (${compare}) में कॉलेजों की तुलना कीजिए। अपने मामले पर सलाह के लिए साइन इन करें। फ़ैसले आप ही लेते हैं।`
-      : `Main Vidysea par Virtual Counsellor hoon, padhai aur career ke liye ek AI guide. Mujhse career aur course chunne mein madad lijiye, ya India aur abroad ki universities, admissions, IELTS jaise exams, visa, scholarships aur kharche ke sawaal poochhiye. University Finder (${finder}) mein universities aur programmes dhoondhiye ya sign in karke College Compare (${compare}) mein colleges compare kijiye. Apne case par salah ke liye sign in karein. Faisle aap hi lete hain.`;
+      ? `मैं Vidysea पर Virtual Counsellor हूँ, पढ़ाई और करियर के लिए एक AI गाइड; फ़ैसले आप ही लेते हैं।\n• करियर और कोर्स चुनने में मदद\n• भारत और विदेश की यूनिवर्सिटी, एडमिशन, IELTS जैसी परीक्षाओं, वीज़ा, स्कॉलरशिप और खर्च के सवालों के जवाब\n• University Finder (${finder}) में यूनिवर्सिटी और प्रोग्राम खोजिए\n• अपने मामले पर सलाह के लिए साइन इन करें, और College Compare (${compare}) में कॉलेजों की तुलना कीजिए`
+      : `Main Vidysea par Virtual Counsellor hoon, padhai aur career ke liye ek AI guide; faisle aap hi lete hain.\n• Career aur course chunne mein madad\n• India aur abroad ki universities, admissions, IELTS jaise exams, visa, scholarships aur kharche ke sawaalon ke jawab\n• University Finder (${finder}) mein universities aur programmes dhoondhiye\n• Apne case par salah ke liye sign in karein, aur College Compare (${compare}) mein colleges compare kijiye`;
   }
   return undefined;
 }

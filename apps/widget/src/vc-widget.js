@@ -2205,6 +2205,7 @@
     shadow.appendChild(wrap);
 
     var meCount = 0, busy = false, dead = !!auth && !authValid, waitTimer = null, greeted = false, readOnlyChat = false;
+    var storedLoad = false; // 29 Dec (S-24): true while the lines of a stored chat are drawn; they never choose the control language
     var hist = []; // the one in-memory history both modes share: {node, cls, text}; never stored, never sent to the pop-out window
 
     // 28 Dec (stitch, Home): the starter row under the guest welcome. A press asks that question as if typed; nothing is sent by opening.
@@ -2232,7 +2233,7 @@
       if (cls === "me") meCount += 1;
       d.textContent = text; // never innerHTML
       log.insertBefore(d, typing);
-      hist.push({ node: d, cls: cls, text: text });
+      hist.push({ node: d, cls: cls, text: text, stored: storedLoad });
       log.scrollTop = log.scrollHeight;
       return d;
     }
@@ -2275,7 +2276,7 @@
     // Signed in: the last line the student wrote that says a language (lineLang), else the page language.
     function studentHindi() {
       for (var i = (hist ? hist.length : 0) - 1; i >= 0; i--) {
-        if (hist[i].cls !== "me") continue;
+        if (hist[i].cls !== "me" || hist[i].stored) continue; // 29 Dec (S-24): a stored chat's old lines do not pick the labels; the page does until the student writes here
         var kind = lineLang(hist[i].text);
         if (kind) return kind === "hi";
       }
@@ -5554,8 +5555,10 @@
           !own(t,"liveRecord") && !own(t,"liveTable") &&
           t.status !== 'pending' && t.publicationState !== 'pending' && t.published !== false;
       }).sort(function (a,b) { return String(a.at).localeCompare(String(b.at)); }).slice(-200).forEach(function (t) {
+        storedLoad = true; try {
         if (t.role === 'user') { if (t.text !== OUTCOME_TURN_TEXT) add('me',t.text.slice(0,8000)); } // the chat's own turn about the page is never drawn as the student's
         else showReply(normalizeReply({state:'ok',message:t.text,claims:t.claims,sources:t.sources,profileFactsUsed:t.profileFactsUsed,answerBasis:t.answerBasis}));
+        } finally { storedLoad = false; }
       });
       if (r.body.readOnlySite) showReadOnlyChat(r.body.readOnlySite, false);
       else if (await refreshProfile() && !destroyed && epoch===threadEpoch) {
