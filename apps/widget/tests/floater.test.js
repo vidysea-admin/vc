@@ -4696,7 +4696,7 @@ test("sign-in note: the same note asked for again is its first sentence and the 
   const en = "Your grades, reports and results are private, so they show only after you sign in. After that, we can talk here about what they mean. Until then, ask me anything general.";
   const hi = "आपके ग्रेड निजी हैं, इसलिए साइन इन के बाद ही दिखते हैं। उसके बाद हम यहीं बात कर सकते हैं।";
   const detail = "I can't use personal details here. Sign in and we can talk about them. Or ask in a general way.";
-  const abbr = "Please sign in (e.g. with your school login) to see this. Then we can talk.", one = "Please sign in to see this.";
+  const abbr = "Please sign in (e.g. PathLynks login, i.e. your school one) to see this. Then we can talk.", one = "Please sign in to see this.";
   const order = [en, hi, en, en, hi, detail, detail, abbr, abbr, one, one];
   let i = 0;
   const q = setup({ signInUrl: "/signin" }, { fetch: async () => resp(200, { state: "sign_in_required", message: order[i++], claims: [], sources: [] }) });

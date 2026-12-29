@@ -2646,9 +2646,9 @@
       }
       else if (r.state === "sign_in_required") {
         // 29 Dec (T-04): this very note is already in the chat, so only its first sentence (it says to sign in) and the button come again.
-        // Guests only. A dot after one or two letters ("e.g.") does not end the sentence.
+        // Guests only. A sentence ends at a dot after a whole word with a new sentence behind it, so "e.g. with" does not end it.
         if (!auth && m && hist.some(function (h) { return h.cls === "note" && h.text === m; })) {
-          var firstLine = (/^[\s\S]*?(?:[^.\s]{3,}\.|।)(?=\s)/.exec(m) || [m])[0];
+          var firstLine = (/^[\s\S]*?(?:[^.\s]{2,}\.(?=\s+[^a-z\s])|।(?=\s))/.exec(m) || [m])[0];
           if (/sign in|साइन इन/i.test(firstLine)) m = firstLine;
         }
         bubbleEl = add("note", m || (lang === "hi" ? "आगे बढ़ने के लिए साइन इन करें।" : "Please sign in to continue with this question."));
