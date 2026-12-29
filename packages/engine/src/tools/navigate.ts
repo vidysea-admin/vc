@@ -2218,7 +2218,7 @@ const LEVEL_WORDS: readonly (readonly [RegExp, StudyLevel, string?])[] = [
 // Field words, longest first: a matched span is blanked, so "mechanical engineering" is one field, not also "engineering".
 const FIELD_WORDS: readonly (readonly [RegExp, string])[] = [
   // 29 Dec: "CS masters" / "masters in CS" is computer science; "CS" alone stays open (in India it is also company secretary).
-  [wordRe("computer science(?: (?:and|&) engineering)?|cse|cs(?= (?:masters?|master['\u2019]?s|bachelors?|bachelor['\u2019]?s|btech|b\\.tech|mtech|m\\.tech|ms|msc|programm?e?s?)(?![\\p{L}\\p{M}]))|(?<=(?:masters?|master['\u2019]?s|bachelors?|bachelor['\u2019]?s|btech|mtech|ms|msc) (?:in |me |mein )?)cs|कंप्यूटर साइंस|कम्प्यूटर साइंस"), "computer science"],
+  [wordRe("computer science(?: (?:and|&) engineering)?|cse|cs(?= (?:masters?|master['\u2019]?s|bachelors?|bachelor['\u2019]?s|btech|b\\.tech|mtech|m\\.tech|ms|msc)(?![\\p{L}\\p{M}]))|(?<=(?:masters?|master['\u2019]?s|bachelors?|bachelor['\u2019]?s|btech|b\\.tech|mtech|m\\.tech|ms|msc) (?:in |me |mein )?)cs|कंप्यूटर साइंस|कम्प्यूटर साइंस"), "computer science"],
   [wordRe("data science|data analytics"), "data science"],
   [wordRe("artificial intelligence"), "artificial intelligence"],
   [wordRe("machine learning"), "machine learning"],

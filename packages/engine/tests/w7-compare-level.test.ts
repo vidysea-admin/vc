@@ -330,3 +330,20 @@ test("a follow-up about documents keeps its country in the usual wordings", () =
   const context = [{ q: "How do I apply for a master's in Germany?", a: "Applying to a German university from India, step by step." }];
   for (const t of ["What documents will I need?", "What papers should I keep ready?", "Which documents must I submit?", "mujhe kaunse documents dene honge?", "मुझे कौन से दस्तावेज़ चाहिए?"]) assert.match(resolveGuestFollowUp(t, context), /germany|जर्मनी/iu, t);
 });
+// ---- 29 Dec, review of the live repairs ----
+test("next step: an instruction to check a requirement or fee of the programmes is a real step, not a visit", () => {
+  for (const m of ["Check the language requirement of each programme.", "Compare the programme fees and check eligibility.", "Check whether the programme is taught in English."]) assert.equal(handOffOnly(m, "what is my next step?", true), false, m);
+});
+test("graph (guest): a next step with a real act stays although it names two countries", async () => {
+  const context = [{ q: "Germany or Canada for a CS masters?", a: "I'd start with Germany because public universities there charge little or no tuition." }];
+  const r = await guest("What should I do next?", "Apply through uni-assist for Germany. Canada needs a study permit as well.", context);
+  assert.match(r.message ?? "", /Canada needs a study permit/u, r.message);
+});
+test("a CS programme is not settled as computer science; M.Tech in CS is", () => {
+  for (const t of ["CS programme after 12th", "cs programs", "CS programme"]) assert.equal(fieldIn(t), undefined, t);
+  for (const t of ["M.Tech in CS", "B.Tech in CS", "CS M.Tech"]) assert.equal(fieldIn(t), "computer science", t);
+});
+test("a country the student knows little about is not settled, with the negation before the verb too", () => {
+  for (const t of ["Germany ke bare me bahut kuch nahi pata", "Germany ke baare mein nahi pata", "जर्मनी के बारे में ज़्यादा नहीं पता"]) assert.equal(settledCountry(t, true), undefined, t);
+  assert.equal(settledCountry("Germany jaana hai", true), "germany");
+});
