@@ -60,3 +60,62 @@ test("close misses: 'them' for parents, universities or a statement stays", () =
   for (const t of ["What matters most to them, your parents: the cost or the city?", "Do the universities say what matters most to them?", "Which one thing matters most to them, the colleges?",
     "Germany and Ireland matter to them.", "Should I tell them about the fees?", "Would you like me to open them?", "Do your parents think cost matters most to them?"]) assert.equal(addressedToYou(t), t, t);
 });
+
+import { leaningCountry, germanyFirstStep, handsToSites } from "../src/tools/catalog.js";
+test("the country an earlier reply leaned to; a plain list of both leans to none", () => {
+  assert.equal(leaningCountry("For computer science, I’d explore Ireland first because it fits your preference. Germany also offers programmes taught in English."), "ireland");
+  assert.equal(leaningCountry("I would lean towards Germany, mainly because of the fees."), "germany");
+  assert.equal(leaningCountry("Germany has no tuition. Ireland teaches in English."), undefined);
+  assert.equal(leaningCountry(undefined), undefined);
+});
+test("the first official step for Germany comes from the steps already in the code, with its pages; no other country has one", () => {
+  const r = germanyFirstStep("en");
+  assert.match(r?.message ?? "", /^Pick the course and read its page/);
+  assert.ok((r?.sources ?? []).length > 0 && r!.sources.every((x) => /uni-assist\.de/.test(x.url ?? "")));
+});
+test("a next step that only sends the student to university portals is a hand-off, also with two lines of generic advice; a fact keeps it", () => {
+  const advice = "Check the exact module structures and English-taught computer science admission requirements on the Trinity College Dublin and University College Dublin portals this week. Reviewing their specific credit criteria and syllabus breakdowns will help clarify your path forward.";
+  assert.equal(handsToSites(advice, "fine, what is my next step?", true), true);
+  assert.equal(handsToSites(`${advice} The fee is 12,000 euro a year.`, "fine, what is my next step?", true), false);
+  assert.equal(handsToSites(advice, "tell me about Ireland", false), false);
+});
+
+// ---- a guest's "what is my next step?" after a comparison that leaned to one country (T-24) ----
+import { MockGroundedAnswerer, type GenerateRequest, type LlmProvider } from "@vc/providers";
+import { GUEST_PRIVACY_JUDGE_SKILL, type StudentGraphDeps } from "../src/student/graph.js";
+import { detectLanguageOffline } from "../src/student/lang.js";
+async function guest(text: string, answer: string, context: { q: string; a: string }[]) {
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const provider = new MockProvider({ responses: { "kb-general-guidance": { answer, inScope: true } as never } });
+  const grounded = new MockGroundedAnswerer(async () => ({ text: answer, sources: [] }));
+  const judge: LlmProvider = { kind: "mock", model: "judge-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    const q = (req.input as { question: string }).question;
+    return { verdict: "general", masked: q.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length), reason: "test" } as T;
+  } };
+  void GUEST_PRIVACY_JUDGE_SKILL;
+  const d: StudentGraphDeps = { kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => new Date("2026-12-17T12:00:00Z"), hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
+    detectLanguage: async (t: string) => detectLanguageOffline(t),
+    careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never, grounding: grounded, guestPrivacyJudge: { provider: judge }, siteSearchTenants: ["vidysea-dev"] };
+  return (await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "vidysea-dev", context } as never)).response;
+}
+const ADVICE = "Check the exact module structures and English-taught computer science admission requirements on the Trinity College Dublin and University College Dublin portals this week. Reviewing their specific credit criteria and syllabus breakdowns will help clarify your path forward.";
+test("graph (guest): a next step after a comparison that leaned to Ireland opens the finder with country, subject and level; the portal advice is gone", async () => {
+  const context = [{ q: "Germany or Ireland for a master's in computer science?", a: "I'd explore Ireland first because it fits your preference. Germany also offers programmes taught in English." }];
+  const r = await guest("fine, what is my next step?", ADVICE, context);
+  assert.doesNotMatch(r.message ?? "", /Trinity|portals/u);
+  assert.match(r.message ?? "", /Your next step: open the University Finder/u);
+  assert.match(JSON.stringify(r.ui ?? []), /ireland/iu);
+});
+test("graph (guest): the level is still asked once when it is the one thing missing", async () => {
+  const context = [{ q: "Germany or Ireland for computer science?", a: "I'd explore Ireland first because it fits your preference. Germany also offers programmes taught in English." }];
+  const r = await guest("fine, what is my next step?", ADVICE, context);
+  assert.doesNotMatch(r.message ?? "", /Trinity|portals/u);
+  assert.match(r.message ?? "", /bachelor's or a master's/u);
+});
+test("graph (guest): leaning to Germany, the finder line is followed by the first official step with its pages", async () => {
+  const context = [{ q: "Germany or Ireland for a master's in computer science?", a: "I would lean towards Germany, because the state universities charge no tuition. Ireland teaches in English." }];
+  const r = await guest("fine, what is my next step?", ADVICE, context);
+  assert.match(r.message ?? "", /Your next step: open the University Finder[\s\S]*Pick the course and read its page/u);
+  assert.ok(r.sources.some((x) => /uni-assist\.de/.test(x.url ?? "")));
+  assert.match(JSON.stringify(r.ui ?? []), /germany/iu);
+});

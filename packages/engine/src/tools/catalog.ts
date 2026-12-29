@@ -675,7 +675,7 @@ export function withoutAssumedLevel(text: string, known?: "bachelor" | "master")
   }).join("\n");
 }
 /** 29 Dec (S-24): a question that asks which level the student is applying for (the model's own, or ours) when the level is already known. Only a question that opens as a question to the student and names a level. */
-const LEVEL_Q_OPEN = String.raw`(?:are\s+you|will\s+you\s+be|do\s+you\s+(?:want|plan)|is\s+it|aap|kya\s+aap|क्या\s+आप|आप)(?![\p{L}\p{M}])`;
+const LEVEL_Q_OPEN = String.raw`(?:are\s+you\s+(?:applying|planning|looking|going|thinking|interested)|will\s+you\s+be\s+applying|do\s+you\s+(?:want|plan)\s+to\s+(?:apply|study|do|take|go|pursue)|(?:kya\s+)?aap(?=[^?]*\b(?:apply|padh\w*|plan|soch\w*)\b)|(?:क्या\s+)?आप(?=[^?]*(?:आवेदन|पढ़|सोच|प्लान)))`;
 const LEVEL_Q_WORD = String.raw`(?:bachelor|master|बैचलर्?स?|मास्टर्?स?)`;
 const LEVEL_Q_JOIN = String.raw`(?:,\s*)?(?:and|aur|और)\s+(?=(?:how|when|which|what|kab|kaun|kitn|कब|कौन|कितन|कैसे|कौन))`;
 const LEVEL_Q_START = new RegExp(String.raw`^${LEVEL_Q_OPEN}[^?？]*?${LEVEL_Q_WORD}`, "iu");
@@ -1644,7 +1644,7 @@ export function indiaScholarships(text: string, lang: Lang): { message: string; 
 const SCHOLARSHIP_EXPLAIN = W(String.raw`\bhow\s+(?:do|does|did)\s+(?:\S+\s+){0,4}works?\b|\bkaise\s+kaam\b|कैसे\s+काम`);
 /** 29 Dec (T-24): a guest's "what is my next step?" that the model answered by sending the student to university or admissions websites. When the level or the subject is still missing,
  *  the reply asks that one point instead (the model's own sentences are dropped, not cut); with both known the reply stays. `said` = the student's own words so far. */
-const SITE_HAND_OFF = /\b(?:visit|check|look\s+at|browse|go\s+to|explore|review)\b[^.!?\n]{0,90}\b(?:admissions?\s+pages?|(?:university|official|uni)\s+(?:web)?sites?|course\s+finder\s+portals?|official\s+portals?|portals?|websites?)\b/iu;
+const SITE_HAND_OFF = /\b(?:visit|check|look\s+at|browse|go\s+to|explore|review)\b[^.!?\n]{0,180}\b(?:admissions?\s+pages?|(?:university|official|uni)\s+(?:web)?sites?|course\s+finder\s+portals?|official\s+portals?|portals?|websites?)\b/iu;
 /** 29 Dec repair: the closing question of a reply, only when the LAST SENTENCE is a question; the rest is the head. Works for one paragraph, two, and Hindi (। and ?). */
 export function splitQuestionTail(body: string): { head: string; tail?: string } {
   const m = /(?:^|(?<=[.!?।？])\s+)([^.!?।？\n]{2,200}[?？])$/u.exec(body.trimEnd());
@@ -1662,10 +1662,28 @@ export function handOffOnly(message: string, ask: string, nextStep = false): boo
   const parts = message.split(/(?<=[.!?।])\s+|\n+/u).map((x) => x.trim()).filter((x) => x.length > 0);
   const hand = parts.filter((x) => SITE_HAND_OFF.test(x));
   if (hand.length === 0) return false;
-  const rest = parts.filter((x) => !SITE_HAND_OFF.test(x) && !/[?？]$/u.test(x)).join(" ");
+  // 29 Dec (T-24): a sentence that only says the visit "will help clarify your path" is filler, not substance.
+  const FILLER = /(?<![\p{L}\p{M}])(?:will|would|can|could)\s+help\s+(?:you\s+)?(?:to\s+)?(?:clarify|decide|understand|narrow|compare|shape)/iu;
+  const rest = parts.filter((x) => !SITE_HAND_OFF.test(x) && !/[?？]$/u.test(x) && !(nextStep && FILLER.test(x))).join(" ");
+  // 29 Dec (T-24): for a next-step ask, two generic sentences of advice around the hand-off ("Reviewing their criteria will help clarify your path") are no substance either.
   return !/[\d€$£₹]|\b(?:takes?|needs?|costs?|must|requires?|days?|weeks?|months?|years?)\b/iu.test(rest) && rest.split(/\s+/u).filter(Boolean).length <= 6;
 }
 export const handsToSites = (message: string, ask = "", nextStep = false): boolean => handOffOnly(message, ask, nextStep);
+/**
+ * 29 Dec (T-24): the country our own earlier reply leaned to ("I'd explore Ireland first", "I would lean towards Ireland"): the first country named just after such a phrase. Undefined when
+ * the reply names none, so a comparison that only lists both countries leaves no leaning.
+ */
+const LEANS = /(?<![\p{L}\p{M}])(?:lean(?:ing)?\s+(?:towards?|to)|explore|start\s+with|go\s+(?:with|for)|pick|choose|recommend|suggest|prefer|favour|favor)(?![\p{L}\p{M}])([^.!?\n]{0,60})/giu;
+export function leaningCountry(reply: string | undefined): string | undefined {
+  for (const m of (reply ?? "").matchAll(LEANS)) { const c = countriesInLocalized(m[1] ?? ""); if (c.length === 1 && c[0] !== "india") return c[0]; }
+  return undefined;
+}
+/** 29 Dec (T-24): the first official step for Germany from the application steps above (their first line and its two uni-assist pages), or undefined for any other country: no other country has sourced steps here. */
+export function germanyFirstStep(lang: Lang): { message: string; sources: Source[] } | undefined {
+  const all = germanyApplyFacts("How do I apply to a German university from India?", lang);
+  const first = all?.message.split("\n").find((l) => l.startsWith("1. "));
+  return all && first ? { message: first.slice(3), sources: all.sources.filter((x) => x.id === "de-apply-uniassist" || x.id === "de-apply-language") } : undefined;
+}
 /** The one line that goes with the University Finder button when level and subject are already known. */
 export const finderLine = (label: string, lang: Lang): string => dmy(`Your next step: open the University Finder with what you have told me (${label}), and compare fees and entry rules on a few results.`,
   `Aapka agla kadam: University Finder kholiye, jo aapne bataya hai usi ke saath (${label}), aur kuch results par fees aur entry rules compare kijiye.`,

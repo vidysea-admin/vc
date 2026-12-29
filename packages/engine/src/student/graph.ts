@@ -63,7 +63,7 @@ import { addLeadFor } from "../tools/catalog.js";
 import { afterOfferReply, offerTurnLikely, offersReadInput, ModelOffersSchema, OFFERS_SKILL, OFFERS_PROMPT, type ModelOffers } from "../tools/after-offer.js";
 import { asksOneLine } from "./lang.js";
 import { apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
-import { withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, addressedToYou } from "../tools/catalog.js";
+import { withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, addressedToYou, leaningCountry, germanyFirstStep } from "../tools/catalog.js";
 import { withoutTakenLevelQuestion } from "../tools/catalog.js";
 import { splitQuestionTail, finderLine, handsToSites, fundsRupeeLine, germanyCostSigned, germanyDocumentList, siteHandOffAsk } from "../tools/catalog.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
@@ -6204,8 +6204,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const partner = s.input.publicPartner;
           const msg = result.response.message ?? "";
           const found = partner !== undefined && (deps.siteSearchTenants ?? []).includes(partner) && fieldIn(said.join(" ")) !== undefined && givenLevel(s.input) !== undefined
-            ? siteSearchFor(`${givenLevel(s.input) === "master" ? "master's" : "bachelor's"} ${said.join(" ")}`, singleDestination([...said].reverse().join(" ") + " " + msg)) : undefined;
-          if (found) { nextChips = undefined; finderUi = toolCardsUi([], s.replyLang ?? "en", true, found); result = { ...result, response: { ...result.response, message: finderLine(found.label, s.replyLang ?? "en") } }; }
+            ? siteSearchFor(`${givenLevel(s.input) === "master" ? "master's" : "bachelor's"} ${said.join(" ")}`, singleDestination([...said].reverse().join(" ") + " " + msg) ?? leaningCountry(((s.raw as { context?: { a: string }[] } | undefined)?.context ?? s.input.context ?? []).at(-1)?.a)) : undefined;
+          // 29 Dec (T-24): for Germany the first official step (from the application steps already in the code, with its pages) stands under the finder line.
+          const first = found && (singleDestination([...said].reverse().join(" ") + " " + msg) ?? leaningCountry(((s.raw as { context?: { a: string }[] } | undefined)?.context ?? s.input.context ?? []).at(-1)?.a)) === "germany" ? germanyFirstStep(s.replyLang ?? "en") : undefined;
+          if (found) { nextChips = undefined; finderUi = toolCardsUi([], s.replyLang ?? "en", true, found); result = { ...result, response: { ...result.response, message: [finderLine(found.label, s.replyLang ?? "en"), first?.message].filter(Boolean).join("\n\n"), ...(first ? { sources: [...result.response.sources, ...first.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))] } : {}) } }; }
         }
       }
       const inviteOff = s.input.mode === "anonymous" && s.input.invite === false;
