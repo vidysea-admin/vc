@@ -81,7 +81,8 @@ function guest(captured: string[], answerCalls: string[] = [], probe?: {
 test("B4 graph: T-13 and T-15 follow-ups reach the answer step carrying the country (and exams)", async () => {
   for (const [q, ctx, want] of [
     ["what documents do I need for it?", T13, [/Germany/u]],
-    ["what score is enough?", T15, [/Canada/u, /ielts/iu]],
+    // 29 Dec: Canada's score is answered from the checked list without that step (its own test below), so Ireland stands here.
+    ["what score is enough?", [{ q: "Which exam do I need for Ireland, IELTS or TOEFL?", a: "Irish universities accept IELTS or TOEFL." }], [/Ireland/u, /ielts/iu]],
   ] as const) {
     const judged: string[] = [], calls: string[] = [];
     await guest(judged, calls)(q, [...ctx]);
@@ -127,13 +128,9 @@ for (const partner of ["pathlynks-preprod","vidysea-dev"] as const) {
         if(text.startsWith("क"))assert.match(r.message!,/चाहिए|किस/);
         if(text.startsWith("kitna"))assert.match(r.message!,/kaun|kis/i);
         assert.equal(judged.includes(old.q),false);
-        assert.equal(kb.length,1);assert.equal(kb[0]!.tool,"search_kb");assert.ok(web.length);
-        for(const arg of [kb[0]!.arg,...web]){
-          assert.match(arg,/canada/i);assert.match(arg,/ielts/i);assert.match(arg,/toefl/i);
-          assert.doesNotMatch(arg,/France|Sentinel/i);
-        }
-        assert.doesNotMatch(JSON.stringify([kb,calls]),/Sentinel/);
-        assert.doesNotMatch(kb[0]!.arg,/\bpte\b/i);
+        // 29 Dec (T-15, speed): the published minimums are the whole answer, so the library and the web are not asked (their text was thrown away before).
+        assert.deepEqual(kb,[]);assert.deepEqual(web,[]);
+        assert.doesNotMatch(JSON.stringify(calls),/Sentinel/);
       }
     });
   for (const [question,destination,exams] of [
@@ -179,10 +176,11 @@ for (const partner of ["pathlynks-preprod","vidysea-dev"] as const) {
     }
   });
   test("T-15 current judge failure, denial and classified risk / "+partner,async()=>{
-    for(const failure of ["missing","invalid","timeout","decline","denied"]){
+    // 29 Dec (speed): "decline" is the answering model's, which the Canada score no longer asks; another country's score still does.
+    { const {r}=await run("decline",score,[{q:"Which exam do I need for Ireland, IELTS or TOEFL?",a:"Compare."}]); assert.doesNotMatch(r.message!,/programme|section|intake/i); }
+    for(const failure of ["missing","invalid","timeout","denied"]){
       const {r,leads,counts}=await run(failure);
       assert.doesNotMatch(JSON.stringify(r),/9876|official-|Which programme/i,failure);
-      if(failure==="decline")assert.doesNotMatch(r.message!,/programme|section|intake/i);
       assert.deepEqual(leads,[]);
       if(failure==="denied")assert.equal(r.state,"sign_in_required");
       assert.deepEqual(counts,[r.state==="sign_in_required"?"sign_in_required":"no_answer"]);

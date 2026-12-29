@@ -7398,6 +7398,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     return done(steps.join("\n"));
   }
 
+  /** 23 Dec (T-15): a bare "what score is enough?" whose judged earlier question named Canada and its exam(s): the minimums three universities publish. */
+  function canadaScoreReply(input: StudentTurnInput, lang: ReplyLang, judged: boolean): ReturnType<typeof canadaScores> {
+    if (!judged || !input.text.includes(SIGNED_IN_CARRY) || singleDestination(input.text) !== "canada") return undefined;
+    const names = threadExams(input.text, []).map((t) => t.toUpperCase()).join(" / "), level = givenLevel(input);
+    const found = canadaScores(names, lang, level === "master", level);
+    return found && { ...found, message: `Canada · ${names}\n\n${found.message}` };
+  }
+
   /**
    * D-110 + p1-nosource-grounded: the reply when the knowledge base gives no servable source. The gap is counted first (unchanged). Then, in order:
    * (G4) a question outside the topic boundary gets the short fixed decline with no model call; (G5) on an anonymous turn with the `no_source` screen
@@ -7456,6 +7464,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (deCost) return { ...reply(deCost.message, [...deCost.sources]), guidanceAnswer: { searchFailed } };
     const exams = !searchFailed && !priorFlag && (judged || input.mode !== "anonymous") ? canadaExams(input.text, replyLang) : undefined; // T-15
     if (exams) return { ...reply(exams.message, exams.sources), guidanceAnswer: { searchFailed } };
+    const canada = scoreTarget ? canadaScoreReply(input, replyLang, judged) : undefined;
+    if (canada) return { ...reply(canada.message, canada.sources), guidanceAnswer: { searchFailed }, nextChips: canada.chips }; // 29 Dec (T-15): next steps under the score
     const guidance = await expertGuidance(input, priorFlag, replyLang, judged, early?.web, false, typed, early?.model);
     if (guidance === "declined") { await settle(); return { ...reply(fixedText(replyLang, "topicDecline")), noToolReply: true }; }
     if (scoreTarget) {
@@ -7466,8 +7476,6 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const refs = examBodiesIn(names); // PTE is a weak alias outside an exam context.
       const country = singleDestination(topic);
       const label = names && country ? titleCase(country) + " · " + names + "\n\n" : "";
-      const checked = country === "canada" ? canadaScores(names, replyLang, givenLevel(input) === "master", givenLevel(input)) : undefined;
-      if (checked) return { ...reply(label + checked.message, checked.sources), guidanceAnswer: { searchFailed }, nextChips: checked.chips }; // 29 Dec (T-15): next steps under the score
       const message = replyLangIs(replyLang,"hi")
         ? "अभी न्यूनतम स्कोर की पुष्टि नहीं हुई है। कोर्स के प्रवेश पेज पर कुल स्कोर और हर सेक्शन की शर्त अलग-अलग देखें।\n\n" +
           (label ? "आप किस यूनिवर्सिटी का कौन सा प्रोग्राम और कौन सा इंटेक देख रहे हैं?" : "किस परीक्षा, प्रोग्राम और इंटेक की बात कर रहे हैं?")
@@ -8751,9 +8759,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (input.mode === "anonymous" && !priorFlag && careerPathReply(input.text, lang.reply, entranceCtx(input)) !== undefined) {
       return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, undefined, lang.typed);
     }
-    const early: EarlyGuestWork = earlyWeb ? earlyGuestWork(input, lang.reply, lang.judged === true, screen) : {};
     // Only the final reply has checked tool exclusions for the previous question.
     const scoreTarget = input.mode === "anonymous" && !!input.publicPartner && BARE_SCORE_TARGET.test((lang.typed ?? input.text).normalize("NFKC").trim().replace(/\s+/gu," "));
+    // 29 Dec (T-15, speed): the same for the Canada score, whose published minimums are the whole answer (the library's and the web's text was thrown away).
+    if (scoreTarget && !priorFlag && canadaScoreReply(input, lang.reply, lang.judged === true)) {
+      return noAnswer(input, priorFlag, lang.reply, screen, false, true, undefined, lang.typed);
+    }
+    const early: EarlyGuestWork = earlyWeb ? earlyGuestWork(input, lang.reply, lang.judged === true, screen) : {};
     if (!scoreTarget && (authenticated || !(isNextStepAsk(lang.typed ?? "", true) || isNextStepAsk(input.text, true)))) {
       emitLead(input, lang.reply, screen ?? early.noSource, authenticated ? (pickOrCompare(input) ? "compare" : early.webRuns ? "web" : "search") : undefined);
     }
