@@ -3249,11 +3249,34 @@ const PLAIN_DRAFT_ASK = new Set(("show see view open display can could would wil
   + "mera mere meri apna apne apni mujhe main hum dikha dikhao dikhana dikhaiye dikhaye dikhado dekh dekhna dekhni dekhu dekhun khol kholo kholna do dena dijiye de ab zara par pe pr mein me ka ki ke ko wala wale wali hai he hu hoon hun chahta chahti chahiye kar karo "
   + "मेरा मेरे मेरी अपना अपने अपनी मुझे मैं दिखा दिखाओ दिखाइए दिखाना दिखाएं दिखाएँ देख देखना देखनी देखूं देखूँ खोल खोलो खोलना खोलिए दो देना दीजिए अब ज़रा कृपया प्लीज़ पर में का की के को वाला वाले है हूं हूँ चाहता चाहती चाहिए यूटीएस यूनिवर्सिटी ऑफ टेक्नोलॉजी सिडनी आवेदन एप्लिकेशन ड्राफ्ट शीट फॉर्म फार्म").replace(/\u093c/gu, "").split(" "));
 /** 29 Dec: the student's OWN draft on the UTS form, shown and nothing else. Such an ask does not wait on the model's choice of move. */
+const plainWords = (text: string): string[] => text.normalize("NFKC").toLowerCase().replace(/\u093c/gu, "").replace(/’/gu, "'").match(/[\p{L}\p{M}\p{N}']+/gu) ?? [];
 export const ownDraftOnForm = (text: string): boolean => {
-  const words = text.normalize("NFKC").toLowerCase().replace(/\u093c/gu, "").replace(/’/gu, "'").match(/[\p{L}\p{M}\p{N}']+/gu) ?? [];
+  const words = plainWords(text);
   const has = (re: RegExp) => words.some((w) => re.test(w));
   return words.length <= 24 && words.every((w) => PLAIN_DRAFT_ASK.has(w)) && has(/^(?:uts|sydney|यूटीएस|सिडनी)$/u) && has(/^(?:drafts?|sheet|ड्राफ्ट|शीट)$/u)
     && has(/^(?:my|mer[aei]|apn[aei]|मेर[ाीे]|अपन[ाीे])$/u) && utsFormAsk(text) === "form";
+};
+/** 29 Dec: "मेरे ड्राफ्ट में क्या बाकी है?" was answered with general advice on essays. The words of a plain "what is left in my own draft", on top of the ones above. */
+const DRAFT_GAP_ASK = new Set(("what what's whats which is are has still yet left missing incomplete pending remaining empty blank unfilled line lines field fields part parts else more tell check "
+  + "kya kaun kaunsi kaunsa kaunse kon konsi si sa se kitna kitni kitne baki baaki bacha bachi bache adhura adhuri adhure khali kami kamiyan reh gaya gayi gaye raha rahi rahe hua hui abhi bhi aur tak batao bata bataiye "
+  + "क्या कौन सी सा से कितना कितनी कितने बाकी बचा बची बचे अधूरा अधूरी अधूरे खाली कमी कमियां कमियाँ रह गया गई गए रहा रही रहे हुआ हुई अभी भी और तक बताओ बताइए बता").replace(/\u093c/gu, "").split(" "));
+/** What is still open in the student's OWN draft, asked plainly: the sheet itself answers it, whichever move the model picked. */
+export const ownDraftGap = (text: string): boolean => {
+  const words = plainWords(text);
+  const has = (re: RegExp) => words.some((w) => re.test(w));
+  return words.length <= 16 && words.every((w) => PLAIN_DRAFT_ASK.has(w) || DRAFT_GAP_ASK.has(w)) && has(/^(?:drafts?|sheet|ड्राफ्ट|शीट)$/u) && has(/^(?:my|mer[aei]|apn[aei]|मेर[ाीे]|अपन[ाीे])$/u)
+    && has(/^(?:left|missing|incomplete|pending|remaining|empty|blank|unfilled|baa?ki|bach[aie]|adhur[aie]|khali|kami|kamiyan|बाकी|बच[ाीे]|अधूर[ाीे]|खाली|कमी|कमियां|कमियाँ)$/u);
+};
+/** 29 Dec: a choice between two careers (courses, countries) that names neither. Every word must be of this list, so one name more and the model's own reading stands. */
+const UNNAMED_TWO_ASK = new Set(("i i'm im am me my please help can you could to and so really very a bit little confused confusing confusion torn stuck undecided unsure not sure between of the these those two 2 both options option choices choice careers career paths courses course fields field streams subjects countries universities colleges "
+  + "choose choosing decide deciding pick which one should what do cannot can't have thinking "
+  + "main mai mujhe mein me hu hoon hun ho hai hain kaafi bahut thoda confuse do dono ke ki ka beech bich raha rahi samajh nahi nahin aa kya karu karun kaun kaunsa sa chunu chunun madad karo kijiye "
+  + "मैं मुझे में हूं हूँ है हैं बहुत थोड़ा कन्फ्यूज कन्फ्यूज़ कंफ्यूज कन्फ्यूज्ड दो दोनों के की का बीच करियर कोर्स देश देशों विकल्प विकल्पों कॉलेज यूनिवर्सिटी विषय विषयों उलझन रहा रही समझ नहीं आ क्या करूं करूँ कौन सा चुनूं चुनूँ मदद करो कीजिए").replace(/\u093c/gu, "").split(" "));
+export const unnamedTwoAsk = (text: string): boolean => {
+  const words = plainWords(text);
+  const has = (re: RegExp) => words.some((w) => re.test(w));
+  return words.length <= 20 && words.every((w) => UNNAMED_TWO_ASK.has(w)) && has(/^(?:confus(?:ed|ing|ion|e)|torn|stuck|undecided|unsure|sure|choos(?:e|ing)|decid(?:e|ing)|क[नं]्?फ्यूज(?:्ड)?|उलझन|samajh|समझ)$/u)
+    && /\b(?:two|2)\s+(?:careers?|career paths|options|choices|paths|courses|fields|streams|subjects|countries|universities|colleges)\b|\bdo\s+(?:careers?|options?|courses?|fields?|streams?|subjects?|countries|colleges?|universities)\b|(?<![\p{L}\p{M}])दो\s+(?:करियर|कोर्स|देशों?|विकल्पों?|कॉलेज|यूनिवर्सिटी|विषयों?)(?![\p{L}\p{M}])/iu.test(words.join(" "));
 };
 /** Plain-words gloss of each intent id, so the model chooses by meaning. Ids not listed here are described by their name. */
 const UNDERSTAND_GLOSS: Record<string, string> = {

@@ -11,7 +11,7 @@ import {
   DECIDE_PROMPT, DECIDE_SKILL, DecideOutputSchema, MOVES, UNDERSTAND_MODE_ENV, UNDERSTAND_PROMPT, carryStudyTalk, choiceHint, deniesStudent, fieldRule, guidanceHint, resolveGuestFollowUp, resolveUnderstandMode, runDecide, runStudentTurn, understandTurn,
   type DecideOutput, type StudentGraphDeps, type UnderstandEvent, type UnderstandOutput,
 } from "../src/student/graph.js";
-import { fieldChoice, listedOptions } from "../src/student/classify.js";
+import { fieldChoice, listedOptions, unnamedTwoAsk } from "../src/student/classify.js";
 import { namesTuition, RUPEES } from "../src/tools/catalog.js";
 import { analystPay, canadaExams, CAREER_RECEIPT, chipsInScope, detectLanguageOffline, DRAFT_LINES, noResultsLine, TOLD_CAREERS, TOLD_CAREERS_WAIT_MS, within } from "../src/student/lang.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
@@ -1782,10 +1782,10 @@ test("a rank, a class or an unplaced word beside the own results is settled by t
 const DRAFT_MEM = { revision: "r1", facts: [
   { key: "target_country", value: "Canada", source: "student-confirmed" }, { key: "interest", value: "robotics", source: "student-confirmed" }, { key: "interest", value: "building drones", source: "student-confirmed" },
 ], messages: [{ role: "user", text: "I built a small drone for our school fair" }, { role: "assistant", text: "That is a good project to talk about." }] };
-const draftTurn = async (text: string, over: Partial<DecideOutput>, opts: { tenantId?: string; memory?: unknown; model?: unknown } = {}) => {
+const draftTurn = async (text: string, over: Partial<DecideOutput>, opts: { tenantId?: string; memory?: unknown; model?: unknown; readLang?: boolean } = {}) => {
   const u = understandDeps(decided({ move: "application_draft", ...over }), DECIDE_ENV);
   const model = fake(() => { if (opts.model === undefined) throw new Error("no model here"); return opts.model; });
-  const result = await runStudentTurn(deps({ ...u, provider: model, kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 } }) }), {
+  const result = await runStudentTurn(deps({ ...u, provider: model, kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 } }), ...(opts.readLang ? { detectLanguage: async (t: string) => detectLanguageOffline(t) } : {}) }), {
     mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: opts.tenantId ?? "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text, memory: opts.memory ?? DRAFT_MEM,
   } as never);
   return { result, ask: result.draftAsk, decides: callsOf(u).length, model: (model.calls as unknown[]).length };
@@ -2238,6 +2238,32 @@ test("application draft form: a plain ask for the own draft on the form holds in
   // A change said in the same breath keeps the model's reading, so its value is not lost.
   const both = (await draftTurn("Change my IELTS to 7.5 and show my draft on the UTS form", { draftOp: "change", draftValues: [{ key: "ielts", value: "7.5", how: "replace" }] } as never)).ask;
   assert.equal(both?.op, "change");
+});
+
+// 29 Dec (live check): "मेरे ड्राफ्ट में क्या बाकी है?" got general advice on essays; the English ask got the sheet.
+test("application draft: what is left in the own draft is answered from the sheet in every language, whichever move the model picked", async () => {
+  for (const text of ["मेरे ड्राफ्ट में क्या बाकी है?", "मेरे ड्राफ़्ट में क्या बाक़ी है?", "मेरे आवेदन के ड्राफ्ट में क्या कमी है?", "mere draft me kya baki hai", "What is still missing in my draft?", "which fields are still empty in my draft"])
+    for (const over of [{ move: "answer", intent: "coach_draft_feedback" }, { move: "ask_why", question: "Which part is hard for you?" }, { move: "application_draft", draftOp: "open" }] as Partial<DecideOutput>[]) {
+      const got = (await draftTurn(text, { draftOp: undefined, ...over })).ask;
+      assert.equal(got?.op, "open", `${text} | ${over.move}`);
+      assert.deepEqual(got?.values, [], text);
+    }
+  // One word more (a feeling, another person, an essay, a university, a change) keeps the model's own reading.
+  for (const text of ["my draft is missing and I am stressed", "what is missing in my SOP?", "mere dost ke draft me kya baki hai", "what is missing in my friend's draft", "what is missing in my Monash draft", "remove the empty lines in my draft", "there is nothing left in me"])
+    assert.equal((await draftTurn(text, { draftOp: undefined, move: "answer" })).ask, undefined, text);
+});
+
+test("a choice between two that names neither is met with the question which two; with one name, a feeling or another person the model's reading stands", async () => {
+  const asks: [string, RegExp][] = [["I am confused between two careers", /which two/iu], ["I am confused between two careers, help me decide", /which two/iu], ["Help me choose between two courses", /which two/iu], ["mujhe do career ke beech samajh nahi aa raha", /kin do/iu], ["मैं दो करियर के बीच कन्फ्यूज हूं", /किन दो/u]];
+  for (const tenantId of ["vidysea-dev", "pathlynks-preprod"]) for (const [text, want] of asks) for (const over of [{ move: "suggest_alternatives", question: "Which one?", options: ["Data scientist", "Drone engineer"] }, { move: "answer", intent: "rank_options" }] as Partial<DecideOutput>[]) {
+    const { result } = await draftTurn(text, { draftOp: undefined, ...over }, { tenantId, readLang: true });
+    assert.match(result.response.message, want, `${tenantId} | ${text} | ${over.move}`);
+    assert.doesNotMatch(result.response.message, /data scientist|drone/iu, text);
+  }
+  // The model's own question stands when it asked one.
+  assert.match((await draftTurn("I am confused between two careers", { draftOp: undefined, move: "cross_question", question: "Which two careers are you confused between?" })).result.response.message, /Which two careers are you confused between\?/);
+  for (const text of ["I am confused between two careers, data science and law", "I am confused and I want to die", "I am confused about my career", "my parents and I are confused between two careers", "which two careers fit me", "show me two careers", "compare two careers for me"])
+    assert.equal(unnamedTwoAsk(text), false, text);
 });
 
 test("29 Dec: the prompt names what is missing in the own draft as a draft ask, and two unnamed options as a question", () => {
