@@ -166,15 +166,15 @@ const LEANS = "The UK suits you if a shorter course matters. Canada gives more t
 test("23 Dec: a stated budget is set against each country's first-year living money, in the student's language", async () => {
   const m = (await guest(LEANS)(T23)).response.message ?? "";
   // £1,203 x 9 x 118.1 = 12.8 lakh; CAN$23,448 x 64.6 = 15.1 lakh
-  assert.match(m, /UK: London ke bahar £1,203 mahina \(London mein £1,570\), 9 mahine ke liye, lagbhag ₹12\.8 lakh \(GOV\.UK, 5 Dec 2026 ko dekha\)/u, m);
-  assert.match(m, /Canada: Quebec ke bahar CAN\$23,448, lagbhag ₹15\.1 lakh/u, m);
-  assert.match(m, /₹30 lakh mein se pehle saal ka rehna nikalne ke baad fees ke liye:\nUK: lagbhag ₹17\.2 lakh; [^\n]*\nCanada: lagbhag ₹14\.9 lakh; [^\n]*\nDoosre saal ka rehna aur fees alag judega\./u, m);
+  assert.match(m, /\| London ke bahar £1,203 mahina \(London mein £1,570\), 9 mahine ke liye, lagbhag ₹12\.8 lakh \(GOV\.UK, 5 Dec 2026 ko dekha\) \|/u, m); // 29 Dec (w8): table cell
+  assert.match(m, /\| Quebec ke bahar CAN\$23,448, lagbhag ₹15\.1 lakh/u, m);
+  assert.match(m, /\| Pehle saal ka rehna nikalne ke baad fees ke liye bacha \(aapka budget ₹30 lakh\) \| lagbhag ₹17\.2 lakh; [^|\n]* \| lagbhag ₹14\.9 lakh; [^|\n]* \|\n/u, m); // 29 Dec (w8): third table row; the second-year note is left out
   assert.match(m, /22 Dec 2026 ke rate par/u, m);
   const en = (await guest(LEANS)("Germany or Ireland for a master's in computer science, which is better? My budget is 10 lakh")).response.message ?? "";
-  assert.match(en, /leaves this for fees:\nGermany: nothing\nIreland: almost nothing\nA second year adds/u, en);
+  assert.match(en, /\| Germany \| Ireland \|[\s\S]*\| Left for fees after the first year's living money \(your budget ₹10 lakh\) \| nothing \| almost nothing \|/u, en);
   const fees = (await guest(LEANS)("UK or Canada for an MBA, what is the living cost? My budget for fees is 30 lakh")).response.message ?? "";
   assert.match(fees, /₹12\.8 lakh/u, fees);
-  assert.doesNotMatch(fees, /for fees:/u, "a budget for the fees alone does not pay the living money");
+  assert.doesNotMatch(fees, /Left for fees after/u, "a budget for the fees alone does not pay the living money");
   const none = (await guest(LEANS)(Q)).response.message ?? "";
   assert.match(none, /₹12\.8 lakh/u, none);
   assert.doesNotMatch(none, /budget|for fees:/u, "no budget said, no sum");
@@ -192,25 +192,25 @@ test("23 Dec: a follow-up on the same two countries does not print the figures a
 test("24 Dec: a comparison that names a level gets the official yearly tuition; a country without a figure is said so", async () => {
   const t12 = await guest("Both take one to two years.")("Compare masters in computer science in Canada and Australia for an Indian student");
   const m = t12.response.message ?? "";
-  assert.match(m, /Official tuition for one year, international master's students:\nCanada: average CAN\$24,028, about ₹15\.5 lakh \(EduCanada, checked 24 Dec 2026\)\nAustralia: no official range is published; two examples for a Master of IT \(other subjects differ\): Southern Cross University AUD 26,000 \(about ₹[\d.]+ lakh\), University of Melbourne AUD 64,000 \(about ₹[\d.]+ lakh\) \(Study Australia, checked 28 Dec 2026\)/u, m);
+  assert.match(m, /\| Official tuition for one year, international master's students \| average CAN\$24,028, about ₹15\.5 lakh \(EduCanada, checked 24 Dec 2026\) \| no official range is published; two examples for a Master of IT \(other subjects differ\): Southern Cross University AUD 26,000 \(about ₹[\d.]+ lakh\), University of Melbourne AUD 64,000 \(about ₹[\d.]+ lakh\) \(Study Australia, checked 28 Dec 2026\)/u, m);
   assert.equal(t12.response.sources.filter((x) => x.url?.startsWith("https://search.studyaustralia.gov.au/course/master-of-information-technology/")).length, 2, "each example has its own page");
   assert.ok(t12.response.sources.some((x) => x.url?.startsWith("https://www.educanada.ca/")), JSON.stringify(t12.response.sources));
   const t23 = (await guest(LEANS)(T23)).response.message ?? "";
-  assert.match(t23, /UK: £9,000–£30,000, lagbhag ₹10\.6–35\.4 lakh \(Study UK, British Council, 24 Dec 2026 ko dekha\)/u, t23);
+  assert.match(t23, /\| £9,000–£30,000, lagbhag ₹10\.6–35\.4 lakh \(Study UK, British Council, 24 Dec 2026 ko dekha\) \|/u, t23);
   assert.match(t23, /MBA ka alag official figure mere paas nahi hai\. MBA ki fee zyada ho sakti hai/u, t23);
   const bach = (await guest()(Q)).response.message ?? "";
-  assert.match(bach, /bachelor's students \(not medicine\):\nUK: £11,400–£38,000/u, bach);
+  assert.match(bach, /\| Official tuition for one year, international bachelor's students \(not medicine\) \| £11,400–£38,000/u, bach);
   assert.doesNotMatch(bach, /MBA fees/u, bach);
   const done = (await guest()("I finished my bachelor's. Compare the cost of a masters in UK and Canada")).response.message ?? "";
-  assert.match(done, /master's students:\nUK: £9,000–£30,000/u, done);
+  assert.match(done, /\| Official tuition for one year, international master's students \| £9,000–£30,000/u, done);
   const none = await guest()("Compare the cost of a masters in Germany and Australia");
-  assert.match(none.response.message ?? "", /Germany: state universities mostly charge no tuition, only a semester contribution of €70–€430;[^\n]*€1,500 a semester[^\n]*\(DAAD, checked 24 Dec 2026\)\nAustralia: no official range is published; two examples/u);
+  assert.match(none.response.message ?? "", /\| state universities mostly charge no tuition, only a semester contribution of €70–€430;[^|\n]*€1,500 a semester[^|\n]*\(DAAD, checked 24 Dec 2026\) \| no official range is published; two examples/u);
   assert.deepEqual(none.response.sources.filter((x) => x.id.startsWith("fees-")).map((x) => new URL(x.url!).hostname), ["www.daad.de", "search.studyaustralia.gov.au", "search.studyaustralia.gov.au"]);
   // 28 Dec: a bachelor's ask gets its own example, a Hinglish ask gets the same line in Hinglish, and an MBA ask gets no IT degree as a stand-in.
-  assert.match((await guest()("Compare the cost of a bachelor's in Canada and Australia")).response.message ?? "", /Australia: no official range is published; one example for a Bachelor of IT \(other subjects differ\): University of Canberra AUD 38,000 /u);
-  assert.match((await guest()("Canada ya Australia, masters ka kharcha kahan kam hai?")).response.message ?? "", /Australia: koi official range nahi hai; Master of IT ke do udaharan \(doosre subjects ki fees alag\): Southern Cross University AUD 26,000 /u);
+  assert.match((await guest()("Compare the cost of a bachelor's in Canada and Australia")).response.message ?? "", /\| no official range is published; one example for a Bachelor of IT \(other subjects differ\): University of Canberra AUD 38,000 /u);
+  assert.match((await guest()("Canada ya Australia, masters ka kharcha kahan kam hai?")).response.message ?? "", /\| koi official range nahi hai; Master of IT ke do udaharan \(doosre subjects ki fees alag\): Southern Cross University AUD 26,000 /u);
   const mba = await guest()("Compare the cost of an MBA in Canada and Australia");
-  assert.match(mba.response.message ?? "", /Australia: I have no official figure for this yet/u, mba.response.message ?? "");
+  assert.match(mba.response.message ?? "", /\| I have no official figure for this yet/u, mba.response.message ?? "");
   assert.ok(!mba.response.sources.some((x) => x.url?.includes("studyaustralia")), "no course page for an MBA");
   // 28 Dec (review): the examples are IT courses, so another subject gets neither them nor their pages; an IT ask still does.
   for (const q of ["Compare the cost of a masters in nursing in Canada and Australia", "Compare the cost of a master's in law in Canada and Australia", "Compare the cost of a masters in education in Canada and Australia", "Compare the cost of a master's degree in mechanical engineering in Canada and Australia", "Compare the cost of an education masters in Canada and Australia"]) {
@@ -221,27 +221,27 @@ test("24 Dec: a comparison that names a level gets the official yearly tuition; 
   // The subject counts, not an ordinary word: "finance" as a verb names none, and a computing subject keeps the examples.
   for (const q of ["Compare the cost of a masters in data science in Canada and Australia", "Compare the cost of a masters in Canada and Australia, and how can I finance it?", "Compare the cost of masters in both Canada and Australia"]) assert.match((await guest()(q)).response.message ?? "", /two examples for a Master of IT/u, q);
   const open = await guest()("Germany vs UK, which is cheaper to live in?");
-  assert.doesNotMatch(open.response.message ?? "", /Official tuition/u, "no level named, no fee line");
+  assert.doesNotMatch(open.response.message ?? "", /official tuition/iu, "no level named, no fee line");
   assert.ok(!open.response.sources.some((x) => x.id.startsWith("fees-")));
 });
 test("28 Dec (S-24): an ask with no level, answered for one level, gets that level's official fees and pages; a reply about both or none gets none", async () => {
   const ask = "Germany or Ireland for computer science? I prefer English-taught programmes and my budget is 25 lakh. Which is better for me?";
   const one = await guest("I would lean towards Ireland, since most bachelor's degrees there are taught in English. Germany has strong technical universities.")(ask), m = one.response.message ?? "";
-  assert.match(m, /bachelor's students \(not medicine\):\nGermany: state universities mostly charge no tuition[^\n]*\nIreland: €10,300–€29,000/u, m);
-  assert.match(m, /\nGermany: about ₹[\d.]+ lakh; most state universities fit[^\n]*\nIreland: about ₹[\d.]+ lakh; /u, m);
+  assert.match(m, /\| Official tuition for one year, international bachelor's students \(not medicine\) \| state universities mostly charge no tuition[^|\n]* \| €10,300–€29,000/u, m);
+  assert.match(m, /\| about ₹[\d.]+ lakh; most state universities fit[^|\n]* \| about ₹[\d.]+ lakh; /u, m);
   assert.deepEqual(one.response.sources.filter((x) => x.id.startsWith("fees-")).map((x) => new URL(x.url!).hostname), ["www.daad.de", "www.educationinireland.com"]);
-  assert.match((await guest("I would lean towards Ireland. Germany is still worth comparing for your bachelor's. Have you checked which Irish universities offer the course you want at bachelor's level?")(ask)).response.message ?? "", /bachelor's students \(not medicine\)/u);
-  assert.match((await guest("I would lean towards Ireland for a master's in computer science. Germany has strong technical universities.")(ask)).response.message ?? "", /master's students:\nGermany: [^\n]*\nIreland: €12,000–€40,000/u);
+  assert.match((await guest("I would lean towards Ireland. Germany is still worth comparing for your bachelor's. Have you checked which Irish universities offer the course you want at bachelor's level?")(ask)).response.message ?? "", /Official tuition for one year, international bachelor's students \(not medicine\)/u);
+  assert.match((await guest("I would lean towards Ireland for a master's in computer science. Germany has strong technical universities.")(ask)).response.message ?? "", /Official tuition for one year, international master's students \| [^\n]* \| €12,000–€40,000/u);
   for (const reply of ["I would lean towards Ireland. Germany has strong technical universities.", "Ireland teaches most bachelor's and master's degrees in English. Germany has strong technical universities.",
     // a level the student already holds, or one for later, is not the level asked about
     "Ireland suits you; since you already have a bachelor's degree, check the fees. Germany has strong technical universities.", "I would lean towards Ireland. A master's can come later, and Germany is strong too.",
     "I would lean towards Ireland. With your B.Tech completed, Germany is open too.", "Main Ireland ki taraf jaunga. Bachelor's ke baad Germany bhi khula hai."]) {
     const none = await guest(reply)(ask);
-    assert.doesNotMatch(none.response.message ?? "", /Official tuition/u, reply);
+    assert.doesNotMatch(none.response.message ?? "", /official tuition/iu, reply);
     assert.ok(!none.response.sources.some((x) => x.id.startsWith("fees-")), reply);
   }
   // the student's own words win: a level they named is never changed by the reply's
-  assert.match((await guest("Both teach most bachelor's degrees in English.")("Germany or Ireland for a masters in computer science, budget 25 lakh, which is better?")).response.message ?? "", /master's students:\nGermany/u);
+  assert.match((await guest("Both teach most bachelor's degrees in English.")("Germany or Ireland for a masters in computer science, budget 25 lakh, which is better?")).response.message ?? "", /Official tuition for one year, international master's students \| /u);
 });
 
 test("28 Dec (T-23): beside the official pages at most two other web pages stay, a video never; without official pages the list is unchanged", async () => {
@@ -282,7 +282,7 @@ test("24 Dec: a reply that already states every amount of a figure is not told t
   const reply = "You show €11,904 for the first year, of which €11,904, and at most €992, a month.";
   for (const lang of ["en", "hi-Latn", "hi"] as const) {
     const short = figureLine(f, lang, reply);
-    assert.doesNotMatch(short, /11,904|992/u, short); assert.ok(short.endsWith(f.source.url), short); assert.ok(short.length < f.lines[lang].length, short);
+    assert.doesNotMatch(short, /11,904|992/u, short); assert.ok(!short.includes(f.source.url), short); /* 29 Dec (w8): no raw address */ assert.ok(short.length < f.lines[lang].length, short);
     assert.equal(figureLine(f, lang, "You show €11,904."), f.lines[lang], "one amount missing keeps the full line");
     assert.equal(figureLine(f, lang), f.lines[lang]);
   }
@@ -322,13 +322,13 @@ test("25 Dec: a budget with a level says per country whether one year's fees fit
   // 27 Dec (T-23, both graders: too dense): the sum and the fit stand in one block after the fees, one line per country, and nothing is said twice.
   const t23 = await say(T23);
   assert.match(t23, /₹10\.6–35\.4 lakh/u, t23);
-  assert.match(t23, /MBA ki fee zyada[^\n]*\n₹30 lakh mein se[^\n]*fees ke liye:\nUK: lagbhag ₹17\.2 lakh; kam fees wale courses fit hote hain, mehnge nahi\nCanada: lagbhag ₹14\.9 lakh; average fee isse zyada hai[^\n]*\nDoosre saal/u, t23);
+  assert.match(t23, /\(aapka budget ₹30 lakh\) \| lagbhag ₹17\.2 lakh; kam fees wale courses fit hote hain, mehnge nahi \| lagbhag ₹14\.9 lakh; average fee isse zyada hai[^|\n]* \|\n[\s\S]*MBA ki fee zyada/u, t23);
   assert.equal(t23.match(/₹17\.2 lakh/gu)?.length, 1, t23);
-  assert.match((await guest("दोनों अच्छे हैं।")("यूके या कनाडा, मास्टर्स के लिए कौन सा बेहतर है? मेरा बजट 30 लाख है")).response.message ?? "", /₹30 लाख में से पहले साल का रहना निकालने के बाद फीस के लिए:\nयूके: लगभग ₹17\.2 लाख; कम फीस वाले कोर्स इसमें आते हैं, महंगे नहीं\n/u);
+  assert.match((await guest("दोनों अच्छे हैं।")("यूके या कनाडा, मास्टर्स के लिए कौन सा बेहतर है? मेरा बजट 30 लाख है")).response.message ?? "", /\(आपका बजट ₹30 लाख\) \| लगभग ₹17\.2 लाख; कम फीस वाले कोर्स इसमें आते हैं, महंगे नहीं \|/u);
   const big = await say("Germany or UK for a master's in computer science, which is better? My budget is 60 lakh");
-  assert.match(big, /Your ₹60 lakh budget, after the first year's living money, leaves this for fees:\nGermany: about ₹48\.2 lakh; most state universities fit, as they charge no tuition\nUK: about ₹47\.2 lakh; the official range fits\n/u, big);
+  assert.match(big, /\(your budget ₹60 lakh\) \| about ₹48\.2 lakh; most state universities fit, as they charge no tuition \| about ₹47\.2 lakh; the official range fits \|\n/u, big);
   const small = await say("UK or Canada for a master's in computer science, which is better? My budget is 20 lakh");
-  assert.match(small, /UK: about ₹7\.2 lakh; even the lowest official fee is more than this/u, small);
+  assert.match(small, /\| about ₹7\.2 lakh; even the lowest official fee is more than this/u, small);
   for (const q of ["UK or Canada for a master's, which is better?", "UK or Canada, which is better? My budget is 30 lakh", "Germany or Ireland for a master's, which is better? My budget is 10 lakh"]) assert.doesNotMatch(await say(q), /\b(?:courses|range|fee|universities) (?:fits?|is more than this)/u, q);
 });
 // 27 Dec (T-21, both graders): "€11,904" stood in the answer and again in the source line, because the answer had left the monthly amount out.
@@ -338,13 +338,13 @@ test("27 Dec (T-21): a reply that gives the blocked account but not the monthly 
     ["hi-Latn", "Pehle saal ke liye €11,904 ka blocked account chahiye.", /isme se har mahine zyada se zyada €992 milte hain; blocked account ki jagah/u],
     ["hi", "पहले साल के लिए 11,904 यूरो का ब्लॉक्ड अकाउंट चाहिए।", /इसमें से हर महीने ज़्यादा से ज़्यादा €992 निकाले जा सकते हैं; ब्लॉक्ड अकाउंट की जगह/u]] as const) {
     const line = figureLine(f, lang, reply);
-    assert.match(line, limit); assert.doesNotMatch(line, /11,904/u, line); assert.ok(line.endsWith(f.source.url), line);
+    assert.match(line, limit); assert.doesNotMatch(line, /11,904/u, line); assert.ok(!line.includes(f.source.url), line); /* 29 Dec (w8): no raw address */
   }
   assert.equal(figureLine(f, "en", "A blocked account pays €992 a month."), f.lines.en, "the year's amount is missing");
 });
 test("25 Dec (T-21): the short figure line stands on its own", () => {
   const f = figureFor("how much money do I need to show for Germany?")!, reply = "You show €11,904, and at most €992 a month.";
   assert.match(figureLine(f, "en", reply), /instead of the blocked account/u);
-  assert.match(figureLine(f, "hi-Latn", reply), /: blocked account ki jagah/u);
-  assert.match(figureLine(f, "hi", reply), /: ब्लॉक्ड अकाउंट की जगह/u);
+  assert.match(figureLine(f, "hi-Latn", reply), /^Blocked account ki jagah/u);
+  assert.match(figureLine(f, "hi", reply), /^ब्लॉक्ड अकाउंट की जगह/u);
 });

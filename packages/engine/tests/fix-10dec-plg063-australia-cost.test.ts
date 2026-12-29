@@ -72,18 +72,18 @@ test("PL-G-063 end to end: the hint names the figure, its amount survives the gu
 test("24 Dec (T-16): the Australian line names the other ways to show the money, also in its short form", () => {
   const f = FIGURES.find((x) => x.id === "au_living_funds")!;
   assert.match(figureLine(f, "en"), /AUD 29,710[^\n]*; the money can also be shown through an education loan, a scholarship, or a parent's or partner's yearly income/);
-  assert.match(figureLine(f, "en", "You need AUD 29,710."), /^Source for the amounts above \([^)]*\): the money can also be shown through an education loan/);
+  assert.match(figureLine(f, "en", "You need AUD 29,710."), /^The money can also be shown through an education loan[^\n]*\. Source: Australian Government, checked 10 Dec 2026\.$/);
 });
 
 test("25 Dec (T-13, T-16, S-13): the short line is a source for the amounts above, in each language, and never says \"on top\" of an amount it no longer shows", () => {
-  const label = { en: /^Source for the amounts above \(/u, "hi-Latn": /^Upar ki rakam ka source \(/u, hi: /^ऊपर की रकम का स्रोत \(/u } as const;
+  const label = { en: /Source(?: for the amounts above)?[: (]/u, "hi-Latn": /(?:Source|Upar ki rakam ka source)[: (]/u, hi: /(?:स्रोत|ऊपर की रकम का स्रोत)[: (]/u } as const;
   for (const f of FIGURES) for (const lang of ["en", "hi-Latn", "hi"] as const) {
     const full = figureLine(f, lang), short = figureLine(f, lang, full);
     if (short === full) continue; // a figure with no amount of its own form keeps the whole line
     assert.match(short, label[lang], `${f.id} ${lang}`);
-    assert.ok(short.endsWith(f.source.url), short);
-    assert.doesNotMatch(short.replace(/^[^)]*\)/u, ""), /on top|\bupar\b|ऊपर/iu, short);
-    assert.ok(!label[lang].test(full), "the full line keeps its own label");
+    assert.ok(!short.includes(f.source.url), short); // 29 Dec (w8): no raw address in the text; the page is the source button
+    assert.doesNotMatch(short.replace(/^[^:)]*[:)]/u, ""), /on top|\bupar\b|ऊपर/iu, short);
+    assert.ok(!/^(?:Official figure|आधिकारिक आँकड़ा)/u.test(short), "the short line has no full-line label");
   }
   assert.notEqual(figureLine(FIGURES.find((x) => x.id === "au_living_funds")!, "en", "You need AUD 29,710."), figureLine(FIGURES.find((x) => x.id === "au_living_funds")!, "en"));
 });

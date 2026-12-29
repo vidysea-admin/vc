@@ -38,7 +38,7 @@ test("28 Dec (item 7): a work rule the reply already states is not printed twice
   for (const lang of ["en", "hi-Latn"] as const) {
     const line = figureLine(rule, lang, said[lang]);
     assert.doesNotMatch(line, /\b20\b|\b40\b/u, `${lang}: the hours are said once`);
-    assert.ok(line.endsWith(rule.source.url), "the official page stays");
+    assert.ok(!line.includes(rule.source.url), "no raw address; the page is the source button");
     assert.match(line, /9 Dec 2026/u, "the check date stays");
   }
   // A reply that does not state the hours still gets the whole official rule.

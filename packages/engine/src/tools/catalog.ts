@@ -502,7 +502,7 @@ export const FIGURES: readonly CuratedFigure[] = Object.freeze([
     lines: Object.freeze({
       en: `Official figure (Australian Government, checked 10 Dec 2026): for an Australian Student visa (subclass 500) you show AUD 29,710 for 12 months of living costs, plus your travel and the first 12 months of course fees; the money can also be shown through an education loan, a scholarship, or a parent's or partner's yearly income above the set limit. ${AU_URL}`,
       "hi-Latn": `Official figure (Australian Government, 10 Dec 2026 ko check kiya): Australian Student visa (subclass 500) ke liye 12 mahine ke rehne ke kharche ke liye AUD 29,710 dikhane hote hain; travel aur pehle 12 mahine ki course fee iske upar alag se; yeh paisa education loan, scholarship, ya mata-pita ya partner ki tay seema se zyada saalana income se bhi dikhaya ja sakta hai. ${AU_URL}`,
-      hi: `आधिकारिक आँकड़ा (ऑस्ट्रेलिया सरकार, 10 दिसंबर 2026 को जाँचा): ऑस्ट्रेलियाई स्टूडेंट वीज़ा (subclass 500) के लिए 12 महीने के रहने के खर्च के लिए AUD 29,710 दिखाने होते हैं; यात्रा और पहले 12 महीने की कोर्स फीस इसके ऊपर अलग से; यह पैसा एजुकेशन लोन, स्कॉलरशिप, या माता-पिता या पार्टनर की तय सीमा से ज़्यादा सालाना आय से भी दिखाया जा सकता है। ${AU_URL}`,
+      hi: `आधिकारिक आँकड़ा (ऑस्ट्रेलिया सरकार, 10 दिसंबर 2026 को जाँचा): ऑस्ट्रेलियाई स्टूडेंट वीज़ा (subclass 500) के लिए 12 महीने के रहने के खर्च के लिए AUD 29,710 दिखाने होते हैं; यात्रा और पहले 12 महीने की कोर्स फीस इसके ऊपर अलग से; यह पैसा एजुकेशन लोन, स्कॉलरशिप, या माता-पिता/पार्टनर की तय सीमा से ज़्यादा सालाना आय से भी दिखाया जा सकता है। ${AU_URL}`,
     }),
   }),
 ]);
@@ -882,7 +882,25 @@ export function pairFigureLines(pair: readonly CuratedFigure[], shown: readonly 
   const lines = shown.map((f) => `${short(f).name[lang]}: ${short(f).text[lang]}, ${about} ₹${lakhs(cost(f))} ${lakh} (${short(f).by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(f.asOf, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`);
   const own = budgetRupees(budget);
   const fit = own !== undefined && pair.length === 2 && shown.length === 2 ? pairBudgetLines(pair, lang, text, own, (f) => own - cost(f)) : [];
-  return [PAIR_LEAD[lang], ...lines, ...pairFeeLines(pair, lang, text), ...fit, { en: "(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "hi-Latn": "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", hi: "(रुपये 22 दिसंबर 2026 की दर पर, लगभग।)" }[lang]].join("\n");
+  const rupeeNote = { en: "(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "hi-Latn": "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", hi: "(रुपये 22 दिसंबर 2026 की दर पर, लगभग।)" }[lang];
+  const feeLines = pairFeeLines(pair, lang, text);
+  // 29 Dec (T-12, T-23, both graders: a wall of figures): two places with both official lines shown are a table, one row per fact and one column per country; what is not a row stays as at most two short notes.
+  if (shown.length === 2 && pair.length === 2) {
+    const names = pair.map((f) => short(f).name[lang]), cell = (line: string | undefined, name: string): string => (line ?? "").slice(name.length + 2);
+    const living = shown.map((f) => `${short(f).text[lang]}, ${about} ₹${lakhs(cost(f))} ${lakh} (${short(f).by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(f.asOf, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`);
+    const label = {
+      living: { en: "Living money for the visa, first year (a minimum)", "hi-Latn": "Visa ke liye rehne ka paisa, pehla saal (minimum)", hi: "वीज़ा के लिए रहने का पैसा, पहला साल (न्यूनतम)" }[lang],
+      left: { en: "Left for fees after the first year's living money", "hi-Latn": "Pehle saal ka rehna nikalne ke baad fees ke liye bacha", hi: "पहले साल का रहना निकालने के बाद फीस के लिए बचा" }[lang],
+    };
+    const row = (head: string, cells: readonly string[]): string => `| ${head} | ${cells.map((c) => c.replace(/\|/gu, "/")).join(" | ")} |`;
+    const fees = feeLines.length > 0 ? feeLines.slice(1, 1 + pair.length).map((l, i) => cell(l, names[i]!)) : [];
+    const left = fit.length > 0 ? fit.slice(1, 1 + pair.length).map((l, i) => cell(l, names[i]!)) : [];
+    const mba = feeLines.length > 1 + pair.length ? feeLines[feeLines.length - 1]! : "";
+    return [PAIR_LEAD[lang], "", `| | ${names.join(" | ")} |`, `|${"---|".repeat(names.length + 1)}`, row(label.living, living),
+      ...(fees.length > 0 ? [row(feeLines[0]!.replace(/:$/u, ""), fees)] : []),
+      ...(left.length > 0 ? [row(`${label.left}${own !== undefined ? ` (${{ en: "your budget", "hi-Latn": "aapka budget", hi: "आपका बजट" }[lang]} ₹${lakhs(own)} ${lakh})` : ""}`, left)] : []), "", ...(mba === "" ? [] : [mba]), rupeeNote].join("\n");
+  }
+  return [PAIR_LEAD[lang], ...lines, ...feeLines, ...fit, rupeeNote].join("\n");
 }
 /** 24 Dec (T-12, both graders): "Compare masters in computer science in Canada and Australia" had amounts on one device and none on the other. An open comparison of a degree gets the
  *  same two official lines each time. The whole message must be that one ask: anything more (a score, a ranking, work, course content, a feeling) is another question. */
@@ -1097,20 +1115,30 @@ export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
   // 25 Dec (T-16, T-21): the reply can say "11,904 यूरो" or "29,710 Australian dollars" where the figure line says €11,904 or AUD 29,710.
   const amounts = (s: string): string[] => latinDigits(s).match(/(?:[€£]|\b(?:AUD|NZD)\s)\s?\d+(?:,\d+)*|CAN\$\d+(?:,\d+)*/gu) ?? [];
   const own = amounts(body), said = latinDigits(reply).normalize("NFC");
-  // 28 Dec (T-01): a rule in hours (no money; its line carries no link) that the reply already states with every one of its numbers is not said twice: only who says so stays, with the link.
+  // 29 Dec (T-01): who says so and when, as one short line: "Source: Irish Immigration Service, checked 9 Dec 2026." The page itself is already a source button, so no address in the text.
+  const who = /^[^(]*\((.*)\):\s*$/u.exec(line.slice(0, at))?.[1];
+  const sourceOnly = (label: string): string => who === undefined ? line : `${label}${who}${lang === "hi" ? "।" : "."}`;
+  const SRC: Record<Lang, string> = { en: "Source: ", "hi-Latn": "Source: ", hi: "स्रोत: " };
+  // 28 Dec (T-01): a rule in hours (no money; its line carries no link) that the reply already states with every one of its numbers is not said twice: only who says so stays.
+  // 29 Dec: for every country's work rule, not only Ireland's.
   if (own.length === 0 && at >= 3 && !line.endsWith(f.source.url) && /^(?:Official rule|आधिकारिक नियम)/u.test(line)) {
-    const nums = [...new Set(latinDigits(line.slice(at)).replace(/(?<!\d)20[2-3]\d(?!\d)/gu, " ").match(/\d+/gu) ?? [])];
+    const nums = [...new Set(latinDigits(line.slice(at)).replace(/subclass\s+\d+/giu, " ").replace(/(?<!\d)20[2-3]\d(?!\d)/gu, " ").match(/\d+/gu) ?? [])];
     const hasNum = (n: string): RegExp => new RegExp(`(?<![\\d.,])${n}(?![\\d.,]?\\d)`, "u");
     // Review (28 Dec): shortened only when the reply is certainly the same rule: its own country alone, and each limit beside its own words (term, holiday). Else the whole line.
     const places = countriesInLocalized(reply).filter((c) => c !== "india");
-    const clauses = said.replace(/\b(?:outside|out\s+of|non)[-\s]term(?:\s+time)?\b/giu, " HOLIDAYS ").split(/[.;,\n]|\b(?:and|while|aur|jabki)\b|और/iu);
+    const parts = said.replace(/\u093C/gu, "").replace(/\b(?:outside|out\s+of|non)[-\s]term(?:\s+time)?\b/giu, " HOLIDAYS ").split(/[.;,\n]|\b(?:and|while|aur|jabki)\b|और/iu);
+    // 29 Dec: "40 ghante" can follow its months ("June se September aur 15 December se 15 January mein 40 ghante"): a part with no limit of its own belongs to the next part that has one (the last one: to the one before).
+    const LIMIT = /(?<![\d.,])(?:20|40)(?![\d.,]?\d)/u, clauses: string[] = [];
+    let carry = "";
+    for (const c of parts) { if (LIMIT.test(c)) { clauses.push(`${carry} ${c}`); carry = ""; } else carry = `${carry} ${c}`; }
+    if (carry.trim() !== "") { if (clauses.length > 0) clauses[clauses.length - 1] += carry; else clauses.push(carry); }
     const near = (n: string, words: RegExp): boolean => clauses.some((c) => hasNum(n).test(c) && words.test(c));
-    const TERM = /\b(?:term|semester|classes|class\s+time|padhai)\b|सेमेस्टर|पढ़ाई/iu, HOLS = /\b(?:holidays?|vacations?|breaks?|june|july|august|september|chhutti\w*|HOLIDAYS)\b|छुट्टी/iu;
-    const sameRule = f.id === "ie_work_hours" && places.length === 1 && places[0] === "ireland"
-      && near("20", TERM) && !near("20", HOLS) && near("40", HOLS) && !near("40", TERM);
+    const TERM = /\b(?:term|semester|classes|class\s+time|padhai)\b|सेमेस्टर|टर्म|पढाई|क्लास/iu, HOLS = /\b(?:holidays?|vacations?|breaks?|june|july|august|september|chhutti\w*|HOLIDAYS)\b|छुट्टी|जून|जुलाई|अगस्त|सितंबर|सितम्बर/iu;
+    const WORK_PLACE: Readonly<Record<string, string>> = { ie_work_hours: "ireland", au_work_hours: "australia", uk_work_hours: "uk", ca_work_hours: "canada", de_work_hours: "germany", fr_work_hours: "france" };
+    const ownPlace = WORK_PLACE[f.id] !== undefined && places.length === 1 && places[0] === WORK_PLACE[f.id];
+    const sameRule = ownPlace && (f.id !== "ie_work_hours" || (near("20", TERM) && !near("20", HOLS) && near("40", HOLS) && !near("40", TERM)));
     const stated = sameRule && nums.length > 0 && nums.every((n) => hasNum(n).test(said));
-    const lead = line.slice(0, at).replace(/^Official rule/u, lang === "en" ? "Source for the rule above" : "Upar ke rule ka source").replace(/^आधिकारिक नियम/u, "ऊपर के नियम का स्रोत");
-    return stated ? `${lead}${f.source.url}` : line;
+    return stated ? sourceOnly(SRC[lang]) : line;
   }
   if (at < 3 || end <= at || !line.endsWith(f.source.url) || own.length === 0) return line;
   const all = own.every((a) => saysFigure(said, a));
@@ -1119,7 +1147,11 @@ export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
   // 25 Dec (T-13, T-16): a part that says "on top of this" points at the amount just taken out, so it goes too; and with no figure left the line is a source, not a figure.
   const rest = body.split(";").slice(1).filter((p) => amounts(p).length === 0 && !/\bon top\b|\bupar\b|ऊपर/iu.test(p)).join(";").trim();
   const lead = line.slice(0, at).replace(/^Official figure/u, lang === "en" ? "Source for the amounts above" : "Upar ki rakam ka source").replace(/^आधिकारिक आँकड़ा/u, "ऊपर की रकम का स्रोत");
-  return `${lead}${all ? "" : `${f.part![lang]}; `}${rest === "" ? "" : `${rest} `}${f.source.url}`;
+  // 29 Dec (T-16): with a part to add, the part follows the label; otherwise the remaining sentence stands first and "Source: who, date." closes it. No address in the text (the page is the source button).
+  if (!all) return `${lead}${f.part![lang]}${rest === "" ? "" : `; ${rest}`}`;
+  if (rest === "") return sourceOnly(({ en: "Source for the amounts above: ", "hi-Latn": "Upar ki rakam ka source: ", hi: "ऊपर की रकम का स्रोत: " })[lang]);
+  const full = /[.!?।]$/u.test(rest) ? rest : `${rest}${lang === "hi" ? "।" : "."}`;
+  return `${full[0]!.toUpperCase()}${full.slice(1)} ${sourceOnly(SRC[lang])}`;
 }
 /** 29 Dec (T-16): the visa-funds amount the reply states, in rupees as well, in the same rounded style as the cost cards. Only the first amount of the figure (the year's money), only when the reply says it and shows no rupee amount yet. */
 const FUNDS_CUR: Readonly<Record<string, string>> = { au_living_funds: "AUD", ca_living_funds: "CAD", nz_living_funds: "NZD", ie_living_funds: "EUR", de_blocked_account: "EUR" };
@@ -1386,8 +1418,9 @@ export function workHint(text: string): string {
   if (r && found.stay) return ` Official rule to answer with: ${r.fact} (checked ${readOn(r.asOf, "en")}). Say how long it lasts, and give no other length for it.`;
   return r ? ` Official rule to use, only if you mention working while studying: ${r.fact} (checked ${readOn(r.asOf, "en")}); give no other hours figure for it.` : "";
 }
-export function workLine(r: CuratedFigure, lang: Lang): string {
-  return r.lines[lang];
+export function workLine(r: CuratedFigure, lang: Lang, reply = ""): string {
+  // 29 Dec (T-01): a reply that already states every figure of the rule gets only who says so and when.
+  return reply === "" ? r.lines[lang] : figureLine(r, lang, reply);
 }
 export function workSource(r: CuratedFigure): Source {
   return { id: `work-${r.id}`, kind: "web", title: r.source.title, url: r.source.url };
@@ -1977,6 +2010,8 @@ export function withoutSaidParagraphs(message: string, earlier: readonly string[
 const EXPLAIN_STUDY = [/(?<![\p{L}\p{M}])(?:tell\s+me|explain|know|learn|info(?:rmation)?|details?)\s+(?:(?:more|a\s+(?:bit|little)|something|everything)\s+)?(?:about|on)\s+(?:(?:the|higher)\s+)?(?:study(?:ing)?|studies|education|student\s+life|life|living)(?![\p{L}\p{M}])/iu,
   /(?<![\p{L}\p{M}])(?:padh?ai|padhne|studies|study|education)\s+ke\s+ba+re\s+me(?:in)?(?![\p{L}\p{M}])/iu, /(?:पढाई|पढने|शिक्षा)\s+के\s+बारे\s+में/u];
 export const asksToExplain = (said: string, text = said.normalize("NFC").replace(/\u093C/gu, "")): boolean => EXPLAIN_STUDY.some((re) => re.test(text)) && !/(?<![\p{L}\p{M}])(?:show|find|search|open|list|universit\w*|college\w*|dikha\w*|khol\w*)(?![\p{L}\p{M}])|दिखा|खोल|यूनिवर्सिटी|कॉलेज/iu.test(text);
+/** 29 Dec (T-12): a student who asks about permanent residency, settling or a points system is answered on it; the comparison hint otherwise keeps to length, work after study and cost. */
+const ASKS_RESIDENCY = W(String.raw`\bpr\b|\bpermanent\b|\bresidency\b|\bresidence\b|\bsettl\w*|\bimmigrat\w*|\bcitizen\w*|\bpoints?\b|\bpgwp\b|पीआर|स्थायी|नागरिकता`);
 export function figureHint(text: string): string {
   return documentsHint(text) + amountHint(text);
 }
@@ -1987,7 +2022,7 @@ function amountHint(text: string): string {
   // PL-G-070 (10 Dec): a two-place cost comparison gets both places' official figures; tuition is left to the universities' own pages.
   const pair = figuresForCompare(text);
   return pair.length === 2
-    ? ` Official figures to use for the two places: ${pair.map((x) => `${x.fact} (checked ${readOn(x.asOf, "en")})`).join("; and ")}. These are the minimum living-cost amounts each visa asks a student to show, not the full cost, so do not say which place is cheaper from them alone; tuition depends on the university and course, so give no tuition amount and do not say that tuition is high or that it varies. Use exactly these figures and give no other amount for them. They are printed for the student right under your answer, so do not write them yourself. Keep your own text short: the verdict or the main difference in the first sentence, then at most one short sentence for each place (about 60 words in all), because the figure lines under it carry the detail.`
+    ? ` Official figures to use for the two places: ${pair.map((x) => `${x.fact} (checked ${readOn(x.asOf, "en")})`).join("; and ")}. These are the minimum living-cost amounts each visa asks a student to show, not the full cost, so do not say which place is cheaper from them alone; tuition depends on the university and course, so give no tuition amount and do not say that tuition is high or that it varies. Use exactly these figures and give no other amount for them. They are printed for the student right under your answer, so do not write them yourself. Keep your own text short: the verdict or the main difference in the first sentence, then at most one short sentence for each place (about 60 words in all), because the figure lines under it carry the detail.${ASKS_RESIDENCY.test(text) ? "" : " Compare only the length of the course, work after study and the cost level; say nothing about permanent residency, points systems or settling there, which the student did not ask."}`
     : "";
 }
 
