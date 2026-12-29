@@ -779,6 +779,167 @@ test("arm route: no note, another student, a Vidysea student and a no-token call
   } finally { w.cleanup(); }
 });
 
+// 30 Dec (S-27): the site's own switch button. An ordinary signed-in PathLynks reply takes the topic of the talk along, without a card.
+const STUDY = "I want a masters in computer science in Germany. What documents do I need?";
+const STUDY_LABEL = "documents for a master's in computer science in Germany";
+const WHERE = "Continue from where we left off on PathLynks. What was I asking about?";
+const CODE_SHAPE = /^[A-Za-z0-9_-]{32}$/;
+const talkWorld = (map?: Parameters<typeof fakePairing>[0], extra: Record<string, unknown> = {}) => world(fakePairing(map ?? { toPl: {}, toVid: {} }), { memoryPolicyForTenant: enabledPolicy, ...extra });
+async function talker(w: ReturnType<typeof world>, studentId = PL, tenant = PT) {
+  const token = await tokenFor(studentId, tenant), thread = await newThread(w, token, studentId);
+  let n = 0;
+  const say = async (text: string, clientTurnId = `sw-${studentId}-${n++}`) => {
+    w.clock.ms += 1000; // history reads only turns completed before this one
+    const res = await call(w, "POST", turnsPath(studentId, thread), { token, body: { text, clientTurnId } });
+    assert.equal(res.status, 200, res.body);
+    await settle();
+    return res.json;
+  };
+  return { token, thread, say };
+}
+const bring = async (w: ReturnType<typeof world>, token: string, code: string, studentId = VID) => (await call(w, "POST", armPath(studentId), { token, body: { code } })).json;
+
+test("own switch button: an ordinary PathLynks reply takes the topic along as closed words with a one-time code, and shows no card", async () => {
+  const w = talkWorld();
+  try {
+    const me = await talker(w), reply = await me.say("I am Riya <b>x</b>, call 9876500000. " + STUDY, "own-1");
+    assert.match(reply.switchCode, CODE_SHAPE);
+    assert.notEqual(reply.ui?.[0].createSurface.surfaceId, "vc_switch", "nothing new is shown");
+    const [note] = notes(w);
+    assert.equal(notes(w).length, 1);
+    assert.deepEqual([note!.studentId, note!.tenantId, note!.label, note!.talk, note!.pressOnly], [PL, PT, STUDY_LABEL, true, true]);
+    assert.doesNotMatch(JSON.stringify({ ...note, codeHash: "" }), /Riya|98765|<b>|need/i, "no word of the student's own");
+    const stored = JSON.stringify(Object.values(COLLECTION_NAMES).flatMap((n) => all(w, n)));
+    assert.ok(!stored.includes(reply.switchCode), "the code itself is stored nowhere");
+    assert.equal((await me.say("I am Riya <b>x</b>, call 9876500000. " + STUDY, "own-1")).switchCode, undefined, "a repeated message gets the stored reply, without a code");
+    const vt = await tokenFor(VID, VT);
+    assert.deepEqual(await bring(w, vt, "w".repeat(32)), { armed: false });
+    const handed = await bring(w, vt, reply.switchCode);
+    assert.deepEqual([handed.arrival.label, handed.arrival.talk, handed.arrival.armed], [STUDY_LABEL, true, true]);
+    assert.equal(new URL(handed.arrival.path, "https://x").searchParams.get("q"), "Master computer science programmes in Germany", "the search button still searches");
+    assert.deepEqual(await bring(w, vt, reply.switchCode), { armed: false }, "single use");
+  } finally { w.cleanup(); }
+});
+
+test("own switch button: the newest reply counts, and a code is worth nothing after 10 minutes", async () => {
+  const w = talkWorld();
+  try {
+    const me = await talker(w), vt = await tokenFor(VID, VT);
+    const first = await me.say(STUDY), second = await me.say("How much does it cost?"), third = await me.say("thanks");
+    assert.match(second.switchCode, CODE_SHAPE); assert.match(third.switchCode, CODE_SHAPE);
+    assert.equal(new Set([first.switchCode, second.switchCode, third.switchCode]).size, 3);
+    assert.equal(notes(w).length, 1);
+    for (const old of [first, second]) assert.deepEqual(await bring(w, vt, old.switchCode), { armed: false });
+    assert.equal((await bring(w, vt, third.switchCode)).arrival.label, "cost of a master's in computer science in Germany");
+    const late = await me.say(STUDY);
+    w.clock.ms += 10 * 60_000 + 1;
+    assert.deepEqual(await bring(w, vt, late.switchCode), { armed: false });
+  } finally { w.cleanup(); }
+});
+
+test("own switch button: nothing goes along without a study topic, on a sensitive message, or from Vidysea", async () => {
+  for (const text of ["hello", "What is my next activity?", "my brother wants btech in germany", "I want to kill myself. " + STUDY, "I am so stressed, I cannot cope. " + STUDY,
+    "My father is ill. " + STUDY, "I have depression. " + STUDY, "मेरे पिता बीमार हैं. " + STUDY]) {
+    const w = talkWorld();
+    try {
+      const reply = await (await talker(w)).say(text);
+      assert.equal(reply.switchCode, undefined, text);
+      assert.equal(notes(w).length, 0, text);
+    } finally { w.cleanup(); }
+  }
+  const w = talkWorld();
+  try {
+    assert.equal((await (await talker(w, VID, VT)).say(STUDY)).switchCode, undefined, "Vidysea");
+    const pt = await studentToken(minor(PL, PT)), thread = await newThread(w, pt, PL).catch(() => undefined);
+    if (thread) assert.equal((await call(w, "POST", turnsPath(PL, thread), { token: pt, body: { text: STUDY } })).json?.switchCode, undefined, "a minor without consent");
+    await settle();
+    assert.equal(notes(w).length, 0);
+  } finally { w.cleanup(); }
+});
+
+test("own switch button: a crisis or stress turn removes the topic; a family matter leaves it as it was; a talk that ended drops it", async () => {
+  for (const [later, left] of [["I want to kill myself", 0], ["I am so stressed, I cannot cope", 0], ["My mother is ill", 1], ["No, I don't want to go abroad anymore", 0]] as const) {
+    const w = talkWorld();
+    try {
+      const me = await talker(w), code = (await me.say(STUDY)).switchCode, before = notes(w)[0]!.createdAt;
+      assert.equal((await me.say(later)).switchCode, undefined, later);
+      assert.equal(notes(w).length, left, later);
+      if (left) assert.equal(notes(w)[0]!.createdAt, before, "not refreshed");
+      assert.equal((await bring(w, await tokenFor(VID, VT), code)).arrival?.label, left ? STUDY_LABEL : undefined, later);
+    } finally { w.cleanup(); }
+  }
+});
+
+test("own switch button: without the press a linked Vidysea account gets nothing; with it, once, and no other student does", async () => {
+  const w = talkWorld({ toPl: { [VID]: PL }, toVid: { [PL]: VID } });
+  try {
+    const me = await talker(w), vt = await tokenFor(VID, VT), other = await tokenFor(OTHER_VID, VT);
+    await me.say(STUDY);
+    assert.equal((await listIds(w, vt, VID)).json.arrival, undefined, "nobody pressed the button");
+    assert.deepEqual((await call(w, "POST", armPath(PL), { token: me.token, body: {} })).json, { armed: true });
+    assert.equal((await listIds(w, other, OTHER_VID)).json.arrival, undefined);
+    assert.equal((await listIds(w, vt, VID)).json.arrival?.label, STUDY_LABEL);
+    assert.equal((await listIds(w, vt, VID)).json.arrival, undefined);
+  } finally { w.cleanup(); }
+});
+
+test("own switch button: a failed or a hanging note write never costs the reply; it only means no code", async () => {
+  for (const mode of ["fails", "hangs"] as const) {
+    const w = talkWorld();
+    try {
+      const me = await talker(w);
+      const col = w.fakeDb.collection(COLLECTION_NAMES.vc_arrivals) as unknown as { updateOne: (...a: unknown[]) => unknown };
+      const real = col.updateOne;
+      col.updateOne = mode === "fails" ? async () => { throw new Error("secret-host connect ECONNREFUSED"); } : () => new Promise(() => undefined);
+      const started = Date.now();
+      try {
+        const reply = await me.say(STUDY);
+        assert.equal(reply.switchCode, undefined, mode);
+        assert.ok(typeof reply.message === "string" && reply.message !== "", mode);
+        assert.ok(Date.now() - started < 4000, mode);
+      } finally { col.updateOne = real; }
+    } finally { w.cleanup(); }
+  }
+});
+
+test("own switch button: a hosted PathLynks session may leave the topic only when its tenant is a proxy tenant", async () => {
+  const PRE = "preprod.33333333-aaaa-4bbb-8ccc-000000000003", serverKey = ["vck", "synthetic"].join("_");
+  for (const [proxyTenants, count] of [[[PT], 1], [[], 0]] as const) {
+    const p = fakePairing({ toPl: {}, toVid: {} });
+    const w = chatWorld({ deps: { persons: { vidyseaTenantId: VT, pathlynksTenantId: PT, pairing: p.pairing, proxyTenants }, memoryPolicyForTenant: enabledPolicy,
+      partners: { authenticate: async () => ({ partnerId: PT, name: "Synthetic", allowedOrigins: [] }) } } as never });
+    try {
+      const thread = await newThread(w, await tokenFor(PRE, PT), PRE);
+      const res = await call(w, "POST", turnsPath(PRE, thread), { token: serverKey, headers: { "x-vc-student-id": PRE, "x-vc-student-age": "19" }, body: { text: STUDY } });
+      await settle();
+      assert.equal(res.status, 200, res.body);
+      assert.equal(notes(w).length, count);
+      assert.equal(typeof res.json.switchCode, count ? "string" : "undefined");
+    } finally { w.cleanup(); }
+  }
+});
+
+test("own switch button: 'what was I asking on PathLynks?' is answered on Vidysea from the topic brought over, for an hour, for this student only", async () => {
+  const w = talkWorld();
+  try {
+    const code = (await (await talker(w)).say(STUDY)).switchCode, vy = await talker(w, VID, VT), other = await talker(w, OTHER_VID, VT);
+    const plain = (await vy.say(WHERE)).message as string;
+    assert.doesNotMatch(plain, /computer science/, "nothing was brought over yet");
+    await bring(w, vy.token, code);
+    const said = await vy.say(WHERE);
+    assert.match(said.message, /On PathLynks you were asking about the documents for a master's in computer science in Germany/);
+    assert.equal(said.switchCode, undefined);
+    assert.equal((await other.say(WHERE)).message, plain, "another student");
+    const kept = notes(w).filter((n) => n.tenantId === VT);
+    assert.deepEqual(kept.map((n) => [n.studentId, n.label]), [[VID, STUDY_LABEL]]);
+    const col = w.fakeDb.collection(COLLECTION_NAMES.vc_arrivals) as unknown as { findOne: (...a: unknown[]) => unknown }, real = col.findOne;
+    col.findOne = async () => { throw new Error("secret-host connect ECONNREFUSED"); };
+    try { assert.doesNotMatch((await vy.say(WHERE)).message, /computer science|secret-host/, "a failed read is no failed reply"); } finally { col.findOne = real; }
+    w.clock.ms += 61 * 60_000;
+    assert.doesNotMatch((await vy.say(WHERE)).message, /computer science/, "too old");
+  } finally { w.cleanup(); }
+});
+
 test("arm route: an oversized body is refused and a database error is a text-free 503", async () => {
   const w = world(fakePairing());
   try {

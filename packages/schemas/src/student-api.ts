@@ -627,7 +627,8 @@ export const SITE_SEARCH_PATH_RE =
 export const ArrivalSearchSchema=z.object({label:z.string().min(1).max(160),path:z.string().regex(SITE_SEARCH_PATH_RE),armed:z.literal(true).optional(),
   /** What the two were talking about, not a search the student asked to open: it is only offered, never opened by itself. */
   talk:z.literal(true).optional()}).strict();
-/** 23 Dec: the switch carries the note without linking the two accounts. The switch card comes with a random one-time code (TurnResponse.switchCode). Only when
+/** 23 Dec: the switch carries the note without linking the two accounts. The reply that leaves a note (a switch card; from 30 Dec also an ordinary PathLynks reply
+ * in a study talk, for the site's own button) comes with a random one-time code (TurnResponse.switchCode). Only when
  * the student presses the switch does the page keep it, for five minutes, in a cookie of the two sites' shared domain; the page they arrive on hands it in once. */
 export const ARRIVAL_CODE_RE=/^[A-Za-z0-9_-]{32}$/;
 export const ArrivalArmRequestSchema=z.object({code:z.string().regex(ARRIVAL_CODE_RE).optional()});
@@ -730,7 +731,7 @@ export const TurnResponseSchema = z
     ui: UiSurfaceSchema.optional(),
     /** 5 Dec: opens the site's own search beside the chat (HostActionSchema). Never stored; absent on crisis, sign-in, helpline and error replies. */
     hostAction: HostActionSchema.optional(),
-    /** 23 Dec: only with a switch card that leaves something for the other site: the random one-time code of that note. Never stored (the server keeps its hash), absent on replay. */
+    /** 23 Dec: only when this reply leaves something for the other site (a switch card; 30 Dec: or a study talk, for the site's own button): the random one-time code of that note. Never stored (the server keeps its hash), absent on replay. */
     switchCode: z.string().regex(ARRIVAL_CODE_RE).optional(),
     /** Row 23 (23 Dec): this reply is about the student's own application draft, so the widget offers the sheet (`draftId`: the one it speaks of). Signed-in only; never stored. */
     applicationDraft: z.object({ draftId: DraftId.optional(), form: z.literal("uts").optional() }).strict().optional(),

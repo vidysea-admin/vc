@@ -2990,7 +2990,30 @@
     // minutes; the chat on Vidysea hands it in once and gets what the two were at. No account is named or linked by it. Approved by Umesh on 23 Dec.
     function switchCookie(value, age) { doc.cookie = "vc_switch=" + value + "; domain=.vidysea.com; path=/; max-age=" + age + "; secure; samesite=lax"; }
     // 23 Dec review: a code left by a student who is now signed out, or is another student, is not handed to the next one.
-    function forgetSwitch() { if (sideBySide) try { switchCookie("", 0); } catch (e) { /* no cookies */ } }
+    function forgetSwitch() { heldSwitch = null; if (sideBySide) try { switchCookie("", 0); } catch (e) { /* no cookies */ } }
+    // The press on a switch to Vidysea, on the card or on the site's own button: the code goes into the cookie and the server is told. Not waited for.
+    // `armed:false` = this account left nothing, so the code is of no use, or belongs to a student who was signed in before: it goes at once.
+    function leaveSwitch(card) {
+      if (/^[A-Za-z0-9_-]{32}$/.test(String(card.code || ""))) try { switchCookie(card.code, 300); } catch (e) { /* no cookies: the linked account still gets it */ }
+      resource('/arrival/arm', 'POST', {}).then(function (r) { if (r.ok && r.body && r.body.armed === false) forgetSwitch(); }).catch(function () { /* the button is there */ });
+    }
+    // 30 Dec (S-27): an ordinary PathLynks reply in a study talk brings a code too, for a press on the site's own switch button. Only the newest one is held, in
+    // memory, for this student and this chat, for five minutes. Clearing the chat, signing out or a reply about distress ends it. A good reply without a code
+    // changes nothing here: VC left the older note as it is (a switch card's own, too), or ended it, and then its code opens nothing.
+    // Known limit: behind the PathLynks proxy the page can't see at the press that another student signed in in another tab since the last reply; that student could
+    // then be offered the topic (closed words, no name) of the first one.
+    var heldSwitch = null, HELD_SWITCH_MS = 300000;
+    function holdSwitch(body) {
+      if (!sideBySide || pageOrigin !== portalPages[0].origin) return;
+      if (typeof body.switchCode === "string" && /^[A-Za-z0-9_-]{32}$/.test(body.switchCode)) heldSwitch = {code:body.switchCode,at:profileNow(),thread:selectedThread,epoch:threadEpoch,who:carryWho()};
+      else if (body.state !== "ok" && body.state !== "no_sourced_answer") heldSwitch = null;
+    }
+    function pressedSwitch(ev) {
+      var held = heldSwitch, t = ev.target, age = held ? profileNow() - held.at : -1;
+      if (!held || age < 0 || age >= HELD_SWITCH_MS || held.thread !== selectedThread || held.epoch !== threadEpoch || held.who !== carryWho() ||
+          destroyed || dead || !signedPortal() || listConsent || consentNeeded || !win.location || win.location.origin !== pageOrigin) return;
+      if (t && typeof t.closest === "function" && t.closest('button[type="button"][title="Explore Further Studies on Vidysea"]')) leaveSwitch(held);
+    }
     // The code stays until the server has answered, so a busy moment only means the next page tries again. Bounded: the chat never waits long for it.
     function bringArrival() {
       var m = null;
@@ -3002,7 +3025,10 @@
         forgetSwitch();
         if (destroyed || arrivalSearch || !r.body) return;
         arrivalSearch = arrivalNote(r.body.arrival);
-        if (arrivalSearch && arrivalReady && !busy) offerArrival(true); // it came after the wait below
+        if (!arrivalSearch || !arrivalReady || busy) return;
+        // It came after the wait below: the same new chat as in time, unless the student has begun something here.
+        if (arrivalNeedsChat() && openedAt === threadEpoch + "|" + hist.length && !input.value.trim() && !voiceActive()) return newThread().then(function () { offerArrival(true); });
+        offerArrival(true);
       }).catch(function () { /* nothing was brought along */ });
       return Promise.race([got, new Promise(function (done) { setTimeout(done, 5000); })]);
     }
@@ -3028,10 +3054,7 @@
           if (nativeButton && !nativeButton.form && journeyCurrent(j)) {
             // 22 Dec: the student pressed, so Vidysea may open this search by itself. Not waited for; without it Vidysea shows a button instead.
             // 23 Dec: a plain "take me to Vidysea" carries the topic of the talk the same way, and the one-time code brings it over.
-            if (sideBySide && card.carry) {
-              if (/^[A-Za-z0-9_-]{32}$/.test(String(card.code || ""))) try { switchCookie(card.code, 300); } catch (e) { /* no cookies: the linked account still gets it */ }
-              resource('/arrival/arm', 'POST', {}).catch(function () { /* the button is there */ });
-            }
+            if (sideBySide && card.carry) leaveSwitch(card);
             nativeButton.click();
             note.textContent=card.vy ? "Choose Continue in the Further Studies window." : "Follow the Career Guidance prompt on Vidysea.";
             box.disabled=true;
@@ -3985,7 +4008,7 @@
     function pageInUse() { return pageHasTypedText() || (typedOn !== null && typedOn === herePath()); }
     if (sideBySide && typeof doc.addEventListener === "function") {
       ["input", "change"].forEach(function (type) { listen(doc, type, function (ev) { if (fromStudent(ev)) { typedOn = herePath(); touched = true; } }, null, true); });
-      ["click", "keydown"].forEach(function (type) { listen(doc, type, function (ev) { if (fromStudent(ev)) touched = true; }, null, true); });
+      ["click", "keydown"].forEach(function (type) { listen(doc, type, function (ev) { if (fromStudent(ev)) { touched = true; if (type === "click") pressedSwitch(ev); } }, null, true); });
     }
     // The one check of an address the chat may open as a search: this page's own origin, then exactly the shared path rule. Returns the path or "".
     function searchAddress(url) {
@@ -5497,6 +5520,12 @@
     // G6 part 2B (15 Dec): after a switch from PathLynks, one fixed line and one button. The search opens only on the press,
     // only on this Vidysea origin, and only for a path of the closed shape; the label is shown as text, never as markup.
     var arrivalSearch=null, arrivalReady=false, arrivalOffered=false; // one card per page load
+    var openedAt=""; // the chat as the start left it
+    // 22 Dec: the newest chat is the PathLynks one and can only be read here. 30 Dec (S-27): a talk the student pressed the switch in goes on in a new chat too, not
+    // under an old one about something else; that one stays in the list. Never after a crisis line in the newest chat.
+    function arrivalNeedsChat() {
+      return sideBySide && !!arrivalSearch && (readOnlyChat || (arrivalSearch.talk && arrivalSearch.pressed && hist.some(function (row) { return row.cls === "me"; }))) && !crisisNewest();
+    }
     function arrivalNote(a) {
       if (!a || typeof a!=="object" || typeof a.label!=="string" || typeof a.path!=="string") return null;
       if (!/^[A-Za-z][A-Za-z0-9 .&'()-]{0,159}$/.test(a.label) || !SITE_SEARCH_PATH_RE.test(a.path)) return null;
@@ -6091,6 +6120,7 @@
           if (evidence.recordKind) evidence.table=r.body.liveTable;
         }
         var signedEl = showReply(signedReply,evidence); answered = true; if (!silent) pendingTurn = null;
+        holdSwitch(signedReply.message===r.body.message ? r.body : {}); // an answer that could not be verified ends the older code too
         if (!evidence) pointToCompare(signedEl, signedReply, turnBody.page);
         if (!evidence && own(r.body,"applicationDraft") && signedReply.state==="ok" && signedReply.message===r.body.message) offerDraft(signedEl, r.body.applicationDraft);
         // 5 Dec (Umesh, signed in: "search krna chaiyee frontend mai"): the same page action as a guest's, for this live reply only.
@@ -6903,10 +6933,9 @@
         return created;
       }
       var shown = await selectThread(ownedThreads[0].threadId);
-      // 22 Dec: the newest chat is the PathLynks one and can only be read here. A search handed over from there needs a chat the student can type in.
-      if (shown && readOnlyChat && sideBySide && arrivalSearch && !crisisNewest()) await newThread();
+      if (shown && arrivalNeedsChat()) await newThread();
       if (destroyed) return false;
-      arrivalReady=true;
+      arrivalReady=true; openedAt=threadEpoch+"|"+hist.length;
       if (shown && !offerArrival() && !reopen) offerLanding();
       if (shown && activityArrival && ownsSelectedThread() && hist.length>=2) {
         var k=({n:"next",f:"form",l:"log"})[activityArrival[2]], last=hist[hist.length-1], ask=hist[hist.length-2];

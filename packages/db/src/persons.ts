@@ -257,6 +257,8 @@ export interface ArrivalDoc {
   codeHash?: string;
   /** The topic of the talk, not a search the student asked to open: the other site only offers it. */
   talk?: true;
+  /** 30 Dec (S-27): left with an ordinary reply, no card. Only a press (the code, or an armed note) hands it on. */
+  pressOnly?: true;
   /** A Date so the TTL index (db-init vc_arrivals_expiry) removes a note nobody reads. */
   expiresAt: Date;
 }
@@ -268,24 +270,30 @@ export const isArrival = (v: { label?: unknown; path?: unknown } | null | undefi
   !!v && typeof v.label === "string" && typeof v.path === "string" && ARRIVAL_LABEL.test(v.label) && SITE_SEARCH_PATH_RE.test(v.path);
 
 /** Leaves the note for `studentId` (the account that ASKED; this Db is that account's tenant). Refused (StudentFencedError) while that account is being erased.
- * `code`: the one-time code sent with the card, kept as a hash; a newer note always ends the older code. */
-export async function leaveArrival(db: Db, input: { studentId: string; label: string; path: string; talk?: true; code?: string; now: Date }): Promise<boolean> {
+ * `code`: the one-time code sent with the card, kept as a hash; a newer note always ends the older code.
+ * `pressOnly`: a topic left with an ordinary reply never takes the place of a card's own live note (the student may still press that card). Then nothing is left: false. */
+export async function leaveArrival(db: Db, input: { studentId: string; label: string; path: string; talk?: true; pressOnly?: true; code?: string; now: Date }): Promise<boolean> {
   if (!isArrival(input) || !input.studentId) return false;
   await assertStudentNotFenced(db, input.studentId);
   const col = db.collection<ArrivalDoc>(COLLECTION_NAMES.vc_arrivals);
+  if (input.pressOnly) {
+    const there = await col.findOne({ _id: input.studentId, studentId: input.studentId } as never);
+    if (there && !there.pressOnly && new Date(there.expiresAt as unknown as string | Date).getTime() > input.now.getTime()) return false;
+  }
   const createdAt = input.now.toISOString(), expiresAt = new Date(input.now.getTime() + ARRIVAL_TTL_MS);
   const codeHash = input.code !== undefined && ARRIVAL_CODE_RE.test(input.code) ? arrivalCodeHash(input.code) : undefined;
   await col.updateOne({ _id: input.studentId, studentId: input.studentId } as never,
-    { $set: { label: input.label, path: input.path, createdAt, expiresAt, ...(input.talk ? { talk: true } : {}), ...(codeHash ? { codeHash } : {}) },
-      $unset: { armedAt: "", ...(input.talk ? {} : { talk: "" }), ...(codeHash ? {} : { codeHash: "" }) } } as never,
+    { $set: { label: input.label, path: input.path, createdAt, expiresAt, ...(input.talk ? { talk: true } : {}), ...(input.pressOnly ? { pressOnly: true } : {}), ...(codeHash ? { codeHash } : {}) },
+      $unset: { armedAt: "", ...(input.talk ? {} : { talk: "" }), ...(input.pressOnly ? {} : { pressOnly: "" }), ...(codeHash ? {} : { codeHash: "" }) } } as never,
     { upsert: true });
   return true;
 }
 
-/** Removes the account's own note, armed or not (the chat sent a search card that carries no search of its own, so an older note must not open). Returns whether one was there. */
-export async function dropArrival(db: Db, input: { studentId: string }): Promise<boolean> {
+/** Removes the account's own note, armed or not (the chat sent a search card that carries no search of its own, so an older note must not open). Returns whether one was there.
+ *  `pressOnly`: removes only a topic left with an ordinary reply (the talk ended), never a card's own note. */
+export async function dropArrival(db: Db, input: { studentId: string; pressOnly?: true }): Promise<boolean> {
   if (!input.studentId) return false;
-  const gone = await db.collection<ArrivalDoc>(COLLECTION_NAMES.vc_arrivals).deleteMany({ _id: input.studentId, studentId: input.studentId } as never) as { deletedCount?: number };
+  const gone = await db.collection<ArrivalDoc>(COLLECTION_NAMES.vc_arrivals).deleteMany({ _id: input.studentId, studentId: input.studentId, ...(input.pressOnly ? { pressOnly: true } : {}) } as never) as { deletedCount?: number };
   return (gone.deletedCount ?? 0) > 0;
 }
 
@@ -317,7 +325,7 @@ export async function takeArrivalByCode(db: Db, input: { code: string; now: Date
 async function takeRow(db: Db, by: Record<string, string>, now: Date, pressed = false, onSource?: (studentId: string) => void): Promise<TakenArrival | null> {
   const col = db.collection<ArrivalDoc>(COLLECTION_NAMES.vc_arrivals);
   const row = await col.findOne(by as never);
-  if (!row) return null;
+  if (!row || (row.pressOnly && !row.armedAt && !pressed)) return null;
   // 23 Dec review: a sender whose erasure is under way hands nothing on (the erasure removes the note itself).
   if (await isStudentFenced(db, row.studentId, now)) return null;
   // Only the reader whose delete removed this exact note may use it, so two parallel reads never both get it.
@@ -326,6 +334,25 @@ async function takeRow(db: Db, by: Record<string, string>, now: Date, pressed = 
   if (!(new Date(row.expiresAt as unknown as string | Date).getTime() > now.getTime()) || !isArrival(row)) return null;
   onSource?.(row.studentId);
   return { label: row.label, path: row.path, ...(row.talk ? { talk: true as const } : {}), ...(row.armedAt || pressed ? { armed: true as const } : {}) };
+}
+
+/** 30 Dec (S-27): the topic a student brought over, kept ARRIVAL_ARMED_TTL_MS in the RECEIVER's own tenant database under their own id, so "what was I asking
+ *  about?" can be answered here. Its `_id` is no student id, so it is never armed or handed on as a note; erasure finds it by `studentId`. */
+const keptId = (studentId: string): string => `here.${studentId}`;
+export async function keepArrival(db: Db, input: { studentId: string; label: string; path: string; talk?: true; now: Date }): Promise<boolean> {
+  if (!isArrival(input) || !input.studentId) return false;
+  await assertStudentNotFenced(db, input.studentId);
+  await db.collection<ArrivalDoc>(COLLECTION_NAMES.vc_arrivals).updateOne({ _id: keptId(input.studentId), studentId: input.studentId } as never,
+    { $set: { label: input.label, path: input.path, createdAt: input.now.toISOString(), expiresAt: new Date(input.now.getTime() + ARRIVAL_ARMED_TTL_MS), ...(input.talk ? { talk: true } : {}) },
+      ...(input.talk ? {} : { $unset: { talk: "" } }) } as never,
+    { upsert: true });
+  return true;
+}
+/** The kept label (closed words) of this account, or undefined when there is none, it is too old or it is malformed. */
+export async function keptArrival(db: Db, input: { studentId: string; now: Date }): Promise<string | undefined> {
+  if (!input.studentId) return undefined;
+  const row = await db.collection<ArrivalDoc>(COLLECTION_NAMES.vc_arrivals).findOne({ _id: keptId(input.studentId), studentId: input.studentId } as never);
+  return row && new Date(row.expiresAt as unknown as string | Date).getTime() > input.now.getTime() && isArrival(row) ? row.label : undefined;
 }
 
 /**
