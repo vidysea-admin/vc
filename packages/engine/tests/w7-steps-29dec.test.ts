@@ -197,9 +197,22 @@ test("fix 4: the master's documents list says what the university asks for, with
   for (const lang of ["en", "hi-Latn", "hi"] as const) {
     const m = g("documents for a master's in Germany", lang, "", undefined)!.message;
     assert.doesNotMatch(m, /may be required|some universities require/iu, lang);
-    if (lang === "en") for (const w of ["Degree certificate, or your current transcript if you have not finished yet", "CV, if the university asks for it", "Letter of motivation, if the university asks for it", "Passport copy, if the university asks for it"]) assert.ok(m.includes(w), `${w}\n${m}`);
+    if (lang === "en") for (const w of ["Degree certificate, once you have finished", "(your current ones if you are still studying)", "CV, if the university asks for it", "Letter of motivation, if the university asks for it", "Passport copy, if the university asks for it"]) assert.ok(m.includes(w), `${w}\n${m}`);
     else assert.ok((m.match(/university|यूनिवर्सिटी/giu)?.length ?? 0) >= 3, m);
   }
+});
+
+test("review 2: a Hindi ask with the nukta gets the list; a level turned down in plain words is not taken", async () => {
+  const { germanyDocumentList: g, correctedLevel: c, degreeLevelOf: lv } = await import("../src/tools/catalog.js");
+  for (const t of ["जर्मनी में पढ़ाई के लिए कौन से दस्तावेज़ चाहिए", "जर्मनी में पढाई के लिए कौन से दस्तावेज चाहिए"]) assert.ok(g(t.normalize("NFC"), "hi", "", "master"), t);
+  assert.equal(c("I don't want a bachelor's, I want a master's"), "master");
+  assert.equal(c("I do not want master's; bachelor's only"), "bachelor");
+  assert.equal(c("I don\u2019t want to do a master's, bachelor's is fine"), "bachelor");
+  assert.equal(c("no master's, only bachelor's"), "bachelor");
+  assert.equal(lv(["bachelor's ke baad master's nahi karna"], []), undefined);
+  assert.equal(lv(["bachelor's ke baad master's karna hai"], []), "master");
+  assert.equal(lv(["I have a bachelor's, not a master's"], []), "master");
+  assert.equal(c("I know bachelor's and master's cost differently"), undefined);
 });
 
 test("fix 5: the Canada buttons carry the known level, and each sent text is routed sensibly", async () => {
