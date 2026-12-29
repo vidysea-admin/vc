@@ -56,7 +56,7 @@ test("T-13: how to apply to Germany is at most five short steps, in three langua
 test("T-13/S-13: a documents ask for Germany gets two short lists first, then one line on uni-assist and one question", async () => {
   const dense = "For your master's application to Germany, you need two groups of documents: academic transcripts, degree certificates, a language test score, a CV, a statement of purpose, references, and the mandatory APS certificate. For your student visa, you need a blocked account of €11,904 for the first year with at most €992 released monthly.\n\nWhich intake are you aiming for, and have you taken your language test yet?";
   const context = [{ q: "How do I apply for a masters in Germany?", a: "Applying to a German university from India, step by step: 1. Pick the course." }];
-  for (const [q, lead, partner] of [["what documents do I need for it?", /^Documents for a German university application from India:/u, "vidysea-dev"], ["what documents do I need for it?", /^Documents for a German university application from India:/u, "pathlynks-preprod"]] as const) {
+  for (const [q, lead, partner] of [["what documents do I need for it?", /^Documents for (?:a master's application to )?a German university (?:application )?from India:/u, "vidysea-dev"], ["what documents do I need for it?", /^Documents for (?:a master's application to )?a German university (?:application )?from India:/u, "pathlynks-preprod"]] as const) {
     const r = await guest(q, dense, { context, partner });
     const m = r.message!;
     assert.match(m, lead, m);

@@ -1441,6 +1441,8 @@ const APS_PROCESS_URL = "https://aps-india.de/aps-process/";
 const APS_DMAT_URL = "https://aps-india.de/dmat/";
 const UA_STANDARD_URL = "https://www.uni-assist.de/en/how-to-apply/plan-your-application/standard-procedure/";
 const UA_FEES_URL = "https://www.uni-assist.de/en/faqs/apply-online/";
+const UA_CERTS_URL = "https://www.uni-assist.de/en/how-to-apply/plan-your-application/educational-certificates-translations/";
+const UA_OTHER_URL = "https://www.uni-assist.de/en/how-to-apply/plan-your-application/other-documents/";
 const UA_LANG_URL = "https://www.uni-assist.de/en/how-to-apply/plan-your-application/language-certificates/";
 const APPLY_ASK = W(String.raw`\bappl(?:y|ying|ication|ications)\b|\badmissions?\b|आवेदन|अप्लाई|एडमिशन|दाखिला`);
 const NOT_APPLY_TOPIC = W(String.raw`\bjobs?\b|\bnaukri\b|नौकरी|\bjob\s+seeker`);
@@ -1514,9 +1516,10 @@ export function germanyApplyFacts(text: string, lang: Lang): { message: string; 
     ...(school ? [dmy("After Class 12: whether an Indian Class 12 gives direct entry to a German bachelor's depends on your marks, your subjects and the university, so check the course page and ask the university or uni-assist.",
       "Class 12 ke baad: Indian Class 12 se German bachelor's mein seedha entry milti hai ya nahi, yeh aapke marks, subjects aur university par depend karta hai, isliye course ka page dekhiye aur university ya uni-assist se poochiye.",
       "12वीं के बाद: भारतीय 12वीं से जर्मन बैचलर्स में सीधा दाखिला मिलता है या नहीं, यह आपके अंकों, विषयों और यूनिवर्सिटी पर निर्भर है, इसलिए कोर्स का पेज देखिए और यूनिवर्सिटी या uni-assist से पूछिए।", lang)] : []),
-    ...(dmat ? [dmy(`dMAT test, for a master's after a B.Tech or B.Eng, or a degree in Commerce, Accounting, Finance, Economics, Business Administration, Management, or Tourism, Travel and Hotel Management: needed for the summer 2027 intake or later if you registered with APS online and shipped your documents on or after 29 June 2026. You are exempt if you registered or shipped before that date, or are in a confirmed exchange, double-degree or partnership programme. Fee €150; sessions 16 Jan 2027 and 13 Mar 2027 (APS India, ${d}).`,
-      `dMAT test, B.Tech ya B.Eng ke baad, ya Commerce, Accounting, Finance, Economics, Business Administration, Management ya Tourism, Travel aur Hotel Management ki degree ke baad master's ke liye: summer 2027 ya uske baad ke intake ke liye chahiye, agar aapne APS online registration aur documents ki shipping 29 June 2026 ya uske baad ki. Us tareekh se pehle registration ya shipping hui ho, ya confirmed exchange, double-degree ya partnership programme ho, to nahi chahiye. Fee €150; sessions 16 Jan 2027 aur 13 Mar 2027 (APS India, ${d}).`,
-      `dMAT टेस्ट, B.Tech या B.Eng के बाद, या कॉमर्स, अकाउंटिंग, फाइनेंस, इकोनॉमिक्स, बिज़नेस एडमिनिस्ट्रेशन, मैनेजमेंट या टूरिज़्म, ट्रैवल और होटल मैनेजमेंट की डिग्री के बाद मास्टर्स के लिए: summer 2027 या उसके बाद के इनटेक के लिए चाहिए, अगर आपने APS ऑनलाइन रजिस्ट्रेशन और दस्तावेज़ों की शिपिंग 29 जून 2026 या उसके बाद की। उस तारीख़ से पहले रजिस्ट्रेशन या शिपिंग हुई हो, या पुष्ट एक्सचेंज, डबल-डिग्री या पार्टनरशिप प्रोग्राम हो, तो नहीं चाहिए। फीस €150; सेशन 16 जनवरी 2027 और 13 मार्च 2027 (APS India, ${d})।`, lang)] : []),
+    // 29 Dec (T-13): the dMAT step is short parts (who, what, when), the subject list in plain words with every group; the sub-lines do not count as steps.
+    ...(dmat ? [dmy(`dMAT test (master's only):\n   - Who: a B.Tech or B.Eng, or a degree in Commerce, Accounting, Finance or Economics, in Business Administration or Management, or in Tourism, Travel or Hotel Management.\n   - What: a standard aptitude test; APS India issues your certificate after it.\n   - When: for summer 2027 intake or later, if you registered with APS and shipped your documents on or after 29 June 2026. You are exempt if you did either before that date, or are in a confirmed exchange, double-degree or partnership programme. Fee €150; sessions 16 Jan 2027 and 13 Mar 2027 (APS India, ${d}).`,
+      `dMAT test (sirf master's ke liye):\n   - Kiske liye: B.Tech ya B.Eng, ya Commerce, Accounting, Finance ya Economics, Business Administration ya Management, ya Tourism, Travel ya Hotel Management ki degree.\n   - Kya hai: ek standard aptitude test; APS India iske baad aapka certificate deta hai.\n   - Kab: summer 2027 ya uske baad ke intake ke liye, agar aapne APS registration aur documents ki shipping 29 June 2026 ya uske baad ki. Us tareekh se pehle koi bhi ho gayi ho, ya confirmed exchange, double-degree ya partnership programme ho, to nahi chahiye. Fee €150; sessions 16 Jan 2027 aur 13 Mar 2027 (APS India, ${d}).`,
+      `dMAT टेस्ट (सिर्फ़ मास्टर्स के लिए):\n   - किसके लिए: B.Tech या B.Eng, या कॉमर्स, अकाउंटिंग, फाइनेंस या इकोनॉमिक्स, बिज़नेस एडमिनिस्ट्रेशन या मैनेजमेंट, या टूरिज़्म, ट्रैवल या होटल मैनेजमेंट की डिग्री।\n   - क्या है: एक स्टैंडर्ड एप्टीट्यूड टेस्ट; इसके बाद APS India आपका सर्टिफ़िकेट देता है।\n   - कब: summer 2027 या उसके बाद के इनटेक के लिए, अगर आपने APS रजिस्ट्रेशन और दस्तावेज़ों की शिपिंग 29 जून 2026 या उसके बाद की। उस तारीख़ से पहले दोनों में से कोई हुई हो, या पुष्ट एक्सचेंज, डबल-डिग्री या पार्टनरशिप प्रोग्राम हो, तो नहीं चाहिए। फीस €150; सेशन 16 जनवरी 2027 और 13 मार्च 2027 (APS India, ${d})।`, lang)] : []),
     dmy(`uni-assist: many universities take applications through it. It costs €75 for the first course in a semester and €30 for each further one; allow 4 to 6 weeks, and apply at least 8 weeks before the university's deadline (uni-assist, ${d}).`,
       `uni-assist: kai universities application isi ke zariye leti hain. Ek semester mein pehle course ke €75 aur har agle course ke €30 lagte hain; 4 se 6 hafte lagte hain, aur university ki deadline se kam se kam 8 hafte pehle apply kijiye (uni-assist, ${d}).`,
       `uni-assist: कई यूनिवर्सिटी आवेदन इसी के ज़रिए लेती हैं। एक सेमेस्टर में पहले कोर्स के €75 और हर अगले कोर्स के €30 लगते हैं; 4 से 6 हफ़्ते लगते हैं, और यूनिवर्सिटी की आख़िरी तारीख़ से कम से कम 8 हफ़्ते पहले आवेदन कीजिए (uni-assist, ${d})।`, lang),
@@ -1670,10 +1673,23 @@ export function apsInDocuments(text: string, message: string, lang: Lang, own = 
 }
 /** 29 Dec (T-13, S-13): "what documents do I need?" for Germany is answered in two short lists (academic; the rest), then one line on uni-assist and the visa papers, whatever the model wrote.
  *  Same gate as the model hint (a degree ask for Germany, not a visa-only ask) and the same India-schooling check as the APS line. The caller adds the one question. */
-export function germanyDocumentList(text: string, lang: Lang, own = ""): { message: string; sources: Source[] } | undefined {
+export function germanyDocumentList(text: string, lang: Lang, own = "", given?: "bachelor" | "master"): { message: string; sources: Source[] } | undefined {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
   if (!DOCUMENTS_ASK.test(t) || !ABROAD_STUDY.test(t) || VISA_ONLY.test(t) || !(GERMANY.test(t) || GERMAN_UNI.test(t)) || OTHER_PLACE(t.replace(/\bindian?\b/gu, " ")) || schoolingNotIndia(`${own}\n${text}`)) return undefined;
   const d = D28(lang);
+  // 29 Dec (T-13, S-13): a master's applicant gets the master's list, with the level carried from the earlier question; uni-assist's own pages (opened 29 Dec) name each item.
+  if ((feesLevel(t) ?? given) === "master") {
+    const message = dmy(
+      `Documents for a master's application to a German university from India:\nAcademic:\n- Degree certificate and transcripts (the overview of all subjects and grades), every page\n- APS certificate: APS India checks your academic documents (at least two weeks)\n- Language proof\nThe rest:\n- Letter of motivation and CV\n- Passport copy\n- Letters of recommendation, if the course asks\n\n` +
+        `Many universities take applications through uni-assist: €75 for the first course, €30 for each further one (uni-assist, ${d}). The visa papers come after admission. Each university's page has the final list.`,
+      `India se master's ke liye German university application ke documents:\nAcademic:\n- Degree certificate aur saare subjects aur grades ka poora transcript, har page\n- APS certificate: APS India aapke academic documents check karta hai (kam se kam do hafte)\n- Language proof\nBaaki:\n- Letter of motivation aur CV\n- Passport ki copy\n- Recommendation letters, agar course maange\n\n` +
+        `Kai universities application uni-assist ke zariye leti hain: pehle course ke €75, har agle ke €30 (uni-assist, ${d}). Visa ke papers admission ke baad aate hain. Final list har university ke page par hoti hai.`,
+      `भारत से जर्मन यूनिवर्सिटी में मास्टर्स के आवेदन के दस्तावेज़:\nशैक्षणिक:\n- डिग्री सर्टिफ़िकेट और सभी विषयों और ग्रेड का पूरा ट्रांसक्रिप्ट, हर पन्ना\n- APS सर्टिफ़िकेट: APS India आपके शैक्षणिक दस्तावेज़ जाँचता है (कम से कम दो हफ़्ते)\n- भाषा का प्रमाण\nबाकी:\n- मोटिवेशन लेटर और CV\n- पासपोर्ट की कॉपी\n- सिफ़ारिश पत्र, अगर कोर्स माँगे\n\n` +
+        `कई यूनिवर्सिटी आवेदन uni-assist के ज़रिए लेती हैं: पहले कोर्स के €75, हर अगले के €30 (uni-assist, ${d})। वीज़ा के कागज़ दाखिले के बाद आते हैं। अंतिम सूची हर यूनिवर्सिटी के पेज पर होती है।`, lang);
+    const src = (id: string, title: string, url: string): Source => ({ id, kind: "web", title, url });
+    return { message, sources: [src("de-docs-aps", "APS India: apply for APS verification", APS_PROCESS_URL), src("de-docs-uniassist-certs", "uni-assist: educational certificates and translations", UA_CERTS_URL),
+      src("de-docs-uniassist-other", "uni-assist: other documents", UA_OTHER_URL), src("de-docs-uniassist-fees", "uni-assist: FAQs, apply online", UA_FEES_URL)] };
+  }
   const message = dmy(
     `Documents for a German university application from India:\nAcademic:\n- Transcripts and degree or school certificates\n- APS certificate: APS India checks your academic documents (at least two weeks)\n- Language test score\nThe rest:\n- CV, statement of purpose and references\n- Passport\n\n` +
       `Many universities take applications through uni-assist: €75 for the first course, €30 for each further one (uni-assist, ${d}). The visa papers (admission letter, health insurance, proof of funds) come after admission. Each university's page has the final list.`,
@@ -1683,6 +1699,17 @@ export function germanyDocumentList(text: string, lang: Lang, own = ""): { messa
       `कई यूनिवर्सिटी आवेदन uni-assist के ज़रिए लेती हैं: पहले कोर्स के €75, हर अगले के €30 (uni-assist, ${d})। वीज़ा के कागज़ (एडमिशन लेटर, हेल्थ इंश्योरेंस, फंड का सबूत) दाखिले के बाद आते हैं। अंतिम सूची हर यूनिवर्सिटी के पेज पर होती है।`, lang);
   const src = (id: string, title: string, url: string): Source => ({ id, kind: "web", title, url });
   return { message, sources: [src("de-docs-aps", "APS India: apply for APS verification", APS_PROCESS_URL), src("de-docs-uniassist-fees", "uni-assist: FAQs, apply online", UA_FEES_URL)] };
+}
+/** 29 Dec (T-13, S-13 phone): the documents list names a language test, so while that is open the question under it is about the language test and the buttons answer that question
+ *  (the model's own closing question was once about the intake, with intake buttons). Undefined when the model's question already is about the test, or the student has spoken of a test. */
+const LANG_TEST_WORD = /(?<![\p{L}\p{M}])(?:language|ielts|toefl|pte|duolingo|testdaf|goethe|dsh|dsd|bhasha)(?![\p{L}\p{M}])|भाषा|आईईएलटीएस|टोफेल/iu;
+export function docsLanguageAsk(modelAsk: string | undefined, said: string, lang: Lang): { ask: string; chips: { label: string; ask: string }[] } | undefined {
+  if ((modelAsk !== undefined && LANG_TEST_WORD.test(modelAsk)) || LANG_TEST_WORD.test(said.normalize("NFC"))) return undefined;
+  const ask = dmy("Have you taken your English or German language test yet?", "Kya aapne English ya German language test de diya hai?", "क्या आपने अंग्रेज़ी या जर्मन भाषा का टेस्ट दे दिया है?", lang);
+  const chips = ({ en: [["Yes, tests are done", "Yes, my language test is done"], ["Preparing for tests now", "I am preparing for the language test now"], ["Which language test is better?", "Which language test is better for Germany?"]],
+    "hi-Latn": [["Haan, test ho gaya", "Haan, mera language test ho gaya"], ["Abhi taiyari kar raha hoon", "Main abhi language test ki taiyari kar raha hoon"], ["Kaunsa test behtar hai?", "Germany ke liye kaunsa language test behtar hai?"]],
+    hi: [["हाँ, टेस्ट हो गया", "हाँ, मेरा भाषा का टेस्ट हो गया"], ["अभी तैयारी कर रहा हूँ", "मैं अभी भाषा के टेस्ट की तैयारी कर रहा हूँ"], ["कौन सा टेस्ट बेहतर है?", "जर्मनी के लिए कौन सा भाषा टेस्ट बेहतर है?"]] } as const)[lang].map(([label, a]) => ({ label, ask: a }));
+  return { ask, chips };
 }
 /** The student asks to hear it again: nothing is left out of that reply. */
 const REPEAT_ASK = /(?<![\p{L}\p{M}])(?:again|repeat|once\s+more|one\s+more\s+time|dobara|dubara|phir\s+se|fir\s+se|ek\s+baar\s+aur)(?![\p{L}\p{M}])|फिर\s*से|फ़िर\s*से|दोबारा|दुबारा|एक\s+बार\s+और|फिर\s+बताइए/iu;
