@@ -105,7 +105,7 @@ test("w14 fix 4a: the stream-fit ask is read in three languages; the hint needs 
 
 test("w14 fix 4a: the model is told to use the saved goal and interest on a signed-in stream-fit ask; with nothing saved there is no such hint", async () => {
   const facts: Fact[] = [{ key: "career_goal", value: "pilot", source: "student-confirmed" }, { key: "interest", value: "building drones", source: "student-confirmed" }, { key: "subject", value: "computer science", source: "student-confirmed" }];
-  const ask = "मैं 10वीं में हूँ। मेरे लिए कौन सी स्ट्रीम सही रहेगी?";
+  const ask = "मेरे लिए कौन सी स्ट्रीम सही रहेगी?"; // 30 Dec (w16): with "मैं 10वीं में हूँ" the reply is code-written (w16-told.test.ts), so this one keeps the model path
   const a = await turn(ask, facts, "आपने बताया है कि आपको ड्रोन बनाना पसंद है और आप पायलट बनना चाहते हैं। इन दोनों के लिए साइंस सबसे ज़्यादा रास्ते खुले रखती है। क्या आपको गणित पसंद है?", [], "hi");
   assert.ok(a.seen.some((q) => /name one or two of those saved facts/u.test(q)), a.seen.join("\n---\n").slice(0, 600));
   const b = await turn(ask, [{ key: "class", value: "10", source: "pathlynks" }], "साइंस में प्रयोग और गणित, कॉमर्स में हिसाब, आर्ट्स में समाज। आपको क्या पसंद है?", [], "hi");
@@ -127,7 +127,7 @@ test("w14 fix 4b: stand-alone stream names in a Devanagari reply are written in 
 });
 
 test("w14 fix 4b: the shown Hindi reply has the stream names in Devanagari", async () => {
-  const r = await turn("मैं 10वीं में हूँ। मेरे लिए कौन सी स्ट्रीम सही रहेगी?", [{ key: "class", value: "10", source: "pathlynks" }], "Science में प्रयोग और गणित, Commerce में हिसाब और Arts में समाज पढ़ते हैं। आपको क्या पसंद है?", [], "hi");
+  const r = await turn("मेरे लिए कौन सी स्ट्रीम सही रहेगी?", [{ key: "class", value: "10", source: "pathlynks" }], "Science में प्रयोग और गणित, Commerce में हिसाब और Arts में समाज पढ़ते हैं। आपको क्या पसंद है?", [], "hi");
   assert.doesNotMatch(r.message, /Science|Commerce|Arts/u, r.message);
   assert.match(r.message, /साइंस.*कॉमर्स.*आर्ट्स/u, r.message);
 });

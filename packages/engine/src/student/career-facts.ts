@@ -6,7 +6,7 @@
  * A figure may be a range: `years` is the low number, `high` the top; the "least" pick compares the low number, and rows
  * whose ranges overlap are called "about the same". Never name a source in the student's reply.
  */
-import { LIKING_RE, fieldOptionItems, pathlynksSubjectWords } from "./classify.js";
+import { LIKING_RE, ORDINAL_POSITIONS, fieldOptionItems, pathlynksSubjectWords } from "./classify.js";
 import { countriesInLocalized, type ReplyLang } from "./lang.js";
 import type { Source } from "@vc/schemas";
 
@@ -978,4 +978,205 @@ export function projectFault(text: string, pair: readonly [string, string]): str
 export function asksCombinedProject(text: string, pair: readonly [string, string]): boolean {
   if (!/(?<![\p{L}\p{M}])(?:projects?|idea|ideas|try)(?![\p{L}\p{M}])|प्रोजेक्ट|आइडिया/iu.test(text) || /\bresume\b|\bcv\b|\btwo\s+(?:project|idea)/iu.test(text)) return false;
   return (mentions(text, pair[0]) && mentions(text, pair[1])) || /(?<![\p{L}\p{M}])(?:both|together|combine|combines|combining|dono|saath|साथ|दोनों)(?![\p{L}\p{M}])/iu.test(text);
+}
+
+// ---- 30 Dec (w16 X2): "which careers match me best?" with no assessment finished: lines built in code from the saved details ----
+// Decided: code builds the whole list (no model call). The same saved details then give the same names in the same order on every device and every run, the first text comes at once
+// (no 8 s wait for a model), and a reason can only be the student's own saved words. A detail the table does not know gives no line; fewer than two lines leave the model path as it was.
+interface Direction { readonly re: RegExp; readonly name: Words; readonly work: Words }
+const W_ = (re: string): RegExp => new RegExp(re, "iu");
+const B_ = String.raw`(?<![\p{L}\p{M}])`, E_ = String.raw`(?![\p{L}\p{M}])`;
+const DIRECTIONS: readonly Direction[] = [
+  { re: W_(`${B_}(?:drones?|robot\\p{L}*|uav|aeroplanes?|airplanes?|aircraft|arduino)${E_}|ड्रोन|रोबोट`), name: { en: "Drone and robotics engineering", hl: "Drone aur robotics engineering", hi: "ड्रोन और रोबोटिक्स इंजीनियरिंग" },
+    work: { en: "This work is about designing, programming and testing machines that move on their own.", hl: "Is kaam mein aisi machines design, program aur test ki jaati hain jo khud chalti hain.", hi: "इस काम में ऐसी मशीनें डिज़ाइन, प्रोग्राम और टेस्ट की जाती हैं जो अपने आप चलती हैं।" } },
+  { re: W_(`${B_}(?:cod(?:e|ing|er)|programm\\p{L}*|software|apps?|python|java\\p{L}*|computers?|web\\s*(?:site|dev\\p{L}*)|games?|gaming)${E_}|कोडिंग|कंप्यूटर|कम्प्यूटर|सॉफ्टवेयर|प्रोग्रामिंग`), name: { en: "Software development", hl: "Software development", hi: "सॉफ्टवेयर डेवलपमेंट" },
+    work: { en: "This work is about writing programs and apps that solve real problems.", hl: "Is kaam mein aise programs aur apps likhe jaate hain jo asli problems solve karte hain.", hi: "इस काम में ऐसे प्रोग्राम और ऐप लिखे जाते हैं जो असली समस्याएँ हल करते हैं।" } },
+  { re: W_(`${B_}(?:space|astronom\\p{L}*|rockets?|isro|physics|stars?)${E_}|अंतरिक्ष|फिजिक्स|भौतिकी`), name: { en: "Space science and aerospace engineering", hl: "Space science aur aerospace engineering", hi: "स्पेस साइंस और एयरोस्पेस इंजीनियरिंग" },
+    work: { en: "This work is about studying space and building the machines that fly there.", hl: "Is kaam mein space ko samjha jaata hai aur wahan udne wali machines banayi jaati hain.", hi: "इस काम में अंतरिक्ष को समझा जाता है और वहाँ उड़ने वाली मशीनें बनाई जाती हैं।" } },
+  { re: W_(`${B_}(?:maths?|mathematics|numbers?|statistic\\p{L}*|data|puzzles?|logic)${E_}|गणित|डेटा|पहेली`), name: { en: "Data science", hl: "Data science", hi: "डेटा साइंस" },
+    work: { en: "This work is about finding patterns in numbers and using them to answer questions.", hl: "Is kaam mein numbers ke patterns dhoondhe jaate hain aur unse sawaalon ke jawab diye jaate hain.", hi: "इस काम में संख्याओं के पैटर्न खोजे जाते हैं और उनसे सवालों के जवाब दिए जाते हैं।" } },
+  { re: W_(`${B_}(?:biolog\\p{L}*|medic\\p{L}*|anatomy|chemistry|health\\p{L}*|nurs\\p{L}*)${E_}|बायोलॉजी|केमिस्ट्री|जीव\\p{L}*`), name: { en: "Medicine and life sciences", hl: "Medicine aur life sciences", hi: "मेडिसिन और लाइफ़ साइंसेज़" },
+    work: { en: "This work is about understanding the body and living things, and using that to care for people or to do research.", hl: "Is kaam mein sharir aur jeevon ko samjha jaata hai, aur logon ki dekhbhal ya research mein use kiya jaata hai.", hi: "इस काम में शरीर और जीवों को समझा जाता है, और लोगों की देखभाल या रिसर्च में इस्तेमाल किया जाता है।" } },
+  { re: W_(`${B_}(?:draw\\p{L}*|sketch\\p{L}*|paint\\p{L}*|art|design\\p{L}*|animat\\p{L}*|graphics?|photograph\\p{L}*)${E_}|ड्रॉइंग|ड्राइंग|आर्ट|डिज़ाइन|डिजाइन`), name: { en: "Design and animation", hl: "Design aur animation", hi: "डिज़ाइन और एनिमेशन" },
+    work: { en: "This work is about turning ideas into pictures, products and moving images people enjoy.", hl: "Is kaam mein ideas ko pictures, products aur moving images mein badla jaata hai.", hi: "इस काम में विचारों को तस्वीरों, प्रोडक्ट और चलती छवियों में बदला जाता है।" } },
+  { re: W_(`${B_}(?:writ\\p{L}*|stor(?:y|ies)|reading|books?|journalis\\p{L}*|news|blog\\p{L}*|poet\\p{L}*|english)${E_}|लिखना|कहानी|पत्रकार`), name: { en: "Writing and journalism", hl: "Writing aur journalism", hi: "लेखन और पत्रकारिता" },
+    work: { en: "This work is about finding facts and stories and telling them clearly to many people.", hl: "Is kaam mein facts aur kahaniyan dhoondh kar bahut logon ko saaf tareeke se batayi jaati hain.", hi: "इस काम में तथ्य और कहानियाँ खोजकर बहुत लोगों को साफ़ तरीके से बताई जाती हैं।" } },
+  { re: W_(`${B_}(?:business|entrepreneur\\p{L}*|startups?|selling|sales|accounts?|accounting|financ\\p{L}*|invest\\p{L}*|stocks?|econom\\p{L}*|commerce)${E_}|बिज़नेस|बिजनेस|अकाउंट|फाइनेंस|कॉमर्स`), name: { en: "Business and finance", hl: "Business aur finance", hi: "बिज़नेस और फाइनेंस" },
+    work: { en: "This work is about running or advising businesses and handling money with care.", hl: "Is kaam mein business chalaye ya sambhale jaate hain aur paise ko dhyan se handle kiya jaata hai.", hi: "इस काम में बिज़नेस चलाए या सँभाले जाते हैं और पैसे को ध्यान से सँभाला जाता है।" } },
+  { re: W_(`${B_}(?:psycholog\\p{L}*|counsel\\p{L}*|teach\\p{L}*|helping\\s+(?:people|others)|social\\s+work\\p{L}*|volunteer\\p{L}*)${E_}|मनोविज्ञान|काउंसलिंग`), name: { en: "Psychology and counselling", hl: "Psychology aur counselling", hi: "मनोविज्ञान और काउंसलिंग" },
+    work: { en: "This work is about understanding people and helping them through listening and guidance.", hl: "Is kaam mein logon ko samjha jaata hai aur sunkar aur margdarshan dekar unki madad ki jaati hai.", hi: "इस काम में लोगों को समझा जाता है और सुनकर व मार्गदर्शन देकर उनकी मदद की जाती है।" } },
+  { re: W_(`${B_}(?:sports?|cricket|football|badminton|athlet\\p{L}*|fitness|gym|running)${E_}|खेल|क्रिकेट|फुटबॉल`), name: { en: "Sports and fitness", hl: "Sports aur fitness", hi: "खेल और फ़िटनेस" },
+    work: { en: "This work is about training, coaching or managing people in sport and fitness.", hl: "Is kaam mein sport aur fitness mein logon ko train, coach ya manage kiya jaata hai.", hi: "इस काम में खेल और फ़िटनेस में लोगों को ट्रेन, कोच या मैनेज किया जाता है।" } },
+  { re: W_(`${B_}(?:music|sing\\p{L}*|danc\\p{L}*|theatre|acting|film\\p{L}*|guitar|piano)${E_}|संगीत|गाना|नृत्य|डांस`), name: { en: "Music, film and performing arts", hl: "Music, film aur performing arts", hi: "संगीत, फ़िल्म और परफ़ॉर्मिंग आर्ट्स" },
+    work: { en: "This work is about creating and performing music, films or stage shows.", hl: "Is kaam mein music, films ya stage shows banaye aur perform kiye jaate hain.", hi: "इस काम में संगीत, फ़िल्में या स्टेज शो बनाए और पेश किए जाते हैं।" } },
+  { re: W_(`${B_}(?:law|debat\\p{L}*|politic\\p{L}*|civil\\s+serv\\p{L}*|upsc|ias)${E_}|कानून|राजनीति`), name: { en: "Law and public service", hl: "Law aur public service", hi: "कानून और जन सेवा" },
+    work: { en: "This work is about knowing the rules and using them to protect people and run public services.", hl: "Is kaam mein niyam jaankar unse logon ki suraksha aur sarkari sevaon ka kaam chalaya jaata hai.", hi: "इस काम में नियम जानकर उनसे लोगों की सुरक्षा और सरकारी सेवाओं का काम चलाया जाता है।" } },
+  { re: W_(`${B_}(?:cars?|bikes?|engines?|mechanic\\p{L}*|electronics?|circuits?|machines?|engineering|construction)${E_}|इंजीनियरिंग|मैकेनिक`), name: { en: "Mechanical and electronics engineering", hl: "Mechanical aur electronics engineering", hi: "मैकेनिकल और इलेक्ट्रॉनिक्स इंजीनियरिंग" },
+    work: { en: "This work is about designing and improving machines, vehicles and electronic devices.", hl: "Is kaam mein machines, vehicles aur electronic devices design aur behtar kiye jaate hain.", hi: "इस काम में मशीनें, वाहन और इलेक्ट्रॉनिक उपकरण डिज़ाइन और बेहतर किए जाते हैं।" } },
+  { re: W_(`${B_}(?:environment\\p{L}*|nature|wildlife|animals?|farming|agricultur\\p{L}*|climate)${E_}|पर्यावरण|जानवर|खेती`), name: { en: "Environment and wildlife science", hl: "Environment aur wildlife science", hi: "पर्यावरण और वन्यजीव विज्ञान" },
+    work: { en: "This work is about studying nature and finding ways to protect it.", hl: "Is kaam mein prakriti ko samjha jaata hai aur use bachane ke tareeke dhoondhe jaate hain.", hi: "इस काम में प्रकृति को समझा जाता है और उसे बचाने के तरीके खोजे जाते हैं।" } },
+  { re: W_(`${B_}(?:cook\\p{L}*|chef|food|baking|hotel\\p{L}*)${E_}|खाना|कुकिंग`), name: { en: "Hospitality and food", hl: "Hospitality aur food", hi: "हॉस्पिटैलिटी और फ़ूड" },
+    work: { en: "This work is about food, hotels and looking after guests.", hl: "Is kaam mein khana, hotels aur mehmaanon ki dekhbhal hoti hai.", hi: "इस काम में खाना, होटल और मेहमानों की देखभाल होती है।" } },
+];
+const REASONS = {
+  goal: { en: () => "this is the goal you saved", hl: () => "yeh aapka saved goal hai", hi: () => "यह आपका सेव किया हुआ लक्ष्य है" },
+  interest: { en: (v: string) => `you like ${v}`, hl: (v: string) => `aapko ${v} pasand hai`, hi: (v: string) => `आपको ${v} पसंद है` },
+  activity: { en: (v: string) => `you take part in ${v}`, hl: (v: string) => `aap ${v} mein hissa lete hain`, hi: (v: string) => `आप ${v} में हिस्सा लेते हैं` },
+  subject: { en: (v: string) => `${v} is a subject you named`, hl: (v: string) => `${v} aapka bataya hua subject hai`, hi: (v: string) => `${v} आपका बताया हुआ विषय है` },
+  study: { en: (v: string) => `you want to study ${v}`, hl: (v: string) => `aap ${v} padhna chahte hain`, hi: (v: string) => `आप ${v} पढ़ना चाहते हैं` },
+  strength: { en: (v: string) => `${v} is a strength you named`, hl: (v: string) => `${v} aapki bataayi hui taakat hai`, hi: (v: string) => `${v} आपकी बताई हुई ताकत है` },
+  other: { en: (v: string) => `you told me about ${v}`, hl: (v: string) => `aapne ${v} ke baare mein bataya`, hi: (v: string) => `आपने ${v} के बारे में बताया` },
+} as const;
+type ReasonKind = Exclude<keyof typeof REASONS, "goal">;
+const KIND_ORDER: readonly ReasonKind[] = ["interest", "activity", "subject", "study", "strength", "other"];
+/** The saved detail keys that may lead to a direction: never a budget, country, health, family, money or name detail (CAREER_DETAIL_KEY), and not a level, an intake, a class or a test. */
+const TOLD_KEY_RE = /^(?!.*(?:budget|countr|health|medical|name|income|fee|famil|loan|(?:^|_)rate|level|intake|destination|city|school|class|grade|board|exam|test)).*(?:interest|hobb|passion|activit|curricular|club|skill|strength|subject|major|career|goal|course|study|programme|program|field|stream|degree)/iu;
+const kindOfKey = (key: string): ReasonKind => /interest|hobb|passion/iu.test(key) ? "interest" : /activit|curricular|club/iu.test(key) ? "activity" : /subject/iu.test(key) ? "subject" : /course|study|programme|program|major|field|stream|degree/iu.test(key) ? "study" : /skill|strength/iu.test(key) ? "strength" : "other";
+const sentenceCase = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+const directionOf = (value: string): Direction | undefined => DIRECTIONS.find((d) => d.re.test(value));
+const nameIn = (d: Direction | undefined, l: "en" | "hl" | "hi"): string | undefined => d?.name[l];
+export interface ToldItem { readonly name: string; readonly reason: string }
+/**
+ * The two or three lines of the careers list, from the saved goal (line 1, always the student's own) and the saved details the student told (student-confirmed, the closed key list above,
+ * no digit, no country), by direction. Two details that lead to the same direction share a line. `undefined` when fewer than two lines come out.
+ */
+export function toldCareerItems(facts: readonly { key: string; value: string; source?: string }[], goal: string | undefined, lang: ReplyLang): ToldItem[] | undefined {
+  const l = lng(lang);
+  const details = facts.filter((f) => f.source === "student-confirmed" && TOLD_KEY_RE.test(f.key) && !/goal/iu.test(f.key) && f.value.trim() !== "" && f.value.trim().length <= 50 && !/\d/u.test(f.value) && countriesInLocalized(f.value).length === 0)
+    .map((f) => ({ kind: kindOfKey(f.key), value: f.value.trim().replace(/\s+/gu, " ") }))
+    .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
+  const lines: { key: string; name: string; reasons: string[] }[] = [];
+  const goalDirection = goal === undefined ? undefined : directionOf(goal);
+  if (goal !== undefined) {
+    const row = careerOf(goal);
+    const name = row !== undefined ? (l === "hi" ? PATH_HI[row.name] ?? sentenceCase(row.name) : sentenceCase(row.name)) : sentenceCase(goal);
+    lines.push({ key: "goal", name, reasons: [REASONS.goal[l]()] });
+  }
+  for (const f of details) {
+    const d = directionOf(f.value);
+    if (d === undefined) continue;
+    const target = d === goalDirection ? lines.find((x) => x.key === "goal") : lines.find((x) => x.key === d.name.en) ?? (lines.length < 3 ? (lines.push({ key: d.name.en, name: d.name[l], reasons: [] }), lines.at(-1)) : undefined);
+    if (target !== undefined && target.reasons.length < 3 && !target.reasons.includes(REASONS[f.kind][l](f.value))) target.reasons.push(REASONS[f.kind][l](f.value));
+  }
+  const items = lines.filter((x) => x.reasons.length > 0).slice(0, 3).map((x) => ({ name: x.name, reason: x.reasons.slice(0, 2).join(l === "en" ? ", and " : l === "hl" ? ", aur " : ", और ") }));
+  return items.length >= 2 ? items : undefined;
+}
+/** The chips of the list: the names in the order of the lines; tapping one asks why it fits. */
+export const toldChips = (items: readonly { name: string }[], lang: ReplyLang): { label: string; ask: string }[] => {
+  const l = lng(lang);
+  return items.map((i) => ({ label: i.name, ask: l === "en" ? `Why does ${i.name} fit me?` : l === "hl" ? `${i.name} mere liye kyun sahi hai?` : `${i.name} मेरे लिए क्यों सही है?` }));
+};
+/** The lines of an earlier reply of this list ("- Name: reason"), or [] when it holds fewer than two. */
+export function toldLinesOf(reply: string): ToldItem[] {
+  const lines = [...reply.matchAll(/^- ([^:\n]{2,60}): ([^\n]{3,300})$/gmu)].map((m) => ({ name: m[1]!.trim(), reason: m[2]!.trim() }));
+  return lines.length >= 2 ? lines : [];
+}
+/**
+ * Which line of the last list the student means: a name the list gave, or an ordinal ("the first one", "the second", "pehla wala", "दूसरा वाला"; "last" is the last line). undefined for anything else, so the model answers.
+ */
+export function toldLinePicked(text: string, lines: readonly ToldItem[]): number | undefined {
+  const low = text.normalize("NFC").toLowerCase();
+  const named = lines.findIndex((x) => low.includes(x.name.toLowerCase()));
+  if (named >= 0) return named;
+  for (const w of low.split(/[^\p{L}\p{M}]+/u)) {
+    const hit = ORDINAL_POSITIONS.find(([re]) => re.test(w));
+    if (hit === undefined) continue;
+    const at = hit[1] === -1 ? lines.length : hit[1];
+    if (at >= 1 && at <= lines.length) return at - 1;
+  }
+  return undefined;
+}
+/** What the work of a listed direction is, in one sentence (from the closed table, never the model); undefined for the student's own goal. */
+export function toldWorkOf(name: string, lang: ReplyLang): string | undefined {
+  const l = lng(lang);
+  return DIRECTIONS.find((d) => d.name.en === name || d.name.hl === name || d.name.hi === name)?.work[l];
+}
+/** The way-in line for the saved goal: said only for a career the table has the way in for. */
+export const toldGoalMore = (name: string, lang: ReplyLang): string => {
+  const l = lng(lang);
+  return careerOf(name) === undefined && !Object.values(PATH_HI).includes(name) ? "" : l === "en" ? "Ask me how to get there and I will show the usual way in." : l === "hl" ? "Mujhse poochiye wahan kaise pahunchein, main aam raasta dikha dunga." : "मुझसे पूछिए वहाँ कैसे पहुँचें, मैं आम रास्ता दिखा दूँगा।";
+};
+/** The first two names of the last reply that held a list, for the month plan ("for example Pilot and Robotics Engineer"). */
+export const toldListHeads = (replies: readonly string[]): string[] => {
+  const last = [...replies].reverse().map(toldLinesOf).find((x) => x.length > 0);
+  return last === undefined ? [] : last.slice(0, 2).map((x) => x.name);
+};
+
+// ---- 30 Dec (w16 X2): the two plain stream questions of a SIGNED-IN student, answered in code (the guest answer is another unit's, streamGuide) ----
+const SUBJECTS_WORD_RE = /(?<![\p{L}\p{M}])(?:subjects?|vishay\p{L}*)(?![\p{L}\p{M}])|विषय/iu;
+const SCIENCE_WORD_RE = /(?<!(?:data|computer|political|social|life|food|material|environmental|earth|natural|library)\s+)(?<![\p{L}\p{M}])(?:science|sciences|pcm|pcb)(?![\p{L}\p{M}])|साइंस|विज्ञान/iu;
+/** The stream question is answered in code only when the student says they are in class 10 (the pre-stream class), so a bare "which stream" keeps the model's answer. */
+const CLASS_TEN_RE = /(?<![\p{L}\p{M}\d])(?:10\s*(?:th|वीं|वी)?|tenth|class\s*10|grade\s*10|दसवीं)(?![\p{L}\p{M}\d])/iu;
+const WHICH_WORD_RE = /(?<![\p{L}\p{M}])(?:which|what|kaun\p{L}*|konse?|kya)(?![\p{L}\p{M}])|कौन|क्या/iu;
+const COMPUTER_WORD_RE = /(?<![\p{L}\p{M}])(?:computers?|coding|code|programming|software)(?![\p{L}\p{M}])|कंप्यूटर|कम्प्यूटर|कोडिंग/iu;
+/** "Which subjects should I take with Science?" asked for the student's own self (a degree, a college or a country makes it another question). */
+export const asksScienceSubjects = (q: string): boolean => q.length <= 200 && SUBJECTS_WORD_RE.test(q) && SCIENCE_WORD_RE.test(q) && WHICH_WORD_RE.test(q) && FOR_SELF_RE.test(q) && !FOR_OTHER_RE.test(q) && !DIRECT_ASK_RE.test(q)
+  && !/(?<![\p{L}\p{M}])(?:degree|college|universit\p{L}*|abroad|btech|b\.tech|mbbs|neet|jee)(?![\p{L}\p{M}])|डिग्री|कॉलेज|यूनिवर्सिटी|विदेश/iu.test(q) && countriesInLocalized(q).length === 0;
+const STREAM_OF_VALUE: ReadonlyArray<readonly [RegExp, 0 | 1 | 2]> = [
+  [/(?<![\p{L}\p{M}])(?:computers?|coding|code|programm\p{L}*|software|robot\p{L}*|drones?|maths?|mathematics|physics|chemistry|biolog\p{L}*|science|engineer\p{L}*|doctor|medic\p{L}*|pilot|space|electronics?|tech\p{L}*|apps?|games?)(?![\p{L}\p{M}])|कंप्यूटर|कम्प्यूटर|कोडिंग|गणित|साइंस|विज्ञान|रोबोट|ड्रोन|पायलट|डॉक्टर|इंजीनियर/iu, 0],
+  [/(?<![\p{L}\p{M}])(?:accounts?|accounting|business|financ\p{L}*|econom\p{L}*|commerce|invest\p{L}*|stocks?|bank\p{L}*|entrepreneur\p{L}*|ca)(?![\p{L}\p{M}])|बिज़नेस|बिजनेस|अकाउंट|फाइनेंस|कॉमर्स/iu, 1],
+  [/(?<![\p{L}\p{M}])(?:history|politic\p{L}*|writ\p{L}*|psycholog\p{L}*|journalis\p{L}*|literature|sociology|geography|languages?|humanities|arts?)(?![\p{L}\p{M}])|इतिहास|राजनीति|लेखन|मनोविज्ञान|पत्रकार|आर्ट्स|ह्यूमैनिटीज़/iu, 2],
+];
+const STREAM_LABEL = { en: ["Science", "Commerce", "Humanities"], hl: ["Science", "Commerce", "Humanities"], hi: ["साइंस", "कॉमर्स", "ह्यूमैनिटीज़"] } as const;
+const SIGNED_STREAMS = {
+  en: { open: "Here is how the three streams usually look in class 11 and 12:",
+    lines: ["- Science: daily study is lab work, maths and problem solving; it leads on to engineering, medicine and research; choose it if you enjoy experiments and numbers",
+      "- Commerce: daily study is accounts, business and economics; it leads on to CA, BBA and finance; choose it if you like money, business and organising",
+      "- Humanities: daily study is reading, history, politics and writing; it leads on to law, journalism, psychology and design; choose it if you like ideas, people and writing"],
+    saved: (v: string, stream: string) => `You told me ${v}, so ${stream} could be a good start.`,
+    ask: "What do you enjoy most: experiments and numbers, business, or reading and writing?",
+    chips: ["Experiments and numbers", "Business", "Reading and writing"], chipAsk: (c: string) => `I enjoy ${c.toLowerCase()}. Which stream should I choose?` },
+  hl: { open: "Class 11 aur 12 mein teeno streams aam taur par aise hoti hain:",
+    lines: ["- Science: roz ki padhai lab ka kaam, maths aur problem solving hai; aage engineering, medicine aur research ke raaste; chuniye agar aapko experiments aur numbers pasand hain",
+      "- Commerce: roz ki padhai accounts, business aur economics hai; aage CA, BBA aur finance ke raaste; chuniye agar aapko paisa, business aur organise karna pasand hai",
+      "- Humanities: roz ki padhai padhna, history, politics aur likhna hai; aage law, journalism, psychology aur design ke raaste; chuniye agar aapko ideas, log aur likhna pasand hai"],
+    saved: (v: string, stream: string) => `Aapne bataya tha ki ${v}, isliye ${stream} ek achhi shuruaat ho sakti hai.`,
+    ask: "Aapko sabse zyada kya pasand hai: experiments aur numbers, business, ya padhna aur likhna?",
+    chips: ["Experiments aur numbers", "Business", "Padhna aur likhna"], chipAsk: (c: string) => `Mujhe ${c.toLowerCase()} pasand hai. Kaun si stream chunun?` },
+  hi: { open: "कक्षा 11 और 12 में तीनों स्ट्रीम आम तौर पर ऐसी होती हैं:",
+    lines: ["- साइंस: रोज़ की पढ़ाई लैब का काम, गणित और समस्याएँ हल करना है; आगे इंजीनियरिंग, मेडिसिन और रिसर्च के रास्ते; चुनें अगर आपको प्रयोग और संख्याएँ पसंद हैं",
+      "- कॉमर्स: रोज़ की पढ़ाई अकाउंट्स, बिज़नेस और अर्थशास्त्र है; आगे सीए, बीबीए और फाइनेंस के रास्ते; चुनें अगर आपको पैसा, बिज़नेस और व्यवस्था बनाना पसंद है",
+      "- ह्यूमैनिटीज़: रोज़ की पढ़ाई पढ़ना, इतिहास, राजनीति और लिखना है; आगे कानून, पत्रकारिता, मनोविज्ञान और डिज़ाइन के रास्ते; चुनें अगर आपको विचार, लोग और लिखना पसंद है"],
+    saved: (v: string, stream: string) => `आपने बताया था कि ${v}, इसलिए ${stream} एक अच्छी शुरुआत हो सकती है।`,
+    ask: "आपको सबसे ज़्यादा क्या पसंद है: प्रयोग और संख्याएँ, बिज़नेस, या पढ़ना और लिखना?",
+    chips: ["प्रयोग और संख्याएँ", "बिज़नेस", "पढ़ना और लिखना"], chipAsk: (c: string) => `मुझे ${c} पसंद है। कौन सी स्ट्रीम चुनूँ?` },
+} as const;
+const SIGNED_SUBJECTS = {
+  en: { open: "These are the subjects people usually take with Science:",
+    lines: ["- Physics, Chemistry and Maths: the usual base of Science, and together they decide how much of engineering and computing stays open",
+      "- Computer Science or Informatics Practices: you can choose one of them if your school offers it, for coding and computer work",
+      "- Maths: it keeps engineering, data and computing courses open, so it is worth keeping if you are unsure"],
+    askComputers: "Which part of computers do you enjoy most: games, apps or solving puzzles?", askMaths: "How does Maths feel to you: easy, okay or hard?",
+    chipsComputers: ["Games", "Apps", "Solving puzzles"], chipsMaths: ["Easy", "Okay", "Hard"] },
+  hl: { open: "Science ke saath log aam taur par yeh subjects lete hain:",
+    lines: ["- Physics, Chemistry aur Maths: Science ka aam base hai, aur teeno milkar tay karte hain ki engineering aur computing ke kitne raaste khule rahein",
+      "- Computer Science ya Informatics Practices: agar school mein mile to inmein se ek chun sakte hain, coding aur computer ke kaam ke liye",
+      "- Maths: isse engineering, data aur computing ke courses khule rehte hain, isliye agar pakka na ho to ise rakhna achha hai"],
+    askComputers: "Computers ka kaunsa hissa aapko sabse zyada pasand hai: games, apps ya puzzles solve karna?", askMaths: "Maths aapko kaisi lagti hai: aasaan, theek-thaak ya mushkil?",
+    chipsComputers: ["Games", "Apps", "Puzzles solve karna"], chipsMaths: ["Aasaan", "Theek-thaak", "Mushkil"] },
+  hi: { open: "साइंस के साथ लोग आम तौर पर ये विषय लेते हैं:",
+    lines: ["- फिजिक्स, केमिस्ट्री और गणित: साइंस का आम आधार है, और तीनों मिलकर तय करते हैं कि इंजीनियरिंग और कंप्यूटिंग के कितने रास्ते खुले रहें",
+      "- कंप्यूटर साइंस या इन्फॉर्मेटिक्स प्रैक्टिसेज़: अगर स्कूल में मिले तो इनमें से एक चुन सकते हैं, कोडिंग और कंप्यूटर के काम के लिए",
+      "- गणित: इससे इंजीनियरिंग, डेटा और कंप्यूटिंग के कोर्स खुले रहते हैं, इसलिए पक्का न हो तो इसे रखना अच्छा है"],
+    askComputers: "कंप्यूटर का कौन सा हिस्सा आपको सबसे ज़्यादा पसंद है: गेम, ऐप या पहेलियाँ सुलझाना?", askMaths: "गणित आपको कैसी लगती है: आसान, ठीक-ठाक या मुश्किल?",
+    chipsComputers: ["गेम", "ऐप", "पहेलियाँ सुलझाना"], chipsMaths: ["आसान", "ठीक-ठाक", "मुश्किल"] },
+} as const;
+/**
+ * 30 Dec (w16 X2): a signed-in student's plain "which stream suits me?" (after class 10) and "which subjects with Science?" are answered here, in code: lines, not a paragraph; a suggestion,
+ * never "must". The saved details (what they like, a goal, an activity) speak in one sentence after the lines, only as a suggestion. The question back asks what they enjoy, never what they just said.
+ * The guest's answer is another function (streamGuide). Nothing is said about CBSE electives that cannot be taken together: that was not read on the board's page.
+ */
+export function signedStreamReply(text: string, lang: ReplyLang, facts: readonly { key: string; value: string; source?: string }[]): { say: string; chips: { label: string; ask: string }[] } | undefined {
+  const l = lng(lang);
+  if (asksScienceSubjects(text)) {
+    const t = SIGNED_SUBJECTS[l], computers = COMPUTER_WORD_RE.test(text);
+    const labels = computers ? t.chipsComputers : t.chipsMaths;
+    return { say: [`${t.open}\n${t.lines.join("\n")}`, computers ? t.askComputers : t.askMaths].join("\n\n"), chips: labels.map((label) => ({ label, ask: label })) };
+  }
+  if (!asksStreamFit(text) || !CLASS_TEN_RE.test(text) || STREAM_NAMES.filter((re) => re.test(text)).length >= 2 || LIKING_RE.test(text) || OTHER_PERSON_RE.test(text)) return undefined;
+  const t = SIGNED_STREAMS[l];
+  const saved = facts.filter((f) => (f.source === undefined || f.source === "student-confirmed") && LIKED_OR_GOAL_KEY_RE.test(f.key) && f.value.trim() !== "" && f.value.trim().length <= 40 && !/\d/u.test(f.value) && countriesInLocalized(f.value).length === 0)
+    .map((f) => ({ value: f.value.trim(), stream: STREAM_OF_VALUE.find(([re]) => re.test(f.value))?.[1] })).find((f) => f.stream !== undefined);
+  const note = saved === undefined ? [] : [t.saved(saved.value, STREAM_LABEL[l][saved.stream!])];
+  return { say: [`${t.open}\n${t.lines.join("\n")}`, ...note, t.ask].join("\n\n"), chips: t.chips.map((label) => ({ label, ask: t.chipAsk(label) })) };
 }

@@ -1572,12 +1572,38 @@ export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ide
   const kept = parts.some((u) => claimsResult(u.text)) ? join(parts.filter((u) => !claimsResult(u.text))) : ideas;
   // 25 Dec (S-WN, phone): the model gave no question back, so the talk stopped there.
   const more = kept.trimEnd().endsWith("?") ? "" : `\n\n${ask && !claimsResult(ask) ? ask : TOLD_CAREERS[lang].pick}`;
+  return `${toldOpening(none, lang, earlier)}\n\n${kept}${more}`;
+}
+/** The honest first line of a reply made from what the student told: the full notice once in a talk, then one short line (30 Dec w16: one place for the text reply and the list). */
+function toldOpening(none: string, lang: "en" | "hi-Latn" | "hi", earlier: readonly { role?: string; text: string }[]): string {
   // 24 Dec (S-25, S-WN): the full notice stands once in a talk; the next reply says in one short line that this is still no assessment result.
   const none1 = none.split(/(?<=[.;।])\s/u)[0]!.replace(/;$/u, ".");
   const told = earlier.some((m) => m.role !== "user" && (m.text.includes(TOLD_CAREERS[lang].from) || m.text.includes(TOLD_CAREERS[lang].again)));
   // 29 Dec (S-25, both graders): the reply before this one already said that nothing is finished; only where the ideas come from is new.
   const toldNone = noneSaid(earlier.filter((m) => m.role !== "user").at(-1)?.text ?? "") || resultsJustTold(earlier.map((m) => ({ role: m.role ?? "assistant", text: m.text })));
-  return `${told ? TOLD_CAREERS[lang].again : toldNone ? TOLD_CAREERS[lang].from : `${none1} ${TOLD_CAREERS[lang].from}`}\n\n${kept}${more}`;
+  return told ? TOLD_CAREERS[lang].again : toldNone ? TOLD_CAREERS[lang].from : `${none1} ${TOLD_CAREERS[lang].from}`;
+}
+const TOLD_LIST_ASK = {
+  en: "Which of these would you like to look at first?",
+  "hi-Latn": "In mein se aap pehle kaunsa dekhna chahenge?",
+  hi: "इनमें से आप पहले कौन सा देखना चाहेंगे?",
+} as const;
+const TOLD_WHY_LEAD = {
+  en: (name: string, reason: string) => `${name} is on the list for this reason: ${reason}.`,
+  "hi-Latn": (name: string, reason: string) => `${name} list mein is wajah se hai: ${reason}.`,
+  hi: (name: string, reason: string) => `${name} सूची में इस वजह से है: ${reason}।`,
+} as const;
+const TOLD_WHY_MORE = { en: "Would you like to look at another one from the list?", "hi-Latn": "Kya aap list ka koi aur dekhna chahenge?", hi: "क्या आप सूची का कोई और देखना चाहेंगे?" } as const;
+/**
+ * 30 Dec (w16 X2): "which careers match me best?" with no assessment finished is a list of two or three lines built in code from the saved details (career-facts.ts toldCareerItems): the
+ * same lines on every device and every run, with no model wait. The honest first line, the lines (no full stop at their end, so no cut), one question.
+ */
+export function toldListText(none: string, lang: "en" | "hi-Latn" | "hi", earlier: readonly { role?: string; text: string }[], items: readonly { name: string; reason: string }[]): string {
+  return `${toldOpening(none, lang, earlier)}\n\n${items.map((i) => `- ${i.name}: ${i.reason}`).join("\n")}\n\n${TOLD_LIST_ASK[lang]}`;
+}
+/** "Why does the first one fit me?" answered from the line itself: the name and the reason the list gave, then what that work is (when the table has it) and one question. */
+export function toldWhyText(none: string, lang: "en" | "hi-Latn" | "hi", earlier: readonly { role?: string; text: string }[], name: string, reason: string, more: string | undefined): string {
+  return `${toldOpening(none, lang, earlier)}\n\n${TOLD_WHY_LEAD[lang](name, reason)}${more ? ` ${more}` : ""}\n\n${TOLD_WHY_MORE[lang]}`;
 }
 export const TOLD_CAREERS_HINT =
   " The student has finished no assessment, so there is no match list and no result to quote. When the text asks which careers fit or match them, name two or three career directions, each tied to one saved detail in memory, in two short sentences. When it asks why one of them fits, take the career named first in the last assistant message in memory, or else the one closest to the saved details, name every saved detail that points to it, say what that work does with each of them, and give one concrete thing worth checking; do not repeat the sentences of the earlier reply. Never call them results, scores or matches. 29 Dec: give the student's own facts as the reasons in plain words, as a person would ('you like building drones', 'you are in the coding club'), never in form language such as 'within your stated budget', 'your saved interest' or 'as stated'; a budget is named only as they said it, and a reason is never a definition of the career. 29 Dec: never write that no assessment is needed (the reply already says none is finished), and name a target country only when a saved detail in memory says it; take it from there, never from earlier messages or a value that is still waiting.";
