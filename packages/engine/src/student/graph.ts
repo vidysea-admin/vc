@@ -195,7 +195,7 @@ import { assessmentListHint, guidanceNextOptions } from "./classify.js";
 import { fitsAskOnSite, siteFollowUps, testAskTools } from "../tools/catalog.js";
 import { offersClosedScheme } from "./lang.js";
 import { pairPickHint, LEVEL_RULE, budgetInLakh } from "./lang.js";
-import { BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, lastQuestionLine, payHint, workdayHint } from "./lang.js";
+import { namesOtherSite, otherSiteWithPoints, BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, lastQuestionLine, payHint, workdayHint } from "./lang.js";
 import { NO_REPORT_LINE, MISSING_ASSESSMENT_NAMES_BY_LANG, MISSING_LEARNING_STYLE_BY_LANG, REPORT_WORDS } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
@@ -3736,10 +3736,38 @@ function lastQuestionReply(input: StudentTurnInput, lang: ReplyLang): string | u
   if (input.mode !== "authenticated" || !input.memory) return undefined;
   const q = input.memory.messages.filter((m) => m.role === "user" && m.text.trim() !== "" && m.text.trim() !== OUTCOME_TURN_TEXT && !ASKED_BEFORE_RE.test(m.text)).at(-1)?.text.replace(/\s+/gu, " ").trim();
   // Only a plain study or career question is said back: never one that may show distress, and none with a contact detail.
-  const last = q !== undefined && (distressAsk(q) || HARD_LINE_RE.test(q) || maskGuestIdentifiers(q).spans.length > 0 || !(saysStudy(q) || asksAFact(q) || STUDY_WORD_RE.test(q))) ? undefined : lastQuestionLine(q, lang, input.text, input.auth.tenantId);
+  // 29 Dec: a country name ("masters in Germany") is a study place, not a contact detail: it withholds no question.
+  const last = q !== undefined && !namesOtherSite(input.text, input.auth.tenantId) && (distressAsk(q) || HARD_LINE_RE.test(q) || maskGuestIdentifiers(q).spans.some((x) => countriesInLocalized(x.text).length === 0) || !(saysStudy(q) || asksAFact(q) || STUDY_WORD_RE.test(q))) ? undefined : lastQuestionLine(q, lang, input.text, input.auth.tenantId);
   // "What is my budget and what was I asking about?": the detail asked by name is said too.
   const also = last && recallReply(input, [...input.text.matchAll(OWN_DETAIL_RE)].map((m) => m[1]!).slice(0, 3), lang);
   return also ? `${also}\n\n${last}` : last;
+}
+/** 29 Dec (S-27): "what was I asking on the other site?": the study, place and intake this site holds of the student (waiting ones first, never a site record), and two asks to go on with. */
+function otherSitePoints(input: StudentTurnInput, lang: ReplyLang): { message: string; chips: { label: string; ask: string }[] } | undefined {
+  if (input.mode !== "authenticated" || !namesOtherSite(input.text, input.auth.tenantId)) return undefined;
+  const held = [...(input.waitingFacts ?? []), ...memoryFacts(input).filter((f) => f.source === "student-confirmed")];
+  const pick = (key: RegExp, fits: (value: string) => boolean) => held.find((f) => key.test(factKeyForm(f.key)) && f.value.trim().length <= 80 && fits(f.value))?.value.trim();
+  const placed = (v: string): string | undefined => { const c = countriesInLocalized(v).filter((x) => x !== "india"); return c.length === 1 ? c[0] : undefined; };
+  const levelOf = (v: string): "bachelor" | "master" | undefined => degreeLevelOf([v], []);
+  const place = pick(/country|destination/u, (v) => placed(v) !== undefined);
+  const study = pick(/degree|level|programme|program|course/u, (v) => levelOf(v) !== undefined && fieldIn(v) !== undefined);
+  const subject = study ?? pick(/subject|field|course|major|programme|program/u, (v) => fieldIn(v) !== undefined);
+  const level = study ?? pick(/degree|level|programme|program|course/u, (v) => levelOf(v) !== undefined);
+  if (place === undefined || subject === undefined) return undefined;
+  const intake = pick(/intake/u, (v) => /20\d\d/u.test(v));
+  const points = [...new Set([study ?? level, subject, place, intake].filter((x): x is string => x !== undefined))];
+  const country = placed(place)!.replace(/(^|\s)\p{L}/gu, (m) => m.toUpperCase()).replace(/^(?:Usa|Uk|Uae)$/u, (m) => m.toUpperCase()), field = fieldIn(subject)!, lv = level === undefined ? undefined : levelOf(level);
+  const words = {
+    en: { docs: "The documents for it", unis: "Universities for it", lv: lv === "master" ? "a master's" : lv === "bachelor" ? "a bachelor's" : "a degree", lv2: lv === "master" ? "master's " : lv === "bachelor" ? "bachelor's " : "" },
+    "hi-Latn": { docs: "Iske documents", unis: "Iske liye universities", lv: lv === "master" ? "masters" : lv === "bachelor" ? "bachelors" : "degree", lv2: "" },
+    hi: { docs: "इसके दस्तावेज़", unis: "इसके लिए यूनिवर्सिटी", lv: lv === "master" ? "मास्टर्स" : lv === "bachelor" ? "बैचलर्स" : "डिग्री", lv2: "" },
+  }[lang];
+  const asks = {
+    en: [`What documents do I need for ${words.lv} in ${field} in ${country}?`, `Help me find ${words.lv2}programs in ${field} in ${country}`],
+    "hi-Latn": [`${country} mein ${field} ki ${words.lv} ke liye kaunse documents chahiye?`, `${country} mein ${field} ke ${words.lv} programs dhundhne mein madad karo`],
+    hi: [`${country} में ${field} की ${words.lv} के लिए कौन से दस्तावेज़ चाहिए?`, `${country} में ${field} के ${words.lv} प्रोग्राम खोजने में मदद करो`],
+  }[lang];
+  return { message: otherSiteWithPoints(points, lang, input.auth.tenantId), chips: [{ label: words.docs, ask: asks[0]! }, { label: words.unis, ask: asks[1]! }] };
 }
 /** 29 Dec (S-28): one line naming the details that wait for a yes (from any chat of this student), or "" when none. */
 function waitingLine(input: StudentTurnInput, saved: readonly string[], replyLang: ReplyLang): string {
@@ -5734,6 +5762,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // closed catalog (fixed text, no sign-in note). Runs after the crisis node; the tenant is the verified one, never the text.
       // 23 Dec: "what was my budget?" gets that one detail back, not the whole list, and says so when it is not saved.
       const oneDetail = (names: readonly string[]) => {
+        const points = ASKED_BEFORE_RE.test(input.text) && !stressSignal(input.text) ? otherSitePoints(input, langState.replyLang ?? "en") : undefined;
+        if (points) return { ...langState, result: { response: emptyResponse(input, "ok", points.message), selectedTool: "profile_view" as const, claimSourceKinds: [], noToolReply: true, nextChips: points.chips } };
         const message = stressSignal(input.text) ? undefined : names.some((n) => factKeyForm(n) === "last_question") && (ASKED_BEFORE_RE.test(input.text) || names.every((n) => factKeyForm(n) === "last_question")) ? lastQuestionReply(input, langState.replyLang ?? "en") : recallReply(input, names.filter((n) => factKeyForm(n) !== "last_question"), langState.replyLang ?? "en");
         return message === undefined ? undefined : { ...langState, result: { response: emptyResponse(input, "ok", message), selectedTool: "profile_view" as const, claimSourceKinds: [], noToolReply: true } };
       };
@@ -6005,6 +6035,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       const tool = s.tool as keyof typeof TOOL_MESSAGES;
       // 26 Dec (S-27): "what was I asking about?" is the last question, not the list of saved details.
+      const points = tool === "profile_view" && ASKED_BEFORE_RE.test(s.input.text) && !stressSignal(s.input.text) ? otherSitePoints(s.input, s.replyLang ?? "en") : undefined;
+      if (points) return { result: { response: emptyResponse(s.input, "ok", points.message), selectedTool: tool, claimSourceKinds: [], noToolReply: true, nextChips: points.chips } };
       const lastAsked = tool === "profile_view" && ASKED_BEFORE_RE.test(s.input.text) && !stressSignal(s.input.text) ? lastQuestionReply(s.input, s.replyLang ?? "en") : undefined;
       if (lastAsked !== undefined) return { result: { response: emptyResponse(s.input, "ok", lastAsked), selectedTool: tool, claimSourceKinds: [], noToolReply: true } };
       // PL-67: a profile view that asks for the saved country names it in front of the fixed line.

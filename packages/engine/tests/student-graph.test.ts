@@ -5386,6 +5386,27 @@ test("24 Dec (S-27): asked about the other site's chat, this chat's last questio
   assert.equal([other, here].filter((m) => m.startsWith("Your last question here was")).length, 1);
 });
 
+test("29 Dec (S-27): asked about the other site's chat, the points this site holds are offered to go on with, never a list of every saved detail", async () => {
+  const move = { ...decision({ move: "answer", intent: "profile_view" }), about: "recall" as const, details: [] };
+  const waitingFacts = [{ key: "learning_style", value: "English-taught programmes" }, { key: "target_country", value: "Germany" }, { key: "study_plan", value: "English-taught programmes" }, { key: "preferred_country_type", value: "English-speaking countries" },
+    { key: "subject_interest", value: "Computer Science" }, { key: "intake", value: "July 2027" }, { key: "degree", value: "Masters in Computer Science" }];
+  const saved = [{ key: "budget", value: "₹25 lakh a year", source: "student-confirmed" }, { key: "target_country", value: "Canada", source: "student-confirmed" }];
+  const ask = async (typed: string, waiting: unknown[], facts: unknown[], last = "How do I apply for a masters in Germany?") => { const t = talk([last, "Apply through uni-assist."]) as { memory: Record<string, unknown> };
+    return (await sideWorld({ move }).signed(typed, { ...t, memory: { ...t.memory, facts }, waitingFacts: waiting })).response; };
+  const crossed = async (waiting: unknown[], facts: unknown[], tail = "What was I asking about?") => { for (const site of ["PathLynks", "Vidysea"]) { const r = await ask(`Continue from where we left off on ${site}. ${tail}`, waiting, facts); if (/^I can't see your/.test(r.message ?? "")) return r; } return undefined; };
+  const r = await crossed(waitingFacts, saved);
+  assert.ok(r, "one of the two sites is the other one");
+  assert.match(r.message ?? "", /these points from you: Masters in Computer Science; Germany; July 2027\. Is that what you were asking about\?$/u);
+  assert.doesNotMatch(r.message ?? "", /budget|lakh|Canada|Learning style|points wait/iu);
+  const asks = JSON.stringify(r.ui ?? []);
+  assert.match(asks, /What documents do I need for a master's in computer science in Germany\?/u);
+  // nothing that names a place and a study is held: the honest line alone, asking for one line back
+  const bare = await crossed([], [saved[0]!]);
+  assert.match(bare?.message ?? "", /Tell me in a line what you were asking there/u);
+  // a saved country is used when none waits
+  assert.match((await crossed([waitingFacts[6]!], saved))?.message ?? "", /Masters in Computer Science; Canada\./u);
+});
+
 test("23 Dec (S-27): what was I asking about gives the last question back, never one that showed distress", async () => {
   const move = { ...decision({ move: "answer", intent: "profile_view" }), about: "recall" as const, details: ["last_question"] };
   const ask = async (...pairs: [string, string][]) => (await sideWorld({ move }).signed("What was I asking about?", talk(...pairs))).response.message ?? "";

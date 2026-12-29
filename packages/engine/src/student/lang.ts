@@ -2997,10 +2997,22 @@ export const HARD_LINE_RE = /\b(?:cop(?:e|ing)|pointless|meaningless|empty|numb|
 export const STUDY_WORD_RE = /\b(?:universit\p{L}*|college\p{L}*|courses?|careers?|jobs?|salar\p{L}*|stream|subjects?|degree|exams?|ielts|toefl|scholarships?|visas?|fees?|abroad|statement of purpose|sop|applications?|admissions?|documents?|masters?|programmes?|intakes?|loans?|science|commerce|padhai)\b|यूनिवर्सिटी|कॉलेज|कोर्स|करियर|नौकरी|पढ़ाई|स्कॉलरशिप|वीज़ा|फीस|साइंस|कॉमर्स/iu;
 export const UNI_WORD_RE = /\b(?:universit|college|course|program)|यूनिवर्सिटी|कॉलेज|कोर्स/iu;
 /** 23 Dec (S-27): the student's last question, given back in their own words. NOT human-vetted yet in Hindi and Hinglish. */
+const sitePair = (tenantId: string): readonly [string, string] => tenantId.startsWith("vidysea") ? ["PathLynks", "Vidysea"] : ["Vidysea", "PathLynks"];
+/** Does the ask name the OTHER of the two sites? Its chat is not read here. */
+export const namesOtherSite = (asked: string, tenantId: string): boolean => tenantId !== "" && (sitePair(tenantId)[0] === "PathLynks" ? /path\s*l[iy]nks?|पाथ\s*लिंक/iu : /vid[yh]+a?sea|विडीसी|विद्यासी/iu).test(asked);
+/** 29 Dec (S-27): the honest line with the points this site holds of the same student ("Masters in Computer Science; Germany"), to go on with. Hindi and Hinglish NOT human-vetted. */
+export function otherSiteWithPoints(points: readonly string[], lang: ReplyLang, tenantId: string): string {
+  const [other, here] = sitePair(tenantId), said = points.join("; ");
+  return {
+    en: `I can't see your ${other} chat from here, only this one on ${here}. I do have these points from you: ${said}. Is that what you were asking about?`,
+    hi: `आपकी ${other} वाली चैट यहाँ से नहीं दिखती, सिर्फ़ ${here} की यह चैट दिखती है। आपकी बताई ये बातें मेरे पास हैं: ${said}। क्या वहाँ इसी के बारे में पूछ रहे थे?`,
+    "hi-Latn": `Aapki ${other} wali chat yahan se nahi dikhti, sirf ${here} ki yeh chat dikhti hai. Aapki batayi yeh baatein mere paas hain: ${said}. Kya wahan isi ke baare mein pooch rahe the?`,
+  }[lang];
+}
 export function lastQuestionLine(q: string | undefined, lang: ReplyLang, asked = "", tenantId = ""): string {
   // 24 Dec (S-27): they asked about the other site's chat, which is not read here. This chat's question is never passed off as that one.
-  const [other, here] = tenantId.startsWith("vidysea") ? ["PathLynks", "Vidysea"] : ["Vidysea", "PathLynks"];
-  if (tenantId !== "" && (other === "PathLynks" ? /path\s*l[iy]nks?|पाथ\s*लिंक/iu : /vid[yh]+a?sea|विडीसी|विद्यासी/iu).test(asked)) return {
+  const [other, here] = sitePair(tenantId);
+  if (namesOtherSite(asked, tenantId)) return {
     en: `I can't see your ${other} chat from here, only this one on ${here}. Tell me in a line what you were asking there, and we'll pick it up from that point.`,
     hi: `आपकी ${other} वाली चैट यहाँ से नहीं दिखती, सिर्फ़ ${here} की यह चैट दिखती है। एक लाइन में बताइए कि वहाँ क्या पूछ रहे थे, वहीं से आगे बढ़ते हैं।`,
     "hi-Latn": `Aapki ${other} wali chat yahan se nahi dikhti, sirf ${here} ki yeh chat dikhti hai. Ek line mein bataiye ki wahan kya pooch rahe the, wahin se aage badhte hain.`,
