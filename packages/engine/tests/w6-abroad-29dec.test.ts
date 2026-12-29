@@ -382,3 +382,43 @@ test("w8 T-12: the two-country hint keeps to length, work after study and cost, 
   for (const q of ["Compare the cost of a masters in Canada and Australia, and which gives permanent residency?", "Canada or Australia, cost and PR for a masters?", "Compare Canada and Australia living cost, can I settle there?", "कनाडा और ऑस्ट्रेलिया का खर्च, क्या वहाँ सेटल हो सकते हैं?", "कनाडा और ऑस्ट्रेलिया का खर्च कितना है, मैं वहाँ बसना चाहता हूँ"]) assert.doesNotMatch(guidanceHint(q), no, q);
   assert.match(guidanceHint("Compare the cost of a masters in Canada and Australia"), no);
 });
+
+test("29 Dec (w11, T-12): a comparison whose text has a part for one country only gets a short official line for the other, in its place", async () => {
+  const q = "Compare masters in computer science in Canada and Australia for an Indian student";
+  const AU = "Australia: A master's in computer science typically takes 2 years and offers a graduate visa.";
+  const CA = "Canada: A master's in computer science usually lasts 1.5 to 2 years.";
+  const ASK = "What is your estimated budget?";
+  const one = await guest(q, `${AU}\n\n${ASK}`);
+  const m = one.message!;
+  assert.match(m, /^Canada: work after study\. Official rule \(Canada\.ca, checked 27 Dec 2026\): the post-graduation work permit/u, m);
+  assert.ok(m.indexOf("Canada: work after study") < m.indexOf(AU) && m.indexOf(AU) < m.indexOf(ASK) && m.indexOf(ASK) < m.indexOf("First-year living money"), m);
+  assert.ok(one.sources.some((s) => /canada\.ca\/.*after-graduation/u.test(s.url ?? "")), JSON.stringify(one.sources));
+  const other = (await guest(q, `${CA}\n\n${ASK}`)).message!;
+  assert.ok(other.indexOf(CA) < other.indexOf("Australia: work after study. Official rule (Australian Home Affairs") && other.indexOf("Australia: work after study") < other.indexOf(ASK), other);
+  // Both parts there, or plain sentences with no part of their own: nothing is added.
+  for (const a of [`${CA}\n${AU}\n\n${ASK}`, `Australia usually costs more.\n\n${ASK}`, `${AU} Canada is shorter by some months.\n\n${ASK}`]) assert.doesNotMatch((await guest(q, a)).message!, /work after study\. Official/u, a);
+  const { pairMissingPart } = await import("../src/tools/catalog.js");
+  const { figuresForCompare } = await import("../src/tools/catalog.js");
+  const pair = figuresForCompare(q);
+  assert.match(pairMissingPart(q, pair, `Australia: 2 saal lagte hain.\n\nAapka budget kitna hai?`, "hi-Latn")!.message, /^Canada: padhai ke baad kaam\. Official rule/u);
+  assert.match(pairMissingPart(q, pair, `ऑस्ट्रेलिया: 2 साल लगते हैं।\n\nआपका बजट कितना है?`, "hi")!.message, /^कनाडा: पढ़ाई के बाद काम। आधिकारिक नियम/u);
+  assert.equal(pairMissingPart(q, pair, "", "en"), undefined);
+  // The same ask in other words gets the same part.
+  for (const w of ["Compare MS in CS Canada vs Australia", "Canada aur Australia mein masters compare karo", "Compare masters Canada and Australia"]) assert.match(pairMissingPart(w, figuresForCompare(w), `${AU}\n\n${ASK}`, "en")?.message ?? "none", /^Canada: work after study/u, w);
+});
+
+test("29 Dec (w11): a signed-in page that opens with the reply is said as here, in three languages; when it does not move the old line stays", async () => {
+  const { catalogTool, pageOpensLine, renderToolLocation } = await import("../src/tools/catalog.js");
+  const t = catalogTool("scholarship_finder")!;
+  for (const [lang, re] of [["en", /^Here is Scholarship Finder in your Vidysea account\.\n/u], ["hi-Latn", /^Aapke Vidysea account ka Scholarship Finder page yeh raha\.\n/u], ["hi", /^आपके Vidysea अकाउंट का .+ पेज यह रहा।\n/u]] as const) {
+    const old = renderToolLocation(t, lang, true).message;
+    assert.match(old, /is in your Vidysea account\.|aapke Vidysea account mein hai\.|आपके Vidysea अकाउंट में है।/u, lang);
+    assert.match(pageOpensLine(old, t), re, lang);
+  }
+  // The line in the middle of another sentence keeps its words; after a full stop it is a sentence of its own.
+  for (const x of ["Your Scholarship Finder is in your Vidysea account.", "The Scholarship Finder is in your Vidysea account."]) assert.equal(pageOpensLine(x, t), x);
+  assert.equal(pageOpensLine("Sure. Scholarship Finder is in your Vidysea account.", t), "Sure. Here is Scholarship Finder in your Vidysea account.");
+  // Still behind a sign-in: the page did not open, so the line is kept.
+  const locked = renderToolLocation(t, "en", false).message;
+  assert.equal(pageOpensLine(locked, t), locked);
+});

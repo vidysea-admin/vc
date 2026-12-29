@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolveGuestFollowUp } from "../src/student/graph.js";
-import { careerFieldList, careerFieldNamesIn, careerOf, careersOfTalk, rankClaimContradicts, yearsReplyFixed } from "../src/student/career-facts.js";
+import { careerFieldList, careerFieldNamesIn, careerOf, careersOfTalk, labelledCareers, rankClaimContradicts, yearsReplyFixed } from "../src/student/career-facts.js";
 
 const FEW = "Which of these needs the least years of study?";
 const Q1 = "careers for someone who likes maths";
@@ -601,4 +601,24 @@ test("29 Dec (S-WN): the plan's question is about the careers its step names: th
   assert.doesNotMatch(plan({ saved: 2, named: ["pilot"] }), /Pilot/);
   assert.match(plan({ named: ["pilot", "actuary"] }), /for example Pilot and Actuary\.[\s\S]*Pilot, Actuary or another one\?$/);
   assert.match(plan({}), /just talked about\.[\s\S]*Which career from our chat would you like to open first\?$/);
+});
+
+test("29 Dec (w11, T-03): every career the earlier answer listed is in the years answer, by the words it used; one with no figure is named", () => {
+  const list = (names: string[]): string => `${names.join(", ")} are strong choices for someone who likes maths.\n\n${names.map((n) => `${n}: works with numbers, statistics and data.`).join("\n")}\n\nWhich sounds most appealing?`;
+  const live = resolveGuestFollowUp(FEW, [{ q: "What are good careers for someone who likes maths?", a: list(["Data analyst", "Actuary", "Software engineer", "Financial planner"]) }]);
+  assert.match(live, /\(among data analyst, actuary, software engineer, financial planner\)$/u, live);
+  const en = yearsReplyFixed(live, "x", "en");
+  assert.match(en, /- Financial planner: 3 years? \(a 3-year bachelor's degree; the CFP certificate/iu, en);
+  assert.doesNotMatch(en, /No year figure/u, en);
+  assert.match(yearsReplyFixed(live, "x", "hi-Latn"), /CFP/u);
+  assert.match(yearsReplyFixed(live, "x", "hi"), /सीएफपी/u);
+  const gap = resolveGuestFollowUp(FEW, [{ q: Q1, a: list(["Data scientist", "Actuary", "Operations researcher"]) }]);
+  assert.match(gap, /\(among data scientist, actuary, operations researcher\)$/u, gap);
+  assert.match(yearsReplyFixed(gap, "x", "en"), /No year figure is listed for operations researcher\.$/u);
+  // A label that is no career ("Next step", "Skills") is not carried, and one known career is no list of careers.
+  assert.doesNotMatch(resolveGuestFollowUp(FEW, [{ q: Q1, a: "Good fits are data scientist and actuary.\nData scientist: builds models.\nActuary: prices risk.\nNext step: talk to a teacher.\nSkills needed: maths." }]), /next step|skills/iu);
+  assert.equal(careerOf("financial advisor")?.name, "financial planner");
+  // A bracket after the bold label, and two names of one career.
+  assert.deepEqual(labelledCareers("- **Financial planner** (3 yrs): x\n- **Data analyst**: y"), ["financial planner", "data analyst"]);
+  assert.deepEqual(labelledCareers("Financial planner: a\nFinancial advisor: b\nActuary: c"), ["financial planner", "actuary"]);
 });

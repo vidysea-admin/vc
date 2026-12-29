@@ -964,10 +964,10 @@ const OPEN_PAIR = String.raw`(?:the\s+)?@(?:\s*(?:and|vs\.?|versus|with|or|to|au
 const OPEN_TAIL = String.raw`(?:\s+for\s+(?:me|(?:an?\s+)?(?:indian|international)\s+(?:students?|applicants?)))?(?:\s+please)?[\s.!?।]*$`;
 const OPEN_LEAD = String.raw`^\s*(?:(?:hi|hello|please|can\s+you|could\s+you|help\s+me(?:\s+to)?)[\s,]+)*compar(?:e|ing|ison\s+(?:of|between))\s+`;
 const OPEN_DEGREE_COMPARE: readonly RegExp[] = [
-  W(`${OPEN_LEAD}(?:doing\\s+|studying\\s+)?${OPEN_DEGREE}(?:\\s+(?:in|of)\\s+${OPEN_SUBJECT}|\\s+${OPEN_SUBJECT})?\\s+(?:in|from|between)\\s+${OPEN_PAIR}${OPEN_TAIL}`),
+  W(`${OPEN_LEAD}(?:doing\\s+|studying\\s+)?${OPEN_DEGREE}(?:\\s+(?:in|of)\\s+${OPEN_SUBJECT}|\\s+${OPEN_SUBJECT})?(?:\\s+(?:in|from|between))?\\s+${OPEN_PAIR}${OPEN_TAIL}`),
   W(`${OPEN_LEAD}${OPEN_PAIR}\\s+for\\s+${OPEN_DEGREE}(?:\\s+(?:in|of)\\s+${OPEN_SUBJECT}|\\s+${OPEN_SUBJECT})?${OPEN_TAIL}`),
   W(`^\\s*(?:for\\s+(?:me|(?:an?\\s+)?(?:indian|international)\\s+(?:students?|applicants?))\\s*,?\\s+)?how\\s+do(?:es)?\\s+${OPEN_DEGREE}(?:\\s+(?:in|of)\\s+${OPEN_SUBJECT})?\\s+in\\s+(?:the\\s+)?@\\s+compare\\s+(?:with|to)\\s+(?:the\\s+)?@${OPEN_TAIL}`),
-  W(`^\\s*${OPEN_PAIR}\\s+(?:mein|me|main)\\s+(?:${OPEN_SUBJECT}\\s+(?:mein|me|ki|ka|ke)\\s+)?${OPEN_DEGREE}\\s+(?:ki|ka)\\s+(?:tulna|comparison)(?:\\s+(?:karo|kar\\s+do|kijiye|karke\\s+batao))?[\\s.!?]*$`),
+  W(`^\\s*${OPEN_PAIR}\\s+(?:mein|me|main)\\s+(?:${OPEN_SUBJECT}\\s+(?:mein|me|ki|ka|ke)\\s+)?${OPEN_DEGREE}\\s+(?:(?:ki|ka)\\s+(?:tulna|comparison)|(?:ko\\s+)?compare)(?:\\s+(?:karo|kar\\s+do|kijiye|kariye|karke\\s+batao))?[\\s.!?]*$`),
   W(String.raw`^\s*${OPEN_PAIR}\s+में\s+(?:मास्टर्?स?|बैचलर्?स?|डिग्री)\s+की\s+तुलना(?:\s+(?:करो|करें|कीजिए|कर\s+दो))?[\s.!?।]*$`),
 ];
 /** `@` stands for each curated place, so a third place or any other word never fits the sentence. */
@@ -1008,6 +1008,28 @@ export function figuresForCompare(text: string): CuratedFigure[] {
   const rest = hits.reduce((s, h) => s.replace(new RegExp(h.re.source, "giu"), " "), t);
   if (OTHER_COUNTRY.test(rest) || EXTRA_PLACE.test(rest) || countriesInLocalized(text ?? "").some((c) => c !== "india" && !hits.some((h) => h.place === c))) return [];
   return hits.map((h) => FIGURES.find((f) => f.id === h.id)!);
+}
+const WORK_AFTER: Readonly<Record<Lang, (name: string) => string>> = Object.freeze({ en: (n: string) => `${n}: work after study.`, "hi-Latn": (n: string) => `${n}: padhai ke baad kaam.`, hi: (n: string) => `${n}: पढ़ाई के बाद काम।` });
+/**
+ * 29 Dec (w11, T-12, phone): an open comparison of two countries whose text has a part of its own ("Australia: ...") for one of them and never names the other
+ * outside a question. Gives the text with the official work-after-study rule for the other one in its place, or undefined.
+ */
+export function pairMissingPart(question: string, pair: readonly CuratedFigure[], text: string, lang: Lang): { message: string; source: Source } | undefined {
+  const t = (question ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
+  if (pair.length !== 2 || !openDegreeCompare(t)) return undefined;
+  const places = pair.map((f) => COMPARE_PLACES.find(([, , id]) => id === f.id)?.[1] ?? "");
+  const lines = text.split("\n");
+  const labelOf = (line: string): string | undefined => { const m = /^\s*(?:[-*\u2022]\s+)?\**([^:\n?]{2,40}?)\**\s*:\**\s+\S/u.exec(line); const c = m ? countriesInLocalized(m[1]!) : []; return c.length === 1 ? c[0] : undefined; };
+  const said = countriesInLocalized(text.split(/(?<=[.!?।])\s+|\n+/u).filter((x) => !/[?？]\s*$/u.test(x)).join("\n"));
+  const at = lines.findIndex((line) => { const c = labelOf(line); return c !== undefined && places.includes(c); });
+  if (at < 0) return undefined;
+  const missing = places.findIndex((p) => p !== labelOf(lines[at]!));
+  const rule = STAY_RULES.find((r) => r.id === STAY_COUNTRY[places[missing]!]);
+  if (missing < 0 || said.includes(places[missing]!) || rule === undefined) return undefined;
+  const part = `${WORK_AFTER[lang](PAIR_SHORT[pair[missing]!.id]!.name[lang])} ${rule.lines[lang]}`;
+  let to = at;
+  if (missing === 1) { to = at + 1; while (to < lines.length && lines[to]!.trim() !== "" && !/[?？]\s*$/u.test(lines[to]!)) to++; }
+  return { message: [...lines.slice(0, to), part, ...lines.slice(to)].join("\n"), source: figureSource(rule) };
 }
 /** The fixed topic words each curated figure answers, for the "if you mention it" hint. */
 const FIGURE_TOPIC: Readonly<Record<string, string>> = Object.freeze({
@@ -2979,12 +3001,19 @@ export function renderToolLocation(t: CatalogTool, lang: Lang, signedIn = false,
   return { ...shown, message: `${noneHere(t, from === "vidysea" ? "Vidysea" : "PathLynks", lang)} ${shown.message}` };
 }
 const OPENS_FREELY = (label: string, lang: Lang, site: string): string => ({ en: `You can open ${label} on ${site} without signing in.`, "hi-Latn": `Aap ${site} par ${label} bina sign-in kiye khol sakte hain.`, hi: `आप ${site} पर ${label} बिना साइन-इन किए खोल सकते हैं।` }[lang]);
+const IN_ACCOUNT = (label: string, lang: Lang, site: string): string => ({ en: `${label} is in your ${site} account`, "hi-Latn": `${label} aapke ${site} account mein hai`, hi: `${label} आपके ${site} अकाउंट में है` }[lang]);
 /** 29 Dec (w11, T-06, "take me to the career library"): the page moves with the reply, so the line says here it is, not that the student can open it. Any other text stays as it is. */
 export function pageOpensLine(message: string, t: CatalogTool): string {
   const site = toolSite(t) === "vidysea" ? "Vidysea" : "PathLynks";
+  // 29 Dec (w11): a signed-in page too. IN_ACCOUNT without the sign-in note is only written for a signed-in student.
+  const own: Readonly<Record<Lang, (label: string) => string>> = { en: (l) => `Here is ${l} in your ${site} account.`, "hi-Latn": (l) => `Aapke ${site} account ka ${l} page yeh raha.`, hi: (l) => `आपके ${site} अकाउंट का ${l} पेज यह रहा।` };
   // A Hindi reply may have lost the English name in brackets by now (`withoutHindiToolBrackets`): both forms are read, and the one that stands is kept.
   const forms: Array<[Lang, string]> = [["en", t.label], ["hi-Latn", t.label], ["hi", displayToolLabel(t, "hi")], ["hi", HINDI_TOOL_NAMES[t.id] ?? t.label]];
   for (const [lang, label] of forms) {
+    const mine = `${IN_ACCOUNT(label, lang, site)}${lang === "hi" ? "।" : "."}`;
+    // Only where the line stands as a sentence of its own: "Your Career Library is in ..." keeps its words.
+    const at = message.indexOf(mine);
+    if (at >= 0 && /(?:^|[.!?।\n]\s*)$/u.test(message.slice(Math.max(0, at - 4), at))) return message.slice(0, at) + own[lang](label) + message.slice(at + mine.length);
     const offer = OPENS_FREELY(label, lang, site);
     if (message.includes(offer)) return message.replace(offer, () => ({ en: `Here is ${label} on ${site}. You don't need to sign in to use it.`, "hi-Latn": `${label} ka page yeh raha. Iske liye sign-in zaroori nahi hai.`, hi: `${label} का पेज यह रहा। इसके लिए साइन-इन ज़रूरी नहीं है।` }[lang]));
   }
@@ -2996,7 +3025,7 @@ function renderToolLocationHere(t: CatalogTool, lang: Lang, signedIn: boolean): 
   const note = t.auth === "signed-in" && !signedIn ? " " + AFTER_SIGN_IN[lang] : "";
   const lead = t.auth === "guest" && !signedIn
     ? OPENS_FREELY(lang === "hi" ? displayToolLabel(t, lang) : t.label, lang, site)
-    : { en: `${t.label} is in your ${site} account${note}.`, "hi-Latn": `${t.label} aapke ${site} account mein hai${note}.`, hi: `${displayToolLabel(t, lang)} आपके ${site} अकाउंट में है${note}।` }[lang];
+    : `${IN_ACCOUNT(lang === "hi" ? displayToolLabel(t, lang) : t.label, lang, site)}${note}${lang === "hi" ? "।" : "."}`;
   // 8 Dec (PL-68): My Roadmap ends at /404 until the combined report exists, so the reply says when it opens and links a page that does open.
   const locked = LOCKED_UNTIL[t.id];
   const alt = locked ? catalogTool(locked.alt) : undefined;
