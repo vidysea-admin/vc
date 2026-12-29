@@ -89,16 +89,20 @@ for (const lang of ["en", "hi-Latn", "hi"]) {
     assert.equal(r.length, 5, "names + 2 x (heading, texts)");
     assert.deepEqual(r[1].map((c) => [c.tag, c.text, c.scope, c.span]), [["TH", lines[0], "colgroup", "2"]]);
     assert.equal(r[2].length, 2);
-    assert.equal(r[2][0].text, lines[1].slice(NAMES[lang][0].length + 2));
-    assert.equal(r[2][1].text, lines[2].slice(NAMES[lang][1].length + 2));
+    // 29 Dec: the page a figure was read on ("(GOV.UK, checked ...)") moves from the cell into the closed fold below, when every country has one
+    const bare = (s) => (lang === "en" ? s.replace(/ \([^()]*, checked [^()]*\)$/, "") : s);
+    assert.equal(r[2][0].text, bare(lines[1].slice(NAMES[lang][0].length + 2)));
+    assert.equal(r[2][1].text, bare(lines[2].slice(NAMES[lang][1].length + 2)));
     assert.equal(r[3][0].text, lines[3]);
-    assert.equal(r[4][1].text, lines[5].slice(NAMES[lang][1].length + 2));
+    assert.equal(r[4][1].text, bare(lines[5].slice(NAMES[lang][1].length + 2)));
     // order: text before, the table, the single line after
     const b = bot(q)[0], kids = b.children;
     const iTable = kids.findIndex((k) => k.find(hasCls("vc-records")) || hasCls("vc-records")(k));
     assert.ok(iTable > 0, "something above the table");
     assert.match(kids.slice(0, iTable).map((k) => k.textContent).join(""), /Here is the comparison/);
-    assert.equal(kids.slice(iTable + 1).map((k) => k.textContent).join("").trim(), lines[6]);
+    const below = kids.slice(iTable + 1).map((k) => k.textContent).join("").trim();
+    if (lang === "en") assert.equal(below, "Where these figures are fromGermany: German Missions in India, checked 22 Dec 2026UK: GOV.UK, checked 22 Dec 2026; Study UK, checked 24 Dec 2026" + lines[6]);
+    else assert.equal(below, lines[6]);
     assert.ok(!b.textContent.includes(lines[1]), "the plain lines are replaced, not repeated");
     q.h.destroy();
   });
@@ -141,7 +145,7 @@ test("pair table: a note line between two groups keeps its place as a full-width
   const r = rows(t);
   assert.deepEqual(r[5].map((c) => [c.tag, c.text, c.span]), [["TD", "These cover all master's subjects; I have no separate MBA figure.", "2"]]);
   assert.equal(r[7][1].text, "nothing");
-  assert.equal(bot(q)[0].textContent.endsWith("A second year adds again."), true);
+  assert.ok(seen(bot(q)[0]).includes("A second year adds again."), "the note stays open, outside the closed part");
   q.h.destroy();
 });
 
@@ -200,4 +204,154 @@ test("pair table: a general-knowledge reply (shown as a note) also draws the tab
   assert.equal(rows(tables[0]).length, 5);
   assert.ok(!q.log.textContent.includes("| "), "no pipe text");
   q.h.destroy();
+});
+
+// 29 Dec (score v14: T-12, T-13, T-21, T-23 marked down as a wall of figures): the working behind an answer sits in a closed fold; the answer, its caveats and the question stay open.
+const folds = (q) => bot(q)[0].findAll((n) => n.tagName === "DETAILS" && hasCls("fold")(n));
+/** What the student sees with every fold closed: a closed <details> shows only its summary. */
+const seen = (n) => n.tagName === "DETAILS" && !n.open ? n.children.filter((c) => c.tagName === "SUMMARY").map(seen).join("") : n.children.length ? n._text + n.children.map((c) => (c.children ? seen(c) + "\n" : c.textContent)).join("") : n.textContent;
+const T23 = ["Mera jhukaav UK ki taraf hai.", "", "Kya yeh budget ek saal ka hai?", "", LEAD["hi-Latn"],
+  "UK: London ke bahar £1,203 mahina, lagbhag ₹12.8 lakh (GOV.UK, 5 Dec 2026 ko dekha)", "Canada: Quebec ke bahar CAN$23,448, lagbhag ₹15.1 lakh (Canada.ca, 7 Dec 2026 ko dekha)",
+  "Ek saal ki official tuition fee, international master's students ke liye:", "UK: £9,000–£30,000, lagbhag ₹10.6–35.4 lakh (Study UK, British Council, 24 Dec 2026 ko dekha)", "Canada: average CAN$24,028, lagbhag ₹15.5 lakh (EduCanada, 24 Dec 2026 ko dekha)",
+  "Yeh sabhi master's subjects ke liye hai, MBA ka alag official figure mere paas nahi hai.",
+  "₹30 lakh mein se pehle saal ka rehna nikalne ke baad fees ke liye:", "UK: lagbhag ₹17.2 lakh; kam fees wale courses fit hote hain, mehnge nahi", "Canada: lagbhag ₹14.9 lakh; average fee isse zyada hai",
+  "Doosre saal ka rehna aur fees alag judega.", "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)"].join("\n");
+
+test("fold: a comparison with a budget opens on what the budget leaves; the official groups, their pages and the rate note are in one closed fold", async () => {
+  const q = mount(T23);
+  await q.ask("UK ya Canada?");
+  assert.equal(folds(q).length, 1);
+  const open = seen(bot(q)[0]), all = bot(q)[0].textContent;
+  for (const kept of ["Mera jhukaav UK", "Kya yeh budget ek saal ka hai?", "₹17.2 lakh", "₹14.9 lakh", "MBA ka alag official figure mere paas nahi hai", "Doosre saal ka rehna"]) assert.ok(open.includes(kept), "stays open: " + kept);
+  for (const put of ["£1,203", "CAN$24,028", "(GOV.UK, 5 Dec 2026 ko dekha)", "(EduCanada, 24 Dec 2026 ko dekha)", "(Rupaye 22 Dec 2026"]) { assert.ok(!open.includes(put), "folded: " + put); assert.ok(all.includes(put), "still there: " + put); }
+  assert.ok(open.includes("Poora hisaab: rehne ka kharcha aur fees"));
+  q.h.destroy();
+});
+
+test("fold: a table whose pages are not known on both sides keeps its cells whole and gets no fold", async () => {
+  const lines = BLOCK.en.slice(0, 3); lines[2] = "UK: £1,203 a month";
+  const q = mount(lines.join("\n"));
+  await q.ask("compare");
+  assert.equal(folds(q).length, 0);
+  assert.ok(seen(bot(q)[0]).includes("(German Missions in India, checked 22 Dec 2026)"));
+  q.h.destroy();
+});
+
+const ONE = {
+  en: ["For Germany, plan for roughly €12,000–€12,800 for the first year (about ₹11.9–12.7 lakh).", "Living: €11,904 for the year.\nFees: mostly no tuition; €70–€430 each semester.\n(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "Which course and city are you considering?", "Living and fees, one by one"],
+  "hi-Latn": ["Germany me pehle saal ka kul kharcha lagbhag €12,000 (lagbhag ₹11.9 lakh).", "Rehne ka kharcha: €11,904.\nFees: tuition nahi; har semester €70–€430.\n(Rupaye ki rakam round ki hui hai, 22 Dec 2026 ke rate par.)", "Kaunsa course?", "Rehna aur fees, alag-alag"],
+  hi: ["जर्मनी में पहले साल का कुल खर्च लगभग €12,000 (लगभग ₹11.9 लाख)।", "रहने का खर्च: €11,904।\nफीस: ट्यूशन नहीं; हर सेमेस्टर €70–€430।\n(रुपये की रकम राउंड की हुई है, 22 दिसंबर 2026 की दरों पर।)", "कौन सा कोर्स?", "रहना और फीस, अलग-अलग"],
+};
+for (const lang of Object.keys(ONE)) test("fold: one country's cost, " + lang + ": the total and the question stay open, the parts fold", async () => {
+  const [total, parts, ask, title] = ONE[lang], q = mount(total + "\n\n" + parts + "\n\n" + ask);
+  await q.ask("cost?");
+  assert.equal(folds(q).length, 1);
+  const open = seen(bot(q)[0]);
+  assert.ok(open.includes(total) && open.includes(ask) && open.includes(title));
+  assert.ok(!open.includes("11,904"));
+  assert.ok(bot(q)[0].textContent.includes(parts));
+  assert.equal(folds(q)[0].children[0].getAttribute("lang"), lang);
+  q.h.destroy();
+});
+
+test("fold: the parts may stand in more than one paragraph (the Netherlands text)", async () => {
+  const q = mount("For the Netherlands, plan for €24,000 (about ₹23.7 lakh).\n\nThese add up estimates: €9,000–€20,000 tuition.\n\nLiving costs average €1,000.\n(Rupee amounts are rounded, at 22 Dec 2026 rates.)\n\nWhich degree?");
+  await q.ask("cost?");
+  assert.equal(folds(q).length, 1);
+  assert.equal(folds(q)[0].children[1].textContent, "These add up estimates: €9,000–€20,000 tuition.\n\nLiving costs average €1,000.\n(Rupee amounts are rounded, at 22 Dec 2026 rates.)");
+  assert.ok(seen(bot(q)[0]).includes("Which degree?"));
+  q.h.destroy();
+});
+
+test("fold: a step with its own small print keeps its number, name and place; the other steps stay whole", async () => {
+  const text = "Step by step:\n1. Pick the course: read its page.\n2. APS certificate: two weeks.\n3. dMAT test (master's only):\n   - Who: a B.Tech.\n   - What: an aptitude test.\n   - When: summer 2027.\n4. Visa money: €11,904.\nWhich intake?";
+  const q = mount(text);
+  await q.ask("apply?");
+  assert.equal(folds(q).length, 1);
+  assert.match(seen(bot(q)[0]), /^Step by step:\n1\. Pick the course: read its page\.\n2\. APS certificate: two weeks\.\n+3\. dMAT test \(master's only\)\n+4\. Visa money: €11,904\.\nWhich intake\?/);
+  assert.equal(folds(q)[0].children[1].textContent, "- Who: a B.Tech.\n- What: an aptitude test.\n- When: summer 2027.");
+  q.h.destroy();
+});
+
+test("fold: three or more long steps show their names; the first stands open, short steps and the lines around them stay whole", async () => {
+  const long = " with a long line of small print about papers, dates, fees and offices that nobody can read on a phone in one go, so it opens on a press (Source, checked 28 Dec 2026).";
+  const text = "Step by step:\n1. Pick the course: each page" + long + "\n2. APS certificate: it" + long + "\n3. dMAT test (master's only):\n   - Who: a B.Tech.\n   - What: an aptitude test.\n4. uni-assist: many" + long + "\n5. Visa money: €11,904.\nThis is a guide.\n\nWhich intake?";
+  const q = mount(text);
+  await q.ask("apply?");
+  assert.deepEqual(folds(q).map((d) => [d.children[0].textContent, !!d.open]), [["1. Pick the course", true], ["2. APS certificate", false], ["3. dMAT test (master's only)", false], ["4. uni-assist", false]]);
+  assert.equal(folds(q)[0].children[1].textContent, "each page" + long);
+  const open = seen(bot(q)[0]);
+  for (const kept of ["Step by step:", "5. Visa money: €11,904.", "This is a guide.", "Which intake?"]) assert.ok(open.includes(kept), kept);
+  assert.ok(!open.includes("many with"));
+  q.h.destroy();
+  const two = "1. Pick the course: each page" + long + "\n2. APS certificate: it" + long + "\n3. Fly: in October.";
+  const r = mount(two);
+  await r.ask("apply?");
+  assert.equal(folds(r).length, 0, "two long steps stay as they are");
+  assert.equal(bot(r)[0].textContent, two);
+  r.h.destroy();
+});
+
+test("fold: ordinary replies are left alone (no total line, one sub-line, a rupee figure with no rate note)", async () => {
+  for (const text of ["Costs vary.\n\nLiving: €900.\n(Rupee amounts are rounded, at 22 Dec 2026 rates.)\n\nWhich city?", "1. Visa:\n   - one line\n2. Fly", "About ₹10 lakh.\n\nLiving: x\n\nWhich city?", "Documents:\n- Passport\n- CV"]) {
+    const q = mount(text);
+    await q.ask("x");
+    assert.equal(folds(q).length, 0, text);
+    assert.equal(bot(q)[0].textContent, text);
+    q.h.destroy();
+  }
+});
+
+test("fold: a caution or a line that is not a cost part is never put inside a closed fold", async () => {
+  const note = "(Rupee amounts are rounded, at 22 Dec 2026 rates.)", long = " with a long line of small print about papers, dates, fees and offices that nobody can read on a phone in one go, so it opens on a press (Source, checked 28 Dec 2026).";
+  for (const text of [
+    "Study costs ₹14 lakh.\n\nIf you feel unsafe, call 112.\nOther.\n" + note + "\n\nOk?",
+    "Study costs ₹14 lakh.\n\nLiving: €900 a month.\nIf you feel unsafe, call the helpline; it costs €0.\n" + note + "\n\nOk?",
+    "Study costs ₹14 lakh.\n\nLiving: €900 a month.\nAsk your parents first.\n" + note + "\n\nOk?",
+    "1. Rent:\n   - Look in May.\n   - Never pay before you see the room: it can be a scam.\n2. Fly",
+  ]) {
+    const q = mount(text);
+    await q.ask("x");
+    assert.equal(folds(q).length, 0, text);
+    assert.equal(bot(q)[0].textContent, text);
+    q.h.destroy();
+  }
+  const q = mount("1. Portal: https://dev-new.vidysea.com/x and more" + long + "\n2. Agents: beware of fraud" + long + "\n3. Visa: book" + long + "\n4. Flat: look" + long);
+  await q.ask("x");
+  assert.deepEqual(folds(q).map((d) => d.children[0].textContent), ["1. Portal", "3. Visa", "4. Flat"]);
+  assert.ok(folds(q)[0].children[1].textContent.startsWith("https://dev-new"), "the words of a step are not changed");
+  assert.ok(seen(bot(q)[0]).includes("2. Agents: beware of fraud"));
+  q.h.destroy();
+});
+
+// The same tools stood in a reply twice: as text lines and as cards.
+const cards = (list) => [
+  { version: "v0.9", createSurface: { surfaceId: "vc_tools", catalogId: "https://vidysea.com/a2ui/vc-catalog/v1.json" } },
+  { version: "v0.9", updateComponents: { surfaceId: "vc_tools", components: [{ id: "root", component: "Column", children: list.map((_, i) => "card" + i) }]
+    .concat(list.map((c, i) => ({ id: "card" + i, component: "ToolCard", label: c[0], purpose: c[1], open: { href: c[2], label: "Open" } }))) } },
+];
+const FINDER = ["University Finder", "Search universities and programmes.", "https://dev-new.vidysea.com/search"], LOAN = ["Loan & Finance Estimator", "See your funding gap. (after sign-in)", "https://dev-new.vidysea.com/loan"];
+const TOOL_TEXT = "It costs less there.\n\nYou can also use these on Vidysea:\nUniversity Finder: Search universities and programmes. https://dev-new.vidysea.com/search\nLoan & Finance Estimator: See your funding gap. https://dev-new.vidysea.com/loan (after sign-in)\nFor guidance that fits you personally, sign in.";
+
+test("tool lines: with a card for every tool the text lines and their heading go, the cards say what each tool does, and the context keeps the engine's text", async () => {
+  const q = mount(TOOL_TEXT, { extra: { ui: cards([FINDER, LOAN]) } });
+  await q.ask("cost?");
+  const text = bot(q)[0].textContent;
+  assert.equal(q.log.findAll(hasCls("tool")).length, 2, "both cards drawn");
+  assert.ok(!text.includes("You can also use these"));
+  for (const c of [FINDER, LOAN]) assert.equal(text.split(c[1]).length, 2, "purpose once: " + c[0]);
+  assert.ok(text.startsWith("It costs less there.\n\nFor guidance that fits you personally, sign in."));
+  await q.ask("and then?");
+  assert.ok(q.bodies[q.bodies.length - 1].includes("You can also use these on Vidysea:"), "the next question still carries the engine's own text");
+  q.h.destroy();
+});
+
+test("tool lines: a tool with no card, or a card that says something else or opens another page, leaves every line where it was", async () => {
+  for (const list of [[FINDER], [FINDER, [LOAN[0], "Another text.", LOAN[2]]], [FINDER, [LOAN[0], LOAN[1], "https://dev-new.vidysea.com/other"]]]) {
+    const q = mount(TOOL_TEXT, { extra: { ui: cards(list) } });
+    await q.ask("cost?");
+    const text = bot(q)[0].textContent;
+    assert.ok(text.includes("You can also use these on Vidysea:") && text.includes("Loan & Finance Estimator: See your funding gap."));
+    q.h.destroy();
+  }
 });
