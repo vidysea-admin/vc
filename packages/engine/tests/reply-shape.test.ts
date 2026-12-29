@@ -268,12 +268,7 @@ for (const { name, text, lang, answer, ask } of [
     answer: "Commerce mein business ka profit aur kharcha samajh sakte ho. Science mein experiments ke data par maths laga kar dekh sakte ho.",
     ask: "Maths mein data samajhna aasaan lagta hai ya abhi practice chahiye?",
   },
-  ...["Which stream should I choose after 10th if I like computers?", "I like computers. Which stream should I choose after class 10?"].map(text => ({
-    name: "T-02: explore an interest before choosing a stream — " + text,
-    text, lang: "en" as const,
-    answer: "Science could suit you if you like testing how sensors work. Commerce could fit if you enjoy using spreadsheets to study sales.",
-    ask: "What do you enjoy most about using computers?",
-  })),
+  // 29 Dec (w7 T-02): the open stream question with only a liking now gets the fixed why-first reply (no model or web call); it is covered in w7-careers.test.ts.
 ] as const) test(name, async () => {
   for (const web of [true, false]) {
     const base = guestDeps({ answer, ask, inScope: true, nextLines: "NEXT: " + ask }, []);

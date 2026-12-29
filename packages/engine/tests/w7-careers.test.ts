@@ -138,3 +138,26 @@ test("29 Dec w7 T-02: end to end the guest gets the why question and three butto
   assert.doesNotMatch(msg, /Science with Mathematics/u);
   assert.equal((JSON.stringify(out.response.ui ?? null).match(/"ask"/gu) ?? []).length >= 3, true, JSON.stringify(out.response.ui));
 });
+
+import { withKnownBasis, withSubjectNames } from "../src/student/career-facts.js";
+test("29 Dec w7 S-HI: the CBSE subject has one name, corrected in code", () => {
+  assert.equal(withSubjectNames("Take Information Practices with Physics."), "Take Informatics Practices with Physics.");
+  assert.equal(withSubjectNames("Computer Science or Informatics Practice is fine."), "Computer Science or Informatics Practices is fine.");
+  assert.equal(withSubjectNames("Informatics Practices stays as it is."), "Informatics Practices stays as it is.");
+  assert.equal(withSubjectNames("Information about practices is free."), "Information about practices is free.");
+  assert.equal(withSubjectNames("Informatics Practises"), "Informatics Practices");
+});
+test("29 Dec w7 S-HI: the known class and interest open a stream or subject answer, once, in three languages", () => {
+  const facts = [{ key: "grade", value: "10" }, { key: "interest", value: "Computers" }];
+  assert.equal(withKnownBasis("Science with Computer Science fits.", "Which subjects should I take with science?", facts, "en"), "Since you are in class 10 and like computers, here is what fits you. Science with Computer Science fits.");
+  assert.match(withKnownBasis("x.", "mujhe stream batao", facts, "hi-Latn"), /^Kyunki aap class 10 mein hain aur aapko computers pasand hai, yeh aapke liye hai\. x\./u);
+  assert.match(withKnownBasis("x।", "कौन सी स्ट्रीम लूँ", facts, "hi"), /^क्योंकि आप कक्षा 10 में हैं और आपको computers पसंद है, यह आपके लिए है। x।/u);
+  assert.equal(withKnownBasis("t.", "Which stream?", [{ key: "grade", value: "Class 10" }], "en"), "Since you are in class 10, here is what fits you. t.");
+  assert.equal(withKnownBasis("t.", "Which stream?", [{ key: "interest", value: "maths, physics" }], "en"), "Since you like maths and physics, here is what fits you. t.");
+  // nothing added: no facts, not a stream/subject/career question, or the reply already says it
+  assert.equal(withKnownBasis("t.", "Which stream?", [], "en"), "t.");
+  assert.equal(withKnownBasis("t.", "What is the salary of a career in computers?", facts, "en"), "t.");
+  assert.equal(withKnownBasis("t.", "What is the weather?", facts, "en"), "t.");
+  assert.equal(withKnownBasis("In class 10 computers are a good start.", "Which stream?", facts, "en"), "In class 10 computers are a good start.");
+  assert.equal(withKnownBasis("t.", "Which stream?", [{ key: "interest", value: "my phone is 98765 43210 call me" }, { key: "grade", value: "college" }], "en"), "t.");
+});

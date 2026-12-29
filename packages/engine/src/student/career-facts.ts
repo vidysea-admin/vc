@@ -450,6 +450,38 @@ export function streamWhyReply(text: string, state: ReasonState, lang: ReplyLang
   return { say: t.say, chips: t.chips.map((label, i) => ({ label, ask: STREAM_WHY_ASK[l][i]! })) };
 }
 
+// ---- 29 Dec (w7 S-HI): the CBSE subject name, and the known class and interest said in the opening words ----
+/** The CBSE subject is "Informatics Practices"; the model writes "Information Practices", "Informatics Practice" and the like. */
+export function withSubjectNames(text: string): string {
+  return text
+    .replace(/\b(Informat(?:ics|ion|ic)|Informatic)\s+Practi(?:ces|ce|ses|se)\b/giu, (m, w: string) => (/^informatics$/iu.test(w) && /Practices$/u.test(m) ? m : "Informatics Practices"))
+    .replace(/इन्?फ़?ॉर्मे(?:शन|टिक्स)\s+प्रैक्टि(?:सेस|स|सिस)/gu, "इन्फॉर्मेटिक्स प्रैक्टिसेस");
+}
+const STAGE_TALK_RE = /(?<![\p{L}\p{M}])(?:streams?|subjects?|careers?|courses?|vishay|subject\s+chun\w*)(?![\p{L}\p{M}])|स्ट्रीम|विषय|करियर|कोर्स/iu;
+/**
+ * The class and the liked field the student's signed or confirmed facts hold, said once in the opening words of a stream, subject or career answer
+ * ("Since you are in class 10 and like computers, here is what fits you."). Nothing is added when the facts hold neither, when the question is
+ * about something else, or when the reply already says them.
+ */
+export function withKnownBasis(text: string, question: string, facts: readonly { key: string; value: string }[], lang: ReplyLang): string {
+  if (!STAGE_TALK_RE.test(question) || FACT_ASK_RE.test(question)) return text;
+  const grade = facts.filter((f) => /^(?:grade|class|standard|academic_level)$/iu.test(f.key)).map((f) => /(?<!\d)(1[0-2]|[6-9])(?!\d)/u.exec(f.value.normalize("NFKC"))?.[1]).find((n) => n !== undefined);
+  const likes = facts.filter((f) => /^(?:interests?|field_of_interest|liked_subjects?|favou?rite_subjects?)$/iu.test(f.key)).flatMap((f) => f.value.split(/[,;/]/u))
+    .map((v) => v.trim().toLowerCase()).filter((v) => v !== "" && v.length <= 30 && /^[\p{L}\p{M} ]+$/u.test(v)).slice(0, 2);
+  const l = lng(lang);
+  const said = (w: string): boolean => text.toLowerCase().includes(w.toLowerCase());
+  const g = grade !== undefined && !new RegExp(`(?:class|कक्षा|क्लास|${grade}\\s*(?:th|वीं))\\s*${grade}?`, "iu").test(text.slice(0, 200)) ? grade : undefined;
+  const likeList = likes.filter((v) => !said(v));
+  if (g === undefined && likeList.length === 0) return text;
+  const like = joinNames(likeList, l);
+  const both = g !== undefined && likeList.length > 0;
+  const plural = likeList.length > 1;
+  const open = l === "en" ? `Since you ${g !== undefined ? `are in class ${g}` : ""}${both ? " and " : ""}${likeList.length > 0 ? `like ${like}` : ""}, here is what fits you.`
+    : l === "hl" ? `Kyunki aap ${g !== undefined ? `class ${g} mein hain` : ""}${both ? " aur " : ""}${likeList.length > 0 ? `aapko ${like} pasand ${plural ? "hain" : "hai"}` : ""}, yeh aapke liye hai.`
+      : `क्योंकि आप ${g !== undefined ? `कक्षा ${g} में हैं` : ""}${both ? " और " : ""}${likeList.length > 0 ? `आपको ${like} पसंद ${plural ? "हैं" : "है"}` : ""}, यह आपके लिए है।`;
+  return `${open} ${text}`;
+}
+
 /** One plain sentence naming the entrance test, added only when the reply does not name it already. */
 export function withEntrance(question: string, text: string, lang: ReplyLang, ctx: EntranceCtx = {}): string {
   const c = entranceCareer(question, ctx);
