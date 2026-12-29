@@ -3060,6 +3060,69 @@ export function otherSiteWithPoints(points: readonly string[], lang: ReplyLang, 
     "hi-Latn": `Aapki ${other} wali chat yahan se nahi dikhti, sirf ${here} ki yeh chat dikhti hai. Aapki batayi yeh baatein mere paas hain: ${said}. Kya wahan isi ke baare mein pooch rahe the?`,
   }[lang];
 }
+/** 30 Dec (S-27): a study topic in closed words, as the chat says it and as it is brought over from PathLynks. Hindi and Hinglish NOT human-vetted. */
+export type TalkAspect = "documents" | "cost" | "scholarships" | "visa" | "apply" | "universities";
+export interface TalkPoints { aspect?: TalkAspect; level?: "Bachelor" | "Master" | "Doctorate" | undefined; field?: string | undefined; place?: string | undefined }
+export const LEVEL_SAID = {
+  en: { Bachelor: "a bachelor's", Master: "a master's", Doctorate: "a doctorate", none: "a degree" },
+  hi: { Bachelor: "बैचलर्स", Master: "मास्टर्स", Doctorate: "पीएचडी", none: "डिग्री" },
+  "hi-Latn": { Bachelor: "bachelors", Master: "masters", Doctorate: "PhD", none: "degree" },
+} as const;
+/** "a master's in nursing in Germany" / "Germany mein nursing ki masters", as far as each part is known. */
+export function studySaid({ level, field, place }: TalkPoints, lang: ReplyLang): string {
+  const lv = LEVEL_SAID[lang][level ?? "none"];
+  if (lang === "en") return `${lv}${field ? ` in ${field}` : ""}${place ? ` in ${place}` : ""}`;
+  const [at, of] = lang === "hi" ? ["में", "की"] : ["mein", "ki"];
+  return `${place ? `${place} ${at} ` : ""}${field ? `${field} ${of} ` : ""}${lv}`;
+}
+/** The asks to go on with a study topic, one per aspect. */
+export function studyAsks(p: TalkPoints, lang: ReplyLang): Record<TalkAspect, { label: string; ask: string }> {
+  const { field, place } = p, it = studySaid(p, lang), lv = LEVEL_SAID[lang][p.level ?? "none"];
+  if (lang === "hi") return {
+    documents: { label: "इसके दस्तावेज़", ask: `${it} के लिए कौन से दस्तावेज़ चाहिए?` }, universities: { label: "इसके लिए यूनिवर्सिटी", ask: `${place ? `${place} में ` : ""}${field ? `${field} के ` : ""}${lv} प्रोग्राम खोजने में मदद करो` },
+    cost: { label: "इसका खर्च", ask: `${it} का खर्च कितना है?` }, scholarships: { label: "इसके लिए स्कॉलरशिप", ask: `${it} के लिए कौन सी स्कॉलरशिप हैं?` },
+    visa: { label: "स्टूडेंट वीज़ा", ask: `${place ? `${place} के ` : ""}स्टूडेंट वीज़ा के लिए क्या चाहिए?` }, apply: { label: "आवेदन कैसे करें", ask: `${it} के लिए आवेदन कैसे करें?` },
+  };
+  if (lang === "hi-Latn") return {
+    documents: { label: "Iske documents", ask: `${it} ke liye kaunse documents chahiye?` }, universities: { label: "Iske liye universities", ask: `${place ? `${place} mein ` : ""}${field ? `${field} ke ` : ""}${lv} programs dhundhne mein madad karo` },
+    cost: { label: "Iska kharcha", ask: `${it} ka kharcha kitna hai?` }, scholarships: { label: "Iske liye scholarships", ask: `${it} ke liye kaunsi scholarships hain?` },
+    visa: { label: "Student visa", ask: `${place ? `${place} ke ` : ""}student visa ke liye kya chahiye?` }, apply: { label: "Apply kaise karein", ask: `${it} ke liye apply kaise karein?` },
+  };
+  return {
+    documents: { label: "The documents for it", ask: `What documents do I need for ${it}?` },
+    universities: { label: "Universities for it", ask: `Help me find ${p.level ? `${{ Bachelor: "bachelor's", Master: "master's", Doctorate: "PhD" }[p.level]} ` : ""}programs${field ? ` in ${field}` : ""}${place ? ` in ${place}` : ""}` },
+    cost: { label: "What it costs", ask: `What does ${it} cost?` }, scholarships: { label: "Scholarships for it", ask: `Which scholarships are there for ${it}?` },
+    visa: { label: "The student visa", ask: `What do I need for a student visa${place ? ` for ${place}` : ""}?` }, apply: { label: "How to apply", ask: `How do I apply for ${it}?` },
+  };
+}
+/** "What was I asking on the other site?", from the topic the student brought over: the topic, and two asks to go on with. `points` undefined = the label is said as it is. */
+export function broughtTopicReply(label: string, points: TalkPoints | undefined, lang: ReplyLang, tenantId: string): { message: string; chips: { label: string; ask: string }[] } {
+  const [other] = sitePair(tenantId), it = points ? studySaid(points, lang) : label, aspect = points?.aspect;
+  const what = !aspect ? it : lang === "en" ? `${{ documents: "the documents for", cost: "the cost of", scholarships: "scholarships for", visa: "the student visa for", apply: "how to apply for", universities: "universities for" }[aspect]} ${it}`
+    : `${it} ${(lang === "hi" ? { documents: "के दस्तावेज़ों", cost: "के खर्च", scholarships: "की स्कॉलरशिप", visa: "के स्टूडेंट वीज़ा", apply: "के लिए आवेदन करने", universities: "की यूनिवर्सिटी" }
+      : { documents: "ke documents", cost: "ke kharche", scholarships: "ki scholarships", visa: "ke student visa", apply: "ke liye apply karne", universities: "ki universities" })[aspect]}`;
+  const asks = points && studyAsks(points, lang);
+  return {
+    message: { en: `On ${other} you were asking about ${what}. Shall we go on with that?`, hi: `${other} पर आपका सवाल ${what} के बारे में था। क्या वहीं से आगे बढ़ें?`, "hi-Latn": `${other} par aapka sawaal ${what} ke baare mein tha. Kya wahin se aage badhein?` }[lang],
+    chips: asks ? [asks[aspect ?? "documents"], aspect === "universities" ? asks.documents : asks.universities] : [],
+  };
+}
+const GO_ON_RE = new RegExp([
+  // "where was I shortlisted?", "what was I doing wrong?" and "where I left my degree" ask something else.
+  String.raw`(?:\bwhere\s+(?:were\s+we|was\s+i|(?:did\s+)?(?:we|i)\s+(?:left|leave|stop(?:ped)?|were|was)(?:\s+off)?)|\bwhat\s+(?:were\s+we|was\s+i)\s+(?:talking|discussing|saying|doing|looking))(?=\W*$|\s+(?:about|at|on|with|before|last|earlier|yesterday|there|then|again|from|and|asking|talking)\b)`,
+  String.raw`\b(?:continue|carry\s+on|go\s+on|resume|pick\s+(?:(?:it|this|that)\s+)?up)\s+(?:(?:it|this|that|with|from|on|to)\s+)*(?:there|pathlynks|(?:my|our|the|that)\s+(?:last\s+|previous\s+|old\s+|earlier\s+)?(?:pathlynks\s+)?(?:chat|talk|conversation|discussion|question|topic))\b`,
+  String.raw`^\W*(?:(?:ok(?:ay)?|yes|so|please|hi|hello|let['’]?s)\W+)*(?:continue|carry\s+on|go\s+on|resume|aage\s+bad\w*)(?:\W+please)?\W*$`,
+  String.raw`\b(?:jaha+n?|waha+n?|wahi+n?|kaha+n?)\s+(?:(?:se|tak|par|pe|hum|ham|hu?mne|hamne|maine|main|baat)\s+){0,3}(?:chh?od\w*|ruk\w*|the\b|aage\s+bad\w*|continue|shuru\s+kar\w*)|\b(?:hum|ham)\s+(?:log\s+)?(?:kya|kis)\s+(?:\p{L}+\s+){0,3}baat\b|\bkya\s+baat\s+(?:kar|ho|chal)\w*\s+rah|\bwali\s+baat\w*\s+(?:aage|continue|phir)\b`,
+  String.raw`(?:जहाँ|जहां|वहाँ|वहां|वहीं|वहीँ|कहाँ|कहां)\s+(?:\S+\s+){0,3}?(?:छोड|रुक|थे|आगे\s+बढ|शुरू)|(?:हम|किस)\s+(?:\S+\s+){0,4}?बात\s+(?:कर|हो)`,
+].join("|"), "iu");
+/** 30 Dec (S-27): is "what was I asking?" and / or "go on from where we were" all the message says? With another ask in it the usual path answers. */
+export function asksWhereWeWere(text: string): boolean {
+  const parts = text.normalize("NFC").split(/[?？!।\n]+|\.(?=\s|$)/u).filter((x) => /\p{L}{2,}/u.test(x));
+  return parts.length > 0 && parts.length <= 3 && parts.every((x) => x.trim().split(/\s+/u).length <= 16 && (ASKED_BEFORE_RE.test(x) || GO_ON_RE.test(x) || /^\W*(?:hi|hello|hey|namaste|नमस्ते|ok(?:ay)?|please)\W*$/iu.test(x)))
+    && parts.some((x) => ASKED_BEFORE_RE.test(x) || GO_ON_RE.test(x)) && !SECOND_ASK_RE.test(text);
+}
+/** A second ask in the same message ("... and what does Canada cost?"). */
+export const SECOND_ASK_RE = /(?<![\p{L}\p{M}])(?:and|also|aur|और)\s+(?:also\s+)?(?:what|how|which|when|where|who|is|are|can|do|does|tell|show|kya|kitn\p{L}*|kaise|kaun|क्या|कितन\p{L}*|कैसे|कौन)(?![\p{L}\p{M}])/iu;
 /** 29 Dec: the guest's last line is not said back here, and the chat on their own screen still shows it. Hindi and Hinglish NOT human-vetted. */
 export const QUESTION_ABOVE = {
   en: "Your earlier messages are still above in this chat. What would you like to look at next?",

@@ -79,6 +79,8 @@ import {
   mergePersonHistory,
   armArrival,
   dropArrival,
+  keepArrival,
+  keptArrival,
   leaveArrival,
   takeArrival,
   takeArrivalByCode,
@@ -1013,6 +1015,16 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     }).finally(() => pairingInflight.delete(key));
     pairingInflight.set(key, started);
     return started;
+  }
+  /** 30 Dec (S-27): work on an arrival note beside a turn: its result, or `fallback` when it fails (a text-free log line) or takes longer than 1 s. */
+  async function noteWithin<T>(work: Promise<T>, fallback: T): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<T>((resolve) => { timer = setTimeout(() => resolve(fallback), 1000); });
+    try { return await Promise.race([work.catch(() => { logEvent("chat_arrival_failed"); return fallback; }), late]); } finally { clearTimeout(timer); }
+  }
+  /** 30 Dec (S-27): the topic of a talk that was just handed over stays with the receiving student for an hour, so "what was I asking about?" has an answer here. */
+  async function keepTopic(ctx: StudentAuthContext, arrival: { label: string; path: string; talk?: true }, now: Date): Promise<void> {
+    if (arrival.talk) await noteWithin(keepArrival(deps.dbForTenant(ctx.tenantId), { studentId: ctx.studentId, label: arrival.label, path: arrival.path, talk: true, now }), false);
   }
   async function readPairing(ctx: StudentAuthContext): Promise<SiteSubject | null> {
     const p = deps.persons;
@@ -2219,6 +2231,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       let revision="";
       let memory:Awaited<ReturnType<typeof loadStudentMemoryContext>>|undefined;
       let waitingFacts:{key:string;value:string}[]|undefined;
+      // 30 Dec (S-27): the topic this student brought over from PathLynks (closed words, this student's own row), read beside the memory; late or failing = nothing brought.
+      const topicRead = !crisis && consentOk && who.signedStudent && deps.persons !== undefined && ctx.tenantId === deps.persons.vidyseaTenantId
+        ? noteWithin(keptArrival(db, { studentId: ctx.studentId, now: who.now }), undefined) : undefined;
       if(!crisis){
         try{
           policy=await memoryPolicy(ctx.tenantId);
@@ -2263,6 +2278,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const portalOwner = ctx.tenantId === "pathlynks-preprod" && journeyOwner;
       let matchAttempted=false, matchWithdrawn=false;
       let result;
+      const carriedTopic = await topicRead;
       const turnStartedMs = nowMs();
       // T-057 r2: the graph run's channel to this deadline. `remainingMs` is real elapsed time (the deadline is a real timer, whatever `nowMs` says).
       const deadlineStartedAt = Date.now();
@@ -2330,6 +2346,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
                 text,
                 ...(memory?{memory}:{}),
                 ...(waitingFacts&&waitingFacts.length>0?{waitingFacts}:{}),
+                ...(carriedTopic !== undefined ? { carriedTopic } : {}),
                 // Side by side runs on the two test sites only, as on the guest route.
                 ...(journeySite && turnPage ? { page: turnPage } : {}),
                 ...(journeySite && parsed.success && parsed.data.outcome === true ? { outcome: true as const } : {}),
@@ -2657,6 +2674,15 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       // No later freshness read may turn a committed answer into a refused one.
       if (!(persistText && leaseToken !== undefined) && !await publicationCurrent()) return fail(409, "memory_changed");
 
+      // 30 Dec (S-27): the site's own "Explore Further Studies on Vidysea" button takes the topic of the talk along too. The same note as the switch card's
+      // (closed words only), left beside the writes below for at most 1 s; a failed or late write only means no code. The card leaves its own note further down.
+      let topicLeft: Promise<string | undefined> | undefined;
+      if ("talkAlong" in result && result.talkAlong !== undefined && portalOwner && !switchCard && deps.persons && (who.signedStudent || deps.persons.proxyTenants?.includes(ctx.tenantId))) {
+        const noteDb = deps.dbForTenant(ctx.tenantId), along = result.talkAlong, code = randomBytes(24).toString("base64url");
+        topicLeft = noteWithin(along === null ? dropArrival(noteDb, { studentId: ctx.studentId, pressOnly: true }).then(() => undefined)
+          : leaveArrival(noteDb, { studentId: ctx.studentId, ...along, pressOnly: true, code, now: who.now }).then((left) => left ? code : undefined), undefined);
+      }
+
       // S13 fix A3: counting happens only for a turn that is being delivered, after the release CAS. A 409 memory_changed or a lost lease counted nothing, so
       // the retry counts once; a replay never reaches this point and counts zero. A write failure here is logged text-free and never refuses a committed
       // answer (an erasure fence still propagates: the student's data is gone).
@@ -2758,6 +2784,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         }
       }
       if (liveNote && response.message !== undefined && response.message.length + liveNote.length < 7990) response = { ...response, message: response.message + NL2 + liveNote };
+      const topicCode = await topicLeft;
+      if (topicCode !== undefined) response = { ...response, switchCode: topicCode };
       if(delivery && journeyOwner && (response.state==="ok" || response.state==="no_sourced_answer")) {
         if(delivery.context!=="ready") { delete delivery.arrived; delete delivery.kept; }
         delivery.tool=result.selectedTool && DELIVERY_TOOLS.has(result.selectedTool)?result.selectedTool:"other";
@@ -2861,6 +2889,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         // cursor page, a proxy session or PathLynks), and only a note left by the account linked right now.
         const arrival = linkedNow && other && !cursor && who.signedStudent && deps.persons && ctx.tenantId === deps.persons.vidyseaTenantId
           ? await takeArrival(deps.dbForTenant(other.tenantId), { studentId: other.studentId, now: who.now }).catch(() => { logEvent("chat_arrival_failed"); return null; }) : null;
+        if (arrival) await keepTopic(ctx, arrival, who.now);
         return respond(200,ThreadListSchema.parse({threads:page.items.map(({threadId,createdAt,lastActivityAt,textStored,quest,title})=>({threadId,createdAt,lastActivityAt,textStored,...(quest?{quest}:{}),...(title?{title}:{})})),...(page.nextCursor?{nextCursor:page.nextCursor}:{}),...(arrival?{arrival}:{})}));
       }
       case "createChatThread": {
@@ -2915,7 +2944,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       }
       case "armChatArrival": {
         // The student pressed the switch on PathLynks: the unexpired note of THIS student (own tenant, own id) opens by itself on the other site.
-        // On Vidysea the same route takes the note for the one-time code (switchCode) the browser brought along: no link between the two accounts is needed or made.
+        // On Vidysea the same route takes the note for the one-time code (switchCode) the browser brought along, from the card or the site's own button: no link between the two accounts is needed or made.
         let raw: string;
         try { raw = await req.readBody(MAX_ARM_BODY_BYTES); } catch (err) { if (err instanceof BodyTooLargeError) return fail(413, "body_too_large"); throw err; }
         if (Buffer.byteLength(raw, "utf8") > MAX_ARM_BODY_BYTES) return fail(413, "body_too_large");
@@ -2935,7 +2964,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             const paired = await pairedSite(ctx);
             let sender: string | undefined;
             const arrival = await takeArrivalByCode(deps.dbForTenant(deps.persons.pathlynksTenantId), { code, now: who.now, onSource: (id) => { sender = id; } });
-            if (arrival && !(paired?.tenantId === deps.persons.pathlynksTenantId && paired.studentId === sender)) arrival.path = searchQueryAs(arrival.path, arrival.label);
+            if (arrival && !(paired?.tenantId === deps.persons.pathlynksTenantId && paired.studentId === sender)) {
+              // 30 Dec (S-27): the path of a talk holds closed words only already, and its label may say more than a search does ("documents for ...").
+              if (!arrival.talk) arrival.path = searchQueryAs(arrival.path, arrival.label);
+            }
+            if (arrival) await keepTopic(ctx, arrival, who.now);
             return respond(200, ArrivalArmedSchema.parse({ armed: false, ...(arrival ? { arrival } : {}) }));
           }
           if (ctx.tenantId !== deps.persons.pathlynksTenantId || (!who.signedStudent && !deps.persons.proxyTenants?.includes(ctx.tenantId)))

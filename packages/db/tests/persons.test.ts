@@ -522,6 +522,73 @@ test("dropArrival removes only the asking account's own note, armed or not, and 
   assert.notEqual(await takeArrival(sdb, { studentId: OTHER, now }), null, "another student's note stays");
 });
 
+// 30 Dec (S-27): the topic left with an ordinary reply, for the site's own switch button, and the topic kept for the student who brought it over.
+const TALK = { label: "documents for a master's in computer science in Germany",
+  path: "/search?q=Master%20computer%20science%20programmes%20in%20Germany&countries=Germany&degree_level=Master", talk: true as const };
+test("arrival: a topic left without a card waits for the press; a linked account's ordinary read neither gets nor spends it", async () => {
+  const { leaveArrival, armArrival, takeArrival, takeArrivalByCode } = await import("../src/index.js");
+  const { deps, fakeDb } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId), now = new Date("2026-12-30T00:00:00Z"), code = "A".repeat(32), mine = { studentId: PL.studentId, now };
+  const rows = () => fakeDb.collection(COLLECTION_NAMES.vc_arrivals).all();
+  const quiet = () => leaveArrival(sdb, { ...mine, ...TALK, code, pressOnly: true });
+  assert.equal(await quiet(), true);
+  assert.equal(await takeArrival(sdb, mine), null, "nobody pressed anything");
+  assert.equal(rows().length, 1, "and it is still there for the press");
+  assert.deepEqual(await takeArrivalByCode(sdb, { code, now }), { ...TALK, armed: true }, "the code is only carried by a press");
+  assert.equal(await takeArrivalByCode(sdb, { code, now }), null, "once");
+  await quiet(); await armArrival(sdb, mine);
+  assert.deepEqual(await takeArrival(sdb, mine), { ...TALK, armed: true }, "pressed: the linked account gets it without a code");
+  await quiet();
+  assert.equal(await takeArrivalByCode(sdb, { code, now: new Date(now.getTime() + 11 * 60_000) }), null, "expired");
+  await quiet(); await leaveArrival(sdb, { ...mine, ...NOTE });
+  assert.deepEqual(await takeArrival(sdb, mine), NOTE, "a card's own note is read as before");
+});
+test("arrival: a talk that ended drops only a topic left without a card, never a card's own note or another student's", async () => {
+  const { leaveArrival, dropArrival, takeArrival, takeArrivalByCode } = await import("../src/index.js");
+  const { deps } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId), now = new Date("2026-12-30T00:00:00Z"), code = "A".repeat(32), other = "B".repeat(32), mine = { studentId: PL.studentId, now };
+  await leaveArrival(sdb, { ...mine, ...TALK, code, pressOnly: true });
+  await leaveArrival(sdb, { studentId: "pl-student-7002", now, ...TALK, code: other, pressOnly: true });
+  assert.equal(await dropArrival(sdb, { studentId: PL.studentId, pressOnly: true }), true);
+  assert.equal(await takeArrivalByCode(sdb, { code, now }), null);
+  assert.deepEqual(await takeArrivalByCode(sdb, { code: other, now }), { ...TALK, armed: true });
+  await leaveArrival(sdb, { ...mine, ...NOTE });
+  assert.equal(await dropArrival(sdb, { studentId: PL.studentId, pressOnly: true }), false);
+  assert.deepEqual(await takeArrival(sdb, mine), NOTE);
+});
+test("arrival: the topic is kept 60 minutes for the student who brought it over, for nobody else, and never as a note", async () => {
+  const { keepArrival, keptArrival, armArrival, takeArrival, ARRIVAL_ARMED_TTL_MS } = await import("../src/index.js");
+  const { deps, fakeDb } = setup();
+  const vdb = deps.dbForTenant(VID.tenantId), now = new Date("2026-12-30T00:00:00Z"), mine = { studentId: VID.studentId, now };
+  assert.equal(await keptArrival(vdb, mine), undefined, "nothing was brought over");
+  assert.equal(await keepArrival(vdb, { ...mine, ...TALK }), true);
+  assert.equal(await keptArrival(vdb, mine), TALK.label);
+  assert.equal(await keptArrival(vdb, mine), TALK.label, "it can be asked about again");
+  assert.equal(await keptArrival(vdb, { ...mine, studentId: "vy-student-other" }), undefined, "another student");
+  assert.equal(await keptArrival(deps.dbForTenant(PL.tenantId), mine), undefined, "another site");
+  assert.equal(await armArrival(vdb, mine), false);
+  assert.equal(await takeArrival(vdb, mine), null);
+  const [row] = fakeDb.collection(COLLECTION_NAMES.vc_arrivals).all() as unknown as { studentId: string; expiresAt: Date }[];
+  assert.equal(row!.studentId, VID.studentId, "the erasure filter finds it");
+  assert.equal(row!.expiresAt.getTime(), now.getTime() + ARRIVAL_ARMED_TTL_MS, "a Date, so the expiry index removes it");
+  assert.equal(await keptArrival(vdb, { ...mine, now: new Date(now.getTime() + 61 * 60_000) }), undefined, "too old");
+  assert.equal(await keepArrival(vdb, { ...mine, ...TALK, label: "<b>x</b>" }), false);
+  assert.equal(await keptArrival(vdb, mine), TALK.label, "a refused label changes nothing");
+  await keepArrival(vdb, { ...mine, ...NOTE });
+  assert.equal(await keptArrival(vdb, mine), NOTE.label, "the newest one counts");
+  assert.equal(fakeDb.collection(COLLECTION_NAMES.vc_arrivals).all().length, 1);
+});
+test("arrival: erasure of the receiver removes the kept topic, and none is kept while an erasure is under way", async () => {
+  const { keepArrival } = await import("../src/index.js");
+  const { deps, fakeDb } = setup();
+  const vdb = deps.dbForTenant(VID.tenantId);
+  await seedThread(deps, VID, "th-v");
+  await keepArrival(vdb, { studentId: VID.studentId, ...TALK, now: new Date() });
+  await eraseSite(deps, VID, true);
+  assert.equal(fakeDb.collection(COLLECTION_NAMES.vc_arrivals).all().length, 0);
+  await assert.rejects(keepArrival(vdb, { studentId: VID.studentId, ...TALK, now: new Date() }));
+});
+
 // Row 23 (23 Dec): the student's application drafts. One document per student in the student's own tenant database.
 const LINE = (key: string, value: string, from = "chat") => ({ key, value, from }) as never;
 const saveInput = (over: Record<string, unknown> = {}) => ({ studentId: PL.studentId, revision: 0, lines: [LINE("course", "MSc Computer Science")], documents: [], now: new Date("2026-12-23T10:00:00Z"), ...over }) as never;

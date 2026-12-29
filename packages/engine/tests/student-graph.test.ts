@@ -5397,6 +5397,16 @@ test("24 Dec (S-27): asked about the other site's chat, this chat's last questio
   assert.equal([other, here].filter((m) => m.startsWith("Your last question here was")).length, 1);
 });
 
+test("30 Dec (S-27): a topic brought over from the other site answers for it, before the points this site holds; this chat's own question stays its own", async () => {
+  const waitingFacts = [{ key: "target_country", value: "Canada" }, { key: "degree", value: "Masters in Nursing" }], carriedTopic = "documents for a master's in computer science in Germany";
+  const ask = async (typed: string, details: string[], extra: Record<string, unknown>) => (await sideWorld({ move: { ...decision({ move: "answer", intent: "profile_view" }), about: "recall" as const, details } }).signed(typed, { ...talk([ASKED, OPENING]), ...extra })).response.message ?? "";
+  const crossed = async (details: string[], extra: Record<string, unknown>, tail = "what was I asking about there") => {
+    for (const site of ["PathLynks", "Vidysea"]) { const m = await ask(`On ${site}, ${tail}, and what is my budget?`, details, extra); if (!m.includes(ASKED)) return m; } return ""; };
+  for (const details of [["last_question"], [], ["budget", "last_question"]]) assert.match(await crossed(details, { waitingFacts, carriedTopic }), /^On (?:PathLynks|Vidysea) you were asking about the documents for a master's in computer science in Germany\. Shall we go on with that\?$/, JSON.stringify(details));
+  assert.match(await crossed([], { waitingFacts }), /^I can't see your .*Masters in Nursing; Canada/);
+  assert.equal(await ask("What was I asking about?", ["last_question"], { carriedTopic }), `Your last question here was: "${ASKED}"\n\nShall we go on from there?`);
+});
+
 test("29 Dec (S-27): asked about the other site's chat, the points this site holds are offered to go on with, never a list of every saved detail", async () => {
   const move = { ...decision({ move: "answer", intent: "profile_view" }), about: "recall" as const, details: [] };
   const waitingFacts = [{ key: "learning_style", value: "English-taught programmes" }, { key: "target_country", value: "Germany" }, { key: "study_plan", value: "English-taught programmes" }, { key: "preferred_country_type", value: "English-speaking countries" },

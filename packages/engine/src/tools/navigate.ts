@@ -17,7 +17,7 @@
 
 import type { NavCatalogue } from "../ingest/types.js";
 import { SITE_SEARCH_PATH_RE, type PageState, type Source } from "@vc/schemas";
-import { countriesInLocalized, PAGE_EMPTY_BY_LANG, PAGE_ERROR_BY_LANG, PAGE_LOADING_BY_LANG, PAGE_UNREADABLE_BY_LANG, hasExplicitLink } from "../student/lang.js";
+import { countriesInLocalized, PAGE_EMPTY_BY_LANG, PAGE_ERROR_BY_LANG, PAGE_LOADING_BY_LANG, PAGE_UNREADABLE_BY_LANG, hasExplicitLink, LEVEL_SAID, studySaid, type TalkAspect, type TalkPoints } from "../student/lang.js";
 // NavRoute / NavCatalogue live in ../ingest/types.ts (one definition; the package root exports them from there).
 export type { NavRoute, NavCatalogue } from "../ingest/types.js";
 
@@ -2725,6 +2725,45 @@ function labelParts(label: string): { level?: string; field?: string; place: str
   if (!m) return undefined;
   const field = m[2].toLowerCase();
   return { ...(m[1] ? { level: m[1] } : {}), ...(field ? { field } : {}), place: m[3] };
+}
+// 30 Dec (S-27): the topic of a PathLynks talk that goes along to Vidysea, as closed words: the one thing asked about it, the level, the field and the place.
+const ASPECT_LEAD: Readonly<Record<TalkAspect, string>> = { documents: "documents for", cost: "cost of", scholarships: "scholarships for", visa: "student visa for", apply: "how to apply for", universities: "universities for" };
+/** Reads a carried label back: a search label ("Master nursing programmes in Germany") or one with an aspect ("cost of a master's in nursing in Germany"). */
+export function talkPoints(label: string): TalkPoints | undefined {
+  const search = /^(?:(Bachelor|Master|Doctorate) )?(?:(.+?) )?programmes(?: in (.+))?$/u.exec(label);
+  if (search) return { level: search[1] as StudyLevel | undefined, field: search[2] === "University" ? undefined : search[2]?.toLowerCase(), place: search[3] };
+  const aspect = (Object.keys(ASPECT_LEAD) as TalkAspect[]).find((a) => label.startsWith(`${ASPECT_LEAD[a]} `));
+  if (!aspect) return undefined;
+  const rest = label.slice(ASPECT_LEAD[aspect].length + 1), levels = Object.keys(LEVEL_SAID.en) as (keyof typeof LEVEL_SAID.en)[];
+  const level = levels.find((l) => rest === LEVEL_SAID.en[l] || rest.startsWith(`${LEVEL_SAID.en[l]} in `));
+  if (!level) return undefined;
+  const about = rest.slice(LEVEL_SAID.en[level].length + 4), cut = about.lastIndexOf(" in "), field = cut >= 0 ? about.slice(0, cut) : fieldIn(about) === about ? about : undefined;
+  return { aspect, level: level === "none" ? undefined : level, field, place: (cut >= 0 ? about.slice(cut + 4) : field ? "" : about) || undefined };
+}
+/** A search label with the aspect in front, or the label itself when there is none. */
+export function talkLabel(label: string, aspect: TalkAspect | undefined): string {
+  const points = talkPoints(label), said = aspect && points ? `${ASPECT_LEAD[aspect]} ${studySaid(points, "en")}` : label;
+  return said.length <= 160 ? said : label;
+}
+const ASPECT_WORDS: readonly (readonly [TalkAspect, RegExp])[] = [
+  ["visa", wordRe("visas?|(?:student|study) permits?|वीज\u093C?ा")],
+  ["scholarships", wordRe("scholarships?|financial aid|स्कॉलरशिप|छात्रवृत्ति")],
+  ["cost", wordRe("costs?|fees?|tuition|expenses?|expensive|cheap(?:er|est)?|kharch[ae]?|फ\u093C?ीस|शुल्क|ख\u093C?र्च[ाे]?")],
+  ["documents", wordRe("documents?|docs|paperwork|transcripts?|दस्तावेज\u093C?(?:ों)?|डॉक्यूमेंट्स?")],
+  ["apply", wordRe("apply|applying|applications?|admission process|आवेदन|अप्लाई")],
+  ["universities", wordRe("universit(?:y|ies)|unis?|colleges?|यूनिवर्सिटी|कॉलेज|विश्वविद्यालय")],
+];
+const ASPECT_ASKED = /[?？]|(?<![\p{L}\p{M}])(?:what|which|how|where|when|need|needed|required?|requirements?|tell|show|list|help|explain|(?:can|do|should) i|any|kya|kaun\w*|konsi|kitn[aei]|kaise|chahiye|bata\w*)(?![\p{L}\p{M}])|क्या|कौन|कितन|कैसे|चाहिए|बता/iu;
+const ASPECT_REFUSED = /\b(?:don['’]?t|do\s+not|not|no\s+longer)\s+(?:need|want|care|worry|ask\w*)\b|\bnahi+n?\s+chahiye\b|नहीं\s+चाहिए/iu;
+/** The one aspect the newest question of these messages (oldest first) is plainly about. Another question, or two aspects at once, is none. */
+export function talkAspect(messages: readonly string[]): TalkAspect | undefined {
+  for (const q of [...messages].reverse()) {
+    const asks = q.normalize("NFC").split(/(?<=[?？!।\n])|(?<=\p{L}\p{L}\.)\s+/u).filter((c) => !ASPECT_REFUSED.test(c) && (ASPECT_ASKED.test(c) || ASPECT_WORDS.some(([, re]) => c.trim().search(re) === 0)));
+    if (asks.length === 0) continue;
+    const found = ASPECT_WORDS.filter(([, re]) => asks.some((c) => re.test(c))).map(([a]) => a), special = found.filter((a) => a === "visa" || a === "scholarships" || a === "cost");
+    return special.length > 1 ? undefined : special[0] ?? found[0];
+  }
+  return undefined;
 }
 const titleWords = (t: string): string[] => t.normalize("NFC").toLowerCase().replace(/archeolog/gu, "archaeolog").match(/\p{L}+/gu) ?? [];
 // Words that may stand before the bare subject in a programme title ("Bachelor of Arts in Archaeology", "BA Archeology").
