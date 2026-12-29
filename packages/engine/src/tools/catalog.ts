@@ -198,6 +198,20 @@ export function withoutHindiToolBrackets(text: string, platform: CatalogPlatform
   });
 }
 
+/**
+ * 30 Dec (w14): in a Devanagari reply the stand-alone stream names are written in Devanagari (साइंस, कॉमर्स, आर्ट्स, ह्यूमैनिटीज़). A name that stands beside another Latin word
+ * ("Computer Science", "Data Science", "Master of Arts"), inside brackets or a web address is left as it is, so a course, a degree, a tool or a place keeps its own name.
+ */
+const STREAM_NAME_DEVA: Readonly<Record<string, string>> = { science: "साइंस", commerce: "कॉमर्स", arts: "आर्ट्स", humanities: "ह्यूमैनिटीज़" };
+const STREAM_WORDS = "science|commerce|arts|humanities";
+const STREAM_NAME_RE = new RegExp(`(?<![A-Za-z0-9_@.:#()[\\]-])(?<!(?<![A-Za-z])(?!(?:${STREAM_WORDS})\\/)[A-Za-z]*\\/)(?<![A-Za-z][A-Za-z.'’&-]*[ \\t\\u00a0-]+)(?<![A-Za-z][ \\t]*&[ \\t]*)(${STREAM_WORDS})(?<stream>[ \\t]+streams?)?`
+  + `(?![A-Za-z0-9_@#)[\\]'’-])(?![.:][^\\s])(?!\\/(?!(?:${STREAM_WORDS})(?![A-Za-z])))(?![ \\t]*&[ \\t]*[A-Za-z])(?![ \\t\\u00a0-]+(?:[A-Za-z]|\\((?!PC[MB]|[^A-Za-z])))`, "giu");
+export function withHindiStreamNames(text: string): string {
+  const deva = (text.match(/[\u0900-\u097F]/gu) ?? []).length;
+  if (deva < 8 || deva * 2 < (text.match(/[A-Za-z]/gu) ?? []).length) return text;
+  return text.replace(STREAM_NAME_RE, (m, w: string, stream?: string) => { const name = STREAM_NAME_DEVA[w.toLowerCase()]; return name === undefined ? m : name + (stream ? " स्ट्रीम" : ""); });
+}
+
 /** Only a known id resolves; anything else (including "__proto__" or a number) is undefined. */
 export function catalogTool(id: unknown): CatalogTool | undefined {
   return typeof id === "string" ? BY_ID.get(id) : undefined;

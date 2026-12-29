@@ -942,7 +942,7 @@ test('S12 memory: reject carries exact candidate/version/value; stale409 refresh
   const decision=f.calls.find(c=>c.url.endsWith('/decision'));
   assert.deepEqual(JSON.parse(decision.init.body),{action:'reject',value:'Germany',candidateId:'candidate-2',expectedVersion:'version-2',threadId:'owned-1'});
   assert.equal(q.input.value,'Unsent draft');assert.match(q.shadow.textContent,/changed.*review/i);
-  assert.doesNotMatch(q.log.textContent,/Memory updated/);
+  assert.doesNotMatch(q.log.textContent,/Memory updated|Saved\./);
   stale=false;byLabel(q.shadow,"Don't save change to target country").fire('click');await new Promise(r=>setTimeout(r,10));
   assert.match(q.shadow.textContent,/India/);assert.doesNotMatch(byClass(q.shadow,'memory').textContent,/Germany/);q.h.destroy();
 });
@@ -1079,8 +1079,9 @@ test('t057 run8 C6 / 29 Dec S-28: a candidate proposed in another chat of the sa
     assert.deepEqual(JSON.parse(d.init.body),{action:'confirm',threadId:'owned-0',value:'Canada',candidateId:'cand-9',expectedVersion:'v-9'});
     // 29 Dec (S-29): a changed saved detail reads back with the value it replaced; a new one without
     const said=byClass(q.shadow,'log').textContent;
-    if(status==='confirmed')assert.match(said,/Memory updated\. Target country: Canada instead of India/,said);
-    else assert.doesNotMatch(said,/instead of/,said);
+    // 30 Dec (w14): the line names the saved value only, never the value it replaced
+    assert.match(said,/Saved\. Target country: Canada\./,said);
+    assert.doesNotMatch(said,/instead of|India/,said);
     q.h.destroy();
   }
   const f=authFetch((url)=>url.endsWith('/profile')?resp(200,{memory:{items:[item('owned-1','proposed')]}}):undefined);
@@ -1090,7 +1091,8 @@ test('t057 run8 C6 / 29 Dec S-28: a candidate proposed in another chat of the sa
   assert.ok(d,'this thread\'s candidate can be confirmed');
   assert.deepEqual(JSON.parse(d.init.body),{action:'confirm',threadId:'owned-1',value:'Canada',candidateId:'cand-9',expectedVersion:'v-9'});
   // 28 Dec (S-29, both graders): the note reads the saved value back
-  assert.ok(byClass(q.shadow,'log').findAll(n=>n.textContent==='Memory updated. Target country: Canada').length>0,byClass(q.shadow,'log').textContent);
+  assert.ok(byClass(q.shadow,'log').findAll(n=>n.textContent==='Saved. Target country: Canada.').length>0,byClass(q.shadow,'log').textContent);
+  assert.ok(!f.calls.some(c=>/\/turns$/.test(c.url)),'the saved line is local: it is never sent as a turn');
   q.h.destroy();
 });
 
@@ -1154,7 +1156,12 @@ test('22 Dec memory: a typed yes after the counsellor asked something else is se
     ['Yes, there are many design schools.',true],['वहाँ और यहाँ की फीस अलग है।',true],['फीस देखनी हो तो हाँ लिखिए।',false],['Fees dekhni ho to haan likhiye.',false],
     ['To change your target country from "India" to "'+pendingValue+'", press Save on the card.',true],
     ['क्या मैं "देश" को "India" से बदलकर "'+pendingValue+'" कर दूँ? हाँ या नहीं लिखिए।',true],['"Target country" ko "India" se badalkar "'+pendingValue+'" karne ke liye card par Save dabaiye.',true],
-    ['I noted:\n- Target country: '+pendingValue+'\n\nKya main ise aapki profile mein save kar doon? Haan ya nahi likhiye.',true],['Should I change your target country from "India" to "Japan"? Please confirm or say no.',false],
+    ['I noted:\n- Target country: '+pendingValue+'\n\nKya main ise aapki profile mein save kar doon? Haan ya nahi likhiye.',true],
+    // 30 Dec (w14): the saved part of the message is one last line under the save question; a yes still belongs to the card
+    ['I noted:\n- Target country: '+pendingValue+'\n\nShould I save this to your profile? Say yes or no.\n\n(Already saved: Interest: building drones)',true],
+    ['Maine yeh note kiya:\n- Target country: '+pendingValue+'\n\nKya main ise aapki profile mein save kar doon? Haan ya nahi likhiye.\n\n(Pehle se save: Ruchi: drones)',true],
+    ['मैंने यह नोट किया:\n- देश: '+pendingValue+'\n\nक्या मैं इसे आपकी प्रोफ़ाइल में सेव कर दूँ? हाँ या नहीं लिखिए।\n\n(पहले से सेव: रुचि: ड्रोन)',true],
+    ['Do you want to compare costs next? Tell me yes and I will start.\n\n(Already saved: Interest: building drones)',false],['Should I change your target country from "India" to "Japan"? Please confirm or say no.',false],
     ['Should I change your target country from "India" to "'+pendingValue+'"? Please confirm or say no.',true]]){
     let n=0;const f=authFetch((url)=>/\/turns$/.test(url)&&n++===0?okReply(last):null);
     const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
@@ -7770,7 +7777,7 @@ test("T055.13 stale memory controls and typed yes honor current ownership and th
       const decisions=calls.filter(c=>c.url.endsWith("/decision"));
       assert.equal(decisions.length,mode==="memoryOK"||mode==="memory401"?1:0,mode+" "+action);
       if(mode==="memorySwitch"||mode==="memory401")
-        assert.doesNotMatch(q.shadow.textContent,/Earlier|Germany|India|Memory updated/);
+        assert.doesNotMatch(q.shadow.textContent,/Earlier|Germany|India|Memory updated|Saved\./);
     }finally{q.h.destroy();}
   }
 });
@@ -8970,7 +8977,7 @@ test('S-29 read-back: with the memory sheet open the Save also shows the saved l
   const q=setup(AUTH_CFG(),{fetch:f,profilePollMs:[]});await q.h.ready;
   byLabel(q.shadow,'What I remember').fire('click');
   byLabel(q.shadow,'Save change to target country').fire('click');await new Promise(r=>setTimeout(r,100));
-  assert.match(byClass(q.shadow,'status').textContent,/Memory updated\. Target country: Canada instead of India/);
+  assert.match(byClass(q.shadow,'status').textContent,/Saved\. Target country: Canada\./);
   q.h.destroy();
 });
 

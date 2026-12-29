@@ -1608,6 +1608,15 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     return undefined;
   };
 
+  /** 30 Dec (w14): the answer without its last "(Already saved: ...)" line, so the save question above it is still the end that a typed yes answers. */
+  const withoutAlreadyTail = (message: string): string => {
+    for (const lang of FACT_LANGS) {
+      const [head = "", tail = ""] = lineFor(REMEMBER_LINES.alreadyToo, lang).split("{list}");
+      const at = message.lastIndexOf(`${NL2}${head}`);
+      if (at >= 0 && message.endsWith(tail) && !message.slice(at + NL2.length).includes("\n")) return message.slice(0, at).trimEnd();
+    }
+    return message;
+  };
   /** `list`: the answer ended with the save question under a list of details. `asksSomethingElse`: it ended with a question of its own. */
   type ShownChoice = { lang: FactLang; list: boolean; asksSomethingElse: boolean; items: MemoryPrompt[]; off?: true };
   /** 22 Dec: what the answer just above the student's message asked, and which of the details it showed still wait with the same values. */
@@ -1616,7 +1625,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       .map((t) => (t.response as { message?: unknown } | undefined)?.message);
     const message = said.at(-1);
     if (typeof message !== "string") return undefined;
-    const end = message.trimEnd();
+    const end = withoutAlreadyTail(message.trimEnd());
     const pending = (await listProfileFacts(who.db, { studentId: who.ctx.studentId, limit: 20, pendingIn: threadId, now: nowDate() })).flatMap((f) => {
       const prompt = memoryPromptOf(who, threadId, f);
       return prompt ? [prompt] : [];
@@ -1843,11 +1852,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     if (typeof heard === "string") return say(heard);
     const fresh = heard.rows.flatMap((f) => (f.pendingChange?.turnId === turnId ? [memoryPromptOf(who, threadId, f)] : [])).flatMap((p) => (p ? [memoryLine(p, lang)] : []));
     const kept = heard.rows.filter((f) => f.status === "confirmed" && f.pendingChange === undefined).map((f) => memoryLine({ key: publicFactKey(f.key), value: f.value }, lang));
+    // 30 Dec (w14): with something new in the same message, the new detail and its question come first and the saved part is one short last line; alone it keeps its own wording.
     const parts = [
-      ...(kept.length > 0 ? [say("already", kept)] : []),
+      ...(kept.length > 0 && fresh.length === 0 ? [say("already", kept)] : []),
       ...(heard.account ? [say("account")] : []),
       ...(heard.private ? [say("private")] : []),
       ...(fresh.length > 0 ? [say(answer ? "notedToo" : "noted", fresh), say(answer?.asks ? "card" : "ask")] : []),
+      ...(kept.length > 0 && fresh.length > 0 ? [fill(lineFor(REMEMBER_LINES.alreadyToo, lang), { list: kept.join("; ") })] : []),
     ];
     return parts.length > 0 ? parts.join(NL2) : answer ? say("nothing") : "";
   }
