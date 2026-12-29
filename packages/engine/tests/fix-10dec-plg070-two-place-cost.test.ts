@@ -282,7 +282,7 @@ test("24 Dec: a reply that already states every amount of a figure is not told t
   const reply = "You show €11,904 for the first year, of which €11,904, and at most €992, a month.";
   for (const lang of ["en", "hi-Latn", "hi"] as const) {
     const short = figureLine(f, lang, reply);
-    assert.doesNotMatch(short, /11,904|992/u, short); assert.ok(short.endsWith(f.source.url), short); assert.ok(short.length < f.lines[lang].length, short);
+    assert.doesNotMatch(short, /11,904|992/u, short); assert.ok(!short.includes(f.source.url), short); /* 29 Dec (w8): no raw address */ assert.ok(short.length < f.lines[lang].length, short);
     assert.equal(figureLine(f, lang, "You show €11,904."), f.lines[lang], "one amount missing keeps the full line");
     assert.equal(figureLine(f, lang), f.lines[lang]);
   }
@@ -338,13 +338,13 @@ test("27 Dec (T-21): a reply that gives the blocked account but not the monthly 
     ["hi-Latn", "Pehle saal ke liye €11,904 ka blocked account chahiye.", /isme se har mahine zyada se zyada €992 milte hain; blocked account ki jagah/u],
     ["hi", "पहले साल के लिए 11,904 यूरो का ब्लॉक्ड अकाउंट चाहिए।", /इसमें से हर महीने ज़्यादा से ज़्यादा €992 निकाले जा सकते हैं; ब्लॉक्ड अकाउंट की जगह/u]] as const) {
     const line = figureLine(f, lang, reply);
-    assert.match(line, limit); assert.doesNotMatch(line, /11,904/u, line); assert.ok(line.endsWith(f.source.url), line);
+    assert.match(line, limit); assert.doesNotMatch(line, /11,904/u, line); assert.ok(!line.includes(f.source.url), line); /* 29 Dec (w8): no raw address */
   }
   assert.equal(figureLine(f, "en", "A blocked account pays €992 a month."), f.lines.en, "the year's amount is missing");
 });
 test("25 Dec (T-21): the short figure line stands on its own", () => {
   const f = figureFor("how much money do I need to show for Germany?")!, reply = "You show €11,904, and at most €992 a month.";
   assert.match(figureLine(f, "en", reply), /instead of the blocked account/u);
-  assert.match(figureLine(f, "hi-Latn", reply), /: blocked account ki jagah/u);
-  assert.match(figureLine(f, "hi", reply), /: ब्लॉक्ड अकाउंट की जगह/u);
+  assert.match(figureLine(f, "hi-Latn", reply), /^Blocked account ki jagah/u);
+  assert.match(figureLine(f, "hi", reply), /^ब्लॉक्ड अकाउंट की जगह/u);
 });

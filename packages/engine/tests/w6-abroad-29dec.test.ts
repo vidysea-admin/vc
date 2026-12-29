@@ -276,3 +276,64 @@ test("Germany multi-year cost: the rupee line is a real number", async () => {
   const r = germanyCostSigned("How much will Germany cost me for two years?", "master", "en");
   assert.ok(r !== undefined && !/NaN/u.test(r.message) && /23,808/u.test(r.message), JSON.stringify(r));
 });
+
+// ---- w8-figures (29 Dec) ----
+test("w8 T-16: the short figure line is clean sentences and a source line, never a raw address, in every language and country", async () => {
+  const { FIGURES, figureLine } = await import("../src/tools/catalog.js");
+  const au = FIGURES.find((x) => x.id === "au_living_funds")!;
+  const hi = figureLine(au, "hi", "ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए 29,710 AUD दिखाने होते हैं।");
+  assert.equal(hi, "यह पैसा एजुकेशन लोन, स्कॉलरशिप, या माता-पिता/पार्टनर की तय सीमा से ज़्यादा सालाना आय से भी दिखाया जा सकता है। स्रोत: ऑस्ट्रेलिया सरकार, 10 दिसंबर 2026 को जाँचा।");
+  assert.doesNotMatch(hi, /https?:|\.gov\.au|ऊपर की रकम/u);
+  assert.match(figureLine(au, "en", "You need AUD 29,710."), /^The money can also be shown[^\n]*above the set limit\. Source: Australian Government, checked 10 Dec 2026\.$/u);
+  assert.match(figureLine(au, "hi-Latn", "AUD 29,710 dikhane hote hain."), /Source: Australian Government, 10 Dec 2026 ko check kiya\.$/u);
+  for (const f of FIGURES) for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    const full = figureLine(f, lang), short = figureLine(f, lang, full);
+    if (short === full) continue;
+    assert.doesNotMatch(short, /https?:\/\/|www\./u, `${f.id} ${lang}: ${short}`);
+    assert.match(short, /(?:Source|source|स्रोत)[^\n]*(?:20\d\d)/u, `${f.id} ${lang}: ${short}`);
+  }
+});
+
+test("w8 T-01: a reply that states Ireland's work rule gets only a source line; a missing, swapped or other figure keeps the whole rule", async () => {
+  const { WORK_RULES, workLine } = await import("../src/tools/catalog.js");
+  const rule = (id: string) => WORK_RULES.find((r) => r.id === id)!;
+  const ie = "Ireland mein Stamp 2 par term ke dauraan hafte mein 20 ghante aur June se September aur 15 December se 15 January mein 40 ghante kaam kar sakte hain.";
+  assert.equal(workLine(rule("ie_work_hours"), "hi-Latn", ie), "Source: Irish Immigration Service, 9 Dec 2026 ko check kiya.");
+  assert.equal(workLine(rule("ie_work_hours"), "en", "In Ireland with Stamp 2 you can work 20 hours a week in term and 40 hours a week in June to September and from 15 December to 15 January."), "Source: Irish Immigration Service, checked 9 Dec 2026.");
+  assert.equal(workLine(rule("ie_work_hours"), "hi", "आयरलैंड में Stamp 2 वाले पढ़ाई के दिनों में हफ्ते में 20 घंटे और जून से सितंबर और 15 दिसंबर से 15 जनवरी में 40 घंटे काम कर सकते हैं।"), "स्रोत: आयरिश इमिग्रेशन सर्विस, 9 दिसंबर 2026 को जाँचा।");
+  // review: for the other countries a number alone proves nothing, so the official line stays whole, also beside a right sentence
+  for (const [id, said] of [["au_work_hours", "In Australia a student visa lets you work 48 hours per fortnight in session, and any hours in course breaks."], ["au_work_hours", "In Australia you can work 48 hours per week during the course."],
+    ["ca_work_hours", "In Canada you can work 24 hours per fortnight off campus."], ["uk_work_hours", "In the UK you can work 10 hours a week in term and 20 hours outside term."], ["de_work_hours", "In Germany you can work 280 full days or 140 half days."],
+    ["fr_work_hours", "In France you can work 964 hours a month."], ["ie_work_hours", "In Ireland you can work 40 hours a week in term and 20 hours in the holidays."]] as const)
+    assert.equal(workLine(rule(id), "en", said), rule(id).lines.en, said);
+  // must NOT shorten: no reply, a figure missing, a different figure, another country, no country said
+  assert.equal(workLine(rule("ie_work_hours"), "en"), rule("ie_work_hours").lines.en);
+  assert.equal(workLine(rule("ie_work_hours"), "en", "In Ireland with Stamp 2 you can work 20 hours a week in term."), rule("ie_work_hours").lines.en);
+  assert.equal(workLine(rule("au_work_hours"), "en", "In Australia you can work 40 hours per fortnight."), rule("au_work_hours").lines.en);
+  assert.equal(workLine(rule("ca_work_hours"), "en", "In Australia you can work 24 hours a week."), rule("ca_work_hours").lines.en);
+  assert.equal(workLine(rule("de_work_hours"), "en", "You can work 140 full days or 280 half days, or 20 hours a week."), rule("de_work_hours").lines.en);
+  assert.equal(workLine(rule("fr_work_hours"), "en", "In France you can work part time."), rule("fr_work_hours").lines.en);
+});
+
+test("w8 T-12: a comparison that names a subject and asks which costs less gets the official block, in the shape the chat draws as a table", async () => {
+  const { figuresForCompare, pairFigureLines } = await import("../src/tools/catalog.js");
+  for (const q of ["Canada or Australia for computer science, which costs less?", "Canada or Australia for computer science, which is cheaper?", "कनाडा या ऑस्ट्रेलिया, कंप्यूटर साइंस के लिए कौन सस्ता है?", "Canada ya Australia, engineering ke liye kaun sasta hai?"]) {
+    const pair = figuresForCompare(q);
+    assert.deepEqual(pair.map((f) => f.id), ["ca_living_funds", "au_living_funds"], q);
+    // the widget's parsePairBlock reads: a lead line ending in ":" then two "Name: text" lines
+    const lines = pairFigureLines(pair, pair, "en", undefined, q).split("\n");
+    assert.match(lines[0]!, /:$/u); assert.match(lines[1]!, /^Canada: \S/u); assert.match(lines[2]!, /^Australia: \S/u);
+  }
+  assert.deepEqual(figuresForCompare("Which phone is cheaper in Canada or Australia?"), []);
+});
+
+test("w8 T-12: the two-country hint keeps to length, work after study and cost, unless residency was asked", async () => {
+  const { guidanceHint } = await import("../src/student/graph.js");
+  const no = /Compare only the length of the course, work after study and the cost level; say nothing about permanent residency/u;
+  for (const q of ["Compare masters in computer science in Canada and Australia for an Indian student", "Canada ya Australia, masters ka kharcha kahan kam hai?", "कनाडा और ऑस्ट्रेलिया में मास्टर्स का खर्च कितना है?", "UK or Canada, how much money do I need to show?", "Compare the cost of a masters in Germany and Ireland"]) {
+    const hint = guidanceHint(q);
+    if (/Official figures to use for the two places/u.test(hint)) assert.match(hint, no, q); else assert.doesNotMatch(hint, no, q);
+  }
+  for (const q of ["Compare the cost of a masters in Canada and Australia, and which gives permanent residency?", "Canada or Australia, cost and PR for a masters?", "Compare Canada and Australia living cost, can I settle there?", "कनाडा और ऑस्ट्रेलिया का खर्च, क्या वहाँ सेटल हो सकते हैं?", "कनाडा और ऑस्ट्रेलिया का खर्च कितना है, मैं वहाँ बसना चाहता हूँ"]) assert.doesNotMatch(guidanceHint(q), no, q);
+  assert.match(guidanceHint("Compare the cost of a masters in Canada and Australia"), no);
+});

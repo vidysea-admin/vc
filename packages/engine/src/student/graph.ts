@@ -6273,7 +6273,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // 27 Dec (T-20): the same for staying after the course; a reply that already gives that rule's length gets only the government page.
         const workMsg = (result.response.message ?? "").trimEnd(), work = fig ? undefined : officialRuleFor(s.input.text, workMsg);
         if (work && !workMsg.includes(work.rule.source.url)) {
-          const said = work.stay ? withoutNoSourceText(workMsg) : workMsg, wmsg = [said, work.told ? "" : workLine(work.rule, s.replyLang ?? "en")].filter((x) => x !== "").join("\n\n");
+          const said = work.stay ? withoutNoSourceText(workMsg) : workMsg, wmsg = [said, work.told ? "" : workLine(work.rule, s.replyLang ?? "en", work.stay ? "" : workMsg)].filter((x) => x !== "").join("\n\n");
           if (wmsg.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
             const wsrc = workSource(work.rule);
             const wsources = result.response.sources.some((x) => x.id === wsrc.id) ? result.response.sources : withOfficialFirst(result.response.sources, [wsrc]);
