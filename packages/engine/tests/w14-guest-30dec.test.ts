@@ -97,6 +97,13 @@ test("w14 fix 2: a named sport or job, abroad, a longer story, a quality or year
     "How do I make a career in sports? I am 15 and play cricket for my school and my parents are not sure", "खेल में करियर कैसे बनाएं, सैलरी कितनी होती है?", "क्रिकेटर कैसे बनें", "How do I make a career in football?"])
     assert.equal(sportsCareerReply(text, "en"), undefined, text);
 });
+test("w14 fix 2: more ways to write the bare sports ask, and the look-alikes that go to the model", () => {
+  const miss = ["मुझे खेल में करियर कैसे बनाएं?", "खेलों में करियर कैसे बनाएं", "मुझे खेल में करियर बनाना है", "sports mein career kaise bana sakte hain", "sports mein career kaise banaya jaye", "career in sports kaise banaye",
+    "sports career kaise banaye", "How do I become an athlete?", "mujhe sports mein career banana hai"].filter((q) => sportsCareerReply(q, "en") === undefined);
+  assert.deepEqual(miss, []);
+  const wrong = ["how do I make a career in games?", "career in games", "How can I become a player?", "how to be a player", "How do I become a sports player abroad?", "खेल में करियर अच्छा है?", "खेल में करियर कैसे बनाएं और कितना खर्च होगा"].filter((q) => sportsCareerReply(q, "en") !== undefined);
+  assert.deepEqual(wrong, []);
+});
 test("w14 fix 2: the fixed sports reply states only the checked facts", () => {
   const en = sportsCareerReply("career in sports", "en")!;
   for (const re of [/Khelo India/u, /cannot apply/u, /National School Games/u, /aged 10 to 18/u, /selection trials/u, /Diploma in Sports Coaching/u, /degree/u, /class 12 is enough only for top-level/u, /age 21 to 45/u, /physical education, sports management, physiotherapy and sports journalism/u]) assert.match(en.text, re);

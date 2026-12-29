@@ -554,19 +554,23 @@ export function careerPathReply(question: string, lang: ReplyLang, ctx: Entrance
 
 // ---- 30 Dec (w14): "how do I make a career in sports?" gets one checked, sourced reply ----
 // Read on the official pages on 30 Dec 2026 (the three links below); nothing else is stated as fact. Lines carry no full stop, so the two-sentence cut keeps all three.
-const SPORTS_PLAYER = String.raw`(?:sports\s*(?:person|man|woman|player)|player|athlete|khiladi)`;
+const SPORTS_PLAYER = String.raw`(?:sports\s*(?:person|man|woman|player)|athlete|khiladi)`;
+const SPORTS_CAREER = String.raw`(?:career|carrier)`;
+const SPORTS_HOW_HL = String.raw`kaise\s+(?:bana(?:ye|yen|yein|en|un|u|oon|te)|banta|bana\s+(?:sakte|sakta|sakti)|banaya\s+ja(?:ye|e|ta))(?:\s+(?:hain|hai|hein|hoon|hun|hu))?`;
+const SPORTS_HI = String.raw`(?:खेल|खेलों|स्पोर्ट्स|खेलकूद|खेल-कूद)\s+में\s+(?:अपना\s+)?(?:करियर|कैरियर|कैरिअर)`;
+// "games" alone is the gaming industry and a bare "player" may be a music or poker player: both go to the model.
 const SPORTS_ASK_BODY = [
-  String.raw`how\s+(?:do|can|should|could)\s+i\s+(?:make|build|start|have|get)\s+(?:a\s+)?(?:career|carrier)\s+in\s+(?:sports?|games)`,
-  String.raw`how\s+to\s+(?:make|build|start|have|get)\s+(?:a\s+)?(?:career|carrier)\s+in\s+(?:sports?|games)`,
-  String.raw`(?:a\s+)?(?:career|carrier)\s+in\s+(?:sports?|games)`, String.raw`(?:a\s+)?sports?\s+(?:career|carrier)`,
-  String.raw`how\s+(?:do|can|should|could)\s+i\s+(?:become|be)\s+(?:a\s+)?${SPORTS_PLAYER}`, String.raw`how\s+to\s+(?:become|be)\s+(?:a\s+)?${SPORTS_PLAYER}`,
-  String.raw`(?:sports?|khel|games)\s+(?:mein|me|main)\s+(?:career|carrier)\s+kaise\s+(?:bana(?:ye|yen|yein|en|un|u|oon)|banta|banate)(?:\s+(?:hain|hai|hein))?`,
-  String.raw`(?:mujhe\s+)?(?:sports?|khel)\s+(?:mein|me|main)\s+(?:career|carrier)\s+banana\s+hai`,
+  String.raw`how\s+(?:do|can|should|could)\s+i\s+(?:make|build|start|have|get)\s+(?:a\s+|my\s+)?${SPORTS_CAREER}\s+in\s+sports?`,
+  String.raw`how\s+to\s+(?:make|build|start|have|get)\s+(?:a\s+|my\s+)?${SPORTS_CAREER}\s+in\s+sports?`,
+  String.raw`(?:a\s+)?${SPORTS_CAREER}\s+in\s+sports?(?:\s+${SPORTS_HOW_HL})?`, String.raw`(?:a\s+)?sports?\s+${SPORTS_CAREER}(?:\s+${SPORTS_HOW_HL})?`,
+  String.raw`how\s+(?:do|can|should|could)\s+i\s+(?:become|be)\s+(?:an?\s+)?${SPORTS_PLAYER}`, String.raw`how\s+to\s+(?:become|be)\s+(?:an?\s+)?${SPORTS_PLAYER}`,
+  String.raw`(?:sports?|khel|khelon)\s+(?:mein|me|main)\s+(?:apna\s+)?${SPORTS_CAREER}\s+${SPORTS_HOW_HL}`,
+  String.raw`(?:sports?|khel|khelon)\s+(?:mein|me|main)\s+(?:apna\s+)?${SPORTS_CAREER}\s+banana\s+hai`,
   String.raw`khiladi\s+kaise\s+(?:bane|banen|banein|bante|banu|banoon)(?:\s+(?:hain|hai|hein))?`,
-  String.raw`(?:खेल|स्पोर्ट्स|खेलकूद)\s+में\s+(?:करियर|कैरियर|कैरिअर)\s+कैसे\s+(?:बनाएं|बनाएँ|बनाए|बनाये|बनाऊं|बनाऊँ|बनाते\s+हैं|बनता\s+है)`,
-  String.raw`खिलाडी\s+कैसे\s+(?:बनें|बने|बनूं|बनूँ|बनते\s+हैं|बनता\s+है)`, String.raw`(?:खेल|स्पोर्ट्स|खेलकूद)\s+में\s+(?:करियर|कैरियर|कैरिअर)`,
+  String.raw`${SPORTS_HI}(?:\s+(?:कैसे\s+(?:बनाएं|बनाएँ|बनाए|बनाये|बनाऊं|बनाऊँ|बनाते\s+हैं|बनता\s+है|बना\s+सकते\s+हैं|बना\s+सकता\s+हूं|बना\s+सकता\s+हूँ|बना\s+सकती\s+हूं|बना\s+सकती\s+हूँ|बनाया\s+जाए)|बनाना\s+है))?`,
+  String.raw`खिलाडी\s+कैसे\s+(?:बनें|बने|बनूं|बनूँ|बनते\s+हैं|बनता\s+है)`,
 ].join("|");
-const SPORTS_ASK_RE = new RegExp(String.raw`^(?:(?:please|pls|tell\s+me|batao|bataiye|kripya|कृपया|बताइए|बताओ)\s+)?(?:${SPORTS_ASK_BODY})(?:\s+(?:please|pls|batao|bataiye|बताइए|बताओ))?$`, "iu");
+const SPORTS_ASK_RE = new RegExp(String.raw`^(?:(?:please|pls|tell\s+me|batao|bataiye|kripya|mujhe|main|कृपया|बताइए|बताओ|मुझे|मैं)\s+)?(?:${SPORTS_ASK_BODY})(?:\s+(?:please|pls|batao|bataiye|बताइए|बताओ))?$`, "iu");
 export const SPORTS_SOURCES: readonly Source[] = Object.freeze([
   { id: "sports-khelo-india", kind: "web", title: "Khelo India · How to become a Khelo India athlete", url: "https://dashboard.kheloindia.gov.in/public/front/assets/become_kia/How%20to%20become%20a%20Khelo%20India%20Athlete.pdf" },
   { id: "sports-sai-stc", kind: "web", title: "Sports Authority of India · Training Centres", url: "https://www.sportsauthorityofindia.gov.in/sai_new/public/assets/front/pdfs/schemes/STC_Brief.pdf" },
