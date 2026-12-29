@@ -2751,7 +2751,7 @@ export const GUEST_OWN_DATA_REPEAT_TEXT: Readonly<Record<"pathlynks" | "plain", 
 });
 /** The own-data sign-in text was already given in this chat: its opening sentence stands in one of the earlier answers. */
 export const ownDataTextGiven = (context: readonly { q: string; a: string }[] | undefined): boolean =>
-  (context ?? []).some((c) => (["en", "hi-Latn", "hi"] as const).some((l) => c.a.includes(GUEST_OWN_DATA_SIGN_IN_TEXT[l].split(/(?<=[.।])\s/u)[0]!)));
+  (context ?? []).some((c) => (["en", "hi-Latn", "hi"] as const).some((l) => c.a.trimStart().startsWith(GUEST_OWN_DATA_SIGN_IN_TEXT[l].split(/(?<=[.।])\s/u)[0]!)));
 
 /** VC-82 (2 Dec retest): an ask for saved universities or the shortlist names those, not grades. Hindi and Hinglish lines NOT human-vetted yet. */
 export const GUEST_SAVED_UNIS_SIGN_IN_TEXT: Readonly<Record<ReplyLang, string>> = Object.freeze({

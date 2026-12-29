@@ -2223,6 +2223,8 @@ const askedAbroad = (q: string): boolean => ABROAD_ASK_RE.test(q) || countriesIn
 const WANTS_CAREERS_RE = /(?<![\p{L}\p{M}])(?:which|what|suggest|recommend|some|any|best|top|good|list|show)\s+(?:[\p{L}'’]+\s+){0,3}?(?:careers?|professions?)(?![\p{L}\p{M}])(?!\s+(?:goals?|choices?|plans?|library|tests?|quiz|paths?|counsel\w*))|(?<![\p{L}\p{M}])(?:careers?|professions?)\s+(?:options?|ideas?|match\w*|suit\w*|fit\w*|that|for\s+me|sahi|ach+h?[ea])(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:kaun\w*|koi|kuch)\s+(?:s[aei]\s+)?(?:\p{L}+\s+){0,2}?careers?(?![\p{L}\p{M}])|(?:कौन[\p{L}\p{M}]*|कोई|कुछ)\s*(?:स[ाेी]\s+)?(?:करियर|कैरियर)|(?:करियर|कैरियर)\s+(?:सही|अच्छ|मेरे)/iu;
 const wantsCareers = (own: string): boolean => asksCareersOnly(own) && WANTS_CAREERS_RE.test(own);
 const CAREER_FIT_FOLLOW_RE = /(?<![\p{L}\p{M}])(?:why|kyun|kyon)(?![\p{L}\p{M}])[^?]{0,60}?(?<![\p{L}\p{M}])(?:fit|fits|suit|suits|match|matches|sahi)(?![\p{L}\p{M}])|क्यों[^?]{0,60}?(?:फिट|सही|सूट|मैच)/iu;
+/** A fit question that itself speaks of money, an intake or a degree level needs those saved details. */
+const FIT_NEEDS_PLAN_RE = /(?<![\p{L}\p{M}])(?:budget|cost\w*|fees?|price\w*|afford\w*|expens\w*|cheap\w*|lakhs?|money|kharch\w*|kharch[ae]|paise|paisa|intakes?|deadlines?|bachelor\S*|master\S*|degrees?|mba|phd)(?![\p{L}\p{M}])|बजट|खर्च|फीस|फ़ीस|लाख|पैस|इनटेक|डिग्री|मास्टर|बैचलर/iu;
 /**
  * 29 Dec (w8 S-25): "Which careers match me best?" is answered with careers and the reason for each from what the student told, nothing about a country, a degree abroad or an intake
  * (the saved details name them); and a career is tied to the student's goal only where it really leads there. Empty for any ask that speaks of a country, a degree or studying abroad.
@@ -2232,7 +2234,7 @@ export function careersOnlyHint(question: string): string {
   if (askedAbroad(own)) return "";
   const careers = wantsCareers(own), why = CAREER_FIT_FOLLOW_RE.test(own);
   if (!careers && !why) return "";
-  return ` (${careers ? "The question is about careers: where careers are named, say why each fits from what the student told. Say nothing about a country, a degree abroad or an intake, even if a saved detail names one. " : ""}${why ? "Explain the fit only from the student's interests, activities, subjects and goal; do not bring up a saved target country, degree level, budget or intake unless the student's message names it. " : ""}Link a career to the student's goal only when it really leads there; otherwise say plainly how it differs from the goal.)`;
+  return ` (${careers ? "The question is about careers: where careers are named, say why each fits from what the student told. Say nothing about a country, a degree abroad or an intake, even if a saved detail names one. " : ""}${why && !FIT_NEEDS_PLAN_RE.test(own) ? "Explain the fit only from the student's interests, activities, subjects and goal; do not bring up a saved target country, degree level, budget or intake unless the student's message names it. " : ""}Link a career to the student's goal only when it really leads there; otherwise say plainly how it differs from the goal.)`;
 }
 /** A sentence that comforts, sends to a person or takes something back is never dropped; nor is one the next sentence leans on ("This is why it matters."). */
 const KEEP_SENTENCE_RE = /(?<![\p{L}\p{M}])(?:counsell?ors?|helpline|teacher|parents?|lonely|stress\w*|worr\w+|anxious|sorry|wrong|earlier|correction|actually|maaf|galat|pehle)(?![\p{L}\p{M}])|काउंसलर|हेल्पलाइन|अकेला|तनाव|चिंता|माफ़|माफ|गलत|ग़लत|पहले/iu;

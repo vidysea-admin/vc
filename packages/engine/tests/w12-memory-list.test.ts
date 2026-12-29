@@ -125,3 +125,18 @@ test("the hint reaches the model on a signed-in turn", async () => {
   await runStudentTurn(d, { mode: "authenticated", auth: AUTH, threadId: "th", turnId: "tu", text: "Why does the first one fit me?", memory: { messages: [{ role: "user", text: "Which careers match me best?" }, { role: "assistant", text: "Pilot and drone engineer." }], facts, revision: "r1" } } as never);
   assert.ok(seen.some((q) => /do not bring up a saved target country/u.test(q)), `${seen.length} calls: ${seen.join("\n---\n").slice(0, 600)}`);
 });
+
+test("29 Dec (w12, review): a fit question that speaks of money or a degree keeps the saved budget; a plain one does not", async () => {
+  const { careersOnlyHint } = await import("../src/student/graph.js");
+  for (const q of ["why does the first one fit me?", "Why does this suit me?", "pehla wala mere liye kyun sahi hai?"]) assert.match(careersOnlyHint(q), /do not bring up a saved target country/u, q);
+  for (const q of ["Why does the first one fit my budget?", "why do these fit me given my fees limit", "Why does the first one fit me and what will it cost?", "why does it fit me, I have 5 lakh", "Why does an MBA suit me?"]) assert.doesNotMatch(careersOnlyHint(q), /do not bring up a saved/u, q);
+});
+
+test("29 Dec (w12, review): the short repeat needs the full line at the start of an earlier answer, not a line that only quotes it", async () => {
+  const { ownDataTextGiven, GUEST_OWN_DATA_SIGN_IN_TEXT } = await import("../src/student/lang.js");
+  const full = GUEST_OWN_DATA_SIGN_IN_TEXT.en;
+  assert.equal(ownDataTextGiven([{ q: "show my results", a: full }]), true);
+  assert.equal(ownDataTextGiven([{ q: "show my results", a: `${full}\n\nMore below.` }]), true);
+  assert.equal(ownDataTextGiven([{ q: "x", a: `Note: ${full}` }]), false);
+  assert.equal(ownDataTextGiven(undefined), false);
+});
