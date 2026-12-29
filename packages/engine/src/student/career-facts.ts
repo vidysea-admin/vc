@@ -558,7 +558,7 @@ export function withKnownBasis(text: string, question: string, facts: readonly {
   // 29 Dec (w8 S-HI): a class the student said in this talk may be named; it is theirs, not the site's record.
   // Only where the site's record holds a class: the student's words then replace the empty "class in your profile" line; they open no line of their own.
   const hasClassFact = facts.some((f) => /^(?:grade|class|standard|academic_level)$/iu.test(f.key));
-  const saidGrade = hasClassFact ? [question, ...talk].filter((t) => !OTHER_PERSON_RE.test(t)).map(classSaid).find((n) => n !== undefined) : undefined;
+  const saidGrade = hasClassFact ? [question, ...[...talk].reverse()].filter((t) => !OTHER_PERSON_RE.test(t)).map(classSaid).find((n) => n !== undefined) : undefined;
   const grade = saidGrade ?? facts.filter((f) => /^(?:grade|class|standard|academic_level)$/iu.test(f.key)).map((f) => /(?<!\d)(1[0-2]|[6-9])(?!\d)/u.exec(f.value.normalize("NFKC"))?.[1]).find((n) => n !== undefined);
   const likes = facts.filter((f) => /^(?:interests?|field_of_interest|liked_subjects?|favou?rite_subjects?)$/iu.test(f.key)).flatMap((f) => f.value.split(/[,;/]/u))
     .map((v) => v.trim().toLowerCase()).filter(knownInterest).slice(0, 2);
@@ -589,11 +589,21 @@ export function withKnownBasis(text: string, question: string, facts: readonly {
       : `क्योंकि ${parts.join(" और ")}, यह आपके लिए है।`;
   return `${open} ${text}`;
 }
-/** The class (6 to 12) a student's own message names: "class 10", "grade 9", "10th", "10वीं", "कक्षा 10"; Devanagari digits read too. */
+/**
+ * The class (6 to 12) a student's own message names as theirs: "class 10", "grade 9", "10th grade", "in 10th", "10वीं में हूँ", "कक्षा 10"; Devanagari digits read too.
+ * A bare "9th" is a date, a rank or a floor just as often, so it counts only beside a class word or a "studying in" word (w8 review).
+ */
+const CLASS_SAID_RES: readonly RegExp[] = [
+  /(?<![\p{L}\p{M}\d])(?:class|grade|std|standard|कक्षा|क्लास)\s*(\d{1,2})(?!\d|\s*(?:th\s+)?(?:students?|friends?))/iu,
+  /(?<![\d.])(\d{1,2})\s*(?:th|वीं|वी)\s*(?:class|grade|std|standard|कक्षा|क्लास)(?![\p{L}\p{M}])/iu,
+  /(?<![\p{L}\p{M}])(?:am|i['’]?m|study|studying|now|currently|reading)\s+(?:now\s+|currently\s+|studying\s+)*in\s+(?:the\s+)?(\d{1,2})th(?![\p{L}\p{M}])(?!\s+(?:floor|rank|place|position|row|street|block|sector|month|week|year|semester|sem)(?![\p{L}\p{M}]))/iu,
+  /(?<![\d.])(\d{1,2})\s*(?:th|वीं|वी)\s*(?:mein|me|mai|main|में)\s+(?:hoon|hun|hu|hoo|hai|hain|padh\p{L}*|हूँ|हूं|हैं|है|पढ[\p{L}\p{M}]*)(?![\p{L}\p{M}])/iu,
+];
+/** A class that is over, or that is only spoken of as a later point ("after class 12"), is not the class the student is in. */
+const CLASS_OVER_RE = /(?<![\p{L}\p{M}])(?:after|passed|finished|completed|cleared|done\s+with|until|till|before)\s+(?:my\s+|the\s+)?(?:class|grade|std|standard)?\s*\d{1,2}|(?:class|grade|कक्षा|क्लास)\s*\d{1,2}(?:th|वीं)?\s*(?:ke\s+baad|के\s+बाद|pass(?![\p{L}\p{M}])|पास)|\d{1,2}(?:th|वीं)\s*(?:class\s+|grade\s+|कक्षा\s+|क्लास\s+)?(?:ke\s+baad|के\s+बाद|pass(?![\p{L}\p{M}])|पास)/giu;
 function classSaid(t: string): string | undefined {
-  const x = t.normalize("NFKC").replace(/[\u0966-\u096F]/gu, (d) => String(d.charCodeAt(0) - 0x966));
-  const m = /(?<![\p{L}\p{M}\d])(?:class|grade|std|standard|कक्षा|क्लास)\s*(\d{1,2})(?!\d)|(?<![\d.])(\d{1,2})\s*(?:th|वीं|वी)(?![\p{L}\p{M}])/iu.exec(x);
-  const n = Number(m?.[1] ?? m?.[2]);
+  const x = t.normalize("NFKC").replace(/[\u0966-\u096F]/gu, (d) => String(d.charCodeAt(0) - 0x966)).replace(CLASS_OVER_RE, " ");
+  const n = Number(CLASS_SAID_RES.map((re) => re.exec(x)?.[1]).find((v) => v !== undefined));
   return n >= 6 && n <= 12 ? String(n) : undefined;
 }
 /** The opening line withKnownBasis writes, in any language: an earlier reply that carries it means it was already said. */

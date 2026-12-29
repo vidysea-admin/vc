@@ -2217,7 +2217,7 @@ function openingOf(answer: string): string {
   return (end ? line.slice(0, end.index + 1) : line).slice(0, 200);
 }
 /** 29 Dec (w8 S-25): a question that speaks of no country, degree, study abroad or intake. */
-const ABROAD_ASK_RE = /(?<![\p{L}\p{M}])(?:abroad|overseas|intake|degrees?|master'?s?|bachelor'?s?|universit\w+|colleges?|admission|apply|study(?:ing)?|videsh|videsh)(?![\p{L}\p{M}])|विदेश|इनटेक|डिग्री|मास्टर|बैचलर|यूनिवर्सिटी|कॉलेज|एडमिशन/iu;
+const ABROAD_ASK_RE = /(?<![\p{L}\p{M}])(?:abroad|overseas|intake|degrees?|master'?s?|bachelor'?s?|universit\w+|colleges?|admission|apply|study(?:ing)?|videsh)(?![\p{L}\p{M}])|विदेश|इनटेक|डिग्री|मास्टर|बैचलर|यूनिवर्सिटी|कॉलेज|एडमिशन/iu;
 const askedAbroad = (q: string): boolean => ABROAD_ASK_RE.test(q) || countriesInLocalized(q).length > 0;
 const CAREER_FIT_FOLLOW_RE = /(?<![\p{L}\p{M}])(?:why|kyun|kyon)(?![\p{L}\p{M}])[^?]{0,60}?(?<![\p{L}\p{M}])(?:fit|fits|suit|suits|match|matches|sahi)(?![\p{L}\p{M}])|क्यों[^?]{0,60}?(?:फिट|सही|सूट|मैच)/iu;
 /**
@@ -2231,6 +2231,9 @@ export function careersOnlyHint(question: string): string {
   if (!careers && !why) return "";
   return ` (${careers ? "The question is about careers: answer with careers and, for each, its reason from what the student told. Say nothing about a country, a degree abroad or an intake, even if a saved detail names one. " : ""}Link a career to the student's goal only when it really leads there; otherwise say plainly how it differs from the goal.)`;
 }
+/** A sentence that comforts, sends to a person or takes something back is never dropped; nor is one the next sentence leans on ("This is why it matters."). */
+const KEEP_SENTENCE_RE = /(?<![\p{L}\p{M}])(?:counsell?ors?|helpline|teacher|parents?|lonely|stress\w*|worr\w+|anxious|sorry|wrong|earlier|correction|actually|maaf|galat|pehle)(?![\p{L}\p{M}])|काउंसलर|हेल्पलाइन|अकेला|तनाव|चिंता|माफ़|माफ|गलत|ग़लत|पहले/iu;
+const LEANS_BACK_RE = /^(?:this|that|these|those|it|they|there|so|yeh|ye|isliye|iska|iske|यह|ये|इसलिए|इसका|इसके)(?![\p{L}\p{M}])/iu;
 const ABROAD_WORD_RE = /(?<![\p{L}\p{M}])(?:abroad|overseas|intake|degrees?|master'?s?|bachelor'?s?|universit\w+|विदेश|इनटेक|डिग्री|मास्टर्?स?|बैचलर्?स?|यूनिवर्सिटी)(?![\p{L}\p{M}])/iu;
 /**
  * 29 Dec (w8 S-25): a whole sentence that is only about a degree, a country or an intake is dropped from the answer to a careers question that speaks of none of them. Never cuts inside a
@@ -2242,7 +2245,7 @@ export function withoutAbroadTalk(reply: string, question: string): string {
   const out = reply.split("\n").map((line) => {
     if (/^\s*(?:[-•*|#]|\d+[.)]\s)/u.test(line)) return line;
     const parts = line.split(/(?<=[.!?।])\s+/u);
-    return parts.filter((x) => !(ABROAD_WORD_RE.test(x) && (countriesInLocalized(x).length > 0 || /(?<![\p{L}\p{M}])intake(?![\p{L}\p{M}])|इनटेक/iu.test(x)) && !/[?？]\s*$/u.test(x) && careerNamesIn(x).length === 0)).join(" ");
+    return parts.filter((x, i) => KEEP_SENTENCE_RE.test(x) || LEANS_BACK_RE.test(parts[i + 1] ?? "") || !(ABROAD_WORD_RE.test(x) && (countriesInLocalized(x).length > 0 || /(?<![\p{L}\p{M}])intake(?![\p{L}\p{M}])|इनटेक/iu.test(x)) && !/[?？]\s*$/u.test(x) && careerNamesIn(x).length === 0)).join(" ");
   }).join("\n").replace(/\n{3,}/gu, "\n\n").trim();
   return out === "" ? reply : out;
 }
@@ -2335,8 +2338,8 @@ function plainBudget(q: string): number | undefined {
   }
   return undefined;
 }
-export function choiceHint(question: string, spanSaved = false): string {
-  const hint = choiceHintCore(question, spanSaved);
+export function choiceHint(question: string, spanSaved = false, level?: "bachelor" | "master"): string {
+  const hint = choiceHintCore(question, spanSaved, level);
   // 29 Dec (S-24): whatever the hint for two countries says, the student's own level is never guessed.
   return hint !== "" && !hint.includes(LEVEL_RULE) && (carriedPair(question) !== undefined || twoOptions(question.split(` ${SIGNED_IN_CARRY}`)[0]!)?.places !== undefined) ? hint + LEVEL_RULE : hint;
 }
@@ -2344,16 +2347,22 @@ export function choiceHint(question: string, spanSaved = false): string {
  * 29 Dec (S-24, both judges): the pick's second reason was "each course's fee must be checked against their budget", which says nothing the table does not. The reason now weighs both things the
  * student named, using the table's own result put in words (no digit: the amount guard reads this hint); the lean itself stays the model's.
  */
-function weighedPick(decided: string, pair: readonly string[], question: string, own: string): string {
+const FEE_CHECK_REASON = "second, each course's fee must be checked against their budget";
+function weighedPick(decided: string, pair: readonly string[], question: string, own: string, known?: "bachelor" | "master"): string {
   if (decided === "") return "";
-  const lakh = pickBudget(question), level = degreeLevelOf([question], []) ?? "bachelor";
-  const words = lakh === undefined ? "" : budgetFitWords(`study in ${pair.join(" and ")} on my budget`, lakh * 100_000, level);
+  const lakh = pickBudget(question), level = degreeLevelOf([question], []) ?? known;
+  const fit = (l: "bachelor" | "master"): string => lakh === undefined ? "" : budgetFitWords(`study in ${pair.join(" and ")} on my budget`, lakh * 100_000, l);
+  // The level nobody gave is never guessed here: the words are used only when both levels say the same (review: the table could show the other level).
+  const words = level !== undefined ? fit(level) : fit("bachelor") === fit("master") ? fit("master") : "";
   if (words === "") return decided;
-  const weigh = ` The budget's own result for the fees, given by the table: ${words}. The reason must weigh BOTH things the student named (the language of the courses and the budget) against this result, in two short sentences: the first leans and gives both reasons, the second says what the other country does better. `
+  const result = ` The budget's own result for the fees, given by the table: ${words}.`;
+  // Where Germany is the pick, its two reasons are already whole: the result only stops the words from going against the table.
+  if (!decided.includes(FEE_CHECK_REASON)) return `${decided}${result} Say nothing that goes against it, and write no amount.`;
+  const weigh = `${result} The reason must weigh BOTH things the student named (the language of the courses and the budget) against this result, in two short sentences: the first leans and gives both reasons, the second is the one on what would change the pick and says what the other country does better. `
     + `${pair.includes("Germany") ? "Say that Germany also has English-taught courses and that the course language is worth checking. " : ""}Write no amount, and never give "the fee can be checked against the budget" as the reason.${asksOneLine(own) ? " The student wants one line: both reasons go in one sentence." : ""}`;
-  return decided.replace("second, each course's fee must be checked against their budget", "second, the budget result named below") + weigh;
+  return decided.replace(FEE_CHECK_REASON, "second, the budget result named below") + weigh;
 }
-function choiceHintCore(question: string, spanSaved = false): string {
+function choiceHintCore(question: string, spanSaved = false, level?: "bachelor" | "master"): string {
   const pair = carriedPair(question);
   const own = question.split(` ${SIGNED_IN_CARRY}`)[0]!;
   const { gentle, lean, neither } = COMPARE_HINTS;
@@ -2365,7 +2374,7 @@ function choiceHintCore(question: string, spanSaved = false): string {
     const both = `${carriedPairHint(pair)}${germanyFeesHint(pair)}${LEVEL_RULE}`;
     if (asksWhatNext(own)) return `${carriedPairHint(pair, true)}${CHOICE_AMOUNTS}${COMPARE_HINTS.next}`;
     // 29 Dec (S-24): Germany against a fee-charging country: the pick is decided in code (same on every device), the model only words it.
-    const decided = told ? "" : weighedPick(pairPickHint(pair, wantsEnglishTaught(question) === true, pickBudget(question)), pair, question, own);
+    const decided = told ? "" : weighedPick(pairPickHint(pair, wantsEnglishTaught(question) === true, pickBudget(question)), pair, question, own, level);
     return told ? `${both} Say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}` : `${both}${decided || lean}${CHOICE_AMOUNTS}${gentle}`;
   }
   const two = twoOptions(own);
@@ -2374,7 +2383,7 @@ function choiceHintCore(question: string, spanSaved = false): string {
   if (!WANTS_LEAN_RE.test(own) && talkBudget(own) === undefined && !ENGLISH_TAUGHT_RE.test(own)) return two.places && !told ? sameCriteriaHint(two.places, feesShownBelow(own)) : "";
   if (told && two.places) return ` The question is about ${two.places.join(" and ")}: say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}`;
   const span = talkBudget(own) !== undefined && !/\b(?:total|whole|per\s+year|a\s+year|yearly|annual\w*|saal|poor[aie]|kul)\b|साल|कुल|पूर[ाेी]/iu.test(own) ? (spanSaved ? SPAN_ASKED : COMPARE_HINTS.span) : "";
-  const decided = two.places && saysWish(own) ? weighedPick(pairPickHint(two.places, wantsEnglishTaught(own) === true, pickBudget(own)), two.places, own, own) : "";
+  const decided = two.places && saysWish(own) ? weighedPick(pairPickHint(two.places, wantsEnglishTaught(own) === true, pickBudget(own)), two.places, own, own, level) : "";
   return ` The student is choosing between ${two.places ? two.places.join(" and ") : "the two options they name"}.${decided || (two.places && !saysWish(own) ? neither : lean)}${decided ? "" : LEVEL_RULE}${germanyFeesHint(two.places ?? [])}${CHOICE_AMOUNTS}${gentle}${span}`;
 }
 function rupeeRangeHint(question: string): string {
@@ -7540,7 +7549,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   /** Answer-quality batch (2 Dec): a judge-masked PathLynks guest question goes to the web as its redacted text (guestModelQuestion), as the
    * model-only path already sends it; only a turn with no judge verdict is rebuilt from topic tokens. */
   function firstWebQuestion(input: StudentTurnInput, judged: boolean): string {
-    return (judged && pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, WEB_QUESTION_MAX_CHARS) : webQuestion(input.text, pathlynksGuestTurn(input))) + guidanceHint(input.text) + (pathlynksGuestTurn(input) ? assessmentListHint(input.text) : "") + choiceHint(input.text, budgetSpanSaved(input)) + soundingFor(input) + officialSiteHint(input.text) + levelHint(givenLevel(input));
+    return (judged && pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, WEB_QUESTION_MAX_CHARS) : webQuestion(input.text, pathlynksGuestTurn(input))) + guidanceHint(input.text) + (pathlynksGuestTurn(input) ? assessmentListHint(input.text) : "") + choiceHint(input.text, budgetSpanSaved(input), givenLevel(input) ?? waitingLevel(input)) + soundingFor(input) + officialSiteHint(input.text) + levelHint(givenLevel(input));
   }
   /** 14 Dec: for a named exam / body (closed map) the web call is asked to prefer the body's own site. Empty for any other ask. */
   function officialSiteHint(text: string): string {
@@ -8164,7 +8173,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   }
   /** The model-only answer call; `rule` is a fixed correction of an earlier try. */
   function modelGuidance(input: StudentTurnInput, replyLang: ReplyLang, rule = ""): Promise<GuidanceOutcome | undefined> {
-    return timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + (pathlynksGuestTurn(input) ? assessmentListHint(input.text) : "") + choiceHint(input.text, budgetSpanSaved(input)) + soundingFor(input) + shortlistHintFor(input) + levelHint(givenLevel(input)) + rule, replyLang, rule: fieldRule(input.text), ...memoryData(input) }, Math.min(deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS)));
+    return timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + (pathlynksGuestTurn(input) ? assessmentListHint(input.text) : "") + choiceHint(input.text, budgetSpanSaved(input), givenLevel(input) ?? waitingLevel(input)) + soundingFor(input) + shortlistHintFor(input) + levelHint(givenLevel(input)) + rule, replyLang, rule: fieldRule(input.text), ...memoryData(input) }, Math.min(deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS)));
   }
 
   /**

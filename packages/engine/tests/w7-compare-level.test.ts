@@ -381,6 +381,31 @@ test("w8 S-HI: close misses do not read a class", () => {
     assert.equal(withKnownBasis("t.", q, PL10, "en"), "t.", q);
 });
 
+test("w8 review: a date, a rank, a floor, a birthday, a finished class or a later one is not the student's class", () => {
+  const PL8 = [{ key: "grade", value: "8", source: "pathlynks" }];
+  for (const q of ["My exam is on 9th December. Which stream?", "I scored 10th rank. Which stream?", "I live on 9th floor. Which stream?", "I am in 9th place. Which stream?", "my 7th birthday is near. Which stream?",
+    "I am 12th in the merit list. Which stream?", "I passed 10th, going to 11th. Which stream?", "Which stream after class 10?", "After 12th I want to be a doctor. Which stream?", "10वीं के बाद कौन सी स्ट्रीम?", "9 दिसंबर को 9वीं मंज़िल पर मिलना है। कौन सी स्ट्रीम?", "10th pass hoon, kaun si stream?"])
+    assert.equal(withKnownBasis("t.", q, PL8, "en"), "t.", q);
+  for (const [q, n] of [["I am in 10th, which stream?", 10], ["I'm currently studying in 9th. Which stream?", 9], ["9th grade student here, which stream?", 9], ["Main 9th me hu, kaunsi stream?", 9], ["मैं 9वीं कक्षा में पढ़ता हूँ, कौन सी स्ट्रीम?", 9], ["मैं 10वीं में पढ़ रही हूँ, कौन सी स्ट्रीम?", 10]] as const)
+    assert.match(withKnownBasis("t.", q, PL8, "en"), new RegExp(`class ${n},`), q);
+});
+test("w8 review: the newest class the student said wins over an older one", () => {
+  assert.match(withKnownBasis("t.", "Which stream?", [{ key: "grade", value: "8", source: "pathlynks" }], "en", [], ["I am in class 9", "now I am in class 10"]), /^Since you are in class 10,/);
+});
+test("w8 review: the budget words use the level the student gave; an unknown level says nothing where the two levels differ; a pick for Germany keeps its own two reasons", () => {
+  const forty = "Germany or Ireland for computer science? I prefer English-taught programmes and my budget is 40 lakh. Which is better for me?";
+  assert.match(choiceHint(forty, false, "master"), /in Ireland the lower-fee courses fit the budget/);
+  assert.match(choiceHint(forty, false, "bachelor"), /in Ireland every official fee fits the budget/);
+  assert.doesNotMatch(choiceHint(forty), /The budget's own result/);
+  const small = choiceHint("Germany or Ireland for computer science? I prefer English-taught programmes and my budget is 13 lakh. Which is better for me?", false, "master");
+  assert.match(small, /lean towards Germany/); assert.doesNotMatch(small, /the first leans and gives both reasons/);
+});
+test("w8 review: a caring sentence, a correction and a sentence the next one leans on stay in a careers answer", () => {
+  const c = "Drone engineer and robotics engineer suit you.";
+  for (const x of ["Moving to Germany for a master's can feel lonely; please talk to a counsellor.", "Sorry, I was wrong earlier: the Germany master's intake is in October, not March.", "Germany master's fees are high. This is why it matters."])
+    assert.equal(withoutAbroadTalk(`${c} ${x}`, "Which careers match me best?"), `${c} ${x}`, x);
+});
+
 // ---- 29 Dec (w8, S-25 / S-WN): a careers question is answered with careers, nothing about a country, degree or intake ----
 import { careersOnlyHint, withoutAbroadTalk } from "../src/student/graph.js";
 const CAREERS = "Drone engineer, robotics engineer and software engineer suit you, because you build drones and are in a coding club.";
