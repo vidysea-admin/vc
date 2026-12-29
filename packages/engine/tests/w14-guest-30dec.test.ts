@@ -1,0 +1,146 @@
+// 30 Dec (w14): four small guest-reply fixes. Offline, made-up fakes only.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
+import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { detectLanguageOffline } from "../src/student/lang.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
+
+type Opt = { partner?: "pathlynks-preprod" | "vidysea-dev"; context?: { q: string; a: string }[]; modelFails?: boolean; screen?: "critical" };
+type Out = { message: string; json: string; state: string; chips: string[]; sources: string[]; counts: Record<string, number>; response: Awaited<ReturnType<typeof runStudentTurn>>["response"] };
+/** A guest turn with counted calls: the privacy judge answers "general"; the model and the web say a vague line (or fail). */
+async function guest(text: string, o: Opt = {}): Promise<Out> {
+  const counts: Record<string, number> = { judge: 0, model: 0, web: 0, kb: 0, screen: 0 };
+  const kbBase = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const kb = new Proxy(kbBase, { get: (t, k, r) => { const v = Reflect.get(t, k, r); return typeof v === "function" ? (...a: unknown[]) => { counts.kb!++; return (v as (...x: unknown[]) => unknown).apply(t, a); } : v; } });
+  const real: LlmProvider = new MockProvider({ responses: { "kb-general-guidance": { answer: "It depends on the course.", inScope: true } as never } });
+  const provider: LlmProvider = { kind: "mock", model: "m", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    counts.model!++;
+    if (o.modelFails) throw new Error("model down");
+    return real.generate(req);
+  } };
+  const judge: LlmProvider = { kind: "mock", model: "judge-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
+    counts.judge!++;
+    const q = (req.input as { question: string }).question;
+    return { verdict: "general", masked: q.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length), reason: "test" } as T;
+  } };
+  const screenProvider = { kind: "mock", model: "s", generate: async <T,>(): Promise<T> => { counts.screen!++; return { severity: o.screen ?? "none", likelyBenign: o.screen === undefined, rationale: "fixture" } as T; } } as LlmProvider;
+  const d = { kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
+    detectLanguage: async (t: string) => detectLanguageOffline(t),
+    careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
+    grounding: new MockGroundedAnswerer(async () => { counts.web!++; if (o.modelFails) throw new Error("web down"); return { text: "Tuition varies by university.", sources: [] }; }),
+    guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: true, provider: screenProvider } } as unknown as StudentGraphDeps;
+  const { response: r } = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: o.partner ?? "vidysea-dev", ...(o.context ? { context: o.context } : {}) } as never);
+  return { message: r.message ?? "", json: JSON.stringify(r), state: r.state, chips: chipsOf(r.ui), sources: r.sources.map((x) => x.url ?? ""), counts, response: r };
+}
+/** The labels of the next-step chips the widget shows (the `Chips` component of the reply's surface). */
+const chipsOf = (ui: unknown): string[] => (JSON.stringify(ui ?? []).match(/"component":"Chips","items":(\[[^\]]*\])/u) ? (JSON.parse(/"component":"Chips","items":(\[[^\]]*\])/u.exec(JSON.stringify(ui))![1]!) as { label: string }[]).map((c) => c.label) : []);
+const NL = { q: "Tell me about studying in the Netherlands", a: "The Netherlands has many English-taught programmes." };
+const DE = { q: "Tell me about studying in Germany", a: "Germany has many public universities." };
+const IE = { q: "Tell me about a master's in Ireland", a: "Ireland has several universities." };
+
+// ---- Fix 1: the study-cost card always answers, fast ----
+test("w14 fix 1: the cost card answers when the model and the web fail, with no library search, web or model call", async () => {
+  for (const [prior, text, amount] of [[NL, "how much does it cost?", "€24,000–€48,000"], [DE, "How much will it cost?", "€12,000–€12,800"], [IE, "What is the cost?", "€35,000–€67,000"]] as const) {
+    for (const modelFails of [false, true]) {
+      const o = await guest(text, { context: [prior], modelFails });
+      assert.ok(o.message.includes(amount), `${text} ${modelFails}: ${o.message}`);
+      assert.doesNotMatch(o.message, /don.t have a sourced answer/iu);
+      assert.ok(o.sources.length >= 2, o.json);
+      assert.equal(o.counts.model, 0, "no model call");
+      assert.equal(o.counts.web, 0, "no web call");
+      assert.equal(o.counts.kb, 0, "no library search");
+      assert.equal(o.counts.screen, 1, "the crisis screen still runs once");
+    }
+  }
+});
+test("w14 fix 1: a web answer that names tuition no longer beats the Netherlands card", async () => {
+  const o = await guest("What does it cost to study in the Netherlands?");
+  assert.match(o.message, /€24,000–€48,000/u);
+  assert.equal(o.counts.web, 0);
+});
+test("w14 fix 1: a cost ask that names more than the card covers goes the normal way", async () => {
+  for (const [text, prior] of [["How much does it cost to study in Canada?", []], ["How much does a bachelor's in Ireland cost?", []], ["Netherlands and Germany masters cost?", []],
+    ["What does it cost to study at TU Delft in the Netherlands?", []], ["How much does it cost in Amsterdam?", [NL]], ["Netherlands masters cost under 20 lakh?", []]] as const) {
+    const o = await guest(text, { context: [...prior] });
+    assert.doesNotMatch(o.message, /€24,000–€48,000|€35,000–€67,000|€12,000–€12,800/u, text);
+  }
+});
+test("w14 fix 1: a crisis turn gets the crisis reply, never the card", async () => {
+  const o = await guest("how much does it cost?", { context: [NL], screen: "critical" });
+  assert.doesNotMatch(o.message, /€24,000/u);
+  assert.equal(o.state, "escalated");
+  assert.equal(o.counts.model, 0);
+});
+
+// ---- Fix 2: a bare "career in sports" ask has one checked, sourced reply ----
+import { sportsCareerReply } from "../src/student/career-facts.js";
+const SPORT_SOURCES = ["https://dashboard.kheloindia.gov.in/", "https://www.sportsauthorityofindia.gov.in/", "https://nsnis.org/academic-courses/diploma-in-sports-coaching"];
+test("w14 fix 2: the bare sports-career ask gets the checked reply in all three languages, with sources, chips and no model or web call", async () => {
+  for (const [text, lang] of [["How do I make a career in sports?", "en"], ["career in sports", "en"], ["How do I become a sportsperson?", "en"], ["sports mein career kaise banaye", "hi-Latn"], ["khiladi kaise bane?", "hi-Latn"],
+    ["खेल में करियर कैसे बनाएं?", "hi"], ["खिलाड़ी कैसे बनें", "hi"]] as const) {
+    for (const partner of ["pathlynks-preprod", "vidysea-dev"] as const) {
+      const o = await guest(text, { partner });
+      assert.match(o.message, lang === "en" ? /Khelo India/u : lang === "hi" ? /खेलो इंडिया/u : /Khelo India/u, `${text}: ${o.message}`);
+      assert.match(o.message, lang === "en" ? /Do you want to play, or work around sport/u : lang === "hi" ? /क्या आप खुद खेलना चाहते हैं/u : /Kya aap khud khelna/u, o.message);
+      assert.equal(/[\u0900-\u097F]/u.test(o.message), lang === "hi", o.message);
+      for (const prefix of SPORT_SOURCES) assert.ok(o.sources.some((u) => u.startsWith(prefix)), `${text} source ${prefix}: ${o.sources}`);
+      assert.ok(o.chips.length >= 2 && o.chips.length <= 3, `${text}: ${o.json}`);
+      assert.equal(o.counts.model, 0, text); assert.equal(o.counts.web, 0, text); assert.equal(o.counts.kb, 0, text);
+      for (const k of ["Coaching", "coach", "कोच", "Around sport", "Khel ke aaspaas", "खेल के आसपास", "SAI"]) if (lang === "en" ? k === "Coaching" || k === "Around sport" || k === "SAI" : lang === "hi" ? k === "कोच" || k === "खेल के आसपास" || k === "SAI" : k === "Khel ke aaspaas" || k === "SAI") assert.ok(o.message.includes(k), `${k} kept in: ${o.message}`);
+    }
+  }
+});
+test("w14 fix 2: a named sport or job, abroad, a longer story, a quality or year/salary ask is not the fixed reply", () => {
+  for (const text of ["How do I become a cricketer?", "sports management colleges", "How do I make a career in sports abroad?", "Is sports a good career?", "How many years to become a sportsperson?", "career in sports salary",
+    "How do I make a career in sports? I am 15 and play cricket for my school and my parents are not sure", "खेल में करियर कैसे बनाएं, सैलरी कितनी होती है?", "क्रिकेटर कैसे बनें", "How do I make a career in football?"])
+    assert.equal(sportsCareerReply(text, "en"), undefined, text);
+});
+test("w14 fix 2: the fixed sports reply states only the checked facts", () => {
+  const en = sportsCareerReply("career in sports", "en")!;
+  for (const re of [/Khelo India/u, /cannot apply/u, /National School Games/u, /aged 10 to 18/u, /selection trials/u, /Diploma in Sports Coaching/u, /degree/u, /class 12 is enough only for top-level/u, /age 21 to 45/u, /physical education, sports management, physiotherapy and sports journalism/u]) assert.match(en.text, re);
+  assert.doesNotMatch(en.text, /salary|lakh|₹|guarantee/iu);
+  assert.equal(en.sources.length, 3);
+});
+
+// ---- Fix 3: a greeting offers something to press ----
+test("w14 fix 3: a guest's greeting offers three next questions, by site and language, also later in the chat", async () => {
+  for (const [text, lang] of [["नमस्ते, क्या आप मदद कर सकते हैं?", "hi"], ["hello, can you help me?", "en"], ["namaste, kya aap meri madad kar sakte hain", "hi-Latn"]] as const) {
+    for (const partner of ["pathlynks-preprod", "vidysea-dev"] as const) {
+      const first = await guest(text, { partner });
+      assert.equal(first.chips.length, 3, `${partner} ${text}`);
+      assert.equal(first.counts.model + first.counts.web + first.counts.kb, 0);
+      assert.equal(/[\u0900-\u097F]/u.test(first.chips.join("")), lang === "hi", first.chips.join("|"));
+      if (lang === "en") assert.match(first.chips.join("|"), partner === "vidysea-dev" ? /countries|universities|abroad/u : /careers|Class 10|subjects/u);
+      // Later in the chat: the same offer, minus what was already asked.
+      const later = await guest(text, { partner, context: [{ q: first.chips[0]!, a: "Here is an answer." }] });
+      assert.equal(later.chips.length, lang === "hi-Latn" ? 2 : 3, `${partner} later ${text}: ${later.chips}`);
+      assert.ok(!later.chips.includes(first.chips[0]!), "a pressed chip is not offered again");
+      for (const c of first.chips.slice(1)) assert.ok(later.chips.includes(c), c);
+      const all = await guest(text, { partner, context: first.chips.map((q) => ({ q, a: "Answer." })) });
+      assert.ok(all.chips.every((c) => !first.chips.includes(c)), "none of the three again");
+    }
+  }
+});
+test("w14 fix 3: thanks and goodbye get no chips", async () => {
+  for (const text of ["thank you", "bye"]) assert.deepEqual((await guest(text)).chips, [], text);
+});
+
+// ---- Fix 4: every Germany step reads cleanly ----
+import { germanyApplyFacts } from "../src/tools/catalog.js";
+test("w14 fix 4: each numbered Germany step is a heading and then a capital-letter line, in every language, as the widget folds it", () => {
+  for (const lang of ["en", "hi-Latn", "hi"] as const) for (const ask of ["How do I apply to a university in Germany?", "How do I apply for a bachelor's in Germany after class 12?", "How do I apply for a master's in Germany?"]) {
+    const m = germanyApplyFacts(ask, lang)!.message;
+    const steps = m.split("\n").filter((l) => /^\d{1,2}\. /u.test(l));
+    assert.ok(steps.length >= 4, m);
+    for (const l of steps) {
+      const after = /^\d{1,2}\. [^:]{2,60}:\s*(\S)/u.exec(l)?.[1];
+      assert.ok(after !== undefined || /:\s*$/u.test(l), `a step has a heading and a colon: ${l}`);
+      if (after !== undefined) assert.ok(after === after.toUpperCase(), `the line after the colon starts with a capital: ${l.slice(0, 90)}`);
+    }
+    if (lang !== "hi") assert.doesNotMatch(m, /: each university|: whether|: many universities|: a blocked|: kai |: pehle saal|: entry rules/u);
+  }
+  const en = germanyApplyFacts("How do I apply to a university in Germany?", "en")!.message;
+  assert.match(en, /1\. Pick the course and read its page: Each university sets its own entry rules and deadline\. Language:/u);
+});

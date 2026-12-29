@@ -8,6 +8,7 @@
  */
 import { LIKING_RE, fieldOptionItems, pathlynksSubjectWords } from "./classify.js";
 import { countriesInLocalized, type ReplyLang } from "./lang.js";
+import type { Source } from "@vc/schemas";
 
 type Words = { readonly en: string; readonly hl: string; readonly hi: string };
 /** The way in behind a figure. */
@@ -549,6 +550,57 @@ export function careerPathReply(question: string, lang: ReplyLang, ctx: Entrance
   const test = c.exam === undefined ? "" : ` ${entranceSentences(c.exam, l)}`;
   const note = l === "en" ? " This is general information, so please check the latest details with the college or the exam body." : l === "hl" ? " Yeh aam jaankari hai, isliye latest details college ya exam body se check kar lein." : " यह सामान्य जानकारी है, इसलिए ताज़ा जानकारी कॉलेज या परीक्षा संस्था से जाँच लें।";
   return { text: `${head}${test}${note}`, ask: entranceAsk(question, lang, ctx) };
+}
+
+// ---- 30 Dec (w14): "how do I make a career in sports?" gets one checked, sourced reply ----
+// Read on the official pages on 30 Dec 2026 (the three links below); nothing else is stated as fact. Lines carry no full stop, so the two-sentence cut keeps all three.
+const SPORTS_PLAYER = String.raw`(?:sports\s*(?:person|man|woman|player)|player|athlete|khiladi)`;
+const SPORTS_ASK_BODY = [
+  String.raw`how\s+(?:do|can|should|could)\s+i\s+(?:make|build|start|have|get)\s+(?:a\s+)?(?:career|carrier)\s+in\s+(?:sports?|games)`,
+  String.raw`how\s+to\s+(?:make|build|start|have|get)\s+(?:a\s+)?(?:career|carrier)\s+in\s+(?:sports?|games)`,
+  String.raw`(?:a\s+)?(?:career|carrier)\s+in\s+(?:sports?|games)`, String.raw`(?:a\s+)?sports?\s+(?:career|carrier)`,
+  String.raw`how\s+(?:do|can|should|could)\s+i\s+(?:become|be)\s+(?:a\s+)?${SPORTS_PLAYER}`, String.raw`how\s+to\s+(?:become|be)\s+(?:a\s+)?${SPORTS_PLAYER}`,
+  String.raw`(?:sports?|khel|games)\s+(?:mein|me|main)\s+(?:career|carrier)\s+kaise\s+(?:bana(?:ye|yen|yein|en|un|u|oon)|banta|banate)(?:\s+(?:hain|hai|hein))?`,
+  String.raw`(?:mujhe\s+)?(?:sports?|khel)\s+(?:mein|me|main)\s+(?:career|carrier)\s+banana\s+hai`,
+  String.raw`khiladi\s+kaise\s+(?:bane|banen|banein|bante|banu|banoon)(?:\s+(?:hain|hai|hein))?`,
+  String.raw`(?:खेल|स्पोर्ट्स|खेलकूद)\s+में\s+(?:करियर|कैरियर|कैरिअर)\s+कैसे\s+(?:बनाएं|बनाएँ|बनाए|बनाये|बनाऊं|बनाऊँ|बनाते\s+हैं|बनता\s+है)`,
+  String.raw`खिलाडी\s+कैसे\s+(?:बनें|बने|बनूं|बनूँ|बनते\s+हैं|बनता\s+है)`, String.raw`(?:खेल|स्पोर्ट्स|खेलकूद)\s+में\s+(?:करियर|कैरियर|कैरिअर)`,
+].join("|");
+const SPORTS_ASK_RE = new RegExp(String.raw`^(?:(?:please|pls|tell\s+me|batao|bataiye|kripya|कृपया|बताइए|बताओ)\s+)?(?:${SPORTS_ASK_BODY})(?:\s+(?:please|pls|batao|bataiye|बताइए|बताओ))?$`, "iu");
+export const SPORTS_SOURCES: readonly Source[] = Object.freeze([
+  { id: "sports-khelo-india", kind: "web", title: "Khelo India · How to become a Khelo India athlete", url: "https://dashboard.kheloindia.gov.in/public/front/assets/become_kia/How%20to%20become%20a%20Khelo%20India%20Athlete.pdf" },
+  { id: "sports-sai-stc", kind: "web", title: "Sports Authority of India · Training Centres", url: "https://www.sportsauthorityofindia.gov.in/sai_new/public/assets/front/pdfs/schemes/STC_Brief.pdf" },
+  { id: "sports-nsnis-coaching", kind: "web", title: "NSNIS Patiala · Diploma in Sports Coaching", url: "https://nsnis.org/academic-courses/diploma-in-sports-coaching" },
+] as Source[]);
+const SPORTS_REPLY = {
+  en: {
+    text: "Playing: compete in school, district and state events; Khelo India’s talent scouts pick athletes at recognised events such as the National School Games (you cannot apply to Khelo India directly), and SAI Training Centres take players aged 10 to 18 through selection trials\n" +
+      "Coaching: the NSNIS Patiala Diploma in Sports Coaching usually needs a degree and a record in national or university events; class 12 is enough only for top-level (Olympic or world-level) players; age 21 to 45\n" +
+      "Around sport: physical education, sports management, physiotherapy and sports journalism are other directions",
+    ask: "Do you want to play, or work around sport, like coaching or management?",
+    chips: [{ label: "I want to play", ask: "I want to play sports. How do I start?" }, { label: "Coaching", ask: "How do I become a sports coach?" }, { label: "Sports management", ask: "What does a career in sports management involve?" }],
+  },
+  hl: {
+    text: "Khilaadi banna: school, district aur state ke events mein khelein; Khelo India ke talent scouts National School Games jaise recognised events mein athletes chunte hain (Khelo India mein seedha apply nahi kar sakte), aur SAI Training Centres 10 se 18 saal ke players ko selection trials se lete hain\n" +
+      "Coach banna: NSNIS Patiala ka Diploma in Sports Coaching aam taur par degree aur national ya university events ka record maangta hai; class 12 sirf top-level (Olympic ya world-level) players ke liye kaafi hai; umar 21 se 45 saal\n" +
+      "Khel ke aaspaas: physical education, sports management, physiotherapy aur sports journalism bhi doosre raaste hain",
+    ask: "Kya aap khud khelna chahte hain, ya khel ke aaspaas kaam karna, jaise coaching ya management?",
+    chips: [{ label: "Mujhe khelna hai", ask: "Mujhe sports khelna hai. Kaise shuru karun?" }, { label: "Coaching", ask: "Sports coach kaise bante hain?" }, { label: "Sports management", ask: "Sports management mein career kaisa hota hai?" }],
+  },
+  hi: {
+    text: "खिलाड़ी बनना: स्कूल, ज़िले और राज्य के मुकाबलों में खेलें; खेलो इंडिया के टैलेंट स्काउट नेशनल स्कूल गेम्स जैसे मान्य मुकाबलों में खिलाड़ी चुनते हैं (खेलो इंडिया में सीधे आवेदन नहीं कर सकते), और SAI के ट्रेनिंग सेंटर 10 से 18 साल के खिलाड़ियों को सेलेक्शन ट्रायल से लेते हैं\n" +
+      "कोच बनना: NSNIS पटियाला का स्पोर्ट्स कोचिंग डिप्लोमा आमतौर पर डिग्री और राष्ट्रीय या यूनिवर्सिटी स्तर के मुकाबलों का रिकॉर्ड माँगता है; 12वीं पास होना सिर्फ़ शीर्ष (ओलंपिक या विश्व स्तर) के खिलाड़ियों के लिए काफ़ी है; उम्र 21 से 45 साल\n" +
+      "खेल के आसपास: फिज़िकल एजुकेशन, स्पोर्ट्स मैनेजमेंट, फ़िज़ियोथेरेपी और स्पोर्ट्स जर्नलिज़्म भी दूसरे रास्ते हैं",
+    ask: "क्या आप खुद खेलना चाहते हैं, या खेल के आसपास काम करना चाहते हैं, जैसे कोचिंग या मैनेजमेंट?",
+    chips: [{ label: "मुझे खेलना है", ask: "मुझे खेलना है। कैसे शुरू करूँ?" }, { label: "कोचिंग", ask: "स्पोर्ट्स कोच कैसे बनते हैं?" }, { label: "स्पोर्ट्स मैनेजमेंट", ask: "स्पोर्ट्स मैनेजमेंट में करियर कैसा होता है?" }],
+  },
+} as const;
+/** The bare "how do I make a career in sports?" ask (no named sport, place, years or salary): the fixed checked reply with its three official pages, else undefined. */
+export function sportsCareerReply(question: string, lang: ReplyLang): { text: string; ask: string; chips: { label: string; ask: string }[]; sources: Source[] } | undefined {
+  const t = question.normalize("NFC").replace(/\u093C/gu, "").toLowerCase().replace(/[’']/gu, "").replace(/[?!.,;:।()"]/gu, " ").replace(/\s+/gu, " ").trim();
+  if (t.length > 80 || !SPORTS_ASK_RE.test(t.replace(/\u093C/gu, ""))) return undefined;
+  const r = SPORTS_REPLY[lng(lang)];
+  return { text: r.text, ask: r.ask, chips: r.chips.map((c) => ({ ...c })), sources: SPORTS_SOURCES.map((x) => ({ ...x })) };
 }
 
 // ---- 29 Dec (w7 T-02): an open stream question with only a liking asks why first ----

@@ -291,7 +291,8 @@ test("29 Dec w7 fix 7: starter buttons follow a greeting only at the start of a 
   const first = await runStudentTurn(d, { mode: "anonymous", text: "hello", publicPartner: "vidysea-dev" } as never);
   assert.equal((JSON.stringify(first.response.ui ?? null).match(/"ask"/gu) ?? []).length, 3);
   const later = await runStudentTurn(d, { mode: "anonymous", text: "hello", publicPartner: "vidysea-dev", context: [{ q: "Which countries are good?", a: "Canada is one." }] } as never);
-  assert.equal(later.response.ui, undefined);
+  // 30 Dec (w14): a guest's later greeting offers starters too (minus those already asked); the old order gave it none. A signed-in later greeting still gets none.
+  assert.equal((JSON.stringify(later.response.ui ?? null).match(/"ask"/gu) ?? []).length, 3);
   assert.match(later.response.message ?? "", /^Hello!/u);
 });
 

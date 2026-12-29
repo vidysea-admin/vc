@@ -345,8 +345,18 @@ const GREETING_STARTERS = Object.freeze({
 } as const);
 /** True for the greeting lines of publicSmallTalkReply. */
 export const isGreetingReply = (message: string): boolean => /^(?:Hello!|Namaste!|नमस्ते!)/u.test(message);
-export function greetingChips(site: "pathlynks" | "vidysea" | undefined, lang: "en" | "hi-Latn" | "hi"): { label: string; ask: string }[] {
-  return GREETING_STARTERS[site ?? "any"][lang].map((q) => ({ label: q, ask: q }));
+/** 30 Dec (w14): the widget's own fourth starter per site (apps/widget STARTERS), kept for a later greeting when one of the three was already pressed. No Hinglish line exists, so none is added. */
+const GREETING_SPARE = Object.freeze({
+  pathlynks: { en: ["How do I prepare for entrance exams?"], "hi-Latn": [] as string[], hi: ["प्रवेश परीक्षा की तैयारी कैसे करूँ?"] },
+  vidysea: { en: ["How much does it cost to study abroad?"], "hi-Latn": [] as string[], hi: ["विदेश में पढ़ाई का खर्च कितना आता है?"] },
+  any: { en: [] as string[], "hi-Latn": [] as string[], hi: [] as string[] },
+} as const);
+const chipKey = (t: string): string => t.normalize("NFKC").toLowerCase().replace(/[\p{P}\p{S}\s]+/gu, "");
+/** `asked` = the questions this chat already holds (pressed or typed): a starter the student already asked is not offered again, a spare takes its place. */
+export function greetingChips(site: "pathlynks" | "vidysea" | undefined, lang: "en" | "hi-Latn" | "hi", asked: readonly string[] = []): { label: string; ask: string }[] {
+  const seen = new Set(asked.map(chipKey));
+  const key = site ?? "any";
+  return [...GREETING_STARTERS[key][lang], ...GREETING_SPARE[key][lang]].filter((q) => !seen.has(chipKey(q))).slice(0, 3).map((q) => ({ label: q, ask: q }));
 }
 /** Exact public small-talk only. Caller must retain crisis/consent/privacy guards before using the reply. */
 export function publicSmallTalkReply(text: string): string | undefined {
