@@ -355,8 +355,9 @@ for (const site of [pl, { ...vy, text: "Compare my shortlist.", fact: { ...vy.fa
 }
 
 // 28 Dec (unit next): the "what should I do next" plans state what the student's records say (counts, near dates, saved careers). They are delivered once and stored as a receipt only.
-for (const [site, tool, grant] of [[vy, "vidysea_progress", "vidysea_list"], [pl, "navigate_steps", "activity"]] as const) {
-  test("28 Dec next-plan " + site.tenant + ": the plan is shown once and only a neutral receipt is stored and replayed", async () => {
+// 29 Dec: the same for the own test scores (Vidysea) and the assessments that are left (PathLynks), both answered beside a page button.
+for (const [site, tool, grant] of [[vy, "vidysea_progress", "vidysea_list"], [pl, "navigate_steps", "activity"], [vy, "navigate_steps", "vidysea_list"], [pl, "navigate_steps", "assessment"]] as const) {
+  test(`28 Dec next-plan ${site.tenant} ${tool} ${grant}: the plan is shown once and only a neutral receipt is stored and replayed`, async () => {
     const extracted: unknown[] = [];
     const w = world(site, {
       usage: intercept(result => { result.selectedTool = tool; Object.assign(result, { livePortalResult: grant }); result.response.message = "1. SECRET-PLAN-STEP: your shortlist is empty."; }),
@@ -381,8 +382,9 @@ for (const [site, tool, grant] of [[vy, "vidysea_progress", "vidysea_list"], [pl
   });
 }
 test("28 Dec next-plan: the grant is refused on the wrong tool or the wrong site", async () => {
-  for (const [site, tool, grant] of [[vy, "search_kb", "vidysea_list"], [pl, "search_kb", "activity"], [pl, "vidysea_progress", "vidysea_list"]] as const) {
-    const w = world(site, { usage: intercept(result => { result.selectedTool = tool; Object.assign(result, { livePortalResult: grant }); result.response.message = "SECRET-PLAN-STEP"; }) });
+  for (const [site, tool, grant, open] of [[vy, "search_kb", "vidysea_list"], [pl, "search_kb", "activity"], [pl, "vidysea_progress", "vidysea_list"],
+    [pl, "navigate_steps", "vidysea_list"], [vy, "navigate_steps", "assessment"], [vy, "navigate_steps", "activity"], [pl, "search_kb", "assessment"], [vy, "navigate_steps", "vidysea_list", "https://dev-new.vidysea.com/student/tests"], [pl, "navigate_steps", "assessment", "https://preprodpathlynks.vidysea.com/assessments"]] as const) {
+    const w = world(site, { usage: intercept(result => { result.selectedTool = tool; Object.assign(result, { livePortalResult: grant }); result.response.message = "SECRET-PLAN-STEP"; if (open) result.response.hostAction = { type: "open", url: open, label: "Open" }; }) });
     try {
       const token = await studentToken(adult(id, site.tenant)), thread = await newThread(w, token, id);
       const r = await call(w, "POST", turnsPath(id, thread), { token, body: { text: "What should I do next?", clientTurnId: "bad" } });

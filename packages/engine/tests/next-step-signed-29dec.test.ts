@@ -115,7 +115,9 @@ test("A: 'which assessments are left' names what is done and what is left from t
     assert.match(m, hi ? /मल्टीपल इंटेलिजेंस/u : /Multiple Intelligence/);
     assert.match(m, hi ? /वर्क वैल्यूज़/u : /Work Values/);
     assert.doesNotMatch(m.split(/\n/).find((l) => /Career Interest|करियर इंटरेस्ट/u.test(l)) ?? "", /Learning Style|Personality|लर्निंग स्टाइल|पर्सनैलिटी/u, "done ones are not in the left line");
-    assert.match(openedPage(out), /know-yourself|page_assessments/, `${text}: page`);
+    assert.match(buttons(out), /know-yourself|page_assessments/, `${text}: a button to the page`);
+    assert.equal(out.response.hostAction, undefined, `${text}: a live-record reply opens nothing by itself, the API and the widget refuse one that does`);
+    assert.equal(out.livePortalResult, "assessment");
     if (lang === "hi") assert.match(m, /[\u0900-\u097f]/u);
   }
   // Names not signed: an honest count line, never a made-up list of what is left.
@@ -245,4 +247,23 @@ test("recheck: polite endings, short asks and 'near me' are read; a statement or
   assert.equal(topicOnly("I want an engineering college near me"), "engineering");
   assert.equal(topicOnly("mujhe Delhi mein medical college chahiye"), "Delhi medical");
   assert.equal(topicOnly("mujhe commerce college chahiye jo sasta ho"), "commerce sasta");
+});
+
+// ---- 29 Dec (live check of 5631e2cf) ----
+const RECEIPT = "Your portal records are checked live. Ask again to see them.";
+test("the next-step ask gets the student's own step again when it is asked twice, in another language too", async () => {
+  const facts = [P("assessment_status", "2 assessments completed"), P("grade", "10")];
+  const first = await ask("pathlynks-preprod", "What should I do next?", facts);
+  for (const [text, lang] of [["What should I do next?", "en"], ["आगे क्या करूँ?", "hi"], ["ab kya karu?", "hinglish"]] as const) {
+    const memory = { revision: "r", facts, messages: [{ role: "user", text: "What should I do next?" }, { role: "assistant", text: RECEIPT }] };
+    const out = await ask("pathlynks-preprod", text, facts, lang, { memory });
+    assert.equal(out.livePortalResult, "activity", `${text}: ${out.response.message}`);
+    assert.doesNotMatch(out.response.message ?? "", /general knowledge/i);
+    if (text === "What should I do next?") assert.equal(out.response.message, first.response.message);
+  }
+  // A talk about something else, and a shortlist read, are still what the next step goes on from.
+  for (const [q, a] of [["Tell me about robotics", "Robotics joins machines and code."], ["Show my shortlist", RECEIPT]] as const) {
+    const memory = { revision: "r", facts, messages: [{ role: "user", text: q }, { role: "assistant", text: a }] };
+    assert.notEqual((await ask("pathlynks-preprod", "What should I do next?", facts, "en", { memory })).response.message, first.response.message, q);
+  }
 });

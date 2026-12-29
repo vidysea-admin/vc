@@ -2405,9 +2405,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         const authorized = journeyOwner && persistText && leaseToken!==undefined && snapshot!==undefined &&
           !response.hostAction && !activityCheck && (!assessmentCheck || liveRecord==="assessment") && !matchCheck && !result.retryable &&
           ((liveRecord==="vidysea_list" && site==="vidysea-dev" && !switchCard &&
-             ["vidysea_applications","vidysea_visa","vidysea_favourites","vidysea_saved_scholarships","vidysea_journey_maps","vidysea_progress"].includes(result.selectedTool ?? "")) ||
+             ["vidysea_applications","vidysea_visa","vidysea_favourites","vidysea_saved_scholarships","vidysea_journey_maps","vidysea_progress",
+              "navigate_steps"].includes(result.selectedTool ?? "")) || // 29 Dec: navigate_steps = the own test scores with their page button
            (liveRecord==="assessment" && portalOwner && !switchCard &&
-             (result.selectedTool==="pathlynks_assessment" || result.selectedTool==="pathlynks_report")) ||
+             // 29 Dec: navigate_steps = "which assessments are left", from the signed count with the button to the page.
+             (result.selectedTool==="pathlynks_assessment" || result.selectedTool==="pathlynks_report" || result.selectedTool==="navigate_steps")) ||
            (liveRecord==="activity" && portalOwner && !switchCard && result.selectedTool==="pathlynks_year_plan" &&
              memory?.facts.some(f=>f.source==="pathlynks" && f.key==="quest_next_step")) ||
            // 28 Dec (unit next): the month plan of a PathLynks student (counts, saved careers, the ready activity) is kept as a receipt too.

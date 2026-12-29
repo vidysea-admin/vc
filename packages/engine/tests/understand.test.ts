@@ -2219,6 +2219,32 @@ test("application draft form: a guest gets the sign-in line alone and nothing is
   assert.deepEqual(signed.ask?.values, []);
 });
 
+// 29 Dec (live check): the model once read this ask as a university search and "Master of Information Technology UTS application form" was searched on the site.
+test("application draft form: a plain ask for the own draft on the form holds in code whichever move the model picked; other form asks keep the model's move", async () => {
+  const wrong: Partial<DecideOutput>[] = [{ move: "open_page", searchText: "Master of Information Technology UTS application form" }, { move: "answer" }, { move: "summarise_page" }, { move: "application_draft", draftOp: "open" }];
+  for (const text of ["Show my draft on the UTS form", "show me my draft on the UTS application form", "Can you show my UTS form draft, please?", "mera draft UTS form par dikhao", "apna draft UTS form mein dekhna hai", "मेरा ड्राफ्ट UTS फॉर्म पर दिखाओ", "मेरा ड्राफ़्ट यूटीएस फ़ॉर्म पर दिखाइए"])
+    for (const over of wrong) {
+      const got = (await draftTurn(text, { draftOp: undefined, ...over })).ask;
+      assert.equal(got?.op, "form", `${text} | ${over.move}`);
+      assert.deepEqual(got?.values, [], text);
+    }
+  for (const text of ["Show the UTS application form", "How do I fill the UTS form from my draft?", "Show my friend's draft on the UTS form", "Do not show my draft on the UTS form"])
+    assert.notEqual((await draftTurn(text, { draftOp: undefined, move: "open_page", searchText: "UTS" })).ask?.op, "form", text);
+  // Anything more than the plain ask keeps the model's own reading: a feeling, another person, a change already made, a second university, a marksheet.
+  for (const text of ["show my draft on the UTS form, I am so stressed", "I want to end my life, show my draft on the UTS form", "show my draft on the UTS form, I am at my limit", "UTS form mein mere dost ka draft dikhao", "show my teacher's draft on the UTS form",
+    "mere papa ko UTS form par draft dikhao", "Show my draft on the UTS form changed to IELTS 7", "show my draft on UTS form after I updated it", "show my draft on the UTS form, forget my data", "Show my draft on the UTS form or the Monash one",
+    "show my mark sheet on the UTS form", "mera draft UTS form par mat dikhao", "मेरे दोस्त का ड्राफ्ट UTS फॉर्म पर दिखाओ"])
+    assert.equal((await draftTurn(text, { draftOp: undefined, move: "answer" })).ask, undefined, text);
+  // A change said in the same breath keeps the model's reading, so its value is not lost.
+  const both = (await draftTurn("Change my IELTS to 7.5 and show my draft on the UTS form", { draftOp: "change", draftValues: [{ key: "ielts", value: "7.5", how: "replace" }] } as never)).ask;
+  assert.equal(both?.op, "change");
+});
+
+test("29 Dec: the prompt names what is missing in the own draft as a draft ask, and two unnamed options as a question", () => {
+  assert.match(DECIDE_PROMPT, /what is still missing, left or incomplete in (?:it|their own draft)/);
+  assert.match(DECIDE_PROMPT, /confused between two careers/);
+});
+
 test("application draft form: the prompt names the form ask and what is not it; a fixture of asks and non-asks is held by code even when the model picks form", async () => {
   assert.match(DECIDE_PROMPT, /form only when it asks to see THEIR OWN saved draft laid out on the UTS application form/);
   assert.match(DECIDE_PROMPT, /It is NOT form/);

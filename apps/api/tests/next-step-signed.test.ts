@@ -78,3 +78,35 @@ test("w6-next: a signed PathLynks body gives one personal next step, and no matc
     assert.doesNotMatch(stored,/Zoology|Wildlife Warden|Astrophysics|Class 10/);
   }finally{w.cleanup();}
 });
+
+// 29 Dec (live check of 5631e2cf): two record replies were made by the engine and refused by this API, so the widget said "couldn't verify this chat".
+const askPl=async(body:object,text:string)=>{
+  const r=plReader(body);
+  const w=chatWorld({deps:{memoryPolicyForTenant:async()=>({...DEFAULT_MEMORY_POLICY}),profile:{facts:(who,n)=>r.facts(who.studentId,n)}}});
+  try{
+    const token=await studentToken(adult(plOwner,plSite)),th=await newThread(w,token,plOwner);
+    const res=await call(w,"POST",turnsPath(plOwner,th),{token,body:{text,clientTurnId:"p-2"}});
+    return {res,stored:everythingStored(w.fakeDb)};
+  }finally{w.cleanup();}
+};
+test("29 Dec: 'which assessments are left' on PathLynks reaches the student as a live record, with a button and nothing opened or stored",async()=>{
+  const body={studentId:uuid,name:"",grade:"10",verifiedAdult:false,careerMatches:[],savedCareers:[],compareList:[],
+    assessments:{completed:2,total:5},chosenSubjects:[],truncated:[]};
+  for(const text of ["Which assessments are still left for me?","kaun se assessments baaki hain?"]){
+    const {res,stored}=await askPl(body,text);
+    assert.equal(res.status,200,text+": "+res.body);
+    assert.equal(res.json.liveRecord,"assessment",text);
+    assert.equal(res.json.hostAction,undefined,text+": a record reply opens no page by itself");
+    assert.match(res.json.message,/2/,res.json.message);
+    assert.match(JSON.stringify(res.json.ui??""),/know-yourself|page_assessments/i,text+": button to the Assessments page");
+    assert.doesNotMatch(stored,/2 assessments completed|2 of 5|2 (?:are )?done/i,text+": the count is not kept");
+  }
+});
+test("29 Dec: 'what are my test scores' on Vidysea reaches the student as a live record and no score is stored",async()=>{
+  const body={...base,testScores:[{test_name:"IELTS",total_score:"7.5",status:"completed",date_taken:"2026-08-11"}]};
+  const {res,stored}=await ask(body,"What are my test scores?");
+  assert.equal(res.status,200,res.body);
+  assert.equal(res.json.liveRecord,"vidysea_list");
+  assert.match(res.json.message,/IELTS[^\n]*7\.5/,res.json.message);
+  assert.doesNotMatch(stored,/7\.5|2026-08-11/);
+});
