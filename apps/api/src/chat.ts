@@ -170,6 +170,7 @@ import {
   TELE_MANAS_LINE,
   TURN_STAGES,
   countriesInLocalized,
+  asksOneLine,
   TARGET_COUNTRY_KEYS,
   crisisGuard,
   universityCountries,
@@ -2217,7 +2218,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             const liveFacts=policy.longTermEnabled?await pathwaysFacts(ctx, notice, profileTurn):[];
             memory=await loadStudentMemoryContext(db,{studentId:ctx.studentId,threadId,turnId,before:now.toISOString(),policy,liveFacts,linkedTag:linkedPermit.get(ctx)});
             // 29 Dec (S-28): the details waiting for a yes, from any chat of this student (same studentId filter as every profile read), only for a question about what is remembered.
-            if(policy.longTermEnabled&&MEMORY_ASK_RE.test(text)) waitingFacts=await waitingFactsOf(db,ctx.studentId,nowDate());
+            // 29 Dec (S-24): also read for any ask, so a level that still waits for the student's yes is used as the likely level.
+            if(policy.longTermEnabled) waitingFacts=await waitingFactsOf(db,ctx.studentId,nowDate());
             if(delivery && policy.longTermEnabled && policy.maxFacts>0){
               delivery.context="ready";
               delivery.arrived=recordPresence(liveFacts);
@@ -2573,7 +2575,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             });
           // 15 Dec (reply shape): an answer that already ends by asking the student something ("... Tell me yes and I will start." too, 23 Dec), or carries
           // option chips, gets no second question written in; the card (memoryConfirmation) still shows. Not written means not "asked", so a later plain answer carries it once.
-          const hasQuestion = asksOfItsOwn(response.message ?? "");
+          // 29 Dec (S-24): "in one line" gets one sentence and no second question; the card still shows.
+          const hasQuestion = asksOfItsOwn(response.message ?? "") || asksOneLine(text);
           const hasChips = response.message !== undefined && JSON.stringify(response.ui ?? []).includes('"component":"Chips"');
           // 24 Dec (S-28): "what was my budget?" is answered with what is saved; another waiting detail is left to its card.
           const recalled = result.selectedTool === "profile_view" && response.message !== undefined;

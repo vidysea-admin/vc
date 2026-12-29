@@ -65,6 +65,7 @@ export {
   TELE_MANAS_LINE_HI_LATN,
   TELE_MANAS_LINE_HI,
   CAREER_RECEIPT,
+  asksOneLine,
   type CrisisCatalog,
   type CrisisEntry,
   type DetectedLanguage,

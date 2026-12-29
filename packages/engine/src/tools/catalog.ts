@@ -630,7 +630,8 @@ export function askWithLevel(ask: string, reply: string, known?: "bachelor" | "m
   if (feesLevel(ask) !== undefined || names(ask).includes(true) || ABOUT_LIVING.test(ask)) return ask;
   // 28 Dec (signed, S-24): the level the student gave (this message, the talk, the saved draft or class) wins; the model's own "your bachelor's" is a guess and never counts.
   if (known !== undefined) return `${ask} (${known === "master" ? "master's" : "bachelor's"})`;
-  reply = reply.replace(ASSUMED_LEVEL, " ");
+  // 29 Dec (S-24): a question the model asks ("Are you applying for a bachelor's course?") is a question, not a level the student gave.
+  reply = reply.replace(ASSUMED_LEVEL, " ").replace(/[^.!?।\n]*[?？]/gu, (q) => LEVEL_Q_START.test(q.trim()) ? " " : q);
   const [master, bachelor] = names(reply);
   if (flat(reply).split(/[.!?;।\n]+/u).some((part) => names(part).includes(true) && LEVEL_HELD.test(part))) return ask;
   return master === bachelor ? ask : `${ask} (${master ? "master's" : "bachelor's"})`;
@@ -673,6 +674,31 @@ export function withoutAssumedLevel(text: string, known?: "bachelor" | "master")
     return out === line || (out.trim().split(/\s+/u).length >= 4 && !(/\?/u.test(out) && out.trim().split(/\s+/u).length < 5) && !/^\s*(?:or|and|than)(?![\p{L}\p{M}])/iu.test(out)) ? out : line;
   }).join("\n");
 }
+/** 29 Dec (S-24): a question that asks which level the student is applying for (the model's own, or ours) when the level is already known. Only a question that opens as a question to the student and names a level. */
+const LEVEL_Q_OPEN = String.raw`(?:are\s+you|will\s+you\s+be|do\s+you\s+(?:want|plan)|is\s+it|aap|kya\s+aap|क्या\s+आप|आप)(?![\p{L}\p{M}])`;
+const LEVEL_Q_WORD = String.raw`(?:bachelor|master|बैचलर्?स?|मास्टर्?स?)`;
+const LEVEL_Q_JOIN = String.raw`(?:,\s*)?(?:and|aur|और)\s+(?=(?:how|when|which|what|kab|kaun|kitn|कब|कौन|कितन|कैसे|कौन))`;
+const LEVEL_Q_START = new RegExp(String.raw`^${LEVEL_Q_OPEN}[^?？]*?${LEVEL_Q_WORD}`, "iu");
+const LEVEL_Q_ONLY = new RegExp(String.raw`^${LEVEL_Q_OPEN}[^?？]*?${LEVEL_Q_WORD}[^?？]*[?？]$`, "iu");
+const LEVEL_Q_PLUS = new RegExp(String.raw`^${LEVEL_Q_OPEN}[^?？,]*?${LEVEL_Q_WORD}[^?？,]*?${LEVEL_Q_JOIN}(.+[?？])$`, "iu");
+export function withoutKnownLevelQuestion(message: string, known: "bachelor" | "master" | undefined): string {
+  if (known === undefined || !/[?？]/u.test(message)) return message;
+  return message.split("\n").map((line) => {
+    if (/[|>]/u.test(line)) return line;
+    const kept = line.split(/(?<=[.!?।？])\s+/u).flatMap((sentence) => {
+      const t = sentence.trim().replaceAll("\u2019", "'");
+      const plus = LEVEL_Q_PLUS.exec(t);
+      if (plus) { const rest = plus[1]!.trim(); return [rest.slice(0, 1).toUpperCase() + rest.slice(1)]; }
+      return LEVEL_Q_ONLY.test(t) && !/(?<![\p{L}\p{M}])(?:and|aur|और)(?![\p{L}\p{M}])/iu.test(t) ? [] : [sentence];
+    }).join(" ");
+    return kept;
+  }).filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n").replace(/\n{3,}/gu, "\n\n").trim();
+}
+/** 29 Dec (S-24): when the level comes only from a detail that still waits for the student's yes, the fee lines say so in a few words. */
+export const LIKELY_LEVEL_NOTE = {
+  master: { en: "I am showing master's fees, as the detail waiting for your OK says master's. Tell me if that is wrong.", "hi-Latn": "Main master's ki fees dikha raha hoon, kyunki aapke OK ka intezaar kar rahi baat mein master's hai. Galat ho to bataiye.", hi: "मैं मास्टर्स की फीस दिखा रहा हूँ, क्योंकि आपकी मंज़ूरी का इंतज़ार कर रही बात में मास्टर्स है। गलत हो तो बताइए।" },
+  bachelor: { en: "I am showing bachelor's fees, as the detail waiting for your OK says bachelor's. Tell me if that is wrong.", "hi-Latn": "Main bachelor's ki fees dikha raha hoon, kyunki aapke OK ka intezaar kar rahi baat mein bachelor's hai. Galat ho to bataiye.", hi: "मैं बैचलर्स की फीस दिखा रहा हूँ, क्योंकि आपकी मंज़ूरी का इंतज़ार कर रही बात में बैचलर्स है। गलत हो तो बताइए।" },
+} as const;
 /** 29 Dec (T-20): a closing question that takes a level for granted ("right after your bachelor's, or a master's first?") when none was told asks for the level instead. `known` = the level the student gave. */
 const LEVEL_TAKEN = new RegExp(
   String.raw`(?<![\p{L}\p{M}])(?:after|post|on\s+finishing|once\s+you\s+finish|when\s+you\s+finish)\s+(?:your|the|a|an)\s+(?:bachelor|master)['\u2019]?s?(?![\p{L}\p{M}])`
