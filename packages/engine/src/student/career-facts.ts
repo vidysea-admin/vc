@@ -147,6 +147,22 @@ export function careerFieldHits(text: string): CareerHit[] {
 /** The table careers a text names, by career name, field, person, plural or Hindi spelling, once each, in order. */
 export const careerFieldNamesIn = (text: string): string[] => careerFieldHits(text).map((h) => h.name);
 
+const ENGINEER_KIND_RE = /(?<![\p{L}\p{M}])(robotics|mechanical|civil|computer|electrical|electronics|aerospace|aeronautical|chemical|marine|automobile|automotive|biomedical|environmental|mechatronics|petroleum|industrial)\s+engineer(?:s|ing)?(?![\p{L}\p{M}])/giu;
+/** A sentence that advises against what it names ("avoid law", "a pilot would not suit you"). */
+const AGAINST_RE = /\b(?:avoid|skip|(?:advise|recommend)\s+against|less\s+suit\w*|(?:poor|weak)\s+(?:fit|match)|(?:not|never|\w+n['\u2019]t)\s+(?:\w+\s+){0,3}?(?:recommend\w*|suit\w*|fit|fits|match\w*|choose|pick|ideal|right|good|for\s+you))\b/iu;
+/**
+ * 29 Dec (S-WN): two careers of the talk to name in a plan, in the order they came up. Only career names count, never a field word ("design", "law"), and
+ * never one a sentence advises against. The plain "engineer" says little, so it stands only with the word before it ("robotics engineer").
+ */
+export function careersOfTalk(replies: readonly string[]): string[] {
+  const names = replies.flatMap((a) => a.split(/(?<=[.!?।])\s+|\n+/u)).filter((s) => !AGAINST_RE.test(s)).flatMap((s) => {
+    const kinds = [...s.matchAll(ENGINEER_KIND_RE)].map((m) => ({ at: m.index, name: `${m[1]!.toLowerCase()} engineer` }));
+    const plain = careerNamesIn(s).filter((name) => name !== "engineer").map((name) => ({ at: CAREERS.find((c) => c.name === name)!.re.exec(s)?.index ?? 0, name }));
+    return [...plain, ...kinds].sort((x, y) => x.at - y.at).map((h) => h.name);
+  });
+  return [...new Set(names)].slice(0, 2);
+}
+
 const FIELD_WORD_RE = /^[a-z ]*(?:science|analytics|analysis|engineering|development|cryptography|medicine|law|architecture|design|aviation|economics|psychology|pharmacy|nursing|journalism|animation)$/u;
 /**
  * 29 Dec (w7 T-03): the carried options of a reply that named careers as fields or in Hindi: the table careers it names, in order,

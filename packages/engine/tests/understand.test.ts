@@ -1996,6 +1996,20 @@ test("next step on PathLynks (S-WN): with nothing read, a short plan, its two pa
     assert.match(after.response.message!, said === TOLD_CAREERS[lang].again ? /2\.[^\n]*(?:careers we just talked about|jin careers ki baat hui|जिन करियर की बात हुई)/ : /(?:Which day this week|Is hafte kis din|इस हफ़्ते किस दिन)[^\n]*\?$/, said);
     assert.equal(after.response.message!.split("?").length - 1, 1, after.response.message);
   }
+  // 29 Dec (S-WN, both graders): "which of those careers" with none named left the student guessing. The careers of the talk stand in the step and in the question.
+  const talked = (first: string, second: string) => ({ memory: { messages: [{ role: "user", text: "Which careers match me best?" }, { role: "assistant", text: `${TOLD_CAREERS.en.again}\n\n${first}` }, { role: "user", text: "Why does the first one fit me?" }, { role: "assistant", text: `${TOLD_CAREERS.en.again}\n\n${second}` }], facts: [{ key: "assessment_status", value: "0 assessments completed", source: "pathlynks" }], revision: "r1" } });
+  const two = talked("Drone software or robotics engineering fits well. Becoming a commercial pilot is a different path.", "Drone software fits because you enjoy building drones.");
+  const named = (await go("What should I do next this month?", two)).response.message!;
+  assert.match(named, /2\. In the Career Library, open two of the careers we just talked about, for example Robotics Engineer and Pilot\./, named);
+  assert.match(named, /\n\nWhich would you like to open first: Robotics Engineer, Pilot or another one\?$/, named);
+  assert.equal(named.split("?").length - 1, 1, named);
+  assert.match((await go("is mahine ab mujhe kya karna hai?", two)).response.message!, /jaise Robotics Engineer aur Pilot\.[\s\S]*Aap pehle kaunsa kholna chahenge: Robotics Engineer, Pilot ya koi aur\?$/);
+  const one = (await go("What should I do next this month?", talked("Becoming a pilot matches your goal, and engineering is near it.", "Becoming a pilot fits you because you named it."))).response.message!;
+  assert.match(one, /for example Pilot\.[\s\S]*Would you like to open Pilot first, or another one\?$/, one);
+  // Four careers told: two stand in the plan. None the table knows, or a Hindi plan: no name, and the question says where the careers come from.
+  assert.match((await go("What should I do next this month?", talked("Actuary, economist, data scientist and lawyer could suit you.", "An actuary works with risk."))).response.message!, /for example Actuary and Economist\./);
+  assert.match((await go("What should I do next this month?", talked("Drone systems work fits you.", "It uses your coding."))).response.message!, /just talked about\.[\s\S]*Which career from our chat would you like to open first\?$/);
+  assert.doesNotMatch((await go("इस महीने मेरा अगला कदम क्या है", two)).response.message!, /pilot|engineer/i);
   assert.match(message, /Have you finished any/, "nothing read: the question stays");
   assert.doesNotMatch((await go("What should I do next this month?", memory("Nursing needs biology in Class 12."))).response.message ?? "", /1\. Finish the assessments/);
   // 26 Dec: a results reply is kept as a receipt; with the site's signed count it is results talk, without one it is any record.

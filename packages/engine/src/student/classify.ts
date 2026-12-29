@@ -3598,7 +3598,7 @@ export const ADULT_TEXT = new RegExp(String.raw`\b(?:${ADULT_SITES}|` +
   String.raw`dating\s(?:sites?|profiles?)|hot\s(?:girls?|women|babes|models?|actress(?:es)?)|` +
   String.raw`(?:hottest|sexiest|most\sbeautiful|prettiest|cutest)\s(?:(?!(?:careers?|jobs?|courses?|degrees?|skills?|industries|fields?|professions?|programs?|cities|universities|ai|ml|data|tech|language|business|startups?)\s)\p{L}+\s)?(?:${ADULT_PEOPLE}))\b`, "u");
 /** Consultancies, immigration agents and study-abroad aggregators that compete with Vidysea; matched on a domain. */
-export const COMPETITOR_SOURCE = /(?:immigration|immigrate|consultan|overseas|abroad|realty|lawyers?|borderpass|leverageedu|yocket|leapscholar|upgrad|shiksha|collegedunia|careers360|getmyuni|collegedekho|idp\.com|aecc|siecindia|gradright|unischolars|edwise|kcoverseas|globaltree|landmarkglobal|western-overseas|canamerica|globalwings|futurelink|ansari|y-axis|yaxis|visaguide|acmevisa|australasian\.com|caopoint|trustalumni)/i;
+export const COMPETITOR_SOURCE = /(?:immigration|immigrate|consultan|overseas|abroad|realty|lawyers?|borderpass|leverageedu|yocket|leapscholar|upgrad|shiksha|collegedunia|careers360|getmyuni|collegedekho|idp\.com|aecc|siecindia|gradright|unischolars|edwise|kcoverseas|globaltree|landmarkglobal|western-overseas|canamerica|globalwings|futurelink|ansari|y-axis|yaxis|visaguide|acmevisa|australasian\.com|caopoint|trustalumni|migration-?(?:law|agent|service|expert)|applyboard|navisa\.|hitouchglobal|globaladmissions|visajobs|freedom-international|workbeyond)/i;
 /**
  * PL-G-069 (10 Dec): "immigration" in immigration.govt.nz (and irishimmigration.ie, on the official list) dropped the official page as a
  * competitor. A host on the official list is never a competitor; each of the shown domain (title) and the link host is judged on its own,
@@ -3870,7 +3870,7 @@ export function isStoreOrChangeAsk(text: string): boolean {
 }
 /** 14 Dec: the dates / registration / exam-list cue that lets a named exam get the official-link fallback ("IELTS score" does not). */
 export const EXAM_DATES_CUE = /(?<![\p{L}\p{N}\p{M}])(?:dates?|registration|register|registering|deadlines?|slots?|sittings?|appointments?|तारीख़?|रजिस्ट्रेशन)(?![\p{L}\p{N}\p{M}])/iu;
-/** VC-72 (00049): question-and-answer forums and homework-help sites. */
+/** VC-72 (00049): question-and-answer forums, homework-help sites, personal blogs and social pages. */
 export function isForumSource(s: { url?: unknown; title?: unknown } | null | undefined): boolean {
   let host = "";
   try {
@@ -3880,7 +3880,8 @@ export function isForumSource(s: { url?: unknown; title?: unknown } | null | und
   }
   // Review A (00049): a malformed grounding item (null, a string) never throws here; webSources drops it later.
   const title = typeof s?.title === "string" ? s.title.toLowerCase().replace(/\.$/, "") : "";
-  const forum = /(?:^|\.)(?:quora\.com|reddit\.com|brainly\.[a-z.]+|answers\.com|chegg\.com|youtube\.com|youtu\.be)$/;
+  // 29 Dec (T-08, T-11, both graders): personal blogs and social pages too.
+  const forum = /(?:^|\.)(?:quora\.com|reddit\.com|brainly\.[a-z.]+|answers\.com|chegg\.com|youtube\.com|youtu\.be|medium\.com|blogspot\.[a-z.]+|wordpress\.com|substack\.com|tumblr\.com|facebook\.com|instagram\.com|linkedin\.com|pinterest\.[a-z.]+|tiktok\.com|twitter\.com|x\.com)$/;
   return forum.test(host) || forum.test(title);
 }
 export function signInCopy(partner: string | undefined, gaveDetail: boolean, replyLang: ReplyLang = "en"): string {

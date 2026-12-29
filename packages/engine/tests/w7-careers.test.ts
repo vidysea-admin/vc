@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolveGuestFollowUp } from "../src/student/graph.js";
-import { careerFieldList, careerFieldNamesIn, careerOf, rankClaimContradicts, yearsReplyFixed } from "../src/student/career-facts.js";
+import { careerFieldList, careerFieldNamesIn, careerOf, careersOfTalk, rankClaimContradicts, yearsReplyFixed } from "../src/student/career-facts.js";
 
 const FEW = "Which of these needs the least years of study?";
 const Q1 = "careers for someone who likes maths";
@@ -562,4 +562,21 @@ test("29 Dec w9: a guest's earlier line that holds something personal or a hard 
 test("29 Dec w9: a second ask in the same message, own records and stress do not take the 'asked before' line", async () => {
   const talk = [{ q: "How much does a masters in Germany cost?", a: "About 11 lakh a year." }];
   for (const t of ["What was I asking before and what does Canada cost?", "What was I asking? Tell me about masters in Canada."]) assert.doesNotMatch((await w9Guest(t, talk, "vidysea-dev")).message, /Your last question here was/u, t);
+});
+
+test("29 Dec (S-WN): the plan names two careers of the talk, never a field word and never one a sentence advises against", () => {
+  assert.deepEqual(careersOfTalk(["Avoid law, it does not suit you. Pilot is better.", "Design thinking helps in any job. Medicine needs biology. Economics matters."]), ["pilot"]);
+  assert.deepEqual(careersOfTalk(["I would not recommend becoming a pilot; a designer fits.", "A lawyer wouldn't suit you. An actuary is not a good match."]), []);
+  assert.deepEqual(careersOfTalk(["Robotics engineering fits well. Becoming a commercial pilot is a different path that needs flying training rather than coding, so it does not directly lead from computer science.", "Drone software fits."]), ["robotics engineer", "pilot"]);
+  assert.deepEqual(careersOfTalk(["An actuary, an economist or a lawyer.", "An actuary works with risk."]), ["actuary", "economist"]);
+  assert.deepEqual(careersOfTalk(["Engineering is near it.", ""]), []);
+});
+
+test("29 Dec (S-WN): the plan's question is about the careers its step names: the saved ones, the named ones, or the chat's", async () => {
+  const { monthPlanText, TOLD_CAREERS } = await import("../src/student/lang.js");
+  const told = [TOLD_CAREERS.en.again], plan = (more: Parameters<typeof monthPlanText>[5]) => monthPlanText("en", "Finish the assessments.", 0, false, told, more);
+  assert.match(plan({ saved: 2, named: ["pilot"] }), /compare two[\s\S]*Which of those careers would you like to open first\?$/);
+  assert.doesNotMatch(plan({ saved: 2, named: ["pilot"] }), /Pilot/);
+  assert.match(plan({ named: ["pilot", "actuary"] }), /for example Pilot and Actuary\.[\s\S]*Pilot, Actuary or another one\?$/);
+  assert.match(plan({}), /just talked about\.[\s\S]*Which career from our chat would you like to open first\?$/);
 });

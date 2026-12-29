@@ -47,3 +47,22 @@ test("27 Dec: a Hindi sentence ends with the Hindi full stop; a title, dots of a
   assert.equal(f("पोर्टल पर देखिए. खर्च कम होगा."), "पोर्टल पर देखिए। खर्च कम होगा।");
   for (const same of ["डॉ. शर्मा से मिलिए।", "यह अच्छा है... फिर भी सोचिए।", "Fees are low. Rent is not.", "B.Sc. करना है।"]) assert.equal(f(same), same);
 });
+
+test("29 Dec (T-11 on a phone): a list the first sentence names keeps one short line for each name, whether or not the lines end in a full stop", () => {
+  const lead = "Financial analyst, economic consultant, policy analyst, and market research analyst.";
+  const lines = ["Financial analyst: reads company accounts and advises on investments.", "Economic consultant: studies markets for companies.", "Policy analyst: checks what a public scheme changes.", "Market research analyst: studies what customers buy."];
+  const want = [lead, ...lines].join("\n");
+  for (const sep of [" ", "\n", "\n\n"]) assert.equal(chatLength([lead, ...lines].join(sep)), want, JSON.stringify(sep));
+  // the same list with no full stop on the first line, and text after the list
+  assert.equal(chatLength([lead.slice(0, -1), ...lines].join("\n")), [lead.slice(0, -1), ...lines].join("\n"));
+  assert.equal(chatLength(`${[lead, ...lines].join(" ")} All of them need statistics. Third thing.`), want);
+  assert.equal(chatLength("वित्तीय विश्लेषक और अर्थशास्त्री अच्छे विकल्प हैं। वित्तीय विश्लेषक: कंपनियों के खाते पढ़ते हैं। अर्थशास्त्री: बाज़ार का अध्ययन करते हैं। तीसरी बात।"), "वित्तीय विश्लेषक और अर्थशास्त्री अच्छे विकल्प हैं।\nवित्तीय विश्लेषक: कंपनियों के खाते पढ़ते हैं।\nअर्थशास्त्री: बाज़ार का अध्ययन करते हैं।");
+  // five lines at most; a label the first sentence does not name is no part of the list; one line stays one line
+  assert.equal(chatLength("A nurse, a pilot, a lawyer, a doctor, a designer and a chef. Nurse: cares. Pilot: flies. Lawyer: argues. Doctor: treats. Designer: draws. Chef: cooks.").split("\n").length, 6);
+  assert.equal(chatLength("Law and design suit you. Note: rules change. Tip: ask your school. Law: cases."), "Law and design suit you. Note: rules change.");
+  assert.equal(chatLength("Notes on engineering and law. Note: rules change. Law: cases."), "Notes on engineering and law. Note: rules change.");
+  assert.equal(chatLength("Lawn care and piloting. Law: cases. Pilot: flies."), "Lawn care and piloting. Law: cases.");
+  assert.equal(chatLength("Nurses and pilots help people. Nurse: cares. Pilots: fly. Third."), "Nurses and pilots help people.\nNurse: cares.\nPilots: fly.");
+  assert.equal(chatLength("Law suits you. Law: you argue cases. It pays well. Third."), "Law suits you. Law: you argue cases.");
+  assert.equal(chatLengthFor([lead, ...lines].join(" "), "in one line, which careers suit economics?"), lead);
+});

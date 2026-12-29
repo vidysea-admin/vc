@@ -4688,6 +4688,12 @@ test("VC-72 / PL-33 (00049): search-results pages and forum pages are never sour
   assert.equal(isForumSource({ url: "https://www.daad.de/", title: "daad.de" }), false);
   assert.equal(isForumSource(null), false, "a malformed grounding item never throws");
   assert.equal(isForumSource({ url: "https://quora.com./x", title: "x" }), true, "trailing-dot host");
+  // 29 Dec (T-08, T-11, both graders): a personal blog or a social page is no source for a student either; a university's own blog is.
+  for (const h of ["medium.com", "someone.medium.com", "studyblog.blogspot.com", "studyblog.blogspot.in", "studyblog.wordpress.com", "x.substack.com", "www.facebook.com", "www.linkedin.com", "www.instagram.com", "x.com", "www.pinterest.com"]) {
+    assert.equal(isForumSource({ url: `https://${h}/a`, title: "A page" }), true, h);
+    assert.equal(isForumSource({ url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc", title: h }), true, `title ${h}`);
+  }
+  for (const h of ["blogs.ucd.ie", "blog.daad.de", "wordpress.org", "www.netflix.com", "mediums.com", "www.beanactuary.org", "blogs.lse.ac.uk"]) assert.equal(isForumSource({ url: `https://${h}/a`, title: h }), false, h);
   assert.equal(isStoreOrChangeAsk("Update my profile"), true);
   assert.equal(isStoreOrChangeAsk("Show me my saved grades"), false);
   const grounded = new MockGroundedAnswerer(groundedOk({ sources: [

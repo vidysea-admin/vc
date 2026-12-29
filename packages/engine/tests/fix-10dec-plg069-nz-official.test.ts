@@ -34,7 +34,9 @@ test("PL-G-069 cause 1: no host on the official list is ever treated as a compet
 
 test("PL-G-069 hostile: consultancies and look-alike domains are still competitors", () => {
   for (const h of ["nzimmigration.co.nz", "immigrationexperts.com", "abroad-consultants.in", "immigration-lawyers.co.uk", "y-axis.com", "leapscholar.com",
-    "fundabroad.com", "immigration.govt.nz.example.com", "govt-immigration.com", "overseaseducation.in"]) {
+    "fundabroad.com", "immigration.govt.nz.example.com", "govt-immigration.com", "overseaseducation.in",
+    // 29 Dec: seen as sources in the 36 journeys of the v14 round
+    "oneplanetmigrationlaw.com.au", "applyboard.com", "navisa.in", "hitouchglobal.com", "globaladmissions.com", "visajobs.ie", "freedom-international.in", "workbeyond.com", "bestmigrationagents.com.au"]) {
     assert.equal(isCompetitorSource({ title: h, url: REDIRECT }), true, `title ${h}`);
     assert.equal(isCompetitorSource({ title: "Some page", url: `https://${h}/x` }), true, `host ${h}`);
   }
@@ -93,6 +95,7 @@ test("review A (10 Dec): an open official rule never exempts a look-alike agent;
   // A bare official title beside a link host that is neither the redirect nor official is not trusted.
   assert.equal(isCompetitorSource({ title: "immigration.govt.nz", url: "https://randomagent.com/x" }), true);
   // Ordinary university hosts on the open rules stay sources (no competitor word).
+  for (const h of ["migrationsverket.se", "migration.gv.at", "www.studyinnl.org", "ind.nl", "www.mastersportal.com"]) assert.equal(isCompetitorSource({ title: h, url: REDIRECT }), false, h);
   for (const h of ["uni-mannheim.de", "tu-dresden.de", "iitb.ac.in", "harvard.edu"]) assert.equal(isCompetitorSource({ title: h, url: REDIRECT }), false, h);
 });
 

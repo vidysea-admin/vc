@@ -883,12 +883,29 @@ function endsSentence(before: string, after: string): boolean {
   return true;
 }
 /**
+ * 29 Dec (T-11 on a phone): "Financial analyst, policy analyst and economist. Financial analyst: reads accounts. Policy analyst: ..." lost every line but the
+ * first to the two-sentence cut, while the same list without full stops kept them all. When the opening names each label, the opening and one sentence per label
+ * stay, five labels at most, a line each. Undefined = no such list (a "Note:" or a label the opening does not name, as a whole word, is none).
+ */
+const ASIDE_LABEL_RE = /^(?:notes?|tips?|warnings?|remember|important|examples?|sources?)$/u;
+function namedList(t: string): string | undefined {
+  const parts = t.split(/(?:(?<=[.!?।])\s+|\s*\n\s*)(?=[\p{Lu}\p{Script=Devanagari}][\p{L}\p{M}/&' -]{1,40}:\s)/u);
+  const lead = parts[0]!, low = lead.toLowerCase();
+  if (firstSentences(lead) !== lead) return undefined;
+  const named = (label: string): boolean => !ASIDE_LABEL_RE.test(label) && new RegExp(`(?<![\\p{L}\\p{M}])${label.replace(/s$/u, "")}(?:e?s)?(?![\\p{L}\\p{M}])`, "u").test(low);
+  const lines = parts.slice(1), stop = lines.findIndex((p) => !named(p.slice(0, p.indexOf(":")).toLowerCase()));
+  const kept = (stop < 0 ? lines : lines.slice(0, stop)).slice(0, 5).map((p) => firstSentences(p, 1));
+  return kept.length < 2 ? undefined : [lead, ...kept].join("\n");
+}
+/**
  * The first `CHAT_MAX_SENTENCES` sentences of a model-written answer (owner, 28 Nov 2026: WhatsApp-length replies). Only a real sentence end
  * cuts (see `endsSentence`); a decimal, an abbreviation, initials or a numbered step never does. Text of two sentences or fewer comes back
  * trimmed but otherwise unchanged. The caller runs every output guard on the FULL text before cutting.
  */
 export function chatLength(text: string, max: number = CHAT_MAX_SENTENCES): string {
   const t = text.trim();
+  const list = max < 2 ? undefined : namedList(t);
+  if (list !== undefined) return list;
   // 24 Dec (T-12): "Canada: ... Australia: ..." is one short part per country; the cut is made in each part, or the second country is lost.
   const parts = t.split(/(?<=[.!?।])\s+(?=[\p{Lu}\p{Script=Devanagari}][\p{L}\p{M} ]{1,30}:\s)/u);
   if (parts.length === 2 && parts.every((p) => /^[\p{Lu}\p{Script=Devanagari}][\p{L}\p{M} ]{1,30}:\s/u.test(p))) return parts.map((p) => firstSentences(p, max)).join("\n\n");
@@ -1004,9 +1021,9 @@ export const MONTH_PLAN: Readonly<Record<"en" | "hi-Latn" | "hi", Readonly<Recor
 });
 /** 28 Dec (S-WN, a grader): the plan's second step and its question. With none finished by the site's own count, the plan never asks back whether one is; careers just talked over are the ones to open. Hindi and Hinglish not human-vetted. */
 const MONTH_STEP = {
-  en: { open: "Open two careers in the Career Library.", openTold: "In the Career Library, open two of the careers we just talked about.", askTold: "Which of those careers would you like to open first?", askNone: "Which day this week could you work on an assessment?" },
-  "hi-Latn": { open: "Career Library mein do careers kholiye.", openTold: "Abhi jin careers ki baat hui, unmein se do Career Library mein kholiye.", askTold: "Unmein se aap pehle kaunsa kholna chahenge?", askNone: "Is hafte kis din aap kisi assessment par kaam kar sakte hain?" },
-  hi: { open: "करियर लाइब्रेरी में दो करियर खोलिए।", openTold: "अभी जिन करियर की बात हुई, उनमें से दो करियर लाइब्रेरी में खोलिए।", askTold: "उनमें से आप पहले कौन सा खोलना चाहेंगे?", askNone: "इस हफ़्ते किस दिन आप किसी असेसमेंट पर काम कर सकते हैं?" },
+  en: { open: "Open two careers in the Career Library.", openTold: "In the Career Library, open two of the careers we just talked about.", askTold: "Which of those careers would you like to open first?", askChat: "Which career from our chat would you like to open first?", askNone: "Which day this week could you work on an assessment?" },
+  "hi-Latn": { open: "Career Library mein do careers kholiye.", openTold: "Abhi jin careers ki baat hui, unmein se do Career Library mein kholiye.", askTold: "Unmein se aap pehle kaunsa kholna chahenge?", askChat: "Hamari baat mein aaye careers mein se aap pehle kaunsa kholna chahenge?", askNone: "Is hafte kis din aap kisi assessment par kaam kar sakte hain?" },
+  hi: { open: "करियर लाइब्रेरी में दो करियर खोलिए।", openTold: "अभी जिन करियर की बात हुई, उनमें से दो करियर लाइब्रेरी में खोलिए।", askTold: "उनमें से आप पहले कौन सा खोलना चाहेंगे?", askChat: "हमारी बातचीत में आए करियर में से आप पहले कौन सा खोलना चाहेंगे?", askNone: "इस हफ़्ते किस दिन आप किसी असेसमेंट पर काम कर सकते हैं?" },
 } as const;
 /** 28 Dec (unit next): an activity that is ready goes first, with the reason; times only when the student named a period; the saved careers when they could be read.
  *  Hindi and Hinglish not human-vetted. */
@@ -1015,19 +1032,28 @@ const MONTH_NEXT = {
   "hi-Latn": { quest: "Career Quest kholiye aur agli activity kijiye jo PathLynks ne aapke liye taiyaar rakhi hai. Woh abhi wahan intezaar kar rahi hai.", saved: "Jo careers aapne save kiye hain unhe dekhiye aur do ko compare kijiye.", savedUnread: "Mujhe abhi aapke saved careers padh nahi paaye.", when: ["ho sake to is hafte", "ho sake to agle hafte", "ho sake to mahine ke end tak"] },
   hi: { quest: "\"करियर की खोज\" खोलिए और अगली गतिविधि कीजिए जो PathLynks ने आपके लिए तैयार रखी है। वह अभी वहाँ इंतज़ार कर रही है।", saved: "जो करियर आपने सहेजे हैं उन्हें देखिए और दो की तुलना कीजिए।", savedUnread: "मुझसे अभी आपके सहेजे हुए करियर पढ़ नहीं गए।", when: ["हो सके तो इस हफ़्ते", "हो सके तो अगले हफ़्ते", "हो सके तो महीने के अंत तक"] },
 } as const;
+/** 29 Dec (S-WN, both graders): the careers of the talk, by name, in the step and in its question. The names are the career table's English ones, so a Hindi plan names none. Hinglish not human-vetted. */
+const namedStep = (lang: "en" | "hi-Latn" | "hi", names: readonly string[]): { open: string; ask: string } | undefined => {
+  // They stand as page names: "Pilot", "Robotics Engineer".
+  const [a, b] = names.map((n) => n.replace(/(?<![\p{L}\p{M}])\p{Ll}/gu, (x) => x.toUpperCase())), said = MONTH_STEP[lang].openTold.replace(/[.।]$/u, "");
+  if (a === undefined || lang === "hi") return undefined;
+  if (lang === "hi-Latn") return { open: `${said}, jaise ${b === undefined ? a : `${a} aur ${b}`}.`, ask: b === undefined ? `Aap pehle ${a} kholna chahenge ya koi aur?` : `Aap pehle kaunsa kholna chahenge: ${a}, ${b} ya koi aur?` };
+  return { open: `${said}, for example ${b === undefined ? a : `${a} and ${b}`}.`, ask: b === undefined ? `Would you like to open ${a} first, or another one?` : `Which would you like to open first: ${a}, ${b} or another one?` };
+};
 /** `done` = how many assessments the site signed as finished, undefined when it signed no count.
  *  `more.activityFirst` = the site's next activity is ready (it is the first step, with no trailing pointer); `more.period` = add times; `more.saved` = saved careers counted, or "unread". */
-export function monthPlanText(lang: "en" | "hi-Latn" | "hi", first: string, done: number | undefined, activity: boolean, replies: readonly string[], more: { activityFirst?: boolean; period?: boolean; saved?: number | "unread" } = {}): string {
+export function monthPlanText(lang: "en" | "hi-Latn" | "hi", first: string, done: number | undefined, activity: boolean, replies: readonly string[], more: { activityFirst?: boolean; period?: boolean; saved?: number | "unread"; named?: readonly string[] } = {}): string {
   const words = MONTH_PLAN[lang], step = MONTH_STEP[lang], next = MONTH_NEXT[lang];
   const told = done === 0 && replies.some((a) => Object.values(TOLD_CAREERS).some((w) => a.includes(w.from) || a.includes(w.again)));
-  const open = typeof more.saved === "number" && more.saved > 0 ? next.saved : told ? step.openTold : step.open;
+  const saved = typeof more.saved === "number" && more.saved > 0, names = told ? namedStep(lang, more.named ?? []) : undefined;
+  const open = saved ? next.saved : told ? names?.open ?? step.openTold : step.open;
   let plan = words.plan.replace("{first}", () => more.activityFirst ? next.quest : first).replace("{open}", () => open);
   if (more.period) {
     let i = 0;
     plan = plan.split("\n").map((l) => (/^[123]\. /.test(l) ? `${l} (${next.when[i++]})` : l)).join("\n");
   }
   return [...(done === undefined ? [words.unseen] : []), plan, ...(activity && !more.activityFirst ? [words.activity] : []), ...(more.saved === "unread" ? [next.savedUnread] : []),
-    done ? words.askDone : told ? step.askTold : done === 0 ? step.askNone : words.askStart].join("\n\n");
+    done ? words.askDone : told ? (saved ? step.askTold : names?.ask ?? step.askChat) : done === 0 ? step.askNone : words.askStart].join("\n\n");
 }
 /** 28 Dec (unit next): "what should I do next?" on Vidysea, from the student's own records. Only counts and near-date flags go in; no name, count or date
  *  is ever written into the message. Hindi and Hinglish are not human-vetted. */
