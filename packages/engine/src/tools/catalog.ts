@@ -1215,7 +1215,8 @@ export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
     const hasNum = (n: string): RegExp => new RegExp(`(?<![\\d.,])${n}(?![\\d.,]?\\d)`, "u");
     // Review (28 Dec): shortened only when the reply is certainly the same rule: its own country alone, and each limit beside its own words (term, holiday). Else the whole line.
     const places = countriesInLocalized(reply).filter((c) => c !== "india");
-    const parts = said.replace(/\u093C/gu, "").replace(/\b(?:outside|out\s+of|non)[-\s]term(?:\s+time)?\b/giu, " HOLIDAYS ").split(/[.;,\n]|\b(?:and|while|aur|jabki)\b|और/iu);
+    // 30 Dec (T-01, live): the closing question states no limit ("Kya aap padhai ke baad ke work permit ke baare mein jaanna chahte hain?"), so its words never join the limit before it.
+    const parts = said.replace(/[^.!?।\n]*\?/gu, " ").replace(/\u093C/gu, "").replace(/\b(?:outside|out\s+of|non)[-\s]term(?:\s+time)?\b/giu, " HOLIDAYS ").split(/[.;,\n]|\b(?:and|while|aur|jabki)\b|और/iu);
     // 29 Dec: "40 ghante" can follow its months ("June se September aur 15 December se 15 January mein 40 ghante"): a part with no limit of its own belongs to the next part that has one (the last one: to the one before).
     const LIMIT = /(?<![\d.,])(?:20|40)(?![\d.,]?\d)/u, clauses: string[] = [];
     let carry = "";
@@ -3105,6 +3106,8 @@ export function studyBudgetOf(text: string, carried = false): StudyBudget | unde
   const topic = carried ? ask.replace(/^(?:tell me about|i want to|i am interested in) /, "")
     : /^(?:how much|what) (?:does|would|will) (.+) cost$/.exec(direct)?.[1]
       ?? /^(?:how much|what) (?:does|would|will) it cost to (.+)$/.exec(direct)?.[1]
+      // 30 Dec (w15): "how much does it cost in the Netherlands?", asked right after another country, named the place and got a general web answer.
+      ?? /^(?:how much|what) (?:does|would|will) it cost (in (?:the )?[a-z]+)$/.exec(direct)?.[1]?.replace(/^/, "study ")
       ?? /^(?:(?:what is|what's) the )?costs? of (.+)$/.exec(direct)?.[1]
       ?? /^(.+) costs?$/.exec(direct)?.[1] ?? "";
   if (/^(?:(?:doing |do )?(?:a )?(?:master['’]?s|ms|msc)(?: degree)? in ireland|ireland (?:master['’]?s|ms|msc))$/.test(topic)) return "ie-masters";
