@@ -331,6 +331,23 @@ export const SMALL_TALK_HI = Object.freeze({
   thanks: "कोई बात नहीं! आगे आप क्या जानना चाहेंगे?",
   help: "मैं करियर, कोर्स और पढ़ाई के विकल्प समझने में आपकी मदद के लिए यहाँ हूँ। इस साइट का इस्तेमाल कैसे करें, यह भी मुझसे पूछ सकते हैं। सामान्य सवालों के लिए साइन इन ज़रूरी नहीं है।",
 });
+/** 29 Dec (w7 T-05): a greeting reply (not thanks, goodbye or help) is followed by 3 short starter questions, the widget's own starters per site and language. */
+const GREETING_STARTERS = Object.freeze({
+  pathlynks: { en: ["Which careers suit my interests?", "What can I study after Class 10?", "How do I choose my subjects?"],
+    "hi-Latn": ["Meri ruchi ke hisaab se kaun se career theek rahenge?", "10th ke baad kya-kya padha ja sakta hai?", "Main apne subjects kaise chunun?"],
+    hi: ["मेरी रुचि के हिसाब से कौन से करियर ठीक रहेंगे?", "10वीं के बाद क्या-क्या पढ़ा जा सकता है?", "मैं अपने विषय कैसे चुनूँ?"] },
+  vidysea: { en: ["Which countries are good for my course?", "How do I shortlist universities?", "What do I need to apply abroad?"],
+    "hi-Latn": ["Mere course ke liye kaun se desh achhe hain?", "University ki shortlist kaise banaun?", "Videsh mein apply karne ke liye kya chahiye?"],
+    hi: ["मेरे कोर्स के लिए कौन से देश अच्छे हैं?", "यूनिवर्सिटी की शॉर्टलिस्ट कैसे बनाऊँ?", "विदेश में आवेदन के लिए क्या चाहिए?"] },
+  any: { en: ["Which careers suit my interests?", "Which course should I take after school?", "How do I choose a college?"],
+    "hi-Latn": ["Meri ruchi ke hisaab se kaun se career theek rahenge?", "School ke baad mujhe kaun sa course lena chahiye?", "College kaise chunun?"],
+    hi: ["मेरी रुचि के हिसाब से कौन से करियर ठीक रहेंगे?", "स्कूल के बाद मुझे कौन सा कोर्स लेना चाहिए?", "कॉलेज कैसे चुनूँ?"] },
+} as const);
+/** True for the greeting lines of publicSmallTalkReply. */
+export const isGreetingReply = (message: string): boolean => /^(?:Hello!|Namaste!|नमस्ते!)/u.test(message);
+export function greetingChips(site: "pathlynks" | "vidysea" | undefined, lang: "en" | "hi-Latn" | "hi"): { label: string; ask: string }[] {
+  return GREETING_STARTERS[site ?? "any"][lang].map((q) => ({ label: q, ask: q }));
+}
 /** Exact public small-talk only. Caller must retain crisis/consent/privacy guards before using the reply. */
 export function publicSmallTalkReply(text: string): string | undefined {
   const t = (text ?? "").normalize("NFKC").trim().toLowerCase();

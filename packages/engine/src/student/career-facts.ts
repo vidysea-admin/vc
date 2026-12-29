@@ -6,7 +6,7 @@
  * A figure may be a range: `years` is the low number, `high` the top; the "least" pick compares the low number, and rows
  * whose ranges overlap are called "about the same". Never name a source in the student's reply.
  */
-import { LIKING_RE } from "./classify.js";
+import { LIKING_RE, fieldOptionItems, pathlynksSubjectWords } from "./classify.js";
 import { countriesInLocalized, type ReplyLang } from "./lang.js";
 
 type Words = { readonly en: string; readonly hl: string; readonly hi: string };
@@ -42,32 +42,32 @@ export interface Career {
   readonly say?: Words;
   readonly route: Route;
   /** Entrance test or gate that is well known for this way in (point 3), "" when there is none to name. */
-  readonly exam?: { readonly names: string; readonly re: RegExp; readonly en: string; readonly hl: string; readonly hi: string };
+  readonly exam?: { readonly names: string; readonly re: RegExp; readonly en: string; readonly hl: string; readonly hi: string; /** The short exam name the question back uses (29 Dec w7 fix), never a word cut from the long text. */ readonly short: Words };
 }
-const exam = (names: string, en: string, hl: string, hi: string, re = new RegExp(names.split(/,\s*/u).join("|"), "iu")) => ({ names, re, en, hl, hi });
+const exam = (names: string, en: string, hl: string, hi: string, short: Words, re = new RegExp(names.split(/,\s*/u).join("|"), "iu")) => ({ names, re, en, hl, hi, short });
 
 export const CAREERS: readonly Career[] = [
   { name: "data scientist", re: /\bdata\s+scientists?\b/iu, years: 4, route: "b4s" },
   { name: "data analyst", re: /\bdata\s+analysts?\b/iu, years: 3, route: "b3" },
   { name: "actuary", re: /\bactuar(?:y|ies)\b/iu, years: 5, high: 8, route: "actuary", say: { en: "5 to 8 years to qualify fully", hl: "poori tarah qualify hone mein 5 se 8 saal", hi: "पूरी तरह क्वालिफ़ाई होने में 5 से 8 साल" },
-    exam: exam("ACET", "ACET (after class 12)", "ACET (12th ke baad)", "एसीईटी (12वीं के बाद)") },
+    exam: exam("ACET", "ACET (after class 12)", "ACET (12th ke baad)", "एसीईटी (12वीं के बाद)", { en: "ACET", hl: "ACET", hi: "एसीईटी" }) },
   { name: "financial analyst", re: /\bfinancial\s+analysts?\b/iu, years: 3, route: "fin" },
   { name: "cryptographer", re: /\bcryptographers?\b/iu, years: 4, route: "b4s" },
   { name: "software developer", re: /\bsoftware\s+(?:developers?|engineers?)\b/iu, years: 3, high: 4, route: "b34" },
   { name: "engineer", re: /\b(?:civil|mechanical|electrical|electronics|chemical)\s+engineers?\b|\bengineers?\b/iu, years: 4, route: "b4",
-    exam: exam("JEE", "JEE (Main, and Advanced for the IITs)", "JEE (Main, IIT ke liye Advanced)", "जेईई (मेन, आईआईटी के लिए एडवांस्ड)") },
+    exam: exam("JEE", "JEE (Main, and Advanced for the IITs)", "JEE (Main, IIT ke liye Advanced)", "जेईई (मेन, आईआईटी के लिए एडवांस्ड)", { en: "JEE", hl: "JEE", hi: "जेईई" }) },
   { name: "doctor", re: /\bdoctors?\b|\bmbbs\b/iu, years: 5.5, route: "mbbs",
-    exam: exam("NEET", "NEET-UG", "NEET-UG", "नीट-यूजी") },
+    exam: exam("NEET", "NEET-UG", "NEET-UG", "नीट-यूजी", { en: "NEET", hl: "NEET", hi: "नीट" }) },
   { name: "lawyer", re: /\blawyers?\b|\badvocates?\b/iu, years: 5, route: "law5",
-    exam: exam("CLAT", "CLAT for the 5-year law degree after class 12 (the 3-year LLB after any degree takes its own tests)", "12th ke baad 5 saal ki law degree ke liye CLAT (kisi bhi degree ke baad 3 saal ki LLB ke apne tests hote hain)", "12वीं के बाद 5 साल की लॉ डिग्री के लिए क्लैट (किसी भी डिग्री के बाद 3 साल की एलएलबी के अपने टेस्ट होते हैं)") },
+    exam: exam("CLAT", "CLAT (the 3-year LLB after any degree takes its own tests)", "CLAT (kisi bhi degree ke baad 3 saal ki LLB ke apne tests hote hain)", "क्लैट (किसी भी डिग्री के बाद 3 साल की एलएलबी के अपने टेस्ट होते हैं)", { en: "CLAT", hl: "CLAT", hi: "क्लैट" }) },
   { name: "architect", re: /\barchitects?\b/iu, years: 5, route: "barch",
-    exam: exam("NATA, JEE Paper 2", "NATA or JEE Main Paper 2", "NATA ya JEE Main Paper 2", "नाटा या जेईई मेन पेपर 2") },
+    exam: exam("NATA, JEE Paper 2", "NATA or JEE Main Paper 2", "NATA ya JEE Main Paper 2", "नाटा या जेईई मेन पेपर 2", { en: "NATA", hl: "NATA", hi: "नाटा" }) },
   { name: "designer", re: /\b(?:graphic|fashion|product|ux|ui|interior)?\s*designers?\b/iu, years: 4, route: "b4d",
-    exam: exam("NID DAT, NIFT, UCEED", "NID DAT, NIFT or UCEED", "NID DAT, NIFT ya UCEED", "एनआईडी डैट, निफ्ट या यूसीड", /NID|NIFT|UCEED/iu) },
+    exam: exam("NID DAT, NIFT, UCEED", "NID DAT, NIFT or UCEED", "NID DAT, NIFT ya UCEED", "एनआईडी डैट, निफ्ट या यूसीड", { en: "NID DAT, NIFT or UCEED", hl: "NID DAT, NIFT ya UCEED", hi: "एनआईडी डैट, निफ्ट या यूसीड" }, /NID|NIFT|UCEED/iu) },
   { name: "chartered accountant", re: /\bchartered\s+accountants?\b|\bCA\b/u, years: 3.5, high: 5, route: "ca", say: { en: "at least 3 and a half years, usually 4 to 5", hl: "kam se kam saade 3 saal, aam taur par 4 se 5 saal", hi: "कम से कम साढ़े 3 साल, आमतौर पर 4 से 5 साल" },
-    exam: exam("CA Foundation", "the CA Foundation exam", "CA Foundation exam", "सीए फाउंडेशन परीक्षा") },
+    exam: exam("CA Foundation", "the CA Foundation exam", "CA Foundation exam", "सीए फाउंडेशन परीक्षा", { en: "the CA Foundation exam", hl: "CA Foundation exam", hi: "सीए फाउंडेशन परीक्षा" }) },
   { name: "defence officer", re: /\b(?:army|navy|air\s*force|defen[cs]e)\s+(?:officers?|careers?)\b/iu, years: 4, route: "nda",
-    exam: exam("NDA", "the NDA exam (after class 12)", "NDA exam (12th ke baad)", "एनडीए परीक्षा (12वीं के बाद)") },
+    exam: exam("NDA", "the NDA exam (after class 12)", "NDA exam (12th ke baad)", "एनडीए परीक्षा (12वीं के बाद)", { en: "the NDA exam", hl: "NDA exam", hi: "एनडीए परीक्षा" }) },
   { name: "pilot", re: /\bpilots?\b/iu, years: 2, high: 3, route: "pilot" },
   { name: "economist", re: /\beconomists?\b/iu, years: 5, route: "ma5" },
   { name: "psychologist", re: /\bpsychologists?\b/iu, years: 5, route: "psy" },
@@ -102,6 +102,105 @@ export function careerNamesIn(text: string): string[] {
     if (m !== null && !found.some((f) => m.index < f.end && f.at < m.index + m[0].length)) found.push({ at: m.index, end: m.index + m[0].length, name: c.name });
   }
   return found.sort((a, b) => a.at - b.at).map((f) => f.name);
+}
+
+/**
+ * 29 Dec (w7 T-03): the other ways a previous reply names a career: the field ("data science", "actuarial science"), the person in
+ * plural, Hindi spellings. Used only to carry a list and to check a reply, never for the plain career words of careerNamesIn.
+ */
+const L = String.raw`(?<![\p{L}\p{M}])`, R = String.raw`(?![\p{L}\p{M}])`;
+const FIELD_ALT: Readonly<Record<string, string>> = {
+  "data scientist": String.raw`data\s+scien(?:ce|tists?)|डेटा\s+साइं(?:स|टिस्ट)|डाटा\s+साइं(?:स|टिस्ट)`,
+  "data analyst": String.raw`data\s+(?:analytics|analysis)|डेटा\s+(?:एनालिस्ट|एनालिटिक्स)`,
+  actuary: String.raw`actuarial(?:\s+science)?|actuaries|एक्चुअरी|एक्चुरी|बीमांकक`,
+  "financial analyst": String.raw`financial\s+analysis|फाइनेंशियल\s+एनालिस्ट|वित्तीय\s+विश्लेषक`,
+  cryptographer: String.raw`cryptography|क्रिप्टोग्राफ(?:र|ी)`,
+  "software developer": String.raw`software\s+(?:engineering|development)|सॉफ्टवेयर\s+(?:डेवलपर|इंजीनियर(?:िंग)?)`,
+  engineer: String.raw`इंजीनियर(?:िंग)?`,
+  doctor: String.raw`medicine|डॉक्टर|एमबीबीएस`,
+  lawyer: String.raw`law|वकील|एडवोकेट`,
+  architect: String.raw`architecture|आर्किटेक्ट`,
+  designer: String.raw`design|डिज़ाइनर|डिजाइनर`,
+  "chartered accountant": String.raw`चार्टर्ड\s+अकाउंटेंट|सीए`,
+  "defence officer": String.raw`सेना\s+अधिकारी|army\s+officer`,
+  pilot: String.raw`aviation|पायलट`,
+  economist: String.raw`economics|अर्थशास्त्री`,
+  psychologist: String.raw`psychology|मनोवैज्ञानिक`,
+  pharmacist: String.raw`pharmacy|फार्मासिस्ट`,
+  nurse: String.raw`nursing|नर्स`,
+  journalist: String.raw`journalism|पत्रकार`,
+  animator: String.raw`animation|एनिमेटर`,
+};
+interface CareerHit { readonly at: number; readonly end: number; readonly name: string }
+function careerFieldHits(text: string): CareerHit[] {
+  const found: CareerHit[] = [];
+  for (const c of CAREERS) {
+    const alt = FIELD_ALT[c.name];
+    const re = new RegExp(alt === undefined ? c.re.source : `(?:${c.re.source})|${L}(?:${alt})${R}`, c.re.flags.replace("g", "") + (c.re.flags.includes("u") ? "" : "u"));
+    const m = re.exec(text);
+    if (m !== null && !found.some((f) => m.index < f.end && f.at < m.index + m[0].length)) found.push({ at: m.index, end: m.index + m[0].length, name: c.name });
+  }
+  return found.sort((a, b) => a.at - b.at);
+}
+/** The table careers a text names, by career name, field, person, plural or Hindi spelling, once each, in order. */
+export const careerFieldNamesIn = (text: string): string[] => careerFieldHits(text).map((h) => h.name);
+
+/**
+ * 29 Dec (w7 T-03): the carried options of a reply that named careers as fields or in Hindi: the table careers it names, in order,
+ * and the closed option words that match none of them, kept by their own words so the answer can say they have no figure.
+ * [] when fewer than two table careers are named.
+ */
+export function careerFieldList(answer: string, words: readonly string[], max: number): string[] {
+  const hits = careerFieldHits(answer);
+  if (hits.length < 2) return [];
+  const rest = words.filter((w) => !hits.some((h) => careerOf(w)?.name === h.name || answer.slice(h.at, h.end).toLowerCase().includes(w.toLowerCase().slice(0, 5)) || h.name.includes(w.toLowerCase().slice(0, 5))));
+  return [...hits.map((h) => h.name), ...rest].slice(0, max);
+}
+const YEARS_AT_RE = /(\d+(?:\.\d+)?)(?:\s*(?:-|to|se|से)\s*\d+(?:\.\d+)?)?\s*(?:years?|yrs?|saal|साल)/iu;
+const CLAUSE_CUT_RE = /[,;:]|(?<![\p{L}\p{M}])(?:and|but|while|whereas|aur|lekin|par)(?![\p{L}\p{M}])|और|लेकिन/giu;
+const LOW_CLAIM_RE = /(?<![\p{L}\p{M}])(?:the\s+(?:least|fewest|shortest|lowest)|sabse\s+(?:kam|chhot[ae]|chota|kum))(?![\p{L}\p{M}])|सबसे\s+(?:कम|छोटा|छोटी)/giu;
+const HIGH_CLAIM_RE = /(?<![\p{L}\p{M}])(?:the\s+(?:most|longest|highest|maximum)|sabse\s+(?:zyada|jyada|lamb[ae]|bada|bade))(?![\p{L}\p{M}])|सबसे\s+(?:ज़्यादा|ज्यादा|लंबा|लम्बा|बड़ा)/giu;
+/** A claim about pay is no claim about years: "doctor earns the most". */
+const PAY_RE = /(?<![\p{L}\p{M}])(?:earns?|earning|salary|salaries|pay|pays|paid|paying|income|money|kamat[ae]|kamai|paisa|paise|vetan)(?![\p{L}\p{M}])|कमा|सैलरी|वेतन|कमाई|पैसे|पैसा/iu;
+/**
+ * True when a "the least / the longest" claim is contradicted by the reply's own figures. The claimed career is the one NEAREST to the claim word
+ * (before or after it), its figure is its first figure in the reply, and a claim about pay is ignored. English, Hinglish and Hindi.
+ */
+export function rankClaimContradicts(text: string): boolean {
+  const first = new Map<string, number>();
+  const sentences = text.split(/(?<=[.!?।])\s+/u);
+  const hitsOf = sentences.map((sent) => careerFieldHits(sent));
+  sentences.forEach((sent, si) => {
+    const hits = hitsOf[si]!;
+    hits.forEach((h, i) => {
+      const seg = sent.slice(h.end, hits[i + 1]?.at ?? sent.length);
+      const m = YEARS_AT_RE.exec(seg);
+      if (m !== null && seg.slice(0, m.index).length <= 60 && !first.has(h.name)) first.set(h.name, Number(m[1]));
+    });
+  });
+  // A career named twice in one sentence is one hit there: its figure may stand in the later clause ("Doctor sabse kam: engineer 4 saal, doctor 5.5 saal").
+  for (const part of sentences.flatMap((sent) => sent.split(/[,;:]/u))) {
+    for (const h of careerFieldHits(part)) { const m = YEARS_AT_RE.exec(part.slice(h.end)); if (m !== null && m.index <= 60 && !first.has(h.name)) first.set(h.name, Number(m[1])); }
+  }
+  for (let si = 0; si < sentences.length; si++) {
+    const sent = sentences[si]!, hits = hitsOf[si]!;
+    if (PAY_RE.test(sent) || hits.length === 0) continue;
+    for (const [re, low] of [[LOW_CLAIM_RE, true], [HIGH_CLAIM_RE, false]] as const) {
+      for (const w of sent.matchAll(re)) {
+        const at = w.index!, end = at + w[0].length;
+        const dist = (h: CareerHit): number => (h.end <= at ? at - h.end : h.at >= end ? h.at - end : 0);
+        // the career of the same clause ("... the most is the lawyer and the least is the pilot"); with none there, the nearest of the sentence
+        const cuts = [0, ...[...sent.matchAll(CLAUSE_CUT_RE)].map((c) => c.index!), sent.length];
+        const lo = Math.max(...cuts.filter((c) => c <= at)), hi = Math.min(...cuts.filter((c) => c >= end));
+        const inClause = careerFieldHits(sent.slice(lo, hi)).map((h) => ({ ...h, at: h.at + lo, end: h.end + lo }));
+        const claimed = [...(inClause.length > 0 ? inClause : hits)].sort((a, b) => dist(a) - dist(b))[0]!.name;
+        const own = first.get(claimed);
+        if (own === undefined) continue;
+        if ([...first].some(([n, y]) => n !== claimed && (low ? y < own : y > own))) return true;
+      }
+    }
+  }
+  return false;
 }
 
 const lng = (lang: ReplyLang): "en" | "hl" | "hi" => (lang === "hi" ? "hi" : lang === "hi-Latn" ? "hl" : "en");
@@ -247,10 +346,36 @@ export function yearsReplyFixed(question: string, text: string, lang: ReplyLang)
   const options = knownYearsOptions(question) ?? questionYearsPair(own);
   if (options === undefined) {
     const one = questionOneCareer(own);
-    return one === undefined ? text : yearsOne(one, text, lang);
+    if (one !== undefined) return yearsOne(one, text, lang);
+    // 29 Dec (w7 T-03): a carried list with two or more known careers and some unknown ones: the table answer, the unknown named.
+    const gap = yearsFrameWithGaps(question);
+    if (gap !== undefined) return `${yearsComparison(gap.known, lang)} ${noFigureLine(gap.unknown, lang)}`;
+    // 29 Dec (w7 T-03): no carried list, and the model's own "least" claim fails against its own figures: the table answer for the careers it names.
+    if (rankClaimContradicts(text)) {
+      const named = careerFieldNamesIn(text).map((n) => ({ career: CAREERS.find((c) => c.name === n)!, label: n }));
+      if (named.length >= 2) return yearsComparison(named, lang);
+    }
+    return text;
   }
   return options.length === 2 ? yearsPair(options[0]!, options[1]!, lang) : yearsComparison(options, lang);
 }
+/** A carried comma list ("(among a, b, c)") with at least two table careers and at least one name the table does not hold. */
+function yearsFrameWithGaps(question: string): { known: YearsOption[]; unknown: string[] } | undefined {
+  const list = FRAME_RE.exec(question)?.[1];
+  if (list === undefined || !list.includes(",")) return undefined;
+  const parts = list.split(",").map((x) => x.trim()).filter((x) => x !== "");
+  const known: YearsOption[] = [], unknown: string[] = [];
+  for (const x of parts) {
+    const career = careerOf(x);
+    if (career === undefined) unknown.push(x);
+    else if (!known.some((k) => k.career.name === career.name)) known.push({ career, label: x });
+  }
+  return known.length >= 2 && unknown.length > 0 ? { known, unknown } : undefined;
+}
+const noFigureLine = (names: readonly string[], lang: ReplyLang): string => {
+  const l = lng(lang), n = joinNames(names, l);
+  return l === "en" ? `No year figure is listed for ${n}.` : l === "hl" ? `${n} ke liye abhi saal ka koi figure nahi hai.` : `${n} के लिए अभी साल का कोई आंकड़ा नहीं है।`;
+};
 
 /** Filler that adds no fact: "..., sharing a strong foundation in logic". The clause goes, the rest of the sentence stays. */
 const FILLER = String.raw`(?:(?:they|these(?:\s+\w+)?)\s+(?:all\s+)?share|sharing|which\s+share|all\s+sharing)\s+(?:a\s+|an\s+)?(?:strong|solid|common|deep|shared)\s+(?:(?:analytical|logical|mathematical|technical|critical|quantitative|problem-solving|creative|basic)\s+)?(?:foundations?|bases?|grounding|understanding|skills?|bonds?|interests?|passions?|backgrounds?|basis|focus|knowledge|abilit(?:y|ies)|mindsets?|approach|logic|reasoning)\b[^.!?,;]*`;
@@ -284,6 +409,7 @@ export function entranceFor(question: string, ctx: EntranceCtx = {}): Career | u
 const HI_CAREER_WORDS: ReadonlyArray<readonly [RegExp, string]> = [
   [/वकील|एडवोकेट/u, "lawyer"], [/डॉक्टर|चिकित्सक/u, "doctor"], [/इंजीनियर/u, "engineer"], [/आर्किटेक्ट|वास्तुकार/u, "architect"], [/डिज़ाइनर|डिजाइनर/u, "designer"],
   [/चार्टर्ड\s+अकाउंटेंट|सीए/u, "chartered accountant"],
+  [/आर्मी\s+ऑफिसर|सेना\s+अधिकारी|नेवी\s+ऑफिसर/u, "defence officer"], [/एक्चुअरी|एक्चुरी/u, "actuary"],
 ];
 export function entranceCareer(question: string, ctx: EntranceCtx = {}): Career | undefined {
   const direct = entranceFor(question, ctx);
@@ -294,6 +420,167 @@ export function entranceCareer(question: string, ctx: EntranceCtx = {}): Career 
   const hit = HI_CAREER_WORDS.find(([re]) => re.test(own));
   const c = hit === undefined ? undefined : CAREERS.find((x) => x.name === hit[1]);
   return c?.exam === undefined ? undefined : c;
+}
+
+// ---- 29 Dec (w7 T-05): the common "how do I become ..." ask, answered from the table with no web call ----
+const PATH_CAREERS: ReadonlySet<string> = new Set(["lawyer", "doctor", "engineer", "chartered accountant", "defence officer", "pilot"]);
+const PATH_HI: Readonly<Record<string, string>> = { lawyer: "वकील", doctor: "डॉक्टर", engineer: "इंजीनियर", architect: "आर्किटेक्ट", designer: "डिज़ाइनर", "chartered accountant": "चार्टर्ड अकाउंटेंट", "defence officer": "सेना अधिकारी", pilot: "पायलट" };
+const BECOME_RE = /(?<![\p{L}\p{M}])(?:become|becoming|how\s+to\s+be|how\s+do\s+i\s+be|banna|banne|banu|banoon|bante|banate|banta)(?![\p{L}\p{M}])|बनते|बनना|बनने|बनें|बनूं|बनूँ|कैसे\s+बन/iu;
+/** The one career of a short "how to become" ask that the table covers with a way in, undefined for anything else (a years ask, abroad, a long personal story). */
+export function pathCareer(question: string, ctx: EntranceCtx = {}): Career | undefined {
+  const own = question.replace(FRAME_RE, "").trim().normalize("NFC");
+  if (own.length > 70 || !BECOME_RE.test(own) || asksStudyYears(own) || !indiaOnly(own, ctx)) return undefined;
+  const names = new Set(careerNamesIn(own));
+  for (const [re, name] of HI_CAREER_WORDS) if (re.test(own)) names.add(name);
+  for (const [name, hi] of Object.entries(PATH_HI)) if (own.includes(hi)) names.add(name);
+  if (names.size !== 1) return undefined;
+  const [name] = [...names];
+  if (!PATH_CAREERS.has(name!) || !isBareBecomeAsk(own, name!)) return undefined;
+  return CAREERS.find((c) => c.name === name);
+}
+/**
+ * 29 Dec (w7 fix 1): the fixed reply answers only the bare ask. Take out the ask words, the career's own names and a little filler; if ANYTHING is left
+ * ("better", "without NEET", "after BSc", "at 25", "but my parents say no") the student asked something else and the model answers.
+ */
+const ASK_WORDS_RE = new RegExp([
+  String.raw`how\s+(?:do|can|could|should|would|shall|may)\s+(?:i|we)\s+(?:become|be)`, String.raw`how\s+to\s+(?:become|be)`, String.raw`how\s+(?:does|do)\s+(?:one|someone|a\s+person)\s+become`,
+  String.raw`kaise\s+(?:bante|banate|banta|banti|bane|banu|banun|banoon|banen|banein|ban)(?:\s+(?:hain|hai|hein|ho))?`, String.raw`banna\s+hai`, String.raw`banne\s+ka\s+(?:tarika|raasta|rasta)`,
+  String.raw`कैसे\s+बन(?:ते|ता|ती|ें|ूं|ूँ|ना|ने|े)?(?:\s+(?:हैं|हो|है))?`, String.raw`बनना\s+है`, String.raw`बनने\s+का\s+(?:तरीका|रास्ता)`,
+].join("|"), "giu");
+const FILLER_WORDS_RE = new RegExp([
+  String.raw`a`, String.raw`an`, String.raw`the`, String.raw`please`, String.raw`pls`, String.raw`plz`, String.raw`mujhe`, String.raw`mera`, String.raw`main`, String.raw`ye`, String.raw`ek`, String.raw`kripya`, String.raw`batao`, String.raw`bataiye`, String.raw`bataye`, String.raw`bata\s+do`,
+  String.raw`tell\s+me`, String.raw`in\s+india`, String.raw`india\s+mein`, String.raw`(?:after|baad)\s+(?:class\s+)?1[02](?:th)?`, String.raw`(?:class\s+)?1[02](?:th)?\s+(?:ke\s+)?baad`, String.raw`after\s+class\s+1[02]`,
+  "कृपया", "मुझे", "एक", String.raw`भारत\s+में`, String.raw`1[02]वीं\s+(?:के\s+बाद|क्लास\s+के\s+बाद)`, String.raw`(?:कक्षा|क्लास)\s+1[02]\s+के\s+बाद`, "बताइए", "बताओ", "मैं",
+].map((x) => String.raw`(?<![\p{L}\p{M}])(?:${x})(?![\p{L}\p{M}])`).join("|"), "giu");
+function isBareBecomeAsk(own: string, name: string): boolean {
+  let t = own;
+  const c = CAREERS.find((x) => x.name === name)!;
+  t = t.replace(new RegExp(c.re.source, c.re.flags.includes("g") ? c.re.flags : `${c.re.flags}g`), " ");
+  for (const [re, n] of HI_CAREER_WORDS) if (n === name) t = t.replace(new RegExp(re.source, `${re.flags}g`), " ");
+  const hi = PATH_HI[name];
+  if (hi !== undefined) t = t.split(hi).join(" ");
+  t = t.replace(ASK_WORDS_RE, " ").replace(FILLER_WORDS_RE, " ").replace(FILLER_WORDS_RE, " ");
+  return t.replace(/[\p{P}\p{S}\s]+/gu, "") === "";
+}
+/** The path reply: the usual way in, the entrance test when one is known, one honest line that it is general information. `ask` is the question back. */
+export function careerPathReply(question: string, lang: ReplyLang, ctx: EntranceCtx = {}): { text: string; ask: string } | undefined {
+  const c = pathCareer(question, ctx);
+  if (c === undefined) return undefined;
+  const l = lng(lang), route = ROUTES[c.route][l];
+  const art = /^[aeiou]/iu.test(c.name) ? "an" : "a";
+  const head = l === "en" ? `To become ${art} ${c.name}, the usual way in is ${route}.` : l === "hl" ? `${cap(c.name)} banne ka aam raasta hai ${route}.` : `${PATH_HI[c.name]} बनने का आम रास्ता है ${route}।`;
+  const test = c.exam === undefined ? "" : l === "en" ? ` The usual entrance test for this is ${c.exam.en}.` : l === "hl" ? ` Iske liye aam taur par entrance test hai ${c.exam.hl}.` : ` इसके लिए आमतौर पर प्रवेश परीक्षा है ${c.exam.hi}।`;
+  const note = l === "en" ? " This is general information, so please check the latest details with the college or the exam body." : l === "hl" ? " Yeh aam jaankari hai, isliye latest details college ya exam body se check kar lein." : " यह सामान्य जानकारी है, इसलिए ताज़ा जानकारी कॉलेज या परीक्षा संस्था से जाँच लें।";
+  return { text: `${head}${test}${note}`, ask: entranceAsk(question, lang, ctx) };
+}
+
+// ---- 29 Dec (w7 T-02): an open stream question with only a liking asks why first ----
+const STREAM_WORD_RE = /(?<![\p{L}\p{M}])streams?(?![\p{L}\p{M}])|स्ट्रीम|स्ट्रीम्स/iu;
+const STREAM_CHOOSE_RE = /(?<![\p{L}\p{M}])(?:choose|pick|take|select|which|kaun\s*s[ia]|konsi|kaunsi|lun|lu|chunu|chunun|chuno)(?![\p{L}\p{M}])|चुन|कौन\s*सी|कौनसी|लूं|लूँ|लेनी|लेना/iu;
+/** The student wants the answer itself, a list or a comparison now: "just tell me", "directly", "compare", "all streams". */
+const DIRECT_ASK_RE = /(?<![\p{L}\p{M}])(?:just\s+tell|tell\s+me\s+(?:directly|straight)|directly|straight|bas\s+bata\w*|seedha\s+bata\w*|compare|comparison|difference|all\s+(?:the\s+)?streams|list|without\s+asking|don'?t\s+ask|no\s+questions)(?![\p{L}\p{M}])|सीधे|बस\s+बता|तुलना|फर्क|अंतर|सभी\s+स्ट्रीम|सारी\s+स्ट्रीम/iu;
+const STREAM_WHY = {
+  en: { say: "That is a good place to start, and several streams keep that door open. What do you enjoy most about it?", chips: ["Building things or coding", "Solving problems and maths", "Understanding how things work"] },
+  hl: { say: "Yeh ek achhi shuruaat hai, aur kai streams mein yeh raasta khula rehta hai. Aapko ismein sabse zyada kya pasand hai?", chips: ["Cheezein banana ya coding", "Problems aur maths solve karna", "Samajhna ki cheezein kaise kaam karti hain"] },
+  hi: { say: "यह एक अच्छी शुरुआत है, और कई स्ट्रीम में यह रास्ता खुला रहता है। आपको इसमें सबसे ज़्यादा क्या पसंद है?", chips: ["चीज़ें बनाना या कोडिंग", "समस्याएँ और गणित हल करना", "यह समझना कि चीज़ें कैसे काम करती हैं"] },
+} as const;
+const STREAM_WHY_ASK = {
+  en: ["I enjoy building things and coding. Which stream should I choose?", "I enjoy solving problems and maths. Which stream should I choose?", "I enjoy understanding how things work. Which stream should I choose?"],
+  hl: ["Mujhe cheezein banana aur coding pasand hai. Kaun si stream chunun?", "Mujhe problems aur maths solve karna pasand hai. Kaun si stream chunun?", "Mujhe samajhna pasand hai ki cheezein kaise kaam karti hain. Kaun si stream chunun?"],
+  hi: ["मुझे चीज़ें बनाना और कोडिंग पसंद है। कौन सी स्ट्रीम चुनूँ?", "मुझे समस्याएँ और गणित हल करना पसंद है। कौन सी स्ट्रीम चुनूँ?", "मुझे यह समझना पसंद है कि चीज़ें कैसे काम करती हैं। कौन सी स्ट्रीम चुनूँ?"],
+} as const;
+/** Streams a student may name: two or more means a comparison, not an open question. */
+const STREAM_NAMES: ReadonlyArray<RegExp> = [/\bsciences?\b|विज्ञान|साइंस/iu, /\bcommerce\b|कॉमर्स/iu, /\barts\b|\bhumanities\b|आर्ट्स/iu, /\bpcmb?\b|\bpcb\b/iu, /\bvocational\b|वोकेशनल/iu];
+/** Another person the question speaks about: the student's own facts are not theirs (29 Dec w7 fix 3 and 4). */
+const PERSON_EN = String.raw`(?<![\p{L}\p{M}])(?:my\s+(?:brother|sister|friend|son|daughter|cousin|classmate|child|kid|nephew|niece|wife|husband|mom|mother|dad|father)|he|she|him|his|her|they|them|their|mera\s+(?:bhai|dost|beta|cousin)|meri\s+(?:behen|bahan|dost|beti)|mere\s+(?:dost|bhai|bete)|uska|uski|usko|woh|wo)(?![\p{L}\p{M}])`;
+const PERSON_HI = String.raw`(?<![\p{L}\p{M}])(?:मेरा\s+(?:भाई|दोस्त|बेटा)|मेरी\s+(?:बहन|दोस्त|बेटी)|मेरे\s+(?:दोस्त|भाई|बेटे)|उसकी|उसका|उसे|वह|वो)(?![\p{L}\p{M}])`;
+const OTHER_PERSON_RE = new RegExp(`${PERSON_EN}|${PERSON_HI}`, "iu");
+/** Words that turn the ask into something else: a direct demand, a negation, "can I", or another person. */
+const NOT_BARE_RE = new RegExp([
+  String.raw`(?<![\p{L}\p{M}])(?:just|only|bas|sirf|can\s+i|could\s+i|may\s+i|kya\s+main|(?:do|does|did|is|am|are|was|were|have|has|can|could|would|should)(?:n['’]?t|\s+not)|cannot|can['’]?t|not|never|hate|hates|dislike|dislikes|nah?in?)(?![\p{L}\p{M}])`,
+  PERSON_EN,
+  String.raw`(?<![\p{L}\p{M}])(?:नहीं|मत|सिर्फ|केवल|बस|क्या\s+मैं)(?![\p{L}\p{M}])`, PERSON_HI,
+].join("|"), "iu");
+/** A target career or a become-word: the student already has a goal, so the model answers with it. */
+const GOAL_RE = /(?<![\p{L}\p{M}])(?:become|becoming|want\s+to\s+be|wanna\s+be|banna|banne|banu|career|careers)(?![\p{L}\p{M}])|बनना|बनने|बनूं|बनूँ|करियर/iu;
+/** 29 Dec (w7 fix 3): the bare case only: one liked thing, no target career, one stream at most, nothing that asks for the answer itself. */
+function bareStreamAsk(text: string): boolean {
+  if (NOT_BARE_RE.test(text) || GOAL_RE.test(text) || careerFieldNamesIn(text).length > 0) return false;
+  if (STREAM_NAMES.filter((re) => re.test(text)).length >= 2) return false;
+  const words = text.normalize("NFC").split(/[^\p{L}\p{M}.]+/u);
+  if (words.some((w) => ALIASES.some(([re]) => re.test(w)))) return false;
+  // one liked thing: two closed subject words (maths and computers) are a wider ask
+  return pathlynksSubjectWords(text).filter((w) => !STREAM_NAMES.some((re) => re.test(w)) && !STREAM_WORD_RE.test(w)).length <= 1;
+}
+/**
+ * The first reply to an open stream question ("which stream should I choose if I like computers?") that gives only a liking: one friendly line, ONE
+ * question about what they enjoy in it, and 3 buttons; the streams come after the answer. undefined when the student asks for the answer itself, the reason
+ * is already told or asked, or the message is no stream choice or names no liking.
+ */
+export function streamWhyReply(text: string, state: ReasonState, lang: ReplyLang): { say: string; chips: { label: string; ask: string }[] } | undefined {
+  if (state.told || state.asked || text.length > 160 || !STREAM_WORD_RE.test(text) || !STREAM_CHOOSE_RE.test(text) || !LIKING_RE.test(text) || DIRECT_ASK_RE.test(text) || FRAME_RE.test(text) || !bareStreamAsk(text)) return undefined;
+  const l = lng(lang), t = STREAM_WHY[l];
+  return { say: t.say, chips: t.chips.map((label, i) => ({ label, ask: STREAM_WHY_ASK[l][i]! })) };
+}
+
+// ---- 29 Dec (w7 S-HI): the CBSE subject name, and the known class and interest said in the opening words ----
+/** The CBSE subject is "Informatics Practices"; the model writes "Information Practices", "Informatics Practice" and the like. */
+export function withSubjectNames(text: string): string {
+  // 29 Dec (w7 fix 6): "Informatics" is the subject already, only its spelling is mended; "Information" is mended only where the reply talks about school.
+  const school = SCHOOL_TALK_RE.test(text);
+  return text
+    .replace(/\b(Informat(?:ics|ion|ic)|Informatic)\s+Practi(?:ces|ce|ses|se)\b/giu, (m, w: string) => (/^informatics$/iu.test(w) ? (/Practices$/u.test(m) ? m : "Informatics Practices") : school ? "Informatics Practices" : m))
+    .replace(/(इ(?:न्|ं)फ़?ॉर्मे)(शन|टिक्स)(\s+प्रैक्टि(?:सेस|सेज़?|स|सिस))/gu, (m, _a: string, k: string) => (k === "टिक्स" || school ? "इन्फॉर्मेटिक्स प्रैक्टिसेस" : m));
+}
+const SCHOOL_TALK_RE = /(?<![\p{L}\p{M}])(?:cbse|icse|class(?:es)?|grade|stream|streams|subjects?|science|commerce|arts|humanities|physics|chemistry|maths?|mathematics|biology|english|computer\s+science|accountancy|economics|school|11th|12th|10th)(?![\p{L}\p{M}])|सीबीएसई|कक्षा|क्लास|स्ट्रीम|विषय|साइंस|विज्ञान|कॉमर्स|भौतिकी|रसायन|गणित|जीव\s+विज्ञान|अंग्रेज़ी|स्कूल|11वीं|12वीं|10वीं/iu;
+const STAGE_TALK_RE = /(?<![\p{L}\p{M}])(?:streams?|subjects?|careers?|courses?|vishay|subject\s+chun\w*)(?![\p{L}\p{M}])|स्ट्रीम|विषय|करियर|कोर्स/iu;
+/**
+ * The class and the liked field the student's signed or confirmed facts hold, said once in the opening words of a stream, subject or career answer
+ * ("Since you are in class 10 and like computers, here is what fits you."). Nothing is added when the facts hold neither, when the question is
+ * about something else, or when the reply already says them.
+ */
+export function withKnownBasis(text: string, question: string, facts: readonly { key: string; value: string; source?: string }[], lang: ReplyLang, earlier: readonly string[] = []): string {
+  if (!STAGE_TALK_RE.test(question) || FACT_ASK_RE.test(question) || OTHER_PERSON_RE.test(question)) return text;
+  // 29 Dec (w7 fix 4): said once per chat, on the first reply that would carry it.
+  if (earlier.some((a) => BASIS_OPEN_RE.test(a.trimStart()))) return text;
+  const told = facts.filter((f) => /^(?:interests?|field_of_interest|liked_subjects?|favou?rite_subjects?)$/iu.test(f.key)).flatMap((f) => f.value.split(/[,;/]/u)).map((v) => v.trim().toLowerCase());
+  if (told.some((v) => v.length >= 3 && text.toLowerCase().includes(v))) return text; // the reply already speaks of what the student told
+  const grade = facts.filter((f) => /^(?:grade|class|standard|academic_level)$/iu.test(f.key)).map((f) => /(?<!\d)(1[0-2]|[6-9])(?!\d)/u.exec(f.value.normalize("NFKC"))?.[1]).find((n) => n !== undefined);
+  const likes = facts.filter((f) => /^(?:interests?|field_of_interest|liked_subjects?|favou?rite_subjects?)$/iu.test(f.key)).flatMap((f) => f.value.split(/[,;/]/u))
+    .map((v) => v.trim().toLowerCase()).filter(knownInterest).slice(0, 2);
+  const l = lng(lang);
+  const said = (w: string): boolean => text.toLowerCase().includes(w.toLowerCase());
+  const g = grade !== undefined && !new RegExp(`(?:class|कक्षा|क्लास|${grade}\\s*(?:th|वीं))\\s*${grade}?`, "iu").test(text.slice(0, 200)) ? grade : undefined;
+  const likeList = likes.filter((v) => !said(v));
+  // A reply that already speaks of the student's interest opens on it; adding the class beside it would say the same twice.
+  if (likes.length > 0 && likeList.length === 0) return text;
+  if (g === undefined && likeList.length === 0) return text;
+  const like = joinNames(likeList, l);
+  const plural = likeList.length > 1;
+  const parts: string[] = [];
+  // 29 Dec (w7 review 2): the saved turn never holds a value of the site's signed record, so a class that comes from the profile is spoken of, not written out.
+  if (g !== undefined && facts.some((f) => /^(?:grade|class|standard|academic_level)$/iu.test(f.key) && f.source !== undefined && f.source !== "student-confirmed")) {
+    const both = likeList.length > 0;
+    return `${l === "en" ? `Going by the class in your profile${both ? ` and your interest in ${like}` : ""}, here is what fits you.`
+      : l === "hl" ? `Aapke profile ki class${both ? ` aur ${like} mein aapki ruchi` : ""} ko dekhkar, yeh aapke liye hai.`
+        : `आपकी प्रोफ़ाइल की कक्षा${both ? ` और ${like} में आपकी रुचि` : ""} को देखकर, यह आपके लिए है।`} ${text}`;
+  }
+  if (l === "en") { if (g !== undefined) parts.push(`are in class ${g}`); if (likeList.length > 0) parts.push(`like ${like}`); }
+  else if (l === "hl") { if (g !== undefined) parts.push(`aap class ${g} mein hain`); if (likeList.length > 0) parts.push(`aapko ${like} pasand ${plural ? "hain" : "hai"}`); }
+  else { if (g !== undefined) parts.push(`आप कक्षा ${g} में हैं`); if (likeList.length > 0) parts.push(`आपको ${like} पसंद ${plural ? "हैं" : "है"}`); }
+  const open = l === "en" ? `Since you ${parts.join(" and ")}, here is what fits you.`
+    : l === "hl" ? `Kyunki ${parts.join(" aur ")}, yeh aapke liye hai.`
+      : `क्योंकि ${parts.join(" और ")}, यह आपके लिए है।`;
+  return `${open} ${text}`;
+}
+/** The opening line withKnownBasis writes, in any language: an earlier reply that carries it means it was already said. */
+const BASIS_OPEN_RE = /^(?:Since you |Going by the class |Kyunki aap|Aapke profile ki class|क्योंकि आप|आपकी प्रोफ़ाइल की कक्षा)[^.।]{0,160}(?:here is what fits you\.|yeh aapke liye hai\.|यह आपके लिए है।)/u;
+const NOT_AN_INTEREST_RE = /(?<![\p{L}\p{M}])(?:not|no|never|hate|hates|dislike|dislikes|don['’]?t|nahi|nahin)(?![\p{L}\p{M}])|नहीं|health|mental|anxiet|stress|depress|therap|trauma|panic|sad|lonel|disorder|cancer/iu;
+/** An interest the code already knows as a school subject, field or career word (the closed list of classify.ts), alone: never a health word, a negation or a sentence. */
+function knownInterest(v: string): boolean {
+  if (v === "" || v.length > 30 || NOT_AN_INTEREST_RE.test(v)) return false;
+  const items = fieldOptionItems(pathlynksSubjectWords(v), 12);
+  return items.length === 1 && items[0] === v.replace(/\s+/gu, " ");
 }
 
 /** One plain sentence naming the entrance test, added only when the reply does not name it already. */
@@ -310,9 +597,11 @@ export function entranceAsk(question: string, lang: ReplyLang, ctx: EntranceCtx 
   const c = entranceCareer(question, ctx);
   if (c?.exam === undefined) return "";
   const l = lng(lang);
-  return l === "en" ? `Would you like to know how to start preparing for ${c.exam.names.split(/,\s*/u)[0]}?`
-    : l === "hl" ? `Kya aap jaanna chahenge ki ${c.exam.names.split(/,\s*/u)[0]} ki taiyaari kaise shuru karein?`
-      : `क्या आप जानना चाहेंगे कि ${c.exam.hi.split(/[ (]/u)[0]} की तैयारी कैसे शुरू करें?`;
+  // 29 Dec (w7 fix): the exam is named by its own short name in the table, never the first word of its long text.
+  const name = c.exam.short[l];
+  return l === "en" ? `Would you like to know how to start preparing for ${name}?`
+    : l === "hl" ? `Kya aap jaanna chahenge ki ${name} ki taiyaari kaise shuru karein?`
+      : `क्या आप जानना चाहेंगे कि ${name} की तैयारी कैसे शुरू करें?`;
 }
 
 // ---- 29 Dec (w6-career, points 4 and 5) ----
