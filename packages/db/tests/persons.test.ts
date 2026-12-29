@@ -543,6 +543,22 @@ test("arrival: a topic left without a card waits for the press; a linked account
   await quiet(); await leaveArrival(sdb, { ...mine, ...NOTE });
   assert.deepEqual(await takeArrival(sdb, mine), NOTE, "a card's own note is read as before");
 });
+test("arrival: an ordinary reply's topic never takes the place of a card's own live note; an expired one or an older topic it does", async () => {
+  const { leaveArrival, armArrival, takeArrivalByCode } = await import("../src/index.js");
+  const { deps } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId), now = new Date("2026-12-30T00:00:00Z"), card = "C".repeat(32), one = "A".repeat(32), two = "B".repeat(32), mine = { studentId: PL.studentId, now };
+  assert.equal(await leaveArrival(sdb, { ...mine, ...NOTE, code: card }), true);
+  assert.equal(await leaveArrival(sdb, { ...mine, ...TALK, code: one, pressOnly: true }), false, "nothing is left, so no code goes out");
+  assert.equal(await takeArrivalByCode(sdb, { code: one, now }), null);
+  assert.deepEqual(await takeArrivalByCode(sdb, { code: card, now }), { ...NOTE, armed: true }, "the card the student sees still works");
+  await leaveArrival(sdb, { ...mine, ...NOTE, code: card }); await armArrival(sdb, mine);
+  assert.equal(await leaveArrival(sdb, { ...mine, ...TALK, code: one, pressOnly: true }), false, "a pressed card too");
+  const later = new Date(now.getTime() + 61 * 60_000);
+  assert.equal(await leaveArrival(sdb, { ...mine, now: later, ...TALK, code: one, pressOnly: true }), true, "the card's note has expired");
+  assert.equal(await leaveArrival(sdb, { ...mine, now: later, ...TALK, code: two, pressOnly: true }), true);
+  assert.equal(await takeArrivalByCode(sdb, { code: one, now: later }), null, "a newer topic ends the older code");
+  assert.deepEqual(await takeArrivalByCode(sdb, { code: two, now: later }), { ...TALK, armed: true });
+});
 test("arrival: a talk that ended drops only a topic left without a card, never a card's own note or another student's", async () => {
   const { leaveArrival, dropArrival, takeArrival, takeArrivalByCode } = await import("../src/index.js");
   const { deps } = setup();

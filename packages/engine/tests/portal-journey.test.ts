@@ -247,11 +247,19 @@ test("S-27: without a topic brought over the old words stay, and this chat's own
   assert.match((await talk(vy,ask,["What are the fees in Canada?"],{carriedTopic:TOPIC})).response.message??"",/On PathLynks you were asking about the documents/);
   assert.doesNotMatch((await talk(vy,"Continue from where we left off. What does a masters in Canada cost?",[],{carriedTopic:TOPIC})).response.message??"",/On PathLynks you were asking/);
   assert.doesNotMatch((await talk(vy,"I am so stressed, where were we?",[],{carriedTopic:TOPIC})).response.message??"",/On PathLynks you were asking/);
+  // another subject is named: the topic brought over is not the answer; the same subject is
+  for (const text of ["What was I asking about the UK visa?","What was I asking on PathLynks about Canada costs?","main kya pooch raha tha Canada ke fees ke baare mein","what was I asking about my budget?","What was I asking about nursing?"])
+    assert.doesNotMatch((await talk(vy,text,[],{carriedTopic:TOPIC})).response.message??"",/you were asking about the documents|aapka sawaal Germany/,text);
+  assert.match((await talk(vy,"What was I asking on PathLynks about Germany?",[],{carriedTopic:TOPIC})).response.message??"",/On PathLynks you were asking about the documents/);
+  // a greeting is no question of this chat's own
+  assert.match((await talk(vy,"Where were we?",["hi","thanks"],{carriedTopic:TOPIC})).response.message??"",/On PathLynks you were asking about the documents/);
 });
 test("S-27: ordinary questions that only sound alike are not read as 'where were we?'",()=>{
   for (const text of ["Where was I shortlisted?","What was I doing wrong in IELTS?","Can I pick up where I left my degree?","Can I continue my studies in Germany after a bachelor's?","How to continue masters after a gap year","Let's continue with documents for a master's in computer science in Germany.",
+    "kahan the mere documents","कहाँ रुकना चाहिए","हम किस देश की बात करें","हम क्या बात करें?","hum kya baat karein","hum log kya baat kar sakte hain Canada ke baare mein","what was I asking about the UK visa?","what was I asking about Canada costs",
+    "main kya pooch raha tha Canada ke fees ke baare mein","what was I saying about my marks 85%","where were we with my shortlist","continue there is no fee right","resume there","what was I asking about my budget?","kya pooch raha tha main aur Canada ka visa kaisa hai","I don't want to continue there","क्या बात हुई?","kya baat hui?",
     "What is the last date to apply?","mujhe padhai continue karni hai","kya main masters continue kar sakta hoon","मैं पढ़ाई जारी रखना चाहता हूँ","last question paper of JEE"]) assert.equal(asksWhereWeWere(text),false,text);
-  for (const text of ["Where did we leave off?","where was I on PathLynks","What were we talking about on the other site?","Let's pick up where we left off","Hum PathLynks par kya baat kar rahe the?","PathLynks wali baat aage badhao","carry on from PathLynks"]) assert.equal(asksWhereWeWere(text),true,text);
+  for (const text of ["Where did we leave off?","where was I on PathLynks","What were we talking about on the other site?","Let's pick up where we left off","Hum PathLynks par kya baat kar rahe the?","PathLynks wali baat aage badhao","carry on from PathLynks","Can you tell me what I was asking on PathLynks?","I want to continue from there","Hum kahan the?","हम कहाँ थे?","हम PathLynks पर क्या बात कर रहे थे?","हमारी क्या बात हुई थी?","hum kya baat kar rahe the","hamari kya baat hui thi?"]) assert.equal(asksWhereWeWere(text),true,text);
 });
 test("S-27: the topic brought over reaches no model, and only a closed label is accepted",async()=>{
   const other=await talk(vy,"What is a blocked account?",[],{carriedTopic:"cost of a doctorate in marine archaeology in Iceland"});

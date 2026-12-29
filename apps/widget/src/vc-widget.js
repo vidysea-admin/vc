@@ -2998,7 +2998,10 @@
       resource('/arrival/arm', 'POST', {}).then(function (r) { if (r.ok && r.body && r.body.armed === false) forgetSwitch(); }).catch(function () { /* the button is there */ });
     }
     // 30 Dec (S-27): an ordinary PathLynks reply in a study talk brings a code too, for a press on the site's own switch button. Only the newest one is held, in
-    // memory, for this student and this chat, for five minutes. Clearing the chat, signing out or a reply about distress ends it.
+    // memory, for this student and this chat, for five minutes. Clearing the chat, signing out or a reply about distress ends it. A good reply without a code
+    // changes nothing here: VC left the older note as it is (a switch card's own, too), or ended it, and then its code opens nothing.
+    // Known limit: behind the PathLynks proxy the page can't see at the press that another student signed in in another tab since the last reply; that student could
+    // then be offered the topic (closed words, no name) of the first one.
     var heldSwitch = null, HELD_SWITCH_MS = 300000;
     function holdSwitch(body) {
       if (!sideBySide || pageOrigin !== portalPages[0].origin) return;

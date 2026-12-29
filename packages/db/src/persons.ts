@@ -270,11 +270,16 @@ export const isArrival = (v: { label?: unknown; path?: unknown } | null | undefi
   !!v && typeof v.label === "string" && typeof v.path === "string" && ARRIVAL_LABEL.test(v.label) && SITE_SEARCH_PATH_RE.test(v.path);
 
 /** Leaves the note for `studentId` (the account that ASKED; this Db is that account's tenant). Refused (StudentFencedError) while that account is being erased.
- * `code`: the one-time code sent with the card, kept as a hash; a newer note always ends the older code. */
+ * `code`: the one-time code sent with the card, kept as a hash; a newer note always ends the older code.
+ * `pressOnly`: a topic left with an ordinary reply never takes the place of a card's own live note (the student may still press that card). Then nothing is left: false. */
 export async function leaveArrival(db: Db, input: { studentId: string; label: string; path: string; talk?: true; pressOnly?: true; code?: string; now: Date }): Promise<boolean> {
   if (!isArrival(input) || !input.studentId) return false;
   await assertStudentNotFenced(db, input.studentId);
   const col = db.collection<ArrivalDoc>(COLLECTION_NAMES.vc_arrivals);
+  if (input.pressOnly) {
+    const there = await col.findOne({ _id: input.studentId, studentId: input.studentId } as never);
+    if (there && !there.pressOnly && new Date(there.expiresAt as unknown as string | Date).getTime() > input.now.getTime()) return false;
+  }
   const createdAt = input.now.toISOString(), expiresAt = new Date(input.now.getTime() + ARRIVAL_TTL_MS);
   const codeHash = input.code !== undefined && ARRIVAL_CODE_RE.test(input.code) ? arrivalCodeHash(input.code) : undefined;
   await col.updateOne({ _id: input.studentId, studentId: input.studentId } as never,

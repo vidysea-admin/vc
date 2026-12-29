@@ -3843,10 +3843,16 @@ function lastQuestionReply(input: StudentTurnInput, lang: ReplyLang): string | u
   const also = last && !guest && recallReply(input, [...input.text.matchAll(OWN_DETAIL_RE)].map((m) => m[1]!).slice(0, 3), lang);
   return also ? `${also}\n\n${last}` : last;
 }
-/** 30 Dec (S-27): "what was I asking there?" or "where were we?", from the topic this student brought over (closed words). A chat that has a question of its own answers with that, unless the other site is named. */
+/** 30 Dec (S-27): "what was I asking there?" or "where were we?", from the topic this student brought over (closed words). A chat that has a question of its own answers with that, unless the other site is named.
+ *  "What was I asking about the UK visa?" names its own subject: it gets the topic only when that is what was brought over. */
 function broughtTopic(input: StudentTurnInput, lang: ReplyLang): { message: string; chips: { label: string; ask: string }[] } | undefined {
   if (input.mode !== "authenticated" || !input.carriedTopic || distressAsk(input.text)) return undefined;
-  const ownQuestion = memoryTurns(input, 50).some(({ q }) => q !== "" && !asksWhereWeWere(q));
+  // Only the clause that asks back is read: "what was I asking there, and what is my budget?" still gets the topic.
+  const label = input.carriedTopic.toLowerCase(), asked = input.text.split(/[,;?？!।\n]+|\.\s|(?<![\p{L}\p{M}])(?:and|aur|और)(?![\p{L}\p{M}])/iu).filter((x) => ASKED_BEFORE_RE.test(x)).join(" ") || input.text;
+  if (!asksWhereWeWere(input.text) && (asked.search(OWN_DETAIL_RE) >= 0
+    || [...countriesInLocalized(asked), fieldIn(asked) ?? "", ...(asked.toLowerCase().match(new RegExp(STUDY_WORD_RE.source, "giu")) ?? []).filter((w) => w !== "abroad").map((w) => w.slice(0, 6))]
+      .some((w) => !label.includes(w.toLowerCase())))) return undefined;
+  const ownQuestion = memoryTurns(input, 50).some(({ q }) => !asksWhereWeWere(q) && !isSmallTalk(q));
   return ownQuestion && !namesOtherSite(input.text, input.auth.tenantId) ? undefined : broughtTopicReply(input.carriedTopic, talkPoints(input.carriedTopic), lang, input.auth.tenantId);
 }
 /** 29 Dec (S-27): "what was I asking on the other site?": the study, place and intake this site holds of the student (waiting ones first, never a site record), and two asks to go on with. */

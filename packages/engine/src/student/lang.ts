@@ -3109,15 +3109,28 @@ export function broughtTopicReply(label: string, points: TalkPoints | undefined,
 }
 const GO_ON_RE = new RegExp([
   // "where was I shortlisted?", "what was I doing wrong?" and "where I left my degree" ask something else.
-  String.raw`(?:\bwhere\s+(?:were\s+we|was\s+i|(?:did\s+)?(?:we|i)\s+(?:left|leave|stop(?:ped)?|were|was)(?:\s+off)?)|\bwhat\s+(?:were\s+we|was\s+i)\s+(?:talking|discussing|saying|doing|looking))(?=\W*$|\s+(?:about|at|on|with|before|last|earlier|yesterday|there|then|again|from|and|asking|talking)\b)`,
-  String.raw`\b(?:continue|carry\s+on|go\s+on|resume|pick\s+(?:(?:it|this|that)\s+)?up)\s+(?:(?:it|this|that|with|from|on|to)\s+)*(?:there|pathlynks|(?:my|our|the|that)\s+(?:last\s+|previous\s+|old\s+|earlier\s+)?(?:pathlynks\s+)?(?:chat|talk|conversation|discussion|question|topic))\b`,
+  String.raw`(?:\bwhere\s+(?:were\s+we|was\s+i|(?:did\s+)?(?:we|i)\s+(?:left|leave|stop(?:ped)?|were|was)(?:\s+off)?)|\bwhat\s+(?:were\s+we|was\s+i|we\s+were|i\s+was)\s+(?:asking|talking|discussing|saying|doing|looking))(?=\W*$|\s+(?:about|at|on|with|before|last|earlier|yesterday|there|then|again|from|and|asking|talking)\b)`,
+  String.raw`\b(?:continue|carry\s+on|go\s+on|resume|pick\s+(?:(?:it|this|that)\s+)?up)\s+(?:(?:it|this|that|with|from|on|to)\s+)*(?:(?<=\bfrom\s)there|pathlynks|(?:my|our|the|that)\s+(?:last\s+|previous\s+|old\s+|earlier\s+)?(?:pathlynks\s+)?(?:chat|talk|conversation|discussion|question|topic))\b`,
   String.raw`^\W*(?:(?:ok(?:ay)?|yes|so|please|hi|hello|let['’]?s)\W+)*(?:continue|carry\s+on|go\s+on|resume|aage\s+bad\w*)(?:\W+please)?\W*$`,
-  String.raw`\b(?:jaha+n?|waha+n?|wahi+n?|kaha+n?)\s+(?:(?:se|tak|par|pe|hum|ham|hu?mne|hamne|maine|main|baat)\s+){0,3}(?:chh?od\w*|ruk\w*|the\b|aage\s+bad\w*|continue|shuru\s+kar\w*)|\b(?:hum|ham)\s+(?:log\s+)?(?:kya|kis)\s+(?:\p{L}+\s+){0,3}baat\b|\bkya\s+baat\s+(?:kar|ho|chal)\w*\s+rah|\bwali\s+baat\w*\s+(?:aage|continue|phir)\b`,
-  String.raw`(?:जहाँ|जहां|वहाँ|वहां|वहीं|वहीँ|कहाँ|कहां)\s+(?:\S+\s+){0,3}?(?:छोड|रुक|थे|आगे\s+बढ|शुरू)|(?:हम|किस)\s+(?:\S+\s+){0,4}?बात\s+(?:कर|हो)`,
+  // "kahan" and "hum ... baat" only in the past: "kahan rukna chahiye?" and "hum kya baat karein?" ask something else.
+  String.raw`\b(?:jaha+n?|waha+n?|wahi+n?)\s+(?:(?:se|tak|par|pe|hum|ham|hu?mne|hamne|maine|main|baat)\s+){0,3}(?:chh?od\w*|ruk\w*|the\b|aage\s+bad\w*|continue|shuru\s+kar\w*)|\bkaha+n?\s+(?:\p{L}+\s+){0,3}(?:chh?od[aei]|ruk[aei]|the)\b|\b(?:hum|ham)\s+(?:log\s+)?(?:\p{L}+\s+){0,3}(?:kya|kis)\s+(?:\p{L}+\s+){0,3}baat\w*\s+(?:\p{L}+\s+){0,2}th[aei]\b|\bkya\s+baat\w*\s+(?:(?:kar|ho|chal)\w*\s+rah\w*|hui)\s+th[aei]\b|\bwali\s+baat\w*\s+(?:aage|continue|phir)\b`,
+  String.raw`(?:जहाँ|जहां|वहाँ|वहां|वहीं|वहीँ)\s+(?:\S+\s+){0,3}?(?:छोड|रुक|थे|आगे\s+बढ|शुरू)|(?:कहाँ|कहां)\s+(?:\S+\s+){0,3}?(?:छोड\S*|रुक[ाेी]|थे)(?![\p{L}\p{M}])|(?:हम|किस|क्या)\s+(?:\S+\s+){0,4}?बात\S*\s+(?:\S+\s+){0,2}?थ[ाेी](?![\p{L}\p{M}])`,
 ].join("|"), "iu");
+/** The only words "where were we?" is said in. A country, a cost, "my marks" or any other word makes it a question of its own. */
+const WHERE_WORDS: ReadonlySet<string> = new Set((`what where which when was were we i did do you remember recall the a that this it there then here about at on in from to of with my our us me last previous old earlier before time
+  yesterday today just now again please pls so ok okay yes yeah hi hello hey let lets s can could would like want continue carry go going resume pick picked picking up left leave leaving off stop stopped asking talking saying discussing doing
+  looking ask asked talk talked chat conversation discussion question topic site website other pathlynks path lynks links vidysea tell remind back take start started and exactly actually thing same
+  main mai mein maine mujhe hum ham humne hamne hu humara hamara humari hamari log kya kis kiske kiski kahan kaha kahaan jahan jaha jahaan wahan waha wahaan wahin wahi yahan yaha se tak par pe ka ki ke ko baare bare baat baatein baatcheet
+  kar karte karta karti kiya ho hui hua rah raha rahe rahi rha rhe rhi tha thi the thaa thee pooch puch poochh puchh poocha pucha poochha puchha poochi puchi pooche puche poochta puchta poochti puchti sawal sawaal aakhri akhri pichhla pichla pichhli pichli pichhle pichle pehle
+  kal abhi phir fir chhod chod chhoda choda chhodi chodi chhode chode diya ruk ruka ruke ruki aage badho badhao badhte badhate badhein badhe badhaye badhayein badhna chalo chaliye karo karein hain hai hoon hun wali wala wale wo woh us uss usi usse dusri doosri
+  batao bataiye bata bataye do yaad zara ji haan shuru namaste
+  मैं मैंने मुझे हम हमने हमारा हमारी लोग क्या किस किसके किसकी कहाँ कहां जहाँ जहां वहाँ वहां वहीं वहीँ वही यहाँ यहां से तक पर पे का की के को बारे में बात बातें बातचीत कर करते करता करती किया हो हुई हुआ रहा रहे रही था थी थे थीं पूछ पूछा पूछी पूछे पूछता पूछती
+  सवाल आखिरी आख़िरी पिछला पिछली पिछले पहले कल अभी फिर छोड़ छोड़ा छोड़ी छोड़े दिया रुक रुका रुके रुकी आगे बढ़ो बढ़ाओ बढ़ते बढ़ाते बढ़ें बढ़ाएँ बढ़ाएं बढ़ना चलो चलिए चलते करो करें जारी रखो रखें हैं है हूँ हूं वाली वाला वाले वो वह उस उसी दूसरी साइट
+  बताओ बताइए बता दो याद ज़रा जी हाँ हां ठीक शुरू चैट पाथलिंक्स नमस्ते`).normalize("NFC").split(/\s+/u));
 /** 30 Dec (S-27): is "what was I asking?" and / or "go on from where we were" all the message says? With another ask in it the usual path answers. */
 export function asksWhereWeWere(text: string): boolean {
   const parts = text.normalize("NFC").split(/[?？!।\n]+|\.(?=\s|$)/u).filter((x) => /\p{L}{2,}/u.test(x));
+  if ((text.normalize("NFC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).some((w) => !WHERE_WORDS.has(w))) return false;
   return parts.length > 0 && parts.length <= 3 && parts.every((x) => x.trim().split(/\s+/u).length <= 16 && (ASKED_BEFORE_RE.test(x) || GO_ON_RE.test(x) || /^\W*(?:hi|hello|hey|namaste|नमस्ते|ok(?:ay)?|please)\W*$/iu.test(x)))
     && parts.some((x) => ASKED_BEFORE_RE.test(x) || GO_ON_RE.test(x)) && !SECOND_ASK_RE.test(text);
 }
