@@ -173,7 +173,9 @@ test("w14 fix 1: the Germany card answers in Hindi and Hinglish too, and a secon
 import { isOffTopicQuestion } from "../src/student/classify.js";
 import { studyBudgetOf } from "../src/tools/catalog.js";
 test("w15: asking how to become something in sport or the arts is a career question, never the topic decline", async () => {
-  for (const q of ["cricket coach kaise bante hain?", "cricket umpire banna hai", "How can I be a cricket commentator?", "फुटबॉल कोच कैसे बनते हैं?", "क्रिकेट अंपायर बनना है", "gaane likhne wala kaise bane, songs writer banna hai"]) assert.equal(isOffTopicQuestion(q), false, q);
+  for (const q of ["cricket coach kaise bante hain?", "cricket umpire banna hai", "How can I be a cricket commentator?", "फुटबॉल कोच कैसे बनते हैं?", "क्रिकेट अंपायर बनना है", "gaane likhne wala kaise bane, songs writer banna hai", "cricket coach kaise bane", "football referee kaise ban sakte hain?", "film director kaise bane?", "फिल्म डायरेक्टर कैसे बनें?", "क्रिकेट खिलाड़ी कैसे बनूँ?", "How do I be a football coach?"]) assert.equal(isOffTopicQuestion(q), false, q);
+  // Review 30 Dec: a becoming word with no named role, or beside an open off-topic request, keeps the topic decline.
+  for (const q of ["tell me a joke how to be a comedian", "write a song how to be a singer", "tell me a joke how to be funny", "क्रिकेट सट्टा लगाकर अमीर कैसे बनें", "bitcoin se ameer kaise bante hain", "stock market mein kaise bante hain crorepati", "how to be rich, bitcoin", "football score batao aur mujhe khilaadi banna hai", "movie kaise bante hain", "IPL team kaise bante hain", "cricket ke records kaise bante hain", "who is the pm, how to be one"]) assert.equal(isOffTopicQuestion(q), true, q);
   for (const q of ["cricket ka score batao", "Who will win the cricket world cup?", "मुझे क्रिकेट के बारे में बताओ", "Tell me a joke", "give me a pasta recipe", "who is the coach of the cricket team?", "gaana sunao"]) assert.equal(isOffTopicQuestion(q), true, q);
   const o = await guest("cricket coach kaise bante hain?", { partner: "pathlynks-preprod" });
   assert.doesNotMatch(o.message, /Main sirf padhai|I can only help/u, o.message);
@@ -213,5 +215,5 @@ test("w15 T-01: a closing question about life after the course never brings the 
   assert.equal(workLine(ie, "en", "In Ireland with Stamp 2 you can work 20 hours a week in term. Did you know it is 40 hours a week in the holidays, June to September and 15 December to 15 January?"), ie.lines.en);
   const { plainReplyText } = await import("../src/student/graph.js");
   assert.ok(plainReplyText(live).includes("20 ghante tak aur June, July, August"), "the space is back");
-  for (const kept of ["The term runs from June to September.", "Aprilia, MayJune, inMay and orMarching stay", "aur June se September tak"]) assert.equal(plainReplyText(kept), kept, kept);
+  for (const kept of ["The term runs from June to September.", "Aprilia, MayJune, inMay and orMarching stay", "aur June se September tak", "See https://example.org/inJune and code COURSE-orJuly or orJune_x=toMay"]) assert.equal(plainReplyText(kept), kept, kept);
 });

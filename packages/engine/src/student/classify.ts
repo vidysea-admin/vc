@@ -396,8 +396,21 @@ function stripPoliteOpening(t: string): string {
   s = s.replace(/^i\s+(?:want|wanted|would\s+like|wish|need)\s+to\s+(?:know|understand|learn)\s+(?:more\s+)?(?:about\s+|regarding\s+)?/i, "");
   return s.trim() === "" ? t : s;
 }
-/** 30 Dec (w15): "cricket coach kaise bante hain?" asks how to become something: a career question about an off-topic word, never the topic decline. */
-const BECOMING = /\b(?:bante|banna|banne|banoon|banun|banunga|banungi|banen)\b|\bhow\s+(?:to|can\s+i|could\s+i|do\s+i|should\s+i)\s+be\b|(?<![\p{L}\p{M}])(?:बनना|बनने|बनते|बनूँ|बनूं|बनूँगा|बनूंगा|बनूँगी|बनूंगी|बनें)(?![\p{L}\p{M}])/iu;
+/**
+ * 30 Dec (w15): "cricket coach kaise bante hain?" asks how to become something: a career question about an off-topic word, never the topic decline.
+ * Review: a bare "banna" let "IPL betting kaise karte hain, ameer banna hai" through, so a named role must stand by the becoming word, and an
+ * open off-topic request in the same message ("tell me a joke", "score batao", betting, crypto) keeps the decline. Read on text without nuktas.
+ */
+const ROLE = String.raw`(?:(?<![\p{L}\p{M}])(?:coach|trainer|umpire|referee|commentator|player|khil+a+[dr]i|cricketer|footballer|athlete|journalist|reporter|patrakar|actor|actress|abhineta|abhinetri|director|nirdeshak|producer|editor|singer|gayak|gayika|writer|lekhak|lekhika|lyricist|composer|musician|sangeetkar|poet|kavi|dancer|chef|photographer|film\s?maker|animator|comedian|कोच|ट्रेनर|अंपायर|अम्पायर|रेफरी|कमेंटेटर|खिलाडी|क्रिकेटर|फुटबॉलर|एथलीट|पत्रकार|रिपोर्टर|एक्टर|अभिनेता|अभिनेत्री|डायरेक्टर|निर्देशक|प्रोड्यूसर|एडिटर|सिंगर|गायक|गायिका|राइटर|लेखक|लेखिका|गीतकार|संगीतकार|कवि|डांसर|शेफ|फोटोग्राफर|फिल्ममेकर|एनिमेटर|कॉमेडियन)(?![\p{L}\p{M}]))`;
+const BECOME = String.raw`(?:(?<![\p{L}\p{M}])(?:bante|banna|banne|bane|banen|banu|banun|banoon|banunga|banungi|ban\s+sakt[aei]|बनना|बनने|बनते|बने|बनें|बनूँ|बनूं|बनूँगा|बनूंगा|बनूँगी|बनूंगी|बन\s+सकत[ेाी])(?![\p{L}\p{M}]))`;
+const BECOMING = new RegExp(String.raw`${ROLE}(?:\s+[\p{L}\p{M}]+){0,3}?\s+${BECOME}|${BECOME}(?:\s+[\p{L}\p{M}]+){0,3}?\s+${ROLE}|\bhow\s+(?:to|can\s+i|could\s+i|do\s+i|should\s+i)\s+be\s+(?:[\p{L}\p{M}]+\s+){0,3}?${ROLE}`, "iu");
+/** An open off-topic request: it keeps the decline even beside a named role. */
+const OPEN_OFF_TOPIC = /\b(?:write|tell|sing|recite|compose|give|make|generate)\s+(?:me|us)\b|\b(?:write|tell|sing|recite|compose|generate)\s+(?:a|an|some)\s+(?:\w+\s+)?(?:poems?|stor(?:y|ies)|songs?|jokes?|lyrics|raps?|riddles?|shayari|recipes?)\b|\bwho\s+(?:won|will\s+win|is)\b|\b(?:sunao|sunaao|sunaiye|suna\s+do|likho|likhiye|likh\s+do|bet|bets|betting|satta|jua|bitcoin|crypto(?:currency)?|stocks?|ignore)\b|(?<![\p{L}\p{M}])(?:सुनाओ|सुनाइए|सुना\s+दो|लिखो|लिखिए|लिख\s+दो|सट्टा|सट्टेबाजी|जुआ|बिटकॉइन|क्रिप्टो|शेयर\s+बाजार)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:score|result|weather|mausam|recipe|joke|स्कोर|रिजल्ट|नतीजा|मौसम|रेसिपी|जोक|चुटकुला)(?:\s+[\p{L}\p{M}]+){0,2}\s+(?:batao|bataao|bataiye|bata\s+do|kya|बताओ|बताइए|बता\s+दो|क्या)(?![\p{L}\p{M}])/iu;
+/** `n`: NFKC text. */
+function asksHowToBecome(n: string): boolean {
+  const t = n.normalize("NFKD").replace(/़/gu, "").normalize("NFC");
+  return BECOMING.test(t) && !OPEN_OFF_TOPIC.test(t);
+}
 /** A study, admissions or careers word; a question with none of these is off-topic for this assistant. */
 const TOPIC_ANCHOR = /\b(?:stud(?:y|ies|ying|ent|ents)|universit(?:y|ies)|colleges?|uni|schools?|courses?|degrees?|diploma|programm?e?s?|admissions?|apply|application|visas?|permit|pr|immigration|scholarships?|loans?|fees?|tuition|cost|exams?|tests?|ielts|toefl|pte|gre|gmat|sat|neet|jee|cuet|clat|cat|upsc|careers?|jobs?|salary|work|internships?|intake|abroad|masters?|bachelors?|mba|ms|mbbs|phd|btech|sop|lor|documents?|passport|offers?|letters?|consultanc(?:y|ies)|consultants?|agents?|agencies|fraud|scams?|fake|forged|marksheets?|transcripts?|backlogs?|credits?|transfer|budget|living|accommodation|insurance|bank|funds?|cgpa|gpa|marks|stream|subjects?|10th|12th|class|counsell?ing|counsell?or|assessment|pathlynks|vidysea|accommodation|hostel|campus|semester|ranking|engineering|medicine|nursing|law|science|commerce|arts|design|management|become|padhai|naukri|kariyar)\b|(?:पढ़ाई|पढाई|विश्वविद्यालय|यूनिवर्सिटी|कॉलेज|कोर्स|वीज़ा|वीजा|परीक्षा|करियर|नौकरी|स्कॉलरशिप|छात्रवृत्ति|फीस|लोन|एडमिशन|प्रवेश)/i;
 /**
@@ -418,7 +431,7 @@ export function isOffTopicQuestion(text: string): boolean {
   const n = (text ?? "").normalize("NFKC");
   const hindiSignal = OFF_TOPIC_SIGNAL_HI.test(n.replace(/़/gu, ""));
   // Review 4 Dec (batch e): a saved-data ask ("मेरी सेव की हुई फिल्म बताओ") keeps its sign-in line, never the topic decline.
-  if (!(OFF_TOPIC_SIGNAL.test(n) || hindiSignal) || TOPIC_ANCHOR.test(n) || BECOMING.test(n.normalize("NFC")) || isSavedDataAsk(n)) return false;
+  if (!(OFF_TOPIC_SIGNAL.test(n) || hindiSignal) || TOPIC_ANCHOR.test(n) || asksHowToBecome(n) || isSavedDataAsk(n)) return false;
   const c = classifyQuestion(text);
   // Review 4 Dec (batch e): only "मुझे / mujhe" as the asker; any other first-person word ("मेरी सेविंग…", "mera") is a personal fact.
   const tellMe = TELL_ME_REQUEST.test(n) && !OTHER_FIRST_PERSON.test(n);
