@@ -170,6 +170,7 @@ import {
   TELE_MANAS_LINE,
   TURN_STAGES,
   countriesInLocalized,
+  TARGET_COUNTRY_KEYS,
   crisisGuard,
   universityCountries,
   universityFieldCountries,
@@ -318,6 +319,22 @@ export function chatEnabledFromEnv(env: Record<string, string | undefined>): boo
 /** The Pathlynks-supplied profile (read live; never stored by this service). A failing port is a 503, not an empty profile. */
 export interface PathlynksProfilePort {
   facts(who: { tenantId: string; studentId: string }, notice?:ProfileReadNotice, turn?: object): Promise<readonly ProfileFact[]>;
+}
+
+/**
+ * 29 Dec (S-24): a turn that weighs two countries, or a reply that recommends one of two, never proposes a change of the target country by itself.
+ * The student's own words decide: two countries named in them settle nothing; one country named settles that country only; none named settles
+ * nothing when the reply names two or more. Other details pass untouched.
+ */
+export function keepSettledCountry<T extends { key: string; value: string }>(facts: readonly T[], text: string, reply: string | undefined): T[] {
+  const named = countriesInLocalized(text);
+  const replyNamed = reply === undefined ? [] : countriesInLocalized(reply);
+  return facts.filter((f) => {
+    if (canonicalPreferenceKey(f.key) !== "target_country" && !TARGET_COUNTRY_KEYS.has(f.key.toLowerCase())) return true;
+    if (named.length >= 2) return false;
+    if (named.length === 1) return countriesInLocalized(f.value).every((c) => c === named[0]);
+    return replyNamed.length < 2;
+  });
 }
 
 /** Proposes facts heard in a stored turn. Receives the live (unredacted) text; whatever it returns is redacted before it is stored. */
@@ -2257,9 +2274,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const listen = (response?: TurnResponse): ReturnType<FactExtractor> => hearing ??= (async () => {
         const known = [...await waitingDetails().catch(() => []), ...savedDetails].slice(0, 20);
         const read = () => deps.extractFacts!({ ...factTurn, text, ...(response ? { response } : {}), ...(known.length > 0 ? { known } : {}) });
-        const facts = await read();
+        const facts = keepSettledCountry(await read(), text, response?.message);
         // 24 Dec (S-29 on a phone): the reader now and then finds nothing in a plain "please remember: I joined the robotics club", so an ask to remember something is read once more (a correction often has nothing to read).
-        return facts.length === 0 && keep === "remember" ? read() : facts;
+        return facts.length === 0 && keep === "remember" ? keepSettledCountry(await read(), text, response?.message) : facts;
       })();
       const keep = mayLearn && !stressSignal(text) ? keepAsk(text) : undefined;
       // 23 Dec: "wrong" can be about anything ("galat stream mein hoon"), so only a message that opens as a correction may change the last saved detail without naming it.
