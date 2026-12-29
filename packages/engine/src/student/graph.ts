@@ -7215,7 +7215,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const country = singleDestination(topic);
       const label = names && country ? titleCase(country) + " · " + names + "\n\n" : "";
       const checked = country === "canada" ? canadaScores(names, replyLang, givenLevel(input) === "master") : undefined;
-      if (checked) return { ...reply(label + checked.message, checked.sources), guidanceAnswer: { searchFailed } };
+      if (checked) return { ...reply(label + checked.message, checked.sources), guidanceAnswer: { searchFailed }, nextChips: checked.chips }; // 29 Dec (T-15): next steps under the score
       const message = replyLangIs(replyLang,"hi")
         ? "अभी न्यूनतम स्कोर की पुष्टि नहीं हुई है। कोर्स के प्रवेश पेज पर कुल स्कोर और हर सेक्शन की शर्त अलग-अलग देखें।\n\n" +
           (label ? "आप किस यूनिवर्सिटी का कौन सा प्रोग्राम और कौन सा इंटेक देख रहे हैं?" : "किस परीक्षा, प्रोग्राम और इंटेक की बात कर रहे हैं?")

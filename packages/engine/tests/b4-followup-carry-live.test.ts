@@ -116,7 +116,9 @@ for (const partner of ["pathlynks-preprod","vidysea-dev"] as const) {
         assert.match(r.message!,/University of Toronto: IELTS 6\.5/);assert.match(r.message!,/British Columbia: TOEFL iBT 90/);assert.match(r.message!,/23 (?:Dec|दिसंबर) 2026/);
         assert.equal(r.sources.length,6);
         for(const s of r.sources)assert.match(new URL(s.url!).hostname,/(?:utoronto|ubc|mcgill)\.ca$/);
-        assert.doesNotMatch(JSON.stringify(out),/9876|Unrelated|hostAction|nextChips|nextAsk|"ui"|catalog-/);
+        // 29 Dec (T-15): the score reply now carries next-step chips (documents, deadlines, find universities for Canada) and nothing else of the UI.
+        assert.doesNotMatch(JSON.stringify(out),/9876|Unrelated|hostAction|nextAsk|catalog-/);
+        assert.deepEqual(JSON.stringify(r.ui).match(/"(?:component)":"(\w+)"/gu)?.filter((c)=>!/Column|Chips/.test(c)),[],"only a Chips row");
         assert.match(r.message!,/IELTS/);assert.match(r.message!,/TOEFL/);
         assert.match(r.message!,/programme|प्रोग्राम/i);assert.match(r.message!,/intake|इंटेक/i);
         assert.match(r.message!,/section|सेक्शन/i);
