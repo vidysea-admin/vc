@@ -424,7 +424,7 @@ test("w8 review: the budget words use the level the student gave; an unknown lev
 });
 test("w8: an activity, a goal or a test beside the word career is no ask for careers; the usual asks for careers are", () => {
   for (const q of ["I like learning through diagrams and have two hours a week for Science Club. Suggest one biology activity related to my career goal.", "Is my career goal realistic?", "Which career test should I take?", "What should I read for my career plan?", "List my assessment results and what they mean for my career choice."]) assert.equal(careersOnlyHint(q), "", q);
-  for (const q of ["Which careers match me best?", "What are some good careers for me?", "Suggest careers for me", "career options for me?", "Which career is best for me?", "Mere liye kaun se careers sahi hain?", "मेरे लिए कौन से करियर सही हैं?", "kaunsa career mere liye sahi hai"]) assert.match(careersOnlyHint(q), /answer with careers/, q);
+  for (const q of ["Which careers match me best?", "What are some good careers for me?", "Suggest careers for me", "career options for me?", "Which career is best for me?", "Mere liye kaun se careers sahi hain?", "मेरे लिए कौन से करियर सही हैं?", "kaunsa career mere liye sahi hai"]) assert.match(careersOnlyHint(q), /say why each fits from what the student told/, q);
 });
 test("w8 review: a caring sentence, a correction and a sentence the next one leans on stay in a careers answer", () => {
   const c = "Drone engineer and robotics engineer suit you.";
@@ -454,7 +454,7 @@ test("w8 S-25: close misses stay: the question speaks of a country or degree, a 
   assert.equal(withoutAbroadTalk("For a master's in Germany for the Winter intake, check each course.", "Which careers match me best?"), "For a master's in Germany for the Winter intake, check each course.");
 });
 test("w8 S-25: the careers hint asks for careers with reasons and no country talk, and for an honest link to the goal", () => {
-  for (const q of ["Which careers match me best?", "Mere liye kaun se career sahi hain?"]) { const h = careersOnlyHint(q); assert.match(h, /answer with careers/); assert.match(h, /Say nothing about a country, a degree abroad or an intake/); assert.match(h, /only when it really leads there/); }
+  for (const q of ["Which careers match me best?", "Mere liye kaun se career sahi hain?"]) { const h = careersOnlyHint(q); assert.match(h, /say why each fits from what the student told/); assert.match(h, /Say nothing about a country, a degree abroad or an intake/); assert.match(h, /only when it really leads there/); }
   assert.match(careersOnlyHint("Why does the first one fit me?"), /only when it really leads there/);
   assert.doesNotMatch(careersOnlyHint("Why does the first one fit me?"), /Say nothing about a country/);
   for (const q of ["Which careers match me best in Germany?", "Is a master's in Germany good?", "What is the weather?", "Which careers can I get after studying abroad?"]) assert.equal(careersOnlyHint(q), "", q);

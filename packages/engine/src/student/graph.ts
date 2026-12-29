@@ -2232,7 +2232,7 @@ export function careersOnlyHint(question: string): string {
   if (askedAbroad(own)) return "";
   const careers = wantsCareers(own), why = CAREER_FIT_FOLLOW_RE.test(own);
   if (!careers && !why) return "";
-  return ` (${careers ? "The question is about careers: answer with careers and, for each, its reason from what the student told. Say nothing about a country, a degree abroad or an intake, even if a saved detail names one. " : ""}Link a career to the student's goal only when it really leads there; otherwise say plainly how it differs from the goal.)`;
+  return ` (${careers ? "The question is about careers: where careers are named, say why each fits from what the student told. Say nothing about a country, a degree abroad or an intake, even if a saved detail names one. " : ""}Link a career to the student's goal only when it really leads there; otherwise say plainly how it differs from the goal.)`;
 }
 /** A sentence that comforts, sends to a person or takes something back is never dropped; nor is one the next sentence leans on ("This is why it matters."). */
 const KEEP_SENTENCE_RE = /(?<![\p{L}\p{M}])(?:counsell?ors?|helpline|teacher|parents?|lonely|stress\w*|worr\w+|anxious|sorry|wrong|earlier|correction|actually|maaf|galat|pehle)(?![\p{L}\p{M}])|काउंसलर|हेल्पलाइन|अकेला|तनाव|चिंता|माफ़|माफ|गलत|ग़लत|पहले/iu;
@@ -2255,7 +2255,7 @@ export function withoutAbroadTalk(reply: string, question: string): string {
 export function guidanceHint(question: string): string {
   // B2-3 (5 Dec): a curated figure (Germany blocked account, UK living funds) rides on the same fixed hint, so the model and the web answer
   // use the table's amount instead of their own.
-  return placeHint(question) + overviewHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question) + payHint(question) + (careerFitHint(question) || workdayHint(question)) + careersOnlyHint(question);
+  return placeHint(question) + overviewHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question) + payHint(question) + careersOnlyHint(question) + (careerFitHint(question) || workdayHint(question));
 }
 /** 28 Dec (sound): the sounding-board note for a text and the talk so far. No note when another hint of the same call already asks the question back (careers, a workday, two options): one question only. */
 export function soundingNote(text: string, seen: readonly SeenTurn[], known: boolean): string {
