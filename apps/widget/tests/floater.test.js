@@ -4691,6 +4691,30 @@ test("signin button: always its own block row after the text, the same structure
   assert.match(css, /\.signinrow\{display:block;/, "the row is a block, so the button starts a new line");
   assert.doesNotMatch(css, /\.signin\{[^}]*margin-top/, "the spacing belongs to the row");
 });
+// 29 Dec (T-04, both graders): "show my results" asked again got the same three sentences again.
+test("sign-in note: the same note asked for again is its first sentence and the button; another note stays whole", async () => {
+  const en = "Your grades, reports and results are private, so they show only after you sign in. After that, we can talk here about what they mean. Until then, ask me anything general.";
+  const hi = "आपके ग्रेड निजी हैं, इसलिए साइन इन के बाद ही दिखते हैं। उसके बाद हम यहीं बात कर सकते हैं।";
+  const detail = "I can't use personal details here. Sign in and we can talk about them. Or ask in a general way.";
+  const abbr = "Please sign in (e.g. with your school login) to see this. Then we can talk.", one = "Please sign in to see this.";
+  const order = [en, hi, en, en, hi, detail, detail, abbr, abbr, one, one];
+  let i = 0;
+  const q = setup({ signInUrl: "/signin" }, { fetch: async () => resp(200, { state: "sign_in_required", message: order[i++], claims: [], sources: [] }) });
+  q.h.open();
+  for (let k = 0; k < order.length; k += 1) await sendText(q, "question " + k);
+  const button = /(?:Sign in|साइन इन करें)$/u;
+  const notes = q.log.findAll(hasClass("note")).map((n) => n.textContent).filter((t) => button.test(t)).map((t) => t.replace(button, ""));
+  assert.deepEqual(notes, [en, hi, en.slice(0, en.indexOf(" After")), en.slice(0, en.indexOf(" After")), hi.slice(0, hi.indexOf(" उसके")), detail, detail, abbr, abbr.slice(0, abbr.indexOf(" Then")), one, one]);
+});
+test("sign-in note: signed-in mode shows the whole note every time", async () => {
+  const note = "Your results show only after you sign in. After that, we can talk about them.";
+  const s = setup(AUTH_CFG({ signInUrl: "/signin" }), { fetch: authFetch((url, init) => init && init.method === "POST" && /\/turns$/.test(url) ? resp(200, { state: "sign_in_required", message: note, claims: [], sources: [] }) : null) });
+  await s.h.ready; s.h.open();
+  try {
+    await sendText(s, "one"); await tick(20); await sendText(s, "two"); await tick(20);
+    assert.equal(s.log.findAll(hasClass("note")).filter((n) => n.textContent.indexOf(note) === 0).length, 2);
+  } finally { s.h.destroy(); }
+});
 test("signin button on an answer: never in signed-in mode", async () => {
   const f = authFetch((url, init) => init && init.method === "POST" && /\/turns$/.test(url) ? resp(200, { state: "ok", message: "Answer.", claims: [], sources: [], signInSuggested: true }) : null);
   const q = setup(AUTH_CFG({ signInUrl: "/signin" }), { fetch: f });
