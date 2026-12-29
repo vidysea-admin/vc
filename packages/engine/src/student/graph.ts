@@ -4450,9 +4450,10 @@ function decisionOf(ran: DecideRun | undefined, text: string, input: StudentTurn
     const d = ran.status === "ok" ? ran.out : NO_DECISION;
     if (d.move !== "application_draft" || (d.draftOp ?? "open") === "open") return { ...d, move: "application_draft", draftOp: "form", draftValues: [], readers: [], searchText: null };
   }
-  // The same for "what is left in my draft", and a choice between two that names neither is met with the question which two.
+  // The same for "what is left in my draft", and a chat that opens with a choice between two and names neither is met with the question which two.
   if (ran !== undefined && input.mode === "authenticated" && ownDraftGap(text)) return { ...(ran.status === "ok" ? ran.out : NO_DECISION), move: "application_draft", draftOp: "open", draftValues: [], readers: [], searchText: null };
-  if (ran !== undefined && unnamedTwoAsk(text, input.mode === "anonymous" ? (input.context ?? []).map((c) => c.q) : (input.memory?.messages ?? []).filter((m) => m.role === "user" && m.text !== text).map((m) => m.text))) {
+  const firstMessage = input.mode === "anonymous" ? (input.context ?? []).length === 0 : (input.memory?.messages ?? []).every((m) => m.role === "user" && m.text === text);
+  if (ran !== undefined && firstMessage && unnamedTwoAsk(text)) {
     const d = ran.status === "ok" ? ran.out : NO_DECISION;
     if (d.move !== "cross_question" || d.question === null) return { ...d, intent: "explore", move: "cross_question", question: WHICH_TWO[resolveReplyLang(detectLanguageOffline(text), ["en", "hi", "hi-Latn"], text)], options: [], picks: [], countries: [], readers: [], searchText: null };
   }

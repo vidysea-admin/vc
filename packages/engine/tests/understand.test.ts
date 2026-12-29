@@ -1782,12 +1782,12 @@ test("a rank, a class or an unplaced word beside the own results is settled by t
 const DRAFT_MEM = { revision: "r1", facts: [
   { key: "target_country", value: "Canada", source: "student-confirmed" }, { key: "interest", value: "robotics", source: "student-confirmed" }, { key: "interest", value: "building drones", source: "student-confirmed" },
 ], messages: [{ role: "user", text: "I built a small drone for our school fair" }, { role: "assistant", text: "That is a good project to talk about." }] };
-const draftTurn = async (text: string, over: Partial<DecideOutput>, opts: { tenantId?: string; memory?: unknown; model?: unknown; readLang?: boolean } = {}) => {
+const draftTurn = async (text: string, over: Partial<DecideOutput>, opts: { tenantId?: string; memory?: unknown; model?: unknown; readLang?: boolean; guest?: { q: string; a: string }[] } = {}) => {
   const u = understandDeps(decided({ move: "application_draft", ...over }), DECIDE_ENV);
   const model = fake(() => { if (opts.model === undefined) throw new Error("no model here"); return opts.model; });
-  const result = await runStudentTurn(deps({ ...u, provider: model, kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 } }), ...(opts.readLang ? { detectLanguage: async (t: string) => detectLanguageOffline(t) } : {}) }), {
+  const result = await runStudentTurn(deps({ ...u, provider: model, kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 } }), ...(opts.readLang ? { detectLanguage: async (t: string) => detectLanguageOffline(t) } : {}), ...(opts.guest !== undefined ? echoJudge : {}) }), (opts.guest !== undefined ? { mode: "anonymous", publicPartner: opts.tenantId ?? "vidysea-dev", text, context: opts.guest } : {
     mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: opts.tenantId ?? "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text, memory: opts.memory ?? DRAFT_MEM,
-  } as never);
+  }) as never);
   return { result, ask: result.draftAsk, decides: callsOf(u).length, model: (model.calls as unknown[]).length };
 };
 
@@ -2256,7 +2256,7 @@ test("application draft: what is left in the own draft is answered from the shee
 test("a choice between two that names neither is met with the question which two; with one name, a feeling or another person the model's reading stands", async () => {
   const asks: [string, RegExp][] = [["I am confused between two careers", /which two/iu], ["I am confused between two careers, help me decide", /which two/iu], ["Help me choose between two courses", /which two/iu], ["mujhe do career ke beech samajh nahi aa raha", /kin do/iu], ["मैं दो करियर के बीच कन्फ्यूज हूं", /किन दो/u]];
   for (const tenantId of ["vidysea-dev", "pathlynks-preprod"]) for (const [text, want] of asks) for (const over of [{ move: "suggest_alternatives", question: "Which one?", options: ["Data scientist", "Drone engineer"] }, { move: "answer", intent: "rank_options" }] as Partial<DecideOutput>[]) {
-    const { result } = await draftTurn(text, { draftOp: undefined, ...over }, { tenantId, readLang: true });
+    const { result } = await draftTurn(text, { draftOp: undefined, ...over }, { tenantId, readLang: true, memory: { ...DRAFT_MEM, messages: [] } });
     assert.match(result.response.message, want, `${tenantId} | ${text} | ${over.move}`);
     assert.doesNotMatch(result.response.message, /data scientist|drone/iu, text);
   }
@@ -2264,12 +2264,16 @@ test("a choice between two that names neither is met with the question which two
   assert.match((await draftTurn("I am confused between two careers", { draftOp: undefined, move: "cross_question", question: "Which two careers are you confused between?" })).result.response.message, /Which two careers are you confused between\?/);
   for (const text of ["I am confused between two careers, data science and law", "I am confused and I want to die", "I am confused about my career", "my parents and I are confused between two careers", "which two careers fit me", "show me two careers", "compare two careers for me"])
     assert.equal(unnamedTwoAsk(text), false, text);
-  // A pair the chat holds already is not asked for again.
-  const pair = { facts: [], messages: [{ role: "user", text: "Law or medicine for me?" }, { role: "assistant", text: "Both need an entrance test." }], revision: "r" };
-  assert.doesNotMatch((await draftTurn("I cannot decide between two careers", { draftOp: undefined, move: "cross_question", question: null, intent: "rank_options" }, { memory: pair, readLang: true })).result.response.message, /Which two are you choosing between/iu);
+  // Later in a chat the pair may be named already, in any wording and by either side: the code never asks for it there.
+  const over: Partial<DecideOutput> = { draftOp: undefined, move: "cross_question", question: null, intent: "rank_options" }, ask = "I cannot decide between two careers";
+  for (const [q, a] of [["Law or medicine for me?", "Both need an entrance test."], ["I like medicine, law", "Good."], ["mujhe doctor banna hai, engineer bhi", "Theek hai."], ["मुझे डॉक्टर बनना है, इंजीनियर भी", "ठीक है।"], ["doctor / engineer both are good", "Yes."], ["Suggest something", "You could look at law, and at medicine."]] as const) {
+    const memory = { facts: [], messages: [{ role: "user", text: q }, { role: "assistant", text: a }], revision: "r" };
+    assert.doesNotMatch((await draftTurn(ask, over, { memory, readLang: true })).result.response.message, /Which two are you choosing between/iu, q);
+    assert.doesNotMatch((await draftTurn(ask, over, { guest: [{ q, a }], readLang: true })).result.response.message, /Which two are you choosing between/iu, `guest: ${q}`);
+  }
+  assert.match((await draftTurn(ask, over, { guest: [], readLang: true })).result.response.message, /Which two are you choosing between/iu);
+  assert.match((await draftTurn(ask, over, { memory: { facts: [], messages: [{ role: "user", text: ask }], revision: "r" }, readLang: true })).result.response.message, /Which two are you choosing between/iu);
   for (const text of ["Which one should I choose between the two careers?", "I am not sure which of the two options", "I am confused about these two careers", "I am confused between these two courses"]) assert.equal(unnamedTwoAsk(text), false, text);
-  for (const said of ["Law or medicine?", "I like data science and design", "engineering ya law?", "डॉक्टर या वकील?"]) assert.equal(unnamedTwoAsk("I cannot decide between two careers", [said]), false, said);
-  assert.equal(unnamedTwoAsk("I cannot decide between two careers", ["Hello", "What can you do?"]), true);
 });
 
 test("29 Dec: the prompt names what is missing in the own draft as a draft ask, and two unnamed options as a question", () => {
