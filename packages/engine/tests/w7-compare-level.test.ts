@@ -336,8 +336,13 @@ test("next step: an instruction to check a requirement or fee of the programmes 
 });
 test("graph (guest): a next step with a real act stays although it names two countries", async () => {
   const context = [{ q: "Germany or Canada for a CS masters?", a: "I'd start with Germany because public universities there charge little or no tuition." }];
-  const r = await guest("What should I do next?", "Apply through uni-assist for Germany. Canada needs a study permit as well.", context);
+  const r = await guest("What should I do next?", "Germany has low fees. Canada needs a study permit as well.", context);
   assert.match(r.message ?? "", /Canada needs a study permit/u, r.message);
+});
+test("next step: only looking at programmes is still a visit, not a step (review, 29 Dec)", () => {
+  for (const m of ["Look at programmes in Germany and shortlist a few.", "Explore programmes that match your interest.", "Visit the programme pages to see what suits you.", "Look through the programmes and pick three."])
+    assert.equal(handOffOnly(m, "what is my next step?", true), true, m);
+  for (const m of ["Review the programme fees.", "Check the programme deadline.", "Check the eligibility of each programme."]) assert.equal(handOffOnly(m, "what is my next step?", true), false, m);
 });
 test("a CS programme is not settled as computer science; M.Tech in CS is", () => {
   for (const t of ["CS programme after 12th", "cs programs", "CS programme"]) assert.equal(fieldIn(t), undefined, t);

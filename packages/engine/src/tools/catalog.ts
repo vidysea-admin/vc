@@ -1743,14 +1743,17 @@ const FIND_ASK = /\b(?:find|suggest|shortlist|recommend|which|list|show|batao|ba
  *  student to read about universities, with no figure, test, document or application act in it, is no step. */
 const BROWSE_PLACE = /(?<![\p{L}\p{M}])(?:universit(?:y|ies)|colleges?|admissions?|websites?|portals?|modules?|syllab\w*|curricul\w*|course\s+(?:structures?|contents?|pages?|lists?|outlines?))(?![\p{L}\p{M}])|यूनिवर्सिटी|विश्वविद्यालय|कॉलेज|वेबसाइट|पाठ्यक्रम/iu;
 const REAL_STEP = /\d|[€$£₹]|(?<![\p{L}\p{M}])(?:ielts|toefl|pte|gre|gmat|dmat|aps|uni-assist|cas|statement|sop|letters?|references?|recommendations?|transcripts?|certificates?|passport|visa|loan|scholarships?|blocked|funds?|register|book|apply\s+(?:through|by|for|to(?!\s+(?:your|you|indian|international)))|submit|parents?|counsell?or|teachers?|budget)(?![\p{L}\p{M}])|वीज|पासपोर्ट|आवेदन|लोन|स्कॉलरशिप/iu;
-/** A reply with an application act, a test, a document or a figure in it. A budget to weigh is no act. */
-export const holdsRealStep = (message: string): boolean => REAL_STEP.test(message.replace(/\bbudgets?\b/giu, " "));
+/** A reply with an application act, a test, a permit, a document or a figure in it. A budget to weigh is no act. */
+export const holdsRealStep = (message: string): boolean => REAL_STEP.test(message.replace(/\bbudgets?\b/giu, " ")) || /\b(?:permits?|documents?)\b|परमिट|दस्तावेज/iu.test(message);
+/** 29 Dec (review): "look at programmes in Germany" is a visit; a programme named with its fee, rule, language or deadline is something to check. */
+const BROWSE_PROGRAMME = /\bprogramm?es?\b|\bprograms?\b/iu;
+const PROGRAMME_CHECK = /\b(?:requirements?|eligib\w*|fees?|costs?|tuition|taught|languages?|deadlines?|scores?|criteria)\b/iu;
 /** Every statement tells the student to look, and none of them says something about the places looked at ("Germany charges no tuition", "the DAAD portal lists ... with deadlines"). */
 const BROWSE_ACT = /(?<![\p{L}\p{M}])(?:check|look(?:ing)?\s+(?:at|up|through|into)|visit(?:ing)?|review(?:ing)?|explor(?:e|ing)|brows(?:e|ing)|read(?:ing)?)(?![\p{L}\p{M}])/iu;
 const TELLS_FACT = /(?<![\p{L}\p{M}])(?:whether|charges?|costs?|lists(?!\s+(?:for|of|at|on|and))|offers|sets|opens|closes|gives|says|requires|asks|needs|takes|pays?|has|have|because)(?![\p{L}\p{M}])/iu;
 const browsingOnly = (message: string): boolean => {
   const told = message.split(/(?<=[.!?।])\s+|\n+/u).map((x) => x.trim()).filter((x) => x.length > 0 && !/[?？]$/u.test(x));
-  return told.length > 0 && told.every((x) => BROWSE_ACT.test(x) && !TELLS_FACT.test(x)) && BROWSE_PLACE.test(told.join(" ")) && !REAL_STEP.test(told.join(" "));
+  return told.length > 0 && told.every((x) => BROWSE_ACT.test(x) && !TELLS_FACT.test(x)) && (BROWSE_PLACE.test(told.join(" ")) || (BROWSE_PROGRAMME.test(told.join(" ")) && !PROGRAMME_CHECK.test(told.join(" ")))) && !REAL_STEP.test(told.join(" "));
 };
 /** True only when the reply is a hand-off to websites and nothing else of substance: the student asked for a next step or for programmes, a hand-off sentence is there, and what is left
  *  once those sentences are gone has no figure and at most a few words besides questions. A fee, a rule or a named fact with "check the official website" stays untouched. */
