@@ -178,6 +178,23 @@ export function displayToolLabel(tool: CatalogTool, lang: Lang): string {
   return hindi ? `${hindi} (${canonical.label})` : canonical.label;
 }
 
+/**
+ * 29 Dec (unit hindi): in the body of a Hindi reply the tool is named by its Hindi name only. The English name in brackets after it stays
+ * once per reply on Vidysea (its pages show the English names), and nowhere on PathLynks (its Hindi pages carry the Hindi name, "करियर लाइब्रेरी").
+ * Only a catalogue label right after Devanagari is removed; the cards and buttons keep `displayToolLabel`.
+ */
+let toolBracketRe: RegExp | undefined;
+export function withoutHindiToolBrackets(text: string, platform: CatalogPlatform | undefined): string {
+  if (!text.includes("(")) return text;
+  toolBracketRe ??= new RegExp(String.raw`(?<=[\u0900-\u097F])\s?\(\s*(${[...new Set([...BY_ID.values(), ...PAGES.values()].map((t) => t.label))]
+    .sort((x, y) => y.length - x.length).map((l) => l.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("|")})\s*\)`, "gu");
+  const seen = new Set<string>();
+  return text.replace(toolBracketRe, (m, label: string) => {
+    if (platform === "vidysea" && !seen.has(label)) { seen.add(label); return m; }
+    return "";
+  });
+}
+
 /** Only a known id resolves; anything else (including "__proto__" or a number) is undefined. */
 export function catalogTool(id: unknown): CatalogTool | undefined {
   return typeof id === "string" ? BY_ID.get(id) : undefined;
@@ -614,10 +631,13 @@ const FEES_DONE = W(String.raw`\b(?:finish\w*|complet\w*|done|did|after|have|hol
 /** The one level the ask names; a bachelor's named as already done means the master's; none or two open levels means no fee line. */
 function feesLevel(text: string): "bachelor" | "master" | undefined {
   const t = text.normalize("NFC").toLowerCase().replaceAll("’", "'").replace(/\u093C/gu, ""), m = FEES_MASTER.test(t), b = FEES_BACHELOR.test(t);
+  // 29 Dec (steps repair): a message that names both levels and turns one down means the other.
+  const fixed = m && b ? correctedLevel(t) : undefined; if (fixed !== undefined) return fixed;
   // 28 Dec review: "after my B.Tech / graduation / BTech ke baad" is the master's even when it is not named; class 12 or school is the bachelor's.
   if (!m && AFTER_DEGREE.test(t)) return "master";
   if (!m && !b && AT_SCHOOL.test(t)) return "bachelor";
-  return m && b ? (FEES_DONE.test(t) ? "master" : undefined) : m === b ? undefined : m ? "master" : "bachelor";
+  // 29 Dec (steps review 2): "bachelor's ke baad master's nahi karna" wants no master's.
+  return m && b ? (FEES_DONE.test(t) && !NO_MASTER.test(t) ? "master" : undefined) : m === b ? undefined : m ? "master" : "bachelor";
 }
 /** 28 Dec (S-24): "Germany or Ireland for computer science?" names no level, and the reply answers for the one the student has saved: the fees shown are that level's. The ask's
  *  own level always wins, and a reply about both levels or none adds nothing; nor does it when the ask is about living there. For the fee lines and their pages only. */
@@ -638,6 +658,19 @@ export function askWithLevel(ask: string, reply: string, known?: "bachelor" | "m
 }
 /** 28 Dec (signed, S-24, S-13, S-31, S-HI): "for your bachelor's in computer science" said of a student whose level is master's, or not known at all. */
 const ASSUMED_LEVEL = /\byour\s+(bachelor|master)['\u2019]?s?(?:\s+degree)?(?=\s|[.,;:!?]|$)(?:\s+(?:in|of)\s+)?/giu;
+/** 29 Dec (steps repair): a level the message itself corrects ("bachelor not master", "not master's but bachelor's", "instead of master", "master nahi bachelor", "मास्टर नहीं बैचलर") is the other one, and
+ *  wins over what was said earlier. Needs both levels named; a finished degree or "have" words are no correction; both levels turned down means none. */
+const NEG_BEFORE = String.raw`(?:not|no|don'?t\s+want|do\s+not\s+want|instead\s+of|rather\s+than|no\s+more)\s+(?:to\s+(?:do|study)\s+)?(?:an?\s+|the\s+)?`, NEG_AFTER = String.raw`['\u2019]?s?(?:\s+degree)?\s*[,.]?\s+(?:nahi|nahin|nhi|नहीं|नही)(?![\p{L}\p{M}])`;
+const LV_M = String.raw`(?:master|मास्टर्?स?)`, LV_B = String.raw`(?:bachelor|बैचलर्?स?)`;
+const negated = (t: string, lv: string): boolean => new RegExp(String.raw`(?<![\p{L}\p{M}])${NEG_BEFORE}${lv}`, "iu").test(t) || new RegExp(String.raw`(?<![\p{L}\p{M}])${lv}${NEG_AFTER}`, "iu").test(t);
+/** The master's itself is turned down ("I don't want a master's", "master's nahi karna"); "I have a bachelor's, not a master's" is not that. */
+const NO_MASTER = /(?<![\p{L}\p{M}])(?:don'?t|do\s+not)\s+want\s+(?:to\s+(?:do|study)\s+)?(?:an?\s+|the\s+)?master|(?:master|मास्टर्?स?)['\u2019]?s?(?:\s+degree)?\s+(?:nahi|nahin|nhi|नहीं|नही)\s+(?:kar|chah|करन|करू|चाह)/iu;
+export function correctedLevel(text: string): "bachelor" | "master" | undefined {
+  const t = text.normalize("NFC").toLowerCase().replaceAll("’", "'").replace(/\u093C/gu, "");
+  if (!FEES_MASTER.test(t) || !FEES_BACHELOR.test(t) || FEES_DONE.test(t) || AFTER_DEGREE.test(t)) return undefined;
+  const nm = negated(t, LV_M), nb = negated(t, LV_B);
+  return nm === nb ? undefined : nm ? "bachelor" : "master";
+}
 /** A person other than the student: their level is not the student's. */
 const OTHER_PERSON = /(?<![\p{L}\p{M}])(?:brother|sister|friend|cousin|sibling|son|daughter|neighbou?r|bhai|bhaiya|behen|behna|didi|dost|dosti|दोस्त|भाई|भैया|बहन|दीदी|मित्र)(?![\p{L}\p{M}])/iu;
 /** "I have / did / finished a bachelor's, now ...": the level the student is going to study is the next one. */
@@ -648,6 +681,7 @@ const I_HOLD_MASTER = /(?<![\p{L}\p{M}])(?:i|main|mai|maine|मैं|मैं�
 export function degreeLevelOf(said: readonly string[], facts: readonly { key: string; value: string }[]): "bachelor" | "master" | undefined {
   for (const t of said) {
     if (OTHER_PERSON.test(t)) continue;
+    const fixed = correctedLevel(t); if (fixed !== undefined) return fixed;
     if (I_HOLD_MASTER.test(t)) return undefined;
     if (I_HOLD_BACHELOR.test(t) || I_HOLD_BACHELOR_HI.test(t)) return "master";
     const l = feesLevel(t); if (l !== undefined) return l;
@@ -691,7 +725,10 @@ export function withoutKnownLevelQuestion(message: string, known: "bachelor" | "
     return line.split(/(?<=[.!?।？])\s+/u).flatMap((sentence) => {
       const t = sentence.trim().replaceAll("\u2019", "'");
       const plus = LEVEL_Q_PLUS.exec(t);
-      if (plus) { const rest = plus[1]!.trim(); return rest.split(/\s+/u).length >= 3 ? [rest.slice(0, 1).toUpperCase() + rest.slice(1)] : []; }
+      // 29 Dec (repair 2): "... and when?" / "aur kab?" keeps its own question.
+      const when = plus === null ? undefined : /^(?:(when)|(kab)|(कब))\s*[?？]$/iu.exec(plus[1]!.trim());
+      if (when) return [when[1] ? "When do you want to start?" : when[2] ? "Aap kab shuru karna chahte hain?" : "आप कब शुरू करना चाहते हैं?"];
+      if (plus) { const rest = plus[1]!.trim(); return rest.split(/\s+/u).length >= 2 ? [rest.slice(0, 1).toUpperCase() + rest.slice(1)] : []; }
       return LEVEL_Q_ONLY.test(t) ? [] : [sentence];
     }).join(" ");
   }).filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n").replace(/\n{3,}/gu, "\n\n").trim();
@@ -737,6 +774,23 @@ export function withoutTakenLevelQuestion(message: string, known: "bachelor" | "
   const paras = message.trimEnd().split(/\n{2,}/u), last = paras.at(-1) ?? "";
   if (paras.length < 2 || last.includes("\n") || !/[?？]$/u.test(last) || !LEVEL_TAKEN.test(last)) return message;
   return [...paras.slice(0, -1), dmy("Are you planning a bachelor's or a master's?", "Aap bachelor's plan kar rahe hain ya master's?", "आप बैचलर्स की सोच रहे हैं या मास्टर्स की?", lang)].join("\n\n");
+}
+/** 29 Dec (T-20): a closing question that asks "bachelor's or master's?" when the answer above it already names both levels would not change the reply, so it is not asked (again).
+ *  It becomes the subject question, or goes when the subject is known. A level the student gave, or a question that only mentions a level, is left alone. */
+const LEVEL_PAIR_ASK = /(?<![\p{L}\p{M}])(?:bachelor|master)['\u2019]?s?(?:\s+[\p{L}\p{M}'\u2019]+){0,5}?\s+(?:or|ya)\s+(?:a\s+|an\s+)?(?:bachelor|master)|(?:बैचलर्?स?|मास्टर्?स?)(?:\s+[\p{L}\p{M}]+){0,4}?\s+(?:या)\s+(?:बैचलर्?स?|मास्टर्?स?)/iu;
+const BACHELOR_WORD = /(?<![\p{L}\p{M}])bachelor|बैचलर/iu, MASTER_WORD = /(?<![\p{L}\p{M}])master|मास्टर/iu;
+/** 29 Dec (steps repair): the reply answered a level when a line naming it carries a figure or is a bullet, heading or "level:" line; or one sentence names both levels and holds a figure (one rule for both). */
+const answeredBoth = (head: string): boolean => {
+  const lines = head.split(/\n|(?<=[.!?।])\s+/u), has = (w: RegExp, other: RegExp): boolean => lines.some((l) => w.test(l) && !other.test(l) && (/\p{N}/u.test(l) || /^\s*(?:[-•*]|#{1,3}\s|\*\*|\d+[.)]\s)/u.test(l) || /:\s*$/u.test(l)));
+  return (has(BACHELOR_WORD, MASTER_WORD) && has(MASTER_WORD, BACHELOR_WORD)) || head.split(/[.!?।\n]+/u).some((x) => BACHELOR_WORD.test(x) && MASTER_WORD.test(x) && /\p{N}/u.test(x));
+};
+/** A question about anything but the level (scholarships, courses, comparing, costs, jobs, stay ...) is never replaced. */
+const OTHER_TOPIC_ASK = /(?<![\p{L}\p{M}])(?:scholar|cours|compar|cost|fees?(?![\p{L}\p{M}])|budget|universit|college|job|visa|loan|work|stay|intake|deadline|document|expens|price|afford|kharch|naukri)\p{L}*|छात्रवृत्ति|स्कॉलरशिप|कोर्स|तुलना|खर्च|फीस|बजट|यूनिवर्सिटी|कॉलेज|नौकरी|वीज़ा|वीजा|लोन|दस्तावेज/iu;
+export function withoutRedundantLevelQuestion(message: string, known: "bachelor" | "master" | undefined, lang: Lang, subjectKnown: boolean): string {
+  if (known !== undefined) return message;
+  const paras = message.trimEnd().split(/\n{2,}/u), last = paras.at(-1) ?? "", head = paras.slice(0, -1).join("\n\n");
+  if (paras.length < 2 || last.includes("\n") || last.length > 160 || last.split(/\s+/u).length > 16 || !/[?？]$/u.test(last) || !LEVEL_PAIR_ASK.test(last) || OTHER_TOPIC_ASK.test(last) || !answeredBoth(head)) return message;
+  return subjectKnown ? head : `${head}\n\n${dmy("Which subject do you want to study?", "Aap kaunsa subject padhna chahte hain?", "आप कौन सा विषय पढ़ना चाहते हैं?", lang)}`;
 }
 /** The level the student gave, as a line for the model: it is told the level instead of the reply being rewritten afterwards. */
 export const levelHint = (level: "bachelor" | "master" | undefined): string => level === undefined ? "" : ` (The student's level of study, from their own words: ${level === "master" ? "master's" : "bachelor's"}. Do not name any other level as theirs.)`;
@@ -1493,6 +1547,8 @@ const APS_PROCESS_URL = "https://aps-india.de/aps-process/";
 const APS_DMAT_URL = "https://aps-india.de/dmat/";
 const UA_STANDARD_URL = "https://www.uni-assist.de/en/how-to-apply/plan-your-application/standard-procedure/";
 const UA_FEES_URL = "https://www.uni-assist.de/en/faqs/apply-online/";
+const UA_CERTS_URL = "https://www.uni-assist.de/en/how-to-apply/plan-your-application/educational-certificates-translations/";
+const UA_OTHER_URL = "https://www.uni-assist.de/en/how-to-apply/plan-your-application/other-documents/";
 const UA_LANG_URL = "https://www.uni-assist.de/en/how-to-apply/plan-your-application/language-certificates/";
 const APPLY_ASK = W(String.raw`\bappl(?:y|ying|ication|ications)\b|\badmissions?\b|आवेदन|अप्लाई|एडमिशन|दाखिला`);
 const NOT_APPLY_TOPIC = W(String.raw`\bjobs?\b|\bnaukri\b|नौकरी|\bjob\s+seeker`);
@@ -1560,15 +1616,16 @@ export function germanyApplyFacts(text: string, lang: Lang): { message: string; 
     dmy(`Pick the course and read its page: each university sets its own entry rules and deadline. Language: German (DSH, TestDaF, Goethe or DSD) or English (IELTS or TOEFL), at the level the university sets (uni-assist, ${d}).`,
       `Course chuniye aur uska page padhiye: entry rules aur deadline har university khud tay karti hai. Language: German (DSH, TestDaF, Goethe ya DSD) ya English (IELTS ya TOEFL), jo level university tay kare (uni-assist, ${d}).`,
       `कोर्स चुनिए और उसका पेज पढ़िए: दाखिले के नियम और आख़िरी तारीख़ हर यूनिवर्सिटी खुद तय करती है। भाषा: जर्मन (DSH, TestDaF, Goethe या DSD) या अंग्रेज़ी (IELTS या TOEFL), उस स्तर पर जो यूनिवर्सिटी तय करे (uni-assist, ${d})।`, lang),
-    dmy(`APS certificate: Indian applicants have their academic documents checked by APS India, and the certificate is part of the German student visa papers. It takes at least two weeks, often longer, and the fee is not refunded (APS India, ${d}).`,
-      `APS certificate: Indian applicants ke academic documents APS India check karta hai, aur yeh certificate German student visa ke papers ka hissa hai. Ismein kam se kam do hafte lagte hain, aksar zyada, aur fee wapas nahi hoti (APS India, ${d}).`,
+    dmy(`APS certificate: APS India checks Indian applicants' academic documents, and the certificate is part of the German student visa papers. It takes at least two weeks, often more; the fee is not refunded (APS India, ${d}).`,
+      `APS certificate: Indian applicants ke academic documents APS India check karta hai, aur yeh certificate German student visa ke papers ka hissa hai. Kam se kam do hafte lagte hain, aksar zyada; fee wapas nahi hoti (APS India, ${d}).`,
       `APS सर्टिफ़िकेट: भारतीय आवेदकों के शैक्षणिक दस्तावेज़ APS India जाँचता है, और यह सर्टिफ़िकेट जर्मन स्टूडेंट वीज़ा के कागज़ों का हिस्सा है। इसमें कम से कम दो हफ़्ते लगते हैं, अक्सर ज़्यादा, और फीस वापस नहीं होती (APS India, ${d})।`, lang),
     ...(school ? [dmy("After Class 12: whether an Indian Class 12 gives direct entry to a German bachelor's depends on your marks, your subjects and the university, so check the course page and ask the university or uni-assist.",
       "Class 12 ke baad: Indian Class 12 se German bachelor's mein seedha entry milti hai ya nahi, yeh aapke marks, subjects aur university par depend karta hai, isliye course ka page dekhiye aur university ya uni-assist se poochiye.",
       "12वीं के बाद: भारतीय 12वीं से जर्मन बैचलर्स में सीधा दाखिला मिलता है या नहीं, यह आपके अंकों, विषयों और यूनिवर्सिटी पर निर्भर है, इसलिए कोर्स का पेज देखिए और यूनिवर्सिटी या uni-assist से पूछिए।", lang)] : []),
-    ...(dmat ? [dmy(`dMAT test, for a master's after a B.Tech or B.Eng, or a degree in Commerce, Accounting, Finance, Economics, Business Administration, Management, or Tourism, Travel and Hotel Management: needed for the summer 2027 intake or later if you registered with APS online and shipped your documents on or after 29 June 2026. You are exempt if you registered or shipped before that date, or are in a confirmed exchange, double-degree or partnership programme. Fee €150; sessions 16 Jan 2027 and 13 Mar 2027 (APS India, ${d}).`,
-      `dMAT test, B.Tech ya B.Eng ke baad, ya Commerce, Accounting, Finance, Economics, Business Administration, Management ya Tourism, Travel aur Hotel Management ki degree ke baad master's ke liye: summer 2027 ya uske baad ke intake ke liye chahiye, agar aapne APS online registration aur documents ki shipping 29 June 2026 ya uske baad ki. Us tareekh se pehle registration ya shipping hui ho, ya confirmed exchange, double-degree ya partnership programme ho, to nahi chahiye. Fee €150; sessions 16 Jan 2027 aur 13 Mar 2027 (APS India, ${d}).`,
-      `dMAT टेस्ट, B.Tech या B.Eng के बाद, या कॉमर्स, अकाउंटिंग, फाइनेंस, इकोनॉमिक्स, बिज़नेस एडमिनिस्ट्रेशन, मैनेजमेंट या टूरिज़्म, ट्रैवल और होटल मैनेजमेंट की डिग्री के बाद मास्टर्स के लिए: summer 2027 या उसके बाद के इनटेक के लिए चाहिए, अगर आपने APS ऑनलाइन रजिस्ट्रेशन और दस्तावेज़ों की शिपिंग 29 जून 2026 या उसके बाद की। उस तारीख़ से पहले रजिस्ट्रेशन या शिपिंग हुई हो, या पुष्ट एक्सचेंज, डबल-डिग्री या पार्टनरशिप प्रोग्राम हो, तो नहीं चाहिए। फीस €150; सेशन 16 जनवरी 2027 और 13 मार्च 2027 (APS India, ${d})।`, lang)] : []),
+    // 29 Dec (T-13): the dMAT step is short parts (who, what, when), the subject list in plain words with every group; the sub-lines do not count as steps.
+    ...(dmat ? [dmy(`dMAT test (master's only):\n   - Who: a B.Tech or B.Eng, or a degree in Commerce, Accounting, Finance or Economics, in Business Administration or Management, or in Tourism, Travel or Hotel Management.\n   - What: a standardised academic aptitude test run by g.a.s.t.; you get the dMAT certificate from g.a.s.t. and send it to APS India, which then issues the APS certificate.\n   - When: for summer 2027 intake or later, if you registered with APS and shipped your documents on or after 29 June 2026. You are exempt if either came before that date, or in a confirmed exchange, double-degree or partnership programme. Fee €150; sessions 16 Jan 2027 and 13 Mar 2027 (APS India, ${d}).`,
+      `dMAT test (sirf master's ke liye):\n   - Kiske liye: B.Tech ya B.Eng, ya Commerce, Accounting, Finance ya Economics, Business Administration ya Management, ya Tourism, Travel ya Hotel Management ki degree.\n   - Kya hai: g.a.s.t. ka aptitude test; dMAT certificate g.a.s.t. se lekar APS India ko bhejiye, phir APS certificate milta hai.\n   - Kab: summer 2027 ya uske baad ke intake ke liye, agar aapka APS registration aur documents bhejna 29 June 2026 ya uske baad ka hai. Us se pehle ka ho, ya confirmed exchange, double-degree ya partnership programme ho, to nahi chahiye. Fee €150; sessions 16 Jan 2027 aur 13 Mar 2027 (APS India, ${d}).`,
+      `dMAT टेस्ट (सिर्फ़ मास्टर्स के लिए):\n   - किसके लिए: B.Tech या B.Eng, या कॉमर्स, अकाउंटिंग, फाइनेंस या इकोनॉमिक्स, बिज़नेस एडमिनिस्ट्रेशन या मैनेजमेंट, या टूरिज़्म, ट्रैवल या होटल मैनेजमेंट की डिग्री।\n   - क्या है: g.a.s.t. का एप्टीट्यूड टेस्ट; dMAT सर्टिफ़िकेट g.a.s.t. से लेकर APS India को भेजिए, फिर APS सर्टिफ़िकेट मिलता है।\n   - कब: summer 2027 या उसके बाद के इनटेक के लिए, अगर आपने APS रजिस्ट्रेशन और दस्तावेज़ों की शिपिंग 29 जून 2026 या उसके बाद की। उस तारीख़ से पहले दोनों में से कोई हुई हो, या पुष्ट एक्सचेंज, डबल-डिग्री या पार्टनरशिप प्रोग्राम हो, तो नहीं चाहिए। फीस €150; सेशन 16 जनवरी 2027 और 13 मार्च 2027 (APS India, ${d})।`, lang)] : []),
     dmy(`uni-assist: many universities take applications through it. It costs €75 for the first course in a semester and €30 for each further one; allow 4 to 6 weeks, and apply at least 8 weeks before the university's deadline (uni-assist, ${d}).`,
       `uni-assist: kai universities application isi ke zariye leti hain. Ek semester mein pehle course ke €75 aur har agle course ke €30 lagte hain; 4 se 6 hafte lagte hain, aur university ki deadline se kam se kam 8 hafte pehle apply kijiye (uni-assist, ${d}).`,
       `uni-assist: कई यूनिवर्सिटी आवेदन इसी के ज़रिए लेती हैं। एक सेमेस्टर में पहले कोर्स के €75 और हर अगले कोर्स के €30 लगते हैं; 4 से 6 हफ़्ते लगते हैं, और यूनिवर्सिटी की आख़िरी तारीख़ से कम से कम 8 हफ़्ते पहले आवेदन कीजिए (uni-assist, ${d})।`, lang),
@@ -1659,7 +1716,14 @@ const SITE_HAND_OFF = /\b(?:visit|check|look\s+at|browse|go\s+to|explore|review)
 /** 30 Dec (repair): a long hand-off sentence counts only when it ENDS with the portal or website to visit (optionally "this week"), so a good answer that mentions a portal inside a longer sentence is never one. */
 const SITE_HAND_OFF_END = /\b(?:visit|check|look\s+at|browse|go\s+to|explore|review)\b[^.!?\n]{0,220}\b(?:on|at|via|through|in)\s+(?:the\s+)?[^.!?\n]{0,100}\b(?:portals?|websites?|admissions?\s+pages?|official\s+pages?)\b(?:\s+(?:this|next)\s+(?:week|month))?\s*[.!]?\s*$/iu;
 // A long sentence (over 22 words) that does not end with the place to visit is an answer that mentions a site, not a hand-off.
-const isSiteHandOff = (x: string): boolean => SITE_HAND_OFF_END.test(x) || (SITE_HAND_OFF.test(x) && x.split(/\s+/u).filter(Boolean).length <= 22);
+// 29 Dec (repair 2): a sentence that carries a figure (an amount, a length, a score) is an answer, whatever it ends with; and a long one is a hand-off only when the visit is its main clause (the verb within its first 12 words).
+const HAND_FIGURE = /[€$£₹]|\b\d[\d,.]*\s*(?:%|(?:euros?|eur|usd|cad|aud|gbp|pounds?|dollars?|lakhs?|crores?|rupees?|rs|inr|percent|weeks?|months?|years?|days?|hours?|marks)\b)|\b(?!20\d\d\b)\d{3,}\b|\b\d\.\d\b/iu;
+const isSiteHandOff = (x: string): boolean => {
+  if (HAND_FIGURE.test(x)) return false;
+  const words = (y: string): number => y.split(/\s+/u).filter(Boolean).length;
+  const end = SITE_HAND_OFF_END.exec(x);
+  return (end !== null && words(x.slice(0, end.index)) <= 12) || (SITE_HAND_OFF.test(x) && words(x) <= 22);
+};
 /** 29 Dec repair: the closing question of a reply, only when the LAST SENTENCE is a question; the rest is the head. Works for one paragraph, two, and Hindi (। and ?). */
 export function splitQuestionTail(body: string): { head: string; tail?: string } {
   const m = /(?:^|(?<=[.!?।？])\s+)([^.!?।？\n]{2,200}[?？])$/u.exec(body.trimEnd());
@@ -1688,35 +1752,74 @@ export const handsToSites = (message: string, ask = "", nextStep = false): boole
  * 30 Dec (S-24 repair): the one country a student's OWN words settle on, or undefined when they settle none (no country, two still weighed, or all of them negated).
  * India as the home country is no second country. A country that is negated ("X, not Y", "X instead of Y", "X over Y", "forget Y", "Y nahi", "Y नहीं") never counts; what is left must be one.
  */
-const NEG_BEFORE = /(?<![\p{L}\p{M}])(?:not|instead\s+of|rather\s+than|over|forget|ignore|drop|skip|except|unlike)(?![\p{L}\p{M}])([^.,;!?\n]*)/giu;
-const NEG_AFTER = /([\p{L}\p{M}]+)\s+(?:nahi|nahin|nhi|mat|नहीं|नही|मत|ke\s+baj\w+|ki\s+jagah|के\s+बजाय|की\s+जगह)(?![\p{L}\p{M}])/giu;
+// 29 Dec (repair 2): read clause by clause. A place where the student lives, or that a friend or the parents want, is no choice; when two countries are left, the one the student says
+// they want or will go to is it, unless the other still stands open (asked about, or listed beside it).
+const NOT_COUNTRY = /(?<![\p{L}\p{M}])(?:not|instead\s+of|rather\s+than|over|forget|ignore|drop|skip|except|unlike|(?:(?:(?:do|does|did|wo|ca|would|should)n['\u2019]?t|never|cannot)\s+(?:\p{L}+\s+){0,2}?(?:want|like|prefer|go|going|choose|pick|consider)))(?![\p{L}\p{M}])([^.,;!?\n]*)/giu;
+const NO_COUNTRY = /(?<![\p{L}\p{M}])no\s+((?:the\s+)?\p{L}+)/giu;
+const COUNTRY_NOT = /([\p{L}\p{M}]+)(?:\s+(?:mein|me|ko|to|toh|में|को|तो))?\s+(?:nahi|nahin|nhi|mat|नहीं|नही|मत|ke\s+baj\w+|ki\s+jagah|के\s+बजाय|की\s+जगह)(?![\p{L}\p{M}])(?!\s+(?:pata|maloom|malum|socha|decide|पता|मालूम|सोचा))/giu;
+const CLAUSE_END = /([.,;:!?।？\n]+)|\s+(?:but|so|because|since|though|lekin|magar|isliye|kyunki|लेकिन|मगर|इसलिए|क्योंकि)\s+/giu;
+const OTHERS_WISH = /^\s*(?:and\s+|aur\s+|और\s+)?(?:my|our|mere|mera|meri|hamare|मेरे|मेरा|मेरी|हमारे)\s+(?:\p{L}+\s+)?(?:brother|sister|friend|cousin|parent|mother|father|mom|mum|dad|mummy|papa|uncle|aunt|wife|husband|family|teacher|bhai|behen|didi|dost|gharwal|भाई|बहन|दोस्त|माता|पिता|मम्मी|पापा|परिवार|घरवाल)/iu;
+const SPEAKS_OF_SELF = /(?<![\p{L}\p{M}])(?:i|we|main|mai|hum|mujhe|मैं|मुझे|हम)(?![\p{L}\p{M}])/iu;
+const LIVES_IN = /(?<![\p{L}\p{M}])(?:i\s+(?:live|stay|was\s+born|grew\s+up)|(?:i\s+(?:am|was)|i['\u2019]m)(?:\s+(?:now|currently|already|living|staying|based|originally|studying|working))?)\s+(?:now\s+|currently\s+)?(?:in|from)\s+((?:the\s+)?\p{L}+(?:\s+\p{L}+)?)|([\p{L}\p{M}]+)\s+(?:mein|me|में)\s+(?:reh\w+|रह\S+)/giu;
+const CHOICE = /(?<![\p{L}\p{M}])(?:(?:want|wanna|like|love|plan|planning|going|decided)\s+to\s+(?:go|move|study|settle|apply|choose|pick|do)|i\s+(?:really\s+|only\s+|just\s+|still\s+)?(?:want|prefer|choose|chose|pick|picked)(?!\s+to(?![\p{L}\p{M}]))|(?:i\s+will|i['\u2019]ll)\s+(?:go|choose|pick|apply|take|study)|my\s+(?:target|choice|pick|final\s+choice|first\s+choice|dream)|chalega|chahiye|jaunga|jaungi|jaana?\s+(?:hai|chaht\w+)|karna\s+hai|pakka|final|चलेगा|चाहिए|जाऊँगा|जाऊंगा|जाऊँगी|जाऊंगी|जाना\s+(?:है|चाहत\S+))(?![\p{L}\p{M}])/iu;
+const STILL_WEIGHS = /(?<![\p{L}\p{M}])(?:or|between|vs|versus|either|both|compare|comparing|maybe|perhaps|if|agar|ya|shayad|dono|या|शायद|दोनों|अगर)(?![\p{L}\p{M}])/iu;
+const ASKS = /^\s*(?:should|shall|can|could|is|are|do|does|which|what|why|how|kya|kaun\w*|क्या|कौन\S*)(?![\p{L}\p{M}])/iu;
+/** "Germany? No, Ireland" / "Canada. Actually, Ireland": the country right after the correction. */
+const CORRECTION = /(?:^|[.,;!?।]\s*)(?:(?:no|nope|nah|nahi|नहीं)\s*,|(?:actually|sorry|i\s+mean)\s*,?)\s*([^.,;!?।\n]+)(?![^.,;!।\n]*\?)/giu;
 export function settledCountry(text: string): string | undefined {
-  const all = countriesInLocalized(text);
-  const negated = new Set<string>();
-  for (const m of text.matchAll(NEG_BEFORE)) for (const c of countriesInLocalized(m[1] ?? "")) negated.add(c);
-  for (const m of text.matchAll(NEG_AFTER)) for (const c of countriesInLocalized(m[1] ?? "")) negated.add(c);
-  let left = all.filter((c) => !negated.has(c));
+  const abroad = (x: string): string[] => countriesInLocalized(x).filter((c) => c !== "india");
+  const parts: { t: string; asked: boolean }[] = [];
+  let at = 0;
+  for (const m of text.matchAll(CLAUSE_END)) { parts.push({ t: text.slice(at, m.index), asked: /[?？]/u.test(m[1] ?? "") }); at = m.index + m[0].length; }
+  parts.push({ t: text.slice(at), asked: false });
+  const out = new Set<string>(), all = new Set<string>();
+  for (const { t } of parts) {
+    for (const re of [NOT_COUNTRY, NO_COUNTRY, COUNTRY_NOT]) for (const m of t.matchAll(re)) for (const c of countriesInLocalized(m[1] ?? "")) out.add(c);
+    for (const m of t.matchAll(LIVES_IN)) for (const c of abroad(m[1] ?? m[2] ?? "")) out.add(c);
+  }
+  const mine = parts.filter(({ t }) => !(OTHERS_WISH.test(t) && !SPEAKS_OF_SELF.test(t)));
+  for (const { t } of mine) for (const c of countriesInLocalized(t)) if (!out.has(c)) all.add(c);
+  let left = [...all];
   if (left.length > 1) left = left.filter((c) => c !== "india");
-  return left.length === 1 ? left[0] : undefined;
+  if (left.length <= 1) return left[0];
+  const fixed = [...text.matchAll(CORRECTION)].at(-1)?.[1];
+  if (fixed !== undefined && !STILL_WEIGHS.test(fixed) && !ASKS.test(fixed)) { const c = abroad(fixed).filter((x) => !out.has(x)); if (c.length === 1) return c[0]; }
+  const chosen = new Set<string>(), open = new Set<string>();
+  for (const { t, asked } of mine) {
+    const c = abroad(t).filter((x) => !out.has(x));
+    if (c.length === 0) continue;
+    const question = asked || ASKS.test(t);
+    // What was weighed or asked before the choice is closed by it ("Germany or Canada? I want Germany").
+    if (c.length === 1 && !question && !STILL_WEIGHS.test(t) && CHOICE.test(t)) { chosen.add(c[0]!); open.clear(); }
+    // Asked about, weighed, or named alone after the choice ("I want Germany, and Ireland"): still open.
+    else if (question || STILL_WEIGHS.test(t) || t.trim().split(/\s+/u).filter((w) => !/^(?:and|aur|also|too|bhi|the|और|भी)$/iu.test(w)).length <= c.length) for (const x of c) open.add(x);
+  }
+  const [only] = chosen;
+  return chosen.size === 1 && [...open].every((x) => x === only) ? only : undefined;
 }
 /**
  * 29 Dec (T-24): the country our own earlier reply leaned to ("I'd explore Ireland first", "I would lean towards Ireland"): the first country named just after such a phrase. Undefined when
  * the reply names none, so a comparison that only lists both countries leaves no leaning.
  */
 // 30 Dec (repair): a lean is taken only from ONE clause that names ONE country, holds a lean word and no negation, condition ("if", "unless", "agar") or crowd ("many", "some", "kai").
-const LEAN_WORD = /(?<![\p{L}\p{M}])(?:lean(?:ing)?\s+(?:towards?|to)|start\s+with|go\s+(?:with|for)|pick|choose|recommend|suggest(?:ion)?|prefer|favou?r|(?:is|are)\s+(?:the\s+)?(?:better|best)|behtar|jhukaav|taraf|chun\w*|salah|sujhav|shuru|शुरू|सलाह|झुकाव|तरफ|ओर|चुन\w*|बेहतर)(?![\p{L}\p{M}])|explore[^.,;:]{0,40}\bfirst\b/iu;
+const LEAN_WORD = /(?<![\p{L}\p{M}])(?:lean(?:ing)?\s+(?:towards?|to)|start\s+with|go\s+(?:with|for)|pick|choose|recommend|suggest(?:ion)?|prefer|favou?r|jhukaav|taraf|chun\w*|salah|sujhav|shuru|शुरू|सलाह|झुकाव|तरफ|ओर|चुन\w*)(?![\p{L}\p{M}])|explore[^.,;:]{0,40}\bfirst\b/iu;
+/** 29 Dec (repair 2): "is better" leans only when the whole reply says it of one country: "Germany is better for cost, Ireland is better for English" leans nowhere. */
+const LEAN_BETTER = /(?<![\p{L}\p{M}])(?:(?:is|are)\s+(?:the\s+)?(?:better|best)|behtar|बेहतर)(?![\p{L}\p{M}])/iu;
 const LEAN_BLOCK = /(?<![\p{L}\p{M}])(?:not|never|avoid|without|nahi|nahin|nhi|mat|नहीं|नही|मत|many|some|most|several|kai|kuch|कई|कुछ)(?![\p{L}\p{M}])|n['\u2019]t(?![\p{L}\p{M}])/iu;
 const LEAN_COND = /(?<![\p{L}\p{M}])(?:if|unless|whether|agar|jab|अगर|यदि)(?![\p{L}\p{M}])/iu;
 export function leaningCountry(reply: string | undefined): string | undefined {
+  const better = new Set<string>();
   for (const sentence of (reply ?? "").split(/[.!?।\n]+/u)) {
     if (LEAN_COND.test(sentence)) continue;
     for (const clause of sentence.split(/[,;:]\s*|\s+(?:but|though|while|whereas|lekin|par|magar|लेकिन|मगर)\s+/iu)) {
-      if (LEAN_BLOCK.test(clause) || !LEAN_WORD.test(clause)) continue;
+      const lean = LEAN_WORD.test(clause);
+      if (LEAN_BLOCK.test(clause) || !(lean || LEAN_BETTER.test(clause))) continue;
       const only = settledCountry(clause);
-      if (only !== undefined && only !== "india") return only;
+      if (lean) { if (only !== undefined && only !== "india") return only; continue; }
+      for (const c of only === undefined ? countriesInLocalized(clause) : [only]) if (c !== "india") better.add(c);
     }
   }
-  return undefined;
+  return better.size === 1 ? [...better][0] : undefined;
 }
 /** 29 Dec (T-24): the first official step for Germany from the application steps above (their first line and its two uni-assist pages), or undefined for any other country: no other country has sourced steps here. */
 export function germanyFirstStep(lang: Lang): { message: string; sources: Source[] } | undefined {
@@ -1728,9 +1831,9 @@ export function germanyFirstStep(lang: Lang): { message: string; sources: Source
 export const finderLine = (label: string, lang: Lang): string => dmy(`Your next step: open the University Finder with what you have told me (${label}), and compare fees and entry rules on a few results.`,
   `Aapka agla kadam: University Finder kholiye, jo aapne bataya hai usi ke saath (${label}), aur kuch results par fees aur entry rules compare kijiye.`,
   `आपका अगला कदम: जो आपने बताया है उसी के साथ University Finder खोलिए (${label}), और कुछ नतीजों पर फीस और दाखिले के नियम तुलना कीजिए।`, lang);
-export function siteHandOffAsk(message: string, said: readonly string[], subjectKnown: boolean, lang: Lang, nextStep = false): string | undefined {
+export function siteHandOffAsk(message: string, said: readonly string[], subjectKnown: boolean, lang: Lang, nextStep = false, known?: "bachelor" | "master"): string | undefined {
   if (!handOffOnly(message, said[said.length - 1] ?? "", nextStep)) return undefined;
-  const ask = guideNextAsk(said.join(" "), lang, subjectKnown);
+  const ask = guideNextAsk(known === undefined ? said.join(" ") : known === "master" ? "master's" : "bachelor's", lang, subjectKnown);
   if (ask === undefined) return undefined;
   return `${dmy("One thing first, so the next step fits you.", "Pehle ek baat, taaki agla kadam aapke hisaab se ho.", "पहले एक बात, ताकि अगला कदम आपके हिसाब से हो।", lang)}\n\n${ask}`;
 }
@@ -1746,7 +1849,7 @@ export function guideNextAsk(text: string, lang: Lang, subjectKnown = false): st
 /** Fixed text added to the model and web question: the model uses this figure and no other amount for it. */
 /** 24 Dec (T-13, S-13): "what documents do I need?" for a degree abroad was answered with the visa papers only. */
 const DOCUMENTS_ASK = /(?<![\p{L}\p{M}])(?:documents?|papers|paperwork|dastavez\w*|kaagaz\w*)(?![\p{L}\p{M}])|दस्तावेज|डॉक्यूमेंट|कागज/iu;
-const ABROAD_STUDY = /(?<![\p{L}\p{M}])(?:master|bachelor|mba|ms|msc|phd|degree|universit|college|apply|admission|study|studies|studying|padh)/iu;
+const ABROAD_STUDY = /(?<![\p{L}\p{M}])(?:master|bachelor|mba|ms|msc|phd|degree|universit|college|apply|admission|study|studies|studying|padh)|मास्टर|बैचलर|यूनिवर्सिटी|कॉलेज|डिग्री|पढ\u093C?ाई/iu;
 const VISA_ONLY = /(?<![\p{L}\p{M}])visa|वी[ज]\u093C?ा|loan|लोन|scholarship|स्कॉलरशिप|permit|residen(?:cy|ce)|परमिट/iu;
 export function documentsHint(text: string): string {
   const t = text.normalize("NFC");
@@ -1769,10 +1872,23 @@ export function apsInDocuments(text: string, message: string, lang: Lang, own = 
 }
 /** 29 Dec (T-13, S-13): "what documents do I need?" for Germany is answered in two short lists (academic; the rest), then one line on uni-assist and the visa papers, whatever the model wrote.
  *  Same gate as the model hint (a degree ask for Germany, not a visa-only ask) and the same India-schooling check as the APS line. The caller adds the one question. */
-export function germanyDocumentList(text: string, lang: Lang, own = ""): { message: string; sources: Source[] } | undefined {
+export function germanyDocumentList(text: string, lang: Lang, own = "", given?: "bachelor" | "master"): { message: string; sources: Source[] } | undefined {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
   if (!DOCUMENTS_ASK.test(t) || !ABROAD_STUDY.test(t) || VISA_ONLY.test(t) || !(GERMANY.test(t) || GERMAN_UNI.test(t)) || OTHER_PLACE(t.replace(/\bindian?\b/gu, " ")) || schoolingNotIndia(`${own}\n${text}`)) return undefined;
   const d = D28(lang);
+  // 29 Dec (T-13, S-13): a master's applicant gets the master's list, with the level carried from the earlier question; uni-assist's own pages (opened 29 Dec) name each item.
+  if ((correctedLevel(t) ?? feesLevel(t) ?? given) === "master") {
+    const message = dmy(
+      `Documents for a master's application to a German university from India:\nAcademic:\n- Degree certificate, once you have finished\n- Academic transcripts for all subjects and grades, every page (your current ones if you are still studying)\n- APS certificate: APS India checks your academic documents (at least two weeks)\n- Language proof\nThe rest:\n- Letter of motivation, if the university asks for it\n- CV, if the university asks for it\n- Passport copy, if the university asks for it\n- Letters of recommendation, if the course asks\n\n` +
+        `Many universities take applications through uni-assist: €75 for the first course, €30 for each further one (uni-assist, ${d}). The visa papers come after admission. Each university's page has the final list.`,
+      `India se master's ke liye German university application ke documents:\nAcademic:\n- Degree certificate, agar degree poori ho chuki hai\n- Saare subjects aur grades ka transcript, har page (padhai chal rahi ho to abhi tak ka)\n- APS certificate: APS India aapke academic documents check karta hai (kam se kam do hafte)\n- Language proof\nBaaki:\n- Letter of motivation, agar university maange\n- CV, agar university maange\n- Passport ki copy, agar university maange\n- Recommendation letters, agar course maange\n\n` +
+        `Kai universities application uni-assist ke zariye leti hain: pehle course ke €75, har agle ke €30 (uni-assist, ${d}). Visa ke papers admission ke baad aate hain. Final list har university ke page par hoti hai.`,
+      `भारत से जर्मन यूनिवर्सिटी में मास्टर्स के आवेदन के दस्तावेज़:\nशैक्षणिक:\n- डिग्री सर्टिफ़िकेट, अगर डिग्री पूरी हो चुकी है\n- सभी विषयों और ग्रेड का ट्रांसक्रिप्ट, हर पन्ना (पढ़ाई चल रही हो तो अभी तक का)\n- APS सर्टिफ़िकेट: APS India आपके शैक्षणिक दस्तावेज़ जाँचता है (कम से कम दो हफ़्ते)\n- भाषा का प्रमाण\nबाकी:\n- मोटिवेशन लेटर, अगर यूनिवर्सिटी माँगे\n- CV, अगर यूनिवर्सिटी माँगे\n- पासपोर्ट की कॉपी, अगर यूनिवर्सिटी माँगे\n- सिफ़ारिश पत्र, अगर कोर्स माँगे\n\n` +
+        `कई यूनिवर्सिटी आवेदन uni-assist के ज़रिए लेती हैं: पहले कोर्स के €75, हर अगले के €30 (uni-assist, ${d})। वीज़ा के कागज़ दाखिले के बाद आते हैं। अंतिम सूची हर यूनिवर्सिटी के पेज पर होती है।`, lang);
+    const src = (id: string, title: string, url: string): Source => ({ id, kind: "web", title, url });
+    return { message, sources: [src("de-docs-aps", "APS India: apply for APS verification", APS_PROCESS_URL), src("de-docs-uniassist-certs", "uni-assist: educational certificates and translations", UA_CERTS_URL),
+      src("de-docs-uniassist-other", "uni-assist: other documents", UA_OTHER_URL), src("de-docs-uniassist-fees", "uni-assist: FAQs, apply online", UA_FEES_URL)] };
+  }
   const message = dmy(
     `Documents for a German university application from India:\nAcademic:\n- Transcripts and degree or school certificates\n- APS certificate: APS India checks your academic documents (at least two weeks)\n- Language test score\nThe rest:\n- CV, statement of purpose and references\n- Passport\n\n` +
       `Many universities take applications through uni-assist: €75 for the first course, €30 for each further one (uni-assist, ${d}). The visa papers (admission letter, health insurance, proof of funds) come after admission. Each university's page has the final list.`,
@@ -1782,6 +1898,17 @@ export function germanyDocumentList(text: string, lang: Lang, own = ""): { messa
       `कई यूनिवर्सिटी आवेदन uni-assist के ज़रिए लेती हैं: पहले कोर्स के €75, हर अगले के €30 (uni-assist, ${d})। वीज़ा के कागज़ (एडमिशन लेटर, हेल्थ इंश्योरेंस, फंड का सबूत) दाखिले के बाद आते हैं। अंतिम सूची हर यूनिवर्सिटी के पेज पर होती है।`, lang);
   const src = (id: string, title: string, url: string): Source => ({ id, kind: "web", title, url });
   return { message, sources: [src("de-docs-aps", "APS India: apply for APS verification", APS_PROCESS_URL), src("de-docs-uniassist-fees", "uni-assist: FAQs, apply online", UA_FEES_URL)] };
+}
+/** 29 Dec (T-13, S-13 phone): the documents list names a language test, so while that is open the question under it is about the language test and the buttons answer that question
+ *  (the model's own closing question was once about the intake, with intake buttons). Undefined when the model's question already is about the test, or the student has spoken of a test. */
+const LANG_TEST_WORD = /(?<![\p{L}\p{M}])(?:language|ielts|toefl|pte|duolingo|testdaf|goethe|dsh|dsd|bhasha)(?![\p{L}\p{M}])|भाषा|आईईएलटीएस|टोफेल/iu;
+export function docsLanguageAsk(modelAsk: string | undefined, said: string, lang: Lang): { ask: string; chips: { label: string; ask: string }[] } | undefined {
+  if ((modelAsk !== undefined && LANG_TEST_WORD.test(modelAsk)) || LANG_TEST_WORD.test(said.normalize("NFC"))) return undefined;
+  const ask = dmy("Have you taken your English or German language test yet?", "Kya aapne English ya German language test de diya hai?", "क्या आपने अंग्रेज़ी या जर्मन भाषा का टेस्ट दे दिया है?", lang);
+  const chips = ({ en: [["Yes, tests are done", "Yes, my language test is done"], ["Preparing for tests now", "I am preparing for the language test now"], ["Which language test is better?", "Which language test is better for Germany?"]],
+    "hi-Latn": [["Haan, test ho gaya", "Haan, mera language test ho gaya"], ["Abhi taiyari kar raha hoon", "Main abhi language test ki taiyari kar raha hoon"], ["Kaunsa test behtar hai?", "Germany ke liye kaunsa language test behtar hai?"]],
+    hi: [["हाँ, टेस्ट हो गया", "हाँ, मेरा भाषा का टेस्ट हो गया"], ["अभी तैयारी कर रहा हूँ", "मैं अभी भाषा के टेस्ट की तैयारी कर रहा हूँ"], ["कौन सा टेस्ट बेहतर है?", "जर्मनी के लिए कौन सा भाषा टेस्ट बेहतर है?"]] } as const)[lang].map(([label, a]) => ({ label, ask: a }));
+  return { ask, chips };
 }
 /** The student asks to hear it again: nothing is left out of that reply. */
 const REPEAT_ASK = /(?<![\p{L}\p{M}])(?:again|repeat|once\s+more|one\s+more\s+time|dobara|dubara|phir\s+se|fir\s+se|ek\s+baar\s+aur)(?![\p{L}\p{M}])|फिर\s*से|फ़िर\s*से|दोबारा|दुबारा|एक\s+बार\s+और|फिर\s+बताइए/iu;

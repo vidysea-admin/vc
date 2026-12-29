@@ -64,9 +64,9 @@ import { afterOfferReply, offerTurnLikely, offersReadInput, ModelOffersSchema, O
 import { asksOneLine } from "./lang.js";
 import { apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
 import { withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, addressedToYou, leaningCountry, germanyFirstStep, withoutChangeFiller, settledCountry } from "../tools/catalog.js";
-import { withoutTakenLevelQuestion } from "../tools/catalog.js";
+import { withoutTakenLevelQuestion, withoutRedundantLevelQuestion } from "../tools/catalog.js";
 import { splitQuestionTail, finderLine, handsToSites, fundsRupeeLine, germanyCostSigned, germanyDocumentList, siteHandOffAsk } from "../tools/catalog.js";
-import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, docsLanguageAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -159,12 +159,14 @@ import {
   CAREER_FIT_QUESTION, careerFitReason, careerTrial, nearLevel, nearLine, budgetSpanSaved, SPAN_ASKED,
 } from "./lang.js";
 import { answersCareerWhy, isFindForMeAsk, likedPair } from "./classify.js";
-import { OWN_PROGRAMME_UNIVERSITIES, REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isNextStepAsk, isSavedDataAsk, isStoredDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, fieldOptionItems, firstFieldOptions, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { OWN_PROGRAMME_UNIVERSITIES, REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isNextStepAsk, isSavedDataAsk, isStoredDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, fieldOptionItems, firstFieldOptions, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, isGreetingReply, greetingChips, type StudentIntentTool } from "./classify.js";
 export { isProfileAsk } from "./classify.js";
 import { utsFormAsk, ownDraftOnForm, ownDraftGap, unnamedTwoAsk } from "./classify.js"; // 28 Dec: the form ask guard
-import { asksCombinedProject, careerNamesIn, entranceAsk, projectFault, reasonAsk, reasonState, withEntrance, withoutCareerFiller, yearsReplyFixed } from "./career-facts.js";
+import { asksCombinedProject, careerFieldList, careerNamesIn, careerPathReply, streamWhyReply, withKnownBasis, withSubjectNames, entranceAsk, projectFault, reasonAsk, reasonState, withEntrance, withoutCareerFiller, yearsReplyFixed } from "./career-facts.js";
 import { HI_L, HI_PART, HI_RELATION, HI_REC, HI_PRONOUN, HI_JI_RE, CLOSE_PERSON, ENGLISH_RECORD, STUDENT_GROUP, STUDENT_NOUN, OWN_STUDENT, STUDENT_AND_RECORD, SOME_STUDENT, SELF_STUDENT, COUNTED, LONG_NUMBER, OF_CLOSE_PERSON, OTHER_ID, OF_STUDENT, namesStudent, PATHLYNKS_HIDDEN_KEYS, PATHLYNKS_VALUE_MAX_CHARS, PATHLYNKS_MAX_ROWS_SHOWN, isRow, fitText, PATHLYNKS_MESSAGE_MAX, fieldInt, joinParts, signedLearningResult, ownLang, dataPageLang, PATHLYNKS_LIST_FACT, MISSING_ASSESSMENT_NAMES, MISSING_LEARNING_STYLE, BIOLOGY_PRACTICE, FACT_LIST_MAX_ROWS, DEADLINE_FACT_KEYS, DEADLINE_ROWS_SHOWN, MONTHS, signedCategoryRanks, pathlynksCategoryFit, recordLines, signedMatches, sourceTurnUnsafe, toldCareerFacts, ownRead, fitOf, styleMeaning, plural, textOf, listOf, idOf, ABOUT, INTENTS, READER_IDS, PAGE_IDS, REFERS_TO, UNDERSTAND_LANGS, draftFields, DecideStrictSchema, UNDERSTAND_HISTORY_CHARS, DECIDE_KNOWN_MAX, DECIDE_PAGE_CHARS, UNDERSTAND_SKILL, UNDERSTAND_PROMPT, UnderstandOutputSchema, UNDERSTAND_TIMEOUT_MS, DECIDE_SKILL, DECIDE_PROMPT, UNDERSTAND_DECIDE_TIMEOUT_MS, STUDENT_TOOLS, CAPABILITY_MANIFEST_SKILL, NEGATION_BEFORE, GUARANTEE_WORD, NOBODY_BEFORE, CONFUSABLE_RE, foldConfusable, NEGATION_AFTER, PAGEANT_TEXT, ADULT_TEXT, GOSSIP_TEXT, withoutPromptNotes, HI_TWO_DIGIT_LATN, HI_TWO_DIGIT_DEVA, PHONE_BASE_WORDS, PHONE_SEP, PHONE_SEP_SPLIT_RE, PHONE_TEEN_RE, PHONE_TENS_RE, SAATH_RE, PHONE_UNIT_RE, last, EMAIL_STOP_RE, maskHashHandles, WEB_QUESTION_MAX_CHARS, GUEST_QUESTION_OPEN, GUEST_QUESTION_CLOSE, cityComesBack, CATALOG_NO_TOOL_TOPIC, GUEST_JUDGE_TIMEOUT_MS, GUEST_PRIVACY_JUDGE_SKILL, GuestJudgeOutputSchema, GUEST_JUDGE_HEDGE_MS, WISH_LEAD, WISH_TAIL, fixListTypos, osaDistance, ORDINAL_POSITIONS, INDIA_NAMED_RE, BARE_SCORE_TARGET, distressAsk, newTermAsk, listReference, FOLLOW_UP_RE, BUDGET_FIT_RE, PRONOUN_ASK_RE, PRONOUN_REF_RE, BARE_COST_ASK_RE, bareWhereOrWay, PRONOUN_COST_ASK_RE, OWN_POSSESSIVE_RE, SITE_NAMED_RE, TOPIC_ASK_RE, TOPIC_SCORE_RE, TOPIC_WORK_RE, LENDING_PERSONAL_RE, EXAM_WORD_RE, ENGLISH_TEST_RE, identityCue, FOLLOW_UP_TOPIC_MAX, BUDGET_FOLLOW_UP_RE, careerTestHint, scoreHint, residencyHint, TALK_CHOICE_RE, KNOWN_UNIVERSITIES, PROGRAMME_PAIR_RE, SIGNED_IN_CARRY, ENGLISH_TAUGHT_RE, STUDY_FACT_RE, TALK_ASKS_RE, asksWhatNext, WANTS_LEAN_RE, MONEY_ASK, SITE_TOOL_ASK, ABROAD_WORDS, comparisonOptions, LIST_REF_ASK_RE, CHEAPEST_ASK, FEE_COST_ASK, DOCS_ASK, LIVING_ASK, TUITION_WORD, FEE_RANGE_MARK, INDIA_LOCAL_RE, SCHOLARSHIP_ASK_RE, SCHOLARSHIP_NAME_RULE, NON_OPTION_NOUN_RE, BETTER_PICK_RE, WHICH_PICK_NOUN_RE, WHICH_PICK_RE, OWN_PLACE_RE, PICK_REF_RE, NAMED_ITEM_WORDS, NAMED_ITEM_BAD_RE, SAME_AS_FULL, SITE_TOOL_TAIL_RE, INSTITUTION_RE, ownCueBefore, SHORT_INSTITUTION_RE, NAMED_ITEM_MAX, OPTION_ASK_RE, PAIR_CUE_RE, NAMED_ADDED_MAX, LIVE_SHORTLIST_TAIL_RE, MAX_STUDENT_TEXT, SHORTLIST_HINT_ROOM, LIVE_RECEIPT_RE, SHORTLIST_WORD_RE, OTHER_RECORD_RE, GUEST_CONTEXT_Q_MAX, LIVE_SHORTLIST_MARK, GUEST_CONTEXT_A_MAX, ACTIVITY_TOPICS, APPLICATION_DOC_RE, APPLICATION_OTHER_PLACE_RE, APPLICATION_NOT_STUDY_RE, APPLICATION_CHANGE_RE, APPLICATION_THIRD_PARTY_RE, isPathlynksTool, PLACE_REF_RE, TALK_JOIN_RE, TALK_OUT_BEFORE_RE, TALK_UNSURE_RE, TALK_OUT_NO_FIRST_RE, TALK_OUT_OVER_RE, TALK_OUT_AFTER_RE, TALK_KIND_AFTER_RE, TALK_HINDI_WORDS, talkParts, TALK_OWN_BUDGET_RE, TALK_MINE_RE, TALK_LIMIT_RE, TALK_NEED_RE, TALK_OTHER_MONEY_RE, TALK_KIND_RE, namesUniversity, TALK_DEFINITION_RE, asksFinalPick, TALK_PICK_WORDS, TALK_PLAN_RE, TALK_NO_RE, TALK_LEAN_SAID_RE, TALK_LEAN_RE, TALK_ALSO_RE, TALK_WISH_RE, TALK_GOOD_RE, COLLEGE_WISH_RE, TALK_FIELD_CHANGE_RE, TALK_GOES_ON_RE, TALK_REPLY_WORDS_RE, DEGREE_WORD_RE, wantsEnglishTaught, GUEST_CONTEXT_MAX_TURNS, carriesEarlierQuestion, COMPARE_Q_RE, CONTINUE_LEAD_RE, PERSONAL_EARLIER_RE, lendingUnsafe, SINGULAR_REF_RE, QUESTION_SHAPE_RE, BARE_REF_RE, PICK_STEP_RE, PICK_CUE_RE, STEP_REF_RE, STEP_ASK_RE, STUDY_SUBJECT_Q_RE, PREP_ASK_RE, hardExamAsk, PREP_DISTRESS_RE, PREP_NOT_EXAM_Q_RE, PREP_EXAM_RE, CARRY_BAD_RE, PREV_Q_CARRY_MAX, STREAM_FRAME_RE, LIST_REF_COMPARE_MAX, LIST_REF_MAX_WORDS, WHICH_ONE_RE, listFrameNoun, listItemsInOrder, HI_DURATION_ASK_RE, SIGN_IN_MENTION, OUTSIDE_FACT, PERSONAL_PROMISE, OUTSIDE_FACT_ALL, INVITE_TEASER, guestNoInviteText, GUEST_GENERAL_PROMPT_TEXT, OWN_NUMBER_DETAIL, joinNames, VIDYSEA_LIST_KEYS, RECALL_TOPICS, SITE_KEPT_RE, askedBack, OWN_DETAIL_RE, hasHiddenChars, EXPLORE_STEER_RE, EXPLORE_QUESTION_FACT_RE, LINK_RE, EXPLORE_PREMISE_RE, EXPLORE_PREMISE_MARK_RE, hasPremiseComma, HINGLISH_MARKER_RE, budgetWordForm, factTopicOf, MESSAGE_TOPICS, QUESTION_TOPICS, EXPLORE_FACT_VALUE_BAD_RE, exploreReasonKnown, EXPLORE_ASKS_WHY_RE, EXPLORE_NAME_OK_RE, EXPLORE_NAME_BAD_RE, EXPLORE_NAME_VERB_RE, EXPLORE_REASON_BAD_RE, HERE_CUE_RE, HERE_AFTER_RE, STUDY_PLACE_RE, INTAKE_NAME_RE, OWN_FIGURE_RE, SENSITIVE_WORD_RE, OWN_OTHER_VERB_RE, ADDRESS_OR_SECRET_RE, NAME_FACT_RE, ownWords, DRAFT_DOCUMENT_SAID, plainStem, SUBJECT_FORM_RE, ASK_PART_RE, COUNTRY_RULED_OUT_RE, ABOVE_SAID_RE, saysBudget, namesProgramme, CONDITION_RE, TALK_CLAUSE_RE, TALK_OTHER_PERSON_RE, TALK_ASKED_OF_ME_RE, TALK_REFUSED_RE, TALK_STAY_RE, TALK_SUBJECT_NO_RE, TALK_DEFINE_RE, TALK_HINDI_LEVELS, INDIA_COLLEGE_RE, TALK_INDIA_CITY_RE, TALK_ABROAD_RE, TALK_INDIA_MOVE_RE, violatesCrisisRules, PERSONAL_ASK_RE, BUDGET_DETAIL_RE, BUDGET_PHRASE_RE, PAGE_FILTER_RE, contactInFigure, COURSE_CONTENT_RE, COURSE_CLAIM_RE, COURSE_PRAISE_RE, COURSE_SECOND_CLAUSE_RE, UNSOURCED_CLAIM_RE, COUNTRY_CLAIM_RE, REASON_CLAIM_RE, OWN_CLAIM_RE, NAME_COMMON_RE, CLASS_SAID_RES, classNumber, CLASS_FACT_RE, searchSeen, asksWhyNothing, THIS_PAGE_RE, PAGE_POINT_RE, ASKS_OF_CARDS_RE, PAGE_FACT_RE, NAMES_CARDS_RE, THING_OF_FACT_RE, FACT_OF_THING_RE, LIST_ASK_RE, SHOW_WORD_RE, WORD_STARTS, SEARCH_THING, WORD_ENDS, SEARCH_WISH, FACT_ASKED_RE, NO_DECISION, LOW_WORDS_RE, POINTS_BACK_RE, PAPERS_QUESTION_RE, PAPER_PLACE_RE, NO_NAME_RE, SAVE_SHORTLIST_ASK, DEFAULT_CONFIG, KB_ANSWER_SKILL, EXPLORE_SKILL, emptyResponse, withoutUnbackedSaveClaims, STUDENT_MESSAGE_MAX, withoutCalmingOpener, resolveUnderstandMode, TURN_BUDGET_MARGIN_MS, DECIDE_MIN_CALL_MS, UNDERSTAND_TURN_TIMEOUT_MS, STUDENT_NODES, StudentTurnInputSchema, salvageCrisisInput, invalidInputError, outcomeLanguage, memoryTurns, lastStudentWords, linkedShortlist, withoutLiveShortlist, siteHelpInScript, plainAdd, guestSignInCopy, guestGateLine, askLang, isStoreOrChangeAsk, GOING_WORDS, SITE_NAMES, bareListReference, ordinalClarifyText, listRefClarifyText, isOwnDeadlineAsk, RECORD_CUE_RE, PATHLYNKS_OWN_DATA_ONLY_TEXT, OWN_APPLICATION_RE, APPLICATION_RECORD_RE, SAVE_ASK_RE, bareNextStep, RECORD_WORD_RE, OWN_VIDYSEA_ONLY_TEXT, OWN_SHORTLIST_RE, TOOL_MESSAGES, guestInviteLines, withOfficialFirst, FEES_ONLY_BUDGET_RE, fewerWeb, trimAtBoundary, balancedParentheses, PATHLYNKS_DEFAULT_TIMEOUT_MS, factListMoreLine, PATHLYNKS_UNAVAILABLE_TEXT, NO_WEB, isQuestTool, QUEST_ON_VIDYSEA_TEXT, NATIVE_LIST_FACT, universityCount, listCountLine, nextStage, SHORTLIST_SEARCH_ADD_TEXT, SHORTLIST_CHAT_CHANGE_TEXT, EXPLICIT_PAGE_REQUEST_RE, SHORTLIST_PROGRAMME_KB_HINT, SHORTLIST_PROGRAMME_HINT, isOfficialWebSource, isForumSource, WEB_SOURCES_MAX, isCompetitorSource, isSearchResultsUrl, isDraftLike, withoutPlatformClaims, EXAM_DATES_CUE, GROUNDED_MIN_CALL_MS, profileAskWithFacts, GROUNDED_TIMEOUT_MAX_MS, onlyALiking, questionsInARow, ownShortlistMeant, DRAFT_SAID_RE, lineShown, NEXT_STEPS, stepShown, SAVING_WORDS, wordsLang, ownShortlist, COST_ASK_RE, pageChips, asksSchoolChoice, ASKS_TO_SEE_RE, GENERAL_MIN_REMAINING_MS, GUEST_WEB_RETRY_MAX_MS, deniesStudent, TYPED_RANGE_KEY, FOLLOW_UP_MAX_CHARS, KbAnswerOutputSchema, MEMORY_DATA_RULE, CoachOutputSchema, EXPLORE_TIMEOUT_MS, EXPLORE_MIN_CALL_MS, ExploreOutputSchema, LINKED_FACTS_DEADLINE_MS, linkedAssessment, type PathlynksToolName, type VidyseaToolName, type NativeListTool, type NativeRead, type ExploreMemory, type PathlynksPort, type PathlynksResult, type RecordRows, type OwnLang, type OwnExplained, type DecideOutput, type UnderstandTurnInput, type DecideTurnInput, type TypedRun, type UnderstandRun, type DecideRun, type UnderstandOutput, type StudentGraphConfig, type GapRecord, type CrisisFlagRecord, type AnonymousCounterKind, type StudentWriteKind, type GuestGateEvent, type UnderstandEvent, type VidyseaReadonlyPort, type GuestJudgeVerdict, type GuestJudgeOutcome, type GuestContextTurn, type NamedKind, type StudyTalk, type TalkTurn, type StudentTurnInput, type DraftAsk, type StudentToolName, type ExploreDraft, type FactTopic, type ExploreVerdict, type MoveTurn, type SeenTurn, type TurnStage, type GuestJudgeReason, type EarlyGuestWork, type FirstWeb, type GuidanceAnswer, type GuidanceNextStep, type LinkedSiteFact, namesPeriod } from "./classify.js";
 export { CRISIS_FORBIDDEN_PATTERNS, GUEST_WEB_RETRY_MAX_MS, SHORTLIST_CHAT_CHANGE_TEXT, SHORTLIST_SEARCH_ADD_TEXT, PATHLYNKS_UNAVAILABLE_TEXT, PATHLYNKS_OWN_DATA_ONLY_TEXT, dataPageLang, isOwnDeadlineAsk, pathlynksCategoryFit, STUDENT_TOOLS, EXTRA_INTENTS, INTENTS, RECORDS, UNDERSTAND_TIMEOUT_MS, UNDERSTAND_TURN_TIMEOUT_MS, UNDERSTAND_SKILL, READER_IDS, PAGE_IDS, REFERS_TO, UnderstandOutputSchema, DECIDE_SKILL, UNDERSTAND_DECIDE_TIMEOUT_MS, MOVES, ABOUT, DRAFT_OPS, DRAFT_HOWS, UNDERSTAND_PROMPT, DECIDE_PROMPT, UNDERSTAND_MODE_ENV, resolveUnderstandMode, CAPABILITY_MANIFEST_SKILL, KB_ANSWER_SKILL, isDraftLike, DEFAULT_SEARCH_SCORE_THRESHOLD, PAGEANT_TEXT, GOSSIP_TEXT, ADULT_TEXT, COMPETITOR_SOURCE, isCompetitorSource, GUEST_PRIVACY_JUDGE_SKILL, GUEST_JUDGE_TIMEOUT_MS, GUEST_JUDGE_HEDGE_MS, guestGateLine, guestInviteLines, guestOwnDataSignInText, SITE_HELP_LEAD, siteHelpInScript, isSearchResultsUrl, isStoreOrChangeAsk, isForumSource, signInCopy, guestSignInCopy, GUEST_NO_INVITE_TEXT, GUEST_GENERAL_PROMPT_TEXT, guestNoInviteText, GUEST_CONTEXT_MAX_TURNS, GUEST_CONTEXT_Q_MAX, GUEST_CONTEXT_A_MAX, LIST_REF_CLARIFY_TEXT, fixListTypos, ORDINAL_CLARIFY_TEXT, ordinalClarifyText, bareListReference, listRefClarifyText, FEE_RANGE_MARK, withoutLiveShortlist, withoutPlatformClaims, withoutCalmingOpener, keepAsk, opensWithCorrection, withoutSaveOffer, withoutUnbackedSaveClaims, trimAtBoundary, MAX_STUDENT_TEXT, StudentAuthRequiredError, StudentInputInvalidError, EXPLORE_SKILL, deniesStudent, TURN_STAGES, STUDENT_NODES, LINKED_FACTS_DEADLINE_MS } from "./classify.js";
+import { latinDigits as replyDigits, withoutBodyAddresses } from "./lang.js";
+import { withoutHindiToolBrackets, platformOfPartner as platformOfPartnerForText } from "../tools/catalog.js";
 export type { PathlynksResult, PathlynksPort, VidyseaReadonlyPort, VidyseaToolName, PathlynksToolName, StudentToolName, StudentTool, UnderstandOutput, DecideOutput, UnderstandTurnInput, DecideTurnInput, UnderstandRun, DecideRun, UnderstandMode, UnderstandEvent, StudentGraphConfig, CrisisFlagRecord, GapRecord, AnonymousCounterKind, GuestJudgeVerdict, GuestGateEvent, GuestJudgeReason, GuestContextTurn, StudentWriteKind, StudentAuth, StudentTurnInput, DraftAsk, TurnStage, LinkedSiteFact } from "./classify.js";
 import { soundingHint } from "./classify.js";
 import { COUNTRY_OWN_ASK_RES, COUNTRY_VALUE_BAD_RE, PROFILE_ASK_FACT_VETO, TARGET_COUNTRY_KEYS, isLibraryQuestion, isProfileAsk, ASKS_TO_BE_TOLD_RE, NAMES_FACT_RE, asksUnnamedInterest, asksLivingCost, asksCareersOnly, careerFitHint, OTHER_FIELD_QUALIFIERS, WANTS_PICK_RE, fieldChoice, fieldHint, likingBefore, listedOptions } from "./classify.js";
@@ -3452,7 +3454,7 @@ function resolveFixedFollowUp(current: string, context: readonly GuestContextTur
     // PL-G-037 (10 Dec): the cap counts options, a two-word field as one, so "data science, actuarial science" leaves room for the rest.
     const words = schoolOrCareerOptions(firstFieldOptions(fromAnswer.length > 0 ? fromAnswer : pick(last.q), max), last.q);
     // 29 Dec: careers the answer listed by their full names ("financial analyst", "cryptographer"), when they cover every closed option; else the old words.
-    const careerList = (() => { const names = careerNamesIn(last.a); return names.length >= 2 && words.every((w) => names.some((n) => n.includes(w.slice(0, 5)))) ? names.slice(0, max) : []; })();
+    const careerList = (() => { const names = careerNamesIn(last.a); return names.length >= 2 && words.every((w) => names.some((n) => n.includes(w.slice(0, 5)))) ? names.slice(0, max) : careerFieldList(last.a, words, max); })();
     // vidysea-53 (1 Dec): "Which of these is the cheapest?" after "Which UK universities are good for law?" lost the UK. The list question's
     // country is carried too (closed vocabulary, countriesIn), unless the current question names its own.
     // Only for a comparison ask (cheapest, shortest, best): a plain reference ("Are those courses hard?") keeps the review rule of no stale country.
@@ -4070,7 +4072,9 @@ function personNameIn(text: string): boolean {
   // The masker knows common names but reads them only in a name's place: each word is asked about by itself. "Duke University" is a place to study.
   return words.some((w, i) => /^\p{L}{3,}$/u.test(w) && !/^(?:universit|college|institut|school)/iu.test(words[i + 1] ?? "") && maskGuestIdentifiers(`${w.toLowerCase()} ke baad`).spans.some((x) => x.tag === "NAME"));
 }
-const allowedFacts = (input: StudentTurnInput): readonly { key: string; value: string }[] => memoryData(input).memory?.facts ?? [];
+/** 29 Dec (w7 fix 4): the earlier replies of this chat (a guest's carried turns, a student's saved messages), to say a known class and interest only once. */
+const earlierReplies = (input: StudentTurnInput): string[] => (input.mode === "anonymous" ? (input.context ?? []).map((c) => c.a) : (input.memory?.messages ?? []).filter((m) => m.role === "assistant").map((m) => m.text));
+const allowedFacts = (input: StudentTurnInput): readonly { key: string; value: string; source?: string }[] => memoryData(input).memory?.facts ?? [];
 /** 28 Dec (signed, repair 2): a school student (any class from 6 to 12 saved or told) or a PathLynks student is never asked bachelor's or master's. */
 const schoolStudent = (input: StudentTurnInput): boolean => {
   const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
@@ -4454,9 +4458,10 @@ function decisionOf(ran: DecideRun | undefined, text: string, input: StudentTurn
     const d = ran.status === "ok" ? ran.out : NO_DECISION;
     if (d.move !== "application_draft" || (d.draftOp ?? "open") === "open") return { ...d, move: "application_draft", draftOp: "form", draftValues: [], readers: [], searchText: null };
   }
-  // The same for "what is left in my draft", and a choice between two that names neither is met with the question which two.
+  // The same for "what is left in my draft", and a chat that opens with a choice between two and names neither is met with the question which two.
   if (ran !== undefined && input.mode === "authenticated" && ownDraftGap(text)) return { ...(ran.status === "ok" ? ran.out : NO_DECISION), move: "application_draft", draftOp: "open", draftValues: [], readers: [], searchText: null };
-  if (ran !== undefined && unnamedTwoAsk(text)) {
+  const firstMessage = input.mode === "anonymous" ? (input.context ?? []).length === 0 : (input.memory?.messages ?? []).every((m) => m.role === "user" && m.text === text);
+  if (ran !== undefined && firstMessage && unnamedTwoAsk(text)) {
     const d = ran.status === "ok" ? ran.out : NO_DECISION;
     if (d.move !== "cross_question" || d.question === null) return { ...d, intent: "explore", move: "cross_question", question: WHICH_TWO[resolveReplyLang(detectLanguageOffline(text), ["en", "hi", "hi-Latn"], text)], options: [], picks: [], countries: [], readers: [], searchText: null };
   }
@@ -4879,6 +4884,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (input.mode === "authenticated" && input.outcome !== true && (response.state === "ok" || response.state === "no_sourced_answer")) {
         response = { ...response, message: withoutUnbackedSaveClaims(response.message ?? "", typed) };
       }
+      // 29 Dec (unit hindi): the last text clean-up every reply passes. One digit style, no raw web address in the body (the sources are listed
+      // under it), no English tool name in brackets after the Hindi one. The reply is built whole (no token stream), so the source and amount
+      // checks, the claims and the bubble all see this same text.
+      const partnerKey = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
+      const polished = withoutHindiToolBrackets(withoutBodyAddresses(replyDigits(response.message ?? "", typed), typed), platformOfPartnerForText(partnerKey));
+      if (polished !== response.message) response = { ...response, message: polished };
+      if (response.claims.some((c) => replyDigits(c.text, typed) !== c.text)) response = { ...response, claims: response.claims.map((c) => ({ ...c, text: replyDigits(c.text, typed) })) };
     }
     // P1 W3 / D-093 3A: ordinary stress language ("pressure bahut hai") is not a crisis flag. The turn is answered as usual with a
     // soft check-in and Tele-MANAS 14416. D-110: the order is the empathy line first, then the reply (the answer, the sign-in or the
@@ -5082,10 +5094,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (smallTalk !== undefined) {
         const detected = detectLanguageOffline(input.text);
         if (input.mode === "anonymous") await count("answered");
+        const smallLang = resolveReplyLang(detected, replyLangs, input.text);
+        // 29 Dec (w7 T-05): a greeting is followed by 3 starter questions in the student's language, as the other greetings of the site are.
+        const partnerOf = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
+        const sitePlatform = partnerOf === undefined ? undefined : platformOfPartner(partnerOf);
+        // 29 Dec (w7 fix 7): only at the start of a chat (no earlier turn, guest or signed in); a later "hello" gets the line alone.
+        const chatStart = input.mode === "anonymous" ? (input.context ?? []).length === 0 : (input.memory?.messages ?? []).length === 0;
+        const greetUi = isGreetingReply(smallTalk) && chatStart ? chipsOnlyUi(greetingChips(sitePlatform === "pathlynks" || sitePlatform === "vidysea" ? sitePlatform : undefined, /\p{Script=Devanagari}/u.test(smallTalk) ? "hi" : smallTalk.startsWith("Namaste!") ? "hi-Latn" : "en")) : undefined;
         return {
           detectedLang: detected.lang,
-          replyLang: resolveReplyLang(detected, replyLangs, input.text),
-          result: { response: emptyResponse(input, "ok", smallTalk), claimSourceKinds: [] },
+          replyLang: smallLang,
+          result: { response: greetUi ? TurnResponseSchema.parse({ ...emptyResponse(input, "ok", smallTalk), ui: greetUi }) : emptyResponse(input, "ok", smallTalk), claimSourceKinds: [] },
         };
       }
       // LK5: the model safety screen starts first, so it runs in parallel with detection, retrieval and the answer call. finish awaits it.
@@ -6138,12 +6157,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // 28 Dec (signed, S-13, S-31): what our own earlier replies already said is not said again (never when the student asks to hear it again), and a Germany documents list always names the APS certificate.
         // 29 Dec (T-13, S-13): a Germany documents ask gets the two short lists in place of the model's paragraph; its question back stays last.
         { const docs = guidanceAnswer !== undefined && !steps && result.response.claims.length === 0
-            ? germanyDocumentList(s.input.text, s.replyLang ?? "en", [s.input.text, ...allowedFacts(s.input).map((f) => `${f.key}: ${f.value}`)].join("\n")) : undefined;
+            ? germanyDocumentList(s.input.text, s.replyLang ?? "en", [s.input.text, ...allowedFacts(s.input).map((f) => `${f.key}: ${f.value}`)].join("\n"), givenLevel(s.input)) : undefined;
           if (docs) {
             const m = (result.response.message ?? "").trimEnd(), asks = nextAsk !== undefined && m.endsWith(nextAsk) ? nextAsk : undefined;
-            const ask = asks ?? (s.input.mode === "anonymous" ? guideNextAsk(s.input.text, s.replyLang ?? "en", fieldIn(s.input.text) !== undefined) : undefined);
+            // 29 Dec (T-13, S-13): the question under the list is about the language test while that is open, and the buttons are its own.
+            const talkSaid = [s.input.text, ...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((x) => x.role === "user").map((x) => x.text)), ...allowedFacts(s.input).filter((f) => /ielts|toefl|pte|test|exam|score/iu.test(f.key)).map((f) => `${f.key}: ${f.value}`)].join("\n");
+            const langAsk = docsLanguageAsk(asks, talkSaid, s.replyLang ?? "en");
+            if (langAsk) nextChips = langAsk.chips;
+            const ask = langAsk?.ask ?? asks ?? (s.input.mode === "anonymous" ? guideNextAsk(s.input.text, s.replyLang ?? "en", fieldIn(s.input.text) !== undefined) : undefined);
             result = { ...result, response: { ...result.response, message: [docs.message, ask ?? ""].filter((x) => x !== "").join("\n\n"),
-              sources: withOfficialFirst(result.response.sources, docs.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))) } };
+              // 29 Dec (S-13): the list is our own text from official pages, so only those pages are shown; the model's web pages belonged to the text it wrote, which is gone.
+              sources: docs.sources } };
           } }
         { const ours = s.input.mode === "anonymous" ? earlier : (s.input.memory?.messages ?? []).filter((m) => m.role === "assistant").map((m) => m.text);
           const m0 = result.response.message ?? "", m1 = guidanceAnswer === undefined ? m0 : withoutSaidParagraphs(m0, ours, s.input.text), own = [s.input.text, ...allowedFacts(s.input).map((f) => `${f.key}: ${f.value}`)].join("\n");
@@ -6162,6 +6186,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
           m1 = addressedToYou(m1);
           if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
+        // 29 Dec (T-20): a "bachelor's or master's?" question under an answer that already names both levels is not asked; the subject is asked instead (its buttons are dropped with the old question).
+        { const m0 = result.response.message ?? "", said = [...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((x) => x.role === "user").map((x) => x.text)), s.input.text].join(" ");
+          const m1 = nextAsk !== undefined && m0.endsWith(nextAsk) ? withoutRedundantLevelQuestion(m0, givenLevel(s.input), s.replyLang ?? "en", fieldIn(said) !== undefined || allowedFacts(s.input).some((f) => /subject|course|field|major|stream|interest|programme|program/iu.test(f.key) && fieldIn(f.value) !== undefined)) : m0; // only the model's own closing question, never a fixed list's level question
+          if (m1 !== m0) { nextChips = undefined; result = { ...result, response: { ...result.response, message: m1 } }; } }
         const pair = fig || oneLineAsk ? [] : figuresForCompare(s.input.text);
         const pairMsg = (result.response.message ?? "").trimEnd();
         // Review (10 Dec): a figure whose page the reply already cites is not repeated; the other one still gets its dated line.
@@ -6211,7 +6239,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const handLast = s.input.mode === "anonymous" ? ((s.raw as { context?: { a: string }[] } | undefined)?.context ?? s.input.context ?? []).at(-1)?.a : [...(s.input.memory?.messages ?? [])].reverse().find((m) => m.role === "assistant")?.text;
       if (handPartner !== undefined && platformOfPartner(handPartner) !== "pathlynks" && guidanceAnswer && result.response.state !== "escalated" && !result.response.claims.length && !stressSignal(s.typedText ?? s.input.text)) {
         const said = [...handTalk, s.input.text];
-        const handOff = siteHandOffAsk(result.response.message ?? "", said, fieldIn(said.join(" ")) !== undefined, s.replyLang ?? "en", isNextStepAsk(s.input.text));
+        // 29 Dec (repair 2): a level or subject that is saved, or only waits for the student's yes, is known: it is not asked again and goes into the site's search.
+        const handLevel = givenLevel(s.input) ?? waitingLevel(s.input);
+        const savedField = fieldIn(said.join(" ")) !== undefined ? undefined : allowedFacts(s.input).find((f) => /subject|course|field|major|stream|interest|programme|program/iu.test(f.key) && fieldIn(f.value) !== undefined)?.value;
+        const handField = savedField !== undefined || fieldIn(said.join(" ")) !== undefined;
+        const handOff = siteHandOffAsk(result.response.message ?? "", said, handField, s.replyLang ?? "en", isNextStepAsk(s.input.text), handLevel);
         if (handOff) { nextChips = undefined; result = { ...result, response: { ...result.response, message: handOff } }; }
         else if (handsToSites(result.response.message ?? "", s.input.text, isNextStepAsk(s.input.text))) {
           // Level and subject both known (the ask above found nothing missing): the site's own search for them is offered as a button instead of a trip to university websites.
@@ -6220,8 +6252,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // 30 Dec (repair): the student's own last choice first, then our own reply's lean, then no country.
           const own = ((): string | undefined => { for (const q of [...said].reverse()) { const c = settledCountry(q); if (c !== undefined) return c; if (countriesInLocalized(q).filter((x) => x !== "india").length >= 2) return undefined; } return undefined; })();
           const dest = own ?? leaningCountry(handLast);
-          const found = partner !== undefined && (deps.siteSearchTenants ?? []).includes(partner) && fieldIn(said.join(" ")) !== undefined && givenLevel(s.input) !== undefined
-            ? siteSearchFor(`${givenLevel(s.input) === "master" ? "master's" : "bachelor's"} ${said.join(" ")}`, dest) : undefined;
+          const found = partner !== undefined && (deps.siteSearchTenants ?? []).includes(partner) && handField && handLevel !== undefined
+            ? siteSearchFor(`${handLevel === "master" ? "master's" : "bachelor's"} ${savedField ?? ""} ${said.join(" ")}`, dest) : undefined;
           // 29 Dec (T-24): for Germany the first official step (from the application steps already in the code, with its pages) stands under the finder line.
           const first = found && dest === "germany" ? germanyFirstStep(s.replyLang ?? "en") : undefined;
           if (found) { nextChips = undefined; finderUi = toolCardsUi([], s.replyLang ?? "en", true, found); result = { ...result, response: { ...result.response, message: [finderLine(found.label, s.replyLang ?? "en"), first?.message].filter(Boolean).join("\n\n"), ...(first ? { sources: [...result.response.sources, ...first.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))] } : {}) } }; }
@@ -6685,12 +6717,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const match = tool === "pathlynks_career_fit" ? portalMatchRequest(input.auth.tenantId,input.text) : undefined;
     const explain = input.auth.tenantId === "pathlynks-preprod" && !deps.vidysea && !match ? input.explain : undefined;
     // 24 Dec: with no match list, what the student told the chat answers, said as such.
+    // 29 Dec (S-25): a chip that names a country the reply does not talk about (after a wrong target country was cut from it) is not offered.
+    const told = (message: string, chips: { label: string; ask: string }[] | undefined) => chips?.filter((c) => { const named = countriesInLocalized(`${c.label} ${c.ask}`); return named.length === 0 || named.some((n) => countriesInLocalized(message).includes(n)); });
     const careersFromTold = async (line: string, lang: OwnLang): Promise<StudentTurnResult | undefined> => {
       if (priorFlag || toldCareerFacts(input.memory).length === 0 || input.mode !== "authenticated" || stressSignal(input.text) || crisisGuard(input.text).level !== "none") return undefined;
       const own = await within(expertGuidance({ ...input, ownAdvice: true }, priorFlag, resolveReplyLang(detectLanguageOffline(input.text), replyLangs, input.text), false, NO_WEB), Math.min(deps.expertTimeoutMs ?? TOLD_CAREERS_WAIT_MS, TOLD_CAREERS_WAIT_MS));
       if (own === undefined || own === "declined" || own.sources.length > 0) return undefined;
-      const message = toldCareersText(line, lang, own.message, own.next?.ask, input.memory?.messages);
-      return message === undefined ? undefined : { response: emptyResponse(input, "ok", message), selectedTool: tool, claimSourceKinds: [], liveCareerRanking: false, nextChips: own.next?.chips ?? questionChips("career", lang) };
+      const message = toldCareersText(line, lang, own.message, own.next?.ask, input.memory?.messages, input.memory?.facts);
+      return message === undefined ? undefined : { response: emptyResponse(input, "ok", message), selectedTool: tool, claimSourceKinds: [], liveCareerRanking: false, nextChips: told(message, own.next?.chips) ?? questionChips("career", lang) };
     };
     // 27 Dec (S-25): the ideas did not arrive: what the student told is still shown, with a chip that tries again.
     const toldKept = (lang: OwnLang): { have: string; ask?: string; chips: { label: string; ask: string }[] } => {
@@ -7236,8 +7270,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const refs = examBodiesIn(names); // PTE is a weak alias outside an exam context.
       const country = singleDestination(topic);
       const label = names && country ? titleCase(country) + " · " + names + "\n\n" : "";
-      const checked = country === "canada" ? canadaScores(names, replyLang, givenLevel(input) === "master") : undefined;
-      if (checked) return { ...reply(label + checked.message, checked.sources), guidanceAnswer: { searchFailed } };
+      const checked = country === "canada" ? canadaScores(names, replyLang, givenLevel(input) === "master", givenLevel(input)) : undefined;
+      if (checked) return { ...reply(label + checked.message, checked.sources), guidanceAnswer: { searchFailed }, nextChips: checked.chips }; // 29 Dec (T-15): next steps under the score
       const message = replyLangIs(replyLang,"hi")
         ? "अभी न्यूनतम स्कोर की पुष्टि नहीं हुई है। कोर्स के प्रवेश पेज पर कुल स्कोर और हर सेक्शन की शर्त अलग-अलग देखें।\n\n" +
           (label ? "आप किस यूनिवर्सिटी का कौन सा प्रोग्राम और कौन सा इंटेक देख रहे हैं?" : "किस परीक्षा, प्रोग्राम और इंटेक की बात कर रहे हैं?")
@@ -7409,7 +7443,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    */
   function guardedGuidance(full0: string, input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, suffix = ""): string | undefined {
     // 29 Dec: years figures come from one table in code; filler clauses go; a named career's entrance test is always said.
-    const full = withEntrance(input.text, yearsReplyFixed(input.text, withoutCareerFiller(full0), replyLang), replyLang, entranceCtx(input));
+    const full = withSubjectNames(withEntrance(input.text, yearsReplyFixed(input.text, withoutCareerFiller(full0), replyLang), replyLang, entranceCtx(input)));
     // Every refusal check sees the FULL model text (plus any suffix) first; only then is the answer cut to chat length (owner, 28 Nov 2026).
     const whole = full + suffix;
     if (hasExplicitLink(whole) || isDraftLike(whole, Number.POSITIVE_INFINITY)) return undefined;
@@ -7425,7 +7459,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // Owner direction (29 Nov 2026): the answer starts directly; where it comes from is shown by the source chips, not an opening disclaimer
     // (D-165 supersedes the D-110 disclaimer line). `replyLang` is kept in the signature for callers; it no longer changes the text.
     void replyLang;
-    const message = answer;
+    // 29 Dec (w7 fix 4): the known class and interest open the answer that survived every check above, never a text that was cut to nothing.
+    // The told-careers answer is built from what the student told and cut again later, so it carries no opening of its own.
+    const message = (input as { ownAdvice?: boolean }).ownAdvice === true ? answer : withKnownBasis(answer, input.text, allowedFacts(input), replyLang, earlierReplies(input));
     // Room for the empathy line and the helpline that `finish` may add, so a long answer is refused rather than cut mid-sentence.
     if (message.length > STUDENT_MESSAGE_MAX - 400) return undefined;
     if (input.mode === "authenticated" && priorFlag && violatesCrisisRules(message)) return undefined;
@@ -8070,6 +8106,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    */
   async function expertGuidance(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, judged = false, firstWeb?: Promise<FirstWeb>, profileFallback = false, typed?: string, firstModel?: EarlyGuestWork["model"]): Promise<GuidanceAnswer | "declined" | undefined> {
     const timeoutMs = deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS;
+    // 29 Dec (w7 T-05): the common "how do I become a lawyer / doctor / pilot ..." of a guest is answered from the career table at once, no web call (it took 10 s);
+    // it passes the same guard as any model text and carries the "general information, please check" label, since it names no page.
+    if (input.mode === "anonymous" && !priorFlag && !profileFallback) {
+      const fixedPath = careerPathReply(input.text, replyLang, entranceCtx(input));
+      const pathMessage = fixedPath === undefined ? undefined : guardedGuidance(fixedPath.text, input, priorFlag, replyLang);
+      if (fixedPath !== undefined && pathMessage !== undefined) return { message: pathMessage, sources: [], modelKnowledge: true, ...(fixedPath.ask !== "" ? { next: { ask: fixedPath.ask } } : {}) };
+    }
+    // 29 Dec (w7 T-02): an open stream question with only a liking asks what they enjoy first (one line, one question, 3 buttons); the streams follow the answer.
+    if (!priorFlag && !profileFallback && !stressSignal(typed ?? input.text)) {
+      const why = streamWhyReply(input.text, talkOf(input).state, replyLang);
+      if (why !== undefined) return { message: why.say, sources: [], modelKnowledge: true, next: { chips: why.chips } };
+    }
     // T-057 r2: the fallbacks see what is left of the overall turn budget, so they stop before the deadline instead of after it.
     const remainingFn = turnProbeScope.getStore()?.remainingMs;
     const left = (): number => {

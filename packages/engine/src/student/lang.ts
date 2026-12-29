@@ -16,7 +16,7 @@
  */
 import { z } from "zod";
 import type { GroundedAnswerer, GroundedSource, LlmProvider } from "@vc/providers";
-import type { DRAFT_CORE_KEYS, DraftDocumentName, DraftKey } from "@vc/schemas";
+import { canonicalPreferenceKey, type DRAFT_CORE_KEYS, type DraftDocumentName, type DraftKey } from "@vc/schemas";
 import { hasVerbatimRun } from "../guards/no-quote.js";
 import { STRESS_CHECK_IN } from "../guards/crisis.js";
 import { countriesIn, numberMentions } from "./claims.js";
@@ -1494,10 +1494,48 @@ const RATED_FIT = /\d\s*(?:%|percent|per\s*cent|प्रतिशत|out\s+of\s
 const EXAM_WORD = /\b(?:boards?|exams?|neet|jee|cuet|clat|ielts|toefl|sat|gre|gmat|entrance|school)\b|बोर्ड|परीक्षा|नीट|जेईई/iu;
 const claimsResult = (s: string): boolean => RATED_FIT.test(s) || (RESULT_CLAIM.test(s) && !EXAM_WORD.test(s));
 /** The reply made from what the student told: the honest first sentence, where the ideas come from, then the ideas. Undefined when the ideas open with a claimed result. */
-export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ideas: string, ask: string | undefined, earlier: readonly { role?: string; text: string }[] = []): string | undefined {
-  const parts = ideas.normalize("NFC").split(/(?<=[.!?।])\s+/u);
-  if (claimsResult(parts[0]!)) return undefined;
-  const kept = parts.some(claimsResult) ? parts.filter((p) => !claimsResult(p)).join(" ") : ideas;
+// 29 Dec (S-25): "No assessment list is needed to see some strong directions:" repeats, stiffly, what the first paragraph already says plainly. The opening clause goes, the ideas stay.
+// 29 Dec (review fix E): only a sentence that is nothing but the stiff phrase, or the stiff clause before ":" or ";", goes; "Without an assessment, I cannot rank them, but robotics fits you" stays.
+// English, Hinglish and Hindi forms; the verbs of the short tail ("to see", "to explore") are listed so that "to apply, but drone ..." is never cut.
+const STIFF_PHRASE = String.raw`(?:no\s+assessment(?:\s+(?:list|result|score)s?)?\s+(?:is|are)\s+(?:needed|required|necessary)|you\s+(?:do\s+not|don't)\s+need\s+(?:an?\s+)?assessments?|without\s+an?\s+assessment|(?:aapko\s+)?assessment\s+ki\s+(?:zaroorat|zarurat|jarurat)\s+nahi(?:n)?\s+hai|(?:आपको\s+)?(?:आकलन|असेसमेंट)\s+की\s+ज\u093C?रूरत\s+नहीं\s+है)(?:\s+(?:to|for)\s+(?:see|get|find|know|have|start|explore|suggest|name)\b[^,:;.!?।\n]*)?`;
+const STIFF_CLAUSE = new RegExp(String.raw`^(\s*(?:[-*•]|\d+[.)])\s+)?${STIFF_PHRASE}\s*[:;]\s*(?=\S)`, "iu");
+const STIFF_SENTENCE = new RegExp(String.raw`^\s*(?:[-*•]|\d+[.)])?\s*${STIFF_PHRASE}\s*[.!।]?\s*$`, "iu");
+/** The saved target countries: the newest the student confirmed in the chat; only when there is none, the signed profile's. Every alias of the key counts. */
+const savedTargets = (facts: readonly { key: string; value: string; source?: string }[]): Set<string> => {
+  const targets = facts.filter((f) => canonicalPreferenceKey(f.key) === "target_country" || /^(?:preferred|target|destination|study|chosen)[-_ ]?(?:countr(?:y|ies)|destinations?)$/iu.test(f.key.trim()));
+  const own = targets.find((f) => f.source === "student-confirmed");
+  return new Set((own ? [own] : targets).flatMap((f) => countriesInLocalized(f.value)));
+};
+const TARGET_CLAIM = /\b(?:your|aap(?:k[aeio]|ke))\s+(?:target|preferred|chosen|favou?rite|dream|pasandida)\s+(?:countr(?:y|ies)|destinations?|des?h|deshon)(?![\p{L}\p{M}])|\bas\s+your\s+target\b|आप(?:का|के|की)\s+(?:लक्ष्य|पसंदीदा|पसंद\s+का|चुने\s+हुए|चुना\s+हुआ|टारगेट)\s+(?:देश|देशों|डेस्टिनेशन)/iu;
+/** A sentence that calls a country the student's target is shown only when the saved details say so; a waiting value is never one. */
+function savedTargetOnly(sentence: string, saved: ReadonlySet<string>): boolean {
+  if (!TARGET_CLAIM.test(sentence)) return true;
+  // 29 Dec (review 2): a question about which country it is states nothing, and "as your target" with no country named is advice about a rank or a score.
+  if (/^[\s*•\-\d.)]*(?:which|is|what['’]?s|what\s+is|kya|kaun\w*|क्या|कौन[\p{L}\p{M}]*)(?![\p{L}\p{M}])[^.!।]*\?\s*$/iu.test(sentence)) return true;
+  const named = countriesInLocalized(sentence);
+  if (named.length === 0 && /\bas\s+your\s+target\b/iu.test(sentence)) return true;
+  return saved.size > 0 && named.length > 0 && named.every((c) => saved.has(c));
+}
+export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ideas: string, ask: string | undefined, earlier: readonly { role?: string; text: string }[] = [], facts: readonly { key: string; value: string; source?: string }[] = []): string | undefined {
+  // The text is cut into sentences and lines and put back with the breaks it had; a text where nothing goes is returned as written.
+  const pieces = ideas.normalize("NFC").split(/(\n+|(?<=[.!?।])[ \t]+)/u);
+  const units: string[] = [], seps: string[] = [];
+  for (let i = 0; i < pieces.length; i += 2) { units.push(pieces[i]!); seps.push(pieces[i + 1] ?? ""); }
+  const saved = savedTargets(facts);
+  const keep: { text: string; sep: string }[] = [];
+  units.forEach((unit, i) => {
+    if (unit.trim() === "") { keep.push({ text: unit, sep: seps[i]! }); return; }
+    if (STIFF_SENTENCE.test(unit)) return;
+    const stripped = unit.replace(STIFF_CLAUSE, (_m, bullet?: string) => bullet ?? "");
+    const text = stripped === unit ? unit : stripped.replace(/^(\s*(?:[-*•]|\d+[.)])\s+)?(\p{Ll})/u, (_m, b: string | undefined, c: string) => `${b ?? ""}${c.toUpperCase()}`);
+    if (!savedTargetOnly(text, saved)) return;
+    keep.push({ text, sep: seps[i]! });
+  });
+  const join = (list: readonly { text: string; sep: string }[]): string => list.map((u, i) => (i < list.length - 1 ? u.text + (u.sep === "" ? " " : u.sep) : u.text)).join("").trim();
+  const parts = keep.filter((u) => u.text.trim() !== "");
+  if (parts.length === 0 || claimsResult(parts[0]!.text)) return undefined;
+  ideas = join(parts);
+  const kept = parts.some((u) => claimsResult(u.text)) ? join(parts.filter((u) => !claimsResult(u.text))) : ideas;
   // 25 Dec (S-WN, phone): the model gave no question back, so the talk stopped there.
   const more = kept.trimEnd().endsWith("?") ? "" : `\n\n${ask && !claimsResult(ask) ? ask : TOLD_CAREERS[lang].pick}`;
   // 24 Dec (S-25, S-WN): the full notice stands once in a talk; the next reply says in one short line that this is still no assessment result.
@@ -1506,7 +1544,7 @@ export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ide
   return `${told ? TOLD_CAREERS[lang].again : `${none1} ${TOLD_CAREERS[lang].from}`}\n\n${kept}${more}`;
 }
 export const TOLD_CAREERS_HINT =
-  " The student has finished no assessment, so there is no match list and no result to quote. When the text asks which careers fit or match them, name two or three career directions, each tied to one saved detail in memory, in two short sentences. When it asks why one of them fits, take the career named first in the last assistant message in memory, or else the one closest to the saved details, name every saved detail that points to it, say what that work does with each of them, and give one concrete thing worth checking; do not repeat the sentences of the earlier reply. Never call them results, scores or matches. 29 Dec: give the student's own facts as the reasons in plain words, as a person would ('you like building drones', 'you are in the coding club'), never in form language such as 'within your stated budget', 'your saved interest' or 'as stated'; a budget is named only as they said it, and a reason is never a definition of the career.";
+  " The student has finished no assessment, so there is no match list and no result to quote. When the text asks which careers fit or match them, name two or three career directions, each tied to one saved detail in memory, in two short sentences. When it asks why one of them fits, take the career named first in the last assistant message in memory, or else the one closest to the saved details, name every saved detail that points to it, say what that work does with each of them, and give one concrete thing worth checking; do not repeat the sentences of the earlier reply. Never call them results, scores or matches. 29 Dec: give the student's own facts as the reasons in plain words, as a person would ('you like building drones', 'you are in the coding club'), never in form language such as 'within your stated budget', 'your saved interest' or 'as stated'; a budget is named only as they said it, and a reason is never a definition of the career. 29 Dec: never write that no assessment is needed (the reply already says none is finished), and name a target country only when a saved detail in memory says it; take it from there, never from earlier messages or a value that is still waiting.";
 /** 23 Dec (carry): the fixed parts of `choiceHint` (graph.ts). */
 export const CHOICE_AMOUNTS = " Give an amount only when a shown source gives it, in rupees only when the source or a stated rate does, and call one of them cheaper only on that ground; speak of their budget only when they gave one, as 'your budget', and never repeat its amount.";
 /**
@@ -2857,13 +2895,13 @@ export function canadaExams(text: string, lang: ReplyLang): { message: string; s
   const masters = MASTERS_SAID.test(t), level = masters !== BACHELORS_SAID.test(t);
   const said = {
     en: ["One English test is enough, and it can be IELTS or TOEFL. The University of Toronto, the University of British Columbia (UBC) and McGill all accept both IELTS Academic and TOEFL iBT (checked 27 Dec 2026).\n\n" +
-      "- IELTS: take Academic, not General Training, and do not count on a One Skill Retake. Toronto and UBC, for example, do not accept it.\n- Study permit: older pages mention the Student Direct Stream, which asked for a set score. Canada closed it on 8 November 2024.\n\n" +
+      "- IELTS: take Academic, not General Training. A One Skill Retake means redoing only one part of the test. Some universities, such as Toronto and UBC, do not accept it: they want one full test.\n- Study permit: older pages mention the Student Direct Stream, which asked for a set score. Canada closed it on 8 November 2024.\n\n" +
       "Your own programme's page has the final word, so check it before you book.", "Which programme and intake are you applying for?", "Are you applying for a bachelor's or a master's?"],
     "hi-Latn": ["Ek English test kaafi hai, IELTS ya TOEFL mein se koi bhi. University of Toronto, University of British Columbia (UBC) aur McGill, teeno IELTS Academic aur TOEFL iBT dono maante hain (27 Dec 2026 ko dekha gaya).\n\n" +
-      "- IELTS: Academic wala dein, General Training nahi, aur One Skill Retake ke bharose na rahein. Jaise Toronto aur UBC use nahi maante.\n- Study permit: purane pages par Student Direct Stream likha milta hai, jisme ek tay score lagta tha. Canada ne use 8 November 2024 ko band kar diya.\n\n" +
+      "- IELTS: Academic wala dein, General Training nahi. One Skill Retake ka matlab hai test ka sirf ek hissa dobara dena. Toronto aur UBC jaisi kuch universities ise nahi maantin: woh ek poora test maangti hain.\n- Study permit: purane pages par Student Direct Stream likha milta hai, jisme ek tay score lagta tha. Canada ne use 8 November 2024 ko band kar diya.\n\n" +
       "Aakhri baat aapke programme ke page ki hoti hai, isliye test book karne se pehle use dekh lein.", "Aap kis programme aur kis intake ke liye apply kar rahe hain?", "Aap bachelor's ke liye apply kar rahe hain ya master's ke liye?"],
     hi: ["एक इंग्लिश टेस्ट काफ़ी है, IELTS या TOEFL में से कोई भी। यूनिवर्सिटी ऑफ़ टोरंटो, यूनिवर्सिटी ऑफ़ ब्रिटिश कोलंबिया (UBC) और मैकगिल, तीनों IELTS Academic और TOEFL iBT दोनों मानती हैं (27 दिसंबर 2026 को देखा गया)।\n\n" +
-      "- IELTS: Academic वाला दें, General Training नहीं, और One Skill Retake के भरोसे न रहें। जैसे टोरंटो और UBC उसे नहीं मानतीं।\n- स्टडी परमिट: पुराने पेजों पर Student Direct Stream लिखा मिलता है, जिसमें एक तय स्कोर लगता था। कनाडा ने उसे 8 नवंबर 2024 को बंद कर दिया।\n\n" +
+      "- IELTS: Academic वाला दें, General Training नहीं। One Skill Retake का मतलब है टेस्ट का सिर्फ़ एक हिस्सा दोबारा देना। टोरंटो और UBC जैसी कुछ यूनिवर्सिटी इसे नहीं मानतीं: वे एक पूरा टेस्ट माँगती हैं।\n- स्टडी परमिट: पुराने पेजों पर Student Direct Stream लिखा मिलता है, जिसमें एक तय स्कोर लगता था। कनाडा ने उसे 8 नवंबर 2024 को बंद कर दिया।\n\n" +
       "आख़िरी बात आपके प्रोग्राम के पेज की होती है, इसलिए टेस्ट बुक करने से पहले उसे देख लें।", "आवेदन किस प्रोग्राम और किस इंटेक के लिए है?", "आवेदन बैचलर्स के लिए है या मास्टर्स के लिए?"],
   }[lang];
   // 29 Dec (T-15): the closed Student Direct Stream is a tangent on "IELTS or TOEFL"; its line and page come only when the student names it.
@@ -2909,20 +2947,23 @@ export function withoutClosedOffers(message: string): string {
 
 /** 23 Dec (T-15): the English minimums three Canadian universities publish, each read on its own page on 23 Dec 2026. Other countries keep the plain "check the course page" line.
  *  Undefined for an exam none of them was read for. Hindi and Hinglish NOT human-vetted yet. */
-export function canadaScores(exams: string, lang: ReplyLang, masters = false): { message: string; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {
+export function canadaScores(exams: string, lang: ReplyLang, masters = false, level?: "bachelor" | "master"): { message: string; chips: { label: string; ask: string }[]; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {
   const ielts = /IELTS/iu.test(exams), toefl = /TOEFL/iu.test(exams);
   if (!ielts && !toefl) return undefined;
   const words = {
     en: { head: "There is no single score for Canada. Each university sets its own. These are official minimums, checked on 23 Dec 2026:", ug: "bachelor's", pg: "master's", part: "each section",
       tail: "Some programmes ask for more, so check the overall score and each section on your own programme's page.", ask: "Which programme and intake are you planning for?",
       // 29 Dec: read on future.utoronto.ca and the UTM, UTSC and international-guide pages; undergraduate only (the 1 to 6 scale is the TOEFL iBT for tests from 21 Jan 2026).
-      torontoToefl: "- University of Toronto: TOEFL iBT for an undergraduate programme: 4.5 overall, with 4.5 in Writing and 4.0 in Speaking (tests taken on or after 21 Jan 2026, new 1 to 6 scale); 89 total with 22 in Speaking and 22 in Writing for earlier tests (checked 29 Dec 2026). Graduate programmes set their own score." },
+      torontoToefl: "- University of Toronto: undergraduate programmes, TOEFL iBT taken from 21 Jan 2026 (new 1 to 6 scale): 4.5 overall, 4.5 Writing, 4.0 Speaking. Older tests: 89 overall, with 22 in Speaking and Writing (checked 29 Dec 2026). Graduate programmes: each sets its own score.",
+      next: [["Documents", "What documents do I need to apply to a university in Canada?"], ["Deadlines", "What are the usual application deadlines in Canada?"], ["Find universities", "Help me find universities in Canada"]] },
     hi: { head: "कनाडा के लिए कोई एक स्कोर तय नहीं है। हर यूनिवर्सिटी अपना स्कोर तय करती है। ये आधिकारिक न्यूनतम स्कोर हैं (23 दिसंबर 2026 को देखे गए):", ug: "बैचलर्स", pg: "मास्टर्स", part: "हर सेक्शन",
       tail: "कुछ प्रोग्राम ज़्यादा स्कोर माँगते हैं, इसलिए अपने प्रोग्राम के पेज पर कुल स्कोर और हर सेक्शन की शर्त देखिए।", ask: "आपको किस प्रोग्राम और किस इंटेक के लिए स्कोर चाहिए?",
-      torontoToefl: "- University of Toronto: अंडरग्रेजुएट प्रोग्राम के लिए TOEFL iBT: कुल 4.5, Writing में 4.5 और Speaking में 4.0 (21 जनवरी 2026 या उसके बाद के टेस्ट, नई 1 से 6 की स्केल); पहले के टेस्ट के लिए कुल 89, Speaking में 22 और Writing में 22 (29 दिसंबर 2026 को देखा)। ग्रेजुएट प्रोग्राम अपना स्कोर खुद तय करते हैं." },
+      torontoToefl: "- University of Toronto: अंडरग्रेजुएट प्रोग्राम, 21 जनवरी 2026 से दिया TOEFL iBT (नई 1 से 6 की स्केल): कुल 4.5, Writing 4.5, Speaking 4.0। पुराने टेस्ट: कुल 89, Speaking और Writing में 22 (29 दिसंबर 2026 को देखा)। ग्रेजुएट प्रोग्राम: हर एक अपना स्कोर खुद तय करता है।",
+      next: [["दस्तावेज़", "कनाडा की यूनिवर्सिटी में आवेदन के लिए कौन से दस्तावेज़ चाहिए?"], ["डेडलाइन", "कनाडा में आवेदन की आम डेडलाइन क्या होती हैं?"], ["यूनिवर्सिटी खोजें", "कनाडा की यूनिवर्सिटी खोजने में मदद करो"]] },
     "hi-Latn": { head: "Canada ke liye koi ek score tay nahi hai. Har university apna score tay karti hai. Yeh official minimum hain (23 Dec 2026 ko dekhe gaye):", ug: "bachelor's", pg: "master's", part: "har section",
       tail: "Kuch programme zyada maangte hain, isliye apne programme ke page par overall score aur har section ka minimum dekhiye.", ask: "Aapko kis programme aur kis intake ke liye score chahiye?",
-      torontoToefl: "- University of Toronto: undergraduate programme ke liye TOEFL iBT: overall 4.5, Writing mein 4.5 aur Speaking mein 4.0 (21 Jan 2026 ya uske baad ke test, nayi 1 se 6 ki scale); pehle ke tests ke liye total 89, Speaking mein 22 aur Writing mein 22 (29 Dec 2026 ko dekha). Graduate programme apna score khud tay karte hain." },
+      torontoToefl: "- University of Toronto: undergraduate programme, 21 Jan 2026 se diya TOEFL iBT (nayi 1 se 6 ki scale): overall 4.5, Writing 4.5, Speaking 4.0. Purane tests: overall 89, Speaking aur Writing mein 22 (29 Dec 2026 ko dekha). Graduate programme: har ek apna score khud tay karta hai.",
+      next: [["Documents", "Canada ki university mein apply karne ke liye kaun se documents chahiye?"], ["Deadlines", "Canada mein application ki aam deadlines kya hoti hain?"], ["University dhundhein", "Canada ki universities dhundhne mein madad karo"]] },
   }[lang];
   const { ug, pg, part } = words;
   const rows = [
@@ -2931,6 +2972,9 @@ export function canadaScores(exams: string, lang: ReplyLang, masters = false): {
   ];
   return {
     message: `${words.head}\n${rows.join("\n")}\n\n${words.tail}\n\n${words.ask}`,
+    // 29 Dec (T-15): the score reply gets next steps for Canada (fixed asks that name the place).
+    // 29 Dec (steps repair): when the level is known the finder text carries it, so the ask opens the right finder.
+    chips: words.next.map(([label, ask], i) => ({ label, ask: i === 2 && level !== undefined ? ({ en: `Help me find ${level === "master" ? "master's" : "bachelor's"} programs in Canada`, "hi-Latn": `Canada mein ${level === "master" ? "master's" : "bachelor's"} programs dhundhne mein madad karo`, hi: `कनाडा में ${level === "master" ? "मास्टर्स" : "बैचलर्स"} प्रोग्राम खोजने में मदद करो` } as const)[lang] : ask })),
     sources: [...(ielts ? [CA_PAGES.torontoUg, CA_PAGES.torontoPg] : toefl ? [CA_PAGES.torontoUg] : []), CA_PAGES.ubcUg, CA_PAGES.ubcPg, ...(ielts ? [CA_PAGES.mcgillUg] : []), CA_PAGES.mcgillPg],
   };
 }
@@ -2956,4 +3000,39 @@ export function lastQuestionLine(q: string | undefined, lang: ReplyLang, asked =
   if (q === undefined) return { en: "There is no earlier question in this chat. What would you like to look at?", hi: "इस चैट में पहले का कोई सवाल नहीं है। अब क्या देखना है?", "hi-Latn": "Is chat mein pehle ka koi sawaal nahi hai. Ab kya dekhna hai?" }[lang];
   const said = Array.from(q).length > 200 ? `${Array.from(q).slice(0, 200).join("")}…` : q;
   return { en: `Your last question here was: "${said}"\n\nShall we go on from there?`, hi: `यहाँ आपका पिछला सवाल था: "${said}"\n\nक्या वहीं से आगे बढ़ें?`, "hi-Latn": `Yahan aapka pichhla sawaal tha: "${said}"\n\nKya wahin se aage badhein?` }[lang];
+}
+
+/** 29 Dec (unit hindi): one digit style in a reply. Devanagari digits become Latin ones ("२९,७१० डॉलर" beside "₹17.9 लाख" read as two styles).
+ *  `typed`: words of the student's own message that the reply holds in quotation marks stay letter for letter. */
+export const latinDigits = (text: string, typed = ""): string => /[\u0966-\u096F]/u.test(typed)
+  ? text.split(/("[^"\n]{1,2000}"|“[^”\n]{1,2000}”)/u).map((p, i) => i % 2 === 1 && typed.includes(p.slice(1, -1)) ? p : latinDigits(p)).join("")
+  : text.replace(/[\u0966-\u096F]/gu, (d) => String(d.charCodeAt(0) - 0x0966));
+
+const ADDRESS_ASK_RE = /(?<![\p{L}\p{M}])(?:web\s*sites?|links?|urls?|web\s*address(?:es)?|site\s+address|portal)(?![\p{L}\p{M}])|वेबसाइट|वेब\s*साइट|लिंक|वेब\s*पता|साइट\s+का\s+पता|पोर्टल/iu;
+const ADDRESS_SRC = String.raw`(?<![\p{L}\p{N}@._-])(?:https?:\/\/|www\.)[^\s<>"')\]“”‘’»]*[^\s<>"')\]“”‘’».,;:!?।]`;
+const ADDRESS_LEAD = String.raw`(?:(?<![\p{L}\p{M}])(?:see|source|sources|link|dekhein|dekhiye|dekho|देखें|देखिए|स्रोत|लिंक)(?![\p{L}\p{M}])\s*[:：]?\s*)?`;
+const hostOf = (u: string): string | undefined => { try { return new URL(/^www\./iu.test(u) ? `https://${u}` : u).host.replace(/^www\./iu, ""); } catch { return undefined; } };
+
+/**
+ * 29 Dec (unit hindi): the sources are listed under the reply, so its body holds no raw address of another site. A bracketed or "see" address is
+ * dropped with its brackets; a bare one is said by its short name ("uni-assist.de"), so the sentence round it stays whole. Kept: an address the
+ * student asked for or typed, and the two sites' own page links (the page link lines the widget draws as buttons).
+ */
+const OWN_SITE_HOST = /(?:^|\.)(?:vidysea|pathlynks)\.com$/iu;
+export function withoutBodyAddresses(text: string, question: string): string {
+  if (!new RegExp(ADDRESS_SRC, "iu").test(text) || ADDRESS_ASK_RE.test(question)) return text;
+  let removed = false;
+  const one = new RegExp(ADDRESS_SRC, "iu");
+  const all = new RegExp(String.raw`\[([^\]\n]{1,200})\]\(\s*${ADDRESS_SRC}\s*\)|\s*[(\[（]\s*${ADDRESS_LEAD}${ADDRESS_SRC}\s*[)\]）]|${ADDRESS_SRC}`, "giu");
+  let out = text.replace(all, (m: string, label?: string) => {
+    const url = one.exec(m)![0];
+    const host = hostOf(url);
+    if (host === undefined || OWN_SITE_HOST.test(host) || question.includes(url)) return m;
+    removed = true;
+    if (label !== undefined) return label;
+    return /^\s*[(\[（]/u.test(m) ? "" : host;
+  });
+  if (!removed) return text;
+  out = out.replace(/[ \t]{2,}/gu, " ").replace(/[ \t]+([.,;:!?।])/gu, "$1").replace(/,\s*([.!?।])/gu, "$1").replace(/\(\s*\)/gu, "");
+  return out;
 }

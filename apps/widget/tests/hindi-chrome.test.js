@@ -58,7 +58,8 @@ function page(o) {
   const fetchImpl = async (u, init) => {
     u = String(u); const m = (init && init.method) || "GET";
     if (u.endsWith("/profile")) return resp(200, { memory: { items: [] } });
-    if (u.endsWith("/threads")) { if (m === "POST") { made = true; return resp(201, { threadId: "owned-1" }); } return resp(200, { threads: made ? [{ threadId: "owned-1" }] : [] }); }
+    if (u.endsWith("/threads")) { if (m === "POST") { made = true; return resp(201, { threadId: "owned-1" }); } return resp(200, { threads: made || o.history ? [{ threadId: "owned-1" }] : [] }); }
+    if (o.history && m === "GET" && u.endsWith("/threads/owned-1")) return resp(200, { threadId: "owned-1", turns: o.history.map((t, i) => ({ role: t[0], text: t[1], at: "2026-12-2" + i, status: "done" })) });
     return resp(200, { state: "ok", message: o.reply || "Here is what I found.", claims: [], sources: [] });
   };
   const base = { ok: true, errors: [], title: "Career Counsellor", color: "#1f5fbf", voice: false, warnings: [], theme: "light", layout: "float" };
@@ -125,3 +126,45 @@ for (const guest of [false, true]) {
     q.h.destroy();
   });
 }
+
+// 29 Dec (S-24): the labels follow the page or the chat that is open now; a new chat does not keep the labels of an older Hindi chat.
+test("signed in: a new chat after a Hindi chat goes back to the page language, and an English line there keeps English", async () => {
+  const q = page({}); q.h.open(); await tick(40);
+  await say(q, "मुझे इंजीनियरिंग के बारे में बताइए"); await tick(40);
+  assert.equal(labels(q).send, "भेजें");
+  const newChat = q.shadow.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") && /new chat|नई चैट/i.test(n.getAttribute("aria-label")));
+  assert.ok(newChat, "the new chat button exists");
+  newChat.fire("click"); await tick(120);
+  assert.equal(labels(q).send, "Send", "new chat: page language");
+  assert.equal(labels(q).chats, "Past chats");
+  assert.equal(newChat.textContent, "New chat");
+  await say(q, "tell me about the fees please"); await tick(40);
+  assert.equal(labels(q).chats, "Past chats");
+  q.h.destroy();
+});
+
+test("guest: the language of the last question does not outlive a reload (a new mount starts from the page language)", async () => {
+  const a = page({ guest: true }); a.h.open(); await tick(40);
+  await say(a, "मुझे इंजीनियरिंग के बारे में बताइए"); await tick(40);
+  assert.equal(labels(a).send, "भेजें");
+  a.h.destroy();
+  const b = page({ guest: true }); b.h.open(); await tick(40);
+  assert.equal(labels(b).send, "Send");
+  b.h.destroy();
+});
+
+test("signed in: a stored Hindi chat opened on an English page, then an English line with a short reply after it, shows English labels", async () => {
+  const q = page({ history: [["user", "मुझे इंजीनियरिंग के बारे में बताइए"], ["assistant", "ज़रूर।"]] }); q.h.open(); await tick(150);
+  await say(q, "which universities in Germany suit me best"); await tick(40);
+  assert.equal(labels(q).chats, "Past chats");
+  await say(q, "ok"); await tick(40);
+  assert.equal(labels(q).chats, "Past chats", "a short line after an English line keeps English");
+  assert.equal(labels(q).send, "Send");
+  q.h.destroy();
+});
+
+test("signed in: a stored Hindi chat opened on an English page, before anything is typed, keeps the page language for the header", async () => {
+  const q = page({ history: [["user", "मुझे इंजीनियरिंग के बारे में बताइए"], ["assistant", "ज़रूर।"]] }); q.h.open(); await tick(150);
+  assert.equal(labels(q).chats, "Past chats");
+  q.h.destroy();
+});

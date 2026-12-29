@@ -170,7 +170,7 @@ test("repair 10: only a question that asks for nothing but the level goes", () =
   const keepQ = ["Are you planning to study a master's in CS or data science?", "Do you want to apply for a bachelor's in Germany or Ireland?", "Are you interested in a master's scholarship from DAAD?", "Are you looking at a master's or a PhD?"];
   for (const q of keepQ) assert.equal(withoutKnownLevelQuestion(`Ireland suits you.\n\n${q}`, "master"), `Ireland suits you.\n\n${q}`, q);
   assert.equal(withoutKnownLevelQuestion("Ireland suits you.\n\nAre you applying for a bachelor's or a master's?", "master"), "Ireland suits you.\n\nAre you applying for a bachelor's or a master's?".replace("\n\nAre you applying for a bachelor's or a master's?", ""));
-  assert.equal(withoutKnownLevelQuestion("Ireland suits you.\n\nAap bachelor's ke liye apply kar rahe hain, aur kab?", "master"), "Ireland suits you.");
+  assert.equal(withoutKnownLevelQuestion("Ireland suits you.\n\nAap bachelor's ke liye apply kar rahe hain, aur kab?", "master"), "Ireland suits you.\n\nAap kab shuru karna chahte hain?");
   assert.equal(withoutKnownLevelQuestion("Ireland suits you.\n\nAre you applying for a bachelor's course, and how soon do you want to start?", "master"), "Ireland suits you.\n\nHow soon do you want to start?");
   assert.equal(withoutKnownLevelQuestion("Are you applying for a bachelor's?", "master"), "Are you applying for a bachelor's?", "never an empty message");
 });
@@ -199,4 +199,51 @@ test("repair 3b (turn, signed in): the same help for a signed-in Vidysea student
   const out = await runStudentTurn(deps, { mode: "authenticated", auth: { role: "student", studentId: "syn-stu-9", tenantId: "vidysea-dev" }, threadId: "th", turnId: "tu", text: "fine, what is my next step?", memory: { messages, facts: [], revision: "r1" } } as never);
   assert.doesNotMatch(out.response.message ?? "", /Trinity|portals/u);
   assert.match(JSON.stringify(out.response.ui ?? []), /ireland/iu);
+});
+
+// ---- 29 Dec repair 2 (second review) ----
+test("review 2: a clear choice is kept whatever else is named; two open countries settle nothing", () => {
+  const yes: [string, string][] = [["I don't want Germany, I want Ireland", "ireland"], ["I will go to Ireland, Germany is too far", "ireland"], ["Ireland chalega, Germany ke baad dekhenge", "ireland"],
+    ["Canada se better Ireland hai, Ireland chalega", "ireland"], ["my friend is in Germany, I will go to Ireland", "ireland"], ["my parents want Germany but I want Canada", "canada"], ["Germany, no UK", "germany"],
+    ["I live in Germany now but want to move to Canada", "canada"], ["my brother wants to study in Canada, I want Germany", "germany"], ["Germany over there? no, Ireland", "ireland"],
+    ["Germany nahi jaana, Canada jaana hai", "canada"], ["I am interested in Germany", "germany"], ["My friend and I want to go to Germany", "germany"], ["I want Ireland, Germany is costly, what should I do?", "ireland"],
+    ["Germany is cheap. Actually, Canada", "canada"], ["मुझे जर्मनी नहीं, कनाडा जाना है", "canada"], ["I want Germany, not Canada or Ireland", "germany"]];
+  for (const [t, c] of yes) assert.equal(settledCountry(t), c, t);
+  const no = ["Germany or Canada for CS?", "I want Germany or Canada", "I want Germany, and Ireland", "I want Germany, Ireland, Canada", "Should I go to Germany, or will Canada be better?", "I want to choose between Germany, Ireland",
+    "I want to know about Germany, Ireland fees are lower", "Germany jana mehenga hai, Ireland sasta hai", "I'd go to Germany if it were cheap, Ireland is cheaper", "my brother wants to study in Canada", "I live in Germany",
+    "I want cheap fees in Germany, what about Ireland?", "Germany ya Ireland, pata nahi", "I like Germany, I like Ireland", "Should I pick Germany? Actually, is Canada better?"];
+  for (const t of no) assert.equal(settledCountry(t), undefined, t);
+});
+test("review 2: 'is better' of two countries leans nowhere; of one it leans there; an answer with a figure is no hand-off", () => {
+  assert.equal(leaningCountry("Germany is better for cost, Ireland is better for English."), undefined);
+  assert.equal(leaningCountry("Germany is better for cost. I would still pick Ireland."), "ireland");
+  assert.equal(leaningCountry("For your budget Germany is better. Ireland teaches in English."), "germany");
+  for (const m of ["Germany charges no tuition at public universities, but you pay a semester contribution of about 300 euro, and you can check the exact amount on each university website.",
+    "You pay about 300 euro a semester, so check the university website.", "Trinity asks for IELTS 6.5, check the official website.",
+    "Germany charges no tuition at public universities for most courses taught there in either language, though living costs differ a lot by city, and you can check the details on each university website."])
+    assert.equal(handsToSites(m, "what is my next step?", true), false, m);
+  assert.equal(handsToSites("Check the 2027 intake rules on the Trinity portal.", "what is my next step?", true), true);
+});
+test("review 2: only the level part of a question goes, the intake part stays", () => {
+  assert.equal(withoutKnownLevelQuestion("Ireland suits you.\n\nAre you applying for a master's and which intake?", "master"), "Ireland suits you.\n\nWhich intake?");
+  assert.equal(withoutKnownLevelQuestion("Ireland suits you.\n\nAre you applying for a master's, and when?", "master"), "Ireland suits you.\n\nWhen do you want to start?");
+});
+import { degreeLevelOf } from "../src/tools/catalog.js";
+test("review 2: the newest correction of the level wins over the talk and the saved detail", () => {
+  const saved = [{ key: "degree_level", value: "Master's" }];
+  for (const t of ["actually bachelor's, not master's", "bachelors, master nahi", "अब बैचलर्स, मास्टर्स नहीं"]) assert.equal(degreeLevelOf([t, "a master's in data science"], saved), "bachelor", t);
+  for (const t of ["bachelor's nahi, master's", "I meant masters, not bachelors"]) assert.equal(degreeLevelOf([t], [{ key: "degree_level", value: "Bachelor's" }]), "master", t);
+});
+test("review 2 (turn, signed in): a saved or waiting level and a saved subject are not asked again; they go into the finder", async () => {
+  for (const extra of [{ facts: [{ key: "degree_level", value: "Master's", source: "vidysea" }, { key: "subject", value: "computer science", source: "vidysea" }], waiting: [] }, { facts: [{ key: "subject", value: "computer science", source: "vidysea" }], waiting: [{ key: "degree_level", value: "Master's" }] }]) {
+    const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: ADVICE, inScope: true } as never } });
+    const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+    const deps = { kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, rankable: false, siteSearchTenants: ["vidysea-dev"] } as never;
+    const messages = [{ role: "user", text: "Germany or Ireland, which one?" }, { role: "assistant", text: "I would lean towards Ireland, because fees are fine." }];
+    const out = await runStudentTurn(deps, { mode: "authenticated", auth: { role: "student", studentId: "syn-stu-9", tenantId: "vidysea-dev" }, threadId: "th", turnId: "tu", text: "fine, what is my next step?",
+      waitingFacts: extra.waiting, memory: { messages, facts: extra.facts, revision: "r1" } } as never);
+    assert.doesNotMatch(out.response.message ?? "", /Trinity|portals|bachelor's or a master's/u);
+    assert.match(out.response.message ?? "", /Your next step: open the University Finder/u);
+    assert.match(JSON.stringify(out.response.ui ?? []), /ireland/iu);
+  }
 });

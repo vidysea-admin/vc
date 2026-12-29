@@ -331,6 +331,23 @@ export const SMALL_TALK_HI = Object.freeze({
   thanks: "कोई बात नहीं! आगे आप क्या जानना चाहेंगे?",
   help: "मैं करियर, कोर्स और पढ़ाई के विकल्प समझने में आपकी मदद के लिए यहाँ हूँ। इस साइट का इस्तेमाल कैसे करें, यह भी मुझसे पूछ सकते हैं। सामान्य सवालों के लिए साइन इन ज़रूरी नहीं है।",
 });
+/** 29 Dec (w7 T-05): a greeting reply (not thanks, goodbye or help) is followed by 3 short starter questions, the widget's own starters per site and language. */
+const GREETING_STARTERS = Object.freeze({
+  pathlynks: { en: ["Which careers suit my interests?", "What can I study after Class 10?", "How do I choose my subjects?"],
+    "hi-Latn": ["Meri ruchi ke hisaab se kaun se career theek rahenge?", "10th ke baad kya-kya padha ja sakta hai?", "Main apne subjects kaise chunun?"],
+    hi: ["मेरी रुचि के हिसाब से कौन से करियर ठीक रहेंगे?", "10वीं के बाद क्या-क्या पढ़ा जा सकता है?", "मैं अपने विषय कैसे चुनूँ?"] },
+  vidysea: { en: ["Which countries are good for my course?", "How do I shortlist universities?", "What do I need to apply abroad?"],
+    "hi-Latn": ["Mere course ke liye kaun se desh achhe hain?", "University ki shortlist kaise banaun?", "Videsh mein apply karne ke liye kya chahiye?"],
+    hi: ["मेरे कोर्स के लिए कौन से देश अच्छे हैं?", "यूनिवर्सिटी की शॉर्टलिस्ट कैसे बनाऊँ?", "विदेश में आवेदन के लिए क्या चाहिए?"] },
+  any: { en: ["Which careers suit my interests?", "Which course should I take after school?", "How do I choose a college?"],
+    "hi-Latn": ["Meri ruchi ke hisaab se kaun se career theek rahenge?", "School ke baad mujhe kaun sa course lena chahiye?", "College kaise chunun?"],
+    hi: ["मेरी रुचि के हिसाब से कौन से करियर ठीक रहेंगे?", "स्कूल के बाद मुझे कौन सा कोर्स लेना चाहिए?", "कॉलेज कैसे चुनूँ?"] },
+} as const);
+/** True for the greeting lines of publicSmallTalkReply. */
+export const isGreetingReply = (message: string): boolean => /^(?:Hello!|Namaste!|नमस्ते!)/u.test(message);
+export function greetingChips(site: "pathlynks" | "vidysea" | undefined, lang: "en" | "hi-Latn" | "hi"): { label: string; ask: string }[] {
+  return GREETING_STARTERS[site ?? "any"][lang].map((q) => ({ label: q, ask: q }));
+}
 /** Exact public small-talk only. Caller must retain crisis/consent/privacy guards before using the reply. */
 export function publicSmallTalkReply(text: string): string | undefined {
   const t = (text ?? "").normalize("NFKC").trim().toLowerCase();
@@ -3268,10 +3285,11 @@ export const ownDraftGap = (text: string): boolean => {
     && has(/^(?:left|missing|incomplete|pending|remaining|empty|blank|unfilled|baa?ki|bach[aie]|adhur[aie]|khali|kami|kamiyan|बाकी|बच[ाीे]|अधूर[ाीे]|खाली|कमी|कमियां|कमियाँ)$/u);
 };
 /** 29 Dec: a choice between two careers (courses, countries) that names neither. Every word must be of this list, so one name more and the model's own reading stands. */
-const UNNAMED_TWO_ASK = new Set(("i i'm im am me my please help can you could to and so really very a bit little confused confusing confusion torn stuck undecided unsure not sure between of the these those two 2 both options option choices choice careers career paths courses course fields field streams subjects countries universities colleges "
+const UNNAMED_TWO_ASK = new Set(("i i'm im am me my please help can you could to and so really very a bit little confused confusing confusion torn stuck undecided unsure not sure between two 2 both options option choices choice careers career paths courses course fields field streams subjects countries universities colleges "
   + "choose choosing decide deciding pick which one should what do cannot can't have thinking "
   + "main mai mujhe mein me hu hoon hun ho hai hain kaafi bahut thoda confuse do dono ke ki ka beech bich raha rahi samajh nahi nahin aa kya karu karun kaun kaunsa sa chunu chunun madad karo kijiye "
   + "मैं मुझे में हूं हूँ है हैं बहुत थोड़ा कन्फ्यूज कन्फ्यूज़ कंफ्यूज कन्फ्यूज्ड दो दोनों के की का बीच करियर कोर्स देश देशों विकल्प विकल्पों कॉलेज यूनिवर्सिटी विषय विषयों उलझन रहा रही समझ नहीं आ क्या करूं करूँ कौन सा चुनूं चुनूँ मदद करो कीजिए").replace(/\u093c/gu, "").split(" "));
+/** "the two", "these two" point back at a pair the chat holds already: those words are not in the list. The caller uses this on the first message of a chat only: later the pair may be named already, in any wording, by the student or by a reply. */
 export const unnamedTwoAsk = (text: string): boolean => {
   const words = plainWords(text);
   const has = (re: RegExp) => words.some((w) => re.test(w));

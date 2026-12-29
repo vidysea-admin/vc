@@ -13,7 +13,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import type { Collection, Db } from "mongodb";
-import { AUTHORITATIVE_PROFILE_KEY, canonicalPreferenceKey, listedDetailGroup, redactPii, sameListedDetail, type PendingProfileChange } from "@vc/schemas";
+import { AUTHORITATIVE_PROFILE_KEY, canonicalPreferenceKey, listedDetailGroup, redactPii, sameListedDetail, oneValueSister, sameSisterValue, sisterFieldGroup, type PendingProfileChange } from "@vc/schemas";
 import { assertStudentNotFenced, FENCED_WRITER_DEADLINE_MS, StudentFencedError } from "./erasure.js";
 import { COLLECTION_NAMES } from "./collections.js";
 import { fencedStudentWrite, getChatThread, requireNonEmptyFields, requireScopedDb } from "./chat-threads.js";
@@ -156,6 +156,29 @@ async function sameKeyRows(db: Db, studentId: string, key: string): Promise<Prof
   return (await studentRows(db, studentId)).filter(r => preferenceIdentity(r.key) === identity);
 }
 
+/** 29 Dec: do two details say the same thing? Same list and same listed detail, or sister field names of one meaning with the same value. */
+function sameMeaning(a: { key: string; value: string }, b: { key: string; value: string }): boolean {
+  const g = listedDetailGroup(a.key);
+  if (g !== undefined && listedDetailGroup(b.key) === g && sameListedDetail(a.value, b.value)) return true;
+  const m = sisterFieldGroup(a.key);
+  return m !== undefined && sisterFieldGroup(b.key) === m && sameSisterValue(m, a.value, b.value);
+}
+
+/**
+ * 29 Dec: the hidden twins of a row, the ones the list folds into it. `values` are the values the student is deciding about. A row that SAYS one of them
+ * (saved or waiting as a new row) is a twin to remove; a row that only has a waiting change saying it keeps its own value and just loses that offer.
+ * A row with a different value is never touched. The list fold and every decision use this one function.
+ */
+function twinsOf(rows: ProfileFactDoc[], row: { factId: string; key: string }, values: string[], waitingOnly = false): { drop: ProfileFactDoc[]; clear: ProfileFactDoc[] } {
+  const drop: ProfileFactDoc[] = [], clear: ProfileFactDoc[] = [];
+  for (const r of rows) {
+    if (r.factId === row.factId) continue;
+    if (values.some(v => sameMeaning({ key: row.key, value: v }, r))) { if (!waitingOnly || r.status === "proposed") drop.push(r); }
+    else if (r.pendingChange !== undefined && values.some(v => sameMeaning({ key: row.key, value: v }, { key: r.key, value: r.pendingChange!.value }))) clear.push(r);
+  }
+  return { drop, clear };
+}
+
 /** Does this row hold that value of a list detail, saved or still waiting? */
 const holdsListed = (r: ProfileFactDoc, value: string): boolean => listedDetailGroup(r.key) !== undefined && sameListedDetail(r.value, value);
 
@@ -290,7 +313,20 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
   const key = preferenceIdentity(redactPii(input.key).text);
   if (key === null) throw new TypeError("proposeProfileFact: authoritative account field");
   // A legacy row stored under an alias has its own id. The change goes on THAT row, never a second one the reader would hide.
-  const target = rowFor(await studentRows(db, input.studentId), input.studentId, key, value, input);
+  const allRows = await studentRows(db, input.studentId);
+  let target = rowFor(allRows, input.studentId, key, value, input);
+  // 29 Dec (S-28): the same value under a sister field name ("interest_area" for "interest") is the same detail. When this key has no row yet and a sister row
+  // already holds that value (saved, or waiting), the sister row is the one that is said again: nothing new is saved or offered twice.
+  const sisters = sisterFieldGroup(key);
+  if (sisters !== undefined && !allRows.some(r => r.factId === target.factId)) {
+    const sister = allRows.find(r => r.proposalPending === undefined && sisterFieldGroup(r.key) === sisters && (sameSisterValue(sisters, r.value, value) || (r.pendingChange !== undefined && sameSisterValue(sisters, r.pendingChange.value, value))));
+    if (sister) target = sister.status === "confirmed" && sameSisterValue(sisters, sister.value, value) ? { factId: sister.factId, same: sister } : { factId: sister.factId };
+    else if (oneValueSister(key) !== undefined) {
+      // 29 Dec: a stream, a level or a major has ONE value: "commerce" under "study_plan" beside a saved "science" under "stream" is a change of that row, not a second row.
+      const one = allRows.filter(r => r.proposalPending === undefined && oneValueSister(r.key) === sisters && canonicalPreferenceKey(r.key) !== null).sort((a, b) => Number(b.status === "confirmed") - Number(a.status === "confirmed") || compareFactRows(a, b))[0];
+      if (one) target = { factId: one.factId };
+    }
+  }
   const factId = target.factId;
   const at = (options.now ?? new Date()).toISOString();
   const origin = {
@@ -457,7 +493,19 @@ export async function listProfileFacts(db: Db, input: { studentId: string; limit
       const cur = best.get(id);
       if (!cur || compareFactRows(row, cur) < 0) best.set(id, row);
     }
-    visible = visible.filter(row => best.get(rowIdentity(row) as string) === row)
+    visible = visible.filter(row => best.get(rowIdentity(row) as string) === row);
+    // 29 Dec: rows of one list (interests, hobbies, activities) that hold the same thing ("robotics club", "school robotics club", or one under a sister key) are one detail.
+    // Nothing is deleted: the stronger row is shown, the other stays stored and is never offered or counted.
+    const kept: ProfileFactDoc[] = [];
+    for (const row of [...visible].sort((a, b) => Number(b.status === "confirmed") - Number(a.status === "confirmed") || compareFactRows(a, b))) { // 29 Dec: a saved row is shown before a waiting twin of it
+      const group = listedDetailGroup(row.key);
+      // 29 Dec (S-28): old waiting points saved under sister names of one meaning ("stream" and "study_plan": science) are shown once; Save acts on the row shown.
+      const meaning = sisterFieldGroup(row.key);
+      const twin = kept.some(k => (group !== undefined && listedDetailGroup(k.key) === group && sameListedDetail(k.value, row.value))
+        || (meaning !== undefined && sisterFieldGroup(k.key) === meaning && sameSisterValue(meaning, k.value, row.value)));
+      if (!twin) kept.push(row);
+    }
+    visible = visible.filter(row => kept.includes(row))
       .filter(row => (input.status === undefined || row.status === input.status) && (input.after === undefined || row.factId > input.after))
       // 22 Dec: only the rows with a change waiting in this chat, so more than a page of saved details never hides one.
       .filter(row => input.pendingIn === undefined || row.pendingChange?.threadId === input.pendingIn)
@@ -492,6 +540,9 @@ export async function recentProfileFactWindow(db: Db, studentId: string, now: nu
   for (const row of rows) {
     const key = preferenceIdentity(row.key), id = rowIdentity(row);
     if (key === null || id === null || seen.has(id)) continue;
+    // 29 Dec: the same activity under a sister key or wording is one detail for the model too.
+    const group = listedDetailGroup(row.key);
+    if (group !== undefined && active.some(a => listedDetailGroup(a.key) === group && sameListedDetail(a.value, row.value))) continue;
     seen.add(id);
     if (!latest.has(key)) latest.set(key, Date.parse(row.decidedAt ?? ""));
     if (currentEnough(row, now)) active.push({...row,key});
@@ -510,6 +561,13 @@ export interface DecideProfileFactInput {
   requireCandidateThread?: boolean;
   /** Required for `correct`; for `confirm`, binds the value displayed to the student. */
   value?: string;
+}
+
+/** Remove the hidden twins (inside the caller's fenced write, same student only); a row that only waits with the same change just loses that offer.
+ *  Each row goes only while it still says what was read: one changed in between is left alone. */
+async function removeTwins(db: Db, studentId: string, drop: ProfileFactDoc[], clear: ProfileFactDoc[], op: object): Promise<void> {
+  for (const r of drop) await factsOf(db).deleteMany({ _id: r._id, studentId, value: r.value, status: r.status } as never, op as never);
+  for (const r of clear) await factsOf(db).updateOne({ _id: r._id, studentId, "pendingChange.candidateId": r.pendingChange!.candidateId } as never, { $set: { proposalToken: randomUUID() }, $unset: { pendingChange: "", proposalPending: "" } } as never, op as never);
 }
 
 /** The student's decision on one fact. Returns the updated row, or null after an erase. */
@@ -600,10 +658,14 @@ export async function decideProfileFact(db: Db, input: DecideProfileFactInput, o
     // rejected proposal removes the older proposed aliases, so nothing old resurfaces behind the row the student just dismissed.
     const aliasIds = alone || HOBBY_ALIAS.test(existing.key) ? [] : (await sameKeyRows(db, input.studentId, existing.key))
       .filter(r => r.factId !== existing.factId && r.additional !== true && (input.action === "erase" || r.status === "proposed")).map(r => r._id);
+    // 29 Dec: the hidden twins of the row (same meaning, or the same value under a sister key) go with it, so a forgotten detail cannot come back from them.
+    const twins = twinsOf(await studentRows(db, input.studentId), existing, [existing.value], input.action === "reject");
+    const twinDrop = twins.drop;
     const removed = await fencedStudentWrite(db, input.studentId, async op => {
       const res = await factsOf(db).deleteMany((input.action === "erase" ? eraseFilter : snapshotFilter) as never, op);
       if (aliasIds.length > 0 && (input.action === "erase" || res.deletedCount === 1))
         await factsOf(db).deleteMany({ studentId: input.studentId, _id: { $in: aliasIds } } as never, op);
+      if (input.action === "erase" || res.deletedCount === 1) await removeTwins(db, input.studentId, twinDrop, twins.clear, op);
       return res;
     }, async () => undefined);
     conflict = input.action === "reject" && removed.deletedCount !== 1;
@@ -613,6 +675,9 @@ export async function decideProfileFact(db: Db, input: DecideProfileFactInput, o
     const doubles = input.action === "reject" || next === undefined || group === undefined ? [] : (await studentRows(db, input.studentId))
       .filter(r => r.factId !== existing.factId && r.status === "confirmed" && (r.additional === true || existing.additional === true)
         && listedDetailGroup(r.key) === group && sameListedDetail(r.value, next)).map(r => r._id);
+    // The value this row stops saying, and the one it says now, each have hidden twins; a rejected change has the twins of the offer.
+    const gone = input.action === "reject" ? (candidate ? [candidate.value] : []) : next !== undefined && next !== existing.value ? [existing.value, next] : next !== undefined ? [next] : [];
+    const twins = gone.length === 0 ? { drop: [], clear: [] } : twinsOf(await studentRows(db, input.studentId), existing, gone, input.action === "reject");
     const updated = await fencedStudentWrite(db, input.studentId, async op => {
       const res = await factsOf(db).updateOne(
         snapshotFilter as never,
@@ -620,6 +685,7 @@ export async function decideProfileFact(db: Db, input: DecideProfileFactInput, o
           ? { $set: { proposalToken: randomUUID() }, $unset: { pendingChange: "", proposalPending: "" } } as never
           : { $set: set, $unset: unset } as never, op);
       if (doubles.length > 0 && res.matchedCount === 1) await factsOf(db).deleteMany({ studentId: input.studentId, _id: { $in: doubles } } as never, op);
+      if (res.matchedCount === 1) await removeTwins(db, input.studentId, twins.drop, twins.clear, op);
       return res;
     }, async () => undefined);
     conflict = updated.matchedCount !== 1;

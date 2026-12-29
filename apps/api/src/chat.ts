@@ -162,6 +162,7 @@ import {
   type TurnResponse,
 } from "@vc/schemas";
 import { mapUtsForm, UTS_FORM } from "@vc/schemas"; // 28 Dec: the draft against the UTS form
+import { sameSisterValue, sisterFieldGroup } from "@vc/schemas"; // 29 Dec: one detail under sister field names
 import {
   CAREER_RECEIPT,
   CRISIS_MESSAGES,
@@ -1786,7 +1787,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
    * The fence still protects the student: `proposeProfileFact` is a fenced writer, so an erasure that begins after the reply refuses the write.
    * `now` is the turn's own clock reading. The returned promise is never awaited (`void`) and always settles without a rejection.
    */
-  async function proposeFacts(db: Db, now: Date, listen: () => ReturnType<FactExtractor>, turn: Omit<Parameters<FactExtractor>[0], "text" | "response" | "known">, expectedRevision: string, redact: (text: string) => string, correcting: boolean): Promise<Heard> {
+  async function proposeFacts(db: Db, now: Date, listen: () => ReturnType<FactExtractor>, turn: Omit<Parameters<FactExtractor>[0], "text" | "response" | "known">, expectedRevision: string, redact: (text: string) => string, correcting: boolean, signed: readonly { key: string; value: string }[] = []): Promise<Heard> {
     const heard: Heard = { rows: [], account: false, private: false };
     const mayKeep = async () => (await getChatThread(db, { studentId: turn.studentId, threadId: turn.threadId }))?.textStored === true
       && (await memoryPolicy(turn.tenantId)).learningEnabled && expectedRevision === await readStudentMemoryRevision(db, turn.studentId, nowDate());
@@ -1795,6 +1796,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     // 23 Dec: an interest, hobby, activity or skill is one of several, so another one goes beside the saved ones. It takes the place of the saved one the student corrected, or,
     // when "correction: ..." names no old value, of the one saved last. The db ignores `additional` for a detail that has one value.
     const listed = facts.filter((f) => listedDetailGroup(f.key) !== undefined).length;
+    let saved: Awaited<ReturnType<typeof listProfileFacts>> | undefined;
     for (const f of facts.slice(0, MAX_PROPOSED_FACTS_PER_TURN)) {
       const place = f.replaces !== undefined ? { replaces: f.replaces } : correcting && listed === 1 ? {} : { additional: true };
       // "budget_usd: 20000" is the student's budget in another currency; the amount keeps its currency when the key becomes plain "budget".
@@ -1808,6 +1810,16 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const value = redact(foreign ? `${f.value.trim()} ${currency}` : factValueText(key, f.value, f.quote ?? ""));
       // Nothing but a mask is left of a phone number or an email: there is no detail to keep.
       if (/^(?:\s*\[[A-Z][A-Z_:\- ]*\][\s.,;]*)+$/iu.test(value)) continue;
+      // 29 Dec (S-28): what the signed profile already says, under this name or a sister name ("current education level: 10th grade" beside class 10), is not asked again.
+      const meaning = sisterFieldGroup(key);
+      if (signed.some((s) => (canonicalPreferenceKey(s.key) === canonicalPreferenceKey(key) || (meaning !== undefined && sisterFieldGroup(s.key) === meaning)) && sameSisterValue(meaning ?? "", s.value, value))) {
+        // 29 Dec: unless a saved or waiting point of this detail holds ANOTHER value: "no, I am in class 10" after class 11 was saved is a correction back, and it is offered.
+        const canon = canonicalPreferenceKey(key);
+        saved ??= await listProfileFacts(db, { studentId: turn.studentId, limit: 21, now: nowDate() });
+        const differs = saved.some((r) => (canon !== null && canonicalPreferenceKey(r.key) === canon || (meaning !== undefined && sisterFieldGroup(r.key) === meaning))
+          && [r.value, ...(r.pendingChange ? [r.pendingChange.value] : [])].some((v) => !sameSisterValue(meaning ?? "", v, value)));
+        if (!differs) continue;
+      }
       if (!await mayKeep()) return heard;
       // p1-lk6: the English value is kept with the student's original-language quote (redacted by the db); neither is logged.
       const quote = f.quote === undefined ? undefined : quoteToKeep(f.quote);
@@ -2268,6 +2280,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const factTurn = { tenantId: ctx.tenantId, studentId: ctx.studentId, threadId, turnId };
       const mayLearn = !crisis && deps.extractFacts !== undefined && persistText && leaseToken !== undefined && thread.textStored === true && policy.learningEnabled && memoryReply === undefined && !outcomeTurn;
       const savedDetails = (memory?.facts ?? []).filter((f) => f.source === "student-confirmed" && isEligibleMemoryFact(f.key)).map((f) => ({ key: canonicalPreferenceKey(f.key) ?? f.key, value: f.value }));
+      const signedDetails = (memory?.facts ?? []).filter((f) => f.source === "pathlynks" || f.source === "vidysea").map((f) => ({ key: f.key, value: f.value }));
       // 23 Dec: an activity or interest shown in this chat that still waits for its yes can be corrected too.
       const waitingDetails = async () => (await listProfileFacts(db, { studentId: ctx.studentId, limit: 20, pendingIn: threadId, now: nowDate() })).flatMap((f) => {
         const p = listedDetailGroup(f.key) === undefined ? undefined : memoryPromptOf(who, threadId, f);
@@ -2516,7 +2529,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       if (rememberAsk || correction) {
         let heard: Heard | "late" | "failed" | "off" = "off";
         if (mayLearn && policy.longTermEnabled && policy.maxFacts > 0) {
-          const work = proposeFacts(db, now, () => listen(), factTurn, revision, redact, correcting);
+          const work = proposeFacts(db, now, () => listen(), factTurn, revision, redact, correcting, signedDetails);
           let timer: ReturnType<typeof setTimeout> | undefined;
           const limit = deps.rememberWaitMs ?? REMEMBER_WAIT_MS;
           const late = new Promise<"late">((resolve) => { timer = setTimeout(() => resolve("late"), Math.max(0, Math.min(Math.max(limit - (Date.now() - deadlineStartedAt), limit / 4), probe.remainingMs!()))); });
@@ -2613,7 +2626,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         }
         if (!matchHelpline && !accountStatus && !liveRanking && !liveRecord && !switchCard && !activityCheck && !distressReply && mayLearn && !rememberAsk && !correction) {
           const answered = response;
-          startAfterReply = () => proposeFactsDetached(db, now, () => listen(answered), factTurn, revision, redact, correcting);
+          startAfterReply = () => proposeFactsDetached(db, now, () => listen(answered), factTurn, revision, redact, correcting, signedDetails);
         }
       }
 

@@ -2205,6 +2205,7 @@
     shadow.appendChild(wrap);
 
     var meCount = 0, busy = false, dead = !!auth && !authValid, waitTimer = null, greeted = false, readOnlyChat = false;
+    var storedLoad = false; // 29 Dec (S-24): true while the lines of a stored chat are drawn; they never choose the control language
     var hist = []; // the one in-memory history both modes share: {node, cls, text}; never stored, never sent to the pop-out window
 
     // 28 Dec (stitch, Home): the starter row under the guest welcome. A press asks that question as if typed; nothing is sent by opening.
@@ -2232,7 +2233,7 @@
       if (cls === "me") meCount += 1;
       d.textContent = text; // never innerHTML
       log.insertBefore(d, typing);
-      hist.push({ node: d, cls: cls, text: text });
+      hist.push({ node: d, cls: cls, text: text, stored: storedLoad });
       log.scrollTop = log.scrollHeight;
       return d;
     }
@@ -2275,7 +2276,7 @@
     // Signed in: the last line the student wrote that says a language (lineLang), else the page language.
     function studentHindi() {
       for (var i = (hist ? hist.length : 0) - 1; i >= 0; i--) {
-        if (hist[i].cls !== "me") continue;
+        if (hist[i].cls !== "me" || hist[i].stored) continue; // 29 Dec (S-24): a stored chat's old lines do not pick the labels; the page does until the student writes here
         var kind = lineLang(hist[i].text);
         if (kind) return kind === "hi";
       }
@@ -4444,7 +4445,7 @@
     async function resource(path, method, body, onLead, outside) {
       var res = null, streamed = false;
       if (!authValid || destroyed) return {ok:false,status:0};
-      if (method && method !== 'GET') listCache = {}; // a write (turn, decision, new chat) makes every earlier list read stale
+      if (method && method !== 'GET') dropReads(path); // a write (turn, decision, new chat) makes every earlier list read stale
       var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 130000);
       controllers.add(ctl);
       try {
@@ -4479,7 +4480,13 @@
         var arrived = !!res && typeof res.status === 'number';
         return {ok:false,status:e && e.signedOut ? 401 : 0,timedOut:!!ctl.signal.aborted,noAnswer:!(e && e.signedOut) && (arrived && !streamed ? res.status >= 500 : true)};
       }
-      finally { clearTimeout(timer); controllers.delete(ctl); if (method && method !== 'GET') listCache = {}; }
+      finally { clearTimeout(timer); controllers.delete(ctl); if (method && method !== 'GET') dropReads(path); }
+    }
+    // 29 Dec (S-29, 60 calls a minute): a memory decision changes the profile only. Who owns the chat and which chats there are did not change, so the
+    // thread list read a second ago still stands; every other write (turn, new chat) drops both lists as before.
+    function dropReads(path) {
+      if (/^\/profile\/facts\/[^/]+\/decision$/.test(String(path))) delete listCache['/profile'];
+      else listCache = {};
     }
     // 19 Dec (live): the widget spent the API's 30 reads a minute on its own list and profile reads, so a real turn got 429. A good GET /threads or /profile
     // is reused for FRESH_MS and concurrent calls share one request. Every write (turn, decision, new chat) and every 401/403 drops the lot, so the check
@@ -4510,8 +4517,27 @@
       return DROP_TEXT[typedLang()] || DROP_TEXT.en;
     }
     function copyRes(r) { return r && r.body !== undefined && r.body !== null ? Object.assign({}, r, {body:JSON.parse(JSON.stringify(r.body))}) : Object.assign({}, r); }
-    function cachedGet(path, force) {
+    // 29 Dec: the cached lists belong to the login that read them. When the login the host hands over changes (another student on the same tab), every cached read is dropped
+    // before the next one is looked at, so one student's list or profile is never drawn for another.
+    var cacheOwner = null;
+    async function loginNow() {
+      try {
+        if (direct) return carryWho();
+        var extra = auth && auth.getHeaders ? await auth.getHeaders() : null, pairs = [];
+        if (extra && typeof extra.forEach === 'function') extra.forEach(function (v, k) { pairs.push(String(k).toLowerCase() + '=' + v); });
+        else if (extra && typeof extra === 'object') Object.keys(extra).forEach(function (k) { pairs.push(k.toLowerCase() + '=' + extra[k]); });
+        return pairs.sort().join('&');
+      } catch (e) { return '\u0000unknown' + profileNow(); } // a refused login hook is no known owner: nothing cached is kept for it
+    }
+    async function cachedGet(path, force) {
+      var who = await loginNow();
+      if (who !== cacheOwner) { listCache = {}; cacheOwner = who; }
+      return cachedRead(path, force);
+    }
+    function cachedRead(path, force) {
       var c = listCache[path], t = profileNow();
+      // 29 Dec: a forced read may join a request of the same list that is still in flight, never reuse a finished one: an owner check is a true read.
+      if (force && c && c.pending) return c.pending.then(copyRes);
       if (!force && c) {
         if (c.pending) return c.pending.then(copyRes);
         if (c.res && t >= c.at && t - c.at < freshMs) return Promise.resolve(copyRes(c.res));
@@ -5299,7 +5325,11 @@
       } else if (r.status === 409) {
         status.textContent = ui().memChanged;
       } else if (!r.ok) status.textContent = ui().memFail;
-      else add('note', action === 'reject' ? ui().rejected : action === 'erase' ? ui().forgotten : ui().updated + savedAs(choice)); // 28 Dec (S-29): says what is now saved
+      else {
+        var readBack = action === 'reject' ? ui().rejected : action === 'erase' ? ui().forgotten : ui().updated + savedAs(choice); // 28 Dec (S-29): says what is now saved
+        add('note', readBack);
+        if (memOpen) status.textContent = readBack; // 29 Dec: with the memory sheet open the log is covered, so the same line shows on the status line too
+      }
       return r.ok;
     }
     function showReadOnlyChat(site, refused) {
@@ -5556,8 +5586,10 @@
           !own(t,"liveRecord") && !own(t,"liveTable") &&
           t.status !== 'pending' && t.publicationState !== 'pending' && t.published !== false;
       }).sort(function (a,b) { return String(a.at).localeCompare(String(b.at)); }).slice(-200).forEach(function (t) {
+        storedLoad = true; try {
         if (t.role === 'user') { if (t.text !== OUTCOME_TURN_TEXT) add('me',t.text.slice(0,8000)); } // the chat's own turn about the page is never drawn as the student's
         else showReply(normalizeReply({state:'ok',message:t.text,claims:t.claims,sources:t.sources,profileFactsUsed:t.profileFactsUsed,answerBasis:t.answerBasis}));
+        } finally { storedLoad = false; }
       });
       if (r.body.readOnlySite) showReadOnlyChat(r.body.readOnlySite, false);
       else if (await refreshProfile() && !destroyed && epoch===threadEpoch) {
