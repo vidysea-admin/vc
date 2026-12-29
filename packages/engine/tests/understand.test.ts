@@ -2294,3 +2294,14 @@ test("application draft form: the prompt names the form ask and what is not it; 
   // No form ask and no form named: no draft op at all, so the normal answer stands and nothing is saved.
   for (const r of no) assert.equal((await draftTurn(r.text, { draftOp: "form" })).ask, undefined, r.id);
 });
+
+// 29 Dec (S-25): the model wrote "No assessment list is needed ..." and "With Canada as your target country" while Germany is saved.
+test("S-25 told careers end to end: the stiff opening and a target country that is not saved are cut from the reply and its chips", async () => {
+  const model = { answer: "No assessment list is needed to see some strong directions: drone systems engineering fits because you like building drones. With Canada as your target country, look at co-op programmes. Which of these would you like to explore first?", inScope: true, next: { options: ["Drone systems engineering", "Canadian co-op programmes"] } };
+  const memory = { ...MEM, facts: [...MEM.facts, ZERO, { key: "target-country", value: "Germany", source: "student-confirmed" }] };
+  const { result } = await askOwn("Which careers match me best?", { readers: ["pathlynks_career_fit"] } as never, { pathlynks: EMPTY_PORT, memory, model });
+  const m = result.response.message!;
+  assert.match(m, /^You haven't finished any PathLynks assessment yet\.[\s\S]*\n\nDrone systems engineering fits because you like building drones\./u, m);
+  assert.doesNotMatch(m, /Canada|needed/u, m);
+  assert.doesNotMatch(JSON.stringify(result.nextChips ?? result.response), /Canad/u);
+});

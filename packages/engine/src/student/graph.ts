@@ -6687,12 +6687,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const match = tool === "pathlynks_career_fit" ? portalMatchRequest(input.auth.tenantId,input.text) : undefined;
     const explain = input.auth.tenantId === "pathlynks-preprod" && !deps.vidysea && !match ? input.explain : undefined;
     // 24 Dec: with no match list, what the student told the chat answers, said as such.
+    // 29 Dec (S-25): a chip that names a country the reply does not talk about (after a wrong target country was cut from it) is not offered.
+    const told = (message: string, chips: { label: string; ask: string }[] | undefined) => chips?.filter((c) => { const named = countriesInLocalized(`${c.label} ${c.ask}`); return named.length === 0 || named.some((n) => countriesInLocalized(message).includes(n)); });
     const careersFromTold = async (line: string, lang: OwnLang): Promise<StudentTurnResult | undefined> => {
       if (priorFlag || toldCareerFacts(input.memory).length === 0 || input.mode !== "authenticated" || stressSignal(input.text) || crisisGuard(input.text).level !== "none") return undefined;
       const own = await within(expertGuidance({ ...input, ownAdvice: true }, priorFlag, resolveReplyLang(detectLanguageOffline(input.text), replyLangs, input.text), false, NO_WEB), Math.min(deps.expertTimeoutMs ?? TOLD_CAREERS_WAIT_MS, TOLD_CAREERS_WAIT_MS));
       if (own === undefined || own === "declined" || own.sources.length > 0) return undefined;
-      const message = toldCareersText(line, lang, own.message, own.next?.ask, input.memory?.messages);
-      return message === undefined ? undefined : { response: emptyResponse(input, "ok", message), selectedTool: tool, claimSourceKinds: [], liveCareerRanking: false, nextChips: own.next?.chips ?? questionChips("career", lang) };
+      const message = toldCareersText(line, lang, own.message, own.next?.ask, input.memory?.messages, input.memory?.facts);
+      return message === undefined ? undefined : { response: emptyResponse(input, "ok", message), selectedTool: tool, claimSourceKinds: [], liveCareerRanking: false, nextChips: told(message, own.next?.chips) ?? questionChips("career", lang) };
     };
     // 27 Dec (S-25): the ideas did not arrive: what the student told is still shown, with a chip that tries again.
     const toldKept = (lang: OwnLang): { have: string; ask?: string; chips: { label: string; ask: string }[] } => {

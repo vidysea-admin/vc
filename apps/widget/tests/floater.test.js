@@ -8836,3 +8836,65 @@ test("29 Dec S-HI review: one Hinglish word in an English line keeps the English
   assert.deepEqual(heads, ["Based on general knowledge (please check)"]);
   q.h.destroy();
 });
+
+// 29 Dec (S-29 desktop): 25 thread reads and 22 profile reads in one minute, 6 refused. With the real freshness window one turn and one Save must cost
+// at most one or two reads of each list, and a write must make the next read fresh.
+const readsOf=(f,path)=>f.calls.filter(c=>c.url===AUTH_BASE+path&&c.init.method==='GET').length;
+test('S-29 reads: one turn costs at most one profile read and no repeated thread read',async()=>{
+  const f=authFetch();
+  const q=setup(AUTH_CFG(),{fetch:f,freshMs:5000,profilePollMs:[]});await q.h.ready;q.h.open();
+  const t0=readsOf(f,'/threads'),p0=readsOf(f,'/profile');
+  assert.ok(t0<=1&&p0<=1,`startup reads: threads ${t0}, profile ${p0}`);
+  await sendText(q,'Which course?');await new Promise(r=>setTimeout(r,100));
+  const t1=readsOf(f,'/threads')-t0,p1=readsOf(f,'/profile')-p0;
+  assert.ok(t1<=1&&p1<=1,`one turn: threads ${t1}, profile ${p1}`);
+  q.h.destroy();
+});
+test('S-29 reads: one Save reads each list at most twice and the read after it is fresh',async()=>{
+  const f=authFetch((url)=>url.endsWith('/profile')?resp(200,{memory:{items:[{factId:'fact-1',key:'target_country',value:'India',status:'confirmed',source:'chat',readOnly:false,pendingChange:{candidateId:'cand-9',version:'v-9',value:'Canada',proposedAt:'2026-11-01T10:00:00Z',threadId:'owned-1'}}]}}):undefined);
+  const q=setup(AUTH_CFG(),{fetch:f,freshMs:5000,profilePollMs:[]});await q.h.ready;
+  const t0=readsOf(f,'/threads'),p0=readsOf(f,'/profile');
+  byLabel(q.shadow,'Save change to target country').fire('click');await new Promise(r=>setTimeout(r,150));
+  const at=f.calls.findIndex(c=>c.url.endsWith('/decision'));
+  assert.ok(at>=0,'the Save went out: '+f.calls.map(c=>c.init.method+' '+c.url.replace(AUTH_BASE,'')).join(', '));
+  assert.ok(f.calls.slice(at).some(c=>c.url===AUTH_BASE+'/profile'),'a profile read follows the Save');
+  const t1=readsOf(f,'/threads')-t0,p1=readsOf(f,'/profile')-p0;
+  assert.ok(t1<=2&&p1<=2,`one Save: threads ${t1}, profile ${p1}`);
+  q.h.destroy();
+});
+
+test('S-29 read-back: with the memory sheet open the Save also shows the saved line on the status line',async()=>{
+  const f=authFetch((url)=>url.endsWith('/profile')?resp(200,{memory:{items:[{factId:'fact-1',key:'target_country',value:'India',status:'confirmed',source:'chat',readOnly:false,pendingChange:{candidateId:'cand-9',version:'v-9',value:'Canada',proposedAt:'2026-11-01T10:00:00Z',threadId:'owned-1'}}]}}):undefined);
+  const q=setup(AUTH_CFG(),{fetch:f,profilePollMs:[]});await q.h.ready;
+  byLabel(q.shadow,'What I remember').fire('click');
+  byLabel(q.shadow,'Save change to target country').fire('click');await new Promise(r=>setTimeout(r,100));
+  assert.match(byClass(q.shadow,'status').textContent,/Memory updated\. Target country: Canada instead of India/);
+  q.h.destroy();
+});
+
+// 29 Dec (review F): the cached lists belong to the login that read them. The same tab hands over another student's token: the next check reads again, and the
+// first student's chat titles are never drawn for the second.
+test('S-29 reads: another login on the same tab drops every cached read; an owner check is a true read',async()=>{
+  let token='token-A';
+  const titles={ 'token-A':'Titles of account A','token-B':'Titles of account B' };
+  const f=authFetch((url,init)=>{
+    if(url===AUTH_BASE+'/threads'&&init.method==='GET')return resp(200,{threads:[{threadId:'owned-1',title:titles[init.headers.authorization],createdAt:'2026-10-27T10:00:00Z',lastActivityAt:'2026-10-27T10:00:00Z'}]});
+    return undefined;
+  });
+  const q=setup(AUTH_CFG({authenticated:{basePath:AUTH_BASE,getHeaders:async()=>({Authorization:token})}}),{fetch:f,freshMs:5000,profilePollMs:[]});await q.h.ready;
+  const reads=()=>f.calls.filter(c=>c.url===AUTH_BASE+'/threads'&&c.init.method==='GET').length;
+  assert.match(q.shadow.textContent,/Titles of account A/);
+  await q.h.refreshThreads(false,false); // primes the cache (opening the chat cleared it)
+  const before=reads();
+  await q.h.refreshThreads(false,false);
+  assert.equal(reads(),before,'the same login inside the window shares the read');
+  // a forced owner check is a true read, even straight after a good one
+  await q.h.refreshThreads(false,true);
+  assert.equal(reads(),before+1,'a forced owner check reads again');
+  token='token-B';
+  await q.h.refreshThreads(false,false);
+  assert.equal(reads(),before+2,'another login reads again at once');
+  assert.match(q.shadow.textContent,/Titles of account B/);
+  assert.doesNotMatch(q.shadow.textContent,/Titles of account A/);
+  q.h.destroy();
+});

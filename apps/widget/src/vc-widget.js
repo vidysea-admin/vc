@@ -4443,7 +4443,7 @@
     async function resource(path, method, body, onLead, outside) {
       var res = null, streamed = false;
       if (!authValid || destroyed) return {ok:false,status:0};
-      if (method && method !== 'GET') listCache = {}; // a write (turn, decision, new chat) makes every earlier list read stale
+      if (method && method !== 'GET') dropReads(path); // a write (turn, decision, new chat) makes every earlier list read stale
       var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 130000);
       controllers.add(ctl);
       try {
@@ -4478,7 +4478,13 @@
         var arrived = !!res && typeof res.status === 'number';
         return {ok:false,status:e && e.signedOut ? 401 : 0,timedOut:!!ctl.signal.aborted,noAnswer:!(e && e.signedOut) && (arrived && !streamed ? res.status >= 500 : true)};
       }
-      finally { clearTimeout(timer); controllers.delete(ctl); if (method && method !== 'GET') listCache = {}; }
+      finally { clearTimeout(timer); controllers.delete(ctl); if (method && method !== 'GET') dropReads(path); }
+    }
+    // 29 Dec (S-29, 60 calls a minute): a memory decision changes the profile only. Who owns the chat and which chats there are did not change, so the
+    // thread list read a second ago still stands; every other write (turn, new chat) drops both lists as before.
+    function dropReads(path) {
+      if (/^\/profile\/facts\/[^/]+\/decision$/.test(String(path))) delete listCache['/profile'];
+      else listCache = {};
     }
     // 19 Dec (live): the widget spent the API's 30 reads a minute on its own list and profile reads, so a real turn got 429. A good GET /threads or /profile
     // is reused for FRESH_MS and concurrent calls share one request. Every write (turn, decision, new chat) and every 401/403 drops the lot, so the check
@@ -4509,8 +4515,27 @@
       return DROP_TEXT[typedLang()] || DROP_TEXT.en;
     }
     function copyRes(r) { return r && r.body !== undefined && r.body !== null ? Object.assign({}, r, {body:JSON.parse(JSON.stringify(r.body))}) : Object.assign({}, r); }
-    function cachedGet(path, force) {
+    // 29 Dec: the cached lists belong to the login that read them. When the login the host hands over changes (another student on the same tab), every cached read is dropped
+    // before the next one is looked at, so one student's list or profile is never drawn for another.
+    var cacheOwner = null;
+    async function loginNow() {
+      try {
+        if (direct) return carryWho();
+        var extra = auth && auth.getHeaders ? await auth.getHeaders() : null, pairs = [];
+        if (extra && typeof extra.forEach === 'function') extra.forEach(function (v, k) { pairs.push(String(k).toLowerCase() + '=' + v); });
+        else if (extra && typeof extra === 'object') Object.keys(extra).forEach(function (k) { pairs.push(k.toLowerCase() + '=' + extra[k]); });
+        return pairs.sort().join('&');
+      } catch (e) { return '\u0000unknown' + profileNow(); } // a refused login hook is no known owner: nothing cached is kept for it
+    }
+    async function cachedGet(path, force) {
+      var who = await loginNow();
+      if (who !== cacheOwner) { listCache = {}; cacheOwner = who; }
+      return cachedRead(path, force);
+    }
+    function cachedRead(path, force) {
       var c = listCache[path], t = profileNow();
+      // 29 Dec: a forced read may join a request of the same list that is still in flight, never reuse a finished one: an owner check is a true read.
+      if (force && c && c.pending) return c.pending.then(copyRes);
       if (!force && c) {
         if (c.pending) return c.pending.then(copyRes);
         if (c.res && t >= c.at && t - c.at < freshMs) return Promise.resolve(copyRes(c.res));
@@ -5298,7 +5323,11 @@
       } else if (r.status === 409) {
         status.textContent = ui().memChanged;
       } else if (!r.ok) status.textContent = ui().memFail;
-      else add('note', action === 'reject' ? ui().rejected : action === 'erase' ? ui().forgotten : ui().updated + savedAs(choice)); // 28 Dec (S-29): says what is now saved
+      else {
+        var readBack = action === 'reject' ? ui().rejected : action === 'erase' ? ui().forgotten : ui().updated + savedAs(choice); // 28 Dec (S-29): says what is now saved
+        add('note', readBack);
+        if (memOpen) status.textContent = readBack; // 29 Dec: with the memory sheet open the log is covered, so the same line shows on the status line too
+      }
       return r.ok;
     }
     function showReadOnlyChat(site, refused) {
