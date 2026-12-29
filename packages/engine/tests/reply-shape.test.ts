@@ -1079,3 +1079,35 @@ test("29 Dec review: 'not only in English' does not say the student wants Englis
   assert.equal(ENGLISH_TAUGHT_RE.test("not in English please, German is fine"), false);
   for (const t of ["English-taught programmes", "only in English", "taught in English", "I want it in English", "english medium"]) assert.equal(ENGLISH_TAUGHT_RE.test(t), true, t);
 });
+
+// 29 Dec (S-25): no stiff "No assessment is needed" sentence beside the plain first paragraph, and no target country the saved facts do not say.
+test("S-25 told careers: the stiff 'no assessment is needed' opening is cut, the plain notice stands once", () => {
+  for (const ideas of [
+    "No assessment list is needed to see some strong directions: drone systems engineering fits because you like building drones. Which one first?",
+    "No assessment is needed to see your likely directions: drone systems engineering fits because you like building drones. Which one first?",
+    "You do not need an assessment to see your likely directions: drone systems engineering fits because you like building drones. Which one first?",
+  ]) {
+    const m = toldCareersText("You haven't finished any PathLynks assessment yet.", "en", ideas, undefined)!;
+    assert.doesNotMatch(m, /needed|need an assessment/i, m);
+    assert.match(m, /\n\nDrone systems engineering fits because you like building drones\./u, m);
+    assert.equal((m.match(/assessment/giu) ?? []).length, 1, m);
+  }
+  // close misses stay as they were
+  const keep = toldCareersText("None finished.", "en", "Robotics fits you. An assessment would give a clearer list. Which part do you enjoy?", undefined)!;
+  assert.match(keep, /An assessment would give a clearer list\./u);
+});
+
+test("S-25 told careers: a sentence naming a target country the saved details do not say is dropped; the saved one stays", () => {
+  const facts = [{ key: "target-country", value: "Germany" }, { key: "interest", value: "building drones" }];
+  const ideas = "Drone engineering fits you. With Canada as your target country, look at co-op programmes. Software roles in Germany suit your target country. Which first?";
+  const m = toldCareersText("None finished.", "en", ideas, undefined, [], facts)!;
+  assert.doesNotMatch(m, /Canada/u, m);
+  assert.match(m, /Germany suit your target country/u, m);
+  // no saved country at all: a sentence that states one as the student's target is not shown
+  const none = toldCareersText("None finished.", "en", ideas, undefined, [], [{ key: "interest", value: "drones" }])!;
+  assert.doesNotMatch(none, /target country/u, none);
+  assert.match(none, /Drone engineering fits you\./u);
+  // a country named without claiming it is the student's target stays
+  const talk = toldCareersText("None finished.", "en", "Canada has co-op programmes. Which first?", undefined, [], facts)!;
+  assert.match(talk, /Canada has co-op programmes/u);
+});

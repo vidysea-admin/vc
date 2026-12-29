@@ -1494,9 +1494,22 @@ const RATED_FIT = /\d\s*(?:%|percent|per\s*cent|प्रतिशत|out\s+of\s
 const EXAM_WORD = /\b(?:boards?|exams?|neet|jee|cuet|clat|ielts|toefl|sat|gre|gmat|entrance|school)\b|बोर्ड|परीक्षा|नीट|जेईई/iu;
 const claimsResult = (s: string): boolean => RATED_FIT.test(s) || (RESULT_CLAIM.test(s) && !EXAM_WORD.test(s));
 /** The reply made from what the student told: the honest first sentence, where the ideas come from, then the ideas. Undefined when the ideas open with a claimed result. */
-export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ideas: string, ask: string | undefined, earlier: readonly { role?: string; text: string }[] = []): string | undefined {
-  const parts = ideas.normalize("NFC").split(/(?<=[.!?।])\s+/u);
-  if (claimsResult(parts[0]!)) return undefined;
+// 29 Dec (S-25): "No assessment list is needed to see some strong directions:" repeats, stiffly, what the first paragraph already says plainly. The opening clause goes, the ideas stay.
+const STIFF_OPENING = /^(?:no\s+assessment(?:\s+(?:list|result|score)s?)?\s+(?:is|are)\s+(?:needed|required|necessary)|you\s+(?:do\s+not|don't)\s+need\s+(?:an?\s+)?assessments?|without\s+an?\s+assessment)[^:;.!?\n]*?(?:\s*[:;]\s*|\.\s+)(?=\S)/iu;
+/** The saved target countries, in the public or the stored spelling of the key. */
+const savedTargets = (facts: readonly { key: string; value: string }[]): Set<string> =>
+  new Set(facts.filter((f) => /^target[-_ ]?countr/iu.test(f.key)).flatMap((f) => countriesIn(f.value)));
+const TARGET_CLAIM = /\b(?:your|aapke?|आपके)\s+(?:target|preferred|chosen)\s+(?:countr(?:y|ies)|destinations?)\b|\bas\s+your\s+target\b|आपके\s+लक्ष्य\s+देश/iu;
+/** A sentence that calls a country the student's target is shown only when the saved details say so (the chat's own, else the signed profile); a waiting value is never one. */
+function onlySavedTarget(sentences: readonly string[], facts: readonly { key: string; value: string }[]): string[] {
+  const saved = savedTargets(facts);
+  return sentences.filter((s) => !TARGET_CLAIM.test(s) || (saved.size > 0 && countriesIn(s).length > 0 && countriesIn(s).every((c) => saved.has(c))));
+}
+export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ideas: string, ask: string | undefined, earlier: readonly { role?: string; text: string }[] = [], facts: readonly { key: string; value: string }[] = []): string | undefined {
+  const opened = ideas.normalize("NFC").replace(STIFF_OPENING, () => "").replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+  const parts = onlySavedTarget(opened.split(/(?<=[.!?।])\s+/u), facts);
+  if (parts.length === 0 || claimsResult(parts[0]!)) return undefined;
+  ideas = parts.join(" ");
   const kept = parts.some(claimsResult) ? parts.filter((p) => !claimsResult(p)).join(" ") : ideas;
   // 25 Dec (S-WN, phone): the model gave no question back, so the talk stopped there.
   const more = kept.trimEnd().endsWith("?") ? "" : `\n\n${ask && !claimsResult(ask) ? ask : TOLD_CAREERS[lang].pick}`;
@@ -1506,7 +1519,7 @@ export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ide
   return `${told ? TOLD_CAREERS[lang].again : `${none1} ${TOLD_CAREERS[lang].from}`}\n\n${kept}${more}`;
 }
 export const TOLD_CAREERS_HINT =
-  " The student has finished no assessment, so there is no match list and no result to quote. When the text asks which careers fit or match them, name two or three career directions, each tied to one saved detail in memory, in two short sentences. When it asks why one of them fits, take the career named first in the last assistant message in memory, or else the one closest to the saved details, name every saved detail that points to it, say what that work does with each of them, and give one concrete thing worth checking; do not repeat the sentences of the earlier reply. Never call them results, scores or matches. 29 Dec: give the student's own facts as the reasons in plain words, as a person would ('you like building drones', 'you are in the coding club'), never in form language such as 'within your stated budget', 'your saved interest' or 'as stated'; a budget is named only as they said it, and a reason is never a definition of the career.";
+  " The student has finished no assessment, so there is no match list and no result to quote. When the text asks which careers fit or match them, name two or three career directions, each tied to one saved detail in memory, in two short sentences. When it asks why one of them fits, take the career named first in the last assistant message in memory, or else the one closest to the saved details, name every saved detail that points to it, say what that work does with each of them, and give one concrete thing worth checking; do not repeat the sentences of the earlier reply. Never call them results, scores or matches. 29 Dec: give the student's own facts as the reasons in plain words, as a person would ('you like building drones', 'you are in the coding club'), never in form language such as 'within your stated budget', 'your saved interest' or 'as stated'; a budget is named only as they said it, and a reason is never a definition of the career. 29 Dec: never write that no assessment is needed (the reply already says none is finished), and name a target country only when a saved detail in memory says it; take it from there, never from earlier messages or a value that is still waiting.";
 /** 23 Dec (carry): the fixed parts of `choiceHint` (graph.ts). */
 export const CHOICE_AMOUNTS = " Give an amount only when a shown source gives it, in rupees only when the source or a stated rate does, and call one of them cheaper only on that ground; speak of their budget only when they gave one, as 'your budget', and never repeat its amount.";
 /**
