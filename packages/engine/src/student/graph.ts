@@ -63,7 +63,7 @@ import { addLeadFor } from "../tools/catalog.js";
 import { afterOfferReply, offerTurnLikely, offersReadInput, ModelOffersSchema, OFFERS_SKILL, OFFERS_PROMPT, type ModelOffers } from "../tools/after-offer.js";
 import { asksOneLine } from "./lang.js";
 import { apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
-import { withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, addressedToYou, leaningCountry, germanyFirstStep } from "../tools/catalog.js";
+import { withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, addressedToYou, leaningCountry, germanyFirstStep, withoutChangeFiller } from "../tools/catalog.js";
 import { withoutTakenLevelQuestion } from "../tools/catalog.js";
 import { splitQuestionTail, finderLine, handsToSites, fundsRupeeLine, germanyCostSigned, germanyDocumentList, siteHandOffAsk } from "../tools/catalog.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
@@ -6164,7 +6164,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const likely = givenLevel(s.input) === undefined ? waitingLevel(s.input) : undefined;
         const likelyNote = likely !== undefined && feeAsk !== s.input.text && pairLines !== "" ? `\n\n${LIKELY_LEVEL_NOTE[likely][s.replyLang === "hi" || s.replyLang === "hi-Latn" ? s.replyLang : "en"]}` : "";
         if (pairLines !== "" && pairMsg.length + 4 + pairLines.length + likelyNote.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
-          const body = withoutNoSourceText(pairMsg);
+          const body = withoutChangeFiller(withoutNoSourceText(pairMsg));
           const add = pairSources(pair, pairMissing, feeAsk).filter((src) => !result.response.sources.some((x) => x.id === src.id || x.url === src.url));
           const onlyOfficial = body === "" && result.response.state === "no_sourced_answer";
           result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + pairLines + likelyNote, sources: withOfficialFirst(fewerWeb(result.response, add), add), ...(onlyOfficial ? { state: "ok" as const } : {}) } };

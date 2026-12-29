@@ -119,3 +119,10 @@ test("graph (guest): leaning to Germany, the finder line is followed by the firs
   assert.ok(r.sources.some((x) => /uni-assist\.de/.test(x.url ?? "")));
   assert.match(JSON.stringify(r.ui ?? []), /germany/iu);
 });
+
+import { withoutChangeFiller } from "../src/tools/catalog.js";
+test("the 'figures change, check the official page' sentence goes when the dated figures stand below; other sentences stay", () => {
+  assert.equal(withoutChangeFiller("Mera jhukaav UK ki taraf hai.\nRakam har saal badalti hai, isliye current figure official university, embassy ya government page par check karein."), "Mera jhukaav UK ki taraf hai.");
+  assert.equal(withoutChangeFiller("I lean to the UK. Figures change every year, so check the official page."), "I lean to the UK.");
+  for (const t of ["Fees change every year in the UK: about 12,000 pounds, so check the page.", "Canada fees change by province, so check the page of Canada.", "I lean to the UK because fees vary less."]) assert.equal(withoutChangeFiller(t), t, t);
+});

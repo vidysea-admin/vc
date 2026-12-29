@@ -709,6 +709,14 @@ export function addressedToYou(message: string): string {
     return sentence.replace(MATTERS_THEM, "$1$2 you").replace(MATTERS_UNKE, "$1aapke liye").replace(MATTERS_UNKE_HI, "$1आपके लिए");
   }).join(" ")).join("\n");
 }
+/**
+ * 29 Dec (T-23): when the dated official figures stand right below, the model's own "figures change every year, so check the official page" sentence says nothing more and is dropped. Only a
+ * sentence that is nothing but that advice (no number, no country, no name) goes; every other sentence stays.
+ */
+const CHANGE_FILLER = /^(?:(?:the\s+)?(?:figures?|amounts?|fees?|numbers?|rates?|rakam|rakmein|fees)\s+(?:change|changes|vary|varies|badal\w*|alag)\b|(?:figures?|amounts?|fees?|rates?)\s+can\s+change\b|(?:rakam|fees?|figure)\s+har\s+saal\b|(?:आँकड़े|रकम|फीस)\s+(?:हर\s+साल|बदल))[^\d]*(?:check|dekh\w*|verify|confirm|जाँच|देख)[^\d]*[.।]?$/iu;
+export function withoutChangeFiller(message: string): string {
+  return message.split("\n").map((line) => line.split(/(?<=[.!?।])\s+/u).filter((x) => !CHANGE_FILLER.test(x.trim()) || countriesInLocalized(x).length > 0).join(" ")).filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n").replace(/\n{3,}/gu, "\n\n").trim();
+}
 /** 29 Dec (S-24): when the level comes only from a detail that still waits for the student's yes, the fee lines say so in a few words. */
 export const LIKELY_LEVEL_NOTE = {
   master: { en: "I am showing master's fees, as the detail waiting for your OK says master's. Tell me if that is wrong.", "hi-Latn": "Main master's ki fees dikha raha hoon, kyunki aapke OK ka intezaar kar rahi baat mein master's hai. Galat ho to bataiye.", hi: "मैं मास्टर्स की फीस दिखा रहा हूँ, क्योंकि आपकी मंज़ूरी का इंतज़ार कर रही बात में मास्टर्स है। गलत हो तो बताइए।" },
