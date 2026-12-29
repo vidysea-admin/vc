@@ -160,7 +160,8 @@ export function careerFieldList(answer: string, words: readonly string[], max: n
   const label = (h: CareerHit): string => { const own = answer.slice(h.at, h.end).toLowerCase().replace(/\s+/gu, " "); return FIELD_WORD_RE.test(own) && careerOf(own)?.name === h.name ? own : h.name; };
   const rest = words.filter((w) => !hits.some((h) => careerOf(w)?.name === h.name || answer.slice(h.at, h.end).toLowerCase().includes(w.toLowerCase().slice(0, 5)) || h.name.includes(w.toLowerCase().slice(0, 5))));
   // Careers are picked first, then shown in the order the answer named them.
-  const low = answer.toLowerCase(), place = (w: string): number => { const at = low.indexOf(w.toLowerCase()); return at < 0 ? answer.length : at; };
+  const low = answer.toLowerCase();
+  const place = (w: string): number => { const x = w.toLowerCase(); for (let at = low.indexOf(x); at >= 0; at = low.indexOf(x, at + 1)) if (at === 0 || !/[\p{L}\p{M}]/u.test(low[at - 1]!)) return at; return answer.length; };
   return [...hits.map((h) => ({ w: label(h), at: h.at })), ...rest.map((w) => ({ w, at: place(w) }))].slice(0, max).sort((a, b) => a.at - b.at).map((x) => x.w);
 }
 const YEARS_AT_RE = /(\d+(?:\.\d+)?)(?:\s*(?:-|to|se|से)\s*\d+(?:\.\d+)?)?\s*(?:years?|yrs?|saal|साल)/iu;

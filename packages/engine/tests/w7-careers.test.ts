@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolveGuestFollowUp } from "../src/student/graph.js";
-import { careerFieldNamesIn, careerOf, rankClaimContradicts, yearsReplyFixed } from "../src/student/career-facts.js";
+import { careerFieldList, careerFieldNamesIn, careerOf, rankClaimContradicts, yearsReplyFixed } from "../src/student/career-facts.js";
 
 const FEW = "Which of these needs the least years of study?";
 const Q1 = "careers for someone who likes maths";
@@ -323,4 +323,7 @@ test("29 Dec w7 review: a field named whole finds its table row, a part of a lon
   assert.equal(careerOf("software engineering")?.name, "software developer");
   assert.equal(careerOf("डेटा साइंस")?.name, "data scientist");
   for (const x of ["computer science", "data science club", "graphic design school", "hacking"]) assert.equal(careerOf(x), undefined, x);
+});
+test("review 5: a filled-in field is placed by its own word, not inside another one", () => {
+  assert.deepEqual(careerFieldList("Be smart: law, then medicine, then art.", ["art"], 5).at(-1), "art");
 });

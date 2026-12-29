@@ -269,3 +269,7 @@ test("review 4: a past trip, a dropped country and a not-sure settle nothing to 
     ["I want Germany, maybe later Canada", "germany"], ["I was thinking of Canada but now I want Germany", "germany"], ["I want to go to Germany but I don't know which university", "germany"], ["mujhe Germany jana hai, pata nahi kaise", "germany"],
     ["I don't know German but I want to go to Germany", "germany"], ["I want Germany but it is expensive", "germany"], ["Mujhe Germany jana hai", "germany"], ["Germany bahut mehenga hai, Ireland jana hai", "ireland"]] as const) assert.equal(settledCountry(t, true), c, t);
 });
+test("review 5: a country the student knows nothing about is not settled; a choice beside it is", () => {
+  for (const t of ["Germany ke bare me pata nahi", "Germany ke baare mein mujhe kuch pata nahi", "जर्मनी के बारे में पता नहीं", "I don't know much about Germany", "no idea about Germany"]) assert.equal(settledCountry(t, true), undefined, t);
+  for (const t of ["Mujhe Germany jana hai, wahan ke bare me pata nahi hai", "I want to go to Germany but I don't know much about it"]) assert.equal(settledCountry(t, true), "germany", t);
+});

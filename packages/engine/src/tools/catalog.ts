@@ -1782,6 +1782,8 @@ const NOT_DECIDED = /(?<![\p{L}\p{M}])(?:not\s+(?:yet\s+)?(?:sure|final|fixed|de
 const DONT_KNOW = /^\s*(?:(?:but|and|though|still|just|honestly|actually|well|abhi|abhi\s+tak|main|mai|mujhe|hum|par|i(?:['\u2019]m|\s+am|['\u2019]ve|\s+have)?|मैं|मुझे|अभी|पर)\s+)*(?:not\s+(?:(?:yet|really|fully|so|very|too)\s+)?(?:sure|certain|decided)|haven['\u2019]?t\s+decided|(?:do\s+not|don['\u2019]?t)\s+know|confused?|undecided|(?:pata|maloom|malum|sure|pakka|final|confirm|decide)\s+(?:nahi|nahin|nhi)|(?:nahi|nahin|nhi)\s+(?:pata|maloom|malum)|(?:पता|मालूम|पक्का|तय|फाइनल)\s+(?:नहीं|नही)|(?:नहीं|नही)\s+(?:पता|मालूम))(?:\s+(?:yet|now|really|though|honestly|yaar|abhi|hai|h|hu|hun|hoon|kiya|है|हूँ|हूं|किया|अभी))*\s*$/iu;
 /** Only a complaint about the country: "Germany is too expensive". */
 const PUTS_OFF = /(?<![\p{L}\p{M}])(?:(?:is|are|looks?|seems?|feels?)\s+(?:(?:too|so|very|quite|really|just)\s+)*(?:expensive|costly|pricey|far|hard|difficult|tough|cold|risky|bad)|(?:mehe?nga|maha?nga|mehe?ngi|maha?ngi|door|mushkil|महंगा|महँगा|दूर|मुश्किल)\s+(?:hai|h|lagt\w+|है|लगत\S+))(?![\p{L}\p{M}])/iu;
+/** 29 Dec (review 5): a country the student only says they know nothing about: "Germany ke bare me pata nahi", "I don't know much about Germany". */
+const UNKNOWN_ABOUT = /(?<![\p{L}\p{M}])(?:(?:ke|k|के)\s+(?:baa?re|बारे)\s+(?:mein|me|mai|में|मे)\s+[^.,;!?।\n]{0,30}?(?:pata|maloom|malum|idea|jaa?nkari|jaa?nt[aei]|पता|मालूम|जानकारी|जानत\S+)\s+(?:nahi|nahin|nhi|नहीं|नही)|(?:(?:do\s+not|don['\u2019]?t)\s+know|not\s+(?:sure|aware)|know\s+nothing|no\s+idea)\s+(?:(?:much|anything|a\s+lot)\s+)?about)(?![\p{L}\p{M}])/iu;
 export function settledCountry(text: string, firm = false): string | undefined {
   const abroad = (x: string): string[] => countriesInLocalized(x).filter((c) => c !== "india");
   const parts: { t: string; asked: boolean }[] = [];
@@ -1798,7 +1800,7 @@ export function settledCountry(text: string, firm = false): string | undefined {
   const mine = parts.filter(({ t }) => !((OTHERS_WISH.test(t) || OTHERS_BARE.test(t)) && !SPEAKS_OF_SELF.test(t)));
   if (firm) {
     if (parts.some(({ t }) => DONT_KNOW.test(t))) return undefined;
-    const isLoose = (t: string): boolean => { const h = t.search(HEDGE), w = t.search(CHOICE); return NOT_DECIDED.test(t) || (h >= 0 && !(w >= 0 && w < h)) || (w < 0 && PUTS_OFF.test(t)); };
+    const isLoose = (t: string): boolean => { const h = t.search(HEDGE), w = t.search(CHOICE); return NOT_DECIDED.test(t) || (h >= 0 && !(w >= 0 && w < h)) || (w < 0 && (PUTS_OFF.test(t) || UNKNOWN_ABOUT.test(t))); };
     const named = mine.filter(({ t }) => abroad(t).length > 0);
     if (named.some(({ t }) => isLoose(t))) {
       // A perhaps beside a clear choice ("I want Germany, maybe later Canada"): the choice stands; without one nothing is settled.
