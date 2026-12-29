@@ -559,6 +559,26 @@ test("arrival: an ordinary reply's topic never takes the place of a card's own l
   assert.equal(await takeArrivalByCode(sdb, { code: one, now: later }), null, "a newer topic ends the older code");
   assert.deepEqual(await takeArrivalByCode(sdb, { code: two, now: later }), { ...TALK, armed: true });
 });
+test("arrival: a card's note left while an ordinary reply is being saved is kept, and that reply sends no code", async () => {
+  const { leaveArrival, takeArrivalByCode } = await import("../src/index.js");
+  const { deps } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId), now = new Date("2026-12-30T00:00:00Z"), card = "C".repeat(32), one = "A".repeat(32), mine = { studentId: PL.studentId, now };
+  for (const before of ["none", "topic", "expired"] as const) {
+    if (before === "topic") await leaveArrival(sdb, { ...mine, ...TALK, code: "D".repeat(32), pressOnly: true });
+    if (before === "expired") await leaveArrival(sdb, { ...mine, now: new Date(now.getTime() - 61 * 60_000), ...NOTE });
+    // The card's own save lands between this reply's look and its write.
+    const racing = new Proxy(sdb, { get: (t, k) => k !== "collection" ? Reflect.get(t, k) : (name: string) => {
+      const col = t.collection(name);
+      return name !== COLLECTION_NAMES.vc_arrivals ? col : new Proxy(col, { get: (c, m) => m !== "updateOne" ? Reflect.get(c, m).bind(c) : async (...args: unknown[]) => {
+        await leaveArrival(sdb, { ...mine, ...NOTE, code: card });
+        return (c.updateOne as (...a: unknown[]) => unknown).apply(c, args);
+      } });
+    } });
+    assert.equal(await leaveArrival(racing as never, { ...mine, ...TALK, code: one, pressOnly: true }), false, before);
+    assert.equal(await takeArrivalByCode(sdb, { code: one, now }), null, before);
+    assert.deepEqual(await takeArrivalByCode(sdb, { code: card, now }), { ...NOTE, armed: true }, before);
+  }
+});
 test("arrival: a talk that ended drops only a topic left without a card, never a card's own note or another student's", async () => {
   const { leaveArrival, dropArrival, takeArrival, takeArrivalByCode } = await import("../src/index.js");
   const { deps } = setup();

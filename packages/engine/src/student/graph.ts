@@ -195,7 +195,7 @@ import { assessmentListHint, guidanceNextOptions } from "./classify.js";
 import { fitsAskOnSite, siteFollowUps, testAskTools } from "../tools/catalog.js";
 import { offersClosedScheme } from "./lang.js";
 import { pairPickHint, LEVEL_RULE, budgetInLakh } from "./lang.js";
-import { namesOtherSite, otherSiteWithPoints, asksWhereWeWere, broughtTopicReply, studyAsks, SECOND_ASK_RE, BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_OWN_DATA_REPEAT_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, QUESTION_ABOVE, lastQuestionLine, payHint, workdayHint } from "./lang.js";
+import { namesOtherSite, otherSiteWithPoints, asksWhereWeWere, namesOwnSubject, broughtTopicReply, studyAsks, SECOND_ASK_RE, BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_OWN_DATA_REPEAT_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, QUESTION_ABOVE, lastQuestionLine, payHint, workdayHint } from "./lang.js";
 import { NO_REPORT_LINE, MISSING_ASSESSMENT_NAMES_BY_LANG, MISSING_LEARNING_STYLE_BY_LANG, REPORT_WORDS } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
@@ -3849,9 +3849,9 @@ function broughtTopic(input: StudentTurnInput, lang: ReplyLang): { message: stri
   if (input.mode !== "authenticated" || !input.carriedTopic || distressAsk(input.text)) return undefined;
   // Only the clause that asks back is read: "what was I asking there, and what is my budget?" still gets the topic.
   const label = input.carriedTopic.toLowerCase(), asked = input.text.split(/[,;?？!।\n]+|\.\s|(?<![\p{L}\p{M}])(?:and|aur|और)(?![\p{L}\p{M}])/iu).filter((x) => ASKED_BEFORE_RE.test(x)).join(" ") || input.text;
-  if (!asksWhereWeWere(input.text) && (asked.search(OWN_DETAIL_RE) >= 0
-    || [...countriesInLocalized(asked), fieldIn(asked) ?? "", ...(asked.toLowerCase().match(new RegExp(STUDY_WORD_RE.source, "giu")) ?? []).filter((w) => w !== "abroad").map((w) => w.slice(0, 6))]
-      .some((w) => !label.includes(w.toLowerCase())))) return undefined;
+  const named = [...countriesInLocalized(asked), fieldIn(asked) ?? "", ...(asked.toLowerCase().match(new RegExp(STUDY_WORD_RE.source, "giu")) ?? []).filter((w) => w !== "abroad").map((w) => w.slice(0, 6))].filter((w) => w !== "");
+  // A subject no list knows ("the interview", "hostels") is a subject of its own too.
+  if (!asksWhereWeWere(input.text) && (asked.search(OWN_DETAIL_RE) >= 0 || named.some((w) => !label.includes(w.toLowerCase())) || (named.length === 0 && namesOwnSubject(asked)))) return undefined;
   const ownQuestion = memoryTurns(input, 50).some(({ q }) => !asksWhereWeWere(q) && !isSmallTalk(q));
   return ownQuestion && !namesOtherSite(input.text, input.auth.tenantId) ? undefined : broughtTopicReply(input.carriedTopic, talkPoints(input.carriedTopic), lang, input.auth.tenantId);
 }
