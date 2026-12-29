@@ -2957,3 +2957,30 @@ export function lastQuestionLine(q: string | undefined, lang: ReplyLang, asked =
   const said = Array.from(q).length > 200 ? `${Array.from(q).slice(0, 200).join("")}…` : q;
   return { en: `Your last question here was: "${said}"\n\nShall we go on from there?`, hi: `यहाँ आपका पिछला सवाल था: "${said}"\n\nक्या वहीं से आगे बढ़ें?`, "hi-Latn": `Yahan aapka pichhla sawaal tha: "${said}"\n\nKya wahin se aage badhein?` }[lang];
 }
+
+/** 29 Dec (unit hindi): one digit style in a reply. Devanagari digits become Latin ones ("२९,७१० डॉलर" beside "₹17.9 लाख" read as two styles). */
+export const latinDigits = (text: string): string => text.replace(/[\u0966-\u096F]/gu, (d) => String(d.charCodeAt(0) - 0x0966));
+
+const ADDRESS_ASK_RE = /(?<![\p{L}\p{M}])(?:web\s*sites?|links?|urls?|web\s*address(?:es)?|site\s+address|portal)(?![\p{L}\p{M}])|वेबसाइट|वेब\s*साइट|लिंक|वेब\s*पता|साइट\s+का\s+पता|पोर्टल/iu;
+const ADDRESS_SRC = String.raw`(?:https?:\/\/|www\.)[^\s<>"')\]]*[^\s<>"')\].,;:!?।]`;
+const ADDRESS_LEAD = String.raw`(?:(?<![\p{L}\p{M}])(?:see|source|sources|link|dekhein|dekhiye|dekho|देखें|देखिए|स्रोत|लिंक)(?![\p{L}\p{M}])\s*[:：]?\s*)?`;
+const hostOf = (u: string): string | undefined => { try { return new URL(/^www\./iu.test(u) ? `https://${u}` : u).host.replace(/^www\./iu, ""); } catch { return undefined; } };
+
+/**
+ * 29 Dec (unit hindi): the sources are listed under the reply, so its body holds no raw web address. A bracketed or "see" address is dropped with
+ * its brackets; a bare one becomes the name of the source it belongs to, or goes. Kept when the student asked for the address itself.
+ */
+export function withoutBodyAddresses(text: string, sources: readonly { url?: string | undefined; title?: string | undefined }[], question: string): string {
+  if (!new RegExp(ADDRESS_SRC, "iu").test(text) || ADDRESS_ASK_RE.test(question)) return text;
+  let out = text
+    .replace(new RegExp(String.raw`\[([^\]\n]{1,200})\]\(\s*${ADDRESS_SRC}\s*\)`, "giu"), "$1")
+    .replace(new RegExp(String.raw`\s*[(\[（]\s*${ADDRESS_LEAD}${ADDRESS_SRC}\s*[)\]）]`, "giu"), "")
+    .replace(new RegExp(String.raw`\s*${ADDRESS_LEAD}${ADDRESS_SRC}`, "giu"), (m) => {
+      const url = new RegExp(ADDRESS_SRC, "iu").exec(m)![0];
+      const host = hostOf(url);
+      const s = sources.find((x) => x.title && x.url && (x.url === url || (host !== undefined && hostOf(x.url) === host)));
+      return s ? ` ${s.title}` : "";
+    });
+  out = out.replace(/[ \t]{2,}/gu, " ").replace(/[ \t]+([.,;:!?।])/gu, "$1").replace(/,\s*([.!?।])/gu, "$1").replace(/\(\s*\)/gu, "");
+  return out;
+}
