@@ -8507,6 +8507,42 @@ test("switch code: a talk goes on here only when the student says so; the chat o
   const p = codeTab(TALK, { vw: 390, vh: 800, nudgeMs: [100000, 100000] }); await p.q.h.ready; await tick(10);
   assert.equal(p.q.panel.hidden, true); assert.equal(byClass(p.q.shadow, "nudge").hidden, false); assert.match(byClass(p.q.shadow, "nudge").textContent, /On PathLynks we were talking about/); p.q.h.destroy();
 });
+// 30 Dec (S-27): the student pressed a switch on PathLynks in the middle of a talk: Vidysea opens a new chat with the card, not the last old one.
+const OLD = "I can open Vidysea's university search.";
+test("arrival with a talk: a new chat with the card opens, the old chat stays in the list, and the talk goes on in the new one", async () => {
+  for (const make of [() => codeTab(TALK, { last: OLD }), () => arrivalTab(TALK, { last: OLD })]) {
+    const w = make(); await w.q.h.ready; await tick(10);
+    assert.equal(w.made(), 1, "one new chat");
+    assert.match(w.q.log.textContent, /On PathLynks we were talking about Master's programmes in Canada\. Shall we go on here\?/);
+    assert.doesNotMatch(w.q.log.textContent, /btech in germany/, "not the old chat"); assert.ok(w.card()); assert.deepEqual(w.loads, []); assert.equal(w.turns.length, 0);
+    const list = w.q.shadow.find((n) => n.tagName === "SELECT"); assert.deepEqual(list.children.map((n) => n.value).filter(Boolean).sort(), ["owned-1", "owned-2"], "the old chat is still there"); assert.equal(list.value, "owned-2");
+    w.button("Continue here").fire("click"); await tick(20);
+    assert.deepEqual(w.calls.filter((u) => u.endsWith("/turns")).map((u) => u.split("/").at(-2)), ["owned-2"]);
+    await w.q.h.refreshThreads(true); await tick(5); assert.equal(w.made(), 1, "once"); w.q.h.destroy();
+  }
+});
+test("arrival with a talk: no new chat without a press or a topic, for a search that opens by itself, in a chat with nothing in it, or after a crisis line", async () => {
+  for (const [name, make, card] of [["nothing brought", () => codeTab(null, { last: OLD }), false], ["not pressed", () => arrivalTab(Object.assign({}, TALK, { armed: undefined }), { last: OLD }), true],
+    ["a search", () => codeTab(ARMED, { last: OLD }), false], ["an empty chat", () => { const w = codeTab(TALK), inner = w.o.fetch; w.o.fetch = (url, init) => (url.endsWith("/threads/owned-1") ? resp(200, { threadId: "owned-1", turns: [] }) : inner(url, init)); return w; }, true], ["switched off", () => arrivalTab(TALK, { last: OLD, cfg: { sideBySide: false } }), true],
+    ["crisis line", () => codeTab(TALK, { last: "If you are in crisis, call Tele-MANAS on 14416." }), false]]) {
+    const w = make(); await w.q.h.ready; await tick(10);
+    assert.equal(w.made(), 0, name); assert.equal(!!w.card(), card, name);
+    if (name !== "an empty chat") assert.match(w.q.log.textContent, /btech in germany/, name);
+    w.q.h.destroy();
+  }
+});
+test("arrival with a talk: when no new chat can be started the card shows in the last one", async () => {
+  const w = codeTab(TALK, { last: OLD }), inner = w.o.fetch;
+  w.o.fetch = (url, init) => (url.endsWith("/threads") && init.method === "POST" ? resp(503, {}) : inner(url, init));
+  await w.q.h.ready; await tick(10); assert.match(w.q.log.textContent, /btech in germany/); assert.ok(w.card()); assert.equal(w.q.input.readOnly, false); w.q.h.destroy();
+});
+test("arrival with a talk: a note that comes late still opens a new chat, unless the student has begun something", async () => {
+  await Promise.all([["untouched", 1, () => undefined], ["a draft", 0, (w) => { w.q.input.value = "my question"; }], ["another chat", 1, (w) => w.q.h.newThread()]].map(async ([name, made, act]) => {
+    let give; const w = codeTab(() => new Promise((done) => { give = done; }), { last: OLD });
+    await w.q.h.ready; await act(w); await tick(5); give(resp(200, { armed: false, arrival: TALK })); await tick(30);
+    assert.equal(w.made(), made, name); assert.ok(w.card(), name); assert.equal(w.q.input.value, name === "a draft" ? "my question" : "", name); w.q.h.destroy();
+  }));
+});
 test("switch code: a busy or broken answer keeps the code for the next page; a used or unknown code is removed and shows nothing", async () => {
   for (const [name, arm] of [["busy", () => resp(429, { error: "rate_limited" })], ["down", () => resp(503, {})], ["offline", () => { throw new Error("offline"); }]]) {
     const w = codeTab(arm); await w.q.h.ready; await tick(10); assert.equal(w.handed.length, 1, name); assert.deepEqual(w.jar.writes, [], name); assert.ok(!w.card(), name); assert.equal(w.q.input.readOnly, false, name); w.q.h.destroy();

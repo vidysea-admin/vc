@@ -48,6 +48,9 @@ async function world(response,o={}) {
   Object.defineProperty(doc,"cookie",{get(){return "";},set(v){cookies.push(v);}});
   const win={crypto:require("node:crypto").webcrypto,innerWidth:1280,innerHeight:800,addEventListener(){},removeEventListener(){},
     location:{origin:o.origin||PL,pathname:o.path||path,assign:url=>assigns.push(url)},sessionStorage:{getItem:k=>tab.get(k)??null,setItem:(k,v)=>tab.set(k,v),removeItem:k=>tab.delete(k)}};
+  // The page's own listeners, only for the tests that press the page itself.
+  const clicks=[];
+  if (o.clicks) {doc.addEventListener=(t,fn)=>{if(t==="click")clicks.push(fn);};doc.removeEventListener=(t,fn)=>{if(clicks.includes(fn))clicks.splice(clicks.indexOf(fn),1);};}
   if (o.observe) win.MutationObserver=class {constructor(fn){this.fn=fn;}observe(_,opts){if(opts.characterData)o.notify=this.fn;}disconnect(){}};
   const host=elt("button",o.origin===VY?"Career Guidance":"Explore Further Studies");
   host.type="button";host.click=()=>switches.push("native");
@@ -91,7 +94,7 @@ async function world(response,o={}) {
     if(url.endsWith("/profile") && o.profile401){return {ok:false,status:401,headers:{get(){return null;}},json:async()=>({})};}
     if(url.endsWith("/profile") && o.busyProfile && o.busyProfile.left!==0){if(o.busyProfile.left>0)o.busyProfile.left--;return {ok:false,status:429,headers:{get(){return null;}},json:async()=>({error:"rate_limited"})};}
     if(url.endsWith("/turns") && o.turn429){return {ok:false,status:429,headers:{get(){return null;}},json:async()=>({error:"rate_limited"})};}
-    const body=url.endsWith("/profile")?{memory:{items:o.items||[]}}:url.endsWith("/threads")?{threads:[{threadId:o.lost?"else":id}]}:
+    const body=url.endsWith("/profile")?{memory:{items:o.items||[]}}:url.endsWith("/threads")?{threads:[{threadId:o.lost?"else":id},...(o.clicks&&!o.lost?[{threadId:"thread-new"}]:[])],...(o.clicks?{threadId:"thread-new"}:{})}:
       url.endsWith("/turns")?{state:"ok",claims:[],sources:[],...(typeof response==="function"?response(JSON.parse(init.body).text):response)}:{threadId:id,turns:o.history||[]};
     return {ok:true,status:200,headers:{get(){return null;}},json:async()=>body};
   };
@@ -108,7 +111,7 @@ async function world(response,o={}) {
   const ack=()=>out.find(n=>n.type==="checkbox"),go=()=>out.find(n=>n.tagName==="BUTTON"&&/^Switch to /.test(n.textContent));
   const offer=()=>out.find(n=>n.tagName==="BUTTON"&&/^Open (?:Profile Building|activity form|log book)$/.test(n.textContent));
   if(o.observe) o.move=()=>{label=elt("span","You are here");label.parentNode=card;};
-  return {h,ask,ack,go,input,out,host,tab,assigns,actions,switches,calls,cookies,win,offer,doc};
+  return {h,ask,ack,go,input,out,host,tab,assigns,actions,switches,calls,cookies,win,offer,doc,clicks};
 }
 test("T055.9 visible activity retires when the station marker moves even if the old title stays mounted",async()=>{
   const o={observe:true}, w=await world(activity("next"),o);
@@ -264,6 +267,55 @@ test("switch code: only the press on a switch to Vidysea puts the card's own cod
     ["switched off",{...handoff(true,"vy_search"),switchCode:code},"i want btech from germany",{cfg:{sideBySide:false}}]]){
     const w=await world(reply,o||{});await w.ask(text);await press(w);assert.deepEqual(w.switches,["native"],name);assert.deepEqual(w.cookies,[],name);w.h.destroy();
   }
+});
+// 30 Dec (S-27): the site's own header button, without the card in the chat.
+const OWN_BUTTON='button[type="button"][title="Explore Further Studies on Vidysea"]', HELD_COOKIE=code=>"vc_switch="+code+"; domain=.vidysea.com; path=/; max-age=300; secure; samesite=lax";
+const GONE_COOKIE="vc_switch=; domain=.vidysea.com; path=/; max-age=0; secure; samesite=lax";
+/** A press on the page: by default a real one, on the text inside the site's switch button. */
+const pagePress=(w,extra,inside=OWN_BUTTON)=>w.clicks.slice().forEach(fn=>fn({type:"click",isTrusted:true,target:{closest:s=>s===inside?w.host:null},...extra}));
+const armsOf=w=>w.calls.filter(c=>c[0].endsWith("/arrival/arm"));
+const study=code=>({message:"You usually need transcripts and a passport.",...(code?{switchCode:code}:{})});
+test("own switch button: a real press on it hands the newest code over the way the card does, and nothing is kept before that press",async()=>{
+  const a="a".repeat(32),b="b".repeat(32),replies=[study(a),study(b),study()];
+  const w=await world(()=>replies.shift(),{clicks:true});
+  await w.ask("masters in computer science in Germany, what documents?");await w.ask("and the cost?");await w.ask("thanks");
+  assert.equal(w.ack(),undefined,"no card");assert.deepEqual(w.cookies,[]);assert.equal(armsOf(w).length,0);
+  pagePress(w,{isTrusted:false});pagePress(w,{},"a[href]");pagePress(w,{target:w.h.host});pagePress(w,{target:{}});
+  assert.deepEqual(w.cookies,[],"a script, another button, the chat itself");
+  pagePress(w);assert.deepEqual(w.cookies,[HELD_COOKIE(b)]);await tick();assert.deepEqual(armsOf(w).map(c=>c[1]),["{}"]);
+  assert.deepEqual(w.switches,[],"the site's button does its own work");
+  assert.ok(!w.calls.some(c=>/a{32}|b{32}/.test(String(c[1]||"")+c[0])),"the code goes nowhere else");assert.doesNotMatch(JSON.stringify([...w.tab]),/a{32}|b{32}/);
+  w.h.destroy();assert.equal(w.clicks.length,0);pagePress(w);assert.equal(w.cookies.filter(c=>c===HELD_COOKIE(b)).length,1);
+});
+test("own switch button: no code, an odd code, another site or side by side off leaves today's behaviour",async()=>{
+  const code="c".repeat(32);
+  for(const [name,reply,o] of [["no code",study()],["short",study("abc")],["another cookie in it",study("c".repeat(20)+"; domain=x")],["a number",{...study(),switchCode:12}],
+    ["on Vidysea",study(code),{origin:VY,path:"/dashboard"}],["the real site",study(code),{origin:"https://pathlynks.vidysea.com"}],["switched off",study(code),{cfg:{sideBySide:false}}]]){
+    const w=await world(reply,{clicks:true,...(o||{})});await w.ask("masters in germany");pagePress(w);await tick();
+    assert.deepEqual(w.cookies,[],name);assert.equal(armsOf(w).length,0,name);w.h.destroy();
+  }
+});
+test("own switch button: the code is forgotten after five minutes, in another chat, after a reply about distress, and when the student is signed out",async()=>{
+  const code="d".repeat(32);let now=1_000_000;
+  const start=async()=>{const o={clicks:true,env:{now:()=>now}},w=await world(text=>/sad/.test(text)?{state:"concern",message:"Please talk to someone."}:/end/.test(text)?{state:"escalated"}:study(code),o);w.o=o;await w.ask("masters in germany");return w;};
+  let w=await start();now+=299_000;pagePress(w);assert.deepEqual(w.cookies,[HELD_COOKIE(code)],"still good");now+=1_000;pagePress(w);assert.equal(w.cookies.length,1,"five minutes after the reply");w.h.destroy();
+  w=await start();now-=5_000;pagePress(w);assert.deepEqual(w.cookies,[],"a clock that went back");w.h.destroy();
+  for(const text of ["I am so sad","I want to end it"]){w=await start();await w.ask(text);pagePress(w);assert.deepEqual(w.cookies,[],text);w.h.destroy();}
+  w=await start();assert.equal(await w.h.newThread(),true);pagePress(w);assert.deepEqual(w.cookies,[],"a new chat");w.h.destroy();
+  w=await start();assert.equal(await w.h.selectThread("thread-private"),true);pagePress(w);assert.deepEqual(w.cookies,[],"a chat opened from the list");w.h.destroy();
+  w=await start();await w.h.refreshThreads(true);pagePress(w);assert.deepEqual(w.cookies,[HELD_COOKIE(code)],"the same student");w.h.destroy();
+  w=await start();w.o.lost=true;await w.h.refreshThreads(true);pagePress(w);assert.deepEqual(w.cookies,[GONE_COOKIE],"signed out, or another student");w.h.destroy();
+});
+test("own switch button: a press by another account is taken back at once, and the card's own press still writes its code once",async()=>{
+  const code="e".repeat(32),json=body=>({ok:true,status:200,headers:{get(){return null;}},json:async()=>body});
+  for(const [armed,want] of [[true,[HELD_COOKIE(code)]],[false,[HELD_COOKIE(code),GONE_COOKIE]]]){
+    const w=await world(study(code),{clicks:true,arm:()=>json({armed})});await w.ask("masters in germany");
+    pagePress(w);await tick();await tick();assert.deepEqual(w.cookies,want,"armed "+armed);w.h.destroy();
+  }
+  const w=await world({...handoff(true,"vy_dashboard"),switchCode:code},{clicks:true});await w.ask("take me to Vidysea again");assert.ok(w.ack());
+  w.host.click=()=>{w.switches.push("native");pagePress(w,{isTrusted:false});};
+  w.ack().checked=true;await w.ack().fire("change");await w.go().fire("click");await tick();
+  assert.deepEqual(w.switches,["native"]);assert.deepEqual(w.cookies,[HELD_COOKIE(code)]);assert.equal(armsOf(w).length,1);w.h.destroy();
 });
 const chipReply={message:"Is it for this year?",ui:[{version:"v0.9",createSurface:{surfaceId:"vc_cards",catalogId:"https://vidysea.com/a2ui/vc-catalog/v1.json"}},
   {version:"v0.9",updateComponents:{surfaceId:"vc_cards",components:[{id:"root",component:"Column",children:["ch"]},{id:"ch",component:"Chips",items:[{label:"Yes",ask:"Yes, open the search"}]}]}}]};
