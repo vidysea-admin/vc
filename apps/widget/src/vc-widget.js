@@ -5555,11 +5555,11 @@
           !own(t,"liveRecord") && !own(t,"liveTable") &&
           t.status !== 'pending' && t.publicationState !== 'pending' && t.published !== false;
       }).sort(function (a,b) { return String(a.at).localeCompare(String(b.at)); }).slice(-200).forEach(function (t) {
-        storedLoad = true; // reset below, after the loop
+        storedLoad = true; try {
         if (t.role === 'user') { if (t.text !== OUTCOME_TURN_TEXT) add('me',t.text.slice(0,8000)); } // the chat's own turn about the page is never drawn as the student's
         else showReply(normalizeReply({state:'ok',message:t.text,claims:t.claims,sources:t.sources,profileFactsUsed:t.profileFactsUsed,answerBasis:t.answerBasis}));
+        } finally { storedLoad = false; }
       });
-      storedLoad = false;
       if (r.body.readOnlySite) showReadOnlyChat(r.body.readOnlySite, false);
       else if (await refreshProfile() && !destroyed && epoch===threadEpoch) {
         profileCheckedAt=profileNow();

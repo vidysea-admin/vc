@@ -14,36 +14,49 @@ test("digits: Devanagari digits become Latin ones, so one reply holds one digit 
 
 test("address: bracketed, 'see' and bare web addresses leave the body whole, in three languages", () => {
   const u = "https://www.legislation.gov.au/F2019L01366/latest/text";
-  assert.equal(withoutBodyAddresses(`Funds must be shown (${u}). Next step.`, [], ""), "Funds must be shown. Next step.");
-  assert.equal(withoutBodyAddresses(`Dhan dikhana hoga (dekhein: ${u}). Agla kadam.`, [], ""), "Dhan dikhana hoga. Agla kadam.");
-  assert.equal(withoutBodyAddresses(`रकम दिखानी होगी (देखें ${u})। अगला कदम।`, [], ""), "रकम दिखानी होगी। अगला कदम।");
-  assert.equal(withoutBodyAddresses(`रकम दिखानी होगी, देखें ${u}।`, [], ""), "रकम दिखानी होगी,।".replace(",।", "।"));
-  assert.equal(withoutBodyAddresses(`See [the rules](${u}) for details.`, [], ""), "See the rules for details.");
+  assert.equal(withoutBodyAddresses(`Funds must be shown (${u}). Next step.`, ""), "Funds must be shown. Next step.");
+  assert.equal(withoutBodyAddresses(`Dhan dikhana hoga (dekhein: ${u}). Agla kadam.`, ""), "Dhan dikhana hoga. Agla kadam.");
+  assert.equal(withoutBodyAddresses(`रकम दिखानी होगी (देखें ${u})। अगला कदम।`, ""), "रकम दिखानी होगी। अगला कदम।");
+  assert.equal(withoutBodyAddresses(`रकम दिखानी होगी, देखें ${u}।`, ""), "रकम दिखानी होगी, देखें legislation.gov.au।");
+  assert.equal(withoutBodyAddresses(`See [the rules](${u}) for details.`, ""), "See the rules for details.");
 });
 
-test("address: a bare address is replaced by the name of the source it belongs to", () => {
-  const u = "https://www.legislation.gov.au/F2019L01366/latest/text";
-  const out = withoutBodyAddresses(`The rules are at ${u}.`, [{ url: u, title: "Migration Regulations" }], "");
-  assert.equal(out, "The rules are at Migration Regulations.");
-  assert.equal(withoutBodyAddresses(`The rules are at ${u}.`, [{ url: "https://other.example/x", title: "Other" }], ""), "The rules are at.");
+test("address: a bare address is said by its short name, so no sentence loses its end", () => {
+  for (const [said, want] of [
+    ["The rules are at https://www.legislation.gov.au/F2019L01366/latest/text.", "The rules are at legislation.gov.au."],
+    ["Apply via https://uni-assist.de.", "Apply via uni-assist.de."], ["Visit https://www.uni-assist.de/en/how-to-apply/ for details.", "Visit uni-assist.de for details."],
+    ["Have you opened www.uni-assist.de?", "Have you opened uni-assist.de?"], ["Sources: https://www.aps-india.de/x", "Sources: aps-india.de"],
+    ["आधिकारिक साइट: https://www.aps-india.de/x देखें।", "आधिकारिक साइट: aps-india.de देखें।"],
+  ] as const) for (const q of ["", "official site do", "कहाँ apply करूँ", "where do I apply"]) assert.equal(withoutBodyAddresses(said, q), want, said);
+});
+
+test("address: an e-mail, an address the student typed and a name with a dot stay as they are", () => {
+  for (const t of ["Mail me at x@www.example.com please", "Write to help@uni-assist.de.", "B.Tech, Ph.D and 3.5 CGPA, e.g. at uni-assist.de"]) assert.equal(withoutBodyAddresses(t, ""), t);
+  assert.equal(withoutBodyAddresses("You wrote https://www.foo.org/a earlier.", "check https://www.foo.org/a"), "You wrote https://www.foo.org/a earlier.");
+});
+
+test("digits: the student's own quoted words stay letter for letter, the rest of the reply has one style", () => {
+  assert.equal(latinDigits('आपने लिखा: "मेरे ९५% हैं"। यह ८५% से ऊपर है।', "मेरे ९५% हैं"), 'आपने लिखा: "मेरे ९५% हैं"। यह 85% से ऊपर है।');
+  assert.equal(latinDigits('"८५%" चाहिए, आपके ९५% हैं।', "मेरे ९५% हैं"), '"85%" चाहिए, आपके 95% हैं।');
 });
 
 test("address: the two sites' own page links stay (the widget draws them as buttons); another site's address goes", () => {
   const own = "Your shortlist is here.\n\nhttps://dev-new.vidysea.com/student/journey-details?section=favourites";
-  assert.equal(withoutBodyAddresses(own, [], ""), own);
+  assert.equal(withoutBodyAddresses(own, ""), own);
   const mixed = "Open https://preprodpathlynks.vidysea.com/profile or read https://www.legislation.gov.au/x.";
-  assert.equal(withoutBodyAddresses(mixed, [], ""), "Open https://preprodpathlynks.vidysea.com/profile or read.");
-  assert.equal(withoutBodyAddresses("Open (https://dev-new.vidysea.com/a) now", [], ""), "Open (https://dev-new.vidysea.com/a) now");
-  assert.equal(withoutBodyAddresses("Open https://notvidysea.com/a now", [], ""), "Open now");
+  assert.equal(withoutBodyAddresses(mixed, ""), "Open https://preprodpathlynks.vidysea.com/profile or read legislation.gov.au.");
+  assert.equal(withoutBodyAddresses("Open (https://dev-new.vidysea.com/a) now", ""), "Open (https://dev-new.vidysea.com/a) now");
+  assert.equal(withoutBodyAddresses("Open https://notvidysea.com/a now", ""), "Open notvidysea.com now");
+  assert.equal(withoutBodyAddresses("Go to https://pathlynks.com/x now", ""), "Go to https://pathlynks.com/x now");
 });
 
 test("address: kept when the student asked for the address, and plain text is untouched", () => {
   const u = "https://pathlynks.vidysea.com/signup";
   const said = `The site is ${u}.`;
-  for (const q of ["What is the PathLynks website?", "link do please", "वेबसाइट क्या है?", "send me the url"]) assert.equal(withoutBodyAddresses(said, [], q), said, q);
-  assert.equal(withoutBodyAddresses("Open the Career Library (/career-library). Fees: 3 lakh (about).", [], ""), "Open the Career Library (/career-library). Fees: 3 lakh (about).");
+  for (const q of ["What is the PathLynks website?", "link do please", "वेबसाइट क्या है?", "send me the url"]) assert.equal(withoutBodyAddresses(said, q), said, q);
+  assert.equal(withoutBodyAddresses("Open the Career Library (/career-library). Fees: 3 lakh (about).", ""), "Open the Career Library (/career-library). Fees: 3 lakh (about).");
   const lines = "Line one\n• point (a)\n• point  b";
-  assert.equal(withoutBodyAddresses(lines, [], ""), lines);
+  assert.equal(withoutBodyAddresses(lines, ""), lines);
 });
 
 test("tool names: PathLynks shows the Hindi name only; Vidysea keeps the English name once", () => {

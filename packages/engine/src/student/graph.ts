@@ -4881,7 +4881,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // under it), no English tool name in brackets after the Hindi one. The reply is built whole (no token stream), so the source and amount
       // checks, the claims and the bubble all see this same text.
       const partnerKey = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
-      const polished = withoutHindiToolBrackets(withoutBodyAddresses(replyDigits(response.message ?? ""), response.sources, typed), platformOfPartnerForText(partnerKey));
+      const polished = withoutHindiToolBrackets(withoutBodyAddresses(replyDigits(response.message ?? "", typed), typed), platformOfPartnerForText(partnerKey));
       if (polished !== response.message) response = { ...response, message: polished };
       if (response.claims.some((c) => replyDigits(c.text) !== c.text)) response = { ...response, claims: response.claims.map((c) => ({ ...c, text: replyDigits(c.text) })) };
     }
