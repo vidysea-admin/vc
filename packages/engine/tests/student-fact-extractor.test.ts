@@ -519,3 +519,61 @@ test("24 Dec (S-29): the model is shown the short turn id, never the chat's own 
   assert.equal(r.facts.length, 1, JSON.stringify(r));
   assert.ok(!JSON.stringify(p.calls).includes(uuid));
 });
+
+// 29 Dec (S-29, live, signed in on a phone): "Please remember: I joined the school robotics club this month and I like building drones." found nothing when the model answered
+// {facts: []}. A plain first-person statement of an activity or a liking is read without the model, only when the model found nothing or failed.
+const nothing = () => provider([]);
+const boom = () => new MockProvider({ responses: { "fact-extraction": () => { throw new Error("upstream down"); } } });
+const pairs = (facts: { key: string; value: string }[]) => facts.map((f) => [f.key, f.value]);
+
+test("29 Dec (S-29): a plain statement is kept when the model finds nothing, and when it fails", async () => {
+  const text = "Please remember: I joined the school robotics club this month and I like building drones.";
+  for (const p of [nothing(), boom()]) {
+    const facts = await hear(p, text, [{ key: "extracurricular", value: "coding club" }, { key: "interest", value: "building drones" }]);
+    assert.deepEqual(pairs(facts), [["extracurricular", "school robotics club"], ["interest", "building drones"]]);
+    for (const f of facts) assert.ok(text.includes(f.quote), f.quote);
+  }
+  for (const [said, want] of [
+    ["I am in the chess club", [["extracurricular", "chess club"]]],
+    ["I am part of the school drama club.", [["extracurricular", "school drama club"]]],
+    ["please remember I play for the junior cricket team", [["extracurricular", "junior cricket team"]]],
+    ["I love chess", [["interest", "chess"]]],
+    ["Remember that I enjoy playing football", [["interest", "playing football"]]],
+    ["maine robotics club join kiya", [["extracurricular", "robotics club"]]],
+    ["main chess club mein hoon", [["extracurricular", "chess club"]]],
+    ["mujhe drones banana pasand hai", [["interest", "building drones"]]],
+    ["mujhe chess khelna pasand hai", [["interest", "playing chess"]]],
+    ["मैंने रोबोटिक्स क्लब जॉइन किया", [["extracurricular", "robotics club"]]],
+    ["मुझे ड्रोन बनाना पसंद है", [["interest", "building drones"]]],
+  ] as const) {
+    const facts = await hear(nothing(), said, []);
+    assert.deepEqual(pairs(facts), want.map((w) => [...w]), said);
+    for (const f of facts) assert.ok(said.includes(f.quote), `${said}: ${f.quote}`);
+  }
+});
+
+test("29 Dec (S-29): the no-model reading is never used when the model found a detail, and never for a negated, asked, other-person, finished or wished statement", async () => {
+  const model = await hear(provider([cand("extracurricular", "chess club", "I am in the chess club")]), "I am in the chess club and I like drones", []);
+  assert.deepEqual(pairs(model), [["extracurricular", "chess club"]]);
+  for (const text of [
+    "I did not join the robotics club", "I never joined the robotics club", "maine robotics club join nahi kiya", "Did I join the robotics club?", "I like drones, do you?",
+    "my brother joined the robotics club", "he is in the chess club", "I left the robotics club", "I was in the chess club last year", "I want to join the robotics club",
+    "I would like to join the chess club", "maybe I will join the robotics club", "I joined the Sunrise Valley Public School band", "I joined the diabetes support club",
+    "I joined the Arya Samaj youth club", "I like my teacher Mr Sharma", "I like the Muslim student group", "I joined the club", "I like it", "I am in the chess club but I quit",
+    "मैंने रोबोटिक्स क्लब जॉइन नहीं किया", "मेरे भाई ने क्लब जॉइन किया", "mere bhai ne chess club join kiya", "I joined the robotics club and I want to go to Canada",
+  ]) assert.deepEqual(await hear(nothing(), text, []), [], text);
+});
+
+test("29 Dec (S-29): the no-model reading answers to the same checks as the model's (a blocked or private word never becomes a detail)", async () => {
+  for (const text of ["I joined the depression club", "I like suicide", "I like building bombs", "I am in the 9876543210 club"]) assert.deepEqual(await hear(nothing(), text, []), [], text);
+});
+
+test("29 Dec (S-29): 'not robotics' without the last word is the same correction when exactly one saved value starts with that word", async () => {
+  const known = [{ key: "extracurricular", value: "school robotics club" }];
+  for (const text of ["it's the coding club, not robotics", "Correction: it is the coding club, not the robotics. Please update that.", "not robotics, the coding club"]) {
+    const p = nothing();
+    assert.deepEqual((await hear(p, text, known)).map((f) => [f.value, f.replaces]), [["coding club", "school robotics club"]], text); assert.equal(p.calls.length, 0, text);
+  }
+  const two = [...known, { key: "interest", value: "robotics kit" }];
+  const q = nothing(); await hear(q, "it's the coding club, not robotics", two); assert.equal(q.calls.length, 1, "two saved values start with robotics: not read here");
+});

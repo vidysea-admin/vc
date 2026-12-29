@@ -2498,3 +2498,43 @@ test("remember (D): a correction back to the signed value is offered when anothe
     assert.match(waiting[0]!, /science/i);
   } finally { w.cleanup(); }
 });
+
+// 29 Dec (S-29, live): "coding club" is saved, "school robotics club" waits for its yes, and "it is the coding club, not the robotics club" must change the waiting one, not leave both.
+test("29 Dec (S-29): a correction to the saved club changes the club that still waits, and the model finding nothing changes nothing", async () => {
+  const said = (input: unknown) => JSON.stringify(input);
+  const extract = createStudentFactExtractor({ provider: new MockProvider({ responses: { "fact-extraction": ((input: unknown) => {
+    const turnId = /"turnId":"([^"]+)"/.exec(said(input))?.[1] ?? "t";
+    const row = (value: string, quote: string) => ({ facts: [{ key: "extracurricular", value, source: { type: "transcript", quote, turnId }, confidence: 0.9, purposeTags: ["counselling"], sensitivity: "low" }] });
+    return /joined the coding club/.test(said(input)) ? row("coding club", "I joined the coding club") : /joined the school robotics club/.test(said(input)) ? row("school robotics club", "I joined the school robotics club") : { facts: [] };
+  }) as never } }), skillsDir: SKILLS_DIR });
+  let n = 0;
+  const { w, say, profile } = await rememberWorld([], {}, { extractFacts: extract, graph: { understand: { env: {}, onTurn: () => undefined, provider: new MockProvider({ responses: { "student-turn-decide":
+    (() => decideOut({ about: n++ < 2 ? "remember" : "none", move: "answer", intent: "chit_chat" })) as never } }) } } });
+  try {
+    await say("I joined the coding club this week, please save this activity"); await say("yes");
+    const waiting = await say("Please remember: I joined the school robotics club");
+    assert.match(waiting.message, /school robotics club/);
+    const fixed = await say("Correction: it is the coding club, not the robotics club. Please update that.");
+    assert.doesNotMatch(fixed.message, /robotics/u, fixed.message);
+    await say("yes");
+    const p = await profile();
+    const all = [...p.facts.map((f) => f.value), ...p.proposed.map((f) => (f as { pendingChange?: { value: string } }).pendingChange?.value ?? f.value)];
+    assert.ok(!all.some((v) => /robotics/iu.test(v)), JSON.stringify(all));
+    assert.equal(all.filter((v) => /coding club/iu.test(v)).length, 1, JSON.stringify(all));
+  } finally { w.cleanup(); }
+});
+
+test("29 Dec (S-29): the model finding nothing still offers a plain statement, and a repeat says what is already saved", async () => {
+  const extract = createStudentFactExtractor({ provider: new MockProvider({ responses: { "fact-extraction": { facts: [] } } }), skillsDir: SKILLS_DIR });
+  const { w, say, profile } = await rememberWorld([], {}, { extractFacts: extract, graph: { understand: { env: {}, onTurn: () => undefined, provider: new MockProvider({ responses: { "student-turn-decide":
+    (() => decideOut({ about: "remember", move: "answer", intent: "chit_chat" })) as never } }) } } });
+  try {
+    const asked = await say("Please remember: I joined the school robotics club this month and I like building drones.");
+    assert.doesNotMatch(asked.message, /could not find a detail/u, asked.message);
+    assert.match(asked.message, /school robotics club/u); assert.match(asked.message, /building drones/u);
+    await say("yes");
+    assert.deepEqual(await keptLines(profile), ["extracurricular=school robotics club", "interest=building drones"]);
+    const again = await say("Please remember: I joined the school robotics club and I like building drones.");
+    assert.match(again.message, /^I already have this saved:/u, again.message); assert.doesNotMatch(again.message, /could not find a detail/u);
+  } finally { w.cleanup(); }
+});

@@ -1356,7 +1356,8 @@ const PLAIN_ACTIVITY_WORDS = new Set(("school college class junior senior roboti
   "public speaking elocution drama theatre theater acting film films photography video media music singing choir band guitar piano dance dancing art arts craft crafts drawing painting sketching graphic design cooking baking " +
   "gardening eco environment nature wildlife science math maths mathematics physics chemistry biology astronomy space history geography economics commerce business entrepreneurship finance reading book books literary literature " +
   "writing poetry journalism magazine newspaper language languages english hindi french german spanish sport sports football soccer cricket basketball volleyball badminton tennis table lawn hockey kabaddi kho swimming athletics " +
-  "running cycling skating gymnastics karate judo taekwondo archery yoga trekking hiking scout scouts ncc nss volunteer").split(" "));
+  "running cycling skating gymnastics karate judo taekwondo archery yoga trekking hiking scout scouts ncc nss volunteer " +
+  "building making flying playing solving designing creating learning watching").split(" "));
 /**
  * 23 Dec: a plain correction names the saved value and the new one ("it was the robotics club, not the coding club", "coding club nahi, robotics club"). It is read here,
  * without a model call, only when the whole message is that one sentence, the old value is exactly one saved interest, hobby, activity or skill, and the new one ends in the
@@ -1372,7 +1373,11 @@ function plainCorrection(text: string, known: readonly { key: string; value: str
     // 24 Dec (S-29): "the robotics club" is the saved "school robotics club": a leading place word may be left out, never the last two words.
     let from = 0;
     while (words.length - from > 2 && /^(?:school|college|class|our|my|the)$/iu.test(words[from]!)) from++;
-    const held = ARTICLE + (from > 0 ? String.raw`(?:${words.slice(0, from).join(String.raw`\s+`)}\s+)?` : "") + words.slice(from).join(String.raw`\s+`), other = ARTICLE + String.raw`((?:[A-Za-z][A-Za-z'&-]*\s+){1,4}${words.at(-1)!})`;
+    const heldFull = ARTICLE + (from > 0 ? String.raw`(?:${words.slice(0, from).join(String.raw`\s+`)}\s+)?` : "") + words.slice(from).join(String.raw`\s+`);
+    // 29 Dec (S-29): "not robotics" is "not the robotics club" when exactly one saved value of the list starts with that word.
+    const lead = words[from]!.toLowerCase();
+    const startsWith = known.filter((o) => listedDetailGroup(o.key) && o.value.trim().split(/\s+/u).filter((w, i, all) => i >= all.length - 2 || !/^(?:school|college|class|our|my|the)$/iu.test(w))[0]?.toLowerCase() === lead).length;
+    const held = startsWith === 1 ? String.raw`(?:${heldFull}|${ARTICLE}${lead})` : heldFull, other = ARTICLE + String.raw`((?:[A-Za-z][A-Za-z'&-]*\s+){1,4}${words.at(-1)!})`;
     const is = String.raw`(?:it\s+(?:was|is)|it['’]s|i\s+(?:meant|mean|joined))\s+`, hai = String.raw`(?:\s+(?:hai|tha|thi|hoon))?`, no = String.raw`(?:nahi|nahin|nhi)`;
     const read = (next: string, old: string): string | undefined => [
       String.raw`(?:${is})?${next}[\s,;-]+(?:and\s+)?not\s+${old}`,
@@ -1385,10 +1390,57 @@ function plainCorrection(text: string, known: readonly { key: string; value: str
     const value = read(other, held);
     if (value !== undefined && plain(value) && !sameListedDetail(value, k.value)) found.push({ key: k.key, value, replaces: k.value });
     // 24 Dec (S-29): the saved value is the right one and the one called wrong is not saved ("it is the coding club, not the robotics club"): nothing changes.
-    const wrong = read(held, other);
+    const wrong = read(heldFull, other);
     if (wrong !== undefined && plain(wrong) && !known.some((o) => sameListedDetail(wrong, o.value))) found.push({ key: k.key, value: k.value });
   }
   return found.length === 1 || (found.length > 1 && found.every((f) => f.replaces === undefined && f.value === found[0]!.value)) ? found[0] : undefined;
+}
+/**
+ * 29 Dec (S-29, live): "Please remember: I joined the school robotics club this month and I like building drones." was lost when the extraction model returned nothing.
+ * A plain first-person statement of ONE activity or liking per clause is read here, without a model, and only when the model found nothing or failed. Every word of the
+ * value is one of PLAIN_ACTIVITY_WORDS (or a mapped Hindi word), so no name, school, illness or other private word can pass; every clause must be read, or nothing is kept.
+ * The fact then goes through the same citation guard and every check below as a model fact. A negated, asked, other-person, ended or wished statement is never read.
+ */
+const HI_WORDS: Readonly<Record<string, string>> = { "रोबोटिक्स": "robotics", "कोडिंग": "coding", "शतरंज": "chess", "चेस": "chess", "ड्रोन": "drones", "ड्रोन्स": "drones", "क्रिकेट": "cricket", "फुटबॉल": "football",
+  "संगीत": "music", "म्यूज़िक": "music", "म्यूजिक": "music", "नृत्य": "dance", "डांस": "dance", "ड्रामा": "drama", "साइंस": "science", "विज्ञान": "science", "स्कूल": "school", "क्विज़": "quiz", "क्विज": "quiz", "बैडमिंटन": "badminton", "क्लब": "club", "टीम": "team" };
+const HI_VERBS: Readonly<Record<string, string>> = { "बनाना": "building", "खेलना": "playing", "उड़ाना": "flying" };
+const HN_VERBS: Readonly<Record<string, string>> = { banana: "building", banane: "building", khelna: "playing", udana: "flying" };
+const GROUP_NOUN = String.raw`(club|team|society|band|क्लब|टीम)`;
+const NOT_PLAIN_STATEMENT_RE = wholeWord(String.raw`not|never|no|don['’]?t|didn['’]?t|doesn['’]?t|can['’]?t|won['’]?t|without|left|quit|used\s+to|was|were|want|wanted|wish|hope|hoping|plan|planning|will|shall|going|try|trying|dream|` +
+  String.raw`nahi|nahin|nhi|chahta|chahti|chahte|nahi|mere|meri|mera|apne|bhai|behen|dost|नहीं|नही|चाहता|चाहती|मेरे|मेरी|मेरा|भाई|बहन|दोस्त|छोड़ा|छोड़|था|थी`, "iu");
+function plainWords(raw: string): string | undefined {
+  const words = raw.trim().split(/\s+/u).filter((w) => w !== "");
+  if (words.length === 0 || words.length > 4) return undefined;
+  const out = words.map((w) => HI_WORDS[w] ?? w.toLowerCase());
+  return out.every((w) => PLAIN_ACTIVITY_WORDS.has(w)) ? out.join(" ") : undefined;
+}
+function plainStatement(text: string): { key: string; value: string; quote: string }[] {
+  if (text.length > 200 || /[?؟]/u.test(text) || NOT_PLAIN_STATEMENT_RE.test(text) || NOT_A_SWAP_RE.test(text)) return [];
+  const body = text.replace(/^\s*(?:(?:please|pls|kindly)\s+)?(?:remember|note|save)(?:\s+this)?(?:\s+that)?\s*[:,-]?\s*/iu, "").replace(/[\s,.;!]*(?:(?:please|pls)\s+)?(?:(?:remember|save|note)(?:\s+(?:it|this|that))?(?:\s+please)?)?[\s.!।]*$/iu, "");
+  const when = String.raw`(?:\s+(?:this\s+(?:week|month|year|term)|last\s+(?:week|month)|today|recently|now|just\s+now|is\s+hafte|is\s+mahine|abhi|हाल\s+ही\s+में|आज))?`;
+  const lead = String.raw`(?:(?:the|my|our)\s+)?`;
+  const out: { key: string; value: string; quote: string }[] = [];
+  const clauses = body.split(/\s*(?:[,;.।]|\s(?:and|aur|और)\s)\s*/iu).filter((c) => c.trim() !== "");
+  if (clauses.length === 0 || clauses.length > 3) return [];
+  for (const raw of clauses) {
+    const c = raw.trim();
+    let key: "extracurricular" | "interest", value: string | undefined;
+    const group = (names: string, noun: string): string | undefined => { const v = plainWords(names); return v === undefined ? undefined : `${v} ${HI_WORDS[noun] ?? noun.toLowerCase()}`; };
+    let m: RegExpExecArray | null;
+    if ((m = new RegExp(String.raw`^i(?:['’]ve|\s+have)?\s+(?:just\s+)?(?:joined|am\s+in|am\s+part\s+of|am\s+a\s+member\s+of|play\s+for|play\s+in|became\s+a\s+member\s+of)\s+${lead}([A-Za-z][A-Za-z\s]*?)\s+${GROUP_NOUN}${when}$`, "iu").exec(c))) { key = "extracurricular"; value = group(m[1]!, m[2]!); }
+    else if ((m = new RegExp(String.raw`^(?:i|main|मैं)\s+${lead}([A-Za-z][A-Za-z\s]*?)\s+${GROUP_NOUN}\s+(?:mein|me|में)\s+(?:hoon|hun|hu|hoon|हूँ|हूं)$`, "iu").exec(c)) || (m = /^मैं\s+([\p{L}\p{M}\s]+?)\s+(क्लब|टीम)\s+में\s+(?:हूँ|हूं)$/u.exec(c))) { key = "extracurricular"; value = group(m[1]!, m[2]!); }
+    else if ((m = new RegExp(String.raw`^(?:maine|main\s+ne)\s+${lead}([A-Za-z][A-Za-z\s]*?)\s+${GROUP_NOUN}\s+(?:join\s+kiya|join\s+kar\s+liya|join\s+kiya\s+hai)${when}$`, "iu").exec(c)) || (m = /^मैंने\s+([\p{L}\p{M}\s]+?)\s+(क्लब|टीम)\s+(?:जॉइन|ज्वाइन|जॉयन)\s+(?:किया|कर\s+लिया)(?:\s+है)?$/u.exec(c))) { key = "extracurricular"; value = group(m[1]!, m[2]!); }
+    else if ((m = new RegExp(String.raw`^i\s+(?:really\s+|also\s+)?(?:like|love|enjoy)\s+(?:to\s+)?([A-Za-z][A-Za-z\s]*)$`, "iu").exec(c))) { key = "interest"; value = plainWords(m[1]!); }
+    else if ((m = new RegExp(String.raw`^mujhe\s+([A-Za-z][A-Za-z\s]*?)(?:\s+(banana|banane|khelna|udana))?\s+(?:bahut\s+)?pasand\s+(?:hai|hain)$`, "iu").exec(c))) {
+      key = "interest"; const noun = plainWords(m[1]!); const verb = m[2] === undefined ? "" : HN_VERBS[m[2].toLowerCase()]!;
+      value = noun === undefined ? undefined : `${verb} ${noun}`.trim();
+    } else if ((m = /^मुझे\s+([\p{L}\p{M}\s]+?)(?:\s+(बनाना|खेलना|उड़ाना))?\s+पसंद\s+है$/u.exec(c))) {
+      key = "interest"; const noun = plainWords(m[1]!); value = noun === undefined ? undefined : `${m[2] === undefined ? "" : HI_VERBS[m[2]]!} ${noun}`.trim();
+    } else return [];
+    if (value === undefined || out.some((o) => o.key === key && o.value === value)) return [];
+    out.push({ key, value, quote: c });
+  }
+  return out;
 }
 /** The whole message only says again what is already saved: "it is the coding club, not the robotics club" when the coding club is what was kept. */
 export const correctsNothing = (text: string, known: readonly { key: string; value: string }[]): boolean => {
@@ -1431,7 +1483,24 @@ export async function extractStudentTurnFacts(
       if (plain.replaces !== undefined) replaces.set(studentFactSlot(verdict.fact), plain.replaces);
       extracted = { facts: [verdict.fact], dropped: [] };
     } else {
-      extracted = await extractFacts({ turns: [turn], sessionEndedAt: input.now.toISOString() }, deps, input.known, replaces);
+      // 29 Dec (S-29): a plain statement is never lost because the model found nothing or failed.
+      const statement = (): ExtractOutput | undefined => {
+        const facts: Fact[] = [];
+        for (const r of plainStatement(text)) {
+          const v = verifyCandidateFact({ key: r.key, value: r.value, source: { type: "transcript", quote: r.quote, turnId }, confidence: 1, purposeTags: [], sensitivity: "low" }, new Map([[turnId, turn]]), input.now.toISOString());
+          if (!("fact" in v)) return undefined;
+          facts.push(v.fact);
+        }
+        return facts.length === 0 ? undefined : { facts, dropped: [] };
+      };
+      try {
+        extracted = await extractFacts({ turns: [turn], sessionEndedAt: input.now.toISOString() }, deps, input.known, replaces);
+      } catch (err) {
+        const read = statement();
+        if (read === undefined) throw err;
+        extracted = read;
+      }
+      if (extracted.facts.length === 0 && extracted.dropped.length === 0) extracted = statement() ?? extracted;
     }
   } catch (err) {
     const name = (err as { name?: unknown } | null)?.name;
