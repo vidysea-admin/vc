@@ -16,7 +16,7 @@
  */
 import { z } from "zod";
 import type { GroundedAnswerer, GroundedSource, LlmProvider } from "@vc/providers";
-import type { DRAFT_CORE_KEYS, DraftDocumentName, DraftKey } from "@vc/schemas";
+import { canonicalPreferenceKey, type DRAFT_CORE_KEYS, type DraftDocumentName, type DraftKey } from "@vc/schemas";
 import { hasVerbatimRun } from "../guards/no-quote.js";
 import { STRESS_CHECK_IN } from "../guards/crisis.js";
 import { countriesIn, numberMentions } from "./claims.js";
@@ -1495,22 +1495,44 @@ const EXAM_WORD = /\b(?:boards?|exams?|neet|jee|cuet|clat|ielts|toefl|sat|gre|gm
 const claimsResult = (s: string): boolean => RATED_FIT.test(s) || (RESULT_CLAIM.test(s) && !EXAM_WORD.test(s));
 /** The reply made from what the student told: the honest first sentence, where the ideas come from, then the ideas. Undefined when the ideas open with a claimed result. */
 // 29 Dec (S-25): "No assessment list is needed to see some strong directions:" repeats, stiffly, what the first paragraph already says plainly. The opening clause goes, the ideas stay.
-const STIFF_OPENING = /^(?:no\s+assessment(?:\s+(?:list|result|score)s?)?\s+(?:is|are)\s+(?:needed|required|necessary)|you\s+(?:do\s+not|don't)\s+need\s+(?:an?\s+)?assessments?|without\s+an?\s+assessment)[^:;.!?\n]*?(?:\s*[:;]\s*|\.\s+)(?=\S)/iu;
-/** The saved target countries, in the public or the stored spelling of the key. */
-const savedTargets = (facts: readonly { key: string; value: string }[]): Set<string> =>
-  new Set(facts.filter((f) => /^target[-_ ]?countr/iu.test(f.key)).flatMap((f) => countriesIn(f.value)));
-const TARGET_CLAIM = /\b(?:your|aapke?|आपके)\s+(?:target|preferred|chosen)\s+(?:countr(?:y|ies)|destinations?)\b|\bas\s+your\s+target\b|आपके\s+लक्ष्य\s+देश/iu;
-/** A sentence that calls a country the student's target is shown only when the saved details say so (the chat's own, else the signed profile); a waiting value is never one. */
-function onlySavedTarget(sentences: readonly string[], facts: readonly { key: string; value: string }[]): string[] {
-  const saved = savedTargets(facts);
-  return sentences.filter((s) => !TARGET_CLAIM.test(s) || (saved.size > 0 && countriesIn(s).length > 0 && countriesIn(s).every((c) => saved.has(c))));
+// 29 Dec (review fix E): only a sentence that is nothing but the stiff phrase, or the stiff clause before ":" or ";", goes; "Without an assessment, I cannot rank them, but robotics fits you" stays.
+// English, Hinglish and Hindi forms; the verbs of the short tail ("to see", "to explore") are listed so that "to apply, but drone ..." is never cut.
+const STIFF_PHRASE = String.raw`(?:no\s+assessment(?:\s+(?:list|result|score)s?)?\s+(?:is|are)\s+(?:needed|required|necessary)|you\s+(?:do\s+not|don't)\s+need\s+(?:an?\s+)?assessments?|without\s+an?\s+assessment|(?:aapko\s+)?assessment\s+ki\s+(?:zaroorat|zarurat|jarurat)\s+nahi(?:n)?\s+hai|(?:आपको\s+)?(?:आकलन|असेसमेंट)\s+की\s+ज\u093C?रूरत\s+नहीं\s+है)(?:\s+(?:to|for)\s+(?:see|get|find|know|have|start|explore|suggest|name)\b[^,:;.!?।\n]*)?`;
+const STIFF_CLAUSE = new RegExp(String.raw`^(\s*(?:[-*•]|\d+[.)])\s+)?${STIFF_PHRASE}\s*[:;]\s*(?=\S)`, "iu");
+const STIFF_SENTENCE = new RegExp(String.raw`^\s*(?:[-*•]|\d+[.)])?\s*${STIFF_PHRASE}\s*[.!।]?\s*$`, "iu");
+/** The saved target countries: the newest the student confirmed in the chat; only when there is none, the signed profile's. Every alias of the key counts. */
+const savedTargets = (facts: readonly { key: string; value: string; source?: string }[]): Set<string> => {
+  const targets = facts.filter((f) => canonicalPreferenceKey(f.key) === "target_country" || /^(?:preferred|target|destination|study|chosen)[-_ ]?(?:countr(?:y|ies)|destinations?)$/iu.test(f.key.trim()));
+  const own = targets.find((f) => f.source === "student-confirmed");
+  return new Set((own ? [own] : targets).flatMap((f) => countriesInLocalized(f.value)));
+};
+const TARGET_CLAIM = /\b(?:your|aap(?:k[aeio]|ke))\s+(?:target|preferred|chosen|favou?rite|dream|pasandida)\s+(?:countr(?:y|ies)|destinations?|des?h|deshon)(?![\p{L}\p{M}])|\bas\s+your\s+target\b|आप(?:का|के|की)\s+(?:लक्ष्य|पसंदीदा|पसंद\s+का|चुने\s+हुए|चुना\s+हुआ|टारगेट)\s+(?:देश|देशों|डेस्टिनेशन)/iu;
+/** A sentence that calls a country the student's target is shown only when the saved details say so; a waiting value is never one. */
+function savedTargetOnly(sentence: string, saved: ReadonlySet<string>): boolean {
+  if (!TARGET_CLAIM.test(sentence)) return true;
+  const named = countriesInLocalized(sentence);
+  return saved.size > 0 && named.length > 0 && named.every((c) => saved.has(c));
 }
-export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ideas: string, ask: string | undefined, earlier: readonly { role?: string; text: string }[] = [], facts: readonly { key: string; value: string }[] = []): string | undefined {
-  const opened = ideas.normalize("NFC").replace(STIFF_OPENING, () => "").replace(/^\p{Ll}/u, (c) => c.toUpperCase());
-  const parts = onlySavedTarget(opened.split(/(?<=[.!?।])\s+/u), facts);
-  if (parts.length === 0 || claimsResult(parts[0]!)) return undefined;
-  ideas = parts.join(" ");
-  const kept = parts.some(claimsResult) ? parts.filter((p) => !claimsResult(p)).join(" ") : ideas;
+export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ideas: string, ask: string | undefined, earlier: readonly { role?: string; text: string }[] = [], facts: readonly { key: string; value: string; source?: string }[] = []): string | undefined {
+  // The text is cut into sentences and lines and put back with the breaks it had; a text where nothing goes is returned as written.
+  const pieces = ideas.normalize("NFC").split(/(\n+|(?<=[.!?।])[ \t]+)/u);
+  const units: string[] = [], seps: string[] = [];
+  for (let i = 0; i < pieces.length; i += 2) { units.push(pieces[i]!); seps.push(pieces[i + 1] ?? ""); }
+  const saved = savedTargets(facts);
+  const keep: { text: string; sep: string }[] = [];
+  units.forEach((unit, i) => {
+    if (unit.trim() === "") { keep.push({ text: unit, sep: seps[i]! }); return; }
+    if (STIFF_SENTENCE.test(unit)) return;
+    const stripped = unit.replace(STIFF_CLAUSE, (_m, bullet?: string) => bullet ?? "");
+    const text = stripped === unit ? unit : stripped.replace(/^(\s*(?:[-*•]|\d+[.)])\s+)?(\p{Ll})/u, (_m, b: string | undefined, c: string) => `${b ?? ""}${c.toUpperCase()}`);
+    if (!savedTargetOnly(text, saved)) return;
+    keep.push({ text, sep: seps[i]! });
+  });
+  const join = (list: readonly { text: string; sep: string }[]): string => list.map((u, i) => (i < list.length - 1 ? u.text + (u.sep === "" ? " " : u.sep) : u.text)).join("").trim();
+  const parts = keep.filter((u) => u.text.trim() !== "");
+  if (parts.length === 0 || claimsResult(parts[0]!.text)) return undefined;
+  ideas = join(parts);
+  const kept = parts.some((u) => claimsResult(u.text)) ? join(parts.filter((u) => !claimsResult(u.text))) : ideas;
   // 25 Dec (S-WN, phone): the model gave no question back, so the talk stopped there.
   const more = kept.trimEnd().endsWith("?") ? "" : `\n\n${ask && !claimsResult(ask) ? ask : TOLD_CAREERS[lang].pick}`;
   // 24 Dec (S-25, S-WN): the full notice stands once in a talk; the next reply says in one short line that this is still no assessment result.

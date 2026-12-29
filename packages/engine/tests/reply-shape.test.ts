@@ -1111,3 +1111,46 @@ test("S-25 told careers: a sentence naming a target country the saved details do
   const talk = toldCareersText("None finished.", "en", "Canada has co-op programmes. Which first?", undefined, [], facts)!;
   assert.match(talk, /Canada has co-op programmes/u);
 });
+
+// 29 Dec (review fix E): the stiff opening goes only when it is all there is; breaks stay; Hinglish and Hindi target claims are checked too.
+test("E1: real content that starts like the stiff phrase is kept; Hinglish and Hindi stiff openings go", () => {
+  const none = "None finished.";
+  const keep1 = toldCareersText(none, "en", "Without an assessment, I cannot rank them, but robotics fits you because you build drones. Which one first?", undefined)!;
+  assert.match(keep1, /Without an assessment, I cannot rank them, but robotics fits you/u, keep1);
+  const keep2 = toldCareersText(none, "en", "You do not need an assessment to apply, but drone engineering fits your interest. Which first?", undefined)!;
+  assert.match(keep2, /to apply, but drone engineering/u, keep2);
+  const hl = toldCareersText(none, "hi-Latn", "Assessment ki zaroorat nahi hai: drone engineering aapke shauk se milti hai. Pehle kaun si?", undefined)!;
+  assert.doesNotMatch(hl, /zaroorat/u, hl);
+  assert.match(hl, /Drone engineering aapke shauk/u, hl);
+  const hi = toldCareersText(none, "hi", "आकलन की ज़रूरत नहीं है: ड्रोन इंजीनियरिंग आपके शौक से मिलती है। पहले कौन सी?", undefined)!;
+  assert.doesNotMatch(hi, /ज़रूरत नहीं/u, hi);
+  assert.match(hi, /ड्रोन इंजीनियरिंग आपके शौक/u, hi);
+});
+
+test("E2: paragraphs and bullets stay as written; a dropped sentence leaves the other lines alone", () => {
+  const ideas = "Robotics fits you.\n\n- Drone systems\n- Embedded software\n\nWhich first?";
+  const m = toldCareersText("None finished.", "en", ideas, undefined)!;
+  assert.ok(m.endsWith(ideas), m);
+  const cut = toldCareersText("None finished.", "en", "No assessment is needed.\n\n- Drone systems\n- Embedded software\n\nWhich first?", undefined)!;
+  assert.ok(cut.endsWith("- Drone systems\n- Embedded software\n\nWhich first?"), cut);
+});
+
+test("E3: target claims in Hinglish and Hindi are checked against the saved country, a correct Hindi sentence stays", () => {
+  const facts = [{ key: "target-country", value: "Germany", source: "student-confirmed" }];
+  const hl = toldCareersText("None.", "hi-Latn", "Robotics aapko suit karti hai. Aapka target country Canada hai, wahan co-op hota hai. Pehle kaun si?", undefined, [], facts)!;
+  assert.doesNotMatch(hl, /Canada/u, hl);
+  const hi = toldCareersText("None.", "hi", "रोबोटिक्स आपको सूट करती है। आपका लक्ष्य देश कनाडा है। आपके पसंदीदा देश कनाडा में को-ऑप होता है। आपके लक्ष्य देश जर्मनी के लिए यह अच्छा है। पहले कौन सी?", undefined, [], facts)!;
+  assert.doesNotMatch(hi, /कनाडा/u, hi);
+  assert.match(hi, /जर्मनी के लिए/u, hi);
+});
+
+test("E4: the saved target follows one order: the newest the student confirmed in the chat, else the signed profile; every alias counts", () => {
+  const ideas = "Robotics fits you. Your target country is Germany, which suits it. Your target country is Canada, which has co-op. Which first?";
+  const both = [{ key: "target-country", value: "Germany", source: "pathlynks" }, { key: "preferred_countries", value: "Canada", source: "student-confirmed" }];
+  const m = toldCareersText("None.", "en", ideas, undefined, [], both)!;
+  assert.match(m, /Canada, which has co-op/u, m);
+  assert.doesNotMatch(m, /Germany, which suits/u, m);
+  const signedOnly = toldCareersText("None.", "en", ideas, undefined, [], [{ key: "target-country", value: "Germany", source: "pathlynks" }])!;
+  assert.match(signedOnly, /Germany, which suits/u, signedOnly);
+  assert.doesNotMatch(signedOnly, /Canada, which/u, signedOnly);
+});
