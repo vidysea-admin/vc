@@ -101,3 +101,86 @@ test("old waiting points under sister names are shown once, nothing is deleted",
   assert.deepEqual(rows.map(r => r.value).sort(), ["computers", "music", "science"]);
   assert.equal(await db.collection("profile_facts").countDocuments({ studentId } as never), 5, "every stored row stays");
 });
+
+// 29 Dec (review fix A to C): a detail forgotten, rejected or corrected must not come back from a hidden twin.
+async function seed(db: Site, key: string, value: string, status: "confirmed" | "proposed", extra: Record<string, unknown> = {}) {
+  const id = `${key}-${value}-${status}`;
+  await db.collection("profile_facts").insertOne({ _id: id, factId: id, studentId, key, value, status, source: "chat", proposedAt: new Date(clock += 1000).toISOString(),
+    ...(status === "confirmed" ? { decidedAt: new Date(clock).toISOString() } : { pendingChange: { candidateId: `c-${id}`, version: "v1", value, proposedAt: new Date(clock).toISOString() } }), ...extra } as never);
+  return id;
+}
+const stored = async (db: Site) => (await db.collection("profile_facts").find({ studentId } as never).toArray()).map(r => `${r.key}=${r.value}`).sort();
+
+test("A: forgetting the shown row also removes its hidden twins, other values stay", async () => {
+  const db = site();
+  const shownId = await seed(db, "interest", "computers", "confirmed");
+  await seed(db, "interest_area", "Computers!", "confirmed");
+  await seed(db, "subject_interest", "computers", "proposed");
+  await seed(db, "interest", "music", "confirmed", { additional: true });
+  await decideProfileFact(db, { studentId, factId: shownId, action: "erase" }, { now: tick() });
+  assert.deepEqual(await stored(db), ["interest=music"]);
+  assert.deepEqual(await shown(db), ["music"]);
+});
+
+test("A: forgetting a stream also removes the same stream under a sister name, a different value stays", async () => {
+  const db = site();
+  const id = await seed(db, "stream", "science", "confirmed");
+  await seed(db, "study_plan", "science", "proposed");
+  await seed(db, "preferred_stream", "commerce", "proposed");
+  await decideProfileFact(db, { studentId, factId: id, action: "erase" }, { now: tick() });
+  assert.deepEqual(await stored(db), ["preferred_stream=commerce"]);
+});
+
+test("A: a rejected offer removes its waiting twins but never a saved row", async () => {
+  const db = site();
+  await seed(db, "interest", "computers", "confirmed");
+  const w = await seed(db, "subject_interest", "robotics", "proposed");
+  await seed(db, "interest_area", "Robotics", "proposed");
+  const row = (await listProfileFacts(db, { studentId })).find(r => r.value.toLowerCase() === "robotics")!;
+  await decideProfileFact(db, { studentId, factId: row.factId, action: "reject", candidateId: row.pendingChange!.candidateId, expectedVersion: row.pendingChange!.version, value: row.value }, { now: tick() });
+  assert.deepEqual(await stored(db), ["interest=computers"]);
+  assert.ok(w);
+});
+
+test("A: a correction leaves one row with the new value and no twin of the old one", async () => {
+  const db = site();
+  const id = await seed(db, "stream", "science", "confirmed");
+  await seed(db, "study_plan", "Science", "confirmed");
+  await seed(db, "academic_stream", "arts", "confirmed");
+  await decideProfileFact(db, { studentId, factId: id, action: "correct", value: "commerce" }, { now: tick() });
+  assert.deepEqual(await stored(db), ["academic_stream=arts", "stream=commerce"]);
+  assert.deepEqual(await shown(db), ["arts", "commerce"].filter(v => v !== "arts" || true).sort());
+});
+
+test("A: forgetting a saved row clears a twin's offer of the same value without touching its saved value", async () => {
+  const db = site();
+  const id = await seed(db, "stream", "science", "confirmed");
+  const other = await seed(db, "study_plan", "arts", "confirmed", { pendingChange: { candidateId: "x", version: "v", value: "science", proposedAt: new Date().toISOString() } });
+  await decideProfileFact(db, { studentId, factId: id, action: "erase" }, { now: tick() });
+  const row = await db.collection("profile_facts").findOne({ _id: other, studentId } as never) as { value: string; pendingChange?: unknown };
+  assert.equal(row.value, "arts");
+  assert.equal(row.pendingChange, undefined);
+});
+
+test("B: a sister key with another value changes the saved row, it does not make a second one", async () => {
+  const db = site();
+  await save(db, "stream", "science");
+  const w = await proposeProfileFact(db, { studentId, key: "study_plan", value: "commerce" }, { now: tick() });
+  assert.ok(w);
+  assert.equal(w.key, "stream");
+  assert.equal(w.value, "science");
+  assert.equal(w.pendingChange?.value, "commerce");
+  assert.equal((await stored(db)).length, 1);
+  const back = await save(db, "stream", "arts");
+  assert.ok(back);
+});
+
+test("C: a waiting twin never hides the saved row", async () => {
+  const db = site();
+  await seed(db, "interest", "computers", "confirmed");
+  await seed(db, "interest_area", "Computers!", "proposed", { proposedAt: new Date(clock += 5000).toISOString() });
+  const rows = await listProfileFacts(db, { studentId });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]!.status, "confirmed");
+  assert.equal(rows[0]!.key, "interest");
+});
