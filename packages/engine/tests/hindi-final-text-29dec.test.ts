@@ -28,6 +28,15 @@ test("address: a bare address is replaced by the name of the source it belongs t
   assert.equal(withoutBodyAddresses(`The rules are at ${u}.`, [{ url: "https://other.example/x", title: "Other" }], ""), "The rules are at.");
 });
 
+test("address: the two sites' own page links stay (the widget draws them as buttons); another site's address goes", () => {
+  const own = "Your shortlist is here.\n\nhttps://dev-new.vidysea.com/student/journey-details?section=favourites";
+  assert.equal(withoutBodyAddresses(own, [], ""), own);
+  const mixed = "Open https://preprodpathlynks.vidysea.com/profile or read https://www.legislation.gov.au/x.";
+  assert.equal(withoutBodyAddresses(mixed, [], ""), "Open https://preprodpathlynks.vidysea.com/profile or read.");
+  assert.equal(withoutBodyAddresses("Open (https://dev-new.vidysea.com/a) now", [], ""), "Open (https://dev-new.vidysea.com/a) now");
+  assert.equal(withoutBodyAddresses("Open https://notvidysea.com/a now", [], ""), "Open now");
+});
+
 test("address: kept when the student asked for the address, and plain text is untouched", () => {
   const u = "https://pathlynks.vidysea.com/signup";
   const said = `The site is ${u}.`;

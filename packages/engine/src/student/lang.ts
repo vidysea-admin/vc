@@ -2967,20 +2967,27 @@ const ADDRESS_LEAD = String.raw`(?:(?<![\p{L}\p{M}])(?:see|source|sources|link|d
 const hostOf = (u: string): string | undefined => { try { return new URL(/^www\./iu.test(u) ? `https://${u}` : u).host.replace(/^www\./iu, ""); } catch { return undefined; } };
 
 /**
- * 29 Dec (unit hindi): the sources are listed under the reply, so its body holds no raw web address. A bracketed or "see" address is dropped with
- * its brackets; a bare one becomes the name of the source it belongs to, or goes. Kept when the student asked for the address itself.
+ * 29 Dec (unit hindi): the sources are listed under the reply, so its body holds no raw address of another site. A bracketed or "see" address is
+ * dropped with its brackets; a bare one becomes the name of the source it belongs to, or goes. Kept: an address the student asked for, and the
+ * two sites' own page links (vidysea.com and its subdomains: the page link lines the widget draws as buttons).
  */
+const OWN_SITE_HOST = /(?:^|\.)vidysea\.com$/iu;
 export function withoutBodyAddresses(text: string, sources: readonly { url?: string | undefined; title?: string | undefined }[], question: string): string {
   if (!new RegExp(ADDRESS_SRC, "iu").test(text) || ADDRESS_ASK_RE.test(question)) return text;
-  let out = text
-    .replace(new RegExp(String.raw`\[([^\]\n]{1,200})\]\(\s*${ADDRESS_SRC}\s*\)`, "giu"), "$1")
-    .replace(new RegExp(String.raw`\s*[(\[（]\s*${ADDRESS_LEAD}${ADDRESS_SRC}\s*[)\]）]`, "giu"), "")
-    .replace(new RegExp(String.raw`\s*${ADDRESS_LEAD}${ADDRESS_SRC}`, "giu"), (m) => {
-      const url = new RegExp(ADDRESS_SRC, "iu").exec(m)![0];
-      const host = hostOf(url);
-      const s = sources.find((x) => x.title && x.url && (x.url === url || (host !== undefined && hostOf(x.url) === host)));
-      return s ? ` ${s.title}` : "";
-    });
+  let removed = false;
+  const one = new RegExp(ADDRESS_SRC, "iu");
+  const all = new RegExp(String.raw`\[([^\]\n]{1,200})\]\(\s*${ADDRESS_SRC}\s*\)|\s*[(\[（]\s*${ADDRESS_LEAD}${ADDRESS_SRC}\s*[)\]）]|\s*${ADDRESS_LEAD}${ADDRESS_SRC}`, "giu");
+  let out = text.replace(all, (m: string, label?: string) => {
+    const url = one.exec(m)![0];
+    const host = hostOf(url);
+    if (host !== undefined && OWN_SITE_HOST.test(host)) return m;
+    removed = true;
+    if (label !== undefined) return label;
+    if (/^\s*[(\[（]/u.test(m)) return "";
+    const s = sources.find((x) => x.title && x.url && (x.url === url || (host !== undefined && hostOf(x.url) === host)));
+    return s ? ` ${s.title}` : "";
+  });
+  if (!removed) return text;
   out = out.replace(/[ \t]{2,}/gu, " ").replace(/[ \t]+([.,;:!?।])/gu, "$1").replace(/,\s*([.!?।])/gu, "$1").replace(/\(\s*\)/gu, "");
   return out;
 }
