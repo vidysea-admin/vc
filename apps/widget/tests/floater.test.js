@@ -9043,3 +9043,39 @@ test('S-29 reads: another login on the same tab drops every cached read; an owne
   assert.doesNotMatch(q.shadow.textContent,/Titles of account A/);
   q.h.destroy();
 });
+
+test("30 Dec: the general-knowledge note stands directly under the reply text, before the cards and buttons; the real Sources fold stays last; a reopened chat draws the same", async () => {
+  const reply = { state: "ok", message: "German public universities usually charge no tuition.", claims: [], sources: [], answerBasis: "model_knowledge", ui: c1Surface() };
+  const q = setup({}, { fetch: async () => resp(200, reply) });
+  q.h.open();
+  await sendText(q, "fees in Germany?");
+  const bubble = q.log.findAll(hasClass("bot")).filter((n) => n.textContent.indexOf(reply.message) === 0).pop();
+  assert.ok(bubble, "the reply");
+  const kids = Array.from(bubble.children);
+  const at = (test) => kids.findIndex(test);
+  const noteAt = at((n) => hasClass("basis")(n)), cardAt = at((n) => n !== bubble && n.textContent.indexOf("University Search") >= 0);
+  assert.ok(noteAt >= 0 && cardAt >= 0, "note and card are both drawn");
+  assert.ok(noteAt < cardAt, "the note comes before the card: " + noteAt + " < " + cardAt);
+  assert.ok(noteAt === 0 || kids[noteAt - 1].textContent.indexOf(reply.message) === 0, "directly under the text, nothing drawn between");
+  assert.equal(q.log.findAll(hasClass("basis")).length, 1);
+  q.h.destroy();
+  // a reply with real sources: no note, the Sources fold is still after the card as before
+  const sourced = { state: "ok", message: "Sourced reply.", claims: [], sources: [{ id: "a", kind: "toc", title: "Course guide" }], answerBasis: "model_knowledge", ui: c1Surface() };
+  const s = setup({}, { fetch: async () => resp(200, sourced) });
+  s.h.open();
+  await sendText(s, "q");
+  assert.equal(s.log.findAll(hasClass("basis")).length, 0);
+  assert.equal(s.log.findAll(hasClass("src")).length, 1);
+  s.h.destroy();
+  // restored chat
+  const f = authFetch((url) => url === AUTH_BASE + '/threads/owned-1' ? resp(200, { threadId: 'owned-1', turns: [
+    { turnId: 'a', role: 'user', text: 'Hostels?', at: '2026-10-27T10:01:00Z' },
+    { turnId: 'b', role: 'assistant', text: 'Hostels cost about 400 euros.', at: '2026-10-27T10:02:00Z', claims: [], sources: [], answerBasis: 'model_knowledge' },
+  ] }) : null);
+  const r = setup(AUTH_CFG(), { fetch: f }); await r.h.ready; r.h.open();
+  const note = r.log.findAll(hasClass("basis"));
+  assert.equal(note.length, 1);
+  const holder = r.log.findAll(hasClass("bot")).find((n) => n.textContent.indexOf("Hostels cost") === 0);
+  assert.ok(holder && Array.from(holder.children).indexOf(note[0]) >= 0, "the note is inside the reply bubble");
+  r.h.destroy();
+});

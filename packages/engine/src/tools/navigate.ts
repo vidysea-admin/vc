@@ -2697,6 +2697,20 @@ export function shortlistItem(text: string): string | undefined {
     .replace(/^\s*(?:(?:hi|hello|hey|ok|okay|please|pls|plz|kindly|can|could|will|would|you|कृपया)[,\s]+)*/iu, "").replace(/(?:[,\s]+(?:please|pls|plz|ko|को|for me))+\s*$/iu, "");
   return rest.replace(/\s+/gu, " ").trim();
 }
+/** 30 Dec (w16 speed): the one university an add item writes in full after "at" or "from", beside a programme ("masters in computer science at University of Kassel"), or undefined.
+ *  The site's search for that name alone answers in well under a second, the one for the whole ask in 3 to 7 s. Several names, a short name ("TUM") and an item without a programme give none. */
+export function shortlistUniversityWords(item: string): string | undefined {
+  const t = item.normalize("NFC").replace(/\s+/gu, " ").trim();
+  if (t.length > 160 || /[,;|&\n]|(?<![\p{L}\p{M}])(?:and|or|plus|aur|ya)(?![\p{L}\p{M}])/iu.test(t)) return undefined;
+  const m = /^(.{3,100})\s+(?:at|from)\s+(?:the\s+)?(.{3,70})$/iu.exec(t);
+  if (!m || !namesAPick(m[1]!) || !/^[\p{L}.'’-]+(?:\s+[\p{L}.'’-]+){0,6}$/u.test(m[2]!) || !/(?<![\p{L}\p{M}])(?:universit\p{L}*|institut\p{L}*|college|hochschule)(?![\p{L}\p{M}])/iu.test(m[2]!)) return undefined;
+  // Only the name goes out: a word that starts another sentence ("we are broke", "my dad ...") or a preposition means more than a name was written.
+  if (NOT_IN_A_NAME_RE.test(m[2]!.replace(/(?<![\p{L}\p{M}])(?:universit\p{L}*|institut\p{L}*|college)\s+of\b/giu, " "))) return undefined;
+  // "University of X" keeps at most four words after "of"; any other form ends in its university word or keeps at most three words after it ("Institute of Technology Delhi").
+  const tail = /^(?:.*?\s)?(?:universit\p{L}*|institut\p{L}*|college|hochschule)(?![\p{L}\p{M}])\s*(.*)$/iu.exec(m[2]!)?.[1] ?? "";
+  return tail.split(/\s+/u).filter(Boolean).length > (/^of\s/iu.test(tail) ? 5 : 3) ? undefined : m[2]!;
+}
+const NOT_IN_A_NAME_RE = /(?<![\p{L}\p{M}'’])(?:at|from|in|on|to|with|without|by|i|i['’]?m|me|my|mine|we|us|our|you|your|he|she|his|her|they|them|their|it|its|this|that|is|are|am|was|were|be|been|have|has|had|having|do|does|did|can|cannot|can['’]?t|could|will|would|want|need|feel|feeling|because|but|so|if|when|who|which|what|where|how|why|not|no|please|also|too|now|then|as|main|mai|mein|hum|mera|meri|mere|mujhe|hai|hain|hoon|hu|tha|ka|ki|ke|ko|se|par|kyunki|lekin|nahi|nahin|sab|bhi)(?![\p{L}\p{M}])/iu;
 /** VY-G-097: the site answered and lists nothing (total 0, no rows), as opposed to a failed or malformed reply. */
 export function isEmptySiteSearch(body: unknown): boolean {
   const data = (body as { data?: unknown } | null | undefined)?.data as { total?: unknown; universities?: unknown } | null | undefined;

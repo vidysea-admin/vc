@@ -2633,6 +2633,29 @@
       else m = r.message;
       if (r.state === "escalated") { addHelpline(m); return; }
       var bubbleEl, claimSlot;
+      // r36 review: the engine's page-only source (a bare path made a link) is not a source of the answer, so it is never listed.
+      var listed = r.sources.filter(function (s) { return !s.page; });
+      var links = linksBlock(r.state === "no_sourced_answer" ? listed.filter(function (s) { return s.href; }) : listed, lang);
+      // 30 Dec (w16, S-grader): the "own knowledge" note stands directly under the reply text, before the page buttons, cards and chips, so it is not read as one more answer option.
+      // The real Sources fold stays at the end; a reply with real sources has no such note.
+      function addBasis() {
+        if (links || !r.modelKnowledge || r.state === "sign_in_required") return;
+        var basis = el(doc, "details", "src basis");
+        // 28 Dec: two graders read the bare "Sources" with nothing to count as an empty line; the label now says what the answer rests on
+        // 29 Dec (S-HI): the label follows the reply's own script and the student's last line, in Hindi, Hinglish or English (a signed-in chat has no fixed page language).
+        var bl10 = lang === "hi" || /[\u0900-\u097f]/.test(m) ? "hi" : lastSaidHinglish() || hinglishCount(m) >= 2 ? "hi-Latn" : subjectLang() === "hi" ? "hi" : "en";
+        var heading = el(doc, "summary", "lbl", bl10 === "hi" ? "सामान्य जानकारी पर आधारित (कृपया जाँच लें)" : bl10 === "hi-Latn" ? "Yeh aam jaankari hai, ek baar check kar lein" : "Based on general knowledge (please check)");
+        var bl = el(doc, "div", "srclist");
+        var note = el(doc, "span", "basisnote", bl10 === "hi" ? "यह जवाब मेरी अपनी जानकारी पर आधारित है। मुझे कोई प्रासंगिक स्रोत नहीं मिला।" : bl10 === "hi-Latn" ? "Yeh jawab meri apni jaankari se hai; mujhe is par koi source nahi mila." : "From my own knowledge: I did not find a relevant source.");
+        if (lang || bl10 !== "en") {
+          heading.setAttribute("lang", lang || bl10);
+          note.setAttribute("lang", lang || bl10);
+        }
+        basis.appendChild(heading);
+        bl.appendChild(note);
+        basis.appendChild(bl);
+        bubbleEl.appendChild(basis);
+      }
       // PL-23 (1 Dec): a web-grounded answer (no knowledge-base claim, but real links) is an answer, not a "could not find" note
       var webAnswer = r.state === "no_sourced_answer" && !!m && r.sources.some(function (s) { return s.href && !s.page; });
       if (r.state === "no_sourced_answer" && !webAnswer) {
@@ -2640,6 +2663,7 @@
         if (!m && lang) bubbleEl.setAttribute("lang", lang);
         // 29 Dec (S-24): a comparison shown as a general-knowledge note is a real table too
         if (m) drawShaped(bubbleEl, m);
+        addBasis();
         addPageButtons(bubbleEl, pages.buttons);
         // 25 Dec (T-05): the note told the student to sign in and gave no button
         if (r.signInSuggested === true) addSignIn(bubbleEl, lang);
@@ -2676,10 +2700,12 @@
         }
         // 28 Dec: a two-country comparison block of official figures becomes one table (the saved history text stays the engine's text)
         if (!evidence && !claimSlot && !ranking && !liveRecord) drawShaped(bubbleEl, m);
+        if (!(evidence && r.state === "ok")) addBasis();
         if (evidence && r.state === "ok") {
           var localLine = el(doc,"div","",m);
           bubbleEl.textContent = "";
           bubbleEl.appendChild(localLine);
+          addBasis();
           try {
             if (ranking || liveRecord) {
               evidenceLines.push({line:localLine,original:neutral});
@@ -2724,28 +2750,7 @@
         });
         (claimSlot || bubbleEl).appendChild(ul);
       }
-      // r36 review: the engine's page-only source (a bare path made a link) is not a source of the answer, so it is never listed.
-      var listed = r.sources.filter(function (s) { return !s.page; });
-      var links = linksBlock(r.state === "no_sourced_answer" ? listed.filter(function (s) { return s.href; }) : listed, lang);
       if (links) bubbleEl.appendChild(links);
-      // 2 Dec (Umesh): the "own knowledge" note goes in the same closed Sources dropdown as real sources, not as an open line under the reply
-      else if (r.modelKnowledge && r.state !== "sign_in_required") {
-        var basis = el(doc, "details", "src basis");
-        // 28 Dec: two graders read the bare "Sources" with nothing to count as an empty line; the label now says what the answer rests on
-        // 29 Dec (S-HI): the label follows the reply's own script and the student's last line, in Hindi, Hinglish or English (a signed-in chat has no fixed page language).
-        var bl10 = lang === "hi" || /[\u0900-\u097f]/.test(m) ? "hi" : lastSaidHinglish() || hinglishCount(m) >= 2 ? "hi-Latn" : subjectLang() === "hi" ? "hi" : "en";
-        var heading = el(doc, "summary", "lbl", bl10 === "hi" ? "सामान्य जानकारी पर आधारित (कृपया जाँच लें)" : bl10 === "hi-Latn" ? "Yeh aam jaankari hai, ek baar check kar lein" : "Based on general knowledge (please check)");
-        var bl = el(doc, "div", "srclist");
-        var note = el(doc, "span", "basisnote", bl10 === "hi" ? "यह जवाब मेरी अपनी जानकारी पर आधारित है। मुझे कोई प्रासंगिक स्रोत नहीं मिला।" : bl10 === "hi-Latn" ? "Yeh jawab meri apni jaankari se hai; mujhe is par koi source nahi mila." : "From my own knowledge: I did not find a relevant source.");
-        if (lang || bl10 !== "en") {
-          heading.setAttribute("lang", lang || bl10);
-          note.setAttribute("lang", lang || bl10);
-        }
-        basis.appendChild(heading);
-        bl.appendChild(note);
-        basis.appendChild(bl);
-        bubbleEl.appendChild(basis);
-      }
       if (auth && r.profile && r.profile.length) { // signed-in only: an anonymous visitor has no profile, whatever a reply carries
         bubbleEl.appendChild(chipRow("used", "From your profile", r.profile.map(function (f) { return chip(factName(f.key) + ": " + f.value + (f.from ? " · " + f.from : "")); })));
       }

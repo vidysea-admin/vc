@@ -174,7 +174,7 @@ import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, talkAspect, talkL
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
 export const withProductionVidyseaLinks = (text: string): string => text.replace(DEV_VIDYSEA_ORIGIN, VIDYSEA_PRODUCTION);
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SHORTLIST_SEARCH_TIMEOUT_MS, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchBroadMatch, siteSearchBroadText, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, matchSeveral, matchShortlist, namesAPick, refusesChange, type SeveralPicks, shortlistChangeAsk, shortlistItem, shortlistNamesIn, shortlistRows, type ShortlistPick, withoutProgrammeWords, siteSearchFor, programmeCountryChoice, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPricingGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SHORTLIST_SEARCH_TIMEOUT_MS, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchBroadMatch, siteSearchBroadText, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, matchSeveral, matchShortlist, namesAPick, refusesChange, type SeveralPicks, shortlistChangeAsk, shortlistItem, shortlistNamesIn, shortlistRows, shortlistUniversityWords, type ShortlistPick, withoutProgrammeWords, siteSearchFor, programmeCountryChoice, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPricingGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -660,6 +660,16 @@ function factListRows(value: string): { rows: string[]; more: number; atLeast: b
   return { rows: rows.slice(0, FACT_LIST_MAX_ROWS), more: more + Math.max(0, rows.length - FACT_LIST_MAX_ROWS), atLeast: siteCut };
 }
 
+/** 30 Dec (w16): under a cut shortlist, how many rows are shown, how many there are, and where the rest is. "At least" when the site's own list was cut as well. Hindi and Hinglish not human-vetted. */
+function shortlistMoreLine(list: { more: number; atLeast: boolean }, shown: number, lang: "en" | "hi-Latn" | "hi"): string[] {
+  if (list.more <= 0 && !list.atLeast) return [];
+  const total = shown + list.more;
+  const of = list.atLeast
+    ? (list.more > 0 ? { en: `Showing ${shown} of at least ${total}.`, "hi-Latn": `${total} mein se kam se kam ${shown} dikh rahe hain.`, hi: `कम से कम ${total} में से ${shown} दिख रहे हैं।` }
+      : { en: `Showing ${shown}, and there are more.`, "hi-Latn": `${shown} dikh rahe hain, aur bhi hain.`, hi: `${shown} दिख रहे हैं, और भी हैं।` })[lang]
+    : { en: `Showing ${shown} of ${total}.`, "hi-Latn": `${total} mein se ${shown} dikh rahe hain.`, hi: `${total} में से ${shown} दिख रहे हैं।` }[lang];
+  return [`${of} ${{ en: "The full list is on your Shortlisted page.", "hi-Latn": "Poori list aapke Shortlisted page par hai.", hi: "पूरी सूची आपके Shortlisted पेज पर है।" }[lang]}`];
+}
 // ---- 29 Dec (w6 after): "what are my test scores?" on Vidysea, answered from the signed profile's `test_scores` list ----------------------------------
 // The list itself is asked for: "my test scores", "my IELTS score", "mere scores". A sentence that wants a use of the scores (a university, a need, a fit)
 // or another kind of score is not this ask; neither is a statement of a score or a second record in the same sentence.
@@ -4780,7 +4790,7 @@ export interface StudentTurnProbe {
 }
 const turnProbeScope = new AsyncLocalStorage<StudentTurnProbe>();
 /** 26 Dec (speed): this turn's early guest screen and early signed-in library search, each with its text. Set per run by `runStudentTurn`: the compiled graph is shared by all students. */
-const turnScreenScope = new AsyncLocalStorage<{ ahead?: { text: string; run: Promise<SafetyScreenVerdict> }; kb?: { query: string; run: Promise<SearchToolOutput> } }>();
+const turnScreenScope = new AsyncLocalStorage<{ ahead?: { text: string; run: Promise<SafetyScreenVerdict> }; kb?: { query: string; run: Promise<SearchToolOutput> }; shortlist?: { uni: string; run: Promise<ShortlistPick[] | undefined> } }>();
 /** B2-1 step 1: the runs that already sent their one lead line. */
 const leadSent = new WeakSet<StudentTurnProbe>();
 /** Runs one step and reports its duration to the run's probe (when it listens). The step's result and errors pass through unchanged. */
@@ -5398,6 +5408,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const run = timedStage("kb_search", async () => deps.kb.searchKb(query));
         run.catch(() => undefined);
         turnStore.kb = { query, run };
+      }
+      // 30 Dec (w16 speed): "add <programme> at <university> to my shortlist" looks the university up by its name alone, beside the decision (that search answers in under a second).
+      if (signedDecision && turnStore && redactPersonalIdentifiers(input.text, deps.speakers, []) === input.text) {
+        const quick = quickShortlistSearch(input);
+        if (quick) { quick.run.catch(() => undefined); turnStore.shortlist = quick; }
       }
       const matchText = textForMatching(input.text);
       const directGuidance = input.mode !== "anonymous" ? undefined
@@ -6825,7 +6840,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const complete = options.every(o=>o.programme && o.university);
     const recordRows:RecordRows | undefined = signed && complete && !incompleteSignedRow
       ? {kind:"shortlist",rows:options.map(o=>[o.programme,o.university])} : undefined;
-    const lines = [head,...(recordRows ? recordLines(recordRows) : names.map(n=>"- "+n)),...(signed ? factListMoreLine(signed,language) : [])];
+    const lines = [head,...(recordRows ? recordLines(recordRows) : names.map(n=>"- "+n)),...(signed ? shortlistMoreLine(signed,options.length,language) : [])];
     // Compare only the verified fields in this snapshot. Sending a reconstructed
     // student question to search would expose names to the KB and its web fallback.
     if (compare) {
@@ -8091,6 +8106,24 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const noList = nextChips.length === 0 && exploreWords(input.text) === exploreWords(SAVE_SHORTLIST_ASK) ? `${words.noList} ` : "";
     return { result: movedReply(input, `${noList}${words.which} ${nextChips.length > 0 ? words.choose : words.type}`, nextChips.length > 0 ? { nextChips } : {}) };
   }
+  /** A slow quick search never holds the turn: it began with the turn, and after this wait the full search goes on without it. */
+  const QUICK_SEARCH_WAIT_MS = 1_200;
+  const withinMs = async <T,>(run: Promise<T>, ms: number): Promise<T | undefined> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try { return await Promise.race([run, new Promise<undefined>((done) => { timer = setTimeout(() => done(undefined), ms); })]); } finally { clearTimeout(timer); }
+  };
+  /** 30 Dec (w16 speed): the site's search for the one university an add ask names in full, started at once and read by `shortlistReply` only when it names the same university.
+   *  Only a signed-in student of a Vidysea partner with the search on, a plain add that is not for PathLynks, and time for a search. The words are those of the address rules. */
+  function quickShortlistSearch(input: StudentTurnInput): { uni: string; run: Promise<ShortlistPick[] | undefined> } | undefined {
+    const site = deps.siteSearch;
+    if (!site || input.mode !== "authenticated" || deps.blockPortalJourney || !(deps.siteSearchTenants ?? []).includes(input.auth.tenantId) || plainAdd(undefined, input.auth.tenantId, input.text) === undefined ||
+      stressSignal(input.text) || refusesChange(input.text) || addLeadKind(input.text) !== "programme") return undefined;
+    const uni = shortlistUniversityWords(tidyWords(shortlistItem(input.text) ?? ""));
+    const search = uni !== undefined && searchWordsAreSafe(uni, input) ? buildSiteSearch({ words: uni, context: uni, countries: [] }) : undefined;
+    const timeoutMs = Math.min(SHORTLIST_SEARCH_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS);
+    if (uni === undefined || !search || timeoutMs < SITE_SEARCH_TIMEOUT_MS) return undefined;
+    return { uni, run: timedStage("site_search", async () => shortlistRows(await site.search(search, { timeoutMs }))).catch(() => undefined) };
+  }
   /** 23 Dec: "add <programme / university> to my shortlist" on Vidysea. The site's own search finds the programme; up to three that fit come as cards whose Shortlist button the
    *  student presses (the widget saves it with their own session, and reads the list back). Nothing is saved here and no name comes from the model. A guest is asked to
    *  sign in and keeps the search. Undefined = the path the turn had (no search on this site, or an unverified session). */
@@ -8130,8 +8163,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const timeoutMs = Math.min(SHORTLIST_SEARCH_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS);
       return timeoutMs >= SITE_SEARCH_TIMEOUT_MS ? timedStage("site_search", async () => shortlistRows(await site.search(q, { timeoutMs }))).catch(() => undefined) : undefined;
     };
-    let rows = await ask(search);
-    let seen = look(rows ?? []);
+    // The quick search (the university's own name) answers first. It stands only when exactly this university gave the match, written in full by the student, with a list that was
+    // not cut at its page size; anything else, or no answer, goes on to the full search below.
+    const early = guest ? undefined : turnScreenScope.getStore()?.shortlist;
+    const quickRows = early && names.length > 0 && names.every((n) => exploreWords(n).includes(exploreWords(early.uni))) ? await withinMs(early.run, QUICK_SEARCH_WAIT_MS) : undefined;
+    const quick = quickRows && look(quickRows);
+    const quickSure = quick !== undefined && quick.found.length > 0 && quick.missed.length === 0 && !quick.more &&
+      quick.found.every((r) => exploreWords(early!.uni).includes(exploreWords(r.university)) && quickRows!.filter((x) => x.universityId === r.universityId).length < 20);
+    let rows = quickSure ? quickRows : await ask(search);
+    let seen = quickSure ? quick! : look(rows ?? []);
     // One search for several names may hold only some of them: each one that is missing gets a search of its own before the chat says that it is not there.
     const unread = new Set<string>();
     if (rows !== undefined && seen.missed.length > 0) {
