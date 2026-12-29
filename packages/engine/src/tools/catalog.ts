@@ -1763,14 +1763,22 @@ const OTHERS_WISH = /^\s*(?:and\s+|aur\s+|और\s+)?(?:my|our|mere|mera|meri|ha
 const OTHERS_BARE = /^\s*(?:and\s+|aur\s+|और\s+)?(?:(?:the|all)\s+)?(?:brother|sister|friends?|cousin|parents?|mother|father|mom|mum|dad|mummy|papa|uncle|aunt|family|teacher|bhai|bhaiya|behen|didi|dost|gharwale?|भाई|बहन|दीदी|दोस्त|माता|पिता|मम्मी|पापा|परिवार|घरवाले)(?![\p{L}\p{M}])[^.,;!?।\n]*(?<![\p{L}\p{M}])(?:wants?|says?|said|likes?|prefers?|lives?|studies|works|went|is|are|chaht[eai]|bolt[eai]|keht[eai]|reht[eai]|(?:raha|rahi|rahe)\s+(?:hai|hain|h)|चाहत[ेाी]|बोलत[ेाी]|कहत[ेाी]|रहत[ेाी]|(?:रहा|रही|रहे)\s+(?:है|हैं))(?![\p{L}\p{M}])/iu;
 const SPEAKS_OF_SELF = /(?<![\p{L}\p{M}])(?:i|we|main|mai|hum|mujhe|hu|hun|hoon|मैं|मुझे|हम|हूँ|हूं)(?![\p{L}\p{M}])/iu;
 const LIVES_IN = /(?<![\p{L}\p{M}])(?<!(?:if|when|once|after|agar|that)\s)(?:i(?:['\u2019]ve|\s+have|\s+used\s+to)?\s+(?:lived?|stay(?:ed)?|work(?:ed)?|studied|been|was\s+born|grew\s+up)|(?:i\s+(?:am|was)|i['\u2019]m)(?:\s+(?:now|currently|already|living|staying|based|originally|studying|working))?)\s+(?:now\s+|currently\s+)?(?:in|from)\s+((?:the\s+)?\p{L}+(?:\s+\p{L}+)?)|([\p{L}\p{M}]+)\s+(?:mein|me|में)\s+(?:r[ae]h(?!n)\w+|रह(?!न)\S+|tha|thi|kaam\s+kart\w+|था|थी|काम\s+करत\S+)/giu;
-const CHOICE = /(?<![\p{L}\p{M}])(?:(?:want|wanna|like|love|plan|planning|going|decided)\s+to\s+(?:go|move|study|settle|apply|choose|pick|do)|i\s+(?:really\s+|only\s+|just\s+|still\s+)?(?:want|prefer|choose|chose|pick|picked)(?!\s+to(?![\p{L}\p{M}]))|(?:i\s+will|i['\u2019]ll)\s+(?:go|choose|pick|apply|take|study)|my\s+(?:target|choice|pick|final\s+choice|first\s+choice|dream)|chalega|chahiye|jaunga|jaungi|jaana?\s+(?:hai|chaht\w+)|karna\s+hai|pakka|final|चलेगा|चाहिए|जाऊँगा|जाऊंगा|जाऊँगी|जाऊंगी|जाना\s+(?:है|चाहत\S+))(?![\p{L}\p{M}])/iu;
+const CHOICE = /(?<![\p{L}\p{M}])(?:(?:want|wanna|like|love|plan|planning|going|decided)\s+to\s+(?:go|move|study|settle|apply|choose|pick|do)|i\s+(?:really\s+|only\s+|just\s+|still\s+)?(?:want|prefer|choose|chose|pick|picked)(?!\s+to(?![\p{L}\p{M}]))|(?:i\s+will|i['\u2019]ll)\s+(?:go|choose|pick|apply|take|study)|my\s+(?:target|choice|pick|final\s+choice|first\s+choice|dream)|chalega|chahiye|jaunga|jaungi|ja+na?\s+(?:hai|chaht\w+)|karna\s+hai|pakka|final|चलेगा|चाहिए|जाऊँगा|जाऊंगा|जाऊँगी|जाऊंगी|जाना\s+(?:है|चाहत\S+))(?![\p{L}\p{M}])/iu;
 const STILL_WEIGHS = /(?<![\p{L}\p{M}])(?:or|between|vs|versus|either|both|compare|comparing|maybe|perhaps|if|agar|ya|shayad|dono|या|शायद|दोनों|अगर)(?![\p{L}\p{M}])/iu;
 const ASKS = /^\s*(?:should|shall|can|could|is|are|do|does|which|what|why|how|kya|kaun\w*|क्या|कौन\S*)(?![\p{L}\p{M}])/iu;
 /** "Germany? No, Ireland" / "Canada. Actually, Ireland": the country right after the correction. */
 const CORRECTION = /(?:^|[.,;!?।]\s*)(?:(?:no|nope|nah|nahi|नहीं)\s*,|(?:actually|sorry|i\s+mean)\s*,?)\s*([^.,;!?।\n]+)(?![^.,;!।\n]*\?)/giu;
+/** 29 Dec (repair 4): a trip that is over ("I visited Germany", "main Germany gaya tha") is no choice either, unless the rest of the message chooses that country. */
+const VISITED = /(?<![\p{L}\p{M}])i(?:['\u2019]ve|\s+have)?\s+(?:(?:also|once|just|already|recently|even)\s+)?(?:been\s+to|went\s+to|gone\s+to|visited|travell?ed\s+to|toured|flew\s+to|seen|saw)\s+((?:the\s+)?\p{L}+(?:\s+\p{L}+)?)|((?:[\p{L}\p{M}]+\s+)?[\p{L}\p{M}]+)\s+(?:(?:gay[aei]|gyi|gya|dekh[aei]|gh(?:u|oo)m[aei]|(?:ja|jaa|dekh|gh(?:u|oo)m)\s+chuk\w+)\s+(?:tha|thi|the|hai|hain|h|hu|hun|hoon)|(?:गया|गई|गयी|गए|देखा|देखी|घूमा|घूमी|(?:जा|देख|घूम)\s+चुक\S+)\s+(?:था|थी|थे|है|हैं|हूँ|हूं))(?![\p{L}\p{M}])/giu;
+/** "Germany is not my choice", "Germany bilkul nahi". */
+const COUNTRY_OFF = /([\p{L}\p{M}]+)\s+(?:(?:is\s+not|isn['\u2019]?t|was\s+not|wasn['\u2019]?t)\s+(?:(?:really|just|quite|at\s+all)\s+)?(?:my|for\s+me|an?\s+option|on\s+my|what\s+i|where\s+i|good|right|suitable)|(?:to\s+|toh\s+)?(?:bilkul|kabhi|ab|बिल्कुल|बिलकुल|कभी|अब)\s+(?:bhi\s+|भी\s+)?(?:nahi|nahin|nhi|mat|नहीं|नही|मत))(?![\p{L}\p{M}])/giu;
 /** 29 Dec (repair 3): said only as a perhaps or a wish, or as not decided. Read only where the country would be SAVED (`firm`); a search button may still use it. */
-const HEDGE = /(?<![\p{L}\p{M}])(?:maybe|perhaps|might|may\s+(?:go|apply|choose|study)|wish|if|agar|shayad|ho\s+sakt\w+|kaash|शायद|अगर|काश|हो\s+सकत\S+)(?![\p{L}\p{M}])/iu;
+const HEDGE = /(?<![\p{L}\p{M}])(?:maybe|perhaps|might|may\s+(?:go|apply|choose|study)|wish|if|agar|shayad|ho\s+sakt\w+|kaash|think(?:ing)?\s+(?:of|about)|thought\s+(?:of|about)|consider(?:ing)?|soch(?:t[aei]|\s+rah\w+|u|un|oon)|सोच\S*|शायद|अगर|काश|हो\s+सकत\S+)(?![\p{L}\p{M}])/iu;
 const NOT_DECIDED = /(?<![\p{L}\p{M}])(?:not\s+(?:yet\s+)?(?:sure|final|fixed|decided|confirmed)|(?:final|pakka|sure|decide|fix|confirm|पक्का|फाइनल|तय)\s+(?:nahi|nahin|nhi|नहीं|नही))(?![\p{L}\p{M}])/iu;
+/** 29 Dec (repair 4): a whole clause that says only "I don't know", "but I'm not sure", "pata nahi". "I don't know which university" is about something else. */
+const DONT_KNOW = /^\s*(?:(?:but|and|though|still|just|honestly|actually|well|abhi|abhi\s+tak|main|mai|mujhe|hum|par|i(?:['\u2019]m|\s+am|['\u2019]ve|\s+have)?|मैं|मुझे|अभी|पर)\s+)*(?:not\s+(?:(?:yet|really|fully|so|very|too)\s+)?(?:sure|certain|decided)|haven['\u2019]?t\s+decided|(?:do\s+not|don['\u2019]?t)\s+know|confused?|undecided|(?:pata|maloom|malum|sure|pakka|final|confirm|decide)\s+(?:nahi|nahin|nhi)|(?:nahi|nahin|nhi)\s+(?:pata|maloom|malum)|(?:पता|मालूम|पक्का|तय|फाइनल)\s+(?:नहीं|नही)|(?:नहीं|नही)\s+(?:पता|मालूम))(?:\s+(?:yet|now|really|though|honestly|yaar|abhi|hai|h|hu|hun|hoon|kiya|है|हूँ|हूं|किया|अभी))*\s*$/iu;
+/** Only a complaint about the country: "Germany is too expensive". */
+const PUTS_OFF = /(?<![\p{L}\p{M}])(?:(?:is|are|looks?|seems?|feels?)\s+(?:(?:too|so|very|quite|really|just)\s+)*(?:expensive|costly|pricey|far|hard|difficult|tough|cold|risky|bad)|(?:mehe?nga|maha?nga|mehe?ngi|maha?ngi|door|mushkil|महंगा|महँगा|दूर|मुश्किल)\s+(?:hai|h|lagt\w+|है|लगत\S+))(?![\p{L}\p{M}])/iu;
 export function settledCountry(text: string, firm = false): string | undefined {
   const abroad = (x: string): string[] => countriesInLocalized(x).filter((c) => c !== "india");
   const parts: { t: string; asked: boolean }[] = [];
@@ -1779,13 +1787,21 @@ export function settledCountry(text: string, firm = false): string | undefined {
   parts.push({ t: text.slice(at), asked: false });
   const out = new Set<string>(), all = new Set<string>();
   for (const { t } of parts) {
-    for (const re of [NOT_COUNTRY, NO_COUNTRY, COUNTRY_NOT]) for (const m of t.matchAll(re)) for (const c of countriesInLocalized(m[1] ?? "")) out.add(c);
+    for (const re of [NOT_COUNTRY, NO_COUNTRY, COUNTRY_NOT, COUNTRY_OFF]) for (const m of t.matchAll(re)) for (const c of countriesInLocalized(m[1] ?? "")) out.add(c);
     for (const m of t.matchAll(LIVES_IN)) for (const c of abroad(m[1] ?? m[2] ?? "")) out.add(c);
   }
+  const untravelled = text.replace(VISITED, " ");
+  for (const m of text.matchAll(VISITED)) for (const c of abroad(m[1] ?? m[2] ?? "")) if (!(CHOICE.test(untravelled) && abroad(untravelled).includes(c))) out.add(c);
   const mine = parts.filter(({ t }) => !((OTHERS_WISH.test(t) || OTHERS_BARE.test(t)) && !SPEAKS_OF_SELF.test(t)));
   if (firm) {
-    const loose = mine.filter(({ t }) => abroad(t).length > 0).some(({ t }) => { const h = t.search(HEDGE), w = t.search(CHOICE); return NOT_DECIDED.test(t) || (h >= 0 && !(w >= 0 && w < h)); });
-    if (loose) return undefined;
+    if (parts.some(({ t }) => DONT_KNOW.test(t))) return undefined;
+    const isLoose = (t: string): boolean => { const h = t.search(HEDGE), w = t.search(CHOICE); return NOT_DECIDED.test(t) || (h >= 0 && !(w >= 0 && w < h)) || (w < 0 && PUTS_OFF.test(t)); };
+    const named = mine.filter(({ t }) => abroad(t).length > 0);
+    if (named.some(({ t }) => isLoose(t))) {
+      // A perhaps beside a clear choice ("I want Germany, maybe later Canada"): the choice stands; without one nothing is settled.
+      const clear = new Set(named.filter(({ t, asked }) => !asked && !isLoose(t) && CHOICE.test(t)).flatMap(({ t }) => abroad(t)).filter((c) => !out.has(c)));
+      return clear.size === 1 ? [...clear][0] : undefined;
+    }
   }
   for (const { t } of mine) for (const c of countriesInLocalized(t)) if (!out.has(c)) all.add(c);
   let left = [...all];
