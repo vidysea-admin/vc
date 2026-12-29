@@ -457,7 +457,15 @@ export async function listProfileFacts(db: Db, input: { studentId: string; limit
       const cur = best.get(id);
       if (!cur || compareFactRows(row, cur) < 0) best.set(id, row);
     }
-    visible = visible.filter(row => best.get(rowIdentity(row) as string) === row)
+    visible = visible.filter(row => best.get(rowIdentity(row) as string) === row);
+    // 29 Dec: rows of one list (interests, hobbies, activities) that hold the same thing ("robotics club", "school robotics club", or one under a sister key) are one detail.
+    // Nothing is deleted: the stronger row is shown, the other stays stored and is never offered or counted.
+    const kept: ProfileFactDoc[] = [];
+    for (const row of [...visible].sort(compareFactRows)) {
+      const group = listedDetailGroup(row.key);
+      if (group === undefined || !kept.some(k => listedDetailGroup(k.key) === group && sameListedDetail(k.value, row.value))) kept.push(row);
+    }
+    visible = visible.filter(row => kept.includes(row))
       .filter(row => (input.status === undefined || row.status === input.status) && (input.after === undefined || row.factId > input.after))
       // 22 Dec: only the rows with a change waiting in this chat, so more than a page of saved details never hides one.
       .filter(row => input.pendingIn === undefined || row.pendingChange?.threadId === input.pendingIn)
@@ -492,6 +500,9 @@ export async function recentProfileFactWindow(db: Db, studentId: string, now: nu
   for (const row of rows) {
     const key = preferenceIdentity(row.key), id = rowIdentity(row);
     if (key === null || id === null || seen.has(id)) continue;
+    // 29 Dec: the same activity under a sister key or wording is one detail for the model too.
+    const group = listedDetailGroup(row.key);
+    if (group !== undefined && active.some(a => listedDetailGroup(a.key) === group && sameListedDetail(a.value, row.value))) continue;
     seen.add(id);
     if (!latest.has(key)) latest.set(key, Date.parse(row.decidedAt ?? ""));
     if (currentEnough(row, now)) active.push({...row,key});
