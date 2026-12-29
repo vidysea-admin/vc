@@ -276,16 +276,19 @@ export async function leaveArrival(db: Db, input: { studentId: string; label: st
   if (!isArrival(input) || !input.studentId) return false;
   await assertStudentNotFenced(db, input.studentId);
   const col = db.collection<ArrivalDoc>(COLLECTION_NAMES.vc_arrivals);
-  if (input.pressOnly) {
-    const there = await col.findOne({ _id: input.studentId, studentId: input.studentId } as never);
-    if (there && !there.pressOnly && new Date(there.expiresAt as unknown as string | Date).getTime() > input.now.getTime()) return false;
-  }
+  // One write decides it: a card's live note does not match, so the insert meets the same `_id` and nothing is changed (a look before the write could miss a card saved in between).
+  const mayReplace = input.pressOnly ? { $or: [{ pressOnly: true }, { expiresAt: { $lte: input.now } }] } : {};
   const createdAt = input.now.toISOString(), expiresAt = new Date(input.now.getTime() + ARRIVAL_TTL_MS);
   const codeHash = input.code !== undefined && ARRIVAL_CODE_RE.test(input.code) ? arrivalCodeHash(input.code) : undefined;
-  await col.updateOne({ _id: input.studentId, studentId: input.studentId } as never,
-    { $set: { label: input.label, path: input.path, createdAt, expiresAt, ...(input.talk ? { talk: true } : {}), ...(input.pressOnly ? { pressOnly: true } : {}), ...(codeHash ? { codeHash } : {}) },
-      $unset: { armedAt: "", ...(input.talk ? {} : { talk: "" }), ...(input.pressOnly ? {} : { pressOnly: "" }), ...(codeHash ? {} : { codeHash: "" }) } } as never,
-    { upsert: true });
+  try {
+    await col.updateOne({ _id: input.studentId, studentId: input.studentId, ...mayReplace } as never,
+      { $set: { label: input.label, path: input.path, createdAt, expiresAt, ...(input.talk ? { talk: true } : {}), ...(input.pressOnly ? { pressOnly: true } : {}), ...(codeHash ? { codeHash } : {}) },
+        $unset: { armedAt: "", ...(input.talk ? {} : { talk: "" }), ...(input.pressOnly ? {} : { pressOnly: "" }), ...(codeHash ? {} : { codeHash: "" }) } } as never,
+      { upsert: true });
+  } catch (err) {
+    if (input.pressOnly && isDuplicateKey(err)) return false;
+    throw err;
+  }
   return true;
 }
 
