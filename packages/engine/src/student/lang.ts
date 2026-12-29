@@ -2733,6 +2733,26 @@ export const GUEST_OWN_DATA_SIGN_IN_TEXT: Readonly<Record<ReplyLang, string>> = 
   hi: "आपके ग्रेड, रिपोर्ट और नतीजे निजी हैं, इसलिए साइन इन के बाद ही दिखते हैं। उसके बाद हम यहीं बात कर सकते हैं कि उनका मतलब क्या है और कौन से करियर और कोर्स आपके लिए सही हो सकते हैं। तब तक करियर या पढ़ाई के बारे में कोई भी सामान्य सवाल पूछिए।",
 });
 
+/**
+ * 29 Dec (w12): the same ask a second time in one chat. The first answer stands word for word above; the repeat is short and never says that a result exists.
+ * `pathlynks` also says where the results will be (a page of the catalog); the other site leaves the place out.
+ */
+export const GUEST_OWN_DATA_REPEAT_TEXT: Readonly<Record<"pathlynks" | "plain", Readonly<Record<ReplyLang, string>>>> = Object.freeze({
+  pathlynks: Object.freeze({
+    en: "That also shows only after you sign in. After you sign in, any assessment results appear under \"Know Yourself\" on PathLynks.",
+    "hi-Latn": "Yeh bhi sign in ke baad hi dikhega. Sign in ke baad assessment ke koi bhi results PathLynks par \"Know Yourself\" mein dikhenge.",
+    hi: "यह भी साइन इन के बाद ही दिखेगा। साइन इन के बाद असेसमेंट के कोई भी नतीजे PathLynks पर \"Know Yourself\" में दिखेंगे।",
+  }),
+  plain: Object.freeze({
+    en: "That also shows only after you sign in.",
+    "hi-Latn": "Yeh bhi sign in ke baad hi dikhega.",
+    hi: "यह भी साइन इन के बाद ही दिखेगा।",
+  }),
+});
+/** The own-data sign-in text was already given in this chat: its opening sentence stands in one of the earlier answers. */
+export const ownDataTextGiven = (context: readonly { q: string; a: string }[] | undefined): boolean =>
+  (context ?? []).some((c) => (["en", "hi-Latn", "hi"] as const).some((l) => c.a.includes(GUEST_OWN_DATA_SIGN_IN_TEXT[l].split(/(?<=[.।])\s/u)[0]!)));
+
 /** VC-82 (2 Dec retest): an ask for saved universities or the shortlist names those, not grades. Hindi and Hinglish lines NOT human-vetted yet. */
 export const GUEST_SAVED_UNIS_SIGN_IN_TEXT: Readonly<Record<ReplyLang, string>> = Object.freeze({
   en: "Your saved universities and shortlist are private, so they show only after you sign in. After that, we can compare them here and think about your next step. Until then, ask me anything general about universities or studies.",

@@ -195,7 +195,7 @@ import { assessmentListHint, guidanceNextOptions } from "./classify.js";
 import { fitsAskOnSite, siteFollowUps, testAskTools } from "../tools/catalog.js";
 import { offersClosedScheme } from "./lang.js";
 import { pairPickHint, LEVEL_RULE, budgetInLakh } from "./lang.js";
-import { namesOtherSite, otherSiteWithPoints, BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, QUESTION_ABOVE, lastQuestionLine, payHint, workdayHint } from "./lang.js";
+import { namesOtherSite, otherSiteWithPoints, BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_OWN_DATA_REPEAT_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, QUESTION_ABOVE, lastQuestionLine, payHint, workdayHint } from "./lang.js";
 import { NO_REPORT_LINE, MISSING_ASSESSMENT_NAMES_BY_LANG, MISSING_LEARNING_STYLE_BY_LANG, REPORT_WORDS } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
@@ -2232,7 +2232,7 @@ export function careersOnlyHint(question: string): string {
   if (askedAbroad(own)) return "";
   const careers = wantsCareers(own), why = CAREER_FIT_FOLLOW_RE.test(own);
   if (!careers && !why) return "";
-  return ` (${careers ? "The question is about careers: where careers are named, say why each fits from what the student told. Say nothing about a country, a degree abroad or an intake, even if a saved detail names one. " : ""}Link a career to the student's goal only when it really leads there; otherwise say plainly how it differs from the goal.)`;
+  return ` (${careers ? "The question is about careers: where careers are named, say why each fits from what the student told. Say nothing about a country, a degree abroad or an intake, even if a saved detail names one. " : ""}${why ? "Explain the fit only from the student's interests, activities, subjects and goal; do not bring up a saved target country, degree level, budget or intake unless the student's message names it. " : ""}Link a career to the student's goal only when it really leads there; otherwise say plainly how it differs from the goal.)`;
 }
 /** A sentence that comforts, sends to a person or takes something back is never dropped; nor is one the next sentence leans on ("This is why it matters."). */
 const KEEP_SENTENCE_RE = /(?<![\p{L}\p{M}])(?:counsell?ors?|helpline|teacher|parents?|lonely|stress\w*|worr\w+|anxious|sorry|wrong|earlier|correction|actually|maaf|galat|pehle)(?![\p{L}\p{M}])|काउंसलर|हेल्पलाइन|अकेला|तनाव|चिंता|माफ़|माफ|गलत|ग़लत|पहले/iu;
@@ -3752,20 +3752,38 @@ const memoryLabel = (key: string, source: string, lang: ReplyLang): string | und
 };
 const memoryFacts = (input: StudentTurnInput): { key: string; value: string; source: string }[] => (input.mode !== "authenticated" ? [] : input.memory?.facts ?? [])
   .filter((f) => !LIVE_RECORD_KEYS.has(f.key) && !MEMORY_PROGRESS_KEYS.has(f.key) && !(VIDYSEA_LIST_KEYS as readonly string[]).includes(f.key));
-function memoryLines(facts: readonly { key: string; value: string; source: string }[], replyLang: ReplyLang): string[] {
-  const lang = replyLangIs(replyLang, "hi") ? 2 : replyLangIs(replyLang, "hi-Latn") ? 1 : 0;
-  const src = (s: string): string => s === "pathlynks" ? ["from your PathLynks profile", "aapki PathLynks profile se", "आपकी PathLynks प्रोफ़ाइल से"][lang]!
-    : s === "vidysea" ? ["from Vidysea", "Vidysea se", "Vidysea से"][lang]! : ["you confirmed it in chat", "aapne chat mein confirm kiya", "आपने चैट में पुष्टि की"][lang]!;
-  const lines: string[] = [];
+/** 29 Dec (w12): the saved facts as label, value and source group, in the order given; at most 10 are shown. */
+function memoryEntries(facts: readonly { key: string; value: string; source: string }[], replyLang: ReplyLang): { label: string; value: string; source: string }[] {
+  const out: { label: string; value: string; source: string }[] = [];
   for (const f of facts) {
     const value = factValueText(f.key, f.value).replace(/[\u0000-\u001f\u007f\s]+/gu, " ").replace(/[\[\]<>`]/gu, "").trim().slice(0, 120);
     if (value === "") continue;
     const label = memoryLabel(f.key, f.source, replyLang);
     if (label === undefined) continue;
-    lines.push(`- ${label}: ${value} (${src(f.source)})`);
-    if (lines.length >= 10) break;
+    out.push({ label, value, source: f.source });
+    if (out.length >= 10) break;
   }
-  return lines;
+  return out;
+}
+function memoryLines(facts: readonly { key: string; value: string; source: string }[], replyLang: ReplyLang): string[] {
+  const lang = replyLangIs(replyLang, "hi") ? 2 : replyLangIs(replyLang, "hi-Latn") ? 1 : 0;
+  const src = (s: string): string => s === "pathlynks" ? ["from your PathLynks profile", "aapki PathLynks profile se", "आपकी PathLynks प्रोफ़ाइल से"][lang]!
+    : s === "vidysea" ? ["from Vidysea", "Vidysea se", "Vidysea से"][lang]! : ["you confirmed it in chat", "aapne chat mein confirm kiya", "आपने चैट में पुष्टि की"][lang]!;
+  return memoryEntries(facts, replyLang).map((e) => `- ${e.label}: ${e.value} (${src(e.source)})`);
+}
+/** 29 Dec (w12): the whole list, the source said once per group (chat, PathLynks, Vidysea), the values of one label on one line. */
+function memoryGroups(facts: readonly { key: string; value: string; source: string }[], replyLang: ReplyLang): string {
+  const lang = replyLangIs(replyLang, "hi") ? 2 : replyLangIs(replyLang, "hi-Latn") ? 1 : 0;
+  const heads = [["You confirmed these in chat:", "Aapne chat mein yeh confirm kiya:", "आपने चैट में इनकी पुष्टि की:"],
+    ["From your PathLynks profile:", "Aapki PathLynks profile se:", "आपकी PathLynks प्रोफ़ाइल से:"], ["From Vidysea:", "Vidysea se:", "Vidysea से:"]];
+  const groupOf = (src: string): number => src === "pathlynks" ? 1 : src === "vidysea" ? 2 : 0;
+  const groups: Map<string, string[]>[] = [new Map(), new Map(), new Map()];
+  for (const e of memoryEntries(facts, replyLang)) {
+    const g = groups[groupOf(e.source)]!, values = g.get(e.label) ?? [];
+    if (!values.includes(e.value)) values.push(e.value);
+    g.set(e.label, values);
+  }
+  return groups.map((g, i) => g.size === 0 ? "" : [heads[i]![lang]!, ...[...g].map(([label, values]) => `- ${label}: ${values.join("; ")}`)].join("\n")).filter((x) => x !== "").join("\n");
 }
 /**
  * 23 Dec: the answer to a question about one detail (three at most): that detail alone, or that it is not saved. Undefined when the whole list is the answer: nothing was
@@ -3872,10 +3890,10 @@ function profileMemoryReply(input: StudentTurnInput, replyLang: ReplyLang): stri
       "Maine abhi aapke baare mein kuch save nahi kiya hai. Apne goals ya interests batayiye aur jab main poochhun to Save dabayiye.",
       "मैंने अभी आपके बारे में कुछ सेव नहीं किया है। अपने लक्ष्य या रुचियाँ बताइए और जब मैं पूछूँ तो Save दबाइए।"][lang]!;
   }
-  const head = ["Here is what I remember about you:", "Aapke baare mein mujhe yeh yaad hai:", "आपके बारे में मुझे यह याद है:"][lang]!;
+  const head = ["Here is what I remember about you.", "Aapke baare mein mujhe yeh yaad hai.", "आपके बारे में मुझे यह याद है।"][lang]!;
   const tail = ["Items still waiting for your OK are under the \"What I remember\" button.", "Jo baatein aapke OK ka intezaar kar rahi hain woh \"What I remember\" button mein hain.", "जो बातें आपकी मंज़ूरी का इंतज़ार कर रही हैं वे \"What I remember\" बटन में हैं।"][lang]!;
   if (lines.length === 0) return `${waiting}`;
-  return `${head}\n${lines.join("\n")}\n\n${waiting === "" ? tail : waiting}`;
+  return `${head}\n${memoryGroups(memoryFacts(input), replyLang)}\n\n${waiting === "" ? tail : waiting}`;
 }
 const LIVE_RECORD_KEYS = new Set(["shortlist","quest_next_step","Vidysea shortlisted programmes","Vidysea journey maps"]);
 const memoryData=(input:StudentTurnInput)=>{
@@ -6545,9 +6563,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // 28 Dec (T-04, both graders): "Show my results" from a guest got a sign-in button and nothing else to do. Under that one reply stand general questions, in its language;
       // never a card, and never on the personal-details or invite-off line, a stressed or a possible-crisis turn.
       const gate = s.input.mode === "anonymous" && r.state === "sign_in_required" && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text)
-        ? ([[GUEST_OWN_DATA_SIGN_IN_TEXT, "career"], [GUEST_SAVED_UNIS_SIGN_IN_TEXT, "find"]] as const).flatMap(([table, group]) => (["en", "hi-Latn", "hi"] as const).filter((l) => table[l] === r.message).map((l) => ({ l, group })))[0] : undefined;
+        ? ([[GUEST_OWN_DATA_SIGN_IN_TEXT, "career"], [GUEST_SAVED_UNIS_SIGN_IN_TEXT, "find"]] as const).flatMap(([table, group]) => (["en", "hi-Latn", "hi"] as const).filter((l) => table[l] === r.message).map((l) => ({ l, group, repeat: false })))[0]
+          ?? (["en", "hi-Latn", "hi"] as const).filter((l) => (["pathlynks", "plain"] as const).some((k) => GUEST_OWN_DATA_REPEAT_TEXT[k][l] === r.message)).map((l) => ({ l, group: "career" as const, repeat: true }))[0] : undefined;
       if (gate && s.input.mode === "anonymous") {
-        const ui = chipsOnlyUi(questionChips(platformOfPartner(s.input.publicPartner) === "vidysea" ? (gate.group === "find" ? "shortlist" : "find") : gate.group, gate.l)); // 28 Dec (w6): a saved-universities ask on Vidysea gets the finder and adding chips
+        let chips = questionChips(platformOfPartner(s.input.publicPartner) === "vidysea" ? (gate.group === "find" ? "shortlist" : "find") : gate.group, gate.l); // 28 Dec (w6): a saved-universities ask on Vidysea gets the finder and adding chips
+        // 29 Dec (w12): the second time the same text is said, "Choose a stream" has nothing to do with it: on PathLynks a question about the assessments takes its place, elsewhere it is left off.
+        if (gate.repeat) {
+          const fit = { en: { label: "What assessments tell me", ask: "What do the assessments tell me?" }, "hi-Latn": { label: "Assessments kya batate hain", ask: "Assessments mujhe kya batate hain?" }, hi: { label: "असेसमेंट क्या बताते हैं", ask: "असेसमेंट मुझे क्या बताते हैं?" } }[gate.l];
+          chips = chips.filter((c) => !/stream|स्ट्रीम/iu.test(c.ask));
+          if (platformOfPartner(s.input.publicPartner) === "pathlynks") chips = [...chips, fit];
+        }
+        const ui = chipsOnlyUi(chips);
         if (ui) done = { ...done, response: TurnResponseSchema.parse({ ...r, ui }) };
       }
       // 8 Dec (PL-70, Umesh: option c): a PathLynks reply never links the Vidysea dev site. Every Vidysea link (text, sources, cards) points to

@@ -19,7 +19,7 @@ import { HINDI_COURSE_COMPARE_LOCATION, NEXT_STEP_RE } from "../tools/catalog.js
 import { EXTRA_DECIDE_PAGE_IDS } from "../tools/catalog.js";
 import { HINGLISH_MARKERS, UNI_WORD_RE, fieldChoiceHint, sameYearsHint } from "./lang.js";
 import { ownShortlistQuestion } from "../tools/portal-journey.js";
-import { DEVANAGARI_CHAR_CLASS, LEARNING_TRIALS, LEARNING_STEPS, BIOLOGY_TRIALS, CAREER_DETAIL_KEY, type ReplyLang, GUEST_SAVED_UNIS_SIGN_IN_TEXT, GUEST_OWN_DATA_SIGN_IN_TEXT, PATHLYNKS_SIGN_IN_TEXT_HI_LATN, PATHLYNKS_REPHRASE_TEXT_HI_LATN, PATHLYNKS_SIGN_IN_TEXT_HI, PATHLYNKS_REPHRASE_TEXT_HI, PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT_HI_LATN, ANONYMOUS_REPHRASE_TEXT_HI_LATN, ANONYMOUS_SIGN_IN_TEXT_HI, ANONYMOUS_REPHRASE_TEXT_HI, ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_EXAMPLE_HI, PATHLYNKS_EXAMPLE_HI_LATN, PATHLYNKS_EXAMPLE_HI, replyLangIs, countriesInLocalized, UNSAVED_OFFER_BY_LANG, NOTHING_REMOVED_BY_LANG, detectScript, detectLanguageOffline, PAGE_CHIPS_BY_LANG, MOVE_WORDS, PAGE_OPENING_BY_LANG, type GuidanceOutcome } from "./lang.js";
+import { DEVANAGARI_CHAR_CLASS, LEARNING_TRIALS, LEARNING_STEPS, BIOLOGY_TRIALS, CAREER_DETAIL_KEY, type ReplyLang, GUEST_SAVED_UNIS_SIGN_IN_TEXT, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_OWN_DATA_REPEAT_TEXT, ownDataTextGiven, PATHLYNKS_SIGN_IN_TEXT_HI_LATN, PATHLYNKS_REPHRASE_TEXT_HI_LATN, PATHLYNKS_SIGN_IN_TEXT_HI, PATHLYNKS_REPHRASE_TEXT_HI, PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT_HI_LATN, ANONYMOUS_REPHRASE_TEXT_HI_LATN, ANONYMOUS_SIGN_IN_TEXT_HI, ANONYMOUS_REPHRASE_TEXT_HI, ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_EXAMPLE_HI, PATHLYNKS_EXAMPLE_HI_LATN, PATHLYNKS_EXAMPLE_HI, replyLangIs, countriesInLocalized, UNSAVED_OFFER_BY_LANG, NOTHING_REMOVED_BY_LANG, detectScript, detectLanguageOffline, PAGE_CHIPS_BY_LANG, MOVE_WORDS, PAGE_OPENING_BY_LANG, type GuidanceOutcome } from "./lang.js";
 import { TOOL_CATALOG, isOfficialSource, isNamedOfficialHost, platformOfPartner } from "../tools/catalog.js";
 import { z } from "zod";
 import { DRAFT_KEYS, DRAFT_DOCUMENTS, type Source, PageStateSchema, QuestContextSchema, type DraftKey, type DraftDocumentName, OUTCOME_TURN_TEXT, type PageState, type TurnResponse } from "@vc/schemas";
@@ -3838,8 +3838,11 @@ export function guestInviteLines(replyLang: ReplyLang): readonly [string, string
 // Review A: only universities, the shortlist, or colleges right after saved/shortlisted ("my saved grades for college" keeps the grades line).
 const SAVED_UNIS_NOUN = /(?:^|[^\p{L}])(?:universit(?:y|ies)|shortlist\w*|(?:saved|shortlisted)\s+colleges?)(?=[^\p{L}]|$)|यूनिवर्सिटी|विश्वविद्यालय|शॉर्टलिस्ट|(?:सेव्ड|सेव\s+(?:किए|की|किये)\s+(?:हुए|हुई|गए|गये))\s+कॉलेज/iu;
 /** The own-data sign-in line, with the nouns the guest asked about. */
-export function guestOwnDataSignInText(text: string, lang: ReplyLang): string {
-  const table = SAVED_UNIS_NOUN.test(text.normalize("NFKC")) ? GUEST_SAVED_UNIS_SIGN_IN_TEXT : GUEST_OWN_DATA_SIGN_IN_TEXT;
+export function guestOwnDataSignInText(text: string, lang: ReplyLang, repeat?: { partner: string | undefined; context: readonly { q: string; a: string }[] | undefined }): string {
+  const saved = SAVED_UNIS_NOUN.test(text.normalize("NFKC"));
+  // 29 Dec (w12): the grades line given once in this chat is not given again in full: a short repeat (only WHAT is said changes, never when).
+  if (!saved && repeat && ownDataTextGiven(repeat.context)) { const t = GUEST_OWN_DATA_REPEAT_TEXT[platformOfPartner(repeat.partner) === "pathlynks" ? "pathlynks" : "plain"]; return t[lang] ?? t.en; }
+  const table = saved ? GUEST_SAVED_UNIS_SIGN_IN_TEXT : GUEST_OWN_DATA_SIGN_IN_TEXT;
   return table[lang] ?? table.en;
 }
 /**
@@ -3900,10 +3903,10 @@ export function signInCopy(partner: string | undefined, gaveDetail: boolean, rep
  * and those two exist in English only. So outside PathLynks the sign-in sentence stays English on that turn: one language per reply, and
  * the distress reply reads exactly as it did before 3 Dec. PathLynks keeps its own rule (30 Nov review J).
  */
-export function guestSignInCopy(input: { text: string; publicPartner?: string | undefined }, gaveDetail: boolean, replyLang: ReplyLang = "en", ownData = false): string {
+export function guestSignInCopy(input: { text: string; publicPartner?: string | undefined; context?: readonly { q: string; a: string }[] | undefined }, gaveDetail: boolean, replyLang: ReplyLang = "en", ownData = false): string {
   // PL-58 / T-SF-4 (3 Dec): a distress turn used to be forced to English here, to match the English-only check-in. The check-in now follows the
   // reply's language (T-SF-2), so the sign-in and own-data lines follow the turn's language on every site and the reply stays one language.
-  return ownData ? guestOwnDataSignInText(input.text, replyLang) : signInCopy(input.publicPartner, gaveDetail, replyLang);
+  return ownData ? guestOwnDataSignInText(input.text, replyLang, { partner: input.publicPartner, context: input.context }) : signInCopy(input.publicPartner, gaveDetail, replyLang);
 }
 /**
  * 30 Nov unit 2 (invite-off): the sign_in_required reply when the host turned sign-in invitations off. It never mentions signing in; it asks for
