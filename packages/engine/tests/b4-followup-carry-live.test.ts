@@ -113,7 +113,8 @@ for (const partner of ["pathlynks-preprod","vidysea-dev"] as const) {
         assert.equal(r.state,"ok");
         assert.equal(r.answerBasis,"web");
         assert.deepEqual(r.claims,[]);
-        assert.match(r.message!,/University of Toronto: IELTS 6\.5/);assert.match(r.message!,/British Columbia: TOEFL iBT 90/);assert.match(r.message!,/23 (?:Dec|दिसंबर) 2026/);
+        assert.match(r.message!,/^IELTS:\n- University of Toronto: 6\.5/mu);assert.match(r.message!,/^TOEFL iBT:\n(?:- .*\n)*?- University of British Columbia: 90\/120/mu); // 29 Dec (w11): the rows stand under their exam's name
+        assert.match(r.message!,/23 (?:Dec|दिसंबर) 2026/);
         assert.equal(r.sources.length,6);
         for(const s of r.sources)assert.match(new URL(s.url!).hostname,/(?:utoronto|ubc|mcgill)\.ca$/);
         // 29 Dec (T-15): the score reply now carries next-step chips (documents, deadlines, find universities for Canada) and nothing else of the UI.
