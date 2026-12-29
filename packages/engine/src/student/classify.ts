@@ -3268,11 +3268,13 @@ export const ownDraftGap = (text: string): boolean => {
     && has(/^(?:left|missing|incomplete|pending|remaining|empty|blank|unfilled|baa?ki|bach[aie]|adhur[aie]|khali|kami|kamiyan|बाकी|बच[ाीे]|अधूर[ाीे]|खाली|कमी|कमियां|कमियाँ)$/u);
 };
 /** 29 Dec: a choice between two careers (courses, countries) that names neither. Every word must be of this list, so one name more and the model's own reading stands. */
-const UNNAMED_TWO_ASK = new Set(("i i'm im am me my please help can you could to and so really very a bit little confused confusing confusion torn stuck undecided unsure not sure between of the these those two 2 both options option choices choice careers career paths courses course fields field streams subjects countries universities colleges "
+const UNNAMED_TWO_ASK = new Set(("i i'm im am me my please help can you could to and so really very a bit little confused confusing confusion torn stuck undecided unsure not sure between two 2 both options option choices choice careers career paths courses course fields field streams subjects countries universities colleges "
   + "choose choosing decide deciding pick which one should what do cannot can't have thinking "
   + "main mai mujhe mein me hu hoon hun ho hai hain kaafi bahut thoda confuse do dono ke ki ka beech bich raha rahi samajh nahi nahin aa kya karu karun kaun kaunsa sa chunu chunun madad karo kijiye "
   + "मैं मुझे में हूं हूँ है हैं बहुत थोड़ा कन्फ्यूज कन्फ्यूज़ कंफ्यूज कन्फ्यूज्ड दो दोनों के की का बीच करियर कोर्स देश देशों विकल्प विकल्पों कॉलेज यूनिवर्सिटी विषय विषयों उलझन रहा रही समझ नहीं आ क्या करूं करूँ कौन सा चुनूं चुनूँ मदद करो कीजिए").replace(/\u093c/gu, "").split(" "));
-export const unnamedTwoAsk = (text: string): boolean => {
+/** "the two", "these two" point back at a pair the chat holds already: those words are not in the list. `said`: the student's earlier messages; a pair named there ("law or medicine") leaves the turn to the model. */
+export const unnamedTwoAsk = (text: string, said: readonly string[] = []): boolean => {
+  if (said.some((t) => /\b(?:or|vs|versus|and|ya|aur)\b|(?<![\p{L}\p{M}])(?:या|और)(?![\p{L}\p{M}])/iu.test(t))) return false;
   const words = plainWords(text);
   const has = (re: RegExp) => words.some((w) => re.test(w));
   return words.length <= 20 && words.every((w) => UNNAMED_TWO_ASK.has(w)) && has(/^(?:confus(?:ed|ing|ion|e)|torn|stuck|undecided|unsure|sure|choos(?:e|ing)|decid(?:e|ing)|क[नं]्?फ्यूज(?:्ड)?|उलझन|samajh|समझ)$/u)

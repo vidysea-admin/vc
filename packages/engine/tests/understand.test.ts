@@ -2264,6 +2264,12 @@ test("a choice between two that names neither is met with the question which two
   assert.match((await draftTurn("I am confused between two careers", { draftOp: undefined, move: "cross_question", question: "Which two careers are you confused between?" })).result.response.message, /Which two careers are you confused between\?/);
   for (const text of ["I am confused between two careers, data science and law", "I am confused and I want to die", "I am confused about my career", "my parents and I are confused between two careers", "which two careers fit me", "show me two careers", "compare two careers for me"])
     assert.equal(unnamedTwoAsk(text), false, text);
+  // A pair the chat holds already is not asked for again.
+  const pair = { facts: [], messages: [{ role: "user", text: "Law or medicine for me?" }, { role: "assistant", text: "Both need an entrance test." }], revision: "r" };
+  assert.doesNotMatch((await draftTurn("I cannot decide between two careers", { draftOp: undefined, move: "cross_question", question: null, intent: "rank_options" }, { memory: pair, readLang: true })).result.response.message, /Which two are you choosing between/iu);
+  for (const text of ["Which one should I choose between the two careers?", "I am not sure which of the two options", "I am confused about these two careers", "I am confused between these two courses"]) assert.equal(unnamedTwoAsk(text), false, text);
+  for (const said of ["Law or medicine?", "I like data science and design", "engineering ya law?", "डॉक्टर या वकील?"]) assert.equal(unnamedTwoAsk("I cannot decide between two careers", [said]), false, said);
+  assert.equal(unnamedTwoAsk("I cannot decide between two careers", ["Hello", "What can you do?"]), true);
 });
 
 test("29 Dec: the prompt names what is missing in the own draft as a draft ask, and two unnamed options as a question", () => {
