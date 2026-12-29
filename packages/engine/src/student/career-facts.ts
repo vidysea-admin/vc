@@ -6,7 +6,7 @@
  * A figure may be a range: `years` is the low number, `high` the top; the "least" pick compares the low number, and rows
  * whose ranges overlap are called "about the same". Never name a source in the student's reply.
  */
-import { LIKING_RE, fieldOptionItems, pathlynksSubjectWords } from "./classify.js";
+import { LIKING_RE, fieldChoice, fieldHint, fieldOptionItems, pathlynksSubjectWords } from "./classify.js";
 import { countriesInLocalized, type ReplyLang } from "./lang.js";
 import type { Source } from "@vc/schemas";
 
@@ -111,14 +111,14 @@ export function careerNamesIn(text: string): string[] {
 }
 
 /** Career names an answer may list that the table has no row for: a closed list, so nothing else of an earlier answer crosses into the question. */
-const OTHER_CAREERS_RE = /^(?:(?:operations|market|research|quantitative|risk|business|credit|investment|cyber\s?security|security|systems?|budget|insurance|policy|equity)\s+(?:research\s+)?(?:analysts?|researchers?)|statisticians?|mathematicians?|(?:investment\s+)?bankers?|(?:data|machine\s+learning|ai|cloud|devops)\s+engineers?|(?:web|game|app)\s+developers?|(?:cost\s+|management\s+)?accountants?|company\s+secretar(?:y|ies)|stock\s*brokers?|traders?|auditors?|(?:insurance\s+)?underwriters?|(?:management|tax|business)\s+consultants?|(?:maths?|mathematics|school|college)\s+(?:teachers?|professors?|lecturers?)|teachers?|professors?|physicists?|astronomers?|meteorologists?|ethical\s+hackers?|(?:product|marketing|project|hr)\s+managers?|entrepreneurs?|civil\s+servants?|urban\s+planners?|surveyors?|biologists?|chemists?|dentists?|veterinarians?|physiotherapists?|nutritionists?|geologists?|photographers?|film\s*makers?|illustrators?|writers?|translators?|chefs?|hotel\s+managers?|social\s+workers?|diplomats?)$/iu;
-const LABEL_LINE_RE = /^\s*(?:[-*\u2022]\s+|\d{1,2}[.)]\s+)?\**([\p{L}][\p{L}\p{M} '-]{1,40}?)\**(?:\s*\([^()\n]{1,20}\))?\**\s*:\**\s+\S/gmu;
+const OTHER_CAREERS_RE = /^(?:(?:operations|market|research|quantitative|risk|business|credit|investment|cyber\s?security|security|systems?|budget|insurance|policy|equity)\s+(?:research\s+)?(?:analysts?|researchers?)|statisticians?|mathematicians?|(?:investment\s+)?bankers?|(?:data|machine\s+learning|ai|cloud|devops)\s+engineers?|(?:web|game|app)\s+developers?|(?:cost\s+|management\s+)?accountants?|company\s+secretar(?:y|ies)|stock\s*brokers?|traders?|auditors?|(?:insurance\s+)?underwriters?|(?:management|tax|business)\s+consultants?|(?:maths?|mathematics|school|college)\s+(?:teachers?|professors?|lecturers?)|teachers?|professors?|physicists?|astronomers?|meteorologists?|ethical\s+hackers?|(?:product|marketing|project|hr)\s+managers?|entrepreneurs?|civil\s+servants?|urban\s+planners?|surveyors?|biologists?|chemists?|dentists?|veterinarians?|physiotherapists?|nutritionists?|geologists?|photographers?|film\s*makers?|illustrators?|fine\s+artists?|writers?|translators?|chefs?|hotel\s+managers?|social\s+workers?|diplomats?)$/iu;
+const LABEL_LINE_RE = /^\s*(?:[-*\u2022]\s+|\d{1,2}[.)]\s+)?\**([\p{L}][\p{L}\p{M} '/-]{1,40}?)\**(?:\s*\([^()\n]{1,20}\))?\**\s*:\**\s+\S/gmu;
 /**
  * 29 Dec (w11 T-03): the careers an answer listed one per line ("Financial planner: ..."), by the words it used, in its order. The names are table careers or the closed
  * list above; [] when fewer than two of them are table careers. Before this, a listed career the table does not hold left the years answer without a word.
  */
 export function labelledCareers(answer: string): string[] {
-  const labels = [...new Set([...answer.matchAll(LABEL_LINE_RE)].map((m) => m[1]!.trim().toLowerCase().replace(/\s+/gu, " ")))];
+  const labels = [...new Set([...answer.matchAll(LABEL_LINE_RE)].map((m) => m[1]!.trim().toLowerCase().replace(/\s*\/\s*[^/]*$/u, "").replace(/\s+/gu, " ")))];
   const inTable = (x: string): boolean => CAREERS.some((c) => c.name === x || new RegExp(`^(?:${c.re.source})$`, c.re.flags).test(x)) || /^financial\s+advis[eo]rs?$/u.test(x);
   const known = labels.filter((x) => inTable(x) || OTHER_CAREERS_RE.test(x));
   // "Financial planner" and "Financial advisor" are one row: said once, by the first word used.
@@ -578,23 +578,36 @@ export const SPORTS_SOURCES: readonly Source[] = Object.freeze([
 ] as Source[]);
 const SPORTS_REPLY = {
   en: {
-    text: "Playing: compete in school, district and state events; Khelo India’s talent scouts pick athletes at recognised events such as the National School Games (you cannot apply to Khelo India directly), and SAI Training Centres take players aged 10 to 18 through selection trials\n" +
-      "Coaching: the NSNIS Patiala Diploma in Sports Coaching usually needs a degree and a record in national or university events; class 12 is enough only for top-level (Olympic or world-level) players; age 21 to 45\n" +
-      "Around sport: physical education, sports management, physiotherapy and sports journalism are other directions",
+    text: "A career in sport is not only playing; these are the main roads:\n" +
+      "- Player: compete in school, district and state events\n" +
+      "- Khelo India: talent scouts pick athletes at recognised events such as the National School Games (you cannot apply to Khelo India directly)\n" +
+      "- SAI: Training Centres take players aged 10 to 18 through selection trials\n" +
+      "- Coach: the NSNIS Patiala Diploma in Sports Coaching usually needs a degree and a record in national or university events\n" +
+      "- Coaching entry: class 12 is enough only for top-level (Olympic or world-level) players; age 21 to 45\n" +
+      "- Around sport: physical education, sports management, physiotherapy and sports journalism",
     ask: "Do you want to play, or work around sport, like coaching or management?",
     chips: [{ label: "I want to play", ask: "I want to play sports. How do I start?" }, { label: "Coaching", ask: "How do I become a sports coach?" }, { label: "Sports management", ask: "What does a career in sports management involve?" }],
   },
   hl: {
-    text: "Khilaadi banna: school, district aur state ke events mein khelein; Khelo India ke talent scouts National School Games jaise recognised events mein athletes chunte hain (Khelo India mein seedha apply nahi kar sakte), aur SAI Training Centres 10 se 18 saal ke players ko selection trials se lete hain\n" +
-      "Coach banna: NSNIS Patiala ka Diploma in Sports Coaching aam taur par degree aur national ya university events ka record maangta hai; class 12 sirf top-level (Olympic ya world-level) players ke liye kaafi hai; umar 21 se 45 saal\n" +
-      "Khel ke aaspaas: physical education, sports management, physiotherapy aur sports journalism bhi doosre raaste hain",
+    text: "Khel mein career sirf khelna nahi hai; ye mukhya raaste hain:\n" +
+      "- Khilaadi: school, district aur state ke events mein khelein\n" +
+      "- Khelo India: talent scouts National School Games jaise recognised events mein athletes chunte hain (Khelo India mein seedha apply nahi kar sakte)\n" +
+      "- SAI: Training Centres 10 se 18 saal ke players ko selection trials se lete hain\n" +
+      "- Coach: NSNIS Patiala ka Diploma in Sports Coaching aam taur par degree aur national ya university events ka record maangta hai\n" +
+      "- Coach banne ki shart: class 12 sirf top-level (Olympic ya world-level) players ke liye kaafi hai; umar 21 se 45 saal\n" +
+      "- Khel ke aaspaas: physical education, sports management, physiotherapy aur sports journalism",
     ask: "Kya aap khud khelna chahte hain, ya khel ke aaspaas kaam karna, jaise coaching ya management?",
     chips: [{ label: "Mujhe khelna hai", ask: "Mujhe sports khelna hai. Kaise shuru karun?" }, { label: "Coaching", ask: "Sports coach kaise bante hain?" }, { label: "Sports management", ask: "Sports management mein career kaisa hota hai?" }],
   },
   hi: {
-    text: "खिलाड़ी बनना: स्कूल, ज़िले और राज्य के मुकाबलों में खेलें; खेलो इंडिया के टैलेंट स्काउट नेशनल स्कूल गेम्स जैसे मान्य मुकाबलों में खिलाड़ी चुनते हैं (खेलो इंडिया में सीधे आवेदन नहीं कर सकते), और SAI के ट्रेनिंग सेंटर 10 से 18 साल के खिलाड़ियों को सेलेक्शन ट्रायल से लेते हैं\n" +
-      "कोच बनना: NSNIS पटियाला का स्पोर्ट्स कोचिंग डिप्लोमा आमतौर पर डिग्री और राष्ट्रीय या यूनिवर्सिटी स्तर के मुकाबलों का रिकॉर्ड माँगता है; 12वीं पास होना सिर्फ़ शीर्ष (ओलंपिक या विश्व स्तर) के खिलाड़ियों के लिए काफ़ी है; उम्र 21 से 45 साल\n" +
-      "खेल के आसपास: फिज़िकल एजुकेशन, स्पोर्ट्स मैनेजमेंट, फ़िज़ियोथेरेपी और स्पोर्ट्स जर्नलिज़्म भी दूसरे रास्ते हैं",
+    text: "खेल में करियर के कई रास्ते हैं, खेल के आसपास भी:\n" +
+      "- खिलाड़ी: स्कूल, ज़िले और राज्य के मुकाबलों में खेलें\n" +
+      "- खेलो इंडिया: टैलेंट स्काउट नेशनल स्कूल गेम्स जैसे मान्य मुकाबलों में खिलाड़ी चुनते हैं (सीधे आवेदन नहीं कर सकते)\n" +
+      "- भारतीय खेल प्राधिकरण (SAI): ट्रेनिंग सेंटर 10 से 18 साल के खिलाड़ियों को सेलेक्शन ट्रायल से लेते हैं\n" +
+      "- कोच: नेताजी सुभाष नेशनल इंस्टीट्यूट ऑफ स्पोर्ट्स, पटियाला (NSNIS) का स्पोर्ट्स कोचिंग डिप्लोमा आमतौर पर डिग्री और राष्ट्रीय या यूनिवर्सिटी स्तर का रिकॉर्ड माँगता है\n" +
+      "- कोच बनने की शर्त: 12वीं पास होना सिर्फ़ शीर्ष (ओलंपिक या विश्व स्तर) के खिलाड़ियों के लिए काफ़ी है; उम्र 21 से 45 साल\n" +
+      "- फ़िज़ियो / फिज़िकल एजुकेशन: फ़िज़ियोथेरेपी और फिज़िकल एजुकेशन की पढ़ाई\n" +
+      "- मैनेजमेंट / मीडिया: स्पोर्ट्स मैनेजमेंट और स्पोर्ट्स जर्नलिज़्म",
     ask: "क्या आप खुद खेलना चाहते हैं, या खेल के आसपास काम करना चाहते हैं, जैसे कोचिंग या मैनेजमेंट?",
     chips: [{ label: "मुझे खेलना है", ask: "मुझे खेलना है। कैसे शुरू करूँ?" }, { label: "कोचिंग", ask: "स्पोर्ट्स कोच कैसे बनते हैं?" }, { label: "स्पोर्ट्स मैनेजमेंट", ask: "स्पोर्ट्स मैनेजमेंट में करियर कैसा होता है?" }],
   },
@@ -631,6 +644,238 @@ export function sportsCareerReply(question: string, lang: ReplyLang): { text: st
   if (!SPORTS_ASK_RE.test(t)) return undefined;
   const r = SPORTS_REPLY[lng(lang)];
   return { text: r.text, ask: r.ask, chips: r.chips.map((c) => ({ ...c })), sources: SPORTS_SOURCES.map((x) => ({ ...x })) };
+}
+
+// ---- 30 Dec (w16 X3): checked guest replies, the same words on every device, no model call ----
+// Pages read on 30 Dec 2026: IAI "What does an actuary do?" (actuariesindia.org/what-does-actuaries-do), UPSC examination calendar (lists the Indian Economic Service /
+// Indian Statistical Service Examination), NID admissions (DAT), NATA (nata.in), AICTE Approval Process Handbook 2024-27 clause 6.13 (a diploma holder of an Indian institution may
+// enter the second year of a degree course), CBSE curriculum 2026-27 (Computer Science and Informatics Practices for classes 11 and 12). Figures come from CAREERS/ROUTES above.
+// A fact no page above holds is worded as general information or left out. Lines carry no full stop, so the two-sentence cut keeps every line.
+const src = (id: string, title: string, url: string): Source => ({ id, kind: "web", title, url }) as Source;
+const IAI_SRC = src("w16-iai-actuary", "Institute of Actuaries of India · What does an actuary do?", "https://www.actuariesindia.org/what-does-actuaries-do");
+const IAI_CRED_SRC = src("w16-iai-credentials", "Institute of Actuaries of India · Actuarial credentials (13 subjects, 3 years of experience)", "https://www.actuariesindia.org/actuarial-credentials");
+const UPSC_SRC = src("w16-upsc-calendar", "UPSC · Examination calendar (Indian Economic Service exam)", "https://upsc.gov.in/examination-calendar/");
+const NID_SRC = src("w16-nid-dat", "NID · Admissions (NID DAT)", "https://admissions.nid.edu/");
+const NATA_SRC = src("w16-nata", "NATA · National Aptitude Test in Architecture", "https://www.nata.in/");
+const AICTE_SRC = src("w16-aicte-lateral", "AICTE · Approval Process Handbook 2024-27 (lateral entry to the second year)", "https://www.aicte.gov.in/sites/default/files/approval/APH%20Final.pdf");
+const CBSE_SRC = src("w16-cbse-curriculum", "CBSE Academic · Curriculum 2026-27 (Computer Science, Informatics Practices)", "https://cbseacademic.nic.in/curriculum_2027.html");
+export interface FixedGuestReply { text: string; ask: string; chips: { label: string; ask: string }[]; sources: Source[]; /** No page holds the text: the reply is shown as general information. */ general: boolean }
+const withSources = (sources: readonly Source[]): Source[] => sources.map((x) => ({ ...x }));
+
+const normAsk = (q: string): string => q.normalize("NFC").replace(/\u093C/gu, "").toLowerCase().replace(/[’']/gu, "").replace(/[?!.,;:।()"“”\-–]/gu, " ").replace(/\s+/gu, " ").trim();
+/** Words that may stand around the liked subject of a careers ask; any other word means the student said more, and the model answers. */
+const LIST_FILL = new Set(("which what are is there good best right suitable great nice career careers job jobs option options for someone somebody anyone a an the student person people who that likes like love loves enjoy enjoys i me my can could should would choose pick do take follow in with if tell show give list please pls am interested field fields area areas of to some few top " +
+  "mujhe mujhko mera meri mere ko ki ka ke liye kaun kaunse kaunsa kaunsi konse konsa kon kya kaise hain hai ho hoon sakta sakte sakti chun chunu chunun chuniye achhe acche accha achha pasand hoga hogi jise jisko jo wale wala wali aur karein kar kare karna bataiye batao bata do mein me se " +
+  "मुझे मेरा मेरी मेरे को के लिए कौन कौनसे कौनसा कौनसी से सा सी कैसे क्या करियर कैरियर विकल्प अच्छे अच्छा अच्छी पसंद है हैं हो हूं हूँ सकता सकते सकती जिसे जिसको जो वाले वाला वाली और चुन चुनूं चुनूँ चुनें बताइए बताओ में कर करें नौकरी नौकरियां").split(/\s+/u));
+const ASK_CAREER_WORD_RE = /(?<![\p{L}\p{M}])(?:careers?|jobs?|करियर|कैरियर|नौकरी|नौकरियां)(?![\p{L}\p{M}])/u;
+const LIST_TOPICS: ReadonlyArray<readonly [ListTopic, RegExp]> = [
+  ["economics", /(?<![\p{L}\p{M}])(?:economics|economy|अर्थशास्त्र|इकोनॉमिक्स|इकोनोमिक्स)(?![\p{L}\p{M}])/u],
+  ["drawing", /(?<![\p{L}\p{M}])(?:drawing|draw|sketching|painting|art|ड्रॉइंग|ड्राइंग|चित्रकारी|पेंटिंग|आर्ट)(?![\p{L}\p{M}])/u],
+  ["maths", /(?<![\p{L}\p{M}])(?:maths?|mathematics|गणित|मैथ्स|मैथ)(?![\p{L}\p{M}])/u],
+];
+type ListTopic = "economics" | "drawing" | "maths";
+/** The one liked subject of a bare "which careers suit someone who likes X?" ask (X one of the closed topics), else undefined. */
+export function careerListTopic(question: string): ListTopic | undefined {
+  if (question.length > 100 || /\d/u.test(question)) return undefined;
+  const t = normAsk(question);
+  if (!ASK_CAREER_WORD_RE.test(t) || countriesInLocalized(question).some((c) => c !== "india")) return undefined;
+  const hits = LIST_TOPICS.filter(([, re]) => re.test(t));
+  if (hits.length !== 1) return undefined;
+  const rest = t.replace(new RegExp(hits[0]![1].source, "giu"), " ").split(" ").filter((w) => w !== "" && !LIST_FILL.has(w));
+  return rest.length === 0 ? hits[0]![0] : undefined;
+}
+const WORK_FILL = new Set(("what does do an a the work works job role tell me about explain describe is of day to a typical kya karta karti karte kaam hota hoti ka ki ke ek aap bataiye batao hai hain kaise " +
+  "करता करती करते क्या काम होता है का की के एक बताइए बताओ हैं").split(/\s+/u));
+const WORK_WORD_RE = /(?<![\p{L}\p{M}])(?:do|does|work|job|role|kaam|karta|karti|काम|करता|करती)(?![\p{L}\p{M}])/u;
+const WORK_TOPICS: ReadonlyArray<readonly [string, RegExp]> = [
+  ["actuary", /(?<![\p{L}\p{M}])(?:actuary|actuaries|एक्चुअरी|एक्चुरी|एक्चुएरी)(?![\p{L}\p{M}])/u],
+  ["data scientist", /(?<![\p{L}\p{M}])(?:data\s+scientists?|डेटा\s+साइंटिस्ट|डाटा\s+साइंटिस्ट)(?![\p{L}\p{M}])/u],
+];
+/** The one career of a bare "what does an actuary / a data scientist do?" ask, else undefined. */
+export function careerWorkTopic(question: string): "actuary" | "data scientist" | undefined {
+  if (question.length > 80) return undefined;
+  const t = normAsk(question);
+  const hits = WORK_TOPICS.filter(([, re]) => re.test(t));
+  if (hits.length !== 1 || !WORK_WORD_RE.test(t.replace(hits[0]![1], " "))) return undefined;
+  const rest = t.replace(new RegExp(hits[0]![1].source, "giu"), " ").split(" ").filter((w) => w !== "" && !WORK_FILL.has(w));
+  return rest.length === 0 ? hits[0]![0] as "actuary" | "data scientist" : undefined;
+}
+
+type Lang3 = "en" | "hl" | "hi";
+const careerRow = (name: string): Career => CAREERS.find((c) => c.name === name)!;
+/** The usual way in of a table career, in the student's language, from the one table every figure comes from. */
+const wayIn = (name: string, l: Lang3): string => ROUTES[careerRow(name).route][l];
+/** The actuary's way in in one short line: the table's route and its own figure. */
+const actuaryStudy = (l: Lang3): string => `${l === "en" ? "a degree, then 13 papers and 3 years of work experience" : l === "hl" ? "degree, phir 13 papers aur 3 saal ka kaam ka experience" : "डिग्री, फिर 13 पेपर और 3 साल का कार्य अनुभव"} (${careerRow("actuary").say![l]})`;
+const STUDY: Words = { en: "study", hl: "padhai", hi: "पढ़ाई" };
+interface ListRow { readonly career: string; readonly name: Words; readonly what: Words; readonly study?: Words; readonly chip: Words; readonly ask: Words }
+const row = (r: ListRow, l: Lang3): string => `- ${r.name[l]}: ${r.what[l]}; ${STUDY[l]}: ${r.study?.[l] ?? wayIn(r.career, l)}`;
+interface ListReply { readonly lead: Words; readonly rows: readonly ListRow[]; readonly ask: Words; readonly sources: readonly Source[]; readonly general: boolean }
+const LIST_REPLIES: Readonly<Record<ListTopic, ListReply>> = {
+  economics: {
+    lead: { en: "Here are four careers to look at, with how to study for each", hl: "Yeh chaar careers dekhne laayak hain, har ek ki padhai ke saath", hi: "ये चार करियर देखने लायक हैं, हर एक की पढ़ाई के साथ" },
+    rows: [
+      { career: "economist", name: { en: "Economist / policy analyst", hl: "Economist / policy analyst", hi: "अर्थशास्त्री / पॉलिसी एनालिस्ट" }, what: { en: "advises on how markets and policies work; the UPSC Indian Economic Service exam is one government route", hl: "markets aur policies par salaah deta hai; UPSC ki Indian Economic Service exam ek sarkari raasta hai", hi: "बाज़ार और नीतियों पर सलाह देता है; यूपीएससी की भारतीय आर्थिक सेवा परीक्षा एक सरकारी रास्ता है" },
+        study: { en: "BA/BSc Economics, then a master's (about 5 years)", hl: "BA/BSc Economics, phir master (lagbhag 5 saal)", hi: "बीए/बीएससी इकोनॉमिक्स, फिर मास्टर (लगभग 5 साल)" }, chip: { en: "Economist", hl: "Economist", hi: "अर्थशास्त्री" }, ask: { en: "What does an economist do?", hl: "Economist kya kaam karta hai?", hi: "अर्थशास्त्री क्या काम करता है?" } },
+      { career: "financial analyst", name: { en: "Financial analyst", hl: "Financial analyst", hi: "फाइनेंशियल एनालिस्ट" }, what: { en: "studies companies and markets to guide money decisions", hl: "companies aur markets ko dekhkar paise ke faisle mein madad karta hai", hi: "कंपनियों और बाज़ार को देखकर पैसों के फ़ैसलों में मदद करता है" }, chip: { en: "Financial analyst", hl: "Financial analyst", hi: "फाइनेंशियल एनालिस्ट" }, ask: { en: "What does a financial analyst do?", hl: "Financial analyst kya kaam karta hai?", hi: "फाइनेंशियल एनालिस्ट क्या काम करता है?" } },
+      { career: "actuary", name: { en: "Actuary", hl: "Actuary", hi: "एक्चुअरी" }, what: { en: "works out what future risks will cost insurers and pension funds", hl: "insurers aur pension funds ke liye aage ke risks ki keemat nikaalta hai", hi: "बीमा कंपनियों और पेंशन फ़ंड के लिए आगे के जोखिमों की कीमत निकालता है" }, study: { en: actuaryStudy("en"), hl: actuaryStudy("hl"), hi: actuaryStudy("hi") }, chip: { en: "Actuary", hl: "Actuary", hi: "एक्चुअरी" }, ask: { en: "What does an actuary do?", hl: "Actuary kya kaam karta hai?", hi: "एक्चुअरी क्या काम करता है?" } },
+      { career: "data analyst", name: { en: "Data analyst / market researcher", hl: "Data analyst / market researcher", hi: "डेटा एनालिस्ट / मार्केट रिसर्चर" }, what: { en: "turns surveys and numbers into findings a business can use", hl: "surveys aur numbers ko aise nateeje banata hai jo business use kar sake", hi: "सर्वे और आँकड़ों को ऐसे नतीजों में बदलता है जिन्हें बिज़नेस इस्तेमाल कर सके" }, chip: { en: "Data analyst", hl: "Data analyst", hi: "डेटा एनालिस्ट" }, ask: { en: "What does a data analyst do?", hl: "Data analyst kya kaam karta hai?", hi: "डेटा एनालिस्ट क्या काम करता है?" } },
+    ],
+    ask: { en: "Which daily work sounds most like you: researching policy, judging companies, working out risks, or finding patterns in data?", hl: "Rozmarra ka kaun sa kaam aapko sabse zyada pasand aayega: policy ki research, companies ko parakhna, risks nikaalna, ya data mein patterns dhoondhna?", hi: "रोज़ का कौन सा काम आपको सबसे ज़्यादा पसंद आएगा: नीति पर रिसर्च, कंपनियों को परखना, जोखिम निकालना, या डेटा में पैटर्न ढूँढना?" },
+    sources: [UPSC_SRC, IAI_SRC, IAI_CRED_SRC], general: false,
+  },
+  drawing: {
+    lead: { en: "Here are four careers to look at, with how to study and enter each", hl: "Yeh chaar careers dekhne laayak hain, har ek ki padhai aur entry ke saath", hi: "ये चार करियर देखने लायक हैं, हर एक की पढ़ाई और प्रवेश के साथ" },
+    rows: [
+      { career: "designer", name: { en: "Graphic designer", hl: "Graphic designer", hi: "ग्राफ़िक डिज़ाइनर" }, what: { en: "makes visuals for brands, apps and media", hl: "brands, apps aur media ke liye visuals banata hai", hi: "ब्रांड, ऐप और मीडिया के लिए विज़ुअल बनाता है" },
+        study: { en: "a 4-year BDes, through NID DAT, NIFT or UCEED", hl: "4 saal ki BDes, NID DAT, NIFT ya UCEED se", hi: "4 साल की बीडिज़ाइन, एनआईडी डैट, निफ्ट या यूसीड से" }, chip: { en: "Graphic designer", hl: "Graphic designer", hi: "ग्राफ़िक डिज़ाइनर" }, ask: { en: "What does a graphic designer do?", hl: "Graphic designer kya kaam karta hai?", hi: "ग्राफ़िक डिज़ाइनर क्या काम करता है?" } },
+      { career: "animator", name: { en: "Animator", hl: "Animator", hi: "एनिमेटर" }, what: { en: "brings characters and effects to life for film, games and ads", hl: "film, games aur ads ke liye characters aur effects ko jaan deta hai", hi: "फ़िल्म, गेम और विज्ञापन के लिए किरदारों और इफ़ेक्ट्स में जान डालता है" },
+        study: { en: "a 3-year bachelor's in animation; entrance tests differ by college", hl: "animation mein 3 saal ki bachelor; entrance test college ke hisaab se alag hote hain", hi: "एनिमेशन में 3 साल की बैचलर; प्रवेश परीक्षा कॉलेज के हिसाब से अलग होती है" }, chip: { en: "Animator", hl: "Animator", hi: "एनिमेटर" }, ask: { en: "What does an animator do?", hl: "Animator kya kaam karta hai?", hi: "एनिमेटर क्या काम करता है?" } },
+      { career: "fine artist", name: { en: "Fine artist", hl: "Fine artist", hi: "फ़ाइन आर्टिस्ट" }, what: { en: "creates paintings, sculpture and illustration as an artist", hl: "artist ke roop mein paintings, sculpture aur illustration banata hai", hi: "कलाकार के रूप में पेंटिंग, मूर्तिकला और इलस्ट्रेशन बनाता है" },
+        study: { en: "a BFA; entrance tests differ by college", hl: "BFA; entrance test college ke hisaab se alag hote hain", hi: "बीएफए; प्रवेश परीक्षा कॉलेज के हिसाब से अलग होती है" }, chip: { en: "Fine artist", hl: "Fine artist", hi: "फ़ाइन आर्टिस्ट" }, ask: { en: "What does a fine artist do?", hl: "Fine artist kya kaam karta hai?", hi: "फ़ाइन आर्टिस्ट क्या काम करता है?" } },
+      { career: "architect", name: { en: "Architect", hl: "Architect", hi: "आर्किटेक्ट" }, what: { en: "designs buildings and the spaces around them", hl: "imaaraton aur unke aaspaas ki jagah ka design banata hai", hi: "इमारतों और उनके आसपास की जगह का डिज़ाइन बनाता है" },
+        study: { en: "a 5-year BArch, through NATA or JEE Main Paper 2", hl: "5 saal ki BArch, NATA ya JEE Main Paper 2 se", hi: "5 साल की बीआर्क, नाटा या जेईई मेन पेपर 2 से" }, chip: { en: "Architect", hl: "Architect", hi: "आर्किटेक्ट" }, ask: { en: "What does an architect do?", hl: "Architect kya kaam karta hai?", hi: "आर्किटेक्ट क्या काम करता है?" } },
+    ],
+    ask: { en: "What do you like to draw most?", hl: "Aapko sabse zyada kya draw karna pasand hai?", hi: "आपको सबसे ज़्यादा क्या बनाना (ड्रॉ करना) पसंद है?" },
+    sources: [NID_SRC, NATA_SRC], general: false,
+  },
+  maths: {
+    lead: { en: "Here are four careers to look at, with how to study for each", hl: "Yeh chaar careers dekhne laayak hain, har ek ki padhai ke saath", hi: "ये चार करियर देखने लायक हैं, हर एक की पढ़ाई के साथ" },
+    rows: [
+      { career: "data scientist", name: { en: "Data scientist", hl: "Data scientist", hi: "डेटा साइंटिस्ट" }, what: { en: "finds patterns in data to help a business decide", hl: "data mein patterns dhoondhkar business ko faisla lene mein madad karta hai", hi: "डेटा में पैटर्न ढूँढकर बिज़नेस को फ़ैसला लेने में मदद करता है" }, chip: { en: "Data scientist", hl: "Data scientist", hi: "डेटा साइंटिस्ट" }, ask: { en: "What does a data scientist do?", hl: "Data scientist kya kaam karta hai?", hi: "डेटा साइंटिस्ट क्या काम करता है?" } },
+      { career: "actuary", name: { en: "Actuary", hl: "Actuary", hi: "एक्चुअरी" }, what: { en: "works out what future risks will cost insurers and pension funds", hl: "insurers aur pension funds ke liye aage ke risks ki keemat nikaalta hai", hi: "बीमा कंपनियों और पेंशन फ़ंड के लिए आगे के जोखिमों की कीमत निकालता है" }, study: { en: actuaryStudy("en"), hl: actuaryStudy("hl"), hi: actuaryStudy("hi") }, chip: { en: "Actuary", hl: "Actuary", hi: "एक्चुअरी" }, ask: { en: "What does an actuary do?", hl: "Actuary kya kaam karta hai?", hi: "एक्चुअरी क्या काम करता है?" } },
+      { career: "software developer", name: { en: "Software engineer", hl: "Software engineer", hi: "सॉफ़्टवेयर इंजीनियर" }, what: { en: "writes and tests the programs behind apps and websites", hl: "apps aur websites ke peeche ke programs likhta aur test karta hai", hi: "ऐप और वेबसाइट के पीछे के प्रोग्राम लिखता और टेस्ट करता है" }, chip: { en: "Software engineer", hl: "Software engineer", hi: "सॉफ़्टवेयर इंजीनियर" }, ask: { en: "What does a software engineer do?", hl: "Software engineer kya kaam karta hai?", hi: "सॉफ़्टवेयर इंजीनियर क्या काम करता है?" } },
+      { career: "financial analyst", name: { en: "Financial analyst", hl: "Financial analyst", hi: "फाइनेंशियल एनालिस्ट" }, what: { en: "studies companies and markets to guide money decisions", hl: "companies aur markets ko dekhkar paise ke faisle mein madad karta hai", hi: "कंपनियों और बाज़ार को देखकर पैसों के फ़ैसलों में मदद करता है" }, chip: { en: "Financial analyst", hl: "Financial analyst", hi: "फाइनेंशियल एनालिस्ट" }, ask: { en: "What does a financial analyst do?", hl: "Financial analyst kya kaam karta hai?", hi: "फाइनेंशियल एनालिस्ट क्या काम करता है?" } },
+    ],
+    ask: { en: "Do you like working with data, with code, or with money?", hl: "Aapko data, code ya paison ke saath kaam karna zyada pasand hai?", hi: "आपको डेटा, कोड या पैसों के साथ काम करना ज़्यादा पसंद है?" },
+    sources: [IAI_SRC, IAI_CRED_SRC], general: false,
+  },
+};
+function listReply(topic: ListTopic, lang: ReplyLang): FixedGuestReply {
+  const l = lng(lang), r = LIST_REPLIES[topic];
+  return { text: [`${r.lead[l]}:`, ...r.rows.map((x) => row(x, l))].join("\n"), ask: r.ask[l], chips: r.rows.map((x) => ({ label: x.chip[l], ask: x.ask[l] })), sources: withSources(r.sources), general: r.general };
+}
+
+const WORK_REPLY: Readonly<Record<"actuary" | "data scientist", { text: Words; ask: Words; sources: readonly Source[]; general: boolean }>> = {
+  actuary: {
+    text: {
+      en: "An actuary works out how likely uncertain future events are and what they would cost, using data and financial models; most work in insurance, with pensions, health schemes and banks too\n" +
+        `- What to study: ACET after class 12, then ${actuaryStudy("en")}; maths, statistics and finance matter most\n` +
+        "- The hard part: the exam papers come one after another over many years, alongside a job",
+      hl: "Actuary yeh nikaalta hai ki aage ki anishchit ghatnayein kitni sambhav hain aur unki keemat kya hogi, data aur financial models se; zyadatar insurance mein kaam karte hain, pension, health schemes aur banks mein bhi\n" +
+        `- Kya padhein: 12th ke baad ACET, phir ${actuaryStudy("hl")}; maths, statistics aur finance sabse zaroori hain\n` +
+        "- Mushkil hissa: exam ke papers kai saal tak ek ke baad ek aate hain, job ke saath",
+      hi: "एक्चुअरी डेटा और फ़ाइनेंशियल मॉडल से यह निकालता है कि आगे की अनिश्चित घटनाओं की कितनी संभावना है और उनकी कीमत क्या होगी; ज़्यादातर बीमा में काम करते हैं, पेंशन, स्वास्थ्य योजनाओं और बैंकों में भी\n" +
+        `- क्या पढ़ें: 12वीं के बाद एसीईटी, फिर ${actuaryStudy("hi")}; गणित, सांख्यिकी और फाइनेंस सबसे ज़रूरी हैं\n` +
+        "- मुश्किल हिस्सा: परीक्षा के पेपर कई साल तक एक के बाद एक आते हैं, नौकरी के साथ",
+    },
+    ask: { en: "Does working out risks with numbers sound like work you would enjoy?", hl: "Kya numbers se risks nikaalna aapko pasand aayega?", hi: "क्या आँकड़ों से जोखिम निकालने का काम आपको पसंद आएगा?" },
+    sources: [IAI_SRC, IAI_CRED_SRC], general: false,
+  },
+  "data scientist": {
+    text: {
+      en: "A data scientist uses data, statistics and programming to find answers a business can act on, for example what customers are likely to buy\n" +
+        `- What to study: ${wayIn("data scientist", "en")}, with maths, statistics and programming at the centre\n` +
+        "- The hard part: a lot of the work is cleaning messy data before any model is built",
+      hl: "Data scientist data, statistics aur programming se aise jawab dhoondhta hai jin par business kaam kar sake, jaise customers kya kharidenge\n" +
+        `- Kya padhein: ${wayIn("data scientist", "hl")}, jismein maths, statistics aur programming kendra mein hain\n` +
+        "- Mushkil hissa: model banane se pehle ka kaafi kaam ganda data saaf karna hota hai",
+      hi: "डेटा साइंटिस्ट डेटा, सांख्यिकी और प्रोग्रामिंग से ऐसे जवाब ढूँढता है जिन पर बिज़नेस काम कर सके, जैसे ग्राहक क्या खरीदेंगे\n" +
+        `- क्या पढ़ें: ${wayIn("data scientist", "hi")}, जिसमें गणित, सांख्यिकी और प्रोग्रामिंग केंद्र में हैं\n` +
+        "- मुश्किल हिस्सा: मॉडल बनाने से पहले का काफ़ी काम गंदे डेटा को साफ़ करना होता है",
+    },
+    ask: { en: "Does finding answers hidden in numbers sound like work you would enjoy?", hl: "Kya numbers mein chhupe jawab dhoondhna aapko pasand aayega?", hi: "क्या आँकड़ों में छिपे जवाब ढूँढना आपको पसंद आएगा?" },
+    sources: [], general: true,
+  },
+};
+
+const STREAM_GUIDE = {
+  en: { lead: "Science with Maths is the widest door to computers, but commerce, arts and a diploma lead there too",
+    rows: ["- Science with Maths (PCM + Computer Science): fits you if you like maths and building things; leads to BTech, BSc Computer Science and BCA",
+      "- Commerce with Maths (+ Informatics Practices): fits you if you like business as well as computers; leads to BCA, BBA and business-tech courses",
+      "- Arts/Humanities (with Informatics Practices or Computer Science where the school offers it): fits the creative side; leads to design, digital media and BCA at colleges that take any stream",
+      "- Diploma (polytechnic) after 10th: computer engineering, usually three years, then lateral entry to the second year of BTech"],
+    ask: "What do you enjoy most about it?" },
+  hl: { lead: "Computers ke liye Science with Maths sabse khula raasta hai, par commerce, arts aur diploma se bhi wahan pahunch sakte hain",
+    rows: ["- Science with Maths (PCM + Computer Science): jinhe maths aur cheezein banana pasand hai; BTech, BSc Computer Science aur BCA tak",
+      "- Commerce with Maths (+ Informatics Practices): jinhe business ke saath computers bhi pasand hain; BCA, BBA aur business-tech courses tak",
+      "- Arts/Humanities (Informatics Practices ya Computer Science ke saath, jahan school de): creative side ke liye; design, digital media aur un colleges mein BCA jo koi bhi stream lete hain",
+      "- Diploma (polytechnic) 10th ke baad: computer engineering, aam taur par teen saal, phir BTech ke doosre saal mein lateral entry"],
+    ask: "Aapko ismein sabse zyada kya pasand hai?" },
+  hi: { lead: "कंप्यूटर के लिए गणित के साथ साइंस सबसे खुला रास्ता है, पर कॉमर्स, आर्ट्स और डिप्लोमा से भी वहाँ पहुँच सकते हैं",
+    rows: ["- साइंस विद मैथ्स (पीसीएम + कंप्यूटर साइंस): जिन्हें गणित और चीज़ें बनाना पसंद है; बीटेक, बीएससी कंप्यूटर साइंस और बीसीए तक",
+      "- कॉमर्स विद मैथ्स (+ इन्फॉर्मेटिक्स प्रैक्टिसेस): जिन्हें बिज़नेस के साथ कंप्यूटर भी पसंद है; बीसीए, बीबीए और बिज़नेस-टेक कोर्स तक",
+      "- आर्ट्स/ह्यूमैनिटीज़ (जहाँ स्कूल दे, वहाँ इन्फॉर्मेटिक्स प्रैक्टिसेस या कंप्यूटर साइंस के साथ): रचनात्मक पसंद के लिए; डिज़ाइन, डिजिटल मीडिया और उन कॉलेजों में बीसीए जो किसी भी स्ट्रीम को लेते हैं",
+      "- डिप्लोमा (पॉलिटेक्निक) 10वीं के बाद: कंप्यूटर इंजीनियरिंग, आमतौर पर तीन साल, फिर बीटेक के दूसरे साल में लेटरल एंट्री"],
+    ask: "आपको इसमें सबसे ज़्यादा क्या पसंद है?" },
+} as const;
+/** The first answer to an open "which stream after 10th if I like computers?": the four ways in with who each fits and where it leads, then ONE question. undefined for any other ask. */
+export function streamGuide(text: string, state: ReasonState, lang: ReplyLang): FixedGuestReply | undefined {
+  const why = streamWhyReply(text, state, "en");
+  if (why === undefined) return undefined;
+  const own = text.replace(/(?<![\p{L}\p{M}])streams?(?![\p{L}\p{M}])|स्ट्रीम/giu, " ");
+  if (STREAM_LIKINGS.find((x) => x.re.test(own))?.label.en !== "computers") return undefined;
+  const l = lng(lang), g = STREAM_GUIDE[l], w = streamWhyReply(text, state, lang)!;
+  return { text: [`${g.lead}:`, ...g.rows].join("\n"), ask: g.ask, chips: w.chips, sources: withSources([CBSE_SRC, AICTE_SRC]), general: false };
+}
+
+/**
+ * 30 Dec (w16): the careers of one of the fixed lists above ("- Actuary: ...") in the order of its lines, by their English names, for "tell me more about the second one".
+ * Only the names of the closed lists count (in any of the three languages), so text a client sends back can add no word; [] for fewer than two.
+ */
+export function fixedListItems(answer: string): string[] {
+  const first = (x: string): string => x.split(" / ")[0]!.trim().toLowerCase();
+  const known = new Map<string, string>();
+  for (const r of Object.values(LIST_REPLIES)) for (const x of r.rows) for (const l of ["en", "hl", "hi"] as const) known.set(first(x.name[l]), first(x.name.en));
+  const items: string[] = [];
+  for (const m of answer.matchAll(/^\s*-\s+([^:\n]{2,60}):/gmu)) {
+    const k = known.get(first(m[1]!));
+    if (k !== undefined && !items.includes(k)) items.push(k);
+  }
+  return items.length >= 2 ? items : [];
+}
+/**
+ * 30 Dec (w16 T-03): "which of these takes the least years of study?" after a list whose careers all have a row in the table: the table's own answer, no web or model call, so
+ * both devices read the same words and the same pages. The actuary's two Institute of Actuaries of India pages come with it when it is in the list; with none the text is general information.
+ */
+export function careerYearsReply(question: string, lang: ReplyLang): { text: string; sources: Source[] } | undefined {
+  const own = question.replace(FRAME_RE, "");
+  if (!asksStudyYears(own)) return undefined;
+  const options = knownYearsOptions(question);
+  if (options === undefined) return undefined;
+  const text = options.length === 2 ? yearsPair(options[0]!, options[1]!, lang) : yearsComparison(options, lang);
+  return { text, sources: options.some((o) => o.career.name === "actuary") ? withSources([IAI_SRC, IAI_CRED_SRC]) : [] };
+}
+/**
+ * 30 Dec (w16 T-09): "science or commerce?" never said how strong the maths must be. One checked line after the model's two sentences, only for a plain choice between those two:
+ * PCM is maths every day and JEE tests it; commerce can be taken without maths in many schools, but many courses (economics, some BCom programmes) ask for it. No page is named for the
+ * courses, so they are worded as "many"; the student is told to check each college's own page.
+ */
+const MATHS_NEED = {
+  en: "On maths: science with PCM means maths every day and JEE tests it; commerce can be taken without maths in many schools, but many courses, such as economics and some BCom programmes, ask for maths in class 12, so check each college’s own page",
+  hl: "Maths ke baare mein: PCM wale science mein roz maths hota hai aur JEE mein bhi maths aata hai; commerce kai schools mein bina maths ke bhi le sakte hain, par kai courses, jaise economics aur kuch BCom programmes, 12th mein maths maangte hain, isliye har college ka apna page dekhein",
+  hi: "गणित के बारे में: पीसीएम वाले साइंस में रोज़ गणित होता है और जेईई में भी गणित आता है; कॉमर्स कई स्कूलों में बिना गणित के भी लिया जा सकता है, पर कई कोर्स, जैसे अर्थशास्त्र और कुछ बीकॉम प्रोग्राम, 12वीं में गणित माँगते हैं, इसलिए हर कॉलेज का अपना पेज देखें",
+} as const;
+export function mathsNeedLine(question: string, lang: ReplyLang): string {
+  // Devanagari: "साइंस लूँ या कॉमर्स?" (the closed subject words of the shared reader are Latin only).
+  const SC = "(?:साइंस|विज्ञान)", CO = "(?:कॉमर्स|कामर्स|वाणिज्य)", OR = "(?:या|बनाम)";
+  const HI_CHOICE = new RegExp(`${SC}(?:\\s+[\\p{L}\\p{M}]+){0,2}\\s+${OR}\\s+${CO}|${CO}(?:\\s+[\\p{L}\\p{M}]+){0,2}\\s+${OR}\\s+${SC}`, "u");
+  if (HI_CHOICE.test(question) && !/अलावा|(?:कुछ|कोई)\s+और|आसान|मुश्किल|सैलरी|नौकरी|फीस/u.test(question) && !/\(about the earlier question: /u.test(question)) return MATHS_NEED.hi;
+  const choice = fieldChoice(question);
+  if (choice === undefined || !choice.pair.some((w) => /^(?:science|विज्ञान|साइंस)$/iu.test(w)) || !choice.pair.some((w) => /^(?:commerce|कॉमर्स)$/iu.test(w)) || fieldHint(question) === "") return "";
+  return MATHS_NEED[lng(lang)];
+}
+/** The checked fixed reply of a guest ask, in the student's language, or undefined: sports career, the stream guide for computers, a careers list for economics, drawing or maths, the work of an actuary or a data scientist. */
+export function guestFixedReply(question: string, lang: ReplyLang, state: ReasonState = { told: false, asked: false }): FixedGuestReply | undefined {
+  const sports = sportsCareerReply(question, lang);
+  if (sports !== undefined) return { ...sports, general: false };
+  const stream = streamGuide(question, state, lang);
+  if (stream !== undefined) return stream;
+  const topic = careerListTopic(question);
+  if (topic !== undefined) return listReply(topic, lang);
+  const work = careerWorkTopic(question);
+  if (work !== undefined) { const r = WORK_REPLY[work], l = lng(lang); return { text: r.text[l], ask: r.ask[l], chips: [], sources: withSources(r.sources), general: r.general }; }
+  return undefined;
 }
 
 // ---- 29 Dec (w7 T-02): an open stream question with only a liking asks why first ----
