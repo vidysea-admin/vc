@@ -1779,6 +1779,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     // 23 Dec: an interest, hobby, activity or skill is one of several, so another one goes beside the saved ones. It takes the place of the saved one the student corrected, or,
     // when "correction: ..." names no old value, of the one saved last. The db ignores `additional` for a detail that has one value.
     const listed = facts.filter((f) => listedDetailGroup(f.key) !== undefined).length;
+    let saved: Awaited<ReturnType<typeof listProfileFacts>> | undefined;
     for (const f of facts.slice(0, MAX_PROPOSED_FACTS_PER_TURN)) {
       const place = f.replaces !== undefined ? { replaces: f.replaces } : correcting && listed === 1 ? {} : { additional: true };
       // "budget_usd: 20000" is the student's budget in another currency; the amount keeps its currency when the key becomes plain "budget".
@@ -1794,7 +1795,14 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       if (/^(?:\s*\[[A-Z][A-Z_:\- ]*\][\s.,;]*)+$/iu.test(value)) continue;
       // 29 Dec (S-28): what the signed profile already says, under this name or a sister name ("current education level: 10th grade" beside class 10), is not asked again.
       const meaning = sisterFieldGroup(key);
-      if (signed.some((s) => (canonicalPreferenceKey(s.key) === canonicalPreferenceKey(key) || (meaning !== undefined && sisterFieldGroup(s.key) === meaning)) && sameSisterValue(meaning ?? "", s.value, value))) continue;
+      if (signed.some((s) => (canonicalPreferenceKey(s.key) === canonicalPreferenceKey(key) || (meaning !== undefined && sisterFieldGroup(s.key) === meaning)) && sameSisterValue(meaning ?? "", s.value, value))) {
+        // 29 Dec: unless a saved or waiting point of this detail holds ANOTHER value: "no, I am in class 10" after class 11 was saved is a correction back, and it is offered.
+        const canon = canonicalPreferenceKey(key);
+        saved ??= await listProfileFacts(db, { studentId: turn.studentId, limit: 21, now: nowDate() });
+        const differs = saved.some((r) => (canon !== null && canonicalPreferenceKey(r.key) === canon || (meaning !== undefined && sisterFieldGroup(r.key) === meaning))
+          && [r.value, ...(r.pendingChange ? [r.pendingChange.value] : [])].some((v) => !sameSisterValue(meaning ?? "", v, value)));
+        if (!differs) continue;
+      }
       if (!await mayKeep()) return heard;
       // p1-lk6: the English value is kept with the student's original-language quote (redacted by the db); neither is logged.
       const quote = f.quote === undefined ? undefined : quoteToKeep(f.quote);

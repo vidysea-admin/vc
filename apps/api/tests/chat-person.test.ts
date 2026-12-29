@@ -2479,3 +2479,22 @@ test("remember (S-28): the same detail under sister field names makes one waitin
     assert.equal((asked.message.match(/^- /gmu) ?? []).length, 2, asked.message);
   } finally { w.cleanup(); }
 });
+
+// 29 Dec (review fix D): the signed stream is science, commerce was saved in chat, and the student says "no, it is science": a correction back is offered, not skipped.
+test("remember (D): a correction back to the signed value is offered when another value is saved", async () => {
+  const sayings: Record<string, Heard[]> = {
+    "i want commerce now": [{ key: "study_plan", value: "commerce" }],
+    "no i said science": [{ key: "study_plan", value: "science" }],
+  };
+  const { w, say, profile, saved } = await rememberWorld((a) => sayings[a.text] ?? [], {}, { profile: { facts: async () => [{ key: "stream", value: "science", source: "pathlynks" }], getFacts: async () => [] } as never });
+  try {
+    await say("i want commerce now"); await settle();
+    assert.equal((await profile()).proposed.length, 1);
+    await say("yes");
+    assert.equal((await saved()).study_plan, "commerce");
+    await say("no i said science"); await settle();
+    const waiting = (await profile()).proposed.map((p) => (p as { pendingChange?: { value: string } }).pendingChange?.value ?? p.value);
+    assert.equal(waiting.length, 1, JSON.stringify(waiting));
+    assert.match(waiting[0]!, /science/i);
+  } finally { w.cleanup(); }
+});
