@@ -273,3 +273,60 @@ test("review 5: a country the student knows nothing about is not settled; a choi
   for (const t of ["Germany ke bare me pata nahi", "Germany ke baare mein mujhe kuch pata nahi", "जर्मनी के बारे में पता नहीं", "I don't know much about Germany", "no idea about Germany"]) assert.equal(settledCountry(t, true), undefined, t);
   for (const t of ["Mujhe Germany jana hai, wahan ke bare me pata nahi hai", "I want to go to Germany but I don't know much about it"]) assert.equal(settledCountry(t, true), "germany", t);
 });
+
+// ---- 29 Dec, live round 13: what still went wrong after the release ----
+import { handOffOnly, leaningCountry } from "../src/tools/catalog.js";
+import { createModelLanguageDetector } from "../src/student/lang.js";
+import { yearsReplyFixed } from "../src/student/career-facts.js";
+import { resolveGuestFollowUp } from "../src/student/graph.js";
+import { fieldIn } from "../src/tools/navigate.js";
+const LIVE_BROWSE = [
+  "Your best next step this week is to check the course structures and module lists for computer science at University College Dublin and Trinity College Dublin to see which curriculum fits your goals. You can do this by visiting their official admissions pages to review the specific subjects and entry requirements offered.\n\nWould you prefer to focus on software development or artificial intelligence modules?",
+  "Your next step this week is to check the course structures and specific entry requirements for computer science at Trinity College Dublin or University College Dublin. Look at their official admissions pages to see what specific modules, English language scores, and application deadlines apply to your background.\n\nWould you like to look at Trinity College Dublin or University College Dublin first?",
+];
+test("next step: two live replies that only send the student to read university pages are no step; replies with a real act or figure are", () => {
+  for (const m of LIVE_BROWSE) assert.equal(handOffOnly(m, "fine, what is my next step?", true), true, m.slice(0, 80));
+  for (const m of ["Book your IELTS test this month, then shortlist universities that accept your score.", "Shortlist 3 universities in Ireland, then compare their fees.", "Ask two teachers for recommendation letters before you look at university websites.",
+    "Talk to your parents about the budget first, then pick universities.", "Apply through uni-assist for the German universities you pick.", "Write down what matters most to you: cost, language or work."]) assert.equal(handOffOnly(m, "what is my next step?", true), false, m);
+  assert.equal(handOffOnly(LIVE_BROWSE[0]!, "Is Trinity a good university?", false), false, "only a next-step ask");
+});
+test("graph (guest): the live T-24 talk ends in the finder for Ireland with the one open point, not in admissions pages", async () => {
+  const context = [{ q: "Germany or Ireland for computer science?", a: "Germany has many programmes with low tuition. Ireland teaches in English.\n\nWhich one thing matters most to you?" },
+    { q: "I prefer English-speaking countries", a: "For computer science, I'd explore Ireland first because it fits your preference for an English-speaking country. Germany also offers programmes taught in English." }];
+  for (const m of LIVE_BROWSE) {
+    const r = await guest("fine, what is my next step?", m, context);
+    assert.doesNotMatch(r.message ?? "", /Trinity|admissions pages/u);
+    assert.match(r.message ?? "", /Your next step: open the University Finder[\s\S]*bachelor's or a master's\?/u);
+    assert.match(JSON.stringify(r.ui ?? []), /ireland/iu);
+  }
+});
+test("graph (guest): a next step that weighs the two countries once more becomes the finder for the one that was leaned to", async () => {
+  const context = [{ q: "Germany aur Canada me se CS masters ke liye kaunsa sahi rahega?", a: "Mera jhukaav Germany ki taraf hai kyunki wahan public universities mein tuition fees ya to nahi hoti ya bahut kam hoti hai. Canada mein kharcha zyada hai." }];
+  const r = await guest("What is my next step?", "Compare tuition and living costs in Germany and Canada against your budget. Germany is cheaper and Canada has more work options.", context);
+  assert.match(r.message ?? "", /open the University Finder/u, r.message);
+  assert.match(JSON.stringify(r.ui ?? []), /germany/iu);
+  const open = await guest("What is my next step?", "Compare tuition and living costs in Germany and Canada against your budget.", [{ q: "Germany or Canada for a master's in computer science?", a: "Both fit. It depends on your budget." }]);
+  assert.doesNotMatch(open.message ?? "", /University Finder with what/u, "no country settled: nothing is picked for the student");
+});
+test("CS next to a degree word is computer science, CS alone is not", () => {
+  for (const t of ["CS masters in Germany", "masters in CS", "MS in CS", "CS ms abroad", "master's in cs"]) assert.equal(fieldIn(t), "computer science", t);
+  for (const t of ["CS in Germany", "I want to become a CS", "CS course after 12th", "CSIR exam", "physics masters"]) assert.notEqual(fieldIn(t), "computer science", t);
+});
+test("a lean with its reason in the same clause is read, a refusal is not", () => {
+  assert.equal(leaningCountry("Mera jhukaav Germany ki taraf hai kyunki wahan public universities mein tuition fees ya to nahi hoti ya bahut kam hoti hai."), "germany");
+  assert.equal(leaningCountry("मेरा झुकाव जर्मनी की तरफ़ है क्योंकि वहाँ ट्यूशन फ़ीस नहीं होती।"), "germany");
+  assert.equal(leaningCountry("I would not lean towards Germany because the language is hard."), undefined);
+});
+test("two careers in one years question: a longer career name is one career, and the Hinglish wording is Hinglish even when the model says English", async () => {
+  const q = "software engineer ya actuary, kisme kam saal lagte hain?";
+  assert.equal(detectLanguageOffline(q).lang, "hi-Latn");
+  const fixed = yearsReplyFixed(q, "Software engineering takes fewer years. An actuary takes six to ten years.", "hi-Latn");
+  assert.match(fixed, /^Software developer mein kam saal[\s\S]*actuary mein poori tarah qualify hone mein 5 se 8 saal/u);
+  const model = createModelLanguageDetector(new MockProvider({ responses: { "lang-detect": { lang: "en", confidence: 0.9 } as never } }));
+  assert.equal((await model(q)).lang, "hi-Latn");
+  for (const t of ["Tell me about the Saal Museum in Germany", "Is Hain a good surname for a visa form?", "How many years does a CA take?", "Which is better, Mein Kampf history or Aur design?"]) assert.equal((await model(t)).lang, "en", t);
+});
+test("a follow-up about documents keeps its country in the usual wordings", () => {
+  const context = [{ q: "How do I apply for a master's in Germany?", a: "Applying to a German university from India, step by step." }];
+  for (const t of ["What documents will I need?", "What papers should I keep ready?", "Which documents must I submit?", "mujhe kaunse documents dene honge?", "मुझे कौन से दस्तावेज़ चाहिए?"]) assert.match(resolveGuestFollowUp(t, context), /germany|जर्मनी/iu, t);
+});

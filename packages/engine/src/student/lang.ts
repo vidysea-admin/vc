@@ -379,12 +379,19 @@ function hasStrongHinglishMarker(text: string): boolean {
   if (words.filter((w) => ENGLISH_FUNCTION_WORDS.has(w)).length >= 2) return false;
   return words.filter((w) => HINGLISH_STRONG_IF_NOT_ENGLISH.has(w) || HINGLISH_MARKERS.has(w) || HINDI_POSTPOSITIONS.has(w)).length >= 2;
 }
+/** Three or more Hindi words and at most one English function word: Hinglish, whatever a model said. */
+function clearlyHinglish(text: string): boolean {
+  const words = [...new Set(text.toLowerCase().match(/[a-z']+/g) ?? [])];
+  return words.filter((w) => ENGLISH_FUNCTION_WORDS.has(w)).length < 2 && words.filter((w) => HINGLISH_STRONG_IF_NOT_ENGLISH.has(w) || HINGLISH_MARKERS.has(w)).length >= 3;
+}
 /** Hindi postpositions, counted only as the second Hindi word above ("cricket ka score batao"); never a signal on their own. */
 const HINDI_POSTPOSITIONS: ReadonlySet<string> = new Set(["ka", "ki", "ke", "ko", "se", "mein", "par"]);
 const HINGLISH_STRONG_IF_NOT_ENGLISH: ReadonlySet<string> = new Set(["karo", "batao", "sunao", "kitna", "kitni", "kitne", "lagega", "lagegi", "lagenge", "chahiye", "nahi", "aayega",
   // PL-63 (vidyax r31, 5 Dec): "aaj cricket match kaun jeeta?" had one marker (kaun). Review: Aaj, Jeeta and Jeeti are also names and titles
   // ("I met Jeeta and Jeeti today", "Aaj Tak"), so they sit in this tier, not in HINGLISH_MARKERS (which also keeps them off the guest whitelist).
   "aaj", "jeeta", "jeeti", "jeete", "kisne",
+  // 29 Dec (live): "software engineer ya actuary, kisme kam saal lagte hain?" was read as English.
+  "kisme", "kismein", "saal", "lagte", "hain",
   // Review (10 Dec): common Hinglish verbs that can also be a name (Hoga, Sakti), so only beside a second Hindi word.
   "hoga", "hogi", "honge", "sakta", "sakti", "milega",
   // r41 (13 Dec): "aur wahan rehne ka kharcha?" read as English. Place and living-cost words; kept in this tier (not HINGLISH_MARKERS),
@@ -750,7 +757,8 @@ export function createModelLanguageDetector(provider: LlmProvider, options: Mode
       let lang = normaliseLang(settled.out.lang);
       if (lang === "hi" && script === "latin") lang = "hi-Latn";
       // 30 Nov script mirroring: a model that calls a clearly Hinglish Latin question (3+ distinct markers) English is overruled.
-      if (lang === "en" && script === "latin" && hinglishMarkerCount(text) >= 3) lang = "hi-Latn";
+      // 29 Dec: or one with a Hindi verb or question word beside other Hindi words and no English sentence around it ("kisme kam saal lagte hain?").
+      if (lang === "en" && script === "latin" && (hinglishMarkerCount(text) >= 3 || clearlyHinglish(text))) lang = "hi-Latn";
       if (lang === "" || inconsistentWithScript(lang, script)) return fallback(text, "inconsistent");
       return { lang, script, confidence: settled.out.confidence ?? 0.5, source: "model" };
     } finally {

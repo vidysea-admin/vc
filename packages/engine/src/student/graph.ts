@@ -2046,7 +2046,11 @@ function pronounCostFollowUpBase(text: string): boolean {
 }
 
 const TOPIC_FRAME = new Set(("what which how much many is are the a an do does i need needed required require there any enough minimum min for of it this " +
+  // 29 Dec (T-13): "What documents will I need?" went out without its country; only "do I need" was a known frame.
+  "will would should must have to we be submit keep ready give show apply applying application " +
   "kya kaun kaunse kitna kitni kitne chahiye chahie hai hain lagta lagti lagega lagegi lagenge hoga hogi ka ki ke me mein liye and aur also " +
+  "mujhe mujhko hame hamein se kaunsi kaunsa konse konsi konsa honge lagte dene padenge padega apply karne " +
+  "मुझे हमें कौनसे कौनसा कौनसी कौन-से होंगे लगेंगे लगते देने पड़ेंगे पड़ेगा " +
   "kab din milega milegi tak कब दिन तक मिलेगा मिलेगी कौन से क्या कितना कितनी कितने चाहिए है हैं लगेगा लगेगी होगा होगी का की के में और").split(" "));
 function topicAskShape(text: string): boolean {
   const t = text.normalize("NFKC");
@@ -6257,20 +6261,25 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const handLevel = givenLevel(s.input) ?? waitingLevel(s.input);
         const savedField = fieldIn(said.join(" ")) !== undefined ? undefined : allowedFacts(s.input).find((f) => /subject|course|field|major|stream|interest|programme|program/iu.test(f.key) && fieldIn(f.value) !== undefined)?.value;
         const handField = savedField !== undefined || fieldIn(said.join(" ")) !== undefined;
-        const handOff = siteHandOffAsk(result.response.message ?? "", said, handField, s.replyLang ?? "en", isNextStepAsk(s.input.text), handLevel);
-        if (handOff) { nextChips = undefined; result = { ...result, response: { ...result.response, message: handOff } }; }
-        else if (handsToSites(result.response.message ?? "", s.input.text, isNextStepAsk(s.input.text))) {
-          // Level and subject both known (the ask above found nothing missing): the site's own search for them is offered as a button instead of a trip to university websites.
-          const partner = handPartner;
-          const msg = result.response.message ?? "";
-          // 30 Dec (repair): the student's own last choice first, then our own reply's lean, then no country.
-          const own = ((): string | undefined => { for (const q of [...said].reverse()) { const c = settledCountry(q); if (c !== undefined) return c; if (countriesInLocalized(q).filter((x) => x !== "india").length >= 2) return undefined; } return undefined; })();
-          const dest = own ?? leaningCountry(handLast);
-          const found = partner !== undefined && (deps.siteSearchTenants ?? []).includes(partner) && handField && handLevel !== undefined
-            ? siteSearchFor(`${handLevel === "master" ? "master's" : "bachelor's"} ${savedField ?? ""} ${said.join(" ")}`, dest) : undefined;
+        // 30 Dec (repair): the student's own last choice first, then our own reply's lean, then no country.
+        const own = ((): string | undefined => { for (const q of [...said].reverse()) { const c = settledCountry(q); if (c !== undefined) return c; if (countriesInLocalized(q).filter((x) => x !== "india").length >= 2) return undefined; } return undefined; })();
+        const dest = own ?? leaningCountry(handLast);
+        const nextAsk = isNextStepAsk(s.input.text), handMsg = result.response.message ?? "";
+        // 29 Dec (live): with the country settled, a "next step" that weighs the same countries once more is no step either.
+        const weighsAgain = nextAsk && dest !== undefined && countriesInLocalized(handMsg).filter((x) => x !== "india").length >= 2;
+        if (weighsAgain || handsToSites(handMsg, s.input.text, nextAsk)) {
+          const lang = s.replyLang ?? "en";
+          const openPoint = guideNextAsk(handLevel === undefined ? said.join(" ") : handLevel === "master" ? "master's" : "bachelor's", lang, handField);
+          // Subject and country known: the site's own search for them is offered as a button instead of a trip to university websites; a level that is still open is asked under it.
+          const found = (deps.siteSearchTenants ?? []).includes(handPartner) && handField
+            ? siteSearchFor(`${handLevel === undefined ? "" : handLevel === "master" ? "master's" : "bachelor's"} ${savedField ?? ""} ${said.join(" ")}`, dest) : undefined;
           // 29 Dec (T-24): for Germany the first official step (from the application steps already in the code, with its pages) stands under the finder line.
-          const first = found && dest === "germany" ? germanyFirstStep(s.replyLang ?? "en") : undefined;
-          if (found) { nextChips = undefined; finderUi = toolCardsUi([], s.replyLang ?? "en", true, found); result = { ...result, response: { ...result.response, message: [finderLine(found.label, s.replyLang ?? "en"), first?.message].filter(Boolean).join("\n\n"), ...(first ? { sources: [...result.response.sources, ...first.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))] } : {}) } }; }
+          const first = found && dest === "germany" ? germanyFirstStep(lang) : undefined;
+          if (found) { nextChips = undefined; finderUi = toolCardsUi([], lang, true, found); result = { ...result, response: { ...result.response, message: [finderLine(found.label, lang), first?.message, openPoint].filter(Boolean).join("\n\n"), ...(first ? { sources: [...result.response.sources, ...first.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))] } : {}) } }; }
+          else {
+            const handOff = siteHandOffAsk(handMsg, said, handField, lang, nextAsk, handLevel);
+            if (handOff) { nextChips = undefined; result = { ...result, response: { ...result.response, message: handOff } }; }
+          }
         }
       }
       const inviteOff = s.input.mode === "anonymous" && s.input.invite === false;

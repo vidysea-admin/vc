@@ -1723,6 +1723,8 @@ const SITE_HAND_OFF_END = /\b(?:visit|check|look\s+at|browse|go\s+to|explore|rev
 const HAND_FIGURE = /[€$£₹]|\b\d[\d,.]*\s*(?:%|(?:euros?|eur|usd|cad|aud|gbp|pounds?|dollars?|lakhs?|crores?|rupees?|rs|inr|percent|weeks?|months?|years?|days?|hours?|marks)\b)|\b(?!20\d\d\b)\d{3,}\b|\b\d\.\d\b/iu;
 const isSiteHandOff = (x: string): boolean => {
   if (HAND_FIGURE.test(x)) return false;
+  // 29 Dec: "Ask two teachers for letters before you look at university websites": the visit is only the time of the real step.
+  if (/(?<![\p{L}\p{M}])before\s+(?:you\s+)?(?:look|visit|check|brows|explor|review|go)/iu.test(x)) return false;
   const words = (y: string): number => y.split(/\s+/u).filter(Boolean).length;
   const end = SITE_HAND_OFF_END.exec(x);
   return (end !== null && words(x.slice(0, end.index)) <= 12) || (SITE_HAND_OFF.test(x) && words(x) <= 22);
@@ -1737,10 +1739,22 @@ export function splitQuestionTail(body: string): { head: string; tail?: string }
 }
 /** 29 Dec repair: a find-programmes or find-universities ask in the student's own words (the next-step reader covers the other one). */
 const FIND_ASK = /\b(?:find|suggest|shortlist|recommend|which|list|show|batao|bataiye|dikhao)\b[^.!?\n]{0,50}\b(?:programm?es?|universit(?:y|ies)|courses?|colleges?)\b|\b(?:programm?es?|universit(?:y|ies)|courses?|colleges?)\b[^.!?\n]{0,30}\b(?:batao|bataiye|dikhao|suggest)\b/iu;
+/** 29 Dec (T-24, live): the same hand-off in other words ("check the course structures at UCD and Trinity ... by visiting their admissions pages"). A next step that only tells the
+ *  student to read about universities, with no figure, test, document or application act in it, is no step. */
+const BROWSE_PLACE = /(?<![\p{L}\p{M}])(?:universit(?:y|ies)|colleges?|admissions?|websites?|portals?|modules?|syllab\w*|curricul\w*|course\s+(?:structures?|contents?|pages?|lists?|outlines?)|programmes?|programs?)(?![\p{L}\p{M}])|यूनिवर्सिटी|विश्वविद्यालय|कॉलेज|वेबसाइट|पाठ्यक्रम/iu;
+const REAL_STEP = /\d|[€$£₹]|(?<![\p{L}\p{M}])(?:ielts|toefl|pte|gre|gmat|dmat|aps|uni-assist|cas|statement|sop|letters?|references?|recommendations?|transcripts?|certificates?|passport|visa|loan|scholarships?|blocked|funds?|register|book|apply\s+(?:through|by|for|to(?!\s+(?:your|you|indian|international)))|submit|parents?|counsell?or|teachers?|budget)(?![\p{L}\p{M}])|वीज|पासपोर्ट|आवेदन|लोन|स्कॉलरशिप/iu;
+/** Every statement tells the student to look, and none of them says something about the places looked at ("Germany charges no tuition", "the DAAD portal lists ... with deadlines"). */
+const BROWSE_ACT = /(?<![\p{L}\p{M}])(?:check|look(?:ing)?\s+(?:at|up|through|into)|visit(?:ing)?|review(?:ing)?|explor(?:e|ing)|brows(?:e|ing)|read(?:ing)?)(?![\p{L}\p{M}])/iu;
+const TELLS_FACT = /(?<![\p{L}\p{M}])(?:whether|charges?|costs?|lists(?!\s+(?:for|of|at|on|and))|offers|sets|opens|closes|gives|says|requires|asks|needs|takes|pays?|has|have|because)(?![\p{L}\p{M}])/iu;
+const browsingOnly = (message: string): boolean => {
+  const told = message.split(/(?<=[.!?।])\s+|\n+/u).map((x) => x.trim()).filter((x) => x.length > 0 && !/[?？]$/u.test(x));
+  return told.length > 0 && told.every((x) => BROWSE_ACT.test(x) && !TELLS_FACT.test(x)) && BROWSE_PLACE.test(told.join(" ")) && !REAL_STEP.test(told.join(" "));
+};
 /** True only when the reply is a hand-off to websites and nothing else of substance: the student asked for a next step or for programmes, a hand-off sentence is there, and what is left
  *  once those sentences are gone has no figure and at most a few words besides questions. A fee, a rule or a named fact with "check the official website" stays untouched. */
 export function handOffOnly(message: string, ask: string, nextStep = false): boolean {
   if (!(nextStep || FIND_ASK.test(ask))) return false;
+  if (nextStep && browsingOnly(message)) return true;
   const parts = message.split(/(?<=[.!?।])\s+|\n+/u).map((x) => x.trim()).filter((x) => x.length > 0);
   const hand = parts.filter((x) => isSiteHandOff(x));
   if (hand.length === 0) return false;
@@ -1841,7 +1855,7 @@ export function leaningCountry(reply: string | undefined): string | undefined {
   const better = new Set<string>();
   for (const sentence of (reply ?? "").split(/[.!?।\n]+/u)) {
     if (LEAN_COND.test(sentence)) continue;
-    for (const clause of sentence.split(/[,;:]\s*|\s+(?:but|though|while|whereas|lekin|par|magar|लेकिन|मगर)\s+/iu)) {
+    for (const clause of sentence.split(/[,;:]\s*|\s+(?:but|though|while|whereas|because|since|kyunki|kyonki|kyuki|lekin|par|magar|क्योंकि|लेकिन|मगर)\s+/iu)) {
       const lean = LEAN_WORD.test(clause);
       if (LEAN_BLOCK.test(clause) || !(lean || LEAN_BETTER.test(clause))) continue;
       const only = settledCountry(clause);

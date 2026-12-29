@@ -229,7 +229,9 @@ export function knownYearsOptions(question: string): YearsOption[] | undefined {
 /** The fields a years question names itself, by the student's own words, once each, in order. */
 function questionCareers(own: string): YearsOption[] {
   const hits: YearsOption[] = [];
-  for (const w of own.normalize("NFC").split(/[^\p{L}\p{M}.]+/u).filter((x) => x !== "")) {
+  // 29 Dec (w8): "software engineer ya actuary" is two careers: the "engineer" inside a longer career name is not engineering as well.
+  const longer = CAREERS.filter((c) => c.name.includes(" ")).reduce((t, c) => t.replace(new RegExp(c.re.source, "giu"), " "), own.normalize("NFC"));
+  for (const w of longer.split(/[^\p{L}\p{M}.]+/u).filter((x) => x !== "")) {
     const c = ALIASES.some(([re]) => re.test(w)) || CAREERS.some((x) => x.name === w.toLowerCase()) ? careerOf(w) : undefined;
     if (c !== undefined && !hits.some((h) => h.career.name === c.name)) hits.push({ career: c, label: w });
   }
