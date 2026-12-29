@@ -471,7 +471,11 @@ export async function listProfileFacts(db: Db, input: { studentId: string; limit
     const kept: ProfileFactDoc[] = [];
     for (const row of [...visible].sort(compareFactRows)) {
       const group = listedDetailGroup(row.key);
-      if (group === undefined || !kept.some(k => listedDetailGroup(k.key) === group && sameListedDetail(k.value, row.value))) kept.push(row);
+      // 29 Dec (S-28): old waiting points saved under sister names of one meaning ("stream" and "study_plan": science) are shown once; Save acts on the row shown.
+      const meaning = sisterFieldGroup(row.key);
+      const twin = kept.some(k => (group !== undefined && listedDetailGroup(k.key) === group && sameListedDetail(k.value, row.value))
+        || (meaning !== undefined && sisterFieldGroup(k.key) === meaning && sameSisterValue(meaning, k.value, row.value)));
+      if (!twin) kept.push(row);
     }
     visible = visible.filter(row => kept.includes(row))
       .filter(row => (input.status === undefined || row.status === input.status) && (input.after === undefined || row.factId > input.after))

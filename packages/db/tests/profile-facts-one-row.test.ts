@@ -89,3 +89,15 @@ test("two different interests under sister names stay two", async () => {
   await proposeProfileFact(db, { studentId, key: "interest_area", value: "music" }, { now: tick() });
   assert.equal((await waiting(db)).length, 2);
 });
+
+test("old waiting points under sister names are shown once, nothing is deleted", async () => {
+  const fake = createFakeDb().db, db = tenantScopedDb(fake, "pathlynks-preprod");
+  // rows as an older build wrote them: one waiting row per sister name
+  for (const [key, value] of [["stream", "science"], ["study_plan", "science"], ["interest", "computers"], ["interest_area", "computers"], ["interest_area", "music"]] as const) {
+    await db.collection("profile_facts").insertOne({ _id: `${key}-${value}`, factId: `${key}-${value}`, studentId, key, value, status: "proposed", source: "chat", proposedAt: new Date(clock += 1000).toISOString(),
+      pendingChange: { candidateId: `c-${key}-${value}`, version: "v1", value, proposedAt: new Date(clock).toISOString() } } as never);
+  }
+  const rows = await listProfileFacts(db, { studentId });
+  assert.deepEqual(rows.map(r => r.value).sort(), ["computers", "music", "science"]);
+  assert.equal(await db.collection("profile_facts").countDocuments({ studentId } as never), 5, "every stored row stays");
+});
