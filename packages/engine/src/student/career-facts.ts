@@ -104,6 +104,81 @@ export function careerNamesIn(text: string): string[] {
   return found.sort((a, b) => a.at - b.at).map((f) => f.name);
 }
 
+/**
+ * 29 Dec (w7 T-03): the other ways a previous reply names a career: the field ("data science", "actuarial science"), the person in
+ * plural, Hindi spellings. Used only to carry a list and to check a reply, never for the plain career words of careerNamesIn.
+ */
+const L = String.raw`(?<![\p{L}\p{M}])`, R = String.raw`(?![\p{L}\p{M}])`;
+const FIELD_ALT: Readonly<Record<string, string>> = {
+  "data scientist": String.raw`data\s+scien(?:ce|tists?)|डेटा\s+साइं(?:स|टिस्ट)|डाटा\s+साइं(?:स|टिस्ट)`,
+  "data analyst": String.raw`data\s+(?:analytics|analysis)|डेटा\s+(?:एनालिस्ट|एनालिटिक्स)`,
+  actuary: String.raw`actuarial(?:\s+science)?|actuaries|एक्चुअरी|एक्चुरी|बीमांकक`,
+  "financial analyst": String.raw`financial\s+analysis|फाइनेंशियल\s+एनालिस्ट|वित्तीय\s+विश्लेषक`,
+  cryptographer: String.raw`cryptography|क्रिप्टोग्राफ(?:र|ी)`,
+  "software developer": String.raw`software\s+(?:engineering|development)|सॉफ्टवेयर\s+(?:डेवलपर|इंजीनियर(?:िंग)?)`,
+  engineer: String.raw`इंजीनियर(?:िंग)?`,
+  doctor: String.raw`medicine|डॉक्टर|एमबीबीएस`,
+  lawyer: String.raw`law|वकील|एडवोकेट`,
+  architect: String.raw`architecture|आर्किटेक्ट`,
+  designer: String.raw`design|डिज़ाइनर|डिजाइनर`,
+  "chartered accountant": String.raw`चार्टर्ड\s+अकाउंटेंट|सीए`,
+  "defence officer": String.raw`सेना\s+अधिकारी|army\s+officer`,
+  pilot: String.raw`aviation|पायलट`,
+  economist: String.raw`economics|अर्थशास्त्री`,
+  psychologist: String.raw`psychology|मनोवैज्ञानिक`,
+  pharmacist: String.raw`pharmacy|फार्मासिस्ट`,
+  nurse: String.raw`nursing|नर्स`,
+  journalist: String.raw`journalism|पत्रकार`,
+  animator: String.raw`animation|एनिमेटर`,
+};
+interface CareerHit { readonly at: number; readonly end: number; readonly name: string }
+function careerFieldHits(text: string): CareerHit[] {
+  const found: CareerHit[] = [];
+  for (const c of CAREERS) {
+    const alt = FIELD_ALT[c.name];
+    const re = new RegExp(alt === undefined ? c.re.source : `(?:${c.re.source})|${L}(?:${alt})${R}`, c.re.flags.replace("g", "") + (c.re.flags.includes("u") ? "" : "u"));
+    const m = re.exec(text);
+    if (m !== null && !found.some((f) => m.index < f.end && f.at < m.index + m[0].length)) found.push({ at: m.index, end: m.index + m[0].length, name: c.name });
+  }
+  return found.sort((a, b) => a.at - b.at);
+}
+/** The table careers a text names, by career name, field, person, plural or Hindi spelling, once each, in order. */
+export const careerFieldNamesIn = (text: string): string[] => careerFieldHits(text).map((h) => h.name);
+
+/**
+ * 29 Dec (w7 T-03): the carried options of a reply that named careers as fields or in Hindi: the table careers it names, in order,
+ * and the closed option words that match none of them, kept by their own words so the answer can say they have no figure.
+ * [] when fewer than two table careers are named.
+ */
+export function careerFieldList(answer: string, words: readonly string[], max: number): string[] {
+  const hits = careerFieldHits(answer);
+  if (hits.length < 2) return [];
+  const rest = words.filter((w) => !hits.some((h) => careerOf(w)?.name === h.name || answer.slice(h.at, h.end).toLowerCase().includes(w.toLowerCase().slice(0, 5)) || h.name.includes(w.toLowerCase().slice(0, 5))));
+  return [...hits.map((h) => h.name), ...rest].slice(0, max);
+}
+const YEARS_AT_RE = /(\d+(?:\.\d+)?)(?:\s*(?:-|to)\s*\d+(?:\.\d+)?)?\s*(?:years?|yrs?)/iu;
+/** True when a "the least / the longest" claim is contradicted by the reply's own figures (the claimed career is not the lowest / highest). */
+export function rankClaimContradicts(text: string): boolean {
+  const figs: Array<{ name: string; years: number; sentence: number }> = [];
+  const sentences = text.split(/(?<=[.!?।])\s+/u);
+  sentences.forEach((sent, si) => {
+    const hits = careerFieldHits(sent);
+    hits.forEach((h, i) => {
+      const seg = sent.slice(h.end, hits[i + 1]?.at ?? sent.length);
+      const m = YEARS_AT_RE.exec(seg);
+      if (m !== null && seg.slice(0, m.index).length <= 60) figs.push({ name: h.name, years: Number(m[1]), sentence: si });
+    });
+  });
+  for (let si = 0; si < sentences.length; si++) {
+    const low = /(?<![\p{L}\p{M}])the\s+(?:least|fewest|shortest|lowest)(?![\p{L}\p{M}])/iu.test(sentences[si]!);
+    const high = /(?<![\p{L}\p{M}])the\s+(?:most|longest|highest|maximum)(?![\p{L}\p{M}])/iu.test(sentences[si]!);
+    const claimed = figs.find((f) => f.sentence === si);
+    if (claimed === undefined || (!low && !high)) continue;
+    if (figs.some((f) => f.name !== claimed.name && (low ? f.years < claimed.years : high && f.years > claimed.years))) return true;
+  }
+  return false;
+}
+
 const lng = (lang: ReplyLang): "en" | "hl" | "hi" => (lang === "hi" ? "hi" : lang === "hi-Latn" ? "hl" : "en");
 const FRAME_RE = /\(among ([^()]+)\)\s*$/u;
 
@@ -247,10 +322,36 @@ export function yearsReplyFixed(question: string, text: string, lang: ReplyLang)
   const options = knownYearsOptions(question) ?? questionYearsPair(own);
   if (options === undefined) {
     const one = questionOneCareer(own);
-    return one === undefined ? text : yearsOne(one, text, lang);
+    if (one !== undefined) return yearsOne(one, text, lang);
+    // 29 Dec (w7 T-03): a carried list with two or more known careers and some unknown ones: the table answer, the unknown named.
+    const gap = yearsFrameWithGaps(question);
+    if (gap !== undefined) return `${yearsComparison(gap.known, lang)} ${noFigureLine(gap.unknown, lang)}`;
+    // 29 Dec (w7 T-03): no carried list, and the model's own "least" claim fails against its own figures: the table answer for the careers it names.
+    if (rankClaimContradicts(text)) {
+      const named = careerFieldNamesIn(text).map((n) => ({ career: CAREERS.find((c) => c.name === n)!, label: n }));
+      if (named.length >= 2) return yearsComparison(named, lang);
+    }
+    return text;
   }
   return options.length === 2 ? yearsPair(options[0]!, options[1]!, lang) : yearsComparison(options, lang);
 }
+/** A carried comma list ("(among a, b, c)") with at least two table careers and at least one name the table does not hold. */
+function yearsFrameWithGaps(question: string): { known: YearsOption[]; unknown: string[] } | undefined {
+  const list = FRAME_RE.exec(question)?.[1];
+  if (list === undefined || !list.includes(",")) return undefined;
+  const parts = list.split(",").map((x) => x.trim()).filter((x) => x !== "");
+  const known: YearsOption[] = [], unknown: string[] = [];
+  for (const x of parts) {
+    const career = careerOf(x);
+    if (career === undefined) unknown.push(x);
+    else if (!known.some((k) => k.career.name === career.name)) known.push({ career, label: x });
+  }
+  return known.length >= 2 && unknown.length > 0 ? { known, unknown } : undefined;
+}
+const noFigureLine = (names: readonly string[], lang: ReplyLang): string => {
+  const l = lng(lang), n = joinNames(names, l);
+  return l === "en" ? `No year figure is listed for ${n}.` : l === "hl" ? `${n} ke liye abhi saal ka koi figure nahi hai.` : `${n} के लिए अभी साल का कोई आंकड़ा नहीं है।`;
+};
 
 /** Filler that adds no fact: "..., sharing a strong foundation in logic". The clause goes, the rest of the sentence stays. */
 const FILLER = String.raw`(?:(?:they|these(?:\s+\w+)?)\s+(?:all\s+)?share|sharing|which\s+share|all\s+sharing)\s+(?:a\s+|an\s+)?(?:strong|solid|common|deep|shared)\s+(?:(?:analytical|logical|mathematical|technical|critical|quantitative|problem-solving|creative|basic)\s+)?(?:foundations?|bases?|grounding|understanding|skills?|bonds?|interests?|passions?|backgrounds?|basis|focus|knowledge|abilit(?:y|ies)|mindsets?|approach|logic|reasoning)\b[^.!?,;]*`;
