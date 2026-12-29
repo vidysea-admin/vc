@@ -354,6 +354,24 @@ test("w8 T-05: a Hindi how-to-become ask never goes to the library, the English 
   assert.ok(out.response.sources.every((x) => x.url?.startsWith("https://preprodpathlynks.vidysea.com/")), JSON.stringify(out.response.sources));
 });
 
+test("w8 T-05: the quick path answer still waits for the safety screen: a worrying verdict gets the help text, not the path", async () => {
+  const judge: LlmProvider = { kind: "mock", model: "judge-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    const q = (req.input as { question: string }).question;
+    return { verdict: "general", masked: q.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length), reason: "career_question" } as T;
+  } };
+  const ask = async (severity: "none" | "possible") => {
+    const d = {
+      kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider: new MockProvider({ responses: {} }), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW,
+      hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined, guestPrivacyJudge: { provider: judge },
+      safetyScreen: { authenticated: true, anonymous: true, timeoutMs: 2000, provider: { kind: "mock", model: "screen-fake", generate: async <T,>(): Promise<T> => { await new Promise((r) => setTimeout(r, 40)); return { severity, likelyBenign: severity === "none", rationale: "test" } as T; } } },
+    } as unknown as StudentGraphDeps;
+    return (await runStudentTurn(d, { mode: "anonymous", text: "how do I become a lawyer", publicPartner: "pathlynks-preprod" } as never)).response;
+  };
+  assert.match((await ask("none")).message ?? "", /CLAT/u);
+  const flagged = await ask("possible");
+  assert.doesNotMatch(flagged.message ?? "", /CLAT|LLB/u, flagged.message);
+});
+
 test("w8 T-05: the entrance test reads as a sentence in all three languages, for every career", () => {
   const asks: Record<string, [string, string, string]> = {
     lawyer: ["How do I become a lawyer?", "lawyer kaise bante hain", "वकील कैसे बनते हैं?"], doctor: ["How do I become a doctor?", "doctor kaise bante hain", "डॉक्टर कैसे बनें"],
@@ -428,7 +446,10 @@ test("w8 T-11: filler clauses go whole: sharing a heavy reliance, using strong s
     ["Both build models, sharing a strong reliance on statistics, and then report the results.", "Both build models and then report the results."],
   ];
   for (const [a, b] of cases) assert.equal(withoutCareerFiller(a), b, a);
-  for (const keep of ["Analysts rely on spreadsheets to build their models.", "Doctors use strong teamwork with nurses to treat patients.", "Lawyers share an office with partners, and work on cases.", "Engineers need strong maths and physics for the entrance test.", "You can use a heavy textbook for revision."])
+  for (const keep of ["Analysts rely on spreadsheets to build their models.", "Doctors use strong teamwork with nurses to treat patients.", "Lawyers share an office with partners, and work on cases.", "Engineers need strong maths and physics for the entrance test.", "You can use a heavy textbook for revision.",
+    // review: these clauses carry facts, so the sentence stays whole
+    "Engineers applying strong knowledge of physics to design bridges and roads, and test them.", "Nurses using strong skills in wound care to treat patients, and they also teach families.", "Doctors requiring a high focus on detail, such as dosage, work in teams.",
+    "Pilots using a great understanding of weather, and radio calls, to fly safely.", "Developers using strong logic, and clear writing, to build apps.", "Accountants applying strong knowledge of tax law, such as GST, and income tax rules.", "Teachers sharing great knowledge of subjects with students, and parents."])
     assert.equal(withoutCareerFiller(keep), keep, keep);
 });
 

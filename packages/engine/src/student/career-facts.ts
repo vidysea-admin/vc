@@ -385,8 +385,17 @@ const noFigureLine = (names: readonly string[], lang: ReplyLang): string => {
   return l === "en" ? `No year figure is listed for ${n}.` : l === "hl" ? `${n} ke liye abhi saal ka koi figure nahi hai.` : `${n} के लिए अभी साल का कोई आंकड़ा नहीं है।`;
 };
 
-/** Filler that adds no fact: "..., sharing a strong foundation in logic". The clause goes, the rest of the sentence stays. */
-const FILLER = String.raw`(?:(?:they|these(?:\s+\w+)?)\s+(?:all\s+)?share|sharing|which\s+share|all\s+sharing|using|requiring|relying\s+on|applying)\s+(?:a\s+|an\s+)?(?:strong|solid|common|deep|shared|heavy|great|high|significant|similar|equal)\s+(?:(?:analytical|logical|mathematical|technical|critical|quantitative|statistical|problem-solving|creative|basic)\s+(?:(?:and|or)\s+)?)*(?:foundations?|bases?|grounding|understanding|skills?|bonds?|interests?|passions?|backgrounds?|basis|focus|knowledge|abilit(?:y|ies)|mindsets?|approach|logic|reasoning|reliance|dependence|emphasis)\b[^.!?,;]*`;
+/**
+ * Filler that adds no fact: "..., sharing a strong foundation in logic". The clause goes, the rest of the sentence stays.
+ * 29 Dec (review): "using", "requiring", "relying on" and "applying" open real facts too ("Engineers applying strong knowledge of physics to design bridges"), so after a comma they are
+ * filler only with "reliance/emphasis" or when nothing follows the noun ("..., using strong analytical skills.").
+ */
+const FILLER_SHARE = String.raw`(?:(?:they|these(?:\s+\w+)?)\s+(?:all\s+)?share|sharing|which\s+share|all\s+sharing)`;
+const FILLER_OPEN = String.raw`(?:${FILLER_SHARE}|(?<=[,;]\s*)(?:using|requiring|relying\s+on|applying))`;
+const FILLER_MODS = String.raw`(?:(?:analytical|logical|mathematical|technical|critical|quantitative|statistical|problem-solving|creative|basic)\s+(?:(?:and|or)\s+)?)*`;
+const FILLER_NOUN = String.raw`(?:foundations?|bases?|grounding|understanding|skills?|bonds?|interests?|passions?|backgrounds?|basis|focus|knowledge|abilit(?:y|ies)|mindsets?|approach|logic|reasoning)\b`;
+const FILLER_ADJ = String.raw`(?:strong|solid|common|deep|shared|heavy|great|high|significant|similar|equal)`;
+const FILLER = String.raw`(?:${FILLER_SHARE}\s+(?:a\s+|an\s+)?(?:strong|solid|common|deep|shared)\s+${FILLER_MODS}${FILLER_NOUN}[^.!?,;]*|${FILLER_OPEN}\s+(?:a\s+|an\s+)?${FILLER_ADJ}\s+${FILLER_MODS}(?:(?:reliance|dependence|emphasis)\b[^.!?,;]*|${FILLER_NOUN}(?=\s*(?:[.!?]|$))))`;
 const FILLER_BETWEEN_RE = new RegExp(String.raw`\s*,\s*${FILLER}\s*,`, "giu");
 const FILLER_RE = new RegExp(String.raw`\s*[,;]?\s*(?:and\s+)?${FILLER}`, "giu");
 /** Only the filler phrase goes, up to the next comma, semicolon or full stop; a sentence that was nothing but filler goes whole. */
