@@ -40,6 +40,8 @@ const signed = (text: string, waiting: { key: string; value: string }[]) => {
 test("S-28: the details that wait for a yes say where they come from and what the yes does", async () => {
   const two = await signed("What do you remember about me?", [{ key: "study_plan", value: "science" }, { key: "interest", value: "computers" }]);
   assert.match(two, /2 points wait for your OK: .*science.*computers\. You told me these in chat, and they are saved only if you confirm them under the "What I remember" button\./u, two);
+  const hindi = await signed("तुम्हें मेरे बारे में क्या याद है?", [{ key: "interest", value: "computers" }]);
+  assert.match(hindi, /यह आपने चैट में बताई थी; "What I remember" बटन में पुष्टि करने पर ही सेव होगी/u, hindi);
   const one = await signed("What do you remember about me?", [{ key: "interest", value: "computers" }]);
   assert.match(one, /You told me this in chat, and it is saved only if you confirm it under the "What I remember" button\./u, one);
 });
@@ -49,7 +51,7 @@ test("T-14: three options in Ireland, each open to Indian students, with the off
     const t = IRELAND_SCHOLARSHIPS[lang], lines = t.split("\n");
     assert.match(lines[0]!, open, lang);
     assert.deepEqual(lines.filter((l) => /^\d\. /u.test(l)).map((l) => l[0]), ["1", "2", "3"], lang);
-    for (const fact of ["DCU", "€4,400", "€5,000", "€2,000"]) assert.ok(t.includes(fact), `${lang}: ${fact}`);
+    for (const fact of ["DCU", "€4,400", "€5,000", "€2,000", { en: "offers you a place", "hi-Latn": "offer milne par", hi: "ऑफ़र मिलने पर" }[lang]]) assert.ok(t.includes(fact), `${lang}: ${fact}`);
   }
   assert.ok(IRELAND_SCHOLARSHIP_SOURCES.some((s) => new URL(s.url!).hostname === "www.dcu.ie"));
 });
