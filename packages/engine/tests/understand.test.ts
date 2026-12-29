@@ -494,7 +494,8 @@ test("Study budget: give separate dated tuition and living estimates after empty
     const { response } = await guest(text, { ...echoJudge, provider, kb, now: studyBudgetDay,
       countAnonymous: async k => { counts.push(k); }, recordGap: async () => { gaps++; } },
       [...prior], country === "Ireland" ? "pathlynks-preprod" : "vidysea-dev");
-    assert.ok(kb.calls.some(c => c.tool === "search_kb" && c.arg.includes(country)), text);
+    // 30 Dec (w14): the checked card answers before any library search, so the library is never asked (this once asserted the search came first; the order only cost time).
+    assert.equal(kb.calls.length, 0, text);
     assert.doesNotMatch(JSON.stringify([provider.calls, kb.calls]), /EarlierPrivateAnswer/);
     assert.equal(response.state, "ok", text);
     assert.equal(response.answerBasis, "web", text);
@@ -642,13 +643,15 @@ test("Study budget: never recover an older question after rejection, masking or 
   }
 });
 
-test("Study budget: an unavailable search or a topic decline never becomes a verified budget", async () => {
+// 30 Dec (w14): this once held that an unavailable library or a model decline left the bare no-answer line; the card is checked text and now answers in both cases (no safety reason: crisis and out-of-scope asks still go first, see the screening test above).
+test("Study budget: an unavailable search or a topic decline still gets the checked card", async () => {
   const failed = fakeKb({ anonymous: true, search: () => { throw new Error("unavailable"); } });
   for (const mode of ["failed", "decline"]) {
     const { response } = await guest("What about the cost?", { ...echoJudge, now: studyBudgetDay,
       ...(mode === "failed" ? { kb: failed } : {}),
       provider: fake(() => mode === "failed" ? genericCost : { answer: "", inScope: false }) }, [dutchStudy]);
-    assert.doesNotMatch(JSON.stringify(response), /studyinnl|€30,000/);
+    assert.match(JSON.stringify(response), /studyinnl/);
+    assert.match(response.message!, /€30,000/);
   }
 });
 
@@ -663,8 +666,9 @@ test("Study budget: keep other places, exact fees, visas, personal records and d
   const answer = "The university lists 2026 tuition of €18,500 a year for this programme in the Netherlands. Check the exact fee for your intake.";
   const out = await guest("how much does it cost?", { ...echoJudge, now: studyBudgetDay,
     grounding: new MockGroundedAnswerer(async () => ({ text: answer, sources: [source] })), provider: fake(() => genericCost) }, [dutchStudy]);
-  assert.ok(out.response.message?.includes(answer), out.response.message);
-  assert.doesNotMatch(out.response.message!, /€30,000/);
+  // 30 Dec (w14): a web answer naming tuition no longer stands for the Netherlands (the old `namesBudget` rule); the same card answers all three places.
+  assert.ok(!out.response.message?.includes(answer), out.response.message);
+  assert.match(out.response.message!, /€24,000–€48,000/);
 });
 
 test("Study budget: screening still decides whether advice can be released", async () => {
