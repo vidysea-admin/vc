@@ -92,10 +92,11 @@ test("T-16: a visa-funds answer shows the amount in rupees, then the other ways 
   const model = "For an Australian student visa you show AUD 29,710 for 12 months of living costs, plus travel and the first year's fees.\n\nDo you want to know the course fees too?";
   const r = await guest("How much money do I need to show for an Australian student visa?", model);
   const m = r.message!;
-  assert.match(m, /AUD 29,710[\s\S]*₹17\.9 lakh[\s\S]*education loan[\s\S]*Do you want to know the course fees too\?/u, m);
+  // 30 Dec (w16): with this figure the question back is the fixed one (the level) and its buttons answer it, so the model's own question gives way; it is still one question, last.
+  assert.match(m, /AUD 29,710[\s\S]*₹17\.9 lakh[\s\S]*education loan[\s\S]*Are you planning a bachelor's or a master's\?/u, m);
   assert.equal(m.split("?").length - 1, 1, m);
   const hi = await guest("ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?", "ऑस्ट्रेलियाई वीज़ा के लिए 29,710 AUD दिखाने होते हैं।\n\nक्या आप कोर्स फ़ीस भी जानना चाहेंगे?");
-  assert.match(hi.message!, /₹17\.9 लाख[\s\S]*एजुकेशन लोन[\s\S]*जानना चाहेंगे\?/u, hi.message);
+  assert.match(hi.message!, /₹17\.9 लाख[\s\S]*एजुकेशन लोन[\s\S]*मास्टर्स की\?/u, hi.message);
 });
 
 // 29 Dec (T-24): checked on the function only; a whole guest "next step" turn is answered by another path in the fakes (see the report).
@@ -160,11 +161,11 @@ test("T-15 step 2: the Toronto TOEFL minimums for an undergraduate programme are
   const { canadaScores } = await import("../src/student/lang.js");
   for (const lang of ["en", "hi-Latn", "hi"] as const) {
     const r = canadaScores("IELTS / TOEFL", lang)!;
-    const row = r.message.split("\n").find((l) => /Toronto: .*TOEFL|Toronto: .*TOEFL iBT/u.test(l)) ?? "";
+    // 30 Dec (w16): the Toronto row holds the new-scale figures; the old-scale figures stand once, in the one note line under the rows.
+    const lines = r.message.split("\n"), row = lines[lines.indexOf("TOEFL iBT:") + 1] ?? "", note = lines.find((l) => /89/u.test(l)) ?? "";
     assert.match(row, /4\.5/u, `${lang}: ${row}`);
     assert.match(row, /4\.0/u);
-    assert.match(row, /89/u);
-    assert.match(row, /22/u);
+    assert.match(note, /22/u, `${lang}: ${note}`);
     assert.ok(r.sources.some((s) => s.url === "https://future.utoronto.ca/english-language-requirements"), lang);
   }
   assert.doesNotMatch(canadaScores("IELTS", "en")!.message, /Toronto: TOEFL/u, "an IELTS-only ask gets no TOEFL row");
@@ -184,14 +185,15 @@ test("29 Dec (w11, T-15): the Canada scores stand by exam, IELTS first, then TOE
   for (const lang of ["en", "hi-Latn", "hi"] as const) for (const masters of [false, true]) {
     const lines = canadaScores("IELTS / TOEFL", lang, masters)!.message.split("\n");
     const i = lines.indexOf("IELTS:"), t = lines.indexOf("TOEFL iBT:");
-    assert.ok(i === 1 && t === 5 && lines[8]!.startsWith("- ") && lines[9] === "", lines.join("\n"));
+    // 30 Dec (w16): the Toronto scale note (one plain line) stands under the three TOEFL rows.
+    assert.ok(i === 1 && t === 5 && lines[8]!.startsWith("- ") && !lines[9]!.startsWith("- ") && lines[9] !== "" && lines[10] === "", lines.join("\n"));
     assert.deepEqual(lines.slice(2, 5).map((l) => l.replace(/:.*/u, "")), ["- University of Toronto", "- University of British Columbia", "- McGill University"]);
     assert.ok(lines.slice(2, 5).every((l) => /^- [^:]+: \d\.\d/u.test(l)), "the score follows the name");
     assert.deepEqual(lines.slice(2, 5).map((l) => l.match(/\d\.\d/gu)), [["6.5", "6.0", "7.0", "6.5"], ["6.5", "6.0"], ["6.5"]], "no figure moves");
     const toefl = lines.slice(6, 9), of = (name: string): string => toefl.find((l) => l.startsWith(`- ${name}: `)) ?? "";
     assert.match(of("University of British Columbia"), /: 90\/120 \(/u);
     assert.match(of("McGill University"), /: 86\/120 \(/u);
-    assert.match(of("University of Toronto"), /4\.5.*4\.0.*89.*22/u);
+    assert.match(of("University of Toronto"), /4\.5.*4\.0/u); // 30 Dec (w16): the old-scale figures stand once, in the note line
   }
   for (const one of ["IELTS", "TOEFL"]) assert.doesNotMatch(canadaScores(one, "en")!.message, /^(?:IELTS|TOEFL iBT):$/mu);
 });
@@ -296,7 +298,7 @@ test("Canada TOEFL scores: Toronto page is a source; a master's student does not
   assert.ok(pg.sources.some((x) => /future\.utoronto\.ca/u.test(x.url)));
   const rows = pg.message.split("\n").filter((l) => l.startsWith("- "));
   assert.match(rows[0]!, /British Columbia/u);
-  assert.match(rows[rows.length - 1]!, /Toronto[\s\S]*undergraduate/u);
+  assert.match(rows[rows.length - 1]!, /Toronto[\s\S]*bachelor's/u);
 });
 
 test("taken-level question: only the closing plan question is rewritten", async () => {
