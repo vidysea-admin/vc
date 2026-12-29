@@ -3772,6 +3772,18 @@ test("1 Dec live: a question about the Virtual Counsellor itself gets the fixed 
     assert.match(free.out.response.message, new RegExp(`Virtual Counsellor on ${name}`));
   }
 });
+test("29 Dec (hindi): the finished 'what can you do' reply is a lead and at most four points, with no raw web address, on both sites", async () => {
+  const general = fakeJudge((q: string) => ({ verdict: "general", masked: q, reason: "career_question" }));
+  for (const partner of ["pathlynks-preprod", "vidysea-dev"] as const) {
+    for (const q of ["आप क्या कर सकते हैं?", "aap kya kar sakte ho", "what can you do"]) {
+      const t = await judgedTurn(q, general, partner);
+      const lines = t.out.response.message.split("\n");
+      assert.ok(lines.length >= 3 && lines.length <= 5, `${partner}: ${q}: ${lines.length} lines`);
+      assert.doesNotMatch(t.out.response.message, /https?:\/\//u, `${partner}: ${q}: no raw address`);
+      assert.doesNotMatch(t.out.response.message, /[\u0966-\u096F]/u, `${partner}: ${q}: one digit style`);
+    }
+  }
+});
 test("judge: a timeout, an error or unparsable output falls back fail-closed (whitelist for PathLynks; sign-in when an identifier is present)", async () => {
   const judges = {
     timeout: fakeJudge((_q: string, signal?: AbortSignal) => new Promise((_r, reject) => signal?.addEventListener("abort", () => reject(new Error("aborted"))))),
