@@ -71,6 +71,8 @@ function world(opts: { kbMs: number; screenMs: number; webMs: number; severity?:
 }
 
 test("B2-2: the screen runs beside the library search, and the web call starts before the search ends, never before the screen clears", async () => {
+  // The first turn of a process also builds the graph and its patterns (over a second on a busy machine): one turn before the clock starts, so only the overlap is timed.
+  await world({ kbMs: 1, screenMs: 1, webMs: 1 }).run("What is the tuition for public universities in Canada?");
   const w = world({ kbMs: 700, screenMs: 300, webMs: 300 });
   const t0 = Date.now();
   const out = await w.run("What is the tuition for public universities in Canada?");
