@@ -79,7 +79,7 @@
       signAgain: "Please sign in again. Your question is kept for Retry.", noReply: "Could not get a reply. Your question is kept for Retry.",
       askTitle: "Save to your profile?", askAria: "Save to your profile? {n} {items}", item: "item", items: "items", save: "Save", dontSave: "Don't save", forget: "Forget", correct: "Correct", correctValue: "Correct value for ", changeTo: "change to ",
       nothing: "Nothing saved yet.", otherChat: "Proposed in another chat; open that chat to confirm or reject it.", memChanged: "Memory changed. Please review the current choice and try again.", memFail: "Memory could not be updated. Please review and try again.",
-      rejected: "Change rejected; your confirmed preference is kept.", forgotten: "Preference forgotten.", updated: "Memory updated.", insteadOf: "instead of", yesNo: "Please reply yes or no to the exact change shown, or use its buttons." },
+      rejected: "Change rejected; your confirmed preference is kept.", forgotten: "Preference forgotten.", updated: "Saved.", insteadOf: "instead of", yesNo: "Please reply yes or no to the exact change shown, or use its buttons." },
     hi: { greetTitle: "नमस्ते, मैं वर्चुअल काउंसलर हूँ।", greetBody: "करियर, कोर्स और कॉलेज के बारे में मुझसे पूछिए। मैं एक AI हूँ और मुझसे गलती हो सकती है, इसलिए ज़रूरी बातें किसी काउंसलर से ज़रूर जाँच लीजिए।", nudge: "नमस्ते! करियर, कोर्स या कॉलेज के बारे में कोई सवाल है? मुझसे पूछिए।",
       footTop: "AI मदद करता है, फ़ैसला विद्यार्थी का होता है। यह किसी काउंसलर की जगह नहीं लेता।", chats: "पिछली चैट", memory: "What I remember", /* the feature's own name, kept in English in every text (two engine tests pin it) */ mode: "बातचीत का तरीका", chat: "चैट", voice: "वॉइस", chatMode: "चैट मोड", voiceMode: "वॉइस मोड", pop: "नई विंडो में खोलें",
       close: "चैट बंद करें", openChat: "चैट खोलें", closeChat: "चैट बंद करें", log: "बातचीत", typing: "जवाब लिखा जा रहा है", message: "आपका संदेश", placeholder: "अपना सवाल लिखें", send: "भेजें",
@@ -92,7 +92,7 @@
       signAgain: "कृपया फिर से साइन इन कीजिए। आपका सवाल \"दोबारा भेजें\" के लिए रखा है।", noReply: "जवाब नहीं मिल सका। आपका सवाल \"दोबारा भेजें\" के लिए रखा है।",
       askTitle: "प्रोफ़ाइल में सेव करें?", askAria: "प्रोफ़ाइल में सेव करें? {n} {items}", item: "बात", items: "बातें", save: "सेव करें", dontSave: "सेव न करें", forget: "भूल जाएँ", correct: "सुधारें", correctValue: "सही जानकारी: ", changeTo: "बदलें: ",
       nothing: "अभी कुछ सेव नहीं है।", otherChat: "यह दूसरी चैट में सुझाया गया था। पुष्टि करने या मना करने के लिए वह चैट खोलिए।", memChanged: "सेव की हुई जानकारी बदल गई है। कृपया मौजूदा विकल्प देखकर फिर कोशिश करें।", memFail: "सेव की हुई जानकारी अपडेट नहीं हो सकी। कृपया देखकर फिर कोशिश करें।",
-      rejected: "बदलाव नहीं माना गया; आपकी पुष्टि की हुई पसंद बनी रहेगी।", forgotten: "पसंद हटा दी गई।", updated: "जानकारी अपडेट हो गई।", insteadOf: "की जगह", yesNo: "कृपया दिखाए गए बदलाव के लिए हाँ या नहीं लिखिए, या उसके बटन दबाइए।" }
+      rejected: "बदलाव नहीं माना गया; आपकी पुष्टि की हुई पसंद बनी रहेगी।", forgotten: "पसंद हटा दी गई।", updated: "सेव हो गया।", insteadOf: "की जगह", yesNo: "कृपया दिखाए गए बदलाव के लिए हाँ या नहीं लिखिए, या उसके बटन दबाइए।" }
   };
   // 28 Dec (T-048): the two standalone "I can't verify" lines the live page check replaces, in every language the engine says them in (MISSING_ASSESSMENT_NAMES_BY_LANG, MISSING_LEARNING_STYLE_BY_LANG).
   var UNVERIFIED_NAMES = ["I can't verify the names of your completed assessments yet.", "Aapke poore hue assessments ke naam abhi pakke taur par nahi dekhe ja sakte.", "आपके पूरे किए गए असेसमेंट के नाम अभी पक्के तौर पर नहीं देखे जा सकते।"];
@@ -5019,7 +5019,10 @@
     function answerAsksElse(value) {
       for (var i = hist.length - 1; i >= 0; i--) {
         if (hist[i].cls !== 'bot') continue;
-        var tail = String(hist[i].text || '').trim().split(/\n\s*\n/).pop();
+        var paras = String(hist[i].text || '').trim().split(/\n\s*\n/);
+        // 30 Dec (w14): the saved part of a message with something new is one last line "(Already saved: ...)" under the save question
+        if (paras.length > 1 && /^\((?:Already saved|पहले से सेव|Pehle se save): [^\n]*\)$/.test(paras[paras.length - 1])) paras.pop();
+        var tail = paras.pop();
         if (SAVE_ASK.test(tail)) return false;
         if (SAVE_ITEM_ASK.test(tail)) return tail.indexOf(value) < 0;
         tail = tail.replace(/^(?:yes|haan|हाँ|हां)\s*[,.!।:–—-]\s*/i, '');
@@ -5436,12 +5439,10 @@
       }
       if (draftOpen) loadDraft("", false);
     }
+    // 30 Dec (w14): after the server confirmed a save, one line with the label and the value only, as the API's own "Saved. {label}: {value}." says it.
     function savedAs(choice) {
       var key = choice.key || (choice.shown && choice.shown.key), v = typeof choice.value === 'string' ? choice.value.trim() : '', cut = Array.from(v);
-      var was = typeof choice.oldValue === 'string' ? choice.oldValue.trim() : '', wasCut = Array.from(was);
-      // 29 Dec (S-29): a changed detail reads back with the value it replaces ("... instead of ..."); Hindi puts the old value first.
-      var tail = !was || was === v ? '' : (ui() === CHROME_TEXT.hi ? ' (' + (wasCut.length > 120 ? wasCut.slice(0, 120).join('') + '\u2026' : was) + ' ' + ui().insteadOf + ')' : ' ' + ui().insteadOf + ' ' + (wasCut.length > 120 ? wasCut.slice(0, 120).join('') + '\u2026' : was));
-      return key && v ? ' ' + factName(key) + ': ' + (cut.length > 120 ? cut.slice(0, 120).join('') + '\u2026' : v) + tail : '';
+      return key && v ? ' ' + factName(key) + ': ' + (cut.length > 120 ? cut.slice(0, 120).join('') + '\u2026' : v) + (ui() === CHROME_TEXT.hi ? '\u0964' : '.') : '';
     }
     async function decideMemory(choice, action) {
       if (destroyed || busy || !choice || typeof choice.threadId !== 'string' || !validId(choice.threadId) || !selectedThread) return false;

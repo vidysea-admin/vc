@@ -2538,3 +2538,61 @@ test("29 Dec (S-29): the model finding nothing still offers a plain statement, a
     assert.match(again.message, /^I already have this saved:/u, again.message); assert.doesNotMatch(again.message, /could not find a detail/u);
   } finally { w.cleanup(); }
 });
+
+// ---------------------------------------------------------------------------
+// 30 Dec (w14): the new detail comes first with its question, the saved part is one short last line; a pressed Save leaves only the corrected value.
+// ---------------------------------------------------------------------------
+test("30 Dec (w14): a message with a new detail and a saved one asks about the new one first and names the saved one in one last line", async () => {
+  const byLang = {
+    en: { first: "I like building drones", mixed: "Please remember: I joined the school robotics club this month and I like building drones.", yes: "yes",
+      want: "Here is what I noted:\n- Activity outside class: school robotics club\n\nShould I save this to your profile? Say yes or no.\n\n(Already saved: Interest: building drones)", saved: /^Saved\. Activity outside class: school robotics club\.$/u },
+    "hi-Latn": { first: "mujhe drones banana pasand hai", mixed: "yaad rakhna: maine is mahine school robotics club join kiya aur mujhe drones banana pasand hai", yes: "haan",
+      want: /^Maine yeh note kiya:\n- .*school robotics club\n\nKya main ise aapki profile mein save kar doon\? Haan ya nahi likhiye\.\n\n\(Pehle se save: .*building drones\)$/u, saved: /^Save ho gaya\. .*school robotics club\.$/u },
+    hi: { first: "मुझे ड्रोन बनाना पसंद है", mixed: "याद रखना: मैंने इस महीने स्कूल रोबोटिक्स क्लब जॉइन किया और मुझे ड्रोन बनाना पसंद है", yes: "हाँ",
+      want: /^मैंने यह नोट किया:\n- .*school robotics club\n\nक्या मैं इसे आपकी प्रोफ़ाइल में सेव कर दूँ\? हाँ या नहीं लिखिए।\n\n\(पहले से सेव: .*building drones\)$/u, saved: /^सेव हो गया। .*school robotics club।$/u },
+  } as const;
+  for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    const c = byLang[lang];
+    const { w, say, profile } = await rememberWorld(({ text }) => (text === c.first ? [{ key: "interest", value: "building drones" }] : [{ key: "extracurricular", value: "school robotics club" }, { key: "interest", value: "building drones" }]), { lang });
+    try {
+      await say(c.first); await settle(); await say(c.yes);
+      assert.deepEqual(await keptLines(profile), ["interest=building drones"], lang);
+      const mixed = await say(c.mixed);
+      if (typeof c.want === "string") assert.equal(mixed.message, c.want, lang); else assert.match(mixed.message, c.want, mixed.message);
+      assert.equal(mixed.message.indexOf("building drones") > mixed.message.indexOf("school robotics club"), true, "the saved part is last");
+      assert.deepEqual((await profile()).proposed.map((p) => p.value), ["school robotics club"], "only the new detail waits");
+      // a typed yes answers the new detail, though the message ends with the saved-part line
+      const done = await say(c.yes);
+      assert.match(done.message, c.saved, done.message);
+      assert.deepEqual(await keptLines(profile), ["extracurricular=school robotics club", "interest=building drones"], lang);
+    } finally { w.cleanup(); }
+  }
+});
+
+test("30 Dec (w14): the Save card of that message saves the new detail only, and a message with nothing new keeps today's wording", async () => {
+  const { w, say, profile, press } = await rememberWorld(({ text }) => (text === "first" ? [{ key: "interest", value: "building drones" }] : [{ key: "extracurricular", value: "school robotics club" }, { key: "interest", value: "building drones" }]));
+  try {
+    await say("first"); await settle(); await say("yes");
+    const card = (await say("Please remember: I joined the school robotics club this month and I like building drones.")).json.memoryConfirmation;
+    assert.equal(card?.value, "school robotics club");
+    assert.equal(await press(card), 200);
+    assert.deepEqual(await keptLines(profile), ["extracurricular=school robotics club", "interest=building drones"]);
+    const again = await say("Please remember: I joined the school robotics club this month and I like building drones.");
+    assert.match(again.message, /^I already have this saved:\n- /u, again.message); assert.doesNotMatch(again.message, /\(Already saved|Should I save/u);
+  } finally { w.cleanup(); }
+});
+
+test("30 Dec (w14): a pressed Save on a correction leaves only the corrected value, the old one is not kept beside it", async () => {
+  const { w, say, profile, press } = await rememberWorld(({ text }) => (/Correction/u.test(text) ? [{ key: "extracurricular", value: "coding club", replaces: "school robotics club" }] : [{ key: "extracurricular", value: "school robotics club" }]));
+  try {
+    await say("I joined the school robotics club this month, please save this activity"); await settle(); await say("yes");
+    assert.deepEqual(await keptLines(profile), ["extracurricular=school robotics club"]);
+    const change = await say("Correction: it is the coding club, not the robotics club. Please update that.");
+    assert.match(change.message, new RegExp(`${ACT}: school robotics club → coding club`, "u"), change.message);
+    const card = change.json.memoryConfirmation;
+    assert.equal(card?.value, "coding club");
+    assert.deepEqual(await keptLines(profile), ["extracurricular=school robotics club"], "nothing changes before the Save");
+    assert.equal(await press(card), 200);
+    assert.deepEqual(await keptLines(profile), ["extracurricular=coding club"]);
+  } finally { w.cleanup(); }
+});

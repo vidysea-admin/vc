@@ -647,6 +647,15 @@ export function streamWhyReply(text: string, state: ReasonState, lang: ReplyLang
 const LIKING_FILLER_RE = /^(?:i|im|m|am|do|really|also|both|mostly|like|love|enjoy|interested|interest|in|at|good|and|or|my|favou?rite|subjects?|are|is|the|yes|well|mujhe|mujhko|muje|mera|meri|mere|main|ko|aur|ya|dono|mein|me|pasand|psand|hai|hain|h|ruchi|shauk|studies|studying|with|मुझे|मुझको|मेरी|मेरा|मैं|को|और|या|दोनों|में|पसंद|है|हैं|रुचि|शौक|विषय|हाँ)$/iu;
 /** Is this an open "which stream should I take?" with nothing more in it? */
 export const opensStream = (q: string | undefined): boolean => q !== undefined && q.length <= 160 && STREAM_WORD_RE.test(q) && STREAM_CHOOSE_RE.test(q) && !DIRECT_ASK_RE.test(q) && bareStreamAsk(q);
+/** 30 Dec (w14): "which stream suits me?" in any of the three languages (also "kaun si stream sahi rahegi", "कौन सी स्ट्रीम सही रहेगी?"); a direct ask for a list or a comparison is not this. */
+export const asksStreamFit = (q: string): boolean => STREAM_WORD_RE.test(q) && !DIRECT_ASK_RE.test(q) && (STREAM_CHOOSE_RE.test(q) || /(?<![\p{L}\p{M}])(?:suits?|fits?|best|right|sahi|rahegi|rahega|theek)(?![\p{L}\p{M}])|सही|ठीक|रहेगी|रहेगा/iu.test(q));
+/** The kinds of saved fact that say what a student likes or wants to become. */
+const LIKED_OR_GOAL_KEY_RE = /interest|goal|subject|hobb|favou?rite|activit|extracurricular|aspiration|ambition|dream/iu;
+/** The hint for that ask when memory holds such a fact: it holds no student value and no digit (the model reads the facts from memory). */
+export function streamKnownHint(question: string, facts: readonly { key: string; value: string }[]): string {
+  if (!asksStreamFit(question) || !facts.some((f) => LIKED_OR_GOAL_KEY_RE.test(f.key) && f.value.trim() !== "")) return "";
+  return " (The student asks which stream suits them and memory holds what they like or want to become: name one or two of those saved facts with their saved values, say plainly what they point to as a suggestion the student decides, never as an assessment result and never as an order, then ask ONE question. Do not give a generic list of streams. In a Hindi reply write the stream names in Devanagari: साइंस, कॉमर्स, आर्ट्स, ह्यूमैनिटीज़.)";
+}
 /** Maths and commerce subjects together point at one stream that keeps both. */
 const MATHS_AND_BUSINESS = { en: "Commerce with maths keeps both together.", hl: "Commerce with maths mein dono saath chalte hain.", hi: "गणित के साथ कॉमर्स में दोनों साथ चलते हैं।" } as const;
 /**
@@ -750,6 +759,51 @@ function knownInterest(v: string): boolean {
   return items.length === 1 && items[0] === v.replace(/\s+/gu, " ");
 }
 
+/**
+ * 30 Dec (w14): a reply to a signed-in student never says "your maths", "your marks" or "your strong biology" when no such subject, mark or strength is in the
+ * saved facts or in the student's own messages. A subject said as the student's own is turned into a plain need ("maths and physics in Class 12"); a claim of marks or
+ * strength is dropped with its sentence. A subject the student gave stays; so does a given interest ("your computer science interest").
+ */
+const OWN_SUBJECTS: readonly { re: string; given: RegExp }[] = [
+  { re: "maths?|mathematics|गणित|मैथ्स|मैथ", given: /math|गणित|मैथ/u },
+  { re: "physics|भौतिकी|भौतिक\\s+विज्ञान|फिजिक्स|फ़िज़िक्स", given: /physic|भौतिक|फिजिक्स|फ़िज़िक्स/u },
+  { re: "chemistry|रसायन\\s+विज्ञान|रसायन|केमिस्ट्री", given: /chemi|रसायन|केमिस्ट्री/u },
+  { re: "biology|जीव\\s*विज्ञान|बायोलॉजी", given: /biolog|जीव|बायोलॉजी/u },
+  { re: "computer\\s+science|कंप्यूटर\\s+(?:साइंस|विज्ञान)", given: /comput|कंप्यूटर|कम्प्यूटर/u },
+  { re: "english|अंग्रेज़ी|अंग्रेजी", given: /english|अंग्रेज/u },
+  { re: "economics|अर्थशास्त्र", given: /econom|अर्थशास्त्र/u },
+  { re: "history|इतिहास", given: /histor|इतिहास/u },
+  { re: "geography|भूगोल", given: /geograph|भूगोल/u },
+  { re: "science|विज्ञान|साइंस", given: /scien|विज्ञान|साइंस/u },
+];
+const OWN_WORD = "(?:your|aapki|aapke|aapka|आपकी|आपके|आपका)";
+const OWN_SUBJECT_ALT = OWN_SUBJECTS.map((x) => `(?:${x.re})`).join("|");
+const OWN_RUN_RE = new RegExp(`(?<![\\p{L}\\p{M}])(${OWN_WORD})\\s+((?:(?:strong|good|best|solid|excellent|top)\\s+)?(?:${OWN_SUBJECT_ALT})(?![\\p{L}\\p{M}])(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+(?:and|aur|और|&)\\s+|\\s*,\\s*)(?:${OWN_SUBJECT_ALT})(?![\\p{L}\\p{M}]))*)`, "giu");
+const OWN_MARKS_RE = new RegExp(`(?<![\\p{L}\\p{M}])${OWN_WORD}\\s+(?:(?:good|strong|high|low|best|great|excellent|top|better|board|school|final|achhe|acche|achhi|ache)\\s+)*(?:marks|percentage|grades?|scores?\\s+in|(?:[\\p{L}\\p{M}]+\\s+){0,3}?(?:अंक|नंबर|मार्क्स))(?![\\p{L}\\p{M}])`, "iu");
+const OWN_STRONG_RE = new RegExp(`(?<![\\p{L}\\p{M}])${OWN_WORD}\\s+(?:strong|good|best|solid|excellent|top)\\s+(?:${OWN_SUBJECT_ALT})(?![\\p{L}\\p{M}])`, "iu");
+const MARKS_GIVEN_RE = /marks|percent|%|scores?|grades?|cgpa|अंक|नंबर|मार्क्स|प्रतिशत/u;
+const OWN_QUALITY_RE = /^(?:strong|good|best|solid|excellent|top)\s+/iu;
+const OWN_SPLIT_RE = /\s*,\s*(?:and\s+)?|\s+(?:and|aur|और|&)\s+/iu;
+export function withoutOwnedSubjects(text: string, given: readonly string[]): string {
+  const said = given.join("\n").normalize("NFC").toLowerCase();
+  const subjectGiven = (word: string): boolean => OWN_SUBJECTS.some((x) => new RegExp(`^(?:${x.re})$`, "iu").test(word.trim().replace(/\s+/gu, " ")) && x.given.test(said));
+  const allGiven = (run: string): boolean => run.replace(OWN_QUALITY_RE, "").split(OWN_SPLIT_RE).every(subjectGiven);
+  const marksGiven = MARKS_GIVEN_RE.test(said);
+  const fixed = (sentence: string): string | undefined => {
+    if (OWN_MARKS_RE.test(sentence) && !marksGiven) return undefined;
+    const strong = [...sentence.matchAll(OWN_RUN_RE)].some((m) => OWN_QUALITY_RE.test(m[2]!) && !allGiven(m[2]!));
+    if (strong) return undefined;
+    let first = true;
+    return sentence.replace(OWN_RUN_RE, (all, _own: string, run: string, at: number) => {
+      // "your biology interest" says what the student likes, not a school record: it stays (a made-up liking is for the saved-fact rules, not this guard)
+      if (allGiven(run) || /^\s+(?:interests?|ruchi|रुचि)(?![\p{L}\p{M}])/iu.test(sentence.slice(at + all.length))) return all;
+      const lead = at === 0 && first;
+      first = false;
+      return lead ? run.replace(/^\p{L}/u, (c) => c.toUpperCase()) : run;
+    });
+  };
+  return text.normalize("NFC").split("\n").map((line) => line.split(/(?<=[.!?।])\s+/u).flatMap((x) => fixed(x) ?? []).join(" ")).join("\n").replace(/\n{3,}/gu, "\n\n").trim();
+}
 /** One plain sentence naming the entrance test, added only when the reply does not name it already. */
 export function withEntrance(question: string, text: string, lang: ReplyLang, ctx: EntranceCtx = {}): string {
   const c = entranceCareer(question, ctx);
