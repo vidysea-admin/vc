@@ -294,17 +294,18 @@ test("w8 T-16: the short figure line is clean sentences and a source line, never
   }
 });
 
-test("w8 T-01: a reply that states a work rule's figures gets only a source line, for every country; a missing or other figure keeps the whole rule", async () => {
+test("w8 T-01: a reply that states Ireland's work rule gets only a source line; a missing, swapped or other figure keeps the whole rule", async () => {
   const { WORK_RULES, workLine } = await import("../src/tools/catalog.js");
   const rule = (id: string) => WORK_RULES.find((r) => r.id === id)!;
   const ie = "Ireland mein Stamp 2 par term ke dauraan hafte mein 20 ghante aur June se September aur 15 December se 15 January mein 40 ghante kaam kar sakte hain.";
   assert.equal(workLine(rule("ie_work_hours"), "hi-Latn", ie), "Source: Irish Immigration Service, 9 Dec 2026 ko check kiya.");
   assert.equal(workLine(rule("ie_work_hours"), "en", "In Ireland with Stamp 2 you can work 20 hours a week in term and 40 hours a week in June to September and from 15 December to 15 January."), "Source: Irish Immigration Service, checked 9 Dec 2026.");
   assert.equal(workLine(rule("ie_work_hours"), "hi", "आयरलैंड में Stamp 2 वाले पढ़ाई के दिनों में हफ्ते में 20 घंटे और जून से सितंबर और 15 दिसंबर से 15 जनवरी में 40 घंटे काम कर सकते हैं।"), "स्रोत: आयरिश इमिग्रेशन सर्विस, 9 दिसंबर 2026 को जाँचा।");
-  assert.equal(workLine(rule("au_work_hours"), "en", "In Australia a student visa lets you work 48 hours per fortnight in session, and any hours in course breaks."), "Source: Study Australia, checked 9 Dec 2026.");
-  assert.equal(workLine(rule("ca_work_hours"), "hi-Latn", "Canada mein term ke dauraan campus ke bahar hafte mein 24 ghante kaam kar sakte hain."), "Source: Canada.ca, 9 Dec 2026 ko check kiya.");
-  assert.equal(workLine(rule("de_work_hours"), "en", "In Germany you can work 140 full days or 280 half days a year, or 20 hours a week in lectures."), "Source: Make it in Germany, the Federal Government portal, checked 13 Dec 2026.");
-  assert.equal(workLine(rule("fr_work_hours"), "hi", "फ्रांस में साल में 964 घंटे तक काम कर सकते हैं, यानी फुल-टाइम का 60%।"), "स्रोत: Service-Public.fr, फ्रांस सरकार की साइट, 13 दिसंबर 2026 को जाँचा।");
+  // review: for the other countries a number alone proves nothing, so the official line stays whole, also beside a right sentence
+  for (const [id, said] of [["au_work_hours", "In Australia a student visa lets you work 48 hours per fortnight in session, and any hours in course breaks."], ["au_work_hours", "In Australia you can work 48 hours per week during the course."],
+    ["ca_work_hours", "In Canada you can work 24 hours per fortnight off campus."], ["uk_work_hours", "In the UK you can work 10 hours a week in term and 20 hours outside term."], ["de_work_hours", "In Germany you can work 280 full days or 140 half days."],
+    ["fr_work_hours", "In France you can work 964 hours a month."], ["ie_work_hours", "In Ireland you can work 40 hours a week in term and 20 hours in the holidays."]] as const)
+    assert.equal(workLine(rule(id), "en", said), rule(id).lines.en, said);
   // must NOT shorten: no reply, a figure missing, a different figure, another country, no country said
   assert.equal(workLine(rule("ie_work_hours"), "en"), rule("ie_work_hours").lines.en);
   assert.equal(workLine(rule("ie_work_hours"), "en", "In Ireland with Stamp 2 you can work 20 hours a week in term."), rule("ie_work_hours").lines.en);
@@ -314,36 +315,17 @@ test("w8 T-01: a reply that states a work rule's figures gets only a source line
   assert.equal(workLine(rule("fr_work_hours"), "en", "In France you can work part time."), rule("fr_work_hours").lines.en);
 });
 
-test("w8 T-12/T-23: a two-country money comparison is a table: living money, one year's tuition, what is left of the budget; two short notes under it", async () => {
+test("w8 T-12: a comparison that names a subject and asks which costs less gets the official block, in the shape the chat draws as a table", async () => {
   const { figuresForCompare, pairFigureLines } = await import("../src/tools/catalog.js");
-  const q = "Compare masters in computer science in Canada and Australia for an Indian student";
-  const pair = figuresForCompare(q);
-  assert.deepEqual(pair.map((f) => f.id), ["ca_living_funds", "au_living_funds"]);
-  const out = pairFigureLines(pair, pair, "en", undefined, q);
-  const rows = out.split("\n").filter((l) => l.startsWith("|"));
-  assert.equal(rows.length, 4, out); // header, divider, living, tuition
-  assert.match(rows[0]!, /^\| \| Canada \| Australia \|$/u);
-  assert.match(rows[1]!, /^\|---\|---\|---\|$/u);
-  assert.match(rows[2]!, /^\| [^|]*living[^|]* \| CAN\$23,448[^|]*Canada\.ca, checked 7 Dec 2026\)? ?\| AUD 29,710[^|]*\|$/iu, rows[2]);
-  assert.match(rows[3]!, /tuition[^|]*\| (?:average )?CAN\$24,028[^|]*EduCanada[^|]*checked 24 Dec 2026[^|]*\| [^|]*examples?[^|]*Southern Cross University AUD 26,000[^|]*University of Melbourne AUD 64,000[^|]*checked 28 Dec 2026[^|]*\|$/iu, rows[3]);
-  const notes = out.split("\n").filter((l) => l !== "" && !l.startsWith("|") && l !== PAIR_LEAD_EN);
-  assert.ok(notes.length <= 2, out);
-  assert.match(out, /Rupee amounts are rounded, at 22 Dec 2026 rates/u);
-  assert.doesNotMatch(out, /A second year/u);
-  // with a budget (T-23): a third row, what is left
-  const q2 = "UK or Canada for an MBA, my budget is 30 lakh";
-  const p2 = figuresForCompare(q2);
-  const out2 = pairFigureLines(p2, p2, "hi-Latn", "30 lakh", q2);
-  const rows2 = out2.split("\n").filter((l) => l.startsWith("|"));
-  assert.equal(rows2.length, 5, out2);
-  assert.match(rows2[4]!, /30 lakh[^|]*\| lagbhag ₹[\d.]+ lakh[^|]*\| lagbhag ₹[\d.]+ lakh/u, rows2[4]);
-  assert.match(out2, /MBA/u);
-  assert.equal(out2.split("\n").filter((l) => l !== "" && !l.startsWith("|") && !/^Pehle saal/u.test(l)).length <= 2, true, out2);
-  // one country's page already in the reply: the old per-country lines, no table
-  const one = pairFigureLines(pair, [pair[0]!], "en", undefined, q);
-  assert.doesNotMatch(one, /^\|/mu);
+  for (const q of ["Canada or Australia for computer science, which costs less?", "Canada or Australia for computer science, which is cheaper?", "कनाडा या ऑस्ट्रेलिया, कंप्यूटर साइंस के लिए कौन सस्ता है?", "Canada ya Australia, engineering ke liye kaun sasta hai?"]) {
+    const pair = figuresForCompare(q);
+    assert.deepEqual(pair.map((f) => f.id), ["ca_living_funds", "au_living_funds"], q);
+    // the widget's parsePairBlock reads: a lead line ending in ":" then two "Name: text" lines
+    const lines = pairFigureLines(pair, pair, "en", undefined, q).split("\n");
+    assert.match(lines[0]!, /:$/u); assert.match(lines[1]!, /^Canada: \S/u); assert.match(lines[2]!, /^Australia: \S/u);
+  }
+  assert.deepEqual(figuresForCompare("Which phone is cheaper in Canada or Australia?"), []);
 });
-const PAIR_LEAD_EN = "First-year living money each student visa asks you to show (a minimum; fees are extra):";
 
 test("w8 T-12: the two-country hint keeps to length, work after study and cost, unless residency was asked", async () => {
   const { guidanceHint } = await import("../src/student/graph.js");
@@ -352,6 +334,6 @@ test("w8 T-12: the two-country hint keeps to length, work after study and cost, 
     const hint = guidanceHint(q);
     if (/Official figures to use for the two places/u.test(hint)) assert.match(hint, no, q); else assert.doesNotMatch(hint, no, q);
   }
-  for (const q of ["Compare the cost of a masters in Canada and Australia, and which gives permanent residency?", "Canada or Australia, cost and PR for a masters?", "Compare Canada and Australia living cost, can I settle there?"]) assert.doesNotMatch(guidanceHint(q), no, q);
+  for (const q of ["Compare the cost of a masters in Canada and Australia, and which gives permanent residency?", "Canada or Australia, cost and PR for a masters?", "Compare Canada and Australia living cost, can I settle there?", "कनाडा और ऑस्ट्रेलिया का खर्च, क्या वहाँ सेटल हो सकते हैं?", "कनाडा और ऑस्ट्रेलिया का खर्च कितना है, मैं वहाँ बसना चाहता हूँ"]) assert.doesNotMatch(guidanceHint(q), no, q);
   assert.match(guidanceHint("Compare the cost of a masters in Canada and Australia"), no);
 });

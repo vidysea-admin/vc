@@ -84,6 +84,7 @@ test("25 Dec (T-13, T-16, S-13): the short line is a source for the amounts abov
     assert.ok(!short.includes(f.source.url), short); // 29 Dec (w8): no raw address in the text; the page is the source button
     assert.doesNotMatch(short.replace(/^[^:)]*[:)]/u, ""), /on top|\bupar\b|ऊपर/iu, short);
     assert.ok(!/^(?:Official figure|आधिकारिक आँकड़ा)/u.test(short), "the short line has no full-line label");
+    assert.match(full, /^(?:Official figure|आधिकारिक आँकड़ा)/u, "the full line keeps its own label");
   }
   assert.notEqual(figureLine(FIGURES.find((x) => x.id === "au_living_funds")!, "en", "You need AUD 29,710."), figureLine(FIGURES.find((x) => x.id === "au_living_funds")!, "en"));
 });

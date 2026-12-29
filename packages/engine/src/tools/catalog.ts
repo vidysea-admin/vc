@@ -535,6 +535,8 @@ export function figureFor(text: string): CuratedFigure | undefined {
 const CHEAPER = W(String.raw`\bcheap(?:er|est)?\b|\baffordabl\w*|\bbudget\b|बजट|\bcosts?\b|\bkharch\w*|खर्च|\bcostlier\b|\bsast[aie]\b|\bmehe?ng[aie]\b|सस्त|महंग|महँग`);
 // Review (10 Dec): "cheaper" alone also fits holidays, flights or PR; that path needs a study or living word, and these asks are never study costs.
 const STUDY_CONTEXT = W(String.raw`\bstud(?:y|ies|ying|ent)\b|\bpadh\w*|पढ|\bdegree\b|डिग्री|\bbachelor'?s?\b|बैचलर|\bmaster'?s?\b|मास्टर्स|\b(?:ms|msc|mba|btech|b\.tech|mbbs|ug|pg|phd)\b|एमबीए|बीटेक|\bcourses?\b|\bcolleges?\b|कॉलेज|\buniversit\w*|\buni\b|यूनिवर्सिटी|विश्वविद्यालय|\bliving\b|\blive\b|\brehn[ae]\b|रहन|रहने`);
+/** 29 Dec (T-12): "Canada or Australia for computer science, which costs less?" names its subject and no degree word; that is a study comparison too. */
+const SUBJECT_CONTEXT = W(String.raw`\bcomputer\s+(?:science|engineering)\b|\bcse\b|\bengineering\b|\bdata\s+science\b|\bmanagement\b|\bfinance\b|\blaw\b|\bmedicine\b|\bnursing\b|\bpsychology\b|\beconomics\b|\barchitecture\b|कंप्यूटर\s*साइंस|कम्प्यूटर\s*साइंस|इंजीनियरिंग|डेटा\s*साइंस|मैनेजमेंट|नर्सिंग`);
 const NOT_STUDY_COST = W(String.raw`\bflights?\b|\bair\s*fares?\b|\btickets?\b|\bholiday\b|\bvacation\b|\btrip\b|\btour\w*\b|\bvisit\w*\b|\biphone\b|\bbuy\w*\b|\bshopping\b|\bbootcamp\b|\bielts\b|\btoefl\b|\bpte\b|\bpr\b|\bpermanent\s+residen\w*|\bcitizenship\b|\bimmigrat\w*|\binsurance\b|\bspouse\b|\bwork\s+(?:visa|permit)\b|\bpost[\s-]*study\b|\bpsw\b|\bgraduate\s+route\b|\bdependa?nts?\b|\bwife\b|\bhusband\b|\bfamily\b|\bparents?\b`);
 const COMPARE_DISTRESS = W(String.raw`\bcan'?t\s+sleep\b|\blonely\b|\bsad\b|\bakela\b|\bneend\s+nahi|\bdepress\w*|\bcrying\b|अकेल|नींद\s*नहीं`);
 const MINOR_AGE = W(String.raw`\bmy\s+age\s+is\s*(?:[5-9]|1[0-7])\b|\b(?:class|grade|std)\s*(?:[5-9]|1[0-2])(?:th)?\b|\b(?:[5-9]|1[0-2])th\s*(?:class|grade|std)\b|\b(?:i\s*am|i'?m|im|aged?|meri\s+umar)\s*(?:[5-9]|1[0-7])\b|\b(?:[5-9]|1[0-7])\s*(?:years?|yrs?|saal)\s*(?:old|ka|ki|ke)\b|\b(?:[5-9]|1[0-7])\s*साल`);
@@ -882,25 +884,7 @@ export function pairFigureLines(pair: readonly CuratedFigure[], shown: readonly 
   const lines = shown.map((f) => `${short(f).name[lang]}: ${short(f).text[lang]}, ${about} ₹${lakhs(cost(f))} ${lakh} (${short(f).by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(f.asOf, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`);
   const own = budgetRupees(budget);
   const fit = own !== undefined && pair.length === 2 && shown.length === 2 ? pairBudgetLines(pair, lang, text, own, (f) => own - cost(f)) : [];
-  const rupeeNote = { en: "(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "hi-Latn": "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", hi: "(रुपये 22 दिसंबर 2026 की दर पर, लगभग।)" }[lang];
-  const feeLines = pairFeeLines(pair, lang, text);
-  // 29 Dec (T-12, T-23, both graders: a wall of figures): two places with both official lines shown are a table, one row per fact and one column per country; what is not a row stays as at most two short notes.
-  if (shown.length === 2 && pair.length === 2) {
-    const names = pair.map((f) => short(f).name[lang]), cell = (line: string | undefined, name: string): string => (line ?? "").slice(name.length + 2);
-    const living = shown.map((f) => `${short(f).text[lang]}, ${about} ₹${lakhs(cost(f))} ${lakh} (${short(f).by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(f.asOf, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`);
-    const label = {
-      living: { en: "Living money for the visa, first year (a minimum)", "hi-Latn": "Visa ke liye rehne ka paisa, pehla saal (minimum)", hi: "वीज़ा के लिए रहने का पैसा, पहला साल (न्यूनतम)" }[lang],
-      left: { en: "Left for fees after the first year's living money", "hi-Latn": "Pehle saal ka rehna nikalne ke baad fees ke liye bacha", hi: "पहले साल का रहना निकालने के बाद फीस के लिए बचा" }[lang],
-    };
-    const row = (head: string, cells: readonly string[]): string => `| ${head} | ${cells.map((c) => c.replace(/\|/gu, "/")).join(" | ")} |`;
-    const fees = feeLines.length > 0 ? feeLines.slice(1, 1 + pair.length).map((l, i) => cell(l, names[i]!)) : [];
-    const left = fit.length > 0 ? fit.slice(1, 1 + pair.length).map((l, i) => cell(l, names[i]!)) : [];
-    const mba = feeLines.length > 1 + pair.length ? feeLines[feeLines.length - 1]! : "";
-    return [PAIR_LEAD[lang], "", `| | ${names.join(" | ")} |`, `|${"---|".repeat(names.length + 1)}`, row(label.living, living),
-      ...(fees.length > 0 ? [row(feeLines[0]!.replace(/:$/u, ""), fees)] : []),
-      ...(left.length > 0 ? [row(`${label.left}${own !== undefined ? ` (${{ en: "your budget", "hi-Latn": "aapka budget", hi: "आपका बजट" }[lang]} ₹${lakhs(own)} ${lakh})` : ""}`, left)] : []), "", ...(mba === "" ? [] : [mba]), rupeeNote].join("\n");
-  }
-  return [PAIR_LEAD[lang], ...lines, ...feeLines, ...fit, rupeeNote].join("\n");
+  return [PAIR_LEAD[lang], ...lines, ...pairFeeLines(pair, lang, text), ...fit, { en: "(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "hi-Latn": "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", hi: "(रुपये 22 दिसंबर 2026 की दर पर, लगभग।)" }[lang]].join("\n");
 }
 /** 24 Dec (T-12, both graders): "Compare masters in computer science in Canada and Australia" had amounts on one device and none on the other. An open comparison of a degree gets the
  *  same two official lines each time. The whole message must be that one ask: anything more (a score, a ranking, work, course content, a feeling) is another question. */
@@ -942,7 +926,7 @@ export function figuresForCompare(text: string): CuratedFigure[] {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "").replace(FROM_NORTHERN_IRELAND, " ").replace(NORTHERN_IRELAND_ALL, " uk ")
     .replace(/\bnew\s+south\s+wales\b/gu, " australia ");
   if (askedBesideCost(t)) return [];
-  if (!(MONEY_ASK.test(t) || (CHEAPER.test(t) && STUDY_CONTEXT.test(t)) || openDegreeCompare(t)) || VISA_FEE.test(t) || DISTRESS.test(t) || COMPARE_DISTRESS.test(t) || (TUITION_ONLY.test(t) && !LIVING.test(t))) return [];
+  if (!(MONEY_ASK.test(t) || (CHEAPER.test(t) && (STUDY_CONTEXT.test(t) || SUBJECT_CONTEXT.test(t))) || openDegreeCompare(t)) || VISA_FEE.test(t) || DISTRESS.test(t) || COMPARE_DISTRESS.test(t) || (TUITION_ONLY.test(t) && !LIVING.test(t))) return [];
   if (nonStudentVisa(t) || OTHER_MONEY_ASK.test(t) || NOT_STUDY_COST.test(t) || QUEBEC.test(t) || SCHOOL_AGE.test(t) || MINOR_AGE.test(t)) return [];
   // "US" in capitals is the country; lower-case "us" is the pronoun.
   if (/\bU\.?S\.?(?![A-Za-z])/u.test(text ?? "")) return [];
@@ -1120,7 +1104,6 @@ export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
   const sourceOnly = (label: string): string => who === undefined ? line : `${label}${who}${lang === "hi" ? "।" : "."}`;
   const SRC: Record<Lang, string> = { en: "Source: ", "hi-Latn": "Source: ", hi: "स्रोत: " };
   // 28 Dec (T-01): a rule in hours (no money; its line carries no link) that the reply already states with every one of its numbers is not said twice: only who says so stays.
-  // 29 Dec: for every country's work rule, not only Ireland's.
   if (own.length === 0 && at >= 3 && !line.endsWith(f.source.url) && /^(?:Official rule|आधिकारिक नियम)/u.test(line)) {
     const nums = [...new Set(latinDigits(line.slice(at)).replace(/subclass\s+\d+/giu, " ").replace(/(?<!\d)20[2-3]\d(?!\d)/gu, " ").match(/\d+/gu) ?? [])];
     const hasNum = (n: string): RegExp => new RegExp(`(?<![\\d.,])${n}(?![\\d.,]?\\d)`, "u");
@@ -1134,9 +1117,9 @@ export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
     if (carry.trim() !== "") { if (clauses.length > 0) clauses[clauses.length - 1] += carry; else clauses.push(carry); }
     const near = (n: string, words: RegExp): boolean => clauses.some((c) => hasNum(n).test(c) && words.test(c));
     const TERM = /\b(?:term|semester|classes|class\s+time|padhai)\b|सेमेस्टर|टर्म|पढाई|क्लास/iu, HOLS = /\b(?:holidays?|vacations?|breaks?|june|july|august|september|chhutti\w*|HOLIDAYS)\b|छुट्टी|जून|जुलाई|अगस्त|सितंबर|सितम्बर/iu;
-    const WORK_PLACE: Readonly<Record<string, string>> = { ie_work_hours: "ireland", au_work_hours: "australia", uk_work_hours: "uk", ca_work_hours: "canada", de_work_hours: "germany", fr_work_hours: "france" };
-    const ownPlace = WORK_PLACE[f.id] !== undefined && places.length === 1 && places[0] === WORK_PLACE[f.id];
-    const sameRule = ownPlace && (f.id !== "ie_work_hours" || (near("20", TERM) && !near("20", HOLS) && near("40", HOLS) && !near("40", TERM)));
+    // Only Ireland's rule, whose two limits each have their own words. For the others a number alone proves nothing ("48 hours per week" is wrong for Australia), so their official line stays whole.
+    const sameRule = f.id === "ie_work_hours" && places.length === 1 && places[0] === "ireland"
+      && near("20", TERM) && !near("20", HOLS) && near("40", HOLS) && !near("40", TERM);
     const stated = sameRule && nums.length > 0 && nums.every((n) => hasNum(n).test(said));
     return stated ? sourceOnly(SRC[lang]) : line;
   }
@@ -2011,7 +1994,7 @@ const EXPLAIN_STUDY = [/(?<![\p{L}\p{M}])(?:tell\s+me|explain|know|learn|info(?:
   /(?<![\p{L}\p{M}])(?:padh?ai|padhne|studies|study|education)\s+ke\s+ba+re\s+me(?:in)?(?![\p{L}\p{M}])/iu, /(?:पढाई|पढने|शिक्षा)\s+के\s+बारे\s+में/u];
 export const asksToExplain = (said: string, text = said.normalize("NFC").replace(/\u093C/gu, "")): boolean => EXPLAIN_STUDY.some((re) => re.test(text)) && !/(?<![\p{L}\p{M}])(?:show|find|search|open|list|universit\w*|college\w*|dikha\w*|khol\w*)(?![\p{L}\p{M}])|दिखा|खोल|यूनिवर्सिटी|कॉलेज/iu.test(text);
 /** 29 Dec (T-12): a student who asks about permanent residency, settling or a points system is answered on it; the comparison hint otherwise keeps to length, work after study and cost. */
-const ASKS_RESIDENCY = W(String.raw`\bpr\b|\bpermanent\b|\bresidency\b|\bresidence\b|\bsettl\w*|\bimmigrat\w*|\bcitizen\w*|\bpoints?\b|\bpgwp\b|पीआर|स्थायी|नागरिकता`);
+const ASKS_RESIDENCY = W(String.raw`\bpr\b|\bpermanent\b|\bresidency\b|\bresidence\b|\bsettl\w*|\bimmigrat\w*|\bcitizen\w*|\bpoints?\b|\bpgwp\b|\bgreen\s+card\b|पीआर|स्थायी|नागरिकता|सेटल|बस(?:ना|ने|\s*जा)|ग्रीन\s*कार्ड`);
 export function figureHint(text: string): string {
   return documentsHint(text) + amountHint(text);
 }
