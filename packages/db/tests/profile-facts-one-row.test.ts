@@ -175,6 +175,21 @@ test("B: a sister key with another value changes the saved row, it does not make
   assert.ok(back);
 });
 
+test("review 2: a liked subject is no change of the saved major, another major is", async () => {
+  const db = site();
+  await save(db, "intended_major", "computer science");
+  for (const key of ["preferred_subject", "subject_to_study", "course_of_study"]) {
+    const f = await proposeProfileFact(db, { studentId, key, value: "maths" }, { now: tick() });
+    const major = (await listProfileFacts(db, { studentId })).find(r => r.key === "intended_major")!;
+    assert.equal(major.value, "computer science", key);
+    assert.equal(major.pendingChange, undefined, key);
+    if (f) await decideProfileFact(db, { studentId, factId: f.factId, action: "erase" }, { now: tick() });
+  }
+  await proposeProfileFact(db, { studentId, key: "field_of_study", value: "biotechnology" }, { now: tick() });
+  const rows = await listProfileFacts(db, { studentId });
+  assert.deepEqual(rows.map(r => [r.value, r.pendingChange?.value]), [["computer science", "biotechnology"]]);
+});
+
 test("C: a waiting twin never hides the saved row", async () => {
   const db = site();
   await seed(db, "interest", "computers", "confirmed");

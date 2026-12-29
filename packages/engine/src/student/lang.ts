@@ -1510,7 +1510,10 @@ const TARGET_CLAIM = /\b(?:your|aap(?:k[aeio]|ke))\s+(?:target|preferred|chosen|
 /** A sentence that calls a country the student's target is shown only when the saved details say so; a waiting value is never one. */
 function savedTargetOnly(sentence: string, saved: ReadonlySet<string>): boolean {
   if (!TARGET_CLAIM.test(sentence)) return true;
+  // 29 Dec (review 2): a question about which country it is states nothing, and "as your target" with no country named is advice about a rank or a score.
+  if (/^[\s*•\-\d.)]*(?:which|is|what['’]?s|what\s+is|kya|kaun\w*|क्या|कौन[\p{L}\p{M}]*)(?![\p{L}\p{M}])[^.!।]*\?\s*$/iu.test(sentence)) return true;
   const named = countriesInLocalized(sentence);
+  if (named.length === 0 && /\bas\s+your\s+target\b/iu.test(sentence)) return true;
   return saved.size > 0 && named.length > 0 && named.every((c) => saved.has(c));
 }
 export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ideas: string, ask: string | undefined, earlier: readonly { role?: string; text: string }[] = [], facts: readonly { key: string; value: string; source?: string }[] = []): string | undefined {

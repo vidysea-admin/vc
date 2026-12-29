@@ -13,7 +13,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import type { Collection, Db } from "mongodb";
-import { AUTHORITATIVE_PROFILE_KEY, canonicalPreferenceKey, listedDetailGroup, redactPii, sameListedDetail, sameSisterValue, sisterFieldGroup, type PendingProfileChange } from "@vc/schemas";
+import { AUTHORITATIVE_PROFILE_KEY, canonicalPreferenceKey, listedDetailGroup, redactPii, sameListedDetail, oneValueSister, sameSisterValue, sisterFieldGroup, type PendingProfileChange } from "@vc/schemas";
 import { assertStudentNotFenced, FENCED_WRITER_DEADLINE_MS, StudentFencedError } from "./erasure.js";
 import { COLLECTION_NAMES } from "./collections.js";
 import { fencedStudentWrite, getChatThread, requireNonEmptyFields, requireScopedDb } from "./chat-threads.js";
@@ -169,12 +169,12 @@ function sameMeaning(a: { key: string; value: string }, b: { key: string; value:
  * (saved or waiting as a new row) is a twin to remove; a row that only has a waiting change saying it keeps its own value and just loses that offer.
  * A row with a different value is never touched. The list fold and every decision use this one function.
  */
-function twinsOf(rows: ProfileFactDoc[], row: { factId: string; key: string }, values: string[], waitingOnly = false): { drop: ProfileFactDoc["_id"][]; clear: ProfileFactDoc["_id"][] } {
-  const drop: ProfileFactDoc["_id"][] = [], clear: ProfileFactDoc["_id"][] = [];
+function twinsOf(rows: ProfileFactDoc[], row: { factId: string; key: string }, values: string[], waitingOnly = false): { drop: ProfileFactDoc[]; clear: ProfileFactDoc[] } {
+  const drop: ProfileFactDoc[] = [], clear: ProfileFactDoc[] = [];
   for (const r of rows) {
     if (r.factId === row.factId) continue;
-    if (values.some(v => sameMeaning({ key: row.key, value: v }, r))) { if (!waitingOnly || r.status === "proposed") drop.push(r._id); }
-    else if (r.pendingChange !== undefined && values.some(v => sameMeaning({ key: row.key, value: v }, { key: r.key, value: r.pendingChange!.value }))) clear.push(r._id);
+    if (values.some(v => sameMeaning({ key: row.key, value: v }, r))) { if (!waitingOnly || r.status === "proposed") drop.push(r); }
+    else if (r.pendingChange !== undefined && values.some(v => sameMeaning({ key: row.key, value: v }, { key: r.key, value: r.pendingChange!.value }))) clear.push(r);
   }
   return { drop, clear };
 }
@@ -321,9 +321,9 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
   if (sisters !== undefined && !allRows.some(r => r.factId === target.factId)) {
     const sister = allRows.find(r => r.proposalPending === undefined && sisterFieldGroup(r.key) === sisters && (sameSisterValue(sisters, r.value, value) || (r.pendingChange !== undefined && sameSisterValue(sisters, r.pendingChange.value, value))));
     if (sister) target = sister.status === "confirmed" && sameSisterValue(sisters, sister.value, value) ? { factId: sister.factId, same: sister } : { factId: sister.factId };
-    else if (sisters !== "interest") {
+    else if (oneValueSister(key) !== undefined) {
       // 29 Dec: a stream, a level or a major has ONE value: "commerce" under "study_plan" beside a saved "science" under "stream" is a change of that row, not a second row.
-      const one = allRows.filter(r => r.proposalPending === undefined && sisterFieldGroup(r.key) === sisters && canonicalPreferenceKey(r.key) !== null).sort((a, b) => Number(b.status === "confirmed") - Number(a.status === "confirmed") || compareFactRows(a, b))[0];
+      const one = allRows.filter(r => r.proposalPending === undefined && oneValueSister(r.key) === sisters && canonicalPreferenceKey(r.key) !== null).sort((a, b) => Number(b.status === "confirmed") - Number(a.status === "confirmed") || compareFactRows(a, b))[0];
       if (one) target = { factId: one.factId };
     }
   }
@@ -563,10 +563,11 @@ export interface DecideProfileFactInput {
   value?: string;
 }
 
-/** Remove the hidden twins (inside the caller's fenced write, same student only); a row that only waits with the same change just loses that offer. */
-async function removeTwins(db: Db, studentId: string, drop: ProfileFactDoc["_id"][], clear: ProfileFactDoc["_id"][], op: object): Promise<void> {
-  if (drop.length > 0) await factsOf(db).deleteMany({ studentId, _id: { $in: drop } } as never, op as never);
-  for (const id of clear) await factsOf(db).updateOne({ _id: id, studentId } as never, { $set: { proposalToken: randomUUID() }, $unset: { pendingChange: "", proposalPending: "" } } as never, op as never);
+/** Remove the hidden twins (inside the caller's fenced write, same student only); a row that only waits with the same change just loses that offer.
+ *  Each row goes only while it still says what was read: one changed in between is left alone. */
+async function removeTwins(db: Db, studentId: string, drop: ProfileFactDoc[], clear: ProfileFactDoc[], op: object): Promise<void> {
+  for (const r of drop) await factsOf(db).deleteMany({ _id: r._id, studentId, value: r.value, status: r.status } as never, op as never);
+  for (const r of clear) await factsOf(db).updateOne({ _id: r._id, studentId, "pendingChange.candidateId": r.pendingChange!.candidateId } as never, { $set: { proposalToken: randomUUID() }, $unset: { pendingChange: "", proposalPending: "" } } as never, op as never);
 }
 
 /** The student's decision on one fact. Returns the updated row, or null after an erase. */

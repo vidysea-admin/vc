@@ -92,6 +92,13 @@ export function sisterFieldGroup(key: string): string | undefined {
   const plain = canonicalPreferenceKey(key) === null ? name : (canonicalPreferenceKey(key) ?? name).toLowerCase();
   return SISTER_FIELDS.find(([, names]) => names.has(name) || names.has(plain))?.[0];
 }
+/** The group of a name that holds ONE value (stream, class, major), so a new value under a sister name changes the saved one. A liked or studied subject
+ *  ("preferred_subject", "course_of_study") is not the major itself: a new value of it is its own detail. */
+export function oneValueSister(key: string): string | undefined {
+  const group = sisterFieldGroup(key);
+  if (group === "interest" || (group === "major" && !/major|field[\s_-]*of[\s_-]*study/iu.test(key.replace(/([a-z0-9])([A-Z])/g, "$1_$2")))) return undefined;
+  return group;
+}
 /** Do these two values of a sister field say the same? Case, spacing and end marks do not matter; for a class or grade the number is the meaning ("10th grade" is "10"). */
 export function sameSisterValue(group: string, a: string, b: string): boolean {
   const plain = (v: string) => v.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}+#]+/gu, " ").trim();

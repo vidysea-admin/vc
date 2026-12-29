@@ -1108,6 +1108,10 @@ test("S-25 told careers: a sentence naming a target country the saved details do
   assert.doesNotMatch(none, /target country/u, none);
   assert.match(none, /Drone engineering fits you\./u);
   // a country named without claiming it is the student's target stays
+  // Review 2: a question about the country states nothing, and "as your target" with no country named is advice.
+  for (const x of ["Which is your preferred destination, Germany or Canada?", "Is Canada your dream destination?", "Robotics fits. As your target is a good rank, plan well."])
+    assert.ok(toldCareersText("None finished.", "en", `Robotics fits you. ${x}`, undefined, [], facts)!.includes(x), x);
+  assert.ok(!toldCareersText("None finished.", "en", "Robotics fits you. Canada is your dream destination.", undefined, [], facts)!.includes("Canada"));
   const talk = toldCareersText("None finished.", "en", "Canada has co-op programmes. Which first?", undefined, [], facts)!;
   assert.match(talk, /Canada has co-op programmes/u);
 });
