@@ -4489,9 +4489,6 @@
     // is reused for FRESH_MS and concurrent calls share one request. Every write (turn, decision, new chat) and every 401/403 drops the lot, so the check
     // after a turn always reads again. A failed read is never kept.
     var listCache = {}, freshMs = (env && typeof env.freshMs === 'number') ? env.freshMs : 5000;
-    // 29 Dec: a turn takes about 6 s, so the owner proof read before it fell out of the 5 s window and was read again right after. The chat list (who owns what)
-    // is kept 10 s; a turn, a new chat or any 401/403 still drops it, and a test that sets freshMs to 0 keeps 0.
-    var threadsFreshMs = freshMs > 0 ? Math.max(freshMs, 10000) : 0;
     var shortRetryMs = 15000;
     var retryCapMs = (env && typeof env.retryAfterCapMs === 'number') ? env.retryAfterCapMs : shortRetryMs;
     var coolUntil = 0, lastListStatus = 0, lastRetryAfterMs = 0;
@@ -4517,13 +4514,30 @@
       return DROP_TEXT[typedLang()] || DROP_TEXT.en;
     }
     function copyRes(r) { return r && r.body !== undefined && r.body !== null ? Object.assign({}, r, {body:JSON.parse(JSON.stringify(r.body))}) : Object.assign({}, r); }
-    function cachedGet(path, force) {
+    // 29 Dec: the cached lists belong to the login that read them. When the login the host hands over changes (another student on the same tab), every cached read is dropped
+    // before the next one is looked at, so one student's list or profile is never drawn for another.
+    var cacheOwner = null;
+    async function loginNow() {
+      try {
+        if (direct) return carryWho();
+        var extra = auth && auth.getHeaders ? await auth.getHeaders() : null, pairs = [];
+        if (extra && typeof extra.forEach === 'function') extra.forEach(function (v, k) { pairs.push(String(k).toLowerCase() + '=' + v); });
+        else if (extra && typeof extra === 'object') Object.keys(extra).forEach(function (k) { pairs.push(k.toLowerCase() + '=' + extra[k]); });
+        return pairs.sort().join('&');
+      } catch (e) { return '\u0000unknown' + profileNow(); } // a refused login hook is no known owner: nothing cached is kept for it
+    }
+    async function cachedGet(path, force) {
+      var who = await loginNow();
+      if (who !== cacheOwner) { listCache = {}; cacheOwner = who; }
+      return cachedRead(path, force);
+    }
+    function cachedRead(path, force) {
       var c = listCache[path], t = profileNow();
-      // 29 Dec: even a forced owner check shares a good chat-list read taken in the last 2 s (a Save and the next question, back to back); never the profile.
-      if (force && c && path === '/threads' && c.res && t >= c.at && t - c.at < Math.min(2000, freshMs)) return Promise.resolve(copyRes(c.res));
+      // 29 Dec: a forced read may join a request of the same list that is still in flight, never reuse a finished one: an owner check is a true read.
+      if (force && c && c.pending) return c.pending.then(copyRes);
       if (!force && c) {
         if (c.pending) return c.pending.then(copyRes);
-        if (c.res && t >= c.at && t - c.at < (path === '/threads' ? threadsFreshMs : freshMs)) return Promise.resolve(copyRes(c.res));
+        if (c.res && t >= c.at && t - c.at < freshMs) return Promise.resolve(copyRes(c.res));
       }
       var e = {pending:null,res:null,at:0};
       listCache[path] = e;
