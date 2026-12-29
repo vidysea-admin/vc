@@ -15,8 +15,9 @@ test("29 Dec T-03: one table gives the figures, the least follows from the low n
   const q = `${FEW} (among data scientist, actuary, financial analyst, cryptographer)`;
   const en = yearsReplyFixed(q, "Analyst needs the least study: 3 years.", "en");
   assert.match(en, /^Counting the years after class 12 by the usual shortest way in: financial analyst needs the least study, usually 3 years/u, en);
-  assert.match(en, /data scientist, cryptographer at 4 years|data scientist and cryptographer at 4 years/u, en);
-  assert.match(en, /actuary at 5 to 8 years to qualify fully/u);
+  // 29 Dec w8: one line per career
+  assert.match(en, /- Data scientist: 4 years[^\n]*\n- Cryptographer: 4 years/u, en);
+  assert.match(en, /- Actuary: 5 to 8 years to qualify fully/u);
   assert.equal((en.match(/Counting the years/gu) ?? []).length, 1);
   assert.equal(yearsReplyFixed(q, "x", "en"), en, "desktop and phone agree");
   assert.match(yearsReplyFixed(q, "x", "hi-Latn"), /sabse kam padhai/u);
@@ -39,7 +40,8 @@ test("29 Dec ranges: a half year and a range print as written, in three language
 test("29 Dec overlap: rows whose ranges overlap are about the same, never ranked by a hair", () => {
   const en = yearsReplyFixed(`${FEW} (among pilot, software developer, journalist)`, "x", "en");
   assert.match(en, /about the same study, the least of these/u, en);
-  assert.match(en, /pilot \(2 to 3 years/u); assert.match(en, /software developer \(3 to 4 years/u); assert.match(en, /journalist \(3 years/u);
+  // 29 Dec w8: one line per career, the same figures
+  assert.match(en, /- Pilot: 2 to 3 years/u); assert.match(en, /- Software developer: 3 to 4 years/u); assert.match(en, /- Journalist: 3 years/u);
   assert.doesNotMatch(en, /needs the least study/u);
 });
 test("29 Dec T-07: the real question, answered from the table in the student's own words, verdict first", () => {
@@ -64,8 +66,8 @@ test("29 Dec review 2: ordinary sentences are never turned into the years table"
 test("29 Dec review 7: overlaps do not chain, they group with the lowest row", () => {
   // pilot 2-3, software 3-4, data scientist 4 (overlaps software only): data scientist is ranked after the group
   const en = yearsReplyFixed(`${FEW} (among pilot, software developer, data scientist)`, "x", "en");
-  assert.match(en, /pilot \(2 to 3 years[^)]*\) and software developer \(3 to 4 years[^)]*\) take about the same/u, en);
-  assert.match(en, /Then come data scientist at 4 years/u, en);
+  assert.match(en, /pilot and software developer take about the same/u, en);
+  assert.match(en, /- Pilot: 2 to 3 years[^\n]*\n- Software developer: 3 to 4 years[^\n]*\n- Data scientist: 4 years/u, en);
 });
 test("29 Dec review 3: no Indian entrance test outside India or on a study-abroad site", () => {
   assert.doesNotMatch(withEntrance("I want to become a lawyer in canada", "Study law.", "en"), /CLAT/u);

@@ -112,7 +112,8 @@ test("29 Dec w7 T-02: an open stream question with only a liking asks why first,
   assert.match(en.say, /What do you enjoy most about it\?$/u);
   assert.equal(en.chips.length, 3);
   assert.equal((en.say.match(/\?/gu) ?? []).length, 1, "one question only");
-  assert.doesNotMatch(en.say, /science|commerce|arts/iu, "no comparison of streams yet");
+  // 29 Dec w8: the streams are now named in one sentence (see the w8 T-02 test); the reply still suggests and never dictates
+  assert.doesNotMatch(en.say, /you should|you must|best stream|only/iu, "no dictating");
   assert.match(streamWhyReply("10th ke baad kaun si stream lun, mujhe computer pasand hai", FRESH, "hi-Latn")!.say, /pasand hai\?$/u);
   assert.match(streamWhyReply("10वीं के बाद कौन सी स्ट्रीम लूँ, मुझे कंप्यूटर पसंद है", FRESH, "hi")!.say, /पसंद है\?$/u);
   for (const q of ["Which stream should I choose after 10th if I like computers? Just tell me", "Compare the streams, I like computers", "Which stream should I choose, tell me directly, I like maths",
@@ -326,4 +327,135 @@ test("29 Dec w7 review: a field named whole finds its table row, a part of a lon
 });
 test("review 5: a filled-in field is placed by its own word, not inside another one", () => {
   assert.deepEqual(careerFieldList("Be smart: law, then medicine, then art.", ["art"], 5).at(-1), "art");
+});
+
+// ---- 29 Dec w8 career answers (w8-career) ----
+import { HIT_SEMINAR } from "./student-fixtures.js";
+import { streamWhyReply as streamWhy8, yearsComparison, withoutCareerFiller } from "../src/student/career-facts.js";
+import { workdayHint } from "../src/student/lang.js";
+
+test("w8 T-05: a Hindi how-to-become ask never goes to the library, the English rewrite or the web, even when the library has a hit", async () => {
+  const judge: LlmProvider = { kind: "mock", model: "judge-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    const q = (req.input as { question: string }).question;
+    return { verdict: "general", masked: q.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length), reason: "career_question" } as T;
+  } };
+  const kb = fakeKb({ search: { status: "ok", hits: [HIT_SEMINAR], dropped: 0 }, anonymous: true });
+  const provider = new MockProvider({ responses: {} });
+  const grounded = new MockGroundedAnswerer(async () => ({ text: "web", sources: [] }));
+  const d: StudentGraphDeps = {
+    kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW,
+    hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined, grounding: grounded, guestPrivacyJudge: { provider: judge },
+  };
+  const out = await runStudentTurn(d, { mode: "anonymous", text: "वकील कैसे बनते हैं?", publicPartner: "pathlynks-preprod" } as never);
+  assert.match(out.response.message ?? "", /वकील बनने का आम रास्ता है/u, out.response.message);
+  assert.equal(kb.calls.length, 0, "no library search");
+  assert.equal(provider.calls.length, 0, "no model call (rewrite or answer)");
+  assert.equal(grounded.calls.length, 0, "no web call");
+  assert.ok(out.response.sources.every((x) => x.url?.startsWith("https://preprodpathlynks.vidysea.com/")), JSON.stringify(out.response.sources));
+});
+
+test("w8 T-05: the quick path answer still waits for the safety screen: a worrying verdict gets the help text, not the path", async () => {
+  const judge: LlmProvider = { kind: "mock", model: "judge-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    const q = (req.input as { question: string }).question;
+    return { verdict: "general", masked: q.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length), reason: "career_question" } as T;
+  } };
+  const ask = async (severity: "none" | "possible") => {
+    const d = {
+      kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider: new MockProvider({ responses: {} }), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW,
+      hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined, guestPrivacyJudge: { provider: judge },
+      safetyScreen: { authenticated: true, anonymous: true, timeoutMs: 2000, provider: { kind: "mock", model: "screen-fake", generate: async <T,>(): Promise<T> => { await new Promise((r) => setTimeout(r, 40)); return { severity, likelyBenign: severity === "none", rationale: "test" } as T; } } },
+    } as unknown as StudentGraphDeps;
+    return (await runStudentTurn(d, { mode: "anonymous", text: "how do I become a lawyer", publicPartner: "pathlynks-preprod" } as never)).response;
+  };
+  assert.match((await ask("none")).message ?? "", /CLAT/u);
+  const flagged = await ask("possible");
+  assert.doesNotMatch(flagged.message ?? "", /CLAT|LLB/u, flagged.message);
+});
+
+test("w8 T-05: the entrance test reads as a sentence in all three languages, for every career", () => {
+  const asks: Record<string, [string, string, string]> = {
+    lawyer: ["How do I become a lawyer?", "lawyer kaise bante hain", "वकील कैसे बनते हैं?"], doctor: ["How do I become a doctor?", "doctor kaise bante hain", "डॉक्टर कैसे बनें"],
+    engineer: ["How do I become an engineer?", "engineer kaise bante hain", "इंजीनियर कैसे बनें"], "chartered accountant": ["How to become a CA", "CA kaise bante hain", "चार्टर्ड अकाउंटेंट कैसे बनें"],
+    pilot: ["How do I become a pilot?", "pilot kaise bante hain", "पायलट कैसे बनें"], "defence officer": ["How to become an army officer", "army officer kaise bante hain", "आर्मी ऑफिसर कैसे बनें"],
+  };
+  const seen: string[] = [];
+  for (const [name, [en, hl, hi]] of Object.entries(asks)) {
+    for (const [q, l] of [[en, "en"], [hl, "hi-Latn"], [hi, "hi"]] as const) {
+      const r = careerPathReply(q, l);
+      assert.ok(r !== undefined, `${name} ${l}`);
+      seen.push(`${name} ${l}: ${r.text}`);
+      assert.doesNotMatch(r.text, /है क्लैट|test hai CLAT|test hai CLAT \(|is CLAT \(/u, r.text);
+      assert.doesNotMatch(r.text, /\([^)]*(?:अपने टेस्ट|own tests|apne tests)[^)]*\)/u, r.text);
+    }
+  }
+  const law = careerPathReply("वकील कैसे बनते हैं?", "hi")!.text;
+  assert.match(law, /इसके लिए आमतौर पर क्लैट परीक्षा देनी होती है।/u, law);
+  assert.match(law, /किसी भी डिग्री के बाद 3 साल की एलएलबी भी की जा सकती है; उसकी प्रवेश परीक्षाएँ अलग होती हैं।/u, law);
+  const en = careerPathReply("How do I become a lawyer?", "en")!.text;
+  assert.match(en, /The usual entrance test for this is CLAT\. A 3-year LLB after any degree is also possible; it has its own entrance tests\./u, en);
+  assert.match(careerPathReply("lawyer kaise bante hain", "hi-Latn")!.text, /Iske liye aam taur par entrance test CLAT hai\. Kisi bhi degree ke baad 3 saal ki LLB bhi ho sakti hai; uske entrance tests alag hote hain\./u);
+  assert.match(careerPathReply("How do I become a doctor?", "en")!.text, /The usual entrance test for this is NEET-UG\./u);
+  console.log(seen.join("\n"));
+});
+
+test("w8 T-02: a stream question with a liking names the realistic streams, then asks, in three languages; no strong claims", () => {
+  const en = streamWhy8("Which stream should I choose after 10th if I like computers?", FRESH, "en")!;
+  assert.match(en.say, /Science with maths \(PCM, with computer science\)/u, en.say);
+  assert.match(en.say, /commerce with maths and informatics practices/iu, en.say);
+  assert.match(en.say, /What do you enjoy most about it\?$/u);
+  assert.equal((en.say.match(/\?/gu) ?? []).length, 1);
+  const hl = streamWhy8("10th ke baad kaun si stream lun, mujhe computer pasand hai", FRESH, "hi-Latn")!;
+  assert.match(hl.say, /PCM/u, hl.say); assert.match(hl.say, /pasand hai\?$/u);
+  const hi = streamWhy8("10वीं के बाद कौन सी स्ट्रीम लूँ, मुझे कंप्यूटर पसंद है", FRESH, "hi")!;
+  assert.match(hi.say, /पीसीएम|PCM/u, hi.say); assert.match(hi.say, /पसंद है\?$/u);
+  for (const t of [en.say, hl.say, hi.say]) assert.doesNotMatch(t, /guarantee|only way|\bonly\b|पक्का|सिर्फ|keval|sirf/iu, t);
+  for (const [q, re] of [["Which stream should I choose if I like biology?", /biology/iu], ["Which stream should I choose if I like drawing?", /arts|design/iu], ["Which stream should I choose if I like maths?", /maths/iu], ["Which stream should I choose if I like business?", /commerce/iu]] as const) {
+    const r = streamWhy8(q, FRESH, "en")!;
+    assert.match(r.say, re, `${q}: ${r.say}`);
+    assert.equal(r.chips.length, 3);
+  }
+  // a liking with no data keeps today's text
+  assert.match(streamWhy8("Which stream should I choose if I like cooking?", FRESH, "en")?.say ?? "That is a good place to start", /^That is a good place to start, and several streams keep that door open\./u);
+});
+
+test("w8 T-03: a years comparison is a first sentence, one line per career, then nothing else; the figures are unchanged", () => {
+  const opts = ["data analyst", "financial analyst", "software developer"].map((n) => ({ career: CAREERS.find((c) => c.name === n)!, label: n }));
+  const en = yearsComparison(opts, "en");
+  const lines = en.split("\n");
+  assert.ok(lines.length >= 4, en);
+  assert.match(lines[0]!, /^Counting the years after class 12 by the usual shortest way in:/u);
+  assert.ok(lines.slice(1).every((x) => x.startsWith("- ")), en);
+  assert.match(en, /- Financial analyst: 3 years \(a 3-year commerce or economics degree, with exams such as CFA beside it\)/u, en);
+  assert.match(en, /- Software developer: 3 to 4 years \(a 3-year BCA or BSc, or a 4-year BTech\)/u, en);
+  assert.equal((en.match(/Counting the years/gu) ?? []).length, 1);
+  for (const l of ["hi-Latn", "hi"] as const) {
+    const t = yearsComparison(opts, l);
+    assert.ok(t.split("\n").length >= 4, t);
+    assert.match(t, /\n- /u);
+    assert.match(t, /3/u);
+  }
+  // still read as the table answer by the checks that look for it
+  assert.match(yearsReplyFixed(FEW, "Software developer needs the least study at 4 years, and then actuary at 3 years.", "en"), /^Counting the years after class 12/u);
+});
+
+test("w8 T-11: filler clauses go whole: sharing a heavy reliance, using strong skills, sharing strong analytical skills", () => {
+  const cases: Array<[string, string]> = [
+    ["A usual day involves analyzing market trends and reviewing financial datasets, sharing a heavy reliance on quantitative skills and critical problem-solving.", "A usual day involves analyzing market trends and reviewing financial datasets."],
+    ["Analysts read accounts, using strong quantitative and analytical skills.", "Analysts read accounts."],
+    ["They work with data, sharing strong analytical and problem-solving skills. Which day sounds best?", "They work with data. Which day sounds best?"],
+    ["Both build models, sharing a strong reliance on statistics, and then report the results.", "Both build models and then report the results."],
+  ];
+  for (const [a, b] of cases) assert.equal(withoutCareerFiller(a), b, a);
+  for (const keep of ["Analysts rely on spreadsheets to build their models.", "Doctors use strong teamwork with nurses to treat patients.", "Lawyers share an office with partners, and work on cases.", "Engineers need strong maths and physics for the entrance test.", "You can use a heavy textbook for revision.",
+    // review: these clauses carry facts, so the sentence stays whole
+    "Engineers applying strong knowledge of physics to design bridges and roads, and test them.", "Nurses using strong skills in wound care to treat patients, and they also teach families.", "Doctors requiring a high focus on detail, such as dosage, work in teams.",
+    "Pilots using a great understanding of weather, and radio calls, to fly safely.", "Developers using strong logic, and clear writing, to build apps.", "Accountants applying strong knowledge of tax law, such as GST, and income tax rules.", "Teachers sharing great knowledge of subjects with students, and parents."])
+    assert.equal(withoutCareerFiller(keep), keep, keep);
+});
+
+test("w8 T-11: the careers hint asks for one short line of day-to-day work per career", () => {
+  const h = workdayHint("Which careers are good for someone who likes economics?");
+  assert.match(h, /own few words/u, h);
+  assert.match(h, /never more than four/u, h);
+  assert.doesNotMatch(h, /which skills they share/u, h);
 });
