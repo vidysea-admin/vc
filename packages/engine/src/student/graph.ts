@@ -63,7 +63,7 @@ import { addLeadFor } from "../tools/catalog.js";
 import { afterOfferReply, offerTurnLikely, offersReadInput, ModelOffersSchema, OFFERS_SKILL, OFFERS_PROMPT, type ModelOffers } from "../tools/after-offer.js";
 import { asksOneLine } from "./lang.js";
 import { apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
-import { withoutTakenLevelQuestion } from "../tools/catalog.js";
+import { withoutTakenLevelQuestion, withoutRedundantLevelQuestion } from "../tools/catalog.js";
 import { splitQuestionTail, finderLine, handsToSites, fundsRupeeLine, germanyCostSigned, germanyDocumentList, siteHandOffAsk } from "../tools/catalog.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, docsLanguageAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
@@ -6143,7 +6143,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             if (langAsk) nextChips = langAsk.chips;
             const ask = langAsk?.ask ?? asks ?? (s.input.mode === "anonymous" ? guideNextAsk(s.input.text, s.replyLang ?? "en", fieldIn(s.input.text) !== undefined) : undefined);
             result = { ...result, response: { ...result.response, message: [docs.message, ask ?? ""].filter((x) => x !== "").join("\n\n"),
-              sources: withOfficialFirst(result.response.sources, docs.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))) } };
+              // 29 Dec (S-13): the list is our own text from official pages, so only those pages are shown; the model's web pages belonged to the text it wrote, which is gone.
+              sources: docs.sources } };
           } }
         { const ours = s.input.mode === "anonymous" ? earlier : (s.input.memory?.messages ?? []).filter((m) => m.role === "assistant").map((m) => m.text);
           const m0 = result.response.message ?? "", m1 = guidanceAnswer === undefined ? m0 : withoutSaidParagraphs(m0, ours, s.input.text), own = [s.input.text, ...allowedFacts(s.input).map((f) => `${f.key}: ${f.value}`)].join("\n");
@@ -6152,6 +6153,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           else if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
         // 28 Dec (signed): the reply never calls a level "yours" unless the student gave it.
         { const m0 = result.response.message ?? "", m1 = withoutTakenLevelQuestion(withoutAssumedLevel(m0, givenLevel(s.input)), givenLevel(s.input), s.replyLang ?? "en", [...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : []), s.input.text, ...allowedFacts(s.input).map((f) => f.value)].join(" ")); if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
+        // 29 Dec (T-20): a "bachelor's or master's?" question under an answer that already names both levels is not asked; the subject is asked instead (its buttons are dropped with the old question).
+        { const m0 = result.response.message ?? "", said = [...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((x) => x.role === "user").map((x) => x.text)), s.input.text].join(" ");
+          const m1 = nextAsk !== undefined && m0.endsWith(nextAsk) ? withoutRedundantLevelQuestion(m0, givenLevel(s.input), s.replyLang ?? "en", fieldIn(said) !== undefined) : m0; // only the model's own closing question, never a fixed list's level question
+          if (m1 !== m0) { nextChips = undefined; result = { ...result, response: { ...result.response, message: m1 } }; } }
         const pair = fig || oneLineAsk ? [] : figuresForCompare(s.input.text);
         const pairMsg = (result.response.message ?? "").trimEnd();
         // Review (10 Dec): a figure whose page the reply already cites is not repeated; the other one still gets its dated line.

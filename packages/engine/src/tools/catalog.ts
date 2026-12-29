@@ -686,6 +686,16 @@ export function withoutTakenLevelQuestion(message: string, known: "bachelor" | "
   if (paras.length < 2 || last.includes("\n") || !/[?？]$/u.test(last) || !LEVEL_TAKEN.test(last)) return message;
   return [...paras.slice(0, -1), dmy("Are you planning a bachelor's or a master's?", "Aap bachelor's plan kar rahe hain ya master's?", "आप बैचलर्स की सोच रहे हैं या मास्टर्स की?", lang)].join("\n\n");
 }
+/** 29 Dec (T-20): a closing question that asks "bachelor's or master's?" when the answer above it already names both levels would not change the reply, so it is not asked (again).
+ *  It becomes the subject question, or goes when the subject is known. A level the student gave, or a question that only mentions a level, is left alone. */
+const LEVEL_PAIR_ASK = /(?<![\p{L}\p{M}])(?:bachelor|master)['\u2019]?s?(?:\s+[\p{L}\p{M}'\u2019]+){0,5}?\s+(?:or|ya)\s+(?:a\s+|an\s+)?(?:bachelor|master)|(?:बैचलर्?स?|मास्टर्?स?)(?:\s+[\p{L}\p{M}]+){0,4}?\s+(?:या)\s+(?:बैचलर्?स?|मास्टर्?स?)/iu;
+const BACHELOR_WORD = /(?<![\p{L}\p{M}])bachelor|बैचलर/iu, MASTER_WORD = /(?<![\p{L}\p{M}])master|मास्टर/iu;
+export function withoutRedundantLevelQuestion(message: string, known: "bachelor" | "master" | undefined, lang: Lang, subjectKnown: boolean): string {
+  if (known !== undefined) return message;
+  const paras = message.trimEnd().split(/\n{2,}/u), last = paras.at(-1) ?? "", head = paras.slice(0, -1).join("\n\n");
+  if (paras.length < 2 || last.includes("\n") || last.length > 220 || !/[?？]$/u.test(last) || !LEVEL_PAIR_ASK.test(last) || !BACHELOR_WORD.test(head) || !MASTER_WORD.test(head)) return message;
+  return subjectKnown ? head : `${head}\n\n${dmy("Which subject do you want to study?", "Aap kaunsa subject padhna chahte hain?", "आप कौन सा विषय पढ़ना चाहते हैं?", lang)}`;
+}
 /** The level the student gave, as a line for the model: it is told the level instead of the reply being rewritten afterwards. */
 export const levelHint = (level: "bachelor" | "master" | undefined): string => level === undefined ? "" : ` (The student's level of study, from their own words: ${level === "master" ? "master's" : "bachelor's"}. Do not name any other level as theirs.)`;
 const DEGREE_WORD = String.raw`(?:bachelor'?s?(?:\s+degree)?|b\.?\s?tech|b\.?\s?e\b|b\.?\s?eng|b\.?\s?sc|b\.?\s?com|bba|bca|ba\b|graduation|graduate|undergrad\w*|degree|ug\b|बीटेक|बी\.?\s?टेक|ग्रेजुएशन|स्नातक|बैचलर्?स?|बीएससी|बीकॉम|बीबीए)`;
