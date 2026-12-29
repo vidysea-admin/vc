@@ -6155,7 +6155,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         { const m0 = result.response.message ?? "", m1 = withoutTakenLevelQuestion(withoutAssumedLevel(m0, givenLevel(s.input)), givenLevel(s.input), s.replyLang ?? "en", [...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : []), s.input.text, ...allowedFacts(s.input).map((f) => f.value)].join(" ")); if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
         // 29 Dec (T-20): a "bachelor's or master's?" question under an answer that already names both levels is not asked; the subject is asked instead (its buttons are dropped with the old question).
         { const m0 = result.response.message ?? "", said = [...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((x) => x.role === "user").map((x) => x.text)), s.input.text].join(" ");
-          const m1 = nextAsk !== undefined && m0.endsWith(nextAsk) ? withoutRedundantLevelQuestion(m0, givenLevel(s.input), s.replyLang ?? "en", fieldIn(said) !== undefined) : m0; // only the model's own closing question, never a fixed list's level question
+          const m1 = nextAsk !== undefined && m0.endsWith(nextAsk) ? withoutRedundantLevelQuestion(m0, givenLevel(s.input), s.replyLang ?? "en", fieldIn(said) !== undefined || allowedFacts(s.input).some((f) => /subject|course|field|major|stream|interest|programme|program/iu.test(f.key) && fieldIn(f.value) !== undefined)) : m0; // only the model's own closing question, never a fixed list's level question
           if (m1 !== m0) { nextChips = undefined; result = { ...result, response: { ...result.response, message: m1 } }; } }
         const pair = fig || oneLineAsk ? [] : figuresForCompare(s.input.text);
         const pairMsg = (result.response.message ?? "").trimEnd();
@@ -7219,7 +7219,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const refs = examBodiesIn(names); // PTE is a weak alias outside an exam context.
       const country = singleDestination(topic);
       const label = names && country ? titleCase(country) + " · " + names + "\n\n" : "";
-      const checked = country === "canada" ? canadaScores(names, replyLang, givenLevel(input) === "master") : undefined;
+      const checked = country === "canada" ? canadaScores(names, replyLang, givenLevel(input) === "master", givenLevel(input)) : undefined;
       if (checked) return { ...reply(label + checked.message, checked.sources), guidanceAnswer: { searchFailed }, nextChips: checked.chips }; // 29 Dec (T-15): next steps under the score
       const message = replyLangIs(replyLang,"hi")
         ? "अभी न्यूनतम स्कोर की पुष्टि नहीं हुई है। कोर्स के प्रवेश पेज पर कुल स्कोर और हर सेक्शन की शर्त अलग-अलग देखें।\n\n" +

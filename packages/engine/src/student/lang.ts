@@ -2909,7 +2909,7 @@ export function withoutClosedOffers(message: string): string {
 
 /** 23 Dec (T-15): the English minimums three Canadian universities publish, each read on its own page on 23 Dec 2026. Other countries keep the plain "check the course page" line.
  *  Undefined for an exam none of them was read for. Hindi and Hinglish NOT human-vetted yet. */
-export function canadaScores(exams: string, lang: ReplyLang, masters = false): { message: string; chips: { label: string; ask: string }[]; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {
+export function canadaScores(exams: string, lang: ReplyLang, masters = false, level?: "bachelor" | "master"): { message: string; chips: { label: string; ask: string }[]; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {
   const ielts = /IELTS/iu.test(exams), toefl = /TOEFL/iu.test(exams);
   if (!ielts && !toefl) return undefined;
   const words = {
@@ -2935,7 +2935,8 @@ export function canadaScores(exams: string, lang: ReplyLang, masters = false): {
   return {
     message: `${words.head}\n${rows.join("\n")}\n\n${words.tail}\n\n${words.ask}`,
     // 29 Dec (T-15): the score reply gets next steps for Canada (fixed asks that name the place).
-    chips: words.next.map(([label, ask]) => ({ label, ask })),
+    // 29 Dec (steps repair): when the level is known the finder text carries it, so the ask opens the right finder.
+    chips: words.next.map(([label, ask], i) => ({ label, ask: i === 2 && level !== undefined ? ({ en: `Help me find ${level === "master" ? "master's" : "bachelor's"} programs in Canada`, "hi-Latn": `Canada mein ${level === "master" ? "master's" : "bachelor's"} programs dhundhne mein madad karo`, hi: `कनाडा में ${level === "master" ? "मास्टर्स" : "बैचलर्स"} प्रोग्राम खोजने में मदद करो` } as const)[lang] : ask })),
     sources: [...(ielts ? [CA_PAGES.torontoUg, CA_PAGES.torontoPg] : toefl ? [CA_PAGES.torontoUg] : []), CA_PAGES.ubcUg, CA_PAGES.ubcPg, ...(ielts ? [CA_PAGES.mcgillUg] : []), CA_PAGES.mcgillPg],
   };
 }

@@ -85,9 +85,9 @@ test("T-20 (4): a level question under an answer that names both levels is not a
   const head = "After an accredited Dutch bachelor's or master's degree, you can apply within 3 years for the orientation year residence permit.";
   assert.equal(f(`${head}\n\nAre you planning to apply for a bachelor's or a master's programme in the Netherlands?`, undefined, "en", false), `${head}\n\nWhich subject do you want to study?`);
   assert.equal(f(`${head}\n\nAre you planning to apply for a bachelor's or a master's programme in the Netherlands?`, undefined, "en", true), head, "subject known: no new question");
-  const hinglish = "Dutch bachelor's ya master's degree ke baad aap orientation year permit ke liye apply kar sakte hain.";
+  const hinglish = "Dutch bachelor's ya master's degree ke baad aap 3 saal ke andar orientation year permit ke liye apply kar sakte hain.";
   assert.equal(f(`${hinglish}\n\nAap bachelor's plan kar rahe hain ya master's?`, undefined, "hi-Latn", false), `${hinglish}\n\nAap kaunsa subject padhna chahte hain?`);
-  assert.match(f("डच बैचलर्स या मास्टर्स डिग्री के बाद आप ओरिएंटेशन ईयर परमिट ले सकते हैं।\n\nआप बैचलर्स की सोच रहे हैं या मास्टर्स की?", undefined, "hi", false), /कौन सा विषय/u);
+  assert.match(f("डच बैचलर्स या मास्टर्स डिग्री के बाद आप 3 साल के अंदर ओरिएंटेशन ईयर परमिट ले सकते हैं।\n\nआप बैचलर्स की सोच रहे हैं या मास्टर्स की?", undefined, "hi", false), /कौन सा विषय/u);
   // Close misses: the answer names one level only; the level is given; the question is about jobs, not the level; there is no answer above it.
   const one = "After an accredited Dutch master's degree, you can apply within 3 years for the orientation year permit.\n\nAre you planning to apply for a bachelor's or a master's programme in the Netherlands?";
   assert.equal(f(one, undefined, "en", false), one);
@@ -116,4 +116,107 @@ test("S-13 (5): a documents list that is our own text shows only the official pa
   const urls = r.sources.map((x) => x.url ?? "");
   assert.ok(!urls.some((u) => /gradgermany|globaladmissions/u.test(u)), JSON.stringify(urls));
   assert.ok(urls.filter((u) => /^https:\/\/(?:aps-india\.de|www\.uni-assist\.de)\//u.test(u)).length === 4, JSON.stringify(urls)); // the site's own tool pages may follow
+});
+
+// ---- Repair round (29 Dec) ----
+test("fix 1: the dMAT certificate is issued by g.a.s.t. and sent on to APS India, in three languages", async () => {
+  const { germanyApplyFacts } = await import("../src/tools/catalog.js");
+  for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    const m = germanyApplyFacts("How do I apply for a master's in Germany?", lang)!.message;
+    assert.match(m, /g\.a\.s\.t\./u, `${lang}\n${m}`);
+    assert.doesNotMatch(m, /APS India issues your certificate after|APS India iske baad aapka certificate deta|इसके बाद APS India आपका सर्टिफ़िकेट देता/u, lang);
+    assert.ok(m.includes("APS India"), lang);
+  }
+  assert.match(germanyApplyFacts("How do I apply for a master's in Germany?", "en")!.message, /run by g\.a\.s\.t\.; you get the dMAT certificate from g\.a\.s\.t\. and send it to APS India, which then issues the APS certificate/u);
+});
+
+test("fix 2: a level question is replaced only when the reply answered both levels and the question asks only for the level", async () => {
+  const { withoutRedundantLevelQuestion: f } = await import("../src/tools/catalog.js");
+  const both = "Yearly cost in the Netherlands:\n- Bachelor's: about €10,000 to €15,000\n- Master's: about €12,000 to €20,000";
+  const subj = "Which subject do you want to study?";
+  // The level-only question after a per-level answer is replaced (English, Hinglish, Hindi).
+  assert.equal(f(`${both}\n\nAre you planning a bachelor's or a master's?`, undefined, "en", false), `${both}\n\n${subj}`);
+  assert.equal(f(`Bachelor's: lagbhag €10,000\nMaster's: lagbhag €12,000\n\nAap bachelor's plan kar rahe hain ya master's?`, undefined, "hi-Latn", false), "Bachelor's: lagbhag €10,000\nMaster's: lagbhag €12,000\n\nAap kaunsa subject padhna chahte hain?");
+  assert.match(f("- बैचलर्स: लगभग €10,000\n- मास्टर्स: लगभग €12,000\n\nआप बैचलर्स की सोच रहे हैं या मास्टर्स की?", undefined, "hi", false), /कौन सा विषय/u);
+  // Close misses stay, in three languages: the question is about something else.
+  for (const [q, lang] of [["Which scholarships do you want, for a bachelor's or a master's?", "en"], ["Would you like scholarships for a bachelor's or master's?", "en"], ["Do you want to compare costs of a bachelor's or a master's?", "en"],
+    ["Which course interests you, bachelor's or master's?", "en"], ["Kaunsi scholarship chahiye, bachelor's ya master's ke liye?", "hi-Latn"], ["Kya aap bachelor's ya master's ke courses compare karna chahte hain?", "hi-Latn"],
+    ["क्या आपको बैचलर्स या मास्टर्स की स्कॉलरशिप चाहिए?", "hi"], ["आप बैचलर्स या मास्टर्स के कोर्स की तुलना करना चाहते हैं?", "hi"]] as const) {
+    const text = `${both}\n\n${q}`;
+    assert.equal(f(text, undefined, lang, false), text, q);
+  }
+  // A reply that only names the words, with no figure, heading or bullet for each level, is not an answer for both.
+  const words = "The Netherlands has bachelor's and master's programmes in English at many universities.";
+  assert.equal(f(`${words}\n\nAre you planning a bachelor's or a master's?`, undefined, "en", false), `${words}\n\nAre you planning a bachelor's or a master's?`);
+  const oneFig = "Bachelor's: about €10,000 a year. Master's programmes cost more.";
+  assert.equal(f(`${oneFig}\n\nAre you planning a bachelor's or a master's?`, undefined, "en", false), `${oneFig}\n\nAre you planning a bachelor's or a master's?`);
+});
+
+test("fix 2b: a signed-in student whose saved facts hold a subject is not asked for the subject again", async () => {
+  const head = "After an accredited Dutch bachelor's or master's degree, you can apply within 3 years for the orientation year residence permit.";
+  const ASKQ = "Are you planning to apply for a bachelor's or a master's programme in the Netherlands?";
+  const run = async (facts: { key: string; value: string; source: "student-confirmed" }[]) => {
+    const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: head, inScope: true, ask: ASKQ, options: [], nextLines: `NEXT: ${ASKQ}\nOPTIONS: ` } as never } });
+    const d: StudentGraphDeps = { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, rankable: false };
+    const input = { mode: "authenticated" as const, auth: { role: "student" as const, studentId: "syn-stu-9", tenantId: "sandbox" }, threadId: "th", turnId: "tu", text: "and can I stay after graduating in the Netherlands?",
+      memory: { messages: [{ role: "user" as const, text: "how much does it cost in the Netherlands?" }, { role: "assistant" as const, text: "Bachelor's: about €10,000 a year\nMaster's: about €12,000 a year" }], facts, revision: "r1" } };
+    return (await runStudentTurn(d, input as Parameters<typeof runStudentTurn>[1])).response.message ?? "";
+  };
+  const withSubject = await run([{ key: "preferred_course", value: "computer science", source: "student-confirmed" }]);
+  assert.doesNotMatch(withSubject, /Which subject do you want to study\?/u, withSubject);
+  assert.doesNotMatch(withSubject, /bachelor's or a master's programme/u, withSubject);
+  const without = await run([{ key: "target_country", value: "Netherlands", source: "student-confirmed" }]);
+  assert.doesNotMatch(without, /bachelor's or a master's programme/u, without);
+});
+
+test("fix 3: a level the student corrects in this message wins over the earlier one", async () => {
+  const { germanyDocumentList: g, degreeLevelOf } = await import("../src/tools/catalog.js");
+  const head = (m: string): string => m.split("\n")[0]!;
+  const bach = /^Documents for a German university application from India:/u, mast = /^Documents for a master's application/u;
+  for (const t of ["actually I want bachelor not master. documents for Germany?", "what documents do I need for a German university, not master's but bachelor's", "documents for Germany, bachelor's instead of master's"])
+    assert.match(head(g(t, "en", "", "master")!.message), bach, t);
+  for (const t of ["actually I want master not bachelor. documents for Germany?", "what documents do I need for a German university, not bachelor's but master's"])
+    assert.match(head(g(t, "en", "", "bachelor")!.message), mast, t);
+  assert.match(g("Germany ke documents batao, master nahi bachelor", "hi-Latn", "", "master")!.message, /^India se German university application ke documents:/u);
+  assert.match(g("जर्मनी के दस्तावेज़ बताइए, मास्टर नहीं बैचलर", "hi", "", "master")!.message, /^भारत से जर्मन यूनिवर्सिटी के आवेदन के दस्तावेज़:/u);
+  assert.equal(degreeLevelOf(["actually bachelor not master", "I want a master's in Germany"], []), "bachelor");
+  // Close misses: nothing corrected, the older level stays; a finished degree is not a correction.
+  assert.match(head(g("documents for a German university", "en", "", "master")!.message), mast);
+  assert.equal(degreeLevelOf(["I did my bachelor, not master yet", "documents for Germany"], []), "master");
+  assert.equal(degreeLevelOf(["bachelor ya master, not sure"], []), undefined);
+  for (const [t, want] of [["actually bachelor's, not master's", "bachelor"], ["bachelors, master nahi", "bachelor"], ["bachelor's nahi, master's", "master"], ["I meant masters, not bachelors", "master"],
+    ["अब बैचलर्स, मास्टर्स नहीं", "bachelor"], ["instead of a master's I want a bachelor's", "bachelor"], ["bachelor's or master's?", undefined]] as const)
+    assert.equal(degreeLevelOf([t, "I want a master's in Germany", "bachelor"], [{ key: "level", value: "master's" }]), want ?? (t.startsWith("bachelor's or") ? "master" : undefined), t);
+  const { correctedLevel } = await import("../src/tools/catalog.js");
+  assert.equal(correctedLevel("bachelor's or master's?"), undefined);
+  assert.equal(correctedLevel("actually bachelor's, not master's"), "bachelor");
+});
+
+test("fix 4: the master's documents list says what the university asks for, with no 'may be required'", async () => {
+  const { germanyDocumentList: g } = await import("../src/tools/catalog.js");
+  for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    const m = g("documents for a master's in Germany", lang, "", undefined)!.message;
+    assert.doesNotMatch(m, /may be required|some universities require/iu, lang);
+    if (lang === "en") for (const w of ["Degree certificate, or your current transcript if you have not finished yet", "CV, if the university asks for it", "Letter of motivation, if the university asks for it", "Passport copy, if the university asks for it"]) assert.ok(m.includes(w), `${w}\n${m}`);
+    else assert.ok((m.match(/university|यूनिवर्सिटी/giu)?.length ?? 0) >= 3, m);
+  }
+});
+
+test("fix 5: the Canada buttons carry the known level, and each sent text is routed sensibly", async () => {
+  const { canadaScores } = await import("../src/student/lang.js");
+  const asks = (lang: "en" | "hi-Latn" | "hi", level?: "bachelor" | "master") => canadaScores("IELTS", lang, level === "master", level)!.chips.map((c) => c.ask);
+  assert.ok(asks("en", "master")[2]!.includes("master's"), asks("en", "master")[2]);
+  assert.ok(asks("en", "bachelor")[2]!.includes("bachelor's"));
+  assert.match(asks("hi-Latn", "master")[2]!, /master's/u);
+  assert.match(asks("hi", "bachelor")[2]!, /बैचलर्स/u);
+  assert.ok(!/master|bachelor/u.test(asks("en")[2]!), "no level known: no level named");
+  // End to end: what each button sends.
+  const sent = asks("en", "master");
+  const finder = await guest(sent[2]!, "Canada has many universities with master's programmes.");
+  assert.doesNotMatch(finder.message ?? "", /couldn't|saved deadline/iu, finder.message);
+  assert.ok((finder.message ?? "").length > 0 && !/your (?:own )?(?:saved|application) deadlines?/iu.test(finder.message ?? ""), finder.message);
+  const deadline = await guest(sent[1]!, "Canadian universities usually set deadlines between November and March, but each one sets its own.");
+  assert.doesNotMatch(deadline.message ?? "", /your (?:own )?(?:saved|application) deadlines?|sign in to see your/iu, deadline.message);
+  const docs = await guest(sent[0]!, "You need transcripts and a language score.");
+  assert.match(docs.message ?? "", /Canada|transcripts/iu);
 });

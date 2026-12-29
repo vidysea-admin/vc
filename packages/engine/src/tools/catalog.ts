@@ -614,6 +614,8 @@ const FEES_DONE = W(String.raw`\b(?:finish\w*|complet\w*|done|did|after|have|hol
 /** The one level the ask names; a bachelor's named as already done means the master's; none or two open levels means no fee line. */
 function feesLevel(text: string): "bachelor" | "master" | undefined {
   const t = text.normalize("NFC").toLowerCase().replaceAll("’", "'").replace(/\u093C/gu, ""), m = FEES_MASTER.test(t), b = FEES_BACHELOR.test(t);
+  // 29 Dec (steps repair): a message that names both levels and turns one down means the other.
+  const fixed = m && b ? correctedLevel(t) : undefined; if (fixed !== undefined) return fixed;
   // 28 Dec review: "after my B.Tech / graduation / BTech ke baad" is the master's even when it is not named; class 12 or school is the bachelor's.
   if (!m && AFTER_DEGREE.test(t)) return "master";
   if (!m && !b && AT_SCHOOL.test(t)) return "bachelor";
@@ -637,6 +639,17 @@ export function askWithLevel(ask: string, reply: string, known?: "bachelor" | "m
 }
 /** 28 Dec (signed, S-24, S-13, S-31, S-HI): "for your bachelor's in computer science" said of a student whose level is master's, or not known at all. */
 const ASSUMED_LEVEL = /\byour\s+(bachelor|master)['\u2019]?s?(?:\s+degree)?(?=\s|[.,;:!?]|$)(?:\s+(?:in|of)\s+)?/giu;
+/** 29 Dec (steps repair): a level the message itself corrects ("bachelor not master", "not master's but bachelor's", "instead of master", "master nahi bachelor", "मास्टर नहीं बैचलर") is the other one, and
+ *  wins over what was said earlier. Needs both levels named; a finished degree or "have" words are no correction; both levels turned down means none. */
+const NEG_BEFORE = String.raw`(?:not|instead\s+of|rather\s+than|no\s+more)\s+(?:an?\s+|the\s+)?`, NEG_AFTER = String.raw`['\u2019]?s?(?:\s+degree)?\s*[,.]?\s+(?:nahi|nahin|nhi|नहीं|नही)(?![\p{L}\p{M}])`;
+const LV_M = String.raw`(?:master|मास्टर्?स?)`, LV_B = String.raw`(?:bachelor|बैचलर्?स?)`;
+const negated = (t: string, lv: string): boolean => new RegExp(String.raw`(?<![\p{L}\p{M}])${NEG_BEFORE}${lv}`, "iu").test(t) || new RegExp(String.raw`(?<![\p{L}\p{M}])${lv}${NEG_AFTER}`, "iu").test(t);
+export function correctedLevel(text: string): "bachelor" | "master" | undefined {
+  const t = text.normalize("NFC").toLowerCase().replaceAll("’", "'").replace(/\u093C/gu, "");
+  if (!FEES_MASTER.test(t) || !FEES_BACHELOR.test(t) || FEES_DONE.test(t) || AFTER_DEGREE.test(t)) return undefined;
+  const nm = negated(t, LV_M), nb = negated(t, LV_B);
+  return nm === nb ? undefined : nm ? "bachelor" : "master";
+}
 /** A person other than the student: their level is not the student's. */
 const OTHER_PERSON = /(?<![\p{L}\p{M}])(?:brother|sister|friend|cousin|sibling|son|daughter|neighbou?r|bhai|bhaiya|behen|behna|didi|dost|dosti|दोस्त|भाई|भैया|बहन|दीदी|मित्र)(?![\p{L}\p{M}])/iu;
 /** "I have / did / finished a bachelor's, now ...": the level the student is going to study is the next one. */
@@ -647,6 +660,7 @@ const I_HOLD_MASTER = /(?<![\p{L}\p{M}])(?:i|main|mai|maine|मैं|मैं�
 export function degreeLevelOf(said: readonly string[], facts: readonly { key: string; value: string }[]): "bachelor" | "master" | undefined {
   for (const t of said) {
     if (OTHER_PERSON.test(t)) continue;
+    const fixed = correctedLevel(t); if (fixed !== undefined) return fixed;
     if (I_HOLD_MASTER.test(t)) return undefined;
     if (I_HOLD_BACHELOR.test(t) || I_HOLD_BACHELOR_HI.test(t)) return "master";
     const l = feesLevel(t); if (l !== undefined) return l;
@@ -690,10 +704,17 @@ export function withoutTakenLevelQuestion(message: string, known: "bachelor" | "
  *  It becomes the subject question, or goes when the subject is known. A level the student gave, or a question that only mentions a level, is left alone. */
 const LEVEL_PAIR_ASK = /(?<![\p{L}\p{M}])(?:bachelor|master)['\u2019]?s?(?:\s+[\p{L}\p{M}'\u2019]+){0,5}?\s+(?:or|ya)\s+(?:a\s+|an\s+)?(?:bachelor|master)|(?:बैचलर्?स?|मास्टर्?स?)(?:\s+[\p{L}\p{M}]+){0,4}?\s+(?:या)\s+(?:बैचलर्?स?|मास्टर्?स?)/iu;
 const BACHELOR_WORD = /(?<![\p{L}\p{M}])bachelor|बैचलर/iu, MASTER_WORD = /(?<![\p{L}\p{M}])master|मास्टर/iu;
+/** 29 Dec (steps repair): the reply answered a level when a line naming it carries a figure or is a bullet, heading or "level:" line; or one sentence names both levels and holds a figure (one rule for both). */
+const answeredBoth = (head: string): boolean => {
+  const lines = head.split(/\n|(?<=[.!?।])\s+/u), has = (w: RegExp, other: RegExp): boolean => lines.some((l) => w.test(l) && !other.test(l) && (/\p{N}/u.test(l) || /^\s*(?:[-•*]|#{1,3}\s|\*\*|\d+[.)]\s)/u.test(l) || /:\s*$/u.test(l)));
+  return (has(BACHELOR_WORD, MASTER_WORD) && has(MASTER_WORD, BACHELOR_WORD)) || head.split(/[.!?।\n]+/u).some((x) => BACHELOR_WORD.test(x) && MASTER_WORD.test(x) && /\p{N}/u.test(x));
+};
+/** A question about anything but the level (scholarships, courses, comparing, costs, jobs, stay ...) is never replaced. */
+const OTHER_TOPIC_ASK = /(?<![\p{L}\p{M}])(?:scholar|cours|compar|cost|fees?(?![\p{L}\p{M}])|budget|universit|college|job|visa|loan|work|stay|intake|deadline|document|expens|price|afford|kharch|naukri)\p{L}*|छात्रवृत्ति|स्कॉलरशिप|कोर्स|तुलना|खर्च|फीस|बजट|यूनिवर्सिटी|कॉलेज|नौकरी|वीज़ा|वीजा|लोन|दस्तावेज/iu;
 export function withoutRedundantLevelQuestion(message: string, known: "bachelor" | "master" | undefined, lang: Lang, subjectKnown: boolean): string {
   if (known !== undefined) return message;
   const paras = message.trimEnd().split(/\n{2,}/u), last = paras.at(-1) ?? "", head = paras.slice(0, -1).join("\n\n");
-  if (paras.length < 2 || last.includes("\n") || last.length > 220 || !/[?？]$/u.test(last) || !LEVEL_PAIR_ASK.test(last) || !BACHELOR_WORD.test(head) || !MASTER_WORD.test(head)) return message;
+  if (paras.length < 2 || last.includes("\n") || last.length > 160 || last.split(/\s+/u).length > 16 || !/[?？]$/u.test(last) || !LEVEL_PAIR_ASK.test(last) || OTHER_TOPIC_ASK.test(last) || !answeredBoth(head)) return message;
   return subjectKnown ? head : `${head}\n\n${dmy("Which subject do you want to study?", "Aap kaunsa subject padhna chahte hain?", "आप कौन सा विषय पढ़ना चाहते हैं?", lang)}`;
 }
 /** The level the student gave, as a line for the model: it is told the level instead of the reply being rewritten afterwards. */
@@ -1520,16 +1541,16 @@ export function germanyApplyFacts(text: string, lang: Lang): { message: string; 
     dmy(`Pick the course and read its page: each university sets its own entry rules and deadline. Language: German (DSH, TestDaF, Goethe or DSD) or English (IELTS or TOEFL), at the level the university sets (uni-assist, ${d}).`,
       `Course chuniye aur uska page padhiye: entry rules aur deadline har university khud tay karti hai. Language: German (DSH, TestDaF, Goethe ya DSD) ya English (IELTS ya TOEFL), jo level university tay kare (uni-assist, ${d}).`,
       `कोर्स चुनिए और उसका पेज पढ़िए: दाखिले के नियम और आख़िरी तारीख़ हर यूनिवर्सिटी खुद तय करती है। भाषा: जर्मन (DSH, TestDaF, Goethe या DSD) या अंग्रेज़ी (IELTS या TOEFL), उस स्तर पर जो यूनिवर्सिटी तय करे (uni-assist, ${d})।`, lang),
-    dmy(`APS certificate: Indian applicants have their academic documents checked by APS India, and the certificate is part of the German student visa papers. It takes at least two weeks, often longer, and the fee is not refunded (APS India, ${d}).`,
-      `APS certificate: Indian applicants ke academic documents APS India check karta hai, aur yeh certificate German student visa ke papers ka hissa hai. Ismein kam se kam do hafte lagte hain, aksar zyada, aur fee wapas nahi hoti (APS India, ${d}).`,
+    dmy(`APS certificate: APS India checks Indian applicants' academic documents, and the certificate is part of the German student visa papers. It takes at least two weeks, often more; the fee is not refunded (APS India, ${d}).`,
+      `APS certificate: Indian applicants ke academic documents APS India check karta hai, aur yeh certificate German student visa ke papers ka hissa hai. Kam se kam do hafte lagte hain, aksar zyada; fee wapas nahi hoti (APS India, ${d}).`,
       `APS सर्टिफ़िकेट: भारतीय आवेदकों के शैक्षणिक दस्तावेज़ APS India जाँचता है, और यह सर्टिफ़िकेट जर्मन स्टूडेंट वीज़ा के कागज़ों का हिस्सा है। इसमें कम से कम दो हफ़्ते लगते हैं, अक्सर ज़्यादा, और फीस वापस नहीं होती (APS India, ${d})।`, lang),
     ...(school ? [dmy("After Class 12: whether an Indian Class 12 gives direct entry to a German bachelor's depends on your marks, your subjects and the university, so check the course page and ask the university or uni-assist.",
       "Class 12 ke baad: Indian Class 12 se German bachelor's mein seedha entry milti hai ya nahi, yeh aapke marks, subjects aur university par depend karta hai, isliye course ka page dekhiye aur university ya uni-assist se poochiye.",
       "12वीं के बाद: भारतीय 12वीं से जर्मन बैचलर्स में सीधा दाखिला मिलता है या नहीं, यह आपके अंकों, विषयों और यूनिवर्सिटी पर निर्भर है, इसलिए कोर्स का पेज देखिए और यूनिवर्सिटी या uni-assist से पूछिए।", lang)] : []),
     // 29 Dec (T-13): the dMAT step is short parts (who, what, when), the subject list in plain words with every group; the sub-lines do not count as steps.
-    ...(dmat ? [dmy(`dMAT test (master's only):\n   - Who: a B.Tech or B.Eng, or a degree in Commerce, Accounting, Finance or Economics, in Business Administration or Management, or in Tourism, Travel or Hotel Management.\n   - What: a standard aptitude test; APS India issues your certificate after it.\n   - When: for summer 2027 intake or later, if you registered with APS and shipped your documents on or after 29 June 2026. You are exempt if you did either before that date, or are in a confirmed exchange, double-degree or partnership programme. Fee €150; sessions 16 Jan 2027 and 13 Mar 2027 (APS India, ${d}).`,
-      `dMAT test (sirf master's ke liye):\n   - Kiske liye: B.Tech ya B.Eng, ya Commerce, Accounting, Finance ya Economics, Business Administration ya Management, ya Tourism, Travel ya Hotel Management ki degree.\n   - Kya hai: ek standard aptitude test; APS India iske baad aapka certificate deta hai.\n   - Kab: summer 2027 ya uske baad ke intake ke liye, agar aapne APS registration aur documents ki shipping 29 June 2026 ya uske baad ki. Us tareekh se pehle koi bhi ho gayi ho, ya confirmed exchange, double-degree ya partnership programme ho, to nahi chahiye. Fee €150; sessions 16 Jan 2027 aur 13 Mar 2027 (APS India, ${d}).`,
-      `dMAT टेस्ट (सिर्फ़ मास्टर्स के लिए):\n   - किसके लिए: B.Tech या B.Eng, या कॉमर्स, अकाउंटिंग, फाइनेंस या इकोनॉमिक्स, बिज़नेस एडमिनिस्ट्रेशन या मैनेजमेंट, या टूरिज़्म, ट्रैवल या होटल मैनेजमेंट की डिग्री।\n   - क्या है: एक स्टैंडर्ड एप्टीट्यूड टेस्ट; इसके बाद APS India आपका सर्टिफ़िकेट देता है।\n   - कब: summer 2027 या उसके बाद के इनटेक के लिए, अगर आपने APS रजिस्ट्रेशन और दस्तावेज़ों की शिपिंग 29 जून 2026 या उसके बाद की। उस तारीख़ से पहले दोनों में से कोई हुई हो, या पुष्ट एक्सचेंज, डबल-डिग्री या पार्टनरशिप प्रोग्राम हो, तो नहीं चाहिए। फीस €150; सेशन 16 जनवरी 2027 और 13 मार्च 2027 (APS India, ${d})।`, lang)] : []),
+    ...(dmat ? [dmy(`dMAT test (master's only):\n   - Who: a B.Tech or B.Eng, or a degree in Commerce, Accounting, Finance or Economics, in Business Administration or Management, or in Tourism, Travel or Hotel Management.\n   - What: a standardised academic aptitude test run by g.a.s.t.; you get the dMAT certificate from g.a.s.t. and send it to APS India, which then issues the APS certificate.\n   - When: for summer 2027 intake or later, if you registered with APS and shipped your documents on or after 29 June 2026. You are exempt if either came before that date, or in a confirmed exchange, double-degree or partnership programme. Fee €150; sessions 16 Jan 2027 and 13 Mar 2027 (APS India, ${d}).`,
+      `dMAT test (sirf master's ke liye):\n   - Kiske liye: B.Tech ya B.Eng, ya Commerce, Accounting, Finance ya Economics, Business Administration ya Management, ya Tourism, Travel ya Hotel Management ki degree.\n   - Kya hai: g.a.s.t. ka aptitude test; dMAT certificate g.a.s.t. se lekar APS India ko bhejiye, phir APS certificate milta hai.\n   - Kab: summer 2027 ya uske baad ke intake ke liye, agar aapne APS registration aur documents ki shipping 29 June 2026 ya uske baad ki. Us se pehle ki ho, ya confirmed exchange, double-degree ya partnership programme ho, to nahi chahiye. Fee €150; sessions 16 Jan 2027 aur 13 Mar 2027 (APS India, ${d}).`,
+      `dMAT टेस्ट (सिर्फ़ मास्टर्स के लिए):\n   - किसके लिए: B.Tech या B.Eng, या कॉमर्स, अकाउंटिंग, फाइनेंस या इकोनॉमिक्स, बिज़नेस एडमिनिस्ट्रेशन या मैनेजमेंट, या टूरिज़्म, ट्रैवल या होटल मैनेजमेंट की डिग्री।\n   - क्या है: g.a.s.t. का एप्टीट्यूड टेस्ट; dMAT सर्टिफ़िकेट g.a.s.t. से लेकर APS India को भेजिए, फिर APS सर्टिफ़िकेट मिलता है।\n   - कब: summer 2027 या उसके बाद के इनटेक के लिए, अगर आपने APS रजिस्ट्रेशन और दस्तावेज़ों की शिपिंग 29 जून 2026 या उसके बाद की। उस तारीख़ से पहले दोनों में से कोई हुई हो, या पुष्ट एक्सचेंज, डबल-डिग्री या पार्टनरशिप प्रोग्राम हो, तो नहीं चाहिए। फीस €150; सेशन 16 जनवरी 2027 और 13 मार्च 2027 (APS India, ${d})।`, lang)] : []),
     dmy(`uni-assist: many universities take applications through it. It costs €75 for the first course in a semester and €30 for each further one; allow 4 to 6 weeks, and apply at least 8 weeks before the university's deadline (uni-assist, ${d}).`,
       `uni-assist: kai universities application isi ke zariye leti hain. Ek semester mein pehle course ke €75 aur har agle course ke €30 lagte hain; 4 se 6 hafte lagte hain, aur university ki deadline se kam se kam 8 hafte pehle apply kijiye (uni-assist, ${d}).`,
       `uni-assist: कई यूनिवर्सिटी आवेदन इसी के ज़रिए लेती हैं। एक सेमेस्टर में पहले कोर्स के €75 और हर अगले कोर्स के €30 लगते हैं; 4 से 6 हफ़्ते लगते हैं, और यूनिवर्सिटी की आख़िरी तारीख़ से कम से कम 8 हफ़्ते पहले आवेदन कीजिए (uni-assist, ${d})।`, lang),
@@ -1660,7 +1681,7 @@ export function guideNextAsk(text: string, lang: Lang, subjectKnown = false): st
 /** Fixed text added to the model and web question: the model uses this figure and no other amount for it. */
 /** 24 Dec (T-13, S-13): "what documents do I need?" for a degree abroad was answered with the visa papers only. */
 const DOCUMENTS_ASK = /(?<![\p{L}\p{M}])(?:documents?|papers|paperwork|dastavez\w*|kaagaz\w*)(?![\p{L}\p{M}])|दस्तावेज|डॉक्यूमेंट|कागज/iu;
-const ABROAD_STUDY = /(?<![\p{L}\p{M}])(?:master|bachelor|mba|ms|msc|phd|degree|universit|college|apply|admission|study|studies|studying|padh)/iu;
+const ABROAD_STUDY = /(?<![\p{L}\p{M}])(?:master|bachelor|mba|ms|msc|phd|degree|universit|college|apply|admission|study|studies|studying|padh)|मास्टर|बैचलर|यूनिवर्सिटी|कॉलेज|डिग्री|पढ़ाई/iu;
 const VISA_ONLY = /(?<![\p{L}\p{M}])visa|वी[ज]\u093C?ा|loan|लोन|scholarship|स्कॉलरशिप|permit|residen(?:cy|ce)|परमिट/iu;
 export function documentsHint(text: string): string {
   const t = text.normalize("NFC");
@@ -1688,13 +1709,13 @@ export function germanyDocumentList(text: string, lang: Lang, own = "", given?: 
   if (!DOCUMENTS_ASK.test(t) || !ABROAD_STUDY.test(t) || VISA_ONLY.test(t) || !(GERMANY.test(t) || GERMAN_UNI.test(t)) || OTHER_PLACE(t.replace(/\bindian?\b/gu, " ")) || schoolingNotIndia(`${own}\n${text}`)) return undefined;
   const d = D28(lang);
   // 29 Dec (T-13, S-13): a master's applicant gets the master's list, with the level carried from the earlier question; uni-assist's own pages (opened 29 Dec) name each item.
-  if ((feesLevel(t) ?? given) === "master") {
+  if ((correctedLevel(t) ?? feesLevel(t) ?? given) === "master") {
     const message = dmy(
-      `Documents for a master's application to a German university from India:\nAcademic:\n- Degree certificate and transcripts (the overview of all subjects and grades), every page\n- APS certificate: APS India checks your academic documents (at least two weeks)\n- Language proof\nThe rest:\n- Letter of motivation and CV\n- Passport copy\n- Letters of recommendation, if the course asks\n\n` +
+      `Documents for a master's application to a German university from India:\nAcademic:\n- Degree certificate, or your current transcript if you have not finished yet\n- Transcripts (the overview of all subjects and grades), every page\n- APS certificate: APS India checks your academic documents (at least two weeks)\n- Language proof\nThe rest:\n- Letter of motivation, if the university asks for it\n- CV, if the university asks for it\n- Passport copy, if the university asks for it\n- Letters of recommendation, if the course asks\n\n` +
         `Many universities take applications through uni-assist: €75 for the first course, €30 for each further one (uni-assist, ${d}). The visa papers come after admission. Each university's page has the final list.`,
-      `India se master's ke liye German university application ke documents:\nAcademic:\n- Degree certificate aur saare subjects aur grades ka poora transcript, har page\n- APS certificate: APS India aapke academic documents check karta hai (kam se kam do hafte)\n- Language proof\nBaaki:\n- Letter of motivation aur CV\n- Passport ki copy\n- Recommendation letters, agar course maange\n\n` +
+      `India se master's ke liye German university application ke documents:\nAcademic:\n- Degree certificate, ya abhi tak ka transcript agar aapne degree poori nahi ki\n- Saare subjects aur grades ka poora transcript, har page\n- APS certificate: APS India aapke academic documents check karta hai (kam se kam do hafte)\n- Language proof\nBaaki:\n- Letter of motivation, agar university maange\n- CV, agar university maange\n- Passport ki copy, agar university maange\n- Recommendation letters, agar course maange\n\n` +
         `Kai universities application uni-assist ke zariye leti hain: pehle course ke €75, har agle ke €30 (uni-assist, ${d}). Visa ke papers admission ke baad aate hain. Final list har university ke page par hoti hai.`,
-      `भारत से जर्मन यूनिवर्सिटी में मास्टर्स के आवेदन के दस्तावेज़:\nशैक्षणिक:\n- डिग्री सर्टिफ़िकेट और सभी विषयों और ग्रेड का पूरा ट्रांसक्रिप्ट, हर पन्ना\n- APS सर्टिफ़िकेट: APS India आपके शैक्षणिक दस्तावेज़ जाँचता है (कम से कम दो हफ़्ते)\n- भाषा का प्रमाण\nबाकी:\n- मोटिवेशन लेटर और CV\n- पासपोर्ट की कॉपी\n- सिफ़ारिश पत्र, अगर कोर्स माँगे\n\n` +
+      `भारत से जर्मन यूनिवर्सिटी में मास्टर्स के आवेदन के दस्तावेज़:\nशैक्षणिक:\n- डिग्री सर्टिफ़िकेट, या अभी तक का ट्रांसक्रिप्ट अगर डिग्री पूरी नहीं हुई\n- सभी विषयों और ग्रेड का पूरा ट्रांसक्रिप्ट, हर पन्ना\n- APS सर्टिफ़िकेट: APS India आपके शैक्षणिक दस्तावेज़ जाँचता है (कम से कम दो हफ़्ते)\n- भाषा का प्रमाण\nबाकी:\n- मोटिवेशन लेटर, अगर यूनिवर्सिटी माँगे\n- CV, अगर यूनिवर्सिटी माँगे\n- पासपोर्ट की कॉपी, अगर यूनिवर्सिटी माँगे\n- सिफ़ारिश पत्र, अगर कोर्स माँगे\n\n` +
         `कई यूनिवर्सिटी आवेदन uni-assist के ज़रिए लेती हैं: पहले कोर्स के €75, हर अगले के €30 (uni-assist, ${d})। वीज़ा के कागज़ दाखिले के बाद आते हैं। अंतिम सूची हर यूनिवर्सिटी के पेज पर होती है।`, lang);
     const src = (id: string, title: string, url: string): Source => ({ id, kind: "web", title, url });
     return { message, sources: [src("de-docs-aps", "APS India: apply for APS verification", APS_PROCESS_URL), src("de-docs-uniassist-certs", "uni-assist: educational certificates and translations", UA_CERTS_URL),
