@@ -60,3 +60,32 @@ test("two really different activities stay two rows", async () => {
   await save(db, "extracurricular", "coding club", { additional: true });
   assert.equal((await shown(db)).length, 2);
 });
+
+// 29 Dec (S-28): six waiting points for one meaning. One meaning waits once, whatever the field is called.
+const waiting = async (db: Site) => (await listProfileFacts(db, { studentId })).filter(r => r.status === "proposed" || r.pendingChange !== undefined);
+
+test("the same value under sister field names waits once", async () => {
+  const db = site();
+  for (const key of ["interest", "interest_area", "subject_interest", "Interests"]) await proposeProfileFact(db, { studentId, key, value: "Computers" }, { now: tick() });
+  for (const key of ["stream", "study_plan"]) await proposeProfileFact(db, { studentId, key, value: "science" }, { now: tick() });
+  assert.equal((await waiting(db)).length, 2, JSON.stringify((await waiting(db)).map(r => [r.key, r.value])));
+});
+
+test("a saved detail is not offered again under a sister name, a different value still is", async () => {
+  const db = site();
+  await save(db, "stream", "science");
+  const again = await proposeProfileFact(db, { studentId, key: "study_plan", value: "Science" }, { now: tick() });
+  assert.ok(again);
+  assert.equal((await waiting(db)).length, 0, "nothing is offered");
+  await proposeProfileFact(db, { studentId, key: "study_plan", value: "commerce" }, { now: tick() });
+  const w = await waiting(db);
+  assert.equal(w.length, 1);
+  assert.equal(w[0]!.pendingChange?.value, "commerce");
+});
+
+test("two different interests under sister names stay two", async () => {
+  const db = site();
+  await proposeProfileFact(db, { studentId, key: "interest", value: "computers" }, { now: tick() });
+  await proposeProfileFact(db, { studentId, key: "interest_area", value: "music" }, { now: tick() });
+  assert.equal((await waiting(db)).length, 2);
+});

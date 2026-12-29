@@ -2460,3 +2460,22 @@ test("draft turn (29 Dec): a university the list does not know takes no saved co
     assert.match(r.message, /do not know which country Lakeside College is in/);
   } finally { w.cleanup(); }
 });
+
+// 29 Dec (S-28): one meaning waits once. The extractor names it "stream" and "study_plan", "interest" and "interest_area"; the signed profile already holds the class.
+test("remember (S-28): the same detail under sister field names makes one waiting card, and a signed class is not offered again", async () => {
+  const sayings: Record<string, Heard[]> = {
+    "remember that I like computers and science": [
+      { key: "interest", value: "computers" }, { key: "interest_area", value: "Computers" }, { key: "subject_interest", value: "computers" },
+      { key: "stream", value: "science" }, { key: "study_plan", value: "science" }, { key: "current_education_level", value: "10th grade" }],
+  };
+  const { w, say, profile } = await rememberWorld((a) => sayings[a.text] ?? [], {}, { profile: { facts: async () => [{ key: "grade", value: "10", source: "pathlynks" }], getFacts: async () => [] } as never });
+  try {
+    const asked = await say("remember that I like computers and science");
+    assert.equal(asked.status, 200);
+    const waiting = (await profile()).proposed.map((p) => `${p.key}: ${p.value}`).sort();
+    assert.equal(waiting.length, 2, JSON.stringify(waiting));
+    assert.ok(waiting.some((l) => /computers/i.test(l)) && waiting.some((l) => /science/i.test(l)), JSON.stringify(waiting));
+    assert.doesNotMatch(asked.message, /10th|education level/i);
+    assert.equal((asked.message.match(/^- /gmu) ?? []).length, 2, asked.message);
+  } finally { w.cleanup(); }
+});

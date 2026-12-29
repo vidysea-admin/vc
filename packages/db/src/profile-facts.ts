@@ -13,7 +13,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import type { Collection, Db } from "mongodb";
-import { AUTHORITATIVE_PROFILE_KEY, canonicalPreferenceKey, listedDetailGroup, redactPii, sameListedDetail, type PendingProfileChange } from "@vc/schemas";
+import { AUTHORITATIVE_PROFILE_KEY, canonicalPreferenceKey, listedDetailGroup, redactPii, sameListedDetail, sameSisterValue, sisterFieldGroup, type PendingProfileChange } from "@vc/schemas";
 import { assertStudentNotFenced, FENCED_WRITER_DEADLINE_MS, StudentFencedError } from "./erasure.js";
 import { COLLECTION_NAMES } from "./collections.js";
 import { fencedStudentWrite, getChatThread, requireNonEmptyFields, requireScopedDb } from "./chat-threads.js";
@@ -290,7 +290,15 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
   const key = preferenceIdentity(redactPii(input.key).text);
   if (key === null) throw new TypeError("proposeProfileFact: authoritative account field");
   // A legacy row stored under an alias has its own id. The change goes on THAT row, never a second one the reader would hide.
-  const target = rowFor(await studentRows(db, input.studentId), input.studentId, key, value, input);
+  const allRows = await studentRows(db, input.studentId);
+  let target = rowFor(allRows, input.studentId, key, value, input);
+  // 29 Dec (S-28): the same value under a sister field name ("interest_area" for "interest") is the same detail. When this key has no row yet and a sister row
+  // already holds that value (saved, or waiting), the sister row is the one that is said again: nothing new is saved or offered twice.
+  const sisters = sisterFieldGroup(key);
+  if (sisters !== undefined && !allRows.some(r => r.factId === target.factId)) {
+    const sister = allRows.find(r => r.proposalPending === undefined && sisterFieldGroup(r.key) === sisters && (sameSisterValue(sisters, r.value, value) || (r.pendingChange !== undefined && sameSisterValue(sisters, r.pendingChange.value, value))));
+    if (sister) target = sister.status === "confirmed" && sameSisterValue(sisters, sister.value, value) ? { factId: sister.factId, same: sister } : { factId: sister.factId };
+  }
   const factId = target.factId;
   const at = (options.now ?? new Date()).toISOString();
   const origin = {

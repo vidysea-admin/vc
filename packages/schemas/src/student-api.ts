@@ -77,6 +77,30 @@ export function canonicalPreferenceKey(raw: string): string | null {
   return aliases[key] ?? (["target_country", "budget", "interest", "career_goal"].includes(key) ? key : raw.trim());
 }
 
+// 29 Dec 2026 (S-28): the extractor names one meaning with several keys ("study_plan: science" and "stream: science"; "interest_area", "subject_interest" and "interest"
+// all "computers"). These are the sister names of ONE meaning, kept in one place. The same value under two names of one group is the same detail: it is not proposed
+// twice, and not proposed at all when one of them is saved, waits, or is already in the signed profile. A different value under a sister name is a different detail.
+const SISTER_FIELDS: readonly (readonly [string, ReadonlySet<string>])[] = [
+  ["interest", new Set(["interest", "interests", "interest_area", "interest_areas", "area_of_interest", "areas_of_interest", "field_of_interest", "fields_of_interest", "subject_interest", "subject_interests", "academic_interest", "academic_interests", "subject_of_interest"])],
+  ["stream", new Set(["stream", "study_plan", "study_stream", "academic_stream", "preferred_stream", "subject_stream", "current_stream"])],
+  ["level", new Set(["grade", "class", "current_grade", "current_class", "current_education_level", "education_level", "current_level_of_education", "class_level", "grade_level", "standard"])],
+  ["major", new Set(["intended_major", "major", "field_of_study", "subject_to_study", "preferred_major", "preferred_subject", "course_of_study"])],
+];
+/** The meaning group a field name belongs to ("interest_area" and "subject_interest" are both "interest"), or undefined for a name nobody grouped. */
+export function sisterFieldGroup(key: string): string | undefined {
+  const name = key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase().trim().replace(/[\s.\-]+/g, "_");
+  const plain = canonicalPreferenceKey(key) === null ? name : (canonicalPreferenceKey(key) ?? name).toLowerCase();
+  return SISTER_FIELDS.find(([, names]) => names.has(name) || names.has(plain))?.[0];
+}
+/** Do these two values of a sister field say the same? Case, spacing and end marks do not matter; for a class or grade the number is the meaning ("10th grade" is "10"). */
+export function sameSisterValue(group: string, a: string, b: string): boolean {
+  const plain = (v: string) => v.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}+#]+/gu, " ").trim();
+  if (plain(a) !== "" && plain(a) === plain(b)) return true;
+  if (group !== "level") return false;
+  const num = (v: string) => /^(?:(?:class|grade|std|standard)\s*)?(1[0-2]|[1-9])\s*(?:st|nd|rd|th)?(?:\s*(?:class|grade|std|standard))?$/u.exec(plain(v))?.[1];
+  return num(a) !== undefined && num(a) === num(b);
+}
+
 // 23 Dec 2026: a student has several interests, hobbies, activities and skills, so another one is added beside the saved ones; a budget, a goal, a year or a favourite
 // has one value, so a new one changes it. "interest" and "skill" are apart: liking chess and being good at chess are two details.
 const LISTED_DETAILS: readonly (readonly ["interest" | "skill", RegExp])[] = [
