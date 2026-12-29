@@ -397,6 +397,33 @@ export function entranceCareer(question: string, ctx: EntranceCtx = {}): Career 
   return c?.exam === undefined ? undefined : c;
 }
 
+// ---- 29 Dec (w7 T-05): the common "how do I become ..." ask, answered from the table with no web call ----
+const PATH_CAREERS: ReadonlySet<string> = new Set(["lawyer", "doctor", "engineer", "chartered accountant", "defence officer", "pilot"]);
+const PATH_HI: Readonly<Record<string, string>> = { lawyer: "वकील", doctor: "डॉक्टर", engineer: "इंजीनियर", architect: "आर्किटेक्ट", designer: "डिज़ाइनर", "chartered accountant": "चार्टर्ड अकाउंटेंट", "defence officer": "सेना अधिकारी", pilot: "पायलट" };
+const BECOME_RE = /(?<![\p{L}\p{M}])(?:become|becoming|how\s+to\s+be|how\s+do\s+i\s+be|banna|banne|banu|banoon|bante|banate|banta)(?![\p{L}\p{M}])|बनते|बनना|बनने|बनें|बनूं|बनूँ|कैसे\s+बन/iu;
+/** The one career of a short "how to become" ask that the table covers with a way in, undefined for anything else (a years ask, abroad, a long personal story). */
+export function pathCareer(question: string, ctx: EntranceCtx = {}): Career | undefined {
+  const own = question.replace(FRAME_RE, "").trim();
+  if (own.length > 70 || !BECOME_RE.test(own) || asksStudyYears(own) || !indiaOnly(own, ctx)) return undefined;
+  const names = new Set(careerNamesIn(own));
+  for (const [re, name] of HI_CAREER_WORDS) if (re.test(own)) names.add(name);
+  for (const [name, hi] of Object.entries(PATH_HI)) if (own.includes(hi)) names.add(name);
+  if (names.size !== 1) return undefined;
+  const [name] = [...names];
+  return PATH_CAREERS.has(name!) ? CAREERS.find((c) => c.name === name) : undefined;
+}
+/** The path reply: the usual way in, the entrance test when one is known, one honest line that it is general information. `ask` is the question back. */
+export function careerPathReply(question: string, lang: ReplyLang, ctx: EntranceCtx = {}): { text: string; ask: string } | undefined {
+  const c = pathCareer(question, ctx);
+  if (c === undefined) return undefined;
+  const l = lng(lang), route = ROUTES[c.route][l];
+  const art = /^[aeiou]/iu.test(c.name) ? "an" : "a";
+  const head = l === "en" ? `To become ${art} ${c.name}, the usual way in is ${route}.` : l === "hl" ? `${cap(c.name)} banne ka aam raasta hai ${route}.` : `${PATH_HI[c.name]} बनने का आम रास्ता है ${route}।`;
+  const test = c.exam === undefined ? "" : l === "en" ? ` The usual entrance test for this is ${c.exam.en}.` : l === "hl" ? ` Iske liye aam taur par entrance test hai ${c.exam.hl}.` : ` इसके लिए आमतौर पर प्रवेश परीक्षा है ${c.exam.hi}।`;
+  const note = l === "en" ? " This is general information, so please check the latest details with the college or the exam body." : l === "hl" ? " Yeh aam jaankari hai, isliye latest details college ya exam body se check kar lein." : " यह सामान्य जानकारी है, इसलिए ताज़ा जानकारी कॉलेज या परीक्षा संस्था से जाँच लें।";
+  return { text: `${head}${test}${note}`, ask: entranceAsk(question, lang, ctx) };
+}
+
 /** One plain sentence naming the entrance test, added only when the reply does not name it already. */
 export function withEntrance(question: string, text: string, lang: ReplyLang, ctx: EntranceCtx = {}): string {
   const c = entranceCareer(question, ctx);
