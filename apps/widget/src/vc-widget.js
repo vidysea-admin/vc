@@ -2635,6 +2635,8 @@
       if (r.state === "no_sourced_answer" && !webAnswer) {
         bubbleEl = add("note", m || (lang === "hi" ? "मुझे इस सवाल का जवाब किसी स्रोत में नहीं मिला। किसी काउंसलर से पूछें या सवाल दूसरे शब्दों में लिखें।" : "I could not find a sourced answer to that. Please ask a counsellor, or try rephrasing."));
         if (!m && lang) bubbleEl.setAttribute("lang", lang);
+        // 29 Dec (S-24): a comparison shown as a general-knowledge note is a real table too
+        var notePair = m ? parsePairBlock(m) : null; if (notePair) drawPairTable(bubbleEl, notePair);
         addPageButtons(bubbleEl, pages.buttons);
         // 25 Dec (T-05): the note told the student to sign in and gave no button
         if (r.signInSuggested === true) addSignIn(bubbleEl, lang);

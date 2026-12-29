@@ -171,6 +171,9 @@ import {
   TELE_MANAS_LINE,
   TURN_STAGES,
   countriesInLocalized,
+  settledCountry,
+  asksOneLine,
+  TARGET_COUNTRY_KEYS,
   crisisGuard,
   universityCountries,
   universityFieldCountries,
@@ -319,6 +322,20 @@ export function chatEnabledFromEnv(env: Record<string, string | undefined>): boo
 /** The Pathlynks-supplied profile (read live; never stored by this service). A failing port is a 503, not an empty profile. */
 export interface PathlynksProfilePort {
   facts(who: { tenantId: string; studentId: string }, notice?:ProfileReadNotice, turn?: object): Promise<readonly ProfileFact[]>;
+}
+
+/**
+ * 29 Dec (S-24): a turn that weighs two countries, or a reply that recommends one of two, never proposes a change of the target country by itself.
+ * The student's own words decide: two countries named in them settle nothing; one country named settles that country only; none named settles
+ * nothing when the reply names two or more. Other details pass untouched.
+ */
+export function keepSettledCountry<T extends { key: string; value: string }>(facts: readonly T[], text: string, _reply?: string | undefined): T[] {
+  // 30 Dec (repair): only the student's own words settle a country; a reply that names one never does. Home country, "X, not Y" and the like: see settledCountry.
+  const settled = settledCountry(text);
+  return facts.filter((f) => {
+    if (canonicalPreferenceKey(f.key) !== "target_country" && !TARGET_COUNTRY_KEYS.has(f.key.toLowerCase())) return true;
+    return settled !== undefined && countriesInLocalized(f.value).every((c) => c === settled);
+  });
 }
 
 /** Proposes facts heard in a stored turn. Receives the live (unredacted) text; whatever it returns is redacted before it is stored. */
@@ -2210,9 +2227,12 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             // Discard redaction preflight metadata. Only the current turn's own read counts.
             emptyVidyseaLists=undefined;
             const liveFacts=policy.longTermEnabled?await pathwaysFacts(ctx, notice, profileTurn):[];
-            memory=await loadStudentMemoryContext(db,{studentId:ctx.studentId,threadId,turnId,before:now.toISOString(),policy,liveFacts,linkedTag:linkedPermit.get(ctx)});
-            // 29 Dec (S-28): the details waiting for a yes, from any chat of this student (same studentId filter as every profile read), only for a question about what is remembered.
-            if(policy.longTermEnabled&&MEMORY_ASK_RE.test(text)) waitingFacts=await waitingFactsOf(db,ctx.studentId,nowDate());
+            // 30 Dec (repair): the details waiting for a yes (S-28; S-24 uses a waiting level as the likely level) are read beside the memory load, and given up after 1 s: never a delay or a failure for the turn.
+            const waitingRead=policy.longTermEnabled?waitingFactsWithin(db,ctx.studentId,nowDate()):Promise.resolve([] as {key:string;value:string}[]);
+            try{
+              memory=await loadStudentMemoryContext(db,{studentId:ctx.studentId,threadId,turnId,before:now.toISOString(),policy,liveFacts,linkedTag:linkedPermit.get(ctx)});
+            }finally{ void waitingRead.catch(()=>undefined); }
+            if(policy.longTermEnabled) waitingFacts=await waitingRead;
             if(delivery && policy.longTermEnabled && policy.maxFacts>0){
               delivery.context="ready";
               delivery.arrived=recordPresence(liveFacts);
@@ -2270,9 +2290,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const listen = (response?: TurnResponse): ReturnType<FactExtractor> => hearing ??= (async () => {
         const known = [...await waitingDetails().catch(() => []), ...savedDetails].slice(0, 20);
         const read = () => deps.extractFacts!({ ...factTurn, text, ...(response ? { response } : {}), ...(known.length > 0 ? { known } : {}) });
-        const facts = await read();
+        const facts = keepSettledCountry(await read(), text, response?.message);
         // 24 Dec (S-29 on a phone): the reader now and then finds nothing in a plain "please remember: I joined the robotics club", so an ask to remember something is read once more (a correction often has nothing to read).
-        return facts.length === 0 && keep === "remember" ? read() : facts;
+        return facts.length === 0 && keep === "remember" ? keepSettledCountry(await read(), text, response?.message) : facts;
       })();
       const keep = mayLearn && !stressSignal(text) ? keepAsk(text) : undefined;
       // 23 Dec: "wrong" can be about anything ("galat stream mein hoon"), so only a message that opens as a correction may change the last saved detail without naming it.
@@ -2569,7 +2589,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             });
           // 15 Dec (reply shape): an answer that already ends by asking the student something ("... Tell me yes and I will start." too, 23 Dec), or carries
           // option chips, gets no second question written in; the card (memoryConfirmation) still shows. Not written means not "asked", so a later plain answer carries it once.
-          const hasQuestion = asksOfItsOwn(response.message ?? "");
+          // 29 Dec (S-24): "in one line" gets one sentence and no second question; the card still shows.
+          const hasQuestion = asksOfItsOwn(response.message ?? "") || asksOneLine(text);
           const hasChips = response.message !== undefined && JSON.stringify(response.ui ?? []).includes('"component":"Chips"');
           // 24 Dec (S-28): "what was my budget?" is answered with what is saved; another waiting detail is left to its card.
           const recalled = result.selectedTool === "profile_view" && response.message !== undefined;
@@ -3040,6 +3061,15 @@ const SITE_LIST_FACT_KEYS:ReadonlySet<string>=new Set(["shortlist","applications
 /** 29 Dec (S-28): a loose test for "what do you remember about me" in the three scripts; only then are the waiting details read. */
 const MEMORY_ASK_RE=/remember|yaad|याद|know about me|knew about me|मेरे बारे में/iu;
 /** 29 Dec (S-28): this student's details that wait for a yes (a new detail, or a change to a saved one), whichever chat proposed them. Read only; the student id is the scope. */
+/** 30 Dec (repair): `waitingFactsOf` that never takes longer than `limitMs` (1 s) and never rejects: a slow or failing read is an empty list. */
+export async function waitingFactsWithin(db:Db,studentId:string,now:Date,limitMs=1000,read:typeof waitingFactsOf=waitingFactsOf):Promise<{key:string;value:string}[]>{
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ try{
+  const late=new Promise<{key:string;value:string}[]>(resolve=>{timer=setTimeout(()=>resolve([]),limitMs);});
+  return await Promise.race([read(db,studentId,now).catch(()=>[] as {key:string;value:string}[]),late]);
+ }catch{return [];}
+ finally{clearTimeout(timer);}
+}
 export async function waitingFactsOf(db:Db,studentId:string,now:Date):Promise<{key:string;value:string}[]>{
  try{
   const rows=await listProfileFacts(db,{studentId,limit:20,now});

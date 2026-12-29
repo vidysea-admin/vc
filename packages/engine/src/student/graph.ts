@@ -63,6 +63,7 @@ import { addLeadFor } from "../tools/catalog.js";
 import { afterOfferReply, offerTurnLikely, offersReadInput, ModelOffersSchema, OFFERS_SKILL, OFFERS_PROMPT, type ModelOffers } from "../tools/after-offer.js";
 import { asksOneLine } from "./lang.js";
 import { apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
+import { withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, addressedToYou, leaningCountry, germanyFirstStep, withoutChangeFiller, settledCountry } from "../tools/catalog.js";
 import { withoutTakenLevelQuestion, withoutRedundantLevelQuestion } from "../tools/catalog.js";
 import { splitQuestionTail, finderLine, handsToSites, fundsRupeeLine, germanyCostSigned, germanyDocumentList, siteHandOffAsk } from "../tools/catalog.js";
 import { type CatalogTool, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, docsLanguageAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, namesBudget, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
@@ -4088,6 +4089,9 @@ const givenLevel = (input: StudentTurnInput): "bachelor" | "master" | undefined 
   const talk = input.mode === "anonymous" ? (input.context ?? []).map((c) => c.q) : (input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text);
   return degreeLevelOf([input.text, ...[...talk].reverse()], allowedFacts(input));
 };
+/** 29 Dec (S-24): the level a detail that still waits for the student's yes names (from their own words first). Only the likely level: the reply says so. */
+const waitingLevel = (input: StudentTurnInput): "bachelor" | "master" | undefined =>
+  input.mode === "authenticated" ? degreeLevelOf([], (input.waitingFacts ?? []).filter((f) => /level|degree|study|course|programme|program/iu.test(f.key))) : undefined;
 /**
  * May these words go into the address of the site's search page? Latin script, at most 200 characters, and no link, address, placeholder, long digit run,
  * personal detail or statement, crisis phrase or name the chat knows the student by. A destination country or city is not a personal detail.
@@ -6171,7 +6175,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (aps && aps.message.length <= STUDENT_MESSAGE_MAX - 400) result = { ...result, response: { ...result.response, message: aps.message, sources: [...result.response.sources, ...aps.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))] } };
           else if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
         // 28 Dec (signed): the reply never calls a level "yours" unless the student gave it.
-        { const m0 = result.response.message ?? "", m1 = withoutTakenLevelQuestion(withoutAssumedLevel(m0, givenLevel(s.input)), givenLevel(s.input), s.replyLang ?? "en", [...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : []), s.input.text, ...allowedFacts(s.input).map((f) => f.value)].join(" ")); if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
+        { const m0 = result.response.message ?? "", lv = givenLevel(s.input) ?? waitingLevel(s.input);
+          const base = withoutTakenLevelQuestion(withoutAssumedLevel(m0, givenLevel(s.input)), givenLevel(s.input), s.replyLang ?? "en", [...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : []), s.input.text, ...allowedFacts(s.input).map((f) => f.value)].join(" "));
+          let m1 = withoutKnownLevelQuestion(base, lv);
+          // 30 Dec (repair): when the level question was the only question and it went, the next missing thing is asked, from the existing question source (the subject; known, it leaves none).
+          if (lv !== undefined && m1 !== base && !/[?\uff1f]\s*$/u.test(m1)) {
+            const said2 = [s.input.text, ...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text))].join(" ");
+            const ask = guideNextAsk(`${said2} ${lv === "master" ? "master's" : "bachelor's"}`, s.replyLang ?? "en", fieldIn(said2) !== undefined);
+            if (ask !== undefined) m1 = `${m1.trimEnd()}\n\n${ask}`;
+          }
+          m1 = addressedToYou(m1);
+          if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
         // 29 Dec (T-20): a "bachelor's or master's?" question under an answer that already names both levels is not asked; the subject is asked instead (its buttons are dropped with the old question).
         { const m0 = result.response.message ?? "", said = [...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((x) => x.role === "user").map((x) => x.text)), s.input.text].join(" ");
           const m1 = nextAsk !== undefined && m0.endsWith(nextAsk) ? withoutRedundantLevelQuestion(m0, givenLevel(s.input), s.replyLang ?? "en", fieldIn(said) !== undefined || allowedFacts(s.input).some((f) => /subject|course|field|major|stream|interest|programme|program/iu.test(f.key) && fieldIn(f.value) !== undefined)) : m0; // only the model's own closing question, never a fixed list's level question
@@ -6182,13 +6196,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const pairMissing = pair.length === 2 ? pair.filter((f) => !pairMsg.includes(f.source.url)) : [];
         // 23 Dec: the block stands once in a talk; a follow-up that is still about the same two countries does not print it again.
         const told = pairMissing.length > 0 && earlier.some((a) => Object.values(PAIR_LEAD).some((lead) => a.includes(lead)) && pairMissing.every((f) => a.includes(figureLine(f, "en").match(/[€£]?\d[\d,]{4,}|£1,\d{3}/u)?.[0] ?? figureLine(f, "en"))));
-        const feeAsk = askWithLevel(s.input.text, pairMsg, givenLevel(s.input));
+        const feeAsk = askWithLevel(s.input.text, pairMsg, givenLevel(s.input) ?? waitingLevel(s.input));
         const pairLines = pairMissing.length === 0 || told ? "" : pairFigureLines(pair, pairMissing, s.replyLang ?? "en", FEES_ONLY_BUDGET_RE.test(s.input.text) ? undefined : talkBudget(s.input.text) ?? /, budget (\d[\d.]* (?:lakh|crore))/u.exec(s.input.text)?.[1], feeAsk);
-        if (pairLines !== "" && pairMsg.length + 4 + pairLines.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
-          const body = withoutNoSourceText(pairMsg);
+        // 29 Dec (S-24): a level that only waits for the student's yes is the likely one, and the table says so in a few words.
+        const likely = givenLevel(s.input) === undefined ? waitingLevel(s.input) : undefined;
+        const likelyNote = likely !== undefined && feeAsk !== s.input.text && pairLines !== "" ? `\n\n${LIKELY_LEVEL_NOTE[likely][s.replyLang === "hi" || s.replyLang === "hi-Latn" ? s.replyLang : "en"]}` : "";
+        if (pairLines !== "" && pairMsg.length + 4 + pairLines.length + likelyNote.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
+          const body = withoutChangeFiller(withoutNoSourceText(pairMsg));
           const add = pairSources(pair, pairMissing, feeAsk).filter((src) => !result.response.sources.some((x) => x.id === src.id || x.url === src.url));
           const onlyOfficial = body === "" && result.response.state === "no_sourced_answer";
-          result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + pairLines, sources: withOfficialFirst(fewerWeb(result.response, add), add), ...(onlyOfficial ? { state: "ok" as const } : {}) } };
+          result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + pairLines + likelyNote, sources: withOfficialFirst(fewerWeb(result.response, add), add), ...(onlyOfficial ? { state: "ok" as const } : {}) } };
         }
         // 28 Dec (signed, repair 8): a fees question with no level known from the student gets one short question back, when the reply has none yet. No figure is made up.
         if (!oneLineAsk && givenLevel(s.input) === undefined && !schoolStudent(s.input) && !earlier.some((a) => /(?:Bachelor's or master's\?|Bachelor's ya master's\?|बैचलर्स या मास्टर्स\?)\s*$/u.test(a)) && FEE_COST_ASK.test(s.input.text) && pair.length === 2 && !/[?？]/u.test(result.response.message ?? "") && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && withoutNoSourceText(result.response.message ?? "") !== "") {
@@ -6216,17 +6233,30 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       let finderUi: ReturnType<typeof toolCardsUi>;
       // 29 Dec (T-24): a next step that only sends the student to university websites asks the one missing point (level or subject) instead.
-      if (s.input.mode === "anonymous" && platformOfPartner(s.input.publicPartner) !== "pathlynks" && guidanceAnswer && result.response.state !== "escalated" && !result.response.claims.length && !stressSignal(s.typedText ?? s.input.text)) {
-        const said = [...(s.input.context ?? []).map((c) => c.q), s.input.text];
-        const handOff = siteHandOffAsk(result.response.message ?? "", said, fieldIn(said.join(" ")) !== undefined, s.replyLang ?? "en", isNextStepAsk(s.input.text));
+      // 30 Dec (repair): the same help for a signed-in Vidysea student. `guidanceAnswer` is set only when the model's general answer is the reply, so the live next-step reader (their own records) is never replaced.
+      const handPartner = s.input.mode === "anonymous" ? s.input.publicPartner : s.input.auth.tenantId;
+      const handTalk = s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text);
+      const handLast = s.input.mode === "anonymous" ? ((s.raw as { context?: { a: string }[] } | undefined)?.context ?? s.input.context ?? []).at(-1)?.a : [...(s.input.memory?.messages ?? [])].reverse().find((m) => m.role === "assistant")?.text;
+      if (handPartner !== undefined && platformOfPartner(handPartner) !== "pathlynks" && guidanceAnswer && result.response.state !== "escalated" && !result.response.claims.length && !stressSignal(s.typedText ?? s.input.text)) {
+        const said = [...handTalk, s.input.text];
+        // 29 Dec (repair 2): a level or subject that is saved, or only waits for the student's yes, is known: it is not asked again and goes into the site's search.
+        const handLevel = givenLevel(s.input) ?? waitingLevel(s.input);
+        const savedField = fieldIn(said.join(" ")) !== undefined ? undefined : allowedFacts(s.input).find((f) => /subject|course|field|major|stream|interest|programme|program/iu.test(f.key) && fieldIn(f.value) !== undefined)?.value;
+        const handField = savedField !== undefined || fieldIn(said.join(" ")) !== undefined;
+        const handOff = siteHandOffAsk(result.response.message ?? "", said, handField, s.replyLang ?? "en", isNextStepAsk(s.input.text), handLevel);
         if (handOff) { nextChips = undefined; result = { ...result, response: { ...result.response, message: handOff } }; }
         else if (handsToSites(result.response.message ?? "", s.input.text, isNextStepAsk(s.input.text))) {
           // Level and subject both known (the ask above found nothing missing): the site's own search for them is offered as a button instead of a trip to university websites.
-          const partner = s.input.publicPartner;
+          const partner = handPartner;
           const msg = result.response.message ?? "";
-          const found = partner !== undefined && (deps.siteSearchTenants ?? []).includes(partner) && fieldIn(said.join(" ")) !== undefined && givenLevel(s.input) !== undefined
-            ? siteSearchFor(`${givenLevel(s.input) === "master" ? "master's" : "bachelor's"} ${said.join(" ")}`, singleDestination([...said].reverse().join(" ") + " " + msg)) : undefined;
-          if (found) { nextChips = undefined; finderUi = toolCardsUi([], s.replyLang ?? "en", true, found); result = { ...result, response: { ...result.response, message: finderLine(found.label, s.replyLang ?? "en") } }; }
+          // 30 Dec (repair): the student's own last choice first, then our own reply's lean, then no country.
+          const own = ((): string | undefined => { for (const q of [...said].reverse()) { const c = settledCountry(q); if (c !== undefined) return c; if (countriesInLocalized(q).filter((x) => x !== "india").length >= 2) return undefined; } return undefined; })();
+          const dest = own ?? leaningCountry(handLast);
+          const found = partner !== undefined && (deps.siteSearchTenants ?? []).includes(partner) && handField && handLevel !== undefined
+            ? siteSearchFor(`${handLevel === "master" ? "master's" : "bachelor's"} ${savedField ?? ""} ${said.join(" ")}`, dest) : undefined;
+          // 29 Dec (T-24): for Germany the first official step (from the application steps already in the code, with its pages) stands under the finder line.
+          const first = found && dest === "germany" ? germanyFirstStep(s.replyLang ?? "en") : undefined;
+          if (found) { nextChips = undefined; finderUi = toolCardsUi([], s.replyLang ?? "en", true, found); result = { ...result, response: { ...result.response, message: [finderLine(found.label, s.replyLang ?? "en"), first?.message].filter(Boolean).join("\n\n"), ...(first ? { sources: [...result.response.sources, ...first.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))] } : {}) } }; }
         }
       }
       const inviteOff = s.input.mode === "anonymous" && s.input.invite === false;
