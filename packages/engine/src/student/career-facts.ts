@@ -17,6 +17,7 @@ const ROUTES = {
   b4s: { en: "a 4-year BTech, or a bachelor's plus more study", hl: "4 saal ki BTech, ya bachelor ke baad aur padhai", hi: "4 साल की बीटेक, या बैचलर के बाद और पढ़ाई" },
   actuary: { en: "a degree, then 13 papers and 3 years of work experience; work can start earlier while the papers go on", hl: "degree, phir 13 papers aur 3 saal ka kaam ka experience; papers ke saath kaam pehle shuru ho sakta hai", hi: "डिग्री, फिर 13 पेपर और 3 साल का कार्य अनुभव; पेपर के साथ काम पहले शुरू हो सकता है" },
   fin: { en: "a 3-year commerce or economics degree, with exams such as CFA beside it", hl: "3 saal ki commerce ya economics degree, saath mein CFA jaise exams", hi: "3 साल की कॉमर्स या अर्थशास्त्र की डिग्री, साथ में सीएफए जैसे एग्ज़ाम" },
+  cfp: { en: "a 3-year bachelor's degree; the CFP certificate then needs its own exams and 1 to 3 years of work experience", hl: "3 saal ki bachelor degree; CFP certificate ke liye uske apne exams aur 1 se 3 saal ka kaam ka experience bhi chahiye", hi: "3 साल की बैचलर डिग्री; सीएफपी सर्टिफिकेट के लिए उसकी अपनी परीक्षाएं और 1 से 3 साल का कार्य अनुभव भी चाहिए" },
   law5: { en: "a 5-year law degree (BA LLB) after class 12", hl: "12th ke baad 5 saal ki law degree (BA LLB)", hi: "12वीं के बाद 5 साल की लॉ डिग्री (बीए एलएलबी)" },
   mbbs: { en: "4 and a half years of study plus 1 year of internship; a specialisation comes after that", hl: "saade 4 saal ki padhai aur 1 saal ki internship; specialisation uske baad", hi: "साढ़े 4 साल की पढ़ाई और 1 साल की इंटर्नशिप; स्पेशलाइज़ेशन उसके बाद" },
   barch: { en: "a 5-year BArch", hl: "5 saal ki BArch", hi: "5 साल की बीआर्क" },
@@ -52,6 +53,8 @@ export const CAREERS: readonly Career[] = [
   { name: "actuary", re: /\bactuar(?:y|ies)\b/iu, years: 5, high: 8, route: "actuary", say: { en: "5 to 8 years to qualify fully", hl: "poori tarah qualify hone mein 5 se 8 saal", hi: "पूरी तरह क्वालिफ़ाई होने में 5 से 8 साल" },
     exam: exam("ACET", "ACET (after class 12)", "ACET (12th ke baad)", "एसीईटी (12वीं के बाद)", { en: "ACET", hl: "ACET", hi: "एसीईटी" }) },
   { name: "financial analyst", re: /\bfinancial\s+analysts?\b/iu, years: 3, route: "fin" },
+  // 29 Dec (w11): the CFP conditions were read on the FPSB India pages (degree at certification, 1 year supervised or 3 years unsupervised work, its own exams).
+  { name: "financial planner", re: /\bfinancial\s+planners?\b/iu, years: 3, route: "cfp" },
   { name: "cryptographer", re: /\bcryptographers?\b/iu, years: 4, route: "b4s" },
   { name: "software developer", re: /\bsoftware\s+(?:developers?|engineers?)\b/iu, years: 3, high: 4, route: "b34" },
   { name: "engineer", re: /\b(?:civil|mechanical|electrical|electronics|chemical)\s+engineers?\b|\bengineers?\b/iu, years: 4, route: "b4",
@@ -81,7 +84,7 @@ export const CAREERS: readonly Career[] = [
 const ALIASES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^engineering$|^btech$|^b\.?tech$/iu, "engineer"], [/^medicine$|^medical$|^mbbs$/iu, "doctor"], [/^law$|^llb$/iu, "lawyer"], [/^architecture$/iu, "architect"],
   [/^design$/iu, "designer"], [/^pharmacy$/iu, "pharmacist"], [/^nursing$/iu, "nurse"], [/^psychology$/iu, "psychologist"], [/^journalism$/iu, "journalist"],
-  [/^animation$/iu, "animator"], [/^economics$/iu, "economist"], [/^aviation$/iu, "pilot"],
+  [/^financial\s+advis[eo]rs?$/iu, "financial planner"], [/^animation$/iu, "animator"], [/^economics$/iu, "economist"], [/^aviation$/iu, "pilot"],
   [/^(?:डॉक्टर|मेडिकल|एमबीबीएस)$/u, "doctor"], [/^(?:इंजीनियर|इंजीनियरिंग)$/u, "engineer"], [/^(?:वकील|लॉ)$/u, "lawyer"], [/^पायलट$/u, "pilot"],
   [/^सीए$/u, "chartered accountant"], [/^मनोवैज्ञानिक$/u, "psychologist"], [/^(?:डिज़ाइनर|डिजाइनर)$/u, "designer"],
 ];
@@ -104,6 +107,22 @@ export function careerNamesIn(text: string): string[] {
     if (m !== null && !found.some((f) => m.index < f.end && f.at < m.index + m[0].length)) found.push({ at: m.index, end: m.index + m[0].length, name: c.name });
   }
   return found.sort((a, b) => a.at - b.at).map((f) => f.name);
+}
+
+/** Career names an answer may list that the table has no row for: a closed list, so nothing else of an earlier answer crosses into the question. */
+const OTHER_CAREERS_RE = /^(?:(?:operations|market|research|quantitative|risk|business|credit|investment|cyber\s?security|security|systems?|budget|insurance|policy|equity)\s+(?:research\s+)?(?:analysts?|researchers?)|statisticians?|mathematicians?|(?:investment\s+)?bankers?|(?:data|machine\s+learning|ai|cloud|devops)\s+engineers?|(?:web|game|app)\s+developers?|(?:cost\s+|management\s+)?accountants?|company\s+secretar(?:y|ies)|stock\s*brokers?|traders?|auditors?|(?:insurance\s+)?underwriters?|(?:management|tax|business)\s+consultants?|(?:maths?|mathematics|school|college)\s+(?:teachers?|professors?|lecturers?)|teachers?|professors?|physicists?|astronomers?|meteorologists?|ethical\s+hackers?|(?:product|marketing|project|hr)\s+managers?|entrepreneurs?|civil\s+servants?|urban\s+planners?|surveyors?|biologists?|chemists?|dentists?|veterinarians?|physiotherapists?|nutritionists?|geologists?|photographers?|film\s*makers?|illustrators?|writers?|translators?|chefs?|hotel\s+managers?|social\s+workers?|diplomats?)$/iu;
+const LABEL_LINE_RE = /^\s*(?:[-*\u2022]\s+|\d{1,2}[.)]\s+)?\**([\p{L}][\p{L}\p{M} '-]{1,40}?)\**(?:\s*\([^()\n]{1,20}\))?\**\s*:\**\s+\S/gmu;
+/**
+ * 29 Dec (w11 T-03): the careers an answer listed one per line ("Financial planner: ..."), by the words it used, in its order. The names are table careers or the closed
+ * list above; [] when fewer than two of them are table careers. Before this, a listed career the table does not hold left the years answer without a word.
+ */
+export function labelledCareers(answer: string): string[] {
+  const labels = [...new Set([...answer.matchAll(LABEL_LINE_RE)].map((m) => m[1]!.trim().toLowerCase().replace(/\s+/gu, " ")))];
+  const inTable = (x: string): boolean => CAREERS.some((c) => c.name === x || new RegExp(`^(?:${c.re.source})$`, c.re.flags).test(x)) || /^financial\s+advis[eo]rs?$/u.test(x);
+  const known = labels.filter((x) => inTable(x) || OTHER_CAREERS_RE.test(x));
+  // "Financial planner" and "Financial advisor" are one row: said once, by the first word used.
+  const once = known.filter((x, i) => { const row = careerOf(x)?.name; return row === undefined || known.findIndex((y) => careerOf(y)?.name === row) === i; });
+  return once.filter(inTable).length >= 2 ? once : [];
 }
 
 /**
