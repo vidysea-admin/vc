@@ -170,6 +170,51 @@ test("T-15 step 2: the Toronto TOEFL minimums for an undergraduate programme are
   assert.doesNotMatch(canadaScores("IELTS", "en")!.message, /Toronto: TOEFL/u, "an IELTS-only ask gets no TOEFL row");
 });
 
+test("29 Dec (w11, S-13): when the documents list replaces the model's text, no buttons stay behind for a question that went with it", async () => {
+  const lost = "Which test will you take, IELTS or TOEFL? You need transcripts, a language score, a CV and references.";
+  const context = [{ q: "How do I apply for a masters in Germany?", a: "Pick the course first." }, { q: "My IELTS test is done", a: "Good." }];
+  const r = await guest("what documents do I need for it?", lost, { context, next: "NEXT: Which test will you take, IELTS or TOEFL?\nOPTIONS: IELTS | TOEFL" });
+  assert.match(r.message!, /^Documents for a (?:German|master's)/u, r.message);
+  assert.doesNotMatch(r.message!, /Which test will you take/u);
+  assert.doesNotMatch(JSON.stringify(r.ui ?? {}), /"label":"(?:IELTS|TOEFL)"/u, "buttons without their question");
+});
+
+test("29 Dec (w11, T-15): the Canada scores stand by exam, IELTS first, then TOEFL, in three languages; one exam needs no headings", async () => {
+  const { canadaScores } = await import("../src/student/lang.js");
+  for (const lang of ["en", "hi-Latn", "hi"] as const) for (const masters of [false, true]) {
+    const lines = canadaScores("IELTS / TOEFL", lang, masters)!.message.split("\n");
+    const i = lines.indexOf("IELTS:"), t = lines.indexOf("TOEFL iBT:");
+    assert.ok(i === 1 && t === 5 && lines[8]!.startsWith("- ") && lines[9] === "", lines.join("\n"));
+    assert.deepEqual(lines.slice(2, 5).map((l) => l.replace(/:.*/u, "")), ["- University of Toronto", "- University of British Columbia", "- McGill University"]);
+    assert.ok(lines.slice(2, 5).every((l) => /^- [^:]+: \d\.\d/u.test(l)), "the score follows the name");
+    assert.deepEqual(lines.slice(2, 5).map((l) => l.match(/\d\.\d/gu)), [["6.5", "6.0", "7.0", "6.5"], ["6.5", "6.0"], ["6.5"]], "no figure moves");
+    const toefl = lines.slice(6, 9), of = (name: string): string => toefl.find((l) => l.startsWith(`- ${name}: `)) ?? "";
+    assert.match(of("University of British Columbia"), /: 90\/120 \(/u);
+    assert.match(of("McGill University"), /: 86\/120 \(/u);
+    assert.match(of("University of Toronto"), /4\.5.*4\.0.*89.*22/u);
+  }
+  for (const one of ["IELTS", "TOEFL"]) assert.doesNotMatch(canadaScores(one, "en")!.message, /^(?:IELTS|TOEFL iBT):$/mu);
+});
+
+test("29 Dec (w11, T-06): a page that opens with the reply is not offered as something the student can open; a place ask keeps the old line", async () => {
+  for (const [q, re] of [
+    ["take me to the career library", /^Here is Career Library on PathLynks\. You don't need to sign in to use it\.\nCareer Library: /u],
+    ["career library kholo", /^Career Library ka page yeh raha\. Iske liye sign-in zaroori nahi hai\.\n/u],
+    ["करियर लाइब्रेरी खोलो", /का पेज यह रहा। इसके लिए साइन-इन ज़रूरी नहीं है।\n/u],
+  ] as const) {
+    const r = await guest(q, "x", { partner: "pathlynks-preprod" });
+    assert.equal(r.hostAction?.type, "open", q);
+    assert.match(r.message!, re, q);
+    assert.doesNotMatch(r.message!, /You can open|khol sakte hain|खोल सकते हैं/u, q);
+  }
+  // On Vidysea the same words must not name PathLynks, and a page of the other site never moves this one.
+  const { catalogTool, pageOpensLine } = await import("../src/tools/catalog.js");
+  assert.equal(pageOpensLine("You can open Career Library on Vidysea without signing in.", catalogTool("career_library")!), "You can open Career Library on Vidysea without signing in.");
+  const where = await guest("where is the career library?", "x", { partner: "pathlynks-preprod" });
+  assert.equal(where.hostAction, undefined);
+  assert.match(where.message!, /You can open Career Library on PathLynks without signing in\./u);
+});
+
 test("T-20: an overview ask gets the fixed order and the level rule; an untold level in the closing question becomes the level question", async () => {
   const { guidanceHint } = await import("../src/student/graph.js");
   const hint = guidanceHint("Tell me about studying in the Netherlands");

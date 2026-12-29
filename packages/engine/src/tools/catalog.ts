@@ -2978,12 +2978,24 @@ export function renderToolLocation(t: CatalogTool, lang: Lang, signedIn = false,
   }
   return { ...shown, message: `${noneHere(t, from === "vidysea" ? "Vidysea" : "PathLynks", lang)} ${shown.message}` };
 }
+const OPENS_FREELY = (label: string, lang: Lang, site: string): string => ({ en: `You can open ${label} on ${site} without signing in.`, "hi-Latn": `Aap ${site} par ${label} bina sign-in kiye khol sakte hain.`, hi: `आप ${site} पर ${label} बिना साइन-इन किए खोल सकते हैं।` }[lang]);
+/** 29 Dec (w11, T-06, "take me to the career library"): the page moves with the reply, so the line says here it is, not that the student can open it. Any other text stays as it is. */
+export function pageOpensLine(message: string, t: CatalogTool): string {
+  const site = toolSite(t) === "vidysea" ? "Vidysea" : "PathLynks";
+  // A Hindi reply may have lost the English name in brackets by now (`withoutHindiToolBrackets`): both forms are read, and the one that stands is kept.
+  const forms: Array<[Lang, string]> = [["en", t.label], ["hi-Latn", t.label], ["hi", displayToolLabel(t, "hi")], ["hi", HINDI_TOOL_NAMES[t.id] ?? t.label]];
+  for (const [lang, label] of forms) {
+    const offer = OPENS_FREELY(label, lang, site);
+    if (message.includes(offer)) return message.replace(offer, () => ({ en: `Here is ${label} on ${site}. You don't need to sign in to use it.`, "hi-Latn": `${label} ka page yeh raha. Iske liye sign-in zaroori nahi hai.`, hi: `${label} का पेज यह रहा। इसके लिए साइन-इन ज़रूरी नहीं है।` }[lang]));
+  }
+  return message;
+}
 function renderToolLocationHere(t: CatalogTool, lang: Lang, signedIn: boolean): { message: string; sources: Source[] } {
   const site = toolSite(t) === "vidysea" ? "Vidysea" : "PathLynks";
   const purpose = lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose;
   const note = t.auth === "signed-in" && !signedIn ? " " + AFTER_SIGN_IN[lang] : "";
   const lead = t.auth === "guest" && !signedIn
-    ?{ en: `You can open ${t.label} on ${site} without signing in.`, "hi-Latn": `Aap ${site} par ${t.label} bina sign-in kiye khol sakte hain.`, hi: `आप ${site} पर ${displayToolLabel(t, lang)} बिना साइन-इन किए खोल सकते हैं।` }[lang]
+    ? OPENS_FREELY(lang === "hi" ? displayToolLabel(t, lang) : t.label, lang, site)
     : { en: `${t.label} is in your ${site} account${note}.`, "hi-Latn": `${t.label} aapke ${site} account mein hai${note}.`, hi: `${displayToolLabel(t, lang)} आपके ${site} अकाउंट में है${note}।` }[lang];
   // 8 Dec (PL-68): My Roadmap ends at /404 until the combined report exists, so the reply says when it opens and links a page that does open.
   const locked = LOCKED_UNTIL[t.id];

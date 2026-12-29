@@ -3004,8 +3004,11 @@ export function canadaScores(exams: string, lang: ReplyLang, masters = false, le
     ...(ielts ? [`- University of Toronto: IELTS 6.5 (${ug}, ${part} 6.0), 7.0 (${pg}, ${part} 6.5)`, `- University of British Columbia: IELTS 6.5 (${ug} / ${pg}, ${part} 6.0)`, `- McGill University: IELTS 6.5 (${ug} / ${pg})`] : []),
     ...(toefl ? (masters ? [`- University of British Columbia: TOEFL iBT 90/120 (${ug} / ${pg})`, `- McGill University: TOEFL iBT 86/120 (${pg})`, words.torontoToefl] : [words.torontoToefl, `- University of British Columbia: TOEFL iBT 90/120 (${ug} / ${pg})`, `- McGill University: TOEFL iBT 86/120 (${pg})`]) : []),
   ];
+  // 29 Dec (w11, T-15): with both exams asked the rows stand by exam under its name, and a row says only the score.
+  const byExam = (head: string, own: string[]): string[] => [`${head}:`, ...own.map((x) => x.replace(`: ${head} `, ": "))];
+  const shown = ielts && toefl ? [...byExam("IELTS", rows.slice(0, 3)), ...byExam("TOEFL iBT", rows.slice(3))] : rows;
   return {
-    message: `${words.head}\n${rows.join("\n")}\n\n${words.tail}\n\n${words.ask}`,
+    message: `${words.head}\n${shown.join("\n")}\n\n${words.tail}\n\n${words.ask}`,
     // 29 Dec (T-15): the score reply gets next steps for Canada (fixed asks that name the place).
     // 29 Dec (steps repair): when the level is known the finder text carries it, so the ask opens the right finder.
     chips: words.next.map(([label, ask], i) => ({ label, ask: i === 2 && level !== undefined ? ({ en: `Help me find ${level === "master" ? "master's" : "bachelor's"} programs in Canada`, "hi-Latn": `Canada mein ${level === "master" ? "master's" : "bachelor's"} programs dhundhne mein madad karo`, hi: `कनाडा में ${level === "master" ? "मास्टर्स" : "बैचलर्स"} प्रोग्राम खोजने में मदद करो` } as const)[lang] : ask })),
