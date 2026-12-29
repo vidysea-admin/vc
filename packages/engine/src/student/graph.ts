@@ -3879,9 +3879,9 @@ function waitingLine(input: StudentTurnInput, saved: readonly string[], replyLan
   const list = [...new Set(names)];
   if (list.length === 0) return "";
   const n = list.length, joined = list.join("; ");
-  return [`${n} ${n === 1 ? "point waits" : "points wait"} for your OK: ${joined}. You can confirm or reject ${n === 1 ? "it" : "them"} under the "What I remember" button.`,
-    `${n} baat${n === 1 ? "" : "ein"} aapke OK ka intezaar kar rahi ${n === 1 ? "hai" : "hain"}: ${joined}. ${n === 1 ? "Ise" : "Inhein"} "What I remember" button mein confirm ya reject kar sakte hain.`,
-    `${n} बात${n === 1 ? "" : "ें"} आपकी मंज़ूरी का इंतज़ार कर रही ${n === 1 ? "है" : "हैं"}: ${joined}। ${n === 1 ? "इसे" : "इन्हें"} "What I remember" बटन में पक्का या रद्द कर सकते हैं।`][lang]!;
+  return [`${n} ${n === 1 ? "point waits" : "points wait"} for your OK: ${joined}. You told me ${n === 1 ? "this" : "these"} in chat, and ${n === 1 ? "it is" : "they are"} saved only if you confirm ${n === 1 ? "it" : "them"} under the "What I remember" button.`,
+    `${n} baat${n === 1 ? "" : "ein"} aapke OK ka intezaar kar rahi ${n === 1 ? "hai" : "hain"}: ${joined}. ${n === 1 ? "Yeh aapne chat mein bataya tha" : "Yeh aapne chat mein batayi thin"}; "What I remember" button mein confirm karne par hi save ${n === 1 ? "hoga" : "hongi"}.`,
+    `${n} बात${n === 1 ? "" : "ें"} आपकी मंज़ूरी का इंतज़ार कर रही ${n === 1 ? "है" : "हैं"}: ${joined}। ${n === 1 ? "यह आपने चैट में बताया था" : "ये आपने चैट में बताई थीं"}; "What I remember" बटन में पुष्टि करने पर ही सेव ${n === 1 ? "होगा" : "होंगी"}।`][lang]!;
 }
 function profileMemoryReply(input: StudentTurnInput, replyLang: ReplyLang): string | undefined {
   if (input.mode !== "authenticated") return undefined;

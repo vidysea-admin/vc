@@ -2728,7 +2728,7 @@
         // 28 Dec: two graders read the bare "Sources" with nothing to count as an empty line; the label now says what the answer rests on
         // 29 Dec (S-HI): the label follows the reply's own script and the student's last line, in Hindi, Hinglish or English (a signed-in chat has no fixed page language).
         var bl10 = lang === "hi" || /[\u0900-\u097f]/.test(m) ? "hi" : lastSaidHinglish() || hinglishCount(m) >= 2 ? "hi-Latn" : subjectLang() === "hi" ? "hi" : "en";
-        var heading = el(doc, "summary", "lbl", bl10 === "hi" ? "सामान्य जानकारी पर आधारित (कृपया जाँच लें)" : bl10 === "hi-Latn" ? "Aam jaankari par based (please check kar lein)" : "Based on general knowledge (please check)");
+        var heading = el(doc, "summary", "lbl", bl10 === "hi" ? "सामान्य जानकारी पर आधारित (कृपया जाँच लें)" : bl10 === "hi-Latn" ? "Yeh aam jaankari hai, ek baar check kar lein" : "Based on general knowledge (please check)");
         var bl = el(doc, "div", "srclist");
         var note = el(doc, "span", "basisnote", bl10 === "hi" ? "यह जवाब मेरी अपनी जानकारी पर आधारित है। मुझे कोई प्रासंगिक स्रोत नहीं मिला।" : bl10 === "hi-Latn" ? "Yeh jawab meri apni jaankari se hai; mujhe is par koi source nahi mila." : "From my own knowledge: I did not find a relevant source.");
         if (lang || bl10 !== "en") {

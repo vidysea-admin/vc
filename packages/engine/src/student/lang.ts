@@ -1462,9 +1462,9 @@ export const sameCriteriaHint = (places: readonly [string, string], feesBelow = 
 /** "None finished yet" and "started, not finished": the two states in which there are no results to read. The site counts what the student started,
  *  not what the school assigned, so a zero never says that nothing is assigned. Hindi and Hinglish not human-vetted. */
 export function noResultsLine(lang: "en" | "hi-Latn" | "hi", started: { count: number } | undefined): string {
-  if (!started) return { en: "You haven't finished any PathLynks assessment yet. Assessments appear under Know Yourself once your school assigns them, and your results show there after you finish one.",
-    "hi-Latn": "Aapne abhi koi PathLynks assessment poora nahi kiya hai; school ke assign karne par assessments Know Yourself mein dikhte hain, aur poora karne par results bhi wahin aate hain.",
-    hi: "आपने अभी कोई PathLynks असेसमेंट पूरा नहीं किया है; स्कूल के असाइन करने पर असेसमेंट Know Yourself में दिखते हैं, और पूरा करने पर नतीजे भी वहीं आते हैं।" }[lang];
+  if (!started) return { en: "You haven't finished any PathLynks assessment yet. Assessments appear under Know Yourself once your school assigns them, and your results show there after you finish one. When you can, start with Career Interest: it shows which kinds of work you would enjoy.",
+    "hi-Latn": "Aapne abhi koi PathLynks assessment poora nahi kiya hai; school ke assign karne par assessments Know Yourself mein dikhte hain, aur poora karne par results bhi wahin aate hain. Ho sake to Career Interest se shuru karein: usse pata chalta hai ki aapko kaisa kaam pasand aayega.",
+    hi: "आपने अभी कोई PathLynks असेसमेंट पूरा नहीं किया है; स्कूल के असाइन करने पर असेसमेंट Know Yourself में दिखते हैं, और पूरा करने पर नतीजे भी वहीं आते हैं। हो सके तो Career Interest से शुरू करें: उससे पता चलता है कि आपको कैसा काम पसंद आएगा।" }[lang];
   const n = started.count;
   return lang === "hi" ? `आपने ${n > 0 ? `${n} असेसमेंट` : "कुछ असेसमेंट"} शुरू किए हैं पर पूरे नहीं किए; नतीजे देखने के लिए उन्हें Know Yourself में पूरा करें।`
     : lang === "hi-Latn" ? `Aapne ${n > 0 ? `${n} assessment` : "kuch assessment"} shuru kiye hain par poore nahi kiye; results dekhne ke liye unhe Know Yourself mein poora karein.`
@@ -1575,7 +1575,9 @@ export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ide
   // 24 Dec (S-25, S-WN): the full notice stands once in a talk; the next reply says in one short line that this is still no assessment result.
   const none1 = none.split(/(?<=[.;।])\s/u)[0]!.replace(/;$/u, ".");
   const told = earlier.some((m) => m.role !== "user" && (m.text.includes(TOLD_CAREERS[lang].from) || m.text.includes(TOLD_CAREERS[lang].again)));
-  return `${told ? TOLD_CAREERS[lang].again : `${none1} ${TOLD_CAREERS[lang].from}`}\n\n${kept}${more}`;
+  // 29 Dec (S-25, both graders): the reply before this one already said that nothing is finished; only where the ideas come from is new.
+  const toldNone = noneSaid(earlier.filter((m) => m.role !== "user").at(-1)?.text ?? "") || resultsJustTold(earlier.map((m) => ({ role: m.role ?? "assistant", text: m.text })));
+  return `${told ? TOLD_CAREERS[lang].again : toldNone ? TOLD_CAREERS[lang].from : `${none1} ${TOLD_CAREERS[lang].from}`}\n\n${kept}${more}`;
 }
 export const TOLD_CAREERS_HINT =
   " The student has finished no assessment, so there is no match list and no result to quote. When the text asks which careers fit or match them, name two or three career directions, each tied to one saved detail in memory, in two short sentences. When it asks why one of them fits, take the career named first in the last assistant message in memory, or else the one closest to the saved details, name every saved detail that points to it, say what that work does with each of them, and give one concrete thing worth checking; do not repeat the sentences of the earlier reply. Never call them results, scores or matches. 29 Dec: give the student's own facts as the reasons in plain words, as a person would ('you like building drones', 'you are in the coding club'), never in form language such as 'within your stated budget', 'your saved interest' or 'as stated'; a budget is named only as they said it, and a reason is never a definition of the career. 29 Dec: never write that no assessment is needed (the reply already says none is finished), and name a target country only when a saved detail in memory says it; take it from there, never from earlier messages or a value that is still waiting.";
@@ -2906,7 +2908,7 @@ export function analystPay({ market, both }: AnalystAsk): { message: string; sou
           ? "In Germany, the middle half of full-time workers in the specialist group that includes data analysts earned €4,732–€7,357 gross per month. The median was €5,924. Over twelve months that is about €56,784–€88,284, with a median near €71,088.\n\n" +
             "Germany’s Federal Employment Agency groups data analysts with other database specialists. These are 2025 figures for the whole group, not a starting salary or take-home pay. Checked 17 Dec 2026.\n\n" + side + "Are you looking at your first job or an experienced role?"
           : "In India, Indeed reports a typical data analyst salary range of ₹3,00,759–₹12,44,584 per year. The average is ₹6,11,817 per year.\n\n" +
-            "This estimate uses 459 salaries from job postings over 36 months, updated 5 Dec 2026 and checked 17 Dec 2026. It covers different experience levels, so a starting offer may differ.\n\n" + side + "Which city and experience level should we compare?",
+            "This estimate uses 459 salaries from job postings between December 2023 and December 2026 (updated 5 Dec 2026, checked 17 Dec 2026). It covers different experience levels, so a starting offer may differ.\n\n" + side + "Which city and experience level should we compare?",
     sources: germany ? [de, ...(both ? [inr] : [])] : [inr, ...(both ? [de] : [])],
   };
 }

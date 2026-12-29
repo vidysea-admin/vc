@@ -3883,8 +3883,8 @@ export function isForumSource(s: { url?: unknown; title?: unknown } | null | und
   }
   // Review A (00049): a malformed grounding item (null, a string) never throws here; webSources drops it later.
   const title = typeof s?.title === "string" ? s.title.toLowerCase().replace(/\.$/, "") : "";
-  // 29 Dec (T-08, T-11, both graders): personal blogs and social pages too.
-  const forum = /(?:^|\.)(?:quora\.com|reddit\.com|brainly\.[a-z.]+|answers\.com|chegg\.com|youtube\.com|youtu\.be|medium\.com|blogspot\.[a-z.]+|wordpress\.com|substack\.com|tumblr\.com|facebook\.com|instagram\.com|linkedin\.com|pinterest\.[a-z.]+|tiktok\.com|twitter\.com|x\.com)$/;
+  // 29 Dec (T-08, T-11, both graders): personal blogs and social pages too; S-HI: sites where anyone uploads a document.
+  const forum = /(?:^|\.)(?:quora\.com|reddit\.com|brainly\.[a-z.]+|answers\.com|chegg\.com|youtube\.com|youtu\.be|medium\.com|blogspot\.[a-z.]+|wordpress\.com|substack\.com|tumblr\.com|facebook\.com|instagram\.com|linkedin\.com|pinterest\.[a-z.]+|tiktok\.com|twitter\.com|x\.com|scribd\.com|slideshare\.net|studocu\.com|coursehero\.com)$/;
   return forum.test(host) || forum.test(title);
 }
 export function signInCopy(partner: string | undefined, gaveDetail: boolean, replyLang: ReplyLang = "en"): string {

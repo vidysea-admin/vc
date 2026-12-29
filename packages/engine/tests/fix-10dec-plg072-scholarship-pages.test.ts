@@ -109,7 +109,7 @@ test("Ireland scholarships: localise the offer, fee status and both Indian deadl
     ["आयरलैंड में भारतीय छात्रों के लिए स्कॉलरशिप हैं क्या?", "hi"],
   ] as const) {
     const result = scholarshipFallback(question, lang, true)!;
-    assert.equal(result.sources.length, 4);
+    assert.equal(result.sources.length, 5);
     assert.match(result.message, /€10,000/);
     assert.match(result.message, /non-EU/);
     assert.match(result.message, /offer|ऑफ़र/i);
@@ -120,11 +120,11 @@ test("Ireland scholarships: localise the offer, fee status and both Indian deadl
   }
 });
 
-test("28 Dec (T-15): the Ireland answer is two short numbered lists in all three languages, with the same dates and amounts", () => {
+test("28 Dec (T-15): the Ireland answer is three short numbered lists in all three languages, with the same dates and amounts", () => {
   for (const lang of ["en", "hi-Latn", "hi"] as const) {
     const t = IRELAND_SCHOLARSHIPS[lang], lines = t.split("\n");
-    assert.deepEqual(lines.filter((l) => /^\d\. /u.test(l)).map((l) => l[0]), ["1", "2"], lang);
-    assert.equal(lines.filter((l) => l.startsWith("• ")).length, 8, lang);
+    assert.deepEqual(lines.filter((l) => /^\d\. /u.test(l)).map((l) => l[0]), ["1", "2", "3"], lang);
+    assert.equal(lines.filter((l) => l.startsWith("• ")).length, 10, lang);
     assert.ok(Math.max(...lines.map((l) => l.length)) <= 200, `${lang}: no long paragraph`);
     for (const fact of ["50%", "100%", "28", "31", "€10,000", "60", "2027", "25", "17"]) assert.ok(t.includes(fact), `${lang}: ${fact}`);
   }

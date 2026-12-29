@@ -8900,7 +8900,7 @@ test("29 Dec S-HI: the general-knowledge note is in Hinglish and Hindi when the 
   ] }) : null);
   const q = setup(AUTH_CFG(), { fetch: f }); await q.h.ready; q.h.open();
   const heads = q.log.findAll(hasClass("basis")).map((n) => byClass(n, "lbl").textContent);
-  assert.deepEqual(heads, ["Aam jaankari par based (please check kar lein)", "सामान्य जानकारी पर आधारित (कृपया जाँच लें)"]);
+  assert.deepEqual(heads, ["Yeh aam jaankari hai, ek baar check kar lein", "सामान्य जानकारी पर आधारित (कृपया जाँच लें)"]);
   q.h.destroy();
 });
 
