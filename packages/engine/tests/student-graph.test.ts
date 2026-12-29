@@ -5403,6 +5403,10 @@ test("29 Dec (S-27): asked about the other site's chat, the points this site hol
   // nothing that names a place and a study is held: the honest line alone, asking for one line back
   const bare = await crossed([], [saved[0]!]);
   assert.match(bare?.message ?? "", /Tell me in a line what you were asking there/u);
+  // review: a question that holds the student's name is not said back, also when the name is a country's
+  const plain = async (last: string) => { const x = talk([last, "Here is a plan."]); return (await sideWorld({ move }).signed("What was I asking about?", x)).response.message ?? ""; };
+  assert.match(await plain("How do I apply for a masters in Germany?"), /How do I apply for a masters in Germany\?/u);
+  assert.doesNotMatch(await plain("I am Georgia, which masters in UK should I pick?"), /Georgia/u);
   // a saved country is used when none waits
   assert.match((await crossed([waitingFacts[6]!], saved))?.message ?? "", /Masters in Computer Science; Canada\./u);
 });

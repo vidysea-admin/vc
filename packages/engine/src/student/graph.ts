@@ -3736,8 +3736,8 @@ function lastQuestionReply(input: StudentTurnInput, lang: ReplyLang): string | u
   if (input.mode !== "authenticated" || !input.memory) return undefined;
   const q = input.memory.messages.filter((m) => m.role === "user" && m.text.trim() !== "" && m.text.trim() !== OUTCOME_TURN_TEXT && !ASKED_BEFORE_RE.test(m.text)).at(-1)?.text.replace(/\s+/gu, " ").trim();
   // Only a plain study or career question is said back: never one that may show distress, and none with a contact detail.
-  // 29 Dec: a country name ("masters in Germany") is a study place, not a contact detail: it withholds no question.
-  const last = q !== undefined && !namesOtherSite(input.text, input.auth.tenantId) && (distressAsk(q) || HARD_LINE_RE.test(q) || maskGuestIdentifiers(q).spans.some((x) => countriesInLocalized(x.text).length === 0) || !(saysStudy(q) || asksAFact(q) || STUDY_WORD_RE.test(q))) ? undefined : lastQuestionLine(q, lang, input.text, input.auth.tenantId);
+  // 29 Dec: a country name ("masters in Germany") is a study place, not a contact detail: it withholds no question; a person's name that is also a country (Georgia) still does.
+  const last = q !== undefined && !namesOtherSite(input.text, input.auth.tenantId) && (distressAsk(q) || HARD_LINE_RE.test(q) || maskGuestIdentifiers(q).spans.some((x) => x.tag !== "CITY" || countriesInLocalized(x.text).length === 0) || !(saysStudy(q) || asksAFact(q) || STUDY_WORD_RE.test(q))) ? undefined : lastQuestionLine(q, lang, input.text, input.auth.tenantId);
   // "What is my budget and what was I asking about?": the detail asked by name is said too.
   const also = last && recallReply(input, [...input.text.matchAll(OWN_DETAIL_RE)].map((m) => m[1]!).slice(0, 3), lang);
   return also ? `${also}\n\n${last}` : last;

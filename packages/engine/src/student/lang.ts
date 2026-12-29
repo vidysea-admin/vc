@@ -2999,7 +2999,7 @@ export const UNI_WORD_RE = /\b(?:universit|college|course|program)|यूनि�
 /** 23 Dec (S-27): the student's last question, given back in their own words. NOT human-vetted yet in Hindi and Hinglish. */
 const sitePair = (tenantId: string): readonly [string, string] => tenantId.startsWith("vidysea") ? ["PathLynks", "Vidysea"] : ["Vidysea", "PathLynks"];
 /** Does the ask name the OTHER of the two sites? Its chat is not read here. */
-export const namesOtherSite = (asked: string, tenantId: string): boolean => tenantId !== "" && (sitePair(tenantId)[0] === "PathLynks" ? /path\s*l[iy]nks?|पाथ\s*लिंक/iu : /vid[yh]+a?sea|विडीसी|विद्यासी/iu).test(asked);
+export const namesOtherSite = (asked: string, tenantId: string): boolean => tenantId !== "" && (sitePair(tenantId)[0] === "PathLynks" ? /path\s*l[iy]n(?:ks?|x)|पाथ\s*लिंक/iu : /vid[yh]+a?\s*sea|व[िी]डीसी|विद्यासी/iu).test(asked);
 /** 29 Dec (S-27): the honest line with the points this site holds of the same student ("Masters in Computer Science; Germany"), to go on with. Hindi and Hinglish NOT human-vetted. */
 export function otherSiteWithPoints(points: readonly string[], lang: ReplyLang, tenantId: string): string {
   const [other, here] = sitePair(tenantId), said = points.join("; ");
