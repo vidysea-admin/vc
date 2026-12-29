@@ -46,3 +46,17 @@ test("graph: a confirmed level is used without the 'waiting' note; no level know
   const none = (await turn(ASK, LEAN)).message ?? "";
   assert.doesNotMatch(none, /international bachelor's/);
 });
+
+import { addressedToYou } from "../src/tools/catalog.js";
+test("a closing question about what matters most is put to the student, not to 'them'", () => {
+  assert.equal(addressedToYou("Germany is cheap.\n\nWhich one thing matters most to them: a lower cost, courses taught in English, or work after the degree?"),
+    "Germany is cheap.\n\nWhich one thing matters most to you: a lower cost, courses taught in English, or work after the degree?");
+  assert.equal(addressedToYou("Which matters more for them: cost or work options?"), "Which matters more for you: cost or work options?");
+  assert.equal(addressedToYou("Aapke liye sabse zaroori kya hai? Kharcha ya kaam? Sabse zyada zaroori unke liye kya hai?"), "Aapke liye sabse zaroori kya hai? Kharcha ya kaam? Sabse zyada zaroori aapke liye kya hai?");
+  assert.equal(addressedToYou("सबसे ज़रूरी बात उनके लिए क्या है?"), "सबसे ज़रूरी बात आपके लिए क्या है?");
+  assert.equal(addressedToYou("माता-पिता के लिए सबसे ज़रूरी बात उनके लिए क्या है?"), "माता-पिता के लिए सबसे ज़रूरी बात उनके लिए क्या है?");
+});
+test("close misses: 'them' for parents, universities or a statement stays", () => {
+  for (const t of ["What matters most to them, your parents: the cost or the city?", "Do the universities say what matters most to them?", "Which one thing matters most to them, the colleges?",
+    "Germany and Ireland matter to them.", "Should I tell them about the fees?", "Would you like me to open them?", "Do your parents think cost matters most to them?"]) assert.equal(addressedToYou(t), t, t);
+});

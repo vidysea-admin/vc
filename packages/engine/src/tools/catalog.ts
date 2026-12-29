@@ -694,6 +694,21 @@ export function withoutKnownLevelQuestion(message: string, known: "bachelor" | "
     return kept;
   }).filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n").replace(/\n{3,}/gu, "\n\n").trim();
 }
+/**
+ * 29 Dec (T-24, phone): the student is always addressed directly. "Which one thing matters most to them?" asked of the student says "to you". Only a question that has no one else
+ * in it (no parents, universities, colleges, employers, friends or "they") and says "matters ... to them" (or the Hinglish and Hindi of it) is changed; any other "them" stays.
+ */
+const OTHERS_NAMED = /(?<![\p{L}\p{M}])(?:parents?|mother|father|mom|dad|family|friends?|universit\w*|colleges?|schools?|employers?|companies|teachers?|counsellors?|they|their|applicants?|students?|mummy|papa|ghar\s+wale|दोस्त|माता|पिता|परिवार|यूनिवर्सिटी|कॉलेज)(?![\p{L}\p{M}])/iu;
+const MATTERS_THEM = /(?<![\p{L}\p{M}])((?:matter|matters|mattered|count|counts|is\s+important|are\s+important|are\s+most\s+important)(?:\s+(?:the\s+)?(?:most|more|first))?\s+)(to|for)\s+them(?![\p{L}\p{M}])/giu;
+const MATTERS_UNKE = /(?<![\p{L}\p{M}])((?:sabse\s+(?:zyada\s+)?(?:zaroori|important|matter\s+karta\s+hai|matter\s+karti\s+hai)|zyada\s+(?:zaroori|important))[^?\n]{0,30}?\s)unke\s+liye(?![\p{L}\p{M}])/giu;
+const MATTERS_UNKE_HI = /(सबसे\s+(?:ज़्यादा|ज्यादा)?\s*(?:ज़रूरी|जरूरी|अहम|महत्वपूर्ण)[^?\n]{0,30}?\s)उनके\s+लिए/gu;
+export function addressedToYou(message: string): string {
+  if (!/[?？]/u.test(message) || !/them|unke|उनके/iu.test(message)) return message;
+  return message.split("\n").map((line) => line.split(/(?<=[.!?।？])\s+/u).map((sentence) => {
+    if (!/[?？]\s*$/u.test(sentence) || OTHERS_NAMED.test(sentence)) return sentence;
+    return sentence.replace(MATTERS_THEM, "$1$2 you").replace(MATTERS_UNKE, "$1aapke liye").replace(MATTERS_UNKE_HI, "$1आपके लिए");
+  }).join(" ")).join("\n");
+}
 /** 29 Dec (S-24): when the level comes only from a detail that still waits for the student's yes, the fee lines say so in a few words. */
 export const LIKELY_LEVEL_NOTE = {
   master: { en: "I am showing master's fees, as the detail waiting for your OK says master's. Tell me if that is wrong.", "hi-Latn": "Main master's ki fees dikha raha hoon, kyunki aapke OK ka intezaar kar rahi baat mein master's hai. Galat ho to bataiye.", hi: "मैं मास्टर्स की फीस दिखा रहा हूँ, क्योंकि आपकी मंज़ूरी का इंतज़ार कर रही बात में मास्टर्स है। गलत हो तो बताइए।" },

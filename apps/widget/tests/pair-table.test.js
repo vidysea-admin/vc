@@ -188,3 +188,16 @@ test("general-knowledge label: no source -> says so (English and Hindi); real so
   assert.deepEqual(summaries(withSrc), ["Sources (1)"]);
   withSrc.h.destroy();
 });
+
+// 29 Dec (S-24): a comparison that arrives as a "note" (no_sourced_answer, general knowledge) is a real table too, and a note line after the block stays text below it.
+test("pair table: a general-knowledge reply (shown as a note) also draws the table; trailing notes stay text", async () => {
+  const lines = BLOCK.en.concat(["I am showing master's fees, as the detail waiting for your OK says master's. Tell me if that is wrong."]);
+  const text = "I would lean towards Ireland.\n\n" + lines.join("\n\n").replace(/\n\n/g, "\n");
+  const q = mount(text, { extra: { state: "no_sourced_answer", answerBasis: "model_knowledge" } });
+  await q.ask("Germany or UK?");
+  const tables = q.log.findAll(hasCls("vc-records"));
+  assert.equal(tables.length, 1, "one real table in the note bubble");
+  assert.equal(rows(tables[0]).length, 5);
+  assert.ok(!q.log.textContent.includes("| "), "no pipe text");
+  q.h.destroy();
+});
