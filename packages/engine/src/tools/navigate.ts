@@ -2697,6 +2697,15 @@ export function shortlistItem(text: string): string | undefined {
     .replace(/^\s*(?:(?:hi|hello|hey|ok|okay|please|pls|plz|kindly|can|could|will|would|you|कृपया)[,\s]+)*/iu, "").replace(/(?:[,\s]+(?:please|pls|plz|ko|को|for me))+\s*$/iu, "");
   return rest.replace(/\s+/gu, " ").trim();
 }
+/** 30 Dec (w16 speed): the one university an add item writes in full after "at" or "from", beside a programme ("masters in computer science at University of Kassel"), or undefined.
+ *  The site's search for that name alone answers in well under a second, the one for the whole ask in 3 to 7 s. Several names, a short name ("TUM") and an item without a programme give none. */
+export function shortlistUniversityWords(item: string): string | undefined {
+  const t = item.normalize("NFC").replace(/\s+/gu, " ").trim();
+  if (t.length > 160 || /[,;|&\n]|(?<![\p{L}\p{M}])(?:and|or|plus|aur|ya)(?![\p{L}\p{M}])/iu.test(t)) return undefined;
+  const m = /^(.{3,100})\s+(?:at|from)\s+(?:the\s+)?(.{3,70})$/iu.exec(t);
+  if (!m || !namesAPick(m[1]!) || !/^[\p{L}.'’-]+(?:\s+[\p{L}.'’-]+){0,6}$/u.test(m[2]!) || !/(?<![\p{L}\p{M}])(?:universit\p{L}*|institut\p{L}*|college|hochschule)(?![\p{L}\p{M}])/iu.test(m[2]!)) return undefined;
+  return /(?<![\p{L}\p{M}])(?:at|from|in)(?![\p{L}\p{M}])/iu.test(m[2]!.replace(/(?<![\p{L}\p{M}])(?:universit\p{L}*|institute)\s+of\b/giu, " ")) ? undefined : m[2]!;
+}
 /** VY-G-097: the site answered and lists nothing (total 0, no rows), as opposed to a failed or malformed reply. */
 export function isEmptySiteSearch(body: unknown): boolean {
   const data = (body as { data?: unknown } | null | undefined)?.data as { total?: unknown; universities?: unknown } | null | undefined;

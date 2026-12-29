@@ -1,0 +1,156 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { type GenerateRequest } from "@vc/providers";
+import { runStudentTurn, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
+import { shortlistUniversityWords } from "../src/tools/navigate.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
+
+const vy = "vidysea-dev", pl = "pathlynks-preprod";
+const hex = (n: number) => String(n).padStart(24, "b");
+const course = (n: number, course_name: string) => ({ course_id: hex(n), course_name });
+const KASSEL = { id: hex(1), name: "University of Kassel", city: "Kassel", country: "Germany", courses: [course(11, "Master of Science in Computer Science"), course(12, "Bachelor of Science in Physics"), course(13, "Master of Science in Nanostructure Science")] };
+const ROSTOCK = { id: hex(2), name: "University of Rostock", city: "Rostock", country: "Germany", courses: [course(21, "Master of Science in Computer Science"), course(22, "Master of Science in Computer Science International")] };
+const MANY = { id: hex(3), name: "University of Many", city: "Manytown", country: "Germany", courses: Array.from({ length: 20 }, (_, i) => course(100 + i, i === 7 ? "Master of Science in Computer Science" : `Master of Science in Subject ${i}`)) };
+const dec = (over: Partial<DecideOutput> = {}): DecideOutput =>
+  ({ intent: "navigate_steps", readers: [], page: null, refersTo: "none", lang: "en", move: "add_to_shortlist", searchText: null, countries: [], question: null, options: [], picks: [], ...over });
+const deciding = (out: DecideOutput, log: string[] = [], delayMs = 0): Partial<StudentGraphDeps> => ({
+  understand: { provider: { kind: "mock", model: "decide-fake", generate: async <T,>(_req: GenerateRequest<T>): Promise<T> => { if (delayMs) await new Promise((r) => setTimeout(r, delayMs)); log.push("decide-done"); return out as T; } }, env: { VC_UNDERSTAND_MODE: "decide" }, onTurn: () => undefined },
+});
+const world = (over: Partial<StudentGraphDeps>): StudentGraphDeps => ({ kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW,
+  hasPriorFlag: NO_PRIOR_FLAG, ...over }) as StudentGraphDeps;
+const student = (text: string, over: Partial<StudentGraphDeps>, tenantId = vy, probe?: { remainingMs: () => number }) =>
+  runStudentTurn(world(over), { mode: "authenticated", auth: { role: "student", tenantId, studentId: "syn-owner" }, threadId: "t", turnId: "r", text, memory: { revision: "r", messages: [], facts: [] } } as never, probe);
+/** The site's search: the answer depends on the words asked, as the live one does (a university name alone lists that university's programmes). */
+function site(answer: (q: string) => unknown, log: string[] = []) {
+  const asked: { q: string; timeoutMs: number | undefined }[] = [];
+  return { asked, deps: { siteSearchTenants: [vy], siteSearch: { search: async (s: { url: string }, o?: { timeoutMs?: number }) => {
+    const q = new URL(s.url).searchParams.get("q") ?? "";
+    asked.push({ q, timeoutMs: o?.timeoutMs }); log.push("search:" + q);
+    const a = answer(q); if (a instanceof Error) throw a; return a;
+  } } } as unknown as Partial<StudentGraphDeps> };
+}
+const body = (...u: unknown[]) => ({ data: { total: u.length, universities: u } });
+const byUniversity = (q: string) => /kassel/i.test(q) ? body(KASSEL) : /rostock/i.test(q) ? body(ROSTOCK) : /many/i.test(q) ? body(MANY) : body();
+type Confirm = { component: string; fields?: { label: string; value: string }[]; button?: { action: { inputs: Record<string, string> } } };
+const picks = (ui: unknown) => ((ui as { updateComponents?: { components: Confirm[] } }[] | undefined) ?? []).flatMap((m) => m.updateComponents?.components ?? []).filter((c) => c.component === "ConfirmCard");
+const ids = (ui: unknown) => picks(ui).map((c) => c.button?.action.inputs["programme_id"]);
+
+test("shortlistUniversityWords: only one university written in full after at/from, beside a programme", () => {
+  assert.equal(shortlistUniversityWords("masters in computer science at University of Kassel"), "University of Kassel");
+  assert.equal(shortlistUniversityWords("MSc Computer Science from the University of Toronto"), "University of Toronto");
+  assert.equal(shortlistUniversityWords("computer science at Technical University of Munich"), "Technical University of Munich");
+  for (const t of ["University of Kassel", "add it", "MSc Computer Science at TUM", "MSc CS at University of Kassel and University of Rostock",
+    "MSc CS at University of Kassel, University of Rostock", "computer science in Germany", "masters at the library", "at University of Kassel"])
+    assert.equal(shortlistUniversityWords(t), undefined, t);
+});
+
+test("shortlist speed: the university alone is searched at once, beside the decide call, and the card comes from that one search", async () => {
+  const log: string[] = [], s = site(byUniversity, log);
+  const out = await student("add masters in computer science at University of Kassel to my shortlist", { ...s.deps, ...deciding(dec({ searchText: "masters in computer science University of Kassel" }), log, 80) });
+  assert.deepEqual(ids(out.response.ui), [hex(11)], out.response.message);
+  assert.equal(s.asked.length, 1);
+  assert.equal(s.asked[0]!.q, "University of Kassel");
+  assert.equal(s.asked[0]!.timeoutMs, 10_000);
+  assert.deepEqual(log, ["search:University of Kassel", "decide-done"], "the search started before the decide call ended");
+  assert.match(out.response.message ?? "", /tick the box and press Shortlist\. Nothing is added before that/);
+});
+
+test("shortlist speed: the decide call is wrong or silent: the same card; the programme whose whole name was said wins over a longer one", async () => {
+  for (const decided of [dec(), dec({ intent: "off_topic", move: "answer" }), dec({ searchText: "masters in computer science University of Rostock" })]) {
+    const s = site(byUniversity);
+    const out = await student("add masters in computer science at University of Rostock to my shortlist", { ...s.deps, ...deciding(decided) });
+    assert.deepEqual(ids(out.response.ui), [hex(21)], JSON.stringify(decided));
+    assert.equal(s.asked.length, 1);
+  }
+});
+
+test("shortlist speed: no match, wrong university or a cut list: the full search still runs and a near miss is never offered", async () => {
+  // no such programme at the university: the full search is asked and the answer is the honest one
+  let s = site(byUniversity);
+  let out = await student("add masters in marine biology at University of Kassel to my shortlist", { ...s.deps, ...deciding(dec()) });
+  assert.equal(picks(out.response.ui).length, 0);
+  assert.equal(s.asked.length, 2);
+  assert.match(out.response.message ?? "", /could not find/i);
+  // the site lists another university for that name: not offered from the quick search
+  s = site((q) => (q === "University of Kassel" ? body(ROSTOCK) : body()));
+  out = await student("add masters in computer science at University of Kassel to my shortlist", { ...s.deps, ...deciding(dec()) });
+  assert.equal(picks(out.response.ui).length, 0);
+  assert.equal(s.asked.length, 2);
+  // a university with a full page of programmes may have more than the page shows: the full search decides
+  s = site((q) => (q === "University of Many" ? body(MANY) : body(KASSEL)));
+  out = await student("add masters in computer science at University of Many to my shortlist", { ...s.deps, ...deciding(dec()) });
+  assert.equal(s.asked.length, 2);
+  assert.equal(picks(out.response.ui).length, 0, "only the full search may offer it");
+  // quick search fails: the full one still answers
+  let n = 0;
+  s = site((q) => { n += 1; return n === 1 ? new Error("down") : body(KASSEL); });
+  out = await student("add masters in computer science at University of Kassel to my shortlist", { ...s.deps, ...deciding(dec()) });
+  assert.deepEqual(ids(out.response.ui), [hex(11)]);
+  assert.equal(s.asked.length, 2);
+});
+
+test("shortlist speed: account and turn checks: no quick search for another site, a guest, a PathLynks save or a turn with no time left", async () => {
+  let s = site(byUniversity);
+  await student("add masters in computer science at University of Kassel to my shortlist", { ...s.deps, ...deciding(dec()) }, pl);
+  assert.equal(s.asked.length, 0, "PathLynks student");
+  s = site(byUniversity);
+  await student("add masters in computer science at University of Kassel to my shortlist on PathLynks", { ...s.deps, ...deciding(dec({ move: "save_to_pathlynks" })) });
+  assert.equal(s.asked.length, 0, "PathLynks named");
+  s = site(byUniversity);
+  const out = await student("add masters in computer science at University of Kassel to my shortlist", { ...s.deps, ...deciding(dec()), blockPortalJourney: true });
+  assert.equal(s.asked.length, 0, "unverified session");
+  assert.equal(picks(out.response.ui).length, 0);
+  s = site(byUniversity);
+  await student("add masters in computer science at University of Kassel to my shortlist", { ...s.deps, ...deciding(dec()) }, vy, { remainingMs: () => 4_000 });
+  assert.equal(s.asked.length, 0, "no time left");
+  s = site(byUniversity);
+  const guest = await runStudentTurn(world({ ...s.deps, ...deciding(dec()) }), { mode: "anonymous", publicPartner: vy, text: "add masters in computer science at University of Kassel to my shortlist" } as never);
+  assert.equal(s.asked.length, 0, "guest");
+  assert.equal(picks(guest.response.ui).length, 0);
+});
+
+test("shortlist speed: two students asking at the same time each get their own university", async () => {
+  const s = site(byUniversity);
+  const [a, b] = await Promise.all([
+    student("add masters in computer science at University of Kassel to my shortlist", { ...s.deps, ...deciding(dec(), [], 60) }),
+    student("add masters in computer science at University of Rostock to my shortlist", { ...s.deps, ...deciding(dec(), [], 10) }),
+  ]);
+  assert.deepEqual(ids(a.response.ui), [hex(11)]);
+  assert.deepEqual(ids(b.response.ui), [hex(21)]);
+});
+
+test("shortlist speed: two programmes that fit, neither said whole, are shown as a choice from the quick search", async () => {
+  const lund = { id: hex(4), name: "University of Lund", city: "Lund", country: "Sweden", courses: [course(41, "Master of Science in Computer Science and Engineering"), course(42, "Master of Science in Computer Science Data Track")] };
+  const s = site(() => body(lund));
+  const out = await student("add masters in computer science at University of Lund to my shortlist", { ...s.deps, ...deciding(dec()) });
+  assert.deepEqual(ids(out.response.ui), [hex(41), hex(42)]);
+  assert.equal(s.asked.length, 1);
+});
+
+// ---- B: "Show my shortlist" with a cut list says plainly how many there are and where the rest is ----
+const listOf = (value: string, text: string, tenantId = vy) =>
+  runStudentTurn(world({}), { mode: "authenticated", auth: { role: "student", tenantId, studentId: "syn-owner" }, threadId: "t", turnId: "r", text, memory: { revision: "r", messages: [], facts: [{ source: "vidysea", key: "shortlist", value }] } } as never);
+const nineteen = Array.from({ length: 19 }, (_, i) => `MSc Computer Science (at: Uni ${i})`);
+test("shortlist list: ten rows stay and the line below says how many there are and where the rest is, in three languages", async () => {
+  const signed = nineteen.slice(0, 10).join("; ") + "; +9 more";
+  for (const [text, want] of [["Show my shortlist", "Showing 10 of 19. The full list is on your Shortlisted page."],
+    ["meri shortlist dikhao", "19 mein se 10 dikh rahe hain. Poori list aapke Shortlisted page par hai."],
+    ["मेरी शॉर्टलिस्ट दिखाओ", "19 में से 10 दिख रहे हैं। पूरी सूची आपके Shortlisted पेज पर है।"]] as const) {
+    const out = await listOf(signed, text);
+    const message = out.response.message ?? "";
+    assert.ok(message.includes(want), `${text}: ${message}`);
+    assert.doesNotMatch(message, /\.\.\.and|\.\.\.aur|\.\.\.और/u, text);
+    assert.equal(out.recordRows?.rows.length, 10, text);
+  }
+  // the whole list in one signed value: the cut is the engine's own, the count is still the real one
+  const all = await listOf(nineteen.join("; "), "Show my shortlist");
+  assert.match(all.response.message ?? "", /Showing 10 of 19\. The full list is on your Shortlisted page\./);
+  // the site cut its own list: the count is a floor, in words that stay true
+  const cut = await listOf(nineteen.slice(0, 10).join("; ") + "; +4 more; more not shown", "Show my shortlist");
+  assert.match(cut.response.message ?? "", /Showing 10 of at least 14\. The full list is on your Shortlisted page\./);
+  const only = await listOf(nineteen.slice(0, 10).join("; ") + "; more not shown", "Show my shortlist");
+  assert.match(only.response.message ?? "", /Showing 10, and there are more\. The full list is on your Shortlisted page\./);
+  // a list that fits has no such line
+  const small = await listOf(nineteen.slice(0, 3).join("; "), "Show my shortlist");
+  assert.doesNotMatch(small.response.message ?? "", /Showing|\.\.\.and/);
+});

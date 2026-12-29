@@ -64,6 +64,7 @@ test("T-055.12 signed rows stop at the ten shown programmes", async () => {
   const out = await turn(list, {...shortlist,value});
   assert.deepEqual(out.recordRows, {kind:"shortlist",rows:rows.slice(0,10)});
   assert.doesNotMatch(out.response.message ?? "",/Course 10/);
+  assert.match(out.response.message ?? "",/Showing 10 of 11\./);
 });
 
 test("T-055.12 each nested label and its outer details must close independently", async () => {
@@ -80,7 +81,7 @@ test("T-055.12 each nested label and its outer details must close independently"
     const out = await turn(compare,{...shortlist,value:good+"; "+tail+"; more not shown"});
     assert.equal(out.recordRows, undefined);
     assert.match(out.response.message ?? "",/North University \(NU\)/);
-    assert.match(out.response.message ?? "",/and more\./);
+    assert.match(out.response.message ?? "",/Showing \d+, and there are more\. The full list is on your Shortlisted page\./);
   }
 });
 
@@ -92,7 +93,7 @@ test("T-055.12 discarded detail fragments block the table while valid count mark
     const value = "MSc (at: West College (WC)" + (closed ? ")" : "") + "; +2 more";
     const out = await turn(list,{...shortlist,value});
     assert.deepEqual(out.recordRows, closed ? {kind:"shortlist",rows:[["MSc","West College (WC)"]]} : undefined);
-    assert.match(out.response.message ?? "",/and 2 more\./);
+    assert.match(out.response.message ?? "",/Showing 1 of 3\. The full list is on your Shortlisted page\./);
   }
 });
 

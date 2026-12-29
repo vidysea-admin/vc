@@ -148,7 +148,7 @@ test("T-055.9 same-site fallback requires one valid signed list, never a chat or
     }
   }
   const cut = await turn(ask,{facts:[{...record,value:record.value+"; +3 more; more not shown"}]});
-  assert.match(cut.message,/at least 3 more/);
+  assert.match(cut.message,/Showing 1 of at least 4\./);
   assert.match((await turn("Maine kaunsi university shortlist ki hai?")).message,/^Aapke Vidysea records abhi chat se padhe nahi ja sakte/);
 });
 
