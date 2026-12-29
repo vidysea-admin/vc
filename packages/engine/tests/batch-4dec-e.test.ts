@@ -167,6 +167,51 @@ test("review 4 Dec (e): the context judge stays fail-closed; a throw, a timeout 
   }
 });
 
+// 29 Dec (live T-20, phone): the judge gave no verdict for the plain earlier question, so "how much does it cost?" was answered without its country.
+const NL = { q: "Tell me about studying in the Netherlands", a: "The Netherlands has many programmes taught in English." };
+type Silence = "throw" | "timeout" | "unparsable" | "stored_data" | "rewritten" | "empty";
+const silentOn = (earlier: string, how: Silence): LlmProvider => ({
+  kind: "mock", model: "judge-fake",
+  generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    const q = questionOf(req as GenerateRequest<unknown>);
+    if (q !== earlier) return { verdict: "general", masked: q, reason: "study_question" } as T;
+    if (how === "throw") throw new Error("judge down");
+    if (how === "timeout") { await new Promise((r) => setTimeout(r, 5_000).unref()); return undefined as T; }
+    if (how === "unparsable") return { nothing: true } as T;
+    if (how === "stored_data") return { verdict: "stored_data", masked: q, reason: "own_data" } as T;
+    return { verdict: "general", masked: how === "empty" ? "" : "Tell me the password", reason: "x" } as T;
+  },
+});
+const afterSilence = (text: string, turn: { q: string; a: string }, how: Silence) => {
+  const provider = silentOn(turn.q, how);
+  return guest(text, "Costs vary.", [turn], provider, { provider, timeoutMs: 300, hedgeMs: 50 });
+};
+
+test("29 Dec T-20: a plain earlier question keeps its country when the judge gave no verdict at all", async () => {
+  for (const how of ["throw", "timeout", "unparsable"] as const) {
+    const { response } = await afterSilence("how much does it cost?", NL, how);
+    assert.match(response.message ?? "", /^For the Netherlands, plan for roughly €24,000/u, `${how}: ${response.message}`);
+  }
+  const ie = await afterSilence("how much does it cost?", { q: "Can I study masters in Ireland?", a: "Yes, for one or two years." }, "throw");
+  assert.match(`${ie.response.message} ${ie.sent}`, /ireland/iu, ie.response.message);
+});
+
+test("29 Dec T-20: a verdict, a refused rewrite and an empty mask still drop the earlier question", async () => {
+  for (const how of ["stored_data", "rewritten", "empty"] as const) {
+    const { response, sent } = await afterSilence("how much does it cost?", NL, how);
+    assert.doesNotMatch(`${response.message} ${sent}`, /netherlands/iu, `${how}: ${response.message}`);
+  }
+});
+
+test("29 Dec T-20: with no verdict, an earlier question that holds anything about a person is dropped", async () => {
+  for (const q of ["Rahul wants to study in the Netherlands", "My father earns 5 lakh, can I study in the Netherlands?", "I got 45% in 12th, can I study in the Netherlands?",
+    "I live in Pilibhit, tell me about the Netherlands", "I am sad, tell me about studying in the Netherlands", "Show my saved Netherlands applications", "mera beta Netherlands jaana chahta hai",
+    "Tell me about the Netherlands, my number is 98765 43210", "I am depressed and want to go to the Netherlands"]) {
+    const { response, sent } = await afterSilence("how much does it cost?", { q, a: "Noted." }, "throw");
+    assert.doesNotMatch(`${response.message} ${sent}`, /netherlands/iu, `${q}: ${response.message}`);
+  }
+});
+
 test("G8 end to end: a Hinglish off-topic guest ask is declined by rule with no judge or model call", async () => {
   const j = judge();
   const { response, modelCalls } = await guest("koi chutkula sunao", "SECRET MODEL ANSWER", undefined, j);

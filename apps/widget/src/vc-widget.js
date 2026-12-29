@@ -4701,11 +4701,21 @@
       }
       if (was.lists.twice || now.lists.twice) return false; // two lines with one name: never guess which is which
       function text(rows, key) { return rows.lists[key] ? rows.lists[key].textContent : ""; }
+      // 29 Dec (live, S-26): a long list is cut by its letters too, so its last row may end in "..." and one long new row can push out more than one old row.
+      function letters(rows) { return rows.reduce(function (n, row) { return n + row.length + 2; }, 0); }
       function grew(key) {
-        var old = listed(was, key), cur = listed(now, key), left = cur.rows.slice();
-        var gone = old.rows.filter(function (row) { var at = left.indexOf(row); if (at >= 0) left.splice(at, 1); return at < 0; }).length;
+        var old = listed(was, key), cur = listed(now, key), left = cur.rows.slice(), kept = 0, gone = [];
+        old.rows.forEach(function (row) { var at = left.indexOf(row); if (at >= 0) { left.splice(at, 1); kept++; } else gone.push(row); });
+        // a cut only ever takes rows from the end of the list: a row that went from anywhere else was taken off, so the list did not only grow
+        if (!gone.every(function (row, i) { return old.rows[old.rows.length - gone.length + i] === row; })) return false;
+        // the first row that went may still be there, only cut shorter: then it is the last row of the list on show now (it never counts as proof: kept stays)
+        var last = cur.rows[cur.rows.length - 1], stem = last && /\.\.\.$/.test(last) ? last.slice(0, -3) : "";
+        if (stem && gone.length && left[left.length - 1] === last && gone[0].indexOf(stem) === 0) { left.pop(); gone.shift(); }
         var added = cur.rows.length + cur.hidden - old.rows.length - old.hidden;
-        return added > 0 && gone <= Math.min(added, cur.hidden) && (!old.rows.length || gone < old.rows.length);
+        if (added <= 0 || gone.length > cur.hidden || (old.rows.length && !kept)) return false;
+        if (gone.length <= added) return true;
+        // more rows went than came: pushed out by new rows that are at least as long
+        return left.length <= added && letters(gone) <= letters(left) + 24;
       }
       var same = others(was), keys = ["shortlist", "favourites"], moved = keys.filter(function (key) { return text(was, key) !== text(now, key); });
       // something that was there before must still say who this is: another account line, or old rows in every list that moved
@@ -4755,6 +4765,8 @@
       // T-068: two parts. asks holds the "Should I remember this?" cards and is always on screen; facts is the "What I remember" list, a sheet the header button opens.
       var hadFocus = host.shadowRoot && host.shadowRoot.activeElement, onHead = !!hadFocus && hadFocus === askHeadNow; // 3 Dec: a rebuild must not drop focus from the drop-down header
       askHeadNow = null; askBodyNow = null;
+      // 29 Dec: a busy phone reports a scroll late; the card then landed while the widget still held the older place and left the newest line 60 px below the edge.
+      if (!panel.hidden && log.scrollHeight - log.scrollTop - (log.clientHeight || 0) < 40) logAtBottom = true;
       memory.textContent = '';
       var asks = el(doc,'div','asks'), facts = factsSheet(), rows = 0;
       memory.appendChild(asks); memory.appendChild(facts);

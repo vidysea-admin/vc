@@ -2335,6 +2335,34 @@ test("14 Dec (live, Vidysea dev): a save card published after the reply never hi
   t.diagnostic("SAVE-CARD-AFTER-REPLY " + JSON.stringify(seen));
 });
 
+test("29 Dec: a save card that lands before the browser has told the widget of the student's last scroll still keeps the newest line on screen", async (t) => {
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  try {
+    const { page, errors } = await rbPage(browser, { w: 375, h: 667 });
+    await page.evaluate(rbFixture, { auth: true, facts: 1, pollMs: [600], send: ["long one", "long two"] });
+    const end = await page.evaluate(async () => {
+      const sh = window.__h.host.shadowRoot, log = sh.querySelector(".log"), wait = (ms) => new Promise((r) => setTimeout(r, ms)), told = new Promise((r) => log.addEventListener("scroll", r, { once: true }));
+      log.scrollTop = 0; await told; await wait(30); // the widget knows: not at the newest line
+      sh.addEventListener("scroll", (e) => e.stopImmediatePropagation(), true); // a busy phone: the notice of the next scroll has not come yet
+      log.scrollTop = log.scrollHeight;
+      window.__rb.items = window.__rb.items.concat([{ factId: "p1", key: "preferred_country", value: "Germany", status: "proposed", source: "chat", readOnly: false }]);
+      for (let i = 0; i < 100 && !sh.querySelector(".ask-head"); i++) await wait(50);
+      await wait(50);
+      return { card: !!sh.querySelector(".ask-head"), top: Math.round(log.scrollTop), gap: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight) };
+    });
+    assert.equal(end.card, true); assert.ok(end.gap <= 2, "the conversation stays at its newest line, " + end.gap + " px short");
+    assert.deepEqual(errors, []);
+    const two = await rbPage(browser, { w: 375, h: 667 }); // a student who is reading older messages is not moved
+    await two.page.evaluate(rbFixture, { auth: true, facts: 1, pollMs: [600], send: ["long one", "long two"] });
+    const up = await two.page.evaluate(async () => { const sh = window.__h.host.shadowRoot, log = sh.querySelector(".log"), wait = (ms) => new Promise((r) => setTimeout(r, ms)), told = new Promise((r) => log.addEventListener("scroll", r, { once: true })); log.scrollTop = 0; await told; await wait(30);
+      window.__rb.items = window.__rb.items.concat([{ factId: "p1", key: "preferred_country", value: "Germany", status: "proposed", source: "chat", readOnly: false }]);
+      for (let i = 0; i < 100 && !sh.querySelector(".ask-head"); i++) await wait(50);
+      await wait(50); return { card: !!sh.querySelector(".ask-head"), top: log.scrollTop }; });
+    assert.deepEqual(up, { card: true, top: 0 });
+  } finally { await browser.close(); }
+});
+
 test("14 Dec (live, Vidysea dev, 674 px window): a save card built while the chat was closed arrives folded on a cramped panel when the chat opens; a student's own open or fold is kept", async (t) => {
   const browser = await rbLaunch(t);
   if (!browser) return;
@@ -7050,6 +7078,56 @@ test("24 Dec shortlist add: the same student's own list growing keeps the reply 
     const r=await shortlistGrew24(before,after);
     assert.ok(r.table,name+": "+r.text);
     assert.doesNotMatch(r.text,/couldn't verify this account/,name);
+  }
+});
+// 29 Dec (live, S-26): with 12 and 13 programmes the first "Show my shortlist" after an add said "I couldn't verify this account" (Trier, Bremen), and with 14 it did not (Bonn).
+// The API cuts the list at 1000 letters (joinBounded in apps/api/src/partners.ts, copied here), so the last row on show can be half a row, and one add pushes two rows out.
+const cut29=rows=>{
+  const parts=rows.slice(0,12);let out="",shown=0;
+  for(const p of parts){const room=Math.min(300,1000-40-(out?out.length+2:0));if(room<20)break;const piece=p.length>room?p.slice(0,room-3)+"...":p;out=out?out+"; "+piece:piece;shown++;}
+  return rows.length>shown?out+"; +"+(rows.length-shown)+" more":out;
+};
+const LONG29=[["","Bonn"],["","Bremen"],["","Trier"],["","Siegen"],["","Passau"],[" in Media","Furtwangen"],["","Paderborn"],[" (Data Science)","Mannheim"],
+  [" and Electrical Engineering","Munich, Technical University"],[" in Automotive Software Engineering","Munich, Technical University"],["","Munich, Technical University"],["","Ulm"],["","Kassel"],["","Kiel"]]
+  .map(([p,u],i)=>"Master of Science in Computer Science"+p+" (at: University of "+u+", decision: shortlisted, fit: "+(i%2?"match":"reach")+")");
+test("29 Dec shortlist add: a list long enough to be cut by its letters keeps the reply after every add",async()=>{
+  let two=0;
+  for(let n=LONG29.length-1;n>=0;n--)for(const newRow of [LONG29[n],"MSc AI (at: Ulm)","Master of Science in "+"Applied and Computational ".repeat(6)+"Mathematics (at: University of Ulm)"]){
+    const old=LONG29.slice(n+1), before=cut29(old), after=cut29([newRow,...old]);
+    if(old.length&&before.split("; ").filter(r=>!after.split("; ").includes(r)&&!/^\+/.test(r)).length>1)two++;
+    const r=await shortlistGrew24(lines24(before),lines24(after));
+    assert.ok(r.table,(n+1)+" "+newRow.slice(0,40)+": "+r.text);
+    assert.doesNotMatch(r.text,/couldn't verify this account/);
+  }
+  assert.ok(two>3,"the case where one add pushes out more than one row is in this list");
+});
+test("29 Dec shortlist add: a cut list that changed in any other way still refuses the reply",async()=>{
+  const old=LONG29.slice(1), before=cut29(old), after=cut29(LONG29), rows=after.split("; "), was=before.split("; ");
+  const shown=rows.length-1;
+  for(const [name,now] of [
+    ["another student's long list",cut29(LONG29.map(r=>r.replace("Computer Science","History")))],
+    ["the rows that went are not the end of the list",[rows[0],...was.slice(3,-1),"+4 more"].join("; ")],
+    ["far more rows went than the new one pushed out",[rows[0],...was.slice(0,3),"+10 more"].join("; ")],
+    ["more rows went than are counted as not shown",[...rows.slice(0,-3),LONG29[0]+" again","MSc A (at: B)","MSc C (at: D)","MSc E (at: F)","+1 more"].join("; ")],
+    ["no more programmes than before",cut29(LONG29.slice(0,-1))],
+    ["only the start of a cut row is known",["MSc Design (at: College)",was[0].slice(0,20)+"...","+"+(old.length)+" more"].join("; ")],
+  ]){
+    assert.ok(shown>5);
+    const r=await shortlistGrew24(lines24(before),lines24(now));
+    assert.equal(r.table,false,name);
+    assert.match(r.text,/couldn't verify this account/,name);
+  }
+});
+test("29 Dec shortlist add: a row taken off while two came is not a list that only grew, wherever the site puts new rows",async()=>{
+  const many=n=>Array.from({length:n},(_,i)=>"MSc "+i+" (at: College "+i+")"), came=["MSc New (at: Ulm)","MSc Newer (at: Kiel)"];
+  for(const n of [12,13,15])for(const off of [0,5]){
+    const old=many(n), left=old.filter((_,i)=>i!==off);
+    for(const now of [[...left,...came],[...came,...left]]){
+      const r=await shortlistGrew24(lines24(cut29(old)),lines24(cut29(now)));
+      assert.equal(r.table,false,n+" rows, row "+off+" off");
+      assert.match(r.text,/couldn't verify this account/);
+    }
+    for(const now of [[...old,...came],[...came,...old]])assert.ok((await shortlistGrew24(lines24(cut29(old)),lines24(cut29(now)))).table,n+" rows, two came");
   }
 });
 test("24 Dec shortlist add: any other change of the account details still refuses the reply",async()=>{

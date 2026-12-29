@@ -838,7 +838,9 @@ test("next step refuses intervening turns and respects tool exclusions in the le
     assert.deepEqual(leads, [], scenario);
     const sent = JSON.stringify(provider.calls.map(call => (call as {input: unknown}).input));
     assert.doesNotMatch(sent, /Germany|Ireland|SecretAnswer|OldAnswer|Unrelated topic/, scenario);
-    if (scenario !== "guard") assert.doesNotMatch(sent, /follow-up to:/i, scenario);
+    if (scenario !== "guard" && scenario !== "timeout") assert.doesNotMatch(sent, /follow-up to:/i, scenario);
+    // 29 Dec (T-20): with no verdict at all a plain earlier question is kept, as the question only: its answer never goes on (checked above).
+    else if (scenario === "timeout") { assert.match(sent, /follow-up to: \\+"Which career suits me\?\\+"/, scenario); continue; }
     else assert.match(sent, /application fee/i);
     assert.doesNotMatch(JSON.stringify(out.response), /career.library|career.discovery|vidysea_discover/i, scenario);
   }

@@ -498,7 +498,7 @@ export const FIGURES: readonly CuratedFigure[] = Object.freeze([
     id: "au_living_funds", asOf: "2026-12-10",
     source: Object.freeze({ title: "Federal Register of Legislation (Australia): LIN 19/198, evidence of financial capacity for a Student visa (subclass 500)", url: AU_URL }),
     // Review B (10 Dec): no subclass or instrument number in the fact; figureAmounts reads every 3-digit number there as an allowed amount.
-    fact: "for an Australian Student visa, the Department of Home Affairs financial-capacity rule asks the student to show AUD 29,710 for 12 months of living costs, plus travel and the first 12 months of course fees",
+    fact: "for an Australian Student visa, the Australian Government's financial-capacity rule asks the student to show AUD 29,710 for 12 months of living costs, plus travel and the first 12 months of course fees",
     lines: Object.freeze({
       en: `Official figure (Australian Government, checked 10 Dec 2026): for an Australian Student visa (subclass 500) you show AUD 29,710 for 12 months of living costs, plus your travel and the first 12 months of course fees; the money can also be shown through an education loan, a scholarship, or a parent's or partner's yearly income above the set limit. ${AU_URL}`,
       "hi-Latn": `Official figure (Australian Government, 10 Dec 2026 ko check kiya): Australian Student visa (subclass 500) ke liye 12 mahine ke rehne ke kharche ke liye AUD 29,710 dikhane hote hain; travel aur pehle 12 mahine ki course fee iske upar alag se; yeh paisa education loan, scholarship, ya mata-pita ya partner ki tay seema se zyada saalana income se bhi dikhaya ja sakta hai. ${AU_URL}`,
@@ -722,6 +722,9 @@ const Q_HL = String.raw`(?:kya\s+)?aap\s+${LV}(?:\s+(?:ke\s+liye|ki))?\s+(?:appl
 const Q_HI = String.raw`(?:क्या\s+)?आप\s+${LV_HI}(?:\s+के\s+लिए)?(?:\s+(?:या|और)\s+${LV_HI}(?:\s+के\s+लिए)?)?\s+(?:आवेदन|प्लान|सोच|पढ़)\S*(?:\s+(?:कर|रहे|रहा|रही|हैं|हो|चाहते))*`;
 const LEVEL_Q_START = new RegExp(String.raw`^(?:${Q_EN}|${Q_HL}|${Q_HI})\s*[?？]$`, "iu");
 const LEVEL_Q_ONLY = LEVEL_Q_START;
+/** 29 Dec (w9 T-12): "Would you like to explore undergraduate or postgraduate computer science programs in either country?" asks for the level alone too: both levels, a subject word or two, and the places already named. */
+const LEVEL_WORD = String.raw`(?:an?\s+)?(?:under\s?-?graduate|post\s?-?graduate|graduate|bachelor'?s?|master'?s?|ug|pg)`;
+const LEVEL_Q_EITHER = new RegExp(String.raw`^(?:would\s+you\s+like|do\s+you\s+want|are\s+you\s+looking)\s+to\s+(?:explore|look\s+at|see|compare|focus\s+on|study|pursue)\s+${LEVEL_WORD}\s+or\s+${LEVEL_WORD}(?:\s+(?!in\b|with\b|and\b|or\b|that\b)[\p{L}]+){0,3}?\s+(?:programs?|programmes?|courses?|degrees?|studies|options?)(?:\s+in\s+(?:either|both|each|these|the\s+two)(?:\s+countr(?:y|ies))?)?\s*[?？]$`, "iu");
 const LEVEL_Q_PLUS = new RegExp(String.raw`^(?:${Q_EN}|${Q_HL}|${Q_HI})\s*(?:,\s*)?(?:and|aur|और)\s+(.+[?？])$`, "iu");
 export function withoutKnownLevelQuestion(message: string, known: "bachelor" | "master" | undefined): string {
   if (known === undefined || !/[?？]/u.test(message)) return message;
@@ -734,7 +737,7 @@ export function withoutKnownLevelQuestion(message: string, known: "bachelor" | "
       const when = plus === null ? undefined : /^(?:(when)|(kab)|(कब))\s*[?？]$/iu.exec(plus[1]!.trim());
       if (when) return [when[1] ? "When do you want to start?" : when[2] ? "Aap kab shuru karna chahte hain?" : "आप कब शुरू करना चाहते हैं?"];
       if (plus) { const rest = plus[1]!.trim(); return rest.split(/\s+/u).length >= 2 ? [rest.slice(0, 1).toUpperCase() + rest.slice(1)] : []; }
-      return LEVEL_Q_ONLY.test(t) ? [] : [sentence];
+      return LEVEL_Q_ONLY.test(t) || LEVEL_Q_EITHER.test(t) ? [] : [sentence];
     }).join(" ");
   }).filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n").replace(/\n{3,}/gu, "\n\n").trim();
   return out === "" ? message : out;
@@ -830,6 +833,49 @@ function pairFeeLines(pair: readonly CuratedFigure[], lang: Lang, text: string):
     const amounts = fees[level], money = amounts.map((a) => `${fees.sign}${a.toLocaleString("en-US")}`).join("–"), rupees = amounts.map((a) => lakhs(a * RUPEES[fees.cur]!)).join("–");
     return `${name}: ${amounts.length === 1 ? average : ""}${money}, ${about} ₹${rupees} ${lakh} (${fees.by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(FEES_READ, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`;
   }), ...(mba ? [{ en: "These cover all master's subjects; I have no separate official MBA figure. MBA fees can be higher, so check the programme page.", "hi-Latn": "Yeh sabhi master's subjects ke liye hai, MBA ka alag official figure mere paas nahi hai. MBA ki fee zyada ho sakti hai, programme page par dekhiye.", hi: "ये सभी मास्टर्स विषयों के लिए हैं, MBA का अलग आधिकारिक आँकड़ा मेरे पास नहीं है। MBA की फीस ज़्यादा हो सकती है, कोर्स के पेज पर देखिए।" }[lang]] : [])];
+}
+/** 29 Dec (w9 T-12): "which costs less?" of two countries, in the asker's own words (never the engine's note about the earlier question). */
+const COST_RANK = W(String.raw`\bcheap(?:er|est)?\b|\bcostlier\b|\b(?:less|more)\s+(?:expensive|affordable|costly)\b|\bcosts?\s+(?:me\s+|us\s+)?(?:less|more|lower|the\s+least)\b|\b(?:less|lower|least|kam)\s+(?:costs?|expensive|kharch\w*)\b|\b(?:needs?|takes?|requires?)\s+(?:the\s+)?(?:less|least)\s+money\b|\bkam\s+pais[ae]\s+(?:lag\w*|chahiye)\b|\bkharch\w*\s+(?:sabse\s+)?kam\b|\bsast[aie]\b|\bmehe?ng[aie]\b|सस्त|महंग|महँग|कम\s+(?:खर्च|पैस\p{M}*\s+(?:लग|चाहिए))|खर्च\w*\s+कम`);
+const BEYOND_COST = W(String.raw`\bjobs?\b|\bwork\w*\b|\bsettle\b|\bstay\b|\bvisa\b|\brank\w*|\bqualit\w*|\bbetter\b|\bbest\b|\bsafe\w*|\bweather\b|\beas(?:y|ier)\b|\badmission\w*|\bscholarship\w*|\bsalar\w*|\bcareers?\b|\bnaukri\b|\bbehtar\b|नौकर|जॉब|वीज|बेहतर|अच्छ|आसान|स्कॉलरशिप`);
+const ownAsk = (text: string): string => text.split(" (about the earlier question: ")[0]!.normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
+/** Another thing's price ("a cheaper flight", "cheapest in rent only"): the study total does not answer it. */
+const OTHER_COST = W(String.raw`\bflights?\b|\bair\s*fares?\b|\btickets?\b|\brents?\b|\bhostels?\b|\bfood\b|\bgrocer(?:y|ies)\b|\binsurance\b|\bkir[ae]y[ae]\b|किराय|फ्लाइट|टिकट|हॉस्टल|खान[ेा]\s`);
+export const asksCheaperOf = (text: string): boolean => COST_RANK.test(ownAsk(text)) && !OTHER_COST.test(ownAsk(text));
+/** Is cost the whole question, so that the code's answer can stand alone? */
+export const asksOnlyCheaper = (text: string): boolean => asksCheaperOf(text) && !BEYOND_COST.test(ownAsk(text)) && ownAsk(text).split(/\s+/u).length <= 18;
+/** One year's official fees in rupees, [lowest, highest], or undefined where no official figure stands in the table. Germany's state universities mostly charge none. */
+function feeRange(f: CuratedFigure, level: "bachelor" | "master", text: string): [number, number] | undefined {
+  if (f.id === "de_blocked_account") return [0, 0];
+  const fees = PAIR_FEES[f.id];
+  if (fees) return [fees[level][0]! * RUPEES[fees.cur]!, fees[level].at(-1)! * RUPEES[fees.cur]!];
+  const each = f.id === "au_living_funds" && showsAuFees(level, text) ? AU_EXAMPLES[level].map((x) => (x.total / x.years) * RUPEES.AUD!) : [];
+  return each.length > 0 ? [Math.min(...each), Math.max(...each)] : undefined;
+}
+/**
+ * 29 Dec (w9 T-12): the answer to "which costs less?" from the same official figures as the table: which country's first year is lower, and what that rests on. Code compares, never the
+ * model. "usually" is said only when one country's highest figure is not above the other's lowest; else the reply says the total depends on the university. `brief`: the table stands
+ * right below, so only the first line. "" when the pair is not two known countries.
+ */
+export function pairCostVerdict(pair: readonly CuratedFigure[], lang: Lang, text: string, brief = false): string {
+  if (pair.length !== 2 || pair.some((f) => PAIR_SHORT[f.id] === undefined)) return "";
+  const named = feesLevel(text), level = named !== undefined && !asksMba(named, text) ? named : undefined;
+  const rows = pair.map((f) => { const s = PAIR_SHORT[f.id]!, live = s.year * RUPEES[s.cur]!; return { f, name: s.name[lang], live, fee: level === undefined ? undefined : feeRange(f, level, text) }; });
+  const [low, high] = rows[0]!.live <= rows[1]!.live ? [rows[0]!, rows[1]!] : [rows[1]!, rows[0]!];
+  const lakh = lang === "hi" ? "लाख" : "lakh", rs = (n: number): string => `₹${lakhs(n)} ${lakh}`;
+  const living = { en: `First-year living money: about ${rs(low.live)} for ${low.name} and ${rs(high.live)} for ${high.name}.`, "hi-Latn": `Pehle saal ka rehna: ${low.name} mein lagbhag ${rs(low.live)}, ${high.name} mein ${rs(high.live)}.`,
+    hi: `पहले साल का रहना: ${low.name} में लगभग ${rs(low.live)}, ${high.name} में ${rs(high.live)}।` }[lang];
+  const known = rows.every((r) => r.fee !== undefined), total = (r: (typeof rows)[number]): [number, number] => [r.live + r.fee![0], r.live + r.fee![1]];
+  const less = known ? rows.find((r) => { const o = rows.find((x) => x !== r)!; return total(r)[1] <= total(o)[0]; }) : undefined;
+  const lead = less !== undefined ? { en: `${less.name} usually costs less, counting one year's living money and fees together.`, "hi-Latn": `${less.name} aam taur par sasta padta hai, ek saal ka rehna aur fees milakar.`, hi: `${less.name} आम तौर पर सस्ता पड़ता है, एक साल का रहना और फीस मिलाकर।` }[lang]
+    : known ? { en: `${low.name} costs less to live in; the total depends on the university you pick, because the fees overlap.`, "hi-Latn": `Rehna ${low.name} mein sasta hai; kul kharcha university par depend karta hai, kyunki fees aapas mein milti-julti hain.`, hi: `रहना ${low.name} में सस्ता है; कुल खर्च यूनिवर्सिटी पर निर्भर करता है, क्योंकि फीस मिलती-जुलती हैं।` }[lang]
+    : { en: `${low.name} costs less to live in; fees come on top and differ by university.`, "hi-Latn": `Rehna ${low.name} mein sasta hai; fees alag se lagti hai aur university ke hisaab se badalti hai.`, hi: `रहना ${low.name} में सस्ता है; फीस अलग से लगती है और यूनिवर्सिटी के हिसाब से बदलती है।` }[lang];
+  if (brief) return lead;
+  const feeSay = (r: (typeof rows)[number]): string => r.f.id === "de_blocked_account" ? { en: `${r.name} mostly none at state universities`, "hi-Latn": `${r.name} ki state universities mein zyadatar nahi`, hi: `${r.name} की सरकारी यूनिवर्सिटी में ज़्यादातर नहीं` }[lang]
+    : r.fee![0] === r.fee![1] ? { en: `${r.name} about ${rs(r.fee![0])} on average`, "hi-Latn": `${r.name} average lagbhag ${rs(r.fee![0])}`, hi: `${r.name} औसत लगभग ${rs(r.fee![0])}` }[lang]
+    : `${r.name} ${{ en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang]} ₹${lakhs(r.fee![0])}–${lakhs(r.fee![1])} ${lakh}`;
+  const degree = level === undefined ? "" : { master: { en: "a master's", "hi-Latn": "master's", hi: "मास्टर्स" }, bachelor: { en: "a bachelor's", "hi-Latn": "bachelor's", hi: "बैचलर्स" } }[level][lang];
+  const fees = known ? { en: `One year's fees for ${degree}: ${rows.map(feeSay).join(", ")}.`, "hi-Latn": `${degree} ki ek saal ki fees: ${rows.map(feeSay).join(", ")}.`, hi: `${degree} की एक साल की फीस: ${rows.map(feeSay).join(", ")}।` }[lang] : "";
+  return [lead, [living, fees, { en: "(Rounded, at 22 Dec 2026 rates.)", "hi-Latn": "(Round kiye hue, 22 Dec 2026 ke rate par.)", hi: "(लगभग, 22 दिसंबर 2026 की दर पर।)" }[lang]].filter((x) => x !== "").join(" ")].join("\n\n");
 }
 /** 29 Dec (S-24): how one year's official fees sit against what a budget leaves for them: one rule for the table's words and for the hint the model reads. */
 type FitKey = "all" | "some" | "none" | "avgFits" | "avgOver" | "state";

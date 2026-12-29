@@ -383,15 +383,15 @@ import { withKnownBasis } from "../src/student/career-facts.js";
 const PL10 = [{ key: "grade", value: "10", source: "pathlynks" }];
 test("w8 S-HI: the live Hindi ask names the class the student said, and never the empty profile line", () => {
   const r = withKnownBasis("स्ट्रीम का चुनाव रुचि पर निर्भर करता है।", "मैं 10वीं में हूँ। मेरे लिए कौन सी स्ट्रीम सही रहेगी?", PL10, "hi");
-  assert.match(r, /^क्योंकि आप कक्षा 10 में हैं/u);
+  assert.match(r, /^आप कक्षा 10 में हैं/u);
   assert.doesNotMatch(r, /प्रोफ़ाइल/u);
 });
 test("w8 S-HI: other wordings of the class are named (English, Hinglish, Hindi, Devanagari digits)", () => {
-  for (const [q, l, re] of [["I am in class 10. Which stream should I take?", "en", /^Since you are in class 10,/], ["Main 10th mein hoon, kaun si stream loon?", "hi-Latn", /^Kyunki aap class 10 mein hain/],
-    ["मैं कक्षा १० में हूँ, कौन सी स्ट्रीम लूँ", "hi", /^क्योंकि आप कक्षा 10 में हैं/], ["I'm in grade 9, which subjects fit me?", "en", /^Since you are in class 9,/], ["Which stream? I study in 11th.", "en", /^Since you are in class 11,/]] as const)
+  for (const [q, l, re] of [["I am in class 10. Which stream should I take?", "en", /^You are in class 10,/], ["Main 10th mein hoon, kaun si stream loon?", "hi-Latn", /^Aap class 10 mein hain/],
+    ["मैं कक्षा १० में हूँ, कौन सी स्ट्रीम लूँ", "hi", /^आप कक्षा 10 में हैं/], ["I'm in grade 9, which subjects fit me?", "en", /^You are in class 9,/], ["Which stream? I study in 11th.", "en", /^You are in class 11,/]] as const)
     assert.match(withKnownBasis("t.", q, [{ key: "grade", value: "10", source: "pathlynks" }], l), re, q);
   // said in an earlier message of the talk
-  assert.match(withKnownBasis("t.", "Which stream?", [{ key: "grade", value: "10", source: "pathlynks" }], "en", [], ["I am in class 11"]), /^Since you are in class 11,/);
+  assert.match(withKnownBasis("t.", "Which stream?", [{ key: "grade", value: "10", source: "pathlynks" }], "en", [], ["I am in class 11"]), /^You are in class 11,/);
 });
 test("w8 S-HI: a class only the profile holds gets no opening line in any language; with a liking told it keeps the older line", () => {
   for (const l of ["en", "hi-Latn", "hi"] as const) assert.equal(withKnownBasis("t.", "Which stream?", PL10, l), "t.", l);
@@ -412,7 +412,7 @@ test("w8 review: a date, a rank, a floor, a birthday, a finished class or a late
     assert.match(withKnownBasis("t.", q, PL8, "en"), new RegExp(`class ${n},`), q);
 });
 test("w8 review: the newest class the student said wins over an older one", () => {
-  assert.match(withKnownBasis("t.", "Which stream?", [{ key: "grade", value: "8", source: "pathlynks" }], "en", [], ["I am in class 9", "now I am in class 10"]), /^Since you are in class 10,/);
+  assert.match(withKnownBasis("t.", "Which stream?", [{ key: "grade", value: "8", source: "pathlynks" }], "en", [], ["I am in class 9", "now I am in class 10"]), /^You are in class 10,/);
 });
 test("w8 review: the budget words use the level the student gave; an unknown level says nothing where the two levels differ; a pick for Germany keeps its own two reasons", () => {
   const forty = "Germany or Ireland for computer science? I prefer English-taught programmes and my budget is 40 lakh. Which is better for me?";
@@ -468,4 +468,45 @@ test("w8 S-24: a table level that only the reply spoke of says which level it is
   assert.match(m, /international bachelor's/); assert.match(m, /These fees are for bachelor's courses; master's fees differ\./);
   const sure = (await turn(ASK, LEAN, {}, [{ key: "degree_level", value: "Master's", source: "student-confirmed" }])).message ?? "";
   assert.doesNotMatch(sure, /fees differ/);
+});
+
+// ---- 29 Dec (w9 T-12): "which costs less?" is answered first, from the official figures ----
+import { asksCheaperOf, asksOnlyCheaper, figuresForCompare as pairFor, pairCostVerdict } from "../src/tools/catalog.js";
+const pairOf = (t: string) => pairFor(t);
+test("w9 T-12: the cheaper-country ask is read in three languages, and close misses are not", () => {
+  for (const q of ["Which one is cheaper?", "Canada or Australia, which costs less?", "Which is less expensive for a master's?", "Dono mein se sasta kaun sa hai?", "कौन सा सस्ता है?", "किसमें कम खर्च होगा?"]) assert.equal(asksCheaperOf(q), true, q);
+  for (const q of ["Compare Canada and Australia", "How much does Canada cost?", "Which one is better for me?", "I have less money saved", "Tell me more about Canada"]) assert.equal(asksCheaperOf(q), false, q);
+  for (const q of ["Is a flight to Germany or Canada cheaper?", "Which country is cheapest in rent only, Germany or Canada?", "Kiska hostel sasta hai?", "किसका किराया सस्ता है?"]) assert.equal(asksCheaperOf(q), false, q);
+  assert.equal(asksOnlyCheaper("Which one is cheaper?"), true);
+  for (const q of ["Which one is cheaper and has better jobs?", "Which is cheaper, and can I work there?"]) assert.equal(asksOnlyCheaper(q), false, q);
+  assert.equal(asksCheaperOf("And the visa? (about the earlier question: which is cheaper, UK or Canada)"), false, "the engine's own note is not the student's ask");
+});
+test("w9 T-12: 'usually costs less' only when the ranges do not overlap; else the total depends on the university", () => {
+  const de = pairCostVerdict(pairOf("Germany or Australia for a master's: which costs less?"), "en", "Germany or Australia for a master's: which costs less?");
+  assert.match(de, /^Germany usually costs less, counting one year's living money and fees together\./u, de);
+  assert.match(de, /mostly none at state universities/u);
+  const ukca = pairCostVerdict(pairOf("UK or Canada for a master's, which is cheaper?"), "en", "UK or Canada for a master's, which is cheaper?");
+  assert.doesNotMatch(ukca, /undefined|NaN/u, ukca);
+  assert.match(ukca, /^(?:[\s\S]*depends on the university|(?:The )?(?:UK|Canada) usually costs less)/u, ukca);
+  const nolevel = pairCostVerdict(pairOf("Canada or Australia for studies, which is cheaper?"), "en", "Canada or Australia for studies, which is cheaper?");
+  assert.match(nolevel, /costs less to live in; fees come on top/u, nolevel);
+  const mba = pairCostVerdict(pairOf("UK or Canada for an MBA, which is cheaper?"), "en", "UK or Canada for an MBA, which is cheaper?");
+  assert.match(mba, /costs less to live in; fees come on top/u, mba);
+  for (const l of ["hi-Latn", "hi"] as const) assert.doesNotMatch(pairCostVerdict(pairOf("Germany or Australia for a master's: which costs less?"), l, "Germany or Australia for a master's: which costs less?"), /undefined|NaN|usually costs/u, l);
+  assert.equal(pairCostVerdict([], "en", "x"), "");
+});
+test("w9 T-12: through a turn: the first line answers, and once the table was shown the figures behind it follow with the model's closing question only", async () => {
+  const text = "Germany or Australia for a master's in computer science: which one costs less?";
+  const first = await turn(text, { answer: "Both have strong computer science programmes.", ask: "Which intake are you planning for?" }, {}, [{ key: "degree_level", value: "Master's", source: "student-confirmed" }]);
+  const m = first.message ?? "";
+  assert.match(m, /^Germany usually costs less/u, m);
+  const messages = [{ role: "user", text: "Compare Germany and Australia for a master's in computer science costs" }, { role: "assistant", text: m }];
+  const again = (await turn("Which one costs less?", { answer: "Both have strong programmes.", ask: "Which intake are you planning for?" }, { memory: { messages, facts: [{ key: "degree_level", value: "Master's", source: "student-confirmed" }], revision: "r1" } })).message ?? "";
+  assert.match(again, /Germany usually costs less/u, again);
+  assert.equal((again.match(/usually costs less/gu) ?? []).length, 1, again);
+});
+test("w9 T-12: a question that offers the two levels goes when the level is known", () => {
+  assert.equal(withoutKnownLevelQuestion("Canada costs less.\n\nWould you like to explore undergraduate or postgraduate computer science programs in either country?", "master"), "Canada costs less.");
+  for (const q of ["Would you like to explore computer science programs in either country?", "Would you like to compare master's programs in Canada?", "Do you want to see undergraduate or postgraduate programs that offer a scholarship?"])
+    assert.equal(withoutKnownLevelQuestion(`Canada costs less.\n\n${q}`, "master"), `Canada costs less.\n\n${q}`, q);
 });

@@ -4068,7 +4068,8 @@ test("unit 3: identifiers in context never reach the KB, the web, a model or the
     }
   }
 });
-test("unit 3: a context q the judge would not answer as general (stored_data, timeout, saved-data ask) is dropped, not used", async () => {
+// 29 Dec (T-20): with no verdict at all (a timeout) a plain question the closed lists accept is kept; one that says anything about the asker is still dropped.
+test("unit 3: a context q the judge would not answer as general (stored_data, saved-data ask, a timeout on a personal ask) is dropped, not used", async () => {
   const refusing = fakeJudge((q: string) => ({ verdict: q.includes("fees") ? "general" : "stored_data", masked: q, reason: "x" }));
   const a = await judgedTurn("and what about fees there?", refusing, "vidysea-dev", { input: { context: [GERMANY_TURN] } });
   assert.ok(!/germany/.test(kbArgs(a.outbound)), a.outbound.join(" | "));
@@ -4076,7 +4077,11 @@ test("unit 3: a context q the judge would not answer as general (stored_data, ti
   assert.ok(!/germany/.test(kbArgs(saved.outbound)), "a saved-data ask in context is dropped (its answer too)");
   const slow = fakeJudge((q: string, signal?: AbortSignal) => q.includes("fees") ? { verdict: "general", masked: q, reason: "x" } : new Promise((_r, reject) => signal?.addEventListener("abort", () => reject(new Error("aborted")))));
   const t = await judgedTurn("and what about fees there?", slow, "vidysea-dev", { input: { context: [GERMANY_TURN] }, timeoutMs: 50 });
-  assert.ok(!/germany/.test(kbArgs(t.outbound)));
+  assert.match(kbArgs(t.outbound), /germany/, "a plain earlier question needs no verdict");
+  for (const q of ["I got 62% in 12th, which universities in Germany will take me?", "My name is Riya, is Germany good for me?", "My father is ill, can I still go to Germany?", "Show me my saved grades for Germany"]) {
+    const p = await judgedTurn("and what about fees there?", slow, "vidysea-dev", { input: { context: [{ q, a: "Germany has public universities." }] }, timeoutMs: 50 });
+    assert.ok(!/germany/.test(kbArgs(p.outbound)), q);
+  }
 });
 test("unit 3: context never turns a stored_data or crisis question into an answer; a crisis context q gives the crisis card", async () => {
   const ctx = { input: { context: [GERMANY_TURN] } };

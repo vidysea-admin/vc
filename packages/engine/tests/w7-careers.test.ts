@@ -34,6 +34,16 @@ test("29 Dec w7 T-03: a career with no figure is named as such, never dropped si
   assert.equal(yearsReplyFixed(`${FEW} (among actuary, beekeeper)`, "kept", "en"), "kept");
 });
 
+test("29 Dec T-03 (phone): a skill the earlier answer named beside its careers is no career, so no line says its years are missing", () => {
+  for (const extra of ["programming", "statistics", "Maths", "data analysis skills", "coding"]) {
+    const en = yearsReplyFixed(`${FEW} (among data scientist, financial analyst, actuary, ${extra})`, "x", "en");
+    assert.doesNotMatch(en, /No year figure/u, extra);
+    assert.match(en, /financial analyst needs the least study/u, extra);
+  }
+  const both = yearsReplyFixed(`${FEW} (among data scientist, actuary, programming, ethical hacking)`, "x", "en");
+  assert.match(both, /\nNo year figure is listed for ethical hacking\.$/u, both);
+});
+
 test("29 Dec w7 T-03: a least claim that its own figures contradict is refused", () => {
   assert.equal(rankClaimContradicts("Software engineering needs the least study at 4 years, and then actuary at 3 years."), true);
   assert.equal(rankClaimContradicts("Actuary needs the least study at 3 years, then software engineering at 4 years."), false);
@@ -153,7 +163,7 @@ test("29 Dec w7 S-HI: the known class and interest open a stream or subject answ
   assert.equal(withKnownBasis("Science with Computer Science fits.", "Which subjects should I take with science?", facts, "en"), "Since you are in class 10 and like computers, here is what fits you. Science with Computer Science fits.");
   assert.match(withKnownBasis("x.", "mujhe stream batao", facts, "hi-Latn"), /^Kyunki aap class 10 mein hain aur aapko computers pasand hai, yeh aapke liye hai\. x\./u);
   assert.match(withKnownBasis("x।", "कौन सी स्ट्रीम लूँ", facts, "hi"), /^क्योंकि आप कक्षा 10 में हैं और आपको computers पसंद है, यह आपके लिए है। x।/u);
-  assert.equal(withKnownBasis("t.", "Which stream?", [{ key: "grade", value: "Class 10" }], "en"), "Since you are in class 10, here is what fits you. t.");
+  assert.equal(withKnownBasis("t.", "Which stream?", [{ key: "grade", value: "Class 10" }], "en"), "You are in class 10, so this is a good time to think about it. t.");
   assert.equal(withKnownBasis("t.", "Which stream?", [{ key: "interest", value: "maths, physics" }], "en"), "Since you like maths and physics, here is what fits you. t.");
   // nothing added: no facts, not a stream/subject/career question, or the reply already says it
   assert.equal(withKnownBasis("t.", "Which stream?", [], "en"), "t.");
@@ -226,10 +236,10 @@ test("29 Dec w7 fix 4: the known class and interest open only a plain stream, su
   assert.equal(withKnownBasis("t.", q, both, "en", ["Hello! What would you like to explore?"]), "Since you are in class 10 and like computers, here is what fits you. t.");
   // frames
   const frames = (l: "en" | "hi-Latn" | "hi", facts: { key: string; value: string }[]) => withKnownBasis("x", q, facts, l);
-  assert.equal(frames("hi-Latn", [{ key: "grade", value: "10" }]), "Kyunki aap class 10 mein hain, yeh aapke liye hai. x");
+  assert.equal(frames("hi-Latn", [{ key: "grade", value: "10" }]), "Aap class 10 mein hain, toh yeh sochne ka sahi samay hai. x");
   assert.equal(frames("hi-Latn", f("computers")), "Kyunki aapko computers pasand hai, yeh aapke liye hai. x");
   assert.equal(frames("hi-Latn", both), "Kyunki aap class 10 mein hain aur aapko computers pasand hai, yeh aapke liye hai. x");
-  assert.equal(frames("hi", [{ key: "grade", value: "10" }]), "क्योंकि आप कक्षा 10 में हैं, यह आपके लिए है। x");
+  assert.equal(frames("hi", [{ key: "grade", value: "10" }]), "आप कक्षा 10 में हैं, तो यह सोचने का सही समय है। x");
   assert.equal(frames("hi", f("computers")), "क्योंकि आपको computers पसंद है, यह आपके लिए है। x");
   assert.equal(frames("hi", both), "क्योंकि आप कक्षा 10 में हैं और आपको computers पसंद है, यह आपके लिए है। x");
   // Review 2: a class from the site's signed profile is never written out in a reply that is saved; one the student told in chat is.
@@ -458,4 +468,98 @@ test("w8 T-11: the careers hint asks for one short line of day-to-day work per c
   assert.match(h, /own few words/u, h);
   assert.match(h, /never more than four/u, h);
   assert.doesNotMatch(h, /which skills they share/u, h);
+});
+
+// ---- 29 Dec (w9): faults seen in the hand check of the live build ----
+import { opensStream, streamLikingReply } from "../src/student/career-facts.js";
+type W9 = { message: string; json: string; state: string; modelCalls: number };
+async function w9Guest(text: string, context: { q: string; a: string }[] = [], publicPartner = "pathlynks-preprod"): Promise<W9> {
+  let modelCalls = 0;
+  const judge: LlmProvider = { kind: "mock", model: "judge-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    const q = (req.input as { question: string }).question;
+    return { verdict: "general", masked: q.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length), reason: "career_question", tools: [] } as T;
+  } };
+  const d: StudentGraphDeps = {
+    kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider: new MockProvider({ responses: { "kb-general-guidance": { answer: "Science could suit you.", inScope: true } as never } }), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW,
+    hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined, grounding: new MockGroundedAnswerer(async () => { modelCalls++; return { text: "Science could suit you.", sources: [] }; }), guestPrivacyJudge: { provider: judge },
+  };
+  const { response: r } = await runStudentTurn(d, { mode: "anonymous", text, publicPartner, context } as never);
+  return { message: r.message ?? "", json: JSON.stringify(r), state: r.state, modelCalls };
+}
+const STREAM_TALK = [{ q: "Which stream should I take after 10th?", a: "Science, Commerce and Arts are the three streams. What do you like?" }];
+
+test("29 Dec w9 T-02: a message that only names what the student likes, right after the stream question, gets streams for it", () => {
+  const en = streamLikingReply("I like maths and business", true, "en")!;
+  assert.match(en.say, /^Commerce with maths keeps both together\./u);
+  assert.match(en.say, /For maths: /u);
+  assert.match(en.say, /For business and money: /u);
+  assert.doesNotMatch(en.say, /you should|you must/iu);
+  assert.match(en.ask, /\?$/u);
+  assert.match(streamLikingReply("mujhe maths aur business pasand hai", true, "hi-Latn")!.say, /^Commerce with maths mein dono/u);
+  assert.match(streamLikingReply("मुझे गणित और बिज़नेस पसंद है", true, "hi")!.say, /^गणित के साथ कॉमर्स/u);
+  assert.ok(streamLikingReply("computers", true, "en") !== undefined);
+  for (const more of ["I like maths and business but my father wants me to take science", "I like maths. What does an actuary do?", "I like cooking", "I don't like maths", "I hate maths", "I like maths, science and drawing and business", "Which stream is best for maths?", "I am sad", "my sister likes maths"])
+    assert.equal(streamLikingReply(more, true, "en"), undefined, more);
+  assert.equal(streamLikingReply("I like maths and business", false, "en"), undefined, "not after a stream question");
+  assert.equal(opensStream("Which stream should I take after 10th?"), true);
+  assert.equal(opensStream("10th ke baad kaun si stream lun?"), true);
+  for (const q of [undefined, "Which college is good?", "How do I become a lawyer?", "What is the fee for the science stream?"]) assert.equal(opensStream(q), false, String(q));
+});
+test("29 Dec w9 T-02: the same through a guest turn, with no model call and one question at the end", async () => {
+  const r = await w9Guest("I like maths and business", STREAM_TALK);
+  assert.match(r.message, /^Commerce with maths keeps both together\./u); // the state says "no source page", as for every answer from the table
+  assert.equal(r.modelCalls, 0);
+  assert.equal((r.message.match(/\?/gu) ?? []).length, 1, r.message);
+  assert.doesNotMatch((await w9Guest("I like maths and business")).message, /keeps both together/u, "only after a stream question");
+});
+test("29 Dec w9 T-02: the same through a signed-in turn", async () => {
+  const d = { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider: new MockProvider({ responses: { "kb-general-guidance": { answer: "Here is a list of careers.", inScope: true } as never } }), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, rankable: false } as never;
+  const messages = [{ role: "user", text: "Which stream should I take after 10th?" }, { role: "assistant", text: "Science, Commerce and Arts are the three streams. What do you like?" }];
+  const out = await runStudentTurn(d, { mode: "authenticated", auth: { role: "student", studentId: "syn-stu-9", tenantId: "sandbox" }, threadId: "th", turnId: "tu", text: "I like maths and business", memory: { messages, facts: [], revision: "r1" } } as never);
+  assert.match(out.response.message ?? "", /Commerce with maths keeps both together\./u, out.response.message);
+});
+
+test("29 Dec w9 T-03: 'which maths career takes the least years?' with no list in the talk is answered from the table", () => {
+  const en = yearsReplyFixed("Which maths career takes the least years of study?", "It depends on the career.", "en");
+  assert.match(en, /^Counting the years after class 12/u, en);
+  assert.match(en, /actuar/iu);
+  assert.match(yearsReplyFixed("maths wale careers mein sabse kam saal ki padhai kisme hai?", "Depend karta hai.", "hi-Latn"), /12/u);
+  for (const q of ["Which careers without maths take the least years?", "Which career takes the least years?", "How many years does a maths career take?", "Which of maths and biology careers takes the least years?"])
+    assert.equal(yearsReplyFixed(q, "t.", "en"), "t.", q);
+});
+test("29 Dec w9 T-11: how to become an actuary comes from the table, in three languages", () => {
+  assert.match(careerPathReply("How do I become an actuary?", "en")!.text, /^To become an actuary, the usual way in is /u);
+  assert.match(careerPathReply("एक्चुअरी कैसे बनते हैं?", "hi")!.text, /^एक्चुअरी बनने का आम रास्ता है /u);
+  assert.ok(careerPathReply("actuary kaise bante hain", "hi-Latn") !== undefined);
+});
+test("29 Dec w9 S-HI: the class-only opening is said once in a chat", () => {
+  const said = [{ key: "grade", value: "10" }];
+  for (const l of ["en", "hi-Latn", "hi"] as const) {
+    const first = withKnownBasis("t.", "Which stream should I choose?", said, l);
+    assert.notEqual(first, "t.", l);
+    assert.doesNotMatch(first, /what fits you|yeh aapke liye hai|यह आपके लिए है/u, l);
+    assert.equal(withKnownBasis("t.", "Which stream should I choose?", said, l, [first]), "t.", l);
+  }
+});
+
+test("29 Dec w9: a guest's 'what was I asking before?' gets the last question of this same chat, never a sign-in line", async () => {
+  const talk = [{ q: "How much does a masters in Germany cost?", a: "About 11 lakh a year." }];
+  const en = await w9Guest("What was I asking before?", talk, "vidysea-dev");
+  assert.equal(en.state, "ok");
+  assert.match(en.message, /Your last question here was: "How much does a masters in Germany cost\?"/u, en.message);
+  assert.doesNotMatch(en.message, /sign in/iu);
+  assert.equal(en.modelCalls, 0);
+  assert.match((await w9Guest("main pehle kya pooch raha tha?", talk, "vidysea-dev")).message, /masters in Germany/u);
+  assert.match((await w9Guest("What was I asking before?", [], "vidysea-dev")).message, /There is no earlier question in this chat/u);
+  assert.match((await w9Guest("What was I asking on PathLynks?", talk, "vidysea-dev")).message, /can't see your PathLynks chat/u);
+});
+test("29 Dec w9: a guest's earlier line that holds something personal or a hard moment is not said back", async () => {
+  for (const q of ["My name is Rohan Mehta, which college is good for me?", "Call me on 98765 43210 about masters fees", "Which stream if my father beats me?", "I want to die, is science hard?", "My email is rohan@example.com, which course?", "Can Priya Sharma get admission in Germany?"]) {
+    const r = await w9Guest("What was I asking before?", [{ q, a: "Let us look at that." }], "vidysea-dev");
+    assert.doesNotMatch(r.message, /Rohan|98765|beats|die|example\.com|Priya/u, `${q}: ${r.message}`);
+  }
+});
+test("29 Dec w9: a second ask in the same message, own records and stress do not take the 'asked before' line", async () => {
+  const talk = [{ q: "How much does a masters in Germany cost?", a: "About 11 lakh a year." }];
+  for (const t of ["What was I asking before and what does Canada cost?", "What was I asking? Tell me about masters in Canada."]) assert.doesNotMatch((await w9Guest(t, talk, "vidysea-dev")).message, /Your last question here was/u, t);
 });

@@ -357,7 +357,9 @@ export function yearsReplyFixed(question: string, text: string, lang: ReplyLang)
     if (one !== undefined) return yearsOne(one, text, lang);
     // 29 Dec (w7 T-03): a carried list with two or more known careers and some unknown ones: the table answer, the unknown named.
     const gap = yearsFrameWithGaps(question);
-    if (gap !== undefined) return `${yearsComparison(gap.known, lang)} ${noFigureLine(gap.unknown, lang)}`;
+    if (gap !== undefined) return `${yearsComparison(gap.known, lang)}${gap.unknown.length > 0 ? `\n${noFigureLine(gap.unknown, lang)}` : ""}`;
+    const bySubject = subjectYearsOptions(question, own);
+    if (bySubject !== undefined) return yearsComparison(bySubject, lang);
     // 29 Dec (w7 T-03): no carried list, and the model's own "least" claim fails against its own figures: the table answer for the careers it names.
     if (rankClaimContradicts(text)) {
       const named = careerFieldNamesIn(text).map((n) => ({ career: CAREERS.find((c) => c.name === n)!, label: n }));
@@ -367,6 +369,24 @@ export function yearsReplyFixed(question: string, text: string, lang: ReplyLang)
   }
   return options.length === 2 ? yearsPair(options[0]!, options[1]!, lang) : yearsComparison(options, lang);
 }
+/** 29 Dec (w9 T-03): "which maths career takes the least years?" with no list in the talk: the table careers that usually follow from the one subject it names. */
+const SUBJECT_CAREERS: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
+  [/(?<![\p{L}\p{M}])(?:maths?|mathematics)(?![\p{L}\p{M}])|गणित|मैथ/iu, ["data analyst", "financial analyst", "software developer", "data scientist", "engineer", "actuary"]],
+  [/(?<![\p{L}\p{M}])(?:computers?|coding|programming)(?![\p{L}\p{M}])|कंप्यूटर|कम्प्यूटर|कोडिंग/iu, ["data analyst", "software developer", "data scientist", "engineer"]],
+  [/(?<![\p{L}\p{M}])biology(?![\p{L}\p{M}])|बायोलॉजी|जीव\s*विज्ञान/iu, ["nurse", "pharmacist", "psychologist", "doctor"]],
+  [/(?<![\p{L}\p{M}])commerce(?![\p{L}\p{M}])|कॉमर्स/iu, ["financial analyst", "chartered accountant", "economist", "actuary"]],
+];
+const RANK_ASK_RE = /(?<![\p{L}\p{M}])(?:least|fewest|fewer|less|minimum|shortest|most|longest|maximum|sabse\s+(?:kam|km|zyada|jyada|zyaada)|kam\s+se\s+kam)(?![\p{L}\p{M}])|सबसे\s+(?:कम|ज़्यादा|ज्यादा|अधिक)/iu;
+const CAREER_WORD_RE = /(?<![\p{L}\p{M}])(?:careers?|jobs?|professions?)(?![\p{L}\p{M}])|करियर|कैरियर|नौकरी/iu;
+function subjectYearsOptions(question: string, own: string): YearsOption[] | undefined {
+  if (FRAME_RE.test(question) || !RANK_ASK_RE.test(own) || !CAREER_WORD_RE.test(own) || NOT_LIKED_RE.test(own) || questionCareers(own).length > 0) return undefined;
+  const rows = SUBJECT_CAREERS.filter(([re]) => re.test(own.normalize("NFC")));
+  return rows.length === 1 ? rows[0]![1].map((n) => ({ career: CAREERS.find((c) => c.name === n)!, label: n })) : undefined;
+}
+/** "careers without maths", "not maths": the subject is turned away, not asked about. */
+const NOT_LIKED_RE = /(?<![\p{L}\p{M}])(?:without|not|no|avoid|except|bina|nah?in?|hate|dislike)(?![\p{L}\p{M}])|बिना|नहीं|छोड़/iu;
+/** 29 Dec (T-03, phone): a skill or subject the earlier answer named beside its careers ("programming") is no career: it has no years to be missing. */
+const SKILL_ONLY_RE = /^(?:(?:computer\s+)?programming|coding|statistics|maths?|mathematics|logic|economics|physics|data|(?:data\s+)?analy(?:sis|tics)|problem[-\s]solving)(?:\s+skills?)?$/iu;
 /** A carried comma list ("(among a, b, c)") with at least two table careers and at least one name the table does not hold. */
 function yearsFrameWithGaps(question: string): { known: YearsOption[]; unknown: string[] } | undefined {
   const list = FRAME_RE.exec(question)?.[1];
@@ -375,10 +395,10 @@ function yearsFrameWithGaps(question: string): { known: YearsOption[]; unknown: 
   const known: YearsOption[] = [], unknown: string[] = [];
   for (const x of parts) {
     const career = careerOf(x);
-    if (career === undefined) unknown.push(x);
+    if (career === undefined) { if (!SKILL_ONLY_RE.test(x)) unknown.push(x); }
     else if (!known.some((k) => k.career.name === career.name)) known.push({ career, label: x });
   }
-  return known.length >= 2 && unknown.length > 0 ? { known, unknown } : undefined;
+  return known.length >= 2 && parts.length > known.length ? { known, unknown } : undefined;
 }
 const noFigureLine = (names: readonly string[], lang: ReplyLang): string => {
   const l = lng(lang), n = joinNames(names, l);
@@ -440,8 +460,8 @@ export function entranceCareer(question: string, ctx: EntranceCtx = {}): Career 
 }
 
 // ---- 29 Dec (w7 T-05): the common "how do I become ..." ask, answered from the table with no web call ----
-const PATH_CAREERS: ReadonlySet<string> = new Set(["lawyer", "doctor", "engineer", "chartered accountant", "defence officer", "pilot"]);
-const PATH_HI: Readonly<Record<string, string>> = { lawyer: "वकील", doctor: "डॉक्टर", engineer: "इंजीनियर", architect: "आर्किटेक्ट", designer: "डिज़ाइनर", "chartered accountant": "चार्टर्ड अकाउंटेंट", "defence officer": "सेना अधिकारी", pilot: "पायलट" };
+const PATH_CAREERS: ReadonlySet<string> = new Set(["lawyer", "doctor", "engineer", "chartered accountant", "defence officer", "pilot", "actuary"]);
+const PATH_HI: Readonly<Record<string, string>> = { lawyer: "वकील", doctor: "डॉक्टर", engineer: "इंजीनियर", architect: "आर्किटेक्ट", designer: "डिज़ाइनर", "chartered accountant": "चार्टर्ड अकाउंटेंट", "defence officer": "सेना अधिकारी", pilot: "पायलट", actuary: "एक्चुअरी" };
 const BECOME_RE = /(?<![\p{L}\p{M}])(?:become|becoming|how\s+to\s+be|how\s+do\s+i\s+be|banna|banne|banu|banoon|bante|banate|banta)(?![\p{L}\p{M}])|बनते|बनना|बनने|बनें|बनूं|बनूँ|कैसे\s+बन/iu;
 /** The one career of a short "how to become" ask that the table covers with a way in, undefined for anything else (a years ask, abroad, a long personal story). */
 export function pathCareer(question: string, ctx: EntranceCtx = {}): Career | undefined {
@@ -588,6 +608,28 @@ export function streamWhyReply(text: string, state: ReasonState, lang: ReplyLang
   return { say: `${liking[l]} ${question}`, chips: STREAM_WHY_GENERIC_CHIPS[l].map((label, i) => ({ label, ask: STREAM_WHY_GENERIC_ASK[l](lab)[i]! })) };
 }
 
+/** 29 Dec (w9 T-02): words that may stand around the liked subjects in an answer to "which stream?"; any other word means the student said more, and the model answers. */
+const LIKING_FILLER_RE = /^(?:i|im|m|am|do|really|also|both|mostly|like|love|enjoy|interested|interest|in|at|good|and|or|my|favou?rite|subjects?|are|is|the|yes|well|mujhe|mujhko|muje|mera|meri|mere|main|ko|aur|ya|dono|mein|me|pasand|psand|hai|hain|h|ruchi|shauk|studies|studying|with|मुझे|मुझको|मेरी|मेरा|मैं|को|और|या|दोनों|में|पसंद|है|हैं|रुचि|शौक|विषय|हाँ)$/iu;
+/** Is this an open "which stream should I take?" with nothing more in it? */
+export const opensStream = (q: string | undefined): boolean => q !== undefined && q.length <= 160 && STREAM_WORD_RE.test(q) && STREAM_CHOOSE_RE.test(q) && !DIRECT_ASK_RE.test(q) && bareStreamAsk(q);
+/** Maths and commerce subjects together point at one stream that keeps both. */
+const MATHS_AND_BUSINESS = { en: "Commerce with maths keeps both together.", hl: "Commerce with maths mein dono saath chalte hain.", hi: "गणित के साथ कॉमर्स में दोनों साथ चलते हैं।" } as const;
+/**
+ * The answer to a bare "Which stream should I take after 10th?" when the student's next message only names what they like ("I like maths and business"): the realistic streams
+ * for each liked subject, from the same table as the why-first line. undefined when the last question was no open stream question, or when the message says anything more.
+ */
+export function streamLikingReply(text: string, streamAsked: boolean, lang: ReplyLang): { say: string; ask: string } | undefined {
+  if (!streamAsked || text.length > 120 || FRAME_RE.test(text) || STREAM_WORD_RE.test(text)) return undefined;
+  const words = text.normalize("NFC").split(/[^\p{L}\p{M}]+/u).filter((w) => w !== "" && !LIKING_FILLER_RE.test(w));
+  const likings = STREAM_LIKINGS.filter((x) => words.some((w) => x.re.test(w)));
+  if (likings.length === 0 || likings.length > 2 || !words.every((w) => likings.some((x) => x.re.test(w)))) return undefined;
+  const l = lng(lang), en = likings.map((x) => x.label.en);
+  const row = (x: (typeof STREAM_LIKINGS)[number]): string => (likings.length === 1 ? x[l] : l === "en" ? `For ${x.label.en}: ${x.en}` : l === "hl" ? `${cap(x.label.hl)} ke liye: ${x.hl}` : `${x.label.hi} के लिए: ${x.hi}`);
+  const lead = en.includes("maths") && en.includes("business and money") ? [MATHS_AND_BUSINESS[l]] : [];
+  return { say: [...lead, ...likings.map(row)].join("\n\n"),
+    ask: l === "en" ? "Do you already have a career in mind, or shall we look at careers that use what you like?" : l === "hl" ? "Kya aapke mann mein koi career hai, ya hum aapki pasand wale careers dekhein?" : "क्या आपके मन में कोई करियर है, या हम आपकी पसंद वाले करियर देखें?" };
+}
+
 // ---- 29 Dec (w7 S-HI): the CBSE subject name, and the known class and interest said in the opening words ----
 /** The CBSE subject is "Informatics Practices"; the model writes "Information Practices", "Informatics Practice" and the like. */
 export function withSubjectNames(text: string): string {
@@ -639,6 +681,8 @@ export function withKnownBasis(text: string, question: string, facts: readonly {
   if (l === "en") { if (g !== undefined) parts.push(`are in class ${g}`); if (likeList.length > 0) parts.push(`like ${like}`); }
   else if (l === "hl") { if (g !== undefined) parts.push(`aap class ${g} mein hain`); if (likeList.length > 0) parts.push(`aapko ${like} pasand ${plural ? "hain" : "hai"}`); }
   else { if (g !== undefined) parts.push(`आप कक्षा ${g} में हैं`); if (likeList.length > 0) parts.push(`आपको ${like} पसंद ${plural ? "हैं" : "है"}`); }
+  // 29 Dec (w9 S-HI): with only the class known, "Since you are in class 10, here is what fits you." promises a fit the class alone cannot show.
+  if (likeList.length === 0) return `${l === "en" ? `You are in class ${g}, so this is a good time to think about it.` : l === "hl" ? `Aap class ${g} mein hain, toh yeh sochne ka sahi samay hai.` : `आप कक्षा ${g} में हैं, तो यह सोचने का सही समय है।`} ${text}`;
   const open = l === "en" ? `Since you ${parts.join(" and ")}, here is what fits you.`
     : l === "hl" ? `Kyunki ${parts.join(" aur ")}, yeh aapke liye hai.`
       : `क्योंकि ${parts.join(" और ")}, यह आपके लिए है।`;
@@ -662,7 +706,7 @@ function classSaid(t: string): string | undefined {
   return n >= 6 && n <= 12 ? String(n) : undefined;
 }
 /** The opening line withKnownBasis writes, in any language: an earlier reply that carries it means it was already said. */
-const BASIS_OPEN_RE = /^(?:Since you |Going by the class |Kyunki aap|Aapke profile ki class|क्योंकि आप|आपकी प्रोफ़ाइल की कक्षा)[^.।]{0,160}(?:here is what fits you\.|yeh aapke liye hai\.|यह आपके लिए है।)/u;
+const BASIS_OPEN_RE = /^(?:(?:Since you |Going by the class |Kyunki aap|Aapke profile ki class|क्योंकि आप|आपकी प्रोफ़ाइल की कक्षा)[^.।]{0,160}(?:here is what fits you\.|yeh aapke liye hai\.|यह आपके लिए है।)|You are in class \d+, so this is a good time|Aap class \d+ mein hain, toh yeh sochne|आप कक्षा \d+ में हैं, तो यह सोचने)/u;
 const NOT_AN_INTEREST_RE = /(?<![\p{L}\p{M}])(?:not|no|never|hate|hates|dislike|dislikes|don['’]?t|nahi|nahin)(?![\p{L}\p{M}])|नहीं|health|mental|anxiet|stress|depress|therap|trauma|panic|sad|lonel|disorder|cancer/iu;
 /** An interest the code already knows as a school subject, field or career word (the closed list of classify.ts), alone: never a health word, a negation or a sentence. */
 function knownInterest(v: string): boolean {
