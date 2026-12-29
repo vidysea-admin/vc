@@ -599,10 +599,36 @@ const SPORTS_REPLY = {
     chips: [{ label: "मुझे खेलना है", ask: "मुझे खेलना है। कैसे शुरू करूँ?" }, { label: "कोचिंग", ask: "स्पोर्ट्स कोच कैसे बनते हैं?" }, { label: "स्पोर्ट्स मैनेजमेंट", ask: "स्पोर्ट्स मैनेजमेंट में करियर कैसा होता है?" }],
   },
 } as const;
+// 30 Dec (w15): the reply's own "Coaching" button asks this; the model gave a different unsourced text each time. A named sport stays with the model: the entry rules differ.
+const SPORTS_COACH_BODY = [
+  String.raw`how\s+(?:do|can|should|could)\s+i\s+(?:become|be)\s+(?:an?\s+)?sports?\s+coach`, String.raw`how\s+to\s+(?:become|be)\s+(?:an?\s+)?sports?\s+coach`,
+  String.raw`(?:sports?|khel)\s+(?:ka\s+)?coach\s+kaise\s+(?:bane|banen|banein|bante|banu|banun|banoon)(?:\s+(?:hain|hai|hein))?`,
+  String.raw`(?:खेल|स्पोर्ट्स)\s+(?:का\s+)?कोच\s+कैसे\s+(?:बनें|बने|बनूं|बनूँ|बनते\s+हैं|बनता\s+है)`,
+].join("|");
+const SPORTS_COACH_RE = new RegExp(String.raw`^(?:${SPORTS_COACH_BODY})$`, "iu");
+const SPORTS_COACH = {
+  en: {
+    text: "One national course is the NSNIS Patiala Diploma in Sports Coaching: it usually needs a degree and a record in national or university events; class 12 is enough only for top-level (Olympic or world-level) players; age 21 to 45\n" +
+      "Until then: keep playing in school, university and state events, since that record is what the course asks for, and help a coach at your school or club to see if you like the work",
+    ask: "Which sport do you play or follow most?",
+  },
+  hl: {
+    text: "Ek national course NSNIS Patiala ka Diploma in Sports Coaching hai: iske liye aam taur par degree aur national ya university events ka record chahiye; class 12 sirf top-level (Olympic ya world-level) players ke liye kaafi hai; umar 21 se 45 saal\n" +
+      "Tab tak: school, university aur state ke events mein khelte rahein, kyunki course yahi record maangta hai, aur apne school ya club ke coach ki madad karke dekhein ki yeh kaam pasand aata hai ya nahi",
+    ask: "Aap kaunsa sport sabse zyada khelte ya follow karte hain?",
+  },
+  hi: {
+    text: "एक राष्ट्रीय कोर्स NSNIS पटियाला का स्पोर्ट्स कोचिंग डिप्लोमा है: इसके लिए आमतौर पर डिग्री और राष्ट्रीय या यूनिवर्सिटी स्तर के मुकाबलों का रिकॉर्ड चाहिए; 12वीं पास होना सिर्फ़ शीर्ष (ओलंपिक या विश्व स्तर) के खिलाड़ियों के लिए काफ़ी है; उम्र 21 से 45 साल\n" +
+      "तब तक: स्कूल, यूनिवर्सिटी और राज्य के मुकाबलों में खेलते रहें, क्योंकि कोर्स यही रिकॉर्ड माँगता है, और अपने स्कूल या क्लब के कोच की मदद करके देखें कि यह काम पसंद आता है या नहीं",
+    ask: "आप कौन सा खेल सबसे ज़्यादा खेलते या देखते हैं?",
+  },
+} as const;
 /** The bare "how do I make a career in sports?" ask (no named sport, place, years or salary): the fixed checked reply with its three official pages, else undefined. */
 export function sportsCareerReply(question: string, lang: ReplyLang): { text: string; ask: string; chips: { label: string; ask: string }[]; sources: Source[] } | undefined {
   const t = question.normalize("NFC").replace(/\u093C/gu, "").toLowerCase().replace(/[’']/gu, "").replace(/[?!.,;:।()"]/gu, " ").replace(/\s+/gu, " ").trim();
-  if (t.length > 80 || !SPORTS_ASK_RE.test(t.replace(/\u093C/gu, ""))) return undefined;
+  if (t.length > 80) return undefined;
+  if (SPORTS_COACH_RE.test(t)) return { text: SPORTS_COACH[lng(lang)].text, ask: SPORTS_COACH[lng(lang)].ask, chips: [], sources: SPORTS_SOURCES.filter((x) => x.id === "sports-nsnis-coaching").map((x) => ({ ...x })) };
+  if (!SPORTS_ASK_RE.test(t)) return undefined;
   const r = SPORTS_REPLY[lng(lang)];
   return { text: r.text, ask: r.ask, chips: r.chips.map((c) => ({ ...c })), sources: SPORTS_SOURCES.map((x) => ({ ...x })) };
 }

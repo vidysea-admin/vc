@@ -1443,7 +1443,9 @@ export function plainReplyText(text: string, guestAnswer = false): string {
     .replace(/\*\*([^*\n]+?)\*\*/g, "$1")
     .replace(/__([^_\n]+?)__/g, "$1")
     .replace(/(^|[\s(])\*([^*\s][^*\n]*?)\*(?=[\s).,;:!?]|$)/gm, "$1$2")
-    .replace(/\*\*/g, "");
+    .replace(/\*\*/g, "")
+    // 30 Dec (T-01, live): a joining word stuck to a month name ("20 ghante tak aurJune, July") gets its space back.
+    .replace(/(?<![\p{L}\p{M}/\-=_.])(aur|ya|se|and|or|in|from|to)(?=(?:January|February|March|April|June|July|August|September|October|November|December)(?![\p{L}\p{M}_]))/gu, "$1 ");
 }
 /** A nukta letter (ड़, ज़, फ़) is written as one code point or as the letter + nukta; both forms are listed. */
 const nuktaForms = (w: string): string[] => {

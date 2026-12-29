@@ -168,3 +168,52 @@ test("w14 fix 1: the Germany card answers in Hindi and Hinglish too, and a secon
     assert.ok(again.message.length > 40 && !/don't have a sourced answer/u.test(again.message), `${text} again: ${again.message}`);
   }
 });
+
+// ---- 30 Dec (w15): found in the live hand check of the w14 release ----
+import { isOffTopicQuestion } from "../src/student/classify.js";
+import { studyBudgetOf } from "../src/tools/catalog.js";
+test("w15: asking how to become something in sport or the arts is a career question, never the topic decline", async () => {
+  for (const q of ["cricket coach kaise bante hain?", "cricket umpire banna hai", "How can I be a cricket commentator?", "फुटबॉल कोच कैसे बनते हैं?", "क्रिकेट अंपायर बनना है", "gaane likhne wala kaise bane, songs writer banna hai", "cricket coach kaise bane", "football referee kaise ban sakte hain?", "film director kaise bane?", "फिल्म डायरेक्टर कैसे बनें?", "क्रिकेट खिलाड़ी कैसे बनूँ?", "How do I be a football coach?"]) assert.equal(isOffTopicQuestion(q), false, q);
+  // Review 30 Dec: a becoming word with no named role, or beside an open off-topic request, keeps the topic decline.
+  for (const q of ["tell me a joke how to be a comedian", "write a song how to be a singer", "tell me a joke how to be funny", "क्रिकेट सट्टा लगाकर अमीर कैसे बनें", "bitcoin se ameer kaise bante hain", "stock market mein kaise bante hain crorepati", "how to be rich, bitcoin", "football score batao aur mujhe khilaadi banna hai", "movie kaise bante hain", "IPL team kaise bante hain", "cricket ke records kaise bante hain", "who is the pm, how to be one"]) assert.equal(isOffTopicQuestion(q), true, q);
+  for (const q of ["cricket ka score batao", "Who will win the cricket world cup?", "मुझे क्रिकेट के बारे में बताओ", "Tell me a joke", "give me a pasta recipe", "who is the coach of the cricket team?", "gaana sunao"]) assert.equal(isOffTopicQuestion(q), true, q);
+  const o = await guest("cricket coach kaise bante hain?", { partner: "pathlynks-preprod" });
+  assert.doesNotMatch(o.message, /Main sirf padhai|I can only help/u, o.message);
+  assert.ok(o.counts.model! + o.counts.web! >= 1, "the question reaches the model");
+});
+test("w15: the Coaching button's own question gets the checked coaching reply in all three languages, no model or web call", async () => {
+  for (const [text, lang] of [["How do I become a sports coach?", "en"], ["Sports coach kaise bante hain?", "hi-Latn"], ["स्पोर्ट्स कोच कैसे बनते हैं?", "hi"]] as const) {
+    const chip = sportsCareerReply("career in sports", lang)!.chips[1]!;
+    assert.equal(chip.ask, text, "the button asks exactly this");
+    const o = await guest(text, { partner: "pathlynks-preprod" });
+    assert.match(o.message, /NSNIS/u, o.message);
+    assert.match(o.message, lang === "en" ? /Which sport do you play/u : lang === "hi" ? /आप कौन सा खेल/u : /Aap kaunsa sport/u, o.message);
+    assert.equal(/[\u0900-\u097F]/u.test(o.message), lang === "hi", o.message);
+    assert.deepEqual(o.sources.filter((u) => !/vidysea\.com\//u.test(u)), ["https://nsnis.org/academic-courses/diploma-in-sports-coaching"], text); // the rest are our own page links
+    assert.equal(o.counts.model! + o.counts.web! + o.counts.kb!, 0, text);
+  }
+  for (const q of ["How do I become a cricket coach?", "How do I become a sports coach abroad?", "sports coach salary", "Is a sports coach a good career?"]) assert.equal(sportsCareerReply(q, "en"), undefined, q);
+});
+test("w15: a cost question that names the country itself gets the checked card, also right after another country", async () => {
+  for (const [text, amount] of [["how much does it cost in the Netherlands?", "€24,000–€48,000"], ["How much would it cost in Germany?", "€12,000–€12,800"]] as const) {
+    for (const context of [undefined, [IE]]) {
+      const o = await guest(text, context ? { context } : {});
+      assert.ok(o.message.includes(amount), `${text}: ${o.message}`);
+      assert.equal(o.counts.model! + o.counts.web!, 0, text);
+    }
+  }
+  for (const q of ["how much does it cost in Ireland?", "how much does it cost in Berlin?", "how much does it cost in Germany for a visa?", "how much does it cost in the USA?"]) assert.equal(studyBudgetOf(q), undefined, q);
+});
+test("w15 T-01: a closing question about life after the course never brings the whole work rule back, and a joining word stuck to a month gets its space", async () => {
+  const { WORK_RULES, workLine } = await import("../src/tools/catalog.js");
+  const ie = WORK_RULES.find((r) => r.id === "ie_work_hours")!;
+  // read live on 30 Dec
+  const live = "Ireland mein padhai ke dauran aap Stamp 2 visa ke sath term mein ek hafte mein 20 ghante tak aurJune, July, August, September aur 15 December se 15 January ke beech 40 ghante tak kaam kar sakte hain.\n\nKya aap Ireland mein padhai ke baad ke work permit ke baare mein jaanna chahte hain?";
+  assert.equal(workLine(ie, "hi-Latn", live), "Source: Irish Immigration Service, 9 Dec 2026 ko check kiya.");
+  // the statement still decides: swapped limits, or one limit only in the question, keep the whole rule
+  assert.equal(workLine(ie, "en", "In Ireland with Stamp 2 you can work 40 hours a week in term and 20 hours in the holidays, from 15 December to 15 January. Shall we look at term dates?"), ie.lines.en);
+  assert.equal(workLine(ie, "en", "In Ireland with Stamp 2 you can work 20 hours a week in term. Did you know it is 40 hours a week in the holidays, June to September and 15 December to 15 January?"), ie.lines.en);
+  const { plainReplyText } = await import("../src/student/graph.js");
+  assert.ok(plainReplyText(live).includes("20 ghante tak aur June, July, August"), "the space is back");
+  for (const kept of ["The term runs from June to September.", "Aprilia, MayJune, inMay and orMarching stay", "aur June se September tak", "See https://example.org/inJune and code COURSE-orJuly or orJune_x=toMay"]) assert.equal(plainReplyText(kept), kept, kept);
+});
