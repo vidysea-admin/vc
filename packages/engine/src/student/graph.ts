@@ -4069,6 +4069,8 @@ function personNameIn(text: string): boolean {
   // The masker knows common names but reads them only in a name's place: each word is asked about by itself. "Duke University" is a place to study.
   return words.some((w, i) => /^\p{L}{3,}$/u.test(w) && !/^(?:universit|college|institut|school)/iu.test(words[i + 1] ?? "") && maskGuestIdentifiers(`${w.toLowerCase()} ke baad`).spans.some((x) => x.tag === "NAME"));
 }
+/** 29 Dec (w7 fix 4): the earlier replies of this chat (a guest's carried turns, a student's saved messages), to say a known class and interest only once. */
+const earlierReplies = (input: StudentTurnInput): string[] => (input.mode === "anonymous" ? (input.context ?? []).map((c) => c.a) : (input.memory?.messages ?? []).filter((m) => m.role === "assistant").map((m) => m.text));
 const allowedFacts = (input: StudentTurnInput): readonly { key: string; value: string }[] => memoryData(input).memory?.facts ?? [];
 /** 28 Dec (signed, repair 2): a school student (any class from 6 to 12 saved or told) or a PathLynks student is never asked bachelor's or master's. */
 const schoolStudent = (input: StudentTurnInput): boolean => {
@@ -5082,7 +5084,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // 29 Dec (w7 T-05): a greeting is followed by 3 starter questions in the student's language, as the other greetings of the site are.
         const partnerOf = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
         const sitePlatform = partnerOf === undefined ? undefined : platformOfPartner(partnerOf);
-        const greetUi = isGreetingReply(smallTalk) ? chipsOnlyUi(greetingChips(sitePlatform === "pathlynks" || sitePlatform === "vidysea" ? sitePlatform : undefined, /\p{Script=Devanagari}/u.test(smallTalk) ? "hi" : smallTalk.startsWith("Namaste!") ? "hi-Latn" : "en")) : undefined;
+        // 29 Dec (w7 fix 7): only at the start of a chat (no earlier turn, guest or signed in); a later "hello" gets the line alone.
+        const chatStart = input.mode === "anonymous" ? (input.context ?? []).length === 0 : (input.memory?.messages ?? []).length === 0;
+        const greetUi = isGreetingReply(smallTalk) && chatStart ? chipsOnlyUi(greetingChips(sitePlatform === "pathlynks" || sitePlatform === "vidysea" ? sitePlatform : undefined, /\p{Script=Devanagari}/u.test(smallTalk) ? "hi" : smallTalk.startsWith("Namaste!") ? "hi-Latn" : "en")) : undefined;
         return {
           detectedLang: detected.lang,
           replyLang: smallLang,
@@ -7388,7 +7392,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    */
   function guardedGuidance(full0: string, input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, suffix = ""): string | undefined {
     // 29 Dec: years figures come from one table in code; filler clauses go; a named career's entrance test is always said.
-    const full = withKnownBasis(withSubjectNames(withEntrance(input.text, yearsReplyFixed(input.text, withoutCareerFiller(full0), replyLang), replyLang, entranceCtx(input))), input.text, allowedFacts(input), replyLang);
+    const full = withSubjectNames(withEntrance(input.text, yearsReplyFixed(input.text, withoutCareerFiller(full0), replyLang), replyLang, entranceCtx(input)));
     // Every refusal check sees the FULL model text (plus any suffix) first; only then is the answer cut to chat length (owner, 28 Nov 2026).
     const whole = full + suffix;
     if (hasExplicitLink(whole) || isDraftLike(whole, Number.POSITIVE_INFINITY)) return undefined;
@@ -7404,7 +7408,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // Owner direction (29 Nov 2026): the answer starts directly; where it comes from is shown by the source chips, not an opening disclaimer
     // (D-165 supersedes the D-110 disclaimer line). `replyLang` is kept in the signature for callers; it no longer changes the text.
     void replyLang;
-    const message = answer;
+    // 29 Dec (w7 fix 4): the known class and interest open the answer that survived every check above, never a text that was cut to nothing.
+    // The told-careers answer is built from what the student told and cut again later, so it carries no opening of its own.
+    const message = (input as { ownAdvice?: boolean }).ownAdvice === true ? answer : withKnownBasis(answer, input.text, allowedFacts(input), replyLang, earlierReplies(input));
     // Room for the empathy line and the helpline that `finish` may add, so a long answer is refused rather than cut mid-sentence.
     if (message.length > STUDENT_MESSAGE_MAX - 400) return undefined;
     if (input.mode === "authenticated" && priorFlag && violatesCrisisRules(message)) return undefined;
