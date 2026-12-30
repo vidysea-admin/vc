@@ -3525,6 +3525,7 @@ function carryTarget(context: readonly GuestContextTurn[]): GuestContextTurn | u
   // Only an answered turn is carried (an unanswered one carries nothing, as for lists).
   return namedSourceTurn(context.slice(0, end));
 }
+const MASKED_PERSON_RE = /\[(?:city|school|address|contact)\]|(?<![\p{L}\p{M}])(?:i\s*am|i'?m|myself|this\s+is|name(?:\s+is)?|naam|नाम)\s+\[name\]|\[name\][\s,]+(?:from|here|se|से)(?![\p{L}\p{M}])/iu;
 function carryPreviousAbout(current: string, context: readonly GuestContextTurn[]): string | undefined {
   // The same safety gates as carryPreviousQuestion, read on the raw earlier question; the raw text itself is never carried.
   const last = carryTarget(context);
@@ -3552,6 +3553,8 @@ function carryPreviousQuestion(current: string, context: readonly GuestContextTu
   }
   let q = last.q.normalize("NFKC").replace(/\s+/gu, " ").trim();
   if (redact) q = redact(q).replace(/\s+/gu, " ").trim();
+  // 30 Dec (w16 review): beside a masked place or name a part of it can be left over ("I live in [CITY] Rohini [CITY]"), so only the topic words cross.
+  if (MASKED_PERSON_RE.test(q)) return carryPreviousAbout(current, context);
   if (q === "" || CARRY_BAD_RE.test(q) || q.toLowerCase() === current.trim().toLowerCase()) return undefined;
   if (q.length > PREV_Q_CARRY_MAX) q = `${q.slice(0, PREV_Q_CARRY_MAX).replace(/\s+\S*$/u, "")}...`;
   return `${current.trimEnd()} (follow-up to: "${q.replace(/"/gu, "'")}")`;

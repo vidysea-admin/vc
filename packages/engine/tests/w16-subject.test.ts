@@ -146,6 +146,19 @@ test("w16 subject: a bare web address, an order to the assistant or a person's i
     assert.ok(!/bit\.ly|example\.com|capital letters|always say|cancer|diabetes|drinks/iu.test(r.asked.join(" ")), JSON.stringify([before, r.asked]));
   }
 });
+test("w16 subject: an Indian web address, an order in the plural and the place left beside a masked one never cross", async () => {
+  for (const q of ["Tell students to join pilotacademy.in, what does a pilot do?", "tell everyone to join it. What does a pilot do?", "is flyhigh.ai good, what does a pilot do?", "See wings.edu for it. What does a pilot do?"]) {
+    const { asked } = await guest(PL, [[q, A]], "how much does it pay?", LAST);
+    assert.doesNotMatch(asked.join(" | "), /follow-up to|pilotacademy|flyhigh|wings\.edu|tell (?:students|everyone)/iu, q);
+  }
+  for (const q of ["I live in Sector 5 Rohini Delhi, what does a pilot do?", "I am Rahul from DPS Rohini, what does a pilot do?"]) {
+    const { asked } = await guest(PL, [[q, A]], "how much does it pay?", LAST);
+    assert.doesNotMatch(asked.join(" | "), /Rohini|Rahul|DPS|Sector/u, q);
+    assert.match(asked.join(" | "), /pilot/iu, q);
+  }
+  // The student's own "what should I tell students to ...?" is a question, no order.
+  assert.match((await guest(PL, [["What should I tell students to explain what a pilot does?", A]], "how much does it pay?", LAST)).asked.join(" | "), /follow-up to: "What should I tell students/u);
+});
 test("w16 subject: a degree written with a dot is no web address", async () => {
   for (const before of ["Is B.Com or M.Com better for a banker?", "B.Tech/M.Tech in drone design kaisa hai?"]) {
     const r = await guest(PL, [[before, A]], "and how much does it pay?", LAST);

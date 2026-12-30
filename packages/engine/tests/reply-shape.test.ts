@@ -289,7 +289,9 @@ for (const { name, text, lang, answer, ask } of [
     assert.match(prompt, /explicit measure/i);
     assert.doesNotMatch(prompt, /When the question compares options or asks/);
     if (!web) assert.match(prompt, /confirmed fact.*saved value/);
-    assert.ok(out.response.message?.startsWith(answer + "\n\n" + ask));
+    // 30 Dec (w16): the checked line on how much maths each stream needs stands between the answer and the question.
+    const said = out.response.message ?? "";
+    assert.ok(said.startsWith(answer + "\n\n") && /JEE/u.test(said) && said.indexOf(ask) > said.indexOf("JEE"), said);
     assert.equal(out.response.message?.split(ask).length, 2);
   }
 });
@@ -379,12 +381,12 @@ for (const { context, text, answer, ask } of [
 const GERMANY = "Public universities in Germany usually charge no tuition, but most ask for a semester contribution.";
 test("a guidance answer with tool cards uses the model options instead of the fixed chips; without options the fixed chips stay", async () => {
   const withOptions = await runStudentTurn(guestDeps({ answer: GERMANY, nextLines: `NEXT: ${ASK}\nOPTIONS: Compare Germany and Ireland | Show me scholarships` }, ["university_finder"]),
-    { mode: "anonymous", text: "how can I apply for Germany", publicPartner: "vidysea-dev" } as never);
+    { mode: "anonymous", text: "how can I apply for France", publicPartner: "vidysea-dev" } as never); // Germany has its own checked steps since 30 Dec
   assert.equal(withOptions.response.state, "ok");
   assert.ok(comps(withOptions.response.ui).some((c) => c.component === "ToolCard"), "tool cards stay");
   assert.deepEqual(chipsOf(withOptions.response.ui).map((c) => c.ask), ["Compare Germany and Ireland", "Show me scholarships"]);
   assert.ok((withOptions.response.message ?? "").includes(`\n\n${ASK}`));
-  const fixed = await runStudentTurn(guestDeps({ answer: GERMANY }, ["university_finder"]), { mode: "anonymous", text: "how can I apply for Germany", publicPartner: "vidysea-dev" } as never);
+  const fixed = await runStudentTurn(guestDeps({ answer: GERMANY }, ["university_finder"]), { mode: "anonymous", text: "how can I apply for France", publicPartner: "vidysea-dev" } as never);
   assert.equal(fixed.response.state, "ok");
   assert.ok(chipsOf(fixed.response.ui).length >= 2 && chipsOf(fixed.response.ui).every((c) => c.ask.length > 25), "fixed next-question chips");
 });

@@ -112,7 +112,7 @@ test("B1-2 review: with no web grounding, a model answer in another script is as
 
 // 23 Dec (live, T-02): "I like drawing, what careers can I choose?" was answered in Roman Hindi under an English frame.
 import { romanHindi, scriptRuleFor, EN_SCRIPT_RULE, HI_LATN_SCRIPT_RULE } from "../src/student/lang.js";
-const DRAW_Q = "I like drawing, what careers can I choose?";
+const DRAW_Q = "I like photography, what careers can I choose?"; // drawing has its own checked list since 30 Dec
 const DRAW_BAD = "Drawing pasand hai to animation, graphic design, fashion design, fine arts ya architecture acche career options ho sakte hain.";
 const DRAW_GOOD = "If you like drawing, animation, graphic design and architecture are good options to explore.";
 test("T-02: romanHindi flags a Roman Hindi sentence, never an English answer with a Hindi title or a borrowed word", () => {
