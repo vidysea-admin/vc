@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
-import { STUDY_BUDGETS, studyGuideFor, GUIDE_LENGTHS, unsaidInQuestion } from "../src/tools/catalog.js";
+import { STUDY_BUDGETS, studyGuideFor, GUIDE_LENGTHS, unsaidInQuestion, withoutUnsaidAsk } from "../src/tools/catalog.js";
 import { trimSources } from "../src/student/classify.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
@@ -176,6 +176,21 @@ test("w19 C: official means the host itself or a dot-suffix of it, never a look-
   for (const u of no) assert.deepEqual(trimSources([S("web:1", u), S("web:2", "https://x.example.net/y"), S("web:3", "https://z.example.net/y")]).map((x) => x.id), ["web:1", "web:2"], u);
   for (const bad of [{ id: "web:1", kind: "web", title: "t", url: "not a url" }, { id: "web:2", kind: "web", title: "t" }, { id: "web:3", kind: "web", title: "t", url: "" }] as never[]) assert.doesNotThrow(() => trimSources([bad, bad, bad]));
 });
+test("w19 C (review): a university's own page and India's nic.in stay; our library page alone does not send the web pages away; a cited page and the listed websites stay", () => {
+  for (const u of ["https://www.ubc.ca/fees", "https://www.uva.nl/en/x", "https://www.tudelft.nl/en/x", "https://ncert.nic.in/x", "https://jeemain.nta.nic.in/x", "https://www.hse.ru/en/x"]) assert.deepEqual(trimSources([S("web:1", "https://blog.example.com/a"), S("web:2", u)]).map((x) => x.id), ["web:2"], u);
+  for (const u of ["https://ubc.ca.evil.com/x", "https://notuva.nl/x", "https://fakenic.in/x"]) assert.equal(trimSources([S("web:1", u), S("web:2", "https://x.example.net/y"), S("web:3", "https://z.example.net/y")]).length, 2, u);
+  const lib = S("kb:1", "https://pathlynks.vidysea.com/career-library/x"), b1 = S("web:1", "https://blog.example.com/a"), b2 = S("web:2", "https://agent.example.org/b"), b3 = S("web:3", "https://third.example.net/c");
+  assert.deepEqual(trimSources([lib, b1, b2, b3]).map((x) => x.id), ["kb:1", "web:1", "web:2"]);
+  assert.deepEqual(trimSources([lib, S("web:1", "https://www.uva.nl/en/x"), b2]).map((x) => x.id), ["kb:1", "web:1"]);
+  assert.deepEqual(trimSources([b1, S("web:9", "https://www.daad.de/x"), b2], new Set(["web:2"])).map((x) => x.id), ["web:9", "web:2"]);
+  assert.deepEqual(trimSources([b1, S("web:9", "https://www.daad.de/x"), b2], new Set(), true).map((x) => x.id), ["web:1", "web:9", "web:2"]);
+});
+test("w19 B (review): when another question of the reply is left, no second one is added", () => {
+  const r = withoutUnsaidAsk("You can stay. Is engineering your plan? Which country do you prefer?", ["Netherlands"], "en");
+  assert.equal(r.message, "You can stay. Which country do you prefer?"); assert.equal(r.replaced, true); assert.equal(r.ask, undefined);
+  const one = withoutUnsaidAsk("You can stay. Is engineering your plan?", ["Netherlands"], "en");
+  assert.equal((one.message.match(/\?/gu) ?? []).length, 1); assert.doesNotMatch(one.message, /engineering/u);
+});
 test("w19 C: a grounding redirect is judged by the host its title shows", () => {
   const red = (id: string, title: string) => S(id, "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc", title);
   assert.deepEqual(trimSources([red("web:1", "blog.example.com"), red("web:2", "daad.de"), red("web:3", "www.gov.uk")]).map((x) => x.id), ["web:2", "web:3"]);
@@ -191,7 +206,7 @@ for (const [who, o] of [["a Vidysea guest", {}], ["a PathLynks guest", { site: "
   const none = await guest(q, [], { ...o, web: { text, sources: [] } });
   assert.ok(!mixed.sources.some((u) => /example/u.test(u)), JSON.stringify(mixed.sources));
   assert.ok(mixed.sources.some((u) => u.includes("daad.de")), JSON.stringify(mixed.sources));
-  assert.ok(only.sources.length > 0 && only.sources.length <= 2, JSON.stringify(only.sources));
+  assert.equal(only.sources.filter((u) => /example/u.test(u)).length, 2, JSON.stringify(only.sources));
   assert.ok(only.message.includes("public universities"), only.message);
 });
 test("w19 C: evidence checks count the full list: the trim never changes the reply text or state", async () => {
@@ -199,7 +214,7 @@ test("w19 C: evidence checks count the full list: the trim never changes the rep
   const q = "When are the next IELTS exam dates?";
   const web = { text: "The IELTS dates differ by test centre.", sources: blogs };
   const four = await guest(q, [], { web }), two = await guest(q, [], { web: { text: web.text, sources: blogs.slice(0, 2) } }), zero = await guest(q, [], { web: { text: web.text, sources: [] } });
-  assert.ok(!four.sources.some((u) => /example\.com/u.test(u)), JSON.stringify(four.sources)); // the site's own tool page is a checked source, so the agents and blogs go
+  assert.equal(four.sources.filter((u) => /example\.com/u.test(u)).length, 2, JSON.stringify(four.sources)); // our own tool page is no evidence for the answer: two of the pages it rests on stay
   assert.equal(four.message, two.message); assert.equal(four.state, two.state);
   assert.ok(four.message.includes("dates differ by test centre"), four.message);
   assert.notEqual(four.message, zero.message, "with no source at all the reply is another one (the official-link fallback); the trim must never make it so");

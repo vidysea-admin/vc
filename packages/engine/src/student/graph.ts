@@ -43,7 +43,7 @@
 import { cleanTitle, feeLimitAsked } from "./lang.js";
 import { isLeftAssessmentsAsk } from "./classify.js";
 import { trimSources } from "./classify.js"; // 30 Dec (w19)
-import { studyGuideFor, withoutUnsaidAsk } from "../tools/catalog.js"; // 30 Dec (w19)
+import { studyGuideFor, withoutUnsaidAsk, namesListedSites } from "../tools/catalog.js"; // 30 Dec (w19)
 import { vidyseaNextSteps, pathlynksNextStep, assessmentsLeftText, SAVED_CAREERS_IN_PAGE, cheapestOnPage, CHEAPER_ASK_RE, CHEAPER_WORDS, FIRST_TWO_RE, type VyNextFacts } from "./lang.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
@@ -7077,7 +7077,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const keeps = keepToo && verdict?.verdict !== "possible" && (done.response.state === "ok" || done.response.state === "no_sourced_answer") ? { rememberAsk: "also" as const } : {};
       const along = verdict?.verdict === "possible" ? undefined : talkAlong(s.input, s.typedText ?? s.input.text, done.response.state);
       // 30 Dec (w19, T-16, T-20, T-24): the last step, after every evidence check has counted the full list: official and checked pages first, agents and blogs out; text and state are not touched.
-      if (done.response.state !== "escalated" && done.response.sources.length > 0) { const shown = trimSources(done.response.sources); if (shown.length !== done.response.sources.length) done = { ...done, response: { ...done.response, sources: shown } }; }
+      if (done.response.state !== "escalated" && done.response.sources.length > 0) { const shown = trimSources(done.response.sources, new Set(done.response.claims.flatMap((c) => c.sourceIds)), namesListedSites(done.response.message ?? "")); if (shown.length !== done.response.sources.length) done = { ...done, response: { ...done.response, sources: shown } }; }
       return { result: { ...done, ...keeps, ...(along === undefined ? {} : { talkAlong: along }), ...(s.detectedLang ? { detectedLang: s.detectedLang } : {}), ...(s.replyLang ? { replyLang: s.replyLang } : {}) } };
     })
     .addEdge(START, STUDENT_NODES.gate)

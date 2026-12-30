@@ -69,7 +69,7 @@ test("forum dropped: a forum source never shows; a blog stays", async () => {
   const w = world({ text: TXT, sources: [{ url: "https://www.reddit.com/r/x/comments/1", title: "reddit.com" }, { url: "https://studyblog.example.org/a", title: "studyblog.example.org" }] });
   const out = await w.run("which colleges in Canada have good placements");
   assert.ok(!urls(out).some((u) => u.includes("reddit.com")), JSON.stringify(out.response.sources));
-  assert.ok(!urls(out).includes("https://studyblog.example.org/a")); // 30 Dec (w19): beside a checked page a blog no longer stays (was: it stays)
+  assert.ok(urls(out).includes("https://studyblog.example.org/a"));
 });
 
 test("official ranked first, and the web call is hinted with the official domain", async () => {

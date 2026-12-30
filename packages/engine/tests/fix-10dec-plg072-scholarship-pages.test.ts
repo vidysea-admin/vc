@@ -53,22 +53,22 @@ test("(a) a script-fix retry with no usable source never replaces a first answer
 });
 
 test("(a) the scholarship-naming retry (PL-G-072's own path) with no source keeps the sourced first answer", async () => {
-  const first: Web = { text: "Yes, Canadian universities offer awards to Indian students. Check each university's international office.", sources: [{ url: "https://www.utoronto.ca/awards", title: "utoronto.ca" }] };
+  const first: Web = { text: "Yes, Canadian universities offer awards to Indian students. Check each university's international office.", sources: [{ url: "https://www.ubc.ca/awards", title: "ubc.ca" }] };
   const retry: Web = { text: "Yes: the Vanier Canada Graduate Scholarships (Government of Canada) and the Lester B. Pearson International Scholarship (University of Toronto).", sources: [] };
   const w = world([first, retry]);
   const out = await w.run("Are there scholarships for Indian students in Canada?");
   assert.equal(w.calls(), 2, "the retry ran");
-  assert.ok(urls(out).includes("https://www.utoronto.ca/awards"), JSON.stringify(out.response.sources));
+  assert.ok(urls(out).includes("https://www.ubc.ca/awards"), JSON.stringify(out.response.sources));
   assert.doesNotMatch(msg(out), /Vanier|Pearson/);
 });
 
 test("(a) negative: a retry that keeps a usable source still replaces the first answer", async () => {
   const first: Web = { text: "कनाडा में भारतीय छात्रों के लिए स्कॉलरशिप हैं। वेबसाइट देखें।", sources: [{ url: CA.url, title: "educanada.ca" }] };
-  const retry: Web = { text: "Haan, Canada mein Study in Canada Scholarships (Global Affairs Canada) aur Vanier Canada Graduate Scholarships (Government of Canada) jaise options hain. Deadline university ki website par dekhein.", sources: [{ url: "https://www.utoronto.ca/awards", title: "utoronto.ca" }] };
+  const retry: Web = { text: "Haan, Canada mein Study in Canada Scholarships (Global Affairs Canada) aur Vanier Canada Graduate Scholarships (Government of Canada) jaise options hain. Deadline university ki website par dekhein.", sources: [{ url: "https://www.ubc.ca/awards", title: "ubc.ca" }] };
   const w = world([first, retry]);
   const out = await w.run("Canada mein Indian students ke liye scholarships hain kya?");
   assert.match(msg(out), /Vanier Canada Graduate Scholarships/);
-  assert.ok(urls(out).includes("https://www.utoronto.ca/awards"));
+  assert.ok(urls(out).includes("https://www.ubc.ca/awards"));
 });
 
 const indiaIreland = "Are there scholarships for Indian students in Ireland?";
@@ -246,10 +246,10 @@ test("(b) end to end: PL-G-072 with only consultancy sources ends with the offic
 });
 
 test("(b) negative: a web source that survives keeps the answer as it was, with no curated page", async () => {
-  const ok: Web = { text: "Yes, the Study in Canada Scholarships and university awards are open to Indian students.", sources: [{ url: "https://www.utoronto.ca/awards", title: "utoronto.ca" }] };
+  const ok: Web = { text: "Yes, the Study in Canada Scholarships and university awards are open to Indian students.", sources: [{ url: "https://www.ubc.ca/awards", title: "ubc.ca" }] };
   const w = world([ok]);
   const out = await w.run("Are there scholarships for Indian students in Canada?");
-  assert.ok(urls(out).includes("https://www.utoronto.ca/awards"));
+  assert.ok(urls(out).includes("https://www.ubc.ca/awards"));
   assert.ok(!urls(out).includes(CA.url));
 });
 

@@ -252,7 +252,7 @@ test("28 Dec (T-23): beside the official pages at most two other web pages stay,
   assert.deepEqual(cost.filter((h) => h.endsWith(".example.com")), [], cost.join(" ")); // 30 Dec (w19): beside official pages no other page stays (was two)
   assert.ok(cost.includes("www.educanada.ca") && cost.includes("www.gov.uk") && !cost.includes("www.youtube.com"), cost.join(" "));
   const plain = hosts(await guest("A longer course gives more time for projects.", web)("Is a longer course better for projects?"));
-  assert.deepEqual(plain.filter((h) => h.endsWith(".example.com")).length, 0, plain.join(" ")); // 30 Dec (w19): the fixed career-library page is a checked page, so no blog stays (was three)
+  assert.deepEqual(plain.filter((h) => h.endsWith(".example.com")).length, 0, plain.join(" ")); // 30 Dec (w19): gov.uk is an official page, so no blog stays beside it (was three)
   assert.ok(!plain.includes("www.youtube.com"), plain.join(" "));
 });
 test("25 Dec (T-16, T-21): an amount said with the currency in words, or after the number, is said too", () => {

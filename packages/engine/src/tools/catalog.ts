@@ -2400,8 +2400,11 @@ export function withoutUnsaidAsk(message: string, said: readonly string[], lang:
     return parts.length === 0 ? [] : [parts.join(" ")];
   });
   if (dropped === 0) return { message, replaced: false };
+  const rest = kept.join("\n").replace(/\n{3,}/gu, "\n\n").trim();
+  // 30 Dec (review): another question of the reply is still there: one question is enough.
+  if (rest.split("\n").some((l) => /[?？]["”’)]*\s*$/u.test(l) && !/^\s*(?:[-•]\s|\d+\.\s)/u.test(l))) return { message: rest, replaced: true };
   const ask = neutralAsk(said, lang, level);
-  return { message: `${kept.join("\n").replace(/\n{3,}/gu, "\n\n").trim()}\n\n${ask}`.trim(), replaced: true, ask };
+  return { message: `${rest}\n\n${ask}`.trim(), replaced: true, ask };
 }
 /** 30 Dec (w16 X2, S-13): what a signed-in student saved about the study plan. A value that only waits for the student's yes is never in it. */
 /** `intakeSaved` (30 Dec, w17, S-13): an intake is saved but is not said back (its season is no German one, e.g. "Fall 2027"); it is still never asked for again. */
@@ -3858,6 +3861,8 @@ const WEB_RANGE_LINE: Readonly<Record<Lang, string>> = Object.freeze({
   "hi-Latn": "Yeh rupee ranges Sources mein di gayi websites se hain, official data se nahi, aur college, city aur experience ke hisaab se badalti hain.",
   hi: "ये रुपये की रेंज Sources में दी गई वेबसाइटों से हैं, आधिकारिक आंकड़ों से नहीं, और कॉलेज, शहर और अनुभव के हिसाब से बदलती हैं।",
 });
+/** True when the reply itself says where its ranges come from: "the websites listed under Sources" (those pages must then stay listed). */
+export const namesListedSites = (message: string): boolean => Object.values(WEB_RANGE_LINE).some((l) => message.includes(l));
 const CAREER_PAY_URL = PATHLYNKS_PREPROD + "/career-library";
 const WHERE_LINE: Readonly<Record<Lang, string>> = Object.freeze({
   en: `Where to check (not the source of these figures): the Career Library on PathLynks shows a salary midpoint for each career area: ${CAREER_PAY_URL}`,
