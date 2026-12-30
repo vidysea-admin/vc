@@ -66,7 +66,7 @@ import { GUESSED_LEVEL_NOTE, budgetFitWords, apsInDocuments, withoutSaidParagrap
 import { withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, addressedToYou, leaningCountry, germanyFirstStep, withoutChangeFiller, settledCountry } from "../tools/catalog.js";
 import { withoutTakenLevelQuestion, withoutRedundantLevelQuestion } from "../tools/catalog.js";
 import { splitQuestionTail, finderLine, handsToSites, holdsRealStep, fundsRupeeLine, germanyCostSigned, germanyDocumentList, germanyDocumentsFirst, siteHandOffAsk } from "../tools/catalog.js";
-import { type CatalogTool, pageOpensLine, pairMissingPart, asksCheaperOf, asksOnlyCheaper, pairCostVerdict, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, docsLanguageAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, bareCostAsk, studyBudgetOf, rupeeFollowUp, budgetRupeesFor, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines, guideAskChips, plainHindiMoney, irelandScholarshipsFor, pairBudgetLean, savedPlanLead, savedPlanAsk, savedPlanKnown, asksSavedDetail, type SavedPlan, workFollowRuleFor } from "../tools/catalog.js";
+import { type CatalogTool, pageOpensLine, pairMissingPart, pairOpenCompare, asksCheaperOf, asksOnlyCheaper, pairCostVerdict, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, docsLanguageAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, bareCostAsk, studyBudgetOf, rupeeFollowUp, budgetRupeesFor, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines, guideAskChips, plainHindiMoney, irelandScholarshipsFor, pairBudgetLean, savedPlanLead, savedPlanAsk, savedPlanKnown, asksSavedDetail, type SavedPlan, workFollowRuleFor } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2436,8 +2436,9 @@ function pickBudgetText(q: string): string | undefined {
 /** The only words a budget-only pick may hold besides country names and amounts; any other word may be a wish the code does not know, so the model's pick stands. */
 const PICK_FILLER: ReadonlySet<string> = new Set(("which is are was be better best for me my mine i we the a an or vs versus and of to in on at between please should can could would will do you your suggest recommend tell choose pick prefer go study studying abroad budget total only just about around it this that what one country countries place " +
   "lakh lakhs lac lacs crore crores rupees rupee rs inr million mn thousand k mba bba bca mca mbbs btech mtech engineering medicine masters master bachelors bachelor degree course courses program programme studies education college university universities pg ug " +
+  "per year yearly annual annually whole entire complete overall each every har saal salana poore pure pura puri kul " +
   "hai hain ya aur ke ki ka mein me liye lie kaunsa kaun konsa kaunse behtar accha achha acha sahi theek mere mera meri mujhe hum aap batao bataiye bataye chahiye padhai padhne jana jaana rahega hoga " +
-  "का की के में मैं मेरा मेरी मेरे मुझे लिए कौन सा सी से कौनसा कौनसी बेहतर अच्छा सही है हैं या और बजट क्या रहेगा होगा कोर्स पढ़ाई पढ़ने जाना चाहिए बताओ बताइए एमबीए मास्टर्स मास्टर बैचलर्स बैचलर लाख करोड़ रुपये रुपए").normalize("NFC").split(" "));
+  "का की के में मैं मेरा मेरी मेरे मुझे लिए कौन सा सी से कौनसा कौनसी बेहतर अच्छा सही है हैं या और बजट क्या रहेगा होगा कोर्स पढ़ाई पढ़ने जाना चाहिए बताओ बताइए एमबीए मास्टर्स मास्टर बैचलर्स बैचलर लाख करोड़ रुपये रुपए हर साल सालाना पूरे पूरा कुल").normalize("NFC").split(" "));
 function pickWordsClosed(own: string): boolean {
   const words = latinDigits(own).toLowerCase().normalize("NFC").replace(new RegExp(TALK_BUDGET_RE.source, "giu"), " ").match(/[\p{L}\p{M}]+/gu) ?? [];
   if (words.length > 30) return false;
@@ -6770,10 +6771,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const lang = s.replyLang ?? "en", before = withoutNoSourceText(result.response.message ?? "");
           const lean = leanPair.length === 2 ? pairBudgetLean(leanPair, lang, askWithLevel(s.input.text, "", givenLevel(s.input) ?? waitingLevel(s.input)), budget) : undefined;
           if (lean) {
-            const closing = lean.asksLevel ? undefined : saneClosing(before.split(/\n+/u).at(-1) ?? "");
-            if (!lean.asksLevel && closing === undefined || lean.asksLevel) nextChips = undefined;
+            const closing = lean.asksLevel || lean.ownQuestion ? undefined : saneClosing(before.split(/\n+/u).at(-1) ?? "");
+            if (!lean.asksLevel && !lean.ownQuestion && closing === undefined || lean.asksLevel) nextChips = undefined;
             const sources = [...result.response.sources, ...lean.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))];
-            result = { ...result, response: { ...result.response, state: "ok" as const, message: [lean.message, lean.asksLevel ? "" : closing ?? LEAN_QUESTION[lang]].filter((x) => x !== "").join("\n\n"), sources } };
+            result = { ...result, response: { ...result.response, state: "ok" as const, message: [lean.message, lean.asksLevel || lean.ownQuestion ? "" : closing ?? LEAN_QUESTION[lang]].filter((x) => x !== "").join("\n\n"), sources } };
           } }
         const pairMsg = (result.response.message ?? "").trimEnd();
         // Review (10 Dec): a figure whose page the reply already cites is not repeated; the other one still gets its dated line.
@@ -6791,12 +6792,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (pairLines !== "" && pairMsg.length + 4 + pairLines.length + likelyNote.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
           const text0 = withoutChangeFiller(withoutNoSourceText(pairMsg));
           // 29 Dec (w11, T-12, phone): the text had a part for Australia and none for Canada: the country left out gets its official work rule, in its place.
-          const part = pairMissingPart(s.input.text, pair, text0, s.replyLang ?? "en");
+          // 30 Dec (w19, T-12): an open degree comparison of two curated places has its two country lines from code (the model's text gives way), then the table, then one question.
+          const openRaw = pairOpenCompare(s.input.text, pair, askWithLevel(s.input.text, "", givenLevel(s.input)), s.replyLang ?? "en"); // the level is the student's own, never one the reply guessed
+          const open = openRaw !== undefined && openRaw.message.length + openRaw.question.length + pairLines.length + likelyNote.length + 8 <= STUDENT_MESSAGE_MAX - 400 - inviteRoom ? openRaw : undefined;
+          const part = open === undefined ? pairMissingPart(s.input.text, pair, text0, s.replyLang ?? "en") : undefined;
           const partFits = part !== undefined && part.message.length + pairLines.length + likelyNote.length + 4 <= STUDENT_MESSAGE_MAX - 400 - inviteRoom;
-          const body = partFits ? part.message : text0;
-          const add = [...pairSources(pair, pairMissing, feeAsk), ...(partFits ? [part.source] : [])].filter((src) => !result.response.sources.some((x) => x.id === src.id || x.url === src.url));
+          const body = open !== undefined ? open.message : partFits ? part.message : text0;
+          const add = [...pairSources(pair, pairMissing, feeAsk), ...(open !== undefined ? open.sources : partFits ? [part.source] : [])].filter((src) => !result.response.sources.some((x) => x.id === src.id || x.url === src.url));
           const onlyOfficial = body === "" && result.response.state === "no_sourced_answer";
-          result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + pairLines + likelyNote, sources: withOfficialFirst(fewerWeb(result.response, add), add), ...(onlyOfficial ? { state: "ok" as const } : {}) } };
+          result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + pairLines + likelyNote + (open !== undefined ? `\n\n${open.question}` : ""), sources: withOfficialFirst(fewerWeb(result.response, add), add), ...(onlyOfficial ? { state: "ok" as const } : {}) } };
         }
         // 29 Dec (w9 T-12): "which costs less?" is answered in the first line, by the code's own sum. With the block already in the talk the figures behind it are said in one line, and the
         // model's text, which named no cost, gives way when cost is the whole question; its closing question stays.

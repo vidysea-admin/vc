@@ -131,10 +131,10 @@ test("w17 3: the exam answer carries exam chips (book, dates, retake) in all thr
 test("w17 6: the Hinglish UK or Canada MBA budget answer uses paisa not raqam, and no line is long", async () => {
   const r = await guest("UK ya Canada, MBA ke liye kaunsa better hai mere liye? budget 30 lakh hai", { partner: "vidysea-dev" });
   assert.doesNotMatch(r.message!, /raqam|anumaan|nirbhar/iu, r.message);
-  assert.match(r.message!, /bache hue paise/u, r.message);
+  assert.match(r.message!, /₹30 lakh mein UK zyada paas hai, par wahan bhi thoda kam padega/u, r.message);
   const long = r.message!.split("\n").filter((l) => !l.includes("https://") && l.length > 160);
   assert.deepEqual(long, [], long.join("\n"));
-  assert.match(r.message!, /mera jhukaav UK ki taraf hai\.\nUK mein /u, r.message);
+  assert.doesNotMatch(r.message!, /jhukaav|bache hue paise/u, r.message);
 });
 
 // ---- 4: science or commerce, Hinglish ----

@@ -604,9 +604,9 @@ const AU_EXAMPLES: Readonly<Record<"bachelor" | "master", readonly { readonly at
 function auFees(level: "bachelor" | "master", lang: Lang): string {
   const said = AU_EXAMPLES[level].map((x) => `${x.at} AUD ${(x.total / x.years).toLocaleString("en-US")} (${{ en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang]} ₹${lakhs((x.total / x.years) * RUPEES.AUD!)} ${lang === "hi" ? "लाख" : "lakh"})`).join(", ");
   const degree = level === "master" ? "Master" : "Bachelor", two = AU_EXAMPLES[level].length > 1;
-  return { en: `no official range is published; ${two ? "two examples" : "one example"} for a ${degree} of IT (other subjects differ): ${said} (Study Australia, checked 28 Dec 2026)`,
-    "hi-Latn": `koi official range nahi hai; ${degree} of IT ${two ? "ke do udaharan" : "ka ek udaharan"} (doosre subjects ki fees alag): ${said} (Study Australia, 28 Dec 2026 ko dekha)`,
-    hi: `कोई आधिकारिक रेंज नहीं है; ${degree} of IT ${two ? "के दो उदाहरण" : "का एक उदाहरण"} (दूसरे विषयों की फीस अलग): ${said} (Study Australia, 28 दिसंबर 2026 को देखा)` }[lang];
+  return { en: `no range is published; ${two ? "two examples" : "one example"} for a ${degree} of IT (other subjects differ): ${said} (Study Australia, checked 28 Dec 2026)`,
+    "hi-Latn": `koi range nahi hai; ${degree} of IT ${two ? "ke do udaharan" : "ka ek udaharan"} (doosre subjects ki fees alag): ${said} (Study Australia, 28 Dec 2026 ko dekha)`,
+    hi: `कोई रेंज नहीं है; ${degree} of IT ${two ? "के दो उदाहरण" : "का एक उदाहरण"} (दूसरे विषयों की फीस अलग): ${said} (Study Australia, 28 दिसंबर 2026 को देखा)` }[lang];
 }
 /** "How much does it cost to study in Germany?" asks what the course costs too; a visa, funds or living-cost ask does not. */
 const STUDY_COST_WORD = W(String.raw`\bcosts?\b|\bexpens\w*|\bkharch\w*|खर्च`);
@@ -959,7 +959,7 @@ function pairFeeLines(pair: readonly CuratedFigure[], lang: Lang, text: string):
     if (!fees) return `${name}: ${{ en: "I have no official figure for this yet, so check the fee on the programme's own page", "hi-Latn": "iska official figure abhi mere paas nahi hai, programme ke apne page par fee dekhiye", hi: "इसका आधिकारिक आँकड़ा अभी मेरे पास नहीं है, कोर्स के अपने पेज पर फीस देखिए" }[lang]}`;
     const amounts = fees[level], money = amounts.map((a) => `${fees.sign}${a.toLocaleString("en-US")}`).join("–"), rupees = amounts.map((a) => lakhs(a * RUPEES[fees.cur]!)).join("–");
     return `${name}: ${amounts.length === 1 ? average : ""}${money}, ${about} ₹${rupees} ${lakh} (${fees.by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(FEES_READ, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`;
-  }), ...(mba ? [{ en: "These cover all master's subjects; I have no separate official MBA figure. MBA fees can be higher, so check the programme page.", "hi-Latn": "Yeh sabhi master's subjects ke liye hai, MBA ka alag official figure mere paas nahi hai. MBA ki fee zyada ho sakti hai, programme page par dekhiye.", hi: "ये सभी मास्टर्स विषयों के लिए हैं, MBA का अलग आधिकारिक आँकड़ा मेरे पास नहीं है। MBA की फीस ज़्यादा हो सकती है, कोर्स के पेज पर देखिए।" }[lang]] : [])];
+  }), ...(mba ? [{ en: "These figures are for master's courses in general, not for an MBA alone. MBA fees can be higher, so check the programme page.", "hi-Latn": "Ye figures master's courses ke liye hain, sirf MBA ke liye nahi. MBA ki fees zyada ho sakti hai, programme page par dekhiye.", hi: "ये आँकड़े आम तौर पर मास्टर्स कोर्स के हैं, सिर्फ़ MBA के नहीं। MBA की फीस ज़्यादा हो सकती है, कोर्स का पेज देखिए।" }[lang]] : [])];
 }
 /** 29 Dec (w9 T-12): "which costs less?" of two countries, in the asker's own words (never the engine's note about the earlier question). */
 const COST_RANK = W(String.raw`\bcheap(?:er|est)?\b|\bcostlier\b|\b(?:less|more)\s+(?:expensive|affordable|costly)\b|\bcosts?\s+(?:me\s+|us\s+)?(?:less|more|lower|the\s+least)\b|\b(?:less|lower|least|kam)\s+(?:costs?|expensive|kharch\w*)\b|\b(?:needs?|takes?|requires?)\s+(?:the\s+)?(?:less|least)\s+money\b|\bkam\s+pais[ae]\s+(?:lag\w*|chahiye)\b|\bkharch\w*\s+(?:sabse\s+)?kam\b|\bsast[aie]\b|\bmehe?ng[aie]\b|सस्त|महंग|महँग|कम\s+(?:खर्च|पैस\p{M}*\s+(?:लग|चाहिए))|खर्च\w*\s+कम`);
@@ -1069,11 +1069,11 @@ const LEAN_RANK: Readonly<Record<FitKey | "low", number>> = { state: 6, all: 5, 
 const theCountry = (x: string): string => /^(?:UK|USA|US|Netherlands)$/u.test(x) ? `the ${x}` : x;
 const LEAN_CLAUSE: Readonly<Record<FitKey | "low", Readonly<Record<Lang, (x: string) => string>>>> = {
   state: { en: (x) => `most state universities in ${theCountry(x)} fit, as they charge no tuition`, "hi-Latn": (x) => `${x} ki zyadatar state universities fit hoti hain, kyunki wahan tuition fee nahi lagti`, hi: (x) => `${x} की ज़्यादातर सरकारी यूनिवर्सिटी में ट्यूशन फीस नहीं लगती, इसलिए वे इसमें आती हैं` },
-  all: { en: (x) => `in ${theCountry(x)} every official fee fits what is left`, "hi-Latn": (x) => `${x} mein poori official fee bache hue paise mein aa jaati hai`, hi: (x) => `${x} में पूरी आधिकारिक फीस बची हुई रकम में आ जाती है` },
-  some: { en: (x) => `in ${theCountry(x)} the lower-fee courses fit what is left, the costlier ones do not`, "hi-Latn": (x) => `${x} mein kam fees wale courses bache hue paise mein aate hain, mehnge nahi`, hi: (x) => `${x} में कम फीस वाले कोर्स बची हुई रकम में आते हैं, महंगे नहीं` },
-  avgFits: { en: (x) => `in ${theCountry(x)} the average fee fits what is left`, "hi-Latn": (x) => `${x} mein average fee bache hue paise mein aa jaati hai`, hi: (x) => `${x} में औसत फीस बची हुई रकम में आ जाती है` },
-  avgOver: { en: (x) => `in ${theCountry(x)} the average fee is more than what is left`, "hi-Latn": (x) => `${x} mein average fee bache hue paise se zyada hai`, hi: (x) => `${x} में औसत फीस बची हुई रकम से ज़्यादा है` },
-  none: { en: (x) => `in ${theCountry(x)} even the lowest fee is more than what is left`, "hi-Latn": (x) => `${x} mein sabse kam fee bhi bache hue paise se zyada hai`, hi: (x) => `${x} में सबसे कम फीस भी बची हुई रकम से ज़्यादा है` },
+  all: { en: (x) => `in ${theCountry(x)} every official fee fits what is left`, "hi-Latn": (x) => `${x} mein poori official fee baaki budget mein aa jaati hai`, hi: (x) => `${x} में पूरी आधिकारिक फीस बाकी बजट में आ जाती है` },
+  some: { en: (x) => `in ${theCountry(x)} the lower-fee courses fit what is left, the costlier ones do not`, "hi-Latn": (x) => `${x} mein kam fees wale courses baaki budget mein aate hain, mehnge nahi`, hi: (x) => `${x} में कम फीस वाले कोर्स बाकी बजट में आते हैं, महंगे नहीं` },
+  avgFits: { en: (x) => `in ${theCountry(x)} the average fee fits what is left`, "hi-Latn": (x) => `${x} mein average fee baaki budget mein aa jaati hai`, hi: (x) => `${x} में औसत फीस बाकी बजट में आ जाती है` },
+  avgOver: { en: (x) => `in ${theCountry(x)} the average fee is more than what is left`, "hi-Latn": (x) => `${x} mein average fee baaki budget se zyada hai`, hi: (x) => `${x} में औसत फीस बाकी बजट से ज़्यादा है` },
+  none: { en: (x) => `in ${theCountry(x)} even the lowest fee is more than what is left`, "hi-Latn": (x) => `${x} mein sabse kam fee bhi baaki budget se zyada hai`, hi: (x) => `${x} में सबसे कम फीस भी बाकी बजट से ज़्यादा है` },
   low: { en: (x) => `in ${theCountry(x)} almost nothing is left for fees`, "hi-Latn": (x) => `${x} mein fees ke liye lagbhag kuch nahi bachta`, hi: (x) => `${x} में फीस के लिए लगभग कुछ नहीं बचता` },
 };
 /** What speaks for a country on staying on after the course, only from STAY_RULES (read 27 Dec 2026); no comparison with the other country is made. */
@@ -1086,11 +1086,12 @@ const LEAN_STAY: Readonly<Record<string, Readonly<Record<Lang, string>>>> = {
   nz_living_funds: { en: "the Post Study Work Visa lasts up to 3 years, depending on your qualification", "hi-Latn": "Post Study Work Visa 3 saal tak ka hota hai, qualification par depend karta hai", hi: "पोस्ट स्टडी वर्क वीज़ा 3 साल तक का होता है, योग्यता पर निर्भर" },
 };
 const LEAN_STAY_RULE: Readonly<Record<string, string>> = { uk_living_funds: "uk_stay", ca_living_funds: "ca_stay", de_blocked_account: "de_stay", ie_living_funds: "ie_stay", au_living_funds: "au_stay", nz_living_funds: "nz_stay" };
-export interface PairLean { readonly message: string; readonly lean?: string; readonly sources: Source[]; readonly asksLevel: boolean }
+export interface PairLean { readonly message: string; readonly lean?: string; readonly sources: Source[]; readonly asksLevel: boolean; /** The message already ends in its own question (the UK or Canada MBA answer). */ readonly ownQuestion?: boolean }
 /** The lean (or the honest "the budget does not separate them") of a two-country pick on a budget alone, in the reply language; undefined when the pair or the budget is not readable. */
 export function pairBudgetLean(pair: readonly CuratedFigure[], lang: Lang, text: string, budget: string | undefined): PairLean | undefined {
   const own = budgetRupees(budget);
   if (own === undefined || pair.length !== 2 || pair.some((f) => PAIR_SHORT[f.id] === undefined || LEAN_STAY[f.id] === undefined)) return undefined;
+  if (isUkCaMba(pair, text)) return mbaLean(lang, own, text);
   const level = feesLevel(text);
   if (level === undefined) {
     const ask = guideNextAsk(text, lang);
@@ -1113,8 +1114,8 @@ export function pairBudgetLean(pair: readonly CuratedFigure[], lang: Lang, text:
     const bothLow = a.k === "low" && b.k === "low", bothNone = a.k === "none" && b.k === "none";
     const why = {
       en: bothLow ? `after the first year's living money almost nothing is left for fees in either` : bothNone ? `after the first year's living money, even the lowest fee in each is more than what is left` : `${LEAN_CLAUSE[a.k][lang](a.name)}, and ${LEAN_CLAUSE[b.k][lang](b.name)}`,
-      "hi-Latn": bothLow ? `pehle saal ke rehne ke baad dono mein fees ke liye lagbhag kuch nahi bachta` : bothNone ? `pehle saal ke rehne ke baad dono mein sabse kam fee bhi bache hue paise se zyada hai` : `${LEAN_CLAUSE[a.k][lang](a.name)}, aur ${LEAN_CLAUSE[b.k][lang](b.name)}`,
-      hi: bothLow ? `पहले साल के रहने के बाद दोनों में फीस के लिए लगभग कुछ नहीं बचता` : bothNone ? `पहले साल के रहने के बाद दोनों में सबसे कम फीस भी बची हुई रकम से ज़्यादा है` : `${LEAN_CLAUSE[a.k][lang](a.name)}, और ${LEAN_CLAUSE[b.k][lang](b.name)}`,
+      "hi-Latn": bothLow ? `pehle saal ke rehne ke baad dono mein fees ke liye lagbhag kuch nahi bachta` : bothNone ? `pehle saal ke rehne ke baad dono mein sabse kam fee bhi baaki budget se zyada hai` : `${LEAN_CLAUSE[a.k][lang](a.name)}, aur ${LEAN_CLAUSE[b.k][lang](b.name)}`,
+      hi: bothLow ? `पहले साल के रहने के बाद दोनों में फीस के लिए लगभग कुछ नहीं बचता` : bothNone ? `पहले साल के रहने के बाद दोनों में सबसे कम फीस भी बाकी बजट से ज़्यादा है` : `${LEAN_CLAUSE[a.k][lang](a.name)}, और ${LEAN_CLAUSE[b.k][lang](b.name)}`,
     }[lang];
     const deLine = deOpen ? { en: ` Germany's state universities mostly charge no tuition, so they are also worth a look (DAAD, checked 24 Dec 2026).`, "hi-Latn": ` Germany ki state universities mein zyadatar tuition fee nahi hoti, isliye unhe bhi dekh sakte hain (DAAD, 24 Dec 2026 ko dekha).`, hi: ` जर्मनी की सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं होती, इसलिए उन्हें भी देख सकते हैं (DAAD, 24 दिसंबर 2026 को देखा)।` }[lang] : "";
     const help = { en: `What could help: a scholarship, a higher budget, or a lower-fee course.${deLine}`, "hi-Latn": `Kya madad karega: scholarship, zyada budget ya kam fees wala course.${deLine}`, hi: `क्या मदद करेगा: स्कॉलरशिप, ज़्यादा बजट या कम फीस वाला कोर्स।${deLine}` }[lang];
@@ -1129,8 +1130,8 @@ export function pairBudgetLean(pair: readonly CuratedFigure[], lang: Lang, text:
   const ca = LEAN_CLAUSE[better.k!][lang](better.name), cb = LEAN_CLAUSE[other.k!][lang](other.name);
   const lead = {
     en: `Counting the first year only, on your budget alone I lean towards ${theCountry(better.name)}: ${ca}${sameRank ? `, and ${cb}, but after the first year's living money more is left in ${theCountry(better.name)}` : `, while ${cb}`}.`,
-    "hi-Latn": `Pehle saal ka hisaab lein to budget ke hisaab se mera jhukaav ${better.name} ki taraf hai.\n${ca}${sameRank ? `, aur ${cb}, par pehle saal ke rehne ke baad ${better.name} mein zyada paisa bachta hai` : `, jabki ${cb}`}.`,
-    hi: `पहले साल का हिसाब लें तो बजट के हिसाब से मेरा झुकाव ${better.name} की ओर है: ${ca}${sameRank ? `, और ${cb}, पर पहले साल के रहने के बाद ${better.name} में ज़्यादा पैसा बचता है` : `, जबकि ${cb}`}।`,
+    "hi-Latn": `Pehle saal ka hisaab lein aur sirf budget dekhein to ${better.name} ki taraf zyada theek baithta hai.\n${ca}${sameRank ? `, aur ${cb}, par pehle saal ke rehne ke baad ${better.name} mein zyada paisa bachta hai` : `, jabki ${cb}`}.`,
+    hi: `पहले साल का हिसाब लें और सिर्फ़ बजट देखें तो ${better.name} की ओर ज़्यादा ठीक बैठता है: ${ca}${sameRank ? `, और ${cb}, पर पहले साल के रहने के बाद ${better.name} में ज़्यादा पैसा बचता है` : `, जबकि ${cb}`}।`,
   }[lang];
   const o = stay(other);
   const favour = { en: `In ${theCountry(other.name)}'s favour: ${o.text} (official rule, checked 27 Dec 2026).`, "hi-Latn": `${other.name} ke paksh mein: ${o.text} (official rule, 27 Dec 2026 ko dekha).`, hi: `${other.name} के पक्ष में: ${o.text} (आधिकारिक नियम, 27 दिसंबर 2026 को देखा)।` }[lang];
@@ -1141,6 +1142,7 @@ export const feesShownBelow = (text: string): boolean => feesLevel(text) !== und
 /** The official pages behind the comparison block: each country's living-money page, then its tuition page when a fee line is printed. */
 export function pairSources(pair: readonly CuratedFigure[], shown: readonly CuratedFigure[], text: string): Source[] {
   const level = feesLevel(text);
+  if (isUkCaMba(pair, text)) return [...pair.map(figureSource), ...mbaSources()];
   return [...shown.map(figureSource), ...(level === undefined ? [] : pair.flatMap((f): Source[] => { const x = PAIR_FEES[f.id]; return f.id === "de_blocked_account" ? [DE_FEES_SOURCE] : f.id === "au_living_funds" && showsAuFees(level, text) ? AU_EXAMPLES[level].map((e, i) => ({ id: `fees-${f.id}-${level}-${i}`, kind: "web", title: `Study Australia: ${level === "master" ? "Master" : "Bachelor"} of IT, ${e.at}`, url: e.url })) : x ? [{ id: `fees-${f.id}-${level}`, kind: "web", title: `${x.by}: tuition fees`, url: x.url[level] }] : []; }))];
 }
 const lakhs = (rupees: number): string => String(Math.round(rupees / 10_000) / 10);
@@ -1155,6 +1157,7 @@ const readOn = (asOf: string, lang: Lang): string => new Intl.DateTimeFormat(lan
  * model never guesses one. The official pages are the reply's sources. A figure the reply already cites is left out (`shown`), and then so is the sum.
  */
 export function pairFigureLines(pair: readonly CuratedFigure[], shown: readonly CuratedFigure[], lang: Lang, budget?: string, text = ""): string {
+  if (isUkCaMba(pair, text)) return mbaTableLines(lang);
   const short = (f: CuratedFigure): PairShort => PAIR_SHORT[f.id]!;
   const cost = (f: CuratedFigure): number => short(f).year * RUPEES[short(f).cur]!;
   const about = { en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang], lakh = lang === "hi" ? "लाख" : "lakh";
@@ -1237,6 +1240,136 @@ export function pairMissingPart(question: string, pair: readonly CuratedFigure[]
   let to = at;
   if (missing === 1) { to = at + 1; while (to < lines.length && lines[to]!.trim() !== "" && !/[?？]\s*$/u.test(lines[to]!)) to++; }
   return { message: [...lines.slice(0, to), part, ...lines.slice(to)].join("\n"), source: figureSource(rule) };
+}
+/**
+ * 30 Dec (w19, T-12): the two country lines of an open degree comparison come from code, the same points in the same order for both countries: how long the degree takes (master's only,
+ * and only when every country of the pair has a checked length), then the work period after it, from STAY_RULES through a short per-level phrase beside each rule (`STAY_SHORT`; a test
+ * checks that every number in it stands in the rule's own line). The lead sentence compares only what the tables hold: the living money and the longest work period.
+ */
+type PairLevel = "bachelor" | "master";
+const L3 = (en: string, hiLatn: string, hi: string): Readonly<Record<Lang, string>> => Object.freeze({ en, "hi-Latn": hiLatn, hi });
+const bothLevels = (x: Readonly<Record<Lang, string>>): Readonly<Record<PairLevel, Readonly<Record<Lang, string>>>> => Object.freeze({ bachelor: x, master: x });
+export const STAY_SHORT: Readonly<Record<string, Readonly<Record<PairLevel, Readonly<Record<Lang, string>>>>>> = Object.freeze({
+  uk_stay: bothLevels(L3("a Graduate visa of 18 months", "Graduate visa 18 mahine ka", "ग्रेजुएट वीज़ा 18 महीने का")),
+  ca_stay: bothLevels(L3("a post-graduation work permit of up to 3 years, set by the length of your programme", "post-graduation work permit 3 saal tak ka, programme ki length par depend karta hai", "पोस्ट-ग्रेजुएशन वर्क परमिट 3 साल तक का, प्रोग्राम की लंबाई पर निर्भर")),
+  au_stay: Object.freeze({
+    bachelor: L3("a Temporary Graduate visa of 2 years for Indian citizens (most applicants must be 35 or under)", "Temporary Graduate visa 2 saal ka, Indian citizens ke liye (zyadatar applicants ki umar 35 ya kam honi chahiye)", "टेम्पररी ग्रेजुएट वीज़ा 2 साल का, भारतीय नागरिकों के लिए (ज़्यादातर आवेदकों की उम्र 35 या उससे कम होनी चाहिए)"),
+    master: L3("a Temporary Graduate visa of 3 years for Indian citizens (most applicants must be 35 or under)", "Temporary Graduate visa 3 saal ka, Indian citizens ke liye (zyadatar applicants ki umar 35 ya kam honi chahiye)", "टेम्पररी ग्रेजुएट वीज़ा 3 साल का, भारतीय नागरिकों के लिए (ज़्यादातर आवेदकों की उम्र 35 या उससे कम होनी चाहिए)"),
+  }),
+  nz_stay: bothLevels(L3("a Post Study Work Visa of up to 3 years, set by your qualification and how long you studied there", "Post Study Work Visa 3 saal tak ka, qualification aur wahan padhai ke samay par depend karta hai", "पोस्ट स्टडी वर्क वीज़ा 3 साल तक का, योग्यता और वहाँ पढ़ाई के समय पर निर्भर")),
+  ie_stay: Object.freeze({
+    bachelor: L3("Stamp 1G for 12 months", "Stamp 1G par 12 mahine", "थर्ड लेवल ग्रेजुएट प्रोग्राम पर 12 महीने"),
+    master: L3("Stamp 1G for up to 24 months", "Stamp 1G par 24 mahine tak", "थर्ड लेवल ग्रेजुएट प्रोग्राम पर 24 महीने तक"),
+  }),
+  de_stay: bothLevels(L3("a residence permit of up to 18 months to look for a qualified job", "qualified job dhoondhne ke liye 18 mahine tak ka residence permit", "योग्य नौकरी खोजने के लिए 18 महीने तक का रेज़िडेंस परमिट")),
+});
+/** The longest stay the rule allows, in months, as the phrase above says it (for the lead sentence only). */
+const STAY_MONTHS: Readonly<Record<string, Readonly<Record<PairLevel, number>>>> = Object.freeze({
+  uk_stay: { bachelor: 18, master: 18 }, ca_stay: { bachelor: 36, master: 36 }, au_stay: { bachelor: 24, master: 36 }, nz_stay: { bachelor: 36, master: 36 }, ie_stay: { bachelor: 12, master: 24 }, de_stay: { bachelor: 18, master: 18 },
+});
+/** Course length of a master's, each from the country's own study page (read 30 Dec 2026). Germany: no checked page, so no length is said (and then none for either country). */
+const PAIR_LENGTH: Readonly<Record<string, { readonly say: Readonly<Record<Lang, string>>; readonly title: string; readonly url: string }>> = Object.freeze({
+  ca_living_funds: { say: L3("a master's takes 1 or 2 years", "master's 1 ya 2 saal ka hota hai", "मास्टर्स 1 या 2 साल का होता है"), title: "EduCanada: graduate studies", url: "https://www.educanada.ca/study-plan-etudes/graduate-studies-etudes-superieures.aspx?lang=eng" },
+  au_living_funds: { say: L3("a master's takes 1 to 2 years", "master's 1 se 2 saal ka hota hai", "मास्टर्स 1 से 2 साल का होता है"), title: "Study Australia: postgraduate qualifications", url: "https://www.studyaustralia.gov.au/en/plan-your-studies/universities-and-higher-education/postgraduate-qualifications" },
+  uk_living_funds: { say: L3("many master's courses are 1 year of full-time study", "kai master's courses full-time padhai ke 1 saal ke hote hain", "कई मास्टर्स कोर्स फुल-टाइम पढ़ाई के 1 साल के होते हैं"), title: "Study UK, British Council: cost of studying", url: "https://study-uk.britishcouncil.org/moving-uk/cost-studying" },
+  nz_living_funds: { say: L3("a master's takes 1 year, 18 months or 2 years", "master's 1 saal, 18 mahine ya 2 saal ka hota hai", "मास्टर्स 1 साल, 18 महीने या 2 साल का होता है"), title: "Study with New Zealand: master's", url: "https://www.studywithnewzealand.govt.nz/en/study-options/higher-education/masters" },
+  ie_living_funds: { say: L3("a master's takes 1 to 2 years", "master's 1 se 2 saal ka hota hai", "मास्टर्स 1 से 2 साल का होता है"), title: "Eurydice: Ireland, second-cycle programmes", url: "https://eurydice.eacea.ec.europa.eu/eurypedia/ireland/second-cycle-programmes-0" },
+});
+export const PAIR_LENGTH_FIGURES: readonly string[] = Object.keys(PAIR_LENGTH);
+export const PAIR_OPEN_QUESTION: Readonly<Record<Lang, string>> = L3("What is your budget, and which intake are you aiming for?", "Aapka budget kitna hai, aur aap kaun se intake ke liye soch rahe hain?", "आपका बजट कितना है, और आप किस इनटेक के लिए सोच रहे हैं?");
+export function pairOpenCompare(question: string, pair: readonly CuratedFigure[], feeText: string, lang: Lang): { message: string; question: string; sources: Source[] } | undefined {
+  const t = (question ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, ""), level = feesLevel(feeText);
+  if (pair.length !== 2 || level === undefined || !openDegreeCompare(t) || pair.some((f) => PAIR_SHORT[f.id] === undefined || LEAN_STAY_RULE[f.id] === undefined)) return undefined;
+  const rules = pair.map((f) => STAY_RULES.find((r) => r.id === LEAN_STAY_RULE[f.id])), lengths = level === "master" && pair.every((f) => PAIR_LENGTH[f.id] !== undefined) ? pair.map((f) => PAIR_LENGTH[f.id]!) : undefined;
+  if (rules.some((r) => r === undefined)) return undefined;
+  const rows = pair.map((f, i) => ({ name: PAIR_SHORT[f.id]!.name[lang], live: PAIR_SHORT[f.id]!.year * RUPEES[PAIR_SHORT[f.id]!.cur]!, months: STAY_MONTHS[rules[i]!.id]![level], phrase: STAY_SHORT[rules[i]!.id]![level][lang] }));
+  const low = rows[0]!.live <= rows[1]!.live ? rows[0]! : rows[1]!, longer = rows[0]!.months === rows[1]!.months ? undefined : rows[0]!.months > rows[1]!.months ? rows[0]! : rows[1]!;
+  const lead = dmy("Both suit this degree; the real differences are cost and how long you can work after it.", "Dono is degree ke liye theek hain; asli fark kharche mein aur padhai ke baad kitna kaam kar sakte hain, isme hai.", "दोनों इस डिग्री के लिए ठीक हैं; असली फर्क खर्च में और पढ़ाई के बाद कितना काम कर सकते हैं, इसमें है।", lang);
+  const why = longer === undefined ? dmy(`${low.name} has the lower living money, and the work period can be as long in both.`, `${low.name} mein rehna sasta hai, aur kaam karne ka samay dono mein utna hi lamba ho sakta hai.`, `${low.name} में रहना सस्ता है, और काम करने का समय दोनों में उतना ही लंबा हो सकता है।`, lang)
+    : longer === low ? dmy(`${low.name} has the lower living money and the longer work period.`, `${low.name} mein rehna sasta hai aur kaam karne ka samay bhi lamba hai.`, `${low.name} में रहना सस्ता है और काम करने का समय भी लंबा है।`, lang)
+    : dmy(`${low.name} has the lower living money; ${longer.name} has the longer work period.`, `${low.name} mein rehna sasta hai; ${longer.name} mein kaam karne ka samay lamba hai.`, `${low.name} में रहना सस्ता है; ${longer.name} में काम करने का समय लंबा है।`, lang);
+  const then = dmy("then", "uske baad", "उसके बाद", lang);
+  const lines = rows.map((r, i) => `${r.name}: ${lengths === undefined ? "" : `${lengths[i]!.say[lang]}; ${then} `}${r.phrase}${lang === "hi" ? "।" : "."}`);
+  const sources: Source[] = [...(lengths === undefined ? [] : pair.map((f, i): Source => ({ id: `len-${f.id}`, kind: "web", title: lengths[i]!.title, url: lengths[i]!.url }))), ...rules.map((r) => workSource(r!))];
+  return { message: [`${lead} ${why}`, ...lines].join("\n"), question: PAIR_OPEN_QUESTION[lang], sources };
+}
+/**
+ * 30 Dec (w19, T-23): "UK or Canada for an MBA, my budget is 30 lakh" has its own figures: Canada's average tuition of a regular MBA (Statistics Canada table 37-10-0006-01, released 16 Sep 2026,
+ * read 30 Dec 2026), and for the UK two named one-year MBAs from the universities' own pages (read 30 Dec 2026). There is no official UK average, and an Executive MBA is another product.
+ * The rupee sums are made here from these and the living money of PAIR_SHORT, never typed.
+ */
+const MBA_READ = "2026-12-30";
+const MBA_CA_FEE = 48222;
+const MBA_CA_URL = "https://www150.statcan.gc.ca/n1/en/catalogue/3710000601";
+const MBA_UK_EXAMPLES: readonly { readonly at: string; readonly gbp: number; readonly url: string }[] = Object.freeze([
+  { at: "Teesside University", gbp: 17000, url: "https://www.tees.ac.uk/sections/international/fees.cfm" },
+  { at: "University of Derby", gbp: 18000, url: "https://www.derby.ac.uk/postgraduate/business-courses/mba" },
+]);
+const isUkCaMba = (pair: readonly CuratedFigure[], text: string): boolean => pair.length === 2 && pair.some((f) => f.id === "uk_living_funds") && pair.some((f) => f.id === "ca_living_funds") && asksMba(feesLevel(text) ?? "", text);
+function mbaSums(): { ukLive: number; caLive: number; ukFee: number[]; caFee: number; ukTot: [number, number]; caTot: number } {
+  const ukLive = PAIR_SHORT.uk_living_funds!.year * RUPEES.GBP!, caLive = PAIR_SHORT.ca_living_funds!.year * RUPEES.CAD!;
+  const ukFee = MBA_UK_EXAMPLES.map((x) => x.gbp * RUPEES.GBP!), caFee = MBA_CA_FEE * RUPEES.CAD!;
+  return { ukLive, caLive, ukFee, caFee, ukTot: [Math.min(...ukFee) + ukLive, Math.max(...ukFee) + ukLive], caTot: caFee + caLive };
+}
+/** The figures of a UK or Canada MBA ask: tuition, living and the total for the time compared, the same three rows for both. */
+function mbaTableLines(lang: Lang): string {
+  const m = mbaSums(), lk = lang === "hi" ? "लाख" : "lakh", about = { en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang], rs = (n: number): string => `₹${lakhs(n)} ${lk}`, rr = (a: number, b: number): string => `₹${lakhs(a)}–${lakhs(b)} ${lk}`;
+  const chkOn = (id: string): string => { const f = FIGURES.find((x) => x.id === id)!; return `${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(f.asOf, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]}`; };
+  const chk = dmy("checked 30 Dec 2026", "30 Dec 2026 ko dekha", "30 दिसंबर 2026 को देखा", lang);
+  const ex = MBA_UK_EXAMPLES.map((x) => `${x.at} £${x.gbp.toLocaleString("en-US")}`).join(", ");
+  return [
+    dmy("What a full-time MBA costs an international student (2026/27 fees):", "Ek international student ke liye full-time MBA ka kharcha (2026/27 ki fees):", "अंतरराष्ट्रीय छात्र के लिए फुल-टाइम MBA का खर्च (2026/27 की फीस):", lang),
+    dmy("UK (a one-year MBA, whole course):", "UK (ek saal ka MBA, poora course):", "यूके (एक साल का MBA, पूरा कोर्स):", lang),
+    `- ${dmy("Tuition", "Tuition", "ट्यूशन", lang)}: ${about} ${rr(Math.min(...m.ukFee), Math.max(...m.ukFee))} (${ex}; ${dmy("each university's own page", "har university ka apna page", "हर यूनिवर्सिटी का अपना पेज", lang)}, ${chk})`,
+    `- ${dmy("Living", "Rehna", "रहना", lang)}: ${about} ${rs(m.ukLive)} (${dmy("£1,203 a month for 9 months, outside London", "London ke bahar £1,203 mahina, 9 mahine ke liye", "लंदन के बाहर £1,203 महीना, 9 महीने के लिए", lang)}, GOV.UK, ${chkOn("uk_living_funds")})`,
+    `- ${dmy("Total", "Kul", "कुल", lang)}: ${about} ${rr(m.ukTot[0], m.ukTot[1])}`,
+    dmy("Canada (the first year):", "Canada (pehla saal):", "कनाडा (पहला साल):", lang),
+    `- ${dmy("Tuition", "Tuition", "ट्यूशन", lang)}: ${dmy("average", "average", "औसत", lang)} ${rs(m.caFee)} (CAN$${MBA_CA_FEE.toLocaleString("en-US")} ${dmy("for a regular MBA, Statistics Canada, released 16 Sep 2026", "regular MBA ke liye, Statistics Canada, 16 Sep 2026 ko jaari", "सामान्य MBA के लिए, Statistics Canada, 16 सितंबर 2026 को जारी", lang)}, ${chk})`,
+    `- ${dmy("Living", "Rehna", "रहना", lang)}: ${about} ${rs(m.caLive)} (${PAIR_SHORT.ca_living_funds!.text[lang]}, Canada.ca, ${chkOn("ca_living_funds")})`,
+    `- ${dmy("Total", "Kul", "कुल", lang)}: ${about} ${rs(m.caTot)} ${dmy("for the first year alone", "sirf pehle saal ka", "सिर्फ़ पहले साल का", lang)}`,
+    dmy("Many UK business schools charge more than these two examples. (Rupee amounts are rounded, at 22 Dec 2026 rates.)", "UK ke kai business schools in do udaharanon se zyada fees lete hain. (Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", "यूके के कई बिज़नेस स्कूल इन दो उदाहरणों से ज़्यादा फीस लेते हैं। (रुपये 22 दिसंबर 2026 की दर पर, लगभग।)", lang),
+  ].join("\n");
+}
+const mbaSources = (): Source[] => [{ id: "mba-ca-statcan", kind: "web", title: "Statistics Canada: tuition fees, international students (table 37-10-0006-01)", url: MBA_CA_URL },
+  ...MBA_UK_EXAMPLES.map((x, i): Source => ({ id: `mba-uk-${i}`, kind: "web", title: `${x.at}: MBA fees`, url: x.url }))];
+/** Did the student say whether the budget is per year or for the whole course? */
+const BUDGET_PER_YEAR = /(?<![\p{L}\p{M}])(?:(?:lakhs?|crores?|rupees?|rs\.?|inr|लाख|करोड़)\s*(?:(?:per|a|each|every|ek|har|prati|प्रति|हर|एक)\s*)?(?:year|yr|saal|sal|साल|वर्ष)|(?:per|each|every|har|प्रति|हर)\s+(?:year|saal|साल|वर्ष)|yearly|annual\w*|salana|saalana|सालाना)(?![\p{L}\p{M}])/iu;
+const BUDGET_WHOLE = /(?<![\p{L}\p{M}])(?:(?:whole|entire|full|total|complete|poor?e|pura|puri|kul|पूरे|पूरा|पूरी|कुल)\s+(?:\p{L}+\s+)?(?:course|degree|programme|program|mba|study|padhai|kharch\w*|कोर्स|डिग्री|पढ़ाई|खर्च)|overall)(?![\p{L}\p{M}])/iu;
+const budgetSpan = (text: string): "year" | "whole" | undefined => { const y = BUDGET_PER_YEAR.test(text), w = BUDGET_WHOLE.test(text); return y === w ? undefined : y ? "year" : "whole"; };
+/** The answer to a UK or Canada MBA ask on a budget, decided by code for every budget: first the money, then Canada, then what speaks for Canada and the UK on work after the course, then one question. */
+function mbaLean(lang: Lang, own: number, text: string): PairLean {
+  const m = mbaSums(), lk = lang === "hi" ? "लाख" : "lakh", rs = (n: number): string => `₹${lakhs(n)} ${lk}`, rr = (a: number, b: number): string => `₹${lakhs(a)}–${lakhs(b)} ${lk}`;
+  const span = budgetSpan(text), plain = rs(own), B = span === "year" ? dmy(`${plain} a year`, `saal ke ${plain}`, `साल के ${plain}`, lang) : plain;
+  const [uLow, uHigh] = m.ukTot, ukR = uLow === uHigh ? rs(uLow) : rr(uLow, uHigh), gap = uLow - own, small = gap <= 500_000;
+  const ukCase = own >= m.caTot ? "both" : own >= uHigh ? "uk" : own >= uLow ? "edge" : gap > 1_000_000 ? "far" : "short";
+  const first = {
+    both: dmy(`Your ${B} covers both, so the money does not decide between them.\nThe whole one-year UK MBA is about ${ukR}, and Canada's first year about ${rs(m.caTot)}.`,
+      `${B} mein dono aa jaate hain, isliye paisa dono mein se ek chunne ki wajah nahi banta.\nUK ka poora ek saal ka MBA lagbhag ${ukR} aur Canada ka pehla saal lagbhag ${rs(m.caTot)} hai.`,
+      `${B} में दोनों आ जाते हैं, इसलिए पैसा दोनों में से एक चुनने की वजह नहीं बनता।\nयूके का पूरा एक साल का MBA लगभग ${ukR} और कनाडा का पहला साल लगभग ${rs(m.caTot)} है।`, lang),
+    uk: dmy(`With ${B}, the UK fits.\nA one-year MBA there costs about ${ukR} for the whole course, with living.`,
+      `${B} mein UK aa jaata hai.\nWahan ek saal ka MBA rehne ke saath poore course ke liye lagbhag ${ukR} padta hai.`,
+      `${B} में यूके आ जाता है।\nवहाँ एक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ${ukR} पड़ता है।`, lang),
+    edge: dmy(`With ${B}, the UK is just within reach.\nThe lower example costs about ${rs(uLow)} with living, which fits; the higher one about ${rs(uHigh)}, a little over.`,
+      `${B} mein UK lagbhag haath mein hai.\nKam fees wala udaharan rehne ke saath lagbhag ${rs(uLow)} padta hai, jo aa jaata hai; zyada fees wala lagbhag ${rs(uHigh)}, thoda upar.`,
+      `${B} में यूके लगभग पहुँच में है।\nकम फीस वाला उदाहरण रहने के साथ लगभग ${rs(uLow)} पड़ता है, जो आ जाता है; ज़्यादा फीस वाला लगभग ${rs(uHigh)}, थोड़ा ऊपर।`, lang),
+    short: dmy(`With ${B} the UK is closer, but it falls ${small ? "a little" : "well"} short.\nA one-year MBA there costs about ${ukR} for the whole course with living: about ${rs(gap)} more.`,
+      `${B} mein UK zyada paas hai, par wahan bhi ${small ? "thoda" : "kaafi"} kam padega:\nek saal ka MBA rehne ke saath poore course ke liye lagbhag ${ukR}, yaani lagbhag ${rs(gap)} aur chahiye.`,
+      `${B} में यूके ज़्यादा पास है, पर वहाँ भी ${small ? "थोड़ा" : "काफ़ी"} कम पड़ेगा:\nएक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ${ukR}, यानी लगभग ${rs(gap)} और चाहिए।`, lang),
+    far: dmy(`On this budget I would not lean towards either.\nA one-year MBA in the UK costs about ${ukR} for the whole course with living, at least about ${rs(gap)} more than the ${B}.\nWhat could help: a scholarship, a higher budget, or a lower-fee course.`,
+      `Is budget par dono mein se kisi ek ko behtar kehna mushkil hai.\nUK mein ek saal ka MBA rehne ke saath poore course ke liye lagbhag ${ukR} padta hai, ${B} se kam se kam lagbhag ${rs(gap)} zyada.\nKya madad karega: scholarship, zyada budget ya kam fees wala course.`,
+      `इस बजट पर दोनों में से किसी एक को बेहतर कहना मुश्किल है।\nयूके में एक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ${ukR} पड़ता है, ${B} से कम से कम लगभग ${rs(gap)} ज़्यादा।\nक्या मदद करेगा: स्कॉलरशिप, ज़्यादा बजट या कम फीस वाला कोर्स।`, lang),
+  }[ukCase];
+  const next = span === "year" ? dmy("A second year, if the course has one, is paid again from the same yearly budget.", "Agar doosra saal ho to uska kharcha usi saalana budget se alag dena hoga.", "अगर दूसरा साल हो तो उसका खर्च उसी सालाना बजट से अलग देना होगा।", lang) : dmy("If the course runs a second year, its cost is extra.", "Aur doosra saal ho to uska kharcha alag.", "और दूसरा साल हो तो उसका खर्च अलग।", lang);
+  const above = ukCase === "both" ? "" : dmy(`, above your ${B}`, `, jo aapke ${B} se zyada hai`, `, जो आपके ${B} से ज़्यादा है`, lang);
+  const caLine = dmy(`Canada: the first year alone is about ${rs(m.caTot)} (average fee ${rs(m.caFee)} plus living ${rs(m.caLive)})${above}.`,
+    `Canada mein sirf pehla saal hi lagbhag ${rs(m.caTot)} hai (average fee ${rs(m.caFee)} aur rehna ${rs(m.caLive)})${above}.`,
+    `कनाडा में सिर्फ़ पहला साल ही लगभग ${rs(m.caTot)} है (औसत फीस ${rs(m.caFee)} और रहना ${rs(m.caLive)})${above}।`, lang);
+  const ca = STAY_RULES.find((r) => r.id === "ca_stay")!, uk = STAY_RULES.find((r) => r.id === "uk_stay")!, cs = STAY_SHORT.ca_stay!.master[lang], us = STAY_SHORT.uk_stay!.master[lang];
+  const good = [dmy(`Canada's good side: after the course, ${cs}.`, `Canada ki achhi baat: course ke baad ${cs}.`, `कनाडा की अच्छी बात: कोर्स के बाद ${cs}।`, lang),
+    dmy(`In the UK: ${us} (official rules, checked 27 Dec 2026).`, `UK mein: ${us} (official rules, 27 Dec 2026 ko dekha).`, `यूके में: ${us} (आधिकारिक नियम, 27 दिसंबर 2026 को देखा)।`, lang)];
+  const ask = span === undefined ? dmy(`Is the ${plain} for the whole course, or could a scholarship or loan add to it?`, `Kya ye ${plain} poore course ke liye hain, ya scholarship ya loan se isme kuch aur jud sakta hai?`, `क्या ये ${plain} पूरे कोर्स के लिए हैं, या स्कॉलरशिप या लोन से इसमें कुछ और जुड़ सकता है?`, lang)
+    : dmy("Could a scholarship or an education loan add to it?", "Kya scholarship ya education loan se isme kuch aur jud sakta hai?", "क्या स्कॉलरशिप या एजुकेशन लोन से इसमें कुछ और जुड़ सकता है?", lang);
+  return { message: [first, caLine, next, ...good, "", ask].join("\n"), ...(ukCase === "both" || ukCase === "far" ? {} : { lean: "uk_living_funds" }), sources: [workSource(ca), workSource(uk)], asksLevel: false, ownQuestion: true };
 }
 /** The fixed topic words each curated figure answers, for the "if you mention it" hint. */
 const FIGURE_TOPIC: Readonly<Record<string, string>> = Object.freeze({

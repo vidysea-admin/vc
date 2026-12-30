@@ -166,9 +166,10 @@ const LEANS = "The UK suits you if a shorter course matters. Canada gives more t
 test("23 Dec: a stated budget is set against each country's first-year living money, in the student's language", async () => {
   const m = (await guest(LEANS)(T23)).response.message ?? "";
   // £1,203 x 9 x 118.1 = 12.8 lakh; CAN$23,448 x 64.6 = 15.1 lakh
-  assert.match(m, /UK: London ke bahar £1,203 mahina \(London mein £1,570\), 9 mahine ke liye, lagbhag ₹12\.8 lakh \(GOV\.UK, 5 Dec 2026 ko dekha\)/u, m);
-  assert.match(m, /Canada: Quebec ke bahar CAN\$23,448, lagbhag ₹15\.1 lakh/u, m);
-  assert.match(m, /₹30 lakh mein se pehle saal ka rehna nikalne ke baad fees ke liye:\nUK: lagbhag ₹17\.2 lakh; [^\n]*\nCanada: lagbhag ₹14\.9 lakh; [^\n]*\nDoosre saal ka rehna aur fees alag judega\./u, m);
+  // 30 Dec (w19, T-23): the UK or Canada MBA ask has its own table (tuition, living, total) and its verdict from code, not the all-subjects living lines and the fit block.
+  assert.match(m, /- Rehna: lagbhag ₹12\.8 lakh \(London ke bahar £1,203 mahina, 9 mahine ke liye, GOV\.UK, 5 Dec 2026 ko dekha\)/u, m);
+  assert.match(m, /- Rehna: lagbhag ₹15\.1 lakh \(Quebec ke bahar CAN\$23,448, Canada\.ca, 7 Dec 2026 ko dekha\)/u, m);
+  assert.match(m, /^₹30 lakh mein UK zyada paas hai, par wahan bhi thoda kam padega:\n[^\n]*₹32\.9–34 lakh[^\n]*\nCanada mein sirf pehla saal hi lagbhag ₹46\.3 lakh hai/u, m);
   assert.match(m, /22 Dec 2026 ke rate par/u, m);
   const en = (await guest(LEANS)("Germany or Ireland for a master's in computer science, which is better? My budget is 10 lakh")).response.message ?? "";
   assert.match(en, /leaves this for fees:\nGermany: nothing\nIreland: almost nothing\nA second year adds/u, en);
@@ -192,23 +193,24 @@ test("23 Dec: a follow-up on the same two countries does not print the figures a
 test("24 Dec: a comparison that names a level gets the official yearly tuition; a country without a figure is said so", async () => {
   const t12 = await guest("Both take one to two years.")("Compare masters in computer science in Canada and Australia for an Indian student");
   const m = t12.response.message ?? "";
-  assert.match(m, /Official tuition for one year, international master's students:\nCanada: average CAN\$24,028, about ₹15\.5 lakh \(EduCanada, checked 24 Dec 2026\)\nAustralia: no official range is published; two examples for a Master of IT \(other subjects differ\): Southern Cross University AUD 26,000 \(about ₹[\d.]+ lakh\), University of Melbourne AUD 64,000 \(about ₹[\d.]+ lakh\) \(Study Australia, checked 28 Dec 2026\)/u, m);
+  assert.match(m, /Official tuition for one year, international master's students:\nCanada: average CAN\$24,028, about ₹15\.5 lakh \(EduCanada, checked 24 Dec 2026\)\nAustralia: no range is published; two examples for a Master of IT \(other subjects differ\): Southern Cross University AUD 26,000 \(about ₹[\d.]+ lakh\), University of Melbourne AUD 64,000 \(about ₹[\d.]+ lakh\) \(Study Australia, checked 28 Dec 2026\)/u, m);
   assert.equal(t12.response.sources.filter((x) => x.url?.startsWith("https://search.studyaustralia.gov.au/course/master-of-information-technology/")).length, 2, "each example has its own page");
   assert.ok(t12.response.sources.some((x) => x.url?.startsWith("https://www.educanada.ca/")), JSON.stringify(t12.response.sources));
   const t23 = (await guest(LEANS)(T23)).response.message ?? "";
-  assert.match(t23, /UK: £9,000–£30,000, lagbhag ₹10\.6–35\.4 lakh \(Study UK, British Council, 24 Dec 2026 ko dekha\)/u, t23);
-  assert.match(t23, /MBA ka alag official figure mere paas nahi hai\. MBA ki fee zyada ho sakti hai/u, t23);
+  // 30 Dec (w19, T-23): for an MBA the UK and Canada have MBA figures, so no all-subjects range and no "no MBA figure" line.
+  assert.match(t23, /- Tuition: lagbhag ₹20\.1–21\.3 lakh \(Teesside University £17,000, University of Derby £18,000; har university ka apna page, 30 Dec 2026 ko dekha\)/u, t23);
+  assert.doesNotMatch(t23, /£9,000–£30,000|MBA ka alag official figure/u, t23);
   const bach = (await guest()(Q)).response.message ?? "";
   assert.match(bach, /bachelor's students \(not medicine\):\nUK: £11,400–£38,000/u, bach);
   assert.doesNotMatch(bach, /MBA fees/u, bach);
   const done = (await guest()("I finished my bachelor's. Compare the cost of a masters in UK and Canada")).response.message ?? "";
   assert.match(done, /master's students:\nUK: £9,000–£30,000/u, done);
   const none = await guest()("Compare the cost of a masters in Germany and Australia");
-  assert.match(none.response.message ?? "", /Germany: state universities mostly charge no tuition, only a semester contribution of €70–€430;[^\n]*€1,500 a semester[^\n]*\(DAAD, checked 24 Dec 2026\)\nAustralia: no official range is published; two examples/u);
+  assert.match(none.response.message ?? "", /Germany: state universities mostly charge no tuition, only a semester contribution of €70–€430;[^\n]*€1,500 a semester[^\n]*\(DAAD, checked 24 Dec 2026\)\nAustralia: no range is published; two examples/u);
   assert.deepEqual(none.response.sources.filter((x) => x.id.startsWith("fees-")).map((x) => new URL(x.url!).hostname), ["www.daad.de", "search.studyaustralia.gov.au", "search.studyaustralia.gov.au"]);
   // 28 Dec: a bachelor's ask gets its own example, a Hinglish ask gets the same line in Hinglish, and an MBA ask gets no IT degree as a stand-in.
-  assert.match((await guest()("Compare the cost of a bachelor's in Canada and Australia")).response.message ?? "", /Australia: no official range is published; one example for a Bachelor of IT \(other subjects differ\): University of Canberra AUD 38,000 /u);
-  assert.match((await guest()("Canada ya Australia, masters ka kharcha kahan kam hai?")).response.message ?? "", /Australia: koi official range nahi hai; Master of IT ke do udaharan \(doosre subjects ki fees alag\): Southern Cross University AUD 26,000 /u);
+  assert.match((await guest()("Compare the cost of a bachelor's in Canada and Australia")).response.message ?? "", /Australia: no range is published; one example for a Bachelor of IT \(other subjects differ\): University of Canberra AUD 38,000 /u);
+  assert.match((await guest()("Canada ya Australia, masters ka kharcha kahan kam hai?")).response.message ?? "", /Australia: koi range nahi hai; Master of IT ke do udaharan \(doosre subjects ki fees alag\): Southern Cross University AUD 26,000 /u);
   const mba = await guest()("Compare the cost of an MBA in Canada and Australia");
   assert.match(mba.response.message ?? "", /Australia: I have no official figure for this yet/u, mba.response.message ?? "");
   assert.ok(!mba.response.sources.some((x) => x.url?.includes("studyaustralia")), "no course page for an MBA");
@@ -321,9 +323,10 @@ test("25 Dec: a budget with a level says per country whether one year's fees fit
   // UK: 17.2 lakh left against 10.6-35.4; Canada: 14.9 left against an average of 15.5.
   // 27 Dec (T-23, both graders: too dense): the sum and the fit stand in one block after the fees, one line per country, and nothing is said twice.
   const t23 = await say(T23);
-  assert.match(t23, /₹10\.6–35\.4 lakh/u, t23);
-  assert.match(t23, /MBA ki fee zyada[^\n]*\n₹30 lakh mein se[^\n]*fees ke liye:\nUK: lagbhag ₹17\.2 lakh; kam fees wale courses fit hote hain, mehnge nahi\nCanada: lagbhag ₹14\.9 lakh; average fee isse zyada hai[^\n]*\nDoosre saal/u, t23);
-  assert.equal(t23.match(/₹17\.2 lakh/gu)?.length, 1, t23);
+  // 30 Dec (w19, T-23): the MBA ask of the UK and Canada has its verdict first and one table of tuition, living and total; the old fit block (17.2 and 14.9 lakh left for fees) is gone.
+  assert.match(t23, /- Kul: lagbhag ₹32\.9–34 lakh\nCanada \(pehla saal\):/u, t23);
+  assert.doesNotMatch(t23, /₹17\.2 lakh|₹14\.9 lakh|fees ke liye:/u, t23);
+  assert.equal(t23.match(/₹32\.9–34 lakh/gu)?.length, 2, "the verdict and the table's total, once each");
   assert.match((await guest("दोनों अच्छे हैं।")("यूके या कनाडा, मास्टर्स के लिए कौन सा बेहतर है? मेरा बजट 30 लाख है")).response.message ?? "", /₹30 लाख में से पहले साल का रहना निकालने के बाद फीस के लिए:\nयूके: लगभग ₹17\.2 लाख; कम फीस वाले कोर्स इसमें आते हैं, महंगे नहीं\n/u);
   const big = await say("Germany or UK for a master's in computer science, which is better? My budget is 60 lakh");
   assert.match(big, /Your ₹60 lakh budget, after the first year's living money, leaves this for fees:\nGermany: about ₹48\.2 lakh; most state universities fit, as they charge no tuition\nUK: about ₹47\.2 lakh; the official range fits\n/u, big);
