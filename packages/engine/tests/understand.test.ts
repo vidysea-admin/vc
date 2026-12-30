@@ -354,7 +354,7 @@ test("27 Dec (T-15): which English test Canada takes is answered from the univer
   for (const [text, want] of [["Which exam is better for Canada, IELTS or TOEFL?", /^One English test is enough, and it can be IELTS or TOEFL\./], ["Canada ke liye IELTS ya TOEFL kaunsa dena chahiye?", /^Ek English test kaafi hai, IELTS ya TOEFL mein se koi bhi\./],
     ["कनाडा के लिए IELTS या TOEFL कौन सा टेस्ट देना चाहिए?", /^एक इंग्लिश टेस्ट काफ़ी है, IELTS या TOEFL में से कोई भी।/]] as const) {
     const { response } = await guest(text, over(), []);
-    assert.match(response.message ?? "", want, text); assert.match(response.message ?? "", /One Skill Retake/);
+    assert.match(response.message ?? "", want, text); assert.doesNotMatch(response.message ?? "", /One Skill Retake/); // 30 Dec (w16): the retake tangent is gone
     assert.doesNotMatch(JSON.stringify(response), /seller\.example|100 percent/, text);
     assert.deepEqual(response.sources.slice(0, 3).map((s) => new URL(s.url).host), ["future.utoronto.ca", "you.ubc.ca", "www.mcgill.ca"]); // 29 Dec: no Student Direct Stream page unless asked
     assert.ok(!response.sources.some((s) => /canada\.ca/.test(s.url)), text);

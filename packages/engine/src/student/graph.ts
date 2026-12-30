@@ -66,7 +66,7 @@ import { GUESSED_LEVEL_NOTE, budgetFitWords, apsInDocuments, withoutSaidParagrap
 import { withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, addressedToYou, leaningCountry, germanyFirstStep, withoutChangeFiller, settledCountry } from "../tools/catalog.js";
 import { withoutTakenLevelQuestion, withoutRedundantLevelQuestion } from "../tools/catalog.js";
 import { splitQuestionTail, finderLine, handsToSites, holdsRealStep, fundsRupeeLine, germanyCostSigned, germanyDocumentList, germanyDocumentsFirst, siteHandOffAsk } from "../tools/catalog.js";
-import { type CatalogTool, pageOpensLine, pairMissingPart, asksCheaperOf, asksOnlyCheaper, pairCostVerdict, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, docsLanguageAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, pageOpensLine, pairMissingPart, asksCheaperOf, asksOnlyCheaper, pairCostVerdict, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, docsLanguageAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines, guideAskChips, plainHindiMoney, irelandScholarshipsFor } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2505,7 +2505,7 @@ export function singleDestination(question: string): string | undefined {
  * answer is a fixed intro, up to three scholarship names read from the official page itself, and the page's fixed line with its link.
  * Undefined when the ask is not about scholarships or names no single listed country (the turn is then unchanged).
  */
-export function scholarshipFallback(question: string, replyLang: ReplyLang | undefined, standaloneGuest = false): { message: string; sources: Source[] } | undefined {
+export function scholarshipFallback(question: string, replyLang: ReplyLang | undefined, standaloneGuest = false, level?: "bachelor" | "master"): { message: string; sources: Source[] } | undefined {
   if (!SCHOLARSHIP_ASK.test(question)) return undefined;
   const dest = singleDestination(question);
   const page = dest === undefined ? undefined : SCHOLARSHIP_PAGES[dest];
@@ -2515,12 +2515,12 @@ export function scholarshipFallback(question: string, replyLang: ReplyLang | und
   // nationality, fee status or admission. Use only a standalone, generic ask.
   if (standaloneGuest && dest === "ireland") {
     const q = question.trim().replace(/[?!.।]$/u, "").trim();
-    const general = /^(?:(?:are there|what|which|list|show me)(?: any)? )?scholarships?(?: are)?(?: available)? (?:for (?:indian students|indians) in ireland|in ireland for (?:indian students|indians))$/i.test(q) ||
+    const general = /^(?:(?:are there|what|which|list|show me)(?: any)? )?scholarships?(?: are)?(?: available)?(?: for (?:an? )?(?:master['’]?s?|bachelor['’]?s?|postgraduate|undergraduate|ug|pg)(?: degree| study| studies| course)?)? (?:for (?:indian students|indians) in ireland|in ireland for (?:indian students|indians))$/i.test(q) ||
       /^ireland scholarships? for (?:indian students|indians)$/i.test(q) ||
       /^ireland me(?:in)? indian students ke liye scholarships?(?: hain?(?: kya)?| milti hain?)?$/i.test(q) ||
       /^आयरलैंड में भारतीय छात्रों के लिए (?:स्कॉलरशिप|छात्रवृत्ति)(?: हैं(?: क्या)?| मिलती हैं)?$/u.test(q);
     if (general) {
-      return { message: IRELAND_SCHOLARSHIPS[lang], sources: [scholarshipSource(page), ...IRELAND_SCHOLARSHIP_SOURCES] };
+      return { message: level === undefined ? IRELAND_SCHOLARSHIPS[lang] : irelandScholarshipsFor(lang, level), sources: [scholarshipSource(page), ...IRELAND_SCHOLARSHIP_SOURCES] };
     }
   }
   const names = page.names.slice(0, 3).join("; ");
@@ -4267,6 +4267,17 @@ const givenLevel = (input: StudentTurnInput): "bachelor" | "master" | undefined 
   const talk = input.mode === "anonymous" ? (input.context ?? []).map((c) => c.q) : (input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text);
   return degreeLevelOf([input.text, ...[...talk].reverse()], allowedFacts(input));
 };
+/** 30 Dec (w16 T-13, T-14): a guest ask whose whole answer is a checked list (the Ireland scholarships, the Germany steps or documents). It needs no library search, web or model call; the crisis
+ *  screen and the out-of-scope check still run in noAnswer. Same gates as the finish step that puts the list in: a first telling, no university named, no hard-moment words. */
+export function checkedGuestList(input: StudentTurnInput, priorFlag: boolean, lang: ReplyLang, judged: boolean, standaloneGeneral: boolean | undefined, typed: string | undefined): "ireland" | "germany" | undefined {
+  if (input.mode !== "anonymous" || priorFlag || !judged || (input.publicPartner !== "pathlynks-preprod" && input.publicPartner !== "vidysea-dev") || stressSignal(input.text) || stressSignal(typed ?? "")) return undefined;
+  if (standaloneGeneral === true && typed === input.text && (scholarshipFallback(input.text, lang, true, givenLevel(input))?.sources.length ?? 0) > 1) return "ireland";
+  const earlier = (input.context ?? []).map((c) => c.a);
+  if (universityCountries(input.text).length > 0) return undefined;
+  const own = [input.text, ...allowedFacts(input).map((f) => `${f.key}: ${f.value}`)].join("\n");
+  const told = earlier.some((a) => GERMANY_APPLY_LEADS.some((lead) => a.includes(lead)));
+  return (!told && germanyApplySteps(input.text, lang) !== undefined) || germanyDocumentList(input.text, lang, own, givenLevel(input)) !== undefined ? "germany" : undefined;
+}
 /** 29 Dec (S-24): the level a detail that still waits for the student's yes names (from their own words first). Only the likely level: the reply says so. */
 const waitingLevel = (input: StudentTurnInput): "bachelor" | "master" | undefined =>
   input.mode === "authenticated" ? degreeLevelOf([], (input.waitingFacts ?? []).filter((f) => /level|degree|study|course|programme|program/iu.test(f.key))) : undefined;
@@ -6340,6 +6351,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const asks = nextAsk !== undefined && message.endsWith(nextAsk) ? nextAsk : undefined;
           // A guest's steps never end without a question: the level, then the subject, whichever the talk has not named.
           const ask = asks ?? (s.input.mode === "anonymous" ? guideNextAsk(s.input.text, s.replyLang ?? "en", fieldIn(s.input.text) !== undefined) : undefined);
+          // 30 Dec (w16): the question is ours (the level), so are its buttons; the model's buttons went with the question they answered.
+          if (asks === undefined && s.input.mode === "anonymous") nextChips = guideAskChips(ask, s.replyLang ?? "en");
           const own = universityCountries(s.input.text).length === 0 ? "" : withoutNoSourceText(asks === undefined ? message : message.slice(0, message.length - asks.length).trimEnd());
           const { answerBasis: _was, ...rest } = result.response;
           result = { ...result, response: { ...rest, message: [own, steps.message, ask ?? ""].filter((x) => x !== "").join("\n\n"),
@@ -6353,7 +6366,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const src = figureSource(fig);
           const sources = withOfficialFirst(result.response.sources, figureSources(fig, line).filter((y) => !result.response.sources.some((x) => x.id === y.id)));
           // PL-G-066 (8 Dec): the English no-source line does not stand above the official figure; the state (D-110) is unchanged.
-          const body = withoutNoSourceText(message);
+          const body = replyLangIs(s.replyLang, "hi") ? plainHindiMoney(withoutNoSourceText(message)) : withoutNoSourceText(message);
           // B1-4 (9 Dec, live rev 00134, Vidysea G10 turn 2): when no model text is left (the reply was only the no-source line), the reply IS
           // the official, dated figure with its official page: an answered turn ("ok"), not a no-source one. D-110 is about model-knowledge
           // text, and none remains. A reply that keeps model text keeps its state. The no_answer count / gap already written by noAnswer stays:
@@ -6361,7 +6374,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const onlyOfficial = body === "" && result.response.state === "no_sourced_answer" && isOfficialSource(src);
           // 29 Dec (T-16): the question back stays last; the amount gets its rupee value and the official line (with the other ways to show the money) right after it.
           const split = splitQuestionTail(body), said = split.head === "" && fundsRupeeLine(fig, s.replyLang ?? "en", body) !== "";
-          const askTail = nextAsk !== undefined && body.endsWith(nextAsk) ? nextAsk : said ? undefined : split.tail, head = askTail ? body.slice(0, body.length - askTail.length).trimEnd() : body;
+          const askTail0 = nextAsk !== undefined && body.endsWith(nextAsk) ? nextAsk : said ? undefined : split.tail, head = askTail0 ? body.slice(0, body.length - askTail0.length).trimEnd() : body;
+          // 30 Dec (w16 T-16): with the Australian money figure a guest's question back is the fixed one (the level, else the subject, else none) and its buttons answer it, on every device.
+          const fixedAsk = fig.id === "au_living_funds" && s.input.mode === "anonymous";
+          const lvAsk = fixedAsk ? guideNextAsk(givenLevel(s.input) === undefined ? s.input.text : givenLevel(s.input) === "master" ? "master's" : "bachelor's", s.replyLang ?? "en", fieldIn([s.input.text, ...(s.input.mode === "anonymous" ? s.input.context ?? [] : []).map((c) => c.q)].join(" ")) !== undefined) : undefined;
+          const askTail = fixedAsk ? lvAsk : askTail0;
+          if (fixedAsk) nextChips = guideAskChips(lvAsk, s.replyLang ?? "en");
           const rupee = fundsRupeeLine(fig, s.replyLang ?? "en", head);
           result = { ...result, response: { ...result.response, message: [head, rupee, line, askTail ?? ""].filter((x) => x !== "").join("\n\n"), sources, ...(onlyOfficial ? { state: "ok" as const } : {}) } };
         }
@@ -6378,6 +6396,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             // 29 Dec (w11, S-13): the model's question stood inside the text the list replaces: its buttons go with it.
             if (langAsk) nextChips = langAsk.chips; else if (asks === undefined) nextChips = undefined;
             const ask = langAsk?.ask ?? asks ?? (s.input.mode === "anonymous" ? guideNextAsk(s.input.text, s.replyLang ?? "en", fieldIn(s.input.text) !== undefined) : undefined);
+            if (langAsk === undefined && asks === undefined && s.input.mode === "anonymous") nextChips = guideAskChips(ask, s.replyLang ?? "en");
             result = { ...result, response: { ...result.response, message: [docs.message, ask ?? ""].filter((x) => x !== "").join("\n\n"),
               // 29 Dec (S-13): the list is our own text from official pages, so only those pages are shown; the model's web pages belonged to the text it wrote, which is gone.
               sources: docs.sources } };
@@ -7454,8 +7473,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   function canadaScoreReply(input: StudentTurnInput, lang: ReplyLang, judged: boolean): ReturnType<typeof canadaScores> {
     if (!judged || !input.text.includes(SIGNED_IN_CARRY) || singleDestination(input.text) !== "canada") return undefined;
     const names = threadExams(input.text, []).map((t) => t.toUpperCase()).join(" / "), level = givenLevel(input);
-    const found = canadaScores(names, lang, level === "master", level);
-    return found && { ...found, message: `Canada · ${names}\n\n${found.message}` };
+    // 30 Dec (w16 T-15): no "Canada · IELTS / TOEFL" header line; the first sentence answers.
+    return canadaScores(names, lang, level === "master", level);
   }
 
   /**
@@ -7520,6 +7539,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const deCost = input.mode === "authenticated" && !priorFlag && platformOfPartner(input.auth.tenantId) === "vidysea"
       ? germanyCostSigned(input.text, givenLevel(input), replyLang) : undefined;
     if (deCost) return { ...reply(deCost.message, [...deCost.sources]), guidanceAnswer: { searchFailed } };
+    // 30 Dec (w16 T-13, T-14): a checked list is the whole answer, so no web or model call is waited for. It runs after the crisis screen and the out-of-scope check above.
+    const listed = searchFailed ? undefined : checkedGuestList(input, priorFlag, replyLang, judged, standaloneGeneral, typed);
+    if (listed === "ireland") {
+      const sch = scholarshipFallback(input.text, replyLang, true, givenLevel(input))!;
+      const lv = replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en";
+      return { ...reply(sch.message, sch.sources), guidanceAnswer: { searchFailed }, ...(givenLevel(input) === undefined ? { nextChips: guideAskChips(guideNextAsk("", lv), lv) } : {}) };
+    }
+    if (listed === "germany") return { ...reply(refusal), guidanceAnswer: { searchFailed } }; // the finish step replaces this text with the steps or the documents
     const exams = !searchFailed && !priorFlag && (judged || input.mode !== "anonymous") ? canadaExams(input.text, replyLang) : undefined; // T-15
     if (exams) return { ...reply(exams.message, exams.sources), guidanceAnswer: { searchFailed } };
     const canada = scoreTarget ? canadaScoreReply(input, replyLang, judged) : undefined;
@@ -7555,7 +7582,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const schLang = replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en";
       const india = !priorFlag && (guidance?.sources ?? []).length === 0 ? indiaScholarships(input.text, schLang) : undefined;
       if (india) return { ...reply([india.message, guideNextAsk(input.text, schLang, fieldIn(input.text) !== undefined) ?? ""].filter((x) => x !== "").join("\n\n"), india.sources), guidanceAnswer: { searchFailed } };
-      const sch = scholarshipFallback(input.text, replyLang, standaloneGuest);
+      const sch = scholarshipFallback(input.text, replyLang, standaloneGuest, givenLevel(input));
       if (sch && (guidance?.sources.length === 0 || sch.sources.length > 1)) return { ...reply(sch.message, sch.sources), guidanceAnswer: { searchFailed } };
     }
     if (guidance) {
@@ -8851,6 +8878,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // 30 Dec (w14): a plain study-cost ask (Ireland masters, Netherlands, Germany) is answered from the checked card before any library search, web or model call.
     if (lang.studyBudget && input.mode === "anonymous" && !priorFlag && lang.judged === true && !authenticated) {
       return noAnswer(input, priorFlag, lang.reply, screen, false, true, undefined, lang.typed, lang.studyBudget);
+    }
+    // 30 Dec (w16 T-13, T-14): the same for a checked list that is the whole answer (Ireland scholarships, Germany steps or documents): no library search, web or model call.
+    if (checkedGuestList(input, priorFlag, lang.reply, lang.judged === true, lang.standaloneGeneral, lang.typed) !== undefined) {
+      return noAnswer(input, priorFlag, lang.reply, screen, false, true, undefined, lang.typed, undefined, lang.standaloneGeneral);
     }
     // Only the final reply has checked tool exclusions for the previous question.
     const scoreTarget = input.mode === "anonymous" && !!input.publicPartner && BARE_SCORE_TARGET.test((lang.typed ?? input.text).normalize("NFKC").trim().replace(/\s+/gu," "));

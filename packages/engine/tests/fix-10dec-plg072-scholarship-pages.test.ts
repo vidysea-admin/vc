@@ -124,7 +124,7 @@ test("28 Dec (T-15): the Ireland answer is three short numbered lists in all thr
   for (const lang of ["en", "hi-Latn", "hi"] as const) {
     const t = IRELAND_SCHOLARSHIPS[lang], lines = t.split("\n");
     assert.deepEqual(lines.filter((l) => /^\d\. /u.test(l)).map((l) => l[0]), ["1", "2", "3"], lang);
-    assert.equal(lines.filter((l) => l.startsWith("• ")).length, 10, lang);
+    assert.equal(lines.filter((l) => l.startsWith("• ")).length, 8, lang); // 30 Dec (w16): at most three short bullets each
     assert.ok(Math.max(...lines.map((l) => l.length)) <= 200, `${lang}: no long paragraph`);
     for (const fact of ["50%", "100%", "28", "31", "€10,000", "60", "2027", "25", "17"]) assert.ok(t.includes(fact), `${lang}: ${fact}`);
   }

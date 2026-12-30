@@ -512,7 +512,7 @@ export const FIGURES: readonly CuratedFigure[] = Object.freeze([
     id: "au_living_funds", asOf: "2026-12-10",
     source: Object.freeze({ title: "Federal Register of Legislation (Australia): LIN 19/198, evidence of financial capacity for a Student visa (subclass 500)", url: AU_URL }),
     // Review B (10 Dec): no subclass or instrument number in the fact; figureAmounts reads every 3-digit number there as an allowed amount.
-    fact: "for an Australian Student visa, the Australian Government's financial-capacity rule asks the student to show AUD 29,710 for 12 months of living costs, plus travel and the first 12 months of course fees",
+    fact: "for an Australian Student visa, the Australian Government asks the student to show proof of money: AUD 29,710 for 12 months of living costs, plus travel and the first 12 months of course fees",
     lines: Object.freeze({
       en: `Official figure (Australian Government, checked 10 Dec 2026): for an Australian Student visa (subclass 500) you show AUD 29,710 for 12 months of living costs, plus your travel and the first 12 months of course fees; the money can also be shown through an education loan, a scholarship, or a parent's or partner's yearly income above the set limit. ${AU_URL}`,
       "hi-Latn": `Official figure (Australian Government, 10 Dec 2026 ko check kiya): Australian Student visa (subclass 500) ke liye 12 mahine ke rehne ke kharche ke liye AUD 29,710 dikhane hote hain; travel aur pehle 12 mahine ki course fee iske upar alag se; yeh paisa education loan, scholarship, ya mata-pita ya partner ki tay seema se zyada saalana income se bhi dikhaya ja sakta hai. ${AU_URL}`,
@@ -637,7 +637,7 @@ export function studyCostLine(f: CuratedFigure, lang: Lang, ask: string, reply: 
   const living = ({
     en: `Living in Germany: about €850 a month on average for a student living alone, covering rent, food, travel and study costs (Deutsches Studierendenwerk, survey of summer 2021, ${D28(lang)}); the visa asks for more, see below.`,
     "hi-Latn": `Germany mein rehna: akele rehne wale student ka average kharcha lagbhag €850 mahina, jisme rent, khana, travel aur padhai ka kharcha hai (Deutsches Studierendenwerk, summer 2021 ka survey, ${D28(lang)}); visa ke liye isse zyada dikhana hota hai, neeche dekhiye.`,
-    hi: `जर्मनी में रहना: अकेले रहने वाले छात्र का औसत खर्च लगभग €850 महीना, जिसमें किराया, खाना, यात्रा और पढ़ाई का खर्च शामिल है (Deutsches Studierendenwerk, summer 2021 का सर्वे, ${D28(lang)}); वीज़ा के लिए इससे ज़्यादा दिखाना होता है, नीचे देखिए।`,
+    hi: `जर्मनी में रहना: अकेले रहने वाले छात्र का औसत खर्च लगभग €850 महीना, जिसमें किराया, खाना, यात्रा और पढ़ाई का खर्च शामिल है (Deutsches Studierendenwerk, 2021 की गर्मियों का सर्वे, ${D28(lang)}); वीज़ा के लिए इससे ज़्यादा दिखाना होता है, नीचे देखिए।`,
   })[lang];
   return `${tuition}\n\n${living}\n\n`;
 }
@@ -1295,24 +1295,37 @@ export const SCHOLARSHIP_PAGES: Readonly<Record<string, ScholarshipPage>> = Obje
   france: scholarshipPage("France", "फ्रांस", "Campus France, French Ministry for Europe and Foreign Affairs", "Campus France: France Excellence Eiffel scholarship program", "https://www.campusfrance.org/en/france-excellence-eiffel-scholarship-program",
     ["France Excellence Eiffel Scholarship", "Eiffel Excellence Scholarship"]),
 });
-/** The Indian student's three options in Ireland for a guest's general ask: UCD read 17 Dec 2026, the government call page and its 2026 call document read 25 Dec 2026, DCU read 29 Dec 2026 (amounts of its listed courses for 2027-28). Hindi and Hinglish not human-vetted. */
-export const IRELAND_SCHOLARSHIPS: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
-  en: "Three options, all open to Indian students (you apply as a non-EU student):\n\n" +
-    "1. University College Dublin (UCD) Global Excellence\n• Covers 50% or 100% of tuition, not living costs\n• For self-funded students who pay non-EU fees\n• You need an offer or conditional offer for an eligible full-time Dublin course starting in September 2027\n• Taught graduate deadline: 28 Feb 2027 (no offer yet? Apply for the course by 5 Feb 2027)\n• Undergraduate deadline: 31 Mar 2027 (Irish time)\n\n" +
-    "2. Government of Ireland International Education Scholarship\n• For a master's, postgraduate diploma or PhD\n• The 2026 call had 60 awards, each with €10,000 for one year and a full fee waiver for that year\n• The 2027 call was still pending on 25 Dec 2026\n\n" +
-    "3. Dublin City University (DCU) International Scholarship\n• For 2027–28, a fee cut on listed courses: €4,400 (master's) or €5,000 (bachelor's) in engineering and computing, €2,000 on business master's\n• No separate form: once DCU offers you a place, it considers you for this automatically\n\n" +
-    "UCD details were checked on 17 Dec 2026, DCU on 29 Dec 2026. Confirm the current rules on the official pages.\n\nWhich degree and subject are you considering?",
-  "hi-Latn": "Teen options, teeno Indian students ke liye khule hain (aap non-EU student ke roop mein apply karte hain):\n\n" +
-    "1. University College Dublin (UCD) Global Excellence\n• 50% ya 100% tuition fee cover hoti hai, rehne ka kharch nahi\n• Self-funded students ke liye, jo non-EU fees dete hain\n• September 2027 mein Dublin mein shuru hone wale eligible full-time course ka offer ya conditional offer chahiye\n• Taught graduate deadline: 28 Feb 2027 (offer nahi hai to course ke liye 5 Feb 2027 tak apply karein)\n• Undergraduate deadline: 31 Mar 2027 (Ireland ka samay)\n\n" +
-    "2. Government of Ireland International Education Scholarship\n• Master's, postgraduate diploma ya PhD ke liye\n• 2026 mein 60 awards the, har ek mein ek saal ke liye €10,000 aur us saal ki poori fee maaf\n• 25 Dec 2026 tak 2027 ki details nahi aayi thi\n\n" +
-    "3. Dublin City University (DCU) International Scholarship\n• 2027–28 mein chune hue courses ki fee kam hoti hai: engineering aur computing mein €4,400 (master's) ya €5,000 (bachelor's), business master's mein €2,000\n• Alag form nahi: course ka offer milne par DCU khud vichaar karti hai\n\n" +
-    "UCD ki jaankari 17 Dec 2026 ko aur DCU ki 29 Dec 2026 ko check ki. Official pages par latest rules dekhein.\n\nAap kis degree aur subject ke baare mein soch rahe hain?",
-  hi: "तीन विकल्प, तीनों भारतीय छात्रों के लिए खुले हैं (आप non-EU छात्र के रूप में आवेदन करते हैं):\n\n" +
-    "1. यूनिवर्सिटी कॉलेज डबलिन (UCD) Global Excellence\n• 50% या 100% ट्यूशन फ़ीस मिलती है, रहने का खर्च नहीं\n• उन छात्रों के लिए जो पढ़ाई का खर्च खुद उठाते हैं और non-EU फ़ीस देते हैं\n• डबलिन में सितंबर 2027 में शुरू होने वाले पात्र पूर्णकालिक कोर्स का ऑफ़र या सशर्त ऑफ़र चाहिए\n• स्नातकोत्तर (कक्षाओं वाला कोर्स) की अंतिम तारीख: 28 फ़रवरी 2027 (ऑफ़र नहीं मिला है तो कोर्स के लिए 5 फ़रवरी 2027 तक आवेदन करें)\n• स्नातक की अंतिम तारीख: 31 मार्च 2027 (आयरलैंड का समय)\n\n" +
-    "2. आयरलैंड सरकार की अंतरराष्ट्रीय शिक्षा स्कॉलरशिप\n• मास्टर्स, पोस्टग्रेजुएट डिप्लोमा या PhD के लिए\n• 2026 में 60 स्कॉलरशिप थीं, हर एक में एक साल के लिए €10,000 और उस साल की पूरी फीस माफ़\n• 25 दिसंबर 2026 तक 2027 की सूचना आना बाकी थी\n\n" +
-    "3. डबलिन सिटी यूनिवर्सिटी (DCU) International Scholarship\n• 2027–28 में चुने हुए कोर्स की फ़ीस कम होती है: इंजीनियरिंग और कंप्यूटिंग में €4,400 (मास्टर्स) या €5,000 (बैचलर्स), बिज़नेस मास्टर्स में €2,000\n• अलग फ़ॉर्म नहीं: कोर्स का ऑफ़र मिलने पर DCU ख़ुद विचार करती है\n\n" +
-    "UCD की जानकारी 17 दिसंबर 2026 को और DCU की 29 दिसंबर 2026 को जाँची गई। आधिकारिक पन्नों पर ताज़ा नियम देखें।\n\nआप किस डिग्री और विषय पर विचार कर रहे हैं?",
+type IeLang = "en" | "hi-Latn" | "hi";
+/** 30 Dec (w16 T-14): the first line says which fits whom; each award has at most three short bullets (what you get, who, by when). With a level known, the awards that fit it come first. */
+const IE_SCHOLARSHIP_TEXT: Readonly<Record<IeLang, { first: string; ucd: readonly string[]; goi: readonly string[]; dcu: readonly string[]; names: readonly [string, string, string]; checked: string; ask: string }>> = Object.freeze({
+  en: { first: "For a bachelor's: UCD or DCU. For a master's: UCD, DCU or the Government of Ireland scholarship; all open to Indian students (you apply as a non-EU student).",
+    names: ["University College Dublin (UCD) Global Excellence", "Government of Ireland International Education Scholarship", "Dublin City University (DCU) International Scholarship"],
+    ucd: ["You get: 50% or 100% of tuition, not living costs", "Who: self-funded students who pay non-EU fees, with an offer or conditional offer for an eligible full-time Dublin course starting in September 2027", "By when: taught graduate 28 Feb 2027 (no offer yet? Apply for the course by 5 Feb 2027); undergraduate 31 Mar 2027 (Irish time)"],
+    goi: ["You get: the 2026 call had 60 awards, each with €10,000 for one year and a full fee waiver for that year", "Who: a master's, postgraduate diploma or PhD", "By when: the 2027 call was still pending on 25 Dec 2026"],
+    dcu: ["You get: for 2027–28, a fee cut on listed courses: €4,400 (master's) or €5,000 (bachelor's) in engineering and computing, €2,000 on business master's", "How: no separate form; once DCU offers you a place, it considers you for this automatically"],
+    checked: "UCD details were checked on 17 Dec 2026, DCU on 29 Dec 2026. Confirm the current rules on the official pages.", ask: "Which degree and subject are you considering?" },
+  "hi-Latn": { first: "Bachelor's ke liye: UCD ya DCU. Master's ke liye: UCD, DCU ya Government of Ireland scholarship; teeno Indian students ke liye khule hain (aap non-EU student ke roop mein apply karte hain).",
+    names: ["University College Dublin (UCD) Global Excellence", "Government of Ireland International Education Scholarship", "Dublin City University (DCU) International Scholarship"],
+    ucd: ["Kya milta hai: 50% ya 100% tuition fee, rehne ka kharch nahi", "Kiske liye: self-funded students, jo non-EU fees dete hain; September 2027 mein Dublin mein shuru hone wale eligible full-time course ka offer ya conditional offer chahiye", "Kab tak: taught graduate 28 Feb 2027 (offer nahi hai to course ke liye 5 Feb 2027 tak apply karein); undergraduate 31 Mar 2027 (Ireland ka samay)"],
+    goi: ["Kya milta hai: 2026 mein 60 awards the, har ek mein ek saal ke liye €10,000 aur us saal ki poori fee maaf", "Kiske liye: master's, postgraduate diploma ya PhD", "Kab tak: 25 Dec 2026 tak 2027 ki details nahi aayi thi"],
+    dcu: ["Kya milta hai: 2027–28 mein chune hue courses ki fee kam hoti hai: engineering aur computing mein €4,400 (master's) ya €5,000 (bachelor's), business master's mein €2,000", "Kaise: alag form nahi; course ka offer milne par DCU khud vichaar karti hai"],
+    checked: "UCD ki jaankari 17 Dec 2026 ko aur DCU ki 29 Dec 2026 ko check ki. Official pages par latest rules dekhein.", ask: "Aap kis degree aur subject ke baare mein soch rahe hain?" },
+  hi: { first: "बैचलर्स के लिए: UCD या DCU। मास्टर्स के लिए: UCD, DCU या आयरलैंड सरकार की स्कॉलरशिप; तीनों भारतीय छात्रों के लिए खुले हैं (आप non-EU छात्र के रूप में आवेदन करते हैं)।",
+    names: ["यूनिवर्सिटी कॉलेज डबलिन (UCD) Global Excellence", "आयरलैंड सरकार की अंतरराष्ट्रीय शिक्षा स्कॉलरशिप", "डबलिन सिटी यूनिवर्सिटी (DCU) International Scholarship"],
+    ucd: ["क्या मिलता है: 50% या 100% ट्यूशन फ़ीस, रहने का खर्च नहीं", "किसके लिए: जो छात्र पढ़ाई का खर्च खुद उठाते हैं और non-EU फ़ीस देते हैं; डबलिन में सितंबर 2027 में शुरू होने वाले पात्र पूर्णकालिक कोर्स का ऑफ़र या सशर्त ऑफ़र चाहिए", "कब तक: स्नातकोत्तर (कक्षाओं वाला कोर्स) 28 फ़रवरी 2027 (ऑफ़र नहीं मिला है तो कोर्स के लिए 5 फ़रवरी 2027 तक आवेदन करें); स्नातक 31 मार्च 2027 (आयरलैंड का समय)"],
+    goi: ["क्या मिलता है: 2026 में 60 स्कॉलरशिप थीं, हर एक में एक साल के लिए €10,000 और उस साल की पूरी फीस माफ़", "किसके लिए: मास्टर्स, पोस्टग्रेजुएट डिप्लोमा या PhD", "कब तक: 25 दिसंबर 2026 तक 2027 की सूचना आना बाकी थी"],
+    dcu: ["क्या मिलता है: 2027–28 में चुने हुए कोर्स की फ़ीस कम होती है: इंजीनियरिंग और कंप्यूटिंग में €4,400 (मास्टर्स) या €5,000 (बैचलर्स), बिज़नेस मास्टर्स में €2,000", "कैसे: अलग फ़ॉर्म नहीं; कोर्स का ऑफ़र मिलने पर DCU ख़ुद विचार करती है"],
+    checked: "UCD की जानकारी 17 दिसंबर 2026 को और DCU की 29 दिसंबर 2026 को जाँची गई। आधिकारिक पन्नों पर ताज़ा नियम देखें।", ask: "आप किस डिग्री और विषय पर विचार कर रहे हैं?" },
 });
+/** The Ireland list for one language; a known level puts the awards that fit it first (a bachelor's: the Government of Ireland award, which starts at a master's, goes last). */
+export function irelandScholarshipsFor(lang: IeLang, level?: "bachelor" | "master"): string {
+  const t = IE_SCHOLARSHIP_TEXT[lang];
+  const all = [{ name: t.names[0], b: t.ucd, bachelor: true }, { name: t.names[1], b: t.goi, bachelor: false }, { name: t.names[2], b: t.dcu, bachelor: true }];
+  const order = level === "bachelor" ? [...all.filter((x) => x.bachelor), ...all.filter((x) => !x.bachelor)] : all;
+  return `${t.first}\n\n${order.map((x, i) => `${i + 1}. ${x.name}\n${x.b.map((l) => `• ${l}`).join("\n")}`).join("\n\n")}\n\n${t.checked}\n\n${level === undefined ? t.ask : guideNextAsk(level, lang)}`;
+}
+/** The Indian student's three options in Ireland for a guest's general ask: UCD read 17 Dec 2026, the government call page and its 2026 call document read 25 Dec 2026, DCU read 29 Dec 2026 (amounts of its listed courses for 2027-28). Hindi and Hinglish not human-vetted. */
+export const IRELAND_SCHOLARSHIPS: Readonly<Record<IeLang, string>> = Object.freeze({ en: irelandScholarshipsFor("en"), "hi-Latn": irelandScholarshipsFor("hi-Latn"), hi: irelandScholarshipsFor("hi") });
 export const IRELAND_SCHOLARSHIP_SOURCES: readonly Source[] = Object.freeze<Source[]>([
   { id: "ucd-global-excellence", kind: "web", title: "UCD Global Excellence · Deadlines 2027/28", url: "https://www.ucd.ie/global/study-at-ucd/scholarshipsfinances/scholarships/globalexcellencescholarships/" },
   { id: "ucd-global-excellence-terms", kind: "web", title: "UCD · Eligibility and regional rules 2027/28 (PDF)", url: "https://www.ucd.ie/global/t4media/GE%20Scholarship%20Terms%20&%20Conditions%202027%2028%20.pdf" },
@@ -1776,10 +1789,12 @@ export function germanyApplyFacts(text: string, lang: Lang): { message: string; 
 
 const HOW_ASK = W(String.raw`\bhow\b|\bsteps?\b|\bprocess\b|\bprocedure\b|\bkaise\b|\bkese\b|\btarik[ae]\b|\bprakriya\b|कैसे|प्रक्रिया|तरीका|स्टेप|प्रोसेस`);
 const DEADLINE_ASK = W(String.raw`\bdeadlines?\b|\blast\s+date\b|\bwhen\b|\bkab\b|\bhow\s+(?:much|many|long|hard|difficult|likely|late|early)\b|कब|आखिरी|अंतिम`);
+/** 30 Dec (review): money, work, a score, a scholarship or a date asked beside the steps or the documents. The fixed lists answer only their own question, so such a message goes to the model. */
+const SECOND_ASK = W(String.raw`\b(?:costs?|fees?|kharch\w*|budget|afford\w*|salar(?:y|ies)|jobs?(?!\s+experience)|part[\s-]?time|naukri|scholarships?|deadlines?|last\s+date|rank(?:ing)?s?)\b|\b(?:what|which|min(?:imum)?|required|kitn\w+)\s+(?:\w+\s+){0,2}(?:score|cgpa|percentage|marks)\b|\b(?:score|cgpa|percentage|marks)\s+(?:is\s+|are\s+)?(?:needed|required|enough|chahiye)\b|\bhow\s+(?:much|long)\b|\bkitn\w+\b|\b(?:can|could|may|allowed\s+to)\s+(?:i\s+)?(?:work|stay|bring)\b|\bkaam\s+kar\w*|\bkab\s+tak\b|खर्च|फीस|शुल्क|बजट|वेतन|सैलरी|नौकरी|काम\s*कर|पार्ट[\s-]?टाइम|छात्रवृत्ति|स्कॉलरशिप|आखिरी|अंतिम|कितन|(?:स्कोर|अंक|प्रतिशत)\s*(?:चाहिए|लगे)|कब\s*तक`);
 /** The steps above, only when the student's own words (not the question a follow-up carries) ask how to apply. A documents or deadline ask keeps its own answer. */
 export function germanyApplySteps(text: string, lang: Lang): { message: string; sources: Source[] } | undefined {
   const own = ownWords(text).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
-  if (!APPLY_ASK.test(own) || !HOW_ASK.test(own) || DEADLINE_ASK.test(own) || DOCUMENTS_ASK.test(own)) return undefined;
+  if (!APPLY_ASK.test(own) || !HOW_ASK.test(own) || DEADLINE_ASK.test(own) || DOCUMENTS_ASK.test(own) || SECOND_ASK.test(own)) return undefined;
   return germanyApplyFacts(text, lang);
 }
 /** The first line of the steps, in every language: a talk that already holds one does not print the block again. */
@@ -2022,6 +2037,16 @@ export function guideNextAsk(text: string, lang: Lang, subjectKnown = false): st
     : subjectKnown ? undefined : dmy("Which subject do you want to study?", "Aap kaunsa subject padhna chahte hain?", "आप कौन सा विषय पढ़ना चाहते हैं?", lang);
 }
 
+/** 30 Dec (w16 T-16): the stiff "वित्तीय क्षमता नियम" of a model's Hindi is said in plain words. */
+export const plainHindiMoney = (text: string): string => text.replace(/वित्तीय\s+क्षमता\s+(का|के)\s+(?:प्रमाण|सबूत)/gu, "पैसे $1 सबूत").replace(/वित्तीय\s+क्षमता\s+दिखानी/gu, "पैसे दिखाने की शर्त पूरी करनी").replace(/वित्तीय\s+क्षमता(?:\s+के)?\s+नियम(?:\s+के\s+तहत)?/gu, "पैसे दिखाने के नियम के अनुसार").replace(/वित्तीय\s+क्षमता/gu, "पैसे दिखाने की शर्त");
+/** 30 Dec (w16): the buttons that answer guideNextAsk's level question ("bachelor's or master's?"); undefined for any other question. The sent text names only the level: the talk carries the place. */
+export function guideAskChips(ask: string | undefined, lang: Lang): { label: string; ask: string }[] | undefined {
+  if (ask === undefined || ask !== guideNextAsk("", lang)) return undefined;
+  const rows = ({ en: [["Bachelor's", "I am planning a bachelor's"], ["Master's", "I am planning a master's"]], "hi-Latn": [["Bachelor's", "Mera plan bachelor's ka hai"], ["Master's", "Mera plan master's ka hai"]],
+    hi: [["बैचलर्स", "मेरी योजना बैचलर्स की है"], ["मास्टर्स", "मेरी योजना मास्टर्स की है"]] } as const)[lang];
+  return rows.map(([label, a]) => ({ label, ask: a }));
+}
+
 /** Fixed text added to the model and web question: the model uses this figure and no other amount for it. */
 /** 24 Dec (T-13, S-13): "what documents do I need?" for a degree abroad was answered with the visa papers only. */
 const DOCUMENTS_ASK = /(?<![\p{L}\p{M}])(?:documents?|papers|paperwork|dastavez\w*|kaagaz\w*)(?![\p{L}\p{M}])|दस्तावेज|डॉक्यूमेंट|कागज/iu;
@@ -2050,7 +2075,7 @@ export function apsInDocuments(text: string, message: string, lang: Lang, own = 
  *  Same gate as the model hint (a degree ask for Germany, not a visa-only ask) and the same India-schooling check as the APS line. The caller adds the one question. */
 export function germanyDocumentList(text: string, lang: Lang, own = "", given?: "bachelor" | "master"): { message: string; sources: Source[] } | undefined {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
-  if (!DOCUMENTS_ASK.test(t) || !ABROAD_STUDY.test(t) || VISA_ONLY.test(t) || !(GERMANY.test(t) || GERMAN_UNI.test(t)) || OTHER_PLACE(t.replace(/\bindian?\b/gu, " ")) || schoolingNotIndia(`${own}\n${text}`)) return undefined;
+  if (!DOCUMENTS_ASK.test(t) || !ABROAD_STUDY.test(t) || VISA_ONLY.test(t) || SECOND_ASK.test(ownWords(t)) || !(GERMANY.test(t) || GERMAN_UNI.test(t)) || OTHER_PLACE(t.replace(/\bindian?\b/gu, " ")) || schoolingNotIndia(`${own}\n${text}`)) return undefined;
   const d = D28(lang);
   // 29 Dec (T-13, S-13): a master's applicant gets the master's list, with the level carried from the earlier question; uni-assist's own pages (opened 29 Dec) name each item.
   if ((correctedLevel(t) ?? feesLevel(t) ?? given) === "master") {
@@ -3177,8 +3202,8 @@ export const STUDY_BUDGETS: Readonly<Record<StudyBudget, { readonly message: Rea
         "Rehne ka kharcha: saal ka €11,904, yaani har mahine €992 tak. Yeh student visa ke blocked account ki rakam hai (German Missions in India, 5 Dec 2026 ko dekha); mehnge sheher me zyada lag sakta hai. Akele rehne wale student ka average kharcha lagbhag €850 mahina hai (Deutsches Studierendenwerk, summer 2021 ka survey, 28 Dec 2026 ko dekha).\n" +
         `Fees: ${DE_FEES_SAY["hi-Latn"]}.\n(Rupaye ki rakam round ki hui hai, 22 Dec 2026 ke rate par.)\n\nKaunsa course aur kaunsa sheher aapke mann me hai?`,
       hi: "जर्मनी की ज़्यादातर सरकारी यूनिवर्सिटी में पहले साल का कुल खर्च, रहना और फीस मिलाकर, लगभग €12,000–€12,800 मानकर चलें (लगभग ₹11.9–12.7 लाख)।\n\n" +
-        "रहने का खर्च: साल का €11,904, यानी हर महीने €992 तक। यह स्टूडेंट वीज़ा के ब्लॉक्ड अकाउंट की रकम है (भारत में जर्मन मिशन, 5 दिसंबर 2026 को देखा); महंगे शहर में ज़्यादा लग सकता है। अकेले रहने वाले छात्र का औसत खर्च लगभग €850 महीना है (Deutsches Studierendenwerk, summer 2021 का सर्वे, 28 दिसंबर 2026 को देखा)।\n" +
-        `फीस: ${DE_FEES_SAY.hi}।\n(रुपये की रकम राउंड की हुई है, 22 दिसंबर 2026 की दरों पर।)\n\nकौन सा कोर्स और कौन सा शहर आपके मन में है?` },
+        "रहने का खर्च: साल का €11,904, यानी हर महीने €992 तक।\n- यह स्टूडेंट वीज़ा के ब्लॉक्ड अकाउंट की रकम है (भारत में जर्मन मिशन, 5 दिसंबर 2026 को देखा)।\n- महंगे शहर में ज़्यादा लग सकता है।\n- अकेले रहने वाले छात्र का औसत खर्च लगभग €850 महीना है (Deutsches Studierendenwerk, 2021 की गर्मियों का सर्वे, 28 दिसंबर 2026 को देखा)।\n" +
+        `फीस:\n${DE_FEES_SAY.hi.split(/, (?=बवेरिया|और )/u).map((x) => `- ${x.replace(/^और /u, "")}`).join("\n")}।\n(रुपये की रकम राउंड की हुई है, 22 दिसंबर 2026 की दरों पर।)\n\nकौन सा कोर्स और कौन सा शहर आपके मन में है?` },
     sources: [figureSource(FIGURES.find((f) => f.id === "de_blocked_account")!), DE_FEES_SOURCE, DE_DSW_SOURCE] },
 });
 /**

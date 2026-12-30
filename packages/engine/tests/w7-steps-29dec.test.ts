@@ -62,16 +62,18 @@ test("T-13 (1c): while the language test is open, the question under the list an
   // A student who already spoke of a test is not asked again: the model's own question stays.
   const k = await guest("what documents do I need for it?", "You need transcripts, certificates and a language score.",
     { context: [{ q: "I have an IELTS score of 7, how do I apply for a masters in Germany?", a: "Applying step by step." }], ask: "Which intake are you planning to target for your master's studies in Germany?", options: ["Winter intake", "Summer intake"] });
-  assert.match(k.message!, /intake/iu, k.message);
+  // 30 Dec (w16): the list is answered at once with no model call, so the question back is the fixed one (the subject), never the language test again.
+  assert.doesNotMatch(k.message!, /language test/iu, k.message); assert.match(k.message!, /Which subject do you want to study\?/u, k.message);
 });
 
 test("T-15 (2a, 2b): the One Skill Retake is explained first; the Toronto TOEFL line reads as the brief gives it; chips follow the score", async () => {
   const { canadaExams, canadaScores } = await import("../src/student/lang.js");
   const e = canadaExams("IELTS or TOEFL for Canada?", "en")!.message;
-  assert.match(e, /A One Skill Retake means redoing only one part of the test\. Some universities, such as Toronto and UBC, do not accept it: they want one full test\./u, e);
-  for (const lang of ["hi-Latn", "hi"] as const) assert.match(canadaExams("IELTS or TOEFL for Canada?", lang)!.message, /One Skill Retake/u, lang);
+  assert.doesNotMatch(e, /One Skill Retake/u, e); // 30 Dec (w16): no retake jargon unless the student speaks of a retake
+  for (const lang of ["hi-Latn", "hi"] as const) assert.doesNotMatch(canadaExams("IELTS or TOEFL for Canada?", lang)!.message, /One Skill Retake/u, lang);
   const s = canadaScores("IELTS / TOEFL", "en", false)!;
-  assert.match(s.message, /undergraduate programmes, TOEFL iBT taken from 21 Jan 2026 \(new 1 to 6 scale\): 4\.5 overall, 4\.5 Writing, 4\.0 Speaking\. Older tests: 89 overall, with 22 in Speaking and Writing \(checked 29 Dec 2026\)/u, s.message);
+  assert.match(s.message, /University of Toronto: 4\.5 overall, 4\.5 Writing, 4\.0 Speaking \(bachelor's\); master's: each programme sets its own score/u, s.message);
+  assert.match(s.message, /new 1 to 6 scale\)\. Older tests: 89 overall, 22 in Speaking and Writing \(checked 29 Dec 2026\)/u, s.message);
   assert.ok(s.sources.some((x) => /future\.utoronto\.ca/u.test(x.url)));
   for (const lang of ["en", "hi-Latn", "hi"] as const) {
     const c = canadaScores("IELTS", lang)!.chips;
