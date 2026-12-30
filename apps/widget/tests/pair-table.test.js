@@ -355,3 +355,83 @@ test("tool lines: a tool with no card, or a card that says something else or ope
     q.h.destroy();
   }
 });
+
+// 30 Dec 2026 (w20): the UK-or-Canada MBA answer. The lead already says both totals, so the breakdown folds under one closed line; the caution, the question and any closing line stay open.
+// Fixtures: the engine's own output (catalog.ts pairBudgetLean + pairFigureLines for "UK or Canada for an MBA, my budget is 30 lakh"), the same text the widget gets.
+const MBA = {
+ "en": {
+  "lean": "With ₹30 lakh the UK is closer, but it falls a little short.\nA one-year MBA there costs about ₹32.9–34 lakh for the whole course with living: at least about ₹2.9 lakh more.\nCanada: the first year alone is about ₹46.3 lakh (average fee ₹31.2 lakh plus living ₹15.1 lakh), above your ₹30 lakh.\nIf the course runs a second year, its cost is extra.\nCanada's good side: after the course, a post-graduation work permit of up to 3 years, set by the length of your programme.\nIn the UK: a Graduate visa of 18 months (official rules, checked 27 Dec 2026).\n\nIs the ₹30 lakh for the whole course, or could a scholarship or loan add to it?",
+  "edge": "With ₹33 lakh, the UK is just within reach.\nThe lower example costs about ₹32.9 lakh with living, which fits; the higher one about ₹34 lakh, a little over.\nCanada: the first year alone is about ₹46.3 lakh (average fee ₹31.2 lakh plus living ₹15.1 lakh), above your ₹33 lakh.\nIf the course runs a second year, its cost is extra.\nCanada's good side: after the course, a post-graduation work permit of up to 3 years, set by the length of your programme.\nIn the UK: a Graduate visa of 18 months (official rules, checked 27 Dec 2026).\n\nIs the ₹33 lakh for the whole course, or could a scholarship or loan add to it?",
+  "table": "What a full-time MBA costs an international student (2026/27 fees):\nUK (a one-year MBA, whole course):\n- Tuition: about ₹20.1–21.3 lakh (Teesside University £17,000, University of Derby £18,000; each university's own page, checked 30 Dec 2026)\n- Living: about ₹12.8 lakh (£1,203 a month for 9 months, outside London, GOV.UK, checked 5 Dec 2026)\n- Total: about ₹32.9–34 lakh\nCanada (the first year):\n- Tuition: average ₹31.2 lakh (CAN$48,222 for a regular MBA, Statistics Canada, released 16 Sep 2026, checked 30 Dec 2026)\n- Living: about ₹15.1 lakh (CAN$23,448 outside Quebec, Canada.ca, checked 7 Dec 2026)\n- Total: about ₹46.3 lakh for the first year alone\nMany UK business schools charge more than these two examples. (Rupee amounts are rounded, at 22 Dec 2026 rates.)"
+ },
+ "hi-Latn": {
+  "lean": "₹30 lakh mein UK zyada paas hai, par wahan bhi thoda kam padega.\nEk saal ka MBA rehne ke saath poore course ke liye lagbhag ₹32.9–34 lakh padta hai, yaani kam se kam lagbhag ₹2.9 lakh aur chahiye.\nCanada mein sirf pehla saal hi lagbhag ₹46.3 lakh hai (average fee ₹31.2 lakh aur rehna ₹15.1 lakh), jo aapke ₹30 lakh se zyada hai.\nAur doosra saal ho to uska kharcha alag.\nCanada ki achhi baat: course ke baad post-graduation work permit 3 saal tak ka, programme ki length par depend karta hai.\nUK mein: Graduate visa 18 mahine ka (official rules, 27 Dec 2026 ko dekha).\n\nKya ye ₹30 lakh poore course ke liye hain, ya scholarship ya loan se isme kuch aur jud sakta hai?",
+  "edge": "₹33 lakh mein UK lagbhag haath mein hai.\nKam fees wala udaharan rehne ke saath lagbhag ₹32.9 lakh padta hai, jo aa jaata hai; zyada fees wala lagbhag ₹34 lakh, thoda upar.\nCanada mein sirf pehla saal hi lagbhag ₹46.3 lakh hai (average fee ₹31.2 lakh aur rehna ₹15.1 lakh), jo aapke ₹33 lakh se zyada hai.\nAur doosra saal ho to uska kharcha alag.\nCanada ki achhi baat: course ke baad post-graduation work permit 3 saal tak ka, programme ki length par depend karta hai.\nUK mein: Graduate visa 18 mahine ka (official rules, 27 Dec 2026 ko dekha).\n\nKya ye ₹33 lakh poore course ke liye hain, ya scholarship ya loan se isme kuch aur jud sakta hai?",
+  "table": "Ek international student ke liye full-time MBA ka kharcha (2026/27 ki fees):\nUK (ek saal ka MBA, poora course):\n- Tuition: lagbhag ₹20.1–21.3 lakh (Teesside University £17,000, University of Derby £18,000; har university ka apna page, 30 Dec 2026 ko dekha)\n- Rehna: lagbhag ₹12.8 lakh (London ke bahar £1,203 mahina, 9 mahine ke liye, GOV.UK, 5 Dec 2026 ko dekha)\n- Kul: lagbhag ₹32.9–34 lakh\nCanada (pehla saal):\n- Tuition: average ₹31.2 lakh (CAN$48,222 regular MBA ke liye, Statistics Canada, 16 Sep 2026 ko jaari, 30 Dec 2026 ko dekha)\n- Rehna: lagbhag ₹15.1 lakh (Quebec ke bahar CAN$23,448, Canada.ca, 7 Dec 2026 ko dekha)\n- Kul: lagbhag ₹46.3 lakh sirf pehle saal ka\nUK ke kai business schools in do udaharanon se zyada fees lete hain. (Rupaye 22 Dec 2026 ke rate par, round kiye hue.)"
+ },
+ "hi": {
+  "lean": "₹30 लाख में यूके ज़्यादा पास है, पर वहाँ भी थोड़ा कम पड़ेगा।\nएक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ₹32.9–34 लाख पड़ता है, यानी कम से कम लगभग ₹2.9 लाख और चाहिए।\nकनाडा में सिर्फ़ पहला साल ही लगभग ₹46.3 लाख है (औसत फीस ₹31.2 लाख और रहना ₹15.1 लाख), जो आपके ₹30 लाख से ज़्यादा है।\nऔर दूसरा साल हो तो उसका खर्च अलग।\nकनाडा की अच्छी बात: कोर्स के बाद पोस्ट-ग्रेजुएशन वर्क परमिट 3 साल तक का, प्रोग्राम की लंबाई पर निर्भर।\nयूके में: ग्रेजुएट वीज़ा 18 महीने का (आधिकारिक नियम, 27 दिसंबर 2026 को देखा)।\n\nक्या ये ₹30 लाख पूरे कोर्स के लिए हैं, या स्कॉलरशिप या लोन से इसमें कुछ और जुड़ सकता है?",
+  "edge": "₹33 लाख में यूके लगभग पहुँच में है।\nकम फीस वाला उदाहरण रहने के साथ लगभग ₹32.9 लाख पड़ता है, जो आ जाता है; ज़्यादा फीस वाला लगभग ₹34 लाख, थोड़ा ऊपर।\nकनाडा में सिर्फ़ पहला साल ही लगभग ₹46.3 लाख है (औसत फीस ₹31.2 लाख और रहना ₹15.1 लाख), जो आपके ₹33 लाख से ज़्यादा है।\nऔर दूसरा साल हो तो उसका खर्च अलग।\nकनाडा की अच्छी बात: कोर्स के बाद पोस्ट-ग्रेजुएशन वर्क परमिट 3 साल तक का, प्रोग्राम की लंबाई पर निर्भर।\nयूके में: ग्रेजुएट वीज़ा 18 महीने का (आधिकारिक नियम, 27 दिसंबर 2026 को देखा)।\n\nक्या ये ₹33 लाख पूरे कोर्स के लिए हैं, या स्कॉलरशिप या लोन से इसमें कुछ और जुड़ सकता है?",
+  "table": "अंतरराष्ट्रीय छात्र के लिए फुल-टाइम MBA का खर्च (2026/27 की फीस):\nयूके (एक साल का MBA, पूरा कोर्स):\n- ट्यूशन: लगभग ₹20.1–21.3 लाख (Teesside University £17,000, University of Derby £18,000; हर यूनिवर्सिटी का अपना पेज, 30 दिसंबर 2026 को देखा)\n- रहना: लगभग ₹12.8 लाख (लंदन के बाहर £1,203 महीना, 9 महीने के लिए, GOV.UK, 5 दिसंबर 2026 को देखा)\n- कुल: लगभग ₹32.9–34 लाख\nकनाडा (पहला साल):\n- ट्यूशन: औसत ₹31.2 लाख (CAN$48,222 सामान्य MBA के लिए, Statistics Canada, 16 सितंबर 2026 को जारी, 30 दिसंबर 2026 को देखा)\n- रहना: लगभग ₹15.1 लाख (क्यूबेक के बाहर CAN$23,448, Canada.ca, 7 दिसंबर 2026 को देखा)\n- कुल: लगभग ₹46.3 लाख सिर्फ़ पहले साल का\nयूके के कई बिज़नेस स्कूल इन दो उदाहरणों से ज़्यादा फीस लेते हैं। (रुपये 22 दिसंबर 2026 की दर पर, लगभग।)"
+ }
+};
+const MBA_TITLE = { en: "Living and fees, one by one", "hi-Latn": "Rehna aur fees, alag-alag", hi: "रहना और फीस, अलग-अलग" };
+test("fold MBA: the header strings are the engine's own", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../../../packages/engine/src/tools/catalog.ts"), "utf8");
+  for (const l of Object.keys(MBA)) assert.ok(src.includes(MBA[l].table.split("\n")[0]), l);
+  // the words the fold reads in the rows are the engine's too: a changed row name must fail here, not silently leave the wall open
+  for (const p of ['dmy("Total", "Kul", "कुल", lang)', '{ en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang]', "(Rupee amounts are rounded, at", "(Rupaye 22 Dec 2026", "(रुपये 22 दिसंबर 2026"]) assert.ok(src.includes(p), p);
+});
+const plainLines = (t) => t.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+for (const lang of Object.keys(MBA)) for (const kind of ["lean", "edge"]) test("fold MBA: " + lang + " " + kind + ": it folds, and every line of the answer is still there exactly once", async () => {
+  const text = MBA[lang][kind] + "\n\n" + MBA[lang].table, q = mount(text);
+  await q.ask("uk or canada mba?");
+  assert.equal(folds(q).length, 1, "one closed line");
+  const open = plainLines(seen(bot(q)[0])), inside = folds(q)[0].children[1].textContent;
+  const caution = MBA[lang].table.split("\n").pop(), cut = caution.lastIndexOf("(");
+  for (const l of plainLines(MBA[lang][kind])) { assert.ok(open.some((x) => x.includes(l)), "open: " + l); assert.ok(!inside.includes(l), "not folded: " + l); }
+  for (const l of MBA[lang].table.split("\n").slice(0, -1).concat(caution.slice(cut))) { const body = l.replace(/^- /, ""); assert.equal(inside.split(body).length, 2, "once inside: " + l); assert.ok(!open.some((x) => x.includes(body)), "not open: " + l); }
+  assert.ok(open.some((x) => x.includes(caution.slice(0, cut).trim())), "the caution stays open");
+  q.h.destroy();
+});
+for (const [lang, last] of [["hi-Latn", "Sources har university ke page par hain."], ["hi", "स्रोत हर यूनिवर्सिटी के पेज पर हैं।"]]) test("fold MBA: " + lang + ": a closing line after the table stays open", async () => {
+  const q = mount(MBA[lang].lean + "\n\n" + MBA[lang].table + "\n\n" + last);
+  await q.ask("x");
+  assert.equal(folds(q).length, 1);
+  assert.ok(seen(bot(q)[0]).includes(last) && !folds(q)[0].children[1].textContent.includes(last));
+  q.h.destroy();
+});
+test("fold MBA: a lead that says only one end of the UK range leaves the table open", async () => {
+  const lead = MBA.en.edge.replace(/₹34 lakh/g, "more"), text = lead + "\n\n" + MBA.en.table, q = mount(text);
+  await q.ask("x");
+  assert.equal(folds(q).length, 0);
+  assert.equal(bot(q)[0].textContent, text);
+  q.h.destroy();
+});
+for (const lang of Object.keys(MBA)) test("fold MBA: " + lang + ": the lead, the caution and the question stay open, the breakdown folds", async () => {
+  const lean = MBA[lang].lean, rows = MBA[lang].table.split("\n"), q = mount(lean.split("\n\n")[0] + "\n\n" + lean.split("\n\n")[1] + "\n\n" + MBA[lang].table);
+  await q.ask("uk or canada mba?");
+  assert.equal(folds(q).length, 1);
+  assert.equal(folds(q)[0].children[0].textContent, MBA_TITLE[lang]);
+  assert.equal(folds(q)[0].children[0].getAttribute("lang"), lang);
+  const open = seen(bot(q)[0]), ask = lean.split("\n\n")[1], caution = rows[rows.length - 1].replace(/\s*\([^()]*\)\s*$/, "");
+  assert.ok(open.includes(lean.split("\n")[0]) && open.includes(ask) && open.includes(caution), "lead, question, caution are visible");
+  assert.ok(open.indexOf(lean.split("\n")[0]) < open.indexOf(ask) && open.indexOf(ask) < open.indexOf(caution));
+  assert.ok(!open.includes("Teesside") && !open.includes("12.8") && !open.includes(rows[0]));
+  const inside = folds(q)[0].children[1].textContent;
+  assert.ok(inside.includes(rows[0]) && inside.includes("Teesside") && inside.includes(rows[rows.length - 1].slice(caution.length).trim()));
+  assert.ok(bot(q)[0].textContent.includes(MBA[lang].table.split("\n")[2]), "copy text keeps the rows");
+  q.h.destroy();
+});
+test("fold MBA: a closing line after the caution stays open; a text with no totals in the lead, or a partial table, stays whole", async () => {
+  const t = MBA.en.table, lead = "Is the \u20b930 lakh for the whole course?\n\n";
+  const cases = [[MBA.en.lean + "\n\n" + t + "\nSources are on each university page.", 1], [lead + t, 0], [MBA.en.lean + "\n\n" + t.split("\n").slice(0, 8).join("\n"), 0], [MBA.en.lean + "\n\n" + t.replace(/ \(Rupee[^)]*\)/, ""), 0]];
+  for (const [text, n] of cases) {
+    const q = mount(text);
+    await q.ask("x");
+    assert.equal(folds(q).length, n, text.slice(-60));
+    if (!n) assert.equal(bot(q)[0].textContent, text);
+    else assert.ok(seen(bot(q)[0]).includes("Sources are on each university page."));
+    q.h.destroy();
+  }
+});

@@ -3461,6 +3461,31 @@
       var l = /^\(Rupee /.test(lines[at]) ? 0 : /^\(Rupaye /.test(lines[at]) ? 1 : 2;
       return [{ text: lines[0] }, { title: FOLD_WORDS.parts[l], lang: ["en", "hi-Latn", "hi"][l], text: lines.slice(2, at + 1).join("\n") }, { text: lines.slice(at + 1).join("\n") }];
     }
+    // 30 Dec (w20): the UK-or-Canada MBA answer (packages/engine catalog.ts mbaTableLines). Its lead (before the header) already says both totals and the question, so the
+    // header, the two groups of three rows and the rupee-rate note fold under one closed line; the caution sentence and any closing line stay open. Any other shape stays plain.
+    var MBA_HEADS = [
+      "What a full-time MBA costs an international student (2026/27 fees):",
+      "Ek international student ke liye full-time MBA ka kharcha (2026/27 ki fees):",
+      "अंतरराष्ट्रीय छात्र के लिए फुल-टाइम MBA का खर्च (2026/27 की फीस):"
+    ];
+    var MBA_RATE_TAIL = /\s*(\((?:Rupee amounts are rounded|Rupaye |रुपये )[^()]*\))\s*$/;
+    var MBA_TOTAL = /^- (?:Total|Kul|कुल): (?:about|lagbhag|लगभग) (₹[\d.]+(?:–[\d.]+)? (?:lakh|लाख))/;
+    function foldMba(text) {
+      var lines = String(text).split(/\r?\n/), h = -1, i, l;
+      for (i = 0; i < lines.length; i++) { l = MBA_HEADS.indexOf(nfc(lines[i]).replace(/\s+$/, "")); if (l >= 0) { h = i; break; } }
+      if (h < 1 || h + 9 >= lines.length) return null;
+      var rows = lines.slice(h + 1, h + 9).map(nfc), bullet = function (x) { return /^- \S/.test(x); };
+      if (bullet(rows[0]) || !bullet(rows[1]) || !bullet(rows[2]) || !bullet(rows[3]) || bullet(rows[4]) || !bullet(rows[5]) || !bullet(rows[6]) || !bullet(rows[7])) return null;
+      var uk = MBA_TOTAL.exec(rows[3]), ca = MBA_TOTAL.exec(rows[7]), tail = MBA_RATE_TAIL.exec(nfc(lines[h + 9]));
+      if (!uk || !ca || !tail || !tail.index) return null;
+      var lead = lines.slice(0, h).join("\n").replace(/^\s+|\s+$/g, ""), leadN = nfc(lead);
+      // the lead must already say both totals (a range counts when both its ends stand there on their own); a table with no verdict stays open
+      var ends = /^₹([\d.]+)–([\d.]+) (\S+)$/.exec(uk[1]), says = function (sum) { return leadN.indexOf(sum) >= 0; };
+      if (!(says(uk[1]) || (ends && says("₹" + ends[1] + " " + ends[3]) && says("₹" + ends[2] + " " + ends[3]))) || !says(ca[1])) return null;
+      var inside = lines.slice(h, h + 9).concat([tail[1]]).join("\n");
+      if (NEVER_FOLD.test(nfc(inside))) return null;
+      return [{ text: lead }, { title: FOLD_WORDS.parts[l], lang: ["en", "hi-Latn", "hi"][l], text: inside }, { text: [nfc(lines[h + 9]).slice(0, tail.index)].concat(lines.slice(h + 10)).join("\n") }];
+    }
     // A numbered step that ends in ":" with two or more indented "- " lines under it: the step keeps its place and name, its lines open on a press.
     // Three or more long "1. Name: text" steps make a wall on a phone: each long one shows its name and opens on a press, the first stands open.
     function foldSteps(text) {
@@ -3488,7 +3513,7 @@
     function drawShaped(box, text) {
       var pair = parsePairBlock(text);
       if (pair) { drawPairTable(box, pair); return true; }
-      var parts = foldCost(text) || foldSteps(text);
+      var parts = foldMba(text) || foldCost(text) || foldSteps(text);
       if (!parts) return false;
       box.textContent = "";
       parts.forEach(function (p) {
