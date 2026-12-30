@@ -1776,7 +1776,9 @@ const vidyseaPricingAsk = new RegExp(
       String.raw`${V_NAME}\s+(?:packages?|plans?)\s+(?:price|prices|pricing|cost|fees?)`,
       String.raw`(?:kitne|kitna)\s+(?:paise|paisa|rupaye)\s+(?:lagte|lagta|lagenge|lagega)\s+(?:hain|hai|he)\s+${V_NAME}(?:\s+(?:ke|ka|ki|mein|me|par|pe))?`,
       String.raw`vidysea\s+(?:ke\s+|mein\s+|me\s+|par\s+|pe\s+)?(?:kitne|kitna)\s+(?:paise|paisa|rupaye)\s+(?:lagte|lagta|lagenge|lagega)\s+(?:hain|hai|he)`,
-      String.raw`vidysea\s+(?:की|के|का)\s+(?:फीस|फ़ीस|कीमत|क़ीमत|कीमतें)\s+(?:कितनी|कितना)\s+(?:है|हैं)`,
+      String.raw`vidysea\s+(?:की|के|का)\s+(?:(?:पैकेज|पैकेजों|प्लान|काउंसलिंग)\s+(?:की\s+|के\s+|का\s+)?)?(?:फीस|फ\u093C?ीस|कीमत|क\u093C?ीमत|कीमतें|दाम|चार्ज)\s+(?:कितनी|कितना|कितने|क्या)\s+(?:है|हैं)`,
+      String.raw`vidysea\s+(?:की|के|का)\s+(?:पैकेज|प्लान|काउंसलिंग)\s+(?:कितने|कितनी|कितना)\s+(?:(?:रुपये|रुपए|पैसे)\s+)?(?:का|की|के)\s+(?:है|हैं)`,
+      String.raw`vidysea\s+(?:कितना|कितने)\s+(?:चार्ज\s+करत[ाेी]|(?:पैसे|रुपये|रुपए)\s+लेत[ाेी])\s+(?:है|हैं)`,
       String.raw`vidysea\s+(?:मुफ़्त|मुफ्त|मुफ\u093C?्त|फ्री|फ़्री)\s+है(?:\s+क्या)?`,
     ].join("|") +
     ")" +

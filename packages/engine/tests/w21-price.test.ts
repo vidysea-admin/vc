@@ -55,7 +55,7 @@ const ASKS: [string, { q: string; a: string }[]][] = [
   ["is it free?", ABOUT], ["Is it free", ABOUT], ["how much does it cost?", ABOUT],
   ["how much does Vidysea charge", []], ["Vidysea packages price", []], ["what are Vidysea's packages", []], ["Vidysea pricing", []], ["how much is the Accelerate package?", []], ["Assist package price", []],
   ["kya ye free hai", ABOUT], ["kya yeh free hai?", ABOUT], ["kitne paise lagte hain Vidysea ke", []],
-  ["क्या यह मुफ़्त है?", ABOUT], ["क्या यह मुफ्त है", ABOUT],
+  ["Vidysea के पैकेज की कीमत क्या है?", []], ["Vidysea के प्लान की कीमत क्या है", []], ["Vidysea के पैकेज कितने के हैं?", []], ["Vidysea की कीमत क्या है", []], ["Vidysea कितने पैसे लेता है?", []], ["क्या यह मुफ़्त है?", ABOUT], ["क्या यह मुफ्त है", ABOUT],
 ];
 for (const [name, decide] of DEC) {
   test(`w21 price (decide ${name}): an ask for Vidysea's price opens the Packages page and keeps its button, with the public prices in the reply`, async () => {
@@ -81,7 +81,7 @@ for (const [name, decide] of DEC) {
   test(`w21 price (decide ${name}): close misses do not open the page`, async () => {
     const misses: [string, { q: string; a: string }[], string?][] = [
       ["What is Vidysea?", []], ["is it free to study in Germany?", ABOUT], ["how much does it cost to study in Canada", ABOUT],
-      ["fees kitni hai", ABOUT], ["Germany mein padhai free hai kya", ABOUT], ["क्या जर्मनी में पढ़ाई मुफ़्त है?", ABOUT],
+      ["fees kitni hai", ABOUT], ["Germany mein padhai free hai kya", ABOUT], ["क्या जर्मनी में पढ़ाई मुफ़्त है?", ABOUT], ["Vidysea पर जर्मनी के कोर्स की फीस कितनी है", []],
       ["is it free?", [{ q: "Tell me about studying in Germany", a: "Germany has many public universities." }]], ["is it free?", []], ["Vidysea fees for studying in Germany", []], ["Vidysea fee for MBA", []], ["how much is a foundation course in the UK?", ABOUT], ["foundation year fees", ABOUT], ["Vidysea cost for nursing", []],
       ["kya ye free hai", [{ q: "mujhe engineering ke baare mein batao", a: "Engineering has many branches." }]],
       ["is it free?", ABOUT, "pathlynks-preprod"], ["Vidysea packages price", [], "pathlynks-preprod"],
