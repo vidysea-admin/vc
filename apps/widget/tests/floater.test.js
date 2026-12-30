@@ -1173,6 +1173,32 @@ test('22 Dec memory: a typed yes after the counsellor asked something else is se
   }
 });
 
+// 30 Dec (w16, S-29): where the save card (with its Save button) is on screen, the save question names both ways; with no card the old words stay.
+test('30 Dec (w16): the save question says "Press Save, or say yes or no." only where the card is on screen, in three languages, and a typed yes still decides',async()=>{
+  const value=pendingProfile().memory.items[0].pendingChange.value;
+  const asks=[['en','I noted:\n- Target country: '+value+'\n\nShould I save this to your profile? Say yes or no.','Press Save, or say yes or no.'],
+    ['hi-Latn','Maine yeh note kiya:\n- Target country: '+value+'\n\nKya main ise aapki profile mein save kar doon? Haan ya nahi likhiye.','Save dabaiye, ya haan ya nahi likhiye.'],
+    ['hi','मैंने यह नोट किया:\n- देश: '+value+'\n\nक्या मैं इसे आपकी प्रोफ़ाइल में सेव कर दूँ? हाँ या नहीं लिखिए।','\u201cसेव करें\u201d दबाइए, या हाँ या नहीं लिखिए।']];
+  for(const [lang,said,want] of asks){
+    // the card is there: the question names the button
+    let n=0;const f=authFetch((url)=>/\/turns$/.test(url)&&n++===0?okReply(said):null);
+    const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
+    await sendText(q,'please remember this');await tick(30);
+    const shown=byClass(q.shadow,'log').textContent;
+    assert.ok(shown.includes(want),lang+': '+shown);
+    assert.ok(shown.includes('- Target country: '+value)||lang==='hi','the list above it is untouched');
+    await sendText(q,lang==='hi'?'हाँ':'yes');await tick(30);
+    assert.ok(f.calls.some(c=>c.url.endsWith('/decision')),lang+': a typed yes is still the card\'s');
+    q.h.destroy();
+    // no card on screen (nothing waits in the profile): the API's own words stay
+    let m=0;const g=authFetch((url)=>url.endsWith('/profile')?resp(200,{memory:{items:[]}}):/\/turns$/.test(url)&&m++===0?okReply(said):null);
+    const p=setup(AUTH_CFG(),{fetch:g});await p.h.ready;
+    await sendText(p,'please remember this');await tick(30);
+    assert.ok(!byClass(p.shadow,'log').textContent.includes(want),lang+': no card, old words');
+    assert.ok(byClass(p.shadow,'log').textContent.includes(said.split('\n\n').pop()),lang+': old words kept');
+    p.h.destroy();
+  }
+});
 test('S12 memory: explicit confirm/correct/forget preserve displayed binding and readonly account fields',async()=>{
   let profile=pendingProfile();const f=authFetch((url,init)=>{
     if(url.endsWith('/profile'))return resp(200,profile);
@@ -9078,4 +9104,22 @@ test("30 Dec: the general-knowledge note stands directly under the reply text, b
   const holder = r.log.findAll(hasClass("bot")).find((n) => n.textContent.indexOf("Hostels cost") === 0);
   assert.ok(holder && Array.from(holder.children).indexOf(note[0]) >= 0, "the note is inside the reply bubble");
   r.h.destroy();
+
+// 30 Dec (w16, X7): once the save card is gone (pressed, declined, replaced) the history line no longer tells the student to press Save.
+test('30 Dec (w16): when the save card is gone the old save question comes back in all three languages',async()=>{
+  const value=pendingProfile().memory.items[0].pendingChange.value;
+  const asks=[['en','I noted:\n- Target country: '+value+'\n\nShould I save this to your profile? Say yes or no.','Press Save, or say yes or no.'],
+    ['hi-Latn','Maine yeh note kiya:\n- Target country: '+value+'\n\nKya main ise aapki profile mein save kar doon? Haan ya nahi likhiye.','Save dabaiye, ya haan ya nahi likhiye.'],
+    ['hi','मैंने यह नोट किया:\n- देश: '+value+'\n\nक्या मैं इसे आपकी प्रोफ़ाइल में सेव कर दूँ? हाँ या नहीं लिखिए।','\u201cसेव करें\u201d दबाइए, या हाँ या नहीं लिखिए।']];
+  for(const [lang,said,want] of asks){
+    let n=0,gone=false;const f=authFetch((url)=>url.endsWith('/profile')&&gone?resp(200,{memory:{items:[]}}):/\/turns$/.test(url)&&n++===0?okReply(said):null);
+    const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
+    await sendText(q,'please remember this');await tick(30);
+    assert.ok(byClass(q.shadow,'log').textContent.includes(want),lang+': the card is there, so Save is named');
+    gone=true;await q.h.refreshProfile();await tick(30);
+    const log=byClass(q.shadow,'log').textContent;
+    assert.ok(!log.includes(want),lang+': card gone, no "press Save": '+log);
+    assert.ok(log.includes(said.split('\n\n').pop()),lang+': the API words are back');
+    q.h.destroy();
+  }
 });

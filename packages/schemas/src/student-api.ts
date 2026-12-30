@@ -92,6 +92,15 @@ export function sisterFieldGroup(key: string): string | undefined {
   const plain = canonicalPreferenceKey(key) === null ? name : (canonicalPreferenceKey(key) ?? name).toLowerCase();
   return SISTER_FIELDS.find(([, names]) => names.has(name) || names.has(plain))?.[0];
 }
+/** 30 Dec (w16, S-28): is this value a school stream (science, commerce, arts, humanities, PCM, PCB, PCMB, their Hindi names)? A plan or a subject is not. */
+const SCHOOL_STREAM = /^(?:(?:(?:class|grade|std)\s*)?1[0-2](?:th)?\s*)?(?:science|commerce|arts|humanities|non[\s-]?medical|pcm|pcb|pcmb|pcmc|vigyan|vigyaan|vanijya|kala|manvikee|manviki|विज्ञान|वाणिज्य|कला|मानविकी|साइंस|कॉमर्स|आर्ट्स)(?:\s*(?:stream|group|side|section|स्ट्रीम))?(?:\s+with\s+(?:maths?|mathematics))?(?:\s*\(\s*(?:pcm|pcb|pcmb|pcmc)\s*\))?(?:\s*1[0-2](?:th)?)?$/u;
+export function isSchoolStream(value: string): boolean {
+  return SCHOOL_STREAM.test(value.normalize("NFKC").toLowerCase().replace(/[.,;]+$/u, "").replace(/\s+/gu, " ").trim());
+}
+/** One key for the stream: any sister name of "stream" ("study_plan", "academic_stream") holding a school stream is "stream"; every other key and value is left as it is. */
+export function streamKeyOf(key: string, value: string): string {
+  return sisterFieldGroup(key) === "stream" && isSchoolStream(value) ? "stream" : key;
+}
 /** The group of a name that holds ONE value (stream, class, major), so a new value under a sister name changes the saved one. A liked or studied subject
  *  ("preferred_subject", "course_of_study") is not the major itself: a new value of it is its own detail. */
 export function oneValueSister(key: string): string | undefined {

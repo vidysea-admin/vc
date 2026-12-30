@@ -47,7 +47,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 import type { GroundedAnswerer, GroundedSource, LlmProvider } from "@vc/providers";
-import { DRAFT_DOCUMENTS, DRAFT_KEYS, DRAFT_LIMITS, draftValueProblem, OUTCOME_TURN_TEXT, PageStateSchema, QuestContextSchema, TurnResponseSchema, canonicalPreferenceKey, factLabel, factValueText, listedDetailGroup, type Claim, type DraftDocumentName, type DraftKey, type PageState, type Source, type TurnResponse } from "@vc/schemas";
+import { DRAFT_DOCUMENTS, DRAFT_KEYS, DRAFT_LIMITS, draftValueProblem, OUTCOME_TURN_TEXT, PageStateSchema, QuestContextSchema, TurnResponseSchema, canonicalPreferenceKey, factLabel, factValueText, listedDetailGroup, streamKeyOf, type Claim, type DraftDocumentName, type DraftKey, type PageState, type Source, type TurnResponse } from "@vc/schemas";
 import { liveScriptReason } from "../cards/verifier.js";
 import { concernStudyAsk, crisisGuard, stressCopingAsk, stressSignal, stressWithoutStudyAsk, type CrisisLevel } from "../guards/crisis.js";
 import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safetyScreen, type SafetyScreenVerdict, type Severity } from "../guards/concern-classifier.js";
@@ -3835,7 +3835,7 @@ function memoryEntries(facts: readonly { key: string; value: string; source: str
   for (const f of facts) {
     const value = factValueText(f.key, f.value).replace(/[\u0000-\u001f\u007f\s]+/gu, " ").replace(/[\[\]<>`]/gu, "").trim().slice(0, 120);
     if (value === "") continue;
-    const label = memoryLabel(f.key, f.source, replyLang);
+    const label = memoryLabel(streamKeyOf(f.key, f.value), f.source, replyLang); // 30 Dec (w16): an older "study plan: science" reads "Stream"
     if (label === undefined) continue;
     out.push({ label, value, source: f.source });
     if (out.length >= 10) break;
