@@ -185,3 +185,19 @@ test("shortlist list: ten rows stay and the line below says how many there are a
   const small = await listOf(nineteen.slice(0, 3).join("; "), "Show my shortlist");
   assert.doesNotMatch(small.response.message ?? "", /Showing|\.\.\.and/);
 });
+
+// 30 Dec (wave 17, walk row S-26): the site lists "University of Göttingen" as "Georg August University of Göttingen", so the quick search was never sure and the card came 6 seconds later.
+const GOTTINGEN = { id: hex(4), name: "Georg August University of Göttingen", city: "Göttingen", country: "Germany", courses: [course(41, "Master of Science in Computer Science"), course(42, "Master of Science in Physics")] };
+const OTHER_GOTTINGEN = { id: hex(5), name: "Private University of Göttingen", city: "Göttingen", country: "Germany", courses: [course(51, "Master of Science in Computer Science")] };
+test("shortlist speed: the official longer name of the one university found stands: one search, and the card shows that name", async () => {
+  const text = "Add a masters in computer science at University of Göttingen to my shortlist";
+  let s = site((q) => (/göttingen/iu.test(q) ? body(GOTTINGEN) : body()));
+  let out = await student(text, { ...s.deps, ...deciding(dec()) });
+  assert.deepEqual(ids(out.response.ui), [hex(41)]);
+  assert.equal(s.asked.length, 1);
+  assert.match(JSON.stringify(picks(out.response.ui)), /Georg August University of Göttingen/u);
+  // two universities hold the typed words: the quick search is not sure, the full one decides
+  s = site((q) => (/göttingen/iu.test(q) ? body(GOTTINGEN, OTHER_GOTTINGEN) : body()));
+  out = await student(text, { ...s.deps, ...deciding(dec()) });
+  assert.equal(s.asked.length, 2);
+});

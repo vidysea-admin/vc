@@ -4841,6 +4841,10 @@ function unnamedTwoNow(input: StudentTurnInput): boolean {
   if (talkOf(input).pairNamed) return false;
   return before.every((q) => twoOptions(q) === undefined) && careerNamesIn(all).length < 2 && fieldsNamedIn(all) < 2 && countriesInLocalized(all).length < 2;
 }
+/** 30 Dec (w17 T-02): a guest question that one checked reply answers whole (a career path, the stream guide, a career list, the years, a girl told a field is not hers, "which two?"). That reply is the same on
+ *  every device, so it comes before any library, web or model call and before a counselling move the model picked. */
+const checkedGuestReply = (input: StudentTurnInput, lang: ReplyLang, typed: string | undefined): boolean => input.mode === "anonymous" && (careerPathReply(input.text, lang, entranceCtx(input)) !== undefined ||
+  guestFixedReply(input.text, lang, talkOf(input).state) !== undefined || careerYearsReply(input.text, lang) !== undefined || girlFieldReply(typed ?? input.text, lang) !== undefined || unnamedTwoNow(input));
 /** The decided move of this turn. A failed call decides nothing, except that a question which points at the open results is read as one about the page. */
 function decisionOf(ran: DecideRun | undefined, text: string, input: StudentTurnInput): DecideOutput | undefined {
   // 29 Dec: "show my draft on the UTS form" was once read as a university search. A plain ask for the own draft on the form is that, whichever move the model picked; a change or a save it read stays.
@@ -8086,6 +8090,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const page = cleanPage(t.input.page, t.input);
       if (page.at === "search" && page.state === "ready" && page.rows?.length) return { result: cheaperReply(page, t) };
     }
+    // 30 Dec (w17 T-02): "I like drawing, what careers can I choose?" got the checked list on one device and the model's own three on another: the checked reply wins over a question or other options.
+    if (/^(?:ask|cross|suggest)/u.test(d.move) && !stressSignal(t.typed) && checkedGuestReply(t.input, t.lang, t.typed)) return undefined;
     // Two fields named to choose between are compared in the answer, never widened or met with a bare question.
     if (/^(?:ask|cross|suggest)/u.test(d.move) && fieldChoice(t.typed)) return undefined;
     switch (d.move) {
@@ -8436,8 +8442,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const early = guest ? undefined : turnScreenScope.getStore()?.shortlist;
     const quickRows = early && names.length > 0 && names.every((n) => exploreWords(n).includes(exploreWords(early.uni))) ? await withinMs(early.run, QUICK_SEARCH_WAIT_MS) : undefined;
     const quick = quickRows && look(quickRows);
+    // 30 Dec (w17 S-26): "University of Göttingen" is listed as "Georg August University of Göttingen": the longer name stands too when the site knows no other university for the words. The card shows it.
+    const onlyOne = quickRows !== undefined && new Set(quickRows.map((x) => x.universityId)).size === 1;
+    const isNamed = (r: ShortlistPick): boolean => exploreWords(early!.uni).includes(exploreWords(r.university)) || (onlyOne && exploreWords(r.university).includes(exploreWords(early!.uni)));
     const quickSure = quick !== undefined && quick.found.length > 0 && quick.missed.length === 0 && !quick.more &&
-      quick.found.every((r) => exploreWords(early!.uni).includes(exploreWords(r.university)) && quickRows!.filter((x) => x.universityId === r.universityId).length < 20);
+      quick.found.every((r) => isNamed(r) && quickRows!.filter((x) => x.universityId === r.universityId).length < 20);
     let rows = quickSure ? quickRows : await ask(search);
     let seen = quickSure ? quick! : look(rows ?? []);
     // One search for several names may hold only some of them: each one that is missing gets a search of its own before the chat says that it is not there.
@@ -9127,7 +9136,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // Review (7 Dec): a text with the saved shortlist added goes to the web only when the library has no answer, never early.
     // 29 Dec (w8 T-05): the bare "how do I become a lawyer ..." ask of a guest is answered from the career table (expertGuidance); it never waits for the library search, the English
     // rewrite of a Hindi question, a library answer with a source, or the early web call (live: first text 2.7 s, end 11 s, with a source).
-    if (input.mode === "anonymous" && !priorFlag && (careerPathReply(input.text, lang.reply, entranceCtx(input)) !== undefined || guestFixedReply(input.text, lang.reply, talkOf(input).state) !== undefined || careerYearsReply(input.text, lang.reply) !== undefined || girlFieldReply(lang.typed ?? input.text, lang.reply) !== undefined || unnamedTwoNow(input))) {
+    if (!priorFlag && checkedGuestReply(input, lang.reply, lang.typed)) {
       return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, undefined, lang.typed);
     }
     // 30 Dec (w14): a plain study-cost ask (Ireland masters, Netherlands, Germany) is answered from the checked card before any library search, web or model call.
