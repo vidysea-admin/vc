@@ -622,7 +622,10 @@ test("Study budget: destination-only continuations cannot present unverified tui
   }
 });
 
-test("Study budget: never recover an older question after rejection, masking or a site-help verdict", async () => {
+// 30 Dec (w19): a site-help verdict on the bare cost ask ITSELF ("currentSiteHelp") now keeps the card when no site page is open: live, the judge says
+// site_help for "how much does it cost?" in 5-25% of runs right after a study question. An older question that is itself site help, stored data, masked,
+// unanswered or about something else is still never recovered; the open-page case is held in w19-guide.test.ts.
+test("Study budget: never recover an older question that was rejected, masked or site help", async () => {
   for (const text of ["how much does it cost?", "What about the cost?"])
   for (const verdict of ["site_help", "stored_data", "masked", "blank", "different", "currentSiteHelp", "general"]) {
     let priorCalls = 0;
@@ -637,7 +640,7 @@ test("Study budget: never recover an older question after rejection, masking or 
     const last = verdict === "blank" ? { ...dutchStudy, a: "" } : verdict === "different" ? { q: "I like music", a: "OK" } : { ...dutchStudy };
     const { response } = await guest(text, { now: studyBudgetDay, provider: fake(() => genericCost),
       guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 } }, [dutchStudy, last]);
-    if (verdict === "general") assert.match(response.message!, /€30,000/);
+    if (verdict === "general" || verdict === "currentSiteHelp") assert.match(response.message!, /€30,000/, verdict);
     else assert.doesNotMatch(response.message!, /€30,000/, verdict);
     assert.equal(judge.calls.length, 3);
   }
