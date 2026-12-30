@@ -7,7 +7,7 @@
 import type { Db } from "mongodb";
 import { isDeepStrictEqual } from "node:util";
 import { ZodError, type z } from "zod";
-import { FactSchema, FactSourceSchema, isScriptLike, listedDetailGroup, sameListedDetail, type CitationMatch, type ConcernRecord, type Fact } from "@vc/schemas";
+import { FactSchema, FactSourceSchema, isScriptLike, listedDetailGroup, sameListedDetail, streamKeyOf, type CitationMatch, type ConcernRecord, type Fact } from "@vc/schemas";
 import {
   ConsentRequiredError,
   FactConflictError,
@@ -1546,7 +1546,7 @@ export async function extractStudentTurnFacts(
     // Only a saved detail of a list can be named here: the model's words are never trusted beyond the values it was given.
     const said = replaces.get(studentFactSlot(f));
     const old = typeof said !== "string" || !listedDetailGroup(f.key) ? undefined : known.find((k) => listedDetailGroup(k.key) !== undefined && sameListedDetail(k.value, said) && !sameListedDetail(k.value, value))?.value;
-    facts.push({ key: f.key, value, quote: quote.trim(), ...(lang === "und" ? {} : { sourceLang: lang }), ...(f.sensitivity === "high" ? { sensitive: true as const } : {}), ...(old === undefined ? {} : { replaces: old }) });
+    facts.push({ key: streamKeyOf(f.key, value), value, quote: quote.trim(), ...(lang === "und" ? {} : { sourceLang: lang }), ...(f.sensitivity === "high" ? { sensitive: true as const } : {}), ...(old === undefined ? {} : { replaces: old }) });
   }
   const listed = facts.filter((f) => listedDetailGroup(f.key) !== undefined);
   if (listed.length === 1 && listed[0]!.replaces === undefined) {

@@ -2584,7 +2584,17 @@ export const DRAFT_LINES = Object.freeze({
   outline: lines("An outline you can write from, with what you have told me:\n1. Opening: the moment or problem that drew you to {course}\n2. What you have done: {done}\n3. Why this course: {why_course}\n4. Why {place}: {why_university}\n5. What comes next: {career_goal}",
     "आप इस आउटलाइन से लिख सकते हैं, इसमें वही है जो आपने बताया है:\n1. शुरुआत: वह पल या सवाल जिसने आपको {course} की ओर खींचा\n2. आपने क्या किया है: {done}\n3. यह कोर्स क्यों: {why_course}\n4. {place} क्यों: {why_university}\n5. आगे क्या: {career_goal}",
     "Aap is outline se likh sakte hain, ismein wahi hai jo aapne bataya hai:\n1. Shuruaat: woh pal ya sawaal jisne aapko {course} ki taraf kheencha\n2. Aapne kya kiya hai: {done}\n3. Yeh course kyon: {why_course}\n4. {place} kyon: {why_university}\n5. Aage kya: {career_goal}"),
-  toAdd: lines("still to add", "अभी जोड़ना है", "abhi jodna hai"),
+  /** 30 Dec (w16, S-31): what an open point of the outline holds, one short prompt to start from. A prompt, not a question mark: the reply keeps its one question at the end. No sentence of the essay is written. */
+  askDone: lines("say which project or activity of yours says the most about you.", "बताइए कि आपका कौन सा प्रोजेक्ट या गतिविधि आपके बारे में सबसे ज़्यादा बताती है।", "bataiye ki aapka kaun sa project ya activity aapke baare mein sabse zyada batati hai."),
+  askWhyCourse: lines("say which two topics in {course} you want to go deeper in, and why.", "बताइए कि {course} में आप किन दो विषयों में और गहराई तक जाना चाहते हैं, और क्यों।", "bataiye ki {course} mein aap kin do vishayon mein aur gehraai tak jaana chahte hain, aur kyon."),
+  askWhyPlace: lines("say what at {place} fits what you want to learn.", "बताइए कि {place} में ऐसा क्या है जो आपकी पढ़ाई की चाह से मेल खाता है।", "bataiye ki {place} mein aisa kya hai jo aapki padhai ki chaah se mel khata hai."),
+  askGoal: lines("say what work you hope to do after this course.", "बताइए कि इस कोर्स के बाद आप कौन सा काम करना चाहते हैं।", "bataiye ki is course ke baad aap kaun sa kaam karna chahte hain."),
+  /** 30 Dec (w16, S-31): the signed profile says the class; it is offered as the likely last qualification, to be confirmed. {grade} is the class as the profile holds it. */
+  askClass: lines("Your profile says class {grade}. Is that your last qualification?", "आपकी प्रोफ़ाइल में कक्षा {grade} है। क्या यही आपकी पिछली पढ़ाई है?", "Aapki profile mein class {grade} hai. Kya yahi aapki pichhli padhai hai?"),
+  askClassYes: lines("Yes, class {grade}", "हाँ, कक्षा {grade}", "Haan, class {grade}"),
+  askClassNo: lines("No, something else", "नहीं, कुछ और", "Nahi, kuch aur"),
+  askClassYesSay: lines("Yes, my last qualification is class {grade}", "हाँ, मेरी पिछली पढ़ाई कक्षा {grade} है", "Haan, meri pichhli padhai class {grade} hai"),
+  askClassNoSay: lines("No, my last qualification is something else", "नहीं, मेरी पिछली पढ़ाई कुछ और है", "Nahi, meri pichhli padhai kuch aur hai"),
   thisCourse: lines("this course", "इस कोर्स", "is course"),
   thisPlace: lines("this university", "यह यूनिवर्सिटी", "yeh university"),
   shown: lines("Your application draft, version {n}:\n{list}", "आपका आवेदन ड्राफ्ट, वर्शन {n}:\n{list}", "Aapka application draft, version {n}:\n{list}"),

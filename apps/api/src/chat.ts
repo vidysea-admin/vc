@@ -137,6 +137,7 @@ import {
   LiveTableSchema,
   SourceSchema,
   canonicalPreferenceKey,
+  streamKeyOf,
   listedDetailGroup,
   factValueText,
   keptOutOfChat,
@@ -259,6 +260,16 @@ export const MAX_PROPOSED_FACTS_PER_TURN = 5;
  */
 const DRAFT_NAME_RES: RegExp[] = (["en", "hi", "hi-Latn"] as const).flatMap((lang) => [DRAFT_LINES.named, DRAFT_LINES.which, DRAFT_FORM_LINES.read].map((table) =>
   new RegExp(`^${lineFor(table, lang).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace("\\{title\\}", "(.+?)")}$`, "mu")));
+/** 30 Dec (w16, S-31): the class the signed profile holds (1 to 12) as a plain number, or undefined. Only a site's own record counts, never a chat detail. */
+export function signedClassOf(facts: readonly { key: string; value: string; source: string }[]): string | undefined {
+  for (const f of facts) {
+    if (f.source !== "pathlynks" && f.source !== "vidysea") continue;
+    if (sisterFieldGroup(f.key) !== "level") continue;
+    const n = /^(?:(?:class|grade|std|standard)\s*)?(1[0-2]|[1-9])\s*(?:st|nd|rd|th)?(?:\s*(?:class|grade|std|standard))?$/iu.exec(f.value.normalize("NFKC").trim())?.[1];
+    if (n !== undefined) return n;
+  }
+  return undefined;
+}
 /** 29 Dec: the country the chat offered to change ("from X to Australia"), read back from the reply the student answers; undefined when the reply offered nothing. */
 const FIX_COUNTRY_RES: RegExp[] = (["en", "hi", "hi-Latn"] as const).map((lang) =>
   new RegExp(lineFor(DRAFT_FORM_LINES.fixCountry, lang).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace("\\{from\\}", "(.+?)"), "u"));
@@ -266,10 +277,27 @@ export function offeredCountryFrom(before: string): string | undefined {
   for (const re of FIX_COUNTRY_RES) { const hit = re.exec(before)?.[1]; if (hit) return hit.trim(); }
   return undefined;
 }
+/** 30 Dec (w16, S-31): the draft a reply lists by its course and university lines ("- Course: X" and "- University: Y" give "X, Y"), or undefined when it lists not both. The "Draft: X, Y." line is left out of a reply that lists them. */
+const LISTED_TITLE_RES: [RegExp, RegExp][] = (["en", "hi", "hi-Latn"] as const).map((lang) => {
+  const line = (key: "course" | "university") => new RegExp(`^- ${lineFor(DRAFT_LABELS[key], lang).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: (.+)$`, "mu");
+  return [line("course"), line("university")];
+});
+const NEW_DRAFT_RES: RegExp[] = (["en", "hi", "hi-Latn"] as const).flatMap((lang) => [DRAFT_LINES.fresh, DRAFT_LINES.freshMore].map((table) =>
+  new RegExp(lineFor(table, lang).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace(/\\\{(?:title|other)\\\}/gu, ".+?"), "u")));
+export function listedDraftTitle(text: string): string | undefined {
+  for (const [course, uni] of LISTED_TITLE_RES) {
+    const c = course.exec(text)?.[1], u = uni.exec(text)?.[1];
+    if (c !== undefined && u !== undefined) { const one = `${c.trim()}, ${u.trim()}`.replace(/\s+/gu, " "); return one.length > 120 ? `${one.slice(0, 117)}...` : one; }
+  }
+  return undefined;
+}
 export function chatDraftTitle(messages: readonly { role: string; text: string }[]): string | undefined {
   for (const m of [...messages].reverse()) {
     if (m.role !== "assistant") continue;
     for (const re of DRAFT_NAME_RES) { const hit = re.exec(m.text)?.[1]; if (hit) return hit.trim(); }
+    // 30 Dec (w16, S-31): a reply that lists the draft's course and university names it without a line of its own; one that says a new draft was started does not make it the open one (as before).
+    const listed = NEW_DRAFT_RES.some((re) => re.test(m.text)) ? undefined : listedDraftTitle(m.text);
+    if (listed !== undefined) return listed;
   }
   return undefined;
 }
@@ -404,8 +432,8 @@ export function isChatEventFact(key: string, value: string): boolean {
 }
 
 /** Keep the existing public preference label while storage aliases share one identity. */
-function publicFactKey(key: string): string {
-  const canonical = canonicalPreferenceKey(key);
+function publicFactKey(key: string, value?: string): string {
+  const canonical = canonicalPreferenceKey(value === undefined ? key : streamKeyOf(key, value)); // 30 Dec (w16, S-28): an older "study plan: science" row reads as the stream
   return canonical === "target_country" ? "target-country" : canonical ?? key;
 }
 
@@ -1386,7 +1414,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   }
   /** Row 23: the reply to a turn about the student's own application draft. An asked-for change is saved here, and "saved" is said only for a version that was read back.
    *  `keeps` false = this chat keeps no text or saving is off: nothing is read or written. `text` = this message, `before` = the reply the student is answering. */
-  async function draftReply(who: Who, asked: DraftAsk, keeps: boolean, text: string, before: string, pin?: string, chatTitle?: string): Promise<{ message: string; draftId?: string; form?: true; choices?: { label: string; ask: string }[] }> {
+  async function draftReply(who: Who, asked: DraftAsk, keeps: boolean, text: string, before: string, pin?: string, chatTitle?: string, profileClass?: string): Promise<{ message: string; draftId?: string; form?: true; choices?: { label: string; ask: string }[] }> {
     // 23 Dec (S-31): the one country of a text by its short name; undefined for a place the list does not know ("US") or several places.
     const countries = (s: string): string[] => countriesInLocalized(s).map((c) => (/^(?:england|scotland|wales)$/u.test(c) ? "uk" : c));
     const oneCountry = (s: string): string | undefined => { const all = countries(s); return all.length === 1 ? all[0] : undefined; };
@@ -1425,11 +1453,15 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     // One question that brings the next line. One the student was just asked and did not answer is not asked again.
     const nextOf = (lines: readonly { key: string }[]) => {
       const open = DRAFT_ASK_ORDER[ask.essay ? "essay" : "sheet"].filter((k) => !lines.some((l) => l.key === k));
-      return open.find((k) => !Object.values(DRAFT_QUESTIONS[k]).some((q) => before.includes(q))) ?? open[0];
+      return open.find((k) => !Object.values(DRAFT_QUESTIONS[k]).some((q) => before.includes(q)) && !(k === "qualification" && classAsked())) ?? open[0];
     };
+    // 30 Dec (w16, S-31): the signed profile holds the class, so it is offered as the likely last qualification, with yes and no buttons; nothing is filled without the yes.
+    let classOffered = false, listedDrafts: readonly ApplicationDraft[] = [];
+    const classAsked = (): boolean => profileClass !== undefined && FACT_LANGS.some((l) => before.includes(lineFor(DRAFT_LINES.askClass, l).replace("{grade}", profileClass)));
     const onward = (lines: readonly DraftLine[]): string[] => {
       const next = nextOf(lines);
-      return next === undefined ? [say(DRAFT_LINES.complete)] : [say(DRAFT_LINES.count, { ...draftFilled(lines), next: inText(next) }), say(DRAFT_QUESTIONS[next])];
+      if (next === "qualification" && profileClass !== undefined) classOffered = true;
+      return next === undefined ? [say(DRAFT_LINES.complete)] : [say(DRAFT_LINES.count, { ...draftFilled(lines), next: inText(next) }), next === "qualification" && profileClass !== undefined ? say(DRAFT_LINES.askClass, { grade: profileClass }) : say(DRAFT_QUESTIONS[next])];
     };
     const essay = ask.essay ? [say(who.ctx.tenantId.startsWith("vidysea") ? DRAFT_LINES.essay : DRAFT_LINES.essayThere)] : [];
     // S-31: beside "the essay stays in your words", the order it can take with the student's own points in place.
@@ -1440,15 +1472,21 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const outline = (sheet: readonly DraftLine[]): string[] => {
       if (!ask.essay) return [];
       const of = (...keys: DraftLine["key"][]): string => keys.flatMap((k) => { const own = sheet.filter((l) => l.key === k && calmLine(l)); return (own.length > 0 || !OUTLINE_SAVED.has(k) ? own : savedLines.filter((l) => l.key === k && calmLine(l))).map((l) => cut(l.value, 100)); }).join("; ");
-      const add = say(DRAFT_LINES.toAdd);
-      return [say(DRAFT_LINES.outline, { course: of("course") || say(DRAFT_LINES.thisCourse), done: of("projects", "activities", "work_experience") || add, why_course: of("why_course") || add,
-        place: of("university") || say(DRAFT_LINES.thisPlace), why_university: of("why_university") || add, career_goal: of("career_goal") || add })];
+      // 30 Dec (w16, S-31): an open point carries one short prompt made from what is known (course, university, project); a told point keeps the student's own words.
+      const course = of("course") || say(DRAFT_LINES.thisCourse), place = of("university") || say(DRAFT_LINES.thisPlace), told = of("projects", "activities", "work_experience");
+      return [say(DRAFT_LINES.outline, { course, done: told || say(DRAFT_LINES.askDone),
+        why_course: of("why_course") || say(DRAFT_LINES.askWhyCourse, { course }),
+        place, why_university: of("why_university") || say(DRAFT_LINES.askWhyPlace, { place }), career_goal: of("career_goal") || say(DRAFT_LINES.askGoal) })];
     };
     // 29 Dec: a reply about a draft names it (course, university) unless it already does; the next turn of this chat reads that line to know which draft the talk is about.
     const reply = (parts: string[], draft?: ApplicationDraft) => {
       const title = draft ? titleOf(draft.lines) : "";
-      const body = title !== "" && !parts.some((x) => x.includes(title)) ? [...parts.slice(0, 1), say(DRAFT_LINES.named, { title }), ...parts.slice(1)] : parts;
-      return { message: body.join(NL2), ...(draft ? { draftId: draft.draftId } : {}) };
+      // 30 Dec (w16, S-31): not where this reply, or the one it answers, already lists this draft's course and university, and only while it is the student's one draft:
+      // with two or more the line is what tells the next turn which sheet the talk is about.
+      const listedAlready = title !== "" && draft !== undefined && listedDrafts.every((d) => d.draftId === draft.draftId) && (listedDraftTitle(parts.join(NL2)) === title || listedDraftTitle(before) === title);
+      const body = title !== "" && !listedAlready && !parts.some((x) => x.includes(title)) ? [...parts.slice(0, 1), say(DRAFT_LINES.named, { title }), ...parts.slice(1)] : parts;
+      return { message: body.join(NL2), ...(draft ? { draftId: draft.draftId } : {}),
+        ...(classOffered && profileClass !== undefined ? { choices: [{ label: say(DRAFT_LINES.askClassYes, { grade: profileClass }), ask: say(DRAFT_LINES.askClassYesSay, { grade: profileClass }) }, { label: say(DRAFT_LINES.askClassNo), ask: say(DRAFT_LINES.askClassNoSay) }] } : {}) };
     };
     if (!keeps) {
       const next = nextOf(ask.values);
@@ -1458,6 +1496,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     let writing = false;
     try {
       const drafts = await listApplicationDrafts(who.db, own);
+      listedDrafts = drafts;
       // "Prepare one for University X" beside a draft for another university starts a new sheet; everything else is about the last one.
       // A course or a university beside another ask ("add my drone project to my CS draft") says which one; alone in a change it is the change.
       const named = ask.values.filter((v) => (v.key === "course" || v.key === "university") && v.how === undefined);
@@ -1592,7 +1631,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   function memoryPromptOf(who: Who, threadId: string, fact: ProfileFactDoc): MemoryPrompt | undefined {
     const pending = fact.pendingChange;
     if (!pending || pending.threadId !== threadId || (keptOutOfChat(fact.key, pending.value, pending.quote) ?? "marks") !== "marks") return undefined;
-    return { factId: fact.factId, key: publicFactKey(fact.key), value: pending.value,
+    return { factId: fact.factId, key: publicFactKey(fact.key, pending.value), value: pending.value,
       candidateId: pending.candidateId, expectedVersion: pending.version, threadId,
       promptId: sha256(`${who.ctx.tenantId}|${who.ctx.studentId}|${threadId}|${fact.factId}|${pending.candidateId}|${pending.version}`),
       ...(fact.status === "confirmed" ? { currentValue: fact.value } : {}) };
@@ -1744,7 +1783,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const live=after?[]:(await pathwaysFacts(ctx)).slice(0,20);const room=20-live.length;
     const page=await listProfileFacts(db,{studentId:ctx.studentId,limit:Math.max(1,room+1),now:nowDate(),...(after?{after}:{})});
     const stored=page.slice(0,room).filter(f=>canonicalPreferenceKey(f.key)!==null);
-    const items=[...stored.map(f=>({factId:f.factId,key:publicFactKey(f.key),value:f.value,status:f.status,source:"chat" as const,readOnly:false,...(f.pendingChange?{pendingChange:f.pendingChange}:{}),...(f.threadId?{threadId:f.threadId}:{}),...(f.turnId?{turnId:f.turnId}:{}),...(f.quote?{quote:f.quote}:{}),...(f.sourceLang?{sourceLang:f.sourceLang}:{})})),...live.filter(f=>!stored.some(s=>s.status==="confirmed"&&publicFactKey(s.key)===publicFactKey(f.key))).map(f=>({key:f.key,value:f.value,status:"confirmed" as const,source:f.source,readOnly:true}))];
+    const items=[...stored.map(f=>({factId:f.factId,key:publicFactKey(f.key,f.value),value:f.value,status:f.status,source:"chat" as const,readOnly:false,...(f.pendingChange?{pendingChange:f.pendingChange}:{}),...(f.threadId?{threadId:f.threadId}:{}),...(f.turnId?{turnId:f.turnId}:{}),...(f.quote?{quote:f.quote}:{}),...(f.sourceLang?{sourceLang:f.sourceLang}:{})})),...live.filter(f=>!stored.some(s=>s.status==="confirmed"&&publicFactKey(s.key)===publicFactKey(f.key))).map(f=>({key:f.key,value:f.value,status:"confirmed" as const,source:f.source,readOnly:true}))];
     const next=page.length>room?Buffer.from(JSON.stringify({owner,after:stored.at(-1)?.factId??"00000000000000000000000000000000"})).toString("base64url"):undefined;
     const confirmed = stored.filter((f) => f.status === "confirmed");
     const confirmedKeys = new Set(confirmed.map((f) => publicFactKey(f.key)));
@@ -1863,7 +1902,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const say = (name: keyof typeof REMEMBER_LINES, list: readonly string[] = []) => fill(lineFor(REMEMBER_LINES[name], lang), { list: bullets(list) });
     if (typeof heard === "string") return say(heard);
     const fresh = heard.rows.flatMap((f) => (f.pendingChange?.turnId === turnId ? [memoryPromptOf(who, threadId, f)] : [])).flatMap((p) => (p ? [memoryLine(p, lang)] : []));
-    const kept = heard.rows.filter((f) => f.status === "confirmed" && f.pendingChange === undefined).map((f) => memoryLine({ key: publicFactKey(f.key), value: f.value }, lang));
+    const kept = heard.rows.filter((f) => f.status === "confirmed" && f.pendingChange === undefined).map((f) => memoryLine({ key: publicFactKey(f.key, f.value), value: f.value }, lang));
     // 30 Dec (w14): with something new in the same message, the new detail and its question come first and the saved part is one short last line; alone it keeps its own wording.
     const parts = [
       ...(kept.length > 0 && fresh.length === 0 ? [say("already", kept)] : []),
@@ -2306,7 +2345,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       // 22 Dec: a "remember that ..." turn. The detail is read while the answer is written; it is stored only after the answer is back and allowed.
       const factTurn = { tenantId: ctx.tenantId, studentId: ctx.studentId, threadId, turnId };
       const mayLearn = !crisis && deps.extractFacts !== undefined && persistText && leaseToken !== undefined && thread.textStored === true && policy.learningEnabled && memoryReply === undefined && !outcomeTurn;
-      const savedDetails = (memory?.facts ?? []).filter((f) => f.source === "student-confirmed" && isEligibleMemoryFact(f.key)).map((f) => ({ key: canonicalPreferenceKey(f.key) ?? f.key, value: f.value }));
+      const savedDetails = (memory?.facts ?? []).filter((f) => f.source === "student-confirmed" && isEligibleMemoryFact(f.key)).map((f) => ({ key: streamKeyOf(canonicalPreferenceKey(f.key) ?? f.key, f.value), value: f.value }));
       const signedDetails = (memory?.facts ?? []).filter((f) => f.source === "pathlynks" || f.source === "vidysea").map((f) => ({ key: f.key, value: f.value }));
       // 23 Dec: an activity or interest shown in this chat that still waits for its yes can be corrected too.
       const waitingDetails = async () => (await listProfileFacts(db, { studentId: ctx.studentId, limit: 20, pendingIn: threadId, now: nowDate() })).flatMap((f) => {
@@ -2589,7 +2628,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           const own = [...knownNames, ...statedNames(text)];
           const barred = (v: DraftAsk["values"][number]): boolean => v.how !== "remove" && DRAFT_KEYS.some((k) => k === v.key && draftValueProblem(k, v.value, own) !== undefined);
           const refused = [...(draftAsk.refused ?? []), ...draftAsk.values.filter(barred).map((v) => v.key)];
-          const { message, draftId, form, choices } = await draftReply(who, { ...draftAsk, values: draftAsk.values.filter((v) => !barred(v)), refused }, keeps, text, before, undefined, chatDraftTitle(memory?.messages ?? []));
+          const { message, draftId, form, choices } = await draftReply(who, { ...draftAsk, values: draftAsk.values.filter((v) => !barred(v)), refused }, keeps, text, before, undefined, chatDraftTitle(memory?.messages ?? []), signedClassOf(memory?.facts ?? []));
           const choiceUi = choices ? chipsOnlyUi(choices) : undefined;
           response = TurnResponseSchema.parse({ ...response, ...(choiceUi ? { ui: choiceUi } : {}), message, ...(keeps ? { applicationDraft: draftId === undefined ? {} : { draftId, ...(form ? { form: "uts" as const } : {}) } } : {}) });
         } catch (err) { await abandon(); throw err; }

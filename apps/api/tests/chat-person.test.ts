@@ -1985,7 +1985,7 @@ test("draft turn: 'write my SOP from what you know' gives the sheet, one questio
       assert.match(first.message, /version 1:\n- Course: masters in computer science\n- Country: Canada\n- Activities: building drones/);
       assert.match(first.message, /stays in your words/);
       // 23 Dec (S-31): an outline with only what the student gave; a part with nothing says so.
-      assert.match(first.message, /1\. Opening: the moment or problem that drew you to masters in computer science\n2\. What you have done: building drones\n3\. Why this course: still to add\n4\. Why this university: still to add\n5\. What comes next: still to add/);
+      assert.match(first.message, /1\. Opening: the moment or problem that drew you to masters in computer science\n2\. What you have done: building drones\n3\. Why this course: say which two topics in masters in computer science you want to go deeper in, and why\.\n4\. Why this university: say what at this university fits what you want to learn\.\n5\. What comes next: say what work you hope to do after this course\./);
       assert.equal(questions(first.message), 1, first.message);
       assert.match(first.message, /What drew you to this course\?$/);
       assert.match(JSON.stringify(first.json.ui), site === "vidysea" ? /sop-architect/ : /vc_switch/, first.body);
@@ -2761,5 +2761,68 @@ test("30 Dec (w14): a pressed Save on a correction leaves only the corrected val
     assert.deepEqual(await keptLines(profile), ["extracurricular=school robotics club"], "nothing changes before the Save");
     assert.equal(await press(card), 200);
     assert.deepEqual(await keptLines(profile), ["extracurricular=coding club"]);
+  } finally { w.cleanup(); }
+});
+
+
+// ---------------------------------------------------------------------------
+// 30 Dec (w16, S-31): the draft reply names its draft once, an open outline point carries a prompt, the profile class is offered as the last qualification.
+// ---------------------------------------------------------------------------
+test("30 Dec (w16, S-31): no 'Draft:' line under a list of course and university; open outline points carry a prompt; the class is offered with yes and no buttons", async () => {
+  const { w, say, drafts } = await draftWorld("vidysea", { profile: { facts: async () => [{ key: "grade", value: "12", source: "vidysea" }] } });
+  try {
+    const first = await say("Help me draft my application for a masters in computer science at TU Munich for October 2027", { draftOp: "change", draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }, { key: "intake", value: "October 2027" }] });
+    assert.equal(first.status, 200, first.body);
+    assert.match(first.message, /\n- Course: computer science\n- University: TU Munich/);
+    assert.doesNotMatch(first.message, /Draft: /u, first.message);
+    assert.match(first.message, /Your profile says class 12\. Is that your last qualification\?$/u, first.message);
+    assert.doesNotMatch(first.message, /What did you study last/u);
+    assert.equal(questions(first.message), 1, first.message);
+    assert.match(JSON.stringify(first.json.ui), /Yes, class 12[\s\S]*No, something else/u, "yes and no buttons");
+    assert.equal((await drafts())[0]!.lines.some((l) => l.key === "qualification"), false, "nothing is filled without the yes");
+    // The next reply, which lists nothing of its own, does not repeat the name either: the reply before listed it.
+    const sop = await say("What would you fill in for my statement of purpose, from what you know about me?", { draftOp: "open", draftEssay: true });
+    assert.doesNotMatch(sop.message, /Draft: /u, sop.message);
+    assert.doesNotMatch(sop.message, /still to add/u);
+    assert.match(sop.message, /3\. Why this course: say which two topics in computer science you want to go deeper in, and why\./u, sop.message);
+    assert.match(sop.message, /4\. Why TU Munich: say what at TU Munich fits what you want to learn\./u, sop.message);
+    assert.match(sop.message, /2\. What you have done: say which project or activity of yours says the most about you\./u);
+    assert.equal(questions(sop.message), 1, sop.message);
+    // A point the student told keeps the student's own words.
+    const told = await say("add my drone building project", { draftOp: "change", draftValues: [{ key: "projects", value: "drone building project" }] });
+    const again = await say("Write my SOP from what you know about me", { draftOp: "open", draftEssay: true });
+    assert.match(again.message, /2\. What you have done: drone building project/u, again.message);
+    assert.match(again.message, /3\. Why this course: say which two topics in computer science you want to go deeper in, and why\./u, again.message);
+    assert.ok(told.status === 200);
+  } finally { w.cleanup(); }
+});
+
+test("30 Dec (w16, S-31): the class offer and the prompts exist in all three languages", async () => {
+  for (const [lang, said, ask, prompt] of [["hindi", "computer science TU Munich October 2027 का ड्राफ्ट बनाइए", /कक्षा 12/u, /बताइए कि/u], ["hinglish", "computer science TU Munich October 2027 ka draft banao", /class 12 hai/u, /bataiye ki/u]] as const) {
+    const { w, say } = await draftWorld("vidysea", { profile: { facts: async () => [{ key: "class", value: "Class 12", source: "vidysea" }] } });
+    try {
+      const first = await say(said, { draftOp: "change", lang, draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }, { key: "intake", value: "October 2027" }] });
+      assert.match(first.message, ask, first.message);
+      assert.doesNotMatch(first.message, /Draft: |ड्राफ्ट: /u, first.message);
+      const sop = await say(lang === "hindi" ? "मेरा SOP लिखने में मदद करो" : "mera SOP likhne mein madad karo", { draftOp: "open", lang, draftEssay: true });
+      assert.match(sop.message, prompt, sop.message);
+    } finally { w.cleanup(); }
+  }
+});
+
+test("30 Dec (w16, S-28): an older 'study plan: science' row reads as the stream, and is still corrected and deleted by its own id", async () => {
+  const { w, known, token, studentId } = await draftWorld();
+  try {
+    await known("study_plan", "science"); await known("study_plan2", "abroad masters");
+    const items = async () => (await call(w, "GET", `/v1/students/${studentId}/chat/profile`, { token })).json.memory.items as { factId: string; key: string; value: string }[];
+    assert.deepEqual((await items()).filter((i) => i.value === "science").map((i) => i.key), ["stream"], "one label for the stream");
+    const row = (await items()).find((i) => i.value === "science")!;
+    const corrected = await call(w, "POST", `/v1/students/${studentId}/chat/profile/facts/${row.factId}/decision`, { token, body: { action: "correct", value: "commerce" } });
+    assert.equal(corrected.status, 200, corrected.body);
+    assert.deepEqual((await items()).filter((i) => i.value === "commerce").map((i) => i.key), ["stream"]);
+    const erased = await call(w, "POST", `/v1/students/${studentId}/chat/profile/facts/${row.factId}/decision`, { token, body: { action: "erase" } });
+    assert.equal(erased.status, 200, erased.body);
+    assert.equal((await items()).some((i) => i.value === "commerce" || i.value === "science"), false, "gone");
+    assert.equal((await items()).some((i) => i.value === "abroad masters"), true, "a plan that is no stream stays under its own name");
   } finally { w.cleanup(); }
 });

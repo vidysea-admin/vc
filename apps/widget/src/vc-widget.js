@@ -4988,6 +4988,7 @@
       if (!rows) facts.appendChild(el(doc,'p','',ui().nothing));
       else { var pic = memoryPicture(doc, valid); facts.insertBefore(pic.svg, firstRow); if (pic.note) facts.insertBefore(pic.note, firstRow); if (memOpen) fitPicture(); }
       if (choices.length === 1) pendingChoice = choices[0];
+      if (askCard) pressSaveWording(); // 30 Dec (w16, S-29): the card is there, so the question says Save too
       if (!askCard) { askOpen = true; askTouched = false; } // nothing pending: the next new item arrives open
       // 14 Dec (live, Vidysea dev): the card is published some seconds after the reply and sits above the conversation. On a short panel an
       // open card left the reply a strip of about 100 px, so a NEW card arrives folded there (its header still shows the count). With room
@@ -5037,8 +5038,27 @@
     // 22 Dec: does the last answer ask something of its own ("Do you want to compare costs next? Tell me yes and I will start.")? A typed yes then belongs
     // to that, never to the save card. Only the API's own save lines (REMEMBER_LINES in the engine's lang.ts) mean the card: the question under a list, or
     // the one that names this very value. A plain statement asks nothing, so a yes below it is for the card.
-    var SAVE_ASK = /^(?:Should I save this to your profile\? Say yes or no\.|क्या मैं इसे आपकी प्रोफ़ाइल में सेव कर दूँ\? हाँ या नहीं लिखिए।|Kya main ise aapki profile mein save kar doon\? Haan ya nahi likhiye\.)$/;
+    var SAVE_ASK = /^(?:Press Save, or say yes or no\.|\u201c\u0938\u0947\u0935 \u0915\u0930\u0947\u0902\u201d \u0926\u092c\u093e\u0907\u090f, \u092f\u093e \u0939\u093e\u0901 \u092f\u093e \u0928\u0939\u0940\u0902 \u0932\u093f\u0916\u093f\u090f\u0964|Save dabaiye, ya haan ya nahi likhiye\.|Should I save this to your profile\? Say yes or no\.|क्या मैं इसे आपकी प्रोफ़ाइल में सेव कर दूँ\? हाँ या नहीं लिखिए।|Kya main ise aapki profile mein save kar doon\? Haan ya nahi likhiye\.)$/;
     var SAVE_ITEM_ASK = /^(?:Should I (?:remember|change) [\s\S]+\? Please confirm or say no\.|To change [\s\S]+, press Save on the card\.|क्या मैं "[\s\S]+ (?:याद रखूँ|कर दूँ)\? हाँ या नहीं लिखिए।|"[\s\S]+ करने के लिए कार्ड पर Save दबाइए।|Kya main "[\s\S]+ (?:yaad rakhoon|kar doon)\? Haan ya nahi likhiye\.|"[\s\S]+ karne ke liye card par Save dabaiye\.)$/;
+    // 30 Dec (w16, S-29): where the save card is on screen, the API's save question says both ways ("Press Save, or say yes or no."). The API's own words stay as they are (a
+    // client with no card keeps them); only the newest answer's last paragraph is changed here, only when its node holds exactly that text, and a typed yes still belongs to the card.
+    var SAVE_PRESS = {
+      'Should I save this to your profile? Say yes or no.': 'Press Save, or say yes or no.',
+      '\u0915\u094d\u092f\u093e \u092e\u0948\u0902 \u0907\u0938\u0947 \u0906\u092a\u0915\u0940 \u092a\u094d\u0930\u094b\u092b\u093c\u093e\u0907\u0932 \u092e\u0947\u0902 \u0938\u0947\u0935 \u0915\u0930 \u0926\u0942\u0901? \u0939\u093e\u0901 \u092f\u093e \u0928\u0939\u0940\u0902 \u0932\u093f\u0916\u093f\u090f\u0964': '\u201c\u0938\u0947\u0935 \u0915\u0930\u0947\u0902\u201d \u0926\u092c\u093e\u0907\u090f, \u092f\u093e \u0939\u093e\u0901 \u092f\u093e \u0928\u0939\u0940\u0902 \u0932\u093f\u0916\u093f\u090f\u0964',
+      'Kya main ise aapki profile mein save kar doon? Haan ya nahi likhiye.': 'Save dabaiye, ya haan ya nahi likhiye.'
+    };
+    function pressSaveWording() {
+      for (var i = hist.length - 1; i >= 0; i--) {
+        var row = hist[i];
+        if (row.cls !== 'bot') continue;
+        var text = String(row.text || ''), paras = text.split('\n\n'), at = paras.length - 1;
+        if (at > 0 && /^\((?:Already saved|\u092a\u0939\u0932\u0947 \u0938\u0947 \u0938\u0947\u0935|Pehle se save): [^\n]*\)$/.test(paras[at])) at--;
+        if (!Object.prototype.hasOwnProperty.call(SAVE_PRESS, paras[at]) || row.node.textContent !== text) return;
+        paras[at] = SAVE_PRESS[paras[at]];
+        setLine(row.node, paras.join('\n\n'));
+        return;
+      }
+    }
     function answerAsksElse(value) {
       for (var i = hist.length - 1; i >= 0; i--) {
         if (hist[i].cls !== 'bot') continue;
