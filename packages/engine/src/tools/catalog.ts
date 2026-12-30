@@ -1317,11 +1317,11 @@ const PICK_FRAMES: readonly RegExp[] = [
   `^${PICK_SUBJECT}\\s+(?:ke\\s+li[ey]e|ke\\s+liye|के\\s+लिए|mein|me)\\s*,?\\s*(?:kaun\\s*sa\\s+(?:better|accha|achha)\\s+hai[:,]?\\s+|कौन\\s*सा\\s+बेहतर\\s+है[:,]?\\s+)?${PICK_TWO}\\s*[?.!।]*\\s*$`,
   `^${PICK_TWO}\\s+(?:mein\\s+se|me\\s+se|में\\s+से)\\s+${PICK_SUBJECT}\\s+(?:ke\\s+li[ey]e|के\\s+लिए)\\s+(?:kaun\\s*sa\\s+(?:better|accha|achha)\\s+hai|कौन\\s*सा\\s+बेहतर\\s+है)\\s*[?.!।]*\\s*$`,
 ].map((s) => new RegExp(s, "iu"));
-const pickNorm = (text: string): string => ownWords(text ?? "").slice(0, 300).normalize("NFC").toLowerCase().replace(/\u093C/gu, "").replace(/\s+/gu, " ").trim();
+const pickNorm = (text: string): string => ownWords(text ?? "").trim().normalize("NFC").toLowerCase().replace(/\u093C/gu, "").replace(/\s+/gu, " ").trim();
 /** The two curated figures of an open "X or Y for <subject>?" (no degree, no money, no third place, no other word), in the order named, or undefined. */
 export function pickOpenAsk(text: string): CuratedFigure[] | undefined {
   const t = pickNorm(text);
-  if (t === "" || /\d/u.test(t)) return undefined;
+  if (t === "" || t.length > 300 || /\d/u.test(t)) return undefined; // a long text is never cut to fit
   const hits = COMPARE_PLACES.filter(([re]) => t.search(re) >= 0);
   if (hits.length !== 2) return undefined;
   const s = hits.reduce((x, [re]) => x.replace(new RegExp(re.source, "giu"), "@"), t);
@@ -1338,7 +1338,7 @@ const PICK_TOPICS: Readonly<Record<PickPref, string>> = {
 /** What the guest says matters most, when the whole message says only that (the three chip texts, "I prefer English-speaking countries", "lower cost", "work after the degree"). */
 export function pickPreference(text: string): PickPref | undefined {
   const t = pickNorm(text).replace(/\s*(?:please|plz)?\s*[?.!।]*$/u, "").trim();
-  if (t === "" || /\d/u.test(t)) return undefined;
+  if (t === "" || t.length > 300 || /\d/u.test(t)) return undefined;
   for (const kind of ["english", "cost", "work"] as const) {
     const topic = PICK_TOPICS[kind];
     const re = new RegExp(`^(?:(?:mere\\s+li[ey]e|मेरे\\s+लिए|for\\s+me,?|to\\s+me,?)\\s+|i\\s+(?:would\\s+)?(?:prefer|want|like|need)\\s+(?:an?\\s+)?|mujhe\\s+|मुझे\\s+)?${topic}(?:\\s+(?:matters?|is\\s+(?:the\\s+)?(?:most\\s+)?important)(?:\\s+(?:the\\s+)?most)?(?:\\s+to\\s+me)?|\\s+sabse\\s+(?:zaruri|important)\\s+hai|\\s+सबसे\\s+(?:जरूरी|ज़रूरी)\\s+है|\\s+(?:chahiye|pasand\\s+hai?n?|चाहिए|पसंद\\s+हैं?))?$`, "iu");
@@ -1349,88 +1349,155 @@ export function pickPreference(text: string): PickPref | undefined {
 /** From the guest's earlier questions (newest last): the pair of an open pick and, when the question after it states what matters, that. Answers are never read. */
 export function pickTold(earlier: readonly string[]): PickTold | undefined {
   const qs = (earlier ?? []).map((q) => q ?? "");
-  const last = qs.at(-1);
-  if (last === undefined) return undefined;
-  const direct = pickOpenAsk(last);
-  if (direct) return { ids: [direct[0]!.id, direct[1]!.id] };
-  const pref = pickPreference(last), before = qs.length >= 2 ? pickOpenAsk(qs.at(-2)!) : undefined;
-  return pref !== undefined && before ? { ids: [before[0]!.id, before[1]!.id], pref } : undefined;
+  let at = qs.length - 1, pref: PickPref | undefined;
+  while (at >= 0) { const p = pickPreference(qs[at]!); if (p === undefined) break; pref ??= p; at--; }
+  const pair = at >= 0 ? pickOpenAsk(qs[at]!) : undefined;
+  return pair ? { ids: [pair[0]!.id, pair[1]!.id], ...(pref === undefined ? {} : { pref }) } : undefined;
 }
 const PICK_MONTHS = (id: string): Record<PairLevel, number> => STAY_MONTHS[LEAN_STAY_RULE[id]!]!;
+/** English-speaking countries; only Ireland has a source page that says English is the everyday language, so only Ireland is told that way. */
 const ENGLISH_DAILY: ReadonlySet<string> = new Set(["ie_living_funds", "uk_living_funds", "au_living_funds", "nz_living_funds", "ca_living_funds"]);
 const PICK_IE_LANG: Source = Object.freeze({ id: "study-ireland-language", kind: "web", title: "Education in Ireland: Why study in Ireland?", url: "https://www.educationinireland.com/en/why-study-in-ireland" });
 const PICK_DE_LANG: Source = Object.freeze({ id: "study-germany-language", kind: "web", title: "DAAD: Finding a degree programme", url: "https://www.daad.de/en/studying-in-germany/universities/the-right-degree-programme/" });
-/** The index (0 or 1) of the country whose stay after the degree is longer at every level and longer at one, or undefined when the two do not line up. */
+const bothEnglish = (pair: readonly CuratedFigure[]): boolean => pair.every((f) => ENGLISH_DAILY.has(f.id));
+/** The index of the country whose stay after the degree is longer at every level and longer at one, or undefined when the two do not line up. */
 const longerStay = (pair: readonly CuratedFigure[]): number | undefined => {
   const a = PICK_MONTHS(pair[0]!.id), b = PICK_MONTHS(pair[1]!.id);
   if (a.bachelor >= b.bachelor && a.master >= b.master && (a.bachelor > b.bachelor || a.master > b.master)) return 0;
   if (b.bachelor >= a.bachelor && b.master >= a.master && (b.bachelor > a.bachelor || b.master > a.master)) return 1;
   return undefined;
 };
-const lowerLiving = (pair: readonly CuratedFigure[]): number => (PAIR_SHORT[pair[0]!.id]!.year * RUPEES[PAIR_SHORT[pair[0]!.id]!.cur]! <= PAIR_SHORT[pair[1]!.id]!.year * RUPEES[PAIR_SHORT[pair[1]!.id]!.cur]! ? 0 : 1);
+const livingOf = (f: CuratedFigure): number => PAIR_SHORT[f.id]!.year * RUPEES[PAIR_SHORT[f.id]!.cur]!;
+const lowerLiving = (pair: readonly CuratedFigure[]): number => (livingOf(pair[0]!) <= livingOf(pair[1]!) ? 0 : 1);
+/** Living money within 10% of each other: the figures do not separate the two. */
+const livingAlike = (pair: readonly CuratedFigure[]): boolean => Math.abs(livingOf(pair[0]!) - livingOf(pair[1]!)) < 0.1 * Math.min(livingOf(pair[0]!), livingOf(pair[1]!));
 /** The country (index) a stated preference favours, from checked facts only, or undefined when they do not decide it. */
 export function pickLeanIndex(pair: readonly CuratedFigure[], pref: PickPref): number | undefined {
   if (pair.length !== 2) return undefined;
   if (pref === "english") { const e = pair.map((f) => ENGLISH_DAILY.has(f.id)); return e[0] === e[1] ? undefined : e[0] ? 0 : 1; }
-  if (pref === "cost") { const de = pair.findIndex((f) => f.id === "de_blocked_account"); return de >= 0 ? de : lowerLiving(pair); }
+  if (pref === "cost") { const de = pair.findIndex((f) => f.id === "de_blocked_account"); return de >= 0 ? de : livingAlike(pair) ? undefined : lowerLiving(pair); }
   return longerStay(pair);
 }
+/** A next step is offered only where step 3 has a guide: Ireland's guide and Germany's application steps. */
+const hasGuide = (id: string): boolean => id === "ie_living_funds" || id === "de_blocked_account";
 const PICK_QUESTION: Readonly<Record<Lang, string>> = L3("Which matters most to you: a lower cost, studying in English, or work after the degree?", "Aapke liye sabse zaruri kya hai: kam kharch, English mein padhai, ya degree ke baad kaam?", "आपके लिए सबसे ज़रूरी क्या है: कम खर्च, अंग्रेज़ी में पढ़ाई, या डिग्री के बाद काम?");
-const PICK_CHIPS: Readonly<Record<Lang, readonly { label: string; ask: string }[]>> = {
-  en: [{ label: "Lower cost", ask: "Lower cost matters most to me" }, { label: "Courses taught in English", ask: "Studying in English matters most to me" }, { label: "Work after the degree", ask: "Work after the degree matters most to me" }],
-  "hi-Latn": [{ label: "Kam kharch", ask: "Mere liye kam kharch sabse zaruri hai" }, { label: "English mein padhai", ask: "Mere liye English mein padhai sabse zaruri hai" }, { label: "Degree ke baad kaam", ask: "Mere liye degree ke baad kaam sabse zaruri hai" }],
-  hi: [{ label: "कम खर्च", ask: "मेरे लिए कम खर्च सबसे ज़रूरी है" }, { label: "अंग्रेज़ी में पढ़ाई", ask: "मेरे लिए अंग्रेज़ी में पढ़ाई सबसे ज़रूरी है" }, { label: "डिग्री के बाद काम", ask: "मेरे लिए डिग्री के बाद काम सबसे ज़रूरी है" }],
+const PICK_QUESTION_NOENG: Readonly<Record<Lang, string>> = L3("Which matters most to you: a lower cost, or work after the degree?", "Aapke liye sabse zaruri kya hai: kam kharch, ya degree ke baad kaam?", "आपके लिए सबसे ज़रूरी क्या है: कम खर्च, या डिग्री के बाद काम?");
+const PICK_CHIPS: Readonly<Record<PickPref, Readonly<Record<Lang, { label: string; ask: string }>>>> = {
+  cost: { en: { label: "Lower cost", ask: "Lower cost matters most to me" }, "hi-Latn": { label: "Kam kharch", ask: "Mere liye kam kharch sabse zaruri hai" }, hi: { label: "कम खर्च", ask: "मेरे लिए कम खर्च सबसे ज़रूरी है" } },
+  english: { en: { label: "Courses taught in English", ask: "Studying in English matters most to me" }, "hi-Latn": { label: "English mein padhai", ask: "Mere liye English mein padhai sabse zaruri hai" }, hi: { label: "अंग्रेज़ी में पढ़ाई", ask: "मेरे लिए अंग्रेज़ी में पढ़ाई सबसे ज़रूरी है" } },
+  work: { en: { label: "Work after the degree", ask: "Work after the degree matters most to me" }, "hi-Latn": { label: "Degree ke baad kaam", ask: "Mere liye degree ke baad kaam sabse zaruri hai" }, hi: { label: "डिग्री के बाद काम", ask: "मेरे लिए डिग्री के बाद काम सबसे ज़रूरी है" } },
 };
+/** The wishes offered for a pair, in order: the English one only where exactly one of the two is English-speaking, never beside the one just chosen (`not`). */
+const pickChips = (pair: readonly CuratedFigure[], lang: Lang, not?: PickPref): { label: string; ask: string }[] => (["cost", "english", "work"] as const).filter((k) => k !== not && (k !== "english" || !bothEnglish(pair))).map((k) => PICK_CHIPS[k][lang]);
 const PICK_NEXT: Readonly<Record<Lang, { label: string; ask: string }>> = { en: { label: "My next step", ask: "What is my next step?" }, "hi-Latn": { label: "Mera agla kadam", ask: "Mera agla kadam kya hai?" }, hi: { label: "मेरा अगला कदम", ask: "मेरा अगला कदम क्या है?" } };
+const nameOf = (f: CuratedFigure, lang: Lang): string => PAIR_SHORT[f.id]!.name[lang];
+/** The sentence about English for the card's lead; the lean says it with `pickEnglishWhy`. Ireland: its source page. Canada: English outside mainly French Quebec. The others: only that they are English-speaking. */
+function pickEnglishBit(f: CuratedFigure, lang: Lang): string {
+  const n = nameOf(f, lang);
+  if (f.id === "ie_living_funds") return dmy(`English is the everyday language in ${n}`, `${n} mein roz ki bhasha English hai`, `${n} में रोज़ की भाषा अंग्रेज़ी है`, lang);
+  if (f.id === "ca_living_funds") return dmy(`${n} is English-speaking outside mainly French-speaking Quebec`, `${n} Quebec ko chhodkar (wahan zyadatar French boli jaati hai) English bolne wala desh hai`, `${n} क्यूबेक को छोड़कर (जहाँ ज़्यादातर फ्रेंच बोली जाती है) अंग्रेज़ी बोलने वाला देश है`, lang);
+  return dmy(`${n} is an English-speaking country`, `${n} ek English bolne wala desh hai`, `${n} अंग्रेज़ी बोलने वाला देश है`, lang);
+}
+function pickEnglishWhy(f: CuratedFigure, lang: Lang): string {
+  if (f.id === "ie_living_funds") return dmy(`English is the everyday language there.`, `wahan roz ki bhasha English hai.`, `वहाँ रोज़ की भाषा अंग्रेज़ी है।`, lang);
+  if (f.id === "ca_living_funds") return dmy(`it is English-speaking outside mainly French-speaking Quebec.`, `woh Quebec ko chhodkar (wahan zyadatar French boli jaati hai) English bolne wala desh hai.`, `यह क्यूबेक को छोड़कर (जहाँ ज़्यादातर फ्रेंच बोली जाती है) अंग्रेज़ी बोलने वाला देश है।`, lang);
+  return dmy(`it is an English-speaking country.`, `woh ek English bolne wala desh hai.`, `यह अंग्रेज़ी बोलने वाला देश है।`, lang);
+}
+const lvlWord = (l: PairLevel, lang: Lang): string => ({ bachelor: { en: "a bachelor's", "hi-Latn": "bachelor's", hi: "बैचलर्स" }, master: { en: "a master's", "hi-Latn": "master's", hi: "मास्टर्स" } })[l][lang];
+/** The stay after the degree, said by level from STAY_MONTHS (the figures of STAY_RULES): which is longer for each level, or that they are the same. */
+function pickStayByLevel(pair: readonly CuratedFigure[], lang: Lang): string {
+  const a = PICK_MONTHS(pair[0]!.id), b = PICK_MONTHS(pair[1]!.id), n0 = nameOf(pair[0]!, lang), n1 = nameOf(pair[1]!, lang);
+  return (["bachelor", "master"] as const).map((l) => {
+    const x = a[l], y = b[l], lw = lvlWord(l, lang);
+    if (x === y) return dmy(`For ${lw}, both allow up to ${x} months.`, `${lw} ke liye dono mein ${x} mahine tak.`, `${lw} के लिए दोनों में ${x} महीने तक।`, lang);
+    const [big, bn, small, sn] = x > y ? [x, n0, y, n1] : [y, n1, x, n0];
+    return dmy(`For ${lw}, ${bn}'s up to ${big} months is longer than ${sn}'s ${small}.`, `${lw} ke liye ${bn} mein ${big} mahine tak, jo ${sn} ke ${small} mahine se lamba hai.`, `${lw} के लिए ${bn} में ${big} महीने तक, जो ${sn} के ${small} महीने से लंबा है।`, lang);
+  }).join(" ");
+}
+const stayEqual = (pair: readonly CuratedFigure[]): boolean => { const a = PICK_MONTHS(pair[0]!.id), b = PICK_MONTHS(pair[1]!.id); return a.bachelor === b.bachelor && a.master === b.master; };
+const workSources = (pair: readonly CuratedFigure[]): Source[] => pair.map((f) => workSource(STAY_RULES.find((r) => r.id === LEAN_STAY_RULE[f.id])!));
+/** What separates the two besides language: the living money (when the figures differ by 10% or more) and the stay after the degree. */
+function pickDiffBits(pair: readonly CuratedFigure[], lang: Lang): { bits: string[]; sources: Source[] } {
+  const bits: string[] = [], sources: Source[] = [];
+  if (!livingAlike(pair)) { const low = nameOf(pair[lowerLiving(pair)]!, lang); bits.push(dmy(`the first year's living money is lower in ${low}`, `pehle saal ka rehne ka kharcha ${low} mein kam hai`, `पहले साल के रहने का खर्च ${low} में कम है`, lang)); }
+  const long = longerStay(pair);
+  if (long !== undefined) { const n = nameOf(pair[long]!, lang); bits.push(dmy(`you may stay on longer after the degree in ${n}`, `degree ke baad ${n} mein zyada der rukne ki ijazat hai`, `डिग्री के बाद ${n} में ज़्यादा समय रुकने की इजाज़त है`, lang)); sources.push(...workSources(pair)); }
+  else if (!stayEqual(pair)) { bits.push(dmy(`how long you may stay on after the degree depends on the level`, `degree ke baad kitna rukne dena hai, yeh level par depend karta hai`, `डिग्री के बाद कितना रुक सकते हैं, यह स्तर पर निर्भर करता है`, lang)); sources.push(...workSources(pair)); }
+  return { bits, sources };
+}
 /** The open-pick card: one lead that says what separates the two (never which to choose), the two-country table, one question. */
 function pickCard(pair: readonly CuratedFigure[], lang: Lang): { message: string; sources: Source[]; chips: { label: string; ask: string }[] } {
-  const name = (i: number): string => PAIR_SHORT[pair[i]!.id]!.name[lang];
-  const bits: string[] = [], sources: Source[] = pair.map(figureSource);
-  const low = lowerLiving(pair);
-  bits.push(dmy(`the first year's living money is lower in ${name(low)}`, `pehle saal ka rehne ka kharcha ${name(low)} mein kam hai`, `पहले साल के रहने का खर्च ${name(low)} में कम है`, lang));
-  const eng = pair.findIndex((f) => ENGLISH_DAILY.has(f.id)), engBoth = pair.every((f) => ENGLISH_DAILY.has(f.id));
-  if (eng >= 0 && !engBoth) { bits.push(dmy(`English is the everyday language in ${name(eng)}`, `${name(eng)} mein roz ki bhasha English hai`, `${name(eng)} में रोज़ की भाषा अंग्रेज़ी है`, lang)); if (pair[eng]!.id === "ie_living_funds") sources.push(PICK_IE_LANG); }
-  const long = longerStay(pair);
-  if (long !== undefined) { bits.push(dmy(`you may stay on longer after the degree in ${name(long)}`, `degree ke baad ${name(long)} mein zyada der rukne ki ijazat hai`, `डिग्री के बाद ${name(long)} में ज़्यादा समय रुकने की इजाज़त है`, lang)); pair.forEach((f) => sources.push(workSource(STAY_RULES.find((r) => r.id === LEAN_STAY_RULE[f.id])!))); }
-  const lead = dmy(`What separates the two, from the official figures: ${bits.join("; ")}. The choice is yours.`, `Dono mein fark, official figures ke hisaab se: ${bits.join("; ")}. Faisla aapka hai.`, `दोनों में फर्क, आधिकारिक आंकड़ों के हिसाब से: ${bits.join("; ")}। फैसला आपका है।`, lang);
-  return { message: [lead, pairFigureLines(pair, pair, lang), PICK_QUESTION[lang]].join("\n\n"), sources, chips: [...PICK_CHIPS[lang]] };
+  const sources: Source[] = pair.map(figureSource), bits: string[] = [];
+  const diff = pickDiffBits(pair, lang);
+  bits.push(...diff.bits.slice(0, diff.bits.length > 0 && !livingAlike(pair) ? 1 : 0));
+  const eng = pair.findIndex((f) => ENGLISH_DAILY.has(f.id));
+  if (eng >= 0 && !bothEnglish(pair)) { bits.push(pickEnglishBit(pair[eng]!, lang)); if (pair[eng]!.id === "ie_living_funds") sources.push(PICK_IE_LANG); }
+  bits.push(...diff.bits.slice(!livingAlike(pair) ? 1 : 0));
+  sources.push(...diff.sources);
+  const head = bits.length > 0 ? dmy(`What separates the two, from the official figures: ${bits.join("; ")}. The choice is yours.`, `Dono mein fark, official figures ke hisaab se: ${bits.join("; ")}. Faisla aapka hai.`, `दोनों में फर्क, आधिकारिक आंकड़ों के हिसाब से: ${bits.join("; ")}। फैसला आपका है।`, lang)
+    : dmy(`The official figures do not separate the two much. The choice is yours.`, `Official figures dono mein zyada fark nahi dikhate. Faisla aapka hai.`, `आधिकारिक आंकड़े दोनों में ज़्यादा फर्क नहीं दिखाते। फैसला आपका है।`, lang);
+  return { message: [head, pairFigureLines(pair, pair, lang), (bothEnglish(pair) ? PICK_QUESTION_NOENG : PICK_QUESTION)[lang]].join("\n\n"), sources, chips: pickChips(pair, lang) };
 }
-/** The lean for a stated preference between the same two countries, with its reason; it stays the student's decision. */
-function pickLean(pair: readonly CuratedFigure[], pref: PickPref, lang: Lang): { message: string; sources: Source[]; chips: { label: string; ask: string }[]; lean: string } | undefined {
-  const i = pickLeanIndex(pair, pref);
-  if (i === undefined) return undefined;
-  const lean = pair[i]!, other = pair[1 - i]!, ln = PAIR_SHORT[lean.id]!.name[lang], on = PAIR_SHORT[other.id]!.name[lang], sources: Source[] = [figureSource(lean)];
-  const lakh = lang === "hi" ? "लाख" : "lakh", rs = (f: CuratedFigure): string => `₹${lakhs(PAIR_SHORT[f.id]!.year * RUPEES[PAIR_SHORT[f.id]!.cur]!)} ${lakh}`;
+/** The reply for a stated wish between the same two countries: a lean with its reason where the checked facts decide it, else an honest statement of what they say. It always ends in "the decision is yours" and stays the student's choice. */
+function pickLean(pair: readonly CuratedFigure[], pref: PickPref, lang: Lang): { message: string; sources: Source[]; chips: { label: string; ask: string }[]; lean?: string } {
+  const i = pickLeanIndex(pair, pref), yours = dmy("The decision is yours.", "Faisla aapka hai.", "फैसला आपका है।", lang);
+  const others = pickChips(pair, lang, pref);
+  if (i === undefined) {
+    const sources: Source[] = [];
+    let body: string;
+    if (pref === "english") {
+      const d = pickDiffBits(pair, lang);
+      body = dmy(`Both are English-speaking countries, so this does not separate them.${d.bits.length > 0 ? ` What does: ${d.bits.join("; ")}.` : ""}`, `Dono English bolne wale desh hain, isliye isse fark nahi padta.${d.bits.length > 0 ? ` Fark yeh hai: ${d.bits.join("; ")}.` : ""}`, `दोनों अंग्रेज़ी बोलने वाले देश हैं, इसलिए इससे फर्क नहीं पड़ता।${d.bits.length > 0 ? ` फर्क यह है: ${d.bits.join("; ")}।` : ""}`, lang);
+      sources.push(...pair.map(figureSource), ...d.sources);
+    } else if (pref === "cost") {
+      const [a, b] = pair;
+      body = dmy(`On cost they are about the same: first-year living money is about the same in ${nameOf(a!, lang)} and ${nameOf(b!, lang)}; fees come on top and differ by university.`, `Kharch mein dono lagbhag ek jaise hain: pehle saal ka rehna ${nameOf(a!, lang)} aur ${nameOf(b!, lang)} mein lagbhag barabar hai; fees alag se lagti hai aur university ke hisaab se badalti hai.`, `खर्च में दोनों लगभग एक जैसे हैं: पहले साल का रहना ${nameOf(a!, lang)} और ${nameOf(b!, lang)} में लगभग बराबर है; फीस अलग से लगती है और यूनिवर्सिटी के हिसाब से बदलती है।`, lang);
+      sources.push(...pair.map(figureSource));
+    } else if (stayEqual(pair)) {
+      const m = PICK_MONTHS(pair[0]!.id), live = livingAlike(pair) ? "" : dmy(` What does differ is cost: the first year's living money is lower in ${nameOf(pair[lowerLiving(pair)]!, lang)}.`, ` Jo alag hai woh kharch hai: pehle saal ka rehna ${nameOf(pair[lowerLiving(pair)]!, lang)} mein kam hai.`, ` जो अलग है वह खर्च है: पहले साल का रहना ${nameOf(pair[lowerLiving(pair)]!, lang)} में कम है।`, lang);
+      body = dmy(`On work after the degree they are the same: both allow up to ${m.master === m.bachelor ? m.master : `${m.bachelor} to ${m.master}`} months.${live}`, `Degree ke baad kaam mein dono same hain: dono mein ${m.master === m.bachelor ? m.master : `${m.bachelor} se ${m.master}`} mahine tak.${live}`, `डिग्री के बाद काम में दोनों बराबर हैं: दोनों में ${m.master === m.bachelor ? m.master : `${m.bachelor} से ${m.master}`} महीने तक।${live}`, lang);
+      sources.push(...workSources(pair), ...(live === "" ? [] : pair.map(figureSource)));
+    } else { body = pickStayByLevel(pair, lang); sources.push(...workSources(pair)); }
+    return { message: `${body} ${yours}`, sources, chips: others };
+  }
+  const lean = pair[i]!, other = pair[1 - i]!, ln = nameOf(lean, lang), on = nameOf(other, lang), sources: Source[] = [figureSource(lean)];
   let why: string;
   if (pref === "english") {
-    why = dmy(`English is the everyday language there.`, `wahan roz ki bhasha English hai.`, `वहाँ रोज़ की भाषा अंग्रेज़ी है।`, lang);
+    why = pickEnglishWhy(lean, lang);
     if (lean.id === "ie_living_funds") sources.push(PICK_IE_LANG);
     if (other.id === "de_blocked_account") { why += " " + dmy(`${on} also has programmes in English, but some German helps in daily life.`, `${on} mein bhi English ke programmes hain, par roz ki zindagi mein thodi German kaam aati hai.`, `${on} में भी अंग्रेज़ी के प्रोग्राम हैं, पर रोज़ की ज़िंदगी में थोड़ी जर्मन काम आती है।`, lang); sources.push(PICK_DE_LANG); }
   } else if (pref === "cost") {
-    if (lean.id === "de_blocked_account") { why = dmy(`its state universities mostly charge no tuition fee, so the year's cost is mostly living money.`, `wahan ki state universities mein zyadatar tuition fee nahi lagti, isliye kharcha zyadatar rehne ka hota hai.`, `वहाँ की सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं लगती, इसलिए खर्च ज़्यादातर रहने का होता है।`, lang); sources.push(DE_FEES_SOURCE); }
-    else { why = dmy(`its first-year living money is lower, about ${rs(lean)} against about ${rs(other)}; fees come on top and differ by university.`, `wahan pehle saal ka rehne ka kharcha kam hai, lagbhag ${rs(lean)}, jabki ${on} mein lagbhag ${rs(other)}; fees alag se lagti hai aur university ke hisaab se badalti hai.`, `वहाँ पहले साल का रहने का खर्च कम है, लगभग ${rs(lean)}, जबकि ${on} में लगभग ${rs(other)}; फीस अलग से लगती है और यूनिवर्सिटी के हिसाब से बदलती है।`, lang); sources.push(figureSource(other)); }
+    if (lean.id === "de_blocked_account") {
+      why = dmy(`most of its state universities charge no tuition, only a semester contribution (the DAAD page says Baden-Württemberg and some Bavarian universities do charge non-EU students).`, `wahan ki zyadatar state universities mein tuition fee nahi lagti, sirf semester contribution (DAAD page ke hisaab se Baden-Württemberg aur Bavaria ki kuch universities non-EU students se fee leti hain).`, `वहाँ की ज़्यादातर सरकारी यूनिवर्सिटी में ट्यूशन फीस नहीं लगती, सिर्फ़ सेमेस्टर योगदान (DAAD पेज के अनुसार बाडेन-वुर्टेमबर्ग और बवेरिया की कुछ यूनिवर्सिटी EU से बाहर के छात्रों से फीस लेती हैं)।`, lang);
+      sources.push(DE_FEES_SOURCE);
+      if (!livingAlike(pair) && lowerLiving(pair) === 1 - i) { why += " " + dmy(`${on}'s first-year living money is lower (see the figures in the table above), so look at both together.`, `${on} mein pehle saal ka rehna kam hai (upar ki table ke figures dekhiye); dono ko saath dekhiye.`, `${on} में पहले साल का रहना कम है (ऊपर की तालिका के आंकड़े देखिए); दोनों को साथ देखिए।`, lang); sources.push(figureSource(other)); }
+    } else {
+      why = dmy(`its first-year living money is lower (see the figures in the table above); fees come on top and differ by university.`, `wahan pehle saal ka rehne ka kharcha kam hai (upar ki table ke figures dekhiye); fees alag se lagti hai aur university ke hisaab se badalti hai.`, `वहाँ पहले साल का रहने का खर्च कम है (ऊपर की तालिका के आंकड़े देखिए); फीस अलग से लगती है और यूनिवर्सिटी के हिसाब से बदलती है।`, lang);
+      sources.push(figureSource(other));
+    }
   } else {
     why = dmy(`${LEAN_STAY[lean.id]![lang]}, longer than in ${on}.`, `${LEAN_STAY[lean.id]![lang]}, jo ${on} se lamba hai.`, `${LEAN_STAY[lean.id]![lang]}, जो ${on} से लंबा है।`, lang);
-    pair.forEach((f) => sources.push(workSource(STAY_RULES.find((r) => r.id === LEAN_STAY_RULE[f.id])!)));
+    sources.push(...workSources(pair));
   }
   const head = dmy(`${ln} fits that better, because ${why}`, `Iske liye ${ln} zyada fit baithta hai, kyunki ${why}`, `इसके लिए ${ln} ज़्यादा ठीक बैठता है, क्योंकि ${why}`, lang);
   const keep = dmy(`${on} stays a real option; the decision is yours.`, `${on} bhi ek sahi option hai; faisla aapka hai.`, `${on} भी एक सही विकल्प है; फैसला आपका है।`, lang);
-  const ask = dmy(`Would you like the next step for ${ln}, or to weigh something else that matters to you?`, `Kya aap ${ln} ke liye agla kadam dekhna chahenge, ya kuch aur tolna chahenge jo aapke liye zaruri hai?`, `क्या आप ${ln} के लिए अगला कदम देखना चाहेंगे, या कुछ और तौलना चाहेंगे जो आपके लिए ज़रूरी है?`, lang);
-  const others = PICK_CHIPS[lang].filter((_, k) => (["cost", "english", "work"] as const)[k] !== pref).slice(0, 2);
-  return { message: [head, keep, ask].join("\n\n"), sources, chips: [PICK_NEXT[lang], ...others], lean: lean.id };
+  const guide = hasGuide(lean.id);
+  const ask = guide ? dmy(`Would you like the next step for ${ln}, or to weigh something else that matters to you?`, `Kya aap ${ln} ke liye agla kadam dekhna chahenge, ya kuch aur tolna chahenge jo aapke liye zaruri hai?`, `क्या आप ${ln} के लिए अगला कदम देखना चाहेंगे, या कुछ और तौलना चाहेंगे जो आपके लिए ज़रूरी है?`, lang) : dmy(`Would you like to weigh something else that matters to you?`, `Kya aap kuch aur tolna chahenge jo aapke liye zaruri hai?`, `क्या आप कुछ और तौलना चाहेंगे जो आपके लिए ज़रूरी है?`, lang);
+  return { message: [head, keep, ask].join("\n\n"), sources, chips: [...(guide ? [PICK_NEXT[lang]] : []), ...others].slice(0, 3), lean: lean.id };
 }
 /**
- * The checked reply of the three steps, or undefined (the present path then runs). Step 1: `text` is the open ask. Step 2: `text` states what matters and `told` holds the pair of the earlier question.
- * Step 3: `nextStep` and `told` holds the pair and the preference: the study guide of the leaned country (Ireland: its guide, with the level question last; Germany: the application steps).
+ * The checked reply of the three steps, or undefined (the present path then runs). Step 1: `text` is the open ask (a different pair after an earlier one gets its own card). Step 2: `text` states what matters
+ * and `told` holds the pair of the earlier question; a changed wish leans again. Step 3: `nextStep` and `told` holds the pair and the wish: the study guide of the leaned country (Ireland: its guide, with the level
+ * question last; Germany: the application steps).
  */
 export function pickReplyFor(text: string, lang: Lang, told: PickTold | undefined, nextStep: boolean, level?: "bachelor" | "master"): { message: string; sources: Source[]; chips: { label: string; ask: string }[]; guide?: "ie" } | undefined {
   const own = pickOpenAsk(text);
-  if (own && told === undefined) return pickCard(own, lang);
+  if (own) return pickCard(own, lang);
   if (told === undefined) return undefined;
   const pair = told.ids.map((id) => FIGURES.find((f) => f.id === id)!);
   if (pair.some((f) => f === undefined)) return undefined;
   const pref = pickPreference(text);
-  if (pref !== undefined && told.pref === undefined) { const l = pickLean(pair, pref, lang); return l ? { message: l.message, sources: l.sources, chips: l.chips } : undefined; }
+  if (pref !== undefined) { const l = pickLean(pair, pref, lang); return { message: l.message, sources: l.sources, chips: l.chips }; }
   if (nextStep && told.pref !== undefined) {
     const i = pickLeanIndex(pair, told.pref);
     if (i === undefined) return undefined;

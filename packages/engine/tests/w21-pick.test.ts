@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
+import { isNextStepAsk } from "../src/student/classify.js";
 import { pickOpenAsk, pickPreference, pickTold, pickLeanIndex, pickReplyFor, FIGURES } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
@@ -53,7 +54,7 @@ const WISH: Record<L, Record<"english" | "cost" | "work", string>> = {
   hi: { english: "मेरे लिए अंग्रेज़ी में पढ़ाई सबसे ज़रूरी है", cost: "मेरे लिए कम खर्च सबसे ज़रूरी है", work: "मेरे लिए डिग्री के बाद काम सबसे ज़रूरी है" },
 };
 const NEXT: Record<L, string> = { en: "fine, what is my next step?", "hi-Latn": "ok, mera agla kadam kya hai?", hi: "मेरा अगला कदम क्या है?" };
-const OFFICIAL = /^https:\/\/(?:[a-z0-9-]+\.)*(?:gov\.uk|canada\.ca|gov\.au|govt\.nz|immigration\.govt\.nz|studyaustralia\.gov\.au|daad\.de|educationinireland\.com|irishimmigration\.ie|ie|de|europa\.eu|aps-india\.de|uni-assist\.de|britishcouncil\.org|educanada\.ca|diplo\.de|auswaertiges-amt\.de|ec\.europa\.eu|gc\.ca|nz|studyinnl\.org|ind\.nl|visasimplified\.com)(?:\/|$)/u;
+const OFFICIAL = /^https:\/\/(?:[a-z0-9-]+\.)*(?:gov\.uk|canada\.ca|gov\.au|govt\.nz|immigration\.govt\.nz|studyaustralia\.gov\.au|daad\.de|educationinireland\.com|irishimmigration\.ie|ie|de|europa\.eu|aps-india\.de|uni-assist\.de|britishcouncil\.org|educanada\.ca|diplo\.de|make-it-in-germany\.com|auswaertiges-amt\.de|ec\.europa\.eu|gc\.ca|nz|studyinnl\.org|ind\.nl)(?:\/|$)/u;
 const sourcesOfficial = (urls: string[], why: string): void => { assert.ok(urls.length > 0, why); for (const u of urls) assert.match(u, OFFICIAL, `${why}: ${u}`); };
 const asCtx = (steps: { q: string; a: string }[]) => steps.map((x) => ({ q: x.q, a: x.a }));
 
@@ -102,17 +103,17 @@ test("w21 pick B: the first card has one lead, the table, one question and three
     assert.equal(parts.length, 3, c.message);
     assert.match(parts[1]!, /^(?:First-year living money|Pehle saal|पहले साल)/u);
     assert.equal((c.message.match(/\?/gu) ?? []).length, 1, c.message);
-    assert.equal(c.chips.length, 3);
+    assert.equal(c.chips.length, p.key === "ca-au" ? 2 : 3);
     for (const bad of [/better than|best choice|you should (?:choose|go)|cheaper|sasta|सस्ता/iu]) assert.doesNotMatch(parts[0]!, bad);
     sourcesOfficial(c.sources.map((x) => x.url ?? ""), `${p.key} ${l}`);
     for (const k of ["english", "cost", "work"] as const) {
       const lean = pickReplyFor(WISH[l][k], l, { ids: [...p.ids] as [string, string] }, false);
       const want = p.leans[k];
-      if (want === undefined) { assert.equal(lean, undefined, `${p.key} ${l} ${k}`); continue; }
       assert.ok(lean, `${p.key} ${l} ${k}`);
+      if (want === undefined) { assert.doesNotMatch(lean.message, /fits that better|zyada fit baithta|ज़्यादा ठीक बैठता/u, lean.message); assert.match(lean.message, /(?:The decision is yours\.|Faisla aapka hai\.|फैसला आपका है।)$/u, lean.message); continue; }
       assert.ok(lean.message.includes(p.names[l][want]!), lean.message);
       assert.ok(lean.message.includes(p.names[l][1 - want]!), "the other stays named: " + lean.message);
-      assert.equal(lean.chips.length, 3);
+      assert.ok(lean.chips.length >= 1 && lean.chips.length <= 3);
       assert.ok(lean.chips[0]!.ask.length > 0);
       sourcesOfficial(lean.sources.map((x) => x.url ?? ""), `${p.key} ${l} ${k} lean`);
     }
@@ -121,7 +122,7 @@ test("w21 pick B: the first card has one lead, the table, one question and three
 });
 test("w21 pick B: 'cheaper' is never said, and the lean for cost between two fee-charging countries rests on the figures it shows", () => {
   const m = pickReplyFor(WISH.en.cost, "en", { ids: ["uk_living_funds", "ca_living_funds"] }, false)!.message;
-  assert.match(m, /^UK fits that better, because its first-year living money is lower, about ₹\d/u);
+  assert.match(m, /^UK fits that better, because its first-year living money is lower \(see the figures/u);
   assert.doesNotMatch(m, /cheaper/u);
 });
 test("w21 pick B: the next step goes to the guide of the leaned country, the level question last", () => {
@@ -177,4 +178,86 @@ test("w21 pick C: close misses keep the present path", async () => {
   assert.doesNotMatch(r.message, /The choice is yours/u);
   const r2 = await guest("I prefer English-speaking countries", [], {});
   assert.doesNotMatch(r2.message, /fits that better/u);
+});
+
+// ---------------------------------------------------------------- D. review repairs (30 Dec)
+const PLACES: Record<L, Record<string, string>> = {
+  en: { de_blocked_account: "Germany", ie_living_funds: "Ireland", uk_living_funds: "UK", ca_living_funds: "Canada", au_living_funds: "Australia", nz_living_funds: "New Zealand" },
+  "hi-Latn": { de_blocked_account: "Germany", ie_living_funds: "Ireland", uk_living_funds: "UK", ca_living_funds: "Canada", au_living_funds: "Australia", nz_living_funds: "New Zealand" },
+  hi: { de_blocked_account: "जर्मनी", ie_living_funds: "आयरलैंड", uk_living_funds: "यूके", ca_living_funds: "कनाडा", au_living_funds: "ऑस्ट्रेलिया", nz_living_funds: "न्यूज़ीलैंड" },
+};
+const SUBJ: Record<L, (a: string, b: string) => string> = { en: (a, b) => `${a} or ${b} for engineering?`, "hi-Latn": (a, b) => `Engineering ke liye ${a} ya ${b}?`, hi: (a, b) => `इंजीनियरिंग के लिए ${a} या ${b}?` };
+test("w21 pick D: every chip the card or a lean offers is answered, for every pair, language and wish", () => {
+  const ids = Object.keys(PLACES.en);
+  let walked = 0;
+  for (let i = 0; i < ids.length; i++) for (let j = 0; j < ids.length; j++) {
+    if (i === j) continue;
+    for (const l of LANGS) {
+      const pair: [string, string] = [ids[i]!, ids[j]!], ask = SUBJ[l](PLACES[l][ids[i]!]!, PLACES[l][ids[j]!]!);
+      const card = pickReplyFor(ask, l, undefined, false);
+      assert.ok(card, `card ${ask}`);
+      assert.ok(card.chips.length >= 2 && card.chips.length <= 3, ask);
+      assert.equal((card.message.match(/\?/gu) ?? []).length, 1, card.message);
+      for (const c of card.chips) {
+        const pref = pickPreference(c.ask)!;
+        assert.ok(pref, `chip ${c.ask}`);
+        const lean = pickReplyFor(c.ask, l, { ids: pair }, false);
+        assert.ok(lean, `lean ${ask} / ${c.ask}`);
+        for (const c2 of lean.chips) {
+          walked++;
+          const p2 = pickPreference(c2.ask);
+          if (p2 !== undefined) assert.ok(pickReplyFor(c2.ask, l, { ids: pair, pref }, false), `re-lean ${ask} / ${c.ask} / ${c2.ask}`);
+          else { assert.ok(isNextStepAsk(c2.ask, true), c2.ask); assert.ok(pickReplyFor(c2.ask, l, { ids: pair, pref }, true), `next ${ask} / ${c.ask}`); }
+        }
+      }
+      // typed anyway: the English wish between two English-speaking countries is answered, and says it does not separate them
+      const eng = pickReplyFor(WISH[l].english, l, { ids: pair }, false);
+      assert.ok(eng, `english ${ask}`);
+      const enChip = card.chips.some((c) => pickPreference(c.ask) === "english");
+      assert.equal(enChip, !(ids[i] !== "de_blocked_account" && ids[j] !== "de_blocked_account"), `english chip only where one is not English-speaking: ${ask}`);
+    }
+  }
+  assert.ok(walked > 250, String(walked));
+});
+test("w21 pick D: work after the degree is told by level, or as the same, with no invented lean", () => {
+  const deIe = pickReplyFor(WISH.en.work, "en", { ids: ["de_blocked_account", "ie_living_funds"] }, false)!.message;
+  assert.match(deIe, /For a bachelor's, Germany's up to 18 months is longer than Ireland's 12\. For a master's, Ireland's up to 24 months is longer than Germany's 18\. The decision is yours\.$/u);
+  const same = pickReplyFor(WISH.en.work, "en", { ids: ["de_blocked_account", "uk_living_funds"] }, false)!.message;
+  assert.match(same, /they are the same: both allow up to 18 months\./u);
+  assert.doesNotMatch(same, /fits that better/u);
+  const both = pickReplyFor(WISH.en.english, "en", { ids: ["ca_living_funds", "au_living_funds"] }, false)!.message;
+  assert.match(both, /^Both are English-speaking countries, so this does not separate them\. What does: /u);
+});
+test("w21 pick D: a changed wish leans again; the next step is offered only where a guide stands", () => {
+  const ie = { ids: ["de_blocked_account", "ie_living_funds"] as [string, string] };
+  const eng = pickReplyFor(WISH.en.english, "en", ie, false)!;
+  assert.match(eng.message, /^Ireland fits that better/u);
+  assert.ok(eng.chips.some((c) => isNextStepAsk(c.ask, true)));
+  const cost = pickReplyFor(WISH.en.cost, "en", { ...ie, pref: "english" }, false)!;
+  assert.match(cost.message, /^Germany fits that better/u);
+  assert.match(cost.message, /Ireland's first-year living money is lower \(see the figures/u);
+  assert.equal(pickTold(["Germany or Ireland for computer science?", WISH.en.english, WISH.en.cost])?.pref, "cost");
+  const uk = pickReplyFor(WISH.en.cost, "en", { ids: ["uk_living_funds", "ca_living_funds"] }, false)!;
+  assert.ok(!uk.chips.some((c) => isNextStepAsk(c.ask, true)), "UK has no guide, so no next-step chip");
+  assert.equal(pickReplyFor(NEXT.en, "en", { ids: ["uk_living_funds", "ca_living_funds"], pref: "cost" }, true), undefined);
+});
+test("w21 pick D: English is told only as the sources allow", () => {
+  const card = (a: string, b: string) => pickReplyFor(`${a} or ${b} for engineering?`, "en", undefined, false)!.message;
+  assert.match(card("Germany", "Ireland"), /English is the everyday language in Ireland/u);
+  assert.doesNotMatch(card("Germany", "UK"), /everyday language/u);
+  assert.match(card("Germany", "UK"), /UK is an English-speaking country/u);
+  assert.match(card("Germany", "Canada"), /Canada is English-speaking outside mainly French-speaking Quebec/u);
+  for (const x of ["UK", "Australia", "New Zealand", "Canada"]) assert.doesNotMatch(pickReplyFor(WISH.en.english, "en", { ids: ["de_blocked_account", { UK: "uk_living_funds", Australia: "au_living_funds", "New Zealand": "nz_living_funds", Canada: "ca_living_funds" }[x]!] }, false)!.message, /everyday language/u, x);
+});
+test("w21 pick D: a new pair after an earlier pair gets its own card; a long text gets none; alike living money is no lean", () => {
+  assert.match(pickReplyFor("Canada or Australia for business?", "en", { ids: ["de_blocked_account", "ie_living_funds"] }, false)!.message, /Canada/u);
+  assert.equal(pickOpenAsk("Germany or Ireland for computer science?" + " ".repeat(5) + "x".repeat(300)), undefined);
+  assert.equal(pickOpenAsk(("Germany or Ireland for computer science? " + "a ".repeat(200)).trim()), undefined);
+  assert.equal(pickPreference("I prefer English-speaking countries" + " very".repeat(80)), undefined);
+  // New Zealand 20,000 NZD and Canada: within 10%? no; UK and Australia are not alike either; check the rule on a constructed pair
+  const f = (id: string) => FIGURES.find((x) => x.id === id)!;
+  for (const [a, b] of [["uk_living_funds", "ca_living_funds"], ["au_living_funds", "nz_living_funds"], ["ca_living_funds", "nz_living_funds"], ["ie_living_funds", "nz_living_funds"]] as const) {
+    const i = pickLeanIndex([f(a), f(b)], "cost"), m = pickReplyFor(WISH.en.cost, "en", { ids: [a, b] }, false)!.message;
+    assert.equal(i === undefined, /about the same/u.test(m), `${a} ${b}: ${m}`);
+  }
 });
