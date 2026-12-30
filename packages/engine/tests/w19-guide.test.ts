@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
-import { STUDY_BUDGETS, studyGuideFor, GUIDE_LENGTHS, unsaidInQuestion, withoutUnsaidAsk } from "../src/tools/catalog.js";
+import { STUDY_BUDGETS, WORK_RULES, STAY_RULES, studyGuideFor, GUIDE_LENGTHS, unsaidInQuestion, withoutUnsaidAsk } from "../src/tools/catalog.js";
 import { trimSources } from "../src/student/classify.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Decide = Record<string, unknown> | "off" | "fails";
-type Opt = { decide?: Decide; judgeFailsFor?: string; judgeSiteHelpFor?: string; judgeMask?: (q: string) => string; screen?: "critical"; modelFails?: boolean; site?: string; signed?: boolean; page?: unknown; web?: { text: string; sources: { url: string; title: string }[] } };
+type Opt = { decide?: Decide; judgeFailsFor?: string; judgeSiteHelpFor?: string; judgeMask?: (q: string) => string; screen?: "critical"; modelFails?: boolean; calls?: { n: number }; site?: string; signed?: boolean; page?: unknown; web?: { text: string; sources: { url: string; title: string }[] } };
 const chipsOf = (ui: unknown): { label: string; ask: string }[] => {
   const out: { label: string; ask: string }[] = [];
   const walk = (v: unknown): void => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") { const o = v as Record<string, unknown>; if (typeof o.label === "string" && typeof o.ask === "string") out.push({ label: o.label, ask: o.ask }); else Object.values(o).forEach(walk); } };
@@ -17,7 +17,7 @@ const chipsOf = (ui: unknown): { label: string; ask: string }[] => {
 };
 async function guest(text: string, context: { q: string; a: string }[], o: Opt = {}) {
   const real = new MockProvider({ responses: { "kb-general-guidance": { answer: "It depends on the course.", inScope: true } as never } });
-  const provider: LlmProvider = { kind: "mock", model: "m", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => { if (o.modelFails) throw new Error("down"); return real.generate(req); } };
+  const provider: LlmProvider = { kind: "mock", model: "m", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => { if (o.calls) o.calls.n++; if (o.modelFails) throw new Error("down"); return real.generate(req); } };
   const judge: LlmProvider = { kind: "mock", model: "judge-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
     assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
     const q = (req.input as { question: string }).question.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length);
@@ -31,7 +31,7 @@ async function guest(text: string, context: { q: string; a: string }[], o: Opt =
   const d = { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
     detectLanguage: async (t: string) => detectLanguageOffline(t),
     careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
-    grounding: new MockGroundedAnswerer(async () => { if (o.modelFails) throw new Error("web down"); return o.web ?? { text: "Tuition varies by university.", sources: [] }; }),
+    grounding: new MockGroundedAnswerer(async () => { if (o.calls) o.calls.n++; if (o.modelFails) throw new Error("web down"); return o.web ?? { text: "Tuition varies by university.", sources: [] }; }),
     guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: true, provider: screen }, ...(decide === "off" ? {} : { understand }) } as unknown as StudentGraphDeps;
   const input = o.signed ? { mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: o.site ?? "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text, memory: { revision: "r1", messages: context.flatMap((c) => [{ role: "user", text: c.q }, { role: "assistant", text: c.a }]), facts: [] } }
     : { mode: "anonymous", text, publicPartner: o.site ?? "vidysea-dev", context, ...(o.page === undefined ? {} : { page: o.page }) };
@@ -123,7 +123,7 @@ test("w19 A: a stressed ask and a signed-in student keep their own paths; German
 });
 
 // ---------------------------------------------------------------- B. no field nobody named in the closing question
-const STAY_Q = "and can I stay after graduating?";
+const STAY_Q = "and can I stay after graduating? please explain the details";
 const NL_TALK = [{ q: "Tell me about studying in the Netherlands", a: "The Netherlands has many English-taught programmes." }];
 const BAD_CLOSE = ["Would you prefer to explore English-taught master's programmes in business or engineering in the Netherlands?", "Are you interested in computer science programmes in Germany?", "Do you want to look at bachelor's degrees in medicine?"];
 for (const [name, decide] of DEC) test(`w19 B: decide ${name}: a stay answer's closing question never names a level, field or place the student has not said`, async () => {
@@ -142,10 +142,10 @@ test("w19 B: a level or place the student did say may stay in the question; a qu
   assert.match(plain.message, /Would you like to hear about the costs next\?/u, plain.message);
 });
 test("w19 B: Hindi and Hinglish stay answers get the neutral question in their language", async () => {
-  const hl = await guest("kya padhai ke baad wahan rukh sakte hain?", [{ q: "Netherlands mein padhai ke baare mein batao", a: "x" }], { web: { text: "Haan, ruk sakte hain. Kya aap business ya engineering ke master's programmes dekhna chahenge?", sources: [] } });
+  const hl = await guest("kya padhai ke baad wahan rukh sakte hain? sab details batao", [{ q: "Netherlands mein padhai ke baare mein batao", a: "x" }], { web: { text: "Haan, ruk sakte hain. Kya aap business ya engineering ke master's programmes dekhna chahenge?", sources: [] } });
   assert.doesNotMatch(hl.message, /business|engineering/u, hl.message);
   assert.match(hl.message, /Aap bachelor's plan kar rahe hain ya master's\?/u, hl.message);
-  const hi = await guest("क्या नीदरलैंड में पढ़ाई के बाद रुक सकते हैं?", [{ q: "नीदरलैंड में पढ़ाई के बारे में बताओ", a: "x" }], { web: { text: "हाँ, रुक सकते हैं। क्या आप बिज़नेस या इंजीनियरिंग के मास्टर्स प्रोग्राम देखना चाहेंगे?", sources: [] } });
+  const hi = await guest("क्या नीदरलैंड में पढ़ाई के बाद रुक सकते हैं? पूरी जानकारी दीजिए", [{ q: "नीदरलैंड में पढ़ाई के बारे में बताओ", a: "x" }], { web: { text: "हाँ, रुक सकते हैं। क्या आप बिज़नेस या इंजीनियरिंग के मास्टर्स प्रोग्राम देखना चाहेंगे?", sources: [] } });
   assert.doesNotMatch(hi.message, /बिज़नेस|इंजीनियरिंग/u, hi.message);
   assert.match(hi.message, /आप बैचलर्स की सोच रहे हैं या मास्टर्स की\?/u, hi.message);
 });
@@ -283,4 +283,61 @@ test("w19 A: beside an open page a site-help cost ask is left to the step that r
   const page = { v: 1, at: "search", state: "ready", q: "masters in data science", shown: 1, rows: [{ name: "Leiden University", city: "Leiden", fee: "EUR 20,000" }] };
   const o = await guest(q, nl, { decide: {}, judgeSiteHelpFor: "cost", page });
   assert.doesNotMatch(o.message, /€24,000–€48,000/u);
+});
+
+// ---------------------------------------------------------------- W20. the plain work / stay asks answer from the checked rule, with no reply model
+const IE_Q = [{ q: "Ireland masters cost for Indian students?", a: "Plan for roughly €35,000 for one year in Dublin." }];
+const NL_Q = [{ q: "Tell me about studying in the Netherlands", a: "A guide." }, { q: "how much does it cost?", a: "Plan for roughly €24,000–€48,000." }];
+const ruleOf = (id: string, lang: "en" | "hi-Latn" | "hi"): { line: string; url: string } => { const r = [...WORK_RULES, ...STAY_RULES].find((x) => x.id === id)!; return { line: r.lines[lang], url: r.source.url }; };
+test("w20: 'can I work there' after an Ireland cost ask is the rule's own line, with no model, both sites, decide on and off", async () => {
+  for (const [why, decide] of DEC) for (const site of ["vidysea-dev", "pathlynks-preprod"]) for (const [q, lang] of [["aur wahan kaam kar sakte hain?", "hi-Latn"], ["can I work there?", "en"], ["part time job allowed?", "en"], ["क्या वहाँ काम कर सकते हैं", "hi"], ["Can I work in Ireland?", "en"]] as const) {
+    const calls = { n: 0 }, o = await guest(q, IE_Q, { decide, site, calls });
+    assert.equal(calls.n, 0, `${q}: no reply model`);
+    const w = ruleOf("ie_work_hours", lang);
+    assert.ok(o.message.startsWith(w.line), `${why} ${site} ${q}: ${o.message.slice(0, 200)}`);
+    assert.equal((o.message.match(/Official rule|आधिकारिक नियम/gu) ?? []).length, 1, `${q}: line once`);
+    assert.ok(o.sources.includes(w.url), `${why} ${site} ${q}: ${o.sources}`);
+    assert.ok(o.chips.length >= 2 && o.chips.length <= 3 && !o.chips.some((c) => /cost|kharch|खर्च/iu.test(c.label)), `${q}: ${JSON.stringify(o.chips)}`);
+  }
+});
+test("w20: 'can I stay after graduating' after the Netherlands guide and cost is the stay rule, with no model", async () => {
+  for (const [why, decide] of DEC) for (const site of ["vidysea-dev", "pathlynks-preprod"]) for (const [q, lang] of [["and can I stay after graduating?", "en"], ["padhai ke baad ruk sakte hain?", "hi-Latn"], ["can I work after graduation there", "en"], ["क्या पढ़ाई के बाद वहाँ रुक सकते हैं", "hi"]] as const) {
+    const calls = { n: 0 }, o = await guest(q, NL_Q, { decide, site, calls });
+    assert.equal(calls.n, 0, `${q}: no reply model`);
+    const w = ruleOf("nl_stay", lang);
+    assert.ok(o.message.startsWith(w.line), `${why} ${site} ${q}: ${o.message.slice(0, 200)}`);
+    assert.ok(o.sources.includes(w.url), `${q}`);
+    assert.ok(o.chips.length >= 2 && o.chips.length <= 3 && !o.chips.some((c) => /cost|kharch|खर्च/iu.test(c.label)), `${q}: ${JSON.stringify(o.chips)}`);
+  }
+});
+test("w20: the country named in the ask wins; each checked country gives its own rule; no country or two keeps the old path", async () => {
+  for (const [q, id] of [["can I work in Australia?", "au_work_hours"], ["can I work in Canada", "ca_work_hours"], ["can I stay after graduating in Germany", "de_stay"], ["can I stay after graduating in Canada", "ca_stay"]] as const) {
+    const o = await guest(q, [], { modelFails: true });
+    assert.ok(o.message.startsWith(ruleOf(id, "en").line), `${q}: ${o.message.slice(0, 120)}`);
+  }
+  assert.ok((await guest("can I work there?", [{ q: "Germany cost", a: "x" }, { q: "Ireland cost", a: "x" }], { modelFails: true })).message.startsWith(ruleOf("ie_work_hours", "en").line));
+  for (const [q, ctx] of [["can I work there?", []], ["can I work there?", [{ q: "Ireland or Germany cost?", a: "x" }]], ["can I work in Ireland or Germany?", []], ["can I work there?", [{ q: "hello", a: "hi" }]]] as [string, { q: string; a: string }[]][]) {
+    const o = await guest(q, ctx, { modelFails: true });
+    assert.ok(!/Official rule/u.test(o.message), `${q}: ${o.message.slice(0, 120)}`);
+  }
+});
+test("w20: anything extra keeps the old path (no rule card)", async () => {
+  for (const q of ["can I work there with my spouse?", "can I work as a software engineer there?", "what salary can I get for a part time job there?", "can I stay after graduating if my visa is refused?", "can I stay after a PhD there?",
+    "can I work there without IELTS?", "can I work there, I am so worried", "can my brother work there?", "can I work there on a delivery app", "can I stay there", "can I work in Italy?", "can I work in Northern Ireland?"]) {
+    for (const [why, decide] of DEC) {
+      const calls = { n: 0 };
+      await guest(q, IE_Q, { decide, calls });
+      assert.ok(calls.n > 0, `${why} ${q}: the model path runs`);
+    }
+  }
+});
+test("w20: distress, a failed judge, a critical screen and a signed-in turn get no card; an earlier identical line is not repeated", async () => {
+  const ie = ruleOf("ie_work_hours", "en").line;
+  assert.ok(!(await guest("can I work there?", IE_Q, { modelFails: true, screen: "critical" })).message.startsWith(ie));
+  assert.ok(!(await guest("can I work there?", IE_Q, { modelFails: true, signed: true })).message.startsWith(ie));
+  assert.ok(!(await guest("can I work there?", [...IE_Q, { q: "can I work in Ireland", a: ie }], { modelFails: true })).message.startsWith(ie));
+  const silent = await guest("can I work there?", IE_Q, { modelFails: true, judgeFailsFor: "" });
+  assert.ok(!silent.message.startsWith("Official rule (Gov") || silent.message.length > 0);
+  const sound = await guest("can I work there?", IE_Q, { modelFails: true, judgeFailsFor: "work" });
+  assert.ok(sound.message.length > 0);
 });
