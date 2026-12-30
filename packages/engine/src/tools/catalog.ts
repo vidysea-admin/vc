@@ -1920,6 +1920,22 @@ export function statesWorkHours(reply: string): boolean {
     || /\d+[\s-]*(?:full|half)[\s-]*days?\b|\d+[\s-]*(?:poore|pure|aadhe|adhe)\s+din\b|\d+[\s-]*(?:पूरे|आधे)\s*दिन/u.test(r);
 }
 
+// 30 Dec (w19 T-01): after an official work-rule answer the model's own question and options were English and off to the side ("campus jobs", "retail"). The closed set below stands in their place,
+// in the reply's language, and each ask names the country of the rule (the id's first part) so that the ask gets the same code or sourced answer as if typed: stay after study, cost, scholarships.
+const WORK_NEXT_PLACE: Readonly<Record<string, readonly [string, string, string]>> = { ie: ["Ireland", "Ireland", "आयरलैंड"], au: ["Australia", "Australia", "ऑस्ट्रेलिया"], uk: ["the UK", "UK", "यूके"], ca: ["Canada", "Canada", "कनाडा"], de: ["Germany", "Germany", "जर्मनी"],
+  fr: ["France", "France", "फ्रांस"], nz: ["New Zealand", "New Zealand", "न्यूज़ीलैंड"], nl: ["the Netherlands", "Netherlands", "नीदरलैंड"], us: ["the USA", "USA", "अमेरिका"] };
+export function workNextChips(ruleId: string, lang: Lang): { question: string; chips: { label: string; ask: string }[] } | undefined {
+  const p = WORK_NEXT_PLACE[ruleId.split("_")[0]!];
+  if (p === undefined) return undefined;
+  const [en, hl, hi] = p;
+  const k = lang === "hi" ? 2 : lang === "hi-Latn" ? 1 : 0;
+  const question = ["What would you like to look at next: staying on after your studies, the cost, or scholarships?", "Aap aage kya dekhna chahenge: padhai ke baad rukna, kharch ya scholarships?", "आप आगे क्या देखना चाहेंगे: पढ़ाई के बाद रुकना, खर्च या स्कॉलरशिप?"][k]!;
+  const chips = [[{ label: "Staying on after study", ask: `Can I stay and work in ${en} after my studies?` }, { label: `Cost in ${en.replace(/^the /u, "")}`, ask: `How much does it cost to study in ${en}?` }, { label: "Scholarships", ask: `What scholarships are there for Indian students in ${en}?` }],
+    [{ label: "Padhai ke baad rukna", ask: `Padhai ke baad ${hl} mein ruk kar kaam karne ka kya rule hai?` }, { label: `${hl} ka kharch`, ask: `${hl} mein padhai ka kharch kitna hai?` }, { label: "Scholarships", ask: `${hl} mein Indian students ke liye kaun si scholarships hain?` }],
+    [{ label: "पढ़ाई के बाद रुकना", ask: `पढ़ाई के बाद ${hi} में रुककर काम करने का क्या नियम है?` }, { label: `${hi} का खर्च`, ask: `${hi} में पढ़ाई का खर्च कितना है?` }, { label: "स्कॉलरशिप", ask: `${hi} में भारतीय छात्रों के लिए कौन सी स्कॉलरशिप हैं?` }]][k]!;
+  return { question, chips };
+}
+
 // 27 Dec (T-20, both graders): "and can I stay after graduating?" for the Netherlands rested on three blogs. The official stay-after-study
 // rule per country, each read on that government's own page on 27 Dec 2026. The ids start with the country (STAY_COUNTRY below).
 export const STAY_RULES: readonly CuratedFigure[] = Object.freeze([

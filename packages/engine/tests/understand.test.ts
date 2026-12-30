@@ -2098,10 +2098,12 @@ test("24 Dec: two fields the student names are compared with each other, whateve
     ["I am confused between engineering and medicine", "engineering", "medicine"],
     ["engineering aur medicine mein confuse hoon", "engineering", "medicine"],
     ["law or psychology?", "law", "psychology"],
+    ["I am confused between engineering and medicine after class 12", "engineering", "medicine"], // w19: any word outside the bare ask goes to the model, with the old hint
   ] as const) {
     for (const move of [WIDER, { move: "cross_question", question: "What do you enjoy?", options: ["Biology", "Maths"] } as Partial<DecideOutput>, undefined]) {
       const { message, sent } = await plGuest(text, move);
       assert.doesNotMatch(message, /nearby options|Biotechnology/u, text);
+      if (a === "engineering" && !text.includes("class 12")) { assert.match(message, /JEE/u, text); assert.match(message, /NEET-UG/u, text); continue; } // w19: the table writes this answer, no model hint
       assert.ok(sent.includes(`choosing between ${a} and ${b}`), `${text}: ${sent}`);
       assert.match(sent, /Speak about these two only/u);
     }
@@ -2165,8 +2167,8 @@ test("24 Dec: a follow-up carries every career the answer listed, whole, and com
 test("24 Dec: a choice after a stated liking carries the liking's closed words, and nothing else of the turn", async () => {
   const ctx = [{ q: "I like computers and drawing and my friend Zubin", a: "You could look at design or computer science." }], text = "should I pick design or computer science?";
   assert.equal(resolveGuestFollowUp(text, ctx), `${text} (about the earlier question: computers drawing)`);
-  const { sent } = await plGuest(text, undefined, [{ q: "I like computers and drawing", a: "ok" }]);
-  assert.match(sent, /They also spoke of computers, drawing:/u);
+  const { sent, message } = await plGuest(text, undefined, [{ q: "I like computers and drawing", a: "ok" }]);
+  assert.match(message, /Since you like both computers and drawing/u); assert.equal(sent, "[]"); // w19: the table writes this answer, no model hint
   for (const q of ["I do not like computers and drawing", "What is computer science?", "I like drawing but I want to end my life"])
     assert.doesNotMatch(resolveGuestFollowUp(text, [{ q, a: "ok" }]), /earlier question/u, q);
   const own = "design or computer science? I enjoy maths";
