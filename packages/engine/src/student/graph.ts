@@ -43,6 +43,7 @@
 import { cleanTitle, feeLimitAsked } from "./lang.js";
 import { isLeftAssessmentsAsk } from "./classify.js";
 import { trimSources } from "./classify.js"; // 30 Dec (w19)
+import { pickReplyFor, pickTold, type PickTold } from "../tools/catalog.js"; // 30 Dec (w21)
 import { studyGuideFor, withoutUnsaidAsk, namesListedSites, guestRuleAsk, ruleNextChips, earlierRulePlace, toldHomeHarm, askedKinds, rulesSaidIn } from "../tools/catalog.js"; // 30 Dec (w19)
 import { visaFundsReply, visaFundsEarlier, visaFundsPlain } from "../tools/catalog.js"; // 30 Dec (w21 visa)
 import { vidyseaNextSteps, pathlynksNextStep, assessmentsLeftText, SAVED_CAREERS_IN_PAGE, cheapestOnPage, CHEAPER_ASK_RE, CHEAPER_WORDS, FIRST_TWO_RE, type VyNextFacts } from "./lang.js";
@@ -4977,20 +4978,28 @@ const chipCareer = (ask: string, reply: string): string | undefined => { const o
 const withoutClosingQuestions = (message: string): string => message.split(/\n{2,}/u).map((p) => { const parts = p.trim().split(/(?<=[.!?।？])\s+/u); while (parts.length > 0 && /[?？]["”’)]*$/u.test(parts.at(-1)!)) parts.pop(); return parts.length > 0 && /[?？]["”’)]*$/u.test(p.trim()) ? parts.join(" ") : /[?？]["”’)]*$/u.test(p.trim()) ? "" : p; }).filter((p) => p !== "").join("\n\n");
 const guestFieldNextStep = (input: StudentTurnInput, lang: ReplyLang) => input.mode === "anonymous" && platformOfPartner(input.publicPartner) === "pathlynks" ? nextStepReply(input.text, lang) ?? fieldChoiceReply(input.text, lang, talkOf(input).likedBoth) : undefined;
 /** 30 Dec (w19): what a guest told earlier that the guide must keep: the level, and whether a subject or a number (a budget) was named. The masked input has no context, so the route stores it (`guideTold`) before the context is dropped. */
-type GuideTold = { level: "bachelor" | "master" | undefined; held: boolean; unsafe?: boolean; place?: string; asked?: string[]; said?: string[]; visa?: boolean; lastLang?: "hi" | "hi-Latn" | "en" };
+type GuideTold = { level: "bachelor" | "master" | undefined; held: boolean; unsafe?: boolean; place?: string; asked?: string[]; said?: string[]; visa?: boolean; lastLang?: "hi" | "hi-Latn" | "en"; pick?: PickTold };
 const textLang = (own: string): "hi" | "hi-Latn" | "en" => /\p{Script=Devanagari}/u.test(own) ? "hi" : /(?<![\p{L}\p{M}])(?:kitna|kitne|paisa|paise|dikhana|dikhane|hota|hai|liye|aur|ke)(?![\p{L}\p{M}])/iu.test(own) ? "hi-Latn" : "en";
 const guideToldOf = (input: StudentTurnInput): GuideTold => {
   const told = (input as { guideTold?: GuideTold }).guideTold;
   if (told) return told;
   const ctx = input.mode === "anonymous" ? input.context ?? [] : [];
-  return { level: givenLevel(input), held: ctx.some((c) => fieldIn(c.q) !== undefined || /\d/u.test(c.q)), unsafe: ctx.some((c) => sourceTurnUnsafe(c.q) || distressAsk(c.q) || stressSignal(c.q)) || toldHomeHarm(ctx.map((c) => c.q)), place: earlierRulePlace(ctx.map((c) => c.q)), asked: askedKinds(ctx.map((c) => c.q)), said: rulesSaidIn(ctx.map((c) => c.a ?? "")), visa: visaFundsEarlier(ctx.map((c) => c.q)), lastLang: textLang(ctx.at(-1)?.q ?? "") };
+  return { level: givenLevel(input), held: ctx.some((c) => fieldIn(c.q) !== undefined || /\d/u.test(c.q)), unsafe: ctx.some((c) => sourceTurnUnsafe(c.q) || distressAsk(c.q) || stressSignal(c.q)) || toldHomeHarm(ctx.map((c) => c.q)), place: earlierRulePlace(ctx.map((c) => c.q)), asked: askedKinds(ctx.map((c) => c.q)), said: rulesSaidIn(ctx.map((c) => c.a ?? "")), visa: visaFundsEarlier(ctx.map((c) => c.q)), lastLang: textLang(ctx.at(-1)?.q ?? ""), pick: pickTold(ctx.map((c) => c.q)) }; // 30 Dec (w21): the pair and the stated wish come from the earlier QUESTIONS only
 };
 /** 30 Dec (w19, T-20): the checked guide for a guest's open "tell me about studying in X" (the Netherlands, Ireland): one reply, the same on every device, before any library, web or model call. Never for a stressed
  *  text, and never when the guest already named a subject or a number (a budget) earlier: that talk keeps its own path. A level said earlier shapes it (that level's money, and the subject is asked). */
-const guestGuide = (input: StudentTurnInput, lang: ReplyLang, typed?: string): { message: string; sources: Source[]; chips: { label: string; ask: string }[] } | undefined => {
+const guestGuide = (input: StudentTurnInput, lang: ReplyLang, typed?: string): { message: string; sources: Source[]; chips: { label: string; ask: string }[]; pick?: true } | undefined => {
   if (input.mode !== "anonymous" || (input.publicPartner !== "pathlynks-preprod" && input.publicPartner !== "vidysea-dev") || stressSignal(input.text) || stressSignal(typed ?? "") || distressAsk(input.text)) return undefined;
   const told = guideToldOf(input);
   const l = replyLangIs(lang, "hi") ? "hi" : replyLangIs(lang, "hi-Latn") ? "hi-Latn" : "en";
+  // 30 Dec (w21, T-24): the open pick between two curated countries, the lean after "I prefer English-speaking countries", and the next step of the leaned country: checked cards, no model call.
+  if (told.unsafe !== true && (told.pick !== undefined || (!told.held && told.level === undefined))) {
+    const own = input.text.split(/\s*\((?:follow-up to: "|about the earlier question: )/iu)[0]!;
+    const ownOf = (x: string): string => x.split(/\s*\((?:follow-up to: "|about the earlier question: )/iu)[0]!;
+    // The typed words are read too: the privacy mask can turn an unusual spelling of a subject into a name tag.
+    const pk = pickReplyFor(input.text, l, told.pick, isNextStepAsk(own, true), told.level) ?? (typed !== undefined && typed !== input.text ? pickReplyFor(typed, l, told.pick, isNextStepAsk(ownOf(typed), true), told.level) : undefined);
+    if (pk) return { message: pk.message, sources: pk.sources, chips: pk.guide === "ie" ? questionChips("find", l, undefined, " (Ireland)") : pk.chips, pick: true };
+  }
   // 30 Dec (w20): the plain closed-word "can I work there?" / "can I stay after graduating?" answers from the checked rule of the one country (from the ask, else the guest's earlier questions); a subject or number said earlier does not matter here.
   const ruled = guestRuleAsk(input.text, told.place);
   if (ruled && told.unsafe !== true && !(told.said ?? []).includes(ruled.rule.id)) {
@@ -6115,7 +6124,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const rawStep = isNextStepAsk(input.text, true);
             // A language preference can resolve the preceding study comparison. Never search
             // past a rejected turn or add an older question to the general model context.
-            if (input.publicPartner === "vidysea-dev" && input.context?.length &&
+            if (input.publicPartner === "vidysea-dev" && input.context?.length && guestGuide(input, langState.replyLang ?? "en", input.text) === undefined && // 30 Dec (w21): the checked pick cards answer this first
                 judgeOwnVerdict === "general" && judged.masked === input.text && (!rawStep || ownMasked === input.text) &&
                 !floor.spans.length && !distressAsk(input.text) && replyLangIs(langState.replyLang, "en")) {
               // The judge must preserve every character. The local mask alone can fold
@@ -6250,7 +6259,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const toolContext = step ? cleared : input.context;
             const priorQ = toolContext?.at(-1)?.q;
             const carryCtx = priorQ !== undefined && !stressSignal(priorQ) && !catalogToolGuard(priorQ) ? toolContext : undefined;
-            const guestNoTool = catalogToolGuard(input.text) || (step && (masked === ownMasked || !carryCtx || catalogToolGuard(lastQ)));
+            const guestNoTool = catalogToolGuard(input.text) || (step && (masked === ownMasked || !carryCtx || catalogToolGuard(lastQ))) || (!stressSignal(input.text) && guestGuide(input, langState.replyLang ?? "en", input.text)?.pick === true); // 30 Dec (w21): a pick card carries no tool card
             const guestCarryTools = guestNoTool ? [] : intentToolsForTurn(masked, input.publicPartner, carryCtx).map((t) => t.id);
             const standaloneGeneral = judgeOwnVerdict === "general" && !floor.spans.length &&
               judged.masked === input.text && ownMasked === input.text && maskedInput.text === input.text;
@@ -6288,9 +6297,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             if (follow) return { ...langState, tool: "search_kb" as const, guestMasked: true, guestNoTool: true, studyBudget: follow.key };
             // 30 Dec (w19, live T-20): the same for a plain study-cost ask and the open "tell me about studying in the Netherlands": every word is on a closed list, so the checked card or guide answers, not a web text.
             const plain = stressSignal(input.text) ? undefined : studyBudgetOf(input.text);
-            if (plain || guestGuide(input, langState.replyLang ?? "en", input.text)) {
+            const guided = plain ? undefined : guestGuide(input, langState.replyLang ?? "en", input.text);
+            if (plain || guided) {
               gateLog("fallback", "answer");
-              const guestNoTool = catalogToolGuard(input.text);
+              const guestNoTool = catalogToolGuard(input.text) || guided?.pick === true; // 30 Dec (w21): a pick card carries no tool card
               const guestCarryTools = guestNoTool ? [] : intentToolsForTurn(input.text, input.publicPartner, undefined).map((t) => t.id);
               return { ...langState, tool: "search_kb" as const, ...(pathlynksGuest ? { guestInvite: firstGuestTurn } : {}), guestMasked: true, guestNoTool, guestCarryTools, studyBudget: plain };
             }
