@@ -151,7 +151,7 @@ test("w19 T-23: the same question in English, Hinglish and Hindi gives the same 
   for (const lang of LANGS) {
     const o = await guest(MBA[lang]("30"), []);
     assert.doesNotMatch(o.message, STIFF, o.message);
-    assert.match(o.message, lang === "hi" ? /^₹30 लाख में यूके ज़्यादा पास है, पर वहाँ भी थोड़ा कम पड़ेगा:\nएक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ₹32\.9–34 लाख, यानी कम से कम लगभग ₹2\.9 लाख और चाहिए।\n/u : lang === "hi-Latn" ? /^₹30 lakh mein UK zyada paas hai, par wahan bhi thoda kam padega:\nek saal ka MBA rehne ke saath poore course ke liye lagbhag ₹32\.9–34 lakh, yaani kam se kam lagbhag ₹2\.9 lakh aur chahiye\.\n/u : /^With ₹30 lakh the UK/u, o.message);
+    assert.match(o.message, lang === "hi" ? /^₹30 लाख में यूके ज़्यादा पास है, पर वहाँ भी थोड़ा कम पड़ेगा।\nएक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ₹32\.9–34 लाख पड़ता है, यानी कम से कम लगभग ₹2\.9 लाख और चाहिए।\n/u : lang === "hi-Latn" ? /^₹30 lakh mein UK zyada paas hai, par wahan bhi thoda kam padega\.\nEk saal ka MBA rehne ke saath poore course ke liye lagbhag ₹32\.9–34 lakh padta hai, yaani kam se kam lagbhag ₹2\.9 lakh aur chahiye\.\n/u : /^With ₹30 lakh the UK/u, o.message);
     assert.ok(Math.max(...o.message.split("\n\n")[0]!.split("\n").map((l) => l.length)) <= 160, o.message);
     if (lang !== "en") assert.match(o.message, lang === "hi" ? /\nऔर दूसरा साल हो तो उसका खर्च अलग।\n/u : /\nAur doosra saal ho to uska kharcha alag\.\n/u, o.message);
     const top = o.message.split("\n\n")[0]!;

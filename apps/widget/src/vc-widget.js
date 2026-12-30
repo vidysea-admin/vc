@@ -3479,7 +3479,9 @@
       var uk = MBA_TOTAL.exec(rows[3]), ca = MBA_TOTAL.exec(rows[7]), tail = MBA_RATE_TAIL.exec(nfc(lines[h + 9]));
       if (!uk || !ca || !tail || !tail.index) return null;
       var lead = lines.slice(0, h).join("\n").replace(/^\s+|\s+$/g, ""), leadN = nfc(lead);
-      if (leadN.indexOf(uk[1]) < 0 || leadN.indexOf(ca[1]) < 0) return null; // the lead must already say both totals; a table with no verdict stays open
+      // the lead must already say both totals (a range counts when both its ends stand there on their own); a table with no verdict stays open
+      var ends = /^₹([\d.]+)–([\d.]+) (\S+)$/.exec(uk[1]), says = function (sum) { return leadN.indexOf(sum) >= 0; };
+      if (!(says(uk[1]) || (ends && says("₹" + ends[1] + " " + ends[3]) && says("₹" + ends[2] + " " + ends[3]))) || !says(ca[1])) return null;
       var inside = lines.slice(h, h + 9).concat([tail[1]]).join("\n");
       if (NEVER_FOLD.test(nfc(inside))) return null;
       return [{ text: lead }, { title: FOLD_WORDS.parts[l], lang: ["en", "hi-Latn", "hi"][l], text: inside }, { text: [nfc(lines[h + 9]).slice(0, tail.index)].concat(lines.slice(h + 10)).join("\n") }];
