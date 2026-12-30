@@ -2811,6 +2811,25 @@ export const GUEST_OWN_DATA_REPEAT_TEXT: Readonly<Record<"pathlynks" | "plain", 
     hi: "यह भी साइन इन के बाद ही दिखेगा।",
   }),
 });
+/**
+ * 30 Dec (w17): the same ask a third time. The report line says what happens after sign-in (the report opens in the chat and on the page) and is not the
+ * second answer again. It never says that a result exists. Hindi and Hinglish not human-vetted.
+ */
+export const GUEST_OWN_DATA_THIRD_TEXT: Readonly<Record<"pathlynks" | "plain", Readonly<Record<ReplyLang, string>>>> = Object.freeze({
+  pathlynks: Object.freeze({
+    en: "After you sign in, your assessment report opens right here in the chat and on the \"Know Yourself\" page.",
+    "hi-Latn": "Sign in ke baad aapki assessment report yahin chat mein aur \"Know Yourself\" page par khulegi.",
+    hi: "साइन इन के बाद आपकी असेसमेंट रिपोर्ट यहीं चैट में और \"Know Yourself\" पेज पर खुलेगी।",
+  }),
+  plain: Object.freeze({
+    en: "Once you sign in, we can look at it together right here.",
+    "hi-Latn": "Sign in ke baad hum ise yahin saath mein dekh sakte hain.",
+    hi: "साइन इन के बाद हम इसे यहीं साथ में देख सकते हैं।",
+  }),
+});
+/** The short repeat was already given in this chat (an earlier answer starts with it). */
+export const ownDataRepeatGiven = (context: readonly { q: string; a: string }[] | undefined): boolean =>
+  (context ?? []).some((c) => (["pathlynks", "plain"] as const).some((k) => (["en", "hi-Latn", "hi"] as const).some((l) => c.a.trimStart().startsWith(GUEST_OWN_DATA_REPEAT_TEXT[k][l]))));
 /** The own-data sign-in text was already given in this chat: its opening sentence stands in one of the earlier answers. */
 export const ownDataTextGiven = (context: readonly { q: string; a: string }[] | undefined): boolean =>
   (context ?? []).some((c) => (["en", "hi-Latn", "hi"] as const).some((l) => c.a.trimStart().startsWith(GUEST_OWN_DATA_SIGN_IN_TEXT[l].split(/(?<=[.।])\s/u)[0]!)));
@@ -3061,6 +3080,12 @@ export function withoutClosedOffers(message: string): string {
   return changed ? out.trim() : message;
 }
 
+/** 30 Dec (w17, T-15): under an English-test answer for Canada the next steps are about the test itself (book it, when, retake), never documents or finding universities. Hindi and Hinglish not human-vetted. */
+export const EXAM_NEXT: Readonly<Record<ReplyLang, readonly (readonly [string, string])[]>> = Object.freeze({
+  en: [["Book the test", "How do I book the IELTS or TOEFL test for Canada?"], ["Test dates", "When can I take the IELTS or TOEFL test?"], ["Retake the test", "Can I retake the IELTS or TOEFL test if my score is low?"]],
+  "hi-Latn": [["Test book karna", "Canada ke liye IELTS ya TOEFL test kaise book karun?"], ["Test ki dates", "IELTS ya TOEFL test kab diya ja sakta hai?"], ["Dobara test dena", "Score kam ho to kya IELTS ya TOEFL dobara diya ja sakta hai?"]],
+  hi: [["टेस्ट बुक करना", "कनाडा के लिए IELTS या TOEFL टेस्ट कैसे बुक करूँ?"], ["टेस्ट की तारीखें", "IELTS या TOEFL टेस्ट कब दिया जा सकता है?"], ["दोबारा टेस्ट देना", "स्कोर कम हो तो क्या IELTS या TOEFL दोबारा दिया जा सकता है?"]],
+});
 /** 23 Dec (T-15): the English minimums three Canadian universities publish, each read on its own page on 23 Dec 2026. Other countries keep the plain "check the course page" line.
  *  Undefined for an exam none of them was read for. Hindi and Hinglish NOT human-vetted yet. */
 export function canadaScores(exams: string, lang: ReplyLang, masters = false, level?: "bachelor" | "master"): { message: string; chips: { label: string; ask: string }[]; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {

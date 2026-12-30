@@ -1775,8 +1775,8 @@ export function vcSelfInLang(message: string, lang: "hi" | "hi-Latn"): string | 
     // Review B nit (6 Dec): only the site's own links are carried into the translated text.
     if (!finder!.startsWith(`${VIDYSEA_PREPROD}/`) || !compare!.startsWith(`${VIDYSEA_PREPROD}/`)) return undefined;
     return lang === "hi"
-      ? `मैं Vidysea पर Virtual Counsellor हूँ, पढ़ाई और करियर के लिए एक AI गाइड; फ़ैसले आप ही लेते हैं।\n• करियर और कोर्स चुनने में मदद\n• भारत और विदेश की यूनिवर्सिटी, एडमिशन, IELTS जैसी परीक्षाओं, वीज़ा, स्कॉलरशिप और खर्च के सवालों के जवाब\n• यूनिवर्सिटी खोजें (${finder}) में यूनिवर्सिटी और प्रोग्राम खोजिए\n• अपने मामले पर सलाह के लिए साइन इन करें, और कॉलेज की तुलना (${compare}) में कॉलेजों की तुलना कीजिए`
-      : `Main Vidysea par Virtual Counsellor hoon, padhai aur career ke liye ek AI guide; faisle aap hi lete hain.\n• Career aur course chunne mein madad\n• India aur abroad ki universities, admissions, IELTS jaise exams, visa, scholarships aur kharche ke sawaalon ke jawab\n• University Finder (${finder}) mein universities aur programmes dhoondhiye\n• Apne case par salah ke liye sign in karein, aur College Compare (${compare}) mein colleges compare kijiye`;
+      ? `मैं Vidysea पर Virtual Counsellor हूँ, पढ़ाई और करियर के लिए एक AI गाइड; फ़ैसले आप ही लेते हैं।\n• करियर और कोर्स चुनने में मदद\n• भारत और विदेश की यूनिवर्सिटी, एडमिशन, IELTS जैसी परीक्षाओं, वीज़ा, स्कॉलरशिप और खर्च के सवालों के जवाब\n• यूनिवर्सिटी खोजें (${finder}): देश, कोर्स और फ़ीस के हिसाब से सूची\n• साइन इन के बाद: अपने मामले पर सलाह, और कॉलेज की तुलना (${compare}) में कॉलेज साथ-साथ देखना`
+      : `Main Vidysea par Virtual Counsellor hoon, padhai aur career ke liye ek AI guide; faisle aap hi lete hain.\n• Career aur course chunne mein madad\n• India aur abroad ki universities, admissions, IELTS jaise exams, visa, scholarships aur kharche ke sawaalon ke jawab\n• University Finder (${finder}): desh, course aur fees ke hisaab se list\n• Sign in ke baad: apne case par salah, aur College Compare (${compare}) mein colleges ko saath-saath dekhna`;
   }
   return undefined;
 }
