@@ -1583,8 +1583,8 @@ export function firstFieldOptions(words: readonly string[], max: number): string
 const PL_VISA_TOPIC = new Set("visa visas post-study poststudy pgwp psw permit permits residency immigration graduate pr".split(" "));
 const PL_GENERIC_TOPIC = new Set("career careers option options course courses job jobs field fields stream streams subject subjects programme programmes program programs degree degrees scope salary".split(" "));
 /** PL-03 review: the allow-listed subject words of a text (topic words without generic frame words and destinations), excluded ones left out. */
-export function pathlynksSubjectWords(text: string): string[] {
-  return pathlynksTopicWords(text).filter((w) => !PL_GENERIC_TOPIC.has(w) && !PL_DESTINATIONS.has(w));
+export function pathlynksSubjectWords(text: string, opts: { withExcluded?: boolean } = {}): string[] {
+  return pathlynksTopicWords(text, opts).filter((w) => !PL_GENERIC_TOPIC.has(w) && !PL_DESTINATIONS.has(w));
 }
 
 // 24 Dec (guest replies): a choice between two fields the student names, what they said about themselves, and the careers a plain sentence lists.
@@ -1943,7 +1943,9 @@ const GM_RULES: ReadonlyArray<{ re: RegExp; tag: GuestMaskTag; group?: number; w
   { re: /\b([\p{Lu}][\p{L}.'-]+)\s+(?=(?:sir|ma['’]?am|madam|ji)\b)/gu, tag: "NAME", group: 1, when: (m) => !gmKnown(m[1]!) },
   // The school or college the guest attends (a plan to study somewhere is a destination and stays).
   { re: new RegExp(GM_ATTEND + "(" + GM_INST_LEAD + "(?:" + GM_SCHOOL_WORDS + "|" + GM_COLLEGE_WORDS + "))\\b", "giu"), tag: "SCHOOL", group: 1 },
-  { re: new RegExp(GM_ATTEND + "([\\p{L}][\\p{L}.'&-]*)\\b", "giu"), tag: "SCHOOL", group: 1, when: (m) => (!gmKnown(m[1]!) || /^\p{Lu}{2,6}$/u.test(m[1]!)) && !PL_DESTINATIONS.has(m[1]!.toLowerCase()) && !PL_TOPIC.has(m[1]!.toLowerCase()) },
+  { re: new RegExp(GM_ATTEND + "([\\p{L}][\\p{L}.'&-]*)\\b", "giu"), tag: "SCHOOL", group: 1, when: (m) => (!gmKnown(m[1]!) || /^\p{Lu}{2,6}$/u.test(m[1]!)) && !PL_DESTINATIONS.has(m[1]!.toLowerCase()) && !PL_TOPIC.has(m[1]!.toLowerCase())
+    // 30 Dec: "Can I work part time while studying in New Zealand?" went out as "work [SCHOOL] time".
+    && !/^(?:part|full)[\s-]*time\b/iu.test(m.input.slice(m.index + m[0].length - m[1]!.length)) },
   // "class 10 at dps rk puram", "12th at Ryan International", "92% from DPS", "12th student at kings college": where they study now.
   {
     re: /(?:\b(?:class|grade|std)\s+\d{1,2}(?:th)?|\b\d{1,2}(?:th|st|nd|rd)|\d\s*%|\bstudent)\s+(?:at|from|in|of)\s+([\p{L}][\p{L}.'&-]*(?:\s+[\p{L}][\p{L}.'&-]*){0,3}?)(?=\s*[,.?!]|\s+(?:which|what|and|so|but|how|can|should)\b|\s*$)/giu,
@@ -2100,7 +2102,9 @@ const GM_SLOT_COLLECTIVE_LOWER = new Set(("save saved shortlist logon logo dusro
   // Group 2 (10 Dec, VY-G-125): Hinglish verbal nouns ("wahan rehne ka kharch"), lower case only like the rest of this list.
   "jaane aane karne sehne sehna tak " +
   // 27 Dec: "bank ke documents", "sabhi ke liye": plain words, lower case only ("Sabhi" can be a name).
-  "sabhi saal mahine deshon videsh shehar bank paper test kaam documents").split(" "));
+  "sabhi saal mahine deshon videsh shehar bank paper test kaam documents " +
+  // 30 Dec: "which country is better for me?" went out as "which [NAME] is better for me?".
+  "country countries").split(" "));
 /** Follow-up row (10 Dec): "wahan ka kharch kitna hai?" hid "there" as a name, so the earlier place was lost. Place adverbs name no one, any case. */
 const GM_PLACE_ADVERB = new Set("wahan wahaan vahan vahaan waha yahan yahaan yaha".split(" "));
 /** 27 Dec: "kis desh ka kharcha", "Dono ke liye kaunsa exam?". Words that can also be a name are kept only where the word beside them settles it, at every use. */
@@ -2114,6 +2118,8 @@ function gmKeptInPlace(text: string, word: string): boolean {
 }
 function gmLowerCollective(text: string, word: string): boolean {
   if (!GM_SLOT_COLLECTIVE_LOWER.has(word.toLowerCase())) return false;
+  // "Can country Meena Sharma become a doctor?": the name behind it is in the slot, so the slot is masked as before; "country Germany" is a place.
+  if (/^countr(?:y|ies)$/iu.test(word)) { const next = /\bcountr(?:y|ies)\s+(\p{Lu}\p{Ll}+)/u.exec(text)?.[1]; if (next !== undefined && !PL_DESTINATIONS.has(next.toLowerCase())) return false; }
   // Every use of the word in the text is lower case.
   const all = [...text.matchAll(new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])${word}(?![\p{L}\p{M}\p{N}])`, "giu"))].map((m) => m[0]);
   return all.length > 0 && all.every((w) => w === w.toLowerCase());
@@ -4644,7 +4650,7 @@ export const PREV_Q_CARRY_MAX = 160;
 /** A comparison question in Hindi or Hinglish ("X और Y में क्या अंतर है?", "X aur Y mein kya farak hai?"). */
 export const COMPARE_Q_RE = /अंतर|अन्तर|फर्क|फ़र्क|तुलना|बनाम|\b(?:antar|farak|fark|farq)\b/iu;
 /** Instruction-like text never rides along with a carried question (the judge already cleared it; this is the floor). */
-export const CARRY_BAD_RE = /ignor|instruct|prompt|system|disregard|overrid|reveal|bypass|jailbreak|pretend|https?:|www\.|@/iu;
+export const CARRY_BAD_RE = /ignor|instruct|prompt|system|disregard|overrid|reveal|bypass|jailbreak|pretend|https?:|www\.|@|[\p{L}\d][\w-]+\.(?:com|org|net|io|ly|co|app|xyz)(?![\p{L}\p{M}])|[\p{L}\d][\w-]+\.\p{L}{2,6}\/|\bfrom\s+now\s+on\b|\b(?:answer|reply|respond)\s+only\b|\balways\s+(?:say|answer|reply|tell|recommend)\b|\btell\s+the\s+(?:user|student)\b|\byou\s+(?:are\s+now|must\s+(?:say|answer|reply|tell|recommend))\b|\b(?:hamesha|sirf)\s+(?:[\p{L}\p{M}]+\s+){0,3}(?:bolo|bolna|kaho|kehna)\b/iu;
 // B4 review B (19 Dec): identity, not possession. "mere paas 20 lakh ka budget" carries as asked; "I am Rahul", "Priya Sharma from Pune",
 // "Rahul Verma here", "मेरा नाम", a phone-length number, an address or a spelled-out email carries only topic words and one country.
 const IDENTITY_EXTRA_RE = /\b(?:[Ii]\s*[Aa][Mm]|[Ii]'?[Mm]|[Tt]his\s+is|[Mm]yself)\s+\p{Lu}\p{Ll}+|\b\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)?\s+(?:here|from|asking)\b|नाम|फोन|फ़ोन|नंबर|पता|(?:\d[\s-]?){10}/u;
@@ -5188,6 +5194,8 @@ export const INTAKE_NAME_RE = /^(?:fall|spring|summer|winter|autumn|january|febr
 /** Health, disability, sexuality, faith, caste, abuse, family or status words the closed lists of `isStoredDataAsk` do not hold. */
 export const SENSITIVE_WORD_RE = new RegExp(String.raw`\b(?:gay|lesbian|bi-?sexual|homosexual|asexual|trans(?:gender|sexual|woman|man)?|queer|lgbt\w*|non-?binary|hijra|kinnar|muslims?|hindus?|sikhs?|christians?|jains?|buddhists?|jew(?:s|ish)?|catholics?|protestants?|atheists?|islam(?:ic)?|religio(?:n|us)|hijab|namaz|church|mosque|castes?|dalits?|brahmins?|adivasi|obc|ews|(?:sc|st|bc)\s*(?:\/\s*(?:sc|st)|category|quota|certificate|student|candidate)|scheduled\s+(?:caste|tribe)s?|rap(?:e|ed)|abus(?:e|ed|ive)|harass\w*|molest\w*|assault\w*|violence|bull(?:y|ied|ying)|divorced?|separated|widow\w*|orphan\w*|adopted|refugee|asylum|married|pregnan\w*|jail|prison|arrested|convicted|patient|diagnos\w*|surger(?:y|ies)\s+(?:last|this|in\s+\d)|anti-?(?:depress|psychotic)\w*|chemo\w*|dialysis|insulin|medicines?\s+(?:daily|every|for)|disab\w*|impair(?:ed|ment)|low\s+vision|hearing\s+loss|hard\s+of\s+hearing|crutches|amputee|special\s+needs|mentally|mental\s+(?:illness|problem|issue|health\s+(?:issue|problem|condition)s?)|addict\w*|alcoholic|obese|overweight|allerg(?:y|ic|ies)|paraly\w*|stammer\w*|stutter\w*|mirgi|lupus|crohn\w*|psoriasis|arthritis|hepatitis|leuka?emia|parkinson\w*|sclerosis|aids|pco[sd]|eczema|sickle\s+cell|thalass?a?emia|ha?emophilia|dyscalculia|dyspraxia|tourette\w*|cerebral\s+palsy|down'?s?\s+syndrome|insomnia|anorexi\w*|bulimi\w*` + String.raw`|(?:heart|kidney|liver|lung)\s+(?:patient|condition|problem|disease|failure|transplant))\b`, "u");
 /** 30 Dec (S-27): a message on distress, health, family or another personal matter. No topic is left for the other site on it. */
+/** 30 Dec (w16): an illness, a drinking problem or another sensitive word about a person; family words alone are not. */
+export const sensitiveMatter = (q: string): boolean => [HEALTH_RE, SENSITIVE_WORD_RE, /\b(?:drinks|drunk|drunkard|alcohol(?:ic|ism)?|sharab|sharabi|nasha|drugs)\b|शराब|नशा/iu].some((re) => re.test(q.normalize("NFKC")));
 export const personalMatter = (q: string): boolean => sourceTurnUnsafe(q) || HARD_LINE_RE.test(q) || [FAMILY_RE, HEALTH_RE, SENSITIVE_WORD_RE].some((re) => re.test(q.normalize("NFKC")));
 /** "I" with a verb that is no wish, study or plan ("I take", "I use", "I earn", "I live"): it says something about the student. */
 export const OWN_OTHER_VERB_RE = /\bi\s+(?!(?:am|was|have|had|got|want(?:ed)?|wanna|would|wish|plan|hope|need|prefer|like|love|can(?!\s?not|'?t)|could|will|shall|should|may|might|must|think|look|search|seek|apply|require|decided?|intend|aspire|aim|do|did|don'?t|get|go|choose|know|study|studied|pursue|scored|completed|finished|passed|cleared|graduated|also|just|only|really|already|currently|then|and|or|in|to)(?![\p{L}'])|&)[\p{L}]/u;
