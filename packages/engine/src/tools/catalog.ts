@@ -591,7 +591,7 @@ const DE_FEES_URL = "https://www.daad.de/en/study-and-research-in-germany/plan-y
 const DE_FEES_SAY: Readonly<Record<Lang, string>> = Object.freeze({
   en: "state universities mostly charge no tuition, only a semester contribution of €70–€430; Baden-Württemberg charges non-EU students €1,500 a semester, some universities in Bavaria also charge, and private universities cost more (DAAD, checked 24 Dec 2026)",
   "hi-Latn": "state universities mein zyadatar tuition fee nahi hoti, sirf har semester €70–€430 ka semester contribution; Baden-Württemberg mein non-EU students se har semester €1,500 lagte hain, Bavaria ki kuch universities bhi fee leti hain, aur private universities mehngi hain (DAAD, 24 Dec 2026 ko dekha)",
-  hi: "सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं होती, सिर्फ़ हर सेमेस्टर €70–€430 का सेमेस्टर योगदान; बाडेन-वुर्टेमबर्ग में EU से बाहर के छात्रों से हर सेमेस्टर €1,500 लगते हैं, बवेरिया की कुछ यूनिवर्सिटी भी फीस लेती हैं, और प्राइवेट यूनिवर्सिटी महंगी हैं (DAAD, 24 दिसंबर 2026 को देखा)",
+  hi: "सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं होती, सिर्फ़ हर सेमेस्टर €70–€430 का सेमेस्टर योगदान; बाडेन-वुर्टेमबर्ग में यूरोपीय संघ से बाहर के छात्रों से हर सेमेस्टर €1,500 लगते हैं, बवेरिया की कुछ यूनिवर्सिटी भी फीस लेती हैं, और प्राइवेट यूनिवर्सिटी महंगी हैं (DAAD, 24 दिसंबर 2026 को देखा)",
 });
 const DE_FEES_SOURCE: Source = Object.freeze({ id: "fees-de_blocked_account", kind: "web", title: "DAAD: costs of education and living", url: DE_FEES_URL });
 /** 28 Dec (T-12, both graders: Australia's tuition was missing): Australia publishes no range, but its government's course list gives each course's total fee (read 28 Dec 2026), so two named
@@ -1360,11 +1360,11 @@ const ENGLISH_DAILY: ReadonlySet<string> = new Set(["ie_living_funds", "uk_livin
 const PICK_IE_LANG: Source = Object.freeze({ id: "study-ireland-language", kind: "web", title: "Education in Ireland: Why study in Ireland?", url: "https://www.educationinireland.com/en/why-study-in-ireland" });
 const PICK_DE_LANG: Source = Object.freeze({ id: "study-germany-language", kind: "web", title: "DAAD: Finding a degree programme", url: "https://www.daad.de/en/studying-in-germany/universities/the-right-degree-programme/" });
 const bothEnglish = (pair: readonly CuratedFigure[]): boolean => pair.every((f) => ENGLISH_DAILY.has(f.id));
-/** The index of the country whose stay after the degree is longer at every level and longer at one, or undefined when the two do not line up. */
+/** The index of the country whose stay after the degree is longer at BOTH levels, or undefined: "longer" without a level is only true then (Canada and Australia are equal for a master's), else it is said by level. */
 const longerStay = (pair: readonly CuratedFigure[]): number | undefined => {
   const a = PICK_MONTHS(pair[0]!.id), b = PICK_MONTHS(pair[1]!.id);
-  if (a.bachelor >= b.bachelor && a.master >= b.master && (a.bachelor > b.bachelor || a.master > b.master)) return 0;
-  if (b.bachelor >= a.bachelor && b.master >= a.master && (b.bachelor > a.bachelor || b.master > a.master)) return 1;
+  if (a.bachelor > b.bachelor && a.master > b.master) return 0;
+  if (b.bachelor > a.bachelor && b.master > a.master) return 1;
   return undefined;
 };
 const livingOf = (f: CuratedFigure): number => PAIR_SHORT[f.id]!.year * RUPEES[PAIR_SHORT[f.id]!.cur]!;
@@ -1468,7 +1468,7 @@ function pickLean(pair: readonly CuratedFigure[], pref: PickPref, lang: Lang): {
     if (other.id === "de_blocked_account") { why += " " + dmy(`${on} also has programmes in English, but some German helps in daily life.`, `${on} mein bhi English ke programmes hain, par roz ki zindagi mein thodi German kaam aati hai.`, `${on} में भी अंग्रेज़ी के प्रोग्राम हैं, पर रोज़ की ज़िंदगी में थोड़ी जर्मन काम आती है।`, lang); sources.push(PICK_DE_LANG); }
   } else if (pref === "cost") {
     if (lean.id === "de_blocked_account") {
-      why = dmy(`most of its state universities charge no tuition, only a semester contribution (the DAAD page says Baden-Württemberg and some Bavarian universities do charge non-EU students).`, `wahan ki zyadatar state universities mein tuition fee nahi lagti, sirf semester contribution (DAAD page ke hisaab se Baden-Württemberg aur Bavaria ki kuch universities non-EU students se fee leti hain).`, `वहाँ की ज़्यादातर सरकारी यूनिवर्सिटी में ट्यूशन फीस नहीं लगती, सिर्फ़ सेमेस्टर योगदान (DAAD पेज के अनुसार बाडेन-वुर्टेमबर्ग और बवेरिया की कुछ यूनिवर्सिटी EU से बाहर के छात्रों से फीस लेती हैं)।`, lang);
+      why = dmy(`most of its state universities charge no tuition, only a semester contribution (the DAAD page says Baden-Württemberg and some Bavarian universities do charge non-EU students).`, `wahan ki zyadatar state universities mein tuition fee nahi lagti, sirf semester contribution (DAAD page ke hisaab se Baden-Württemberg aur Bavaria ki kuch universities non-EU students se fee leti hain).`, `वहाँ की ज़्यादातर सरकारी यूनिवर्सिटी में ट्यूशन फीस नहीं लगती, सिर्फ़ सेमेस्टर योगदान (DAAD पेज के अनुसार बाडेन-वुर्टेमबर्ग और बवेरिया की कुछ यूनिवर्सिटी यूरोपीय संघ से बाहर के छात्रों से फीस लेती हैं)।`, lang);
       sources.push(DE_FEES_SOURCE);
       if (!livingAlike(pair) && lowerLiving(pair) === 1 - i) { why += " " + dmy(`${on}'s first-year living money is lower (see the figures in the table above), so look at both together.`, `${on} mein pehle saal ka rehna kam hai (upar ki table ke figures dekhiye); dono ko saath dekhiye.`, `${on} में पहले साल का रहना कम है (ऊपर की तालिका के आंकड़े देखिए); दोनों को साथ देखिए।`, lang); sources.push(figureSource(other)); }
     } else {
