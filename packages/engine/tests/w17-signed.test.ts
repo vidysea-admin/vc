@@ -110,8 +110,8 @@ test("w17 S-HI: a profile interest and the class open the stream answer, best-fi
   assert.match(en.split("\n")[1]!, /^- Science: [^\n]*; it fits your interest in computers$/u, en);
   assert.ok(en.indexOf("- Science") < en.indexOf("- Commerce") && en.indexOf("- Commerce") < en.indexOf("- Humanities"), en);
   const hi = signedStreamReply("मैं 10वीं में हूँ। मेरे लिए कौन सी स्ट्रीम सही रहेगी?", "hi", facts)!.say;
-  assert.match(hi, /^आपकी computers में रुचि और कक्षा 10 को देखते हुए साइंस सबसे अच्छी शुरुआत लगती है।/u, hi);
-  assert.match(hi, /यह computers में आपकी रुचि से मेल खाता है/u, hi);
+  assert.match(hi, /^आपकी कंप्यूटर में रुचि और कक्षा 10 को देखते हुए साइंस सबसे अच्छी शुरुआत लगती है।/u, hi);
+  assert.match(hi, /यह कंप्यूटर में आपकी रुचि से मेल खाता है/u, hi);
   assert.doesNotMatch(hi, /करता है|करती है|सकता हूँ|सकती हूँ/u);
   const hl = signedStreamReply("Main class 10 mein hoon. Mere liye kaun si stream sahi rahegi?", "hi-Latn", facts)!.say;
   assert.match(hl, /^Aapki computers mein ruchi aur class 10 ko dekhte hue Science sabse achhi shuruaat lagti hai\./u, hl);

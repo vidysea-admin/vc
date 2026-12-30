@@ -80,7 +80,10 @@ test("w16 A: 'why does the first one fit me?' and the second read the lines of t
   assert.deepEqual(toldLinesOf(first.message).map((x) => x.name), ["Pilot", "Drone and robotics engineering", "Software development"]);
   const one = await say({ text: "Why does the first one fit me?", facts: LIVE, over: WHY, messages });
   assert.match(one.message, /^This is still only from what you told me, not from an assessment:\n\nPilot is on the list for this reason: this is the goal you saved\./u, one.message);
-  assert.doesNotMatch(one.message, /Drone and robotics/u); assert.match(one.message, /You like building drones, and for a pilot the usual way in is .*\(source: IGRUA\)/u, one.message); assert.equal(one.asked, 0);
+  assert.doesNotMatch(one.message, /Drone and robotics/u); assert.match(one.message, /You like building drones, and for a pilot the usual way in is .*\(source: IGRUA\)/u, one.message); assert.doesNotMatch(one.message, /Ask me how to get there/u);
+  // a detail not on the closed list never stands beside the goal fact
+  const cooking = await say({ text: "Why does the first one fit me?", facts: LIVE.map((f) => f.value === "building drones" ? told("interest", "cooking") : f), over: WHY, messages });
+  assert.doesNotMatch(cooking.message, /cooking|Drone and robotics/iu); assert.match(cooking.message, /For a pilot, the usual way in is .*\(source: IGRUA\)/u, cooking.message); assert.equal(one.asked, 0);
   const two = await say({ text: "Why does the second one fit me?", facts: LIVE, over: WHY, messages });
   assert.match(two.message, /Drone and robotics engineering is on the list for this reason: you like building drones\. This work is about designing, programming and testing machines that move on their own\./u, two.message);
   assert.doesNotMatch(two.message, /pilot/iu);

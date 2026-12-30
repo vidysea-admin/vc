@@ -129,14 +129,47 @@ test("w20 S-25: the told details are one natural sentence in en, hi-Latn and hi"
   assert.equal(toldFactsSentence(TOLD_FACTS, "hi"), "आपका लक्ष्य पायलट है, आपको ड्रोन बनाना पसंद है, आप कोडिंग क्लब में हिस्सा लेते हैं, और कंप्यूटर साइंस आपका बताया हुआ विषय है");
   assert.equal(toldFactsSentence([{ key: "interest", value: "kites", label: "Interest" }, { key: "note", value: "x", label: "Odd" }], "hi"), "आपको kites पसंद है; Odd: x");
 });
-test("w20 S-WN: the saved pilot goal's why-answer holds the checked way-in with its source, linked to another told thing; no fact, nothing added", () => {
-  const items = toldCareerItems([{ key: "interest", value: "building drones", source: "student-confirmed" }, { key: "interest", value: "robotics", source: "student-confirmed" }], "pilot", "en", "why does the first one fit me?")!;
-  const goal = items[0]!;
-  const en = toldGoalWhy(goal.name, "en", goal.reason, items.slice(1).map((x) => x.reason));
-  assert.match(en, /^You like building drones, and for a pilot the usual way in is commercial pilot licence training, 200 flying hours, class 12 with physics and maths \(source: IGRUA\)\./u, en);
-  assert.match(toldGoalWhy("Pilot", "hi", "यह आपका सेव किया हुआ लक्ष्य है, और आपको ड्रोन बनाना पसंद है"), /^आपको ड्रोन बनाना पसंद है, और पायलट बनने का आम रास्ता है .*12वीं में भौतिकी और गणित \(स्रोत: IGRUA\)/u);
-  assert.match(toldGoalWhy("Pilot", "hi-Latn", "yeh aapka saved goal hai"), /^Pilot banne ka aam raasta hai .*\(source: IGRUA\)/u);
-  assert.doesNotMatch(toldGoalWhy("Teacher", "en", "this is the goal you saved"), /source:|%/u);
+const IGR = "commercial pilot licence training, 200 flying hours, class 12 with physics and maths";
+test("w20 S-WN: the pilot goal's why-answer holds the checked way-in with its source; a detail stands beside it only when on the closed list (en, hi-Latn, hi)", () => {
+  const facts = [{ key: "interest", value: "building drones" }, { key: "interest", value: "cooking" }];
+  assert.equal(toldGoalWhy("Pilot", "en", facts), `You like building drones, and for a pilot the usual way in is ${IGR} (source: IGRUA).`);
+  assert.match(toldGoalWhy("Pilot", "hi-Latn", facts), /^Aapko building drones pasand hai, aur Pilot banne ka aam raasta hai .*\(source: IGRUA\)\.$/u);
+  assert.match(toldGoalWhy("Pilot", "hi", facts), /^आपको ड्रोन बनाना पसंद है, और पायलट बनने का आम रास्ता है .*12वीं में भौतिकी और गणित \(स्रोत: IGRUA\)।$/u);
+  // unrelated detail: the fact alone, nothing about it
+  const cook = [{ key: "interest", value: "cooking" }];
+  assert.equal(toldGoalWhy("Pilot", "en", cook), `For a pilot, the usual way in is ${IGR} (source: IGRUA).`);
+  assert.match(toldGoalWhy("Pilot", "hi-Latn", cook), /^Pilot banne ka aam raasta hai .*\(source: IGRUA\)\.$/u);
+  assert.match(toldGoalWhy("Pilot", "hi", cook), /^पायलट बनने का आम रास्ता है /u);
+  for (const l of ["en", "hi-Latn", "hi"] as const) assert.doesNotMatch(toldGoalWhy("Pilot", l, cook), /cooking|Cooking|खाना|कुकिंग/u);
+  // free text never stands beside the fact, and the way-in is not offered again
+  const wild = [{ key: "interest", value: "I like drones a lot" }, { key: "interest", value: "[drones](http://x.com)" }];
+  assert.equal(toldGoalWhy("Pilot", "en", wild), `For a pilot, the usual way in is ${IGR} (source: IGRUA).`);
+  assert.doesNotMatch(toldGoalWhy("Pilot", "en", facts), /Ask me how to get there/u);
+  assert.equal(toldGoalWhy("Teacher", "en", facts), toldGoalWhy("Teacher", "en", []));
+  assert.match(toldGoalWhy("Doctor", "en", [{ key: "subject", value: "biology" }]), /^Biology is a subject you named, and for a doctor/u);
+});
+test("w20 S-25 free text: only a short plain phrase enters the sentence; the rest keeps Label: value, cleaned", () => {
+  const f = (key: string, value: string, label = "Label") => ({ key, value, label });
+  assert.equal(toldFactsSentence([f("interest", "I like maths and physics a lot")], "en"), "Label: I like maths and physics a lot");
+  assert.equal(toldFactsSentence([f("interest", "a, b; c \"q\" http://x.com\nline2")], "en"), 'Label: a, b, c "q" line2');
+  assert.equal(toldFactsSentence([f("interest", "[click](http://evil.com) **now**")], "en"), "Label: click now");
+  assert.equal(toldFactsSentence([f("study_plan", "not sure")], "en"), "Label: not sure");
+  assert.equal(toldFactsSentence([f("career_goal", "become a doctor or engineer", "Career goal")], "en"), "Career goal: become a doctor or engineer");
+  assert.equal(toldFactsSentence([f("career_goal", "not sure", "Career goal"), f("interest", "music")], "en"), "you like music; Career goal: not sure");
+  const long = "x".repeat(200);
+  assert.equal(toldFactsSentence([f("interest", long)], "en"), `Label: ${"x".repeat(80)}`);
+  assert.equal(toldFactsSentence([f("interest", "   "), f("interest", "music")], "en"), "you like music");
+  assert.equal(toldFactsSentence([f("interest", "maths and physics")], "en"), "you like maths and physics");
+  assert.equal(toldFactsSentence([f("dream_career_goal", "doctor", "Dream"), f("career_goal", "pilot", "Career goal")], "en"), "your goal is pilot; Dream: doctor");
+  assert.equal(toldFactsSentence([f("interest", "maths and physics")], "hi"), "आपको गणित और भौतिकी पसंद है");
+});
+test("w20 S-HI: Hindi never says 'पढ़ना पढ़ना चाहते हैं'; verb-like or odd words keep the Label: value form", () => {
+  const f = (key: string, value: string, label = "Label") => ({ key, value, label });
+  assert.equal(toldFactsSentence([f("study_plan", "reading", "Study")], "hi"), "Study: पढ़ना");
+  assert.equal(toldFactsSentence([f("subject", "sports", "Subject")], "hi"), "Subject: खेल");
+  assert.equal(toldFactsSentence([f("interest", "reading")], "hi"), "आपको पढ़ना पसंद है");
+  const facts = [{ key: "interest", value: "reading", source: "student-confirmed" }, { key: "interest", value: "music", source: "student-confirmed" }, { key: "goal", value: "pilot", source: "student-confirmed" }];
+  assert.ok(!toldCareerItems(facts, "pilot", "hi")!.some((i) => i.reason.includes("पढ़ना पढ़ना")));
 });
 test("w20 S-HI: Hindi reasons show the student's common words in Devanagari, others as typed; en unchanged", () => {
   const facts = [{ key: "interest", value: "computers", source: "student-confirmed" }, { key: "goal", value: "pilot", source: "student-confirmed" }, { key: "interest", value: "kites", source: "student-confirmed" }];
