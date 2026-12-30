@@ -56,7 +56,7 @@ test("w16 A: Hinglish and Hindi lists, one detail alone and an unknown detail", 
   assert.match(hl.message, /\n\n- Pilot: yeh aapka saved goal hai\n- Drone aur robotics engineering: aapko building drones pasand hai\n- Software development: aap coding club mein hissa lete hain, aur aap computer science padhna chahte hain\n\nIn mein se aap pehle kaunsa dekhna chahenge\?$/u, hl.message);
   // The Devanagari ask does not reach the careers reader yet (as before: understand.test.ts), so the Hindi lines are checked on the builder.
   const hi = toldCareerItems(LIVE, "pilot", "hi")!;
-  assert.deepEqual(hi.map((x) => `${x.name}: ${x.reason}`), ["पायलट: यह आपका सेव किया हुआ लक्ष्य है", "ड्रोन और रोबोटिक्स इंजीनियरिंग: आपको building drones पसंद है", "सॉफ्टवेयर डेवलपमेंट: आप coding club में हिस्सा लेते हैं, और आप computer science पढ़ना चाहते हैं"]);
+  assert.deepEqual(hi.map((x) => `${x.name}: ${x.reason}`), ["पायलट: यह आपका सेव किया हुआ लक्ष्य है", "ड्रोन और रोबोटिक्स इंजीनियरिंग: आपको ड्रोन बनाना पसंद है", "सॉफ्टवेयर डेवलपमेंट: आप कोडिंग क्लब में हिस्सा लेते हैं, और आप कंप्यूटर साइंस पढ़ना चाहते हैं"]);
   // no goal: interests lead, in the order interest, activity, study; two lines
   const none = toldCareerItems([told("interest", "building drones"), told("study_plan", "computer science")], undefined, "en")!;
   assert.deepEqual(none.map((x) => x.name), ["Drone and robotics engineering", "Software development"]);
@@ -80,7 +80,10 @@ test("w16 A: 'why does the first one fit me?' and the second read the lines of t
   assert.deepEqual(toldLinesOf(first.message).map((x) => x.name), ["Pilot", "Drone and robotics engineering", "Software development"]);
   const one = await say({ text: "Why does the first one fit me?", facts: LIVE, over: WHY, messages });
   assert.match(one.message, /^This is still only from what you told me, not from an assessment:\n\nPilot is on the list for this reason: this is the goal you saved\./u, one.message);
-  assert.doesNotMatch(one.message, /drone/iu); assert.equal(one.asked, 0);
+  assert.doesNotMatch(one.message, /Drone and robotics/u); assert.match(one.message, /You like building drones, and for a pilot the usual way in is .*\(source: IGRUA\)/u, one.message); assert.doesNotMatch(one.message, /Ask me how to get there/u);
+  // a detail not on the closed list never stands beside the goal fact
+  const cooking = await say({ text: "Why does the first one fit me?", facts: LIVE.map((f) => f.value === "building drones" ? told("interest", "cooking") : f), over: WHY, messages });
+  assert.doesNotMatch(cooking.message, /cooking|Drone and robotics/iu); assert.match(cooking.message, /For a pilot, the usual way in is .*\(source: IGRUA\)/u, cooking.message); assert.equal(one.asked, 0);
   const two = await say({ text: "Why does the second one fit me?", facts: LIVE, over: WHY, messages });
   assert.match(two.message, /Drone and robotics engineering is on the list for this reason: you like building drones\. This work is about designing, programming and testing machines that move on their own\./u, two.message);
   assert.doesNotMatch(two.message, /pilot/iu);
@@ -250,7 +253,7 @@ test("x2r 2: the why-answer is built in the language of this question, from the 
   assert.match(hl.message, /Pilot list mein is wajah se hai: yeh aapka saved goal hai\./u, hl.message);
   assert.doesNotMatch(hl.message, /this is the goal you saved/u);
   const hi = await say({ text: "दूसरा वाला क्यों सही है?", facts: LIVE, over: WHY, messages, lang: "hi" });
-  assert.match(hi.message, /ड्रोन और रोबोटिक्स इंजीनियरिंग सूची में इस वजह से है: आपको building drones पसंद है/u, hi.message);
+  assert.match(hi.message, /ड्रोन और रोबोटिक्स इंजीनियरिंग सूची में इस वजह से है: आपको ड्रोन बनाना पसंद है/u, hi.message);
   const gone = await say({ text: "Why does the second one fit me?", facts: LIVE.filter((f) => f.key !== "interest"), over: WHY, messages });
   assert.doesNotMatch(gone.message, /is on the list for this reason/u, gone.message); assert.equal(gone.asked, 1);
   const neg = await say({ text: "Why does the first one NOT fit me?", facts: LIVE, over: WHY, messages });

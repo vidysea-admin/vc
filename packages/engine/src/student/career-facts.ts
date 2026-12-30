@@ -1592,7 +1592,7 @@ const KIND_ORDER: readonly ReasonKind[] = ["interest", "activity", "subject", "s
 const HARD_MOMENT_RE = /(?<![\p{L}\p{M}])(?:scared|afraid|fear\p{L}*|darr\p{L}*|dar\s+lag\p{L}*|give\s+up|giving\s+up|nothing\s+works?|hopeless|worthless|failure|hit\s+me|beat\s+me|beats\s+me|beating\s+me|cry(?:ing)?|cried|rona|ro\s+rah[ai]|panic\p{L}*|depress\p{L}*|anxi\p{L}*|suicid\p{L}*)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:डर|हार|मारते|मारता|मारती|रोना|रो\s+रह[ाी]|निराश)/iu;
 /** A hard moment, stress, a distressed or personal matter (family, health, faith, another person) in the message: no list, no stream guide, no saved-plan line; the model answers. */
 export const toldDoubt = (text: string): boolean => { const t = text.normalize("NFKC"); return HARD_MOMENT_RE.test(t) || stressSignal(t) || personalMatter(t) || TALK_OTHER_PERSON_RE.test(t); };
-const NEG_RE = /(?<![\p{L}\p{M}])(?:no|not|never|nope|hate[sd]?|hating|dislike[sd]?|bored|boring|weak|poor|bad|worst|nahi|nahin|nhi|nahee|mat|cannot|cant|dont|wont|without|avoid\p{L}*|afraid|scared|useless|difficult|hard|tough|struggl\p{L}*|tired)(?![\p{L}\p{M}])|n['’]t(?![\p{L}\p{M}])|नहीं|नही|नापसंद|(?<![\p{L}\p{M}])मत(?![\p{L}\p{M}])|नफरत|कमज़ोर|कमजोर|बोर|मुश्किल|कठिन/iu;
+const NEG_RE = /(?<![\p{L}\p{M}])(?:no|not|never|nope|hate[sd]?|hating|dislike[sd]?|bored|boring|weak|poor|bad|worst|nahi|nahin|nhi|nahee|mat|cannot|cant|dont|wont|without|bina|avoid\p{L}*|afraid|scared|useless|difficult|hard|tough|struggl\p{L}*|tired)(?![\p{L}\p{M}])|n['’]t(?![\p{L}\p{M}])|नहीं|नही|नापसंद|(?<![\p{L}\p{M}])मत(?![\p{L}\p{M}])|नफरत|कमज़ोर|कमजोर|बोर|मुश्किल|कठिन/iu;
 const TOLD_FILLER_RE = /^\W*(?:idk|i\s+don['’]?t\s+know|don['’]?t\s+know|dont\s+know|not\s+sure|unsure|anything|any|everything|nothing|none|n\/a|na|whatever|something|kuch\s+bhi|pata\s+nahi|पता\s+नहीं|कुछ\s+भी|कुछ\s+नहीं)\W*$/iu;
 const MONEY_RE = /(?<![\p{L}\p{M}])(?:money|rich|wealth\p{L}*|salary|salaries|earn\p{L}*|income|lakhs?|crores?|paisa|paise|dollars?|rupees?|fees?|loan|budget|cash|profit)(?![\p{L}\p{M}])|₹|पैसा|पैसे|कमाना|कमाई|अमीर/iu;
 const SENSITIVE_VALUE_RE = /(?<![\p{L}\p{M}])(?:mental|health|illness|ill|sick|disease|cancer|disab\p{L}*|therapy|stress\p{L}*|trauma\p{L}*|religio\p{L}*|caste|prayer)(?![\p{L}\p{M}])|बीमार\p{L}*|डिप्रेशन|धर्म|जाति|तनाव/iu;
@@ -1628,6 +1628,70 @@ const isRuledOut = (said: string | undefined, parts: readonly string[]): boolean
 /** The saved detail keys that may lead to a direction: never a budget, country, health, family, money or name detail (CAREER_DETAIL_KEY), and not a level, an intake, a class or a test. */
 const TOLD_KEY_RE = /^(?!.*(?:budget|countr|health|medical|name|income|fee|famil|loan|(?:^|_)rate|level|intake|destination|city|school|class|grade|board|exam|test)).*(?:interest|hobb|passion|activit|curricular|club|skill|strength|subject|major|career|goal|course|study|programme|program|field|stream|degree)/iu;
 const kindOfKey = (key: string): ReasonKind => /interest|hobb|passion/iu.test(key) ? "interest" : /activit|curricular|club/iu.test(key) ? "activity" : /subject/iu.test(key) ? "subject" : /course|study|programme|program|major|field|stream|degree/iu.test(key) ? "study" : /skill|strength/iu.test(key) ? "strength" : "other";
+// ---- 30 Dec (w20 told): the saved details said back as one sentence; Hindi shows the student's own common words in Devanagari ----
+/** A small closed map of common interest and subject words, for Hindi texts only; a word outside it stays as typed. */
+const HI_WORDS: Readonly<Record<string, string>> = {
+  computers: "कंप्यूटर", computer: "कंप्यूटर", "computer science": "कंप्यूटर साइंस", coding: "कोडिंग", programming: "प्रोग्रामिंग", maths: "गणित", math: "गणित", mathematics: "गणित",
+  science: "विज्ञान", physics: "भौतिकी", chemistry: "रसायन विज्ञान", biology: "जीव विज्ञान", commerce: "कॉमर्स", economics: "अर्थशास्त्र", business: "बिज़नेस", drawing: "ड्रॉइंग",
+  design: "डिज़ाइन", music: "संगीत", dance: "नृत्य", sports: "खेल", cricket: "क्रिकेट", reading: "पढ़ना", writing: "लिखना", robotics: "रोबोटिक्स", drones: "ड्रोन",
+  "building drones": "ड्रोन बनाना", gaming: "गेमिंग", photography: "फ़ोटोग्राफ़ी", "coding club": "कोडिंग क्लब", "robotics club": "रोबोटिक्स क्लब",
+};
+/** A Hindi word that is a verb noun ("reading") reads oddly in "you take part in ..." or "... is a subject you named"; a few nouns (sports) read oddly as a subject. These keep the "Label: value" form. */
+const HI_VERBISH: ReadonlySet<string> = new Set(["reading", "writing", "building drones"]);
+const HI_ODD_SUBJECT: ReadonlySet<string> = new Set(["sports", "cricket", "drones", "gaming", "coding club", "robotics club"]);
+const AND_SPLIT = /\s+(?:and|aur|और)\s+/iu;
+const hiWord = (v: string): string => v.trim().replace(/\s+/gu, " ").split(AND_SPLIT).map((w) => HI_WORDS[w.toLowerCase()] ?? w).join(" और ");
+const inLang = (v: string, l: "en" | "hl" | "hi"): string => l === "hi" ? hiWord(v) : v.split(AND_SPLIT).join(l === "hl" ? " aur " : " and ");
+/** In the "Label: value" end a Hindi text swaps a value only when the map knows every part of it; free text stays exactly as the student typed it. */
+const inLangFree = (v: string, l: "en" | "hl" | "hi"): string => l === "hi" && v.split(AND_SPLIT).every((w) => HI_WORDS[w.trim().toLowerCase()] !== undefined) ? hiWord(v) : v;
+const hiOdd = (kind: ReasonKind, v: string): boolean => {
+  const w = v.trim().replace(/\s+/gu, " ").toLowerCase();
+  return kind === "interest" || kind === "other" ? false : kind === "activity" ? HI_VERBISH.has(w) : HI_VERBISH.has(w) || HI_ODD_SUBJECT.has(w);
+};
+/** The phrase of a detail for a reply, or the plain "other" phrase when the Hindi word would read oddly in this kind of phrase. */
+const reasonOf = (kind: ReasonKind, l: "en" | "hl" | "hi", v: string): string => REASONS[l === "hi" && hiOdd(kind, v) ? "other" : kind][l](inLang(v, l));
+const GOAL_IS = { en: (v: string) => `your goal is ${v}`, hl: (v: string) => `aapka goal ${v} hai`, hi: (v: string) => `आपका लक्ष्य ${v} है` } as const;
+const JOIN_AND = { en: "and", hl: "aur", hi: "और" } as const;
+const FIRST_PERSON_RE = /(?<![\p{L}\p{M}])(?:i|i'm|im|my|me|we|our|us|main|mai|mujhe|mujhko|mera|meri|mere|hum|humein)(?![\p{L}\p{M}])|मैं|मुझे|मुझको|मेरा|मेरी|मेरे|हम/iu;
+const GOAL_VERB_START_RE = /^(?:become|becoming|be|want|wants|wanna|to|banna|banana|banu|banunga|banungi)(?![\p{L}\p{M}])|^(?:बनना|बनाना|बनूँगा|बनूंगा|बनूँगी|बनूंगी|चाहता|चाहती)/iu;
+/** A bare web address ("evil.com"), not a degree ("B.Com", "B.Tech") or a tool name ("node.js"). */
+const BARE_SITE_RE = /(?<![\p{L}\d])[\p{L}\d-]{2,}(?:\.[\p{L}\d-]+)*\.(?:com|net|org|in|io|co|me|info|biz|xyz|online|site|app|dev|link|ly|gg|tk|ru|cn|shop|top)(?![\p{L}\d])(?:\/\S*)?/giu;
+/** A saved value enters a natural sentence only as a short plain phrase: 2 to 40 characters of letters, digits, spaces and & - ' . ; at most five words, one optional "and"; no first-person or sentence word, no "or", no unsure word. */
+export function plainPhrase(value: string): boolean {
+  if (/[\r\n\t]/u.test(value.trim()) || value.normalize("NFKC").search(BARE_SITE_RE) >= 0) return false;
+  const v = value.normalize("NFKC").replace(/\s+/gu, " ").trim();
+  if (/^(?:love|loves|loving|like|likes|liking|enjoy|enjoys|prefer|prefers|interested|into|ignore|say|tell)(?![\p{L}\p{M}])/iu.test(v)) return false;
+  if (v.length < 2 || v.length > 40 || !/^[\p{L}\p{M}\d&'. -]+$/u.test(v) || v.split(" ").length > 5) return false;
+  if (FIRST_PERSON_RE.test(v) || TOLD_FILLER_RE.test(v) || /(?<![\p{L}\p{M}])(?:or|ya|या)(?![\p{L}\p{M}])/iu.test(v) || (v.split(AND_SPLIT).length > 2)) return false;
+  return !/(?<![\p{L}\p{M}])(?:not|no|sure|unsure|know|nahi|nahin|पता|नहीं)(?![\p{L}\p{M}])/iu.test(v);
+}
+/** A free-text value for the "Label: value" end: no link, no markdown, one line, no semicolon, at most 80 characters; "" when nothing is left. */
+const cleanFree = (v: string): string => v.normalize("NFKC").replace(/\[([^\]]*)\]\([^)]*\)/gu, "$1").replace(/(?:https?:\/\/|www\.)\S+/giu, " ").replace(BARE_SITE_RE, " ").replace(/[\[\]()<>*_`#|~\\]/gu, " ").replace(/;/gu, ",").replace(/\s+/gu, " ").trim().slice(0, 80).trim();
+/** The one goal said as "your goal is ...": the key `career_goal` first, then the first other goal-like key; the rest go to the "Label: value" end. */
+const isGoalKey = (key: string): boolean => /goal|career/iu.test(key) && kindOfKey(key) === "other";
+/**
+ * The saved details (already limited by the caller to the ones that may be shown) as one sentence, without its full stop: "your goal is pilot, you like building drones, and ...".
+ * A value enters it only when `plainPhrase` says so; every other value, and a detail with no phrase, keeps "label: value" at the end (cleaned: no link, no markdown, one line). An empty value is left out.
+ */
+const TOLD_SAID_MAX = 8;
+export function toldFactsSentence(facts: readonly { key: string; value: string; label: string }[], lang: ReplyLang): string {
+  const l = lng(lang), phrases: string[] = [], plain: string[] = [];
+  const all = facts.filter((f) => cleanFree(f.value) !== "").map((f) => ({ ...f, kind: kindOfKey(f.key), goal: isGoalKey(f.key), ok: plainPhrase(f.value) && plainSaved(f.key, f.value) }))
+    // the same detail saved twice is said once
+    .filter((f, i, all) => all.findIndex((x) => x.kind === f.kind && x.goal === f.goal && cleanFree(x.value).toLowerCase() === cleanFree(f.value).toLowerCase()) === i);
+  const mine = all.slice(0, TOLD_SAID_MAX), more = all.length - mine.length;
+  const goalFacts = mine.filter((x) => x.goal && x.ok && !GOAL_VERB_START_RE.test(x.value.trim()));
+  const goalOne = goalFacts.find((x) => /^career_goal$/iu.test(x.key)) ?? goalFacts[0];
+  if (goalOne !== undefined) phrases.push(GOAL_IS[l](l === "hi" ? PATH_HI[careerOf(goalOne.value)?.name ?? ""] ?? hiWord(goalOne.value) : goalOne.value.trim().replace(/\s+/gu, " ")));
+  for (const k of KIND_ORDER.filter((x) => x !== "other")) for (const f of mine.filter((x) => !x.goal && x.kind === k)) {
+    if (f.ok && !(l === "hi" && hiOdd(k, f.value))) phrases.push(reasonOf(k, l, f.value.trim().replace(/\s+/gu, " "))); else plain.push(`${f.label}: ${inLangFree(cleanFree(f.value), l)}`);
+  }
+  for (const f of mine) if (f !== goalOne && (f.goal || f.kind === "other")) plain.push(`${f.label}: ${inLangFree(cleanFree(f.value), l)}`);
+  const head = phrases.length < 3 ? phrases.join(` ${JOIN_AND[l]} `) : `${phrases.slice(0, -1).join(", ")}, ${JOIN_AND[l]} ${phrases.at(-1)}`;
+  // never a silent cut: what is not said here is counted, with the place where it can be read
+  const rest = more === 0 ? "" : l === "en" ? `${more} more under "What I remember"` : l === "hl" ? `${more} aur baatein "What I remember" mein hain` : `${more} और बातें "What I remember" में हैं`;
+  return [head, ...plain, rest].filter((x) => x !== "").join("; ");
+}
 const sentenceCase = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 const directionOf = (value: string): Direction | undefined => DIRECTIONS.find((d) => d.re.test(value));
 const nameIn = (d: Direction | undefined, l: "en" | "hl" | "hi"): string | undefined => d?.name[l];
@@ -1648,7 +1712,7 @@ export function toldCareerItems(facts: readonly { key: string; value: string; so
   if (said !== undefined && (toldDoubt(said) || MONEY_RE.test(said) || ruledOut(said).some((frag) => ORDINAL_POSITIONS.some(([re]) => frag.toLowerCase().split(/[^\p{L}\p{M}]+/u).some((w) => re.test(w)))))) return undefined;
   const goal = goalName(goal0) !== undefined && !isRuledOut(said, [goal0!, ...(careerOf(goal0!) ? [careerOf(goal0!)!.name] : [])]) ? goal0 : undefined;
   const details = facts.filter((f) => f.source === "student-confirmed" && TOLD_KEY_RE.test(f.key) && !/goal/iu.test(f.key) && f.value.trim() !== "" && f.value.trim().length <= 50 && !/\d/u.test(f.value) && countriesInLocalized(f.value).length === 0
-    && plainSaved(f.key, f.value) && !isRuledOut(said, [f.value, directionOf(f.value)?.name.en ?? ""]))
+    && plainSaved(f.key, f.value) && plainPhrase(f.value) && !isRuledOut(said, [f.value, directionOf(f.value)?.name.en ?? ""]))
     .map((f) => ({ kind: kindOfKey(f.key), value: f.value.trim().replace(/\s+/gu, " ") }))
     .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
   const lines: { key: string; name: string; reasons: string[] }[] = [];
@@ -1662,7 +1726,7 @@ export function toldCareerItems(facts: readonly { key: string; value: string; so
     const d = directionOf(f.value);
     if (d === undefined) continue;
     const target = d === goalDirection ? lines.find((x) => x.key === "goal") : lines.find((x) => x.key === d.name.en) ?? (lines.length < 3 ? (lines.push({ key: d.name.en, name: d.name[l], reasons: [] }), lines.at(-1)) : undefined);
-    if (target !== undefined && target.reasons.length < 3 && !target.reasons.includes(REASONS[f.kind][l](f.value))) target.reasons.push(REASONS[f.kind][l](f.value));
+    if (target !== undefined && target.reasons.length < 3 && !target.reasons.includes(reasonOf(f.kind, l, f.value))) target.reasons.push(reasonOf(f.kind, l, f.value));
   }
   const items = lines.filter((x) => x.reasons.length > 0).slice(0, 3).map((x) => ({ name: x.name, reason: x.reasons.slice(0, 2).join(l === "en" ? ", and " : l === "hl" ? ", aur " : ", और ") }));
   return items.length >= 2 ? items : undefined;
@@ -1710,6 +1774,30 @@ export function toldWorkOf(name: string, lang: ReplyLang): string | undefined {
 export const toldGoalMore = (name: string, lang: ReplyLang): string => {
   const l = lng(lang);
   return careerOf(name) === undefined && !Object.values(PATH_HI).includes(name) ? "" : l === "en" ? "Ask me how to get there and I will show the usual way in." : l === "hl" ? "Mujhse poochiye wahan kaise pahunchein, main aam raasta dikha dunga." : "मुझसे पूछिए वहाँ कैसे पहुँचें, मैं आम रास्ता दिखा दूँगा।";
+};
+const CHECKED_SOURCE: Readonly<Record<string, string>> = { doctor: "NMC", "chartered accountant": "ICAI", actuary: "IAI", pilot: "IGRUA" };
+const nb = (words: string) => new RegExp(`(?<![\\p{L}\\p{M}])(?:${words})(?![\\p{L}\\p{M}])`, "iu");
+/** For each checked goal, the small closed list of details that may stand beside its way-in fact (en, Hinglish and Hindi forms). */
+const FITS_GOAL: Readonly<Record<string, RegExp>> = {
+  pilot: nb("drones?|aeroplanes?|airplanes?|planes?|flying|fly|aviation|physics|maths?|mathematics|udna|jahaaz|jahaz|ड्रोन|हवाई\\s+जहाज़?|विमान|उड़ान|उड़ना|एविएशन|भौतिकी|फिजिक्स|गणित|मैथ्स"),
+  doctor: nb("biology|science|helping\\s+people|chemistry|logon\\s+ki\\s+madad|जीव\\s+विज्ञान|बायोलॉजी|विज्ञान|साइंस|लोगों\\s+की\\s+मदद|रसायन\\s+विज्ञान|केमिस्ट्री"),
+  "chartered accountant": nb("accounts?|accounting|commerce|maths?|mathematics|economics|अकाउंट\\p{L}*|कॉमर्स|गणित|मैथ्स|अर्थशास्त्र|इकोनॉमिक्स"),
+  actuary: nb("maths?|mathematics|statistics|economics|गणित|मैथ्स|सांख्यिकी|स्टैटिस्टिक्स|अर्थशास्त्र|इकोनॉमिक्स"),
+};
+/**
+ * The why-answer for the saved goal. For a career whose way in is a CHECKED fact of this repo (doctor, chartered accountant, actuary, pilot): that one fact with its source, and a told detail beside it
+ * only when the detail is a plain phrase on the closed list of that goal; with none, the fact alone. Any other goal: the plain way-in offer. The way-in is never offered again after the fact is given.
+ */
+export const toldGoalWhy = (name: string, lang: ReplyLang, facts: readonly { key: string; value: string }[] = []): string => {
+  const l = lng(lang);
+  const c = careerOf(name) ?? CAREERS.find((x) => PATH_HI[x.name] === name), source = c === undefined ? undefined : CHECKED_SOURCE[c.name];
+  if (c === undefined || source === undefined) return toldGoalMore(name, lang);
+  const route = ROUTES[c.route][l], art = /^[aeiou]/iu.test(c.name) ? "an" : "a", fits = FITS_GOAL[c.name]!;
+  const beside = facts.filter((f) => !isGoalKey(f.key) && kindOfKey(f.key) !== "other" && TOLD_KEY_RE.test(f.key) && plainPhrase(f.value) && plainSaved(f.key, f.value) && fits.test(f.value.normalize("NFKC")))
+    .map((f) => reasonOf(kindOfKey(f.key) as ReasonKind, l, f.value.trim().replace(/\s+/gu, " "))).at(0);
+  return l === "en" ? `${beside ? `${sentenceCase(beside)}, and for ${art} ${c.name}` : `For ${art} ${c.name},`} the usual way in is ${route} (source: ${source}).`
+    : l === "hl" ? `${beside ? `${sentenceCase(beside)}, aur ` : ""}${sentenceCase(c.name)} banne ka aam raasta hai ${route} (source: ${source}).`
+    : `${beside ? `${beside}, और ` : ""}${PATH_HI[c.name]} बनने का आम रास्ता है ${route} (स्रोत: ${source})।`;
 };
 /** The first two names of the last reply that held a list, for the month plan ("for example Pilot and Robotics Engineer"). */
 export const toldListHeads = (replies: readonly string[]): string[] => {
@@ -1815,7 +1903,7 @@ export function signedStreamReply(text: string, lang: ReplyLang, facts: readonly
   const said = saved !== undefined || profile !== undefined ? undefined : likedIn(waiting);
   const known = profile ?? said;
   if (known !== undefined) {
-    const i = known.stream!, v = known.value, name = STREAM_LABEL[l][i], m = SIGNED_SUBJECTS[l];
+    const i = known.stream!, v = inLang(known.value, l), name = STREAM_LABEL[l][i], m = SIGNED_SUBJECTS[l];
     // Science for computers: the subjects that go with it, as a suggestion.
     const withCs = i === 0 && COMPUTER_WORD_RE.test(v);
     const csNote = { en: " With Maths and Computer Science (if your school offers it), it keeps computing open.", hl: " Maths aur Computer Science (agar school mein mile) ke saath computing ka raasta khula rehta hai.", hi: " गणित और कंप्यूटर साइंस (अगर स्कूल में मिले) के साथ कंप्यूटिंग का रास्ता खुला रहता है।" }[l];

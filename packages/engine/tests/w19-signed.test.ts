@@ -116,3 +116,87 @@ test("w19 T-04: the three private-data replies each end by inviting a general qu
     assert.equal(guestSignInCopy({ text: "What did I score in my last assessment?", publicPartner: k === "pathlynks" ? "pathlynks-preprod" : "vidysea-dev", context: [...ctx1, { q: "x", a: second }] } as never, false, l, true), third, `${k}/${l}`);
   }
 });
+
+// 30 Dec (w20 told): the saved details are said back as one sentence, and the goal's why-answer carries the one checked fact.
+import { toldFactsSentence, toldGoalWhy, toldCareerItems } from "../src/student/career-facts.js";
+const TOLD_FACTS = [
+  { key: "extracurricular_activity", value: "coding club", label: "Activity outside class" }, { key: "career_goal", value: "pilot", label: "Career goal" },
+  { key: "interest", value: "building drones", label: "Interest" }, { key: "preferred_subject", value: "computer science", label: "Subject you want to study" },
+];
+test("w20 S-25: the told details are one natural sentence in en, hi-Latn and hi", () => {
+  assert.equal(toldFactsSentence(TOLD_FACTS, "en"), "your goal is pilot, you like building drones, you take part in coding club, and computer science is a subject you named");
+  assert.equal(toldFactsSentence(TOLD_FACTS, "hi-Latn"), "aapka goal pilot hai, aapko building drones pasand hai, aap coding club mein hissa lete hain, aur computer science aapka bataya hua subject hai");
+  assert.equal(toldFactsSentence(TOLD_FACTS, "hi"), "आपका लक्ष्य पायलट है, आपको ड्रोन बनाना पसंद है, आप कोडिंग क्लब में हिस्सा लेते हैं, और कंप्यूटर साइंस आपका बताया हुआ विषय है");
+  assert.equal(toldFactsSentence([{ key: "interest", value: "kites", label: "Interest" }, { key: "note", value: "x", label: "Odd" }], "hi"), "आपको kites पसंद है; Odd: x");
+});
+const IGR = "commercial pilot licence training, 200 flying hours, class 12 with physics and maths";
+test("w20 S-WN: the pilot goal's why-answer holds the checked way-in with its source; a detail stands beside it only when on the closed list (en, hi-Latn, hi)", () => {
+  const facts = [{ key: "interest", value: "building drones" }, { key: "interest", value: "cooking" }];
+  assert.equal(toldGoalWhy("Pilot", "en", facts), `You like building drones, and for a pilot the usual way in is ${IGR} (source: IGRUA).`);
+  assert.match(toldGoalWhy("Pilot", "hi-Latn", facts), /^Aapko building drones pasand hai, aur Pilot banne ka aam raasta hai .*\(source: IGRUA\)\.$/u);
+  assert.match(toldGoalWhy("Pilot", "hi", facts), /^आपको ड्रोन बनाना पसंद है, और पायलट बनने का आम रास्ता है .*12वीं में भौतिकी और गणित \(स्रोत: IGRUA\)।$/u);
+  // unrelated detail: the fact alone, nothing about it
+  const cook = [{ key: "interest", value: "cooking" }];
+  assert.equal(toldGoalWhy("Pilot", "en", cook), `For a pilot, the usual way in is ${IGR} (source: IGRUA).`);
+  assert.match(toldGoalWhy("Pilot", "hi-Latn", cook), /^Pilot banne ka aam raasta hai .*\(source: IGRUA\)\.$/u);
+  assert.match(toldGoalWhy("Pilot", "hi", cook), /^पायलट बनने का आम रास्ता है /u);
+  for (const l of ["en", "hi-Latn", "hi"] as const) assert.doesNotMatch(toldGoalWhy("Pilot", l, cook), /cooking|Cooking|खाना|कुकिंग/u);
+  // free text never stands beside the fact, and the way-in is not offered again
+  const wild = [{ key: "interest", value: "I like drones a lot" }, { key: "interest", value: "[drones](http://x.com)" }];
+  assert.equal(toldGoalWhy("Pilot", "en", wild), `For a pilot, the usual way in is ${IGR} (source: IGRUA).`);
+  assert.doesNotMatch(toldGoalWhy("Pilot", "en", facts), /Ask me how to get there/u);
+  assert.equal(toldGoalWhy("Teacher", "en", facts), toldGoalWhy("Teacher", "en", []));
+  assert.match(toldGoalWhy("Doctor", "en", [{ key: "subject", value: "biology" }]), /^Biology is a subject you named, and for a doctor/u);
+});
+test("w20 S-25 free text: only a short plain phrase enters the sentence; the rest keeps Label: value, cleaned", () => {
+  const f = (key: string, value: string, label = "Label") => ({ key, value, label });
+  assert.equal(toldFactsSentence([f("interest", "I like maths and physics a lot")], "en"), "Label: I like maths and physics a lot");
+  assert.equal(toldFactsSentence([f("interest", "a, b; c \"q\" http://x.com\nline2")], "en"), 'Label: a, b, c "q" line2');
+  assert.equal(toldFactsSentence([f("interest", "[click](http://evil.com) **now**")], "en"), "Label: click now");
+  assert.equal(toldFactsSentence([f("study_plan", "not sure")], "en"), "Label: not sure");
+  assert.equal(toldFactsSentence([f("career_goal", "become a doctor or engineer", "Career goal")], "en"), "Career goal: become a doctor or engineer");
+  assert.equal(toldFactsSentence([f("career_goal", "not sure", "Career goal"), f("interest", "music")], "en"), "you like music; Career goal: not sure");
+  const long = "x".repeat(200);
+  assert.equal(toldFactsSentence([f("interest", long)], "en"), `Label: ${"x".repeat(80)}`);
+  assert.equal(toldFactsSentence([f("interest", "   "), f("interest", "music")], "en"), "you like music");
+  assert.equal(toldFactsSentence([f("interest", "maths and physics")], "en"), "you like maths and physics");
+  assert.equal(toldFactsSentence([f("dream_career_goal", "doctor", "Dream"), f("career_goal", "pilot", "Career goal")], "en"), "your goal is pilot; Dream: doctor");
+  assert.equal(toldFactsSentence([f("interest", "maths and physics")], "hi"), "आपको गणित और भौतिकी पसंद है");
+});
+test("w20 S-25 safety: a disliked, negated or odd value never turns into a liking, a goal or a reason", () => {
+  const f = (key: string, value: string, label = "Label") => ({ key, value, label });
+  for (const v of ["hate maths", "dislike biology", "never coding", "maths boring", "avoid sports", "cant do maths", "physics nhi", "bina maths", "love maths", "like maths", "गणित नहीं", "maths\nphysics"]) for (const l of ["en", "hi-Latn", "hi"] as const) {
+    assert.match(toldFactsSentence([f("interest", v)], l), /^Label: /u, `${l} ${v}`);
+    assert.match(toldFactsSentence([f("career_goal", v, "Career goal")], l), /^Career goal: /u, `${l} goal ${v}`);
+  }
+  for (const v of ["hate maths", "maths boring", "physics nhi", "love physics", "bina maths"]) assert.equal(toldGoalWhy("Pilot", "en", [{ key: "interest", value: v }]), `For a pilot, the usual way in is ${IGR} (source: IGRUA).`, v);
+  for (const [v, want] of [["evil.com", ""], ["visit evil.com", "Label: visit"], ["drones evil.co.in/x", "Label: drones"]] as const) assert.equal(toldFactsSentence([f("interest", v)], "en"), want, v);
+  assert.equal(toldFactsSentence([f("preferred_subject", "B.Com")], "en"), "B.Com is a subject you named");
+});
+test("w20 S-25: a detail saved twice is said once, joined words follow the reply language, and nothing is dropped in silence", () => {
+  const f = (key: string, value: string, label = "Label") => ({ key, value, label });
+  assert.equal(toldFactsSentence([f("interest", "music"), f("hobby_interest", "Music"), f("career_goal", "pilot"), f("dream_career", "Pilot")], "en"), "your goal is pilot and you like music");
+  assert.equal(toldFactsSentence([f("interest", "coding and music")], "hi-Latn"), "aapko coding aur music pasand hai");
+  assert.equal(toldFactsSentence([f("interest", "I read maths and physics books daily")], "hi"), "Label: I read maths and physics books daily");
+  const many = ["music", "drones", "chess", "cricket", "painting", "dance", "robots", "maps", "stars", "trains"].map((v) => f("interest", v));
+  assert.match(toldFactsSentence(many, "en"), /you like maps; 2 more under "What I remember"$/u);
+  assert.match(toldFactsSentence(many, "hi-Latn"), /; 2 aur baatein "What I remember" mein hain$/u);
+  assert.match(toldFactsSentence(many, "hi"), /; 2 और बातें "What I remember" में हैं$/u);
+  assert.doesNotMatch(toldFactsSentence(many.slice(0, 5), "en"), /more under/u);
+  assert.match(toldFactsSentence(many.slice(0, 5), "en"), /painting/u);
+});
+test("w20 S-HI: Hindi never says 'पढ़ना पढ़ना चाहते हैं'; verb-like or odd words keep the Label: value form", () => {
+  const f = (key: string, value: string, label = "Label") => ({ key, value, label });
+  assert.equal(toldFactsSentence([f("study_plan", "reading", "Study")], "hi"), "Study: पढ़ना");
+  assert.equal(toldFactsSentence([f("subject", "sports", "Subject")], "hi"), "Subject: खेल");
+  assert.equal(toldFactsSentence([f("interest", "reading")], "hi"), "आपको पढ़ना पसंद है");
+  const facts = [{ key: "interest", value: "reading", source: "student-confirmed" }, { key: "interest", value: "music", source: "student-confirmed" }, { key: "goal", value: "pilot", source: "student-confirmed" }];
+  assert.ok(!toldCareerItems(facts, "pilot", "hi")!.some((i) => i.reason.includes("पढ़ना पढ़ना")));
+});
+test("w20 S-HI: Hindi reasons show the student's common words in Devanagari, others as typed; en unchanged", () => {
+  const facts = [{ key: "interest", value: "computers", source: "student-confirmed" }, { key: "goal", value: "pilot", source: "student-confirmed" }, { key: "interest", value: "kites", source: "student-confirmed" }];
+  const hi = toldCareerItems(facts, "pilot", "hi")!;
+  assert.ok(hi.some((i) => i.reason.includes("आपको कंप्यूटर पसंद है")), JSON.stringify(hi));
+  assert.ok(!hi.some((i) => /computers/u.test(i.reason)));
+  assert.ok(toldCareerItems(facts, "pilot", "en")!.some((i) => i.reason.includes("you like computers")));
+});

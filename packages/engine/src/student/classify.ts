@@ -3124,7 +3124,7 @@ export const signedMatches = (memory: ExploreMemory): string | undefined => {
   return signed.length === 1 ? signed[0]!.value : undefined;
 };
 export const NO_WEB = Promise.resolve("skip" as const);
-export const toldCareerFacts = (memory: ExploreMemory) => (memory?.facts ?? []).filter((f) => f.source === "student-confirmed" && CAREER_DETAIL_KEY.test(f.key)).slice(0, 4);
+export const toldCareerFacts = (memory: ExploreMemory) => (memory?.facts ?? []).filter((f) => f.source === "student-confirmed" && CAREER_DETAIL_KEY.test(f.key));
 export interface OwnExplained { message: string; page: "pathlynks_career_fit" | "pathlynks_report" | "pathlynks_assessment"; ask?: string; shown: boolean; chips: { label: string; ask: string }[]; none?: true; more?: true }
 export const fitOf = (detail: string): string | undefined => /^fit score (\d{1,3}(?:\.\d+)?)$/.exec(detail)?.[1];
 /** The next step of the progress summary: the first stage the student has not started, from a fixed table (the model phrases nothing). */
