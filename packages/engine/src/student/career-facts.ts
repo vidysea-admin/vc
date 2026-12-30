@@ -6,7 +6,7 @@
  * A figure may be a range: `years` is the low number, `high` the top; the "least" pick compares the low number, and rows
  * whose ranges overlap are called "about the same". Never name a source in the student's reply.
  */
-import { LIKING_RE, ORDINAL_POSITIONS, TALK_OTHER_PERSON_RE, fieldOptionItems, pathlynksSubjectWords, personalMatter, fieldChoice, fieldHint, childWordIn } from "./classify.js";
+import { isNextStepAsk, LIKING_RE, ORDINAL_POSITIONS, TALK_OTHER_PERSON_RE, fieldOptionItems, pathlynksSubjectWords, personalMatter, fieldChoice, fieldHint, childWordIn } from "./classify.js";
 import { stressSignal, crisisGuard } from "../guards/crisis.js";
 import { countriesInLocalized, type ReplyLang, HARD_LINE_RE } from "./lang.js";
 import type { Source } from "@vc/schemas";
@@ -311,7 +311,8 @@ const topOf = (c: Career): number => c.high ?? c.years;
 const sameRange = (a: Career, b: Career): boolean => a.years === b.years && topOf(a) === topOf(b);
 /** Rows that overlap the lowest row stand with it as "about the same"; the others are ranked after it, each group by its own lowest row (no chaining). */
 function groups(options: readonly Career[]): Career[][] {
-  const left = [...options].sort((a, b) => a.years - b.years), out: Career[][] = [];
+  // 30 Dec (w17): the anchor is the row with the lowest figure AND the lowest top, so a row that only touches the range of a longer one ("3 to 4 years") never pulls a 4-year row into "about the same".
+  const left = [...options].sort((a, b) => a.years - b.years || topOf(a) - topOf(b)), out: Career[][] = [];
   while (left.length > 0) {
     const anchor = left[0]!;
     const g = left.filter((o) => o.years <= topOf(anchor));
@@ -341,7 +342,9 @@ export function yearsComparison(options0: readonly YearsOption[], lang: ReplyLan
     const fig = figureText(g0[0]!, lang), many = g0.length > 1;
     head = l === "en" ? `${def} ${names0} ${many ? "need" : "needs"} the least study, usually ${fig}${end}` : l === "hl" ? `${def} ${names0} mein sabse kam padhai lagti hai, aam taur par ${fig}${end}` : `${def} ${names0} में सबसे कम पढ़ाई लगती है, आमतौर पर ${fig}${end}`;
   } else head = l === "en" ? `${def} ${names0} take about the same study, the least of these${end}` : l === "hl" ? `${def} ${names0} mein lagbhag barabar padhai lagti hai, in sabmein sabse kam${end}` : `${def} ${names0} में लगभग बराबर पढ़ाई लगती है, इन सबमें सबसे कम${end}`;
-  const lines = gs.flat().map((o) => `- ${cap(nameOf(o))}: ${figureText(o, lang)} (${route(o)})`);
+  // 30 Dec (w17): the actuary's full qualification stays its figure; the 3-year degree that lets work start is said on its own line, so no row hides the other basis.
+  const start = (o: Career): string => (o.name === "actuary" ? { en: "; a 3-year degree to start", hl: "; 3 saal ki degree se shuru", hi: "; 3 साल की डिग्री से शुरू" }[l] : "");
+  const lines = gs.flat().map((o) => `- ${cap(nameOf(o))}: ${figureText(o, lang)} (${route(o)})${start(o)}`);
   return `${head}\n${lines.join("\n")}`;
 }
 
@@ -647,6 +650,157 @@ export function sportsCareerReply(question: string, lang: ReplyLang): { text: st
   return { text: r.text, ask: r.ask, chips: r.chips.map((c) => ({ ...c })), sources: SPORTS_SOURCES.map((x) => ({ ...x })) };
 }
 
+// ---- 30 Dec (w17): "what does a drone pilot do and how do I become one?" and "how much does it pay?" ----
+// Read by the dispatcher on 30 Dec 2026 (asOf 30 Dec 2026): Drone Rules 2021, rule 33 (https://egazette.gov.in/WriteReadData/2021/229221.pdf): age 18 to 65, Class 10 pass from a recognised
+// board, training at an authorised remote pilot training organisation and its tests; the organisation then applies for the Remote Pilot Certificate. Since the 2022 amendment the
+// certificate is enough, no separate licence (http://civilaviation.gov.in/sdit-section). Pay: no official figure was found; a fixed pay reply was left out because the model path of "how much does it pay?" is pinned by w16-address.
+const DRONE_SOURCES: readonly Source[] = Object.freeze([
+  { id: "drone-rules-2021", kind: "web", title: "Drone Rules, 2021 (rule 33, remote pilot certificate)", url: "https://egazette.gov.in/WriteReadData/2021/229221.pdf" },
+  { id: "drone-civil-aviation", kind: "web", title: "Ministry of Civil Aviation · Drones", url: "https://civilaviation.gov.in/sdit-section" },
+] as Source[]);
+const DRONE_PILOT_RE = /(?<![\p{L}\p{M}])drone\s+pilots?(?![\p{L}\p{M}])|ड्रोन\s+पायलट/iu;
+const DRONE_BOTH_RE = /(?:what\s+(?:does|do)|kya\s+(?:kaam\s+)?karta|क्या\s+(?:काम\s+)?करता)[\s\S]*(?:how\s+(?:do|can|to)|kaise|कैसे)[\s\S]*(?:becom|ban|बन)/iu;
+const DRONE_WORK = {
+  en: { text: "A drone pilot plans a flight, checks the drone and the airspace rules, flies it (or watches an automatic flight) and brings back photos, maps or crop data\nTo become one in India:\n- Age: 18 to 65\n- Class 10 pass from a recognised board\n- Training: at an authorised remote pilot training organisation, then its tests\n- Certificate: the training organisation applies for your Remote Pilot Certificate; since 2022 that certificate is enough, no separate licence\nSource: Drone Rules 2021, rule 33", ask: "Which kind of drone work draws you most: mapping, farming or filming?" },
+  hl: { text: "Drone pilot flight plan karta hai, drone aur airspace ke rules check karta hai, drone udata hai (ya automatic flight dekhta hai) aur photos, maps ya fasal ka data laata hai\nIndia mein drone pilot banne ke liye:\n- Umar: 18 se 65 saal\n- Manyata prapt board se 10th pass\n- Training: authorised remote pilot training organisation mein, phir uske tests\n- Certificate: training organisation aapke Remote Pilot Certificate ke liye apply karta hai; 2022 ke baad wahi certificate kaafi hai, alag licence nahi\nSource: Drone Rules 2021, rule 33", ask: "Drone ka kaunsa kaam aapko zyada pasand hai: mapping, kheti ya filming?" },
+  hi: { text: "ड्रोन पायलट उड़ान की योजना बनाता है, ड्रोन और हवाई क्षेत्र के नियम जाँचता है, ड्रोन उड़ाता है (या अपने-आप चलती उड़ान पर नज़र रखता है) और फ़ोटो, नक्शे या फ़सल का डेटा लाता है\nभारत में ड्रोन पायलट बनने के लिए:\n- उम्र: 18 से 65 साल\n- मान्यता प्राप्त बोर्ड से 10वीं पास\n- ट्रेनिंग: अधिकृत रिमोट पायलट ट्रेनिंग संस्था में, फिर उसके टेस्ट\n- सर्टिफ़िकेट: ट्रेनिंग संस्था आपके रिमोट पायलट सर्टिफ़िकेट के लिए आवेदन करती है; 2022 के बाद वही सर्टिफ़िकेट काफ़ी है, अलग लाइसेंस नहीं\nस्रोत: ड्रोन नियम 2021, नियम 33", ask: "ड्रोन का कौन-सा काम आपको ज़्यादा पसंद है: मैपिंग, खेती या फ़िल्मिंग?" },
+} as const;
+/** The checked reply to a drone pilot ask: what the work is and how to become one (both parts); undefined for any other ask. */
+export function dronePilotReply(question: string, lang: ReplyLang): FixedGuestReply | undefined {
+  const own = question.split(" (about the earlier question: ")[0]!.normalize("NFC");
+  if (!DRONE_PILOT_RE.test(own) && !DRONE_PILOT_RE.test(question)) return undefined;
+  const l = lng(lang);
+  if (DRONE_PILOT_RE.test(own) && DRONE_BOTH_RE.test(own)) return { ...DRONE_WORK[l], chips: [], sources: withSources(DRONE_SOURCES), general: false };
+  return undefined;
+}
+
+// ---- 30 Dec (w17): a checked next step for a guest who has settled on, or is choosing between, fields the chat knows ----
+// Same words on every device, never the model. The field is read only from closed words of the ask itself and of the one earlier question it follows; nothing else crosses.
+// Every line is a plain suggestion from general knowledge (no figure, no company or site name); the one page named is the Career Library that this site shows beside every answer.
+type NextField = "design" | "cs" | "data" | "animation" | "commerce" | "medicine" | "law" | "sports" | "engineering" | "teaching" | "civil";
+const NEXT_FIELD_RES: ReadonlyArray<readonly [NextField, RegExp]> = [
+  ["design", new RegExp(`${L}(?:design(?:er|ers|ing)?|graphic|ux|ui)${R}|${L}(?:डिजाइन|डिजाइनर|डिज़ाइन|डिज़ाइनर)${R}`, "iu")],
+  ["cs", new RegExp(`${L}(?:computer\\s+science|computers?|coding|coder|programming|programmer|software|bca)${R}|${L}(?:कंप्यूटर|कम्प्यूटर|कोडिंग|प्रोग्रामिंग|सॉफ्टवेयर|साइंस\\s+कंप्यूटर)${R}`, "iu")],
+  ["data", new RegExp(`${L}(?:data\\s+(?:science|scientist|analyst|analytics)|statistics|डेटा\\s+साइंस|डाटा\\s+साइंस)${R}`, "iu")],
+  ["animation", new RegExp(`${L}(?:animation|animator|vfx|game\\s+design(?:er)?|gaming|एनिमेशन|गेम\\s+डिजाइन|गेम\\s+डिज़ाइन)${R}`, "iu")],
+  ["commerce", new RegExp(`${L}(?:commerce|finance|financial|accounting|accountancy|ca|chartered\\s+accountant|bcom|कॉमर्स|फाइनेंस|अकाउंट\\p{L}*)${R}`, "iu")],
+  ["medicine", new RegExp(`${L}(?:doctor|doctors|medicine|medical|mbbs|neet|biology|nursing|डॉक्टर|मेडिकल|मेडिसिन|बायोलॉजी|जीव\\s+विज्ञान)${R}`, "iu")],
+  ["law", new RegExp(`${L}(?:law|lawyer|advocate|llb|judge|वकील|कानून|लॉ)${R}`, "iu")],
+  ["sports", new RegExp(`${L}(?:sports?|athlete|athletics|cricketer|footballer|khel|खेल|स्पोर्ट्स)${R}`, "iu")],
+  ["engineering", new RegExp(`${L}(?:engineering|engineer|btech|jee|mechanical|civil\\s+engineer\\p{L}*|electrical|इंजीनियर|इंजीनियरिंग)${R}`, "iu")],
+  ["teaching", new RegExp(`${L}(?:teaching|teacher|professor|lecturer|शिक्षक|टीचर|अध्यापक)${R}`, "iu")],
+  ["civil", new RegExp(`${L}(?:civil\\s+services?|ias|ips|upsc|collector|आईएएस|यूपीएससी|सिविल\\s+सर्विस\\p{L}*)${R}`, "iu")],
+];
+interface NextText { readonly name: Words; readonly week: Words; readonly school: Words; readonly ask: Words }
+const NEXT_TEXT: Readonly<Record<NextField | "both", NextText>> = {
+  both: {
+    name: { en: "design and computer science", hl: "design aur computer science", hi: "डिज़ाइन और कंप्यूटर साइंस" },
+    week: { en: "make a small web page about something you like: draw the layout on paper first, then build it with HTML and CSS, so one page uses both your drawing and your coding",
+      hl: "apni pasand ke kisi topic par ek chhota web page banayein: pehle layout kagaz par draw karein, phir HTML aur CSS se banayein, taaki ek hi page mein drawing aur coding dono aayein",
+      hi: "अपनी पसंद के किसी विषय पर एक छोटा वेब पेज बनाएँ: पहले लेआउट कागज़ पर बनाएँ, फिर HTML और CSS से बनाएँ, ताकि एक ही पेज में ड्रॉइंग और कोडिंग दोनों आएँ" },
+    school: { en: "ask your teacher whether your school offers Computer Science or Informatics Practices in Class 11, and keep drawing or art in your week",
+      hl: "apne teacher se poochhein ki school Class 11 mein Computer Science ya Informatics Practices deta hai ya nahi, aur apni drawing ya art jaari rakhein",
+      hi: "अपने टीचर से पूछें कि स्कूल 11वीं में कंप्यूटर साइंस या इन्फॉर्मेटिक्स प्रैक्टिसेस देता है या नहीं, और अपनी ड्रॉइंग या आर्ट जारी रखें" },
+    ask: { en: "Which part did you enjoy more, drawing the page or building it?", hl: "Aapko kya zyada pasand aaya, page draw karna ya use banana?", hi: "आपको क्या ज़्यादा पसंद आया, पेज बनाना (ड्रॉ करना) या उसे कोड करना?" },
+  },
+  design: {
+    name: { en: "design", hl: "design", hi: "डिज़ाइन" },
+    week: { en: "design a poster or a logo for a school event: sketch three ideas on paper, pick one and finish it neatly", hl: "school event ke liye ek poster ya logo design karein: kagaz par teen idea sketch karein, ek chunkar use saaf-suthra poora karein", hi: "स्कूल के किसी कार्यक्रम के लिए एक पोस्टर या लोगो डिज़ाइन करें: कागज़ पर तीन आइडिया बनाएँ, एक चुनकर उसे साफ़-सुथरा पूरा करें" },
+    school: { en: "ask your teacher which art or design subjects your school offers", hl: "apne teacher se poochhein ki school mein art ya design ke kaunse subjects milte hain", hi: "अपने टीचर से पूछें कि स्कूल में आर्ट या डिज़ाइन के कौन-से विषय मिलते हैं" },
+    ask: { en: "What would you most like to design?", hl: "Aap sabse zyada kya design karna chahenge?", hi: "आप सबसे ज़्यादा क्या डिज़ाइन करना चाहेंगे?" },
+  },
+  cs: {
+    name: { en: "computer science", hl: "computer science", hi: "कंप्यूटर साइंस" },
+    week: { en: "write a small program that solves one everyday problem, such as a quiz or a timetable maker, and run it until it works", hl: "ek chhota program likhein jo roz ki ek samasya hal kare, jaise quiz ya timetable banane wala, aur use chalakar theek karein", hi: "एक छोटा प्रोग्राम लिखें जो रोज़ की एक समस्या हल करे, जैसे क्विज़ या टाइमटेबल बनाने वाला, और उसे चलाकर ठीक करें" },
+    school: { en: "ask your teacher whether your school offers Computer Science or Informatics Practices, and keep your maths strong", hl: "apne teacher se poochhein ki school Computer Science ya Informatics Practices deta hai ya nahi, aur maths majboot rakhein", hi: "अपने टीचर से पूछें कि स्कूल कंप्यूटर साइंस या इन्फॉर्मेटिक्स प्रैक्टिसेस देता है या नहीं, और गणित मज़बूत रखें" },
+    ask: { en: "What would you most like a program of yours to do?", hl: "Aapka program sabse zyada kya karna chahiye?", hi: "आपका प्रोग्राम सबसे ज़्यादा क्या करे, यह आप क्या चाहेंगे?" },
+  },
+  data: {
+    name: { en: "data", hl: "data", hi: "डेटा" },
+    week: { en: "collect a small list of numbers you care about, such as your test marks or cricket scores, and draw a chart that shows what changed", hl: "apni pasand ke kuch numbers ki chhoti list jodein, jaise test marks ya cricket scores, aur ek chart banayein jo dikhaye kya badla", hi: "अपनी पसंद के कुछ आँकड़ों की छोटी सूची जोड़ें, जैसे टेस्ट के अंक या क्रिकेट स्कोर, और एक चार्ट बनाएँ जो दिखाए क्या बदला" },
+    school: { en: "if you are choosing for Class 11, pick Maths, and ask whether your school offers Computer Science or Statistics", hl: "agar aap Class 11 ke liye chun rahe hain, to Maths chunein, aur poochhein ki school Computer Science ya Statistics deta hai ya nahi", hi: "अगर आप 11वीं के लिए चुन रहे हैं, तो गणित चुनें, और पूछें कि स्कूल कंप्यूटर साइंस या सांख्यिकी देता है या नहीं" },
+    ask: { en: "Which numbers would you like to understand better?", hl: "Aap kin numbers ko behtar samajhna chahenge?", hi: "आप किन आँकड़ों को बेहतर समझना चाहेंगे?" },
+  },
+  animation: {
+    name: { en: "animation and games", hl: "animation aur games", hi: "एनिमेशन और गेम" },
+    week: { en: "draw a short flip-book of a bouncing ball on the corners of a notebook, then change one thing and see what happens", hl: "notebook ke kono par uchhalti gend ki chhoti flip-book draw karein, phir ek cheez badalkar dekhein kya hota hai", hi: "नोटबुक के कोनों पर उछलती गेंद की छोटी फ्लिप-बुक बनाएँ, फिर एक चीज़ बदलकर देखें क्या होता है" },
+    school: { en: "ask your teacher about art and Computer Science subjects in Class 11", hl: "apne teacher se Class 11 ke art aur Computer Science subjects ke baare mein poochhein", hi: "अपने टीचर से 11वीं के आर्ट और कंप्यूटर साइंस विषयों के बारे में पूछें" },
+    ask: { en: "Do you enjoy drawing the characters or planning how a game works?", hl: "Aapko characters draw karna pasand hai ya game ka plan banana?", hi: "आपको किरदार बनाना पसंद है या गेम का प्लान बनाना?" },
+  },
+  commerce: {
+    name: { en: "commerce and finance", hl: "commerce aur finance", hi: "कॉमर्स और फाइनेंस" },
+    week: { en: "write down every rupee you spend for one week and add it up on Sunday to see where it went", hl: "ek hafte tak har rupaya jo kharch karein likhein, aur Sunday ko jodkar dekhein kahan gaya", hi: "एक हफ़्ते तक हर रुपया जो खर्च करें लिखें, और रविवार को जोड़कर देखें कहाँ गया" },
+    school: { en: "look at Accountancy, Business Studies and Economics, the Class 11 commerce subjects, and ask whether your school offers Maths with them", hl: "Class 11 commerce ke subjects Accountancy, Business Studies aur Economics dekhein, aur poochhein ki school unke saath Maths deta hai ya nahi", hi: "11वीं कॉमर्स के विषय अकाउंटेंसी, बिज़नेस स्टडीज़ और अर्थशास्त्र देखें, और पूछें कि स्कूल उनके साथ गणित देता है या नहीं" },
+    ask: { en: "Does keeping track of money feel interesting or boring to you?", hl: "Paison ka hisaab rakhna aapko dilchasp lagta hai ya boring?", hi: "पैसों का हिसाब रखना आपको दिलचस्प लगता है या उबाऊ?" },
+  },
+  medicine: {
+    name: { en: "medicine and biology", hl: "medicine aur biology", hi: "मेडिसिन और बायोलॉजी" },
+    week: { en: "read one chapter of your Biology book on how a part of the body works and explain it in your own words to someone at home", hl: "apni Biology book ka ek chapter padhein ki sharir ka ek hissa kaise kaam karta hai, aur ghar par kisi ko apne shabdon mein samjhayein", hi: "अपनी बायोलॉजी की किताब का एक अध्याय पढ़ें कि शरीर का एक हिस्सा कैसे काम करता है, और घर पर किसी को अपने शब्दों में समझाएँ" },
+    school: { en: "if you are choosing for Class 11, check that your school offers Biology with Physics and Chemistry in science", hl: "agar aap Class 11 ke liye chun rahe hain, to dekhein ki school science mein Biology, Physics aur Chemistry ke saath deta hai", hi: "अगर आप 11वीं के लिए चुन रहे हैं, तो देखें कि स्कूल साइंस में बायोलॉजी, फ़िज़िक्स और केमिस्ट्री के साथ देता है" },
+    ask: { en: "Which part of the body would you like to understand first?", hl: "Aap sharir ka kaunsa hissa pehle samajhna chahenge?", hi: "आप शरीर का कौन-सा हिस्सा पहले समझना चाहेंगे?" },
+  },
+  law: {
+    name: { en: "law", hl: "law", hi: "कानून" },
+    week: { en: "read one short newspaper report of a court case and write two lines on what each side argued", hl: "kisi court case ki ek chhoti akhbaar report padhein aur likhein ki dono taraf ne kya daleel di", hi: "किसी अदालती मामले की एक छोटी अखबारी रिपोर्ट पढ़ें और दो पंक्तियों में लिखें कि दोनों पक्षों ने क्या तर्क दिया" },
+    school: { en: "any stream can lead to law, so choose subjects you can score in, and join a debate or speaking activity at school", hl: "kisi bhi stream se law mein ja sakte hain, isliye jin subjects mein achhe number aa sakein wahi chunein, aur school ki debate ya bolne ki activity mein judein", hi: "किसी भी स्ट्रीम से कानून में जा सकते हैं, इसलिए जिन विषयों में अच्छे अंक आएँ वही चुनें, और स्कूल की डिबेट या बोलने की गतिविधि में जुड़ें" },
+    ask: { en: "What kind of problem would you like to argue for someone?", hl: "Aap kisi ke liye kis tarah ki samasya par bahas karna chahenge?", hi: "आप किसी के लिए किस तरह की समस्या पर बहस करना चाहेंगे?" },
+  },
+  sports: {
+    name: { en: "sports", hl: "sports", hi: "खेल" },
+    week: { en: "keep a training log this week: what you practised, for how long and how you felt", hl: "is hafte ek training log rakhein: kya practice kiya, kitni der aur kaisa laga", hi: "इस हफ़्ते एक ट्रेनिंग लॉग रखें: क्या अभ्यास किया, कितनी देर और कैसा लगा" },
+    school: { en: "ask your physical education teacher about school and district competitions you can join", hl: "apne physical education teacher se un school aur district competitions ke baare mein poochhein jinmein aap ja sakte hain", hi: "अपने शारीरिक शिक्षा के टीचर से स्कूल और ज़िला प्रतियोगिताओं के बारे में पूछें जिनमें आप जा सकते हैं" },
+    ask: { en: "Do you want to play, or work around sport, like coaching?", hl: "Aap khelna chahte hain, ya khel ke aas-paas kaam, jaise coaching?", hi: "आप खेलना चाहते हैं, या खेल के आसपास काम, जैसे कोचिंग?" },
+  },
+  engineering: {
+    name: { en: "engineering", hl: "engineering", hi: "इंजीनियरिंग" },
+    week: { en: "build or repair one small thing at home, such as a paper bridge that holds a book or a simple circuit kit, and note what failed first", hl: "ghar par ek chhoti cheez banayein ya theek karein, jaise kitaab sambhalne wala paper bridge ya simple circuit kit, aur likhein pehle kya fail hua", hi: "घर पर एक छोटी चीज़ बनाएँ या ठीक करें, जैसे किताब सँभालने वाला पेपर ब्रिज या सरल सर्किट किट, और लिखें पहले क्या फेल हुआ" },
+    school: { en: "if you are choosing for Class 11, pick Physics, Chemistry and Maths", hl: "agar aap Class 11 ke liye chun rahe hain, to Physics, Chemistry aur Maths chunein", hi: "अगर आप 11वीं के लिए चुन रहे हैं, तो फ़िज़िक्स, केमिस्ट्री और गणित चुनें" },
+    ask: { en: "What would you most like to build?", hl: "Aap sabse zyada kya banana chahenge?", hi: "आप सबसे ज़्यादा क्या बनाना चाहेंगे?" },
+  },
+  teaching: {
+    name: { en: "teaching", hl: "teaching", hi: "शिक्षण" },
+    week: { en: "teach one topic you know well to a younger child or a friend for a few minutes, and ask what was unclear", hl: "jo topic achhe se aata hai use kisi chhote bachche ya dost ko kuch minute sikhayein, aur poochhein kya samajh nahi aaya", hi: "जो विषय अच्छी तरह आता है उसे किसी छोटे बच्चे या दोस्त को कुछ मिनट सिखाएँ, और पूछें क्या समझ नहीं आया" },
+    school: { en: "choose the subjects you would enjoy teaching, and ask a teacher you like how they chose theirs", hl: "wahi subjects chunein jo aap padhana pasand karenge, aur apne pasandida teacher se poochhein unhone apne kaise chune", hi: "वही विषय चुनें जिन्हें आप पढ़ाना पसंद करेंगे, और अपने पसंदीदा टीचर से पूछें उन्होंने अपने कैसे चुने" },
+    ask: { en: "Which subject would you most like to teach?", hl: "Aap kaunsa subject sabse zyada padhana chahenge?", hi: "आप कौन-सा विषय सबसे ज़्यादा पढ़ाना चाहेंगे?" },
+  },
+  civil: {
+    name: { en: "civil services", hl: "civil services", hi: "सिविल सेवा" },
+    week: { en: "read one newspaper editorial each day this week and write one line on what it argued", hl: "is hafte roz ek akhbaar ka sampadkiya padhein aur ek line mein likhein ki usne kya kaha", hi: "इस हफ़्ते रोज़ एक अखबार का संपादकीय पढ़ें और एक पंक्ति में लिखें कि उसमें क्या कहा गया" },
+    school: { en: "look at History, Geography and Political Science, which any stream can take, and keep your marks steady", hl: "History, Geography aur Political Science dekhein, jo koi bhi stream le sakti hai, aur apne number sthir rakhein", hi: "इतिहास, भूगोल और राजनीति विज्ञान देखें, जो कोई भी स्ट्रीम ले सकती है, और अपने अंक स्थिर रखें" },
+    ask: { en: "Which public problem would you most like to work on?", hl: "Aap kis sarvajanik samasya par sabse zyada kaam karna chahenge?", hi: "आप किस सार्वजनिक समस्या पर सबसे ज़्यादा काम करना चाहेंगे?" },
+  },
+};
+const NEXT_FRAME = {
+  en: (n: string) => ({ lead: `A small first step for ${n}:`, week: "This week:", school: "At school:", site: `On this site: open the Career Library and read what ${n} involves` }),
+  hl: (n: string) => ({ lead: `${n} ke liye ek chhota pehla kadam:`, week: "Is hafte:", school: "School mein:", site: `Is site par: Career Library kholein aur dekhein ki ${n} mein kya hota hai` }),
+  hi: (n: string) => ({ lead: `${n} के लिए एक छोटा पहला कदम:`, week: "इस हफ़्ते:", school: "स्कूल में:", site: `इस साइट पर: करियर लाइब्रेरी खोलें और देखें कि ${n} में क्या होता है` }),
+} as const;
+/** The fields a text names by its closed words, in the order they stand. */
+const nextFieldsIn = (text: string): NextField[] => NEXT_FIELD_RES.flatMap(([f, re]) => { const m = re.exec(text); return m === null ? [] : [{ f, at: m.index }]; }).sort((a, b) => a.at - b.at).map((x) => x.f);
+/**
+ * A next-step ask ("what is my next step?") of a guest whose talk is about one field, or a choice between design and computer science: one small thing to do this week, one thing to check
+ * at school, one page of this site and one short question, from the closed texts above. The field is read from the ask and from the single earlier question it follows; undefined for
+ * every other ask, for a talk with no such field, with more than two, or for an ask that shows stress.
+ */
+export function nextStepReply(question: string, lang: ReplyLang): FixedGuestReply | undefined {
+  const m = /^([\s\S]*?)\s*\((?:follow-up to: "([^"]*)"|about the earlier question: ([^)]*))\)\s*$/u.exec(question);
+  const own = (m?.[1] ?? question).normalize("NFC"), before = (m?.[2] ?? m?.[3] ?? "").normalize("NFC");
+  if (!isNextStepAsk(own, true) || stressSignal(question) || crisisGuard(question).level !== "none") return undefined;
+  const clean = (t: string): string => t.replace(/\u093C/gu, "").replace(/ड़/gu, "ड").replace(/ढ़/gu, "ढ");
+  const talk = clean(`${before} ${own}`);
+  // Study abroad is another talk (Vidysea's); a country or the word abroad leaves the ask to the normal way.
+  if (countriesInLocalized(talk).length > 0 || /(?<![\p{L}\p{M}])(?:abroad|overseas|videsh|study\s+in|विदेश)(?![\p{L}\p{M}])/iu.test(talk)) return undefined;
+  const fields = nextFieldsIn(talk);
+  if (fields.length === 0 || fields.length > 2 || stressSignal(before)) return undefined;
+  // A choice between two things where one is no field of ours ("architecture or engineering") is the model's; only the known pair answers a choice.
+  const choice = /(?<![\p{L}\p{M}])(?:or|ya|vs|versus|between)(?![\p{L}\p{M}])|(?:^|\s)(?:या|बनाम)(?:\s|$)|(?<![\p{L}\p{M}])aur\s+[\p{L}\p{M} ]*\s+mein\s+se(?![\p{L}\p{M}])/iu.test(before) || /(?<![\p{L}\p{M}])(?:or|ya|vs)(?![\p{L}\p{M}])|(?:^|\s)या(?:\s|$)/iu.test(own);
+  if (choice && !(fields.length === 2 && fields.includes("design") && fields.includes("cs"))) return undefined;
+  const key: NextField | "both" | undefined = fields.length === 1 ? fields[0] : fields.includes("design") && fields.includes("cs") ? "both" : undefined;
+  if (key === undefined) return undefined;
+  const l = lng(lang), t = NEXT_TEXT[key], f = NEXT_FRAME[l](t.name[l]);
+  return { text: [f.lead, `- ${f.week} ${t.week[l]}`, `- ${f.school} ${t.school[l]}`, `- ${f.site}`].join("\n"), ask: t.ask[l], chips: [], sources: [], general: true };
+}
+
 // ---- 30 Dec (w16 X3): checked guest replies, the same words on every device, no model call ----
 // Pages read on 30 Dec 2026: IAI "What does an actuary do?" (actuariesindia.org/what-does-actuaries-do), UPSC examination calendar (lists the Indian Economic Service /
 // Indian Statistical Service Examination), NID admissions (DAT), NATA (nata.in), AICTE Approval Process Handbook 2024-27 clause 6.13 (a diploma holder of an Indian institution may
@@ -875,6 +1029,8 @@ export function mathsNeedLine(question: string, lang: ReplyLang): string {
 export function guestFixedReply(question: string, lang: ReplyLang, state: ReasonState = { told: false, asked: false }): FixedGuestReply | undefined {
   const sports = sportsCareerReply(question, lang);
   if (sports !== undefined) return { ...sports, general: false };
+  const drone = dronePilotReply(question, lang);
+  if (drone !== undefined) return drone;
   const stream = streamGuide(question, state, lang);
   if (stream !== undefined) return stream;
   const topic = careerListTopic(question);

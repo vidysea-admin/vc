@@ -343,9 +343,10 @@ for (const text of [
 
 for (const { context, text, answer, ask } of [
   {
-    context: [{ q: "I like computers and drawing", a: "PrivateAnswerA" }, { q: "should I pick design or computer science?", a: "PrivateAnswerB" }],
+    // 30 Dec w17: design/computer science has a checked reply (tests/w17-careers.test.ts); this row keeps the model path with a pair that is not covered.
+    context: [{ q: "I like writing and people", a: "PrivateAnswerA" }, { q: "Should I choose journalism or psychology?", a: "PrivateAnswerB" }],
     text: "fine, what is my next step?",
-    answer: "Sketch a quiz screen for design and code one working button for computer science. Trying both shows whether you prefer shaping the layout or making it respond.",
+    answer: "Interview one classmate for a short report on journalism and note how people open up for psychology. Trying both shows whether you prefer telling the story or understanding the person.",
     ask: "Which part would you want to improve first?",
   },
   {
