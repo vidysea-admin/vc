@@ -3031,7 +3031,7 @@ const EXAM_OTHER = new RegExp([
 ].join("|"), "iu");
 const MASTERS_SAID = /(?<![\p{L}\p{M}])(?:master'?s?|master’s|m\.?sc|m\.?tech|m\.?s|post\s*-?\s*grad\w*|pg)(?![\p{L}\p{M}])|मास्टर|एमएससी|पोस्ट\s*-?\s*ग्रेजुए/iu;
 const BACHELORS_SAID = /(?<![\p{L}\p{M}])(?:bachelor'?s?|bachelor’s|b\.?sc|b\.?tech|b\.?com|bba|undergrad\w*|ug)(?![\p{L}\p{M}])|बैचलर|बीटेक|बीएससी|बीकॉम/iu;
-export function canadaExams(text: string, lang: ReplyLang): { message: string; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {
+export function canadaExams(text: string, lang: ReplyLang): { message: string; asksLevel: boolean; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {
   const t = text.slice(0, 1000).normalize("NFC").replace(/(?<!\p{Nd})20[2-3]\p{Nd}(?!\p{Nd})/gu, " ") // an intake year is no score
     .replace(/(?<![\p{L}\p{M}])(?:(?:(?:i\s+am|i['’]m|we\s+are)\s+(?:an?\s+)?)?(?:from\s+india|indian)|india\s+se)(?![\p{L}\p{M}])|भारतीय|(?:भारत|इंडिया)\s+से/giu, " "); // where they come from, not where they would go
   if (!EXAM_NAMED.test(t) || EXAM_OTHER.test(t) || !(EXAM_PAIR.test(t) || EXAM_WHICH.test(t) || (EXAM_NEEDED.test(t) && EXAM_ASKS.test(t)))) return undefined;
@@ -3052,6 +3052,7 @@ export function canadaExams(text: string, lang: ReplyLang): { message: string; s
   // 29 Dec (T-15): the closed Student Direct Stream is a tangent on "IELTS or TOEFL"; its line and page come only when the student names it.
   const sds = /(?<![\p{L}\p{M}])(?:student\s+direct\s+stream|sds)(?![\p{L}\p{M}])|एसडीएस|स्टूडेंट\s+डायरेक्ट\s+स्ट्रीम/iu.test(text);
   return {
+    asksLevel: !level,
     message: `${sds ? said[0] : said[0].replace(/\n- (?:Study permit|स्टडी परमिट):[^\n]*/u, "")}\n\n${level ? said[1] : said[2]}`,
     sources: [...(masters && level ? [CA_PAGES.torontoPg, CA_PAGES.ubcPg, CA_PAGES.mcgillPg] : [CA_PAGES.torontoUg, CA_PAGES.ubcUg, CA_PAGES.mcgillUg]), ...(sds ? [CA_PAGES.sdsEnded] : [])],
   };
@@ -3098,42 +3099,60 @@ export const EXAM_NEXT: Readonly<Record<ReplyLang, readonly (readonly [string, s
 });
 /** 23 Dec (T-15): the English minimums three Canadian universities publish, each read on its own page on 23 Dec 2026. Other countries keep the plain "check the course page" line.
  *  Undefined for an exam none of them was read for. Hindi and Hinglish NOT human-vetted yet. */
+/** 30 Dec (w18, T-15): the questions the level chips send. Each names the place, the tests and the level, so it is answered alone (the bare "Bachelor's" had no answer). Hindi and Hinglish not human-vetted. */
+const EXAM_LEVEL_ASKS: Readonly<Record<ReplyLang, { bachelor: string; master: string; score: string }>> = Object.freeze({
+  en: { bachelor: "What IELTS or TOEFL score do I need for a bachelor's in Canada?", master: "What IELTS or TOEFL score do I need for a master's in Canada?", score: "What score is enough?" },
+  "hi-Latn": { bachelor: "Canada mein bachelor's ke liye IELTS ya TOEFL ka kitna score chahiye?", master: "Canada mein master's ke liye IELTS ya TOEFL ka kitna score chahiye?", score: "Kitna score kaafi hai?" },
+  hi: { bachelor: "कनाडा में बैचलर्स के लिए IELTS या TOEFL का कितना स्कोर चाहिए?", master: "कनाडा में मास्टर्स के लिए IELTS या TOEFL का कितना स्कोर चाहिए?", score: "कितना स्कोर काफ़ी है?" },
+});
+/** The chips under an English-test answer that asks "a bachelor's or a master's?": they answer that question, plus the score question. */
+export const EXAM_LEVEL_CHIPS: Readonly<Record<ReplyLang, readonly (readonly [string, string])[]>> = Object.freeze({
+  en: [["Bachelor's", EXAM_LEVEL_ASKS.en.bachelor], ["Master's", EXAM_LEVEL_ASKS.en.master], ["What score is enough?", EXAM_LEVEL_ASKS.en.score]],
+  "hi-Latn": [["Bachelor's", EXAM_LEVEL_ASKS["hi-Latn"].bachelor], ["Master's", EXAM_LEVEL_ASKS["hi-Latn"].master], ["Kitna score kaafi hai?", EXAM_LEVEL_ASKS["hi-Latn"].score]],
+  hi: [["बैचलर्स", EXAM_LEVEL_ASKS.hi.bachelor], ["मास्टर्स", EXAM_LEVEL_ASKS.hi.master], ["कितना स्कोर काफ़ी है?", EXAM_LEVEL_ASKS.hi.score]],
+});
+/** Exactly one of the level chips' questions (nothing else counts): the level it names. */
+export function examLevelScoreAsk(text: string): "bachelor" | "master" | undefined {
+  const t = text.normalize("NFC").trim().replace(/\s+/gu, " ");
+  for (const a of Object.values(EXAM_LEVEL_ASKS)) { if (t === a.bachelor) return "bachelor"; if (t === a.master) return "master"; }
+  return undefined;
+}
 export function canadaScores(exams: string, lang: ReplyLang, masters = false, level?: "bachelor" | "master"): { message: string; chips: { label: string; ask: string }[]; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {
   const ielts = /IELTS/iu.test(exams), toefl = /TOEFL/iu.test(exams);
   if (!ielts && !toefl) return undefined;
   const words = {
     en: { head: "There is no single score for Canada. Each university sets its own. These are official minimums, checked on 23 Dec 2026:", ug: "bachelor's", pg: "master's", part: "each section",
       tail: "Some programmes ask for more, so check the overall score and each section on your own programme's page.", ask: "Which programme and intake are you planning for?",
-      // 29 Dec: read on future.utoronto.ca and the UTM, UTSC and international-guide pages; undergraduate only (the 1 to 6 scale is the TOEFL iBT for tests from 21 Jan 2026).
-      scaleNote: "Toronto's TOEFL iBT scale changed for tests taken from 21 Jan 2026 (new 1 to 6 scale). Older tests: 89 overall, 22 in Speaking and Writing (checked 29 Dec 2026).",
       headLevel: (lv: string) => `For a ${lv} in Canada, each university sets its own score. These are official minimums, checked on 23 Dec 2026:`,
       next: [["Documents", "What documents do I need to apply to a university in Canada?"], ["Deadlines", "What are the usual application deadlines in Canada?"], ["Find universities", "Help me find universities in Canada"]] },
     hi: { head: "कनाडा के लिए कोई एक स्कोर तय नहीं है। हर यूनिवर्सिटी अपना स्कोर तय करती है। ये आधिकारिक न्यूनतम स्कोर हैं (23 दिसंबर 2026 को देखे गए):", ug: "बैचलर्स", pg: "मास्टर्स", part: "हर सेक्शन",
       tail: "कुछ प्रोग्राम ज़्यादा स्कोर माँगते हैं, इसलिए अपने प्रोग्राम के पेज पर कुल स्कोर और हर सेक्शन की शर्त देखिए।", ask: "आपको किस प्रोग्राम और किस इंटेक के लिए स्कोर चाहिए?",
-      scaleNote: "टोरंटो की TOEFL iBT स्केल 21 जनवरी 2026 से दिए टेस्ट के लिए बदल गई (नई 1 से 6 की स्केल)। पुराने टेस्ट: कुल 89, Speaking और Writing में 22 (29 दिसंबर 2026 को देखा)।",
       headLevel: (lv: string) => `कनाडा में ${lv} के लिए हर यूनिवर्सिटी अपना स्कोर तय करती है। ये आधिकारिक न्यूनतम स्कोर हैं (23 दिसंबर 2026 को देखे गए):`,
       next: [["दस्तावेज़", "कनाडा की यूनिवर्सिटी में आवेदन के लिए कौन से दस्तावेज़ चाहिए?"], ["डेडलाइन", "कनाडा में आवेदन की आम डेडलाइन क्या होती हैं?"], ["यूनिवर्सिटी खोजें", "कनाडा की यूनिवर्सिटी खोजने में मदद करो"]] },
     "hi-Latn": { head: "Canada ke liye koi ek score tay nahi hai. Har university apna score tay karti hai. Yeh official minimum hain (23 Dec 2026 ko dekhe gaye):", ug: "bachelor's", pg: "master's", part: "har section",
       tail: "Kuch programme zyada maangte hain, isliye apne programme ke page par overall score aur har section ka minimum dekhiye.", ask: "Aapko kis programme aur kis intake ke liye score chahiye?",
-      scaleNote: "Toronto ka TOEFL iBT scale 21 Jan 2026 se diye tests ke liye badal gaya (nayi 1 se 6 ki scale). Purane tests: overall 89, Speaking aur Writing mein 22 (29 Dec 2026 ko dekha).",
       headLevel: (lv: string) => `Canada mein ${lv} ke liye har university apna score tay karti hai. Yeh official minimum hain (23 Dec 2026 ko dekhe gaye):`,
       next: [["Documents", "Canada ki university mein apply karne ke liye kaun se documents chahiye?"], ["Deadlines", "Canada mein application ki aam deadlines kya hoti hain?"], ["University dhundhein", "Canada ki universities dhundhne mein madad karo"]] },
   }[lang];
   const { ug, pg, part } = words;
   // 30 Dec (w16 T-15): one short line per university and exam, the level named the same way each time. A known level gets only its own figures; the TOEFL scale note stands once, on its own line.
+  const T = "University of Toronto", U = "University of British Columbia", M = "McGill University";
   const both = ielts && toefl, pgFirst = level !== undefined ? level === "master" : masters;
   const row = (name: string, exam: string, text: string, sentence = false): string => `- ${name}: ${both ? "" : sentence ? `${exam}: ` : `${exam} `}${text}`;
-  const T = "University of Toronto", U = "University of British Columbia", M = "McGill University";
   const eachSets = ({ en: "each programme sets its own score", "hi-Latn": "har programme apna score khud tay karta hai", hi: "हर प्रोग्राम अपना स्कोर खुद तय करता है" })[lang];
-  const torontoNew = ({ en: "4.5 overall, 4.5 Writing, 4.0 Speaking", "hi-Latn": "overall 4.5, Writing 4.5, Speaking 4.0", hi: "कुल 4.5, Writing 4.5, Speaking 4.0" })[lang];
+  // 30 Dec (w18, T-15): each TOEFL line says its own scale. Read on future.utoronto.ca and the UTM, UTSC and international-guide pages (bachelor's only): from 21 Jan 2026 the TOEFL iBT is on a 1 to 6 scale. The UBC and McGill pages do not name a scale, so theirs stay "/120" only.
+  const torontoNew = ({ en: "4.5 out of 6 overall, 4.5 Writing, 4.0 Speaking", "hi-Latn": "overall 4.5 (6 me se), Writing 4.5, Speaking 4.0", hi: "कुल 4.5 (6 में से), Writing 4.5, Speaking 4.0" })[lang];
+  const newScale = ({ en: "new scale, tests from 21 Jan 2026", "hi-Latn": "nayi scale, 21 Jan 2026 se diye tests", hi: "नई स्केल, 21 जनवरी 2026 से दिए टेस्ट" })[lang];
+  const torontoOlder = ({ en: [`${T}, older tests`, `89/120 overall, 22 in Speaking and Writing (${ug}; checked 29 Dec 2026)`], "hi-Latn": [`${T}, purane tests`, `overall 89/120, Speaking aur Writing mein 22 (${ug}; 29 Dec 2026 ko dekha)`], hi: [`${T}, पुराने टेस्ट`, `कुल 89/120, Speaking और Writing में 22 (${ug}; 29 दिसंबर 2026 को देखा)`] })[lang];
   const gradSays = `${pg}: ${eachSets}`;
   const ieltsRows = !ielts ? [] : level === "bachelor" ? [row(T, "IELTS", `6.5 (${part} 6.0)`), row(U, "IELTS", `6.5 (${part} 6.0)`), row(M, "IELTS", "6.5")]
     : level === "master" ? [row(T, "IELTS", `7.0 (${part} 6.5)`), row(U, "IELTS", `6.5 (${part} 6.0)`), row(M, "IELTS", "6.5")]
     : [row(T, "IELTS", `6.5 (${ug}, ${part} 6.0), 7.0 (${pg}, ${part} 6.5)`), row(U, "IELTS", `6.5 (${ug} / ${pg}, ${part} 6.0)`), row(M, "IELTS", `6.5 (${ug} / ${pg})`)];
-  const tT = level === "master" ? row(T, "TOEFL iBT", eachSets, true) : row(T, "TOEFL iBT", level === "bachelor" ? torontoNew : `${torontoNew} (${ug}); ${gradSays}`);
+  const tT = level === "master" ? row(T, "TOEFL iBT", eachSets, true) : row(T, "TOEFL iBT", level === "bachelor" ? `${torontoNew} (${newScale})` : `${torontoNew} (${ug}; ${newScale}); ${gradSays}`);
   const tU = row(U, "TOEFL iBT", level === undefined ? `90/120 (${ug} / ${pg})` : "90/120"), tM = row(M, "TOEFL iBT", level === undefined ? `86/120 (${pg})` : "86/120");
-  const toeflRows = !toefl ? [] : level === "bachelor" ? [tT, tU] : level === "master" ? [tU, tM, tT] : pgFirst ? [tU, tM, tT] : [tT, tU, tM];
-  const shown = [...(both ? ["IELTS:"] : []), ...ieltsRows, ...(both ? ["TOEFL iBT:"] : []), ...toeflRows, ...(toefl && level !== "master" ? [words.scaleNote] : [])];
+  const tOld = row(torontoOlder[0]!, "TOEFL iBT", torontoOlder[1]!);
+  const toeflRows = !toefl ? [] : level === "bachelor" ? [tT, tOld, tU] : level === "master" ? [tU, tM, tT] : pgFirst ? [tU, tM, tT, tOld] : [tT, tOld, tU, tM];
+  const shown = [...(both ? ["IELTS:"] : []), ...ieltsRows, ...(both ? ["TOEFL iBT:"] : []), ...toeflRows];
   const head = level === undefined ? words.head : words.headLevel(level === "master" ? pg : ug);
   return {
     message: `${head}\n${shown.join("\n")}\n\n${words.tail}\n\n${words.ask}`,

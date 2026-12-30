@@ -198,7 +198,7 @@ import { fitsAskOnSite, siteFollowUps, testAskTools } from "../tools/catalog.js"
 import { offersClosedScheme } from "./lang.js";
 import { pairPickHint, LEVEL_RULE, budgetInLakh } from "./lang.js";
 import { namesOtherSite, otherSiteWithPoints, asksWhereWeWere, saysGoOn, namesOwnSubject, broughtTopicReply, studyAsks, SECOND_ASK_RE, BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_OWN_DATA_REPEAT_TEXT, GUEST_OWN_DATA_THIRD_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, QUESTION_ABOVE, lastQuestionLine, payHint, workdayHint } from "./lang.js";
-import { EXAM_NEXT, NO_REPORT_LINE, MISSING_ASSESSMENT_NAMES_BY_LANG, MISSING_LEARNING_STYLE_BY_LANG, REPORT_WORDS } from "./lang.js";
+import { EXAM_NEXT, EXAM_LEVEL_CHIPS, examLevelScoreAsk, NO_REPORT_LINE, MISSING_ASSESSMENT_NAMES_BY_LANG, MISSING_LEARNING_STYLE_BY_LANG, REPORT_WORDS } from "./lang.js";
 export { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION };
 
 // ---------------------------------------------------------------------------
@@ -7936,7 +7936,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     }
     if (listed === "germany") return { ...reply(refusal), guidanceAnswer: { searchFailed } }; // the finish step replaces this text with the steps or the documents
     const exams = !searchFailed && !priorFlag && (judged || input.mode !== "anonymous") ? canadaExams(input.text, replyLang) : undefined; // T-15
-    if (exams) return { ...reply(exams.message, exams.sources), guidanceAnswer: { searchFailed }, nextChips: EXAM_NEXT[replyLang === "hi" || replyLang === "hi-Latn" ? replyLang : "en"].map(([label, ask]) => ({ label, ask })) }; // 30 Dec (w17): exam chips
+    if (exams) return { ...reply(exams.message, exams.sources), guidanceAnswer: { searchFailed }, nextChips: (exams.asksLevel ? EXAM_LEVEL_CHIPS : EXAM_NEXT)[replyLang === "hi" || replyLang === "hi-Latn" ? replyLang : "en"].map(([label, ask]) => ({ label, ask })) }; // 30 Dec (w17): exam chips; w18: they answer the level question when it was asked
+    const chipLevel = !searchFailed && !priorFlag && (judged || input.mode !== "anonymous") ? examLevelScoreAsk(input.text) : undefined; // 30 Dec (w18, T-15): a level chip under the exam answer
+    if (chipLevel) { const sc = canadaScores("IELTS / TOEFL", replyLang, chipLevel === "master", chipLevel)!; return { ...reply(sc.message, sc.sources), guidanceAnswer: { searchFailed }, nextChips: sc.chips }; }
     const canada = scoreTarget ? canadaScoreReply(input, replyLang, judged) : undefined;
     if (canada) return { ...reply(canada.message, canada.sources), guidanceAnswer: { searchFailed }, nextChips: canada.chips }; // 29 Dec (T-15): next steps under the score
     const guidance = await expertGuidance(input, priorFlag, replyLang, judged, early?.web, false, typed, early?.model);

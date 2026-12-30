@@ -533,7 +533,7 @@ test("Study budget: for a master's in Ireland a web answer needs both the tuitio
   const ask = async (text: string) => (await guest("Ireland masters cost for Indian students?", { ...echoJudge, provider: fake(() => genericCost), now: studyBudgetDay,
     grounding: new MockGroundedAnswerer(async () => ({ text, sources: [{ title: "ucd.ie", url: "https://www.ucd.ie/fees" }] })), kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }) }, [])).response.message!;
   const official = await ask("Tuition for a master's is usually €12,000 to €35,000 a year. Living in Dublin is costly.");
-  assert.match(official, /^For a master’s in Ireland, plan for roughly €35,000–€67,000 for one year in Dublin, tuition and living together \(about ₹34\.7–66\.3 lakh\)\./u);
+  assert.match(official, /^For a master’s in Ireland, plan for roughly €35,000–€67,000 for one year in Dublin: about €14,000–€40,000 for tuition and €21,050–€27,050 for living \(about ₹34\.7–66\.3 lakh in all\)\./u);
   assert.match(official, /€14,000.*€40,000[\s\S]*€21,050.*€27,050/);
   const both = await ask("In 2026, tuition for a master's in Ireland is €12,000 to €35,000 a year. In 2026, living costs in Dublin are about €1,500 a month.");
   // 29 Dec (w6-abroad, T-01): the fixed estimate now wins even when the web answer gives both amounts (the live one mixed in a minimum-funds figure).
