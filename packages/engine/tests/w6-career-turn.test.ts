@@ -70,16 +70,23 @@ test("29 Dec review 4 and 5: a liking is a reason told, buttons and fact asks ge
   assert.doesNotMatch(none.message, /What draws you to it/u);
 });
 
-test("29 Dec T-08 step 3: a bare next-step ask after a liked pair gets the combined-project check; not on Vidysea, not after a college talk, not without a project", async () => {
+test("29 Dec T-08 step 3: a bare next-step ask after a liked pair the checked texts do not know gets the combined-project check; not on Vidysea, not after a college talk, not without a project", async () => {
   const ctx = [{ q: "I like computers and drawing", a: "Here are a few nearby options you could look at." }, { q: "should I pick design or computer science?", a: "Since you enjoy drawing, design could be a good fit." }];
+  const other = [{ q: "I like computers and music", a: "Here are a few nearby options you could look at." }, { q: "should I pick music or computer science?", a: "Since you enjoy music, it could be a good fit." }];
   const real = { answer: "To help decide between design and computer science, try a small dual-track mini project: spend a weekend sketching out a user interface for a mobile app by hand, and the following weekend write a simple interactive script or webpage using basic code.", inScope: true };
-  const one = { answer: "Make a small comic web page: draw three panels, then put them on a page with simple code. Step 1: sketch. Step 2: scan. Step 3: write the page.", inScope: true };
+  const one = { answer: "Make a small web page that plays your own music: record a short tune, then put it on a page with simple code. Step 1: record. Step 2: save the file. Step 3: write the page.", inScope: true };
+  // 30 Dec (w17): design with computer science has its own checked next step (no model call); a pair the checked texts do not know keeps the check of 29 Dec.
   for (const t of ["fine, what is my next step?", "ok what next", "what should I do next"]) {
-    const r = await ask(t, (n) => (n === 1 ? real : one), ctx);
-    assert.match(r.message, /comic web page/u, `${t}: ${r.message}`);
-    const kept = await ask(t, () => real, ctx);
+    const fixed = await ask(t, () => real, ctx);
+    assert.match(fixed.message, /This week:[^\n]*web page/u, `${t}: ${fixed.message}`);
+    assert.equal(fixed.calls, 0, "no model call");
+  }
+  for (const t of ["fine, what is my next step?", "ok what next", "what should I do next"]) {
+    const r = await ask(t, (n) => (n === 1 ? real : one), other);
+    assert.match(r.message, /plays your own music/u, `${t}: ${r.message}`);
+    const kept = await ask(t, () => real, other);
     assert.match(kept.message, /dual-track/u, "a failed retry keeps the model's reply");
   }
-  assert.equal((await ask("what should I do next", () => ({ answer: "Talk to your teacher and read about both fields.", inScope: true }), ctx)).calls, 1, "no project in the reply");
+  assert.equal((await ask("what should I do next", () => ({ answer: "Talk to your teacher and read about both fields.", inScope: true }), other)).calls, 1, "no project in the reply");
   assert.equal((await ask("what should I do next", () => real, [...ctx, { q: "what are the college fees?", a: "Fees vary." }])).calls, 1, "the talk moved to colleges and fees");
 });

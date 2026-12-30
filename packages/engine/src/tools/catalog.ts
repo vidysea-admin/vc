@@ -73,7 +73,7 @@ const PURPOSE_HI: Readonly<Record<string, readonly [string, string]>> = {
   documents: ["अपने दस्तावेज़ अपलोड करें, काउंसलर के अनुरोधों का जवाब दें और चेकलिस्ट देखें।", "Apne documents upload karein, counsellor ke requests ka jawab dein aur checklist follow karein."],
   profile_strength: ["देखिए कि एडमिशन के लिए आपकी प्रोफ़ाइल कितनी मज़बूत है और दस्तावेज़ों में कहां कमी है।", "Dekhiye ki admission ke liye aapki profile kitni majboot hai aur documents mein kahan kami hai."],
   scholarships: ["AI से स्कॉलरशिप सुझाव, जिन्हें आप सेव और ट्रैक कर सकते हैं।", "AI se scholarship suggestions, jinhe aap save aur track kar sakte hain."],
-  scholarship_finder: ["आपकी राष्ट्रीयता, लक्ष्य देश और क्षेत्र के हिसाब से वे स्कॉलरशिप, जिनके लिए आप पात्र हो सकते हैं।", "Aapki nationality, target desh aur field ke hisaab se woh scholarships, jinke liye aap eligible ho sakte hain."],
+  scholarship_finder: ["आपकी राष्ट्रीयता, लक्ष्य देश और क्षेत्र के हिसाब से वे स्कॉलरशिप, जिनके लिए आप पात्र हो सकते हैं।", "Aapki nationality, desh aur field ke hisaab se woh scholarships jo aapko mil sakti hain."],
   cost_calculator: ["किसी यूनिवर्सिटी में पढ़ाई का अनुमान: ट्यूशन, रहने का खर्च और एकमुश्त खर्च।", "Kisi university mein padhai ka andaaza: tuition, rehne ka kharcha aur ek-baar ka kharcha."],
   loan_estimator: ["फंडिंग की कमी, लोन की राशि, EMI और लेंडर के विकल्प एक जगह देखिए।", "Funding ki kami, loan ki raashi, EMI aur lender ke options ek jagah dekhiye."],
   test_requirements: ["हर शॉर्टलिस्ट किए प्रोग्राम के लिए ज़रूरी टेस्ट, आपकी तारीखों और स्कोर के साथ।", "Har shortlist kiye programme ke liye zaroori tests, aapki dates aur scores ke saath."],

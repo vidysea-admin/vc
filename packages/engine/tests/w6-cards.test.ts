@@ -27,7 +27,7 @@ test("1: on Vidysea a salary answer carries no PathLynks quiz or library, and it
   assert.doesNotMatch(r.msg, /PathLynks/);
   assert.ok(!r.ids.some((i) => /discover|career_library/.test(i)), r.ids.join());
   assert.doesNotMatch(r.ui, /Career Discovery Quiz|Career Library|Choose a stream/);
-  assert.match(r.ui, /Degree needed/);
+  assert.match(r.ui, /Data analyst: degree needed/);
 });
 test("1: a student who asks to pick a career, or names the quiz, still gets it on Vidysea", () => {
   const quiz = catalogTool("vidysea_discover")!;

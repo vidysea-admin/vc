@@ -799,6 +799,8 @@ export function nextStepReply(question: string, lang: ReplyLang): FixedGuestRepl
   if (countriesInLocalized(talk).length > 0 || /(?<![\p{L}\p{M}])(?:abroad|overseas|videsh|study\s+in|विदेश)(?![\p{L}\p{M}])/iu.test(talk)) return undefined;
   const fields = nextFieldsIn(talk);
   if (fields.length === 0 || fields.length > 2 || stressSignal(before)) return undefined;
+  // A talk that has moved to fees, admission or a college goes on about that, not about a first project in the field.
+  if (/(?<![\p{L}\p{M}])(?:fees?|costs?|kharch\p{L}*|admissions?|appl(?:y|ying|ications?)|colleges?|universit(?:y|ies)|scholarships?|loans?|salar(?:y|ies))(?![\p{L}\p{M}])|फीस|खर्च|एडमिशन|दाखिल|प्रवेश|कॉलेज|यूनिवर्सिटी|स्कॉलरशिप|छात्रवृत्ति|लोन|सैलरी|वेतन/iu.test(talk)) return undefined;
   // Review (30 Dec): a field the student turns down or fears, one somebody else wants for them, and a younger child, a graduate or a working person are the model's; "not sure" is only doubt.
   if (NEXT_NOT_OWN_RE.test(talk.replace(/[\u2018\u2019\u02BC]/gu, "'").replace(NEXT_DOUBT_RE, " "))) return undefined;
   // A choice between two things where one is no field of ours ("architecture or engineering") is the model's; only the known pair answers a choice.
