@@ -6034,7 +6034,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const said = withDestinationCity(input.text, ownMasked, judged.masked, floor.spans);
             // Beside an open page a "site_help" with no site cue is about that page; its mask passed the same guard as a "general" one just above.
             // 30 Dec (w17): a bare cost ask after a country with a fixed card, or the same money in rupees, never goes to the decide call: nothing it picks can beat the card.
-            const costFollow = (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") && judgeOwnVerdict === "general" &&
+            // 30 Dec (w19, live T-20): the judge reads the bare "how much does it cost?" as site help in some runs; a verdict put back to "general" above (its mask guard passed) counts here too, for the key still comes only from a study ask before it. Beside an open page it stays with the decide call, which reads that page.
+            const costFollow = (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") && judged.verdict === "general" && (judgeOwnVerdict === "general" || (judgeOwnVerdict === "site_help" && input.page === undefined)) &&
               // every word of such an ask is on a closed list, so a mask that adds the earlier question or drops the "?" changes nothing here
               !floor.spans.length && !distressAsk(input.text) && (bareCostAsk(input.text) || rupeeFollowUp(input.text)) ? budgetFollowUp(input.text, input.context, await budgetChecked()) : undefined;
             if (costFollow?.rupees) { const r = budgetRupeesFor(costFollow.key, langState.replyLang ?? "en"); return budgetReply(r.message, r.sources, ownMasked); }
@@ -6243,6 +6244,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const follow = bareCostAsk(input.text) || rupeeFollowUp(input.text) ? budgetFollowUp(input.text, input.context, await budgetChecked()) : undefined;
             if (follow?.rupees) { const r = budgetRupeesFor(follow.key, langState.replyLang ?? "en"); return budgetReply(r.message, r.sources, input.text); }
             if (follow) return { ...langState, tool: "search_kb" as const, guestMasked: true, guestNoTool: true, studyBudget: follow.key };
+            // 30 Dec (w19, live T-20): the same for a plain study-cost ask and the open "tell me about studying in the Netherlands": every word is on a closed list, so the checked card or guide answers, not a web text.
+            const plain = stressSignal(input.text) ? undefined : studyBudgetOf(input.text);
+            if (plain || guestGuide(input, langState.replyLang ?? "en", input.text)) {
+              gateLog("fallback", "answer");
+              const guestNoTool = catalogToolGuard(input.text);
+              const guestCarryTools = guestNoTool ? [] : intentToolsForTurn(input.text, input.publicPartner, undefined).map((t) => t.id);
+              return { ...langState, tool: "search_kb" as const, ...(pathlynksGuest ? { guestInvite: firstGuestTurn } : {}), guestMasked: true, guestNoTool, guestCarryTools, studyBudget: plain };
+            }
           }
           gateLog("fallback", generalWithoutJudge(input.text, input.publicPartner) || (!pathlynksGuest && isScoreOnlyAsk(input.text)) ? "answer" : "sign_in");
         }

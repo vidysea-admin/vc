@@ -9,7 +9,7 @@ import { trimSources } from "../src/student/classify.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Decide = Record<string, unknown> | "off" | "fails";
-type Opt = { decide?: Decide; judgeFailsFor?: string; judgeMask?: (q: string) => string; screen?: "critical"; modelFails?: boolean; site?: string; signed?: boolean; web?: { text: string; sources: { url: string; title: string }[] } };
+type Opt = { decide?: Decide; judgeFailsFor?: string; judgeSiteHelpFor?: string; judgeMask?: (q: string) => string; screen?: "critical"; modelFails?: boolean; site?: string; signed?: boolean; page?: unknown; web?: { text: string; sources: { url: string; title: string }[] } };
 const chipsOf = (ui: unknown): { label: string; ask: string }[] => {
   const out: { label: string; ask: string }[] = [];
   const walk = (v: unknown): void => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") { const o = v as Record<string, unknown>; if (typeof o.label === "string" && typeof o.ask === "string") out.push({ label: o.label, ask: o.ask }); else Object.values(o).forEach(walk); } };
@@ -22,7 +22,7 @@ async function guest(text: string, context: { q: string; a: string }[], o: Opt =
     assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
     const q = (req.input as { question: string }).question.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length);
     if (o.judgeFailsFor !== undefined && q.includes(o.judgeFailsFor)) throw new Error("judge down");
-    return { verdict: "general", masked: o.judgeMask?.(q) ?? q, reason: "test" } as T;
+    return { verdict: o.judgeSiteHelpFor !== undefined && q.includes(o.judgeSiteHelpFor) ? "site_help" : "general", masked: o.judgeMask?.(q) ?? q, reason: "test" } as T;
   } };
   const decide = o.decide ?? "off";
   const out = { intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [], ...(typeof decide === "string" ? {} : decide) };
@@ -34,9 +34,9 @@ async function guest(text: string, context: { q: string; a: string }[], o: Opt =
     grounding: new MockGroundedAnswerer(async () => { if (o.modelFails) throw new Error("web down"); return o.web ?? { text: "Tuition varies by university.", sources: [] }; }),
     guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: true, provider: screen }, ...(decide === "off" ? {} : { understand }) } as unknown as StudentGraphDeps;
   const input = o.signed ? { mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: o.site ?? "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text, memory: { revision: "r1", messages: context.flatMap((c) => [{ role: "user", text: c.q }, { role: "assistant", text: c.a }]), facts: [] } }
-    : { mode: "anonymous", text, publicPartner: o.site ?? "vidysea-dev", context };
+    : { mode: "anonymous", text, publicPartner: o.site ?? "vidysea-dev", context, ...(o.page === undefined ? {} : { page: o.page }) };
   const res = await runStudentTurn(d, input as never), r = res.response;
-  return { message: r.message ?? "", state: r.state, chips: chipsOf(r.ui), sources: r.sources.map((x) => x.url ?? "") };
+  return { message: r.message ?? "", state: r.state, invite: r.signInSuggested === true, chips: chipsOf(r.ui), sources: r.sources.map((x) => x.url ?? "") };
 }
 const DEC: [string, Decide][] = [["off", "off"], ["on", {}], ["on last_answer", { refersTo: "last_answer" }]];
 
@@ -232,4 +232,55 @@ test("w19 A: the Ireland guide is the master's card's own figures; a bachelor's 
   assert.equal(studyGuideFor("Tell me about studying in Ireland", "en", "bachelor"), undefined);
   for (const c of ["ca", "au", "uk", "nz"] as const) { assert.ok(GUIDE_LENGTHS[c].fact.length > 10); assert.ok(GUIDE_LENGTHS[c].source.url?.startsWith("https://")); }
   for (const q of ["Tell me about studying in Canada", "Tell me about studying in Australia", "Tell me about studying in the UK", "Tell me about studying in New Zealand"]) assert.equal(studyGuideFor(q, "en"), undefined, q);
+});
+
+// 30 Dec, live on 448ff4af: the privacy judge reads the bare "how much does it cost?" as a question about the site in 5 to 25% of runs; the card was then lost and a model text came.
+test("w19 A: a bare cost ask after the guide gets the cost card even when the judge calls it site help", async () => {
+  const nl = [{ q: "Tell me about studying in the Netherlands", a: "A guide." }];
+  for (const [why, decide] of DEC) for (const q of ["how much does it cost?", "and what does it cost?", "What will it cost there?"]) {
+    const o = await guest(q, nl, { decide, judgeSiteHelpFor: "cost" });
+    hasAll(o.message, [/€24,000–€48,000/u, /₹23\.7–47\.5 lakh/u, /€1,000–€1,500 a month/u], `${why} ${q}`);
+  }
+  const rs = await guest("rupees me kitna?", [...nl, { q: "how much does it cost?", a: "A card." }], { judgeSiteHelpFor: "rupees" });
+  assert.match(rs.message, /₹/u);
+});
+test("w19 A: a site-help cost ask still gets no study card after a question about the site, about another cost, or with no earlier question", async () => {
+  for (const before of [[{ q: "What is Vidysea?", a: "A site." }], [{ q: "Tell me about studying in the Netherlands", a: "A guide." }, { q: "What is Vidysea?", a: "A site." }], [{ q: "How do I sign up on Vidysea?", a: "Press Sign up." }], [{ q: "How much is the IELTS exam?", a: "A fee." }], []])
+    for (const [why, decide] of DEC) {
+      const o = await guest("how much does it cost?", before, { decide, judgeSiteHelpFor: "cost" });
+      assert.doesNotMatch(o.message, /€24,000/u, `${why} ${JSON.stringify(before)}`);
+    }
+  for (const q of ["what does it cost to get a visa?", "what does it cost for us?", "how much does this programme cost?"]) {
+    const o = await guest(q, [{ q: "Tell me about studying in the Netherlands", a: "A guide." }], { judgeSiteHelpFor: "cost" });
+    assert.doesNotMatch(o.message, /€24,000/u, q);
+  }
+});
+test("w19 A: with no answer from the privacy judge the guide and the plain cost card still come, and nothing else does", async () => {
+  for (const [why, decide] of DEC) for (const site of ["vidysea-dev", "pathlynks-preprod"]) {
+    const g = await guest("Tell me about studying in the Netherlands", [], { decide, site, judgeFailsFor: "Netherlands" });
+    hasAll(g.message, [/1 to 2 years/u, /₹23\.7–47\.5 lakh/u, /orientation year/u], `${why} ${site}`);
+    const c = await guest("How much does it cost to study in the Netherlands?", [], { decide, site, judgeFailsFor: "Netherlands" });
+    hasAll(c.message, [/€24,000–€48,000/u, /₹23\.7–47\.5 lakh/u], `${why} ${site}`);
+  }
+  // the finished reply is the one the judge's own "general" gives: same text, same sign-in line, same sources
+  for (const site of ["vidysea-dev", "pathlynks-preprod"]) for (const q of ["Tell me about studying in the Netherlands", "How much does it cost to study in the Netherlands?", "नीदरलैंड में पढ़ाई का खर्च कितना है?"]) {
+    const [silent, judged] = [await guest(q, [], { site, judgeFailsFor: "" }), await guest(q, [], { site })];
+    assert.equal(silent.message, judged.message, `${site} ${q}`);
+    assert.equal(silent.invite, judged.invite, `${site} ${q}`);
+    assert.deepEqual(silent.sources, judged.sources, `${site} ${q}`);
+  }
+  for (const q of ["How much does it cost to do a bachelor's in Ireland?", "Tell me about studying in the Netherlands and Ireland"]) assert.doesNotMatch((await guest(q, [], { judgeFailsFor: "" })).message, /€35,000|orientation year/u, q);
+  const hi = await guest("नीदरलैंड में पढ़ाई के बारे में बताओ", [], { judgeFailsFor: "नीदरलैंड" });
+  assert.match(hi.message, /₹23\.7–47\.5 लाख/u);
+  // a subject said earlier keeps its own path; a name, a detail or a hard moment never gets the guide
+  for (const [q, ctx] of [["Tell me about studying in the Netherlands", [{ q: "I want to study design", a: "Design it is." }]], ["Rahul wants to know about studying in the Netherlands", []], ["Tell me about studying in the Netherlands, my number is 98111 22333", []], ["I feel hopeless about studying in the Netherlands", []]] as [string, { q: string; a: string }[]][])
+    assert.doesNotMatch((await guest(q, ctx, { judgeFailsFor: "Netherlands" })).message, /orientation year/u, q);
+  const crisis = await guest("Tell me about studying in the Netherlands", [], { judgeFailsFor: "Netherlands", screen: "critical" });
+  assert.doesNotMatch(crisis.message, /orientation year/u);
+});
+test("w19 A: beside an open page a site-help cost ask is left to the step that reads the page", async () => {
+  const q = "how much does it cost?", nl = [{ q: "Tell me about studying in the Netherlands", a: "A guide." }];
+  const page = { v: 1, at: "search", state: "ready", q: "masters in data science", shown: 1, rows: [{ name: "Leiden University", city: "Leiden", fee: "EUR 20,000" }] };
+  const o = await guest(q, nl, { decide: {}, judgeSiteHelpFor: "cost", page });
+  assert.doesNotMatch(o.message, /€24,000–€48,000/u);
 });

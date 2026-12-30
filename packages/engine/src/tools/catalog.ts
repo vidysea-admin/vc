@@ -3706,7 +3706,7 @@ const BUDGET_ABOUT = wordSet("tell about studying in the a baare bare jaankari j
 const budgetWords = (text: string): string[] => text.normalize("NFC").toLowerCase().replace(/’/gu, "'").replace(/(bata|बता)\s+(?:do|दो)(?![\p{L}\p{M}])/gu, "$1").replace(/[?!.,;:।()"]/gu, " ").split(/\s+/u).filter((w) => w !== "");
 /** "How much will it cost?", "kitna kharcha hoga?", "कुल खर्च कितना होगा?": a cost question that names nothing of its own. */
 export const bareCostAsk = (text: string): boolean => {
-  if (/^(?:how much (?:does|will|would) (?:it|that) cost|what (?:is|are) the costs?|what about (?:the )?costs?)$/.test(text.trim().toLowerCase().replace(/[?.!]$/, "").trim())) return true;
+  if (/^(?:(?:and|so|but|ok|okay),? )?(?:(?:how much|what) (?:does|will|would) (?:it|that) cost(?: there| in total)?|what (?:is|are) the costs?|what about (?:the )?costs?)$/.test(text.trim().toLowerCase().replace(/[?.!]$/, "").trim())) return true;
   const words = budgetWords(text);
   return words.some((w) => BUDGET_COST.has(w)) && words.every((w) => BUDGET_COST.has(w) || BUDGET_FILLER.has(w) || BUDGET_STUDY.has(w) || BUDGET_THERE.has(w));
 };
