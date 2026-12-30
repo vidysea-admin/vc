@@ -993,6 +993,20 @@ export function pairBudgetLean(pair: readonly CuratedFigure[], lang: Lang, text:
     const none = rows.filter((r) => r.k === undefined).map((r) => r.name).join(" / ");
     return { message: { en: `On your budget alone ${a.name} and ${b.name} cannot be separated: I have no official fee range for ${none} to set against it. ${sep}`, "hi-Latn": `Sirf budget se ${a.name} aur ${b.name} ko alag karna mushkil hai: ${none} ka official fee range mere paas nahi hai jise budget se milaya ja sake. ${sep}`, hi: `सिर्फ़ बजट से ${a.name} और ${b.name} को अलग करना मुश्किल है: ${none} की आधिकारिक फीस रेंज मेरे पास नहीं है जिसे बजट से मिलाया जा सके। ${sep}` }[lang], sources: [], asksLevel: false };
   }
+  // 30 Dec (x1r): when neither country has a fee that fits (both ranks below "some"), no lean is made: the honest words and one line on what would help.
+  if (LEAN_RANK[a.k] < 3 && LEAN_RANK[b.k] < 3) {
+    const de = PAIR_SHORT.de_blocked_account!, deNamed = pair.some((f) => f.id === "de_blocked_account"), deOpen = !deNamed && own >= de.year * RUPEES[de.cur]! + 100_000;
+    const bothLow = a.k === "low" && b.k === "low";
+    const why = {
+      en: bothLow ? `after the first year's living money almost nothing is left for fees in either` : `${LEAN_CLAUSE[a.k][lang](a.name)}, and ${LEAN_CLAUSE[b.k][lang](b.name)}`,
+      "hi-Latn": bothLow ? `pehle saal ke rehne ke baad dono mein fees ke liye lagbhag kuch nahi bachta` : `${LEAN_CLAUSE[a.k][lang](a.name)}, aur ${LEAN_CLAUSE[b.k][lang](b.name)}`,
+      hi: bothLow ? `पहले साल के रहने के बाद दोनों में फीस के लिए लगभग कुछ नहीं बचता` : `${LEAN_CLAUSE[a.k][lang](a.name)}, और ${LEAN_CLAUSE[b.k][lang](b.name)}`,
+    }[lang];
+    const deLine = deOpen ? { en: ` Germany's state universities mostly charge no tuition, so they are also worth a look (DAAD, checked 24 Dec 2026).`, "hi-Latn": ` Germany ki state universities mein zyadatar tuition fee nahi hoti, isliye unhe bhi dekh sakte hain (DAAD, 24 Dec 2026 ko dekha).`, hi: ` जर्मनी की सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं होती, इसलिए उन्हें भी देख सकते हैं (DAAD, 24 दिसंबर 2026 को देखा)।` }[lang] : "";
+    const help = { en: `What could help: a scholarship, a higher budget, or a lower-fee course.${deLine}`, "hi-Latn": `Kya madad karega: scholarship, zyada budget ya kam fees wala course.${deLine}`, hi: `क्या मदद करेगा: स्कॉलरशिप, ज़्यादा बजट या कम फीस वाला कोर्स।${deLine}` }[lang];
+    const msg = { en: `On this budget I would not lean towards either: ${why}.`, "hi-Latn": `Is budget par main kisi ek ki taraf nahi jhukunga: ${why}.`, hi: `इस बजट पर मैं किसी एक की ओर नहीं झुकूँगा: ${why}।` }[lang];
+    return { message: `${msg} ${help}`, sources: deOpen ? [DE_FEES_SOURCE] : [], asksLevel: false };
+  }
   const better = LEAN_RANK[a.k] !== LEAN_RANK[b.k] ? (LEAN_RANK[a.k] > LEAN_RANK[b.k] ? a : b) : Math.abs(a.rest - b.rest) >= LEAN_GAP ? (a.rest > b.rest ? a : b) : undefined;
   if (better === undefined) {
     return { message: { en: `On your budget alone ${a.name} and ${b.name} come out about the same: the fees fit alike and about the same money is left after the first year's living money. ${sep}`, "hi-Latn": `Sirf budget se ${a.name} aur ${b.name} lagbhag barabar baithte hain: fees ek jaisi fit hoti hain aur pehle saal ke rehne ke baad lagbhag utna hi paisa bachta hai. ${sep}`, hi: `सिर्फ़ बजट से ${a.name} और ${b.name} लगभग बराबर बैठते हैं: फीस एक जैसी आती है और पहले साल के रहने के बाद लगभग उतना ही पैसा बचता है। ${sep}` }[lang], sources: [], asksLevel: false };

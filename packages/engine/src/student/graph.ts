@@ -2337,8 +2337,8 @@ const pickBudget = (q: string): number | undefined => budgetInLakh(talkBudget(q)
 function plainBudget(q: string): number | undefined {
   for (const part of latinDigits(q).split(/(?<=[?!।;\n])\s*|(?<=\.)\s+/u)) {
     if (!/(?<![\p{L}\p{M}])(?:budget|bajat|afford|spend|बजट)(?![\p{L}\p{M}])/iu.test(part)) continue;
-    for (const m of part.matchAll(/(€|£|\$|₹|\b(?:rs|inr|eur|gbp|usd|cad|aud)\b\.?)?\s*(?<![\d,.])(\d{1,3}(?:,\d{2,3})+|\d+(?:\.\d+)?)\s*(k\b|thousand\b|hazaa?r\b|हज\u093C?ार)?\s*(€|£|\$|euros?\b|eur\b|pounds?\b|gbp\b|dollars?\b|usd\b|cad\b|aud\b)?/giu)) {
-      const amount = Number(m[2]!.replace(/,/gu, "")) * (m[3] ? 1000 : 1), unit = `${m[1] ?? ""} ${m[4] ?? ""}`.toLowerCase();
+    for (const m of part.matchAll(/(€|£|\$|₹|\b(?:rs|inr|eur|gbp|usd|cad|aud)\b\.?)?\s*(?<![\d,.])(\d{1,3}(?:,\d{2,3})+|\d+(?:\.\d+)?)\s*(k\b|thousand\b|hazaa?r\b|हज\u093C?ार|million\b|mn\b)?\s*(€|£|\$|euros?\b|eur\b|pounds?\b|gbp\b|dollars?\b|usd\b|cad\b|aud\b|rupees?\b|rs\b|inr\b)?/giu)) {
+      const amount = Number(m[2]!.replace(/,/gu, "")) * (m[3] ? (/^(?:million|mn)/iu.test(m[3]) ? 1_000_000 : 1000) : 1), unit = `${m[1] ?? ""} ${m[4] ?? ""}`.toLowerCase();
       const rate = /€|eur/u.test(unit) ? RUPEES.EUR : /£|gbp|pound/u.test(unit) ? RUPEES.GBP : /cad/u.test(unit) ? RUPEES.CAD : /aud/u.test(unit) ? RUPEES.AUD : /\$|usd|dollar/u.test(unit) ? undefined : 1;
       // A bare small number is no amount of rupees ("budget 25" says no unit).
       if (rate === undefined || amount * rate < 50_000) continue;
@@ -2377,12 +2377,50 @@ function weighedPick(decided: string, pair: readonly string[], question: string,
  * decides (Germany against a fee-charging country), it keeps deciding. Returns the budget ("30 lakh") when this rule applies, else undefined; the budget may stand in this message, in the carried frame or in an earlier turn.
  */
 const PICK_OTHER_WISH = /(?<![\p{L}\p{M}])(?:work\w*|jobs?|naukri|kaam|settle\w*|stay\w*|rehna|residen\w*|post[\s-]?study|psw|pgwp|visas?|scholarships?|ielts|toefl|pte|rank\w*|safe\w*|weather|climate|culture|quality|placements?|salar\w*|internships?|co-?op|research|specialis\w*|(?:1|one|2|two|ek|do)[\s-]*(?:years?|saal)|short\s+course|नौकरी|जॉब|वीज़ा|वीजा|स्कॉलरशिप|सेटल|काम)(?![\p{L}\p{M}])/iu;
+/** 30 Dec (x1r): words of another person's budget are not the student's; parents' words are. */
+const PICK_PARENT_RE = /(?<![\p{L}\p{M}])(?:mother|father|mom|mum|dad|mummy|papa|parents?|मम्मी|पापा|पिता|माता)(?:['’]?s)?(?![\p{L}\p{M}])/giu;
+const PICK_FOREIGN_MONEY_RE = /[€£$]|(?<![\p{L}\p{M}])(?:usd|eur|gbp|cad|aud|nzd|dollars?|euros?|pounds?|sterling)(?![\p{L}\p{M}])|डॉलर|यूरो|पाउंड/iu;
+const otherPersonClause = (c: string): boolean => TALK_OTHER_PERSON_RE.test(c.replace(PICK_PARENT_RE, " "));
+/** The message without the clauses that speak of a friend, a brother or another person who is not a parent (the whole text when there is none). */
+function ownClauses(q: string): string {
+  const clauses = q.normalize("NFC").split(TALK_CLAUSE_RE);
+  return clauses.some(otherPersonClause) ? clauses.filter((c) => c.trim() !== "" && !otherPersonClause(c)).join(". ") : q;
+}
+/** The student's own budget of one message as "N lakh" (lakh/crore, "2.5 million", "30,00,000", "3000000"); a range stays a range, an amount in another currency is none. */
+function pickBudgetText(q: string): string | undefined {
+  const own = ownClauses(q);
+  if (PICK_FOREIGN_MONEY_RE.test(own)) return undefined;
+  const said = talkBudget(own);
+  if (said !== undefined) return said;
+  const lakh = plainBudget(own);
+  return lakh === undefined ? undefined : `${Number(lakh.toFixed(2))} lakh`;
+}
+/** The only words a budget-only pick may hold besides country names and amounts; any other word may be a wish the code does not know, so the model's pick stands. */
+const PICK_FILLER: ReadonlySet<string> = new Set(("which is are was be better best for me my mine i we the a an or vs versus and of to in on at between please should can could would will do you your suggest recommend tell choose pick prefer go study studying abroad budget total only just about around it this that what one country countries place " +
+  "lakh lakhs lac lacs crore crores rupees rupee rs inr million mn thousand k mba bba bca mca mbbs btech mtech engineering medicine masters master bachelors bachelor degree course courses program programme studies education college university universities pg ug " +
+  "hai hain ya aur ke ki ka mein me liye lie kaunsa kaun konsa kaunse behtar accha achha acha sahi theek mere mera meri mujhe hum aap batao bataiye bataye chahiye padhai padhne jana jaana rahega hoga " +
+  "का की के में मैं मेरा मेरी मेरे मुझे लिए कौन सा सी से कौनसा कौनसी बेहतर अच्छा सही है हैं या और बजट क्या रहेगा होगा कोर्स पढ़ाई पढ़ने जाना चाहिए बताओ बताइए एमबीए मास्टर्स मास्टर बैचलर्स बैचलर लाख करोड़ रुपये रुपए").normalize("NFC").split(" "));
+function pickWordsClosed(own: string): boolean {
+  const words = latinDigits(own).toLowerCase().normalize("NFC").replace(new RegExp(TALK_BUDGET_RE.source, "giu"), " ").match(/[\p{L}\p{M}]+/gu) ?? [];
+  if (words.length > 30) return false;
+  for (let i = 0; i < words.length; i++) {
+    const n = [3, 2, 1].find((k) => i + k <= words.length && countriesInLocalized(words.slice(i, i + k).join(" ")).length > 0);
+    if (n !== undefined) { i += n - 1; continue; }
+    if (!PICK_FILLER.has(words[i]!)) return false;
+  }
+  return true;
+}
 export function budgetOnlyPick(question: string, earlierQuestions: readonly string[] = []): string | undefined {
   const own = question.split(` ${SIGNED_IN_CARRY}`)[0]!, frame = question.slice(own.length);
   const places = twoOptions(own)?.places ?? carriedPair(question);
-  if (!places || !WANTS_PICK_RE.test(own) || PICK_OTHER_WISH.test(own) || ENGLISH_TAUGHT_RE.test(own) || /English-taught/u.test(frame) || wantsEnglishTaught(question) === true) return undefined;
+  if (!places || !(WANTS_PICK_RE.test(own) || (twoOptions(own)?.places !== undefined && pickBudgetText(own) !== undefined)) || PICK_OTHER_WISH.test(own) || ENGLISH_TAUGHT_RE.test(own) || /English-taught/u.test(frame) || wantsEnglishTaught(question) === true) return undefined;
   if (asksWhatNext(own) || asksLivingCost(own) || ASKS_TO_BE_TOLD_RE.test(own) || asksOneLine(own)) return undefined;
-  const said = talkBudget(own) ?? /budget (\d[\d.]* (?:lakh|crore))/u.exec(frame)?.[1] ?? [...earlierQuestions].reverse().map((q) => talkBudget(q)).find((b) => b !== undefined);
+  // 30 Dec (x1r): a wish of an earlier turn stops the lean as one of this message does, and a word the code does not know may be a wish.
+  if (earlierQuestions.some((q) => PICK_OTHER_WISH.test(q) || ENGLISH_TAUGHT_RE.test(q) || wantsEnglishTaught(q) === true) || !pickWordsClosed(ownClauses(own).replace(PICK_PARENT_RE, " "))) return undefined;
+  const earlierOwn = [...earlierQuestions].reverse().map((q) => pickBudgetText(q)).find((b) => b !== undefined);
+  // The carried frame's budget is the student's unless every budget the earlier turns held was another person's.
+  const frameBudget = earlierOwn === undefined && earlierQuestions.some((q) => talkBudget(q) !== undefined) ? undefined : /budget (\d[\d.]* (?:lakh|crore))/u.exec(frame)?.[1];
+  const said = pickBudgetText(own) ?? frameBudget ?? earlierOwn;
   if (said === undefined || pairPickHint(places, false, budgetInLakh(said)) !== "") return undefined;
   return said;
 }
@@ -6403,8 +6441,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (m1 !== m0) { nextChips = undefined; result = { ...result, response: { ...result.response, message: m1 } }; } }
         const pair = fig || oneLineAsk ? [] : figuresForCompare(s.input.text);
         // 30 Dec (w16, X1): a pick on the budget alone is decided in code and the model's lean never reaches the student; its closing question stays when it is a plain one.
+        let leanBudget: string | undefined;
         { const budget = fig || oneLineAsk || result.response.claims.length > 0 || (result.response.state !== "ok" && result.response.state !== "no_sourced_answer") ? undefined
             : budgetOnlyPick(s.input.text, s.input.mode === "anonymous" ? ((s.raw as { context?: { q: string }[] } | undefined)?.context ?? s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text));
+          leanBudget = budget;
           const leanPair = budget === undefined ? [] : pair.length === 2 ? pair : figuresForCompare(`${s.input.text} on my budget`);
           const lang = s.replyLang ?? "en", before = withoutNoSourceText(result.response.message ?? "");
           const lean = leanPair.length === 2 ? pairBudgetLean(leanPair, lang, askWithLevel(s.input.text, "", givenLevel(s.input) ?? waitingLevel(s.input)), budget) : undefined;
@@ -6420,7 +6460,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // 23 Dec: the block stands once in a talk; a follow-up that is still about the same two countries does not print it again.
         const told = pairMissing.length > 0 && earlier.some((a) => Object.values(PAIR_LEAD).some((lead) => a.includes(lead)) && pairMissing.every((f) => a.includes(figureLine(f, "en").match(/[€£]?\d[\d,]{4,}|£1,\d{3}/u)?.[0] ?? figureLine(f, "en"))));
         const feeAsk = askWithLevel(s.input.text, pairMsg, givenLevel(s.input) ?? waitingLevel(s.input));
-        const pairLines = pairMissing.length === 0 || told ? "" : pairFigureLines(pair, pairMissing, s.replyLang ?? "en", FEES_ONLY_BUDGET_RE.test(s.input.text) ? undefined : talkBudget(s.input.text) ?? /, budget (\d[\d.]* (?:lakh|crore))/u.exec(s.input.text)?.[1], feeAsk);
+        const pairLines = pairMissing.length === 0 || told ? "" : pairFigureLines(pair, pairMissing, s.replyLang ?? "en", FEES_ONLY_BUDGET_RE.test(s.input.text) ? undefined : leanBudget ?? talkBudget(s.input.text) ?? /, budget (\d[\d.]* (?:lakh|crore))/u.exec(s.input.text)?.[1], feeAsk);
         // 29 Dec (S-24): a level that only waits for the student's yes is the likely one, and the table says so in a few words.
         const likely = givenLevel(s.input) === undefined ? waitingLevel(s.input) : undefined;
         const noteLang = s.replyLang === "hi" || s.replyLang === "hi-Latn" ? s.replyLang : "en";
