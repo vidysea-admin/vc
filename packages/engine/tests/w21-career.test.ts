@@ -28,7 +28,7 @@ async function say(a: Say) {
 const CAREERS = { readers: ["pathlynks_career_fit"] } as Partial<DecideOutput>;
 
 import { plainReplyText } from "../src/student/graph.js";
-import { toldWhyMore, toldGoalWhy, toldPlanNames } from "../src/student/career-facts.js";
+import { toldWhyMore, toldGoalWhy, toldPlanNames, toldLinePicked } from "../src/student/career-facts.js";
 import { monthPlanText, noResultsAgain, noResultsLine } from "../src/student/lang.js";
 
 const SUBJECTS: Fact = { key: "chosen_subjects", value: "Physics, Mathematics, English", source: "pathlynks" };
@@ -66,7 +66,7 @@ test("w21 ca-2: the goal's why-answer uses the details told and the subjects the
   const messages = await listOf([...LIVE, SUBJECTS]);
   const r = await say({ text: "Why does the first one fit me?", facts: [...LIVE, SUBJECTS], over: CAREERS, messages });
   assert.match(r.message, /Pilot is on the list for this reason: this is the goal you saved\. You like building drones, Physics is one of the subjects on your PathLynks profile, and for a pilot the usual way in is .*\(source: IGRUA\)\./u, r.message);
-  assert.doesNotMatch(r.message, /English|That is all I know|Career Interest/u, "a subject that does not fit pilot is not a reason; the goal is not the only fact");
+  assert.doesNotMatch(r.message, /English|the only link|Career Interest/u, "a subject that does not fit pilot is not a reason; the goal is not the only fact");
   assert.doesNotMatch(r.message, /\d+\s*(?:%|marks?|out of)/iu);
 });
 test("w21 ca-2: two students whose facts differ get different reasons; a student with only the goal is told so and gets the Know Yourself page", async () => {
@@ -78,18 +78,18 @@ test("w21 ca-2: two students whose facts differ get different reasons; a student
   assert.match(ra.message, /Physics is one of the subjects/u); assert.doesNotMatch(rb.message, /Physics/u);
   assert.notEqual(ra.message, rb.message);
   assert.doesNotMatch(rc.message, /cooking|Cooking/u);
-  assert.match(rc.message, /That is all I know about this one: you saved it as your goal\. The Career Interest assessment under Know Yourself can tell us more\./u, rc.message);
+  assert.match(rc.message, /this is the goal you saved\. That is the only link I know so far; the Career Interest assessment under Know Yourself can tell us more\./u, rc.message);
   assert.match(rc.message, /https:\/\/preprodpathlynks\.vidysea\.com\/career-quest\/know-yourself/u, "the page is offered, as a button once the widget draws it");
   assert.equal(JSON.stringify(rc.out.response.sources).includes("know-yourself"), true);
-  assert.doesNotMatch(ra.message + rb.message, /That is all I know/u, "a student with a connecting detail is not told that only the goal is known");
+  assert.doesNotMatch(ra.message + rb.message, /the only link/u, "a student with a connecting detail is not told that only the goal is known");
 });
 test("w21 ca-2: only the goal is known, in Hinglish and Hindi (builder) and in English", () => {
   const goalOnly = [{ key: "career_goal", value: "pilot", source: "student-confirmed" }, { key: "interest", value: "cooking", source: "student-confirmed" }];
   assert.equal(toldWhyMore("Pilot", "en", goalOnly).onlyGoal, true);
-  assert.match(toldWhyMore("Pilot", "hi-Latn", goalOnly).text, /^Pilot banne ka aam raasta hai .*\(source: IGRUA\)\. Is ke baare mein mere paas bas itna hai ki aapne ise apna goal banakar save kiya hai\. Know Yourself mein Career Interest assessment/u);
+  assert.match(toldWhyMore("Pilot", "hi-Latn", goalOnly).text, /^Abhi mujhe bas yahi ek judaav pata hai; Know Yourself mein Career Interest assessment .*\. Pilot banne ka aam raasta hai .*\(source: IGRUA\)\./u);
   const hi = toldWhyMore("पायलट", "hi", goalOnly);
   assert.equal(hi.onlyGoal, true);
-  assert.match(hi.text, /इसके बारे में मेरे पास बस इतना है कि आपने इसे अपना लक्ष्य बनाकर सेव किया है।/u);
+  assert.match(hi.text, /^अभी मुझे बस यही एक जुड़ाव पता है;/u);
   assert.doesNotMatch(hi.text.replace(/IGRUA|PathLynks|Know Yourself|Career Interest/gu, ""), /[A-Za-z]{3,}/u, "no Latin words in Hindi but product names and the source");
   // a goal with no checked way in: the same honest sentence, nothing invented
   assert.equal(toldWhyMore("Teacher", "en", goalOnly).onlyGoal, true);
@@ -103,12 +103,26 @@ test("w21 ca-2: only the goal is known, in Hinglish and Hindi (builder) and in E
   // a told detail with the same word is said once
   assert.doesNotMatch(toldGoalWhy("Pilot", "en", [{ key: "subject", value: "physics" }, { key: "chosen_subjects", value: "Physics", source: "pathlynks" }]), /PathLynks profile/u);
 });
+test("w21 ca-2 review: a goal with no checked way in keeps its told reason and never says that the goal is the only link", async () => {
+  const facts = [told("career_goal", "software engineer"), told("extracurricular_activity", "coding club"), told("interest", "building drones"), SUBJECTS, ZERO];
+  const messages = await listOf(facts);
+  const r = await say({ text: "Why does the first one fit me?", facts, over: CAREERS, messages });
+  assert.match(r.message, /this is the goal you saved, and you take part in coding club/u, r.message);
+  assert.doesNotMatch(r.message, /only link|Career Interest|know-yourself/u, r.message);
+  assert.equal(toldWhyMore("Teacher", "en", [], "this is the goal you saved").onlyGoal, true);
+  // the other word order in Hinglish and Hindi points at the line too; "pehle mujhe samjhao" does not
+  const lines = [{ name: "Pilot", reason: "r" }, { name: "Teacher", reason: "r" }];
+  assert.equal(toldLinePicked("ye pehla mujhe kyun suit karta hai?", lines), 0); assert.equal(toldLinePicked("दूसरा मुझे क्यों सूट करता है?", lines), 1);
+  assert.equal(toldLinePicked("pehle mujhe samjhao", lines), undefined);
+  // free text beside a subject name is never said back
+  for (const v of ["Physics - failed", "Mathematics grade A", "Physics topper", "Physics weak"]) assert.equal(toldGoalWhy("Pilot", "en", [{ key: "chosen_subjects", value: v, source: "pathlynks" }]), toldGoalWhy("Pilot", "en", []), v);
+});
 test("w21 ca-2 through the turn: Hinglish asks the why of the first line", async () => {
   const facts = [told("career_goal", "pilot"), told("interest", "cooking"), ZERO, told("extracurricular_activity", "coding club")];
   const messages = await listOf(facts, "hi-Latn");
   const r = await say({ text: "pehla wala mere liye kyun sahi hai?", facts, over: CAREERS, messages, lang: "hi-Latn" });
   assert.match(r.message, /Pilot list mein is wajah se hai: yeh aapka saved goal hai\./u, r.message);
-  assert.match(r.message, /Is ke baare mein mere paas bas itna hai/u, r.message);
+  assert.match(r.message, /Abhi mujhe bas yahi ek judaav pata hai/u, r.message);
 });
 
 // ---- 3. one career, one name in a talk ----
@@ -118,7 +132,7 @@ test("w21 ca-3: the month plan names the careers as the list showed them", async
   const why = await say({ text: "Why does the first one fit me?", facts, over: CAREERS, messages: m1 });
   const m2 = [...m1, { role: "user" as const, text: "Why does the first one fit me?" }, { role: "assistant" as const, text: why.message }];
   const nx = await say({ text: "What should I do next this month?", facts, over: {}, messages: m2 });
-  assert.match(nx.message, /for example Pilot and Drone and robotics engineering\./u, nx.message);
+  assert.match(nx.message, /for example Pilot, or Drone and robotics engineering\./u, nx.message);
   assert.match(nx.message, /Which would you like to open first: Pilot, Drone and robotics engineering or another one\?/u, nx.message);
   assert.doesNotMatch(nx.message, /Robotics Engineer|Drone And Robotics/u, nx.message);
 });
@@ -126,9 +140,9 @@ test("w21 ca-3: Hinglish and Hindi plans, names with and without a list", () => 
   const list = (n: string) => `Yeh list hai:\n\n- Pilot: yeh aapka saved goal hai\n- ${n}: aapko drones pasand hai\n\nKaunsa?`;
   assert.deepEqual(toldPlanNames([list("Drone aur robotics engineering")]), ["Pilot", "Drone aur robotics engineering"]);
   const hl = monthPlanText("hi-Latn", "x", 0, false, ["This is still only from what you told me: x"].concat(["Yeh bhi sirf aapki batayi baaton se hai, assessment se nahi:"]), { named: ["Pilot", "Drone aur robotics engineering"] });
-  assert.match(hl, /jaise Pilot aur Drone aur robotics engineering\./u);
+  assert.match(hl, /jaise Pilot, ya Drone aur robotics engineering\./u);
   const hi = monthPlanText("hi", "x", 0, false, ["यह भी सिर्फ़ आपकी बताई बातों से है, असेसमेंट से नहीं:"], { named: ["पायलट", "ड्रोन और रोबोटिक्स इंजीनियरिंग"] });
-  assert.match(hi, /जैसे पायलट और ड्रोन और रोबोटिक्स इंजीनियरिंग।/u);
+  assert.match(hi, /जैसे पायलट, या ड्रोन और रोबोटिक्स इंजीनियरिंग।/u);
   assert.match(hi, /आप पहले कौन सा खोलना चाहेंगे: पायलट, ड्रोन और रोबोटिक्स इंजीनियरिंग या कोई और\?/u);
   // no list in the talk: the table careers are named as before; a Hindi plan with Latin names names none
   assert.deepEqual(toldPlanNames(["A pilot or a robotics engineer could suit you."]).length > 0, true);

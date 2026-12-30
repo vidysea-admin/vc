@@ -7467,7 +7467,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const now = unclear ? undefined : toldCareerItems((input.memory?.facts ?? []).filter((f) => !sourceTurnUnsafe(f.value)), savedGoal(input.memory), lang, input.text);
       const mine = typeof at === "number" && now !== undefined ? now.find((x) => toldCanon(x.name) === toldCanon(given[at]!.name)) : undefined;
       // 30 Dec (w21 S-WN): the goal's why-answer uses every told detail and the signed subjects; with only the goal known it says so and the Know Yourself page stands under it.
-      const why = mine === undefined ? undefined : toldWhyMore(mine.name, lang, input.memory?.facts?.filter((f) => (f.source === "student-confirmed" && !sourceTurnUnsafe(f.value)) || (f.source === "pathlynks" && f.key === "chosen_subjects")) ?? []);
+      const why = mine === undefined ? undefined : toldWhyMore(mine.name, lang, input.memory?.facts?.filter((f) => (f.source === "student-confirmed" && !sourceTurnUnsafe(f.value)) || (f.source === "pathlynks" && f.key === "chosen_subjects")) ?? [], mine.reason);
       const whyPage = why?.onlyGoal ? pageForDataTool("pathlynks_assessment", input.auth.tenantId) : undefined, whyLink = whyPage && renderDataPageLink(whyPage, lang);
       const fixed = unclear || now === undefined ? undefined
         : at === undefined ? toldListText(line, lang, talk, now)

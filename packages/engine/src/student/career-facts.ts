@@ -1758,7 +1758,8 @@ export function toldLinePicked(text: string, lines: readonly ToldItem[]): number
   const words = low.split(/[^\p{L}\p{M}]+/u).filter((w) => w !== "");
   for (let i = 0; i < words.length; i++) {
     const hit = ORDINAL_POSITIONS.find(([re]) => re.test(words[i]!));
-    if (hit === undefined || !LINE_NOUN_RE.test(words[i + 1] ?? "")) continue;
+    // 30 Dec (w21 review): "ye pehla mujhe kyun suit karta hai" / "पहला मुझे क्यों ..." points at the line too; "pehle mujhe samjhao" (first explain to me) does not.
+    if (hit === undefined || !(LINE_NOUN_RE.test(words[i + 1] ?? "") || (/^(?:pehla|pahla|dusra|doosra|teesra|tisra|पहला|दूसरा|तीसरा)$/iu.test(words[i]!) && /^(?:mujhe|mujhko|mere|मुझे|मेरे)$/iu.test(words[i + 1] ?? "")))) continue;
     const at = hit[1] === -1 ? lines.length : hit[1];
     if (at >= 1 && at <= lines.length) return at - 1;
     if (at > lines.length) return "beyond";
@@ -1805,24 +1806,26 @@ export const toldGoalWhy = (name: string, lang: ReplyLang, facts: readonly { key
 };
 /** The subject names of the signed PathLynks profile ("Physics, Mathematics"): names only, a cut notice and anything that is not a plain phrase left out. */
 const signedSubjects = (facts: readonly { key: string; value: string; source?: string }[]): string[] =>
-  facts.filter((f) => f.source === "pathlynks" && f.key === "chosen_subjects").flatMap((f) => f.value.split(/\s*,\s*/u)).map((s) => s.trim()).filter((s) => s !== "" && !/more not shown/iu.test(s) && plainPhrase(s) && !/\d/u.test(s));
+  facts.filter((f) => f.source === "pathlynks" && f.key === "chosen_subjects").flatMap((f) => f.value.split(/\s*,\s*/u)).map((s) => s.trim()).filter((s) => /^\p{L}[\p{L}\p{M} &]{1,40}$/u.test(s) && !/more not shown|(?<![\p{L}\p{M}])(?:grades?|marks?|score\p{L}*|fail\p{L}*|pass\p{L}*|topper|weak|poor|good|best|distinction|rank)(?![\p{L}\p{M}])/iu.test(s) && plainPhrase(s)); // a subject name and nothing beside it
 const SIGNED_SUBJECT = {
   en: (v: string) => `${v} is one of the subjects on your PathLynks profile`, hl: (v: string) => `${v} aapki PathLynks profile ke subjects mein hai`, hi: (v: string) => `${v} आपकी PathLynks प्रोफ़ाइल के विषयों में है`,
 } as const;
 const ONLY_GOAL = {
-  en: "That is all I know about this one: you saved it as your goal. The Career Interest assessment under Know Yourself can tell us more.",
-  hl: "Is ke baare mein mere paas bas itna hai ki aapne ise apna goal banakar save kiya hai. Know Yourself mein Career Interest assessment isse zyada bata sakta hai.",
-  hi: "इसके बारे में मेरे पास बस इतना है कि आपने इसे अपना लक्ष्य बनाकर सेव किया है। Know Yourself में Career Interest असेसमेंट इससे और बता सकता है।",
+  en: "That is the only link I know so far; the Career Interest assessment under Know Yourself can tell us more.",
+  hl: "Abhi mujhe bas yahi ek judaav pata hai; Know Yourself mein Career Interest assessment isse zyada bata sakta hai.",
+  hi: "अभी मुझे बस यही एक जुड़ाव पता है; Know Yourself में Career Interest असेसमेंट इससे और बता सकता है।",
 } as const;
 /**
  * 30 Dec (w21 S-WN): what follows "X is on the list for this reason: ..." for a listed line. A direction line says what that work is; the goal line gives the checked way in with the details that stand beside it
  * (told or signed). When no detail connects to the goal, the text says that only the goal is known and names the one next step; `onlyGoal` tells the caller to attach the page.
+ * `reason` = the line's own reason from the list: when it already names a told detail beside the goal ("..., and you take part in coding club"), the goal is not the only link (review).
  */
-export function toldWhyMore(name: string, lang: ReplyLang, facts: readonly { key: string; value: string; source?: string }[]): { text: string; onlyGoal: boolean } {
+export function toldWhyMore(name: string, lang: ReplyLang, facts: readonly { key: string; value: string; source?: string }[], reason?: string): { text: string; onlyGoal: boolean } {
   const work = toldWorkOf(name, lang);
   if (work !== undefined) return { text: work, onlyGoal: false };
   const why = toldGoalWhy(name, lang, facts), bare = toldGoalWhy(name, lang, []);
-  return why !== bare ? { text: why, onlyGoal: false } : { text: [why, ONLY_GOAL[lng(lang)]].filter((x) => x !== "").join(" "), onlyGoal: true };
+  if (why !== bare || (reason !== undefined && reason !== REASONS.goal[lng(lang)]())) return { text: why, onlyGoal: false };
+  return { text: [ONLY_GOAL[lng(lang)], why].filter((x) => x !== "").join(" "), onlyGoal: true };
 }
 /** 30 Dec (w21 S-WN): the two careers a plan names: the names the student saw in the list when there was one, else the table careers the talk named. */
 export const toldPlanNames = (replies: readonly string[]): string[] => { const heads = toldListHeads(replies); return heads.length > 0 ? heads : careersOfTalk(replies); };
