@@ -892,9 +892,10 @@ test("ISS-350: the anonymous route scans an extra-key crisis body exactly as oft
 // ---------------------------------------------------------------------------
 
 const GROUNDED_TEXT = "Public universities in Germany mostly charge no tuition, but a small semester contribution applies each term.";
+// Grounding gives a page's host as its title; both are official German pages, so both stay in the short source list (w19).
 const GROUNDED_SOURCES = [
   { title: "daad.de", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA" },
-  { title: "Make it in Germany", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/BBB" },
+  { title: "make-it-in-germany.com", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/BBB" },
 ];
 
 test("G1 (API): an anonymous no-source generic question with grounding on gets the disclaimer plus the grounded answer; web sources are structured, the text has no link; only the question text reaches the web; counter answered; the KB is searched once", async () => {
