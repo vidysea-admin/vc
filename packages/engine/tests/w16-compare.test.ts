@@ -56,7 +56,7 @@ test("w16 A: the lean of a budget-only pick is the same for every model text, an
 test("w16 A: both orders, 'vs', English, Hindi script", async () => {
   const cases: [string, RegExp][] = [
     ["Canada ya UK, MBA ke liye kaunsa better hai? mera budget 30 lakh hai", /mera jhukaav UK ki taraf hai/u],
-    ["UK vs Canada for an MBA, which is better for me? My budget is 30 lakh", /I lean towards UK:/u],
+    ["UK vs Canada for an MBA, which is better for me? My budget is 30 lakh", /I lean towards the UK:/u],
     ["MBA के लिए यूके या कनाडा, कौन सा बेहतर है? मेरा बजट 30 लाख है", /झुकाव यूके की ओर है/u],
   ];
   for (const [q, re] of cases) for (const model of [MODELS.leansUk!, MODELS.leansCanada!]) {
@@ -165,11 +165,11 @@ test("x1r A: neither country fits: no lean, the honest words, one line on what w
   const o3 = await guest("UK or Canada for an MBA, which is better for me? My budget is 3 lakh", "x");
   assert.match(head(o3.message), /almost nothing is left for fees in either/u, o3.message);
   const o15 = await guest("UK or Canada for an MBA, which is better for me? My budget is 15 lakh", "x");
-  assert.match(head(o15.message), /in UK even the lowest fee is more than what is left, and in Canada/u, o15.message);
+  assert.match(head(o15.message), /in the UK even the lowest fee is more than what is left, and in Canada almost nothing is left for fees/u, o15.message);
   const hl = await guest("UK ya Canada, MBA ke liye kaunsa better hai? budget 20 lakh hai", "x");
-  assert.match(head(hl.message), /kisi ek ki taraf nahi jhukunga/u, hl.message);
+  assert.match(head(hl.message), /dono mein se kisi ek ko behtar kehna mushkil hai/u, hl.message);
   const hi = await guest("MBA के लिए यूके या कनाडा, कौन सा बेहतर है? मेरा बजट 20 लाख है", "x");
-  assert.match(head(hi.message), /किसी एक की ओर नहीं झुकूँगा/u, hi.message);
+  assert.match(head(hi.message), /दोनों में से किसी एक को बेहतर कहना मुश्किल है/u, hi.message);
 });
 test("x1r A: neither: Germany's no-tuition universities are named only when the pair lacks Germany and the budget covers Germany's living money plus 1 lakh", () => {
   const pair = figuresForCompare("UK or Canada master's on my budget");
@@ -231,7 +231,7 @@ test("x1r B4: budget spellings give the same lean as lakh; a range and other cur
 });
 test("x1r B4: the table and the lean use the same budget, also when it came from an earlier turn", async () => {
   const o = await guest("UK or Canada for an MBA, which is better on my budget?", MODELS.leansCanada!, { context: [{ q: "my budget is 2.5 million", a: "Okay." }] });
-  assert.match(head(o.message), /lean towards UK/u, o.message);
+  assert.match(head(o.message), /lean towards the UK/u, o.message);
   assert.match(o.message, /Your ₹25 lakh budget/u, o.message);
   const p = await guest("UK or Canada for an MBA, which is better for me? My budget is 3000000", MODELS.leansUk!);
   assert.match(p.message, /Your ₹30 lakh budget/u, p.message);

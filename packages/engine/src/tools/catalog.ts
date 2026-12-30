@@ -953,14 +953,15 @@ function pairBudgetLines(pair: readonly CuratedFigure[], lang: Lang, text: strin
  */
 const LEAN_GAP = 200_000;
 const LEAN_RANK: Readonly<Record<FitKey | "low", number>> = { state: 6, all: 5, some: 3, avgFits: 3, avgOver: 2, none: 1, low: 0 };
+const theCountry = (x: string): string => /^(?:UK|USA|US|Netherlands)$/u.test(x) ? `the ${x}` : x;
 const LEAN_CLAUSE: Readonly<Record<FitKey | "low", Readonly<Record<Lang, (x: string) => string>>>> = {
-  state: { en: (x) => `most state universities in ${x} fit, as they charge no tuition`, "hi-Latn": (x) => `${x} ki zyadatar state universities fit hoti hain, kyunki wahan tuition fee nahi lagti`, hi: (x) => `${x} की ज़्यादातर सरकारी यूनिवर्सिटी में ट्यूशन फीस नहीं लगती, इसलिए वे इसमें आती हैं` },
-  all: { en: (x) => `in ${x} every official fee fits what is left`, "hi-Latn": (x) => `${x} mein poori official fee bachi hui raqam mein aa jaati hai`, hi: (x) => `${x} में पूरी आधिकारिक फीस बची हुई रकम में आ जाती है` },
-  some: { en: (x) => `in ${x} the lower-fee courses fit what is left, the costlier ones do not`, "hi-Latn": (x) => `${x} mein kam fees wale courses bachi hui raqam mein aate hain, mehnge nahi`, hi: (x) => `${x} में कम फीस वाले कोर्स बची हुई रकम में आते हैं, महंगे नहीं` },
-  avgFits: { en: (x) => `in ${x} the average fee fits what is left`, "hi-Latn": (x) => `${x} mein average fee bachi hui raqam mein aa jaati hai`, hi: (x) => `${x} में औसत फीस बची हुई रकम में आ जाती है` },
-  avgOver: { en: (x) => `in ${x} the average fee is more than what is left`, "hi-Latn": (x) => `${x} mein average fee bachi hui raqam se zyada hai`, hi: (x) => `${x} में औसत फीस बची हुई रकम से ज़्यादा है` },
-  none: { en: (x) => `in ${x} even the lowest fee is more than what is left`, "hi-Latn": (x) => `${x} mein sabse kam fee bhi bachi hui raqam se zyada hai`, hi: (x) => `${x} में सबसे कम फीस भी बची हुई रकम से ज़्यादा है` },
-  low: { en: (x) => `in ${x} almost nothing is left for fees`, "hi-Latn": (x) => `${x} mein fees ke liye lagbhag kuch nahi bachta`, hi: (x) => `${x} में फीस के लिए लगभग कुछ नहीं बचता` },
+  state: { en: (x) => `most state universities in ${theCountry(x)} fit, as they charge no tuition`, "hi-Latn": (x) => `${x} ki zyadatar state universities fit hoti hain, kyunki wahan tuition fee nahi lagti`, hi: (x) => `${x} की ज़्यादातर सरकारी यूनिवर्सिटी में ट्यूशन फीस नहीं लगती, इसलिए वे इसमें आती हैं` },
+  all: { en: (x) => `in ${theCountry(x)} every official fee fits what is left`, "hi-Latn": (x) => `${x} mein poori official fee bachi hui raqam mein aa jaati hai`, hi: (x) => `${x} में पूरी आधिकारिक फीस बची हुई रकम में आ जाती है` },
+  some: { en: (x) => `in ${theCountry(x)} the lower-fee courses fit what is left, the costlier ones do not`, "hi-Latn": (x) => `${x} mein kam fees wale courses bachi hui raqam mein aate hain, mehnge nahi`, hi: (x) => `${x} में कम फीस वाले कोर्स बची हुई रकम में आते हैं, महंगे नहीं` },
+  avgFits: { en: (x) => `in ${theCountry(x)} the average fee fits what is left`, "hi-Latn": (x) => `${x} mein average fee bachi hui raqam mein aa jaati hai`, hi: (x) => `${x} में औसत फीस बची हुई रकम में आ जाती है` },
+  avgOver: { en: (x) => `in ${theCountry(x)} the average fee is more than what is left`, "hi-Latn": (x) => `${x} mein average fee bachi hui raqam se zyada hai`, hi: (x) => `${x} में औसत फीस बची हुई रकम से ज़्यादा है` },
+  none: { en: (x) => `in ${theCountry(x)} even the lowest fee is more than what is left`, "hi-Latn": (x) => `${x} mein sabse kam fee bhi bachi hui raqam se zyada hai`, hi: (x) => `${x} में सबसे कम फीस भी बची हुई रकम से ज़्यादा है` },
+  low: { en: (x) => `in ${theCountry(x)} almost nothing is left for fees`, "hi-Latn": (x) => `${x} mein fees ke liye lagbhag kuch nahi bachta`, hi: (x) => `${x} में फीस के लिए लगभग कुछ नहीं बचता` },
 };
 /** What speaks for a country on staying on after the course, only from STAY_RULES (read 27 Dec 2026); no comparison with the other country is made. */
 const LEAN_STAY: Readonly<Record<string, Readonly<Record<Lang, string>>>> = {
@@ -996,15 +997,15 @@ export function pairBudgetLean(pair: readonly CuratedFigure[], lang: Lang, text:
   // 30 Dec (x1r): when neither country has a fee that fits (both ranks below "some"), no lean is made: the honest words and one line on what would help.
   if (LEAN_RANK[a.k] < 3 && LEAN_RANK[b.k] < 3) {
     const de = PAIR_SHORT.de_blocked_account!, deNamed = pair.some((f) => f.id === "de_blocked_account"), deOpen = !deNamed && own >= de.year * RUPEES[de.cur]! + 100_000;
-    const bothLow = a.k === "low" && b.k === "low";
+    const bothLow = a.k === "low" && b.k === "low", bothNone = a.k === "none" && b.k === "none";
     const why = {
-      en: bothLow ? `after the first year's living money almost nothing is left for fees in either` : `${LEAN_CLAUSE[a.k][lang](a.name)}, and ${LEAN_CLAUSE[b.k][lang](b.name)}`,
-      "hi-Latn": bothLow ? `pehle saal ke rehne ke baad dono mein fees ke liye lagbhag kuch nahi bachta` : `${LEAN_CLAUSE[a.k][lang](a.name)}, aur ${LEAN_CLAUSE[b.k][lang](b.name)}`,
-      hi: bothLow ? `पहले साल के रहने के बाद दोनों में फीस के लिए लगभग कुछ नहीं बचता` : `${LEAN_CLAUSE[a.k][lang](a.name)}, और ${LEAN_CLAUSE[b.k][lang](b.name)}`,
+      en: bothLow ? `after the first year's living money almost nothing is left for fees in either` : bothNone ? `after the first year's living money, even the lowest fee in each is more than what is left` : `${LEAN_CLAUSE[a.k][lang](a.name)}, and ${LEAN_CLAUSE[b.k][lang](b.name)}`,
+      "hi-Latn": bothLow ? `pehle saal ke rehne ke baad dono mein fees ke liye lagbhag kuch nahi bachta` : bothNone ? `pehle saal ke rehne ke baad dono mein sabse kam fee bhi bachi hui raqam se zyada hai` : `${LEAN_CLAUSE[a.k][lang](a.name)}, aur ${LEAN_CLAUSE[b.k][lang](b.name)}`,
+      hi: bothLow ? `पहले साल के रहने के बाद दोनों में फीस के लिए लगभग कुछ नहीं बचता` : bothNone ? `पहले साल के रहने के बाद दोनों में सबसे कम फीस भी बची हुई रकम से ज़्यादा है` : `${LEAN_CLAUSE[a.k][lang](a.name)}, और ${LEAN_CLAUSE[b.k][lang](b.name)}`,
     }[lang];
     const deLine = deOpen ? { en: ` Germany's state universities mostly charge no tuition, so they are also worth a look (DAAD, checked 24 Dec 2026).`, "hi-Latn": ` Germany ki state universities mein zyadatar tuition fee nahi hoti, isliye unhe bhi dekh sakte hain (DAAD, 24 Dec 2026 ko dekha).`, hi: ` जर्मनी की सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं होती, इसलिए उन्हें भी देख सकते हैं (DAAD, 24 दिसंबर 2026 को देखा)।` }[lang] : "";
     const help = { en: `What could help: a scholarship, a higher budget, or a lower-fee course.${deLine}`, "hi-Latn": `Kya madad karega: scholarship, zyada budget ya kam fees wala course.${deLine}`, hi: `क्या मदद करेगा: स्कॉलरशिप, ज़्यादा बजट या कम फीस वाला कोर्स।${deLine}` }[lang];
-    const msg = { en: `On this budget I would not lean towards either: ${why}.`, "hi-Latn": `Is budget par main kisi ek ki taraf nahi jhukunga: ${why}.`, hi: `इस बजट पर मैं किसी एक की ओर नहीं झुकूँगा: ${why}।` }[lang];
+    const msg = { en: `On this budget I would not lean towards either: ${why}.`, "hi-Latn": `Is budget par dono mein se kisi ek ko behtar kehna mushkil hai: ${why}.`, hi: `इस बजट पर दोनों में से किसी एक को बेहतर कहना मुश्किल है: ${why}।` }[lang];
     return { message: `${msg} ${help}`, sources: deOpen ? [DE_FEES_SOURCE] : [], asksLevel: false };
   }
   const better = LEAN_RANK[a.k] !== LEAN_RANK[b.k] ? (LEAN_RANK[a.k] > LEAN_RANK[b.k] ? a : b) : Math.abs(a.rest - b.rest) >= LEAN_GAP ? (a.rest > b.rest ? a : b) : undefined;
@@ -1014,12 +1015,12 @@ export function pairBudgetLean(pair: readonly CuratedFigure[], lang: Lang, text:
   const other = better === a ? b : a, sameRank = LEAN_RANK[a.k] === LEAN_RANK[b.k];
   const ca = LEAN_CLAUSE[better.k!][lang](better.name), cb = LEAN_CLAUSE[other.k!][lang](other.name);
   const lead = {
-    en: `Counting the first year only, on your budget alone I lean towards ${better.name}: ${ca}${sameRank ? `, and ${cb}, but after the first year's living money more is left in ${better.name}` : `, while ${cb}`}.`,
+    en: `Counting the first year only, on your budget alone I lean towards ${theCountry(better.name)}: ${ca}${sameRank ? `, and ${cb}, but after the first year's living money more is left in ${theCountry(better.name)}` : `, while ${cb}`}.`,
     "hi-Latn": `Pehle saal ka hisaab lein to budget ke hisaab se mera jhukaav ${better.name} ki taraf hai: ${ca}${sameRank ? `, aur ${cb}, par pehle saal ke rehne ke baad ${better.name} mein zyada paisa bachta hai` : `, jabki ${cb}`}.`,
     hi: `पहले साल का हिसाब लें तो बजट के हिसाब से मेरा झुकाव ${better.name} की ओर है: ${ca}${sameRank ? `, और ${cb}, पर पहले साल के रहने के बाद ${better.name} में ज़्यादा पैसा बचता है` : `, जबकि ${cb}`}।`,
   }[lang];
   const o = stay(other);
-  const favour = { en: `In ${other.name}'s favour: ${o.text} (official rule, checked 27 Dec 2026).`, "hi-Latn": `${other.name} ke paksh mein: ${o.text} (official rule, 27 Dec 2026 ko dekha).`, hi: `${other.name} के पक्ष में: ${o.text} (आधिकारिक नियम, 27 दिसंबर 2026 को देखा)।` }[lang];
+  const favour = { en: `In ${theCountry(other.name)}'s favour: ${o.text} (official rule, checked 27 Dec 2026).`, "hi-Latn": `${other.name} ke paksh mein: ${o.text} (official rule, 27 Dec 2026 ko dekha).`, hi: `${other.name} के पक्ष में: ${o.text} (आधिकारिक नियम, 27 दिसंबर 2026 को देखा)।` }[lang];
   return { message: `${lead} ${favour}`, lean: better.f.id, sources: o.sources, asksLevel: false };
 }
 /** Whether the official fee lines stand under this comparison, by the same rule that prints them, so the model's own words need not speak of fees. */
