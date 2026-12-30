@@ -106,7 +106,7 @@ test("w14 fix 2: more ways to write the bare sports ask, and the look-alikes tha
 });
 test("w14 fix 2: the fixed sports reply states only the checked facts", () => {
   const en = sportsCareerReply("career in sports", "en")!;
-  for (const re of [/Khelo India/u, /cannot apply/u, /National School Games/u, /aged 10 to 18/u, /selection trials/u, /Diploma in Sports Coaching/u, /degree/u, /class 12 is enough only for top-level/u, /age 21 to 45/u, /physical education, sports management, physiotherapy and sports journalism/u]) assert.match(en.text, re);
+  for (const re of [/Khelo India/u, /cannot apply/u, /National School Games/u, /aged 10 to 18/u, /selection trials/u, /Diploma in Sports Coaching/u, /degree/u, /class 12 is enough only for top-level/u, /age 21 to 45/u, /physical education/u, /sports management/u, /physiotherapy/u, /sports journalism/u]) assert.match(en.text, re);
   assert.doesNotMatch(en.text, /salary|lakh|₹|guarantee/iu);
   assert.equal(en.sources.length, 3);
 });

@@ -586,36 +586,32 @@ export const SPORTS_SOURCES: readonly Source[] = Object.freeze([
 ] as Source[]);
 const SPORTS_REPLY = {
   en: {
-    text: "A career in sport is not only playing; these are the main roads:\n" +
-      "- Player: compete in school, district and state events\n" +
-      "- Khelo India: talent scouts pick athletes at recognised events such as the National School Games (you cannot apply to Khelo India directly)\n" +
-      "- SAI: Training Centres take players aged 10 to 18 through selection trials\n" +
-      "- Coach: the NSNIS Patiala Diploma in Sports Coaching usually needs a degree and a record in national or university events\n" +
-      "- Coaching entry: class 12 is enough only for top-level (Olympic or world-level) players; age 21 to 45\n" +
-      "- Around sport: physical education, sports management, physiotherapy and sports journalism",
+    text: "Around sport there are many roads, and playing is only one of them:\n" +
+      "- Player: Khelo India scouts pick athletes at events like National School Games (you cannot apply to Khelo India directly)\n" +
+      "- Coach: NSNIS Patiala Diploma in Sports Coaching, which usually needs a degree and a record in national or university events\n" +
+      "- Sports science: physiotherapy or physical education\n" +
+      "- Management and media: sports management or sports journalism\n\n" +
+      "SAI Training Centres take players aged 10 to 18 through selection trials. For the coaching diploma, class 12 is enough only for top-level (Olympic or world-level) players; age 21 to 45.",
     ask: "Do you want to play, or work around sport, like coaching or management?",
     chips: [{ label: "I want to play", ask: "I want to play sports. How do I start?" }, { label: "Coaching", ask: "How do I become a sports coach?" }, { label: "Sports management", ask: "What does a career in sports management involve?" }],
   },
   hl: {
-    text: "Khel mein career sirf khelna nahi hai; ye mukhya raaste hain:\n" +
-      "- Khilaadi: school, district aur state ke events mein khelein\n" +
-      "- Khelo India: talent scouts National School Games jaise recognised events mein athletes chunte hain (Khelo India mein seedha apply nahi kar sakte)\n" +
-      "- SAI: Training Centres 10 se 18 saal ke players ko selection trials se lete hain\n" +
-      "- Coach: NSNIS Patiala ka Diploma in Sports Coaching aam taur par degree aur national ya university events ka record maangta hai\n" +
-      "- Coach banne ki shart: class 12 sirf top-level (Olympic ya world-level) players ke liye kaafi hai; umar 21 se 45 saal\n" +
-      "- Khel ke aaspaas: physical education, sports management, physiotherapy aur sports journalism",
+    text: "Khel ke aaspaas bhi kai raaste hain, khelna unmein se sirf ek hai:\n" +
+      "- Khilaadi: Khelo India ke scouts National School Games jaise events mein athletes chunte hain (Khelo India mein seedha apply nahi kar sakte)\n" +
+      "- Coach: Diploma in Sports Coaching (NSNIS Patiala); aam taur par degree aur national ya university events ka record chahiye\n" +
+      "- Sports science: physiotherapy ya physical education\n" +
+      "- Management aur media: sports management ya sports journalism\n\n" +
+      "SAI Training Centres 10 se 18 saal ke players ko selection trials se lete hain. Coaching diploma ke liye class 12 sirf top-level (Olympic ya world-level) players ke liye kaafi hai; umar 21 se 45 saal.",
     ask: "Kya aap khud khelna chahte hain, ya khel ke aaspaas kaam karna, jaise coaching ya management?",
     chips: [{ label: "Mujhe khelna hai", ask: "Mujhe sports khelna hai. Kaise shuru karun?" }, { label: "Coaching", ask: "Sports coach kaise bante hain?" }, { label: "Sports management", ask: "Sports management mein career kaisa hota hai?" }],
   },
   hi: {
     text: "खेल में करियर के कई रास्ते हैं, खेल के आसपास भी:\n" +
-      "- खिलाड़ी: स्कूल, ज़िले और राज्य के मुकाबलों में खेलें\n" +
-      "- खेलो इंडिया: टैलेंट स्काउट नेशनल स्कूल गेम्स जैसे मान्य मुकाबलों में खिलाड़ी चुनते हैं (सीधे आवेदन नहीं कर सकते)\n" +
-      "- भारतीय खेल प्राधिकरण (SAI): ट्रेनिंग सेंटर 10 से 18 साल के खिलाड़ियों को सेलेक्शन ट्रायल से लेते हैं\n" +
-      "- कोच: नेताजी सुभाष नेशनल इंस्टीट्यूट ऑफ स्पोर्ट्स, पटियाला (NSNIS) का स्पोर्ट्स कोचिंग डिप्लोमा आमतौर पर डिग्री और राष्ट्रीय या यूनिवर्सिटी स्तर का रिकॉर्ड माँगता है\n" +
-      "- कोच बनने की शर्त: 12वीं पास होना सिर्फ़ शीर्ष (ओलंपिक या विश्व स्तर) के खिलाड़ियों के लिए काफ़ी है; उम्र 21 से 45 साल\n" +
+      "- खिलाड़ी: खेलो इंडिया के स्काउट नेशनल स्कूल गेम्स जैसे मुकाबलों में खिलाड़ी चुनते हैं (सीधे आवेदन नहीं कर सकते)\n" +
+      "- कोच: स्पोर्ट्स कोचिंग डिप्लोमा, पटियाला (NSNIS); आमतौर पर डिग्री और राष्ट्रीय या यूनिवर्सिटी स्तर का रिकॉर्ड चाहिए\n" +
       "- फ़िज़ियो / फिज़िकल एजुकेशन: फ़िज़ियोथेरेपी और फिज़िकल एजुकेशन की पढ़ाई\n" +
-      "- मैनेजमेंट / मीडिया: स्पोर्ट्स मैनेजमेंट और स्पोर्ट्स जर्नलिज़्म",
+      "- मैनेजमेंट / मीडिया: स्पोर्ट्स मैनेजमेंट और स्पोर्ट्स जर्नलिज़्म\n\n" +
+      "भारतीय खेल प्राधिकरण (SAI) के ट्रेनिंग सेंटर 10 से 18 साल के खिलाड़ियों को सेलेक्शन ट्रायल से लेते हैं। कोचिंग डिप्लोमा के लिए 12वीं पास होना सिर्फ़ शीर्ष (ओलंपिक या विश्व स्तर) के खिलाड़ियों के लिए काफ़ी है; उम्र 21 से 45 साल।",
     ask: "क्या आप खुद खेलना चाहते हैं, या खेल के आसपास काम करना चाहते हैं, जैसे कोचिंग या मैनेजमेंट?",
     chips: [{ label: "मुझे खेलना है", ask: "मुझे खेलना है। कैसे शुरू करूँ?" }, { label: "कोचिंग", ask: "स्पोर्ट्स कोच कैसे बनते हैं?" }, { label: "स्पोर्ट्स मैनेजमेंट", ask: "स्पोर्ट्स मैनेजमेंट में करियर कैसा होता है?" }],
   },
@@ -870,6 +866,92 @@ export function careerWorkTopic(question: string): "actuary" | "data scientist" 
   const rest = t.replace(new RegExp(hits[0]![1].source, "giu"), " ").split(" ").filter((w) => w !== "" && !WORK_FILL.has(w));
   return rest.length === 0 ? hits[0]![0] as "actuary" | "data scientist" : undefined;
 }
+
+// ---- 30 Dec (w19): a guest's choice between two fields, and a liking for computers and drawing, answered from the table's own words ----
+// Same words on every device, never the model. The closed word set decides: any other word (a person, a fear, a country, a mark) leaves the ask to the model. What the answer says about the
+// student ("since you like both") is read from the earlier questions as a yes or no only; none of their words cross. Subjects, entrance tests and years come from CAREERS/ROUTES above
+// (JEE, NEET-UG, 4-year BTech, 4 and a half years plus internship); no page holds the subject lines and the daily-work lines, so the reply is shown as general information.
+const PAIR_FILL = new Set([...LIST_FILL, ...("and both also too or ya vs versus v between among confused confusion confuse unsure sure am im ive i've better best one first start should shall which whether either between kaun kaunsa kaunsi konsa konsi chunu chunun lun lu chuna chahiye rahega rahegi sahi theek liye " +
+  "difference different compare comparison confusion kashmakash dono mein se aur ya ke beech me hoon hun hu main pick choose go for take " +
+  "और या बनाम बीच कन्फ्यूज कन्फ्यूज़ कन्फ्यूजन दुविधा उलझन दोनों में से कौन कौनसा कौनसी चुनूं चुनूँ लूं लूँ चाहिए हूं हूँ मैं").split(/\s+/u)]);
+const ENG_WORD_RE = /(?<![\p{L}\p{M}])(?:engineering|engineer|engineers|btech|b\.tech)(?![\p{L}\p{M}])|इंजीनियरिंग|इंजीनियर|इंजिनियरिंग/iu;
+const MED_WORD_RE = /(?<![\p{L}\p{M}])(?:medicine|medical|mbbs|doctor|doctors)(?![\p{L}\p{M}])|मेडिकल|मेडिसिन|डॉक्टर|डाक्टर|एमबीबीएस/iu;
+const DESIGN_WORD_RE = /(?<![\p{L}\p{M}])(?:design|designing|designer)(?![\p{L}\p{M}])|डिजाइन|डिज़ाइन|डिजाइनिंग|डिज़ाइनिंग/iu;
+const CS_WORD_RE = /(?<![\p{L}\p{M}])(?:computer\s+science|cs|coding|programming)(?![\p{L}\p{M}])|कंप्यूटर\s+साइंस|कम्प्यूटर\s+साइंस|कोडिंग|प्रोग्रामिंग/iu;
+const COMPUTER_LIKE_RE = /(?<![\p{L}\p{M}])(?:computers?|computing|coding|programming)(?![\p{L}\p{M}])|कंप्यूटर|कम्प्यूटर|कोडिंग|प्रोग्रामिंग/iu;
+const DRAWING_LIKE_RE = /(?<![\p{L}\p{M}])(?:drawing|draw|sketching|painting|art)(?![\p{L}\p{M}])|ड्रॉइंग|ड्राइंग|ड्रॉइंग|चित्रकारी|पेंटिंग|आर्ट/iu;
+/** What is left of an ask once the closed words of the two fields are taken out; undefined when a word outside the closed set is left. */
+const onlyFill = (text: string, ...res: RegExp[]): boolean => {
+  const t = res.reduce((s, re) => s.replace(new RegExp(re.source, "giu"), " "), normAsk(text).replace(/\bnot\s+sure\b/gu, "unsure").replace(/\//gu, " "));
+  return t.split(" ").every((w) => w === "" || PAIR_FILL.has(w));
+};
+const likesBoth = (text: string): boolean => text.length <= 120 && COMPUTER_LIKE_RE.test(text) && DRAWING_LIKE_RE.test(text) && onlyFill(text, COMPUTER_LIKE_RE, DRAWING_LIKE_RE);
+const CHOICE_WORD_RE = /(?<![\p{L}\p{M}])(?:or|ya|vs|versus|between|among|beech)(?![\p{L}\p{M}])|(?:^|\s)(?:या|बनाम|बीच)(?:\s|$)|दोनों\s+में/iu;
+const PAIR_CHIPS = {
+  eng: { en: [["Maths and physics problems", "I enjoy solving maths and physics problems. What should I do next?"], ["Biology and helping patients", "I enjoy biology and helping patients. What should I do next?"]],
+    hl: [["Maths aur physics ki problems", "Mujhe maths aur physics ki problems solve karna pasand hai. Aage kya karun?"], ["Biology aur mareezon ki madad", "Mujhe biology aur mareezon ki madad karna pasand hai. Aage kya karun?"]],
+    hi: [["गणित और फ़िज़िक्स की समस्याएँ", "मुझे गणित और फ़िज़िक्स की समस्याएँ हल करना पसंद है। आगे क्या करूँ?"], ["बायोलॉजी और मरीज़ों की मदद", "मुझे बायोलॉजी और मरीज़ों की मदद करना पसंद है। आगे क्या करूँ?"]] },
+} as const;
+export function fieldChoiceReply(question: string, lang: ReplyLang, liked: readonly string[] = []): FixedGuestReply | undefined {
+  const m = /^([\s\S]*?)\s*\((?:follow-up to: "([^"]*)"|about the earlier question: ([^)]*))\)\s*$/u.exec(question);
+  const own = (m?.[1] ?? question).normalize("NFC"), carried = (m?.[2] ?? m?.[3] ?? "").normalize("NFC");
+  if (own.length > 120 || /\d/u.test(own) || stressSignal(question) || crisisGuard(question).level !== "none" || countriesInLocalized(own).length > 0) return undefined;
+  const l = lng(lang);
+  // A liking for computers and drawing: four lines of the table's own careers, then one question.
+  if (likesBoth(own)) {
+    const r = LIKES_BOTH[l];
+    return { text: [r.lead, ...r.rows.map((x) => `- ${x}`)].join("\n"), ask: r.ask, chips: r.chips.map(([label, ask]) => ({ label, ask })), sources: [], general: true };
+  }
+  const pair = ENG_WORD_RE.test(own) && MED_WORD_RE.test(own) ? "eng" : DESIGN_WORD_RE.test(own) && CS_WORD_RE.test(own) ? "dcs" : undefined;
+  if (pair === undefined || !CHOICE_WORD_RE.test(own) && !/confus|कन्फ्यूज|दुविधा|उलझन|kashmakash/iu.test(own)) return undefined;
+  if (pair === "eng") {
+    if (!onlyFill(own, ENG_WORD_RE, MED_WORD_RE)) return undefined;
+    const eng = careerRow("engineer"), doc = careerRow("doctor"), t = ENG_MED[l];
+    return { text: [t.lead, `- ${t.eng}: ${t.engSubjects}; ${t.exam} ${eng.exam![l]}; ${ROUTES[eng.route][l]}`, `- ${t.eng}, ${t.work}: ${t.engWork}`, `- ${t.med}: ${t.medSubjects}; ${t.exam} ${doc.exam![l]}; ${ROUTES[doc.route][l]}`, `- ${t.med}, ${t.work}: ${t.medWork}`].join("\n"),
+      ask: t.ask, chips: PAIR_CHIPS.eng[l].map(([label, ask]) => ({ label, ask })), sources: [], general: true };
+  }
+  if (!onlyFill(own, DESIGN_WORD_RE, CS_WORD_RE)) return undefined;
+  // `liked` is the closed pair of words the engine reads from an earlier "I like ..." turn (talkOf), never the student's own words.
+  const both = likesBoth(carried) || (liked.some((w) => /^(?:computers?|coding|programming)$/u.test(w)) && liked.includes("drawing"));
+  const t = DESIGN_OR_CS[l];
+  return { text: [both ? t.since : t.both, t.test, `- ${NEXT_TEXT.both.week[l]}`].join("\n"), ask: t.ask, chips: [], sources: [], general: true };
+}
+const ENG_MED = {
+  en: { lead: "These two differ in subjects, entrance test, years of study and daily work:", eng: "Engineering", med: "Medicine", work: "daily work", exam: "entrance test", engSubjects: "Physics, Chemistry and Maths", medSubjects: "Physics, Chemistry and Biology",
+    engWork: "designing and building things, and solving problems with maths and physics", medWork: "examining patients, finding what is wrong and treating it",
+    ask: "Which would you rather do all day: solve maths and physics problems, or learn how the body works and help patients?" },
+  hl: { lead: "Dono mein subjects, entrance test, padhai ke saal aur roz ka kaam alag hain:", eng: "Engineering", med: "Medicine", work: "roz ka kaam", exam: "entrance test", engSubjects: "Physics, Chemistry aur Maths", medSubjects: "Physics, Chemistry aur Biology",
+    engWork: "maths aur physics se cheezein design karna, banana aur problems solve karna", medWork: "mareezon ko dekhna, pata lagana ki kya takleef hai aur ilaaj karna",
+    ask: "Aapko poora din kya karna zyada pasand aayega: maths aur physics ki problems solve karna, ya sharir kaise kaam karta hai samajhna aur mareezon ki madad karna?" },
+  hi: { lead: "दोनों में विषय, प्रवेश परीक्षा, पढ़ाई के साल और रोज़ का काम अलग हैं:", eng: "इंजीनियरिंग", med: "मेडिसिन", work: "रोज़ का काम", exam: "प्रवेश परीक्षा", engSubjects: "फ़िज़िक्स, केमिस्ट्री और गणित", medSubjects: "फ़िज़िक्स, केमिस्ट्री और बायोलॉजी",
+    engWork: "गणित और फ़िज़िक्स से चीज़ें डिज़ाइन करना, बनाना और समस्याएँ हल करना", medWork: "मरीज़ों को देखना, पता लगाना कि क्या तकलीफ़ है और इलाज करना",
+    ask: "आपको पूरा दिन क्या करना ज़्यादा पसंद आएगा: गणित और फ़िज़िक्स की समस्याएँ हल करना, या शरीर कैसे काम करता है यह समझना और मरीज़ों की मदद करना?" },
+} as const;
+const DESIGN_OR_CS = {
+  en: { since: "Since you like both computers and drawing, a mix such as UI/UX, game or animation design could suit you; choose design if you would rather draw and shape how things look, or computer science if you would rather build things and solve problems",
+    both: "Both are real options: choose design if you would rather draw and shape how things look, or computer science if you would rather build things and solve problems; a mix such as UI/UX, game or animation design uses both",
+    test: "One small test you can do this week, to see which feels better:", ask: "Which would you rather spend an evening on: drawing the page or building it?" },
+  hl: { since: "Aapko computers aur drawing dono pasand hain, isliye UI/UX, game ya animation design jaisa mix aapke liye theek ho sakta hai; agar aap draw karna aur cheezein kaisi dikhein yeh tay karna pasand karte hain to design chuniye, aur agar cheezein banana aur problems solve karna pasand hai to computer science",
+    both: "Dono achhe raaste hain: agar aap draw karna aur cheezein kaisi dikhein yeh tay karna pasand karte hain to design chuniye, aur agar cheezein banana aur problems solve karna pasand hai to computer science; UI/UX, game ya animation design jaisa mix dono ka use karta hai",
+    test: "Is hafte ek chhota test karke dekhein ki kaunsa behtar lagta hai:", ask: "Aap ek shaam kispe bitana pasand karenge: page draw karna ya use banana?" },
+  hi: { since: "आपको कंप्यूटर और ड्रॉइंग दोनों पसंद हैं, इसलिए यूआई/यूएक्स, गेम या एनिमेशन डिज़ाइन जैसा मिश्रण आपके लिए ठीक हो सकता है; अगर आपको चित्र बनाना और चीज़ें कैसी दिखें यह तय करना पसंद है तो डिज़ाइन चुनें, और अगर चीज़ें बनाना और समस्याएँ हल करना पसंद है तो कंप्यूटर साइंस",
+    both: "दोनों अच्छे रास्ते हैं: अगर आपको चित्र बनाना और चीज़ें कैसी दिखें यह तय करना पसंद है तो डिज़ाइन चुनें, और अगर चीज़ें बनाना और समस्याएँ हल करना पसंद है तो कंप्यूटर साइंस; यूआई/यूएक्स, गेम या एनिमेशन डिज़ाइन जैसा मिश्रण दोनों का उपयोग करता है",
+    test: "इस हफ़्ते एक छोटा टेस्ट करके देखें कि कौन-सा बेहतर लगता है:", ask: "आप एक शाम किस पर बिताना पसंद करेंगे: पेज ड्रॉ करना या उसे बनाना?" },
+} as const;
+const LIKES_BOTH = {
+  en: { lead: "Computers and drawing meet in several fields, and you can try each in a small way:",
+    rows: [`UI/UX or graphic designer: shapes how apps and websites look; study: ${ROUTES.b4d.en}, through NID DAT, NIFT or UCEED`, "Game or animation designer: draws characters and worlds and makes them move; study: a 3-year bachelor's in animation; entrance tests differ by college", `Software engineer: builds the programs behind apps and websites; study: ${ROUTES.b34.en}`],
+    ask: "Which do you enjoy more: drawing how something looks, or building how it works?",
+    chips: [["Designer", "What does a UI/UX designer do?"], ["Game or animation", "What does a game designer do?"], ["Software engineer", "What does a software engineer do?"]] },
+  hl: { lead: "Computers aur drawing kai fields mein milte hain, aur aap har ek ko chhote tareeke se aazma sakte hain:",
+    rows: [`UI/UX ya graphic designer: apps aur websites kaisi dikhein yeh tay karta hai; padhai: ${ROUTES.b4d.hl}, NID DAT, NIFT ya UCEED se`, "Game ya animation designer: characters aur duniya draw karta hai aur unhe chalata hai; padhai: animation mein 3 saal ki bachelor; entrance test college ke hisaab se alag hote hain", `Software engineer: apps aur websites ke peeche ke programs banata hai; padhai: ${ROUTES.b34.hl}`],
+    ask: "Aapko kya zyada pasand hai: kisi cheez ka look draw karna, ya use kaam karne layak banana?",
+    chips: [["Designer", "UI/UX designer kya kaam karta hai?"], ["Game ya animation", "Game designer kya kaam karta hai?"], ["Software engineer", "Software engineer kya kaam karta hai?"]] },
+  hi: { lead: "कंप्यूटर और ड्रॉइंग कई क्षेत्रों में मिलते हैं, और आप हर एक को छोटे स्तर पर आज़मा सकते हैं:",
+    rows: [`यूआई/यूएक्स या ग्राफ़िक डिज़ाइनर: ऐप और वेबसाइट कैसी दिखें यह तय करता है; पढ़ाई: ${ROUTES.b4d.hi}, एनआईडी डैट, निफ्ट या यूसीड से`, "गेम या एनिमेशन डिज़ाइनर: किरदार और दुनिया बनाता है और उन्हें चलाता है; पढ़ाई: एनिमेशन में 3 साल की बैचलर; प्रवेश परीक्षा कॉलेज के हिसाब से अलग होती है", `सॉफ़्टवेयर इंजीनियर: ऐप और वेबसाइट के पीछे के प्रोग्राम बनाता है; पढ़ाई: ${ROUTES.b34.hi}`],
+    ask: "आपको क्या ज़्यादा पसंद है: किसी चीज़ का रूप ड्रॉ करना, या उसे काम करने लायक बनाना?",
+    chips: [["डिज़ाइनर", "यूआई/यूएक्स डिज़ाइनर क्या काम करता है?"], ["गेम या एनिमेशन", "गेम डिज़ाइनर क्या काम करता है?"], ["सॉफ़्टवेयर इंजीनियर", "सॉफ़्टवेयर इंजीनियर क्या काम करता है?"]] },
+} as const;
 
 type Lang3 = "en" | "hl" | "hi";
 const careerRow = (name: string): Career => CAREERS.find((c) => c.name === name)!;
@@ -1661,23 +1743,23 @@ const STREAM_OF_VALUE: ReadonlyArray<readonly [RegExp, 0 | 1 | 2]> = [
 const STREAM_LABEL = { en: ["Science", "Commerce", "Humanities"], hl: ["Science", "Commerce", "Humanities"], hi: ["साइंस", "कॉमर्स", "ह्यूमैनिटीज़"] } as const;
 const SIGNED_STREAMS = {
   en: { open: "Here is how the three streams usually look in class 11 and 12:",
-    lines: ["- Science: daily study is lab work, maths and problem solving; it leads on to engineering, medicine and research; choose it if you enjoy experiments and numbers",
-      "- Commerce: daily study is accounts, business and economics; it leads on to CA, BBA and finance; choose it if you like money, business and organising",
-      "- Humanities: daily study is reading, history, politics and writing; it leads on to law, journalism, psychology and design; choose it if you like ideas, people and writing"],
+    lines: ["- Science: if you like experiments, maths or computers; leads on to engineering, medicine, research",
+      "- Commerce: if you like money, business or accounts; leads on to CA, BBA, finance",
+      "- Humanities: if you like reading, writing or people; leads on to law, journalism, psychology, design"],
     saved: (v: string, stream: string) => `You told me ${v}, so ${stream} could be a good start.`,
     ask: "What do you enjoy most: experiments and numbers, business, or reading and writing?",
     chips: ["Experiments and numbers", "Business", "Reading and writing"], chipAsk: (c: string, _plural: boolean) => `I enjoy ${c.toLowerCase()}. Which stream should I choose?` },
   hl: { open: "Class 11 aur 12 mein teeno streams aam taur par aise hoti hain:",
-    lines: ["- Science: roz ki padhai lab ka kaam, maths aur problem solving hai; aage engineering, medicine aur research ke raaste; chuniye agar aapko experiments aur numbers pasand hain",
-      "- Commerce: roz ki padhai accounts, business aur economics hai; aage CA, BBA aur finance ke raaste; chuniye agar aapko paisa, business aur organise karna pasand hai",
-      "- Humanities: roz ki padhai padhna, history, politics aur likhna hai; aage law, journalism, psychology aur design ke raaste; chuniye agar aapko ideas, log aur likhna pasand hai"],
+    lines: ["- Science: agar aapko experiments, maths ya computers pasand hain; aage engineering, medicine, research",
+      "- Commerce: agar aapko paisa, business ya accounts pasand hain; aage CA, BBA, finance",
+      "- Humanities: agar aapko padhna, likhna ya logon se milna pasand hai; aage law, journalism, psychology, design"],
     saved: (v: string, stream: string) => `Aapne bataya tha ki ${v}, isliye ${stream} ek achhi shuruaat ho sakti hai.`,
     ask: "Aapko sabse zyada kya pasand hai: experiments aur numbers, business, ya padhna aur likhna?",
     chips: ["Experiments aur numbers", "Business", "Padhna aur likhna"], chipAsk: (c: string, plural: boolean) => `Mujhe ${c.toLowerCase()} pasand ${plural ? "hain" : "hai"}. Kaun si stream chunun?` },
   hi: { open: "कक्षा 11 और 12 में तीनों स्ट्रीम आम तौर पर ऐसी होती हैं:",
-    lines: ["- साइंस: रोज़ की पढ़ाई लैब का काम, गणित और समस्याएँ हल करना है; आगे इंजीनियरिंग, मेडिसिन और रिसर्च के रास्ते; चुनें अगर आपको प्रयोग और संख्याएँ पसंद हैं",
-      "- कॉमर्स: रोज़ की पढ़ाई अकाउंट्स, बिज़नेस और अर्थशास्त्र है; आगे सीए, बीबीए और फाइनेंस के रास्ते; चुनें अगर आपको पैसा, बिज़नेस और व्यवस्था बनाना पसंद है",
-      "- ह्यूमैनिटीज़: रोज़ की पढ़ाई पढ़ना, इतिहास, राजनीति और लिखना है; आगे कानून, पत्रकारिता, मनोविज्ञान और डिज़ाइन के रास्ते; चुनें अगर आपको विचार, लोग और लिखना पसंद है"],
+    lines: ["- साइंस: अगर आपको प्रयोग, गणित या कंप्यूटर पसंद हैं; आगे इंजीनियरिंग, डॉक्टरी, रिसर्च",
+      "- कॉमर्स: अगर आपको पैसा, बिज़नेस या अकाउंट्स पसंद हैं; आगे सीए, बीबीए, फाइनेंस",
+      "- ह्यूमैनिटीज़: अगर आपको पढ़ना, लिखना या लोगों से मिलना पसंद है; आगे कानून, पत्रकारिता, मनोविज्ञान, डिज़ाइन"],
     saved: (v: string, stream: string) => `आपने बताया था कि ${v}, इसलिए ${stream} एक अच्छी शुरुआत हो सकती है।`,
     ask: "आपको सबसे ज़्यादा क्या पसंद है: प्रयोग और संख्याएँ, बिज़नेस, या पढ़ना और लिखना?",
     chips: ["प्रयोग और संख्याएँ", "बिज़नेस", "पढ़ना और लिखना"], chipAsk: (c: string, plural: boolean) => `मुझे ${c} पसंद ${plural ? "हैं" : "है"}। कौन सी स्ट्रीम चुनूँ?` },
@@ -1688,26 +1770,26 @@ const SIGNED_SUBJECTS = {
       "- Computer Science or Informatics Practices: you can choose one of them if your school offers it, for coding and computer work",
       "- Maths: it keeps engineering, data and computing courses open, so it is worth keeping if you are unsure"],
     askComputers: "Which part of computers do you enjoy most: games, apps or solving puzzles?", askMaths: "How does Maths feel to you: easy, okay or hard?",
-    chipsComputers: ["Games", "Apps", "Solving puzzles"], chipsMaths: ["Easy", "Okay", "Hard"] },
+    chipsComputers: ["Games", "Apps", "Solving puzzles"], chipsMaths: ["Easy", "Okay", "Hard"], mathsAsk: ["Maths feels easy to me. Which stream should I choose?", "Maths feels okay to me. Which stream should I choose?", "Maths feels hard to me. Which stream should I choose?"] },
   hl: { open: "Science ke saath log aam taur par yeh subjects lete hain:",
     lines: ["- Physics, Chemistry aur Maths: Science ka aam base hai, aur teeno milkar tay karte hain ki engineering aur computing ke kitne raaste khule rahein",
       "- Computer Science ya Informatics Practices: agar school mein mile to inmein se ek chun sakte hain, coding aur computer ke kaam ke liye",
       "- Maths: isse engineering, data aur computing ke courses khule rehte hain, isliye agar pakka na ho to ise rakhna achha hai"],
     askComputers: "Computers ka kaunsa hissa aapko sabse zyada pasand hai: games, apps ya puzzles solve karna?", askMaths: "Maths aapko kaisi lagti hai: aasaan, theek-thaak ya mushkil?",
-    chipsComputers: ["Games", "Apps", "Puzzles solve karna"], chipsMaths: ["Aasaan", "Theek-thaak", "Mushkil"] },
+    chipsComputers: ["Games", "Apps", "Puzzles solve karna"], chipsMaths: ["Aasaan", "Theek-thaak", "Mushkil"], mathsAsk: ["Maths mujhe aasaan lagti hai. Kaun si stream chunun?", "Maths mujhe theek-thaak lagti hai. Kaun si stream chunun?", "Maths mujhe mushkil lagti hai. Kaun si stream chunun?"] },
   hi: { open: "साइंस के साथ लोग आम तौर पर ये विषय लेते हैं:",
     lines: ["- फिजिक्स, केमिस्ट्री और गणित: साइंस का आम आधार है, और तीनों मिलकर तय करते हैं कि इंजीनियरिंग और कंप्यूटिंग के कितने रास्ते खुले रहें",
       "- कंप्यूटर साइंस या इन्फॉर्मेटिक्स प्रैक्टिसेज़: अगर स्कूल में मिले तो इनमें से एक चुन सकते हैं, कोडिंग और कंप्यूटर के काम के लिए",
       "- गणित: इससे इंजीनियरिंग, डेटा और कंप्यूटिंग के कोर्स खुले रहते हैं, इसलिए पक्का न हो तो इसे रखना अच्छा है"],
     askComputers: "कंप्यूटर का कौन सा हिस्सा आपको सबसे ज़्यादा पसंद है: गेम, ऐप या पहेलियाँ सुलझाना?", askMaths: "गणित आपको कैसी लगती है: आसान, ठीक-ठाक या मुश्किल?",
-    chipsComputers: ["गेम", "ऐप", "पहेलियाँ सुलझाना"], chipsMaths: ["आसान", "ठीक-ठाक", "मुश्किल"] },
+    chipsComputers: ["गेम", "ऐप", "पहेलियाँ सुलझाना"], chipsMaths: ["आसान", "ठीक-ठाक", "मुश्किल"], mathsAsk: ["गणित मुझे आसान लगती है। कौन सी स्ट्रीम चुनूँ?", "गणित मुझे ठीक-ठाक लगती है। कौन सी स्ट्रीम चुनूँ?", "गणित मुझे मुश्किल लगती है। कौन सी स्ट्रीम चुनूँ?"] },
 } as const;
 /**
  * 30 Dec (w16 X2): a signed-in student's plain "which stream suits me?" (after class 10) and "which subjects with Science?" are answered here, in code: lines, not a paragraph; a suggestion,
  * never "must". The saved details (what they like, a goal, an activity) speak in one sentence after the lines, only as a suggestion. The question back asks what they enjoy, never what they just said.
  * The guest's answer is another function (streamGuide). Nothing is said about CBSE electives that cannot be taken together: that was not read on the board's page.
  */
-export function signedStreamReply(text: string, lang: ReplyLang, facts: readonly { key: string; value: string; source?: string }[]): { say: string; chips: { label: string; ask: string }[] } | undefined {
+export function signedStreamReply(text: string, lang: ReplyLang, facts: readonly { key: string; value: string; source?: string }[], waiting: readonly { key: string; value: string }[] = []): { say: string; chips: { label: string; ask: string }[] } | undefined {
   const l = lng(lang);
   if (toldDoubt(text) || STREAM_BLOCK_RE.test(text) || NOT_RE.test(text) || countriesInLocalized(text).length > 0 || careerNamesIn(text).length > 0 || !classTenNow(text, facts)) return undefined;
   if (asksScienceSubjects(text)) {
@@ -1722,18 +1804,32 @@ export function signedStreamReply(text: string, lang: ReplyLang, facts: readonly
   const note = saved === undefined ? [] : [t.saved(saved.value, STREAM_LABEL[l][saved.stream!])];
   // 30 Dec (w17, S-HI): an interest that comes from the student's own PathLynks profile (not told in this chat) opens the answer with that interest and the class, and the stream that fits it
   // comes first with its reason. Neutral forms; nothing is said when the profile holds no such interest.
-  const profile = saved !== undefined ? undefined : facts.filter((f) => f.source === "pathlynks" && PROFILE_LIKED_KEY_RE.test(f.key))
+  const likedIn = (list: readonly { key: string; value: string }[]) => list.filter((f) => PROFILE_LIKED_KEY_RE.test(f.key))
     // one liking of a list ("Mathematics, Physics and Chemistry"), never the whole list
     .flatMap((f) => f.value.split(/[,;/&\n]|\s(?:and|aur|or)\s|\sऔर\s/u).map((v) => ({ ...f, value: v.trim() }))).filter((f) => f.value !== "" && f.value.length <= 40 && !/\d/u.test(f.value) && countriesInLocalized(f.value).length === 0 && plainSaved(f.key, f.value))
     .map((f) => ({ value: f.value.trim(), stream: STREAM_OF_VALUE.find(([re]) => re.test(f.value))?.[1] })).find((f) => f.stream !== undefined);
-  if (profile !== undefined) {
-    const i = profile.stream!, v = profile.value, name = STREAM_LABEL[l][i];
-    const lead = { en: `Going by your interest in ${v} and your class 10, ${name} looks like the best place to start. Here is how the three streams usually look in class 11 and 12:`,
-      hl: `Aapki ${v} mein ruchi aur class 10 ko dekhte hue ${name} sabse achhi shuruaat lagti hai. Class 11 aur 12 mein teeno streams aam taur par aise hoti hain:`,
-      hi: `आपकी ${v} में रुचि और कक्षा 10 को देखते हुए ${name} सबसे अच्छी शुरुआत लगती है। कक्षा 11 और 12 में तीनों स्ट्रीम आम तौर पर ऐसी होती हैं:` }[l];
-    const why = { en: `it fits your interest in ${v}`, hl: `yeh aapki ${v} mein ruchi se milta hai`, hi: `यह ${v} में आपकी रुचि से मेल खाता है` }[l];
+  const profile = saved !== undefined ? undefined : likedIn(facts.filter((f) => f.source === "pathlynks"));
+  // 30 Dec (w19, S-HI): an interest the student only said in this chat (waiting for their yes) is named as something they said, never as saved; it leads the same way.
+  const said = saved !== undefined || profile !== undefined ? undefined : likedIn(waiting);
+  const known = profile ?? said;
+  if (known !== undefined) {
+    const i = known.stream!, v = known.value, name = STREAM_LABEL[l][i], m = SIGNED_SUBJECTS[l];
+    // Science for computers: the subjects that go with it, as a suggestion.
+    const withCs = i === 0 && COMPUTER_WORD_RE.test(v);
+    const csNote = { en: " With Maths and Computer Science (if your school offers it), it keeps computing open.", hl: " Maths aur Computer Science (agar school mein mile) ke saath computing ka raasta khula rehta hai.", hi: " गणित और कंप्यूटर साइंस (अगर स्कूल में मिले) के साथ कंप्यूटिंग का रास्ता खुला रहता है।" }[l];
+    const lead = said !== undefined
+      ? { en: `You mentioned ${v}, so ${name}${withCs ? " (with Maths and Computer Science)" : ""} could be a good start. Here is how the three streams usually look in class 11 and 12:`,
+          hl: `Aapne ${v} ke baare mein bataya, isliye ${name}${withCs ? " (maths aur computer science ke saath)" : ""} ek achhi shuruaat ho sakti hai. Class 11 aur 12 mein teeno streams aam taur par aise hoti hain:`,
+          hi: `आपने ${v} के बारे में बताया, इसलिए ${name}${withCs ? " (गणित और कंप्यूटर साइंस के साथ)" : ""} एक अच्छी शुरुआत हो सकती है। कक्षा 11 और 12 में तीनों स्ट्रीम आम तौर पर ऐसी होती हैं:` }[l]
+      : { en: `Going by your interest in ${v} and your class 10, ${name} looks like the best place to start.${withCs ? csNote : ""} Here is how the three streams usually look in class 11 and 12:`,
+          hl: `Aapki ${v} mein ruchi aur class 10 ko dekhte hue ${name} sabse achhi shuruaat lagti hai.${withCs ? csNote : ""} Class 11 aur 12 mein teeno streams aam taur par aise hoti hain:`,
+          hi: `आपकी ${v} में रुचि और कक्षा 10 को देखते हुए ${name} सबसे अच्छी शुरुआत लगती है।${withCs ? csNote : ""} कक्षा 11 और 12 में तीनों स्ट्रीम आम तौर पर ऐसी होती हैं:` }[l];
+    const why = said !== undefined ? { en: `it fits what you mentioned about ${v}`, hl: `yeh aapki ${v} wali baat se milta hai`, hi: `यह ${v} वाली आपकी बात से मेल खाता है` }[l]
+      : { en: `it fits your interest in ${v}`, hl: `yeh aapki ${v} mein ruchi se milta hai`, hi: `यह ${v} में आपकी रुचि से मेल खाता है` }[l];
     const lines = [...t.lines.map((x, k) => (k === i ? `${x}; ${why}` : x))];
     const ordered = [lines[i]!, ...lines.filter((_, k) => k !== i)];
+    // The one question that would change the advice: for Science it is how maths feels; for the others what they enjoy most.
+    if (i === 0) return { say: [`${lead}\n${ordered.join("\n")}`, m.askMaths].join("\n\n"), chips: m.chipsMaths.map((label, k) => ({ label, ask: m.mathsAsk[k]! })) };
     return { say: [`${lead}\n${ordered.join("\n")}`, t.ask].join("\n\n"), chips: t.chips.map((label, k) => ({ label, ask: t.chipAsk(label, k === 0) })) };
   }
   return { say: [`${t.open}\n${t.lines.join("\n")}`, ...note, t.ask].join("\n\n"), chips: t.chips.map((label, i) => ({ label, ask: t.chipAsk(label, i === 0) })) };
