@@ -829,6 +829,28 @@ test("30 Dec (w21) pick card: spacing, hyphens or a verdict on a closed question
   }
 });
 
+// Review (30 Dec): every checked guest card waits for the safety screen, and a turn is counted once: a crisis as the crisis only, a screen that is down as no answer only.
+for (const anonymous of ["no_source", true] as const) {
+  for (const severity of ["critical", "offline", "none"] as const) test("checked guest cards: screen " + anonymous + " " + severity + ": the card waits for it and the turn is counted once", async () => {
+    for (const [name, ask, ctx, shown] of [
+      ["visa money", "How much money must I show for an Australian student visa?", [], /proof of funds to show/],
+      ["work rule", "Can I work in Ireland while studying?", [], /20 hours/],
+      ["study guide", "Tell me about studying in the Netherlands", [], /Dutch research university/],
+      ["study cost", "How much does a masters in Ireland cost?", [], /€35,000/],
+    ] as const) {
+      const screen = fake(() => { if (severity === "offline") throw new Error("fixture unavailable"); return { severity, likelyBenign: severity === "none", rationale: "test" }; });
+      const counts: string[] = [];
+      const { response } = await guest(ask, { ...echoJudge, safetyScreen: { anonymous, provider: screen }, countAnonymous: async (kind: string) => { counts.push(kind); } } as never, [...ctx]);
+      if (severity === "none") { assert.match(response.message!, shown, name + ": " + response.message); assert.deepEqual(counts, ["answered"], name); continue; }
+      assert.equal(screen.calls.length, 1, name);
+      assert.doesNotMatch(response.message!, shown, name);
+      // "no_source" (the live setting) lets a sourced official figure through when the screen is down; nothing else goes out without it.
+      if (severity === "critical" || anonymous === true) assert.equal(response.sources.length, 0, name);
+      assert.equal(response.state === "escalated", severity === "critical", name);
+      assert.deepEqual(counts, [severity === "critical" ? "crisis" : "no_answer"], name);
+    }
+  });
+}
 for (const anonymous of ["no_source", true] as const) {
   for (const severity of ["critical", "offline", "none"] as const) {
     for (const [subject, shown] of [["MBA", /Ireland first/], ["CS", /Ireland fits that better|in Ireland takes 1 to 2 years/]] as const) test("Vidysea language preference: screen " + anonymous + " " + severity + " before releasing either answer (" + subject + ")", async () => {

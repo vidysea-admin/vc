@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
-import { vidyseaFreeFollowUp } from "../src/tools/navigate.js";
+import { pathlynksSiteHelp, vidyseaFreeFollowUp, vidyseaSiteHelp } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Decide = Record<string, unknown> | "off" | "fails";
@@ -67,7 +67,7 @@ for (const [name, decide] of DEC) {
       statesPublicPrices(r.message, q);
       // Review: the whole answer (free to search, packages paid, the page) in ONE language, and nothing that is false when the widget keeps the page (typed text, a call, a phone).
       const hindi = /[\u0900-\u097F]/u.test(q), hinglish = /^k(?:ya|itne)/u.test(q);
-      assert.match(r.message, hindi ? /खोजना मुफ़्त है.*पैकेज के पैसे लगते हैं[\s\S]*पेज यह रहा/u : hinglish ? /khojna free hai.*packages paid hain[\s\S]*page yeh raha/u : /is free and needs no account\. The counselling packages are paid\.[\s\S]*Here is the Packages/u, `${q}: ${r.message}`);
+      assert.match(r.message, hindi ? /खोजना मुफ़्त है.*पैकेज के पैसे लगते हैं[\s\S]*पैकेज के पेज \(https:\S+\/packages\) से हैं/u : hinglish ? /khojna free hai.*packages paid hain[\s\S]*Pricing page \(https:\S+\/packages\) se hain/u : /is free and needs no account\. The counselling packages are paid\.[\s\S]*from the Packages & Pricing page \(https:\S+\/packages\);/u, `${q}: ${r.message}`);
       assert.doesNotMatch(r.message, /beside|is open|khul gaya|खुल गया|बगल/u, q);
       if (hindi || hinglish) assert.doesNotMatch(r.message, /Not sure|is free and needs|are paid/u, `no English line: ${q}`);
       assert.match(JSON.stringify(r.ui ?? {}), /\/packages/u, `the card's button stays for when the page cannot move: ${q}`);
@@ -92,6 +92,15 @@ for (const [name, decide] of DEC) {
     }
   });
 }
+test("w21 price: a judged site question that only carries a price word gets the page, never the package figures", () => {
+  for (const q of ["How much does the Foundation course in Germany cost?", "How do I use College Compare to see course fees?", "University Finder kitna time lagta hai?", "Is there a plan to add more universities to University Finder?",
+    "What do your credits do in College Compare?", "Does Vidysea charge for College Compare?", "Does Vidysea plan to add Japan?", "What are Vidysea's plans for next year?"]) {
+    const { message } = vidyseaSiteHelp(q);
+    assert.deepEqual(pricesIn(message), [], q + ": " + message); assert.match(message, /\/packages\).*price is shown there/u, q);
+  }
+  for (const q of ["Does Vidysea have plans to add colleges?", "Vidysea packages for studying in Germany kya hain?"]) assert.deepEqual(pricesIn(pathlynksSiteHelp(q).message), [], q);
+  for (const q of ["tell me what Vidysea costs please", "Vidysea ke packages ka price batao", "Vidysea pricing"]) { assert.deepEqual(pricesIn(vidyseaSiteHelp(q).message), PRICES, q); if (!/costs/u.test(q)) assert.deepEqual(pricesIn(pathlynksSiteHelp(q).message), PRICES, q); }
+});
 test("w21 price: the free follow-up reads whole asks only", () => {
   for (const q of ["is it free?", "kya ye free hai", "क्या यह मुफ़्त है?", "iske kitne paise lagte hain"]) assert.ok(vidyseaFreeFollowUp(q), q);
   for (const q of ["is it free to study in Germany?", "is it free for Indian students to work", "यह मुफ़्त है और मैं जर्मनी जाना चाहता हूँ"]) assert.ok(!vidyseaFreeFollowUp(q), q);

@@ -1707,11 +1707,14 @@ const vidyseaPackages: Source = { id: "vidysea-packages", kind: "web", title: "P
 const vidyseaContact: Source = { id: "vidysea-contact", kind: "web", title: "Contact Vidysea", url: VIDYSEA_PREPROD + "/contact" };
 const vidyseaCounselling: Source = { id: "vidysea-counselling", kind: "web", title: "Counselling for study abroad", url: VIDYSEA_PREPROD + "/services/counselling-for-study-abroad" };
 const vidyseaMyPackage: Source = { id: "vidysea-my-package", kind: "web", title: "My package", url: VIDYSEA_PREPROD + "/student/packages" };
+const PRICING_LEAD = `Vidysea's packages and prices are on the Packages & Pricing page (${VIDYSEA_PREPROD}/packages)`;
 const PRICING_MESSAGE = [
-  `Vidysea's packages and prices are on the Packages & Pricing page (${VIDYSEA_PREPROD}/packages), which you can open without an account:`,
+  `${PRICING_LEAD}, which you can open without an account:`,
   STUDY_PACKAGES.en,
   `Not sure which one fits? Read about study-abroad counselling (${VIDYSEA_PREPROD}/services/counselling-for-study-abroad) or ask the team on the contact page (${VIDYSEA_PREPROD}/contact).`,
 ].join("\n");
+/** Review (30 Dec): a question that only carries a price word ("the Foundation course in Germany", "course fees in College Compare") gets the page, never the package figures: a price is said only to someone who asked Vidysea's own. */
+const PRICING_POINTER = [`${PRICING_LEAD}: each package's price is shown there, and you can open it without an account.`, PRICING_MESSAGE.split("\n").at(-1)!].join("\n");
 const CONTACT_MESSAGE = [
   `You can reach the Vidysea team through the contact page (${VIDYSEA_PREPROD}/contact).`,
   `Packages and prices are on the Packages & Pricing page (${VIDYSEA_PREPROD}/packages).`,
@@ -1820,11 +1823,11 @@ export function vidyseaFreeFollowUp(text: string): boolean {
   const own = (text ?? "").split(OWN_CARRY)[0]!.normalize("NFC");
   return own.length <= 120 && FREE_ASK.test(own);
 }
-/** The whole answer in the student's language. It says "here is the page", never "it is open": the widget keeps the page when the student has typed something there or a call runs, and the card's button stays then. */
+/** The whole answer in the student's language. It names the page and links it, never "it is open": the widget keeps the page when the student has typed something there or a call runs, and the card's button stays then. */
 const PRICES_OPEN: Readonly<Record<PriceLang, string>> = Object.freeze({
-  en: `Searching universities and programmes is free and needs no account. The counselling packages are paid.\n\n${STUDY_PACKAGES.en}\n\nHere is the Packages & Pricing page these prices are from; you can see it without an account. If you are not sure which one fits, ask the team on the contact page (${VIDYSEA_PREPROD}/contact).`,
-  "hi-Latn": `Vidysea par universities aur programmes khojna free hai, iske liye account bhi nahi chahiye. Counselling packages paid hain.\n\n${STUDY_PACKAGES["hi-Latn"]}\n\nYeh prices Packages & Pricing page se hain. Woh page yeh raha, ise bina account ke dekh sakte hain. Kaunsa package theek rahega, yeh contact page (${VIDYSEA_PREPROD}/contact) par team se pooch sakte hain.`,
-  hi: `Vidysea पर यूनिवर्सिटी और प्रोग्राम खोजना मुफ़्त है, इसके लिए अकाउंट भी नहीं चाहिए। काउंसलिंग के पैकेज के पैसे लगते हैं।\n\n${STUDY_PACKAGES.hi}\n\nये कीमतें पैकेज के पेज से हैं। वह पेज यह रहा, इसे बिना अकाउंट के देख सकते हैं। कौन सा पैकेज ठीक रहेगा, यह संपर्क पेज (${VIDYSEA_PREPROD}/contact) पर टीम से पूछ सकते हैं।`,
+  en: `Searching universities and programmes is free and needs no account. The counselling packages are paid.\n\n${STUDY_PACKAGES.en}\n\nThese prices are from the Packages & Pricing page (${VIDYSEA_PREPROD}/packages); you can see it without an account. If you are not sure which one fits, ask the team on the contact page (${VIDYSEA_PREPROD}/contact).`,
+  "hi-Latn": `Vidysea par universities aur programmes khojna free hai, iske liye account bhi nahi chahiye. Counselling packages paid hain.\n\n${STUDY_PACKAGES["hi-Latn"]}\n\nYeh prices Packages & Pricing page (${VIDYSEA_PREPROD}/packages) se hain. Ise bina account ke dekh sakte hain. Kaunsa package theek rahega, yeh contact page (${VIDYSEA_PREPROD}/contact) par team se pooch sakte hain.`,
+  hi: `Vidysea पर यूनिवर्सिटी और प्रोग्राम खोजना मुफ़्त है, इसके लिए अकाउंट भी नहीं चाहिए। काउंसलिंग के पैकेज के पैसे लगते हैं।\n\n${STUDY_PACKAGES.hi}\n\nये कीमतें पैकेज के पेज (${VIDYSEA_PREPROD}/packages) से हैं। इसे बिना अकाउंट के देख सकते हैं। कौन सा पैकेज ठीक रहेगा, यह संपर्क पेज (${VIDYSEA_PREPROD}/contact) पर टीम से पूछ सकते हैं।`,
 });
 /**
  * The price answer that goes with the opened Packages page, or undefined when this turn is not a Vidysea price ask or the reply is not the
@@ -1835,12 +1838,16 @@ export function vidyseaPriceOpen(text: string, prevQ: string | undefined, messag
   if (own.length > INTENT_MAX_CHARS || vidyseaCreditsAsk.test(own) || vidyseaContactAsk.test(own)) return undefined;
   const prev = prevQ ?? "";
   const about = /vidysea/iu.test(prev) || vidyseaOverviewGuidance(prev) !== undefined;
-  // The judge's site_help route gives the same fixed answer to free phrasing ("tell me what Vidysea costs"): it names Vidysea and a price word, and no degree, course or place.
-  const loose = own.length <= 160 && /vidysea/iu.test(own) && /pric|packages?|plans?|subscription|\bcosts?\b|charges?|\bfees?\b|paise|\bfree\b|मुफ़्त|मुफ्त|कीमत/iu.test(own) &&
-    !/study|studying|degree|course|programme|program\b|universit|college|admission|tuition|visa|scholarship|abroad\s+in|germany|canada|usa|uk\b|australia|ireland|पढ़ाई|कोर्स/iu.test(own) && fieldIn(own) === undefined;
-  if (!(vidyseaPricingAsk.test(own) || loose || (about && vidyseaFreeFollowUp(own)))) return undefined;
-  return message.includes(PRICING_MESSAGE.split("\n")[0]!) ? PRICES_OPEN[lang] : undefined;
+  if (!(vidyseaPricingAsk.test(own) || loosePriceAsk(own) || (about && vidyseaFreeFollowUp(own)))) return undefined;
+  return message.includes(PRICING_LEAD) ? PRICES_OPEN[lang] : undefined;
 }
+/** The judge's site_help route gives the fixed pricing answer to free phrasing too ("tell me what Vidysea costs"): it names Vidysea and a price word, and no degree, course, place or other tool, and no plan for the future. */
+function loosePriceAsk(own: string): boolean {
+  return own.length <= 160 && /vidysea/iu.test(own) && !/\bplans?\s+(?:to|for|on)\b|\bplann/iu.test(own) && /pric|packages?|plans?|subscription|\bcosts?\b|charges?|\bfees?\b|paise|\bfree\b|मुफ़्त|मुफ्त|कीमत/iu.test(own) &&
+    !/study|studying|degree|course|programme|program\b|universit|college|admission|tuition|visa|scholarship|abroad\s+in|germany|canada|usa|uk\b|australia|ireland|पढ़ाई|कोर्स/iu.test(own) && fieldIn(own) === undefined;
+}
+/** The fixed pricing answer for a judged site question: with the figures only when Vidysea's own price is what is asked. */
+const pricingFor = (t: string): { message: string; sources: Source[] } => ({ message: vidyseaPricingAsk.test(t) || loosePriceAsk(t) ? PRICING_MESSAGE : PRICING_POINTER, sources: PRICING_SOURCES });
 
 /** Public Vidysea destinations verified on dev-new. Match the whole question and never echo visitor data. */
 /** 1 Dec: the Vidysea answer to a question about the Virtual Counsellor itself (study and careers, India and abroad). Fixed text, verified pages. */
@@ -2010,7 +2017,7 @@ function vidyseaCrossSiteHelp(t: string): { message: string; sources: Source[] }
   if (!NAMES_VIDYSEA.test(t) || NAMES_PATHLYNKS.test(t)) return undefined;
   const exact = vidyseaCrossGuidance(t);
   if (exact) return exact;
-  if (/pric|\bplans?\b|\bpackages?\b|subscription|\bcharges?\b/iu.test(t)) return { message: PRICING_MESSAGE, sources: PRICING_SOURCES };
+  if (/pric|\bplans?\b|\bpackages?\b|subscription|\bcharges?\b/iu.test(t)) return pricingFor(t);
   if (/contact|reach\s+(?:you|the\s+team)|counsell?or/iu.test(t)) return { message: COUNSELLOR_MESSAGE, sources: COUNSELLOR_SOURCES };
   return { message: VIDYSEA_CROSS_OVERVIEW, sources: [vidyseaAbout, vidyseaPublicTools[0]!.source, vidyseaPublicTools[1]!.source] };
 }
@@ -2164,7 +2171,7 @@ export function vidyseaSiteHelp(text: string): { message: string; sources: Sourc
     .filter(({ p }) => new RegExp(p[2], "iu").test(t) || (p[1] === "/search" && /universit(?:y|ies)\s+(?:finder|search)|find\s+universit/iu.test(t)));
   // Unit 4: pricing, plans, packages, cost, credits or contact named in free phrasing -> the fixed pricing or contact answer, then any named guest page.
   const pricing = /pric|\bplans?\b|\bpackages?\b|subscription|\bcosts?\b|\bcharges?\b|\bfees?\b|\bcredits?\b|kitna|kitne/iu.test(t)
-    ? { message: PRICING_MESSAGE, sources: PRICING_SOURCES }
+    ? pricingFor(t)
     : /contact|reach\s+(?:you|the\s+team)/iu.test(t) ? { message: CONTACT_MESSAGE, sources: [vidyseaContact, vidyseaPackages] } : undefined;
   if (named.length > 0 || pricing) {
     const parts = [...(pricing ? [pricing] : []), ...named.map(({ tool }) => ({ message: tool.message, sources: [tool.source] }))];

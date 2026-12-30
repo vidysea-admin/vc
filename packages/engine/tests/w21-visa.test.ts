@@ -162,6 +162,10 @@ test("w21 visa: the card's figure is for one student and the length it names: a 
   const { visaFundsReply } = await import("../src/tools/catalog.js");
   for (const q of ["How much money must I show for an Australian student visa with my wife?", "New Zealand student visa funds requirement with a dependent partner?", "Funds needed for a UK student visa with two children?",
     "New Zealand student visa funds requirement for six months?", "How much money to show for a Canada student visa and how do I open the account?", "Australia student visa ke liye patni ke saath kitna paisa dikhana hota hai?",
-    "ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए पत्नी के साथ कितने पैसे दिखाने होते हैं?"]) assert.equal(visaFundsReply(q, "en"), undefined, q);
-  for (const q of ["How much money must I show for an Australian student visa?", "ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?", "Germany blocked account amount per month?"]) assert.ok(visaFundsReply(q, "en"), q);
+    "ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए पत्नी के साथ कितने पैसे दिखाने होते हैं?",
+    "How much money must I show for a UK student visa for a six-month course?", "UK student visa funds for a 6 month course", "UK student visa funds for a short course", "UK student visa funds, my sister will also come?",
+    "UK student visa ke liye bachche ke saath kitna paisa dikhana hota hai?", "Canada student visa ke liye parivar ke saath kitna paisa dikhana hota hai?", "यूके स्टूडेंट वीज़ा के लिए बच्चों के साथ कितने पैसे दिखाने होते हैं?",
+    "यूके स्टूडेंट वीज़ा के लिए पति के साथ कितने पैसे दिखाने होते हैं?", "UK student visa funds for one semester"]) assert.equal(visaFundsReply(q, "en"), undefined, q);
+  for (const q of ["How much money must I show for an Australian student visa?", "ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?", "Germany blocked account amount per month?",
+    "How much money must I show for the Germany student visa when applications open?", "How much money must I show for the UK student visa at a partner university?", "UK student visa funds, family friend sponsors me"]) assert.ok(visaFundsReply(q, "en"), q);
 });
