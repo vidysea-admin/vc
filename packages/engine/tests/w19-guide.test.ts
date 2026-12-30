@@ -417,12 +417,14 @@ test("w20: the 'after' must belong to the studies; both parts, a number or work-
   assert.doesNotMatch(post.message.slice(post.message.lastIndexOf("\n\n")), /working while you study/u, "the next question does not offer what was just asked");
   assert.ok(!post.chips.some((c) => /work/iu.test(c.label)), JSON.stringify(post.chips));
 });
-test("w20: every chip the card offers is answered by a card or a checked card, never the model", async () => {
+test("w20: every chip the card offers is answered by a card or a checked card, never the model; only the scholarships ask needs it, and it always names the country", async () => {
   const { ruleNextChips } = await import("../src/tools/catalog.js");
   const bad: string[] = [];
   for (const r of [...WORK_RULES, ...STAY_RULES]) for (const lang of LANGS) {
     const nx = ruleNextChips(r.id, r.id.endsWith("_stay"), lang, []);
+    assert.ok((nx?.chips.length ?? 0) >= (r.id.startsWith("fr_") ? 1 : 2), `${r.id} ${lang}`); // France has no checked stay rule and no cost card
     for (const c of nx?.chips ?? []) {
+      if (/scholarship|स्कॉलर/iu.test(c.ask)) { assert.match(c.ask, / in \p{Lu}| in the \p{Lu}|^\p{Lu}[\p{L} ]+ mein|^\p{Script=Devanagari}[\p{Script=Devanagari} ]+ में/u, c.ask); continue; }
       const calls = { n: 0 };
       await guest(c.ask, [], { calls, modelFails: true });
       if (calls.n !== 0) bad.push(`${r.id} ${lang}: ${c.ask}`);

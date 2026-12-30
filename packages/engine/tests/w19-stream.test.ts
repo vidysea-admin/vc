@@ -81,11 +81,13 @@ const WORK_ASKS = {
 } as const;
 const PLACES: [string, string, RegExp][] = [["Ireland", "Ireland masters cost for Indian students?", /Ireland|Irish|आयरलैंड/u], ["Germany", "Studying in Germany for masters, cost?", /Germany|German|जर्मनी/u], ["Canada", "Studying in Canada after bachelors, cost?", /Canada|कनाडा/u]];
 for (const [place, first, placeRe] of PLACES) for (const lang of ["en", "hi-Latn", "hi"] as const) for (const [name, d] of DEC) {
-  test(`w19 E: after a work-rule answer for ${place} in ${lang} (decide ${name}) the chips are three fixed ones in that language, and each asks something that gets an answer`, async () => {
+  test(`w19 E: after a work-rule answer for ${place} in ${lang} (decide ${name}) the chips are two or three fixed ones in that language, never the cost that was just asked on the rule card, and each asks something that gets an answer`, async () => {
     const ctx = [{ q: first, a: "Here is the cost." }];
     for (const ask of WORK_ASKS[lang]) {
       const r = await guest(ask, ctx, { decide: d, site: "vidysea-dev", say: MODEL_WORK, ask: "Would you like to know more about part-time jobs?" });
-      assert.equal(r.chips.length, 3, `${ask}\n${r.message}\n${JSON.stringify(r.chips)}`);
+      // 30 Dec (w20): the rule card drops what the guest asked already (here the cost); the model path keeps its three.
+      assert.ok(r.chips.length === 3 || (r.chips.length === 2 && !r.chips.some((c) => /cost|kharch|खर्च/iu.test(c.label))), `${ask}\n${r.message}\n${JSON.stringify(r.chips)}`);
+      assert.ok(r.chips.some((c) => /scholarship|स्कॉलर/iu.test(c.label)), JSON.stringify(r.chips));
       assert.doesNotMatch(r.chips.map((c) => c.label).join("|"), /campus|retail|hospitality|internship|Part-time job|Course selection/iu, JSON.stringify(r.chips));
       assert.equal(r.chips.every((c) => /\p{Script=Devanagari}/u.test(c.label)), lang === "hi", JSON.stringify(r.chips));
             assert.equal(r.message.split("\n").filter((l) => l.trim().endsWith("?")).length, 1, r.message);
@@ -100,7 +102,7 @@ for (const [place, first, placeRe] of PLACES) for (const lang of ["en", "hi-Latn
   });
 }
 test("w19 E: the stay chip is answered by the official stay rule; the cost chip by the country's card where there is one", async () => {
-  const ctx = [{ q: "Ireland masters cost for Indian students?", a: "Here is the cost." }];
+  const ctx = [{ q: "I want to study in Ireland", a: "Good choice." }];
   const r = await guest("Can I work there while studying?", ctx, { decide: "off", site: "vidysea-dev", say: MODEL_WORK });
   const stay = r.chips.find((c) => /stay/iu.test(c.ask))!, cost = r.chips.find((c) => /cost|fees/iu.test(c.ask))!;
   assert.ok(stay && cost, JSON.stringify(r.chips));
@@ -110,7 +112,7 @@ test("w19 E: the stay chip is answered by the official stay rule; the cost chip 
   assert.match(c.message, /€/u, c.message);
 });
 test("w19 E (review): the model's closing question goes, the sentence before it stays", async () => {
-  const r = await guest("Can I work there while studying?", [{ q: "Ireland masters cost for Indian students?", a: "Here is the cost." }], { decide: "off", site: "vidysea-dev", say: "You can work 20 hours a week in term time. Do you want to know about campus jobs?" });
+  const r = await guest("Can I work there while studying, and is it hard to find something?", [{ q: "Ireland masters cost for Indian students?", a: "Here is the cost." }], { decide: "off", site: "vidysea-dev", say: "You can work 20 hours a week in term time. Do you want to know about campus jobs?" });
   assert.match(r.message, /20 hours a week in term time\./u, r.message);
   assert.doesNotMatch(r.message, /Do you want to know about campus jobs/u, r.message);
 });
