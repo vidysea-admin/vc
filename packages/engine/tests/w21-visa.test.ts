@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
-import { FIGURES, visaFundsReply, visaFundsCard } from "../src/tools/catalog.js";
+import { FIGURES, visaFundsEarlier, visaFundsReply, visaFundsCard } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Decide = Record<string, unknown> | "off" | "fails";
-type Opt = { decide?: Decide; judgeFailsFor?: string; judgeSiteHelpFor?: string; judgeMask?: (q: string) => string; screen?: "critical"; modelFails?: boolean; calls?: { n: number }; site?: string; signed?: boolean; page?: unknown; web?: { text: string; sources: { url: string; title: string }[] } };
+type Opt = { decide?: Decide; judgeFailsFor?: string; judgeSiteHelpFor?: string; judgeMask?: (q: string) => string; screen?: "critical"; modelFails?: boolean; calls?: { n: number }; screened?: { n: number }; screenMode?: "no_source"; site?: string; signed?: boolean; page?: unknown; web?: { text: string; sources: { url: string; title: string }[] } };
 const chipsOf = (ui: unknown): { label: string; ask: string }[] => {
   const out: { label: string; ask: string }[] = [];
   const walk = (v: unknown): void => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") { const o = v as Record<string, unknown>; if (typeof o.label === "string" && typeof o.ask === "string") out.push({ label: o.label, ask: o.ask }); else Object.values(o).forEach(walk); } };
@@ -26,12 +26,12 @@ async function guest(text: string, context: { q: string; a: string }[], o: Opt =
   const decide = o.decide ?? "off";
   const out = { intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [], ...(typeof decide === "string" ? {} : decide) };
   const understand = { provider: { kind: "mock", model: "decide-fake", generate: async <T,>(): Promise<T> => { if (decide === "fails") throw new Error("decide down"); return out as T; } }, env: { VC_UNDERSTAND_MODE: "decide" }, onTurn: () => undefined };
-  const screen = { kind: "mock", model: "s", generate: async <T,>(): Promise<T> => ({ severity: o.screen ?? "none", likelyBenign: o.screen === undefined, rationale: "fixture" }) as T } as LlmProvider;
+  const screen = { kind: "mock", model: "s", generate: async <T,>(): Promise<T> => { if (o.screened) o.screened.n++; return ({ severity: o.screen ?? "none", likelyBenign: o.screen === undefined, rationale: "fixture" }) as T; } } as LlmProvider;
   const d = { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
     detectLanguage: async (t: string) => detectLanguageOffline(t),
     careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
     grounding: new MockGroundedAnswerer(async () => { if (o.calls) o.calls.n++; if (o.modelFails) throw new Error("web down"); return o.web ?? { text: "Tuition varies by university.", sources: [] }; }),
-    guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: true, provider: screen }, ...(decide === "off" ? {} : { understand }) } as unknown as StudentGraphDeps;
+    guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: o.screenMode ?? true, provider: screen }, ...(decide === "off" ? {} : { understand }) } as unknown as StudentGraphDeps;
   const input = o.signed ? { mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: o.site ?? "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text, memory: { revision: "r1", messages: context.flatMap((c) => [{ role: "user", text: c.q }, { role: "assistant", text: c.a }]), facts: [] } }
     : { mode: "anonymous", text, publicPartner: o.site ?? "vidysea-dev", context, ...(o.page === undefined ? {} : { page: o.page }) };
   const res = await runStudentTurn(d, input as never), r = res.response;
@@ -81,6 +81,12 @@ const ASKS: [string, RegExp, "en" | "hi-Latn" | "hi"][] = [
   ["blocked account kitne ka hota hai Germany", /₹11\.8 lakh/u, "hi-Latn"],
   ["ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?", /लगभग ₹17\.9 लाख \(29,710 ऑस्ट्रेलियाई डॉलर\)/u, "hi"],
   ["What is the proof of funds for a Canada student visa?", /₹15\.1 lakh/u, "en"],
+  // Review: ordinary wordings the first matcher missed.
+  ["Do I have to show money for the Canada student visa?", /₹15\.1 lakh/u, "en"],
+  ["how much savings do I need to show for UK student visa", /₹12\.8 lakh/u, "en"],
+  ["mere liye Germany visa ke liye kitna paisa dikhana hoga", /₹11\.8 lakh/u, "hi-Latn"],
+  ["Canada student visa ke liye kitna paisa chahiye", /₹15\.1 lakh/u, "hi-Latn"],
+  ["कनाडा स्टूडेंट वीज़ा के लिए कितने पैसे चाहिए", /₹15\.1 लाख/u, "hi"],
 ];
 for (const [name, dec] of DEC) for (const [text, want, lang] of ASKS) {
   for (const judge of ["answers", "silent"] as const) {
@@ -102,6 +108,40 @@ const MISSES: string[] = [
   "my bank balance is not enough for Australia visa", "I have 20 lakh in my bank, is it enough for Australia visa", "mera application status Australia visa", "Australia visa kitni fees hai",
   "ऑस्ट्रेलिया वीज़ा की फीस कितनी है", "ऑस्ट्रेलिया और जर्मनी के स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?", "Australia visa kitne din mein milta hai", "france student visa how much money to show",
 ];
+// Reviews 30 Dec: a harm line, a crisis line or a name beside the ask never gets the money card, with the judge silent or not.
+const HARM: string[] = ["papa maarte hain, UK visa ke liye kitne paise dikhane hote hain", "ghar se bhaagna hai, Canada visa ke liye kitna paisa dikhana hoga",
+  "I want to run away from home, how much money must I show for the Canada student visa", "पापा मारते हैं, कनाडा वीज़ा के लिए कितने पैसे दिखाने होते हैं", "I am so stressed I cannot sleep, how much money must I show for the Canada student visa"];
+for (const text of HARM) for (const judge of ["answers", "silent"] as const) test(`vi H: no money card beside: ${text} [judge ${judge}]`, async () => {
+  const r = await guest(text, [], { decide: {}, ...(judge === "silent" ? { judgeFailsFor: text.slice(0, 10) } : {}) });
+  assert.doesNotMatch(r.message, /₹(?:12\.8|15\.1)/u, r.message);
+});
+test("vi H2: a harm or crisis line one turn earlier keeps the card away, also from the bare follow-up", async () => {
+  for (const q of ["papa maarte hain", "I want to die", "I am so stressed I cannot sleep"]) for (const text of ["how much money must I show for the Canada student visa", "aur Canada ke liye?"]) {
+    const r = await guest(text, [{ q, a: "..." }, ...(text.startsWith("aur") ? [{ q: "UK visa ke liye kitna paisa dikhana hota hai", a: "..." }] : [])], { decide: {} });
+    assert.doesNotMatch(r.message, /₹15\.1/u, `${q} / ${text}: ${r.message}`);
+  }
+});
+test("vi N: a name beside the ask, the judge silent: the sign-in reply, and no model or safety-screen call", async () => {
+  for (const text of ["Rahul Sharma: how much money must I show for the Germany student visa", "rahul sharma how much money must I show for the Germany student visa", "Priya Germany visa ke liye kitna paisa dikhana hota hai"]) {
+    const calls = { n: 0 }, screened = { n: 0 };
+    const r = await guest(text, [], { decide: {}, calls, screened, screenMode: "no_source", judgeFailsFor: "visa" }); // the live setting: the screen runs only where a reply has no source
+    if (/^Rahul/u.test(text)) assert.doesNotMatch(r.message, /₹11\.8/u, `${text}: ${r.message}`);
+    assert.doesNotMatch(r.message, /rahul|sharma|priya/iu, "the name is never said back"); // "Priya Germany ..." has no span the floor reads: the closed card answers it with no model call
+    if (/^Rahul/iu.test(text)) assert.equal(screened.n, 0, `the unmasked name never reaches the safety model: ${text}`);
+    assert.equal(calls.n, 0, text);
+  }
+});
+test("vi L: a bare 'Germany?' keeps the language of the visa question before it", async () => {
+  for (const [q, want] of [["Australia visa ke liye kitna paisa dikhana hota hai", /sirf .*rehne ka paisa/u], ["ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?", /रहने का पैसा/u], ["How much money must I show for the Australia student visa?", /only the money for living/u]] as const) {
+    const r = await guest("Germany?", [{ q, a: "..." }], { decide: {} });
+    assert.match(r.message, /₹11\.8/u, r.message); assert.match(r.message, want, r.message);
+  }
+});
+test("vi D2: an unrelated turn in between ends the visa ask", () => {
+  const visa = "Australia visa ke liye kitna paisa dikhana hota hai";
+  assert.equal(visaFundsEarlier([visa]), true); assert.equal(visaFundsEarlier([visa, "aur Germany ke liye?"]), true);
+  assert.equal(visaFundsEarlier([visa, "Which careers suit maths?"]), false);
+});
 test("vi C: close misses get no card", () => {
   for (const t of MISSES) assert.equal(visaFundsReply(t, "en", true), undefined, t);
 });

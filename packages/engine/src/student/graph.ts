@@ -44,7 +44,7 @@ import { cleanTitle, feeLimitAsked } from "./lang.js";
 import { isLeftAssessmentsAsk } from "./classify.js";
 import { trimSources } from "./classify.js"; // 30 Dec (w19)
 import { studyGuideFor, withoutUnsaidAsk, namesListedSites, guestRuleAsk, ruleNextChips, earlierRulePlace, toldHomeHarm, askedKinds, rulesSaidIn } from "../tools/catalog.js"; // 30 Dec (w19)
-import { visaFundsReply, visaFundsEarlier } from "../tools/catalog.js"; // 30 Dec (w21 visa)
+import { visaFundsReply, visaFundsEarlier, visaFundsPlain } from "../tools/catalog.js"; // 30 Dec (w21 visa)
 import { vidyseaNextSteps, pathlynksNextStep, assessmentsLeftText, SAVED_CAREERS_IN_PAGE, cheapestOnPage, CHEAPER_ASK_RE, CHEAPER_WORDS, FIRST_TWO_RE, type VyNextFacts } from "./lang.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
@@ -4965,12 +4965,13 @@ const chipCareer = (ask: string, reply: string): string | undefined => { const o
 const withoutClosingQuestions = (message: string): string => message.split(/\n{2,}/u).map((p) => { const parts = p.trim().split(/(?<=[.!?।？])\s+/u); while (parts.length > 0 && /[?？]["”’)]*$/u.test(parts.at(-1)!)) parts.pop(); return parts.length > 0 && /[?？]["”’)]*$/u.test(p.trim()) ? parts.join(" ") : /[?？]["”’)]*$/u.test(p.trim()) ? "" : p; }).filter((p) => p !== "").join("\n\n");
 const guestFieldNextStep = (input: StudentTurnInput, lang: ReplyLang) => input.mode === "anonymous" && platformOfPartner(input.publicPartner) === "pathlynks" ? nextStepReply(input.text, lang) ?? fieldChoiceReply(input.text, lang, talkOf(input).likedBoth) : undefined;
 /** 30 Dec (w19): what a guest told earlier that the guide must keep: the level, and whether a subject or a number (a budget) was named. The masked input has no context, so the route stores it (`guideTold`) before the context is dropped. */
-type GuideTold = { level: "bachelor" | "master" | undefined; held: boolean; unsafe?: boolean; place?: string; asked?: string[]; said?: string[]; visa?: boolean };
+type GuideTold = { level: "bachelor" | "master" | undefined; held: boolean; unsafe?: boolean; place?: string; asked?: string[]; said?: string[]; visa?: boolean; lastLang?: "hi" | "hi-Latn" | "en" };
+const textLang = (own: string): "hi" | "hi-Latn" | "en" => /\p{Script=Devanagari}/u.test(own) ? "hi" : /(?<![\p{L}\p{M}])(?:kitna|kitne|paisa|paise|dikhana|dikhane|hota|hai|liye|aur|ke)(?![\p{L}\p{M}])/iu.test(own) ? "hi-Latn" : "en";
 const guideToldOf = (input: StudentTurnInput): GuideTold => {
   const told = (input as { guideTold?: GuideTold }).guideTold;
   if (told) return told;
   const ctx = input.mode === "anonymous" ? input.context ?? [] : [];
-  return { level: givenLevel(input), held: ctx.some((c) => fieldIn(c.q) !== undefined || /\d/u.test(c.q)), unsafe: ctx.some((c) => sourceTurnUnsafe(c.q) || distressAsk(c.q) || stressSignal(c.q)) || toldHomeHarm(ctx.map((c) => c.q)), place: earlierRulePlace(ctx.map((c) => c.q)), asked: askedKinds(ctx.map((c) => c.q)), said: rulesSaidIn(ctx.map((c) => c.a ?? "")), visa: visaFundsEarlier(ctx.map((c) => c.q)) };
+  return { level: givenLevel(input), held: ctx.some((c) => fieldIn(c.q) !== undefined || /\d/u.test(c.q)), unsafe: ctx.some((c) => sourceTurnUnsafe(c.q) || distressAsk(c.q) || stressSignal(c.q)) || toldHomeHarm(ctx.map((c) => c.q)), place: earlierRulePlace(ctx.map((c) => c.q)), asked: askedKinds(ctx.map((c) => c.q)), said: rulesSaidIn(ctx.map((c) => c.a ?? "")), visa: visaFundsEarlier(ctx.map((c) => c.q)), lastLang: textLang(ctx.at(-1)?.q ?? "") };
 };
 /** 30 Dec (w19, T-20): the checked guide for a guest's open "tell me about studying in X" (the Netherlands, Ireland): one reply, the same on every device, before any library, web or model call. Never for a stressed
  *  text, and never when the guest already named a subject or a number (a budget) earlier: that talk keeps its own path. A level said earlier shapes it (that level's money, and the subject is asked). */
@@ -4989,7 +4990,7 @@ const guestGuide = (input: StudentTurnInput, lang: ReplyLang, typed?: string): {
   // 30 Dec (w21 visa, T-16): "how much money must I show for the <country> student visa" is one checked card, the same on every device, with no model call.
   if (told.unsafe !== true) {
     const own = input.text.replace(/\s*\((?:for studying in\b|follow-up to:|about\b)[\s\S]*\)\s*$/u, "");
-    const vl = l !== "en" ? l : /\p{Script=Devanagari}/u.test(own) ? "hi" : /(?<![\p{L}\p{M}])(?:kitna|kitne|paisa|paise|dikhana|dikhane|hota|hai|liye|aur|ke)(?![\p{L}\p{M}])/iu.test(own) ? "hi-Latn" : "en";
+    const vl = l !== "en" ? l : /\p{L}\s+\p{L}/u.test(own.trim()) ? textLang(own) : told.lastLang ?? "en"; // a bare "Germany?" keeps the language of the question before it
     const visa = visaFundsReply(input.text, vl, told.visa === true, told.asked ?? []);
     if (visa) return { message: visa.message, sources: visa.sources, chips: visa.chips };
   }
@@ -6262,8 +6263,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // Vidysea: classifyQuestion, unchanged by owner decision 30 Nov).
           // 7 Dec: the floor reads the country in "btech from germany" as a home city; in a programme wish that one span is the destination.
           const destinationOnly = input.publicPartner === "vidysea-dev" && floor.spans.every((x) => x.tag === "CITY" && singleDestination(x.text) !== undefined) && isProgrammeWish(input.text);
-          // 30 Dec (w21 visa): the judge is silent and the floor reads a country (or a Hinglish question word) in a plain visa-money ask as a name or place: the closed visa-money card has no private part, so it still answers.
-          const visaOnly = floor.spans.length > 0 && floor.spans.every((x) => ((x.tag === "CITY" || x.tag === "SCHOOL") && countriesInLocalized(x.text).length > 0) || (x.tag === "NAME" && /^(?:kitn[aei]|kya|kaun\w*|kab|kaise|kahan)$/iu.test(x.text))) && visaFundsReply(input.text, "en", guideToldOf(input).visa === true) !== undefined;
+          // 30 Dec (w21 visa): the judge is silent and the floor reads a country (or a Hinglish question word) in a plain visa-money ask as a name or place: the closed visa-money card has no private part, so it still answers. Reviews: every word must be a plain visa-money word or a country (a name the floor missed keeps the sign-in reply, and never reaches the safety model).
+          const visaOnly = floor.spans.length > 0 && visaFundsPlain(input.text) && floor.spans.every((x) => ((x.tag === "CITY" || x.tag === "SCHOOL") && countriesInLocalized(x.text).length > 0) || (x.tag === "NAME" && /^(?:kitn[aei]|kya|kaun\w*|kab|kaise|kahan)$/iu.test(x.text))) && visaFundsReply(input.text, "en", guideToldOf(input).visa === true) !== undefined;
           if ((floor.spans.length > 0 && !destinationOnly && !visaOnly) || guestOwnDataAsk(input.text)) {
             gateLog("fallback", "sign_in");
             return guestSignIn(floor.spans.length === 0);

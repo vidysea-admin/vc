@@ -2204,18 +2204,27 @@ export function ruleNextChips(ruleId: string, stay: boolean, lang: Lang, asked: 
 // ---- 30 Dec 2026 (w21 visa, T-16): "how much money must I show for the <country> student visa" is one checked card (the living-money figures above), the same on every device. ----
 // The card says the amount in rupees first, that it is only the living money (fees and travel come on top), how it is shown where the figures above say so, and the source with its date. No model call.
 const VISAFUND_WORD = W(String.raw`\bvis+a+s?\b|\bvija\b|वीजा|वीसा`);
-const VISA_FUNDS_SELF = W(String.raw`\bblocked\s+account|\bsperrkonto|ब्लॉक्ड\s*अकाउंट|\b(?:proof|evidence)\s+of\s+(?:funds?|finances?|financial\s+\w+|money)|\bfinancial\s+(?:proof|evidence|requirements?)|\bvisa\s+funds?\b|\bfunds?\s+(?:for|needed\s+for|required\s+for)\s+(?:the\s+|a\s+)?(?:student\s+)?visa|प्रूफ\s*ऑफ\s*फंड`);
-const VISA_FUNDS_SHOW = W(String.raw`\b(?:money|funds?|balance|savings|amount|paisa|paise|rakam)\b[^?.!।]{0,50}\b(?:show\w*|prove|proof|dikha\w*|dikhan\w*|required|needed|need)\b|\b(?:show\w*|prove|dikha\w*|dikhan\w*)\b[^?.!।]{0,50}\b(?:money|funds?|balance|savings|amount|paisa|paise|rakam)\b|\bbank\s+balance\b|(?:पैस[ाे]|रकम|फंड|बैलेंस|बैंक)[^?।]{0,50}दिखा|दिखा[^?।]{0,50}(?:पैस[ाे]|रकम|फंड|बैलेंस|बैंक)`);
+const VISA_FUNDS_SELF = W(String.raw`\bblocked\s+account|\bsperrkonto|ब्लॉक्ड\s*अकाउंट|\b(?:proof|evidence)\s+of\s+(?:funds?|finances?|financial\s+\w+|money)|\bfinancial\s+(?:proof|evidence|requirements?)|\bvisa\s+funds?\b|\bfunds?\s+(?:for|needed\s+for|required\s+for)\s+(?:[a-z]+\s+){0,4}visa|प्रूफ\s*ऑफ\s*फंड`);
+const VISA_FUNDS_SHOW = W(String.raw`\b(?:money|funds?|balance|savings|amount|paisa|paise|rakam)\b[^?.!।]{0,50}\b(?:show\w*|prove|proof|dikha\w*|dikhan\w*|required|needed|need|chah?i+y?e+)\b|\b(?:show\w*|prove|dikha\w*|dikhan\w*)\b[^?.!।]{0,50}\b(?:money|funds?|balance|savings|amount|paisa|paise|rakam)\b|\bbank\s+balance\b|(?:पैस[ाे]|रकम|फंड|बैलेंस|बैंक)[^?।]{0,50}(?:दिखा|चाहिए)|दिखा[^?।]{0,50}(?:पैस[ाे]|रकम|फंड|बैलेंस|बैंक)`);
 // The guest's own money, own application, adequacy ("is it enough"), the time or the documents are other questions.
-const VISA_FUNDS_OTHER = W(String.raw`\bi\s+(?:have|got|am\s+having)\b|\bi'?ve\b|\bmy\s+(?:own\s+|current\s+)?(?:bank|balance|savings|account|application|loan|parents?|family|father|mother|documents?|status|case|file)\b|\b(?:mera|meri|mere)\b|\benough\b|\bsufficient\b|\bka+fi\b|\bprocessing\b|\btime\b|\bdays?\b|\bdocuments?\b|मेरे|मेरा|मेरी|काफी|पर्याप्त|दस्तावेज|कितने\s*दिन`);
+const VISA_FUNDS_OTHER = W(String.raw`\bi\s+(?:have(?!\s+to\b)|got|am\s+having)\b|\bi'?ve\b|\bmy\s+(?:own\s+|current\s+)?(?:bank|balance|savings|account|application|loan|parents?|family|father|mother|documents?|status|case|file)\b|\b(?:mera|meri|mere(?!\s+liye\b))\b|\benough\b|\bsufficient\b|\bka+fi\b|\bprocessing\b|\btime\b|\bdays?\b|\bdocuments?\b|मेरे(?!\s*लिए)|मेरा|मेरी|काफी|पर्याप्त|दस्तावेज|कितने\s*दिन`);
 const VISA_FIG_OF: Readonly<Record<string, string>> = { de: "de_blocked_account", uk: "uk_living_funds", ca: "ca_living_funds", nz: "nz_living_funds", ie: "ie_living_funds", au: "au_living_funds" };
 const VISA_FOLLOW_WORDS: ReadonlySet<string> = new Set(("aur and also what about how for the same ke liye ka ki me mein bhi kya " + "और भी क्या के लिए का की में").split(" "));
 /** The figure of a plain "how much money must I show for the visa" ask (a carry text is not read), or undefined (the visa fee, the total cost, a tourist visa, two countries, one's own money all keep their own path). */
 function visaFundsFigure(text: string): CuratedFigure | undefined {
   const own = ownWords(text).replace(RULE_CARRY, "").slice(0, 400).normalize("NFC").replace(/\u093C/gu, "").replace(/\s+/gu, " ").trim(), t = own.toLowerCase();
-  if (own === "" || own.length > 160 || own.split(" ").length > 24 || /\d/u.test(own) || VISA_FUNDS_OTHER.test(t)) return undefined;
+  if (own === "" || own.length > 160 || own.split(" ").length > 24 || /\d/u.test(own.replace(/(?<!\d)20(?:2[6-9]|3\d)(?!\d)/gu, " ")) || VISA_FUNDS_OTHER.test(t) || toldHomeHarm([own])) return undefined; // a home-harm line beside the ask never gets a money card
   if (!(VISA_FUNDS_SELF.test(t) || (VISAFUND_WORD.test(t) && VISA_FUNDS_SHOW.test(t)))) return undefined;
-  return figureFor(own);
+  return figureFor(`how much money ${own.replace(/\bsavings\b/giu, "money")}`); // figureFor wants a "how much" and "money": "do I have to show savings for ..." is the same ask
+}
+const VISA_PLAIN_WORDS: ReadonlySet<string> = new Set(("how much many money funds fund balance bank savings amount proof evidence of the a an is are do does did have has to i we you must should need needs needed required require show shown showing prove for in my at and or also what which when kind it be get getting visa visas student students study studying studies " +
+  "blocked account sperrkonto financial requirement requirements finances minimum total least about first year one new zealand united kingdom states please tell me can " +
+  "kitna kitne kitni kya kaun kab kaise kahan paisa paise rakam dikhana dikhane dikhani dikhaana dikhaane hota hote hoti hai hain hoga honge hogi padta padte padenge padega chahiye chaiye ke ki ka liye mein me par se aur bhi mere mujhe hume vija ko batao " +
+  "वीजा वीसा स्टूडेंट छात्र पढ़ाई के की का लिए में पर से और भी को कितना कितने कितनी क्या पैसा पैसे रकम फंड बैंक बैलेंस दिखाना दिखाने दिखानी होता होते होती है हैं होगा होंगे होगी पड़ता पड़ते पड़ेगा पड़ेंगे चाहिए मुझे मेरे हमें ब्लॉक्ड अकाउंट प्रूफ ऑफ न्यूज़ीलैंड न्यूजीलैंड").normalize("NFC").replace(/\u093C/gu, "").split(" "));
+/** True when every word of the text is a plain visa-money word or a country: nothing in it can be a name, a place or a private line, so it may be answered when the privacy judge is silent. */
+export function visaFundsPlain(text: string): boolean {
+  const own = text.slice(0, 400).normalize("NFC").replace(/\u093C/gu, "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]+/gu, " ").split(/\s+/u).filter((w) => w !== "");
+  return own.length > 0 && own.every((w) => VISA_PLAIN_WORDS.has(w) || /^20(?:2[6-9]|3\d)$/u.test(w) || (w.length > 1 && countriesInLocalized(w).length > 0));
 }
 /** True when one of the guest's own earlier questions (the newest that is not a bare "and for Germany?") was this ask, so a bare "aur Germany ke liye?" is the same ask for another country. */
 export function visaFundsEarlier(earlier: readonly string[]): boolean {
