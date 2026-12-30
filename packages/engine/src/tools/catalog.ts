@@ -3322,10 +3322,15 @@ export const namesTuition = (text: string): boolean => budgetSentences(text).som
  *  Germany (T-21): the official amounts always lead, because most state universities charge no tuition and a web answer names one private college's fee or none. */
 // 29 Dec (T-01): Ireland too: a web answer gave the tuition and a minimum-funds figure and won on one device, the fixed estimate on the other. The fixed estimate always leads now.
 // 30 Dec (w14): `namesBudget` (a web answer naming tuition stood for the Netherlands) is gone; the card answers all three places the same way.
-export type StudyBudget = "ie-masters" | "nl" | "de";
+export type StudyBudget = "ie-masters" | "nl" | "de" | "us-masters";
 const wordSet = (words: string): ReadonlySet<string> => new Set(words.normalize("NFC").split(" "));
 const BUDGET_PLACE: ReadonlyMap<string, StudyBudget> = new Map([..."netherlands holland नीदरलैंड नीदरलैंड्स नीदरलैण्ड नीदरलैण्ड्स हॉलैंड".normalize("NFC").split(" ").map((w) => [w, "nl"] as const),
-  ..."ireland आयरलैंड आयरलैण्ड".normalize("NFC").split(" ").map((w) => [w, "ie-masters"] as const), ..."germany जर्मनी".normalize("NFC").split(" ").map((w) => [w, "de"] as const)]);
+  ..."ireland आयरलैंड आयरलैण्ड".normalize("NFC").split(" ").map((w) => [w, "ie-masters"] as const), ..."germany जर्मनी".normalize("NFC").split(" ").map((w) => [w, "de"] as const),
+  ["usa", "us-masters"] as const]);
+/** 30 Dec (w17): the United States is named only by "USA", "U.S.", "United States", "America" or the Hindi names, or "US" in capitals: the word "us" in "tell us" or "for us" is never a place. Rewritten to "usa" before the words are read. */
+const US_PLACE = /(?<![\p{L}\p{M}.])(?:U\.S\.A?\.?|USA|US|[Uu]sa|u\.s\.a?\.?|[Uu]nited [Ss]tates(?: of [Aa]merica)?|[Aa]merica|अमेरिका|यूएसए)(?![\p{L}\p{M}])/gu;
+const usPlace = (text: string): string => text.normalize("NFC").replace(US_PLACE, " usa ").replace(/\s+/gu, " ").trim();
+const BUDGET_US_EXTRA = wordSet("i want wish plan planning to do what is the how much will would does it in for a an of");
 const BUDGET_COST = wordSet("cost costs kharch kharcha kharche खर्च खर्चा खर्चे ख़र्च ख़र्चा लागत");
 const BUDGET_MASTERS = wordSet("masters master's master ms msc मास्टर्स मास्टर एमएस एमएससी");
 const BUDGET_BACHELORS = wordSet("bachelors bachelor's bachelor बैचलर्स बैचलर");
@@ -3348,7 +3353,8 @@ export const bareCostAsk = (text: string): boolean => {
  * Which general estimate below answers this question: never a named programme, a visa, a comparison or one student's fee. `carried` = the question before
  * a bare cost question, which need not name a cost itself. Moved from graph.ts; 27 Dec: Hindi and Hinglish too, where every word must be a known one.
  */
-export function studyBudgetOf(text: string, carried = false): StudyBudget | undefined {
+export function studyBudgetOf(rawText: string, carried = false): StudyBudget | undefined {
+  const text = usPlace(rawText);
   const ask = text.trim().toLowerCase().replace(/[?.!]$/, "").trim(), direct = ask.replace(/ for (?:indian|international|non-eu) students$/, "");
   const topic = carried ? ask.replace(/^(?:tell me about|i want to|i am interested in) /, "")
     : /^(?:how much|what) (?:does|would|will) (.+) cost$/.exec(direct)?.[1]
@@ -3362,8 +3368,9 @@ export function studyBudgetOf(text: string, carried = false): StudyBudget | unde
   if (/^(?:(?:doing |do )?(?:study|studying|higher education|(?:a )?(?:bachelor['’]?s|master['’]?s|ms|msc)(?: degree)?) in germany|germany (?:study|bachelor['’]?s|master['’]?s|ms|msc))$/.test(topic)) return "de";
   const words = budgetWords(text), has = (set: ReadonlySet<string>) => words.some((w) => set.has(w));
   const places = new Set(words.flatMap((w) => BUDGET_PLACE.get(w) ?? []));
-  if (places.size !== 1 || !(carried || has(BUDGET_COST)) || !words.every((w) => BUDGET_PLACE.has(w) || (carried && BUDGET_ABOUT.has(w)) ||
+  if (places.size !== 1 || !(carried || has(BUDGET_COST)) || !words.every((w) => BUDGET_PLACE.has(w) || (carried && BUDGET_ABOUT.has(w)) || (places.has("us-masters") && BUDGET_US_EXTRA.has(w)) ||
     [BUDGET_COST, BUDGET_FILLER, BUDGET_STUDY, BUDGET_MASTERS, BUDGET_BACHELORS].some((set) => set.has(w)))) return undefined;
+  if (places.has("us-masters")) return has(BUDGET_MASTERS) && !has(BUDGET_BACHELORS) ? "us-masters" : undefined;
   if (!places.has("ie-masters")) return has(BUDGET_MASTERS) || has(BUDGET_BACHELORS) || has(BUDGET_STUDY) ? [...places][0] : undefined;
   return has(BUDGET_MASTERS) && !has(BUDGET_BACHELORS) ? "ie-masters" : undefined;
 }
@@ -3410,7 +3417,83 @@ export const STUDY_BUDGETS: Readonly<Record<StudyBudget, { readonly message: Rea
         "रहने का खर्च: साल का €11,904, यानी हर महीने €992 तक।\n- यह स्टूडेंट वीज़ा के ब्लॉक्ड अकाउंट की रकम है (भारत में जर्मन मिशन, 5 दिसंबर 2026 को देखा)।\n- महंगे शहर में ज़्यादा लग सकता है।\n- अकेले रहने वाले छात्र का औसत खर्च लगभग €850 महीना है (Deutsches Studierendenwerk, 2021 की गर्मियों का सर्वे, 28 दिसंबर 2026 को देखा)।\n" +
         `फीस:\n${DE_FEES_SAY.hi.split(/, (?=बवेरिया|और )/u).map((x) => `- ${x.replace(/^और /u, "")}`).join("\n")}।\n(रुपये की रकम राउंड की हुई है, 22 दिसंबर 2026 की दरों पर।)\n\nकौन सा कोर्स और कौन सा शहर आपके मन में है?` },
     sources: [figureSource(FIGURES.find((f) => f.id === "de_blocked_account")!), DE_FEES_SOURCE, DE_DSW_SOURCE] },
+  // 30 Dec (w17, F-09): examples from four universities' own 2026-27 pages for international master's students (read 30 Dec 2026); the dollar is at the RBI reference rate of 29 Dec 2026 (USD_RUPEE).
+  // One academic year (nine months): South Florida $41,790, Iowa State $51,771, Colorado State $57,357, Ohio State (engineering) $73,188; two years are twice the lowest and the highest, rounded to the page's own dollar.
+  "us-masters": { message: { en: "For a master’s in the USA, plan for roughly $41,790–$73,188 for one academic year, tuition and living together (about ₹39.1–68.5 lakh), so about $83,580–$146,376 for a usual two-year MS (about ₹78.3–137.1 lakh).\n\n" +
+      "These are examples, not an official average. Four public universities’ own 2026-27 estimates for international master’s students, per academic year: University of South Florida $41,790, Iowa State $51,771, Colorado State $57,357 and Ohio State (engineering) $73,188.\n" +
+      "Tuition and fees in these examples: $18,071–$51,556 a year (Ohio State’s figure includes health insurance). Living (housing, food and other expenses): $17,332–$21,632 for the nine months. Ohio State says to keep about $3,000 extra for one-time costs and yearly increases.\n" +
+      "What lowers it: an assistantship. With one, Iowa State lists $30,503 and South Florida $23,182 for the year, but only once you have received and accepted the offer.\n" +
+      "For the I-20, your funds must cover the expenses of one academic year, or the length of the course if that is shorter (Study in the States, checked 30 Dec 2026).\n" +
+      "(Rupee amounts are rounded, at the Reserve Bank of India reference rate of 29 Dec 2026, $1 = ₹93.64.)\n\nWhich subject and which university are you considering?",
+      "hi-Latn": "USA me master’s ke liye ek academic year ka kul kharcha, padhai aur rehna milakar, lagbhag $41,790–$73,188 maan kar chalein (lagbhag ₹39.1–68.5 lakh), yaani aam do saal ke MS ke liye lagbhag $83,580–$146,376 (lagbhag ₹78.3–137.1 lakh).\n\n" +
+        "Yeh udaharan hain, koi official average nahi. Chaar public universities ke apne 2026-27 ke anumaan international master’s students ke liye, har academic year: University of South Florida $41,790, Iowa State $51,771, Colorado State $57,357 aur Ohio State (engineering) $73,188.\n" +
+        "In udaharanon me tuition aur fees: $18,071–$51,556 saalana (Ohio State ki rakam me health insurance shamil hai). Rehne ka kharcha (rehna, khana aur baaki kharche): nau mahine ke liye $17,332–$21,632. Ohio State kehta hai ki ek baar ke kharchon aur saalana badhotri ke liye lagbhag $3,000 alag rakhein.\n" +
+        "Kya ise kam karta hai: assistantship. Iske saath Iowa State saal ke liye $30,503 aur South Florida $23,182 batata hai, par tabhi jab aapko offer mil jaye aur aap use accept kar lein.\n" +
+        "I-20 ke liye aapke paise ek academic year ke kharche ko, ya course chhota ho to course ki avadhi ke kharche ko, cover karne chahiye (Study in the States, 30 Dec 2026 ko dekha).\n" +
+        "(Rupaye ki rakam round ki hui hai, Reserve Bank of India ke 29 Dec 2026 ke reference rate par, $1 = ₹93.64.)\n\nKaunsa subject aur kaunsi university aapke mann me hai?",
+      hi: "अमेरिका में मास्टर्स के लिए एक एकेडमिक साल का कुल खर्च, पढ़ाई और रहना मिलाकर, लगभग $41,790–$73,188 मानकर चलें (लगभग ₹39.1–68.5 लाख), यानी आम दो साल के MS के लिए लगभग $83,580–$146,376 (लगभग ₹78.3–137.1 लाख)।\n\n" +
+        "ये उदाहरण हैं, कोई आधिकारिक औसत नहीं। चार सरकारी यूनिवर्सिटी के अपने 2026-27 के अनुमान, इंटरनेशनल मास्टर्स छात्रों के लिए, हर एकेडमिक साल: University of South Florida $41,790, Iowa State $51,771, Colorado State $57,357 और Ohio State (इंजीनियरिंग) $73,188।\n" +
+        "इन उदाहरणों में ट्यूशन फीस: $18,071–$51,556 सालाना (Ohio State की रकम में हेल्थ इंश्योरेंस शामिल है)। रहने का खर्च (रहना, खाना और बाकी खर्च): नौ महीने के लिए $17,332–$21,632। Ohio State कहता है कि एक बार के खर्चों और सालाना बढ़ोतरी के लिए लगभग $3,000 अलग रखें।\n" +
+        "क्या इसे कम करता है: असिस्टेंटशिप। इसके साथ Iowa State साल के लिए $30,503 और South Florida $23,182 बताता है, पर तभी जब आपको ऑफर मिल जाए और आप उसे स्वीकार कर लें।\n" +
+        "I-20 के लिए आपके पैसे एक एकेडमिक साल के खर्च को, या कोर्स छोटा हो तो कोर्स की अवधि के खर्च को, कवर करने चाहिए (Study in the States, 30 दिसंबर 2026 को देखा)।\n" +
+        "(रुपये की रकम राउंड की हुई है, Reserve Bank of India के 29 दिसंबर 2026 के रेफ़रेंस रेट पर, $1 = ₹93.64।)\n\nकौन सा विषय और कौन सी यूनिवर्सिटी आपके मन में है?" },
+    sources: [
+      { id: "us-usf-cost", kind: "web", title: "University of South Florida · 2026/2027 cost estimates", url: "https://www.usf.edu/world/international-services/documents/2026-2027-cost-estimates-web.pdf" },
+      { id: "us-iastate-cost", kind: "web", title: "Iowa State University · International graduate estimated expenses 2026-2027", url: "https://isso.dso.iastate.edu/resources/students_scholars/expense-worksheet/graduate-expenses" },
+      { id: "us-csu-cost", kind: "web", title: "Colorado State University · Estimated expenses 2026-27", url: "https://international.colostate.edu/isss/resources/finances/estimated-expenses" },
+      { id: "us-osu-cost", kind: "web", title: "The Ohio State University · International graduate student budget 2026-2027", url: "https://gpadmissions.osu.edu/pdf/gbud.pdf" },
+      { id: "us-i20-funds", kind: "web", title: "Study in the States · Create Initial COE (Form I-20)", url: "https://studyinthestates.dhs.gov/sevis-help-hub/student-records/certificates-of-eligibility/create-initial-coe-form-i-20" },
+    ] },
 });
+/** The dollar in rupees: Reserve Bank of India reference rate of 29 Dec 2026 (rbi.org.in, 93.6424). RUPEES has no dollar, and the other code reads a dollar as "no rate", so it stays here. */
+const USD_RUPEE = 93.6424;
+type RupeePart = { readonly label: Readonly<Record<ReplyLang, string>>; readonly low: number; readonly high?: number; readonly cur: "EUR" | "USD"; readonly shown: string };
+const eur = (a: number, b?: number): string => `€${a.toLocaleString("en-US")}${b === undefined ? "" : `–€${b.toLocaleString("en-US")}`}`;
+const usd = (a: number, b?: number): string => `$${a.toLocaleString("en-US")}${b === undefined ? "" : `–$${b.toLocaleString("en-US")}`}`;
+/** The card's own figures in rupees: the total, the tuition and the living part, with the same rounding as the card (the card's total is the lowest and highest tuition plus living). */
+export const BUDGET_RUPEE_PARTS: Readonly<Record<StudyBudget, readonly RupeePart[]>> = Object.freeze({
+  "ie-masters": [
+    { label: { en: "Total for one year in Dublin", "hi-Latn": "Dublin me ek saal ka kul", hi: "डबलिन में एक साल का कुल" }, low: 35_050, high: 67_050, cur: "EUR", shown: eur(35_000, 67_000) },
+    { label: { en: "Tuition", "hi-Latn": "Tuition", hi: "ट्यूशन फीस" }, low: 14_000, high: 40_000, cur: "EUR", shown: eur(14_000, 40_000) },
+    { label: { en: "Living", "hi-Latn": "Rehne ka kharcha", hi: "रहने का खर्च" }, low: 21_050, high: 27_050, cur: "EUR", shown: eur(21_050, 27_050) }],
+  nl: [
+    { label: { en: "Total for one year, master’s", "hi-Latn": "Ek saal ka kul, master’s", hi: "एक साल का कुल, मास्टर्स" }, low: 24_000, high: 48_000, cur: "EUR", shown: eur(24_000, 48_000) },
+    { label: { en: "Total for one year, bachelor’s", "hi-Latn": "Ek saal ka kul, bachelor’s", hi: "एक साल का कुल, बैचलर्स" }, low: 21_000, high: 38_000, cur: "EUR", shown: eur(21_000, 38_000) },
+    { label: { en: "Tuition, master’s", "hi-Latn": "Tuition, master’s", hi: "ट्यूशन फीस, मास्टर्स" }, low: 12_000, high: 30_000, cur: "EUR", shown: eur(12_000, 30_000) },
+    { label: { en: "Tuition, bachelor’s", "hi-Latn": "Tuition, bachelor’s", hi: "ट्यूशन फीस, बैचलर्स" }, low: 9_000, high: 20_000, cur: "EUR", shown: eur(9_000, 20_000) },
+    { label: { en: "Living, per month", "hi-Latn": "Rehne ka kharcha, har mahine", hi: "रहने का खर्च, हर महीने" }, low: 1_000, high: 1_500, cur: "EUR", shown: eur(1_000, 1_500) }],
+  de: [
+    { label: { en: "Total for the first year", "hi-Latn": "Pehle saal ka kul", hi: "पहले साल का कुल" }, low: 12_000, high: 12_800, cur: "EUR", shown: eur(12_000, 12_800) },
+    { label: { en: "Living (blocked account)", "hi-Latn": "Rehne ka kharcha (blocked account)", hi: "रहने का खर्च (ब्लॉक्ड अकाउंट)" }, low: 11_904, cur: "EUR", shown: eur(11_904) }],
+  "us-masters": [
+    { label: { en: "Total for one academic year", "hi-Latn": "Ek academic year ka kul", hi: "एक एकेडमिक साल का कुल" }, low: 41_790, high: 73_188, cur: "USD", shown: usd(41_790, 73_188) },
+    { label: { en: "Total for a two-year MS", "hi-Latn": "Do saal ke MS ka kul", hi: "दो साल के MS का कुल" }, low: 83_580, high: 146_376, cur: "USD", shown: usd(83_580, 146_376) },
+    { label: { en: "Tuition and fees per year (Ohio State’s includes health insurance)", "hi-Latn": "Tuition aur fees saalana (Ohio State ki rakam me health insurance)", hi: "ट्यूशन और फीस सालाना (ओहायो स्टेट की रकम में हेल्थ इंश्योरेंस)" }, low: 18_071, high: 51_556, cur: "USD", shown: usd(18_071, 51_556) },
+    { label: { en: "Living for nine months", "hi-Latn": "Nau mahine ka rehne ka kharcha", hi: "नौ महीने का रहने का खर्च" }, low: 17_332, high: 21_632, cur: "USD", shown: usd(17_332, 21_632) }],
+});
+const RUPEE_WORDS = wordSet("rupee rupees rupaye rupay rupaiye rupya rs inr ₹ lakh lakhs lac lacs रुपये रुपए रुपया रूपये रूपए लाख");
+const RUPEE_FILLER = wordSet("and in me mein mei main mai kitna kitni kitne hoga hogi kya batao bata bataiye do dijiye it that this total cost costs kharcha kharch the same what how much is are to tell show give please convert indian ka ki ke ko then so aur भी और में कितना कितनी कितने होगा होगी क्या बताओ बताइए दो कुल खर्च खर्चा का की के को");
+/** "and in lakh rupees?", "in INR?", "rupees me kitna?", "lakh me batao", "रुपये में कितना?": the same money again, in rupees. Every word must be a rupee word or a small filler word. */
+export const rupeeFollowUp = (text: string): boolean => {
+  const words = budgetWords(text.replace(/₹/gu, " ₹ "));
+  return words.length > 0 && words.length <= 8 && words.some((w) => RUPEE_WORDS.has(w)) && words.every((w) => RUPEE_WORDS.has(w) || RUPEE_FILLER.has(w));
+};
+/** The short answer in lakh rupees for a card: its own total, tuition and living figures and the rate with its date. */
+export function budgetRupeesFor(key: StudyBudget, lang: Lang): { message: string; sources: readonly Source[] } {
+  const lakh = lang === "hi" ? "लाख" : "lakh", rate = (cur: "EUR" | "USD"): number => cur === "USD" ? USD_RUPEE : RUPEES.EUR!;
+  const lines = BUDGET_RUPEE_PARTS[key].map((p) => {
+    const from = lakhs(p.low * rate(p.cur)), to = p.high === undefined ? undefined : lakhs(p.high * rate(p.cur));
+    return `- ${p.label[lang]}: ${p.shown} ≈ ₹${from}${to === undefined ? "" : `–${to}`} ${lakh}`;
+  });
+  const usdCard = key === "us-masters";
+  const head = dmy("The same figures in rupees (lakh):", "Wahi rakam rupaye me (lakh):", "वही रकम रुपये में (लाख):", lang);
+  const foot = usdCard
+    ? dmy("(Rounded, at the Reserve Bank of India reference rate of 29 Dec 2026, $1 = ₹93.64.)", "(Round ki hui, Reserve Bank of India ke 29 Dec 2026 ke reference rate par, $1 = ₹93.64.)", "(राउंड की हुई, Reserve Bank of India के 29 दिसंबर 2026 के रेफ़रेंस रेट पर, $1 = ₹93.64।)", lang)
+    : dmy("(Rounded, at 22 Dec 2026 rates, €1 = ₹" + RUPEES.EUR + ".)", "(Round ki hui, 22 Dec 2026 ke rate par, €1 = ₹" + RUPEES.EUR + ".)", "(राउंड की हुई, 22 दिसंबर 2026 की दरों पर, €1 = ₹" + RUPEES.EUR + "।)", lang);
+  const ask = usdCard ? dmy("Which subject and which university are you considering?", "Kaunsa subject aur kaunsi university aapke mann me hai?", "कौन सा विषय और कौन सी यूनिवर्सिटी आपके मन में है?", lang)
+    : dmy("Which course and city are you considering?", "Kaunsa course aur kaunsa sheher aapke mann me hai?", "कौन सा कोर्स और कौन सा शहर आपके मन में है?", lang);
+  return { message: `${head}\n${lines.join("\n")}\n${foot}\n\n${ask}`, sources: STUDY_BUDGETS[key].sources };
+}
 /**
  * 29 Dec (coordinator, live): a signed-in student asked "How much will Germany cost me for two years?" and waited 11 s for general text about a bachelor's. Germany is the only country with a
  * fixed estimate that fits (the others keep their path). The ask must be only a cost ask about Germany, with or without a number of years (2 to 5); anything else (visa, scholarship, funds, a
