@@ -1628,6 +1628,31 @@ const isRuledOut = (said: string | undefined, parts: readonly string[]): boolean
 /** The saved detail keys that may lead to a direction: never a budget, country, health, family, money or name detail (CAREER_DETAIL_KEY), and not a level, an intake, a class or a test. */
 const TOLD_KEY_RE = /^(?!.*(?:budget|countr|health|medical|name|income|fee|famil|loan|(?:^|_)rate|level|intake|destination|city|school|class|grade|board|exam|test)).*(?:interest|hobb|passion|activit|curricular|club|skill|strength|subject|major|career|goal|course|study|programme|program|field|stream|degree)/iu;
 const kindOfKey = (key: string): ReasonKind => /interest|hobb|passion/iu.test(key) ? "interest" : /activit|curricular|club/iu.test(key) ? "activity" : /subject/iu.test(key) ? "subject" : /course|study|programme|program|major|field|stream|degree/iu.test(key) ? "study" : /skill|strength/iu.test(key) ? "strength" : "other";
+// ---- 30 Dec (w20 told): the saved details said back as one sentence; Hindi shows the student's own common words in Devanagari ----
+/** A small closed map of common interest and subject words, for Hindi texts only; a word outside it stays as typed. */
+const HI_WORDS: Readonly<Record<string, string>> = {
+  computers: "कंप्यूटर", computer: "कंप्यूटर", "computer science": "कंप्यूटर साइंस", coding: "कोडिंग", programming: "प्रोग्रामिंग", maths: "गणित", math: "गणित", mathematics: "गणित",
+  science: "विज्ञान", physics: "भौतिकी", chemistry: "रसायन विज्ञान", biology: "जीव विज्ञान", commerce: "कॉमर्स", economics: "अर्थशास्त्र", business: "बिज़नेस", drawing: "ड्रॉइंग",
+  design: "डिज़ाइन", music: "संगीत", dance: "नृत्य", sports: "खेल", cricket: "क्रिकेट", reading: "पढ़ना", writing: "लिखना", robotics: "रोबोटिक्स", drones: "ड्रोन",
+  "building drones": "ड्रोन बनाना", gaming: "गेमिंग", photography: "फ़ोटोग्राफ़ी", "coding club": "कोडिंग क्लब", "robotics club": "रोबोटिक्स क्लब",
+};
+const hiWord = (v: string): string => HI_WORDS[v.trim().replace(/\s+/gu, " ").toLowerCase()] ?? v;
+const inLang = (v: string, l: "en" | "hl" | "hi"): string => l === "hi" ? hiWord(v) : v;
+const GOAL_IS = { en: (v: string) => `your goal is ${v}`, hl: (v: string) => `aapka goal ${v} hai`, hi: (v: string) => `आपका लक्ष्य ${v} है` } as const;
+const JOIN_AND = { en: "and", hl: "aur", hi: "और" } as const;
+/**
+ * The saved details (already limited by the caller to the ones that may be shown) as one sentence, without its full stop: "your goal is pilot, you like building drones, and you want to study ...".
+ * A detail with a phrase uses REASONS; one with none keeps "label: value" at the end.
+ */
+export function toldFactsSentence(facts: readonly { key: string; value: string; label: string }[], lang: ReplyLang): string {
+  const l = lng(lang), phrases: string[] = [], plain: string[] = [];
+  const mine = facts.map((f) => ({ ...f, kind: kindOfKey(f.key), goal: /goal|career/iu.test(f.key) && kindOfKey(f.key) === "other" }));
+  for (const f of mine.filter((x) => x.goal)) phrases.push(GOAL_IS[l](l === "hi" ? PATH_HI[careerOf(f.value)?.name ?? ""] ?? hiWord(f.value) : f.value));
+  for (const k of KIND_ORDER.filter((x) => x !== "other")) for (const f of mine.filter((x) => !x.goal && x.kind === k)) phrases.push(REASONS[k][l](inLang(f.value, l)));
+  for (const f of mine.filter((x) => !x.goal && x.kind === "other")) plain.push(`${f.label}: ${inLang(f.value, l)}`);
+  const head = phrases.length < 3 ? phrases.join(` ${JOIN_AND[l]} `) : `${phrases.slice(0, -1).join(", ")}, ${JOIN_AND[l]} ${phrases.at(-1)}`;
+  return [head, ...plain].filter((x) => x !== "").join("; ");
+}
 const sentenceCase = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 const directionOf = (value: string): Direction | undefined => DIRECTIONS.find((d) => d.re.test(value));
 const nameIn = (d: Direction | undefined, l: "en" | "hl" | "hi"): string | undefined => d?.name[l];
@@ -1662,7 +1687,7 @@ export function toldCareerItems(facts: readonly { key: string; value: string; so
     const d = directionOf(f.value);
     if (d === undefined) continue;
     const target = d === goalDirection ? lines.find((x) => x.key === "goal") : lines.find((x) => x.key === d.name.en) ?? (lines.length < 3 ? (lines.push({ key: d.name.en, name: d.name[l], reasons: [] }), lines.at(-1)) : undefined);
-    if (target !== undefined && target.reasons.length < 3 && !target.reasons.includes(REASONS[f.kind][l](f.value))) target.reasons.push(REASONS[f.kind][l](f.value));
+    if (target !== undefined && target.reasons.length < 3 && !target.reasons.includes(REASONS[f.kind][l](inLang(f.value, l)))) target.reasons.push(REASONS[f.kind][l](inLang(f.value, l)));
   }
   const items = lines.filter((x) => x.reasons.length > 0).slice(0, 3).map((x) => ({ name: x.name, reason: x.reasons.slice(0, 2).join(l === "en" ? ", and " : l === "hl" ? ", aur " : ", और ") }));
   return items.length >= 2 ? items : undefined;
@@ -1710,6 +1735,21 @@ export function toldWorkOf(name: string, lang: ReplyLang): string | undefined {
 export const toldGoalMore = (name: string, lang: ReplyLang): string => {
   const l = lng(lang);
   return careerOf(name) === undefined && !Object.values(PATH_HI).includes(name) ? "" : l === "en" ? "Ask me how to get there and I will show the usual way in." : l === "hl" ? "Mujhse poochiye wahan kaise pahunchein, main aam raasta dikha dunga." : "मुझसे पूछिए वहाँ कैसे पहुँचें, मैं आम रास्ता दिखा दूँगा।";
+};
+const CHECKED_SOURCE: Readonly<Record<string, string>> = { doctor: "NMC", "chartered accountant": "ICAI", actuary: "IAI", pilot: "IGRUA" };
+/** The why-answer for the saved goal: the way-in line, and for a career whose way in is a CHECKED fact of this repo (doctor, chartered accountant, actuary, pilot) that one fact with its source, tied to the other things the student told. */
+export const toldGoalWhy = (name: string, lang: ReplyLang, reason: string, others: readonly string[] = []): string => {
+  const l = lng(lang), more = toldGoalMore(name, lang);
+  const c = careerOf(name) ?? CAREERS.find((x) => PATH_HI[x.name] === name), source = c === undefined ? undefined : CHECKED_SOURCE[c.name];
+  if (c === undefined || source === undefined) return more;
+  const route = ROUTES[c.route][l], art = /^[aeiou]/iu.test(c.name) ? "an" : "a";
+  const goal = REASONS.goal[l]();
+  const own = reason.startsWith(goal) ? reason.slice(goal.length).replace(/^,\s*(?:and|aur|और)\s+/u, "").trim() : "";
+  const rest = own !== "" ? own : (others[0] ?? "").split(/,\s*(?:and|aur|और)\s+/u)[0]!.trim();
+  const fact = l === "en" ? `${rest ? `${sentenceCase(rest)}, and for ${art} ${c.name}` : `For ${art} ${c.name},`} the usual way in is ${route} (source: ${source}).`
+    : l === "hl" ? `${rest ? `${sentenceCase(rest)}, aur ` : ""}${sentenceCase(c.name)} banne ka aam raasta hai ${route} (source: ${source}).`
+    : `${rest ? `${rest}, और ` : ""}${PATH_HI[c.name]} बनने का आम रास्ता है ${route} (स्रोत: ${source})।`;
+  return `${fact} ${more}`.trim();
 };
 /** The first two names of the last reply that held a list, for the month plan ("for example Pilot and Robotics Engineer"). */
 export const toldListHeads = (replies: readonly string[]): string[] => {
@@ -1815,7 +1855,7 @@ export function signedStreamReply(text: string, lang: ReplyLang, facts: readonly
   const said = saved !== undefined || profile !== undefined ? undefined : likedIn(waiting);
   const known = profile ?? said;
   if (known !== undefined) {
-    const i = known.stream!, v = known.value, name = STREAM_LABEL[l][i], m = SIGNED_SUBJECTS[l];
+    const i = known.stream!, v = inLang(known.value, l), name = STREAM_LABEL[l][i], m = SIGNED_SUBJECTS[l];
     // Science for computers: the subjects that go with it, as a suggestion.
     const withCs = i === 0 && COMPUTER_WORD_RE.test(v);
     const csNote = { en: " With Maths and Computer Science (if your school offers it), it keeps computing open.", hl: " Maths aur Computer Science (agar school mein mile) ke saath computing ka raasta khula rehta hai.", hi: " गणित और कंप्यूटर साइंस (अगर स्कूल में मिले) के साथ कंप्यूटिंग का रास्ता खुला रहता है।" }[l];

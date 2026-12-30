@@ -116,3 +116,32 @@ test("w19 T-04: the three private-data replies each end by inviting a general qu
     assert.equal(guestSignInCopy({ text: "What did I score in my last assessment?", publicPartner: k === "pathlynks" ? "pathlynks-preprod" : "vidysea-dev", context: [...ctx1, { q: "x", a: second }] } as never, false, l, true), third, `${k}/${l}`);
   }
 });
+
+// 30 Dec (w20 told): the saved details are said back as one sentence, and the goal's why-answer carries the one checked fact.
+import { toldFactsSentence, toldGoalWhy, toldCareerItems } from "../src/student/career-facts.js";
+const TOLD_FACTS = [
+  { key: "extracurricular_activity", value: "coding club", label: "Activity outside class" }, { key: "career_goal", value: "pilot", label: "Career goal" },
+  { key: "interest", value: "building drones", label: "Interest" }, { key: "preferred_subject", value: "computer science", label: "Subject you want to study" },
+];
+test("w20 S-25: the told details are one natural sentence in en, hi-Latn and hi", () => {
+  assert.equal(toldFactsSentence(TOLD_FACTS, "en"), "your goal is pilot, you like building drones, you take part in coding club, and computer science is a subject you named");
+  assert.equal(toldFactsSentence(TOLD_FACTS, "hi-Latn"), "aapka goal pilot hai, aapko building drones pasand hai, aap coding club mein hissa lete hain, aur computer science aapka bataya hua subject hai");
+  assert.equal(toldFactsSentence(TOLD_FACTS, "hi"), "आपका लक्ष्य पायलट है, आपको ड्रोन बनाना पसंद है, आप कोडिंग क्लब में हिस्सा लेते हैं, और कंप्यूटर साइंस आपका बताया हुआ विषय है");
+  assert.equal(toldFactsSentence([{ key: "interest", value: "kites", label: "Interest" }, { key: "note", value: "x", label: "Odd" }], "hi"), "आपको kites पसंद है; Odd: x");
+});
+test("w20 S-WN: the saved pilot goal's why-answer holds the checked way-in with its source, linked to another told thing; no fact, nothing added", () => {
+  const items = toldCareerItems([{ key: "interest", value: "building drones", source: "student-confirmed" }, { key: "interest", value: "robotics", source: "student-confirmed" }], "pilot", "en", "why does the first one fit me?")!;
+  const goal = items[0]!;
+  const en = toldGoalWhy(goal.name, "en", goal.reason, items.slice(1).map((x) => x.reason));
+  assert.match(en, /^You like building drones, and for a pilot the usual way in is commercial pilot licence training, 200 flying hours, class 12 with physics and maths \(source: IGRUA\)\./u, en);
+  assert.match(toldGoalWhy("Pilot", "hi", "यह आपका सेव किया हुआ लक्ष्य है, और आपको ड्रोन बनाना पसंद है"), /^आपको ड्रोन बनाना पसंद है, और पायलट बनने का आम रास्ता है .*12वीं में भौतिकी और गणित \(स्रोत: IGRUA\)/u);
+  assert.match(toldGoalWhy("Pilot", "hi-Latn", "yeh aapka saved goal hai"), /^Pilot banne ka aam raasta hai .*\(source: IGRUA\)/u);
+  assert.doesNotMatch(toldGoalWhy("Teacher", "en", "this is the goal you saved"), /source:|%/u);
+});
+test("w20 S-HI: Hindi reasons show the student's common words in Devanagari, others as typed; en unchanged", () => {
+  const facts = [{ key: "interest", value: "computers", source: "student-confirmed" }, { key: "goal", value: "pilot", source: "student-confirmed" }, { key: "interest", value: "kites", source: "student-confirmed" }];
+  const hi = toldCareerItems(facts, "pilot", "hi")!;
+  assert.ok(hi.some((i) => i.reason.includes("आपको कंप्यूटर पसंद है")), JSON.stringify(hi));
+  assert.ok(!hi.some((i) => /computers/u.test(i.reason)));
+  assert.ok(toldCareerItems(facts, "pilot", "en")!.some((i) => i.reason.includes("you like computers")));
+});

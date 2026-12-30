@@ -1399,7 +1399,7 @@ test("28 Dec (S-25, 13 s live): career ideas that take too long are not waited f
   const started = Date.now();
   const { result } = await askOwn("Which careers match me best?", { readers: ["pathlynks_career_fit"] } as never, { pathlynks: EMPTY_PORT, waitMs: 60, model: new Promise(() => undefined), memory: { ...MEM, facts: [...MEM.facts, ZERO] } });
   assert.ok(Date.now() - started < 4_000, `took ${Date.now() - started} ms`);
-  assert.match(result.response.message!, /^You haven't finished any PathLynks assessment yet\.[\s\S]*What I can go on for now is what you told me: Interest: building drones\.[\s\S]*Shall I try once more\?$/u, result.response.message!);
+  assert.match(result.response.message!, /^You haven't finished any PathLynks assessment yet\.[\s\S]*What I can go on for now is what you told me: you like building drones\.[\s\S]*Shall I try once more\?$/u, result.response.message!);
   assert.equal(result.response.state, "ok");
 });
 test("24 Dec: no finished assessment, careers asked: what the student told the chat answers, and it is never called a result", async () => {
@@ -1419,7 +1419,7 @@ test("24 Dec: no finished assessment, careers asked: what the student told the c
     const down = await askOwn(text, over as never, { pathlynks: EMPTY_PORT, model: { inScope: false }, memory: { ...MEM, facts: [...MEM.facts, ZERO] } });
     assert.match(down.result.response.message!, /^You haven't finished any PathLynks assessment yet\. Assessments appear/u, text);
     // 27 Dec (S-25 live): after a long wait that line stood alone. What the student told is still there, and one tap tries again.
-    assert.match(down.result.response.message!, /What I can go on for now is what you told me: Interest: building drones\.[\s\S]*I couldn't put career ideas together this time\. Shall I try once more\?$/u, text);
+    assert.match(down.result.response.message!, /What I can go on for now is what you told me: you like building drones\.[\s\S]*I couldn't put career ideas together this time\. Shall I try once more\?$/u, text);
     assert.doesNotMatch(down.result.response.message!, /lakh|2500000/u); assert.match(JSON.stringify(down.result.response.ui), /Suggest careers for me/u);
     assert.doesNotMatch(bare.result.response.message!, /try once more/u);
   }
@@ -1452,17 +1452,17 @@ test("24 Dec review: no made-up result, no lost question, no unasked web text, a
     assert.doesNotMatch(m, /drones|you told me/u, text);
   }
   const club = await askOwn("What do my results mean?", {}, { pathlynks: EMPTY_PORT, memory: { ...MEM, facts: [{ key: "extracurricular_activity", value: "robotics", source: "student-confirmed" }, { key: "career_budget", value: "secret sum", source: "student-confirmed" }, ZERO] } });
-  assert.match(club.result.response.message!, /Extracurricular activity: robotics\./u); assert.doesNotMatch(club.result.response.message!, /undefined|secret sum/u);
+  assert.match(club.result.response.message!, /what you told me: you take part in robotics\./u); assert.doesNotMatch(club.result.response.message!, /undefined|secret sum/u);
 });
 test("24 Dec: 'what do my results mean' with none finished lists what the student told, asks once and offers the next step", async () => {
   const { result, asked } = await askOwn("What do my results mean?", {}, { pathlynks: EMPTY_PORT, memory: { ...MEM, facts: [...MEM.facts, ZERO] } });
   const m = result.response.message!;
-  assert.match(m, /^You haven't finished any PathLynks assessment yet\./u); assert.match(m, /What I can go on for now is what you told me: Interest: building drones\./u);
+  assert.match(m, /^You haven't finished any PathLynks assessment yet\./u); assert.match(m, /What I can go on for now is what you told me: you like building drones\./u);
   assert.match(m, /Shall I suggest careers that fit what you have shared\?$/u); assert.doesNotMatch(m, /lakh|2500000|77/u); assert.equal(asked.length, 0);
   assert.match(JSON.stringify(result.response.ui), /Suggest careers for me/u);
   // S-25: the plain "show my results" ask says the same, and never on a thread with a distress flag.
-  for (const [text, says, chip] of [["Show my assessment results", /What I can go on for now is what you told me: Interest: building drones\./u, /Suggest careers for me/u],
-    ["What do my PathLynks records say about me? List my assessment results and what they mean for my career choice.", /what you told me: Interest: building drones\./u, /Suggest careers for me/u]] as const) {
+  for (const [text, says, chip] of [["Show my assessment results", /What I can go on for now is what you told me: you like building drones\./u, /Suggest careers for me/u],
+    ["What do my PathLynks records say about me? List my assessment results and what they mean for my career choice.", /what you told me: you like building drones\./u, /Suggest careers for me/u]] as const) {
     const r = (await askOwn(text, {}, { pathlynks: EMPTY_PORT, memory: { ...MEM, facts: [...MEM.facts, ZERO] } })).result.response;
     assert.match(r.message!, /^You haven't finished any PathLynks assessment yet\./u, text); assert.match(r.message!, says, text); assert.match(r.message!, /Shall I suggest careers that fit what you have shared\?$/u, text);
     assert.equal(r.message!.split("told me").length, 2, text); assert.doesNotMatch(r.message!, /lakh|2500000|77/u, text); assert.match(JSON.stringify(r.ui), chip, text);
