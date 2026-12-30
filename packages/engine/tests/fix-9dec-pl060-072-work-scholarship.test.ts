@@ -121,7 +121,7 @@ test("r41: a France work-while-studying ask gets the official 964 hours a year r
   assert.match(workLine(r, "hi-Latn"), /964/u);
   assert.match(workLine(r, "hi"), /964/u);
   for (const q of ["Can I work while studying in France or Germany?", "Can I work in France after my masters?", "France job seeker visa",
-    "Can I work while studying in the Netherlands?", "France student visa cost?",
+    "Can I work while studying in Italy?", "France student visa cost?",
     // r41 review: a tourist or visitor may not work; Algerian students have a separate rule; names and other places are not France.
     "Can I work in France on a tourist visa", "Can I work part time in the UK on a visitor visa?", "Can I work in France as a student from Algeria?",
     "Paris Hilton part time job", "Paris Saint-Germain job", "Lyon works part time job in my college",

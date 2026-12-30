@@ -1,0 +1,155 @@
+// 30 Dec (w17 work): checked work rules for New Zealand, the Netherlands and the USA; bare work follow-ups keep the country; intake follow-ups keep the subject.
+// Offline, made-up fakes only.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
+import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { detectLanguageOffline } from "../src/student/lang.js";
+import { WORK_RULES, STAY_RULES, workRuleFor, workFollowRuleFor } from "../src/tools/catalog.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
+
+type Opt = { context?: { q: string; a: string }[]; model?: string; web?: string; judge?: "general" | "fail" };
+type Out = { message: string; state: string; sources: string[]; seen: string[] };
+/** A guest turn the way the live API builds it. `seen` = every text the model, the web and the library were given. */
+async function guest(text: string, o: Opt = {}): Promise<Out> {
+  const seen: string[] = [];
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const search = kb.searchKb.bind(kb);
+  (kb as unknown as { searchKb: (q: string) => unknown }).searchKb = (q: string) => { seen.push(q); return search(q); };
+  const real: LlmProvider = new MockProvider({ responses: { "kb-general-guidance": { answer: o.model ?? "It depends on the course.", inScope: true } as never } });
+  const provider: LlmProvider = { kind: "mock", model: "m", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => { seen.push(JSON.stringify(req.input)); return real.generate(req); } };
+  const judge: LlmProvider = { kind: "mock", model: "judge-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
+    if (o.judge === "fail") throw new Error("judge down");
+    const q = (req.input as { question: string }).question;
+    return { verdict: "general", masked: q.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length), reason: "test" } as T;
+  } };
+  const screenProvider = { kind: "mock", model: "s", generate: async <T,>(): Promise<T> => ({ severity: "none", likelyBenign: true, rationale: "fixture" }) as T } as LlmProvider;
+  const d = { kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
+    detectLanguage: async (t: string) => detectLanguageOffline(t),
+    careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
+    grounding: new MockGroundedAnswerer(async (r) => { seen.push(JSON.stringify(r)); return { text: o.web ?? "It varies by university.", sources: [] }; }),
+    guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: true, provider: screenProvider } } as unknown as StudentGraphDeps;
+  const { response: r } = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "vidysea-dev", ...(o.context ? { context: o.context } : {}) } as never);
+  return { message: r.message ?? "", state: r.state, sources: r.sources.map((x) => x.url ?? ""), seen };
+}
+const rule = (id: string) => [...WORK_RULES, ...STAY_RULES].find((r) => r.id === id)!;
+
+// ---- 1: the three new work rules ----
+test("w17 work: New Zealand, the Netherlands and the USA have a frozen, dated, three-language rule with a government page", () => {
+  for (const [id, host] of [["nz_work_hours", "immigration.govt.nz"], ["nl_work_hours", "ind.nl"], ["us_work_hours", "ice.gov"]] as const) {
+    const r = rule(id);
+    assert.ok(r, id);
+    assert.ok(Object.isFrozen(r) && Object.isFrozen(r.lines) && Object.isFrozen(r.source), id);
+    assert.equal(r.asOf, "2026-12-30");
+    assert.ok(r.source.url.includes(host), r.source.url);
+    for (const l of ["en", "hi-Latn", "hi"] as const) assert.ok(r.lines[l].length > 60, `${id} ${l}`);
+  }
+  assert.match(rule("nz_work_hours").lines.en, /25 hours/u);
+  assert.match(rule("nl_work_hours").lines.en, /16 hours/u);
+  assert.match(rule("nl_work_hours").lines.en, /June, July and August/u);
+  assert.match(rule("nl_work_hours").lines.en, /work permit/iu);
+  assert.match(rule("us_work_hours").lines.en, /20 hours/u);
+});
+test("w17 work: workRuleFor picks each new country, and never on a pronoun or two places", () => {
+  for (const [text, id] of [["Can I work part time while studying in New Zealand?", "nz_work_hours"], ["part time job NZ for students?", "nz_work_hours"], ["Can I work while studying in the Netherlands?", "nl_work_hours"],
+    ["Can I do a part-time job in the USA while studying?", "us_work_hours"], ["part time work in the US as a student", "us_work_hours"], ["Can students work in America?", "us_work_hours"],
+    ["क्या अमेरिका में पढ़ाई के साथ पार्ट टाइम काम कर सकते हैं?", "us_work_hours"], ["Netherlands mein padhai ke saath part time kaam kar sakte hain?", "nl_work_hours"], ["न्यूजीलैंड में पढ़ाई के साथ काम कर सकते हैं?", "nz_work_hours"]] as const) {
+    assert.equal(workRuleFor(text)?.id, id, text);
+  }
+  for (const text of ["Can you tell us about part time work?", "part time work in Italy while studying", "part time work in USA or Canada", "part time work in Spain"]) assert.equal(workRuleFor(text), undefined, text);
+});
+test("w17 work: F-10, the answer for New Zealand carries the checked rule whatever the model says", async () => {
+  for (const model of ["You can work up to 25 hours a week.", "Up to 20 hours a week.", "Students can work about 15 hours a week in term."]) {
+    const o = await guest("Can I work part time while studying in New Zealand?", { model, web: model });
+    assert.match(o.message, /25 hours a week/u, `${model}: ${o.message}`);
+    assert.ok(o.sources.some((u) => u.includes("immigration.govt.nz")), o.sources.join());
+  }
+});
+
+// ---- 2: the bare follow-up keeps the country ----
+const NZ_Q = { q: "Can I work part time while studying in New Zealand?", a: "Yes, students can usually work part time." };
+const ASKS: [string, "en" | "hi-Latn" | "hi", string][] = [
+  ["how many hours per week?", "en", "nz_work_hours"], ["kitne ghante?", "hi-Latn", "nz_work_hours"], ["कितने घंटे?", "hi", "nz_work_hours"],
+  ["and in holidays?", "en", "nz_work_hours"], ["do I need a permit?", "en", "nz_work_hours"], ["chhuttiyon mein?", "hi-Latn", "nz_work_hours"], ["छुट्टियों में?", "hi", "nz_work_hours"],
+  ["and after the course?", "en", "nz_stay"], ["can I stay after that?", "en", "nz_stay"],
+];
+test("w17 work: a bare work follow-up answers with the country's rule, with the model saying anything", async () => {
+  for (const [text, lang, id] of ASKS) {
+    for (const model of ["Which level are you planning?", "Up to 99 hours a week.", "It depends."]) {
+      const o = await guest(text, { context: [NZ_Q], model, web: model });
+      const r = rule(id);
+      assert.ok(o.message.includes(r.lines[lang].slice(0, 60)), `${text} | ${model}: ${o.message}`);
+      assert.doesNotMatch(o.message, /99 hours/u, o.message);
+      assert.ok(o.sources.includes(r.source.url), `${text}: ${o.sources.join()}`);
+    }
+  }
+});
+test("w17 work: the follow-up still works when the judge of the earlier turn fails, and after a chain of follow-ups", async () => {
+  const a = await guest("how many hours per week?", { context: [NZ_Q], judge: "fail" });
+  assert.match(a.message, /25 hours/u, a.message);
+  const b = await guest("and after the course?", { context: [NZ_Q, { q: "how many hours per week?", a: "Up to 25 hours a week." }] });
+  assert.ok(b.sources.includes(rule("nz_stay").source.url), b.message);
+});
+test("w17 work: Netherlands and USA follow-ups", async () => {
+  const nl = await guest("do I need a permit?", { context: [{ q: "Can I work while studying in the Netherlands?", a: "Yes, with limits." }] });
+  assert.match(nl.message, /work permit/iu, nl.message);
+  const us = await guest("how many hours?", { context: [{ q: "Can I work part time while studying in the USA?", a: "On campus, yes." }] });
+  assert.match(us.message, /20 hours/u, us.message);
+});
+test("w17 work: no carry when the follow-up names its own place, the earlier turn is no work talk, or a country word sits only in the answer", async () => {
+  assert.equal(workFollowRuleFor("how many hours per week?", ["Which universities are good in New Zealand?"]), undefined);
+  assert.equal(workFollowRuleFor("how many hours in Canada?", ["Can I work part time while studying in New Zealand?"]), undefined);
+  assert.equal(workFollowRuleFor("how many hours per week?", []), undefined);
+  assert.equal(workFollowRuleFor("how many hours per week?", ["Can I work part time while studying in New Zealand?"])?.rule.id, "nz_work_hours");
+  assert.equal(workFollowRuleFor("what is the weather like?", ["Can I work part time while studying in New Zealand?"]), undefined);
+  const o = await guest("how many hours per week do I need to study?", { context: [{ q: "tell me about studying in New Zealand", a: "A work rule: up to 25 hours." }] });
+  assert.doesNotMatch(o.message, /Official rule/u, o.message);
+});
+
+// ---- 4: an intake follow-up keeps the subject ----
+const ITALY = { q: "When is the deadline for fall intake in Italy?", a: "Deadlines for Italy's fall intake vary by university." };
+test("w17 work: F-16, 'and for spring?' goes on about the intake deadline in Italy", async () => {
+  for (const text of ["and for spring?", "and January?", "what about fall?", "spring intake?", "aur spring me?", "और स्प्रिंग में?", "aur september mein?"]) {
+    const o = await guest(text, { context: [ITALY] });
+    const sent = o.seen.join(" ");
+    assert.match(sent, /intake deadline, Italy/u, `${text}: ${sent}`);
+  }
+});
+test("w17 work: the intake carry takes only closed words from the earlier question", async () => {
+  const o = await guest("and for spring?", { context: [{ q: "My name is Ravi Kumar, deadline for fall intake in Italy? call 9876543210", a: "Varies." }] });
+  const sent = o.seen.join(" ");
+  assert.doesNotMatch(sent, /Ravi|9876543210/u, sent);
+});
+test("w17 work: the intake follow-up question reaches the model and the library with the matter and the country, in the closed words", async () => {
+  const o = await guest("and for spring?", { context: [ITALY] });
+  assert.ok(o.seen.some((x) => x.includes("(about the earlier question: intake deadline, Italy)")), o.seen.join("\n").slice(0, 600));
+  const k = await guest("what about fall?", { context: [{ q: "intake in Canada?", a: "Several." }] });
+  assert.ok(k.seen.join(" ").includes("(about the earlier question: intake, Canada)"));
+  // no carry without an intake question before it, or with two places
+  for (const context of [[{ q: "which course is good?", a: "Many." }], [{ q: "deadline for intake in Italy or Spain?", a: "Varies." }]]) {
+    const n = await guest("and for spring?", { context });
+    assert.doesNotMatch(n.seen.join(" "), /about the earlier question/u);
+  }
+});
+
+test("w17 work: a long or different ask after a work question goes to the model as before, not to the rule", () => {
+  for (const q of ["how many hours per week should I study for IELTS?", "after that which exam do I give?", "after that what should I do?", "after graduation which jobs can I get?",
+    "kitne ghante padhna chahiye?", "is there a summer school?", "do I need a permit for a car?"]) {
+    assert.equal(workFollowRuleFor(q, [NZ_Q.q]), undefined, q);
+  }
+  for (const q of ["how many hours per week?", "and in holidays?", "do I need a permit?", "can I stay after that?", "and after the course?", "kya wahan permit chahiye?", "uske baad?"]) {
+    assert.ok(workFollowRuleFor(q, [NZ_Q.q]), q);
+  }
+});
+test("w17 work: the US rule says off-campus work needs separate authorization and the school's international office, in three languages", () => {
+  const r = rule("us_work_hours");
+  assert.doesNotMatch(r.fact + r.lines.en + r.lines["hi-Latn"] + r.lines.hi, /USCIS|hardship|tangi|तंगी/u);
+  assert.match(r.lines.en, /DSO/u); assert.match(r.lines["hi-Latn"], /DSO/u); assert.match(r.lines.hi, /DSO/u);
+});
+test("w17 work: 'may' as a plain word after an intake question carries nothing", async () => {
+  for (const text of ["may I apply?", "may i ask one thing"]) {
+    const o = await guest(text, { context: [ITALY] });
+    assert.doesNotMatch(o.seen.join(" "), /about the earlier question/u, text);
+  }
+});
