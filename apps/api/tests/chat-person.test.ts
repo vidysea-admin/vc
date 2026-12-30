@@ -2915,7 +2915,9 @@ test("w17 S-31: a seventh line is named ('Also on your draft: ...'), never '1 mo
   try {
     const sheet = await say("Help me draft my application for computer science at TU Munich in Germany, October 2027 intake, masters, with my drone building project, I did BTech", { draftOp: "change", draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }, { key: "country", value: "Germany" }, { key: "intake", value: "October 2027" }, { key: "level", value: "masters" }, { key: "projects", value: "drone building project" }, { key: "qualification", value: "BTech" }] });
     assert.doesNotMatch(sheet.message, /more on the sheet|and \d+ more/u, sheet.message);
-    assert.match(sheet.message, /\n- Also on your draft: Last qualification/u, sheet.message);
+    // 30 Dec (w19): the old cryptic "- Also on your draft: Last qualification" bullet is now one plain sentence after the bullets
+    assert.match(sheet.message, /\nYour draft also has a Last qualification part\. I can help with that next\./u, sheet.message);
+    assert.doesNotMatch(sheet.message, /Also on your draft/u, sheet.message);
     assert.equal(questions(sheet.message), 1, sheet.message);
   } finally { w.cleanup(); }
 });
@@ -2925,7 +2927,7 @@ test("w17 S-31: the outline names the told project, gives an unfinished opener p
   try {
     await say("Help me draft my application for computer science at TU Munich with my drone building project", { draftOp: "change", draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }, { key: "projects", value: "drone building project" }] });
     const essay = await say("What would you fill in for my statement of purpose?", { draftOp: "open", draftEssay: true });
-    assert.match(essay.message, /Start with point 2: say what went wrong in your drone building project and what you changed\./u, essay.message);
+    assert.match(essay.message, /Start with point 2: tell me the hardest part of your drone building project and what you changed\./u, essay.message);
     // 30 Dec (w18): one unfinished opener per point, every fact left blank for the student
     assert.match(essay.message, /Openers to finish in your own words:\n- Point 1: "My interest in computer science began when …"\n- Point 2: "The hardest part was …, so I changed …, and I learnt …"/u, essay.message);
     assert.match(essay.message, /- Point 4: "At TU Munich, … fits this because …"/u, essay.message);
@@ -2936,7 +2938,7 @@ test("w17 S-31: the outline names the told project, gives an unfinished opener p
     assert.equal(questions(essay.message), 1, essay.message);
     assert.ok(essay.message.split("\n").every((l) => l.length <= 260), "no single line is a wall");
     const hi = await say("SOP me kya likhu?", { draftOp: "open", draftEssay: true, lang: "hinglish" } as never);
-    assert.match(hi.message, /Point 2 se shuru kijiye: bataiye ki drone building project mein kya galat hua/u, hi.message);
+    assert.match(hi.message, /Point 2 se shuru kijiye: drone building project ka sabse mushkil hissa aur aapne kya badla/u, hi.message);
     assert.match(hi.message, /In shuruaaton ko apne shabdon mein poora kijiye:\n- Point 1: "computer science mein meri ruchi tab jagi jab …"/u, hi.message);
   } finally { w.cleanup(); }
 });
@@ -2968,12 +2970,26 @@ test("w18 S-31: with no course or university on the draft the openers say this c
   } finally { long.w.cleanup(); }
 });
 test("30 Dec review: a told sentence is not put after 'in your'; a leading 'my' goes", async () => {
-  for (const [value, want] of [["my line follower robot", "in your line follower robot and"], ["I built a robot for school", "in your project and"], ["Designed a water filter", "in your project and"]] as const) {
+  for (const [value, want] of [["my line follower robot", "your line follower robot and"], ["I built a robot for school", "your project and"], ["Designed a water filter", "your project and"]] as const) {
     const { w, say } = await draftWorld();
     try {
       await say(`Help me draft my application for computer science at TU Munich, ${value}`, { draftOp: "change", draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }, { key: "projects", value }] });
       const essay = await say("What would you fill in for my statement of purpose?", { draftOp: "open", draftEssay: true });
-      assert.ok(essay.message.includes(`say what went wrong ${want} what you changed.`), essay.message);
+      assert.ok(essay.message.includes(`tell me the hardest part of ${want} what you changed.`), essay.message);
+    } finally { w.cleanup(); }
+  }
+});
+
+// 30 Dec (w19, S-31): neutral ask, a plain "also has" sentence, a warm essay line that ends with the first small step.
+test("w19 S-31: no presumed failure, the extra lines read as a sentence, the essay line is warm and ends with a small step, in all three languages", async () => {
+  for (const lang of ["en", "hinglish", "hindi"] as const) {
+    const { w, say } = await draftWorld();
+    try {
+      const opt = lang === "en" ? {} : { lang: lang === "hindi" ? "hi" : "hinglish" };
+      await say("Help me draft my application for computer science at TU Munich with my drone building project", { draftOp: "change", draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }, { key: "projects", value: "drone building project" }] } as never);
+      const essay = await say(lang === "en" ? "Write my SOP" : lang === "hindi" ? "मेरे एसओपी में क्या लिखूँ?" : "SOP me kya likhu?", { draftOp: "open", draftEssay: true, ...opt } as never);
+      assert.doesNotMatch(essay.message, /went wrong|galat hua|गलत हुआ/u, essay.message);
+      assert.match(essay.message, lang === "en" ? /do not write or reword it, but I will gladly help you shape yours\. Send me two lines in your own words, and I will help you shape them\./u : lang === "hinglish" ? /Apne shabdon mein do lines bhejiye, hum unhe saath milkar sanwarenge\./u : /अपने शब्दों में दो लाइनें भेजिए, हम उन्हें साथ मिलकर संवारेंगे।/u, essay.message);
     } finally { w.cleanup(); }
   }
 });

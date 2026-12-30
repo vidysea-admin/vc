@@ -705,8 +705,10 @@ export function degreeLevelOf(said: readonly string[], facts: readonly { key: st
     if (I_HOLD_BACHELOR.test(t) || I_HOLD_BACHELOR_HI.test(t)) return "master";
     const l = feesLevel(t); if (l !== undefined) return l;
   }
+  // 30 Dec (w19, S-24): the level the student wants to study (study level, preferred courses) comes before the one they are at now ("academic_level: Undergraduate" is the current level); the current one only when nothing else names a level.
+  const current = (f: { key: string }): boolean => /^(?:academic_level|grade|class|standard|current\w*)$/iu.test(f.key);
   const own = facts.filter((f) => /level|degree|study|class|grade|course|programme|program/iu.test(f.key));
-  for (const f of own) { const l = feesLevel(f.value); if (l !== undefined) return l; }
+  for (const f of [...own.filter((x) => !current(x)), ...own.filter(current)]) { const l = feesLevel(f.value); if (l !== undefined) return l; }
   return undefined;
 }
 /** 28 Dec (signed, repair 1): when no level is known from the student, a claim about the level they will study ("at your bachelor's level", "for your bachelor's in Germany") loses just that phrase.

@@ -72,7 +72,7 @@
       close: "Close chat", openChat: "Open chat", closeChat: "Close chat", log: "Conversation", typing: "The counsellor is typing", message: "Your message", placeholder: "Type your question", send: "Send",
       retry: "Retry", readOnly: "Read-only chat", newChat: "New chat", startNew: "Start new chat", history: "Chat history", yourMemory: "Your memory", dismiss: "Dismiss greeting", mic: "Start voice conversation",
       waiting: "Waiting for a reply...", chatDown: "Chat unavailable.", unavailable: "Chat unavailable right now. Please try again later.",
-      tooLong: "Your message is too long. Please shorten it to {n} characters.", tooFast: "You are sending messages too fast. Please wait {n} seconds and try again.",
+      tooLong: "Your message is too long. Please shorten it to {n} characters.", tooFast: "You are sending messages too fast. Please wait {n} seconds and try again.", waitSaved: "Many messages in a short time. Your message is saved here and goes by itself in {n} s.", waitAgain: "Many messages in a short time. Please wait {n} s before sending again.",
       network: "Could not reach the service. Check your connection and try again.", tooLong413: "That message is too long. Please shorten it.", wrong: "Something went wrong. Please try again.",
       busy: "Lots of questions at once \u2014 please wait a few seconds and try again.", chatBusy: "The chat is busy right now. Please try again in a moment.", cantVerify: "I couldn't verify this chat. Please check your login and try again.",
       stillWorking: "Still working on your last question. Please wait a few seconds, then press Retry.", stateChanged: "Memory or chat state changed. Review the current choice, then retry your message.",
@@ -85,7 +85,7 @@
       close: "चैट बंद करें", openChat: "चैट खोलें", closeChat: "चैट बंद करें", log: "बातचीत", typing: "जवाब लिखा जा रहा है", message: "आपका संदेश", placeholder: "अपना सवाल लिखें", send: "भेजें",
       retry: "दोबारा भेजें", readOnly: "सिर्फ़ पढ़ने के लिए चैट", newChat: "नई चैट", startNew: "नई चैट शुरू करें", history: "चैट का इतिहास", yourMemory: "आपकी सेव की हुई जानकारी", dismiss: "स्वागत संदेश बंद करें", mic: "आवाज़ में बातचीत शुरू करें",
       waiting: "जवाब का इंतज़ार है...", chatDown: "चैट अभी उपलब्ध नहीं है।", unavailable: "चैट अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर कोशिश करें।",
-      tooLong: "आपका संदेश बहुत लंबा है। कृपया उसे {n} अक्षरों तक छोटा करें।", tooFast: "संदेश बहुत तेज़ी से भेजे जा रहे हैं। कृपया {n} सेकंड रुककर फिर कोशिश करें।",
+      tooLong: "आपका संदेश बहुत लंबा है। कृपया उसे {n} अक्षरों तक छोटा करें।", waitSaved: "थोड़े समय में बहुत संदेश आ गए। आपका संदेश यहीं सेव है और {n} सेकंड में अपने आप चला जाएगा।", waitAgain: "थोड़े समय में बहुत संदेश आ गए। कृपया {n} सेकंड रुककर फिर भेजिए।", tooFast: "संदेश बहुत तेज़ी से भेजे जा रहे हैं। कृपया {n} सेकंड रुककर फिर कोशिश करें।",
       network: "सेवा से जुड़ा नहीं जा सका। कृपया इंटरनेट देखकर फिर कोशिश करें।", tooLong413: "वह संदेश बहुत लंबा है। कृपया उसे छोटा करें।", wrong: "कुछ गड़बड़ हो गई। कृपया फिर कोशिश करें।",
       busy: "अभी बहुत सवाल आ रहे हैं। कृपया कुछ सेकंड रुककर फिर कोशिश करें।", chatBusy: "चैट अभी व्यस्त है। कृपया थोड़ी देर में फिर कोशिश करें।", cantVerify: "इस चैट की पुष्टि नहीं हो सकी। कृपया अपना लॉगिन देखकर फिर कोशिश करें।",
       stillWorking: "आपके पिछले सवाल पर अभी काम चल रहा है। कृपया कुछ सेकंड रुककर \"दोबारा भेजें\" दबाइए।", stateChanged: "याद की गई जानकारी या चैट बदल गई है। कृपया मौजूदा विकल्प देखिए, फिर अपना संदेश दोबारा भेजिए।",
@@ -4565,7 +4565,8 @@
           return;
         }
         if (left < seconds) status.setAttribute("aria-live", "off"); // a screen reader hears the wait once, not every second
-        status.textContent = then ? "The chat is busy. Your message goes in " + left + " s." : "Please wait " + left + " s before sending again.";
+        // 30 Dec (w19, T-04): the line says why (many messages in a short time) and what happens to the text (kept here, sent by itself); Hindi when the chat is Hindi.
+        status.textContent = (then ? ui().waitSaved : ui().waitAgain).replace("{n}", String(left));
         left -= 1;
       }
       waitTimer = setInterval(tick, 1000);

@@ -577,7 +577,7 @@ test("VA18 unchanged: 401 shows 'Chat unavailable' and disables the box; 429 sho
     await sendText(r, "slow down");
     // 24 Dec: the first busy answer is waited out and the message goes once more by itself; the visitor's words are not put back in the box.
     assert.doesNotMatch(r.log.textContent, /too fast/);
-    assert.match(byClass(r.shadow, "status").textContent, /Your message goes in 17 s/);
+    assert.match(byClass(r.shadow, "status").textContent, /Many messages in a short time\. Your message is saved here and goes by itself in 17 s\./);
     assert.equal(r.input.value, "");
     r.input.value = "typed meanwhile";
     const run = timers.at(-1);
@@ -585,7 +585,7 @@ test("VA18 unchanged: 401 shows 'Chat unavailable' and disables the box; 429 sho
     await tick(); await tick();
     // still busy: the old notice, the countdown, and no second bubble
     assert.match(r.log.textContent, /wait 17 seconds/);
-    assert.match(byClass(r.shadow, "status").textContent, /Please wait 17 s/);
+    assert.match(byClass(r.shadow, "status").textContent, /Many messages in a short time\. Please wait 17 s before sending again\./);
     assert.equal(r.input.value, "typed meanwhile", "a draft typed meanwhile stays");
     assert.equal(r.log.textContent.split("slow down").length - 1, 1, "one bubble only");
     // a long wait is not waited out: the message is given back at once
@@ -594,6 +594,23 @@ test("VA18 unchanged: 401 shows 'Chat unavailable' and disables the box; 429 sho
     await sendText(l, "slow down");
     assert.match(l.log.textContent, /wait 90 seconds/);
     assert.equal(l.input.value, "slow down", "the message is given back");
+  } finally { globalThis.setInterval = si; globalThis.clearInterval = ci; }
+});
+
+// 30 Dec (w19, T-04): the wait line says why and what happens to the text, in English and Hindi, and stays short enough for two lines on a 360 px phone.
+test("w19 T-04: the message-limit wait says why, keeps the text, and is Hindi on a Hindi page; both lines are short", async () => {
+  const si = globalThis.setInterval, ci = globalThis.clearInterval;
+  globalThis.setInterval = () => 1; globalThis.clearInterval = () => {};
+  try {
+    for (const [pageLang, want, again] of [["en", /^Many messages in a short time\. Your message is saved here and goes by itself in 12 s\.$/, /^Many messages in a short time\. Please wait 12 s before sending again\.$/], ["hi", /^थोड़े समय में बहुत संदेश आ गए। आपका संदेश यहीं सेव है और 12 सेकंड में अपने आप चला जाएगा।$/, /^थोड़े समय में बहुत संदेश आ गए। कृपया 12 सेकंड रुककर फिर भेजिए।$/]]) {
+      const r = setup({}, { pageLang, fetch: async () => resp(429, {}, { "retry-after": "12" }) });
+      r.h.open();
+      await sendText(r, pageLang === "hi" ? "मुझे कोर्स बताइए" : "slow down");
+      const line = byClass(r.shadow, "status").textContent;
+      assert.match(line, want);
+      assert.ok(line.length <= 100, "two lines at most on a 360 px phone: " + line.length);
+      assert.ok(again.source.length > 0);
+    }
   } finally { globalThis.setInterval = si; globalThis.clearInterval = ci; }
 });
 

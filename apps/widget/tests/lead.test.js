@@ -213,7 +213,7 @@ test("B2-1 widget: an error event removes the lead and behaves as the plain path
   q2.h.open();
   await sendText(q2, "loan emi");
   assert.doesNotMatch(q2.log.textContent, /Working on your answer/);
-  assert.match(byClass(q2.shadow, "status").textContent, /Your message goes in \d+ s/);
+  assert.match(byClass(q2.shadow, "status").textContent, /Many messages in a short time\. Your message is saved here and goes by itself in \d+ s\./);
   q2.h.destroy();
 });
 

@@ -1453,7 +1453,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     };
     // 30 Dec (w17, S-31): the lines past the sixth are named (up to three labels), so "and 1 more on the sheet" no longer leaves the student guessing.
     const moreList = (rows: DraftAsk["values"]): string => { const names = rows.map((r) => say(DRAFT_LABELS[r.key])); return names.length <= 3 ? names.join(", ") : say(DRAFT_LINES.moreRest, { list: names.slice(0, 3).join(", "), n: names.length - 3 }); };
-    const listed = (rows: DraftAsk["values"]): string => bullets([...rows.slice(0, 6).map(row), ...(rows.length > 6 ? [say(DRAFT_LINES.more, { list: moreList(rows.slice(6)) })] : [])]);
+    // 30 Dec (w19, S-31): the lines past the sixth are said in one plain sentence after the bullets ("Your draft also has a Budget part. I can help with that next."), no cryptic label list.
+    const listed = (rows: DraftAsk["values"]): string => bullets(rows.slice(0, 6).map(row)) + (rows.length > 6 ? `\n${say(rows.length === 7 ? DRAFT_LINES.more : DRAFT_LINES.moreMany, { list: moreList(rows.slice(6)) })}` : "");
     const rowsOf = (s: DraftSheet): DraftValue[] => [...s.lines.filter(calmLine), ...s.documents.map((d) => ({ key: d.name, value: d.status }))];
     const labels = (keys: readonly DraftValue["key"][]): string => [...DRAFT_KEYS, ...DRAFT_DOCUMENTS].filter((k) => keys.includes(k)).map((k) => say(DRAFT_LABELS[k])).join(", ");
     const titleOf = draftTitle;
