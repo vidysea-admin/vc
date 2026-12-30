@@ -2753,7 +2753,9 @@ function carryNamedItems(current: string, context: readonly GuestContextTurn[], 
   const pair = questionPair(last.q, redact, guest && kind !== "pair" && !pairOnly && listReference(current));
   if (pair) return cap(`${base} (comparing ${pair[0]} and ${pair[1]})`);
   if (kind === "pair" || pairOnly) return undefined;
-  const items = answerNamedItems(last.a, redact, last.q);
+  // 30 Dec (w16 review): our own fixed career list is carried whole; the capitalised-name reader saw only "Financial analyst" and "Actuary" of its four rows.
+  const fixedRows = fixedListItems(last.a);
+  const items = fixedRows.length >= 2 ? fixedRows : answerNamedItems(last.a, redact, last.q);
   if (items.length < 2) return undefined;
   const ownCountry = countriesIn(current).length > 0 || OWN_PLACE_RE.test(current);
   const where = LIST_REF_ASK_RE.test(current) && !ownCountry && countriesInLocalized(last.q).length === 1 ? countriesIn(last.q) : [];
@@ -3534,7 +3536,11 @@ function resolveFixedFollowUp(current: string, context: readonly GuestContextTur
     // question, and a list of courses or subjects, keeps the answer's own words.
     // 29 Dec: careers the answer listed by their full names ("financial analyst", "cryptographer"), when they cover every closed option; else the old words.
     // 29 Dec (w11): careers listed one per line are carried whole, a career the table does not hold too (closed names only, labelledCareers).
-    const careerList = (() => { const lined = labelledCareers(last.a); if (lined.length >= 2) return lined.slice(0, max); const names = careerNamesIn(last.a); return names.length >= 2 && words.every((w) => names.some((n) => n.includes(w.slice(0, 5)))) ? names.slice(0, max) : asksStudyYears(current) && (CAREER_LIST_Q_RE.test(last.q) || !STUDY_LIST_Q_RE.test(last.q)) ? careerFieldList(last.a, words, max) : []; })();
+    const careerList = (() => {
+      // 30 Dec (w16 review): one of our own fixed lists is carried whole, every row by its English name ("Economist / policy analyst", a Hindi list too).
+      const fixed = fixedListItems(last.a);
+      if (fixed.length >= 2) return fixed.slice(0, max);
+      const lined = labelledCareers(last.a); if (lined.length >= 2) return lined.slice(0, max); const names = careerNamesIn(last.a); return names.length >= 2 && words.every((w) => names.some((n) => n.includes(w.slice(0, 5)))) ? names.slice(0, max) : asksStudyYears(current) && (CAREER_LIST_Q_RE.test(last.q) || !STUDY_LIST_Q_RE.test(last.q)) ? careerFieldList(last.a, words, max) : []; })();
     // vidysea-53 (1 Dec): "Which of these is the cheapest?" after "Which UK universities are good for law?" lost the UK. The list question's
     // country is carried too (closed vocabulary, countriesIn), unless the current question names its own.
     // Only for a comparison ask (cheapest, shortest, best): a plain reference ("Are those courses hard?") keeps the review rule of no stale country.

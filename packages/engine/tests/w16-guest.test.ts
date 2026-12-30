@@ -139,6 +139,24 @@ test("w16 2/4/6: after a list, 'tell me more about the second one' names that ca
   assert.equal(new Set(years).size, 1, "the same words and pages on both devices, whatever the model said");
 });
 
+test("w16 review: the years question after any of the lists names all of its careers, in the three languages, and 'which is the hardest' carries them all", async () => {
+  for (const [q, a, ask, names] of [
+    ["Which careers are good for someone who likes economics?", "", "which of these needs the least years?", [/Economist: 5 years/u, /Financial analyst: 3 years/u, /Actuary: 5 to 8/u, /Data analyst: 3 years/u]],
+    ["Mujhe economics pasand hai, kaunse career acche hain?", "", "inme se sabse kam saal kisme lagte hain?", [/Economist: 5 saal/u, /Financial analyst: 3 saal/u, /Actuary: /u, /Data analyst: 3 saal/u]],
+    ["मुझे अर्थशास्त्र पसंद है, कौन से करियर अच्छे हैं?", "", "इनमें से कौन सा सबसे कम साल में होता है?", [/Economist: 5 साल/u, /Financial analyst: 3 साल/u, /Actuary: /u, /Data analyst: 3 साल/u]],
+  ] as const) {
+    void a;
+    const first = await guest(q, { partner: PL });
+    assert.equal(fixedListItems(said(first)).length, 4, said(first));
+    const o = await guest(ask, { partner: PL, context: [{ q, a: said(first).slice(0, 1000) }], modelText: "x", webText: "x" });
+    noCalls(o, ask);
+    for (const n of names) assert.match(o.message, n, `${ask}: ${o.message}`);
+  }
+  const q = "Which careers are good for someone who likes economics?"; const first = await guest(q, { partner: PL });
+  const hard = await guest("Which of these is the hardest?", { partner: PL, context: [{ q, a: said(first) }], webText: "Actuary is the hardest." });
+  for (const n of ["economist", "financial analyst", "actuary", "data analyst"]) assert.ok(hard.webQs.join().toLowerCase().includes(n), `${n}: ${hard.webQs.join().slice(0, 400)}`);
+});
+
 // ---- 3: what an actuary / a data scientist does ----
 test("w16 3: what does an actuary / a data scientist do: a checked day-in-the-work reply, the same on both devices, no model call, no coaching site", async () => {
   for (const [text, lang, who] of [["What does an actuary do?", "en", "actuary"], ["What does a data scientist do?", "en", "ds"], ["actuary kya kaam karta hai", "hi-Latn", "actuary"], ["data scientist kya karta hai?", "hi-Latn", "ds"], ["एक्चुअरी क्या काम करता है?", "hi", "actuary"], ["डेटा साइंटिस्ट क्या करता है", "hi", "ds"]] as const) {
