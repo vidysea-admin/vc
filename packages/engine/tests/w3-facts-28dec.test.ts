@@ -342,8 +342,8 @@ test("28 Dec (T-13) graph: a named university keeps its own answer above the ste
   const out = await site(MODEL, { sources: WEB_BLOG })("How do I apply to TU Munich for a master's in Germany?");
   assert.ok(out.m.startsWith(MODEL), out.m);
   assert.ok(out.m.includes(LEAD.en), out.m);
-  assert.ok(out.urls.some((u) => u.includes("somestudyblog")), out.urls.join());
-  assert.ok(out.urls.findIndex((u) => u.includes("aps-india.de")) < out.urls.findIndex((u) => u.includes("somestudyblog")), "official pages first");
+  assert.ok(out.urls.some((u) => u.includes("aps-india.de")), out.urls.join());
+  assert.ok(!out.urls.some((u) => u.includes("somestudyblog")), "30 Dec (w19): beside official pages the blog is no longer shown (was: shown, after them)");
 });
 
 test("28 Dec (T-13) graph: steps stand once in a talk; a deadline, documents or other-country ask keeps its own answer", async () => {

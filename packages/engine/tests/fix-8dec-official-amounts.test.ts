@@ -199,7 +199,7 @@ test("077 graph: a range grounded on a web page that is shown gets the 'listed u
   const m = out.response.message ?? "";
   assert.match(m, /listed under Sources/u, m);
   assert.doesNotMatch(m, /typical estimates/u, m);
-  assert.ok((out.response.sources ?? []).some((s) => s.url.includes("prepinsta.com")), JSON.stringify(out.response.sources));
+  assert.ok(!(out.response.sources ?? []).some((s) => s.url.includes("prepinsta.com")), JSON.stringify(out.response.sources)); // 30 Dec (w19): the text is judged on the full list, then the shown list keeps only checked pages, so the blog is no longer listed
 });
 
 // R1 (9 Dec, live re-score b4374f45: PL-G-021, PL-G-040, PL-G-064): the guard removed the answer's lead sentence (it held an amount) and sent the one

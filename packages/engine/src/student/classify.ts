@@ -20,7 +20,7 @@ import { EXTRA_DECIDE_PAGE_IDS } from "../tools/catalog.js";
 import { HARD_LINE_RE, HINGLISH_MARKERS, UNI_WORD_RE, fieldChoiceHint, sameYearsHint } from "./lang.js";
 import { ownShortlistQuestion } from "../tools/portal-journey.js";
 import { DEVANAGARI_CHAR_CLASS, LEARNING_TRIALS, LEARNING_STEPS, BIOLOGY_TRIALS, CAREER_DETAIL_KEY, type ReplyLang, GUEST_SAVED_UNIS_SIGN_IN_TEXT, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_OWN_DATA_REPEAT_TEXT, GUEST_OWN_DATA_THIRD_TEXT, ownDataRepeatGiven, ownDataTextGiven, PATHLYNKS_SIGN_IN_TEXT_HI_LATN, PATHLYNKS_REPHRASE_TEXT_HI_LATN, PATHLYNKS_SIGN_IN_TEXT_HI, PATHLYNKS_REPHRASE_TEXT_HI, PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT_HI_LATN, ANONYMOUS_REPHRASE_TEXT_HI_LATN, ANONYMOUS_SIGN_IN_TEXT_HI, ANONYMOUS_REPHRASE_TEXT_HI, ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_EXAMPLE_HI, PATHLYNKS_EXAMPLE_HI_LATN, PATHLYNKS_EXAMPLE_HI, replyLangIs, countriesInLocalized, UNSAVED_OFFER_BY_LANG, NOTHING_REMOVED_BY_LANG, detectScript, detectLanguageOffline, PAGE_CHIPS_BY_LANG, MOVE_WORDS, PAGE_OPENING_BY_LANG, type GuidanceOutcome } from "./lang.js";
-import { TOOL_CATALOG, isOfficialSource, isNamedOfficialHost, platformOfPartner } from "../tools/catalog.js";
+import { TOOL_CATALOG, isOfficialSource, isNamedOfficialHost, platformOfPartner, EXAM_BODIES, isExamOfficialSource } from "../tools/catalog.js";
 import { z } from "zod";
 import { DRAFT_KEYS, DRAFT_DOCUMENTS, type Source, PageStateSchema, QuestContextSchema, type DraftKey, type DraftDocumentName, OUTCOME_TURN_TEXT, type PageState, type TurnResponse } from "@vc/schemas";
 import { DEFAULT_STALE_AFTER_MONTHS, countriesIn } from "./claims.js";
@@ -3694,6 +3694,28 @@ export function isOfficialWebSource(item: unknown): boolean {
   if (host !== GROUNDING_REDIRECT_HOST) return isOfficialSource({ url });
   const t = typeof title === "string" ? title.trim().toLowerCase() : "";
   return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(t) && isOfficialSource({ title: t });
+}
+/** 30 Dec (w19): our own sites (Vidysea and PathLynks, and their sub-domains) are shown with the official pages, never trimmed away. Exact host or dot-suffix only. */
+const OWN_SITE_HOST = /(?:^|\.)(?:vidysea|pathlynks)\.com$/u;
+const hostOf = (url: unknown): string | undefined => { try { return typeof url === "string" ? new URL(url).hostname.toLowerCase().replace(/^www\./u, "").replace(/\.$/u, "") : undefined; } catch { return undefined; } };
+/**
+ * 30 Dec (w19, T-16, T-20, T-24): the web pages a reply shows. A source that is not a grounding page (id not "web:N": a checked table, a tool page, the library) counts as checked; a grounding page counts when its
+ * host (or, behind the grounding redirect, the host its title shows) is on the official list or is one of our own sites. With at least one such source only those stay (at most 4, order kept); with none, at
+ * most 2 of the others (never an empty list where there was one). Pure: it runs last, on the finished reply, so the evidence checks have already counted the full list. A bad address does not throw.
+ */
+export function trimSources<T extends { id: string; url?: string | undefined; title?: string | undefined }>(sources: readonly T[]): T[] {
+  const checked = (x: T): boolean => {
+    if (typeof x?.id !== "string" || !x.id.startsWith("web:")) return true;
+    if (isOfficialWebSource(x) || isExamOfficialSource(x, EXAM_BODIES)) return true; // an exam owner's own site (ets.org, ielts.org, mba.com ...) is official too
+    const host = hostOf(x.url), title = typeof x.title === "string" ? x.title.trim().toLowerCase().replace(/^www\./u, "") : "";
+    return host !== undefined && (OWN_SITE_HOST.test(host) || (host === GROUNDING_REDIRECT_HOST && /^[a-z0-9.-]+\.[a-z]{2,}$/u.test(title) && OWN_SITE_HOST.test(title)));
+  };
+  const list = Array.isArray(sources) ? sources.filter((x) => x !== null && typeof x === "object") : [];
+  const good = list.filter(checked);
+  if (good.length === 0) return list.slice(0, 2);
+  // A fixed card's own pages (not grounding pages) are never cut; the grounding pages that are official fill the rest, up to 4 in all.
+  let room = Math.max(0, 4 - good.filter((x) => !x.id.startsWith("web:")).length);
+  return good.filter((x) => !x.id.startsWith("web:") || room-- > 0);
 }
 export function isCompetitorSource(s: { title?: string | undefined; url?: string | undefined }): boolean {
   const title = (s.title ?? "").trim().toLowerCase().replace(/\.$/, "");

@@ -2291,6 +2291,20 @@ export function fieldIn(text: string): string | undefined {
   }
   return fields.length === 1 ? fields[0] : undefined;
 }
+/** 30 Dec (w19): the study levels and fields (closed lists only) a text names, as keys such as "level:Master" and "field:business"; the same word of the lists in another spelling is the same key. */
+export function programmeKeysIn(text: string): string[] {
+  const t = String(text ?? "").normalize("NFC").toLowerCase().replace(/(?<=\p{L})\.(?=\s?\p{L})/gu, "").replace(/\s+/gu, " ");
+  const keys = new Set<string>();
+  for (const [re, level, field] of LEVEL_WORDS) if (re.test(t)) { keys.add(`level:${level}`); if (field) keys.add(`field:${field}`); }
+  let rest = t;
+  for (const [re, field] of FIELD_WORDS) {
+    const g = new RegExp(re.source, "giu");
+    if (!g.test(rest)) continue;
+    rest = rest.replace(g, " ");
+    keys.add(`field:${field}`);
+  }
+  return [...keys];
+}
 /** The text with every study level and field word of the closed lists blanked: what is left is the place and the joining words. */
 export function withoutProgrammeWords(text: string): string {
   let t = text.normalize("NFC").toLowerCase().replace(/(?<=\p{L})\.(?=\s?\p{L})/gu, "").replace(/\s+/gu, " ");

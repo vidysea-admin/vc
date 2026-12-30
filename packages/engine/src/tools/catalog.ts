@@ -5,7 +5,7 @@
  */
 import { A2UI_VC_CATALOG_V1, A2UI_VERSION, UiComponentSchema, UiSurfaceSchema, type Source, type UiAction, type UiComponent, type UiSurface } from "@vc/schemas";
 import { crisisGuard, stressSignal } from "../guards/crisis.js";
-import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, recipeLink, type SiteSearch } from "./navigate.js";
+import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, recipeLink, programmeKeysIn, fieldIn, type SiteSearch } from "./navigate.js";
 import { countriesInLocalized, type ReplyLang } from "../student/lang.js";
 
 export const CATALOG_INTENTS = ["find", "compare", "apply", "fund", "test-prep", "visa", "career", "stream"] as const;
@@ -2319,6 +2319,90 @@ export function guideAskChips(ask: string | undefined, lang: Lang): { label: str
     hi: [["बैचलर्स", "मेरी योजना बैचलर्स की है"], ["मास्टर्स", "मेरी योजना मास्टर्स की है"]] } as const)[lang];
   return rows.map(([label, a]) => ({ label, ask: a }));
 }
+/**
+ * 30 Dec (w19, T-20): how long a master's takes, per country, each read on the page named on 30 Dec 2026. Only the lengths the code's checked pages state; a bachelor's length is not here. `lines` (the sentence of the
+ * guide) is written only where the guide has a cost card and a stay rule to go with it (the Netherlands and Ireland); the other countries keep their path.
+ */
+export const GUIDE_LENGTHS: Readonly<Record<"nl" | "ie" | "ca" | "au" | "uk" | "nz", { readonly fact: string; readonly source: Source; readonly lines?: Readonly<Record<Lang, string>> }>> = Object.freeze({
+  nl: { fact: "a Master of Science or Arts at a research university takes 1 to 2 years, an LLM 1 year; engineering, maths and natural science masters are 2 years",
+    source: { id: "guide-nl-length", kind: "web", title: "Study in NL · Master's degrees", url: "https://www.studyinnl.org/dutch-education/masters" },
+    lines: { en: "A master’s at a Dutch research university takes 1 to 2 years: 2 for engineering, maths and natural science, 1 for an LLM (Study in NL, checked 30 Dec 2026).",
+      "hi-Latn": "Netherlands mein research university ka master’s 1 se 2 saal ka hota hai: engineering, maths aur natural science ke master’s 2 saal ke, LLM 1 saal ka (Study in NL, 30 Dec 2026 ko check kiya).",
+      hi: "नीदरलैंड में रिसर्च यूनिवर्सिटी का मास्टर्स 1 से 2 साल का होता है: इंजीनियरिंग, गणित और प्राकृतिक विज्ञान के मास्टर्स 2 साल के, LLM 1 साल का (स्टडी इन एनएल, 30 दिसंबर 2026 को जाँचा)।" } },
+  ie: { fact: "a master's programme in Ireland takes 1 to 2 years",
+    source: { id: "guide-ie-length", kind: "web", title: "Eurydice (European Commission) · Ireland, second-cycle programmes", url: "https://eurydice.eacea.ec.europa.eu/eurypedia/ireland/second-cycle-programmes-0" },
+    lines: { en: "A master’s in Ireland takes 1 to 2 years (Eurydice, European Commission, checked 30 Dec 2026).",
+      "hi-Latn": "Ireland mein master’s 1 se 2 saal ka hota hai (Eurydice, European Commission, 30 Dec 2026 ko check kiya).",
+      hi: "आयरलैंड में मास्टर्स 1 से 2 साल का होता है (यूरीडाइस, यूरोपीय आयोग, 30 दिसंबर 2026 को जाँचा)।" } },
+  ca: { fact: "a master's in Canada takes 1 or 2 years", source: { id: "guide-ca-length", kind: "web", title: "EduCanada · Graduate studies", url: "https://www.educanada.ca/study-plan-etudes/graduate-studies-etudes-superieures.aspx?lang=eng" } },
+  au: { fact: "a postgraduate (master's) qualification in Australia takes 1 to 2 years", source: { id: "guide-au-length", kind: "web", title: "Study Australia · Postgraduate qualifications", url: "https://www.studyaustralia.gov.au/en/plan-your-studies/universities-and-higher-education/postgraduate-qualifications" } },
+  uk: { fact: "many master's courses in the UK take 1 year", source: { id: "guide-uk-length", kind: "web", title: "British Council · Moving to the UK", url: "https://study-uk.britishcouncil.org/moving-uk/cost-studying" } },
+  nz: { fact: "a master's in New Zealand takes 1 year, 18 months or 2 years", source: { id: "guide-nz-length", kind: "web", title: "Study with New Zealand · Master's", url: "https://www.studywithnewzealand.govt.nz/en/study-options/higher-education/masters" } },
+});
+const GUIDE_STUDY: ReadonlySet<string> = new Set("study studying studies education higher padhai padhaai padhne padhna पढ़ाई पढाई पढ़ने पढने पढ़ना".normalize("NFC").split(" "));
+const GUIDE_EXTRA: ReadonlySet<string> = new Set("me mein mei main mai ke ka ki hai bata batao bataiye bataao please more know explain to abroad में के का की है बता बताओ बताइए बताएं कृपया".normalize("NFC").split(" "));
+const GUIDE_STAY: Readonly<Record<"nl" | "ie", Readonly<Record<Lang, string>>>> = {
+  nl: { en: "After a Dutch degree you can apply, within 3 years, for a 1-year orientation year permit that allows any work (IND, checked 27 Dec 2026).",
+    "hi-Latn": "Dutch degree ke baad 3 saal ke andar 1 saal ke orientation year permit ke liye apply kar sakte hain, jismein koi bhi kaam kar sakte hain (IND, 27 Dec 2026 ko check kiya).",
+    hi: "डच डिग्री के बाद 3 साल के अंदर 1 साल के ओरिएंटेशन ईयर परमिट के लिए आवेदन कर सकते हैं, जिसमें कोई भी काम कर सकते हैं (IND, 27 दिसंबर 2026 को जाँचा)।" },
+  ie: { en: "After a master’s you can stay up to 24 months (12 months after a bachelor’s) under the Irish Immigration Service’s Stamp 1G rule (checked 27 Dec 2026).",
+    "hi-Latn": "Master’s ke baad 24 mahine tak ruk sakte hain (bachelor’s ke baad 12 mahine), Irish Immigration Service ke Stamp 1G niyam ke tahat (27 Dec 2026 ko check kiya).",
+    hi: "मास्टर्स के बाद 24 महीने तक रुक सकते हैं (बैचलर्स के बाद 12 महीने), आयरिश इमिग्रेशन सर्विस के Stamp 1G नियम के तहत (27 दिसंबर 2026 को जाँचा)।" },
+};
+/**
+ * 30 Dec (w19, T-20): "Tell me about studying in the Netherlands" (and "study in Netherlands", "Netherlands mein padhai ke baare mein batao") is answered from the code's checked tables, the same on every device: how a master's is
+ * built, the year's money in rupees (the cost card's own figures), staying on (the official rule), then one question. Only for a text that asks nothing else (every word is a place or an "about studying" word) about a
+ * country with a length, a cost card and a stay rule (the Netherlands, Ireland); any other text or country is undefined and keeps its path. `level` = what the student already said: only that level's money, and the
+ * question is the subject. Ireland has a master's card only, so a bachelor's there keeps its path.
+ */
+export function studyGuideFor(text: string, lang: Lang, level?: "bachelor" | "master"): { message: string; sources: Source[]; place: "nl" | "ie" } | undefined {
+  const words = budgetWords(text), places = new Set(words.flatMap((w) => BUDGET_PLACE.get(w) ?? []));
+  if (places.size !== 1 || !words.every((w) => BUDGET_PLACE.has(w) || BUDGET_ABOUT.has(w) || BUDGET_STUDY.has(w) || GUIDE_STUDY.has(w) || GUIDE_EXTRA.has(w)) || !words.some((w) => GUIDE_STUDY.has(w) || BUDGET_STUDY.has(w))) return undefined;
+  const key = [...places][0]!, place = key === "nl" ? "nl" : key === "ie-masters" ? "ie" : undefined;
+  if (place === undefined || (place === "ie" && level === "bachelor")) return undefined;
+  const parts = BUDGET_RUPEE_PARTS[key], lakh = lang === "hi" ? "लाख" : "lakh";
+  const rupees = (p: RupeePart): string => `₹${lakhs(p.low * RUPEES.EUR!)}–${lakhs(p.high! * RUPEES.EUR!)} ${lakh}`;
+  const m = parts[0]!, b = place === "nl" ? parts[1]! : undefined;
+  const money = ((): string => {
+    if (level === undefined && b !== undefined) {
+      return dmy(`Plan for roughly ${m.shown} a year for a master’s (about ${rupees(m)}) or ${b.shown} for a bachelor’s (about ${rupees(b)}), tuition and living together.`,
+        `Ek saal ka kul kharcha, padhai aur rehna milakar, master’s ke liye lagbhag ${m.shown} (lagbhag ${rupees(m)}) aur bachelor’s ke liye ${b.shown} (lagbhag ${rupees(b)}) maan kar chalein.`,
+        `एक साल का कुल खर्च, पढ़ाई और रहना मिलाकर, मास्टर्स के लिए लगभग ${m.shown} (लगभग ${rupees(m)}) और बैचलर्स के लिए ${b.shown} (लगभग ${rupees(b)}) मानकर चलें।`, lang);
+    }
+    const bach = level === "bachelor", p = bach ? b! : m, nl = place === "nl";
+    return dmy(`For ${bach ? "a bachelor’s" : "a master’s"} in ${nl ? "the Netherlands" : "Ireland"}, plan for roughly ${p.shown} ${nl ? "a year" : "for one year in Dublin"} (about ${rupees(p)}), tuition and living together.`,
+      `${nl ? "Netherlands" : "Ireland"} mein ${bach ? "bachelor’s" : "master’s"} ke liye ${nl ? "" : "Dublin mein "}ek saal ka kul kharcha, padhai aur rehna milakar, lagbhag ${p.shown} (lagbhag ${rupees(p)}) maan kar chalein.`,
+      `${nl ? "नीदरलैंड" : "आयरलैंड"} में ${bach ? "बैचलर्स" : "मास्टर्स"} के लिए ${nl ? "" : "डबलिन में "}एक साल का कुल खर्च, पढ़ाई और रहना मिलाकर, लगभग ${p.shown} (लगभग ${rupees(p)}) मानकर चलें।`, lang);
+  })();
+  const lines = [...(level === "bachelor" ? [] : [GUIDE_LENGTHS[place].lines![lang]]), money, GUIDE_STAY[place][lang]];
+  const ask = guideNextAsk(level === undefined ? "" : level === "master" ? "master's" : "bachelor's", lang, false);
+  const card = STUDY_BUDGETS[key].sources, rule = STAY_RULES.find((r) => r.id === (place === "nl" ? "nl_stay" : "ie_stay"))!;
+  return { message: `${lines.map((l) => `- ${l}`).join("\n")}\n\n${ask}`, sources: [...(level === "bachelor" ? [] : [GUIDE_LENGTHS[place].source]), ...card, workSource(rule)], place };
+}
+/** 30 Dec (w19, T-20): the closing question of a reply may name a study level, field or country only when the student said it (their words, earlier questions, told facts); `said` = those texts. Closed lists only. */
+export function unsaidInQuestion(question: string, said: readonly string[]): boolean {
+  const own = new Set(said.flatMap(programmeKeysIn)), ownPlaces = new Set(said.flatMap((s) => countriesInLocalized(s)));
+  const levelSaid = [...own].some((k) => k.startsWith("level:")); // a student who gave a level is not handed one they never gave: a question about levels is left to the old level rules
+  return programmeKeysIn(question).some((k) => !own.has(k) && !(levelSaid && k.startsWith("level:"))) || countriesInLocalized(question).some((c) => c !== "india" && !ownPlaces.has(c));
+}
+/** The neutral question that takes the place of one that names what the student never said: the level when it is open, else the subject, else the next useful step. */
+export function neutralAsk(said: readonly string[], lang: Lang, level?: "bachelor" | "master"): string {
+  const talk = said.join(" ");
+  return guideNextAsk(level === undefined ? talk : level === "master" ? "master's" : "bachelor's", lang, fieldIn(talk) !== undefined)
+    ?? dmy("Would you like to know about costs or scholarships next?", "Kya aap agle kadam mein kharcha ya scholarship ke baare mein jaanna chahenge?", "क्या आप अगले कदम में खर्च या स्कॉलरशिप के बारे में जानना चाहेंगे?", lang);
+}
+/** The reply whose question names a level, field or country the student never said: that question sentence goes and `neutralAsk` closes the reply in its place (the student is still asked something, never nothing). */
+export function withoutUnsaidAsk(message: string, said: readonly string[], lang: Lang, level?: "bachelor" | "master"): { message: string; replaced: boolean; ask?: string } {
+  let dropped = 0;
+  const kept = message.split("\n").flatMap((line) => {
+    if (!/[?？]/u.test(line) || /^\s*(?:[-•]\s|\d+\.\s)/u.test(line) || /[|>]/u.test(line)) return [line];
+    const parts = line.split(/(?<=[.!?।？])\s+/u).filter((x) => { const q = /[?？]["”’)]*$/u.test(x.trim()) && unsaidInQuestion(x, said); if (q) dropped++; return !q; });
+    return parts.length === 0 ? [] : [parts.join(" ")];
+  });
+  if (dropped === 0) return { message, replaced: false };
+  const ask = neutralAsk(said, lang, level);
+  return { message: `${kept.join("\n").replace(/\n{3,}/gu, "\n\n").trim()}\n\n${ask}`.trim(), replaced: true, ask };
+}
 /** 30 Dec (w16 X2, S-13): what a signed-in student saved about the study plan. A value that only waits for the student's yes is never in it. */
 /** `intakeSaved` (30 Dec, w17, S-13): an intake is saved but is not said back (its season is no German one, e.g. "Fall 2027"); it is still never asked for again. */
 export interface SavedPlan { readonly subject?: string; readonly level?: "bachelor" | "master"; readonly intake?: string; readonly intakeSaved?: true }
@@ -3656,7 +3740,7 @@ export function studyBudgetFor(key: StudyBudget, ask: string, lang: Lang): { mes
   return { message: message.slice(0, at) + tumSentence(level, lang).replace(/^ /u, " ") + message.slice(at), sources: [...card.sources.slice(0, 2), DE_TUM_SOURCE, ...card.sources.slice(2)] };
 }
 // Government, embassy, university and official study bodies. A grounding link is a redirect, so the shown domain (the title) is what is checked.
-const OFFICIAL_HOST = /(?:^|\.)(?:gov|govt|gouv|gob|go|gv)(?:\.[a-z]{2})?$|\.(?:gov|govt|gouv|gob)\.[a-z]{2}$|(?:^|\.)(?:edu|ac)\.[a-z]{2}$|\.edu$|(?:^|\.)(?:canada\.ca|europa\.eu|daad\.de|study-in-germany\.de|diplo\.de|auswaertiges-amt\.de|make-it-in-germany\.com|ukcisa\.org\.uk|irishimmigration\.ie|citizensinformation\.ie|educationinireland\.com|hea\.ie|tcd\.ie|ucd\.ie|dcu\.ie|ucc\.ie|ul\.ie|universityofgalway\.ie|maynoothuniversity\.ie|tudublin\.ie|campusfrance\.org|studyinholland\.nl|nuffic\.nl|studyinnewzealand\.govt\.nz|studyaustralia\.gov\.au|ets\.org|ielts\.org|britishcouncil\.(?:org|in)|nta\.ac\.in|uni-assist\.de|aps-india\.de|studierendenwerke\.de|deutschlandstipendium\.de|utoronto\.ca|educanada\.ca|gc\.ca|ind\.nl|service-public\.fr|bmbf\.de|tum\.de|lmu\.de|rwth-aachen\.de|kit\.edu|fu-berlin\.de|hu-berlin\.de|uni-heidelberg\.de|studyinsweden\.se|studyinireland\.ie|studyinjapan\.go\.jp|study-in-germany\.de|gov\.ie|cic\.gc\.ca)$|(?:^|\.)uni-[a-z-]+\.de$|(?:^|\.)tu-[a-z-]+\.de$/i;
+const OFFICIAL_HOST = /(?:^|\.)(?:gov|govt|gouv|gob|go|gv)(?:\.[a-z]{2})?$|\.(?:gov|govt|gouv|gob)\.[a-z]{2}$|(?:^|\.)(?:edu|ac)\.[a-z]{2}$|\.edu$|(?:^|\.)(?:canada\.ca|europa\.eu|daad\.de|study-in-germany\.de|diplo\.de|auswaertiges-amt\.de|make-it-in-germany\.com|ukcisa\.org\.uk|irishimmigration\.ie|citizensinformation\.ie|educationinireland\.com|hea\.ie|tcd\.ie|ucd\.ie|dcu\.ie|ucc\.ie|ul\.ie|universityofgalway\.ie|maynoothuniversity\.ie|tudublin\.ie|campusfrance\.org|studyinholland\.nl|studyinnl\.org|nuffic\.nl|studyinnewzealand\.govt\.nz|studyaustralia\.gov\.au|ets\.org|ielts\.org|britishcouncil\.(?:org|in)|nta\.ac\.in|uni-assist\.de|aps-india\.de|studierendenwerke\.de|deutschlandstipendium\.de|utoronto\.ca|educanada\.ca|gc\.ca|ind\.nl|service-public\.fr|bmbf\.de|tum\.de|lmu\.de|rwth-aachen\.de|kit\.edu|fu-berlin\.de|hu-berlin\.de|uni-heidelberg\.de|studyinsweden\.se|studyinireland\.ie|studyinjapan\.go\.jp|study-in-germany\.de|gov\.ie|cic\.gc\.ca)$|(?:^|\.)uni-[a-z-]+\.de$|(?:^|\.)tu-[a-z-]+\.de$/i;
 /** 25 Dec (T-01): a German mission for another country (valletta.diplo.de) is official, but its steps are not the ones a student in India follows. */
 export function isOtherMission(s: { title?: unknown; url?: unknown } | null | undefined): boolean {
   let host = "";

@@ -69,7 +69,7 @@ test("forum dropped: a forum source never shows; a blog stays", async () => {
   const w = world({ text: TXT, sources: [{ url: "https://www.reddit.com/r/x/comments/1", title: "reddit.com" }, { url: "https://studyblog.example.org/a", title: "studyblog.example.org" }] });
   const out = await w.run("which colleges in Canada have good placements");
   assert.ok(!urls(out).some((u) => u.includes("reddit.com")), JSON.stringify(out.response.sources));
-  assert.ok(urls(out).includes("https://studyblog.example.org/a"));
+  assert.ok(!urls(out).includes("https://studyblog.example.org/a")); // 30 Dec (w19): beside a checked page a blog no longer stays (was: it stays)
 });
 
 test("official ranked first, and the web call is hinted with the official domain", async () => {
@@ -212,7 +212,7 @@ test("official ranked first for an ask naming no mapped body: canada.ca through 
     { url: `${R}a3`, title: "canada.ca" },
   ] });
   const out = await w.run(VISA);
-  assert.deepEqual(webUrls(out), [`${R}a3`, `${R}a1`, `${R}a2`], JSON.stringify(out.response.sources));
+  assert.deepEqual(webUrls(out), [`${R}a3`], JSON.stringify(out.response.sources));
 });
 
 test("a title that only claims an official domain on a non-redirect link does not rank first", async () => {
@@ -222,7 +222,7 @@ test("a title that only claims an official domain on a non-redirect link does no
     { url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada.html", title: "Study in Canada" },
   ] });
   const out = await w.run(VISA);
-  assert.deepEqual(webUrls(out), ["https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada.html", "https://studyblog.example.org/visa", "https://visa-hub.example.com/x"], JSON.stringify(out.response.sources));
+  assert.deepEqual(webUrls(out), ["https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada.html"], JSON.stringify(out.response.sources));
 });
 
 test("an asked exam body's own site stays ahead of another official page, which goes ahead of the rest", async () => {
@@ -232,13 +232,13 @@ test("an asked exam body's own site stays ahead of another official page, which 
     { url: "https://www.mba.com/exams/gmat-exam/register", title: "mba.com" },
   ] });
   const out = await w.run("what is the registration date for gmat");
-  assert.deepEqual(webUrls(out), ["https://www.mba.com/exams/gmat-exam/register", "https://www.canada.ca/en/immigration.html", "https://gmatprep.example.org/gmat"], JSON.stringify(out.response.sources));
+  assert.deepEqual(webUrls(out), ["https://www.mba.com/exams/gmat-exam/register", "https://www.canada.ca/en/immigration.html"], JSON.stringify(out.response.sources));
 });
 
 test("a malformed grounding item next to an official page never throws and is dropped", async () => {
   const w = world({ text: TXT, sources: [null, "x", { url: `${R}b1`, title: "blog.example.org" }, { url: `${R}b2`, title: "canada.ca" }] as never });
   const out = await w.run(VISA);
-  assert.deepEqual(webUrls(out), [`${R}b2`, `${R}b1`], JSON.stringify(out.response.sources));
+  assert.deepEqual(webUrls(out), [`${R}b2`], JSON.stringify(out.response.sources));
 });
 
 test("a lookalike or hostile host never ranks as official (review 15 Dec)", async () => {
@@ -250,5 +250,5 @@ test("a lookalike or hostile host never ranks as official (review 15 Dec)", asyn
   ] });
   const out = await w.run(VISA);
   assert.equal(webUrls(out)[0], "https://www.canada.ca/en/study.html", JSON.stringify(out.response.sources));
-  assert.deepEqual(webUrls(out).slice(1, 3), ["https://studyblog.example.org/visa", "https://canada.ca.evil-site.example/x"]);
+  assert.deepEqual(webUrls(out).slice(1, 3), []); // 30 Dec (w19): the look-alikes are not official, so they no longer stay beside the real one (was: listed after it)
 });

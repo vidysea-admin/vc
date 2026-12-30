@@ -1030,7 +1030,7 @@ const GROUNDED_TEXT = "Most German public universities charge no tuition, but ex
 const NO_AMOUNT_TEXT = "Most German public universities charge no tuition; each one lists its semester contribution and the visa funds rule on its own pages.";
 const GROUNDED_SRC = [
   { title: "daad.de", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA" },
-  { title: "Make it in Germany", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/BBB" },
+  { title: "make-it-in-germany.com", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/BBB" },
 ];
 const groundedOk = (over: Partial<GroundedAnswer> = {}): GroundedAnswer => ({ text: GROUNDED_TEXT, sources: GROUNDED_SRC, ...over });
 const webSources = (list: { title: string; url: string }[]) => list.map((s, i) => ({ id: `web:${i + 1}`, kind: "web", title: s.title, url: s.url }));
@@ -1138,7 +1138,7 @@ test("G1: grounding sources are re-checked (https only, no userinfo, unique, at 
   ];
   const { d } = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk({ sources: many, text: NO_AMOUNT_TEXT })) });
   const out = await runStudentTurn(d, turn());
-  assert.deepEqual(out.response.sources.map((s) => s.url), ["https://a.example.test/x", "https://d.example.test/x", "https://e.example.test/x", "https://f.example.test/x", "https://g.example.test/x"]);
+  assert.deepEqual(out.response.sources.map((s) => s.url), ["https://a.example.test/x", "https://d.example.test/x"]); // 30 Dec (w19): none of these hosts is official, so only the first two stay (was five);
   assert.ok(out.response.sources.every((s) => s.kind === "web"));
 });
 
