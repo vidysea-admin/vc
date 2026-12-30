@@ -625,14 +625,14 @@ test("C1 toolsInSources: only catalog sources whose address is the catalog's own
 });
 
 test("C1 e2e guest: a product-first answer carries cards for exactly the tools in its sources; Hinglish gets 'Kholein'", async () => {
-  const en = await turn("how can I apply for Germany", "vidysea-dev", judge(withTools(["university_finder", "applications"])));
+  const en = await turn("how can I apply for France", "vidysea-dev", judge(withTools(["university_finder", "applications"])));
   const ui = en.out.response.ui;
   assert.ok(ui, "cards present");
   const ids = en.sources.filter((s) => s.id.startsWith("catalog-")).map((s) => s.url);
   assert.deepEqual(openUrls(ui), ids);
   const hl = await turn("mujhe Germany mein padhna hai, apply kaise karu", "vidysea-dev", judge(withTools(["applications"])));
   assert.ok(hl.out.response.ui && cardTexts(hl.out.response.ui).includes("Kholein"));
-  const none = await turn("how can I apply for Germany", "vidysea-dev", judge(withTools([])));
+  const none = await turn("how can I apply for France", "vidysea-dev", judge(withTools([])));
   assert.ok(!none.sources.some((s) => /^(?:catalog-|vidysea-public-)/.test(s.id)), "fixture: this turn names no tool");
   assert.equal(none.out.response.ui, undefined, "no tool, no cards");
 });
@@ -734,19 +734,19 @@ test("C1 chips: only when asked; per tool group; each ask names its topic; the p
 });
 
 test("C1 e2e: an answered turn that names a tool carries ToolCards and chips in the reply language; no tool, no ui; crisis and stress carry none", async () => {
-  const ok = await turn("how can I apply for Germany", "vidysea-dev", judge(withTools(["university_finder"])));
+  const ok = await turn("how can I apply for France", "vidysea-dev", judge(withTools(["university_finder"])));
   assert.equal(ok.out.response.state, "ok");
   const comps = uiComps(ok.out.response.ui);
   assert.ok(comps.some((c) => c.component === "ToolCard"));
   assert.ok(chipsOf(ok.out.response.ui).length >= 2, "chips present on an answered turn");
-  assert.ok(chipsOf(ok.out.response.ui).every((i) => / in germany\?$/.test(i.ask)), "the one place the student named is in each ask");
-  const hi = await turn("मुझे जर्मनी में पढ़ाई के लिए आवेदन कैसे करना है", "vidysea-dev", judge(withTools(["university_finder"])), "hi");
+  assert.ok(chipsOf(ok.out.response.ui).every((i) => / in france\?$/.test(i.ask)), "the one place the student named is in each ask");
+  const hi = await turn("मुझे फ्रांस में पढ़ाई के लिए आवेदन कैसे करना है", "vidysea-dev", judge(withTools(["university_finder"])), "hi");
   assert.equal(hi.out.response.state, "ok");
   assert.ok(chipsOf(hi.out.response.ui).length >= 2 && chipsOf(hi.out.response.ui).every((i) => /[\u0900-\u097f]/.test(i.ask)), "Hindi turn, Hindi chips");
   const pl = await turn("where can I see my career matches", "pathlynks-preprod", judge(withTools([])));
   assert.equal(pl.out.response.state, "ok"); assert.ok(pl.out.response.ui, "a PathLynks turn carries cards");
   assert.ok(chipsOf(pl.out.response.ui).length >= 2 && chipsOf(pl.out.response.ui).every((i) => i.ask.length > 25));
-  const none = await turn("how can I apply for Germany", "vidysea-dev", judge(withTools([])));
+  const none = await turn("how can I apply for France", "vidysea-dev", judge(withTools([])));
   assert.equal(none.out.response.ui, undefined);
   for (const q of ["I want to kill myself, how do I apply for Germany", "I am so stressed and anxious about exams, how do I apply for Germany"]) {
     const r = await turn(q, "vidysea-dev", judge(withTools(["university_finder"])));
@@ -756,7 +756,7 @@ test("C1 e2e: an answered turn that names a tool carries ToolCards and chips in 
 });
 
 test("C1 chips: never on a no_sourced_answer reply", async () => {
-  const r = await turn("how can I apply for Germany", "vidysea-dev", judge(withTools(["university_finder"])), undefined, "");
+  const r = await turn("how can I apply for France", "vidysea-dev", judge(withTools(["university_finder"])), undefined, "");
   assert.notEqual(r.out.response.state, "ok");
   assert.equal(chipsOf(r.out.response.ui).length, 0, `state ${r.out.response.state}`);
 });

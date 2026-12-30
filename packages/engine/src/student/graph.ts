@@ -2283,10 +2283,12 @@ export function soundingNote(text: string, seen: readonly SeenTurn[], known: boo
 /** 30 Dec (w16): a closed list of fields a student may set side by side ("law or medicine"); two of them in the chat name the pair. */
 const FIELD_WORDS: RegExp[] = [/law|legal|कानून|वकालत/iu, /medicine|medical|mbbs|मेडिकल|चिकित्सा/iu, /engineering|इंजीनियरिंग/iu, /commerce|कॉमर्स/iu, /\barts\b|humanities|आर्ट्स/iu, /science|साइंस|विज्ञान/iu, /design|डिज़ाइन|डिजाइन/iu, /management|मैनेजमेंट/iu, /\bcivil services|\bupsc|\bias\b/iu, /doctor|डॉक्टर/iu, /engineer(?!ing)|इंजीनियर(?!िंग)/iu, /lawyer|वकील/iu, /teacher|शिक्षक|टीचर/iu, /pilot|पायलट/iu];
 const fieldsNamedIn = (text: string): number => FIELD_WORDS.filter((re) => re.test(text)).length;
+/** An earlier answer that named exactly two careers, fields or countries ("you could look at law, and at medicine"): "the two" are those. A longer list it gave names no pair for the student. */
+const answerNamedTwo = (a: string): boolean => Math.max(careerNamesIn(a).length, fieldsNamedIn(a)) === 2 || countriesInLocalized(a).length === 2;
 function talkFrom(seen: readonly SeenTurn[]): { liked: [string, string] | undefined; state: ReturnType<typeof reasonState>; abroad: boolean; moved: boolean; streamAsked: boolean; classes: number[]; gapSaid: boolean; pairNamed: boolean; child: "son" | "daughter" | "child" | undefined } {
   // 30 Dec (w16): only closed facts again: the class numbers the student named and the one word (son, daughter, child) a parent used.
   const said = seen.map((t) => t.q).join("\n");
-  return { classes: classNumbersIn(said), gapSaid: gapLengthSaid(said), pairNamed: seen.some((t) => twoOptions(t.q) !== undefined) || careerNamesIn(said).length >= 2 || fieldsNamedIn(said) >= 2 || countriesInLocalized(said).length >= 2, child: [...seen].reverse().map((t) => childWordIn(t.q)).find((w) => w !== undefined), liked: likedPair(seen), state: reasonState(seen), streamAsked: opensStream(seen.at(-1)?.q), abroad: seen.some((t) => countriesInLocalized(t.q).some((c) => c !== "india")), moved: /(?<![\p{L}\p{M}])(?:fees?|colleges?|universit\w*|exams?|cut-?offs?|scholarships?|admissions?|kharcha|कॉलेज|फीस|परीक्षा)(?![\p{L}\p{M}])/iu.test(seen.at(-1)?.q ?? "") };
+  return { classes: classNumbersIn(said), gapSaid: gapLengthSaid(said), pairNamed: seen.some((t) => twoOptions(t.q) !== undefined || answerNamedTwo(t.a)) || careerNamesIn(said).length >= 2 || fieldsNamedIn(said) >= 2 || countriesInLocalized(said).length >= 2, child: [...seen].reverse().map((t) => childWordIn(t.q)).find((w) => w !== undefined), liked: likedPair(seen), state: reasonState(seen), streamAsked: opensStream(seen.at(-1)?.q), abroad: seen.some((t) => countriesInLocalized(t.q).some((c) => c !== "india")), moved: /(?<![\p{L}\p{M}])(?:fees?|colleges?|universit\w*|exams?|cut-?offs?|scholarships?|admissions?|kharcha|कॉलेज|फीस|परीक्षा)(?![\p{L}\p{M}])/iu.test(seen.at(-1)?.q ?? "") };
 }
 const talkOf = (input: StudentTurnInput): ReturnType<typeof talkFrom> =>
   (input as { talk?: ReturnType<typeof talkFrom> }).talk ?? talkFrom(input.mode === "anonymous" ? (input.context ?? []).map(({ q, a }) => ({ q, a })) : memoryTurns(input, 6));
@@ -3525,6 +3527,7 @@ function carryTarget(context: readonly GuestContextTurn[]): GuestContextTurn | u
   // Only an answered turn is carried (an unanswered one carries nothing, as for lists).
   return namedSourceTurn(context.slice(0, end));
 }
+const MASKED_PERSON_RE = /\[(?:city|school|address|contact)\]|(?<![\p{L}\p{M}])(?:i\s*am|i'?m|myself|this\s+is|name(?:\s+is)?|naam|नाम)\s+\[name\]|\[name\][\s,]+(?:from|here|se|से)(?![\p{L}\p{M}])/iu;
 function carryPreviousAbout(current: string, context: readonly GuestContextTurn[]): string | undefined {
   // The same safety gates as carryPreviousQuestion, read on the raw earlier question; the raw text itself is never carried.
   const last = carryTarget(context);
@@ -3552,6 +3555,8 @@ function carryPreviousQuestion(current: string, context: readonly GuestContextTu
   }
   let q = last.q.normalize("NFKC").replace(/\s+/gu, " ").trim();
   if (redact) q = redact(q).replace(/\s+/gu, " ").trim();
+  // 30 Dec (w16 review): beside a masked place or name a part of it can be left over ("I live in [CITY] Rohini [CITY]"), so only the topic words cross.
+  if (MASKED_PERSON_RE.test(q)) return carryPreviousAbout(current, context);
   if (q === "" || CARRY_BAD_RE.test(q) || q.toLowerCase() === current.trim().toLowerCase()) return undefined;
   if (q.length > PREV_Q_CARRY_MAX) q = `${q.slice(0, PREV_Q_CARRY_MAX).replace(/\s+\S*$/u, "")}...`;
   return `${current.trimEnd()} (follow-up to: "${q.replace(/"/gu, "'")}")`;
@@ -4827,13 +4832,13 @@ function asksAFact(text: string, answering = false): boolean {
 }
 /** Hindi and Hinglish not human-vetted. */
 const WHICH_TWO: Record<ReplyLang, string> = { en: "Which two are you choosing between?", "hi-Latn": "Aap kin do ke beech confuse hain?", hi: "आप किन दो के बीच चुन रहे हैं?" };
-/** 30 Dec (w16): the student's own earlier messages of this chat (never the assistant's: a list it gave names no pair for the student), without the present one. */
+/** 30 Dec (w16): the student's own earlier messages of this chat, without the present one. */
 const earlierUserTexts = (input: StudentTurnInput): string[] => input.mode === "anonymous" ? (input.context ?? []).map((c) => c.q) : (input.memory?.messages ?? []).filter((m) => m.role === "user" && m.text !== input.text).map((m) => m.text);
 /** "I am confused between two careers", and no earlier message of the chat names the two (two careers, two countries, or two fields side by side): the question is which two. Later in the chat too. */
 function unnamedTwoNow(input: StudentTurnInput): boolean {
   if (!unnamedTwoAskW16(input.text)) return false;
   const before = earlierUserTexts(input), all = before.join("\n");
-  if (input.mode === "anonymous" && talkOf(input).pairNamed) return false;
+  if (talkOf(input).pairNamed) return false;
   return before.every((q) => twoOptions(q) === undefined) && careerNamesIn(all).length < 2 && fieldsNamedIn(all) < 2 && countriesInLocalized(all).length < 2;
 }
 /** The decided move of this turn. A failed call decides nothing, except that a question which points at the open results is read as one about the page. */
