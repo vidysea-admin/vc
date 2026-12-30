@@ -8651,22 +8651,38 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const called = (r: ShortlistPick): string => `${r.programme} (${r.university})`;
     const same = (a: ShortlistPick, b: ShortlistPick): boolean => exploreWords(called(a)) === exploreWords(called(b));
     const listed = ownShortlist(input.memory?.facts ?? []);
-    const ask = async (q: SiteSearch): Promise<ShortlistPick[] | undefined> => {
+    /** `wait.timedOut` is set only when the site's search ran out of its time (an aborted wait); a refusal (4xx/5xx), an unreadable body or no time left to ask is not a time-out. */
+    const ask = async (q: SiteSearch, wait?: { timedOut: boolean }): Promise<ShortlistPick[] | undefined> => {
       const timeoutMs = Math.min(SHORTLIST_SEARCH_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS);
-      return timeoutMs >= SITE_SEARCH_TIMEOUT_MS ? timedStage("site_search", async () => shortlistRows(await site.search(q, { timeoutMs }))).catch(() => undefined) : undefined;
+      return timeoutMs >= SITE_SEARCH_TIMEOUT_MS ? timedStage("site_search", async () => shortlistRows(await site.search(q, { timeoutMs }))).catch((e: unknown) => {
+        const name = typeof e === "object" && e !== null ? (e as { name?: unknown }).name : undefined;
+        if (wait && (name === "AbortError" || name === "TimeoutError")) wait.timedOut = true;
+        return undefined;
+      }) : undefined;
     };
     // The quick search (the university's own name) answers first. It stands only when exactly this university gave the match, written in full by the student, with a list that was
     // not cut at its page size; anything else, or no answer, goes on to the full search below.
     const early = guest ? undefined : turnScreenScope.getStore()?.shortlist;
-    const quickRows = early && names.length > 0 && names.every((n) => exploreWords(n).includes(exploreWords(early.uni))) ? await withinMs(early.run, QUICK_SEARCH_WAIT_MS) : undefined;
-    const quick = quickRows && look(quickRows);
+    const quickAsked = early !== undefined && names.length > 0 && names.every((n) => exploreWords(n).includes(exploreWords(early.uni)));
+    const quickRows = quickAsked ? await withinMs(early.run, QUICK_SEARCH_WAIT_MS) : undefined;
     // 30 Dec (w17 S-26): "University of Göttingen" is listed as "Georg August University of Göttingen": the longer name stands too when the site gave no other university, it ENDS in the words written and what stands before is no word for another kind of place ("Delhi University of Technology", "Technical University of Berlin" are others). The card shows it.
-    const onlyOne = quickRows !== undefined && new Set(quickRows.map((x) => x.universityId)).size === 1;
-    const isNamed = (r: ShortlistPick): boolean => exploreWords(early!.uni).includes(exploreWords(r.university)) || (onlyOne && exploreWords(r.university).endsWith(exploreWords(early!.uni)) && !OTHER_PLACE_RE.test(exploreWords(r.university).slice(0, -exploreWords(early!.uni).length)));
-    const quickSure = quick !== undefined && quick.found.length > 0 && quick.missed.length === 0 && !quick.more &&
-      quick.found.every((r) => isNamed(r) && quickRows!.filter((x) => x.universityId === r.universityId).length < 20);
-    let rows = quickSure ? quickRows : await ask(search);
-    let seen = quickSure ? quick! : look(rows ?? []);
+    const quickStands = (got: ShortlistPick[] | undefined): { rows: ShortlistPick[]; seen: SeveralPicks } | undefined => {
+      const quick = got && look(got);
+      const onlyOne = got !== undefined && new Set(got.map((x) => x.universityId)).size === 1;
+      const isNamed = (r: ShortlistPick): boolean => exploreWords(early!.uni).includes(exploreWords(r.university)) || (onlyOne && exploreWords(r.university).endsWith(exploreWords(early!.uni)) && !OTHER_PLACE_RE.test(exploreWords(r.university).slice(0, -exploreWords(early!.uni).length)));
+      return got && quick && quick.found.length > 0 && quick.missed.length === 0 && !quick.more && quick.found.every((r) => isNamed(r) && got.filter((x) => x.universityId === r.universityId).length < 20) ? { rows: got, seen: quick } : undefined;
+    };
+    const stands = quickStands(quickRows);
+    const timedOut = { timedOut: false };
+    let rows = stands ? stands.rows : await ask(search, timedOut);
+    let seen = stands ? stands.seen : look(rows ?? []);
+    // 30 Dec (w20 search): the site's first search for a university can take 8 s or more and then answers in about a second. When the wait ran out and time is left, the quick search's own
+    // answer (it may have come meanwhile) is read by the same rules, else the same search is asked ONE more time with what is left of the turn. A refusal or a bad body is not asked again.
+    if (rows === undefined && timedOut.timedOut) {
+      const late = quickAsked ? quickStands(await withinMs(early.run, 0)) : undefined;
+      rows = late ? late.rows : await ask(search);
+      seen = late ? late.seen : look(rows ?? []);
+    }
     // One search for several names may hold only some of them: each one that is missing gets a search of its own before the chat says that it is not there.
     const unread = new Set<string>();
     if (rows !== undefined && seen.missed.length > 0) {
