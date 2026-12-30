@@ -48,15 +48,19 @@ const ASKS: [string, { q: string; a: string }[]][] = [
   ["क्या यह मुफ़्त है?", ABOUT], ["क्या यह मुफ्त है", ABOUT],
 ];
 for (const [name, decide] of DEC) {
-  test(`w21 price (decide ${name}): an ask for Vidysea's price opens the Packages page beside the chat, with no price in the reply`, async () => {
+  test(`w21 price (decide ${name}): an ask for Vidysea's price opens the Packages page and keeps its button, with no price in the reply`, async () => {
     for (const [q, ctx] of ASKS) {
       const r = await guest(q, ctx, { decide });
       assert.equal(r.state, "ok", q);
       assert.equal(r.action?.type, "open", `${q}: ${r.message}`);
       assert.match(r.action!.url, /\/packages$/u, q);
       assert.doesNotMatch(r.message, NO_PRICE, `${q}: ${r.message}`);
-      assert.match(r.message, /open beside the chat|khul gaya hai|खुल गया है/u, `${q}: ${r.message}`);
-      assert.doesNotMatch(JSON.stringify(r.ui ?? {}), /\/packages/u, `no second button: ${q}`);
+      // Review: the whole answer (free to search, packages paid, the page) in ONE language, and nothing that is false when the widget keeps the page (typed text, a call, a phone).
+      const hindi = /[\u0900-\u097F]/u.test(q), hinglish = /^k(?:ya|itne)/u.test(q);
+      assert.match(r.message, hindi ? /खोजना मुफ़्त है.*पैकेज के पैसे लगते हैं[\s\S]*पेज यह रहा/u : hinglish ? /khojna free hai.*packages paid hain[\s\S]*page yeh raha/u : /is free and needs no account\. The counselling packages are paid\.[\s\S]*Here is the Packages/u, `${q}: ${r.message}`);
+      assert.doesNotMatch(r.message, /beside|is open|khul gaya|खुल गया|बगल/u, q);
+      if (hindi || hinglish) assert.doesNotMatch(r.message, /Not sure|is free and needs|are paid/u, `no English line: ${q}`);
+      assert.match(JSON.stringify(r.ui ?? {}), /\/packages/u, `the card's button stays for when the page cannot move: ${q}`);
     }
   });
   test(`w21 price (decide ${name}): the site_help route opens it too`, async () => {
@@ -68,7 +72,7 @@ for (const [name, decide] of DEC) {
     const misses: [string, { q: string; a: string }[], string?][] = [
       ["What is Vidysea?", []], ["is it free to study in Germany?", ABOUT], ["how much does it cost to study in Canada", ABOUT],
       ["fees kitni hai", ABOUT], ["Germany mein padhai free hai kya", ABOUT], ["क्या जर्मनी में पढ़ाई मुफ़्त है?", ABOUT],
-      ["is it free?", [{ q: "Tell me about studying in Germany", a: "Germany has many public universities." }]], ["is it free?", []], ["Vidysea fees for studying in Germany", []],
+      ["is it free?", [{ q: "Tell me about studying in Germany", a: "Germany has many public universities." }]], ["is it free?", []], ["Vidysea fees for studying in Germany", []], ["Vidysea fee for MBA", []], ["Vidysea cost for nursing", []],
       ["kya ye free hai", [{ q: "mujhe engineering ke baare mein batao", a: "Engineering has many branches." }]],
       ["is it free?", ABOUT, "pathlynks-preprod"], ["Vidysea packages price", [], "pathlynks-preprod"],
     ];

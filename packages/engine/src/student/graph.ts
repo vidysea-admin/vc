@@ -7058,7 +7058,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (allowUi) {
         const guest = s.input.mode === "anonymous";
         // Review 3 Dec: a host that turned sign-in invitations off gets no card for a signed-in tool (the card's note and link would bring the invitation back).
-        const named = toolsInSources(r.sources).filter((t) => !(s.input.mode === "anonymous" && s.input.invite === false && t.auth === "signed-in") && !(priceLine !== undefined && t.id === "page_packages"));
+        // 30 Dec (w21): the price answer always carries the Packages card: its button is the way in when the widget keeps the page where it is.
+        const named = (priceLine !== undefined && openPage !== undefined ? [openPage] : toolsInSources(r.sources)).filter((t) => !(s.input.mode === "anonymous" && s.input.invite === false && t.auth === "signed-in"));
         // 28 Dec: a signed-in PathLynks student's own "which stream / subjects" question is answered in the chat; the page made for it is offered under the answer.
         const forSubjects = s.input.mode === "authenticated" && !noToolReply && named.length === 0 && ownSubjectQuestion(s.typedText ?? s.input.text) ? toolsForSite(["subject_selection"], s.input.auth.tenantId) : [];
         const tools = named.length > 0 ? named : forSubjects;

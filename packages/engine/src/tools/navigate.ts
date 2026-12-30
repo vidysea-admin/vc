@@ -1764,13 +1764,14 @@ export function vidyseaFreeFollowUp(text: string): boolean {
   const own = (text ?? "").split(OWN_CARRY)[0]!.normalize("NFC");
   return own.length <= 120 && FREE_ASK.test(own);
 }
+/** The whole answer in the student's language. It says "here is the page", never "it is open": the widget keeps the page when the student has typed something there or a call runs, and the card's button stays then. */
 const PRICES_OPEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
-  en: "The Packages page is open beside the chat. Each package's price is shown there.",
-  "hi-Latn": "Packages ka page chat ke saath khul gaya hai. Har package ki price wahin dikhai gayi hai.",
-  hi: "पैकेज का पेज चैट के बगल में खुल गया है। हर पैकेज की कीमत वहीं दिखाई गई है।",
+  en: `Searching universities and programmes is free and needs no account. The counselling packages are paid.\n\nHere is the Packages & Pricing page: each package's price is shown there, and you can see it without an account. If you are not sure which one fits, ask the team on the contact page (${VIDYSEA_PREPROD}/contact).`,
+  "hi-Latn": `Vidysea par universities aur programmes khojna free hai, iske liye account bhi nahi chahiye. Counselling packages paid hain.\n\nPackages & Pricing ka page yeh raha: har package ki price wahin likhi hai, aur ise bina account ke dekh sakte hain. Kaunsa package theek rahega, yeh contact page (${VIDYSEA_PREPROD}/contact) par team se pooch sakte hain.`,
+  hi: `Vidysea पर यूनिवर्सिटी और प्रोग्राम खोजना मुफ़्त है, इसके लिए अकाउंट भी नहीं चाहिए। काउंसलिंग के पैकेज के पैसे लगते हैं।\n\nपैकेज और उनकी कीमतों का पेज यह रहा: हर पैकेज की कीमत वहीं लिखी है, और इसे बिना अकाउंट के देख सकते हैं। कौन सा पैकेज ठीक रहेगा, यह संपर्क पेज (${VIDYSEA_PREPROD}/contact) पर टीम से पूछ सकते हैं।`,
 });
 /**
- * The reply with its Packages line turned into "the page is open", or undefined when this turn is not a Vidysea price ask or the reply is not the
+ * The price answer that goes with the opened Packages page, or undefined when this turn is not a Vidysea price ask or the reply is not the
  * fixed pricing answer. `prevQ` is the question before this one (a bare "is it free?" means Vidysea only after a Vidysea question).
  */
 export function vidyseaPriceOpen(text: string, prevQ: string | undefined, message: string, lang: "en" | "hi-Latn" | "hi"): string | undefined {
@@ -1780,10 +1781,9 @@ export function vidyseaPriceOpen(text: string, prevQ: string | undefined, messag
   const about = /vidysea/iu.test(prev) || vidyseaOverviewGuidance(prev) !== undefined;
   // The judge's site_help route gives the same fixed answer to free phrasing ("tell me what Vidysea costs"): it names Vidysea and a price word, and no degree, course or place.
   const loose = own.length <= 160 && /vidysea/iu.test(own) && /pric|packages?|plans?|subscription|\bcosts?\b|charges?|\bfees?\b|paise|\bfree\b|मुफ़्त|मुफ्त|कीमत/iu.test(own) &&
-    !/study|studying|degree|course|programme|program\b|universit|college|admission|tuition|visa|scholarship|abroad\s+in|germany|canada|usa|uk\b|australia|ireland|पढ़ाई|कोर्स/iu.test(own);
+    !/study|studying|degree|course|programme|program\b|universit|college|admission|tuition|visa|scholarship|abroad\s+in|germany|canada|usa|uk\b|australia|ireland|पढ़ाई|कोर्स/iu.test(own) && fieldIn(own) === undefined;
   if (!(vidyseaPricingAsk.test(own) || loose || (about && vidyseaFreeFollowUp(own)))) return undefined;
-  const first = PRICING_MESSAGE.split("\n")[0]!;
-  return message.includes(first) ? message.replace(first, () => PRICES_OPEN[lang]) : undefined;
+  return message.includes(PRICING_MESSAGE.split("\n")[0]!) ? PRICES_OPEN[lang] : undefined;
 }
 
 /** Public Vidysea destinations verified on dev-new. Match the whole question and never echo visitor data. */
