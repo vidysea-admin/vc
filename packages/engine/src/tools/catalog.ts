@@ -2126,6 +2126,29 @@ export function guideAskChips(ask: string | undefined, lang: Lang): { label: str
     hi: [["बैचलर्स", "मेरी योजना बैचलर्स की है"], ["मास्टर्स", "मेरी योजना मास्टर्स की है"]] } as const)[lang];
   return rows.map(([label, a]) => ({ label, ask: a }));
 }
+/** 30 Dec (w16 X2, S-13): what a signed-in student saved about the study plan. A value that only waits for the student's yes is never in it. */
+export interface SavedPlan { readonly subject?: string; readonly level?: "bachelor" | "master"; readonly intake?: string }
+export const savedPlanKnown = (p: SavedPlan): boolean => p.subject !== undefined || p.intake !== undefined;
+const intakeName = (v: string): string => (/intake|इनटेक/iu.test(v) ? v : dmy(`the ${v} intake`, `${v} intake`, `${v} इनटेक`, "en"));
+/** One short sentence at the top of the steps or the documents: the saved subject and intake, said back. undefined when neither is saved. */
+export function savedPlanLead(p: SavedPlan, lang: Lang): string | undefined {
+  const { subject: s, intake: i } = p;
+  if (s !== undefined && i !== undefined) return dmy(`You saved ${s} and ${intakeName(i)}, so check each step against that plan.`, `Aapne ${s} aur ${i} intake save kiya hai, isliye har step ko isi plan se milaiye.`, `आपने ${s} और ${i} इनटेक सेव किया है, इसलिए हर स्टेप को इसी प्लान से मिलाइए।`, lang);
+  if (s !== undefined) return dmy(`You saved ${s}, so check each step against that course.`, `Aapne ${s} save kiya hai, isliye har step ko isi course se milaiye.`, `आपने ${s} सेव किया है, इसलिए हर स्टेप को इसी कोर्स से मिलाइए।`, lang);
+  if (i !== undefined) return dmy(`You saved ${intakeName(i)}, so check each deadline against it.`, `Aapne ${i} intake save kiya hai, isliye har deadline ko usi se milaiye.`, `आपने ${i} इनटेक सेव किया है, इसलिए हर तारीख़ को उसी से मिलाइए।`, lang);
+  return undefined;
+}
+/** The question back for a signed-in student with a saved plan: the next detail that is not saved (level, subject, intake), or undefined when all three are. */
+export function savedPlanAsk(p: SavedPlan, lang: Lang): string | undefined {
+  if (p.level === undefined) return dmy("Are you planning a bachelor's or a master's?", "Aap bachelor's plan kar rahe hain ya master's?", "आप बैचलर्स की सोच रहे हैं या मास्टर्स की?", lang);
+  if (p.subject === undefined) return dmy("Which subject do you want to study?", "Aap kaunsa subject padhna chahte hain?", "आप कौन सा विषय पढ़ना चाहते हैं?", lang);
+  if (p.intake === undefined) return dmy("Which intake are you aiming for?", "Aap kaun se intake ka plan bana rahe hain?", "आप किस इनटेक की योजना बना रहे हैं?", lang);
+  return undefined;
+}
+/** Does this question back ask for a detail that is saved? */
+export const asksSavedDetail = (ask: string, p: SavedPlan): boolean =>
+  (p.level !== undefined && /bachelor|master|बैचलर|मास्टर/iu.test(ask)) || (p.subject !== undefined && /(?:which|what)\s+(?:subject|course|field|programme|program|degree)|(?:kaunsa|kaun\s+sa|konsa)\s+(?:subject|course|field)|कौन\s*सा\s+(?:विषय|कोर्स)|subject\s+(?:do|would)/iu.test(ask))
+  || (p.intake !== undefined && /intake|इनटेक|(?:which|what)\s+(?:month|semester|term|season)|kis\s+(?:month|semester)/iu.test(ask));
 
 /** Fixed text added to the model and web question: the model uses this figure and no other amount for it. */
 /** 24 Dec (T-13, S-13): "what documents do I need?" for a degree abroad was answered with the visa papers only. */

@@ -1354,7 +1354,7 @@ for (const withGrounding of [true, false]) {
     const grounded = new MockGroundedAnswerer(groundedOk({ text: "OUT_OF_SCOPE" }));
     const provider = guidanceProvider({ answer: "Most students choose a stream by matching it to the careers they like.", inScope: true });
     const { d } = deps({ kb: noSourceKb(), provider, ...(withGrounding ? { grounding: grounded } : {}) });
-    const out = await runStudentTurn(d, turn("Which stream should I choose after 10th?"));
+    const out = await runStudentTurn(d, turn("What do most students consider when picking a stream?"));
     assert.notEqual(out.response.message, TOPIC_DECLINE_TEXT);
     assert.match(out.response.message, /choose a stream/u);
     assert.equal(guidanceCalls(provider).length, 1);
