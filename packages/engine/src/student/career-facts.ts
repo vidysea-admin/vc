@@ -311,7 +311,8 @@ const topOf = (c: Career): number => c.high ?? c.years;
 const sameRange = (a: Career, b: Career): boolean => a.years === b.years && topOf(a) === topOf(b);
 /** Rows that overlap the lowest row stand with it as "about the same"; the others are ranked after it, each group by its own lowest row (no chaining). */
 function groups(options: readonly Career[]): Career[][] {
-  const left = [...options].sort((a, b) => a.years - b.years), out: Career[][] = [];
+  // 30 Dec (w17): the anchor is the row with the lowest figure AND the lowest top, so a row that only touches the range of a longer one ("3 to 4 years") never pulls a 4-year row into "about the same".
+  const left = [...options].sort((a, b) => a.years - b.years || topOf(a) - topOf(b)), out: Career[][] = [];
   while (left.length > 0) {
     const anchor = left[0]!;
     const g = left.filter((o) => o.years <= topOf(anchor));
@@ -341,7 +342,9 @@ export function yearsComparison(options0: readonly YearsOption[], lang: ReplyLan
     const fig = figureText(g0[0]!, lang), many = g0.length > 1;
     head = l === "en" ? `${def} ${names0} ${many ? "need" : "needs"} the least study, usually ${fig}${end}` : l === "hl" ? `${def} ${names0} mein sabse kam padhai lagti hai, aam taur par ${fig}${end}` : `${def} ${names0} में सबसे कम पढ़ाई लगती है, आमतौर पर ${fig}${end}`;
   } else head = l === "en" ? `${def} ${names0} take about the same study, the least of these${end}` : l === "hl" ? `${def} ${names0} mein lagbhag barabar padhai lagti hai, in sabmein sabse kam${end}` : `${def} ${names0} में लगभग बराबर पढ़ाई लगती है, इन सबमें सबसे कम${end}`;
-  const lines = gs.flat().map((o) => `- ${cap(nameOf(o))}: ${figureText(o, lang)} (${route(o)})`);
+  // 30 Dec (w17): the actuary's full qualification stays its figure; the 3-year degree that lets work start is said on its own line, so no row hides the other basis.
+  const start = (o: Career): string => (o.name === "actuary" ? { en: "; a 3-year degree to start", hl: "; 3 saal ki degree se shuru", hi: "; 3 साल की डिग्री से शुरू" }[l] : "");
+  const lines = gs.flat().map((o) => `- ${cap(nameOf(o))}: ${figureText(o, lang)} (${route(o)})${start(o)}`);
   return `${head}\n${lines.join("\n")}`;
 }
 
@@ -647,6 +650,30 @@ export function sportsCareerReply(question: string, lang: ReplyLang): { text: st
   return { text: r.text, ask: r.ask, chips: r.chips.map((c) => ({ ...c })), sources: SPORTS_SOURCES.map((x) => ({ ...x })) };
 }
 
+// ---- 30 Dec (w17): "what does a drone pilot do and how do I become one?" and "how much does it pay?" ----
+// Read by the dispatcher on 30 Dec 2026 (asOf 30 Dec 2026): Drone Rules 2021, rule 33 (https://egazette.gov.in/WriteReadData/2021/229221.pdf): age 18 to 65, Class 10 pass from a recognised
+// board, training at an authorised remote pilot training organisation and its tests; the organisation then applies for the Remote Pilot Certificate. Since the 2022 amendment the
+// certificate is enough, no separate licence (http://civilaviation.gov.in/sdit-section). Pay: no official figure was found; a fixed pay reply was left out because the model path of "how much does it pay?" is pinned by w16-address.
+const DRONE_SOURCES: readonly Source[] = Object.freeze([
+  { id: "drone-rules-2021", kind: "web", title: "Drone Rules, 2021 (rule 33, remote pilot certificate)", url: "https://egazette.gov.in/WriteReadData/2021/229221.pdf" },
+  { id: "drone-civil-aviation", kind: "web", title: "Ministry of Civil Aviation · Drones", url: "https://civilaviation.gov.in/sdit-section" },
+] as Source[]);
+const DRONE_PILOT_RE = /(?<![\p{L}\p{M}])drone\s+pilots?(?![\p{L}\p{M}])|ड्रोन\s+पायलट/iu;
+const DRONE_BOTH_RE = /(?:what\s+(?:does|do)|kya\s+(?:kaam\s+)?karta|क्या\s+(?:काम\s+)?करता)[\s\S]*(?:how\s+(?:do|can|to)|kaise|कैसे)[\s\S]*(?:becom|ban|बन)/iu;
+const DRONE_WORK = {
+  en: { text: "A drone pilot plans a flight, checks the drone and the airspace rules, flies it (or watches an automatic flight) and brings back photos, maps or crop data\nTo become one in India:\n- Age: 18 to 65\n- Class 10 pass from a recognised board\n- Training: at an authorised remote pilot training organisation, then its tests\n- Certificate: the training organisation applies for your Remote Pilot Certificate; since 2022 that certificate is enough, no separate licence\nSource: Drone Rules 2021, rule 33", ask: "Which kind of drone work draws you most: mapping, farming or filming?" },
+  hl: { text: "Drone pilot flight plan karta hai, drone aur airspace ke rules check karta hai, drone udata hai (ya automatic flight dekhta hai) aur photos, maps ya fasal ka data laata hai\nIndia mein drone pilot banne ke liye:\n- Umar: 18 se 65 saal\n- Manyata prapt board se 10th pass\n- Training: authorised remote pilot training organisation mein, phir uske tests\n- Certificate: training organisation aapke Remote Pilot Certificate ke liye apply karta hai; 2022 ke baad wahi certificate kaafi hai, alag licence nahi\nSource: Drone Rules 2021, rule 33", ask: "Drone ka kaunsa kaam aapko zyada pasand hai: mapping, kheti ya filming?" },
+  hi: { text: "ड्रोन पायलट उड़ान की योजना बनाता है, ड्रोन और हवाई क्षेत्र के नियम जाँचता है, ड्रोन उड़ाता है (या अपने-आप चलती उड़ान पर नज़र रखता है) और फ़ोटो, नक्शे या फ़सल का डेटा लाता है\nभारत में ड्रोन पायलट बनने के लिए:\n- उम्र: 18 से 65 साल\n- मान्यता प्राप्त बोर्ड से 10वीं पास\n- ट्रेनिंग: अधिकृत रिमोट पायलट ट्रेनिंग संस्था में, फिर उसके टेस्ट\n- सर्टिफ़िकेट: ट्रेनिंग संस्था आपके रिमोट पायलट सर्टिफ़िकेट के लिए आवेदन करती है; 2022 के बाद वही सर्टिफ़िकेट काफ़ी है, अलग लाइसेंस नहीं\nस्रोत: ड्रोन नियम 2021, नियम 33", ask: "ड्रोन का कौन-सा काम आपको ज़्यादा पसंद है: मैपिंग, खेती या फ़िल्मिंग?" },
+} as const;
+/** The checked reply to a drone pilot ask: what the work is and how to become one (both parts); undefined for any other ask. */
+export function dronePilotReply(question: string, lang: ReplyLang): FixedGuestReply | undefined {
+  const own = question.split(" (about the earlier question: ")[0]!.normalize("NFC");
+  if (!DRONE_PILOT_RE.test(own) && !DRONE_PILOT_RE.test(question)) return undefined;
+  const l = lng(lang);
+  if (DRONE_PILOT_RE.test(own) && DRONE_BOTH_RE.test(own)) return { ...DRONE_WORK[l], chips: [], sources: withSources(DRONE_SOURCES), general: false };
+  return undefined;
+}
+
 // ---- 30 Dec (w16 X3): checked guest replies, the same words on every device, no model call ----
 // Pages read on 30 Dec 2026: IAI "What does an actuary do?" (actuariesindia.org/what-does-actuaries-do), UPSC examination calendar (lists the Indian Economic Service /
 // Indian Statistical Service Examination), NID admissions (DAT), NATA (nata.in), AICTE Approval Process Handbook 2024-27 clause 6.13 (a diploma holder of an Indian institution may
@@ -870,6 +897,8 @@ export function mathsNeedLine(question: string, lang: ReplyLang): string {
 export function guestFixedReply(question: string, lang: ReplyLang, state: ReasonState = { told: false, asked: false }): FixedGuestReply | undefined {
   const sports = sportsCareerReply(question, lang);
   if (sports !== undefined) return { ...sports, general: false };
+  const drone = dronePilotReply(question, lang);
+  if (drone !== undefined) return drone;
   const stream = streamGuide(question, state, lang);
   if (stream !== undefined) return stream;
   const topic = careerListTopic(question);

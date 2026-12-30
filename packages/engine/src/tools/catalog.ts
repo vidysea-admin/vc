@@ -864,7 +864,11 @@ export function withoutAssumedClass(text: string, given: readonly number[]): str
       if (to === "article" || to === "your") {
         s = s.replace(re, (all: string, ...a: unknown[]) => {
           const g = a.at(-1) as Record<string, string | undefined>;
-          return given.includes(classOfFix(g)) ? all : to === "your" ? `${g.your!} ` : `${g.art![0] === "A" ? "A" : "a"} student`;
+          const whole = a.at(-2) as string, at = a.at(-3) as number;
+          // 30 Dec (w17): "Class 12" inside "after completing your Class 12 with Physics" is a step of the path, not a claim about the student: it is not cut where the next word would be left alone, and no cut leaves "your with".
+          const n = classOfFix(g);
+          const stepWord = /^\s*(?:with|in|and|or|from|then|to|for|at|on|by|of|after|before|exam|exams)(?![\p{L}\p{M}])/iu.test(whole.slice(at + all.length));
+          return given.includes(n) || (to === "your" && n === 12 && stepWord) ? all : to === "your" ? `${g.your!} ` : `${g.art![0] === "A" ? "A" : "a"} student`;
         });
         continue;
       }
