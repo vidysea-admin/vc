@@ -48,7 +48,7 @@ const low = (row: string): number => Number(/: (?:about )?(\d+)/u.exec(row)?.[1]
 
 test("w17 point 1: the lead never contradicts the order of the list (maths set)", () => {
   const q = `${FEW} (among software developer, financial analyst, data scientist, actuary)`;
-  for (const [lang, word] of [["en", /Financial analyst and software developer/u], ["hi-Latn", /Financial analyst aur software developer/u], ["hi", /Financial analyst और software developer|फाइनेंशियल/u]] as const) {
+  for (const [lang, word] of [["en", /Financial analyst needs the least study, usually 3 years; software developer can also take 3, or up to 4\./u], ["hi-Latn", /Financial analyst aur software developer/u], ["hi", /Financial analyst और software developer|फाइनेंशियल/u]] as const) {
     const t = yearsReplyFixed(q, "x", lang);
     const r = rows(t);
     assert.equal(r.length, 4, t);

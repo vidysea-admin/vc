@@ -341,6 +341,10 @@ export function yearsComparison(options0: readonly YearsOption[], lang: ReplyLan
   if (g0.length === 1 || g0.every((o) => sameRange(o, g0[0]!))) {
     const fig = figureText(g0[0]!, lang), many = g0.length > 1;
     head = l === "en" ? `${def} ${names0} ${many ? "need" : "needs"} the least study, usually ${fig}${end}` : l === "hl" ? `${def} ${names0} mein sabse kam padhai lagti hai, aam taur par ${fig}${end}` : `${def} ${names0} में सबसे कम पढ़ाई लगती है, आमतौर पर ${fig}${end}`;
+  } else if (g0.length > 1 && g0.slice(1).every((o) => o.years === g0[0]!.years && topOf(o) > topOf(g0[0]!) && sameRange(o, g0[1]!))) {
+    // 30 Dec (w18 T-03): "which needs the least?" got "about the same" for a 3-year row beside a 3 to 4 year one: the row that never takes longer is named, the other's own range stays beside it.
+    const rest = joinNames(g0.slice(1).map((o) => nameOf(o)), l), a = nameOf(g0[0]!), low = num(g0[0]!.years, l), top = num(topOf(g0[1]!), l);
+    head = l === "en" ? `${def} ${a} needs the least study, usually ${low} years; ${rest} can also take ${low}, or up to ${top}${end}` : l === "hl" ? `${def} ${a} mein sabse kam padhai lagti hai, aam taur par ${low} saal; ${rest} mein bhi ${low} saal lag sakte hain, ya ${top} saal tak${end}` : `${def} ${a} में सबसे कम पढ़ाई लगती है, आमतौर पर ${low} साल; ${rest} में भी ${low} साल लग सकते हैं, या ${top} साल तक${end}`;
   } else head = l === "en" ? `${def} ${names0} take about the same study, the least of these${end}` : l === "hl" ? `${def} ${names0} mein lagbhag barabar padhai lagti hai, in sabmein sabse kam${end}` : `${def} ${names0} में लगभग बराबर पढ़ाई लगती है, इन सबमें सबसे कम${end}`;
   // 30 Dec (w17): the actuary's full qualification stays its figure; the 3-year degree that lets work start is said on its own line, so no row hides the other basis.
   const start = (o: Career): string => (o.name === "actuary" ? { en: "; a 3-year degree to start", hl: "; 3 saal ki degree se shuru", hi: "; 3 साल की डिग्री से शुरू" }[l] : "");

@@ -44,6 +44,15 @@ test("29 Dec overlap: rows whose ranges overlap are about the same, never ranked
   assert.match(en, /- Pilot: 2 to 3 years/u); assert.match(en, /- Software developer: 3 to 4 years/u); assert.match(en, /- Journalist: 3 years/u);
   assert.doesNotMatch(en, /needs the least study/u);
 });
+test("30 Dec T-03: a 3-year career beside a 3 to 4 year one is named as the least, the other keeps its range", () => {
+  const q = `${FEW} (among data scientist, software engineer, actuary, financial analyst)`;
+  const en = yearsReplyFixed(q, "x", "en");
+  assert.match(en, /financial analyst needs the least study, usually 3 years; software engineer can also take 3, or up to 4\./iu, en);
+  assert.doesNotMatch(en, /about the same/u, en);
+  assert.match(en, /- Data scientist: 4 years/u); assert.match(en, /- Actuary: 5 to 8 years to qualify fully/u);
+  assert.match(yearsReplyFixed(q, "x", "hi-Latn"), /mein sabse kam padhai lagti hai, aam taur par 3 saal; .* mein bhi 3 saal lag sakte hain, ya 4 saal tak\./u);
+  assert.match(yearsReplyFixed(q, "x", "hi"), /में सबसे कम पढ़ाई लगती है, आमतौर पर 3 साल; .* में भी 3 साल लग सकते हैं, या 4 साल तक।/u);
+});
 test("29 Dec T-07: the real question, answered from the table in the student's own words, verdict first", () => {
   const exp = /^Engineering takes fewer years: usually 4 years, against about 5 and a half years for medicine \(4 and a half years of study plus 1 year of internship; a specialisation comes after that\)\. Years are counted after class 12/u;
   for (const q of ["Which takes the fewest years to study, engineering or medicine?", "Which takes the fewest years to study, engineering and medicine?", "Which of these takes the fewest years? (among engineering medicine)", "Which of these takes the fewest years? (among engineering, medicine)"]) {
