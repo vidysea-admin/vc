@@ -168,7 +168,9 @@ export { CRISIS_FORBIDDEN_PATTERNS, GUEST_WEB_RETRY_MAX_MS, SHORTLIST_CHAT_CHANG
 import { latinDigits as replyDigits, withoutBodyAddresses } from "./lang.js";
 import { withoutHindiToolBrackets, withHindiStreamNames, platformOfPartner as platformOfPartnerForText } from "../tools/catalog.js";
 export type { PathlynksResult, PathlynksPort, VidyseaReadonlyPort, VidyseaToolName, PathlynksToolName, StudentToolName, StudentTool, UnderstandOutput, DecideOutput, UnderstandTurnInput, DecideTurnInput, UnderstandRun, DecideRun, UnderstandMode, UnderstandEvent, StudentGraphConfig, CrisisFlagRecord, GapRecord, AnonymousCounterKind, GuestJudgeVerdict, GuestGateEvent, GuestJudgeReason, GuestContextTurn, StudentWriteKind, StudentAuth, StudentTurnInput, DraftAsk, TurnStage, LinkedSiteFact } from "./classify.js";
-import { soundingHint } from "./classify.js";
+import { soundingHint, childWordIn, unnamedTwoAsk as unnamedTwoAskW16 } from "./classify.js";
+import { girlFieldReply } from "./career-facts.js";
+import { classNumbersIn, gapLengthSaid, isLengthLabel, withoutAssumedClass, withoutTakenGapQuestion } from "../tools/catalog.js";
 import { COUNTRY_OWN_ASK_RES, COUNTRY_VALUE_BAD_RE, PROFILE_ASK_FACT_VETO, TARGET_COUNTRY_KEYS, isLibraryQuestion, isProfileAsk, ASKS_TO_BE_TOLD_RE, NAMES_FACT_RE, asksUnnamedInterest, asksLivingCost, asksCareersOnly, careerFitHint, OTHER_FIELD_QUALIFIERS, WANTS_PICK_RE, fieldChoice, fieldHint, likingBefore, listedOptions } from "./classify.js";
 import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, talkAspect, talkLabel, talkPoints, fitsPage, pageEvidence, pageFiltersLine, pageSummaryText, type SiteSearch } from "../tools/navigate.js";
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
@@ -2276,11 +2278,33 @@ export function soundingNote(text: string, seen: readonly SeenTurn[], known: boo
   return soundingHint(text, seen, known, (t) => careerFitHint(t) !== "" || workdayHint(t) !== "" || choiceHint(t) !== "" || fieldRule(t) !== "");
 }
 /** 29 Dec: what the earlier turns say, as closed facts only: the two liked words, the reason state and whether a place outside India came up. A guest's turns are dropped before the model call, so this rides on the input like `sounding`. */
-function talkFrom(seen: readonly SeenTurn[]): { liked: [string, string] | undefined; state: ReturnType<typeof reasonState>; abroad: boolean; moved: boolean; streamAsked: boolean } {
-  return { liked: likedPair(seen), state: reasonState(seen), streamAsked: opensStream(seen.at(-1)?.q), abroad: seen.some((t) => countriesInLocalized(t.q).some((c) => c !== "india")), moved: /(?<![\p{L}\p{M}])(?:fees?|colleges?|universit\w*|exams?|cut-?offs?|scholarships?|admissions?|kharcha|कॉलेज|फीस|परीक्षा)(?![\p{L}\p{M}])/iu.test(seen.at(-1)?.q ?? "") };
+/** 30 Dec (w16): a closed list of fields a student may set side by side ("law or medicine"); two of them in the chat name the pair. */
+const FIELD_WORDS: RegExp[] = [/law|legal|कानून|वकालत/iu, /medicine|medical|mbbs|मेडिकल|चिकित्सा/iu, /engineering|इंजीनियरिंग/iu, /commerce|कॉमर्स/iu, /\barts\b|humanities|आर्ट्स/iu, /science|साइंस|विज्ञान/iu, /design|डिज़ाइन|डिजाइन/iu, /management|मैनेजमेंट/iu, /\bcivil services|\bupsc|\bias\b/iu, /doctor|डॉक्टर/iu, /engineer(?!ing)|इंजीनियर(?!िंग)/iu, /lawyer|वकील/iu, /teacher|शिक्षक|टीचर/iu, /pilot|पायलट/iu];
+const fieldsNamedIn = (text: string): number => FIELD_WORDS.filter((re) => re.test(text)).length;
+function talkFrom(seen: readonly SeenTurn[]): { liked: [string, string] | undefined; state: ReturnType<typeof reasonState>; abroad: boolean; moved: boolean; streamAsked: boolean; classes: number[]; gapSaid: boolean; pairNamed: boolean; child: "son" | "daughter" | "child" | undefined } {
+  // 30 Dec (w16): only closed facts again: the class numbers the student named and the one word (son, daughter, child) a parent used.
+  const said = seen.map((t) => t.q).join("\n");
+  return { classes: classNumbersIn(said), gapSaid: gapLengthSaid(said), pairNamed: seen.some((t) => twoOptions(t.q) !== undefined) || careerNamesIn(said).length >= 2 || fieldsNamedIn(said) >= 2 || countriesInLocalized(said).length >= 2, child: [...seen].reverse().map((t) => childWordIn(t.q)).find((w) => w !== undefined), liked: likedPair(seen), state: reasonState(seen), streamAsked: opensStream(seen.at(-1)?.q), abroad: seen.some((t) => countriesInLocalized(t.q).some((c) => c !== "india")), moved: /(?<![\p{L}\p{M}])(?:fees?|colleges?|universit\w*|exams?|cut-?offs?|scholarships?|admissions?|kharcha|कॉलेज|फीस|परीक्षा)(?![\p{L}\p{M}])/iu.test(seen.at(-1)?.q ?? "") };
 }
 const talkOf = (input: StudentTurnInput): ReturnType<typeof talkFrom> =>
   (input as { talk?: ReturnType<typeof talkFrom> }).talk ?? talkFrom(input.mode === "anonymous" ? (input.context ?? []).map(({ q, a }) => ({ q, a })) : memoryTurns(input, 6));
+/** 30 Dec (w16): a parent who wrote about a child is spoken to as the parent. The hint holds the closed word only, no digit and nothing else of the earlier text. */
+const CHILD_FORMS = { son: ["aapka beta", "आपका बेटा"], daughter: ["aapki beti", "आपकी बेटी"], child: ["aapka bachcha", "आपका बच्चा"] } as const;
+function childHint(input: StudentTurnInput): string {
+  const w = childWordIn(input.text) ?? talkOf(input).child;
+  return w === undefined ? "" : ` (The writer is a parent talking about their ${w}. Speak to the parent and call the child "your ${w}" ("${CHILD_FORMS[w][0]}" or "${CHILD_FORMS[w][1]}" in Hindi) the way the parent named them; never speak to the parent as if they were the student, and never guess the child's name or sex.)`;
+}
+/** 30 Dec (w16): every class number the student gave in this chat or in the saved facts: a class outside these is never said to be theirs. */
+function classesGiven(input: StudentTurnInput): number[] {
+  const own = input.mode === "authenticated" ? [...allowedFacts(input).map((f) => `${f.key}: ${f.value}`), ...(input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text)] : [];
+  return [...new Set([...classNumbersIn([input.text, ...own].join("\n")), ...talkOf(input).classes])];
+}
+/** 30 Dec (w16): the English name in brackets after a Hindi tool name goes from the answer's body only: a tool line keeps it, so it reads the same as the tool's card (the page shows the tool once). */
+const TOOL_HEAD_LINE_RE = /^(?:You can also use these on (?:Vidysea|PathLynks):|Aap (?:Vidysea|PathLynks) par ye tools bhi use kar sakte hain:|आप (?:Vidysea|PathLynks) पर ये टूल भी इस्तेमाल कर सकते हैं:)[ \t]*$/mu;
+function withoutBodyToolBrackets(text: string, platform: Parameters<typeof withoutHindiToolBrackets>[1]): string {
+  const at = TOOL_HEAD_LINE_RE.exec(text)?.index;
+  return at === undefined ? withoutHindiToolBrackets(text, platform) : withoutHindiToolBrackets(text.slice(0, at), platform) + text.slice(at);
+}
 /** 30 Dec (w14): the stream-fit hint, for a signed-in student whose saved facts say what they like or want to become. */
 const knownStreamHint = (input: StudentTurnInput): string => (input.mode === "authenticated" ? streamKnownHint(input.text, allowedFacts(input)) : "");
 /** No Indian entrance test on a study-abroad site, or when the chat is about a place outside India. */
@@ -4677,6 +4701,7 @@ function namedOnPage(said: string, names: readonly string[]): string[] {
 }
 /** Is the student in Class 10 or below? Their own words first, the newest first; then a remembered class. A bare number counts only under a class key: "level: 3" is no class. */
 function inClassTenOrBelow(t: MoveTurn): boolean {
+  if (ownWords(t).some((x) => childWordIn(x) !== undefined)) return false; // a parent's child is not the student
   for (const said of [t.typed, ...ownWords({ ...t, seen: [...t.seen].reverse() })]) {
     const text = latinDigits(said);
     const at = CLASS_SAID_RES.map((re) => re.exec(text)).filter((m) => m !== null);
@@ -4732,6 +4757,15 @@ function asksAFact(text: string, answering = false): boolean {
 }
 /** Hindi and Hinglish not human-vetted. */
 const WHICH_TWO: Record<ReplyLang, string> = { en: "Which two are you choosing between?", "hi-Latn": "Aap kin do ke beech confuse hain?", hi: "आप किन दो के बीच चुन रहे हैं?" };
+/** 30 Dec (w16): the student's own earlier messages of this chat (never the assistant's: a list it gave names no pair for the student), without the present one. */
+const earlierUserTexts = (input: StudentTurnInput): string[] => input.mode === "anonymous" ? (input.context ?? []).map((c) => c.q) : (input.memory?.messages ?? []).filter((m) => m.role === "user" && m.text !== input.text).map((m) => m.text);
+/** "I am confused between two careers", and no earlier message of the chat names the two (two careers, two countries, or two fields side by side): the question is which two. Later in the chat too. */
+function unnamedTwoNow(input: StudentTurnInput): boolean {
+  if (!unnamedTwoAskW16(input.text)) return false;
+  const before = earlierUserTexts(input), all = before.join("\n");
+  if (input.mode === "anonymous" && talkOf(input).pairNamed) return false;
+  return before.every((q) => twoOptions(q) === undefined) && careerNamesIn(all).length < 2 && fieldsNamedIn(all) < 2 && countriesInLocalized(all).length < 2;
+}
 /** The decided move of this turn. A failed call decides nothing, except that a question which points at the open results is read as one about the page. */
 function decisionOf(ran: DecideRun | undefined, text: string, input: StudentTurnInput): DecideOutput | undefined {
   // 29 Dec: "show my draft on the UTS form" was once read as a university search. A plain ask for the own draft on the form is that, whichever move the model picked; a change or a save it read stays.
@@ -4742,7 +4776,7 @@ function decisionOf(ran: DecideRun | undefined, text: string, input: StudentTurn
   // The same for "what is left in my draft", and a chat that opens with a choice between two and names neither is met with the question which two.
   if (ran !== undefined && input.mode === "authenticated" && ownDraftGap(text)) return { ...(ran.status === "ok" ? ran.out : NO_DECISION), move: "application_draft", draftOp: "open", draftValues: [], readers: [], searchText: null };
   const firstMessage = input.mode === "anonymous" ? (input.context ?? []).length === 0 : (input.memory?.messages ?? []).every((m) => m.role === "user" && m.text === text);
-  if (ran !== undefined && firstMessage && unnamedTwoAsk(text)) {
+  if (ran !== undefined && (firstMessage || unnamedTwoNow(input)) && unnamedTwoAsk(text)) {
     const d = ran.status === "ok" ? ran.out : NO_DECISION;
     if (d.move !== "cross_question" || d.question === null) return { ...d, intent: "explore", move: "cross_question", question: WHICH_TWO[resolveReplyLang(detectLanguageOffline(text), ["en", "hi", "hi-Latn"], text)], options: [], picks: [], countries: [], readers: [], searchText: null };
   }
@@ -5173,7 +5207,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // under it), no English tool name in brackets after the Hindi one. The reply is built whole (no token stream), so the source and amount
       // checks, the claims and the bubble all see this same text.
       const partnerKey = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
-      const polished = withHindiStreamNames(withoutHindiToolBrackets(withoutBodyAddresses(replyDigits(response.message ?? "", typed), typed, response.sources.flatMap((x) => (x.url === undefined ? [] : [x.url]))), platformOfPartnerForText(partnerKey)));
+      const polished = withHindiStreamNames(withoutBodyToolBrackets(withoutBodyAddresses(replyDigits(response.message ?? "", typed), typed, response.sources.flatMap((x) => (x.url === undefined ? [] : [x.url]))), platformOfPartnerForText(partnerKey)));
       if (polished !== response.message) response = { ...response, message: polished };
       if (response.claims.some((c) => replyDigits(c.text, typed) !== c.text)) response = { ...response, claims: response.claims.map((c) => ({ ...c, text: replyDigits(c.text, typed) })) };
     }
@@ -6508,6 +6542,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             if (ask !== undefined) m1 = `${m1.trimEnd()}\n\n${ask}`;
           }
           m1 = addressedToYou(m1);
+          // 30 Dec (w16): the length of a gap that was said is not asked again; the buttons that answered it go with it.
+          { const said = [s.input.text, ...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((x) => x.role === "user").map((x) => x.text)), ...allowedFacts(s.input).map((f) => f.value)].join("\n");
+            const g1 = withoutTakenGapQuestion(m1, s.replyLang ?? "en", said, talkOf(s.input).gapSaid);
+            if (g1 !== m1) { m1 = g1; nextChips = nextChips?.filter((c) => !isLengthLabel(c.label)); if (nextChips?.length === 0) nextChips = undefined; } }
           if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
         // 29 Dec (T-20): a "bachelor's or master's?" question under an answer that already names both levels is not asked; the subject is asked instead (its buttons are dropped with the old question).
         { const m0 = result.response.message ?? "", said = [...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((x) => x.role === "user").map((x) => x.text)), s.input.text].join(" ");
@@ -7858,7 +7896,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // Every refusal check sees the FULL model text (plus any suffix) first; only then is the answer cut to chat length (owner, 28 Nov 2026).
     const whole = full + suffix;
     if (hasExplicitLink(whole) || isDraftLike(whole, Number.POSITIVE_INFINITY)) return undefined;
-    const raw = withoutAssumedLevel(chatLengthFor(full, input.text), givenLevel(input)) + suffix;
+    const raw = withoutAssumedClass(withoutAssumedLevel(chatLengthFor(full, input.text), givenLevel(input)), classesGiven(input)) + suffix;
     // S13 fix-b: a deterministic floor, whatever the model or injected text said: no promised outcome is ever shown.
     if (promisesOutcome(whole)) return undefined;
     if ([GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT].some((prompt) => hasVerbatimRun(whole, prompt))) return undefined;
@@ -7885,7 +7923,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   /** Answer-quality batch (2 Dec): a judge-masked PathLynks guest question goes to the web as its redacted text (guestModelQuestion), as the
    * model-only path already sends it; only a turn with no judge verdict is rebuilt from topic tokens. */
   function firstWebQuestion(input: StudentTurnInput, judged: boolean): string {
-    return (judged && pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, WEB_QUESTION_MAX_CHARS) : webQuestion(input.text, pathlynksGuestTurn(input))) + guidanceHint(input.text) + (pathlynksGuestTurn(input) ? assessmentListHint(input.text) : "") + choiceHint(input.text, budgetSpanSaved(input), givenLevel(input) ?? waitingLevel(input)) + soundingFor(input) + knownStreamHint(input) + officialSiteHint(input.text) + levelHint(givenLevel(input));
+    return (judged && pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, WEB_QUESTION_MAX_CHARS) : webQuestion(input.text, pathlynksGuestTurn(input))) + guidanceHint(input.text) + (pathlynksGuestTurn(input) ? assessmentListHint(input.text) : "") + choiceHint(input.text, budgetSpanSaved(input), givenLevel(input) ?? waitingLevel(input)) + soundingFor(input) + knownStreamHint(input) + officialSiteHint(input.text) + levelHint(givenLevel(input)) + childHint(input);
   }
   /** 14 Dec: for a named exam / body (closed map) the web call is asked to prefer the body's own site. Empty for any other ask. */
   function officialSiteHint(text: string): string {
@@ -8534,7 +8572,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   }
   /** The model-only answer call; `rule` is a fixed correction of an earlier try. */
   function modelGuidance(input: StudentTurnInput, replyLang: ReplyLang, rule = ""): Promise<GuidanceOutcome | undefined> {
-    return timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + (pathlynksGuestTurn(input) ? assessmentListHint(input.text) : "") + choiceHint(input.text, budgetSpanSaved(input), givenLevel(input) ?? waitingLevel(input)) + soundingFor(input) + knownStreamHint(input) + shortlistHintFor(input) + levelHint(givenLevel(input)) + rule, replyLang, rule: fieldRule(input.text), ...memoryData(input) }, Math.min(deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS)));
+    return timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + (pathlynksGuestTurn(input) ? assessmentListHint(input.text) : "") + choiceHint(input.text, budgetSpanSaved(input), givenLevel(input) ?? waitingLevel(input)) + soundingFor(input) + knownStreamHint(input) + shortlistHintFor(input) + levelHint(givenLevel(input)) + childHint(input) + rule, replyLang, rule: fieldRule(input.text), ...memoryData(input) }, Math.min(deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS)));
   }
 
   /**
@@ -8545,6 +8583,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    */
   async function expertGuidance(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, judged = false, firstWeb?: Promise<FirstWeb>, profileFallback = false, typed?: string, firstModel?: EarlyGuestWork["model"]): Promise<GuidanceAnswer | "declined" | undefined> {
     const timeoutMs = deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS;
+    // 30 Dec (w16): a girl told that a field is not for girls, and "confused between two careers" with no names: one checked reply each, never the model's. Not on a stress, a hard or a flagged turn.
+    if (!priorFlag && !profileFallback && !stressSignal(typed ?? input.text) && crisisGuard(input.text).level === "none") {
+      const girl = girlFieldReply(typed ?? input.text, replyLang);
+      const fixed = girl !== undefined ? { text: girl.text, ask: girl.ask } : unnamedTwoNow(input) ? { text: WHICH_TWO[replyLang], ask: "" } : undefined;
+      const fixedMessage = fixed === undefined ? undefined : guardedGuidance(fixed.text, input, priorFlag, replyLang);
+      if (fixed !== undefined && fixedMessage !== undefined) return { message: fixedMessage, sources: [], modelKnowledge: true, ...(fixed.ask !== "" ? { next: { ask: fixed.ask } } : {}) };
+    }
     // 29 Dec (w7 T-05): the common "how do I become a lawyer / doctor / pilot ..." of a guest is answered from the career table at once, no web call (it took 10 s);
     // it passes the same guard as any model text and carries the "general information, please check" label, since it names no page.
     if (input.mode === "anonymous" && !priorFlag && !profileFallback) {
@@ -9002,7 +9047,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // Review (7 Dec): a text with the saved shortlist added goes to the web only when the library has no answer, never early.
     // 29 Dec (w8 T-05): the bare "how do I become a lawyer ..." ask of a guest is answered from the career table (expertGuidance); it never waits for the library search, the English
     // rewrite of a Hindi question, a library answer with a source, or the early web call (live: first text 2.7 s, end 11 s, with a source).
-    if (input.mode === "anonymous" && !priorFlag && (careerPathReply(input.text, lang.reply, entranceCtx(input)) !== undefined || guestFixedReply(input.text, lang.reply, talkOf(input).state) !== undefined || careerYearsReply(input.text, lang.reply) !== undefined)) {
+    if (input.mode === "anonymous" && !priorFlag && (careerPathReply(input.text, lang.reply, entranceCtx(input)) !== undefined || guestFixedReply(input.text, lang.reply, talkOf(input).state) !== undefined || careerYearsReply(input.text, lang.reply) !== undefined || girlFieldReply(lang.typed ?? input.text, lang.reply) !== undefined || unnamedTwoNow(input))) {
       return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, undefined, lang.typed);
     }
     // 30 Dec (w14): a plain study-cost ask (Ireland masters, Netherlands, Germany) is answered from the checked card before any library search, web or model call.
