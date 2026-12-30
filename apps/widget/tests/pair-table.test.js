@@ -435,3 +435,30 @@ test("fold MBA: a closing line after the caution stays open; a text with no tota
     q.h.destroy();
   }
 });
+
+// 30 Dec 2026 (w21, S-31): the SOP outline reply was a wall on a phone. The openers say the same five points again, so they open on a press; the outline and the one ask stay open.
+const OPENER_LINES = {
+  en: ["Openers to finish in your own words:", "- Point 1: \"My interest in computer science began when …\"", "- Point 2: \"The hardest part was …, so I changed …\"", "- Point 3: \"I want to learn more about …\""],
+  "hi-Latn": ["In shuruaaton ko apne shabdon mein poora kijiye:", "- Point 1: \"computer science mein meri ruchi tab jagi jab …\"", "- Point 2: \"Sabse mushkil hissa … tha\"", "- Point 3: \"Mujhe … ke baare mein aur seekhna hai\""],
+  hi: ["इन शुरुआतों को अपने शब्दों में पूरा कीजिए:", "- बिंदु 1: \"मेरी रुचि तब जगी जब …\"", "- बिंदु 2: \"सबसे मुश्किल हिस्सा … था\"", "- बिंदु 3: \"मुझे … के बारे में और सीखना है\""],
+};
+const OUTLINE = ["The essay stays in your words.", "", "An outline for your draft (computer science), with what you have told me:", "1. Opening: the moment that drew you", "2. What you have done: drone project", ""], CLOSE = ["", "Start with point 2: tell me the hardest part. I will then suggest what to add."];
+for (const lang of Object.keys(OPENER_LINES)) test("fold openers: " + lang + ": they stand behind one closed line with their own heading; the outline and the ask stay open", async () => {
+  const q = await mount([...OUTLINE, ...OPENER_LINES[lang], ...CLOSE].join("\n")); await q.ask("Write my SOP");
+  assert.equal(folds(q).length, 1);
+  const open = seen(bot(q)[0]), inside = folds(q)[0].children[1].textContent;
+  for (const l of [...OUTLINE, ...CLOSE].filter(Boolean)) { assert.ok(open.includes(l), "open: " + l); assert.ok(!inside.includes(l), "not folded: " + l); }
+  for (const l of OPENER_LINES[lang].slice(1)) { assert.ok(inside.includes(l), "folded: " + l); assert.ok(!open.includes(l), l); }
+  assert.ok(open.includes(OPENER_LINES[lang][0].slice(0, -1)));
+  assert.equal(folds(q)[0].children[0].getAttribute("lang"), lang);
+});
+test("fold openers: the headings are the engine's own", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../../../packages/engine/src/student/lang.ts"), "utf8");
+  for (const lang of Object.keys(OPENER_LINES)) assert.ok(src.includes(OPENER_LINES[lang][0]), lang);
+});
+test("fold openers: one line under the heading, no heading, or a heading with nothing before it stays plain", async () => {
+  for (const text of [[...OUTLINE, ...OPENER_LINES.en.slice(0, 2), ...CLOSE], [...OUTLINE, "Some openers:", ...OPENER_LINES.en.slice(1), ...CLOSE], [...OPENER_LINES.en, ...CLOSE]]) {
+    const q = await mount(text.join("\n")); await q.ask("Write my SOP");
+    assert.equal(folds(q).length, 0, text.join("\n"));
+  }
+});

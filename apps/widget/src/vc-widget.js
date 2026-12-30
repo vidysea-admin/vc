@@ -2670,10 +2670,12 @@
       }
       else if (r.state === "sign_in_required") {
         // 29 Dec (T-04): this very note is already in the chat, so only its first sentence (it says to sign in) and the button come again.
+        // 30 Dec (T-04): and its last one, "Until then, ask me anything general ...": without it the short note only refused.
         // Guests only. A sentence ends at a dot after a whole word with a new sentence behind it, so "e.g. with" does not end it.
         if (!auth && m && hist.some(function (h) { return h.cls === "note" && h.text === m; })) {
           var firstLine = (/^[\s\S]*?(?:[^.\s]{2,}\.(?=\s+[^a-z\s])|।(?=\s))/.exec(m) || [m])[0];
-          if (/sign in|साइन इन/i.test(firstLine)) m = firstLine;
+          var meanwhile = /^(?:[^]*[.।?!]\s+|[^]*\n\s*|\s*)((?:Until then|Tab tak|तब तक)[,\s][^]*)$/.exec(m.slice(firstLine.length));
+          if (/sign in|साइन इन/i.test(firstLine)) m = firstLine + (meanwhile ? " " + meanwhile[1] : "");
         }
         bubbleEl = add("note", m || (lang === "hi" ? "आगे बढ़ने के लिए साइन इन करें।" : "Please sign in to continue with this question."));
         if (!m && lang) bubbleEl.setAttribute("lang", lang);
@@ -3486,6 +3488,16 @@
       if (NEVER_FOLD.test(nfc(inside))) return null;
       return [{ text: lead }, { title: FOLD_WORDS.parts[l], lang: ["en", "hi-Latn", "hi"][l], text: inside }, { text: [nfc(lines[h + 9]).slice(0, tail.index)].concat(lines.slice(h + 10)).join("\n") }];
     }
+    // 30 Dec (w21, S-31): the openers under an essay outline (packages/engine lang.ts DRAFT_LINES.openers) say the same five points again: they open on a press, the outline and the ask stay open.
+    var OPENER_HEADS = ["Openers to finish in your own words:", "In shuruaaton ko apne shabdon mein poora kijiye:", "इन शुरुआतों को अपने शब्दों में पूरा कीजिए:"];
+    function foldOpeners(text) {
+      var lines = String(text).split(/\r?\n/), at = -1, end, l = -1;
+      for (var i = 0; i < lines.length && at < 0; i++) { l = OPENER_HEADS.map(nfc).indexOf(nfc(lines[i]).replace(/\s+$/, "")); if (l >= 0) at = i; }
+      if (at < 1) return null;
+      for (end = at + 1; end < lines.length && /^- \S/.test(lines[end]); ) end += 1;
+      if (end - at < 3 || NEVER_FOLD.test(nfc(lines.slice(at, end).join("\n")))) return null;
+      return [{ text: lines.slice(0, at).join("\n") }, { title: lines[at].replace(/:\s*$/, ""), lang: ["en", "hi-Latn", "hi"][l], text: lines.slice(at + 1, end).join("\n") }, { text: lines.slice(end).join("\n") }];
+    }
     // A numbered step that ends in ":" with two or more indented "- " lines under it: the step keeps its place and name, its lines open on a press.
     // Three or more long "1. Name: text" steps make a wall on a phone: each long one shows its name and opens on a press, the first stands open.
     function foldSteps(text) {
@@ -3513,7 +3525,7 @@
     function drawShaped(box, text) {
       var pair = parsePairBlock(text);
       if (pair) { drawPairTable(box, pair); return true; }
-      var parts = foldMba(text) || foldCost(text) || foldSteps(text);
+      var parts = foldMba(text) || foldCost(text) || foldOpeners(text) || foldSteps(text);
       if (!parts) return false;
       box.textContent = "";
       parts.forEach(function (p) {

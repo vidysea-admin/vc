@@ -10,7 +10,7 @@ import { MockProvider } from "@vc/providers";
 import { OUTCOME_TURN_TEXT } from "@vc/schemas";
 import { createStudentFactExtractor, type StudentGraphDeps } from "@vc/engine";
 import { PARTNER_OPENAPI } from "../src/openapi.js";
-import { nameInSearch, searchPathWithoutName } from "../src/chat.js";
+import { chatDraftTitle, nameInSearch, searchPathWithoutName } from "../src/chat.js";
 import { firstQuick } from "../src/index.js";
 import { applySettingsFile, readSettingsFile } from "../src/main.js";
 import { DEFAULT_MEMORY_POLICY, NO_MEMORY_POLICY } from "../src/partners.js";
@@ -1848,6 +1848,8 @@ async function draftWorld(site: "vidysea" | "pathlynks" = "vidysea", extra: Reco
   return { w, say, drafts, known, token, studentId, newChat: async () => { th = await newThread(w, token, studentId); } };
 }
 const questions = (m: string): number => m.split(/[?？]/).length - 1;
+/** 30 Dec (w21): the asks a draft reply ends with: its questions, plus the "Start with point 2 ... I will then suggest" line, which is an ask without a question mark. */
+const asks = (m: string): number => questions(m) + (/(?:I will then suggest what to add\.|Phir yahin suggestion milega ki kya jodna achha rahega\.|फिर यहीं सुझाव मिलेगा कि क्या जोड़ना अच्छा रहेगा।)$/u.test(m) ? 1 : 0);
 
 test("draft turn: a change asked in chat is saved as a version and said with its number; the sheet keeps where each value came from", async () => {
   const { w, say, drafts, known } = await draftWorld();
@@ -1986,8 +1988,10 @@ test("draft turn: 'write my SOP from what you know' gives the sheet, one questio
       assert.match(first.message, /stays in your words/);
       // 23 Dec (S-31): an outline with only what the student gave; a part with nothing says so.
       assert.match(first.message, /1\. Opening: the moment or problem that drew you to masters in computer science\n2\. What you have done: building drones\n3\. Why this course: say which two topics in masters in computer science you want to go deeper in, and why\.\n4\. Why this university: say what at this university fits what you want to learn\.\n5\. What comes next: say what work you hope to do after this course\./);
-      assert.equal(questions(first.message), 1, first.message);
-      assert.match(first.message, /What drew you to this course\?$/);
+      // 30 Dec (w21): with something told, the reply closes on one ask, "Start with point 2", not on that and a question.
+      assert.equal(asks(first.message), 1, first.message);
+      assert.match(first.message, /\n\nStart with point 2: say one thing you did in your activity and what you learnt from it\. I will then suggest what to add\.$/);
+      assert.match(first.message, /\n\nAn outline for your draft \(masters in computer science\), with what you have told me:\n1\. Opening/);
       assert.match(JSON.stringify(first.json.ui), site === "vidysea" ? /sop-architect/ : /vc_switch/, first.body);
       // The answer to that question is a change; the next question is another one.
       const why = await say("because I like making robots move by themselves", { draftOp: "change", draftValues: [{ key: "why_course", value: "I like making robots move by themselves" }] });
@@ -1995,13 +1999,16 @@ test("draft turn: 'write my SOP from what you know' gives the sheet, one questio
       const shorter = await say("make the opening shorter and add my drone building", { draftOp: "change", draftEssay: true, draftValues: [{ key: "projects", value: "drone building" }] });
       assert.match(shorter.message, /version 3:\n- Projects: drone building/);
       assert.match(shorter.message, /do not write or reword it/);
-      assert.equal(questions(shorter.message), 1);
+      assert.equal(asks(shorter.message), 1, shorter.message);
+      assert.doesNotMatch(shorter.message, /Start with point 2/, "review: asked once in a chat, also when another reply came in between");
       // 25 Dec (S-31): asked again with nothing new, the outline already holds the student's lines, so the sheet is not printed over it.
       const again = await say("Write my SOP from what you know about me", { draftOp: "open", draftEssay: true });
       assert.match(again.message, /1\. Opening:/); assert.match(again.message, /I like making robots move by themselves/);
       assert.doesNotMatch(again.message, /\n- (?:Activities|Projects):/, again.message);
       assert.match(again.message, /\n- Course: masters in computer science[\s\S]*\n- Country: Canada/, "what the outline only mentions, or does not hold, is still shown (26 Dec: the course went missing)");
-      assert.equal(questions(again.message), 1, again.message);
+      assert.equal(asks(again.message), 1, again.message);
+      assert.doesNotMatch(again.message, /Start with point 2/, "an earlier reply asked that already, so the sheet's next question comes");
+      assert.match(again.message, /\?$/, again.message);
       assert.equal((await drafts()).length, 1);
     } finally { w.cleanup(); }
   }
@@ -2017,7 +2024,7 @@ test("28 Dec (S-31): an essay question right after the sheet was shown does not 
     assert.doesNotMatch(essay.message, /\n- Course:|\n- Country:|application draft, version/, essay.message);
     assert.match(essay.message, /What you have done: drone project/);
     assert.match(essay.message, /1\. Opening: .*masters in computer science/);
-    assert.equal(questions(essay.message), 1, essay.message);
+    assert.equal(asks(essay.message), 1, essay.message);
     const later = await say("What would you fill in for my statement of purpose?", { draftOp: "open", draftEssay: true });
     assert.match(later.message, /- Country: Canada/, "a later essay question, whose last reply held no sheet, shows what the outline does not hold");
   } finally { w.cleanup(); }
@@ -2031,14 +2038,14 @@ test("28 Dec (w5): a question about what goes into the SOP is answered as the SO
     const sheet = await say("Help me draft my application for a masters in computer science at TU Munich with my drone project and a budget of 25 lakh a year. Draft only, do not submit anything.", { draftOp: "open", draftValues: [{ key: "course", value: "masters in computer science" }, { key: "university", value: "TU Munich" }, { key: "projects", value: "drone project" }, { key: "budget", value: "25 lakh a year" }] });
     assert.match(sheet.message, /- Course: masters in computer science/);
     for (const [text, lang, outline, ask] of [
-      ["What would you fill in for my statement of purpose, from what you know about me?", "english", /1\. Opening: .*masters in computer science[\s\S]*What you have done: drone project/, /What drew you to this course\?$/],
-      ["SOP me kya likhu?", "hinglish", /1\. Shuruaat: .*masters in computer science[\s\S]*Aapne kya kiya hai: drone project/, /\?$/],
+      ["What would you fill in for my statement of purpose, from what you know about me?", "english", /1\. Opening: .*masters in computer science[\s\S]*What you have done: drone project/, /I will then suggest what to add\.$/],
+      ["SOP me kya likhu?", "hinglish", /1\. Shuruaat: .*masters in computer science[\s\S]*Aapne kya kiya hai: drone project/, /\?$/], // 30 Dec (w21 review): "start with point 2" stands once in a chat; later the sheet's own next question
       ["statement of purpose points", "english", /1\. Opening:/, /\?$/],
     ] as const) {
       const res = await say(text, { draftOp: "open", lang } as never);
       assert.doesNotMatch(res.message, /udget|25 lakh|What did you study last|Kya aapne|pichhli padhai/i, res.message);
       assert.match(res.message, outline, res.message);
-      assert.equal(questions(res.message), 1, res.message);
+      assert.equal(asks(res.message), 1, res.message);
       assert.match(res.message, ask, res.message);
     }
     // 28 Dec: Devanagari works too, and an action on the draft itself keeps its normal path (no outline).
@@ -2064,7 +2071,7 @@ test("28 Dec (w5): the same SOP question on PathLynks is the outline too, with n
     await say("Help me draft my application for a masters in computer science with my drone project and a budget of 25 lakh a year", { draftOp: "open", draftValues: [{ key: "course", value: "masters in computer science" }, { key: "projects", value: "drone project" }, { key: "budget", value: "25 lakh a year" }] });
     const res = await say("What would you write in my SOP?", { draftOp: "open" });
     assert.match(res.message, /1\. Opening: .*masters in computer science[\s\S]*What you have done: drone project/, res.message);
-    assert.doesNotMatch(res.message, /udget|25 lakh/); assert.equal(questions(res.message), 1, res.message);
+    assert.doesNotMatch(res.message, /udget|25 lakh/); assert.equal(asks(res.message), 1, res.message);
   } finally { w.cleanup(); }
 });
 
@@ -2539,6 +2546,28 @@ test("draft turn (29 Dec): after a draft is opened in this chat, a change and a 
   } finally { w.cleanup(); }
 });
 
+// 30 Dec (w21, S-31): the outline's own heading is the line that names the draft; with two drafts the next turn still goes to that one.
+for (const [lang, text] of [["en", "Write my SOP for computer science at TU Munich"], ["hindi", "TU Munich के computer science के लिए मेरा SOP लिखो"], ["hinglish", "TU Munich computer science ke liye mera SOP likho"]] as const) {
+  test(`draft turn (30 Dec, w21): with two drafts, the SOP outline alone tells the next turn which draft is meant (${lang})`, async () => {
+    const { w, say, drafts, newChat } = await draftWorld();
+    try {
+      await say("start my computer science draft at TU Munich", { draftOp: "open", draftValues: CS_TU });
+      await say("start my Master of Information Technology draft at UTS", { draftOp: "open", draftValues: MIT_UTS });
+      await newChat();
+      const opt = lang === "en" ? {} : { lang };
+      const sop = await say(text, { draftOp: "open", draftEssay: true, draftValues: CS_TU, ...opt } as never);
+      assert.equal(chatDraftTitle([{ role: "assistant", text: sop.message }]), "computer science, TU Munich", sop.message);
+      assert.match(sop.message, lang === "en" ? /An outline for your draft \(computer science, TU Munich\)/ : lang === "hindi" ? /\(computer science, TU Munich\)[^\n]*:\n1\. / : /\(computer science, TU Munich\)[^\n]*:\n1\. /, "the outline's own heading names the draft");
+      assert.equal(sop.message.split("computer science, TU Munich").length, 2, "named once, no separate draft line");
+      const chg = await say("Change the intake to October 2027", { draftOp: "change", draftValues: [{ key: "intake", value: "October 2027" }], ...opt } as never);
+      const all = await drafts();
+      assert.equal(all.length, 2);
+      assert.equal(intakeOf(all.find((d) => d.lines.some((l) => l.value === "TU Munich"))!), "October 2027", chg.message);
+      assert.equal(intakeOf(all.find((d) => d.lines.some((l) => l.value === "UTS"))!), undefined, "the UTS draft is untouched");
+    } finally { w.cleanup(); }
+  });
+}
+
 test("draft turn (29 Dec): a draft for UTS takes Australia, never the general wish", async () => {
   const { w, say, drafts, known } = await draftWorld();
   try {
@@ -2935,12 +2964,17 @@ test("w17 S-31: the outline names the told project, gives an unfinished opener p
     assert.equal(openers.length, 5, essay.message);
     assert.ok(openers.every((l) => l.includes("…") && l.length <= 160), openers.join("\n"));
     assert.match(essay.message, /4\. Why TU Munich: say what at TU Munich fits/u);
-    assert.equal(questions(essay.message), 1, essay.message);
+    assert.equal(asks(essay.message), 1, essay.message);
     assert.ok(essay.message.split("\n").every((l) => l.length <= 260), "no single line is a wall");
-    const hi = await say("SOP me kya likhu?", { draftOp: "open", draftEssay: true, lang: "hinglish" } as never);
+  } finally { w.cleanup(); }
+  const h = await draftWorld(); // its own chat: the ask to start with point 2 stands once in a chat
+  try {
+    await h.say("Help me draft my application for computer science at TU Munich with my drone building project", { draftOp: "change", draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }, { key: "projects", value: "drone building project" }] });
+    const hi = await h.say("SOP me kya likhu?", { draftOp: "open", draftEssay: true, lang: "hinglish" } as never);
+    assert.match(hi.message, /Phir yahin suggestion milega ki kya jodna achha rahega\.$/u, hi.message);
     assert.match(hi.message, /Point 2 se shuru kijiye: drone building project ka sabse mushkil hissa aur aapne kya badla/u, hi.message);
     assert.match(hi.message, /In shuruaaton ko apne shabdon mein poora kijiye:\n- Point 1: "computer science mein meri ruchi tab jagi jab …"/u, hi.message);
-  } finally { w.cleanup(); }
+  } finally { h.w.cleanup(); }
 });
 
 test("w17 S-31 review: a told activity or job starts with what was done and learnt, never with what went wrong", async () => {
@@ -2989,7 +3023,11 @@ test("w19 S-31: no presumed failure, the extra lines read as a sentence, the ess
       await say("Help me draft my application for computer science at TU Munich with my drone building project", { draftOp: "change", draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }, { key: "projects", value: "drone building project" }] } as never);
       const essay = await say(lang === "en" ? "Write my SOP" : lang === "hindi" ? "मेरे एसओपी में क्या लिखूँ?" : "SOP me kya likhu?", { draftOp: "open", draftEssay: true, ...opt } as never);
       assert.doesNotMatch(essay.message, /went wrong|galat hua|गलत हुआ/u, essay.message);
-      assert.match(essay.message, lang === "en" ? /do not write or reword it\. Send me two lines of your own, and I will suggest what to add to them\. SOP Checker/u : lang === "hinglish" ? /Apne shabdon mein do lines bhejiye, aur unmein kya jodna achha rahega/u : /अपने शब्दों में दो लाइनें भेजिए, और उनमें क्या जोड़ना अच्छा रहेगा/u, essay.message);
+      // 30 Dec (w21): the small step is the last line ("Start with point 2 ... I will then suggest what to add"), so the essay line no longer asks for two lines as well.
+      assert.match(essay.message, lang === "en" ? /do not write or reword it\. SOP Checker/u : /SOP Checker/u, essay.message);
+      assert.doesNotMatch(essay.message, /two lines|do lines|दो लाइनें|\b\d+ of \d+ lines/u, essay.message);
+      assert.match(essay.message, lang === "en" ? /\n\nStart with point 2: [^\n]+ I will then suggest what to add\.$/u : lang === "hinglish" ? /\n\nPoint 2 se shuru kijiye: [^\n]+ Phir yahin suggestion milega ki kya jodna achha rahega\.$/u : /\n\nबिंदु 2 से शुरू कीजिए: [^\n]+ फिर यहीं सुझाव मिलेगा कि क्या जोड़ना अच्छा रहेगा।$/u, essay.message);
+      assert.equal(asks(essay.message), 1, essay.message);
     } finally { w.cleanup(); }
   }
 });
