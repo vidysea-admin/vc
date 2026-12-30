@@ -89,7 +89,7 @@ test("w21 pick A: the lean follows checked facts only", () => {
   const f = (id: string) => FIGURES.find((x) => x.id === id)!;
   const deIe = [f("de_blocked_account"), f("ie_living_funds")], caAu = [f("ca_living_funds"), f("au_living_funds")], ukCa = [f("uk_living_funds"), f("ca_living_funds")];
   assert.equal(pickLeanIndex(deIe, "english"), 1); assert.equal(pickLeanIndex(deIe, "cost"), 0); assert.equal(pickLeanIndex(deIe, "work"), undefined);
-  assert.equal(pickLeanIndex(caAu, "english"), undefined); assert.equal(pickLeanIndex(caAu, "work"), 0); assert.equal(pickLeanIndex(ukCa, "work"), 1);
+  assert.equal(pickLeanIndex(caAu, "english"), undefined); assert.equal(pickLeanIndex(caAu, "work"), undefined, "equal for a master's, so no country leads"); assert.equal(pickLeanIndex(ukCa, "work"), 1);
   assert.equal(pickLeanIndex(ukCa, "cost"), 0);
 });
 
@@ -260,4 +260,16 @@ test("w21 pick D: a new pair after an earlier pair gets its own card; a long tex
     const i = pickLeanIndex([f(a), f(b)], "cost"), m = pickReplyFor(WISH.en.cost, "en", { ids: [a, b] }, false)!.message;
     assert.equal(i === undefined, /about the same/u.test(m), `${a} ${b}: ${m}`);
   }
+});
+
+test("w21 pick review 2: 'longer' is said without a level only when it is true for a bachelor's and a master's; Canada and Australia are told by level", () => {
+  const ask = (a: string, b: string, l: "en" | "hi-Latn" | "hi") => pickReplyFor("Work after the degree matters most to me", l, pickTold([`${a} or ${b} for computer science?`]), false, undefined)?.message ?? "";
+  for (const [a, b] of [["Canada", "Australia"], ["New Zealand", "Australia"], ["Australia", "Canada"]] as const) {
+    const m = ask(a, b, "en"), other = a === "Australia" ? b : a;
+    assert.ok(m.includes(`For a bachelor's, ${other}'s up to 36 months is longer than Australia's 24. For a master's, both allow up to 36 months. The decision is yours.`), m);
+    assert.doesNotMatch(m, /fits that better/u);
+    assert.doesNotMatch(pickReplyFor(`${a} or ${b} for computer science?`, "en", undefined, false, undefined)?.message ?? "", /stay on longer/u);
+    for (const l of ["hi-Latn", "hi"] as const) { assert.match(ask(a, b, l), /36/u); assert.doesNotMatch(ask(a, b, l), /fit baithta|ठीक बैठता/u); }
+  }
+  assert.match(ask("UK", "Australia", "en"), /^Australia fits that better/u, "longer at both levels stays a lean");
 });
