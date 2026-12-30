@@ -2925,7 +2925,7 @@ test("w17 S-31: the outline names the told project, says what a strong point hol
   try {
     await say("Help me draft my application for computer science at TU Munich with my drone building project", { draftOp: "change", draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }, { key: "projects", value: "drone building project" }] });
     const essay = await say("What would you fill in for my statement of purpose?", { draftOp: "open", draftEssay: true });
-    assert.match(essay.message, /Start with point 2: say what went wrong in drone building project and what you changed\./u, essay.message);
+    assert.match(essay.message, /Start with point 2: say what went wrong in your drone building project and what you changed\./u, essay.message);
     assert.match(essay.message, /A strong point 2 says what went wrong and what you changed\./u, essay.message);
     assert.match(essay.message, /4\. Why TU Munich: say what at TU Munich fits/u);
     assert.equal(questions(essay.message), 1, essay.message);
@@ -2941,7 +2941,7 @@ test("w17 S-31 review: a told activity or job starts with what was done and lear
   try {
     await say("Help me draft my application for computer science at TU Munich, I led the school cricket team", { draftOp: "change", draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }, { key: "activities", value: "school cricket team" }] });
     const essay = await say("What would you fill in for my statement of purpose?", { draftOp: "open", draftEssay: true });
-    assert.match(essay.message, /Start with point 2: say one thing you did in school cricket team and what you learnt from it\./u, essay.message);
-    assert.doesNotMatch(essay.message, /what went wrong in school cricket/u, essay.message);
+    assert.match(essay.message, /Start with point 2: say one thing you did in your school cricket team and what you learnt from it\./u, essay.message);
+    assert.doesNotMatch(essay.message, /what went wrong in (?:your )?school cricket/u, essay.message);
   } finally { w.cleanup(); }
 });

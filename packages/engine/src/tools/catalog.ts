@@ -1392,6 +1392,7 @@ function saysFigure(reply: string, amount: string): boolean {
   const digits = amount.replace(/\D/gu, ""), number = `${digits.split("").join(",?")}(?![,.]?\\d)`;
   return new RegExp(`(?<![\\p{L}$])(?:${names[0]})\\s?${number}|(?<![\\p{L}$]|\\d\\s?)(?:${names[1]})(?:\\s?\\((?:${names[0]})\\))?\\s?${number}|(?<![\\d.,])${number}\\s?(?:${names[1]})`, "iu").test(reply);
 }
+const FACT_PLACE: Readonly<Record<string, string>> = { nz_work_hours: "new zealand", nl_work_hours: "netherlands", us_work_hours: "usa" };
 /** 24 Dec (T-13, T-21): a reply that already states every amount of the figure gets who says so, what else is true and the link, never the same amounts again. */
 export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
   const line = f.lines[lang], at = line.indexOf("): ") + 3, end = line.length - f.source.url.length, body = line.slice(at, end);
@@ -1420,7 +1421,14 @@ export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
     // Only Ireland's rule, whose two limits each have their own words. For the others a number alone proves nothing ("48 hours per week" is wrong for Australia), so their official line stays whole.
     const sameRule = f.id === "ie_work_hours" && places.length === 1 && places[0] === "ireland"
       && near("20", TERM) && !near("20", HOLS) && near("40", HOLS) && !near("40", TERM);
-    const stated = sameRule && nums.length > 0 && nums.every((n) => hasNum(n).test(said));
+    // 30 Dec (live, New Zealand): the model is given the fact and often repeats it nearly word for word; then the same rule is not said twice. Only for the three rules with one limit, in English:
+    // the reply names no other country, gives every number and no other hours figure, says "not" no more often than the fact, and holds at least 85% of the fact's own words.
+    const sayings = said.replace(/[^.!?\n]*\?/gu, " ").toLowerCase(), wordsOf = (x: string): string[] => x.toLowerCase().match(/[a-z]{4,}/gu) ?? [], factWords = [...new Set(wordsOf(f.fact))], saidWords = new Set(wordsOf(sayings));
+    const nots = (x: string): number => (x.match(/\b(?:not|no|never|without|cannot|can't)\b/giu) ?? []).length;
+    const sameFact = lang === "en" && ["nz_work_hours", "nl_work_hours", "us_work_hours"].includes(f.id) && places.every((c) => FACT_PLACE[f.id] === c)
+      && [...sayings.matchAll(/(\d+)[\s-]*(?:hours?|hrs?)\b/gu)].every((m) => nums.includes(m[1]!)) && nots(sayings) <= nots(f.fact)
+      && factWords.filter((w) => saidWords.has(w)).length >= 0.85 * factWords.length;
+    const stated = (sameRule || sameFact) && nums.length > 0 && nums.every((n) => hasNum(n).test(said));
     return stated ? sourceOnly(SRC[lang]) : line;
   }
   if (at < 3 || end <= at || !line.endsWith(f.source.url) || own.length === 0) return line;
@@ -1924,7 +1932,7 @@ const FOLLOW_FILLER: ReadonlySet<string> = new Set(("and how many much can i we 
   "और क्या कितने कितनी कितना में के की का है हैं चाहिए सकते सकती सकता वहाँ वहां उसके इसके फिर भी तो या पढ़ाई पढाई कोर्स डिग्री टाइम पार्ट").split(" "));
 function followKind(text: string): "work" | "stay" | undefined {
   // The words an older carry put behind the ask ("(for studying in New Zealand)", "(follow-up to: ...)") are not the student's own.
-  const t = (text ?? "").slice(0, 600).replace(/\s*\((?:for studying in|follow-up to:|about)\b[^)]*\)\s*$/u, "").slice(0, 200).normalize("NFC").replace(/\bUS\b/gu, "USA").toLowerCase().replace(/\u093C/gu, "");
+  const t = (text ?? "").slice(0, 600).replace(/\s*\((?:for studying in\b|follow-up to:|about\b)[^)]*\)\s*$/u, "").slice(0, 200).normalize("NFC").replace(/\bUS\b/gu, "USA").toLowerCase().replace(/\u093C/gu, "");
   if (DISTRESS.test(t) || countriesInLocalized(t).some((c) => c !== "india")) return undefined;
   const words = t.replace(/[^\p{L}\p{M}\s]+/gu, " ").split(/\s+/u).filter((w) => w !== "");
   if (words.length === 0 || words.length > 10) return undefined;
@@ -2422,7 +2430,8 @@ const REPEAT_ASK = /(?<![\p{L}\p{M}])(?:again|repeat|once\s+more|one\s+more\s+ti
 const NEVER_DROP = /(?<![\p{L}\p{M}])(?:not|no|never|don'?t|doesn'?t|isn'?t|aren'?t|without|instead|unless|if|but|only|wrong|correct\w*|sorry|helpline|emergency|unsafe|safe|safety|scam|fraud|pay|nahi|nahin|mat|galat|नहीं|मत|गलत)(?![\p{L}\p{M}])/iu;
 const wordsOf = (x: string): string[] => x.normalize("NFC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 /** 28 Dec (signed, S-13, S-31): a paragraph that is nearly the same text as one of our own earlier replies (most of its words, the same figures) is not said again; what is new stays.
- *  Never when the student asks to hear it again; never a warning, a correction or a safety line; source, table and fixed lines stay; a reply that is only repeats is left whole. */
+ *  Never when the student asks to hear it again; never a warning, a correction or a safety line; source, table and fixed lines stay; a reply that is only repeats is left whole.
+ *  30 Dec: so is one where only questions or source notes would stay ("how many hours per week?" got a question back and no hours). */
 export function withoutSaidParagraphs(message: string, earlier: readonly string[], ask = ""): string {
   if (REPEAT_ASK.test(ask)) return message;
   const before = earlier.flatMap((a) => a.split(/\n{2,}/u)).filter((x) => x.trim().length >= 60).map((x) => ({ w: new Set(wordsOf(x)), n: new Set(x.match(/\d[\d,.]*/gu) ?? []) }));
@@ -2433,7 +2442,8 @@ export function withoutSaidParagraphs(message: string, earlier: readonly string[
     return before.some((e) => w.filter((t) => e.w.has(t)).length / Math.max(1, w.length) >= 0.8 && n.every((f) => e.n.has(f)));
   };
   const parts = message.split(/\n{2,}/u), kept = parts.filter((x) => fixed(x) || !again(x));
-  return kept.length === 0 || kept.length === parts.length ? message : kept.join("\n\n");
+  const says = (x: string): boolean => !/[?？]["”’)]*\s*$/u.test(x) && !/^\s*(?:\(|sources?\b)/iu.test(x);
+  return !kept.some(says) || kept.length === parts.length ? message : kept.join("\n\n");
 }
 /** 24 Dec (T-20): "Tell me about studying in the Netherlands" asks to be told something; the phone got the search opened and not a word about the country. */
 const EXPLAIN_STUDY = [/(?<![\p{L}\p{M}])(?:tell\s+me|explain|know|learn|info(?:rmation)?|details?)\s+(?:(?:more|a\s+(?:bit|little)|something|everything)\s+)?(?:about|on)\s+(?:(?:the|higher)\s+)?(?:study(?:ing)?|studies|education|student\s+life|life|living)(?![\p{L}\p{M}])/iu,

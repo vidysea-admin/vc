@@ -6824,11 +6824,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // PL-G-060 (9 Dec, rescore): a reply that gives work hours for Ireland, Australia, the UK or Canada (a work-while-studying ask) gets the
         // official, dated rule and its government page, so a blog is never the only source for the hours. A reply with no hours figure is unchanged.
         // 27 Dec (T-20): the same for staying after the course; a reply that already gives that rule's length gets only the government page.
-        const workMsg = (result.response.message ?? "").trimEnd(), work = fig ? undefined : officialRuleFor(s.input.text, workMsg);
+        const workMsg = (result.response.message ?? "").trimEnd();
         // 30 Dec (w17): a bare follow-up ("how many hours per week?", "and after the course?") after a work or stay question of a guest answers with
         // that country's rule, whatever the model said; only the closed country key crosses from the client's earlier question.
-        const followRule = fig || work || steps || s.input.mode !== "anonymous" || (result.response.state !== "ok" && result.response.state !== "no_sourced_answer") ? undefined
+        // It is read first: the words carried behind the ask name the earlier question too, and the general rule below would only add the line under the model's text (live, 30 Dec).
+        const followRule = fig || steps || s.input.mode !== "anonymous" || (result.response.state !== "ok" && result.response.state !== "no_sourced_answer") ? undefined
           : workFollowRuleFor(s.input.text, ((s.raw as { context?: { q: string }[] } | undefined)?.context ?? s.input.context ?? []).map((c) => c.q));
+        const work = fig || followRule ? undefined : officialRuleFor(s.input.text, workMsg);
         if (followRule) {
           // A short Hindi or Hinglish ask ("kitne ghante?") may not be detected as such: its own script and words decide.
           const own = s.input.text, rl = s.replyLang ?? "en";

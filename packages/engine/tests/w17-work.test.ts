@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
-import { WORK_RULES, STAY_RULES, workRuleFor, workFollowRuleFor } from "../src/tools/catalog.js";
+import { WORK_RULES, STAY_RULES, withoutSaidParagraphs, workLine, workRuleFor, workFollowRuleFor } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
-type Opt = { context?: { q: string; a: string }[]; model?: string; web?: string; judge?: "general" | "fail" };
+type Opt = { context?: { q: string; a: string }[]; model?: string; web?: string; judge?: "general" | "fail"; decide?: boolean };
 type Out = { message: string; state: string; sources: string[]; seen: string[] };
 /** A guest turn the way the live API builds it. `seen` = every text the model, the web and the library were given. */
 async function guest(text: string, o: Opt = {}): Promise<Out> {
@@ -29,6 +29,8 @@ async function guest(text: string, o: Opt = {}): Promise<Out> {
     detectLanguage: async (t: string) => detectLanguageOffline(t),
     careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
     grounding: new MockGroundedAnswerer(async (r) => { seen.push(JSON.stringify(r)); return { text: o.web ?? "It varies by university.", sources: [] }; }),
+    // The live site runs with the decide call on: it points at the earlier answer, and the turn carries that question behind the words.
+    ...(o.decide ? { understand: { provider: { kind: "mock", model: "decide-fake", generate: async () => ({ intent: "general_question", readers: ["web"], page: "none", refersTo: "last_answer", lang: "en", move: "answer", searchText: text, countries: [], question: "", options: [], picks: [] }) }, env: { VC_UNDERSTAND_MODE: "decide" }, onTurn: () => undefined } } : {}),
     guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: true, provider: screenProvider } } as unknown as StudentGraphDeps;
   const { response: r } = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "vidysea-dev", ...(o.context ? { context: o.context } : {}) } as never);
   return { message: r.message ?? "", state: r.state, sources: r.sources.map((x) => x.url ?? ""), seen };
@@ -171,5 +173,32 @@ test("w17 work review: the date of an exam, a scholarship, a visa or a loan is n
   for (const q of ["What is the scholarship deadline in Italy?", "IELTS last date for Italy?", "visa deadline for Italy?"]) {
     const o = await guest("and for spring?", { context: [{ q, a: "It varies." }] });
     assert.doesNotMatch(o.seen.join(" "), /about the earlier question: intake/u, q);
+  }
+});
+
+test("30 Dec live check: an answer said before stays when only a question would be left of the reply", () => {
+  const rule = "A student visa may allow part-time work of up to 25 hours a week during the school year and full-time work during scheduled breaks in study.";
+  const ask = "Would you like to know about the post-study work visa options available after completing your studies?";
+  assert.equal(withoutSaidParagraphs(`${rule}\n\n${ask}`, [`${rule}\n\nWhat course level are you planning to study in New Zealand?`], "how many hours per week?"), `${rule}\n\n${ask}`);
+  assert.equal(withoutSaidParagraphs(`${rule}\n\n(Checked 30 Dec 2026.)\n\n${ask}`, [rule], "how many hours per week?"), `${rule}\n\n(Checked 30 Dec 2026.)\n\n${ask}`);
+  const fresh = "During the summer break you can take a full-time job, and many students use it to save for the next year.";
+  assert.equal(withoutSaidParagraphs(`${rule}\n\n${fresh}\n\n${ask}`, [rule], "tell me more"), `${fresh}\n\n${ask}`, "what is new still stands alone");
+});
+test("30 Dec live check: 'how many hours per week?' answers with the rule once, also when the model repeats itself and the page reader is on", async () => {
+  const web = `${rule("nz_work_hours").fact} (checked 30 Dec 2026).\n\nWould you like to know about the post-study work visa options available after completing your studies?`;
+  for (const decide of [false, true]) for (const text of ["how many hours per week?", "and in holidays?"]) {
+    const o = await guest(text, { decide, context: [{ q: "Can I work part time while studying in New Zealand?", a: `${web}\n\n${rule("nz_work_hours").lines.en}` }], web, model: web });
+    assert.equal(o.message.match(/25 hours/gu)?.length, 1, o.message);
+    assert.ok(o.sources.includes(rule("nz_work_hours").source.url), o.sources.join());
+    const after = await guest("and after the course?", { decide, context: [{ q: "Can I work part time while studying in New Zealand?", a: web }], web, model: web });
+    assert.ok(after.sources.includes(rule("nz_stay").source.url), `${decide}: ${after.message}`);
+  }
+});
+test("30 Dec live check: a reply that repeats the given rule word for word gets only who says so; any difference keeps the whole official line", () => {
+  for (const id of ["nz_work_hours", "nl_work_hours", "us_work_hours"]) {
+    const r = rule(id), short = workLine(r, "en", `${r.fact} (checked 30 Dec 2026).\n\nWhat course level are you planning to study?`);
+    assert.match(short, /^Source: .+ 30 Dec 2026\.$/u, `${id}: ${short}`);
+    for (const reply of [`You can work ${r.fact.match(/\d+ hours/u)![0]} a week.`, `${r.fact}. In Canada it is 24 hours.`, `${r.fact}. Some people say 40 hours.`, r.fact.replace(/\d+ hours/u, "30 hours"), r.fact.replace(/\bmay\b/u, "may not")]) assert.equal(workLine(r, "en", reply), r.lines.en, `${id}: ${reply}`);
+    assert.equal(workLine(r, "hi", r.fact), r.lines.hi);
   }
 });
