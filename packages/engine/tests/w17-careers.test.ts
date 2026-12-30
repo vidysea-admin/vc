@@ -6,7 +6,7 @@ import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from
 import { detectLanguageOffline } from "../src/student/lang.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 import { withoutAssumedClass } from "../src/tools/catalog.js";
-import { guestFixedReply } from "../src/student/career-facts.js";
+import { guestFixedReply, nextStepReply } from "../src/student/career-facts.js";
 import { yearsReplyFixed, CAREERS, yearsComparison } from "../src/student/career-facts.js";
 
 type Opt = { partner?: "pathlynks-preprod" | "vidysea-dev"; context?: { q: string; a: string }[]; modelFails?: boolean; text?: string; screen?: "critical" };
@@ -137,4 +137,69 @@ test("w17 point 3: live guest turn: the drone ask is the checked text whatever t
     assert.doesNotMatch(o.message, /50000|fun job/u, o.message);
     assert.equal(o.counts.model, 0, "no model call");
   }
+});
+
+// ---- point 2: a checked next step for a guest who has settled on, or is choosing between, fields the chat knows ----
+const T08 = [{ q: "I like computers and drawing", a: "Here are a few nearby options. - Game Design - Animation and VFX - Graphic Design" }, { q: "should I pick design or computer science?", a: "Design could be a good fit. Computer science could also suit you well." }];
+test("w17 point 2 (function only, not called by the graph; see reply-shape pin): T-08 turn 3 gives one project that touches both fields, one school check, one page, one question", () => {
+  const r = nextStepReply('fine, what is my next step? (follow-up to: "should I pick design or computer science?")', "en")!;
+  assert.match(r.text, /This week:[^\n]*web page[^\n]*paper/u, r.text);
+  assert.match(r.text, /At school:[^\n]*Computer Science/u, r.text);
+  assert.match(r.text, /Career Library/u);
+  assert.match(r.ask, /\?$/u);
+  assert.doesNotMatch(r.text, /Google|YouTube|Udemy|Coursera|Canva|Figma|Scratch|W3Schools|Khan/iu);
+});
+test("w17 point 2: the same in Hinglish and Hindi, and one field alone", () => {
+  const two = '(follow-up to: "should I pick design or computer science?")';
+  const hl = nextStepReply(`mera next step kya hai? (follow-up to: "design ya computer science?")`, "hi-Latn")!;
+  assert.match(hl.text, /Is hafte:[^\n]*(?:web page|website)/u, hl.text);
+  const hi = nextStepReply(`अगला कदम क्या है? (follow-up to: "डिज़ाइन या कंप्यूटर साइंस?")`, "hi")!;
+  assert.match(hi.text, /इस हफ़्ते:/u, hi.text);
+  const en = nextStepReply(`what is my next step? ${two}`, "en")!;
+  assert.ok(en.text.includes("This week:"));
+  const doc = nextStepReply('what should I do next? (follow-up to: "I want to become a doctor")', "en")!;
+  assert.match(doc.text, /Biology/u, doc.text);
+  assert.doesNotMatch(doc.text, /web ?page/iu);
+  for (const f of ["law", "sports", "teacher", "commerce", "data science", "animation", "engineering", "civil services"]) {
+    const r = nextStepReply(`what is my next step? (follow-up to: "I like ${f}")`, "en");
+    assert.ok(r !== undefined && /This week:/u.test(r.text) && /At school:/u.test(r.text) && /Career Library/u.test(r.text), f);
+  }
+});
+test("w17 point 2: no field word, a pure next-step ask of another topic, or free text gives the normal way", () => {
+  assert.equal(nextStepReply('what is my next step? (follow-up to: "which country is cheaper for a masters")', "en"), undefined);
+  assert.equal(nextStepReply('what is my next step? (follow-up to: "I feel hopeless about my future, maybe design")', "en"), undefined);
+  assert.equal(nextStepReply("what is my next step?", "en"), undefined);
+  assert.equal(nextStepReply('what is my next step for the IELTS exam? (follow-up to: "design or computer science?")', "en"), undefined);
+  // three fields open: nothing is guessed
+  assert.equal(nextStepReply('what is my next step? (follow-up to: "law or sports or design?")', "en"), undefined);
+});
+
+// ---- point 5: the chips of a career answer on Vidysea name the career ----
+import { siteFollowUps } from "../src/tools/catalog.js";
+test("w17 point 5: chips of a career answer name the career in all three languages; without a career they are unchanged", async () => {
+  for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    const named = siteFollowUps("What does an actuary do?", "vidysea-dev", lang, true, "actuary")!;
+    assert.equal(named.length, 3);
+    for (const c of named) { assert.match(c.label, /^Actuary: /u, c.label); assert.match(c.ask, /Actuary|actuary/u, c.ask); }
+    const plain = siteFollowUps("What does an actuary do?", "vidysea-dev", lang, true)!;
+    assert.equal(plain.length, 3);
+    assert.doesNotMatch(plain[0]!.label, /Actuary/u);
+  }
+  const en = siteFollowUps("x", "vidysea-dev", "en", true, "actuary")!;
+  assert.equal(en[0]!.ask, "Which degree do I need to become an actuary?");
+  assert.equal(siteFollowUps("x", "vidysea-dev", "en", true, "data scientist")![1]!.ask, "How many years of study does it take to become a data scientist?");
+  const o = await guest("What does an actuary do?", { partner: "vidysea-dev", text: "An actuary works with risk." });
+  assert.ok(o.chips.some((c) => /^Actuary: /u.test(c)), o.chips.join("|"));
+});
+
+test("w17 point 6: a closing 'since you are in Class 11 commerce' that repeats the same words in one sentence is dropped", () => {
+  const t = "For your bachelor's degree after Class 11 commerce, you can explore a BCA or a BSc in Data Science, since you are in Class 11 commerce.";
+  for (const given of [[11], []] as const) {
+    const out = withoutAssumedClass(t, given);
+    assert.equal((out.match(/Class 11 commerce/gu) ?? []).length, 1, out);
+    assert.match(out, /BSc in Data Science\.$/u, out);
+  }
+  // a single mention, or a different class, is left to the older rules
+  assert.equal(withoutAssumedClass("Since you are in Class 11 commerce, look at BCom.", [11]), "Since you are in Class 11 commerce, look at BCom.");
+  assert.match(withoutAssumedClass("After Class 12 commerce you can join BCom, since you are in Class 11 commerce.", [11, 12]), /Class 12 commerce[\s\S]*Class 11 commerce/u);
 });

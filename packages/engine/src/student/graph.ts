@@ -4843,6 +4843,8 @@ function unnamedTwoNow(input: StudentTurnInput): boolean {
 }
 /** 30 Dec (w17 T-02): a guest question that one checked reply answers whole (a career path, the stream guide, a career list, the years, a girl told a field is not hers, "which two?"). That reply is the same on
  *  every device, so it comes before any library, web or model call and before a counselling move the model picked. */
+/** 30 Dec (w17): the one table career a career answer is about (the ask's own, else the reply's single one), for chips that name it. */
+const chipCareer = (ask: string, reply: string): string | undefined => { const own = careerNamesIn(ask.split(" (follow-up to:")[0]!); const named = own.length === 1 ? own : careerNamesIn(reply); return named.length === 1 ? named[0] : undefined; };
 const checkedGuestReply = (input: StudentTurnInput, lang: ReplyLang, typed: string | undefined): boolean => input.mode === "anonymous" && (careerPathReply(input.text, lang, entranceCtx(input)) !== undefined ||
   guestFixedReply(input.text, lang, talkOf(input).state) !== undefined || careerYearsReply(input.text, lang) !== undefined || girlFieldReply(typed ?? input.text, lang) !== undefined || unnamedTwoNow(input));
 /** The decided move of this turn. A failed call decides nothing, except that a question which points at the open results is read as one about the page. */
@@ -6851,7 +6853,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // 13 Dec: an answered ("ok") reply with tools also carries 2-3 fixed next-question chips.
         // 14 Dec (reply shape): the guarded options of a guidance answer replace the fixed chips (and show on their own when no tool card is drawn).
         // 28 Dec (w6): on Vidysea the chips follow from the ask itself (what it is, free, shortlist, a career or salary answer); the model's own answers to its question come first.
-        const siteChips = guest && r.state === "ok" && !offered ? siteFollowUps(s.input.text, partner, s.replyLang ?? "en", careerDropped) : undefined;
+        const siteChips = guest && r.state === "ok" && !offered ? siteFollowUps(s.input.text, partner, s.replyLang ?? "en", careerDropped, chipCareer(s.input.text, r.message ?? "")) : undefined;
         const modelChips = nextChips && nextChips.length > 0 ? nextChips : siteChips && siteChips.length > 0 ? siteChips : undefined;
         const ui = cardUi ?? finderUi ?? (oneLineAsk ? undefined : (countryChips && r.state === "ok" ? chipsOnlyUi(countryChips) : undefined)
           ?? toolCardsUi(tools, offered ? s.replyLang ?? "en" : cardLang, guest, offered, modelChips ? { lang: s.replyLang ?? "en", items: modelChips }

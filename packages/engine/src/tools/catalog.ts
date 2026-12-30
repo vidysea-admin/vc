@@ -859,6 +859,9 @@ export function withoutAssumedClass(text: string, given: readonly number[]): str
   if (!/class|grade|std|standard|कक्षा|क्लास|वीं|(?:\d|\s)(?:st|nd|rd|th)(?![\p{L}\p{M}])/iu.test(text)) return text;
   const fix = (sentence: string): string | undefined => {
     let s = sentence;
+    // 30 Dec (w17): a closing "since you are in Class 11 commerce" that only repeats the same words already said earlier in the sentence is dropped, whoever said the class.
+    const again = /^(?<body>.*?(?<![\p{L}\p{M}])(?<said>(?:class|grade|std\.?|standard)\s*\d{1,2}(?:\s+\p{L}+)?)\b.*?)\s*,?\s*(?:since|as|because|given\s+that)\s+you(?:['\u2019]re|\s+are)\s+(?:currently\s+|now\s+)?(?:in\s+)?(?<again>(?:class|grade|std\.?|standard)\s*\d{1,2}(?:\s+\p{L}+)?)\s*(?<end>[.!?]?)$/iu.exec(s);
+    if (again?.groups !== undefined && again.groups.said!.toLowerCase() === again.groups.again!.toLowerCase()) s = `${again.groups.body!}${again.groups.end!}`;
     for (const { re, to } of CLASS_FIXES) {
       // a mention inside the sentence: each one is read alone, and no place is kept from one reply to the next (a "g" pattern under exec() would)
       if (to === "article" || to === "your") {
@@ -2700,12 +2703,22 @@ const FREE_ASK = new RegExp([
 ].join("|").normalize("NFC"), "iu");
 const ABOUT_ASK = /\bwhat\s+is\s+vidysea\b|\babout\s+vidysea\b|\bvidysea\s+(?:kya\s+hai|ke\s+baare)|vidysea\s+क्या/iu;
 /** Fixed next questions that follow from the ask itself on Vidysea; undefined = this ask has none of its own (the older chips stand). */
-export function siteFollowUps(text: string, partner: string | undefined, lang: Lang, careerAsk = false): { label: string; ask: string }[] | undefined {
+export function siteFollowUps(text: string, partner: string | undefined, lang: Lang, careerAsk = false, career?: string): { label: string; ask: string }[] | undefined {
   if (platformOfPartner(partner) !== "vidysea") return undefined;
   const t = (text ?? "").slice(0, 400).normalize("NFC");
   const group: ChipGroup | undefined = SHORTLIST_ASK.test(t) ? "shortlist" : FREE_ASK.test(t) ? "free" : ABOUT_ASK.test(t) ? "about" : careerAsk ? "careerAbroad" : undefined;
-  return group ? questionChips(group, lang, t) : undefined;
+  const chips = group ? questionChips(group, lang, t) : undefined;
+  // 30 Dec (w17): the chips of a career answer name the career ("Actuary: degree needed"), so a student who taps one knows which career it asks about.
+  if (group !== "careerAbroad" || career === undefined || !/^[a-z][a-z ]{2,40}$/u.test(career) || chips === undefined) return chips;
+  const name = career.charAt(0).toUpperCase() + career.slice(1), a = /^[aeiou]/u.test(career) ? "an" : "a";
+  const own: Record<Lang, [string, string][]> = {
+    en: [[`${name}: degree needed`, `Which degree do I need to become ${a} ${career}?`], [`${name}: study years`, `How many years of study does it take to become ${a} ${career}?`], [`${name}: where to study`, `Which country is good to study for a career as ${a} ${career}?`]],
+    "hi-Latn": [[`${name}: kaun si degree`, `${name} banne ke liye kaun si degree chahiye?`], [`${name}: kitne saal`, `${name} banne ke liye kitne saal padhna padta hai?`], [`${name}: kis desh mein`, `${name} ke career ke liye kis desh mein padhna accha rahega?`]],
+    hi: [[`${name}: कौन सी डिग्री`, `${name} बनने के लिए कौन सी डिग्री चाहिए?`], [`${name}: कितने साल`, `${name} बनने के लिए कितने साल पढ़ना पड़ता है?`], [`${name}: किस देश में`, `${name} के करियर के लिए किस देश में पढ़ना अच्छा रहेगा?`]],
+  };
+  return own[lang].slice(0, chips.length).map(([label, ask]) => ({ label, ask }));
 }
+
 
 // ---- Tool-location asks ("Can I take the career quiz without signing up?", "Where can I see my career roadmap?") ----
 // A deterministic route that runs before the guest judge: the student asks WHERE a platform tool is, not for stored data, so the reply is the
