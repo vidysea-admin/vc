@@ -1421,13 +1421,12 @@ export function figureLine(f: CuratedFigure, lang: Lang, reply = ""): string {
     // Only Ireland's rule, whose two limits each have their own words. For the others a number alone proves nothing ("48 hours per week" is wrong for Australia), so their official line stays whole.
     const sameRule = f.id === "ie_work_hours" && places.length === 1 && places[0] === "ireland"
       && near("20", TERM) && !near("20", HOLS) && near("40", HOLS) && !near("40", TERM);
-    // 30 Dec (live, New Zealand): the model is given the fact and often repeats it nearly word for word; then the same rule is not said twice. Only for the three rules with one limit, in English:
-    // the reply names no other country, gives every number and no other hours figure, says "not" no more often than the fact, and holds at least 85% of the fact's own words.
-    const sayings = said.replace(/[^.!?\n]*\?/gu, " ").toLowerCase(), wordsOf = (x: string): string[] => x.toLowerCase().match(/[a-z]{4,}/gu) ?? [], factWords = [...new Set(wordsOf(f.fact))], saidWords = new Set(wordsOf(sayings));
-    const nots = (x: string): number => (x.match(/\b(?:not|no|never|without|cannot|can't)\b/giu) ?? []).length;
-    const sameFact = lang === "en" && ["nz_work_hours", "nl_work_hours", "us_work_hours"].includes(f.id) && places.every((c) => FACT_PLACE[f.id] === c)
-      && [...sayings.matchAll(/(\d+)[\s-]*(?:hours?|hrs?)\b/gu)].every((m) => nums.includes(m[1]!)) && nots(sayings) <= nots(f.fact)
-      && factWords.filter((w) => saidWords.has(w)).length >= 0.85 * factWords.length;
+    // 30 Dec (live, New Zealand): the model is given the fact and often repeats it word for word; then the same rule is not said twice. Only for the three rules with one limit, in English, and only
+    // when the fact's words stand in the reply in their own order with nothing left out or put between; no other country and no other hours figure. A changed word can turn the rule round, so then the whole line stays.
+    const flat = (x: string): string => ` ${(x.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ")} `;
+    const sayings = said.replace(/[^.!?\n]*\?/gu, " ").toLowerCase();
+    const sameFact = lang === "en" && FACT_PLACE[f.id] !== undefined && places.every((c) => FACT_PLACE[f.id] === c) && flat(sayings).includes(flat(f.fact))
+      && [...sayings.matchAll(/(\d+)[\s-]*(?:hours?|hrs?)\b/gu)].every((m) => nums.includes(m[1]!));
     const stated = (sameRule || sameFact) && nums.length > 0 && nums.every((n) => hasNum(n).test(said));
     return stated ? sourceOnly(SRC[lang]) : line;
   }
@@ -1925,15 +1924,17 @@ export function officialRuleFor(text: string, reply: string): { rule: CuratedFig
 // country of the work or stay question before them. Only the closed country key (the rule's id) crosses from the client's earlier words, never the words.
 // Closed match: after the carried suffix is taken off, every word of the ask must be a follow word or a filler word; one word left over (an exam, a car, "should") sends the ask to the model.
 const WORK_FOLLOW_PRE = /^(?:ghant|chhutti|chutti|chuttiyo|घंट|घण्ट|छुट्ट|परमिट|इजाजत|हफ्त)/u;
-const WORK_FOLLOW_WORDS: ReadonlySet<string> = new Set("hours hour hrs hr holidays holiday vacation vacations break breaks summer permit permits permission parmit ijazat fulltime week weeks weekly hafte haftey per फुल".split(" "));
+const WORK_FOLLOW_WORDS: ReadonlySet<string> = new Set("hours hour hrs hr holidays holiday vacation vacations break breaks summer permit permits permission parmit ijazat fulltime week weekly hafte haftey per फुल".split(" "));
 const STAY_FOLLOW_WORDS: ReadonlySet<string> = new Set("after stay psw baad bad बाद रुक रुकना".split(" "));
 const FOLLOW_FILLER: ReadonlySet<string> = new Set(("and how many much can i we do what about in the is it allowed work stay there for my course degree studies a during need needed aur kya kitne kitni kitna kitn " +
   "me mein mei ke ki ka hai hain chahiye sakte sakti sakta sakata wahan vahan wahaan that this uske iske phir bhi to toh also on or ya when while back part time full graduation graduating masters " +
   "और क्या कितने कितनी कितना में के की का है हैं चाहिए सकते सकती सकता वहाँ वहां उसके इसके फिर भी तो या पढ़ाई पढाई कोर्स डिग्री टाइम पार्ट").split(" "));
 function followKind(text: string): "work" | "stay" | undefined {
   // The words an older carry put behind the ask ("(for studying in New Zealand)", "(follow-up to: ...)") are not the student's own.
-  const t = (text ?? "").slice(0, 600).replace(/\s*\((?:for studying in\b|follow-up to:|about\b)[^)]*\)\s*$/u, "").slice(0, 200).normalize("NFC").replace(/\bUS\b/gu, "USA").toLowerCase().replace(/\u093C/gu, "");
+  const t = (text ?? "").slice(0, 600).replace(/\s*\((?:for studying in\b|follow-up to:|about\b)[\s\S]*\)\s*$/u, "").slice(0, 200).normalize("NFC").replace(/\bUS\b/gu, "USA").toLowerCase().replace(/\u093C/gu, "");
   if (DISTRESS.test(t) || countriesInLocalized(t).some((c) => c !== "india")) return undefined;
+  // "How many hours is the course?" asks for the course's own length, never for work hours.
+  if (/\b(?:hours?|hrs?|weeks?)\s+(?:is|are|in)\s+(?:the|this|my|a)\s+(?:course|degree|study)\b|\b(?:course|degree)\s+(?:kitn\w+)\s+(?:ghant\w*|haft\w*)\b|(?:कोर्स|डिग्री)\s+कितन\S+\s+(?:घंट|घण्ट|हफ्त)/u.test(t)) return undefined;
   const words = t.replace(/[^\p{L}\p{M}\s]+/gu, " ").split(/\s+/u).filter((w) => w !== "");
   if (words.length === 0 || words.length > 10) return undefined;
   const isStay = (w: string) => STAY_FOLLOW_WORDS.has(w), isWork = (w: string) => WORK_FOLLOW_WORDS.has(w) || WORK_FOLLOW_PRE.test(w);

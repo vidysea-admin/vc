@@ -201,4 +201,11 @@ test("30 Dec live check: a reply that repeats the given rule word for word gets 
     for (const reply of [`You can work ${r.fact.match(/\d+ hours/u)![0]} a week.`, `${r.fact}. In Canada it is 24 hours.`, `${r.fact}. Some people say 40 hours.`, r.fact.replace(/\d+ hours/u, "30 hours"), r.fact.replace(/\bmay\b/u, "may not")]) assert.equal(workLine(r, "en", reply), r.lines.en, `${id}: ${reply}`);
     assert.equal(workLine(r, "hi", r.fact), r.lines.hi);
   }
+  // The same words in another order turn the rule round: the official line stays.
+  for (const [id, reply] of [["us_work_hours", "An F-1 student may work off campus up to 20 hours a week while school is in session and full-time when school is not in session or during the annual vacation; on campus work needs separate authorization first, so ask the university's international student office (the DSO)."],
+    ["nz_work_hours", "A student visa may allow full-time work of up to 25 hours a week during the school year and part-time work during scheduled breaks in study; the work conditions are written on the eVisa or the visa letter."],
+    ["nl_work_hours", rule("nl_work_hours").fact.replace("needs no TWV", "needs TWV")]] as const) assert.equal(workLine(rule(id), "en", reply), rule(id).lines.en, reply);
+  const nz = ["Can I work part time while studying in New Zealand?"];
+  for (const q of ["how many hours is the course?", "how many hours in the degree?", "course kitne ghante ka hai?", "how many weeks?"]) assert.equal(workFollowRuleFor(q, nz), undefined, q);
+  for (const q of ['how many hours per week? (follow-up to: "Can I work (part time) in New Zealand?")', 'how many hours per week? (for studying in New Zealand) (follow-up to: "x")', "how many hours (full time)?", "kitne ghante?"]) assert.equal(workFollowRuleFor(q, nz)?.rule.id, "nz_work_hours", q);
 });

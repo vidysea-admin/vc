@@ -2945,3 +2945,13 @@ test("w17 S-31 review: a told activity or job starts with what was done and lear
     assert.doesNotMatch(essay.message, /what went wrong in (?:your )?school cricket/u, essay.message);
   } finally { w.cleanup(); }
 });
+test("30 Dec review: a told sentence is not put after 'in your'; a leading 'my' goes", async () => {
+  for (const [value, want] of [["my line follower robot", "in your line follower robot and"], ["I built a robot for school", "in your project and"], ["Designed a water filter", "in your project and"]] as const) {
+    const { w, say } = await draftWorld();
+    try {
+      await say(`Help me draft my application for computer science at TU Munich, ${value}`, { draftOp: "change", draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }, { key: "projects", value }] });
+      const essay = await say("What would you fill in for my statement of purpose?", { draftOp: "open", draftEssay: true });
+      assert.ok(essay.message.includes(`say what went wrong ${want} what you changed.`), essay.message);
+    } finally { w.cleanup(); }
+  }
+});
