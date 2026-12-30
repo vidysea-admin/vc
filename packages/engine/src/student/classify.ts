@@ -2013,6 +2013,8 @@ const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherl
   // Group 2 (10 Dec, VY-G-125): "वहाँ रहने का खर्च" hid "living" as a name. Verbal nouns of living, eating, studying and travel name no one.
   // Review (10 Dec): only the inflected "-ने" forms; "रहन", "रहना", "खाना" can be names (Rehan, Khanna) and stay masked.
   "रहने खाने पीने पढ़ने सीखने जाने आने कमाने घूमने करने " +
+  // 30 Dec (w17, F-16): the intake seasons and months in the "X में / के लिए" slot name no one.
+  "स्प्रिंग फॉल ऑटम विंटर समर सितंबर जनवरी फरवरी मई " +
   // Group 2 (10 Dec, VY-G-043): "20 लाख का बजट" / "20 lakh ka budget": money units and money nouns name no one.
   "लाख करोड़ करोड हज़ार हजार बजट रुपये रुपए रुपयों पैसे पैसों सैलरी वेतन ट्यूशन हॉस्टल किराया किराए " +
   // Follow-up row (10 Dec, VY-G-048): "जर्मनी में नर्सिंग की पढ़ाई" hid nursing as a name, so the answer lost the subject. Devanagari
@@ -2036,7 +2038,9 @@ const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherl
 const GM_SLOT_COST_WORD = new Set(("rehne rahne khane peene padhne seekhne kamane ghumne kharch kharcha kharche kharchey hostel tuition living " +
   "rupaye rupaye rupay rupees rupee rs budget salary fees fee kiraya kiraye " +
   // Follow-up row (10 Dec): "rent aur food ka kharch", "mess ka kharch" hid the cost item as a name.
-  "rent rents food mess accommodation groceries transport utilities").split(" "));
+  "rent rents food mess accommodation groceries transport utilities " +
+  // 30 Dec (w17, F-16): "and for spring?" went out as "and for [NAME]?" and the intake was lost. The intake seasons and months name no one.
+  "spring autumn winter summer fall september january february").split(" "));
 /** "रहने-खाने", "आने-जाने": a hyphen pair whose every part is a kept cost or verbal-noun word names no one. */
 /**
  * Name-leak fix (10 Dec, narrowed per Umesh): "Priya ke papa", "रोहन के पापा" sent the name in clear. A word before "ke / के" is a
@@ -2104,7 +2108,7 @@ const GM_SLOT_COLLECTIVE_LOWER = new Set(("save saved shortlist logon logo dusro
   // 27 Dec: "bank ke documents", "sabhi ke liye": plain words, lower case only ("Sabhi" can be a name).
   "sabhi saal mahine deshon videsh shehar bank paper test kaam documents " +
   // 30 Dec: "which country is better for me?" went out as "which [NAME] is better for me?".
-  "country countries").split(" "));
+  "country countries may").split(" "));
 /** Follow-up row (10 Dec): "wahan ka kharch kitna hai?" hid "there" as a name, so the earlier place was lost. Place adverbs name no one, any case. */
 const GM_PLACE_ADVERB = new Set("wahan wahaan vahan vahaan waha yahan yahaan yaha".split(" "));
 /** 27 Dec: "kis desh ka kharcha", "Dono ke liye kaunsa exam?". Words that can also be a name are kept only where the word beside them settles it, at every use. */

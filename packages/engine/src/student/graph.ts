@@ -66,7 +66,7 @@ import { GUESSED_LEVEL_NOTE, budgetFitWords, apsInDocuments, withoutSaidParagrap
 import { withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, addressedToYou, leaningCountry, germanyFirstStep, withoutChangeFiller, settledCountry } from "../tools/catalog.js";
 import { withoutTakenLevelQuestion, withoutRedundantLevelQuestion } from "../tools/catalog.js";
 import { splitQuestionTail, finderLine, handsToSites, holdsRealStep, fundsRupeeLine, germanyCostSigned, germanyDocumentList, germanyDocumentsFirst, siteHandOffAsk } from "../tools/catalog.js";
-import { type CatalogTool, pageOpensLine, pairMissingPart, asksCheaperOf, asksOnlyCheaper, pairCostVerdict, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, docsLanguageAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, bareCostAsk, studyBudgetOf, rupeeFollowUp, budgetRupeesFor, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines, guideAskChips, plainHindiMoney, irelandScholarshipsFor, pairBudgetLean, savedPlanLead, savedPlanAsk, savedPlanKnown, asksSavedDetail, type SavedPlan } from "../tools/catalog.js";
+import { type CatalogTool, pageOpensLine, pairMissingPart, asksCheaperOf, asksOnlyCheaper, pairCostVerdict, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, docsLanguageAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, bareCostAsk, studyBudgetOf, rupeeFollowUp, budgetRupeesFor, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines, guideAskChips, plainHindiMoney, irelandScholarshipsFor, pairBudgetLean, savedPlanLead, savedPlanAsk, savedPlanKnown, asksSavedDetail, type SavedPlan, workFollowRuleFor } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -3649,6 +3649,29 @@ function carryTalkSubject(own: string, run: readonly GuestContextTurn[], redact:
   const joined = source === beside ? lead : `${lead.replace(/[\s.?!।]*$/u, "?")} ${beside.q.trim()}`;
   return carryPreviousQuestion(own, [{ q: joined.length <= PREV_Q_CARRY_MAX ? joined : lead, a: newest.a }], redact);
 }
+/**
+ * 30 Dec (w17, F-16): "and for spring?", "and January?", "what about fall?", "aur spring me?" after an intake or deadline question about one country goes on
+ * about that intake. Only closed words cross: the matter ("intake deadline" or "intake") and the country's name; none of the earlier words are carried.
+ */
+const INTAKE_WORDS: ReadonlySet<string> = new Set(("fall autumn winter spring summer september sept sep january jan february feb may स्प्रिंग फॉल ऑटम विंटर समर सितंबर जनवरी फरवरी मई").split(" "));
+const INTAKE_FILLER: ReadonlySet<string> = new Set(("and aur or ya what how about for in the of intake intakes session semester batch me mein mei ke liye ka ki toh to और या में के लिए का की तो इनटेक सेशन").split(" "));
+const INTAKE_ASK_RE = /(?<![\p{L}\p{M}])(?:intakes?|deadlines?|last\s+dates?|closing\s+dates?)(?![\p{L}\p{M}])|इनटेक|डेडलाइन|आखिरी\s*तारीख|अंतिम\s*तिथि/iu;
+function intakeFollowUpWord(text: string): boolean {
+  const words = text.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\s]+/gu, " ").split(/\s+/u).filter((w) => w !== "" && !INTAKE_FILLER.has(w));
+  return words.length === 1 && INTAKE_WORDS.has(words[0]!);
+}
+function carryIntakeSubject(own: string, context: readonly GuestContextTurn[]): string | undefined {
+  if (own.includes("[") || own.length > 80 || !intakeFollowUpWord(own) || distressAsk(own)) return undefined;
+  for (const t of [...context].reverse().slice(0, 3)) {
+    if (intakeFollowUpWord(t.q)) continue;
+    if (!INTAKE_ASK_RE.test(t.q) || distressAsk(t.q) || stressSignal(t.q) || crisisGuard(t.q).level !== "none") return undefined;
+    const places = [...new Set(countriesInLocalized(t.q).filter((c) => c !== "india"))];
+    if (places.length !== 1) return undefined;
+    const matter = /(?<![\p{L}\p{M}])(?:deadlines?|last\s+dates?|closing\s+dates?)(?![\p{L}\p{M}])|डेडलाइन|आखिरी\s*तारीख|अंतिम\s*तिथि/iu.test(t.q) ? "intake deadline" : "intake";
+    return `${own.trimEnd()} (about the earlier question: ${matter}, ${titleCase(places[0]!)})`;
+  }
+  return undefined;
+}
 /** What the older rules put behind the message holds no subject either ("(about visa)", "(follow-up to: "which one has more scope?")"). */
 function carriedThin(own: string, masked: string): boolean {
   const behind = masked.startsWith(`${own.trimEnd()} (`) ? /^ \((?:about ([^)]*)|follow-up to: "([^"]*)")\)$/u.exec(masked.slice(own.trimEnd().length)) : null;
@@ -6073,6 +6096,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
               const talked = pointsBack ? checked : [...await (decideContext ?? checkedTurns)].reverse();
               masked = (carryTalkSubject(ownMasked, talked.filter((x, i) => x.back === i + 1).reverse(), redactItem, pointsBack) ?? masked).slice(0, MAX_STUDENT_TEXT);
             }
+            // 30 Dec (w17, F-16): an intake follow-up keeps the intake or deadline question and its country.
+            if (!step) masked = (carryIntakeSubject(ownMasked, input.context ?? []) ?? masked).slice(0, MAX_STUDENT_TEXT);
             let analystMarket: AnalystAsk | undefined;
             if (general && (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") &&
                 replyLangIs(langState.replyLang, "en")) {
@@ -6777,7 +6802,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // official, dated rule and its government page, so a blog is never the only source for the hours. A reply with no hours figure is unchanged.
         // 27 Dec (T-20): the same for staying after the course; a reply that already gives that rule's length gets only the government page.
         const workMsg = (result.response.message ?? "").trimEnd(), work = fig ? undefined : officialRuleFor(s.input.text, workMsg);
-        if (work && !workMsg.includes(work.rule.source.url)) {
+        // 30 Dec (w17): a bare follow-up ("how many hours per week?", "and after the course?") after a work or stay question of a guest answers with
+        // that country's rule, whatever the model said; only the closed country key crosses from the client's earlier question.
+        const followRule = fig || work || steps || s.input.mode !== "anonymous" || (result.response.state !== "ok" && result.response.state !== "no_sourced_answer") ? undefined
+          : workFollowRuleFor(s.input.text, ((s.raw as { context?: { q: string }[] } | undefined)?.context ?? s.input.context ?? []).map((c) => c.q));
+        if (followRule) {
+          // A short Hindi or Hinglish ask ("kitne ghante?") may not be detected as such: its own script and words decide.
+          const own = s.input.text, rl = s.replyLang ?? "en";
+          const lang = rl !== "en" ? rl : /\p{Script=Devanagari}/u.test(own) ? "hi" : /(?<![\p{L}\p{M}])(?:kitn[aeiy]\w*|ghant\w*|chhutti\w*|chuttiyo\w*|ijazat|hafte|baad|mein|kaam)(?![\p{L}\p{M}])/iu.test(own) ? "hi-Latn" : rl;
+          const line = workLine(followRule.rule, lang);
+          if (line.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
+            const { answerBasis: _was, ...rest } = result.response;
+            result = { ...result, response: { ...rest, state: "ok" as const, message: line, claims: [], sources: [workSource(followRule.rule)], answerBasis: "web" as const } };
+          }
+        } else if (work && !workMsg.includes(work.rule.source.url)) {
           const said = work.stay ? withoutNoSourceText(workMsg) : workMsg, wmsg = [said, work.told ? "" : workLine(work.rule, s.replyLang ?? "en", work.stay ? "" : workMsg)].filter((x) => x !== "").join("\n\n");
           if (wmsg.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
             const wsrc = workSource(work.rule);

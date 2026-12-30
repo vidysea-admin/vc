@@ -1622,6 +1622,9 @@ const CA_WORK_URL = "https://www.canada.ca/en/immigration-refugees-citizenship/s
 const DE_WORK_URL = "https://www.make-it-in-germany.com/en/study-vocational-training/studying-in-germany/work";
 // r41 (13 Dec): France from Service-Public (French government), page verified 1 Dec 2026; Code du travail art. R5221-26.
 const FR_WORK_URL = "https://www.service-public.gouv.fr/particuliers/vosdroits/F2728";
+const NZ_WORK_URL = "https://www.immigration.govt.nz/new-zealand-visas/preparing-a-visa-application/education-quals-study/working-on-a-student-visa";
+const NL_WORK_URL = "https://ind.nl/en/residence-permits/study/student-residence-permit-for-university-or-higher-professional-education";
+const US_WORK_URL = "https://www.ice.gov/sevis/employment";
 export const WORK_RULES: readonly CuratedFigure[] = Object.freeze([
   Object.freeze({
     id: "ie_work_hours", asOf: "2026-12-09",
@@ -1683,6 +1686,36 @@ export const WORK_RULES: readonly CuratedFigure[] = Object.freeze([
       hi: "आधिकारिक नियम (Service-Public.fr, फ्रांस सरकार की साइट, 13 दिसंबर 2026 को जाँचा): EU के बाहर के छात्र, स्टूडेंट वीज़ा या स्टूडेंट रेज़िडेंस कार्ड के साथ, साल में 964 घंटे तक (फुल-टाइम का 60%) काम कर सकते हैं, अलग वर्क परमिट के बिना। साल परमिट शुरू होने की तारीख से गिना जाता है।",
     }),
   }),
+  Object.freeze({
+    id: "nz_work_hours", asOf: "2026-12-30",
+    source: Object.freeze({ title: "Immigration New Zealand: Working on a student visa", url: NZ_WORK_URL }),
+    fact: "a student visa may allow part-time work of up to 25 hours a week during the school year and full-time work during scheduled breaks in study; the work conditions are written on the eVisa or the visa letter",
+    lines: Object.freeze({
+      en: "Official rule (Immigration New Zealand, checked 30 Dec 2026): a student visa may let you work part-time for up to 25 hours a week during the school year, and full-time during scheduled breaks in study. Whether you may work is a condition on your visa, so check your eVisa or visa letter.",
+      "hi-Latn": "Official rule (Immigration New Zealand, 30 Dec 2026 ko check kiya): student visa par school year ke dauraan hafte mein 25 ghante tak part-time kaam kar sakte hain, aur padhai ki tay chhuttiyon mein full-time. Kaam karne ki ijazat aapke visa ki shart hai, isliye apna eVisa ya visa letter dekhein.",
+      hi: "आधिकारिक नियम (Immigration New Zealand, 30 दिसंबर 2026 को जाँचा): स्टूडेंट वीज़ा पर स्कूल वर्ष में हफ्ते में 25 घंटे तक पार्ट-टाइम काम कर सकते हैं, और पढ़ाई की तय छुट्टियों में फुल-टाइम। काम की इजाज़त आपके वीज़ा की शर्त होती है, इसलिए अपना eVisa या वीज़ा लेटर देखें।",
+    }),
+  }),
+  Object.freeze({
+    id: "nl_work_hours", asOf: "2026-12-30",
+    source: Object.freeze({ title: "IND (Dutch immigration service): Student residence permit for university or higher professional education", url: NL_WORK_URL }),
+    fact: "a student may work as an employee only if the employer has a work permit (TWV) for them, and must choose: up to 16 hours a week, or full-time in June, July and August; self-employed work needs no TWV",
+    lines: Object.freeze({
+      en: "Official rule (IND, the Dutch immigration service, checked 30 Dec 2026): you may work as an employee only if your employer has a work permit (TWV) for you, and you must choose: up to 16 hours a week, or full-time in June, July and August. Self-employed work needs no TWV.",
+      "hi-Latn": "Official rule (IND, Netherlands ki immigration service, 30 Dec 2026 ko check kiya): aap employee ke taur par tabhi kaam kar sakte hain jab aapke employer ke paas aapke liye work permit (TWV) ho, aur chunna padta hai: hafte mein 16 ghante tak, ya June, July aur August mein full-time. Self-employed kaam ke liye TWV nahi chahiye.",
+      hi: "आधिकारिक नियम (IND, नीदरलैंड की इमिग्रेशन सर्विस, 30 दिसंबर 2026 को जाँचा): आप कर्मचारी के तौर पर तभी काम कर सकते हैं जब आपके एम्प्लॉयर के पास आपके लिए वर्क परमिट (TWV) हो, और चुनना पड़ता है: हफ्ते में 16 घंटे तक, या जून, जुलाई और अगस्त में फुल-टाइम। खुद का काम करने के लिए TWV नहीं चाहिए।",
+    }),
+  }),
+  Object.freeze({
+    id: "us_work_hours", asOf: "2026-12-30",
+    source: Object.freeze({ title: "ICE (US Department of Homeland Security): Student employment, F-1", url: US_WORK_URL }),
+    fact: "an F-1 student may work on campus up to 20 hours a week while school is in session and full-time when school is not in session or during the annual vacation; off-campus work needs separate authorization first, so ask the university's international student office (the DSO)",
+    lines: Object.freeze({
+      en: "Official rule (ICE, US Department of Homeland Security, checked 30 Dec 2026): an F-1 student may work on campus up to 20 hours a week while school is in session, and full-time when school is not in session or during the annual vacation. Work off campus needs separate authorization first: ask the university's international student office (the DSO).",
+      "hi-Latn": "Official rule (ICE, US Department of Homeland Security, 30 Dec 2026 ko check kiya): F-1 student campus par school chalte waqt hafte mein 20 ghante tak kaam kar sakte hain, aur school band hone par ya saalana chhuttiyon mein full-time. Campus ke bahar kaam ke liye pehle alag ijazat chahiye: university ke international student office (DSO) se poochhein.",
+      hi: "आधिकारिक नियम (ICE, US Department of Homeland Security, 30 दिसंबर 2026 को जाँचा): F-1 छात्र कैंपस पर स्कूल चलते समय हफ्ते में 20 घंटे तक काम कर सकते हैं, और स्कूल बंद होने पर या सालाना छुट्टियों में फुल-टाइम। कैंपस के बाहर काम के लिए पहले अलग अनुमति चाहिए: यूनिवर्सिटी के इंटरनेशनल स्टूडेंट ऑफिस (DSO) से पूछें।",
+    }),
+  }),
 ]);
 // A work-while-studying ask. Hindi words are written without the nukta (the text is read with it removed).
 const WORK_ASK = W(String.raw`\bwork(?:ing)?\b|\bpart[\s-]?time\b|\bjobs?\b|\bkaam\b|\bnaukri\b|काम|नौकरी|जॉब|पार्ट[\s-]?टाइम`);
@@ -1695,7 +1728,7 @@ const AFTER_STUDY = W(String.raw`\bafter\s+(?:my\s+|the\s+|your\s+)?(?:masters?|
 const NOT_STUDENT_WORK = W(String.raw`\bjob[\s-]*seekers?\b|\bopportunity\s+card\b|\bchancenkarte\b|जॉब\s*सीकर|(?:ऑपर्च्युनिटी|अपॉर्च्युनिटी)\s*कार्ड|\bgraduates?\b|\bplacements?\b|(?<!part[\s-]?time\s)\bjobs?\s+(?:ke\s+)?chances?\b|\bworking\s+(?:professionals?|holiday)\b|\bjob\s+offers?\b|\bafter\s+(?:10th|12th|school)\b|\b(?:tourist|visitor|visit)\s+visas?\b|\balgeria(?:n)?\b|\bwork\s+experience\b|\bspouse\b|\bwife\b|\bhusband\b|\bdependants?\b|\bdependents?\b|\bnorthern\s+ireland\b`);
 const IRELAND = W(String.raw`\bireland\b|\birish\b|\bdublin\b|आयरलैंड`);
 const AUSTRALIA = W(String.raw`\baustralia\b|\baustralian\b|\bsydney\b|\bmelbourne\b|ऑस्ट्रेलिया|आस्ट्रेलिया`);
-const NO_WORK_RULE_PLACE = W(String.raw`\b(?:austria|usa|u\.s\.a?|united\s+states|america|netherlands|italy|spain|new\s+zealand|singapore|dubai|japan|sweden|switzerland)\b|ऑस्ट्रिया|अमेरिका`);
+const NO_WORK_RULE_PLACE = W(String.raw`\b(?:austria|italy|spain|singapore|dubai|japan|sweden|switzerland)\b|ऑस्ट्रिया`);
 // r41 review: "Lyon" is also a name; "Paris Hilton", "Paris Saint-Germain" and "Paris, Texas" are not France.
 const FRANCE = W(String.raw`\bfrance\b|\bparis\b(?![\s,-]+(?:hilton|saint|st\b|texas|tx\b))|फ्रांस|पेरिस`);
 /** The official student work rule a work-while-studying ask about exactly one of Ireland, Australia, the UK, Canada, Germany or France needs, or undefined. */
@@ -1704,7 +1737,9 @@ export function workRuleFor(text: string): CuratedFigure | undefined {
   if (!WORK_ASK.test(t) || AFTER_STUDY.test(t) || DISTRESS.test(t) || NOT_STUDENT_WORK.test(t)) return undefined;
   // Review (9 Dec): "New South Wales" is Australia, not the UK.
   const u = t.replace(/\bnew\s+south\s+wales\b/gu, "australia");
-  const hits = [IRELAND.test(u), AUSTRALIA.test(u), UK.test(u), CANADA.test(u), GERMANY.test(u), FRANCE.test(u)];
+  // 30 Dec (w17): New Zealand, the Netherlands and the USA ("US" in capitals only: "us" is also a pronoun).
+  const places = countriesInLocalized(u.replace(/\bnz\b/gu, "new zealand") + " " + ((text ?? "").slice(0, 2000).match(/\bUS\b/u) ? "usa" : ""));
+  const hits = [IRELAND.test(u), AUSTRALIA.test(u), UK.test(u), CANADA.test(u), GERMANY.test(u), FRANCE.test(u), places.includes("new zealand"), places.includes("netherlands"), places.includes("usa")];
   if (hits.filter(Boolean).length !== 1 || NO_WORK_RULE_PLACE.test(t)) return undefined;
   return WORK_RULES[hits.indexOf(true)];
 }
@@ -1872,6 +1907,40 @@ export function officialRuleFor(text: string, reply: string): { rule: CuratedFig
   return { ...r, told: tellsStay(STAY_TOLD[r.rule.id]!, reply) };
 }
 
+// 30 Dec (w17): "how many hours per week?", "and in holidays?", "do I need a permit?" and "and after the course?" with no place of their own go on with the
+// country of the work or stay question before them. Only the closed country key (the rule's id) crosses from the client's earlier words, never the words.
+// Closed match: after the carried suffix is taken off, every word of the ask must be a follow word or a filler word; one word left over (an exam, a car, "should") sends the ask to the model.
+const WORK_FOLLOW_PRE = /^(?:ghant|chhutti|chutti|chuttiyo|घंट|घण्ट|छुट्ट|परमिट|इजाजत|हफ्त)/u;
+const WORK_FOLLOW_WORDS: ReadonlySet<string> = new Set("hours hour hrs hr holidays holiday vacation vacations break breaks summer permit permits permission parmit ijazat fulltime week weeks weekly hafte haftey per फुल".split(" "));
+const STAY_FOLLOW_WORDS: ReadonlySet<string> = new Set("after stay psw baad bad बाद रुक रुकना".split(" "));
+const FOLLOW_FILLER: ReadonlySet<string> = new Set(("and how many much can i we do what about in the is it allowed work stay there for my course degree studies a during need needed aur kya kitne kitni kitna kitn " +
+  "me mein mei ke ki ka hai hain chahiye sakte sakti sakta sakata wahan vahan wahaan that this uske iske phir bhi to toh also on or ya when while back part time full graduation graduating masters " +
+  "और क्या कितने कितनी कितना में के की का है हैं चाहिए सकते सकती सकता वहाँ वहां उसके इसके फिर भी तो या पढ़ाई पढाई कोर्स डिग्री टाइम पार्ट").split(" "));
+function followKind(text: string): "work" | "stay" | undefined {
+  // The words an older carry put behind the ask ("(for studying in New Zealand)", "(follow-up to: ...)") are not the student's own.
+  const t = (text ?? "").slice(0, 600).replace(/\s*\((?:for studying in|follow-up to:|about)\b[^)]*\)\s*$/u, "").slice(0, 200).normalize("NFC").replace(/\bUS\b/gu, "USA").toLowerCase().replace(/\u093C/gu, "");
+  if (DISTRESS.test(t) || countriesInLocalized(t).some((c) => c !== "india")) return undefined;
+  const words = t.replace(/[^\p{L}\p{M}\s]+/gu, " ").split(/\s+/u).filter((w) => w !== "");
+  if (words.length === 0 || words.length > 10) return undefined;
+  const isStay = (w: string) => STAY_FOLLOW_WORDS.has(w), isWork = (w: string) => WORK_FOLLOW_WORDS.has(w) || WORK_FOLLOW_PRE.test(w);
+  if (!words.every((w) => isStay(w) || isWork(w) || FOLLOW_FILLER.has(w))) return undefined;
+  return words.some(isStay) ? "stay" : words.some(isWork) ? "work" : undefined;
+}
+/** The work (or stay) rule of the country a work or stay question earlier in the talk named, for a bare follow-up; `earlier` = the guest's earlier questions, oldest first. */
+export function workFollowRuleFor(text: string, earlier: readonly string[]): { rule: CuratedFigure; stay: boolean } | undefined {
+  const kind = followKind(text);
+  if (kind === undefined) return undefined;
+  for (const q of [...earlier].reverse().slice(0, 4)) {
+    const found = workRuleFor(q) ?? stayRuleFor(q);
+    if (found) {
+      const key = found.id.split("_")[0]!, id = `${key}_${kind === "stay" ? "stay" : "work_hours"}`;
+      const rule = (kind === "stay" ? STAY_RULES : WORK_RULES).find((r) => r.id === id);
+      return rule ? { rule, stay: kind === "stay" } : undefined;
+    }
+    if (followKind(q) === undefined) return undefined;
+  }
+  return undefined;
+}
 // ---- 28 Dec 2026 (T-13): how to apply to a German university from India. Each page below was opened on 28 Dec 2026 (aps-india.de, uni-assist.de). ----
 // Not stated on any page that could be read that day, so left out on purpose: the visa fee (the mission's page refused automated reading), health insurance
 // rules (DAAD refused), APS India's fee amount (the pages say only "non-refundable") and uni-assist's own deadlines (each university sets its own).
