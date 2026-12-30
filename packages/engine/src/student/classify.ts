@@ -745,7 +745,14 @@ const NEXT_STEP_RES: RegExp[] = [
   /\b(?:mera\s+|meri\s+)?(?:next\s+step|agla\s+kadam|agla\s+step)\s+kya\s+(?:hai|hoga)\b/iu,
   /\b(?:ab\s+)?aage\s+kya\s+kar(?:ein|en)\b/iu,
   /(?:^|\s)(?:मेरा\s+)?अगला\s+(?:कदम|स्टेप)\s+क्या\s+(?:है|होगा)/u,
-  /(?:^|\s)(?:(?:अब|आगे)\s*(?:मुझे\s*)?|मुझे\s*(?:अब\s*)?)क्या\s*(?:करूँ|करूं|करना|करें)/u,
+  // 30 Dec (x1r): the Hindi form is a whole-message ask: it ends the text, so "अब मुझे क्या करना चाहिए अगर नंबर कम आए" is no next-step ask.
+  /(?:^|\s)(?:(?:अब|आगे)\s*(?:मुझे\s*)?|मुझे\s*(?:अब\s*)?)(?:आगे\s*)?क्या\s*(?:करूँ|करूं|करना|करें)(?:\s*चाहिए)?(?:\s*अब)?[^\p{L}\p{N}]*$/u,
+  /^(?:आगे\s*)?क्या\s*(?:करूँ|करूं|करना|करें)(?:\s*चाहिए)?(?:\s*अब)?[^\p{L}\p{N}]*$/u,
+  // whole-message forms only (anchored at both ends, so a longer question never matches).
+  /^(?:(?:mera|meri|mere)\s+)?(?:next\s+step|agla\s+step|agla\s+kadam)\s+kya\s+(?:ho|hai|hoga|hona\s+chahiye)[^\p{L}\p{N}]*$/iu,
+  /^(?:ab\s+)?(?:mujhe\s+)?(?:aage\s+)?kya\s+kar(?:na|u|un|oon|ein|en)(?:\s+(?:ab|chahiye|chahie|hai))?[^\p{L}\p{N}]*$/iu,
+  /^(?:please\s+)?(?:(?:tell|show|give|share)\s+me\s+)?(?:the\s+|my\s+)?next\s+steps?(?:\s+please)?[^\p{L}\p{N}]*$/iu,
+  /^how\s+(?:do|should|can|would)\s+i\s+(?:start|begin|get\s+started)[^\p{L}\p{N}]*$/iu,
 ];
 /** 29 Dec (w6-next, A): "which assessments are left / pending / baaki" as a whole message, with the assessments as the subject. A sentence that only holds the word "left" or "pending" is no such ask. */
 const LEFT_WORD = String.raw`(?:left|remaining|pending|still\s+to\s+(?:do|take|complete|finish)|to\s+(?:do|take|complete|finish))`;

@@ -66,7 +66,7 @@ import { GUESSED_LEVEL_NOTE, budgetFitWords, apsInDocuments, withoutSaidParagrap
 import { withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, addressedToYou, leaningCountry, germanyFirstStep, withoutChangeFiller, settledCountry } from "../tools/catalog.js";
 import { withoutTakenLevelQuestion, withoutRedundantLevelQuestion } from "../tools/catalog.js";
 import { splitQuestionTail, finderLine, handsToSites, holdsRealStep, fundsRupeeLine, germanyCostSigned, germanyDocumentList, germanyDocumentsFirst, siteHandOffAsk } from "../tools/catalog.js";
-import { type CatalogTool, pageOpensLine, pairMissingPart, asksCheaperOf, asksOnlyCheaper, pairCostVerdict, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, docsLanguageAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines, guideAskChips, plainHindiMoney, irelandScholarshipsFor } from "../tools/catalog.js";
+import { type CatalogTool, pageOpensLine, pairMissingPart, asksCheaperOf, asksOnlyCheaper, pairCostVerdict, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, docsLanguageAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines, guideAskChips, plainHindiMoney, irelandScholarshipsFor, pairBudgetLean } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2347,8 +2347,8 @@ const pickBudget = (q: string): number | undefined => budgetInLakh(talkBudget(q)
 function plainBudget(q: string): number | undefined {
   for (const part of latinDigits(q).split(/(?<=[?!।;\n])\s*|(?<=\.)\s+/u)) {
     if (!/(?<![\p{L}\p{M}])(?:budget|bajat|afford|spend|बजट)(?![\p{L}\p{M}])/iu.test(part)) continue;
-    for (const m of part.matchAll(/(€|£|\$|₹|\b(?:rs|inr|eur|gbp|usd|cad|aud)\b\.?)?\s*(?<![\d,.])(\d{1,3}(?:,\d{2,3})+|\d+(?:\.\d+)?)\s*(k\b|thousand\b|hazaa?r\b|हज\u093C?ार)?\s*(€|£|\$|euros?\b|eur\b|pounds?\b|gbp\b|dollars?\b|usd\b|cad\b|aud\b)?/giu)) {
-      const amount = Number(m[2]!.replace(/,/gu, "")) * (m[3] ? 1000 : 1), unit = `${m[1] ?? ""} ${m[4] ?? ""}`.toLowerCase();
+    for (const m of part.matchAll(/(€|£|\$|₹|\b(?:rs|inr|eur|gbp|usd|cad|aud)\b\.?)?\s*(?<![\d,.])(\d{1,3}(?:,\d{2,3})+|\d+(?:\.\d+)?)\s*(k\b|thousand\b|hazaa?r\b|हज\u093C?ार|million\b|mn\b)?\s*(€|£|\$|euros?\b|eur\b|pounds?\b|gbp\b|dollars?\b|usd\b|cad\b|aud\b|rupees?\b|rs\b|inr\b)?/giu)) {
+      const amount = Number(m[2]!.replace(/,/gu, "")) * (m[3] ? (/^(?:million|mn)/iu.test(m[3]) ? 1_000_000 : 1000) : 1), unit = `${m[1] ?? ""} ${m[4] ?? ""}`.toLowerCase();
       const rate = /€|eur/u.test(unit) ? RUPEES.EUR : /£|gbp|pound/u.test(unit) ? RUPEES.GBP : /cad/u.test(unit) ? RUPEES.CAD : /aud/u.test(unit) ? RUPEES.AUD : /\$|usd|dollar/u.test(unit) ? undefined : 1;
       // A bare small number is no amount of rupees ("budget 25" says no unit).
       if (rate === undefined || amount * rate < 50_000) continue;
@@ -2381,6 +2381,66 @@ function weighedPick(decided: string, pair: readonly string[], question: string,
     + `${pair.includes("Germany") ? "Say that Germany also has English-taught courses and that the course language is worth checking. " : ""}Write no amount, and never give "the fee can be checked against the budget" as the reason.${asksOneLine(own) ? " The student wants one line: both reasons go in one sentence." : ""}`;
   return decided.replace(FEE_CHECK_REASON, "second, the budget result named below") + weigh;
 }
+/**
+ * 30 Dec (w16, X1): the budget-only pick. "UK or Canada for an MBA, which is better for me? budget 30 lakh" leaned UK on one device and Canada on the other. When the student asks for a pick between
+ * two countries, gave a budget and stated no other wish (English-taught, work or stay, a course detail), the lean is decided in code from the fee table's own result (`pairBudgetLean`). Where `pairPickHint`
+ * decides (Germany against a fee-charging country), it keeps deciding. Returns the budget ("30 lakh") when this rule applies, else undefined; the budget may stand in this message, in the carried frame or in an earlier turn.
+ */
+const PICK_OTHER_WISH = /(?<![\p{L}\p{M}])(?:work\w*|jobs?|naukri|kaam|settle\w*|stay\w*|rehna|residen\w*|post[\s-]?study|psw|pgwp|visas?|scholarships?|ielts|toefl|pte|rank\w*|safe\w*|weather|climate|culture|quality|placements?|salar\w*|internships?|co-?op|research|specialis\w*|(?:1|one|2|two|ek|do)[\s-]*(?:years?|saal)|short\s+course|नौकरी|जॉब|वीज़ा|वीजा|स्कॉलरशिप|सेटल|काम)(?![\p{L}\p{M}])/iu;
+/** 30 Dec (x1r): words of another person's budget are not the student's; parents' words are. */
+const PICK_PARENT_RE = /(?<![\p{L}\p{M}])(?:mother|father|mom|mum|dad|mummy|papa|parents?|मम्मी|पापा|पिता|माता)(?:['’]?s)?(?![\p{L}\p{M}])/giu;
+const PICK_FOREIGN_MONEY_RE = /[€£$]|(?<![\p{L}\p{M}])(?:usd|eur|gbp|cad|aud|nzd|dollars?|euros?|pounds?|sterling)(?![\p{L}\p{M}])|डॉलर|यूरो|पाउंड/iu;
+const otherPersonClause = (c: string): boolean => TALK_OTHER_PERSON_RE.test(c.replace(PICK_PARENT_RE, " "));
+/** The message without the clauses that speak of a friend, a brother or another person who is not a parent (the whole text when there is none). */
+function ownClauses(q: string): string {
+  const clauses = q.normalize("NFC").split(TALK_CLAUSE_RE);
+  return clauses.some(otherPersonClause) ? clauses.filter((c) => c.trim() !== "" && !otherPersonClause(c)).join(". ") : q;
+}
+/** The student's own budget of one message as "N lakh" (lakh/crore, "2.5 million", "30,00,000", "3000000"); a range stays a range, an amount in another currency is none. */
+function pickBudgetText(q: string): string | undefined {
+  const own = ownClauses(q);
+  if (PICK_FOREIGN_MONEY_RE.test(own)) return undefined;
+  const said = talkBudget(own);
+  if (said !== undefined) return said;
+  const lakh = plainBudget(own);
+  return lakh === undefined ? undefined : `${Number(lakh.toFixed(2))} lakh`;
+}
+/** The only words a budget-only pick may hold besides country names and amounts; any other word may be a wish the code does not know, so the model's pick stands. */
+const PICK_FILLER: ReadonlySet<string> = new Set(("which is are was be better best for me my mine i we the a an or vs versus and of to in on at between please should can could would will do you your suggest recommend tell choose pick prefer go study studying abroad budget total only just about around it this that what one country countries place " +
+  "lakh lakhs lac lacs crore crores rupees rupee rs inr million mn thousand k mba bba bca mca mbbs btech mtech engineering medicine masters master bachelors bachelor degree course courses program programme studies education college university universities pg ug " +
+  "hai hain ya aur ke ki ka mein me liye lie kaunsa kaun konsa kaunse behtar accha achha acha sahi theek mere mera meri mujhe hum aap batao bataiye bataye chahiye padhai padhne jana jaana rahega hoga " +
+  "का की के में मैं मेरा मेरी मेरे मुझे लिए कौन सा सी से कौनसा कौनसी बेहतर अच्छा सही है हैं या और बजट क्या रहेगा होगा कोर्स पढ़ाई पढ़ने जाना चाहिए बताओ बताइए एमबीए मास्टर्स मास्टर बैचलर्स बैचलर लाख करोड़ रुपये रुपए").normalize("NFC").split(" "));
+function pickWordsClosed(own: string): boolean {
+  const words = latinDigits(own).toLowerCase().normalize("NFC").replace(new RegExp(TALK_BUDGET_RE.source, "giu"), " ").match(/[\p{L}\p{M}]+/gu) ?? [];
+  if (words.length > 30) return false;
+  for (let i = 0; i < words.length; i++) {
+    const n = [3, 2, 1].find((k) => i + k <= words.length && countriesInLocalized(words.slice(i, i + k).join(" ")).length > 0);
+    if (n !== undefined) { i += n - 1; continue; }
+    if (!PICK_FILLER.has(words[i]!)) return false;
+  }
+  return true;
+}
+export function budgetOnlyPick(question: string, earlierQuestions: readonly string[] = []): string | undefined {
+  const own = question.split(` ${SIGNED_IN_CARRY}`)[0]!, frame = question.slice(own.length);
+  const places = twoOptions(own)?.places ?? carriedPair(question);
+  if (!places || !(WANTS_PICK_RE.test(own) || (twoOptions(own)?.places !== undefined && pickBudgetText(own) !== undefined)) || PICK_OTHER_WISH.test(own) || ENGLISH_TAUGHT_RE.test(own) || /English-taught/u.test(frame) || wantsEnglishTaught(question) === true) return undefined;
+  if (asksWhatNext(own) || asksLivingCost(own) || ASKS_TO_BE_TOLD_RE.test(own) || asksOneLine(own)) return undefined;
+  // 30 Dec (x1r): a wish of an earlier turn stops the lean as one of this message does, and a word the code does not know may be a wish.
+  if (earlierQuestions.some((q) => PICK_OTHER_WISH.test(q) || ENGLISH_TAUGHT_RE.test(q) || wantsEnglishTaught(q) === true) || !pickWordsClosed(ownClauses(own).replace(PICK_PARENT_RE, " "))) return undefined;
+  const earlierOwn = [...earlierQuestions].reverse().map((q) => pickBudgetText(q)).find((b) => b !== undefined);
+  // The carried frame's budget is the student's unless every budget the earlier turns held was another person's.
+  const frameBudget = earlierOwn === undefined && earlierQuestions.some((q) => talkBudget(q) !== undefined) ? undefined : /budget (\d[\d.]* (?:lakh|crore))/u.exec(frame)?.[1];
+  const said = pickBudgetText(own) ?? frameBudget ?? earlierOwn;
+  if (said === undefined || pairPickHint(places, false, budgetInLakh(said)) !== "") return undefined;
+  return said;
+}
+/** The model's closing question when it is a plain one (a single question, no figure, no link, no lean of its own); else undefined and a fixed one stands. */
+const saneClosing = (line: string): string | undefined => {
+  const t = line.trim();
+  return /[?？]$/u.test(t) && t.length <= 180 && (t.match(/[?？]/gu) ?? []).length === 1 && !/[\d\n]|https?:|www\./u.test(t) && !/(?<![\p{L}\p{M}])(?:lean\w*|jhuk\w*|झुक\p{M}*|better|behtar|बेहतर|recommend\w*)(?![\p{L}\p{M}])/iu.test(t) && !/[.!।]\s+\S/u.test(t) ? t : undefined;
+};
+const LEAN_QUESTION: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = { en: "What matters more to you besides the budget: work after study, or the course itself?",
+  "hi-Latn": "Budget ke alawa aapke liye kya zyada zaroori hai: padhai ke baad kaam ya course khud?", hi: "बजट के अलावा आपके लिए क्या ज़्यादा ज़रूरी है: पढ़ाई के बाद काम या कोर्स खुद?" };
 function choiceHintCore(question: string, spanSaved = false, level?: "bachelor" | "master"): string {
   const pair = carriedPair(question);
   const own = question.split(` ${SIGNED_IN_CARRY}`)[0]!;
@@ -6425,13 +6485,27 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const m1 = nextAsk !== undefined && m0.endsWith(nextAsk) ? withoutRedundantLevelQuestion(m0, givenLevel(s.input), s.replyLang ?? "en", fieldIn(said) !== undefined || allowedFacts(s.input).some((f) => /subject|course|field|major|stream|interest|programme|program/iu.test(f.key) && fieldIn(f.value) !== undefined)) : m0; // only the model's own closing question, never a fixed list's level question
           if (m1 !== m0) { nextChips = undefined; result = { ...result, response: { ...result.response, message: m1 } }; } }
         const pair = fig || oneLineAsk ? [] : figuresForCompare(s.input.text);
+        // 30 Dec (w16, X1): a pick on the budget alone is decided in code and the model's lean never reaches the student; its closing question stays when it is a plain one.
+        let leanBudget: string | undefined;
+        { const budget = fig || oneLineAsk || result.response.claims.length > 0 || (result.response.state !== "ok" && result.response.state !== "no_sourced_answer") ? undefined
+            : budgetOnlyPick(s.input.text, s.input.mode === "anonymous" ? ((s.raw as { context?: { q: string }[] } | undefined)?.context ?? s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text));
+          leanBudget = budget;
+          const leanPair = budget === undefined ? [] : pair.length === 2 ? pair : figuresForCompare(`${s.input.text} on my budget`);
+          const lang = s.replyLang ?? "en", before = withoutNoSourceText(result.response.message ?? "");
+          const lean = leanPair.length === 2 ? pairBudgetLean(leanPair, lang, askWithLevel(s.input.text, "", givenLevel(s.input) ?? waitingLevel(s.input)), budget) : undefined;
+          if (lean) {
+            const closing = lean.asksLevel ? undefined : saneClosing(before.split(/\n+/u).at(-1) ?? "");
+            if (!lean.asksLevel && closing === undefined || lean.asksLevel) nextChips = undefined;
+            const sources = [...result.response.sources, ...lean.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))];
+            result = { ...result, response: { ...result.response, state: "ok" as const, message: [lean.message, lean.asksLevel ? "" : closing ?? LEAN_QUESTION[lang]].filter((x) => x !== "").join("\n\n"), sources } };
+          } }
         const pairMsg = (result.response.message ?? "").trimEnd();
         // Review (10 Dec): a figure whose page the reply already cites is not repeated; the other one still gets its dated line.
         const pairMissing = pair.length === 2 ? pair.filter((f) => !pairMsg.includes(f.source.url)) : [];
         // 23 Dec: the block stands once in a talk; a follow-up that is still about the same two countries does not print it again.
         const told = pairMissing.length > 0 && earlier.some((a) => Object.values(PAIR_LEAD).some((lead) => a.includes(lead)) && pairMissing.every((f) => a.includes(figureLine(f, "en").match(/[€£]?\d[\d,]{4,}|£1,\d{3}/u)?.[0] ?? figureLine(f, "en"))));
         const feeAsk = askWithLevel(s.input.text, pairMsg, givenLevel(s.input) ?? waitingLevel(s.input));
-        const pairLines = pairMissing.length === 0 || told ? "" : pairFigureLines(pair, pairMissing, s.replyLang ?? "en", FEES_ONLY_BUDGET_RE.test(s.input.text) ? undefined : talkBudget(s.input.text) ?? /, budget (\d[\d.]* (?:lakh|crore))/u.exec(s.input.text)?.[1], feeAsk);
+        const pairLines = pairMissing.length === 0 || told ? "" : pairFigureLines(pair, pairMissing, s.replyLang ?? "en", FEES_ONLY_BUDGET_RE.test(s.input.text) ? undefined : leanBudget ?? talkBudget(s.input.text) ?? /, budget (\d[\d.]* (?:lakh|crore))/u.exec(s.input.text)?.[1], feeAsk);
         // 29 Dec (S-24): a level that only waits for the student's yes is the likely one, and the table says so in a few words.
         const likely = givenLevel(s.input) === undefined ? waitingLevel(s.input) : undefined;
         const noteLang = s.replyLang === "hi" || s.replyLang === "hi-Latn" ? s.replyLang : "en";
@@ -6490,7 +6564,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const handPartner = s.input.mode === "anonymous" ? s.input.publicPartner : s.input.auth.tenantId;
       const handTalk = s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text);
       const handLast = s.input.mode === "anonymous" ? ((s.raw as { context?: { a: string }[] } | undefined)?.context ?? s.input.context ?? []).at(-1)?.a : [...(s.input.memory?.messages ?? [])].reverse().find((m) => m.role === "assistant")?.text;
-      if (handPartner !== undefined && platformOfPartner(handPartner) !== "pathlynks" && guidanceAnswer && result.response.state !== "escalated" && !result.response.claims.length && !stressSignal(s.typedText ?? s.input.text)) {
+      // 30 Dec (w16, X1, T-24): a guest's "what should I do next?" in a talk with a country and a subject is answered in code (the model text decided it before, and on a phone only sent the student to university sites).
+      const codeNextAsk = guidanceAnswer === undefined && s.input.mode === "anonymous" && !noToolReply && !s.decided && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && isNextStepAsk(s.input.text);
+      if (handPartner !== undefined && platformOfPartner(handPartner) !== "pathlynks" && (guidanceAnswer || codeNextAsk) && result.response.state !== "escalated" && !result.response.claims.length && !stressSignal(s.typedText ?? s.input.text)) {
         const said = [...handTalk, s.input.text];
         // 29 Dec (repair 2): a level or subject that is saved, or only waits for the student's yes, is known: it is not asked again and goes into the site's search.
         const handLevel = givenLevel(s.input) ?? waitingLevel(s.input);
@@ -6502,7 +6578,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const nextAsk = isNextStepAsk(s.input.text), handMsg = result.response.message ?? "";
         // 29 Dec (live): with the country settled, a "next step" that weighs the same countries once more is no step either.
         const weighsAgain = nextAsk && dest !== undefined && !holdsRealStep(handMsg) && countriesInLocalized(handMsg).filter((x) => x !== "india").length >= 2;
-        if (weighsAgain || handsToSites(handMsg, s.input.text, nextAsk)) {
+        // 30 Dec (w16, X1): the next-step ask with a country and a subject known always gets the site's own search first, whatever the model wrote.
+        const finderFirst = nextAsk && dest !== undefined && handField && (deps.siteSearchTenants ?? []).includes(handPartner);
+        if (weighsAgain || finderFirst || (guidanceAnswer !== undefined && handsToSites(handMsg, s.input.text, nextAsk))) {
           const lang = s.replyLang ?? "en";
           const openPoint = guideNextAsk(handLevel === undefined ? said.join(" ") : handLevel === "master" ? "master's" : "bachelor's", lang, handField);
           // Subject and country known: the site's own search for them is offered as a button instead of a trip to university websites; a level that is still open is asked under it.
@@ -6510,7 +6588,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             ? siteSearchFor(`${handLevel === undefined ? "" : handLevel === "master" ? "master's" : "bachelor's"} ${savedField ?? ""} ${said.join(" ")}`, dest) : undefined;
           // 29 Dec (T-24): for Germany the first official step (from the application steps already in the code, with its pages) stands under the finder line.
           const first = found && dest === "germany" ? germanyFirstStep(lang) : undefined;
-          if (found) { nextChips = undefined; finderUi = toolCardsUi([], lang, true, found); result = { ...result, response: { ...result.response, message: [finderLine(found.label, lang), first?.message, openPoint].filter(Boolean).join("\n\n"), ...(first ? { sources: [...result.response.sources, ...first.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))] } : {}) } }; }
+          if (found) { nextChips = undefined; finderUi = toolCardsUi([], lang, true, found); result = { ...result, response: { ...result.response, ...(guidanceAnswer === undefined ? { state: "ok" as const } : {}), message: [finderLine(found.label, lang), first?.message, openPoint].filter(Boolean).join("\n\n"), ...(first ? { sources: [...result.response.sources, ...first.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))] } : {}) } }; }
           else {
             const handOff = siteHandOffAsk(handMsg, said, handField, lang, nextAsk, handLevel);
             if (handOff) { nextChips = undefined; result = { ...result, response: { ...result.response, message: handOff } }; }

@@ -334,10 +334,10 @@ test("a follow-up about documents keeps its country in the usual wordings", () =
 test("next step: an instruction to check a requirement or fee of the programmes is a real step, not a visit", () => {
   for (const m of ["Check the language requirement of each programme.", "Compare the programme fees and check eligibility.", "Check whether the programme is taught in English."]) assert.equal(handOffOnly(m, "what is my next step?", true), false, m);
 });
-test("graph (guest): a next step with a real act stays although it names two countries", async () => {
+test("graph (guest): a next step with the country and subject known gets the site's own search first, whatever the model weighed again (30 Dec, w16)", async () => {
   const context = [{ q: "Germany or Canada for a CS masters?", a: "I'd start with Germany because public universities there charge little or no tuition." }];
   const r = await guest("What should I do next?", "Germany has low fees. Canada needs a study permit as well.", context);
-  assert.match(r.message ?? "", /Canada needs a study permit/u, r.message);
+  assert.match(r.message ?? "", /University Finder/u, r.message);
 });
 test("next step: only looking at programmes is still a visit, not a step (review, 29 Dec)", () => {
   for (const m of ["Look at programmes in Germany and shortlist a few.", "Explore programmes that match your interest.", "Visit the programme pages to see what suits you.", "Look through the programmes and pick three."])

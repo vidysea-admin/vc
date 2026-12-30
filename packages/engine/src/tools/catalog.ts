@@ -943,6 +943,86 @@ function pairBudgetLines(pair: readonly CuratedFigure[], lang: Lang, text: strin
     { en: "A second year adds living money and fees again.", "hi-Latn": "Doosre saal ka rehna aur fees alag judega.", hi: "दूसरे साल का रहना और फीस अलग जुड़ेगी।" }[lang],
   ];
 }
+/**
+ * 30 Dec (w16, X1): "UK or Canada for an MBA, which is better for me? budget 30 lakh" leaned UK on one device and Canada on the other, under one table. When the pick rests on the budget alone
+ * (the caller checks that no other wish was stated), CODE decides it from the table's own result, the same every time:
+ * the two countries are ranked by what is left for fees after the first year's living money (state > all > some or avgFits > avgOver > none > almost nothing). "some" (the lower-fee courses fit) and
+ * "avgFits" (the average fee fits) are ONE rank on purpose: each says that affordable courses exist and neither says how many, so neither may outrank the other; the money left decides between them.
+ * Same rank: the country with at least 2 lakh more left after the living money leans; a smaller gap is no lean. No fee table for one of the two (Australia, New Zealand) or no level: no lean.
+ * Course length is NOT used: the code has no checked length, and the table counts the first year only (said in the lean's first words).
+ */
+const LEAN_GAP = 200_000;
+const LEAN_RANK: Readonly<Record<FitKey | "low", number>> = { state: 6, all: 5, some: 3, avgFits: 3, avgOver: 2, none: 1, low: 0 };
+const theCountry = (x: string): string => /^(?:UK|USA|US|Netherlands)$/u.test(x) ? `the ${x}` : x;
+const LEAN_CLAUSE: Readonly<Record<FitKey | "low", Readonly<Record<Lang, (x: string) => string>>>> = {
+  state: { en: (x) => `most state universities in ${theCountry(x)} fit, as they charge no tuition`, "hi-Latn": (x) => `${x} ki zyadatar state universities fit hoti hain, kyunki wahan tuition fee nahi lagti`, hi: (x) => `${x} की ज़्यादातर सरकारी यूनिवर्सिटी में ट्यूशन फीस नहीं लगती, इसलिए वे इसमें आती हैं` },
+  all: { en: (x) => `in ${theCountry(x)} every official fee fits what is left`, "hi-Latn": (x) => `${x} mein poori official fee bachi hui raqam mein aa jaati hai`, hi: (x) => `${x} में पूरी आधिकारिक फीस बची हुई रकम में आ जाती है` },
+  some: { en: (x) => `in ${theCountry(x)} the lower-fee courses fit what is left, the costlier ones do not`, "hi-Latn": (x) => `${x} mein kam fees wale courses bachi hui raqam mein aate hain, mehnge nahi`, hi: (x) => `${x} में कम फीस वाले कोर्स बची हुई रकम में आते हैं, महंगे नहीं` },
+  avgFits: { en: (x) => `in ${theCountry(x)} the average fee fits what is left`, "hi-Latn": (x) => `${x} mein average fee bachi hui raqam mein aa jaati hai`, hi: (x) => `${x} में औसत फीस बची हुई रकम में आ जाती है` },
+  avgOver: { en: (x) => `in ${theCountry(x)} the average fee is more than what is left`, "hi-Latn": (x) => `${x} mein average fee bachi hui raqam se zyada hai`, hi: (x) => `${x} में औसत फीस बची हुई रकम से ज़्यादा है` },
+  none: { en: (x) => `in ${theCountry(x)} even the lowest fee is more than what is left`, "hi-Latn": (x) => `${x} mein sabse kam fee bhi bachi hui raqam se zyada hai`, hi: (x) => `${x} में सबसे कम फीस भी बची हुई रकम से ज़्यादा है` },
+  low: { en: (x) => `in ${theCountry(x)} almost nothing is left for fees`, "hi-Latn": (x) => `${x} mein fees ke liye lagbhag kuch nahi bachta`, hi: (x) => `${x} में फीस के लिए लगभग कुछ नहीं बचता` },
+};
+/** What speaks for a country on staying on after the course, only from STAY_RULES (read 27 Dec 2026); no comparison with the other country is made. */
+const LEAN_STAY: Readonly<Record<string, Readonly<Record<Lang, string>>>> = {
+  uk_living_funds: { en: "the Graduate visa lets you stay on for 18 months after the course", "hi-Latn": "Graduate visa course ke baad 18 mahine rukne deta hai", hi: "ग्रेजुएट वीज़ा कोर्स के बाद 18 महीने रुकने देता है" },
+  ca_living_funds: { en: "the post-graduation work permit can be up to 3 years, depending on the length of your programme", "hi-Latn": "post-graduation work permit 3 saal tak ka ho sakta hai, programme ki length par nirbhar", hi: "पोस्ट-ग्रेजुएशन वर्क परमिट 3 साल तक का हो सकता है, प्रोग्राम की लंबाई पर निर्भर" },
+  de_blocked_account: { en: "after the degree you can get a residence permit of up to 18 months to look for a qualified job", "hi-Latn": "degree ke baad qualified job dhoondhne ke liye 18 mahine tak ka residence permit mil sakta hai", hi: "डिग्री के बाद योग्य नौकरी खोजने के लिए 18 महीने तक का रेज़िडेंस परमिट मिल सकता है" },
+  ie_living_funds: { en: "you can stay 12 months after a bachelor's and up to 24 months after a master's", "hi-Latn": "bachelor's ke baad 12 mahine aur master's ke baad 24 mahine tak ruk sakte hain", hi: "बैचलर्स के बाद 12 महीने और मास्टर्स के बाद 24 महीने तक रुक सकते हैं" },
+  au_living_funds: { en: "Indian citizens can stay 2 years after a bachelor's and 3 years after a master's", "hi-Latn": "Indian citizens bachelor's ke baad 2 saal aur master's ke baad 3 saal ruk sakte hain", hi: "भारतीय नागरिक बैचलर्स के बाद 2 साल और मास्टर्स के बाद 3 साल रुक सकते हैं" },
+  nz_living_funds: { en: "the Post Study Work Visa lasts up to 3 years, depending on your qualification", "hi-Latn": "Post Study Work Visa 3 saal tak ka hota hai, qualification par nirbhar", hi: "पोस्ट स्टडी वर्क वीज़ा 3 साल तक का होता है, योग्यता पर निर्भर" },
+};
+const LEAN_STAY_RULE: Readonly<Record<string, string>> = { uk_living_funds: "uk_stay", ca_living_funds: "ca_stay", de_blocked_account: "de_stay", ie_living_funds: "ie_stay", au_living_funds: "au_stay", nz_living_funds: "nz_stay" };
+export interface PairLean { readonly message: string; readonly lean?: string; readonly sources: Source[]; readonly asksLevel: boolean }
+/** The lean (or the honest "the budget does not separate them") of a two-country pick on a budget alone, in the reply language; undefined when the pair or the budget is not readable. */
+export function pairBudgetLean(pair: readonly CuratedFigure[], lang: Lang, text: string, budget: string | undefined): PairLean | undefined {
+  const own = budgetRupees(budget);
+  if (own === undefined || pair.length !== 2 || pair.some((f) => PAIR_SHORT[f.id] === undefined || LEAN_STAY[f.id] === undefined)) return undefined;
+  const level = feesLevel(text);
+  if (level === undefined) {
+    const ask = guideNextAsk(text, lang);
+    return { message: { en: "Fees differ for a bachelor's and a master's, so on your budget alone I cannot yet say which one fits better.", "hi-Latn": "Bachelor's aur master's ki fees alag hoti hain, isliye abhi sirf budget se yeh tay karna mushkil hai ki kaunsa behtar baithta hai.", hi: "बैचलर्स और मास्टर्स की फीस अलग होती है, इसलिए अभी सिर्फ़ बजट से यह तय करना मुश्किल है कि कौन सा बेहतर बैठता है।" }[lang] + `\n\n${ask}`, sources: [], asksLevel: true };
+  }
+  const rows = pair.map((f) => {
+    const s = PAIR_SHORT[f.id]!, rest = own - s.year * RUPEES[s.cur]!, k: FitKey | "low" | undefined = rest < 50_000 ? "low" : fitKey(f, rest, level);
+    return { f, name: s.name[lang], rest, k };
+  });
+  const [a, b] = rows as [(typeof rows)[number], (typeof rows)[number]];
+  const stay = (r: typeof a): { text: string; sources: Source[] } => { const rule = STAY_RULES.find((x) => x.id === LEAN_STAY_RULE[r.f.id]); return { text: LEAN_STAY[r.f.id]![lang], sources: rule ? [workSource(rule)] : [] }; };
+  const sep = { en: "What would make the difference: the fee of the actual course on its own page, and what matters more to you, for example work after study.", "hi-Latn": "Fark in baaton se padega: asli course ki fee uske apne page par, aur aapke liye kya zyada zaroori hai, jaise padhai ke baad kaam.", hi: "फ़र्क इन बातों से पड़ेगा: असली कोर्स की फीस उसके अपने पेज पर, और आपके लिए क्या ज़्यादा ज़रूरी है, जैसे पढ़ाई के बाद काम।" }[lang];
+  if (a.k === undefined || b.k === undefined) {
+    const none = rows.filter((r) => r.k === undefined).map((r) => r.name).join(" / ");
+    return { message: { en: `On your budget alone ${a.name} and ${b.name} cannot be separated: I have no official fee range for ${none} to set against it. ${sep}`, "hi-Latn": `Sirf budget se ${a.name} aur ${b.name} ko alag karna mushkil hai: ${none} ka official fee range mere paas nahi hai jise budget se milaya ja sake. ${sep}`, hi: `सिर्फ़ बजट से ${a.name} और ${b.name} को अलग करना मुश्किल है: ${none} की आधिकारिक फीस रेंज मेरे पास नहीं है जिसे बजट से मिलाया जा सके। ${sep}` }[lang], sources: [], asksLevel: false };
+  }
+  // 30 Dec (x1r): when neither country has a fee that fits (both ranks below "some"), no lean is made: the honest words and one line on what would help.
+  if (LEAN_RANK[a.k] < 3 && LEAN_RANK[b.k] < 3) {
+    const de = PAIR_SHORT.de_blocked_account!, deNamed = pair.some((f) => f.id === "de_blocked_account"), deOpen = !deNamed && own >= de.year * RUPEES[de.cur]! + 100_000;
+    const bothLow = a.k === "low" && b.k === "low", bothNone = a.k === "none" && b.k === "none";
+    const why = {
+      en: bothLow ? `after the first year's living money almost nothing is left for fees in either` : bothNone ? `after the first year's living money, even the lowest fee in each is more than what is left` : `${LEAN_CLAUSE[a.k][lang](a.name)}, and ${LEAN_CLAUSE[b.k][lang](b.name)}`,
+      "hi-Latn": bothLow ? `pehle saal ke rehne ke baad dono mein fees ke liye lagbhag kuch nahi bachta` : bothNone ? `pehle saal ke rehne ke baad dono mein sabse kam fee bhi bachi hui raqam se zyada hai` : `${LEAN_CLAUSE[a.k][lang](a.name)}, aur ${LEAN_CLAUSE[b.k][lang](b.name)}`,
+      hi: bothLow ? `पहले साल के रहने के बाद दोनों में फीस के लिए लगभग कुछ नहीं बचता` : bothNone ? `पहले साल के रहने के बाद दोनों में सबसे कम फीस भी बची हुई रकम से ज़्यादा है` : `${LEAN_CLAUSE[a.k][lang](a.name)}, और ${LEAN_CLAUSE[b.k][lang](b.name)}`,
+    }[lang];
+    const deLine = deOpen ? { en: ` Germany's state universities mostly charge no tuition, so they are also worth a look (DAAD, checked 24 Dec 2026).`, "hi-Latn": ` Germany ki state universities mein zyadatar tuition fee nahi hoti, isliye unhe bhi dekh sakte hain (DAAD, 24 Dec 2026 ko dekha).`, hi: ` जर्मनी की सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं होती, इसलिए उन्हें भी देख सकते हैं (DAAD, 24 दिसंबर 2026 को देखा)।` }[lang] : "";
+    const help = { en: `What could help: a scholarship, a higher budget, or a lower-fee course.${deLine}`, "hi-Latn": `Kya madad karega: scholarship, zyada budget ya kam fees wala course.${deLine}`, hi: `क्या मदद करेगा: स्कॉलरशिप, ज़्यादा बजट या कम फीस वाला कोर्स।${deLine}` }[lang];
+    const msg = { en: `On this budget I would not lean towards either: ${why}.`, "hi-Latn": `Is budget par dono mein se kisi ek ko behtar kehna mushkil hai: ${why}.`, hi: `इस बजट पर दोनों में से किसी एक को बेहतर कहना मुश्किल है: ${why}।` }[lang];
+    return { message: `${msg} ${help}`, sources: deOpen ? [DE_FEES_SOURCE] : [], asksLevel: false };
+  }
+  const better = LEAN_RANK[a.k] !== LEAN_RANK[b.k] ? (LEAN_RANK[a.k] > LEAN_RANK[b.k] ? a : b) : Math.abs(a.rest - b.rest) >= LEAN_GAP ? (a.rest > b.rest ? a : b) : undefined;
+  if (better === undefined) {
+    return { message: { en: `On your budget alone ${a.name} and ${b.name} come out about the same: the fees fit alike and about the same money is left after the first year's living money. ${sep}`, "hi-Latn": `Sirf budget se ${a.name} aur ${b.name} lagbhag barabar baithte hain: fees ek jaisi fit hoti hain aur pehle saal ke rehne ke baad lagbhag utna hi paisa bachta hai. ${sep}`, hi: `सिर्फ़ बजट से ${a.name} और ${b.name} लगभग बराबर बैठते हैं: फीस एक जैसी आती है और पहले साल के रहने के बाद लगभग उतना ही पैसा बचता है। ${sep}` }[lang], sources: [], asksLevel: false };
+  }
+  const other = better === a ? b : a, sameRank = LEAN_RANK[a.k] === LEAN_RANK[b.k];
+  const ca = LEAN_CLAUSE[better.k!][lang](better.name), cb = LEAN_CLAUSE[other.k!][lang](other.name);
+  const lead = {
+    en: `Counting the first year only, on your budget alone I lean towards ${theCountry(better.name)}: ${ca}${sameRank ? `, and ${cb}, but after the first year's living money more is left in ${theCountry(better.name)}` : `, while ${cb}`}.`,
+    "hi-Latn": `Pehle saal ka hisaab lein to budget ke hisaab se mera jhukaav ${better.name} ki taraf hai: ${ca}${sameRank ? `, aur ${cb}, par pehle saal ke rehne ke baad ${better.name} mein zyada paisa bachta hai` : `, jabki ${cb}`}.`,
+    hi: `पहले साल का हिसाब लें तो बजट के हिसाब से मेरा झुकाव ${better.name} की ओर है: ${ca}${sameRank ? `, और ${cb}, पर पहले साल के रहने के बाद ${better.name} में ज़्यादा पैसा बचता है` : `, जबकि ${cb}`}।`,
+  }[lang];
+  const o = stay(other);
+  const favour = { en: `In ${theCountry(other.name)}'s favour: ${o.text} (official rule, checked 27 Dec 2026).`, "hi-Latn": `${other.name} ke paksh mein: ${o.text} (official rule, 27 Dec 2026 ko dekha).`, hi: `${other.name} के पक्ष में: ${o.text} (आधिकारिक नियम, 27 दिसंबर 2026 को देखा)।` }[lang];
+  return { message: `${lead} ${favour}`, lean: better.f.id, sources: o.sources, asksLevel: false };
+}
 /** Whether the official fee lines stand under this comparison, by the same rule that prints them, so the model's own words need not speak of fees. */
 export const feesShownBelow = (text: string): boolean => feesLevel(text) !== undefined && figuresForCompare(text).length === 2;
 /** The official pages behind the comparison block: each country's living-money page, then its tuition page when a fee line is printed. */
@@ -3166,15 +3246,15 @@ export function studyBudgetOf(text: string, carried = false): StudyBudget | unde
 export const STUDY_BUDGETS: Readonly<Record<StudyBudget, { readonly message: Readonly<Record<ReplyLang, string>>; readonly sources: readonly Source[] }>> = Object.freeze({
   // The total is the lowest and the highest tuition below plus the living costs below, rounded; rupees at RUPEES.EUR.
   "ie-masters": { message: { en: "For a master’s in Ireland, plan for roughly €35,000–€67,000 for one year in Dublin, tuition and living together (about ₹34.7–66.3 lakh).\n\n" +
-      "Tuition: Education in Ireland’s 2025/26 non-EU examples were €14,000–€40,000 for business and €15,000–€30,000 for engineering. Check your course page for your intake.\n" +
-      "Living: In Dublin, Trinity estimates €21,050–€27,050 per year for postgraduates, including accommodation but excluding tuition (checked 17 Dec 2026).\n" +
+      "Tuition: for students from outside the EU, Education in Ireland’s 2025/26 examples were €14,000–€40,000 for business and €15,000–€30,000 for engineering. Check your course’s own page for your intake.\n" +
+      "Living: in Dublin, Trinity estimates €21,050–€27,050 per year for postgraduate students. This includes accommodation but not tuition (checked 17 Dec 2026).\n" +
       "(Rupee amounts are rounded, at 22 Dec 2026 rates.)\n\nWhich subject and city are you considering?",
       "hi-Latn": "Ireland me master’s ke liye Dublin me ek saal ka kul kharcha, padhai aur rehna milakar, lagbhag €35,000–€67,000 maan kar chalein (lagbhag ₹34.7–66.3 lakh).\n\n" +
-        "Tuition: Education in Ireland ke 2025/26 ke non-EU examples business ke liye €14,000–€40,000 aur engineering ke liye €15,000–€30,000 the. Apne intake ke liye course ka page zaroor dekhein.\n" +
+        "Tuition: EU ke bahar ke students ke liye Education in Ireland ke 2025/26 ke udaharan business ke liye €14,000–€40,000 aur engineering ke liye €15,000–€30,000 the. Apne intake ke liye course ka apna page zaroor dekhein.\n" +
         "Rehne ka kharcha: Dublin me Trinity ka anumaan postgraduate students ke liye €21,050–€27,050 saalana hai. Isme rehne ki jagah shamil hai, tuition nahi (17 Dec 2026 ko dekha gaya).\n" +
         "(Rupaye ki rakam round ki hui hai, 22 Dec 2026 ke rate par.)\n\nKaunsa subject aur kaunsa sheher aapke mann me hai?",
       hi: "आयरलैंड में मास्टर्स के लिए डबलिन में एक साल का कुल खर्च, पढ़ाई और रहना मिलाकर, लगभग €35,000–€67,000 मानकर चलें (लगभग ₹34.7–66.3 लाख)।\n\n" +
-        "ट्यूशन फीस: Education in Ireland के 2025/26 के गैर-EU उदाहरण बिज़नेस के लिए €14,000–€40,000 और इंजीनियरिंग के लिए €15,000–€30,000 थे। अपने इनटेक के लिए कोर्स का पेज ज़रूर देखें।\n" +
+        "ट्यूशन फीस: EU के बाहर के छात्रों के लिए Education in Ireland के 2025/26 के उदाहरण बिज़नेस के लिए €14,000–€40,000 और इंजीनियरिंग के लिए €15,000–€30,000 थे। अपने इनटेक के लिए कोर्स का अपना पेज ज़रूर देखें।\n" +
         "रहने का खर्च: डबलिन में Trinity का अनुमान पोस्टग्रेजुएट छात्रों के लिए €21,050–€27,050 सालाना है। इसमें रहने की जगह शामिल है, ट्यूशन नहीं (17 दिसंबर 2026 को देखा गया)।\n" +
         "(रुपये की रकम राउंड की हुई है, 22 दिसंबर 2026 की दरों पर।)\n\nकौन सा विषय और कौन सा शहर आपके मन में है?" },
     sources: [
@@ -3182,13 +3262,13 @@ export const STUDY_BUDGETS: Readonly<Record<StudyBudget, { readonly message: Rea
       { id: "ie-dublin-living", kind: "web", title: "Trinity College Dublin · Annual living costs", url: "https://www.tcd.ie/study/international/welcome/cost-of-living/" },
     ] },
   nl: { message: { en: "For the Netherlands, plan for roughly €24,000–€48,000 a year for a master’s (about ₹23.7–47.5 lakh) or €21,000–€38,000 for a bachelor’s (about ₹20.8–37.6 lakh), tuition and living together.\n\n" +
-      "These add up Study in NL’s own estimates (checked 17 Dec 2026). Tuition for students outside the European Union and European Economic Area averages €9,000–€20,000 for a bachelor’s and €12,000–€30,000 for a master’s. Check your programme’s fee for your intake and fee category.\n\n" +
+      "These totals add up the estimates published by Study in NL (checked 17 Dec 2026). Tuition for students from outside the European Union and the European Economic Area averages €9,000–€20,000 for a bachelor’s and €12,000–€30,000 for a master’s. Check your programme’s own fee for your intake and fee category.\n\n" +
       "Living costs average €1,000–€1,500 per month, separate from tuition.\n(Rupee amounts are rounded, at 22 Dec 2026 rates.)\n\nWhich degree and city are you considering?",
       "hi-Latn": "Netherlands me ek saal ka kul kharcha, padhai aur rehna milakar, master’s ke liye lagbhag €24,000–€48,000 (lagbhag ₹23.7–47.5 lakh) aur bachelor’s ke liye €21,000–€38,000 (lagbhag ₹20.8–37.6 lakh) maan kar chalein.\n\n" +
-        "Ye Study in NL ke apne anumaanon ka jod hai (17 Dec 2026 ko dekhe gaye). EU aur EEA ke bahar ke students ki tuition ausatan bachelor’s ke liye €9,000–€20,000 aur master’s ke liye €12,000–€30,000 hai. Apne intake aur fee category ke liye programme ki fees zaroor dekhein.\n\n" +
+        "Yeh kul Study in NL ke apne anumaanon ko jodkar bana hai (17 Dec 2026 ko dekhe gaye). EU aur EEA ke bahar ke students ki tuition ausatan bachelor’s ke liye €9,000–€20,000 aur master’s ke liye €12,000–€30,000 hai. Apne intake aur fee category ke liye programme ki apni fees zaroor dekhein.\n\n" +
         "Rehne ka kharcha ausatan €1,000–€1,500 har mahine hai, tuition se alag.\n(Rupaye ki rakam round ki hui hai, 22 Dec 2026 ke rate par.)\n\nKaunsi degree aur kaunsa sheher aapke mann me hai?",
       hi: "नीदरलैंड में एक साल का कुल खर्च, पढ़ाई और रहना मिलाकर, मास्टर्स के लिए लगभग €24,000–€48,000 (लगभग ₹23.7–47.5 लाख) और बैचलर्स के लिए €21,000–€38,000 (लगभग ₹20.8–37.6 लाख) मानकर चलें।\n\n" +
-        "यह Study in NL के अपने अनुमानों का जोड़ है (17 दिसंबर 2026 को देखे गए)। EU और EEA के बाहर के छात्रों की ट्यूशन फीस औसतन बैचलर्स के लिए €9,000–€20,000 और मास्टर्स के लिए €12,000–€30,000 है। अपने इनटेक और फीस की श्रेणी के लिए प्रोग्राम की फीस ज़रूर देखें।\n\n" +
+        "यह कुल Study in NL के अपने अनुमानों को जोड़कर बना है (17 दिसंबर 2026 को देखे गए)। EU और EEA के बाहर के छात्रों की ट्यूशन फीस औसतन बैचलर्स के लिए €9,000–€20,000 और मास्टर्स के लिए €12,000–€30,000 है। अपने इनटेक और फीस की श्रेणी के लिए प्रोग्राम की अपनी फीस ज़रूर देखें।\n\n" +
         "रहने का खर्च औसतन €1,000–€1,500 हर महीने है, ट्यूशन से अलग।\n(रुपये की रकम राउंड की हुई है, 22 दिसंबर 2026 की दरों पर।)\n\nकौन सी डिग्री और कौन सा शहर आपके मन में है?" },
     sources: [
       { id: "nl-tuition", kind: "web", title: "Study in NL · Tuition by fee category", url: "https://www.studyinnl.org/finances/tuition-fees" },
@@ -3196,7 +3276,7 @@ export const STUDY_BUDGETS: Readonly<Record<StudyBudget, { readonly message: Rea
     ] },
   // 27 Dec (T-21): the blocked account for the year plus two semester contributions (€70–€430 each), rounded.
   de: { message: { en: "For Germany, plan for roughly €12,000–€12,800 for the first year at most state universities, living and fees together (about ₹11.9–12.7 lakh).\n\n" +
-      "Living: €11,904 for the year, up to €992 a month. This is the blocked account amount for the student visa (German Missions in India, checked 5 Dec 2026); an expensive city can need more. Students living alone spend about €850 a month on average (Deutsches Studierendenwerk, survey of summer 2021, checked 28 Dec 2026).\n" +
+      "Living: €11,904 for the year, which is up to €992 a month. This is the blocked account amount for the student visa (German Missions in India, checked 5 Dec 2026); an expensive city can need more. Students living alone spend about €850 a month on average (Deutsches Studierendenwerk, survey of summer 2021, checked 28 Dec 2026).\n" +
       `Fees: ${DE_FEES_SAY.en}.\n(Rupee amounts are rounded, at 22 Dec 2026 rates.)\n\nWhich course and city are you considering?`,
       "hi-Latn": "Germany ki zyadatar state universities me pehle saal ka kul kharcha, rehna aur fees milakar, lagbhag €12,000–€12,800 maan kar chalein (lagbhag ₹11.9–12.7 lakh).\n\n" +
         "Rehne ka kharcha: saal ka €11,904, yaani har mahine €992 tak. Yeh student visa ke blocked account ki rakam hai (German Missions in India, 5 Dec 2026 ko dekha); mehnge sheher me zyada lag sakta hai. Akele rehne wale student ka average kharcha lagbhag €850 mahina hai (Deutsches Studierendenwerk, summer 2021 ka survey, 28 Dec 2026 ko dekha).\n" +
