@@ -169,3 +169,26 @@ test("w21 visa: the card's figure is for one student and the length it names: a 
   for (const q of ["How much money must I show for an Australian student visa?", "ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?", "Germany blocked account amount per month?",
     "How much money must I show for the Germany student visa when applications open?", "How much money must I show for the UK student visa at a partner university?", "UK student visa funds, family friend sponsors me"]) assert.ok(visaFundsReply(q, "en"), q);
 });
+
+// 30 Dec 2026 (live 6b6ca8ba, T-16): the finish node added the figure's own line under the card, so the loan/scholarship sentence and the source stood twice, and for Australia the level question replaced the card's own.
+const VISA_ASKS: Record<string, readonly [string, string, string]> = {
+  de_blocked_account: ["How much money do I need to show for a Germany student visa?", "Germany student visa ke liye kitna paisa dikhana hota hai?", "जर्मनी स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?"],
+  uk_living_funds: ["How much money do I need to show for a UK student visa?", "UK student visa ke liye kitna paisa dikhana hota hai?", "यूके स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?"],
+  ca_living_funds: ["How much money do I need to show for a Canada student visa?", "Canada student visa ke liye kitna paisa dikhana hota hai?", "कनाडा स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?"],
+  nz_living_funds: ["How much money do I need to show for a New Zealand student visa?", "New Zealand student visa ke liye kitna paisa dikhana hota hai?", "न्यूज़ीलैंड स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?"],
+  ie_living_funds: ["How much money do I need to show for an Ireland student visa?", "Ireland student visa ke liye kitna paisa dikhana hota hai?", "आयरलैंड स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?"],
+  au_living_funds: ["How much money do I need to show for an Australia student visa?", "Australia student visa ke liye kitna paisa dikhana hota hai?", "ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?"],
+};
+test("vi T16: the whole reply is the card and nothing else: one source line, no second loan or sponsor sentence, the card's own question and chips", async () => {
+  for (const [id, asks] of Object.entries(VISA_ASKS)) for (const [n, lang] of LANGS.entries()) for (const [name, decide] of DEC.slice(0, 2)) for (const screenMode of [undefined, "no_source"] as const) {
+    const want = visaFundsCard(FIGURES.find((f) => f.id === id)!, lang)!, at = `${id} ${lang} decide ${name} screen ${screenMode ?? "every turn"}`;
+    const r = await guest(asks[n]!, [], { decide, ...(screenMode === undefined ? {} : { screenMode }) });
+    assert.equal((r.message.match(/^(?:Source|स्रोत):/gmu) ?? []).length, 1, `${at}: one source line: ${r.message}`);
+    assert.equal((r.message.match(/Source:|स्रोत:/gu) ?? []).length, 1, `${at}: ${r.message}`);
+    for (const p of want.message.split("\n\n")) assert.equal(r.message.split(p).length - 1, 1, `${at}: once: ${p}\n${r.message}`);
+    assert.ok(r.message.startsWith(want.message), `${at}: the card stands whole, nothing between its parts and its question: ${r.message}`);
+    assert.deepEqual(r.chips.map((c) => c.label), want.chips.map((c) => c.label), at);
+    const rest = r.message.slice(want.message.length); // only the site-tool lines and the sign-in line may follow
+    assert.doesNotMatch(rest, /[€£₹$]|\bAUD\b|\bNZD\b|loan|sponsor|लोन|यूरो|डॉलर|पाउंड/iu, `${at}: no second figure text: ${rest}`);
+  }
+});

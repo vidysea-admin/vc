@@ -2497,6 +2497,10 @@ export function visaFundsCard(fig: CuratedFigure, lang: Lang, asked: readonly st
   const how = w.how?.[lang];
   return { id: fig.id, message: [lead, only, how ?? "", src, ask].filter((x) => x !== "").join("\n\n"), sources: [workSource(fig)], chips: items.map((i) => i.chip) };
 }
+/** True when a reply already is a visa-money card: it holds the amount, the other ways to show the money and its own dated source, so the finish node adds no figure line (30 Dec, live T-16: both stood twice). */
+export function hasVisaFundsCard(message: string): boolean {
+  return FIGURES.some((f) => VISA_WORDS[f.id] !== undefined && (["en", "hi-Latn", "hi"] as const).some((l) => message.includes(visaFundsCard(f, l)?.message.split("\n\n")[0] ?? "\u0000")));
+}
 /** The card for a guest's visa-money ask, or for a bare "and for Germany?" after one (`earlierVisa`); undefined for anything else (it keeps its path). */
 export function visaFundsReply(text: string, lang: Lang, earlierVisa = false, asked: readonly string[] = []): ReturnType<typeof visaFundsCard> {
   const fig = visaFundsFigure(text) ?? (earlierVisa ? FIGURES.find((f) => f.id === VISA_FIG_OF[visaFollowKey(text) ?? ""]) : undefined);

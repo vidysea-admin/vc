@@ -45,7 +45,7 @@ import { isLeftAssessmentsAsk } from "./classify.js";
 import { trimSources } from "./classify.js"; // 30 Dec (w19)
 import { pickReplyFor, pickTold, type PickTold } from "../tools/catalog.js"; // 30 Dec (w21)
 import { studyGuideFor, withoutUnsaidAsk, namesListedSites, guestRuleAsk, ruleNextChips, earlierRulePlace, toldHomeHarm, askedKinds, rulesSaidIn } from "../tools/catalog.js"; // 30 Dec (w19)
-import { visaFundsReply, visaFundsEarlier, visaFundsPlain } from "../tools/catalog.js"; // 30 Dec (w21 visa)
+import { visaFundsReply, hasVisaFundsCard, visaFundsEarlier, visaFundsPlain } from "../tools/catalog.js"; // 30 Dec (w21 visa)
 import { vidyseaNextSteps, pathlynksNextStep, assessmentsLeftText, SAVED_CAREERS_IN_PAGE, cheapestOnPage, CHEAPER_ASK_RE, CHEAPER_WORDS, FIRST_TWO_RE, type VyNextFacts } from "./lang.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
@@ -6786,7 +6786,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           result = { ...result, response: { ...rest, message: [known ? savedPlanLead(plan, s.replyLang ?? "en") ?? "" : "", own, steps.message, ask ?? ""].filter((x) => x !== "").join("\n\n"),
             sources: own === "" ? steps.sources : withOfficialFirst(rest.sources, steps.sources.filter((y) => !rest.sources.some((x) => x.id === y.id || x.url === y.url))), answerBasis: "web" as const, ...(own === "" ? { state: "ok" as const } : {}) } };
         }
-        const fig = steps ? undefined : figureForReply(s.input.text, message) ?? figureRepeatedIn(s.input.text, message);
+        const fig = steps || hasVisaFundsCard(message) ? undefined : figureForReply(s.input.text, message) ?? figureRepeatedIn(s.input.text, message);
         const line = fig ? studyCostLine(fig, s.replyLang ?? "en", s.input.text, message) + figureLine(fig, s.replyLang ?? "en", message) : "";
         // Review 5 Dec: room is also kept for the guest invite added next, whose trim would otherwise cut the figure line from the end.
         const inviteRoom = s.guestInvite ? guestInviteLines(s.replyLang ?? "en").join("\n").length + 4 : 0;
