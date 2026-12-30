@@ -2118,22 +2118,33 @@ export function workFollowRuleFor(text: string, earlier: readonly string[]): { r
 // ---- 30 Dec (w20): the plain closed-word work / stay asks of a guest ("can I work there?", "can I stay after graduating?") answer from the checked rule, with no reply model. ----
 // Every word of the ask must be on a closed list; the country comes from the ask, else from the carried words, else from the guest's own earlier questions (only the closed country name crosses).
 const RULE_CARRY = /\s*\((?:for studying in\b|follow-up to:|about\b)[\s\S]*\)\s*$/u;
-const RULE_WORDS: ReadonlySet<string> = new Set(("can could may i we do is are it kya aur and also bhi hai hain there wahan vahan wahaan in me mein mei the a to toh ok okay possible allowed permitted allow " +
+const RULE_WORDS: ReadonlySet<string> = new Set(("can could may i we do is are it kya aur and also bhi hai hain there wahan vahan wahaan in me mein mei the a to toh ok okay possible allowed permitted allow my degree course " +
   "work working job jobs part time parttime kaam kar karna sakte sakta sakti sakata while during studying study studies course padhai ke saath dauran after graduating graduation baad bad stay ruk rukna rah reh " +
   "new zealand " + "वहाँ वहां और क्या भी है हैं में तो काम कर करना सकते सकता सकती पढ़ाई पढाई के साथ दौरान पार्ट टाइम जॉब नौकरी बाद रुक रुकना रह ग्रेजुएशन").split(" "));
 const RULE_WORK_WORDS: ReadonlySet<string> = new Set("work working job jobs kaam काम नौकरी जॉब".split(" "));
 const RULE_AFTER_WORDS: ReadonlySet<string> = new Set("after graduating graduation baad bad बाद ग्रेजुएशन".split(" "));
 const RULE_STAY_WORDS: ReadonlySet<string> = new Set("stay ruk rukna rah reh रुक रुकना रह".split(" "));
+const RULE_STUDY_AFTER = /(?<![\p{L}\p{M}])after (?:my |the )?(?:graduating|graduation|studying|studies|study|course|degree)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:padhai|padhaai|course|degree|graduation|studies) ke (?:baad|bad)(?![\p{L}\p{M}])|(?:पढ़ाई|पढाई|कोर्स|डिग्री|ग्रेजुएशन) के बाद/u;
 const RULE_PREFIX: Readonly<Record<string, string>> = { ireland: "ie", australia: "au", uk: "uk", england: "uk", scotland: "uk", wales: "uk", canada: "ca", germany: "de", france: "fr", "new zealand": "nz", netherlands: "nl", usa: "us" };
 const ruleTokens = (s: string): string[] => s.normalize("NFC").replace(/\bUS\b/gu, "USA").toLowerCase().replace(/\u093C/gu, "").replace(/[^\p{L}\p{M}\s]+/gu, " ").split(/\s+/u).filter((w) => w !== "");
 const ruleKey = (names: readonly string[]): string | undefined => { const k = [...new Set(names.filter((c) => c !== "india").map((c) => RULE_PREFIX[c] ?? c))]; return k.length === 1 ? k[0] : undefined; };
-/** The country (closed rule key) of the guest's own earlier questions, newest first: the first question that names one; two countries in it give none. */
+const RULE_STUDY: ReadonlySet<string> = new Set(("study studying studies masters master bachelor bachelors degree degrees course courses fees fee cost costs tuition scholarship scholarships university universities college colleges visa ielts " +
+  "padhai padhaai padhne padhna kharch kharcha पढ़ाई पढाई पढ़ने खर्च फीस स्कॉलरशिप यूनिवर्सिटी वीजा").split(" "));
+const RULE_CAREER = /(?<![\p{L}\p{M}])(?:career|careers|job|jobs|salary|salaries|work|working|doctor|engineer|analyst|company|hire|hiring|naukri|kaam|employ\w*|lawyer|teacher|developer|manager|nurse|settle|pr)(?![\p{L}\p{M}])|नौकरी|काम|करियर|सैलरी|डॉक्टर|इंजीनियर/iu;
+const RULE_FOLLOW: ReadonlySet<string> = new Set([...RULE_WORDS, ..."how much does cost costs kharch kharcha kitna kitni kitne scholarship scholarships fees fee what about खर्च कितना कितनी कितने स्कॉलरशिप फीस".split(" ")]);
+/** The country (closed rule key) of the guest's own earlier STUDY questions: the latest earlier question that is not itself a closed follow-up must name exactly one country and be about studying there (no career, job or number); anything else gives none. */
 export function earlierRulePlace(earlier: readonly string[]): string | undefined {
-  for (const q of [...earlier].reverse().slice(0, 4)) {
-    const names = countriesInLocalized((q ?? "").slice(0, 600).replace(/\bUS\b/gu, "USA").replace(/\bnz\b/giu, "new zealand")).filter((c) => c !== "india");
-    if (names.length > 0) return ruleKey(names);
+  // Every earlier question (newest six) must be a closed follow-up or a plain study question; anything else (career talk, a hard moment, another topic, a number) gives no country.
+  let found: string | undefined, seen = false;
+  for (const q of [...earlier].reverse().slice(0, 6)) {
+    const text = (q ?? "").slice(0, 600).replace(RULE_CARRY, ""), words = ruleTokens(text);
+    const names = countriesInLocalized(text.replace(/\bUS\b/gu, "USA").replace(/\bnz\b/giu, "new zealand")).filter((c) => c !== "india");
+    if (names.length === 0 && words.every((w) => RULE_FOLLOW.has(w))) continue;
+    if (/\d/u.test(text) || RULE_CAREER.test(text.toLowerCase()) || !words.some((w) => RULE_STUDY.has(w))) return undefined;
+    if (names.length === 0 && !seen) return undefined; // a newer question about another topic or place breaks it
+    if (names.length > 0 && !seen) { found = ruleKey(names); seen = true; }
   }
-  return undefined;
+  return found;
 }
 /** Which of the next steps the guest's own earlier questions already asked (cost, scholarships, stay, work), so the closing chips do not offer them again. */
 export function askedKinds(earlier: readonly string[]): string[] {
@@ -2146,27 +2157,27 @@ export function rulesSaidIn(answers: readonly string[]): string[] {
   return [...WORK_RULES, ...STAY_RULES].filter((r) => (["en", "hi-Latn", "hi"] as const).some((l) => a.includes(r.lines[l]))).map((r) => r.id);
 }
 /** The plain closed-word ask for a country's checked work-while-studying or stay-after-study rule, or undefined (anything extra keeps the model path). `place` = the closed key of the earlier questions' country. */
-export function guestRuleAsk(text: string, place?: string): { rule: CuratedFigure; stay: boolean } | undefined {
-  const raw = (text ?? "").slice(0, 600), own = raw.replace(RULE_CARRY, ""), carried = raw.slice(own.length);
-  if (own.length > 120 || DISTRESS.test(own.toLowerCase()) || STAY_DISTRESS.test(own.toLowerCase())) return undefined;
+export function guestRuleAsk(text: string, place?: string): { rule: CuratedFigure; stay: boolean; viaWork: boolean } | undefined {
+  const own = (text ?? "").slice(0, 600).replace(RULE_CARRY, "");
+  if (own.length > 120 || /\d/u.test(own) || DISTRESS.test(own.toLowerCase()) || STAY_DISTRESS.test(own.toLowerCase())) return undefined;
   const words = ruleTokens(own);
   if (words.length === 0 || words.length > 14) return undefined;
   const names = new Set<string>();
   for (const w of words) { if (RULE_WORDS.has(w)) continue; const c = countriesInLocalized(w).filter((x) => x !== "india"); if (c.length === 0) return undefined; c.forEach((x) => names.add(x)); }
   const hasWork = words.some((w) => RULE_WORK_WORDS.has(w)), hasAfter = words.some((w) => RULE_AFTER_WORDS.has(w)), hasStay = words.some((w) => RULE_STAY_WORDS.has(w));
-  const stay = hasStay || (hasWork && hasAfter);
+  const joined = words.join(" "), studyAfter = RULE_STUDY_AFTER.test(joined), during = /(?<![\p{L}\p{M}])(?:while|during|dauran)(?![\p{L}\p{M}])|के साथ|ke saath/u.test(joined);
   if (!hasWork && !hasStay) return undefined;
+  if (hasAfter && !studyAfter) return undefined; // "kaam ke baad padhai": the "after" belongs to work
   if (hasStay && !hasAfter) return undefined;
+  if (hasWork && hasStay) return undefined; // both parts
+  if (hasWork && studyAfter && during) return undefined;
+  const stay = hasStay || (hasWork && studyAfter);
   const ownNames = countriesInLocalized(own.replace(/\bUS\b/gu, "USA").replace(/\bnz\b/giu, "new zealand")).filter((c) => c !== "india");
-  let key: string | undefined;
-  if (ownNames.length > 0) key = ruleKey(ownNames);
-  else {
-    const c = carried === "" ? [] : countriesInLocalized(carried.replace(/\bUS\b/gu, "USA").replace(/\bnz\b/giu, "new zealand")).filter((x) => x !== "india");
-    key = c.length > 0 ? ruleKey(c) : place;
-  }
+  // The country comes from the ask or from the guest's own earlier study questions (`place`); the words a carry put behind the ask are never read.
+  const key: string | undefined = ownNames.length > 0 ? ruleKey(ownNames) : place;
   if (key === undefined) return undefined;
   const rule = (stay ? STAY_RULES : WORK_RULES).find((r) => r.id === `${key}_${stay ? "stay" : "work_hours"}`);
-  return rule ? { rule, stay } : undefined;
+  return rule ? { rule, stay, viaWork: hasWork } : undefined;
 }
 /** The one short next question and 2-3 chips after a rule line: only what the guest has not asked yet (the other rule, cost, scholarships). */
 export function ruleNextChips(ruleId: string, stay: boolean, lang: Lang, asked: readonly string[]): { question: string; chips: { label: string; ask: string }[] } | undefined {
@@ -2174,9 +2185,10 @@ export function ruleNextChips(ruleId: string, stay: boolean, lang: Lang, asked: 
   if (!base || !p) return undefined;
   const [en, hl, hi] = p, k = lang === "hi" ? 2 : lang === "hi-Latn" ? 1 : 0;
   const other = stay
-    ? { kind: "work", name: ["working while you study", "padhai ke saath kaam", "पढ़ाई के साथ काम"][k]!, chip: [{ label: "Working while studying", ask: `Can I work part time while studying in ${en}?` }, { label: "Padhai ke saath kaam", ask: `${hl} mein padhai ke saath kaam karne ka kya rule hai?` }, { label: "पढ़ाई के साथ काम", ask: `${hi} में पढ़ाई के साथ काम करने का क्या नियम है?` }][k]! }
-    : { kind: "stay", name: ["staying on after your studies", "padhai ke baad rukna", "पढ़ाई के बाद रुकना"][k]!, chip: base.chips[0]! };
-  const items = [other, { kind: "cost", name: ["the cost", "kharch", "खर्च"][k]!, chip: base.chips[1]! }, { kind: "scholarships", name: ["scholarships", "scholarships", "स्कॉलरशिप"][k]!, chip: base.chips[2]! }].filter((i) => !asked.includes(i.kind));
+    ? { kind: "work", name: ["working while you study", "padhai ke saath kaam", "पढ़ाई के साथ काम"][k]!, chip: [{ label: "Working while studying", ask: `Can I work part time in ${en}?` }, { label: "Padhai ke saath kaam", ask: `${hl} mein kaam kar sakte hain?` }, { label: "पढ़ाई के साथ काम", ask: `${hi} में काम कर सकते हैं?` }][k]! }
+    : { kind: "stay", name: ["staying on after your studies", "padhai ke baad rukna", "पढ़ाई के बाद रुकना"][k]!, chip: [{ label: "Staying on after study", ask: `Can I stay after graduating in ${en}?` }, { label: "Padhai ke baad rukna", ask: `${hl} mein padhai ke baad ruk sakte hain?` }, { label: "पढ़ाई के बाद रुकना", ask: `${hi} में पढ़ाई के बाद रुक सकते हैं?` }][k]! };
+  const hasRule = (id: string): boolean => [...WORK_RULES, ...STAY_RULES].some((r) => r.id === id);
+  const items = [other, { kind: "cost", name: ["the cost", "kharch", "खर्च"][k]!, chip: key === "ie" || key === "us" ? [{ label: base.chips[1]!.label, ask: `${en.replace(/^the /u, "")} masters cost for Indian students?` }, { label: base.chips[1]!.label, ask: `${hl} masters ka kharch kitna hai?` }, { label: base.chips[1]!.label, ask: `${hi} में मास्टर्स का खर्च कितना है?` }][k]! : base.chips[1]! }, { kind: "scholarships", name: ["scholarships", "scholarships", "स्कॉलरशिप"][k]!, chip: base.chips[2]! }].filter((i) => !asked.includes(i.kind) && (i.kind !== "cost" || ["nl", "ie", "de", "us"].includes(key)) && i.kind !== "scholarships" && /* no checked scholarship answer a tap could reach without the model */ (i.kind !== "stay" || hasRule(`${key}_stay`)) && (i.kind !== "work" || hasRule(`${key}_work_hours`)));
   if (items.length === 0) return undefined;
   const names = items.map((i) => i.name), join = (or: string): string => names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} ${or} ${names.at(-1)}`;
   const question = k === 0 ? `What would you like to look at next: ${join("or")}?` : k === 1 ? `Aap aage kya dekhna chahenge: ${join("ya")}?` : `आप आगे क्या देखना चाहेंगे: ${join("या")}?`;

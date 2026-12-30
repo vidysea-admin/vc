@@ -4958,12 +4958,12 @@ const chipCareer = (ask: string, reply: string): string | undefined => { const o
 const withoutClosingQuestions = (message: string): string => message.split(/\n{2,}/u).map((p) => { const parts = p.trim().split(/(?<=[.!?।？])\s+/u); while (parts.length > 0 && /[?？]["”’)]*$/u.test(parts.at(-1)!)) parts.pop(); return parts.length > 0 && /[?？]["”’)]*$/u.test(p.trim()) ? parts.join(" ") : /[?？]["”’)]*$/u.test(p.trim()) ? "" : p; }).filter((p) => p !== "").join("\n\n");
 const guestFieldNextStep = (input: StudentTurnInput, lang: ReplyLang) => input.mode === "anonymous" && platformOfPartner(input.publicPartner) === "pathlynks" ? nextStepReply(input.text, lang) ?? fieldChoiceReply(input.text, lang, talkOf(input).likedBoth) : undefined;
 /** 30 Dec (w19): what a guest told earlier that the guide must keep: the level, and whether a subject or a number (a budget) was named. The masked input has no context, so the route stores it (`guideTold`) before the context is dropped. */
-type GuideTold = { level: "bachelor" | "master" | undefined; held: boolean; place?: string; asked?: string[]; said?: string[] };
+type GuideTold = { level: "bachelor" | "master" | undefined; held: boolean; unsafe?: boolean; place?: string; asked?: string[]; said?: string[] };
 const guideToldOf = (input: StudentTurnInput): GuideTold => {
   const told = (input as { guideTold?: GuideTold }).guideTold;
   if (told) return told;
   const ctx = input.mode === "anonymous" ? input.context ?? [] : [];
-  return { level: givenLevel(input), held: ctx.some((c) => fieldIn(c.q) !== undefined || /\d/u.test(c.q)), place: earlierRulePlace(ctx.map((c) => c.q)), asked: askedKinds(ctx.map((c) => c.q)), said: rulesSaidIn(ctx.map((c) => c.a ?? "")) };
+  return { level: givenLevel(input), held: ctx.some((c) => fieldIn(c.q) !== undefined || /\d/u.test(c.q)), unsafe: ctx.some((c) => sourceTurnUnsafe(c.q) || distressAsk(c.q) || stressSignal(c.q)), place: earlierRulePlace(ctx.map((c) => c.q)), asked: askedKinds(ctx.map((c) => c.q)), said: rulesSaidIn(ctx.map((c) => c.a ?? "")) };
 };
 /** 30 Dec (w19, T-20): the checked guide for a guest's open "tell me about studying in X" (the Netherlands, Ireland): one reply, the same on every device, before any library, web or model call. Never for a stressed
  *  text, and never when the guest already named a subject or a number (a budget) earlier: that talk keeps its own path. A level said earlier shapes it (that level's money, and the subject is asked). */
@@ -4973,10 +4973,10 @@ const guestGuide = (input: StudentTurnInput, lang: ReplyLang, typed?: string): {
   const l = replyLangIs(lang, "hi") ? "hi" : replyLangIs(lang, "hi-Latn") ? "hi-Latn" : "en";
   // 30 Dec (w20): the plain closed-word "can I work there?" / "can I stay after graduating?" answers from the checked rule of the one country (from the ask, else the guest's earlier questions); a subject or number said earlier does not matter here.
   const ruled = guestRuleAsk(input.text, told.place);
-  if (ruled && !(told.said ?? []).includes(ruled.rule.id)) {
+  if (ruled && told.unsafe !== true && !(told.said ?? []).includes(ruled.rule.id)) {
     const own = input.text.replace(/\s*\((?:for studying in\b|follow-up to:|about\b)[\s\S]*\)\s*$/u, "");
     const rl = l !== "en" ? l : /\p{Script=Devanagari}/u.test(own) ? "hi" : /(?<![\p{L}\p{M}])(?:kaam|sakte|sakta|sakti|baad|padhai|wahan|vahan|ruk|rukna|kya|aur)(?![\p{L}\p{M}])/iu.test(own) ? "hi-Latn" : "en";
-    const nx = ruleNextChips(ruled.rule.id, ruled.stay, rl, told.asked ?? []);
+    const nx = ruleNextChips(ruled.rule.id, ruled.stay, rl, [...(told.asked ?? []), ...(ruled.stay && ruled.viaWork ? ["work"] : [])]);
     return { message: [workLine(ruled.rule, rl), nx?.question ?? ""].filter((x) => x !== "").join("\n\n"), sources: [workSource(ruled.rule)], chips: nx?.chips ?? [] };
   }
   if (told.held) return undefined;

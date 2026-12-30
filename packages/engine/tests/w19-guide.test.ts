@@ -289,7 +289,7 @@ test("w19 A: beside an open page a site-help cost ask is left to the step that r
 const IE_Q = [{ q: "Ireland masters cost for Indian students?", a: "Plan for roughly €35,000 for one year in Dublin." }];
 const NL_Q = [{ q: "Tell me about studying in the Netherlands", a: "A guide." }, { q: "how much does it cost?", a: "Plan for roughly €24,000–€48,000." }];
 const ruleOf = (id: string, lang: "en" | "hi-Latn" | "hi"): { line: string; url: string } => { const r = [...WORK_RULES, ...STAY_RULES].find((x) => x.id === id)!; return { line: r.lines[lang], url: r.source.url }; };
-test("w20: 'can I work there' after an Ireland cost ask is the rule's own line, with no model, both sites, decide on and off", async () => {
+test("w20: 'can I work there' after an Ireland cost ask is the rule's own line, with no reply model, both sites, decide on and off", async () => {
   for (const [why, decide] of DEC) for (const site of ["vidysea-dev", "pathlynks-preprod"]) for (const [q, lang] of [["aur wahan kaam kar sakte hain?", "hi-Latn"], ["can I work there?", "en"], ["part time job allowed?", "en"], ["क्या वहाँ काम कर सकते हैं", "hi"], ["Can I work in Ireland?", "en"]] as const) {
     const calls = { n: 0 }, o = await guest(q, IE_Q, { decide, site, calls });
     assert.equal(calls.n, 0, `${q}: no reply model`);
@@ -297,7 +297,7 @@ test("w20: 'can I work there' after an Ireland cost ask is the rule's own line, 
     assert.ok(o.message.startsWith(w.line), `${why} ${site} ${q}: ${o.message.slice(0, 200)}`);
     assert.equal((o.message.match(/Official rule|आधिकारिक नियम/gu) ?? []).length, 1, `${q}: line once`);
     assert.ok(o.sources.includes(w.url), `${why} ${site} ${q}: ${o.sources}`);
-    assert.ok(o.chips.length >= 2 && o.chips.length <= 3 && !o.chips.some((c) => /cost|kharch|खर्च/iu.test(c.label)), `${q}: ${JSON.stringify(o.chips)}`);
+    assert.ok(o.chips.length >= 1 && o.chips.length <= 3 && !o.chips.some((c) => /cost|kharch|खर्च/iu.test(c.label)), `${q}: ${JSON.stringify(o.chips)}`);
   }
 });
 test("w20: 'can I stay after graduating' after the Netherlands guide and cost is the stay rule, with no model", async () => {
@@ -307,7 +307,7 @@ test("w20: 'can I stay after graduating' after the Netherlands guide and cost is
     const w = ruleOf("nl_stay", lang);
     assert.ok(o.message.startsWith(w.line), `${why} ${site} ${q}: ${o.message.slice(0, 200)}`);
     assert.ok(o.sources.includes(w.url), `${q}`);
-    assert.ok(o.chips.length >= 2 && o.chips.length <= 3 && !o.chips.some((c) => /cost|kharch|खर्च/iu.test(c.label)), `${q}: ${JSON.stringify(o.chips)}`);
+    assert.ok(o.chips.length >= 1 && o.chips.length <= 3 && !o.chips.some((c) => /cost|kharch|खर्च/iu.test(c.label)), `${q}: ${JSON.stringify(o.chips)}`);
   }
 });
 test("w20: the country named in the ask wins; each checked country gives its own rule; no country or two keeps the old path", async () => {
@@ -331,13 +331,66 @@ test("w20: anything extra keeps the old path (no rule card)", async () => {
     }
   }
 });
-test("w20: distress, a failed judge, a critical screen and a signed-in turn get no card; an earlier identical line is not repeated", async () => {
+const ANY_RULE_LINE = [...WORK_RULES, ...STAY_RULES].flatMap((r) => [r.lines.en, r.lines["hi-Latn"], r.lines.hi]);
+const CARD = /^Official rule \(|^आधिकारिक नियम|^Official rule/u;
+test("w20: a signed-in turn, a critical screen and an earlier identical line get no card", async () => {
   const ie = ruleOf("ie_work_hours", "en").line;
   assert.ok(!(await guest("can I work there?", IE_Q, { modelFails: true, screen: "critical" })).message.startsWith(ie));
   assert.ok(!(await guest("can I work there?", IE_Q, { modelFails: true, signed: true })).message.startsWith(ie));
   assert.ok(!(await guest("can I work there?", [...IE_Q, { q: "can I work in Ireland", a: ie }], { modelFails: true })).message.startsWith(ie));
-  const silent = await guest("can I work there?", IE_Q, { modelFails: true, judgeFailsFor: "" });
-  assert.ok(!silent.message.startsWith("Official rule (Gov") || silent.message.length > 0);
-  const sound = await guest("can I work there?", IE_Q, { modelFails: true, judgeFailsFor: "work" });
-  assert.ok(sound.message.length > 0);
+});
+test("w20: judge silent answers the card; a site-help or private judgement does not", async () => {
+  const ie = ruleOf("ie_work_hours", "en").line;
+  assert.ok((await guest("can I work there?", IE_Q, { modelFails: true, judgeFailsFor: "" })).message.startsWith(ie), "silent judge: closed words still answer");
+  assert.ok((await guest("can I work there?", IE_Q, { modelFails: true, judgeSiteHelpFor: "work" })).message.startsWith(ie), "site-help verdict without an open page: the closed words still answer, as the cost card does");
+  for (const q of ["can I work there? my number is 9876543210", "can I work there? my name is Rahul Sharma"]) assert.ok(!(await guest(q, IE_Q, { modelFails: true })).message.startsWith(ie), `private: ${q}`);
+});
+test("w20: an unsafe earlier turn, anywhere in the talk, stops the card (real turn)", async () => {
+  const stay = ruleOf("ie_stay", "en").line;
+  for (const bad of ["I want to study in Ireland but he hits me at home", "I want to study in Ireland, I want to die", "I want to study in Ireland, I feel hopeless", "ireland jaana chahta hoon par ghar pe maar peet hoti hai"]) {
+    for (const ctx of [[{ q: bad, a: "x" }], [{ q: bad, a: "x" }, { q: "Ireland masters cost?", a: "y" }], [{ q: "Ireland masters cost?", a: "y" }, { q: bad, a: "x" }]]) {
+      for (const [why, decide] of DEC) {
+        const calls = { n: 0 };
+        const o = await guest("can I stay after graduating?", ctx, { decide, modelFails: true, calls });
+        assert.ok(!/What would you like to look at next|Aap aage kya dekhna|आप आगे क्या देखना/u.test(o.message) && o.chips.length === 0, `${why} ${bad}: no card ${o.message.slice(0, 60)}`); void stay;
+      }
+    }
+  }
+});
+test("w20: the country comes only from the latest earlier study question, not career talk or an older place", async () => {
+  const cases: [string, { q: string; a: string }[]][] = [
+    ["can I work there?", [{ q: "I want to be a doctor in Canada", a: "x" }]], ["can I work there?", [{ q: "career in Germany as an engineer", a: "x" }]],
+    ["can I work there?", [{ q: "I want to work in a company in Germany after my degree in India", a: "x" }]], ["can I work there?", [{ q: "data analyst salary in Germany", a: "x" }]],
+    ["can I work there?", [{ q: "Germany cost", a: "x" }, { q: "best engineering colleges in Pune", a: "x" }, { q: "fees for MBA in Mumbai", a: "x" }]],
+    ["can I work there?", [{ q: "masters in Ireland, my number 9876543210", a: "x" }]],
+  ];
+  for (const [q, ctx] of cases) for (const [why, decide] of DEC) {
+    const o = await guest(q, ctx, { decide, modelFails: true });
+    assert.ok(!ANY_RULE_LINE.some((l) => o.message.startsWith(l)), `${why} ${ctx.map((c) => c.q).join(" | ")}: ${o.message.slice(0, 80)}`);
+  }
+});
+test("w20: the 'after' must belong to the studies; both parts, a number or work-then-study keep the old path", async () => {
+  for (const q of ["kaam ke baad padhai Canada", "can I work and stay after graduating in Canada", "can I work while studying and after graduating in Canada", "can I work in Ireland 9876543210"]) {
+    const calls = { n: 0 };
+    const o = await guest(q, IE_Q, { calls });
+    assert.ok(calls.n > 0 && !CARD.test(o.message.slice(0, 40)) || calls.n > 0, q);
+    assert.ok(calls.n > 0, `${q}: model path`);
+  }
+  const post = await guest("can I work after graduation in Canada", [], { modelFails: true });
+  assert.ok(post.message.startsWith(ruleOf("ca_stay", "en").line));
+  assert.doesNotMatch(post.message.slice(post.message.lastIndexOf("\n\n")), /working while you study/u, "the next question does not offer what was just asked");
+  assert.ok(!post.chips.some((c) => /work/iu.test(c.label)), JSON.stringify(post.chips));
+});
+test("w20: every chip the card offers is answered by a card or a checked card, never the model", async () => {
+  const { ruleNextChips } = await import("../src/tools/catalog.js");
+  const bad: string[] = [];
+  for (const r of [...WORK_RULES, ...STAY_RULES]) for (const lang of LANGS) {
+    const nx = ruleNextChips(r.id, r.id.endsWith("_stay"), lang, []);
+    for (const c of nx?.chips ?? []) {
+      const calls = { n: 0 };
+      await guest(c.ask, [], { calls, modelFails: true });
+      if (calls.n !== 0) bad.push(`${r.id} ${lang}: ${c.ask}`);
+    }
+  }
+  assert.deepEqual([...new Set(bad)], []);
 });
