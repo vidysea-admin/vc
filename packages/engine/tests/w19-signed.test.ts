@@ -163,6 +163,28 @@ test("w20 S-25 free text: only a short plain phrase enters the sentence; the res
   assert.equal(toldFactsSentence([f("dream_career_goal", "doctor", "Dream"), f("career_goal", "pilot", "Career goal")], "en"), "your goal is pilot; Dream: doctor");
   assert.equal(toldFactsSentence([f("interest", "maths and physics")], "hi"), "आपको गणित और भौतिकी पसंद है");
 });
+test("w20 S-25 safety: a disliked, negated or odd value never turns into a liking, a goal or a reason", () => {
+  const f = (key: string, value: string, label = "Label") => ({ key, value, label });
+  for (const v of ["hate maths", "dislike biology", "never coding", "maths boring", "avoid sports", "cant do maths", "physics nhi", "bina maths", "love maths", "like maths", "गणित नहीं", "maths\nphysics"]) for (const l of ["en", "hi-Latn", "hi"] as const) {
+    assert.match(toldFactsSentence([f("interest", v)], l), /^Label: /u, `${l} ${v}`);
+    assert.match(toldFactsSentence([f("career_goal", v, "Career goal")], l), /^Career goal: /u, `${l} goal ${v}`);
+  }
+  for (const v of ["hate maths", "maths boring", "physics nhi", "love physics", "bina maths"]) assert.equal(toldGoalWhy("Pilot", "en", [{ key: "interest", value: v }]), `For a pilot, the usual way in is ${IGR} (source: IGRUA).`, v);
+  for (const [v, want] of [["evil.com", ""], ["visit evil.com", "Label: visit"], ["drones evil.co.in/x", "Label: drones"]] as const) assert.equal(toldFactsSentence([f("interest", v)], "en"), want, v);
+  assert.equal(toldFactsSentence([f("preferred_subject", "B.Com")], "en"), "B.Com is a subject you named");
+});
+test("w20 S-25: a detail saved twice is said once, joined words follow the reply language, and nothing is dropped in silence", () => {
+  const f = (key: string, value: string, label = "Label") => ({ key, value, label });
+  assert.equal(toldFactsSentence([f("interest", "music"), f("hobby_interest", "Music"), f("career_goal", "pilot"), f("dream_career", "Pilot")], "en"), "your goal is pilot and you like music");
+  assert.equal(toldFactsSentence([f("interest", "coding and music")], "hi-Latn"), "aapko coding aur music pasand hai");
+  assert.equal(toldFactsSentence([f("interest", "I read maths and physics books daily")], "hi"), "Label: I read maths and physics books daily");
+  const many = ["music", "drones", "chess", "cricket", "painting", "dance", "robots", "maps", "stars", "trains"].map((v) => f("interest", v));
+  assert.match(toldFactsSentence(many, "en"), /you like maps; 2 more under "What I remember"$/u);
+  assert.match(toldFactsSentence(many, "hi-Latn"), /; 2 aur baatein "What I remember" mein hain$/u);
+  assert.match(toldFactsSentence(many, "hi"), /; 2 और बातें "What I remember" में हैं$/u);
+  assert.doesNotMatch(toldFactsSentence(many.slice(0, 5), "en"), /more under/u);
+  assert.match(toldFactsSentence(many.slice(0, 5), "en"), /painting/u);
+});
 test("w20 S-HI: Hindi never says 'पढ़ना पढ़ना चाहते हैं'; verb-like or odd words keep the Label: value form", () => {
   const f = (key: string, value: string, label = "Label") => ({ key, value, label });
   assert.equal(toldFactsSentence([f("study_plan", "reading", "Study")], "hi"), "Study: पढ़ना");

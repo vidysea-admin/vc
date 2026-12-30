@@ -1592,7 +1592,7 @@ const KIND_ORDER: readonly ReasonKind[] = ["interest", "activity", "subject", "s
 const HARD_MOMENT_RE = /(?<![\p{L}\p{M}])(?:scared|afraid|fear\p{L}*|darr\p{L}*|dar\s+lag\p{L}*|give\s+up|giving\s+up|nothing\s+works?|hopeless|worthless|failure|hit\s+me|beat\s+me|beats\s+me|beating\s+me|cry(?:ing)?|cried|rona|ro\s+rah[ai]|panic\p{L}*|depress\p{L}*|anxi\p{L}*|suicid\p{L}*)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:डर|हार|मारते|मारता|मारती|रोना|रो\s+रह[ाी]|निराश)/iu;
 /** A hard moment, stress, a distressed or personal matter (family, health, faith, another person) in the message: no list, no stream guide, no saved-plan line; the model answers. */
 export const toldDoubt = (text: string): boolean => { const t = text.normalize("NFKC"); return HARD_MOMENT_RE.test(t) || stressSignal(t) || personalMatter(t) || TALK_OTHER_PERSON_RE.test(t); };
-const NEG_RE = /(?<![\p{L}\p{M}])(?:no|not|never|nope|hate[sd]?|hating|dislike[sd]?|bored|boring|weak|poor|bad|worst|nahi|nahin|nhi|nahee|mat|cannot|cant|dont|wont|without|avoid\p{L}*|afraid|scared|useless|difficult|hard|tough|struggl\p{L}*|tired)(?![\p{L}\p{M}])|n['’]t(?![\p{L}\p{M}])|नहीं|नही|नापसंद|(?<![\p{L}\p{M}])मत(?![\p{L}\p{M}])|नफरत|कमज़ोर|कमजोर|बोर|मुश्किल|कठिन/iu;
+const NEG_RE = /(?<![\p{L}\p{M}])(?:no|not|never|nope|hate[sd]?|hating|dislike[sd]?|bored|boring|weak|poor|bad|worst|nahi|nahin|nhi|nahee|mat|cannot|cant|dont|wont|without|bina|avoid\p{L}*|afraid|scared|useless|difficult|hard|tough|struggl\p{L}*|tired)(?![\p{L}\p{M}])|n['’]t(?![\p{L}\p{M}])|नहीं|नही|नापसंद|(?<![\p{L}\p{M}])मत(?![\p{L}\p{M}])|नफरत|कमज़ोर|कमजोर|बोर|मुश्किल|कठिन/iu;
 const TOLD_FILLER_RE = /^\W*(?:idk|i\s+don['’]?t\s+know|don['’]?t\s+know|dont\s+know|not\s+sure|unsure|anything|any|everything|nothing|none|n\/a|na|whatever|something|kuch\s+bhi|pata\s+nahi|पता\s+नहीं|कुछ\s+भी|कुछ\s+नहीं)\W*$/iu;
 const MONEY_RE = /(?<![\p{L}\p{M}])(?:money|rich|wealth\p{L}*|salary|salaries|earn\p{L}*|income|lakhs?|crores?|paisa|paise|dollars?|rupees?|fees?|loan|budget|cash|profit)(?![\p{L}\p{M}])|₹|पैसा|पैसे|कमाना|कमाई|अमीर/iu;
 const SENSITIVE_VALUE_RE = /(?<![\p{L}\p{M}])(?:mental|health|illness|ill|sick|disease|cancer|disab\p{L}*|therapy|stress\p{L}*|trauma\p{L}*|religio\p{L}*|caste|prayer)(?![\p{L}\p{M}])|बीमार\p{L}*|डिप्रेशन|धर्म|जाति|तनाव/iu;
@@ -1641,7 +1641,9 @@ const HI_VERBISH: ReadonlySet<string> = new Set(["reading", "writing", "building
 const HI_ODD_SUBJECT: ReadonlySet<string> = new Set(["sports", "cricket", "drones", "gaming", "coding club", "robotics club"]);
 const AND_SPLIT = /\s+(?:and|aur|और)\s+/iu;
 const hiWord = (v: string): string => v.trim().replace(/\s+/gu, " ").split(AND_SPLIT).map((w) => HI_WORDS[w.toLowerCase()] ?? w).join(" और ");
-const inLang = (v: string, l: "en" | "hl" | "hi"): string => l === "hi" ? hiWord(v) : v;
+const inLang = (v: string, l: "en" | "hl" | "hi"): string => l === "hi" ? hiWord(v) : v.split(AND_SPLIT).join(l === "hl" ? " aur " : " and ");
+/** In the "Label: value" end a Hindi text swaps a value only when the map knows every part of it; free text stays exactly as the student typed it. */
+const inLangFree = (v: string, l: "en" | "hl" | "hi"): string => l === "hi" && v.split(AND_SPLIT).every((w) => HI_WORDS[w.trim().toLowerCase()] !== undefined) ? hiWord(v) : v;
 const hiOdd = (kind: ReasonKind, v: string): boolean => {
   const w = v.trim().replace(/\s+/gu, " ").toLowerCase();
   return kind === "interest" || kind === "other" ? false : kind === "activity" ? HI_VERBISH.has(w) : HI_VERBISH.has(w) || HI_ODD_SUBJECT.has(w);
@@ -1652,33 +1654,43 @@ const GOAL_IS = { en: (v: string) => `your goal is ${v}`, hl: (v: string) => `aa
 const JOIN_AND = { en: "and", hl: "aur", hi: "और" } as const;
 const FIRST_PERSON_RE = /(?<![\p{L}\p{M}])(?:i|i'm|im|my|me|we|our|us|main|mai|mujhe|mujhko|mera|meri|mere|hum|humein)(?![\p{L}\p{M}])|मैं|मुझे|मुझको|मेरा|मेरी|मेरे|हम/iu;
 const GOAL_VERB_START_RE = /^(?:become|becoming|be|want|wants|wanna|to|banna|banana|banu|banunga|banungi)(?![\p{L}\p{M}])|^(?:बनना|बनाना|बनूँगा|बनूंगा|बनूँगी|बनूंगी|चाहता|चाहती)/iu;
+/** A bare web address ("evil.com"), not a degree ("B.Com", "B.Tech") or a tool name ("node.js"). */
+const BARE_SITE_RE = /(?<![\p{L}\d])[\p{L}\d-]{2,}(?:\.[\p{L}\d-]+)*\.(?:com|net|org|in|io|co|me|info|biz|xyz|online|site|app|dev|link|ly|gg|tk|ru|cn|shop|top)(?![\p{L}\d])(?:\/\S*)?/giu;
 /** A saved value enters a natural sentence only as a short plain phrase: 2 to 40 characters of letters, digits, spaces and & - ' . ; at most five words, one optional "and"; no first-person or sentence word, no "or", no unsure word. */
 export function plainPhrase(value: string): boolean {
+  if (/[\r\n\t]/u.test(value.trim()) || value.normalize("NFKC").search(BARE_SITE_RE) >= 0) return false;
   const v = value.normalize("NFKC").replace(/\s+/gu, " ").trim();
+  if (/^(?:love|loves|loving|like|likes|liking|enjoy|enjoys|prefer|prefers|interested|into|ignore|say|tell)(?![\p{L}\p{M}])/iu.test(v)) return false;
   if (v.length < 2 || v.length > 40 || !/^[\p{L}\p{M}\d&'. -]+$/u.test(v) || v.split(" ").length > 5) return false;
   if (FIRST_PERSON_RE.test(v) || TOLD_FILLER_RE.test(v) || /(?<![\p{L}\p{M}])(?:or|ya|या)(?![\p{L}\p{M}])/iu.test(v) || (v.split(AND_SPLIT).length > 2)) return false;
   return !/(?<![\p{L}\p{M}])(?:not|no|sure|unsure|know|nahi|nahin|पता|नहीं)(?![\p{L}\p{M}])/iu.test(v);
 }
 /** A free-text value for the "Label: value" end: no link, no markdown, one line, no semicolon, at most 80 characters; "" when nothing is left. */
-const cleanFree = (v: string): string => v.normalize("NFKC").replace(/\[([^\]]*)\]\([^)]*\)/gu, "$1").replace(/(?:https?:\/\/|www\.)\S+/giu, " ").replace(/[\[\]()<>*_`#|~\\]/gu, " ").replace(/;/gu, ",").replace(/\s+/gu, " ").trim().slice(0, 80).trim();
+const cleanFree = (v: string): string => v.normalize("NFKC").replace(/\[([^\]]*)\]\([^)]*\)/gu, "$1").replace(/(?:https?:\/\/|www\.)\S+/giu, " ").replace(BARE_SITE_RE, " ").replace(/[\[\]()<>*_`#|~\\]/gu, " ").replace(/;/gu, ",").replace(/\s+/gu, " ").trim().slice(0, 80).trim();
 /** The one goal said as "your goal is ...": the key `career_goal` first, then the first other goal-like key; the rest go to the "Label: value" end. */
 const isGoalKey = (key: string): boolean => /goal|career/iu.test(key) && kindOfKey(key) === "other";
 /**
  * The saved details (already limited by the caller to the ones that may be shown) as one sentence, without its full stop: "your goal is pilot, you like building drones, and ...".
  * A value enters it only when `plainPhrase` says so; every other value, and a detail with no phrase, keeps "label: value" at the end (cleaned: no link, no markdown, one line). An empty value is left out.
  */
+const TOLD_SAID_MAX = 8;
 export function toldFactsSentence(facts: readonly { key: string; value: string; label: string }[], lang: ReplyLang): string {
   const l = lng(lang), phrases: string[] = [], plain: string[] = [];
-  const mine = facts.filter((f) => cleanFree(f.value) !== "").map((f) => ({ ...f, kind: kindOfKey(f.key), goal: isGoalKey(f.key), ok: plainPhrase(f.value) }));
+  const all = facts.filter((f) => cleanFree(f.value) !== "").map((f) => ({ ...f, kind: kindOfKey(f.key), goal: isGoalKey(f.key), ok: plainPhrase(f.value) && plainSaved(f.key, f.value) }))
+    // the same detail saved twice is said once
+    .filter((f, i, all) => all.findIndex((x) => x.kind === f.kind && x.goal === f.goal && cleanFree(x.value).toLowerCase() === cleanFree(f.value).toLowerCase()) === i);
+  const mine = all.slice(0, TOLD_SAID_MAX), more = all.length - mine.length;
   const goalFacts = mine.filter((x) => x.goal && x.ok && !GOAL_VERB_START_RE.test(x.value.trim()));
   const goalOne = goalFacts.find((x) => /^career_goal$/iu.test(x.key)) ?? goalFacts[0];
   if (goalOne !== undefined) phrases.push(GOAL_IS[l](l === "hi" ? PATH_HI[careerOf(goalOne.value)?.name ?? ""] ?? hiWord(goalOne.value) : goalOne.value.trim().replace(/\s+/gu, " ")));
   for (const k of KIND_ORDER.filter((x) => x !== "other")) for (const f of mine.filter((x) => !x.goal && x.kind === k)) {
-    if (f.ok && !(l === "hi" && hiOdd(k, f.value))) phrases.push(reasonOf(k, l, f.value.trim().replace(/\s+/gu, " "))); else plain.push(`${f.label}: ${inLang(cleanFree(f.value), l)}`);
+    if (f.ok && !(l === "hi" && hiOdd(k, f.value))) phrases.push(reasonOf(k, l, f.value.trim().replace(/\s+/gu, " "))); else plain.push(`${f.label}: ${inLangFree(cleanFree(f.value), l)}`);
   }
-  for (const f of mine) if (f !== goalOne && (f.goal || f.kind === "other")) plain.push(`${f.label}: ${inLang(cleanFree(f.value), l)}`);
+  for (const f of mine) if (f !== goalOne && (f.goal || f.kind === "other")) plain.push(`${f.label}: ${inLangFree(cleanFree(f.value), l)}`);
   const head = phrases.length < 3 ? phrases.join(` ${JOIN_AND[l]} `) : `${phrases.slice(0, -1).join(", ")}, ${JOIN_AND[l]} ${phrases.at(-1)}`;
-  return [head, ...plain].filter((x) => x !== "").join("; ");
+  // never a silent cut: what is not said here is counted, with the place where it can be read
+  const rest = more === 0 ? "" : l === "en" ? `${more} more under "What I remember"` : l === "hl" ? `${more} aur baatein "What I remember" mein hain` : `${more} और बातें "What I remember" में हैं`;
+  return [head, ...plain, rest].filter((x) => x !== "").join("; ");
 }
 const sentenceCase = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 const directionOf = (value: string): Direction | undefined => DIRECTIONS.find((d) => d.re.test(value));
