@@ -885,14 +885,15 @@ const onlyFill = (text: string, ...res: RegExp[]): boolean => {
   const t = res.reduce((s, re) => s.replace(new RegExp(re.source, "giu"), " "), normAsk(text).replace(/\bnot\s+sure\b/gu, "unsure").replace(/\//gu, " "));
   return t.split(" ").every((w) => w === "" || PAIR_FILL.has(w));
 };
-const likesBoth = (text: string): boolean => text.length <= 120 && COMPUTER_LIKE_RE.test(text) && DRAWING_LIKE_RE.test(text) && onlyFill(text, COMPUTER_LIKE_RE, DRAWING_LIKE_RE);
+/** The student's own plain statement only: a question ("do I like ...?"), another person or a past liking is not one (any word outside the closed set ends it). */
+export const likesBoth = (text: string): boolean => text.length <= 120 && !/[?？]/u.test(text) && !/^\s*(?:do|did|kya|क्या)\s/iu.test(text) && COMPUTER_LIKE_RE.test(text) && DRAWING_LIKE_RE.test(text) && onlyFill(text, COMPUTER_LIKE_RE, DRAWING_LIKE_RE);
 const CHOICE_WORD_RE = /(?<![\p{L}\p{M}])(?:or|ya|vs|versus|between|among|beech)(?![\p{L}\p{M}])|(?:^|\s)(?:या|बनाम|बीच)(?:\s|$)|दोनों\s+में/iu;
 const PAIR_CHIPS = {
   eng: { en: [["Maths and physics problems", "I enjoy solving maths and physics problems. What should I do next?"], ["Biology and helping patients", "I enjoy biology and helping patients. What should I do next?"]],
     hl: [["Maths aur physics ki problems", "Mujhe maths aur physics ki problems solve karna pasand hai. Aage kya karun?"], ["Biology aur mareezon ki madad", "Mujhe biology aur mareezon ki madad karna pasand hai. Aage kya karun?"]],
     hi: [["गणित और फ़िज़िक्स की समस्याएँ", "मुझे गणित और फ़िज़िक्स की समस्याएँ हल करना पसंद है। आगे क्या करूँ?"], ["बायोलॉजी और मरीज़ों की मदद", "मुझे बायोलॉजी और मरीज़ों की मदद करना पसंद है। आगे क्या करूँ?"]] },
 } as const;
-export function fieldChoiceReply(question: string, lang: ReplyLang, liked: readonly string[] = []): FixedGuestReply | undefined {
+export function fieldChoiceReply(question: string, lang: ReplyLang, likedBoth = false): FixedGuestReply | undefined {
   const m = /^([\s\S]*?)\s*\((?:follow-up to: "([^"]*)"|about the earlier question: ([^)]*))\)\s*$/u.exec(question);
   const own = (m?.[1] ?? question).normalize("NFC"), carried = (m?.[2] ?? m?.[3] ?? "").normalize("NFC");
   if (own.length > 120 || /\d/u.test(own) || stressSignal(question) || crisisGuard(question).level !== "none" || countriesInLocalized(own).length > 0) return undefined;
@@ -911,8 +912,9 @@ export function fieldChoiceReply(question: string, lang: ReplyLang, liked: reado
       ask: t.ask, chips: PAIR_CHIPS.eng[l].map(([label, ask]) => ({ label, ask })), sources: [], general: true };
   }
   if (!onlyFill(own, DESIGN_WORD_RE, CS_WORD_RE)) return undefined;
-  // `liked` is the closed pair of words the engine reads from an earlier "I like ..." turn (talkOf), never the student's own words.
-  const both = likesBoth(carried) || (liked.some((w) => /^(?:computers?|coding|programming)$/u.test(w)) && liked.includes("drawing"));
+  // `likedBoth` is a yes or no the engine reads from the earlier questions with the same closed test (talkOf), never the student's own words.
+  // The "(about the earlier question: ...)" note holds bare field words, whoever liked them, so it is no proof on its own; the carried question itself is.
+  const both = likedBoth || (m?.[2] !== undefined && likesBoth(carried));
   const t = DESIGN_OR_CS[l];
   return { text: [both ? t.since : t.both, t.test, `- ${NEXT_TEXT.both.week[l]}`].join("\n"), ask: t.ask, chips: [], sources: [], general: true };
 }

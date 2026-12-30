@@ -2098,11 +2098,12 @@ test("24 Dec: two fields the student names are compared with each other, whateve
     ["I am confused between engineering and medicine", "engineering", "medicine"],
     ["engineering aur medicine mein confuse hoon", "engineering", "medicine"],
     ["law or psychology?", "law", "psychology"],
+    ["I am confused between engineering and medicine after class 12", "engineering", "medicine"], // w19: any word outside the bare ask goes to the model, with the old hint
   ] as const) {
     for (const move of [WIDER, { move: "cross_question", question: "What do you enjoy?", options: ["Biology", "Maths"] } as Partial<DecideOutput>, undefined]) {
       const { message, sent } = await plGuest(text, move);
       assert.doesNotMatch(message, /nearby options|Biotechnology/u, text);
-      if (a === "engineering") { assert.match(message, /JEE/u, text); assert.match(message, /NEET-UG/u, text); continue; } // w19: the table writes this answer, no model hint
+      if (a === "engineering" && !text.includes("class 12")) { assert.match(message, /JEE/u, text); assert.match(message, /NEET-UG/u, text); continue; } // w19: the table writes this answer, no model hint
       assert.ok(sent.includes(`choosing between ${a} and ${b}`), `${text}: ${sent}`);
       assert.match(sent, /Speak about these two only/u);
     }

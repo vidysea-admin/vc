@@ -39,7 +39,7 @@ async function guest(text: string, context: { q: string; a: string }[], o: Opt =
 
 type Decide2 = Decide;
 const DEC: [string, Decide][] = [["off", "off"], ["on", {}], ["on last_answer", { refersTo: "last_answer" }]];
-import { sportsCareerReply, signedStreamReply } from "../src/student/career-facts.js";
+import { fieldChoiceReply, sportsCareerReply, signedStreamReply } from "../src/student/career-facts.js";
 const bullets = (m: string): string[] => m.split("\n").filter((l) => l.startsWith("- "));
 
 // ---- D. T-05: the sports answer is four short bullets, the coach line in plain words ----
@@ -109,6 +109,11 @@ test("w19 E: the stay chip is answered by the official stay rule; the cost chip 
   const c = await guest(cost.ask, ctx, { decide: "off", site: "vidysea-dev" });
   assert.match(c.message, /€/u, c.message);
 });
+test("w19 E (review): the model's closing question goes, the sentence before it stays", async () => {
+  const r = await guest("Can I work there while studying?", [{ q: "Ireland masters cost for Indian students?", a: "Here is the cost." }], { decide: "off", site: "vidysea-dev", say: "You can work 20 hours a week in term time. Do you want to know about campus jobs?" });
+  assert.match(r.message, /20 hours a week in term time\./u, r.message);
+  assert.doesNotMatch(r.message, /Do you want to know about campus jobs/u, r.message);
+});
 test("w19 E: a stay answer or another ask keeps its own chips", async () => {
   const r = await guest("Can I stay in Ireland after my masters?", [], { decide: "off", site: "vidysea-dev" });
   assert.doesNotMatch(r.message, /\bcampus jobs\b/iu);
@@ -169,6 +174,13 @@ test("w19 C: design or computer science with no earlier liking says nothing abou
   assert.match(r.message, /Both are real options/u, r.message); assert.doesNotMatch(r.message, /Since you like/u);
   const other = await guest("should I pick design or computer science?", [{ q: "I like cricket", a: "ok" }], { decide: "off", ...PL });
   assert.doesNotMatch(other.message, /Since you like/u);
+});
+test("w19 C (review): another person's liking, a past one or a question is never told back as the student's own", async () => {
+  for (const q of ["my friend likes computers and drawing", "I like computers and drawing and my friend Zubin", "I used to like computers and drawing", "do I like computers and drawing?"]) for (const [, d] of DEC) {
+    const r = await guest("should I pick design or computer science?", [{ q, a: "ok" }], { decide: d, ...PL });
+    assert.doesNotMatch(r.message, /Since you like/u, `${q}\n${r.message}`);
+  }
+  assert.equal(fieldChoiceReply("do I like computers and drawing?", "en"), undefined);
 });
 test("w19 C: a dislike, a person or a country leaves 'computers and drawing' and the choice to the model", async () => {
   for (const q of ["I like computers and drawing but my father says no", "I do not like computers and drawing", "I like computers and drawing, I want to study in Germany", "design or computer science in Canada?", "my brother is choosing design or computer science"]) {
