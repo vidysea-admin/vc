@@ -5146,7 +5146,7 @@ export interface StudentTurnProbe {
 }
 const turnProbeScope = new AsyncLocalStorage<StudentTurnProbe>();
 /** 26 Dec (speed): this turn's early guest screen and early signed-in library search, each with its text. Set per run by `runStudentTurn`: the compiled graph is shared by all students. */
-const turnScreenScope = new AsyncLocalStorage<{ ahead?: { text: string; run: Promise<SafetyScreenVerdict> }; kb?: { query: string; run: Promise<SearchToolOutput> }; shortlist?: { uni: string; search: SiteSearch; run: Promise<ShortlistPick[] | undefined> } }>();
+const turnScreenScope = new AsyncLocalStorage<{ ahead?: { text: string; run: Promise<SafetyScreenVerdict> }; kb?: { query: string; run: Promise<SearchToolOutput> }; shortlist?: { uni: string; search: SiteSearch; run: Promise<ShortlistPick[] | undefined>; refused: () => boolean } }>();
 /** B2-1 step 1: the runs that already sent their one lead line. */
 const leadSent = new WeakSet<StudentTurnProbe>();
 /** Runs one step and reports its duration to the run's probe (when it listens). The step's result and errors pass through unchanged. */
@@ -8622,13 +8622,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   }
   /** A slow quick search never holds the turn: it began with the turn, and after this wait the full search goes on without it. */
   const QUICK_SEARCH_WAIT_MS = 1_200;
+  const waitRanOut = (e: unknown): boolean => ["AbortError", "TimeoutError"].includes(String(typeof e === "object" && e !== null ? (e as { name?: unknown }).name : ""));
   const withinMs = async <T,>(run: Promise<T>, ms: number): Promise<T | undefined> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try { return await Promise.race([run, new Promise<undefined>((done) => { timer = setTimeout(() => done(undefined), ms); })]); } finally { clearTimeout(timer); }
   };
   /** 30 Dec (w16 speed): the site's search for the one university an add ask names in full, started at once and read by `shortlistReply` only when it names the same university.
    *  Only a signed-in student of a Vidysea partner with the search on, a plain add that is not for PathLynks, and time for a search. The words are those of the address rules. */
-  function quickShortlistSearch(input: StudentTurnInput): { uni: string; search: SiteSearch; run: Promise<ShortlistPick[] | undefined> } | undefined {
+  function quickShortlistSearch(input: StudentTurnInput): { uni: string; search: SiteSearch; run: Promise<ShortlistPick[] | undefined>; refused: () => boolean } | undefined {
     const site = deps.siteSearch;
     if (!site || input.mode !== "authenticated" || deps.blockPortalJourney || !(deps.siteSearchTenants ?? []).includes(input.auth.tenantId) || plainAdd(undefined, input.auth.tenantId, input.text) === undefined ||
       stressSignal(input.text) || refusesChange(input.text) || addLeadKind(input.text) !== "programme") return undefined;
@@ -8636,7 +8637,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const search = uni !== undefined && searchWordsAreSafe(uni, input) ? buildSiteSearch({ words: uni, context: uni, countries: [] }) : undefined;
     const timeoutMs = Math.min(SHORTLIST_SEARCH_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS);
     if (uni === undefined || !search || timeoutMs < SITE_SEARCH_TIMEOUT_MS) return undefined;
-    return { uni, search, run: timedStage("site_search", async () => shortlistRows(await site.search(search, { timeoutMs }))).catch(() => undefined) };
+    // 30 Dec (w21): a refusal (4xx/5xx) or a bad body is told apart from "not in yet": it is not asked again.
+    let refused = false;
+    const run = timedStage("site_search", async () => shortlistRows(await site.search(search, { timeoutMs })))
+      .then((rows) => { refused = rows === undefined; return rows; }, (e: unknown) => { refused = !waitRanOut(e); return undefined; });
+    return { uni, search, run, refused: () => refused };
   }
   /** 23 Dec: "add <programme / university> to my shortlist" on Vidysea. The site's own search finds the programme; up to three that fit come as cards whose Shortlist button the
    *  student presses (the widget saves it with their own session, and reads the list back). Nothing is saved here and no name comes from the model. A guest is asked to
@@ -8677,8 +8682,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const ask = async (q: SiteSearch, wait?: { timedOut: boolean }, marginMs = TURN_BUDGET_MARGIN_MS): Promise<ShortlistPick[] | undefined> => {
       const timeoutMs = Math.min(SHORTLIST_SEARCH_TIMEOUT_MS, turnRemainingMs() - marginMs);
       return timeoutMs >= SITE_SEARCH_TIMEOUT_MS ? timedStage("site_search", async () => shortlistRows(await site.search(q, { timeoutMs }))).catch((e: unknown) => {
-        const name = typeof e === "object" && e !== null ? (e as { name?: unknown }).name : undefined;
-        if (wait && (name === "AbortError" || name === "TimeoutError")) wait.timedOut = true;
+        if (wait && waitRanOut(e)) wait.timedOut = true;
         return undefined;
       }) : undefined;
     };
@@ -8706,13 +8710,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (rows === undefined && timedOut.timedOut) {
       const late = quickAsked ? quickStands(await withinMs(early.run, 0)) : undefined;
       const again = late ? undefined : ask(search, undefined, 3_000);
-      const own = late ?? (quickAsked ? quickStands(await ask(early.search, undefined, 3_000)) : undefined);
+      const own = late ?? (quickAsked && !early.refused() ? quickStands(await ask(early.search, undefined, 3_000)) : undefined);
       rows = own ? own.rows : await again;
       seen = own ? own.seen : look(rows ?? []);
     } else if (rows !== undefined && seen.found.length === 0 && quickAsked && quickRows === undefined) {
-      const late = await withinMs(early.run, Math.max(0, Math.min(SHORTLIST_SEARCH_TIMEOUT_MS, turnRemainingMs() - 3_000)));
-      const own = quickStands(late ?? await ask(early.search, undefined, 3_000));
+      const got = await withinMs(early.run, Math.max(0, Math.min(SHORTLIST_SEARCH_TIMEOUT_MS, turnRemainingMs() - 3_000))) ?? (early.refused() ? undefined : await ask(early.search, undefined, 3_000));
+      const own = quickStands(got);
       if (own) { rows = own.rows; seen = own.seen; }
+      // The name alone never answered, so "could not find" would claim more than was read: the reply says that the search did not answer.
+      else if (got === undefined) rows = undefined;
     }
     // One search for several names may hold only some of them: each one that is missing gets a search of its own before the chat says that it is not there.
     const unread = new Set<string>();

@@ -338,5 +338,26 @@ test("shortlist by name: another university, a cut list or no time left never tu
   const s = site((q) => (nameOnly(q) ? waitedOut() : body()));
   const out = await student(OSNA_ASK, { ...s.deps, ...deciding(dec()) }, vy, { remainingMs: () => (s.asked.length >= 2 ? 6_900 : 20_000) });
   assert.equal(s.asked.length, 2);
-  assert.match(out.response.message, /could not find/u);
+  assert.match(out.response.message, /did not answer just now/u, "one of the two searches never answered, so the chat does not claim that nothing is there");
+});
+
+test("shortlist by name: a refused name search (5xx, bad body) is not asked again and never read as 'not there'; a name search that times out twice neither", async () => {
+  const refusals: unknown[] = [Object.assign(new Error("HTTP 503"), { name: "SiteSearchError" }), { nonsense: true }];
+  for (const answer of refusals) {
+    const s = site((q) => (nameOnly(q) ? answer : body()) as never);
+    const out = await student(OSNA_ASK, { ...s.deps, ...deciding(dec()) });
+    assert.equal(s.asked.length, 2, "no second try after a refusal: " + s.asked.map((x) => x.q).join(" | "));
+    assert.equal(picks(out.response.ui).length, 0);
+  }
+  const t = site((q) => (nameOnly(q) ? waitedOut() : body()));
+  const out = await student(OSNA_ASK, { ...t.deps, ...deciding(dec()) });
+  assert.equal(t.asked.length, 3);
+  assert.match(out.response.message, /did not answer just now/u);
+});
+
+test("shortlist by name: when the full ask times out and the name search was refused, only the full ask is tried again", async () => {
+  const s = site((q) => (nameOnly(q) ? new Error("HTTP 500") : s.asked.length <= 2 ? waitedOut() : body(OSNA)));
+  const out = await student(OSNA_ASK, { ...s.deps, ...deciding(dec()) });
+  assert.equal(s.asked.length, 3, s.asked.map((x) => x.q).join(" | "));
+  assert.deepEqual(ids(out.response.ui), [hex(51)], out.response.message);
 });
