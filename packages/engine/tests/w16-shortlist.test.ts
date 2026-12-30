@@ -201,3 +201,12 @@ test("shortlist speed: the official longer name of the one university found stan
   out = await student(text, { ...s.deps, ...deciding(dec()) });
   assert.equal(s.asked.length, 2);
 });
+test("shortlist speed: another university whose name only holds the typed words never passes as the one meant: the full search decides", async () => {
+  const row = (name: string) => ({ id: hex(6), name, city: "Town", country: "Germany", courses: [course(61, "Master of Science in Computer Science")] });
+  for (const [typed, listed] of [["Delhi University", "Delhi University of Technology"], ["University of Texas", "University of Texas at Arlington"], ["Northeastern University", "Northeastern University London"],
+    ["University of Berlin", "Technical University of Berlin"], ["University of Berlin", "Free University of Berlin"], ["University of Kassel", "University of Kassel School of Education"]] as const) {
+    const s = site(() => body(row(listed)));
+    await student(`Add a masters in computer science at ${typed} to my shortlist`, { ...s.deps, ...deciding(dec()) });
+    assert.equal(s.asked.length, 2, `${typed} / ${listed}`);
+  }
+});

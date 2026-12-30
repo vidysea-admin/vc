@@ -212,3 +212,18 @@ test("w17: a question with no checked reply still gets the other options the mod
   const r = await guest(PL, [["What does a drone pilot do?", A]], "I do not like that, what else is there?", { refersTo: "last_answer", move: "suggest_alternatives", question: "Which one sounds closer?", options: OPTIONS } as never);
   assert.match(JSON.stringify(r.response), /Tattoo artist/u);
 });
+test("w17: a message that sounds low gets no ready-made list in place of the question the model asks back", async () => {
+  for (const text of ["I like drawing but I feel hopeless, what careers can I choose?", "How many years does it take to become a doctor? I want to give up"]) {
+    const plain = (await guest(PL, [], "I like drawing, what careers can I choose?", NONE)).message;
+    const r = await guest(PL, [], text, { move: "ask_why", question: "What has been the hardest part lately?" } as never);
+    assert.notEqual(r.message, plain, text);
+    assert.doesNotMatch(r.message, /Animator|5\.5/iu, `${text}: ${r.message}`);
+  }
+});
+test("w17: a follow-up after a checked list goes to the model, not to the same list again", async () => {
+  const list = (await guest(PL, [], "I like drawing, what careers can I choose?", NONE)).message;
+  for (const text of ["which of these is best for me?", "how much does it pay?"]) {
+    const r = await guest(PL, [["I like drawing, what careers can I choose?", list]], text, { refersTo: "last_answer" });
+    assert.notEqual(r.message, list, text);
+  }
+});

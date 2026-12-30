@@ -4222,6 +4222,8 @@ function withoutOwnBudgetWords(q: string, own: string): string {
 
 
 /** The words of a text as one lower-case, single-spaced string with a space at each end, so "does the question contain this name" is a plain substring test (no pattern, linear). */
+/** 30 Dec (w17 review): a word before a university's typed name that makes it another university ("Technical University of Berlin"), unlike a founder's name ("Georg August University of Göttingen"). */
+const OTHER_PLACE_RE = /(?<!\p{L})(?:technical|technology|technological|technische|free|private|public|open|city|state|national|international|global|american|british|german|indian|medical|health|applied|sciences?|arts?|business|law|pedagogical|agricultural|new|old|north\p{L}*|south\p{L}*|east\p{L}*|west\p{L}*|central|campus|college|school|institute)(?!\p{L})/iu;
 function exploreWords(text: string): string {
   return ` ${deobfuscate(text).replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim()} `;
 }
@@ -8091,7 +8093,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (page.at === "search" && page.state === "ready" && page.rows?.length) return { result: cheaperReply(page, t) };
     }
     // 30 Dec (w17 T-02): "I like drawing, what careers can I choose?" got the checked list on one device and the model's own three on another: the checked reply wins over a question or other options.
-    if (/^(?:ask|cross|suggest)/u.test(d.move) && !stressSignal(t.typed) && checkedGuestReply(t.input, t.lang, t.typed)) return undefined;
+    if (/^(?:ask|cross|suggest)/u.test(d.move) && !distressAsk(t.typed) && checkedGuestReply(t.input, t.lang, t.typed)) return undefined;
     // Two fields named to choose between are compared in the answer, never widened or met with a bare question.
     if (/^(?:ask|cross|suggest)/u.test(d.move) && fieldChoice(t.typed)) return undefined;
     switch (d.move) {
@@ -8442,9 +8444,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const early = guest ? undefined : turnScreenScope.getStore()?.shortlist;
     const quickRows = early && names.length > 0 && names.every((n) => exploreWords(n).includes(exploreWords(early.uni))) ? await withinMs(early.run, QUICK_SEARCH_WAIT_MS) : undefined;
     const quick = quickRows && look(quickRows);
-    // 30 Dec (w17 S-26): "University of Göttingen" is listed as "Georg August University of Göttingen": the longer name stands too when the site knows no other university for the words. The card shows it.
+    // 30 Dec (w17 S-26): "University of Göttingen" is listed as "Georg August University of Göttingen": the longer name stands too when the site gave no other university, it ENDS in the words written and what stands before is no word for another kind of place ("Delhi University of Technology", "Technical University of Berlin" are others). The card shows it.
     const onlyOne = quickRows !== undefined && new Set(quickRows.map((x) => x.universityId)).size === 1;
-    const isNamed = (r: ShortlistPick): boolean => exploreWords(early!.uni).includes(exploreWords(r.university)) || (onlyOne && exploreWords(r.university).includes(exploreWords(early!.uni)));
+    const isNamed = (r: ShortlistPick): boolean => exploreWords(early!.uni).includes(exploreWords(r.university)) || (onlyOne && exploreWords(r.university).endsWith(exploreWords(early!.uni)) && !OTHER_PLACE_RE.test(exploreWords(r.university).slice(0, -exploreWords(early!.uni).length)));
     const quickSure = quick !== undefined && quick.found.length > 0 && quick.missed.length === 0 && !quick.more &&
       quick.found.every((r) => isNamed(r) && quickRows!.filter((x) => x.universityId === r.universityId).length < 20);
     let rows = quickSure ? quickRows : await ask(search);
