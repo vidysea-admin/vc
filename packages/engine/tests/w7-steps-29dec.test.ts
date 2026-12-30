@@ -72,8 +72,8 @@ test("T-15 (2a, 2b): the One Skill Retake is explained first; the Toronto TOEFL 
   assert.doesNotMatch(e, /One Skill Retake/u, e); // 30 Dec (w16): no retake jargon unless the student speaks of a retake
   for (const lang of ["hi-Latn", "hi"] as const) assert.doesNotMatch(canadaExams("IELTS or TOEFL for Canada?", lang)!.message, /One Skill Retake/u, lang);
   const s = canadaScores("IELTS / TOEFL", "en", false)!;
-  assert.match(s.message, /University of Toronto: 4\.5 overall, 4\.5 Writing, 4\.0 Speaking \(bachelor's\); master's: each programme sets its own score/u, s.message);
-  assert.match(s.message, /new 1 to 6 scale\)\. Older tests: 89 overall, 22 in Speaking and Writing \(checked 29 Dec 2026\)/u, s.message);
+  assert.match(s.message, /University of Toronto: 4\.5 out of 6 overall, 4\.5 Writing, 4\.0 Speaking \(bachelor's; new scale, tests from 21 Jan 2026\); master's: each programme sets its own score/u, s.message);
+  assert.match(s.message, /University of Toronto, older tests: 89\/120 overall, 22 in Speaking and Writing \(bachelor's; checked 29 Dec 2026\)/u, s.message);
   assert.ok(s.sources.some((x) => /future\.utoronto\.ca/u.test(x.url)));
   for (const lang of ["en", "hi-Latn", "hi"] as const) {
     const c = canadaScores("IELTS", lang)!.chips;

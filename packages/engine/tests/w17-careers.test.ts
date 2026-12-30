@@ -242,3 +242,14 @@ test("w17 point 4 review: no cut leaves 'your you' behind; the class step stays"
   assert.equal(withoutAssumedClass("Look at your Class 10 marks first.", []), "Look at your marks first.");
   assert.equal(withoutAssumedClass("After your Class 10 you choose a stream.", [10]), "After your Class 10 you choose a stream.");
 });
+test("w18 T-03 review: only a career with one fixed figure is named as the shortest over a wider one, with its own figure words", () => {
+  const row = (name: string, years: number, high?: number) => ({ career: { name, re: /x/u, years, ...(high === undefined ? {} : { high }), route: "b3" }, label: name }) as never;
+  const lead = (t: string): string => t.split("\n")[0]!;
+  // 3 to 4 years beside 3 to 5 years: the first can also take 4, so nothing is "usually 3 years"
+  const wide = lead(yearsComparison([row("alpha", 3, 4), row("beta", 3, 5)], "en"));
+  assert.doesNotMatch(wide, /usually 3 years/u, wide);
+  assert.match(wide, /about the same study/u, wide);
+  assert.match(lead(yearsComparison([row("alpha", 1), row("beta", 1, 2)], "en")), /alpha needs the least study, usually 1 year; beta/u);
+  assert.match(lead(yearsComparison([row("alpha", 3.5), row("beta", 3.5, 5)], "en")), /alpha needs the least study, usually about 3 and a half years; beta/u);
+  assert.match(lead(yearsComparison([row("alpha", 3), row("beta", 3, 4)], "en")), /alpha needs the least study, usually 3 years; beta can also take 3, or up to 4\./u);
+});

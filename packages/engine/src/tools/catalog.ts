@@ -3492,15 +3492,15 @@ export function studyBudgetOf(rawText: string, carried = false): StudyBudget | u
 /** The official estimates for a general "what does it cost to study there?", read on the pages below on 17 Dec 2026. Moved from graph.ts. */
 export const STUDY_BUDGETS: Readonly<Record<StudyBudget, { readonly message: Readonly<Record<ReplyLang, string>>; readonly sources: readonly Source[] }>> = Object.freeze({
   // The total is the lowest and the highest tuition below plus the living costs below, rounded; rupees at RUPEES.EUR.
-  "ie-masters": { message: { en: "For a master’s in Ireland, plan for roughly €35,000–€67,000 for one year in Dublin, tuition and living together (about ₹34.7–66.3 lakh).\n\n" +
+  "ie-masters": { message: { en: "For a master’s in Ireland, plan for roughly €35,000–€67,000 for one year in Dublin: about €14,000–€40,000 for tuition and €21,050–€27,050 for living (about ₹34.7–66.3 lakh in all).\n\n" +
       "Tuition: for students from outside the EU, Education in Ireland’s 2025/26 examples were €14,000–€40,000 for business and €15,000–€30,000 for engineering. Check your course’s own page for your intake.\n" +
       "Living: in Dublin, Trinity estimates €21,050–€27,050 per year for postgraduate students. This includes accommodation but not tuition (checked 17 Dec 2026).\n" +
       "(Rupee amounts are rounded, at 22 Dec 2026 rates.)\n\nWhich subject and city are you considering?",
-      "hi-Latn": "Ireland me master’s ke liye Dublin me ek saal ka kul kharcha, padhai aur rehna milakar, lagbhag €35,000–€67,000 maan kar chalein (lagbhag ₹34.7–66.3 lakh).\n\n" +
+      "hi-Latn": "Ireland me master’s ke liye Dublin me ek saal ka kul kharcha lagbhag €35,000–€67,000 maan kar chalein: tuition lagbhag €14,000–€40,000 aur rehne ka kharcha €21,050–€27,050 (kul lagbhag ₹34.7–66.3 lakh).\n\n" +
         "Tuition: EU ke bahar ke students ke liye Education in Ireland ke 2025/26 ke udaharan business ke liye €14,000–€40,000 aur engineering ke liye €15,000–€30,000 the. Apne intake ke liye course ka apna page zaroor dekhein.\n" +
         "Rehne ka kharcha: Dublin me Trinity ka anumaan postgraduate students ke liye €21,050–€27,050 saalana hai. Isme rehne ki jagah shamil hai, tuition nahi (17 Dec 2026 ko dekha gaya).\n" +
         "(Rupaye ki rakam round ki hui hai, 22 Dec 2026 ke rate par.)\n\nKaunsa subject aur kaunsa sheher aapke mann me hai?",
-      hi: "आयरलैंड में मास्टर्स के लिए डबलिन में एक साल का कुल खर्च, पढ़ाई और रहना मिलाकर, लगभग €35,000–€67,000 मानकर चलें (लगभग ₹34.7–66.3 लाख)।\n\n" +
+      hi: "आयरलैंड में मास्टर्स के लिए डबलिन में एक साल का कुल खर्च लगभग €35,000–€67,000 मानकर चलें: ट्यूशन फीस लगभग €14,000–€40,000 और रहने का खर्च €21,050–€27,050 (कुल लगभग ₹34.7–66.3 लाख)।\n\n" +
         "ट्यूशन फीस: EU के बाहर के छात्रों के लिए Education in Ireland के 2025/26 के उदाहरण बिज़नेस के लिए €14,000–€40,000 और इंजीनियरिंग के लिए €15,000–€30,000 थे। अपने इनटेक के लिए कोर्स का अपना पेज ज़रूर देखें।\n" +
         "रहने का खर्च: डबलिन में Trinity का अनुमान पोस्टग्रेजुएट छात्रों के लिए €21,050–€27,050 सालाना है। इसमें रहने की जगह शामिल है, ट्यूशन नहीं (17 दिसंबर 2026 को देखा गया)।\n" +
         "(रुपये की रकम राउंड की हुई है, 22 दिसंबर 2026 की दरों पर।)\n\nकौन सा विषय और कौन सा शहर आपके मन में है?" },
@@ -3508,13 +3508,13 @@ export const STUDY_BUDGETS: Readonly<Record<StudyBudget, { readonly message: Rea
       { id: "ie-postgraduate-tuition", kind: "web", title: "Education in Ireland · Postgraduate tuition 2025/26", url: "https://www.educationinireland.com/en/plan-your-study-abroad/postgraduate-tuition-fees" },
       { id: "ie-dublin-living", kind: "web", title: "Trinity College Dublin · Annual living costs", url: "https://www.tcd.ie/study/international/welcome/cost-of-living/" },
     ] },
-  nl: { message: { en: "For the Netherlands, plan for roughly €24,000–€48,000 a year for a master’s (about ₹23.7–47.5 lakh) or €21,000–€38,000 for a bachelor’s (about ₹20.8–37.6 lakh), tuition and living together.\n\n" +
+  nl: { message: { en: "For the Netherlands, plan for roughly €24,000–€48,000 a year for a master’s (about ₹23.7–47.5 lakh) or €21,000–€38,000 for a bachelor’s (about ₹20.8–37.6 lakh): tuition of €12,000–€30,000 (master’s) or €9,000–€20,000 (bachelor’s), plus living costs of €1,000–€1,500 a month.\n\n" +
       "These totals add up the estimates published by Study in NL (checked 17 Dec 2026). Tuition for students from outside the European Union and the European Economic Area averages €9,000–€20,000 for a bachelor’s and €12,000–€30,000 for a master’s. Check your programme’s own fee for your intake and fee category.\n\n" +
       "Living costs average €1,000–€1,500 per month, separate from tuition.\n(Rupee amounts are rounded, at 22 Dec 2026 rates.)\n\nWhich degree and city are you considering?",
-      "hi-Latn": "Netherlands me ek saal ka kul kharcha, padhai aur rehna milakar, master’s ke liye lagbhag €24,000–€48,000 (lagbhag ₹23.7–47.5 lakh) aur bachelor’s ke liye €21,000–€38,000 (lagbhag ₹20.8–37.6 lakh) maan kar chalein.\n\n" +
+      "hi-Latn": "Netherlands me ek saal ka kul kharcha, padhai aur rehna milakar, master’s ke liye lagbhag €24,000–€48,000 (lagbhag ₹23.7–47.5 lakh) aur bachelor’s ke liye €21,000–€38,000 (lagbhag ₹20.8–37.6 lakh) maan kar chalein: tuition master’s ke liye €12,000–€30,000 ya bachelor’s ke liye €9,000–€20,000, aur rehne ka kharcha €1,000–€1,500 har mahine.\n\n" +
         "Yeh kul Study in NL ke apne anumaanon ko jodkar bana hai (17 Dec 2026 ko dekhe gaye). EU aur EEA ke bahar ke students ki tuition ausatan bachelor’s ke liye €9,000–€20,000 aur master’s ke liye €12,000–€30,000 hai. Apne intake aur fee category ke liye programme ki apni fees zaroor dekhein.\n\n" +
         "Rehne ka kharcha ausatan €1,000–€1,500 har mahine hai, tuition se alag.\n(Rupaye ki rakam round ki hui hai, 22 Dec 2026 ke rate par.)\n\nKaunsi degree aur kaunsa sheher aapke mann me hai?",
-      hi: "नीदरलैंड में एक साल का कुल खर्च, पढ़ाई और रहना मिलाकर, मास्टर्स के लिए लगभग €24,000–€48,000 (लगभग ₹23.7–47.5 लाख) और बैचलर्स के लिए €21,000–€38,000 (लगभग ₹20.8–37.6 लाख) मानकर चलें।\n\n" +
+      hi: "नीदरलैंड में एक साल का कुल खर्च, पढ़ाई और रहना मिलाकर, मास्टर्स के लिए लगभग €24,000–€48,000 (लगभग ₹23.7–47.5 लाख) और बैचलर्स के लिए €21,000–€38,000 (लगभग ₹20.8–37.6 लाख) मानकर चलें: ट्यूशन फीस मास्टर्स के लिए €12,000–€30,000 या बैचलर्स के लिए €9,000–€20,000, और रहने का खर्च €1,000–€1,500 हर महीने।\n\n" +
         "यह कुल Study in NL के अपने अनुमानों को जोड़कर बना है (17 दिसंबर 2026 को देखे गए)। EU और EEA के बाहर के छात्रों की ट्यूशन फीस औसतन बैचलर्स के लिए €9,000–€20,000 और मास्टर्स के लिए €12,000–€30,000 है। अपने इनटेक और फीस की श्रेणी के लिए प्रोग्राम की अपनी फीस ज़रूर देखें।\n\n" +
         "रहने का खर्च औसतन €1,000–€1,500 हर महीने है, ट्यूशन से अलग।\n(रुपये की रकम राउंड की हुई है, 22 दिसंबर 2026 की दरों पर।)\n\nकौन सी डिग्री और कौन सा शहर आपके मन में है?" },
     sources: [

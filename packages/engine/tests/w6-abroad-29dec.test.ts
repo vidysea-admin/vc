@@ -185,12 +185,13 @@ test("29 Dec (w11, T-15): the Canada scores stand by exam, IELTS first, then TOE
   for (const lang of ["en", "hi-Latn", "hi"] as const) for (const masters of [false, true]) {
     const lines = canadaScores("IELTS / TOEFL", lang, masters)!.message.split("\n");
     const i = lines.indexOf("IELTS:"), t = lines.indexOf("TOEFL iBT:");
-    // 30 Dec (w16): the Toronto scale note (one plain line) stands under the three TOEFL rows.
-    assert.ok(i === 1 && t === 5 && lines[8]!.startsWith("- ") && !lines[9]!.startsWith("- ") && lines[9] !== "" && lines[10] === "", lines.join("\n"));
+    // 30 Dec (w18): the Toronto old-scale figures are a fourth TOEFL row of their own (no separate paragraph).
+    assert.ok(i === 1 && t === 5 && lines[9]!.startsWith("- ") && lines[10] === "", lines.join("\n"));
+    assert.ok(lines.slice(6, 10).some((l) => /^- University of Toronto, [^:]+: [^\n]*89\/120/u.test(l)), lines.join("\n"));
     assert.deepEqual(lines.slice(2, 5).map((l) => l.replace(/:.*/u, "")), ["- University of Toronto", "- University of British Columbia", "- McGill University"]);
     assert.ok(lines.slice(2, 5).every((l) => /^- [^:]+: \d\.\d/u.test(l)), "the score follows the name");
     assert.deepEqual(lines.slice(2, 5).map((l) => l.match(/\d\.\d/gu)), [["6.5", "6.0", "7.0", "6.5"], ["6.5", "6.0"], ["6.5"]], "no figure moves");
-    const toefl = lines.slice(6, 9), of = (name: string): string => toefl.find((l) => l.startsWith(`- ${name}: `)) ?? "";
+    const toefl = lines.slice(6, 10), of = (name: string): string => toefl.find((l) => l.startsWith(`- ${name}: `)) ?? "";
     assert.match(of("University of British Columbia"), /: 90\/120 \(/u);
     assert.match(of("McGill University"), /: 86\/120 \(/u);
     assert.match(of("University of Toronto"), /4\.5.*4\.0/u); // 30 Dec (w16): the old-scale figures stand once, in the note line

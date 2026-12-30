@@ -54,7 +54,7 @@ test("w16 2: the Canada score reply has no header line, a level named the same w
     const o = await guest("what score is enough?", { context: [CA], say });
     assert.doesNotMatch(o.message, /Canada · /u, o.message);
     assert.match(o.message, /^There is no single score for Canada/u, o.message);
-    assert.equal((o.message.match(/new 1 to 6 scale/gu) ?? []).length, 1, o.message);
+    assert.equal((o.message.match(/new scale/gu) ?? []).length, 1, o.message);
     assert.match(o.message, /University of Toronto: 6\.5 \(bachelor's, each section 6\.0\), 7\.0 \(master's, each section 6\.5\)/u);
     assert.ok(Math.max(...o.message.split("\n").map((l) => l.length)) <= 190, o.message);
   }
