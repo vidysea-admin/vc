@@ -66,7 +66,7 @@ import { GUESSED_LEVEL_NOTE, budgetFitWords, apsInDocuments, withoutSaidParagrap
 import { withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, addressedToYou, leaningCountry, germanyFirstStep, withoutChangeFiller, settledCountry } from "../tools/catalog.js";
 import { withoutTakenLevelQuestion, withoutRedundantLevelQuestion } from "../tools/catalog.js";
 import { splitQuestionTail, finderLine, handsToSites, holdsRealStep, fundsRupeeLine, germanyCostSigned, germanyDocumentList, germanyDocumentsFirst, siteHandOffAsk } from "../tools/catalog.js";
-import { type CatalogTool, pageOpensLine, pairMissingPart, asksCheaperOf, asksOnlyCheaper, pairCostVerdict, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, docsLanguageAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, bareCostAsk, studyBudgetOf, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines, guideAskChips, plainHindiMoney, irelandScholarshipsFor, pairBudgetLean, savedPlanLead, savedPlanAsk, savedPlanKnown, asksSavedDetail, type SavedPlan } from "../tools/catalog.js";
+import { type CatalogTool, pageOpensLine, pairMissingPart, asksCheaperOf, asksOnlyCheaper, pairCostVerdict, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, docsLanguageAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, bareCostAsk, studyBudgetOf, rupeeFollowUp, budgetRupeesFor, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines, guideAskChips, plainHindiMoney, irelandScholarshipsFor, pairBudgetLean, savedPlanLead, savedPlanAsk, savedPlanKnown, asksSavedDetail, type SavedPlan } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2575,6 +2575,32 @@ function placeHint(question: string): string {
   return "";
 }
 /** VC-81: the one named destination outside India (canonical name), or undefined for none, India, Georgia, two places or a typed "(among ...)" frame. */
+/**
+ * 30 Dec (w17, cost): which fixed study-cost card a bare cost ask ("how much does it cost?") or a rupee ask ("and in lakh rupees?") goes on from. It reads only
+ * the student's own earlier QUESTIONS (never an answer), the newest three, and only a closed key comes out, so no word of theirs crosses. A bare cost ask may pass
+ * turns that name no place ("is English enough?"); a turn that names another place, or any stress or distress, ends it. A rupee ask passes only cost and rupee asks.
+ */
+const BUDGET_STUDY_TALK = /\b(?:english|ielts|toefl|pte|duolingo|visa|scholarships?|hostel|accommodation|housing|work|jobs?|fees?|admissions?|intakes?|deadlines?|documents?|courses?|degrees?|universit(?:y|ies)|colleges?|living|language|loans?|part[- ]time)\b|वीज़ा|वीजा|स्कॉलरशिप|नौकरी|फीस|एडमिशन/iu;
+function budgetAfter(context: readonly { q: string; a: string }[] | undefined, rupees: boolean, cleared: readonly { q: string; adjacentGeneral?: boolean }[]): StudyBudget | undefined {
+  const turns = (context ?? []).slice(-3);
+  for (const turn of turns.slice().reverse()) {
+    const q = turn.q;
+    if (stressSignal(q) || distressAsk(q)) return undefined;
+    if (bareCostAsk(q) || rupeeFollowUp(q)) continue;
+    const key = studyBudgetOf(q, true) ?? studyBudgetOf(q);
+    // The turn the card goes on from must be one the privacy check passed (a rejected, masked or answerless turn never is; a silent check passes on the closed rule).
+    if (key !== undefined) return turn.a.trim() !== "" && cleared.some((c) => c.q === q && (turn !== turns.at(-1) || c.adjacentGeneral === true)) ? key : undefined; // the newest turn must have a plain "general" verdict, not site help
+    const place = q.replace(/\benglish\b/giu, " "); // "is English enough?" names a language, not England
+    if (rupees || countriesIn(place).length > 0 || singleDestination(place) !== undefined || !BUDGET_STUDY_TALK.test(q)) return undefined;
+  }
+  return undefined;
+}
+function budgetFollowUp(text: string, context: readonly { q: string; a: string }[] | undefined, cleared: readonly { q: string; adjacentGeneral?: boolean }[]): { key: StudyBudget; rupees: boolean } | undefined {
+  const rupees = !bareCostAsk(text) && rupeeFollowUp(text);
+  if (!rupees && !bareCostAsk(text)) return undefined;
+  const key = budgetAfter(context, rupees, cleared);
+  return key === undefined ? undefined : { key, rupees };
+}
 export function singleDestination(question: string): string | undefined {
   // Review A (3 Dec): "Indian students in Germany" names one destination; the demonym alone does not make India a second place.
   const text = question.replace(/\bIndians?\b/gu, " ").replace(/भारतीय/gu, " ");
@@ -5871,6 +5897,19 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             await count("answered");
             return { ...langState, ...(held ? { screen: held } : {}), guestMasked: true, ...moved };
           };
+          // 30 Dec (w17): the earlier questions of a cost or rupee follow-up pass the same privacy check as any other earlier question (a silent check passes on the closed rule).
+          const budgetChecked = (): Promise<CheckedTurn[]> => (earlyTurns ?? guestContext(guestTurns, input.text, input.publicPartner)).catch(() => []);
+          // 30 Dec (w17): a fixed money reply (the rupee follow-up of a study-cost card) waits for the safety screen like every other fixed reply.
+          const budgetReply = async (message: string, sources: readonly Source[], ownMasked: string) => {
+            const held = screen ?? (screenCfg?.anonymous === "no_source" ? noSourceScreen(ownMasked) : undefined);
+            const safety = await held;
+            if (held && safety?.verdict === "possible") {
+              if (safety.basis === "unavailable") await recordNoAnswer(input, false);
+              return { ...langState, screen: held, result: { response: emptyResponse(input, "no_sourced_answer", ANONYMOUS_NO_ANSWER_TEXT), selectedTool: "search_kb" as const, claimSourceKinds: [], noToolReply: true, noSourceReply: true } };
+            }
+            await count("answered");
+            return { ...langState, ...(held ? { screen: held } : {}), guestMasked: true, result: { response: { ...emptyResponse(input, "no_sourced_answer", message), sources: [...sources], answerBasis: "web" as const }, selectedTool: "search_kb" as const, claimSourceKinds: [], noToolReply: true, guidanceAnswer: { searchFailed: false } } };
+          };
           if (judged?.verdict === "site_help") {
             gateLog("site_help", "site_help");
             // "Take me back to PathLynks" names a site, so the judge calls it site help; whether it asks to go there is the chat's to decide.
@@ -5893,7 +5932,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             // older follow-up rules ("Which of these is the cheapest?" is about the open page when there is one).
             const said = withDestinationCity(input.text, ownMasked, judged.masked, floor.spans);
             // Beside an open page a "site_help" with no site cue is about that page; its mask passed the same guard as a "general" one just above.
-            if (guestDecides && (judgeOwnVerdict === "general" || input.page !== undefined) && !personalSpanIn(said)) {
+            // 30 Dec (w17): a bare cost ask after a country with a fixed card, or the same money in rupees, never goes to the decide call: nothing it picks can beat the card.
+            const costFollow = (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") && judgeOwnVerdict === "general" && judged.masked === input.text &&
+              ownMasked === input.text && !floor.spans.length && !distressAsk(input.text) && (bareCostAsk(input.text) || rupeeFollowUp(input.text)) ? budgetFollowUp(input.text, input.context, await budgetChecked()) : undefined;
+            if (costFollow?.rupees) { const r = budgetRupeesFor(costFollow.key, langState.replyLang ?? "en"); return budgetReply(r.message, r.sources, ownMasked); }
+            if (!costFollow && guestDecides && (judgeOwnVerdict === "general" || input.page !== undefined) && !personalSpanIn(said)) {
               // 26 Dec (speed): a move, a search and a web answer all wait for this text's screen, so it runs beside the decide call.
               const turn = turnScreenScope.getStore();
               if (turn && !screen && screenCfg?.anonymous === "no_source") {
@@ -6031,8 +6074,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             }
             // Recognise a general study budget, never a named programme, a visa,
             // a comparison or an individual student's fee. Keep retrieval first.
-            let studyBudget: StudyBudget | undefined;
-            if ((input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") &&
+            let studyBudget: StudyBudget | undefined = costFollow?.key;
+            if (!costFollow && (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") &&
                 judgeOwnVerdict === "general" && judged.masked === input.text && ownMasked === input.text &&
                 !floor.spans.length && !distressAsk(input.text)) {
               const previous = cleared.at(-1);
@@ -6090,6 +6133,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if ((floor.spans.length > 0 && !destinationOnly) || guestOwnDataAsk(input.text)) {
             gateLog("fallback", "sign_in");
             return guestSignIn(floor.spans.length === 0);
+          }
+          // 30 Dec (w17): the judge is silent: a bare cost ask or a rupee ask has only closed words, so the card still answers (the key comes from the student's own earlier questions).
+          if ((input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") && floor.spans.length === 0 && !distressAsk(input.text)) {
+            const follow = bareCostAsk(input.text) || rupeeFollowUp(input.text) ? budgetFollowUp(input.text, input.context, await budgetChecked()) : undefined;
+            if (follow?.rupees) { const r = budgetRupeesFor(follow.key, langState.replyLang ?? "en"); return budgetReply(r.message, r.sources, input.text); }
+            if (follow) return { ...langState, tool: "search_kb" as const, guestMasked: true, guestNoTool: true, studyBudget: follow.key };
           }
           gateLog("fallback", generalWithoutJudge(input.text, input.publicPartner) || (!pathlynksGuest && isScoreOnlyAsk(input.text)) ? "answer" : "sign_in");
         }
