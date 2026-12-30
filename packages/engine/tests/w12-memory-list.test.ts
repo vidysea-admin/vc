@@ -79,23 +79,23 @@ test("guest results ask: the first time the text is as before; the second time i
   assert.ok(chipAsks(first).some((a) => /stream/u.test(a)), "the first answer keeps its chips");
   const ctx = [{ q: "Show my results", a: first.message! }];
   const second = await guest("What did I score in my last assessment?", { context: ctx });
-  assert.equal(second.message, "That also shows only after you sign in. After you sign in, any assessment results appear under \"Know Yourself\" on PathLynks.");
+  assert.equal(second.message, "That also shows only after you sign in. After you sign in, any assessment results appear under \"Know Yourself\" on PathLynks. Until then, general questions about careers or studies are welcome here."); // 30 Dec (w19, T-04): the closing offer of general help, as the first answer has
   const asks = chipAsks(second);
   assert.ok(!asks.some((a) => /stream/iu.test(a)), asks.join("|"));
   assert.ok(asks.includes("What do the assessments tell me?"), asks.join("|"));
   const vid = await guest("Show my results", { partner: "vidysea-dev", context: ctx });
-  assert.equal(vid.message, "That also shows only after you sign in.");
+  assert.equal(vid.message, "That also shows only after you sign in. Until then, general questions about careers or studies are welcome here."); // 30 Dec (w19)
   assert.ok(!chipAsks(vid).some((a) => /stream/iu.test(a)));
 });
 
 test("guest results ask: Hinglish and Hindi repeats", async () => {
   const ctx = (a: string) => [{ q: "x", a }];
   const hl = guestSignInCopy({ text: "mere marks dikhao", publicPartner: "pathlynks-preprod", context: ctx(GUEST_OWN_DATA_SIGN_IN_TEXT["hi-Latn"]) }, false, "hi-Latn", true);
-  assert.equal(hl, "Yeh bhi sign in ke baad hi dikhega. Sign in ke baad assessment ke koi bhi results PathLynks par \"Know Yourself\" mein dikhenge.");
-  assert.equal(guestSignInCopy({ text: "mere marks dikhao", publicPartner: "vidysea-dev", context: ctx(GUEST_OWN_DATA_SIGN_IN_TEXT["hi-Latn"]) }, false, "hi-Latn", true), "Yeh bhi sign in ke baad hi dikhega.");
+  assert.equal(hl, "Yeh bhi sign in ke baad hi dikhega. Sign in ke baad assessment ke koi bhi results PathLynks par \"Know Yourself\" mein dikhenge. Tab tak careers ya padhai ke general sawaalon par yahin baat ho sakti hai."); // 30 Dec (w19, T-04): closing offer added
+  assert.equal(guestSignInCopy({ text: "mere marks dikhao", publicPartner: "vidysea-dev", context: ctx(GUEST_OWN_DATA_SIGN_IN_TEXT["hi-Latn"]) }, false, "hi-Latn", true), "Yeh bhi sign in ke baad hi dikhega. Tab tak careers ya padhai ke general sawaalon par yahin baat ho sakti hai.");
   assert.equal(guestSignInCopy({ text: "mere marks dikhao", publicPartner: "pathlynks-preprod", context: [] }, false, "hi-Latn", true), GUEST_OWN_DATA_SIGN_IN_TEXT["hi-Latn"]);
   const hi = guestSignInCopy({ text: "मेरे मार्क्स दिखाओ", publicPartner: "pathlynks-preprod", context: ctx(GUEST_OWN_DATA_SIGN_IN_TEXT.hi) }, false, "hi", true);
-  assert.equal(hi, "यह भी साइन इन के बाद ही दिखेगा। साइन इन के बाद असेसमेंट के कोई भी नतीजे PathLynks पर \"Know Yourself\" में दिखेंगे।");
+  assert.equal(hi, "यह भी साइन इन के बाद ही दिखेगा। साइन इन के बाद असेसमेंट के कोई भी नतीजे PathLynks पर \"Know Yourself\" में दिखेंगे। तब तक करियर या पढ़ाई के सामान्य सवालों पर यहीं बात हो सकती है।");
   // An answer that is not the private-results text does not make the next one short; nor does the saved-universities text.
   assert.equal(guestSignInCopy({ text: "show my results", publicPartner: "pathlynks-preprod", context: ctx("Assessments show your interests.") }, false, "en", true), GUEST_OWN_DATA_SIGN_IN_TEXT.en);
 });

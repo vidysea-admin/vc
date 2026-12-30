@@ -4541,6 +4541,15 @@ const schoolStudent = (input: StudentTurnInput): boolean => {
   return allowedFacts(input).some((f) => /class|grade|standard/iu.test(f.key) && inRange(f.value))
     || said.some((t) => { const m = /(?:class|grade|std|कक्षा|क्लास)\s*(\d{1,2})|(\d{1,2})\s*(?:th|वीं)/iu.exec(latinDigits(t)); const n = Number(m?.[1] ?? m?.[2]); return n >= 6 && n <= 12; });
 };
+/** 30 Dec (w19, S-24): does this one-line pick say that it rests on what the student told ("because you asked for ...", "fits your saved budget")? Then it is no answer from general knowledge. A claim that only repeats a
+ *  saved country, subject or level ("Germany has no tuition fees") or judges a budget ("your budget is probably not enough") is still one and keeps its note, and so does any line with a figure in it. */
+const YOU_SAID_RE = /(?<![\p{L}\p{M}])(?:you\s+(?:asked|told|said|prefer|mentioned)|aapne\s+(?:\S+\s+){0,4}(?:kaha|bataya|poocha|maanga|chuna)|आपने\s+(?:\S+\s+){0,4}(?:कहा|बताया|पूछा|माँगा|मांगा|चुना))(?![\p{L}\p{M}])/iu;
+const SAVED_BUDGET_RE = /(?<![\p{L}\p{M}])(?:your\s+saved\s+budget|aapke\s+saved\s+budget|आपके\s+सेव\s+(?:किए\s+)?बजट)(?![\p{L}\p{M}])/iu;
+const restsOnOwnDetails = (message: string, input: StudentTurnInput): boolean => {
+  if (input.mode !== "authenticated" || /\p{N}/u.test(message)) return false;
+  const said = (input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text);
+  return (YOU_SAID_RE.test(message) && said.length > 0) || (SAVED_BUDGET_RE.test(message) && (allowedFacts(input).some((f) => f.key === "budget") || said.some((t) => talkBudget(t) !== undefined)));
+};
 /** 28 Dec (signed): the study level the student gave: this message, then their earlier words (newest first), then the saved facts. Undefined when none is known. */
 const givenLevel = (input: StudentTurnInput): "bachelor" | "master" | undefined => {
   const talk = input.mode === "anonymous" ? (input.context ?? []).map((c) => c.q) : (input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text);
@@ -6559,6 +6568,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         nextChips = undefined;
         const said = held.response.message ?? "";
         if (nextAsk !== undefined && said.endsWith(nextAsk)) result = { ...held, response: { ...held.response, message: said.slice(0, said.length - nextAsk.length).trim() } };
+        // 30 Dec (w19, S-24): a one-line pick built on the student's own budget or saved details is not "general knowledge": no note.
+        if (result.response.answerBasis === "model_knowledge" && restsOnOwnDetails(result.response.message ?? "", s.input)) { const { answerBasis: _own, ...rest } = result.response; result = { ...result, response: rest }; }
       }
       // LK5: nothing is released before the screen has answered. "Possible", an error, a timeout or invalid output replaces the reply
       // with the fixed crisis message. Only a real "possible" raises the flag log and the escalation; an outage is reported text-free.
@@ -7432,7 +7443,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const sayTold = (told: OwnExplained) => {
       const page = pageForDataTool(told.page, input.auth.tenantId);
       const link = page && renderDataPageLink(page, ownLang(input.text));
-      const tail = (link ? "\n\n" + link.line : "") + (told.ask ? "\n\n" + told.ask : "");
+      // 30 Dec (w19, S-25): only the address stays in the text; the page card under the reply says what the page is.
+      const tail = (link && page ? "\n\n" + toolUrl(page) : "") + (told.ask ? "\n\n" + told.ask : "");
       return { response: { ...emptyResponse(input, "ok", told.message.slice(0, PATHLYNKS_MESSAGE_MAX - tail.length) + tail), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [], nextChips: told.chips,
         ...(explain === "why_match" ? { liveCareerRanking: told.shown } : told.shown ? { livePortalResult: "assessment" as const } : {}) };
     };
@@ -7598,7 +7610,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // With no finished assessment there is no report to open: the page where assessments are done is linked.
         const page = pageForDataTool(explain === "learning_style" && signedAssessments(input.memory)?.done === 0 ? "pathlynks_assessment" : tool, input.auth.tenantId);
         const link = page && renderDataPageLink(page, lang);
-        const tail = link ? "\n\n" + link.line : "";
+        // 30 Dec (w19, S-25): the page card under the reply already says what the page is, so the text keeps only the address (the widget takes it out once the card opens it); "Know Yourself: Check your assessments ..." was said twice.
+        const tail = link && page ? "\n\n" + toolUrl(page) : "";
         const evidence = await assessmentEvidence(input.text, studentId, input.memory, tool, port, deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS, PATHLYNKS_MESSAGE_MAX - tail.length, input.auth.tenantId==="pathlynks-preprod", explain === "learning_style");
         // 26 Dec (S-25): the report cannot be read, but the student's finished assessments and matches can: those are said, not only a count.
         if (evidence.reportUnread && evidence.verified && !evidence.none && !explain && !deps.blockPortalJourney && !stressSignal(input.text) && input.auth.tenantId === "pathlynks-preprod") {
@@ -7607,7 +7620,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         }
         const told = evidence.none && explain !== "learning_style" ? toldLine(input.memory, lang, priorFlag || sourceTurnUnsafe(input.text)) : "";
         const end = told + tail + (told && "\n\n" + TOLD_CAREERS[lang].ask);
-        const message = noResultsAgain(input.memory?.messages, lang, (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - end.length) + end, end.slice(told.length), input.text);
+        // the short "nothing has changed" reply has no card text above it, so it keeps the page line with its name
+        const message = noResultsAgain(input.memory?.messages, lang, (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - end.length) + end, (link ? "\n\n" + link.line : "") + (told && "\n\n" + TOLD_CAREERS[lang].ask), input.text);
         const check = input.auth.tenantId === "pathlynks-preprod" && evidence.assessmentCheck;
         const liveAssessment = input.auth.tenantId==="pathlynks-preprod" && evidence.verified;
         if (liveAssessment && deps.blockPortalJourney) return done("I couldn't verify this student session. Please sign in again.");

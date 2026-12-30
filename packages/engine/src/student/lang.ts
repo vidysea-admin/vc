@@ -1462,9 +1462,9 @@ export const sameCriteriaHint = (places: readonly [string, string], feesBelow = 
 /** "None finished yet" and "started, not finished": the two states in which there are no results to read. The site counts what the student started,
  *  not what the school assigned, so a zero never says that nothing is assigned. Hindi and Hinglish not human-vetted. */
 export function noResultsLine(lang: "en" | "hi-Latn" | "hi", started: { count: number } | undefined): string {
-  if (!started) return { en: "You haven't finished any PathLynks assessment yet. Assessments appear under Know Yourself once your school assigns them, and your results show there after you finish one. When you can, start with Career Interest: it shows which kinds of work you would enjoy.",
-    "hi-Latn": "Aapne abhi koi PathLynks assessment poora nahi kiya hai; school ke assign karne par assessments Know Yourself mein dikhte hain, aur poora karne par results bhi wahin aate hain. Ho sake to Career Interest se shuru karein: usse pata chalta hai ki aapko kaisa kaam pasand aayega.",
-    hi: "आपने अभी कोई PathLynks असेसमेंट पूरा नहीं किया है; स्कूल के असाइन करने पर असेसमेंट Know Yourself में दिखते हैं, और पूरा करने पर नतीजे भी वहीं आते हैं। हो सके तो Career Interest से शुरू करें: उससे पता चलता है कि आपको कैसा काम पसंद आएगा।" }[lang];
+  if (!started) return { en: "You haven't finished any PathLynks assessment yet. Assessments appear under Know Yourself once your school assigns them, and your results show there after you finish one. When you can, start with Career Interest: it shows which kinds of work you would enjoy. Once you finish it, ask here and I can tell you which careers fit.",
+    "hi-Latn": "Aapne abhi koi PathLynks assessment poora nahi kiya hai; school ke assign karne par assessments Know Yourself mein dikhte hain, aur poora karne par results bhi wahin aate hain. Ho sake to Career Interest se shuru karein: usse pata chalta hai ki aapko kaisa kaam pasand aayega. Poora karne ke baad yahin poochhiye, aur aapse mel khate careers bataye ja sakte hain.",
+    hi: "आपने अभी कोई PathLynks असेसमेंट पूरा नहीं किया है; स्कूल के असाइन करने पर असेसमेंट Know Yourself में दिखते हैं, और पूरा करने पर नतीजे भी वहीं आते हैं। हो सके तो Career Interest से शुरू करें: उससे पता चलता है कि आपको कैसा काम पसंद आएगा। पूरा करने के बाद यहीं पूछिए, और आपसे मेल खाते करियर बताए जा सकते हैं।" }[lang];
   const n = started.count;
   return lang === "hi" ? `आपने ${n > 0 ? `${n} असेसमेंट` : "कुछ असेसमेंट"} शुरू किए हैं पर पूरे नहीं किए; नतीजे देखने के लिए उन्हें Know Yourself में पूरा करें।`
     : lang === "hi-Latn" ? `Aapne ${n > 0 ? `${n} assessment` : "kuch assessment"} shuru kiye hain par poore nahi kiye; results dekhne ke liye unhe Know Yourself mein poora karein.`
@@ -2622,8 +2622,8 @@ export const DRAFT_LINES = Object.freeze({
   submit: lines("You submit the application yourself, on the university's own site. Nothing is sent from this chat.", "आवेदन आप खुद यूनिवर्सिटी की अपनी साइट पर जमा करते हैं। इस चैट से कुछ नहीं भेजा जाता।", "Application aap khud university ki apni site par submit karte hain. Is chat se kuch nahi bheja jata."),
   missing: lines("Still missing on your sheet: {list}.", "आपकी शीट पर अभी यह बाकी है: {list}।", "Aapki sheet par abhi yeh baaki hai: {list}."),
   complete: lines("The main lines of your sheet are all filled.", "आपकी शीट की मुख्य लाइनें भर चुकी हैं।", "Aapki sheet ki mukhya lines bhar chuki hain."),
-  essay: lines("The essay itself stays in your words, so I do not write or reword it. I keep your own points in order here, and SOP Checker gives feedback on what you write.", "निबंध आपके अपने शब्दों में ही रहता है, इसलिए यहाँ उसे लिखा या बदला नहीं जाता। आपकी अपनी बातें यहाँ क्रम में रहती हैं, और आपके लिखे पर SOP Checker राय देता है।", "Essay aapke apne shabdon mein hi rehta hai, isliye yahan use likha ya badla nahi jata. Aapki apni baatein yahan kram mein rehti hain, aur aapke likhe par SOP Checker feedback deta hai."),
-  essayThere: lines("The essay itself stays in your words, so I do not write or reword it. I keep your own points in order here, and SOP Checker on Vidysea gives feedback on what you write.", "निबंध आपके अपने शब्दों में ही रहता है, इसलिए यहाँ उसे लिखा या बदला नहीं जाता। आपकी अपनी बातें यहाँ क्रम में रहती हैं, और आपके लिखे पर Vidysea का SOP Checker राय देता है।", "Essay aapke apne shabdon mein hi rehta hai, isliye yahan use likha ya badla nahi jata. Aapki apni baatein yahan kram mein rehti hain, aur aapke likhe par Vidysea ka SOP Checker feedback deta hai."),
+  essay: lines("The essay stays in your words, so I do not write or reword it. Send me two lines of your own, and I will suggest what to add to them. SOP Checker gives feedback on the full text.", "निबंध आपके अपने शब्दों में ही रहता है, इसलिए यहाँ उसे लिखा या बदला नहीं जाता। अपने शब्दों में दो लाइनें भेजिए, और उनमें क्या जोड़ना अच्छा रहेगा, यह सुझाव यहीं मिलेगा। पूरे लेख पर SOP Checker राय देता है।", "Essay aapke apne shabdon mein hi rehta hai, isliye yahan use likha ya badla nahi jata. Apne shabdon mein do lines bhejiye, aur unmein kya jodna achha rahega, yeh suggestion yahin milega. Poore text par SOP Checker feedback deta hai."),
+  essayThere: lines("The essay stays in your words, so I do not write or reword it. Send me two lines of your own, and I will suggest what to add to them. SOP Checker on Vidysea gives feedback on the full text.", "निबंध आपके अपने शब्दों में ही रहता है, इसलिए यहाँ उसे लिखा या बदला नहीं जाता। अपने शब्दों में दो लाइनें भेजिए, और उनमें क्या जोड़ना अच्छा रहेगा, यह सुझाव यहीं मिलेगा। पूरे लेख पर Vidysea का SOP Checker राय देता है।", "Essay aapke apne shabdon mein hi rehta hai, isliye yahan use likha ya badla nahi jata. Apne shabdon mein do lines bhejiye, aur unmein kya jodna achha rahega, yeh suggestion yahin milega. Poore text par Vidysea ka SOP Checker feedback deta hai."),
   /** 23 Dec (S-31): the order an essay can take, filled only with the student's own sheet. No sentence of the essay is written. */
   outline: lines("An outline you can write from, with what you have told me:\n1. Opening: the moment or problem that drew you to {course}\n2. What you have done: {done}\n3. Why this course: {why_course}\n4. Why {place}: {why_university}\n5. What comes next: {career_goal}",
     "आप इस आउटलाइन से लिख सकते हैं, इसमें वही है जो आपने बताया है:\n1. शुरुआत: वह पल या सवाल जिसने आपको {course} की ओर खींचा\n2. आपने क्या किया है: {done}\n3. यह कोर्स क्यों: {why_course}\n4. {place} क्यों: {why_university}\n5. आगे क्या: {career_goal}",
@@ -2633,14 +2633,14 @@ export const DRAFT_LINES = Object.freeze({
   askWhyCourse: lines("say which two topics in {course} you want to go deeper in, and why.", "बताइए कि {course} में आप किन दो विषयों में और गहराई तक जाना चाहते हैं, और क्यों।", "bataiye ki {course} mein aap kin do vishayon mein aur gehraai tak jaana chahte hain, aur kyon."),
   askWhyPlace: lines("say what at {place} fits what you want to learn.", "बताइए कि {place} में ऐसा क्या है जो आपकी पढ़ाई की चाह से मेल खाता है।", "bataiye ki {place} mein aisa kya hai jo aapki padhai ki chaah se mel khata hai."),
   askGoal: lines("say what work you hope to do after this course.", "बताइए कि इस कोर्स के बाद आप कौन सा काम करना चाहते हैं।", "bataiye ki is course ke baad aap kaun sa kaam karna chahte hain."),
-  /** 30 Dec (w17, S-31): under the outline, what a strong answer to each point holds (a hint about content, never a sentence to paste), and where to begin. */
-  strong: lines("A strong point 2 says what went wrong and what you changed. Point 3 names two topics and what you did about them. Point 4 names one thing there that fits you. Point 5 names the work and a first step.",
-    "मज़बूत जवाब में: बिंदु 2 बताता है कि क्या गलत हुआ और आपने क्या बदला। बिंदु 3 दो विषय और उन पर आपका किया काम बताता है। बिंदु 4 वहाँ की एक बात बताता है जो आपसे मेल खाती है। बिंदु 5 काम और पहला कदम बताता है।",
-    "Mazboot jawab mein: point 2 batata hai ki kya galat hua aur aapne kya badla. Point 3 do vishay aur un par aapka kiya kaam batata hai. Point 4 wahan ki ek baat batata hai jo aapse mel khati hai. Point 5 kaam aur pehla kadam batata hai."),
+  /** 30 Dec (w18, S-31): under the outline, one unfinished opener per point, so the student can start writing at once. Every fact is a blank: only the student fills it, and no whole sentence is written. Hindi and Hinglish not human-vetted. */
+  openers: lines("Openers to finish in your own words:\n- Point 1: \"My interest in {course} began when …\"\n- Point 2: \"The hardest part was …, so I changed …, and I learnt …\"\n- Point 3: \"I want to learn more about … and …, because …\"\n- Point 4: \"At {place}, … fits this because …\"\n- Point 5: \"After this course I want to work on …, and my first step is …\"",
+    "इन शुरुआतों को अपने शब्दों में पूरा कीजिए:\n- बिंदु 1: \"{course} में मेरी रुचि तब जगी जब …\"\n- बिंदु 2: \"सबसे मुश्किल हिस्सा था …, इसलिए मैंने … बदला, और सीखा कि …\"\n- बिंदु 3: \"मुझे … और … के बारे में और सीखना है, क्योंकि …\"\n- बिंदु 4: \"{place} में … मेरे काम का है, क्योंकि …\"\n- बिंदु 5: \"इस कोर्स के बाद मुझे … पर काम करना है, और पहला कदम है …\"",
+    "In shuruaaton ko apne shabdon mein poora kijiye:\n- Point 1: \"{course} mein meri ruchi tab jagi jab …\"\n- Point 2: \"Sabse mushkil hissa tha …, isliye maine … badla, aur seekha ki …\"\n- Point 3: \"Mujhe … aur … ke baare mein aur seekhna hai, kyonki …\"\n- Point 4: \"{place} mein … mere kaam ka hai, kyonki …\"\n- Point 5: \"Is course ke baad mujhe … par kaam karna hai, aur pehla kadam hai …\""),
   /** The plain word used in the two lines below when what the student told is a whole sentence. */
   toldProject: lines("project", "अपने प्रोजेक्ट", "apne project"), toldActivity: lines("activity", "अपनी गतिविधि", "apni activity"), toldWork: lines("work", "अपने काम", "apne kaam"),
   startWithDid: lines("Start with point 2: say one thing you did in your {told} and what you learnt from it.", "बिंदु 2 से शुरू कीजिए: {told} में किया हुआ एक काम और उससे मिली सीख बताइए।", "Point 2 se shuru kijiye: {told} mein kiya hua ek kaam aur usse mili seekh bataiye."),
-  startWith: lines("Start with point 2: say what went wrong in your {told} and what you changed.", "बिंदु 2 से शुरू कीजिए: बताइए कि {told} में क्या गलत हुआ और आपने क्या बदला।", "Point 2 se shuru kijiye: bataiye ki {told} mein kya galat hua aur aapne kya badla."),
+  startWith: lines("Start with point 2: tell me the hardest part of your {told} and what you changed.", "बिंदु 2 से शुरू कीजिए: {told} का सबसे मुश्किल हिस्सा और आपने क्या बदला, यह बताइए।", "Point 2 se shuru kijiye: {told} ka sabse mushkil hissa aur aapne kya badla, yeh bataiye."),
   /** 30 Dec (w16, S-31): the signed profile says the class; it is offered as the likely last qualification, to be confirmed. {grade} is the class as the profile holds it. */
   askClass: lines("Your profile says class {grade}. Is that your last qualification?", "आपकी प्रोफ़ाइल में कक्षा {grade} है। क्या यही आपकी पिछली पढ़ाई है?", "Aapki profile mein class {grade} hai. Kya yahi aapki pichhli padhai hai?"),
   askClassYes: lines("Yes, class {grade}", "हाँ, कक्षा {grade}", "Haan, class {grade}"),
@@ -2655,7 +2655,9 @@ export const DRAFT_LINES = Object.freeze({
   begins: lines("Your application draft can start with what you already confirmed. It is not saved yet:\n{list}", "आपका आवेदन ड्राफ्ट उन बातों से शुरू हो सकता है जो आप पहले पक्की कर चुके हैं। यह अभी सेव नहीं है:\n{list}", "Aapka application draft un baaton se shuru ho sakta hai jo aap pehle confirm kar chuke hain. Yeh abhi save nahi hai:\n{list}"),
   empty: lines("You have no saved application draft yet. It starts with your first detail.", "अभी आपका कोई आवेदन ड्राफ्ट सेव नहीं है। वह आपकी पहली जानकारी से शुरू होगा।", "Abhi aapka koi application draft save nahi hai. Woh aapki pehli jaankari se shuru hoga."),
   /** 30 Dec (w17, S-31): the lines past the sixth are named by their label, never counted. {list} = up to three labels, then "and {n} more lines". */
-  more: lines("Also on your draft: {list}", "आपके ड्राफ्ट में और: {list}", "Aapke draft mein aur: {list}"),
+  more: lines("Your draft also has a {list} part. I can help with that next.", "आपके ड्राफ्ट में {list} वाला हिस्सा भी है। अगले कदम में हम इस पर साथ काम कर सकते हैं।", "Aapke draft mein {list} wala hissa bhi hai. Agle step mein hum ispar saath kaam kar sakte hain."),
+  /** The same, when two or more parts remain. */
+  moreMany: lines("Your draft also has these parts: {list}. I can help with them next.", "आपके ड्राफ्ट में ये हिस्से भी हैं: {list}। अगले कदम में हम इन पर साथ काम कर सकते हैं।", "Aapke draft mein ye hisse bhi hain: {list}. Agle step mein hum inpar saath kaam kar sakte hain."),
   moreRest: lines("{list} and {n} more lines", "{list} और {n} लाइनें", "{list} aur {n} lines"),
   saved: lines("Saved in your application draft, version {n}:\n{list}", "आपके आवेदन ड्राफ्ट में सेव हो गया, वर्शन {n}:\n{list}", "Aapke application draft mein save ho gaya, version {n}:\n{list}"),
   already: lines("That is already in your application draft, version {n}.", "यह आपके आवेदन ड्राफ्ट में पहले से है, वर्शन {n}।", "Yeh aapke application draft mein pehle se hai, version {n}."),
@@ -2811,14 +2813,14 @@ export const GUEST_OWN_DATA_SIGN_IN_TEXT: Readonly<Record<ReplyLang, string>> = 
  */
 export const GUEST_OWN_DATA_REPEAT_TEXT: Readonly<Record<"pathlynks" | "plain", Readonly<Record<ReplyLang, string>>>> = Object.freeze({
   pathlynks: Object.freeze({
-    en: "That also shows only after you sign in. After you sign in, any assessment results appear under \"Know Yourself\" on PathLynks.",
-    "hi-Latn": "Yeh bhi sign in ke baad hi dikhega. Sign in ke baad assessment ke koi bhi results PathLynks par \"Know Yourself\" mein dikhenge.",
-    hi: "यह भी साइन इन के बाद ही दिखेगा। साइन इन के बाद असेसमेंट के कोई भी नतीजे PathLynks पर \"Know Yourself\" में दिखेंगे।",
+    en: "That also shows only after you sign in. After you sign in, any assessment results appear under \"Know Yourself\" on PathLynks. Until then, general questions about careers or studies are welcome here.",
+    "hi-Latn": "Yeh bhi sign in ke baad hi dikhega. Sign in ke baad assessment ke koi bhi results PathLynks par \"Know Yourself\" mein dikhenge. Tab tak careers ya padhai ke general sawaalon par yahin baat ho sakti hai.",
+    hi: "यह भी साइन इन के बाद ही दिखेगा। साइन इन के बाद असेसमेंट के कोई भी नतीजे PathLynks पर \"Know Yourself\" में दिखेंगे। तब तक करियर या पढ़ाई के सामान्य सवालों पर यहीं बात हो सकती है।",
   }),
   plain: Object.freeze({
-    en: "That also shows only after you sign in.",
-    "hi-Latn": "Yeh bhi sign in ke baad hi dikhega.",
-    hi: "यह भी साइन इन के बाद ही दिखेगा।",
+    en: "That also shows only after you sign in. Until then, general questions about careers or studies are welcome here.",
+    "hi-Latn": "Yeh bhi sign in ke baad hi dikhega. Tab tak careers ya padhai ke general sawaalon par yahin baat ho sakti hai.",
+    hi: "यह भी साइन इन के बाद ही दिखेगा। तब तक करियर या पढ़ाई के सामान्य सवालों पर यहीं बात हो सकती है।",
   }),
 });
 /**
@@ -2827,14 +2829,14 @@ export const GUEST_OWN_DATA_REPEAT_TEXT: Readonly<Record<"pathlynks" | "plain", 
  */
 export const GUEST_OWN_DATA_THIRD_TEXT: Readonly<Record<"pathlynks" | "plain", Readonly<Record<ReplyLang, string>>>> = Object.freeze({
   pathlynks: Object.freeze({
-    en: "After you sign in, any report you have opens right here in the chat and on the \"Know Yourself\" page.",
-    "hi-Latn": "Sign in ke baad aapki jo bhi report hai, yahin chat mein aur \"Know Yourself\" page par khulegi.",
-    hi: "साइन इन के बाद आपकी जो भी रिपोर्ट है, यहीं चैट में और \"Know Yourself\" पेज पर खुलेगी।",
+    en: "After you sign in, any report you have opens right here in the chat and on the \"Know Yourself\" page. Meanwhile, you can ask me anything general about courses or careers.",
+    "hi-Latn": "Sign in ke baad aapki jo bhi report hai, yahin chat mein aur \"Know Yourself\" page par khulegi. Is beech courses ya careers ke baare mein koi bhi general sawaal mujhse poochh sakte hain.",
+    hi: "साइन इन के बाद आपकी जो भी रिपोर्ट है, यहीं चैट में और \"Know Yourself\" पेज पर खुलेगी। इस बीच कोर्स या करियर के बारे में कोई भी सामान्य सवाल मुझसे पूछ सकते हैं।",
   }),
   plain: Object.freeze({
-    en: "Once you sign in, we can look at it together right here.",
-    "hi-Latn": "Sign in ke baad hum ise yahin saath mein dekh sakte hain.",
-    hi: "साइन इन के बाद हम इसे यहीं साथ में देख सकते हैं।",
+    en: "Once you sign in, we can look at it together right here. Meanwhile, you can ask me anything general about courses or careers.",
+    "hi-Latn": "Sign in ke baad hum ise yahin saath mein dekh sakte hain. Is beech courses ya careers ke baare mein koi bhi general sawaal mujhse poochh sakte hain.",
+    hi: "साइन इन के बाद हम इसे यहीं साथ में देख सकते हैं। इस बीच कोर्स या करियर के बारे में कोई भी सामान्य सवाल मुझसे पूछ सकते हैं।",
   }),
 });
 /** The short repeat was already given in this chat (an earlier answer starts with it). */
