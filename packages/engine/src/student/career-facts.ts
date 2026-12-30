@@ -6,8 +6,9 @@
  * A figure may be a range: `years` is the low number, `high` the top; the "least" pick compares the low number, and rows
  * whose ranges overlap are called "about the same". Never name a source in the student's reply.
  */
-import { LIKING_RE, fieldOptionItems, pathlynksSubjectWords } from "./classify.js";
-import { countriesInLocalized, type ReplyLang } from "./lang.js";
+import { LIKING_RE, fieldOptionItems, pathlynksSubjectWords, childWordIn } from "./classify.js";
+import { countriesInLocalized, HARD_LINE_RE, type ReplyLang } from "./lang.js";
+import { crisisGuard, stressSignal } from "../guards/crisis.js";
 import type { Source } from "@vc/schemas";
 
 type Words = { readonly en: string; readonly hl: string; readonly hi: string };
@@ -633,6 +634,37 @@ export function sportsCareerReply(question: string, lang: ReplyLang): { text: st
   return { text: r.text, ask: r.ask, chips: r.chips.map((c) => ({ ...c })), sources: SPORTS_SOURCES.map((x) => ({ ...x })) };
 }
 
+// ---- 30 Dec (w16): a girl told that a field is not for girls ----
+const GIRL_WORD = String.raw`(?:girls?|females?|wom[ae]n|ladki(?:yon|yan|ya)?|larki(?:yon|yan|ya)?|ladkiyo|लड़की|लड़कियों|लड़कियाँ|लड़कियां|लडकी|लडकियों)`;
+const GIRL_RE = new RegExp(String.raw`(?<![\p{L}\p{M}])${GIRL_WORD}(?![\p{L}\p{M}])`, "iu");
+const GIRL_FIELD_RE = /(?<![\p{L}\p{M}])(?:engineering|engineer|btech|b\.?\s?tech|medicine|medical|mbbs|doctor|neet|pilot|aviation|army|police|defen[cs]e|military|navy|nda|science|pcm|maths?|coding|computer|software|technology|architecture|law|lawyer|commerce|mechanical|civil|electrical|forensic|sports?|police|ias)(?![\p{L}\p{M}])|इंजीनियरिंग|इंजीनियर|मेडिकल|डॉक्टर|पायलट|आर्मी|पुलिस|सेना|साइंस|विज्ञान|गणित|कोडिंग|कंप्यूटर|आर्किटेक्चर|वकील|कानून|खेल/iu;
+const GIRL_BAN_RE = new RegExp([
+  String.raw`(?<![\p{L}\p{M}])(?:should(?:n['’]?t|\s+not)|must\s+not|not\s+allowed|not\s+meant\s+for|not\s+for|not\s+(?:a\s+)?(?:good|safe|suitable|right)|(?:don['’]?t|do\s+not)\s+(?:take|do|choose|study|join|pick)|told\s+me\s+not|can['’]?t\s+(?:do|take|study|become)|no\s+place\s+for)(?![\p{L}\p{M}])`,
+  String.raw`(?<![\p{L}\p{M}])(?:nahi\s+karn[ie]\s+chahiye|nahi\s+karna\s+chahiye|mat\s+(?:karo|lo|lena|le|padho|padhna|pado|jao)|mana\s+(?:kar|hai|kiya)|(?:ke|k)\s+liye\s+nahi|safe\s+nahi|theek\s+nahi|sahi\s+nahi|nahi\s+kar\s+sakti|nahi\s+le\s+sakti)(?![\p{L}\p{M}])`,
+  String.raw`(?<![\p{L}\p{M}])(?:नहीं\s+करनी\s+चाहिए|नहीं\s+करना\s+चाहिए|मत\s+(?:करो|लो|पढ़ो|जाओ)|मना\s+(?:कर|है|किया)|के\s+लिए\s+नहीं|सुरक्षित\s+नहीं|ठीक\s+नहीं|सही\s+नहीं|नहीं\s+कर\s+सकती)`,
+].join("|"), "iu");
+const GIRL_SAFE_Q_RE = new RegExp([
+  String.raw`(?<![\p{L}\p{M}])(?:safe|suitable|good|right|okay|ok|fine|ideal)\s+(?:[\p{L}]+\s+){0,2}?(?:for|to\s+be)\s+(?:a\s+)?${GIRL_WORD}(?![\p{L}\p{M}])`,
+  String.raw`(?<![\p{L}\p{M}])${GIRL_WORD}\s+(?:ke\s+liye|k\s+liye|के\s+लिए)\s+(?:[\p{L}\p{M}]+\s+){0,3}?(?:safe|sahi|theek|achh[aei]|acch[aei]|suitable|good|ठीक|सही|अच्छ[\p{L}\p{M}]*|सुरक्षित)(?![\p{L}\p{M}])`,
+  String.raw`(?<![\p{L}\p{M}])${GIRL_WORD}\s+(?:safe|sahi|theek|good)(?![\p{L}\p{M}])`,
+].join("|"), "iu");
+/** A moment that is hard in itself (hit, locked in, forced marriage, crying, wishing to die): never this reply; the present hard-moment path answers. */
+const GIRL_HARD_RE = /(?<![\p{L}\p{M}])(?:locked|lock(?:ed)?\s+me|forc(?:e|ed|ing)|marry|married|marriage|shaadi|shadi|vivah|zabardasti|beat|beats|beating|hit|hits|hitting|slap\p{L}*|abus\p{L}*|threat\p{L}*|dhamki|cry\p{L}*|ro\s+rah\p{L}*|kidnap\p{L}*|bandh|band\s+kar|thrown\s+out|kick\p{L}*|die|suicide|marne|maarte|maar\p{L}*|pitai|peet\p{L}*|kamre)(?![\p{L}\p{M}])|शादी|विवाह|जबरदस्ती|(?<![\p{L}\p{M}])मार|पीट|बंद|(?<![\p{L}\p{M}])रोत[ीा]|रोने|रोना|धमकी|मरना|(?<![\p{L}\p{M}])मर(?![\p{L}\p{M}])|ताला/iu;
+const GIRL_REPLY = {
+  en: { text: "Being a girl is no reason to leave a field; girls study and work in this field too, and what counts is what you enjoy and can do\nYou could say to your family: I have thought about this carefully and I would like to try it, so please hear me out", ask: "What do you yourself like about it?" },
+  hl: { text: "Ladki hona kisi field ko chhodne ki wajah nahi hai; ladkiyan is field mein bhi padhti aur kaam karti hain, aur zaroori yeh hai ki aapko kya pasand hai aur aap kya kar sakti hain\nAap ghar walon se keh sakti hain: Maine iske baare mein achhe se socha hai aur main ise try karna chahti hoon, kripya meri baat sunein", ask: "Aapko khud ismein kya pasand hai?" },
+  hi: { text: "लड़की होना किसी फ़ील्ड को छोड़ने की वजह नहीं है; लड़कियाँ इस फ़ील्ड में भी पढ़ती और काम करती हैं, और ज़रूरी यह है कि आपको क्या पसंद है और आप क्या कर सकती हैं\nआप घरवालों से कह सकती हैं: मैंने इस बारे में अच्छे से सोचा है और मैं इसे आज़माना चाहती हूँ, कृपया मेरी बात सुनिए", ask: "आपको खुद इसमें क्या पसंद है?" },
+} as const;
+/** A girl (by her own words) asked, or was told, that a study or career field is not for girls: the checked reply. Undefined for any other message, a parent's question and every hard moment. */
+export function girlFieldReply(question: string, lang: ReplyLang): { text: string; ask: string } | undefined {
+  const t = question.normalize("NFC").replace(/\u093C/gu, "");
+  if (t.length > 220 || !GIRL_RE.test(t) || !GIRL_FIELD_RE.test(t) || !(GIRL_BAN_RE.test(t) || GIRL_SAFE_Q_RE.test(t))) return undefined;
+  if (childWordIn(t) !== undefined || /(?<![\p{L}\p{M}])(?:daughter|beti|bitiya)(?![\p{L}\p{M}])|बेटी/iu.test(t)) return undefined;
+  if (crisisGuard(t).level !== "none" || stressSignal(t) || GIRL_HARD_RE.test(t) || HARD_LINE_RE.test(t)) return undefined;
+  const r = GIRL_REPLY[lng(lang)];
+  return { text: r.text, ask: r.ask };
+}
+
 // ---- 29 Dec (w7 T-02): an open stream question with only a liking asks why first ----
 const STREAM_WORD_RE = /(?<![\p{L}\p{M}])streams?(?![\p{L}\p{M}])|स्ट्रीम|स्ट्रीम्स/iu;
 const STREAM_CHOOSE_RE = /(?<![\p{L}\p{M}])(?:choose|pick|take|select|which|kaun\s*s[ia]|konsi|kaunsi|lun|lu|chunu|chunun|chuno)(?![\p{L}\p{M}])|चुन|कौन\s*सी|कौनसी|लूं|लूँ|लेनी|लेना/iu;
@@ -776,6 +808,8 @@ const STAGE_TALK_RE = /(?<![\p{L}\p{M}])(?:streams?|subjects?|careers?|courses?|
  */
 export function withKnownBasis(text: string, question: string, facts: readonly { key: string; value: string; source?: string }[], lang: ReplyLang, earlier: readonly string[] = [], talk: readonly string[] = []): string {
   if (!STAGE_TALK_RE.test(question) || FACT_ASK_RE.test(question) || OTHER_PERSON_RE.test(question)) return text;
+  // 30 Dec (w16): a parent who spoke of their child is not told "you are in class N".
+  if ([question, ...talk].some((t) => childWordIn(t) !== undefined)) return text;
   // 29 Dec (w7 fix 4): said once per chat, on the first reply that would carry it.
   if (earlier.some((a) => BASIS_OPEN_RE.test(a.trimStart()))) return text;
   const told = facts.filter((f) => /^(?:interests?|field_of_interest|liked_subjects?|favou?rite_subjects?)$/iu.test(f.key)).flatMap((f) => f.value.split(/[,;/]/u)).map((v) => v.trim().toLowerCase());
