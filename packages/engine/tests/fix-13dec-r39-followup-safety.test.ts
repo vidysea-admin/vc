@@ -77,5 +77,9 @@ test("r39 site: a how-much or pricing ask opens with the fact; a yes/no cost ask
   for (const q of ["How much does PathLynks cost?", "PathLynks pricing"]) assert.match(pathlynksPublicGuidance(q, "home")!.message, /^You can start PathLynks for free:/u, q);
   for (const q of ["Is PathLynks free?", "Does PathLynks cost money?", "Kya PathLynks free hai?"]) assert.match(pathlynksPublicGuidance(q, "home")!.message, /^Yes, you can start for free\./u, q);
   const m = pathlynksPublicGuidance("How much does PathLynks cost?", "home")!.message;
-  assert.doesNotMatch(m, /[₹$]|\d/u);
+  // 30 Dec (Umesh's yes, test sites): a cost ask gets the three public package prices with the tax wording and the page's link, no other figure.
+  for (const told of [m, pathlynksPublicGuidance("Is PathLynks free?", "home")!.message]) {
+    assert.deepEqual(told.match(/₹[\d,]+/gu), ["₹4,000", "₹8,000", "₹11,000"]);
+    assert.match(told, /18% GST[\s\S]*https:\/\/\S+\/packages/u);
+  }
 });

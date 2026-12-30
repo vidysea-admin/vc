@@ -257,7 +257,10 @@ test("J8: an answered Vidysea overview resolves bare pricing questions without e
       assert.equal(response.state, "ok");
       // 23 Dec (T-18): the question gets a plain answer first: searching is free, the counselling packages are paid.
       assert.match(response.message ?? "", /^Searching universities and programmes is free and needs no account\. The counselling packages are paid\./);
-      assert.doesNotMatch(response.message ?? "", /Synthetic|unused|sign up|register|₹|Vidysea helps/i);
+      assert.doesNotMatch(response.message ?? "", /Synthetic|unused|sign up|register|Vidysea helps/i);
+      // 30 Dec (Umesh's yes, test sites): the public package prices may be said, those three and no other figure, with the page's link.
+      assert.deepEqual((response.message ?? "").match(/₹[\d,]+/gu), ["₹6,999", "₹1,50,000", "₹2,00,000"]);
+      assert.match(response.message ?? "", /applicable taxes[\s\S]*https:\/\/\S+\/packages/u);
       assert.equal(response.sources.length, 4);
       // 30 Dec (w21): the price was asked for, so the site's Packages page opens beside this answer (it used to stay shut).
       assert.match(response.hostAction?.url ?? "", /\/packages$/);
