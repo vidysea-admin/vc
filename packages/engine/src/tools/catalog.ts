@@ -2132,6 +2132,11 @@ const RULE_STUDY: ReadonlySet<string> = new Set(("study studying studies masters
   "padhai padhaai padhne padhna kharch kharcha पढ़ाई पढाई पढ़ने खर्च फीस स्कॉलरशिप यूनिवर्सिटी वीजा").split(" "));
 const RULE_CAREER = /(?<![\p{L}\p{M}])(?:career|careers|job|jobs|salary|salaries|work|working|doctor|engineer|analyst|company|hire|hiring|naukri|kaam|employ\w*|lawyer|teacher|developer|manager|nurse|settle|pr)(?![\p{L}\p{M}])|नौकरी|काम|करियर|सैलरी|डॉक्टर|इंजीनियर/iu;
 const RULE_FOLLOW: ReadonlySet<string> = new Set([...RULE_WORDS, ..."how much does cost costs kharch kharcha kitna kitni kitne scholarship scholarships fees fee what about खर्च कितना कितनी कितने स्कॉलरशिप फीस".split(" ")]);
+/** Being hurt, forced or unsafe, told in passing beside a study question (en, Hinglish, Hindi). A second net only: it never decides a helpline, it only keeps the cheerful work / stay rule and its chips out of that talk. */
+const HOME_HARM = /(?<![\p{L}\p{M}])(?:(?:hit|hits|hitting|beat|beats|beating|beaten|hurt|hurts|hurting|slap\p{L}*|touch(?:es|ed|ing)?|forc(?:e|es|ed|ing)|threaten\p{L}*)\s+(?:me|us|my)|abus\p{L}*|harass\p{L}*|molest\p{L}*|violen\p{L}*|unsafe|not\s+safe|run(?:ning)?\s+away|maar[\s-]*(?:peet|pit)\p{L}*|maa?r(?:te|ta|ti)|peet(?:te|ta|ti)|pitai|ha+th\s+uth\p{L}*|jhag[dr]\p{L}*|bhaag\p{L}*|bhag\s*(?:na|jana)|[zj]abardasti|dhamk\p{L}*|chh?u(?:te|ta|ti)\s+hai\p{L}*)(?![\p{L}\p{M}])|मार[\s-]*पीट|(?<![\p{L}\p{M}])(?:मारते|मारता|मारती|पीटते|पीटता|पीटती|पिटाई|भागना|छूता|छूते|छूती)(?![\p{L}\p{M}])|हाथ उठा|झगड|भाग जा|जबरदस्ती|धमक/iu;
+export const toldHomeHarm = (texts: readonly string[]): boolean => texts.some((t) => HOME_HARM.test((t ?? "").slice(0, 2000).normalize("NFC").replace(/\u093C/gu, "")));
+/** Every word an earlier question may hold, besides the country names, to lend its country to a work / stay card. A closed list on purpose: a line that also says anything else (home, a person, being hurt, a feeling, a name) lends nothing. */
+const RULE_EARLIER: ReadonlySet<string> = new Set([...RULE_FOLLOW, ...RULE_STUDY, ...ruleTokens("tell about want wants like would for of and or my your what which how much many where when is are was will be need needs any best good top cheap cheapest affordable average total yearly monthly annual per year month one living expenses expense rent indian indians students student international at from with please show give list find compare comparison go going abroad overseas plan planning apply application applications admission admissions requirement requirements document documents deadline deadlines intake intakes eligibility english taught speaking exam exams toefl pte budget details information info s m ms msc ma mba meng mim llm btech bsc ba bba beng be undergraduate postgraduate graduate programme programmes program programs subject subjects computer science engineering business management data analytics ai artificial intelligence finance economics psychology architecture design medicine mbbs law arts history biology physics chemistry maths mathematics marketing united kingdom states south ke ka ki ko se liye baare batao bataiye bataye mujhe mujhko chahiye chahta chahti hoon hun hu karni karne jana jaana lagta lagega lagegi hoga hogi kaise kaun kaunsi kaunsa kaunse sabse accha achha acchi achhi sasta sasti saste videsh bharat bhartiya chhatra chhatron saal mahine मुझे के की का को से लिए बारे बताइए बताओ बताएं बताएँ चाहिए चाहता चाहती हूँ हूं करनी करने जाना पढ़ना लगता लगती लगेगा लगेगी होगा होगी कैसे कौन कौनसी कौनसा सबसे अच्छा अच्छी सस्ता सस्ती भारतीय भारत छात्र छात्रों विदेश साल महीने मास्टर्स मास्टर बैचलर एमबीए बीटेक इंजीनियरिंग कंप्यूटर साइंस बिजनेस आवेदन दस्तावेज छात्रवृत्ति")]);
 /** The country (closed rule key) of the guest's own earlier STUDY questions: the latest earlier question that is not itself a closed follow-up must name exactly one country and be about studying there (no career, job or number); anything else gives none. */
 export function earlierRulePlace(earlier: readonly string[]): string | undefined {
   // Every earlier question (newest six) must be a closed follow-up or a plain study question; anything else (career talk, a hard moment, another topic, a number) gives no country.
@@ -2141,6 +2146,7 @@ export function earlierRulePlace(earlier: readonly string[]): string | undefined
     const names = countriesInLocalized(text.replace(/\bUS\b/gu, "USA").replace(/\bnz\b/giu, "new zealand")).filter((c) => c !== "india");
     if (names.length === 0 && words.every((w) => RULE_FOLLOW.has(w))) continue;
     if (/\d/u.test(text) || RULE_CAREER.test(text.toLowerCase()) || !words.some((w) => RULE_STUDY.has(w))) return undefined;
+    if (!words.every((w) => RULE_EARLIER.has(w) || countriesInLocalized(w).length > 0)) return undefined;
     if (names.length === 0 && !seen) return undefined; // a newer question about another topic or place breaks it
     if (names.length > 0 && !seen) { found = ruleKey(names); seen = true; }
   }
@@ -2158,7 +2164,8 @@ export function rulesSaidIn(answers: readonly string[]): string[] {
 }
 /** The plain closed-word ask for a country's checked work-while-studying or stay-after-study rule, or undefined (anything extra keeps the model path). `place` = the closed key of the earlier questions' country. */
 export function guestRuleAsk(text: string, place?: string): { rule: CuratedFigure; stay: boolean; viaWork: boolean } | undefined {
-  const own = (text ?? "").slice(0, 600).replace(RULE_CARRY, "");
+  const own = (text ?? "").slice(0, 600).replace(RULE_CARRY, "").replace(/\bstay back\b/giu, "stay");
+  if (/(?<![\p{L}\p{M}])course\s*work(?![\p{L}\p{M}])/iu.test(own)) return undefined; // part of the studies, not a job
   if (own.length > 120 || /\d/u.test(own) || DISTRESS.test(own.toLowerCase()) || STAY_DISTRESS.test(own.toLowerCase())) return undefined;
   const words = ruleTokens(own);
   if (words.length === 0 || words.length > 14) return undefined;

@@ -369,11 +369,47 @@ test("w20: the country comes only from the latest earlier study question, not ca
     assert.ok(!ANY_RULE_LINE.some((l) => o.message.startsWith(l)), `${why} ${ctx.map((c) => c.q).join(" | ")}: ${o.message.slice(0, 80)}`);
   }
 });
+test("w20 safety: an earlier line that mixes studies with harm or a hard moment at home lends no country", async () => {
+  const { earlierRulePlace } = await import("../src/tools/catalog.js");
+  const mixed = ["ghar pe maar-peet hoti hai, study in Ireland", "my uncle touches me, can I study in Ireland", "मुझे घर में मारते हैं, आयरलैंड में पढ़ाई", "Ireland mein padhai, ghar mein jhagde hote hain, papa haath uthate hain",
+    "study in Ireland, ghar se bhaagna hai", "study in Ireland, someone is forcing me", "I want to study in Ireland because my family hurts me", "[name] study in Ireland", "masters in Ireland, I feel so alone"];
+  for (const bad of mixed) {
+    assert.equal(earlierRulePlace([bad]), undefined, bad);
+    assert.equal(earlierRulePlace(["Ireland masters cost for Indian students?", bad]), undefined, `${bad}: newest`);
+    assert.equal(earlierRulePlace([bad, "Ireland masters cost for Indian students?"]), undefined, `${bad}: older`);
+    for (const [why, decide] of DEC) {
+      const o = await guest("can I stay after graduating?", [{ q: bad, a: "x" }], { decide, modelFails: true });
+      assert.ok(!/What would you like to look at next|Aap aage kya dekhna|आप आगे क्या देखना/u.test(o.message) && o.chips.length === 0, `${why} ${bad}: no card ${o.message.slice(0, 80)}`);
+    }
+  }
+});
+test("w20 safety: harm told earlier keeps the rule line out even when the ask names the country itself; an ordinary earlier line does not", async () => {
+  const { toldHomeHarm } = await import("../src/tools/catalog.js");
+  for (const bad of ["ghar pe maar-peet hoti hai, study in Ireland", "my uncle touches me, can I study in Ireland", "मुझे घर में मारते हैं, आयरलैंड में पढ़ाई", "papa haath uthate hain", "study in Ireland, someone is forcing me", "घर में रोज़ झगड़ा होता है"]) {
+    assert.ok(toldHomeHarm([bad]), bad);
+    for (const [why, decide] of DEC) for (const q of ["Can I work in Ireland?", "can I stay after graduating in Ireland?", "how many hours per week?"]) {
+      const o = await guest(q, [{ q: "can I work in Ireland", a: "x" }, { q: bad, a: "x" }], { decide, modelFails: true });
+      assert.doesNotMatch(o.message, /Official rule|What would you like to look at next/u, `${why} ${bad} / ${q}`);
+    }
+  }
+  for (const fine of ["Ireland masters cost for Indian students?", "I want to join the air force", "is Canada safe for students?", "how do I beat the IELTS test?", "market size in Ireland", "maths and physics"]) assert.equal(toldHomeHarm([fine]), false, fine);
+});
+test("w20: plain study questions still lend their country; a PhD or a language course does not", async () => {
+  const { earlierRulePlace, guestRuleAsk } = await import("../src/tools/catalog.js");
+  for (const [q, key] of [["Ireland masters cost for Indian students?", "ie"], ["Are there scholarships for Indian students in Ireland?", "ie"], ["Tell me about studying in the Netherlands", "nl"], ["How do I apply for a masters in Germany?", "de"],
+    ["जर्मनी में पढ़ाई का खर्च कितना है?", "de"], ["Canada mein masters ka kharcha kitna hai?", "ca"], ["I want to study computer science in New Zealand", "nz"], ["What's the cost of a master's degree in the UK?", "uk"], ["आयरलैंड में मास्टर्स का खर्च कितना है?", "ie"]] as const) {
+    assert.equal(earlierRulePlace([q]), key, q);
+    assert.equal(earlierRulePlace([q, "how much does it cost?"]), key, `${q} + cost`);
+  }
+  for (const q of ["PhD fees in Ireland", "English language course in Ireland"]) assert.equal(earlierRulePlace([q]), undefined, q);
+  for (const q of ["can I do course work there", "can I do coursework there?"]) assert.equal(guestRuleAsk(q, "ie"), undefined, q);
+  assert.equal(guestRuleAsk("can I stay back after studies?", "ie")?.rule.id, "ie_stay");
+});
 test("w20: the 'after' must belong to the studies; both parts, a number or work-then-study keep the old path", async () => {
   for (const q of ["kaam ke baad padhai Canada", "can I work and stay after graduating in Canada", "can I work while studying and after graduating in Canada", "can I work in Ireland 9876543210"]) {
     const calls = { n: 0 };
     const o = await guest(q, IE_Q, { calls });
-    assert.ok(calls.n > 0 && !CARD.test(o.message.slice(0, 40)) || calls.n > 0, q);
+    assert.ok(!ANY_RULE_LINE.some((l) => o.message.startsWith(l)), `${q}: no card`);
     assert.ok(calls.n > 0, `${q}: model path`);
   }
   const post = await guest("can I work after graduation in Canada", [], { modelFails: true });
