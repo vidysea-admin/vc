@@ -85,7 +85,7 @@ for (const lang of LANGS) for (const [dn, decide] of DEC) test(`w19 T-12: ${lang
 });
 test("w19 T-12: the lead is true for the pair and derived from the tables", async () => {
   const o = await guest(OPEN.en, []);
-  assert.match(head(o.message).split("\n")[0]!, /^Both suit this degree; the real differences are cost and how long you can work after it\. Canada has the lower living money, and the work period can be as long in both\.$/u);
+  assert.match(head(o.message).split("\n")[0]!, /^The real differences between the two are cost and how long you can work after the degree\. Canada has the lower living money, and the work period can be as long in both\.$/u);
   const u = await guest("Compare masters in computer science in the UK and Canada for an Indian student", []);
   assert.match(head(u.message).split("\n")[0]!, /UK has the lower living money; Canada has the longer work period\./u, u.message);
   assert.match(head(u.message), /\nUK: many master's courses are 1 year of full-time study; then a Graduate visa of 18 months\.\n/u, u.message);
@@ -112,7 +112,7 @@ test("w19 T-12: the Australia fee cell says no range once, and is shorter", asyn
 });
 test("w19 T-12: a degree the code line does not cover keeps the old path", async () => {
   const o = await guest("Compare phd in Canada and Australia", []);
-  assert.doesNotMatch(o.message, /Both suit this degree/u, o.message);
+  assert.doesNotMatch(o.message, /The real differences between the two/u, o.message);
 });
 
 // ---- T-23 ----
@@ -120,11 +120,15 @@ const MBA: Record<(typeof LANGS)[number], (b: string) => string> = { en: (b) => 
 const STIFF = /jhukaav|bache hue paise|baki bachi|झुकाव|बची हुई रकम|no separate official MBA|MBA ka alag official|I have no MBA|nahi hai\. MBA/u;
 const CASES: [string, RegExp][] = [
   ["20", /^On this budget I would not lean towards either\.\nA one-year MBA in the UK costs about ₹32\.9–34 lakh for the whole course with living, at least about ₹12\.9 lakh more than the ₹20 lakh\.\nWhat could help: a scholarship, a higher budget, or a lower-fee course\.\n/u],
-  ["30", /^With ₹30 lakh the UK is closer, but it falls a little short\.\nA one-year MBA there costs about ₹32\.9–34 lakh for the whole course with living: about ₹2\.9 lakh more\.\n/u],
-  ["25", /^With ₹25 lakh the UK is closer, but it falls well short\.\nA one-year MBA there costs about ₹32\.9–34 lakh for the whole course with living: about ₹7\.9 lakh more\.\n/u],
+  ["30", /^With ₹30 lakh the UK is closer, but it falls a little short\.\nA one-year MBA there costs about ₹32\.9–34 lakh for the whole course with living: at least about ₹2\.9 lakh more\.\n/u],
+  ["25", /^With ₹25 lakh the UK is closer, but it falls well short\.\nA one-year MBA there costs about ₹32\.9–34 lakh for the whole course with living: at least about ₹7\.9 lakh more\.\n/u],
   ["33.5", /^With ₹33\.5 lakh, the UK is just within reach\.\nThe lower example costs about ₹32\.9 lakh with living, which fits; the higher one about ₹34 lakh, a little over\.\n/u],
   ["40", /^With ₹40 lakh, the UK fits\.\nA one-year MBA there costs about ₹32\.9–34 lakh for the whole course, with living\.\n/u],
-  ["60", /^Your ₹60 lakh covers both, so the money does not decide between them\.\nThe whole one-year UK MBA is about ₹32\.9–34 lakh, and Canada's first year about ₹46\.3 lakh\.\n/u],
+  ["34", /^With ₹34 lakh, the UK is just within reach\.\nThe lower example costs about ₹32\.9 lakh with living, which fits; the higher one about ₹34 lakh, right at your budget\.\n/u],
+  ["46", /^With ₹46 lakh, the UK fits\.\n/u],
+  ["95", /^Your ₹95 lakh covers both, so the money does not decide between them\.\n/u],
+  ["46.5", /^Your ₹46\.5 lakh covers the whole UK course, and in Canada the first year\.\n/u],
+  ["60", /^Your ₹60 lakh covers the whole UK course, and in Canada the first year\.\nThe whole one-year UK MBA is about ₹32\.9–34 lakh, and Canada's first year about ₹46\.3 lakh\.\n/u],
 ];
 for (const [b, re] of CASES) for (const [dn, decide] of DEC.slice(0, 2)) test(`w19 T-23: budget ${b} lakh, decide ${dn}: the verdict, the table and no stiff words`, async () => {
   for (const model of ["Tuition varies by university.", "I lean towards Canada, it is better.", ""]) {
@@ -147,7 +151,7 @@ test("w19 T-23: the same question in English, Hinglish and Hindi gives the same 
   for (const lang of LANGS) {
     const o = await guest(MBA[lang]("30"), []);
     assert.doesNotMatch(o.message, STIFF, o.message);
-    assert.match(o.message, lang === "hi" ? /^₹30 लाख में यूके ज़्यादा पास है, पर वहाँ भी थोड़ा कम पड़ेगा:\nएक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ₹32\.9–34 लाख, यानी लगभग ₹2\.9 लाख और चाहिए।\n/u : lang === "hi-Latn" ? /^₹30 lakh mein UK zyada paas hai, par wahan bhi thoda kam padega:\nek saal ka MBA rehne ke saath poore course ke liye lagbhag ₹32\.9–34 lakh, yaani lagbhag ₹2\.9 lakh aur chahiye\.\n/u : /^With ₹30 lakh the UK/u, o.message);
+    assert.match(o.message, lang === "hi" ? /^₹30 लाख में यूके ज़्यादा पास है, पर वहाँ भी थोड़ा कम पड़ेगा:\nएक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ₹32\.9–34 लाख, यानी कम से कम लगभग ₹2\.9 लाख और चाहिए।\n/u : lang === "hi-Latn" ? /^₹30 lakh mein UK zyada paas hai, par wahan bhi thoda kam padega:\nek saal ka MBA rehne ke saath poore course ke liye lagbhag ₹32\.9–34 lakh, yaani kam se kam lagbhag ₹2\.9 lakh aur chahiye\.\n/u : /^With ₹30 lakh the UK/u, o.message);
     assert.ok(Math.max(...o.message.split("\n\n")[0]!.split("\n").map((l) => l.length)) <= 160, o.message);
     if (lang !== "en") assert.match(o.message, lang === "hi" ? /\nऔर दूसरा साल हो तो उसका खर्च अलग।\n/u : /\nAur doosra saal ho to uska kharcha alag\.\n/u, o.message);
     const top = o.message.split("\n\n")[0]!;
@@ -185,4 +189,16 @@ test("w19 T-23: no stiff word anywhere in the lean family, and other MBA pairs g
     const pair = figuresForCompare(`UK or Canada ${lvl} cost, my budget`);
     for (const budget of ["30 lakh", "50 lakh"]) { const r = pairBudgetLean(pair, lang, `UK or Canada ${lvl} cost`, budget); assert.ok(r !== undefined && pair.length === 2, "lean made"); assert.doesNotMatch(r.message, STIFF, `${lang} ${lvl} ${budget}`); }
   }
+});
+test("w19 review: an Executive MBA never gets the regular MBA's fees, an online application beside the MBA still does", async () => {
+  for (const q of ["UK or Canada for an Executive MBA? My budget is 30 lakh", "UK or Canada for an EMBA? My budget is 30 lakh", "UK ya Canada, online MBA ke liye kaunsa better hai? budget 30 lakh hai"]) {
+    const o = await guest(q, []);
+    assert.doesNotMatch(o.message, /Teesside|48,222|What a full-time MBA costs|full-time MBA ka kharcha/u, o.message);
+  }
+  assert.match((await guest("UK or Canada for an MBA? I can apply online. My budget is 30 lakh", [])).message, /Teesside/u);
+});
+test("w19 review: an MBA compare of another pair is not given a plain master's length", async () => {
+  const o = await guest("Compare MBA in Canada and Australia", []);
+  assert.doesNotMatch(o.message, /a master's takes/u, o.message);
+  assert.match(o.message, /post-graduation work permit of up to 3 years/u, o.message);
 });

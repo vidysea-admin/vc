@@ -1280,11 +1280,11 @@ export const PAIR_OPEN_QUESTION: Readonly<Record<Lang, string>> = L3("What is yo
 export function pairOpenCompare(question: string, pair: readonly CuratedFigure[], feeText: string, lang: Lang): { message: string; question: string; sources: Source[] } | undefined {
   const t = (question ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, ""), level = feesLevel(feeText);
   if (pair.length !== 2 || level === undefined || !openDegreeCompare(t) || pair.some((f) => PAIR_SHORT[f.id] === undefined || LEAN_STAY_RULE[f.id] === undefined)) return undefined;
-  const rules = pair.map((f) => STAY_RULES.find((r) => r.id === LEAN_STAY_RULE[f.id])), lengths = level === "master" && pair.every((f) => PAIR_LENGTH[f.id] !== undefined) ? pair.map((f) => PAIR_LENGTH[f.id]!) : undefined;
+  const rules = pair.map((f) => STAY_RULES.find((r) => r.id === LEAN_STAY_RULE[f.id])), lengths = level === "master" && !asksMba(level, t) && pair.every((f) => PAIR_LENGTH[f.id] !== undefined) ? pair.map((f) => PAIR_LENGTH[f.id]!) : undefined;
   if (rules.some((r) => r === undefined)) return undefined;
   const rows = pair.map((f, i) => ({ name: PAIR_SHORT[f.id]!.name[lang], live: PAIR_SHORT[f.id]!.year * RUPEES[PAIR_SHORT[f.id]!.cur]!, months: STAY_MONTHS[rules[i]!.id]![level], phrase: STAY_SHORT[rules[i]!.id]![level][lang] }));
   const low = rows[0]!.live <= rows[1]!.live ? rows[0]! : rows[1]!, longer = rows[0]!.months === rows[1]!.months ? undefined : rows[0]!.months > rows[1]!.months ? rows[0]! : rows[1]!;
-  const lead = dmy("Both suit this degree; the real differences are cost and how long you can work after it.", "Dono is degree ke liye theek hain; asli fark kharche mein aur padhai ke baad kitna kaam kar sakte hain, isme hai.", "दोनों इस डिग्री के लिए ठीक हैं; असली फर्क खर्च में और पढ़ाई के बाद कितना काम कर सकते हैं, इसमें है।", lang);
+  const lead = dmy("The real differences between the two are cost and how long you can work after the degree.", "Dono mein asli fark do hain: kharcha, aur degree ke baad kitne samay tak kaam kar sakte hain.", "दोनों में असली फर्क दो हैं: खर्च, और डिग्री के बाद कितने समय तक काम कर सकते हैं।", lang);
   const why = longer === undefined ? dmy(`${low.name} has the lower living money, and the work period can be as long in both.`, `${low.name} mein rehna sasta hai, aur kaam karne ka samay dono mein utna hi lamba ho sakta hai.`, `${low.name} में रहना सस्ता है, और काम करने का समय दोनों में उतना ही लंबा हो सकता है।`, lang)
     : longer === low ? dmy(`${low.name} has the lower living money and the longer work period.`, `${low.name} mein rehna sasta hai aur kaam karne ka samay bhi lamba hai.`, `${low.name} में रहना सस्ता है और काम करने का समय भी लंबा है।`, lang)
     : dmy(`${low.name} has the lower living money; ${longer.name} has the longer work period.`, `${low.name} mein rehna sasta hai; ${longer.name} mein kaam karne ka samay lamba hai.`, `${low.name} में रहना सस्ता है; ${longer.name} में काम करने का समय लंबा है।`, lang);
@@ -1305,7 +1305,9 @@ const MBA_UK_EXAMPLES: readonly { readonly at: string; readonly gbp: number; rea
   { at: "Teesside University", gbp: 17000, url: "https://www.tees.ac.uk/sections/international/fees.cfm" },
   { at: "University of Derby", gbp: 18000, url: "https://www.derby.ac.uk/postgraduate/business-courses/mba" },
 ]);
-const isUkCaMba = (pair: readonly CuratedFigure[], text: string): boolean => pair.length === 2 && pair.some((f) => f.id === "uk_living_funds") && pair.some((f) => f.id === "ca_living_funds") && asksMba(feesLevel(text) ?? "", text);
+/** An Executive MBA is another product with other fees: the regular-MBA figures are never shown for it. */
+const EXECUTIVE_MBA = /\b(?:executive|e-?mba)\b|\b(?:part[\s-]?time|online|distance)\s+mba\b|एग्ज\u093C?ीक्यूटिव|एक्ज\u093C?ीक्यूटिव/iu;
+const isUkCaMba = (pair: readonly CuratedFigure[], text: string): boolean => pair.length === 2 && pair.some((f) => f.id === "uk_living_funds") && pair.some((f) => f.id === "ca_living_funds") && !EXECUTIVE_MBA.test(text.normalize("NFC")) && asksMba(feesLevel(text) ?? "", text);
 function mbaSums(): { ukLive: number; caLive: number; ukFee: number[]; caFee: number; ukTot: [number, number]; caTot: number } {
   const ukLive = PAIR_SHORT.uk_living_funds!.year * RUPEES.GBP!, caLive = PAIR_SHORT.ca_living_funds!.year * RUPEES.CAD!;
   const ukFee = MBA_UK_EXAMPLES.map((x) => x.gbp * RUPEES.GBP!), caFee = MBA_CA_FEE * RUPEES.CAD!;
@@ -1342,19 +1344,20 @@ function mbaLean(lang: Lang, own: number, text: string): PairLean {
   const span = budgetSpan(text), plain = rs(own), B = span === "year" ? dmy(`${plain} a year`, `saal ke ${plain}`, `साल के ${plain}`, lang) : plain;
   const [uLow, uHigh] = m.ukTot, ukR = uLow === uHigh ? rs(uLow) : rr(uLow, uHigh), gap = uLow - own, small = gap <= 500_000;
   const ukCase = own >= m.caTot ? "both" : own >= uHigh ? "uk" : own >= uLow ? "edge" : gap > 1_000_000 ? "far" : "short";
+  const bothFull = span === "year" || own >= 2 * m.caTot, atHigh = lakhs(uHigh) === lakhs(own);
   const first = {
-    both: dmy(`Your ${B} covers both, so the money does not decide between them.\nThe whole one-year UK MBA is about ${ukR}, and Canada's first year about ${rs(m.caTot)}.`,
-      `${B} mein dono aa jaate hain, isliye paisa dono mein se ek chunne ki wajah nahi banta.\nUK ka poora ek saal ka MBA lagbhag ${ukR} aur Canada ka pehla saal lagbhag ${rs(m.caTot)} hai.`,
-      `${B} में दोनों आ जाते हैं, इसलिए पैसा दोनों में से एक चुनने की वजह नहीं बनता।\nयूके का पूरा एक साल का MBA लगभग ${ukR} और कनाडा का पहला साल लगभग ${rs(m.caTot)} है।`, lang),
+    both: dmy(`${bothFull ? `Your ${B} covers both, so the money does not decide between them.` : `Your ${B} covers the whole UK course, and in Canada the first year.`}\nThe whole one-year UK MBA is about ${ukR}, and Canada's first year about ${rs(m.caTot)}.`,
+      `${bothFull ? `${B} mein dono aa jaate hain, isliye paisa dono mein se ek chunne ki wajah nahi banta.` : `${B} mein UK ka poora course aa jaata hai, aur Canada ka pehla saal.`}\nUK ka poora ek saal ka MBA lagbhag ${ukR} aur Canada ka pehla saal lagbhag ${rs(m.caTot)} hai.`,
+      `${bothFull ? `${B} में दोनों आ जाते हैं, इसलिए पैसा दोनों में से एक चुनने की वजह नहीं बनता।` : `${B} में यूके का पूरा कोर्स आ जाता है, और कनाडा का पहला साल।`}\nयूके का पूरा एक साल का MBA लगभग ${ukR} और कनाडा का पहला साल लगभग ${rs(m.caTot)} है।`, lang),
     uk: dmy(`With ${B}, the UK fits.\nA one-year MBA there costs about ${ukR} for the whole course, with living.`,
       `${B} mein UK aa jaata hai.\nWahan ek saal ka MBA rehne ke saath poore course ke liye lagbhag ${ukR} padta hai.`,
       `${B} में यूके आ जाता है।\nवहाँ एक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ${ukR} पड़ता है।`, lang),
-    edge: dmy(`With ${B}, the UK is just within reach.\nThe lower example costs about ${rs(uLow)} with living, which fits; the higher one about ${rs(uHigh)}, a little over.`,
-      `${B} mein UK lagbhag haath mein hai.\nKam fees wala udaharan rehne ke saath lagbhag ${rs(uLow)} padta hai, jo aa jaata hai; zyada fees wala lagbhag ${rs(uHigh)}, thoda upar.`,
-      `${B} में यूके लगभग पहुँच में है।\nकम फीस वाला उदाहरण रहने के साथ लगभग ${rs(uLow)} पड़ता है, जो आ जाता है; ज़्यादा फीस वाला लगभग ${rs(uHigh)}, थोड़ा ऊपर।`, lang),
-    short: dmy(`With ${B} the UK is closer, but it falls ${small ? "a little" : "well"} short.\nA one-year MBA there costs about ${ukR} for the whole course with living: about ${rs(gap)} more.`,
-      `${B} mein UK zyada paas hai, par wahan bhi ${small ? "thoda" : "kaafi"} kam padega:\nek saal ka MBA rehne ke saath poore course ke liye lagbhag ${ukR}, yaani lagbhag ${rs(gap)} aur chahiye.`,
-      `${B} में यूके ज़्यादा पास है, पर वहाँ भी ${small ? "थोड़ा" : "काफ़ी"} कम पड़ेगा:\nएक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ${ukR}, यानी लगभग ${rs(gap)} और चाहिए।`, lang),
+    edge: dmy(`With ${B}, the UK is just within reach.\nThe lower example costs about ${rs(uLow)} with living, which fits; the higher one about ${rs(uHigh)}, ${atHigh ? "right at your budget" : "a little over"}.`,
+      `${B} mein UK lagbhag haath mein hai.\nKam fees wala udaharan rehne ke saath lagbhag ${rs(uLow)} padta hai, jo aa jaata hai; zyada fees wala lagbhag ${rs(uHigh)}, ${atHigh ? "bilkul aapke budget jitna" : "thoda upar"}.`,
+      `${B} में यूके लगभग पहुँच में है।\nकम फीस वाला उदाहरण रहने के साथ लगभग ${rs(uLow)} पड़ता है, जो आ जाता है; ज़्यादा फीस वाला लगभग ${rs(uHigh)}, ${atHigh ? "ठीक आपके बजट जितना" : "थोड़ा ऊपर"}।`, lang),
+    short: dmy(`With ${B} the UK is closer, but it falls ${small ? "a little" : "well"} short.\nA one-year MBA there costs about ${ukR} for the whole course with living: at least about ${rs(gap)} more.`,
+      `${B} mein UK zyada paas hai, par wahan bhi ${small ? "thoda" : "kaafi"} kam padega:\nek saal ka MBA rehne ke saath poore course ke liye lagbhag ${ukR}, yaani kam se kam lagbhag ${rs(gap)} aur chahiye.`,
+      `${B} में यूके ज़्यादा पास है, पर वहाँ भी ${small ? "थोड़ा" : "काफ़ी"} कम पड़ेगा:\nएक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ${ukR}, यानी कम से कम लगभग ${rs(gap)} और चाहिए।`, lang),
     far: dmy(`On this budget I would not lean towards either.\nA one-year MBA in the UK costs about ${ukR} for the whole course with living, at least about ${rs(gap)} more than the ${B}.\nWhat could help: a scholarship, a higher budget, or a lower-fee course.`,
       `Is budget par dono mein se kisi ek ko behtar kehna mushkil hai.\nUK mein ek saal ka MBA rehne ke saath poore course ke liye lagbhag ${ukR} padta hai, ${B} se kam se kam lagbhag ${rs(gap)} zyada.\nKya madad karega: scholarship, zyada budget ya kam fees wala course.`,
       `इस बजट पर दोनों में से किसी एक को बेहतर कहना मुश्किल है।\nयूके में एक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ${ukR} पड़ता है, ${B} से कम से कम लगभग ${rs(gap)} ज़्यादा।\nक्या मदद करेगा: स्कॉलरशिप, ज़्यादा बजट या कम फीस वाला कोर्स।`, lang),
