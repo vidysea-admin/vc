@@ -2201,6 +2201,99 @@ export function ruleNextChips(ruleId: string, stay: boolean, lang: Lang, asked: 
   const question = k === 0 ? `What would you like to look at next: ${join("or")}?` : k === 1 ? `Aap aage kya dekhna chahenge: ${join("ya")}?` : `आप आगे क्या देखना चाहेंगे: ${join("या")}?`;
   return { question, chips: items.map((i) => i.chip) };
 }
+// ---- 30 Dec 2026 (w21 visa, T-16): "how much money must I show for the <country> student visa" is one checked card (the living-money figures above), the same on every device. ----
+// The card says the amount in rupees first, that it is only the living money (fees and travel come on top), how it is shown where the figures above say so, and the source with its date. No model call.
+const VISAFUND_WORD = W(String.raw`\bvis+a+s?\b|\bvija\b|वीजा|वीसा`);
+const VISA_FUNDS_SELF = W(String.raw`\bblocked\s+account|\bsperrkonto|ब्लॉक्ड\s*अकाउंट|\b(?:proof|evidence)\s+of\s+(?:funds?|finances?|financial\s+\w+|money)|\bfinancial\s+(?:proof|evidence|requirements?)|\bvisa\s+funds?\b|\bfunds?\s+(?:for|needed\s+for|required\s+for)\s+(?:[a-z]+\s+){0,4}visa|प्रूफ\s*ऑफ\s*फंड`);
+const VISA_FUNDS_SHOW = W(String.raw`\b(?:money|funds?|balance|savings|amount|paisa|paise|rakam)\b[^?.!।]{0,50}\b(?:show\w*|prove|proof|dikha\w*|dikhan\w*|required|needed|need|chah?i+y?e+)\b|\b(?:show\w*|prove|dikha\w*|dikhan\w*)\b[^?.!।]{0,50}\b(?:money|funds?|balance|savings|amount|paisa|paise|rakam)\b|\bbank\s+balance\b|(?:पैस[ाे]|रकम|फंड|बैलेंस|बैंक)[^?।]{0,50}(?:दिखा|चाहिए)|दिखा[^?।]{0,50}(?:पैस[ाे]|रकम|फंड|बैलेंस|बैंक)`);
+// The guest's own money, own application, adequacy ("is it enough"), the time or the documents are other questions.
+const VISA_FUNDS_OTHER = W(String.raw`\bi\s+(?:have(?!\s+to\b)|got|am\s+having)\b|\bi'?ve\b|\bmy\s+(?:own\s+|current\s+)?(?:bank|balance|savings|account|application|loan|parents?|family|father|mother|documents?|status|case|file)\b|\b(?:mera|meri|mere(?!\s+liye\b))\b|\benough\b|\bsufficient\b|\bka+fi\b|\bprocessing\b|\btime\b|\bdays?\b|\bdocuments?\b|मेरे(?!\s*लिए)|मेरा|मेरी|काफी|पर्याप्त|दस्तावेज|कितने\s*दिन`);
+const VISA_FIG_OF: Readonly<Record<string, string>> = { de: "de_blocked_account", uk: "uk_living_funds", ca: "ca_living_funds", nz: "nz_living_funds", ie: "ie_living_funds", au: "au_living_funds" };
+const VISA_FOLLOW_WORDS: ReadonlySet<string> = new Set(("aur and also what about how for the same ke liye ka ki me mein bhi kya " + "और भी क्या के लिए का की में").split(" "));
+/** The figure of a plain "how much money must I show for the visa" ask (a carry text is not read), or undefined (the visa fee, the total cost, a tourist visa, two countries, one's own money all keep their own path). */
+function visaFundsFigure(text: string): CuratedFigure | undefined {
+  const own = ownWords(text).replace(RULE_CARRY, "").slice(0, 400).normalize("NFC").replace(/\u093C/gu, "").replace(/\s+/gu, " ").trim(), t = own.toLowerCase();
+  if (own === "" || own.length > 160 || own.split(" ").length > 24 || /\d/u.test(own.replace(/(?<!\d)20(?:2[6-9]|3\d)(?!\d)/gu, " ")) || VISA_FUNDS_OTHER.test(t) || toldHomeHarm([own])) return undefined; // a home-harm line beside the ask never gets a money card
+  if (!(VISA_FUNDS_SELF.test(t) || (VISAFUND_WORD.test(t) && VISA_FUNDS_SHOW.test(t)))) return undefined;
+  return figureFor(`how much money ${own.replace(/\bsavings\b/giu, "money")}`); // figureFor wants a "how much" and "money": "do I have to show savings for ..." is the same ask
+}
+const VISA_PLAIN_WORDS: ReadonlySet<string> = new Set(("how much many money funds fund balance bank savings amount proof evidence of the a an is are do does did have has to i we you must should need needs needed required require show shown showing prove for in my at and or also what which when kind it be get getting visa visas student students study studying studies " +
+  "blocked account sperrkonto financial requirement requirements finances minimum total least about first year one new zealand united kingdom states please tell me can " +
+  "kitna kitne kitni kya kaun kab kaise kahan paisa paise rakam dikhana dikhane dikhani dikhaana dikhaane hota hote hoti hai hain hoga honge hogi padta padte padenge padega chahiye chaiye ke ki ka liye mein me par se aur bhi mere mujhe hume vija ko batao " +
+  "वीजा वीसा स्टूडेंट छात्र पढ़ाई के की का लिए में पर से और भी को कितना कितने कितनी क्या पैसा पैसे रकम फंड बैंक बैलेंस दिखाना दिखाने दिखानी होता होते होती है हैं होगा होंगे होगी पड़ता पड़ते पड़ेगा पड़ेंगे चाहिए मुझे मेरे हमें ब्लॉक्ड अकाउंट प्रूफ ऑफ न्यूज़ीलैंड न्यूजीलैंड").normalize("NFC").replace(/\u093C/gu, "").split(" "));
+/** True when every word of the text is a plain visa-money word or a country: nothing in it can be a name, a place or a private line, so it may be answered when the privacy judge is silent. */
+export function visaFundsPlain(text: string): boolean {
+  const own = text.slice(0, 400).normalize("NFC").replace(/\u093C/gu, "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]+/gu, " ").split(/\s+/u).filter((w) => w !== "");
+  return own.length > 0 && own.every((w) => VISA_PLAIN_WORDS.has(w) || /^20(?:2[6-9]|3\d)$/u.test(w) || (w.length > 1 && countriesInLocalized(w).length > 0));
+}
+/** True when one of the guest's own earlier questions (the newest that is not a bare "and for Germany?") was this ask, so a bare "aur Germany ke liye?" is the same ask for another country. */
+export function visaFundsEarlier(earlier: readonly string[]): boolean {
+  for (const q of [...earlier].reverse().slice(0, 4)) {
+    if (visaFundsFigure(q) !== undefined) return true;
+    if (!visaFollowKey(q)) return false;
+  }
+  return false;
+}
+function visaFollowKey(text: string): string | undefined {
+  const own = ownWords(text).replace(RULE_CARRY, "").slice(0, 120).normalize("NFC").replace(/\u093C/gu, "").toLowerCase().replace(/[^\p{L}\p{M}\s]+/gu, " ").split(/\s+/u).filter((w) => w !== "");
+  if (own.length === 0 || own.length > 8) return undefined;
+  const names = new Set<string>();
+  for (const w of own) { if (VISA_FOLLOW_WORDS.has(w)) continue; const c = countriesInLocalized(w).filter((x) => x !== "india"); if (c.length === 0) return undefined; c.forEach((x) => names.add(x)); }
+  return ruleKey([...names]);
+}
+const VISA_MONTHS_HI = ["जनवरी", "फरवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"];
+const visaDate = (iso: string, lang: Lang): string => { const [y, m, d] = iso.split("-").map(Number) as [number, number, number]; return lang === "hi" ? `${d} ${VISA_MONTHS_HI[m - 1]} ${y}` : readOn(iso, "en"); };
+interface VisaWords { readonly noun: Readonly<Record<Lang, string>>; readonly local: Readonly<Record<Lang, string>>; readonly period: Readonly<Record<Lang, string>>; readonly how?: Readonly<Record<Lang, string>>; readonly by: Readonly<Record<Lang, string>> }
+const VISA_WORDS: Readonly<Record<string, VisaWords>> = Object.freeze({
+  de_blocked_account: { noun: { en: "the blocked account amount to show", "hi-Latn": "blocked account mein dikhane wali rakam", hi: "ब्लॉक्ड अकाउंट में दिखाई जाने वाली रकम" }, local: { en: "€11,904", "hi-Latn": "€11,904", hi: "11,904 यूरो" },
+    period: { en: "the first year", "hi-Latn": "pehle saal", hi: "पहले साल" },
+    how: { en: "In Germany it is shown as a blocked account (Sperrkonto), from which at most €992 is released each month; a sponsor's formal obligation letter or a scholarship can be used instead.", "hi-Latn": "Germany mein ise blocked account (Sperrkonto) ke roop mein dikhaya jata hai, jisme se har mahine zyada se zyada €992 milte hain; iski jagah sponsor ka formal obligation letter ya scholarship bhi chal sakti hai.", hi: "जर्मनी में इसे ब्लॉक्ड अकाउंट के रूप में दिखाया जाता है, जिसमें से हर महीने ज़्यादा से ज़्यादा 992 यूरो निकाले जा सकते हैं; इसकी जगह स्पॉन्सर का औपचारिक दायित्व पत्र या स्कॉलरशिप भी दी जा सकती है।" },
+    by: { en: "German Missions in India", "hi-Latn": "German Missions in India", hi: "भारत में जर्मन मिशन" } },
+  ie_living_funds: { noun: { en: "the evidence of funds to show", "hi-Latn": "evidence of funds ke roop mein dikhane wali rakam", hi: "पैसों के सबूत के रूप में दिखाई जाने वाली रकम" }, local: { en: "€10,000", "hi-Latn": "€10,000", hi: "10,000 यूरो" },
+    period: { en: "each academic year", "hi-Latn": "har academic year", hi: "हर शैक्षणिक साल" },
+    how: { en: "In Ireland it is shown as evidence of funds: immediate access to at least that amount for each academic year.", "hi-Latn": "Ireland mein ise evidence of funds ke roop mein dikhaya jata hai: har academic year ke liye kam se kam itni rakam turant uplabdh honi chahiye.", hi: "आयरलैंड में इसे पैसों के सबूत के रूप में दिखाया जाता है: हर शैक्षणिक साल के लिए कम से कम इतनी रकम तुरंत उपलब्ध होनी चाहिए।" },
+    by: { en: "Immigration Service Delivery, Ireland", "hi-Latn": "Immigration Service Delivery, Ireland", hi: "आयरलैंड का इमिग्रेशन विभाग" } },
+  au_living_funds: { noun: { en: "the proof of funds to show", "hi-Latn": "dikhane wali rakam", hi: "दिखाई जाने वाली रकम" }, local: { en: "AUD 29,710", "hi-Latn": "AUD 29,710", hi: "29,710 ऑस्ट्रेलियाई डॉलर" },
+    period: { en: "12 months", "hi-Latn": "12 mahine", hi: "12 महीने" },
+    how: { en: "In Australia the money can also be shown through an education loan, a scholarship, or a parent's or partner's yearly income above the set limit.", "hi-Latn": "Australia mein yeh paisa education loan, scholarship, ya mata-pita ya partner ki tay seema se zyada saalana income se bhi dikhaya ja sakta hai.", hi: "ऑस्ट्रेलिया में यह पैसा एजुकेशन लोन, स्कॉलरशिप, या माता-पिता या पार्टनर की तय सीमा से ज़्यादा सालाना आय से भी दिखाया जा सकता है।" },
+    by: { en: "Australian Government", "hi-Latn": "Australian Government", hi: "ऑस्ट्रेलिया सरकार" } },
+  uk_living_funds: { noun: { en: "the living money to show", "hi-Latn": "dikhane wala rehne ka paisa", hi: "दिखाया जाने वाला रहने का पैसा" }, local: { en: "£1,203 a month outside London, £1,570 a month in London, for up to 9 months", "hi-Latn": "London ke bahar £1,203 mahina, London mein £1,570 mahina, zyada se zyada 9 mahine ke liye", hi: "लंदन के बाहर 1,203 पाउंड महीना, लंदन में 1,570 पाउंड महीना, ज़्यादा से ज़्यादा 9 महीने के लिए" },
+    period: { en: "up to 9 months", "hi-Latn": "zyada se zyada 9 mahine", hi: "ज़्यादा से ज़्यादा 9 महीने" },
+    how: { en: "In the UK the money must be held in the account for at least 28 days in a row.", "hi-Latn": "UK mein yeh paisa kam se kam 28 din lagatar account mein rehna chahiye.", hi: "यूके में यह पैसा कम से कम 28 दिन लगातार खाते में रहना चाहिए।" },
+    by: { en: "GOV.UK", "hi-Latn": "GOV.UK", hi: "यूके सरकार" } },
+  ca_living_funds: { noun: { en: "the proof of funds to show", "hi-Latn": "dikhane wali rakam", hi: "दिखाई जाने वाली रकम" }, local: { en: "CAN$23,448 outside Quebec", "hi-Latn": "Quebec ke bahar CAN$23,448", hi: "क्यूबेक के बाहर 23,448 कनाडाई डॉलर" },
+    period: { en: "a year", "hi-Latn": "ek saal", hi: "एक साल" }, by: { en: "Canada.ca", "hi-Latn": "Canada.ca", hi: "कनाडा सरकार" } },
+  nz_living_funds: { noun: { en: "the proof of funds to show", "hi-Latn": "dikhane wali rakam", hi: "दिखाई जाने वाली रकम" }, local: { en: "NZD 20,000 for study of 1 year or more", "hi-Latn": "1 saal ya usse lambi padhai ke liye NZD 20,000", hi: "1 साल या उससे लंबी पढ़ाई के लिए 20,000 न्यूज़ीलैंड डॉलर" },
+    period: { en: "a year", "hi-Latn": "ek saal", hi: "एक साल" }, by: { en: "Immigration New Zealand", "hi-Latn": "Immigration New Zealand", hi: "न्यूज़ीलैंड इमिग्रेशन" } },
+});
+/** The visa-money card for one curated figure in one language, with its source, and up to 3 next chips (cost, working while studying, scholarships) that other checked cards answer. `asked` = the kinds the guest already asked. */
+export function visaFundsCard(fig: CuratedFigure, lang: Lang, asked: readonly string[] = []): { message: string; sources: Source[]; chips: { label: string; ask: string }[]; id: string } | undefined {
+  const w = VISA_WORDS[fig.id], short = PAIR_SHORT[fig.id], key = fig.id.split("_")[0]!, p = WORK_NEXT_PLACE[key], base = workNextChips(key, lang);
+  if (!w || !short || !p || !base) return undefined;
+  const k = lang === "hi" ? 2 : lang === "hi-Latn" ? 1 : 0, lakh = lang === "hi" ? "लाख" : "lakh", rate = RUPEES[short.cur]!;
+  const rup = (v: number): string => `₹${lakhs(v * rate)} ${lakh}`;
+  const money = fig.id === "uk_living_funds"
+    ? dmy(`about ${rup(1203 * 9)} outside London or ${rup(1570 * 9)} in London (${w.local.en})`, `London ke bahar lagbhag ${rup(1203 * 9)} ya London mein ${rup(1570 * 9)} (${w.local["hi-Latn"]})`, `लंदन के बाहर लगभग ${rup(1203 * 9)} या लंदन में ${rup(1570 * 9)} (${w.local.hi})`, lang)
+    : dmy(`about ${rup(short.year)} (${w.local.en})`, `lagbhag ${rup(short.year)} (${w.local["hi-Latn"]})`, `लगभग ${rup(short.year)} (${w.local.hi})`, lang);
+  const [en, hl, hi] = p, name = short.name[lang];
+  const lead = dmy(`For the ${name} student visa, ${w.noun.en} is ${money}.`, `${name} student visa ke liye ${w.noun["hi-Latn"]} ${money} hai.`, `${name} के स्टूडेंट वीज़ा के लिए ${w.noun.hi} ${money} है।`, lang);
+  const only = dmy(`This is only the money for living for ${w.period.en}. The first year's tuition fee, if the university charges one, and your travel come on top.`,
+    `Yeh sirf ${w.period["hi-Latn"]} ke rehne ka paisa hai. Pehle saal ki tuition fee, agar university leti hai, aur aapka travel iske upar alag se aate hain.`,
+    `यह सिर्फ़ ${w.period.hi} के रहने का पैसा है। पहले साल की ट्यूशन फीस, अगर यूनिवर्सिटी लेती है, और आपकी यात्रा का खर्च इसके ऊपर अलग से आते हैं।`, lang);
+  const src = dmy(`Source: ${w.by.en}, checked ${visaDate(fig.asOf, "en")}. Rupee amounts use the rate of 22 Dec 2026.`, `Source: ${w.by["hi-Latn"]}, ${visaDate(fig.asOf, "en")} ko dekha. Rupee ka hisaab 22 Dec 2026 ki dar se hai.`, `स्रोत: ${w.by.hi}, ${visaDate(fig.asOf, "hi")} को देखा। रुपये का हिसाब 22 दिसंबर 2026 की दर से है।`, lang);
+  const items = [{ kind: "cost", name: ["the total cost", "kul kharch", "कुल खर्च"][k]!, chip: base.chips[1]! }, { kind: "work", name: ["working while studying", "padhai ke saath kaam", "पढ़ाई के साथ काम"][k]!, chip: [{ label: "Working while studying", ask: `Can I work part time in ${en}?` }, { label: "Padhai ke saath kaam", ask: `${hl} mein kaam kar sakte hain?` }, { label: "पढ़ाई के साथ काम", ask: `${hi} में काम कर सकते हैं?` }][k]! },
+    { kind: "scholarships", name: ["scholarships", "scholarships", "स्कॉलरशिप"][k]!, chip: base.chips[2]! }].filter((i) => !asked.includes(i.kind));
+  const nameOf = items.map((i) => i.name), or = ["or", "ya", "या"][k]!;
+  const list = nameOf.length <= 1 ? (nameOf[0] ?? "") : `${nameOf.slice(0, -1).join(", ")} ${or} ${nameOf.at(-1)}`;
+  const ask = items.length === 0 ? "" : [`What would you like to look at next: ${list}?`, `Aap aage kya dekhna chahenge: ${list}?`, `आप आगे क्या देखना चाहेंगे: ${list}?`][k]!;
+  const how = w.how?.[lang];
+  return { id: fig.id, message: [lead, only, how ?? "", src, ask].filter((x) => x !== "").join("\n\n"), sources: [workSource(fig)], chips: items.map((i) => i.chip) };
+}
+/** The card for a guest's visa-money ask, or for a bare "and for Germany?" after one (`earlierVisa`); undefined for anything else (it keeps its path). */
+export function visaFundsReply(text: string, lang: Lang, earlierVisa = false, asked: readonly string[] = []): ReturnType<typeof visaFundsCard> {
+  const fig = visaFundsFigure(text) ?? (earlierVisa ? FIGURES.find((f) => f.id === VISA_FIG_OF[visaFollowKey(text) ?? ""]) : undefined);
+  return fig ? visaFundsCard(fig, lang, asked) : undefined;
+}
 // ---- 28 Dec 2026 (T-13): how to apply to a German university from India. Each page below was opened on 28 Dec 2026 (aps-india.de, uni-assist.de). ----
 // Not stated on any page that could be read that day, so left out on purpose: the visa fee (the mission's page refused automated reading), health insurance
 // rules (DAAD refused), APS India's fee amount (the pages say only "non-refundable") and uni-assist's own deadlines (each university sets its own).
