@@ -234,7 +234,7 @@ test("shortlist retry: every search times out: the chat says the search did not 
 });
 
 test("shortlist retry: a refusal or an unreadable body is not asked again", async () => {
-  for (const e of [new Error("site search status 503"), new SyntaxError("Unexpected token")]) {
+  for (const e of [new Error("site search status 503"), new SyntaxError("Unexpected token"), new TypeError("fetch failed")]) {
     const s = site(() => e);
     const out = await student(KASSEL_ASK, { ...s.deps, ...deciding(dec()) });
     assert.equal(s.asked.length, 2, e.message);
@@ -244,16 +244,34 @@ test("shortlist retry: a refusal or an unreadable body is not asked again", asyn
 
 test("shortlist retry: with too little turn time left after the first wait there is no extra call", async () => {
   const s = site(() => waitedOut());
-  const out = await student(KASSEL_ASK, { ...s.deps, ...deciding(dec()) }, vy, { remainingMs: () => (s.asked.length >= 2 ? 4_500 : 20_000) });
+  const out = await student(KASSEL_ASK, { ...s.deps, ...deciding(dec()) }, vy, { remainingMs: () => (s.asked.length >= 2 ? 6_900 : 20_000) });
   assert.equal(s.asked.length, 2);
   assert.match(out.response.message, /did not answer just now/);
 });
 
-test("shortlist retry: the extra call gets the turn time that is left, never more than the shortlist limit", async () => {
+test("shortlist retry: the extra call gets the turn time that is left less 3 s for the reply, never more than the shortlist limit", async () => {
   const s = site((q) => (s.asked.length >= 3 ? body(KASSEL) : waitedOut()));
   await student(KASSEL_ASK, { ...s.deps, ...deciding(dec()) }, vy, { remainingMs: () => (s.asked.length >= 2 ? 7_000 : 20_000) });
   assert.equal(s.asked.length, 3);
-  assert.equal(s.asked[2]!.timeoutMs, 6_000);
+  assert.equal(s.asked[2]!.timeoutMs, 4_000);
+  const l = site(() => (l.asked.length >= 3 ? body(KASSEL) : waitedOut()));
+  await student(KASSEL_ASK, { ...l.deps, ...deciding(dec()) }, vy, { remainingMs: () => 60_000 });
+  assert.equal(l.asked[2]!.timeoutMs, 10_000);
+});
+
+test("shortlist retry: a TimeoutError counts as a wait that ran out too", async () => {
+  const s = site(() => (s.asked.length >= 3 ? body(KASSEL) : Object.assign(new Error("timed out"), { name: "TimeoutError" })));
+  const out = await student(KASSEL_ASK, { ...s.deps, ...deciding(dec()) });
+  assert.equal(s.asked.length, 3);
+  assert.deepEqual(ids(out.response.ui), [hex(11)], out.response.message);
+});
+
+test("shortlist retry: a second answer that holds only another university gives no card for it", async () => {
+  const other = { id: hex(77), name: "University of Hildesheim", city: "Hildesheim", country: "Germany", courses: [course(78, "Master of Science in Computer Science")] };
+  const s = site(() => (s.asked.length >= 3 ? body(other) : waitedOut()));
+  const out = await student(KASSEL_ASK, { ...s.deps, ...deciding(dec()) });
+  assert.equal(picks(out.response.ui).length, 0, out.response.message);
+  assert.doesNotMatch(out.response.message, /Hildesheim/u);
 });
 
 test("shortlist retry: a quick search that came in late is used before another call is made", async () => {

@@ -8652,8 +8652,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const same = (a: ShortlistPick, b: ShortlistPick): boolean => exploreWords(called(a)) === exploreWords(called(b));
     const listed = ownShortlist(input.memory?.facts ?? []);
     /** `wait.timedOut` is set only when the site's search ran out of its time (an aborted wait); a refusal (4xx/5xx), an unreadable body or no time left to ask is not a time-out. */
-    const ask = async (q: SiteSearch, wait?: { timedOut: boolean }): Promise<ShortlistPick[] | undefined> => {
-      const timeoutMs = Math.min(SHORTLIST_SEARCH_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS);
+    const ask = async (q: SiteSearch, wait?: { timedOut: boolean }, marginMs = TURN_BUDGET_MARGIN_MS): Promise<ShortlistPick[] | undefined> => {
+      const timeoutMs = Math.min(SHORTLIST_SEARCH_TIMEOUT_MS, turnRemainingMs() - marginMs);
       return timeoutMs >= SITE_SEARCH_TIMEOUT_MS ? timedStage("site_search", async () => shortlistRows(await site.search(q, { timeoutMs }))).catch((e: unknown) => {
         const name = typeof e === "object" && e !== null ? (e as { name?: unknown }).name : undefined;
         if (wait && (name === "AbortError" || name === "TimeoutError")) wait.timedOut = true;
@@ -8678,9 +8678,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     let seen = stands ? stands.seen : look(rows ?? []);
     // 30 Dec (w20 search): the site's first search for a university can take 8 s or more and then answers in about a second. When the wait ran out and time is left, the quick search's own
     // answer (it may have come meanwhile) is read by the same rules, else the same search is asked ONE more time with what is left of the turn. A refusal or a bad body is not asked again.
+    // The second wait ends 3 s before the turn does, so that the reply (also "did not answer") is still finished and sent in time.
     if (rows === undefined && timedOut.timedOut) {
       const late = quickAsked ? quickStands(await withinMs(early.run, 0)) : undefined;
-      rows = late ? late.rows : await ask(search);
+      rows = late ? late.rows : await ask(search, undefined, 3_000);
       seen = late ? late.seen : look(rows ?? []);
     }
     // One search for several names may hold only some of them: each one that is missing gets a search of its own before the chat says that it is not there.
