@@ -262,8 +262,9 @@ test("J8: an answered Vidysea overview resolves bare pricing questions without e
       assert.deepEqual((response.message ?? "").match(/₹[\d,]+/gu), ["₹6,999", "₹1,50,000", "₹2,00,000"]);
       assert.match(response.message ?? "", /applicable taxes[\s\S]*https:\/\/\S+\/packages/u);
       assert.equal(response.sources.length, 4);
-      // 30 Dec (w21): the price was asked for, so the site's Packages page opens beside this answer (it used to stay shut).
-      assert.match(response.hostAction?.url ?? "", /\/packages$/);
+      // 30 Dec (w21, live): the page does not move by itself (a full load, 8 s before the first word); its button is on the card.
+      assert.equal(response.hostAction, undefined);
+      assert.match(JSON.stringify(response.ui ?? {}), /\/packages/u);
       assert.equal(sent, "[]");
       assert.equal(calls, 0);
     }

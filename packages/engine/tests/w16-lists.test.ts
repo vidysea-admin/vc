@@ -113,8 +113,10 @@ test("w16 5: Australia visa money in Hindi is plain, with fixed buttons", async 
     const o = await guest("ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?", { say });
     assert.doesNotMatch(o.message, /वित्तीय क्षमता/u, o.message);
     assert.match(o.message, /29,710/u);
-    assert.match(o.message, /आप बैचलर्स की सोच रहे हैं या मास्टर्स की\?/u, o.message);
-    assert.deepEqual(o.chips.slice(0, 2), ["बैचलर्स", "मास्टर्स"], o.json);
+    // 30 Dec (w21): the checked visa-money card stands alone, with its own question and buttons (living money is the same for every level, so the level is not asked).
+    assert.match(o.message, /आप आगे क्या देखना चाहेंगे: कुल खर्च, पढ़ाई के साथ काम या स्कॉलरशिप\?/u, o.message);
+    assert.doesNotMatch(o.message, /बैचलर्स की सोच रहे हैं/u, o.message);
+    assert.deepEqual(o.chips, ["ऑस्ट्रेलिया का खर्च", "पढ़ाई के साथ काम", "स्कॉलरशिप"], o.json);
   }
 });
 test("w16 6: the Hindi self line names the tools in Hindi; the Germany cost detail is short lines", async () => {
