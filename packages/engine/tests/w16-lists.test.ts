@@ -152,9 +152,6 @@ test("w16 8: Ireland scholarships with a known level ask only the subject", asyn
   const o = await guest("Are there scholarships for a master's in Ireland for Indian students?", { say: "x" });
   assert.match(o.message, /Which subject do you want to study\?/u, o.message);
 });
-    assert.doesNotMatch(c.message, /Which degree/u, `${q}: ${c.message}`);
-  }
-});
 test("w16 9: the plain Hindi for a money proof reads well in every form", () => {
   assert.equal(plainHindiMoney("आपको वित्तीय क्षमता का प्रमाण देना होगा।"), "आपको पैसे का सबूत देना होगा।");
   assert.equal(plainHindiMoney("वित्तीय क्षमता के सबूत के रूप में"), "पैसे के सबूत के रूप में");
