@@ -9104,6 +9104,7 @@ test("30 Dec: the general-knowledge note stands directly under the reply text, b
   const holder = r.log.findAll(hasClass("bot")).find((n) => n.textContent.indexOf("Hostels cost") === 0);
   assert.ok(holder && Array.from(holder.children).indexOf(note[0]) >= 0, "the note is inside the reply bubble");
   r.h.destroy();
+});
 
 // 30 Dec (w16, X7): once the save card is gone (pressed, declined, replaced) the history line no longer tells the student to press Save.
 test('30 Dec (w16): when the save card is gone the old save question comes back in all three languages',async()=>{
