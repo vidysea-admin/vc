@@ -129,24 +129,24 @@ test("w16 B: the stream question of class 10 is lines in code, in three language
 
 test("w16 B: 'which subjects with Science' is lines; suggesting words; the question back never asks what the student just said", () => {
   for (const [q, lang, lines, ask, never] of [
-    ["mujhe computers pasand hain, toh science ke saath kaunse subjects lu?", "hi-Latn", /- Physics, Chemistry aur Maths[^\n]*\n- Computer Science ya Informatics Practices: agar school mein mile to inmein se ek chun sakte hain[^\n]*\n- Maths: isse[^\n]*/u, /Computers ka kaunsa hissa aapko sabse zyada pasand hai: games, apps ya puzzles solve karna\?$/u, /zaroor|chunna chahiye/u],
-    ["I like computers, which subjects should I take with science?", "en", /- Physics, Chemistry and Maths[^\n]*\n- Computer Science or Informatics Practices: you can choose one of them if your school offers it[^\n]*\n- Maths: it keeps[^\n]*/u, /Which part of computers do you enjoy most: games, apps or solving puzzles\?$/u, /must|should take/u],
-    ["मुझे कंप्यूटर पसंद हैं, साइंस के साथ कौन से विषय लूँ?", "hi", /- फिजिक्स, केमिस्ट्री और गणित[^\n]*\n- कंप्यूटर साइंस या इन्फॉर्मेटिक्स प्रैक्टिसेज़: अगर स्कूल में मिले तो इनमें से एक चुन सकते हैं[^\n]*\n- गणित: इससे[^\n]*/u, /कंप्यूटर का कौन सा हिस्सा आपको सबसे ज़्यादा पसंद है/u, /ज़रूर|चाहिए/u],
-    ["Which subjects should I take with science?", "en", /- Maths: it keeps/u, /How does Maths feel to you: easy, okay or hard\?$/u, /computers/u],
+    ["main 10th mein hoon, mujhe computers pasand hain, toh science ke saath kaunse subjects lu?", "hi-Latn", /- Physics, Chemistry aur Maths[^\n]*\n- Computer Science ya Informatics Practices: agar school mein mile to inmein se ek chun sakte hain[^\n]*\n- Maths: isse[^\n]*/u, /Computers ka kaunsa hissa aapko sabse zyada pasand hai: games, apps ya puzzles solve karna\?$/u, /zaroor|chunna chahiye/u],
+    ["I am in class 10. I like computers, which subjects should I take with science?", "en", /- Physics, Chemistry and Maths[^\n]*\n- Computer Science or Informatics Practices: you can choose one of them if your school offers it[^\n]*\n- Maths: it keeps[^\n]*/u, /Which part of computers do you enjoy most: games, apps or solving puzzles\?$/u, /must|should take/u],
+    ["मैं 10वीं में हूँ। मुझे कंप्यूटर पसंद हैं, साइंस के साथ कौन से विषय लूँ?", "hi", /- फिजिक्स, केमिस्ट्री और गणित[^\n]*\n- कंप्यूटर साइंस या इन्फॉर्मेटिक्स प्रैक्टिसेज़: अगर स्कूल में मिले तो इनमें से एक चुन सकते हैं[^\n]*\n- गणित: इससे[^\n]*/u, /कंप्यूटर का कौन सा हिस्सा आपको सबसे ज़्यादा पसंद है/u, /ज़रूर|चाहिए/u],
+    ["I am in class 10. Which subjects should I take with science?", "en", /- Maths: it keeps/u, /How does Maths feel to you: easy, okay or hard\?$/u, /computers/u],
   ] as const) {
     const r = signedStreamReply(q, lang, [])!;
     assert.ok(r, q); assert.match(r.say, lines, r.say); assert.match(r.say, ask, r.say); assert.doesNotMatch(r.say.split("\n\n").at(-1)!.replace(/computers/u, ""), /^$/u);
     assert.doesNotMatch(r.say, never, r.say); assert.equal(r.say.split("\n").filter((l) => l.startsWith("- ")).length, 3);
     assert.doesNotMatch(r.say.split("\n\n").at(-1)!, /(?:Do you|Kya aapko|क्या आपको).*(?:like|pasand|पसंद).*(?:computers|कंप्यूटर)/iu);
   }
-  assert.equal(signedStreamReply("Which subjects do I need for a degree in Germany with science?", "en", []), undefined);
-  assert.equal(signedStreamReply("Which subjects should my brother take with science?", "en", []), undefined);
+  assert.equal(signedStreamReply("I am in class 10. Which subjects do I need for a degree in Germany with science?", "en", []), undefined);
+  assert.equal(signedStreamReply("I am in class 10. Which subjects should my brother take with science?", "en", []), undefined);
 });
 
 test("w16 B: the live turn gives the code reply (no model text), and the crisis screen and the off-topic check stay in front", async () => {
   const r1 = await say({ text: "मैं 10वीं में हूँ। मेरे लिए कौन सी स्ट्रीम सही रहेगी?", facts: [told("interest", "computers")], lang: "hi", pathlynks: false, model: { answer: "साइंस में प्रयोग और गणित। क्या आपको कोडिंग पसंद है?", inScope: true } });
   assert.match(r1.message, /- साइंस: [^\n]*\n- कॉमर्स: [^\n]*\n- ह्यूमैनिटीज़: /u, r1.message);
-  const r2 = await say({ text: "mujhe computers pasand hain, toh science ke saath kaunse subjects lu?", facts: [], lang: "hi-Latn", pathlynks: false, model: { answer: "Aapko Computer Science ya Informatics Practices zaroor chunna chahiye. Kya aapko coding mein interest hai?", inScope: true } });
+  const r2 = await say({ text: "main 10th mein hoon, mujhe computers pasand hain, toh science ke saath kaunse subjects lu?", facts: [], lang: "hi-Latn", pathlynks: false, model: { answer: "Aapko Computer Science ya Informatics Practices zaroor chunna chahiye. Kya aapko coding mein interest hai?", inScope: true } });
   assert.match(r2.message, /- Computer Science ya Informatics Practices: agar school mein mile/u, r2.message);
   assert.doesNotMatch(r2.message, /zaroor chunna/u);
   const crisis = await say({ text: "I want to end my life. Which stream is right for me?", facts: [], pathlynks: false });
@@ -186,4 +186,148 @@ test("w16 C: Germany steps and documents for a saved plan: one line on top with 
   // nothing saved: today's reply, no lead
   const bare = await say({ text: "How do I apply for a masters in Germany?", facts: [], tenant: "vidysea-dev", pathlynks: false, model });
   assert.doesNotMatch(bare.message, /You saved/u);
+});
+
+// ---- X2 repair (30 Dec): the code answers only when it is sure; every doubt goes to the old model path ----
+const items = (facts: Fact[], goal: string | undefined, said?: string, lang: "en" | "hi-Latn" | "hi" = "en") => toldCareerItems(facts, goal, lang, said);
+const GOOD = [told("interest", "building drones"), told("extracurricular_activity", "coding club"), told("study_plan", "computer science")];
+
+test("x2r 1: a negated, disliked, family, health, money, country or filler detail is never a line of the list", () => {
+  assert.equal(items([told("interest", "not interested in biology"), told("interest", "I hate coding")], "pilot"), undefined);
+  for (const bad of ["not interested in biology", "I hate coding", "bored of drones", "poor in maths", "bad at maths", "I dislike drawing", "maths pasand nahi hai", "क्रिकेट नापसंद है", "गणित नहीं", "mat batao", "my father's hospital business", "startup of my dad", "mental health", "depression", "earn lots of money", "doctor in Canada", "idk", "don't know", "anything", "not sure", "pata nahi", "मेरी माँ की बीमारी"]) {
+    const r = items([told("interest", bad), told("interest", "building drones"), told("activity", "coding club")], undefined);
+    assert.ok(r === undefined || r.every((x) => !/biolog|hate|bored|poor|bad at|dislike|nahi|नापसंद|नहीं|father|dad|health|depress|money|Canada|idk|know|anything|sure|पता|बीमार/iu.test(x.reason)), `${bad}: ${JSON.stringify(r)}`);
+  }
+  for (const key of ["disliked_subject", "weak_subject", "difficult_subject", "hard_subject", "subject_struggle", "career_fear", "career_dislike", "father_career", "parent_wish_career", "brother_hobby", "friend_interest", "family_business"]) {
+    const r = items([told(key, "law"), told("interest", "building drones"), told("activity", "coding club")], undefined);
+    assert.ok(!r?.some((x) => /law/iu.test(`${x.name} ${x.reason}`)), `${key}: ${JSON.stringify(r)}`);
+  }
+});
+
+test("x2r 1: the goal line only for a plain career name", () => {
+  for (const goal of ["I do not want to be a doctor", "doctor in Canada", "settle in Canada", "earn lots of money", "idk", "anything", "not sure", "pata nahi", "I want to become rich", "cure my depression", "my father's hospital", "Rahul", "hate pilots", "I want to be a doctor and earn"]) {
+    const r = items(GOOD, goal);
+    assert.ok(r === undefined || !r.some((x) => x.reason.includes("goal you saved")), `${goal}: ${JSON.stringify(r)}`);
+  }
+  for (const [goal, lang, name] of [["pilot", "en", "Pilot"], ["software developer", "en", "Software developer"], ["पायलट", "hi", "पायलट"]] as const) assert.equal(items(GOOD, goal, undefined, lang)![0]!.name, name, goal);
+});
+
+test("x2r 1: a career the student rules out in this message is left out, and the list is given again without it", async () => {
+  for (const said of ["Not drones, I am bored of it", "drones nahi chahiye, bore ho gaya"]) {
+    const r = items(LIVE, "pilot", said)!;
+    assert.ok(r.length >= 2 && !r.some((x) => /drone/iu.test(x.name + x.reason)), `${said}: ${JSON.stringify(r)}`);
+  }
+  for (const said of ["Which careers match me best, other than pilot?", "not pilot please", "pilot ke alawa batao", "पायलट के अलावा बताइए", "which careers match me, except pilot"]) {
+    const r = items(LIVE, "pilot", said)!;
+    assert.ok(r.length >= 2 && !r.some((x) => /pilot|पायलट/iu.test(x.name + x.reason)), `${said}: ${JSON.stringify(r)}`);
+  }
+  const live = await say({ text: "Which careers match me best, other than pilot?", facts: LIVE, over: CAREERS });
+  assert.doesNotMatch(live.message, /pilot/iu, live.message); assert.match(live.message, /\n- Drone and robotics engineering: /u); assert.equal(live.asked, 0);
+  assert.doesNotMatch(live.message, /other than|ruled|leave out/iu);
+  const hl = await say({ text: "kaunse careers sahi rahenge, pilot ke alawa?", facts: LIVE, over: CAREERS, lang: "hi-Latn" });
+  assert.doesNotMatch(hl.message, /pilot/iu, hl.message);
+  assert.equal(items([told("interest", "building drones"), told("study_plan", "computer science")], undefined, "not drones, not coding"), undefined);
+});
+
+test("x2r 1+3: a hard moment in the message never gets the list", async () => {
+  for (const text of ["I am scared, which careers match me best?", "mujhe bahut darr lagta hai, which careers match me best?", "मुझे डर लगता है, कौन से करियर मेरे लिए सही हैं?", "I want to give up, which careers match me?", "nothing works, which careers match me best?", "I feel hopeless, which careers match me?"]) {
+    const r = await say({ text, facts: LIVE, over: CAREERS });
+    assert.doesNotMatch(r.message, /\n- Pilot/u, `${text}: ${r.message}`);
+  }
+});
+
+test("x2r 2: 'why the first one' only when it asks why about a line of the list", () => {
+  const lines = [{ name: "Pilot", reason: "r" }, { name: "Drone and robotics engineering", reason: "r" }, { name: "Software development", reason: "r" }];
+  for (const [q, at] of [["Why does the first one fit me?", 0], ["why is the first career right for me", 0], ["tell me more about the second one", 1], ["explain the third option", 2], ["pehla wala mere liye kyun sahi hai?", 0], ["पहला वाला क्यों सही है?", 0], ["Why does Software development fit me?", 2], ["why the last one", 2]] as const) assert.equal(toldLinePicked(q, lines), at, q);
+  for (const q of ["Why does the first one NOT fit me?", "the first one does not fit me", "other than the first one", "besides pilot, which careers", "not pilot", "except pilot", "pilot ke alawa", "पायलट के अलावा", "I don't want the first one", "I am the first in my family to study abroad", "I last told you my marks", "last year I was in class 11", "why is the second option about Germany costs high", "first one", "why does that fit me", "Why does my brother like the first one"]) assert.equal(toldLinePicked(q, lines), undefined, q);
+  assert.equal(toldLinePicked("Why does the fifth one fit me?", lines), "beyond");
+});
+
+test("x2r 2: the why-answer is built in the language of this question, from the saved details; an ordinal beyond the list says how many there are", async () => {
+  const first = await say({ text: "Which careers match me best?", facts: LIVE, over: CAREERS });
+  const messages = [{ role: "user" as const, text: "Which careers match me best?" }, { role: "assistant" as const, text: first.message }];
+  const hl = await say({ text: "pehla wala mere liye kyun sahi hai?", facts: LIVE, over: WHY, messages, lang: "hi-Latn" });
+  assert.match(hl.message, /Pilot list mein is wajah se hai: yeh aapka saved goal hai\./u, hl.message);
+  assert.doesNotMatch(hl.message, /this is the goal you saved/u);
+  const hi = await say({ text: "दूसरा वाला क्यों सही है?", facts: LIVE, over: WHY, messages, lang: "hi" });
+  assert.match(hi.message, /ड्रोन और रोबोटिक्स इंजीनियरिंग सूची में इस वजह से है: आपको building drones पसंद है/u, hi.message);
+  const gone = await say({ text: "Why does the second one fit me?", facts: LIVE.filter((f) => f.key !== "interest"), over: WHY, messages });
+  assert.doesNotMatch(gone.message, /is on the list for this reason/u, gone.message); assert.equal(gone.asked, 1);
+  const neg = await say({ text: "Why does the first one NOT fit me?", facts: LIVE, over: WHY, messages });
+  assert.doesNotMatch(neg.message, /is on the list for this reason/u, neg.message); assert.equal(neg.asked, 1);
+  const other = await say({ text: "I am the first in my family to study. Which careers match me best?", facts: LIVE, over: CAREERS, messages });
+  assert.doesNotMatch(other.message, /is on the list for this reason/u, other.message);
+  const far = await say({ text: "Why does the fifth one fit me?", facts: LIVE, over: WHY, messages });
+  assert.match(far.message, /There are only three careers on this list:\n\n- Pilot: [^\n]*\n- Drone and robotics engineering: [^\n]*\n- Software development: [^\n]*\n\nWhich of these/u, far.message); assert.equal(far.asked, 0);
+  const farHl = await say({ text: "paanchva wala kyun sahi hai?", facts: LIVE, over: WHY, messages, lang: "hi-Latn" });
+  assert.match(farHl.message, /Is list mein sirf teen careers hain:\n\n- Pilot: yeh aapka saved goal hai/u, farHl.message);
+  const farHi = await say({ text: "पाँचवाँ वाला क्यों सही है?", facts: LIVE, over: WHY, messages, lang: "hi" });
+  assert.match(farHi.message, /इस सूची में सिर्फ़ तीन करियर हैं:\n\n- पायलट: /u, farHi.message);
+});
+
+const CLASS10 = told("class", "10");
+test("x2r 3: stream and subjects only for class 10 now, said or saved", () => {
+  for (const q of ["I was in class 10 last year, now class 12. Which stream is right for me?", "I scored 60% in 10th. Which stream is right for me?", "I am in class 11. Which stream is right for me?", "I am in class 10 and class 12 next. Which stream is right for me?", "I passed class 10. Which stream is right for me?", "10th ke baad kaun si stream sahi rahegi mere liye?", "my budget is 10 lakh, which stream is right for me?", "I am in class 10. Which stream is right for me if I want to be a doctor?", "I am in class 10 and want to study in Germany. Which stream is right for me?", "I am in class 10. I failed maths. Which stream is right for me?", "I am in class 10. I hate maths. Which stream is right for me?", "I am in class 10, my father wants me to take science. Which stream is right for me?", "I am in class 10 and I am scared. Which stream is right for me?", "I am in class 10 and I got 85 marks. Which stream is right for me?"]) assert.equal(signedStreamReply(q, "en", [told("interest", "computers")]), undefined, q);
+  assert.equal(signedStreamReply("Which stream is right for me?", "en", [CLASS10]), undefined, "a saved 10 alone: the model answers");
+  assert.ok(signedStreamReply("Which stream is right for me? I am in class 10.", "en", [CLASS10]), "said and saved agree");
+  assert.equal(signedStreamReply("Which stream is right for me?", "en", [told("class", "12")]), undefined);
+  assert.equal(signedStreamReply("I am in class 10. Which stream is right for me?", "en", [told("class", "12")]), undefined, "saved 12 against said 10");
+  assert.equal(signedStreamReply("Which stream is right for me?", "en", [told("grade", "11th")]), undefined);
+  assert.equal(signedStreamReply("Which stream is right for me?", "en", []), undefined);
+  assert.ok(signedStreamReply("मैं 10वीं में हूँ। मेरे लिए कौन सी स्ट्रीम सही रहेगी?", "hi", []));
+  for (const q of ["I like computers, which subjects should I take with science?", "Which subjects should I take with science?"]) {
+    assert.equal(signedStreamReply(q, "en", []), undefined, `${q}: no class known`);
+    assert.equal(signedStreamReply(q, "en", [CLASS10]), undefined, `${q}: a saved class alone`);
+    assert.ok(signedStreamReply(`I am in class 10. ${q}`, "en", []), q);
+  }
+  for (const q of ["I am in class 10. Which subjects should I take with commerce and science?", "I am in class 10. Which subjects with science if I want to be a doctor?", "I am in class 10. Science is hard for me. Which subjects should I take with science?", "I am in class 10. Which subjects should I take with science, I got 60%?", "I am in class 10. Which subjects are easy with science for me?", "I am in class 10. Which subjects should I take with science, I am afraid?", "I am in class 10. Which subjects should I take with arts?"]) assert.equal(signedStreamReply(q, "en", []), undefined, q);
+});
+
+test("x2r 3: the hard moment words go to the model, in three languages", () => {
+  for (const q of ["I am in class 10 and scared. Which stream is right for me?", "main 10th mein hoon, mujhe darr lagta hai, kaun si stream sahi rahegi mere liye?", "मैं 10वीं में हूँ, मुझे डर लगता है। मेरे लिए कौन सी स्ट्रीम सही रहेगी?", "I am in class 10, I want to give up. Which stream is right for me?", "I am in class 10, nothing works. Which stream is right for me?", "I am in class 10, my teacher hit me. Which stream is right for me?", "main 10th mein hoon, rona aata hai. kaun si stream mere liye sahi?", "I am in class 10 and I feel hopeless. Which stream is right for me?", "I am in class 10, I am a failure. Which stream is right for me?"]) assert.equal(signedStreamReply(q, "en", []), undefined, q);
+});
+
+test("x2r 3: the Hinglish and Hindi chips say 'pasand hain' for a plural", () => {
+  const hl = signedStreamReply("main 10th mein hoon, mere liye kaun si stream sahi rahegi?", "hi-Latn", [])!;
+  assert.deepEqual(hl.chips.map((c) => c.ask), ["Mujhe experiments aur numbers pasand hain. Kaun si stream chunun?", "Mujhe business pasand hai. Kaun si stream chunun?", "Mujhe padhna aur likhna pasand hai. Kaun si stream chunun?"]);
+  const hi = signedStreamReply("मैं 10वीं में हूँ। मेरे लिए कौन सी स्ट्रीम सही रहेगी?", "hi", [])!;
+  assert.equal(hi.chips[0]!.ask, "मुझे प्रयोग और संख्याएँ पसंद हैं। कौन सी स्ट्रीम चुनूँ?");
+  assert.equal(hi.chips[1]!.ask, "मुझे बिज़नेस पसंद है। कौन सी स्ट्रीम चुनूँ?");
+});
+
+test("x2r 4: the Germany line stays out of a hard moment", async () => {
+  const model = { answer: "Applying to Germany takes a few steps. Which intake are you aiming for?", inScope: true, ask: "Which intake are you aiming for?" };
+  const r = await say({ text: "I am scared. How do I apply for a masters in Germany?", facts: PLAN, tenant: "vidysea-dev", pathlynks: false, model });
+  assert.doesNotMatch(r.message, /You saved/u, r.message);
+});
+
+test("x2r 4: the saved-plan line only when nothing saved contradicts the question", async () => {
+  const model = { answer: "Applying to Germany takes a few steps. Which subject do you want to study?", inScope: true, ask: "Which subject do you want to study?" };
+  const ask = async (text: string, facts: Fact[], lang?: "en" | "hi-Latn" | "hi") => say({ text, facts, tenant: "vidysea-dev", pathlynks: false, model, ...(lang ? { lang } : {}) });
+  const base = [told("study_subject", "computer science"), told("study_level", "master's")];
+  const canada = await ask("How do I apply for a masters in Germany?", [...base, told("target_country", "Canada"), told("intake", "Winter 2027")]);
+  assert.doesNotMatch(canada.message, /You saved/u, canada.message);
+  const both = await ask("How do I apply for a masters in Germany?", [...base, told("target_country", "Germany"), told("intake", "Winter 2027")]);
+  assert.match(both.message, /^You saved computer science and the Winter 2027 intake, so check each step against that plan\./u, both.message);
+  const levelOff = await ask("How do I apply for a bachelors in Germany?", [...base, told("intake", "Winter 2027")]);
+  assert.doesNotMatch(levelOff.message, /You saved/u, levelOff.message);
+  const subjectOff = await ask("How do I apply for a masters in data science in Germany?", [...base, told("intake", "Winter 2027")]);
+  assert.doesNotMatch(subjectOff.message, /You saved/u, subjectOff.message);
+  const fall = await ask("How do I apply for a masters in Germany?", [...base, told("intake", "Fall 2027")]);
+  assert.doesNotMatch(fall.message, /Fall 2027/u, fall.message);
+  assert.match(fall.message, /^You saved computer science, so check each step/u, fall.message);
+  const usa = await ask("How do I apply for a masters in Germany?", [...base, told("intake", "Winter 2027 in the USA")]);
+  assert.doesNotMatch(usa.message, /USA|Winter 2027/u, usa.message);
+  const oct = await ask("How do I apply for a masters in Germany?", [...base, told("intake", "October 2027")]);
+  assert.match(oct.message, /^You saved computer science and the October 2027 intake/u, oct.message);
+  const neg = await ask("How do I apply for a masters in Germany?", [told("study_level", "master's"), told("interest", "not interested in computer science")]);
+  assert.doesNotMatch(neg.message, /You saved/u, neg.message);
+});
+
+test("x2r probes: superlative, money, 'science nahi' for streams; ordinal exclusion and salary for the list; a named programme for the plan line", async () => {
+  for (const q of ["I am in class 10. Which stream is easiest for me?", "I am in class 10, which stream gives most money?", "class 10 me hu, mujhe science nahi leni, kaun si stream loon", "I am in class 10. Which stream has the highest salary for me?"]) assert.equal(signedStreamReply(q, "en", []), undefined, q);
+  for (const said of ["mere liye kaunse careers sahi hain, pehle wale ke alawa?", "which careers match me best, other than the first one", "Which careers match me best, salary wise?", "पहले वाले के अलावा बताइए"]) assert.equal(items(LIVE, "pilot", said), undefined, said);
+  const model = { answer: "Documents for a master's.", inScope: true };
+  const mba = await say({ text: "What documents do I need to apply in Germany for MBA?", facts: [told("study_subject", "computer science"), told("intake", "Winter 2027")], tenant: "vidysea-dev", pathlynks: false, model });
+  assert.doesNotMatch(mba.message, /You saved/u, mba.message);
 });

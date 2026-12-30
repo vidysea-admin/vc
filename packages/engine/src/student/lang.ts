@@ -1601,6 +1601,15 @@ const TOLD_WHY_MORE = { en: "Would you like to look at another one from the list
 export function toldListText(none: string, lang: "en" | "hi-Latn" | "hi", earlier: readonly { role?: string; text: string }[], items: readonly { name: string; reason: string }[]): string {
   return `${toldOpening(none, lang, earlier)}\n\n${items.map((i) => `- ${i.name}: ${i.reason}`).join("\n")}\n\n${TOLD_LIST_ASK[lang]}`;
 }
+const TOLD_BEYOND = {
+  en: (n: number) => `There are only ${n === 2 ? "two" : "three"} careers on this list:`,
+  "hi-Latn": (n: number) => `Is list mein sirf ${n === 2 ? "do" : "teen"} careers hain:`,
+  hi: (n: number) => `इस सूची में सिर्फ़ ${n === 2 ? "दो" : "तीन"} करियर हैं:`,
+} as const;
+/** 30 Dec (w16 X2 repair): an ordinal past the end of the list ("the fifth one") says in one line how many there are and gives the list again. */
+export function toldBeyondText(none: string, lang: "en" | "hi-Latn" | "hi", earlier: readonly { role?: string; text: string }[], items: readonly { name: string; reason: string }[]): string {
+  return `${toldOpening(none, lang, earlier)}\n\n${TOLD_BEYOND[lang](items.length)}\n\n${items.map((i) => `- ${i.name}: ${i.reason}`).join("\n")}\n\n${TOLD_LIST_ASK[lang]}`;
+}
 /** "Why does the first one fit me?" answered from the line itself: the name and the reason the list gave, then what that work is (when the table has it) and one question. */
 export function toldWhyText(none: string, lang: "en" | "hi-Latn" | "hi", earlier: readonly { role?: string; text: string }[], name: string, reason: string, more: string | undefined): string {
   return `${toldOpening(none, lang, earlier)}\n\n${TOLD_WHY_LEAD[lang](name, reason)}${more ? ` ${more}` : ""}\n\n${TOLD_WHY_MORE[lang]}`;

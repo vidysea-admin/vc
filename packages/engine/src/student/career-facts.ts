@@ -6,7 +6,8 @@
  * A figure may be a range: `years` is the low number, `high` the top; the "least" pick compares the low number, and rows
  * whose ranges overlap are called "about the same". Never name a source in the student's reply.
  */
-import { LIKING_RE, ORDINAL_POSITIONS, fieldOptionItems, pathlynksSubjectWords } from "./classify.js";
+import { LIKING_RE, ORDINAL_POSITIONS, TALK_OTHER_PERSON_RE, fieldOptionItems, pathlynksSubjectWords, personalMatter } from "./classify.js";
+import { stressSignal } from "../guards/crisis.js";
 import { countriesInLocalized, type ReplyLang } from "./lang.js";
 import type { Source } from "@vc/schemas";
 
@@ -1029,6 +1030,43 @@ const REASONS = {
 } as const;
 type ReasonKind = Exclude<keyof typeof REASONS, "goal">;
 const KIND_ORDER: readonly ReasonKind[] = ["interest", "activity", "subject", "study", "strength", "other"];
+// ---- 30 Dec (w16 X2 repair): ONE guard for every code answer of this unit. The code answers only when it is sure; in every doubtful case the old model path answers. ----
+const HARD_MOMENT_RE = /(?<![\p{L}\p{M}])(?:scared|afraid|fear\p{L}*|darr\p{L}*|dar\s+lag\p{L}*|give\s+up|giving\s+up|nothing\s+works?|hopeless|worthless|failure|hit\s+me|beat\s+me|beats\s+me|beating\s+me|cry(?:ing)?|cried|rona|ro\s+rah[ai]|panic\p{L}*|depress\p{L}*|anxi\p{L}*|suicid\p{L}*)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:डर|हार|मारते|मारता|मारती|रोना|रो\s+रह[ाी]|निराश)/iu;
+/** A hard moment, stress, a distressed or personal matter (family, health, faith, another person) in the message: no list, no stream guide, no saved-plan line; the model answers. */
+export const toldDoubt = (text: string): boolean => { const t = text.normalize("NFKC"); return HARD_MOMENT_RE.test(t) || stressSignal(t) || personalMatter(t) || TALK_OTHER_PERSON_RE.test(t); };
+const NEG_RE = /(?<![\p{L}\p{M}])(?:no|not|never|nope|hate[sd]?|hating|dislike[sd]?|bored|boring|weak|poor|bad|worst|nahi|nahin|nhi|nahee|mat|cannot|cant|dont|wont|without|avoid\p{L}*|afraid|scared|useless|difficult|hard|tough|struggl\p{L}*|tired)(?![\p{L}\p{M}])|n['’]t(?![\p{L}\p{M}])|नहीं|नही|नापसंद|(?<![\p{L}\p{M}])मत(?![\p{L}\p{M}])|नफरत|कमज़ोर|कमजोर|बोर|मुश्किल|कठिन/iu;
+const TOLD_FILLER_RE = /^\W*(?:idk|i\s+don['’]?t\s+know|don['’]?t\s+know|dont\s+know|not\s+sure|unsure|anything|any|everything|nothing|none|n\/a|na|whatever|something|kuch\s+bhi|pata\s+nahi|पता\s+नहीं|कुछ\s+भी|कुछ\s+नहीं)\W*$/iu;
+const MONEY_RE = /(?<![\p{L}\p{M}])(?:money|rich|wealth\p{L}*|salary|salaries|earn\p{L}*|income|lakhs?|crores?|paisa|paise|dollars?|rupees?|fees?|loan|budget|cash|profit)(?![\p{L}\p{M}])|₹|पैसा|पैसे|कमाना|कमाई|अमीर/iu;
+const SENSITIVE_VALUE_RE = /(?<![\p{L}\p{M}])(?:mental|health|illness|ill|sick|disease|cancer|disab\p{L}*|therapy|stress\p{L}*|trauma\p{L}*|religio\p{L}*|caste|prayer)(?![\p{L}\p{M}])|बीमार\p{L}*|डिप्रेशन|धर्म|जाति|तनाव/iu;
+const PLACE_VALUE_RE = /(?:^|\s)(?:in|at|near|from|to)\s+[A-Z][a-z]+/u;
+const BAD_KEY_RE = /(?<![\p{L}])(?:dislike\p{L}*|weak\p{L}*|difficult\p{L}*|hard|struggl\p{L}*|fear\p{L}*|worr\p{L}*|avoid\p{L}*|hate\p{L}*|father|mother|parents?|brother|sister|friend|family|sibling|relative|dad|mom|uncle|aunt|teacher|wish|concern\p{L}*|problem\p{L}*|negative|not|no|worst)(?![\p{L}])/iu;
+/** A saved detail (key and value) may be said back only when it is a plain positive liking or career name: not negated, not about another person, health, faith, money, a country or a place, and no filler. */
+export function plainSaved(key: string, value: string): boolean {
+  const v = value.normalize("NFKC").trim();
+  if (v === "" || BAD_KEY_RE.test(key)) return false;
+  return !(NEG_RE.test(v) || TOLD_FILLER_RE.test(v) || MONEY_RE.test(v) || SENSITIVE_VALUE_RE.test(v) || HARD_MOMENT_RE.test(v) || personalMatter(v) || TALK_OTHER_PERSON_RE.test(v) || countriesInLocalized(value).length > 0 || PLACE_VALUE_RE.test(value));
+}
+const GOAL_VERB_RE = /(?<![\p{L}\p{M}])(?:earn|settle|become|becoming|want|wants|wanna|get|make|be|work|study|go|going|join|do|doing|cure|help|live|rich|famous|my|our|i|me|banna|banu|kamana)(?![\p{L}\p{M}])/iu;
+const CAREER_SUFFIX_RE = /(?:er|or|ist|ian|ant|eer|ect|ogist|ician|nurse|chef|pilot|lawyer|officer|banker|doctor|engineer|developer|designer|artist)$/iu;
+/** The saved goal only when it is a career the table knows, a direction, or a short career-like name (1 to 4 words, letters only, no verb); else undefined. */
+const goalName = (goal: string | undefined): string | undefined => {
+  if (goal === undefined) return undefined;
+  const g = goal.trim().replace(/\s+/gu, " ");
+  if (g === "" || !plainSaved("career_goal", g)) return undefined;
+  if (careerOf(g) !== undefined) return g;
+  if (!/^[\p{L}\p{M}]+(?:\s[\p{L}\p{M}]+){0,3}$/u.test(g) || GOAL_VERB_RE.test(g)) return undefined;
+  return directionOf(g) !== undefined || CAREER_SUFFIX_RE.test(g) ? g : undefined;
+};
+const EXCL_BEFORE_RE = /(?<![\p{L}\p{M}])(?:not|no|other\s+than|besides|except|excluding|apart\s+from|without|bored\s+of|tired\s+of|sick\s+of|hate|dislike|don['’]?t\s+(?:like|want)|do\s+not\s+(?:like|want)|nahi\s+chahiye|no\s+more)\s+(?:the\s+|any\s+|about\s+|a\s+|an\s+)*([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+){0,2})/giu;
+const EXCL_AFTER_RE = /([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)\s+(?:ke\s+alawa|ke\s+siwa|ke\s+siva|ko\s+chhod\s*(?:kar|ke)?|nahi\s+chahiye|nahin\s+chahiye|नहीं\s+चाहिए|के\s+अलावा|को\s+छोड़कर|के\s+सिवा)/giu;
+const EXCL_STOP = new Set(["please", "about", "careers", "career", "which", "what", "that", "this", "them", "from", "with", "need", "want", "like", "tell", "show", "give", "best", "match", "again", "batao", "bataiye", "karo"]);
+const stemsOf = (t: string): string[] => t.toLowerCase().split(/[^\p{L}\p{M}]+/u).filter((w) => w.length >= 4 && !EXCL_STOP.has(w)).map((w) => w.slice(0, 4));
+/** What the student rules out in THIS message ("not drones", "other than pilot", "pilot ke alawa"): the fragments after or before the cue. */
+const ruledOut = (said: string | undefined): string[] => said === undefined ? [] : [...said.normalize("NFC").matchAll(EXCL_BEFORE_RE), ...said.normalize("NFC").matchAll(EXCL_AFTER_RE)].map((m) => m[1]!.trim());
+const isRuledOut = (said: string | undefined, parts: readonly string[]): boolean => ruledOut(said).some((frag) => {
+  const c = careerOf(frag), d = directionOf(frag), mine = new Set(parts.flatMap(stemsOf));
+  return (c !== undefined && parts.some((p) => careerOf(p)?.name === c.name)) || (d !== undefined && parts.some((p) => directionOf(p) === d)) || stemsOf(frag).some((w) => mine.has(w));
+});
 /** The saved detail keys that may lead to a direction: never a budget, country, health, family, money or name detail (CAREER_DETAIL_KEY), and not a level, an intake, a class or a test. */
 const TOLD_KEY_RE = /^(?!.*(?:budget|countr|health|medical|name|income|fee|famil|loan|(?:^|_)rate|level|intake|destination|city|school|class|grade|board|exam|test)).*(?:interest|hobb|passion|activit|curricular|club|skill|strength|subject|major|career|goal|course|study|programme|program|field|stream|degree)/iu;
 const kindOfKey = (key: string): ReasonKind => /interest|hobb|passion/iu.test(key) ? "interest" : /activit|curricular|club/iu.test(key) ? "activity" : /subject/iu.test(key) ? "subject" : /course|study|programme|program|major|field|stream|degree/iu.test(key) ? "study" : /skill|strength/iu.test(key) ? "strength" : "other";
@@ -1036,13 +1074,23 @@ const sentenceCase = (t: string): string => t.charAt(0).toUpperCase() + t.slice(
 const directionOf = (value: string): Direction | undefined => DIRECTIONS.find((d) => d.re.test(value));
 const nameIn = (d: Direction | undefined, l: "en" | "hl" | "hi"): string | undefined => d?.name[l];
 export interface ToldItem { readonly name: string; readonly reason: string }
+/** The same line in every language: one id for a direction name or a career name, whatever the language of the reply that showed it. */
+export const toldCanon = (name: string): string => {
+  const d = DIRECTIONS.find((x) => x.name.en === name || x.name.hl === name || x.name.hi === name);
+  if (d !== undefined) return `d:${d.name.en}`;
+  const en = Object.entries(PATH_HI).find(([, hi]) => hi === name)?.[0];
+  return `c:${(en ?? careerOf(name)?.name ?? name).toLowerCase()}`;
+};
 /**
  * The two or three lines of the careers list, from the saved goal (line 1, always the student's own) and the saved details the student told (student-confirmed, the closed key list above,
  * no digit, no country), by direction. Two details that lead to the same direction share a line. `undefined` when fewer than two lines come out.
  */
-export function toldCareerItems(facts: readonly { key: string; value: string; source?: string }[], goal: string | undefined, lang: ReplyLang): ToldItem[] | undefined {
+export function toldCareerItems(facts: readonly { key: string; value: string; source?: string }[], goal0: string | undefined, lang: ReplyLang, said?: string): ToldItem[] | undefined {
   const l = lng(lang);
-  const details = facts.filter((f) => f.source === "student-confirmed" && TOLD_KEY_RE.test(f.key) && !/goal/iu.test(f.key) && f.value.trim() !== "" && f.value.trim().length <= 50 && !/\d/u.test(f.value) && countriesInLocalized(f.value).length === 0)
+  if (said !== undefined && (toldDoubt(said) || MONEY_RE.test(said) || ruledOut(said).some((frag) => ORDINAL_POSITIONS.some(([re]) => frag.toLowerCase().split(/[^\p{L}\p{M}]+/u).some((w) => re.test(w)))))) return undefined;
+  const goal = goalName(goal0) !== undefined && !isRuledOut(said, [goal0!, ...(careerOf(goal0!) ? [careerOf(goal0!)!.name] : [])]) ? goal0 : undefined;
+  const details = facts.filter((f) => f.source === "student-confirmed" && TOLD_KEY_RE.test(f.key) && !/goal/iu.test(f.key) && f.value.trim() !== "" && f.value.trim().length <= 50 && !/\d/u.test(f.value) && countriesInLocalized(f.value).length === 0
+    && plainSaved(f.key, f.value) && !isRuledOut(said, [f.value, directionOf(f.value)?.name.en ?? ""]))
     .map((f) => ({ kind: kindOfKey(f.key), value: f.value.trim().replace(/\s+/gu, " ") }))
     .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
   const lines: { key: string; name: string; reasons: string[] }[] = [];
@@ -1071,18 +1119,27 @@ export function toldLinesOf(reply: string): ToldItem[] {
   const lines = [...reply.matchAll(/^- ([^:\n]{2,60}): ([^\n]{3,300})$/gmu)].map((m) => ({ name: m[1]!.trim(), reason: m[2]!.trim() }));
   return lines.length >= 2 ? lines : [];
 }
+const WHY_RE = /(?<![\p{L}\p{M}])(?:why|kyu|kyun|kyon|kyo|reason|explain|tell\s+me\s+more|more\s+about|samjha\p{L}*)(?![\p{L}\p{M}])|क्यों|क्यूँ|क्यूं|कारण|समझा\p{L}*|और\s+बताइए/iu;
+const NOT_RE = /(?<![\p{L}\p{M}])(?:not|no|never|other\s+than|besides|except|excluding|apart|without|nahi|nahin|nhi|mat|alawa|siwa|siva|chhod\p{L}*)(?![\p{L}\p{M}])|n['’]t(?![\p{L}\p{M}])|नहीं|नही|(?<![\p{L}\p{M}])मत(?![\p{L}\p{M}])|अलावा|सिवा|छोड़\p{L}*/iu;
+const LINE_NOUN_RE = /^(?:one|ones|career|option|line|item|wala|wali|wale|vala|vali|vale|number|idea|direction|suggestion|choice|करियर|विकल्प|वाला|वाली|वाले)$/iu;
+/** True when the message asks why / for more about something: used to keep an unclear "why" about the list on the model path. */
+export const toldAsksWhy = (text: string): boolean => WHY_RE.test(text);
 /**
- * Which line of the last list the student means: a name the list gave, or an ordinal ("the first one", "the second", "pehla wala", "दूसरा वाला"; "last" is the last line). undefined for anything else, so the model answers.
+ * Which line of the last list the student means: only when the message asks why (or for more) about that line, the line is named or an ordinal stands next to "one / career / option / wala",
+ * and nothing makes it doubtful (a negation, another person, a country). A number past the end of the list gives "beyond". undefined for anything else, so the model answers.
  */
-export function toldLinePicked(text: string, lines: readonly ToldItem[]): number | undefined {
+export function toldLinePicked(text: string, lines: readonly ToldItem[]): number | "beyond" | undefined {
   const low = text.normalize("NFC").toLowerCase();
+  if (!WHY_RE.test(low) || NOT_RE.test(low) || toldDoubt(text) || countriesInLocalized(text).length > 0) return undefined;
   const named = lines.findIndex((x) => low.includes(x.name.toLowerCase()));
   if (named >= 0) return named;
-  for (const w of low.split(/[^\p{L}\p{M}]+/u)) {
-    const hit = ORDINAL_POSITIONS.find(([re]) => re.test(w));
-    if (hit === undefined) continue;
+  const words = low.split(/[^\p{L}\p{M}]+/u).filter((w) => w !== "");
+  for (let i = 0; i < words.length; i++) {
+    const hit = ORDINAL_POSITIONS.find(([re]) => re.test(words[i]!));
+    if (hit === undefined || !LINE_NOUN_RE.test(words[i + 1] ?? "")) continue;
     const at = hit[1] === -1 ? lines.length : hit[1];
     if (at >= 1 && at <= lines.length) return at - 1;
+    if (at > lines.length) return "beyond";
   }
   return undefined;
 }
@@ -1106,11 +1163,21 @@ export const toldListHeads = (replies: readonly string[]): string[] => {
 const SUBJECTS_WORD_RE = /(?<![\p{L}\p{M}])(?:subjects?|vishay\p{L}*)(?![\p{L}\p{M}])|विषय/iu;
 const SCIENCE_WORD_RE = /(?<!(?:data|computer|political|social|life|food|material|environmental|earth|natural|library)\s+)(?<![\p{L}\p{M}])(?:science|sciences|pcm|pcb)(?![\p{L}\p{M}])|साइंस|विज्ञान/iu;
 /** The stream question is answered in code only when the student says they are in class 10 (the pre-stream class), so a bare "which stream" keeps the model's answer. */
-const CLASS_TEN_RE = /(?<![\p{L}\p{M}\d])(?:10\s*(?:th|वीं|वी)?|tenth|class\s*10|grade\s*10|दसवीं)(?![\p{L}\p{M}\d])/iu;
+const CLASS_TEN_RE = /(?<![\p{L}\p{M}\d])(?:10\s*(?:th|वीं|वी)|tenth|(?:class|grade|std|standard|कक्षा|क्लास)\s*(?:no\.?\s*)?10|दसवीं)(?![\p{L}\p{M}\d])/iu;
+const CLASS_UP_RE = /(?:class|grade|std|standard|कक्षा|क्लास)\s*(?:no\.?\s*)?(?:1[12]|xi{1,2})(?![\p{L}\p{M}\d])|(?<![\p{L}\p{M}\d])1[12]\s*(?:th|वीं|वी)(?![\p{L}\p{M}\d])|eleventh|twelfth|ग्यारहवीं|बारहवीं/iu;
+const CLASS_PAST_RE = /(?<![\p{L}\p{M}])(?:last\s+year|was\s+in|were\s+in|passed|pass|completed|finished|done|after|before|previous|now\s+in|pichle|baad)(?![\p{L}\p{M}])|के\s+बाद|पिछले|पास/iu;
+const STREAM_BLOCK_RE = /\d\s*%|(?<![\p{L}\p{M}])(?:percent\p{L}*|marks?|scored?|scoring|cgpa|rank|fail\p{L}*|compartment|backlog|supplementary|repeat\p{L}*|hate[sd]?|dislike[sd]?|weak|easy|easier|easiest|hardest|toughest|simplest|hard|difficult|tough|money|salary|salaries|paisa|earn\p{L}*|highest|pay|mushkil|aasaan|asaan|kamzor|bore|boring|want\s+to\s+(?:be|become)|wish\s+to\s+(?:be|become)|dream|banna|banana)(?![\p{L}\p{M}])|अंक|प्रतिशत|नंबर|फेल|आसान|मुश्किल|कमज़ोर|कमजोर|नापसंद|नफरत|बनना|बनाना/iu;
+/** Class 10 NOW: said ("I am in class 10") or saved in the profile, never contradicted (a 11 or 12 said or saved, a past tense, "after"). */
+const classTenNow = (text: string, facts: readonly { key: string; value: string }[]): boolean => {
+  if (CLASS_UP_RE.test(text) || CLASS_PAST_RE.test(text)) return false;
+  const saved = facts.filter((f) => /class|grade|standard/iu.test(f.key)).map((f) => /(?:^|[^\d])(\d{1,2})(?:[^\d]|$)/u.exec(f.value.normalize("NFKC"))?.[1] ?? (/ten|दस/iu.test(f.value) ? "10" : /eleven|twelf|ग्यारह|बारह/iu.test(f.value) ? "11" : "?"));
+  if (saved.some((n) => n !== "10")) return false;
+  return CLASS_TEN_RE.test(text); // a saved 10 alone does not open the code answer: the pre-existing model path keeps it (when in doubt, the model answers)
+};
 const WHICH_WORD_RE = /(?<![\p{L}\p{M}])(?:which|what|kaun\p{L}*|konse?|kya)(?![\p{L}\p{M}])|कौन|क्या/iu;
 const COMPUTER_WORD_RE = /(?<![\p{L}\p{M}])(?:computers?|coding|code|programming|software)(?![\p{L}\p{M}])|कंप्यूटर|कम्प्यूटर|कोडिंग/iu;
 /** "Which subjects should I take with Science?" asked for the student's own self (a degree, a college or a country makes it another question). */
-export const asksScienceSubjects = (q: string): boolean => q.length <= 200 && SUBJECTS_WORD_RE.test(q) && SCIENCE_WORD_RE.test(q) && WHICH_WORD_RE.test(q) && FOR_SELF_RE.test(q) && !FOR_OTHER_RE.test(q) && !DIRECT_ASK_RE.test(q)
+export const asksScienceSubjects = (q: string): boolean => !STREAM_BLOCK_RE.test(q) && STREAM_NAMES.filter((re, i) => i !== 0 && i !== 3 && re.test(q)).length === 0 && q.length <= 200 && SUBJECTS_WORD_RE.test(q) && SCIENCE_WORD_RE.test(q) && WHICH_WORD_RE.test(q) && FOR_SELF_RE.test(q) && !FOR_OTHER_RE.test(q) && !DIRECT_ASK_RE.test(q)
   && !/(?<![\p{L}\p{M}])(?:degree|college|universit\p{L}*|abroad|btech|b\.tech|mbbs|neet|jee)(?![\p{L}\p{M}])|डिग्री|कॉलेज|यूनिवर्सिटी|विदेश/iu.test(q) && countriesInLocalized(q).length === 0;
 const STREAM_OF_VALUE: ReadonlyArray<readonly [RegExp, 0 | 1 | 2]> = [
   [/(?<![\p{L}\p{M}])(?:computers?|coding|code|programm\p{L}*|software|robot\p{L}*|drones?|maths?|mathematics|physics|chemistry|biolog\p{L}*|science|engineer\p{L}*|doctor|medic\p{L}*|pilot|space|electronics?|tech\p{L}*|apps?|games?)(?![\p{L}\p{M}])|कंप्यूटर|कम्प्यूटर|कोडिंग|गणित|साइंस|विज्ञान|रोबोट|ड्रोन|पायलट|डॉक्टर|इंजीनियर/iu, 0],
@@ -1125,21 +1192,21 @@ const SIGNED_STREAMS = {
       "- Humanities: daily study is reading, history, politics and writing; it leads on to law, journalism, psychology and design; choose it if you like ideas, people and writing"],
     saved: (v: string, stream: string) => `You told me ${v}, so ${stream} could be a good start.`,
     ask: "What do you enjoy most: experiments and numbers, business, or reading and writing?",
-    chips: ["Experiments and numbers", "Business", "Reading and writing"], chipAsk: (c: string) => `I enjoy ${c.toLowerCase()}. Which stream should I choose?` },
+    chips: ["Experiments and numbers", "Business", "Reading and writing"], chipAsk: (c: string, _plural: boolean) => `I enjoy ${c.toLowerCase()}. Which stream should I choose?` },
   hl: { open: "Class 11 aur 12 mein teeno streams aam taur par aise hoti hain:",
     lines: ["- Science: roz ki padhai lab ka kaam, maths aur problem solving hai; aage engineering, medicine aur research ke raaste; chuniye agar aapko experiments aur numbers pasand hain",
       "- Commerce: roz ki padhai accounts, business aur economics hai; aage CA, BBA aur finance ke raaste; chuniye agar aapko paisa, business aur organise karna pasand hai",
       "- Humanities: roz ki padhai padhna, history, politics aur likhna hai; aage law, journalism, psychology aur design ke raaste; chuniye agar aapko ideas, log aur likhna pasand hai"],
     saved: (v: string, stream: string) => `Aapne bataya tha ki ${v}, isliye ${stream} ek achhi shuruaat ho sakti hai.`,
     ask: "Aapko sabse zyada kya pasand hai: experiments aur numbers, business, ya padhna aur likhna?",
-    chips: ["Experiments aur numbers", "Business", "Padhna aur likhna"], chipAsk: (c: string) => `Mujhe ${c.toLowerCase()} pasand hai. Kaun si stream chunun?` },
+    chips: ["Experiments aur numbers", "Business", "Padhna aur likhna"], chipAsk: (c: string, plural: boolean) => `Mujhe ${c.toLowerCase()} pasand ${plural ? "hain" : "hai"}. Kaun si stream chunun?` },
   hi: { open: "कक्षा 11 और 12 में तीनों स्ट्रीम आम तौर पर ऐसी होती हैं:",
     lines: ["- साइंस: रोज़ की पढ़ाई लैब का काम, गणित और समस्याएँ हल करना है; आगे इंजीनियरिंग, मेडिसिन और रिसर्च के रास्ते; चुनें अगर आपको प्रयोग और संख्याएँ पसंद हैं",
       "- कॉमर्स: रोज़ की पढ़ाई अकाउंट्स, बिज़नेस और अर्थशास्त्र है; आगे सीए, बीबीए और फाइनेंस के रास्ते; चुनें अगर आपको पैसा, बिज़नेस और व्यवस्था बनाना पसंद है",
       "- ह्यूमैनिटीज़: रोज़ की पढ़ाई पढ़ना, इतिहास, राजनीति और लिखना है; आगे कानून, पत्रकारिता, मनोविज्ञान और डिज़ाइन के रास्ते; चुनें अगर आपको विचार, लोग और लिखना पसंद है"],
     saved: (v: string, stream: string) => `आपने बताया था कि ${v}, इसलिए ${stream} एक अच्छी शुरुआत हो सकती है।`,
     ask: "आपको सबसे ज़्यादा क्या पसंद है: प्रयोग और संख्याएँ, बिज़नेस, या पढ़ना और लिखना?",
-    chips: ["प्रयोग और संख्याएँ", "बिज़नेस", "पढ़ना और लिखना"], chipAsk: (c: string) => `मुझे ${c} पसंद है। कौन सी स्ट्रीम चुनूँ?` },
+    chips: ["प्रयोग और संख्याएँ", "बिज़नेस", "पढ़ना और लिखना"], chipAsk: (c: string, plural: boolean) => `मुझे ${c} पसंद ${plural ? "हैं" : "है"}। कौन सी स्ट्रीम चुनूँ?` },
 } as const;
 const SIGNED_SUBJECTS = {
   en: { open: "These are the subjects people usually take with Science:",
@@ -1168,15 +1235,16 @@ const SIGNED_SUBJECTS = {
  */
 export function signedStreamReply(text: string, lang: ReplyLang, facts: readonly { key: string; value: string; source?: string }[]): { say: string; chips: { label: string; ask: string }[] } | undefined {
   const l = lng(lang);
+  if (toldDoubt(text) || STREAM_BLOCK_RE.test(text) || NOT_RE.test(text) || countriesInLocalized(text).length > 0 || careerNamesIn(text).length > 0 || !classTenNow(text, facts)) return undefined;
   if (asksScienceSubjects(text)) {
     const t = SIGNED_SUBJECTS[l], computers = COMPUTER_WORD_RE.test(text);
     const labels = computers ? t.chipsComputers : t.chipsMaths;
     return { say: [`${t.open}\n${t.lines.join("\n")}`, computers ? t.askComputers : t.askMaths].join("\n\n"), chips: labels.map((label) => ({ label, ask: label })) };
   }
-  if (!asksStreamFit(text) || !CLASS_TEN_RE.test(text) || STREAM_NAMES.filter((re) => re.test(text)).length >= 2 || LIKING_RE.test(text) || OTHER_PERSON_RE.test(text)) return undefined;
+  if (!asksStreamFit(text) || STREAM_NAMES.filter((re) => re.test(text)).length >= 2 || LIKING_RE.test(text) || OTHER_PERSON_RE.test(text)) return undefined;
   const t = SIGNED_STREAMS[l];
   const saved = facts.filter((f) => (f.source === undefined || f.source === "student-confirmed") && LIKED_OR_GOAL_KEY_RE.test(f.key) && f.value.trim() !== "" && f.value.trim().length <= 40 && !/\d/u.test(f.value) && countriesInLocalized(f.value).length === 0)
     .map((f) => ({ value: f.value.trim(), stream: STREAM_OF_VALUE.find(([re]) => re.test(f.value))?.[1] })).find((f) => f.stream !== undefined);
   const note = saved === undefined ? [] : [t.saved(saved.value, STREAM_LABEL[l][saved.stream!])];
-  return { say: [`${t.open}\n${t.lines.join("\n")}`, ...note, t.ask].join("\n\n"), chips: t.chips.map((label) => ({ label, ask: t.chipAsk(label) })) };
+  return { say: [`${t.open}\n${t.lines.join("\n")}`, ...note, t.ask].join("\n\n"), chips: t.chips.map((label, i) => ({ label, ask: t.chipAsk(label, i === 0) })) };
 }
