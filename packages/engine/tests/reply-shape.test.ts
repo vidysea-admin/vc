@@ -335,10 +335,18 @@ for (const text of [
   assert.equal(response.state, "ok");
   // No web result was supplied. The graph adds tool links and, for cost questions, curated visa and tuition sources.
   const evidence = response.sources.filter((s) => !s.id.startsWith("catalog-"));
-  assert.deepEqual(evidence.map((s) => new URL(s.url!).hostname).sort(),
-    ["search.studyaustralia.gov.au", "search.studyaustralia.gov.au", "www.canada.ca", "www.educanada.ca", "www.legislation.gov.au"]);
-  assert.ok(response.message?.startsWith(answer + "\n\n" + ask));
-  assert.equal(response.message?.split(ask).length, 2);
+  // 30 Dec (w19, T-12): an open degree comparison has its two country lines from code and the model's text gives way; the pages behind those lines (course length, work after study) join the sources.
+  if (text.startsWith("Which")) {
+    assert.deepEqual(evidence.map((s) => new URL(s.url!).hostname).sort(),
+      ["search.studyaustralia.gov.au", "search.studyaustralia.gov.au", "www.canada.ca", "www.educanada.ca", "www.legislation.gov.au"]);
+    assert.ok(response.message?.startsWith(answer + "\n\n" + ask));
+    assert.equal(response.message?.split(ask).length, 2);
+  } else {
+    assert.deepEqual(evidence.map((s) => new URL(s.url!).hostname).sort(),
+      ["immi.homeaffairs.gov.au", "search.studyaustralia.gov.au", "search.studyaustralia.gov.au", "www.canada.ca", "www.canada.ca", "www.educanada.ca", "www.educanada.ca", "www.legislation.gov.au", "www.studyaustralia.gov.au"]);
+    assert.ok(response.message?.startsWith("The real differences between the two are cost"), response.message);
+    assert.ok(!response.message?.includes(answer), "the model's own lines are not shown");
+  }
 });
 
 for (const { context, text, answer, ask } of [

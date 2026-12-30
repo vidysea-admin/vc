@@ -387,7 +387,8 @@ test("w8 T-12: the two-country hint keeps to length, work after study and cost, 
 });
 
 test("29 Dec (w11, T-12): a comparison whose text has a part for one country only gets a short official line for the other, in its place", async () => {
-  const q = "Compare masters in computer science in Canada and Australia for an Indian student";
+  // 30 Dec (w19): a master's or bachelor's ask has its two lines from code now (w19-pair.test.ts); a degree with no checked level (a PhD) keeps this fill-in.
+  const q = "Compare phd in computer science in Canada and Australia for an Indian student";
   const AU = "Australia: A master's in computer science typically takes 2 years and offers a graduate visa.";
   const CA = "Canada: A master's in computer science usually lasts 1.5 to 2 years.";
   const ASK = "What is your estimated budget?";
