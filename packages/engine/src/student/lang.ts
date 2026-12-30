@@ -2221,9 +2221,12 @@ const DATE_RES: RegExp[] = [
 const AGE_RES: RegExp[] = [
   /\b(?:age[d]?|umar|umra|उम्र)\s*(?:is|of|:|-|=)?\s*\d{1,2}(?![\p{L}\p{N}%]|[.,]\d)/giu,
   /\b\d{1,2}[\s-]*(?:years?|yrs?)[\s-]*old\b/giu,
-  /\b\d{1,2}\s*(?:y\/o|yo|yr old|साल|वर्ष)(?![\p{L}\p{N}])/giu,
-  /\b\d{1,2}\s*(?:saal|sal|varsh)(?:\s+(?:ka|ki|ke|ho|hoon|hun|hu))?(?![\p{L}\p{N}])/giu,
+  // 30 Dec: "1 saal ka gap", "2 साल का कोर्स" say how long something is. One to six only: "7 saal ka" and "16 saal ka" stay an age.
+  /\b(?![1-6]\s*(?:साल|वर्ष)\s+(?:का|की|के)\s+(?:गैप|ड्रॉप|कोर्स|डिप्लोमा|अनुभव))\d{1,2}\s*(?:y\/o|yo|yr old|साल|वर्ष)(?![\p{L}\p{N}])/giu,
+  /\b(?![1-6]\s*(?:saal|sal|varsh)\s+(?:ka|ki|ke)\s+(?:gap|drop|break|course|diploma|experience)\b)\d{1,2}\s*(?:saal|sal|varsh)(?:\s+(?:ka|ki|ke|ho|hoon|hun|hu))?(?![\p{L}\p{N}])/giu,
   /\b(?:i am|i'm|i’m|im|main|mai)\s+(?:a\s+)?\d{1,2}(?![\p{L}\p{N}%]|[.,]\d)(?!\s*(?:%|percent|lakh|lpa|k\b|years? (?:of|experience)))/giu,
+  // "I am in 8th standard, 13 yrs": an age said behind a comma.
+  /(?<=\b(?:i am|i'm|i’m|im)\b[^.?!]{0,40},\s*)1\d\s*(?:years?|yrs?)\b(?!\s*(?:of|experience|course|degree))/giu,
 ];
 
 const STREET_WORDS = String.raw`(?:Road|Rd|Street|Lane|Marg|Nagar|Colony|Sector|Avenue|Ave|Society|Apartments?|Layout|Chowk|Vihar|Enclave|Bagh|Gali|Drive|Boulevard|Blvd)`;

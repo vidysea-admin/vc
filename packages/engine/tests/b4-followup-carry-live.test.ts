@@ -80,7 +80,8 @@ function guest(captured: string[], answerCalls: string[] = [], probe?: {
 
 test("B4 graph: T-13 and T-15 follow-ups reach the answer step carrying the country (and exams)", async () => {
   for (const [q, ctx, want] of [
-    ["what documents do I need for it?", T13, [/Germany/u]],
+    // 30 Dec: Germany's documents are answered from the checked list without that step (its own test below), so France stands here.
+    ["what documents do I need for it?", [{ q: "How do I apply for a masters in France?", a: "Use the Campus France site." }], [/France/u]],
     // 29 Dec: Canada's score is answered from the checked list without that step (its own test below), so Ireland stands here.
     ["what score is enough?", [{ q: "Which exam do I need for Ireland, IELTS or TOEFL?", a: "Irish universities accept IELTS or TOEFL." }], [/Ireland/u, /ielts/iu]],
   ] as const) {
@@ -241,13 +242,21 @@ test("B4 graph negatives: another country, an own-career ask and Hinglish 'tum' 
   assert.doesNotMatch(out.response.message ?? "", /Germany/u);
 });
 
+test("B4 graph: T-13's document follow-up gets the checked German list with no model step", async () => {
+  const calls: string[] = [];
+  const out = await guest([], calls)("what documents do I need for it?", [...T13]);
+  assert.match(out.response.message ?? "", /German/u);
+  assert.match(out.response.message ?? "", /transcripts?|certificate/iu);
+  assert.ok(!calls.some((x) => x.includes("what documents do I need for it?")), calls.join(" | ").slice(0, 300));
+});
+
 test("B4 graph: a country the floor masked in the earlier turn and the judge kept is restored for the carry", async () => {
-  // The floor reads "masters in Germany" as [CITY]; the judge keeps Germany, so the carry names it (and never the earlier words).
+  // The floor reads "masters in France" as [CITY]; the judge keeps France, so the carry names it (and never the earlier words).
   const judged: string[] = [], calls: string[] = [];
-  await guest(judged, calls)("what documents do I need for it?", [{ q: "How do I apply for a masters in Germany?", a: "Use uni-assist." }]);
+  await guest(judged, calls)("what documents do I need for it?", [{ q: "How do I apply for a masters in France?", a: "Use the Campus France site." }]);
   const carried = calls.find((x) => x.includes("what documents do I need for it?") && /about the earlier question/u.test(x));
   const question = carried === undefined ? "" : (JSON.parse(carried) as { question: string }).question;
-  assert.ok(/studying in Germany/u.test(question) && !/\[CITY\]/u.test(question), question.slice(0, 400));
+  assert.ok(/studying in France/u.test(question) && !/\[CITY\]/u.test(question), question.slice(0, 400));
   assert.doesNotMatch(question, /How do I apply/u);
 });
 
