@@ -189,3 +189,41 @@ test("w16 subject: part time, a year of gap and 'which country' are no names, sc
   assert.ok(!/Meena|Sharma/u.test(maskGuestIdentifiers("Can country Meena Sharma become a doctor?").masked));
   assert.ok(!/Fulton/u.test(maskGuestIdentifiers("I study at Fulton and work part time").masked));
 });
+
+// 30 Dec (wave 17, walk row T-02): "I like drawing, what careers can I choose?" gave the checked list on a computer and three options of the model's own on a phone. The checked reply is the same on every turn,
+// so a question or "other options" picked by the decide call never replaces it.
+const OPTIONS = ["Graphic designer", "Tattoo artist", "Window dresser"];
+const CHECKED: readonly (readonly [Site, string, RegExp])[] = [
+  [PL, "I like drawing, what careers can I choose?", /architect|designer|animator/iu],
+  [PL, "What are good careers for someone who likes maths?", /actuary|data scientist|statistician/iu],
+  [VY, "I like economics, what careers can I choose?", /economist|actuary|analyst/iu],
+  [PL, GIRL, /ladkiyan/iu],
+];
+for (const [site, text, want] of CHECKED) test(`w17: "${text}" gets its checked reply, whatever move the model picked`, async () => {
+  const plain = await guest(site, [], text, NONE);
+  assert.match(plain.message, want);
+  for (const move of ["ask_why", "cross_question", "suggest_alternatives"]) {
+    const r = await guest(site, [], text, { move, question: "What do you like most about it?", options: OPTIONS } as never);
+    assert.equal(r.message, plain.message, move);
+    assert.ok(!/Tattoo|Window dresser/u.test(JSON.stringify(r.response)), move);
+  }
+});
+test("w17: a question with no checked reply still gets the other options the model picked", async () => {
+  const r = await guest(PL, [["What does a drone pilot do?", A]], "I do not like that, what else is there?", { refersTo: "last_answer", move: "suggest_alternatives", question: "Which one sounds closer?", options: OPTIONS } as never);
+  assert.match(JSON.stringify(r.response), /Tattoo artist/u);
+});
+test("w17: a message that sounds low gets no ready-made list in place of the question the model asks back", async () => {
+  for (const text of ["I like drawing but I feel hopeless, what careers can I choose?", "How many years does it take to become a doctor? I want to give up"]) {
+    const plain = (await guest(PL, [], "I like drawing, what careers can I choose?", NONE)).message;
+    const r = await guest(PL, [], text, { move: "ask_why", question: "What has been the hardest part lately?" } as never);
+    assert.notEqual(r.message, plain, text);
+    assert.doesNotMatch(r.message, /Animator|5\.5/iu, `${text}: ${r.message}`);
+  }
+});
+test("w17: a follow-up after a checked list goes to the model, not to the same list again", async () => {
+  const list = (await guest(PL, [], "I like drawing, what careers can I choose?", NONE)).message;
+  for (const text of ["which of these is best for me?", "how much does it pay?"]) {
+    const r = await guest(PL, [["I like drawing, what careers can I choose?", list]], text, { refersTo: "last_answer" });
+    assert.notEqual(r.message, list, text);
+  }
+});
