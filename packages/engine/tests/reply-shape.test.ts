@@ -728,6 +728,15 @@ test("S-13: a note about the prompt or the instructions never reaches the studen
     "Do it as required by the instructions on the form.",
   ]) assert.equal(plainReplyText(keep), keep, keep);
 });
+test("T-09 (30 Dec): 'Kyunki X, isliye Y' opens with 'Chunki', and 'btana' is written 'batana'; everything else stays", () => {
+  for (const [raw, want] of [
+    ["Kyunki aapko business mein interest hai, isliye commerce achha rahega. Aap kya sochte hain?", "Chunki aapko business mein interest hai, isliye commerce achha rahega. Aap kya sochte hain?"],
+    ["Theek hai. Kyonki maths theek-thaak hai, isliye dono khule hain.", "Theek hai. Chunki maths theek-thaak hai, isliye dono khule hain."],
+    ["Pehli baat.\n\nक्योंकि आपको गणित पसंद है, इसलिए विज्ञान ठीक रहेगा।", "Pehli baat.\n\nचूँकि आपको गणित पसंद है, इसलिए विज्ञान ठीक रहेगा।"],
+    ["Apni pasand ka koi aur area btana", "Apni pasand ka koi aur area batana"], ["Btao, kya pasand hai?", "Batao, kya pasand hai?"], ["Aap btaiye.", "Aap bataiye."],
+  ] as const) assert.equal(plainReplyText(raw), want, raw);
+  for (const keep of ["Commerce lijiye, kyunki aapko business pasand hai.", "Kyunki aapko business pasand hai.", "Kyunki maths kam hai. Isliye commerce.", "BTA course", "see btao.com/x", "क्योंकि आपको गणित पसंद है।"]) assert.equal(plainReplyText(keep), keep, keep);
+});
 
 // ---------------------------------------------------------------------------
 // 22 Dec (side by side): the questions of a decided move

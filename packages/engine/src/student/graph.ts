@@ -1070,7 +1070,7 @@ function repairDecision(raw: unknown): unknown {
   const reasons = Array.isArray(d["reasons"]) ? (d["reasons"] as unknown[]) : undefined;
   const pairs = listOf(Array.isArray(d["options"]) ? d["options"].map((o: unknown, i: number) => [o, reasons?.[i]]) : [], (x) => {
     const [o, r] = x as [unknown, unknown];
-    const option = textOf(o, 60);
+    const said = textOf(o, 60), option = said === undefined ? undefined : fullBata(said);
     return option === undefined ? undefined : { option, reason: textOf(r, 160) ?? "" };
   }, 5);
   const question = textOf(d["question"], 220);
@@ -1434,8 +1434,14 @@ export function offTopicGrounding(g: { text: unknown; sources: unknown }, questi
   if (ADULT_TEXT.test(text) || (!asked && PAGEANT_TEXT.test(text))) return true;
   return Array.isArray(g?.sources) && g.sources.some((s) => offTopicSource(s as { title?: unknown; url?: unknown } | null, asked));
 }
+/** 30 Dec (T-09, live): "btana" is written "batana". Only the forms of that one verb; a web address, a file name or a capital "BTA" stays. */
+const fullBata = (t: string): string => t.replace(/(?<![\p{L}\p{M}\d_./@-])([Bb])ta(?=(?:na|ne|ni|o|iye|iyega|ye|do|ya|yi|a|te|ta|ti|dijiye|en|ein|enge)(?![\p{L}\p{M}\d_./@-]*[\d_/@]|[\p{L}\p{M}]))/gu, "$1ata");
+/** A sentence that opens with "Kyunki X, isliye Y" says "because X, so Y": the opening word for that sentence is "Chunki" (since). */
+const chunkiOpening = (t: string): string => t
+  .replace(/(^|\n\s*|[.!?]\s+)(?:Kyunki|Kyonki|Kyuki|Kyoki)(?=\s[^.?!\n]{3,300}?(?<![\p{L}\p{M}])is\s?liye(?![\p{L}\p{M}]))/gu, "$1Chunki")
+  .replace(/(^|\n\s*|[।.!?]\s+)क्योंकि(?=\s[^।.?!\n]{3,300}?इसलिए)/gu, "$1चूँकि");
 export function plainReplyText(text: string, guestAnswer = false): string {
-  text = withoutPromptNotes(text);
+  text = chunkiOpening(fullBata(withoutPromptNotes(text)));
   if (guestAnswer && text.includes("|") && !/```|~~~/u.test(text)) {
     // Treat a complete, blank-line-delimited list as prose. Never turn its
     // contents into controls or infer table headings, numbers or expressions.
