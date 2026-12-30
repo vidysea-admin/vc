@@ -5636,6 +5636,23 @@ test("row 12: an answer about a student's papers opens Vidysea's Document Vault 
     w.q.h.destroy();
   }
 });
+// 30 Dec (w21, price): a guest who asks Vidysea's price gets the Packages page opened beside the chat with the reply; nothing opens for another address or from history.
+test("w21 price: the Packages page opens for a guest with the price reply; another site's address or the page already open changes nothing", async () => {
+  const PACK = { origin: SITE, path: "/packages", id: "none" };
+  const reply = { message: "The Packages page is open beside the chat. Each package's price is shown there." };
+  const w = portalSetup(PACK, { guest: true, path: "/", reply });
+  await w.q.h.ready; w.q.h.open();
+  await sendText(w.q, "is it free?");
+  assert.deepEqual(w.page.loc.assigned, [SITE + "/packages"]);
+  w.q.h.destroy();
+  for (const o of [{ path: "/packages", reply }, { url: "https://vidysea.com/packages", reply }]) {
+    const x = portalSetup(PACK, { guest: true, ...o });
+    await x.q.h.ready; x.q.h.open();
+    await sendText(x.q, "is it free?");
+    assert.deepEqual(x.page.loc.assigned, [], JSON.stringify(o));
+    x.q.h.destroy();
+  }
+});
 // T-055.6: browser evidence is transient. A report icon alone is never a completion.
 const checkQuestion = "Which assessments have I completed, and how should I use my learning style to study biology?";
 const checkMessage = "I can't verify the names of your completed assessments yet.\nI can't verify your learning-style result yet.\nWhile you check, try a generic exercise.";

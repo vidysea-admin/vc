@@ -259,7 +259,8 @@ test("J8: an answered Vidysea overview resolves bare pricing questions without e
       assert.match(response.message ?? "", /^Searching universities and programmes is free and needs no account\. The counselling packages are paid\./);
       assert.doesNotMatch(response.message ?? "", /Synthetic|unused|sign up|register|₹|Vidysea helps/i);
       assert.equal(response.sources.length, 4);
-      assert.equal(response.hostAction, undefined);
+      // 30 Dec (w21): the price was asked for, so the site's Packages page opens beside this answer (it used to stay shut).
+      assert.match(response.hostAction?.url ?? "", /\/packages$/);
       assert.equal(sent, "[]");
       assert.equal(calls, 0);
     }

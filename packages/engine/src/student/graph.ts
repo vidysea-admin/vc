@@ -178,7 +178,7 @@ import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, talkAspect, talkL
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
 export const withProductionVidyseaLinks = (text: string): string => text.replace(DEV_VIDYSEA_ORIGIN, VIDYSEA_PRODUCTION);
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SHORTLIST_SEARCH_TIMEOUT_MS, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchBroadMatch, siteSearchBroadText, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, matchSeveral, matchShortlist, namesAPick, refusesChange, type SeveralPicks, shortlistChangeAsk, shortlistItem, shortlistNamesIn, shortlistRows, shortlistUniversityWords, type ShortlistPick, withoutProgrammeWords, siteSearchFor, programmeCountryChoice, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPricingGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SHORTLIST_SEARCH_TIMEOUT_MS, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchBroadMatch, siteSearchBroadText, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, matchSeveral, matchShortlist, namesAPick, refusesChange, type SeveralPicks, shortlistChangeAsk, shortlistItem, shortlistNamesIn, shortlistRows, shortlistUniversityWords, type ShortlistPick, withoutProgrammeWords, siteSearchFor, programmeCountryChoice, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPricingGuidance, vidyseaFreeFollowUp, vidyseaPriceOpen, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -5787,10 +5787,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       ) ? vidyseaPublicGuidance("open University Finder") : undefined;
       if (shortlistHelp) guidance = shortlistHelp;
       if (!guidance && input.mode === "anonymous" && input.publicPartner === "vidysea-dev" &&
-          /^\s*(?:is (?:it|that) free|how much does it cost)\??\s*$/i.test(input.text)) {
+          vidyseaFreeFollowUp(input.text)) { // 30 Dec (w21): Hinglish and Hindi too
         // Only the last answered site overview supplies the referent. Never render history or infer a price.
         const last = input.context?.at(-1);
-        if (typeof last?.q === "string" && typeof last.a === "string" && last.a.trim() && vidyseaOverviewGuidance(last.q)) {
+        if (typeof last?.q === "string" && typeof last.a === "string" && last.a.trim() && (vidyseaOverviewGuidance(last.q) || /vidysea/iu.test(last.q))) {
           const pricing = vidyseaPricingGuidance("pricing");
           if (pricing) guidance = { ...pricing, message: "Searching universities and programmes is free and needs no account. The counselling packages are paid.\n" + pricing.message };
         }
@@ -6607,9 +6607,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     .addNode(STUDENT_NODES.finish, async (s: State) => {
       if (!s.result) throw new Error("student graph reached finish without a result");
       const keepToo = s.keepToo === true;
-      const { noSourceReply, noToolReply, guidanceAnswer, openPage, screenOutage, journeyAction, recordRows, countryChips, arrivalSearch, cardUi, nextChips: heldNextChips, nextAsk, ...held } = s.result;
+      const { noSourceReply, noToolReply, guidanceAnswer, openPage: pageSet, screenOutage, journeyAction, recordRows, countryChips, arrivalSearch, cardUi, nextChips: heldNextChips, nextAsk, ...held } = s.result;
       let nextChips = heldNextChips;
       let result: StudentTurnResult = held;
+      // 30 Dec (w21, T-18): a guest on Vidysea who ASKS the price gets the site's Packages page beside the chat; the fixed reply says so and never writes a price.
+      const priceLine = s.input.mode === "anonymous" && s.input.publicPartner === "vidysea-dev" && pageSet === undefined
+        ? vidyseaPriceOpen(s.typedText ?? s.input.text, s.input.context?.at(-1)?.q, held.response.message ?? "", replyLangIs(s.replyLang, "hi") ? "hi" : replyLangIs(s.replyLang, "hi-Latn") ? "hi-Latn" : "en") : undefined;
+      const openPage = priceLine !== undefined ? counsellorPackagesPage() : pageSet;
+      if (priceLine !== undefined) result = { ...result, response: { ...result.response, message: priceLine } };
       // 28 Dec (signed, S-24): "in one line" gets the one sentence only: the question back and the chips are left off (the card and the table below too).
       const oneLineAsk = asksOneLine(s.input.text);
       if (oneLineAsk) {
@@ -7053,7 +7058,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (allowUi) {
         const guest = s.input.mode === "anonymous";
         // Review 3 Dec: a host that turned sign-in invitations off gets no card for a signed-in tool (the card's note and link would bring the invitation back).
-        const named = toolsInSources(r.sources).filter((t) => !(s.input.mode === "anonymous" && s.input.invite === false && t.auth === "signed-in"));
+        const named = toolsInSources(r.sources).filter((t) => !(s.input.mode === "anonymous" && s.input.invite === false && t.auth === "signed-in") && !(priceLine !== undefined && t.id === "page_packages"));
         // 28 Dec: a signed-in PathLynks student's own "which stream / subjects" question is answered in the chat; the page made for it is offered under the answer.
         const forSubjects = s.input.mode === "authenticated" && !noToolReply && named.length === 0 && ownSubjectQuestion(s.typedText ?? s.input.text) ? toolsForSite(["subject_selection"], s.input.auth.tenantId) : [];
         const tools = named.length > 0 ? named : forSubjects;
