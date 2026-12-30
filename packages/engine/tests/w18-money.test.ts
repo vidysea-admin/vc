@@ -5,11 +5,11 @@ import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvi
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
 import { BUDGET_RUPEE_PARTS, STUDY_BUDGETS, studyBudgetFor } from "../src/tools/catalog.js";
-import { canadaScores } from "../src/student/lang.js";
+import { canadaScores, EXAM_LEVEL_CHIPS, examLevelScoreAsk } from "../src/student/lang.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Decide = Record<string, unknown> | "off" | "fails";
-type Opt = { decide?: Decide; judgeFailsFor?: string; judgeMask?: (q: string) => string; screen?: "critical"; modelFails?: boolean };
+type Opt = { decide?: Decide; judgeFailsFor?: string; judgeMask?: (q: string) => string; screen?: "critical"; modelFails?: boolean; site?: string; signed?: boolean };
 const chipsOf = (ui: unknown): { label: string; ask: string }[] => {
   const out: { label: string; ask: string }[] = [];
   const walk = (v: unknown): void => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") { const o = v as Record<string, unknown>; if (typeof o.label === "string" && typeof o.ask === "string") out.push({ label: o.label, ask: o.ask }); else Object.values(o).forEach(walk); } };
@@ -33,7 +33,9 @@ async function guest(text: string, context: { q: string; a: string }[], o: Opt =
     careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
     grounding: new MockGroundedAnswerer(async () => { if (o.modelFails) throw new Error("web down"); return { text: "Tuition varies by university.", sources: [] }; }),
     guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: true, provider: screen }, ...(decide === "off" ? {} : { understand }) } as unknown as StudentGraphDeps;
-  const res = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "vidysea-dev", context } as never), r = res.response;
+  const input = o.signed ? { mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: o.site ?? "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text, memory: { revision: "r1", messages: context.flatMap((c) => [{ role: "user", text: c.q }, { role: "assistant", text: c.a }]), facts: [] } }
+    : { mode: "anonymous", text, publicPartner: o.site ?? "vidysea-dev", context };
+  const res = await runStudentTurn(d, input as never), r = res.response;
   return { message: r.message ?? "", state: r.state, chips: chipsOf(r.ui), sources: r.sources.map((x) => x.url ?? "") };
 }
 
@@ -118,3 +120,23 @@ test("w18 T-15: Hindi and Hinglish level chips lead to the score answer in their
   }
   assert.match((await guest(hi.chips[1]!.ask, [])).message, /सेक्शन|कनाडा/u);
 });
+// ---- review repairs: the exam chips with the carried subject, on the other site and in a signed-in chat ----
+test("w18 T-15: a chip's question is known with the subject the turn carried on, and nothing else is", () => {
+  const want = ["bachelor", "master", "any"];
+  for (const chips of Object.values(EXAM_LEVEL_CHIPS)) chips.forEach(([, ask], i) => {
+    for (const tail of ["", ' (follow-up to: "Do I need IELTS or TOEFL for Canada?")', " (about the earlier question: Canada, IELTS)", " (for studying in Canada)"]) assert.equal(examLevelScoreAsk(`${ask}${tail}`), want[i], `${ask}${tail}`);
+    assert.equal(examLevelScoreAsk(`${ask} I have 6.0`), undefined);
+  });
+});
+test("w18 T-15: every chip names the country and the tests, so it is answered with no earlier talk", async () => {
+  for (const chips of Object.values(EXAM_LEVEL_CHIPS)) for (const [label, ask] of chips) assert.match((await guest(ask, [])).message, /University of Toronto/u, label);
+});
+for (const [who, o] of [["a PathLynks guest", { site: "pathlynks-preprod" }], ["a signed-in Vidysea student", { signed: true }], ["a signed-in PathLynks student", { signed: true, site: "pathlynks-preprod" }]] as const) {
+  for (const [name, decide] of DEC) test(`w18 T-15: ${who} gets the scores for each chip (decide ${name})`, async () => {
+    for (const [label, ask] of EXAM_LEVEL_CHIPS.en) {
+      const m = (await guest(ask, [{ q: Q1, a: "Either test is accepted. Are you applying for a bachelor's or a master's?" }], { ...o, decide })).message;
+      assert.match(m, /University of Toronto/u, `${label}: ${m}`);
+      assert.match(m, /IELTS/u, m);
+    }
+  });
+}

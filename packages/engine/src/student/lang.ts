@@ -3101,9 +3101,9 @@ export const EXAM_NEXT: Readonly<Record<ReplyLang, readonly (readonly [string, s
  *  Undefined for an exam none of them was read for. Hindi and Hinglish NOT human-vetted yet. */
 /** 30 Dec (w18, T-15): the questions the level chips send. Each names the place, the tests and the level, so it is answered alone (the bare "Bachelor's" had no answer). Hindi and Hinglish not human-vetted. */
 const EXAM_LEVEL_ASKS: Readonly<Record<ReplyLang, { bachelor: string; master: string; score: string }>> = Object.freeze({
-  en: { bachelor: "What IELTS or TOEFL score do I need for a bachelor's in Canada?", master: "What IELTS or TOEFL score do I need for a master's in Canada?", score: "What score is enough?" },
-  "hi-Latn": { bachelor: "Canada mein bachelor's ke liye IELTS ya TOEFL ka kitna score chahiye?", master: "Canada mein master's ke liye IELTS ya TOEFL ka kitna score chahiye?", score: "Kitna score kaafi hai?" },
-  hi: { bachelor: "कनाडा में बैचलर्स के लिए IELTS या TOEFL का कितना स्कोर चाहिए?", master: "कनाडा में मास्टर्स के लिए IELTS या TOEFL का कितना स्कोर चाहिए?", score: "कितना स्कोर काफ़ी है?" },
+  en: { bachelor: "What IELTS or TOEFL score do I need for a bachelor's in Canada?", master: "What IELTS or TOEFL score do I need for a master's in Canada?", score: "What IELTS or TOEFL score is enough for Canada?" },
+  "hi-Latn": { bachelor: "Canada mein bachelor's ke liye IELTS ya TOEFL ka kitna score chahiye?", master: "Canada mein master's ke liye IELTS ya TOEFL ka kitna score chahiye?", score: "Canada ke liye IELTS ya TOEFL ka kitna score kaafi hai?" },
+  hi: { bachelor: "कनाडा में बैचलर्स के लिए IELTS या TOEFL का कितना स्कोर चाहिए?", master: "कनाडा में मास्टर्स के लिए IELTS या TOEFL का कितना स्कोर चाहिए?", score: "कनाडा के लिए IELTS या TOEFL का कितना स्कोर काफ़ी है?" },
 });
 /** The chips under an English-test answer that asks "a bachelor's or a master's?": they answer that question, plus the score question. */
 export const EXAM_LEVEL_CHIPS: Readonly<Record<ReplyLang, readonly (readonly [string, string])[]>> = Object.freeze({
@@ -3111,10 +3111,10 @@ export const EXAM_LEVEL_CHIPS: Readonly<Record<ReplyLang, readonly (readonly [st
   "hi-Latn": [["Bachelor's", EXAM_LEVEL_ASKS["hi-Latn"].bachelor], ["Master's", EXAM_LEVEL_ASKS["hi-Latn"].master], ["Kitna score kaafi hai?", EXAM_LEVEL_ASKS["hi-Latn"].score]],
   hi: [["बैचलर्स", EXAM_LEVEL_ASKS.hi.bachelor], ["मास्टर्स", EXAM_LEVEL_ASKS.hi.master], ["कितना स्कोर काफ़ी है?", EXAM_LEVEL_ASKS.hi.score]],
 });
-/** Exactly one of the level chips' questions (nothing else counts): the level it names. */
-export function examLevelScoreAsk(text: string): "bachelor" | "master" | undefined {
-  const t = text.normalize("NFC").trim().replace(/\s+/gu, " ");
-  for (const a of Object.values(EXAM_LEVEL_ASKS)) { if (t === a.bachelor) return "bachelor"; if (t === a.master) return "master"; }
+/** Exactly one of the exam chips' questions (nothing else counts): the level it names, or "any" for the plain score question. The subject the turn itself carried on (always at the end, in brackets) is not the student's wording, so it is left out. */
+export function examLevelScoreAsk(text: string): "bachelor" | "master" | "any" | undefined {
+  const t = text.normalize("NFC").replace(/\s*\((?:follow-up to|about the earlier question|for studying in)\b[\s\S]*$/u, "").trim().replace(/\s+/gu, " ");
+  for (const a of Object.values(EXAM_LEVEL_ASKS)) { if (t === a.bachelor) return "bachelor"; if (t === a.master) return "master"; if (t === a.score.normalize("NFC")) return "any"; }
   return undefined;
 }
 export function canadaScores(exams: string, lang: ReplyLang, masters = false, level?: "bachelor" | "master"): { message: string; chips: { label: string; ask: string }[]; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {

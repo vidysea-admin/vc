@@ -7937,8 +7937,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (listed === "germany") return { ...reply(refusal), guidanceAnswer: { searchFailed } }; // the finish step replaces this text with the steps or the documents
     const exams = !searchFailed && !priorFlag && (judged || input.mode !== "anonymous") ? canadaExams(input.text, replyLang) : undefined; // T-15
     if (exams) return { ...reply(exams.message, exams.sources), guidanceAnswer: { searchFailed }, nextChips: (exams.asksLevel ? EXAM_LEVEL_CHIPS : EXAM_NEXT)[replyLang === "hi" || replyLang === "hi-Latn" ? replyLang : "en"].map(([label, ask]) => ({ label, ask })) }; // 30 Dec (w17): exam chips; w18: they answer the level question when it was asked
-    const chipLevel = !searchFailed && !priorFlag && (judged || input.mode !== "anonymous") ? examLevelScoreAsk(input.text) : undefined; // 30 Dec (w18, T-15): a level chip under the exam answer
-    if (chipLevel) { const sc = canadaScores("IELTS / TOEFL", replyLang, chipLevel === "master", chipLevel)!; return { ...reply(sc.message, sc.sources), guidanceAnswer: { searchFailed }, nextChips: sc.chips }; }
+    const chipLevel = !searchFailed && !priorFlag && (judged || input.mode !== "anonymous") ? examLevelScoreAsk(typed ?? input.text) : undefined; // 30 Dec (w18, T-15): an exam chip pressed under the exam answer
+    if (chipLevel) { const sc = canadaScores("IELTS / TOEFL", replyLang, chipLevel === "master", chipLevel === "any" ? undefined : chipLevel)!; return { ...reply(sc.message, sc.sources), guidanceAnswer: { searchFailed }, nextChips: sc.chips }; }
     const canada = scoreTarget ? canadaScoreReply(input, replyLang, judged) : undefined;
     if (canada) return { ...reply(canada.message, canada.sources), guidanceAnswer: { searchFailed }, nextChips: canada.chips }; // 29 Dec (T-15): next steps under the score
     const guidance = await expertGuidance(input, priorFlag, replyLang, judged, early?.web, false, typed, early?.model);

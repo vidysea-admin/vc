@@ -121,7 +121,7 @@ test("w17 3: the exam answer carries exam chips (book, dates, retake) in all thr
   assert.match(first.message!, /IELTS or TOEFL/u);
   const a1 = chipAsks(first);
   // 30 Dec (w18): this question names no level, so the answer asks for it and the chips answer that; the test-step chips follow once a level is named.
-  assert.deepEqual(a1, ["What IELTS or TOEFL score do I need for a bachelor's in Canada?", "What IELTS or TOEFL score do I need for a master's in Canada?", "What score is enough?"]);
+  assert.deepEqual(a1, ["What IELTS or TOEFL score do I need for a bachelor's in Canada?", "What IELTS or TOEFL score do I need for a master's in Canada?", "What IELTS or TOEFL score is enough for Canada?"]);
   assert.deepEqual(chipAsks(await guest("Which exam do I need for a master's in Canada, IELTS or TOEFL?", { partner: "vidysea-dev" })), ["How do I book the IELTS or TOEFL test for Canada?", "When can I take the IELTS or TOEFL test?", "Can I retake the IELTS or TOEFL test if my score is low?"]);
   for (const l of LANGS) assert.equal(EXAM_NEXT[l].length, 3, l);
   assert.doesNotMatch(JSON.stringify(EXAM_NEXT), /documents|scholarship|cost/iu);
