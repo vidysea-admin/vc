@@ -1847,7 +1847,12 @@ export function vidyseaPriceOpen(text: string, prevQ: string | undefined, messag
   if (!(vidyseaPricingAsk.test(own) || loosePriceAsk(own) || (about && vidyseaFreeFollowUp(own)))) return undefined;
   return message.includes(PRICING_LEAD) ? PRICES_OPEN[lang] : undefined;
 }
-const PAGE_OPENS = /\b(?:open|show|see|view|take\s+me|go\s+to|khol\w*|dikha\w*|dekhna|dekhni)\b|खोल|दिखा|देखना|देखनी/iu;
+/** The page itself is what the verb is about: "see the packages" opens it, "I see ads saying it is free" and "खोलकर बताओ" do not. */
+const PAGE_OPENS = new RegExp([
+  String.raw`\b(?:open|show(?:\s+me)?|see|view|take\s+me\s+to|go\s+to)\s+(?:the\s+|your\s+)?(?:${V_NAME}\s+)?(?:packages?|plans?|pricing|prices)(?![\p{L}\p{M}])`,
+  String.raw`\b(?:packages?|plans?|pricing|prices?|page)\s+(?:dikhao|dikha\s*do|dikhaiye|kholo|khol\s*do|kholiye)(?![\p{L}\p{M}])`,
+  String.raw`(?:पैकेज|प्लान|कीमतें|कीमत|पेज)\s+(?:दिखाओ|दिखा\s+दो|दिखाइए|खोलो|खोल\s+दो|खोलिए)(?![\p{L}\p{M}])`,
+].join("|"), "iu");
 /** A price ask that also asks for the page itself ("show me Vidysea's packages", "packages page kholo"): only then does the site move beside the chat. */
 export function priceAskOpensPage(text: string): boolean {
   return PAGE_OPENS.test((text ?? "").split(OWN_CARRY)[0]!.normalize("NFC"));

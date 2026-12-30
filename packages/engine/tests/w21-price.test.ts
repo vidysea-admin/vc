@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
-import { pathlynksSiteHelp, vidyseaFreeFollowUp, vidyseaSiteHelp } from "../src/tools/navigate.js";
+import { pathlynksSiteHelp, priceAskOpensPage, vidyseaFreeFollowUp, vidyseaSiteHelp } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Decide = Record<string, unknown> | "off" | "fails";
@@ -82,6 +82,7 @@ for (const [name, decide] of DEC) {
     for (const q of ["open the Vidysea packages page", "show me Vidysea's packages and prices", "Vidysea ke packages dikhao", "Vidysea packages page kholo", "Vidysea के पैकेज दिखाओ"]) {
       const r = await guest(q, [], { decide });
       assert.match(r.action?.url ?? "", /\/packages$/u, `${q}: ${r.message}`);
+      statesPublicPrices(r.message, q);
     }
   });
   test(`w21 price (decide ${name}): close misses do not open the page`, async () => {
@@ -110,4 +111,10 @@ test("w21 price: a judged site question that only carries a price word gets the 
 test("w21 price: the free follow-up reads whole asks only", () => {
   for (const q of ["is it free?", "kya ye free hai", "क्या यह मुफ़्त है?", "iske kitne paise lagte hain"]) assert.ok(vidyseaFreeFollowUp(q), q);
   for (const q of ["is it free to study in Germany?", "is it free for Indian students to work", "यह मुफ़्त है और मैं जर्मनी जाना चाहता हूँ"]) assert.ok(!vidyseaFreeFollowUp(q), q);
+});
+test("w21 price: only a verb about the page itself opens it; see, view, show or open elsewhere in a price ask does not", () => {
+  for (const q of ["Is it free to open an account on Vidysea?", "what does Vidysea cost, I see ads saying it is free", "how much does Vidysea charge to view my report", "how much does Vidysea cost to show my profile to universities",
+    "How much is Vidysea? Open to any country?", "Vidysea packages ka price kya hai, dekhna hai", "Vidysea ki fees kitni hai? khol ke batao", "Vidysea के पैकेज की कीमत खोलकर बताओ", "Vidysea के पैकेज दिखाई नहीं दे रहे, कीमत क्या है?",
+    'Vidysea price? (follow-up to: "open the Vidysea packages page")', "is it free?"]) assert.equal(priceAskOpensPage(q), false, q);
+  for (const q of ["open the Vidysea packages page", "I want to see your plans", "take me to Vidysea's pricing", "packages page kholo", "Vidysea ke packages dikha do", "Vidysea के पैकेज का पेज खोलो", 'show me the packages (follow-up to: "What is Vidysea?")']) assert.equal(priceAskOpensPage(q), true, q);
 });
