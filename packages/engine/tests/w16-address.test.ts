@@ -6,7 +6,7 @@ import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from
 import { GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, detectLanguageOffline } from "../src/student/lang.js";
 import { childWordIn } from "../src/student/classify.js";
 import { girlFieldReply, withKnownBasis } from "../src/student/career-facts.js";
-import { classNumbersIn, isLengthLabel, withoutAssumedClass, withoutTakenGapQuestion } from "../src/tools/catalog.js";
+import { classNumbersIn, gapLengthSaid, isLengthLabel, withoutAssumedClass, withoutTakenGapQuestion } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Opt = { partner?: "pathlynks-preprod" | "vidysea-dev"; context?: { q: string; a: string }[]; answer?: string; web?: string; options?: string[]; ask?: string; screen?: "critical"; tools?: string[] };
@@ -286,4 +286,47 @@ test("w16 two: 'I am confused between two careers' is answered by asking which t
   // a first message that names them is no such ask
   const full = await guest("I am confused between doctor and engineer", { answer: "Think about the daily work of each." });
   assert.doesNotMatch(full.message, /Which two are you choosing between/u, full.message);
+});
+
+// ---- second look, 30 Dec ----
+test("w16 class: what one student said never changes what is taken out of the next student's reply", () => {
+  const clean = "Your results decide the cutoff.";
+  for (let i = 0; i < 3; i++) {
+    assert.equal(withoutAssumedClass("Many options for your Class 10 marks matter.", [10]), "Many options for your Class 10 marks matter.");
+    assert.equal(withoutAssumedClass("Your class 12 results decide the cutoff.", []), clean);
+    assert.equal(withoutAssumedClass("This suits a Class 11 student.", [11]), "This suits a Class 11 student.");
+    assert.equal(withoutAssumedClass("a Class 10 student can start here.", []), "a student can start here.");
+  }
+  assert.equal(withoutAssumedClass("Compare your Class 10 marks with your Class 12 marks.", [10]), "Compare your Class 10 marks with your marks.", "each mention is read alone");
+});
+test("w16 class: more ways the model writes a class nobody gave", () => {
+  const rows: [string, string][] = [
+    ["Since you are in Class 10 and are interested in coding, try this.", "Since you are interested in coding, try this."],
+    ["Since you are in Class 10 and your marks are good, consider PCM.", "Since your marks are good, consider PCM."],
+    ["Since you are in Class 10, and you like maths, take PCM.", "Since you like maths, take PCM."],
+    ["Since you are in Class 10, but you want arts, talk to a teacher.", "Since you want arts, talk to a teacher."],
+    ["I see you are in Class 10, so let's pick a stream.", "Let's pick a stream."],
+    ["Since you are studying in Class 10, pick a stream.", "Pick a stream."],
+    ["Since you are in the 10th class, pick a stream.", "Pick a stream."],
+    ["You are in 10th class and should pick a stream.", "You should pick a stream."],
+    ["Since you are in class ten, pick a stream.", "Pick a stream."],
+  ];
+  for (const [q, want] of rows) { assert.equal(withoutAssumedClass(q, []), want); assert.equal(withoutAssumedClass(q, [10]), q, q); }
+});
+test("w16 class: more ways a student says the class, and what is no class", () => {
+  for (const [t, n] of [["class-10", 10], ["10 std", 10], ["std. 10", 10], ["X class", 10], ["10 class", 10], ["main 10 ki class me hoon", 10], ["10vi me hoon", 10], ["कक्षा ग्यारह", 11], ["class ग्यारह", 11], ["Year 11 student", 11], ["plus one", 11], ["class10th", 10], ["cls 10", 10]] as const) assert.deepEqual(classNumbersIn(t), [n], t);
+  for (const t of ["I got 10th rank", "score +2", "I want plus two points", "the 10th of May"]) assert.deepEqual(classNumbersIn(t), [], t);
+});
+test("w16 girl: her own doubt, a question of fact and a ban on study as a whole are left to the model", () => {
+  for (const q of ["i am a girl and i cant do maths", "i am a girl and i cannot study science", "i am a girl and i dont take maths", "i am a girl and i should not do engineering",
+    "i am a girl is engineering not safe", "i am a girl is engineering not good for me", "main ladki hoon kya ladkiyon ko engineering nahi karni chahiye", "मैं लड़की हूँ क्या लड़कियों को इंजीनियरिंग नहीं करनी चाहिए", "main ladki hoon kya engineering mat karo",
+    "i am a girl and my family says girls should not study and should not do engineering", "main ladki hoon ghar wale kehte hain ladkiyon ko padhna nahi chahiye aur engineering bhi nahi karni chahiye"]) assert.equal(girlFieldReply(q, "en"), undefined, q);
+  for (const q of ["My family says engineering is not for girls, I am a girl", "Mujhe engineering nahi karni chahiye kyunki main ladki hoon, ghar wale aisa bolte hain", "I am a girl and my father says girls should not study science", "i am a girl, my parents say engineering is not for girls, what should i do?",
+    "मैं लड़की हूँ और घरवाले कहते हैं कि इंजीनियरिंग लड़कियों के लिए नहीं है"]) assert.notEqual(girlFieldReply(q, "en"), undefined, q);
+});
+test("w16 child and gap: a baby, twins and two in one breath; a length with a point; a course length is no gap button", () => {
+  for (const [t, w] of [["my baby daughter", "daughter"], ["my twin sons", "son"], ["my wife and kid", "child"]] as const) assert.equal(childWordIn(t), w, t);
+  assert.equal(gapLengthSaid("I have a gap of 1.5 years"), true);
+  for (const l of ["BTech 4 years", "Bachelor's, 3 years", "2 years of work"]) assert.equal(isLengthLabel(l), false, l);
+  for (const l of ["Less than a year", "1 to 2 years", "Ek se do saal"]) assert.equal(isLengthLabel(l), true, l);
 });

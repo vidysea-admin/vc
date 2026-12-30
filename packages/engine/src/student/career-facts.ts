@@ -891,6 +891,12 @@ const GIRL_BAN_RE = new RegExp([
   String.raw`(?<![\p{L}\p{M}])(?:(?:nahi|nahin|nhi)\s+(?:karni|karna|leni|lena|banna|padhni|padhna)\s+(?:chahiye|chahie)|mat\s+(?:karo|karna|lo|lena|le|kar|padho|padhna|bano|banna)|mana\s+(?:kar|karte|karti|kiya|hai)|(?:ke|k)\s+liye\s+(?:nahi|nahin|nhi)|(?:safe|theek|thik|sahi|achhi|achha|acchi|accha)\s+(?:nahi|nahin|nhi)|(?:nahi|nahin|nhi)\s+(?:kar|le|ban|padh)\s+sakt[iey])(?![\p{L}\p{M}])`,
   String.raw`(?<![\p{L}\p{M}])(?:नहीं\s+(?:करनी|करना|लेनी|लेना|बनना|पढनी|पढना)\s+चाहिए|मत\s+(?:करो|करना|लो|लेना|पढो|पढना|बनो|बनना)|मना\s+(?:कर|करते|करती|किया|है)|के\s+लिए\s+नहीं|(?:सुरक्षित|ठीक|सही|अच्छी|अच्छा)\s+नहीं|नहीं\s+(?:कर|ले|बन|पढ)\s+सकत[ीे])(?![\p{L}\p{M}])`,
 ].join("|"), "u");
+/** Somebody says it, or it is said of all girls: without one of the two it is her own doubt or choice. */
+const GIRL_SAID_RE = /(?<![\p{L}\p{M}])(?:says?|saying|said|tells?|telling|told|(?<!i\s)thinks?|bolt[ei]|bola|kehte|kehti|kaha|kahte|kahti|mana|(?:bol|keh|kah)\s+rah[ei])(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:बोलते|बोलती|बोला|कहते|कहती|कहा|मना|(?:बोल|कह)\s+रह[ेी])(?![\p{L}\p{M}])/u;
+const GIRL_ALL_RE = /(?<![\p{L}\p{M}])(?:girls|ladki(?:yon|yo|yan|ya)|लडकियों|लडकियाँ|लडकियां)(?![\p{L}\p{M}])/u;
+/** A yes/no question of fact: "is engineering not safe", "kya ladkiyon ko ... nahi karni chahiye" ("what should I do" and "kya karun" are asks for help). */
+const GIRL_FACT_Q_RE = new RegExp(String.raw`(?<![\p{L}\p{M}])(?:(?:is|are|can|could|should|must|will|would)\s+(?:it|this|that|girls?|a\s+girl|the|being|field|career|${GIRL_FIELDS.join("|")})|(?:do|does)\s+(?:girls?|a\s+girl))(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:kya|क्या)(?!\s+(?:kar|करू|करूँ|करूं|करना|करें|करे)|$)(?![\p{L}\p{M}])`, "u");
+const GIRL_STUDY_RE = /^(?:study|studying|padh\p{L}*|पढ[\p{L}\p{M}]*)$/u;
 /**
  * 30 Dec (w16 review): the fixed reply is given only when EVERY word of the message is one of these: a girl, a field, "my family says", "should not". Any other word (a brother, a friend, "unsafe", "run away",
  * "touch", "phone", NDA, "which", "good for girls?" with a place) leaves the message to the model, its rule for girls and the normal hard-moment path.
@@ -899,7 +905,7 @@ const GIRL_KNOWN = new Set([...GIRL_FIELDS, ...("i im am a an as being my me min
   "girl girls father mother dad mom mum mummy papa parents family relatives grandparents people everyone everybody they say says saying said tell tells telling told think thinks keep keeps only just really very good safe suitable right meant field fields career course branch stream degree job what now then still try " +
   "main mai mein me mujhe mujhse mere meri mera mujhko ek ladki ladkiyon ladkiyo ladkiyan ladkiya hoon hun hu hoo hon ho hai hain he h ko ke k ki ka se par pe liye nahi nahin nhi karni karna karne karo kar karte karti karu karun karoon karoonga chahiye chahie chahti chahte leni lena lene lo le padhni padhna padhne padho padh banna banne bano ban sakti sakte sakta sakti mat mana kiya " +
   "kyunki kyuki kyonki kyoki kyuki chunki isliye ghar gharwale gharwalon wale walon wali maa pitaji mumma parivar rishtedar rishtedaar log sab sabhi aisa aise yeh ye yahi wo woh bolte bolti bol bola kehte kehti keh kaha kah kahte kahti rahe rahi raha toh to aur lekin magar kya ab abhi phir bhi hi safe theek thik sahi achhi achha acchi accha pasand khud " +
-  "मैं मै मुझे मुझसे मेरे मेरी मेरा एक लड़की लड़कियों लड़कियाँ लड़कियां लडकी लडकियों लडकियाँ लडकियां हूँ हूं हु हो है हैं को के की का से में पर लिए नहीं मत करनी करना करने करो कर करते करती करूँ करूं चाहिए चाहती चाहते लेनी लेना लेने लो ले पढ़नी पढ़ना पढ़ने पढ़ो पढ़ बनना बनने बनो बन सकती सकते मना किया क्योंकि इसलिए घर घरवाले घरवालों वाले वालों माँ मां पापा पिताजी मम्मी परिवार रिश्तेदार लोग सब सभी ऐसा ऐसे यह ये वो बोलते बोलती बोल बोला कहते कहती कह कहा रहे रही तो और लेकिन मगर क्या अब अभी फिर भी ही सुरक्षित ठीक सही अच्छी अच्छा पसंद खुद").split(" ")].map((w) => w.normalize("NFC").replace(/\u093C/gu, "")));
+  "मैं मै मुझे मुझसे मेरे मेरी मेरा एक लड़की लड़कियों लड़कियाँ लड़कियां लडकी लडकियों लडकियाँ लडकियां हूँ हूं हु हो है हैं को के की का कि से में पर लिए नहीं मत करनी करना करने करो कर करते करती करूँ करूं चाहिए चाहती चाहते लेनी लेना लेने लो ले पढ़नी पढ़ना पढ़ने पढ़ो पढ़ बनना बनने बनो बन सकती सकते मना किया क्योंकि इसलिए घर घरवाले घरवालों वाले वालों माँ मां पापा पिताजी मम्मी परिवार रिश्तेदार लोग सब सभी ऐसा ऐसे यह ये वो बोलते बोलती बोल बोला कहते कहती कह कहा रहे रही तो और लेकिन मगर क्या अब अभी फिर भी ही सुरक्षित ठीक सही अच्छी अच्छा पसंद खुद").split(" ")].map((w) => w.normalize("NFC").replace(/\u093C/gu, "")));
 const GIRL_FIELDS_PLAIN = new Set(GIRL_FIELDS.map((w) => w.normalize("NFC").replace(/\u093C/gu, "")));
 const GIRL_REPLY = {
   en: { text: "Being a girl is no reason to leave a field; girls study and work in this field too, and what counts is what you enjoy and can do\nYou could say to your family: I have thought about this carefully and I would like to try it, so please hear me out", ask: "What do you yourself like about it?" },
@@ -913,6 +919,10 @@ export function girlFieldReply(question: string, lang: ReplyLang): { text: strin
   const words = t.split(" ");
   if (!words.every((w) => GIRL_KNOWN.has(w)) || !words.some((w) => GIRL_FIELDS_PLAIN.has(w))) return undefined;
   if (!GIRL_NAMED_RE.test(t) || !GIRL_BAN_RE.test(t) || !(GIRL_SELF_RE.test(t) || GIRL_TOLD_RE.test(t))) return undefined;
+  // 30 Dec, second look: her own doubt ("I am a girl and I can't do maths"), a question of fact ("is engineering not safe?") and a ban on study as a whole are not this story
+  if (!GIRL_SAID_RE.test(t) && !GIRL_ALL_RE.test(t)) return undefined;
+  if (GIRL_FACT_Q_RE.test(t)) return undefined;
+  if (words.some((w, i) => GIRL_STUDY_RE.test(w) && !words.slice(Math.max(0, i - 2), i + 3).some((x) => GIRL_FIELDS_PLAIN.has(x)))) return undefined;
   if (crisisGuard(question).level !== "none" || stressSignal(question) || HARD_LINE_RE.test(question)) return undefined;
   const r = GIRL_REPLY[lng(lang)];
   return { text: r.text, ask: r.ask };
