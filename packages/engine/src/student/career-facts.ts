@@ -1547,5 +1547,19 @@ export function signedStreamReply(text: string, lang: ReplyLang, facts: readonly
   const saved = facts.filter((f) => (f.source === undefined || f.source === "student-confirmed") && LIKED_OR_GOAL_KEY_RE.test(f.key) && f.value.trim() !== "" && f.value.trim().length <= 40 && !/\d/u.test(f.value) && countriesInLocalized(f.value).length === 0)
     .map((f) => ({ value: f.value.trim(), stream: STREAM_OF_VALUE.find(([re]) => re.test(f.value))?.[1] })).find((f) => f.stream !== undefined);
   const note = saved === undefined ? [] : [t.saved(saved.value, STREAM_LABEL[l][saved.stream!])];
+  // 30 Dec (w17, S-HI): an interest that comes from the student's own PathLynks profile (not told in this chat) opens the answer with that interest and the class, and the stream that fits it
+  // comes first with its reason. Neutral forms; nothing is said when the profile holds no such interest.
+  const profile = saved !== undefined ? undefined : facts.filter((f) => f.source === "pathlynks" && LIKED_OR_GOAL_KEY_RE.test(f.key) && f.value.trim() !== "" && f.value.trim().length <= 40 && !/\d/u.test(f.value) && countriesInLocalized(f.value).length === 0 && plainSaved(f.key, f.value))
+    .map((f) => ({ value: f.value.trim(), stream: STREAM_OF_VALUE.find(([re]) => re.test(f.value))?.[1] })).find((f) => f.stream !== undefined);
+  if (profile !== undefined) {
+    const i = profile.stream!, v = profile.value, name = STREAM_LABEL[l][i];
+    const lead = { en: `Going by your interest in ${v} and your class 10, ${name} looks like the best place to start. Here is how the three streams usually look in class 11 and 12:`,
+      hl: `Aapki ${v} mein ruchi aur class 10 ko dekhte hue ${name} sabse achhi shuruaat lagti hai. Class 11 aur 12 mein teeno streams aam taur par aise hoti hain:`,
+      hi: `आपकी ${v} में रुचि और कक्षा 10 को देखते हुए ${name} सबसे अच्छी शुरुआत लगती है। कक्षा 11 और 12 में तीनों स्ट्रीम आम तौर पर ऐसी होती हैं:` }[l];
+    const why = { en: `it fits your interest in ${v}`, hl: `yeh aapki ${v} mein ruchi se milta hai`, hi: `यह ${v} में आपकी रुचि से मेल खाता है` }[l];
+    const lines = [...t.lines.map((x, k) => (k === i ? `${x}; ${why}` : x))];
+    const ordered = [lines[i]!, ...lines.filter((_, k) => k !== i)];
+    return { say: [`${lead}\n${ordered.join("\n")}`, t.ask].join("\n\n"), chips: t.chips.map((label, k) => ({ label, ask: t.chipAsk(label, k === 0) })) };
+  }
   return { say: [`${t.open}\n${t.lines.join("\n")}`, ...note, t.ask].join("\n\n"), chips: t.chips.map((label, i) => ({ label, ask: t.chipAsk(label, i === 0) })) };
 }

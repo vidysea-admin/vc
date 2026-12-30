@@ -2908,3 +2908,30 @@ test("30 Dec (w16, X7): an old 'study plan: science' beside a signed 'stream: co
     assert.equal(items.some((i) => i.value === "science"), true, "the saved row stays");
   } finally { w.cleanup(); }
 });
+
+// 30 Dec (w17, S-31): the lines past the sixth are named, not counted; the outline says what a strong answer holds and where to begin.
+test("w17 S-31: a seventh line is named ('Also on your draft: ...'), never '1 more on the sheet'", async () => {
+  const { w, say } = await draftWorld();
+  try {
+    const sheet = await say("Help me draft my application for computer science at TU Munich in Germany, October 2027 intake, masters, with my drone building project, I did BTech", { draftOp: "change", draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }, { key: "country", value: "Germany" }, { key: "intake", value: "October 2027" }, { key: "level", value: "masters" }, { key: "projects", value: "drone building project" }, { key: "qualification", value: "BTech" }] });
+    assert.doesNotMatch(sheet.message, /more on the sheet|and \d+ more/u, sheet.message);
+    assert.match(sheet.message, /\n- Also on your draft: Last qualification/u, sheet.message);
+    assert.equal(questions(sheet.message), 1, sheet.message);
+  } finally { w.cleanup(); }
+});
+
+test("w17 S-31: the outline names the told project, says what a strong point holds, writes no sentence of the essay, keeps one question", async () => {
+  const { w, say } = await draftWorld();
+  try {
+    await say("Help me draft my application for computer science at TU Munich with my drone building project", { draftOp: "change", draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }, { key: "projects", value: "drone building project" }] });
+    const essay = await say("What would you fill in for my statement of purpose?", { draftOp: "open", draftEssay: true });
+    assert.match(essay.message, /Start with point 2: say what went wrong in drone building project and what you changed\./u, essay.message);
+    assert.match(essay.message, /A strong point 2 says what went wrong and what you changed\./u, essay.message);
+    assert.match(essay.message, /4\. Why TU Munich: say what at TU Munich fits/u);
+    assert.equal(questions(essay.message), 1, essay.message);
+    assert.ok(essay.message.split("\n").every((l) => l.length <= 260), "no single line is a wall");
+    const hi = await say("SOP me kya likhu?", { draftOp: "open", draftEssay: true, lang: "hinglish" } as never);
+    assert.match(hi.message, /Point 2 se shuru kijiye: bataiye ki drone building project mein kya galat hua/u, hi.message);
+    assert.match(hi.message, /Mazboot jawab mein: point 2/u, hi.message);
+  } finally { w.cleanup(); }
+});

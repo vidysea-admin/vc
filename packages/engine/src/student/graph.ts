@@ -3959,8 +3959,18 @@ const memoryLabel = (key: string, source: string, lang: ReplyLang): string | und
   const words = key.replace(/[_\-.\s]+/gu, " ").trim();
   return known ?? (source === "student-confirmed" && /^[A-Za-z][A-Za-z ]{2,48}$/u.test(words) ? words[0]!.toUpperCase() + words.slice(1).toLowerCase() : undefined);
 };
-const memoryFacts = (input: StudentTurnInput): { key: string; value: string; source: string }[] => (input.mode !== "authenticated" ? [] : input.memory?.facts ?? [])
-  .filter((f) => !LIVE_RECORD_KEYS.has(f.key) && !MEMORY_PROGRESS_KEYS.has(f.key) && !(VIDYSEA_LIST_KEYS as readonly string[]).includes(f.key));
+const memoryFacts = (input: StudentTurnInput): { key: string; value: string; source: string }[] => {
+  const all = input.mode !== "authenticated" ? [] : input.memory?.facts ?? [];
+  const labelsOf = (key: string): string[] => (["en", "hi-Latn", "hi"] as const).map((l) => factLabel(key, l)).filter((x): x is string => x !== undefined).map((x) => x.toLowerCase());
+  // 30 Dec (w17, S-29): a value the student corrected in this chat ("Activity outside class: school robotics club → coding club", with the new value now saved under that label)
+  // is gone from what the chat remembers, even when an older row of the same label (another key) still holds it. Only the student's own corrected value, never another row.
+  const changed = (input.mode === "authenticated" ? input.memory?.messages ?? [] : []).filter((m) => m.role === "assistant")
+    .flatMap((m) => [...m.text.matchAll(/^[-•* \t]*([^:\n]{2,60}):[ \t]*([^\n→]{1,120}?)[ \t]*→[ \t]*([^\n]{1,120}?)[ \t]*$/gmu)].map((x) => ({ label: x[1]!.trim().toLowerCase(), old: x[2]!.trim().toLowerCase(), now: x[3]!.trim().toLowerCase() })));
+  const said = (f: { key: string; value: string }): string => factValueText(f.key, f.value).trim().toLowerCase();
+  const gone = (f: { key: string; value: string }): boolean => changed.some((c) => c.old !== c.now && said(f) === c.old && labelsOf(f.key).includes(c.label)
+    && all.some((g) => said(g) === c.now && labelsOf(g.key).includes(c.label)));
+  return all.filter((f) => !LIVE_RECORD_KEYS.has(f.key) && !MEMORY_PROGRESS_KEYS.has(f.key) && !(VIDYSEA_LIST_KEYS as readonly string[]).includes(f.key) && !gone(f));
+};
 /** 29 Dec (w12): the saved facts as label, value and source group, in the order given; at most 10 are shown. */
 function memoryEntries(facts: readonly { key: string; value: string; source: string }[], replyLang: ReplyLang): { label: string; value: string; source: string }[] {
   const out: { label: string; value: string; source: string }[] = [];
@@ -4462,8 +4472,20 @@ const savedPlanOf = (input: StudentTurnInput): SavedPlan | undefined => {
   const PROGRAMME = /(?<![\p{L}\p{M}])(?:mba|bba|mbbs|llb|llm|mca|bca|b\.?tech|m\.?tech|b\.?sc|m\.?sc)(?![\p{L}\p{M}])/iu;
   if (subject !== undefined && ((said !== undefined && said !== fieldIn(subject)) || (PROGRAMME.test(input.text) && !PROGRAMME.test(subject)))) return level !== undefined ? { level } : undefined;
   const intake = facts.find((f) => /intake/iu.test(f.key) && plainSaved(f.key, f.value) && GERMAN_INTAKE_RE.test(f.value) && countriesInLocalized(f.value).every((c) => c.toLowerCase() === "germany"))?.value.trim();
-  return { ...(subject !== undefined ? { subject } : {}), ...(intake !== undefined ? { intake } : {}), ...(level !== undefined ? { level } : {}) };
+  // 30 Dec (w17, S-13): an intake saved in a form that is not said back here ("Fall 2027") is still saved: it is never asked for again (a value of another country does not count).
+  const otherIntake = intake === undefined && facts.some((f) => /intake/iu.test(f.key) && plainSaved(f.key, f.value) && countriesInLocalized(f.value).length === 0);
+  return { ...(subject !== undefined ? { subject } : {}), ...(intake !== undefined ? { intake } : {}), ...(otherIntake ? { intakeSaved: true as const } : {}), ...(level !== undefined ? { level } : {}) };
 };
+/** 30 Dec (w17, S-13): does this question back ask for a detail a signed-in student's memory already holds (a saved country, level, course or intake)? Only saved facts count; a value that waits for the yes does not. */
+function askAlreadySaved(ask: string, input: StudentTurnInput): boolean {
+  if (input.mode !== "authenticated") return false;
+  const facts = allowedFacts(input).filter((f) => f.value.trim() !== "" && plainSaved(f.key, f.value));
+  const topics = new Set([...facts.map((f) => factTopicOf(factKeyForm(f.key))), ...allowedFacts(input).filter((f) => f.value.trim() !== "" && factTopicOf(factKeyForm(f.key)) === "country").map(() => "country" as const)]); // a country value is no "plain" detail, but it is saved
+  if (QUESTION_TOPICS.some(([topic, re]) => (topic === "country" || topic === "intake" || topic === "level") && re.test(ask) && topics.has(topic))) return true;
+  const subject = facts.some((f) => /subject|course|field|major|stream|programme|program/iu.test(f.key) && fieldIn(f.value) !== undefined);
+  const intake = facts.some((f) => /intake/iu.test(f.key) && countriesInLocalized(f.value).length === 0);
+  return asksSavedDetail(ask, { ...(subject ? { subject: "saved" } : {}), ...(givenLevel(input) !== undefined && facts.some((f) => /level|degree/iu.test(f.key)) ? { level: givenLevel(input)! } : {}), ...(intake ? { intakeSaved: true as const } : {}) });
+}
 /** 28 Dec (signed, repair 2): a school student (any class from 6 to 12 saved or told) or a PathLynks student is never asked bachelor's or master's. */
 const schoolStudent = (input: StudentTurnInput): boolean => {
   const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
@@ -7898,6 +7920,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // (the ask goes); an ask the message already holds goes.
       let ask = guidance.next?.ask;
       let message = guidance.message;
+      // 30 Dec (w17, S-13): a signed-in student is never asked for a detail the chat already holds as saved (country, level, course, intake); the buttons that went with the question go too.
+      const askDropped = ask !== undefined && askAlreadySaved(ask, input);
+      if (askDropped) ask = undefined;
       if (ask !== undefined) {
         const norm = (t: string): string => t.toLowerCase().replace(/[\s.!?\u0964]+$/u, "").trim();
         const paras = message.split("\n\n");
@@ -7925,7 +7950,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         ...reply(shown, guidance.sources, guidance.modelKnowledge ? "model_knowledge" : "auto"),
         guidanceAnswer: { searchFailed },
         ...(asked ? { nextAsk: ask } : {}),
-        ...(guidance.next?.chips ? { nextChips: guidance.next.chips } : {}),
+        ...(guidance.next?.chips && !askDropped ? { nextChips: guidance.next.chips } : {}),
       };
     }
     // Live check 10 Dec: a fee ask about a named college whose web range had no official source says so and points to the official page.

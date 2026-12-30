@@ -2633,6 +2633,11 @@ export const DRAFT_LINES = Object.freeze({
   askWhyCourse: lines("say which two topics in {course} you want to go deeper in, and why.", "बताइए कि {course} में आप किन दो विषयों में और गहराई तक जाना चाहते हैं, और क्यों।", "bataiye ki {course} mein aap kin do vishayon mein aur gehraai tak jaana chahte hain, aur kyon."),
   askWhyPlace: lines("say what at {place} fits what you want to learn.", "बताइए कि {place} में ऐसा क्या है जो आपकी पढ़ाई की चाह से मेल खाता है।", "bataiye ki {place} mein aisa kya hai jo aapki padhai ki chaah se mel khata hai."),
   askGoal: lines("say what work you hope to do after this course.", "बताइए कि इस कोर्स के बाद आप कौन सा काम करना चाहते हैं।", "bataiye ki is course ke baad aap kaun sa kaam karna chahte hain."),
+  /** 30 Dec (w17, S-31): under the outline, what a strong answer to each point holds (a hint about content, never a sentence to paste), and where to begin. */
+  strong: lines("A strong point 2 says what went wrong and what you changed. Point 3 names two topics and what you did about them. Point 4 names one thing there that fits you. Point 5 names the work and a first step.",
+    "मज़बूत जवाब में: बिंदु 2 बताता है कि क्या गलत हुआ और आपने क्या बदला। बिंदु 3 दो विषय और उन पर आपका किया काम बताता है। बिंदु 4 वहाँ की एक बात बताता है जो आपसे मेल खाती है। बिंदु 5 काम और पहला कदम बताता है।",
+    "Mazboot jawab mein: point 2 batata hai ki kya galat hua aur aapne kya badla. Point 3 do vishay aur un par aapka kiya kaam batata hai. Point 4 wahan ki ek baat batata hai jo aapse mel khati hai. Point 5 kaam aur pehla kadam batata hai."),
+  startWith: lines("Start with point 2: say what went wrong in {told} and what you changed.", "बिंदु 2 से शुरू कीजिए: बताइए कि {told} में क्या गलत हुआ और आपने क्या बदला।", "Point 2 se shuru kijiye: bataiye ki {told} mein kya galat hua aur aapne kya badla."),
   /** 30 Dec (w16, S-31): the signed profile says the class; it is offered as the likely last qualification, to be confirmed. {grade} is the class as the profile holds it. */
   askClass: lines("Your profile says class {grade}. Is that your last qualification?", "आपकी प्रोफ़ाइल में कक्षा {grade} है। क्या यही आपकी पिछली पढ़ाई है?", "Aapki profile mein class {grade} hai. Kya yahi aapki pichhli padhai hai?"),
   askClassYes: lines("Yes, class {grade}", "हाँ, कक्षा {grade}", "Haan, class {grade}"),
@@ -2646,7 +2651,9 @@ export const DRAFT_LINES = Object.freeze({
   shown: lines("Your application draft, version {n}:\n{list}", "आपका आवेदन ड्राफ्ट, वर्शन {n}:\n{list}", "Aapka application draft, version {n}:\n{list}"),
   begins: lines("Your application draft can start with what you already confirmed. It is not saved yet:\n{list}", "आपका आवेदन ड्राफ्ट उन बातों से शुरू हो सकता है जो आप पहले पक्की कर चुके हैं। यह अभी सेव नहीं है:\n{list}", "Aapka application draft un baaton se shuru ho sakta hai jo aap pehle confirm kar chuke hain. Yeh abhi save nahi hai:\n{list}"),
   empty: lines("You have no saved application draft yet. It starts with your first detail.", "अभी आपका कोई आवेदन ड्राफ्ट सेव नहीं है। वह आपकी पहली जानकारी से शुरू होगा।", "Abhi aapka koi application draft save nahi hai. Woh aapki pehli jaankari se shuru hoga."),
-  more: lines("and {n} more on the sheet", "और {n} शीट पर", "aur {n} sheet par"),
+  /** 30 Dec (w17, S-31): the lines past the sixth are named by their label, never counted. {list} = up to three labels, then "and {n} more lines". */
+  more: lines("Also on your draft: {list}", "आपके ड्राफ्ट में और: {list}", "Aapke draft mein aur: {list}"),
+  moreRest: lines("{list} and {n} more lines", "{list} और {n} लाइनें", "{list} aur {n} lines"),
   saved: lines("Saved in your application draft, version {n}:\n{list}", "आपके आवेदन ड्राफ्ट में सेव हो गया, वर्शन {n}:\n{list}", "Aapke application draft mein save ho gaya, version {n}:\n{list}"),
   already: lines("That is already in your application draft, version {n}.", "यह आपके आवेदन ड्राफ्ट में पहले से है, वर्शन {n}।", "Yeh aapke application draft mein pehle se hai, version {n}."),
   kept: lines("Your application draft is saved, version {n}.", "आपका आवेदन ड्राफ्ट सेव है, वर्शन {n}।", "Aapka application draft save hai, version {n}."),
