@@ -853,10 +853,15 @@ export function careerYearsReply(question: string, lang: ReplyLang): { text: str
  * courses, so they are worded as "many"; the student is told to check each college's own page.
  */
 const MATHS_NEED = {
-  en: "On maths: science with PCM means maths every day and JEE tests it; commerce can be taken without maths in many schools, but many courses, such as economics and some BCom programmes, ask for maths in class 12, so check each college’s own page",
-  hl: "Maths ke baare mein: PCM wale science mein roz maths hota hai aur JEE mein bhi maths aata hai; commerce kai schools mein bina maths ke bhi le sakte hain, par kai courses, jaise economics aur kuch BCom programmes, 12th mein maths maangte hain, isliye har college ka apna page dekhein",
-  hi: "गणित के बारे में: पीसीएम वाले साइंस में रोज़ गणित होता है और जेईई में भी गणित आता है; कॉमर्स कई स्कूलों में बिना गणित के भी लिया जा सकता है, पर कई कोर्स, जैसे अर्थशास्त्र और कुछ बीकॉम प्रोग्राम, 12वीं में गणित माँगते हैं, इसलिए हर कॉलेज का अपना पेज देखें",
+  en: "On maths: science with PCM means maths every day and JEE tests it; commerce can be taken without maths in many schools, but many courses, such as economics and some BCom programmes, ask for maths in class 12, so check each college’s own page.",
+  hl: "Maths ke baare mein: PCM wale science mein roz maths hota hai aur JEE mein bhi maths aata hai; commerce kai schools mein bina maths ke bhi le sakte hain, par kai courses, jaise economics aur kuch BCom programmes, 12th mein maths maangte hain, isliye har college ka apna page dekhein.",
+  hi: "गणित के बारे में: पीसीएम वाले साइंस में रोज़ गणित होता है और जेईई में भी गणित आता है; कॉमर्स कई स्कूलों में बिना गणित के भी लिया जा सकता है, पर कई कोर्स, जैसे अर्थशास्त्र और कुछ बीकॉम प्रोग्राम, 12वीं में गणित माँगते हैं, इसलिए हर कॉलेज का अपना पेज देखें।",
 } as const;
+/** 30 Dec (w17 T-09): a closing question that says "in dono mein se" (of these two) under a science-or-commerce answer names the two. Only the vague phrase changes. */
+export function namesTheTwo(message: string, lang: ReplyLang): string {
+  return lang === "hi-Latn" ? message.replace(/(?<![\p{L}\p{M}])([Ii])n\s+dono\s+mein\s+se(?![\p{L}\p{M}])/u, (_m, c: string) => c === "I" ? "Science aur Commerce mein se" : "science aur commerce mein se")
+    : lang === "hi" ? message.replace(/इन\s+दोनों\s+में\s+से/u, "साइंस और कॉमर्स में से") : message;
+}
 export function mathsNeedLine(question: string, lang: ReplyLang): string {
   // Devanagari: "साइंस लूँ या कॉमर्स?" (the closed subject words of the shared reader are Latin only).
   const SC = "(?:साइंस|विज्ञान)", CO = "(?:कॉमर्स|कामर्स|वाणिज्य)", OR = "(?:या|बनाम)";

@@ -19,7 +19,7 @@ import { HINDI_COURSE_COMPARE_LOCATION, NEXT_STEP_RE } from "../tools/catalog.js
 import { EXTRA_DECIDE_PAGE_IDS } from "../tools/catalog.js";
 import { HARD_LINE_RE, HINGLISH_MARKERS, UNI_WORD_RE, fieldChoiceHint, sameYearsHint } from "./lang.js";
 import { ownShortlistQuestion } from "../tools/portal-journey.js";
-import { DEVANAGARI_CHAR_CLASS, LEARNING_TRIALS, LEARNING_STEPS, BIOLOGY_TRIALS, CAREER_DETAIL_KEY, type ReplyLang, GUEST_SAVED_UNIS_SIGN_IN_TEXT, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_OWN_DATA_REPEAT_TEXT, ownDataTextGiven, PATHLYNKS_SIGN_IN_TEXT_HI_LATN, PATHLYNKS_REPHRASE_TEXT_HI_LATN, PATHLYNKS_SIGN_IN_TEXT_HI, PATHLYNKS_REPHRASE_TEXT_HI, PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT_HI_LATN, ANONYMOUS_REPHRASE_TEXT_HI_LATN, ANONYMOUS_SIGN_IN_TEXT_HI, ANONYMOUS_REPHRASE_TEXT_HI, ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_EXAMPLE_HI, PATHLYNKS_EXAMPLE_HI_LATN, PATHLYNKS_EXAMPLE_HI, replyLangIs, countriesInLocalized, UNSAVED_OFFER_BY_LANG, NOTHING_REMOVED_BY_LANG, detectScript, detectLanguageOffline, PAGE_CHIPS_BY_LANG, MOVE_WORDS, PAGE_OPENING_BY_LANG, type GuidanceOutcome } from "./lang.js";
+import { DEVANAGARI_CHAR_CLASS, LEARNING_TRIALS, LEARNING_STEPS, BIOLOGY_TRIALS, CAREER_DETAIL_KEY, type ReplyLang, GUEST_SAVED_UNIS_SIGN_IN_TEXT, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_OWN_DATA_REPEAT_TEXT, GUEST_OWN_DATA_THIRD_TEXT, ownDataRepeatGiven, ownDataTextGiven, PATHLYNKS_SIGN_IN_TEXT_HI_LATN, PATHLYNKS_REPHRASE_TEXT_HI_LATN, PATHLYNKS_SIGN_IN_TEXT_HI, PATHLYNKS_REPHRASE_TEXT_HI, PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT_HI_LATN, ANONYMOUS_REPHRASE_TEXT_HI_LATN, ANONYMOUS_SIGN_IN_TEXT_HI, ANONYMOUS_REPHRASE_TEXT_HI, ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_EXAMPLE_HI, PATHLYNKS_EXAMPLE_HI_LATN, PATHLYNKS_EXAMPLE_HI, replyLangIs, countriesInLocalized, UNSAVED_OFFER_BY_LANG, NOTHING_REMOVED_BY_LANG, detectScript, detectLanguageOffline, PAGE_CHIPS_BY_LANG, MOVE_WORDS, PAGE_OPENING_BY_LANG, type GuidanceOutcome } from "./lang.js";
 import { TOOL_CATALOG, isOfficialSource, isNamedOfficialHost, platformOfPartner } from "../tools/catalog.js";
 import { z } from "zod";
 import { DRAFT_KEYS, DRAFT_DOCUMENTS, type Source, PageStateSchema, QuestContextSchema, type DraftKey, type DraftDocumentName, OUTCOME_TURN_TEXT, type PageState, type TurnResponse } from "@vc/schemas";
@@ -3879,6 +3879,8 @@ const SAVED_UNIS_NOUN = /(?:^|[^\p{L}])(?:universit(?:y|ies)|shortlist\w*|(?:sav
 export function guestOwnDataSignInText(text: string, lang: ReplyLang, repeat?: { partner: string | undefined; context: readonly { q: string; a: string }[] | undefined }): string {
   const saved = SAVED_UNIS_NOUN.test(text.normalize("NFKC"));
   // 29 Dec (w12): the grades line given once in this chat is not given again in full: a short repeat (only WHAT is said changes, never when).
+  // 30 Dec (w17): the third time says what happens after sign-in (the report opens here), not the second sentence again.
+  if (!saved && repeat && ownDataRepeatGiven(repeat.context)) { const t = GUEST_OWN_DATA_THIRD_TEXT[platformOfPartner(repeat.partner) === "pathlynks" ? "pathlynks" : "plain"]; return t[lang] ?? t.en; }
   if (!saved && repeat && ownDataTextGiven(repeat.context)) { const t = GUEST_OWN_DATA_REPEAT_TEXT[platformOfPartner(repeat.partner) === "pathlynks" ? "pathlynks" : "plain"]; return t[lang] ?? t.en; }
   const table = saved ? GUEST_SAVED_UNIS_SIGN_IN_TEXT : GUEST_OWN_DATA_SIGN_IN_TEXT;
   return table[lang] ?? table.en;

@@ -63,19 +63,19 @@ const SPEC: readonly (readonly [string, string, CatalogPlatform, readonly Catalo
 // Hindi and Hinglish purposes, keyed by catalog id (every entry must have both; tests enforce it).
 const PURPOSE_HI: Readonly<Record<string, readonly [string, string]>> = {
   ai_finder: ["अपने देश, बजट और विषय के बारे में कुछ सवालों के जवाब दें और अपने लिए सही प्रोग्राम की रैंक वाली सूची पाएं।", "Apne desh, budget aur subject ke bare mein kuch sawalon ke jawab dein aur apne liye sahi programmes ki ranked list paayein."],
-  university_finder: ["देश, विषय और बजट के हिसाब से यूनिवर्सिटी और प्रोग्राम खोजें, फिर फीस और जानकारी के लिए कोई नतीजा खोलें।", "Desh, subject aur budget ke hisab se universities aur programmes khojein, phir fees aur details ke liye koi result kholein."],
-  college_compare: ["कॉलेज या यूनिवर्सिटी को रैंकिंग, फीस और बाकी बातों पर साथ-साथ रखकर देखें।", "Colleges ya universities ko ranking, fees aur baaki baaton par saath-saath rakhkar dekhein."],
-  course_compare: ["कोर्स या प्रोग्राम को साथ-साथ रखकर देखें और अपने लक्ष्य के लिए सबसे सही चुनें।", "Courses ya programmes ko saath-saath rakhkar dekhein aur apne goal ke liye sabse sahi chunein."],
+  university_finder: ["देश, विषय और बजट के हिसाब से सूची; किसी नतीजे को खोलकर फ़ीस और जानकारी देखिए।", "Desh, subject aur budget ke hisaab se list; kisi result ko kholkar fees aur details dekhiye."],
+  college_compare: ["कॉलेज या यूनिवर्सिटी की रैंकिंग, फ़ीस और बाकी बातें एक साथ देखिए।", "Colleges ya universities ki ranking, fees aur baaki baatein ek saath dekhiye."],
+  course_compare: ["दो या ज़्यादा कोर्स की बातें साथ-साथ देखिए और अपने लक्ष्य के लिए सबसे सही कोर्स चुनिए।", "Do ya zyada courses ki baatein saath-saath dekhiye aur apne goal ke liye sabse sahi course chuniye."],
   mbbs_guide: ["MBBS की शुरुआत यहां से करें: भारत या विदेश चुनें, फिर अपना NEET स्कोर डालकर मेल खाते कॉलेज देखें।", "MBBS ki shuruaat yahan se karein: India ya abroad chunein, phir apna NEET score daalkar match karte colleges dekhein."],
   shortlist: ["आपके सेव किए प्रोग्राम, काउंसलर वेरिफिकेशन और प्राथमिकता के साथ।", "Aapke save kiye programmes, counsellor verification aur priority ke saath."],
-  journey_map: ["एक प्रोग्राम के लिए रिसर्च से पहुंचने तक की पांच चरणों की कदम-दर-कदम योजना।", "Ek programme ke liye research se pahunchne tak ki paanch charanon ki kadam-dar-kadam yojana."],
+  journey_map: ["एक प्रोग्राम के लिए रिसर्च से पहुंचने तक की पांच चरणों की कदम-दर-कदम योजना।", "Ek programme ke liye research se pahunchne tak ki paanch steps ki plan, ek-ek kadam karke."],
   applications: ["हर शॉर्टलिस्ट किए प्रोग्राम के लिए आवेदन शुरू करें और उसे ट्रैक करें।", "Har shortlist kiye programme ke liye application shuru karein aur use track karein."],
   documents: ["अपने दस्तावेज़ अपलोड करें, काउंसलर के अनुरोधों का जवाब दें और चेकलिस्ट देखें।", "Apne documents upload karein, counsellor ke requests ka jawab dein aur checklist follow karein."],
-  profile_strength: ["देखें कि एडमिशन के लिए आपकी प्रोफ़ाइल कितनी मज़बूत है और दस्तावेज़ों में कहां कमी है।", "Dekhein ki admission ke liye aapki profile kitni majboot hai aur documents mein kahan kami hai."],
+  profile_strength: ["देखिए कि एडमिशन के लिए आपकी प्रोफ़ाइल कितनी मज़बूत है और दस्तावेज़ों में कहां कमी है।", "Dekhiye ki admission ke liye aapki profile kitni majboot hai aur documents mein kahan kami hai."],
   scholarships: ["AI से स्कॉलरशिप सुझाव, जिन्हें आप सेव और ट्रैक कर सकते हैं।", "AI se scholarship suggestions, jinhe aap save aur track kar sakte hain."],
-  scholarship_finder: ["अपनी राष्ट्रीयता, लक्ष्य देश और क्षेत्र के आधार पर वे स्कॉलरशिप खोजें जिनके लिए आप पात्र हो सकते हैं।", "Apni nationality, target country aur field ke aadhar par woh scholarships khojein jinke liye aap eligible ho sakte hain."],
-  cost_calculator: ["किसी यूनिवर्सिटी में पढ़ने की ट्यूशन, रहने और एकमुश्त लागत का अनुमान लगाएं।", "Kisi university mein padhne ki tuition, rehne aur ek-baar ki costs ka anumaan lagayein."],
-  loan_estimator: ["अपनी फंडिंग की कमी, लोन की राशि, EMI और लेंडर के विकल्प देखें।", "Apni funding ki kami, loan amount, EMI aur lender options dekhein."],
+  scholarship_finder: ["आपकी राष्ट्रीयता, लक्ष्य देश और क्षेत्र के हिसाब से वे स्कॉलरशिप, जिनके लिए आप पात्र हो सकते हैं।", "Aapki nationality, target desh aur field ke hisaab se woh scholarships, jinke liye aap eligible ho sakte hain."],
+  cost_calculator: ["किसी यूनिवर्सिटी में पढ़ाई का अनुमान: ट्यूशन, रहने का खर्च और एकमुश्त खर्च।", "Kisi university mein padhai ka andaaza: tuition, rehne ka kharcha aur ek-baar ka kharcha."],
+  loan_estimator: ["फंडिंग की कमी, लोन की राशि, EMI और लेंडर के विकल्प एक जगह देखिए।", "Funding ki kami, loan ki raashi, EMI aur lender ke options ek jagah dekhiye."],
   test_requirements: ["हर शॉर्टलिस्ट किए प्रोग्राम के लिए ज़रूरी टेस्ट, आपकी तारीखों और स्कोर के साथ।", "Har shortlist kiye programme ke liye zaroori tests, aapki dates aur scores ke saath."],
   visa: ["हर आवेदन के लिए वीज़ा चेकलिस्ट और स्टेटस।", "Har application ke liye visa checklist aur status."],
   visa_readiness: ["अपने वीज़ा दस्तावेज़ और फंड जांचें, फिर AI मॉक इंटरव्यू से अभ्यास करें।", "Apne visa documents aur funds jaanchein, phir AI mock interview se practice karein."],
@@ -83,8 +83,8 @@ const PURPOSE_HI: Readonly<Record<string, readonly [string, string]>> = {
   vidysea_discover: ["पांच छोटे सवालों के जवाब दें और देखें कि आपके काम करने के तरीके से कौन से करियर क्षेत्र मेल खाते हैं।", "Paanch chhote sawalon ke jawab dein aur dekhein ki aapke kaam karne ke tareeke se kaun se career areas match karte hain."],
   career_library: ["श्रेणी के हिसाब से करियर देखें और किसी को खोलकर जानें कि उसमें क्या होता है।", "Category ke hisab se careers dekhein aur kisi ko kholkar jaanein ki usmein kya hota hai."],
   discover: ["पांच छोटे सवालों के जवाब दें और देखें कि आपके काम करने के तरीके से कौन से करियर क्षेत्र मेल खाते हैं।", "Paanch chhote sawalon ke jawab dein aur dekhein ki aapke kaam karne ke tareeke se kaun se career areas match karte hain."],
-  my_matches: ["अपनी शीर्ष करियर श्रेणियां देखें और जानें कि हर एक आपके कितने अनुकूल है।", "Apni top career categories dekhein aur jaanein ki har ek aapke kitni anukool hai."],
-  subject_selection: ["अपनी करियर श्रेणियों के आधार पर विषय और बोर्ड की पसंद चुनें।", "Apni career categories ke aadhar par subjects aur board ki pasand chunein."],
+  my_matches: ["अपनी शीर्ष करियर श्रेणियां देखिए और जानिए कि हर एक आपके कितने अनुकूल है।", "Apni top career categories dekhiye aur jaaniye ki har ek aapse kitni match karti hai."],
+  subject_selection: ["अपनी करियर श्रेणियों के आधार पर विषय और बोर्ड की पसंद चुनें।", "Apni career categories ke hisaab se subjects aur board ki pasand chunein."],
   my_roadmap: ["अपने लक्ष्य यूनिवर्सिटी के लिए सुधार योजना और लक्ष्यों के साथ अपना करियर रोडमैप देखें।", "Apne target university ke liye improvement plan aur goals ke saath apna career roadmap dekhein."],
 };
 // The one entry whose recipe label is not accurate for the page (the shared /mbbs/student guide holds both the NEET and the abroad flows).
@@ -501,7 +501,7 @@ export const FIGURES: readonly CuratedFigure[] = Object.freeze([
     fact: "for study in Ireland, Immigration Service Delivery requires a non-EEA student to show immediate access to at least €10,000 for each academic year, which it gives as the estimated cost of living for a student for one academic year, with course fees on top; for a stay of 8 months or less it is €833 a month, at most €6,665",
     lines: Object.freeze({
       en: `Official figure (Immigration Service Delivery, Ireland, checked 10 Dec 2026): a non-EEA student shows access to at least €10,000 for each academic year, which ISD gives as the estimated cost of living for a student for one year; course fees are counted on top. For a stay of 8 months or less it is €833 a month (at most €6,665). ${IE_URL}`,
-      "hi-Latn": `Official figure (Immigration Service Delivery, Ireland, 10 Dec 2026 ko check kiya): non-EEA student ko har academic year ke liye kam se kam €10,000 dikhane hote hain, jise ISD ek saal ke liye student ke rehne ka anumaanit kharcha batata hai; course fee iske upar alag se. 8 mahine ya usse kam rehne par har mahine €833 (zyada se zyada €6,665). ${IE_URL}`,
+      "hi-Latn": `Official figure (Immigration Service Delivery, Ireland, 10 Dec 2026 ko check kiya): non-EEA student ko har academic year ke liye kam se kam €10,000 dikhane hote hain, jise ISD ek saal ke liye student ke rehne ka andaazan kharcha batata hai; course fee iske upar alag se. 8 mahine ya usse kam rehne par har mahine €833 (zyada se zyada €6,665). ${IE_URL}`,
       hi: `आधिकारिक आँकड़ा (Immigration Service Delivery, आयरलैंड, 10 दिसंबर 2026 को जाँचा): non-EEA छात्र को हर शैक्षणिक साल के लिए कम से कम €10,000 दिखाने होते हैं, जिसे ISD एक साल के लिए छात्र के रहने का अनुमानित खर्च बताता है; कोर्स की फीस इसके ऊपर अलग से। 8 महीने या उससे कम रहने पर हर महीने €833 (ज़्यादा से ज़्यादा €6,665)। ${IE_URL}`,
     }),
   }),
@@ -786,8 +786,8 @@ export const LIKELY_LEVEL_NOTE = {
 } as const;
 /** 29 Dec (S-24): no level came from the student, so the table shows the one the reply itself speaks of: the line says which level it is and that the other differs. */
 export const GUESSED_LEVEL_NOTE = {
-  master: { en: "These fees are for master's courses; bachelor's fees differ.", "hi-Latn": "Yeh fees master's courses ki hain; bachelor's ki fees alag hoti hain.", hi: "यह फीस मास्टर्स कोर्स की है; बैचलर्स की फीस अलग होती है।" },
-  bachelor: { en: "These fees are for bachelor's courses; master's fees differ.", "hi-Latn": "Yeh fees bachelor's courses ki hain; master's ki fees alag hoti hain.", hi: "यह फीस बैचलर्स कोर्स की है; मास्टर्स की फीस अलग होती है।" },
+  master: { en: "These fees are for master's courses; bachelor's fees differ. Which level do you mean?", "hi-Latn": "Yeh fees master's courses ki hain; bachelor's ki fees alag hoti hain. Aap kaun sa level dekh rahe hain?", hi: "यह फीस मास्टर्स कोर्स की है; बैचलर्स की फीस अलग होती है। आप कौन सा स्तर देख रहे हैं?" },
+  bachelor: { en: "These fees are for bachelor's courses; master's fees differ. Which level do you mean?", "hi-Latn": "Yeh fees bachelor's courses ki hain; master's ki fees alag hoti hain. Aap kaun sa level dekh rahe hain?", hi: "यह फीस बैचलर्स कोर्स की है; मास्टर्स की फीस अलग होती है। आप कौन सा स्तर देख रहे हैं?" },
 } as const;
 /** 29 Dec (T-20): a closing question that takes a level for granted ("right after your bachelor's, or a master's first?") when none was told asks for the level instead. `known` = the level the student gave. */
 const LEVEL_TAKEN = new RegExp(
@@ -1058,21 +1058,21 @@ const LEAN_RANK: Readonly<Record<FitKey | "low", number>> = { state: 6, all: 5, 
 const theCountry = (x: string): string => /^(?:UK|USA|US|Netherlands)$/u.test(x) ? `the ${x}` : x;
 const LEAN_CLAUSE: Readonly<Record<FitKey | "low", Readonly<Record<Lang, (x: string) => string>>>> = {
   state: { en: (x) => `most state universities in ${theCountry(x)} fit, as they charge no tuition`, "hi-Latn": (x) => `${x} ki zyadatar state universities fit hoti hain, kyunki wahan tuition fee nahi lagti`, hi: (x) => `${x} की ज़्यादातर सरकारी यूनिवर्सिटी में ट्यूशन फीस नहीं लगती, इसलिए वे इसमें आती हैं` },
-  all: { en: (x) => `in ${theCountry(x)} every official fee fits what is left`, "hi-Latn": (x) => `${x} mein poori official fee bachi hui raqam mein aa jaati hai`, hi: (x) => `${x} में पूरी आधिकारिक फीस बची हुई रकम में आ जाती है` },
-  some: { en: (x) => `in ${theCountry(x)} the lower-fee courses fit what is left, the costlier ones do not`, "hi-Latn": (x) => `${x} mein kam fees wale courses bachi hui raqam mein aate hain, mehnge nahi`, hi: (x) => `${x} में कम फीस वाले कोर्स बची हुई रकम में आते हैं, महंगे नहीं` },
-  avgFits: { en: (x) => `in ${theCountry(x)} the average fee fits what is left`, "hi-Latn": (x) => `${x} mein average fee bachi hui raqam mein aa jaati hai`, hi: (x) => `${x} में औसत फीस बची हुई रकम में आ जाती है` },
-  avgOver: { en: (x) => `in ${theCountry(x)} the average fee is more than what is left`, "hi-Latn": (x) => `${x} mein average fee bachi hui raqam se zyada hai`, hi: (x) => `${x} में औसत फीस बची हुई रकम से ज़्यादा है` },
-  none: { en: (x) => `in ${theCountry(x)} even the lowest fee is more than what is left`, "hi-Latn": (x) => `${x} mein sabse kam fee bhi bachi hui raqam se zyada hai`, hi: (x) => `${x} में सबसे कम फीस भी बची हुई रकम से ज़्यादा है` },
+  all: { en: (x) => `in ${theCountry(x)} every official fee fits what is left`, "hi-Latn": (x) => `${x} mein poori official fee bache hue paise mein aa jaati hai`, hi: (x) => `${x} में पूरी आधिकारिक फीस बची हुई रकम में आ जाती है` },
+  some: { en: (x) => `in ${theCountry(x)} the lower-fee courses fit what is left, the costlier ones do not`, "hi-Latn": (x) => `${x} mein kam fees wale courses bache hue paise mein aate hain, mehnge nahi`, hi: (x) => `${x} में कम फीस वाले कोर्स बची हुई रकम में आते हैं, महंगे नहीं` },
+  avgFits: { en: (x) => `in ${theCountry(x)} the average fee fits what is left`, "hi-Latn": (x) => `${x} mein average fee bache hue paise mein aa jaati hai`, hi: (x) => `${x} में औसत फीस बची हुई रकम में आ जाती है` },
+  avgOver: { en: (x) => `in ${theCountry(x)} the average fee is more than what is left`, "hi-Latn": (x) => `${x} mein average fee bache hue paise se zyada hai`, hi: (x) => `${x} में औसत फीस बची हुई रकम से ज़्यादा है` },
+  none: { en: (x) => `in ${theCountry(x)} even the lowest fee is more than what is left`, "hi-Latn": (x) => `${x} mein sabse kam fee bhi bache hue paise se zyada hai`, hi: (x) => `${x} में सबसे कम फीस भी बची हुई रकम से ज़्यादा है` },
   low: { en: (x) => `in ${theCountry(x)} almost nothing is left for fees`, "hi-Latn": (x) => `${x} mein fees ke liye lagbhag kuch nahi bachta`, hi: (x) => `${x} में फीस के लिए लगभग कुछ नहीं बचता` },
 };
 /** What speaks for a country on staying on after the course, only from STAY_RULES (read 27 Dec 2026); no comparison with the other country is made. */
 const LEAN_STAY: Readonly<Record<string, Readonly<Record<Lang, string>>>> = {
   uk_living_funds: { en: "the Graduate visa lets you stay on for 18 months after the course", "hi-Latn": "Graduate visa course ke baad 18 mahine rukne deta hai", hi: "ग्रेजुएट वीज़ा कोर्स के बाद 18 महीने रुकने देता है" },
-  ca_living_funds: { en: "the post-graduation work permit can be up to 3 years, depending on the length of your programme", "hi-Latn": "post-graduation work permit 3 saal tak ka ho sakta hai, programme ki length par nirbhar", hi: "पोस्ट-ग्रेजुएशन वर्क परमिट 3 साल तक का हो सकता है, प्रोग्राम की लंबाई पर निर्भर" },
+  ca_living_funds: { en: "the post-graduation work permit can be up to 3 years, depending on the length of your programme", "hi-Latn": "post-graduation work permit 3 saal tak ka ho sakta hai, programme ki length par depend karta hai", hi: "पोस्ट-ग्रेजुएशन वर्क परमिट 3 साल तक का हो सकता है, प्रोग्राम की लंबाई पर निर्भर" },
   de_blocked_account: { en: "after the degree you can get a residence permit of up to 18 months to look for a qualified job", "hi-Latn": "degree ke baad qualified job dhoondhne ke liye 18 mahine tak ka residence permit mil sakta hai", hi: "डिग्री के बाद योग्य नौकरी खोजने के लिए 18 महीने तक का रेज़िडेंस परमिट मिल सकता है" },
   ie_living_funds: { en: "you can stay 12 months after a bachelor's and up to 24 months after a master's", "hi-Latn": "bachelor's ke baad 12 mahine aur master's ke baad 24 mahine tak ruk sakte hain", hi: "बैचलर्स के बाद 12 महीने और मास्टर्स के बाद 24 महीने तक रुक सकते हैं" },
   au_living_funds: { en: "Indian citizens can stay 2 years after a bachelor's and 3 years after a master's", "hi-Latn": "Indian citizens bachelor's ke baad 2 saal aur master's ke baad 3 saal ruk sakte hain", hi: "भारतीय नागरिक बैचलर्स के बाद 2 साल और मास्टर्स के बाद 3 साल रुक सकते हैं" },
-  nz_living_funds: { en: "the Post Study Work Visa lasts up to 3 years, depending on your qualification", "hi-Latn": "Post Study Work Visa 3 saal tak ka hota hai, qualification par nirbhar", hi: "पोस्ट स्टडी वर्क वीज़ा 3 साल तक का होता है, योग्यता पर निर्भर" },
+  nz_living_funds: { en: "the Post Study Work Visa lasts up to 3 years, depending on your qualification", "hi-Latn": "Post Study Work Visa 3 saal tak ka hota hai, qualification par depend karta hai", hi: "पोस्ट स्टडी वर्क वीज़ा 3 साल तक का होता है, योग्यता पर निर्भर" },
 };
 const LEAN_STAY_RULE: Readonly<Record<string, string>> = { uk_living_funds: "uk_stay", ca_living_funds: "ca_stay", de_blocked_account: "de_stay", ie_living_funds: "ie_stay", au_living_funds: "au_stay", nz_living_funds: "nz_stay" };
 export interface PairLean { readonly message: string; readonly lean?: string; readonly sources: Source[]; readonly asksLevel: boolean }
@@ -1102,7 +1102,7 @@ export function pairBudgetLean(pair: readonly CuratedFigure[], lang: Lang, text:
     const bothLow = a.k === "low" && b.k === "low", bothNone = a.k === "none" && b.k === "none";
     const why = {
       en: bothLow ? `after the first year's living money almost nothing is left for fees in either` : bothNone ? `after the first year's living money, even the lowest fee in each is more than what is left` : `${LEAN_CLAUSE[a.k][lang](a.name)}, and ${LEAN_CLAUSE[b.k][lang](b.name)}`,
-      "hi-Latn": bothLow ? `pehle saal ke rehne ke baad dono mein fees ke liye lagbhag kuch nahi bachta` : bothNone ? `pehle saal ke rehne ke baad dono mein sabse kam fee bhi bachi hui raqam se zyada hai` : `${LEAN_CLAUSE[a.k][lang](a.name)}, aur ${LEAN_CLAUSE[b.k][lang](b.name)}`,
+      "hi-Latn": bothLow ? `pehle saal ke rehne ke baad dono mein fees ke liye lagbhag kuch nahi bachta` : bothNone ? `pehle saal ke rehne ke baad dono mein sabse kam fee bhi bache hue paise se zyada hai` : `${LEAN_CLAUSE[a.k][lang](a.name)}, aur ${LEAN_CLAUSE[b.k][lang](b.name)}`,
       hi: bothLow ? `पहले साल के रहने के बाद दोनों में फीस के लिए लगभग कुछ नहीं बचता` : bothNone ? `पहले साल के रहने के बाद दोनों में सबसे कम फीस भी बची हुई रकम से ज़्यादा है` : `${LEAN_CLAUSE[a.k][lang](a.name)}, और ${LEAN_CLAUSE[b.k][lang](b.name)}`,
     }[lang];
     const deLine = deOpen ? { en: ` Germany's state universities mostly charge no tuition, so they are also worth a look (DAAD, checked 24 Dec 2026).`, "hi-Latn": ` Germany ki state universities mein zyadatar tuition fee nahi hoti, isliye unhe bhi dekh sakte hain (DAAD, 24 Dec 2026 ko dekha).`, hi: ` जर्मनी की सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं होती, इसलिए उन्हें भी देख सकते हैं (DAAD, 24 दिसंबर 2026 को देखा)।` }[lang] : "";
@@ -1118,12 +1118,12 @@ export function pairBudgetLean(pair: readonly CuratedFigure[], lang: Lang, text:
   const ca = LEAN_CLAUSE[better.k!][lang](better.name), cb = LEAN_CLAUSE[other.k!][lang](other.name);
   const lead = {
     en: `Counting the first year only, on your budget alone I lean towards ${theCountry(better.name)}: ${ca}${sameRank ? `, and ${cb}, but after the first year's living money more is left in ${theCountry(better.name)}` : `, while ${cb}`}.`,
-    "hi-Latn": `Pehle saal ka hisaab lein to budget ke hisaab se mera jhukaav ${better.name} ki taraf hai: ${ca}${sameRank ? `, aur ${cb}, par pehle saal ke rehne ke baad ${better.name} mein zyada paisa bachta hai` : `, jabki ${cb}`}.`,
+    "hi-Latn": `Pehle saal ka hisaab lein to budget ke hisaab se mera jhukaav ${better.name} ki taraf hai.\n${ca}${sameRank ? `, aur ${cb}, par pehle saal ke rehne ke baad ${better.name} mein zyada paisa bachta hai` : `, jabki ${cb}`}.`,
     hi: `पहले साल का हिसाब लें तो बजट के हिसाब से मेरा झुकाव ${better.name} की ओर है: ${ca}${sameRank ? `, और ${cb}, पर पहले साल के रहने के बाद ${better.name} में ज़्यादा पैसा बचता है` : `, जबकि ${cb}`}।`,
   }[lang];
   const o = stay(other);
   const favour = { en: `In ${theCountry(other.name)}'s favour: ${o.text} (official rule, checked 27 Dec 2026).`, "hi-Latn": `${other.name} ke paksh mein: ${o.text} (official rule, 27 Dec 2026 ko dekha).`, hi: `${other.name} के पक्ष में: ${o.text} (आधिकारिक नियम, 27 दिसंबर 2026 को देखा)।` }[lang];
-  return { message: `${lead} ${favour}`, lean: better.f.id, sources: o.sources, asksLevel: false };
+  return { message: `${lead}${lang === "hi-Latn" ? "\n" : " "}${favour}`, lean: better.f.id, sources: o.sources, asksLevel: false };
 }
 /** Whether the official fee lines stand under this comparison, by the same rule that prints them, so the model's own words need not speak of fees. */
 export const feesShownBelow = (text: string): boolean => feesLevel(text) !== undefined && figuresForCompare(text).length === 2;
@@ -2696,11 +2696,18 @@ const FREE_ASK = new RegExp([
 ].join("|").normalize("NFC"), "iu");
 const ABOUT_ASK = /\bwhat\s+is\s+vidysea\b|\babout\s+vidysea\b|\bvidysea\s+(?:kya\s+hai|ke\s+baare)|vidysea\s+क्या/iu;
 /** Fixed next questions that follow from the ask itself on Vidysea; undefined = this ask has none of its own (the older chips stand). */
-export function siteFollowUps(text: string, partner: string | undefined, lang: Lang, careerAsk = false): { label: string; ask: string }[] | undefined {
+export function siteFollowUps(text: string, partner: string | undefined, lang: Lang, careerAsk = false, earlier: readonly string[] = []): { label: string; ask: string }[] | undefined {
   if (platformOfPartner(partner) !== "vidysea") return undefined;
   const t = (text ?? "").slice(0, 400).normalize("NFC");
   const group: ChipGroup | undefined = SHORTLIST_ASK.test(t) ? "shortlist" : FREE_ASK.test(t) ? "free" : ABOUT_ASK.test(t) ? "about" : careerAsk ? "careerAbroad" : undefined;
-  return group ? questionChips(group, lang, t) : undefined;
+  if (!group) return undefined;
+  // 30 Dec (w17, T-18): a chip whose answer is the reply just given ("What is free" under "is it free?", "How the shortlist works" under "how do I shortlist") or was asked in the turn
+  // before is not offered. The same position holds in every language.
+  const plain = (x: string) => x.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+  const own = group === "free" ? 0 : group === "shortlist" ? 1 : -1, before = new Set(earlier.map(plain));
+  const ownAsk = own < 0 ? undefined : NEXT_QUESTIONS[group][lang][own]?.[1];
+  const left = questionChips(group, lang, t).filter((c) => (ownAsk === undefined || plain(c.ask) !== plain(ownAsk)) && !before.has(plain(c.ask)));
+  return left.length > 0 ? left : undefined;
 }
 
 // ---- Tool-location asks ("Can I take the career quiz without signing up?", "Where can I see my career roadmap?") ----
@@ -3050,7 +3057,7 @@ const KNOWN_LABELS: Readonly<Record<Lang, Readonly<Record<keyof ToolKnown, strin
 });
 /** Who does the work, said plainly for the tools that calculate or save. The chat calculates nothing and saves nothing for these. Hindi and Hinglish: not human-vetted. */
 const TOOL_WORK: Readonly<Record<string, Readonly<Record<Lang, string>>>> = Object.freeze({
-  cost_calculator: { en: "The page works out the estimate; I do not calculate it here.", "hi-Latn": "Anumaan page khud nikalta hai; main yahan hisaab nahi lagata.", hi: "अनुमान पेज खुद निकालता है; मैं यहाँ हिसाब नहीं लगाता।" },
+  cost_calculator: { en: "The page works out the estimate; I do not calculate it here.", "hi-Latn": "Andaaza page khud nikalta hai; main yahan hisaab nahi lagata.", hi: "अनुमान पेज खुद निकालता है; मैं यहाँ हिसाब नहीं लगाता।" },
   loan_estimator: { en: "The page works out the loan and EMI; I do not calculate them here.", "hi-Latn": "Loan aur EMI page khud nikalta hai; main yahan hisaab nahi lagata.", hi: "लोन और EMI पेज खुद निकालता है; मैं यहाँ हिसाब नहीं लगाता।" },
   page_gpa: { en: "The page does the conversion; I do not convert it here.", "hi-Latn": "Conversion page karta hai; main yahan convert nahi karta.", hi: "कन्वर्ज़न पेज करता है; मैं यहाँ कन्वर्ट नहीं करता।" },
   profile_strength: { en: "The page scores your profile; I do not score it here.", "hi-Latn": "Profile ka score page deta hai; main yahan score nahi deta.", hi: "प्रोफ़ाइल का स्कोर पेज देता है; मैं यहाँ स्कोर नहीं देता।" },
