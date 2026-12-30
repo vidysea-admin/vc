@@ -4989,6 +4989,7 @@
       else { var pic = memoryPicture(doc, valid); facts.insertBefore(pic.svg, firstRow); if (pic.note) facts.insertBefore(pic.note, firstRow); if (memOpen) fitPicture(); }
       if (choices.length === 1) pendingChoice = choices[0];
       if (askCard) pressSaveWording(); // 30 Dec (w16, S-29): the card is there, so the question says Save too
+      restoreSaveWording(!!askCard); // 30 Dec (w16, X7): an older line, or all of them once the card is gone, gets the API's own words back
       if (!askCard) { askOpen = true; askTouched = false; } // nothing pending: the next new item arrives open
       // 14 Dec (live, Vidysea dev): the card is published some seconds after the reply and sits above the conversation. On a short panel an
       // open card left the reply a strip of about 100 px, so a NEW card arrives folded there (its header still shows the count). With room
@@ -5057,6 +5058,24 @@
         paras[at] = SAVE_PRESS[paras[at]];
         setLine(row.node, paras.join('\n\n'));
         return;
+      }
+    }
+    // 30 Dec (w16, X7): the card is gone (pressed, declined, replaced): a line the wording above changed reads as the API wrote it. `keepNewest` = a card is on screen, so the newest answer keeps "Press Save".
+    function restoreSaveWording(keepNewest) {
+      var newest = true;
+      for (var i = hist.length - 1; i >= 0; i--) {
+        var row = hist[i];
+        if (row.cls !== 'bot') continue;
+        var first = newest; newest = false;
+        if (first && keepNewest) continue;
+        var text = String(row.text || ''), paras = text.split('\n\n'), at = paras.length - 1;
+        if (!row.node || at < 0) continue;
+        if (at > 0 && /^\((?:Already saved|\u092a\u0939\u0932\u0947 \u0938\u0947 \u0938\u0947\u0935|Pehle se save): [^\n]*\)$/.test(paras[at])) at--;
+        var was = null;
+        for (var k in SAVE_PRESS) if (Object.prototype.hasOwnProperty.call(SAVE_PRESS, k) && SAVE_PRESS[k] === paras[at]) was = k;
+        if (was === null || row.node.textContent !== text) continue;
+        paras[at] = was;
+        setLine(row.node, paras.join('\n\n'));
       }
     }
     function answerAsksElse(value) {

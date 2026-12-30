@@ -93,7 +93,7 @@ export function sisterFieldGroup(key: string): string | undefined {
   return SISTER_FIELDS.find(([, names]) => names.has(name) || names.has(plain))?.[0];
 }
 /** 30 Dec (w16, S-28): is this value a school stream (science, commerce, arts, humanities, PCM, PCB, PCMB, their Hindi names)? A plan or a subject is not. */
-const SCHOOL_STREAM = /^(?:(?:class|grade|std)\s*1[0-2]\s*)?(?:science|commerce|arts|humanities|pcm|pcb|pcmb|pcmc|vigyan|vigyaan|vanijya|kala|manvikee|manviki|विज्ञान|वाणिज्य|कला|मानविकी)(?:\s*(?:stream|group|side|section|स्ट्रीम))?(?:\s*\(\s*(?:pcm|pcb|pcmb|pcmc)\s*\))?$/u;
+const SCHOOL_STREAM = /^(?:(?:(?:class|grade|std)\s*)?1[0-2](?:th)?\s*)?(?:science|commerce|arts|humanities|non[\s-]?medical|pcm|pcb|pcmb|pcmc|vigyan|vigyaan|vanijya|kala|manvikee|manviki|विज्ञान|वाणिज्य|कला|मानविकी|साइंस|कॉमर्स|आर्ट्स)(?:\s*(?:stream|group|side|section|स्ट्रीम))?(?:\s+with\s+(?:maths?|mathematics))?(?:\s*\(\s*(?:pcm|pcb|pcmb|pcmc)\s*\))?(?:\s*1[0-2](?:th)?)?$/u;
 export function isSchoolStream(value: string): boolean {
   return SCHOOL_STREAM.test(value.normalize("NFKC").toLowerCase().replace(/[.,;]+$/u, "").replace(/\s+/gu, " ").trim());
 }

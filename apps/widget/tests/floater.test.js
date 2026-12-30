@@ -9069,3 +9069,22 @@ test('S-29 reads: another login on the same tab drops every cached read; an owne
   assert.doesNotMatch(q.shadow.textContent,/Titles of account A/);
   q.h.destroy();
 });
+
+// 30 Dec (w16, X7): once the save card is gone (pressed, declined, replaced) the history line no longer tells the student to press Save.
+test('30 Dec (w16): when the save card is gone the old save question comes back in all three languages',async()=>{
+  const value=pendingProfile().memory.items[0].pendingChange.value;
+  const asks=[['en','I noted:\n- Target country: '+value+'\n\nShould I save this to your profile? Say yes or no.','Press Save, or say yes or no.'],
+    ['hi-Latn','Maine yeh note kiya:\n- Target country: '+value+'\n\nKya main ise aapki profile mein save kar doon? Haan ya nahi likhiye.','Save dabaiye, ya haan ya nahi likhiye.'],
+    ['hi','मैंने यह नोट किया:\n- देश: '+value+'\n\nक्या मैं इसे आपकी प्रोफ़ाइल में सेव कर दूँ? हाँ या नहीं लिखिए।','\u201cसेव करें\u201d दबाइए, या हाँ या नहीं लिखिए।']];
+  for(const [lang,said,want] of asks){
+    let n=0,gone=false;const f=authFetch((url)=>url.endsWith('/profile')&&gone?resp(200,{memory:{items:[]}}):/\/turns$/.test(url)&&n++===0?okReply(said):null);
+    const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
+    await sendText(q,'please remember this');await tick(30);
+    assert.ok(byClass(q.shadow,'log').textContent.includes(want),lang+': the card is there, so Save is named');
+    gone=true;await q.h.refreshProfile();await tick(30);
+    const log=byClass(q.shadow,'log').textContent;
+    assert.ok(!log.includes(want),lang+': card gone, no "press Save": '+log);
+    assert.ok(log.includes(said.split('\n\n').pop()),lang+': the API words are back');
+    q.h.destroy();
+  }
+});

@@ -31,3 +31,8 @@ test("w16: streamKeyOf gives one key for the stream sister names, only with a st
   assert.equal(streamKeyOf("interest", "science"), "interest");
   assert.equal(streamKeyOf("target_country", "Germany"), "target_country");
 });
+
+test("30 Dec (w16): more ways to name a school stream, and subjects that are no stream", () => {
+  for (const v of ["साइंस", "कॉमर्स", "आर्ट्स", "11th science", "12th commerce", "Class 11th science", "Commerce 11", "commerce with maths", "science with maths", "non medical", "Non-Medical"]) assert.equal(isSchoolStream(v), true, v);
+  for (const v of ["computer science", "data science", "political science", "abroad masters", "science with robotics", "11th", "medical college"]) assert.equal(isSchoolStream(v), false, v);
+});

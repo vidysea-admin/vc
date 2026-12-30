@@ -2597,6 +2597,8 @@ export const DRAFT_LINES = Object.freeze({
   askClassNoSay: lines("No, my last qualification is something else", "नहीं, मेरी पिछली पढ़ाई कुछ और है", "Nahi, meri pichhli padhai kuch aur hai"),
   thisCourse: lines("this course", "इस कोर्स", "is course"),
   thisPlace: lines("this university", "यह यूनिवर्सिटी", "yeh university"),
+  /** The same words inside the "why this place" prompt, which reads "in this university" (the heading above keeps its own). */
+  thisPlaceAsk: lines("this university", "इस यूनिवर्सिटी", "is university"),
   shown: lines("Your application draft, version {n}:\n{list}", "आपका आवेदन ड्राफ्ट, वर्शन {n}:\n{list}", "Aapka application draft, version {n}:\n{list}"),
   begins: lines("Your application draft can start with what you already confirmed. It is not saved yet:\n{list}", "आपका आवेदन ड्राफ्ट उन बातों से शुरू हो सकता है जो आप पहले पक्की कर चुके हैं। यह अभी सेव नहीं है:\n{list}", "Aapka application draft un baaton se shuru ho sakta hai jo aap pehle confirm kar chuke hain. Yeh abhi save nahi hai:\n{list}"),
   empty: lines("You have no saved application draft yet. It starts with your first detail.", "अभी आपका कोई आवेदन ड्राफ्ट सेव नहीं है। वह आपकी पहली जानकारी से शुरू होगा।", "Abhi aapka koi application draft save nahi hai. Woh aapki pehli jaankari se shuru hoga."),

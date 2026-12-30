@@ -260,6 +260,8 @@ export const MAX_PROPOSED_FACTS_PER_TURN = 5;
  */
 const DRAFT_NAME_RES: RegExp[] = (["en", "hi", "hi-Latn"] as const).flatMap((lang) => [DRAFT_LINES.named, DRAFT_LINES.which, DRAFT_FORM_LINES.read].map((table) =>
   new RegExp(`^${lineFor(table, lang).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace("\\{title\\}", "(.+?)")}$`, "mu")));
+/** 30 Dec (w16, X7): words that stand for "no value" (the answer to the class offer, "something else"); never saved as a qualification. */
+const PLACEHOLDER_VALUE = /^(?:something else|something|other|others|else|no|nope|not sure|unsure|none|n\/a|na|kuch aur|kuch or|nahi|nahin|pata nahi|कुछ और|कुछ|नहीं|नही|पता नहीं|अन्य|और कुछ)$/u;
 /** 30 Dec (w16, S-31): the class the signed profile holds (1 to 12) as a plain number, or undefined. Only a site's own record counts, never a chat detail. */
 export function signedClassOf(facts: readonly { key: string; value: string; source: string }[]): string | undefined {
   for (const f of facts) {
@@ -269,6 +271,10 @@ export function signedClassOf(facts: readonly { key: string; value: string; sour
     if (n !== undefined) return n;
   }
   return undefined;
+}
+/** 30 Dec (w16, X7): did any earlier reply of this chat hold the class offer for this class? Then it is not made again. */
+export function classOfferShown(messages: readonly { role: string; text: string }[], grade: string | undefined): boolean {
+  return grade !== undefined && messages.some((m) => m.role === "assistant" && FACT_LANGS.some((l) => m.text.includes(lineFor(DRAFT_LINES.askClass, l).replace("{grade}", grade))));
 }
 /** 29 Dec: the country the chat offered to change ("from X to Australia"), read back from the reply the student answers; undefined when the reply offered nothing. */
 const FIX_COUNTRY_RES: RegExp[] = (["en", "hi", "hi-Latn"] as const).map((lang) =>
@@ -449,7 +455,7 @@ const NOT_PROVEN_NOTICE = `${NOT_PROVEN_LABEL}: the cost, scholarship chance and
  */
 export function rankFactFromStored(f: Pick<ProfileFactDoc, "key" | "value" | "status" | "source">): RankFactInput {
   const confirmedInChat = f.source === "chat" && f.status === "confirmed";
-  return { key: publicFactKey(f.key), value: f.value, source: confirmedInChat ? "student-confirmed" : f.source, status: f.status };
+  return { key: publicFactKey(f.key, f.value), value: f.value, source: confirmedInChat ? "student-confirmed" : f.source, status: f.status };
 }
 
 /** P1 U6w: what the chat path needs to rank options. The option list is the caller's (Q-U6b-2 is undecided); the option data is fixture-backed until a real source is proven. */
@@ -1414,7 +1420,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   }
   /** Row 23: the reply to a turn about the student's own application draft. An asked-for change is saved here, and "saved" is said only for a version that was read back.
    *  `keeps` false = this chat keeps no text or saving is off: nothing is read or written. `text` = this message, `before` = the reply the student is answering. */
-  async function draftReply(who: Who, asked: DraftAsk, keeps: boolean, text: string, before: string, pin?: string, chatTitle?: string, profileClass?: string): Promise<{ message: string; draftId?: string; form?: true; choices?: { label: string; ask: string }[] }> {
+  async function draftReply(who: Who, asked: DraftAsk, keeps: boolean, text: string, before: string, pin?: string, chatTitle?: string, profileClass?: string, classShown?: boolean): Promise<{ message: string; draftId?: string; form?: true; choices?: { label: string; ask: string }[] }> {
     // 23 Dec (S-31): the one country of a text by its short name; undefined for a place the list does not know ("US") or several places.
     const countries = (s: string): string[] => countriesInLocalized(s).map((c) => (/^(?:england|scotland|wales)$/u.test(c) ? "uk" : c));
     const oneCountry = (s: string): string | undefined => { const all = countries(s); return all.length === 1 ? all[0] : undefined; };
@@ -1427,7 +1433,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const unknownUni = asked.values.some((v) => v.key === "university" && v.how !== "remove") && places.length === 0;
     // 29 Dec: beside a university the list does not know, a country the student did not say now is a remembered one and is dropped too.
     const unsaid = (value: string): boolean => unknownUni && !text.toLowerCase().includes(value.toLowerCase()) && !(oneCountry(value) !== undefined && heardNow(oneCountry(value)!));
-    const ask: DraftAsk = { ...asked, values: asked.values.filter((v) => !(v.key === "country" && v.how !== "remove" && (stale(v.value) || unsaid(v.value)))) };
+    const ask: DraftAsk = { ...asked, values: asked.values.filter((v) => !(v.key === "country" && v.how !== "remove" && (stale(v.value) || unsaid(v.value))) && !(v.key === "qualification" && v.how !== "remove" && PLACEHOLDER_VALUE.test(v.value.normalize("NFKC").toLowerCase().replace(/[.!\s]+$/gu, "").trim()))) };
     // 28 Dec: a form ask that also carries values saves them first (the change path); the form is read after, so nothing the student gave is dropped silently.
     if (asked.op === "form" && asked.values.length > 0 && keeps && pin === undefined) {
       // 29 Dec: nothing is picked here. The change step chooses the draft by the same rules as any change (the one this chat showed, the only one, else it asks)
@@ -1451,17 +1457,22 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const titleOf = draftTitle;
     const refused = ask.refused?.length ? [say(DRAFT_LINES.refused, { list: labels(ask.refused) })] : [];
     // One question that brings the next line. One the student was just asked and did not answer is not asked again.
-    const nextOf = (lines: readonly { key: string }[]) => {
-      const open = DRAFT_ASK_ORDER[ask.essay ? "essay" : "sheet"].filter((k) => !lines.some((l) => l.key === k));
-      return open.find((k) => !Object.values(DRAFT_QUESTIONS[k]).some((q) => before.includes(q)) && !(k === "qualification" && classAsked())) ?? open[0];
+    // 30 Dec (w16, X7): `skipProject` = the outline above holds a prompt for the project line, so the closing question does not ask it again.
+    const nextOf = (lines: readonly { key: string }[], skipProject = false) => {
+      const all = DRAFT_ASK_ORDER[ask.essay ? "essay" : "sheet"].filter((k) => !lines.some((l) => l.key === k));
+      const open = skipProject && all.some((k) => k !== "projects") ? all.filter((k) => k !== "projects") : all;
+      return open.find((k) => !Object.values(DRAFT_QUESTIONS[k]).some((q) => before.includes(q))) ?? open[0];
     };
     // 30 Dec (w16, S-31): the signed profile holds the class, so it is offered as the likely last qualification, with yes and no buttons; nothing is filled without the yes.
     let classOffered = false, listedDrafts: readonly ApplicationDraft[] = [];
     const classAsked = (): boolean => profileClass !== undefined && FACT_LANGS.some((l) => before.includes(lineFor(DRAFT_LINES.askClass, l).replace("{grade}", profileClass)));
+    // 30 Dec (w16, X7): only class 10 or 12 is a qualification; the offer is made once per chat (`classShown` = an earlier reply of this chat held it, `classAsked` = the reply just before did).
+    const offerGrade = profileClass === "10" || profileClass === "12" ? profileClass : undefined;
     const onward = (lines: readonly DraftLine[]): string[] => {
-      const next = nextOf(lines);
-      if (next === "qualification" && profileClass !== undefined) classOffered = true;
-      return next === undefined ? [say(DRAFT_LINES.complete)] : [say(DRAFT_LINES.count, { ...draftFilled(lines), next: inText(next) }), next === "qualification" && profileClass !== undefined ? say(DRAFT_LINES.askClass, { grade: profileClass }) : say(DRAFT_QUESTIONS[next])];
+      const next = nextOf(lines, ask.essay === true && !["projects", "activities", "work_experience"].some((k) => [...lines, ...savedLines].some((l) => l.key === k && calmLine(l))));
+      const offer = next === "qualification" && offerGrade !== undefined && classShown !== true && !classAsked();
+      if (offer) classOffered = true;
+      return next === undefined ? [say(DRAFT_LINES.complete)] : [say(DRAFT_LINES.count, { ...draftFilled(lines), next: inText(next) }), offer ? say(DRAFT_LINES.askClass, { grade: offerGrade! }) : say(DRAFT_QUESTIONS[next])];
     };
     const essay = ask.essay ? [say(who.ctx.tenantId.startsWith("vidysea") ? DRAFT_LINES.essay : DRAFT_LINES.essayThere)] : [];
     // S-31: beside "the essay stays in your words", the order it can take with the student's own points in place.
@@ -1471,12 +1482,19 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     let savedLines: DraftLine[] = []; // read below, only after the `keeps` check
     const outline = (sheet: readonly DraftLine[]): string[] => {
       if (!ask.essay) return [];
-      const of = (...keys: DraftLine["key"][]): string => keys.flatMap((k) => { const own = sheet.filter((l) => l.key === k && calmLine(l)); return (own.length > 0 || !OUTLINE_SAVED.has(k) ? own : savedLines.filter((l) => l.key === k && calmLine(l))).map((l) => cut(l.value, 100)); }).join("; ");
+      // 30 Dec (w16, X7): a value echoed in the outline loses "?" and braces and is cut short, so the reply keeps one question and no outline line passes 160 characters (the widget folds longer ones).
+      const tidy = (s: string, max: number): string => cut(s.replace(/[?\uFF1F{}]/gu, "").replace(/\s+/gu, " ").trim(), max);
+      const build = (echo: number, own: number): string => {
+      const of = (max: number, ...keys: DraftLine["key"][]): string => keys.flatMap((k) => { const mine = sheet.filter((l) => l.key === k && calmLine(l)); return (mine.length > 0 || !OUTLINE_SAVED.has(k) ? mine : savedLines.filter((l) => l.key === k && calmLine(l))).map((l) => tidy(l.value, max)); }).join("; ");
       // 30 Dec (w16, S-31): an open point carries one short prompt made from what is known (course, university, project); a told point keeps the student's own words.
-      const course = of("course") || say(DRAFT_LINES.thisCourse), place = of("university") || say(DRAFT_LINES.thisPlace), told = of("projects", "activities", "work_experience");
-      return [say(DRAFT_LINES.outline, { course, done: told || say(DRAFT_LINES.askDone),
-        why_course: of("why_course") || say(DRAFT_LINES.askWhyCourse, { course }),
-        place, why_university: of("why_university") || say(DRAFT_LINES.askWhyPlace, { place }), career_goal: of("career_goal") || say(DRAFT_LINES.askGoal) })];
+      const course = of(echo, "course") || say(DRAFT_LINES.thisCourse), place = of(echo, "university") || say(DRAFT_LINES.thisPlace), told = of(own, "projects", "activities", "work_experience");
+      return say(DRAFT_LINES.outline, { course, done: told || say(DRAFT_LINES.askDone),
+        why_course: of(own, "why_course") || say(DRAFT_LINES.askWhyCourse, { course }),
+        place, why_university: of(own, "why_university") || say(DRAFT_LINES.askWhyPlace, { place: of(echo, "university") || say(DRAFT_LINES.thisPlaceAsk) }), career_goal: of(own, "career_goal") || say(DRAFT_LINES.askGoal) });
+      };
+      let out = build(50, 100);
+      for (const [echo, own] of [[35, 80], [25, 60], [15, 40]] as const) if (out.split("\n").some((l) => l.length > 160)) out = build(echo, own);
+      return [out];
     };
     // 29 Dec: a reply about a draft names it (course, university) unless it already does; the next turn of this chat reads that line to know which draft the talk is about.
     const reply = (parts: string[], draft?: ApplicationDraft) => {
@@ -1572,6 +1590,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const notes = (w: ReturnType<typeof draftWith>): string[] => [...(w.tooLong ? [say(DRAFT_LINES.tooLong)] : []), ...(w.left.length > 0 ? [say(DRAFT_LINES.left, { list: listed(w.left) })] : []),
         ...(w.unmatched.length > 0 ? [say(DRAFT_LINES.unmatched, { list: labels(w.unmatched) })] : []), ...refused, ...askCountry(w.sheet.lines)];
       if (first.changed.length === 0 && !(draft === undefined && base.lines.length > 0 && !first.tooLong && (ask.op === "save" || (ask.op === "change" && ask.values.length > 0)))) {
+        // 30 Dec (w16, X7): after "No, something else" to the class offer the reply opens with the plain question; nothing is saved and nothing is called missing.
+        if ((ask.op === "change" || ask.op === "save") && ask.values.length === 0 && classAsked() && !base.lines.some((l) => l.key === "qualification") && notes(first).length === 0) return reply([say(DRAFT_QUESTIONS.qualification)], draft);
         const over = draft ? rowsOf(draft).filter((r) => (!OUTLINE_KEYS.has(r.key) || r.value.length > 100) && !(ask.essay && r.key === "budget")) : []; // 28 Dec: a budget is no part of an SOP
         const line = ask.op === "change" ? (notes(first).length > 0 ? [] : [draft && ask.values.length > 0 ? say(DRAFT_LINES.already, { n: draft.revision }) : say(DRAFT_LINES.unclear)])
           : ask.op === "save" ? [draft ? say(DRAFT_LINES.kept, { n: draft.revision }) : say(DRAFT_LINES.nothing)]
@@ -1783,7 +1803,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const live=after?[]:(await pathwaysFacts(ctx)).slice(0,20);const room=20-live.length;
     const page=await listProfileFacts(db,{studentId:ctx.studentId,limit:Math.max(1,room+1),now:nowDate(),...(after?{after}:{})});
     const stored=page.slice(0,room).filter(f=>canonicalPreferenceKey(f.key)!==null);
-    const items=[...stored.map(f=>({factId:f.factId,key:publicFactKey(f.key,f.value),value:f.value,status:f.status,source:"chat" as const,readOnly:false,...(f.pendingChange?{pendingChange:f.pendingChange}:{}),...(f.threadId?{threadId:f.threadId}:{}),...(f.turnId?{turnId:f.turnId}:{}),...(f.quote?{quote:f.quote}:{}),...(f.sourceLang?{sourceLang:f.sourceLang}:{})})),...live.filter(f=>!stored.some(s=>s.status==="confirmed"&&publicFactKey(s.key)===publicFactKey(f.key))).map(f=>({key:f.key,value:f.value,status:"confirmed" as const,source:f.source,readOnly:true}))];
+    const items=[...stored.map(f=>({factId:f.factId,key:publicFactKey(f.key,f.value),value:f.value,status:f.status,source:"chat" as const,readOnly:false,...(f.pendingChange?{pendingChange:f.pendingChange}:{}),...(f.threadId?{threadId:f.threadId}:{}),...(f.turnId?{turnId:f.turnId}:{}),...(f.quote?{quote:f.quote}:{}),...(f.sourceLang?{sourceLang:f.sourceLang}:{})})),...live.filter(f=>!stored.some(s=>s.status==="confirmed"&&publicFactKey(s.key,s.value)===publicFactKey(f.key,f.value))).map(f=>({key:publicFactKey(f.key,f.value),value:f.value,status:"confirmed" as const,source:f.source,readOnly:true}))];
     const next=page.length>room?Buffer.from(JSON.stringify({owner,after:stored.at(-1)?.factId??"00000000000000000000000000000000"})).toString("base64url"):undefined;
     const confirmed = stored.filter((f) => f.status === "confirmed");
     const confirmedKeys = new Set(confirmed.map((f) => publicFactKey(f.key)));
@@ -1792,7 +1812,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     return ProfileResponseSchema.parse({
       facts: [...supplied, ...confirmed.map((f) => ({ key: publicFactKey(f.key), value: f.value, source: rankFactFromStored(f).source as "student-confirmed" }))],
       memory:{items,nodes:[{id:"student",type:"student"},...items.map((f,i)=>({id:"fact:"+i,type:"fact",key:f.key,value:f.value,status:f.status}))],edges:items.map((_,i)=>({from:"student",to:"fact:"+i,type:"has_fact"})),...(next?{nextCursor:next}:{})},
-      proposed: stored.filter((f) => f.status === "proposed" || f.pendingChange !== undefined).map((f) => ({ factId: f.factId, key: publicFactKey(f.key), value: f.value, status: f.status, ...(f.pendingChange ? { pendingChange: f.pendingChange } : {}) })),
+      proposed: stored.filter((f) => f.status === "proposed" || f.pendingChange !== undefined).map((f) => ({ factId: f.factId, key: publicFactKey(f.key, f.value), value: f.value, status: f.status, ...(f.pendingChange ? { pendingChange: f.pendingChange } : {}) })),
     });
   }
 
@@ -1813,7 +1833,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       };
       const stored = await activePreferences(db, ctx.studentId, policy.maxFacts, nowDate().getTime());
       const confirmed = stored; // activePreferences already left out what chat must not use
-      const facts = [...confirmed.map(rankFactFromStored),...(await pathwaysFacts(ctx, undefined, turn)).filter(f=>!confirmed.some(s=>publicFactKey(s.key)===publicFactKey(f.key))).map(f=>({...f,key:publicFactKey(f.key)}))].slice(0,policy.maxFacts);
+      const facts = [...confirmed.map(rankFactFromStored),...(await pathwaysFacts(ctx, undefined, turn)).filter(f=>!confirmed.some(s=>publicFactKey(s.key,s.value)===publicFactKey(f.key,f.value))).map(f=>({...f,key:publicFactKey(f.key,f.value)}))].slice(0,policy.maxFacts);
       const optionIds = await ranking.optionIds({ tenantId: ctx.tenantId, studentId: ctx.studentId });
       if (!await snapshotCurrent()) return base;
       const weights = ranking.weightsForTenant?.(ctx.tenantId);
@@ -2628,7 +2648,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           const own = [...knownNames, ...statedNames(text)];
           const barred = (v: DraftAsk["values"][number]): boolean => v.how !== "remove" && DRAFT_KEYS.some((k) => k === v.key && draftValueProblem(k, v.value, own) !== undefined);
           const refused = [...(draftAsk.refused ?? []), ...draftAsk.values.filter(barred).map((v) => v.key)];
-          const { message, draftId, form, choices } = await draftReply(who, { ...draftAsk, values: draftAsk.values.filter((v) => !barred(v)), refused }, keeps, text, before, undefined, chatDraftTitle(memory?.messages ?? []), signedClassOf(memory?.facts ?? []));
+          const { message, draftId, form, choices } = await draftReply(who, { ...draftAsk, values: draftAsk.values.filter((v) => !barred(v)), refused }, keeps, text, before, undefined, chatDraftTitle(memory?.messages ?? []), signedClassOf(memory?.facts ?? []), classOfferShown(memory?.messages ?? [], signedClassOf(memory?.facts ?? [])));
           const choiceUi = choices ? chipsOnlyUi(choices) : undefined;
           response = TurnResponseSchema.parse({ ...response, ...(choiceUi ? { ui: choiceUi } : {}), message, ...(keeps ? { applicationDraft: draftId === undefined ? {} : { draftId, ...(form ? { form: "uts" as const } : {}) } } : {}) });
         } catch (err) { await abandon(); throw err; }
@@ -3178,7 +3198,7 @@ export async function loadStudentMemoryContext(db:Db,input:{studentId:string;thr
  const live=(input.liveFacts??[]).filter(f=>f.source==="pathlynks"||f.source==="vidysea");
  // 3 Dec (review): a chat-learned fact named like a site list ("applications") never hides the site's own live list.
  const shadowed=(k:string)=>SITE_LIST_FACT_KEYS.has(publicFactKey(k))&&live.some(l=>l.source==="vidysea"&&publicFactKey(l.key)===publicFactKey(k));
- const merged:ProfileFact[]=policy.longTermEnabled?[...stored.filter(f=>!shadowed(f.key)).map(f=>({key:f.key,value:f.value,source:"student-confirmed" as const})),...live.filter(l=>!stored.some(f=>!shadowed(f.key)&&publicFactKey(f.key)===publicFactKey(l.key)))].filter(f=>isEligibleMemoryFact(f.key)||(f.source==="pathlynks"&&PL_PROGRESS_KEYS.has(f.key))):[];
+ const merged:ProfileFact[]=policy.longTermEnabled?[...stored.filter(f=>!shadowed(f.key)).map(f=>({key:f.key,value:f.value,source:"student-confirmed" as const})),...live.filter(l=>!stored.some(f=>!shadowed(f.key)&&publicFactKey(f.key,f.value)===publicFactKey(l.key,l.value)))].filter(f=>isEligibleMemoryFact(f.key)||(f.source==="pathlynks"&&PL_PROGRESS_KEYS.has(f.key))):[];
  // Review 3 Dec (T-SI-4): the site's own shortlist is always kept inside maxFacts (it answers "compare my shortlist"), and its programme and
  // university names are not name-masked ("Jain University" for a student named Jain); emails and phone numbers are still masked.
  // 3 Dec (T-SI-9): the same for the site's other lists (applications, journey maps, visa, favourites, saved scholarships), which answer "my applications".
@@ -3189,7 +3209,7 @@ export async function loadStudentMemoryContext(db:Db,input:{studentId:string;thr
    .sort((a,b)=>Number(a.key==="career_matches")-Number(b.key==="career_matches"));
  const others=[...progress,...merged.filter(f=>!siteLists.includes(f)&&!progress.includes(f))].slice(0,Math.max(0,policy.maxFacts-siteLists.length));
  const kept=merged.filter(f=>siteLists.includes(f)||others.includes(f));
- const facts:ProfileFact[]=kept.map(f=>({...f,key:redactPii(publicFactKey(f.key),{knownNames}).text,value:redactPii(f.value,siteLists.includes(f)?{}:{knownNames}).text}));
+ const facts:ProfileFact[]=kept.map(f=>({...f,key:redactPii(publicFactKey(f.key,f.value),{knownNames}).text,value:redactPii(f.value,siteLists.includes(f)?{}:{knownNames}).text}));
  if(revision!==await readStudentMemoryRevision(db,input.studentId,at))return {messages:[],facts:[],revision:await readStudentMemoryRevision(db,input.studentId,at)};
  await assertStudentNotFenced(db,input.studentId);
  return {messages:permittedTurns(rows,input.linkedTag).map(r=>({role:r.role,text:r.text})),facts,revision};
