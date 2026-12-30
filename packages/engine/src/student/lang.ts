@@ -1035,10 +1035,13 @@ const MONTH_NEXT = {
 /** 29 Dec (S-WN, both graders): the careers of the talk, by name, in the step and in its question. The names are the career table's English ones, so a Hindi plan names none. Hinglish not human-vetted. */
 const namedStep = (lang: "en" | "hi-Latn" | "hi", names: readonly string[]): { open: string; ask: string } | undefined => {
   // They stand as page names: "Pilot", "Robotics Engineer".
-  const [a, b] = names.map((n) => n.replace(/(?<![\p{L}\p{M}])\p{Ll}/gu, (x) => x.toUpperCase())), said = MONTH_STEP[lang].openTold.replace(/[.।]$/u, "");
-  if (a === undefined || lang === "hi") return undefined;
-  if (lang === "hi-Latn") return { open: `${said}, jaise ${b === undefined ? a : `${a} aur ${b}`}.`, ask: b === undefined ? `Aap pehle ${a} kholna chahenge ya koi aur?` : `Aap pehle kaunsa kholna chahenge: ${a}, ${b} ya koi aur?` };
-  return { open: `${said}, for example ${b === undefined ? a : `${a} and ${b}`}.`, ask: b === undefined ? `Would you like to open ${a} first, or another one?` : `Which would you like to open first: ${a}, ${b} or another one?` };
+  // 30 Dec (w21 S-WN): a name already written with a capital is the one the student saw in the list ("Drone and robotics engineering"); it stays as it was.
+  const [a, b] = names.map((n) => (/^\p{Lu}/u.test(n) || /^\P{L}*\p{Lo}/u.test(n) ? n : n.replace(/(?<![\p{L}\p{M}])\p{Ll}/gu, (x) => x.toUpperCase()))), said = MONTH_STEP[lang].openTold.replace(/[.।]$/u, "");
+  if (a === undefined || (lang === "hi" && /\p{Script=Latin}/u.test(names.join(" ")))) return undefined;
+  const two = b === undefined ? a : /(?<![\p{L}\p{M}])(?:and|aur|और)(?![\p{L}\p{M}])/u.test(`${a} ${b}`) ? `${a}, ${{ en: "or", "hi-Latn": "ya", hi: "या" }[lang]} ${b}` : `${a} ${{ en: "and", "hi-Latn": "aur", hi: "और" }[lang]} ${b}`; // "Pilot, or Drone and robotics engineering": two names, not three
+  if (lang === "hi") return { open: `${said}, जैसे ${two}।`, ask: b === undefined ? `आप पहले ${a} खोलना चाहेंगे या कोई और?` : `आप पहले कौन सा खोलना चाहेंगे: ${a}, ${b} या कोई और?` };
+  if (lang === "hi-Latn") return { open: `${said}, jaise ${two}.`, ask: b === undefined ? `Aap pehle ${a} kholna chahenge ya koi aur?` : `Aap pehle kaunsa kholna chahenge: ${a}, ${b} ya koi aur?` };
+  return { open: `${said}, for example ${two}.`, ask: b === undefined ? `Would you like to open ${a} first, or another one?` : `Which would you like to open first: ${a}, ${b} or another one?` };
 };
 /** `done` = how many assessments the site signed as finished, undefined when it signed no count.
  *  `more.activityFirst` = the site's next activity is ready (it is the first step, with no trailing pointer); `more.period` = add times; `more.saved` = saved careers counted, or "unread". */
@@ -1498,8 +1501,15 @@ export function noResultsAgain(messages: readonly { role: string; text: string }
   // 29 Dec (S-25): "since I last checked" only when the very same question was asked before in this chat; a different ask gets the plain short line.
   const plain = (t: string | undefined): string => (t ?? "").normalize("NFC").toLowerCase().replace(/[\s?.!।]+/gu, " ").trim();
   const asked = (messages ?? []).filter((m) => m.role === "user").map((m) => plain(m.text));
-  return now !== undefined && !asked.includes(plain(now)) ? NO_RESULTS_PLAIN[lang] + tail : NOTHING_NEW[lang] + tail;
+  // 30 Dec (w21 S-25): the second time says it short and moves on: where to start (the page card stands under the reply).
+  const go = NO_RESULTS_START[lang];
+  return now !== undefined && !asked.includes(plain(now)) ? `${NO_RESULTS_PLAIN[lang]} ${go}${tail}` : `${NOTHING_NEW[lang]} ${go}${tail}`;
 }
+const NO_RESULTS_START: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
+  en: "To get results, start with Career Interest under Know Yourself.",
+  "hi-Latn": "Results paane ke liye Know Yourself mein Career Interest se shuru karein.",
+  hi: "नतीजे पाने के लिए Know Yourself में Career Interest से शुरू करें।",
+});
 const NO_RESULTS_PLAIN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
   en: "No assessment is finished yet, so there are no results to show.",
   "hi-Latn": "Abhi koi assessment poora nahi hua hai, isliye dikhane ke liye results nahi hain.",

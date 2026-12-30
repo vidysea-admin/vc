@@ -2417,7 +2417,8 @@
         if (colon) return punct ? "" : (/[\u0900-\u097f]\s*$/.test(before) ? "\u0964" : ".");
         return atEnd ? inPlace(lead, before, hit.title) : lead + String(hit.title || "").trim().slice(0, 60);
       });
-      return { text: found.length || removed ? text.replace(/^\s+/, "") : text, buttons: found };
+      // 30 Dec (w21 S-25): an address that left its own line leaves two empty lines behind; they are one again, and none stays at the end.
+      return { text: found.length || removed ? (/```/.test(text) ? text.replace(/^\s+/, "") : text.replace(/^\s+/, "").replace(/(\r?\n)[ \t]*(?:\r?\n[ \t]*){2,}/g, "$1$1").replace(/(?:\r?\n[ \t]*){2,}$/, "")) : text, buttons: found };
     }
     function uiOpenPaths(ui) { // what the reply's card buttons open: a path on this page's host, a full address on another
       var out = [];

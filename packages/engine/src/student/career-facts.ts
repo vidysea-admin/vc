@@ -1758,7 +1758,8 @@ export function toldLinePicked(text: string, lines: readonly ToldItem[]): number
   const words = low.split(/[^\p{L}\p{M}]+/u).filter((w) => w !== "");
   for (let i = 0; i < words.length; i++) {
     const hit = ORDINAL_POSITIONS.find(([re]) => re.test(words[i]!));
-    if (hit === undefined || !LINE_NOUN_RE.test(words[i + 1] ?? "")) continue;
+    // 30 Dec (w21 review): "ye pehla mujhe kyun suit karta hai" / "पहला मुझे क्यों ..." points at the line too; "pehle mujhe samjhao" (first explain to me) does not.
+    if (hit === undefined || !(LINE_NOUN_RE.test(words[i + 1] ?? "") || (/^(?:pehla|pahla|dusra|doosra|teesra|tisra|पहला|दूसरा|तीसरा)$/iu.test(words[i]!) && /^(?:mujhe|mujhko|mere|मुझे|मेरे)$/iu.test(words[i + 1] ?? "")))) continue;
     const at = hit[1] === -1 ? lines.length : hit[1];
     if (at >= 1 && at <= lines.length) return at - 1;
     if (at > lines.length) return "beyond";
@@ -1788,17 +1789,46 @@ const FITS_GOAL: Readonly<Record<string, RegExp>> = {
  * The why-answer for the saved goal. For a career whose way in is a CHECKED fact of this repo (doctor, chartered accountant, actuary, pilot): that one fact with its source, and a told detail beside it
  * only when the detail is a plain phrase on the closed list of that goal; with none, the fact alone. Any other goal: the plain way-in offer. The way-in is never offered again after the fact is given.
  */
-export const toldGoalWhy = (name: string, lang: ReplyLang, facts: readonly { key: string; value: string }[] = []): string => {
+export const toldGoalWhy = (name: string, lang: ReplyLang, facts: readonly { key: string; value: string; source?: string }[] = []): string => {
   const l = lng(lang);
   const c = careerOf(name) ?? CAREERS.find((x) => PATH_HI[x.name] === name), source = c === undefined ? undefined : CHECKED_SOURCE[c.name];
   if (c === undefined || source === undefined) return toldGoalMore(name, lang);
   const route = ROUTES[c.route][l], art = /^[aeiou]/iu.test(c.name) ? "an" : "a", fits = FITS_GOAL[c.name]!;
-  const beside = facts.filter((f) => !isGoalKey(f.key) && kindOfKey(f.key) !== "other" && TOLD_KEY_RE.test(f.key) && plainPhrase(f.value) && plainSaved(f.key, f.value) && fits.test(f.value.normalize("NFKC")))
-    .map((f) => reasonOf(kindOfKey(f.key) as ReasonKind, l, f.value.trim().replace(/\s+/gu, " "))).at(0);
-  return l === "en" ? `${beside ? `${sentenceCase(beside)}, and for ${art} ${c.name}` : `For ${art} ${c.name},`} the usual way in is ${route} (source: ${source}).`
-    : l === "hl" ? `${beside ? `${sentenceCase(beside)}, aur ` : ""}${sentenceCase(c.name)} banne ka aam raasta hai ${route} (source: ${source}).`
-    : `${beside ? `${beside}, और ` : ""}${PATH_HI[c.name]} बनने का आम रास्ता है ${route} (स्रोत: ${source})।`;
+  // 30 Dec (w21 S-WN): up to two details stand beside the fact: what the student told, and the subjects the signed profile holds (a subject name only, never a mark).
+  const own = facts.filter((f) => (f.source === undefined || f.source === "student-confirmed") && !isGoalKey(f.key) && kindOfKey(f.key) !== "other" && TOLD_KEY_RE.test(f.key) && plainPhrase(f.value) && plainSaved(f.key, f.value) && fits.test(f.value.normalize("NFKC")));
+  const said = new Set(own.map((f) => f.value.trim().toLowerCase()));
+  const signed = signedSubjects(facts).filter((s) => fits.test(s.normalize("NFKC")) && !said.has(s.toLowerCase())).map((s) => SIGNED_SUBJECT[l](inLang(s, l)));
+  const both = [...own.map((f) => reasonOf(kindOfKey(f.key) as ReasonKind, l, f.value.trim().replace(/\s+/gu, " "))), ...signed].slice(0, 2);
+  const beside = both.length === 0 ? undefined : both.map((x, i) => (i === 0 ? sentenceCase(x) : x)).join(", ");
+  return l === "en" ? `${beside ? `${beside}, and for ${art} ${c.name}` : `For ${art} ${c.name},`} the usual way in is ${route} (source: ${source}).`
+    : l === "hl" ? `${beside ? `${beside}, aur ` : ""}${sentenceCase(c.name)} banne ka aam raasta hai ${route} (source: ${source}).`
+    : `${both.length ? `${both.join(", ")}, और ` : ""}${PATH_HI[c.name]} बनने का आम रास्ता है ${route} (स्रोत: ${source})।`;
 };
+/** The subject names of the signed PathLynks profile ("Physics, Mathematics"): names only, a cut notice and anything that is not a plain phrase left out. */
+const signedSubjects = (facts: readonly { key: string; value: string; source?: string }[]): string[] =>
+  facts.filter((f) => f.source === "pathlynks" && f.key === "chosen_subjects").flatMap((f) => f.value.split(/\s*,\s*/u)).map((s) => s.trim()).filter((s) => /^\p{L}[\p{L}\p{M} &]{1,40}$/u.test(s) && !/more not shown|(?<![\p{L}\p{M}])(?:grades?|marks?|score\p{L}*|fail\p{L}*|pass\p{L}*|topper|weak|poor|good|best|distinction|rank)(?![\p{L}\p{M}])/iu.test(s) && plainPhrase(s)); // a subject name and nothing beside it
+const SIGNED_SUBJECT = {
+  en: (v: string) => `${v} is one of the subjects on your PathLynks profile`, hl: (v: string) => `${v} aapki PathLynks profile ke subjects mein hai`, hi: (v: string) => `${v} आपकी PathLynks प्रोफ़ाइल के विषयों में है`,
+} as const;
+const ONLY_GOAL = {
+  en: "That is the only link I know so far; the Career Interest assessment under Know Yourself can tell us more.",
+  hl: "Abhi mujhe bas yahi ek judaav pata hai; Know Yourself mein Career Interest assessment isse zyada bata sakta hai.",
+  hi: "अभी मुझे बस यही एक जुड़ाव पता है; Know Yourself में Career Interest असेसमेंट इससे और बता सकता है।",
+} as const;
+/**
+ * 30 Dec (w21 S-WN): what follows "X is on the list for this reason: ..." for a listed line. A direction line says what that work is; the goal line gives the checked way in with the details that stand beside it
+ * (told or signed). When no detail connects to the goal, the text says that only the goal is known and names the one next step; `onlyGoal` tells the caller to attach the page.
+ * `reason` = the line's own reason from the list: when it already names a told detail beside the goal ("..., and you take part in coding club"), the goal is not the only link (review).
+ */
+export function toldWhyMore(name: string, lang: ReplyLang, facts: readonly { key: string; value: string; source?: string }[], reason?: string): { text: string; onlyGoal: boolean } {
+  const work = toldWorkOf(name, lang);
+  if (work !== undefined) return { text: work, onlyGoal: false };
+  const why = toldGoalWhy(name, lang, facts), bare = toldGoalWhy(name, lang, []);
+  if (why !== bare || (reason !== undefined && reason !== REASONS.goal[lng(lang)]())) return { text: why, onlyGoal: false };
+  return { text: [ONLY_GOAL[lng(lang)], why].filter((x) => x !== "").join(" "), onlyGoal: true };
+}
+/** 30 Dec (w21 S-WN): the two careers a plan names: the names the student saw in the list when there was one, else the table careers the talk named. */
+export const toldPlanNames = (replies: readonly string[]): string[] => { const heads = toldListHeads(replies); return heads.length > 0 ? heads : careersOfTalk(replies); };
 /** The first two names of the last reply that held a list, for the month plan ("for example Pilot and Robotics Engineer"). */
 export const toldListHeads = (replies: readonly string[]): string[] => {
   const last = [...replies].reverse().map(toldLinesOf).find((x) => x.length > 0);
