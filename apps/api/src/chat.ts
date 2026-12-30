@@ -1451,7 +1451,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const shown = value === "" ? say(DRAFT_LINES.emptied) : (DRAFT_DOCUMENTS as readonly string[]).includes(key) ? say(DRAFT_DOCUMENT_STATUS[value === "ready" ? "ready" : "missing"]) : value;
       return `${say(DRAFT_LABELS[key])}: ${cut(shown, 120)}`;
     };
-    const listed = (rows: DraftAsk["values"]): string => bullets([...rows.slice(0, 6).map(row), ...(rows.length > 6 ? [say(DRAFT_LINES.more, { n: rows.length - 6 })] : [])]);
+    // 30 Dec (w17, S-31): the lines past the sixth are named (up to three labels), so "and 1 more on the sheet" no longer leaves the student guessing.
+    const moreList = (rows: DraftAsk["values"]): string => { const names = rows.map((r) => say(DRAFT_LABELS[r.key])); return names.length <= 3 ? names.join(", ") : say(DRAFT_LINES.moreRest, { list: names.slice(0, 3).join(", "), n: names.length - 3 }); };
+    const listed = (rows: DraftAsk["values"]): string => bullets([...rows.slice(0, 6).map(row), ...(rows.length > 6 ? [say(DRAFT_LINES.more, { list: moreList(rows.slice(6)) })] : [])]);
     const rowsOf = (s: DraftSheet): DraftValue[] => [...s.lines.filter(calmLine), ...s.documents.map((d) => ({ key: d.name, value: d.status }))];
     const labels = (keys: readonly DraftValue["key"][]): string => [...DRAFT_KEYS, ...DRAFT_DOCUMENTS].filter((k) => keys.includes(k)).map((k) => say(DRAFT_LABELS[k])).join(", ");
     const titleOf = draftTitle;
@@ -1494,7 +1496,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       };
       let out = build(50, 100);
       for (const [echo, own] of [[35, 80], [25, 60], [15, 40]] as const) if (out.split("\n").some((l) => l.length > 160)) out = build(echo, own);
-      return [out];
+      // 30 Dec (w17, S-31): what a strong answer to each point holds, and where to begin with the project the student told (a hint about content, never a sentence of the essay).
+      const told = [...sheet, ...savedLines].filter((l) => OUTLINE_SAVED.has(l.key) && calmLine(l)).map((l) => tidy(l.value, 40))[0];
+      return [out, ...(told ? [say(DRAFT_LINES.startWith, { told })] : []), say(DRAFT_LINES.strong)];
     };
     // 29 Dec: a reply about a draft names it (course, university) unless it already does; the next turn of this chat reads that line to know which draft the talk is about.
     const reply = (parts: string[], draft?: ApplicationDraft) => {

@@ -1,0 +1,94 @@
+// 30 Dec 2026 (wave 17, unit "signed"): signed-in chats never ask for a detail the turn already holds as saved; stream answer from what is known; reasons name the student's own data.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { MockProvider, type LlmProvider } from "@vc/providers";
+import { runStudentTurn, UNDERSTAND_MODE_ENV, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
+import { signedStreamReply } from "../src/student/career-facts.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
+
+type Fact = { key: string; value: string; source: string };
+const fake = (answer: (req: { skillName: string; input: unknown }) => unknown) => ({ kind: "mock", model: "fake", generate: (async (req: { skillName: string; input: unknown }) => answer(req)) as LlmProvider["generate"] } as LlmProvider);
+const decided = (over: Partial<DecideOutput> = {}): DecideOutput =>
+  ({ intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [], ...over });
+const told = (key: string, value: string): Fact => ({ key, value, source: "student-confirmed" });
+type Say = { text: string; facts: Fact[]; over?: Partial<DecideOutput>; messages?: { role: "user" | "assistant"; text: string }[]; lang?: "en" | "hi-Latn" | "hi"; tenant?: string; model?: unknown };
+async function say(a: Say) {
+  const model = fake((r) => (r.skillName === "kb-general-guidance" ? a.model ?? { answer: "Here is the answer.", inScope: true } : {}));
+  const understand = { provider: fake(() => decided(a.over)), env: { [UNDERSTAND_MODE_ENV]: "decide" } };
+  const d = { kb: fakeKb({ anonymous: true, search: { status: "ok", hits: [], dropped: 0 } }), provider: model, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async () => undefined, understand,
+    detectLanguage: async () => ({ lang: a.lang ?? "en", script: a.lang === "hi" ? "devanagari" : "latin", confidence: 0.9, source: "model" }) } as unknown as StudentGraphDeps;
+  const out = await runStudentTurn(d, { mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: a.tenant ?? "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text: a.text,
+    memory: { revision: "r1", messages: a.messages ?? [], facts: a.facts } } as never);
+  return { message: out.response.message ?? "", ui: JSON.stringify(out.response.ui ?? {}) };
+}
+
+// ---- 5. S-13: an intake that is saved is used and named, never asked again ----
+const STEPS = "How do I apply for a masters in Germany?";
+for (const intake of ["Winter 2027", "October 2027", "September 2027", "Fall 2027", "2027", "Sept 2027"]) {
+  test(`w17 S-13: a saved intake "${intake}" is said back on Germany steps and never asked again, whatever the model asks`, async () => {
+    const facts = [told("target_intake", intake), told("study_level", "master's"), told("course", "computer science")];
+    for (const ask of ["Which intake are you targeting for your master's studies in Germany?", "Which intake are you aiming for?", "When do you want to start?"]) {
+      const m = (await say({ text: STEPS, facts, model: { answer: "Applying takes a few steps.", inScope: true, ask, options: ["Winter intake", "Summer intake", "Not sure yet"] } })).message;
+      assert.doesNotMatch(m, /Which intake|which intake|kaun se intake|When do you want to start/u, `${intake} / ${ask}\n${m}`);
+      // a German season is said back; another one ("Fall 2027") is pinned (w16) never to be said here, but it is saved, so it is not asked for again
+      if (/winter|october/iu.test(intake)) assert.match(m, new RegExp(`You saved[^\\n]*${intake}`, "u"), `${intake}\n${m}`);
+    }
+  });
+}
+test("w17 S-13: the same in Hindi and Hinglish", async () => {
+  const facts = [told("target_intake", "September 2027"), told("study_level", "master's")];
+  for (const lang of ["hi-Latn", "hi"] as const) {
+    const m = (await say({ text: lang === "hi" ? "जर्मनी में मास्टर्स के लिए आवेदन कैसे करूँ?" : "Germany mein masters ke liye apply kaise karun?", facts, lang, model: { answer: "Kuch steps hain.", inScope: true, ask: "Which intake are you aiming for?" } })).message;
+    assert.doesNotMatch(m, /Which intake|kaun se intake|किस इनटेक/u, `${lang}\n${m}`);
+  }
+});
+test("w17 S-13: a saved level, country or course is not asked again by the model's question on a general answer", async () => {
+  const facts = [told("target_country", "Germany"), told("study_level", "master's"), told("course", "computer science"), told("target_intake", "September 2027")];
+  for (const ask of ["Which country do you want to study in?", "Are you planning a bachelor's or a master's?", "Which course do you want to study?", "Which intake are you aiming for?"]) {
+    const m = (await say({ text: "How much does it cost to live there?", facts, model: { answer: "Living costs depend on the city.", inScope: true, ask } })).message;
+    assert.doesNotMatch(m, /Which country do you want|bachelor's or a master's|Which course do you want|Which intake/u, `${ask}\n${m}`);
+  }
+});
+
+// ---- 3. S-29: a corrected value is gone from what the chat remembers ----
+const MEM = (facts: Fact[], messages: { role: "user" | "assistant"; text: string }[], text = "What do you remember about me so far?", lang?: "hi-Latn" | "hi") => say({ text, facts, messages, ...(lang ? { lang } : {}) });
+test("w17 S-29: after a confirmed correction the old value is not listed, Hinglish too; another row is never removed", async () => {
+  const facts = [told("extracurricular", "school robotics club"), told("extracurricular", "coding club"), told("career_goal", "pilot")];
+  const before: { role: "user" | "assistant"; text: string }[] = [];
+  assert.match((await MEM(facts, before)).message, /school robotics club; coding club/u);
+  const proposed = [{ role: "assistant" as const, text: "Here is what I noted:\n- Activity outside class: school robotics club → coding club\nPress Save, or say yes or no." }];
+  const after = (await MEM(facts, proposed)).message;
+  assert.match(after, /- Activity outside class: coding club\n/u, after);
+  assert.doesNotMatch(after, /robotics/u, after);
+  assert.match(after, /Career goal: pilot/u);
+  // not saved yet (the new value is not among the facts): the old one stays
+  const waiting = (await MEM([told("extracurricular", "school robotics club"), told("career_goal", "pilot")], proposed)).message;
+  assert.match(waiting, /school robotics club/u, waiting);
+  const hl = await MEM(facts, [{ role: "assistant", text: "Maine yeh note kiya:\n- Activity outside class: school robotics club → coding club" }], "mere baare mein kya kya yaad hai", "hi-Latn");
+  assert.doesNotMatch(hl.message, /robotics/u, hl.message);
+});
+
+// ---- 4. S-HI: the stream answer opens with what the profile holds ----
+const prof = (key: string, value: string): Fact => ({ key, value, source: "pathlynks" });
+test("w17 S-HI: a profile interest and the class open the stream answer, best-fitting stream first with its reason; neutral words; nothing invented without a profile", () => {
+  const facts = [prof("interest", "computers"), prof("class", "10")];
+  const en = signedStreamReply("I am in class 10. Which stream will suit me?", "en", facts)!.say;
+  assert.match(en, /^Going by your interest in computers and your class 10, Science looks like the best place to start\./u, en);
+  assert.match(en.split("\n")[1]!, /^- Science: [^\n]*; it fits your interest in computers$/u, en);
+  assert.ok(en.indexOf("- Science") < en.indexOf("- Commerce") && en.indexOf("- Commerce") < en.indexOf("- Humanities"), en);
+  const hi = signedStreamReply("मैं 10वीं में हूँ। मेरे लिए कौन सी स्ट्रीम सही रहेगी?", "hi", facts)!.say;
+  assert.match(hi, /^आपकी computers में रुचि और कक्षा 10 को देखते हुए साइंस सबसे अच्छी शुरुआत लगती है।/u, hi);
+  assert.match(hi, /यह computers में आपकी रुचि से मेल खाता है/u, hi);
+  assert.doesNotMatch(hi, /करता है|करती है|सकता हूँ|सकती हूँ/u);
+  const hl = signedStreamReply("Main class 10 mein hoon. Mere liye kaun si stream sahi rahegi?", "hi-Latn", facts)!.say;
+  assert.match(hl, /^Aapki computers mein ruchi aur class 10 ko dekhte hue Science sabse achhi shuruaat lagti hai\./u, hl);
+  // a commerce interest puts Commerce first
+  assert.match(signedStreamReply("I am in class 10. Which stream will suit me?", "en", [prof("interest", "accounts")])!.say, /\n- Commerce: [^\n]*; it fits your interest in accounts\n- Science:/u);
+  // nothing known: today's generic answer, no lead
+  const bare = signedStreamReply("I am in class 10. Which stream will suit me?", "en", [prof("class", "10")])!.say;
+  assert.match(bare, /^Here is how the three streams usually look in class 11 and 12:/u, bare);
+  assert.doesNotMatch(bare, /Going by|fits your interest/u);
+  // a refused liking is no lead
+  assert.doesNotMatch(signedStreamReply("I am in class 10. Which stream will suit me?", "en", [prof("interest", "not interested in computers")])!.say, /Going by/u);
+});
