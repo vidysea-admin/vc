@@ -111,8 +111,8 @@ test("G8: the curated official figure page is listed before the blog web sources
   const urls = out.response.sources.map((s) => s.url ?? "");
   const official = urls.findIndex((u) => /canada\.ca/.test(u));
   const blog = urls.findIndex((u) => u.startsWith(REDIRECT));
-  assert.ok(official >= 0 && blog >= 0, JSON.stringify(urls));
-  assert.ok(official < blog, JSON.stringify(urls));
+  assert.ok(official >= 0, JSON.stringify(urls));
+  assert.ok(blog === -1 || official < blog, JSON.stringify(urls)); // 30 Dec (w19): beside the checked page a blog is no longer shown at all (was: shown, after it)
 });
 
 test("G8 review: the curated work-rule page is listed before the blog web sources", async () => {
@@ -120,6 +120,6 @@ test("G8 review: the curated work-rule page is listed before the blog web source
   const urls = out.response.sources.map((s) => s.url ?? "");
   const official = urls.findIndex((u) => /canada\.ca/.test(u));
   const blog = urls.findIndex((u) => u.startsWith(REDIRECT));
-  assert.ok(official >= 0 && blog >= 0, JSON.stringify(urls));
-  assert.ok(official < blog, JSON.stringify(urls));
+  assert.ok(official >= 0, JSON.stringify(urls));
+  assert.ok(blog === -1 || official < blog, JSON.stringify(urls)); // 30 Dec (w19): beside the checked page a blog is no longer shown at all (was: shown, after it)
 });

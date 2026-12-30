@@ -20,7 +20,7 @@ import { EXTRA_DECIDE_PAGE_IDS } from "../tools/catalog.js";
 import { HARD_LINE_RE, HINGLISH_MARKERS, UNI_WORD_RE, fieldChoiceHint, sameYearsHint } from "./lang.js";
 import { ownShortlistQuestion } from "../tools/portal-journey.js";
 import { DEVANAGARI_CHAR_CLASS, LEARNING_TRIALS, LEARNING_STEPS, BIOLOGY_TRIALS, CAREER_DETAIL_KEY, type ReplyLang, GUEST_SAVED_UNIS_SIGN_IN_TEXT, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_OWN_DATA_REPEAT_TEXT, GUEST_OWN_DATA_THIRD_TEXT, ownDataRepeatGiven, ownDataTextGiven, PATHLYNKS_SIGN_IN_TEXT_HI_LATN, PATHLYNKS_REPHRASE_TEXT_HI_LATN, PATHLYNKS_SIGN_IN_TEXT_HI, PATHLYNKS_REPHRASE_TEXT_HI, PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT_HI_LATN, ANONYMOUS_REPHRASE_TEXT_HI_LATN, ANONYMOUS_SIGN_IN_TEXT_HI, ANONYMOUS_REPHRASE_TEXT_HI, ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_EXAMPLE_HI, PATHLYNKS_EXAMPLE_HI_LATN, PATHLYNKS_EXAMPLE_HI, replyLangIs, countriesInLocalized, UNSAVED_OFFER_BY_LANG, NOTHING_REMOVED_BY_LANG, detectScript, detectLanguageOffline, PAGE_CHIPS_BY_LANG, MOVE_WORDS, PAGE_OPENING_BY_LANG, type GuidanceOutcome } from "./lang.js";
-import { TOOL_CATALOG, isOfficialSource, isNamedOfficialHost, platformOfPartner } from "../tools/catalog.js";
+import { TOOL_CATALOG, isOfficialSource, isUniversityPage, isNamedOfficialHost, platformOfPartner, EXAM_BODIES, isExamOfficialSource } from "../tools/catalog.js";
 import { z } from "zod";
 import { DRAFT_KEYS, DRAFT_DOCUMENTS, type Source, PageStateSchema, QuestContextSchema, type DraftKey, type DraftDocumentName, OUTCOME_TURN_TEXT, type PageState, type TurnResponse } from "@vc/schemas";
 import { DEFAULT_STALE_AFTER_MONTHS, countriesIn } from "./claims.js";
@@ -3694,6 +3694,34 @@ export function isOfficialWebSource(item: unknown): boolean {
   if (host !== GROUNDING_REDIRECT_HOST) return isOfficialSource({ url });
   const t = typeof title === "string" ? title.trim().toLowerCase() : "";
   return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(t) && isOfficialSource({ title: t });
+}
+/** 30 Dec (w19): our own sites (Vidysea and PathLynks, and their sub-domains) are shown with the official pages, never trimmed away. Exact host or dot-suffix only. */
+const OWN_SITE_HOST = /(?:^|\.)(?:vidysea|pathlynks)\.com$/u;
+const hostOf = (url: unknown): string | undefined => { try { return typeof url === "string" ? new URL(url).hostname.toLowerCase().replace(/^www\./u, "").replace(/\.$/u, "") : undefined; } catch { return undefined; } };
+/** 30 Dec (w19 review): well-known universities' own hosts that no open rule of the official list covers (Canada, the Netherlands, Germany, Ireland), and India's government host nic.in. Used only to decide what is shown, never as evidence. Exact host or dot-suffix. */
+const SHOWN_UNI_HOST = /(?:^|\.)(?:nic\.in|ubc\.ca|mcgill\.ca|uwaterloo\.ca|ualberta\.ca|yorku\.ca|queensu\.ca|sfu\.ca|uottawa\.ca|mcmaster\.ca|concordia\.ca|dal\.ca|uvic\.ca|ucalgary\.ca|umanitoba\.ca|usask\.ca|torontomu\.ca|carleton\.ca|uwo\.ca|uoguelph\.ca|mun\.ca|unb\.ca|uva\.nl|vu\.nl|tudelft\.nl|tue\.nl|utwente\.nl|rug\.nl|uu\.nl|universiteitleiden\.nl|ru\.nl|eur\.nl|maastrichtuniversity\.nl|wur\.nl|uni\.kn|fau\.de|fau\.eu|ovgu\.de|hhu\.de|jgu\.de|rcsi\.com)$/u;
+/**
+ * 30 Dec (w19, T-16, T-20, T-24): the web pages a reply shows. A source that is not a grounding page (id not "web:N": a checked table, a tool page, the library) always stays; a grounding page is good when its
+ * host (or, behind the grounding redirect, the host its title shows) is official, a university's, or one of our own sites. With an official page anywhere in the list the other grounding pages go (at most 4 in all,
+ * order kept); with none, 2 of them stay, so an answer that rests on the web never loses the pages it rests on. `keep`: ids a claim cites, never dropped. `named`: the text itself points at "the websites listed under
+ * Sources", so none goes for its host. Pure: it runs last, on the finished reply, so the evidence checks have already counted the full list. A bad address does not throw.
+ */
+export function trimSources<T extends { id: string; url?: string | undefined; title?: string | undefined }>(sources: readonly T[], keep: ReadonlySet<string> = new Set(), named = false): T[] {
+  const fixed = (x: T): boolean => typeof x.id !== "string" || !x.id.startsWith("web:");
+  const known = (host: string): boolean => OWN_SITE_HOST.test(host) || SHOWN_UNI_HOST.test(host);
+  const official = (x: T): boolean => {
+    if (isUniversityPage(x) || isOfficialWebSource(x) || isExamOfficialSource(x, EXAM_BODIES)) return true; // an exam owner's own site (ets.org, ielts.org, mba.com ...) is official too
+    const host = hostOf(x.url), title = typeof x.title === "string" ? x.title.trim().toLowerCase().replace(/^www\./u, "") : "";
+    return host !== undefined && (known(host) || (host === GROUNDING_REDIRECT_HOST && /^[a-z0-9.-]+\.[a-z]{2,}$/u.test(title) && known(title)));
+  };
+  const list = Array.isArray(sources) ? sources.filter((x) => x !== null && typeof x === "object") : [];
+  // Our own library or tool page is a place to go on, not the page the answer rests on: alone it does not send the grounding pages away.
+  const anyOfficial = list.some((x) => official(x) && !(fixed(x) && OWN_SITE_HOST.test(hostOf(x.url) ?? "")));
+  // A fixed card's own pages (not grounding pages) and the pages a claim cites are never cut; the other grounding pages fill the rest, up to 4 in all.
+  const stays = (x: T): boolean => fixed(x) || keep.has(x.id);
+  const free = Math.max(0, 4 - list.filter(stays).length);
+  let room = named || anyOfficial ? free : Math.min(2, free);
+  return list.filter((x) => stays(x) || ((named || !anyOfficial || official(x)) && room-- > 0));
 }
 export function isCompetitorSource(s: { title?: string | undefined; url?: string | undefined }): boolean {
   const title = (s.title ?? "").trim().toLowerCase().replace(/\.$/, "");

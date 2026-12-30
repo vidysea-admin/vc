@@ -42,6 +42,8 @@
  */
 import { cleanTitle, feeLimitAsked } from "./lang.js";
 import { isLeftAssessmentsAsk } from "./classify.js";
+import { trimSources } from "./classify.js"; // 30 Dec (w19)
+import { studyGuideFor, withoutUnsaidAsk, namesListedSites } from "../tools/catalog.js"; // 30 Dec (w19)
 import { vidyseaNextSteps, pathlynksNextStep, assessmentsLeftText, SAVED_CAREERS_IN_PAGE, cheapestOnPage, CHEAPER_ASK_RE, CHEAPER_WORDS, FIRST_TWO_RE, type VyNextFacts } from "./lang.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
@@ -4952,8 +4954,23 @@ const chipCareer = (ask: string, reply: string): string | undefined => { const o
  *  every device, so it comes before any library, web or model call and before a counselling move the model picked. */
 /** 30 Dec (w17): the checked next step of a PathLynks guest (design or computer science, one field, with a Career Library page); never on Vidysea, which has none and keeps its study-abroad talk. */
 const guestFieldNextStep = (input: StudentTurnInput, lang: ReplyLang) => input.mode === "anonymous" && platformOfPartner(input.publicPartner) === "pathlynks" ? nextStepReply(input.text, lang) : undefined;
+/** 30 Dec (w19): what a guest told earlier that the guide must keep: the level, and whether a subject or a number (a budget) was named. The masked input has no context, so the route stores it (`guideTold`) before the context is dropped. */
+const guideToldOf = (input: StudentTurnInput): { level: "bachelor" | "master" | undefined; held: boolean } =>
+  (input as { guideTold?: { level: "bachelor" | "master" | undefined; held: boolean } }).guideTold ?? { level: givenLevel(input), held: input.mode === "anonymous" && (input.context ?? []).some((c) => fieldIn(c.q) !== undefined || /\d/u.test(c.q)) };
+/** 30 Dec (w19, T-20): the checked guide for a guest's open "tell me about studying in X" (the Netherlands, Ireland): one reply, the same on every device, before any library, web or model call. Never for a stressed
+ *  text, and never when the guest already named a subject or a number (a budget) earlier: that talk keeps its own path. A level said earlier shapes it (that level's money, and the subject is asked). */
+const guestGuide = (input: StudentTurnInput, lang: ReplyLang, typed?: string): { message: string; sources: Source[]; chips: { label: string; ask: string }[] } | undefined => {
+  if (input.mode !== "anonymous" || (input.publicPartner !== "pathlynks-preprod" && input.publicPartner !== "vidysea-dev") || stressSignal(input.text) || stressSignal(typed ?? "") || distressAsk(input.text)) return undefined;
+  const told = guideToldOf(input);
+  if (told.held) return undefined;
+  const l = replyLangIs(lang, "hi") ? "hi" : replyLangIs(lang, "hi-Latn") ? "hi-Latn" : "en";
+  const g = studyGuideFor(input.text, l, told.level);
+  if (g === undefined) return undefined;
+  const name = g.place === "nl" ? "the Netherlands" : "Ireland";
+  return { message: g.message, sources: g.sources, chips: questionChips("find", l, undefined, l === "en" ? ` in ${name}` : ` (${g.place === "nl" ? "Netherlands" : "Ireland"})`) };
+};
 const checkedGuestReply = (input: StudentTurnInput, lang: ReplyLang, typed: string | undefined): boolean => input.mode === "anonymous" && (careerPathReply(input.text, lang, entranceCtx(input)) !== undefined || guestFieldNextStep(input, lang) !== undefined ||
-  guestFixedReply(input.text, lang, talkOf(input).state) !== undefined || careerYearsReply(input.text, lang) !== undefined || girlFieldReply(typed ?? input.text, lang) !== undefined || unnamedTwoNow(input));
+  guestFixedReply(input.text, lang, talkOf(input).state) !== undefined || careerYearsReply(input.text, lang) !== undefined || girlFieldReply(typed ?? input.text, lang) !== undefined || unnamedTwoNow(input) || guestGuide(input, lang, typed) !== undefined);
 /** The decided move of this turn. A failed call decides nothing, except that a question which points at the open results is read as one about the page. */
 function decisionOf(ran: DecideRun | undefined, text: string, input: StudentTurnInput): DecideOutput | undefined {
   // 29 Dec: "show my draft on the UTS form" was once read as a university search. A plain ask for the own draft on the form is that, whichever move the model picked; a change or a save it read stays.
@@ -6180,7 +6197,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
               return { ...langState, result: { response: emptyResponse(input, "ok", clarify), claimSourceKinds: [] } };
             }
             const { context: _context, ...withoutContext } = input;
-            const maskedInput = { ...withoutContext, text: masked, sounding: soundingNote(masked, (input.context ?? []).map(({ q, a }) => ({ q, a })), false), talk: talkFrom((input.context ?? []).map(({ q, a }) => ({ q, a }))) };
+            const maskedInput = { ...withoutContext, guideTold: guideToldOf(input), text: masked, sounding: soundingNote(masked, (input.context ?? []).map(({ q, a }) => ({ q, a })), false), talk: talkFrom((input.context ?? []).map(({ q, a }) => ({ q, a }))) };
             // W14 review cycle 6: the judge's own mask of this question only; never the follow-up text, which carries earlier turns' words.
             understand?.afterGeneralVerdict(judgeOwnVerdict ?? "", judgeMask);
             // 6 Dec (PL-57): the earlier turns are dropped below, so the intent tools are picked here. A bare next-step follow-up ("Okay, what should
@@ -6863,6 +6880,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             result = { ...result, response: { ...result.response, message: wmsg, sources: wsources, ...(said === "" && result.response.state === "no_sourced_answer" ? { state: "ok" as const } : {}) } };
           }
         }
+        // 30 Dec (w19, T-20): under an official stay-after-study rule the model's closing question may name a level, field or place only when the student said it (their words, earlier questions, told facts);
+        // otherwise the fixed neutral question (the level, else the subject, else the next step) takes its place, and the model's own option chips, which name the same things, go.
+        if ((followRule?.stay === true || work?.stay === true) && !oneLineAsk && (result.response.state === "ok" || result.response.state === "no_sourced_answer")) {
+          const rl = replyLangIs(s.replyLang, "hi") ? "hi" : replyLangIs(s.replyLang, "hi-Latn") ? "hi-Latn" : "en";
+          const earlierQs = s.input.mode === "anonymous" ? ((s.raw as { context?: { q: string }[] } | undefined)?.context ?? s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text);
+          const own = [s.input.text, s.typedText ?? "", ...earlierQs, ...allowedFacts(s.input).map((f) => f.value)];
+          const lv = degreeLevelOf([s.input.text, ...[...earlierQs].reverse()], allowedFacts(s.input));
+          const fixed = withoutUnsaidAsk(result.response.message ?? "", own, rl, lv);
+          if (fixed.replaced) { result = { ...result, response: { ...result.response, message: fixed.message } }; nextChips = guideAskChips(fixed.ask, rl); }
+        }
       }
       let finderUi: ReturnType<typeof toolCardsUi>;
       // 29 Dec (T-24): a next step that only sends the student to university websites asks the one missing point (level or subject) instead.
@@ -7064,6 +7091,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       const keeps = keepToo && verdict?.verdict !== "possible" && (done.response.state === "ok" || done.response.state === "no_sourced_answer") ? { rememberAsk: "also" as const } : {};
       const along = verdict?.verdict === "possible" ? undefined : talkAlong(s.input, s.typedText ?? s.input.text, done.response.state);
+      // 30 Dec (w19, T-16, T-20, T-24): the last step, after every evidence check has counted the full list: official and checked pages first, agents and blogs out; text and state are not touched.
+      if (done.response.state !== "escalated" && done.response.sources.length > 0) { const shown = trimSources(done.response.sources, new Set(done.response.claims.flatMap((c) => c.sourceIds)), namesListedSites(done.response.message ?? "")); if (shown.length !== done.response.sources.length) done = { ...done, response: { ...done.response, sources: shown } }; }
       return { result: { ...done, ...keeps, ...(along === undefined ? {} : { talkAlong: along }), ...(s.detectedLang ? { detectedLang: s.detectedLang } : {}), ...(s.replyLang ? { replyLang: s.replyLang } : {}) } };
     })
     .addEdge(START, STUDENT_NODES.gate)
@@ -7936,6 +7965,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const card = studyBudgetFor(studyBudget, input.text, replyLang);
       return { ...reply(card.message, [...card.sources]), guidanceAnswer: { searchFailed } };
     }
+    // 30 Dec (w19, T-20): the checked guide for an open "tell me about studying in X" answers at once, after the crisis screen above, the same on a phone and a desktop.
+    const guide = !searchFailed && !priorFlag && judged ? guestGuide(input, replyLang, typed) : undefined;
+    if (guide) return { ...reply(guide.message, guide.sources), guidanceAnswer: { searchFailed }, nextChips: guide.chips };
     if (analystMarket && !searchFailed && !priorFlag && // T-17: checked figures need no model, whose decline hid them
         input.mode === "anonymous" && judged && replyLangIs(replyLang, "en")) {
       const { message, sources } = analystPay(analystMarket);

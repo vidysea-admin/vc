@@ -1,0 +1,235 @@
+// 30 Dec 2026 (wave 19, guide): the open "tell me about studying in X" guide, official sources first, no invented field in the closing question. Offline, made-up fakes only.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
+import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { detectLanguageOffline } from "../src/student/lang.js";
+import { STUDY_BUDGETS, studyGuideFor, GUIDE_LENGTHS, unsaidInQuestion, withoutUnsaidAsk } from "../src/tools/catalog.js";
+import { trimSources } from "../src/student/classify.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
+
+type Decide = Record<string, unknown> | "off" | "fails";
+type Opt = { decide?: Decide; judgeFailsFor?: string; judgeMask?: (q: string) => string; screen?: "critical"; modelFails?: boolean; site?: string; signed?: boolean; web?: { text: string; sources: { url: string; title: string }[] } };
+const chipsOf = (ui: unknown): { label: string; ask: string }[] => {
+  const out: { label: string; ask: string }[] = [];
+  const walk = (v: unknown): void => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") { const o = v as Record<string, unknown>; if (typeof o.label === "string" && typeof o.ask === "string") out.push({ label: o.label, ask: o.ask }); else Object.values(o).forEach(walk); } };
+  walk(ui); return out;
+};
+async function guest(text: string, context: { q: string; a: string }[], o: Opt = {}) {
+  const real = new MockProvider({ responses: { "kb-general-guidance": { answer: "It depends on the course.", inScope: true } as never } });
+  const provider: LlmProvider = { kind: "mock", model: "m", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => { if (o.modelFails) throw new Error("down"); return real.generate(req); } };
+  const judge: LlmProvider = { kind: "mock", model: "judge-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
+    const q = (req.input as { question: string }).question.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length);
+    if (o.judgeFailsFor !== undefined && q.includes(o.judgeFailsFor)) throw new Error("judge down");
+    return { verdict: "general", masked: o.judgeMask?.(q) ?? q, reason: "test" } as T;
+  } };
+  const decide = o.decide ?? "off";
+  const out = { intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [], ...(typeof decide === "string" ? {} : decide) };
+  const understand = { provider: { kind: "mock", model: "decide-fake", generate: async <T,>(): Promise<T> => { if (decide === "fails") throw new Error("decide down"); return out as T; } }, env: { VC_UNDERSTAND_MODE: "decide" }, onTurn: () => undefined };
+  const screen = { kind: "mock", model: "s", generate: async <T,>(): Promise<T> => ({ severity: o.screen ?? "none", likelyBenign: o.screen === undefined, rationale: "fixture" }) as T } as LlmProvider;
+  const d = { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
+    detectLanguage: async (t: string) => detectLanguageOffline(t),
+    careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
+    grounding: new MockGroundedAnswerer(async () => { if (o.modelFails) throw new Error("web down"); return o.web ?? { text: "Tuition varies by university.", sources: [] }; }),
+    guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: true, provider: screen }, ...(decide === "off" ? {} : { understand }) } as unknown as StudentGraphDeps;
+  const input = o.signed ? { mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: o.site ?? "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text, memory: { revision: "r1", messages: context.flatMap((c) => [{ role: "user", text: c.q }, { role: "assistant", text: c.a }]), facts: [] } }
+    : { mode: "anonymous", text, publicPartner: o.site ?? "vidysea-dev", context };
+  const res = await runStudentTurn(d, input as never), r = res.response;
+  return { message: r.message ?? "", state: r.state, chips: chipsOf(r.ui), sources: r.sources.map((x) => x.url ?? "") };
+}
+const DEC: [string, Decide][] = [["off", "off"], ["on", {}], ["on last_answer", { refersTo: "last_answer" }]];
+
+
+const LANGS = ["en", "hi-Latn", "hi"] as const;
+const NL_OPEN: [string, "en" | "hi-Latn" | "hi"][] = [
+  ["Tell me about studying in the Netherlands", "en"], ["tell me about studying in Netherlands", "en"], ["study in Netherlands", "en"],
+  ["Netherlands mein padhai ke baare mein batao", "hi-Latn"], ["नीदरलैंड में पढ़ाई के बारे में बताओ", "hi"],
+];
+const hasAll = (m: string, res: RegExp[], why: string): void => { for (const re of res) assert.match(m, re, `${why}: ${m}`); };
+
+// ---------------------------------------------------------------- A. the open "tell me about studying in X"
+test("w19 A: the Netherlands guide holds length, money in rupees, staying on and one question, in three languages", () => {
+  const want: Record<string, RegExp[]> = {
+    en: [/master.s at a Dutch research university takes 1 to 2 years/u, /2 for engineering, maths and natural science, 1 for an LLM/u, /€24,000–€48,000/u, /₹23\.7–47\.5 lakh/u, /€21,000–€38,000/u, /₹20\.8–37\.6 lakh/u, /orientation year/u, /3 years/u, /Are you planning a bachelor's or a master's\?$/u],
+    "hi-Latn": [/1 se 2 saal/u, /€24,000–€48,000/u, /₹23\.7–47\.5 lakh/u, /orientation year/u, /Aap bachelor's plan kar rahe hain ya master's\?$/u],
+    hi: [/1 से 2 साल/u, /€24,000–€48,000/u, /₹23\.7–47\.5 लाख/u, /ओरिएंटेशन ईयर/u, /आप बैचलर्स की सोच रहे हैं या मास्टर्स की\?$/u],
+  };
+  for (const lang of LANGS) {
+    const g = studyGuideFor("Tell me about studying in the Netherlands", lang)!;
+    assert.ok(g, lang);
+    hasAll(g.message, want[lang]!, lang);
+    assert.equal((g.message.match(/\?/gu) ?? []).length, 1, `one question: ${g.message}`);
+    const urls = g.sources.map((x) => x.url);
+    for (const u of ["https://www.studyinnl.org/dutch-education/masters", "https://www.studyinnl.org/finances/tuition-fees", "https://ind.nl/en/residence-permits/work/residence-permit-for-orientation-year"]) assert.ok(urls.includes(u), `${lang} ${u}`);
+    assert.ok(g.message.split("\n").every((l) => l.length <= 330), g.message);
+  }
+});
+test("w19 A: the figures in the guide are the figures of the cost card, nothing else", () => {
+  for (const lang of LANGS) {
+    const g = studyGuideFor("Tell me about studying in the Netherlands", lang)!;
+    const card = STUDY_BUDGETS.nl.message[lang];
+    for (const money of g.message.match(/€[\d,]+(?:–€[\d,]+)?/gu) ?? []) assert.ok(card.includes(money), `${lang} ${money}`);
+    for (const r of g.message.match(/₹[\d.]+–[\d.]+/gu) ?? []) assert.ok(card.includes(r), `${lang} ${r}`);
+  }
+  assert.ok(GUIDE_LENGTHS.nl.fact.includes("1 to 2 years"));
+});
+test("w19 A: wordings of the open ask are read; a named matter, level, subject, other place or stress is not", () => {
+  for (const [q, lang] of NL_OPEN) assert.ok(studyGuideFor(q, lang), q);
+  for (const q of ["Tell me about studying in Germany", "Tell me about studying in Canada", "Tell me about studying in the USA", "tell me about the Netherlands visa", "how much does it cost to study in the Netherlands",
+    "Tell me about a master's in the Netherlands", "tell me about studying computer science in the Netherlands", "Tell me about universities in the Netherlands", "study in Netherlands or Germany", "Netherlands", "tell me about studying", "scholarships to study in Netherlands"])
+    assert.equal(studyGuideFor(q, "en"), undefined, q);
+});
+test("w19 A: a level that was said gives that level's money only and asks the subject", () => {
+  const m = studyGuideFor("Tell me about studying in the Netherlands", "en", "master")!.message;
+  assert.match(m, /€24,000–€48,000/u); assert.doesNotMatch(m, /€21,000/u); assert.match(m, /Which subject do you want to study\?$/u);
+  const b = studyGuideFor("Tell me about studying in the Netherlands", "en", "bachelor")!.message;
+  assert.match(b, /€21,000–€38,000/u); assert.doesNotMatch(b, /€24,000|1 to 2 years/u); assert.match(b, /Which subject do you want to study\?$/u);
+});
+const MODELS = [
+  { text: "The Netherlands has many English-taught programmes and is a great choice.", sources: [] },
+  { text: "Dutch universities charge about 15,000 euros and offer 100 percent scholarships to everyone.", sources: [{ url: "https://blog.example.com/nl", title: "blog.example.com" }] },
+  { text: "", sources: [] },
+];
+for (const [name, decide] of DEC) for (const site of ["vidysea-dev", "pathlynks-preprod"]) test(`w19 A: ${site} guest, decide ${name}: the same guide on every device, whatever the model or the web says`, async () => {
+  for (const [q, lang] of NL_OPEN) {
+    const want = studyGuideFor(q, lang)!.message;
+    for (const web of [...MODELS, undefined]) {
+      const o = await guest(q, [], { decide, site, web });
+      assert.ok(o.message.startsWith(want), `${q}: ${o.message}`);
+      assert.doesNotMatch(o.message, /15,000|100 percent|Tuition varies/u, o.message);
+      assert.deepEqual(o.sources.slice(0, 3), studyGuideFor(q, lang)!.sources.slice(0, 3).map((x) => x.url), q);
+    }
+    assert.ok((await guest(q, [], { decide, site, modelFails: true })).message.startsWith(want), `${q}: model down`);
+  }
+});
+test("w19 A: the chips of the guide are the three that were there (costs, scholarships, documents), in the reply language", async () => {
+  const want = { en: ["Costs", "Scholarships", "Documents"], "hi-Latn": ["Kharcha", "Scholarship", "Documents"], hi: ["खर्च", "स्कॉलरशिप", "दस्तावेज़"] };
+  for (const [q, lang] of [NL_OPEN[0]!, NL_OPEN[3]!, NL_OPEN[4]!]) assert.deepEqual((await guest(q, [])).chips.map((c) => c.label), want[lang], q);
+});
+test("w19 A: what the guest already told is kept: a subject keeps the old path, a level shapes the guide", async () => {
+  const q = "Tell me about studying in the Netherlands";
+  const withSubject = await guest(q, [{ q: "I want to study computer science", a: "Good field." }]);
+  assert.doesNotMatch(withSubject.message, /orientation year/u, withSubject.message);
+  const withBudget = await guest(q, [{ q: "my budget is 20 lakh", a: "Noted." }]);
+  assert.doesNotMatch(withBudget.message, /orientation year/u, withBudget.message);
+  const withLevel = await guest(q, [{ q: "I want to do a master's", a: "Good." }]);
+  assert.match(withLevel.message, /€24,000–€48,000/u); assert.doesNotMatch(withLevel.message, /€21,000/u); assert.match(withLevel.message, /Which subject do you want to study\?/u);
+});
+test("w19 A: a stressed ask and a signed-in student keep their own paths; Germany and the USA are as they were", async () => {
+  assert.doesNotMatch((await guest("I am so stressed and sad, tell me about studying in the Netherlands", [])).message, /orientation year/u);
+  assert.doesNotMatch((await guest("Tell me about studying in the Netherlands", [], { signed: true })).message, /Dutch research university/u);
+  for (const q of ["Tell me about studying in Germany", "Tell me about studying in the USA", "Tell me about studying in Canada"]) assert.equal((await guest(q, [])).message, "Tuition varies by university.", q);
+});
+
+// ---------------------------------------------------------------- B. no field nobody named in the closing question
+const STAY_Q = "and can I stay after graduating?";
+const NL_TALK = [{ q: "Tell me about studying in the Netherlands", a: "The Netherlands has many English-taught programmes." }];
+const BAD_CLOSE = ["Would you prefer to explore English-taught master's programmes in business or engineering in the Netherlands?", "Are you interested in computer science programmes in Germany?", "Do you want to look at bachelor's degrees in medicine?"];
+for (const [name, decide] of DEC) test(`w19 B: decide ${name}: a stay answer's closing question never names a level, field or place the student has not said`, async () => {
+  for (const close of BAD_CLOSE) {
+    const o = await guest(STAY_Q, NL_TALK, { decide, web: { text: `Yes, you can stay after a Dutch degree. ${close}`, sources: [] } });
+    assert.match(o.message, /orientation year/u, o.message);
+    assert.doesNotMatch(o.message, /business|engineering|computer science|medicine|Germany|bachelor.s degrees|master.s programmes/u, `${close} => ${o.message}`);
+    assert.match(o.message, /Are you planning a bachelor's or a master's\?/u, o.message);
+    assert.deepEqual(o.chips.filter((c) => /business|engineering|computer|medicine|master|bachelor|undergraduate/iu.test(c.label + c.ask) && !/^(?:Bachelor's|Master's)$/u.test(c.label)), [], JSON.stringify(o.chips));
+  }
+});
+test("w19 B: a level or place the student did say may stay in the question; a question with no programme word stays", async () => {
+  const said = await guest(STAY_Q, [{ q: "Tell me about a master's in the Netherlands", a: "x" }], { web: { text: "Yes, you can stay. Would you like to see master's programmes in the Netherlands?", sources: [] } });
+  assert.match(said.message, /Would you like to see master's programmes in the Netherlands\?/u, said.message);
+  const plain = await guest(STAY_Q, NL_TALK, { web: { text: "Yes, you can stay. Would you like to hear about the costs next?", sources: [] } });
+  assert.match(plain.message, /Would you like to hear about the costs next\?/u, plain.message);
+});
+test("w19 B: Hindi and Hinglish stay answers get the neutral question in their language", async () => {
+  const hl = await guest("kya padhai ke baad wahan rukh sakte hain?", [{ q: "Netherlands mein padhai ke baare mein batao", a: "x" }], { web: { text: "Haan, ruk sakte hain. Kya aap business ya engineering ke master's programmes dekhna chahenge?", sources: [] } });
+  assert.doesNotMatch(hl.message, /business|engineering/u, hl.message);
+  assert.match(hl.message, /Aap bachelor's plan kar rahe hain ya master's\?/u, hl.message);
+  const hi = await guest("क्या नीदरलैंड में पढ़ाई के बाद रुक सकते हैं?", [{ q: "नीदरलैंड में पढ़ाई के बारे में बताओ", a: "x" }], { web: { text: "हाँ, रुक सकते हैं। क्या आप बिज़नेस या इंजीनियरिंग के मास्टर्स प्रोग्राम देखना चाहेंगे?", sources: [] } });
+  assert.doesNotMatch(hi.message, /बिज़नेस|इंजीनियरिंग/u, hi.message);
+  assert.match(hi.message, /आप बैचलर्स की सोच रहे हैं या मास्टर्स की\?/u, hi.message);
+});
+test("w19 B: unsaidInQuestion reads the closed lists only", () => {
+  assert.equal(unsaidInQuestion("Would you prefer master's programmes in business or engineering in the Netherlands?", ["and can I stay after graduating?", "Tell me about studying in the Netherlands"]), true);
+  assert.equal(unsaidInQuestion("Would you like to see master's programmes in the Netherlands?", ["a master's in the Netherlands"]), false);
+  assert.equal(unsaidInQuestion("Would you like to hear about the costs next?", []), false);
+  assert.equal(unsaidInQuestion("Do you want to look at it in Germany?", ["Netherlands"]), true);
+  assert.equal(unsaidInQuestion("क्या आप बिज़नेस के मास्टर्स देखना चाहेंगे?", ["नीदरलैंड"]), true);
+});
+
+// ---------------------------------------------------------------- C. official sources first
+const S = (id: string, url: string, title = ""): { id: string; kind: "web"; title: string; url: string } => ({ id, kind: "web", title: title || new URL(url).hostname, url });
+test("w19 C: with an official or checked source, only those stay (4 at most, order kept); with none, 2 of the others", () => {
+  const blog = S("web:1", "https://blog.example.com/a"), agent = S("web:2", "https://agent.example.org/b"), daad = S("web:3", "https://www.daad.de/en/x"), curated = S("nl-tuition", "https://www.studyinnl.org/finances/tuition-fees");
+  assert.deepEqual(trimSources([blog, daad, agent, curated]).map((x) => x.id), ["web:3", "nl-tuition"]);
+  assert.deepEqual(trimSources([blog, agent, S("web:3", "https://third.example.net/c")]).map((x) => x.id), ["web:1", "web:2"]);
+  assert.deepEqual(trimSources([blog]).map((x) => x.id), ["web:1"]);
+  assert.deepEqual(trimSources([]), []);
+  const many = ["a", "b", "c", "d", "e", "f"].map((n, i) => S(`web:${i + 1}`, `https://www.${n}.ac.uk/x`));
+  assert.deepEqual(trimSources(many).map((x) => x.id), ["web:1", "web:2", "web:3", "web:4"]);
+});
+test("w19 C: official means the host itself or a dot-suffix of it, never a look-alike; bad addresses do not throw", () => {
+  const yes = ["https://www.gov.uk/x", "https://study-uk.britishcouncil.org/x", "https://www.studyaustralia.gov.au/x", "https://www.studyinnl.org/x", "https://www.educationinireland.com/x", "https://www.educanada.ca/x", "https://www.canada.ca/x", "https://www.uni-assist.de/x",
+    "https://www.ielts.org/x", "https://www.ets.org/x", "https://dev-new.vidysea.com/x", "https://vidysea.com/", "https://pathlynks.vidysea.com/", "https://europa.eu/youreurope", "https://www.mit.edu/x", "https://www.ox.ac.uk/x", "https://www.unsw.edu.au/x", "https://immigration.gc.ca/x", "https://www.daad.de/x"];
+  const no = ["https://gov.uk.example.com/x", "https://notdaad.de/x", "https://daad.de.evil.com/x", "https://example.com/gov.uk", "https://evilvidysea.com/", "https://vidysea.com.evil.net/", "https://studyinnl.org.evil.io/x", "https://eduxx.com/", "https://agent-consultancy.com/study-in-nl"];
+  for (const u of yes) assert.deepEqual(trimSources([S("web:1", "https://blog.example.com/a"), S("web:2", u)]).map((x) => x.id), ["web:2"], u);
+  for (const u of no) assert.deepEqual(trimSources([S("web:1", u), S("web:2", "https://x.example.net/y"), S("web:3", "https://z.example.net/y")]).map((x) => x.id), ["web:1", "web:2"], u);
+  for (const bad of [{ id: "web:1", kind: "web", title: "t", url: "not a url" }, { id: "web:2", kind: "web", title: "t" }, { id: "web:3", kind: "web", title: "t", url: "" }] as never[]) assert.doesNotThrow(() => trimSources([bad, bad, bad]));
+});
+test("w19 C (review): a university's own page and India's nic.in stay; our library page alone does not send the web pages away; a cited page and the listed websites stay", () => {
+  for (const u of ["https://www.ubc.ca/fees", "https://www.uva.nl/en/x", "https://www.tudelft.nl/en/x", "https://ncert.nic.in/x", "https://jeemain.nta.nic.in/x", "https://www.hse.ru/en/x"]) assert.deepEqual(trimSources([S("web:1", "https://blog.example.com/a"), S("web:2", u)]).map((x) => x.id), ["web:2"], u);
+  for (const u of ["https://ubc.ca.evil.com/x", "https://notuva.nl/x", "https://fakenic.in/x"]) assert.equal(trimSources([S("web:1", u), S("web:2", "https://x.example.net/y"), S("web:3", "https://z.example.net/y")]).length, 2, u);
+  const lib = S("kb:1", "https://pathlynks.vidysea.com/career-library/x"), b1 = S("web:1", "https://blog.example.com/a"), b2 = S("web:2", "https://agent.example.org/b"), b3 = S("web:3", "https://third.example.net/c");
+  assert.deepEqual(trimSources([lib, b1, b2, b3]).map((x) => x.id), ["kb:1", "web:1", "web:2"]);
+  assert.deepEqual(trimSources([lib, S("web:1", "https://www.uva.nl/en/x"), b2]).map((x) => x.id), ["kb:1", "web:1"]);
+  assert.deepEqual(trimSources([b1, S("web:9", "https://www.daad.de/x"), b2], new Set(["web:2"])).map((x) => x.id), ["web:9", "web:2"]);
+  assert.deepEqual(trimSources([b1, S("web:9", "https://www.daad.de/x"), b2], new Set(), true).map((x) => x.id), ["web:1", "web:9", "web:2"]);
+});
+test("w19 B (review): when another question of the reply is left, no second one is added", () => {
+  const r = withoutUnsaidAsk("You can stay. Is engineering your plan? Which country do you prefer?", ["Netherlands"], "en");
+  assert.equal(r.message, "You can stay. Which country do you prefer?"); assert.equal(r.replaced, true); assert.equal(r.ask, undefined);
+  const one = withoutUnsaidAsk("You can stay. Is engineering your plan?", ["Netherlands"], "en");
+  assert.equal((one.message.match(/\?/gu) ?? []).length, 1); assert.doesNotMatch(one.message, /engineering/u);
+});
+test("w19 C: a grounding redirect is judged by the host its title shows", () => {
+  const red = (id: string, title: string) => S(id, "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc", title);
+  assert.deepEqual(trimSources([red("web:1", "blog.example.com"), red("web:2", "daad.de"), red("web:3", "www.gov.uk")]).map((x) => x.id), ["web:2", "web:3"]);
+  assert.deepEqual(trimSources([red("web:1", "daad.de.evil.com"), red("web:2", "Study guide"), red("web:3", "notdaad.de")]).map((x) => x.id), ["web:1", "web:2"]);
+});
+for (const [who, o] of [["a Vidysea guest", {}], ["a PathLynks guest", { site: "pathlynks-preprod" }], ["a signed-in Vidysea student", { signed: true }], ["a signed-in PathLynks student", { signed: true, site: "pathlynks-preprod" }]] as const) test(`w19 C: ${who} sees official pages only when there are some, and the text and state do not change`, async () => {
+  const blogs = [{ url: "https://blog.example.com/a", title: "blog.example.com" }, { url: "https://agent.example.org/b", title: "agent.example.org" }, { url: "https://third.example.net/c", title: "third.example.net" }];
+  const official = { url: "https://www.daad.de/en/study-and-research-in-germany/", title: "daad.de" };
+  const text = "Germany has many public universities with low fees.";
+  const q = "Which universities in Germany have low fees?";
+  const mixed = await guest(q, [], { ...o, web: { text, sources: [blogs[0]!, official, blogs[1]!, blogs[2]!] } });
+  const only = await guest(q, [], { ...o, web: { text, sources: blogs } });
+  const none = await guest(q, [], { ...o, web: { text, sources: [] } });
+  assert.ok(!mixed.sources.some((u) => /example/u.test(u)), JSON.stringify(mixed.sources));
+  assert.ok(mixed.sources.some((u) => u.includes("daad.de")), JSON.stringify(mixed.sources));
+  assert.equal(only.sources.filter((u) => /example/u.test(u)).length, 2, JSON.stringify(only.sources));
+  assert.ok(only.message.includes("public universities"), only.message);
+});
+test("w19 C: evidence checks count the full list: the trim never changes the reply text or state", async () => {
+  const blogs = ["a", "b", "c", "d"].map((n) => ({ url: `https://${n}.example.com/x`, title: `${n}.example.com` }));
+  const q = "When are the next IELTS exam dates?";
+  const web = { text: "The IELTS dates differ by test centre.", sources: blogs };
+  const four = await guest(q, [], { web }), two = await guest(q, [], { web: { text: web.text, sources: blogs.slice(0, 2) } }), zero = await guest(q, [], { web: { text: web.text, sources: [] } });
+  assert.equal(four.sources.filter((u) => /example\.com/u.test(u)).length, 2, JSON.stringify(four.sources)); // our own tool page is no evidence for the answer: two of the pages it rests on stay
+  assert.equal(four.message, two.message); assert.equal(four.state, two.state);
+  assert.ok(four.message.includes("dates differ by test centre"), four.message);
+  assert.notEqual(four.message, zero.message, "with no source at all the reply is another one (the official-link fallback); the trim must never make it so");
+});
+test("w19 A: the Ireland guide is the master's card's own figures; a bachelor's there keeps its path; the other countries have a length only", () => {
+  for (const lang of LANGS) {
+    const g = studyGuideFor("Tell me about studying in Ireland", lang)!;
+    assert.ok(g, lang);
+    const card = STUDY_BUDGETS["ie-masters"].message[lang];
+    assert.ok(card.includes("€35,000–€67,000") && g.message.includes("€35,000–€67,000"), g.message);
+    assert.match(g.message, /₹34\.7–66\.3 (?:lakh|लाख)/u);
+    assert.ok(g.sources.some((x) => x.url?.includes("eurydice")) && g.sources.some((x) => x.url?.includes("irishimmigration")), lang);
+    assert.equal((g.message.match(/\?/gu) ?? []).length, 1);
+  }
+  assert.equal(studyGuideFor("Tell me about studying in Ireland", "en", "bachelor"), undefined);
+  for (const c of ["ca", "au", "uk", "nz"] as const) { assert.ok(GUIDE_LENGTHS[c].fact.length > 10); assert.ok(GUIDE_LENGTHS[c].source.url?.startsWith("https://")); }
+  for (const q of ["Tell me about studying in Canada", "Tell me about studying in Australia", "Tell me about studying in the UK", "Tell me about studying in New Zealand"]) assert.equal(studyGuideFor(q, "en"), undefined, q);
+});
