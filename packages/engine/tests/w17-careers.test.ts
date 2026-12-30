@@ -141,13 +141,32 @@ test("w17 point 3: live guest turn: the drone ask is the checked text whatever t
 
 // ---- point 2: a checked next step for a guest who has settled on, or is choosing between, fields the chat knows ----
 const T08 = [{ q: "I like computers and drawing", a: "Here are a few nearby options. - Game Design - Animation and VFX - Graphic Design" }, { q: "should I pick design or computer science?", a: "Design could be a good fit. Computer science could also suit you well." }];
-test("w17 point 2 (function only, not called by the graph; see reply-shape pin): T-08 turn 3 gives one project that touches both fields, one school check, one page, one question", () => {
-  const r = nextStepReply('fine, what is my next step? (follow-up to: "should I pick design or computer science?")', "en")!;
-  assert.match(r.text, /This week:[^\n]*web page[^\n]*paper/u, r.text);
-  assert.match(r.text, /At school:[^\n]*Computer Science/u, r.text);
-  assert.match(r.text, /Career Library/u);
-  assert.match(r.ask, /\?$/u);
-  assert.doesNotMatch(r.text, /Google|YouTube|Udemy|Coursera|Canva|Figma|Scratch|W3Schools|Khan/iu);
+test("w17 point 2: T-08 turn 3 on PathLynks is the checked next step: one project touching both fields, a school check, the Career Library, one question; no model, no web call", async () => {
+  const same: string[] = [];
+  for (const text of ["Try a small project.", "Design focuses on visual layouts while computer science deals with logic.", "I cannot say."]) {
+    const o = await guest("fine, what is my next step?", { context: T08, text });
+    assert.match(o.message, /This week:[^\n]*web page[^\n]*paper/u, o.message);
+    assert.match(o.message, /At school:[^\n]*Computer Science/u, o.message);
+    assert.match(o.message, /Career Library/u);
+    assert.match(o.message, /Which part did you enjoy more/u);
+    assert.equal(o.counts.model, 0, "no model call");
+    assert.equal(o.counts.web, 0, "no web call");
+    assert.doesNotMatch(o.message, /Google|YouTube|Udemy|Coursera|Canva|Figma|Scratch|W3Schools|Khan/iu);
+    assert.ok(/Career Library/u.test(o.json) && /"component":"ToolCard"/u.test(o.json), `the site's tool cards stay: ${o.json.slice(0, 600)}`);
+    same.push(o.message);
+  }
+  assert.equal(new Set(same).size, 1, "the same on every device");
+  const hl = await guest("mera next step kya hai?", { context: [{ q: "I like computers and drawing", a: "x" }, { q: "design ya computer science?", a: "y" }], text: "x" });
+  assert.match(hl.message, /Is hafte:/u, hl.message);
+});
+test("w17 point 2: not on Vidysea, not for study abroad, not for a choice with one unknown side", async () => {
+  const v = await guest("fine, what is my next step?", { partner: "vidysea-dev", context: T08, text: "Model words." });
+  assert.doesNotMatch(v.message, /This week:/u, v.message);
+  const abroad = await guest("fine, what is my next step?", { context: [{ q: "Germany or Ireland for computer science?", a: "Both have options." }], text: "Model words." });
+  assert.doesNotMatch(abroad.message, /This week:/u, abroad.message);
+  assert.equal(nextStepReply('what should I do next? (follow-up to: "Should I choose architecture or engineering?")', "en"), undefined);
+  assert.equal(nextStepReply('what should I do next? (follow-up to: "Should I study computer science in Germany?")', "en"), undefined);
+  assert.equal(nextStepReply('what should I do next? (follow-up to: "design ya doctor?")', "en"), undefined);
 });
 test("w17 point 2: the same in Hinglish and Hindi, and one field alone", () => {
   const two = '(follow-up to: "should I pick design or computer science?")';

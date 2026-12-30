@@ -675,7 +675,6 @@ export function dronePilotReply(question: string, lang: ReplyLang): FixedGuestRe
 }
 
 // ---- 30 Dec (w17): a checked next step for a guest who has settled on, or is choosing between, fields the chat knows ----
-// NOT YET CALLED from guestFixedReply: tests/reply-shape.test.ts ("T-08: PathLynks ... field trial", lines 344-380) pins that this ask goes to the model and shows its text; calling this from guestFixedReply makes the reply the same on both devices.
 // Same words on every device, never the model. The field is read only from closed words of the ask itself and of the one earlier question it follows; nothing else crosses.
 // Every line is a plain suggestion from general knowledge (no figure, no company or site name); the one page named is the Career Library that this site shows beside every answer.
 type NextField = "design" | "cs" | "data" | "animation" | "commerce" | "medicine" | "law" | "sports" | "engineering" | "teaching" | "civil";
@@ -719,7 +718,7 @@ const NEXT_TEXT: Readonly<Record<NextField | "both", NextText>> = {
   data: {
     name: { en: "data", hl: "data", hi: "डेटा" },
     week: { en: "collect a small list of numbers you care about, such as your test marks or cricket scores, and draw a chart that shows what changed", hl: "apni pasand ke kuch numbers ki chhoti list jodein, jaise test marks ya cricket scores, aur ek chart banayein jo dikhaye kya badla", hi: "अपनी पसंद के कुछ आँकड़ों की छोटी सूची जोड़ें, जैसे टेस्ट के अंक या क्रिकेट स्कोर, और एक चार्ट बनाएँ जो दिखाए क्या बदला" },
-    school: { en: "choose Maths in Class 11, and ask whether your school offers Computer Science or Statistics", hl: "Class 11 mein Maths chunein, aur poochhein ki school Computer Science ya Statistics deta hai ya nahi", hi: "11वीं में गणित चुनें, और पूछें कि स्कूल कंप्यूटर साइंस या सांख्यिकी देता है या नहीं" },
+    school: { en: "if you are choosing for Class 11, pick Maths, and ask whether your school offers Computer Science or Statistics", hl: "agar aap Class 11 ke liye chun rahe hain, to Maths chunein, aur poochhein ki school Computer Science ya Statistics deta hai ya nahi", hi: "अगर आप 11वीं के लिए चुन रहे हैं, तो गणित चुनें, और पूछें कि स्कूल कंप्यूटर साइंस या सांख्यिकी देता है या नहीं" },
     ask: { en: "Which numbers would you like to understand better?", hl: "Aap kin numbers ko behtar samajhna chahenge?", hi: "आप किन आँकड़ों को बेहतर समझना चाहेंगे?" },
   },
   animation: {
@@ -737,7 +736,7 @@ const NEXT_TEXT: Readonly<Record<NextField | "both", NextText>> = {
   medicine: {
     name: { en: "medicine and biology", hl: "medicine aur biology", hi: "मेडिसिन और बायोलॉजी" },
     week: { en: "read one chapter of your Biology book on how a part of the body works and explain it in your own words to someone at home", hl: "apni Biology book ka ek chapter padhein ki sharir ka ek hissa kaise kaam karta hai, aur ghar par kisi ko apne shabdon mein samjhayein", hi: "अपनी बायोलॉजी की किताब का एक अध्याय पढ़ें कि शरीर का एक हिस्सा कैसे काम करता है, और घर पर किसी को अपने शब्दों में समझाएँ" },
-    school: { en: "check that your school offers Biology with Physics and Chemistry in Class 11 science", hl: "dekhein ki school Class 11 science mein Biology, Physics aur Chemistry ke saath deta hai", hi: "देखें कि स्कूल 11वीं साइंस में बायोलॉजी, फ़िज़िक्स और केमिस्ट्री के साथ देता है" },
+    school: { en: "if you are choosing for Class 11, check that your school offers Biology with Physics and Chemistry in science", hl: "agar aap Class 11 ke liye chun rahe hain, to dekhein ki school science mein Biology, Physics aur Chemistry ke saath deta hai", hi: "अगर आप 11वीं के लिए चुन रहे हैं, तो देखें कि स्कूल साइंस में बायोलॉजी, फ़िज़िक्स और केमिस्ट्री के साथ देता है" },
     ask: { en: "Which part of the body would you like to understand first?", hl: "Aap sharir ka kaunsa hissa pehle samajhna chahenge?", hi: "आप शरीर का कौन-सा हिस्सा पहले समझना चाहेंगे?" },
   },
   law: {
@@ -755,7 +754,7 @@ const NEXT_TEXT: Readonly<Record<NextField | "both", NextText>> = {
   engineering: {
     name: { en: "engineering", hl: "engineering", hi: "इंजीनियरिंग" },
     week: { en: "build or repair one small thing at home, such as a paper bridge that holds a book or a simple circuit kit, and note what failed first", hl: "ghar par ek chhoti cheez banayein ya theek karein, jaise kitaab sambhalne wala paper bridge ya simple circuit kit, aur likhein pehle kya fail hua", hi: "घर पर एक छोटी चीज़ बनाएँ या ठीक करें, जैसे किताब सँभालने वाला पेपर ब्रिज या सरल सर्किट किट, और लिखें पहले क्या फेल हुआ" },
-    school: { en: "choose Physics, Chemistry and Maths in Class 11", hl: "Class 11 mein Physics, Chemistry aur Maths chunein", hi: "11वीं में फ़िज़िक्स, केमिस्ट्री और गणित चुनें" },
+    school: { en: "if you are choosing for Class 11, pick Physics, Chemistry and Maths", hl: "agar aap Class 11 ke liye chun rahe hain, to Physics, Chemistry aur Maths chunein", hi: "अगर आप 11वीं के लिए चुन रहे हैं, तो फ़िज़िक्स, केमिस्ट्री और गणित चुनें" },
     ask: { en: "What would you most like to build?", hl: "Aap sabse zyada kya banana chahenge?", hi: "आप सबसे ज़्यादा क्या बनाना चाहेंगे?" },
   },
   teaching: {
@@ -788,8 +787,14 @@ export function nextStepReply(question: string, lang: ReplyLang): FixedGuestRepl
   const own = (m?.[1] ?? question).normalize("NFC"), before = (m?.[2] ?? m?.[3] ?? "").normalize("NFC");
   if (!isNextStepAsk(own, true) || stressSignal(question) || crisisGuard(question).level !== "none") return undefined;
   const clean = (t: string): string => t.replace(/\u093C/gu, "").replace(/ड़/gu, "ड").replace(/ढ़/gu, "ढ");
-  const fields = nextFieldsIn(clean(`${before} ${own}`));
+  const talk = clean(`${before} ${own}`);
+  // Study abroad is another talk (Vidysea's); a country or the word abroad leaves the ask to the normal way.
+  if (countriesInLocalized(talk).length > 0 || /(?<![\p{L}\p{M}])(?:abroad|overseas|videsh|study\s+in|विदेश)(?![\p{L}\p{M}])/iu.test(talk)) return undefined;
+  const fields = nextFieldsIn(talk);
   if (fields.length === 0 || fields.length > 2 || stressSignal(before)) return undefined;
+  // A choice between two things where one is no field of ours ("architecture or engineering") is the model's; only the known pair answers a choice.
+  const choice = /(?<![\p{L}\p{M}])(?:or|ya|vs|versus|between)(?![\p{L}\p{M}])|(?:^|\s)(?:या|बनाम)(?:\s|$)|(?<![\p{L}\p{M}])aur\s+[\p{L}\p{M} ]*\s+mein\s+se(?![\p{L}\p{M}])/iu.test(before) || /(?<![\p{L}\p{M}])(?:or|ya|vs)(?![\p{L}\p{M}])|(?:^|\s)या(?:\s|$)/iu.test(own);
+  if (choice && !(fields.length === 2 && fields.includes("design") && fields.includes("cs"))) return undefined;
   const key: NextField | "both" | undefined = fields.length === 1 ? fields[0] : fields.includes("design") && fields.includes("cs") ? "both" : undefined;
   if (key === undefined) return undefined;
   const l = lng(lang), t = NEXT_TEXT[key], f = NEXT_FRAME[l](t.name[l]);
