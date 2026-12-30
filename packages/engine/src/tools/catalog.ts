@@ -1322,7 +1322,7 @@ export function irelandScholarshipsFor(lang: IeLang, level?: "bachelor" | "maste
   const t = IE_SCHOLARSHIP_TEXT[lang];
   const all = [{ name: t.names[0], b: t.ucd, bachelor: true }, { name: t.names[1], b: t.goi, bachelor: false }, { name: t.names[2], b: t.dcu, bachelor: true }];
   const order = level === "bachelor" ? [...all.filter((x) => x.bachelor), ...all.filter((x) => !x.bachelor)] : all;
-  return `${t.first}\n\n${order.map((x, i) => `${i + 1}. ${x.name}\n${x.b.map((l) => `• ${l}`).join("\n")}`).join("\n\n")}\n\n${t.checked}\n\n${t.ask}`;
+  return `${t.first}\n\n${order.map((x, i) => `${i + 1}. ${x.name}\n${x.b.map((l) => `• ${l}`).join("\n")}`).join("\n\n")}\n\n${t.checked}\n\n${level === undefined ? t.ask : guideNextAsk(level, lang)}`;
 }
 /** The Indian student's three options in Ireland for a guest's general ask: UCD read 17 Dec 2026, the government call page and its 2026 call document read 25 Dec 2026, DCU read 29 Dec 2026 (amounts of its listed courses for 2027-28). Hindi and Hinglish not human-vetted. */
 export const IRELAND_SCHOLARSHIPS: Readonly<Record<IeLang, string>> = Object.freeze({ en: irelandScholarshipsFor("en"), "hi-Latn": irelandScholarshipsFor("hi-Latn"), hi: irelandScholarshipsFor("hi") });
@@ -1789,10 +1789,12 @@ export function germanyApplyFacts(text: string, lang: Lang): { message: string; 
 
 const HOW_ASK = W(String.raw`\bhow\b|\bsteps?\b|\bprocess\b|\bprocedure\b|\bkaise\b|\bkese\b|\btarik[ae]\b|\bprakriya\b|कैसे|प्रक्रिया|तरीका|स्टेप|प्रोसेस`);
 const DEADLINE_ASK = W(String.raw`\bdeadlines?\b|\blast\s+date\b|\bwhen\b|\bkab\b|\bhow\s+(?:much|many|long|hard|difficult|likely|late|early)\b|कब|आखिरी|अंतिम`);
+/** 30 Dec (review): money, work, a score, a scholarship or a date asked beside the steps or the documents. The fixed lists answer only their own question, so such a message goes to the model. */
+const SECOND_ASK = W(String.raw`\b(?:costs?|fees?|kharch\w*|budget|afford\w*|salar(?:y|ies)|jobs?(?!\s+experience)|part[\s-]?time|naukri|scholarships?|deadlines?|last\s+date|rank(?:ing)?s?)\b|\b(?:what|which|min(?:imum)?|required|kitn\w+)\s+(?:\w+\s+){0,2}(?:score|cgpa|percentage|marks)\b|\b(?:score|cgpa|percentage|marks)\s+(?:is\s+|are\s+)?(?:needed|required|enough|chahiye)\b|\bhow\s+(?:much|long)\b|\bkitn\w+\b|\b(?:can|could|may|allowed\s+to)\s+(?:i\s+)?(?:work|stay|bring)\b|\bkaam\s+kar\w*|\bkab\s+tak\b|खर्च|फीस|शुल्क|बजट|वेतन|सैलरी|नौकरी|काम\s*कर|पार्ट[\s-]?टाइम|छात्रवृत्ति|स्कॉलरशिप|आखिरी|अंतिम|कितन|(?:स्कोर|अंक|प्रतिशत)\s*(?:चाहिए|लगे)|कब\s*तक`);
 /** The steps above, only when the student's own words (not the question a follow-up carries) ask how to apply. A documents or deadline ask keeps its own answer. */
 export function germanyApplySteps(text: string, lang: Lang): { message: string; sources: Source[] } | undefined {
   const own = ownWords(text).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
-  if (!APPLY_ASK.test(own) || !HOW_ASK.test(own) || DEADLINE_ASK.test(own) || DOCUMENTS_ASK.test(own)) return undefined;
+  if (!APPLY_ASK.test(own) || !HOW_ASK.test(own) || DEADLINE_ASK.test(own) || DOCUMENTS_ASK.test(own) || SECOND_ASK.test(own)) return undefined;
   return germanyApplyFacts(text, lang);
 }
 /** The first line of the steps, in every language: a talk that already holds one does not print the block again. */
@@ -2036,7 +2038,7 @@ export function guideNextAsk(text: string, lang: Lang, subjectKnown = false): st
 }
 
 /** 30 Dec (w16 T-16): the stiff "वित्तीय क्षमता नियम" of a model's Hindi is said in plain words. */
-export const plainHindiMoney = (text: string): string => text.replace(/वित्तीय\s+क्षमता(?:\s+के)?\s+नियम(?:\s+के\s+तहत)?/gu, "पैसे दिखाने के नियम के अनुसार").replace(/वित्तीय\s+क्षमता/gu, "पैसे दिखाने की शर्त");
+export const plainHindiMoney = (text: string): string => text.replace(/वित्तीय\s+क्षमता\s+(का|के)\s+(?:प्रमाण|सबूत)/gu, "पैसे $1 सबूत").replace(/वित्तीय\s+क्षमता\s+दिखानी/gu, "पैसे दिखाने की शर्त पूरी करनी").replace(/वित्तीय\s+क्षमता(?:\s+के)?\s+नियम(?:\s+के\s+तहत)?/gu, "पैसे दिखाने के नियम के अनुसार").replace(/वित्तीय\s+क्षमता/gu, "पैसे दिखाने की शर्त");
 /** 30 Dec (w16): the buttons that answer guideNextAsk's level question ("bachelor's or master's?"); undefined for any other question. The sent text names only the level: the talk carries the place. */
 export function guideAskChips(ask: string | undefined, lang: Lang): { label: string; ask: string }[] | undefined {
   if (ask === undefined || ask !== guideNextAsk("", lang)) return undefined;
@@ -2073,7 +2075,7 @@ export function apsInDocuments(text: string, message: string, lang: Lang, own = 
  *  Same gate as the model hint (a degree ask for Germany, not a visa-only ask) and the same India-schooling check as the APS line. The caller adds the one question. */
 export function germanyDocumentList(text: string, lang: Lang, own = "", given?: "bachelor" | "master"): { message: string; sources: Source[] } | undefined {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
-  if (!DOCUMENTS_ASK.test(t) || !ABROAD_STUDY.test(t) || VISA_ONLY.test(t) || !(GERMANY.test(t) || GERMAN_UNI.test(t)) || OTHER_PLACE(t.replace(/\bindian?\b/gu, " ")) || schoolingNotIndia(`${own}\n${text}`)) return undefined;
+  if (!DOCUMENTS_ASK.test(t) || !ABROAD_STUDY.test(t) || VISA_ONLY.test(t) || SECOND_ASK.test(ownWords(t)) || !(GERMANY.test(t) || GERMAN_UNI.test(t)) || OTHER_PLACE(t.replace(/\bindian?\b/gu, " ")) || schoolingNotIndia(`${own}\n${text}`)) return undefined;
   const d = D28(lang);
   // 29 Dec (T-13, S-13): a master's applicant gets the master's list, with the level carried from the earlier question; uni-assist's own pages (opened 29 Dec) name each item.
   if ((correctedLevel(t) ?? feesLevel(t) ?? given) === "master") {

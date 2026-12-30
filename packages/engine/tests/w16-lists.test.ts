@@ -38,7 +38,7 @@ async function guest(text: string, o: Opt = {}): Promise<Out> {
 const chipsOf = (ui: unknown): string[] => (JSON.stringify(ui ?? []).match(/"component":"Chips","items":(\[[^\]]*\])/u) ? (JSON.parse(/"component":"Chips","items":(\[[^\]]*\])/u.exec(JSON.stringify(ui))![1]!) as { label: string }[]).map((c) => c.label) : []);
 
 import { canadaExams, canadaScores } from "../src/student/lang.js";
-import { IRELAND_SCHOLARSHIPS, irelandScholarshipsFor } from "../src/tools/catalog.js";
+import { IRELAND_SCHOLARSHIPS, irelandScholarshipsFor, plainHindiMoney } from "../src/tools/catalog.js";
 const CA = { q: "Which exam do I need for Canada, IELTS or TOEFL?", a: "One English test is enough." };
 
 test("w16 1: IELTS or TOEFL for Canada has no retake jargon, in all languages", () => {
@@ -127,4 +127,37 @@ test("w16 6: the Hindi self line names the tools in Hindi; the Germany cost deta
   assert.match(de.message, /\n- यह स्टूडेंट वीज़ा/u, de.message);
   assert.match(de.message, /\nरहने का खर्च: साल का €11,904/u);
   assert.match(de.message, /€1,500/u);
+});
+
+// 30 Dec (review): a message that also asks something else is not answered by the list alone.
+test("w16 7: a second question beside the Germany list goes to the model, in every wording", async () => {
+  for (const text of ["what documents do I need for a masters in Germany? and how much does it cost?", "documents for masters in Germany, can I work part time there?", "documents for masters in Germany and which is the deadline for winter intake",
+    "Germany masters documents kya lagte hain aur fees kitni hai", "जर्मनी में मास्टर्स के लिए कौन से दस्तावेज़ चाहिए और खर्च कितना है?", "How do I apply for a masters in Germany and what does it cost?", "How do I apply for a masters in Germany? Can I get a job there after that?",
+    "what documents do I need for a masters in Germany and what IELTS score is enough?"]) {
+    const o = await guest(text, { say: "You need transcripts. Tuition is often free." });
+    assert.ok(o.counts.model! + o.counts.web! > 0, `${text}: ${o.message}`);
+    assert.doesNotMatch(o.message, /^(?:Documents for a master's|India se master's ke liye|भारत से जर्मन यूनिवर्सिटी|Applying to a German)/u, text);
+  }
+  for (const text of ["what documents do I need for a masters in Germany?", "Germany mein masters ke liye kaun se documents chahiye?", "How do I apply for a masters in Germany? Please help me", "documents for masters in Germany with work experience certificate?"]) {
+    const o = await guest(text, { say: "x" });
+    assert.equal(o.counts.model! + o.counts.web!, 0, `${text}: ${o.message}`);
+  }
+});
+test("w16 8: Ireland scholarships with a known level ask only the subject", async () => {
+  for (const lang of ["en", "hi-Latn", "hi"] as const) for (const level of ["bachelor", "master"] as const) {
+    const last = irelandScholarshipsFor(lang, level).split("\n").pop()!;
+    assert.match(last, /subject|विषय/iu, last); assert.doesNotMatch(last, /degree|डिग्री/iu, last);
+    assert.match(irelandScholarshipsFor(lang).split("\n").pop()!, /degree|डिग्री/iu);
+  }
+  const o = await guest("Are there scholarships for a master's in Ireland for Indian students?", { say: "x" });
+  assert.match(o.message, /Which subject do you want to study\?/u, o.message);
+});
+    assert.doesNotMatch(c.message, /Which degree/u, `${q}: ${c.message}`);
+  }
+});
+test("w16 9: the plain Hindi for a money proof reads well in every form", () => {
+  assert.equal(plainHindiMoney("आपको वित्तीय क्षमता का प्रमाण देना होगा।"), "आपको पैसे का सबूत देना होगा।");
+  assert.equal(plainHindiMoney("वित्तीय क्षमता के सबूत के रूप में"), "पैसे के सबूत के रूप में");
+  assert.equal(plainHindiMoney("वित्तीय क्षमता दिखानी होगी"), "पैसे दिखाने की शर्त पूरी करनी होगी");
+  assert.equal(plainHindiMoney("वित्तीय क्षमता नियम के तहत AUD 29,710"), "पैसे दिखाने के नियम के अनुसार AUD 29,710");
 });

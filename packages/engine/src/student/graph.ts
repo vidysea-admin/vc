@@ -2505,7 +2505,7 @@ export function scholarshipFallback(question: string, replyLang: ReplyLang | und
   // nationality, fee status or admission. Use only a standalone, generic ask.
   if (standaloneGuest && dest === "ireland") {
     const q = question.trim().replace(/[?!.।]$/u, "").trim();
-    const general = /^(?:(?:are there|what|which|list|show me)(?: any)? )?scholarships?(?: are)?(?: available)? (?:for (?:indian students|indians) in ireland|in ireland for (?:indian students|indians))$/i.test(q) ||
+    const general = /^(?:(?:are there|what|which|list|show me)(?: any)? )?scholarships?(?: are)?(?: available)?(?: for (?:an? )?(?:master['’]?s?|bachelor['’]?s?|postgraduate|undergraduate|ug|pg)(?: degree| study| studies| course)?)? (?:for (?:indian students|indians) in ireland|in ireland for (?:indian students|indians))$/i.test(q) ||
       /^ireland scholarships? for (?:indian students|indians)$/i.test(q) ||
       /^ireland me(?:in)? indian students ke liye scholarships?(?: hain?(?: kya)?| milti hain?)?$/i.test(q) ||
       /^आयरलैंड में भारतीय छात्रों के लिए (?:स्कॉलरशिप|छात्रवृत्ति)(?: हैं(?: क्या)?| मिलती हैं)?$/u.test(q);
