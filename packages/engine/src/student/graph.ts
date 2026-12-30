@@ -4540,14 +4540,14 @@ const schoolStudent = (input: StudentTurnInput): boolean => {
   return allowedFacts(input).some((f) => /class|grade|standard/iu.test(f.key) && inRange(f.value))
     || said.some((t) => { const m = /(?:class|grade|std|कक्षा|क्लास)\s*(\d{1,2})|(\d{1,2})\s*(?:th|वीं)/iu.exec(latinDigits(t)); const n = Number(m?.[1] ?? m?.[2]); return n >= 6 && n <= 12; });
 };
-/** 30 Dec (w19, S-24): does this reply rest on the student's own details (a saved fact's words, or "your budget" with a budget saved or said in this chat)? Then it is no answer from general knowledge. */
-const YOUR_BUDGET_RE = /(?<![\p{L}\p{M}])(?:your|aapka|aapke|aapki|आपका|आपके|आपकी)\s+(?:saved\s+)?(?:budget|बजट)(?![\p{L}\p{M}])/iu;
+/** 30 Dec (w19, S-24): does this one-line pick say that it rests on what the student told ("because you asked for ...", "fits your saved budget")? Then it is no answer from general knowledge. A claim that only repeats a
+ *  saved country, subject or level ("Germany has no tuition fees") or judges a budget ("your budget is probably not enough") is still one and keeps its note, and so does any line with a figure in it. */
+const YOU_SAID_RE = /(?<![\p{L}\p{M}])(?:you\s+(?:asked|told|said|prefer|mentioned)|aapne\s+(?:\S+\s+){0,4}(?:kaha|bataya|poocha|maanga|chuna)|आपने\s+(?:\S+\s+){0,4}(?:कहा|बताया|पूछा|माँगा|मांगा|चुना))(?![\p{L}\p{M}])/iu;
+const SAVED_BUDGET_RE = /(?<![\p{L}\p{M}])(?:your\s+saved\s+budget|aapke\s+saved\s+budget|आपके\s+सेव\s+(?:किए\s+)?बजट)(?![\p{L}\p{M}])/iu;
 const restsOnOwnDetails = (message: string, input: StudentTurnInput): boolean => {
-  if (input.mode !== "authenticated") return false;
-  const facts = allowedFacts(input).filter((f) => !/^(?:name|email|phone)$/iu.test(f.key) && f.value.trim() !== "");
-  const lower = message.normalize("NFC").toLowerCase();
-  if (facts.some((f) => f.value.trim().length >= 4 && f.value.trim().length <= 60 && lower.includes(f.value.trim().normalize("NFC").toLowerCase()))) return true;
-  return YOUR_BUDGET_RE.test(message) && (facts.some((f) => f.key === "budget") || (input.memory?.messages ?? []).some((m) => m.role === "user" && talkBudget(m.text) !== undefined));
+  if (input.mode !== "authenticated" || /\p{N}/u.test(message)) return false;
+  const said = (input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text);
+  return (YOU_SAID_RE.test(message) && said.length > 0) || (SAVED_BUDGET_RE.test(message) && (allowedFacts(input).some((f) => f.key === "budget") || said.some((t) => talkBudget(t) !== undefined)));
 };
 /** 28 Dec (signed): the study level the student gave: this message, then their earlier words (newest first), then the saved facts. Undefined when none is known. */
 const givenLevel = (input: StudentTurnInput): "bachelor" | "master" | undefined => {

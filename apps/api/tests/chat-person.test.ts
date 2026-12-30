@@ -2989,7 +2989,7 @@ test("w19 S-31: no presumed failure, the extra lines read as a sentence, the ess
       await say("Help me draft my application for computer science at TU Munich with my drone building project", { draftOp: "change", draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }, { key: "projects", value: "drone building project" }] } as never);
       const essay = await say(lang === "en" ? "Write my SOP" : lang === "hindi" ? "मेरे एसओपी में क्या लिखूँ?" : "SOP me kya likhu?", { draftOp: "open", draftEssay: true, ...opt } as never);
       assert.doesNotMatch(essay.message, /went wrong|galat hua|गलत हुआ/u, essay.message);
-      assert.match(essay.message, lang === "en" ? /do not write or reword it, but I will gladly help you shape yours\. Send me two lines in your own words, and I will help you shape them\./u : lang === "hinglish" ? /Apne shabdon mein do lines bhejiye, hum unhe saath milkar sanwarenge\./u : /अपने शब्दों में दो लाइनें भेजिए, हम उन्हें साथ मिलकर संवारेंगे।/u, essay.message);
+      assert.match(essay.message, lang === "en" ? /do not write or reword it\. Send me two lines of your own, and I will suggest what to add to them\. SOP Checker/u : lang === "hinglish" ? /Apne shabdon mein do lines bhejiye, aur unmein kya jodna achha rahega/u : /अपने शब्दों में दो लाइनें भेजिए, और उनमें क्या जोड़ना अच्छा रहेगा/u, essay.message);
     } finally { w.cleanup(); }
   }
 });

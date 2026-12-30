@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { MockProvider } from "@vc/providers";
 import { GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_OWN_DATA_REPEAT_TEXT, GUEST_OWN_DATA_THIRD_TEXT } from "../src/student/lang.js";
 import { guestSignInCopy } from "../src/student/classify.js";
+import { degreeLevelOf } from "../src/tools/catalog.js";
 import { runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
@@ -25,7 +26,7 @@ test("w19 S-25: with none finished the page description is not repeated in the t
     assert.doesNotMatch(m, /Check your assessments and open each completed report|Apne assessments dekhein|अपने असेसमेंट/u, `${lang}\n${m}`);
     assert.match(m, /know-yourself/u, `${lang}: the address stays so the card opens\n${m}`);
     assert.equal((m.match(/Know Yourself/gu) ?? []).length <= 1, true, `${lang}: the page name is said once\n${m}`);
-    assert.match(m, lang === "en" ? /Career Interest[^\n]*Once you finish it, I can read your result here and suggest careers that fit\./u : lang === "hi-Latn" ? /Career Interest[^\n]*Poora karne ke baad aapka result yahin padha ja sakta hai/u : /Career Interest[^\n]*पूरा करने के बाद आपका नतीजा यहीं पढ़ा जा सकता है/u, `${lang}\n${m}`);
+    assert.match(m, lang === "en" ? /Career Interest[^\n]*Once you finish it, ask here and I can tell you which careers fit\./u : lang === "hi-Latn" ? /Career Interest[^\n]*Poora karne ke baad yahin poochhiye/u : /Career Interest[^\n]*पूरा करने के बाद यहीं पूछिए/u, `${lang}\n${m}`);
     assert.ok((out.response.sources ?? []).length === 1, "the card still has its source");
   }
 });
@@ -78,6 +79,26 @@ test("w19 S-24: a one-line pick that rests on the student's own budget or saved 
   }
   const generic = await pick("In one line, why do students pick Ireland?", "Many students pick Ireland because courses are taught in English.", [{ key: "budget", value: "25 lakh", source: "vidysea" }]);
   assert.equal(generic.basis, "model_knowledge", generic.message);
+});
+
+test("w19 review: which saved fact decides the level: a named target level, then class 12, then the wanted courses, then the level now, then a held course", () => {
+  const f = (o: Record<string, string>) => degreeLevelOf([], Object.entries(o).map(([key, value]) => ({ key, value })));
+  assert.equal(f({ academic_level: "Undergraduate", preferred_courses: "Masters in Computer Science" }), "master");
+  assert.equal(f({ academic_level: "Class 12", preferred_courses: "MBA" }), "bachelor");
+  assert.equal(f({ preferred_courses: "MSc", academic_level: "Class 12" }), "bachelor");
+  assert.equal(f({ academic_level: "Class 12", study_level: "Masters" }), "master");
+  assert.equal(f({ course: "B.Tech Computer Science", academic_level: "Masters" }), "master");
+  assert.equal(f({ degree: "B.Tech", study_level: "Masters" }), "master");
+  assert.equal(f({ education_level: "Undergraduate", preferred_course: "MBA" }), "master");
+  assert.equal(f({ academic_level: "Undergraduate" }), "bachelor");
+  assert.equal(f({ academic_level: "Class 10" }), undefined);
+});
+test("w19 review: a general claim that repeats a saved country, subject or level, or judges the budget, keeps its general-knowledge note", async () => {
+  const facts = [{ key: "interest", value: "Computer Science", source: "vidysea" }, { key: "target_country", value: "Germany", source: "vidysea" }, { key: "academic_level", value: "Undergraduate", source: "vidysea" }, { key: "budget", value: "25 lakh", source: "vidysea" }];
+  for (const answer of ["Germany has no tuition fees at public universities.", "Computer Science graduates are in high demand worldwide.", "Undergraduate degrees in India take a few years.", "Your budget is probably not enough for the US."]) {
+    const out = await pick("In one line, why do students pick Germany?", answer, facts, FIRST);
+    assert.equal(out.basis, "model_knowledge", out.message);
+  }
 });
 
 // ---- D. T-04 (guest, PathLynks): the third private-data reply has the same shape as the first two ----

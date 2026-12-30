@@ -705,10 +705,15 @@ export function degreeLevelOf(said: readonly string[], facts: readonly { key: st
     if (I_HOLD_BACHELOR.test(t) || I_HOLD_BACHELOR_HI.test(t)) return "master";
     const l = feesLevel(t); if (l !== undefined) return l;
   }
-  // 30 Dec (w19, S-24): the level the student wants to study (study level, preferred courses) comes before the one they are at now ("academic_level: Undergraduate" is the current level); the current one only when nothing else names a level.
-  const current = (f: { key: string }): boolean => /^(?:academic_level|grade|class|standard|current\w*)$/iu.test(f.key);
+  // 30 Dec (w19, S-24): a fact that names the level the student WANTS (study_level, target_degree) comes first; then a school class (class 12 + "preferred courses: MBA" is a bachelor's first); then the wanted
+  // courses; then the level they are at now ("academic_level: Undergraduate"); a bare "course" or "degree" is the one they hold or are doing, so it comes last.
+  const rank = (f: { key: string; value: string }): number => {
+    const wanted = /prefer|target|intended|planned|desired/iu.test(f.key), now = /^(?:academic_level|education_level|grade|class|standard|current\w*)$/iu.test(f.key);
+    if (/^(?:study|degree)_?level$/iu.test(f.key) || (wanted && /level|degree/iu.test(f.key))) return 0;
+    return now ? (AT_SCHOOL.test(f.value.normalize("NFC").toLowerCase()) ? 1 : 3) : wanted ? 2 : 4;
+  };
   const own = facts.filter((f) => /level|degree|study|class|grade|course|programme|program/iu.test(f.key));
-  for (const f of [...own.filter((x) => !current(x)), ...own.filter(current)]) { const l = feesLevel(f.value); if (l !== undefined) return l; }
+  for (const r of [0, 1, 2, 3, 4]) for (const f of own) if (rank(f) === r) { const l = feesLevel(f.value); if (l !== undefined) return l; }
   return undefined;
 }
 /** 28 Dec (signed, repair 1): when no level is known from the student, a claim about the level they will study ("at your bachelor's level", "for your bachelor's in Germany") loses just that phrase.
