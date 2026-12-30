@@ -1,0 +1,88 @@
+// 30 Dec 2026 (w21, price): a Vidysea guest who ASKS the price gets the Packages page beside the chat; the chat never writes a price. Offline, made-up fakes only.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
+import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { detectLanguageOffline } from "../src/student/lang.js";
+import { vidyseaFreeFollowUp } from "../src/tools/navigate.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
+
+type Decide = Record<string, unknown> | "off" | "fails";
+type Opt = { decide?: Decide; judgeFailsFor?: string; judgeSiteHelpFor?: string; judgeMask?: (q: string) => string; screen?: "critical"; modelFails?: boolean; calls?: { n: number }; site?: string; signed?: boolean; page?: unknown; web?: { text: string; sources: { url: string; title: string }[] } };
+const chipsOf = (ui: unknown): { label: string; ask: string }[] => {
+  const out: { label: string; ask: string }[] = [];
+  const walk = (v: unknown): void => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") { const o = v as Record<string, unknown>; if (typeof o.label === "string" && typeof o.ask === "string") out.push({ label: o.label, ask: o.ask }); else Object.values(o).forEach(walk); } };
+  walk(ui); return out;
+};
+async function guest(text: string, context: { q: string; a: string }[], o: Opt = {}) {
+  const real = new MockProvider({ responses: { "kb-general-guidance": { answer: "It depends on the course.", inScope: true } as never } });
+  const provider: LlmProvider = { kind: "mock", model: "m", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => { if (o.calls) o.calls.n++; if (o.modelFails) throw new Error("down"); return real.generate(req); } };
+  const judge: LlmProvider = { kind: "mock", model: "judge-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
+    const q = (req.input as { question: string }).question.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length);
+    if (o.judgeFailsFor !== undefined && q.includes(o.judgeFailsFor)) throw new Error("judge down");
+    return { verdict: o.judgeSiteHelpFor !== undefined && q.includes(o.judgeSiteHelpFor) ? "site_help" : "general", masked: o.judgeMask?.(q) ?? q, reason: "test" } as T;
+  } };
+  const decide = o.decide ?? "off";
+  const out = { intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [], ...(typeof decide === "string" ? {} : decide) };
+  const understand = { provider: { kind: "mock", model: "decide-fake", generate: async <T,>(): Promise<T> => { if (decide === "fails") throw new Error("decide down"); return out as T; } }, env: { VC_UNDERSTAND_MODE: "decide" }, onTurn: () => undefined };
+  const screen = { kind: "mock", model: "s", generate: async <T,>(): Promise<T> => ({ severity: o.screen ?? "none", likelyBenign: o.screen === undefined, rationale: "fixture" }) as T } as LlmProvider;
+  const d = { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
+    detectLanguage: async (t: string) => detectLanguageOffline(t),
+    careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
+    grounding: new MockGroundedAnswerer(async () => { if (o.calls) o.calls.n++; if (o.modelFails) throw new Error("web down"); return o.web ?? { text: "Tuition varies by university.", sources: [] }; }),
+    guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: true, provider: screen }, ...(decide === "off" ? {} : { understand }) } as unknown as StudentGraphDeps;
+  const input = o.signed ? { mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: o.site ?? "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text, memory: { revision: "r1", messages: context.flatMap((c) => [{ role: "user", text: c.q }, { role: "assistant", text: c.a }]), facts: [] } }
+    : { mode: "anonymous", text, publicPartner: o.site ?? "vidysea-dev", context, ...(o.page === undefined ? {} : { page: o.page }) };
+  const res = await runStudentTurn(d, input as never), r = res.response;
+  return { message: r.message ?? "", state: r.state, chips: chipsOf(r.ui), sources: r.sources.map((x) => x.url ?? ""), action: (r as { hostAction?: { type: string; url: string } }).hostAction, ui: r.ui };
+}
+const DEC: [string, Decide][] = [["off", "off"], ["on", {}], ["on last_answer", { refersTo: "last_answer" }]];
+
+const ABOUT = [{ q: "What is Vidysea?", a: "Vidysea is a study abroad platform where you can search universities and programmes." }];
+const NO_PRICE = /[\d$€£₹]|\b(?:rs|inr|usd)\b/iu;
+const ASKS: [string, { q: string; a: string }[]][] = [
+  ["is it free?", ABOUT], ["Is it free", ABOUT], ["how much does it cost?", ABOUT],
+  ["how much does Vidysea charge", []], ["Vidysea packages price", []], ["what are Vidysea's packages", []], ["Vidysea pricing", []],
+  ["kya ye free hai", ABOUT], ["kya yeh free hai?", ABOUT], ["kitne paise lagte hain Vidysea ke", []],
+  ["क्या यह मुफ़्त है?", ABOUT], ["क्या यह मुफ्त है", ABOUT],
+];
+for (const [name, decide] of DEC) {
+  test(`w21 price (decide ${name}): an ask for Vidysea's price opens the Packages page and keeps its button, with no price in the reply`, async () => {
+    for (const [q, ctx] of ASKS) {
+      const r = await guest(q, ctx, { decide });
+      assert.equal(r.state, "ok", q);
+      assert.equal(r.action?.type, "open", `${q}: ${r.message}`);
+      assert.match(r.action!.url, /\/packages$/u, q);
+      assert.doesNotMatch(r.message, NO_PRICE, `${q}: ${r.message}`);
+      // Review: the whole answer (free to search, packages paid, the page) in ONE language, and nothing that is false when the widget keeps the page (typed text, a call, a phone).
+      const hindi = /[\u0900-\u097F]/u.test(q), hinglish = /^k(?:ya|itne)/u.test(q);
+      assert.match(r.message, hindi ? /खोजना मुफ़्त है.*पैकेज के पैसे लगते हैं[\s\S]*पेज यह रहा/u : hinglish ? /khojna free hai.*packages paid hain[\s\S]*page yeh raha/u : /is free and needs no account\. The counselling packages are paid\.[\s\S]*Here is the Packages/u, `${q}: ${r.message}`);
+      assert.doesNotMatch(r.message, /beside|is open|khul gaya|खुल गया|बगल/u, q);
+      if (hindi || hinglish) assert.doesNotMatch(r.message, /Not sure|is free and needs|are paid/u, `no English line: ${q}`);
+      assert.match(JSON.stringify(r.ui ?? {}), /\/packages/u, `the card's button stays for when the page cannot move: ${q}`);
+    }
+  });
+  test(`w21 price (decide ${name}): the site_help route opens it too`, async () => {
+    const r = await guest("tell me what Vidysea costs please", [], { decide, judgeSiteHelpFor: "Vidysea costs" });
+    assert.match(r.action?.url ?? "", /\/packages$/u, r.message);
+    assert.doesNotMatch(r.message, NO_PRICE);
+  });
+  test(`w21 price (decide ${name}): close misses do not open the page`, async () => {
+    const misses: [string, { q: string; a: string }[], string?][] = [
+      ["What is Vidysea?", []], ["is it free to study in Germany?", ABOUT], ["how much does it cost to study in Canada", ABOUT],
+      ["fees kitni hai", ABOUT], ["Germany mein padhai free hai kya", ABOUT], ["क्या जर्मनी में पढ़ाई मुफ़्त है?", ABOUT],
+      ["is it free?", [{ q: "Tell me about studying in Germany", a: "Germany has many public universities." }]], ["is it free?", []], ["Vidysea fees for studying in Germany", []], ["Vidysea fee for MBA", []], ["Vidysea cost for nursing", []],
+      ["kya ye free hai", [{ q: "mujhe engineering ke baare mein batao", a: "Engineering has many branches." }]],
+      ["is it free?", ABOUT, "pathlynks-preprod"], ["Vidysea packages price", [], "pathlynks-preprod"],
+    ];
+    for (const [q, ctx, site] of misses) {
+      const r = await guest(q, ctx, { decide, ...(site ? { site } : {}) });
+      assert.ok(!r.action || !/\/packages$/u.test(r.action.url), `${q}: ${r.message}`);
+    }
+  });
+}
+test("w21 price: the free follow-up reads whole asks only", () => {
+  for (const q of ["is it free?", "kya ye free hai", "क्या यह मुफ़्त है?", "iske kitne paise lagte hain"]) assert.ok(vidyseaFreeFollowUp(q), q);
+  for (const q of ["is it free to study in Germany?", "is it free for Indian students to work", "यह मुफ़्त है और मैं जर्मनी जाना चाहता हूँ"]) assert.ok(!vidyseaFreeFollowUp(q), q);
+});

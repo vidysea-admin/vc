@@ -1713,6 +1713,12 @@ const vidyseaPricingAsk = new RegExp(
       // Hinglish: "Vidysea ke plans kya hain", "vidysea ka price kitna hai", "vidysea kitne ka hai"
       String.raw`${V_NAME}\s+${P_WORD}\s+(?:kya|kitna|kitni|kitne)(?:\s+(?:hai|hain|he))?`,
       String.raw`vidysea\s+(?:kitne|kitna)\s+(?:ka|ki|ke|charge\s+karta)\s+(?:hai|he)`,
+      // 30 Dec (w21): "Vidysea packages price", "kitne paise lagte hain Vidysea ke", "Vidysea ki fees kitni hai", "Vidysea मुफ़्त है"
+      String.raw`${V_NAME}\s+(?:packages?|plans?)\s+(?:price|prices|pricing|cost|fees?)`,
+      String.raw`(?:kitne|kitna)\s+(?:paise|paisa|rupaye)\s+(?:lagte|lagta|lagenge|lagega)\s+(?:hain|hai|he)\s+${V_NAME}(?:\s+(?:ke|ka|ki|mein|me|par|pe))?`,
+      String.raw`vidysea\s+(?:ke\s+|mein\s+|me\s+|par\s+|pe\s+)?(?:kitne|kitna)\s+(?:paise|paisa|rupaye)\s+(?:lagte|lagta|lagenge|lagega)\s+(?:hain|hai|he)`,
+      String.raw`vidysea\s+(?:की|के|का)\s+(?:फीस|फ़ीस|कीमत|क़ीमत|कीमतें)\s+(?:कितनी|कितना)\s+(?:है|हैं)`,
+      String.raw`vidysea\s+(?:मुफ़्त|मुफ्त|मुफ\u093C?्त|फ्री|फ़्री)\s+है(?:\s+क्या)?`,
     ].join("|") +
     ")" +
     V_TAIL,
@@ -1737,6 +1743,47 @@ export function vidyseaPricingGuidance(text: string): { message: string; sources
   if (vidyseaContactAsk.test(text)) return { message: CONTACT_MESSAGE, sources: [vidyseaContact, vidyseaPackages] };
   if (vidyseaPricingAsk.test(text)) return { message: PRICING_MESSAGE, sources: PRICING_SOURCES };
   return undefined;
+}
+
+// 30 Dec (w21, T-18): a student ASKS the price on Vidysea: the site's own Packages page opens beside the chat, so the prices are on the site next to the
+// answer. The chat itself still never writes a price. Whole-question asks only; "is it free to study in Germany?" or a course fee never matches.
+const OWN_CARRY = /\s*\((?:follow-up to: "|about the earlier question: )/iu;
+const FREE_TAIL = String.raw`(?:\s*,?\s*(?:please|pls|plz|bhai|yaar|sir|mam))?[\s?.!,।]*$`;
+const FREE_ASK = new RegExp(V_LEAD + "(?:" + [
+  String.raw`(?:is|are)\s+(?:it|this|that|they)\s+(?:really\s+)?(?:free|paid)(?:\s+to\s+use)?`,
+  String.raw`(?:how\s+much\s+)?(?:does|do|will)\s+(?:it|this|that)\s+(?:cost|charge)(?:\s+(?:me\s+)?anything)?`,
+  String.raw`how\s+much\s+(?:is\s+it|are\s+they)`,
+  String.raw`(?:kya\s+)?(?:ye|yeh|yah|ise|isme|iska)\s+(?:free|muft|mufat|paid)\s+(?:hai|he|hain)(?:\s+kya)?`,
+  String.raw`(?:kya\s+)?(?:isme|isse|iske\s+liye)\s+(?:paise|paisa|fees?)\s+(?:lagte|lagta|lagenge|lagega)\s+(?:hain|hai|he)(?:\s+kya)?`,
+  String.raw`(?:iske\s+)?(?:kitne|kitna)\s+(?:paise|paisa|rupaye)\s+(?:lagte|lagta|lagenge|lagega)\s+(?:hain|hai|he)`,
+  String.raw`(?:क्या\s+)?(?:यह|ये)\s+(?:मुफ़्त|मुफ्त|मुफ\u093C?्त|फ्री|फ़्री|फ\u093C?्री)\s+(?:है|हैं)(?:\s+क्या)?`,
+  String.raw`(?:इसके|इसमें)\s+(?:कितने|कितना)\s+(?:पैसे|पैसा|रुपये)\s+(?:लगते|लगता|लगेंगे)\s+(?:हैं|है)`,
+].join("|") + ")" + FREE_TAIL, "iu");
+/** True for a bare "is it free?" style question (needs an earlier Vidysea question to mean Vidysea). */
+export function vidyseaFreeFollowUp(text: string): boolean {
+  const own = (text ?? "").split(OWN_CARRY)[0]!.normalize("NFC");
+  return own.length <= 120 && FREE_ASK.test(own);
+}
+/** The whole answer in the student's language. It says "here is the page", never "it is open": the widget keeps the page when the student has typed something there or a call runs, and the card's button stays then. */
+const PRICES_OPEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
+  en: `Searching universities and programmes is free and needs no account. The counselling packages are paid.\n\nHere is the Packages & Pricing page: each package's price is shown there, and you can see it without an account. If you are not sure which one fits, ask the team on the contact page (${VIDYSEA_PREPROD}/contact).`,
+  "hi-Latn": `Vidysea par universities aur programmes khojna free hai, iske liye account bhi nahi chahiye. Counselling packages paid hain.\n\nPackages & Pricing ka page yeh raha: har package ki price wahin likhi hai, aur ise bina account ke dekh sakte hain. Kaunsa package theek rahega, yeh contact page (${VIDYSEA_PREPROD}/contact) par team se pooch sakte hain.`,
+  hi: `Vidysea पर यूनिवर्सिटी और प्रोग्राम खोजना मुफ़्त है, इसके लिए अकाउंट भी नहीं चाहिए। काउंसलिंग के पैकेज के पैसे लगते हैं।\n\nपैकेज और उनकी कीमतों का पेज यह रहा: हर पैकेज की कीमत वहीं लिखी है, और इसे बिना अकाउंट के देख सकते हैं। कौन सा पैकेज ठीक रहेगा, यह संपर्क पेज (${VIDYSEA_PREPROD}/contact) पर टीम से पूछ सकते हैं।`,
+});
+/**
+ * The price answer that goes with the opened Packages page, or undefined when this turn is not a Vidysea price ask or the reply is not the
+ * fixed pricing answer. `prevQ` is the question before this one (a bare "is it free?" means Vidysea only after a Vidysea question).
+ */
+export function vidyseaPriceOpen(text: string, prevQ: string | undefined, message: string, lang: "en" | "hi-Latn" | "hi"): string | undefined {
+  const own = (text ?? "").split(OWN_CARRY)[0]!.normalize("NFC");
+  if (own.length > INTENT_MAX_CHARS || vidyseaCreditsAsk.test(own) || vidyseaContactAsk.test(own)) return undefined;
+  const prev = prevQ ?? "";
+  const about = /vidysea/iu.test(prev) || vidyseaOverviewGuidance(prev) !== undefined;
+  // The judge's site_help route gives the same fixed answer to free phrasing ("tell me what Vidysea costs"): it names Vidysea and a price word, and no degree, course or place.
+  const loose = own.length <= 160 && /vidysea/iu.test(own) && /pric|packages?|plans?|subscription|\bcosts?\b|charges?|\bfees?\b|paise|\bfree\b|मुफ़्त|मुफ्त|कीमत/iu.test(own) &&
+    !/study|studying|degree|course|programme|program\b|universit|college|admission|tuition|visa|scholarship|abroad\s+in|germany|canada|usa|uk\b|australia|ireland|पढ़ाई|कोर्स/iu.test(own) && fieldIn(own) === undefined;
+  if (!(vidyseaPricingAsk.test(own) || loose || (about && vidyseaFreeFollowUp(own)))) return undefined;
+  return message.includes(PRICING_MESSAGE.split("\n")[0]!) ? PRICES_OPEN[lang] : undefined;
 }
 
 /** Public Vidysea destinations verified on dev-new. Match the whole question and never echo visitor data. */
