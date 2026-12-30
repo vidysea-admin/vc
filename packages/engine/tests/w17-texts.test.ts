@@ -59,7 +59,7 @@ test("w17 2: three results asks on PathLynks get three different lines, and the 
   const c2 = [...c1, { q: "Show my grades", a: second.message! }];
   const third = await guest("What did I score in my last assessment?", { context: c2 });
   assert.equal(third.message, GUEST_OWN_DATA_THIRD_TEXT.pathlynks.en);
-  assert.match(third.message!, /report opens right here in the chat and on the "Know Yourself" page/u);
+  assert.match(third.message!, /any report you have opens right here in the chat and on the "Know Yourself" page/u);
   assert.notEqual(third.message, second.message);
   assert.notEqual(third.message, first.message);
   for (const r of [second, third]) {
@@ -161,4 +161,16 @@ test("w17 4: end to end, a model that asks 'in dono mein se' gets the two named,
     assert.equal((o.message!.match(/Maths ke baare mein:/gu) ?? []).length, 1);
     assert.match(o.message!, /apna page dekhein\./u, o.message);
   }
+});
+
+// ---- review repairs (30 Dec) ----
+test("w17 7 review: on a real turn a chip never asks again what the student has just asked", async () => {
+  const start = "How do I get started on Vidysea?";
+  const r = await guest("is it free?", { partner: "vidysea-dev", context: [{ q: start, a: "Create an account and open the University Finder." }] });
+  assert.ok(!chipAsks(r).includes(start), JSON.stringify(chipAsks(r)));
+  const again = await guest("What is Vidysea?", { partner: "vidysea-dev", context: [{ q: "How do I find universities on Vidysea?", a: "Open the University Finder." }] });
+  assert.ok(!chipAsks(again).includes("How do I find universities on Vidysea?"), JSON.stringify(chipAsks(again)));
+});
+test("w17 review: the third results reply never says that a report exists", () => {
+  for (const l of LANGS) assert.doesNotMatch(GUEST_OWN_DATA_THIRD_TEXT.pathlynks[l], /your assessment report|aapki assessment report|आपकी असेसमेंट रिपोर्ट/u, l);
 });

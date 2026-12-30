@@ -1766,8 +1766,8 @@ export function vcSelfInLang(message: string, lang: "hi" | "hi-Latn"): string | 
   if (parts) return parts.map((m) => PL_SITE_HELP_IN_LANG.get(m)![lang]).join(" ");
   if (message === PATHLYNKS_VC_SELF) {
     return lang === "hi"
-      ? "मैं PathLynks पर Virtual Counsellor हूँ, करियर के लिए एक AI गाइड; फ़ैसले आप ही लेते हैं।\n• करियर और स्ट्रीम खोजने में मदद, और हर एक के लिए क्या पढ़ना है\n• कोर्स और प्रवेश परीक्षाओं के सवालों के जवाब, अंग्रेज़ी, हिंदी या हिंग्लिश में\n• करियर लाइब्रेरी (/career-library) में करियर देखिए या Career Discovery quiz (/discover) आज़माइए\n• अपने मामले पर सलाह के लिए साइन इन करें"
-      : "Main PathLynks par Virtual Counsellor hoon, career ke liye ek AI guide; faisle aap hi lete hain.\n• Careers aur streams chunne mein madad, aur har ek ke liye kya padhna hai\n• Courses aur entrance exams ke sawaalon ke jawab, English, Hindi ya Hinglish mein\n• Career Library (/career-library) mein careers dekhiye ya Career Discovery quiz (/discover) try kijiye\n• Apne case par salah ke liye sign in karein";
+      ? "मैं PathLynks पर Virtual Counsellor हूँ, करियर के लिए एक AI गाइड; फ़ैसले आप ही लेते हैं।\n• करियर और स्ट्रीम खोजने में मदद, और हर एक के लिए क्या पढ़ना है\n• कोर्स और प्रवेश परीक्षाओं के सवालों के जवाब, अंग्रेज़ी, हिंदी या हिंग्लिश में\n• करियर लाइब्रेरी (/career-library) में किसी करियर का पूरा ब्योरा पढ़िए, या तस्वीरों वाला क्विज़ (/discover) आज़माइए\n• अपने मामले पर सलाह के लिए साइन इन करें"
+      : "Main PathLynks par Virtual Counsellor hoon, career ke liye ek AI guide; faisle aap hi lete hain.\n• Careers aur streams chunne mein madad, aur har ek ke liye kya padhna hai\n• Courses aur entrance exams ke sawaalon ke jawab, English, Hindi ya Hinglish mein\n• Career Library (/career-library) mein kisi career ka poora byora padhiye, ya tasveeron wala quiz (/discover) try kijiye\n• Apne case par salah ke liye sign in karein";
   }
   const v = VIDYSEA_SELF_RE.exec(message);
   if (v) {

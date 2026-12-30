@@ -2935,3 +2935,13 @@ test("w17 S-31: the outline names the told project, says what a strong point hol
     assert.match(hi.message, /Mazboot jawab mein: point 2/u, hi.message);
   } finally { w.cleanup(); }
 });
+
+test("w17 S-31 review: a told activity or job starts with what was done and learnt, never with what went wrong", async () => {
+  const { w, say } = await draftWorld();
+  try {
+    await say("Help me draft my application for computer science at TU Munich, I led the school cricket team", { draftOp: "change", draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }, { key: "activities", value: "school cricket team" }] });
+    const essay = await say("What would you fill in for my statement of purpose?", { draftOp: "open", draftEssay: true });
+    assert.match(essay.message, /Start with point 2: say one thing you did in school cricket team and what you learnt from it\./u, essay.message);
+    assert.doesNotMatch(essay.message, /what went wrong in school cricket/u, essay.message);
+  } finally { w.cleanup(); }
+});

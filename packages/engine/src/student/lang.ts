@@ -2637,6 +2637,7 @@ export const DRAFT_LINES = Object.freeze({
   strong: lines("A strong point 2 says what went wrong and what you changed. Point 3 names two topics and what you did about them. Point 4 names one thing there that fits you. Point 5 names the work and a first step.",
     "मज़बूत जवाब में: बिंदु 2 बताता है कि क्या गलत हुआ और आपने क्या बदला। बिंदु 3 दो विषय और उन पर आपका किया काम बताता है। बिंदु 4 वहाँ की एक बात बताता है जो आपसे मेल खाती है। बिंदु 5 काम और पहला कदम बताता है।",
     "Mazboot jawab mein: point 2 batata hai ki kya galat hua aur aapne kya badla. Point 3 do vishay aur un par aapka kiya kaam batata hai. Point 4 wahan ki ek baat batata hai jo aapse mel khati hai. Point 5 kaam aur pehla kadam batata hai."),
+  startWithDid: lines("Start with point 2: say one thing you did in {told} and what you learnt from it.", "बिंदु 2 से शुरू कीजिए: {told} में किया हुआ एक काम और उससे मिली सीख बताइए।", "Point 2 se shuru kijiye: {told} mein kiya hua ek kaam aur usse mili seekh bataiye."),
   startWith: lines("Start with point 2: say what went wrong in {told} and what you changed.", "बिंदु 2 से शुरू कीजिए: बताइए कि {told} में क्या गलत हुआ और आपने क्या बदला।", "Point 2 se shuru kijiye: bataiye ki {told} mein kya galat hua aur aapne kya badla."),
   /** 30 Dec (w16, S-31): the signed profile says the class; it is offered as the likely last qualification, to be confirmed. {grade} is the class as the profile holds it. */
   askClass: lines("Your profile says class {grade}. Is that your last qualification?", "आपकी प्रोफ़ाइल में कक्षा {grade} है। क्या यही आपकी पिछली पढ़ाई है?", "Aapki profile mein class {grade} hai. Kya yahi aapki pichhli padhai hai?"),
@@ -2824,9 +2825,9 @@ export const GUEST_OWN_DATA_REPEAT_TEXT: Readonly<Record<"pathlynks" | "plain", 
  */
 export const GUEST_OWN_DATA_THIRD_TEXT: Readonly<Record<"pathlynks" | "plain", Readonly<Record<ReplyLang, string>>>> = Object.freeze({
   pathlynks: Object.freeze({
-    en: "After you sign in, your assessment report opens right here in the chat and on the \"Know Yourself\" page.",
-    "hi-Latn": "Sign in ke baad aapki assessment report yahin chat mein aur \"Know Yourself\" page par khulegi.",
-    hi: "साइन इन के बाद आपकी असेसमेंट रिपोर्ट यहीं चैट में और \"Know Yourself\" पेज पर खुलेगी।",
+    en: "After you sign in, any report you have opens right here in the chat and on the \"Know Yourself\" page.",
+    "hi-Latn": "Sign in ke baad aapki jo bhi report hai, yahin chat mein aur \"Know Yourself\" page par khulegi.",
+    hi: "साइन इन के बाद आपकी जो भी रिपोर्ट है, यहीं चैट में और \"Know Yourself\" पेज पर खुलेगी।",
   }),
   plain: Object.freeze({
     en: "Once you sign in, we can look at it together right here.",

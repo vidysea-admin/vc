@@ -68,7 +68,7 @@ const PURPOSE_HI: Readonly<Record<string, readonly [string, string]>> = {
   course_compare: ["दो या ज़्यादा कोर्स की बातें साथ-साथ देखिए और अपने लक्ष्य के लिए सबसे सही कोर्स चुनिए।", "Do ya zyada courses ki baatein saath-saath dekhiye aur apne goal ke liye sabse sahi course chuniye."],
   mbbs_guide: ["MBBS की शुरुआत यहां से करें: भारत या विदेश चुनें, फिर अपना NEET स्कोर डालकर मेल खाते कॉलेज देखें।", "MBBS ki shuruaat yahan se karein: India ya abroad chunein, phir apna NEET score daalkar match karte colleges dekhein."],
   shortlist: ["आपके सेव किए प्रोग्राम, काउंसलर वेरिफिकेशन और प्राथमिकता के साथ।", "Aapke save kiye programmes, counsellor verification aur priority ke saath."],
-  journey_map: ["एक प्रोग्राम के लिए रिसर्च से पहुंचने तक की पांच चरणों की कदम-दर-कदम योजना।", "Ek programme ke liye research se pahunchne tak ki paanch steps ki plan, ek-ek kadam karke."],
+  journey_map: ["एक प्रोग्राम के लिए रिसर्च से पहुंचने तक की पांच चरणों की कदम-दर-कदम योजना।", "Ek programme ke liye research se pahunchne tak ka paanch steps ka plan."],
   applications: ["हर शॉर्टलिस्ट किए प्रोग्राम के लिए आवेदन शुरू करें और उसे ट्रैक करें।", "Har shortlist kiye programme ke liye application shuru karein aur use track karein."],
   documents: ["अपने दस्तावेज़ अपलोड करें, काउंसलर के अनुरोधों का जवाब दें और चेकलिस्ट देखें।", "Apne documents upload karein, counsellor ke requests ka jawab dein aur checklist follow karein."],
   profile_strength: ["देखिए कि एडमिशन के लिए आपकी प्रोफ़ाइल कितनी मज़बूत है और दस्तावेज़ों में कहां कमी है।", "Dekhiye ki admission ke liye aapki profile kitni majboot hai aur documents mein kahan kami hai."],
@@ -870,8 +870,12 @@ export function withoutAssumedClass(text: string, given: readonly number[]): str
           const whole = a.at(-2) as string, at = a.at(-3) as number;
           // 30 Dec (w17): "Class 12" inside "after completing your Class 12 with Physics" is a step of the path, not a claim about the student: it is not cut where the next word would be left alone, and no cut leaves "your with".
           const n = classOfFix(g);
-          const stepWord = /^\s*(?:with|in|and|or|from|then|to|for|at|on|by|of|after|before|exam|exams)(?![\p{L}\p{M}])/iu.test(whole.slice(at + all.length));
-          return given.includes(n) || (to === "your" && n === 12 && stepWord) ? all : to === "your" ? `${g.your!} ` : `${g.art![0] === "A" ? "A" : "a"} student`;
+          const next = whole.slice(at + all.length), stepWord = /^\s*exams?(?![\p{L}\p{M}])/iu.test(next);
+          const onWord = /^\s*(?:with|in|and|or|from|then|to|for|at|on|by|of|after|before|you|your|we|i|it|they|the|this|that|there|is|are|was|will|can|should|may|has|have|comes?|ends?|matters|first|until|while|when|if|as|so|but|now|also)(?![\p{L}\p{M}])/iu.test(next);
+          if (given.includes(n) || (to === "your" && n === 12 && (stepWord || onWord))) return all;
+          // Review (30 Dec): "After your Class 10 you choose" became "After your you choose"; where no thing of the student's follows, only "your" goes.
+          if (to === "your" && onWord) { const rest = all.slice(g.your!.length).trimStart(); return /^\p{Lu}/u.test(g.your!) ? rest.charAt(0).toUpperCase() + rest.slice(1) : rest; }
+          return to === "your" ? `${g.your!} ` : `${g.art![0] === "A" ? "A" : "a"} student`;
         });
         continue;
       }
@@ -1720,12 +1724,12 @@ export const WORK_RULES: readonly CuratedFigure[] = Object.freeze([
 // A work-while-studying ask. Hindi words are written without the nukta (the text is read with it removed).
 const WORK_ASK = W(String.raw`\bwork(?:ing)?\b|\bpart[\s-]?time\b|\bjobs?\b|\bkaam\b|\bnaukri\b|काम|नौकरी|जॉब|पार्ट[\s-]?टाइम`);
 // Work after the course (post-study visas, permits) is a different rule.
-const AFTER_STUDY = W(String.raw`\bafter\s+(?:my\s+|the\s+|your\s+)?(?:masters?|degree|graduation|graduating|course|studies|study|bachelors?|btech|mbbs|phd|mba)\b|\bpost[\s-]?(?:study|graduation)\b|\bpsw\b|\bpgwp\b|\bgraduate\s+route\b|\bwork\s+(?:permit|visa)\b|\bpadhai\s+ke\s+baad\b|पढाई\s*के\s*बाद|\bafter\s+(?:completing|finishing|i\s+(?:finish|graduate|complete))\b|\bonce\s+i\s+(?:graduate|finish|complete)\b|\bstay\s*back\b|\bsettle\b|\bpr\b`);
+const AFTER_STUDY = W(String.raw`\bafter\s+(?:my\s+|the\s+|your\s+)?(?:masters?|degree|graduation|graduating|course|studies|study|bachelors?|btech|mbbs|phd|mba|nursing|ms|msc|m\.sc|llm|pg)\b|\bpost[\s-]?(?:study|graduation)\b|\bpsw\b|\bpgwp\b|\bgraduate\s+route\b|\bwork\s+(?:permit|visa)\b|\bpadhai\s+ke\s+baad\b|पढाई\s*के\s*बाद|\bafter\s+(?:completing|finishing|i\s+(?:finish|graduate|complete))\b|\bonce\s+i\s+(?:graduate|finish|complete)\b|\bstay\s*back\b|\bsettle\b|\bpr\b`);
 // Review (9 Dec): work experience, a spouse's or dependant's work and Northern Ireland (UK rules) are other questions.
 // r41 review: job-seeker / Opportunity Card in Devanagari, graduates' jobs, placements, job chances (not part-time),
 // working professionals, working holiday, a job offer, work after school, a tourist or visitor visa (no right to work)
 // and Algerian students (France has a separate rule for them) are other questions too.
-const NOT_STUDENT_WORK = W(String.raw`\bjob[\s-]*seekers?\b|\bopportunity\s+card\b|\bchancenkarte\b|जॉब\s*सीकर|(?:ऑपर्च्युनिटी|अपॉर्च्युनिटी)\s*कार्ड|\bgraduates?\b|\bplacements?\b|(?<!part[\s-]?time\s)\bjobs?\s+(?:ke\s+)?chances?\b|\bworking\s+(?:professionals?|holiday)\b|\bjob\s+offers?\b|\bafter\s+(?:10th|12th|school)\b|\b(?:tourist|visitor|visit)\s+visas?\b|\balgeria(?:n)?\b|\bwork\s+experience\b|\bspouse\b|\bwife\b|\bhusband\b|\bdependants?\b|\bdependents?\b|\bnorthern\s+ireland\b`);
+const NOT_STUDENT_WORK = W(String.raw`\bjob[\s-]*seekers?\b|\bopportunity\s+card\b|\bchancenkarte\b|जॉब\s*सीकर|(?:ऑपर्च्युनिटी|अपॉर्च्युनिटी)\s*कार्ड|\bgraduates?\b|\bplacements?\b|(?<!part[\s-]?time\s)\bjobs?\s+(?:ke\s+)?chances?\b|\bworking\s+(?:professionals?|holiday)\b|\bjob\s+offers?\b|\bafter\s+(?:10th|12th|school)\b|\b(?:tourist|visitor|visit)\s+visas?\b|\balgeria(?:n)?\b|\bwork\s+experience\b|\bspouse\b|\bwife\b|\bhusband\b|\bdependants?\b|\bdependents?\b|\bnorthern\s+ireland\b|\b(?:on|under|during)\s+opt\b|\bcpt\b|\bopt\s+(?:visa|period|stem)\b|\bstem\s+opt\b`);
 const IRELAND = W(String.raw`\bireland\b|\birish\b|\bdublin\b|आयरलैंड`);
 const AUSTRALIA = W(String.raw`\baustralia\b|\baustralian\b|\bsydney\b|\bmelbourne\b|ऑस्ट्रेलिया|आस्ट्रेलिया`);
 const NO_WORK_RULE_PLACE = W(String.raw`\b(?:austria|italy|spain|singapore|dubai|japan|sweden|switzerland)\b|ऑस्ट्रिया`);
@@ -1737,8 +1741,10 @@ export function workRuleFor(text: string): CuratedFigure | undefined {
   if (!WORK_ASK.test(t) || AFTER_STUDY.test(t) || DISTRESS.test(t) || NOT_STUDENT_WORK.test(t)) return undefined;
   // Review (9 Dec): "New South Wales" is Australia, not the UK.
   const u = t.replace(/\bnew\s+south\s+wales\b/gu, "australia");
+  // Review (30 Dec): a part of the world is not the USA, and the Netherlands Antilles are not the Netherlands.
+  if (/\b(?:south|north|latin|central|dakshini?|uttari)\s+americ|(?:दक्षिणी?|उत्तरी?|लैटिन|मध्य)\s*अमेरिक|\bantilles\b/u.test(t)) return undefined;
   // 30 Dec (w17): New Zealand, the Netherlands and the USA ("US" in capitals only: "us" is also a pronoun).
-  const places = countriesInLocalized(u.replace(/\bnz\b/gu, "new zealand") + " " + ((text ?? "").slice(0, 2000).match(/\bUS\b/u) ? "usa" : ""));
+  const places = countriesInLocalized(u.replace(/\bnz\b/gu, "new zealand") + " " + ((text ?? "").slice(0, 2000).match(/\b(?:US|U\.S|U\.S\.A)\b/u) ? "usa" : ""));
   const hits = [IRELAND.test(u), AUSTRALIA.test(u), UK.test(u), CANADA.test(u), GERMANY.test(u), FRANCE.test(u), places.includes("new zealand"), places.includes("netherlands"), places.includes("usa")];
   if (hits.filter(Boolean).length !== 1 || NO_WORK_RULE_PLACE.test(t)) return undefined;
   return WORK_RULES[hits.indexOf(true)];
@@ -2583,7 +2589,7 @@ export function toolsInSources(sources: readonly Source[]): CatalogTool[] {
  * signed-in tool, and the Open link to the catalog's own page address). With `chips`, 2-3 fixed next-question Chips follow. Fixed catalog text,
  * never model text; validated before it is returned (undefined when there is no tool or the surface would not validate).
  */
-export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: boolean, search?: SiteSearch, chips?: { lang: Lang; place?: string; asked?: string; items?: readonly { label: string; ask: string }[] }): UiSurface | undefined {
+export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: boolean, search?: SiteSearch, chips?: { lang: Lang; place?: string; asked?: string; /** The student's questions before this one: a chip that would ask one again is not offered. */ earlier?: readonly string[]; items?: readonly { label: string; ask: string }[] }): UiSurface | undefined {
   const purpose = (t: CatalogTool) => (lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose);
   // 5 Dec: the site search card comes first; a plain search-page tool card would open the same page with the generic query, so it is dropped.
   const cards = [
@@ -2595,7 +2601,7 @@ export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: bo
   if (cards.length === 0) return undefined;
   // 14 Dec (reply shape): `chips.items` are the guarded options of a guidance answer; they replace the fixed next-question chips. An item that
   // would not validate is dropped alone; with none left the surface simply has no chips.
-  const chipItems = chips ? (chips.items ? validChipItems(chips.items) : nextQuestionChips(tools, chips.lang, chips.place, guest, chips.asked)) : [];
+  const chipItems = chips ? (chips.items ? validChipItems(chips.items) : nextQuestionChips(tools, chips.lang, chips.place, guest, chips.asked, chips.earlier)) : [];
   const components: UiComponent[] = [{ id: "root", component: "Column", children: [...cards.map((_, i) => `card${i}`), ...(chipItems.length > 0 ? ["next"] : [])] }];
   cards.forEach((c, i) => {
     components.push({ id: `card${i}`, component: "ToolCard", label: c.title.slice(0, 300), purpose: c.text.slice(0, 300), open: { href: c.url, label: OPEN[lang] } });
@@ -2718,15 +2724,16 @@ function chipGroup(tools: readonly CatalogTool[], guest: boolean): ChipGroup | n
   return "find";
 }
 /** The next-question chips for a tool turn: per tool group, in the reply language, each ask naming its topic (and the one place the reply named). */
-export function nextQuestionChips(tools: readonly CatalogTool[], lang: Lang, place?: string, guest = false, asked?: string): { label: string; ask: string }[] {
+export function nextQuestionChips(tools: readonly CatalogTool[], lang: Lang, place?: string, guest = false, asked?: string, earlier: readonly string[] = []): { label: string; ask: string }[] {
   const at = place && /^[A-Za-z .'-]{2,40}$/.test(place) ? (lang === "en" ? ` in ${place}` : ` (${place})`) : "";
   const group = chipGroup(tools, guest);
-  return group === null ? [] : questionChips(group, lang, asked, at);
+  return group === null ? [] : questionChips(group, lang, asked, at, earlier);
 }
 /** The fixed chips of one group, without the question the student has just asked. `at` is the place part of an ask that can take one. */
-export function questionChips(group: ChipGroup, lang: Lang, asked?: string, at = ""): { label: string; ask: string }[] {
+export function questionChips(group: ChipGroup, lang: Lang, asked?: string, at = "", earlier: readonly string[] = []): { label: string; ask: string }[] {
   const plain = (s: string) => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
-  return NEXT_QUESTIONS[group][lang].map(([label, ask]) => ({ label, ask: ask.replace("{p}", at) })).filter(({ ask }) => asked === undefined || plain(ask) !== plain(asked));
+  const before = new Set([...earlier, ...(asked === undefined ? [] : [asked])].map(plain));
+  return NEXT_QUESTIONS[group][lang].map(([label, ask]) => ({ label, ask: ask.replace("{p}", at) })).filter(({ ask }) => !before.has(plain(ask)));
 }
 
 /**
@@ -3425,9 +3432,9 @@ const BUDGET_PLACE: ReadonlyMap<string, StudyBudget> = new Map([..."netherlands 
   ..."ireland आयरलैंड आयरलैण्ड".normalize("NFC").split(" ").map((w) => [w, "ie-masters"] as const), ..."germany जर्मनी".normalize("NFC").split(" ").map((w) => [w, "de"] as const),
   ["usa", "us-masters"] as const]);
 /** 30 Dec (w17): the United States is named only by "USA", "U.S.", "United States", "America" or the Hindi names, or "US" in capitals: the word "us" in "tell us" or "for us" is never a place. Rewritten to "usa" before the words are read. */
-const US_PLACE = /(?<![\p{L}\p{M}.])(?:U\.S\.A?\.?|USA|US|[Uu]sa|u\.s\.a?\.?|[Uu]nited [Ss]tates(?: of [Aa]merica)?|[Aa]merica|अमेरिका|यूएसए)(?![\p{L}\p{M}])/gu;
+const US_PLACE = /(?<![\p{L}\p{M}.])(?:U\.S(?:\.A)?\.?|USA|US|[Uu]sa|u\.s\.a?\.?|[Uu]nited [Ss]tates(?: of [Aa]merica)?|[Aa]merica|अमेरिका|यूएसए)(?![\p{L}\p{M}])/gu;
 const usPlace = (text: string): string => text.normalize("NFC").replace(US_PLACE, " usa ").replace(/\s+/gu, " ").trim();
-const BUDGET_US_EXTRA = wordSet("i want wish plan planning to do what is the how much will would does it in for a an of");
+const BUDGET_US_EXTRA = wordSet("i want wish plan planning to do what is the how much will would does it in for a an of international");
 const BUDGET_COST = wordSet("cost costs kharch kharcha kharche खर्च खर्चा खर्चे ख़र्च ख़र्चा लागत");
 const BUDGET_MASTERS = wordSet("masters master's master ms msc मास्टर्स मास्टर एमएस एमएससी");
 const BUDGET_BACHELORS = wordSet("bachelors bachelor's bachelor बैचलर्स बैचलर");
@@ -3569,7 +3576,7 @@ export const BUDGET_RUPEE_PARTS: Readonly<Record<StudyBudget, readonly RupeePart
     { label: { en: "Living for nine months", "hi-Latn": "Nau mahine ka rehne ka kharcha", hi: "नौ महीने का रहने का खर्च" }, low: 17_332, high: 21_632, cur: "USD", shown: usd(17_332, 21_632) }],
 });
 const RUPEE_WORDS = wordSet("rupee rupees rupaye rupay rupaiye rupya rs inr ₹ lakh lakhs lac lacs रुपये रुपए रुपया रूपये रूपए लाख");
-const RUPEE_FILLER = wordSet("and in me mein mei main mai kitna kitni kitne hoga hogi kya batao bata bataiye do dijiye it that this total cost costs kharcha kharch the same what how much is are to tell show give please convert indian ka ki ke ko then so aur भी और में कितना कितनी कितने होगा होगी क्या बताओ बताइए दो कुल खर्च खर्चा का की के को");
+const RUPEE_FILLER = wordSet("and in me mein mei main mai kitna kitni kitne hoga hogi kya batao bata bataiye do dijiye it that this total cost costs kharcha kharch the same what how much is are to tell show give please convert indian does will would be come comes ka ki ke ko then so aur भी और में कितना कितनी कितने होगा होगी क्या बताओ बताइए दो कुल खर्च खर्चा का की के को");
 /** "and in lakh rupees?", "in INR?", "rupees me kitna?", "lakh me batao", "रुपये में कितना?": the same money again, in rupees. Every word must be a rupee word or a small filler word. */
 export const rupeeFollowUp = (text: string): boolean => {
   const words = budgetWords(text.replace(/₹/gu, " ₹ "));

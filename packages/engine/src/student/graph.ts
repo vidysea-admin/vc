@@ -2580,7 +2580,9 @@ function placeHint(question: string): string {
  * the student's own earlier QUESTIONS (never an answer), the newest three, and only a closed key comes out, so no word of theirs crosses. A bare cost ask may pass
  * turns that name no place ("is English enough?"); a turn that names another place, or any stress or distress, ends it. A rupee ask passes only cost and rupee asks.
  */
-const BUDGET_STUDY_TALK = /\b(?:english|ielts|toefl|pte|duolingo|visa|scholarships?|hostel|accommodation|housing|work|jobs?|fees?|admissions?|intakes?|deadlines?|documents?|courses?|degrees?|universit(?:y|ies)|colleges?|living|language|loans?|part[- ]time)\b|वीज़ा|वीजा|स्कॉलरशिप|नौकरी|फीस|एडमिशन/iu;
+const BUDGET_STUDY_TALK = /\b(?:english|language|admissions?|intakes?|deadlines?|documents?|courses?|degrees?|universit(?:y|ies)|colleges?)\b|एडमिशन|अंग्रेज़ी|अंग्रेजी/iu;
+/** A turn about something with a price of its own (a visa, an exam, rent, a loan, a scholarship): the cost asked after it is the cost of that, never the study card. */
+const BUDGET_OTHER_COST = /\b(?:ielts|toefl|pte|duolingo|gre|gmat|sat|exams?|tests?|visas?|passport|loans?|hostels?|accommodation|housing|living|rent|flats?|rooms?|work\w*|jobs?|part[- ]time|scholarships?|fees?|insurance|flights?|tickets?)\b|वीज़ा|वीजा|स्कॉलरशिप|छात्रवृत्ति|नौकरी|फीस|फ़ीस|लोन|परीक्षा|किराया|हॉस्टल|बीमा/iu;
 function budgetAfter(context: readonly { q: string; a: string }[] | undefined, rupees: boolean, cleared: readonly { q: string; adjacentGeneral?: boolean }[]): StudyBudget | undefined {
   const turns = (context ?? []).slice(-3);
   for (const turn of turns.slice().reverse()) {
@@ -2591,7 +2593,7 @@ function budgetAfter(context: readonly { q: string; a: string }[] | undefined, r
     // The turn the card goes on from must be one the privacy check passed (a rejected, masked or answerless turn never is; a silent check passes on the closed rule).
     if (key !== undefined) return turn.a.trim() !== "" && cleared.some((c) => c.q === q && (turn !== turns.at(-1) || c.adjacentGeneral === true)) ? key : undefined; // the newest turn must have a plain "general" verdict, not site help
     const place = q.replace(/\benglish\b/giu, " "); // "is English enough?" names a language, not England
-    if (rupees || countriesIn(place).length > 0 || singleDestination(place) !== undefined || !BUDGET_STUDY_TALK.test(q)) return undefined;
+    if (rupees || countriesIn(place).length > 0 || singleDestination(place) !== undefined || !BUDGET_STUDY_TALK.test(q) || BUDGET_OTHER_COST.test(q) || !cleared.some((c) => c.q === q)) return undefined;
   }
   return undefined;
 }
@@ -3665,6 +3667,8 @@ function carryIntakeSubject(own: string, context: readonly GuestContextTurn[]): 
   for (const t of [...context].reverse().slice(0, 3)) {
     if (intakeFollowUpWord(t.q)) continue;
     if (!INTAKE_ASK_RE.test(t.q) || distressAsk(t.q) || stressSignal(t.q) || crisisGuard(t.q).level !== "none") return undefined;
+    // Review (30 Dec): the date of an exam, a scholarship, a visa or a loan is not the course's intake.
+    if (/(?<![\p{L}\p{M}])(?:exams?|tests?|ielts|toefl|pte|gre|gmat|scholarships?|visas?|loans?|fees?|hostel|accommodation)(?![\p{L}\p{M}])|परीक्षा|एग्ज़ाम|एग्जाम|स्कॉलरशिप|छात्रवृत्ति|वीज़ा|वीजा|लोन|फ़ीस|फीस/iu.test(t.q)) return undefined;
     const places = [...new Set(countriesInLocalized(t.q).filter((c) => c !== "india"))];
     if (places.length !== 1) return undefined;
     const matter = /(?<![\p{L}\p{M}])(?:deadlines?|last\s+dates?|closing\s+dates?)(?![\p{L}\p{M}])|डेडलाइन|आखिरी\s*तारीख|अंतिम\s*तिथि/iu.test(t.q) ? "intake deadline" : "intake";
@@ -3982,16 +3986,22 @@ const memoryLabel = (key: string, source: string, lang: ReplyLang): string | und
   const words = key.replace(/[_\-.\s]+/gu, " ").trim();
   return known ?? (source === "student-confirmed" && /^[A-Za-z][A-Za-z ]{2,48}$/u.test(words) ? words[0]!.toUpperCase() + words.slice(1).toLowerCase() : undefined);
 };
+/** The student's next message says no to a proposed change, or says that both hold. */
+const CHANGE_REFUSED_RE = /^[^\p{L}\p{N}]*(?:no|nope|nah|nahi|nahin|nhi|not|don'?t|mat|नहीं|नही|मत)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:both|dono|दोनों|दोनो)(?![\p{L}\p{M}])/iu;
 const memoryFacts = (input: StudentTurnInput): { key: string; value: string; source: string }[] => {
   const all = input.mode !== "authenticated" ? [] : input.memory?.facts ?? [];
   const labelsOf = (key: string): string[] => (["en", "hi-Latn", "hi"] as const).map((l) => factLabel(key, l)).filter((x): x is string => x !== undefined).map((x) => x.toLowerCase());
   // 30 Dec (w17, S-29): a value the student corrected in this chat ("Activity outside class: school robotics club → coding club", with the new value now saved under that label)
   // is gone from what the chat remembers, even when an older row of the same label (another key) still holds it. Only the student's own corrected value, never another row.
-  const changed = (input.mode === "authenticated" ? input.memory?.messages ?? [] : []).filter((m) => m.role === "assistant")
-    .flatMap((m) => [...m.text.matchAll(/^[-•* \t]*([^:\n]{2,60}):[ \t]*([^\n→]{1,120}?)[ \t]*→[ \t]*([^\n]{1,120}?)[ \t]*$/gmu)].map((x) => ({ label: x[1]!.trim().toLowerCase(), old: x[2]!.trim().toLowerCase(), now: x[3]!.trim().toLowerCase() })));
+  // A change the student refused in the next message is no change, only the LATEST change of a value counts (a value put back is back), and a value the site itself holds is never hidden.
+  const msgs = input.mode === "authenticated" ? input.memory?.messages ?? [] : [];
+  const changed = msgs.flatMap((m, i) => m.role !== "assistant" || CHANGE_REFUSED_RE.test(msgs.slice(i + 1).find((n) => n.role === "user")?.text ?? input.text) ? []
+    : [...m.text.matchAll(/^[-•* \t]*([^:\n]{2,60}):[ \t]*([^\n→]{1,120}?)[ \t]*→[ \t]*([^\n]{1,120}?)[ \t]*$/gmu)].map((x) => ({ label: x[1]!.trim().toLowerCase(), old: x[2]!.trim().toLowerCase(), now: x[3]!.trim().toLowerCase() })));
   const said = (f: { key: string; value: string }): string => factValueText(f.key, f.value).trim().toLowerCase();
-  const gone = (f: { key: string; value: string }): boolean => changed.some((c) => c.old !== c.now && said(f) === c.old && labelsOf(f.key).includes(c.label)
-    && all.some((g) => said(g) === c.now && labelsOf(g.key).includes(c.label)));
+  const gone = (f: { key: string; value: string; source: string }): boolean => {
+    const c = changed.filter((x) => labelsOf(f.key).includes(x.label) && (x.old === said(f) || x.now === said(f))).at(-1);
+    return c !== undefined && f.source === "student-confirmed" && c.old === said(f) && c.old !== c.now && all.some((g) => g.source === "student-confirmed" && said(g) === c.now && labelsOf(g.key).includes(c.label));
+  };
   return all.filter((f) => !LIVE_RECORD_KEYS.has(f.key) && !MEMORY_PROGRESS_KEYS.has(f.key) && !(VIDYSEA_LIST_KEYS as readonly string[]).includes(f.key) && !gone(f));
 };
 /** 29 Dec (w12): the saved facts as label, value and source group, in the order given; at most 10 are shown. */
@@ -4499,12 +4509,24 @@ const savedPlanOf = (input: StudentTurnInput): SavedPlan | undefined => {
   const otherIntake = intake === undefined && facts.some((f) => /intake/iu.test(f.key) && plainSaved(f.key, f.value) && countriesInLocalized(f.value).length === 0);
   return { ...(subject !== undefined ? { subject } : {}), ...(intake !== undefined ? { intake } : {}), ...(otherIntake ? { intakeSaved: true as const } : {}), ...(level !== undefined ? { level } : {}) };
 };
+/** A question that only sounds like a saved detail: preparing, comparing, where the student lives, a year of the course, an exam, a visa, money help. */
+const NOT_THE_SAVED_DETAIL_RE = /(?<![\p{L}\p{M}])(?:prepar\w*|compar\w*|better|best|live|living|from|citizen\w*|(?:first|second|third|final|last|next)\s+year|scholarships?|exams?|ielts|toefl|tests?|visas?|loans?|taiyari|tayari|tulna|behtar|rehte|rahte|rehti|rahti)(?![\p{L}\p{M}])|तैयारी|तुलना|बेहतर|रहते|रहती|परीक्षा|वीज़ा|वीजा|लोन|स्कॉलरशिप/iu;
+/** The student's own words say that the plan is another one now. */
+const MIND_CHANGED_RE = /(?<![\p{L}\p{M}])(?:chang(?:e|ed|ing)\s+my\s+mind|(?:an)?other\s+(?:countr(?:y|ies)|courses?|subjects?|fields?|degrees?|intakes?|options?)|different\s+(?:country|course|subject|field|degree|intake)|instead|ma[a]?n\s+badal\w*|badal\s+(?:gaya|gayi|diya)|d(?:u|oo)sr[aei]|kisi\s+aur|koi\s+aur)(?![\p{L}\p{M}])|मन\s+बदल|दूसर|कोई\s+और|किसी\s+और|के\s+बजाय/iu;
 /** 30 Dec (w17, S-13): does this question back ask for a detail a signed-in student's memory already holds (a saved country, level, course or intake)? Only saved facts count; a value that waits for the yes does not. */
 function askAlreadySaved(ask: string, input: StudentTurnInput): boolean {
-  if (input.mode !== "authenticated") return false;
+  if (input.mode !== "authenticated" || NOT_THE_SAVED_DETAIL_RE.test(ask) || MIND_CHANGED_RE.test(input.text)) return false;
+  // The student speaks of another country or field than the saved one: what is saved does not answer the question.
+  const held = (re: RegExp): string[] => allowedFacts(input).filter((f) => re.test(f.key)).map((f) => f.value);
+  const homes = held(/countr|destination/iu).flatMap((v) => countriesInLocalized(v)).map((c) => c.toLowerCase());
+  const named = countriesInLocalized(input.text).map((c) => c.toLowerCase()).filter((c) => c !== "india");
+  if (homes.length > 0 && named.some((c) => !homes.includes(c))) return false;
+  const fields = held(/subject|course|field|major|stream|programme|program/iu).map((v) => fieldIn(v)).filter((v) => v !== undefined);
+  const field = fieldIn(input.text);
+  if (field !== undefined && fields.length > 0 && !fields.includes(field)) return false;
   const facts = allowedFacts(input).filter((f) => f.value.trim() !== "" && plainSaved(f.key, f.value));
   const topics = new Set([...facts.map((f) => factTopicOf(factKeyForm(f.key))), ...allowedFacts(input).filter((f) => f.value.trim() !== "" && factTopicOf(factKeyForm(f.key)) === "country").map(() => "country" as const)]); // a country value is no "plain" detail, but it is saved
-  if (QUESTION_TOPICS.some(([topic, re]) => (topic === "country" || topic === "intake" || topic === "level") && re.test(ask) && topics.has(topic))) return true;
+  if (QUESTION_TOPICS.some(([topic, re]) => ((topic === "country" && countriesInLocalized(ask).length === 0) || topic === "intake" || topic === "level") && re.test(ask) && topics.has(topic))) return true;
   const subject = facts.some((f) => /subject|course|field|major|stream|programme|program/iu.test(f.key) && fieldIn(f.value) !== undefined);
   const intake = facts.some((f) => /intake/iu.test(f.key) && countriesInLocalized(f.value).length === 0);
   return asksSavedDetail(ask, { ...(subject ? { subject: "saved" } : {}), ...(givenLevel(input) !== undefined && facts.some((f) => /level|degree/iu.test(f.key)) ? { level: givenLevel(input)! } : {}), ...(intake ? { intakeSaved: true as const } : {}) });
@@ -5982,8 +6004,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const said = withDestinationCity(input.text, ownMasked, judged.masked, floor.spans);
             // Beside an open page a "site_help" with no site cue is about that page; its mask passed the same guard as a "general" one just above.
             // 30 Dec (w17): a bare cost ask after a country with a fixed card, or the same money in rupees, never goes to the decide call: nothing it picks can beat the card.
-            const costFollow = (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") && judgeOwnVerdict === "general" && judged.masked === input.text &&
-              ownMasked === input.text && !floor.spans.length && !distressAsk(input.text) && (bareCostAsk(input.text) || rupeeFollowUp(input.text)) ? budgetFollowUp(input.text, input.context, await budgetChecked()) : undefined;
+            const costFollow = (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") && judgeOwnVerdict === "general" &&
+              // every word of such an ask is on a closed list, so a mask that adds the earlier question or drops the "?" changes nothing here
+              !floor.spans.length && !distressAsk(input.text) && (bareCostAsk(input.text) || rupeeFollowUp(input.text)) ? budgetFollowUp(input.text, input.context, await budgetChecked()) : undefined;
             if (costFollow?.rupees) { const r = budgetRupeesFor(costFollow.key, langState.replyLang ?? "en"); return budgetReply(r.message, r.sources, ownMasked); }
             if (!costFollow && guestDecides && (judgeOwnVerdict === "general" || input.page !== undefined) && !personalSpanIn(said)) {
               // 26 Dec (speed): a move, a search and a web answer all wait for this text's screen, so it runs beside the decide call.
@@ -6966,11 +6989,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // 13 Dec: an answered ("ok") reply with tools also carries 2-3 fixed next-question chips.
         // 14 Dec (reply shape): the guarded options of a guidance answer replace the fixed chips (and show on their own when no tool card is drawn).
         // 28 Dec (w6): on Vidysea the chips follow from the ask itself (what it is, free, shortlist, a career or salary answer); the model's own answers to its question come first.
-        const siteChips = guest && r.state === "ok" && !offered ? siteFollowUps(s.input.text, partner, s.replyLang ?? "en", careerDropped, (s.input.mode === "anonymous" ? s.input.context ?? [] : []).slice(-2).map((c) => c.q), chipCareer(s.input.text, r.message ?? "")) : undefined;
+        const askedBefore = (s.input.mode === "anonymous" ? s.input.context ?? [] : []).slice(-2).map((c) => c.q);
+        const siteChips = guest && r.state === "ok" && !offered ? siteFollowUps(s.input.text, partner, s.replyLang ?? "en", careerDropped, askedBefore, chipCareer(s.input.text, r.message ?? "")) : undefined;
         const modelChips = nextChips && nextChips.length > 0 ? nextChips : siteChips && siteChips.length > 0 ? siteChips : undefined;
         const ui = cardUi ?? finderUi ?? (oneLineAsk ? undefined : (countryChips && r.state === "ok" ? chipsOnlyUi(countryChips) : undefined)
           ?? toolCardsUi(tools, offered ? s.replyLang ?? "en" : cardLang, guest, offered, modelChips ? { lang: s.replyLang ?? "en", items: modelChips }
-            : r.state === "ok" ? { lang: s.replyLang ?? "en", place: singleDestination(s.input.text), asked: s.input.text } : undefined)
+            : r.state === "ok" ? { lang: s.replyLang ?? "en", place: singleDestination(s.input.text), asked: s.input.text, earlier: askedBefore } : undefined)
           ?? (modelChips ? chipsOnlyUi(modelChips) : undefined));
         // A guest is only moved to a page that needs no sign-in, and nobody to the other site (its card opens it in a new tab).
         const page = openPage && toolSite(openPage) === platformOfPartner(partner) && !(guest && openPage.auth === "signed-in") ? { url: toolUrl(openPage), label: openPage.label } : undefined;

@@ -670,6 +670,8 @@ export function dronePilotReply(question: string, lang: ReplyLang): FixedGuestRe
   const own = question.split(" (about the earlier question: ")[0]!.normalize("NFC");
   if (!DRONE_PILOT_RE.test(own) && !DRONE_PILOT_RE.test(question)) return undefined;
   const l = lng(lang);
+  // Review (30 Dec): the checked text holds no pay and no cost, so an ask that also wants one is answered by the normal way.
+  if (/(?<![\p{L}\p{M}])(?:pay|paid|salar(?:y|ies)|earn\p{L}*|income|kamai|kamaa?t[aei]|kitna\s+paisa|cost|costs|price|fees?|kharch\p{L}*)(?![\p{L}\p{M}])|सैलरी|वेतन|कमाई|कमाता|कमाते|फ़ीस|फीस|खर्च/iu.test(own)) return undefined;
   if (DRONE_PILOT_RE.test(own) && DRONE_BOTH_RE.test(own)) return { ...DRONE_WORK[l], chips: [], sources: withSources(DRONE_SOURCES), general: false };
   return undefined;
 }
@@ -775,6 +777,11 @@ const NEXT_FRAME = {
   hl: (n: string) => ({ lead: `${n} ke liye ek chhota pehla kadam:`, week: "Is hafte:", school: "School mein:", site: `Is site par: Career Library kholein aur dekhein ki ${n} mein kya hota hai` }),
   hi: (n: string) => ({ lead: `${n} के लिए एक छोटा पहला कदम:`, week: "इस हफ़्ते:", school: "स्कूल में:", site: `इस साइट पर: करियर लाइब्रेरी खोलें और देखें कि ${n} में क्या होता है` }),
 } as const;
+const NEXT_DOUBT_RE = /(?<![\p{L}\p{M}])(?:(?:am\s+)?not\s+(?:so\s+|very\s+|really\s+)?sure|(?:can't|cannot|can\s+not|cant)\s+(?:decide|choose)|(?:don't|dont|do\s+not)\s+(?:really\s+)?know|no\s+idea|nahin?\s+pata|pata\s+nahin?|samajh\s+(?:mein\s+|me\s+)?nahin?|नहीं\s+पता|पता\s+नहीं|समझ\s+(?:में\s+)?नहीं)(?![\p{L}\p{M}])/giu;
+const NEXT_NOT_OWN_RE = new RegExp(`${L}(?:not|no|never|cannot|cant|dont|doesnt|didnt|\\p{L}+n't|nahin?|nhi|mat|without|except|नहीं|नही|मत|ना|न`
+  + `|hate|hates|dislike|afraid|scared?|fear|worried|bor(?:ed|ing)|darr?|nafrat|डर|डरता|डरती|नफरत|बोरिंग`
+  + `|parents?|father|mother|dad|daddy|mom|mum|papa|mummy|family|pitaji|brother|sister|bhai|behen|didi|friends?|son|daughter|beta|beti|ghar\\s*wale|पापा|मम्मी|पिता|पिताजी|माता|माँ|मां|भाई|बहन|दीदी|दोस्त|बेटा|बेटी|घर\\s*वाले|परिवार`
+  + `|(?:class|grade|std|standard|kaksha|कक्षा|क्लास)\\s*[1-8](?!\\d)|(?<!\\d)[1-8](?:st|nd|rd|th)|graduat\\p{L}*|employed|working|i\\s+work|job\\s+kart[ai]|(?:final|1st|2nd|3rd|4th|first|second|third|fourth)\\s+year)${R}`, "iu");
 /** The fields a text names by its closed words, in the order they stand. */
 const nextFieldsIn = (text: string): NextField[] => NEXT_FIELD_RES.flatMap(([f, re]) => { const m = re.exec(text); return m === null ? [] : [{ f, at: m.index }]; }).sort((a, b) => a.at - b.at).map((x) => x.f);
 /**
@@ -792,6 +799,8 @@ export function nextStepReply(question: string, lang: ReplyLang): FixedGuestRepl
   if (countriesInLocalized(talk).length > 0 || /(?<![\p{L}\p{M}])(?:abroad|overseas|videsh|study\s+in|विदेश)(?![\p{L}\p{M}])/iu.test(talk)) return undefined;
   const fields = nextFieldsIn(talk);
   if (fields.length === 0 || fields.length > 2 || stressSignal(before)) return undefined;
+  // Review (30 Dec): a field the student turns down or fears, one somebody else wants for them, and a younger child, a graduate or a working person are the model's; "not sure" is only doubt.
+  if (NEXT_NOT_OWN_RE.test(talk.replace(/[\u2018\u2019\u02BC]/gu, "'").replace(NEXT_DOUBT_RE, " "))) return undefined;
   // A choice between two things where one is no field of ours ("architecture or engineering") is the model's; only the known pair answers a choice.
   const choice = /(?<![\p{L}\p{M}])(?:or|ya|vs|versus|between)(?![\p{L}\p{M}])|(?:^|\s)(?:या|बनाम)(?:\s|$)|(?<![\p{L}\p{M}])aur\s+[\p{L}\p{M} ]*\s+mein\s+se(?![\p{L}\p{M}])/iu.test(before) || /(?<![\p{L}\p{M}])(?:or|ya|vs)(?![\p{L}\p{M}])|(?:^|\s)या(?:\s|$)/iu.test(own);
   if (choice && !(fields.length === 2 && fields.includes("design") && fields.includes("cs"))) return undefined;
@@ -1191,6 +1200,8 @@ const FOR_OTHER_RE = /(?<![\p{L}\p{M}])(?:brother|sister|sibling|friend|cousin|s
 export const asksStreamFit = (q: string): boolean => STREAM_WORD_RE.test(q) && FOR_SELF_RE.test(q) && !FOR_OTHER_RE.test(q) && !DIRECT_ASK_RE.test(q) && (STREAM_CHOOSE_RE.test(q) || /(?<![\p{L}\p{M}])(?:suits?|fits?|best|right|sahi|rahegi|rahega|theek)(?![\p{L}\p{M}])|सही|ठीक|रहेगी|रहेगा/iu.test(q));
 /** The kinds of saved fact that say what a student likes or wants to become (never a budget goal or the marks of a subject). */
 const LIKED_OR_GOAL_KEY_RE = /^(?!.*(?:budget|mark|score|fee|percent)).*(?:interest|goal|subject|hobb|favou?rite|activit|extracurricular|aspiration|ambition|dream)/iu;
+/** Only what the student LIKES (never a goal, a dream or a career): the profile's words that may stand after "your interest in". */
+const PROFILE_LIKED_KEY_RE = /^(?!.*(?:budget|mark|score|fee|percent|goal|aspiration|ambition|dream|career)).*(?:interest|subject|hobb|favou?rite|activit|extracurricular)/iu;
 /** The hint for that ask when memory holds such a fact: it holds no student value and no digit (the model reads the facts from memory). */
 export function streamKnownHint(question: string, facts: readonly { key: string; value: string }[]): string {
   if (!asksStreamFit(question) || !facts.some((f) => LIKED_OR_GOAL_KEY_RE.test(f.key) && f.value.trim() !== "")) return "";
@@ -1705,7 +1716,9 @@ export function signedStreamReply(text: string, lang: ReplyLang, facts: readonly
   const note = saved === undefined ? [] : [t.saved(saved.value, STREAM_LABEL[l][saved.stream!])];
   // 30 Dec (w17, S-HI): an interest that comes from the student's own PathLynks profile (not told in this chat) opens the answer with that interest and the class, and the stream that fits it
   // comes first with its reason. Neutral forms; nothing is said when the profile holds no such interest.
-  const profile = saved !== undefined ? undefined : facts.filter((f) => f.source === "pathlynks" && LIKED_OR_GOAL_KEY_RE.test(f.key) && f.value.trim() !== "" && f.value.trim().length <= 40 && !/\d/u.test(f.value) && countriesInLocalized(f.value).length === 0 && plainSaved(f.key, f.value))
+  const profile = saved !== undefined ? undefined : facts.filter((f) => f.source === "pathlynks" && PROFILE_LIKED_KEY_RE.test(f.key))
+    // one liking of a list ("Mathematics, Physics and Chemistry"), never the whole list
+    .flatMap((f) => f.value.split(/[,;/&\n]|\s(?:and|aur|or)\s|\sऔर\s/u).map((v) => ({ ...f, value: v.trim() }))).filter((f) => f.value !== "" && f.value.length <= 40 && !/\d/u.test(f.value) && countriesInLocalized(f.value).length === 0 && plainSaved(f.key, f.value))
     .map((f) => ({ value: f.value.trim(), stream: STREAM_OF_VALUE.find(([re]) => re.test(f.value))?.[1] })).find((f) => f.stream !== undefined);
   if (profile !== undefined) {
     const i = profile.stream!, v = profile.value, name = STREAM_LABEL[l][i];

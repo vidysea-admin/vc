@@ -2038,9 +2038,7 @@ const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherl
 const GM_SLOT_COST_WORD = new Set(("rehne rahne khane peene padhne seekhne kamane ghumne kharch kharcha kharche kharchey hostel tuition living " +
   "rupaye rupaye rupay rupees rupee rs budget salary fees fee kiraya kiraye " +
   // Follow-up row (10 Dec): "rent aur food ka kharch", "mess ka kharch" hid the cost item as a name.
-  "rent rents food mess accommodation groceries transport utilities " +
-  // 30 Dec (w17, F-16): "and for spring?" went out as "and for [NAME]?" and the intake was lost. The intake seasons and months name no one.
-  "spring autumn winter summer fall september january february").split(" "));
+  "rent rents food mess accommodation groceries transport utilities").split(" "));
 /** "रहने-खाने", "आने-जाने": a hyphen pair whose every part is a kept cost or verbal-noun word names no one. */
 /**
  * Name-leak fix (10 Dec, narrowed per Umesh): "Priya ke papa", "रोहन के पापा" sent the name in clear. A word before "ke / के" is a
@@ -2087,7 +2085,22 @@ function gmPossessorSlots(text: string): string[] {
 }
 function gmKeptPair(word: string): boolean {
   const parts = word.normalize("NFC").split(/[-‐–]/u);
-  return parts.length > 1 && parts.every((p) => p !== "" && (GM_SLOT_NOT_PERSON.has(p) || GM_SLOT_COST_WORD.has(p.toLowerCase()) || GM_SLOT_COLLECTIVE_LOWER.has(p)));
+  return parts.length > 1 && parts.every((p) => p !== "" && (GM_SLOT_NOT_PERSON.has(p) || GM_SLOT_COST_WORD.has(p.toLowerCase()) || GM_SLOT_COLLECTIVE_LOWER.has(p) || GM_INTAKE_WORD.has(p)));
+}
+/**
+ * 30 Dec (w17, F-16): "and for spring?" went out as "and for [NAME]?" and the intake was lost. Several of these words are also names (Summer, Winter, Autumn; "February Kumar"), so a
+ * written-large one is kept only where what follows shows the intake, and none is kept before a relative of somebody ("summer ke papa"). Every use in the text must hold.
+ */
+const GM_INTAKE_WORD = new Set("spring autumn winter summer fall september january february".split(" "));
+function gmIntakeWord(text: string, word: string): boolean {
+  if (!GM_INTAKE_WORD.has(word.toLowerCase())) return false;
+  const all = [...text.matchAll(new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])${word}(?![\p{L}\p{M}\p{N}])`, "giu"))];
+  return all.length > 0 && all.every((m) => {
+    const next = text.slice(m.index + m[0].length);
+    if (/^\s*(?:intakes?|sessions?|semesters?|terms?|admissions?|batch|deadlines?|20\d\d)(?![\p{L}\p{M}\p{N}])/iu.test(next)) return true;
+    if (m[0] === m[0].toLowerCase()) return !/^\s+(?:ke|ki|ka)\s+(?!liye|intake|session|semester|batch|deadline|admission|fees?|kharch)\p{L}/iu.test(next);
+    return !/^(?:summer|winter|autumn)$/iu.test(word) && /^\s*(?:$|[?!.,;:।)]|(?:me|mein|mei|ke\s+liye)(?![\p{L}\p{M}]))/iu.test(next);
+  });
 }
 /** A money unit right after a number ("20 lakh", "1 Crore", "10 Cr") is an amount, never a name. */
 function gmAmountUnit(text: string, word: string): boolean {
@@ -2108,7 +2121,9 @@ const GM_SLOT_COLLECTIVE_LOWER = new Set(("save saved shortlist logon logo dusro
   // 27 Dec: "bank ke documents", "sabhi ke liye": plain words, lower case only ("Sabhi" can be a name).
   "sabhi saal mahine deshon videsh shehar bank paper test kaam documents " +
   // 30 Dec: "which country is better for me?" went out as "which [NAME] is better for me?".
-  "country countries may").split(" "));
+  "country countries may " +
+  // 30 Dec: "Winter semester ke liye deadline" went out as "Winter [NAME] ke liye deadline".
+  "intake semester session").split(" "));
 /** Follow-up row (10 Dec): "wahan ka kharch kitna hai?" hid "there" as a name, so the earlier place was lost. Place adverbs name no one, any case. */
 const GM_PLACE_ADVERB = new Set("wahan wahaan vahan vahaan waha yahan yahaan yaha".split(" "));
 /** 27 Dec: "kis desh ka kharcha", "Dono ke liye kaunsa exam?". Words that can also be a name are kept only where the word beside them settles it, at every use. */
@@ -2207,7 +2222,7 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
   for (const word of new Set([...pathlynksSubjectSlotViolations(t), ...possessors])) {
     // Only a complete tool question names this course noun unambiguously.
     if (word === HINDI_COURSE_COMPARE_LOCATION.exec(text)?.[1]) continue;
-    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word.normalize("NFC")) || gmLowerCollective(t, word) || GM_SLOT_COST_WORD.has(word.toLowerCase()) || GM_PLACE_ADVERB.has(word.toLowerCase()) || gmKeptInPlace(t, word) || gmAmountUnit(t, word) || gmKeptPair(word) || gmBarePronoun(t, word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
+    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word.normalize("NFC")) || gmLowerCollective(t, word) || GM_SLOT_COST_WORD.has(word.toLowerCase()) || GM_PLACE_ADVERB.has(word.toLowerCase()) || gmKeptInPlace(t, word) || gmIntakeWord(t, word) || gmAmountUnit(t, word) || gmKeptPair(word) || gmBarePronoun(t, word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
     // Review E: a base verb ("study", "love") is a name only when capitalised, and then only that exact form is masked ("I love biology" stays).
     const base = GM_VERB_AFTER_NAME.has(word.toLowerCase()); // review G: inflected verbs too ("Can Said become")
     // The slot list may come back lower-cased; look for the capitalised form in the text, not at a sentence start.

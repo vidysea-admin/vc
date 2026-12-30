@@ -197,16 +197,16 @@ test("w17 point 2: no field word, a pure next-step ask of another topic, or free
 import { siteFollowUps } from "../src/tools/catalog.js";
 test("w17 point 5: chips of a career answer name the career in all three languages; without a career they are unchanged", async () => {
   for (const lang of ["en", "hi-Latn", "hi"] as const) {
-    const named = siteFollowUps("What does an actuary do?", "vidysea-dev", lang, true, "actuary")!;
+    const named = siteFollowUps("What does an actuary do?", "vidysea-dev", lang, true, [], "actuary")!;
     assert.equal(named.length, 3);
     for (const c of named) { assert.match(c.label, /^Actuary: /u, c.label); assert.match(c.ask, /Actuary|actuary/u, c.ask); }
     const plain = siteFollowUps("What does an actuary do?", "vidysea-dev", lang, true)!;
     assert.equal(plain.length, 3);
     assert.doesNotMatch(plain[0]!.label, /Actuary/u);
   }
-  const en = siteFollowUps("x", "vidysea-dev", "en", true, "actuary")!;
+  const en = siteFollowUps("x", "vidysea-dev", "en", true, [], "actuary")!;
   assert.equal(en[0]!.ask, "Which degree do I need to become an actuary?");
-  assert.equal(siteFollowUps("x", "vidysea-dev", "en", true, "data scientist")![1]!.ask, "How many years of study does it take to become a data scientist?");
+  assert.equal(siteFollowUps("x", "vidysea-dev", "en", true, [], "data scientist")![1]!.ask, "How many years of study does it take to become a data scientist?");
   const o = await guest("What does an actuary do?", { partner: "vidysea-dev", text: "An actuary works with risk." });
   assert.ok(o.chips.some((c) => /^Actuary: /u.test(c)), o.chips.join("|"));
 });
@@ -221,4 +221,24 @@ test("w17 point 6: a closing 'since you are in Class 11 commerce' that repeats t
   // a single mention, or a different class, is left to the older rules
   assert.equal(withoutAssumedClass("Since you are in Class 11 commerce, look at BCom.", [11]), "Since you are in Class 11 commerce, look at BCom.");
   assert.match(withoutAssumedClass("After Class 12 commerce you can join BCom, since you are in Class 11 commerce.", [11, 12]), /Class 12 commerce[\s\S]*Class 11 commerce/u);
+});
+
+// ---- review repairs (30 Dec) ----
+import { dronePilotReply } from "../src/student/career-facts.js";
+test("w17 point 2 review: a field the student turns down, one others want, a younger child or a graduate gets no fixed next step; plain doubt still does", () => {
+  const of = (before: string, own = "what is my next step?") => nextStepReply(`${own} (follow-up to: "${before}")`, "en");
+  for (const before of ["I do not want to become a doctor", "I don't like computers", "I don\u2019t like computers", "mujhe engineering nahi karni", "मुझे डॉक्टर नहीं बनना", "I hate commerce", "I am scared of engineering", "my parents want me to become a doctor",
+    "papa chahte hain ki main engineer banu", "मेरे पापा चाहते हैं कि मैं डॉक्टर बनूँ", "I am in class 6 and I like computers", "I am in 7th and I like sports", "I am a graduate, I like design", "I am working in commerce", "I am in second year of law"]) assert.equal(of(before), undefined, before);
+  for (const before of ["I am not sure, design or computer science?", "I can't decide between design and computer science", "samajh nahi aa raha, design ya computer science?", "I am in class 10 and I like computers", "I am in 11th and I like law", "I want to become a doctor", "I like computers"]) assert.ok(of(before), before);
+});
+test("w17 point 1 review: a drone pilot ask that also wants the pay or the cost is not answered by the fixed text", () => {
+  assert.ok(dronePilotReply("What does a drone pilot do and how do I become one?", "en"));
+  for (const q of ["What does a drone pilot do, how do I become one and how much does it pay?", "What does a drone pilot do and how can I become one, what are the fees?", "drone pilot kya karta hai, kaise bane aur salary kitni hai?"]) assert.equal(dronePilotReply(q, "en"), undefined, q);
+});
+test("w17 point 4 review: no cut leaves 'your you' behind; the class step stays", () => {
+  assert.equal(withoutAssumedClass("After your Class 12 you apply.", []), "After your Class 12 you apply.");
+  assert.equal(withoutAssumedClass("After your Class 10 you choose a stream.", []), "After Class 10 you choose a stream.");
+  assert.equal(withoutAssumedClass("Your Class 10 is the base.", []), "Class 10 is the base.");
+  assert.equal(withoutAssumedClass("Look at your Class 10 marks first.", []), "Look at your marks first.");
+  assert.equal(withoutAssumedClass("After your Class 10 you choose a stream.", [10]), "After your Class 10 you choose a stream.");
 });

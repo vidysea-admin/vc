@@ -69,6 +69,38 @@ test("w17 S-29: after a confirmed correction the old value is not listed, Hingli
   assert.doesNotMatch(hl.message, /robotics/u, hl.message);
 });
 
+test("w17 S-29 review: a refused change hides nothing, a value the site holds stays, and a value put back is back", async () => {
+  const both = [told("extracurricular", "school robotics club"), told("extracurricular", "coding club")];
+  const change = { role: "assistant" as const, text: "Here is what I noted:\n- Activity outside class: school robotics club → coding club\nPress Save, or say yes or no." };
+  for (const no of ["no, I do both", "nahi, dono karta hu", "नहीं, दोनों", "I do both of them"]) {
+    assert.match((await MEM(both, [change, { role: "user", text: no }])).message, /robotics/u, no);
+  }
+  assert.doesNotMatch((await MEM(both, [change, { role: "user", text: "yes" }])).message, /robotics/u);
+  // the new value only in a site row, or the old value held by the site: nothing is hidden
+  assert.match((await MEM([told("extracurricular", "school robotics club"), { ...told("extracurricular", "coding club"), source: "pathlynks" }], [change])).message, /robotics/u);
+  assert.match((await MEM([{ ...told("extracurricular", "school robotics club"), source: "pathlynks" }, told("extracurricular", "coding club")], [change])).message, /robotics/u);
+  // coding club, then back to robotics
+  const back = (await MEM(both, [change, { role: "user", text: "yes" }, { role: "assistant", text: "Here is what I noted:\n- Activity outside class: coding club → school robotics club\nPress Save, or say yes or no." }, { role: "user", text: "yes" }])).message;
+  assert.match(back, /robotics/u, back);
+  assert.doesNotMatch(back, /coding club/u, back);
+});
+test("w17 S-13 review: a question that only sounds like a saved detail is still asked", async () => {
+  const facts = [told("target_country", "Germany"), told("study_level", "master's"), told("target_course", "computer science"), told("target_intake", "Fall 2027")];
+  const reply = async (ask: string, text = "How much does it cost to live there?") => (await say({ text, facts, model: { answer: "Living costs depend on the city.", inScope: true, ask } })).message;
+  for (const ask of ["When do you want to start preparing for the IELTS?", "Which country is better for you: Canada or the UK?", "Which country do you live in right now?", "Which course are you thinking about for the second year?", "Which country do you want to compare Germany with?"]) {
+    const m = await reply(ask);
+    assert.ok(m.includes(ask), `${ask}\n${m}`);
+  }
+  for (const ask of ["Which country do you want to study in?", "Which intake are you targeting for your master's studies in Germany?", "When do you want to start?", "Which course do you want to study?"]) {
+    const m = await reply(ask);
+    assert.ok(!m.includes(ask), `${ask}\n${m}`);
+  }
+  for (const text of ["I changed my mind about the country, how much does living cost?", "How much does it cost to live in Canada?"]) {
+    const m = await reply("Which country do you want to study in?", text);
+    assert.ok(text.includes("Canada") || m.includes("Which country do you want to study in?"), `${text}\n${m}`);
+  }
+});
+
 // ---- 4. S-HI: the stream answer opens with what the profile holds ----
 const prof = (key: string, value: string): Fact => ({ key, value, source: "pathlynks" });
 test("w17 S-HI: a profile interest and the class open the stream answer, best-fitting stream first with its reason; neutral words; nothing invented without a profile", () => {
@@ -91,4 +123,11 @@ test("w17 S-HI: a profile interest and the class open the stream answer, best-fi
   assert.doesNotMatch(bare, /Going by|fits your interest/u);
   // a refused liking is no lead
   assert.doesNotMatch(signedStreamReply("I am in class 10. Which stream will suit me?", "en", [prof("interest", "not interested in computers")])!.say, /Going by/u);
+});
+
+test("w17 S-HI review: a career goal of the profile is never called an interest, and one liking of a list is named", () => {
+  const ask = "I am in class 10. Which stream will suit me?";
+  const of = (key: string, value: string) => signedStreamReply(ask, "en", [{ key: "class", value: "10", source: "pathlynks" }, { key, value, source: "pathlynks" }])?.say ?? "";
+  for (const key of ["career_goal", "aspiration", "dream_career"]) assert.doesNotMatch(of(key, "software engineer"), /interest in software engineer/u, key);
+  for (const list of ["Mathematics, Physics, Chemistry", "Mathematics and Physics", "Mathematics; Art"]) assert.match(of("favourite_subjects", list), /your interest in Mathematics and your class 10/u, list);
 });

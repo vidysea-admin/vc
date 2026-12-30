@@ -8,7 +8,7 @@ import { studyBudgetOf, bareCostAsk, rupeeFollowUp, BUDGET_RUPEE_PARTS, STUDY_BU
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Decide = Record<string, unknown> | "off" | "fails";
-type Opt = { decide?: Decide; judgeFailsFor?: string; screen?: "critical"; modelFails?: boolean };
+type Opt = { decide?: Decide; judgeFailsFor?: string; judgeMask?: (q: string) => string; screen?: "critical"; modelFails?: boolean };
 async function guest(text: string, context: { q: string; a: string }[], o: Opt = {}) {
   const real = new MockProvider({ responses: { "kb-general-guidance": { answer: "It depends on the course.", inScope: true } as never } });
   const provider: LlmProvider = { kind: "mock", model: "m", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => { if (o.modelFails) throw new Error("down"); return real.generate(req); } };
@@ -16,7 +16,7 @@ async function guest(text: string, context: { q: string; a: string }[], o: Opt =
     assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
     const q = (req.input as { question: string }).question.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length);
     if (o.judgeFailsFor !== undefined && q.includes(o.judgeFailsFor)) throw new Error("judge down");
-    return { verdict: "general", masked: q, reason: "test" } as T;
+    return { verdict: "general", masked: o.judgeMask?.(q) ?? q, reason: "test" } as T;
   } };
   const decide = o.decide ?? "off";
   const out = { intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [], ...(typeof decide === "string" ? {} : decide) };
@@ -155,4 +155,25 @@ test("w17 cost 3: the USA rupee reply names the tuition range with Ohio State an
   assert.match(r.message, /Which subject and which university are you considering\?$/u);
   const hi = await guest("रुपये में कितना?", [{ q: US_Q, a: A }]);
   assert.match(hi.message, /कौन सा विषय और कौन सी यूनिवर्सिटी आपके मन में है\?$/u);
+});
+
+test("w17 cost review: the judge's mask drops the question mark or adds the earlier question: the card and the rupees still come", async () => {
+  for (const judgeMask of [(q: string) => q.replace(/\?$/u, ""), (q: string) => (q === NL.q ? q : `${q} (follow-up to: "${NL.q}")`)]) {
+    for (const decide of ["off", { move: "ask", question: "Which course?" }] as Decide[]) {
+      const cost = await guest("how much does it cost?", [NL], { decide, judgeMask });
+      assert.ok(cost.message.includes("€24,000–€48,000"), `${JSON.stringify(decide)}: ${cost.message}`);
+      assert.match((await guest("and in lakh rupees?", [NL, { q: "how much does it cost?", a: A }], { decide, judgeMask })).message, /lakh/u);
+    }
+  }
+});
+test("w17 cost review: a cost asked after a turn with a price of its own is never the study card", async () => {
+  for (const q of ["What about the visa?", "do I need IELTS?", "which English test do I need?", "can I get a hostel room near the university?", "is there a scholarship for this course?", "can I work during the course?", "can I get a loan for the degree?", "वीज़ा कैसे मिलेगा?"]) {
+    const m = (await guest("how much does it cost?", [NL, { q, a: A }])).message;
+    assert.doesNotMatch(m, /€24,000–€48,000/u, `${q}\n${m}`);
+  }
+});
+test("w17 cost review: the USA is read in every usual spelling and with 'international students'", () => {
+  for (const t of ["what does a masters in the U.S cost?", "How much does it cost to do masters in United States of America?", "what does ms in the usa cost for international students", "What is the cost of masters in the US?"]) assert.equal(studyBudgetOf(t), "us-masters", t);
+  for (const t of ["how much will it be in rupees?", "what does it come to in lakhs?", "how much would that be in INR?"]) assert.ok(rupeeFollowUp(t), t);
+  assert.ok(!rupeeFollowUp("how much would the visa be in INR?"));
 });

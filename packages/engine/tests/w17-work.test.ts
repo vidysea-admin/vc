@@ -153,3 +153,23 @@ test("w17 work: 'may' as a plain word after an intake question carries nothing",
     assert.doesNotMatch(o.seen.join(" "), /about the earlier question/u, text);
   }
 });
+
+// ---- review repairs (30 Dec) ----
+import { maskGuestIdentifiers as gmReview } from "../src/student/classify.js";
+import { workRuleFor as ruleReview } from "../src/tools/catalog.js";
+test("w17 work review: a part of the world is not the USA, 'U.S.' is, and work after the course is another rule", () => {
+  for (const q of ["Can I work part time while studying in South America?", "Can I work part time in Latin America?", "kya main dakshin america mein part time kaam kar sakta hoon?", "क्या मैं दक्षिण अमेरिका में पार्ट टाइम काम कर सकता हूँ?", "Can I work part time in the Netherlands Antilles?",
+    "Can I work in the USA on OPT?", "Can I work part time on CPT in the USA?", "Can I work in the USA after my nursing?", "Can I work in New Zealand after my MS?"]) assert.equal(ruleReview(q), undefined, q);
+  for (const [q, id] of [["Can I work part time while studying in the U.S.?", "us_work_hours"], ["Can I work part time in the U.S.A. as a student?", "us_work_hours"], ["Can I work part time while studying in the USA?", "us_work_hours"], ["Can I work part time in America while studying?", "us_work_hours"], ["Can I work part time while studying in the Netherlands?", "nl_work_hours"]] as const) assert.equal(ruleReview(q)?.id, id, q);
+});
+test("w17 work review: an intake season that is also a name stays masked as a name", () => {
+  const sent = (q: string) => gmReview(q).masked;
+  for (const [q, name] of [["Can Summer Rae become a doctor?", "Summer"], ["Can Winter Smith study in Canada?", "Winter"], ["Can Autumn become a doctor?", "Autumn"], ["Can February Kumar become a doctor?", "February"], ["Summer ke papa kya karte hain?", "Summer"], ["Winter ke bhai ka kharcha kitna hai?", "Winter"], ["summer ke papa ka kharcha kitna hai?", "summer"]] as const) assert.ok(!sent(q).includes(name), `${q} -> ${sent(q)}`);
+  for (const q of ["and for spring?", "and January?", "what about fall?", "Spring intake?", "aur september mein?", "aur September ke liye?", "Winter semester ke liye deadline kya hai?", "fall ke liye kharcha kitna hai?"]) assert.ok(!sent(q).includes("[NAME]"), `${q} -> ${sent(q)}`);
+});
+test("w17 work review: the date of an exam, a scholarship, a visa or a loan is not carried as the intake deadline", async () => {
+  for (const q of ["What is the scholarship deadline in Italy?", "IELTS last date for Italy?", "visa deadline for Italy?"]) {
+    const o = await guest("and for spring?", { context: [{ q, a: "It varies." }] });
+    assert.doesNotMatch(o.seen.join(" "), /about the earlier question: intake/u, q);
+  }
+});

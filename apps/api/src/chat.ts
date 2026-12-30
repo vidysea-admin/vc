@@ -1497,8 +1497,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       let out = build(50, 100);
       for (const [echo, own] of [[35, 80], [25, 60], [15, 40]] as const) if (out.split("\n").some((l) => l.length > 160)) out = build(echo, own);
       // 30 Dec (w17, S-31): what a strong answer to each point holds, and where to begin with the project the student told (a hint about content, never a sentence of the essay).
-      const told = [...sheet, ...savedLines].filter((l) => OUTLINE_SAVED.has(l.key) && calmLine(l)).map((l) => tidy(l.value, 40))[0];
-      return [out, ...(told ? [say(DRAFT_LINES.startWith, { told })] : []), say(DRAFT_LINES.strong)];
+      const told = [...sheet, ...savedLines].filter((l) => OUTLINE_SAVED.has(l.key) && calmLine(l)).map((l) => ({ key: l.key, told: tidy(l.value, 40) }))[0];
+      return [out, ...(told ? [say(told.key === "projects" ? DRAFT_LINES.startWith : DRAFT_LINES.startWithDid, { told: told.told })] : []), say(DRAFT_LINES.strong)];
     };
     // 29 Dec: a reply about a draft names it (course, university) unless it already does; the next turn of this chat reads that line to know which draft the talk is about.
     const reply = (parts: string[], draft?: ApplicationDraft) => {
