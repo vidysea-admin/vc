@@ -215,20 +215,20 @@ test("shortlist speed: another university whose name only holds the typed words 
 const waitedOut = (): Error => Object.assign(new Error("aborted"), { name: "AbortError" });
 const KASSEL_ASK = "add masters in computer science at University of Kassel to my shortlist";
 
-test("shortlist retry: the first search times out, the second answers: the confirm card comes, three calls in all", async () => {
+test("shortlist retry: the first searches time out, the second ones answer: the confirm card comes; the name alone and the full ask are each asked once more", async () => {
   let n = 0;
   const s = site(() => { n += 1; return n <= 2 ? waitedOut() : body(KASSEL); });
   const out = await student(KASSEL_ASK, { ...s.deps, ...deciding(dec()) });
   assert.deepEqual(ids(out.response.ui), [hex(11)], out.response.message);
-  assert.equal(s.asked.length, 3, "quick + full + one more");
-  assert.equal(s.asked[2]!.q, s.asked[1]!.q);
+  assert.equal(s.asked.length, 4, "quick + full, then each once more");
+  assert.deepEqual(s.asked.slice(2).map((x) => x.q).sort(), s.asked.slice(0, 2).map((x) => x.q).sort());
   assert.ok(s.asked[2]!.timeoutMs! <= 10_000);
 });
 
-test("shortlist retry: every search times out: the chat says the search did not answer, after one extra call only", async () => {
+test("shortlist retry: every search times out: the chat says the search did not answer, after one more round only", async () => {
   const s = site(() => waitedOut());
   const out = await student(KASSEL_ASK, { ...s.deps, ...deciding(dec()) });
-  assert.equal(s.asked.length, 3);
+  assert.equal(s.asked.length, 4);
   assert.equal(picks(out.response.ui).length, 0);
   assert.match(out.response.message, /did not answer just now/);
 });
@@ -252,8 +252,8 @@ test("shortlist retry: with too little turn time left after the first wait there
 test("shortlist retry: the extra call gets the turn time that is left less 3 s for the reply, never more than the shortlist limit", async () => {
   const s = site((q) => (s.asked.length >= 3 ? body(KASSEL) : waitedOut()));
   await student(KASSEL_ASK, { ...s.deps, ...deciding(dec()) }, vy, { remainingMs: () => (s.asked.length >= 2 ? 7_000 : 20_000) });
-  assert.equal(s.asked.length, 3);
-  assert.equal(s.asked[2]!.timeoutMs, 4_000);
+  assert.equal(s.asked.length, 4);
+  assert.deepEqual(s.asked.slice(2).map((x) => x.timeoutMs), [4_000, 4_000]);
   const l = site(() => (l.asked.length >= 3 ? body(KASSEL) : waitedOut()));
   await student(KASSEL_ASK, { ...l.deps, ...deciding(dec()) }, vy, { remainingMs: () => 60_000 });
   assert.equal(l.asked[2]!.timeoutMs, 10_000);
@@ -262,7 +262,7 @@ test("shortlist retry: the extra call gets the turn time that is left less 3 s f
 test("shortlist retry: a TimeoutError counts as a wait that ran out too", async () => {
   const s = site(() => (s.asked.length >= 3 ? body(KASSEL) : Object.assign(new Error("timed out"), { name: "TimeoutError" })));
   const out = await student(KASSEL_ASK, { ...s.deps, ...deciding(dec()) });
-  assert.equal(s.asked.length, 3);
+  assert.equal(s.asked.length, 4);
   assert.deepEqual(ids(out.response.ui), [hex(11)], out.response.message);
 });
 
@@ -284,4 +284,59 @@ test("shortlist retry: a quick search that came in late is used before another c
   const out = await student(KASSEL_ASK, { ...late, ...deciding(dec()) });
   assert.deepEqual(ids(out.response.ui), [hex(11)], out.response.message);
   assert.equal(n, 2, "no third call");
+});
+
+// 30 Dec (w21, live): "masters in computer science at Osnabrück University" gave no row, "Osnabrück University" alone gave the programme.
+const OSNA = { id: hex(5), name: "Osnabrück University", city: "Osnabrück", country: "Germany", courses: [course(51, "Master of Science in Computer Science"), course(52, "Bachelor of Science in Physics")] };
+const OSNA_ASK = "add masters in computer science at Osnabrück University to my shortlist";
+const nameOnly = (q: string): boolean => !/computer/iu.test(q);
+
+test("shortlist by name: the full ask finds nothing and the name alone comes in late: its programme is offered, no third call", async () => {
+  const asked: string[] = [];
+  const late = { siteSearchTenants: [vy], siteSearch: { search: async (s: { url: string }) => {
+    const q = new URL(s.url).searchParams.get("q") ?? ""; asked.push(q);
+    if (nameOnly(q)) { await new Promise((r) => setTimeout(r, 1_600)); return body(OSNA); }
+    return body();
+  } } } as unknown as Partial<StudentGraphDeps>;
+  const out = await student(OSNA_ASK, { ...late, ...deciding(dec()) });
+  assert.deepEqual(ids(out.response.ui), [hex(51)], out.response.message);
+  assert.equal(asked.length, 2, asked.join(" | "));
+});
+
+test("shortlist by name: the full ask finds nothing and the name alone had timed out: the name is asked once more", async () => {
+  let names = 0;
+  const s = site((q) => (nameOnly(q) ? ((names += 1) === 1 ? waitedOut() : body(OSNA)) : body()));
+  const out = await student(OSNA_ASK, { ...s.deps, ...deciding(dec()) });
+  assert.deepEqual(ids(out.response.ui), [hex(51)], out.response.message);
+  assert.equal(s.asked.length, 3);
+  assert.equal(s.asked[2]!.q, "Osnabrück University");
+});
+
+test("shortlist by name: both first searches time out, then the full ask is empty and the name alone holds the programme: it is offered", async () => {
+  const s = site((q) => (s.asked.length <= 2 ? waitedOut() : nameOnly(q) ? body(OSNA) : body()));
+  const out = await student(OSNA_ASK, { ...s.deps, ...deciding(dec()) });
+  assert.deepEqual(ids(out.response.ui), [hex(51)], out.response.message);
+});
+
+test("shortlist by name: the name alone answered in time without that programme: nothing more is asked and nothing near is offered", async () => {
+  const only = { ...OSNA, courses: [course(52, "Bachelor of Science in Physics")] };
+  const s = site((q) => (nameOnly(q) ? body(only) : body()));
+  const out = await student(OSNA_ASK, { ...s.deps, ...deciding(dec()) });
+  assert.equal(s.asked.length, 2);
+  assert.equal(picks(out.response.ui).length, 0);
+  assert.match(out.response.message, /could not find/u);
+});
+
+test("shortlist by name: another university, a cut list or no time left never turns into a card", async () => {
+  const other = { ...OSNA, id: hex(6), name: "Osnabrück University of Applied Sciences" };
+  for (const u of [other, { ...MANY, name: "Osnabrück University" }]) {
+    let names = 0;
+    const s = site((q) => (nameOnly(q) ? ((names += 1) === 1 ? waitedOut() : body(u)) : body()));
+    const out = await student(OSNA_ASK, { ...s.deps, ...deciding(dec()) });
+    assert.equal(picks(out.response.ui).length, 0, u.name + ": " + out.response.message);
+  }
+  const s = site((q) => (nameOnly(q) ? waitedOut() : body()));
+  const out = await student(OSNA_ASK, { ...s.deps, ...deciding(dec()) }, vy, { remainingMs: () => (s.asked.length >= 2 ? 6_900 : 20_000) });
+  assert.equal(s.asked.length, 2);
+  assert.match(out.response.message, /could not find/u);
 });

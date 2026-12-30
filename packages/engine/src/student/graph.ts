@@ -5146,7 +5146,7 @@ export interface StudentTurnProbe {
 }
 const turnProbeScope = new AsyncLocalStorage<StudentTurnProbe>();
 /** 26 Dec (speed): this turn's early guest screen and early signed-in library search, each with its text. Set per run by `runStudentTurn`: the compiled graph is shared by all students. */
-const turnScreenScope = new AsyncLocalStorage<{ ahead?: { text: string; run: Promise<SafetyScreenVerdict> }; kb?: { query: string; run: Promise<SearchToolOutput> }; shortlist?: { uni: string; run: Promise<ShortlistPick[] | undefined> } }>();
+const turnScreenScope = new AsyncLocalStorage<{ ahead?: { text: string; run: Promise<SafetyScreenVerdict> }; kb?: { query: string; run: Promise<SearchToolOutput> }; shortlist?: { uni: string; search: SiteSearch; run: Promise<ShortlistPick[] | undefined> } }>();
 /** B2-1 step 1: the runs that already sent their one lead line. */
 const leadSent = new WeakSet<StudentTurnProbe>();
 /** Runs one step and reports its duration to the run's probe (when it listens). The step's result and errors pass through unchanged. */
@@ -8628,7 +8628,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   };
   /** 30 Dec (w16 speed): the site's search for the one university an add ask names in full, started at once and read by `shortlistReply` only when it names the same university.
    *  Only a signed-in student of a Vidysea partner with the search on, a plain add that is not for PathLynks, and time for a search. The words are those of the address rules. */
-  function quickShortlistSearch(input: StudentTurnInput): { uni: string; run: Promise<ShortlistPick[] | undefined> } | undefined {
+  function quickShortlistSearch(input: StudentTurnInput): { uni: string; search: SiteSearch; run: Promise<ShortlistPick[] | undefined> } | undefined {
     const site = deps.siteSearch;
     if (!site || input.mode !== "authenticated" || deps.blockPortalJourney || !(deps.siteSearchTenants ?? []).includes(input.auth.tenantId) || plainAdd(undefined, input.auth.tenantId, input.text) === undefined ||
       stressSignal(input.text) || refusesChange(input.text) || addLeadKind(input.text) !== "programme") return undefined;
@@ -8636,7 +8636,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const search = uni !== undefined && searchWordsAreSafe(uni, input) ? buildSiteSearch({ words: uni, context: uni, countries: [] }) : undefined;
     const timeoutMs = Math.min(SHORTLIST_SEARCH_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS);
     if (uni === undefined || !search || timeoutMs < SITE_SEARCH_TIMEOUT_MS) return undefined;
-    return { uni, run: timedStage("site_search", async () => shortlistRows(await site.search(search, { timeoutMs }))).catch(() => undefined) };
+    return { uni, search, run: timedStage("site_search", async () => shortlistRows(await site.search(search, { timeoutMs }))).catch(() => undefined) };
   }
   /** 23 Dec: "add <programme / university> to my shortlist" on Vidysea. The site's own search finds the programme; up to three that fit come as cards whose Shortlist button the
    *  student presses (the widget saves it with their own session, and reads the list back). Nothing is saved here and no name comes from the model. A guest is asked to
@@ -8701,10 +8701,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // 30 Dec (w20 search): the site's first search for a university can take 8 s or more and then answers in about a second. When the wait ran out and time is left, the quick search's own
     // answer (it may have come meanwhile) is read by the same rules, else the same search is asked ONE more time with what is left of the turn. A refusal or a bad body is not asked again.
     // The second wait ends 3 s before the turn does, so that the reply (also "did not answer") is still finished and sent in time.
+    // 30 Dec (w21, live): "masters in computer science at Osnabrück University" finds nothing there while the university's name alone lists that programme. So the name alone is asked
+    // again beside the second full search, and also when the full search answered without the programme and the quick one had not come in yet. The same rules decide whether it stands.
     if (rows === undefined && timedOut.timedOut) {
       const late = quickAsked ? quickStands(await withinMs(early.run, 0)) : undefined;
-      rows = late ? late.rows : await ask(search, undefined, 3_000);
-      seen = late ? late.seen : look(rows ?? []);
+      const again = late ? undefined : ask(search, undefined, 3_000);
+      const own = late ?? (quickAsked ? quickStands(await ask(early.search, undefined, 3_000)) : undefined);
+      rows = own ? own.rows : await again;
+      seen = own ? own.seen : look(rows ?? []);
+    } else if (rows !== undefined && seen.found.length === 0 && quickAsked && quickRows === undefined) {
+      const late = await withinMs(early.run, Math.max(0, Math.min(SHORTLIST_SEARCH_TIMEOUT_MS, turnRemainingMs() - 3_000)));
+      const own = quickStands(late ?? await ask(early.search, undefined, 3_000));
+      if (own) { rows = own.rows; seen = own.seen; }
     }
     // One search for several names may hold only some of them: each one that is missing gets a search of its own before the chat says that it is not there.
     const unread = new Set<string>();
