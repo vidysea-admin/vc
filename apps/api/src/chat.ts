@@ -258,7 +258,7 @@ export const MAX_PROPOSED_FACTS_PER_TURN = 5;
  * 29 Dec: the draft this chat is about, read from our own earlier replies. Every draft reply carries a line that names the draft (course, university);
  * the newest such line wins. Nothing is stored for this: the turns of the chat are the memory.
  */
-const DRAFT_NAME_RES: RegExp[] = (["en", "hi", "hi-Latn"] as const).flatMap((lang) => [DRAFT_LINES.named, DRAFT_LINES.which, DRAFT_FORM_LINES.read].map((table) =>
+const DRAFT_NAME_RES: RegExp[] = (["en", "hi", "hi-Latn"] as const).flatMap((lang) => [DRAFT_LINES.named, DRAFT_LINES.which, DRAFT_LINES.outlineOf, DRAFT_FORM_LINES.read].map((table) =>
   new RegExp(`^${lineFor(table, lang).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace("\\{title\\}", "(.+?)")}$`, "mu")));
 /** 30 Dec (w16, X7): words that stand for "no value" (the answer to the class offer, "something else"); never saved as a qualification. */
 const PLACEHOLDER_VALUE = /^(?:something else|something|other|others|else|no|nope|not sure|unsure|none|n\/a|na|kuch aur|kuch or|nahi|nahin|pata nahi|कुछ और|कुछ|नहीं|नही|पता नहीं|अन्य|और कुछ)$/u;
@@ -1420,7 +1420,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   }
   /** Row 23: the reply to a turn about the student's own application draft. An asked-for change is saved here, and "saved" is said only for a version that was read back.
    *  `keeps` false = this chat keeps no text or saving is off: nothing is read or written. `text` = this message, `before` = the reply the student is answering. */
-  async function draftReply(who: Who, asked: DraftAsk, keeps: boolean, text: string, before: string, pin?: string, chatTitle?: string, profileClass?: string, classShown?: boolean): Promise<{ message: string; draftId?: string; form?: true; choices?: { label: string; ask: string }[] }> {
+  async function draftReply(who: Who, asked: DraftAsk, keeps: boolean, text: string, before: string, pin?: string, chatTitle?: string, profileClass?: string, classShown?: boolean, startShown?: boolean): Promise<{ message: string; draftId?: string; form?: true; choices?: { label: string; ask: string }[] }> {
     // 23 Dec (S-31): the one country of a text by its short name; undefined for a place the list does not know ("US") or several places.
     const countries = (s: string): string[] => countriesInLocalized(s).map((c) => (/^(?:england|scotland|wales)$/u.test(c) ? "uk" : c));
     const oneCountry = (s: string): string | undefined => { const all = countries(s); return all.length === 1 ? all[0] : undefined; };
@@ -1438,9 +1438,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     if (asked.op === "form" && asked.values.length > 0 && keeps && pin === undefined) {
       // 29 Dec: nothing is picked here. The change step chooses the draft by the same rules as any change (the one this chat showed, the only one, else it asks)
       // and the form is read on the draft it saved into; when it saved nothing (asked which, gone, changed since) that reply stands alone.
-      const saved = await draftReply(who, { ...asked, op: "change" }, keeps, text, before, undefined, chatTitle);
+      const saved = await draftReply(who, { ...asked, op: "change" }, keeps, text, before, undefined, chatTitle, undefined, undefined, startShown);
       if (saved.draftId === undefined) return saved;
-      const read = await draftReply(who, { ...asked, values: [], refused: undefined }, keeps, text, before, saved.draftId, chatTitle);
+      const read = await draftReply(who, { ...asked, values: [], refused: undefined }, keeps, text, before, saved.draftId, chatTitle, undefined, undefined, startShown);
       return { ...read, message: `${saved.message}\n\n${read.message}` };
     }
     const own = { studentId: who.ctx.studentId };
@@ -1483,8 +1483,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const OUTLINE_KEYS: ReadonlySet<string> = new Set<DraftLine["key"]>(["projects", "activities", "work_experience", "why_course", "why_university", "career_goal"]);
     // 29 Dec (S-31): interests, clubs and activities the student confirmed AFTER the sheet was made are not on it; the outline takes them from the saved details (same owner scope as the sheet start).
     let savedLines: DraftLine[] = []; // read below, only after the `keeps` check
-    const outline = (sheet: readonly DraftLine[]): string[] => {
-      if (!ask.essay) return [];
+    const outline = (sheet: readonly DraftLine[], title: string): { parts: string[]; start?: string } => {
       // 30 Dec (w16, X7): a value echoed in the outline loses "?" and braces and is cut short, so the reply keeps one question and no outline line passes 160 characters (the widget folds longer ones).
       const tidy = (s: string, max: number): string => cut(s.replace(/[?\uFF1F{}]/gu, "").replace(/\s+/gu, " ").trim(), max);
       const build = (echo: number, own: number): string => {
@@ -1503,7 +1502,17 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       if (told && (/^(?:i|i'm|we|he|she|main|maine|mera|meri|mere|hum|humne)\b|^\p{L}+ed\b|^(?:built|made|won|led|ran|taught|wrote|did|was|am|working|doing|making|building)\b(?!\s+(?:club|team|project))/iu.test(told.told) || /^(?:मैं|मैंने|मेरा|मेरी|मेरे|हम|हमने)(?![\p{L}\p{M}])/u.test(told.told) || told.told === "")) told.told = say(told.key === "projects" ? DRAFT_LINES.toldProject : told.key === "work_experience" ? DRAFT_LINES.toldWork : DRAFT_LINES.toldActivity);
       const named = (key: DraftLine["key"]): string => tidy(sheet.find((l) => l.key === key && calmLine(l))?.value ?? "", 40);
       const openers = say(DRAFT_LINES.openers, { course: named("course") || say(DRAFT_LINES.thisCourse), place: named("university") || say(DRAFT_LINES.thisPlaceAsk) });
-      return [out, ...(told ? [say(told.key === "projects" ? DRAFT_LINES.startWith : DRAFT_LINES.startWithDid, { told: told.told })] : []), openers];
+      const head = title === "" ? out : `${say(DRAFT_LINES.outlineOf, { title })}${out.slice(out.indexOf("\n"))}`;
+      return { parts: [head, openers], ...(told ? { start: say(told.key === "projects" ? DRAFT_LINES.startWith : DRAFT_LINES.startWithDid, { told: told.told }) } : {}) };
+    };
+    // 30 Dec (w21, S-31): what a reply about a sheet ends on. An essay reply closes on ONE ask: "Start with point 2" when the student told a project (and no reply
+    // in this chat asked it yet: `startShown`), else the sheet's own next question; before, both stood there with the count line between them.
+    const closing = (sheet: readonly DraftLine[], draft?: ApplicationDraft): string[] => {
+      if (!ask.essay) return onward(sheet);
+      const { parts, start } = outline(sheet, draft ? titleOf(draft.lines) : "");
+      return start !== undefined
+        ? [say(who.ctx.tenantId.startsWith("vidysea") ? DRAFT_LINES.essayKept : DRAFT_LINES.essayKeptThere), ...parts, ...(startShown === true ? onward(sheet) : [`${start} ${say(DRAFT_LINES.startNext)}`])]
+        : [...essay, ...parts, ...onward(sheet)];
     };
     // 29 Dec: a reply about a draft names it (course, university) unless it already does; the next turn of this chat reads that line to know which draft the talk is about.
     const reply = (parts: string[], draft?: ApplicationDraft) => {
@@ -1607,7 +1616,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           // 25 Dec (S-31): asked about the essay, the sheet above the outline shows only what the outline does not hold (the country, documents, a long line it cuts).
           // 28 Dec: nor is it printed again when the reply the student is answering already showed those lines.
           : ask.essay && draft ? (over.some((r) => !before.split("\n").includes(`- ${row(r)}`)) ? [say(DRAFT_LINES.shown, { n: draft.revision, list: listed(over) })] : []) : [draft ? say(DRAFT_LINES.shown, { n: draft.revision, list: listed(rowsOf(draft)) }) : base.lines.length > 0 ? say(DRAFT_LINES.begins, { list: listed(base.lines) }) : say(DRAFT_LINES.empty)];
-        return reply([...line, ...(draft ? about(draft.lines) : []), ...notes(first), ...essay, ...outline(base.lines), ...onward(base.lines)], draft);
+        return reply([...line, ...(draft ? about(draft.lines) : []), ...notes(first), ...closing(base.lines, draft)], draft);
       }
       writing = true;
       const save = (on: ApplicationDraft | undefined, sheet: DraftSheet) => saveApplicationDraft(who.db, { ...own, ...(on ? { draftId: on.draftId } : {}), revision: on?.revision ?? 0, ...sheet, now: who.now });
@@ -1624,7 +1633,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const rows = short ? wrote.changed : draft ? [...wrote.changed, ...rowsOf(now).filter((r) => !wrote.changed.some((c) => c.key === r.key))] : rowsOf(now);
       const whole = now.lines.filter((l) => (DRAFT_LIST_KEYS as readonly string[]).includes(l.key) && calmLine(l) && wrote.changed.some((c) => c.key === l.key) && !rows.some((r) => r.key === l.key && small(r.value) === small(l.value)));
       return reply([done.kind === "unchanged" ? say(DRAFT_LINES.already, { n: now.revision }) : say(DRAFT_LINES.saved, { n: now.revision, list: listed(rows) }),
-        ...(whole.length > 0 ? [whole.map((l) => say(DRAFT_LINES.lineNow, { label: say(DRAFT_LABELS[l.key]), value: cut(l.value, 300) })).join("\n")] : []), ...about(now.lines), ...notes(wrote), ...essay, ...outline(now.lines), ...onward(now.lines)], now);
+        ...(whole.length > 0 ? [whole.map((l) => say(DRAFT_LINES.lineNow, { label: say(DRAFT_LABELS[l.key]), value: cut(l.value, 300) })).join("\n")] : []), ...about(now.lines), ...notes(wrote), ...closing(now.lines, now)], now);
     } catch (err) {
       if (err instanceof StudentFencedError || err instanceof FencedWriterDeadlineError) throw err;
       logEvent("chat_write_failed", { write: writing ? "draft" : "draft_read" });
@@ -2657,7 +2666,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           const own = [...knownNames, ...statedNames(text)];
           const barred = (v: DraftAsk["values"][number]): boolean => v.how !== "remove" && DRAFT_KEYS.some((k) => k === v.key && draftValueProblem(k, v.value, own) !== undefined);
           const refused = [...(draftAsk.refused ?? []), ...draftAsk.values.filter(barred).map((v) => v.key)];
-          const { message, draftId, form, choices } = await draftReply(who, { ...draftAsk, values: draftAsk.values.filter((v) => !barred(v)), refused }, keeps, text, before, undefined, chatDraftTitle(memory?.messages ?? []), signedClassOf(memory?.facts ?? []), classOfferShown(memory?.messages ?? [], signedClassOf(memory?.facts ?? [])));
+          const { message, draftId, form, choices } = await draftReply(who, { ...draftAsk, values: draftAsk.values.filter((v) => !barred(v)), refused }, keeps, text, before, undefined, chatDraftTitle(memory?.messages ?? []), signedClassOf(memory?.facts ?? []), classOfferShown(memory?.messages ?? [], signedClassOf(memory?.facts ?? [])),
+            (memory?.messages ?? []).some((m) => m.role === "assistant" && FACT_LANGS.some((l) => m.text.includes(lineFor(DRAFT_LINES.startNext, l)))));
           const choiceUi = choices ? chipsOnlyUi(choices) : undefined;
           response = TurnResponseSchema.parse({ ...response, ...(choiceUi ? { ui: choiceUi } : {}), message, ...(keeps ? { applicationDraft: draftId === undefined ? {} : { draftId, ...(form ? { form: "uts" as const } : {}) } } : {}) });
         } catch (err) { await abandon(); throw err; }

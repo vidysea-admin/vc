@@ -4742,19 +4742,26 @@ test("signin button: always its own block row after the text, the same structure
   assert.doesNotMatch(css, /\.signin\{[^}]*margin-top/, "the spacing belongs to the row");
 });
 // 29 Dec (T-04, both graders): "show my results" asked again got the same three sentences again.
-test("sign-in note: the same note asked for again is its first sentence and the button; another note stays whole", async () => {
+test("sign-in note: the same note asked for again is its first sentence, what one can ask until then, and the button; another note stays whole", async () => {
   const en = "Your grades, reports and results are private, so they show only after you sign in. After that, we can talk here about what they mean. Until then, ask me anything general.";
   const hi = "आपके ग्रेड निजी हैं, इसलिए साइन इन के बाद ही दिखते हैं। उसके बाद हम यहीं बात कर सकते हैं।";
+  // 30 Dec (T-04, v21): the short note must still say what the student can do now, in each language of the engine's note
+  const hing = "Aapke grades private hain, isliye sign in ke baad hi dikhte hain. Uske baad hum yahin baat kar sakte hain. Tab tak careers ke baare mein koi bhi sawaal poochhiye.";
+  const deva = "आपके नतीजे निजी हैं, इसलिए साइन इन के बाद ही दिखते हैं। उसके बाद हम यहीं बात कर सकते हैं। तब तक करियर के बारे में कोई भी सवाल पूछिए।";
   const detail = "I can't use personal details here. Sign in and we can talk about them. Or ask in a general way.";
   const abbr = "Please sign in (e.g. PathLynks login, i.e. your school one) to see this. Then we can talk.", one = "Please sign in to see this.";
-  const order = [en, hi, en, en, hi, detail, detail, abbr, abbr, one, one];
+  // review: "तब तक" inside a sentence is not that line, so nothing of the sentence is cut off and shown alone
+  const inner = "आपके अंक निजी हैं। जब तक आप साइन इन नहीं करते, तब तक वे यहाँ नहीं दिखते।";
+  const order = [en, hi, en, en, hi, detail, detail, abbr, abbr, one, one, hing, hing, deva, deva, inner, inner];
   let i = 0;
   const q = setup({ signInUrl: "/signin" }, { fetch: async () => resp(200, { state: "sign_in_required", message: order[i++], claims: [], sources: [] }) });
   q.h.open();
   for (let k = 0; k < order.length; k += 1) await sendText(q, "question " + k);
   const button = /(?:Sign in|साइन इन करें)$/u;
   const notes = q.log.findAll(hasClass("note")).map((n) => n.textContent).filter((t) => button.test(t)).map((t) => t.replace(button, ""));
-  assert.deepEqual(notes, [en, hi, en.slice(0, en.indexOf(" After")), en.slice(0, en.indexOf(" After")), hi.slice(0, hi.indexOf(" उसके")), detail, detail, abbr, abbr.slice(0, abbr.indexOf(" Then")), one, one]);
+  const short = "Your grades, reports and results are private, so they show only after you sign in. Until then, ask me anything general.";
+  assert.deepEqual(notes, [en, hi, short, short, hi.slice(0, hi.indexOf(" उसके")), detail, detail, abbr, abbr.slice(0, abbr.indexOf(" Then")), one, one,
+    hing, "Aapke grades private hain, isliye sign in ke baad hi dikhte hain. Tab tak careers ke baare mein koi bhi sawaal poochhiye.", deva, "आपके नतीजे निजी हैं, इसलिए साइन इन के बाद ही दिखते हैं। तब तक करियर के बारे में कोई भी सवाल पूछिए।", inner, inner]);
 });
 test("sign-in note: signed-in mode shows the whole note every time", async () => {
   const note = "Your results show only after you sign in. After that, we can talk about them.";
