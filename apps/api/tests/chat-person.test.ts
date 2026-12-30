@@ -2920,19 +2920,24 @@ test("w17 S-31: a seventh line is named ('Also on your draft: ...'), never '1 mo
   } finally { w.cleanup(); }
 });
 
-test("w17 S-31: the outline names the told project, says what a strong point holds, writes no sentence of the essay, keeps one question", async () => {
+test("w17 S-31: the outline names the told project, gives an unfinished opener per point, writes no whole sentence of the essay, keeps one question", async () => {
   const { w, say } = await draftWorld();
   try {
     await say("Help me draft my application for computer science at TU Munich with my drone building project", { draftOp: "change", draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }, { key: "projects", value: "drone building project" }] });
     const essay = await say("What would you fill in for my statement of purpose?", { draftOp: "open", draftEssay: true });
     assert.match(essay.message, /Start with point 2: say what went wrong in your drone building project and what you changed\./u, essay.message);
-    assert.match(essay.message, /A strong point 2 says what went wrong and what you changed\./u, essay.message);
+    // 30 Dec (w18): one unfinished opener per point, every fact left blank for the student
+    assert.match(essay.message, /Openers to finish in your own words:\n- Point 1: "My interest in computer science began when …"\n- Point 2: "The hardest part was …, so I changed …, and I learnt …"/u, essay.message);
+    assert.match(essay.message, /- Point 4: "At TU Munich, … fits this because …"/u, essay.message);
+    const openers = essay.message.split("\n").filter((l) => /^- Point \d: /u.test(l));
+    assert.equal(openers.length, 5, essay.message);
+    assert.ok(openers.every((l) => l.includes("…") && l.length <= 160), openers.join("\n"));
     assert.match(essay.message, /4\. Why TU Munich: say what at TU Munich fits/u);
     assert.equal(questions(essay.message), 1, essay.message);
     assert.ok(essay.message.split("\n").every((l) => l.length <= 260), "no single line is a wall");
     const hi = await say("SOP me kya likhu?", { draftOp: "open", draftEssay: true, lang: "hinglish" } as never);
     assert.match(hi.message, /Point 2 se shuru kijiye: bataiye ki drone building project mein kya galat hua/u, hi.message);
-    assert.match(hi.message, /Mazboot jawab mein: point 2/u, hi.message);
+    assert.match(hi.message, /In shuruaaton ko apne shabdon mein poora kijiye:\n- Point 1: "computer science mein meri ruchi tab jagi jab …"/u, hi.message);
   } finally { w.cleanup(); }
 });
 
@@ -2944,6 +2949,23 @@ test("w17 S-31 review: a told activity or job starts with what was done and lear
     assert.match(essay.message, /Start with point 2: say one thing you did in your school cricket team and what you learnt from it\./u, essay.message);
     assert.doesNotMatch(essay.message, /what went wrong in (?:your )?school cricket/u, essay.message);
   } finally { w.cleanup(); }
+});
+test("w18 S-31: with no course or university on the draft the openers say this course and this university, and a sensitive or long value never enters them", async () => {
+  const { w, say } = await draftWorld();
+  try {
+    await say("Help me draft my application, my project is a drone", { draftOp: "change", draftValues: [{ key: "projects", value: "drone building project" }] });
+    const essay = await say("What would you fill in for my statement of purpose?", { draftOp: "open", draftEssay: true });
+    assert.match(essay.message, /- Point 1: "My interest in this course began when …"/u, essay.message);
+    assert.match(essay.message, /- Point 4: "At this university, … fits this because …"/u, essay.message);
+  } finally { w.cleanup(); }
+  const long = await draftWorld();
+  try {
+    await long.say("Help me draft my application", { draftOp: "change", draftValues: [{ key: "course", value: "international computational engineering and applied data science with management?" }, { key: "university", value: "TU Munich" }] });
+    const essay = await long.say("What would you fill in for my statement of purpose?", { draftOp: "open", draftEssay: true });
+    const first = essay.message.split("\n").find((l) => l.startsWith("- Point 1: "));
+    assert.ok(first !== undefined && first.length <= 100 && !first.includes("?"), essay.message);
+    assert.equal(questions(essay.message), 1, essay.message);
+  } finally { long.w.cleanup(); }
 });
 test("30 Dec review: a told sentence is not put after 'in your'; a leading 'my' goes", async () => {
   for (const [value, want] of [["my line follower robot", "in your line follower robot and"], ["I built a robot for school", "in your project and"], ["Designed a water filter", "in your project and"]] as const) {

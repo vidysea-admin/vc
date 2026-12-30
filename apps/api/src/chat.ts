@@ -1496,11 +1496,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       };
       let out = build(50, 100);
       for (const [echo, own] of [[35, 80], [25, 60], [15, 40]] as const) if (out.split("\n").some((l) => l.length > 160)) out = build(echo, own);
-      // 30 Dec (w17, S-31): what a strong answer to each point holds, and where to begin with the project the student told (a hint about content, never a sentence of the essay).
+      // 30 Dec (w17, S-31): where to begin with the project the student told; w18: one unfinished opener per point (every fact a blank, never a sentence of the essay).
       const told = [...sheet, ...savedLines].filter((l) => OUTLINE_SAVED.has(l.key) && calmLine(l)).map((l) => ({ key: l.key, told: tidy(l.value.replace(/^\s*(?:(?:my|our|the|an?|your)\s+)+/iu, ""), 40) }))[0];
       // 30 Dec (review): a told sentence ("I built a robot", "Interned at X") does not fit after "in your": the plain word for its kind stands there.
       if (told && (/^(?:i|i'm|we|he|she|main|maine|mera|meri|mere|hum|humne)\b|^\p{L}+ed\b|^(?:built|made|won|led|ran|taught|wrote|did|was|am|working|doing|making|building)\b(?!\s+(?:club|team|project))/iu.test(told.told) || /^(?:मैं|मैंने|मेरा|मेरी|मेरे|हम|हमने)(?![\p{L}\p{M}])/u.test(told.told) || told.told === "")) told.told = say(told.key === "projects" ? DRAFT_LINES.toldProject : told.key === "work_experience" ? DRAFT_LINES.toldWork : DRAFT_LINES.toldActivity);
-      return [out, ...(told ? [say(told.key === "projects" ? DRAFT_LINES.startWith : DRAFT_LINES.startWithDid, { told: told.told })] : []), say(DRAFT_LINES.strong)];
+      const named = (key: DraftLine["key"]): string => tidy(sheet.find((l) => l.key === key && calmLine(l))?.value ?? "", 40);
+      const openers = say(DRAFT_LINES.openers, { course: named("course") || say(DRAFT_LINES.thisCourse), place: named("university") || say(DRAFT_LINES.thisPlaceAsk) });
+      return [out, ...(told ? [say(told.key === "projects" ? DRAFT_LINES.startWith : DRAFT_LINES.startWithDid, { told: told.told })] : []), openers];
     };
     // 29 Dec: a reply about a draft names it (course, university) unless it already does; the next turn of this chat reads that line to know which draft the talk is about.
     const reply = (parts: string[], draft?: ApplicationDraft) => {
