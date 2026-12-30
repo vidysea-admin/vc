@@ -248,7 +248,7 @@ async function askGuest(answer: string, text: string) {
 }
 
 test("T-20 (turn): the government page stands before the blogs, and the length is not told twice", async () => {
-  const out = await askGuest("Yes. The orientation year permit lets you stay and work for 1 year after an accredited Dutch degree.", "Can I stay in the Netherlands after graduating?");
+  const out = await askGuest("Yes. The orientation year permit lets you stay and work for 1 year after an accredited Dutch degree.", "Can I stay in the Netherlands after graduating? Please explain.");
   const m = out.response.message ?? "";
   assert.match(out.response.sources[0]?.url ?? "", /^https:\/\/ind\.nl\//u, JSON.stringify(out.response.sources));
   assert.ok(!/Official rule/u.test(m), m);

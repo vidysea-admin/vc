@@ -225,7 +225,7 @@ test("T-20: an overview ask gets the fixed order and the level rule; an untold l
   assert.match(hint, /Never name the student's own study level/u);
   assert.doesNotMatch(guidanceHint("What is the capital of the Netherlands?"), /overview of studying/u);
   const model = "After an accredited Dutch degree you can apply within 3 years for the orientation year permit.\n\nDo you plan to look for jobs right after your bachelor's or continue to a master's first?";
-  const r = await guest("and can I stay after graduating in the Netherlands?", model);
+  const r = await guest("and can I stay after graduating in the Netherlands? please explain", model);
   assert.match(r.message!, /Are you planning a bachelor's or a master's\?/u, r.message);
   assert.doesNotMatch(r.message!, /right after your bachelor/u);
   const told = await guest("and can I stay after my master's in the Netherlands?", model);

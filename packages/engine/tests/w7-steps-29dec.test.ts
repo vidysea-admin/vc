@@ -102,7 +102,7 @@ test("T-20 (4): a level question under an answer that names both levels is not a
 
 test("T-20 (4): after the cost answer covered both levels, the stay answer asks about the subject, with no level buttons", async () => {
   const ctx = [{ q: "Tell me about studying in the Netherlands", a: "Most degree programmes are taught in English." }, { q: "how much does it cost?", a: "roughly €24,000–€48,000 a year for a master's or €21,000–€38,000 for a bachelor's." }];
-  const r = await guest("and can I stay after graduating?", "After an accredited Dutch bachelor's or master's degree, you can apply within 3 years of completing it for the orientation year residence permit, which lasts 1 year.",
+  const r = await guest("and can I stay after graduating? please explain", "After an accredited Dutch bachelor's or master's degree, you can apply within 3 years of completing it for the orientation year residence permit, which lasts 1 year.",
     { context: ctx, ask: "Are you planning to apply for a bachelor's or a master's programme in the Netherlands?", options: ["Applying for a bachelor's degree", "Applying for a master's degree", "Still exploring options"] });
   const m = r.message!;
   assert.match(m.slice(m.lastIndexOf("\n\n")), /Which subject do you want to study\?/u, m);
