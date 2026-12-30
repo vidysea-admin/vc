@@ -172,6 +172,7 @@ import { withoutHindiToolBrackets, withHindiStreamNames, platformOfPartner as pl
 export type { PathlynksResult, PathlynksPort, VidyseaReadonlyPort, VidyseaToolName, PathlynksToolName, StudentToolName, StudentTool, UnderstandOutput, DecideOutput, UnderstandTurnInput, DecideTurnInput, UnderstandRun, DecideRun, UnderstandMode, UnderstandEvent, StudentGraphConfig, CrisisFlagRecord, GapRecord, AnonymousCounterKind, GuestJudgeVerdict, GuestGateEvent, GuestJudgeReason, GuestContextTurn, StudentWriteKind, StudentAuth, StudentTurnInput, DraftAsk, TurnStage, LinkedSiteFact } from "./classify.js";
 import { soundingHint, childWordIn, unnamedTwoAsk as unnamedTwoAskW16 } from "./classify.js";
 import { girlFieldReply, toldFactsSentence, toldGoalWhy } from "./career-facts.js";
+import { toldPlanNames, toldWhyMore } from "./career-facts.js";
 import { classNumbersIn, gapLengthSaid, isLengthLabel, withoutAssumedClass, withoutTakenGapQuestion } from "../tools/catalog.js";
 import { COUNTRY_OWN_ASK_RES, COUNTRY_VALUE_BAD_RE, PROFILE_ASK_FACT_VETO, TARGET_COUNTRY_KEYS, isLibraryQuestion, isProfileAsk, ASKS_TO_BE_TOLD_RE, NAMES_FACT_RE, asksUnnamedInterest, asksLivingCost, asksCareersOnly, careerFitHint, OTHER_FIELD_QUALIFIERS, WANTS_PICK_RE, fieldChoice, fieldHint, likingBefore, listedOptions } from "./classify.js";
 import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, talkAspect, talkLabel, talkPoints, fitsPage, pageEvidence, pageFiltersLine, pageSummaryText, type SiteSearch } from "../tools/navigate.js";
@@ -1440,8 +1441,19 @@ const fullBata = (t: string): string => t.replace(/(?<![\p{L}\p{M}\d_./@-])([Bb]
 const chunkiOpening = (t: string): string => t
   .replace(/(^|\n\s*|[.!?]\s+)(?:Kyunki|Kyonki|Kyuki|Kyoki)(?=\s[^.?!\n]{3,300}?(?<![\p{L}\p{M}])is\s?liye(?![\p{L}\p{M}]))/gu, "$1Chunki")
   .replace(/(^|\n\s*|[।.!?]\s+)क्योंकि(?=\s[^।.?!\n]{3,300}?इसलिए)/gu, "$1चूँकि");
+/**
+ * 30 Dec (w21 S-25): no reply carries two or more empty lines in a row, or an empty line between two items of one list. A table row, a heading line or a text inside a code fence is left as it is;
+ * a blank line between a list and the paragraph after it stays.
+ */
+const LIST_ITEM_START = String.raw`[ \t]*(?:[-•*+]|\d{1,2}[.)])[ \t]+\S`;
+const LIST_GAP_RE = new RegExp(String.raw`^(${LIST_ITEM_START}[^\r\n]*)(\r?\n)[ \t]*\r?\n(?=${LIST_ITEM_START})`, "gmu");
+export function withoutStrayBlanks(text: string): string {
+  if (/```|~~~/u.test(text) || /^[ \t]*\|/mu.test(text)) return text; // code and any text with table rows keep the shape the widget reads
+  // a list item never starts like a table row ("| a | b |"), and only a gap with a list item on both sides is closed
+  return text.replace(/(\r?\n)[ \t]*(?:\r?\n[ \t]*){2,}/gu, "$1$1").replace(LIST_GAP_RE, "$1$2");
+}
 export function plainReplyText(text: string, guestAnswer = false): string {
-  text = chunkiOpening(fullBata(withoutPromptNotes(text)));
+  text = withoutStrayBlanks(chunkiOpening(fullBata(withoutPromptNotes(text))));
   if (guestAnswer && text.includes("|") && !/```|~~~/u.test(text)) {
     // Treat a complete, blank-line-delimited list as prose. Never turn its
     // contents into controls or infer table headings, numbers or expressions.
@@ -7454,11 +7466,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const unclear = given.length > 0 && at === undefined && toldAsksWhy(input.text);
       const now = unclear ? undefined : toldCareerItems((input.memory?.facts ?? []).filter((f) => !sourceTurnUnsafe(f.value)), savedGoal(input.memory), lang, input.text);
       const mine = typeof at === "number" && now !== undefined ? now.find((x) => toldCanon(x.name) === toldCanon(given[at]!.name)) : undefined;
+      // 30 Dec (w21 S-WN): the goal's why-answer uses every told detail and the signed subjects; with only the goal known it says so and the Know Yourself page stands under it.
+      const why = mine === undefined ? undefined : toldWhyMore(mine.name, lang, input.memory?.facts?.filter((f) => (f.source === "student-confirmed" && !sourceTurnUnsafe(f.value)) || (f.source === "pathlynks" && f.key === "chosen_subjects")) ?? []);
+      const whyPage = why?.onlyGoal ? pageForDataTool("pathlynks_assessment", input.auth.tenantId) : undefined, whyLink = whyPage && renderDataPageLink(whyPage, lang);
       const fixed = unclear || now === undefined ? undefined
         : at === undefined ? toldListText(line, lang, talk, now)
         : at === "beyond" ? (now.length === given.length ? toldBeyondText(line, lang, talk, now) : undefined)
-        : mine !== undefined ? toldWhyText(line, lang, talk, mine.name, mine.reason, toldWorkOf(mine.name, lang) ?? toldGoalWhy(mine.name, lang, input.memory?.facts?.filter((f) => f.source === "student-confirmed" && !sourceTurnUnsafe(f.value)) ?? [])) : undefined;
-      if (fixed !== undefined) return { response: emptyResponse(input, "ok", fixed), selectedTool: tool, claimSourceKinds: [], liveCareerRanking: false, nextChips: toldChips(now!, lang) };
+        : mine !== undefined ? toldWhyText(line, lang, talk, mine.name, mine.reason, why!.text + (whyLink ? "\n\n" + whyLink.line : "")) : undefined;
+      if (fixed !== undefined) return { response: { ...emptyResponse(input, "ok", fixed), ...(whyLink ? { sources: whyLink.sources } : {}) }, selectedTool: tool, claimSourceKinds: [], liveCareerRanking: false, nextChips: toldChips(now!, lang) };
       const own = await within(expertGuidance({ ...input, ownAdvice: true }, priorFlag, resolveReplyLang(detectLanguageOffline(input.text), replyLangs, input.text), false, NO_WEB), Math.min(deps.expertTimeoutMs ?? TOLD_CAREERS_WAIT_MS, TOLD_CAREERS_WAIT_MS));
       if (own === undefined || own === "declined" || own.sources.length > 0) return undefined;
       const message = toldCareersText(line, lang, own.message, own.next?.ask, input.memory?.messages, input.memory?.facts);
@@ -8534,7 +8549,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const ids = activityFirst ? ["page_quest", done ? "my_matches" : "page_assessments"] : ["career_library", done ? "my_matches" : "page_assessments"];
     const pages = openableTools("pathlynks").filter((p) => ids.includes(p.id)).sort((a, b) => (activityFirst ? ids.indexOf(a.id) - ids.indexOf(b.id) : ids.indexOf(b.id) - ids.indexOf(a.id)));
     const card = toolCardsUi(pages, lang, false);
-    return { result: movedReply(input, monthPlanText(lang, first, signed?.done, activity === true, recent.map((x) => x.a), { activityFirst, period: namesPeriod(t.typed), ...(saved === undefined ? {} : { saved }), named: careersOfTalk(toldListHeads(recent.map((x) => x.a)).length > 0 ? toldListHeads(recent.map((x) => x.a)) : recent.map((x) => x.a)) }),
+    return { result: movedReply(input, monthPlanText(lang, first, signed?.done, activity === true, recent.map((x) => x.a), { activityFirst, period: namesPeriod(t.typed), ...(saved === undefined ? {} : { saved }), named: toldPlanNames(recent.map((x) => x.a)) }),
       { selectedTool: "navigate_steps", livePortalResult: "activity", ...(savedRead?.status === "ok" ? { recordRead: true as const } : {}), ...(card ? { cardUi: card } : {}) }) };
   }
   /** "What now?": one sentence and one page of the closed catalog, on the site the student is on. After a search: compare, then the shortlist; after a shortlist: cost,

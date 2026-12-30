@@ -288,3 +288,18 @@ test("r36 review: the page-only source is never listed under Sources; the own-kn
   assert.ok(mid.text.indexOf("Try the quiz: /discover and more.") >= 0, JSON.stringify(mid.text));
   assert.ok(mid.text.indexOf("A Career Library, b.") >= 0, JSON.stringify(mid.text));
 });
+
+// 30 Dec (w21 S-25): the address of a page card left its own line and two empty lines stayed in the reply.
+test("w21 S-25: an own-site address on a line of its own leaves no run of empty lines (middle and end of the reply); a real table and one empty line stay", async () => {
+  const KY = [{ id: "pathlynks-page-assessments", title: "Know Yourself", url: PL + "/career-quest/know-yourself" }];
+  const mid = await plTurn("What I can go on is pilot.\n\n" + PL + "/career-quest/know-yourself\n\nShall I suggest careers?", KY);
+  assert.equal(mid.btns.length, 1);
+  assert.equal(mid.text, "What I can go on is pilot.\n\nShall I suggest careers?", JSON.stringify(mid.text));
+  const end = await plTurn("Start with Career Interest.\n\n" + PL + "/career-quest/know-yourself", KY);
+  assert.equal(end.text, "Start with Career Interest.", JSON.stringify(end.text));
+  const keep = "Compare:\n\n| Country | Fee |\n| --- | --- |\n| Germany | low |\n\nDone.";
+  const t = await plTurn(keep + "\n\n" + PL + "/career-quest/know-yourself", KY);
+  assert.equal(t.text, keep, JSON.stringify(t.text));
+  const none = await plTurn("One.\n\n\n\nTwo.", KY);
+  assert.equal(none.text, "One.\n\n\n\nTwo.", "a reply that lost no address is left as it came (the engine closes such gaps)");
+});

@@ -103,7 +103,8 @@ test("w16 A: the month plan names line 1 and line 2 of the list just given", asy
   const first = await say({ text: "Which careers match me best?", facts: LIVE, over: CAREERS });
   const messages = [{ role: "user" as const, text: "Which careers match me best?" }, { role: "assistant" as const, text: first.message }];
   const plan = await say({ text: "What should I do next this month?", facts: LIVE, messages, pathlynks: false });
-  assert.match(plan.message, /for example Pilot and Robotics Engineer\./u, plan.message);
+  // 30 Dec (w21 S-WN): the plan names the careers as the list showed them ("Robotics Engineer" was the table's name for the second line, a second name for one career).
+  assert.match(plan.message, /for example Pilot and Drone and robotics engineering\./u, plan.message);
 });
 
 test("w16 A: a flagged thread, stress words or a student with a finished assessment get no list", async () => {
