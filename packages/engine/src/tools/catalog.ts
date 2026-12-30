@@ -812,21 +812,34 @@ const CLS_HI = String.raw`(?:(?:कक्षा|क्लास)\s*(?<n1>${DIG})
 const YOU_EN = String.raw`you(?:['\u2019]re|\s+are)\s+(?:currently\s+|now\s+|still\s+|already\s+)?(?:in\s+)?`;
 const SINCE_EN = String.raw`(?:since|as|because|given\s+that|now\s+that)\s+`;
 const classPlain = (s: string): number => Number(s.replace(/[\u0966-\u096F]/gu, (d) => String(d.charCodeAt(0) - 0x966)));
+/** Index = the class: how each class is said in words, in the three languages. */
+const CLASS_SAID: readonly RegExp[] = [/^$/u, ...(["first|one|पहली|pehli", "second|two|दूसरी|dusri|doosri", "third|three|तीसरी|teesri|tisri", "fourth|four|चौथी|chauthi", "fifth|five|पांचवीं|पाँचवीं|पांचवी|पाँचवी|paa?nchvi?n?", "sixth|six|vi|छठी|chh?athi",
+  "seventh|seven|vii|सातवीं|सातवी|saa?tvi?n?|saatvee?n?", "eighth|eight|viii|आठवीं|आठवी|aa?thvi?n?|aathvee?n?", "ninth|nine|ix|नौवीं|नौवी|नवीं|नवी|nauvi?n?|nauvee?n?", "tenth|ten|x|दसवीं|दसवी|dasvi?n?|dasvee?n?", "eleventh|eleven|xi|ग्यारहवीं|ग्यारहवी|gya?rah?vi?n?|gyarahvee?n?",
+  "twelfth|twelve|xii|plus\\s+two|\\+\\s?2|बारहवीं|बारहवी|barah?vi?n?|baa?rah?vee?n?"].map((w) => new RegExp(`^(?:(?:class|grade|std\\.?|standard|कक्षा|क्लास)\\s*)?(?:${w})$`, "u")))];
+const CLASS_SAID_RE = new RegExp(String.raw`(?<![\p{L}\p{M}\d])(?:(?:class|grade|std\.?|standard|कक्षा|क्लास)\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|vi{0,3}|ix|x|xi{1,2})|(?:sixth|seventh|eighth|ninth|tenth|eleventh|twelfth)|xi{1,2}|plus\s+two|\+\s?2|(?:paa?nch|saa?t|aa?th|nau|das|gya?rah?|baa?rah?)v(?:in?|een?)|(?:पांच|पाँच|सात|आठ|नौ|न|दस|ग्यारह|बारह)(?:वीं|वी)|छठी)(?![\p{L}\p{M}\d])`, "giu");
 export function classNumbersIn(text: string): number[] {
   const found: { at: number; n: number }[] = [];
   const t = text.normalize("NFKC");
   for (const re of [/(?:class|grade|std|standard|कक्षा|क्लास)\s*[:=]?\s*(?<n>[\d\u0966-\u096F]{1,2})(?![\p{L}\p{M}\d])/giu, /(?<![\p{L}\p{M}\d.])(?<n>[\d\u0966-\u096F]{1,2})\s*(?:st|nd|rd|th|वीं|वी)(?![\p{L}\p{M}])/giu])
     for (const m of t.matchAll(re)) { const n = classPlain(m.groups!.n!); if (n >= 1 && n <= 12) found.push({ at: m.index!, n }); }
+  // 30 Dec (w16 review): the class said in words ("class eleven", "XI", "plus two", "barahvi", "बारहवीं") counts as said too
+  for (const m of t.replace(/\u093C/gu, "").matchAll(CLASS_SAID_RE)) { const n = CLASS_SAID.findIndex((re) => re.test(m[0].toLowerCase().trim())); if (n > 0) found.push({ at: m.index!, n }); }
   return [...new Set(found.sort((a, b) => a.at - b.at).map((f) => f.n))];
 }
-type ClassFix = { re: RegExp; to: "" | "sentence" | "article" | "your" };
+type ClassFix = { re: RegExp; to: "" | "sentence" | "article" | "your" | "lead" };
 const CLASS_FIXES: readonly ClassFix[] = [
-  { re: new RegExp(String.raw`^(?:${SINCE_EN}|being\s+)?${YOU_EN}${CLS_EN}\s*,\s*(?:so\s+|and\s+)?`, "iu"), to: "" },
+  // the sentence that says only the class goes whole; "Since you are in Class 10 and want ..." keeps its other half
+  { re: new RegExp(String.raw`^${SINCE_EN}${YOU_EN}${CLS_EN}(?:\s+(?:now|right\s+now))?\s*[.!]?$`, "iu"), to: "sentence" },
+  { re: new RegExp(String.raw`^(?<lead>${SINCE_EN}you)(?:['\u2019]re|\s+are)\s+(?:currently\s+|now\s+|still\s+|already\s+)?(?:in\s+)?${CLS_EN}\s*,?\s+and\s+(?=(?:want|like|love|enjoy|need|have|plan|prefer|hope|wish)(?![\p{L}]))`, "iu"), to: "lead" },
+  { re: new RegExp(String.raw`^(?<lead>${SINCE_EN}you(?:['\u2019]re|\s+are))\s+(?:currently\s+|now\s+|still\s+|already\s+)?(?:in\s+)?${CLS_EN}\s*,?\s+and\s+(?=(?:interested|good|keen|curious|planning|looking|preparing|aiming|thinking|unsure|not|already|still)(?![\p{L}]))`, "iu"), to: "lead" },
+  { re: new RegExp(String.raw`^(?:${SINCE_EN})?${YOU_EN}${CLS_EN}\s*,(?!\s*(?:so\s+)?(?:and|but|or|while|whereas|though|although|yet)(?![\p{L}]))\s*(?:so\s+)?`, "iu"), to: "" },
+  { re: new RegExp(String.raw`^${SINCE_EN}${YOU_EN}${CLS_EN}\s+(?=(?:you|your|it|this|these|the|there|we|i)(?![\p{L}]))`, "iu"), to: "" },
+  { re: new RegExp(String.raw`^being\s+in\s+${CLS_EN}\s*,(?!\s*(?:and|but|or|while|whereas|though|although|yet)(?![\p{L}]))\s*`, "iu"), to: "" },
   { re: new RegExp(String.raw`\s*,\s*${SINCE_EN}${YOU_EN}${CLS_EN}\s*(?=,)`, "iu"), to: "" },
   { re: new RegExp(String.raw`\s*,?\s*${SINCE_EN}${YOU_EN}${CLS_EN}\s*(?=[.!?]?$)`, "iu"), to: "" },
   { re: new RegExp(String.raw`^${YOU_EN}${CLS_EN}(?:\s+(?:now|right\s+now))?\s*[.!]?$`, "iu"), to: "sentence" },
   { re: new RegExp(String.raw`(?<![\p{L}\p{M}])(?<art>an?)\s+${CLS_EN}\s+student(?![\p{L}\p{M}])`, "giu"), to: "article" },
-  { re: new RegExp(String.raw`(?<![\p{L}\p{M}])your\s+${CLS_EN}\s+(?=\p{L})`, "giu"), to: "your" },
+  { re: new RegExp(String.raw`(?<![\p{L}\p{M}])(?<your>your)\s+${CLS_EN}\s+(?=\p{L})`, "giu"), to: "your" },
   { re: new RegExp(String.raw`^(?:kyunki|kyonki|chunki|jab\s+aap)\s+aap\s+(?:abhi\s+)?${CLS_EN}\s*(?:mein|me|main)\s+(?:hain|ho|hai)\s*,?\s*(?:toh\s+|to\s+|isliye\s+)?`, "iu"), to: "" },
   { re: new RegExp(String.raw`^aap\s+(?:abhi\s+)?${CLS_EN}\s*(?:mein|me|main)\s+(?:hain|ho)\s*[.!]?$`, "iu"), to: "sentence" },
   { re: new RegExp(String.raw`^aap\s+(?:abhi\s+)?${CLS_EN}\s*(?:mein|me|main)\s+(?:hain|ho)\s*,\s*(?:toh|to|isliye)\s+`, "iu"), to: "" },
@@ -844,7 +857,7 @@ export function withoutAssumedClass(text: string, given: readonly number[]): str
       const n = classPlain(m.groups?.n1 ?? m.groups?.n2 ?? "");
       if (Number.isNaN(n) || given.includes(n)) continue;
       if (to === "sentence") return undefined;
-      const head = to === "article" ? s.replace(re, (all: string, ...a: unknown[]) => { const g = a.at(-1) as { art: string }; void all; return `${g.art[0] === "A" ? "A" : "a"} student`; }) : to === "your" ? s.replace(re, "your ") : s.replace(re, "");
+      const head = to === "article" ? s.replace(re, (all: string, ...a: unknown[]) => { const g = a.at(-1) as { art: string }; void all; return `${g.art[0] === "A" ? "A" : "a"} student`; }) : to === "your" ? s.replace(re, (all: string, ...a: unknown[]) => { void all; return `${(a.at(-1) as { your: string }).your} `; }) : to === "lead" ? s.replace(re, `${m.groups!.lead!} `) : s.replace(re, "");
       s = head.replace(/^\s+/u, "").replace(/^\p{Ll}/u, (c) => (m.index === 0 && to === "" ? c.toUpperCase() : c));
     }
     return s;
@@ -857,11 +870,16 @@ export function withoutAssumedClass(text: string, given: readonly number[]): str
  */
 const GAP_W = String.raw`(?:gaps?|break|गैप|ब्रेक)`;
 const DUR_W = String.raw`(?<![\p{L}\p{M}\d])(?:\d+|one|two|three|four|five|six|seven|a|half|ek|do|teen|char|paanch|saade|dedh|एक|दो|तीन|चार|पांच|पाँच|आधा|डेढ़)\s*[- ]?(?:years?|yrs?|months?|weeks?|saal|sal|mahine?|mahina|din|साल|महीने?|वर्ष|सप्ताह)(?![\p{L}\p{M}])`;
-const GAP_SAID_RE = new RegExp(String.raw`${DUR_W}[^.?!।\n]{0,45}(?<![\p{L}\p{M}])${GAP_W}(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])${GAP_W}(?![\p{L}\p{M}])[^.?!।\n]{0,45}${DUR_W}`, "iu");
+/** The length must belong to the gap itself ("a 6 month gap", "gap of two years", "1 saal ka gap", "my gap is 2 years"): an age, years of work or a course length beside the word "gap" is not its length. */
+const GAP_SAID_RE = new RegExp(String.raw`${DUR_W}\s*-?\s*(?:(?:ka|ki|of|का|की|long|study|academic|education|career|drop)\s+){0,2}${GAP_W}(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])${GAP_W}\s*[:=]?\s*(?:(?:is|was|of|for|about|around|almost|nearly|only|just|lasted|hai|tha|liya|ka|mera|लगभग|है|था|का)\s+){0,3}${DUR_W}`, "iu");
+/** Someone else's gap is not the student's. */
+const GAP_OTHER_RE = /(?<![\p{L}\p{M}])(?:friends?|brothers?|sisters?|cousins?|son|daughter|he|she|his|her|their|dost|bhai|behen|behan|bahan|cousin|uska|uski|unka|beta|beti)(?![\p{L}\p{M}])|दोस्त|भाई|बहन|बेटा|बेटी|(?<![\p{L}\p{M}])(?:उसका|उसकी|उनका)(?![\p{L}\p{M}])/iu;
 const GAP_LEN_ASK_RE = new RegExp(String.raw`(?<![\p{L}\p{M}])${GAP_W}(?![\p{L}\p{M}])`, "iu");
 const GAP_LEN_WORD_RE = /(?<![\p{L}\p{M}])(?:how\s+long|how\s+many\s+(?:years?|months?)|length|duration|kitne\s+(?:saal|sal|mahine|din|time|samay|varsh)|kitna\s+(?:lamba|samay|time))(?![\p{L}\p{M}])|कितने|कितना/iu;
 const GAP_MORE_RE = /(?<![\p{L}\p{M}])(?:and|aur|or|ya|why|kyun|which|kaun|kaunsa)(?![\p{L}\p{M}])|और|या|क्यों|कौन|,/iu;
-export const gapLengthSaid = (text: string): boolean => GAP_SAID_RE.test(text.normalize("NFC"));
+export const gapLengthSaid = (text: string): boolean => text.normalize("NFC").split(/[\n.?!।]+/u).some((x) => GAP_SAID_RE.test(x) && !GAP_OTHER_RE.test(x));
+/** A button that is only a length of time ("Less than a year", "Ek se do saal"): the answer to the question that was taken out. */
+export const isLengthLabel = (label: string): boolean => label.trim().split(/\s+/u).length <= 6 && /(?<![\p{L}\p{M}])(?:years?|months?|weeks?|saal|sal|mahin[ae])(?![\p{L}\p{M}])|साल|महीन|वर्ष/iu.test(label) && !/[?？]|(?<![\p{L}\p{M}])(?:gap|course|plan|this|next|which|final|first)(?![\p{L}\p{M}])/iu.test(label);
 export function withoutTakenGapQuestion(message: string, _lang: Lang, said: string, saidEarlier = false): string {
   if (!/[?？]/u.test(message) || !(saidEarlier || gapLengthSaid(said))) return message;
   const out = message.split("\n").map((line) => line.split(/(?<=[.!?।？])\s+/u).filter((x) => {

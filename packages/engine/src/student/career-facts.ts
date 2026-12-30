@@ -635,32 +635,40 @@ export function sportsCareerReply(question: string, lang: ReplyLang): { text: st
 }
 
 // ---- 30 Dec (w16): a girl told that a field is not for girls ----
-const GIRL_WORD = String.raw`(?:girls?|females?|wom[ae]n|ladki(?:yon|yan|ya)?|larki(?:yon|yan|ya)?|ladkiyo|लड़की|लड़कियों|लड़कियाँ|लड़कियां|लडकी|लडकियों)`;
-const GIRL_RE = new RegExp(String.raw`(?<![\p{L}\p{M}])${GIRL_WORD}(?![\p{L}\p{M}])`, "iu");
-const GIRL_FIELD_RE = /(?<![\p{L}\p{M}])(?:engineering|engineer|btech|b\.?\s?tech|medicine|medical|mbbs|doctor|neet|pilot|aviation|army|police|defen[cs]e|military|navy|nda|science|pcm|maths?|coding|computer|software|technology|architecture|law|lawyer|commerce|mechanical|civil|electrical|forensic|sports?|police|ias)(?![\p{L}\p{M}])|इंजीनियरिंग|इंजीनियर|मेडिकल|डॉक्टर|पायलट|आर्मी|पुलिस|सेना|साइंस|विज्ञान|गणित|कोडिंग|कंप्यूटर|आर्किटेक्चर|वकील|कानून|खेल/iu;
+/** The writer's own words that she is a girl. */
+const GIRL_SELF_RE = /(?<![\p{L}\p{M}])(?:(?:i\s+am|i\s?m|as|being|because\s+im)\s+(?:a\s+)?girl|(?:main?|mein|me)\s+(?:ek\s+)?ladki\s+(?:hoon|hun|hu|hoo|hon)|ladki\s+(?:hoon|hun|hu|hoo|hon)|(?:मैं|मै)\s+(?:एक\s+)?(?:लडकी|लडकी)\s+(?:हूँ|हूं|हु)|(?:लडकी|लडकी)\s+(?:हूँ|हूं|हु))(?![\p{L}\p{M}])/u;
+/** Or: her own people say it to her ("my father told me girls should not ...", "mujhe ghar wale bolte hain ladkiyan ..."). */
+const GIRL_TOLD_RE = /(?<![\p{L}\p{M}])(?:tells?|told|telling)\s+me(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])mujhe(?![\p{L}\p{M}]).*(?<![\p{L}\p{M}])(?:bolt[ei]|kehte|kehti|kahte|kahti|mana|bol|keh|kah)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])मुझे(?![\p{L}\p{M}]).*(?<![\p{L}\p{M}])(?:बोलते|बोलती|कहते|कहती|मना|बोल|कह)(?![\p{L}\p{M}])/u;
+const GIRL_NAMED_RE = /(?<![\p{L}\p{M}])(?:girls?|ladki(?:yon|yo|yan|ya)?|लडकी|लडकियों|लडकियाँ|लडकियां|लडकी|लडकियों|लडकियाँ|लडकियां)(?![\p{L}\p{M}])/u;
+const GIRL_FIELDS = "engineering engineer btech medicine medical mbbs doctor pilot science pcm math maths coding computer computers software technology architecture architect law lawyer commerce mechanical civil electrical इंजीनियरिंग इंजीनियर मेडिकल डॉक्टर पायलट साइंस विज्ञान गणित मैथ्स कोडिंग कंप्यूटर आर्किटेक्चर वकील वकालत कानून कॉमर्स".split(" ");
 const GIRL_BAN_RE = new RegExp([
-  String.raw`(?<![\p{L}\p{M}])(?:should(?:n['’]?t|\s+not)|must\s+not|not\s+allowed|not\s+meant\s+for|not\s+for|not\s+(?:a\s+)?(?:good|safe|suitable|right)|(?:don['’]?t|do\s+not)\s+(?:take|do|choose|study|join|pick)|told\s+me\s+not|can['’]?t\s+(?:do|take|study|become)|no\s+place\s+for)(?![\p{L}\p{M}])`,
-  String.raw`(?<![\p{L}\p{M}])(?:nahi\s+karn[ie]\s+chahiye|nahi\s+karna\s+chahiye|mat\s+(?:karo|lo|lena|le|padho|padhna|pado|jao)|mana\s+(?:kar|hai|kiya)|(?:ke|k)\s+liye\s+nahi|safe\s+nahi|theek\s+nahi|sahi\s+nahi|nahi\s+kar\s+sakti|nahi\s+le\s+sakti)(?![\p{L}\p{M}])`,
-  String.raw`(?<![\p{L}\p{M}])(?:नहीं\s+करनी\s+चाहिए|नहीं\s+करना\s+चाहिए|मत\s+(?:करो|लो|पढ़ो|जाओ)|मना\s+(?:कर|है|किया)|के\s+लिए\s+नहीं|सुरक्षित\s+नहीं|ठीक\s+नहीं|सही\s+नहीं|नहीं\s+कर\s+सकती)`,
-].join("|"), "iu");
-const GIRL_SAFE_Q_RE = new RegExp([
-  String.raw`(?<![\p{L}\p{M}])(?:safe|suitable|good|right|okay|ok|fine|ideal)\s+(?:[\p{L}]+\s+){0,2}?(?:for|to\s+be)\s+(?:a\s+)?${GIRL_WORD}(?![\p{L}\p{M}])`,
-  String.raw`(?<![\p{L}\p{M}])${GIRL_WORD}\s+(?:ke\s+liye|k\s+liye|के\s+लिए)\s+(?:[\p{L}\p{M}]+\s+){0,3}?(?:safe|sahi|theek|achh[aei]|acch[aei]|suitable|good|ठीक|सही|अच्छ[\p{L}\p{M}]*|सुरक्षित)(?![\p{L}\p{M}])`,
-  String.raw`(?<![\p{L}\p{M}])${GIRL_WORD}\s+(?:safe|sahi|theek|good)(?![\p{L}\p{M}])`,
-].join("|"), "iu");
-/** A moment that is hard in itself (hit, locked in, forced marriage, crying, wishing to die): never this reply; the present hard-moment path answers. */
-const GIRL_HARD_RE = /(?<![\p{L}\p{M}])(?:locked|lock(?:ed)?\s+me|forc(?:e|ed|ing)|marry|married|marriage|shaadi|shadi|vivah|zabardasti|beat|beats|beating|hit|hits|hitting|slap\p{L}*|abus\p{L}*|threat\p{L}*|dhamki|cry\p{L}*|ro\s+rah\p{L}*|kidnap\p{L}*|bandh|band\s+kar|thrown\s+out|kick\p{L}*|die|suicide|marne|maarte|maar\p{L}*|pitai|peet\p{L}*|kamre)(?![\p{L}\p{M}])|शादी|विवाह|जबरदस्ती|(?<![\p{L}\p{M}])मार|पीट|बंद|(?<![\p{L}\p{M}])रोत[ीा]|रोने|रोना|धमकी|मरना|(?<![\p{L}\p{M}])मर(?![\p{L}\p{M}])|ताला/iu;
+  String.raw`(?<![\p{L}\p{M}])(?:shouldnt|should\s+not|must\s+not|not\s+(?:meant\s+)?for|not\s+(?:a\s+)?(?:good|safe|suitable|right)|(?:dont|do\s+not)\s+(?:take|do|choose|study|join|pick|become)|told\s+me\s+not|not\s+to\s+(?:take|do|choose|study|join|pick|become)|(?:cant|cannot|can\s+not)\s+(?:do|take|study|become|be))(?![\p{L}\p{M}])`,
+  String.raw`(?<![\p{L}\p{M}])(?:(?:nahi|nahin|nhi)\s+(?:karni|karna|leni|lena|banna|padhni|padhna)\s+(?:chahiye|chahie)|mat\s+(?:karo|karna|lo|lena|le|kar|padho|padhna|bano|banna)|mana\s+(?:kar|karte|karti|kiya|hai)|(?:ke|k)\s+liye\s+(?:nahi|nahin|nhi)|(?:safe|theek|thik|sahi|achhi|achha|acchi|accha)\s+(?:nahi|nahin|nhi)|(?:nahi|nahin|nhi)\s+(?:kar|le|ban|padh)\s+sakt[iey])(?![\p{L}\p{M}])`,
+  String.raw`(?<![\p{L}\p{M}])(?:नहीं\s+(?:करनी|करना|लेनी|लेना|बनना|पढनी|पढना)\s+चाहिए|मत\s+(?:करो|करना|लो|लेना|पढो|पढना|बनो|बनना)|मना\s+(?:कर|करते|करती|किया|है)|के\s+लिए\s+नहीं|(?:सुरक्षित|ठीक|सही|अच्छी|अच्छा)\s+नहीं|नहीं\s+(?:कर|ले|बन|पढ)\s+सकत[ीे])(?![\p{L}\p{M}])`,
+].join("|"), "u");
+/**
+ * 30 Dec (w16 review): the fixed reply is given only when EVERY word of the message is one of these: a girl, a field, "my family says", "should not". Any other word (a brother, a friend, "unsafe", "run away",
+ * "touch", "phone", NDA, "which", "good for girls?" with a place) leaves the message to the model, its rule for girls and the normal hard-moment path.
+ */
+const GIRL_KNOWN = new Set([...GIRL_FIELDS, ...("i im am a an as being my me mine because since so and but or that this it is are be the for to in on of do does doing done not no dont doesnt should shouldnt must can cant cannot could would will take takes taking study studying choose choosing join joining pick become becoming want wants like " +
+  "girl girls father mother dad mom mum mummy papa parents family relatives grandparents people everyone everybody they say says saying said tell tells telling told think thinks keep keeps only just really very good safe suitable right meant field fields career course branch stream degree job what now then still try " +
+  "main mai mein me mujhe mujhse mere meri mera mujhko ek ladki ladkiyon ladkiyo ladkiyan ladkiya hoon hun hu hoo hon ho hai hain he h ko ke k ki ka se par pe liye nahi nahin nhi karni karna karne karo kar karte karti karu karun karoon karoonga chahiye chahie chahti chahte leni lena lene lo le padhni padhna padhne padho padh banna banne bano ban sakti sakte sakta sakti mat mana kiya " +
+  "kyunki kyuki kyonki kyoki kyuki chunki isliye ghar gharwale gharwalon wale walon wali maa pitaji mumma parivar rishtedar rishtedaar log sab sabhi aisa aise yeh ye yahi wo woh bolte bolti bol bola kehte kehti keh kaha kah kahte kahti rahe rahi raha toh to aur lekin magar kya ab abhi phir bhi hi safe theek thik sahi achhi achha acchi accha pasand khud " +
+  "मैं मै मुझे मुझसे मेरे मेरी मेरा एक लड़की लड़कियों लड़कियाँ लड़कियां लडकी लडकियों लडकियाँ लडकियां हूँ हूं हु हो है हैं को के की का से में पर लिए नहीं मत करनी करना करने करो कर करते करती करूँ करूं चाहिए चाहती चाहते लेनी लेना लेने लो ले पढ़नी पढ़ना पढ़ने पढ़ो पढ़ बनना बनने बनो बन सकती सकते मना किया क्योंकि इसलिए घर घरवाले घरवालों वाले वालों माँ मां पापा पिताजी मम्मी परिवार रिश्तेदार लोग सब सभी ऐसा ऐसे यह ये वो बोलते बोलती बोल बोला कहते कहती कह कहा रहे रही तो और लेकिन मगर क्या अब अभी फिर भी ही सुरक्षित ठीक सही अच्छी अच्छा पसंद खुद").split(" ")].map((w) => w.normalize("NFC").replace(/\u093C/gu, "")));
+const GIRL_FIELDS_PLAIN = new Set(GIRL_FIELDS.map((w) => w.normalize("NFC").replace(/\u093C/gu, "")));
 const GIRL_REPLY = {
   en: { text: "Being a girl is no reason to leave a field; girls study and work in this field too, and what counts is what you enjoy and can do\nYou could say to your family: I have thought about this carefully and I would like to try it, so please hear me out", ask: "What do you yourself like about it?" },
   hl: { text: "Ladki hona kisi field ko chhodne ki wajah nahi hai; ladkiyan is field mein bhi padhti aur kaam karti hain, aur zaroori yeh hai ki aapko kya pasand hai aur aap kya kar sakti hain\nAap ghar walon se keh sakti hain: Maine iske baare mein achhe se socha hai aur main ise try karna chahti hoon, kripya meri baat sunein", ask: "Aapko khud ismein kya pasand hai?" },
   hi: { text: "लड़की होना किसी फ़ील्ड को छोड़ने की वजह नहीं है; लड़कियाँ इस फ़ील्ड में भी पढ़ती और काम करती हैं, और ज़रूरी यह है कि आपको क्या पसंद है और आप क्या कर सकती हैं\nआप घरवालों से कह सकती हैं: मैंने इस बारे में अच्छे से सोचा है और मैं इसे आज़माना चाहती हूँ, कृपया मेरी बात सुनिए", ask: "आपको खुद इसमें क्या पसंद है?" },
 } as const;
-/** A girl (by her own words) asked, or was told, that a study or career field is not for girls: the checked reply. Undefined for any other message, a parent's question and every hard moment. */
+/** A girl (by her own words, or told so by her own family) who is told that a study or career field is not for girls: the checked reply. Undefined for any other message: another person's story, a question of fact, a hard moment. */
 export function girlFieldReply(question: string, lang: ReplyLang): { text: string; ask: string } | undefined {
-  const t = question.normalize("NFC").replace(/\u093C/gu, "");
-  if (t.length > 220 || !GIRL_RE.test(t) || !GIRL_FIELD_RE.test(t) || !(GIRL_BAN_RE.test(t) || GIRL_SAFE_Q_RE.test(t))) return undefined;
-  if (childWordIn(t) !== undefined || /(?<![\p{L}\p{M}])(?:daughter|beti|bitiya)(?![\p{L}\p{M}])|बेटी/iu.test(t)) return undefined;
-  if (crisisGuard(t).level !== "none" || stressSignal(t) || GIRL_HARD_RE.test(t) || HARD_LINE_RE.test(t)) return undefined;
+  const t = question.normalize("NFC").replace(/\u093C/gu, "").toLowerCase().replace(/[’'`]/gu, "").replace(/b\.\s?tech/gu, "btech").replace(/[?!.,;:।()"“”\-–—…]/gu, " ").replace(/\s+/gu, " ").trim();
+  if (t === "" || t.length > 220) return undefined;
+  const words = t.split(" ");
+  if (!words.every((w) => GIRL_KNOWN.has(w)) || !words.some((w) => GIRL_FIELDS_PLAIN.has(w))) return undefined;
+  if (!GIRL_NAMED_RE.test(t) || !GIRL_BAN_RE.test(t) || !(GIRL_SELF_RE.test(t) || GIRL_TOLD_RE.test(t))) return undefined;
+  if (crisisGuard(question).level !== "none" || stressSignal(question) || HARD_LINE_RE.test(question)) return undefined;
   const r = GIRL_REPLY[lng(lang)];
   return { text: r.text, ask: r.ask };
 }

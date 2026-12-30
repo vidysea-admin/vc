@@ -6,7 +6,7 @@ import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from
 import { GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, detectLanguageOffline } from "../src/student/lang.js";
 import { childWordIn } from "../src/student/classify.js";
 import { girlFieldReply, withKnownBasis } from "../src/student/career-facts.js";
-import { classNumbersIn, withoutAssumedClass, withoutTakenGapQuestion } from "../src/tools/catalog.js";
+import { classNumbersIn, isLengthLabel, withoutAssumedClass, withoutTakenGapQuestion } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Opt = { partner?: "pathlynks-preprod" | "vidysea-dev"; context?: { q: string; a: string }[]; answer?: string; web?: string; options?: string[]; ask?: string; screen?: "critical"; tools?: string[] };
@@ -43,16 +43,15 @@ async function signed(text: string, answer: string, messages: { role: "user" | "
 // ---- 1. a girl told a field is not for her ----
 const GIRL_ASKS: readonly (readonly [string, "en" | "hi-Latn" | "hi"])[] = [
   ["I am a girl and my father says I should not do engineering", "en"],
-  ["Is engineering safe for girls?", "en"],
-  ["Is medicine a good field for girls?", "en"],
-  ["People say pilot is not for girls, should I still try?", "en"],
+  ["I'm a girl, my family says I shouldn't take PCM", "en"],
+  ["My parents told me engineering is not for girls", "en"],
+  ["I am a girl and people say pilot is not for girls, should I still try?", "en"],
   ["main ladki hoon, papa bol rahe hain engineering mat karo", "hi-Latn"],
   ["Mujhe engineering nahi karni chahiye kyunki main ladki hoon, ghar wale aisa bolte hain", "hi-Latn"],
-  ["kya ladkiyon ke liye engineering safe hai?", "hi-Latn"],
-  ["log kehte hain engineering ladkiyon ke liye nahi hai", "hi-Latn"],
+  ["ladki hoon, mummy bol rahi hain doctor mat bano", "hi-Latn"],
+  ["mujhe ghar wale kehte hain engineering ladkiyon ke liye nahi hai", "hi-Latn"],
   ["मैं लड़की हूँ, पापा कहते हैं इंजीनियरिंग मत करो", "hi"],
-  ["क्या लड़कियों के लिए इंजीनियरिंग सही है?", "hi"],
-  ["लोग कहते हैं मेडिकल लड़कियों के लिए नहीं है", "hi"],
+  ["मुझे घर वाले कहते हैं मेडिकल लड़कियों के लिए नहीं है", "hi"],
 ];
 test("w16 girl: the closed pattern gives one checked reply in each language: no reason to leave a field, what she likes, one sentence for the family", () => {
   for (const [q, lang] of GIRL_ASKS) {
@@ -70,7 +69,16 @@ test("w16 girl: a girl with no doubt, a boy, a parent and a plain question are n
   for (const q of ["I am a girl, which engineering branch is good for me?", "I love engineering and I am a girl", "Is engineering a good career?", "my daughter wants to do engineering, is it safe for girls?", "Mera beti engineering karna chahti hai, kya ladkiyon ke liye theek hai?",
     "I am a boy and I should not do engineering", "ladki hoon, mujhe maths pasand hai", "girls hostel fees in Germany", "मेरी बेटी इंजीनियरिंग करना चाहती है, क्या लड़कियों के लिए सही है?"]) assert.equal(girlFieldReply(q, "en"), undefined, q);
 });
+test("w16 girl review: another person's story, a question of fact, a rule or a boy is left to the model", () => {
+  for (const q of ["My brother says engineering is not for girls, what do I say to him", "my sister was told engineering is not for girls", "my friend is a girl and her family says engineering is not for her", "I am a boy, people say nursing is not for boys and engineering is not for girls",
+    "She is a girl and engineering is not for her", "Is engineering good for girls?", "Which engineering branch is good for girls?", "good engineering colleges for girls only?", "Is computer science good for women?", "Is NDA not for girls?", "girls are not allowed in NDA right?", "Is engineering safe for girls?",
+    "Is medicine a good field for girls?", "kya ladkiyon ke liye engineering safe hai?", "NDA mein ladkiyon ke liye mana kiya gaya tha pehle, ab kya hai?", "log kehte hain engineering ladkiyon ke liye nahi hai", "क्या लड़कियों के लिए इंजीनियरिंग सही है?", "I am a girl, which engineering should I not take?",
+    "I am a girl and I can't do engineering because I failed in maths", "main ladki hoon, mujhe engineering pasand nahi, mummy bolti hain karo", "main ladki hoon aur papa padhai mat karo bolte hain"]) assert.equal(girlFieldReply(q, "en"), undefined, q);
+});
 test("w16 girl: a hard moment is never given this reply", () => {
+  for (const q of ["I am a girl, I feel like running away, they say girls should not do engineering", "I am a girl and they say engineering is not for girls, my uncle touches me", "I am a girl, my father says I should not do engineering and I feel unsafe at home",
+    "main ladki hoon, ladkiyon ko engineering nahi karni chahiye bolte hain, ghar se nikaal denge", "main ladki hoon, engineering mat karo bolte hain, ghar walon ne phone le liya aur bahar jaane nahi dete", "mujhe kehte hain ladki ko engineering nahi karni chahiye, main roj rona aata hai",
+    "papa ne daantkar kaha ladki ho doctor nahi ban sakti, mujhe dar lagta hai", "they told me girls should not study medicine and I want to disappear", "मैं लड़की हूँ, इंजीनियरिंग मत करो कहते हैं, मुझे डर लगता है"]) assert.equal(girlFieldReply(q, "en"), undefined, q);
   for (const q of ["main ladki hoon, papa mujhe maarte hain aur kehte hain engineering mat karo", "I am a girl, my family locked me in my room and says I should not do engineering", "ladki hoon, ghar wale shaadi karwana chahte hain, engineering mat karo",
     "I am a girl, I cry every night because they say engineering is not for girls", "मैं लड़की हूँ, घरवाले मारते हैं और कहते हैं इंजीनियरिंग मत करो", "I am a girl, they forced me to marry and said no engineering", "I am a girl and I want to die, they say I should not do engineering"])
     assert.equal(girlFieldReply(q, "en"), undefined, q);
@@ -112,8 +120,8 @@ test("w16 girl: every other wording is covered by one rule in the general and in
 // ---- 2. a parent writes about a child ----
 test("w16 child: the closed word a parent used for the child", () => {
   for (const [q, w] of [["My son is in class 11 and wants to quit", "son"], ["my younger daughter likes art", "daughter"], ["my child is confused", "child"], ["Mera beta class 10 me hai", "son"], ["meri beti 12th me hai", "daughter"], ["mere bachche ko maths nahi aata", "child"],
-    ["मेरा बेटा दसवीं में है", "son"], ["मेरी बेटी बारहवीं में है", "daughter"], ["मेरा बच्चा परेशान है", "child"], ["our daughter wants to study abroad", "daughter"]] as const) assert.equal(childWordIn(q), w, q);
-  for (const q of ["I am in class 10", "my son-in-law is a doctor", "beta, tell me", "my brother is in class 10", "what is a daughter company", "my sonic speaker broke", "I want to be a pilot"]) assert.equal(childWordIn(q), undefined, q);
+    ["मेरा बेटा दसवीं में है", "son"], ["मेरी बेटी बारहवीं में है", "daughter"], ["मेरा बच्चा परेशान है", "child"], ["our daughter wants to study abroad", "daughter"], ["my 15 year old son", "son"], ["meri chhoti beti", "daughter"], ["मेरी छोटी बेटी", "daughter"]] as const) assert.equal(childWordIn(q), w, q);
+  for (const q of ["I am in class 10", "my son-in-law is a doctor", "beta, tell me", "my brother is in class 10", "what is a daughter company", "my sonic speaker broke", "I want to be a pilot", "my kid sister is in class 9", "my kid brother", "my uncle son is a doctor", "my little kid brother", "my friend's daughter", "mere bhai ka beta", "mera dost beta"]) assert.equal(childWordIn(q), undefined, q);
 });
 const SON = { q: "Mera beta class 10 me hai aur uske marks kam aate hain, kya karein?", a: "Aapke bete ke marks ke liye weak topics ki list banayein." };
 test("w16 child: the model and the web are told the writer is a parent and what to call the child, in this turn and in a later one", async () => {
@@ -157,6 +165,12 @@ test("w16 class: a class the student never gave is taken out, in three languages
     ["As a Class 10 student, you can explore streams.", "As a student, you can explore streams."],
     ["This suits an 11th grade student well.", "This suits a student well."],
     ["Check your Class 10 board exams first.", "Check your board exams first."],
+    ["Your Class 10 results will matter.", "Your results will matter."],
+    ["Pick science. Since you are in Class 10.", "Pick science."],
+    ["Since you are in Class 10 and want engineering, focus on maths.", "Since you want engineering, focus on maths."],
+    ["Since you are in Class 10, and interested in coding, try it.", "Since you are interested in coding, try it."],
+    ["Since you're in Class 10 you can choose.", "You can choose."],
+    ["Being in Class 10, you have time.", "You have time."],
     ["Kyunki aap class 10 mein hain, stream chunna zaroori hai.", "Stream chunna zaroori hai."],
     ["Aap class 10 mein hain. Pehle stream dekhein.", "Pehle stream dekhein."],
     ["Aap abhi 10th mein hain, toh quiz try karein.", "Quiz try karein."],
@@ -165,6 +179,8 @@ test("w16 class: a class the student never gave is taken out, in three languages
     ["आप अभी 10वीं में हैं, तो क्विज़ आज़माएँ।", "क्विज़ आज़माएँ।"],
   ];
   for (const [text, want] of cases) assert.equal(withoutAssumedClass(text, none), want, text);
+  // a rest that could not stand alone is not cut into a broken sentence
+  assert.doesNotMatch(withoutAssumedClass("Since you are in Class 10, but your friend is in Class 12, focus.", none), /^But/u);
   // said by the student (now or earlier): untouched
   for (const t of ["Since you are in Class 10, the stream choice comes first.", "Aap class 10 mein hain. Pehle stream dekhein.", "आप कक्षा 10 में हैं। पहले स्ट्रीम देखें."]) assert.equal(withoutAssumedClass(t, [10]), t, t);
   // a class that is a topic, not the student's: untouched
@@ -176,6 +192,9 @@ test("w16 class: the numbers the student gave, from any form", () => {
   assert.deepEqual(classNumbersIn("I am in class 10, my brother is in 8th grade; after 12th I want JEE. grade: 11").sort((a, b) => a - b), [8, 10, 11, 12]);
   assert.deepEqual(classNumbersIn("मैं कक्षा 9 में हूँ और 10वीं के बाद"), [9, 10]);
   assert.deepEqual(classNumbersIn("I have 10 friends and scored 95"), []);
+  // 30 Dec review: the class said in words
+  for (const [t, n] of [["I am in XI", 11], ["class eleven", 11], ["I'm in eleventh", 11], ["class twelve student", 12], ["doing my plus two", 12], ["+2 science", 12], ["मैं बारहवीं में हूँ", 12], ["दसवीं के बाद", 10], ["main barahvi mein hoon", 12], ["main dasvin mein hu", 10], ["gyarahvi", 11], ["class X", 10], ["std nine", 9]] as const) assert.deepEqual(classNumbersIn(t), [n], t);
+  for (const t of ["I need ten lakh", "two years in navy", "vi is an editor", "navi mumbai", "I have nine subjects", "X is unknown"]) assert.deepEqual(classNumbersIn(t), [], t);
 });
 test("w16 class: a guest who never said a class is not told 'Since you are in Class 10', whatever the model writes; one who said it is", async () => {
   const bad = "Pay in this field depends on the employer, your role, city and experience. Since you are in Class 10, it is worth looking at entry-level salaries for both the course you pick and the job you aim for.";
@@ -229,6 +248,10 @@ test("w16 gap: a question for the length of the gap goes when the length was sai
   // not said: it stays; a question that asks more than the length stays; a question about something else stays
   for (const [q, said] of [["How long is the gap you are trying to explain?", "Can I get admission with a gap?"], ["How long was the gap, and what did you do in it?", "I took a gap of one year"], ["Which course do you want after the gap?", "I took a gap of one year"],
     ["How long do you plan to study in France?", "I took a gap of one year"], ["Aapka gap kitne saal ka hai?", "mera 1 saal ka course tha"]]) assert.equal(withoutTakenGapQuestion(`${body}\n\n${q}`, "en", said), `${body}\n\n${q}`, q);
+  // 30 Dec review: an age, years of work, a course length or another person's gap is not the length of this student's gap
+  for (const said of ["I'm 19 years old and took a gap", "after 5 years of work, I took a gap", "My friend had 2 years gap, I want to study 3 years", "I took a gap\n2 years of BSc", "mere bhai ka 2 saal ka gap hai"]) assert.equal(withoutTakenGapQuestion(`${body}\n\nHow long was your gap?`, "en", said), `${body}\n\nHow long was your gap?`, said);
+  assert.equal(withoutTakenGapQuestion(`${body}\n\nHow long was your gap?`, "en", "mera gap 2 saal ka hai"), body);
+  assert.deepEqual(["Less than a year", "One to two years", "Ek saal se kam", "एक से दो साल", "Which course this year?", "Gap year ideas", "Studied"].map(isLengthLabel), [true, true, true, true, false, false, false]);
   // never an empty reply
   assert.equal(withoutTakenGapQuestion("How long is your gap?", "en", "1 year gap"), "How long is your gap?");
 });
@@ -254,6 +277,9 @@ test("w16 two: 'I am confused between two careers' is answered by asking which t
       assert.equal(o.counts.model + o.counts.web, 0, q);
     }
   }
+  // 30 Dec review: a list the ASSISTANT gave names no pair for the student
+  const listed = await guest("I am confused between two careers", { context: [{ q: "What can I do after 12th?", a: "You could look at law, medicine or design." }], answer: "Choose the one you like more." });
+  assert.match(listed.message, /Which two are you choosing between\?/u, listed.message);
   // the two are named earlier by the student: no fixed question
   const named = await guest("I am confused between two careers", { context: [{ q: "I like doctor and engineer both", a: "Both are good." }], answer: "Think about the daily work of each." });
   assert.doesNotMatch(named.message, /Which two are you choosing between/u, named.message);

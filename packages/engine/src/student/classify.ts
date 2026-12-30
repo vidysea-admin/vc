@@ -5217,15 +5217,16 @@ export const SUBJECT_FORM_RE = /(?:ing|ment|tion|sion|ity|ics|logy|nomy|graphy|i
 // 23 Dec review: another person's study is no topic of this student's. A clause that names one is left out, unless it says they want it of the student.
 export const TALK_OTHER_PERSON_RE = /\b(?:(?:mother|father|mom|mum|dad|mummy|papa|parents?|sister|brother|sibling|cousin|uncle|aunt(?:y|ie)?|friend|wife|husband|son|daughter|roommate|classmate|girlfriend|boyfriend|neighbou?r|dost|bhai|bhaiya|behen|bahan|behan|didi|chacha|chachi|mama|mami|padosi|saheli|beta|beti|bete)(?:['’]?s)?|he|she|his|her)\b|(?<![\p{L}\p{M}])(?:भाई|बहन|दीदी|भैया|पापा|मम्मी|पिता|माता|दोस्त|चाचा|चाची|मामा|बेटा|बेटी|सहेली|पड़ोसी)(?![\p{L}\p{M}])/iu;
 /** 30 Dec (w16): the closed word a parent used for their own child ("my son", "mera beta", "मेरी बेटी"); the latest one in the text. Nothing else of the text crosses. */
-const CHILD_RES: readonly [RegExp, "son" | "daughter" | "child"][] = [
-  [/(?<![\p{L}\p{M}])(?:my|our)\s+(?:[\p{L}]+\s+){0,2}?(son|daughter|child|kid|children|kids)(?![\p{L}\p{M}'’-])/giu, "child"],
-  [/(?<![\p{L}\p{M}])mer[aei]\s+(?:[\p{L}]+\s+)?(beta|bete|bacha|bachcha|baccha|bachha|bachche|bacche|bachhe|beti|bachchi|bachhi|bacchi)(?![\p{L}\p{M}])/giu, "child"],
-  [/(?<![\p{L}\p{M}])मेर[ाीे]\s+(?:[\p{L}\p{M}]+\s+)?(बेटा|बेटे|बच्चा|बच्चे|बेटी|बच्ची)(?![\p{L}\p{M}])/gu, "child"],
+const CHILD_RES: readonly RegExp[] = [
+  // a closed list of words may stand between: "my uncle son", "my kid sister" and "my friend's daughter" are other people
+  /(?<![\p{L}\p{M}])(?:my|our)\s+(?:(?:own|only|dear|little|small|young|younger|youngest|elder|older|eldest|oldest|big|first|second|teenage|teen|\d{1,2}[\s-]?(?:years?|yrs?)?[\s-]?old)\s+){0,2}(son|daughter|child|kid|children|kids)(?![\p{L}\p{M}'’-])(?!\s+(?:brothers?|sisters?|cousins?|bro|sis|friends?|in\s+law)(?![\p{L}\p{M}]))/giu,
+  /(?<![\p{L}\p{M}])mer[aei]\s+(?:(?:chh?ot[aei]|bad[aei]|bar[aei]|pyar[aei]|apn[aei]|ek|iklaut[aei]|dusr[aei]|doosr[aei]|pehl[aei])\s+)?(beta|bete|bacha|bachcha|baccha|bachha|bachche|bacche|bachhe|beti|bachchi|bachhi|bacchi)(?![\p{L}\p{M}])/giu,
+  /(?<![\p{L}\p{M}])मेर[ाीे]\s+(?:(?:छोट[ाीे]|बड[ाीे]|प्यार[ाीे]|अपन[ाीे]|एक|इकलौत[ाीे]|दूसर[ाीे]|पहल[ाीे])\s+)?(बेटा|बेटे|बच्चा|बच्चे|बेटी|बच्ची)(?![\p{L}\p{M}])/gu,
 ];
 const CHILD_WORD: Readonly<Record<string, "son" | "daughter" | "child">> = { son: "son", daughter: "daughter", child: "child", kid: "child", children: "child", kids: "child", beta: "son", bete: "son", beti: "daughter", bacha: "child", bachcha: "child", baccha: "child", bachha: "child", bachche: "child", bacche: "child", bachhe: "child", bachchi: "daughter", bachhi: "daughter", bacchi: "daughter", "बेटा": "son", "बेटे": "son", "बेटी": "daughter", "बच्चा": "child", "बच्चे": "child", "बच्ची": "daughter" };
 export function childWordIn(text: string): "son" | "daughter" | "child" | undefined {
   let best: { at: number; w: "son" | "daughter" | "child" } | undefined;
-  for (const [re] of CHILD_RES) for (const m of text.normalize("NFC").replace(/\u093C/gu, "").matchAll(re)) {
+  for (const re of CHILD_RES) for (const m of text.normalize("NFC").replace(/\u093C/gu, "").matchAll(re)) {
     const w = CHILD_WORD[m[1]!.toLowerCase()];
     if (w !== undefined && (best === undefined || m.index! >= best.at)) best = { at: m.index!, w };
   }

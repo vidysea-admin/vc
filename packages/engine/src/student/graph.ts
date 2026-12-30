@@ -170,7 +170,7 @@ import { withoutHindiToolBrackets, withHindiStreamNames, platformOfPartner as pl
 export type { PathlynksResult, PathlynksPort, VidyseaReadonlyPort, VidyseaToolName, PathlynksToolName, StudentToolName, StudentTool, UnderstandOutput, DecideOutput, UnderstandTurnInput, DecideTurnInput, UnderstandRun, DecideRun, UnderstandMode, UnderstandEvent, StudentGraphConfig, CrisisFlagRecord, GapRecord, AnonymousCounterKind, GuestJudgeVerdict, GuestGateEvent, GuestJudgeReason, GuestContextTurn, StudentWriteKind, StudentAuth, StudentTurnInput, DraftAsk, TurnStage, LinkedSiteFact } from "./classify.js";
 import { soundingHint, childWordIn, unnamedTwoAsk as unnamedTwoAskW16 } from "./classify.js";
 import { girlFieldReply } from "./career-facts.js";
-import { classNumbersIn, gapLengthSaid, withoutAssumedClass, withoutTakenGapQuestion } from "../tools/catalog.js";
+import { classNumbersIn, gapLengthSaid, isLengthLabel, withoutAssumedClass, withoutTakenGapQuestion } from "../tools/catalog.js";
 import { COUNTRY_OWN_ASK_RES, COUNTRY_VALUE_BAD_RE, PROFILE_ASK_FACT_VETO, TARGET_COUNTRY_KEYS, isLibraryQuestion, isProfileAsk, ASKS_TO_BE_TOLD_RE, NAMES_FACT_RE, asksUnnamedInterest, asksLivingCost, asksCareersOnly, careerFitHint, OTHER_FIELD_QUALIFIERS, WANTS_PICK_RE, fieldChoice, fieldHint, likingBefore, listedOptions } from "./classify.js";
 import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, talkAspect, talkLabel, talkPoints, fitsPage, pageEvidence, pageFiltersLine, pageSummaryText, type SiteSearch } from "../tools/navigate.js";
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
@@ -2284,7 +2284,7 @@ const fieldsNamedIn = (text: string): number => FIELD_WORDS.filter((re) => re.te
 function talkFrom(seen: readonly SeenTurn[]): { liked: [string, string] | undefined; state: ReturnType<typeof reasonState>; abroad: boolean; moved: boolean; streamAsked: boolean; classes: number[]; gapSaid: boolean; pairNamed: boolean; child: "son" | "daughter" | "child" | undefined } {
   // 30 Dec (w16): only closed facts again: the class numbers the student named and the one word (son, daughter, child) a parent used.
   const said = seen.map((t) => t.q).join("\n");
-  return { classes: classNumbersIn(said), gapSaid: gapLengthSaid(said), pairNamed: seen.some((t) => twoOptions(t.q) !== undefined) || careerNamesIn(said).length >= 2 || fieldsNamedIn(seen.flatMap((t) => [t.q, t.a]).join("\n")) >= 2 || countriesInLocalized(said).length >= 2, child: [...seen].reverse().map((t) => childWordIn(t.q)).find((w) => w !== undefined), liked: likedPair(seen), state: reasonState(seen), streamAsked: opensStream(seen.at(-1)?.q), abroad: seen.some((t) => countriesInLocalized(t.q).some((c) => c !== "india")), moved: /(?<![\p{L}\p{M}])(?:fees?|colleges?|universit\w*|exams?|cut-?offs?|scholarships?|admissions?|kharcha|कॉलेज|फीस|परीक्षा)(?![\p{L}\p{M}])/iu.test(seen.at(-1)?.q ?? "") };
+  return { classes: classNumbersIn(said), gapSaid: gapLengthSaid(said), pairNamed: seen.some((t) => twoOptions(t.q) !== undefined) || careerNamesIn(said).length >= 2 || fieldsNamedIn(said) >= 2 || countriesInLocalized(said).length >= 2, child: [...seen].reverse().map((t) => childWordIn(t.q)).find((w) => w !== undefined), liked: likedPair(seen), state: reasonState(seen), streamAsked: opensStream(seen.at(-1)?.q), abroad: seen.some((t) => countriesInLocalized(t.q).some((c) => c !== "india")), moved: /(?<![\p{L}\p{M}])(?:fees?|colleges?|universit\w*|exams?|cut-?offs?|scholarships?|admissions?|kharcha|कॉलेज|फीस|परीक्षा)(?![\p{L}\p{M}])/iu.test(seen.at(-1)?.q ?? "") };
 }
 const talkOf = (input: StudentTurnInput): ReturnType<typeof talkFrom> =>
   (input as { talk?: ReturnType<typeof talkFrom> }).talk ?? talkFrom(input.mode === "anonymous" ? (input.context ?? []).map(({ q, a }) => ({ q, a })) : memoryTurns(input, 6));
@@ -4662,8 +4662,8 @@ function asksAFact(text: string, answering = false): boolean {
 }
 /** Hindi and Hinglish not human-vetted. */
 const WHICH_TWO: Record<ReplyLang, string> = { en: "Which two are you choosing between?", "hi-Latn": "Aap kin do ke beech confuse hain?", hi: "आप किन दो के बीच चुन रहे हैं?" };
-/** 30 Dec (w16): the student's earlier messages of this chat (a guest's context, a signed-in student's saved turns), without the present one. */
-const earlierUserTexts = (input: StudentTurnInput): string[] => input.mode === "anonymous" ? (input.context ?? []).flatMap((c) => [c.q, c.a]) : (input.memory?.messages ?? []).filter((m) => m.text !== input.text).map((m) => m.text);
+/** 30 Dec (w16): the student's own earlier messages of this chat (never the assistant's: a list it gave names no pair for the student), without the present one. */
+const earlierUserTexts = (input: StudentTurnInput): string[] => input.mode === "anonymous" ? (input.context ?? []).map((c) => c.q) : (input.memory?.messages ?? []).filter((m) => m.role === "user" && m.text !== input.text).map((m) => m.text);
 /** "I am confused between two careers", and no earlier message of the chat names the two (two careers, two countries, or two fields side by side): the question is which two. Later in the chat too. */
 function unnamedTwoNow(input: StudentTurnInput): boolean {
   if (!unnamedTwoAskW16(input.text)) return false;
@@ -6435,9 +6435,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
           m1 = addressedToYou(m1);
           // 30 Dec (w16): the length of a gap that was said is not asked again; the buttons that answered it go with it.
-          { const said = [s.input.text, ...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((x) => x.role === "user").map((x) => x.text)), ...allowedFacts(s.input).map((f) => f.value)].join(" ");
+          { const said = [s.input.text, ...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((x) => x.role === "user").map((x) => x.text)), ...allowedFacts(s.input).map((f) => f.value)].join("\n");
             const g1 = withoutTakenGapQuestion(m1, s.replyLang ?? "en", said, talkOf(s.input).gapSaid);
-            if (g1 !== m1) { m1 = g1; if (nextChips?.some((c) => /year|month|saal|mahin|साल|महीन|वर्ष/iu.test(c.label))) nextChips = undefined; } }
+            if (g1 !== m1) { m1 = g1; nextChips = nextChips?.filter((c) => !isLengthLabel(c.label)); if (nextChips?.length === 0) nextChips = undefined; } }
           if (m1 !== m0) result = { ...result, response: { ...result.response, message: m1 } }; }
         // 29 Dec (T-20): a "bachelor's or master's?" question under an answer that already names both levels is not asked; the subject is asked instead (its buttons are dropped with the old question).
         { const m0 = result.response.message ?? "", said = [...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((x) => x.role === "user").map((x) => x.text)), s.input.text].join(" ");
