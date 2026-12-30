@@ -157,3 +157,11 @@ test("vi D: a bare follow-up for another country after this ask gets the card; w
   assert.equal(visaFundsReply("aur Germany ke liye?", "en", false), undefined);
   assert.equal(visaFundsReply("aur Germany ke liye?", "hi-Latn", false), undefined);
 });
+
+test("w21 visa: the card's figure is for one student and the length it names: a partner, a child, a few months or a second question keeps the present path", async () => {
+  const { visaFundsReply } = await import("../src/tools/catalog.js");
+  for (const q of ["How much money must I show for an Australian student visa with my wife?", "New Zealand student visa funds requirement with a dependent partner?", "Funds needed for a UK student visa with two children?",
+    "New Zealand student visa funds requirement for six months?", "How much money to show for a Canada student visa and how do I open the account?", "Australia student visa ke liye patni ke saath kitna paisa dikhana hota hai?",
+    "ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए पत्नी के साथ कितने पैसे दिखाने होते हैं?"]) assert.equal(visaFundsReply(q, "en"), undefined, q);
+  for (const q of ["How much money must I show for an Australian student visa?", "ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?", "Germany blocked account amount per month?"]) assert.ok(visaFundsReply(q, "en"), q);
+});

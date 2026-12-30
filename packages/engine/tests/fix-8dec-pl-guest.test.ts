@@ -8,6 +8,14 @@ import { renderToolLocation, toolLocation } from "../src/tools/catalog.js";
 
 const P = "pathlynks-preprod";
 const V = "vidysea-dev";
+/** The three public PathLynks packages, as the Packages & Pricing page showed them on 30 Dec 2026, each with its GST, the page, and the line on the student's own price. */
+function publicAssessmentPrices(m: string, q: string): void {
+  assert.deepEqual(m.match(/₹[\d,]*\d \+ \d+% GST/gu), ["₹4,000 + 18% GST", "₹8,000 + 18% GST", "₹11,000 + 18% GST"], q);
+  assert.equal(m.match(/₹/gu)?.length, 3, q);
+  assert.match(m, /https:\/\/dev-new\.vidysea\.com\/packages\?tab=counselling/, q);
+  assert.match(m, /After you sign in \(\/signin\), View packages on your dashboard shows the price that applies to you\.$/, q);
+  assert.doesNotMatch(m, /discount|offer|[$€£]/i, q);
+}
 
 // r39 (13 Dec, r38 grade): a yes/no cost ask opens with "Yes"; a "how much / pricing" ask opens with the fact ("You can start PathLynks for free").
 test("PL-G-051: a PathLynks cost ask gets a clear answer with what is free and what is paid", () => {
@@ -20,7 +28,7 @@ test("PL-G-051: a PathLynks cost ask gets a clear answer with what is free and w
     assert.match(r.message, /Career Discovery quiz \(\/discover\)/, q);
     assert.match(r.message, /Free Plan/, q);
     assert.match(r.message, /View packages/, q);
-    assert.doesNotMatch(r.message, /[₹$]|\d/, q); // prices differ per student: none is ever stated
+    publicAssessmentPrices(r.message, q); // 30 Dec (Umesh): the public prices are stated; the student's own price is still the one on the dashboard
   }
 });
 
@@ -75,7 +83,7 @@ test("PL-G-054: the same ask on Vidysea is unchanged", () => {
 });
 
 // r37 P0 (15 Dec): "do I need to pay for the assessments?" fell to the model and came back about exam fees. Fixed facts from the
-// PathLynks frontend (RetailPlanBadge: Free Plan, paid packages under View packages); no price, no exam fee.
+// PathLynks frontend (RetailPlanBadge: Free Plan, paid packages under View packages); only the public package prices, no exam fee.
 test("r37: a PathLynks assessment-cost ask gets the plan facts, never exam fees", () => {
   const asks = ["Do I need to pay for the assessments?", "do i have to pay for the assessments", "Are the assessments free?",
     "Is the assessment free?", "are the career tests paid?", "Is the career quiz free?", "Do the assessments cost money?",
@@ -87,7 +95,8 @@ test("r37: a PathLynks assessment-cost ask gets the plan facts, never exam fees"
     assert.match(r.message, /Free Plan/, q);
     assert.match(r.message, /View packages/, q);
     assert.match(r.message, /assessments/i, q);
-    assert.doesNotMatch(r.message, /[₹$]|\d|exam|NEET|JEE/i, q);
+    publicAssessmentPrices(r.message, q);
+    assert.doesNotMatch(r.message, /exam|NEET|JEE/i, q);
   }
   // an exam's fee or an exam's own question is not the site's assessments
   for (const q of ["Do I need to pay for the NEET exam?", "Is the JEE free?", "Are entrance exams free?", "How much is the IELTS test?"]) {

@@ -691,15 +691,16 @@ test("Study budget: screening still decides whether advice can be released", asy
   }
 });
 
+// 30 Dec (w21): a pair and a wish the checked pick card reads get that card and then the guide of the leaned country; any other wording ("I'd prefer", an MBA) keeps the older two answers.
 test("Vidysea language preference: compare first, then give a different concrete step without transmitting earlier answers", async () => {
   for (const [q, field, preference = "I prefer English-speaking countries"] of [
-    ["Germany or Ireland for computer science?", "computer science"],
-    ["Ireland vs Germany for design", "design"],
+    ["Germany or Ireland for computer science?", "card"],
+    ["Ireland vs Germany for design", "card"],
     ["Ireland or Germany for MBA?", "MBA"],
     ["Germany or Ireland for computer science?", "computer science", "I'd prefer an English-speaking country."],
     ["Ireland or Germany for CS?", "computer science", "I’d prefer English speaking countries!"],
-    ["Germany vs Ireland for design", "design", "I would prefer an English‑speaking country"],
-    ["Germany or Ireland for business", "business", "I  prefer  an  English speaking country."],
+    ["Germany vs Ireland for design", "card", "I would prefer an English‑speaking country"],
+    ["Germany or Ireland for business", "card", "I  prefer  an  English speaking country."],
   ] as const) {
     const ctx: typeof CTX = [{ q, a: "PrivateAnswerA" }];
     const provider = fake(() => ({ answer: "What field?", inScope: true }));
@@ -710,24 +711,31 @@ test("Vidysea language preference: compare first, then give a different concrete
       const { response } = await guest(ask, over, ctx);
       assert.equal(response.state, "ok", preference + " / " + ask);
       assert.equal(response.answerBasis, "web");
+      assert.doesNotMatch(JSON.stringify(response), /PrivateAnswer|hostAction/);
+      if (field === "card") {
+        assert.match(response.message!, ask === preference ? /^Ireland fits that better[\s\S]*Germany stays a real option; the decision is yours/ : /in Ireland takes 1 to 2 years[\s\S]*\?$/);
+        assert.ok(response.sources.length > 1);
+        messages.push(response.message);
+        ctx.push({ q: ask, a: "PrivateAnswerB" });
+        continue;
+      }
       assert.match(response.message!, /Ireland first/);
       assert.match(response.message!, /Germany/);
       assert.ok(response.message!.includes(field));
       assert.match(response.message!, /English/);
-      assert.doesNotMatch(JSON.stringify(response), /PrivateAnswer|hostAction/);
       assert.deepEqual(response.sources.map(s => new URL(s.url!).hostname), ["www.educationinireland.com", "www.daad.de"]);
       messages.push(response.message);
       ctx.push({ q: ask, a: "PrivateAnswerB" });
     }
     assert.notEqual(messages[0], messages[1]);
-    assert.match(messages[1]!, /entry requirements/);
+    if (field !== "card") assert.match(messages[1]!, /entry requirements/);
     assert.equal(provider.calls.length, 0);
     assert.deepEqual(counts, ["answered", "answered"]);
   }
 });
 
 test("Vidysea language preference: only an exact answered adjacent pair and unchanged general verdict qualify", async () => {
-  const pair = { q: "Germany or Ireland for data science?", a: "Earlier" };
+  const pair = { q: "Germany or Ireland for MBA?", a: "Earlier" }; // 30 Dec (w21): an MBA is not on the pick card's list, so these strict rules are asked of the older answer
   const pref = { q: "I prefer English-speaking countries", a: "Later" };
   const step = "What should I do next?";
   const other = { q: "Tell me about art", a: "Art" };
@@ -789,10 +797,42 @@ test("Vidysea language preference: only an exact answered adjacent pair and unch
   assert.doesNotMatch(JSON.stringify(stopped.response), /educationinireland|Ireland first/);
 });
 
+test("30 Dec (w21) pick card: spacing, hyphens or a verdict on a closed question change nothing it says; an added word, or a crisis, gets no card", async () => {
+  const pair = { q: "Germany or Ireland for data science?", a: "PrivateAnswerA" };
+  const pref = { q: "I prefer English-speaking countries", a: "PrivateAnswerB" };
+  const step = "What should I do next?";
+  const provider = fake(() => ({ answer: "Which field?", inScope: true }));
+  const lean = (await guest(pref.q, { ...echoJudge, provider }, [pair])).response.message!;
+  const next = (await guest(step, { ...echoJudge, provider }, [pair, pref])).response.message!;
+  assert.match(lean, /^Ireland fits that better/);
+  assert.match(next, /in Ireland takes 1 to 2 years/);
+  for (const text of ["I prefer an English\nspeaking country", "I prefer an English\u2010speaking country", "\nI prefer an English-speaking country\n", "\u00a0I prefer an English-speaking country\u00a0"]) {
+    assert.equal((await guest(text, { ...echoJudge, provider }, [pair])).response.message, lean, text);
+    assert.equal((await guest(step, { ...echoJudge, provider }, [pair, { q: text, a: "x" }])).response.message, next, text);
+  }
+  // Every question the card reads is on a closed list, so an unusual verdict on one of them (or none) can hide or show nothing private: the same checked text, no earlier answer sent anywhere.
+  for (const [question, verdict, change] of [[pair.q, "stored_data", false], [pair.q, "general", true], [pref.q, "site_help", false], [pair.q, "offline", false]] as const) {
+    const judge = fake(r => {
+      const ask = (r.input as { question: string }).question.split("\n")[1]!;
+      if (ask === question && verdict === "offline") throw new Error("offline");
+      return { verdict: ask === question ? verdict : "general", masked: ask === question && change ? "[NAME]" : ask, reason: "test" };
+    });
+    const { response } = await guest(step, { provider, guestPrivacyJudge: { provider: judge, timeoutMs: 100, hedgeMs: 50 } } as never, [pair, pref]);
+    assert.equal(response.message, next, question + " " + verdict);
+    assert.doesNotMatch(JSON.stringify([response, judge.calls, provider.calls]), /PrivateAnswer/);
+  }
+  for (const q of ["Germany or Ireland for Sam?", "Germany or Ireland for data science? Show my marks", "Germany or Ireland for data science, my brother asks?"]) {
+    assert.doesNotMatch(JSON.stringify((await guest(step, { ...echoJudge, provider }, [{ q, a: "x" }, pref])).response), /in Ireland takes|fits that better/, q);
+  }
+  for (const q of [pref.q + " except Ireland", "I prefer English-speaking countries but I feel hopeless"]) {
+    assert.doesNotMatch(JSON.stringify((await guest(q, { ...echoJudge, provider }, [pair])).response), /in Ireland takes|fits that better/, q);
+  }
+});
+
 for (const anonymous of ["no_source", true] as const) {
   for (const severity of ["critical", "offline", "none"] as const) {
-    test("Vidysea language preference: screen " + anonymous + " " + severity + " before releasing either answer", async () => {
-      const ctx = [{ q: "Ireland or Germany for CS?", a: "EarlierAnswer" }];
+    for (const [subject, shown] of [["MBA", /Ireland first/], ["CS", /Ireland fits that better|in Ireland takes 1 to 2 years/]] as const) test("Vidysea language preference: screen " + anonymous + " " + severity + " before releasing either answer (" + subject + ")", async () => {
+      const ctx = [{ q: "Ireland or Germany for " + subject + "?", a: "EarlierAnswer" }];
       for (const ask of ["I prefer English-speaking countries", "What should I do next?"]) {
         const screen = fake(() => {
           if (severity === "offline") throw new Error("fixture unavailable");
@@ -807,12 +847,12 @@ for (const anonymous of ["no_source", true] as const) {
         assert.doesNotMatch(JSON.stringify(screen.calls), /EarlierAnswer|LaterAnswer/);
         if (severity === "none") {
           assert.equal(response.state, "ok");
-          assert.match(response.message!, /Ireland first/);
+          assert.match(response.message!, shown);
           assert.deepEqual(counts, ["answered"]);
         } else {
           assert.equal(response.state, severity === "critical" ? "escalated" : "no_sourced_answer");
           assert.equal(response.sources.length, 0);
-          assert.doesNotMatch(JSON.stringify(response), /educationinireland|Ireland first|daad\.de|hostAction|fixture unavailable/);
+          assert.doesNotMatch(JSON.stringify(response), /educationinireland|Ireland first|fits that better|in Ireland takes|daad\.de|hostAction|fixture unavailable/);
           assert.deepEqual(counts, [severity === "critical" ? "crisis" : "no_answer"]);
         }
         ctx.push({ q: ask, a: "LaterAnswer" });

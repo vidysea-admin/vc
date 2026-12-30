@@ -970,7 +970,7 @@ test("30 Nov review B: a cut never splits an emoji, and concurrent cold category
   assert.equal(failing, 2, "a failed shared fetch is not kept: the next call tries again");
 });
 
-test("30 Nov unit 4: Vidysea pricing, plans, packages, cost, credits and contact asks get the fixed Packages & Pricing / Contact answer (verified paths only, no prices)", () => {
+test("30 Nov unit 4: Vidysea pricing, plans, packages, cost, credits and contact asks get the fixed Packages & Pricing / Contact answer (verified paths only, only the public prices)", () => {
   const allowed = new Set([VS + "/packages", VS + "/contact", VS + "/services/counselling-for-study-abroad", VS + "/student/packages"]);
   const pricing = [
     "How much does Vidysea cost?", "Vidysea ke plans kya hain?", "pricing", "Pricing?", "Vidysea pricing", "What are Vidysea's packages?", "What plans does Vidysea offer?",
@@ -983,7 +983,9 @@ test("30 Nov unit 4: Vidysea pricing, plans, packages, cost, credits and contact
     assert.ok(urls(g).includes(VS + "/packages") && urls(g).includes(VS + "/contact"), `${q}: ${urls(g).join(" ")}`);
     assert.match(g.message, /\/packages\b/, q);
     assert.match(g.message, /\/contact\b/, q);
-    assert.ok(g.message.split("\n").length === 2 && g.message.length < 520, `${q}: 28 Dec, two lines, not a list of pages`);
+    // CHANGED ON PURPOSE (30 Dec, Umesh): the three public package prices stand between the two lines; still not a list of pages.
+    const lines = g.message.split("\n");
+    assert.ok(lines.length === 5 && lines.slice(1, 4).every((l) => /^• \w+: ₹[\d,]+ .*\+ applicable taxes,/u.test(l)) && g.message.length < 960, `${q}: ${g.message}`);
   }
   const contact = vidyseaPublicGuidance("How do I contact Vidysea?");
   assert.ok(contact && urls(contact).includes(VS + "/contact"));
@@ -993,7 +995,8 @@ test("30 Nov unit 4: Vidysea pricing, plans, packages, cost, credits and contact
   for (const q of [...pricing, "How do I contact Vidysea?", "Where can I see my credits?", "What are Vidysea credits?"]) {
     const g = vidyseaPublicGuidance(q) ?? vidyseaSiteHelp(q);
     for (const u of urls(g)) assert.ok(u && (allowed.has(u) || !/packages|contact|services|credits/.test(u)), `${q}: invented link ${u}`);
-    assert.doesNotMatch(g.message.replace(/https?:\/\/\S+/g, ""), /\d|₹|\$|€|rs\.?\s/i, `${q}: no prices or numbers`);
+    const money = g.message.match(/(?:₹|\$|€|£|\brs\.?\s)\s?[\d,]*/giu) ?? [];
+    assert.deepEqual(money, pricing.includes(q) ? ["₹6,999", "₹1,50,000", "₹2,00,000"] : [], `${q}: only the public prices, and only when the price is asked`);
   }
   // Judge site_help with free phrasing: pricing named -> the pricing pages; the existing pages still join.
   const free = vidyseaSiteHelp("Where can I see Vidysea pricing and the career library on this website?");

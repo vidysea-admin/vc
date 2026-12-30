@@ -84,18 +84,19 @@ test("T-15: IELTS or TOEFL for Canada names no Student Direct Stream unless the 
   assert.ok(asked.sources.some((s) => /canada\.ca/u.test(s.url)));
 });
 
+// 30 Dec (w21): the plain ask is answered by the checked card now, so these two ask with a partner coming along (the card's figure is for one student), which stays on the web path.
 test("T-16 recheck: an amount inside the closing question still gets its rupee value, before the source line", async () => {
-  const m = (await guest("How much money do I need to show for an Australian student visa?", "For a year you need to show AUD 29,710 in funds, want to know the fees too?")).message!;
+  const m = (await guest("How much money do I need to show for an Australian student visa with a dependent partner?", "For a year you need to show AUD 29,710 in funds, want to know the fees too?")).message!;
   assert.match(m, /AUD 29,710[\s\S]*₹17\.9 lakh/u, m);
 });
 test("T-16: a visa-funds answer shows the amount in rupees, then the other ways to show the money, and the question last", async () => {
   const model = "For an Australian student visa you show AUD 29,710 for 12 months of living costs, plus travel and the first year's fees.\n\nDo you want to know the course fees too?";
-  const r = await guest("How much money do I need to show for an Australian student visa?", model);
+  const r = await guest("How much money do I need to show for an Australian student visa with a dependent partner?", model);
   const m = r.message!;
   // 30 Dec (w16): with this figure the question back is the fixed one (the level) and its buttons answer it, so the model's own question gives way; it is still one question, last.
   assert.match(m, /AUD 29,710[\s\S]*₹17\.9 lakh[\s\S]*education loan[\s\S]*Are you planning a bachelor's or a master's\?/u, m);
   assert.equal(m.split("?").length - 1, 1, m);
-  const hi = await guest("ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए कितने पैसे दिखाने होते हैं?", "ऑस्ट्रेलियाई वीज़ा के लिए 29,710 AUD दिखाने होते हैं।\n\nक्या आप कोर्स फ़ीस भी जानना चाहेंगे?");
+  const hi = await guest("ऑस्ट्रेलिया स्टूडेंट वीज़ा के लिए पत्नी के साथ कितने पैसे दिखाने होते हैं?", "ऑस्ट्रेलियाई वीज़ा के लिए 29,710 AUD दिखाने होते हैं।\n\nक्या आप कोर्स फ़ीस भी जानना चाहेंगे?");
   assert.match(hi.message!, /₹17\.9 लाख[\s\S]*एजुकेशन लोन[\s\S]*मास्टर्स की\?/u, hi.message);
 });
 

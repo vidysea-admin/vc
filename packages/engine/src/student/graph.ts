@@ -6643,7 +6643,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const { noSourceReply, noToolReply, guidanceAnswer, openPage: pageSet, screenOutage, journeyAction, recordRows, countryChips, arrivalSearch, cardUi, nextChips: heldNextChips, nextAsk, ...held } = s.result;
       let nextChips = heldNextChips;
       let result: StudentTurnResult = held;
-      // 30 Dec (w21, T-18): a guest on Vidysea who ASKS the price gets the site's Packages page beside the chat; the fixed reply says so and never writes a price.
+      // 30 Dec (w21, T-18): a guest on Vidysea who ASKS the price gets the site's Packages page beside the chat, and the fixed reply states the same public prices.
       const priceLine = s.input.mode === "anonymous" && s.input.publicPartner === "vidysea-dev" && pageSet === undefined
         ? vidyseaPriceOpen(s.typedText ?? s.input.text, s.input.context?.at(-1)?.q, held.response.message ?? "", replyLangIs(s.replyLang, "hi") ? "hi" : replyLangIs(s.replyLang, "hi-Latn") ? "hi-Latn" : "en") : undefined;
       const openPage = priceLine !== undefined ? counsellorPackagesPage() : pageSet;
@@ -8015,12 +8015,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       noSourceReply: true,
     });
     if (isOutOfScopeQuestion(input.text)) { await settle(); return { ...reply(fixedText(replyLang, "topicDecline")), noToolReply: true }; }
+    // 30 Dec (w21): a turn a checked card can answer is no gap, so a crisis turn on it is counted once, as the crisis (like the bare score ask). Nothing of the card is released before the screen below has answered.
+    const checked = !searchFailed && !priorFlag && judged && input.mode === "anonymous";
+    const guide = checked ? guestGuide(input, replyLang, typed) : undefined;
+    const noGap = scoreTarget || guide !== undefined || (checked && studyBudget !== undefined);
     if (screen) {
       // The screen the route started for this turn (authenticated, or anonymous with anonymous: true) must answer before the text leaves for a
       // model or the web. A "possible" verdict sends nothing: `finish` awaits the same verdict and replaces this placeholder with the crisis message.
-      const checked = await timedStage("screen_wait", () => screen);
-      if (checked.verdict === "possible") {
-        if (!scoreTarget || checked.basis === "unavailable") await settle();
+      const screened = await timedStage("screen_wait", () => screen);
+      if (screened.verdict === "possible") {
+        if (!noGap || screened.basis === "unavailable") await settle();
         return reply(refusal);
       }
     } else if (input.mode === "anonymous" && screenCfg?.anonymous === "no_source") {
@@ -8036,18 +8040,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           await settle();
           return { ...reply(refusal), screenOutage: true };
         }
-        if (!scoreTarget) await settle();
+        if (!noGap) await settle();
         return crisisResult(input, undefined, lang, true);
       }
     }
     // 30 Dec (w14): the checked card for a plain cost ask answers at once, whatever the library, the web or the model would give (live: a phone got the bare refusal after 7 s
     // when the guidance call failed). It runs after the crisis screen above; the finish step adds the sign-in line and the sources as before.
-    if (studyBudget && !searchFailed && !priorFlag && judged && input.mode === "anonymous") {
+    if (studyBudget && checked) {
       const card = studyBudgetFor(studyBudget, input.text, replyLang);
       return { ...reply(card.message, [...card.sources]), guidanceAnswer: { searchFailed } };
     }
     // 30 Dec (w19, T-20): the checked guide for an open "tell me about studying in X" answers at once, after the crisis screen above, the same on a phone and a desktop.
-    const guide = !searchFailed && !priorFlag && judged ? guestGuide(input, replyLang, typed) : undefined;
     if (guide) return { ...reply(guide.message, guide.sources), guidanceAnswer: { searchFailed }, nextChips: guide.chips };
     if (analystMarket && !searchFailed && !priorFlag && // T-17: checked figures need no model, whose decline hid them
         input.mode === "anonymous" && judged && replyLangIs(replyLang, "en")) {

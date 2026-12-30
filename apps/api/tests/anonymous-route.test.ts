@@ -1407,7 +1407,9 @@ test("J8: Vidysea overview then pricing returns the four sources without a judge
     assert.match(reply.message, /counselling.*package/i);
     assert.deepEqual(reply.sources.map((x: { url: string }) => new URL(x.url).pathname),
       ["/packages", "/contact", "/services/counselling-for-study-abroad", "/student/packages"]);
-    assert.equal(reply.hostAction, undefined);
+    // 30 Dec (w21, T-18): a price that was asked for opens the site's own public Packages page beside the chat, and the reply states the same public prices with their taxes.
+    assert.deepEqual(reply.hostAction, { type: "open", url: "https://dev-new.vidysea.com/packages", label: "Packages" });
+    assert.deepEqual(reply.message.match(/₹[\d,]+ (?:one-time|per year) \+ applicable taxes/gu), ["₹6,999 one-time + applicable taxes", "₹1,50,000 one-time + applicable taxes", "₹2,00,000 per year + applicable taxes"]);
     assert.deepEqual(judge.calls, []);
   } finally { w.cleanup(); }
 });

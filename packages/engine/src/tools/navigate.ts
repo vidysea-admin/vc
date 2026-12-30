@@ -1143,6 +1143,59 @@ export function signInToolReply(catalogue: NavCatalogue | null | undefined, text
 }
 
 export const PATHLYNKS_PREPROD = "https://preprodpathlynks.vidysea.com";
+export const VIDYSEA_PREPROD = "https://dev-new.vidysea.com";
+/**
+ * 30 Dec 2026 (Umesh: the chat may say the public package prices). THE ONLY PLACE a package price is written; every price text below is built from it.
+ * Read on 30 Dec 2026 from the Packages & Pricing page, which a guest can open (the live and the dev-new page show the same). When that page changes, change
+ * this. Never here: an offer or discount, the price of one counselling session alone, a support award, or any internal cost.
+ */
+const PACKAGE_PRICE = Object.freeze({ assist: "₹6,999", accelerate: "₹1,50,000", foundation: "₹2,00,000", basic: "₹4,000", pro: "₹8,000", premium: "₹11,000" });
+type PriceLang = "en" | "hi-Latn" | "hi";
+const STUDY_PACKAGES: Readonly<Record<PriceLang, string>> = Object.freeze({
+  en: [
+    `• Assist: ${PACKAGE_PRICE.assist} one-time + applicable taxes, for 12 months. You manage your own applications; one session and on-call support are included.`,
+    `• Accelerate: ${PACKAGE_PRICE.accelerate} one-time + applicable taxes, for one admission cycle. A dedicated counsellor works with you on up to 12 applications.`,
+    `• Foundation: ${PACKAGE_PRICE.foundation} per year + applicable taxes, renewed every year. For Class 8 onwards, with a long-term mentor.`,
+  ].join("\n"),
+  "hi-Latn": [
+    `• Assist: ${PACKAGE_PRICE.assist} ek baar + applicable taxes, 12 mahine ke liye. Applications aapko khud karni hoti hain; ek session aur on-call support milta hai.`,
+    `• Accelerate: ${PACKAGE_PRICE.accelerate} ek baar + applicable taxes, ek admission cycle ke liye. Dedicated counsellor ke saath 12 tak applications.`,
+    `• Foundation: ${PACKAGE_PRICE.foundation} har saal + applicable taxes, har saal renew hota hai. Class 8 ya usse aage ke liye, long-term mentor ke saath.`,
+  ].join("\n"),
+  hi: [
+    `• Assist: ${PACKAGE_PRICE.assist} एक बार + लागू टैक्स, 12 महीने के लिए। आवेदन आपको खुद करने होते हैं; एक सेशन और ऑन-कॉल मदद मिलती है।`,
+    `• Accelerate: ${PACKAGE_PRICE.accelerate} एक बार + लागू टैक्स, एक एडमिशन साइकल के लिए। एक तय काउंसलर के साथ 12 तक आवेदन।`,
+    `• Foundation: ${PACKAGE_PRICE.foundation} हर साल + लागू टैक्स, हर साल रिन्यू होता है। कक्षा 8 या उससे आगे के लिए, लंबे समय के मेंटर के साथ।`,
+  ].join("\n"),
+});
+/** The PathLynks packages are on the second tab of the same public page. A student's own dashboard price can differ (a counsellor's code), so that line always follows. */
+const pathlynksPackages: Source = { id: "pathlynks-packages", kind: "web", title: "Packages & Pricing", url: VIDYSEA_PREPROD + "/packages?tab=counselling" };
+const ASSESSMENT_PACKAGES: Readonly<Record<PriceLang, string>> = Object.freeze({
+  en: [
+    "The paid packages, for Class 6 onwards:",
+    `• Basic: ${PACKAGE_PRICE.basic} + 18% GST, the assessment only`,
+    `• Pro: ${PACKAGE_PRICE.pro} + 18% GST, the assessment and 1 counselling session`,
+    `• Premium: ${PACKAGE_PRICE.premium} + 18% GST, the assessment and 2 counselling sessions`,
+    "",
+    `These prices are from the public Packages & Pricing page (${pathlynksPackages.url}). After you sign in (/signin), View packages on your dashboard shows the price that applies to you.`,
+  ].join("\n"),
+  "hi-Latn": [
+    "Paid packages, Class 6 ya usse aage ke liye:",
+    `• Basic: ${PACKAGE_PRICE.basic} + 18% GST, sirf assessment`,
+    `• Pro: ${PACKAGE_PRICE.pro} + 18% GST, assessment aur 1 counselling session`,
+    `• Premium: ${PACKAGE_PRICE.premium} + 18% GST, assessment aur 2 counselling sessions`,
+    "",
+    `Yeh prices public Packages & Pricing page (${pathlynksPackages.url}) se hain. Sign in (/signin) ke baad dashboard par View packages mein jo keemat dikhti hai, wahi aap par laagu hoti hai.`,
+  ].join("\n"),
+  hi: [
+    "पेड पैकेज, कक्षा 6 या उससे आगे के लिए:",
+    `• Basic: ${PACKAGE_PRICE.basic} + 18% GST, सिर्फ़ असेसमेंट`,
+    `• Pro: ${PACKAGE_PRICE.pro} + 18% GST, असेसमेंट और 1 काउंसलिंग सेशन`,
+    `• Premium: ${PACKAGE_PRICE.premium} + 18% GST, असेसमेंट और 2 काउंसलिंग सेशन`,
+    "",
+    `ये कीमतें पब्लिक Packages & Pricing पेज (${pathlynksPackages.url}) से हैं। साइन इन (/signin) के बाद डैशबोर्ड पर View packages में जो कीमत दिखती है, वही आप पर लागू होती है।`,
+  ].join("\n"),
+});
 const pathlynksAbout: Source = { id: "pathlynks-about", kind: "web", title: "About PathLynks", url: PATHLYNKS_PREPROD + "/about-us" };
 const pathlynksLibrary: Source = { id: "pathlynks-library", kind: "web", title: "Career Library", url: PATHLYNKS_PREPROD + "/career-library" };
 const pathlynksDiscovery: Source = { id: "pathlynks-discover", kind: "web", title: "Career Discovery", url: PATHLYNKS_PREPROD + "/discover" };
@@ -1253,8 +1306,8 @@ const signInMessage = "Sign in to your PathLynks student account on the sign-in 
 const overviewMessage = "PathLynks is Vidysea's career discovery platform. Browse careers in Career Library (/career-library) or try the public Career Discovery quiz (/discover). Sign in to use Career Quest, where you discover your strengths, choose a career and build your profile.";
 // score-pl-guest-8 (8 Dec, PL-G-051): "Is PathLynks free?" got the overview twice and no answer on cost. Read from the PathLynks frontend
 // (production_frontend RetailPlanBadge.jsx, PackagesModal.jsx, paymentService.js): a self-signup student starts on the "Free Plan"; paid packages
-// with counselling sessions are listed under "View packages" on the dashboard, and the price is per student (counsellor codes), so no figure is
-// ever stated. The site must be named ("PathLynks", "this site"); a bare "is it free?" can follow a tuition question and keeps its own route.
+// with counselling sessions are listed under "View packages" on the dashboard, and the price there is per student (counsellor codes). Since 30 Dec
+// the public prices are stated (ASSESSMENT_PACKAGES), always with that line. The site must be named ("PathLynks", "this site"); a bare "is it free?" can follow a tuition question and keeps its own route.
 const PL_SITE_ANY = String.raw`(?:${PATHLYNKS_SITE}|पाथ\s*लिंक्स)`;
 const PL_PRICE_SITE = String.raw`(?:${PL_SITE_ANY}|${SITE_THING})`;
 // Review (8 Dec): the loose site-help check needs the site named too; "pricing of MBA in Canada" or a bare "is it free?" is not the site's price.
@@ -1271,7 +1324,7 @@ const pathlynksPriceAsk = new RegExp(V_LEAD + String.raw`(?:` + [
 ].join("|") + ")" + V_TAIL, "iu");
 // r37 P0 (15 Dec): "Do I need to pay for the assessments?" fell to the model and was answered about exam fees. A site-help cue (the site's
 // own assessments, quiz or tests, never a named exam) gets fixed plan facts read from the PathLynks frontend (RetailPlanBadge: Free Plan,
-// paid packages under View packages). No price is stated; the plan decides what a student's account includes.
+// paid packages under View packages, public prices from ASSESSMENT_PACKAGES); the plan decides what a student's account includes.
 // Review (15 Dec): a bare "test" may be IELTS or NEET from earlier in the chat; it counts only as "career test" or "PathLynks test".
 const PL_ASSESS = String.raw`(?:(?:the\s+|these\s+|your\s+|pathlynks(?:['’]s)?\s+)?(?:career\s+)?(?:assessments?|quiz(?:zes)?)|(?:the\s+|your\s+)?(?:pathlynks(?:['’]s)?|career)\s+tests?)`;
 const pathlynksAssessCostAsk = new RegExp(V_LEAD + String.raw`(?:` + [
@@ -1282,13 +1335,13 @@ const pathlynksAssessCostAsk = new RegExp(V_LEAD + String.raw`(?:` + [
   String.raw`(?:assessments?|quiz)\s+(?:ke|ka|ki)\s+(?:paise|paisa|fees?|charge)\s+(?:lagte|lagta|lagti)\s+(?:hain|hai)(?:\s+kya)?`,
   String.raw`(?:क्या\s+)?(?:असेसमेंट|क्विज़?)\s+(?:मुफ़्त|मुफ्त|फ्री)\s+(?:है|हैं)(?:\s+क्या)?`,
 ].join("|") + ")" + V_TAIL, "iu");
-const assessCostMessagePl = "The Career Discovery quiz (/discover) is free and needs no account. Whether the assessments inside your account cost anything depends on your plan: an account you create yourself starts on the Free Plan, and paid packages are listed under View packages on your dashboard after you sign in (/signin), with what each includes and the price that applies to you.";
+const assessCostMessagePl = "The Career Discovery quiz (/discover) is free and needs no account. Whether the assessments inside your account cost anything depends on your plan: an account you create yourself starts on the Free Plan.\n\n" + ASSESSMENT_PACKAGES.en;
 /** r39 (13 Dec, r38 grade): a cost ask that is not a yes/no question ("How much does PathLynks cost?", "PathLynks pricing", "kitne ka hai?")
- *  opens with the fact, not "Yes". No price is ever stated (it differs per student). */
-const costMessagePl = "You can start PathLynks for free: Career Library (/career-library) and the Career Discovery quiz (/discover) are free and need no account, and an account you create yourself starts on the Free Plan. Paid packages, which add counselling sessions, are listed with their price under View packages on your dashboard after you sign in (/signin); the price shown there is the one that applies to you.";
+ *  opens with the fact, not "Yes". */
+const costMessagePl = "You can start PathLynks for free: Career Library (/career-library) and the Career Discovery quiz (/discover) are free and need no account, and an account you create yourself starts on the Free Plan.\n\n" + ASSESSMENT_PACKAGES.en;
 const COST_HOW_RE = /\b(?:how\s+much|pricing|prices?|fees?|charges?|kitn[aei])\b|कितन|कीमत/iu;
 const YES_NO_LEAD_RE = /^\s*(?:is|are|does|do|can|will|kya)\b|^\s*क्या|\bfree\b|फ्री|फ़्री|मुफ़्त|मुफ्त/iu;
-const pricingMessagePl = "Yes, you can start for free. Career Library (/career-library) and the Career Discovery quiz (/discover) are free and need no account. If you sign up yourself, your account starts on the Free Plan. Paid packages, which add counselling sessions, are listed under View packages on your dashboard after you sign in (/signin); the price shown there is the one that applies to you.";
+const pricingMessagePl = "Yes, you can start for free. Career Library (/career-library) and the Career Discovery quiz (/discover) are free and need no account. If you sign up yourself, your account starts on the Free Plan.\n\n" + ASSESSMENT_PACKAGES.en;
 // r35 (12 Dec, site help 7.7): "How is PathLynks different from a counsellor?" got the home-page template. Fixed facts only, from the pricing
 // answer above (paid packages add counselling sessions, under View packages after sign-in); the question is never echoed.
 const PL_A_COUNSELLOR = String.raw`(?:an?\s+|my\s+)?(?:human\s+|real\s+|college\s+|school\s+|career\s+)?counsell?ors?`;
@@ -1352,10 +1405,10 @@ export function pathlynksPublicGuidance(text: string, page?: PathLynksPublicPage
   if (pathlynksSignUpAsk.test(text)) return { message: signUpMessage, sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] };
   if (pathlynksSignInAsk.test(text)) return { message: signInMessage, sources: [pathlynksSignIn, pathlynksSignUp] };
   if (pathlynksCareersAsk.test(text)) return { message: libraryMessage, sources: [pathlynksLibrary] };
-  if (pathlynksAssessCostAsk.test(text.normalize("NFC"))) return { message: assessCostMessagePl, sources: [pathlynksDiscovery, pathlynksSignIn] };
+  if (pathlynksAssessCostAsk.test(text.normalize("NFC"))) return { message: assessCostMessagePl, sources: [pathlynksDiscovery, pathlynksPackages, pathlynksSignIn] };
   if (pathlynksPriceAsk.test(text.normalize("NFC"))) {
     const t = text.normalize("NFC");
-    return { message: COST_HOW_RE.test(t) && !YES_NO_LEAD_RE.test(t) ? costMessagePl : pricingMessagePl, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksSignIn] };
+    return { message: COST_HOW_RE.test(t) && !YES_NO_LEAD_RE.test(t) ? costMessagePl : pricingMessagePl, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksPackages, pathlynksSignIn] };
   }
   if (pathlynksOverview.test(text)) return {
     message: overviewMessage,
@@ -1612,7 +1665,6 @@ export function careerLibraryAnswer(ask: { terms: string; study: boolean }, rows
   return { message, sources: [...sources, pathlynksLibrary] };
 }
 
-export const VIDYSEA_PREPROD = "https://dev-new.vidysea.com";
 /** 8 Dec (PL-70, Umesh: option c): the Vidysea site a PathLynks reply links to (same pages as the dev site, checked 8 Dec). */
 export const VIDYSEA_PRODUCTION = "https://www.vidysea.com";
 const vidyseaAbout: Source = { id: "vidysea-about", kind: "web", title: "About Vidysea", url: VIDYSEA_PREPROD + "/about" };
@@ -1648,7 +1700,7 @@ const vidyseaPublicTools = vidyseaGuestPages.map(([title, path, topic, descripti
 /**
  * 30 Nov unit 4 (coordinator): Vidysea pricing, plans, packages, service cost, credits and contact asks. Only these verified relative paths on the
  * vidysea-dev base: /packages (Packages & Pricing, open to guests), /contact, /services/counselling-for-study-abroad and /student/packages (a
- * signed-in student's own package). Credits have no page: they show in the student dashboard. No price or number is ever stated. A university
+ * signed-in student's own package). Credits have no page: they show in the student dashboard. The only prices stated are the public ones (PACKAGE_PRICE). A university
  * tuition or study-cost question never matches: every pattern names Vidysea, "you/your" services, or is a bare pricing word on its own.
  */
 const vidyseaPackages: Source = { id: "vidysea-packages", kind: "web", title: "Packages & Pricing", url: VIDYSEA_PREPROD + "/packages" };
@@ -1656,7 +1708,8 @@ const vidyseaContact: Source = { id: "vidysea-contact", kind: "web", title: "Con
 const vidyseaCounselling: Source = { id: "vidysea-counselling", kind: "web", title: "Counselling for study abroad", url: VIDYSEA_PREPROD + "/services/counselling-for-study-abroad" };
 const vidyseaMyPackage: Source = { id: "vidysea-my-package", kind: "web", title: "My package", url: VIDYSEA_PREPROD + "/student/packages" };
 const PRICING_MESSAGE = [
-  `Vidysea's packages and prices are on the Packages & Pricing page (${VIDYSEA_PREPROD}/packages): each package's price is shown there, and you can open it without an account.`,
+  `Vidysea's packages and prices are on the Packages & Pricing page (${VIDYSEA_PREPROD}/packages), which you can open without an account:`,
+  STUDY_PACKAGES.en,
   `Not sure which one fits? Read about study-abroad counselling (${VIDYSEA_PREPROD}/services/counselling-for-study-abroad) or ask the team on the contact page (${VIDYSEA_PREPROD}/contact).`,
 ].join("\n");
 const CONTACT_MESSAGE = [
@@ -1713,6 +1766,9 @@ const vidyseaPricingAsk = new RegExp(
       // Hinglish: "Vidysea ke plans kya hain", "vidysea ka price kitna hai", "vidysea kitne ka hai"
       String.raw`${V_NAME}\s+${P_WORD}\s+(?:kya|kitna|kitni|kitne)(?:\s+(?:hai|hain|he))?`,
       String.raw`vidysea\s+(?:kitne|kitna)\s+(?:ka|ki|ke|charge\s+karta)\s+(?:hai|he)`,
+      // 30 Dec (w21): a package by its name, with the word package or plan ("a foundation course" is a course): "how much is the Accelerate package"
+      String.raw`how\s+much\s+(?:is|does|for)\s+(?:the\s+|your\s+|vidysea(?:'s)?\s+)?(?:assist|accelerate|foundation)\s+(?:package|plan)(?:\s+cost)?`,
+      String.raw`(?:vidysea\s+)?(?:assist|accelerate|foundation)\s+(?:package|plan)\s+(?:ka\s+|ki\s+)?(?:price|cost|fees?|kitne\s+ka|kitna|kitni)(?:\s+(?:kya|kitna|kitni))?(?:\s+(?:hai|he))?`,
       // 30 Dec (w21): "Vidysea packages price", "kitne paise lagte hain Vidysea ke", "Vidysea ki fees kitni hai", "Vidysea मुफ़्त है"
       String.raw`${V_NAME}\s+(?:packages?|plans?)\s+(?:price|prices|pricing|cost|fees?)`,
       String.raw`(?:kitne|kitna)\s+(?:paise|paisa|rupaye)\s+(?:lagte|lagta|lagenge|lagega)\s+(?:hain|hai|he)\s+${V_NAME}(?:\s+(?:ke|ka|ki|mein|me|par|pe))?`,
@@ -1746,7 +1802,7 @@ export function vidyseaPricingGuidance(text: string): { message: string; sources
 }
 
 // 30 Dec (w21, T-18): a student ASKS the price on Vidysea: the site's own Packages page opens beside the chat, so the prices are on the site next to the
-// answer. The chat itself still never writes a price. Whole-question asks only; "is it free to study in Germany?" or a course fee never matches.
+// answer, and the reply states the same public prices (STUDY_PACKAGES). Whole-question asks only; "is it free to study in Germany?" or a course fee never matches.
 const OWN_CARRY = /\s*\((?:follow-up to: "|about the earlier question: )/iu;
 const FREE_TAIL = String.raw`(?:\s*,?\s*(?:please|pls|plz|bhai|yaar|sir|mam))?[\s?.!,।]*$`;
 const FREE_ASK = new RegExp(V_LEAD + "(?:" + [
@@ -1765,16 +1821,16 @@ export function vidyseaFreeFollowUp(text: string): boolean {
   return own.length <= 120 && FREE_ASK.test(own);
 }
 /** The whole answer in the student's language. It says "here is the page", never "it is open": the widget keeps the page when the student has typed something there or a call runs, and the card's button stays then. */
-const PRICES_OPEN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
-  en: `Searching universities and programmes is free and needs no account. The counselling packages are paid.\n\nHere is the Packages & Pricing page: each package's price is shown there, and you can see it without an account. If you are not sure which one fits, ask the team on the contact page (${VIDYSEA_PREPROD}/contact).`,
-  "hi-Latn": `Vidysea par universities aur programmes khojna free hai, iske liye account bhi nahi chahiye. Counselling packages paid hain.\n\nPackages & Pricing ka page yeh raha: har package ki price wahin likhi hai, aur ise bina account ke dekh sakte hain. Kaunsa package theek rahega, yeh contact page (${VIDYSEA_PREPROD}/contact) par team se pooch sakte hain.`,
-  hi: `Vidysea पर यूनिवर्सिटी और प्रोग्राम खोजना मुफ़्त है, इसके लिए अकाउंट भी नहीं चाहिए। काउंसलिंग के पैकेज के पैसे लगते हैं।\n\nपैकेज और उनकी कीमतों का पेज यह रहा: हर पैकेज की कीमत वहीं लिखी है, और इसे बिना अकाउंट के देख सकते हैं। कौन सा पैकेज ठीक रहेगा, यह संपर्क पेज (${VIDYSEA_PREPROD}/contact) पर टीम से पूछ सकते हैं।`,
+const PRICES_OPEN: Readonly<Record<PriceLang, string>> = Object.freeze({
+  en: `Searching universities and programmes is free and needs no account. The counselling packages are paid.\n\n${STUDY_PACKAGES.en}\n\nHere is the Packages & Pricing page these prices are from; you can see it without an account. If you are not sure which one fits, ask the team on the contact page (${VIDYSEA_PREPROD}/contact).`,
+  "hi-Latn": `Vidysea par universities aur programmes khojna free hai, iske liye account bhi nahi chahiye. Counselling packages paid hain.\n\n${STUDY_PACKAGES["hi-Latn"]}\n\nYeh prices Packages & Pricing page se hain. Woh page yeh raha, ise bina account ke dekh sakte hain. Kaunsa package theek rahega, yeh contact page (${VIDYSEA_PREPROD}/contact) par team se pooch sakte hain.`,
+  hi: `Vidysea पर यूनिवर्सिटी और प्रोग्राम खोजना मुफ़्त है, इसके लिए अकाउंट भी नहीं चाहिए। काउंसलिंग के पैकेज के पैसे लगते हैं।\n\n${STUDY_PACKAGES.hi}\n\nये कीमतें पैकेज के पेज से हैं। वह पेज यह रहा, इसे बिना अकाउंट के देख सकते हैं। कौन सा पैकेज ठीक रहेगा, यह संपर्क पेज (${VIDYSEA_PREPROD}/contact) पर टीम से पूछ सकते हैं।`,
 });
 /**
  * The price answer that goes with the opened Packages page, or undefined when this turn is not a Vidysea price ask or the reply is not the
  * fixed pricing answer. `prevQ` is the question before this one (a bare "is it free?" means Vidysea only after a Vidysea question).
  */
-export function vidyseaPriceOpen(text: string, prevQ: string | undefined, message: string, lang: "en" | "hi-Latn" | "hi"): string | undefined {
+export function vidyseaPriceOpen(text: string, prevQ: string | undefined, message: string, lang: PriceLang): string | undefined {
   const own = (text ?? "").split(OWN_CARRY)[0]!.normalize("NFC");
   if (own.length > INTENT_MAX_CHARS || vidyseaCreditsAsk.test(own) || vidyseaContactAsk.test(own)) return undefined;
   const prev = prevQ ?? "";
@@ -1855,12 +1911,12 @@ const PL_SITE_HELP_IN_LANG: ReadonlyMap<string, Readonly<Record<"hi" | "hi-Latn"
     hi: "Career Quest स्टूडेंट्स की यात्रा है: अपनी खूबियाँ पहचानिए, करियर चुनिए और अपनी प्रोफ़ाइल बनाइए। Career Quest के लिए साइन इन करें।",
   }],
   [costMessagePl, {
-    "hi-Latn": "Aap PathLynks free mein shuru kar sakte hain: Career Library (/career-library) aur Career Discovery quiz (/discover) free hain aur inke liye account nahi chahiye, aur khud banaya gaya account Free Plan par shuru hota hai. Paid packages, jinmein counselling sessions milte hain, sign in (/signin) ke baad dashboard par View packages mein apni keemat ke saath dikhte hain; wahan dikhayi gayi keemat hi aap par laagu hoti hai.",
-    hi: "आप PathLynks मुफ़्त में शुरू कर सकते हैं: Career Library (/career-library) और Career Discovery क्विज़ (/discover) मुफ़्त हैं और इनके लिए अकाउंट नहीं चाहिए, और खुद बनाया गया अकाउंट Free Plan पर शुरू होता है। पेड पैकेज, जिनमें काउंसलिंग सेशन मिलते हैं, साइन इन (/signin) के बाद डैशबोर्ड पर View packages में अपनी कीमत के साथ दिखते हैं; वहाँ दिखाई गई कीमत ही आप पर लागू होती है।",
+    "hi-Latn": "Aap PathLynks free mein shuru kar sakte hain: Career Library (/career-library) aur Career Discovery quiz (/discover) free hain aur inke liye account nahi chahiye, aur khud banaya gaya account Free Plan par shuru hota hai.\n\n" + ASSESSMENT_PACKAGES["hi-Latn"],
+    hi: "आप PathLynks मुफ़्त में शुरू कर सकते हैं: Career Library (/career-library) और Career Discovery क्विज़ (/discover) मुफ़्त हैं और इनके लिए अकाउंट नहीं चाहिए, और खुद बनाया गया अकाउंट Free Plan पर शुरू होता है।\n\n" + ASSESSMENT_PACKAGES.hi,
   }],
   [pricingMessagePl, {
-    "hi-Latn": "Haan, aap free mein shuru kar sakte hain. Career Library (/career-library) aur Career Discovery quiz (/discover) free hain aur inke liye account nahi chahiye. Khud sign up karne par aapka account Free Plan par shuru hota hai. Paid packages, jinmein counselling sessions milte hain, sign in (/signin) ke baad dashboard par View packages mein dikhte hain; wahan dikhayi gayi keemat hi aap par laagu hoti hai.",
-    hi: "हाँ, आप मुफ़्त में शुरू कर सकते हैं। Career Library (/career-library) और Career Discovery क्विज़ (/discover) मुफ़्त हैं और इनके लिए अकाउंट नहीं चाहिए। खुद साइन अप करने पर आपका अकाउंट Free Plan पर शुरू होता है। पेड पैकेज, जिनमें काउंसलिंग सेशन मिलते हैं, साइन इन (/signin) के बाद डैशबोर्ड पर View packages में दिखते हैं; वहाँ दिखाई गई कीमत ही आप पर लागू होती है।",
+    "hi-Latn": "Haan, aap free mein shuru kar sakte hain. Career Library (/career-library) aur Career Discovery quiz (/discover) free hain aur inke liye account nahi chahiye. Khud sign up karne par aapka account Free Plan par shuru hota hai.\n\n" + ASSESSMENT_PACKAGES["hi-Latn"],
+    hi: "हाँ, आप मुफ़्त में शुरू कर सकते हैं। Career Library (/career-library) और Career Discovery क्विज़ (/discover) मुफ़्त हैं और इनके लिए अकाउंट नहीं चाहिए। खुद साइन अप करने पर आपका अकाउंट Free Plan पर शुरू होता है।\n\n" + ASSESSMENT_PACKAGES.hi,
   }],
   [guestActionsMessagePl, {
     "hi-Latn": "Bina account ke aap Career Library (/career-library) mein careers dekh sakte hain aur kisi bhi career ko kholkar jaan sakte hain ki usmein kya kaam hota hai, Career Discovery quiz (/discover) de sakte hain, aur yahan mujhse careers, streams, courses aur entrance exams ke baare mein pooch sakte hain. Career Quest, yaani apni khoobiyan pehchanne aur career chunne ki student journey, ke liye sign in (/signin) karein. PathLynks par naye hain? Account banaiye (/signup).",
@@ -2065,7 +2121,7 @@ export function pathlynksSiteHelp(text: string, page?: PathLynksPublicPageId): {
   if (parts.length === 0 && !page && VC_SELF_LOOSE.test(t)) return { message: PATHLYNKS_VC_SELF, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksAbout] };
   // PL-G-051: a price word in a site_help question gets the fixed cost answer (the judge already said the question is about the site).
   if (parts.length === 0 && PL_SITE_NAMED.test(t) && /\bfree\b|\bpaid\b|\bpricing\b|\bsubscriptions?\b|\bmuft\b|मुफ़्त|मुफ्त|फ्री/iu.test(t)) {
-    return { message: pricingMessagePl, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksSignIn] };
+    return { message: pricingMessagePl, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksPackages, pathlynksSignIn] };
   }
   // PL-G-051: the home and About page lines already hold the overview, so it is never said twice.
   if (parts.length === 0) return { message: page === "home" || page === "about" ? pathlynksPageGuidance[page].message : page ? overviewMessage + " " + pathlynksPageGuidance[page].message : overviewMessage, sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery] };

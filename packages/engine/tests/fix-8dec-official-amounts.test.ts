@@ -108,11 +108,15 @@ function guest(answer: string, sources: { url: string; title: string }[], plain 
   return (text: string, partner = "pathlynks-preprod") => runStudentTurn(d, { mode: "anonymous", text, publicPartner: partner } as never);
 }
 
+// 30 Dec (w21): the plain visa-money ask is answered by the checked card (last test below), so these guards on a web answer are asked with a partner coming along, which the card leaves to the web path.
+const NZ_ASK = "New Zealand student visa funds requirement with a dependent partner?";
+const AU_ASK = "How much money must I show for an Australian student visa with a dependent partner?";
+
 // 10 Dec (PL-G-069 unit): New Zealand now has a curated INZ figure (NZD 20,000 a year), so a blog stating that same amount is kept beside the
 // official line, as for Germany, the UK and Canada. A different blog amount is still never shown.
 test("PL-G-069 graph: a New Zealand funds amount from a blog is not shown; the rest of the answer and the fixed line are", async () => {
   const out = await guest("You need to show NZD $15,000 per year for living costs. You also need a confirmed offer and health insurance for the visa. Apply early.",
-    [{ url: REDIRECT, title: "iegc.nz" }])("New Zealand student visa funds requirement?");
+    [{ url: REDIRECT, title: "iegc.nz" }])(NZ_ASK);
   const m = out.response.message ?? "";
   assert.doesNotMatch(m, /15,000/, m);
   assert.match(m, /confirmed offer and health insurance/, m);
@@ -121,7 +125,7 @@ test("PL-G-069 graph: a New Zealand funds amount from a blog is not shown; the r
 
 test("PL-G-069 unit (10 Dec): the blog amount equal to the curated INZ figure is shown with the official line", async () => {
   const out = await guest("You need to show NZD $20,000 per year for living costs. You also need a confirmed offer and health insurance for the visa. Apply early.",
-    [{ url: REDIRECT, title: "iegc.nz" }])("New Zealand student visa funds requirement?");
+    [{ url: REDIRECT, title: "iegc.nz" }])(NZ_ASK);
   const m = out.response.message ?? "";
   assert.match(m, /NZD \$20,000 per year/, m);
   // 29 Dec: the body says a listed source by its short site name; the full page address is in the sources.
@@ -131,13 +135,13 @@ test("PL-G-069 unit (10 Dec): the blog amount equal to the curated INZ figure is
 
 test("PL-G-069 graph: the same amount from the official page with its year is shown", async () => {
   const out = await guest("For 2025, Immigration New Zealand asks for NZD 20,000 a year for living costs. You also need a confirmed offer.",
-    [{ url: REDIRECT, title: "immigration.govt.nz" }])("New Zealand student visa funds requirement?");
+    [{ url: REDIRECT, title: "immigration.govt.nz" }])(NZ_ASK);
   assert.match(out.response.message ?? "", /NZD 20,000/);
 });
 
 test("PL-G-064 live (8 Dec, rev 00117): an official, dated two-sentence amount answer keeps the fixed line after the chat-length cut", async () => {
   const text = "For an Australian student visa (Subclass 500), you must show proof of AUD 29,710 for 12 months of living costs, plus your first year of tuition fees and travel costs. Alternatively, you can show a personal annual income of AUD 87,856 if applying alone (as of 2025).";
-  const out = await guest(text, [{ url: REDIRECT, title: "immi.homeaffairs.gov.au" }])("How much money must I show for an Australian student visa?");
+  const out = await guest(text, [{ url: REDIRECT, title: "immi.homeaffairs.gov.au" }])(AU_ASK);
   const m = out.response.message ?? "";
   assert.match(m, /29,710/, m);
 });
@@ -145,7 +149,7 @@ test("PL-G-064 live (8 Dec, rev 00117): an official, dated two-sentence amount a
 test("R2 (9 Dec): the same official answer with no year shows no amount; the model answer, which states none, is used", async () => {
   // 10 Dec: Australia has a curated figure now (AUD 29,710), so this undated answer carries amounts other than the curated one.
   const text = "For an Australian student visa (Subclass 500), you must show proof of AUD 24,505 for 12 months of living costs, plus your first year of tuition fees and travel costs. Alternatively, you can show a personal annual income of AUD 72,465 if applying alone.";
-  const out = await guest(text, [{ url: REDIRECT, title: "immi.homeaffairs.gov.au" }])("How much money must I show for an Australian student visa?");
+  const out = await guest(text, [{ url: REDIRECT, title: "immi.homeaffairs.gov.au" }])(AU_ASK);
   const m = out.response.message ?? "";
   assert.doesNotMatch(m, /24,505|72,465/, m);
   assert.match(m, /Official figure \(Australian Government/, m);
@@ -155,7 +159,7 @@ test("R2 (9 Dec): the same official answer with no year shows no amount; the mod
 test("PL-G-069 graph: a blog amount removed from a long answer still shows the fixed line", async () => {
   // 10 Dec: a blog amount other than the curated INZ figure (see above); the official INZ line is the fixed line now.
   const out = await guest("You need to show NZD $15,000 per year for living costs. You also need a confirmed offer. Health insurance is required. Plan early.",
-    [{ url: REDIRECT, title: "iegc.nz" }])("New Zealand student visa funds requirement?");
+    [{ url: REDIRECT, title: "iegc.nz" }])(NZ_ASK);
   const m = out.response.message ?? "";
   assert.doesNotMatch(m, /15,000/, m);
   assert.match(m, /Official figure \(Immigration New Zealand/, m);
@@ -163,7 +167,7 @@ test("PL-G-069 graph: a blog amount removed from a long answer still shows the f
 
 test("PL-G-064 graph: an answer that is only a blog amount falls back to the model answer, which states no amount", async () => {
   // 10 Dec: a blog amount other than the curated AUD 29,710; the official line is the fixed line now.
-  const out = await guest("It is AUD 24,505.", [{ url: REDIRECT, title: "migrationblog.com.au" }])("How much money must I show for an Australian student visa?");
+  const out = await guest("It is AUD 24,505.", [{ url: REDIRECT, title: "migrationblog.com.au" }])(AU_ASK);
   const m = out.response.message ?? "";
   assert.doesNotMatch(m, /24,505/, m);
   assert.match(m, /Official figure \(Australian Government/, m);
@@ -277,4 +281,16 @@ test("R1 review cycle 2: an opener is never the lead and never the second senten
   assert.equal(withoutUnsourcedAmounts(intro, src, "en", ""), undefined);
   const enough = "Great question! Animators in India earn ₹25,000 a month at most studios. Build a strong portfolio of short films. Learn Maya or Blender well.";
   assert.match(withoutUnsourcedAmounts(enough, src, "en", "") ?? "", /Build a strong portfolio of short films\. Learn Maya or Blender well\./);
+});
+
+test("30 Dec (w21): the plain visa-money ask gets the checked card: only the checked figure, whatever the web answer says", async () => {
+  for (const [ask, blog, figure, web] of [
+    ["New Zealand student visa funds requirement?", "You need to show NZD $15,000 per year for living costs.", /NZD 20,000/, /15,000/],
+    ["How much money must I show for an Australian student visa?", "It is AUD 24,505.", /AUD 29,710/, /24,505/],
+  ] as const) {
+    const m = (await guest(blog, [{ url: REDIRECT, title: "migrationblog.example" }])(ask)).response.message ?? "";
+    assert.match(m, figure, m);
+    assert.match(m, /This is only the money for living/, m);
+    assert.doesNotMatch(m, web, m);
+  }
 });

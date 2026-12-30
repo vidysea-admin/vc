@@ -5368,7 +5368,7 @@ test("23 Dec (T-24): a preference for English while two countries are weighed op
   const context = [{ q: "Germany or Ireland for computer science?", a: "Germany has low tuition; Ireland teaches in English. Which matters more to you?" }];
   const move = decision({ move: "open_page", intent: "search_kb", searchText: "computer science English-speaking countries" });
   const out = await sideWorld({ move }).guest("I prefer English-speaking countries", { context });
-  assert.equal(out.response.hostAction, undefined); assert.match(out.response.message ?? "", /Ireland first/);
+  assert.equal(out.response.hostAction, undefined); assert.match(out.response.message ?? "", /^Ireland fits that better, because English is the everyday language there\..*the decision is yours\./su); // 30 Dec (w21): the checked lean, still no search
   const shown = await sideWorld({ move }).guest("show me universities in English-speaking countries", { context });
   assert.match(shown.response.message ?? "", /^Opening the university search/);
 });

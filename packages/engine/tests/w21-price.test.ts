@@ -1,4 +1,4 @@
-// 30 Dec 2026 (w21, price): a Vidysea guest who ASKS the price gets the Packages page beside the chat; the chat never writes a price. Offline, made-up fakes only.
+// 30 Dec 2026 (w21, price): a Vidysea guest who ASKS the price gets the Packages page beside the chat, and the reply states the site's public package prices with their tax words (Umesh, 30 Dec). Offline, made-up fakes only.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
@@ -40,21 +40,31 @@ async function guest(text: string, context: { q: string; a: string }[], o: Opt =
 const DEC: [string, Decide][] = [["off", "off"], ["on", {}], ["on last_answer", { refersTo: "last_answer" }]];
 
 const ABOUT = [{ q: "What is Vidysea?", a: "Vidysea is a study abroad platform where you can search universities and programmes." }];
-const NO_PRICE = /[\d$€£₹]|\b(?:rs|inr|usd)\b/iu;
+// The three public study-abroad packages, as the Packages & Pricing page showed them on 30 Dec 2026: name, price, how it is paid, taxes. Nothing else may carry a figure of money.
+const PRICES = ["₹6,999", "₹1,50,000", "₹2,00,000"];
+const pricesIn = (m: string): string[] => m.match(/₹\s?[\d,]*\d/gu) ?? [];
+function statesPublicPrices(m: string, q: string): void {
+  assert.deepEqual(pricesIn(m), PRICES, `${q}: ${m}`);
+  const rows = m.split("\n").filter((l) => l.startsWith("• "));
+  assert.deepEqual(rows.map((l) => l.slice(2).split(":")[0]), ["Assist", "Accelerate", "Foundation"], q);
+  for (const l of rows) assert.match(l, /\+ (?:applicable taxes|लागू टैक्स),/u, `every price says that tax is extra: ${l}`);
+  assert.match(rows[0]!, /one-time|ek baar|एक बार/u); assert.match(rows[1]!, /one-time|ek baar|एक बार/u); assert.match(rows[2]!, /per year|har saal|हर साल/u);
+  assert.doesNotMatch(m, /discount|offer|scholarship|refund|\boff\b|[$€£]|छूट/iu, q);
+}
 const ASKS: [string, { q: string; a: string }[]][] = [
   ["is it free?", ABOUT], ["Is it free", ABOUT], ["how much does it cost?", ABOUT],
-  ["how much does Vidysea charge", []], ["Vidysea packages price", []], ["what are Vidysea's packages", []], ["Vidysea pricing", []],
+  ["how much does Vidysea charge", []], ["Vidysea packages price", []], ["what are Vidysea's packages", []], ["Vidysea pricing", []], ["how much is the Accelerate package?", []], ["Assist package price", []],
   ["kya ye free hai", ABOUT], ["kya yeh free hai?", ABOUT], ["kitne paise lagte hain Vidysea ke", []],
   ["क्या यह मुफ़्त है?", ABOUT], ["क्या यह मुफ्त है", ABOUT],
 ];
 for (const [name, decide] of DEC) {
-  test(`w21 price (decide ${name}): an ask for Vidysea's price opens the Packages page and keeps its button, with no price in the reply`, async () => {
+  test(`w21 price (decide ${name}): an ask for Vidysea's price opens the Packages page and keeps its button, with the public prices in the reply`, async () => {
     for (const [q, ctx] of ASKS) {
       const r = await guest(q, ctx, { decide });
       assert.equal(r.state, "ok", q);
       assert.equal(r.action?.type, "open", `${q}: ${r.message}`);
       assert.match(r.action!.url, /\/packages$/u, q);
-      assert.doesNotMatch(r.message, NO_PRICE, `${q}: ${r.message}`);
+      statesPublicPrices(r.message, q);
       // Review: the whole answer (free to search, packages paid, the page) in ONE language, and nothing that is false when the widget keeps the page (typed text, a call, a phone).
       const hindi = /[\u0900-\u097F]/u.test(q), hinglish = /^k(?:ya|itne)/u.test(q);
       assert.match(r.message, hindi ? /खोजना मुफ़्त है.*पैकेज के पैसे लगते हैं[\s\S]*पेज यह रहा/u : hinglish ? /khojna free hai.*packages paid hain[\s\S]*page yeh raha/u : /is free and needs no account\. The counselling packages are paid\.[\s\S]*Here is the Packages/u, `${q}: ${r.message}`);
@@ -66,13 +76,13 @@ for (const [name, decide] of DEC) {
   test(`w21 price (decide ${name}): the site_help route opens it too`, async () => {
     const r = await guest("tell me what Vidysea costs please", [], { decide, judgeSiteHelpFor: "Vidysea costs" });
     assert.match(r.action?.url ?? "", /\/packages$/u, r.message);
-    assert.doesNotMatch(r.message, NO_PRICE);
+    statesPublicPrices(r.message, "site_help");
   });
   test(`w21 price (decide ${name}): close misses do not open the page`, async () => {
     const misses: [string, { q: string; a: string }[], string?][] = [
       ["What is Vidysea?", []], ["is it free to study in Germany?", ABOUT], ["how much does it cost to study in Canada", ABOUT],
       ["fees kitni hai", ABOUT], ["Germany mein padhai free hai kya", ABOUT], ["क्या जर्मनी में पढ़ाई मुफ़्त है?", ABOUT],
-      ["is it free?", [{ q: "Tell me about studying in Germany", a: "Germany has many public universities." }]], ["is it free?", []], ["Vidysea fees for studying in Germany", []], ["Vidysea fee for MBA", []], ["Vidysea cost for nursing", []],
+      ["is it free?", [{ q: "Tell me about studying in Germany", a: "Germany has many public universities." }]], ["is it free?", []], ["Vidysea fees for studying in Germany", []], ["Vidysea fee for MBA", []], ["how much is a foundation course in the UK?", ABOUT], ["foundation year fees", ABOUT], ["Vidysea cost for nursing", []],
       ["kya ye free hai", [{ q: "mujhe engineering ke baare mein batao", a: "Engineering has many branches." }]],
       ["is it free?", ABOUT, "pathlynks-preprod"], ["Vidysea packages price", [], "pathlynks-preprod"],
     ];
