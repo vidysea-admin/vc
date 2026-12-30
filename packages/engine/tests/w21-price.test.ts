@@ -58,25 +58,31 @@ const ASKS: [string, { q: string; a: string }[]][] = [
   ["Vidysea के पैकेज की कीमत क्या है?", []], ["Vidysea के प्लान की कीमत क्या है", []], ["Vidysea के पैकेज कितने के हैं?", []], ["Vidysea की कीमत क्या है", []], ["Vidysea कितने पैसे लेता है?", []], ["क्या यह मुफ़्त है?", ABOUT], ["क्या यह मुफ्त है", ABOUT],
 ];
 for (const [name, decide] of DEC) {
-  test(`w21 price (decide ${name}): an ask for Vidysea's price opens the Packages page and keeps its button, with the public prices in the reply`, async () => {
+  test(`w21 price (decide ${name}): an ask for Vidysea's price is answered here with the public prices and the Packages page's button; the page does not move by itself`, async () => {
     for (const [q, ctx] of ASKS) {
       const r = await guest(q, ctx, { decide });
       assert.equal(r.state, "ok", q);
-      assert.equal(r.action?.type, "open", `${q}: ${r.message}`);
-      assert.match(r.action!.url, /\/packages$/u, q);
+      assert.equal(r.action, undefined, `live 30 Dec: moving the page took 8 s for an answer that is ready in 1 s: ${q}`);
       statesPublicPrices(r.message, q);
       // Review: the whole answer (free to search, packages paid, the page) in ONE language, and nothing that is false when the widget keeps the page (typed text, a call, a phone).
       const hindi = /[\u0900-\u097F]/u.test(q), hinglish = /^k(?:ya|itne)/u.test(q);
       assert.match(r.message, hindi ? /खोजना मुफ़्त है.*पैकेज के पैसे लगते हैं[\s\S]*पैकेज के पेज \(https:\S+\/packages\) से हैं/u : hinglish ? /khojna free hai.*packages paid hain[\s\S]*Pricing page \(https:\S+\/packages\) se hain/u : /is free and needs no account\. The counselling packages are paid\.[\s\S]*from the Packages & Pricing page \(https:\S+\/packages\);/u, `${q}: ${r.message}`);
       assert.doesNotMatch(r.message, /beside|is open|khul gaya|खुल गया|बगल/u, q);
       if (hindi || hinglish) assert.doesNotMatch(r.message, /Not sure|is free and needs|are paid/u, `no English line: ${q}`);
-      assert.match(JSON.stringify(r.ui ?? {}), /\/packages/u, `the card's button stays for when the page cannot move: ${q}`);
+      assert.match(JSON.stringify(r.ui ?? {}), /\/packages/u, `the card's button opens the page: ${q}`);
     }
   });
-  test(`w21 price (decide ${name}): the site_help route opens it too`, async () => {
+  test(`w21 price (decide ${name}): the site_help route has the same answer and button`, async () => {
     const r = await guest("tell me what Vidysea costs please", [], { decide, judgeSiteHelpFor: "Vidysea costs" });
-    assert.match(r.action?.url ?? "", /\/packages$/u, r.message);
+    assert.equal(r.action, undefined, r.message);
+    assert.match(JSON.stringify(r.ui ?? {}), /\/packages/u, r.message);
     statesPublicPrices(r.message, "site_help");
+  });
+  test(`w21 price (decide ${name}): a price ask that also says to open or show the page opens it, with the prices`, async () => {
+    for (const q of ["open the Vidysea packages page", "show me Vidysea's packages and prices", "Vidysea ke packages dikhao", "Vidysea packages page kholo", "Vidysea के पैकेज दिखाओ"]) {
+      const r = await guest(q, [], { decide });
+      assert.match(r.action?.url ?? "", /\/packages$/u, `${q}: ${r.message}`);
+    }
   });
   test(`w21 price (decide ${name}): close misses do not open the page`, async () => {
     const misses: [string, { q: string; a: string }[], string?][] = [

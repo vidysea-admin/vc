@@ -192,3 +192,17 @@ test("vi T16: the whole reply is the card and nothing else: one source line, no 
     assert.doesNotMatch(rest, /[€£₹$]|\bAUD\b|\bNZD\b|loan|sponsor|लोन|यूरो|डॉलर|पाउंड/iu, `${at}: no second figure text: ${rest}`);
   }
 });
+test("vi T16b: a bare 'and for Germany?' after a visa ask, and the same question with a second country, never get a second table, rule or source under the card", async () => {
+  const turns: [string, string, (typeof LANGS)[number], string][] = [
+    ["au_living_funds", "and for Germany?", "en", "de_blocked_account"], ["de_blocked_account", "and for Australia?", "en", "au_living_funds"], ["au_living_funds", "and for the UK?", "en", "uk_living_funds"],
+    ["au_living_funds", "aur Germany ke liye?", "hi-Latn", "de_blocked_account"], ["de_blocked_account", "और कनाडा के लिए?", "hi", "ca_living_funds"],
+  ];
+  for (const [first, q, lang, second] of turns) for (const [name, decide] of DEC) {
+    const n = LANGS.indexOf(lang), a = visaFundsCard(FIGURES.find((f) => f.id === first)!, lang)!, want = visaFundsCard(FIGURES.find((f) => f.id === second)!, lang)!;
+    const r = await guest(q, [{ q: VISA_ASKS[first]![n]!, a: a.message }], { decide }), at = `${q} decide ${name}`;
+    assert.ok(r.message.startsWith(want.message.split("\n\n")[0]!), `${at}: ${r.message}`);
+    assert.equal((r.message.match(/Source:|स्रोत:/gu) ?? []).length, 1, `${at}: ${r.message}`);
+    assert.equal((r.message.match(/₹/gu) ?? []).length, (want.message.match(/₹/gu) ?? []).length, `${at}: no second amount: ${r.message}`);
+    assert.deepEqual(r.sources.filter((u) => !/vidysea\.com/u.test(u)), want.sources.map((x) => x.url), `${at}: only the card's own official page`);
+  }
+});

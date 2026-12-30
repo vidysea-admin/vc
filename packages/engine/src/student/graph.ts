@@ -181,7 +181,7 @@ import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, talkAspect, talkL
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
 export const withProductionVidyseaLinks = (text: string): string => text.replace(DEV_VIDYSEA_ORIGIN, VIDYSEA_PRODUCTION);
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SHORTLIST_SEARCH_TIMEOUT_MS, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchBroadMatch, siteSearchBroadText, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, matchSeveral, matchShortlist, namesAPick, refusesChange, type SeveralPicks, shortlistChangeAsk, shortlistItem, shortlistNamesIn, shortlistRows, shortlistUniversityWords, type ShortlistPick, withoutProgrammeWords, siteSearchFor, programmeCountryChoice, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPricingGuidance, vidyseaFreeFollowUp, vidyseaPriceOpen, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SHORTLIST_SEARCH_TIMEOUT_MS, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchBroadMatch, siteSearchBroadText, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, matchSeveral, matchShortlist, namesAPick, refusesChange, type SeveralPicks, shortlistChangeAsk, shortlistItem, shortlistNamesIn, shortlistRows, shortlistUniversityWords, type ShortlistPick, withoutProgrammeWords, siteSearchFor, programmeCountryChoice, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPricingGuidance, vidyseaFreeFollowUp, priceAskOpensPage, vidyseaPriceOpen, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -6646,7 +6646,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // 30 Dec (w21, T-18): a guest on Vidysea who ASKS the price gets the site's Packages page beside the chat, and the fixed reply states the same public prices.
       const priceLine = s.input.mode === "anonymous" && s.input.publicPartner === "vidysea-dev" && pageSet === undefined
         ? vidyseaPriceOpen(s.typedText ?? s.input.text, s.input.context?.at(-1)?.q, held.response.message ?? "", replyLangIs(s.replyLang, "hi") ? "hi" : replyLangIs(s.replyLang, "hi-Latn") ? "hi-Latn" : "en") : undefined;
-      const openPage = priceLine !== undefined ? counsellorPackagesPage() : pageSet;
+      // 30 Dec (live): moving the page is a full load, so the words came after 8 s. A price ask gets the prices at once with the page's button; the page moves only when the student asks to open or see it.
+      const pricePage = priceLine !== undefined ? counsellorPackagesPage() : undefined;
+      const openPage = pricePage === undefined ? pageSet : priceAskOpensPage(s.typedText ?? s.input.text) ? pricePage : undefined;
       if (priceLine !== undefined) result = { ...result, response: { ...result.response, message: priceLine } };
       // 28 Dec (signed, S-24): "in one line" gets the one sentence only: the question back and the chips are left off (the card and the table below too).
       const oneLineAsk = asksOneLine(s.input.text);
@@ -6786,7 +6788,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           result = { ...result, response: { ...rest, message: [known ? savedPlanLead(plan, s.replyLang ?? "en") ?? "" : "", own, steps.message, ask ?? ""].filter((x) => x !== "").join("\n\n"),
             sources: own === "" ? steps.sources : withOfficialFirst(rest.sources, steps.sources.filter((y) => !rest.sources.some((x) => x.id === y.id || x.url === y.url))), answerBasis: "web" as const, ...(own === "" ? { state: "ok" as const } : {}) } };
         }
-        const fig = steps || hasVisaFundsCard(message) ? undefined : figureForReply(s.input.text, message) ?? figureRepeatedIn(s.input.text, message);
+        const visaCard = hasVisaFundsCard(message);
+        const fig = steps || visaCard ? undefined : figureForReply(s.input.text, message) ?? figureRepeatedIn(s.input.text, message);
         const line = fig ? studyCostLine(fig, s.replyLang ?? "en", s.input.text, message) + figureLine(fig, s.replyLang ?? "en", message) : "";
         // Review 5 Dec: room is also kept for the guest invite added next, whose trim would otherwise cut the figure line from the end.
         const inviteRoom = s.guestInvite ? guestInviteLines(s.replyLang ?? "en").join("\n").length + 4 : 0;
@@ -6858,10 +6861,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         { const m0 = result.response.message ?? "", said = [...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((x) => x.role === "user").map((x) => x.text)), s.input.text].join(" ");
           const m1 = nextAsk !== undefined && m0.endsWith(nextAsk) ? withoutRedundantLevelQuestion(m0, givenLevel(s.input), s.replyLang ?? "en", fieldIn(said) !== undefined || allowedFacts(s.input).some((f) => /subject|course|field|major|stream|interest|programme|program/iu.test(f.key) && fieldIn(f.value) !== undefined)) : m0; // only the model's own closing question, never a fixed list's level question
           if (m1 !== m0) { nextChips = undefined; result = { ...result, response: { ...result.response, message: m1 } }; } }
-        const pair = fig || oneLineAsk ? [] : figuresForCompare(s.input.text);
+        const pair = fig || visaCard || oneLineAsk ? [] : figuresForCompare(s.input.text);
         // 30 Dec (w16, X1): a pick on the budget alone is decided in code and the model's lean never reaches the student; its closing question stays when it is a plain one.
         let leanBudget: string | undefined;
-        { const budget = fig || oneLineAsk || result.response.claims.length > 0 || (result.response.state !== "ok" && result.response.state !== "no_sourced_answer") ? undefined
+        { const budget = fig || visaCard || oneLineAsk || result.response.claims.length > 0 || (result.response.state !== "ok" && result.response.state !== "no_sourced_answer") ? undefined
             : budgetOnlyPick(s.input.text, s.input.mode === "anonymous" ? ((s.raw as { context?: { q: string }[] } | undefined)?.context ?? s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text));
           leanBudget = budget;
           const leanPair = budget === undefined ? [] : pair.length === 2 ? pair : figuresForCompare(`${s.input.text} on my budget`);
@@ -6932,9 +6935,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const carriesRule = rulesSaidIn([workMsg]).length > 0; // 30 Dec (w20): the checked rule card already is the rule line and its own chips
         // 30 Dec (w20 safety): someone who told of being hurt or forced, now or earlier, gets no cheerful rule line and chips put on the reply.
         const harmTold = toldHomeHarm([s.input.text, ...(s.input.mode === "anonymous" ? (s.raw as { context?: { q: string }[] } | undefined)?.context ?? s.input.context ?? [] : []).map((c) => c.q)]);
-        const followRule = fig || steps || carriesRule || harmTold || s.input.mode !== "anonymous" || (result.response.state !== "ok" && result.response.state !== "no_sourced_answer") ? undefined
+        const followRule = fig || visaCard || steps || carriesRule || harmTold || s.input.mode !== "anonymous" || (result.response.state !== "ok" && result.response.state !== "no_sourced_answer") ? undefined
           : workFollowRuleFor(s.input.text, ((s.raw as { context?: { q: string }[] } | undefined)?.context ?? s.input.context ?? []).map((c) => c.q));
-        const work = fig || followRule || carriesRule || harmTold ? undefined : officialRuleFor(s.input.text, workMsg);
+        const work = fig || visaCard || followRule || carriesRule || harmTold ? undefined : officialRuleFor(s.input.text, workMsg);
         if (followRule) {
           // A short Hindi or Hinglish ask ("kitne ghante?") may not be detected as such: its own script and words decide.
           const own = s.input.text, rl = s.replyLang ?? "en";
@@ -7092,7 +7095,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const guest = s.input.mode === "anonymous";
         // Review 3 Dec: a host that turned sign-in invitations off gets no card for a signed-in tool (the card's note and link would bring the invitation back).
         // 30 Dec (w21): the price answer always carries the Packages card: its button is the way in when the widget keeps the page where it is.
-        const named = (priceLine !== undefined && openPage !== undefined ? [openPage] : toolsInSources(r.sources)).filter((t) => !(s.input.mode === "anonymous" && s.input.invite === false && t.auth === "signed-in"));
+        const named = (pricePage !== undefined ? [pricePage] : toolsInSources(r.sources)).filter((t) => !(s.input.mode === "anonymous" && s.input.invite === false && t.auth === "signed-in"));
         // 28 Dec: a signed-in PathLynks student's own "which stream / subjects" question is answered in the chat; the page made for it is offered under the answer.
         const forSubjects = s.input.mode === "authenticated" && !noToolReply && named.length === 0 && ownSubjectQuestion(s.typedText ?? s.input.text) ? toolsForSite(["subject_selection"], s.input.auth.tenantId) : [];
         const tools = named.length > 0 ? named : forSubjects;

@@ -1772,6 +1772,10 @@ const vidyseaPricingAsk = new RegExp(
       // 30 Dec (w21): a package by its name, with the word package or plan ("a foundation course" is a course): "how much is the Accelerate package"
       String.raw`how\s+much\s+(?:is|does|for)\s+(?:the\s+|your\s+|vidysea(?:'s)?\s+)?(?:assist|accelerate|foundation)\s+(?:package|plan)(?:\s+cost)?`,
       String.raw`(?:vidysea\s+)?(?:assist|accelerate|foundation)\s+(?:package|plan)\s+(?:ka\s+|ki\s+)?(?:price|cost|fees?|kitne\s+ka|kitna|kitni)(?:\s+(?:kya|kitna|kitni))?(?:\s+(?:hai|he))?`,
+      // 30 Dec (w21): the page asked for by name: "open the Vidysea packages page", "show me Vidysea's packages and prices", "Vidysea ke packages dikhao"
+      String.raw`(?:open|show(?:\s+me)?|see|view|take\s+me\s+to|go\s+to)\s+(?:the\s+)?${V_NAME}\s+(?:packages?|plans?|pricing|prices)(?:\s*(?:and|&)\s*(?:pricing|prices|packages?|plans?))?(?:\s+page)?`,
+      String.raw`vidysea\s+(?:(?:ke|ka|ki)\s+)?(?:packages?|plans?|pricing|prices?)(?:\s+(?:wala\s+)?page)?\s+(?:dikhao|dikha\s*do|dikhaiye|kholo|khol\s*do|kholiye)`,
+      String.raw`vidysea\s+(?:के|का|की)\s+(?:पैकेज|प्लान|कीमतें|कीमत)(?:\s+(?:का|वाला)\s+पेज)?\s+(?:दिखाओ|दिखा\s+दो|दिखाइए|खोलो|खोल\s+दो|खोलिए)`,
       // 30 Dec (w21): "Vidysea packages price", "kitne paise lagte hain Vidysea ke", "Vidysea ki fees kitni hai", "Vidysea मुफ़्त है"
       String.raw`${V_NAME}\s+(?:packages?|plans?)\s+(?:price|prices|pricing|cost|fees?)`,
       String.raw`(?:kitne|kitna)\s+(?:paise|paisa|rupaye)\s+(?:lagte|lagta|lagenge|lagega)\s+(?:hain|hai|he)\s+${V_NAME}(?:\s+(?:ke|ka|ki|mein|me|par|pe))?`,
@@ -1842,6 +1846,11 @@ export function vidyseaPriceOpen(text: string, prevQ: string | undefined, messag
   const about = /vidysea/iu.test(prev) || vidyseaOverviewGuidance(prev) !== undefined;
   if (!(vidyseaPricingAsk.test(own) || loosePriceAsk(own) || (about && vidyseaFreeFollowUp(own)))) return undefined;
   return message.includes(PRICING_LEAD) ? PRICES_OPEN[lang] : undefined;
+}
+const PAGE_OPENS = /\b(?:open|show|see|view|take\s+me|go\s+to|khol\w*|dikha\w*|dekhna|dekhni)\b|खोल|दिखा|देखना|देखनी/iu;
+/** A price ask that also asks for the page itself ("show me Vidysea's packages", "packages page kholo"): only then does the site move beside the chat. */
+export function priceAskOpensPage(text: string): boolean {
+  return PAGE_OPENS.test((text ?? "").split(OWN_CARRY)[0]!.normalize("NFC"));
 }
 /** The judge's site_help route gives the fixed pricing answer to free phrasing too ("tell me what Vidysea costs"): it names Vidysea and a price word, and no degree, course, place or other tool, and no plan for the future. */
 function loosePriceAsk(own: string): boolean {
