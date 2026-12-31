@@ -34,11 +34,11 @@ async function guest(text: string, context: { q: string; a: string }[], o: Opt =
     detectLanguage: async (t: string) => detectLanguageOffline(t),
     careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
     grounding: new MockGroundedAnswerer(async () => { if (o.calls) o.calls.n++; if (o.modelFails) throw new Error("web down"); return o.web ?? { text: "Tuition varies by university.", sources: [] }; }),
-    guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: true, provider: screen }, ...(decide === "off" ? {} : { understand }) } as unknown as StudentGraphDeps;
+    siteSearchTenants: ["vidysea-dev"], guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: true, provider: screen }, ...(decide === "off" ? {} : { understand }) } as unknown as StudentGraphDeps;
   const input = o.signed ? { mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: o.site ?? "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text, memory: { revision: "r1", messages: context.flatMap((c) => [{ role: "user", text: c.q }, { role: "assistant", text: c.a }]), facts: [] } }
     : { mode: "anonymous", text, publicPartner: o.site ?? "vidysea-dev", context, ...(o.page === undefined ? {} : { page: o.page }) };
   const res = await runStudentTurn(d, input as never), r = res.response;
-  return { message: r.message ?? "", state: r.state, invite: r.signInSuggested === true, chips: chipsOf(r.ui), sources: r.sources.map((x) => x.url ?? "") };
+  return { message: r.message ?? "", state: r.state, invite: r.signInSuggested === true, chips: chipsOf(r.ui), sources: r.sources.map((x) => x.url ?? ""), ui: JSON.stringify([r.ui ?? null, (r as { hostAction?: unknown }).hostAction ?? null]) };
 }
 
 const DEC: [string, Decide][] = [["off", "off"], ["on", {}]];
@@ -69,7 +69,7 @@ for (const [dn, decide] of DEC) for (const lang of LANGS) {
     assert.doesNotMatch(r3.message, /master's (?:course|computer)|मास्टर्स (?:कंप्यूटर|के)|₹|months|महीने|mahine/u, "no level assumed, no money or stay facts: " + r3.message);
     assert.match(r3.message, lang === "hi" ? /कंप्यूटर साइंस/u : /computer science/u, "the subject comes from the question");
     assert.ok(r3.chips.length <= 3 && r3.chips.length >= 2, JSON.stringify(r3.chips));
-    assert.match(r3.chips[0]!.ask, /^computer science programmes in Ireland$/iu, JSON.stringify(r3.chips));
+    assert.match(r3.chips[0]!.ask, { en: /^Show me computer science courses in Ireland$/u, "hi-Latn": /^Ireland mein computer science ke courses dikhaiye$/u, hi: /^आयरलैंड में कंप्यूटर साइंस के कोर्स दिखाइए$/u }[lang], JSON.stringify(r3.chips));
     assert.ok(siteSearchFor(r3.chips[0]!.ask, "ireland"), "the first chip builds the site search card");
     if (lang === "hi") assert.doesNotMatch(r3.message.replace(/IELTS/gu, ""), /[A-Za-z]/u, "no Latin words in Hindi: " + r3.message);
     assert.equal(r3.state, "ok");
@@ -82,7 +82,7 @@ test("w22 next: the level said puts it in the action and another question closes
     assert.match(r3.message.split("\n\n")[0]!, new RegExp(`3 to 5 ${lvl}'s computer science courses in Ireland`, "u"), r3.message);
     assert.doesNotMatch(r3.message, /bachelor's or a master's\?/u);
     assert.match(r3.message, /costs or scholarships next\?$/u, r3.message);
-    assert.match(r3.chips[0]!.ask, new RegExp(`^${lvl}'s computer science programmes in Ireland$`, "iu"));
+    assert.match(r3.chips[0]!.ask, new RegExp(`^Show me ${lvl}'s computer science courses in Ireland$`, "u"));
   }
   const { r3 } = await three("hi", "off", WISH.hi, "", "vidysea-dev", [{ q: "मेरी योजना मास्टर्स की है", a: "ठीक है।" }]);
   assert.match(r3.message.split("\n\n")[0]!, /मास्टर्स कंप्यूटर साइंस के 3 से 5 कोर्स/u, r3.message);
@@ -106,4 +106,36 @@ test("w22 next: the pick reply never carries the Ireland money or stay facts", (
   const r = pickReplyFor(NEXT.en, "en", { ids: ["de_blocked_account", "ie_living_funds"], pref: "english", field: "computer science" }, true)!;
   assert.doesNotMatch(r.message, /\d{2,}|lakh|year/u);
   assert.equal(r.guide, undefined);
+});
+
+// ---- 31 Dec, review repairs ----
+test("w22 next review: a PathLynks guest gets no search button (that search is on the other site), a Vidysea guest does", async () => {
+  for (const lang of LANGS) {
+    const pl = (await three(lang, "off", WISH[lang], "", "pathlynks-preprod")).r3, vd = (await three(lang, "off", WISH[lang])).r3;
+    assert.ok(!pl.chips.some((c) => /courses dekhein|See these courses|ये कोर्स देखें/u.test(c.label)), `${lang} ${JSON.stringify(pl.chips)}`);
+    assert.ok(vd.chips.some((c) => /courses dekhein|See these courses|ये कोर्स देखें/u.test(c.label)), `${lang} ${JSON.stringify(vd.chips)}`);
+    assert.ok(pl.chips.length >= 1, "the other buttons stay");
+  }
+});
+test("w22 next review: CS, IT, AI and Hindi data science give their subject and a working button", async () => {
+  for (const [q, field, ask] of [["Germany or Ireland for CS?", /computer science/u, /computer science/iu], ["Germany or Ireland for IT?", /information technology/u, /information technology/iu], ["Germany or Ireland for AI?", /artificial intelligence/u, /artificial intelligence/iu]] as const) {
+    const r1 = await guest(q), r2 = await guest(WISH.en, [{ q, a: r1.message }]);
+    const r3 = await guest(NEXT.en, [{ q, a: r1.message }, { q: WISH.en, a: r2.message }]);
+    assert.match(r3.message, field, `${q}\n${r3.message}`);
+    assert.match(r3.chips[0]!.ask, ask, JSON.stringify(r3.chips));
+    assert.ok(siteSearchFor(r3.chips[0]!.ask, "ireland"), q);
+  }
+  const q = "डेटा साइंस के लिए जर्मनी या आयरलैंड?", r1 = await guest(q), r2 = await guest(WISH.hi, [{ q, a: r1.message }]);
+  const r3 = await guest(NEXT.hi, [{ q, a: r1.message }, { q: WISH.hi, a: r2.message }]);
+  assert.match(r3.message, /डेटा साइंस/u, r3.message);
+  assert.ok(siteSearchFor(r3.chips[0]!.ask, "ireland")?.url.includes("Data%20science"), JSON.stringify(r3.chips));
+});
+test("w22 next review: the button asks in the chat's language and its own turn builds the same search", async () => {
+  for (const lang of LANGS) {
+    const chip = (await three(lang, "off", WISH[lang])).r3.chips[0]!;
+    assert.equal(/[\u0900-\u097F]/u.test(chip.ask), lang === "hi", chip.ask);
+    const o = await guest(chip.ask, []);
+    assert.match(o.ui, /search\?q=Computer%20science%20programmes%20in%20Ireland/iu, `${lang}: ${chip.ask}\n${o.message}\n${o.ui.slice(0, 300)}`);
+    if (lang === "hi") assert.match(o.message, /[\u0900-\u097F]/u, o.message);
+  }
 });

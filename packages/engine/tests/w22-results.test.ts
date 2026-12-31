@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { privateValue } from "../src/student/career-facts.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 const auth = { role: "student" as const, studentId: "stu-none", tenantId: "pathlynks-preprod" };
@@ -66,4 +67,24 @@ test("w22 S-25 turn 2: the repeat is short, has no question back, and carries on
     assert.match(b.chips[0]!.label, /Know Yourself/u);
     assert.equal(b.sources.length, 1);
   }
+});
+
+// ---- 31 Dec, review repairs ----
+test("w22 S-25 review: a health fact, a relative's wish and a hard moment are never repeated; the told line speaks the chat's language", async () => {
+  for (const [lang, q] of L) {
+    const a = await turn(q, told([["career_goal", "pilot"], ["interest", "building drones"], ["interest", "I have diabetes"], ["interest", "my father wants me to be a doctor"], ["extracurricular_activity", "stopped football after my surgery"]]));
+    assert.doesNotMatch(a.m, /diabetes|father|doctor|surgery/iu, `${lang}\n${a.m}`);
+    if (lang === "hi") assert.match(a.m, /[\u0900-\u097F]/u, a.m);
+  }
+});
+test("w22 S-25 review: the button of the second answer opens the page in every language", async () => {
+  for (const [lang, q, again] of L) {
+    const b = await turn(again, FACTS, [{ role: "user", text: q }, { role: "assistant", text: "Your portal records are checked live." }]);
+    const out = await runStudentTurn(deps(), { mode: "authenticated" as const, auth, threadId: "th-2", turnId: "tu-2", text: b.chips[0]!.ask, memory: { revision: "r", messages: [], facts: [] } } as never);
+    assert.match(JSON.stringify([(out.response as { hostAction?: unknown }).hostAction ?? null, (out.response as { ui?: unknown }).ui ?? null]), /know-yourself|\/know/u, `${lang} ${b.chips[0]!.ask}: ${out.response.message}`);
+  }
+});
+test("w22 S-25 review: an own injury or illness is private, an interest in surgery as work is not", () => {
+  for (const v of ["stopped football after my surgery", "cricket till I had an accident", "knee injury ke baad chess", "dance, operation ke baad", "मेरी चोट के बाद शतरंज", "mental health club"]) assert.equal(privateValue(v), true, v);
+  for (const v of ["heart surgery and robotics", "surgeon", "football", "building drones", "coding club", "road accident data project"]) assert.equal(privateValue(v), false, v);
 });

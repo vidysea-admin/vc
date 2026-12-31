@@ -1596,13 +1596,17 @@ const NEG_RE = /(?<![\p{L}\p{M}])(?:no|not|never|nope|hate[sd]?|hating|dislike[s
 const TOLD_FILLER_RE = /^\W*(?:idk|i\s+don['’]?t\s+know|don['’]?t\s+know|dont\s+know|not\s+sure|unsure|anything|any|everything|nothing|none|n\/a|na|whatever|something|kuch\s+bhi|pata\s+nahi|पता\s+नहीं|कुछ\s+भी|कुछ\s+नहीं)\W*$/iu;
 const MONEY_RE = /(?<![\p{L}\p{M}])(?:money|rich|wealth\p{L}*|salary|salaries|earn\p{L}*|income|lakhs?|crores?|paisa|paise|dollars?|rupees?|fees?|loan|budget|cash|profit)(?![\p{L}\p{M}])|₹|पैसा|पैसे|कमाना|कमाई|अमीर/iu;
 const SENSITIVE_VALUE_RE = /(?<![\p{L}\p{M}])(?:mental|health|illness|ill|sick|disease|cancer|disab\p{L}*|therapy|stress\p{L}*|trauma\p{L}*|religio\p{L}*|caste|prayer)(?![\p{L}\p{M}])|बीमार\p{L}*|डिप्रेशन|धर्म|जाति|तनाव/iu;
+/** An injury, an operation or a hospital stay the student went through ("after my surgery"); an interest in surgery as work is not one. */
+const OWN_BODY_RE = /(?<![\p{L}\p{M}])(?:my|after|since|had|having|due\s+to|because\s+of|mer[ie]|meri)\s+(?:an?\s+|the\s+|my\s+|knee\s+|leg\s+|heart\s+|eye\s+)*(?:surger\p{L}*|operation|accident|injur\p{L}*|hospital\p{L}*|fracture\p{L}*)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:surgery|operation|accident|injury|fracture|chot)\s+(?:ke\s+baad|ki\s+wajah|hui|hua|lagi)|(?:ऑपरेशन|सर्जरी|एक्सीडेंट|चोट|दुर्घटना)/iu;
+/** A saved value on health, faith or an own injury: never said back. */
+export const privateValue = (value: string): boolean => { const v = value.normalize("NFKC"); return SENSITIVE_VALUE_RE.test(v) || OWN_BODY_RE.test(v); };
 const PLACE_VALUE_RE = /(?:^|\s)(?:in|at|near|from|to)\s+[A-Z][a-z]+/u;
 const BAD_KEY_RE = /(?<![\p{L}])(?:dislike\p{L}*|weak\p{L}*|difficult\p{L}*|hard|struggl\p{L}*|fear\p{L}*|worr\p{L}*|avoid\p{L}*|hate\p{L}*|father|mother|parents?|brother|sister|friend|family|sibling|relative|dad|mom|uncle|aunt|teacher|wish|concern\p{L}*|problem\p{L}*|negative|not|no|worst)(?![\p{L}])/iu;
 /** A saved detail (key and value) may be said back only when it is a plain positive liking or career name: not negated, not about another person, health, faith, money, a country or a place, and no filler. */
 export function plainSaved(key: string, value: string): boolean {
   const v = value.normalize("NFKC").trim();
   if (v === "" || BAD_KEY_RE.test(key)) return false;
-  return !(NEG_RE.test(v) || TOLD_FILLER_RE.test(v) || MONEY_RE.test(v) || SENSITIVE_VALUE_RE.test(v) || HARD_MOMENT_RE.test(v) || personalMatter(v) || TALK_OTHER_PERSON_RE.test(v) || countriesInLocalized(value).length > 0 || PLACE_VALUE_RE.test(value));
+  return !(NEG_RE.test(v) || TOLD_FILLER_RE.test(v) || MONEY_RE.test(v) || privateValue(v) || HARD_MOMENT_RE.test(v) || personalMatter(v) || TALK_OTHER_PERSON_RE.test(v) || countriesInLocalized(value).length > 0 || PLACE_VALUE_RE.test(value));
 }
 const GOAL_VERB_RE = /(?<![\p{L}\p{M}])(?:earn|settle|become|becoming|want|wants|wanna|get|make|be|work|study|go|going|join|do|doing|cure|help|live|rich|famous|my|our|i|me|banna|banu|kamana)(?![\p{L}\p{M}])/iu;
 const CAREER_SUFFIX_RE = /(?:er|or|ist|ian|ant|eer|ect|ogist|ician|nurse|chef|pilot|lawyer|officer|banker|doctor|engineer|developer|designer|artist)$/iu;

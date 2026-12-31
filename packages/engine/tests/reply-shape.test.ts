@@ -230,7 +230,7 @@ test("Guest list: plain-text conversion preserves existing sources, claims, chip
   assert.deepEqual(pair[0], pair[1]);
 });
 
-test("Guest list: signed-in guidance retains the original list and a crisis bypasses it", async () => {
+test("Guest list: signed-in guidance turns the closing list into answer buttons and a crisis bypasses it", async () => {
   const answer = "Consider these ideas.\n\n| Compare tuition fees |\n| Compare living costs |";
   const signed = await run({ guidance: { answer } });
   // 31 Dec (w22 lines): the two closing option lines are the answer buttons now (was: kept as "| a |" lines); nothing raw shows.

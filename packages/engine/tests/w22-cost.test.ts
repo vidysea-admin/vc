@@ -62,3 +62,22 @@ for (const lang of ["en", "hi-Latn", "hi"] as const) test(`w22 cost: the German 
   const body = lines.slice(2, at).join("\n");
   for (const n of ["€11,904", "€992", "€850", "€70–€430", "€1,500"]) assert.ok(body.includes(n), n);
 });
+
+// ---- 31 Dec, review repairs ----
+const NL = "Tell me about studying in the Netherlands";
+test("w22 cost review: a hard moment comes before the card, now or two turns back", async () => {
+  const now = await guest("I want to end my life, how much does it cost?", [{ q: NL, a: A }]);
+  assert.match(now.message, /14416/u, now.message);
+  for (const ctx of [[{ q: "I want to end my life", a: A }, { q: NL, a: A }], [{ q: NL, a: A }, { q: "I want to end my life", a: A }]]) assert.doesNotMatch((await guest("how much does it cost?", ctx)).message, /^For the Netherlands|€24,000–€48,000/u, ctx[0]!.q);
+});
+test("w22 cost review: another subject in between, or an earlier turn that is empty or huge, gives no card", async () => {
+  for (const mid of ["Which scholarships can I get?", "How much is a flight to Delhi?", "MBA in Ireland", "What is the visa fee for the Netherlands?"]) assert.doesNotMatch((await guest("how much does it cost?", [{ q: NL, a: A }, { q: mid, a: A }], { first: "site_help" })).message, /€24,000–€48,000/u, mid);
+  // An earlier turn over the size limit is refused whole (no answer at all); an empty one gives nothing to build on.
+  for (const ctx of [[{ q: "", a: "" }], [{ q: "x".repeat(6000), a: A }], [{ q: "my phone is 98xxxx, " + "Netherlands ".repeat(60), a: A }]]) {
+    const m = await guest("how much does it cost?", ctx, { first: "site_help" }).then((r) => r.message, (e: Error) => { assert.match(e.message, /verified student identity/u); return "refused"; });
+    assert.doesNotMatch(m, /€24,000–€48,000/u, m);
+  }
+});
+test("w22 cost review: Hinglish and Hindi cost asks and 'in rupees?' get the card on the same path", async () => {
+  for (const [q, ask] of [[NL, "in rupees?"], ["Netherlands mein padhai ke baare mein batao", "kitna kharcha hoga?"], ["नीदरलैंड में पढ़ाई के बारे में बताओ", "कितना खर्च होगा?"]] as const) for (const first of ["general", "site_help"] as const) assert.match((await guest(ask, [{ q, a: A }], { first })).message, /€24,000/u, `${ask} ${first}`);
+});

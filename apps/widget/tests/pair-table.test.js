@@ -473,3 +473,11 @@ for (const lang of Object.keys(MBA)) test("fold MBA (w22): " + lang + ": a rate 
   assert.ok(!open.some((x) => x.includes(last.slice(cut))), "and not open");
   q.h.destroy();
 });
+test("fold MBA (w22): the same table under a head that is no MBA head keeps every line open", async () => {
+  const rows = MBA.en.table.split("\n"), last = rows.pop(), cut = last.lastIndexOf("("), note = last.slice(cut);
+  const q = mount(["What a master's costs an international student:", ...rows.slice(1), note].join("\n")); await q.ask("uk or canada masters?");
+  const all = seen(bot(q)[0]);
+  assert.equal(folds(q).length, 0);
+  for (const x of [...rows.slice(1), note]) assert.ok(JSON.stringify(all).replace(/\\"/g, '"').includes(x.replace(/^- /, "").slice(0, 60)), x);
+  q.h.destroy();
+});

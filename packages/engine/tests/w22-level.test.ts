@@ -100,3 +100,34 @@ for (const lang of ["en", "hi-Latn", "hi"] as const) test(`w22 T-23 (${lang}): b
   for (const c of a.chips) assert.match(c.ask, /[?？]$/u, `a chip is a question: ${c.ask}`);
   assert.ok(!a.chips.some((c) => /shaamil nahi|Thoda aur budget/u.test(`${c.label} ${c.ask}`)), JSON.stringify(a.chips));
 });
+
+// ---- 31 Dec, review repairs ----
+test("w22 S-24 review: a live row counts only when its programme name spells a degree", () => {
+  const f = (o: [string, string][]) => degreeLevelOf([], [["academic_level", "Class 12"] as [string, string], ...o].map(([key, value]) => ({ key, value })));
+  for (const v of ["MSc Computer Science (at Test University, decision: interested)", "Master of Arts (at Test University)", "Informatics (M.Sc.) (at Test University, fit: good)", "Computer Science, MSc (decision: interested)", "Master's in Physics (at Test University)", "BLAH; MBA (at Test College)", "MS Data Science (at Test Coll..."]) assert.equal(f([["shortlist", v]]), "master", v);
+  assert.equal(f([["applications", "Test University, MSc Physics (status: draft, deadline: 2027-01-15)"]]), "master");
+  for (const [k, v] of [["applications", "Master Chen University, Computer Science (status: draft)"], ["journey_plans", "Joined masters swimming club (at Test City)"], ["shortlist", "Father's MBA (at Test Institute)"], ["shortlist", "My brother's MSc (at Test Institute)"],
+    ["shortlist", "MSc Physics (at Test University, decision: not interested)"], ["shortlist", "Computer Science (at Master Chen University)"], ["shortlist", "BSc Physics (at Test University); MSc Physics (at Test University)"], ["preferred_courses", "Father's Masters in Law"]] as [string, string][]) assert.equal(f([[k, v]]), "bachelor", v);
+  assert.equal(f([["shortlist", "BSc Physics (at Test University)"], ["applications", "Test University, MSc Physics (status: draft)"]]), "bachelor", "both levels in two lists say nothing");
+});
+test("w22 S-24 review: a class 9 or 10 student stays at a bachelor's whatever master's is saved", () => {
+  const f = (cls: string, k: string, v: string) => degreeLevelOf([], [{ key: "academic_level", value: cls }, { key: k, value: v }]);
+  for (const c of ["Class 10", "10th", "Grade 9", "IX", "कक्षा 10"]) for (const [k, v] of [["shortlist", "MSc Physics (at Test University)"], ["preferred_courses", "Masters in Physics"], ["preferred_courses", "MSc"]] as const) assert.equal(f(c, k, v), "bachelor", `${c} ${v}`);
+  for (const c of ["Class 12", "10+2", "Class 11"]) assert.equal(f(c, "shortlist", "MSc Physics (at Test University)"), "master", c);
+  assert.equal(degreeLevelOf([], [{ key: "academic_level", value: "Class 10" }]), undefined, "a class 10 alone names no level, as before");
+});
+test("w22 S-24 review: the saved-plan note stands only when the table shows that level", async () => {
+  const m = await signed(S24, LEAN, [CLASS12, { key: "preferred_courses", value: "MBA", source: "vidysea" }]);
+  assert.match(m, /international bachelor's students/u, m);
+  assert.doesNotMatch(m, /saved plan says/u, m);
+  const young = await signed(S24, LEAN, [{ key: "academic_level", value: "Class 10", source: "vidysea" }, { key: "shortlist", value: "MSc Physics (at Test University)", source: "vidysea" }]);
+  assert.doesNotMatch(young, /master's fees, as your saved plan/u, young);
+});
+test("w22 S-24 review: a 'though' part that warns is never cut, and a one-line answer that is no pick keeps every word", async () => {
+  const lead = "I would lean towards Ireland, since you want English-taught courses and the country teaches its computer science courses in English with several choices of city for you, ";
+  for (const w of ["though you must show funds for the visa.", "though the total can go above your budget.", "though you need a blocked account in Germany.", "though check that the area is safe.", "though it costs €11,904 a year.", "हालांकि वीज़ा के लिए पैसे दिखाने होंगे।", "halanki visa ke liye paise dikhane honge."]) assert.equal(oneLinePickCut(lead + w), undefined, w);
+  assert.ok(oneLinePickCut(lead + "though Germany also has many such courses in its larger cities."));
+  const long = "A student visa is the permission a country gives you to live there and study at one named university for the length of your course, though each country calls it by its own name and prints it in its own way.";
+  const m = await signed("In one line, what is a student visa?", long, []);
+  assert.match(m, /though each country/u, m);
+});

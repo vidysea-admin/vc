@@ -105,3 +105,19 @@ test("w22 lines: the closing options are taken only when they are short, plain a
   assert.equal(closingBarOptions("Intro.\n| a | b |\n| c | d |", "en", "", keep), undefined);
   assert.equal(closingBarOptions("Intro.\n```\n| Coding\n| Hardware\n```", "en", "", keep), undefined);
 });
+
+// ---- 31 Dec, review repairs ----
+test("w22 lines review: a separator row never shows as a dash line and never becomes a button", () => {
+  assert.equal(loneBarsAsBullets("Intro.\n| Option |\n|---|\n| Coding |\n| Hardware |"), "Intro.\n- Option\n- Coding\n- Hardware");
+  assert.equal(loneBarsAsBullets("Intro.\n|---|\n| Coding"), "Intro.\n- Coding");
+  const keep = (o: string[]) => o;
+  assert.equal(closingBarOptions("Which one?\n|---|\n| Coding", "en", "", keep), undefined);
+  assert.equal(closingBarOptions("Which one?\n| Coding\n| :-: |", "en", "", keep), undefined);
+});
+test("w22 lines review: a statement about the student, a heading or a name is no button; an answer to the reply's own question is", () => {
+  const keep = (o: string[]) => o, t = (a: string, b: string, head = "Intro.") => closingBarOptions(`${head}\n| ${a}\n| ${b}`, "en", "", keep);
+  for (const [a, b] of [["You are good at math", "You like art"], ["You should study abroad", "Stay in India"], ["Next steps", "Coding"], ["Options:", "Coding"], ["Rahul Sharma", "Delhi University"], ["Aap maths mein achhe hain", "Coding"], ["आप गणित में अच्छे हैं", "कोडिंग"], ["Summary", "Coding"], ["Dr. Rao", "Coding"]] as const) assert.equal(t(a, b), undefined, a);
+  assert.deepEqual(t("Computer Science", "Data Science", "Which one do you like more?")?.options, ["Computer Science", "Data Science"]);
+  assert.deepEqual(t("Coding", "Hardware")?.options, ["Coding", "Hardware"]);
+  assert.equal(loneBarsAsBullets("Intro.\n| You are good at math\n| You like art"), "Intro.\n- You are good at math\n- You like art", "they stay readable lines");
+});

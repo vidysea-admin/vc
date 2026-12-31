@@ -697,6 +697,26 @@ const OTHER_PERSON = /(?<![\p{L}\p{M}])(?:brother|sister|friend|cousin|sibling|s
 const I_HOLD_BACHELOR = /(?<![\p{L}\p{M}])(?:i|main|mai|maine|मैं|मैंने)\s+(?:have|hold|did|completed|finished|got|done|kiya|ki|कर\s+चुका|कर\s+चुकी)\s+(?:an?\s+|my\s+|the\s+)?(?:bachelor|btech|b\.\s?tech|bsc|bba|bca|graduation|undergrad)/iu;
 const I_HOLD_BACHELOR_HI = /(?<![\p{L}\p{M}])(?:bachelors?|btech|b\.\s?tech|bsc|bba|bca|graduation|बैचलर्?स?|बीटेक|बी\.?\s?टेक|ग्रेजुएशन)\s+(?:kar\s+chuk\w+|kar\s+liya|ho\s+gay[ai]|complete\s+(?:ho|kar)\w*|कर\s+लिया|कर\s+चुक\w*|हो\s+गया|हो\s+गई|पूरा\s+(?:हो|कर)\w*)/iu;
 const I_HOLD_MASTER = /(?<![\p{L}\p{M}])(?:i|main|mai|maine|मैं|मैंने)\s+(?:have|hold|did|completed|finished|got|done)\s+(?:an?\s+|my\s+|the\s+)?(?:master|msc|mba|mtech|m\.\s?tech)/iu;
+/** 31 Dec (w22 review): the level a live row's PROGRAMME name spells as a degree ("MSc Computer Science", "Master of Arts", "Informatics (M.Sc.)"). A university called "Master ...", a swimming club, a relative's
+ *  degree or a row the student turned down says nothing; rows that name both levels say nothing either. Row shapes: partners.ts (`shortlist`, `applications`, `journey_plans`), rows joined by "; ". */
+const MASTER_FORM = String.raw`(?:(?:m\.?\s?sc|m\.?s|m\.?a|m\.?b\.?a|m\.?\s?eng|m\.?\s?tech|m\.?\s?phil|m\.?\s?res|ll\.?m)\.?(?![\p{L}\p{M}'\u2019])|master(?:['\u2019]?s)?\s+(?:of|in|degree|programme|program)(?!\p{L})|master['\u2019]s(?!\p{L})|post-?\s?graduate(?!\p{L}))`;
+const BACHELOR_FORM = String.raw`(?:(?:b\.?\s?sc|b\.?a|b\.?b\.?a|b\.?c\.?a|b\.?\s?eng|b\.e|b\.?\s?tech|b\.?\s?com|b\.?\s?des|ll\.?b|mbbs)\.?(?![\p{L}\p{M}'\u2019])|bachelor(?:['\u2019]?s)?(?!\p{L})|undergraduate(?!\p{L}))`;
+const formIn = (form: string): RegExp => new RegExp(String.raw`^${form}|[(\u2013\u2014-]\s*(?:${form}|master|bachelor)\s*\)?$`, "iu");
+const MASTER_NAME = formIn(MASTER_FORM), BACHELOR_NAME = formIn(BACHELOR_FORM);
+const RELATIVE = /(?<![\p{L}\p{M}])(?:father|mother|dad|mom|mum|papa|mummy|parents?|uncle|aunt|cousin|husband|wife)(?![\p{L}\p{M}])/iu;
+const RECORD_KEY = /^(?:shortlist|applications|journey_plans)$/iu;
+function recordLevel(facts: readonly { key: string; value: string }[]): "bachelor" | "master" | undefined {
+  const seen = new Set<"bachelor" | "master">();
+  for (const f of facts) if (RECORD_KEY.test(f.key)) for (const row of f.value.split(/;\s+/u)) {
+    if (/\bdecision:\s*(?:not\b|no\b|reject|drop|declin)/iu.test(row)) continue;
+    const name = row.replace(/\s*\((?:(?:at|in|offer)\s|(?:decision|fit|status|deadline):)[\s\S]*$/iu, "").trim();
+    if (RELATIVE.test(name) || OTHER_PERSON.test(name)) continue;
+    for (const part of name.split(/,\s+/u)) { if (MASTER_NAME.test(part)) seen.add("master"); if (BACHELOR_NAME.test(part)) seen.add("bachelor"); }
+  }
+  return seen.size === 1 ? [...seen][0] : undefined;
+}
+/** A class before 11 that is saved as the student's class NOW ("Class 10", "9th"); "10+2" is class 12. */
+const YOUNG_CLASS = /^(?!.*(?:10\s*\+\s*2|\b(?:11|12|xii?)(?:th)?\b))\s*(?:class|grade|std|standard|\u0915\u0915\u094d\u0937\u093e)?\s*(?:[6-9]|10|vi{1,3}|ix|x)\s*(?:th|\u0935\u0940\u0902)?(?![\p{L}\p{N}])/iu;
 /** The study level the student gave: their own first-person words first (newest first, this message before the talk), then the saved facts. Words about a brother, a friend or anyone else never count; a held degree means the next level. */
 export function degreeLevelOf(said: readonly string[], facts: readonly { key: string; value: string }[]): "bachelor" | "master" | undefined {
   for (const t of said) {
@@ -715,9 +735,14 @@ export function degreeLevelOf(said: readonly string[], facts: readonly { key: st
   };
   const own = facts.filter((f) => /level|degree|study|class|grade|course|programme|program/iu.test(f.key));
   // 31 Dec (S-24): the student's own shortlist, applications and journey plans name programmes: their level comes before the class; so does a wanted course that spells "master's" out.
-  const record = (f: { key: string; value: string }): boolean => /^(?:shortlist|applications|journey_plans)$/iu.test(f.key);
-  const spelled = (f: { key: string; value: string }): boolean => /prefer|target|intended|planned|desired/iu.test(f.key) && /(?<![\p{L}\p{M}])(?:masters?|master['\u2019]s|postgraduate|post-graduate)(?![\p{L}\p{M}])/iu.test(f.value) && feesLevel(f.value) === "master";
-  for (const r of [0, 0.5, 0.8, 1, 2, 3, 4]) for (const f of [...own, ...facts.filter((x) => record(x))]) if ((r === 0.5 ? record(f) : r === 0.8 ? !record(f) && spelled(f) : !record(f) && rank(f) === r)) { const l = feesLevel(f.value); if (l !== undefined) return l; }
+  const record = (f: { key: string; value: string }): boolean => RECORD_KEY.test(f.key);
+  const young = facts.some((f) => /^(?:academic_level|education_level|grade|class|standard|current\w*)$/iu.test(f.key) && YOUNG_CLASS.test(f.value.normalize("NFC")));
+  const spelled = (f: { key: string; value: string }): boolean => /prefer|target|intended|planned|desired/iu.test(f.key) && /(?<![\p{L}\p{M}])(?:masters?|master['\u2019]s|postgraduate|post-graduate)(?![\p{L}\p{M}])/iu.test(f.value) && !RELATIVE.test(f.value) && !OTHER_PERSON.test(f.value) && feesLevel(f.value) === "master";
+  for (const r of [0, 0.5, 0.8, 1, 2, 3, 4]) {
+    // a class 9 or 10 student's next degree is a bachelor's, whatever master's a list of theirs holds
+    const l = r === 0.5 ? recordLevel(facts) : own.filter((f) => !record(f) && (r === 0.8 ? spelled(f) : rank(f) === r)).map((f) => feesLevel(f.value)).find((x) => x !== undefined);
+    if (l !== undefined) return r > 0 && young ? "bachelor" : l;
+  }
   return undefined;
 }
 /** 28 Dec (signed, repair 1): when no level is known from the student, a claim about the level they will study ("at your bachelor's level", "for your bachelor's in Germany") loses just that phrase.
@@ -1504,6 +1529,8 @@ function pickLean(pair: readonly CuratedFigure[], pref: PickPref, lang: Lang): {
 }
 /** 31 Dec (T-24 step 3): the study fields (the closed list of `fieldIn`) with their Hindi name; a field without one is left out of the action's words, never guessed. */
 const FIELD_HI: Readonly<Record<string, string>> = Object.freeze({ "data analytics": "डेटा एनालिटिक्स", "computer engineering": "कंप्यूटर इंजीनियरिंग", "automotive engineering": "ऑटोमोटिव इंजीनियरिंग", "computer science": "कंप्यूटर साइंस", "data science": "डेटा साइंस", "artificial intelligence": "आर्टिफिशियल इंटेलिजेंस", "machine learning": "मशीन लर्निंग", "cyber security": "साइबर सिक्योरिटी", "software engineering": "सॉफ्टवेयर इंजीनियरिंग", "mechanical engineering": "मैकेनिकल इंजीनियरिंग", "civil engineering": "सिविल इंजीनियरिंग", "electrical engineering": "इलेक्ट्रिकल इंजीनियरिंग", "electronics engineering": "इलेक्ट्रॉनिक्स इंजीनियरिंग", "aerospace engineering": "एयरोस्पेस इंजीनियरिंग", "chemical engineering": "केमिकल इंजीनियरिंग", "biomedical engineering": "बायोमेडिकल इंजीनियरिंग", "information technology": "इन्फॉर्मेशन टेक्नोलॉजी", "business analytics": "बिज़नेस एनालिटिक्स", hospitality: "हॉस्पिटैलिटी", journalism: "पत्रकारिता", "public health": "पब्लिक हेल्थ", "fine arts": "फाइन आर्ट्स", archaeology: "पुरातत्व", engineering: "इंजीनियरिंग", business: "बिज़नेस", management: "मैनेजमेंट", finance: "फाइनेंस", accounting: "अकाउंटिंग", economics: "अर्थशास्त्र", marketing: "मार्केटिंग", medicine: "मेडिसिन", nursing: "नर्सिंग", pharmacy: "फार्मेसी", dentistry: "डेंटिस्ट्री", law: "कानून", psychology: "मनोविज्ञान", design: "डिज़ाइन", architecture: "आर्किटेक्चर", biotechnology: "बायोटेक्नोलॉजी", physics: "भौतिकी", chemistry: "रसायन विज्ञान", mathematics: "गणित", biology: "जीव विज्ञान", fashion: "फैशन", agriculture: "कृषि", education: "शिक्षा", commerce: "कॉमर्स" });
+/** The button to the Vidysea course search; a PathLynks guest does not get it (that search is on the other site). */
+export const SEE_COURSES = ["See these courses", "Yeh courses dekhein", "ये कोर्स देखें"] as const;
 /**
  * 31 Dec (T-24 step 3): the next-step reply for the leaned country (Ireland, Germany): ONE concrete action first, then a short "After that" line and one question. The action names the subject of the earlier
  * question (closed list) and the level only when the student said it; a level not said is asked, never assumed. Germany keeps its application steps below the action. Same on every device, no model call.
@@ -1518,12 +1545,15 @@ function pickNextCard(id: "ie_living_funds" | "de_blocked_account", field: strin
   const action = dmy(`Your next step: make a first list of 3 to 5 ${head === "" ? "" : head + " "}courses in ${place}, and for each write down the entry marks, ${test} and the last date to apply.`,
     `Aapka agla kadam: ${place} mein ${head === "" ? "" : head + " ke "}3 se 5 courses ki pehli list banaiye, aur har course ke liye entry marks, ${test} aur apply karne ki aakhri tareekh likh lijiye.`,
     `आपका अगला कदम: ${place} में ${head === "" ? "" : head + " के "}3 से 5 कोर्स की पहली सूची बनाइए, और हर कोर्स के लिए दाखिले के अंक, ${test} और आवेदन की आख़िरी तारीख़ लिख लीजिए।`, lang);
-  const after = dmy("After that: get your documents ready, then apply on each university's own page.", "Uske baad: apna documents taiyaar kijiye, phir har university ke apne page par apply kijiye.", "उसके बाद: अपने दस्तावेज़ तैयार कीजिए, फिर हर यूनिवर्सिटी के अपने पेज पर आवेदन कीजिए।", lang);
+  const after = dmy("After that: get your documents ready, then apply on each university's own page.", "Uske baad: apne documents taiyaar kijiye, phir har university ke apne page par apply kijiye.", "उसके बाद: अपने दस्तावेज़ तैयार कीजिए, फिर हर यूनिवर्सिटी के अपने पेज पर आवेदन कीजिए।", lang);
   const ask = level === undefined ? guideNextAsk("", lang)
     : subj === undefined ? guideNextAsk(level === "master" ? "master's" : "bachelor's", lang)
     : dmy("Would you like to know about costs or scholarships next?", "Kya aap agle kadam mein kharcha ya scholarship ke baare mein jaanna chahenge?", "क्या आप अगले कदम में खर्च या स्कॉलरशिप के बारे में जानना चाहेंगे?", lang);
   const search = siteSearchFor(`${level === undefined ? "" : level === "master" ? "master's " : "bachelor's "}${field ?? ""} programmes in ${placeEn}`, placeEn.toLowerCase());
-  const open = field === undefined || search === undefined ? [] : [{ label: dmy("See these courses", "Yeh courses dekhein", "ये कोर्स देखें", lang), ask: `${level === undefined ? "" : level === "master" ? "Master's " : "Bachelor's "}${field} programmes in ${placeEn}` }];
+  // 31 Dec (review): the button asks in the chat's language when the site search reads those words to the very same search; else the English ask, which always does. It says "show me": a bare "computer science programmes in Ireland" got a question back on the live site instead of the page.
+  const local = lang === "en" || subj === undefined ? undefined : lang === "hi" ? `${place} में ${subj} के ${lv === undefined ? "" : `${lv} `}कोर्स दिखाइए` : `${place} mein ${subj} ke ${lv === undefined ? "" : `${lv} `}courses dikhaiye`;
+  const own = local !== undefined && search !== undefined && siteSearchFor(local, placeEn.toLowerCase())?.url === search.url ? local : undefined;
+  const open = field === undefined || search === undefined ? [] : [{ label: dmy(...SEE_COURSES, lang), ask: own ?? `Show me ${level === undefined ? "" : level === "master" ? "master's " : "bachelor's "}${field} courses in ${placeEn}` }];
   const chips = [...open, ...questionChips("find", lang, undefined, ` (${placeEn})`).slice(0, 2)].slice(0, 3);
   if (!ie) { const g = germanyApplyFacts("How do I apply to a university in Germany from India?", lang); return g ? { message: [action, g.message].join("\n\n"), sources: g.sources, chips } : undefined; }
   return { message: [action, after, ask].join("\n\n"), sources: [PICK_IE_LANG], chips };
