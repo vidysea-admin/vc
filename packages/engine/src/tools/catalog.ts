@@ -6,7 +6,7 @@
 import { A2UI_VC_CATALOG_V1, A2UI_VERSION, UiComponentSchema, UiSurfaceSchema, type Source, type UiAction, type UiComponent, type UiSurface } from "@vc/schemas";
 import { crisisGuard, stressSignal } from "../guards/crisis.js";
 import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, recipeLink, programmeKeysIn, fieldIn, type SiteSearch } from "./navigate.js";
-import { CA_PAGES, countriesInLocalized, type ReplyLang } from "../student/lang.js";
+import { CA_PAGES, countriesInLocalized, teleManasLineFor, type ReplyLang } from "../student/lang.js";
 import { siteSearchFor } from "./navigate.js"; // 31 Dec (w22 next)
 
 export const CATALOG_INTENTS = ["find", "compare", "apply", "fund", "test-prep", "visa", "career", "stream"] as const;
@@ -4401,35 +4401,42 @@ export function openablePages(): string[] {
 // Help & FAQs page shows. A closed, anchored check (the whole message is the ask; "someone", a feeling or a second sentence never match), so it needs no model call.
 // Hindi and Hinglish not human-vetted.
 const HUMAN_EN = String.raw`(?:(?:a|an|the|any|one)\s+)?(?:(?:real|human|live|career|school)\s+)*(?:counsell?ors?|human(?:\s+being)?|real\s+person|person)`;
-const HUMAN_ASK: readonly RegExp[] = [
+const HUMAN_ASK: readonly RegExp[] = [ // two English shapes, then Hinglish, then Hindi: the shape gives the reply's language
   new RegExp(String.raw`${NAV_LEAD}(?:i\s+(?:want|need|would\s+like|wish)\s+to|(?:can|could|may)\s+i|how\s+(?:do|can|could)\s+i|let\s+me)\s+(?:talk|speak|chat|connect|get\s+in\s+touch)\s+(?:to|with)\s+${HUMAN_EN}${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`${NAV_LEAD}(?:(?:please\s+)?connect\s+me\s+(?:to|with)|i\s+(?:want|need)|(?:can|could)\s+i\s+(?:get|have))\s+${HUMAN_EN}${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`${NAV_LEAD}(?:(?:main|mai|mujhe|mujhko)\s+)?(?:kisi\s+|ek\s+)?(?:(?:real|human|asli|school\s+ke)\s+)?(?:counsell?or|insaan|vyakti)\s+se\s+(?:baat|baatcheet|bat|milna|contact)(?:\s+(?:karna|karni|karne|karwa|kara|do|chahta|chahti|chahte|chahiye|hai|hain|hoon|hu|karun|karu|karein|kare|karunga|karungi|milna)){0,5}${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`^\s*(?:मैं\s+|मुझे\s+)?(?:किसी\s+|एक\s+)?(?:(?:असली|ह्यूमन)\s+)?(?:काउंसलर|काउन्सलर|परामर्शदाता|इंसान)\s+से\s+(?:बात|मिलना|संपर्क)(?:\s+(?:करना|करनी|करने|करवा|दो|चाहता|चाहती|चाहते|चाहिए|है|हैं|हूँ|हूं|कर\s+सकता|कर\s+सकती|करूँ|करूं|करें)){0,5}[\s?.!।]*$`, "u"),
 ];
-export function humanCounsellorAsk(text: string, partner: string | undefined): boolean {
-  const t = (text ?? "").normalize("NFC");
-  return platformOfPartner(partner) === "pathlynks" && t.length <= 160 && HUMAN_ASK.some((re) => re.test(t));
+export function humanAskLang(text: string): Lang | undefined {
+  const t = (text ?? "").normalize("NFC"), at = t.length > 160 ? -1 : HUMAN_ASK.findIndex((re) => re.test(t));
+  return at < 0 ? undefined : at < 2 ? "en" : at === 2 ? "hi-Latn" : "hi";
 }
+export const humanCounsellorAsk = (text: string, partner: string | undefined): boolean => platformOfPartner(partner) === "pathlynks" && humanAskLang(text) !== undefined;
 /** The site's own Help & FAQs page (route and title from src/app/(admin)/(student)/help-faq/page.jsx: school email and phone cards, and the FAQs). Not in `PAGES`: the widget's closed list of pages it may open does not hold it, so it is named and linked in the text only. */
-const HELP_FAQ_PAGE: CatalogTool = Object.freeze({ id: "page_help_faq", platform: "pathlynks", auth: "signed-in", link: "/help-faq", label: "Help & FAQs", purpose: "Your school's email and phone, and answers to common questions.",
-  purposeHiLatn: "Aapke school ka email aur phone, aur aam sawalon ke jawab.", purposeHi: "आपके स्कूल का ईमेल और फ़ोन, और आम सवालों के जवाब।", intents: Object.freeze([]) as readonly CatalogIntent[], recipe: "", widgetMounted: false as const }) as CatalogTool;
-const HUMAN_LINES: Readonly<Record<"signed" | "guest", Readonly<Record<Lang, string>>>> = {
+const HELP_FAQ_PAGE: CatalogTool = Object.freeze({ id: "page_help_faq", platform: "pathlynks", auth: "signed-in", link: "/help-faq", label: "Help & FAQs", purpose: "Who to contact for help, and answers to common questions.",
+  purposeHiLatn: "Madad ke liye kisse sampark karein, aur aam sawalon ke jawab.", purposeHi: "मदद के लिए किससे संपर्क करें, और आम सवालों के जवाब।", intents: Object.freeze([]) as readonly CatalogIntent[], recipe: "", widgetMounted: false as const }) as CatalogTool;
+const HUMAN_LINES: Readonly<Record<"signed" | "guest" | "care", Readonly<Record<Lang, (help: string) => string>>>> = {
   signed: {
-    en: "I am an AI guide, so I can't put you through to a person myself. Your school can: the Help & FAQs page in your account shows your school's email and phone. I can help you get ready what to ask them. What would you like to talk to them about?",
-    "hi-Latn": "Main ek AI guide hoon, isliye khud kisi insaan se jodna mere liye mumkin nahi hai. Aapka school jod sakta hai: aapke account ke Help & FAQs page par school ka email aur phone dikhta hai. Unse kya poochna hai, yeh taiyaar karne mein aapki madad ho sakti hai. Aap unse kis baare mein baat karna chahte hain?",
-    hi: "मैं एक एआई गाइड हूँ, इसलिए खुद किसी इंसान से जोड़ना मेरे लिए संभव नहीं है। आपका स्कूल जोड़ सकता है: आपके अकाउंट के Help & FAQs पेज पर स्कूल का ईमेल और फ़ोन दिखता है। उनसे क्या पूछना है, यह तैयार करने में आपकी मदद हो सकती है। आप उनसे किस बारे में बात करना चाहते हैं?",
+    en: (h) => `I am an AI guide, so I can't put you through to a person myself. Your school can: the Help & FAQs page in your account shows who to contact. ${h} What would you like to talk to them about?`,
+    "hi-Latn": (h) => `Main ek AI guide hoon, isliye khud kisi insaan se jodna mere liye mumkin nahi hai. Aapka school jod sakta hai: aapke account ke Help & FAQs page par dikhta hai ki kisse sampark karna hai. ${h} Aap unse kis baare mein baat karna chahte hain?`,
+    hi: (h) => `मैं एक एआई गाइड हूँ, इसलिए खुद किसी इंसान से जोड़ना मेरे लिए संभव नहीं है। आपका स्कूल जोड़ सकता है: आपके अकाउंट के Help & FAQs पेज पर दिखता है कि किससे संपर्क करना है। ${h} आप उनसे किस बारे में बात करना चाहते हैं?`,
   },
   guest: {
-    en: "I am an AI guide, so I can't put you through to a person. Sign in to see your school's contact on the Help & FAQs page; until then, ask me here. What would you like to ask?",
-    "hi-Latn": "Main ek AI guide hoon, isliye kisi insaan se jodna mere liye mumkin nahi hai. Sign in karke Help & FAQs page par apne school ka contact dekhein; tab tak yahin mujhse poochiye. Aap kya poochna chahte hain?",
-    hi: "मैं एक एआई गाइड हूँ, इसलिए किसी इंसान से जोड़ना मेरे लिए संभव नहीं है। साइन इन करके Help & FAQs पेज पर अपने स्कूल का संपर्क देखें; तब तक यहीं मुझसे पूछिए। आप क्या पूछना चाहते हैं?",
+    en: (h) => `I am an AI guide, so I can't put you through to a person. Sign in to see who to contact on the Help & FAQs page; until then, ask me here. ${h} What would you like to ask?`,
+    "hi-Latn": (h) => `Main ek AI guide hoon, isliye kisi insaan se jodna mere liye mumkin nahi hai. Sign in karke Help & FAQs page par dekhein ki kisse sampark karna hai; tab tak yahin mujhse poochiye. ${h} Aap kya poochna chahte hain?`,
+    hi: (h) => `मैं एक एआई गाइड हूँ, इसलिए किसी इंसान से जोड़ना मेरे लिए संभव नहीं है। साइन इन करके Help & FAQs पेज पर देखें कि किससे संपर्क करना है; तब तक यहीं मुझसे पूछिए। ${h} आप क्या पूछना चाहते हैं?`,
+  },
+  // After an earlier hard message: a person first, the helpline and 112 from the approved crisis wording, then help with the first words. No page link: nothing to look up.
+  care: {
+    en: (h) => `Yes, talking to a person is a good step, and thank you for telling me earlier. Please talk to one adult you trust today: someone in your family you feel safe with, a teacher or your school counsellor. ${h} If you are in danger right now, call 112. I am an AI guide, so I can't put you through to them myself. Would you like help with how to begin that talk?`,
+    "hi-Latn": (h) => `Haan, kisi insaan se baat karna ek achha kadam hai, aur pehle batane ke liye shukriya. Aaj hi kisi ek bharosemand bade se baat kijiye: parivaar mein koi jiske saath aap safe mehsoos karte hain, koi teacher ya school counsellor. ${h} Agar aap abhi khatre mein hain, toh 112 par call karein. Main ek AI guide hoon, isliye khud unse jodna mere liye mumkin nahi hai. Kya us baat ko shuru karne mein madad chahiye?`,
+    hi: (h) => `हाँ, किसी इंसान से बात करना एक अच्छा कदम है, और पहले बताने के लिए शुक्रिया। आज ही किसी एक भरोसेमंद बड़े से बात कीजिए: परिवार में कोई जिसके साथ आप सुरक्षित महसूस करते हैं, कोई टीचर या स्कूल काउंसलर। ${h} अगर आप अभी खतरे में हैं, तो 112 पर कॉल करें। मैं एक एआई गाइड हूँ, इसलिए खुद उनसे जोड़ना मेरे लिए संभव नहीं है। क्या उस बात को शुरू करने में मदद चाहिए?`,
   },
 };
-/** The fixed reply to `humanCounsellorAsk`: the signed-in one names the page and links it; the guest one asks to sign in. */
-export function humanCounsellorReply(lang: Lang, signedIn: boolean): { message: string; sources: Source[] } {
-  const line = HUMAN_LINES[signedIn ? "signed" : "guest"][lang];
-  if (!signedIn) return { message: line, sources: [] };
+/** The fixed reply to a human-counsellor ask, always with the helpline: the signed-in one names the page and links it; the guest one asks to sign in; after an earlier hard message it is the caring one. */
+export function humanCounsellorReply(lang: Lang, signedIn: boolean, hardMoment = false): { message: string; sources: Source[] } {
+  const line = HUMAN_LINES[hardMoment ? "care" : signedIn ? "signed" : "guest"][lang](teleManasLineFor(lang));
+  if (hardMoment || !signedIn) return { message: line, sources: [] };
   const link = renderDataPageLink(HELP_FAQ_PAGE, lang);
   return { message: `${line}\n\n${link.line}`, sources: link.sources };
 }

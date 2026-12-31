@@ -2534,7 +2534,7 @@ const OWN_PROGRESS_RULES: [StudentIntentTool, RegExp][] = [
   ["pathlynks_quest_progress", new RegExp(`${T_LEAD}(?:how\\s+far\\s+(?:am\\s+i|have\\s+i\\s+(?:come|gone|reached|got(?:ten)?))|where\\s+am\\s+i|how\\s+much\\s+(?:have\\s+i\\s+)?(?:done|completed|finished|covered|progressed))\\s+(?:in|on|at|with)\\s+(?:my\\s+)?career\\s+quest(?:\\s+(?:so\\s+far|till\\s+now|until\\s+now|now))?${T_TAIL}`, "i")],
   ["pathlynks_quest_progress", new RegExp(`${T_LEAD}(?:mer[ei]\\s+|mera\\s+)?career\\s+quest\\s+(?:me|mein|mai|ka|ki)\\s+(?:mera\\s+|meri\\s+)?kitna\\s+(?:hua|ho\\s+gaya|complete\\s+hua|kaam\\s+hua)${T_TAIL}`, "i")],
   // 31 Dec (w30 tour 4): "how far am I on my quests", "my quest progress", "mera quest kitna hua / kahan tak pahuncha", "मेरा क्वेस्ट कितना हुआ": the same own Career Quest progress, so the page card answers and never a general talk.
-  ["pathlynks_quest_progress", new RegExp(`${T_LEAD}(?:how\\s+far\\s+(?:am\\s+i|have\\s+i\\s+(?:come|gone|reached))|where\\s+am\\s+i|how\\s+much\\s+(?:have\\s+i\\s+)?(?:done|completed|finished|covered|progressed))\\s+(?:in|on|at|with)\\s+(?:my\\s+)?(?:career\\s+)?quests?(?:\\s+(?:so\\s+far|till\\s+now|until\\s+now|now))?${T_TAIL}`, "i")],
+  ["pathlynks_quest_progress", new RegExp(`${T_LEAD}(?:how\\s+far\\s+(?:am\\s+i|have\\s+i\\s+(?:come|gone|reached|got(?:ten)?))|where\\s+am\\s+i|how\\s+much\\s+(?:have\\s+i\\s+)?(?:done|completed|finished|covered|progressed))\\s+(?:in|on|at|with)\\s+(?:my\\s+)?(?:career\\s+)?quests?(?:\\s+(?:so\\s+far|till\\s+now|until\\s+now|now))?${T_TAIL}`, "i")],
   ["pathlynks_quest_progress", new RegExp(`${T_LEAD}(?:(?:what(?:['’]s|\\s+is)|show(?:\\s+me)?|check|see|tell\\s+me)\\s+)?my\\s+(?:career\\s+)?quests?\\s+(?:progress|status)${T_TAIL}`, "i")],
   ["pathlynks_quest_progress", new RegExp(`${T_LEAD}(?:mer[ei]\\s+|mera\\s+)(?:career\\s+)?quests?\\s+(?:ka\\s+|me\\s+|mein\\s+)?(?:kitna\\s+(?:hua|ho\\s+gaya|complete\\s+hua|kaam\\s+hua)|kahan\\s+tak\\s+(?:pahuncha|pahunchi|pahunch\\s+gaya|pahunch\\s+gayi|hua|hui|aaya|aayi))${T_TAIL}`, "i")],
   ["pathlynks_quest_progress", /^\s*(?:मेरा|मेरी|मेरे)\s+(?:करियर\s+)?क्वेस्ट\s+(?:कितना\s+(?:हुआ|हो\s+गया)|कहाँ\s+तक\s+(?:पहुँचा|पहुंचा|पहुँची|पहुंची|हुआ|हुई))[\s?.!।]*$/u],
@@ -3082,32 +3082,56 @@ const DEADLINE_FEELING = /\b(?:panic\w*|scared|afraid|worried|worry|anxious|anxi
 export const isOwnDeadlineAsk = (text: string): boolean => { const t = text.normalize("NFC"); return !DEADLINE_FEELING.test(t) && OWN_DEADLINE_ASK.some((re) => re.test(t)); };
 export const DEADLINE_FACT_KEYS = ["open_milestones", "applications", "saved_scholarships"] as const;
 /** 31 Dec (w30 tour 2): "which of my applications are due this month / next month / this week", read from the student's own applications. A closed check: one short sentence that has my + applications + due + a window; no advice word, no feeling. */
-export type DueWindow = "month" | "next_month" | "week";
+export type DueWindow = "month" | "next_month" | "two_months" | "week" | "two_weeks";
 const L = String.raw`(?<![\p{L}\p{M}])`, R = String.raw`(?![\p{L}\p{M}])`;
 const DUE_WINDOWS: ReadonlyArray<readonly [RegExp, DueWindow]> = [
   [new RegExp(`${L}(?:next\\s+month|agle\\s+(?:mahine|maheene|month)|अगले\\s+(?:महीने|माह))${R}`, "iu"), "next_month"],
   [new RegExp(`${L}(?:this\\s+month|is\\s+(?:mahine|maheene|month)|इस\\s+(?:महीने|माह))${R}`, "iu"), "month"],
   [new RegExp(`${L}(?:this\\s+week|is\\s+(?:hafte|haftey|week)|इस\\s+(?:हफ्ते|हफ़्ते|सप्ताह))${R}`, "iu"), "week"],
+  // Review (31 Dec): "next week" is read as the coming two weeks, so nothing near is left out.
+  [new RegExp(`${L}(?:next\\s+(?:week|two\\s+weeks|2\\s+weeks)|agle\\s+(?:hafte|haftey|week)|अगले\\s+(?:हफ्ते|हफ़्ते|सप्ताह))${R}`, "iu"), "two_weeks"],
 ];
 const DUE_APPLICATION = new RegExp(`${L}(?:applications?|apps?|आवेदन|एप्लीकेशन|एप्लिकेशन|एप्लीकेशंस)${R}`, "iu");
 const DUE_WORD = new RegExp(`${L}(?:due|deadlines?|last\\s+dates?|ड्यू|डेडलाइन|अंतिम\\s*तिथि|लास्ट\\s*डेट)${R}`, "iu");
 const DUE_MINE = new RegExp(`${L}(?:my|mine|meri|mera|mere|apni|apne|मेरी|मेरा|मेरे|अपनी|अपने)${R}|\\bdo\\s+i\\s+have\\b`, "iu");
-const DUE_ADVICE = new RegExp(`${L}(?:if|how|miss\\w*|extend\\w*|extension|happens?|polic\\w*|why|plan\\w*|manage|avoid|kaise|kyun|kyu|कैसे|क्यों)${R}`, "iu");
+const DUE_ADVICE = new RegExp(`${L}(?:if|how(?!\\s+many)|miss\\w*|extend\\w*|extension|happens?|polic\\w*|why|plan\\w*|manage|avoid|kaise|kyun|kyu|कैसे|क्यों)${R}`, "iu");
 export const namesApplication = (text: string): boolean => DUE_APPLICATION.test(text.normalize("NFC"));
 export function ownDueAsk(text: string): DueWindow | undefined {
-  const t = text.normalize("NFC").trim();
+  // Review (31 Dec): a greeting in front and a "please" or "thanks" at the end are no second sentence.
+  const t = text.normalize("NFC").trim().replace(/^(?:hi|hii|hello|hey|ok|okay|namaste|नमस्ते|please|pls)[\s,!.]+/iu, "").replace(/[\s,]+(?:please|pls|thanks|thank\s+you)\s*[?.!]*$/iu, "");
   if (t.length > 120 || /[,;]/u.test(t) || DEADLINE_FEELING.test(t) || DUE_ADVICE.test(t) || !DUE_APPLICATION.test(t) || !DUE_WORD.test(t) || !DUE_MINE.test(t)) return undefined;
-  return DUE_WINDOWS.find(([re]) => re.test(t))?.[1];
+  const said = DUE_WINDOWS.filter(([re]) => re.test(t)).map(([, w]) => w);
+  return said.includes("month") && said.includes("next_month") ? "two_months" : said.includes("two_weeks") ? "two_weeks" : said[0];
 }
 export const DUE_HEAD: Readonly<Record<DueWindow, Readonly<Record<"en" | "hi-Latn" | "hi", string>>>> = {
   month: { en: "Your applications due this month on Vidysea:", "hi-Latn": "Vidysea par is mahine aapki applications ki last date:", hi: "Vidysea पर इस महीने आपकी एप्लीकेशन की आखिरी तारीख:" },
   next_month: { en: "Your applications due next month on Vidysea:", "hi-Latn": "Vidysea par agle mahine aapki applications ki last date:", hi: "Vidysea पर अगले महीने आपकी एप्लीकेशन की आखिरी तारीख:" },
+  two_months: { en: "Your applications due this month and next month on Vidysea:", "hi-Latn": "Vidysea par is mahine aur agle mahine aapki applications ki last date:", hi: "Vidysea पर इस महीने और अगले महीने आपकी एप्लीकेशन की आखिरी तारीख:" },
+  two_weeks: { en: "Your applications due in the next two weeks on Vidysea:", "hi-Latn": "Vidysea par agle do hafton mein aapki applications ki last date:", hi: "Vidysea पर अगले दो हफ्तों में आपकी एप्लीकेशन की आखिरी तारीख:" },
   week: { en: "Your applications due this week on Vidysea:", "hi-Latn": "Vidysea par is hafte aapki applications ki last date:", hi: "Vidysea पर इस हफ्ते आपकी एप्लीकेशन की आखिरी तारीख:" },
 };
 export const DUE_NONE: Readonly<Record<DueWindow, Readonly<Record<"en" | "hi-Latn" | "hi", string>>>> = {
   month: { en: "None of your applications on Vidysea has a deadline this month.", "hi-Latn": "Vidysea par aapki kisi application ki last date is mahine nahi hai.", hi: "Vidysea पर आपकी किसी एप्लीकेशन की आखिरी तारीख इस महीने नहीं है।" },
   next_month: { en: "None of your applications on Vidysea has a deadline next month.", "hi-Latn": "Vidysea par aapki kisi application ki last date agle mahine nahi hai.", hi: "Vidysea पर आपकी किसी एप्लीकेशन की आखिरी तारीख अगले महीने नहीं है।" },
+  two_months: { en: "None of your applications on Vidysea has a deadline this month or next month.", "hi-Latn": "Vidysea par aapki kisi application ki last date is mahine ya agle mahine nahi hai.", hi: "Vidysea पर आपकी किसी एप्लीकेशन की आखिरी तारीख इस महीने या अगले महीने नहीं है।" },
+  two_weeks: { en: "None of your applications on Vidysea has a deadline in the next two weeks.", "hi-Latn": "Vidysea par aapki kisi application ki last date agle do hafton mein nahi hai.", hi: "Vidysea पर आपकी किसी एप्लीकेशन की आखिरी तारीख अगले दो हफ्तों में नहीं है।" },
   week: { en: "None of your applications on Vidysea has a deadline this week.", "hi-Latn": "Vidysea par aapki kisi application ki last date is hafte nahi hai.", hi: "Vidysea पर आपकी किसी एप्लीकेशन की आखिरी तारीख इस हफ्ते नहीं है।" },
+};
+/** Review (31 Dec): the same answer when the record cannot prove "none": some applications hold no readable date, the site sent only part of the list, or the student named one application. It speaks of the dates that are there, never of every application. */
+export const DUE_NO_DATE_THEN: Readonly<Record<DueWindow, Readonly<Record<"en" | "hi-Latn" | "hi", string>>>> = {
+  month: { en: "I can't see a deadline date for this month in what Vidysea sent me about this.", "hi-Latn": "Vidysea se mili jaankari mein iske liye is mahine ki koi deadline nahi dikh rahi.", hi: "Vidysea से मिली जानकारी में इसके लिए इस महीने की कोई डेडलाइन नहीं दिख रही।" },
+  next_month: { en: "I can't see a deadline date for next month in what Vidysea sent me about this.", "hi-Latn": "Vidysea se mili jaankari mein iske liye agle mahine ki koi deadline nahi dikh rahi.", hi: "Vidysea से मिली जानकारी में इसके लिए अगले महीने की कोई डेडलाइन नहीं दिख रही।" },
+  two_months: { en: "I can't see a deadline date for this month or next month in what Vidysea sent me about this.", "hi-Latn": "Vidysea se mili jaankari mein iske liye is mahine ya agle mahine ki koi deadline nahi dikh rahi.", hi: "Vidysea से मिली जानकारी में इसके लिए इस महीने या अगले महीने की कोई डेडलाइन नहीं दिख रही।" },
+  two_weeks: { en: "I can't see a deadline date in the next two weeks in what Vidysea sent me about this.", "hi-Latn": "Vidysea se mili jaankari mein iske liye agle do hafton ki koi deadline nahi dikh rahi.", hi: "Vidysea से मिली जानकारी में इसके लिए अगले दो हफ्तों की कोई डेडलाइन नहीं दिख रही।" },
+  week: { en: "I can't see a deadline date for this week in what Vidysea sent me about this.", "hi-Latn": "Vidysea se mili jaankari mein iske liye is hafte ki koi deadline nahi dikh rahi.", hi: "Vidysea से मिली जानकारी में इसके लिए इस हफ्ते की कोई डेडलाइन नहीं दिख रही।" },
+};
+export const DUE_NEXT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = { en: "The next date in your record:", "hi-Latn": "Aapke record mein agli date:", hi: "आपके रिकॉर्ड में अगली तारीख:" };
+/** The applications whose record holds no readable deadline: named, so the student can look them up. */
+export const dueUndatedLine = (names: readonly string[], lang: "en" | "hi-Latn" | "hi"): string => {
+  const shown = names.slice(0, 3).join("; "), more = names.length - 3;
+  return lang === "hi" ? `इनकी साफ़ डेडलाइन रिकॉर्ड में नहीं है: ${shown}${more > 0 ? ` और ${more} और` : ""}। इसे अपने एप्लीकेशन पेज पर देख लीजिए।`
+    : lang === "hi-Latn" ? `Inki saaf deadline record mein nahi hai: ${shown}${more > 0 ? ` aur ${more} aur` : ""}. Ise apne applications page par dekh lijiye.`
+    : `There is no clear deadline date in your record for: ${shown}${more > 0 ? ` and ${more} more` : ""}. Please check that on your applications page.`;
 };
 /** The line when the site proved the student has no applications. */
 export const NO_APPLICATIONS_LINE: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = { en: "You have no applications on Vidysea yet.", "hi-Latn": "Vidysea par abhi aapki koi application nahi hai.", hi: "Vidysea पर अभी आपकी कोई एप्लीकेशन नहीं है।" };
