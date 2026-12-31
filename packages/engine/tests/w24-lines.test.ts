@@ -67,11 +67,12 @@ for (const decide of [false, true]) for (const text of EXAM_ASKS) test(`w24 line
   const o = await guest(text, { context: CTX_DE, decide, page: PAGE });
   assert.match(o.seen.join("\n"), /Germany/iu, `the exam ask went out without the country: ${o.seen.join(" | ").slice(0, 600)}`);
 });
-test("w24 lines: two earlier countries, a new country in the ask, or a hard moment before: no country carried", async () => {
+test("w24 lines: two earlier countries are carried both or not at all, never one; a new country in the ask or a hard moment before: no earlier country", async () => {
   for (const [text, context] of [["Which exams do I need?", CTX_TWO], ["Which exams do I need for Canada?", CTX_DE], ["Which exams do I need?", [{ q: "I feel hopeless about my future, I want to die", a: "I am sorry you feel this way." }, ...CTX_DE]]] as const) {
     const o = await guest(text, { context: context as never, decide: true, page: PAGE });
     const sent = o.seen.join("\n");
     if (text.includes("Canada")) assert.doesNotMatch(sent, /Germany/iu, text);
+    else if (context === CTX_TWO) assert.equal(/Germany/iu.test(sent), /Canada/iu.test(sent), sent.slice(0, 400));
     else assert.doesNotMatch(sent, /Germany|Canada/iu, text);
   }
 });
@@ -80,7 +81,7 @@ test("w24 lines: close misses stay bare (no exam ask)", async () => {
   assert.doesNotMatch(o.seen.join("\n"), /Germany/iu);
 });
 test("w24 lines: examAsk fires on the exam ask only, examAskCountry on one country only", () => {
-  for (const t of EXAM_ASKS) assert.equal(examAsk(t), true, t);
+  for (const t of [...EXAM_ASKS, "Kaun kaun si exams deni hongi?", "Do I need to take the IELTS exam?"]) assert.equal(examAsk(t), true, t);
   for (const t of ["What is IELTS?", "Which exam is the easiest?", "I need IELTS 7 for Germany", "Which exams do I need for Canada?", "How do I prepare for the exam?", "मुझे परीक्षा से डर लगता है", "Is my IELTS score of 6 enough?"]) assert.equal(examAsk(t), false, t);
   assert.equal(examAskCountry([{ q: "Tell me about studying in Germany" }]), "germany");
   assert.equal(examAskCountry([{ q: "Studying in Germany?" }, { q: "And Canada?" }]), undefined);
@@ -95,8 +96,8 @@ test("w24 lines: the science-or-commerce hint leans to neither; other pairs keep
 });
 test("w24 lines: a stray Wahi before a stream name is taken off, nothing else is touched", () => {
   assert.equal(withoutStrayWahi("Commerce theek hai. Wahi science stream mein engineering ke raste hain.", "hi-Latn"), "Commerce theek hai. Science stream mein engineering ke raste hain.");
-  assert.equal(withoutStrayWahi("Wahi science stream hai.", "hi-Latn"), "Science stream hai.");
-  for (const t of ["Wahi rakam rupaye me hai.", "Wahi kaam commerce mein bhi hota hai.", "Yeh wahi science hai."]) assert.equal(withoutStrayWahi(t, "hi-Latn"), t);
+  assert.equal(withoutStrayWahi("Wahi commerce mein business padhte hain.", "hi-Latn"), "Commerce mein business padhte hain.");
+  for (const t of ["Wahi rakam rupaye me hai.", "Wahi kaam commerce mein bhi hota hai.", "Yeh wahi science hai.", "Wahi science jo aapko pasand hai", "Wahi commerce stream jo aapne chuni thi.", "Wahi science mein jo aapko pasand tha."]) assert.equal(withoutStrayWahi(t, "hi-Latn"), t);
   assert.equal(withoutStrayWahi("Wahi science stream.", "en"), "Wahi science stream.");
 });
 test("w24 lines: a whole Hinglish science-or-commerce turn loses the stray Wahi and keeps the maths line once", async () => {

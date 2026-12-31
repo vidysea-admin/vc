@@ -1116,9 +1116,9 @@ export function namesTheTwo(message: string, lang: ReplyLang): string {
   return lang === "hi-Latn" ? message.replace(/(?<![\p{L}\p{M}])([Ii])n\s+dono\s+mein\s+se(?![\p{L}\p{M}])/u, (_m, c: string) => c === "I" ? "Science aur Commerce mein se" : "science aur commerce mein se")
     : lang === "hi" ? message.replace(/इन\s+दोनों\s+में\s+से/u, "साइंस और कॉमर्स में से") : message;
 }
-/** 31 Dec (w24 T-09): "Wahi science stream mein ..." opening a sentence of a science-or-commerce answer is a stray "Wahi"; it is taken off (Hinglish only, only before a stream name). */
+/** 31 Dec (w24 T-09): "Wahi science stream mein ..." opening a sentence of a science-or-commerce answer means "on the other hand" and reads as "the same science"; it is taken off (Hinglish only, only before "<stream> (stream) mein/se"; "Wahi science jo aapko pasand hai" stays). */
 export function withoutStrayWahi(message: string, lang: ReplyLang): string {
-  return lang !== "hi-Latn" ? message : message.replace(/(^|[.!?]\s+|\n)Wahi\s+(science|commerce|arts)(?![\p{L}\p{M}])/gu, (_m, lead: string, w: string) => `${lead}${w[0]!.toUpperCase()}${w.slice(1)}`);
+  return lang !== "hi-Latn" ? message : message.replace(/(^|[.!?]\s+|\n)Wahi\s+(science|commerce|arts)(?=\s+(?:stream\s+)?(?:mein|me|se)\s(?!jo\s))/gu, (_m, lead: string, w: string) => `${lead}${w[0]!.toUpperCase()}${w.slice(1)}`);
 }
 export function mathsNeedLine(question: string, lang: ReplyLang): string {
   // Devanagari: "साइंस लूँ या कॉमर्स?" (the closed subject words of the shared reader are Latin only).
@@ -1968,8 +1968,8 @@ export function signedStreamReply(text: string, lang: ReplyLang, facts: readonly
 
 // ---- 31 Dec (w24 lines): "Which exams do I need?" after a chat about ONE country keeps that country ----
 /** The closed frame of a short exam ask in English, Hinglish and Hindi: every word is a frame word, an exam word or a need word. */
-const EXAM_ASK_WORDS: ReadonlySet<string> = new Set(("which what do does i we need needed must have has to take give is are it required require compulsory mandatory any exam exams test tests ielts toefl pte gre gmat sat duolingo there for " +
-  "kaun kaunsi kaunsa kaunse konsi konsa konse si se kya hai hain hogi hoga honge deni dena dene padega padegi padenge chahiye chahie zaroori zaruri lagega lagegi mujhe hame hamein me mein ka ki ke aur and also " +
+const EXAM_ASK_WORDS: ReadonlySet<string> = new Set(("which what do does i we need needed must have has to take give is are it required require compulsory mandatory any exam exams test tests ielts toefl pte gre gmat sat duolingo there for the " +
+  "kaun kaunsi kaunsa kaunse konsi konsa konse si se kya hai hain hogi hoga honge hongi deni dena dene padega padegi padenge chahiye chahie zaroori zaruri lagega lagegi mujhe hame hamein me mein ka ki ke aur and also " +
   "कौन कौनसी कौनसा कौनसे कौन-सी सी से सा क्या है हैं होगी होगा होंगे देनी देना देने पड़ेगा पड़ेगी पड़ेंगे चाहिए ज़रूरी जरूरी मुझे हमें परीक्षा परीक्षाएं परीक्षाएँ एग्ज़ाम एग्जाम टेस्ट आईईएलटीएस").split(" ").map((w) => w.normalize("NFC")));
 const EXAM_ASK_NAME_RE = /(?<![\p{L}\p{M}])(?:exams?|tests?|ielts|toefl|pte|gre|gmat|sat|duolingo)(?![\p{L}\p{M}])|परीक्षा|परीक्षाएं|परीक्षाएँ|एग्ज़ाम|एग्जाम|टेस्ट|आईईएलटीएस/iu;
 const EXAM_ASK_NEED_RE = /(?<![\p{L}\p{M}])(?:need(?:ed)?|must|required?|compulsory|mandatory|have\s+to|has\s+to|chahiye|chahie|deni|dena|dene|padeg[ai]|padenge|zaroori|zaruri)(?![\p{L}\p{M}])|देनी|देना|देने|पड़ेग|चाहिए|ज़रूरी|जरूरी/iu;
