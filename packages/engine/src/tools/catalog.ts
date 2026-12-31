@@ -595,6 +595,10 @@ const DE_FEES_SAY: Readonly<Record<Lang, string>> = Object.freeze({
   hi: "सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं होती, सिर्फ़ हर सेमेस्टर €70–€430 का सेमेस्टर योगदान; बाडेन-वुर्टेमबर्ग में यूरोपीय संघ से बाहर के छात्रों से हर सेमेस्टर €1,500 लगते हैं, बवेरिया की कुछ यूनिवर्सिटी भी फीस लेती हैं, और प्राइवेट यूनिवर्सिटी महंगी हैं (DAAD, 24 दिसंबर 2026 को देखा)",
 });
 const DE_FEES_SOURCE: Source = Object.freeze({ id: "fees-de_blocked_account", kind: "web", title: "DAAD: costs of education and living", url: DE_FEES_URL });
+/** 31 Dec: the DAAD pages (daad.de, study-in-germany.de) redirected to an interim page without study content on 31 Dec 2026; the figures stay (DAAD, checked 24 Dec 2026). Wherever the DAAD fees page is a source, this working official page stands beside it:
+ *  Eurydice (European Commission) says tuition fees were abolished in all Länder and Baden-Württemberg charges students from outside the EU/EEA €1,500 a semester (read 31 Dec 2026). */
+const DE_EURYDICE_FUNDING: Source = Object.freeze({ id: "fees-de-eurydice", kind: "web", title: "Eurydice (European Commission): Germany, higher education funding", url: "https://eurydice.eacea.ec.europa.eu/eurypedia/germany/higher-education-funding" });
+const DE_FEES_SOURCES: readonly Source[] = Object.freeze([DE_FEES_SOURCE, DE_EURYDICE_FUNDING]);
 /** 28 Dec (T-12, both graders: Australia's tuition was missing): Australia publishes no range, but its government's course list gives each course's total fee (read 28 Dec 2026), so two named
  *  examples stand there, each total divided by its years. Never shown as a range, and never for an MBA or another subject, which none of them is. */
 const AU_COURSES = "https://search.studyaustralia.gov.au/course/";
@@ -643,7 +647,7 @@ export function studyCostLine(f: CuratedFigure, lang: Lang, ask: string, reply: 
   return `${tuition}\n\n${living}\n\n`;
 }
 /** The pages behind the figure block of a reply: the figure's own, and the fees pages when their lines stand there. */
-export const figureSources = (f: CuratedFigure, line: string): Source[] => [figureSource(f), ...(line.includes("DAAD") ? [DE_FEES_SOURCE] : []), ...(/\(TUM,/u.test(line) ? [DE_TUM_SOURCE] : []),
+export const figureSources = (f: CuratedFigure, line: string): Source[] => [figureSource(f), ...(line.includes("DAAD") ? DE_FEES_SOURCES : []), ...(/\(TUM,/u.test(line) ? [DE_TUM_SOURCE] : []),
   ...(line.includes("Studierendenwerk") ? [DE_DSW_SOURCE] : [])];
 const FEES_MASTER = W(String.raw`\bmaster'?s?\b|\b(?:ms|msc|mba|mtech|pg|postgrad\w*)\b|मास्टर|एमबीए`);
 const FEES_BACHELOR = W(String.raw`\bbachelor'?s?\b|\b(?:btech|b\.tech|bsc|bba|ug|undergrad\w*)\b|बैचलर|बीटेक`);
@@ -1163,7 +1167,7 @@ export function pairBudgetLean(pair: readonly CuratedFigure[], lang: Lang, text:
     const deLine = deOpen ? { en: ` Germany's state universities mostly charge no tuition, so they are also worth a look (DAAD, checked 24 Dec 2026).`, "hi-Latn": ` Germany ki state universities mein zyadatar tuition fee nahi hoti, isliye unhe bhi dekh sakte hain (DAAD, 24 Dec 2026 ko dekha).`, hi: ` जर्मनी की सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं होती, इसलिए उन्हें भी देख सकते हैं (DAAD, 24 दिसंबर 2026 को देखा)।` }[lang] : "";
     const help = { en: `What could help: a scholarship, a higher budget, or a lower-fee course.${deLine}`, "hi-Latn": `Kya madad karega: scholarship, zyada budget ya kam fees wala course.${deLine}`, hi: `क्या मदद करेगा: स्कॉलरशिप, ज़्यादा बजट या कम फीस वाला कोर्स।${deLine}` }[lang];
     const msg = { en: `On this budget I would not lean towards either: ${why}.`, "hi-Latn": `Is budget par dono mein se kisi ek ko behtar kehna mushkil hai: ${why}.`, hi: `इस बजट पर दोनों में से किसी एक को बेहतर कहना मुश्किल है: ${why}।` }[lang];
-    return { message: `${msg} ${help}`, sources: deOpen ? [DE_FEES_SOURCE] : [], asksLevel: false };
+    return { message: `${msg} ${help}`, sources: deOpen ? [...DE_FEES_SOURCES] : [], asksLevel: false };
   }
   const better = LEAN_RANK[a.k] !== LEAN_RANK[b.k] ? (LEAN_RANK[a.k] > LEAN_RANK[b.k] ? a : b) : Math.abs(a.rest - b.rest) >= LEAN_GAP ? (a.rest > b.rest ? a : b) : undefined;
   if (better === undefined) {
@@ -1186,7 +1190,7 @@ export const feesShownBelow = (text: string): boolean => feesLevel(text) !== und
 export function pairSources(pair: readonly CuratedFigure[], shown: readonly CuratedFigure[], text: string): Source[] {
   const level = feesLevel(text);
   if (isUkCaMba(pair, text)) return [...pair.map(figureSource), ...mbaSources()];
-  return [...shown.map(figureSource), ...(level === undefined ? [] : pair.flatMap((f): Source[] => { const x = PAIR_FEES[f.id]; return f.id === "de_blocked_account" ? [DE_FEES_SOURCE] : f.id === "au_living_funds" && showsAuFees(level, text) ? AU_EXAMPLES[level].map((e, i) => ({ id: `fees-${f.id}-${level}-${i}`, kind: "web", title: `Study Australia: ${level === "master" ? "Master" : "Bachelor"} of IT, ${e.at}`, url: e.url })) : x ? [{ id: `fees-${f.id}-${level}`, kind: "web", title: `${x.by}: tuition fees`, url: x.url[level] }] : []; }))];
+  return [...shown.map(figureSource), ...(level === undefined ? [] : pair.flatMap((f): Source[] => { const x = PAIR_FEES[f.id]; return f.id === "de_blocked_account" ? [...DE_FEES_SOURCES] : f.id === "au_living_funds" && showsAuFees(level, text) ? AU_EXAMPLES[level].map((e, i) => ({ id: `fees-${f.id}-${level}-${i}`, kind: "web", title: `Study Australia: ${level === "master" ? "Master" : "Bachelor"} of IT, ${e.at}`, url: e.url })) : x ? [{ id: `fees-${f.id}-${level}`, kind: "web", title: `${x.by}: tuition fees`, url: x.url[level] }] : []; }))];
 }
 const lakhs = (rupees: number): string => String(Math.round(rupees / 10_000) / 10);
 /** "30 lakh", "1 crore" in rupees; undefined for a range or anything else, which gets no sum. */
@@ -1513,7 +1517,7 @@ function pickLean(pair: readonly CuratedFigure[], pref: PickPref, lang: Lang): {
   } else if (pref === "cost") {
     if (lean.id === "de_blocked_account") {
       why = dmy(`most of its state universities charge no tuition, only a semester contribution (the DAAD page says Baden-Württemberg and some Bavarian universities do charge non-EU students).`, `wahan ki zyadatar state universities mein tuition fee nahi lagti, sirf semester contribution (DAAD page ke hisaab se Baden-Württemberg aur Bavaria ki kuch universities non-EU students se fee leti hain).`, `वहाँ की ज़्यादातर सरकारी यूनिवर्सिटी में ट्यूशन फीस नहीं लगती, सिर्फ़ सेमेस्टर योगदान (DAAD पेज के अनुसार बाडेन-वुर्टेमबर्ग और बवेरिया की कुछ यूनिवर्सिटी यूरोपीय संघ से बाहर के छात्रों से फीस लेती हैं)।`, lang);
-      sources.push(DE_FEES_SOURCE);
+      sources.push(...DE_FEES_SOURCES);
       if (!livingAlike(pair) && lowerLiving(pair) === 1 - i) { why += " " + dmy(`${on}'s first-year living money is lower (see the figures in the table above), so look at both together.`, `${on} mein pehle saal ka rehna kam hai (upar ki table ke figures dekhiye); dono ko saath dekhiye.`, `${on} में पहले साल का रहना कम है (ऊपर की तालिका के आंकड़े देखिए); दोनों को साथ देखिए।`, lang); sources.push(figureSource(other)); }
     } else {
       why = dmy(`its first-year living money is lower (see the figures in the table above); fees come on top and differ by university.`, `wahan pehle saal ka rehne ka kharcha kam hai (upar ki table ke figures dekhiye); fees alag se lagti hai aur university ke hisaab se badalti hai.`, `वहाँ पहले साल का रहने का खर्च कम है (ऊपर की तालिका के आंकड़े देखिए); फीस अलग से लगती है और यूनिवर्सिटी के हिसाब से बदलती है।`, lang);
@@ -2590,9 +2594,14 @@ export function visaFundsCard(fig: CuratedFigure, lang: Lang, asked: readonly st
   const how = w.how?.[lang];
   return { id: fig.id, message: [lead, only, how ?? "", src, ask].filter((x) => x !== "").join("\n\n"), sources: [workSource(fig)], chips: items.map((i) => i.chip) };
 }
-/** True when a reply already is a visa-money card: it holds the amount, the other ways to show the money and its own dated source, so the finish node adds no figure line (30 Dec, live T-16: both stood twice). */
+/** 31 Dec (w24): true when a reply is one of the new checked guides (it holds that country's own stay sentence or length line): it carries its amounts and its sources, so no figure line is added to it. */
+function hasCheckedGuide(message: string): boolean {
+  return (["de", "uk", "ca", "au", "nz"] as const).some((p) => LANGS_ALL.some((l) => message.includes(GUIDE_LENGTHS[p].lines![l]) || ([undefined, "bachelor", "master"] as const).some((lv) => message.includes(guideStay(p, l, lv)))));
+}
+const LANGS_ALL: readonly Lang[] = ["en", "hi-Latn", "hi"];
+/** True when a reply already is a visa-money card: The guides count as one too. it holds the amount, the other ways to show the money and its own dated source, so the finish node adds no figure line (30 Dec, live T-16: both stood twice). */
 export function hasVisaFundsCard(message: string): boolean {
-  return FIGURES.some((f) => VISA_WORDS[f.id] !== undefined && (["en", "hi-Latn", "hi"] as const).some((l) => message.includes(visaFundsCard(f, l)?.message.split("\n\n")[0] ?? "\u0000")));
+  return hasCheckedGuide(message) || FIGURES.some((f) => VISA_WORDS[f.id] !== undefined && (["en", "hi-Latn", "hi"] as const).some((l) => message.includes(visaFundsCard(f, l)?.message.split("\n\n")[0] ?? "\u0000")));
 }
 /** The card for a guest's visa-money ask, or for a bare "and for Germany?" after one (`earlierVisa`); undefined for anything else (it keeps its path). */
 export function visaFundsReply(text: string, lang: Lang, earlierVisa = false, asked: readonly string[] = []): ReturnType<typeof visaFundsCard> {
@@ -2966,7 +2975,7 @@ export function guideAskChips(ask: string | undefined, lang: Lang): { label: str
  * 30 Dec (w19, T-20): how long a master's takes, per country, each read on the page named on 30 Dec 2026. Only the lengths the code's checked pages state; a bachelor's length is not here. `lines` (the sentence of the
  * guide) is written only where the guide has a cost card and a stay rule to go with it (the Netherlands and Ireland); the other countries keep their path.
  */
-export const GUIDE_LENGTHS: Readonly<Record<"nl" | "ie" | "ca" | "au" | "uk" | "nz", { readonly fact: string; readonly source: Source; readonly lines?: Readonly<Record<Lang, string>> }>> = Object.freeze({
+export const GUIDE_LENGTHS: Readonly<Record<GuidePlace, { readonly fact: string; readonly source: Source; readonly lines?: Readonly<Record<Lang, string>> }>> = Object.freeze({
   nl: { fact: "a Master of Science or Arts at a research university takes 1 to 2 years, an LLM 1 year; engineering, maths and natural science masters are 2 years",
     source: { id: "guide-nl-length", kind: "web", title: "Study in NL · Master's degrees", url: "https://www.studyinnl.org/dutch-education/masters" },
     lines: { en: "A master’s at a Dutch research university takes 1 to 2 years: 2 for engineering, maths and natural science, 1 for an LLM (Study in NL, checked 30 Dec 2026).",
@@ -2977,10 +2986,17 @@ export const GUIDE_LENGTHS: Readonly<Record<"nl" | "ie" | "ca" | "au" | "uk" | "
     lines: { en: "A master’s in Ireland takes 1 to 2 years (Eurydice, European Commission, checked 30 Dec 2026).",
       "hi-Latn": "Ireland mein master’s 1 se 2 saal ka hota hai (Eurydice, European Commission, 30 Dec 2026 ko check kiya).",
       hi: "आयरलैंड में मास्टर्स 1 से 2 साल का होता है (यूरीडाइस, यूरोपीय आयोग, 30 दिसंबर 2026 को जाँचा)।" } },
-  ca: { fact: "a master's in Canada takes 1 or 2 years", source: { id: "guide-ca-length", kind: "web", title: "EduCanada · Graduate studies", url: "https://www.educanada.ca/study-plan-etudes/graduate-studies-etudes-superieures.aspx?lang=eng" } },
-  au: { fact: "a postgraduate (master's) qualification in Australia takes 1 to 2 years", source: { id: "guide-au-length", kind: "web", title: "Study Australia · Postgraduate qualifications", url: "https://www.studyaustralia.gov.au/en/plan-your-studies/universities-and-higher-education/postgraduate-qualifications" } },
-  uk: { fact: "many master's courses in the UK take 1 year", source: { id: "guide-uk-length", kind: "web", title: "British Council · Moving to the UK", url: "https://study-uk.britishcouncil.org/moving-uk/cost-studying" } },
-  nz: { fact: "a master's in New Zealand takes 1 year, 18 months or 2 years", source: { id: "guide-nz-length", kind: "web", title: "Study with New Zealand · Master's", url: "https://www.studywithnewzealand.govt.nz/en/study-options/higher-education/masters" } },
+  ca: { fact: "a master's in Canada takes 1 or 2 years", source: { id: "guide-ca-length", kind: "web", title: "EduCanada · Graduate studies", url: "https://www.educanada.ca/study-plan-etudes/graduate-studies-etudes-superieures.aspx?lang=eng" },
+    lines: { en: "A master’s in Canada takes 1 or 2 years (EduCanada, checked 30 Dec 2026).", "hi-Latn": "Canada mein master’s 1 ya 2 saal ka hota hai (EduCanada, 30 Dec 2026 ko check kiya).", hi: "कनाडा में मास्टर्स 1 या 2 साल का होता है (एजुकेनाडा, 30 दिसंबर 2026 को जाँचा)।" } },
+  au: { fact: "a postgraduate (master's) qualification in Australia takes 1 to 2 years", source: { id: "guide-au-length", kind: "web", title: "Study Australia · Postgraduate qualifications", url: "https://www.studyaustralia.gov.au/en/plan-your-studies/universities-and-higher-education/postgraduate-qualifications" },
+    lines: { en: "A postgraduate (master’s) qualification in Australia takes 1 to 2 years (Study Australia, checked 30 Dec 2026).", "hi-Latn": "Australia mein postgraduate (master’s) qualification 1 se 2 saal ki hoti hai (Study Australia, 30 Dec 2026 ko check kiya).", hi: "ऑस्ट्रेलिया में पोस्टग्रेजुएट (मास्टर्स) डिग्री 1 से 2 साल की होती है (स्टडी ऑस्ट्रेलिया, 30 दिसंबर 2026 को जाँचा)।" } },
+  uk: { fact: "many master's courses in the UK take 1 year", source: { id: "guide-uk-length", kind: "web", title: "British Council · Moving to the UK", url: "https://study-uk.britishcouncil.org/moving-uk/cost-studying" },
+    lines: { en: "Many master’s courses in the UK take 1 year (British Council, checked 30 Dec 2026).", "hi-Latn": "UK mein kai master’s courses 1 saal ke hote hain (British Council, 30 Dec 2026 ko check kiya).", hi: "यूके में कई मास्टर्स कोर्स 1 साल के होते हैं (ब्रिटिश काउंसिल, 30 दिसंबर 2026 को जाँचा)।" } },
+  nz: { fact: "a master's in New Zealand takes 1 year, 18 months or 2 years", source: { id: "guide-nz-length", kind: "web", title: "Study with New Zealand · Master's", url: "https://www.studywithnewzealand.govt.nz/en/study-options/higher-education/masters" },
+    lines: { en: "A master’s in New Zealand takes 1 year, 18 months or 2 years (Study with New Zealand, checked 30 Dec 2026).", "hi-Latn": "New Zealand mein master’s 1 saal, 18 mahine ya 2 saal ka hota hai (Study with New Zealand, 30 Dec 2026 ko check kiya).", hi: "न्यूज़ीलैंड में मास्टर्स 1 साल, 18 महीने या 2 साल का होता है (स्टडी विद न्यूज़ीलैंड, 30 दिसंबर 2026 को जाँचा)।" } },
+  // 31 Dec: read on the Eurydice page of Germany's second-cycle programmes on 31 Dec 2026: "The standard period of study for Master's study courses can be two, three or four semesters".
+  de: { fact: "a master's in Germany takes two, three or four semesters (1 to 2 years)", source: { id: "guide-de-length", kind: "web", title: "Eurydice (European Commission) · Germany, second-cycle programmes", url: "https://eurydice.eacea.ec.europa.eu/eurypedia/germany/second-cycle-programmes" },
+    lines: { en: "A master’s in Germany takes two, three or four semesters, which is 1 to 2 years (Eurydice, European Commission, checked 31 Dec 2026).", "hi-Latn": "Germany mein master’s do, teen ya chaar semester ka hota hai, yaani 1 se 2 saal (Eurydice, European Commission, 31 Dec 2026 ko check kiya).", hi: "जर्मनी में मास्टर्स दो, तीन या चार सेमेस्टर का होता है, यानी 1 से 2 साल (यूरीडाइस, यूरोपीय आयोग, 31 दिसंबर 2026 को जाँचा)।" } },
 });
 const GUIDE_STUDY: ReadonlySet<string> = new Set("study studying studies education higher padhai padhaai padhne padhna पढ़ाई पढाई पढ़ने पढने पढ़ना".normalize("NFC").split(" "));
 const GUIDE_EXTRA: ReadonlySet<string> = new Set("me mein mei main mai ke ka ki hai bata batao bataiye bataao please more know explain to abroad में के का की है बता बताओ बताइए बताएं कृपया".normalize("NFC").split(" "));
@@ -2993,16 +3009,95 @@ const GUIDE_STAY: Readonly<Record<"nl" | "ie", Readonly<Record<Lang, string>>>> 
     hi: "मास्टर्स के बाद 24 महीने तक रुक सकते हैं (बैचलर्स के बाद 12 महीने), आयरिश इमिग्रेशन सर्विस के Stamp 1G नियम के तहत (27 दिसंबर 2026 को जाँचा)।" },
 };
 /**
+ * 31 Dec (w24): the guide for Germany, the UK, Canada, Australia and New Zealand has the shape of the Netherlands' and Ireland's: three short lines (length of a master's, one year's money, staying on after the degree), then one question.
+ * Every figure here is one the code already holds (GUIDE_LENGTHS, PAIR_FEES, PAIR_SHORT, BUDGET_RUPEE_PARTS, STAY_RULES); an amount always says what it is, and tuition and living money are never added into a new total.
+ */
+export type GuidePlace = "nl" | "ie" | "de" | "uk" | "ca" | "au" | "nz";
+const GUIDE_LEVEL_WORD: Readonly<Record<"bachelor" | "master", Readonly<Record<Lang, string>>>> = Object.freeze({
+  master: { en: "master’s", "hi-Latn": "master’s", hi: "मास्टर्स" }, bachelor: { en: "bachelor’s", "hi-Latn": "bachelor’s", hi: "बैचलर्स" } });
+/** A Hindi line has no Latin currency code except the ones its table allows (AUD, USD, GBP...). */
+const hiMoney = (s: string, lang: Lang): string => lang === "hi" ? s.replace("CAN$", "कनाडाई डॉलर ").replace("NZD ", "न्यूज़ीलैंड डॉलर ") : s;
+function guideMoney(place: "de" | "uk" | "ca" | "au" | "nz", lang: Lang, level: "bachelor" | "master"): string {
+  const lakh = lang === "hi" ? "लाख" : "lakh", about = { en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang];
+  const inr = (cur: string, ...a: number[]): string => `${about} ₹${a.map((x) => lakhs(x * RUPEES[cur]!)).join("–")} ${lakh}`;
+  const id = { de: "de_blocked_account", uk: "uk_living_funds", ca: "ca_living_funds", au: "au_living_funds", nz: "nz_living_funds" }[place];
+  if (place === "de") {
+    const m = BUDGET_RUPEE_PARTS.de[0]!, rs = inr("EUR", m.low, m.high!);
+    return dmy(`For one year plan for roughly ${m.shown} for living money and semester contributions together (${rs}). Most state universities charge no tuition; Baden-Württemberg charges students from outside the EU €1,500 a semester.`,
+      `Ek saal ke liye rehne ke paise aur semester contribution milakar lagbhag ${m.shown} (${rs}) maan kar chalein. Zyadatar state universities mein tuition fee nahi hoti; Baden-Württemberg mein EU ke bahar ke students se har semester €1,500 lagte hain.`,
+      `एक साल के लिए रहने का खर्च और सेमेस्टर योगदान मिलाकर लगभग ${m.shown} (${rs}) मानकर चलें। ज़्यादातर सरकारी यूनिवर्सिटी में ट्यूशन फीस नहीं होती; बाडेन-वुर्टेमबर्ग में यूरोपीय संघ से बाहर के छात्रों से हर सेमेस्टर €1,500 लगते हैं।`, lang);
+  }
+  const s = PAIR_SHORT[id]!, fees = PAIR_FEES[id], w = GUIDE_LEVEL_WORD[level][lang], yr = (sign: string): string => hiMoney(`${sign}${s.year.toLocaleString("en-US")}`, lang);
+  const tuition = ((): string => {
+    if (fees === undefined) return dmy(`${s.name.en} publishes no official tuition range.`, `${s.name["hi-Latn"]} koi official tuition range nahi batata.`, `${s.name.hi} कोई आधिकारिक ट्यूशन रेंज नहीं बताता।`, lang);
+    const a = fees[level], amt = hiMoney(a.map((x) => `${fees.sign}${x.toLocaleString("en-US")}`).join("–"), lang), avg = a.length === 1, rs = inr(fees.cur, ...a);
+    return dmy(`Tuition for international ${w} students: ${amt} a year${avg ? " on average" : ""} (${rs}).`, `International ${w} students ki tuition fee: har saal ${amt}${avg ? ", average" : ""} (${rs}).`,
+      `अंतरराष्ट्रीय ${w} छात्रों की ट्यूशन फीस: हर साल ${amt}${avg ? ", औसत" : ""} (${rs})।`, lang);
+  })();
+  const living = {
+    uk: dmy(`Living money the Student visa asks you to show: ${s.text.en} (${inr("GBP", s.year)} outside London).`, `Rehne ka paisa jo Student visa ke liye dikhana hota hai: ${s.text["hi-Latn"]} (London ke bahar ${inr("GBP", s.year)}).`,
+      `रहने का वह खर्च जो स्टूडेंट वीज़ा के लिए दिखाना होता है: ${s.text.hi} (लंदन के बाहर ${inr("GBP", s.year)})।`, lang),
+    ca: dmy(`Living money the study permit asks you to show: ${yr("CAN$")} a year outside Quebec (${inr("CAD", s.year)}).`, `Rehne ka paisa jo study permit ke liye dikhana hota hai: Quebec ke bahar saal ke ${yr("CAN$")} (${inr("CAD", s.year)}).`,
+      `रहने का वह खर्च जो स्टडी परमिट के लिए दिखाना होता है: क्यूबेक के बाहर साल के ${yr("CAN$")} (${inr("CAD", s.year)})।`, lang),
+    au: dmy(`Living money the Student visa asks you to show: AUD ${s.year.toLocaleString("en-US")} a year (${inr("AUD", s.year)}).`, `Rehne ka paisa jo Student visa ke liye dikhana hota hai: saal ke AUD ${s.year.toLocaleString("en-US")} (${inr("AUD", s.year)}).`,
+      `रहने का वह खर्च जो स्टूडेंट वीज़ा के लिए दिखाना होता है: साल के AUD ${s.year.toLocaleString("en-US")} (${inr("AUD", s.year)})।`, lang),
+    nz: dmy(`Living money the student visa asks you to show: NZD ${s.year.toLocaleString("en-US")} a year (${inr("NZD", s.year)}).`, `Rehne ka paisa jo student visa ke liye dikhana hota hai: saal ke NZD ${s.year.toLocaleString("en-US")} (${inr("NZD", s.year)}).`,
+      `रहने का वह खर्च जो स्टूडेंट वीज़ा के लिए दिखाना होता है: साल के ${hiMoney(`NZD ${s.year.toLocaleString("en-US")}`, lang)} (${inr("NZD", s.year)})।`, lang),
+  }[place as "uk" | "ca" | "au" | "nz"];
+  return `${tuition} ${living}`;
+}
+/** The short stay sentence of each country, from its STAY_RULES row (same facts, shorter words). The UK's follows the date (`ukGraduateStillTwoYears`); Australia's follows the level. */
+function guideStay(place: "de" | "uk" | "ca" | "au" | "nz", lang: Lang, level?: "bachelor" | "master"): string {
+  switch (place) {
+    case "de": return dmy("After your degree you can get a residence permit of up to 18 months to look for a qualified job (Make it in Germany, checked 27 Dec 2026).",
+      "Degree ke baad qualified job dhoondhne ke liye 18 mahine tak ka residence permit mil sakta hai (Make it in Germany, 27 Dec 2026 ko check kiya).",
+      "डिग्री के बाद योग्य नौकरी खोजने के लिए 18 महीने तक का रेज़िडेंस परमिट मिल सकता है (मेक इट इन जर्मनी, 27 दिसंबर 2026 को जाँचा)।", lang);
+    case "uk": return ukGraduateStillTwoYears()
+      ? dmy("After your degree the Graduate visa lasts 18 months if you apply from 1 January 2027, or 2 years if you apply by 31 December 2026; 3 years after a PhD (GOV.UK, checked 27 Dec 2026).",
+        "Degree ke baad Graduate visa 1 January 2027 se apply karne par 18 mahine ka, 31 December 2026 tak apply karne par 2 saal ka; PhD ke baad 3 saal (GOV.UK, 27 Dec 2026 ko check kiya).",
+        "डिग्री के बाद ग्रेजुएट वीज़ा 1 जनवरी 2027 से आवेदन करने पर 18 महीने का, 31 दिसंबर 2026 तक आवेदन करने पर 2 साल का; पीएचडी के बाद 3 साल (यूके सरकार, 27 दिसंबर 2026 को जाँचा)।", lang)
+      : dmy("After your degree the Graduate visa lasts 18 months, and 3 years after a PhD (GOV.UK, checked 27 Dec 2026).",
+        "Degree ke baad Graduate visa 18 mahine ka hota hai, aur PhD ke baad 3 saal ka (GOV.UK, 27 Dec 2026 ko check kiya).",
+        "डिग्री के बाद ग्रेजुएट वीज़ा 18 महीने का होता है, और पीएचडी के बाद 3 साल का (यूके सरकार, 27 दिसंबर 2026 को जाँचा)।", lang);
+    case "ca": return dmy("After a programme of 2 years or more, or a master’s of at least 8 months, the post-graduation work permit can be 3 years; apply within 180 days of your final marks (Canada.ca, checked 27 Dec 2026).",
+      "2 saal ya usse lambe programme ke baad, ya kam se kam 8 mahine ki master’s ke baad, post-graduation work permit 3 saal ka ho sakta hai; final marks ke 180 din ke andar apply karein (Canada.ca, 27 Dec 2026 ko check kiya).",
+      "2 साल या उससे लंबे प्रोग्राम के बाद, या कम से कम 8 महीने की मास्टर्स डिग्री के बाद, पोस्ट-ग्रेजुएशन वर्क परमिट 3 साल का हो सकता है; फ़ाइनल अंक मिलने के 180 दिन के अंदर आवेदन करें (कनाडा सरकार, 27 दिसंबर 2026 को जाँचा)।", lang);
+    case "au": {
+      const b = dmy("2 years after a bachelor’s", "bachelor’s ke baad 2 saal", "बैचलर्स के बाद 2 साल", lang), m = dmy("3 years after a master’s", "master’s ke baad 3 saal", "मास्टर्स के बाद 3 साल", lang);
+      const both = dmy(`${b} and ${m}`, `${b} aur ${m}`, `${b} और ${m}`, lang), say = level === "bachelor" ? b : level === "master" ? m : both;
+      return dmy(`On the Temporary Graduate visa Indian citizens can stay ${say} (Australian Home Affairs, checked 27 Dec 2026).`, `Temporary Graduate visa par Indian citizens ${say} ruk sakte hain (Australian Home Affairs, 27 Dec 2026 ko check kiya).`,
+        `टेम्पररी ग्रेजुएट वीज़ा पर भारतीय नागरिक ${say} रुक सकते हैं (ऑस्ट्रेलिया का गृह विभाग, 27 दिसंबर 2026 को जाँचा)।`, lang);
+    }
+    case "nz": return dmy("The Post Study Work Visa lasts up to 3 years, depending on your qualification and how long you studied there; apply within 3 months of your student visa ending (Immigration New Zealand, checked 27 Dec 2026).",
+      "Post Study Work Visa 3 saal tak ka hota hai, qualification aur wahan padhai ke samay par nirbhar; student visa khatam hone ke 3 mahine ke andar apply karein (Immigration New Zealand, 27 Dec 2026 ko check kiya).",
+      "पोस्ट स्टडी वर्क वीज़ा 3 साल तक का होता है, योग्यता और वहाँ पढ़ाई के समय पर निर्भर; स्टूडेंट वीज़ा खत्म होने के 3 महीने के अंदर आवेदन करें (इमिग्रेशन न्यूज़ीलैंड, 27 दिसंबर 2026 को जाँचा)।", lang);
+  }
+}
+function otherGuide(place: "de" | "uk" | "ca" | "au" | "nz", lang: Lang, level?: "bachelor" | "master"): { message: string; sources: Source[]; place: GuidePlace } {
+  const id = { de: "de_blocked_account", uk: "uk_living_funds", ca: "ca_living_funds", au: "au_living_funds", nz: "nz_living_funds" }[place], lvl = level ?? "master";
+  const lines = [...(level === "bachelor" ? [] : [GUIDE_LENGTHS[place].lines![lang]]), guideMoney(place, lang, lvl), guideStay(place, lang, level)];
+  const ask = guideNextAsk(level === undefined ? "" : level === "master" ? "master's" : "bachelor's", lang, false);
+  const fig = figureSource(FIGURES.find((f) => f.id === id)!), fees = PAIR_FEES[id];
+  const money: Source[] = place === "de" ? [DE_EURYDICE_FUNDING, DE_FEES_SOURCE, fig] : fees !== undefined ? [{ id: `fees-${id}-${lvl}`, kind: "web", title: `${fees.by}: tuition fees`, url: fees.url[lvl] }, fig] : [fig];
+  const rule = STAY_RULES.find((r) => r.id === `${place}_stay`)!;
+  return { message: `${lines.map((l) => `- ${l}`).join("\n")}\n\n${ask}`, sources: [...(level === "bachelor" ? [] : [GUIDE_LENGTHS[place].source]), ...money, workSource(rule)], place };
+}
+const GUIDE_NAME: Readonly<Record<GuidePlace, readonly [string, string]>> = Object.freeze({ nl: ["the Netherlands", "Netherlands"], ie: ["Ireland", "Ireland"], de: ["Germany", "Germany"], uk: ["the UK", "UK"], ca: ["Canada", "Canada"], au: ["Australia", "Australia"], nz: ["New Zealand", "New Zealand"] });
+/** The place words that end the guide's chip asks, in the guest's language (the English name in brackets outside English, as before). */
+export const guideChipSuffix = (place: GuidePlace, lang: Lang): string => lang === "en" ? ` in ${GUIDE_NAME[place][0]}` : ` (${GUIDE_NAME[place][1]})`;
+/**
  * 30 Dec (w19, T-20): "Tell me about studying in the Netherlands" (and "study in Netherlands", "Netherlands mein padhai ke baare mein batao") is answered from the code's checked tables, the same on every device: how a master's is
  * built, the year's money in rupees (the cost card's own figures), staying on (the official rule), then one question. Only for a text that asks nothing else (every word is a place or an "about studying" word) about a
- * country with a length, a cost card and a stay rule (the Netherlands, Ireland); any other text or country is undefined and keeps its path. `level` = what the student already said: only that level's money, and the
+ * country with a length, a cost card and a stay rule (the Netherlands, Ireland, and since 31 Dec Germany, the UK, Canada, Australia, New Zealand: `otherGuide`); any other text or country is undefined and keeps its path. `level` = what the student already said: only that level's money, and the
  * question is the subject. Ireland has a master's card only, so a bachelor's there keeps its path.
  */
-export function studyGuideFor(text: string, lang: Lang, level?: "bachelor" | "master"): { message: string; sources: Source[]; place: "nl" | "ie" } | undefined {
-  const words = budgetWords(text), places = new Set(words.flatMap((w) => BUDGET_PLACE.get(w) ?? []));
-  if (places.size !== 1 || !words.every((w) => BUDGET_PLACE.has(w) || BUDGET_ABOUT.has(w) || BUDGET_STUDY.has(w) || GUIDE_STUDY.has(w) || GUIDE_EXTRA.has(w)) || !words.some((w) => GUIDE_STUDY.has(w) || BUDGET_STUDY.has(w))) return undefined;
-  const key = [...places][0]!, place = key === "nl" ? "nl" : key === "ie-masters" ? "ie" : undefined;
-  if (place === undefined || (place === "ie" && level === "bachelor")) return undefined;
+export function studyGuideFor(text: string, lang: Lang, level?: "bachelor" | "master"): { message: string; sources: Source[]; place: GuidePlace } | undefined {
+  const words = guideWords(text), places = new Set(words.flatMap((w) => GUIDE_PLACE.get(w) ?? []));
+  if (places.size !== 1 || !words.every((w) => GUIDE_PLACE.has(w) || BUDGET_ABOUT.has(w) || BUDGET_STUDY.has(w) || GUIDE_STUDY.has(w) || GUIDE_EXTRA.has(w)) || !words.some((w) => GUIDE_STUDY.has(w) || BUDGET_STUDY.has(w))) return undefined;
+  const place = [...places][0]!;
+  if (place === "ie" && level === "bachelor") return undefined;
+  if (place !== "nl" && place !== "ie") return otherGuide(place, lang, level); // 31 Dec (w24): Germany, the UK, Canada, Australia and New Zealand, from their own checked tables
+  const key: StudyBudget = place === "nl" ? "nl" : "ie-masters";
   const parts = BUDGET_RUPEE_PARTS[key], lakh = lang === "hi" ? "लाख" : "lakh";
   const rupees = (p: RupeePart): string => `₹${lakhs(p.low * RUPEES.EUR!)}–${lakhs(p.high! * RUPEES.EUR!)} ${lakh}`;
   const m = parts[0]!, b = place === "nl" ? parts[1]! : undefined;
@@ -4175,6 +4270,14 @@ const BUDGET_PLACE: ReadonlyMap<string, StudyBudget> = new Map([..."netherlands 
 /** 30 Dec (w17): the United States is named only by "USA", "U.S.", "United States", "America" or the Hindi names, or "US" in capitals: the word "us" in "tell us" or "for us" is never a place. Rewritten to "usa" before the words are read. */
 const US_PLACE = /(?<![\p{L}\p{M}.])(?:U\.S(?:\.A)?\.?|USA|US|[Uu]sa|u\.s\.a?\.?|[Uu]nited [Ss]tates(?: of [Aa]merica)?|[Aa]merica|अमेरिका|यूएसए)(?![\p{L}\p{M}])/gu;
 const usPlace = (text: string): string => text.normalize("NFC").replace(US_PLACE, " usa ").replace(/\s+/gu, " ").trim();
+/** 31 Dec (w24): the places a guide knows, with their own words (BUDGET_PLACE is read by other cards and stays as it is). "us" is never a place. */
+const GUIDE_PLACE: ReadonlyMap<string, GuidePlace> = new Map<string, GuidePlace>([
+  ...[...BUDGET_PLACE].flatMap(([w, k]): [string, GuidePlace][] => k === "nl" ? [[w, "nl"]] : k === "ie-masters" ? [[w, "ie"]] : k === "de" ? [[w, "de"]] : []),
+  ...([["uk", "uk"], ["england", "uk"], ["britain", "uk"], ["ब्रिटेन", "uk"], ["यूके", "uk"], ["इंग्लैंड", "uk"], ["इंग्लैण्ड", "uk"], ["canada", "ca"], ["कनाडा", "ca"],
+    ["australia", "au"], ["ऑस्ट्रेलिया", "au"], ["आस्ट्रेलिया", "au"], ["newzealand", "nz"], ["न्यूज़ीलैंड", "nz"], ["न्यूजीलैंड", "nz"], ["न्यूज़ीलैण्ड", "nz"], ["न्यूजीलैण्ड", "nz"]] as const).map(([w, p]): [string, GuidePlace] => [w.normalize("NFC"), p]),
+]);
+const guideWords = (text: string): string[] => budgetWords(text.normalize("NFC").replace(/(?<![\p{L}\p{M}])u\.k\.?(?![\p{L}\p{M}])/giu, " uk ").replace(/(?<![\p{L}\p{M}])(?:united\s+kingdom|great\s+britain)(?![\p{L}\p{M}])/giu, " uk ")
+  .replace(/(?<![\p{L}\p{M}])new\s+zealand(?![\p{L}\p{M}])/giu, " newzealand "));
 const BUDGET_US_EXTRA = wordSet("i want wish plan planning to do what is the how much will would does it in for a an of international");
 const BUDGET_COST = wordSet("cost costs kharch kharcha kharche खर्च खर्चा खर्चे ख़र्च ख़र्चा लागत");
 const BUDGET_MASTERS = wordSet("masters master's master ms msc मास्टर्स मास्टर एमएस एमएससी");
@@ -4261,7 +4364,7 @@ export const STUDY_BUDGETS: Readonly<Record<StudyBudget, { readonly message: Rea
       hi: "जर्मनी की ज़्यादातर सरकारी यूनिवर्सिटी में पहले साल का कुल खर्च, रहना और फीस मिलाकर, लगभग €12,000–€12,800 मानकर चलें (लगभग ₹11.9–12.7 लाख)।\n\n" +
         "रहने का खर्च: साल का €11,904, यानी हर महीने €992 तक। यह स्टूडेंट वीज़ा के ब्लॉक्ड अकाउंट की रकम है (भारत में जर्मन मिशन, 5 दिसंबर 2026 को देखा); महंगे शहर में ज़्यादा लग सकता है। अकेले रहने वाले छात्र का औसत खर्च लगभग €850 महीना है (Deutsches Studierendenwerk, 2021 की गर्मियों का सर्वे, 28 दिसंबर 2026 को देखा)।\n" +
         `फीस: ${DE_FEES_SAY.hi}।\n(रुपये की रकम राउंड की हुई है, 22 दिसंबर 2026 की दरों पर।)\n\nकौन सा कोर्स और कौन सा शहर आपके मन में है?` },
-    sources: [figureSource(FIGURES.find((f) => f.id === "de_blocked_account")!), DE_FEES_SOURCE, DE_DSW_SOURCE] },
+    sources: [figureSource(FIGURES.find((f) => f.id === "de_blocked_account")!), ...DE_FEES_SOURCES, DE_DSW_SOURCE] },
   // 30 Dec (w17, F-09): examples from four universities' own 2026-27 pages for international master's students (read 30 Dec 2026); the dollar is at the RBI reference rate of 29 Dec 2026 (USD_RUPEE).
   // One academic year (nine months): South Florida $41,790, Iowa State $51,771, Colorado State $57,357, Ohio State (engineering) $73,188; two years are twice the lowest and the highest, rounded to the page's own dollar.
   "us-masters": { message: { en: "For a master’s in the USA, plan for roughly $41,790–$73,188 for one academic year, tuition and living together (about ₹39.1–68.5 lakh), so about $83,580–$146,376 for a usual two-year MS (about ₹78.3–137.1 lakh).\n\n" +

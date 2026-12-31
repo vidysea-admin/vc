@@ -76,7 +76,7 @@ test("w19 A: the figures in the guide are the figures of the cost card, nothing 
 });
 test("w19 A: wordings of the open ask are read; a named matter, level, subject, other place or stress is not", () => {
   for (const [q, lang] of NL_OPEN) assert.ok(studyGuideFor(q, lang), q);
-  for (const q of ["Tell me about studying in Germany", "Tell me about studying in Canada", "Tell me about studying in the USA", "tell me about the Netherlands visa", "how much does it cost to study in the Netherlands",
+  for (const q of ["Tell me about studying in the USA", "tell me about the Netherlands visa", "how much does it cost to study in the Netherlands",
     "Tell me about a master's in the Netherlands", "tell me about studying computer science in the Netherlands", "Tell me about universities in the Netherlands", "study in Netherlands or Germany", "Netherlands", "tell me about studying", "scholarships to study in Netherlands"])
     assert.equal(studyGuideFor(q, "en"), undefined, q);
 });
@@ -119,7 +119,8 @@ test("w19 A: what the guest already told is kept: a subject keeps the old path, 
 test("w19 A: a stressed ask and a signed-in student keep their own paths; Germany and the USA are as they were", async () => {
   assert.doesNotMatch((await guest("I am so stressed and sad, tell me about studying in the Netherlands", [])).message, /orientation year/u);
   assert.doesNotMatch((await guest("Tell me about studying in the Netherlands", [], { signed: true })).message, /Dutch research university/u);
-  for (const q of ["Tell me about studying in Germany", "Tell me about studying in the USA", "Tell me about studying in Canada"]) assert.equal((await guest(q, [])).message, "Tuition varies by university.", q);
+  // 31 Dec (w24): Germany and Canada have their own checked guide now (w24-guides); the USA is as it was.
+  for (const q of ["Tell me about studying in the USA"]) assert.equal((await guest(q, [])).message, "Tuition varies by university.", q);
 });
 
 // ---------------------------------------------------------------- B. no field nobody named in the closing question
@@ -231,7 +232,8 @@ test("w19 A: the Ireland guide is the master's card's own figures; a bachelor's 
   }
   assert.equal(studyGuideFor("Tell me about studying in Ireland", "en", "bachelor"), undefined);
   for (const c of ["ca", "au", "uk", "nz"] as const) { assert.ok(GUIDE_LENGTHS[c].fact.length > 10); assert.ok(GUIDE_LENGTHS[c].source.url?.startsWith("https://")); }
-  for (const q of ["Tell me about studying in Canada", "Tell me about studying in Australia", "Tell me about studying in the UK", "Tell me about studying in New Zealand"]) assert.equal(studyGuideFor(q, "en"), undefined, q);
+  // 31 Dec (w24): these four have a guide of their own now (w24-guides); each has its length line in all three languages.
+  for (const q of ["Tell me about studying in Canada", "Tell me about studying in Australia", "Tell me about studying in the UK", "Tell me about studying in New Zealand"]) assert.ok(studyGuideFor(q, "en"), q);
 });
 
 // 30 Dec, live on 448ff4af: the privacy judge reads the bare "how much does it cost?" as a question about the site in 5 to 25% of runs; the card was then lost and a model text came.
