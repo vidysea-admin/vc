@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
-import { PAIR_LENGTH_FIGURES, PAIR_OPEN_QUESTION, STAY_RULES, STAY_SHORT, pairBudgetLean, figuresForCompare } from "../src/tools/catalog.js";
+import { FIGURES, pairOpenCompare, PAIR_LENGTH_FIGURES, PAIR_OPEN_QUESTION, STAY_RULES, STAY_SHORT, pairBudgetLean, figuresForCompare } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Decide = Record<string, unknown> | "off" | "fails";
@@ -85,12 +85,12 @@ for (const lang of LANGS) for (const [dn, decide] of DEC) test(`w19 T-12: ${lang
 });
 test("w19 T-12: the lead is true for the pair and derived from the tables", async () => {
   const o = await guest(OPEN.en, []);
-  assert.match(head(o.message).split("\n")[0]!, /^The main difference between the two is cost\. Canada has the lower living money, and the work period can be as long in both\.$/u);
+  assert.match(head(o.message).split("\n")[0]!, /^Canada costs less to live in: you show about ₹15\.1 lakh for the first year's living costs there, against about ₹17\.9 lakh for Australia\. Tuition varies, so compare it course by course\. After the degree you can work for up to 3 years in both\.$/u); // 31 Dec (w28, changed on purpose): a verdict with its figures, "living costs"
   const u = await guest("Compare masters in computer science in the UK and Canada for an Indian student", []);
-  assert.match(head(u.message).split("\n")[0]!, /UK has the lower living money; Canada has the longer work period\./u, u.message);
+  assert.match(head(u.message).split("\n")[0]!, /After the degree you can work longer in Canada: up to 3 years, against 18 months in the UK\.$/u, u.message);
   assert.match(head(u.message), /\nUK: many master's courses are 1 year of full-time study; then a Graduate visa of 18 months\.\n/u, u.message);
   const ie = await guest("Compare masters in Ireland and Australia", []);
-  assert.match(head(ie.message).split("\n")[0]!, /Ireland has the lower living money; Australia has the longer work period\./u, ie.message);
+  assert.match(head(ie.message).split("\n")[0]!, /^Ireland costs less to live in: .* After the degree you can work longer in Australia: 3 years, against up to 24 months in Ireland\.$/u, ie.message);
   assert.match(head(ie.message), /Ireland: a master's takes 1 to 2 years; then Stamp 1G for up to 24 months\./u, ie.message);
 });
 test("w19 T-12: no length for a bachelor's, and none for either country when Germany is one of them", async () => {
@@ -112,7 +112,7 @@ test("w19 T-12: the Australia fee cell says no range once, and is shorter", asyn
 });
 test("w19 T-12: a degree the code line does not cover keeps the old path", async () => {
   const o = await guest("Compare phd in Canada and Australia", []);
-  assert.doesNotMatch(o.message, /The real differences between the two/u, o.message);
+  assert.doesNotMatch(o.message, /The real differences between the two|costs less to live in: you show/u, o.message);
 });
 
 // ---- T-23 ----
@@ -220,9 +220,9 @@ test("w24 T-12: the opening line does not call the work period a difference when
       assert.ok(at < lines.findIndex((l) => l.startsWith("Your ")) || !lines.some((l) => l.startsWith("Your ")), "the stay row sits inside the table, before the budget rows");
     }
   }
-  // close misses: a pair whose fee lines are the same kind gets the old label, and a pair with a longer work period keeps its old opening line
+  // close misses: a pair whose fee lines are the same kind gets the old label, and a pair with a longer work period says so in its opening line (31 Dec, w28: new words)
   const uk = await guest("Compare masters in computer science in the UK and Canada for an Indian student", []);
-  assert.match(uk.message, /^The real differences between the two are cost and how long you can work after the degree\. UK has the lower living money; Canada has the longer work period\./u, uk.message);
+  assert.match(uk.message, /^The UK asks you to show less for living costs: about ₹12\.8 lakh \(9 months, outside London\), against about ₹15\.1 lakh for the first year in Canada\. Tuition varies, so compare it course by course\. After the degree you can work longer in Canada: up to 3 years, against 18 months in the UK\./u, uk.message);
   assert.match(uk.message, /\nOfficial tuition for one year, international master's students:\n/u, uk.message);
 });
 // ---- 31 Dec (w24, T-23): the table header says how long the Canadian course is, beside "first year" ----
@@ -237,4 +237,49 @@ test("w24 T-23: UK or Canada MBA: both course lengths are in the table headers, 
     assert.match(ca, lang === "en" ? /first year; a master's takes 1 or 2 years/u : lang === "hi-Latn" ? /pehla saal; master's 1 ya 2 saal/u : /पहला साल; मास्टर्स 1 या 2 साल/u, ca);
     assert.ok(o.sources.includes("https://www.educanada.ca/study-plan-etudes/graduate-studies-etudes-superieures.aspx?lang=eng"), o.sources.join(" "));
   }
+});
+// ---- 31 Dec (w28, T-12): the opening line is a verdict in plain words, with only what the table under it holds ----
+const W28_PLACE: Record<(typeof LANGS)[number], Record<string, string>> = {
+  en: { de: "Germany", ie: "Ireland", uk: "the UK", ca: "Canada", au: "Australia", nz: "New Zealand" },
+  "hi-Latn": { de: "Germany", ie: "Ireland", uk: "UK", ca: "Canada", au: "Australia", nz: "New Zealand" },
+  hi: { de: "जर्मनी", ie: "आयरलैंड", uk: "यूके", ca: "कनाडा", au: "ऑस्ट्रेलिया", nz: "न्यूज़ीलैंड" },
+};
+const W28_ID: Record<string, string> = { de: "de_blocked_account", ie: "ie_living_funds", uk: "uk_living_funds", ca: "ca_living_funds", au: "au_living_funds", nz: "nz_living_funds" };
+const w28Ask = (a: string, b: string, level: "bachelor" | "master", lang: (typeof LANGS)[number]): string => { const p = W28_PLACE[lang], x = p[a]!, y = p[b]!;
+  return lang === "en" ? `Compare ${level}s in ${x} and ${y}` : lang === "hi-Latn" ? `${x} aur ${y} mein ${level}s ki tulna karo` : `${x} और ${y} में ${level === "master" ? "मास्टर्स" : "बैचलर्स"} की तुलना करो`; };
+const w28Card = (a: string, b: string, level: "bachelor" | "master", lang: (typeof LANGS)[number]): string => {
+  const pair = [a, b].map((k) => FIGURES.find((f) => f.id === W28_ID[k])!), ask = w28Ask(a, b, level, lang), c = pairOpenCompare(ask, pair, ask, lang);
+  assert.ok(c, ask); return c.message.split("\n")[0]!;
+};
+test("w28 T-12: Canada and Australia, the opening line in three languages", () => {
+  assert.equal(w28Card("ca", "au", "master", "en"), "Canada costs less to live in: you show about ₹15.1 lakh for the first year's living costs there, against about ₹17.9 lakh for Australia. Tuition varies, so compare it course by course. After the degree you can work for up to 3 years in both.");
+  assert.equal(w28Card("ca", "au", "master", "hi-Latn"), "Canada mein rehna sasta hai: wahan pehle saal ke rehne ke kharche ke liye lagbhag ₹15.1 lakh dikhane hote hain, Australia mein lagbhag ₹17.9 lakh. Tuition fee har course mein alag hoti hai, isliye course dekhkar compare kijiye. Degree ke baad dono mein 3 saal tak kaam kar sakte hain.");
+  assert.equal(w28Card("ca", "au", "master", "hi"), "कनाडा में रहना सस्ता है: वहाँ पहले साल के रहने के खर्च के लिए लगभग ₹15.1 लाख दिखाने होते हैं, ऑस्ट्रेलिया में लगभग ₹17.9 लाख। ट्यूशन फीस हर कोर्स में अलग होती है, इसलिए कोर्स देखकर तुलना कीजिए। डिग्री के बाद दोनों में 3 साल तक काम कर सकते हैं।");
+});
+test("w28 T-12: every pair, level and language: no odd phrase, no tuition verdict but Germany's, every figure stands in the table, the same figures in all languages", async () => {
+  const keys = Object.keys(W28_ID);
+  for (const a of keys) for (const b of keys) if (a !== b) for (const level of ["bachelor", "master"] as const) {
+    const nums = LANGS.map((lang) => {
+      const m = w28Card(a, b, level, lang), why = `${a}-${b} ${level} ${lang}: ${m}`;
+      assert.doesNotMatch(m, /living money|rehne ka paisa|main difference|cheaper|undefined|NaN/iu, why);
+      assert.ok(m.length <= 360, `${m.length} ${why}`);
+      const de = a === "de" || b === "de";
+      assert.equal(/Germany's state universities mostly charge no tuition|its state universities mostly charge no tuition|zyadatar tuition fee nahi|ज़्यादातर ट्यूशन फीस नहीं/u.test(m), de, why);
+      if (!de) assert.match(m, /compare it course by course|course dekhkar compare|कोर्स देखकर तुलना/u, why);
+      if (lang === "hi") assert.doesNotMatch(m, /[A-Za-z]/u, why);
+      if (a === "uk" || b === "uk") assert.match(m, /9 months, outside London|9 mahine, London ke bahar|9 महीने, लंदन के बाहर/u, why); // the UK figure is nine months, so it is never told as a year
+      return digits(m).sort().join(" ");
+    });
+    assert.equal(nums[1], nums[0], `${a}-${b} ${level}`); assert.equal(nums[2], nums[0], `${a}-${b} ${level}`);
+  }
+  // Ireland and New Zealand ask for nearly the same amount: neither is called less.
+  assert.match(w28Card("ie", "nz", "master", "en"), /^Living costs are about the same: you show about ₹9\.9 lakh for the first year in Ireland and about ₹10 lakh in New Zealand\./u);
+  // the figures of the line stand in the table below it
+  const o = await guest("Compare masters in Ireland and Australia", []);
+  const table = o.message.slice(o.message.indexOf("\n\n") + 2);
+  for (const x of head(o.message).split("\n")[0]!.match(/₹[\d.]+/gu)!) assert.ok(table.includes(x), `${x}\n${o.message}`);
+});
+test("w28 T-12: Germany's line puts the tuition first and its living amount beside the other's", () => {
+  assert.equal(w28Card("de", "ie", "master", "en"), "Germany is strong on cost: its state universities mostly charge no tuition. For the first year's living costs you show about ₹11.8 lakh there, against about ₹9.9 lakh in Ireland. After the degree you can work longer in Ireland: up to 24 months, against up to 18 months in Germany.");
+  assert.match(w28Card("de", "uk", "master", "en"), /After the degree you can work for up to 18 months in both\.$/u);
 });

@@ -5,7 +5,7 @@ import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvi
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
 import { isNextStepAsk } from "../src/student/classify.js";
-import { pickOpenAsk, pickPreference, pickTold, pickLeanIndex, pickReplyFor, FIGURES } from "../src/tools/catalog.js";
+import { pickOpenAsk, pickPreference, pickTold, pickLeanIndex, pickReplyFor, withoutSaidParagraphs, FIGURES, STAY_RULES } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Decide = Record<string, unknown> | "off" | "fails";
@@ -56,7 +56,7 @@ const WISH: Record<L, Record<"english" | "cost" | "work", string>> = {
 const NEXT: Record<L, string> = { en: "fine, what is my next step?", "hi-Latn": "ok, mera agla kadam kya hai?", hi: "मेरा अगला कदम क्या है?" };
 const OFFICIAL = /^https:\/\/(?:[a-z0-9-]+\.)*(?:gov\.uk|canada\.ca|gov\.au|govt\.nz|immigration\.govt\.nz|studyaustralia\.gov\.au|daad\.de|educationinireland\.com|irishimmigration\.ie|ie|de|europa\.eu|aps-india\.de|uni-assist\.de|britishcouncil\.org|educanada\.ca|diplo\.de|make-it-in-germany\.com|auswaertiges-amt\.de|ec\.europa\.eu|gc\.ca|nz|studyinnl\.org|ind\.nl)(?:\/|$)/u;
 const sourcesOfficial = (urls: string[], why: string): void => { assert.ok(urls.length > 0, why); for (const u of urls) assert.match(u, OFFICIAL, `${why}: ${u}`); };
-const asCtx = (steps: { q: string; a: string }[]) => steps.map((x) => ({ q: x.q, a: x.a }));
+const asCtx = (steps: { q: string; a: string }[]) => steps.map((x) => ({ q: x.q, a: x.a.slice(0, 1000) })); // as the widget sends it (CONTEXT_A_MAX): 31 Dec (w28), the first card is longer than that
 
 // ---------------------------------------------------------------- A. the closed grammar
 test("w21 pick A: the open ask is read in three languages; a degree, a budget, a third place, an unknown place or another matter is not", () => {
@@ -275,4 +275,97 @@ test("w21 pick review 2: 'longer' is said without a level only when it is true f
     for (const l of ["hi-Latn", "hi"] as const) { assert.match(ask(a, b, l), /36/u); assert.doesNotMatch(ask(a, b, l), /fit baithta|ठीक बैठता/u); }
   }
   assert.match(ask("UK", "Australia", "en"), /^Australia fits that better/u, "longer at both levels stays a lean");
+});
+
+// ---------------------------------------------------------------- E. 31 Dec (w28, T-24): the card's table holds what its opening line says
+const HEADS: Record<L, RegExp[]> = {
+  en: [/^First-year living money/u, /^Official tuition for one year, international students \(not medicine(?:; Australia: examples only)?\):$/u, /^After the degree, how long you can work:$/u],
+  "hi-Latn": [/^Pehle saal ka rehne/u, /^Ek saal ki official tuition fee, international students ke liye \(medicine nahi(?:; Australia: sirf udaharan)?\):$/u, /^Degree ke baad kitne samay tak kaam kar sakte hain:$/u],
+  hi: [/^पहले साल के रहने/u, /^एक साल की आधिकारिक ट्यूशन फीस, अंतरराष्ट्रीय छात्रों के लिए \(मेडिसिन नहीं(?:; ऑस्ट्रेलिया: सिर्फ़ उदाहरण)?\):$/u, /^डिग्री के बाद कितने समय तक काम कर सकते हैं:$/u],
+};
+/** The widget's own reading (parsePairBlock): a head ending in ":", then the same two names; and what its cell shows without the "(page, checked ...)" part at its end. The widget's READ_ON moves that part away in English only (its Hinglish and Hindi forms never match), so there it stays in the cell. */
+const CELL = /^([^:\d\n]{1,40}): (\S.*)$/u, READ_ON = /\s*\(([^()]*(?:, checked \d| ko dekha| को देखा)[^()]*)\)\s*$/u;
+const tableOf = (m: string): { head: string; cells: { name: string; shown: string; read: string }[] }[] => {
+  const lines = m.split("\n\n")[1]!.split("\n"), out = [];
+  for (let i = 0; i + 2 < lines.length; i += 3) {
+    assert.match(lines[i]!, /:$/u, m);
+    out.push({ head: lines[i]!, cells: [lines[i + 1]!, lines[i + 2]!].map((x) => { const c = CELL.exec(x), r = READ_ON.exec(c?.[2] ?? ""); assert.ok(c && r, `cell with its date: ${x}`); return { name: c[1]!, shown: c[2]!.slice(0, r.index), read: r[1]! }; }) });
+  }
+  assert.match(lines.at(-1)!, /^\(Rup|^\(रुपये/u, m);
+  return out;
+};
+const SUBJ_CS: Record<L, (a: string, b: string) => string> = { en: (a, b) => `${a} or ${b} for computer science?`, "hi-Latn": (a, b) => `Computer science ke liye ${a} ya ${b}?`, hi: (a, b) => `कंप्यूटर साइंस के लिए ${a} या ${b}?` };
+test("w28 T-24: Germany and Ireland, the opening line in three languages and the three rows", () => {
+  const en = pickReplyFor(PAIRS[0]!.ask.en, "en", undefined, false)!, t = tableOf(en.message);
+  assert.equal(en.message.split("\n\n")[0], "Germany's state universities mostly charge no tuition, while Ireland asks you to show less for the first year's living costs. English is the everyday language in Ireland. After a bachelor's you can stay and work longer in Germany (up to 18 months, against 12 months); after a master's, longer in Ireland (up to 24 months, against up to 18 months). The choice is yours.");
+  assert.deepEqual(t.map((g) => g.cells.map((c) => c.shown)), [
+    ["€11,904 (blocked account), about ₹11.8 lakh", "€10,000, about ₹9.9 lakh"],
+    ["mostly none at state universities (semester contribution €70–€430); Baden-Württemberg charges €1,500 a semester", "bachelor's €10,300–€29,000 (about ₹10.2–28.7 lakh); master's €12,000–€40,000 (about ₹11.9–39.6 lakh)"],
+    ["a residence permit of up to 18 months to look for a qualified job", "bachelor's: Stamp 1G for 12 months; master's: Stamp 1G for up to 24 months"]]);
+  assert.deepEqual(t.map((g) => g.cells.map((c) => c.read)), [["German Missions in India, checked 5 Dec 2026", "Immigration Service Delivery, checked 10 Dec 2026"], ["DAAD, checked 24 Dec 2026", "Education in Ireland, 2025/26, checked 24 Dec 2026"], ["Make it in Germany, checked 27 Dec 2026", "Irish Immigration Service, checked 27 Dec 2026"]]);
+  assert.ok(en.message.endsWith("\n\nWhich matters most to you: a lower cost, studying in English, or work after the degree?"));
+  assert.deepEqual(en.chips.map((c) => c.label), ["Lower cost", "Courses taught in English", "Work after the degree"]);
+  assert.equal(pickReplyFor(PAIRS[0]!.ask["hi-Latn"], "hi-Latn", undefined, false)!.message.split("\n\n")[0], "Germany ki state universities mein zyadatar tuition fee nahi lagti, jabki pehle saal ke rehne ke kharche ke liye Ireland mein kam dikhana hota hai. Ireland mein roz ki bhasha English hai. Bachelor's ke baad kaam ke liye Germany mein zyada samay ruk sakte hain (18 mahine tak, Ireland mein 12 mahine); master's ke baad Ireland mein (24 mahine tak, Germany mein 18 mahine tak). Faisla aapka hai.");
+  assert.equal(pickReplyFor(PAIRS[0]!.ask.hi, "hi", undefined, false)!.message.split("\n\n")[0], "जर्मनी की सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं लगती, जबकि पहले साल के रहने के खर्च के लिए आयरलैंड में कम दिखाना होता है। आयरलैंड में रोज़ की भाषा अंग्रेज़ी है। बैचलर्स के बाद काम के लिए जर्मनी में ज़्यादा समय रुक सकते हैं (18 महीने तक, आयरलैंड में 12 महीने); मास्टर्स के बाद आयरलैंड में (24 महीने तक, जर्मनी में 18 महीने तक)। फैसला आपका है।");
+});
+test("w28 T-24: every pair and language: three rows the widget reads, short cells, a date and an https source for each, the same figures in all languages", () => {
+  const ids = Object.keys(PLACES.en), FEES: Record<string, RegExp> = { de_blocked_account: /daad\.de/u, uk_living_funds: /britishcouncil/u, ca_living_funds: /educanada\.ca/u, ie_living_funds: /undergraduate-tuition-fees.*postgraduate-tuition-fees/u, au_living_funds: /search\.studyaustralia/u, nz_living_funds: /govt\.nz/u };
+  const STAY: Record<string, RegExp> = { de_blocked_account: /make-it-in-germany/u, uk_living_funds: /gov\.uk\/graduate-visa/u, ca_living_funds: /after-graduation/u, ie_living_funds: /third-level-graduate/u, au_living_funds: /temporary-graduate-485/u, nz_living_funds: /post-study-work-visa/u };
+  for (const i of ids) for (const j of ids) if (i !== j) {
+    const nums = LANGS.map((l) => {
+      const c = pickReplyFor(SUBJ_CS[l](PLACES[l][i]!, PLACES[l][j]!), l, undefined, false)!, why = `${i} ${j} ${l}\n${c.message}`, urls = c.sources.map((x) => x.url ?? "");
+      const lead = c.message.split("\n\n")[0]!, noNz = i !== "nz_living_funds" && j !== "nz_living_funds";
+      const lines = c.message.split("\n\n")[1]!.split("\n");
+      assert.equal(lines.length, 10, why);
+      HEADS[l].forEach((re, k) => assert.match(lines[k * 3]!, re, why));
+      for (let k = 0; k < 3; k++) for (const [n, id] of [[1, i], [2, j]] as const) {
+        const cell = CELL.exec(lines[k * 3 + n]!)!; assert.ok(cell, why); assert.equal(cell[1], PLACES[l][id], why);
+        const shown = cell[2]!.replace(READ_ON, "");
+        assert.ok(shown.length <= 115, `${shown.length}: ${shown}`);
+        if (k !== 1 || id !== "nz_living_funds") assert.match(cell[2]!, READ_ON, why);
+        if (l === "hi" && k > 0) assert.doesNotMatch(shown.replace(/CAN\$|AUD/gu, ""), /[A-Za-z]/u, shown);
+      }
+      if (noNz) assert.equal(tableOf(c.message).length, 3);
+      for (const id of [i, j]) { assert.match(urls.join(" "), FEES[id]!, why); assert.match(urls.join(" "), STAY[id]!, why); }
+      assert.equal(new Set(urls).size, urls.length, `no page twice: ${urls.join(" ")}`);
+      sourcesOfficial(urls, why);
+      assert.equal((c.message.match(/\?/gu) ?? []).length, 1, why);
+      assert.match(lead, /(?:The choice is yours\.|Faisla aapka hai\.|फैसला आपका है।)$/u, why);
+      assert.doesNotMatch(lead, /living money|cheaper|undefined/u, why);
+      assert.ok(lead.length <= 470, `${lead.length} ${why}`);
+      if (l === "hi") assert.doesNotMatch(lead, /[A-Za-z]/u, why);
+      return (c.message.replace(/Stamp 1G/gu, "").match(/\d[\d,.]*\d|\d/gu) ?? []).sort().join(" ");
+    });
+    assert.equal(nums[1], nums[0], `${i} ${j}`); assert.equal(nums[2], nums[0], `${i} ${j}`);
+  }
+});
+test("w28 T-24: Australia's IT examples stand only under a computing subject; the leads of the other pairs say only what the figures hold", () => {
+  const card = (q: string): string => pickReplyFor(q, "en", undefined, false)!.message;
+  assert.match(card("Canada or Australia for computer science?"), /\nAustralia: IT examples: bachelor's AUD 38,000 \(about ₹22\.9 lakh\); master's AUD 26,000 or 64,000 \(about ₹15\.7 or 38\.5 lakh\) \(Study Australia, checked 28 Dec 2026\)\n/u);
+  assert.match(card("Canada or Australia for computer science?"), /\nCanada: average: bachelor's CAN\$41,746 \(about ₹27 lakh\); master's CAN\$24,028 \(about ₹15\.5 lakh\) \(EduCanada, checked 24 Dec 2026\)\n/u);
+  for (const q of ["Canada or Australia for business?", "Canada or Australia for law?"]) { assert.doesNotMatch(card(q), /AUD 38,000|examples only/u); assert.match(card(q), /\nAustralia: I have no official figure for this yet, so check the fee on the programme's own page\n/u); }
+  const lead = (q: string): string => card(q).split("\n\n")[0]!;
+  assert.equal(lead("Canada or Australia for business?"), "Canada asks you to show less for the first year's living costs; tuition has to be compared course by course. After a bachelor's you can stay and work longer in Canada (up to 3 years, against 2 years); after a master's, up to 3 years in both. The choice is yours.");
+  assert.equal(lead("Germany or UK for engineering?"), "Germany's state universities mostly charge no tuition. The UK is an English-speaking country. After the degree you can stay and work for up to 18 months in both. The choice is yours.");
+  assert.equal(lead("UK or Canada for business?"), "The UK asks you to show less for living costs (9 months, outside London); tuition has to be compared course by course. After the degree you can stay and work longer in Canada (up to 3 years, against 18 months). The choice is yours.");
+  assert.match(lead("Ireland or New Zealand for business?"), /^Living costs are about the same; tuition has to be compared course by course\. /u);
+  assert.match(lead("UK or Australia for business?"), /After the degree you can stay and work longer in Australia \(2 years after a bachelor's and 3 years after a master's, against 18 months\)\./u);
+});
+test("w28 T-24: the short tuition and stay cells carry no figure the long lines do not", async () => {
+  const long = (await guest("Compare masters in Germany and Australia", [])).message, d = (x: string): string[] => x.match(/\d[\d,.]*\d|\d+/gu) ?? [];
+  const deLong = long.split("\n").find((x) => x.startsWith("Germany: state universities"))!, cells = tableOf(pickReplyFor("Germany or Australia for computer science?", "en", undefined, false)!.message);
+  assert.ok(deLong, long);
+  for (const n of d(cells[1]!.cells[0]!.shown)) assert.ok(d(deLong).includes(n), `${n} not in ${deLong}`);
+  const rule = STAY_RULES.find((r) => r.id === "au_stay")!;
+  for (const n of d(cells[2]!.cells[1]!.shown)) assert.ok(d(rule.lines.en).includes(n), n);
+});
+test("w28 T-24: the richer card never makes a later reply lose a paragraph as already said, for every pair, language and wish", () => {
+  const ids = Object.keys(PLACES.en), lost: string[] = [];
+  for (const i of ids) for (const j of ids) if (i !== j) for (const l of LANGS) for (const subj of [SUBJ, SUBJ_CS]) for (const k of ["english", "cost", "work"] as const) {
+    const card = pickReplyFor(subj[l](PLACES[l][i]!, PLACES[l][j]!), l, undefined, false)!.message, lean = pickReplyFor(WISH[l][k], l, { ids: [i, j] }, false)!.message;
+    for (const said of [card, card.slice(0, 1000)]) if (withoutSaidParagraphs(lean, [said], WISH[l][k]) !== lean) lost.push(`${i} ${j} ${l} ${k}`);
+    const step = pickReplyFor(NEXT[l], l, { ids: [i, j], pref: k, field: "computer science" }, true)?.message;
+    if (step !== undefined) for (const said of [card, card.slice(0, 1000), lean]) if (withoutSaidParagraphs(step, [said], NEXT[l]) !== step) lost.push(`${i} ${j} ${l} ${k} next step`);
+  }
+  assert.deepEqual([...new Set(lost)], []);
 });
