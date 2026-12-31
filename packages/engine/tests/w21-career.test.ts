@@ -66,7 +66,7 @@ test("w21 ca-2: the goal's why-answer uses the details told and the subjects the
   const messages = await listOf([...LIVE, SUBJECTS]);
   const r = await say({ text: "Why does the first one fit me?", facts: [...LIVE, SUBJECTS], over: CAREERS, messages });
   // 31 Dec (w24 S-WN): straight answer, ONE true link (the told detail comes before the profile subject), then the first step
-  assert.match(r.message, /Pilot comes first because you saved it as your goal, not because of an assessment result\. You like building drones, which is hands-on work with flying machines\.\n\nA good first step is to finish an assessment in Know Yourself/u, r.message);
+  assert.match(r.message, /Pilot comes first because you saved it as your goal\. You like building drones, which is hands-on work with flying machines\.\n\nBe ready for this: flying training/u, r.message);
   assert.doesNotMatch(r.message, /English|the only link|Career Interest|Physics/u, "one link only; a subject that does not fit pilot is not a reason");
   assert.doesNotMatch(r.message, /\d+\s*(?:%|marks?|out of)/iu);
 });
@@ -79,7 +79,7 @@ test("w21 ca-2: two students whose facts differ get different reasons; a student
   assert.match(ra.message, /Physics is one of the subjects/u); assert.doesNotMatch(rb.message, /Physics/u);
   assert.notEqual(ra.message, rb.message);
   assert.doesNotMatch(rc.message, /cooking|Cooking/u);
-  assert.match(rc.message, /Pilot comes first because you saved it as your goal, not because of an assessment result\.\n\nA good first step is to finish an assessment in Know Yourself/u, rc.message);
+  assert.match(rc.message, /Pilot comes first because you saved it as your goal\.\n\nBe ready for this: flying training/u, rc.message);
   assert.match(rc.message, /https:\/\/preprodpathlynks\.vidysea\.com\/career-quest\/know-yourself/u, "the page is offered, as a button once the widget draws it");
   assert.equal(JSON.stringify(rc.out.response.sources).includes("know-yourself"), true);
   assert.doesNotMatch(ra.message + rb.message + rc.message, /the only link|on the list for this reason/u);
@@ -108,7 +108,7 @@ test("w21 ca-2 review: a goal with no checked way in keeps its told reason and n
   const facts = [told("career_goal", "software engineer"), told("extracurricular_activity", "coding club"), told("interest", "building drones"), SUBJECTS, ZERO];
   const messages = await listOf(facts);
   const r = await say({ text: "Why does the first one fit me?", facts, over: CAREERS, messages });
-  assert.match(r.message, /comes first because you saved it as your goal, not because of an assessment result\. You take part in coding club\./u, r.message);
+  assert.match(r.message, /comes first because you saved it as your goal\. You take part in coding club\./u, r.message);
   assert.doesNotMatch(r.message, /only link|Career Interest/u, r.message);
   assert.equal(toldWhyMore("Teacher", "en", [], "this is the goal you saved").onlyGoal, true);
   // the other word order in Hinglish and Hindi points at the line too; "pehle mujhe samjhao" does not
@@ -122,8 +122,8 @@ test("w21 ca-2 through the turn: Hinglish asks the why of the first line", async
   const facts = [told("career_goal", "pilot"), told("interest", "cooking"), ZERO, told("extracurricular_activity", "coding club")];
   const messages = await listOf(facts, "hi-Latn");
   const r = await say({ text: "pehla wala mere liye kyun sahi hai?", facts, over: CAREERS, messages, lang: "hi-Latn" });
-  assert.match(r.message, /Pilot sabse upar isliye hai kyunki aapne ise apna goal save kiya hai, kisi assessment ke result ki wajah se nahi\./u, r.message);
-  assert.match(r.message, /Pehla kadam: Know Yourself mein ek assessment/u, r.message);
+  assert.match(r.message, /Pilot sabse upar isliye hai kyunki aapne ise apna goal save kiya hai\./u, r.message);
+  assert.match(r.message, /Dhyan rakhiye: pilot training/u, r.message);
 });
 
 // ---- 3. one career, one name in a talk ----

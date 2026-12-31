@@ -80,12 +80,12 @@ test("w16 A: 'why does the first one fit me?' and the second read the lines of t
   const messages = [{ role: "user" as const, text: "Which careers match me best?" }, { role: "assistant" as const, text: first.message }];
   assert.deepEqual(toldLinesOf(first.message).map((x) => x.name), ["Pilot", "Drone and robotics engineering", "Software development"]);
   const one = await say({ text: "Why does the first one fit me?", facts: LIVE, over: WHY, messages });
-  assert.match(one.message, /^This is still only from what you told me, not from an assessment:\n\nPilot comes first because you saved it as your goal, not because of an assessment result\./u, one.message);
+  assert.match(one.message, /^This is still only from what you told me, not from an assessment:\n\nPilot comes first because you saved it as your goal\./u, one.message);
   // 31 Dec (w24 S-WN): the goal line is answered straight, with one true link and the first step; the circular lead and the long way-in are gone
   assert.doesNotMatch(one.message, /Drone and robotics/u); assert.match(one.message, /You like building drones, which is hands-on work with flying machines\./u, one.message); assert.doesNotMatch(one.message, /Ask me how to get there|is on the list for this reason/u);
   // a detail not on the closed list never stands beside the goal fact
   const cooking = await say({ text: "Why does the first one fit me?", facts: LIVE.map((f) => f.value === "building drones" ? told("interest", "cooking") : f), over: WHY, messages });
-  assert.doesNotMatch(cooking.message, /cooking|Drone and robotics/iu); assert.match(cooking.message, /Pilot comes first because you saved it as your goal[^\n]*\n\nA good first step is to finish an assessment/u, cooking.message); assert.equal(one.asked, 0);
+  assert.doesNotMatch(cooking.message, /cooking|Drone and robotics/iu); assert.match(cooking.message, /Pilot comes first because you saved it as your goal[^\n]*\n\nBe ready for this/u, cooking.message); assert.equal(one.asked, 0);
   const two = await say({ text: "Why does the second one fit me?", facts: LIVE, over: WHY, messages });
   assert.match(two.message, /Drone and robotics engineering is on the list for this reason: you like building drones\. This work is about designing, programming and testing machines that move on their own\./u, two.message);
   assert.doesNotMatch(two.message, /pilot/iu);
@@ -281,7 +281,7 @@ test("x2r 2: the why-answer is built in the language of this question, from the 
   const first = await say({ text: "Which careers match me best?", facts: LIVE, over: CAREERS });
   const messages = [{ role: "user" as const, text: "Which careers match me best?" }, { role: "assistant" as const, text: first.message }];
   const hl = await say({ text: "pehla wala mere liye kyun sahi hai?", facts: LIVE, over: WHY, messages, lang: "hi-Latn" });
-  assert.match(hl.message, /Pilot sabse upar isliye hai kyunki aapne ise apna goal save kiya hai, kisi assessment ke result ki wajah se nahi\./u, hl.message);
+  assert.match(hl.message, /Pilot sabse upar isliye hai kyunki aapne ise apna goal save kiya hai\./u, hl.message);
   assert.doesNotMatch(hl.message, /this is the goal you saved/u);
   const hi = await say({ text: "दूसरा वाला क्यों सही है?", facts: LIVE, over: WHY, messages, lang: "hi" });
   assert.match(hi.message, /ड्रोन और रोबोटिक्स इंजीनियरिंग सूची में इस वजह से है: आपको ड्रोन बनाना पसंद है/u, hi.message);
@@ -407,4 +407,28 @@ test("w28 S-HI: the signed-in turn gives that reply in every language, whatever 
     assert.match(r.chips, /subject-selection/u, "the Subject Selection card stays");
   }
   assert.match((await say({ text: "main 10th mein hoon, mujhe computers pasand hain, toh science ke saath kaunse subjects lu?", facts: [], lang: "hi-Latn" })).message, /\n- Computer Science ya Informatics Practices: /u);
+});
+
+test("w30 why: the goal why-answer links what was told to the work, names one checked point to be ready for (pilot), asks for the student's own reason, and shows Know Yourself once (en, hi-Latn, hi)", async () => {
+  const first = await say({ text: "Which careers match me best?", facts: LIVE, over: CAREERS });
+  const messages = [{ role: "user" as const, text: "Which careers match me best?" }, { role: "assistant" as const, text: first.message }];
+  const cases = [
+    ["en", "Why does the first one fit me?", /hands-on work with flying machines\.\n\nBe ready for this: flying training asks for class 12 with physics and maths and a medical check, and the full course at IGRUA costs ₹55 lakh\.\n\n.*know-yourself[^\n]*\n\nWhat draws you to flying: the machines, the travel, or something else\?$/su],
+    ["hi-Latn", "pehla wala mere liye kyun sahi hai?", /Dhyan rakhiye: pilot training ke liye 12th mein physics aur maths aur medical check chahiye, aur IGRUA mein poora course ₹55 lakh ka hai\.\n\n[\s\S]*know-yourself[\s\S]*\n\nAapko flying mein kya khinchta hai: machines, safar, ya kuch aur\?$/u],
+    ["hi", "पहला वाला मेरे लिए क्यों सही है?", /ध्यान रखिए: पायलट ट्रेनिंग के लिए 12वीं में भौतिकी और गणित और मेडिकल जाँच चाहिए, और IGRUA में पूरा कोर्स ₹55 लाख का है।\n\n[\s\S]*know-yourself[\s\S]*\n\nउड़ान में आपको क्या खींचता है: मशीनें, सफ़र, या कुछ और\?$/u],
+  ] as const;
+  for (const [lang, q, re] of cases) {
+    const r = await say({ text: q, facts: LIVE, over: WHY, messages, lang });
+    assert.match(r.message, re, `${lang}\n${r.message}`);
+    assert.equal((r.message.match(/\?|？/gu) ?? []).length, 1, r.message);
+    assert.equal((r.message.match(/know-yourself/giu) ?? []).length, 1, r.message);
+    assert.doesNotMatch(r.message, /finish an assessment|assessment poora kijiye|असेसमेंट पूरा कीजिए|Would you like to look at another|Kya aap list ka koi aur/u, r.message);
+    assert.equal(r.asked, 0);
+  }
+  // a goal with no checked facts: no "be ready" line, the general question
+  const teach = [told("career_goal", "teacher"), told("interest", "teaching kids"), told("extracurricular_activity", "coding club"), ZERO];
+  const f2 = await say({ text: "Which careers match me best?", facts: teach, over: CAREERS });
+  const m2 = [{ role: "user" as const, text: "Which careers match me best?" }, { role: "assistant" as const, text: f2.message }];
+  const t = await say({ text: "Why does the first one fit me?", facts: teach, over: WHY, messages: m2 });
+  if (/comes first because you saved it as your goal/u.test(t.message)) { assert.doesNotMatch(t.message, /Be ready for this|IGRUA/u, t.message); assert.match(t.message, /What draws you to [^\n]*\?$/u, t.message); assert.equal((t.message.match(/\?/gu) ?? []).length, 1, t.message); }
 });

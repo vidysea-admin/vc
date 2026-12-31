@@ -1550,9 +1550,15 @@ export function noResultsAgain(messages: readonly { role: string; text: string }
   const plain = (t: string | undefined): string => (t ?? "").normalize("NFC").toLowerCase().replace(/[\s?.!।]+/gu, " ").trim();
   const asked = (messages ?? []).filter((m) => m.role === "user").map((m) => plain(m.text));
   // 30 Dec (w21 S-25): the second time says it short and moves on: where to start (the page card stands under the reply).
-  const go = NO_RESULTS_START[lang];
+  // 31 Dec (w30 S-25): the third time in a row the start line is not said a third time; the one new thing there is: careers from what the student told. Hindi and Hinglish not human-vetted.
+  const go = noResultsRepeated((messages ?? []).filter((m) => m.role === "assistant").at(-1)?.text ?? "") ? NO_RESULTS_THIRD[lang] : NO_RESULTS_START[lang];
   return now !== undefined && !asked.includes(plain(now)) ? `${NO_RESULTS_PLAIN[lang]} ${go}${tail}` : `${NOTHING_NEW[lang]} ${go}${tail}`;
 }
+const NO_RESULTS_THIRD: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
+  en: "Until one is, I can suggest careers from what you told me.",
+  "hi-Latn": "Tab tak main aapki batayi baaton se careers suggest kar sakta hoon.",
+  hi: "तब तक मैं आपकी बताई बातों से करियर सुझा सकता हूँ।",
+});
 const NO_RESULTS_START: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
   en: "To get results, start with Career Interest under Know Yourself.",
   "hi-Latn": "Results paane ke liye Know Yourself mein Career Interest se shuru karein.",
@@ -1697,7 +1703,7 @@ export function toldBeyondText(none: string, lang: "en" | "hi-Latn" | "hi", earl
 /** "Why does the first one fit me?" answered from the line itself: the name and the reason the list gave, then what that work is (when the table has it) and one question. */
 export function toldWhyText(none: string, lang: "en" | "hi-Latn" | "hi", earlier: readonly { role?: string; text: string }[], name: string, reason: string, more: string | undefined, straight?: boolean): string {
   // 31 Dec (w24 S-WN): a straight answer (the goal line) carries its own lead; the circular "is on the list for this reason: this is the goal you saved" is not said.
-  if (straight && more) return `${toldOpening(none, lang, earlier)}\n\n${more}\n\n${TOLD_WHY_MORE[lang]}`;
+  if (straight && more) return `${toldOpening(none, lang, earlier)}\n\n${more}`; // w30: the answer ends with its own one question
   return `${toldOpening(none, lang, earlier)}\n\n${TOLD_WHY_LEAD[lang](name, reason)}${more ? ` ${more}` : ""}\n\n${TOLD_WHY_MORE[lang]}`;
 }
 export const TOLD_CAREERS_HINT =
