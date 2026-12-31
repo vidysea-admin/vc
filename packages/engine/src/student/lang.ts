@@ -1556,8 +1556,8 @@ export function noResultsAgain(messages: readonly { role: string; text: string }
 }
 const NO_RESULTS_THIRD: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
   en: "Until one is, I can suggest careers from what you told me.",
-  "hi-Latn": "Tab tak main aapki batayi baaton se careers suggest kar sakta hoon.",
-  hi: "तब तक मैं आपकी बताई बातों से करियर सुझा सकता हूँ।",
+  "hi-Latn": "Tab tak aapki batayi baaton se career ke suggestions mil sakte hain.",
+  hi: "तब तक आपकी बताई बातों से करियर के सुझाव मिल सकते हैं।",
 });
 const NO_RESULTS_START: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
   en: "To get results, start with Career Interest under Know Yourself.",
