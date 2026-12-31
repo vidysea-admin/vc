@@ -2074,3 +2074,38 @@ export function examAskCountry(context: readonly { q: string }[]): string | unde
   const places = [...new Set(recent.flatMap((t) => countriesInLocalized(t.q)).filter((c) => c !== "india"))];
   return places.length === 1 ? places[0] : undefined;
 }
+
+// ---- 31 Dec (w28, S-HI): "which subjects should I take with Science?" from a student who likes computers ----
+/** Every word such an ask may hold (after normAsk: lower case, no nukta, no punctuation). Any other word (biology, papa, college, Canada, darr) means the student said more, and the model answers. */
+const SCI_COMP_WORDS: ReadonlySet<string> = new Set(normAsk("i im am a an the in and so also my me do like love enjoy interested interest into really very much good at with along computer computers coding code programming software science sciences pcm stream maths math mathematics " +
+  "which what subject subjects should can could would will to take choose pick select opt for go of is are be best better right hi hello please tell suggest now after since because if as want class grade 10 10th 11 11th then combination " +
+  "mujhe mujhko muje mera meri mere main maine mai mein hoon hun hu hai hain h ho ko ka ki ke se saath sath pasand psand achha accha achhe acche achhi lagta lagte lagti ruchi shauk kaun kaunse kaunsa kaunsi kon konse konsa konsi sa si kya " +
+  "vishay lu lun loon lo le lene lena leni li raha rahi chahiye chahie chunu chunun chunna chunne chun sakta sakti sakte toh agar aur bhi bahut kaafi baad liye ab hi sahi theek rahega rahenge rahegi honge hoga batao bataiye bata ji yeh " +
+  "मुझे मुझको मेरा मेरी मेरे मैं मैंने में हूँ हूं है हैं हो को का की के से साथ कंप्यूटर कम्प्यूटर कोडिंग प्रोग्रामिंग सॉफ्टवेयर पसंद अच्छा अच्छे अच्छी लगता लगते लगती रुचि शौक तो अगर और भी बहुत काफी साइंस विज्ञान पीसीएम स्ट्रीम गणित मैथ्स कौन कौनसे कौनसा कौनसी सा सी क्या " +
+  "विषय विषयों सब्जेक्ट सब्जेक्ट्स लूँ लूं लेना लेने लेनी ले रहा रही चाहिए चुनूँ चुनूं चुनना चुनने चुन सकता सकती सकते कक्षा क्लास 10वीं 10वी दसवीं 11वीं 11वी ग्यारहवीं बाद लिए अब ही सही ठीक रहेगा रहेंगे होंगे होगा बताओ बताइए बताएँ जी यह कृपया").split(" "));
+const SCI_COMP = "(?:computers?|coding|code|programming|software|कंप्यूटर|कम्प्यूटर|कोडिंग|प्रोग्रामिंग|सॉफ्टवेयर)";
+/** The liking is said of computers: "I like (maths and) computers", "interested in coding"; "computers (mein) pasand", "computers achhe lagte". The gaps are a few words, so the read is linear. */
+const SCI_COMP_LIKED: readonly RegExp[] = [new RegExp(`(?:^| )(?:like|love|enjoy|interested in|interest in|into|good at)(?: (?!with |which |what )[^ ]+){0,3} ${SCI_COMP}(?= |$)`, "u"),
+  new RegExp(`(?:^| )${SCI_COMP}(?: (?!ke |के )[^ ]+){0,4} (?:pasand|psand|interest|ruchi|shauk|पसंद|रुचि|शौक|(?:achh[aei]|acch[ae]|अच्छ[ाेी]) (?:lag|लग)[^ ]*)(?= |$)`, "u")];
+const SCI_COMP_ASKS = [/(?:^| )(?:science|sciences|pcm|साइंस|विज्ञान|पीसीएम)(?= |$)/u, /(?:^| )(?:subjects?|vishay|विषय|विषयों|सब्जेक्ट|सब्जेक्ट्स)(?= |$)/u,
+  /(?:^| )(?:which|what|kaun[^ ]*|kon[^ ]*|कौन[^ ]*)(?= |$)|(?:^| )(?:kya (?:subjects?|vishay)|क्या (?:विषय|सब्जेक्ट))/u,
+  /(?:^| )(?:take|choose|pick|select|opt|go|best|better|right|lu|lun|loon|lo|le|lene|lena|leni|chun[^ ]*|chahiye|chahie|sahi|theek|लूँ|लूं|ले|लेना|लेने|लेनी|चुन[^ ]*|चाहिए|सही|ठीक)(?= |$)/u] as const;
+const SCI_COMP_REPLY: Words = {
+  en: "If you like computers, this combination fits well in science: Physics, Chemistry and Maths, with Computer Science or Informatics Practices, whichever your school offers. Maths is the one most worth keeping, because it keeps engineering, data and computing courses open. It also helps to ask your school which of these subjects it offers.",
+  hl: "Computers pasand hain to science mein yeh combination achha baithta hai: Physics, Chemistry aur Maths, saath mein Computer Science ya Informatics Practices, jo aapke school mein mile. Maths rakhna sabse faydemand hai, kyunki isse engineering, data aur computing ke courses khule rehte hain. Aapke school mein inmein se kaunse subjects milte hain, yeh bhi pooch lein.",
+  hi: "कंप्यूटर पसंद हैं तो साइंस में विषयों का यह मेल अच्छा बैठता है: फिजिक्स, केमिस्ट्री और गणित, साथ में कंप्यूटर साइंस या इन्फॉर्मेटिक्स प्रैक्टिसेज़, जो आपके स्कूल में मिले। गणित रखना सबसे फ़ायदेमंद है, क्योंकि इससे इंजीनियरिंग, डेटा और कंप्यूटिंग के कोर्स खुले रहते हैं। आपके स्कूल में इनमें से कौन से विषय मिलते हैं, यह भी पूछ लें।",
+};
+/**
+ * The checked reply, signed in or a guest: the combination as a suggestion, one question, three buttons (the question and the buttons of SIGNED_SUBJECTS). It says only what SIGNED_SUBJECTS and STREAM_GUIDE
+ * already say; the source is the board's curriculum page (Computer Science, Informatics Practices). That colleges ask for maths in class 12 for computer courses is on no page read so far, so it is not said.
+ */
+export function scienceComputersReply(text: string, lang: ReplyLang): FixedGuestReply | undefined {
+  if (text.length > 200) return undefined;
+  const t = normAsk(text);
+  if (t === "" || !t.split(" ").every((w) => SCI_COMP_WORDS.has(w)) || !SCI_COMP_LIKED.some((re) => re.test(t))) return undefined;
+  // "computer science" is the liking, not the stream
+  const own = t.replace(/(?:computers?|कंप्यूटर|कम्प्यूटर) (?:science|साइंस|विज्ञान)(?= |$)/gu, "computers");
+  if (!SCI_COMP_ASKS.every((re) => re.test(own)) || toldDoubt(text) || distressAsk(text) || sourceTurnUnsafe(text) || crisisGuard(text).level !== "none") return undefined;
+  const l = lng(lang), q = SIGNED_SUBJECTS[l];
+  return { text: SCI_COMP_REPLY[l], ask: q.askComputers, chips: q.chipsComputers.map((label) => ({ label, ask: label })), sources: withSources([CBSE_SRC]), general: false };
+}

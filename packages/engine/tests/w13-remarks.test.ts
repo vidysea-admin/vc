@@ -11,7 +11,7 @@ import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixt
 const LANGS = ["en", "hi-Latn", "hi"] as const;
 
 test("S-25: with no assessment finished the reply names the one to start with", () => {
-  for (const [lang, re] of [["en", /start with Career Interest/u], ["hi-Latn", /Career Interest se shuru/u], ["hi", /Career Interest से शुरू/u]] as const) {
+  for (const [lang, re] of [["en", /Start with Career Interest/u], ["hi-Latn", /Career Interest se shuru/u], ["hi", /Career Interest से शुरू/u]] as const) {
     assert.match(noResultsLine(lang, undefined), re, lang);
     assert.doesNotMatch(noResultsLine(lang, { count: 2 }), /Career Interest/u, `${lang}: started ones are finished first`);
   }
