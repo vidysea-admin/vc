@@ -79,11 +79,12 @@ test("w16 A: 'why does the first one fit me?' and the second read the lines of t
   const messages = [{ role: "user" as const, text: "Which careers match me best?" }, { role: "assistant" as const, text: first.message }];
   assert.deepEqual(toldLinesOf(first.message).map((x) => x.name), ["Pilot", "Drone and robotics engineering", "Software development"]);
   const one = await say({ text: "Why does the first one fit me?", facts: LIVE, over: WHY, messages });
-  assert.match(one.message, /^This is still only from what you told me, not from an assessment:\n\nPilot is on the list for this reason: this is the goal you saved\./u, one.message);
-  assert.doesNotMatch(one.message, /Drone and robotics/u); assert.match(one.message, /You like building drones, and for a pilot the usual way in is .*\(source: IGRUA\)/u, one.message); assert.doesNotMatch(one.message, /Ask me how to get there/u);
+  assert.match(one.message, /^This is still only from what you told me, not from an assessment:\n\nPilot comes first because you saved it as your goal, not because of an assessment result\./u, one.message);
+  // 31 Dec (w24 S-WN): the goal line is answered straight, with one true link and the first step; the circular lead and the long way-in are gone
+  assert.doesNotMatch(one.message, /Drone and robotics/u); assert.match(one.message, /You like building drones, which is hands-on work with flying machines\./u, one.message); assert.doesNotMatch(one.message, /Ask me how to get there|is on the list for this reason/u);
   // a detail not on the closed list never stands beside the goal fact
   const cooking = await say({ text: "Why does the first one fit me?", facts: LIVE.map((f) => f.value === "building drones" ? told("interest", "cooking") : f), over: WHY, messages });
-  assert.doesNotMatch(cooking.message, /cooking|Drone and robotics/iu); assert.match(cooking.message, /For a pilot, the usual way in is .*\(source: IGRUA\)/u, cooking.message); assert.equal(one.asked, 0);
+  assert.doesNotMatch(cooking.message, /cooking|Drone and robotics/iu); assert.match(cooking.message, /Pilot comes first because you saved it as your goal[^\n]*\n\nA good first step is to finish an assessment/u, cooking.message); assert.equal(one.asked, 0);
   const two = await say({ text: "Why does the second one fit me?", facts: LIVE, over: WHY, messages });
   assert.match(two.message, /Drone and robotics engineering is on the list for this reason: you like building drones\. This work is about designing, programming and testing machines that move on their own\./u, two.message);
   assert.doesNotMatch(two.message, /pilot/iu);
@@ -251,7 +252,7 @@ test("x2r 2: the why-answer is built in the language of this question, from the 
   const first = await say({ text: "Which careers match me best?", facts: LIVE, over: CAREERS });
   const messages = [{ role: "user" as const, text: "Which careers match me best?" }, { role: "assistant" as const, text: first.message }];
   const hl = await say({ text: "pehla wala mere liye kyun sahi hai?", facts: LIVE, over: WHY, messages, lang: "hi-Latn" });
-  assert.match(hl.message, /Pilot list mein is wajah se hai: yeh aapka saved goal hai\./u, hl.message);
+  assert.match(hl.message, /Pilot sabse upar isliye hai kyunki aapne ise apna goal save kiya hai, kisi assessment ke result ki wajah se nahi\./u, hl.message);
   assert.doesNotMatch(hl.message, /this is the goal you saved/u);
   const hi = await say({ text: "दूसरा वाला क्यों सही है?", facts: LIVE, over: WHY, messages, lang: "hi" });
   assert.match(hi.message, /ड्रोन और रोबोटिक्स इंजीनियरिंग सूची में इस वजह से है: आपको ड्रोन बनाना पसंद है/u, hi.message);

@@ -1651,7 +1651,9 @@ export function toldBeyondText(none: string, lang: "en" | "hi-Latn" | "hi", earl
   return `${toldOpening(none, lang, earlier)}\n\n${TOLD_BEYOND[lang](items.length)}\n\n${items.map((i) => `- ${i.name}: ${i.reason}`).join("\n")}\n\n${TOLD_LIST_ASK[lang]}`;
 }
 /** "Why does the first one fit me?" answered from the line itself: the name and the reason the list gave, then what that work is (when the table has it) and one question. */
-export function toldWhyText(none: string, lang: "en" | "hi-Latn" | "hi", earlier: readonly { role?: string; text: string }[], name: string, reason: string, more: string | undefined): string {
+export function toldWhyText(none: string, lang: "en" | "hi-Latn" | "hi", earlier: readonly { role?: string; text: string }[], name: string, reason: string, more: string | undefined, straight?: boolean): string {
+  // 31 Dec (w24 S-WN): a straight answer (the goal line) carries its own lead; the circular "is on the list for this reason: this is the goal you saved" is not said.
+  if (straight && more) return `${toldOpening(none, lang, earlier)}\n\n${more}\n\n${TOLD_WHY_MORE[lang]}`;
   return `${toldOpening(none, lang, earlier)}\n\n${TOLD_WHY_LEAD[lang](name, reason)}${more ? ` ${more}` : ""}\n\n${TOLD_WHY_MORE[lang]}`;
 }
 export const TOLD_CAREERS_HINT =

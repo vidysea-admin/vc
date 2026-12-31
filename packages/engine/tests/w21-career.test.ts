@@ -65,12 +65,13 @@ test("w21 ca-1 close misses: a real table, a list with a paragraph after it, one
 test("w21 ca-2: the goal's why-answer uses the details told and the subjects the signed profile holds; each reason is a fact of the turn", async () => {
   const messages = await listOf([...LIVE, SUBJECTS]);
   const r = await say({ text: "Why does the first one fit me?", facts: [...LIVE, SUBJECTS], over: CAREERS, messages });
-  assert.match(r.message, /Pilot is on the list for this reason: this is the goal you saved\. You like building drones, Physics is one of the subjects on your PathLynks profile, and for a pilot the usual way in is .*\(source: IGRUA\)\./u, r.message);
-  assert.doesNotMatch(r.message, /English|the only link|Career Interest/u, "a subject that does not fit pilot is not a reason; the goal is not the only fact");
+  // 31 Dec (w24 S-WN): straight answer, ONE true link (the told detail comes before the profile subject), then the first step
+  assert.match(r.message, /Pilot comes first because you saved it as your goal, not because of an assessment result\. You like building drones, which is hands-on work with flying machines\.\n\nA good first step is to finish an assessment in Know Yourself/u, r.message);
+  assert.doesNotMatch(r.message, /English|the only link|Career Interest|Physics/u, "one link only; a subject that does not fit pilot is not a reason");
   assert.doesNotMatch(r.message, /\d+\s*(?:%|marks?|out of)/iu);
 });
 test("w21 ca-2: two students whose facts differ get different reasons; a student with only the goal is told so and gets the Know Yourself page", async () => {
-  const a = [told("career_goal", "pilot"), told("interest", "building drones"), told("study_plan", "computer science"), ZERO, SUBJECTS];
+  const a = [told("career_goal", "pilot"), told("interest", "cooking"), told("study_plan", "computer science"), ZERO, SUBJECTS];
   const b = [told("career_goal", "pilot"), told("interest", "building drones"), told("extracurricular_activity", "coding club"), ZERO];
   const c = [told("career_goal", "pilot"), told("interest", "cooking"), told("extracurricular_activity", "coding club"), ZERO];
   const ask = async (facts: Fact[]) => say({ text: "Why does the first one fit me?", facts, over: CAREERS, messages: await listOf(facts) });
@@ -78,10 +79,10 @@ test("w21 ca-2: two students whose facts differ get different reasons; a student
   assert.match(ra.message, /Physics is one of the subjects/u); assert.doesNotMatch(rb.message, /Physics/u);
   assert.notEqual(ra.message, rb.message);
   assert.doesNotMatch(rc.message, /cooking|Cooking/u);
-  assert.match(rc.message, /this is the goal you saved\. That is the only link I know so far; the Career Interest assessment under Know Yourself can tell us more\./u, rc.message);
+  assert.match(rc.message, /Pilot comes first because you saved it as your goal, not because of an assessment result\.\n\nA good first step is to finish an assessment in Know Yourself/u, rc.message);
   assert.match(rc.message, /https:\/\/preprodpathlynks\.vidysea\.com\/career-quest\/know-yourself/u, "the page is offered, as a button once the widget draws it");
   assert.equal(JSON.stringify(rc.out.response.sources).includes("know-yourself"), true);
-  assert.doesNotMatch(ra.message + rb.message, /the only link/u, "a student with a connecting detail is not told that only the goal is known");
+  assert.doesNotMatch(ra.message + rb.message + rc.message, /the only link|on the list for this reason/u);
 });
 test("w21 ca-2: only the goal is known, in Hinglish and Hindi (builder) and in English", () => {
   const goalOnly = [{ key: "career_goal", value: "pilot", source: "student-confirmed" }, { key: "interest", value: "cooking", source: "student-confirmed" }];
@@ -107,8 +108,8 @@ test("w21 ca-2 review: a goal with no checked way in keeps its told reason and n
   const facts = [told("career_goal", "software engineer"), told("extracurricular_activity", "coding club"), told("interest", "building drones"), SUBJECTS, ZERO];
   const messages = await listOf(facts);
   const r = await say({ text: "Why does the first one fit me?", facts, over: CAREERS, messages });
-  assert.match(r.message, /this is the goal you saved, and you take part in coding club/u, r.message);
-  assert.doesNotMatch(r.message, /only link|Career Interest|know-yourself/u, r.message);
+  assert.match(r.message, /comes first because you saved it as your goal, not because of an assessment result\. You take part in coding club\./u, r.message);
+  assert.doesNotMatch(r.message, /only link|Career Interest/u, r.message);
   assert.equal(toldWhyMore("Teacher", "en", [], "this is the goal you saved").onlyGoal, true);
   // the other word order in Hinglish and Hindi points at the line too; "pehle mujhe samjhao" does not
   const lines = [{ name: "Pilot", reason: "r" }, { name: "Teacher", reason: "r" }];
@@ -121,8 +122,8 @@ test("w21 ca-2 through the turn: Hinglish asks the why of the first line", async
   const facts = [told("career_goal", "pilot"), told("interest", "cooking"), ZERO, told("extracurricular_activity", "coding club")];
   const messages = await listOf(facts, "hi-Latn");
   const r = await say({ text: "pehla wala mere liye kyun sahi hai?", facts, over: CAREERS, messages, lang: "hi-Latn" });
-  assert.match(r.message, /Pilot list mein is wajah se hai: yeh aapka saved goal hai\./u, r.message);
-  assert.match(r.message, /Abhi mujhe bas yahi ek judaav pata hai/u, r.message);
+  assert.match(r.message, /Pilot sabse upar isliye hai kyunki aapne ise apna goal save kiya hai, kisi assessment ke result ki wajah se nahi\./u, r.message);
+  assert.match(r.message, /Pehla kadam: Know Yourself mein ek assessment/u, r.message);
 });
 
 // ---- 3. one career, one name in a talk ----

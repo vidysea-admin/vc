@@ -7544,7 +7544,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const fixed = unclear || now === undefined ? undefined
         : at === undefined ? toldListText(line, lang, talk, now)
         : at === "beyond" ? (now.length === given.length ? toldBeyondText(line, lang, talk, now) : undefined)
-        : mine !== undefined ? toldWhyText(line, lang, talk, mine.name, mine.reason, why!.text + (whyLink ? "\n\n" + whyLink.line : "")) : undefined;
+        : mine !== undefined ? toldWhyText(line, lang, talk, mine.name, mine.reason, why!.text + (whyLink ? "\n\n" + whyLink.line : ""), why!.straight) : undefined;
       if (fixed !== undefined) return { response: { ...emptyResponse(input, "ok", fixed), ...(whyLink ? { sources: whyLink.sources } : {}) }, selectedTool: tool, claimSourceKinds: [], liveCareerRanking: false, nextChips: toldChips(now!, lang) };
       const own = await within(expertGuidance({ ...input, ownAdvice: true }, priorFlag, resolveReplyLang(detectLanguageOffline(input.text), replyLangs, input.text), false, NO_WEB), Math.min(deps.expertTimeoutMs ?? TOLD_CAREERS_WAIT_MS, TOLD_CAREERS_WAIT_MS));
       if (own === undefined || own === "declined" || own.sources.length > 0) return undefined;
