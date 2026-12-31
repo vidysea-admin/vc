@@ -121,3 +121,9 @@ test("w22 lines review: a statement about the student, a heading or a name is no
   assert.deepEqual(t("Coding", "Hardware")?.options, ["Coding", "Hardware"]);
   assert.equal(loneBarsAsBullets("Intro.\n| You are good at math\n| You like art"), "Intro.\n- You are good at math\n- You like art", "they stay readable lines");
 });
+
+test("w22 lines review: a warning under a statement is no button; a plain answer about time or doubt is one", () => {
+  const all = (o: string[]): string[] => o;
+  for (const t of ["Keep these in mind:\n| Visa must\n| Safety first", "Before you pay anyone, be careful:\n| Ask the university\n| Tell your parents"]) assert.equal(closingBarOptions(t, "en", "", all), undefined, t);
+  for (const t of ["When do you want to start?\n| This year\n| Next year", "Are you sure about the subject?\n| It depends\n| Not sure", "What do you want to know first?\n| Fees\n| Visa"]) assert.equal(closingBarOptions(t, "en", "", all)?.options.length, 2, t);
+});

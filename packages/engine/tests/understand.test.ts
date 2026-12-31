@@ -625,7 +625,8 @@ test("Study budget: destination-only continuations cannot present unverified tui
 // 30 Dec (w19): a site-help verdict on the bare cost ask ITSELF ("currentSiteHelp") now keeps the card when no site page is open: live, the judge says
 // site_help for "how much does it cost?" in 5-25% of runs right after a study question. An older question that is itself site help, stored data, masked,
 // unanswered or about something else is still never recovered; the open-page case is held in w19-guide.test.ts.
-test("Study budget: never recover an older question that was rejected, masked or site help", async () => {
+// 31 Dec (w22, live T-20): the newest earlier question is closed words only, so a wrong verdict on it no longer hides the checked card; an unanswered one, or another newest question, still does.
+test("Study budget: the newest closed-word question keeps its card whatever the verdict; a blank answer or a different newest question gets none", async () => {
   for (const text of ["how much does it cost?", "What about the cost?"])
   for (const verdict of ["site_help", "stored_data", "masked", "blank", "different", "currentSiteHelp", "general"]) {
     let priorCalls = 0;
@@ -640,7 +641,7 @@ test("Study budget: never recover an older question that was rejected, masked or
     const last = verdict === "blank" ? { ...dutchStudy, a: "" } : verdict === "different" ? { q: "I like music", a: "OK" } : { ...dutchStudy };
     const { response } = await guest(text, { now: studyBudgetDay, provider: fake(() => genericCost),
       guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 } }, [dutchStudy, last]);
-    if (verdict === "general" || verdict === "currentSiteHelp") assert.match(response.message!, /€30,000/, verdict);
+    if (verdict !== "blank" && verdict !== "different") assert.match(response.message!, /€30,000/, verdict);
     else assert.doesNotMatch(response.message!, /€30,000/, verdict);
     assert.equal(judge.calls.length, 3);
   }
@@ -713,7 +714,7 @@ test("Vidysea language preference: compare first, then give a different concrete
       assert.equal(response.answerBasis, "web");
       assert.doesNotMatch(JSON.stringify(response), /PrivateAnswer|hostAction/);
       if (field === "card") {
-        assert.match(response.message!, ask === preference ? /^Ireland fits that better[\s\S]*Germany stays a real option; the decision is yours/ : /in Ireland takes 1 to 2 years[\s\S]*\?$/);
+        assert.match(response.message!, ask === preference ? /^Ireland fits that better[\s\S]*Germany stays a real option; the decision is yours/ : /^Your next step: make a first list of 3 to 5 [\s\S]*courses in Ireland[\s\S]*\?$/);
         assert.ok(response.sources.length > 1);
         messages.push(response.message);
         ctx.push({ q: ask, a: "PrivateAnswerB" });
@@ -805,7 +806,7 @@ test("30 Dec (w21) pick card: spacing, hyphens or a verdict on a closed question
   const lean = (await guest(pref.q, { ...echoJudge, provider }, [pair])).response.message!;
   const next = (await guest(step, { ...echoJudge, provider }, [pair, pref])).response.message!;
   assert.match(lean, /^Ireland fits that better/);
-  assert.match(next, /in Ireland takes 1 to 2 years/);
+  assert.match(next, /^Your next step: make a first list of 3 to 5 data science courses in Ireland/);
   for (const text of ["I prefer an English\nspeaking country", "I prefer an English\u2010speaking country", "\nI prefer an English-speaking country\n", "\u00a0I prefer an English-speaking country\u00a0"]) {
     assert.equal((await guest(text, { ...echoJudge, provider }, [pair])).response.message, lean, text);
     assert.equal((await guest(step, { ...echoJudge, provider }, [pair, { q: text, a: "x" }])).response.message, next, text);
@@ -853,7 +854,7 @@ for (const anonymous of ["no_source", true] as const) {
 }
 for (const anonymous of ["no_source", true] as const) {
   for (const severity of ["critical", "offline", "none"] as const) {
-    for (const [subject, shown] of [["MBA", /Ireland first/], ["CS", /Ireland fits that better|in Ireland takes 1 to 2 years/]] as const) test("Vidysea language preference: screen " + anonymous + " " + severity + " before releasing either answer (" + subject + ")", async () => {
+    for (const [subject, shown] of [["MBA", /Ireland first/], ["CS", /Ireland fits that better|courses in Ireland, and for each write down/]] as const) test("Vidysea language preference: screen " + anonymous + " " + severity + " before releasing either answer (" + subject + ")", async () => {
       const ctx = [{ q: "Ireland or Germany for " + subject + "?", a: "EarlierAnswer" }];
       for (const ask of ["I prefer English-speaking countries", "What should I do next?"]) {
         const screen = fake(() => {
@@ -874,7 +875,7 @@ for (const anonymous of ["no_source", true] as const) {
         } else {
           assert.equal(response.state, severity === "critical" ? "escalated" : "no_sourced_answer");
           assert.equal(response.sources.length, 0);
-          assert.doesNotMatch(JSON.stringify(response), /educationinireland|Ireland first|fits that better|in Ireland takes|daad\.de|hostAction|fixture unavailable/);
+          assert.doesNotMatch(JSON.stringify(response), /educationinireland|Ireland first|fits that better|in Ireland takes|courses in Ireland|daad\.de|hostAction|fixture unavailable/);
           assert.deepEqual(counts, [severity === "critical" ? "crisis" : "no_answer"]);
         }
         ctx.push({ q: ask, a: "LaterAnswer" });

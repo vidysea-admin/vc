@@ -701,22 +701,24 @@ const I_HOLD_MASTER = /(?<![\p{L}\p{M}])(?:i|main|mai|maine|मैं|मैं�
  *  degree or a row the student turned down says nothing; rows that name both levels say nothing either. Row shapes: partners.ts (`shortlist`, `applications`, `journey_plans`), rows joined by "; ". */
 const MASTER_FORM = String.raw`(?:(?:m\.?\s?sc|m\.?s|m\.?a|m\.?b\.?a|m\.?\s?eng|m\.?\s?tech|m\.?\s?phil|m\.?\s?res|ll\.?m)\.?(?![\p{L}\p{M}'\u2019])|master(?:['\u2019]?s)?\s+(?:of|in|degree|programme|program)(?!\p{L})|master['\u2019]s(?!\p{L})|post-?\s?graduate(?!\p{L}))`;
 const BACHELOR_FORM = String.raw`(?:(?:b\.?\s?sc|b\.?a|b\.?b\.?a|b\.?c\.?a|b\.?\s?eng|b\.e|b\.?\s?tech|b\.?\s?com|b\.?\s?des|ll\.?b|mbbs)\.?(?![\p{L}\p{M}'\u2019])|bachelor(?:['\u2019]?s)?(?!\p{L})|undergraduate(?!\p{L}))`;
-const formIn = (form: string): RegExp => new RegExp(String.raw`^${form}|[(\u2013\u2014-]\s*(?:${form}|master|bachelor)\s*\)?$`, "iu");
+const formIn = (form: string): RegExp => new RegExp(String.raw`^${form}|(?:[(\u2013\u2014-]\s*(?:${form}|master|bachelor)|\s${form})\s*(?:\(?hon(?:s|ours)?\.?\)?)?\s*\)?$`, "iu");
+/** A part that names a place of study ("MS University of Baroda", "MA Technical Institute") spells no degree. */
+const PLACE_OF_STUDY = /(?<![\p{L}\p{M}])(?:universit\p{L}*|college|institute|vidyapeeth)(?![\p{L}\p{M}])/iu;
 const MASTER_NAME = formIn(MASTER_FORM), BACHELOR_NAME = formIn(BACHELOR_FORM);
 const RELATIVE = /(?<![\p{L}\p{M}])(?:father|mother|dad|mom|mum|papa|mummy|parents?|uncle|aunt|cousin|husband|wife)(?![\p{L}\p{M}])/iu;
 const RECORD_KEY = /^(?:shortlist|applications|journey_plans)$/iu;
 function recordLevel(facts: readonly { key: string; value: string }[]): "bachelor" | "master" | undefined {
   const seen = new Set<"bachelor" | "master">();
   for (const f of facts) if (RECORD_KEY.test(f.key)) for (const row of f.value.split(/;\s+/u)) {
-    if (/\bdecision:\s*(?:not\b|no\b|reject|drop|declin)/iu.test(row)) continue;
+    if (/\bdecision:\s*(?:not\b(?!\s+(?:sure|yet|decided))|no\b(?!\s+(?:decision|answer|reply))|reject|drop|declin)/iu.test(row)) continue;
     const name = row.replace(/\s*\((?:(?:at|in|offer)\s|(?:decision|fit|status|deadline):)[\s\S]*$/iu, "").trim();
     if (RELATIVE.test(name) || OTHER_PERSON.test(name)) continue;
-    for (const part of name.split(/,\s+/u)) { if (MASTER_NAME.test(part)) seen.add("master"); if (BACHELOR_NAME.test(part)) seen.add("bachelor"); }
+    for (const part of name.split(/,\s+/u)) { if (PLACE_OF_STUDY.test(part)) continue; if (MASTER_NAME.test(part)) seen.add("master"); if (BACHELOR_NAME.test(part)) seen.add("bachelor"); }
   }
   return seen.size === 1 ? [...seen][0] : undefined;
 }
 /** A class before 11 that is saved as the student's class NOW ("Class 10", "9th"); "10+2" is class 12. */
-const YOUNG_CLASS = /^(?!.*(?:10\s*\+\s*2|\b(?:11|12|xii?)(?:th)?\b))\s*(?:class|grade|std|standard|\u0915\u0915\u094d\u0937\u093e)?\s*(?:[6-9]|10|vi{1,3}|ix|x)\s*(?:th|\u0935\u0940\u0902)?(?![\p{L}\p{N}])/iu;
+const YOUNG_CLASS = /^(?!.*(?:10\s*\+\s*2|\b(?:11|12|xii?)(?:th)?\b))\s*(?:class|grade|std|standard|\u0915\u0915\u094d\u0937\u093e)?\s*(?:[6-9]|10|vi{1,3}|ix|x)\s*(?:th|\u0935\u0940\u0902)?(?![\p{L}\p{N}]|\s*[./]\s*\d|\s*(?:%|cgpa|gpa|sgpa|percent|marks?|points?|out\s+of))/iu;
 /** The study level the student gave: their own first-person words first (newest first, this message before the talk), then the saved facts. Words about a brother, a friend or anyone else never count; a held degree means the next level. */
 export function degreeLevelOf(said: readonly string[], facts: readonly { key: string; value: string }[]): "bachelor" | "master" | undefined {
   for (const t of said) {
@@ -736,7 +738,7 @@ export function degreeLevelOf(said: readonly string[], facts: readonly { key: st
   const own = facts.filter((f) => /level|degree|study|class|grade|course|programme|program/iu.test(f.key));
   // 31 Dec (S-24): the student's own shortlist, applications and journey plans name programmes: their level comes before the class; so does a wanted course that spells "master's" out.
   const record = (f: { key: string; value: string }): boolean => RECORD_KEY.test(f.key);
-  const young = facts.some((f) => /^(?:academic_level|education_level|grade|class|standard|current\w*)$/iu.test(f.key) && YOUNG_CLASS.test(f.value.normalize("NFC")));
+  const young = facts.some((f) => /^(?:academic_level|education_level|grade|class|standard|current_?(?:class|grade|standard|level|year|education\w*|stud\w*|academic\w*|qualification))$/iu.test(f.key) && YOUNG_CLASS.test(f.value.normalize("NFC")));
   const spelled = (f: { key: string; value: string }): boolean => /prefer|target|intended|planned|desired/iu.test(f.key) && /(?<![\p{L}\p{M}])(?:masters?|master['\u2019]s|postgraduate|post-graduate)(?![\p{L}\p{M}])/iu.test(f.value) && !RELATIVE.test(f.value) && !OTHER_PERSON.test(f.value) && feesLevel(f.value) === "master";
   for (const r of [0, 0.5, 0.8, 1, 2, 3, 4]) {
     // a class 9 or 10 student's next degree is a bachelor's, whatever master's a list of theirs holds

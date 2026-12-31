@@ -77,6 +77,7 @@ export {
   type ReplyLang,
   type Script,
 } from "./student/lang.js";
+export { mayQuoteBack } from "./student/career-facts.js";
 
 // vc-admin-control: the ingest side (spec S4, sync path only; chat never imports it) and the navigate_steps tool (S6).
 export * from "./ingest/index.js";

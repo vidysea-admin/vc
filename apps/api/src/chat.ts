@@ -191,6 +191,7 @@ import {
   DRAFT_LABELS,
   DRAFT_LINES,
   toldParts,
+  mayQuoteBack,
   chipsOnlyUi,
   DRAFT_FORM_LINES,
   DRAFT_QUESTIONS,
@@ -1499,6 +1500,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         const p = toldParts(value.replace(/^\s*(?:(?:my|our|the|an?|your)\s+)+/iu, ""));
         if (!p.detail || p.rest === undefined || sentenceLike(p.name)) return tidy(value, max);
         const name = tidy(p.name, Math.min(40, max));
+        if (!mayQuoteBack(p.rest)) return name; // 31 Dec (review): a private or hard line stays on the sheet, it is not read out again
         return say(DRAFT_LINES.toldOwn, { name, rest: tidy(p.rest.replace(/"/gu, "'"), Math.min(70, max)) });
       };
       const build = (echo: number, own: number): string => {
@@ -1512,7 +1514,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       let out = build(50, 100);
       for (const [echo, own] of [[35, 80], [25, 60], [15, 40]] as const) if (out.split("\n").some((l) => l.length > 160)) out = build(echo, own);
       // 30 Dec (w17, S-31): where to begin with the project the student told; w18: one unfinished opener per point (every fact a blank, never a sentence of the essay).
-      const told = [...sheet, ...savedLines].filter((l) => OUTLINE_SAVED.has(l.key) && calmLine(l) && /[\p{L}\p{N}]/u.test(l.value)).map((l) => { const p = toldParts(l.value.replace(/^\s*(?:(?:my|our|the|an?|your)\s+)+/iu, "")); return { key: l.key, told: tidy(p.name, 40), change: p.change }; })[0]; // 31 Dec (w22): the short name is the first part
+      const told = [...sheet, ...savedLines].filter((l) => OUTLINE_SAVED.has(l.key) && calmLine(l) && /[\p{L}\p{N}]/u.test(l.value)).map((l) => { const p = toldParts(l.value.replace(/^\s*(?:(?:my|our|the|an?|your)\s+)+/iu, "")); return { key: l.key, told: tidy(p.name, 40), change: p.change && mayQuoteBack(p.rest ?? "") }; })[0]; // 31 Dec (w22): the short name is the first part
       // 30 Dec (review): a told sentence ("I built a robot", "Interned at X") does not fit after "in your": the plain word for its kind stands there.
       if (told && (sentenceLike(told.told) || told.told === "")) told.told = say(told.key === "projects" ? DRAFT_LINES.toldProject : told.key === "work_experience" ? DRAFT_LINES.toldWork : DRAFT_LINES.toldActivity);
       const named = (key: DraftLine["key"]): string => tidy(sheet.find((l) => l.key === key && calmLine(l))?.value ?? "", 40);

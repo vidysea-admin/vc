@@ -104,9 +104,10 @@ for (const lang of ["en", "hi-Latn", "hi"] as const) test(`w22 T-23 (${lang}): b
 // ---- 31 Dec, review repairs ----
 test("w22 S-24 review: a live row counts only when its programme name spells a degree", () => {
   const f = (o: [string, string][]) => degreeLevelOf([], [["academic_level", "Class 12"] as [string, string], ...o].map(([key, value]) => ({ key, value })));
-  for (const v of ["MSc Computer Science (at Test University, decision: interested)", "Master of Arts (at Test University)", "Informatics (M.Sc.) (at Test University, fit: good)", "Computer Science, MSc (decision: interested)", "Master's in Physics (at Test University)", "BLAH; MBA (at Test College)", "MS Data Science (at Test Coll..."]) assert.equal(f([["shortlist", v]]), "master", v);
+  for (const v of ["MSc Computer Science (at Test University, decision: interested)", "Master of Arts (at Test University)", "Informatics (M.Sc.) (at Test University, fit: good)", "Computer Science, MSc (decision: interested)", "Master's in Physics (at Test University)", "BLAH; MBA (at Test College)", "MS Data Science (at Test Coll...", "Computer Science MSc (at Test University)", "MSc Physics (at Test University, decision: not sure)"]) assert.equal(f([["shortlist", v]]), "master", v);
   assert.equal(f([["applications", "Test University, MSc Physics (status: draft, deadline: 2027-01-15)"]]), "master");
-  for (const [k, v] of [["applications", "Master Chen University, Computer Science (status: draft)"], ["journey_plans", "Joined masters swimming club (at Test City)"], ["shortlist", "Father's MBA (at Test Institute)"], ["shortlist", "My brother's MSc (at Test Institute)"],
+  for (const v of ["MS University of Baroda, BSc Physics (status: draft)", "Test University, Computer Science (BSc Hons) (status: draft)", "Test University, Physics BSc (Hons) (status: draft)"]) assert.equal(degreeLevelOf([], [{ key: "applications", value: v }]), "bachelor", v);
+  for (const [k, v] of [["applications", "MS University of Baroda, Physics (status: draft)"], ["shortlist", "Ma Technical Institute (at Test City)"], ["applications", "Master Chen University, Computer Science (status: draft)"], ["journey_plans", "Joined masters swimming club (at Test City)"], ["shortlist", "Father's MBA (at Test Institute)"], ["shortlist", "My brother's MSc (at Test Institute)"],
     ["shortlist", "MSc Physics (at Test University, decision: not interested)"], ["shortlist", "Computer Science (at Master Chen University)"], ["shortlist", "BSc Physics (at Test University); MSc Physics (at Test University)"], ["preferred_courses", "Father's Masters in Law"]] as [string, string][]) assert.equal(f([[k, v]]), "bachelor", v);
   assert.equal(f([["shortlist", "BSc Physics (at Test University)"], ["applications", "Test University, MSc Physics (status: draft)"]]), "bachelor", "both levels in two lists say nothing");
 });
@@ -114,6 +115,7 @@ test("w22 S-24 review: a class 9 or 10 student stays at a bachelor's whatever ma
   const f = (cls: string, k: string, v: string) => degreeLevelOf([], [{ key: "academic_level", value: cls }, { key: k, value: v }]);
   for (const c of ["Class 10", "10th", "Grade 9", "IX", "कक्षा 10"]) for (const [k, v] of [["shortlist", "MSc Physics (at Test University)"], ["preferred_courses", "Masters in Physics"], ["preferred_courses", "MSc"]] as const) assert.equal(f(c, k, v), "bachelor", `${c} ${v}`);
   for (const c of ["Class 12", "10+2", "Class 11"]) assert.equal(f(c, "shortlist", "MSc Physics (at Test University)"), "master", c);
+  for (const [key, value] of [["current_cgpa", "8.7"], ["current_gpa", "9"], ["grade", "9.2"], ["grade", "8 CGPA"], ["grade", "9/10"]] as const) assert.equal(degreeLevelOf([], [{ key, value }, { key: "shortlist", value: "MSc Physics (at Test University)" }]), "master", `${key} ${value} is a mark, not a class`);
   assert.equal(degreeLevelOf([], [{ key: "academic_level", value: "Class 10" }]), undefined, "a class 10 alone names no level, as before");
 });
 test("w22 S-24 review: the saved-plan note stands only when the table shows that level", async () => {

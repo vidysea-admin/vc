@@ -126,8 +126,8 @@ test("w16 6: the Hindi self line names the tools in Hindi; the Germany cost deta
   assert.doesNotMatch(lines.join("\n"), /University Finder|College Compare/u, o.message);
   const de = await guest("जर्मनी में पढ़ाई का खर्च कितना है?");
   assert.doesNotMatch(de.message, /summer 2021/u, de.message);
-  assert.match(de.message, /\n- यह स्टूडेंट वीज़ा/u, de.message);
-  assert.match(de.message, /\nरहने का खर्च: साल का €11,904/u);
+  assert.match(de.message, /\nरहने का खर्च: साल का €11,904, यानी हर महीने €992 तक। यह स्टूडेंट वीज़ा/u, de.message); // 31 Dec (w22): one line per part, each with its amount, so the chat can fold them
+  assert.match(de.message, /\nफीस: सरकारी यूनिवर्सिटी में/u, de.message);
   assert.match(de.message, /€1,500/u);
 });
 

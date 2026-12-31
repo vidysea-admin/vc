@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
-import { privateValue } from "../src/student/career-facts.js";
+import { mayQuoteBack, privateValue } from "../src/student/career-facts.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 const auth = { role: "student" as const, studentId: "stu-none", tenantId: "pathlynks-preprod" };
@@ -85,6 +85,8 @@ test("w22 S-25 review: the button of the second answer opens the page in every l
   }
 });
 test("w22 S-25 review: an own injury or illness is private, an interest in surgery as work is not", () => {
-  for (const v of ["stopped football after my surgery", "cricket till I had an accident", "knee injury ke baad chess", "dance, operation ke baad", "मेरी चोट के बाद शतरंज", "mental health club"]) assert.equal(privateValue(v), true, v);
-  for (const v of ["heart surgery and robotics", "surgeon", "football", "building drones", "coding club", "road accident data project"]) assert.equal(privateValue(v), false, v);
+  for (const v of ["stopped football after my surgery", "cricket till I had an accident", "knee injury ke baad chess", "dance, operation ke baad", "मेरी चोट के बाद शतरंज", "mental health club", "I was in hospital for two months", "spent three weeks in the hospital", "अस्पताल में भर्ती", "मेरी सर्जरी के बाद कैरम", "going to the mandir", "मंदिर जाना", "depression", "adhd", "autistic", "bimari", "कैंसर"]) assert.equal(privateValue(v), true, v);
+  for (const v of ["heart surgery and robotics", "surgeon", "football", "building drones", "coding club", "road accident data project", "my hospitality dream", "after hospitality management", "सर्जरी में करियर", "volunteering in a hospital", "army bharti"]) assert.equal(privateValue(v), false, v);
+  for (const v of ["My father is ill and I want to earn money soon", "I was in hospital so the work stopped", "I feel like a failure after it broke"]) assert.equal(mayQuoteBack(v), false, v);
+  for (const v of ["The battery died after 2 minutes, so I used a lighter frame", "we met every Friday after the last class", "motor garam ho raha tha isliye chhota gear lagaya", "बैटरी दो मिनट ही चली, इसलिए मैंने हल्का फ्रेम इस्तेमाल किया"]) assert.equal(mayQuoteBack(v), true, v);
 });

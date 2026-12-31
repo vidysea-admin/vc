@@ -922,7 +922,7 @@ const HINDI_STOP_RE = /(?<![\p{L}\p{M}])(है|हैं|हो|हों|थ�
 /** 31 Dec (S-24): what the model is told for an "in one line" pick between two countries, and the safe code cut that backs it up. */
 export const ONE_LINE_PICK_HINT = " The student wants one line: at most 25 words in all, one sentence with the pick and the ONE reason that matters most, and no \"though\" part. This wins over every two-sentence form above.";
 const THOUGH_PART = /\s*(?:[,;\u2014\u2013-]\s*)?(?<![\p{L}\p{M}])(?:though|halanki|halaanki|हालांकि|हालाँकि)(?![\p{L}\p{M}]).*$/isu;
-const THOUGH_WARNS = /\p{N}|[₹€£$]|(?<![\p{L}\p{M}])(?:visas?|funds?|money|budget|loans?|blocked|account|must|needs?|required?|have\s+to|deadlines?|safe|safety|unsafe|risks?|risky|careful|check|exceeds?|zaroor\w*|zarur\w*|paisa|paise|paison|kharch\w*|suraksh\w*|dhyan)(?![\p{L}\p{M}])|वीज़ा|वीज़ा|वीजा|पैस|बजट|ज़रूर|ज़रूर|जरूर|खर्च|ख़र्च|सुरक्ष|ध्यान|जोखिम/iu;
+const THOUGH_WARNS = /\p{N}|[₹€£$]|(?<![\p{L}\p{M}])(?:visas?|funds?|money|budget|loans?|blocked|account|must|needs?|required?|have\s+to|deadlines?|safe|safety|unsafe|risks?|risky|careful|check|exceeds?|danger\w*|should|before|until|illegal|allowed|expensive|costly|scams?|crime|khatar\w*|pehle|january|february|march|april|june|july|august|september|october|november|december|zaroor\w*|zarur\w*|paisa|paise|paison|kharch\w*|suraksh\w*|dhyan)(?![\p{L}\p{M}])|वीज़ा|वीज़ा|वीजा|पैस|बजट|ज़रूर|ज़रूर|जरूर|खर्च|ख़र्च|सुरक्ष|ध्यान|जोखिम|खतर|ख़तर|महंग|महँग|पहले/iu;
 /** A one-line pick of more than 25 words loses the part that starts with "though" (the other country's side); undefined when nothing is cut. Only a single paragraph, and only when a real sentence stays. */
 export function oneLinePickCut(message: string): string | undefined {
   const m = message.trim();
@@ -3384,7 +3384,9 @@ export function withoutBodyAddresses(text: string, question: string, listed?: re
 
 /** 31 Dec (w22, S-31): a told project line split into its short name (up to the first comma, semicolon, full stop or danda that is followed by more) and what follows.
  *  `detail` = what follows is told details, not a second item (five words or more); `change` = those details also say a change was made (closed word list). */
-const TOLD_DETAIL_CHANGE_RE = /\b(?:instead|changed|replaced|switched|fixed|rebuilt|swapped|badla|badli|badal\s+(?:diya|di|diye))\b|\b(?:so|then)\s+(?:i|we)\s+(?:\w+\s+){0,2}?(?:used|added|made|built|tried|put|chose|cut|moved|took)\b|\b(?:isliye|phir)\b[^.!?]{0,40}\b(?:lagaya|lagayi|use\s+kiya|banaya|banayi|joda)\b|बदल\s*(?:दिया|दी|दिए|कर)|बदला|(?:इसलिए|फिर)[^।.!?]{0,40}(?:इस्तेमाल|उपयोग|लगाय|लगाई|बनाय|बनाई|जोड़|जोड़)/iu;
+const TOLD_DETAIL_CHANGE_RE = /\b(?:instead|changed|replaced|switched|fixed|rebuilt|swapped|badla|badli|badal\s+(?:diya|di|diye))\b|\b(?:so|then)\s+(?:i|we)\s+(?:\w+\s+){0,2}?(?:used|added|made|built|tried|put|chose|cut|moved|took)\b|\b(?:isliye|phir)\b[^.!?]{0,40}\b(?:lagaya|lagayi|use\s+kiya|banaya|banayi|joda)\b|बदल\s*(?:दिया|दी|दिए|कर)|बदल[ाी]|(?:इसलिए|फिर)[^।.!?]{0,40}(?:इस्तेमाल|उपयोग|लगाय|लगाई|बनाय|बनाई|जोड़|जोड़)/iu;
+/** "not changed anything", "kuch nahi badla": no change was made. */
+const TOLD_NO_CHANGE_RE = /\b(?:not|never|nothing|no|didn['\u2019]?t|haven['\u2019]?t|nahi\w*|nhi)\b[^.!?]{0,20}\b(?:chang\w*|replac\w*|switch\w*|fix\w*|badl\w*)|(?:नहीं|नही)[^।.!?]{0,20}बदल/iu;
 /** A full stop after one of these ("B.Tech. mini project", "Dr. Rao", "Rs. 5 lakh") ends no sentence. */
 const TOLD_ABBREVIATION_RE = /(?:^|[\s("'])(?:\p{L}|(?:\p{L}{1,4}\.)+\p{L}{1,5}|st|dr|mr|mrs|ms|prof|rs|no|nos|vs|jr|sr|std|etc|eg|ie|approx|dept|inc|ltd|pvt|co|govt|btech|mtech|bsc|msc|phd|डॉ|श्री|प्रो|रु)$/iu;
 export function toldParts(value: string): { name: string; rest?: string; detail: boolean; change: boolean } {
@@ -3395,7 +3397,8 @@ export function toldParts(value: string): { name: string; rest?: string; detail:
   const name = one.slice(0, m.index).trim(), rest = one.slice(m.index + m[0].length).replace(/[\s.,;]+$/u, "");
   if (name === "" || rest === "") return { name: name || one, detail: false, change: false };
   const detail = rest.split(" ").length >= 5;
-  return { name: detail || one.length > 40 ? name : one, rest, detail, change: detail && TOLD_DETAIL_CHANGE_RE.test(rest) }; // a short list ("robot, drone and app") is one name
+  const list = /(?<![\p{L}\p{M}])(?:and|or|aur|ya|और|या)(?![\p{L}\p{M}])/iu.test(rest);
+  return { name: detail || one.length > 40 || !list ? name : one, rest, detail, change: detail && TOLD_DETAIL_CHANGE_RE.test(rest) && !TOLD_NO_CHANGE_RE.test(rest) }; // a short list ("robot, drone and app") is one name
 }
 
 // ---- 31 Dec (w22 lines): the model's answer options written as raw "| Coding" lines ----
@@ -3406,9 +3409,11 @@ const BAR_CELLS = (line: string): string[] => line.replace(BAR_LINE_RE, "").repl
 /** "|---|", "| :-: |", "| ... |": a separator row or a cell of signs only says nothing on its own line. */
 const BAR_SIGNS_ONLY = /^[\s:=_.*+~\u2022\u2013\u2014-]*$/u;
 /** 31 Dec (review): a button is something the STUDENT would say. A line that talks to or about someone ("You are good at maths"), a heading or a title is none. */
-const BAR_NO_ANSWER = /^(?:you|your|you're|you['\u2019]re|aap|aapk[aeio]|aapko|tum|tumh\w*|he|she|they|we|it|this|that|these|those|there|dr|mr|mrs|ms|prof|आप|आपक[ाीे]|आपको|तुम|तुम्ह[\p{L}\p{M}]*|यह|ये|वह|वे|हम|डॉ)(?![\p{L}\p{M}])|[:：]\s*$|^(?:next\s+steps?|options?|choices?|summary|notes?|tips?|conclusion|overview|important|agla\s+kadam|agle\s+kadam|vikalp|सारांश|विकल्प|नोट|अगला\s+कदम|अगले\s+कदम)$/iu;
+const BAR_NO_ANSWER = /^(?:you|your|you're|you['\u2019]re|aap|aapk[aeio]|aapko|tum|tumh\w*|he|she|they|we|it(?!\s+depends)|this(?!\s+(?:year|month|week|one|course|country|field|subject))|that|these|those|there|dr|mr|mrs|ms|prof|आप|आपक[ाीे]|आपको|तुम|तुम्ह[\p{L}\p{M}]*|यह|ये|वह|वे|हम|डॉ)(?![\p{L}\p{M}])|[:：]\s*$|^(?:next\s+steps?|options?|choices?|summary|notes?|tips?|conclusion|overview|important|agla\s+kadam|agle\s+kadam|vikalp|सारांश|विकल्प|नोट|अगला\s+कदम|अगले\s+कदम)$/iu;
 /** Two or more words that all begin with a capital ("Rahul Sharma", "Delhi University"): a name or a title unless the reply itself asked the question it answers. */
 const BAR_TITLE = /^(?:\p{Lu}[\p{L}\p{M}.'\u2019-]*\s+)+\p{Lu}[\p{L}\p{M}.'\u2019-]*$/u;
+/** A line under a statement that warns ("Visa must", "Safety first") is advice, not an answer; under the reply's own question "Visa" is one. */
+const BAR_WARNS = /(?<![\p{L}\p{M}])(?:visas?|must|deadlines?|safety|safe|blocked|funds?|warnings?|careful|beware|avoid|scams?|risk\w*|never|required|zaroori|zaruri|savdhan)(?![\p{L}\p{M}])|वीज़ा|वीजा|सावधान|ज़रूरी|जरूरी|सुरक्ष/iu;
 interface BarScan { rows: string[]; lone: number[]; eols: string[] }
 function scanBarLines(text: string): BarScan | undefined {
   if (!/[|｜]/u.test(text)) return undefined;
@@ -3455,7 +3460,8 @@ export function closingBarOptions(text: string, lang: string, tail: string, safe
   const options = scan.lone.map((k) => { const c = BAR_CELLS(scan.rows[k]!); return c.length === 1 ? c[0]! : ""; });
   if (options.some((o) => o.length < 2 || o.length > 60 || /[?？]|\p{N}|https?:|www\.|:\/\//u.test(o))) return undefined;
   const head = scan.rows.slice(0, first).map((r, k) => r + scan.eols[k]!).join("").trimEnd(), asked = /[?？]\s*$/u.test(head);
-  if (options.some((o) => BAR_SIGNS_ONLY.test(o) || BAR_NO_ANSWER.test(o) || (!asked && BAR_TITLE.test(o)))) return undefined;
+  if (options.some((o) => BAR_SIGNS_ONLY.test(o) || BAR_NO_ANSWER.test(o) || (!asked && (BAR_TITLE.test(o) || BAR_WARNS.test(o))))) return undefined;
+  if (!asked && BAR_WARNS.test(head.slice(head.lastIndexOf("\n") + 1))) return undefined;
   const kept = safe(options);
   if (kept.length !== options.length || kept.some((o, k) => o !== options[k])) return undefined;
   if (head === "") return undefined;

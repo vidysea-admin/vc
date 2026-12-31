@@ -196,10 +196,16 @@ test("29 Dec T-20: a plain earlier question keeps its country when the judge gav
   assert.match(`${ie.response.message} ${ie.sent}`, /ireland/iu, ie.response.message);
 });
 
-test("29 Dec T-20: a verdict, a refused rewrite and an empty mask still drop the earlier question", async () => {
+// 31 Dec (w22, live T-20): a wrong verdict on this closed-word question cost the student the checked card. The card comes from closed words alone, so it answers; the earlier question itself is still never sent on.
+test("29 Dec T-20: a verdict, a refused rewrite and an empty mask still keep the earlier question from the model; the closed-word card answers", async () => {
   for (const how of ["stored_data", "rewritten", "empty"] as const) {
     const { response, sent } = await afterSilence("how much does it cost?", NL, how);
-    assert.doesNotMatch(`${response.message} ${sent}`, /netherlands/iu, `${how}: ${response.message}`);
+    assert.doesNotMatch(sent, /netherlands/iu, `${how}: ${sent}`);
+    assert.match(response.message ?? "", /^For the Netherlands, plan for roughly €24,000/u, `${how}: ${response.message}`);
+    for (const q of ["Rahul wants to study in the Netherlands", "My father earns 5 lakh, can I study in the Netherlands?", "Show my saved Netherlands applications", "I am sad, tell me about studying in the Netherlands"]) {
+      const other = await afterSilence("how much does it cost?", { q, a: "Noted." }, how);
+      assert.doesNotMatch(`${other.response.message} ${other.sent}`, /netherlands/iu, `${how} ${q}: ${other.response.message}`);
+    }
   }
 });
 
