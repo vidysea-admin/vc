@@ -919,6 +919,17 @@ const ONE_LINE_ASK = /(?<![\p{L}\p{M}])(?:in\s+short(?!\s+(?:supply|term|run|tim
 /** 27 Dec (T-21): "फीस नहीं होती है." A Hindi sentence that ends in its verb gets the Hindi full stop; "डॉ." and the dots of a pause stay. */
 const HINDI_STOP_RE = /(?<![\p{L}\p{M}])(है|हैं|हो|हों|था|थी|थे|थीं|नहीं|सकता|सकती|सकते|[\p{L}\p{M}]+(?:गा|गी|गे|िए|िये|ें))\.(?=\s|$)/gu;
 /** 28 Dec (signed, S-24): the student asked for one line, so the reply is that: no question back, no chips, no table. */
+/** 31 Dec (S-24): what the model is told for an "in one line" pick between two countries, and the safe code cut that backs it up. */
+export const ONE_LINE_PICK_HINT = " The student wants one line: at most 25 words in all, one sentence with the pick and the ONE reason that matters most, and no \"though\" part. This wins over every two-sentence form above.";
+const THOUGH_PART = /\s*(?:[,;\u2014\u2013-]\s*)?(?<![\p{L}\p{M}])(?:though|halanki|halaanki|हालांकि|हालाँकि)(?![\p{L}\p{M}]).*$/isu;
+/** A one-line pick of more than 25 words loses the part that starts with "though" (the other country's side); undefined when nothing is cut. Only a single paragraph, and only when a real sentence stays. */
+export function oneLinePickCut(message: string): string | undefined {
+  const m = message.trim();
+  if (m === "" || /\n/u.test(m) || m.split(/\s+/u).length <= 25) return undefined;
+  const kept = m.replace(THOUGH_PART, "").replace(/[\s,;\u2014\u2013-]+$/u, "");
+  if (kept === m || kept.split(/\s+/u).length < 8 || /[?？]\s*$/u.test(kept) || /[.!।](?=\s+\S)/u.test(kept)) return undefined;
+  return /[.!।]$/u.test(kept) ? kept : `${kept}.`;
+}
 export const asksOneLine = (ask: string): boolean => {
   const m = ONE_LINE_ASK.exec(ask);
   if (m === null) return false;

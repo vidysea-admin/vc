@@ -462,3 +462,14 @@ test("fold openers: one line under the heading, no heading, or a heading with no
     assert.equal(folds(q).length, 0, text.join("\n"));
   }
 });
+// 31 Dec 2026 (w22, T-23): the engine now puts the caution inside the UK tuition row, so the rate note is the whole last line of the table: it still folds, and no empty open part is left under it.
+for (const lang of Object.keys(MBA)) test("fold MBA (w22): " + lang + ": a rate note alone on the last line folds with the table and leaves no open line after it", async () => {
+  const rows = MBA[lang].table.split("\n"), last = rows.pop(), cut = last.lastIndexOf("(");
+  const table = rows.concat([last.slice(cut)]).join("\n"), q = mount(MBA[lang].lean + "\n\n" + table);
+  await q.ask("uk or canada mba?");
+  assert.equal(folds(q).length, 1, "one closed line");
+  const inside = folds(q)[0].children[1].textContent, open = plainLines(seen(bot(q)[0]));
+  assert.ok(inside.includes(last.slice(cut)), "the rate note is inside");
+  assert.ok(!open.some((x) => x.includes(last.slice(cut))), "and not open");
+  q.h.destroy();
+});

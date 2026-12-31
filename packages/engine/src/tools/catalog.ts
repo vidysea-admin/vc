@@ -714,7 +714,10 @@ export function degreeLevelOf(said: readonly string[], facts: readonly { key: st
     return now ? (AT_SCHOOL.test(f.value.normalize("NFC").toLowerCase()) ? 1 : 3) : wanted ? 2 : 4;
   };
   const own = facts.filter((f) => /level|degree|study|class|grade|course|programme|program/iu.test(f.key));
-  for (const r of [0, 1, 2, 3, 4]) for (const f of own) if (rank(f) === r) { const l = feesLevel(f.value); if (l !== undefined) return l; }
+  // 31 Dec (S-24): the student's own shortlist, applications and journey plans name programmes: their level comes before the class; so does a wanted course that spells "master's" out.
+  const record = (f: { key: string; value: string }): boolean => /^(?:shortlist|applications|journey_plans)$/iu.test(f.key);
+  const spelled = (f: { key: string; value: string }): boolean => /prefer|target|intended|planned|desired/iu.test(f.key) && /(?<![\p{L}\p{M}])(?:masters?|master['\u2019]s|postgraduate|post-graduate)(?![\p{L}\p{M}])/iu.test(f.value) && feesLevel(f.value) === "master";
+  for (const r of [0, 0.5, 0.8, 1, 2, 3, 4]) for (const f of [...own, ...facts.filter((x) => record(x))]) if ((r === 0.5 ? record(f) : r === 0.8 ? !record(f) && spelled(f) : !record(f) && rank(f) === r)) { const l = feesLevel(f.value); if (l !== undefined) return l; }
   return undefined;
 }
 /** 28 Dec (signed, repair 1): when no level is known from the student, a claim about the level they will study ("at your bachelor's level", "for your bachelor's in Germany") loses just that phrase.
@@ -793,6 +796,11 @@ export const LIKELY_LEVEL_NOTE = {
   bachelor: { en: "I am showing bachelor's fees, as the detail waiting for your OK says bachelor's. Tell me if that is wrong.", "hi-Latn": "Yeh fees bachelor's ki hai, kyunki aapke OK ka intezaar kar rahi baat mein bachelor's hai. Galat ho to bataiye.", hi: "यह फीस बैचलर्स की है, क्योंकि आपकी मंज़ूरी का इंतज़ार कर रही बात में बैचलर्स है। गलत हो तो बताइए।" },
 } as const;
 /** 29 Dec (S-24): no level came from the student, so the table shows the one the reply itself speaks of: the line says which level it is and that the other differs. */
+/** 31 Dec (S-24): the level comes only from the student's saved plan: the fee lines say so. */
+export const SAVED_LEVEL_NOTE = {
+  master: { en: "I am showing master's fees, as your saved plan says a master's. Tell me if that is wrong.", "hi-Latn": "Yahan master's ki fees dikh rahi hai, kyunki aapke saved plan mein master's hai. Galat ho to bataiye.", hi: "यहाँ मास्टर्स की फीस दिख रही है, क्योंकि आपके सेव किए प्लान में मास्टर्स है। गलत हो तो बताइए।" },
+  bachelor: { en: "I am showing bachelor's fees, as your saved plan says a bachelor's. Tell me if that is wrong.", "hi-Latn": "Yahan bachelor's ki fees dikh rahi hai, kyunki aapke saved plan mein bachelor's hai. Galat ho to bataiye.", hi: "यहाँ बैचलर्स की फीस दिख रही है, क्योंकि आपके सेव किए प्लान में बैचलर्स है। गलत हो तो बताइए।" },
+} as const;
 export const GUESSED_LEVEL_NOTE = {
   master: { en: "These fees are for master's courses; bachelor's fees differ. Which level do you mean?", "hi-Latn": "Yeh fees master's courses ki hain; bachelor's ki fees alag hoti hain. Aap kaun sa level dekh rahe hain?", hi: "यह फीस मास्टर्स कोर्स की है; बैचलर्स की फीस अलग होती है। आप कौन सा स्तर देख रहे हैं?" },
   bachelor: { en: "These fees are for bachelor's courses; master's fees differ. Which level do you mean?", "hi-Latn": "Yeh fees bachelor's courses ki hain; master's ki fees alag hoti hain. Aap kaun sa level dekh rahe hain?", hi: "यह फीस बैचलर्स कोर्स की है; मास्टर्स की फीस अलग होती है। आप कौन सा स्तर देख रहे हैं?" },
@@ -1094,7 +1102,7 @@ const LEAN_STAY: Readonly<Record<string, Readonly<Record<Lang, string>>>> = {
   nz_living_funds: { en: "the Post Study Work Visa lasts up to 3 years, depending on your qualification", "hi-Latn": "Post Study Work Visa 3 saal tak ka hota hai, qualification par depend karta hai", hi: "पोस्ट स्टडी वर्क वीज़ा 3 साल तक का होता है, योग्यता पर निर्भर" },
 };
 const LEAN_STAY_RULE: Readonly<Record<string, string>> = { uk_living_funds: "uk_stay", ca_living_funds: "ca_stay", de_blocked_account: "de_stay", ie_living_funds: "ie_stay", au_living_funds: "au_stay", nz_living_funds: "nz_stay" };
-export interface PairLean { readonly message: string; readonly lean?: string; readonly sources: Source[]; readonly asksLevel: boolean; /** The message already ends in its own question (the UK or Canada MBA answer). */ readonly ownQuestion?: boolean }
+export interface PairLean { readonly message: string; readonly lean?: string; readonly sources: Source[]; readonly asksLevel: boolean; /** The message already ends in its own question (the UK or Canada MBA answer). */ readonly ownQuestion?: boolean; /** 31 Dec (T-23): fixed next questions that go with that question, the same on every device. */ readonly chips?: { label: string; ask: string }[] }
 /** The lean (or the honest "the budget does not separate them") of a two-country pick on a budget alone, in the reply language; undefined when the pair or the budget is not readable. */
 export function pairBudgetLean(pair: readonly CuratedFigure[], lang: Lang, text: string, budget: string | undefined): PairLean | undefined {
   const own = budgetRupees(budget);
@@ -1569,7 +1577,8 @@ function mbaTableLines(lang: Lang): string {
   const ex = MBA_UK_EXAMPLES.map((x) => `${x.at} £${x.gbp.toLocaleString("en-US")}`).join(", ");
   return [
     dmy("What a full-time MBA costs an international student (2026/27 fees):", "Ek international student ke liye full-time MBA ka kharcha (2026/27 ki fees):", "अंतरराष्ट्रीय छात्र के लिए फुल-टाइम MBA का खर्च (2026/27 की फीस):", lang),
-    dmy("UK (a one-year MBA, whole course):", "UK (ek saal ka MBA, poora course):", "यूके (एक साल का MBA, पूरा कोर्स):", lang),
+    // 31 Dec (T-23): both countries are shown for the first year; the UK MBA is one year, so its first year is the whole course.
+    dmy("UK (a one-year MBA, so its first year is the whole course; many schools charge more than the two examples below):", "UK (ek saal ka MBA, isliye pehla saal hi poora course hai; kai schools neeche ke do udaharanon se zyada fees lete hain):", "यूके (एक साल का MBA, इसलिए पहला साल ही पूरा कोर्स है; कई स्कूल नीचे के दो उदाहरणों से ज़्यादा फीस लेते हैं):", lang),
     `- ${dmy("Tuition", "Tuition", "ट्यूशन", lang)}: ${about} ${rr(Math.min(...m.ukFee), Math.max(...m.ukFee))} (${ex}; ${dmy("each university's own page", "har university ka apna page", "हर यूनिवर्सिटी का अपना पेज", lang)}, ${chk})`,
     `- ${dmy("Living", "Rehna", "रहना", lang)}: ${about} ${rs(m.ukLive)} (${dmy("£1,203 a month for 9 months, outside London", "London ke bahar £1,203 mahina, 9 mahine ke liye", "लंदन के बाहर £1,203 महीना, 9 महीने के लिए", lang)}, GOV.UK, ${chkOn("uk_living_funds")})`,
     `- ${dmy("Total", "Kul", "कुल", lang)}: ${about} ${rr(m.ukTot[0], m.ukTot[1])}`,
@@ -1577,7 +1586,7 @@ function mbaTableLines(lang: Lang): string {
     `- ${dmy("Tuition", "Tuition", "ट्यूशन", lang)}: ${dmy("average", "average", "औसत", lang)} ${rs(m.caFee)} (CAN$${MBA_CA_FEE.toLocaleString("en-US")} ${dmy("for a regular MBA, Statistics Canada, released 16 Sep 2026", "regular MBA ke liye, Statistics Canada, 16 Sep 2026 ko jaari", "सामान्य MBA के लिए, Statistics Canada, 16 सितंबर 2026 को जारी", lang)}, ${chk})`,
     `- ${dmy("Living", "Rehna", "रहना", lang)}: ${about} ${rs(m.caLive)} (${PAIR_SHORT.ca_living_funds!.text[lang]}, Canada.ca, ${chkOn("ca_living_funds")})`,
     `- ${dmy("Total", "Kul", "कुल", lang)}: ${about} ${rs(m.caTot)} ${dmy("for the first year alone", "sirf pehle saal ka", "सिर्फ़ पहले साल का", lang)}`,
-    dmy("Many UK business schools charge more than these two examples. (Rupee amounts are rounded, at 22 Dec 2026 rates.)", "UK ke kai business schools in do udaharanon se zyada fees lete hain. (Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", "यूके के कई बिज़नेस स्कूल इन दो उदाहरणों से ज़्यादा फीस लेते हैं। (रुपये 22 दिसंबर 2026 की दर पर, लगभग।)", lang),
+    dmy("(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", "(रुपये 22 दिसंबर 2026 की दर पर, लगभग।)", lang),
   ].join("\n");
 }
 const mbaSources = (): Source[] => [{ id: "mba-ca-statcan", kind: "web", title: "Statistics Canada: tuition fees, international students (table 37-10-0006-01)", url: MBA_CA_URL },
@@ -1620,7 +1629,7 @@ function mbaLean(lang: Lang, own: number, text: string): PairLean {
     dmy(`In the UK: ${us} (official rules, checked 27 Dec 2026).`, `UK mein: ${us} (official rules, 27 Dec 2026 ko dekha).`, `यूके में: ${us} (आधिकारिक नियम, 27 दिसंबर 2026 को देखा)।`, lang)];
   const ask = span === undefined ? dmy(`Is the ${plain} for the whole course, or could a scholarship or loan add to it?`, `Kya ye ${plain} poore course ke liye hain, ya scholarship ya loan se isme kuch aur jud sakta hai?`, `क्या ये ${plain} पूरे कोर्स के लिए हैं, या स्कॉलरशिप या लोन से इसमें कुछ और जुड़ सकता है?`, lang)
     : dmy("Could a scholarship or an education loan add to it?", "Kya scholarship ya education loan se isme kuch aur jud sakta hai?", "क्या स्कॉलरशिप या एजुकेशन लोन से इसमें कुछ और जुड़ सकता है?", lang);
-  return { message: [first, caLine, next, ...good, "", ask].join("\n"), ...(ukCase === "both" || ukCase === "far" ? {} : { lean: "uk_living_funds" }), sources: [workSource(ca), workSource(uk)], asksLevel: false, ownQuestion: true };
+  return { message: [first, caLine, next, ...good, "", ask].join("\n"), ...(ukCase === "both" || ukCase === "far" ? {} : { lean: "uk_living_funds" }), sources: [workSource(ca), workSource(uk)], asksLevel: false, ownQuestion: true, chips: questionChips("fund", lang) };
 }
 /** The fixed topic words each curated figure answers, for the "if you mention it" hint. */
 const FIGURE_TOPIC: Readonly<Record<string, string>> = Object.freeze({
