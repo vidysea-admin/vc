@@ -177,7 +177,7 @@ export type { PathlynksResult, PathlynksPort, VidyseaReadonlyPort, VidyseaToolNa
 import { soundingHint, childWordIn, unnamedTwoAsk as unnamedTwoAskW16 } from "./classify.js";
 import { girlFieldReply, toldFactsSentence, toldGoalWhy } from "./career-facts.js";
 import { toldPlanNames, toldWhyMore } from "./career-facts.js";
-import { examAsk, examAskCountry } from "./career-facts.js";
+import { examAsk, examAskCountry, withoutStrayWahi } from "./career-facts.js";
 import { classNumbersIn, gapLengthSaid, isLengthLabel, withoutAssumedClass, withoutTakenGapQuestion } from "../tools/catalog.js";
 import { COUNTRY_OWN_ASK_RES, COUNTRY_VALUE_BAD_RE, PROFILE_ASK_FACT_VETO, TARGET_COUNTRY_KEYS, isLibraryQuestion, isProfileAsk, ASKS_TO_BE_TOLD_RE, NAMES_FACT_RE, asksUnnamedInterest, asksLivingCost, asksCareersOnly, careerFitHint, OTHER_FIELD_QUALIFIERS, WANTS_PICK_RE, fieldChoice, fieldHint, likingBefore, listedOptions } from "./classify.js";
 import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, talkAspect, talkLabel, talkPoints, fitsPage, pageEvidence, pageFiltersLine, pageSummaryText, type SiteSearch } from "../tools/navigate.js";
@@ -7195,7 +7195,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       // 30 Dec (w17 T-09): under the checked maths line the model's closing "in dono mein se" (of these two) names the two.
       { const said = done.response.message ?? "", lang = s.replyLang ?? "en";
-        if (s.input.mode === "anonymous" && /Maths ke baare mein:|गणित के बारे में:/u.test(said)) { const named = namesTheTwo(said, lang); if (named !== said) done = { ...done, response: TurnResponseSchema.parse({ ...done.response, message: named }) }; } }
+        if (s.input.mode === "anonymous" && /Maths ke baare mein:|गणित के बारे में:/u.test(said)) { const named = withoutStrayWahi(namesTheTwo(said, lang), lang); if (named !== said) done = { ...done, response: TurnResponseSchema.parse({ ...done.response, message: named }) }; } }
       // 8 Dec (PL-70, Umesh: option c): a PathLynks reply never links the Vidysea dev site. Every Vidysea link (text, sources, cards) points to
       // the production site, which serves the same pages. The Vidysea dev widget keeps its own site's links.
       const replyPartner = s.input.mode === "anonymous" ? s.input.publicPartner : s.input.auth.tenantId;

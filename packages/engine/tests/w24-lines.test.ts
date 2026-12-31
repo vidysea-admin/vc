@@ -4,11 +4,12 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
-import { examAsk, examAskCountry } from "../src/student/career-facts.js";
+import { fieldChoiceHint } from "../src/student/lang.js";
+import { examAsk, examAskCountry, withoutStrayWahi } from "../src/student/career-facts.js";
 import { STAY_RULES, setStayClock } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
-type Opt = { context?: { q: string; a: string }[]; model?: string; web?: string; judge?: "general" | "fail"; decide?: boolean; page?: unknown };
+type Opt = { context?: { q: string; a: string }[]; model?: string; web?: string; judge?: "general" | "fail"; decide?: boolean; page?: unknown; guidance?: unknown; partner?: string };
 type Out = { message: string; state: string; sources: string[]; seen: string[] };
 /** A guest turn the way the live API builds it. `seen` = every text the model, the web and the library were given. */
 async function guest(text: string, o: Opt = {}): Promise<Out> {
@@ -16,7 +17,7 @@ async function guest(text: string, o: Opt = {}): Promise<Out> {
   const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
   const search = kb.searchKb.bind(kb);
   (kb as unknown as { searchKb: (q: string) => unknown }).searchKb = (q: string) => { seen.push(q); return search(q); };
-  const real: LlmProvider = new MockProvider({ responses: { "kb-general-guidance": { answer: o.model ?? "It depends on the course.", inScope: true } as never } });
+  const real: LlmProvider = new MockProvider({ responses: { "kb-general-guidance": (o.guidance ?? { answer: o.model ?? "It depends on the course.", inScope: true }) as never } });
   const provider: LlmProvider = { kind: "mock", model: "m", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => { seen.push(JSON.stringify(req.input)); return real.generate(req); } };
   const judge: LlmProvider = { kind: "mock", model: "judge-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
     assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
@@ -28,11 +29,11 @@ async function guest(text: string, o: Opt = {}): Promise<Out> {
   const d = { kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
     detectLanguage: async (t: string) => detectLanguageOffline(t),
     careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
-    grounding: new MockGroundedAnswerer(async (r) => { seen.push(JSON.stringify(r)); return { text: o.web ?? "It varies by university.", sources: [] }; }),
+    ...(o.guidance ? {} : { grounding: new MockGroundedAnswerer(async (r) => { seen.push(JSON.stringify(r)); return { text: o.web ?? "It varies by university.", sources: [] }; }) }),
     // The live site runs with the decide call on: it points at the earlier answer, and the turn carries that question behind the words.
     ...(o.decide ? { understand: { provider: { kind: "mock", model: "decide-fake", generate: async () => ({ intent: "general_question", readers: ["web"], page: "none", refersTo: "last_answer", lang: "en", move: "answer", searchText: text, countries: [], question: "", options: [], picks: [] }) }, env: { VC_UNDERSTAND_MODE: "decide" }, onTurn: () => undefined } } : {}),
     guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: true, provider: screenProvider } } as unknown as StudentGraphDeps;
-  const { response: r } = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "vidysea-dev", ...(o.context ? { context: o.context } : {}), ...(o.page ? { page: o.page } : {}) } as never);
+  const { response: r } = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: o.partner ?? "vidysea-dev", ...(o.context ? { context: o.context } : {}), ...(o.page ? { page: o.page } : {}) } as never);
   return { message: r.message ?? "", state: r.state, sources: r.sources.map((x) => x.url ?? ""), seen };
 }
 
@@ -84,4 +85,24 @@ test("w24 lines: examAsk fires on the exam ask only, examAskCountry on one count
   assert.equal(examAskCountry([{ q: "Tell me about studying in Germany" }]), "germany");
   assert.equal(examAskCountry([{ q: "Studying in Germany?" }, { q: "And Canada?" }]), undefined);
   assert.equal(examAskCountry([{ q: "What should I study?" }]), undefined);
+});
+
+// ---- fault 3: science or commerce, first reply even-handed ----
+test("w24 lines: the science-or-commerce hint leans to neither; other pairs keep the lean", () => {
+  const sc = fieldChoiceHint(["science", "commerce"], ["maths", "business"]);
+  assert.doesNotMatch(sc, /leans gently towards/u); assert.match(sc, /lean to neither/u); assert.match(sc, /what science keeps open/u);
+  assert.match(fieldChoiceHint(["engineering", "medicine"], []), /leans gently towards/u);
+});
+test("w24 lines: a stray Wahi before a stream name is taken off, nothing else is touched", () => {
+  assert.equal(withoutStrayWahi("Commerce theek hai. Wahi science stream mein engineering ke raste hain.", "hi-Latn"), "Commerce theek hai. Science stream mein engineering ke raste hain.");
+  assert.equal(withoutStrayWahi("Wahi science stream hai.", "hi-Latn"), "Science stream hai.");
+  for (const t of ["Wahi rakam rupaye me hai.", "Wahi kaam commerce mein bhi hota hai.", "Yeh wahi science hai."]) assert.equal(withoutStrayWahi(t, "hi-Latn"), t);
+  assert.equal(withoutStrayWahi("Wahi science stream.", "en"), "Wahi science stream.");
+});
+test("w24 lines: a whole Hinglish science-or-commerce turn loses the stray Wahi and keeps the maths line once", async () => {
+  const guidance = { answer: "Commerce mein business aur accounts padhte hain. Wahi science stream mein engineering ke raste khulte hain.", ask: "Aapko in dono mein se sabse zyada kya pasand hai?", inScope: true };
+  const o = await guest("Science lu ya commerce? mujhe maths theek-thaak aata hai aur business mein interest hai", { guidance, partner: "pathlynks-preprod", decide: true, page: PAGE });
+  assert.doesNotMatch(o.message, /Wahi science/u, o.message);
+  assert.match(o.message, /Science stream mein engineering/u, o.message);
+  assert.equal((o.message.match(/Maths ke baare mein:/gu) ?? []).length, 1);
 });

@@ -1672,12 +1672,17 @@ function withoutUnsaidBudget(question: string, memory?: { messages: ReadonlyArra
   if (at < 0 || known(own) || memory?.facts.some((f) => known(`${f.key.replace(/[_-]+/gu, " ")} ${f.value}`)) || memory?.messages.some((m) => m.role === "user" && known(m.text))) return question;
   return question.slice(0, at) + BUDGET_PARTS.reduce((s, p) => s.replace(p, ""), question.slice(at));
 }
+/** 31 Dec (w24): the plain choice between the science and the commerce stream. */
+const isStreamPair = (pair: readonly [string, string]): boolean => pair.some((w) => /^(?:science|विज्ञान|साइंस)$/iu.test(w)) && pair.some((w) => /^(?:commerce|कॉमर्स)$/iu.test(w));
 /** 24 Dec (guest replies): two fields, streams or subjects the student names ("science lu ya commerce?"). `said` = closed subject words only. No digit: the amount guard reads hints. */
 export const fieldChoiceHint = (pair: readonly [string, string], said: readonly string[]): string =>
   ` The student is choosing between ${pair[0]} and ${pair[1]}. Speak about these two only and never bring in a field, stream or career they did not name. Write exactly two short plain sentences.`
   + (said.length > 0 ? ` They also spoke of ${said.join(", ")}: take each the way they said it, and never guess how they feel about it.` : "")
-  + " When they told you anything about themselves (a liking, a subject they find fine or hard, a goal), the first sentence leans gently towards the one that fits it and says why, using every detail they gave, and the second gives one real advantage of the other one."
-  + " When they told you nothing about themselves, lean to neither: one sentence for each, saying what its study and its daily work are like."
+  + (isStreamPair(pair)
+    // 31 Dec (w24 T-09): science or commerce is a choice of two streams; the first answer leans to neither, whatever the student liked (a liking opens a question, not a pick).
+    ? " This is a first answer: lean to neither and never say that one fits them better. One sentence says what science keeps open, the other says what commerce keeps open, and whatever they said about a liking or a subject only says what each one asks for. Never start a sentence with 'Wahi', 'Wahin' or 'Same'."
+    : " When they told you anything about themselves (a liking, a subject they find fine or hard, a goal), the first sentence leans gently towards the one that fits it and says why, using every detail they gave, and the second gives one real advantage of the other one."
+    + " When they told you nothing about themselves, lean to neither: one sentence for each, saying what its study and its daily work are like.")
   + " Suggest and do not decide for them: say that it may suit them or could be a good fit, never that it is right, perfect or best for them ('ekdam sahi rahega')."
   + " The question back is one easy question that helps them tell the two apart, about a detail they gave or about what they enjoy (for engineering and medicine: biology and caring for patients, or maths and building things). Any short options are answers to that question, never other fields."
   + " Keep to the language and script of the student's message. This order wins over any other comparison rule.";

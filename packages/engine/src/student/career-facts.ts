@@ -1116,6 +1116,10 @@ export function namesTheTwo(message: string, lang: ReplyLang): string {
   return lang === "hi-Latn" ? message.replace(/(?<![\p{L}\p{M}])([Ii])n\s+dono\s+mein\s+se(?![\p{L}\p{M}])/u, (_m, c: string) => c === "I" ? "Science aur Commerce mein se" : "science aur commerce mein se")
     : lang === "hi" ? message.replace(/इन\s+दोनों\s+में\s+से/u, "साइंस और कॉमर्स में से") : message;
 }
+/** 31 Dec (w24 T-09): "Wahi science stream mein ..." opening a sentence of a science-or-commerce answer is a stray "Wahi"; it is taken off (Hinglish only, only before a stream name). */
+export function withoutStrayWahi(message: string, lang: ReplyLang): string {
+  return lang !== "hi-Latn" ? message : message.replace(/(^|[.!?]\s+|\n)Wahi\s+(science|commerce|arts)(?![\p{L}\p{M}])/gu, (_m, lead: string, w: string) => `${lead}${w[0]!.toUpperCase()}${w.slice(1)}`);
+}
 export function mathsNeedLine(question: string, lang: ReplyLang): string {
   // Devanagari: "साइंस लूँ या कॉमर्स?" (the closed subject words of the shared reader are Latin only).
   const SC = "(?:साइंस|विज्ञान)", CO = "(?:कॉमर्स|कामर्स|वाणिज्य)", OR = "(?:या|बनाम)";
