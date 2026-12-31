@@ -58,7 +58,9 @@ test("T-055.8 the signed-in turn opens Subject Selection even with a confirmed B
     assert.equal(out.selectedTool, "navigate_steps", text);
     assert.deepEqual(out.response.hostAction, {type:"open",url:"https://preprodpathlynks.vidysea.com/subject-selection",label:"Subject Selection"}, text);
     assert.ok(out.response.sources.some(s => s.id === "catalog-subject_selection"), text);
-    assert.doesNotMatch(out.response.message ?? "", /biology|chemistry|physics/i, text);
+    // 31 Dec (w30): what the student told leads the reply as a suggestion ("You told me ... look at ... first"), never as a requirement or a result.
+    assert.match(out.response.message ?? "", /^(?:You told me you want to study Biology\. For those, look at Biology, Chemistry and Physics first\.|Aapne bataya ki aap Biology padhna chahte hain\. Inke liye pehle Biology, Chemistry aur Physics dekhiye\.|आपने बताया कि .*बायोलॉजी, केमिस्ट्री और फिजिक्स देखिए।)/u, text);
+    assert.doesNotMatch(out.response.message ?? "", /required|must|your results/i, text);
     assert.deepEqual(provider.calls.filter(c => /kb-|student-explore/.test(c.skillName)), [], text);
   }
 });
