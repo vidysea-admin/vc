@@ -1880,6 +1880,34 @@ test("draft turn: a change asked in chat is saved as a version and said with its
   } finally { w.cleanup(); }
 });
 
+test("draft turn (S-24): the study level in the newest application sheet reaches the comparison as one closed word; a slow or failing read is no level", async () => {
+  const { draftLevelWithin } = await import("../src/chat.js");
+  const { recordingKb, SEARCH_EMPTY } = await import("./anonymous-fixtures.js");
+  // The library has no hit for this ask, as on the live site: the reply then comes from the comparison path.
+  const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: "I would lean towards Ireland, because it is taught in English.", ask: "Which matters more: English or low fees?" } as never } });
+  const { w, say, newChat } = await draftWorld("vidysea", { kb: recordingKb(SEARCH_EMPTY), provider });
+  try {
+    const db = w.deps.dbForTenant(VT);
+    assert.equal(await draftLevelWithin(db, VID), undefined, "no sheet, no level");
+    const ask = "Germany or Ireland for computer science? I prefer English-taught programmes and my budget is 25 lakh. Which is better for me?";
+    const other = { move: "answer" } as unknown as DraftSaid;
+    const before = await say(ask, other);
+    assert.doesNotMatch(before.message, /international master's students/u, before.message);
+    const saved = await say("draft my application for a masters in computer science", { draftOp: "change", draftValues: [{ key: "level", value: "masters" }, { key: "course", value: "computer science" }] });
+    assert.equal(saved.status, 200, saved.body);
+    assert.equal(await draftLevelWithin(db, VID), "master");
+    await newChat(); // a table said once in a chat is not said again there
+    const after = await say(ask, other);
+    assert.match(after.message, /international master's students/u, after.message);
+  } finally { w.cleanup(); }
+  const sheet = (...lines: [string, string][]) => ({ lines: lines.map(([key, value]) => ({ key, value, from: "chat" })) });
+  const read = (list: unknown[]) => (async () => list) as never;
+  assert.equal(await draftLevelWithin({} as never, "stu-1", 1000, read([sheet(["course", "MSc Informatics"])])), "master");
+  assert.equal(await draftLevelWithin({} as never, "stu-1", 1000, read([sheet(["projects", "drone"]), sheet(["level", "Bachelor's"])])), "bachelor", "the newest sheet that names one");
+  assert.equal(await draftLevelWithin({} as never, "stu-1", 30, (() => new Promise((r) => setTimeout(() => r([sheet(["level", "masters"])]), 300))) as never), undefined);
+  assert.equal(await draftLevelWithin({} as never, "stu-1", 1000, (async () => { throw new Error("db down"); }) as never), undefined);
+});
+
 test("draft turn (S-31): a country remembered from earlier does not stand beside a university that is in another one", async () => {
   const uni = (value: string) => ({ key: "university", value }), rowOf = (d: { lines: { key: string; value: string; from: string }[] }) => d.lines.find((l) => l.key === "country");
   for (const [text, values, want] of [

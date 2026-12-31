@@ -167,6 +167,7 @@ import {
 import { mapUtsForm, UTS_FORM } from "@vc/schemas"; // 28 Dec: the draft against the UTS form
 import { sameSisterValue, sisterFieldGroup } from "@vc/schemas"; // 29 Dec: one detail under sister field names
 import {
+  degreeLevelOf,
   CAREER_RECEIPT,
   CRISIS_MESSAGES,
   providerApologyFor,
@@ -2336,6 +2337,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       let revision="";
       let memory:Awaited<ReturnType<typeof loadStudentMemoryContext>>|undefined;
       let waitingFacts:{key:string;value:string}[]|undefined;
+      let draftLevel:"bachelor"|"master"|undefined;
       // 30 Dec (S-27): the topic this student brought over from PathLynks (closed words, this student's own row), read beside the memory; late or failing = nothing brought.
       const topicRead = !crisis && consentOk && who.signedStudent && deps.persons !== undefined && ctx.tenantId === deps.persons.vidyseaTenantId
         ? noteWithin(keptArrival(db, { studentId: ctx.studentId, now: who.now }), undefined) : undefined;
@@ -2348,11 +2350,14 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             emptyVidyseaLists=undefined;
             const liveFacts=policy.longTermEnabled?await pathwaysFacts(ctx, notice, profileTurn):[];
             // 30 Dec (repair): the details waiting for a yes (S-28; S-24 uses a waiting level as the likely level) are read beside the memory load, and given up after 1 s: never a delay or a failure for the turn.
+            // 31 Dec (S-24): the level named in the student's newest application sheet, read the same way (1 s, never a failure); only the closed word goes on.
+            const draftRead=policy.longTermEnabled?draftLevelWithin(db,ctx.studentId):Promise.resolve(undefined);
             const waitingRead=policy.longTermEnabled?waitingFactsWithin(db,ctx.studentId,nowDate()):Promise.resolve([] as {key:string;value:string}[]);
             try{
               memory=await loadStudentMemoryContext(db,{studentId:ctx.studentId,threadId,turnId,before:now.toISOString(),policy,liveFacts,linkedTag:linkedPermit.get(ctx)});
             }finally{ void waitingRead.catch(()=>undefined); }
             if(policy.longTermEnabled) waitingFacts=await waitingRead;
+            if(policy.longTermEnabled) draftLevel=await draftRead;
             if(delivery && policy.longTermEnabled && policy.maxFacts>0){
               delivery.context="ready";
               delivery.arrived=recordPresence(liveFacts);
@@ -2451,6 +2456,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
                 text,
                 ...(memory?{memory}:{}),
                 ...(waitingFacts&&waitingFacts.length>0?{waitingFacts}:{}),
+                ...(draftLevel!==undefined?{draftLevel}:{}),
                 ...(carriedTopic !== undefined ? { carriedTopic } : {}),
                 // Side by side runs on the two test sites only, as on the guest route.
                 ...(journeySite && turnPage ? { page: turnPage } : {}),
@@ -3200,6 +3206,23 @@ const SITE_LIST_FACT_KEYS:ReadonlySet<string>=new Set(["shortlist","applications
 /** 29 Dec (S-28): a loose test for "what do you remember about me" in the three scripts; only then are the waiting details read. */
 const MEMORY_ASK_RE=/remember|yaad|याद|know about me|knew about me|मेरे बारे में/iu;
 /** 29 Dec (S-28): this student's details that wait for a yes (a new detail, or a change to a saved one), whichever chat proposed them. Read only; the student id is the scope. */
+/** 31 Dec (S-24): the study level the student's newest application sheet names (its level line, else its course), as a closed word. Never takes longer than `limitMs` and never rejects. */
+export async function draftLevelWithin(db:Db,studentId:string,limitMs=1000,read:typeof listApplicationDrafts=listApplicationDrafts):Promise<"bachelor"|"master"|undefined>{
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ const own=async()=>{
+  for(const d of await read(db,{studentId})){
+   const line=(k:string)=>d.lines.filter(l=>l.key===k).map(l=>l.value);
+   const level=degreeLevelOf([],line("level").map(value=>({key:"degree_level",value})))??degreeLevelOf([],line("course").map(value=>({key:"target_course",value})));
+   if(level!==undefined)return level;
+  }
+  return undefined;
+ };
+ try{
+  const late=new Promise<undefined>(resolve=>{timer=setTimeout(()=>resolve(undefined),limitMs);});
+  return await Promise.race([own().catch(()=>undefined),late]);
+ }catch{return undefined;}
+ finally{clearTimeout(timer);}
+}
 /** 30 Dec (repair): `waitingFactsOf` that never takes longer than `limitMs` (1 s) and never rejects: a slow or failing read is an empty list. */
 export async function waitingFactsWithin(db:Db,studentId:string,now:Date,limitMs=1000,read:typeof waitingFactsOf=waitingFactsOf):Promise<{key:string;value:string}[]>{
  let timer:ReturnType<typeof setTimeout>|undefined;

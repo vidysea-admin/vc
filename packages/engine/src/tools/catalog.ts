@@ -723,6 +723,10 @@ function recordLevel(facts: readonly { key: string; value: string }[]): "bachelo
 }
 /** A class before 11 that is saved as the student's class NOW ("Class 10", "9th"); "10+2" is class 12. */
 const YOUNG_CLASS = /^(?!.*(?:10\s*\+\s*2|\b(?:11|12|xii?)(?:th)?\b))\s*(?:class|grade|std|standard|\u0915\u0915\u094d\u0937\u093e)?\s*(?:[6-9]|10|vi{1,3}|ix|x)\s*(?:th|\u0935\u0940\u0902)?(?![\p{L}\p{N}]|\s*[./]\s*\d|\s*(?:%|cgpa|gpa|sgpa|percent|marks?|points?|out\s+of))/iu;
+/** The key under which the level of the student's own application sheet is passed to `degreeLevelOf`. */
+export const DRAFT_LEVEL_KEY = "application_sheet_level";
+/** "Study Level", "study-level" and "study_level" are one key. */
+const plainKey = (k: string): string => k.toLowerCase().replace(/[\s_-]+/gu, "");
 /** The study level the student gave: their own first-person words first (newest first, this message before the talk), then the saved facts. Words about a brother, a friend or anyone else never count; a held degree means the next level. */
 export function degreeLevelOf(said: readonly string[], facts: readonly { key: string; value: string }[]): "bachelor" | "master" | undefined {
   for (const t of said) {
@@ -736,17 +740,21 @@ export function degreeLevelOf(said: readonly string[], facts: readonly { key: st
   // courses; then the level they are at now ("academic_level: Undergraduate"); a bare "course" or "degree" is the one they hold or are doing, so it comes last.
   const rank = (f: { key: string; value: string }): number => {
     const wanted = /prefer|target|intended|planned|desired/iu.test(f.key), now = /^(?:academic_level|education_level|grade|class|standard|current\w*)$/iu.test(f.key);
-    if (/^(?:study|degree)_?level$/iu.test(f.key) || (wanted && /level|degree/iu.test(f.key))) return 0;
+    if (/^(?:studylevel|degreelevel|levelofstudy)$/u.test(plainKey(f.key)) || (wanted && /level|degree/iu.test(f.key))) return 0;
     return now ? (AT_SCHOOL.test(f.value.normalize("NFC").toLowerCase()) ? 1 : 3) : wanted ? 2 : 4;
   };
-  const own = facts.filter((f) => /level|degree|study|class|grade|course|programme|program/iu.test(f.key));
+  // 31 Dec (w24, S-24): the level of the student's own application sheet (`DRAFT_LEVEL_KEY`, a closed word set by the route) counts right after a named study level.
+  const own = facts.filter((f) => f.key !== DRAFT_LEVEL_KEY && /level|degree|study|class|grade|course|programme|program/iu.test(f.key));
   // 31 Dec (S-24): the student's own shortlist, applications and journey plans name programmes: their level comes before the class; so does a wanted course that spells "master's" out.
   const record = (f: { key: string; value: string }): boolean => RECORD_KEY.test(f.key);
   const young = facts.some((f) => /^(?:academic_level|education_level|grade|class|standard|current_?(?:class|grade|standard|level|year|education\w*|stud\w*|academic\w*|qualification))$/iu.test(f.key) && YOUNG_CLASS.test(f.value.normalize("NFC")));
   const spelled = (f: { key: string; value: string }): boolean => /prefer|target|intended|planned|desired/iu.test(f.key) && /(?<![\p{L}\p{M}])(?:masters?|master['\u2019]s|postgraduate|post-graduate)(?![\p{L}\p{M}])/iu.test(f.value) && !RELATIVE.test(f.value) && !OTHER_PERSON.test(f.value) && feesLevel(f.value) === "master";
-  for (const r of [0, 0.5, 0.8, 1, 2, 3, 4]) {
+  for (const r of [0, 0.4, 0.5, 0.8, 1, 2, 3, 4]) {
     // a class 9 or 10 student's next degree is a bachelor's, whatever master's a list of theirs holds
-    const l = r === 0.5 ? recordLevel(facts) : own.filter((f) => !record(f) && (r === 0.8 ? spelled(f) : rank(f) === r)).map((f) => feesLevel(f.value)).find((x) => x !== undefined);
+    const l = r === 0.4 ? facts.filter((f) => f.key === DRAFT_LEVEL_KEY).map((f) => feesLevel(f.value)).find((x) => x !== undefined) : r === 0.5 ? recordLevel(facts) : own.filter((f) => !record(f) && (r === 0.8 ? spelled(f) : rank(f) === r)).map((f) => feesLevel(f.value)).find((x) => x !== undefined);
+    // 31 Dec (w24, S-24): the level the profile itself names as the student's level ("masters") is no lower than a course or a list row that spells a bachelor's: a master's student does not shop for one.
+    // A bachelor's the student named as the wanted level (rank 0) stands.
+    if (l === "bachelor" && r > 0.4 && !young && own.some((f) => /^(?:academiclevel|educationlevel|studylevel|degreelevel|levelofstudy|level)$/u.test(plainKey(f.key)) && f.value.trim().length <= 24 && feesLevel(f.value) === "master")) return "master";
     if (l !== undefined) return r > 0 && young ? "bachelor" : l;
   }
   return undefined;
@@ -999,7 +1007,13 @@ function pairFeeLines(pair: readonly CuratedFigure[], lang: Lang, text: string):
   const lead = { master: { en: "Official tuition for one year, international master's students:", "hi-Latn": "Ek saal ki official tuition fee, international master's students ke liye:", hi: "एक साल की आधिकारिक ट्यूशन फीस, अंतरराष्ट्रीय मास्टर्स छात्रों के लिए:" },
     bachelor: { en: "Official tuition for one year, international bachelor's students (not medicine):", "hi-Latn": "Ek saal ki official tuition fee, international bachelor's students ke liye (medicine nahi):", hi: "एक साल की आधिकारिक ट्यूशन फीस, अंतरराष्ट्रीय बैचलर्स छात्रों के लिए (मेडिसिन नहीं):" } }[level][lang];
   const mba = asksMba(level, text);
-  return [lead, ...pair.map((f) => {
+  // 31 Dec (w24, T-12): when one country's line is an average and the other's is only examples (or a range), the row label says so: the two are not the same kind of figure.
+  const kindOf = (f: CuratedFigure): "average" | "example" | "range" | undefined => f.id === "au_living_funds" && showsAuFees(level, text) ? "example" : f.id === "de_blocked_account" ? "range" : PAIR_FEES[f.id] ? (PAIR_FEES[f.id]![level].length === 1 ? "average" : "range") : undefined;
+  const kinds = pair.map((f) => ({ name: PAIR_SHORT[f.id]!.name[lang], kind: kindOf(f) })).filter((k) => k.kind !== undefined);
+  const word = { average: { en: "an average", "hi-Latn": "average", hi: "औसत" }, example: { en: "examples only", "hi-Latn": "sirf udaharan", hi: "सिर्फ़ उदाहरण" }, range: { en: "a range", "hi-Latn": "range", hi: "रेंज" } };
+  const kindNote = kinds.length === 2 && new Set(kinds.map((k) => k.kind)).size === 2 && kinds.some((k) => k.kind === "example") ? kinds.map((k) => `${k.name}: ${word[k.kind!][lang]}`).join("; ") : "";
+  const labelled = kindNote === "" ? lead : lead.endsWith("):") || lead.endsWith(")：") ? `${lead.slice(0, -2)}; ${kindNote}):` : `${lead.slice(0, -1)} (${kindNote}):`;
+  return [labelled, ...pair.map((f) => {
     const name = PAIR_SHORT[f.id]!.name[lang], fees = PAIR_FEES[f.id];
     if (f.id === "de_blocked_account") return `${name}: ${DE_FEES_SAY[lang]}`;
     if (f.id === "au_living_funds" && showsAuFees(level, text)) return `${name}: ${auFees(level, lang)}`;
@@ -1203,7 +1217,7 @@ const readOn = (asOf: string, lang: Lang): string => new Intl.DateTimeFormat(lan
  * 23 Dec (T-23, S-24): the two official amounts of a comparison as short lines, in rupees too, and what the student's own budget leaves for the fees. Code does the sum, so the
  * model never guesses one. The official pages are the reply's sources. A figure the reply already cites is left out (`shown`), and then so is the sum.
  */
-export function pairFigureLines(pair: readonly CuratedFigure[], shown: readonly CuratedFigure[], lang: Lang, budget?: string, text = ""): string {
+export function pairFigureLines(pair: readonly CuratedFigure[], shown: readonly CuratedFigure[], lang: Lang, budget?: string, text = "", stayRows: readonly string[] = []): string {
   if (isUkCaMba(pair, text)) return mbaTableLines(lang);
   const short = (f: CuratedFigure): PairShort => PAIR_SHORT[f.id]!;
   const cost = (f: CuratedFigure): number => short(f).year * RUPEES[short(f).cur]!;
@@ -1211,7 +1225,7 @@ export function pairFigureLines(pair: readonly CuratedFigure[], shown: readonly 
   const lines = shown.map((f) => `${short(f).name[lang]}: ${short(f).text[lang]}, ${about} ₹${lakhs(cost(f))} ${lakh} (${short(f).by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(f.asOf, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`);
   const own = budgetRupees(budget);
   const fit = own !== undefined && pair.length === 2 && shown.length === 2 ? pairBudgetLines(pair, lang, text, own, (f) => own - cost(f)) : [];
-  return [PAIR_LEAD[lang], ...lines, ...pairFeeLines(pair, lang, text), ...fit, { en: "(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "hi-Latn": "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", hi: "(रुपये 22 दिसंबर 2026 की दर पर, लगभग।)" }[lang]].join("\n");
+  return [PAIR_LEAD[lang], ...lines, ...pairFeeLines(pair, lang, text), ...stayRows, ...fit, { en: "(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "hi-Latn": "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", hi: "(रुपये 22 दिसंबर 2026 की दर पर, लगभग।)" }[lang]].join("\n");
 }
 /** 24 Dec (T-12, both graders): "Compare masters in computer science in Canada and Australia" had amounts on one device and none on the other. An open comparison of a degree gets the
  *  same two official lines each time. The whole message must be that one ask: anything more (a score, a ranking, work, course content, a feeling) is another question. */
@@ -1331,7 +1345,8 @@ export function pairOpenCompare(question: string, pair: readonly CuratedFigure[]
   if (rules.some((r) => r === undefined)) return undefined;
   const rows = pair.map((f, i) => ({ name: PAIR_SHORT[f.id]!.name[lang], live: PAIR_SHORT[f.id]!.year * RUPEES[PAIR_SHORT[f.id]!.cur]!, months: STAY_MONTHS[rules[i]!.id]![level], phrase: STAY_SHORT[rules[i]!.id]![level][lang] }));
   const low = rows[0]!.live <= rows[1]!.live ? rows[0]! : rows[1]!, longer = rows[0]!.months === rows[1]!.months ? undefined : rows[0]!.months > rows[1]!.months ? rows[0]! : rows[1]!;
-  const lead = dmy("The real differences between the two are cost and how long you can work after the degree.", "Dono mein asli fark do hain: kharcha, aur degree ke baad kitne samay tak kaam kar sakte hain.", "दोनों में असली फर्क दो हैं: खर्च, और डिग्री के बाद कितने समय तक काम कर सकते हैं।", lang);
+  // 31 Dec (w24, T-12): where the work period is the same in both, the opening line must not name it as a difference.
+  const lead = longer === undefined ? dmy("The main difference between the two is cost.", "Dono mein mukhya fark kharche ka hai.", "दोनों में मुख्य फर्क खर्च का है।", lang) : dmy("The real differences between the two are cost and how long you can work after the degree.", "Dono mein asli fark do hain: kharcha, aur degree ke baad kitne samay tak kaam kar sakte hain.", "दोनों में असली फर्क दो हैं: खर्च, और डिग्री के बाद कितने समय तक काम कर सकते हैं।", lang);
   const why = longer === undefined ? dmy(`${low.name} has the lower living money, and the work period can be as long in both.`, `${low.name} mein rehna sasta hai, aur kaam karne ka samay dono mein utna hi lamba ho sakta hai.`, `${low.name} में रहना सस्ता है, और काम करने का समय दोनों में उतना ही लंबा हो सकता है।`, lang)
     : longer === low ? dmy(`${low.name} has the lower living money and the longer work period.`, `${low.name} mein rehna sasta hai aur kaam karne ka samay bhi lamba hai.`, `${low.name} में रहना सस्ता है और काम करने का समय भी लंबा है।`, lang)
     : dmy(`${low.name} has the lower living money; ${longer.name} has the longer work period.`, `${low.name} mein rehna sasta hai; ${longer.name} mein kaam karne ka samay lamba hai.`, `${low.name} में रहना सस्ता है; ${longer.name} में काम करने का समय लंबा है।`, lang);
@@ -1339,6 +1354,15 @@ export function pairOpenCompare(question: string, pair: readonly CuratedFigure[]
   const lines = rows.map((r, i) => `${r.name}: ${lengths === undefined ? "" : `${lengths[i]!.say[lang]}; ${then} `}${r.phrase}${lang === "hi" ? "।" : "."}`);
   const sources: Source[] = [...(lengths === undefined ? [] : pair.map((f, i): Source => ({ id: `len-${f.id}`, kind: "web", title: lengths[i]!.title, url: lengths[i]!.url }))), ...rules.map((r) => workSource(r!))];
   return { message: [`${lead} ${why}`, ...lines].join("\n"), question: PAIR_OPEN_QUESTION[lang], sources };
+}
+/** 31 Dec (w24, T-12): under an open degree comparison the table carries the checked stay rule of each country as its own row (STAY_SHORT, from STAY_RULES), so the work period is in the table too. Same gate as
+ *  `pairOpenCompare`; an empty list when that card is not drawn. */
+export function pairOpenStayRows(question: string, pair: readonly CuratedFigure[], feeText: string, lang: Lang): string[] {
+  const t = (question ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, ""), level = feesLevel(feeText);
+  if (pair.length !== 2 || level === undefined || !openDegreeCompare(t) || pair.some((f) => PAIR_SHORT[f.id] === undefined || LEAN_STAY_RULE[f.id] === undefined)) return [];
+  const rules = pair.map((f) => STAY_RULES.find((r) => r.id === LEAN_STAY_RULE[f.id]));
+  if (rules.some((r) => r === undefined)) return [];
+  return [dmy("After the degree, how long you can work:", "Degree ke baad kitne samay tak kaam kar sakte hain:", "डिग्री के बाद कितने समय तक काम कर सकते हैं:", lang), ...pair.map((f, i) => `${PAIR_SHORT[f.id]!.name[lang]}: ${STAY_SHORT[rules[i]!.id]![level][lang]}`)];
 }
 /**
  * 30 Dec (w21, T-24): "Germany or Ireland for computer science?" is a checked open-pick card, then "I prefer English-speaking countries" (or lower cost, or work after the degree) a checked lean
@@ -1618,14 +1642,15 @@ function mbaTableLines(lang: Lang): string {
     `- ${dmy("Tuition", "Tuition", "ट्यूशन", lang)}: ${about} ${rr(Math.min(...m.ukFee), Math.max(...m.ukFee))} (${ex}; ${dmy("each university's own page", "har university ka apna page", "हर यूनिवर्सिटी का अपना पेज", lang)}, ${chk})`,
     `- ${dmy("Living", "Rehna", "रहना", lang)}: ${about} ${rs(m.ukLive)} (${dmy("£1,203 a month for 9 months, outside London", "London ke bahar £1,203 mahina, 9 mahine ke liye", "लंदन के बाहर £1,203 महीना, 9 महीने के लिए", lang)}, GOV.UK, ${chkOn("uk_living_funds")})`,
     `- ${dmy("Total", "Kul", "कुल", lang)}: ${about} ${rr(m.ukTot[0], m.ukTot[1])}`,
-    dmy("Canada (the first year):", "Canada (pehla saal):", "कनाडा (पहला साल):", lang),
+    // 31 Dec (w24, T-23): the header says how long the Canadian course is (the checked EduCanada line), so "first year" is not read as the whole course.
+    dmy(`Canada (the first year; ${PAIR_LENGTH.ca_living_funds!.say.en}, so a second year may add to this):`, `Canada (pehla saal; ${PAIR_LENGTH.ca_living_funds!.say["hi-Latn"]}, isliye doosra saal bhi lag sakta hai):`, `कनाडा (पहला साल; ${PAIR_LENGTH.ca_living_funds!.say.hi}, इसलिए दूसरा साल भी लग सकता है):`, lang),
     `- ${dmy("Tuition", "Tuition", "ट्यूशन", lang)}: ${dmy("average", "average", "औसत", lang)} ${rs(m.caFee)} (CAN$${MBA_CA_FEE.toLocaleString("en-US")} ${dmy("for a regular MBA, Statistics Canada, released 16 Sep 2026", "regular MBA ke liye, Statistics Canada, 16 Sep 2026 ko jaari", "सामान्य MBA के लिए, Statistics Canada, 16 सितंबर 2026 को जारी", lang)}, ${chk})`,
     `- ${dmy("Living", "Rehna", "रहना", lang)}: ${about} ${rs(m.caLive)} (${PAIR_SHORT.ca_living_funds!.text[lang]}, Canada.ca, ${chkOn("ca_living_funds")})`,
     `- ${dmy("Total", "Kul", "कुल", lang)}: ${about} ${rs(m.caTot)} ${dmy("for the first year alone", "sirf pehle saal ka", "सिर्फ़ पहले साल का", lang)}`,
     dmy("(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", "(रुपये 22 दिसंबर 2026 की दर पर, लगभग।)", lang),
   ].join("\n");
 }
-const mbaSources = (): Source[] => [{ id: "mba-ca-statcan", kind: "web", title: "Statistics Canada: tuition fees, international students (table 37-10-0006-01)", url: MBA_CA_URL },
+const mbaSources = (): Source[] => [{ id: "len-ca_living_funds", kind: "web", title: PAIR_LENGTH.ca_living_funds!.title, url: PAIR_LENGTH.ca_living_funds!.url }, { id: "mba-ca-statcan", kind: "web", title: "Statistics Canada: tuition fees, international students (table 37-10-0006-01)", url: MBA_CA_URL },
   ...MBA_UK_EXAMPLES.map((x, i): Source => ({ id: `mba-uk-${i}`, kind: "web", title: `${x.at}: MBA fees`, url: x.url }))];
 /** Did the student say whether the budget is per year or for the whole course? */
 const BUDGET_PER_YEAR = /(?<![\p{L}\p{M}])(?:(?:lakhs?|crores?|rupees?|rs\.?|inr|लाख|करोड़)\s*(?:(?:per|a|each|every|ek|har|prati|प्रति|हर|एक)\s*)?(?:year|yr|saal|sal|साल|वर्ष)|(?:per|each|every|har|प्रति|हर)\s+(?:year|saal|साल|वर्ष)|yearly|annual\w*|salana|saalana|सालाना)(?![\p{L}\p{M}])/iu;

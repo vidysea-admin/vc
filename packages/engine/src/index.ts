@@ -84,4 +84,4 @@ export * from "./ingest/index.js";
 export * from "./tools/navigate.js";
 
 // 29 Dec: the chat API draws two or three fixed answer buttons (which draft, change the country) with the same Chips surface the engine uses.
-export { chipsOnlyUi, settledCountry } from "./tools/catalog.js";
+export { chipsOnlyUi, degreeLevelOf, settledCountry } from "./tools/catalog.js";

@@ -193,7 +193,7 @@ test("23 Dec: a follow-up on the same two countries does not print the figures a
 test("24 Dec: a comparison that names a level gets the official yearly tuition; a country without a figure is said so", async () => {
   const t12 = await guest("Both take one to two years.")("Compare masters in computer science in Canada and Australia for an Indian student");
   const m = t12.response.message ?? "";
-  assert.match(m, /Official tuition for one year, international master's students:\nCanada: average CAN\$24,028, about ₹15\.5 lakh \(EduCanada, checked 24 Dec 2026\)\nAustralia: no range is published; two examples for a Master of IT \(other subjects differ\): Southern Cross University AUD 26,000 \(about ₹[\d.]+ lakh\), University of Melbourne AUD 64,000 \(about ₹[\d.]+ lakh\) \(Study Australia, checked 28 Dec 2026\)/u, m);
+  assert.match(m, /Official tuition for one year, international master's students \(Canada: an average; Australia: examples only\):\nCanada: average CAN\$24,028, about ₹15\.5 lakh \(EduCanada, checked 24 Dec 2026\)\nAustralia: no range is published; two examples for a Master of IT \(other subjects differ\): Southern Cross University AUD 26,000 \(about ₹[\d.]+ lakh\), University of Melbourne AUD 64,000 \(about ₹[\d.]+ lakh\) \(Study Australia, checked 28 Dec 2026\)/u, m);
   assert.equal(t12.response.sources.filter((x) => x.url?.startsWith("https://search.studyaustralia.gov.au/course/master-of-information-technology/")).length, 2, "each example has its own page");
   assert.ok(t12.response.sources.some((x) => x.url?.startsWith("https://www.educanada.ca/")), JSON.stringify(t12.response.sources));
   const t23 = (await guest(LEANS)(T23)).response.message ?? "";

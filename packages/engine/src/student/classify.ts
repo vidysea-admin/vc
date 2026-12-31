@@ -5011,6 +5011,8 @@ export const StudentTurnInputSchema = z.discriminatedUnion("mode", [
       memory:InternalMemorySchema.optional(),
       /** 29 Dec (S-28). Internal only, set by the route: the student's own details that wait for a yes, from any of their chats. Named in "what do you remember", never sent to a model. */
       waitingFacts: z.array(z.object({ key: z.string().min(1).max(128), value: z.string().min(1).max(1000) }).strict()).max(10).optional(),
+      /** 31 Dec (S-24). Internal only, set by the route: the study level the student's newest application sheet names, one closed word. */
+      draftLevel: z.enum(["bachelor", "master"]).optional(),
       /** 30 Dec (S-27). Internal only, set by the route: the topic this student brought over from PathLynks, a closed label. It answers "what was I asking there?", never sent to a model. */
       carriedTopic: z.string().regex(/^[A-Za-z][A-Za-z0-9 .&'()-]{0,159}$/).optional(),
       // Internal only. Never accepted from the widget or passed to a model.
