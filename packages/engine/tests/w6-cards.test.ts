@@ -61,7 +61,7 @@ test("6: Hinglish and Hindi chip labels are natural phrases", () => {
   assert.ok(questionChips("career", "hi-Latn").some((c) => c.label === "Stream kaise chunein?"));
 });
 test("5: a first decided question never stands bare: one plain sentence comes first", async () => {
-  const text = "I want to do a masters but I don't know where";
+  const text = "Which masters should I do and where"; // 31 Dec (w30 T-22): "I don't know where" has its own checked card now (w24-guides)
   const decided = { intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "ask_why", searchText: null, countries: [], question: "What do you want this degree to lead to?", options: ["Higher studies or research", "High-paying corporate jobs"], picks: [], about: "none" };
   const echo = (r: unknown) => ({ verdict: "general", masked: (r as { question: string }).question.replace(/^<<<GUEST_QUESTION\n/, "").replace(/\nGUEST_QUESTION>>>$/, ""), reason: "x" });
   const judge = new MockProvider({ responses: { "guest-privacy-judge": echo as never } });

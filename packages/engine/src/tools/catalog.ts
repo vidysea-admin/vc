@@ -1764,15 +1764,15 @@ function mbaLean(lang: Lang, own: number, text: string): PairLean {
   const [uLow, uHigh] = m.ukTot, ukR = uLow === uHigh ? rs(uLow) : rr(uLow, uHigh), gap = uLow - own, small = gap <= 500_000;
   const ukCase = own >= m.caTot ? "both" : own >= uHigh ? "uk" : own >= uLow ? "edge" : gap > 1_000_000 ? "far" : "short";
   const bothFull = span === "year" || own >= 2 * m.caTot, atHigh = lakhs(uHigh) === lakhs(own);
-  // 31 Dec (w30 T-23): the opening is two or three connected sentences (the verdict, the UK money with the plain note that its two examples are lower-fee ones, then Canada with what it offers after the course), not note-like lines; every figure is the same.
+  // 31 Dec (w30 T-23): the opening is two or three connected sentences (the verdict, the UK money with the plain note that its two examples are lower-fee ones, then Canada), each on its own line so the phone shows no wall of text, then one line on work after the course; every figure is the same.
   const note = dmy("these are two lower-fee examples, and many schools charge more", "yeh kam fees wale do udaharan hain, aur kai schools isse zyada fees lete hain", "ये कम फीस वाले दो उदाहरण हैं, और कई स्कूल इससे ज़्यादा फीस लेते हैं", lang);
   const first = {
     both: [dmy(`${bothFull ? `Your ${B} covers both, so the money does not decide between them.` : `Your ${B} covers the whole UK course, and in Canada the first year.`}`,
       `${bothFull ? `${B} mein dono aa jaate hain, isliye paisa dono mein se ek chunne ki wajah nahi banta.` : `${B} mein UK ka poora course aa jaata hai, aur Canada ka pehla saal.`}`,
       `${bothFull ? `${B} में दोनों आ जाते हैं, इसलिए पैसा दोनों में से एक चुनने की वजह नहीं बनता।` : `${B} में यूके का पूरा कोर्स आ जाता है, और कनाडा का पहला साल।`}`, lang),
-    dmy(`The whole one-year UK MBA is about ${ukR} (${note}), and Canada's first year about ${rs(m.caTot)}.`,
-      `UK ka poora ek saal ka MBA lagbhag ${ukR} hai (${note}) aur Canada ka pehla saal lagbhag ${rs(m.caTot)} hai.`,
-      `यूके का पूरा एक साल का MBA लगभग ${ukR} है (${note}) और कनाडा का पहला साल लगभग ${rs(m.caTot)} है।`, lang)],
+    dmy(`The whole one-year UK MBA is about ${ukR} with living; ${note}.`,
+      `UK ka poora ek saal ka MBA rehne ke saath lagbhag ${ukR} padta hai; ${note}.`,
+      `यूके का पूरा एक साल का MBA रहने के साथ लगभग ${ukR} पड़ता है; ${note}।`, lang)],
     uk: [dmy(`With ${B}, the UK fits.`, `${B} mein UK aa jaata hai.`, `${B} में यूके आ जाता है।`, lang),
       dmy(`A one-year MBA there costs about ${ukR} for the whole course, with living; ${note}.`,
         `Wahan ek saal ka MBA rehne ke saath poore course ke liye lagbhag ${ukR} padta hai; ${note}.`,
@@ -1791,16 +1791,16 @@ function mbaLean(lang: Lang, own: number, text: string): PairLean {
         `यूके में एक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ${ukR} पड़ता है, ${B} से कम से कम लगभग ${rs(gap)} ज़्यादा; ${note}।`, lang)],
   }[ukCase];
   const help = ukCase !== "far" ? "" : dmy("What could help: a scholarship, a higher budget, or a lower-fee course.", "Kya madad karega: scholarship, zyada budget ya kam fees wala course.", "क्या मदद करेगा: स्कॉलरशिप, ज़्यादा बजट या कम फीस वाला कोर्स।", lang);
-  const next = span === "year" ? dmy("A second year, if the course has one, is paid again from the same yearly budget.", "Agar doosra saal ho to uska kharcha usi saalana budget se alag dena hoga.", "अगर दूसरा साल हो तो उसका खर्च उसी सालाना बजट से अलग देना होगा।", lang) : dmy("If the course runs a second year, its cost is extra.", "Aur doosra saal ho to uska kharcha alag.", "और दूसरा साल हो तो उसका खर्च अलग।", lang);
+  const next = span === "year" ? dmy("A second year, if the course has one, is paid again from the same yearly budget.", "Agar doosra saal ho to uska kharcha usi saalana budget se alag dena hoga.", "अगर दूसरा साल हो तो उसका खर्च उसी सालाना बजट से अलग देना होगा।", lang) : dmy("If the course runs a second year, its cost is extra.", "Agar doosra saal ho to uska kharcha alag hoga.", "अगर दूसरा साल हो तो उसका खर्च अलग होगा।", lang);
   const above = ukCase === "both" ? "" : dmy(`, above your ${B}`, `, jo aapke ${B} se zyada hai`, `, जो आपके ${B} से ज़्यादा है`, lang);
   const ca = STAY_RULES.find((r) => r.id === "ca_stay")!, uk = STAY_RULES.find((r) => r.id === "uk_stay")!, cs = STAY_SHORT.ca_stay!.master[lang], us = STAY_SHORT.uk_stay!.master[lang];
-  const caLine = dmy(`In Canada the first year alone is about ${rs(m.caTot)} (average fee ${rs(m.caFee)} plus living ${rs(m.caLive)})${above}; after the course it offers ${cs}.`,
-    `Canada mein sirf pehla saal hi lagbhag ${rs(m.caTot)} hai (average fee ${rs(m.caFee)} aur rehna ${rs(m.caLive)})${above}; course ke baad wahan yeh milta hai: ${cs}.`,
-    `कनाडा में सिर्फ़ पहला साल ही लगभग ${rs(m.caTot)} है (औसत फीस ${rs(m.caFee)} और रहना ${rs(m.caLive)})${above}; कोर्स के बाद वहाँ यह मिलता है: ${cs}।`, lang);
-  const ukStay = dmy(`In the UK: ${us} (official rules, checked 27 Dec 2026).`, `UK mein: ${us} (official rules, 27 Dec 2026 ko dekha).`, `यूके में: ${us} (आधिकारिक नियम, 27 दिसंबर 2026 को देखा)।`, lang);
+  const caLine = dmy(`In Canada the first year alone is about ${rs(m.caTot)} (average fee ${rs(m.caFee)} plus living ${rs(m.caLive)})${above}.`,
+    `Canada mein sirf pehla saal hi lagbhag ${rs(m.caTot)} hai (average fee ${rs(m.caFee)} aur rehna ${rs(m.caLive)})${above}.`,
+    `कनाडा में सिर्फ़ पहला साल ही लगभग ${rs(m.caTot)} है (औसत फीस ${rs(m.caFee)} और रहना ${rs(m.caLive)})${above}।`, lang);
+  const work = dmy(`For work after the course, Canada offers ${cs}, and the UK ${us} (official rules, checked 27 Dec 2026).`, `Course ke baad kaam ke liye Canada mein ${cs}, aur UK mein ${us} milta hai (official rules, 27 Dec 2026 ko dekha).`, `कोर्स के बाद काम के लिए कनाडा में ${cs}, और यूके में ${us} मिलता है (आधिकारिक नियम, 27 दिसंबर 2026 को देखा)।`, lang);
   const ask = span === undefined ? dmy(`Is the ${plain} for the whole course, or could a scholarship or loan add to it?`, `Kya ye ${plain} poore course ke liye hain, ya scholarship ya loan se isme kuch aur jud sakta hai?`, `क्या ये ${plain} पूरे कोर्स के लिए हैं, या स्कॉलरशिप या लोन से इसमें कुछ और जुड़ सकता है?`, lang)
     : dmy("Could a scholarship or an education loan add to it?", "Kya scholarship ya education loan se isme kuch aur jud sakta hai?", "क्या स्कॉलरशिप या एजुकेशन लोन से इसमें कुछ और जुड़ सकता है?", lang);
-  return { message: [[...first, caLine].join(" "), [next, ukStay].join(" "), ...(help === "" ? [] : [help]), "", ask].join("\n"), ...(ukCase === "both" || ukCase === "far" ? {} : { lean: "uk_living_funds" }), sources: [workSource(ca), workSource(uk)], asksLevel: false, ownQuestion: true, chips: [ukScholarshipChip(lang), ...questionChips("fund", lang).slice(1)] };
+  return { message: [...first, [caLine, next].join(" "), work, ...(help === "" ? [] : [help]), "", ask].join("\n"), ...(ukCase === "both" || ukCase === "far" ? {} : { lean: "uk_living_funds" }), sources: [workSource(ca), workSource(uk)], asksLevel: false, ownQuestion: true, chips: [ukScholarshipChip(lang), ...questionChips("fund", lang).slice(1)] };
 }
 /** 31 Dec (live T-23): the scholarship button of the MBA answer names the country nearer the budget and the level, so the checked UK list answers; the general wording was answered with school scholarships in India. */
 const ukScholarshipChip = (lang: Lang): { label: string; ask: string } => ({

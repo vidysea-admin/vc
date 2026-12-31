@@ -94,7 +94,8 @@ for (const lang of ["en", "hi-Latn", "hi"] as const) test(`w22 T-23 (${lang}): b
   const note = lines.findIndex((l) => /^\((?:Rupee amounts are rounded|Rupaye |रुपये )[^()]*\)$/u.test(l));
   assert.ok(note > 0, `the rate note stands alone on its line\n${m}`);
   assert.match(lines[note - 1]!, /^- (?:Total|Kul|कुल): /u, "the note follows the last table row, with no sentence between");
-  for (const l of lines) assert.ok(l.length <= 160 || l.includes("https://"), `no long line: ${l}`);
+  // 31 Dec (w30): the lines above the table are whole sentences now, one country each; the table and the lines after it stay short.
+  for (const [i, l] of lines.entries()) assert.ok(l.length <= (i < 4 ? 260 : 160) || l.includes("https://"), `no long line: ${l}`);
   assert.deepEqual(a.chips, b.chips, "same chips on a second run (desktop and phone)");
   assert.ok(a.chips.length >= 2 && a.chips.length <= 3, JSON.stringify(a.chips));
   // 31 Dec (live): the scholarship button was answered with school scholarships in India; its question now names the UK and the level and the checked UK list answers it.
