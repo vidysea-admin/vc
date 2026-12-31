@@ -3031,3 +3031,65 @@ test("w19 S-31: no presumed failure, the extra lines read as a sentence, the ess
     } finally { w.cleanup(); }
   }
 });
+
+// ---------------------------------------------------------------------------
+// 31 Dec (w22, S-31): the application ask is the sheet on every device; the outline names the project and quotes what the student told
+// ---------------------------------------------------------------------------
+test("w22 draft: an ask for the application that names no essay gives the sheet whatever the essay flag says; one that names the essay keeps the outline", async () => {
+  const cases: [string, string | undefined, boolean][] = [
+    ["Help me draft my application for a masters in computer science at TU Munich. Draft only, do not submit anything.", "en", false],
+    ["mera application form ka draft taiyar karo, TU Munich ke liye", "hinglish", false],
+    ["मेरा आवेदन ड्राफ्ट तैयार कीजिए, टीयू म्यूनिख के लिए", "hi", false],
+    ["Write my SOP for my application to TU Munich from what you know about me", "en", true],
+    ["application ke liye mera SOP likhne mein madad karo", "hinglish", true],
+  ];
+  for (const [text, lang, outline] of cases) for (const essay of [true, undefined] as const) {
+    const { w, say, known } = await draftWorld();
+    try {
+      await known("target_country", "Germany");
+      const told = "drone building project, The battery died after 2 minutes, so I used a lighter frame"; await say(`add my project: ${told}`, { draftOp: "change", draftValues: [{ key: "projects", value: told }] });
+      const r = await say(text, { draftOp: "open", ...(lang ? { lang } : {}), ...(essay ? { draftEssay: true as const } : {}) });
+      assert.equal(r.status, 200, r.body);
+      // The outline always has the "1." opening line; the sheet always lists the projects line.
+      assert.equal(/\n1\. |\n1\. शुरुआत|Shuruaat/u.test(r.message), outline && essay === true || outline && /SOP|essay/iu.test(text), `${text} / essay=${essay}\n${r.message}`);
+      if (!outline) assert.match(r.message, /Projects: drone building project|Prōjects|Project|प्रोजेक्ट|projects/iu, r.message);
+    } finally { w.cleanup(); }
+  }
+});
+
+test("w22 draft: the outline says the project's short name, quotes what the student told, and asks only for what is missing", async () => {
+  const ask = "What would you fill in for my statement of purpose, from what you know about me?";
+  const words = Array.from({ length: 40 }, (_, i) => `w${"x".repeat(i % 5)}rd${i}`).join(" ");
+  const table: { project: string; lang?: string; ask?: string; has: RegExp[]; not?: RegExp[] }[] = [
+    { project: "drone building project, The battery died after 2 minutes, so I used a lighter frame",
+      has: [/2\. What you have done: your drone building project\. You told me: "The battery died after 2 minutes, so I used a lighter frame"\n/, /Start with point 2: say in two lines what you learnt from that change\./],
+      not: [/hardest part of your/, /project, The/] },
+    { project: "drone building project", has: [/2\. What you have done: drone building project\n/, /hardest part of your drone building project and what you changed/] },
+    { project: "drone project, line follower robot", has: [/hardest part of your drone project and what you changed/], not: [/You told me/] },
+    { project: `solar tracker project, ${words}`, has: [/2\. What you have done: your solar tracker project\. You told me: "w/, /hardest part of your solar tracker project/] },
+    { project: "I built a robot that follows a black line on the floor", has: [/hardest part of your project|one thing you did in your project/], not: [/You told me/, /your I built/] },
+    { project: "ड्रोन बनाने का प्रोजेक्ट, बैटरी दो मिनट ही चली, इसलिए मैंने हल्का फ्रेम इस्तेमाल किया", lang: "hi", ask: "मेरे एसओपी में आप क्या भरेंगे, जो आप मेरे बारे में जानते हैं?",
+      has: [/आपने बताया: "बैटरी दो मिनट ही चली, इसलिए मैंने हल्का फ्रेम इस्तेमाल किया"/, /बिंदु 2 से शुरू कीजिए: दो लाइनों में बताइए कि उस बदलाव से आपने क्या सीखा।/] },
+    { project: "drone project, battery died so I changed the frame to a lighter one", lang: "hinglish", ask: "mere SOP mein kya bharoge, jo aap mere baare mein jaante ho?",
+      has: [/Aapne bataya: "battery died so I changed the frame to a lighter one"/, /Point 2 se shuru kijiye: do lines mein bataiye/] },
+  ];
+  for (const row of table) for (const essay of [true, false]) {
+    const { w, say, known } = await draftWorld();
+    try {
+      await known("target_country", "Germany");
+      const saved = await say(`${row.lang === "hi" ? "मेरे ड्राफ्ट में प्रोजेक्ट जोड़ें:" : row.lang === "hinglish" ? "mera project add karo:" : "add my project:"} ${row.project}`, { draftOp: "change", ...(row.lang ? { lang: row.lang } : {}), draftValues: [{ key: "projects", value: row.project }] });
+      assert.match(saved.message, /version 1|वर्शन 1|Version 1|version 1/iu, `${row.project}: ${saved.message}`);
+      const r = await say(row.ask ?? ask, { draftOp: "open", ...(row.lang ? { lang: row.lang } : {}), ...(essay ? { draftEssay: true as const } : {}) });
+      assert.equal(r.status, 200, r.body);
+      for (const l of r.message.split("\n").filter((x) => /^\d\. /u.test(x))) assert.ok(l.length <= 160, `line over 160: ${l}`);
+      assert.ok(r.message.includes("2. ") || r.message.includes("2. "), r.message);
+      for (const re of row.has) assert.match(r.message, re, r.message);
+      for (const re of row.not ?? []) assert.doesNotMatch(r.message, re, r.message);
+      // No cut falls inside a word: what stands before a "..." is the start of the told text, ending at a space of it.
+      for (const m of r.message.matchAll(/([^\s"]+(?: [^\s"]+)*)\.\.\./gu)) {
+        const before = m[1]!, tail = before.split(" ").pop()!;
+        assert.ok(row.project.split(/\s+/u).some((x) => x === tail || x === `${tail},`) || tail.length === 0, `cut inside a word: ${m[0]}`);
+      }
+    } finally { w.cleanup(); }
+  }
+});

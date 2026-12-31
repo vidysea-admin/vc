@@ -54,6 +54,7 @@ export {
   lineFor,
   REMEMBER_LINES,
   DRAFT_LINES,
+  toldParts,
   DRAFT_FORM_LINES,
   DRAFT_LABELS,
   DRAFT_DOCUMENT_STATUS,

@@ -4553,6 +4553,14 @@ export const APPLICATION_OTHER_PLACE_RE = /\b(?:universit(?:y|ies|aet|ät)|colle
 export const APPLICATION_CHANGE_RE = /\b(?:instead|switch(?:ing)?\s+to|rather|prefer|change\s+to|seems?\s+better|better\s+option|ki\s+jagah|badle\s+mein)\b/iu;
 export const APPLICATION_NOT_STUDY_RE = /\b(?:procedures?|operating|lab|laboratory|safety|workplace|factory|machine|process)\b/iu;
 export const APPLICATION_DOC_RE = /\b(?:statement\s+of\s+purpose|sop|personal\s+statement|motivation\s+letter|letter\s+of\s+motivation|cover\s+letter|lor|letters?\s+of\s+recommendation|recommendation\s+letter|application\s+essay)\b/iu;
+/** 31 Dec (w22, S-31): an ask that names the application or its form and no essay, SOP, statement, letter, opening or ending in the student's own words is about the sheet,
+ *  whatever the model's essay flag says. A safety floor in code; an ask that names the essay keeps the essay path. Carried-over text behind the message is not the student's wording. */
+const APPLICATION_NAMED_RE = /\b(?:applications?|app\s+form|forms?|applying|apply|avedan|arzi|arji)\b|आवेदन|एप्लिकेशन|एप्लीकेशन|फ़ॉर्म|फॉर्म|अर्जी/iu;
+const ESSAY_NAMED_RE = /\b(?:essays?|sops?|statements?|purpose|letters?|lors?|openings?|endings?|intro|introduction|conclusion|paragraphs?|motivation|nibandh|shuruaat|starting\s+line|closing)\b|निबंध|एसओपी|स्टेटमेंट|पत्र|लेटर|पैराग्राफ|शुरुआती|समापन|मोटिवेशन|मक़सद का बयान/iu;
+export function applicationAskNamesNoEssay(text: string): boolean {
+  const own = text.split(' (follow-up to: "')[0]!.split(" (about the earlier question: ")[0]!.normalize("NFC");
+  return APPLICATION_NAMED_RE.test(own) && !ESSAY_NAMED_RE.test(own);
+}
 /**
  * S-31 turn 2: the newest earlier turn that names exactly one known university (closed list) gives its name and country. Review A: a bare
  * country never crosses here (a name like "India Sharma" or an address like "Georgia Avenue" read as one), and a turn about someone else, family
