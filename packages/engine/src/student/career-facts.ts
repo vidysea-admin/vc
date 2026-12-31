@@ -592,7 +592,7 @@ const SPORTS_REPLY = {
       "- Coach: NSNIS Patiala Diploma in Sports Coaching, which usually needs a degree and a record in national or university events\n" +
       "- Sports science: physiotherapy or physical education\n" +
       "- Management and media: sports management or sports journalism\n\n" +
-      "SAI Training Centres take players aged 10 to 18 through selection trials. For the coaching diploma, class 12 is enough only for top-level (Olympic or world-level) players; age 21 to 45.",
+      "SAI Training Centres take players aged 10 to 18 through selection trials. The coaching diploma is for ages 21 to 45. With only class 12, only top-level (Olympic or world-level) players can join it.",
     ask: "Do you want to play, or work around sport, like coaching or management?",
     chips: [{ label: "I want to play", ask: "I want to play sports. How do I start?" }, { label: "Coaching", ask: "How do I become a sports coach?" }, { label: "Sports management", ask: "What does a career in sports management involve?" }],
   },
@@ -602,7 +602,7 @@ const SPORTS_REPLY = {
       "- Coach: Diploma in Sports Coaching (NSNIS Patiala); aam taur par degree aur national ya university events ka record chahiye\n" +
       "- Sports science: physiotherapy ya physical education\n" +
       "- Management aur media: sports management ya sports journalism\n\n" +
-      "SAI Training Centres 10 se 18 saal ke players ko selection trials se lete hain. Coaching diploma ke liye class 12 sirf top-level (Olympic ya world-level) players ke liye kaafi hai; umar 21 se 45 saal.",
+      "SAI Training Centres 10 se 18 saal ke players ko selection trials se lete hain. Coaching diploma 21 se 45 saal ki umar ke liye hai. Sirf class 12 ke saath ismein sirf top-level (Olympic ya world-level) players aa sakte hain.",
     ask: "Kya aap khud khelna chahte hain, ya khel ke aaspaas kaam karna, jaise coaching ya management?",
     chips: [{ label: "Mujhe khelna hai", ask: "Mujhe sports khelna hai. Kaise shuru karun?" }, { label: "Coaching", ask: "Sports coach kaise bante hain?" }, { label: "Sports management", ask: "Sports management mein career kaisa hota hai?" }],
   },
@@ -612,7 +612,7 @@ const SPORTS_REPLY = {
       "- कोच: नेताजी सुभाष राष्ट्रीय खेल संस्थान, पटियाला (NSNIS) का स्पोर्ट्स कोचिंग डिप्लोमा; आमतौर पर डिग्री और राष्ट्रीय या यूनिवर्सिटी स्तर का रिकॉर्ड चाहिए\n" +
       "- फ़िज़ियो / फिज़िकल एजुकेशन: फ़िज़ियोथेरेपी और फिज़िकल एजुकेशन की पढ़ाई\n" +
       "- मैनेजमेंट / मीडिया: स्पोर्ट्स मैनेजमेंट और स्पोर्ट्स जर्नलिज़्म\n\n" +
-      "भारतीय खेल प्राधिकरण (SAI) के ट्रेनिंग सेंटर 10 से 18 साल के खिलाड़ियों को सेलेक्शन ट्रायल से लेते हैं। कोचिंग डिप्लोमा के लिए 12वीं पास होना सिर्फ़ शीर्ष (ओलंपिक या विश्व स्तर) के खिलाड़ियों के लिए काफ़ी है; उम्र 21 से 45 साल।",
+      "भारतीय खेल प्राधिकरण (SAI) के ट्रेनिंग सेंटर 10 से 18 साल के खिलाड़ियों को सेलेक्शन ट्रायल से लेते हैं। कोचिंग डिप्लोमा 21 से 45 साल की उम्र के लिए है। सिर्फ़ 12वीं पास हो, तो इसमें केवल ओलंपिक या विश्व स्तर के खिलाड़ी आ सकते हैं।",
     ask: "क्या आप खुद खेलना चाहते हैं, या खेल के आसपास काम करना चाहते हैं, जैसे कोचिंग या मैनेजमेंट?",
     chips: [{ label: "मुझे खेलना है", ask: "मुझे खेलना है। कैसे शुरू करूँ?" }, { label: "कोचिंग", ask: "स्पोर्ट्स कोच कैसे बनते हैं?" }, { label: "स्पोर्ट्स मैनेजमेंट", ask: "स्पोर्ट्स मैनेजमेंट में करियर कैसा होता है?" }],
   },
@@ -626,17 +626,17 @@ const SPORTS_COACH_BODY = [
 const SPORTS_COACH_RE = new RegExp(String.raw`^(?:${SPORTS_COACH_BODY})$`, "iu");
 const SPORTS_COACH = {
   en: {
-    text: "One national course is the NSNIS Patiala Diploma in Sports Coaching: it usually needs a degree and a record in national or university events; class 12 is enough only for top-level (Olympic or world-level) players; age 21 to 45\n" +
+    text: "One national course is the NSNIS Patiala Diploma in Sports Coaching: it usually needs a degree and a record in national or university events; ages 21 to 45; with only class 12, only top-level (Olympic or world-level) players can join\n" +
       "Until then: keep playing in school, university and state events, since that record is what the course asks for, and help a coach at your school or club to see if you like the work",
     ask: "Which sport do you play or follow most?",
   },
   hl: {
-    text: "Ek national course NSNIS Patiala ka Diploma in Sports Coaching hai: iske liye aam taur par degree aur national ya university events ka record chahiye; class 12 sirf top-level (Olympic ya world-level) players ke liye kaafi hai; umar 21 se 45 saal\n" +
+    text: "Ek national course NSNIS Patiala ka Diploma in Sports Coaching hai: iske liye aam taur par degree aur national ya university events ka record chahiye; umar 21 se 45 saal; sirf class 12 ke saath sirf top-level (Olympic ya world-level) players aa sakte hain\n" +
       "Tab tak: school, university aur state ke events mein khelte rahein, kyunki course yahi record maangta hai, aur apne school ya club ke coach ki madad karke dekhein ki yeh kaam pasand aata hai ya nahi",
     ask: "Aap kaunsa sport sabse zyada khelte ya follow karte hain?",
   },
   hi: {
-    text: "एक राष्ट्रीय कोर्स नेताजी सुभाष राष्ट्रीय खेल संस्थान, पटियाला (NSNIS) का स्पोर्ट्स कोचिंग डिप्लोमा है: इसके लिए आमतौर पर डिग्री और राष्ट्रीय या यूनिवर्सिटी स्तर के मुकाबलों का रिकॉर्ड चाहिए; 12वीं पास होना सिर्फ़ शीर्ष (ओलंपिक या विश्व स्तर) के खिलाड़ियों के लिए काफ़ी है; उम्र 21 से 45 साल\n" +
+    text: "एक राष्ट्रीय कोर्स नेताजी सुभाष राष्ट्रीय खेल संस्थान, पटियाला (NSNIS) का स्पोर्ट्स कोचिंग डिप्लोमा है: इसके लिए आमतौर पर डिग्री और राष्ट्रीय या यूनिवर्सिटी स्तर के मुकाबलों का रिकॉर्ड चाहिए; उम्र 21 से 45 साल; सिर्फ़ 12वीं पास हो, तो केवल ओलंपिक या विश्व स्तर के खिलाड़ी आ सकते हैं\n" +
       "तब तक: स्कूल, यूनिवर्सिटी और राज्य के मुकाबलों में खेलते रहें, क्योंकि कोर्स यही रिकॉर्ड माँगता है, और अपने स्कूल या क्लब के कोच की मदद करके देखें कि यह काम पसंद आता है या नहीं",
     ask: "आप कौन सा खेल सबसे ज़्यादा खेलते या देखते हैं?",
   },
@@ -649,6 +649,60 @@ export function sportsCareerReply(question: string, lang: ReplyLang): { text: st
   if (!SPORTS_ASK_RE.test(t)) return undefined;
   const r = SPORTS_REPLY[lng(lang)];
   return { text: r.text, ask: r.ask, chips: r.chips.map((c) => ({ ...c })), sources: SPORTS_SOURCES.map((x) => ({ ...x })) };
+}
+
+// ---- 31 Dec (w30 hindi): "how do I become a lawyer?" gets one checked card (it was one line from the career table) ----
+// Read on 31 Dec 2026: the Consortium of NLUs page https://consortiumofnlus.ac.in/clat-2027/ug-eligibility.html (CLAT 2027 UG: class 12 or equal with 45% marks, 40% for SC/ST/PwD; no upper age limit;
+// students writing class 12 in March/April 2027 may apply too) and the All India Bar Examination site https://www.allindiabarexamination.com/ (run by the Bar Council of India; open to 3-year or 5-year LL.B
+// students and graduates of BCI-recognised universities or colleges). The Bar Council of India's own site refused automated reading (403), so nothing is said from it. The 5-year BA LLB after class 12, CLAT as the
+// usual test and the 3-year LLB after any degree are the table's own checked facts (ROUTES.law5, the lawyer entry). No salary, fee, rank or college is named.
+const LAW_NOUN = String.raw`(?:(?:a|an|ek|एक)\s+)?(?:lawyers?|advocates?|vakil|वकील|एडवोकेट)`;
+const LAW_ASK_BODY = [
+  String.raw`how\s+(?:do|can|should|could)\s+i\s+(?:become|be)\s+${LAW_NOUN}(?:\s+in\s+india)?`, String.raw`how\s+to\s+(?:become|be)\s+${LAW_NOUN}(?:\s+in\s+india)?`,
+  String.raw`${LAW_NOUN}\s+kaise\s+(?:bante|banate|banta|banti|bane|banen|banein|banu|banun|banoon)(?:\s+(?:hain|hai|hein))?`, String.raw`${LAW_NOUN}\s+banna\s+hai`, String.raw`${LAW_NOUN}\s+banne\s+ka\s+(?:tarika|raasta|rasta)(?:\s+kya\s+hai)?`,
+  String.raw`${LAW_NOUN}\s+कैसे\s+(?:बनते\s+हैं|बनता\s+है|बनें|बने|बनूं|बनूँ|बना\s+जाता\s+है)`, String.raw`${LAW_NOUN}\s+बनना\s+है`, String.raw`${LAW_NOUN}\s+बनने\s+का\s+(?:तरीका|रास्ता)(?:\s+क्या\s+है)?`,
+].join("|");
+const LAW_ASK_RE = new RegExp(String.raw`^(?:(?:please|pls|tell\s+me|batao|bataiye|kripya|mujhe|main|कृपया|बताइए|बताओ|मुझे|मैं)\s+)*(?:${LAW_ASK_BODY})(?:\s+(?:please|pls|batao|bataiye|बताइए|बताओ))?$`, "iu");
+const LAW_SOURCES: readonly Source[] = Object.freeze([
+  { id: "law-clat-ug-eligibility", kind: "web", title: "Consortium of NLUs · CLAT 2027 UG eligibility", url: "https://consortiumofnlus.ac.in/clat-2027/ug-eligibility.html" },
+  { id: "law-aibe", kind: "web", title: "All India Bar Examination (Bar Council of India)", url: "https://www.allindiabarexamination.com/" },
+] as Source[]);
+const LAW_CARD = {
+  en: {
+    text: "There are two routes to become a lawyer in India:\n" +
+      "- After class 12: a 5-year law degree (BA LLB), usually through the CLAT entrance test\n" +
+      "- CLAT 2027: class 12 with 45% marks (40% for SC/ST/PwD); no upper age limit, and students writing class 12 in 2027 can apply too\n" +
+      "- After any degree: a 3-year LLB, with its own entrance tests\n" +
+      "- After the law degree: the Bar Council of India's All India Bar Examination, open to LL.B students and graduates of recognised law colleges",
+    ask: "What draws you more: arguing cases in court, or giving advice and drafting contracts for people and companies?",
+    chips: [{ label: "Court arguments", ask: "I like arguing cases in court. What should I do next?" }, { label: "Advice and contracts", ask: "I like giving advice and working on contracts. What should I do next?" }, { label: "Not sure yet", ask: "I am not sure yet which kind of law work I would like." }],
+  },
+  hl: {
+    text: "India mein vakil banne ke do raaste hain:\n" +
+      "- 12th ke baad: 5 saal ki law degree (BA LLB), aam taur par CLAT entrance test se\n" +
+      "- CLAT 2027: 12th mein 45% marks (SC/ST/PwD ke liye 40%); umar ki upar seema nahi, aur 2027 mein 12th de rahe students bhi apply kar sakte hain\n" +
+      "- Kisi bhi degree ke baad: 3 saal ki LLB, uske entrance tests alag hote hain\n" +
+      "- Law degree ke baad: Bar Council of India ki All India Bar Examination, jo recognised law colleges ke LL.B students aur graduates ke liye hai",
+    ask: "Aapko kya zyada pasand hai: court mein bahas karna, ya logon aur companies ko salah aur contracts mein madad dena?",
+    chips: [{ label: "Court mein bahas", ask: "Mujhe court mein bahas karna pasand hai. Aage kya karun?" }, { label: "Salah aur contracts", ask: "Mujhe salah dena aur contracts par kaam karna pasand hai. Aage kya karun?" }, { label: "Abhi pata nahi", ask: "Mujhe abhi pata nahi ki law ka kaunsa kaam pasand aayega." }],
+  },
+  hi: {
+    text: "भारत में वकील बनने के दो रास्ते हैं:\n" +
+      "- 12वीं के बाद: 5 साल की लॉ डिग्री (बीए एलएलबी), आमतौर पर क्लैट प्रवेश परीक्षा से\n" +
+      "- क्लैट 2027: 12वीं में 45% अंक (अनुसूचित जाति, जनजाति और दिव्यांग श्रेणी के लिए 40%); उम्र की ऊपरी सीमा नहीं है, और 2027 में 12वीं दे रहे विद्यार्थी भी आवेदन कर सकते हैं\n" +
+      "- किसी भी डिग्री के बाद: 3 साल की एलएलबी, उसकी प्रवेश परीक्षाएँ अलग होती हैं\n" +
+      "- लॉ डिग्री के बाद: बार काउंसिल ऑफ़ इंडिया की ऑल इंडिया बार परीक्षा, जो मान्यता प्राप्त लॉ कॉलेजों के एलएलबी छात्रों और स्नातकों के लिए है",
+    ask: "आपको क्या ज़्यादा पसंद है: अदालत में बहस करना, या लोगों और कंपनियों को सलाह और कॉन्ट्रैक्ट में मदद देना?",
+    chips: [{ label: "अदालत में बहस", ask: "मुझे अदालत में बहस करना पसंद है। आगे क्या करूँ?" }, { label: "सलाह और कॉन्ट्रैक्ट", ask: "मुझे सलाह देना और कॉन्ट्रैक्ट पर काम करना पसंद है। आगे क्या करूँ?" }, { label: "अभी पता नहीं", ask: "मुझे अभी पता नहीं कि कानून का कौन सा काम पसंद आएगा।" }],
+  },
+} as const;
+/** The bare "how do I become a lawyer?" ask of a guest in India (closed form: any other word, a place, a worry or a case leaves it undefined): the checked card with its two official pages. */
+export function lawCareerReply(question: string, lang: ReplyLang, ctx: EntranceCtx = {}): FixedGuestReply | undefined {
+  const own = question.split(" (about the earlier question: ")[0]!.split(" (follow-up to: ")[0]!;
+  const t = own.normalize("NFC").replace(/\u093C/gu, "").toLowerCase().replace(/[’']/gu, "").replace(/[?!.,;:।()"]/gu, " ").replace(/\s+/gu, " ").trim();
+  if (t.length === 0 || t.length > 80 || !LAW_ASK_RE.test(t) || !indiaOnly(t, ctx)) return undefined;
+  const r = LAW_CARD[lng(lang)];
+  return { text: r.text, ask: r.ask, chips: r.chips.map((c) => ({ ...c })), sources: withSources(LAW_SOURCES), general: false };
 }
 
 // ---- 30 Dec (w17): "what does a drone pilot do and how do I become one?" and "how much does it pay?" ----
@@ -1320,7 +1374,9 @@ export function streamLeanReply(question: string, lang: ReplyLang): FixedGuestRe
   return { text: [`${lead}${l === "hi" ? "।" : "."} ${t.yours}`, ...rows.map((r) => `- ${r}`)].join("\n"), ask: next.ask, chips: next.chips.map(([label, ask]) => ({ label, ask })), sources: withSources([LEAN_SRC]), general: false };
 }
 /** The checked fixed reply of a guest ask, in the student's language, or undefined: sports career, the stream guide for computers, science or commerce with an interest told, a careers list for economics, drawing or maths, the work of an actuary or a data scientist. */
-export function guestFixedReply(question: string, lang: ReplyLang, state: ReasonState = { told: false, asked: false }): FixedGuestReply | undefined {
+export function guestFixedReply(question: string, lang: ReplyLang, state: ReasonState = { told: false, asked: false }, ctx: EntranceCtx = {}): FixedGuestReply | undefined {
+  const law = lawCareerReply(question, lang, ctx);
+  if (law !== undefined) return law;
   const sports = sportsCareerReply(question, lang);
   if (sports !== undefined) return { ...sports, general: false };
   const drone = dronePilotReply(question, lang);
@@ -1659,7 +1715,7 @@ export function withoutOwnedSubjects(text: string, given: readonly string[]): st
 /** One plain sentence naming the entrance test, added only when the reply does not name it already. */
 export function withEntrance(question: string, text: string, lang: ReplyLang, ctx: EntranceCtx = {}): string {
   const c = entranceCareer(question, ctx);
-  if (c?.exam === undefined || c.exam.re.test(text) || text === streamLeanReply(question, lang)?.text) return text;
+  if (c?.exam === undefined || c.exam.re.test(text) || text === streamLeanReply(question, lang)?.text || text === lawCareerReply(question, lang, ctx)?.text) return text;
   const l = lng(lang);
   const line = entranceSentences(c.exam, l);
   return `${text.trimEnd()} ${line}`;
