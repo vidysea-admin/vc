@@ -7166,7 +7166,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         }
       }
       // 31 Dec (w32, hand check): a child who has just told of being hurt gets the caring answer alone: no library line, no sign-in line, no tool card under it.
-      const hurtNow = s.input.mode === "anonymous" && toldHardMoment([s.typedText ?? s.input.text]);
+      const hurtNow = s.input.mode === "anonymous" && result.response.state !== "sign_in_required" && toldHardMoment([s.typedText ?? s.input.text]); // a plain "sign in" answer to an ask for own results keeps its words
       const inviteOff = hurtNow || s.input.mode === "anonymous" && s.input.invite === false;
       if (s.guestInvite && !inviteOff && (result.response.state === "ok" || result.response.state === "no_sourced_answer")) {
         const [free, signIn] = guestInviteLines(s.replyLang ?? "en");

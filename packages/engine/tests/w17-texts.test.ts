@@ -93,6 +93,8 @@ test("w32: a child who tells of being hurt gets the answer alone, with no librar
     assert.doesNotMatch(`${r.message}${JSON.stringify(r.ui ?? null)}`, /Career Library|करियर लाइब्रेरी|sign in|साइन इन/iu, `${partner} ${text}: ${r.message}`);
   }
   assert.equal((await guest("What does a pilot do?")).signInSuggested, true);
+  const own = await guest("some boys at school tease me every day, show my results");
+  assert.doesNotMatch(own.message ?? "", /can't use personal details/u, own.message);
 });
 
 test("w17 2: the third line in Hinglish and Hindi, and on Vidysea it is short and names no page", () => {
