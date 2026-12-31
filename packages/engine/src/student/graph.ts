@@ -2606,7 +2606,7 @@ function placeHint(question: string): string {
 const BUDGET_STUDY_TALK = /\b(?:english|language|admissions?|intakes?|deadlines?|documents?|courses?|degrees?|universit(?:y|ies)|colleges?)\b|एडमिशन|अंग्रेज़ी|अंग्रेजी/iu;
 /** A turn about something with a price of its own (a visa, an exam, rent, a loan, a scholarship): the cost asked after it is the cost of that, never the study card. */
 const BUDGET_OTHER_COST = /\b(?:ielts|toefl|pte|duolingo|gre|gmat|sat|exams?|tests?|visas?|passport|loans?|hostels?|accommodation|housing|living|rent|flats?|rooms?|work\w*|jobs?|part[- ]time|scholarships?|fees?|insurance|flights?|tickets?)\b|वीज़ा|वीजा|स्कॉलरशिप|छात्रवृत्ति|नौकरी|फीस|फ़ीस|लोन|परीक्षा|किराया|हॉस्टल|बीमा/iu;
-function budgetAfter(context: readonly { q: string; a: string }[] | undefined, rupees: boolean, cleared: readonly { q: string; adjacentGeneral?: boolean }[]): StudyBudget | undefined {
+function budgetAfter(context: readonly { q: string; a: string }[] | undefined, rupees: boolean, cleared: readonly { q: string; adjacentGeneral?: boolean }[], relaxed = false): StudyBudget | undefined {
   const turns = (context ?? []).slice(-3);
   for (const turn of turns.slice().reverse()) {
     const q = turn.q;
@@ -2614,16 +2614,18 @@ function budgetAfter(context: readonly { q: string; a: string }[] | undefined, r
     if (bareCostAsk(q) || rupeeFollowUp(q)) continue;
     const key = studyBudgetOf(q, true) ?? studyBudgetOf(q);
     // The turn the card goes on from must be one the privacy check passed (a rejected, masked or answerless turn never is; a silent check passes on the closed rule).
+    // 31 Dec (w22, live T-20): the newest earlier turn is itself a closed-word study ask (no private part, no stress above): the card answers whatever either judge said, unless a page is open (relaxed is false then).
+    if (key !== undefined && relaxed && turn === turns.at(-1)) return turn.a.trim() !== "" ? key : undefined;
     if (key !== undefined) return turn.a.trim() !== "" && cleared.some((c) => c.q === q && (turn !== turns.at(-1) || c.adjacentGeneral === true)) ? key : undefined; // the newest turn must have a plain "general" verdict, not site help
     const place = q.replace(/\benglish\b/giu, " "); // "is English enough?" names a language, not England
     if (rupees || countriesIn(place).length > 0 || singleDestination(place) !== undefined || !BUDGET_STUDY_TALK.test(q) || BUDGET_OTHER_COST.test(q) || !cleared.some((c) => c.q === q)) return undefined;
   }
   return undefined;
 }
-function budgetFollowUp(text: string, context: readonly { q: string; a: string }[] | undefined, cleared: readonly { q: string; adjacentGeneral?: boolean }[]): { key: StudyBudget; rupees: boolean } | undefined {
+function budgetFollowUp(text: string, context: readonly { q: string; a: string }[] | undefined, cleared: readonly { q: string; adjacentGeneral?: boolean }[], relaxed = false): { key: StudyBudget; rupees: boolean } | undefined {
   const rupees = !bareCostAsk(text) && rupeeFollowUp(text);
   if (!rupees && !bareCostAsk(text)) return undefined;
-  const key = budgetAfter(context, rupees, cleared);
+  const key = budgetAfter(context, rupees, cleared, relaxed);
   return key === undefined ? undefined : { key, rupees };
 }
 export function singleDestination(question: string): string | undefined {
@@ -6018,6 +6020,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (judged?.verdict === "stored_data" && floor.spans.length === 0 && isFindForMeAsk(input.text)) {
             judged = { ...judged, verdict: "general", masked: judged.masked !== "" ? judged.masked : input.text };
           }
+          // 31 Dec (w22, live T-20): a bare cost or rupee ask has only closed words, so a stored_data verdict on it is wrong when the question before it is a study ask with a card.
+          if (judged?.verdict === "stored_data" && floor.spans.length === 0 && input.page === undefined && !distressAsk(input.text) && (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") &&
+              (bareCostAsk(input.text) || rupeeFollowUp(input.text)) && budgetFollowUp(input.text, input.context, await (earlyTurns ?? guestContext(guestTurns, input.text, input.publicPartner)).catch(() => []), true) !== undefined) {
+            judged = { ...judged, verdict: "general", masked: input.text };
+          }
           if (judged?.verdict === "stored_data") {
             gateLog("stored_data", "sign_in");
             return guestSignIn(floor.spans.length === 0 && !isStoreOrChangeAsk(input.text));
@@ -6084,9 +6091,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             // Beside an open page a "site_help" with no site cue is about that page; its mask passed the same guard as a "general" one just above.
             // 30 Dec (w17): a bare cost ask after a country with a fixed card, or the same money in rupees, never goes to the decide call: nothing it picks can beat the card.
             // 30 Dec (w19, live T-20): the judge reads the bare "how much does it cost?" as site help in some runs; a verdict put back to "general" above (its mask guard passed) counts here too, for the key still comes only from a study ask before it. Beside an open page it stays with the decide call, which reads that page.
-            const costFollow = (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") && judged.verdict === "general" && (judgeOwnVerdict === "general" || (judgeOwnVerdict === "site_help" && input.page === undefined)) &&
+            // 31 Dec (w22, live T-20): with no page open, the card does not wait for a "general" verdict of this turn or of the one before.
+            const costFollow = (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") && ((judged.verdict === "general" && (judgeOwnVerdict === "general" || (judgeOwnVerdict === "site_help" && input.page === undefined))) || input.page === undefined) &&
               // every word of such an ask is on a closed list, so a mask that adds the earlier question or drops the "?" changes nothing here
-              !floor.spans.length && !distressAsk(input.text) && (bareCostAsk(input.text) || rupeeFollowUp(input.text)) ? budgetFollowUp(input.text, input.context, await budgetChecked()) : undefined;
+              !floor.spans.length && !distressAsk(input.text) && (bareCostAsk(input.text) || rupeeFollowUp(input.text)) ? budgetFollowUp(input.text, input.context, await budgetChecked(), input.page === undefined) : undefined;
             if (costFollow?.rupees) { const r = budgetRupeesFor(costFollow.key, langState.replyLang ?? "en"); return budgetReply(r.message, r.sources, ownMasked); }
             if (!costFollow && guestDecides && (judgeOwnVerdict === "general" || input.page !== undefined) && !personalSpanIn(said)) {
               // 26 Dec (speed): a move, a search and a web answer all wait for this text's screen, so it runs beside the decide call.
@@ -6292,7 +6300,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
           // 30 Dec (w17): the judge is silent: a bare cost ask or a rupee ask has only closed words, so the card still answers (the key comes from the student's own earlier questions).
           if ((input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") && (floor.spans.length === 0 || visaOnly) && !distressAsk(input.text)) {
-            const follow = bareCostAsk(input.text) || rupeeFollowUp(input.text) ? budgetFollowUp(input.text, input.context, await budgetChecked()) : undefined;
+            const follow = bareCostAsk(input.text) || rupeeFollowUp(input.text) ? budgetFollowUp(input.text, input.context, await budgetChecked(), input.page === undefined) : undefined;
             if (follow?.rupees) { const r = budgetRupeesFor(follow.key, langState.replyLang ?? "en"); return budgetReply(r.message, r.sources, input.text); }
             if (follow) return { ...langState, tool: "search_kb" as const, guestMasked: true, guestNoTool: true, studyBudget: follow.key };
             // 30 Dec (w19, live T-20): the same for a plain study-cost ask and the open "tell me about studying in the Netherlands": every word is on a closed list, so the checked card or guide answers, not a web text.
