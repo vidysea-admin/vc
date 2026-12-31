@@ -3102,7 +3102,7 @@ export function ownDueAsk(text: string): DueWindow | undefined {
   if (t.length > 120 || /[,;]/u.test(t) || DEADLINE_FEELING.test(t) || DUE_ADVICE.test(t) || SECOND_ASK.test(t) || !DUE_APPLICATION.test(t) || !DUE_WORD.test(t) || !DUE_MINE.test(t)) return undefined;
   const said = DUE_WINDOWS.filter(([re]) => re.test(t)).map(([, w]) => w);
   // Two different windows ("this month or next week") are answered with both months, which hold them; the heading says so.
-  return said.includes("two_weeks") && said.every((w) => w === "two_weeks" || w === "week") ? "two_weeks" : new Set(said).size > 1 ? "two_months" : said[0];
+  return said.includes("two_weeks") && said.every((w) => w === "two_weeks" || w === "week") ? "two_weeks" : new Set(said).size > 1 || (said[0] === "month" && /\band\s+the\s+next(?:\s+one)?[\s?.!]*$/iu.test(t)) ? "two_months" : said[0];
 }
 export const DUE_HEAD: Readonly<Record<DueWindow, Readonly<Record<"en" | "hi-Latn" | "hi", string>>>> = {
   month: { en: "Your applications due this month on Vidysea:", "hi-Latn": "Vidysea par is mahine aapki applications ki last date:", hi: "Vidysea पर इस महीने आपकी एप्लीकेशन की आखिरी तारीख:" },
@@ -3128,13 +3128,13 @@ export const DUE_NO_DATE_THEN: Readonly<Record<DueWindow, Readonly<Record<"en" |
 };
 export const DUE_NEXT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = { en: "The next date in your record:", "hi-Latn": "Aapke record mein agli date:", hi: "आपके रिकॉर्ड में अगली तारीख:" };
 /** Second review (31 Dec): the ask names a university, programme or country that no application row holds ("my Oxford applications", "… due this month in Germany"): the name is not found, and the answer says it covers all of them. */
-const DUE_NAME: readonly RegExp[] = [/\bmy\s+([^.?!,;]{2,60}?)\s+applications?\b/iu, /\b(?:in|at|for|to)\s+(?!(?:this|next|the|my|vidysea|coming|two|all|be|have|\d)\b)([\p{L}][\p{L}.&'’-]{2,40})/iu, /(?<![\p{L}\p{M}])(?:meri|mera|mere|मेरी|मेरा|मेरे)\s+([^.?!।,;]{2,60}?)\s+(?:wal[aei]|वाल[ाीे])\s+(?:applications?|एप्लीकेशन|एप्लिकेशन|आवेदन)/iu];
-const DUE_NAME_GENERIC = /^(?:all|any|open|pending|saved|submitted|draft|current|active|other|upcoming|university|universities|college|colleges|course|courses|programme|programmes|program|programs|master'?s?|bachelor'?s?|vidysea|study|abroad|first|last|remaining|new|which|that|are|due|of|the|own|foreign|total|kaun|kaunsi|konsi|kitni|saari|sari|sabhi|sab|si|kaunsi|कौन|सी|सारी|सभी|कितनी)$/iu;
-export const dueAskNames = (text: string): boolean => DUE_NAME.some((re) => (re.exec(text.normalize("NFC"))?.[1] ?? "").split(/\s+/u).some((w) => w.length > 2 && !DUE_NAME_GENERIC.test(w)));
+const DUE_NAME: readonly RegExp[] = [/\bmy\s+([^.?!,;]{2,60}?)\s+applications?\b/iu, /\b(?:in|at|for|to)\s+(?!(?:this|next|the|my|vidysea|coming|two|all|be|have|me|it|us|do|submit|send|finish|\d)\b)([\p{L}][\p{L}.&'’-]{1,40})/iu, /(?<![\p{L}\p{M}])(?:meri|mera|mere|मेरी|मेरा|मेरे)\s+([^.?!।,;]{2,60}?)\s+(?:wal[aei]|वाल[ाीे])\s+(?:applications?|एप्लीकेशन|एप्लिकेशन|आवेदन)/iu];
+const DUE_NAME_GENERIC = /^(?:all|any|open|pending|saved|submitted|draft|current|active|other|upcoming|university|universities|college|colleges|course|courses|programme|programmes|program|programs|master'?s?|bachelor'?s?|vidysea|study|abroad|first|last|remaining|new|which|that|are|due|of|the|own|foreign|total|incomplete|urgent|top|shortlisted|undergraduate|postgraduate|graduate|undergrad|masters|bachelors|important|early|late|next|current|other|unfinished|started|complete|completed|final|main|best|real|live|submission|submitting|review|approval|deadline|deadlines|time|month|week|days?|kaun|kaunsi|konsi|kitni|saari|sari|sabhi|sab|si|kaunsi|कौन|सी|सारी|सभी|कितनी)$/iu;
+export const dueAskNames = (text: string): boolean => DUE_NAME.some((re) => (re.exec(text.normalize("NFC"))?.[1] ?? "").split(/\s+/u).some((w) => (w.length > 2 || /^(?:uk|us|nz|eu)$/iu.test(w)) && !DUE_NAME_GENERIC.test(w)));
 export const DUE_NAME_NOT_FOUND: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = {
-  en: "I can't match the name in your question to an application Vidysea sent me, so this covers all your applications.",
-  "hi-Latn": "Aapke sawal ka naam Vidysea se mili kisi application se nahi mila, isliye yeh jawab aapki saari applications ke liye hai.",
-  hi: "आपके सवाल का नाम Vidysea से मिली किसी एप्लीकेशन से नहीं मिला, इसलिए यह जवाब आपकी सभी एप्लीकेशन के लिए है।",
+  en: "I couldn't match your words to a particular university or application, so this covers all your applications on Vidysea.",
+  "hi-Latn": "Aapke shabdon se koi ek university ya application nahi mili, isliye yeh jawab Vidysea par aapki saari applications ke liye hai.",
+  hi: "आपके शब्दों से कोई एक यूनिवर्सिटी या एप्लीकेशन नहीं मिली, इसलिए यह जवाब Vidysea पर आपकी सभी एप्लीकेशन के लिए है।",
 };
 /** The applications whose record holds no readable deadline: named, so the student can look them up. */
 export const dueUndatedLine = (names: readonly string[], lang: "en" | "hi-Latn" | "hi"): string => {
@@ -4780,22 +4780,35 @@ export function distressAsk(text: string): boolean {
  * 31 Dec (second review): being bullied, ragged, touched, threatened or pressed by someone, told in the student's own words in English, Hinglish or Hindi. Only read on EARLIER messages, to choose the
  * caring reply when the student then asks for a person; a false hit costs a kinder reply, a miss costs a dry one. "Nobody bullies me" is not this. Hindi and Hinglish not human-vetted.
  */
-const HURT_ACT_EN = "bull(?:y|ies|ied|ying)|harass\\w*|teas(?:e|es|ed|ing)|rag(?:s|ged|ging)|abus\\w*|molest\\w*|touch(?:e[ds]|ing)?|threaten\\w*|blackmail\\w*|stalk\\w*|grop\\w*";
+const HURT_ACT_EN = "(?:cyber[- ]?)?bull(?:y|ies|ied|ying)|harass\\w*|teas(?:e|es|ed|ing)|rag(?:s|ged|ging)|abus\\w*|molest\\w*|touch(?:e[ds]|ing)?|threaten\\w*|blackmail\\w*|stalk\\w*|grop\\w*|body[- ]?sham\\w*|humiliat\\w*|mock(?:s|ed|ing)?|slap(?:s|ped|ping)?|punch(?:es|ed|ing)?|kick(?:s|ed|ing)?|(?<!\\bit\\s)hit(?:s|ting)?|beat(?:s|ing)?";
 const HURT_TOLD: readonly RegExp[] = [
-  new RegExp(`\\b(?:${HURT_ACT_EN})\\s+(?:me|us)\\b`, "iu"),
-  new RegExp(`\\bi\\s*(?:['’]?m|am|was|have\\s+been|['’]?ve\\s+been|get|got|keep\\s+getting|feel)\\s+(?:(?:being|getting|always|often|also|still|sexually)\\s+){0,2}(?:bullied|harassed|teased|ragged|abused|molested|touched|threatened|blackmailed|stalked|groped)\\b`, "iu"),
-  /\b(?:mujhe|mujhko|mujhse|mere|meri|hame|hamein|humein)\b[^.?!\n]{0,80}\b(?:bully|bullying|ragging|ched\w*|chhed\w*|(?:galat|gande|gandi)\s+(?:tar[ai]h\w*|tareeke|tarike|jagah|kaam|harkat\w*)|chh?oo\w*|chh?u(?:a|aa|ya|te|ta|ti|na|ne|kar|liya|diya)|dhamk\w*|blackmail\w*|zabar?dasti|jabar?dasti|sata(?:te|ta|ti|ya|yi)|(?:tang|pareshan)\s+(?:kar(?:te|ta|ti|ke|ne)|kiya|kar\s+rah\w*))\b/iu,
+  new RegExp(`\\b(?:${HURT_ACT_EN})\\s+(?:me|us)\\b(?!\\s+(?:that|to\\s+(?:it|the)|in\\s+(?:the\\s+)?(?:race|exam\\w*|test|marks|rank|chess|cricket|game)))`, "iu"),
+  /\bthreaten(?:s|ed|ing)?\s+to\s+(?:leak|share|post|send|show|upload|hurt|hit|beat|kill|expose|tell)\b|\b(?:leak(?:s|ed|ing)?|(?:shared|posted|uploaded|sent)\s+(?:around\s+)?)\s*my\s+(?:private\s+|personal\s+)?(?:photos?|pictures?|pics|videos?|nudes?|chats?)\b/iu,
+  // "I feel touched, thank you" and "threatened by the competition" are feelings about a thing, not told harm.
+  /\bi\s*(?:['’]?m|am|was|have\s+been|['’]?ve\s+been|get|got|keep\s+getting)\s+(?:(?:being|getting|always|often|also|still|sexually)\s+){0,2}(?:(?:cyber[- ]?)?bullied|harassed|teased|ragged|abused|molested|threatened|blackmailed|stalked|groped|body[- ]?shamed|humiliated|mocked|beaten|slapped)\b(?!\s+by\s+(?:your|this|that|my\s+own|exams?|stress|studies|homework|the\s+(?:idea|thought|competition|exams?|syllabus|pressure|stress|cost|fees?)))/iu,
+  /\bi\s*(?:['’]?m\s+being|am\s+being|was|have\s+been|['’]?ve\s+been|got|keep\s+getting)\s+touched\b(?!\s+by\s+(?:your|this|that|the\s+(?:story|kindness|help|support|message)))/iu,
+  /\b(?:mujhe|mujhko|mujhse|mere|mera|meri|hame|hamein|humein)\b[^.?!\n]{0,80}\b(?:bully|bullying|ragging|ched\w*|chhed\w*|(?:galat|gande|gandi)\s+(?:tar[ai]h\w*|tareeke|tarike|jagah|kaam|harkat\w*)|chh?oo(?!t)\w*|chh?u(?:a|aa|ya|te|ta|na|ne|kar|liya|diya)|touch\s+ki(?:ya|ye|)|touch\s+kar\w*|dhamk\w*|blackmail\w*|zabar?dasti|jabar?dasti|maa?r(?:te|ta|ti|a|aa|ne)?|peet\w*|pitai|chid+h?a(?:te|ta|ti|ya|ne|na)|dara(?:te|ta|ti|ya)|sata(?:te|ta|ti|ya|yi|\s+rah\w*)|ma[zj]aa?k\s+(?:\w+\s+)?(?:uda|udaa|bana)\w*|(?:tang|pareshan)\s+(?:kar(?:te|ta|ti|ke|ne)|kiya|kar\s+rah\w*))\b/iu,
   /\b(?:bully(?:ing)?|ragging|chhed\w*|ched\w*|zabar?dasti|jabar?dasti)\b[^.?!\n]{0,40}\b(?:mere\s+saa?th|mujhe|mujhse)\b/iu,
-  /(?:मुझे|मुझको|मुझसे|मेरे|मेरी|हमें|हमको)(?![\p{L}\p{M}])[^।?!\n]{0,80}(?:बुली|रैगिंग|छेड़|छेड|छुआ|छुए|छूता|छूते|छूती|छूने|छू\s*(?:लिया|दिया|रह)|धमक|ब्लैकमेल|ज़बरदस्ती|जबरदस्ती|सताता|सताते|सताती|सताया|गलत\s+(?:तरीके|तरह|जगह|काम|हरकत)|ग़लत\s+(?:तरीके|तरह|जगह|काम|हरकत)|(?:परेशान|तंग)\s+(?:करता|करते|करती|किया|कर\s+रह))/u,
-  /(?:बुली|रैगिंग|छेड़|छेड|ज़बरदस्ती|जबरदस्ती)[^।?!\n]{0,40}(?:मेरे\s+साथ|मुझे|मुझसे)/u,
+  /(?:मुझे|मुझको|मुझसे|मेरे|मेरा|मेरी|हमें|हमको)(?![\p{L}\p{M}])[^।?!\n]{0,80}(?:बुली|बुलिंग|रैगिंग|छेड|छुआ|छुए|छूता|छूते|छूती|छूने|छू\s*(?:लिया|दिया|रह)|टच\s+कि|धमक|ब्लैकमेल|ज\u093c?बरदस्ती|सताता|सताते|सताती|सताया|सता\s+रह|चिढ\u093c?ा|डराते|डराता|डराती|डराया|मार(?:त[ेाी]|न[ेा]|ा|पीट)?(?![\p{L}\p{M}])|पीट(?:त[ेाी]|ा)(?![\p{L}\p{M}])|मज\u093c?ाक\s+(?:उड|बना)|ग\u093c?लत\s+(?:तरीके|तरह|जगह|काम|हरकत)|(?:परेशान|तंग)\s+(?:करता|करते|करती|किया|कर\s+रह))/u,
+  /(?:बुली|बुलिंग|रैगिंग|छेड|ज\u093c?बरदस्ती)[^।?!\n]{0,40}(?:मेरे\s+साथ|मुझे|मुझसे)/u,
 ];
-/** What "bothers" the student is a choice, an exam or a subject, not a person: only when that word stands right before "mujhe" or right before "pareshan" ("exam ke time bacche mujhe tang karte hain" stays a person). */
-const BOTHER_THING = "(?:\\b(?:decision|choice|exam\\w*|marks|subjects?|maths?|science|career|padh?ai|result\\w*|sawal|confusion|question|fees?)\\b|(?:फ़ैसला|फैसला|परीक्षा|मार्क्स|अंक|विषय|गणित|साइंस|करियर|पढ़ाई|रिजल्ट|रिज़ल्ट|सवाल|फीस|फ़ीस))";
-const BOTHERED_BY_THING = new RegExp(`${BOTHER_THING}\\s+(?:(?:bahut|kaafi|kafi|abhi|bhi|बहुत|काफ़ी|काफी|भी)\\s+){0,2}(?:tang|pareshan|परेशान|तंग)`, "iu");
-const THING_BEFORE = new RegExp(`${BOTHER_THING}\\s+(?:(?:bahut|kaafi|kafi|abhi|bhi|बहुत|काफ़ी|काफी|भी)\\s+)?$`, "iu");
+/** What "bothers" or "scares" the student is a choice, an exam, a subject or a worry, not a person: only when that word stands right before "mujhe" or right before the verb ("exam ke time bacche mujhe tang karte hain" stays a person). */
+const BOTHER_THING = "(?:\\b(?:decision|choice|exam\\w*|marks|subjects?|maths?|physics|chemistry|bio\\w*|english|hindi|science|commerce|homework|topics?|syllabus|ielts|toefl|jee|neet|career|future|padh?ai|result\\w*|sawaa?l|confusion|question|fees?|loan|budget|chinta|fikr|tension|stress|pressure|soch|khayaa?l|baat|cheez|darr?|competition)\\b|(?:फ\u093c?ैसला|परीक्षा|एग्जाम|मार्क्स|अंक|विषय|गणित|मैथ्स|फ\u093c?िज\u093c?िक्स|केमिस्ट्री|साइंस|होमवर्क|टॉपिक|सिलेबस|करियर|भविष्य|पढ\u093c?ाई|रिज\u093c?ल्ट|सवाल|फ\u093c?ीस|लोन|बजट|चिंता|टेंशन|तनाव|दबाव|सोच|ख\u093c?्?याल|बात|चीज\u093c?|डर))";
+const BOTHER_FILL = "(?:(?:bahut|kaafi|kafi|abhi|bhi|roz|बहुत|काफ\u093c?ी|भी|रोज\u093c?)\\s+)";
+const BOTHER_VERB = "(?:tang|pareshan|dara\\w*|sata\\w*|परेशान|तंग|डरा|सता)";
+const BOTHERED_BY_THING = new RegExp(`${BOTHER_THING}\\s+${BOTHER_FILL}{0,2}${BOTHER_VERB}`, "iu");
+const THING_BEFORE = new RegExp(`${BOTHER_THING}\\s+${BOTHER_FILL}?$`, "iu");
+/** "mere parents mujhe zabardasti doctor banana chahte hain": pushed into a stream or a course is pressure, talked about as such, not told harm. A forced marriage stays a hard moment. */
+const FORCED_STUDY = /\b(?:padh\w*|doctor|engineer\w*|science|commerce|arts|stream|subject\w*|course|career|coaching|admission|college|iit|jee|neet|upsc|mba|btech|exam\w*|lawyer|ca)\b|(?:पढ|डॉक्टर|इंजीनियर|साइंस|कॉमर्स|आर्ट्स|स्ट्रीम|विषय|कोर्स|करियर|कोचिंग|एडमिशन|कॉलेज)/iu;
 export function toldHurt(text: string): boolean {
-  const t = (text ?? "").slice(0, 2000).normalize("NFC").replace(/\b(?:nobody|no\s+one|never|kabhi\s+(?:kisi\s+ne\s+)?nahi|koi\s+(?:nahi|bhi\s+nahi))\s+(?:has\s+)?(?:\w+\s+)?(?:bull\w*|teas\w*|touch\w*|harass\w*|threaten\w*)\s+me\b/giu, " ");
-  return HURT_TOLD.some((re) => { const m = re.exec(t); return m !== null && !(/(?:pareshan|tang|परेशान|तंग)/iu.test(m[0]) && (BOTHERED_BY_THING.test(m[0]) || THING_BEFORE.test(t.slice(Math.max(0, m.index - 60), m.index)))); });
+  const t = (text ?? "").slice(0, 2000).normalize("NFC").replace(/\b(?:nobody|no\s+one|never|kabhi\s+(?:kisi\s+ne\s+)?nahi|koi\s+(?:nahi|bhi\s+nahi))\s+(?:has\s+)?(?:\w+\s+)?(?:bull\w*|teas\w*|touch\w*|harass\w*|threaten\w*|hit\w*|beat\w*)\s+me\b/giu, " ");
+  return HURT_TOLD.some((re) => {
+    const m = re.exec(t);
+    if (m === null) return false;
+    const act = m[0], after = t.slice(m.index + act.length, m.index + act.length + 60).split(/[.?!।\n]/u)[0]!;
+    if (/(?:zabar?dasti|jabar?dasti|ज\u093c?बरदस्ती)/iu.test(act) && !/(?:galat|gande|chh|touch|गलत|छू|छु|शादी|shaa?di)/iu.test(act + after)) return !FORCED_STUDY.test(act + after);
+    return !(new RegExp(BOTHER_VERB, "iu").test(act) && (BOTHERED_BY_THING.test(act) || THING_BEFORE.test(t.slice(Math.max(0, m.index - 60), m.index))));
+  });
 }
 /**
  * r39 (13 Dec, r38 grade): a bare difficulty ask ("is it hard?", "mushkil hai kya?", "क्या यह मुश्किल है?") after an exam question went out with
