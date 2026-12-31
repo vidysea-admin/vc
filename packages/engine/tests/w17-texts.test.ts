@@ -132,7 +132,10 @@ test("w17 6: the Hinglish UK or Canada MBA budget answer uses paisa not raqam, a
   const r = await guest("UK ya Canada, MBA ke liye kaunsa better hai mere liye? budget 30 lakh hai", { partner: "vidysea-dev" });
   assert.doesNotMatch(r.message!, /raqam|anumaan|nirbhar/iu, r.message);
   assert.match(r.message!, /₹30 lakh mein UK zyada paas hai, par wahan bhi thoda kam padega/u, r.message);
-  const long = r.message!.split("\n").filter((l) => !l.includes("https://") && l.length > 160);
+  // 31 Dec (w30 T-23): the opening is one connected paragraph (no sentence over 330 characters); every other line stays short
+  const [open, ...rest] = r.message!.split("\n");
+  assert.deepEqual(open!.split(/(?<=[.।])\s+/u).filter((s) => s.length > 330), [], open);
+  const long = rest.filter((l) => !l.includes("https://") && l.length > 160);
   assert.deepEqual(long, [], long.join("\n"));
   assert.doesNotMatch(r.message!, /jhukaav|bache hue paise/u, r.message);
 });
