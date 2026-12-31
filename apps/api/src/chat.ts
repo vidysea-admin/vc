@@ -190,6 +190,7 @@ import {
   DRAFT_DOCUMENT_STATUS,
   DRAFT_LABELS,
   DRAFT_LINES,
+  toldParts,
   chipsOnlyUi,
   DRAFT_FORM_LINES,
   DRAFT_QUESTIONS,
@@ -1446,7 +1447,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const own = { studentId: who.ctx.studentId };
     const say = (table: Parameters<typeof lineFor>[0], parts: Record<string, string | number> = {}): string => lineFor(table, ask.lang).replace(/\{(\w+)\}/gu, (all, k: string) => String(parts[k] ?? all));
     const inText = (key: keyof typeof DRAFT_LABELS): string => { const l = say(DRAFT_LABELS[key]); return ask.lang === "en" && key !== "english_test" ? l.slice(0, 1).toLowerCase() + l.slice(1) : l; };
-    const cut = (s: string, max: number): string => { const one = s.replace(/\s+/gu, " "); return one.length > max ? `${one.slice(0, max - 3)}...` : one; };
+    // 31 Dec (w22): a cut never falls inside a word: it goes back to the last space (a single long word is cut as before).
+    const cut = (s: string, max: number): string => {
+      const one = s.replace(/\s+/gu, " ");
+      if (one.length <= max) return one;
+      const head = one.slice(0, max - 3), back = one[max - 3] === " " ? head : head.slice(0, Math.max(head.lastIndexOf(" "), 0));
+      return `${(back.length > 0 ? back : head).replace(/[\s,;:]+$/u, "")}...`;
+    };
     const row = ({ key, value }: DraftValue): string => {
       const shown = value === "" ? say(DRAFT_LINES.emptied) : (DRAFT_DOCUMENTS as readonly string[]).includes(key) ? say(DRAFT_DOCUMENT_STATUS[value === "ready" ? "ready" : "missing"]) : value;
       return `${say(DRAFT_LABELS[key])}: ${cut(shown, 120)}`;
@@ -1486,8 +1493,16 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const outline = (sheet: readonly DraftLine[], title: string): { parts: string[]; start?: string } => {
       // 30 Dec (w16, X7): a value echoed in the outline loses "?" and braces and is cut short, so the reply keeps one question and no outline line passes 160 characters (the widget folds longer ones).
       const tidy = (s: string, max: number): string => cut(s.replace(/[?\uFF1F{}]/gu, "").replace(/\s+/gu, " ").trim(), max);
+      // 31 Dec (w22, S-31): a told project with details after its name reads "your <name>. You told me: "<details>"" (the student's own words in quotes); a sentence-like or one-part line stays as told.
+      const sentenceLike = (t: string): boolean => /^(?:i|i'm|we|he|she|main|maine|mera|meri|mere|hum|humne)\b|^\p{L}+ed\b|^(?:built|made|won|led|ran|taught|wrote|did|was|am|working|doing|making|building)\b(?!\s+(?:club|team|project))/iu.test(t) || /^(?:मैं|मैंने|मेरा|मेरी|मेरे|हम|हमने)(?![\p{L}\p{M}])/u.test(t);
+      const toldLine = (value: string, max: number): string => {
+        const p = toldParts(value.replace(/^\s*(?:(?:my|our|the|an?|your)\s+)+/iu, ""));
+        if (!p.detail || p.rest === undefined || sentenceLike(p.name)) return tidy(value, max);
+        const name = tidy(p.name, Math.min(40, max));
+        return say(DRAFT_LINES.toldOwn, { name, rest: tidy(p.rest.replace(/"/gu, "'"), Math.min(70, max)) });
+      };
       const build = (echo: number, own: number): string => {
-      const of = (max: number, ...keys: DraftLine["key"][]): string => keys.flatMap((k) => { const mine = sheet.filter((l) => l.key === k && calmLine(l)); return (mine.length > 0 || !OUTLINE_SAVED.has(k) ? mine : savedLines.filter((l) => l.key === k && calmLine(l))).map((l) => tidy(l.value, max)); }).join("; ");
+      const of = (max: number, ...keys: DraftLine["key"][]): string => keys.flatMap((k) => { const mine = sheet.filter((l) => l.key === k && calmLine(l)); return (mine.length > 0 || !OUTLINE_SAVED.has(k) ? mine : savedLines.filter((l) => l.key === k && calmLine(l))).map((l) => (OUTLINE_SAVED.has(k) ? toldLine(l.value, max) : tidy(l.value, max))); }).join("; ");
       // 30 Dec (w16, S-31): an open point carries one short prompt made from what is known (course, university, project); a told point keeps the student's own words.
       const course = of(echo, "course") || say(DRAFT_LINES.thisCourse), place = of(echo, "university") || say(DRAFT_LINES.thisPlace), told = of(own, "projects", "activities", "work_experience");
       return say(DRAFT_LINES.outline, { course, done: told || say(DRAFT_LINES.askDone),
@@ -1497,13 +1512,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       let out = build(50, 100);
       for (const [echo, own] of [[35, 80], [25, 60], [15, 40]] as const) if (out.split("\n").some((l) => l.length > 160)) out = build(echo, own);
       // 30 Dec (w17, S-31): where to begin with the project the student told; w18: one unfinished opener per point (every fact a blank, never a sentence of the essay).
-      const told = [...sheet, ...savedLines].filter((l) => OUTLINE_SAVED.has(l.key) && calmLine(l)).map((l) => ({ key: l.key, told: tidy(l.value.replace(/^\s*(?:(?:my|our|the|an?|your)\s+)+/iu, ""), 40) }))[0];
+      const told = [...sheet, ...savedLines].filter((l) => OUTLINE_SAVED.has(l.key) && calmLine(l)).map((l) => { const p = toldParts(l.value.replace(/^\s*(?:(?:my|our|the|an?|your)\s+)+/iu, "")); return { key: l.key, told: tidy(p.name, 40), change: p.change }; })[0]; // 31 Dec (w22): the short name is the first part
       // 30 Dec (review): a told sentence ("I built a robot", "Interned at X") does not fit after "in your": the plain word for its kind stands there.
-      if (told && (/^(?:i|i'm|we|he|she|main|maine|mera|meri|mere|hum|humne)\b|^\p{L}+ed\b|^(?:built|made|won|led|ran|taught|wrote|did|was|am|working|doing|making|building)\b(?!\s+(?:club|team|project))/iu.test(told.told) || /^(?:मैं|मैंने|मेरा|मेरी|मेरे|हम|हमने)(?![\p{L}\p{M}])/u.test(told.told) || told.told === "")) told.told = say(told.key === "projects" ? DRAFT_LINES.toldProject : told.key === "work_experience" ? DRAFT_LINES.toldWork : DRAFT_LINES.toldActivity);
+      if (told && (sentenceLike(told.told) || told.told === "")) told.told = say(told.key === "projects" ? DRAFT_LINES.toldProject : told.key === "work_experience" ? DRAFT_LINES.toldWork : DRAFT_LINES.toldActivity);
       const named = (key: DraftLine["key"]): string => tidy(sheet.find((l) => l.key === key && calmLine(l))?.value ?? "", 40);
       const openers = say(DRAFT_LINES.openers, { course: named("course") || say(DRAFT_LINES.thisCourse), place: named("university") || say(DRAFT_LINES.thisPlaceAsk) });
       const head = title === "" ? out : `${say(DRAFT_LINES.outlineOf, { title })}${out.slice(out.indexOf("\n"))}`;
-      return { parts: [head, openers], ...(told ? { start: say(told.key === "projects" ? DRAFT_LINES.startWith : DRAFT_LINES.startWithDid, { told: told.told }) } : {}) };
+      return { parts: [head, openers], ...(told ? { start: say(told.change ? DRAFT_LINES.startLearnt : told.key === "projects" ? DRAFT_LINES.startWith : DRAFT_LINES.startWithDid, { told: told.told }) } : {}) };
     };
     // 30 Dec (w21, S-31): what a reply about a sheet ends on. An essay reply closes on ONE ask: "Start with point 2" when the student told a project (and no reply
     // in this chat asked it yet: `startShown`), else the sheet's own next question; before, both stood there with the count line between them.

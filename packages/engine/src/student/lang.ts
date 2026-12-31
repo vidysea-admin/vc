@@ -2657,6 +2657,10 @@ export const DRAFT_LINES = Object.freeze({
   toldProject: lines("project", "अपने प्रोजेक्ट", "apne project"), toldActivity: lines("activity", "अपनी गतिविधि", "apni activity"), toldWork: lines("work", "अपने काम", "apne kaam"),
   startWithDid: lines("Start with point 2: say one thing you did in your {told} and what you learnt from it.", "बिंदु 2 से शुरू कीजिए: {told} में किया हुआ एक काम और उससे मिली सीख बताइए।", "Point 2 se shuru kijiye: {told} mein kiya hua ek kaam aur usse mili seekh bataiye."),
   startWith: lines("Start with point 2: tell me the hardest part of your {told} and what you changed.", "बिंदु 2 से शुरू कीजिए: {told} का सबसे मुश्किल हिस्सा और आपने क्या बदला, यह बताइए।", "Point 2 se shuru kijiye: {told} ka sabse mushkil hissa aur aapne kya badla, yeh bataiye."),
+  /** 31 Dec (w22, S-31): point 2 when the student told a project and then details of it: the short name, then their own words in quotes. No sentence of the essay is written. */
+  toldOwn: lines("your {name}. You told me: \"{rest}\"", "{name}। आपने बताया: \"{rest}\"", "{name}. Aapne bataya: \"{rest}\""),
+  /** 31 Dec (w22): the student already told a difficulty and a change, so the close asks only for what is still missing. */
+  startLearnt: lines("Start with point 2: say in two lines what you learnt from that change.", "बिंदु 2 से शुरू कीजिए: दो लाइनों में बताइए कि उस बदलाव से आपने क्या सीखा।", "Point 2 se shuru kijiye: do lines mein bataiye ki us badlav se aapne kya seekha."),
   /** 30 Dec (w16, S-31): the signed profile says the class; it is offered as the likely last qualification, to be confirmed. {grade} is the class as the profile holds it. */
   askClass: lines("Your profile says class {grade}. Is that your last qualification?", "आपकी प्रोफ़ाइल में कक्षा {grade} है। क्या यही आपकी पिछली पढ़ाई है?", "Aapki profile mein class {grade} hai. Kya yahi aapki pichhli padhai hai?"),
   askClassYes: lines("Yes, class {grade}", "हाँ, कक्षा {grade}", "Haan, class {grade}"),
@@ -3346,4 +3350,16 @@ export function withoutBodyAddresses(text: string, question: string, listed?: re
   if (!removed) return text;
   out = out.replace(/[ \t]{2,}/gu, " ").replace(/[ \t]+([.,;:!?।])/gu, "$1").replace(/,\s*([.!?।])/gu, "$1").replace(/\(\s*\)/gu, "");
   return out;
+}
+
+/** 31 Dec (w22, S-31): a told project line split into its short name (up to the first comma, semicolon, full stop or danda that is followed by more) and what follows.
+ *  `detail` = what follows is told details, not a second item (five words or more); `change` = those details also say a change was made (closed word list). */
+const TOLD_DETAIL_CHANGE_RE = /\b(?:so|but|then|instead|chang(?:e|ed|ing)|replac(?:e|ed|ing)|switch(?:ed|ing)?|fix(?:ed)?|used|added|rebuil[dt]|swap(?:ped)?|isliye|lekin|phir|badla|badal\w*|badli|laga\w*|use\s+kiya|kar\s+diya)\b|इसलिए|लेकिन|फिर|बदल|इस्तेमाल|उपयोग/iu;
+export function toldParts(value: string): { name: string; rest?: string; detail: boolean; change: boolean } {
+  const one = value.replace(/\s+/gu, " ").trim(), m = /[,;।]\s+|\.\s+/u.exec(one);
+  if (m === null) return { name: one, detail: false, change: false };
+  const name = one.slice(0, m.index).trim(), rest = one.slice(m.index + m[0].length).replace(/[\s.,;]+$/u, "");
+  if (name === "" || rest === "") return { name: name || one, detail: false, change: false };
+  const detail = rest.split(" ").length >= 5;
+  return { name, rest, detail, change: detail && TOLD_DETAIL_CHANGE_RE.test(rest) };
 }
