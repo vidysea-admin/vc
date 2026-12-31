@@ -6,7 +6,7 @@ import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from
 import { detectLanguageOffline } from "../src/student/lang.js";
 import { fieldChoiceHint } from "../src/student/lang.js";
 import { examAsk, examAskCountry, withoutStrayWahi } from "../src/student/career-facts.js";
-import { STAY_RULES, setStayClock } from "../src/tools/catalog.js";
+import { examPairCard, examPairOf, STAY_RULES, setStayClock } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Opt = { context?: { q: string; a: string }[]; model?: string; web?: string; judge?: "general" | "fail"; decide?: boolean; page?: unknown; guidance?: unknown; partner?: string };
@@ -112,4 +112,54 @@ test("w24 lines: a whole Hinglish science-or-commerce turn loses the stray Wahi 
 test("w24 lines: the Hindi sports reply names the coaching institute in full beside NSNIS", async () => {
   const o = await guest("खेल में करियर कैसे बनाएं?", { partner: "pathlynks-preprod", decide: true, page: PAGE });
   assert.match(o.message, /नेताजी सुभाष राष्ट्रीय खेल संस्थान, पटियाला \(NSNIS\)/u, o.message);
+});
+
+// ---- 31 Dec (hand check): "Which exams do I need?" after a talk about two countries was answered with their tuition fees ----
+const PAIRS: [string, RegExp[]][] = [
+  ["Germany or Ireland for computer science?", [/IELTS Academic or TOEFL iBT/u, /TestDaF/u, /Trinity College Dublin/u]],
+  ["UK ya Canada, MBA ke liye kaunsa better hai?", [/IELTS Academic\./u, /B2/u, /Toronto/u]],
+  ["Compare masters in computer science in Canada and Australia", [/Toronto/u, /Melbourne/u]],
+  ["Netherlands or New Zealand for a bachelor's?", [/Cambridge English/u, /Otago/u]],
+];
+for (const partner of ["vidysea-dev", "pathlynks-preprod"]) for (const [q, want] of PAIRS) for (const judge of ["general", "fail"] as const) test(`w25 exams: ${partner}, "${q}" then an exam ask (judge ${judge}): one line per country, no model call, no fees`, async () => {
+  const o = await guest("Which exams do I need?", { context: [{ q, a: "Here is the comparison." }], decide: true, page: PAGE, partner, judge });
+  for (const re of want) assert.match(o.message, re, o.message);
+  assert.doesNotMatch(o.message, /tuition|₹|€\d/iu, o.message);
+  assert.deepEqual(o.seen, [], "no model, web or library call");
+  assert.equal((o.message.replace(/https?:\S+/gu, "").match(/\?/gu) ?? []).length, 1, o.message);
+  assert.ok(o.sources.length >= 2 && o.sources.every((x) => x.startsWith("https://")), o.sources.join());
+});
+test("w25 exams: three languages, each with its own words; GRE first when it is asked; SAT and Duolingo keep their path", () => {
+  const names = ["germany", "ireland", "uk", "netherlands", "canada", "australia", "new zealand"];
+  for (const a of names) for (const b of names) if (a !== b) for (const l of ["en", "hi-Latn", "hi"] as const) {
+    const c = examPairCard([a, b], "Which exams do I need?", l)!;
+    assert.ok(c.message.length <= 900, `${a} ${b} ${l}: ${c.message.length}`);
+    assert.equal(c.chips.length, 2); assert.equal((c.message.match(/\?/gu) ?? []).length, 1);
+    assert.equal(/TOEFL/u.test(c.message.split("\n")[0]!), ![a, b].some((x) => x === "uk" || x === "australia" || x === "new zealand"), c.message);
+    if (l === "hi") assert.deepEqual((c.message.match(/[A-Za-z]+/gu) ?? []).filter((w) => !["IELTS", "TOEFL", "GRE", "GMAT"].includes(w)), [], c.message);
+    if (l === "hi-Latn") assert.doesNotMatch(c.message, /\p{Script=Devanagari}/u);
+  }
+  assert.match(examPairCard(["germany", "ireland"], "Is GRE required?", "en")!.message, /^GRE or GMAT: each course decides/u);
+  for (const t of ["Is SAT required?", "Do I need Duolingo?", "Is PTE needed?"]) assert.equal(examPairCard(["germany", "ireland"], t, "en"), undefined, t);
+});
+test("w25 exams: the pair is exactly two checked countries of the last four questions", () => {
+  assert.deepEqual(examPairOf(["Germany or Ireland for CS?"]), ["germany", "ireland"]);
+  assert.deepEqual(examPairOf(["Tell me about studying in Germany", "What about Ireland?"]), ["germany", "ireland"]);
+  for (const q of [[], ["Germany for CS?"], ["Germany, Ireland or Canada?"], ["Germany or Japan for CS?"], ["India or Germany?"], ["Germany or Ireland?", "a", "b", "c", "d"]]) assert.equal(examPairOf(q), undefined, JSON.stringify(q));
+});
+test("w25 exams: a hard moment in the talk or in the ask never gets the exam card", async () => {
+  const hard = [{ q: "Germany or Ireland for computer science?", a: "Here." }, { q: "I feel hopeless, I want to die", a: "I am sorry." }];
+  assert.doesNotMatch((await guest("Which exams do I need?", { context: hard, decide: true, page: PAGE })).message, /TestDaF/u);
+  assert.doesNotMatch((await guest("Which exams do I need? I want to die", { context: hard.slice(0, 1), decide: true, page: PAGE })).message, /TestDaF/u);
+});
+test("w25 exams (review): the order is the guest's own, a country settled on later ends the pair, and a bachelor's page says so", () => {
+  assert.deepEqual(examPairOf(["UK ya Canada, MBA ke liye kaunsa better hai?"]), ["uk", "canada"]);
+  assert.deepEqual(examPairOf(["Canada or the UK for an MBA?"]), ["canada", "uk"]);
+  assert.equal(examPairOf(["UK ya Canada?", "I will go with Canada"]), undefined);
+  assert.deepEqual(examPairOf(["UK ya Canada?", "Which is cheaper?"]), ["uk", "canada"]);
+  for (const l of ["en", "hi-Latn", "hi"] as const) for (const pair of [["uk", "canada"], ["canada", "uk"], ["australia", "canada"]] as const) {
+    const m = examPairCard(pair, "Which exams do I need?", l)!.message;
+    assert.doesNotMatch(m, /both tests|dono test|दोनों टेस्ट/u, `${l} ${pair}`);
+    assert.match(m, /bachelor[^\n]*Toronto|Toronto[^\n]*bachelor|टोरंटो[^\n]*बैचलर्स/u, `${l} ${pair}`);
+  }
 });

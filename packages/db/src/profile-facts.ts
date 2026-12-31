@@ -186,13 +186,20 @@ const holdsListed = (r: ProfileFactDoc, value: string): boolean => listedDetailG
  * 23 Dec 2026: the row a chat detail lands on. `replaces` names the saved value being corrected: the row that holds it changes, under any list key. `additional`
  * is one more interest, hobby, activity or skill: a value already there is that row, and a new one gets a row of its own beside the others. Without either
  * (and for a detail that has one value) the row of the key changes, as before. `same` is a saved row that already says it: nothing is offered.
+ * 31 Dec (S-29): when the value being corrected is not saved anywhere and the right one is, the right one stays as it is and `wrong` names what stops waiting.
  */
-function rowFor(rows: ProfileFactDoc[], studentId: string, key: string, value: string, input: { key: string; additional?: boolean; replaces?: string }): { factId: string; additional?: true; same?: ProfileFactDoc } {
+function rowFor(rows: ProfileFactDoc[], studentId: string, key: string, value: string, input: { key: string; additional?: boolean; replaces?: string }): { factId: string; additional?: true; same?: ProfileFactDoc; wrong?: { drop: ProfileFactDoc[]; clear: ProfileFactDoc[] } } {
   const group = listedDetailGroup(input.key); // the key as it came: "favourite_hobby" is stored as "hobby" and still has one value
   const siblings = rows.filter(r => preferenceIdentity(r.key) === key && (group !== undefined || r.additional !== true)).sort(compareFactRows);
   const near = (r: ProfileFactDoc) => preferenceIdentity(r.key) === key ? 0 : listedDetailGroup(r.key) === group ? 1 : 2;
   const saved = (r: ProfileFactDoc) => r.status === "confirmed" ? 0 : 1;
   if (group !== undefined && input.replaces !== undefined) {
+    const alike = rows.filter(r => listedDetailGroup(r.key) === group); // a skill never stands in for an interest, nor the other way round
+    const right = alike.filter(r => r.status === "confirmed" && holdsListed(r, value)).sort((a, b) => near(a) - near(b) || compareFactRows(a, b))[0];
+    if (right && !rows.some(r => r.status === "confirmed" && holdsListed(r, input.replaces!))) return { factId: right.factId, same: right, wrong: {
+      drop: alike.filter(r => r.status === "proposed" && holdsListed(r, input.replaces!)),
+      clear: alike.filter(r => r.status === "confirmed" && r.pendingChange !== undefined && sameListedDetail(r.pendingChange.value, input.replaces!)),
+    } };
     const old = rows.filter(r => holdsListed(r, input.replaces!)).sort((a, b) => saved(a) - saved(b) || near(a) - near(b) || compareFactRows(a, b))[0]
       ?? rows.find(r => listedDetailGroup(r.key) !== undefined && r.pendingChange !== undefined && sameListedDetail(r.pendingChange.value, input.replaces!));
     if (old) return { factId: old.factId };
@@ -347,6 +354,9 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
     db,
     input.studentId,
     async (op) => {
+      // A dropped offer leaves the memory revision alone, as the restated value below does: nothing saved changed, and the answer being written stays valid.
+      // The saved row itself is never touched: it is not offered again when it is old, and another change waiting on it stays.
+      if (target.wrong && restated) { await removeTwins(db, input.studentId, target.wrong.drop, target.wrong.clear, op); return; }
       const res = await factsOf(db).updateOne(
         { _id: factId, studentId: input.studentId } as never,
         { $setOnInsert: { factId, key, value, ...source, status: "proposed", source: "chat", ...(target.additional ? { additional: true } : {}), proposedAt: at, pendingChange, proposalToken, proposalPending: true, ...origin } } as never,

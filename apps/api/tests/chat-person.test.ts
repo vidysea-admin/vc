@@ -1337,7 +1337,7 @@ test("remember: a private or account detail is never proposed or saved, whatever
 });
 
 test("remember: a private detail under an ordinary-looking key, or one the model itself calls private, is refused end to end; a school activity is kept", async () => {
-  const PRIVATE = /do not save health, religion, caste, family income/, ACCOUNT = /belong in your account on this site/;
+  const PRIVATE = /do not save health, religion, caste, family income|Sehat, dharm, jaati, family income/, ACCOUNT = /belong in your account on this site/;
   for (const [text, fact, why] of [
     ["remember that I am colour blind so I cannot be a pilot", { key: "career_constraint", value: "colour blind", quote: "I am colour blind so I cannot be a pilot" }, PRIVATE],
     ["yaad rakhna main Jain family se hoon", { key: "family_background", value: "Jain family", quote: "main Jain family se hoon" }, PRIVATE],
@@ -3120,4 +3120,69 @@ test("w22 draft: the outline says the project's short name, quotes what the stud
       }
     } finally { w.cleanup(); }
   }
+});
+
+// ---------------------------------------------------------------------------
+// 31 Dec (S-29, live on a desktop): "Please remember: ..." took 16 s and ended without a Save question because the AI was slow, and "it is the coding club, not the robotics club"
+// answered with a talk about programming. Neither message needs an AI to be understood.
+// ---------------------------------------------------------------------------
+/** A world whose understanding call and fact reader never answer once `stuck` is set. */
+async function stuckWorld() {
+  const state = { stuck: false, decides: 0 };
+  const never = () => new Promise<never>(() => undefined);
+  const extract = createStudentFactExtractor({ provider: new MockProvider({ responses: { "fact-extraction": (() => (state.stuck ? never() : { facts: [] })) as never } }), skillsDir: SKILLS_DIR });
+  const world = await rememberWorld([], {}, { extractFacts: extract, graph: { understand: { env: {}, onTurn: () => undefined, provider: new MockProvider({ responses: { "student-turn-decide":
+    (() => { state.decides += 1; return state.stuck ? never() : decideOut({ about: "remember", move: "answer", intent: "chit_chat" }); }) as never } }) } } });
+  return { ...world, state };
+}
+test("31 Dec (S-29): a plain 'please remember' shows its Save question although the AI never answers", async () => {
+  for (const [text, want, ask] of [
+    ["Please remember: I joined the school robotics club this month and I like building drones.", /school robotics club[\s\S]*building drones/u, /Say yes or no\.$/u],
+    ["Yaad rakhna: maine robotics club join kiya", /robotics club/u, /Haan ya nahi likhiye\.$/u],
+    ["याद रखना कि मुझे ड्रोन बनाना पसंद है", /building drones/u, /हाँ या नहीं लिखिए।$/u],
+  ] as const) {
+    const { w, say, profile, state } = await stuckWorld();
+    try {
+      state.stuck = true;
+      const from = Date.now(); const r = await say(text); const took = Date.now() - from;
+      assert.equal(r.status, 200); assert.match(r.message, want, r.message); assert.match(r.message, ask, r.message);
+      assert.ok(took < 3000, `${took} ms`); assert.equal(state.decides, 0, "the understanding call is not made");
+      assert.ok((await profile()).proposed.length > 0); assert.ok(r.json.memoryConfirmation, "the Save card is there");
+    } finally { w.cleanup(); }
+  }
+});
+test("31 Dec (S-29): 'it is the coding club, not the robotics club' with the coding club saved and the robotics club waiting says it is saved and drops the wrong one", async () => {
+  const { w, say, profile, state } = await stuckWorld();
+  try {
+    await say("Please remember: I joined the coding club"); await say("yes");
+    await say("Please remember: I joined the school robotics club this month and I like building drones.");
+    state.stuck = true;
+    const fixed = await say("Correction: it is the coding club, not the robotics club. Please update that.");
+    assert.ok(fixed.message.startsWith(`I already have this saved:\n- ${ACT}: coding club`), fixed.message);
+    assert.doesNotMatch(fixed.message, /robotics|haven't saved|programming/u, fixed.message);
+    assert.equal(fixed.json.ui, undefined);
+    const p = await profile();
+    assert.deepEqual(p.proposed.map((f) => (f as { pendingChange?: { value: string } }).pendingChange?.value ?? f.value), ["building drones"]);
+    assert.deepEqual(await keptLines(profile), ["extracurricular=coding club"]);
+  } finally { w.cleanup(); }
+});
+test("31 Dec (S-29): a second saved activity is never changed by a correction whose right value is already saved", async () => {
+  const { w, say, profile } = await stuckWorld();
+  try {
+    for (const club of ["drama club", "coding club"]) { await say(`Please remember: I joined the ${club}`); await say("yes"); }
+    const fixed = await say("Correction: it is the coding club, not the robotics club. Please update that.");
+    assert.ok(fixed.message.startsWith("I already have this saved:"), fixed.message);
+    assert.deepEqual((await keptLines(profile)).sort(), ["extracurricular=coding club", "extracurricular=drama club"]);
+    assert.deepEqual((await profile()).proposed, []);
+  } finally { w.cleanup(); }
+});
+test("31 Dec (S-29): with both clubs saved the correction still asks, and a message with more in it is still understood by the AI", async () => {
+  const { w, say, state } = await stuckWorld();
+  try {
+    for (const club of ["coding club", "robotics club"]) { await say(`Please remember: I joined the ${club}`); await say("yes"); }
+    assert.match((await say("Correction: it is the coding club, not the robotics club. Please update that.")).message, /robotics club → coding club/u);
+    await say("no"); const before = state.decides;
+    await say("Please remember: I joined the chess club and I want to study in Canada");
+    assert.equal(state.decides, before + 1);
+  } finally { w.cleanup(); }
 });

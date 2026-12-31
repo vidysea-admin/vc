@@ -5,6 +5,7 @@ import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvi
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
 import { guestFixedReply, pilotCostReply } from "../src/student/career-facts.js";
+import { maskGuestIdentifiers } from "../src/student/classify.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 async function guest(text: string, o: { partner?: "pathlynks-preprod" | "vidysea-dev"; context?: { q: string; a: string }[] } = {}) {
@@ -103,3 +104,24 @@ const SILENT3 = ["how much time to become a pilot", "how much training does a pi
 for (const q of SILENT3) test(`w24pilot: stays silent (second review): ${q}`, () => { assert.equal(pilotCostReply(q, "en"), undefined, q); });
 const FIRES3 = ["pilot training kitne ka hai", "pilot course kitne ka hota hai", "how much is a pilot course", "how much for pilot training", "how much does it cost to become a pilot", "pilot course fees", "CPL course fees"];
 for (const q of FIRES3) test(`w24pilot: still answers (second review): ${q}`, () => { assert.ok(pilotCostReply(q, "en"), q); });
+
+// 31 Dec (hand check): the training words after a pilot talk are the same cost ask.
+const TRAIN = ["flying ka kharcha kitna hai?", "simulator training ka kharcha kitna hai?", "how much does the training cost?", "how much is the course fee?", "training ka kharcha kitna hai?", "poore course ki fees kitni hai?", "ट्रेनिंग का खर्च कितना है?", "How much does the full training cost in India?", "licence cost?", "पढ़ाई का खर्च कितना है?"];
+for (const t of TRAIN) test(`w25 pilot: "${t}" after "How do I become a pilot?" gets the checked reply, no model call`, async () => {
+  const o = await guest(t, { context: [{ q: "How do I become a pilot?", a: "Class 12 with physics and maths, then flying training." }] });
+  assert.match(o.message, /₹55 (?:lakh|लाख)/u, o.message); assert.equal(o.counts.model + o.counts.web, 0);
+});
+test("w25 pilot: the same words with no pilot talk before, or about something else, stay silent", async () => {
+  for (const t of TRAIN) assert.equal(pilotCostReply(t, "en"), undefined, t);
+  for (const t of ["how much does the flight cost?", "flight ka kharcha kitna hai?", "how much is the hostel?", "how much does the training cost in Canada?", "how much does the exam cost?", "which training school is cheap?"]) assert.equal(pilotCostReply(`${t} (follow-up to: "How do I become a pilot?")`, "en"), undefined, t);
+  for (const q of ["How do I become a doctor?", "Tell me about studying in Canada", "pilot salary kitni hoti hai?"]) assert.equal(pilotCostReply(`how much does the training cost? (follow-up to: "${q}")`, "en"), undefined, q);
+});
+test("w25 pilot: a hard moment, another newest question or other words never get the cost card this way", async () => {
+  const CARD = /IGRUA/u, pilot = { q: "How do I become a pilot?", a: "Class 12 with physics and maths, then flying training." };
+  for (const [t, ctx] of [["training ka kharcha kitna hai?", [pilot, { q: "Tell me about studying in Canada", a: "Here." }]], ["training ka kharcha kitna hai?", [{ q: "How do I become a doctor?", a: "NEET." }]], ["hostel ka kharcha kitna hai?", [pilot]], ["training ka kharcha kitna hai? main marna chahta hoon", [pilot]]] as const)
+    assert.doesNotMatch((await guest(t, { context: [...ctx] })).message, CARD, t);
+});
+test("w25 pilot: a word such as training is never masked as a person in a cost ask; a name still is", () => {
+  for (const w of ["training", "licence", "flight", "internship", "application", "placement", "campus"]) assert.equal(maskGuestIdentifiers(`${w} ka kharcha kitna hai?`).spans.length, 0, w);
+  for (const w of ["rahul", "priya"]) assert.equal(maskGuestIdentifiers(`${w} ka kharcha kitna hai?`).masked, "[NAME] ka kharcha kitna hai?", w);
+});

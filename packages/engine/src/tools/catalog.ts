@@ -6,7 +6,7 @@
 import { A2UI_VC_CATALOG_V1, A2UI_VERSION, UiComponentSchema, UiSurfaceSchema, type Source, type UiAction, type UiComponent, type UiSurface } from "@vc/schemas";
 import { crisisGuard, stressSignal } from "../guards/crisis.js";
 import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, recipeLink, programmeKeysIn, fieldIn, type SiteSearch } from "./navigate.js";
-import { countriesInLocalized, type ReplyLang } from "../student/lang.js";
+import { CA_PAGES, countriesInLocalized, type ReplyLang } from "../student/lang.js";
 import { siteSearchFor } from "./navigate.js"; // 31 Dec (w22 next)
 
 export const CATALOG_INTENTS = ["find", "compare", "apply", "fund", "test-prep", "visa", "career", "stream"] as const;
@@ -3049,15 +3049,15 @@ const GUIDE_LEVEL_WORD: Readonly<Record<"bachelor" | "master", Readonly<Record<L
   master: { en: "master’s", "hi-Latn": "master’s", hi: "मास्टर्स" }, bachelor: { en: "bachelor’s", "hi-Latn": "bachelor’s", hi: "बैचलर्स" } });
 /** A Hindi line has no Latin currency code except the ones its table allows (AUD, USD, GBP...). */
 const hiMoney = (s: string, lang: Lang): string => lang === "hi" ? s.replace("CAN$", "कनाडाई डॉलर ").replace("NZD ", "न्यूज़ीलैंड डॉलर ") : s;
-function guideMoney(place: "de" | "uk" | "ca" | "au" | "nz", lang: Lang, level: "bachelor" | "master"): string {
+function guideMoney(place: "de" | "uk" | "ca" | "au" | "nz", lang: Lang, level: "bachelor" | "master"): readonly [string] | readonly [string, string] {
   const lakh = lang === "hi" ? "लाख" : "lakh", about = { en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang];
   const inr = (cur: string, ...a: number[]): string => `${about} ₹${a.map((x) => lakhs(x * RUPEES[cur]!)).join("–")} ${lakh}`;
   const id = { de: "de_blocked_account", uk: "uk_living_funds", ca: "ca_living_funds", au: "au_living_funds", nz: "nz_living_funds" }[place];
   if (place === "de") {
     const m = BUDGET_RUPEE_PARTS.de[0]!, rs = inr("EUR", m.low, m.high!);
-    return dmy(`For one year plan for roughly ${m.shown} for living money and semester contributions together (${rs}). Most state universities charge no tuition; Baden-Württemberg charges students from outside the EU €1,500 a semester.`,
+    return [dmy(`For one year plan for roughly ${m.shown} for living money and semester contributions together (${rs}). Most state universities charge no tuition; Baden-Württemberg charges students from outside the EU €1,500 a semester.`,
       `Ek saal ke liye rehne ke paise aur semester contribution milakar lagbhag ${m.shown} (${rs}) maan kar chalein. Zyadatar state universities mein tuition fee nahi hoti; Baden-Württemberg mein EU ke bahar ke students se har semester €1,500 lagte hain.`,
-      `एक साल के लिए रहने का खर्च और सेमेस्टर योगदान मिलाकर लगभग ${m.shown} (${rs}) मानकर चलें। ज़्यादातर सरकारी यूनिवर्सिटी में ट्यूशन फीस नहीं होती; बाडेन-वुर्टेमबर्ग में यूरोपीय संघ से बाहर के छात्रों से हर सेमेस्टर €1,500 लगते हैं।`, lang);
+      `एक साल के लिए रहने का खर्च और सेमेस्टर योगदान मिलाकर लगभग ${m.shown} (${rs}) मानकर चलें। ज़्यादातर सरकारी यूनिवर्सिटी में ट्यूशन फीस नहीं होती; बाडेन-वुर्टेमबर्ग में यूरोपीय संघ से बाहर के छात्रों से हर सेमेस्टर €1,500 लगते हैं।`, lang)];
   }
   const s = PAIR_SHORT[id]!, fees = PAIR_FEES[id], w = GUIDE_LEVEL_WORD[level][lang], yr = (sign: string): string => hiMoney(`${sign}${s.year.toLocaleString("en-US")}`, lang);
   const tuition = ((): string => {
@@ -3076,7 +3076,7 @@ function guideMoney(place: "de" | "uk" | "ca" | "au" | "nz", lang: Lang, level: 
     nz: dmy(`Living money the student visa asks you to show: NZD ${s.year.toLocaleString("en-US")} a year (${inr("NZD", s.year)}).`, `Rehne ka paisa jo student visa ke liye dikhana hota hai: saal ke NZD ${s.year.toLocaleString("en-US")} (${inr("NZD", s.year)}).`,
       `रहने का वह खर्च जो स्टूडेंट वीज़ा के लिए दिखाना होता है: साल के ${hiMoney(`NZD ${s.year.toLocaleString("en-US")}`, lang)} (${inr("NZD", s.year)})।`, lang),
   }[place as "uk" | "ca" | "au" | "nz"];
-  return `${tuition} ${living}`;
+  return [tuition, living];
 }
 /** The short stay sentence of each country, from its STAY_RULES row (same facts, shorter words). The UK's follows the date (`ukGraduateStillTwoYears`); Australia's follows the level. */
 function guideStay(place: "de" | "uk" | "ca" | "au" | "nz", lang: Lang, level?: "bachelor" | "master"): string {
@@ -3107,7 +3107,7 @@ function guideStay(place: "de" | "uk" | "ca" | "au" | "nz", lang: Lang, level?: 
 }
 function otherGuide(place: "de" | "uk" | "ca" | "au" | "nz", lang: Lang, level?: "bachelor" | "master"): { message: string; sources: Source[]; place: GuidePlace } {
   const id = { de: "de_blocked_account", uk: "uk_living_funds", ca: "ca_living_funds", au: "au_living_funds", nz: "nz_living_funds" }[place], lvl = level ?? "master";
-  const lines = [...(level === "bachelor" ? [] : [GUIDE_LENGTHS[place].lines![lang]]), guideMoney(place, lang, lvl), guideStay(place, lang, level)];
+  const lines = [...(level === "bachelor" ? [] : [GUIDE_LENGTHS[place].lines![lang]]), guideMoney(place, lang, lvl).join(" "), guideStay(place, lang, level)];
   const ask = guideNextAsk(level === undefined ? "" : level === "master" ? "master's" : "bachelor's", lang, false);
   const fig = figureSource(FIGURES.find((f) => f.id === id)!), fees = PAIR_FEES[id];
   const money: Source[] = place === "de" ? [DE_EURYDICE_FUNDING, DE_FEES_SOURCE, fig] : fees !== undefined ? [{ id: `fees-${id}-${lvl}`, kind: "web", title: `${fees.by}: tuition fees`, url: fees.url[lvl] }, fig] : [fig];
@@ -3115,6 +3115,90 @@ function otherGuide(place: "de" | "uk" | "ca" | "au" | "nz", lang: Lang, level?:
   return { message: `${lines.map((l) => `- ${l}`).join("\n")}\n\n${ask}`, sources: [...(level === "bachelor" ? [] : [GUIDE_LENGTHS[place].source]), ...money, workSource(rule)], place };
 }
 const GUIDE_NAME: Readonly<Record<GuidePlace, readonly [string, string]>> = Object.freeze({ nl: ["the Netherlands", "Netherlands"], ie: ["Ireland", "Ireland"], de: ["Germany", "Germany"], uk: ["the UK", "UK"], ca: ["Canada", "Canada"], au: ["Australia", "Australia"], nz: ["New Zealand", "New Zealand"] });
+/**
+ * 31 Dec (hand check): "how much does it cost?" right after the guide of the UK, Canada, Australia or New Zealand (their figures are in PAIR_FEES and PAIR_SHORT, not in a study-budget card): the year's tuition of the level the
+ * student named, else of both levels, the living money the visa asks for, and where the exact fee stands. The two amounts are never added into a total. Same figures and words as the guide.
+ */
+export type GuideCostPlace = "uk" | "ca" | "au" | "nz";
+export function guideCostFor(place: GuideCostPlace, lang: Lang, level?: "bachelor" | "master"): { message: string; sources: Source[]; ask: string } {
+  const id = `${place}_living_funds`, fees = PAIR_FEES[id], levels = level !== undefined ? [level] as const : fees === undefined ? ["master"] as const : ["bachelor", "master"] as const;
+  const parts = levels.map((v) => guideMoney(place, lang, v)), name = lang === "hi" ? PAIR_SHORT[id]!.name.hi : GUIDE_NAME[place][lang === "en" ? 0 : 1];
+  const lines = [...parts.map((p) => p[0]), parts[0]![1]!, dmy("The exact fee is on each course’s own page; rupee amounts are rounded.", "Exact fee har course ke apne page par hoti hai; rupee ki rakam round ki gayi hai.", "असली फीस हर कोर्स के अपने पेज पर होती है; रुपये की रकम पूर्णांक में है।", lang)];
+  const lead = dmy(`For ${name} plan for two costs each year: tuition and living.`, `${name} ke liye har saal do kharche maan kar chalein: tuition fee aur rehna.`, `${name} के लिए हर साल दो खर्च मानकर चलें: ट्यूशन फीस और रहना।`, lang);
+  const ask = guideNextAsk(level === undefined ? "" : level === "master" ? "master's" : "bachelor's", lang, false);
+  const urls = fees === undefined ? [] : [...new Map(levels.map((v): [string, Source] => [fees.url[v], { id: `fees-${id}-${v}`, kind: "web", title: `${fees.by}: tuition fees`, url: fees.url[v] }])).values()];
+  return { message: `${lead}\n${lines.map((l) => `- ${l}`).join("\n")}\n\n${ask}`, sources: [...urls, figureSource(FIGURES.find((f) => f.id === id)!)], ask };
+}
+/** The country of the last guide a bare cost ask can still be about: the newest earlier question is that guide's ask, or only a cost, a work or stay rule or a bare level came after it. Any other talk in between: undefined. */
+export function guideCostPlace(questions: readonly string[]): GuideCostPlace | undefined {
+  for (const q of questions.slice(-4).reverse()) {
+    const p = studyGuideFor(q, "en")?.place;
+    if (p !== undefined) return p === "uk" || p === "ca" || p === "au" || p === "nz" ? p : undefined;
+    const levelOnly = feesLevel(q.normalize("NFC").toLowerCase()) !== undefined && q.trim().split(/\s+/u).length <= 8 && countriesInLocalized(q).length === 0 && fieldIn(q) === undefined && !/[\d?]/u.test(q);
+    if (!levelOnly && !bareCostAsk(q) && !(countriesInLocalized(q).length === 0 && guestRuleAsk(q, "ca") !== undefined)) return undefined;
+  }
+  return undefined;
+}
+// ---- 31 Dec (hand check): "Which exams do I need?" after a talk about two countries was answered with their tuition fees ----
+type ExamPlace = "germany" | "ireland" | "uk" | "netherlands" | "canada" | "australia" | "new zealand";
+const examSrc = (id: string, title: string, url: string): Source => ({ id, kind: "web", title, url });
+/** One line per country, each read on the page(s) named: Germany 28 Dec 2026, Canada 27 Dec 2026, the others 31 Dec 2026. `toefl` = the page read also names the TOEFL iBT without a limit. A country not here keeps its path. */
+const EXAM_PLACES: Readonly<Record<ExamPlace, { readonly name: Readonly<Record<Lang, string>>; readonly toefl: boolean; readonly line: Readonly<Record<Lang, string>>; readonly sources: readonly Source[] }>> = Object.freeze({
+  germany: { name: L3("Germany", "Germany", "जर्मनी"), toefl: true, sources: [examSrc("de-apply-language", "uni-assist: language certificates", UA_LANG_URL)],
+    line: L3("the university sets the level; a course taught in German needs a German test such as TestDaF or DSH instead (uni-assist, checked 28 Dec 2026)",
+      "level university tay karti hai; German mein padhaye jaane wale course ke liye TestDaF ya DSH jaisa German test chahiye (uni-assist, 28 Dec 2026 ko dekha)",
+      "स्तर यूनिवर्सिटी तय करती है; जर्मन में पढ़ाए जाने वाले कोर्स के लिए इसकी जगह जर्मन भाषा का टेस्ट चाहिए (यूनि-असिस्ट, 28 दिसंबर 2026 को देखा)") },
+  ireland: { name: L3("Ireland", "Ireland", "आयरलैंड"), toefl: true, sources: [examSrc("ie-exam-tcd", "Trinity College Dublin: English language requirements", "https://www.tcd.ie/study/english-language-requirements")],
+    line: L3("each university sets its score; Trinity College Dublin’s standard is IELTS 6.5 overall, with at least 6.0 in each part (checked 31 Dec 2026)",
+      "score har university khud tay karti hai; Trinity College Dublin ka standard IELTS 6.5 overall hai, har part mein kam se kam 6.0 (31 Dec 2026 ko dekha)",
+      "स्कोर हर यूनिवर्सिटी खुद तय करती है; ट्रिनिटी कॉलेज डबलिन में आम तौर पर IELTS में कुल 6.5 चाहिए, हर हिस्से में कम से कम 6.0 (31 दिसंबर 2026 को देखा)") },
+  uk: { name: L3("the UK", "UK", "यूके"), toefl: false, sources: [examSrc("uk-exam-visa", "GOV.UK: Student visa, knowledge of English", "https://www.gov.uk/student-visa/knowledge-of-english"), examSrc("uk-exam-studyuk", "Study UK, British Council: how to apply", "https://study-uk.britishcouncil.org/plan-studies/apply")],
+    line: L3("the Student visa needs English at level B2 for a degree, and universities ask for IELTS 6.0 or often higher (GOV.UK and Study UK, checked 31 Dec 2026)",
+      "degree ke liye Student visa mein English level B2 chahiye, aur universities IELTS 6.0 ya aksar usse zyada maangti hain (GOV.UK aur Study UK, 31 Dec 2026 ko dekha)",
+      "डिग्री के लिए स्टूडेंट वीज़ा में अंग्रेज़ी का बी2 स्तर चाहिए, और यूनिवर्सिटी IELTS में 6.0 या अक्सर उससे ज़्यादा माँगती हैं (यूके सरकार और ब्रिटिश काउंसिल, 31 दिसंबर 2026 को देखा)") },
+  netherlands: { name: L3("the Netherlands", "Netherlands", "नीदरलैंड"), toefl: true, sources: [examSrc("nl-exam-studyinnl", "Study in NL: admission requirements", "https://www.studyinnl.org/plan-your-stay/admission-requirements")],
+    line: L3("Cambridge English and Pearson tests are generally accepted too; the university sets the score (Study in NL, checked 31 Dec 2026)",
+      "Cambridge English aur Pearson ke test bhi aam taur par chalte hain; score university tay karti hai (Study in NL, 31 Dec 2026 ko dekha)",
+      "कैम्ब्रिज इंग्लिश और पियर्सन के टेस्ट भी आम तौर पर चलते हैं; स्कोर यूनिवर्सिटी तय करती है (स्टडी इन एनएल, 31 दिसंबर 2026 को देखा)") },
+  canada: { name: L3("Canada", "Canada", "कनाडा"), toefl: true, sources: [CA_PAGES.torontoUg, CA_PAGES.ubcUg, CA_PAGES.mcgillUg],
+    line: L3("each university sets its score; for a bachelor’s, Toronto, UBC and McGill accept both IELTS and TOEFL (checked 27 Dec 2026)", "score har university khud tay karti hai; Toronto, UBC aur McGill bachelor’s ke liye IELTS aur TOEFL dono lete hain (27 Dec 2026 ko dekha)",
+      "स्कोर हर यूनिवर्सिटी खुद तय करती है; टोरंटो, यूबीसी और मैकगिल बैचलर्स के लिए IELTS और TOEFL दोनों मानते हैं (27 दिसंबर 2026 को देखा)") },
+  australia: { name: L3("Australia", "Australia", "ऑस्ट्रेलिया"), toefl: false, sources: [examSrc("au-exam-melbourne", "University of Melbourne: undergraduate English requirements", "https://study.unimelb.edu.au/how-to-apply/english-language-requirements/undergraduate-english-language-requirements")],
+    line: L3("each university sets its score; the University of Melbourne asks bachelor’s students for IELTS Academic 6.5, with at least 6.0 in each part (checked 31 Dec 2026)",
+      "score har university khud tay karti hai; University of Melbourne bachelor’s ke liye IELTS Academic 6.5 maangti hai, har part mein kam se kam 6.0 (31 Dec 2026 ko dekha)",
+      "स्कोर हर यूनिवर्सिटी खुद तय करती है; मेलबर्न यूनिवर्सिटी बैचलर्स के लिए IELTS में 6.5 माँगती है, हर हिस्से में कम से कम 6.0 (31 दिसंबर 2026 को देखा)") },
+  "new zealand": { name: L3("New Zealand", "New Zealand", "न्यूज़ीलैंड"), toefl: false, sources: [examSrc("nz-exam-otago", "University of Otago: language requirements", "https://www.otago.ac.nz/study/entry-requirements/language-requirements")],
+    line: L3("each university sets its score; the University of Otago asks for IELTS 6.0 for a bachelor’s and 6.5 for postgraduate study (checked 31 Dec 2026)",
+      "score har university khud tay karti hai; University of Otago bachelor’s ke liye IELTS 6.0 aur postgraduate ke liye 6.5 maangti hai (31 Dec 2026 ko dekha)",
+      "स्कोर हर यूनिवर्सिटी खुद तय करती है; ओटागो यूनिवर्सिटी बैचलर्स के लिए IELTS में 6.0 और पोस्टग्रेजुएट के लिए 6.5 माँगती है (31 दिसंबर 2026 को देखा)") },
+});
+/** The countries of one question in the order the student wrote them. */
+function placesInOrder(question: string): string[] {
+  const found = countriesInLocalized(question).filter((c) => c !== "india");
+  if (found.length < 2 || question.length > 300) return found;
+  const words = question.trim().split(/\s+/u), first = (c: string): number => words.findIndex((_, i) => countriesInLocalized(words.slice(0, i + 1).join(" ")).includes(c));
+  return found.map((c) => ({ c, at: first(c) })).sort((a, b) => a.at - b.at).map((x) => x.c);
+}
+/** The two countries (closed keys, in the order named) of the last four earlier questions; one, three, a country without a checked line, or one of the two settled on later ("I will go with Canada"): undefined. Only these keys cross, never the earlier words. */
+export function examPairOf(questions: readonly string[]): readonly [string, string] | undefined {
+  const named = questions.slice(-4).map(placesInOrder).filter((p) => p.length > 0), both = named.findIndex((p) => p.length > 1);
+  if (both >= 0 && named.at(-1)!.length === 1) return undefined;
+  const places = [...new Set(named.flat())];
+  return places.length === 2 && places.every((p) => Object.hasOwn(EXAM_PLACES, p)) ? [places[0]!, places[1]!] : undefined;
+}
+/** The checked card for an exam ask (`examAsk`) after a talk about two countries; the SAT, Duolingo and PTE have no checked line, so an ask that names one keeps its path. A GRE or GMAT ask is answered first with who decides it. */
+export function examPairCard(pair: readonly [string, string], own: string, lang: Lang): { message: string; sources: Source[]; chips: { label: string; ask: string }[] } | undefined {
+  if (/(?<![\p{L}\p{M}])(?:sat|duolingo|pte)(?![\p{L}\p{M}])/iu.test(own)) return undefined;
+  const [a, b] = [EXAM_PLACES[pair[0] as ExamPlace], EXAM_PLACES[pair[1] as ExamPlace]], x = a.name[lang], y = b.name[lang], or = lang === "en" ? "or" : lang === "hi" ? "या" : "ya";
+  const test = lang === "hi" ? "IELTS" : "IELTS Academic", tests = a.toefl && b.toefl ? `${test} ${or} ${lang === "hi" ? "TOEFL" : "TOEFL iBT"}` : test;
+  const english = dmy(`For courses taught in English, one test can cover both ${x} and ${y}: ${tests}.`, `English mein padhaye jaane wale courses ke liye ek hi test ${x} aur ${y} dono mein chal sakta hai: ${tests}.`,
+    `अंग्रेज़ी में पढ़ाए जाने वाले कोर्स के लिए एक ही टेस्ट ${x} और ${y} दोनों में चल सकता है: ${tests}।`, lang);
+  const gre = dmy("GRE or GMAT: each course decides, and its own page says whether you need one.", "GRE ya GMAT: har course khud tay karta hai, aur uske apne page par likha hota hai ki chahiye ya nahi.", "GRE या GMAT: हर कोर्स खुद तय करता है, और उसके अपने पेज पर लिखा होता है कि चाहिए या नहीं।", lang);
+  const lines = [a, b].map((c) => `- ${lang === "en" ? c.name.en.replace(/^the /u, "The ") : c.name[lang]}: ${c.line[lang]}`), greFirst = /(?<![\p{L}\p{M}])(?:gre|gmat)(?![\p{L}\p{M}])/iu.test(own);
+  const ask = dmy("Which country’s application steps do you want to see first?", "Pehle kis country ke application steps dekhna chahenge?", "पहले किस देश में आवेदन के कदम देखना चाहेंगे?", lang);
+  return { message: `${greFirst ? `${gre}\n\n` : ""}${english}\n${lines.join("\n")}${greFirst ? "" : `\n- ${gre}`}\n\n${ask}`, sources: [...a.sources, ...b.sources].map((s) => ({ ...s })),
+    chips: [a, b].map((c) => ({ label: lang === "en" ? c.name.en.replace(/^the /u, "") : c.name[lang], ask: dmy(`How do I apply to universities in ${c.name.en}?`, `${c.name["hi-Latn"]} ki universities mein apply kaise karun?`, `${c.name.hi} की यूनिवर्सिटी में आवेदन कैसे करूँ?`, lang) })) };
+}
 /** The place words that end the guide's chip asks, in the guest's language (the English name in brackets outside English, as before). */
 export const guideChipSuffix = (place: GuidePlace, lang: Lang): string => lang === "en" ? ` in ${GUIDE_NAME[place][0]}` : ` (${GUIDE_NAME[place][1]})`;
 /**

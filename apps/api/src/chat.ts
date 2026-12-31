@@ -187,6 +187,7 @@ import {
   lineFor,
   opensWithCorrection,
   correctsNothing,
+  readsPlainNote,
   DRAFT_ASK_ORDER,
   DRAFT_DOCUMENT_STATUS,
   DRAFT_LABELS,
@@ -2412,20 +2413,24 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         const p = listedDetailGroup(f.key) === undefined ? undefined : memoryPromptOf(who, threadId, f);
         return p ? [{ key: canonicalPreferenceKey(p.key) ?? p.key, value: p.value }] : [];
       });
+      let knowing: Promise<{ key: string; value: string }[]> | undefined;
+      const knownDetails = () => knowing ??= (async () => [...await waitingDetails().catch(() => []), ...savedDetails].slice(0, 20))();
       let hearing: ReturnType<FactExtractor> | undefined;
       const listen = (response?: TurnResponse): ReturnType<FactExtractor> => hearing ??= (async () => {
-        const known = [...await waitingDetails().catch(() => []), ...savedDetails].slice(0, 20);
+        const known = await knownDetails();
         const read = () => deps.extractFacts!({ ...factTurn, text, ...(response ? { response } : {}), ...(known.length > 0 ? { known } : {}) });
         const facts = keepSettledCountry(await read(), text, response?.message);
         // 24 Dec (S-29 on a phone): the reader now and then finds nothing in a plain "please remember: I joined the robotics club", so an ask to remember something is read once more (a correction often has nothing to read).
         return facts.length === 0 && keep === "remember" ? keepSettledCountry(await read(), text, response?.message) : facts;
       })();
-      const keep = mayLearn && !stressSignal(text) ? keepAsk(text) : undefined;
+      const keep = mayLearn && !stressSignal(text) ? keepAsk(text) ?? (readsPlainNote(text, []) ? "remember" as const : undefined) : undefined;
       // 23 Dec: "wrong" can be about anything ("galat stream mein hoon"), so only a message that opens as a correction may change the last saved detail without naming it.
       const correcting = keep === "correct" && opensWithCorrection(text);
       if (mayLearn && !stressSignal(text)) probe.onRemember = () => { listen().catch(() => undefined); };
       // 23 Dec: "remember that ..." and "correction: ..." in plain words are read at once, beside the understanding of the message and not after it.
       if (keep) probe.onRemember!();
+      // 31 Dec (S-29): nothing is left for the AI to understand in a plain "please remember ..." or "it is X, not Y"; a slow one held the Save question back until the wait was over.
+      const plainNote = keep !== undefined && readsPlainNote(text, await knownDetails());
       const meter: UsageMeter = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
       try {
         // Never change the shared tenant graph to encode a single request's authorisation.
@@ -2458,6 +2463,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
                 ...(waitingFacts&&waitingFacts.length>0?{waitingFacts}:{}),
                 ...(draftLevel!==undefined?{draftLevel}:{}),
                 ...(carriedTopic !== undefined ? { carriedTopic } : {}),
+                ...(plainNote ? { plainNote: true as const } : {}),
                 // Side by side runs on the two test sites only, as on the guest route.
                 ...(journeySite && turnPage ? { page: turnPage } : {}),
                 ...(journeySite && parsed.success && parsed.data.outcome === true ? { outcome: true as const } : {}),

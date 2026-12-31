@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
-import { GUIDE_LENGTHS, setStayClock, studyGuideFor, STUDY_BUDGETS } from "../src/tools/catalog.js";
+import { GUIDE_LENGTHS, guideCostFor, setStayClock, studyGuideFor, STUDY_BUDGETS } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Lang = "en" | "hi-Latn" | "hi";
@@ -169,4 +169,38 @@ test("w24 guides: close misses through the whole turn keep their own answer, not
     const o = await turn(q, []);
     assert.doesNotMatch(o.message, /^- /mu, `${q}: ${o.message}`);
   }
+});
+// 31 Dec (hand check): "how much does it cost?" after the guide of the UK, Canada, Australia or New Zealand names BOTH the tuition and the living money, with no model or web call.
+const COST_ASK: Record<Lang, string> = { en: "how much does it cost?", "hi-Latn": "kitna kharcha aayega?", hi: "कितना खर्च आएगा?" };
+const TUITION: Record<"uk" | "ca" | "au" | "nz", RegExp[]> = {
+  uk: [/£9,000–£30,000/u, /£11,400–£38,000/u], ca: [/24,028/u, /41,746/u], au: [/no official tuition range|koi official tuition range nahi|कोई आधिकारिक ट्यूशन रेंज नहीं/u], nz: [/no official tuition range|koi official tuition range nahi|कोई आधिकारिक ट्यूशन रेंज नहीं/u],
+};
+const LIVING: Record<"uk" | "ca" | "au" | "nz", RegExp> = { uk: /£1,203/u, ca: /23,448/u, au: /29,710/u, nz: /20,000/u };
+for (const site of ["vidysea-dev", "pathlynks-preprod"]) for (const p of ["uk", "ca", "au", "nz"] as const) test(`w25 cost: ${site}, ${p}: the bare cost ask after the guide gives tuition and living, in each language, no model call`, async () => {
+  for (const l of LANGS) {
+    const calls = { n: 0 }, o = await turn(COST_ASK[l], [{ q: ASK[p][l], a: A }], { site, calls });
+    for (const re of [...TUITION[p], LIVING[p]]) assert.match(o.message, re, `${p} ${l}: ${o.message}`);
+    assert.equal(calls.n, 0, `${p} ${l}: a model or web call was made`);
+    assert.equal((o.message.replace(/https?:\S+/gu, "").match(/[?？]/gu) ?? []).length, 1, o.message);
+    assert.ok(o.sources.length >= 1 && o.sources.every((x) => x.startsWith("https://")), o.sources.join());
+    assert.equal(new Set(o.sources).size, o.sources.length, o.sources.join());
+    assert.equal(bullets(o.message).length, p === "au" || p === "nz" ? 3 : 4, o.message);
+    // The card's own words; the source line and the tool names that the finish step adds keep their Latin names, as everywhere.
+    if (l === "hi") assert.deepEqual(latin(guideCostFor(p, "hi").message).filter((w) => !/^(?:CAN|AUD|NZD|GBP|EduCanada)$/u.test(w)), [], o.message);
+    if (l === "hi-Latn") assert.doesNotMatch(o.message, /\p{Script=Devanagari}/u, o.message);
+    assert.ok(o.chips.length >= 2 && o.chips.length <= 3, JSON.stringify(o.chips));
+  }
+});
+test("w25 cost: a level the guest told gives that level's tuition only", async () => {
+  const o = await turn(COST_ASK.en, [{ q: ASK.ca.en, a: A }, { q: "I am planning a master's", a: "Good." }]);
+  assert.match(o.message, /24,028/u, o.message); assert.doesNotMatch(o.message, /41,746/u, o.message); assert.match(o.message, /23,448/u);
+});
+test("w25 cost: a stay rule asked in between keeps the country; other talk in between, a new country or a hard moment does not", async () => {
+  const keep = await turn(COST_ASK.en, [{ q: ASK.ca.en, a: A }, { q: "can I stay after graduating?", a: "Yes, up to 3 years." }]);
+  assert.match(keep.message, /41,746/u, keep.message);
+  for (const ctx of [[{ q: ASK.ca.en, a: A }, { q: "What is PathLynks?", a: "A site." }], [{ q: ASK.ca.en, a: A }, { q: "I want to die", a: "I am sorry." }], [{ q: "What does a pilot do?", a: "Flies." }]]) {
+    const o = await turn(COST_ASK.en, ctx);
+    assert.doesNotMatch(o.message, /41,746/u, `${JSON.stringify(ctx.map((c) => c.q))}: ${o.message}`);
+  }
+  for (const t of ["how much does the flight cost?", "how much does a room cost?"]) assert.doesNotMatch((await turn(t, [{ q: ASK.ca.en, a: A }])).message, /41,746/u, t);
 });

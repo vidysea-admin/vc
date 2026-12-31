@@ -1407,6 +1407,14 @@ const HI_WORDS: Readonly<Record<string, string>> = { "रोबोटिक्�
 const HI_VERBS: Readonly<Record<string, string>> = { "बनाना": "building", "खेलना": "playing", "उड़ाना": "flying" };
 const HN_VERBS: Readonly<Record<string, string>> = { banana: "building", banane: "building", khelna: "playing", udana: "flying" };
 const GROUP_NOUN = String.raw`(club|team|society|band|क्लब|टीम)`;
+/** The words of an ask to keep a detail, before it ("please remember that", "yaad rakhna ki", "याद रखना कि") and after it ("please save this activity", "yaad rakhna"). */
+const KEEP_HI = String.raw`yaad\s+rakh(?:na|o|iye|iyega|\s+lo|\s+lena)?|(?:note|save)\s+kar(?:o|na|\s+lo|\s+lena|\s+do|\s+dena)?|याद\s+रख(?:ना|ो|िए|िएगा|\s+लो|\s+लेना)|(?:नोट|सेव)\s+कर(?:ो|ना|\s+लो|\s+लेना|\s+दो|\s+देना)`;
+const KEEP_LEAD_RE = new RegExp(String.raw`^\s*(?:(?:please|pls|kindly|plz|कृपया)\s+)?(?:(?:remember|note|save)(?:\s+this)?(?:\s+that)?(?![\p{L}\p{M}])|(?:yeh\s+|ye\s+|यह\s+|ये\s+)?(?:${KEEP_HI})(?:\s+(?:ki|कि))?(?![\p{L}\p{M}]))\s*[:,-]?\s*`, "iu");
+const KEEP_TAIL_RE = new RegExp(String.raw`[\s,.;!।]*(?:(?:please|pls|plz)\s+)?(?:(?:remember|save|note)\s+(?:it|this|that)(?:\s+(?:activity|detail|interest|hobby))?(?:\s+(?:in|to)\s+my\s+profile)?|(?<![\p{L}\p{M}])(?:yeh\s+|ye\s+|यह\s+|ये\s+)?(?:${KEEP_HI}))(?:\s+please)?[\s.!।]*$`, "iu");
+/** The longest message that is read as a plain note; the patterns below never run on more (a run of "।" made them slow). */
+const PLAIN_NOTE_MAX = 200;
+/** The message says in so many words that a detail is to be kept. */
+const asksToKeep = (text: string): boolean => text.length <= PLAIN_NOTE_MAX && (KEEP_LEAD_RE.test(text) || KEEP_TAIL_RE.test(text));
 const NOT_PLAIN_STATEMENT_RE = wholeWord(String.raw`not|never|no|don['’]?t|didn['’]?t|doesn['’]?t|can['’]?t|won['’]?t|without|left|quit|used\s+to|was|were|want|wanted|wish|hope|hoping|plan|planning|will|shall|going|try|trying|dream|` +
   String.raw`nahi|nahin|nhi|chahta|chahti|chahte|nahi|mere|meri|mera|apne|bhai|behen|dost|नहीं|नही|चाहता|चाहती|मेरे|मेरी|मेरा|भाई|बहन|दोस्त|छोड़ा|छोड़|था|थी`, "iu");
 /** A value of only these words ("making", "school club") says nothing about the student. */
@@ -1418,8 +1426,8 @@ function plainWords(raw: string): string | undefined {
   return out.every((w) => PLAIN_ACTIVITY_WORDS.has(w)) && out.some((w) => !GENERAL_WORDS.has(w)) ? out.join(" ") : undefined;
 }
 function plainStatement(text: string): { key: string; value: string; quote: string }[] {
-  if (text.length > 200 || /[?؟]/u.test(text) || NOT_PLAIN_STATEMENT_RE.test(text) || NOT_A_SWAP_RE.test(text)) return [];
-  const body = text.replace(/^\s*(?:(?:please|pls|kindly)\s+)?(?:remember|note|save)(?:\s+this)?(?:\s+that)?\s*[:,-]?\s*/iu, "").replace(/[\s,.;!]*(?:(?:please|pls)(?:\s+|(?=[.!।]*$)))?(?:(?:remember|save|note)(?:\s+(?:it|this|that))?(?:\s+please)?)?[\s.!।]*$/iu, "");
+  if (text.length > PLAIN_NOTE_MAX || /[?؟]/u.test(text) || NOT_PLAIN_STATEMENT_RE.test(text) || NOT_A_SWAP_RE.test(text)) return [];
+  const body = text.replace(KEEP_LEAD_RE, "").replace(KEEP_TAIL_RE, "").replace(/[\s,.;!]*(?:(?:please|pls)(?:\s+|(?=[.!।]*$)))?(?:(?:remember|save|note)(?:\s+(?:it|this|that))?(?:\s+please)?)?[\s.!।]*$/iu, "");
   const when = String.raw`(?:\s+(?:this\s+(?:week|month|year|term)|last\s+(?:week|month)|today|recently|now|just\s+now|is\s+hafte|is\s+mahine|abhi|हाल\s+ही\s+में|आज))?`;
   const lead = String.raw`(?:(?:the|my|our)\s+)?`;
   const out: { key: string; value: string; quote: string }[] = [];
@@ -1450,6 +1458,13 @@ export const correctsNothing = (text: string, known: readonly { key: string; val
   const read = plainCorrection(text, known);
   return read !== undefined && read.replaces === undefined;
 };
+
+/**
+ * 31 Dec (S-29, live: 16 s and no Save card): the whole message is an ask to keep a detail, or a correction of a kept one, that the closed word lists above read by themselves.
+ * Neither the reader's model nor the understanding of the message adds anything to it, so a slow model cannot hold it up.
+ */
+export const readsPlainNote = (text: string, known: readonly { key: string; value: string }[]): boolean =>
+  crisisGuard(text).level === "none" && !stressSignal(text) && ((asksToKeep(text) && plainStatement(text).length > 0) || plainCorrection(text, known) !== undefined);
 
 /** The id the model is shown for the one student turn it reads. */
 export const STUDENT_TURN_ID = "t1";
@@ -1497,7 +1512,8 @@ export async function extractStudentTurnFacts(
         return facts.length === 0 ? undefined : { facts, dropped: [] };
       };
       try {
-        extracted = await extractFacts({ turns: [turn], sessionEndedAt: input.now.toISOString() }, deps, input.known, replaces);
+        // 31 Dec (S-29): an ask to remember that is read whole here waits for no model.
+        extracted = (asksToKeep(text) ? statement() : undefined) ?? await extractFacts({ turns: [turn], sessionEndedAt: input.now.toISOString() }, deps, input.known, replaces);
       } catch (err) {
         const read = statement();
         if (read === undefined) throw err;

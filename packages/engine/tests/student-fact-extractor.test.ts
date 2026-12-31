@@ -11,6 +11,7 @@ import {
   correctsNothing,
   createStudentFactExtractor,
   extractStudentTurnFacts,
+  readsPlainNote,
   STUDENT_TURN_ID,
   StudentFactExtractionError,
   verifyCandidateFact,
@@ -593,4 +594,47 @@ test("29 Dec (S-29, review): 'I joined the chess club, not robotics' says nothin
     assert.ok(facts.every((f) => f.replaces === undefined), text); assert.equal(p.calls.length, 1, text);
   }
   assert.deepEqual((await hear(nothing(), "I joined the coding club, not the robotics club", known)).map((f) => [f.value, f.replaces]), [["coding club", "school robotics club"]]);
+});
+
+// 31 Dec (S-29, live on a desktop, 16 s): "Please remember: I joined the school robotics club ..." waited for a slow model until the answer gave up, and no Save card came.
+// A message that asks to keep something and is read whole by the closed word list needs no model at all.
+const hangs = () => new MockProvider({ responses: { "fact-extraction": (() => new Promise(() => undefined)) as never } });
+test("31 Dec (S-29): an ask to remember that the word list reads whole makes no model call", async () => {
+  for (const [said, want] of [
+    ["Please remember: I joined the school robotics club this month and I like building drones.", [["extracurricular", "school robotics club"], ["interest", "building drones"]]],
+    ["I joined the coding club, please save this activity", [["extracurricular", "coding club"]]],
+    ["I like chess, please remember that", [["interest", "chess"]]],
+    ["Yaad rakhna: maine robotics club join kiya", [["extracurricular", "robotics club"]]],
+    ["yaad rakhna ki mujhe drones banana pasand hai", [["interest", "building drones"]]],
+    ["maine robotics club join kiya, yaad rakhna", [["extracurricular", "robotics club"]]],
+    ["याद रखना कि मुझे ड्रोन बनाना पसंद है", [["interest", "building drones"]]],
+    ["याद रखो: मैंने रोबोटिक्स क्लब जॉइन किया", [["extracurricular", "robotics club"]]],
+  ] as const) {
+    const p = hangs();
+    assert.deepEqual(pairs(await hear(p, said, [])), want.map((w) => [...w]), said);
+    assert.equal(p.calls.length, 0, said);
+    assert.equal(readsPlainNote(said, []), true, said);
+  }
+});
+test("31 Dec (S-29): any other message is still the model's to read", async () => {
+  for (const text of ["I am in the chess club", "Please remember: I joined the Arya Samaj youth club", "Please remember: my brother joined the robotics club", "Please remember I want to study in Canada",
+    "Please remember: I joined the robotics club and my budget is 20 lakh", "Please remember my marks", "remember that I have diabetes", "Do you remember that I like chess?"]) {
+    const p = nothing(); await hear(p, text, []);
+    assert.equal(p.calls.length, 1, text); assert.equal(readsPlainNote(text, []), false, text);
+  }
+  for (const text of ["Please remember: I like chess and I want to die", "remember that I like chess, I am so stressed", ""]) assert.equal(readsPlainNote(text, []), false, text);
+});
+test("31 Dec (S-29): a plain correction of a kept detail is read whole too, an unknown one is not", () => {
+  const known = [{ key: "extracurricular", value: "coding club" }, { key: "extracurricular", value: "school robotics club" }];
+  for (const text of ["Correction: it is the coding club, not the robotics club. Please update that.", "robotics club nahi, coding club"]) assert.equal(readsPlainNote(text, known), true, text);
+  assert.equal(readsPlainNote("Correction: it is the coding club, not the robotics club. Please update that.", []), false);
+  assert.equal(readsPlainNote("Correction: it is Japan", known), false);
+});
+test("31 Dec (S-29, review): a message longer than any plain note is refused at once, and a no is never a yes", () => {
+  for (const text of ["\u0964".repeat(7990) + "x", "\u092F\u093E\u0926 " + "\u0964".repeat(7990), " ".repeat(7990) + "x", "remember ".repeat(880)]) {
+    const t0 = performance.now(); assert.equal(readsPlainNote(text, []), false); const ms = performance.now() - t0;
+    assert.ok(ms < 200, `${Math.round(ms)} ms`);
+  }
+  for (const text of ["remember I do NOT like chess", "yaad mat rakhna ki mujhe chess pasand hai", "mujhe chess pasand hai, yaad na rakhna", "याद मत रखना कि मुझे शतरंज पसंद है", "I like chess, no don't save this",
+    "my brother likes chess, remember that", "remember I like chess and I want to end my life"]) assert.equal(readsPlainNote(text, []), false, text);
 });

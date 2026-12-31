@@ -702,6 +702,8 @@ const PILOT_MONEY_RE = /(?<![\p{L}\p{M}])(?:costs?|fees?|expenses?|expenditure|b
 const PILOT_BECOME_RE = /(?<![\p{L}\p{M}])(?:becom\p{L}*|be|bn\p{L}*|ban\p{L}*|bann\p{L}*|train\p{L}*|courses?|licen[cs]es?|flying|academy|school|schools|institute|study|padh\p{L}*|learn\p{L}*|seekh\p{L}*|join\p{L}*)(?![\p{L}\p{M}])|बन\p{M}*\p{L}*|ट्रेनिंग|कोर्स|लाइसेंस|अकादमी|पढ\p{M}*\p{L}*|सीख\p{L}*/iu;
 /** The words a bare cost follow-up ("how much does it cost?", "iska kharcha kitna hai?") may hold; any other word means it is about something else. */
 const PILOT_FOLLOW_WORDS: ReadonlySet<string> = new Set(("and aur also how much what is are the does do will would it its this that all cost costs fee fees expense expenses kharch kharcha kharche lagat price prices money expensive costly mehenga mehnga to come comes aata aati aate aayega aayegi kitna kitni kitne hai hain hoga hogi ka ki ke iska iski isme isse kya ye yeh me mein total about paisa paise lagega lagegi lagenge " +
+  // 31 Dec (hand check): "how much does the training cost?" right after "How do I become a pilot?" is the same cost ask.
+  "a an in for full whole entire india training trainings course courses licence licences license flying flight simulator cadet poora poori poore pure pura puri padhai ट्रेनिंग कोर्स लाइसेंस लाइसेन्स भारत पूरा पूरी पूरे पढाई " +
   "और भी कितना कितनी कितने क्या है हैं होगा होगी इसका इसकी इसके इसमें इसमे यह ये खर्च खर्चा फीस फ़ीस लागत आता आती आएगा आएगी लगेगा लगेगी कुल का की के में").split(" "));
 /** The checked reply to "how much does it cost to become a pilot in India?" (also a bare cost follow-up after such a talk); undefined for any other ask. */
 export function pilotCostReply(question: string, lang: ReplyLang): FixedGuestReply | undefined {
@@ -714,7 +716,7 @@ export function pilotCostReply(question: string, lang: ReplyLang): FixedGuestRep
   else {
     // A bare cost follow-up: only filler words, and the one earlier question is itself a pilot ask without any of the other words.
     const words = own.toLowerCase().replace(/[?!.,;:।()"]/gu, " ").split(/\s+/u).filter((w) => w !== "");
-    if (carried === "" || words.length > 9 || !words.every((w) => PILOT_FOLLOW_WORDS.has(w))) return undefined;
+    if (carried === "" || words.length > 9 || !words.every((w) => PILOT_FOLLOW_WORDS.has(w)) || (/(?<![\p{L}\p{M}])flights?(?![\p{L}\p{M}])/iu.test(own) && !/(?<![\p{L}\p{M}])(?:training|course|licen[cs]e)/iu.test(own))) return undefined; // "how much is the flight?" is a ticket
     if (!pilotWord(carried) || !PILOT_BECOME_RE.test(carried) || PILOT_BAD_RE.test(carried) || careerNamesIn(carried).some((c) => c !== "pilot")) return undefined;
   }
   return { ...PILOT_COST[lng(lang)], chips: [], sources: withSources(PILOT_COST_SOURCES), general: false };

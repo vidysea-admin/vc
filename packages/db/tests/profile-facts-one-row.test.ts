@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decideProfileFact, listProfileFacts, proposeProfileFact, tenantScopedDb } from "../src/index.js";
+import { decideProfileFact, listProfileFacts, proposeProfileFact, readStudentMemoryRevision, tenantScopedDb } from "../src/index.js";
 import { createFakeDb } from "./fakes.js";
 
 // 29 Dec: S-29 showed "robotics club" and "school robotics club", and "coding club" twice. One meaning is one visible row.
@@ -198,4 +198,69 @@ test("C: a waiting twin never hides the saved row", async () => {
   assert.equal(rows.length, 1);
   assert.equal(rows[0]!.status, "confirmed");
   assert.equal(rows[0]!.key, "interest");
+});
+
+// 31 Dec (S-29, live): "coding club" is saved, "robotics club" only waits, and the student says "it is the coding club, not the robotics club": nothing is offered again and the wrong one stops waiting.
+const waits = async (db: Site) => (await listProfileFacts(db, { studentId })).flatMap(r => (r.pendingChange ? [r.pendingChange.value] : [])).sort();
+test("31 Dec: a correction to a saved value drops the wrong one that only waits, and nothing else", async () => {
+  const db = site();
+  await save(db, "extracurricular", "coding club");
+  await save(db, "extracurricular", "debate society", { additional: true });
+  await proposeProfileFact(db, { studentId, key: "extracurricular", value: "school robotics club", additional: true }, { now: tick() });
+  await proposeProfileFact(db, { studentId, key: "interest", value: "chess" }, { now: tick() });
+  const before = await readStudentMemoryRevision(db, studentId);
+  const row = await proposeProfileFact(db, { studentId, key: "extracurricular", value: "coding club", replaces: "school robotics club" }, { now: tick() });
+  assert.equal(row?.status, "confirmed"); assert.equal(row?.value, "coding club"); assert.equal(row?.pendingChange, undefined);
+  assert.deepEqual(await waits(db), ["chess"]);
+  assert.deepEqual(await shown(db), ["chess", "coding club", "debate society"]);
+  assert.equal(await readStudentMemoryRevision(db, studentId), before, "a turn that is still being written stays valid");
+});
+test("31 Dec: the wrong value waiting as a change of another saved row loses only that offer", async () => {
+  const db = site();
+  await save(db, "extracurricular", "coding club");
+  await save(db, "extracurricular", "debate society", { additional: true });
+  await proposeProfileFact(db, { studentId, key: "extracurricular", value: "robotics club", replaces: "debate society" }, { now: tick() });
+  assert.deepEqual(await waits(db), ["robotics club"]);
+  const row = await proposeProfileFact(db, { studentId, key: "extracurricular", value: "coding club", replaces: "robotics club" }, { now: tick() });
+  assert.equal(row?.value, "coding club"); assert.equal(row?.pendingChange, undefined);
+  assert.deepEqual(await waits(db), []);
+  assert.deepEqual(await shown(db), ["coding club", "debate society"]);
+});
+test("31 Dec: both saved is still a change to confirm, and a wrong value that waits alone still becomes the right one", async () => {
+  const both = site();
+  await save(both, "extracurricular", "coding club");
+  await save(both, "extracurricular", "robotics club", { additional: true });
+  const change = await proposeProfileFact(both, { studentId, key: "extracurricular", value: "coding club", replaces: "robotics club" }, { now: tick() });
+  assert.equal(change?.value, "robotics club"); assert.equal(change?.pendingChange?.value, "coding club");
+  const alone = site();
+  await proposeProfileFact(alone, { studentId, key: "extracurricular", value: "robotics club" }, { now: tick() });
+  const next = await proposeProfileFact(alone, { studentId, key: "extracurricular", value: "coding club", replaces: "robotics club" }, { now: tick() });
+  assert.equal(next?.status, "proposed"); assert.equal(next?.value, "coding club");
+});
+
+// 31 Dec (review): the saved row the correction points at is never touched, however old it is and whatever else waits on it.
+test("31 Dec: an old saved value is not offered again by such a correction, and another change waiting on it stays", async () => {
+  const db = site();
+  const past = (s: number) => new Date(Date.UTC(2020, 0, 1, 0, 0, s));
+  const old = (await proposeProfileFact(db, { studentId, key: "interest", value: "coding club" }, { now: past(0) }))!;
+  await decideProfileFact(db, { studentId, factId: old.factId, action: "confirm", candidateId: old.pendingChange!.candidateId, expectedVersion: old.pendingChange!.version, value: "coding club" }, { now: past(1) });
+  await proposeProfileFact(db, { studentId, key: "interest", value: "robotics club", additional: true }, { now: tick() });
+  const row = await proposeProfileFact(db, { studentId, key: "interest", value: "coding club", replaces: "robotics club" }, { now: tick() });
+  assert.equal(row?.value, "coding club"); assert.equal(row?.pendingChange, undefined);
+  assert.deepEqual(await waits(db), []);
+  await proposeProfileFact(db, { studentId, key: "interest", value: "chess club", replaces: "coding club" }, { now: tick() });
+  await proposeProfileFact(db, { studentId, key: "interest", value: "robotics club", additional: true }, { now: tick() });
+  await proposeProfileFact(db, { studentId, key: "interest", value: "coding club", replaces: "robotics club" }, { now: tick() });
+  assert.deepEqual(await waits(db), ["chess club"]);
+});
+test("31 Dec: a value saved as a skill does not stand in for an interest, and a waiting skill is not dropped for one", async () => {
+  const db = site();
+  await save(db, "skill", "chess");
+  const row = await proposeProfileFact(db, { studentId, key: "interest", value: "chess", replaces: "cricket" }, { now: tick() });
+  assert.equal(row?.status, "proposed"); assert.equal(row?.value, "chess");
+  const two = site();
+  await save(two, "interest", "chess");
+  await proposeProfileFact(two, { studentId, key: "skill", value: "cricket" }, { now: tick() });
+  await proposeProfileFact(two, { studentId, key: "interest", value: "chess", replaces: "cricket" }, { now: tick() });
+  assert.deepEqual((await listProfileFacts(two, { studentId })).filter(r => r.status === "proposed").map(r => r.value), ["cricket"]);
 });

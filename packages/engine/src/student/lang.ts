@@ -366,7 +366,7 @@ const HINGLISH_STRONG_MARKERS: ReadonlySet<string> = new Set(["kaise", "kaisa", 
   "batado"]);
 function hasStrongHinglishMarker(text: string): boolean {
   const lower = text.toLowerCase();
-  if (/(?:^|\s)h(?=\s*(?:$|[?.!,]))|\bbata do\b/u.test(lower)) return true;
+  if (/(?:^|\s)h(?=\s*(?:$|[?.!,]))|\bbata do\b|\byaad\s+rakh/u.test(lower)) return true;
   const words = lower.match(/[a-z']+/g) ?? [];
   if (words.some((w) => HINGLISH_STRONG_MARKERS.has(w))) return true;
   // Fix item 3 (8 Dec, VY-G-043): a leading "aur" with a money amount ("aur 10 lakh me?") is a Hinglish budget follow-up. Review: "aur" with a
@@ -3105,7 +3105,7 @@ export function analystPay({ market, both }: AnalystAsk): { message: string; sou
 
 /** The pages the Canada answers rest on; each was read on 23 or 27 Dec 2026. */
 const caPage = (id: string, title: string, url: string) => ({ id, kind: "web" as const, title, url });
-const CA_PAGES = {
+export const CA_PAGES = {
   torontoUg: caPage("toronto-ug-english", "University of Toronto · English requirements (undergraduate)", "https://future.utoronto.ca/english-language-requirements"),
   torontoPg: caPage("toronto-pg-english", "University of Toronto · English requirements (graduate)", "https://www.sgs.utoronto.ca/prospective-students/admissions/english-language-proficiency/"),
   ubcUg: caPage("ubc-ug-english", "UBC · English requirements (undergraduate)", "https://you.ubc.ca/applying-ubc/requirements/english-language-competency/"),

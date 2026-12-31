@@ -2035,7 +2035,7 @@ const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherl
  * Group 2 (10 Dec, VY-G-125 / VY-G-043, review): Latin cost and living words that are never a person's name, in any case ("Rehne ka kharcha",
  * "Hostel ki fees"). Names that are also words ("jane", "khana", "rehna") are not here; they stay masked.
  */
-const GM_SLOT_COST_WORD = new Set(("rehne rahne khane peene padhne seekhne kamane ghumne kharch kharcha kharche kharchey hostel tuition living " +
+const GM_SLOT_COST_WORD = new Set(("training trainings licence licences license flight flights flying simulator cadet internship application placement campus rehne rahne khane peene padhne seekhne kamane ghumne kharch kharcha kharche kharchey hostel tuition living " +
   "rupaye rupaye rupay rupees rupee rs budget salary fees fee kiraya kiraye " +
   // Follow-up row (10 Dec): "rent aur food ka kharch", "mess ka kharch" hid the cost item as a name.
   "rent rents food mess accommodation groceries transport utilities").split(" "));
@@ -5019,6 +5019,8 @@ export const StudentTurnInputSchema = z.discriminatedUnion("mode", [
       emptyVidyseaLists:z.array(z.enum(VIDYSEA_LIST_KEYS)).max(VIDYSEA_LIST_KEYS.length).optional(),
       /** 22 Dec. Internal only, set by the route: the student asks for advice for themself, so the remembered facts answer and not the web. */
       ownAdvice: z.literal(true).optional(),
+      /** 31 Dec (S-29). Internal only, set by the route: the whole message is an ask to keep (or correct) a detail that the closed word lists read, so nothing is left to understand. */
+      plainNote: z.literal(true).optional(),
       /** 23 Dec. Internal only, set by the route: the decided reading settled a doubtful owner as the student ("my sister says ..., what do my results say?"). */
       ownRecord: z.literal(true).optional(),
       /** 23 Dec. Internal only, set by the route: which own record to explain, when the decided reading and not the fixed wording says so. */
