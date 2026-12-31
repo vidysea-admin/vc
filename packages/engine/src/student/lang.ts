@@ -2928,14 +2928,14 @@ export const GUEST_OWN_DATA_REPEAT_TEXT: Readonly<Record<"pathlynks" | "plain", 
   }),
 });
 /**
- * 30 Dec (w17): the same ask a third time. The report line says what happens after sign-in (the report opens in the chat and on the page) and is not the
+ * 30 Dec (w17): the same ask a third time. 31 Dec (w30): on PathLynks it says the result is still private and offers one useful thing now (name the assessment, hear what it measures); it is not the
  * second answer again. It never says that a result exists. Hindi and Hinglish not human-vetted.
  */
 export const GUEST_OWN_DATA_THIRD_TEXT: Readonly<Record<"pathlynks" | "plain", Readonly<Record<ReplyLang, string>>>> = Object.freeze({
   pathlynks: Object.freeze({
-    en: "After you sign in, any report you have opens right here in the chat and on the \"Know Yourself\" page. Meanwhile, you can ask me anything general about courses or careers.",
-    "hi-Latn": "Sign in ke baad aapki jo bhi report hai, yahin chat mein aur \"Know Yourself\" page par khulegi. Is beech courses ya careers ke baare mein koi bhi general sawaal mujhse poochh sakte hain.",
-    hi: "साइन इन के बाद आपकी जो भी रिपोर्ट है, यहीं चैट में और \"Know Yourself\" पेज पर खुलेगी। इस बीच कोर्स या करियर के बारे में कोई भी सामान्य सवाल मुझसे पूछ सकते हैं।",
+    en: "That is still private, so it shows only after you sign in. Meanwhile, tell me which assessment you took (such as learning style or interests) and I can explain what it measures.",
+    "hi-Latn": "Yeh abhi bhi private hai, isliye sign in ke baad hi dikhega. Tab tak bataiye kaun sa assessment diya tha (jaise learning style ya interests), to bataya ja sakta hai ki woh kya measure karta hai.",
+    hi: "यह अभी भी निजी है, इसलिए साइन इन के बाद ही दिखेगा। तब तक बताइए कि कौन सा असेसमेंट दिया था (जैसे सीखने की शैली या रुचियाँ), तो बताया जा सकता है कि वह क्या मापता है।",
   }),
   plain: Object.freeze({
     en: "Once you sign in, we can look at it together right here. Meanwhile, you can ask me anything general about courses or careers.",

@@ -59,7 +59,7 @@ test("w17 2: three results asks on PathLynks get three different lines, and the 
   const c2 = [...c1, { q: "Show my grades", a: second.message! }];
   const third = await guest("What did I score in my last assessment?", { context: c2 });
   assert.equal(third.message, GUEST_OWN_DATA_THIRD_TEXT.pathlynks.en);
-  assert.match(third.message!, /any report you have opens right here in the chat and on the "Know Yourself" page/u);
+  assert.match(third.message!, /still private[^.]*sign in\. Meanwhile, tell me which assessment you took \(such as learning style or interests\) and I can explain what it measures\./u);
   assert.notEqual(third.message, second.message);
   assert.notEqual(third.message, first.message);
   for (const r of [second, third]) {

@@ -303,3 +303,51 @@ test("w28 T-09: end to end the card comes without a model, web or library call, 
   const bad = await guest(T09, { partner: PL, screen: "critical" });
   assert.equal(bad.state, "escalated"); assert.doesNotMatch(bad.message, /Commerce with Maths/u);
 });
+
+// ---- 31 Dec (w30 hindi): "how do I become a lawyer?" is one checked card, not a one-line table answer ----
+import { lawCareerReply } from "../src/student/career-facts.js";
+const LAW_ASKS: ReadonlyArray<readonly [string, "en" | "hi-Latn" | "hi"]> = [
+  ["How do I become a lawyer?", "en"], ["how to become an advocate", "en"], ["please tell me how can I become a lawyer", "en"], ["vakil kaise bante hain?", "hi-Latn"], ["mujhe vakil banna hai", "hi-Latn"], ["advocate kaise bante hain", "hi-Latn"],
+  ["वकील कैसे बनते हैं?", "hi"], ["वकील कैसे बनें", "hi"], ["एडवोकेट कैसे बनते हैं?", "hi"], ["मुझे वकील बनना है", "hi"],
+];
+test("w30 law card: the bare ask gets two routes, the entrance exam and who may write it, what follows the degree, one question, chips and two official pages, in three languages", () => {
+  for (const [q, lang] of LAW_ASKS) {
+    const r = lawCareerReply(q, lang)!;
+    assert.ok(r !== undefined, q);
+    assert.equal(lines(r.text).length, 4, `${q}: ${r.text}`);
+    assert.equal((r.text + r.ask).match(/\?/gu)!.length, 1, "one question");
+    assert.ok(r.text.length + r.ask.length <= 900, `${q}: ${r.text.length + r.ask.length}`);
+    assert.ok(r.chips.length >= 2 && r.chips.length <= 3, q);
+    assert.deepEqual(r.sources.map((s) => s.url), ["https://consortiumofnlus.ac.in/clat-2027/ug-eligibility.html", "https://www.allindiabarexamination.com/"], q);
+    assert.match(r.text, /45%/u);
+    assert.match(r.text, lang === "en" ? /5-year law degree \(BA LLB\)/u : lang === "hi-Latn" ? /5 saal ki law degree \(BA LLB\)/u : /5 साल की लॉ डिग्री/u, q);
+    assert.match(r.text, lang === "en" ? /3-year LLB/u : lang === "hi-Latn" ? /3 saal ki LLB/u : /3 साल की एलएलबी/u, q);
+    assert.match(r.text, lang === "hi" ? /ऑल इंडिया बार परीक्षा/u : /All India Bar Examination/u, q);
+    if (lang === "hi") assert.doesNotMatch(r.text + r.ask, /[A-Za-z]/u, `${q}: no Latin letters in Hindi`);
+  }
+});
+test("w30 law card: anything personal, a place, a fee, a case or a longer story stays on today's path", () => {
+  for (const q of ["my father is a lawyer and he hits me", "How do I become a lawyer in Canada?", "How much does a lawyer earn?", "I am scared that I will fail law, how do I become a lawyer?", "How do I become a lawyer after BCom?", "my neighbour cheated me, which lawyer should I meet?", "can I become a lawyer without CLAT", "How do I become a lawyer and what are the fees?",
+    "मेरे पिता वकील हैं और मुझे मारते हैं", "वकील कैसे बनते हैं, मुझे डर लगता है", "vakil ki fees kitni hoti hai", "mujhe court case mein vakil chahiye", "How do I become a doctor?", "how many years to become a lawyer"]) assert.equal(lawCareerReply(q, "en"), undefined, q);
+  assert.equal(lawCareerReply("How do I become a lawyer?", "en", { vidysea: true }), undefined);
+});
+test("w30 law card: end to end on PathLynks, in three languages, with no model, web or library call, the card and its question; the old one-line answer is gone", async () => {
+  for (const [text, lang] of [["वकील कैसे बनते हैं?", "hi"], ["How do I become a lawyer?", "en"], ["vakil kaise bante hain", "hi-Latn"]] as const) {
+    const o = await guest(text, { partner: PL }), r = lawCareerReply(text, lang)!;
+    assert.ok(o.message.startsWith(`${r.text}\n\n${r.ask}`), `${text}: ${o.message}`);
+    assert.ok(o.sources.includes("https://consortiumofnlus.ac.in/clat-2027/ug-eligibility.html"), o.sources.join());
+    assert.deepEqual(o.chips.slice(0, r.chips.length), r.chips.map((c) => c.label), o.json);
+    assert.doesNotMatch(o.message, /आम रास्ता है|usual way in is|aam raasta hai/u);
+    noCalls(o, text);
+  }
+  const bad = await guest("वकील कैसे बनते हैं?", { partner: PL, screen: "critical" });
+  assert.equal(bad.state, "escalated");
+});
+test("w30 sports: the diploma sentence is plain in three languages and keeps the checked age and class 12 meaning", () => {
+  const en = guestFixedReply("How do I make a career in sports?", "en")!.text, hl = guestFixedReply("sports mein career kaise banaye", "hi-Latn")!.text, hi = guestFixedReply("खेल में करियर कैसे बनाएं?", "hi")!.text;
+  assert.match(en, /ages 21 to 45\. With only class 12, only top-level \(Olympic or world-level\) players can join it\./u);
+  assert.match(hl, /21 se 45 saal ki umar ke liye hai\. Sirf class 12 ke saath/u);
+  assert.match(hi, /कोचिंग डिप्लोमा 21 से 45 साल की उम्र के लिए है। सिर्फ़ 12वीं पास हो, तो इसमें केवल ओलंपिक या विश्व स्तर के खिलाड़ी आ सकते हैं।/u);
+  assert.doesNotMatch(hi, /के लिए 12वीं पास होना सिर्फ़ शीर्ष/u);
+  for (const [q, l] of [["How do I become a sports coach?", "en"], ["sports coach kaise bante hain", "hi-Latn"], ["खेल का कोच कैसे बनें", "hi"]] as const) assert.doesNotMatch(guestFixedReply(q, l)!.text, /enough only for top-level|kaafi hai|काफ़ी है/u, q);
+});

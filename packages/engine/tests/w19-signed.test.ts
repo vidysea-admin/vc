@@ -106,7 +106,8 @@ test("w19 T-04: the three private-data replies each end by inviting a general qu
   const INVITE = { en: /general (?:questions|question)|anything general/u, "hi-Latn": /general sawaal/u, hi: /सामान्य सवाल/u } as const;
   for (const l of ["en", "hi-Latn", "hi"] as const) for (const k of ["pathlynks", "plain"] as const) {
     const first = GUEST_OWN_DATA_SIGN_IN_TEXT[l], second = GUEST_OWN_DATA_REPEAT_TEXT[k][l], third = GUEST_OWN_DATA_THIRD_TEXT[k][l];
-    for (const t of [first, second, third]) assert.match(t, INVITE[l], `${k}/${l}: ${t}`);
+    for (const t of [first, second, ...(k === "pathlynks" ? [] : [third])]) assert.match(t, INVITE[l], `${k}/${l}: ${t}`);
+    if (k === "pathlynks") assert.match(third, ({ en: /which assessment you took/u, "hi-Latn": /kaun sa assessment diya tha/u, hi: /कौन सा असेसमेंट दिया था/u } as const)[l], `${k}/${l}: ${third}`);
     const sentences = (t: string): string[] => t.split(/(?<=[.।])\s+/u);
     const all = [first, second, third].flatMap(sentences);
     assert.equal(new Set(all).size, all.length, `${k}/${l}: a sentence repeats`);
