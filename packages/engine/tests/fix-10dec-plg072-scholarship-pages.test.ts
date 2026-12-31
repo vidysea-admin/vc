@@ -94,7 +94,7 @@ test("Ireland scholarships: both guest sites get separate deadlines and three ve
     assert.match(msg(out), /5 Feb 2027/);
     assert.match(msg(out), /Irish time/i);
     assert.match(msg(out), /17 Dec 2026/);
-    assert.match(msg(out), /2026 call had 60 awards, each with €10,000 for one year and a full fee waiver/);
+    assert.match(msg(out), /2026 call had 60 awards, each with €10,000 and a full fee waiver for one year/);
     assert.equal(urls(out)[0], SCHOLARSHIP_PAGES.ireland!.url);
     assert.match(urls(out)[1]!, /^https:\/\/www\.ucd\.ie\/global\/.*globalexcellencescholarships\//);
     assert.match(urls(out)[2]!, /^https:\/\/www\.ucd\.ie\/global\/t4media\/.*2027.*\.pdf$/);

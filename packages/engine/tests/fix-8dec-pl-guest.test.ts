@@ -12,8 +12,9 @@ const V = "vidysea-dev";
 function publicAssessmentPrices(m: string, q: string): void {
   assert.deepEqual(m.match(/₹[\d,]*\d \+ \d+% GST/gu), ["₹4,000 + 18% GST", "₹8,000 + 18% GST", "₹11,000 + 18% GST"], q);
   assert.equal(m.match(/₹/gu)?.length, 3, q);
-  assert.match(m, /https:\/\/dev-new\.vidysea\.com\/packages\?tab=counselling/, q);
-  assert.match(m, /After you sign in \(\/signin\), View packages on your dashboard shows the price that applies to you\.$/, q);
+  assert.doesNotMatch(m, /https?:\/\//, q); // 31 Dec: the page stays a Source; no address in the sentence
+  assert.match(m, /public Packages & Pricing (?:page|पेज)/, q);
+  assert.match(m, /After you sign in \(\/signin\), View packages on your dashboard shows the price that applies to you\.(?:\n\nWhich class are you in\?)?$/, q);
   assert.doesNotMatch(m, /discount|offer|[$€£]/i, q);
 }
 

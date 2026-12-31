@@ -85,12 +85,12 @@ test("w18 T-15: each TOEFL line names its own scale, and the separate scale para
     assert.ok(m.includes(lang === "hi" ? "29 दिसंबर 2026" : "29 Dec 2026"), lang);
   }
   const m = canadaScores("IELTS / TOEFL", "en", false)!.message;
-  assert.match(m, /\n- University of Toronto: 4\.5 out of 6 overall, 4\.5 Writing, 4\.0 Speaking \(bachelor's; new scale, tests from 21 Jan 2026\); master's: each programme sets its own score\n- University of Toronto, older tests: 89\/120 overall, 22 in Speaking and Writing \(bachelor's; checked 29 Dec 2026\)\n/u, m);
+  assert.match(m, /\n- University of Toronto, new scale: 4\.5 out of 6 overall, 4\.5 Writing, 4\.0 Speaking \(bachelor's\)\n- University of Toronto, older tests: 89\/120 overall, 22 in Speaking and Writing \(bachelor's; checked 29 Dec 2026\)\n- University of Toronto, master's: each programme sets its own score\n/u, m);
   assert.match(m, /\n- University of British Columbia: 90\/120 \(bachelor's \/ master's\)\n/u, m);
   assert.doesNotMatch(m, /old scale/u);
   assert.equal((m.match(/new scale/gu) ?? []).length, 1);
   const b = canadaScores("TOEFL", "en", false, "bachelor")!.message;
-  assert.match(b, /University of Toronto: TOEFL iBT 4\.5 out of 6 overall, 4\.5 Writing, 4\.0 Speaking \(new scale, tests from 21 Jan 2026\)\n- University of Toronto, older tests: TOEFL iBT 89\/120/u, b);
+  assert.match(b, /University of Toronto, new scale: TOEFL iBT 4\.5 out of 6 overall, 4\.5 Writing, 4\.0 Speaking\n- University of Toronto, older tests: TOEFL iBT 89\/120/u, b);
   const mm = canadaScores("TOEFL", "en", true, "master")!.message;
   assert.doesNotMatch(mm, /4\.5|older tests|new scale/u, mm);
 });

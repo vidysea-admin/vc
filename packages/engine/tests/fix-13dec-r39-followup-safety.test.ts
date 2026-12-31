@@ -80,6 +80,6 @@ test("r39 site: a how-much or pricing ask opens with the fact; a yes/no cost ask
   // 30 Dec (Umesh's yes, test sites): a cost ask gets the three public package prices with the tax wording and the page's link, no other figure.
   for (const told of [m, pathlynksPublicGuidance("Is PathLynks free?", "home")!.message]) {
     assert.deepEqual(told.match(/₹[\d,]+/gu), ["₹4,000", "₹8,000", "₹11,000"]);
-    assert.match(told, /18% GST[\s\S]*https:\/\/\S+\/packages/u);
+    assert.match(told, /18% GST[\s\S]*public Packages & Pricing page/u); assert.doesNotMatch(told, /https?:\/\//u); // 31 Dec: the page is a Source, not an address in the text
   }
 });

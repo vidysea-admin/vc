@@ -53,7 +53,7 @@ test("w16 2: the Canada score reply has no header line, a level named the same w
   for (const say of ["", "Scores vary.", "Canada · IELTS / TOEFL"]) {
     const o = await guest("what score is enough?", { context: [CA], say });
     assert.doesNotMatch(o.message, /Canada · /u, o.message);
-    assert.match(o.message, /^There is no single score for Canada/u, o.message);
+    assert.match(o.message, /^IELTS 6\.5 overall is the usual minimum[^\n]*\n\nThere is no single score for Canada/u, o.message); // 31 Dec (w30): the one bottom line stands first
     assert.equal((o.message.match(/new scale/gu) ?? []).length, 1, o.message);
     assert.match(o.message, /University of Toronto: 6\.5 \(bachelor's, each section 6\.0\), 7\.0 \(master's, each section 6\.5\)/u);
     assert.ok(Math.max(...o.message.split("\n").map((l) => l.length)) <= 190, o.message);
@@ -69,7 +69,7 @@ test("w16 2: a known level gets only its own figures", () => {
 test("w16 3: Ireland scholarships: first line says who fits, at most three bullets each, bachelor's puts the master's award last", () => {
   for (const lang of ["en", "hi-Latn", "hi"] as const) {
     const lines = IRELAND_SCHOLARSHIPS[lang].split("\n");
-    assert.match(lines[0]!, lang === "en" ? /^For a bachelor's: UCD or DCU\./u : lang === "hi" ? /^बैचलर्स के लिए/u : /^Bachelor's ke liye/u);
+    assert.match(lines[0]!, lang === "en" ? /^UCD, DCU and, for a master's or higher, the Government of Ireland/u : lang === "hi" ? /^UCD, DCU और \(मास्टर्स/u : /^UCD, DCU aur \(master's/u);
     let run = 0, max = 0;
     for (const l of lines) { run = l.startsWith("• ") ? run + 1 : 0; max = Math.max(max, run); }
     assert.ok(max <= 3, lang);

@@ -5939,9 +5939,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (guidance) {
           await count("answered");
           const message = shortlistHelp ? {
-            en: "Open University Finder, choose the university and select the programme you want to save.\n\nSign in, then choose the Shortlist button on the programme's card. If the button already says Shortlisted, leave it as it is. Clicking it again can remove the programme.\n\nOpen Shortlisted in the sidebar to check your list. Or tell me the course and country here, and I will open matching programmes.",
-            "hi-Latn": "University Finder kholein, university chunein aur uska programme select karein.\n\nSign in karke programme ke card par Shortlist button dabayein. Agar Shortlisted dikh raha hai, dobara na dabayein. Programme list se hat sakta hai.\n\nApni list dekhne ke liye sidebar mein Shortlisted kholein. Ya yahan course aur country batayein, matching programmes khul jayenge.",
-            hi: "University Finder खोलें। यूनिवर्सिटी चुनें और उसमें अपना कोर्स खोलें।\n\nसाइन इन करके कोर्स के कार्ड पर Shortlist बटन दबाएँ। अगर पहले से Shortlisted लिखा है तो दोबारा न दबाएँ। इससे कोर्स सूची से हट सकता है।\n\nअपनी सूची देखने के लिए साइडबार में Shortlisted खोलें। या यहाँ कोर्स और देश बताएँ, मिलते कोर्स खुल जाएँगे।",
+            en: "1. First sign in (or create a free account).\n2. Open University Finder, find the programme and choose the Shortlist button on its card. If it already says Shortlisted, leave it: clicking again can remove it.\n3. Open Shortlisted in the sidebar to see your list.\n\nOr tell me the course and country here, and I will open matching programmes.",
+            "hi-Latn": "1. Pehle sign in karein (ya free account banayein).\n2. University Finder kholein, programme dhundhein aur uske card par Shortlist button dabayein. Agar Shortlisted dikh raha hai, dobara na dabayein: programme list se hat sakta hai.\n3. Apni list dekhne ke liye sidebar mein Shortlisted kholein.\n\nYa yahan course aur country batayein, matching programmes khul jayenge.",
+            hi: "1. पहले साइन इन करें (या मुफ़्त अकाउंट बनाएँ)।\n2. University Finder खोलें, कोर्स ढूँढें और उसके कार्ड पर Shortlist बटन दबाएँ। अगर पहले से Shortlisted लिखा है तो दोबारा न दबाएँ: कोर्स सूची से हट सकता है।\n3. अपनी सूची देखने के लिए साइडबार में Shortlisted खोलें।\n\nया यहाँ कोर्स और देश बताएँ, मिलते कोर्स खुल जाएँगे।",
           }[langState.replyLang] : siteHelpInScript(guidance.message, guidance.sources, langState.replyLang);
           return {
             ...langState,
