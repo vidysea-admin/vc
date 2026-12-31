@@ -2512,9 +2512,14 @@ export const SITE_SEARCH_TIMEOUT_MS = 4_000; // a slow search may not hold today
 export const SHORTLIST_SEARCH_TIMEOUT_MS = 10_000;
 const SITE_SEARCH_MAX_BYTES = 2 * 1024 * 1024;
 const SITE_SEARCH_ROWS = 8;
+const COURSE_LOOKUP_API = "https://devapinew.vidysea.com/api/v1";
+const COURSE_LOOKUP_MAX_BYTES = 1024 * 1024;
+export interface CourseLookupAsk { readonly university: string; readonly subject: string; readonly level?: StudyLevel }
 export interface SiteSearchClient {
   /** The raw reply of the site's public search for a search `siteSearchFor` built. Throws on any failure. */
   search(search: SiteSearch, o?: { timeoutMs?: number }): Promise<unknown>;
+  /** 31 Dec: the two small public requests of the site's own compare page (university by name, then its programmes). Optional: a client without it keeps the search path only. Throws on any failure; [] = no certain answer. */
+  courseLookup?(ask: CourseLookupAsk, o?: { timeoutMs?: number }): Promise<ShortlistPick[]>;
 }
 /** Sends the closed-list words of the search address only (q, country, level); no student text, login or cookie. The address is fixed. */
 export function createSiteSearchClient(opts: { fetch?: typeof fetch; timeoutMs?: number } = {}): SiteSearchClient {
@@ -2535,6 +2540,30 @@ export function createSiteSearchClient(opts: { fetch?: typeof fetch; timeoutMs?:
         const body = await res.text();
         if (body.length > SITE_SEARCH_MAX_BYTES) throw new Error("site search response too large");
         return JSON.parse(body) as unknown;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    async courseLookup(ask: CourseLookupAsk, o: { timeoutMs?: number } = {}): Promise<ShortlistPick[]> {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), o.timeoutMs ?? opts.timeoutMs ?? SITE_SEARCH_TIMEOUT_MS);
+      // 31 Dec: GET only, fixed address, no cookie, no redirect; only the university and subject words go out.
+      const get = async (path: string, params: Record<string, string>): Promise<unknown> => {
+        const url = new URL(COURSE_LOOKUP_API + path);
+        for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+        const res = await doFetch(url.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "error", credentials: "omit", signal: ctrl.signal });
+        if (!res.ok) throw new Error("course lookup status " + res.status);
+        if (Number(res.headers.get("content-length") ?? "0") > COURSE_LOOKUP_MAX_BYTES) throw new Error("course lookup response too large");
+        const body = await res.text();
+        if (body.length > COURSE_LOOKUP_MAX_BYTES) throw new Error("course lookup response too large");
+        return JSON.parse(body) as unknown;
+      };
+      try {
+        const list = (await get("/university/compare/autocomplete", { query: ask.university }) as { universities?: unknown } | null)?.universities;
+        const uni = pickLookupUniversity(ask.university, Array.isArray(list) ? (list.slice(0, 20) as { id?: unknown; university_name?: unknown }[]) : []);
+        if (!uni) return [];
+        const got = (await get("/university/programmes-lite", { id: uni.id, query: ask.subject }) as { programmes?: unknown } | null)?.programmes;
+        return lookupPicks(uni, Array.isArray(got) ? (got.slice(0, 60) as unknown[]) : [], ask.level);
       } finally {
         clearTimeout(timer);
       }
@@ -2851,6 +2880,64 @@ export function shortlistUniversityWords(item: string): string | undefined {
   return tail.split(/\s+/u).filter(Boolean).length > (/^of\s/iu.test(tail) ? 5 : 3) ? undefined : m[2]!;
 }
 const NOT_IN_A_NAME_RE = /(?<![\p{L}\p{M}'’])(?:at|from|in|on|to|with|without|by|i|i['’]?m|me|my|mine|we|us|our|you|your|he|she|his|her|they|them|their|it|its|this|that|is|are|am|was|were|be|been|have|has|had|having|do|does|did|can|cannot|can['’]?t|could|will|would|want|need|feel|feeling|because|but|so|if|when|who|which|what|where|how|why|not|no|please|also|too|now|then|as|main|mai|mein|hum|mera|meri|mere|mujhe|hai|hain|hoon|hu|tha|ka|ki|ke|ko|se|par|kyunki|lekin|nahi|nahin|sab|bhi)(?![\p{L}\p{M}])/iu;
+// ---- 31 Dec (S-26): "Add Master of Science in Computer Science at Friedrich-Alexander University Erlangen-Nuremberg to my shortlist" waited 23 s for the big search. The site's own compare
+// page finds a programme with two small requests; the client method `courseLookup` does the same and its picks are read by the same matcher as the big search's. ----
+/** The one university and the subject an add item writes after "at" or "from", for the small lookup. The university needs no "university" word (the site's name must match it exactly, see `pickLookupUniversity`). */
+export function courseLookupWords(item: string): (CourseLookupAsk & { programme: string }) | undefined {
+  const t = item.normalize("NFC").replace(/\s+/gu, " ").trim();
+  if (t.length > 200 || /[,;|&\n]|(?<![\p{L}\p{M}])(?:and|or|plus|aur|ya)(?![\p{L}\p{M}])/iu.test(t)) return undefined;
+  const m = /^(.{3,110})\s+(?:at|from)\s+(?:the\s+)?(.{3,80})$/iu.exec(t);
+  if (!m || !namesAPick(m[1]!) || !/^[\p{L}.'’-]+(?:\s+[\p{L}.'’-]+){0,7}$/u.test(m[2]!)) return undefined;
+  if (NOT_IN_A_NAME_RE.test(m[2]!.replace(/(?<![\p{L}\p{M}])(?:universit\p{L}*|institut\p{L}*|college)\s+of\b/giu, " "))) return undefined;
+  const read = readPick(m[1]!);
+  const subject = [...read.words, ...read.degrees.filter(saysSubject).flatMap((d) => (d.own ?? "").split(" "))].filter((w, i, all) => w !== "" && all.indexOf(w) === i).join(" ");
+  if (subject === "") return undefined;
+  return { university: m[2]!, subject, programme: m[1]!, ...(read.level ? { level: read.level } : {}) };
+}
+const NAME_FILLER = new Set(["of", "the", "and", "at", "de", "der", "für", "for"]);
+/** A university name as a set of plain words: case, accents, hyphens and "of"/"the" do not count, so "University of X" and "X University" are the same. */
+const nameKey = (name: string): string => [...new Set(pickText(name).split(" ").filter((w) => w !== "" && !NAME_FILLER.has(w)))].sort().join(" ");
+/** The site's university the student wrote, only when exactly one listed name is the same name (or the official short form in its own brackets). Anything uncertain = undefined. */
+export function pickLookupUniversity(typed: string, list: readonly { id?: unknown; university_name?: unknown }[]): { id: string; name: string } | undefined {
+  const want = nameKey(typed);
+  if (want === "") return undefined;
+  const hits = new Map<string, string>();
+  for (const u of list) {
+    const name = cleanLibraryText(u?.university_name, 160);
+    if (typeof u?.id !== "string" || !/^[a-f0-9]{24}$/.test(u.id) || !name) continue;
+    const bracket = /\(([^()]{2,12})\)\s*$/u.exec(name)?.[1];
+    const keys = [nameKey(name.replace(/\([^()]*\)/gu, " ")), ...(bracket !== undefined && !/\s/u.test(bracket.trim()) ? [nameKey(bracket)] : [])];
+    if (keys.includes(want)) hits.set(u.id, name);
+  }
+  if (hits.size !== 1) return undefined;
+  const [[id, name]] = [...hits];
+  return { id: id!, name: name! };
+}
+const LEVEL_TYPE: Readonly<Record<StudyLevel, RegExp>> = { Bachelor: /bachelor|undergrad/iu, Master: /master|postgrad/iu, Doctorate: /doctor|ph\.?d/iu };
+/** The programmes of the lite reply that can be saved: 24-hex id, a clean name, the level the student wrote agreeing with the site's type. Rows that print the same name and type once. */
+export function lookupPicks(uni: { id: string; name: string }, rows: readonly unknown[], level?: StudyLevel): ShortlistPick[] {
+  const out: ShortlistPick[] = [];
+  const seen = new Set<string>();
+  for (const r of rows as { id?: unknown; programme_name?: unknown; program_type?: unknown }[]) {
+    const programmeId = typeof r?.id === "string" && /^[a-f0-9]{24}$/.test(r.id) ? r.id : undefined, programme = cleanLibraryText(r?.programme_name, 120);
+    if (!programmeId || !programme) continue;
+    const type = typeof r.program_type === "string" ? r.program_type : "";
+    if (level !== undefined && !LEVEL_TYPE[level].test(type)) continue;
+    const key = `${pickText(programme)}|${pickText(type)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ programme, university: uni.name, programmeId, universityId: uni.id });
+  }
+  return out;
+}
+/** What fits `programme` among a certain university's programmes: at most three (as `matchShortlist`), and whether more fitted. The university is the site's own, so the programme is read with its name. */
+export function matchLookup(programme: string, rows: readonly ShortlistPick[]): { found: ShortlistPick[]; more: boolean } {
+  const uni = rows[0]?.university;
+  if (uni === undefined) return { found: [], more: false };
+  const fits = pickFits(`${programme} ${uni}`, rows), full = fits.filter((f) => f.full), whole = fits.filter((f) => f.whole);
+  const best = full.length > 0 ? full : whole.length > 0 ? whole : fits;
+  return { found: best.slice(0, 3).map((f) => f.row), more: best.length > 3 };
+}
 /** VY-G-097: the site answered and lists nothing (total 0, no rows), as opposed to a failed or malformed reply. */
 export function isEmptySiteSearch(body: unknown): boolean {
   const data = (body as { data?: unknown } | null | undefined)?.data as { total?: unknown; universities?: unknown } | null | undefined;
