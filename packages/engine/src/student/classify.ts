@@ -2533,6 +2533,11 @@ const OWN_PROGRESS_RULES: [StudentIntentTool, RegExp][] = [
   // journey", "I want to see my journey", "main kahan tak pahuncha") are the generic progress summary. Anchored, fixed alternations, no nested quantifier.
   ["pathlynks_quest_progress", new RegExp(`${T_LEAD}(?:how\\s+far\\s+(?:am\\s+i|have\\s+i\\s+(?:come|gone|reached|got(?:ten)?))|where\\s+am\\s+i|how\\s+much\\s+(?:have\\s+i\\s+)?(?:done|completed|finished|covered|progressed))\\s+(?:in|on|at|with)\\s+(?:my\\s+)?career\\s+quest(?:\\s+(?:so\\s+far|till\\s+now|until\\s+now|now))?${T_TAIL}`, "i")],
   ["pathlynks_quest_progress", new RegExp(`${T_LEAD}(?:mer[ei]\\s+|mera\\s+)?career\\s+quest\\s+(?:me|mein|mai|ka|ki)\\s+(?:mera\\s+|meri\\s+)?kitna\\s+(?:hua|ho\\s+gaya|complete\\s+hua|kaam\\s+hua)${T_TAIL}`, "i")],
+  // 31 Dec (w30 tour 4): "how far am I on my quests", "my quest progress", "mera quest kitna hua / kahan tak pahuncha", "मेरा क्वेस्ट कितना हुआ": the same own Career Quest progress, so the page card answers and never a general talk.
+  ["pathlynks_quest_progress", new RegExp(`${T_LEAD}(?:how\\s+far\\s+(?:am\\s+i|have\\s+i\\s+(?:come|gone|reached))|where\\s+am\\s+i|how\\s+much\\s+(?:have\\s+i\\s+)?(?:done|completed|finished|covered|progressed))\\s+(?:in|on|at|with)\\s+(?:my\\s+)?(?:career\\s+)?quests?(?:\\s+(?:so\\s+far|till\\s+now|until\\s+now|now))?${T_TAIL}`, "i")],
+  ["pathlynks_quest_progress", new RegExp(`${T_LEAD}(?:(?:what(?:['’]s|\\s+is)|show(?:\\s+me)?|check|see|tell\\s+me)\\s+)?my\\s+(?:career\\s+)?quests?\\s+(?:progress|status)${T_TAIL}`, "i")],
+  ["pathlynks_quest_progress", new RegExp(`${T_LEAD}(?:mer[ei]\\s+|mera\\s+)(?:career\\s+)?quests?\\s+(?:ka\\s+|me\\s+|mein\\s+)?(?:kitna\\s+(?:hua|ho\\s+gaya|complete\\s+hua|kaam\\s+hua)|kahan\\s+tak\\s+(?:pahuncha|pahunchi|pahunch\\s+gaya|pahunch\\s+gayi|hua|hui|aaya|aayi))${T_TAIL}`, "i")],
+  ["pathlynks_quest_progress", /^\s*(?:मेरा|मेरी|मेरे)\s+(?:करियर\s+)?क्वेस्ट\s+(?:कितना\s+(?:हुआ|हो\s+गया)|कहाँ\s+तक\s+(?:पहुँचा|पहुंचा|पहुँची|पहुंची|हुआ|हुई))[\s?.!।]*$/u],
   ["vidysea_progress", new RegExp(`${T_LEAD}where\\s+am\\s+i\\s+(?:in|on)\\s+my\\s+(?:journey|progress|process)(?:\\s+(?:now|right\\s+now|so\\s+far))?${T_TAIL}`, "i")],
   ["vidysea_progress", new RegExp(`${T_LEAD}i\\s+(?:want|would\\s+like|wanna)\\s+to\\s+(?:see|view|check|know)\\s+my\\s+(?:journey|progress|status)(?:\\s+(?:so\\s+far|now))?${T_TAIL}`, "i")],
   ["vidysea_progress", new RegExp(`${T_LEAD}(?:main|mai|mein)\\s+kahan\\s+tak\\s+(?:pahunch(?:a|i|\\s+gaya|\\s+gayi)?|pahuch(?:a|i)?|aaya|aayi|gaya|gayi)(?:\\s+(?:hoon|hu|hun))?${T_TAIL}`, "i")],
@@ -3076,6 +3081,36 @@ const OWN_DEADLINE_ASK = [
 const DEADLINE_FEELING = /\b(?:panic\w*|scared|afraid|worried|worry|anxious|anxiety|nervous|stress\w*|overwhelm\w*|killing|tension|darr?|ghabra\w*|pareshan)\b|(?<![\p{L}\p{M}])डर(?![\p{L}\p{M}])|घबरा|तनाव|परेशान|चिंता/iu;
 export const isOwnDeadlineAsk = (text: string): boolean => { const t = text.normalize("NFC"); return !DEADLINE_FEELING.test(t) && OWN_DEADLINE_ASK.some((re) => re.test(t)); };
 export const DEADLINE_FACT_KEYS = ["open_milestones", "applications", "saved_scholarships"] as const;
+/** 31 Dec (w30 tour 2): "which of my applications are due this month / next month / this week", read from the student's own applications. A closed check: one short sentence that has my + applications + due + a window; no advice word, no feeling. */
+export type DueWindow = "month" | "next_month" | "week";
+const L = String.raw`(?<![\p{L}\p{M}])`, R = String.raw`(?![\p{L}\p{M}])`;
+const DUE_WINDOWS: ReadonlyArray<readonly [RegExp, DueWindow]> = [
+  [new RegExp(`${L}(?:next\\s+month|agle\\s+(?:mahine|maheene|month)|अगले\\s+(?:महीने|माह))${R}`, "iu"), "next_month"],
+  [new RegExp(`${L}(?:this\\s+month|is\\s+(?:mahine|maheene|month)|इस\\s+(?:महीने|माह))${R}`, "iu"), "month"],
+  [new RegExp(`${L}(?:this\\s+week|is\\s+(?:hafte|haftey|week)|इस\\s+(?:हफ्ते|हफ़्ते|सप्ताह))${R}`, "iu"), "week"],
+];
+const DUE_APPLICATION = new RegExp(`${L}(?:applications?|apps?|आवेदन|एप्लीकेशन|एप्लिकेशन|एप्लीकेशंस)${R}`, "iu");
+const DUE_WORD = new RegExp(`${L}(?:due|deadlines?|last\\s+dates?|ड्यू|डेडलाइन|अंतिम\\s*तिथि|लास्ट\\s*डेट)${R}`, "iu");
+const DUE_MINE = new RegExp(`${L}(?:my|mine|meri|mera|mere|apni|apne|मेरी|मेरा|मेरे|अपनी|अपने)${R}|\\bdo\\s+i\\s+have\\b`, "iu");
+const DUE_ADVICE = new RegExp(`${L}(?:if|how|miss\\w*|extend\\w*|extension|happens?|polic\\w*|why|plan\\w*|manage|avoid|kaise|kyun|kyu|कैसे|क्यों)${R}`, "iu");
+export const namesApplication = (text: string): boolean => DUE_APPLICATION.test(text.normalize("NFC"));
+export function ownDueAsk(text: string): DueWindow | undefined {
+  const t = text.normalize("NFC").trim();
+  if (t.length > 120 || /[,;]/u.test(t) || DEADLINE_FEELING.test(t) || DUE_ADVICE.test(t) || !DUE_APPLICATION.test(t) || !DUE_WORD.test(t) || !DUE_MINE.test(t)) return undefined;
+  return DUE_WINDOWS.find(([re]) => re.test(t))?.[1];
+}
+export const DUE_HEAD: Readonly<Record<DueWindow, Readonly<Record<"en" | "hi-Latn" | "hi", string>>>> = {
+  month: { en: "Your applications due this month on Vidysea:", "hi-Latn": "Vidysea par is mahine aapki applications ki last date:", hi: "Vidysea पर इस महीने आपकी एप्लीकेशन की आखिरी तारीख:" },
+  next_month: { en: "Your applications due next month on Vidysea:", "hi-Latn": "Vidysea par agle mahine aapki applications ki last date:", hi: "Vidysea पर अगले महीने आपकी एप्लीकेशन की आखिरी तारीख:" },
+  week: { en: "Your applications due this week on Vidysea:", "hi-Latn": "Vidysea par is hafte aapki applications ki last date:", hi: "Vidysea पर इस हफ्ते आपकी एप्लीकेशन की आखिरी तारीख:" },
+};
+export const DUE_NONE: Readonly<Record<DueWindow, Readonly<Record<"en" | "hi-Latn" | "hi", string>>>> = {
+  month: { en: "None of your applications on Vidysea has a deadline this month.", "hi-Latn": "Vidysea par aapki kisi application ki last date is mahine nahi hai.", hi: "Vidysea पर आपकी किसी एप्लीकेशन की आखिरी तारीख इस महीने नहीं है।" },
+  next_month: { en: "None of your applications on Vidysea has a deadline next month.", "hi-Latn": "Vidysea par aapki kisi application ki last date agle mahine nahi hai.", hi: "Vidysea पर आपकी किसी एप्लीकेशन की आखिरी तारीख अगले महीने नहीं है।" },
+  week: { en: "None of your applications on Vidysea has a deadline this week.", "hi-Latn": "Vidysea par aapki kisi application ki last date is hafte nahi hai.", hi: "Vidysea पर आपकी किसी एप्लीकेशन की आखिरी तारीख इस हफ्ते नहीं है।" },
+};
+/** The line when the site proved the student has no applications. */
+export const NO_APPLICATIONS_LINE: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = { en: "You have no applications on Vidysea yet.", "hi-Latn": "Vidysea par abhi aapki koi application nahi hai.", hi: "Vidysea पर अभी आपकी कोई एप्लीकेशन नहीं है।" };
 export const DEADLINE_ROWS_SHOWN = 8;
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export function pathlynksCategoryFit(value:unknown): {kind:"score" | "band"; text:string} | undefined {
