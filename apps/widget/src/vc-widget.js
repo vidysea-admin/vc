@@ -3480,14 +3480,15 @@
       var rows = lines.slice(h + 1, h + 9).map(nfc), bullet = function (x) { return /^- \S/.test(x); };
       if (bullet(rows[0]) || !bullet(rows[1]) || !bullet(rows[2]) || !bullet(rows[3]) || bullet(rows[4]) || !bullet(rows[5]) || !bullet(rows[6]) || !bullet(rows[7])) return null;
       var uk = MBA_TOTAL.exec(rows[3]), ca = MBA_TOTAL.exec(rows[7]), tail = MBA_RATE_TAIL.exec(nfc(lines[h + 9]));
-      if (!uk || !ca || !tail || !tail.index) return null;
+      if (!uk || !ca || !tail) return null; // 31 Dec (T-23): the rate note may now be the whole last line (no sentence of its own before it)
       var lead = lines.slice(0, h).join("\n").replace(/^\s+|\s+$/g, ""), leadN = nfc(lead);
       // the lead must already say both totals (a range counts when both its ends stand there on their own); a table with no verdict stays open
       var ends = /^₹([\d.]+)–([\d.]+) (\S+)$/.exec(uk[1]), says = function (sum) { return leadN.indexOf(sum) >= 0; };
       if (!(says(uk[1]) || (ends && says("₹" + ends[1] + " " + ends[3]) && says("₹" + ends[2] + " " + ends[3]))) || !says(ca[1])) return null;
       var inside = lines.slice(h, h + 9).concat([tail[1]]).join("\n");
       if (NEVER_FOLD.test(nfc(inside))) return null;
-      return [{ text: lead }, { title: FOLD_WORDS.parts[l], lang: ["en", "hi-Latn", "hi"][l], text: inside }, { text: [nfc(lines[h + 9]).slice(0, tail.index)].concat(lines.slice(h + 10)).join("\n") }];
+      var after = [nfc(lines[h + 9]).slice(0, tail.index)].concat(lines.slice(h + 10)).join("\n").replace(/^\s+|\s+$/g, "");
+      return after ? [{ text: lead }, { title: FOLD_WORDS.parts[l], lang: ["en", "hi-Latn", "hi"][l], text: inside }, { text: after }] : [{ text: lead }, { title: FOLD_WORDS.parts[l], lang: ["en", "hi-Latn", "hi"][l], text: inside }];
     }
     // 30 Dec (w21, S-31): the openers under an essay outline (packages/engine lang.ts DRAFT_LINES.openers) say the same five points again: they open on a press, the outline and the ask stay open.
     var OPENER_HEADS = ["Openers to finish in your own words:", "In shuruaaton ko apne shabdon mein poora kijiye:", "इन शुरुआतों को अपने शब्दों में पूरा कीजिए:"];

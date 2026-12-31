@@ -65,9 +65,9 @@ import { mapQuestion, mapReply } from "../tools/platform-map.js";
 import { RUPEES, toolForAsk, toolKnownFrom, toolAskLines, isToolOrder, stepLeadFor, type LeadStep } from "../tools/catalog.js";
 import { addLeadFor } from "../tools/catalog.js";
 import { afterOfferReply, offerTurnLikely, offersReadInput, ModelOffersSchema, OFFERS_SKILL, OFFERS_PROMPT, type ModelOffers } from "../tools/after-offer.js";
-import { asksOneLine } from "./lang.js";
+import { asksOneLine, ONE_LINE_PICK_HINT, oneLinePickCut } from "./lang.js";
 import { GUESSED_LEVEL_NOTE, budgetFitWords, apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
-import { withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, addressedToYou, leaningCountry, germanyFirstStep, withoutChangeFiller, settledCountry } from "../tools/catalog.js";
+import { withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, SAVED_LEVEL_NOTE, addressedToYou, leaningCountry, germanyFirstStep, withoutChangeFiller, settledCountry } from "../tools/catalog.js";
 import { withoutTakenLevelQuestion, withoutRedundantLevelQuestion } from "../tools/catalog.js";
 import { splitQuestionTail, finderLine, handsToSites, holdsRealStep, fundsRupeeLine, germanyCostSigned, germanyDocumentList, germanyDocumentsFirst, siteHandOffAsk } from "../tools/catalog.js";
 import { type CatalogTool, pageOpensLine, pairMissingPart, pairOpenCompare, asksCheaperOf, asksOnlyCheaper, pairCostVerdict, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, docsLanguageAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workNextChips, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, bareCostAsk, studyBudgetOf, rupeeFollowUp, budgetRupeesFor, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines, guideAskChips, plainHindiMoney, irelandScholarshipsFor, pairBudgetLean, savedPlanLead, savedPlanAsk, savedPlanKnown, asksSavedDetail, type SavedPlan, workFollowRuleFor } from "../tools/catalog.js";
@@ -2505,7 +2505,9 @@ function choiceHintCore(question: string, spanSaved = false, level?: "bachelor" 
     if (asksWhatNext(own)) return `${carriedPairHint(pair, true)}${CHOICE_AMOUNTS}${COMPARE_HINTS.next}`;
     // 29 Dec (S-24): Germany against a fee-charging country: the pick is decided in code (same on every device), the model only words it.
     const decided = told ? "" : weighedPick(pairPickHint(pair, wantsEnglishTaught(question) === true, pickBudget(question)), pair, question, own, level);
-    return told ? `${both} Say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}` : `${both}${decided || lean}${CHOICE_AMOUNTS}${gentle}`;
+    // 31 Dec (S-24): "in one line" is at most 25 words, the pick and one reason; it wins over the two-sentence forms above.
+    const oneLine = asksOneLine(own) ? ONE_LINE_PICK_HINT : "";
+    return told ? `${both} Say in one short part for each country what the student asked.${CHOICE_AMOUNTS}${gentle}${oneLine}` : `${both}${decided || lean}${CHOICE_AMOUNTS}${gentle}${oneLine}`;
   }
   const two = twoOptions(own);
   if (!two || question.includes(SIGNED_IN_CARRY)) return "";
@@ -4575,7 +4577,17 @@ const restsOnOwnDetails = (message: string, input: StudentTurnInput): boolean =>
 /** 28 Dec (signed): the study level the student gave: this message, then their earlier words (newest first), then the saved facts. Undefined when none is known. */
 const givenLevel = (input: StudentTurnInput): "bachelor" | "master" | undefined => {
   const talk = input.mode === "anonymous" ? (input.context ?? []).map((c) => c.q) : (input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text);
-  return degreeLevelOf([input.text, ...[...talk].reverse()], allowedFacts(input));
+  // 31 Dec (S-24): the student's own shortlist, applications and journey plans are kept out of `allowedFacts` (live records); only the closed word they name (bachelor or master) is read here, never the text.
+  const own = input.mode === "authenticated" ? (input.memory?.facts ?? []).filter((f) => /^(?:shortlist|applications|journey_plans)$/iu.test(f.key) && f.source === "vidysea") : [];
+  return degreeLevelOf([input.text, ...[...talk].reverse()], [...allowedFacts(input), ...own]);
+};
+/** 31 Dec (S-24): the level the student's saved PLAN names (wanted courses, target level, shortlist), when nothing said in this chat gives one; the class or the level they are at now is no plan. */
+const savedPlanLevel = (input: StudentTurnInput): "bachelor" | "master" | undefined => {
+  if (input.mode !== "authenticated") return undefined;
+  const said = [input.text, ...(input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text).reverse()];
+  if (degreeLevelOf(said, []) !== undefined) return undefined;
+  const records = (input.memory?.facts ?? []).filter((f) => /^(?:shortlist|applications|journey_plans)$/iu.test(f.key) && f.source === "vidysea");
+  return degreeLevelOf([], [...allowedFacts(input), ...records].filter((f) => !/^(?:academic_level|education_level|grade|class|standard|current\w*)$/iu.test(f.key)));
 };
 /** 30 Dec (w16 T-13, T-14): a guest ask whose whole answer is a checked list (the Ireland scholarships, the Germany steps or documents). It needs no library search, web or model call; the crisis
  *  screen and the out-of-scope check still run in noAnswer. Same gates as the finish step that puts the list in: a first telling, no university named, no hard-moment words. */
@@ -6657,6 +6669,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const said = held.response.message ?? "";
         if (nextAsk !== undefined && said.endsWith(nextAsk)) result = { ...held, response: { ...held.response, message: said.slice(0, said.length - nextAsk.length).trim() } };
         // 30 Dec (w19, S-24): a one-line pick built on the student's own budget or saved details is not "general knowledge": no note.
+        { const cut = oneLinePickCut(result.response.message ?? ""); if (cut !== undefined) result = { ...result, response: { ...result.response, message: cut } }; } // 31 Dec (S-24): the "though ..." part of a long one-line pick goes
         if (result.response.answerBasis === "model_knowledge" && restsOnOwnDetails(result.response.message ?? "", s.input)) { const { answerBasis: _own, ...rest } = result.response; result = { ...result, response: rest }; }
       }
       // LK5: nothing is released before the screen has answered. "Possible", an error, a timeout or invalid output replaces the reply
@@ -6873,6 +6886,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (lean) {
             const closing = lean.asksLevel || lean.ownQuestion ? undefined : saneClosing(before.split(/\n+/u).at(-1) ?? "");
             if (!lean.asksLevel && !lean.ownQuestion && closing === undefined || lean.asksLevel) nextChips = undefined;
+            if (lean.chips) nextChips = lean.chips; // 31 Dec (T-23): the same fixed questions on every device, never the model's statements
             const sources = [...result.response.sources, ...lean.sources.filter((y) => !result.response.sources.some((x) => x.id === y.id || x.url === y.url))];
             result = { ...result, response: { ...result.response, state: "ok" as const, message: [lean.message, lean.asksLevel || lean.ownQuestion ? "" : closing ?? LEAN_QUESTION[lang]].filter((x) => x !== "").join("\n\n"), sources } };
           } }
@@ -6888,7 +6902,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const noteLang = s.replyLang === "hi" || s.replyLang === "hi-Latn" ? s.replyLang : "en";
         // 29 Dec (S-24): a level only the reply spoke of (none from the student) is said in the table's own line, with the other level's difference.
         const guessed = givenLevel(s.input) === undefined && likely === undefined && feeAsk !== s.input.text && pairLines !== "" ? degreeLevelOf([feeAsk], []) : undefined;
-        const likelyNote = likely !== undefined && feeAsk !== s.input.text && pairLines !== "" ? `\n\n${LIKELY_LEVEL_NOTE[likely][noteLang]}` : guessed !== undefined ? `\n\n${GUESSED_LEVEL_NOTE[guessed][noteLang]}` : "";
+        // 31 Dec (S-24): a level that comes only from the student's saved plan (not from this chat) is said as that, so the table's level is never a surprise.
+        const savedOnly = savedPlanLevel(s.input);
+        const likelyNote = likely !== undefined && feeAsk !== s.input.text && pairLines !== "" ? `\n\n${LIKELY_LEVEL_NOTE[likely][noteLang]}` : guessed !== undefined ? `\n\n${GUESSED_LEVEL_NOTE[guessed][noteLang]}` : savedOnly !== undefined && feeAsk !== s.input.text && pairLines !== "" ? `\n\n${SAVED_LEVEL_NOTE[savedOnly][noteLang]}` : "";
         if (pairLines !== "" && pairMsg.length + 4 + pairLines.length + likelyNote.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
           const text0 = withoutChangeFiller(withoutNoSourceText(pairMsg));
           // 29 Dec (w11, T-12, phone): the text had a part for Australia and none for Canada: the country left out gets its official work rule, in its place.
