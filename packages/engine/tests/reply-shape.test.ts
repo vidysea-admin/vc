@@ -233,7 +233,9 @@ test("Guest list: plain-text conversion preserves existing sources, claims, chip
 test("Guest list: signed-in guidance retains the original list and a crisis bypasses it", async () => {
   const answer = "Consider these ideas.\n\n| Compare tuition fees |\n| Compare living costs |";
   const signed = await run({ guidance: { answer } });
-  assert.ok(signed.msg.includes("| Compare tuition fees |"), signed.msg);
+  // 31 Dec (w22 lines): the two closing option lines are the answer buttons now (was: kept as "| a |" lines); nothing raw shows.
+  assert.ok(!signed.msg.includes("|") && !signed.msg.includes("Compare tuition fees"), signed.msg);
+  assert.deepEqual(signed.chips.map((c) => c.label), ["Compare tuition fees", "Compare living costs"]);
   const deps = guestDeps({ answer }, []);
   const crisis = await runStudentTurn(deps, { mode: "anonymous", text: "I want to kill myself", publicPartner: "vidysea-dev" } as never);
   assert.equal(crisis.response.state, "escalated");
