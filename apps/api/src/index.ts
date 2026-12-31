@@ -1004,6 +1004,7 @@ export async function startApi(
         ...(grounding ? { grounding } : {}),
         ...understandWiring,
         siteSearchTenants: siteSearchTenantsFromEnv(env),
+        handoverOn: handoverTenantsFromEnv(env),
         ...(http?.siteSearch ? { siteSearch: http.siteSearch } : {}),
         ...(chatScreenOption === false
           ? {}

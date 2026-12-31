@@ -145,11 +145,16 @@ const SHORTLIST_ADD_PARTS = [
   String.raw`${V_LEAD}${V_ITEM}${V_MY_LIST}\s+(?:mein|me|mai|main|par|pe)\s+${V_ADD_HI}${V_TAIL}`,
   String.raw`${V_LEAD}${V_MY_LIST}\s+(?:mein|me|mai|main|par|pe)\s+${V_ITEM0}${V_ADD_HI}${V_TAIL}`,
 ];
-const V_HI_REMOVE = String.raw`(?:hatao|hatado|hata|nikalo|nikal|remove|delete)${V_KARO}`;
+const V_HI_REMOVE = String.raw`(?:hatao|hatado|hata|nikalo|nikal|nikaal|nikaalo|remove|delete)${V_KARO}`;
+const V_HI_RM = String.raw`(?:हटा|निकाल|डिलीट\s+कर|रिमूव\s+कर)(?:ो|ें|िए|िये|ना|ओ|\s+(?:दो|दें|दीजिए|दीजिये|लो))?`.normalize("NFC");
 const SHORTLIST_REMOVE_PARTS = [
   String.raw`${V_LEAD}${V_CAN}(?:remove|delete|drop)\s+${V_ITEM}(?:from|off)\s+(?:my|the)\s+shortlist${V_TAIL}`,
   String.raw`${V_LEAD}${V_ITEM}${V_MY_LIST}\s+se\s+${V_HI_REMOVE}${V_TAIL}`,
   String.raw`${V_LEAD}${V_MY_LIST}\s+se\s+${V_ITEM}${V_HI_REMOVE}${V_TAIL}`,
+  // 31 Dec (w30 tour 1): "take X off my shortlist"; "X को शॉर्टलिस्ट से हटा दो".
+  String.raw`${V_LEAD}${V_CAN}take\s+${V_ITEM}off\s+(?:my|the)\s+shortlist${V_TAIL}`,
+  String.raw`^\s*(?:कृपया\s+)?${V_HI_ITEM}(?:को\s+)?${V_HI_LIST}\s+से\s+${V_HI_RM}${V_DEV_END}`,
+  String.raw`^\s*(?:कृपया\s+)?${V_HI_LIST}\s+से\s+${V_HI_ITEM}(?:को\s+)?${V_HI_RM}${V_DEV_END}`,
 ];
 // Review (3 Dec): "how do I / can I add X to my shortlist" asks how to do it, so it gets the steps without the "can't change" line.
 const SHORTLIST_HOWTO_PARTS = [
@@ -166,6 +171,21 @@ export function shortlistChangeAsk(text: unknown): "add" | "remove" | undefined 
   const bounded = text.slice(0, 500).normalize("NFKC");
   if (refusesChange(bounded)) return undefined;
   return SHORTLIST_ADD_RE.test(bounded) ? "add" : SHORTLIST_REMOVE_RE.test(bounded) ? "remove" : undefined;
+}
+/** 31 Dec (review): the other ways to ask the chat to take something off the shortlist ("I want to remove Fulda from my shortlist", "Please take Fulda out of my shortlist",
+ * "unshortlist Fulda", "I don't want Fulda on my shortlist", "Fulda hata do meri shortlist se", "क्या मैं Fulda को शॉर्टलिस्ट से हटा सकता हूँ"). One sentence with the list and a plain removing
+ * word; an add word, a question about whether / why / when, a comparison or a second sentence is not this. It changes nothing: the caller only names the page. */
+const REMOVE_LIST = /(?<![\p{L}\p{M}])(?:short[\s-]?list(?:ed)?|शॉर्ट\s?लिस्ट|शार्ट\s?लिस्ट|शोर्ट\s?लिस्ट)(?![\p{L}\p{M}])/iu;
+const REMOVE_WORD = /(?<![\p{L}\p{M}])(?:remove|delete|drop|get\s+rid\s+of|(?:take|get)\s(?:[^.?!]{0,80}\s)?(?:off|out)|hata(?:o|ao|do|na|iye|ye|dein|den)?|nikaa?l(?:o|do|na|iye|dein)?|हटा(?:ओ|ना|इए|इये|एँ|एं|दो)?|निकाल(?:ो|ना|िए|िये|दो)?|डिलीट|रिमूव)(?![\p{L}\p{M}])/iu;
+const UNSHORTLIST = /(?<![\p{L}\p{M}])un-?short[\s-]?list(?![\p{L}\p{M}])/iu;
+const UNWANTED = /\b(?:do\s+not|don['’]?t|no\s+longer)\s+(?:want|need)\s+(?!to\b)[^.?!,;]{1,80}\s(?:on|in)\s+(?:my|the)\s+short[\s-]?list\b/iu;
+const REMOVE_NOT = /(?<![\p{L}\p{M}])(?:add|adding|put|save|include|replace|swap|instead|jod\p{L}*|daal\p{L}*|dal(?:o|do|na)|rakh\p{L}*|जोड़\p{L}*|जोड\p{L}*|डाल\p{L}*|रख\p{L}*|शामिल|why|when|who|which|whether|should|if|did|was|were|has|compare|better|kyun|kyu|kyon|kab|kaun\p{L}*|konsa|konsi|agar|chahiye|क्यों|कब|कौन|अगर|चाहिए|(?:do\s+not|don['’]?t|never|not)\s+(?:want|going|need|like)\s+to)(?![\p{L}\p{M}])/iu;
+export function shortlistRemoveAsk(text: unknown): boolean {
+  if (typeof text !== "string" || text.length > 200) return false;
+  const t = text.normalize("NFC").trim().replace(/^(?:hi|hii|hello|hey|ok|okay|please|pls|namaste|नमस्ते|कृपया)[\s,!.]+/iu, "").replace(/[\s,]+(?:please|pls|thanks|thank\s+you)\s*[?.!]*$/iu, "");
+  if (/[?!;।]\s*\S|\.\s+\p{Lu}/u.test(t) || refusesChange(t)) return false;
+  if (UNWANTED.test(t) || UNSHORTLIST.test(t)) return !REMOVE_NOT.test(t);
+  return REMOVE_LIST.test(t) && REMOVE_WORD.test(t) && !REMOVE_NOT.test(t);
 }
 // tool-first refresh (28 Nov 2026) fragments. Same rules: every pattern is anchored, repeated groups start with a literal word, free-word slots are capped.
 const V_SLOTS = String.raw`(?:${V_SLOT}){0,2}`;

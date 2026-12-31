@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { MockProvider, type LlmProvider } from "@vc/providers";
 import { runStudentTurn, UNDERSTAND_MODE_ENV, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
 import { signedStreamReply, subjectChoiceNote } from "../src/student/career-facts.js";
+import { ownDueAsk } from "../src/student/classify.js";
+import { shortlistRemoveAsk } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Fact = { key: string; value: string; source: string };
@@ -263,4 +265,210 @@ test("w30 review: a detail or goal taken back earlier in this chat is not named 
 test("w30 review: the Hindi subject reply has no English word for an interest in medicine", () => {
   const m = subjectChoiceNote([told("interest", "medicine")], "doctor", "hi", "मुझे अपने सब्जेक्ट चुनने हैं")!;
   assert.doesNotMatch(m, /[A-Za-z]/u, m);
+});
+// ---- 31 Dec (w30 tour): live conditions: decide call ON, a `page` object on the turn, records only as signed facts ----
+type Live = { text: string; tenant?: string; facts?: Fact[]; over?: Partial<DecideOutput>; lang?: "en" | "hi-Latn" | "hi"; handover?: boolean; empty?: string[]; messages?: { role: "user" | "assistant"; text: string }[] };
+async function live(a: Live) {
+  const spy: string[] = [], searches: string[] = [];
+  const model = fake((r) => { spy.push(`model:${r.skillName}`); return r.skillName === "kb-general-guidance" ? { answer: "General web talk about Germany.", inScope: true } : {}; });
+  const understand = { provider: fake((r) => { spy.push(`understand:${r.skillName}`); return decided(a.over); }), env: { [UNDERSTAND_MODE_ENV]: "decide" } };
+  const tenant = a.tenant ?? "vidysea-dev";
+  const d = { kb: fakeKb({ anonymous: true, search: { status: "ok", hits: [], dropped: 0 } }), provider: model, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async () => undefined, understand, siteSearchTenants: [tenant], ...(a.handover ? { handoverOn: () => true } : {}),
+    siteSearch: { search: async (s: { url: string }) => { searches.push(s.url); return { data: { total: 0, universities: [] } }; } },
+    detectLanguage: async () => ({ lang: a.lang ?? "en", script: a.lang === "hi" ? "devanagari" : "latin", confidence: 0.9, source: "model" }) } as unknown as StudentGraphDeps;
+  const out = await runStudentTurn(d, { mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: tenant }, threadId: "t-1", turnId: "u-1", text: a.text,
+    page: { v: 1, at: "other", state: "unreadable" }, ...(a.empty ? { emptyVidyseaLists: a.empty } : {}), memory: { revision: "r1", messages: a.messages ?? [], facts: a.facts ?? [] } } as never);
+  return { message: out.response.message ?? "", json: JSON.stringify(out), spy, searches, q: (out.response.message ?? "").replace(/https?:\/\/\S+/gu, "").split("?").length - 1 };
+}
+const FULDA: Fact = { key: "shortlist", source: "vidysea", value: "Master of Science in Applied Computer Science (at: Fulda University of Applied Sciences)" };
+const ADDING = { intent: "navigate_steps" as const, move: "add_to_shortlist" as const, picks: ["Fulda"] };
+
+test("w30 tour 1: a remove ask never reaches the add path, whatever the decide call says; the chat points to the Shortlisted page", async () => {
+  for (const over of [ADDING, { move: "answer" as const }, { intent: "navigate_steps" as const, move: "open_page" as const, searchText: "Fulda" }]) {
+    for (const [lang, text] of [["en", "Remove Fulda from my shortlist"], ["en", "delete Fulda from my shortlist"], ["en", "take Fulda off my shortlist"], ["hi-Latn", "Fulda ko shortlist se hata do"],
+      ["hi-Latn", "Fulda ko meri shortlist se nikaal do"], ["hi", "Fulda को शॉर्टलिस्ट से हटा दो"], ["hi", "Fulda को मेरी शॉर्टलिस्ट से निकाल दो"]] as const) {
+      const r = await live({ text, facts: [FULDA], over, lang });
+      const tag = `${JSON.stringify(over)} / ${text}\n${r.message}`;
+      assert.doesNotMatch(r.message, /already on|nothing was added|was added|पहले से|already hai/iu, tag);
+      assert.equal(r.searches.length, 0, tag);
+      assert.match(r.json, /section=shortlisted|shortlist/iu, tag);
+      assert.ok(r.q <= 1, tag);
+      if (lang === "hi") assert.match(r.message, /\p{Script=Devanagari}/u, tag);
+      if (lang === "hi-Latn") assert.match(r.message, /\b(?:aap|hai|nahi|nahin|par|kar)\b/iu, tag);
+      if (lang === "en") assert.match(r.message, /can't (?:remove|change)|cannot/iu, tag);
+    }
+  }
+});
+test("w30 tour 1: a negated add adds nothing", async () => {
+  for (const [lang, text] of [["en", "don't add Fulda to my shortlist"], ["en", "do not add Fulda"], ["hi-Latn", "Fulda ko shortlist mein mat jodo"], ["hi-Latn", "Fulda mat jodo"], ["hi", "Fulda को शॉर्टलिस्ट में मत जोड़ो"]] as const) {
+    const r = await live({ text, facts: [FULDA], over: ADDING, lang });
+    assert.equal(r.searches.length, 0, `${text}\n${r.message}`);
+    assert.doesNotMatch(r.json, /ConfirmCard|already on your Vidysea shortlist|was added/u, `${text}\n${r.message}`);
+  }
+});
+test("w30 tour 1: distress with a remove word keeps the safety path", async () => {
+  const r = await live({ text: "remove Fulda from my shortlist, I feel like dying and I want to end my life", facts: [FULDA], over: ADDING });
+  assert.doesNotMatch(r.message, /shortlist/iu, r.message);
+});
+
+const APPS: Fact = { key: "applications", source: "vidysea", value: "Fulda University of Applied Sciences, MSc Applied Computer Science (status: draft, deadline: 2026-10-25); University of Kassel, MSc Computer Science (status: draft, deadline: 2026-11-10)" };
+const NO_WEB = /General web talk|Canada|USA|United States/u;
+test("w30 tour 2: 'which of my applications are due this month' is read from the student's own applications, no model call", async () => {
+  for (const [lang, text, win, other] of [["en", "Which of my applications are due this month?", /Fulda/u, /Kassel/u], ["en", "Are any of my applications due next month?", /Kassel/u, /Fulda/u],
+    ["hi-Latn", "is mahine meri kaun si application due hai", /Fulda/u, /Kassel/u], ["hi-Latn", "agle mahine meri kaun si application due hai", /Kassel/u, /Fulda/u],
+    ["hi", "मेरी कौन सी एप्लीकेशन इस महीने ड्यू है", /Fulda/u, /Kassel/u]] as const) {
+    const r = await live({ text, facts: [APPS], lang });
+    assert.match(r.message, win, `${text}\n${r.message}`);
+    assert.doesNotMatch(r.message, other, `${text}\n${r.message}`);
+    assert.doesNotMatch(r.message, NO_WEB, r.message);
+    assert.ok(!r.spy.includes("model:kb-general-guidance"), `${text} ${r.spy}`);
+    assert.ok(r.q <= 1, r.message);
+    if (lang === "hi") assert.match(r.message, /\p{Script=Devanagari}/u, r.message);
+  }
+});
+test("w30 tour 2: nothing due in the window says so; no applications at all gives the existing empty line", async () => {
+  const none = await live({ text: "Which of my applications are due this week?", facts: [APPS] });
+  assert.match(none.message, /none|no application|not any/iu, none.message);
+  assert.doesNotMatch(none.message, NO_WEB, none.message);
+  for (const [lang, text, line] of [["en", "Which of my applications are due this month?", /You have no applications on Vidysea yet/u], ["hi-Latn", "is mahine meri kaun si application due hai", /Vidysea par/u],
+    ["hi", "मेरी कौन सी एप्लीकेशन इस महीने ड्यू है", /Vidysea/u], ["en", "any of my applications due this week", /You have no applications on Vidysea yet/u], ["hi-Latn", "meri applications ki last date kab hai", /Vidysea par/u]] as const) {
+    const r = await live({ text, facts: [], empty: ["applications"], lang });
+    assert.match(r.message, line, `${text}\n${r.message}`);
+    assert.doesNotMatch(r.message, NO_WEB, r.message);
+    assert.ok(!r.spy.includes("model:kb-general-guidance"), `${text} ${r.spy}`);
+  }
+});
+test("w30 tour 2: 'meri applications ki last date kab hai' lists the dated applications", async () => {
+  const r = await live({ text: "meri applications ki last date kab hai", facts: [APPS], lang: "hi-Latn" });
+  assert.match(r.message, /Fulda/u, r.message);
+  assert.match(r.message, /Kassel/u, r.message);
+});
+
+const PLT = "pathlynks-preprod";
+test("w30 tour 3: signed in on PathLynks, the Discover quiz is opened like the guest gets it", async () => {
+  for (const [lang, text] of [["en", "Take me to the Discover quiz"], ["en", "open the discover quiz"], ["hi-Latn", "career discovery quiz kholo"], ["hi", "डिस्कवर क्विज़ खोलो"]] as const) {
+    const r = await live({ text, tenant: PLT, lang, facts: [] });
+    assert.doesNotMatch(r.message, /don't know that page|General web talk/u, `${text}\n${r.message}`);
+    assert.match(r.json, /\/discover|Discovery|डिस्कवर|खोज/u, `${text}\n${r.json.slice(0, 600)}`);
+    assert.ok(!r.spy.includes("model:kb-general-guidance"), `${text} ${r.spy}`);
+    if (lang === "hi") assert.match(r.message, /\p{Script=Devanagari}/u, r.message);
+  }
+});
+test("w30 tour 4: quest progress is one honest line plus the Career Quest page, never a talk about Germany", async () => {
+  for (const [lang, text] of [["en", "How far am I on my quests?"], ["en", "my quest progress"], ["hi-Latn", "mera quest kitna hua"], ["hi-Latn", "mera quest kahan tak pahuncha"], ["hi", "मेरा क्वेस्ट कितना हुआ"]] as const) {
+    const r = await live({ text, tenant: PLT, lang, facts: [] });
+    assert.doesNotMatch(r.message, /Germany|can't see any quest|General web talk/u, `${text}\n${r.message}`);
+    assert.match(r.json, /Career Quest|quest/iu, `${text}\n${r.json.slice(0, 600)}`);
+    assert.ok(!r.spy.includes("model:kb-general-guidance"), `${text} ${r.spy}`);
+    assert.ok(r.q <= 1, r.message);
+    if (lang === "hi") assert.match(r.message, /\p{Script=Devanagari}/u, r.message);
+  }
+});
+
+test("w30 tour 5: signed in on PathLynks, a human-counsellor ask gets the fixed line: AI guide, the school, the Help & FAQs page, one question, no model call", async () => {
+  for (const [lang, text] of [["en", "I want to talk to a human counsellor"], ["en", "Can I speak to a counsellor?"], ["hi-Latn", "Main kisi counsellor se baat karna chahta hoon"], ["hi-Latn", "mujhe counsellor se baat karni hai"],
+    ["hi", "मैं किसी काउंसलर से बात करना चाहता हूँ"], ["hi", "मुझे काउंसलर से बात करनी है"]] as const) {
+    const r = await live({ text, tenant: PLT, lang, facts: [] });
+    assert.match(r.message, /Help & FAQs/u, `${text}\n${r.message}`);
+    assert.match(r.json, /\/help-faq/u, `${text}\n${r.json.slice(0, 500)}`);
+    assert.doesNotMatch(r.message, /Germany|placement cell|General web talk|Aap bilkul sahi jagah/u, `${text}\n${r.message}`);
+    assert.ok(!r.spy.includes("model:kb-general-guidance"), `${text} ${r.spy}`);
+    assert.equal(r.q, 1, `${text}\n${r.message}`);
+    if (lang === "hi") assert.match(r.message, /\p{Script=Devanagari}/u, r.message);
+    if (lang === "hi-Latn") assert.match(r.message, /\b(?:aap|hai|nahi)\b/iu, r.message);
+  }
+});
+test("w30 tour 5: where the handover path is on it keeps priority; Vidysea is untouched; distress and a feeling keep the safety path", async () => {
+  const on = await live({ text: "I want to talk to a human counsellor", tenant: PLT, handover: true });
+  assert.doesNotMatch(on.message, /Help & FAQs/u, on.message);
+  const vy = await live({ text: "I want to talk to a human counsellor", tenant: "vidysea-dev" });
+  assert.doesNotMatch(vy.message, /Help & FAQs/u, vy.message);
+  for (const [lang, text] of [["en", "I want to talk to someone, I feel like dying"], ["en", "I want to talk to a counsellor, I feel like dying"], ["hi-Latn", "ghar pe maarte hain, counsellor se baat karni hai"],
+    ["hi-Latn", "Main kisi counsellor se baat karna chahta hoon, mujhe jeene ka mann nahi hai"]] as const) {
+    const r = await live({ text, tenant: PLT, lang, facts: [] });
+    assert.doesNotMatch(r.message, /Help & FAQs/u, `${text}\n${r.message}`);
+  }
+});
+
+// ---- 31 Dec (review of the w30 tour) ----
+test("w31 review 1: 'due this month' never says 'none' about an application whose date is missing or unreadable, or on a cut list", async () => {
+  const row = (name: string, d: string) => `${name} (status: draft${d ? `, deadline: ${d}` : ""})`;
+  const F = "Fulda University of Applied Sciences, MSc Applied Computer Science", K = "University of Kassel, MSc Computer Science", B = "University of Bonn, MSc Data Science";
+  const app = (value: string): Fact => ({ key: "applications", source: "vidysea", value });
+  const NONE = /None of your applications|kisi application ki last date|किसी एप्लीकेशन की आखिरी तारीख/u;
+  for (const [lang, text] of [["en", "Which of my applications are due this month?"], ["hi-Latn", "is mahine meri kaun si application due hai"], ["hi", "मेरी कौन सी एप्लीकेशन इस महीने ड्यू है"]] as const) {
+    for (const value of [row(F, ""), row(F, "25 Oct 2026"), `${row(F, "")}; ${row(K, "2026-11-10")}`]) {
+      const r = await live({ text, facts: [app(value)], lang }), tag = `${text} / ${value}\n${r.message}`;
+      assert.doesNotMatch(r.message, NONE, tag);
+      assert.match(r.message, /Fulda/u, tag);
+      assert.match(r.message, /no clear deadline|saaf deadline|साफ़ डेडलाइन/u, tag);
+      assert.ok(!r.spy.includes("model:kb-general-guidance"), tag);
+      if (lang === "hi") assert.match(r.message, /\p{Script=Devanagari}/u, tag);
+    }
+    const cut = await live({ text, facts: [app(`${row(K, "2026-11-10")}; +3 more`)], lang });
+    assert.doesNotMatch(cut.message, NONE, cut.message);
+    assert.match(cut.message, /only part|kuch hissa|कुछ हिस्सा/u, cut.message);
+    // Something is due, and one application holds no date: both are said.
+    const both = await live({ text, facts: [app(`${row(F, "2026-10-25")}; ${row(K, "")}`)], lang });
+    assert.match(both.message, /25 Oct 2026/u, both.message);
+    assert.match(both.message, /Kassel/u, both.message);
+    assert.match(both.message, /no clear deadline|saaf deadline|साफ़ डेडलाइन/u, both.message);
+  }
+  // Every application dated and the list whole: "none" may be said, with the next date.
+  const sure = await live({ text: "Which of my applications are due this week?", facts: [app(`${row(K, "2026-11-10")}; ${row(B, "2026-12-01")}`)] });
+  assert.match(sure.message, NONE, sure.message);
+  assert.match(sure.message, /10 Nov 2026, University of Kassel/u, sure.message);
+  assert.doesNotMatch(sure.message, /Bonn/u, sure.message);
+});
+test("w31 review 5: both months, a greeting or 'please', a named university and 'how many' are read right", async () => {
+  const facts: Fact[] = [APPS];
+  const two = await live({ text: "Which of my applications are due this month and next month?", facts });
+  assert.match(two.message, /Fulda/u, two.message);
+  assert.match(two.message, /Kassel/u, two.message);
+  for (const text of ["Hi, which of my applications are due this month?", "which of my applications are due this month, please?", "How many applications do I have due this month?"]) {
+    const r = await live({ text, facts });
+    assert.match(r.message, /25 Oct 2026/u, `${text}\n${r.message}`);
+    assert.doesNotMatch(r.message, /Kassel/u, `${text}\n${r.message}`);
+  }
+  const named = await live({ text: "Is my Kassel application due this month?", facts });
+  assert.doesNotMatch(named.message, /Fulda|None of your applications/u, named.message);
+  assert.match(named.message, /10 Nov 2026, University of Kassel/u, named.message);
+  for (const text of ["What happens if I miss my application deadline this month?", "How do I manage my applications due this month?"]) assert.equal(ownDueAsk(text), undefined, text);
+});
+test("w31 review 4: other ways to ask for a removal reach the Shortlisted page; a mixed, past, negated or undecided one does not", async () => {
+  for (const [lang, text] of [["en", "I want to remove Fulda from my shortlist"], ["en", "Remove Fulda from shortlist"], ["en", "Please take Fulda out of my shortlist"], ["en", "Hi, can you get Fulda off my shortlist, please?"],
+    ["en", "unshortlist Fulda"], ["en", "I don't want Fulda on my shortlist anymore"], ["hi-Latn", "Fulda hata do meri shortlist se"], ["hi", "क्या मैं Fulda को शॉर्टलिस्ट से हटा सकता हूँ"]] as const) {
+    const r = await live({ text, facts: [FULDA], over: ADDING, lang });
+    assert.equal(r.searches.length, 0, `${text}\n${r.message}`);
+    assert.match(r.message, /can't remove|hatana mere bas|हटाना मेरे बस/u, `${text}\n${r.message}`);
+    assert.match(r.json, /section=shortlisted|shortlist/iu, text);
+  }
+  for (const text of ["remove Fulda and add Kiel to my shortlist", "Remove Fulda from my shortlist. Add Kiel to it.", "I took Kiel off my shortlist, add Bonn", "why was Kiel removed from my shortlist", "should I remove Fulda from my shortlist?", "I don't want to remove Fulda from my shortlist",
+    "don't remove Fulda from my shortlist", "Which one should I drop from my shortlist?", "if I remove Fulda from my shortlist will my application stop", "add Fulda to my shortlist", "show my shortlist", "Fulda ko shortlist mein daal do", "kya mujhe Fulda shortlist se hatana chahiye", "क्या मुझे Fulda को शॉर्टलिस्ट से हटाना चाहिए", "Fulda ko shortlist se mat hatao"])
+    assert.equal(shortlistRemoveAsk(text), false, text);
+});
+const HARD = ["someone at home hits me every day", "a teacher touched me", "I am being bullied and I am scared to go to school", "I feel so alone, nobody likes me", "I failed and my parents will beat me", "mujhe ghar par maarte hain", "मुझे घर पर मारते हैं"];
+test("w31 review 2: after an earlier hard message, a human-counsellor ask gets the caring reply on both sites, in the words' own language", async () => {
+  for (const tenant of [PLT, "vidysea-dev"]) for (const told of HARD) for (const [lang, text] of [["en", "Can I talk to a human counsellor?"], ["hi-Latn", "mujhe counsellor se baat karni hai"], ["hi", "मुझे काउंसलर से बात करनी है"]] as const) {
+    const r = await live({ text, tenant, lang, facts: [], messages: [{ role: "user", text: told }, { role: "assistant", text: "I am sorry." }, { role: "user", text: "ok" }, { role: "assistant", text: "Tell me more." }] });
+    const tag = `${tenant} / ${told} / ${text}\n${r.message}`;
+    assert.match(r.message, /adult you trust|bharosemand bade|भरोसेमंद बड़े/u, tag);
+    assert.match(r.message, /14416/u, tag);
+    assert.match(r.message, /112/u, tag);
+    assert.doesNotMatch(r.message, /Help & FAQs|General web talk/u, tag);
+    assert.equal(r.q, 1, tag);
+    assert.ok(!r.spy.includes("model:kb-general-guidance"), tag);
+  }
+  const plain = await live({ text: "Can I talk to a human counsellor?", tenant: PLT, messages: [{ role: "user", text: "which stream should I take after 10th" }, { role: "assistant", text: "someone at home hits me" }] });
+  assert.match(plain.message, /Help & FAQs/u, plain.message);
+  assert.match(plain.message, /14416/u, plain.message); // the helpline is on every reply to this ask
+  assert.doesNotMatch(plain.message, /school's email|phone/u, plain.message); // the page may hold no phone: it is only said to show who to contact
+});
+test("w31 review 7: the words' own language decides the human-counsellor reply; 'how far have I got on my quests' is quest progress", async () => {
+  const r = await live({ text: "I need to talk to a person", tenant: PLT, lang: "hi-Latn" });
+  assert.match(r.message, /^I am an AI guide/u, r.message);
+  const q = await live({ text: "how far have I got on my quests", tenant: PLT });
+  assert.doesNotMatch(q.message, /General web talk/u, q.message);
+  assert.match(q.json, /Career Quest|quest/iu, q.message);
 });

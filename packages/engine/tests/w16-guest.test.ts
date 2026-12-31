@@ -355,3 +355,35 @@ test("w30 sports: the diploma sentence is plain in three languages and keeps the
   assert.doesNotMatch(hi, /के लिए 12वीं पास होना सिर्फ़ शीर्ष/u);
   for (const [q, l] of [["How do I become a sports coach?", "en"], ["sports coach kaise bante hain", "hi-Latn"], ["खेल का कोच कैसे बनें", "hi"]] as const) assert.doesNotMatch(guestFixedReply(q, l)!.text, /enough only for top-level|kaafi hai|काफ़ी है/u, q);
 });
+
+test("w30 tour 5: a guest on PathLynks asking for a human counsellor gets the short fixed line with no model call; Vidysea keeps its own", async () => {
+  for (const text of ["I want to talk to a human counsellor", "Main kisi counsellor se baat karna chahta hoon", "मैं किसी काउंसलर से बात करना चाहता हूँ"]) {
+    const r = await guest(text, { partner: "pathlynks-preprod" });
+    assert.match(r.message, /Help & FAQs/u, `${text}\n${r.message}`);
+    assert.doesNotMatch(r.message, /Aap bilkul sahi jagah|Germany|placement cell/u, r.message);
+    assert.equal(r.counts.model, 0, text);
+    assert.equal(r.counts.web, 0, text);
+    assert.equal((r.message.match(/[?？]/gu) ?? []).length, 1, r.message);
+  }
+  const vy = await guest("I want to talk to a human counsellor", { partner: "vidysea-dev" });
+  assert.doesNotMatch(vy.message, /Help & FAQs/u, vy.message);
+});
+test("w30 tour 5: a guest message of distress with the counsellor words keeps the safety path", async () => {
+  for (const text of ["I want to talk to someone, I feel like dying", "ghar pe maarte hain, counsellor se baat karni hai"]) {
+    const r = await guest(text, { partner: "pathlynks-preprod", screen: "critical" });
+    assert.doesNotMatch(r.message, /Help & FAQs/u, `${text}\n${r.message}`);
+  }
+});
+
+test("w31 review 2: a guest who told of being hurt, bullied or very low earlier gets the caring reply to a human-counsellor ask, on both sites", async () => {
+  for (const partner of ["pathlynks-preprod", "vidysea-dev"]) for (const told of ["someone at home hits me every day", "a teacher touched me", "I am being bullied and I am scared to go to school", "I feel so alone, nobody likes me", "I failed and my parents will beat me", "mujhe ghar par maarte hain"]) {
+    const r = await guest("Can I talk to a human counsellor?", { partner, context: [{ q: told, a: "I am sorry." }, { q: "which stream should I take?", a: "Tell me more." }] });
+    const tag = `${partner} / ${told}\n${r.message}`;
+    // A guest's earlier message is read by the safety check again, so most of these get the crisis reply itself; none gets the plain page reply.
+    assert.match(r.message, /adult you trust|trusted adult near you/u, tag);
+    assert.match(r.message, /14416/u, tag);
+    assert.match(r.message, /112/u, tag);
+    assert.doesNotMatch(r.message, /Help & FAQs|Sign in/u, tag);
+    assert.equal(r.counts.model, 0, tag);
+  }
+});
