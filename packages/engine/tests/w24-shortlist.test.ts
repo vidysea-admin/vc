@@ -50,11 +50,11 @@ test("w24 lookup hit: the card comes from the two small requests while the big s
   assert.match(cards(out.response.ui)[0]!.fields!.map((f) => f.value).join("|"), /Friedrich-Alexander University Erlangen-Nuremberg/);
 });
 
-test("w24 lookup hit in Hinglish, with the university written the other way round and four identical rows", async () => {
-  const OSN = { id: hex(2), university_name: "Osnabrück University" };
+test("w24 lookup hit in Hinglish, with the university written without its umlaut and four identical rows", async () => {
+  const OSN = { id: hex(2), university_name: "University of Osnabrück" };
   const r = routed({ unis: (q) => (/osnabr/i.test(q) ? [OSN, { id: hex(3), university_name: "Osnabrück University of Applied Sciences" }] : []), lite: (id) => (id === hex(2) ? [msc(21), msc(22), msc(23), msc(24)] : []), bigDelayMs: 4_000 });
   const t = Date.now();
-  const out = await student("masters in computer science at University of Osnabrück meri shortlist me add kar do", { ...r.deps, ...deciding(dec({ lang: "hi-Latn" })) });
+  const out = await student("masters in computer science at University of Osnabruck meri shortlist me add kar do", { ...r.deps, ...deciding(dec({ lang: "hi-Latn" })) });
   assert.deepEqual(ids(out.response.ui), [hex(21)], out.response.message);
   // the existing quick search may run beside the lookup (a failure of one costs no time); the answer does not wait for it
   assert.ok(Date.now() - t < 3_000, `took ${Date.now() - t} ms`);
@@ -91,18 +91,22 @@ test("w24 courseLookupWords and pickLookupUniversity", () => {
   assert.equal(courseLookupWords("computer science at University of Kassel we are broke"), undefined);
   assert.equal(courseLookupWords("add it"), undefined);
   const list = (...n: string[]) => n.map((university_name, i) => ({ id: hex(i + 1), university_name }));
-  assert.equal(pickLookupUniversity("University of Osnabruck", list("Osnabrück University", "Osnabrück University of Applied Sciences"))?.id, hex(1));
-  assert.equal(pickLookupUniversity("Osnabrück University", list("University of Osnabrück"))?.id, hex(1));
+  assert.equal(pickLookupUniversity("University of Osnabruck", list("University of Osnabrück", "Osnabrück University of Applied Sciences"))?.id, hex(1));
+  assert.equal(pickLookupUniversity("Osnabrück University", list("University of Osnabrück")), undefined);
   assert.equal(pickLookupUniversity("Ludwig Maximilian University of Munich", list("Ludwig Maximilian University of Munich - Medical Center", "Ludwig Maximilian University of Munich"))?.id, hex(2));
   assert.equal(pickLookupUniversity("LMU Munich", list("Academy of Fine Arts Munich", "Aims Community College")), undefined);
   assert.equal(pickLookupUniversity("University of Toronto", list("University of Toronto Mississauga", "University of Toronto Faculty of Law")), undefined);
   assert.equal(pickLookupUniversity("LMU", list("Ludwig Maximilian University of Munich (LMU)"))?.id, hex(1));
-  // different universities with swapped names: the swapped form is taken only outside the closed list of known pairs
+  // "University of X" and "X University" are often two different places: a swapped form is never taken
   assert.equal(pickLookupUniversity("University of York", list("York University")), undefined);
   assert.equal(pickLookupUniversity("York University", list("University of York")), undefined);
   assert.equal(pickLookupUniversity("University of Miami", list("Miami University")), undefined);
   assert.equal(pickLookupUniversity("University of York", list("York University", "University of York"))?.id, hex(2), "the exact one wins");
-  assert.equal(pickLookupUniversity("University of Osnabruck", list("Osnabrück University"))?.id, hex(1));
+  for (const [typed, listed] of [["University of Manchester", "Manchester University"], ["University of Richmond", "Richmond University"], ["City University", "University of the City"], ["University of Osnabruck", "Osnabrück University"]] as const) assert.equal(pickLookupUniversity(typed, list(listed)), undefined, typed);
+  // a campus or a mode in brackets is a part of the name; only the name's own short form is not
+  for (const b of ["Dubai", "Malaysia", "Online", "UAE", "Hong Kong"]) assert.equal(pickLookupUniversity("University of Wollongong", list(`University of Wollongong (${b})`)), undefined, b);
+  assert.equal(pickLookupUniversity("University of Wollongong Dubai", list("University of Wollongong (Dubai)", "University of Wollongong"))?.id, hex(1));
+  for (const b of ["UOW", "UoW", "UW"]) assert.equal(pickLookupUniversity("University of Wollongong", list(`University of Wollongong (${b})`))?.id, hex(1), b);
   assert.equal(pickLookupUniversity("University of Texas", list("Texas State University")), undefined);
   assert.equal(pickLookupUniversity("University of Ohio", list("Ohio State University")), undefined);
   // the same name listed twice under two ids is no certain match

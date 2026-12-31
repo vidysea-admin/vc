@@ -2921,27 +2921,28 @@ export function courseLookupWords(item: string): (CourseLookupAsk & { programme:
 const NAME_FILLER = new Set(["of", "the", "and", "at", "de", "der", "für", "for"]);
 /** A university name as plain words in their order: case, accents, hyphens and "of"/"the" do not count. */
 const nameWords = (name: string): string[] => pickText(name).split(" ").filter((w) => w !== "" && !NAME_FILLER.has(w));
-const nameKey = (name: string): string => [...new Set(nameWords(name))].sort().join(" ");
 const nameOrder = (name: string): string => nameWords(name).join(" ");
-/** 31 Dec: places where "University of X" and "X University" are two different universities (York UK / York Toronto, Miami, Washington ...), and the state names ("X State University" differs by its word "state" anyway). A swapped form of these is never taken as the same. */
-const SWAP_DIFFERENT = new Set(("york miami washington lincoln newcastle ottawa victoria indiana houston georgia boston dallas birmingham lancaster charleston western northern southern eastern central columbia " +
-  "oregon michigan arizona texas kansas iowa ohio colorado florida oklahoma utah montana idaho").split(" "));
-const swapDifferent = (name: string): boolean => { const w = nameWords(name); return w.some((x) => SWAP_DIFFERENT.has(x)) || w.join(" ").includes("st thomas"); };
-/** The site's university the student wrote, only when exactly one listed name is the same name (or the official short form in its own brackets). Written in the same order always wins; the swapped
- *  form ("University of X" against "X University") counts only when no other listed name is the exact one and the place is no known pair of different universities. Anything uncertain = undefined. */
+/** Is the text in a listed name's closing brackets only its short form ("(LMU)", "(UoW)")? Its letters must follow the first letters of the name's words; a campus or a mode ("(Dubai)", "(UAE)", "(Online)") does not, so it stays a part of the name. */
+const isShortForm = (bracket: string, plain: string): boolean => {
+  if (!/^\p{L}{2,8}$/u.test(bracket)) return false;
+  const first = pickText(plain).split(" ").map((w) => w[0] ?? "").join("");
+  let at = 0;
+  for (const ch of bracket.toLowerCase()) { at = first.indexOf(ch, at) + 1; if (at === 0) return false; }
+  return true;
+};
+/** The site's university the student wrote, only when exactly one listed name is the same name in the same order (or the short form in its own brackets). "University of X" and "X University" are often two
+ *  different places (York, Richmond, Manchester), so a swapped form is never taken here: the ordinary search answers then. Anything uncertain = undefined. */
 export function pickLookupUniversity(typed: string, list: readonly { id?: unknown; university_name?: unknown }[]): { id: string; name: string } | undefined {
-  const want = nameKey(typed), order = nameOrder(typed);
+  const want = nameOrder(typed);
   if (want === "") return undefined;
-  const exact = new Map<string, string>(), swapped = new Map<string, string>();
+  const hits = new Map<string, string>();
   for (const u of list) {
     const name = cleanLibraryText(u?.university_name, 160);
     if (typeof u?.id !== "string" || !/^[a-f0-9]{24}$/.test(u.id) || !name) continue;
-    const plain = name.replace(/\([^()]*\)/gu, " ");
-    const bracket = /\(([^()]{2,12})\)\s*$/u.exec(name)?.[1];
-    if (nameOrder(plain) === order || (bracket !== undefined && !/\s/u.test(bracket.trim()) && nameKey(bracket) === want)) exact.set(u.id, name);
-    else if (nameKey(plain) === want && !swapDifferent(plain)) swapped.set(u.id, name);
+    const [, plain, bracket] = /^(.*?)\s*\(([^()]*)\)\s*$/u.exec(name) ?? [];
+    const short = plain !== undefined && bracket !== undefined && isShortForm(bracket.trim(), plain);
+    if (nameOrder(name) === want || (short && (nameOrder(plain) === want || nameOrder(bracket) === want))) hits.set(u.id, name);
   }
-  const hits = exact.size > 0 ? exact : swapped;
   if (hits.size !== 1) return undefined;
   const [[id, name]] = [...hits];
   return { id: id!, name: name! };
