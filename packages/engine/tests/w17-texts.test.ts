@@ -157,7 +157,7 @@ test("w17 4: end to end, a model that asks 'in dono mein se' gets the two named,
     { answer: "Aapko business mein interest hai, isliye commerce ek accha fit ho sakta hai. Science mein engineering ke raste khulte hain.", ask: "Aapko in dono mein se sabse zyada kya pasand hai?", inScope: true },
     { answer: "Commerce aapke liye theek hai. Science bhi ek option hai.", ask: "In dono mein se aapko kya zyada pasand hai?", inScope: true },
   ]) {
-    const o = await guest("Science lu ya commerce? mujhe maths theek-thaak aata hai aur business mein interest hai", { guidance });
+    const o = await guest("Science lu ya commerce? mujhe maths theek-thaak aata hai", { guidance });
     assert.doesNotMatch(o.message!, /in dono mein se/iu, o.message);
     assert.match(o.message!, /[Ss]cience aur [Cc]ommerce mein se/u, o.message);
     assert.equal((o.message!.match(/Maths ke baare mein:/gu) ?? []).length, 1);

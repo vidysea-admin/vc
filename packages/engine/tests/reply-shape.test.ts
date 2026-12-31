@@ -265,7 +265,7 @@ function guestDeps(guidance: Record<string, unknown>, tools: string[], sources: 
 for (const { name, text, lang, answer, ask } of [
   {
     name: "T-09: both PathLynks guest guidance requests distinguish stream fit from a measurable comparison",
-    text: "Science lu ya commerce? mujhe maths theek-thaak aata hai aur business mein interest hai",
+    text: "Science lu ya commerce? mujhe maths theek-thaak aata hai",
     lang: "hi",
     answer: "Commerce mein business ka profit aur kharcha samajh sakte ho. Science mein experiments ke data par maths laga kar dekh sakte ho.",
     ask: "Maths mein data samajhna aasaan lagta hai ya abhi practice chahiye?",

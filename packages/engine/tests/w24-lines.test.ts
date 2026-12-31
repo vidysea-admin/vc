@@ -102,7 +102,7 @@ test("w24 lines: a stray Wahi before a stream name is taken off, nothing else is
 });
 test("w24 lines: a whole Hinglish science-or-commerce turn loses the stray Wahi and keeps the maths line once", async () => {
   const guidance = { answer: "Commerce mein business aur accounts padhte hain. Wahi science stream mein engineering ke raste khulte hain.", ask: "Aapko in dono mein se sabse zyada kya pasand hai?", inScope: true };
-  const o = await guest("Science lu ya commerce? mujhe maths theek-thaak aata hai aur business mein interest hai", { guidance, partner: "pathlynks-preprod", decide: true, page: PAGE });
+  const o = await guest("Science lu ya commerce? mujhe maths theek-thaak aata hai", { guidance, partner: "pathlynks-preprod", decide: true, page: PAGE });
   assert.doesNotMatch(o.message, /Wahi science/u, o.message);
   assert.match(o.message, /Science stream mein engineering/u, o.message);
   assert.equal((o.message.match(/Maths ke baare mein:/gu) ?? []).length, 1);

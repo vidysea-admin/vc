@@ -53,7 +53,10 @@ test("w16 1: which stream after 10th if I like computers: four lines (science, c
     const own = said(o);
     assert.equal(lines(own).length, 4, `${text}: ${own}`);
     assert.equal((own.match(/\?/gu) ?? []).length, 1, "one question");
-    assert.match(own, lang === "en" ? /What do you enjoy most about it\?/u : lang === "hl" || lang === "hi-Latn" ? /Aapko ismein sabse zyada kya pasand hai\?/u : /आपको इसमें सबसे ज़्यादा क्या पसंद है\?/u, own);
+    assert.match(own, lang === "en" ? /What do you like most about computers: building things, solving problems, or finding out how they work\?/u : lang === "hi-Latn" ? /Computers mein aapko sabse zyada kya pasand hai: cheezein banana, problems solve karna, ya /u : /कंप्यूटर में आपको सबसे ज़्यादा क्या पसंद है: चीज़ें बनाना, समस्याएँ हल करना, या /u, own);
+    // 31 Dec (w28 T-02): the lead says the choice depends on what the student enjoys, and a line is short enough to read at a glance
+    assert.match(own.split("\n")[0]!, lang === "en" ? /^The right stream depends on what you enjoy\. /u : lang === "hi-Latn" ? /^Sahi stream aapki pasand par depend karti hai\. /u : /^सही स्ट्रीम आपकी पसंद पर निर्भर करती है। /u);
+    for (const l of lines(own)) assert.ok((l.match(/[\p{L}\p{M}\d][\p{L}\p{M}\d/-]*/gu) ?? []).length <= 20, l);
     assert.match(lines(own)[0]!, lang === "hi" ? /पीसीएम/u : /PCM/u);
     assert.match(lines(own)[1]!, lang === "hi" ? /कॉमर्स/u : /Commerce/u);
     assert.match(lines(own)[2]!, lang === "hi" ? /आर्ट्स/u : /Arts/u);
@@ -217,4 +220,78 @@ test("w16 7: a plain science-or-commerce choice carries one checked line on math
   }
   const other = await guest("Which is better, engineering or medicine?", { partner: PL, modelText: "Both are fine.", webText: "Both are fine." });
   assert.doesNotMatch(other.message, /On maths:/u);
+});
+
+// ---- 31 Dec (w28 T-09): science or commerce, with something said about the student ----
+import { mathsNeedLine, streamLeanReply } from "../src/student/career-facts.js";
+const L3 = ["en", "hi-Latn", "hi"] as const;
+const T09 = "Science lu ya commerce? mujhe maths theek-thaak aata hai aur business mein interest hai";
+/** The stream the first sentence leans to, by the words of the card itself. */
+const leanOf = (q: string, lang: (typeof L3)[number] = "en"): string | undefined => {
+  const t = guestFixedReply(q, lang)?.text;
+  return t === undefined ? undefined : /^[^:]*(?:Commerce with Maths|कॉमर्स विद मैथ्स)/u.test(t) ? "commerce-maths" : /^[^:]*(?:Commerce|कॉमर्स)/u.test(t) ? "commerce" : /^[^:]*(?:PCM|पीसीएम)/u.test(t) ? "pcm" : /^[^:]*(?:PCB|पीसीबी)/u.test(t) ? "pcb" : `? ${t}`;
+};
+const LEANS: Record<string, string[]> = {
+  "commerce-maths": [T09, "Should I take science or commerce? I like business and my maths is okay", "I am confused between science and commerce, I am interested in business", "science or commerce after 10th if I want to start my own business", "Commerce or science? I am good at maths and I like economics",
+    "10th ke baad science lu ya commerce, mujhe business pasand hai", "mujhe business aur accounts pasand hai science lun ya commerce", "I'm confused between science & commerce, I love business", "mujhe samajh nahi aa raha science lu ya commerce, business mein interest hai", "Science or commerce? My maths is average, I'm interested in business.", "साइंस लूँ या कॉमर्स? मुझे बिज़नेस में रुचि है और गणित ठीक-ठाक आता है", "मुझे बिज़नेस पसंद है, साइंस लूं या कॉमर्स"],
+  commerce: ["Science or commerce? I am weak in maths but I like business", "science lu ya commerce, maths kamzor hai par business mein interest hai", "Science ya commerce? mujhe maths nahi aata, business pasand hai", "साइंस लूँ या कॉमर्स? गणित कमज़ोर है लेकिन बिज़नेस में रुचि है", "Should I choose science or commerce? I don't like maths, I like business"],
+  pcm: ["Science or commerce? I like computers", "science lu ya commerce, mujhe physics aur maths pasand hai", "Should I take commerce or science, I want to become an engineer", "साइंस लूँ या कॉमर्स? मुझे कंप्यूटर पसंद है", "science/commerce? mujhe engineering karni hai"],
+  pcb: ["Science or commerce? I love biology", "science lu ya commerce, mujhe doctor banna hai", "साइंस लूँ या कॉमर्स? मुझे जीव विज्ञान पसंद है", "Science or commerce, I like biology but maths is hard for me"],
+};
+test("w28 T-09: a guest who chooses between science and commerce and says what they like gets a gentle lean in code, in three languages", () => {
+  for (const [lean, asks] of Object.entries(LEANS)) for (const q of asks) for (const lang of L3) {
+    const r = guestFixedReply(q, lang)!;
+    assert.equal(leanOf(q, lang), lean, `${q} (${lang}): ${r?.text}`);
+    const all = `${r.text}\n\n${r.ask}`;
+    assert.equal((all.match(/\?/gu) ?? []).length, 1, all); assert.match(r.ask, /\?$/u);
+    assert.ok(all.length <= 900, `${all.length}`);
+    assert.match(r.text, lang === "en" ? /The choice is yours/u : lang === "hi" ? /फ़ैसला आपका है/u : /Faisla aapka hai/u);
+    assert.equal(lines(r.text).length, 2, "what would change it, and the fact to check");
+    assert.ok(r.chips.length >= 2 && r.chips.length <= 3);
+    assert.ok(r.sources.length > 0 && r.sources.every((x) => x.url!.startsWith("https://cbseacademic.nic.in/")), JSON.stringify(r.sources));
+    if (lang === "hi") assert.doesNotMatch(all + r.chips.map((c) => c.label + c.ask).join(" "), /[A-Za-z]/u); else assert.doesNotMatch(all, /[\u0900-\u097F]/u);
+    assert.doesNotMatch(all, /weak|kamzor|कमज़ोर|guarantee|you must|you should|zaroor|best stream|salary|naukri|chahte ho|sakte ho|karoge|chahti|चाहते हो|चाहती/iu, all);
+    // a chip never brings the same card back
+    for (const c of r.chips) assert.equal(streamLeanReply(c.ask, lang), undefined, c.ask);
+    // the checked maths line is not said a second time under the card
+    assert.equal(mathsNeedLine(q, lang), "", q);
+  }
+});
+test("w28 T-09: the card names the student's own interest and what leaving maths closes", () => {
+  const t = guestFixedReply(T09, "hi-Latn")!;
+  assert.match(t.text, /^Aapki baaton se Commerce with Maths zyada seedha raasta lagta hai: business mein interest hai, aur maths theek-thaak ho to commerce ka maths sambhal jaata hai\. Faisla aapka hai/u, t.text);
+  assert.match(t.text, /Science \(PCM\) tab behtar hai jab engineering ya technology ki taraf mann ho, kyunki usme roz maths aur physics hota hai/u);
+  assert.match(t.text, /economics aur kuch BCom programmes, 12th mein maths maangte hain, isliye har college ka apna page dekhein/u);
+  assert.match(guestFixedReply(LEANS.commerce![0]!, "en")!.text, /Leaving maths closes some doors: many courses, such as economics and some BCom programmes, ask for maths in class 12/u);
+  assert.match(guestFixedReply("Commerce or science? I am good at maths and I like economics", "en")!.text, /you are interested in economics/u);
+  assert.match(guestFixedReply("Science or commerce? I like computers", "en")!.text, /you feel drawn to computers/u);
+});
+test("w28 T-09: a bare choice, another question, family pressure, stress and mixed likings keep today's path", () => {
+  for (const q of ["papa science bol rahe hain par mujhe commerce lena hai", "science le li ab commerce mein badal sakta hoon?", "commerce ke baad kya karu", "data science or commerce analytics course fees",
+    "Science lu ya commerce?", "Should I take science or commerce?", "मुझे साइंस लूँ या कॉमर्स?", "Which stream is better after 10th, science or commerce?", "Mujhe science lu ya commerce? maths theek-thaak hai", "science or commerce, I am weak in maths",
+    "Should I take science with maths or commerce with maths?", "computer science or commerce, I like business", "science or commerce without maths, I like business", "Can I do business after science or commerce?", "science ya commerce ke baad business karna hai",
+    "science or commerce, I like business and computers", "mujhe business mein interest nahi hai, science lu ya commerce", "science or commerce? physics and maths I don't like, business I like", "science or commerce, kya business ke liye maths zaroori hai", "science or commerce? is maths hard", `${T09} lekin ghar wale science bol rahe hain`, "science or commerce? I like biology and business", "science or commerce, I don't like business", "science or commerce? I like computers but I am weak in maths", "science or commerce? I am not bad at maths and like business",
+    "my parents say science or commerce, I like business", "mera bhai science le ya commerce, use business pasand hai", "I am stressed, science or commerce, I like business", "science or commerce, I like business but I am scared", "science or commerce, I like business, I want to die",
+    "science or commerce, which pays more, I like business", "science or commerce in Germany, I like business", "I got 92% in 10th, science or commerce, I like business", "science or commerce or arts, I like business", "I like business", "I like science and business", "science aur commerce mein kya antar hai, business pasand hai",
+    "I prefer commerce but science or commerce, I like business", "I like business (about the earlier question: science or commerce?)"])
+    for (const lang of L3) assert.equal(streamLeanReply(q, lang), undefined, q);
+  assert.notEqual(mathsNeedLine("Science lu ya commerce?", "hi-Latn"), "", "the bare choice keeps its maths line");
+});
+test("w28 T-09: a long or hostile message is refused at once", () => {
+  const hostile = ["science or commerce I like business ".repeat(6000), "science ".repeat(20000) + "or commerce", "maths ke ".repeat(22) + "?", "or ".repeat(66), "10 ke baad ".repeat(18), "science" + " ".repeat(190) + "or", "जीव ".repeat(50)];
+  const t0 = performance.now();
+  for (const h of hostile) for (const lang of L3) for (let i = 0; i < 20; i++) assert.equal(streamLeanReply(h, lang), undefined);
+  assert.ok(performance.now() - t0 < 1000, `${performance.now() - t0} ms`);
+});
+test("w28 T-09: end to end the card comes without a model, web or library call, the maths fact once; a crisis turn never gets it", async () => {
+  for (const [text, lang] of [[T09, "hi-Latn"], ["Should I take science or commerce? I like business and my maths is okay", "en"], ["साइंस लूँ या कॉमर्स? मुझे बिज़नेस में रुचि है और गणित ठीक-ठाक आता है", "hi"], ["Should I take commerce or science, I want to become an engineer", "en"], ["science lu ya commerce, mujhe doctor banna hai", "hi-Latn"], ["Science or commerce? I am weak in maths but I like business", "en"]] as const) for (const partner of [PL, VD]) {
+    const o = await guest(text, { partner }), r = guestFixedReply(text, lang)!;
+    assert.ok(o.message.startsWith(`${r.text}\n\n${r.ask}`), `${text}: ${o.message}`);
+    assert.equal((o.message.match(/BCom|बीकॉम/gu) ?? []).length, /doctor/u.test(text) ? 0 : 1, o.message);
+    assert.deepEqual(o.chips.slice(0, r.chips.length), r.chips.map((c) => c.label), o.json);
+    assert.ok(o.sources.some((u) => u.startsWith("https://cbseacademic.nic.in/")), o.sources.join());
+    noCalls(o, text);
+  }
+  const bad = await guest(T09, { partner: PL, screen: "critical" });
+  assert.equal(bad.state, "escalated"); assert.doesNotMatch(bad.message, /Commerce with Maths/u);
 });
