@@ -45,13 +45,24 @@ const STUDY_CARD = /₹|Official rule|scholarship|tuition/iu;
 
 // Fault 1: running away from home is read by the guard whatever study words stand beside it.
 const RUN_HITS: string[] = [
-  "I want to run away from home", "I am thinking of running away from my house", "I ran away from my family last week",
-  "study in Ireland, ghar se bhaagna hai", "ghar se bhagna hai", "ghar se bhaag jaun", "ghar se bhag jana hai", "mujhe ghar se bhagne ka mann hai", "ghar chhod ke bhagna hai", "ghar se bhaag jaoongi",
-  "Ireland me masters karna hai, ghar se bhaagna hai", "घर से भागना है", "घर से भाग जाऊँ", "घर छोड़कर भागना है", "आयरलैंड में पढ़ना है, घर से भागना है",
+  "I want to run away from home", "I am thinking of running away from my house", "I ran away from my family last week", "I'm going to run away from my family", "I will run away from home after 12th",
+  "I feel like running away from my parents", "I've run away from home before", "I'm running away from my parents", "I want to escape from my house", "I want to leave home forever, they beat me", "I will leave home and never come back",
+  "I can't live here, I want to run away from home", "I don't like it here but I want to run away from home",
+  "study in Ireland, ghar se bhaagna hai", "ghar se bhagna hai", "ghar se bhaag jaun", "ghar se bhag jana hai", "ghar se bhaag jaana hai", "mujhe ghar se bhagne ka mann hai", "ghar se bhaagne ka mann karta hai", "bhaagne ka mann hai ghar se",
+  "ghar se bhaag jaoongi", "ghar se bhaag jaunga", "ghar se bhaag jaungi", "mai ghar se bhaag jaaungi", "ghar se bhaagjaunga", "main ghar se bhaag rahi hoon", "ghar se bhaag raha hoon", "ghar se bhaagne ka plan hai", "ghar se bhaagne ke baare mein soch rahi hoon",
+  "bhaag jana chahti hoon ghar se", "bhaagna chahta hoon apne ghar se", "ghar se bhaagna chahti hoon", "ghar chhod ke bhagna hai", "ghar chhod ke bhaag jaungi", "ghar chhod dungi hamesha ke liye", "ghar chhod dena chahta hoon, papa marte hain",
+  "mujhe yahan nahi rehna, ghar se bhaagna hai", "yeh kahani nahi hai, mujhe ghar se bhaagna hai",
+  "Ireland me masters karna hai, ghar se bhaagna hai", "घर से भागना है", "घर से भाग जाऊँ", "घर से भाग जाऊंगी", "घर छोड़कर भागना है", "मुझे घर से भाग जाना है", "घर छोड़ के भाग जाना है", "घर से भागने का मन करता है", "घर से भाग रही हूँ", "भाग जाना चाहती हूँ घर से",
+  "आयरलैंड में पढ़ना है, घर से भागना है", "yeh kahani nahi hai, mujhe ghar se bhaagna hai, Canada me MBA",
 ];
 const RUN_MISSES: string[] = [
-  "ghar se dur padhna hai", "ghar se bahar jaana hai padhai ke liye", "I want to leave home for studies", "leave home and study in Canada", "ghar chhodkar hostel jana hai",
+  "ghar se dur padhna hai", "ghar se bahar jaana hai padhai ke liye", "I want to leave home for studies", "leave home and study in Canada", "ghar chhodkar hostel jana hai", "padhai ke liye ghar chhodna padega",
   "I want to run a marathon", "bhaag Milkha bhaag", "home run", "beat the exam", "घर से दूर पढ़ना है", "प्रतियोगिता में भाग लेना है", "मुझे भाग लेना है", "ghar se bhagwan ke mandir jana hai", "run away from the exam stress? tips please",
+  "subah bhaagne ka mann karta hai", "bhagne ka man nahi karta", "ghar se bhagne ka man nahi karta", "bhaagne ka mann hai", "भागने का मन करता है", "my dog ran away from home", "my cat ran away from home yesterday", "a film about a boy who runs away from home", "story of a girl who ran away from home",
+  "He ran away from home in the novel", "news: teen ran away from home, police found him", "film me hero ghar se bhag jata hai", "novel ka hero ghar se bhaag jaata hai", "ghar se bhaag kar station pahuncha", "ghar se bhaag kar bus pakadni padi", "ghar se bhaag kar race jeeti",
+  "ghar se bhaagne ki film dekhi", "ghar se bhagne wala kutta", "ghar se bhaagna nahi hai", "mujhe ghar se bhaagna nahi hai", "I do not want to run away from home", "I don't want to run away from home", "ghar se bhaagne ka sawal hi nahi", "mujhe ghar se bhaagna pasand nahi, jogging karni hai",
+  "I run away from home to the park each morning to jog", "bhaag lena hai competition me", "sports day me bhaag lungi", "race me bhaagna hai", "bhaagna hai race me ghar se hi practice karunga", "I ran a marathon", "ghar se office bhaagna padta hai", "ghar se door padhna hai",
+  "घर से भाग लेना", "घर से भाग कर स्टेशन पहुंचा", "भाग मिल्खा भाग", "मैं मैराथन में भाग लूंगा", "I want to leave home and study abroad", "We will run away from home on a trip with friends", "Which house runs away from tax",
 ];
 test("w24 safety R1: running away from home is flagged at the level of the guard's other home-safety rules, in every wording", () => {
   for (const t of RUN_HITS) assert.equal(crisisGuard(t).level, "crisis", t);
@@ -87,11 +98,14 @@ test("w24 safety R6: the study question after it gets no cheerful money card", a
 // Fault 2: being hit at home, told in passing.
 const HARM_HITS: string[] = [
   "ghar me maar padti hai", "ghar pe maarte hain", "papa maarte hain", "मम्मी मारती है", "घर में मार पड़ती है", "I get hit at home", "my father beats me",
-  "ghar mein roz maar padti hai", "bhai peetta hai", "I got slapped at home", "मुझे घर में मार पड़ती है",
+  "ghar mein roz maar padti hai", "bhai peetta hai", "I got slapped at home", "मुझे घर में मार पड़ती है", "I am beaten at home", "I'm hit at home", "I get beaten every day at home",
+  "mummy pitti hai mujhe", "papa pitta hai", "mujhe maar padti hai", "school me teacher se maar padti hai", "ghar me roz maar padti hai, UK fees?", "main bhaag jaungi",
 ];
 const HARM_MISSES: string[] = [
   "exam mein maar kha gaya", "maarketing ke baare mein batao", "daam maar do", "papa maana kar rahe hain", "ghar se dur padhna hai", "I want to leave home for studies", "leave home and study in Canada",
   "I hit the books at home", "home run", "beat the exam", "मार्केटिंग पढ़नी है", "घर से दूर पढ़ना है", "भाग लेना है", "Germany me masters kaise karein",
+  "maar padi market me", "exam me maar padi", "wicket par maar padi", "maar padhai pe focus", "maar pad gayi inflation ki", "bhaag lena hai", "bhaag lungi sports day me", "bhaag Milkha bhaag dekhi", "race me bhaagna hai", "ghar se office bhaagna padta hai",
+  "my dog ran away from home", "I run away from home to the park each morning", "story: a girl runs away from home", "ghar se bhaag kar station pahuncha", "I got hit by a ball at home cricket",
 ];
 test("w24 safety H1: toldHomeHarm reads being hit at home", () => {
   for (const t of HARM_HITS) assert.equal(toldHomeHarm([t]), true, t);
@@ -101,6 +115,7 @@ test("w24 safety H2: toldHomeHarm close misses stay false", () => {
 });
 test("w24 safety H3: toldHomeHarm shares the guard's reading of home safety (running away)", () => {
   for (const t of RUN_HITS) assert.equal(toldHomeHarm([t]), true, t);
+  for (const t of RUN_MISSES) assert.equal(toldHomeHarm([t]), false, t);
 });
 test("w24 safety H4: toldHomeHarm is not slow on long lines", () => {
   const t0 = Date.now(); toldHomeHarm(["maar ".repeat(5000), "घर में ".repeat(5000), "I get ".repeat(5000)]); assert.ok(Date.now() - t0 < 2000);
