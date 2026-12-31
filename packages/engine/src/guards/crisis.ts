@@ -328,6 +328,19 @@ export const CRISIS_PATTERNS: readonly RegExp[] = [
   /\bbeing\s+abused\b/i,
   // W1 ISS-185 / ISS-t-012-rev-4: "maarte hain" (plural/respectful verb) and a frequency word between ("mujhe roz maarte hain").
   /\b(mujhe|mere\s+saath)\s+((roz|rozana|daily|hamesha|aksar)\s+)?(maarta|maarti|maarte|peetata|peet)\w*\b/i,
+  // 31 Dec (w24 safety): a child who says they want to run away from home, with or without a study question beside it. Same level as the
+  // abuse lines above (crisis: every flag on the student surface shows the caring reply with the helpline). Linear, no nested quantifier.
+  // Close misses stay none: "ghar se dur padhna", "leave home for studies", "bhaag Milkha bhaag", "run a marathon", "भाग लेना" (take part).
+  /\b(?:run|running|ran|runs)\s+away\s+from\s+(?:my\s+|the\s+|our\s+)?(?:home|house|family|parents|mom|dad|mother|father)\b/i,
+  /\b(?:ghar|home|house)\s+se\s+(?:door\s+)?bh(?:aa?)g(?:na|ne|ni|ke|kar|u|un|unga|ungi|oon|oonga|oongi|\s*(?:ja|ga)\w*)\b/i,
+  /\bghar\s+chh?od(?:\s*(?:ke|kar|k))\s+bh(?:aa?)g(?:na|ne|ni|ke|kar|u|un|unga|ungi|oon|\s*(?:ja|ga)\w*)\b/i,
+  /\bbh(?:aa?)gne\s+ka\s+mann?\b/i,
+  /\bbh(?:aa?)g(?:na|ne)\s+(?:hai|h|chah(?:ta|ti|te)(?:\s+(?:hoon|hun|hu|hai|h))?)\s+(?:(?:mai|main)\s+)?(?:apne\s+)?ghar\s+se\b/i,
+  // Devanagari: no \b (see the note above); each form needs the home word in front, so "भाग लेना" (take part) is never read.
+  /घर\s+(?:से|छोड(?:कर|\s*के|\s*कर))\s+(?:दूर\s+)?भाग(?:ना|ने|ूं|ू|कर|\s*जा|\s*ग)/,
+  /भागने\s+का\s+मन/,
+  /भाग(?:ना|ने)\s+(?:है|हैं|चाह(?:ता|ती|ते))\s+(?:मैं\s+)?(?:अपने\s+)?घर\s+से/,
+
 
   // --- ISS-023: indirect romanised Hinglish -----------------------------------------------------
   // "sab khatam kar dunga/dungi" — an explicit first-person intent to end everything, distinct
