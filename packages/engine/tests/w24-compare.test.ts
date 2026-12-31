@@ -113,3 +113,9 @@ test("w24 S-24 repair: a warning in the pick is never cut, the fixed line needs 
   const a = pairPickTidy(abbr, places, false, true, false)!;
   assert.match(a, /teach it\. The budget fits\.$/u, a);
 });
+test("w24 S-24: the level written the Indian way in an application sheet is read too", () => {
+  const level = (value: string) => degreeLevelOf([], [{ key: "degree_level", value }]);
+  for (const v of ["M.Tech", "M. Tech", "M.Sc.", "M.S.", "post graduate", "Post-Graduate", "PG"]) assert.equal(level(v), "master", v);
+  for (const v of ["B.Tech", "B.Sc", "under graduate", "Under-graduate"]) assert.equal(level(v), "bachelor", v);
+  for (const v of ["U.S.", "posted grades"]) assert.equal(level(v), undefined, v);
+});

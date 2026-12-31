@@ -649,8 +649,8 @@ export function studyCostLine(f: CuratedFigure, lang: Lang, ask: string, reply: 
 /** The pages behind the figure block of a reply: the figure's own, and the fees pages when their lines stand there. */
 export const figureSources = (f: CuratedFigure, line: string): Source[] => [figureSource(f), ...(line.includes("DAAD") ? DE_FEES_SOURCES : []), ...(/\(TUM,/u.test(line) ? [DE_TUM_SOURCE] : []),
   ...(line.includes("Studierendenwerk") ? [DE_DSW_SOURCE] : [])];
-const FEES_MASTER = W(String.raw`\bmaster'?s?\b|\b(?:ms|msc|mba|mtech|pg|postgrad\w*)\b|मास्टर|एमबीए`);
-const FEES_BACHELOR = W(String.raw`\bbachelor'?s?\b|\b(?:btech|b\.tech|bsc|bba|ug|undergrad\w*)\b|बैचलर|बीटेक`);
+const FEES_MASTER = W(String.raw`\bmaster'?s?\b|\b(?:ms|msc|mba|mtech|pg|m\.\s?(?:s|sc|tech)|post[\s-]?grad\w*)\b|मास्टर|एमबीए`);
+const FEES_BACHELOR = W(String.raw`\bbachelor'?s?\b|\b(?:btech|bsc|bba|ug|b\.\s?(?:sc|tech)|under[\s-]?grad\w*)\b|बैचलर|बीटेक`);
 const FEES_DONE = W(String.raw`\b(?:finish\w*|complet\w*|done|did|after|have|hold|kiya|ho\s+gaya|ke\s+baad)\b|के\s+बाद|पूर[ीा]|हो\s+ग[यई]`);
 /** The one level the ask names; a bachelor's named as already done means the master's; none or two open levels means no fee line. */
 function feesLevel(text: string): "bachelor" | "master" | undefined {
