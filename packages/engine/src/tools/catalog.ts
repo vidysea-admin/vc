@@ -3320,9 +3320,9 @@ const MASTERS_WHERE_RE: readonly RegExp[] = [
   /^(?:मुझे )?(?:विदेश (?:से |में )?)?मास्टर्स करन[ाी] है,? (?:पर|लेकिन|मगर) (?:पता नहीं|नहीं पता) (?:कहाँ|कहां)(?: से)?(?: करूँ| करूं| जाऊँ| जाऊं)?$/u,
 ];
 const MASTERS_WHERE_CHIPS: Readonly<Record<Lang, readonly { label: string; ask: string }[]>> = Object.freeze({
-  en: [{ label: "Computer science", ask: "I want to do a master's in computer science. Which countries should I look at?" }, { label: "Business", ask: "I want to do a master's in business. Which countries should I look at?" }, { label: "Not sure yet", ask: "I am not sure about my subject yet. How do I decide?" }],
-  "hi-Latn": [{ label: "Computer science", ask: "Mujhe computer science mein master's karna hai. Kaun se countries dekhun?" }, { label: "Business", ask: "Mujhe business mein master's karna hai. Kaun se countries dekhun?" }, { label: "Abhi pakka nahi", ask: "Mujhe abhi apna subject pakka nahi pata. Kaise tay karun?" }],
-  hi: [{ label: "कंप्यूटर साइंस", ask: "मुझे कंप्यूटर साइंस में मास्टर्स करना है। कौन से देश देखूँ?" }, { label: "बिज़नेस", ask: "मुझे बिज़नेस में मास्टर्स करना है। कौन से देश देखूँ?" }, { label: "अभी पक्का नहीं", ask: "मुझे अभी अपना विषय पक्का नहीं पता। कैसे तय करूँ?" }],
+  en: [{ label: "Computer science", ask: "I want to do a master's in computer science. Which countries should I look at?" }, { label: "Business", ask: "I want to do a master's in business. Which countries should I look at?" }, { label: "Not sure yet", ask: "I am not sure about my master's subject yet. How do I decide?" }],
+  "hi-Latn": [{ label: "Computer science", ask: "Mujhe computer science mein master's karna hai. Kaun se countries dekhun?" }, { label: "Business", ask: "Mujhe business mein master's karna hai. Kaun se countries dekhun?" }, { label: "Abhi pakka nahi", ask: "Mujhe abhi apna master's ka subject pakka nahi pata. Kaise tay karun?" }],
+  hi: [{ label: "कंप्यूटर साइंस", ask: "मुझे कंप्यूटर साइंस में मास्टर्स करना है। कौन से देश देखूँ?" }, { label: "बिज़नेस", ask: "मुझे बिज़नेस में मास्टर्स करना है। कौन से देश देखूँ?" }, { label: "अभी पक्का नहीं", ask: "मुझे अभी अपना मास्टर्स का विषय पक्का नहीं पता। कैसे तय करूँ?" }],
 });
 export function mastersWhereCard(text: string, lang: Lang): { message: string; sources: Source[]; chips: { label: string; ask: string }[] } | undefined {
   const t = text.normalize("NFC").toLowerCase().replace(/['’`]/gu, "").replace(/[.!?।\s]+$/u, "").replace(/\s+/gu, " ").trim();
@@ -3336,6 +3336,32 @@ export function mastersWhereCard(text: string, lang: Lang): { message: string; s
   const ukLen = PAIR_LENGTH.uk_living_funds!;
   const sources: Source[] = [figureSource(de), ...DE_FEES_SOURCES, figureSource(uk), { id: "len-uk_living_funds", kind: "web" as const, title: ukLen.title, url: ukLen.url }].map((s) => ({ ...s }));
   return { message, sources, chips: MASTERS_WHERE_CHIPS[lang].map((c) => ({ ...c })) };
+}
+/** 31 Dec (w32, hand check): "I am not sure about my master's subject yet" (the third chip above, or the same in the student's own words) was met with "what is your main subject?" again. */
+const SUBJECT_UNSURE_RE: readonly RegExp[] = [
+  /^(?:im|i am) (?:still )?not sure (?:about|of) (?:my|the) masters subject(?: yet)?(?:[.,]? (?:how|where) do i (?:decide|choose|start))?$/u,
+  /^how (?:do|should) i (?:decide|choose|pick) (?:my|a|the) (?:subject for (?:my |a )?masters?|masters? subject)$/u,
+  /^mujhe (?:abhi )?(?:tak )?apna masters? ka subject (?:abhi )?pakka nahin? (?:pata|hai)(?:[.,]? kaise (?:tay|decide|choose) kar(?:u|un|oon))?$/u,
+  /^मुझे (?:अभी )?(?:तक )?अपना मास्टर्स का विषय (?:अभी )?पक्का नहीं (?:पता|है)(?:[।,]? कैसे (?:तय करूँ|तय करूं|चुनूँ|चुनूं))?$/u,
+];
+const SUBJECT_UNSURE_SOURCES: readonly Source[] = Object.freeze([
+  { id: "ms-choose", kind: "web" as const, title: "Which Masters degree is right for me? (Prospects)", url: "https://www.prospects.ac.uk/postgraduate-study/masters-degrees/which-masters-degree-is-right-for-me" },
+  { id: "ms-entry", kind: "web" as const, title: "What is a Masters degree? (Prospects)", url: "https://www.prospects.ac.uk/postgraduate-study/masters-degrees/what-is-a-masters-degree" },
+]);
+const SUBJECT_UNSURE_CHIPS: Readonly<Record<Lang, readonly { label: string; ask: string }[]>> = Object.freeze({
+  en: [{ label: "Engineering or IT", ask: "Which master's subjects fit an engineering degree?" }, { label: "Commerce or business", ask: "Which master's subjects fit a commerce degree?" }, { label: "Science", ask: "Which master's subjects fit a science degree?" }],
+  "hi-Latn": [{ label: "Engineering ya IT", ask: "Engineering degree ke baad kaun se master's subjects theek rehte hain?" }, { label: "Commerce ya business", ask: "Commerce degree ke baad kaun se master's subjects theek rehte hain?" }, { label: "Science", ask: "Science degree ke baad kaun se master's subjects theek rehte hain?" }],
+  hi: [{ label: "इंजीनियरिंग या आईटी", ask: "इंजीनियरिंग डिग्री के बाद कौन से मास्टर्स विषय ठीक रहते हैं?" }, { label: "कॉमर्स या बिज़नेस", ask: "कॉमर्स डिग्री के बाद कौन से मास्टर्स विषय ठीक रहते हैं?" }, { label: "साइंस", ask: "साइंस डिग्री के बाद कौन से मास्टर्स विषय ठीक रहते हैं?" }],
+});
+/** How to settle a master's subject: three short steps (Prospects, read 31 Dec 2026), then one question about the student. Closed form; no model, web or library call. Hindi and Hinglish not human-vetted. */
+export function subjectUnsureCard(text: string, lang: Lang): { message: string; sources: Source[]; chips: { label: string; ask: string }[] } | undefined {
+  const t = text.normalize("NFC").toLowerCase().replace(/['’`]/gu, "").replace(/[.!?।\s]+$/u, "").replace(/\s+/gu, " ").trim();
+  if (!SUBJECT_UNSURE_RE.some((re) => re.test(t))) return undefined;
+  const message = dmy(
+    "That is fine. Three steps usually settle it:\n- Your bachelor's subject: some master's courses ask for a related degree, so start with subjects close to it\n- What you enjoyed: note two or three topics or projects you liked, and look for them in the course modules\n- The work you want: check in job adverts whether it needs a master's at all\nWhat did you study in your bachelor's, and which part did you like most?",
+    "Koi baat nahi. Aam taur par teen kadam se yeh tay ho jaata hai:\n- Bachelor's ka subject: kuch master's courses usse judi degree maangte hain, isliye uske paas ke subjects se shuru karein\n- Jo pasand aaya: do-teen topics ya projects likhiye jo achhe lage, aur unhe course ke modules mein dekhiye\n- Aage ka kaam: job adverts mein dekhiye ki us kaam ke liye master's chahiye bhi ya nahi\nBachelor's mein kya padha tha, aur uska kaun sa hissa sabse achha laga?",
+    "कोई बात नहीं। आमतौर पर तीन कदम से यह तय हो जाता है:\n- बैचलर्स का विषय: कुछ मास्टर्स कोर्स उससे जुड़ी डिग्री माँगते हैं, इसलिए उसके पास के विषयों से शुरू करें\n- जो पसंद आया: दो-तीन टॉपिक या प्रोजेक्ट लिखिए जो अच्छे लगे, और उन्हें कोर्स के मॉड्यूल में देखिए\n- आगे का काम: नौकरी के विज्ञापनों में देखिए कि उस काम के लिए मास्टर्स चाहिए भी या नहीं\nबैचलर्स में क्या पढ़ा था, और उसका कौन सा हिस्सा सबसे अच्छा लगा?", lang);
+  return { message, sources: SUBJECT_UNSURE_SOURCES.map((s) => ({ ...s })), chips: SUBJECT_UNSURE_CHIPS[lang].map((c) => ({ ...c })) };
 }
 /** The place words that end the guide's chip asks, in the guest's language (the English name in brackets outside English, as before). */
 export const guideChipSuffix = (place: GuidePlace, lang: Lang): string => lang === "en" ? ` in ${GUIDE_NAME[place][0]}` : ` (${GUIDE_NAME[place][1]})`;

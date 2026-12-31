@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
-import { GUIDE_LENGTHS, guideCostFor, mastersWhereCard, setStayClock, studyGuideFor, STUDY_BUDGETS } from "../src/tools/catalog.js";
+import { GUIDE_LENGTHS, guideCostFor, mastersWhereCard, subjectUnsureCard, setStayClock, studyGuideFor, STUDY_BUDGETS } from "../src/tools/catalog.js";
 import { guestFixedReply } from "../src/student/career-facts.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
@@ -247,6 +247,24 @@ test("w30 T-22: through the whole turn the card comes with no model or web call,
       assert.doesNotMatch(n.message, /11,904.*11,904/su);
     }
   }
+});
+
+// 31 Dec (w32, hand check on the live site): the third chip was met with "What is the main subject you want to study?" again.
+test("w32: 'Not sure yet' gets three short steps with sources and one question about the student, in three languages, with no model or web call; other words keep today's path", async () => {
+  for (const site of ["vidysea-dev", "pathlynks-preprod"]) for (const l of LANGS) {
+    const ask = mastersWhereCard(WHERE_ASK[l][0]!, l)!.chips[2]!.ask, c = subjectUnsureCard(ask, l)!, calls = { n: 0 };
+    assert.ok(c, ask);
+    assert.equal((c.message.match(/[?？]/gu) ?? []).length, 1, c.message);
+    assert.ok(c.message.trim().endsWith("?") && c.message.length <= 900, c.message);
+    assert.equal(bullets(c.message).length, 3, c.message);
+    assert.ok(c.sources.length === 2 && c.sources.every((s) => /^https:\/\//u.test(s.url ?? "")));
+    if (l === "hi") { assert.deepEqual(latin(c.message), [], c.message); for (const k of c.chips) assert.deepEqual(latin(k.label), [], k.label); }
+    const o = await turn(ask, [{ q: WHERE_ASK[l][0]!, a: "The card." }], { site, calls });
+    assert.ok(o.message.startsWith(c.message), `${site} ${l}: ${o.message}`);
+    assert.equal(calls.n, 0, `${site} ${l}: a model or web call was made`);
+    assert.deepEqual(o.chips.slice(0, 3), c.chips);
+  }
+  for (const q of ["I am not sure about my subject yet. How do I decide?", "I am not sure about my master's subject yet, I am scared", "I am not sure about my master's subject yet, maybe law", "How do I choose my stream?"]) assert.equal(subjectUnsureCard(q, "en"), undefined, q);
 });
 
 // ---------------------------------------------------------------- 31 Dec (w30 T-11): the economics list says what each career suits; the actuary card says what ACET and the papers are and what a day holds

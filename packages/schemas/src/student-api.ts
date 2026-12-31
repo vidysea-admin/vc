@@ -625,6 +625,11 @@ export const PageStateSchema = z.object({
 export type PageState = z.infer<typeof PageStateSchema>;
 /** The text of the one automatic turn after a page the chat opened has settled. Stored like any message; the widget never draws it. */
 export const OUTCOME_TURN_TEXT = "Read the page that just opened and tell me what it shows.";
+/**
+ * 31 Dec (w32, T-04 live): the question text of a guest context turn that only says "a sign-in reply was given here". The widget sends it in place of the student's own words, with the reply as its answer.
+ * The engine drops the turn before any follow-up rule reads the context; only the sign-in wording looks at it, so the same ask is not refused in the same words a third time.
+ */
+export const SIGN_IN_TURN_TEXT = "[sign-in reply shown]";
 const PAGE_TURN_FIELDS = { page: PageStateSchema.optional(), outcome: z.literal(true).optional() };
 
 /** The one rule for a site-search path the chat may open: a query, then at most one country list and one level, nothing else. */

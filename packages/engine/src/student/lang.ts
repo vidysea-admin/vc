@@ -2949,9 +2949,9 @@ export const GUEST_OWN_DATA_THIRD_TEXT: Readonly<Record<"pathlynks" | "plain", R
     hi: "साइन इन के बाद हम इसे यहीं साथ में देख सकते हैं। इस बीच कोर्स या करियर के बारे में कोई भी सामान्य सवाल मुझसे पूछ सकते हैं।",
   }),
 });
-/** The short repeat was already given in this chat (an earlier answer starts with it). */
+/** The short repeat (or the third text after it) was already given in this chat (an earlier answer starts with it). */
 export const ownDataRepeatGiven = (context: readonly { q: string; a: string }[] | undefined): boolean =>
-  (context ?? []).some((c) => (["pathlynks", "plain"] as const).some((k) => (["en", "hi-Latn", "hi"] as const).some((l) => c.a.trimStart().startsWith(GUEST_OWN_DATA_REPEAT_TEXT[k][l]))));
+  (context ?? []).some((c) => (["pathlynks", "plain"] as const).some((k) => (["en", "hi-Latn", "hi"] as const).some((l) => [GUEST_OWN_DATA_REPEAT_TEXT, GUEST_OWN_DATA_THIRD_TEXT].some((t) => c.a.trimStart().startsWith(t[k][l])))));
 /** The own-data sign-in text was already given in this chat: its opening sentence stands in one of the earlier answers. */
 export const ownDataTextGiven = (context: readonly { q: string; a: string }[] | undefined): boolean =>
   (context ?? []).some((c) => (["en", "hi-Latn", "hi"] as const).some((l) => c.a.trimStart().startsWith(GUEST_OWN_DATA_SIGN_IN_TEXT[l].split(/(?<=[.।])\s/u)[0]!)));

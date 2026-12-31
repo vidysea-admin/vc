@@ -5228,7 +5228,7 @@ for (const site of ["pathlynks-preprod", "vidysea-dev"]) for (const target of [
     } finally { q.h.destroy(); }
   }
 });
-test("guest context: a refused turn (sign_in_required) is never carried, not even its question, and earlier context stays", async () => {
+test("guest context: a refused question (sign_in_required) is never carried; only a fixed marker with the newest reply goes, and earlier context stays", async () => {
   const bodies = [];
   const replies = [
     { state: "ok", message: "Germany has low fees.", claims: [], sources: [] },
@@ -5241,8 +5241,17 @@ test("guest context: a refused turn (sign_in_required) is never carried, not eve
   await sendText(q, "Is Germany cheap?");
   await sendText(q, "My marks are 62%, which college?");
   await sendText(q, "How long is it valid for?");
-  assert.deepEqual(bodies[2].context, [{ q: "Is Germany cheap?", a: "Germany has low fees." }]);
+  assert.deepEqual(bodies[2].context, [{ q: "Is Germany cheap?", a: "Germany has low fees." }, { q: W.SIGN_IN_TURN_TEXT, a: "Please sign in." }]);
+  assert.doesNotMatch(JSON.stringify(bodies[2]), /62%/);
   q.h.destroy();
+  const later = [], two = ["First sign-in note.", "Second sign-in note."];
+  const p = setup({}, { fetch: async (url, init) => { later.push(JSON.parse(init.body)); return resp(200, { state: "sign_in_required", message: two[later.length - 1] || "Third.", claims: [], sources: [] }); } });
+  p.h.open();
+  for (const t of ["Show my results", "Show my marks", "What did I score?"]) await sendText(p, t);
+  assert.equal("context" in later[0], false);
+  assert.deepEqual(later[1].context, [{ q: W.SIGN_IN_TURN_TEXT, a: "First sign-in note." }]);
+  assert.deepEqual(later[2].context, [{ q: W.SIGN_IN_TURN_TEXT, a: "Second sign-in note." }], "the newest reply only");
+  p.h.destroy();
 });
 test("guest context: two unanswered turns keep only the newest one, so the answered list stays; a crisis after them clears all", async () => {
   const bodies = [];

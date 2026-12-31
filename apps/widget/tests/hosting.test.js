@@ -51,5 +51,6 @@ test("side by side: the search path rule, the outcome text and the size limit ar
   assert.equal(W.SITE_SEARCH_PATH_RE.source, new RegExp(re[1]).source);
   assert.equal(W.SITE_SEARCH_PATH_RE.flags, "");
   assert.equal(W.OUTCOME_TURN_TEXT, JSON.parse(schema.match(/export const OUTCOME_TURN_TEXT\s*=\s*("[^"\n]+")/)[1]));
+  assert.equal(W.SIGN_IN_TURN_TEXT, JSON.parse(schema.match(/export const SIGN_IN_TURN_TEXT\s*=\s*("[^"\n]+")/)[1]));
   assert.equal(W.PAGE_STATE_MAX_CHARS, Number(schema.match(/export const PAGE_STATE_MAX_CHARS\s*=\s*([\d_]+)/)[1].replace(/_/g, "")));
 });

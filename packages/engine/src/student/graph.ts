@@ -44,14 +44,14 @@ import { cleanTitle, feeLimitAsked } from "./lang.js";
 import { isLeftAssessmentsAsk } from "./classify.js";
 import { trimSources } from "./classify.js"; // 30 Dec (w19)
 import { pickReplyFor, SEE_COURSES, pickTold, type PickTold } from "../tools/catalog.js"; // 30 Dec (w21)
-import { mastersWhereCard, studyGuideFor, guideChipSuffix, guideCostFor, guideCostPlace, examPairCard, examPairOf, type GuideCostPlace, withoutUnsaidAsk, namesListedSites, guestRuleAsk, ruleNextChips, earlierRulePlace, toldHomeHarm, askedKinds, rulesSaidIn } from "../tools/catalog.js"; // 30 Dec (w19)
+import { mastersWhereCard, subjectUnsureCard, studyGuideFor, guideChipSuffix, guideCostFor, guideCostPlace, examPairCard, examPairOf, type GuideCostPlace, withoutUnsaidAsk, namesListedSites, guestRuleAsk, ruleNextChips, earlierRulePlace, toldHomeHarm, askedKinds, rulesSaidIn } from "../tools/catalog.js"; // 30 Dec (w19)
 import { visaFundsReply, hasVisaFundsCard, visaFundsEarlier, visaFundsPlain } from "../tools/catalog.js"; // 30 Dec (w21 visa)
 import { vidyseaNextSteps, pathlynksNextStep, assessmentsLeftText, SAVED_CAREERS_IN_PAGE, cheapestOnPage, CHEAPER_ASK_RE, CHEAPER_WORDS, FIRST_TWO_RE, type VyNextFacts } from "./lang.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 import type { GroundedAnswerer, GroundedSource, LlmProvider } from "@vc/providers";
-import { DRAFT_DOCUMENTS, DRAFT_KEYS, DRAFT_LIMITS, draftValueProblem, OUTCOME_TURN_TEXT, PageStateSchema, QuestContextSchema, TurnResponseSchema, canonicalPreferenceKey, factLabel, factValueText, listedDetailGroup, streamKeyOf, type Claim, type DraftDocumentName, type DraftKey, type PageState, type Source, type TurnResponse } from "@vc/schemas";
+import { DRAFT_DOCUMENTS, DRAFT_KEYS, DRAFT_LIMITS, draftValueProblem, OUTCOME_TURN_TEXT, SIGN_IN_TURN_TEXT, PageStateSchema, QuestContextSchema, TurnResponseSchema, canonicalPreferenceKey, factLabel, factValueText, listedDetailGroup, streamKeyOf, type Claim, type DraftDocumentName, type DraftKey, type PageState, type Source, type TurnResponse } from "@vc/schemas";
 import { liveScriptReason } from "../cards/verifier.js";
 import { concernStudyAsk, crisisGuard, stressCopingAsk, stressSignal, stressWithoutStudyAsk, type CrisisLevel } from "../guards/crisis.js";
 import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safetyScreen, type SafetyScreenVerdict, type Severity } from "../guards/concern-classifier.js";
@@ -5095,7 +5095,7 @@ const guestGuide = (input: StudentTurnInput, lang: ReplyLang, typed?: string): {
     if (told.cost !== undefined && !told.held && bareCostAsk(own)) { const c = guideCostFor(told.cost, vl, told.level); return { message: c.message, sources: c.sources, chips: guideAskChips(c.ask, vl) ?? questionChips("find", vl, undefined, guideChipSuffix(told.cost, vl)) }; }
   }
   // 31 Dec (w30 T-22): a master's with no subject, country or budget told, and no idea where: the field-neutral card, then the subject question.
-  if (told.unsafe !== true && !told.held) { const mw = mastersWhereCard(input.text.replace(/\s*\((?:for studying in\b|follow-up to:|about\b)[\s\S]*\)\s*$/u, ""), l); if (mw) return mw; }
+  if (told.unsafe !== true && !told.held) { const own = input.text.replace(/\s*\((?:for studying in\b|follow-up to:|about\b)[\s\S]*\)\s*$/u, ""), mw = mastersWhereCard(own, l) ?? subjectUnsureCard(own, l); if (mw) return mw; }
   if (told.held) return undefined;
   const g = studyGuideFor(input.text, l, told.level);
   if (g === undefined) return undefined;
@@ -5702,7 +5702,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     .addNode(STUDENT_NODES.gate, (s: State) => {
       const raw = s.raw !== undefined ? s.raw : s.input;
       const parsed = StudentTurnInputSchema.safeParse(raw);
-      if (parsed.success) return { input: parsed.data, typedText: parsed.data.text };
+      // 31 Dec (w32): a turn that only marks a sign-in reply is no question of the student: it stays in `raw` for the sign-in wording and nothing else reads it.
+      if (parsed.success) return { input: parsed.data.mode === "anonymous" && parsed.data.context?.some((c) => c.q === SIGN_IN_TURN_TEXT) ? { ...parsed.data, context: parsed.data.context.filter((c) => c.q !== SIGN_IN_TURN_TEXT) } : parsed.data, typedText: parsed.data.text };
       // Repair R7: crisis first, before validation (an over-long crisis message is still a crisis).
       const salvaged = salvageCrisisInput(raw);
       if (salvaged) return { input: salvaged.input, salvagedLevel: salvaged.level, typedText: salvaged.input.text };
@@ -6023,7 +6024,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // Review A (00049): an own-data ask that also carries an identifier keeps the personal-details line (callers pass ownData only with no span).
         const guestSignIn = async (ownData = false) => {
           await count("sign_in_required");
-          const copy = guestSignInCopy(input, gaveDetail, langState.replyLang ?? "en", ownData);
+          const copy = guestSignInCopy({ ...input, context: (s.raw as { context?: { q: string; a: string }[] } | undefined)?.context ?? input.context }, gaveDetail, langState.replyLang ?? "en", ownData);
           return { ...langState, result: { response: emptyResponse(input, "sign_in_required", copy), claimSourceKinds: [] } };
         };
         // Second owner decision, 30 Nov 2026 (Umesh: "AI judge, mask and answer"), PathLynks and Vidysea guests only (no partner and partner
@@ -7164,7 +7165,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
         }
       }
-      const inviteOff = s.input.mode === "anonymous" && s.input.invite === false;
+      // 31 Dec (w32, hand check): a child who has just told of being hurt gets the caring answer alone: no library line, no sign-in line, no tool card under it.
+      const hurtNow = s.input.mode === "anonymous" && toldHardMoment([s.typedText ?? s.input.text]);
+      const inviteOff = hurtNow || s.input.mode === "anonymous" && s.input.invite === false;
       if (s.guestInvite && !inviteOff && (result.response.state === "ok" || result.response.state === "no_sourced_answer")) {
         const [free, signIn] = guestInviteLines(s.replyLang ?? "en");
         const invite = `\n\n${free}\n${signIn}`;
@@ -7176,7 +7179,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // Course Compare, Career Library), and the tool joins the sources. Closed vocabulary on the masked text; never on crisis, sign-in or error replies.
       // Gated on the reply KIND, not on state alone: the out-of-scope decline (`noToolReply`), sign-in, crisis, stress and error replies carry no tool.
       let careerDropped = false; // 28 Dec (w6): the career tools of this turn were left out for the site; its own next steps stand under the answer
-      if (s.input.mode === "anonymous" && !noToolReply && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text)) {
+      if (s.input.mode === "anonymous" && !noToolReply && !hurtNow && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text)) {
         const noTool = s.guestNoTool ?? catalogToolGuard(s.input.text);
         // B2-5 (5 Dec): the judge's valid pick stays first; when it names none, times out or is down, the closed intent table (career, course
         // choice, cost, tests, visa, finder) picks in code, so a study answer no longer goes out without its tool. The old promo is the last resort.

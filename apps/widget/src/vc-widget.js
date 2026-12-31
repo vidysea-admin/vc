@@ -613,6 +613,7 @@
   // the page shows. These three values are copies of packages/schemas/src/student-api.ts (tests/hosting.test.js compares them).
   var SITE_SEARCH_PATH_RE = /^\/search\?q=[A-Za-z0-9%._-]{1,400}(?:&countries=[A-Za-z0-9%._-]{1,120})?(?:&degree_level=(?:Bachelor|Master|Doctorate|Diploma))?$/;
   var OUTCOME_TURN_TEXT = "Read the page that just opened and tell me what it shows.";
+  var SIGN_IN_TURN_TEXT = "[sign-in reply shown]"; // 31 Dec: marks a sign-in reply in the guest context; the student's own words are not sent with it
   var PAGE_STATE_MAX_CHARS = 4000;
   var PATHLYNKS_SITE = "https:" + "//preprodpathlynks.vidysea.com", VIDYSEA_SITE = "https:" + "//dev-new.vidysea.com";
   var OUTCOME_KEY = "vc-outcome", OUTCOME_MAX_MS = 120000;
@@ -6358,6 +6359,8 @@
         // vidysea-cb (1 Dec): an unanswered turn still names the topic a follow-up points at ("How long is it valid for?"), so its question is kept with an empty answer; the note is not.
         // Two blind reviews: at most one unanswered turn is kept (the newest), so unanswered turns never push an answered list out of the window.
         else if (r.state === "no_sourced_answer") { guestTurns = guestTurns.filter(function (t) { return t.a !== ""; }); guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: "" }); guestTurns = guestTurns.slice(-CONTEXT_TURNS); }
+        // 31 Dec (T-04): the server never heard that its sign-in reply had been given, so the third ask got the second reply again. The reply is kept under a fixed marker (never the question), the newest one only.
+        else if (r.state === "sign_in_required" && r.message) { guestTurns = guestTurns.filter(function (t) { return t.q !== SIGN_IN_TURN_TEXT; }); guestTurns.push({ q: SIGN_IN_TURN_TEXT, a: cut(r.message, CONTEXT_A_MAX) }); guestTurns = guestTurns.slice(-CONTEXT_TURNS); }
         // 5 Dec: the page action runs once, for this live reply only (never for a reply drawn from history), after the context above is kept.
         if (silent) return true;
         if ((r.state === "ok" || r.state === "no_sourced_answer") && r.hostAction) afterHostAction(r.hostAction, shownEl, r.message);
@@ -7110,7 +7113,7 @@
   var api = {
     VERSION: VERSION, HELP: HELP, FOOTER: FOOTER, UNAVAILABLE_TEXT: UNAVAILABLE_TEXT, VOICE_RENDERED: VOICE_RENDERED,
     MIN_W: MIN_W, MIN_H: MIN_H, THEME: THEME, clampRect: clampRect, popoutUrl: popoutUrl,
-    SITE_SEARCH_PATH_RE: SITE_SEARCH_PATH_RE, OUTCOME_TURN_TEXT: OUTCOME_TURN_TEXT, PAGE_STATE_MAX_CHARS: PAGE_STATE_MAX_CHARS, readPageSnapshot: readPageSnapshot,
+    SITE_SEARCH_PATH_RE: SITE_SEARCH_PATH_RE, OUTCOME_TURN_TEXT: OUTCOME_TURN_TEXT, SIGN_IN_TURN_TEXT: SIGN_IN_TURN_TEXT, PAGE_STATE_MAX_CHARS: PAGE_STATE_MAX_CHARS, readPageSnapshot: readPageSnapshot,
     parseConfig: parseConfig, buildRequest: buildRequest, parseRetryAfter: parseRetryAfter, sanitizeUrl: sanitizeUrl,
     DRAFT_ROWS: DRAFT_ROWS, DRAFT_DOCS: DRAFT_DOCS, DRAFTS_MAX: DRAFTS_MAX, DRAFT_TEXT: DRAFT_TEXT, // compared with the API's own list by a test
     GUEST_CHAT_KEY: GUEST_CHAT_KEY, guestChatId: guestChatId, peekGuestChatId: peekGuestChatId, dropGuestChatId: dropGuestChatId,

@@ -8,6 +8,7 @@ import { GUEST_OWN_DATA_REPEAT_TEXT, GUEST_OWN_DATA_THIRD_TEXT, detectLanguageOf
 import { vidyseaSiteHelp, vcSelfInLang } from "../src/tools/navigate.js";
 import { TOOL_CATALOG } from "../src/tools/catalog.js";
 import { EXAM_NEXT } from "../src/student/lang.js";
+import { SIGN_IN_TURN_TEXT } from "@vc/schemas";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const LANGS = ["en", "hi-Latn", "hi"] as const;
@@ -67,6 +68,31 @@ test("w17 2: three results asks on PathLynks get three different lines, and the 
     assert.ok(!asks.some((a) => /career options|stream/iu.test(a)), asks.join("|"));
     assert.ok(asks.includes("What do the assessments tell me?") && asks.includes("How do I start an assessment?"), asks.join("|"));
   }
+});
+
+// 31 Dec (w32): the live chat window never sends a refused question back; it sends the reply under a fixed marker. With the plain context above the test passed and the live chat still said the second line three times.
+test("w32: with what the chat window really sends, the second, third and fourth results asks get the short, the third and again the third text; the marker is never read as a question", async () => {
+  const mark = (a: string) => [{ q: SIGN_IN_TURN_TEXT, a }], asks = ["Show my results", "Show my grades", "What did I score in my last assessment?", "Show my results"];
+  for (const partner of ["pathlynks-preprod", "vidysea-dev"] as const) {
+    const said: string[] = [], k = partner === "pathlynks-preprod" ? "pathlynks" : "plain";
+    for (const q of asks) said.push((await guest(q, { partner, ...(said.length ? { context: mark(said.at(-1)!) } : {}) })).message!);
+    assert.deepEqual(said, [GUEST_OWN_DATA_SIGN_IN_TEXT.en, GUEST_OWN_DATA_REPEAT_TEXT[k].en, GUEST_OWN_DATA_THIRD_TEXT[k].en, GUEST_OWN_DATA_THIRD_TEXT[k].en]);
+  }
+  // any other question after it is answered as in a chat with no earlier question
+  const seen: string[] = [];
+  for (const context of [undefined, mark(GUEST_OWN_DATA_SIGN_IN_TEXT.en)]) seen.push(JSON.stringify(await guest("What does a pilot do?", context ? { context } : {})).replace(/"turnId":"[^"]*"/gu, ""));
+  assert.equal(seen[0], seen[1]);
+});
+
+// 31 Dec (w32, hand check on the live site): the caring answer to a bullied child ended with "Career Library free hai", a sign-in line and a Career Library card.
+test("w32: a child who tells of being hurt gets the answer alone, with no library line, sign-in line or tool card; an ordinary first turn keeps them", async () => {
+  const guidance = { answer: "I am sorry this is happening. Please tell a teacher or someone at home you trust today.", inScope: true };
+  for (const text of ["school mein kuch bacche mujhe roz tang karte hain", "Some boys at school hit me every day", "स्कूल में कुछ बच्चे मुझे रोज़ तंग करते हैं"]) for (const partner of ["pathlynks-preprod", "vidysea-dev"] as const) {
+    const r = await guest(text, { partner, guidance });
+    assert.equal(r.signInSuggested === true, false, `${partner} ${text}`);
+    assert.doesNotMatch(`${r.message}${JSON.stringify(r.ui ?? null)}`, /Career Library|करियर लाइब्रेरी|sign in|साइन इन/iu, `${partner} ${text}: ${r.message}`);
+  }
+  assert.equal((await guest("What does a pilot do?")).signInSuggested, true);
 });
 
 test("w17 2: the third line in Hinglish and Hindi, and on Vidysea it is short and names no page", () => {
