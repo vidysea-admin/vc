@@ -2826,6 +2826,12 @@ export const violatesCrisisRules = (text: string) => CRISIS_FORBIDDEN_PATTERNS.s
  * changes it (D-123), so the student is told so and given the page. No claim about what the page offers beyond holding the shortlist.
  */
 export const SHORTLIST_CHAT_CHANGE_TEXT = "I can't change your shortlist from the chat yet. Your shortlist is on this page:";
+/** 31 Dec (w30 tour 1): the fixed first line when the understanding call is on and the student asks to take a programme off the shortlist. Closed check, no model call; the Shortlisted page follows as a button. Hindi and Hinglish not human-vetted. */
+export const SHORTLIST_REMOVE_LINE: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = {
+  en: "I can't remove a programme from your shortlist from the chat. You can take it off yourself on the Shortlisted page:",
+  "hi-Latn": "Chat se shortlist se programme hatana mere bas mein nahi hai. Aap use khud Shortlisted page par se hata sakte hain:",
+  hi: "चैट से शॉर्टलिस्ट से प्रोग्राम हटाना मेरे बस में नहीं है। आप उसे खुद शॉर्टलिस्टेड पेज पर से हटा सकते हैं:",
+};
 /** G2 (15 Dec): an add ask that builds the site search. The search opens and the chat shows matching programmes, each with a Shortlist button. */
 export const SHORTLIST_SEARCH_ADD_TEXT = "Here are matching programmes from Vidysea search. Tick the box and press Shortlist on the one you want to add.";
 export const TOOL_MESSAGES: Record<Exclude<StudentToolName, "search_kb" | "ask_knowledge_base" | "get_session" | "coach_draft_feedback" | "explore" | PathlynksToolName | VidyseaToolName | "navigate_steps">, string> = {

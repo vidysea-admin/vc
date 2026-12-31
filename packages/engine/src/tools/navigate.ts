@@ -145,11 +145,16 @@ const SHORTLIST_ADD_PARTS = [
   String.raw`${V_LEAD}${V_ITEM}${V_MY_LIST}\s+(?:mein|me|mai|main|par|pe)\s+${V_ADD_HI}${V_TAIL}`,
   String.raw`${V_LEAD}${V_MY_LIST}\s+(?:mein|me|mai|main|par|pe)\s+${V_ITEM0}${V_ADD_HI}${V_TAIL}`,
 ];
-const V_HI_REMOVE = String.raw`(?:hatao|hatado|hata|nikalo|nikal|remove|delete)${V_KARO}`;
+const V_HI_REMOVE = String.raw`(?:hatao|hatado|hata|nikalo|nikal|nikaal|nikaalo|remove|delete)${V_KARO}`;
+const V_HI_RM = String.raw`(?:हटा|निकाल|डिलीट\s+कर|रिमूव\s+कर)(?:ो|ें|िए|िये|ना|ओ|\s+(?:दो|दें|दीजिए|दीजिये|लो))?`.normalize("NFC");
 const SHORTLIST_REMOVE_PARTS = [
   String.raw`${V_LEAD}${V_CAN}(?:remove|delete|drop)\s+${V_ITEM}(?:from|off)\s+(?:my|the)\s+shortlist${V_TAIL}`,
   String.raw`${V_LEAD}${V_ITEM}${V_MY_LIST}\s+se\s+${V_HI_REMOVE}${V_TAIL}`,
   String.raw`${V_LEAD}${V_MY_LIST}\s+se\s+${V_ITEM}${V_HI_REMOVE}${V_TAIL}`,
+  // 31 Dec (w30 tour 1): "take X off my shortlist"; "X को शॉर्टलिस्ट से हटा दो".
+  String.raw`${V_LEAD}${V_CAN}take\s+${V_ITEM}off\s+(?:my|the)\s+shortlist${V_TAIL}`,
+  String.raw`^\s*(?:कृपया\s+)?${V_HI_ITEM}(?:को\s+)?${V_HI_LIST}\s+से\s+${V_HI_RM}${V_DEV_END}`,
+  String.raw`^\s*(?:कृपया\s+)?${V_HI_LIST}\s+से\s+${V_HI_ITEM}(?:को\s+)?${V_HI_RM}${V_DEV_END}`,
 ];
 // Review (3 Dec): "how do I / can I add X to my shortlist" asks how to do it, so it gets the steps without the "can't change" line.
 const SHORTLIST_HOWTO_PARTS = [

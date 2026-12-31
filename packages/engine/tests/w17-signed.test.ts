@@ -242,3 +242,49 @@ test("w30 subject: the second ask in a row is shorter, says the page is open and
   const third = (await say({ text: "help me with subject selection", facts: [], tenant: PL, messages: [{ role: "assistant", text: second }] })).message;
   assert.doesNotMatch(third, GENERAL, third);
 });
+
+// ---- 31 Dec (w30 tour): live conditions: decide call ON, a `page` object on the turn, records only as signed facts ----
+type Live = { text: string; tenant?: string; facts?: Fact[]; over?: Partial<DecideOutput>; lang?: "en" | "hi-Latn" | "hi"; handover?: boolean; messages?: { role: "user" | "assistant"; text: string }[] };
+async function live(a: Live) {
+  const spy: string[] = [], searches: string[] = [];
+  const model = fake((r) => { spy.push(`model:${r.skillName}`); return r.skillName === "kb-general-guidance" ? { answer: "General web talk about Germany.", inScope: true } : {}; });
+  const understand = { provider: fake((r) => { spy.push(`understand:${r.skillName}`); return decided(a.over); }), env: { [UNDERSTAND_MODE_ENV]: "decide" } };
+  const tenant = a.tenant ?? "vidysea-dev";
+  const d = { kb: fakeKb({ anonymous: true, search: { status: "ok", hits: [], dropped: 0 } }), provider: model, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async () => undefined, understand, siteSearchTenants: [tenant],
+    siteSearch: { search: async (s: { url: string }) => { searches.push(s.url); return { data: { total: 0, universities: [] } }; } },
+    detectLanguage: async () => ({ lang: a.lang ?? "en", script: a.lang === "hi" ? "devanagari" : "latin", confidence: 0.9, source: "model" }) } as unknown as StudentGraphDeps;
+  const out = await runStudentTurn(d, { mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: tenant }, threadId: "t-1", turnId: "u-1", text: a.text,
+    page: { v: 1, at: "other", state: "unreadable" }, memory: { revision: "r1", messages: a.messages ?? [], facts: a.facts ?? [] } } as never);
+  return { message: out.response.message ?? "", json: JSON.stringify(out), spy, searches, q: (out.response.message ?? "").split("?").length - 1 };
+}
+const FULDA: Fact = { key: "shortlist", source: "vidysea", value: "Master of Science in Applied Computer Science (at: Fulda University of Applied Sciences)" };
+const ADDING = { intent: "navigate_steps" as const, move: "add_to_shortlist" as const, picks: ["Fulda"] };
+
+test("w30 tour 1: a remove ask never reaches the add path, whatever the decide call says; the chat points to the Shortlisted page", async () => {
+  for (const over of [ADDING, { move: "answer" as const }, { intent: "navigate_steps" as const, move: "open_page" as const, searchText: "Fulda" }]) {
+    for (const [lang, text] of [["en", "Remove Fulda from my shortlist"], ["en", "delete Fulda from my shortlist"], ["en", "take Fulda off my shortlist"], ["hi-Latn", "Fulda ko shortlist se hata do"],
+      ["hi-Latn", "Fulda ko meri shortlist se nikaal do"], ["hi", "Fulda को शॉर्टलिस्ट से हटा दो"], ["hi", "Fulda को मेरी शॉर्टलिस्ट से निकाल दो"]] as const) {
+      const r = await live({ text, facts: [FULDA], over, lang });
+      const tag = `${JSON.stringify(over)} / ${text}\n${r.message}`;
+      assert.doesNotMatch(r.message, /already on|nothing was added|was added|पहले से|already hai/iu, tag);
+      assert.equal(r.searches.length, 0, tag);
+      assert.match(r.json, /section=shortlisted|shortlist/iu, tag);
+      assert.ok(r.q <= 1, tag);
+      if (lang === "hi") assert.match(r.message, /\p{Script=Devanagari}/u, tag);
+      if (lang === "hi-Latn") assert.match(r.message, /\b(?:aap|hai|nahi|nahin|par|kar)\b/iu, tag);
+      if (lang === "en") assert.match(r.message, /can't (?:remove|change)|cannot/iu, tag);
+    }
+  }
+});
+test("w30 tour 1: a negated add adds nothing", async () => {
+  for (const [lang, text] of [["en", "don't add Fulda to my shortlist"], ["en", "do not add Fulda"], ["hi-Latn", "Fulda ko shortlist mein mat jodo"], ["hi-Latn", "Fulda mat jodo"], ["hi", "Fulda को शॉर्टलिस्ट में मत जोड़ो"]] as const) {
+    const r = await live({ text, facts: [FULDA], over: ADDING, lang });
+    assert.equal(r.searches.length, 0, `${text}\n${r.message}`);
+    assert.doesNotMatch(r.json, /ConfirmCard|already on your Vidysea shortlist|was added/u, `${text}\n${r.message}`);
+  }
+});
+test("w30 tour 1: distress with a remove word keeps the safety path", async () => {
+  const r = await live({ text: "remove Fulda from my shortlist, I feel like dying and I want to end my life", facts: [FULDA], over: ADDING });
+  assert.doesNotMatch(r.message, /shortlist/iu, r.message);
+});
