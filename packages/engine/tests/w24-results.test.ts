@@ -169,3 +169,26 @@ test("w24 f3: the saved field is used also when the signed profile lists other c
   assert.doesNotMatch(b.message, /Which field|subject area|Engineering and Technology/u, b.message);
   assert.match(b.message, /You saved computer science/u, b.message);
 });
+
+// ---- fault 4: an unsaved detail asked about: say plainly that nothing is kept, give one next step, never ask what to note ----
+const GRADE: Fact = { key: "grade", value: "10", source: "pathlynks" };
+const NOTE_ASK = /What would you like me to note|Aap kya note karwana|आप क्या नोट करवाना/u;
+test("w24 f4: 'what did I tell you about drones and the robotics club' with nothing saved: plain 'nothing saved', one next step, no question back (en, hi-Latn, hi)", async () => {
+  for (const [text, lang, want, forbid] of [
+    ["What did I tell you about drones and the robotics club?", "en", /^I have nothing saved yet for that detail\. If you want it kept, tell me here and I will ask before saving it; anything that waits for your OK is under "What I remember"\.$/u, /\?/u],
+    ["Maine drones aur robotics club ke baare mein kya bataya tha?", "hi-Latn", /^Us detail ke liye abhi kuch save nahi hai\. Agar ise rakhna chahte hain, to yahin bataiye/u, /\?|[\u0900-\u097F]/u],
+    ["मैंने ड्रोन और रोबोटिक्स क्लब के बारे में क्या बताया था?", "hi", /^उस जानकारी के लिए अभी कुछ सेव नहीं है। अगर इसे रखना चाहते हैं/u, /\?/u],
+  ] as const) {
+    const r = await say({ text, facts: [GRADE], over: { about: "recall", details: ["extracurricular"] } as never, lang });
+    assert.match(r.message, want, r.message);
+    assert.doesNotMatch(r.message, forbid, r.message);
+    assert.doesNotMatch(r.message, NOTE_ASK, r.message);
+  }
+});
+test("w24 f4: a detail that IS saved is still said back; a second student's detail is never shown", async () => {
+  const mine = [GRADE, { key: "interest", value: "building drones", source: "student-confirmed" }];
+  const r = await say({ text: "What did I tell you about my interests?", facts: mine, over: { about: "recall", details: ["interest"] } as never });
+  assert.match(r.message, /Interest: building drones/u, r.message);
+  const other = await say({ text: "What did I tell you about drones and the robotics club?", facts: [GRADE], over: { about: "recall", details: ["extracurricular"] } as never });
+  assert.doesNotMatch(other.message, /building drones|Interest:/u, other.message);
+});
