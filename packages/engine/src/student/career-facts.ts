@@ -1936,6 +1936,50 @@ export function toldCareerItems(facts: readonly { key: string; value: string; so
   const items = lines.filter((x) => x.reasons.length > 0).slice(0, 3).map((x) => ({ name: x.name, reason: x.reasons.slice(0, 2).join(l === "en" ? ", and " : l === "hl" ? ", aur " : ", और ") }));
   return items.length >= 2 ? items : undefined;
 }
+// ---- 31 Dec (w30 subject): the Subject Selection reply says, from what the student TOLD, which subjects to look at first ----
+type SubjectId = "physics" | "chemistry" | "maths" | "cs" | "biology" | "accountancy" | "business" | "economics";
+const SUBJECT_NAME: Readonly<Record<SubjectId, Words>> = {
+  physics: { en: "Physics", hl: "Physics", hi: "फिजिक्स" }, chemistry: { en: "Chemistry", hl: "Chemistry", hi: "केमिस्ट्री" }, maths: { en: "Maths", hl: "Maths", hi: "गणित" },
+  cs: { en: "Computer Science", hl: "Computer Science", hi: "कंप्यूटर साइंस" }, biology: { en: "Biology", hl: "Biology", hi: "बायोलॉजी" },
+  accountancy: { en: "Accountancy", hl: "Accountancy", hi: "अकाउंटेंसी" }, business: { en: "Business Studies", hl: "Business Studies", hi: "बिज़नेस स्टडीज़" }, economics: { en: "Economics", hl: "Economics", hi: "इकोनॉमिक्स" },
+};
+/** The closed map: direction (English name) to the class 11-12 subjects the code already names for it (PCM + Computer Science for technology, PCB for medicine, commerce subjects for business). A direction not here gives no line. */
+const DIRECTION_SUBJECTS: Readonly<Record<string, readonly SubjectId[]>> = {
+  "Drone and robotics engineering": ["physics", "maths", "cs"], "Software development": ["maths", "cs"], "Space science and aerospace engineering": ["physics", "maths"], "Data science": ["maths", "cs"],
+  "Medicine and life sciences": ["biology", "chemistry", "physics"], "Business and finance": ["accountancy", "business", "economics"], "Mechanical and electronics engineering": ["physics", "maths"],
+};
+const CAREER_SUBJECTS: Readonly<Record<string, readonly SubjectId[]>> = {
+  engineer: ["physics", "maths", "cs"], "software developer": ["maths", "cs"], cryptographer: ["maths", "cs"], doctor: ["biology", "chemistry", "physics"], nurse: ["biology", "chemistry"], pharmacist: ["biology", "chemistry"],
+  "chartered accountant": ["accountancy", "business", "economics"], actuary: ["maths"],
+};
+/**
+ * The sentence of the Subject Selection reply that comes from what the student told: "You told me you like building drones and want computer science. For those, look at Physics, Maths and Computer Science first."
+ * Only the saved goal and the student-confirmed details of the closed key list, each with a mapped direction or career; a suggestion, never "required". undefined when nothing mapped is told (the general reply stands).
+ */
+export function subjectChoiceNote(facts: readonly { key: string; value: string; source?: string }[], goal0: string | undefined, lang: ReplyLang, said?: string): string | undefined {
+  if (said !== undefined && (toldDoubt(said) || MONEY_RE.test(said))) return undefined;
+  const l = lng(lang);
+  const picks: { reason: string; subjects: readonly SubjectId[] }[] = [];
+  const goal = goalName(goal0) !== undefined && !isRuledOut(said, [goal0!, ...(careerOf(goal0!) ? [careerOf(goal0!)!.name] : [])]) ? goal0!.trim().replace(/\s+/gu, " ") : undefined;
+  if (goal !== undefined) {
+    const row = careerOf(goal), subjects = (row !== undefined ? CAREER_SUBJECTS[row.name] : undefined) ?? DIRECTION_SUBJECTS[directionOf(goal)?.name.en ?? ""];
+    if (subjects !== undefined) picks.push({ reason: GOAL_IS[l](l === "hi" ? PATH_HI[row?.name ?? ""] ?? hiWord(goal) : goal), subjects });
+  }
+  const details = facts.filter((f) => f.source === "student-confirmed" && TOLD_KEY_RE.test(f.key) && !/goal/iu.test(f.key) && f.value.trim() !== "" && f.value.trim().length <= 50 && !/\d/u.test(f.value) && countriesInLocalized(f.value).length === 0
+    && plainSaved(f.key, f.value) && plainPhrase(f.value) && !isRuledOut(said, [f.value, directionOf(f.value)?.name.en ?? ""]))
+    .map((f) => ({ kind: kindOfKey(f.key), value: f.value.trim().replace(/\s+/gu, " ") })).filter((f) => f.kind !== "other")
+    .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
+  for (const f of details) {
+    const subjects = DIRECTION_SUBJECTS[directionOf(f.value)?.name.en ?? ""];
+    if (subjects !== undefined && picks.length < 2 && !(l === "hi" && hiOdd(f.kind, f.value))) picks.push({ reason: reasonOf(f.kind, l, f.value), subjects });
+  }
+  if (picks.length === 0) return undefined;
+  const ids = [...new Set(picks.flatMap((p) => p.subjects))].slice(0, 4).map((s) => SUBJECT_NAME[s][l]);
+  const list = (xs: readonly string[]): string => xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ${JOIN_AND[l]} ${xs.at(-1)}`;
+  const reasons = picks.map((p) => p.reason).join(` ${JOIN_AND[l]} `);
+  return l === "en" ? `You told me ${reasons}. For those, look at ${list(ids)} first.`
+    : l === "hl" ? `Aapne bataya ki ${reasons}. Inke liye pehle ${list(ids)} dekhiye.` : `आपने बताया कि ${reasons}। इनके लिए पहले ${list(ids)} देखिए।`;
+}
 /** The chips of the list: the names in the order of the lines; tapping one asks why it fits. */
 export const toldChips = (items: readonly { name: string }[], lang: ReplyLang): { label: string; ask: string }[] => {
   const l = lng(lang);

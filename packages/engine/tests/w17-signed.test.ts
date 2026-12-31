@@ -11,10 +11,10 @@ const fake = (answer: (req: { skillName: string; input: unknown }) => unknown) =
 const decided = (over: Partial<DecideOutput> = {}): DecideOutput =>
   ({ intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [], ...over });
 const told = (key: string, value: string): Fact => ({ key, value, source: "student-confirmed" });
-type Say = { text: string; facts: Fact[]; over?: Partial<DecideOutput>; messages?: { role: "user" | "assistant"; text: string }[]; lang?: "en" | "hi-Latn" | "hi"; tenant?: string; model?: unknown };
+type Say = { spy?: string[]; text: string; facts: Fact[]; over?: Partial<DecideOutput>; messages?: { role: "user" | "assistant"; text: string }[]; lang?: "en" | "hi-Latn" | "hi"; tenant?: string; model?: unknown };
 async function say(a: Say) {
-  const model = fake((r) => (r.skillName === "kb-general-guidance" ? a.model ?? { answer: "Here is the answer.", inScope: true } : {}));
-  const understand = { provider: fake(() => decided(a.over)), env: { [UNDERSTAND_MODE_ENV]: "decide" } };
+  const model = fake((r) => { a.spy?.push(`model:${r.skillName}`); return r.skillName === "kb-general-guidance" ? a.model ?? { answer: "Here is the answer.", inScope: true } : {}; });
+  const understand = { provider: fake((r) => { a.spy?.push(`understand:${r.skillName}`); return decided(a.over); }), env: { [UNDERSTAND_MODE_ENV]: "decide" } };
   const d = { kb: fakeKb({ anonymous: true, search: { status: "ok", hits: [], dropped: 0 } }), provider: model, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
     recordGap: async () => undefined, countAnonymous: async () => undefined, understand,
     detectLanguage: async () => ({ lang: a.lang ?? "en", script: a.lang === "hi" ? "devanagari" : "latin", confidence: 0.9, source: "model" }) } as unknown as StudentGraphDeps;
@@ -187,4 +187,58 @@ test("w28 S-13 (review): the documents list never asks for an intake that is sav
   assert.match(free.message, /Which intake/u, "with no saved intake the question stays");
   const steps = await say({ text: STEPS, facts: W28_FACTS, messages: [{ role: "user", text: "My APS certificate is ready." }, { role: "assistant", text: "Good to know." }], model: intake });
   assert.doesNotMatch(steps.message, /not been started yet|Which intake/u, steps.message); assert.doesNotMatch(steps.ui, /Winter intake/u, steps.ui);
+});
+
+// ---- 31 Dec (w30 subject): a closed ask for Subject Selection is a fixed reply with no model call, personal from what the student told, and shorter the second time ----
+const PL = "pathlynks-preprod";
+const SUBJECT_ASKS = [["I want to do subject selection", "en"], ["help me with subject selection", "en"], ["mujhe apne subjects choose karne hain", "hi-Latn"], ["मुझे अपने सब्जेक्ट चुनने हैं", "hi"]] as const;
+const GENERAL = /Subject Selection on PathLynks is made for this|Iske liye PathLynks par Subject Selection hai|इसके लिए PathLynks पर Subject Selection है/u;
+test("w30 subject: a closed ask makes no model call, in three languages, and opens the page", async () => {
+  for (const [text, lang] of SUBJECT_ASKS) {
+    const spy: string[] = [];
+    const r = await say({ text, facts: [], tenant: PL, lang, spy });
+    assert.match(r.message, GENERAL, `${text}\n${r.message}`);
+    assert.deepEqual(spy.filter((x) => !/safety|screen|guard/iu.test(x)), [], `${text}: ${spy.join(",")}`);
+  }
+});
+test("w30 subject: an ask with a worry, a second question or a country keeps the model path", async () => {
+  for (const text of ["I want to do subject selection but I am scared about my marks", "help me with subject selection and tell me the fees in Germany", "subject selection kya hai aur kitna time lagega?", "I want to do subject selection for studying in Canada"]) {
+    const spy: string[] = [];
+    const r = await say({ text, facts: [], tenant: PL, spy });
+    assert.doesNotMatch(r.message, GENERAL, `${text}\n${r.message}`);
+    // a worry has its own care route with no decide call; the other texts reach the decide call as before
+    if (!/scared/u.test(text)) assert.ok(spy.some((x) => x.startsWith("understand:")), `${text}: ${spy.join(",")}`);
+  }
+});
+test("w30 subject: the reply says what the student told, with the usual subjects, as a suggestion", async () => {
+  const facts = [told("interest", "building drones"), told("study", "computer science")];
+  const en = (await say({ text: "I want to do subject selection", facts, tenant: PL })).message;
+  assert.match(en, /^You told me you like building drones and you want to study computer science\. For those, look at Physics, Maths and Computer Science first\. Subject Selection on PathLynks/u, en);
+  const hl = (await say({ text: "mujhe apne subjects choose karne hain", facts, tenant: PL, lang: "hi-Latn" })).message;
+  assert.match(hl, /^Aapne bataya ki .*building drones.*\. Inke liye pehle Physics, Maths aur Computer Science dekhiye\./u, hl);
+  const hi = (await say({ text: "मुझे अपने सब्जेक्ट चुनने हैं", facts, tenant: PL, lang: "hi" })).message;
+  assert.match(hi, /^आपने बताया कि .*। इनके लिए पहले फिजिक्स, गणित और कंप्यूटर साइंस देखिए।/u, hi);
+  for (const m of [en, hl, hi]) assert.doesNotMatch(m, /required|must|your results|aapke results|आपके नतीजे|आपके रिज़ल्ट/iu, m);
+  const goal = (await say({ text: "help me with subject selection", facts: [told("career_goal", "doctor")], tenant: PL })).message;
+  assert.match(goal, /^You told me your goal is doctor\. For those, look at Biology, Chemistry and Physics first\./u, goal);
+});
+test("w30 subject: nothing mapped or nothing told keeps the general text", async () => {
+  for (const facts of [[], [told("interest", "painting")], [told("career_goal", "pilot")], [told("country", "Germany")]]) {
+    const m = (await say({ text: "I want to do subject selection", facts, tenant: PL })).message;
+    assert.match(m, /^Subject Selection on PathLynks is made for this/u, m);
+  }
+});
+test("w30 subject: the second ask in a row is shorter, says the page is open and asks one question", async () => {
+  const first = (await say({ text: "I want to do subject selection", facts: [], tenant: PL })).message;
+  for (const [text, lang] of [["help me with subject selection", "en"], ["mujhe apne subjects choose karne hain", "hi-Latn"], ["मुझे अपने सब्जेक्ट चुनने हैं", "hi"]] as const) {
+    const m = (await say({ text, facts: [], tenant: PL, lang, messages: [{ role: "user", text: "I want to do subject selection" }, { role: "assistant", text: first }] })).message;
+    assert.doesNotMatch(m, GENERAL, m);
+    assert.ok(m.length < first.length, m);
+    assert.equal((m.match(/[?？]/gu) ?? []).length, 1, m);
+    assert.match(m, /open beside the chat|chat ke saath khula|चैट के बगल में खुला/u, m);
+  }
+  // a third ask after the short one stays short
+  const second = (await say({ text: "help me with subject selection", facts: [], tenant: PL, messages: [{ role: "assistant", text: first }] })).message;
+  const third = (await say({ text: "help me with subject selection", facts: [], tenant: PL, messages: [{ role: "assistant", text: second }] })).message;
+  assert.doesNotMatch(third, GENERAL, third);
 });

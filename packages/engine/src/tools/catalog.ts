@@ -4292,6 +4292,11 @@ export function ownSubjectQuestion(text: string): boolean {
     && !COLLEGE_ASK.test(t) && !NOT_OWN_SUBJECTS.test(t) && !LATER_STUDY.test(t);
 }
 /** Subject Selection for a bare subject or stream choice on PathLynks, else undefined. */
+/** 31 Dec (w30): the Subject Selection page when the WHOLE message is a closed ask for it (start it, help with it, "which subjects should I choose"), on PathLynks only. */
+export function subjectClosedAsk(text: string, partner: string | undefined): CatalogTool | undefined {
+  const t = (text ?? "").normalize("NFC");
+  return platformOfPartner(partner) === "pathlynks" && t.length <= 200 && START_SUBJECT_SELECTION.test(t) ? catalogTool("subject_selection") : subjectChoicePage(t, partner);
+}
 export function subjectChoicePage(text: string, partner: string | undefined): CatalogTool | undefined {
   const t = (text ?? "").normalize("NFC");
   return platformOfPartner(partner) === "pathlynks" && t.length <= 200 && [...SUBJECT_CHOICE, SUBJECT_WISH].some((re) => re.test(t)) ? catalogTool("subject_selection") : undefined;
@@ -4302,9 +4307,21 @@ const SUBJECT_CHOICE_TEXT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = O
   "hi-Latn": 'Iske liye PathLynks par Subject Selection hai: apna board chuniye, phir apni pasand ke subjects, aur dekhiye ve kin careers tak le jaate hain. Phir apne do-teen pasandeeda subjects mujhe bataiye, hum saath mein sochenge.',
   hi: 'इसके लिए PathLynks पर Subject Selection है: अपना बोर्ड चुनिए, फिर अपनी पसंद के विषय, और देखिए वे किन करियर तक ले जाते हैं। फिर अपने दो-तीन पसंदीदा विषय मुझे बताइए, हम साथ में सोचेंगे।',
 });
-export function renderSubjectChoice(t: CatalogTool, lang: "en" | "hi-Latn" | "hi"): { message: string; sources: Source[] } {
+// 31 Dec (w30 subject): the second ask in a row gets a short, different reply: the page is open, the first step there, and one question.
+const SUBJECT_CHOICE_AGAIN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
+  en: "The page is open beside the chat. Start there with your board, then the subjects. Which two subjects do you enjoy most?",
+  "hi-Latn": "Page chat ke saath khula hai. Wahan pehle apna board chuniye, phir subjects. Aapko kaun se do subjects sabse zyada pasand hain?",
+  hi: "पेज चैट के बगल में खुला है। वहाँ पहले अपना बोर्ड चुनिए, फिर विषय। आपको कौन से दो विषय सबसे ज़्यादा पसंद हैं?",
+});
+/** True when the last assistant message of the chat is already the Subject Selection reply (the long one, with or without its personal line, or the short one). */
+export function subjectChoiceGiven(lastAssistant: string | undefined): boolean {
+  const t = (lastAssistant ?? "").normalize("NFC");
+  return t !== "" && [...Object.values(SUBJECT_CHOICE_TEXT), ...Object.values(SUBJECT_CHOICE_AGAIN)].some((x) => t.includes(x));
+}
+export function renderSubjectChoice(t: CatalogTool, lang: "en" | "hi-Latn" | "hi", opts: { note?: string; again?: boolean } = {}): { message: string; sources: Source[] } {
   // 28 Dec: the card under the reply carries the page's purpose line; here the address stands in brackets, which the widget turns into the button.
-  return { message: `${SUBJECT_CHOICE_TEXT[lang]} (${toolUrl(t)})`, sources: [toolSource(t)] };
+  const body = opts.again === true ? SUBJECT_CHOICE_AGAIN[lang] : opts.note !== undefined && opts.note !== "" ? `${opts.note} ${SUBJECT_CHOICE_TEXT[lang]}` : SUBJECT_CHOICE_TEXT[lang];
+  return { message: `${body} (${toolUrl(t)})`, sources: [toolSource(t)] };
 }
 // 8 Dec (PL-S-016): "Has my parent approved my consent?" got the off-topic decline. PathLynks owns parent consent and VC cannot read its
 // status, so the reply says that, points to the Parent consent card on the Dashboard and says what to do. Asks about consent in general
