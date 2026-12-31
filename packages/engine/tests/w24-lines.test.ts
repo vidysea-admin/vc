@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
+import { examAsk, examAskCountry } from "../src/student/career-facts.js";
 import { STAY_RULES, setStayClock } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
-type Opt = { context?: { q: string; a: string }[]; model?: string; web?: string; judge?: "general" | "fail"; decide?: boolean };
+type Opt = { context?: { q: string; a: string }[]; model?: string; web?: string; judge?: "general" | "fail"; decide?: boolean; page?: unknown };
 type Out = { message: string; state: string; sources: string[]; seen: string[] };
 /** A guest turn the way the live API builds it. `seen` = every text the model, the web and the library were given. */
 async function guest(text: string, o: Opt = {}): Promise<Out> {
@@ -31,7 +32,7 @@ async function guest(text: string, o: Opt = {}): Promise<Out> {
     // The live site runs with the decide call on: it points at the earlier answer, and the turn carries that question behind the words.
     ...(o.decide ? { understand: { provider: { kind: "mock", model: "decide-fake", generate: async () => ({ intent: "general_question", readers: ["web"], page: "none", refersTo: "last_answer", lang: "en", move: "answer", searchText: text, countries: [], question: "", options: [], picks: [] }) }, env: { VC_UNDERSTAND_MODE: "decide" }, onTurn: () => undefined } } : {}),
     guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: true, provider: screenProvider } } as unknown as StudentGraphDeps;
-  const { response: r } = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "vidysea-dev", ...(o.context ? { context: o.context } : {}) } as never);
+  const { response: r } = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "vidysea-dev", ...(o.context ? { context: o.context } : {}), ...(o.page ? { page: o.page } : {}) } as never);
   return { message: r.message ?? "", state: r.state, sources: r.sources.map((x) => x.url ?? ""), seen };
 }
 
@@ -54,4 +55,33 @@ test("w24 lines: a whole guest turn on the UK stay shows the new text after the 
   try { const o = await guest("Can I stay in the UK after my degree?"); assert.doesNotMatch(o.message, /31 December|2 years if/u, o.message); assert.match(o.message, /18 months/u, o.message); } finally { setStayClock(); }
   at("2026-12-30T10:00:00Z");
   try { const o = await guest("Can I stay in the UK after my degree?"); assert.match(o.message, /2 years if you apply by 31 December 2026/u, o.message); } finally { setStayClock(); }
+});
+
+// ---- fault 2: an exam ask after a chat about one country keeps that country ----
+const PAGE = { v: 1, at: "other", state: "unreadable" };
+const CTX_DE = [{ q: "Tell me about studying in Germany", a: "Germany has public universities with low tuition. Many master's courses are taught in English." }];
+const CTX_TWO = [{ q: "Compare Germany and Canada for a master's", a: "Germany has low tuition; Canada has longer work permits." }];
+const EXAM_ASKS = ["Which exams do I need?", "Kaun si exam deni hogi?", "Is IELTS required?", "कौन सी परीक्षा देनी होगी?"];
+for (const decide of [false, true]) for (const text of EXAM_ASKS) test(`w24 lines: "${text}" after a Germany chat names Germany (decide ${decide}, live page)`, async () => {
+  const o = await guest(text, { context: CTX_DE, decide, page: PAGE });
+  assert.match(o.seen.join("\n"), /Germany/iu, `the exam ask went out without the country: ${o.seen.join(" | ").slice(0, 600)}`);
+});
+test("w24 lines: two earlier countries, a new country in the ask, or a hard moment before: no country carried", async () => {
+  for (const [text, context] of [["Which exams do I need?", CTX_TWO], ["Which exams do I need for Canada?", CTX_DE], ["Which exams do I need?", [{ q: "I feel hopeless about my future, I want to die", a: "I am sorry you feel this way." }, ...CTX_DE]]] as const) {
+    const o = await guest(text, { context: context as never, decide: true, page: PAGE });
+    const sent = o.seen.join("\n");
+    if (text.includes("Canada")) assert.doesNotMatch(sent, /Germany/iu, text);
+    else assert.doesNotMatch(sent, /Germany|Canada/iu, text);
+  }
+});
+test("w24 lines: close misses stay bare (no exam ask)", async () => {
+  const o = await guest("What is a good hobby for stress?", { context: CTX_DE, decide: true, page: PAGE });
+  assert.doesNotMatch(o.seen.join("\n"), /Germany/iu);
+});
+test("w24 lines: examAsk fires on the exam ask only, examAskCountry on one country only", () => {
+  for (const t of EXAM_ASKS) assert.equal(examAsk(t), true, t);
+  for (const t of ["What is IELTS?", "Which exam is the easiest?", "I need IELTS 7 for Germany", "Which exams do I need for Canada?", "How do I prepare for the exam?", "मुझे परीक्षा से डर लगता है", "Is my IELTS score of 6 enough?"]) assert.equal(examAsk(t), false, t);
+  assert.equal(examAskCountry([{ q: "Tell me about studying in Germany" }]), "germany");
+  assert.equal(examAskCountry([{ q: "Studying in Germany?" }, { q: "And Canada?" }]), undefined);
+  assert.equal(examAskCountry([{ q: "What should I study?" }]), undefined);
 });

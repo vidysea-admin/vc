@@ -7,6 +7,7 @@
  * whose ranges overlap are called "about the same". Never name a source in the student's reply.
  */
 import { isNextStepAsk, LIKING_RE, ORDINAL_POSITIONS, TALK_OTHER_PERSON_RE, fieldOptionItems, pathlynksSubjectWords, personalMatter, fieldChoice, fieldHint, childWordIn } from "./classify.js";
+import { distressAsk, sourceTurnUnsafe } from "./classify.js";
 import { stressSignal, crisisGuard } from "../guards/crisis.js";
 import { countriesInLocalized, type ReplyLang, HARD_LINE_RE } from "./lang.js";
 import type { Source } from "@vc/schemas";
@@ -1959,4 +1960,29 @@ export function signedStreamReply(text: string, lang: ReplyLang, facts: readonly
     return { say: [`${lead}\n${ordered.join("\n")}`, t.ask].join("\n\n"), chips: t.chips.map((label, k) => ({ label, ask: t.chipAsk(label, k === 0) })) };
   }
   return { say: [`${t.open}\n${t.lines.join("\n")}`, ...note, t.ask].join("\n\n"), chips: t.chips.map((label, i) => ({ label, ask: t.chipAsk(label, i === 0) })) };
+}
+
+// ---- 31 Dec (w24 lines): "Which exams do I need?" after a chat about ONE country keeps that country ----
+/** The closed frame of a short exam ask in English, Hinglish and Hindi: every word is a frame word, an exam word or a need word. */
+const EXAM_ASK_WORDS: ReadonlySet<string> = new Set(("which what do does i we need needed must have has to take give is are it required require compulsory mandatory any exam exams test tests ielts toefl pte gre gmat sat duolingo there for " +
+  "kaun kaunsi kaunsa kaunse konsi konsa konse si se kya hai hain hogi hoga honge deni dena dene padega padegi padenge chahiye chahie zaroori zaruri lagega lagegi mujhe hame hamein me mein ka ki ke aur and also " +
+  "कौन कौनसी कौनसा कौनसे कौन-सी सी से सा क्या है हैं होगी होगा होंगे देनी देना देने पड़ेगा पड़ेगी पड़ेंगे चाहिए ज़रूरी जरूरी मुझे हमें परीक्षा परीक्षाएं परीक्षाएँ एग्ज़ाम एग्जाम टेस्ट आईईएलटीएस").split(" ").map((w) => w.normalize("NFC")));
+const EXAM_ASK_NAME_RE = /(?<![\p{L}\p{M}])(?:exams?|tests?|ielts|toefl|pte|gre|gmat|sat|duolingo)(?![\p{L}\p{M}])|परीक्षा|परीक्षाएं|परीक्षाएँ|एग्ज़ाम|एग्जाम|टेस्ट|आईईएलटीएस/iu;
+const EXAM_ASK_NEED_RE = /(?<![\p{L}\p{M}])(?:need(?:ed)?|must|required?|compulsory|mandatory|have\s+to|has\s+to|chahiye|chahie|deni|dena|dene|padeg[ai]|padenge|zaroori|zaruri)(?![\p{L}\p{M}])|देनी|देना|देने|पड़ेग|चाहिए|ज़रूरी|जरूरी/iu;
+/** True for a short, closed "which exams do I need / is IELTS required" ask that names no country. */
+export function examAsk(own: string): boolean {
+  const t = own.normalize("NFC");
+  if (t.trim().split(/\s+/u).length > 9 || countriesInLocalized(t).length > 0 || distressAsk(t) || sourceTurnUnsafe(t) || /[\d@[]|https?:/iu.test(t)) return false;
+  if (!EXAM_ASK_NAME_RE.test(t) || !EXAM_ASK_NEED_RE.test(t)) return false;
+  return (t.toLowerCase().match(/[\p{L}\p{M}-]+/gu) ?? []).every((w) => EXAM_ASK_WORDS.has(w.normalize("NFC")));
+}
+/**
+ * The ONE country (closed list, in the engine's own spelling) of the last four earlier questions, for an exam ask. Two or more countries, none,
+ * or any hard-moment turn among them: undefined, and the ask goes on its own. Only the closed country name ever crosses, never the earlier words.
+ */
+export function examAskCountry(context: readonly { q: string }[]): string | undefined {
+  const recent = context.slice(-4);
+  if (recent.some((t) => sourceTurnUnsafe(t.q) || distressAsk(t.q))) return undefined;
+  const places = [...new Set(recent.flatMap((t) => countriesInLocalized(t.q)).filter((c) => c !== "india"))];
+  return places.length === 1 ? places[0] : undefined;
 }

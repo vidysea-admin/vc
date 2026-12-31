@@ -177,6 +177,7 @@ export type { PathlynksResult, PathlynksPort, VidyseaReadonlyPort, VidyseaToolNa
 import { soundingHint, childWordIn, unnamedTwoAsk as unnamedTwoAskW16 } from "./classify.js";
 import { girlFieldReply, toldFactsSentence, toldGoalWhy } from "./career-facts.js";
 import { toldPlanNames, toldWhyMore } from "./career-facts.js";
+import { examAsk, examAskCountry } from "./career-facts.js";
 import { classNumbersIn, gapLengthSaid, isLengthLabel, withoutAssumedClass, withoutTakenGapQuestion } from "../tools/catalog.js";
 import { COUNTRY_OWN_ASK_RES, COUNTRY_VALUE_BAD_RE, PROFILE_ASK_FACT_VETO, TARGET_COUNTRY_KEYS, isLibraryQuestion, isProfileAsk, ASKS_TO_BE_TOLD_RE, NAMES_FACT_RE, asksUnnamedInterest, asksLivingCost, asksCareersOnly, careerFitHint, OTHER_FIELD_QUALIFIERS, WANTS_PICK_RE, fieldChoice, fieldHint, likingBefore, listedOptions } from "./classify.js";
 import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, talkAspect, talkLabel, talkPoints, fitsPage, pageEvidence, pageFiltersLine, pageSummaryText, type SiteSearch } from "../tools/navigate.js";
@@ -6229,6 +6230,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             }
             // 30 Dec (w17, F-16): an intake follow-up keeps the intake or deadline question and its country.
             if (!step) masked = (carryIntakeSubject(ownMasked, input.context ?? []) ?? masked).slice(0, MAX_STUDENT_TEXT);
+            // 31 Dec (w24): an exam ask after a chat about one country keeps that country (a closed name only); with two countries, a new one or a hard moment before it goes on its own.
+            if (!step && examAsk(ownMasked)) { const place = examAskCountry(input.context ?? []); masked = place === undefined ? ownMasked : `${ownMasked.trimEnd()} ${SIGNED_IN_CARRY}exam, studying in ${titleCase(place)})`; }
             let analystMarket: AnalystAsk | undefined;
             if (general && (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") &&
                 replyLangIs(langState.replyLang, "en")) {
