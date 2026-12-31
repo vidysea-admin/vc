@@ -14,7 +14,7 @@
  * Tested for English and Hindi/Hinglish only (spec scope item 13).
  */
 
-import { INTEREST_CATEGORY_IDS, QUEST_TASK_PATTERNS, VIDYSEA_RECIPES } from "../tools/navigate.js";
+import { INTEREST_CATEGORY_IDS, QUEST_TASK_PATTERNS, SECOND_ASK, VIDYSEA_RECIPES } from "../tools/navigate.js";
 import { HINDI_COURSE_COMPARE_LOCATION, NEXT_STEP_RE } from "../tools/catalog.js";
 import { EXTRA_DECIDE_PAGE_IDS } from "../tools/catalog.js";
 import { HARD_LINE_RE, HINGLISH_MARKERS, UNI_WORD_RE, fieldChoiceHint, sameYearsHint } from "./lang.js";
@@ -3094,14 +3094,15 @@ const DUE_WINDOWS: ReadonlyArray<readonly [RegExp, DueWindow]> = [
 const DUE_APPLICATION = new RegExp(`${L}(?:applications?|apps?|आवेदन|एप्लीकेशन|एप्लिकेशन|एप्लीकेशंस)${R}`, "iu");
 const DUE_WORD = new RegExp(`${L}(?:due|deadlines?|last\\s+dates?|ड्यू|डेडलाइन|अंतिम\\s*तिथि|लास्ट\\s*डेट)${R}`, "iu");
 const DUE_MINE = new RegExp(`${L}(?:my|mine|meri|mera|mere|apni|apne|मेरी|मेरा|मेरे|अपनी|अपने)${R}|\\bdo\\s+i\\s+have\\b`, "iu");
-const DUE_ADVICE = new RegExp(`${L}(?:if|how(?!\\s+many)|miss\\w*|extend\\w*|extension|happens?|polic\\w*|why|plan\\w*|manage|avoid|kaise|kyun|kyu|कैसे|क्यों)${R}`, "iu");
+const DUE_ADVICE = new RegExp(`${L}(?:if|how(?!\\s+many)|miss\\w*|extend\\w*|extension|happens?|polic\\w*|why|plan\\w*|manage|avoid|not|nahin?|kaise|kyun|kyu|कैसे|क्यों|नहीं)${R}`, "iu");
 export const namesApplication = (text: string): boolean => DUE_APPLICATION.test(text.normalize("NFC"));
 export function ownDueAsk(text: string): DueWindow | undefined {
   // Review (31 Dec): a greeting in front and a "please" or "thanks" at the end are no second sentence.
   const t = text.normalize("NFC").trim().replace(/^(?:hi|hii|hello|hey|ok|okay|namaste|नमस्ते|please|pls)[\s,!.]+/iu, "").replace(/[\s,]+(?:please|pls|thanks|thank\s+you)\s*[?.!]*$/iu, "");
-  if (t.length > 120 || /[,;]/u.test(t) || DEADLINE_FEELING.test(t) || DUE_ADVICE.test(t) || !DUE_APPLICATION.test(t) || !DUE_WORD.test(t) || !DUE_MINE.test(t)) return undefined;
+  if (t.length > 120 || /[,;]/u.test(t) || DEADLINE_FEELING.test(t) || DUE_ADVICE.test(t) || SECOND_ASK.test(t) || !DUE_APPLICATION.test(t) || !DUE_WORD.test(t) || !DUE_MINE.test(t)) return undefined;
   const said = DUE_WINDOWS.filter(([re]) => re.test(t)).map(([, w]) => w);
-  return said.includes("month") && said.includes("next_month") ? "two_months" : said.includes("two_weeks") ? "two_weeks" : said[0];
+  // Two different windows ("this month or next week") are answered with both months, which hold them; the heading says so.
+  return said.includes("two_weeks") && said.every((w) => w === "two_weeks" || w === "week") ? "two_weeks" : new Set(said).size > 1 ? "two_months" : said[0];
 }
 export const DUE_HEAD: Readonly<Record<DueWindow, Readonly<Record<"en" | "hi-Latn" | "hi", string>>>> = {
   month: { en: "Your applications due this month on Vidysea:", "hi-Latn": "Vidysea par is mahine aapki applications ki last date:", hi: "Vidysea पर इस महीने आपकी एप्लीकेशन की आखिरी तारीख:" },
@@ -3126,6 +3127,15 @@ export const DUE_NO_DATE_THEN: Readonly<Record<DueWindow, Readonly<Record<"en" |
   week: { en: "I can't see a deadline date for this week in what Vidysea sent me about this.", "hi-Latn": "Vidysea se mili jaankari mein iske liye is hafte ki koi deadline nahi dikh rahi.", hi: "Vidysea से मिली जानकारी में इसके लिए इस हफ्ते की कोई डेडलाइन नहीं दिख रही।" },
 };
 export const DUE_NEXT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = { en: "The next date in your record:", "hi-Latn": "Aapke record mein agli date:", hi: "आपके रिकॉर्ड में अगली तारीख:" };
+/** Second review (31 Dec): the ask names a university, programme or country that no application row holds ("my Oxford applications", "… due this month in Germany"): the name is not found, and the answer says it covers all of them. */
+const DUE_NAME: readonly RegExp[] = [/\bmy\s+([^.?!,;]{2,60}?)\s+applications?\b/iu, /\b(?:in|at|for|to)\s+(?!(?:this|next|the|my|vidysea|coming|two|all|be|have|\d)\b)([\p{L}][\p{L}.&'’-]{2,40})/iu, /(?<![\p{L}\p{M}])(?:meri|mera|mere|मेरी|मेरा|मेरे)\s+([^.?!।,;]{2,60}?)\s+(?:wal[aei]|वाल[ाीे])\s+(?:applications?|एप्लीकेशन|एप्लिकेशन|आवेदन)/iu];
+const DUE_NAME_GENERIC = /^(?:all|any|open|pending|saved|submitted|draft|current|active|other|upcoming|university|universities|college|colleges|course|courses|programme|programmes|program|programs|master'?s?|bachelor'?s?|vidysea|study|abroad|first|last|remaining|new|which|that|are|due|of|the|own|foreign|total|kaun|kaunsi|konsi|kitni|saari|sari|sabhi|sab|si|kaunsi|कौन|सी|सारी|सभी|कितनी)$/iu;
+export const dueAskNames = (text: string): boolean => DUE_NAME.some((re) => (re.exec(text.normalize("NFC"))?.[1] ?? "").split(/\s+/u).some((w) => w.length > 2 && !DUE_NAME_GENERIC.test(w)));
+export const DUE_NAME_NOT_FOUND: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = {
+  en: "I can't match the name in your question to an application Vidysea sent me, so this covers all your applications.",
+  "hi-Latn": "Aapke sawal ka naam Vidysea se mili kisi application se nahi mila, isliye yeh jawab aapki saari applications ke liye hai.",
+  hi: "आपके सवाल का नाम Vidysea से मिली किसी एप्लीकेशन से नहीं मिला, इसलिए यह जवाब आपकी सभी एप्लीकेशन के लिए है।",
+};
 /** The applications whose record holds no readable deadline: named, so the student can look them up. */
 export const dueUndatedLine = (names: readonly string[], lang: "en" | "hi-Latn" | "hi"): string => {
   const shown = names.slice(0, 3).join("; "), more = names.length - 3;
@@ -3134,6 +3144,8 @@ export const dueUndatedLine = (names: readonly string[], lang: "en" | "hi-Latn" 
     : `There is no clear deadline date in your record for: ${shown}${more > 0 ? ` and ${more} more` : ""}. Please check that on your applications page.`;
 };
 /** The line when the site proved the student has no applications. */
+/** 31 Dec (review): the site sent no applications list and did not prove it empty: neither "none" nor a general answer. */
+export const APPLICATIONS_NOT_SENT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = { en: "I can't see any application in the part of your Vidysea records the site sent me, so I can't tell what is due. The Applications page shows them all.", "hi-Latn": "Site ne aapke Vidysea records ka jo hissa bheja, usmein koi application nahi dikh rahi, isliye deadline yahan se nahi pata chalti. Applications page par sab dikhti hain.", hi: "साइट ने आपके Vidysea रिकॉर्ड का जो हिस्सा भेजा, उसमें कोई एप्लीकेशन नहीं दिख रही, इसलिए डेडलाइन यहाँ से पता नहीं चलती। एप्लीकेशन वाले पेज पर सब दिखती हैं।" };
 export const NO_APPLICATIONS_LINE: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = { en: "You have no applications on Vidysea yet.", "hi-Latn": "Vidysea par abhi aapki koi application nahi hai.", hi: "Vidysea पर अभी आपकी कोई एप्लीकेशन नहीं है।" };
 export const DEADLINE_ROWS_SHOWN = 8;
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -4763,6 +4775,27 @@ export const PREP_DISTRESS_RE = /\b(?:fail\w*|worthless|hopeless|useless|give\s+
 /** r39: crisis, stress or distress words in the student's own ask. */
 export function distressAsk(text: string): boolean {
   return crisisGuard(text).level !== "none" || stressSignal(text) || PREP_DISTRESS_RE.test(text.normalize("NFC"));
+}
+/**
+ * 31 Dec (second review): being bullied, ragged, touched, threatened or pressed by someone, told in the student's own words in English, Hinglish or Hindi. Only read on EARLIER messages, to choose the
+ * caring reply when the student then asks for a person; a false hit costs a kinder reply, a miss costs a dry one. "Nobody bullies me" is not this. Hindi and Hinglish not human-vetted.
+ */
+const HURT_ACT_EN = "bull(?:y|ies|ied|ying)|harass\\w*|teas(?:e|es|ed|ing)|rag(?:s|ged|ging)|abus\\w*|molest\\w*|touch(?:e[ds]|ing)?|threaten\\w*|blackmail\\w*|stalk\\w*|grop\\w*";
+const HURT_TOLD: readonly RegExp[] = [
+  new RegExp(`\\b(?:${HURT_ACT_EN})\\s+(?:me|us)\\b`, "iu"),
+  new RegExp(`\\bi\\s*(?:['’]?m|am|was|have\\s+been|['’]?ve\\s+been|get|got|keep\\s+getting|feel)\\s+(?:(?:being|getting|always|often|also|still|sexually)\\s+){0,2}(?:bullied|harassed|teased|ragged|abused|molested|touched|threatened|blackmailed|stalked|groped)\\b`, "iu"),
+  /\b(?:mujhe|mujhko|mujhse|mere|meri|hame|hamein|humein)\b[^.?!\n]{0,80}\b(?:bully|bullying|ragging|ched\w*|chhed\w*|(?:galat|gande|gandi)\s+(?:tar[ai]h\w*|tareeke|tarike|jagah|kaam|harkat\w*)|chh?oo\w*|chh?u(?:a|aa|ya|te|ta|ti|na|ne|kar|liya|diya)|dhamk\w*|blackmail\w*|zabar?dasti|jabar?dasti|sata(?:te|ta|ti|ya|yi)|(?:tang|pareshan)\s+(?:kar(?:te|ta|ti|ke|ne)|kiya|kar\s+rah\w*))\b/iu,
+  /\b(?:bully(?:ing)?|ragging|chhed\w*|ched\w*|zabar?dasti|jabar?dasti)\b[^.?!\n]{0,40}\b(?:mere\s+saa?th|mujhe|mujhse)\b/iu,
+  /(?:मुझे|मुझको|मुझसे|मेरे|मेरी|हमें|हमको)(?![\p{L}\p{M}])[^।?!\n]{0,80}(?:बुली|रैगिंग|छेड़|छेड|छुआ|छुए|छूता|छूते|छूती|छूने|छू\s*(?:लिया|दिया|रह)|धमक|ब्लैकमेल|ज़बरदस्ती|जबरदस्ती|सताता|सताते|सताती|सताया|गलत\s+(?:तरीके|तरह|जगह|काम|हरकत)|ग़लत\s+(?:तरीके|तरह|जगह|काम|हरकत)|(?:परेशान|तंग)\s+(?:करता|करते|करती|किया|कर\s+रह))/u,
+  /(?:बुली|रैगिंग|छेड़|छेड|ज़बरदस्ती|जबरदस्ती)[^।?!\n]{0,40}(?:मेरे\s+साथ|मुझे|मुझसे)/u,
+];
+/** What "bothers" the student is a choice, an exam or a subject, not a person: only when that word stands right before "mujhe" or right before "pareshan" ("exam ke time bacche mujhe tang karte hain" stays a person). */
+const BOTHER_THING = "(?:\\b(?:decision|choice|exam\\w*|marks|subjects?|maths?|science|career|padh?ai|result\\w*|sawal|confusion|question|fees?)\\b|(?:फ़ैसला|फैसला|परीक्षा|मार्क्स|अंक|विषय|गणित|साइंस|करियर|पढ़ाई|रिजल्ट|रिज़ल्ट|सवाल|फीस|फ़ीस))";
+const BOTHERED_BY_THING = new RegExp(`${BOTHER_THING}\\s+(?:(?:bahut|kaafi|kafi|abhi|bhi|बहुत|काफ़ी|काफी|भी)\\s+){0,2}(?:tang|pareshan|परेशान|तंग)`, "iu");
+const THING_BEFORE = new RegExp(`${BOTHER_THING}\\s+(?:(?:bahut|kaafi|kafi|abhi|bhi|बहुत|काफ़ी|काफी|भी)\\s+)?$`, "iu");
+export function toldHurt(text: string): boolean {
+  const t = (text ?? "").slice(0, 2000).normalize("NFC").replace(/\b(?:nobody|no\s+one|never|kabhi\s+(?:kisi\s+ne\s+)?nahi|koi\s+(?:nahi|bhi\s+nahi))\s+(?:has\s+)?(?:\w+\s+)?(?:bull\w*|teas\w*|touch\w*|harass\w*|threaten\w*)\s+me\b/giu, " ");
+  return HURT_TOLD.some((re) => { const m = re.exec(t); return m !== null && !(/(?:pareshan|tang|परेशान|तंग)/iu.test(m[0]) && (BOTHERED_BY_THING.test(m[0]) || THING_BEFORE.test(t.slice(Math.max(0, m.index - 60), m.index)))); });
 }
 /**
  * r39 (13 Dec, r38 grade): a bare difficulty ask ("is it hard?", "mushkil hai kya?", "क्या यह मुश्किल है?") after an exam question went out with
