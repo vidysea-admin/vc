@@ -119,6 +119,11 @@ test("w28 S-25: the list is given once in a talk; asked again, the careers are n
       assert.match((await say({ text, facts: LIVE, over: CAREERS, messages: [{ role: "assistant", text: "Pilot, Drone and robotics engineering and Software development are careers." }, { role: "user", text: first.message }] })).message, /\n- Pilot: /u);
     }
   }
+  // two careers are joined without a comma (review)
+  for (const [lang, want] of [["en", /: Pilot and Drone and robotics engineering\. Career/u], ["hi-Latn", /: Pilot aur Drone aur robotics engineering\. Know/u], ["hi", /: पायलट और ड्रोन और रोबोटिक्स इंजीनियरिंग। Know/u]] as const) {
+    const two = toldCareerItems(LIVE, "pilot", lang)!.slice(0, 2), l = toldListText("", lang, [], two);
+    assert.match(toldListText("", lang, [{ role: "assistant", text: l }], two), want);
+  }
   const hi = toldCareerItems(LIVE, "pilot", "hi")!, none = "आपने अभी कोई PathLynks असेसमेंट पूरा नहीं किया है, इसलिए दिखाने के लिए नतीजे नहीं हैं।", list = toldListText(none, "hi", [], hi);
   assert.ok(list.startsWith("आपने अभी कोई PathLynks असेसमेंट पूरा नहीं किया है। अभी मैच सूची नहीं बनी है"), list);
   assert.equal(toldListText(none, "hi", [{ role: "assistant", text: list }], hi), "यह भी सिर्फ़ आपकी बताई बातों से है, असेसमेंट से नहीं: पायलट, ड्रोन और रोबोटिक्स इंजीनियरिंग, और सॉफ्टवेयर डेवलपमेंट। Know Yourself में Career Interest इन्हें छाँटने में मदद करेगा: उससे पता चलता है कि आपको कैसा काम पसंद आएगा।\n\nइनमें से आप पहले कौन सा देखना चाहेंगे?");

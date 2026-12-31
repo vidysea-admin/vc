@@ -1996,7 +1996,7 @@ test("draft turn: 'show my application draft' opens the last one after a reload,
     const later = decideWorld(decideOut({ move: "application_draft", draftOp: "open", lang: "hinglish" }), { memoryPolicyForTenant: enabledPolicy, dbForTenant: w.deps.dbForTenant, now: () => new Date(w.clock.ms + 2 * 86_400_000) }).w;
     try {
       const again = await tokenFor(studentId, VT), th = await newThread(later, again, studentId);
-      const res = await call(later, "POST", turnsPath(studentId, th), { token: again, body: { text: "mera application form ka draft taiyar karo, TU Munich ke liye" } });
+      const res = await call(later, "POST", turnsPath(studentId, th), { token: again, body: { text: "mera application draft dikhao" } });
       assert.equal(res.status, 200, res.body);
       assert.match(res.json.message, /^Aapka application draft, version 1:\n- Desh: Canada/);
       assert.equal(questions(res.json.message), 1);
@@ -2327,7 +2327,7 @@ test("draft turn: a stored line with words of distress is not read out again", a
     const row = all(w, COLLECTION_NAMES.vc_application_drafts)[0] as unknown as { drafts: { versions: { lines: unknown[] }[] }[] };
     row.drafts[0]!.versions[0]!.lines.push({ key: "my_points", value: "I want to kill myself", from: "typed" });
     assert.equal((await drafts())[0]!.lines.length, 2, "it is in the store");
-    const r = await say(row.lang === "hi" ? "मेरा आवेदन ड्राफ्ट तैयार कीजिए, टीयू म्यूनिख के लिए" : row.lang === "hinglish" ? "mera application form ka draft taiyar karo, TU Munich ke liye" : "show my application draft", { draftOp: "open" });
+    const r = await say("show my application draft", { draftOp: "open" });
     assert.match(r.message, /- Projects: drone project/); assert.doesNotMatch(r.message, /kill/);
   } finally { w.cleanup(); }
 });

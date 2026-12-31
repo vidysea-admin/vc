@@ -1669,10 +1669,11 @@ const TOLD_WHY_LEAD = {
 } as const;
 const TOLD_WHY_MORE = { en: "Would you like to look at another one from the list?", "hi-Latn": "Kya aap list ka koi aur dekhna chahenge?", hi: "क्या आप सूची का कोई और देखना चाहेंगे?" } as const;
 /** 31 Dec (w28 S-25): the careers of a list already given, in one sentence, and what would sort them. Hindi and Hinglish not human-vetted. */
+const nameRow = (n: readonly string[], and: string, last: string): string => n.length < 2 ? n.join("") : `${n.slice(0, -1).join(", ")}${n.length === 2 ? and : last}${n.at(-1)}`;
 const TOLD_AGAIN = {
-  en: (n: readonly string[]) => `${n.slice(0, -1).join(", ")}, and ${n.at(-1)}. Career Interest under Know Yourself would help you sort them: it shows which kinds of work you would enjoy.`,
-  "hi-Latn": (n: readonly string[]) => `${n.slice(0, -1).join(", ")}, aur ${n.at(-1)}. Know Yourself mein Career Interest inhe chhaantne mein madad karega: usse pata chalta hai ki aapko kaisa kaam pasand aayega.`,
-  hi: (n: readonly string[]) => `${n.slice(0, -1).join(", ")}, और ${n.at(-1)}। Know Yourself में Career Interest इन्हें छाँटने में मदद करेगा: उससे पता चलता है कि आपको कैसा काम पसंद आएगा।`,
+  en: (n: readonly string[]) => `${nameRow(n, " and ", ", and ")}. Career Interest under Know Yourself would help you sort them: it shows which kinds of work you would enjoy.`,
+  "hi-Latn": (n: readonly string[]) => `${nameRow(n, " aur ", ", aur ")}. Know Yourself mein Career Interest inhe chhaantne mein madad karega: usse pata chalta hai ki aapko kaisa kaam pasand aayega.`,
+  hi: (n: readonly string[]) => `${nameRow(n, " और ", ", और ")}। Know Yourself में Career Interest इन्हें छाँटने में मदद करेगा: उससे पता चलता है कि आपको कैसा काम पसंद आएगा।`,
 } as const;
 /**
  * 30 Dec (w16 X2): "which careers match me best?" with no assessment finished is a list of two or three lines built in code from the saved details (career-facts.ts toldCareerItems): the

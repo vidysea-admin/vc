@@ -253,9 +253,17 @@ test("w28 T-09: a guest who chooses between science and commerce and says what t
     assert.doesNotMatch(all, /weak|kamzor|कमज़ोर|guarantee|you must|you should|zaroor|best stream|salary|naukri|chahte ho|sakte ho|karoge|chahti|चाहते हो|चाहती/iu, all);
     // a chip never brings the same card back
     for (const c of r.chips) assert.equal(streamLeanReply(c.ask, lang), undefined, c.ask);
-    // the checked maths line is not said a second time under the card
-    assert.equal(mathsNeedLine(q, lang), "", q);
   }
+});
+test("w28 T-09 (review): a student already in class 11, or one who asks whether maths is needed, is not given the first-choice card; class 11 as the class to come still is", () => {
+  for (const q of ["I am in class 11, science or commerce? I like business", "I'm in 11th, science or commerce, I like business", "main 11th mein hoon, science lu ya commerce, business pasand hai", "11th ke baad science ya commerce, mujhe business pasand hai", "after class 11 science or commerce, I like business",
+    "मैं 11वीं में हूँ, साइंस लूँ या कॉमर्स? मुझे बिज़नेस में रुचि है", "science or commerce, kya business ke liye maths chahiye", "science or commerce, do I have to take maths for business", "साइंस या कॉमर्स, क्या बिज़नेस के लिए गणित चाहिए"])
+    for (const lang of L3) assert.equal(streamLeanReply(q, lang), undefined, q);
+  for (const q of ["11th mein science lu ya commerce, mujhe business pasand hai", "Science or commerce in class 11? I like business", "11वीं में साइंस लूँ या कॉमर्स? मुझे बिज़नेस में रुचि है"]) for (const lang of L3) assert.ok(streamLeanReply(q, lang), q);
+});
+test("w28 T-09 (review): biology with hard maths is not sent towards maths", () => {
+  for (const lang of L3) { const r = streamLeanReply("Science or commerce, I like biology but maths is hard for me", lang)!; assert.doesNotMatch(r.text, /PCMB|पीसीएमबी/u, r.text); assert.match(r.text, /PCB is physics|PCB mein physics|पीसीबी में फ़िज़िक्स/u, r.text); assert.equal(lines(r.text).length, 2); }
+  assert.match(streamLeanReply("Science or commerce? I love biology", "en")!.text, /PCMB/u);
 });
 test("w28 T-09: the card names the student's own interest and what leaving maths closes", () => {
   const t = guestFixedReply(T09, "hi-Latn")!;

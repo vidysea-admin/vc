@@ -1358,7 +1358,12 @@ function pairOpenLead(pair: readonly CuratedFigure[], level: PairLevel, lang: La
   const amt = (f: CuratedFigure): string => `${{ en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang]} ₹${lakhs(livingOf(f))} ${lang === "hi" ? "लाख" : "lakh"}`;
   const nine = (f: CuratedFigure): string => f.id === "uk_living_funds" ? dmy(" (9 months, outside London)", " (9 mahine, London ke bahar)", " (9 महीने, लंदन के बाहर)", lang) : "";
   const de = pair.findIndex((f) => f.id === "de_blocked_account"), i = de >= 0 ? de : lowerLiving(pair), a = pair[i]!, b = pair[1 - i]!;
-  const cost = de >= 0 ? dmy(`${n(a)} is strong on cost: its state universities mostly charge no tuition. For the first year's living costs you show ${amt(a)} there, against ${amt(b)} in ${n(b)}${nine(b)}.`,
+  // 31 Dec (review): where the other country asks for less living money, Germany is good on tuition only, never "on cost".
+  const less = de >= 0 && lowerLiving(pair) !== i;
+  const cost = less ? dmy(`${n(a)} is strong on tuition: its state universities mostly charge no tuition. For living costs ${n(b)} asks you to show less: ${amt(b)} for the first year${nine(b)}, against ${amt(a)} for ${n(a)}.`,
+      `Tuition fee ke hisaab se ${n(a)} achha hai: wahan ki state universities mein zyadatar tuition fee nahi lagti. Rehne ke kharche ke liye ${n(b)} mein kam dikhana hota hai: pehle saal ke liye ${amt(b)}${nine(b)}, jabki ${n(a)} mein ${amt(a)}.`,
+      `ट्यूशन फीस के हिसाब से ${n(a)} अच्छा है: वहाँ की सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं लगती। रहने के खर्च के लिए ${n(b)} में कम दिखाना होता है: पहले साल के लिए ${amt(b)}${nine(b)}, जबकि ${n(a)} में ${amt(a)}।`, lang)
+    : de >= 0 ? dmy(`${n(a)} is strong on cost: its state universities mostly charge no tuition. For the first year's living costs you show ${amt(a)} there, against ${amt(b)} in ${n(b)}${nine(b)}.`,
       `Kharche ke hisaab se ${n(a)} achha hai: wahan ki state universities mein zyadatar tuition fee nahi lagti. Pehle saal ke rehne ke kharche ke liye wahan ${amt(a)} dikhane hote hain, ${n(b)} mein ${amt(b)}${nine(b)}.`,
       `खर्च के हिसाब से ${n(a)} अच्छा है: वहाँ की सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं लगती। पहले साल के रहने के खर्च के लिए वहाँ ${amt(a)} दिखाने होते हैं, ${n(b)} में ${amt(b)}${nine(b)}।`, lang)
     : livingAlike(pair) ? dmy(`Living costs are about the same: you show ${amt(pair[0]!)} for the first year in ${n(pair[0]!)}${nine(pair[0]!)} and ${amt(pair[1]!)} in ${n(pair[1]!)}${nine(pair[1]!)}.`,
@@ -1367,9 +1372,9 @@ function pairOpenLead(pair: readonly CuratedFigure[], level: PairLevel, lang: La
     : a.id === "uk_living_funds" ? dmy(`The UK asks you to show less for living costs: ${amt(a)}${nine(a)}, against ${amt(b)} for the first year in ${n(b)}.`,
       `${n(a)} mein rehne ke kharche ke liye kam dikhana hota hai: ${amt(a)}${nine(a)}, jabki ${n(b)} mein pehle saal ke liye ${amt(b)}.`,
       `${n(a)} में रहने के खर्च के लिए कम दिखाना होता है: ${amt(a)}${nine(a)}, जबकि ${n(b)} में पहले साल के लिए ${amt(b)}।`, lang)
-    : dmy(`${n(a)} costs less to live in: you show ${amt(a)} for the first year's living costs there, against ${amt(b)} for ${n(b)}${nine(b)}.`,
-      `${n(a)} mein rehna sasta hai: wahan pehle saal ke rehne ke kharche ke liye ${amt(a)} dikhane hote hain, ${n(b)} mein ${amt(b)}${nine(b)}.`,
-      `${n(a)} में रहना सस्ता है: वहाँ पहले साल के रहने के खर्च के लिए ${amt(a)} दिखाने होते हैं, ${n(b)} में ${amt(b)}${nine(b)}।`, lang);
+    : dmy(`By the official figures, ${n(a)} costs less to live in: ${amt(a)} for the first year, against ${amt(b)} for ${n(b)}${nine(b)}.`,
+      `Official figures ke hisaab se ${n(a)} mein rehna sasta hai: pehle saal ke liye ${amt(a)}, jabki ${n(b)} mein ${amt(b)}${nine(b)}.`,
+      `सरकारी आँकड़ों के हिसाब से ${n(a)} में रहना सस्ता है: पहले साल के लिए ${amt(a)}, जबकि ${n(b)} में ${amt(b)}${nine(b)}।`, lang);
   const tuition = de >= 0 ? "" : dmy("Tuition varies, so compare it course by course.", "Tuition fee har course mein alag hoti hai, isliye course dekhkar compare kijiye.", "ट्यूशन फीस हर कोर्स में अलग होती है, इसलिए कोर्स देखकर तुलना कीजिए।", lang);
   // 31 Dec (w24, T-12): where the work period is the same in both, it is said as the same, never as a difference.
   const months = pair.map((f) => PICK_MONTHS(f.id)[level]), both = stayLenBoth(pair, level, lang), [x, y] = months[0]! > months[1]! ? [pair[0]!, pair[1]!] : [pair[1]!, pair[0]!];
@@ -3466,7 +3471,7 @@ export function docsLanguageAsk(modelAsk: string | undefined, told: string, lang
 }
 /** 31 Dec (w28, S-13): the documents reply named a language test and the buttons (IELTS or TOEFL, German test, not decided) stayed, but the model's own question under them was cut (the answer already held it, or the reply was too long
  *  for it). This is the one question that fits those buttons, with the buttons. */
-export function docsTestChoiceAsk(lang: Lang): { ask: string; chips: { label: string; ask: string }[] } {
+function docsTestChoiceAsk(lang: Lang): { ask: string; chips: { label: string; ask: string }[] } {
   const ask = dmy("Which language test are you planning: English (IELTS or TOEFL) or German?", "Aap kaun sa language test dene ka plan bana rahe hain: English (IELTS ya TOEFL) ya German?", "आप कौन सा भाषा टेस्ट देने की सोच रहे हैं: अंग्रेज़ी (आईईएलटीएस या टोफेल) या जर्मन?", lang);
   const chips = ({ en: [["IELTS or TOEFL", "I am planning IELTS or TOEFL"], ["German language test", "I am planning a German language test"], ["Not decided yet", "I have not decided on a language test yet"]],
     "hi-Latn": [["IELTS ya TOEFL", "Main IELTS ya TOEFL ka plan bana raha hoon"], ["German language test", "Main German language test ka plan bana raha hoon"], ["Abhi tay nahi kiya", "Maine abhi language test tay nahi kiya"]],
@@ -3476,12 +3481,21 @@ export function docsTestChoiceAsk(lang: Lang): { ask: string; chips: { label: st
 /** 31 Dec (w28, S-13): the question that asks for the intake (a saved intake is never asked again, whatever the model wrote). */
 export const ASKS_INTAKE = /intake|इनटेक|(?:which|what)\s+(?:month|semester|term|season)|kis\s+(?:month|semester)|kab\s+(?:se\s+)?(?:start|shuru)|कब\s+(?:से\s+)?(?:शुरू|स्टार्ट)/iu;
 /** The next useful question once the intake is known: whether the APS certificate is in hand (it takes weeks), with its buttons. */
-export function apsReadyAsk(lang: Lang): { ask: string; chips: { label: string; ask: string }[] } {
+function apsReadyAsk(lang: Lang): { ask: string; chips: { label: string; ask: string }[] } {
   const ask = dmy("Do you already have the APS certificate, or has it not been started yet?", "Kya aapke paas APS certificate hai, ya abhi shuru nahi kiya?", "क्या आपके पास APS सर्टिफ़िकेट है, या अभी शुरू नहीं किया?", lang);
   const chips = ({ en: [["I have the APS certificate", "I already have the APS certificate"], ["APS is in progress", "My APS certificate is in progress"], ["Not started yet", "I have not started the APS certificate yet"]],
     "hi-Latn": [["APS certificate hai", "Mere paas APS certificate hai"], ["APS chal raha hai", "Mera APS certificate process mein hai"], ["Abhi shuru nahi kiya", "Maine APS certificate abhi shuru nahi kiya"]],
     hi: [["APS सर्टिफ़िकेट है", "मेरे पास APS सर्टिफ़िकेट है"], ["APS प्रक्रिया में है", "मेरा APS सर्टिफ़िकेट प्रक्रिया में है"], ["अभी शुरू नहीं किया", "मैंने APS सर्टिफ़िकेट अभी शुरू नहीं किया"]] } as const)[lang].map(([label, a]) => ({ label, ask: a }));
   return { ask, chips };
+}
+/** 31 Dec (w28 review, S-13): a test the student has named; "language requirements" alone names none. */
+const NAMED_TEST = /(?<![\p{L}\p{M}])(?:ielts|toefl|pte|duolingo|testdaf|goethe|dsh|dsd|(?:english|german)\s+(?:language\s+)?test)(?![\p{L}\p{M}])|आईईएलटीएस|टोफेल|(?:अंग्रेज़ी|अंग्रेजी|जर्मन)\s+(?:भाषा\s+)?(?:का\s+)?टेस्ट/iu;
+const NAMED_APS = /(?<![\p{L}\p{M}])aps(?![\p{L}\p{M}])|एपीएस/iu;
+/** The one question still open under our own Germany documents or steps, never one the student has already answered: which test (only when the model's buttons were about a test), else the APS certificate; undefined when both were
+ *  spoken of. `told` = the student's own messages and saved details. */
+export function docsOpenAsk(told: string, testButtons: boolean, lang: Lang): { ask: string; chips: { label: string; ask: string }[] } | undefined {
+  const said = told.normalize("NFC");
+  return testButtons && !NAMED_TEST.test(said) ? docsTestChoiceAsk(lang) : NAMED_APS.test(said) ? undefined : apsReadyAsk(lang);
 }
 /** The student asks to hear it again: nothing is left out of that reply. */
 const REPEAT_ASK = /(?<![\p{L}\p{M}])(?:again|repeat|once\s+more|one\s+more\s+time|dobara|dubara|phir\s+se|fir\s+se|ek\s+baar\s+aur)(?![\p{L}\p{M}])|फिर\s*से|फ़िर\s*से|दोबारा|दुबारा|एक\s+बार\s+और|फिर\s+बताइए/iu;

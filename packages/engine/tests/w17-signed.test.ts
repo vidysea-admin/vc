@@ -155,8 +155,8 @@ test("w28 S-13: no saved intake keeps the intake question", async () => {
   assert.match(r.message, /Which intake/u, r.message);
 });
 test("w28 S-13: the documents list never leaves the language-test buttons without their question", async () => {
-  // the student has spoken of a test before, so the fixed "have you taken it" card is not used and only the model's question could close the reply
-  const msgs = [{ role: "user" as const, text: `${STEPS} I may take IELTS.` }, { role: "assistant" as const, text: "Applying to a German university from India, step by step: 1. Pick the course." }];
+  // the student has spoken of the language proof before (no test named), so the fixed "have you taken it" card is not used and only the model's question could close the reply
+  const msgs = [{ role: "user" as const, text: `${STEPS} And what about the language requirement?` }, { role: "assistant" as const, text: "Applying to a German university from India, step by step: 1. Pick the course." }];
   const ask = "Which language test are you planning?";
   for (const [lang, text, want, chip] of [["en", "What documents do I need?", /Which language test are you planning: English \(IELTS or TOEFL\) or German\?$/u, /IELTS or TOEFL/u],
     ["hi-Latn", "Germany ke liye kaunse documents chahiye masters ke liye?", /language test dene ka plan bana rahe hain: English \(IELTS ya TOEFL\) ya German\?$/u, /IELTS ya TOEFL/u],
@@ -166,4 +166,25 @@ test("w28 S-13: the documents list never leaves the language-test buttons withou
     assert.equal(ONE_Q(r.message), 1, `${lang}\n${r.message}`);
     assert.match(r.ui, chip, `${lang} ${r.ui}`);
   }
+});
+test("w28 S-13 (review): a test or an APS certificate the student has already named is not asked about again, three languages", async () => {
+  const ask = "Which language test are you planning?", cut = { answer: `${ask} You need transcripts and a language score.`, inScope: true, ask, options: ["IELTS or TOEFL", "German language test", "Not decided yet"] };
+  const talk = (words: string) => [{ role: "user" as const, text: `${STEPS} ${words}` }, { role: "assistant" as const, text: "Applying to a German university from India, step by step: 1. Pick the course." }];
+  for (const [lang, text, aps] of [["en", "What documents do I need?", /APS certificate, or has it not been started yet\?$/u], ["hi-Latn", "Germany ke liye kaunse documents chahiye masters ke liye?", /APS certificate hai, ya abhi shuru nahi kiya\?$/u], ["hi", "जर्मनी में मास्टर्स की पढ़ाई के लिए कौन से दस्तावेज़ चाहिए", /APS सर्टिफ़िकेट है, या अभी शुरू नहीं किया\?$/u]] as const) {
+    const a = await say({ text, facts: W28_FACTS, messages: talk("I have taken IELTS, 7.5."), lang, model: cut });
+    assert.match(a.message, aps, `${lang}\n${a.message}`); assert.match(a.ui, /APS/u, a.ui); assert.doesNotMatch(a.ui, /IELTS or TOEFL|IELTS ya TOEFL|आईईएलटीएस या टोफेल/u, a.ui);
+    const b = await say({ text, facts: W28_FACTS, messages: talk("I have taken IELTS, 7.5, and my APS certificate is ready."), lang, model: cut });
+    assert.doesNotMatch(b.message, /not been started yet|shuru nahi kiya|शुरू नहीं किया|Which language test|kaun sa language test|कौन सा भाषा टेस्ट/u, `${lang}\n${b.message}`);
+    assert.doesNotMatch(b.ui, /IELTS or TOEFL|IELTS ya TOEFL|आईईएलटीएस या टोफेल/u, b.ui);
+  }
+});
+test("w28 S-13 (review): the documents list never asks for an intake that is saved, and the steps never ask about an APS certificate already told", async () => {
+  const intake = { answer: "You need transcripts and a language score.", inScope: true, ask: "Which intake are you planning to target?", options: ["Winter intake", "Summer intake", "Not sure yet"] };
+  const talk = [{ role: "user" as const, text: `${STEPS} I have taken IELTS, 7.5.` }, { role: "assistant" as const, text: "Applying to a German university from India, step by step: 1. Pick the course." }];
+  const r = await say({ text: "What documents do I need?", facts: W28_FACTS, messages: talk, model: intake });
+  assert.doesNotMatch(r.message, /Which intake/u, r.message); assert.match(r.message, /APS certificate, or has it not been started yet\?$/u, r.message); assert.doesNotMatch(r.ui, /Winter intake/u, r.ui);
+  const free = await say({ text: "What documents do I need?", facts: [told("target_country", "Germany")], messages: talk, model: intake });
+  assert.match(free.message, /Which intake/u, "with no saved intake the question stays");
+  const steps = await say({ text: STEPS, facts: W28_FACTS, messages: [{ role: "user", text: "My APS certificate is ready." }, { role: "assistant", text: "Good to know." }], model: intake });
+  assert.doesNotMatch(steps.message, /not been started yet|Which intake/u, steps.message); assert.doesNotMatch(steps.ui, /Winter intake/u, steps.ui);
 });

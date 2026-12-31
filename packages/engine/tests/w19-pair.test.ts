@@ -85,12 +85,12 @@ for (const lang of LANGS) for (const [dn, decide] of DEC) test(`w19 T-12: ${lang
 });
 test("w19 T-12: the lead is true for the pair and derived from the tables", async () => {
   const o = await guest(OPEN.en, []);
-  assert.match(head(o.message).split("\n")[0]!, /^Canada costs less to live in: you show about ₹15\.1 lakh for the first year's living costs there, against about ₹17\.9 lakh for Australia\. Tuition varies, so compare it course by course\. After the degree you can work for up to 3 years in both\.$/u); // 31 Dec (w28, changed on purpose): a verdict with its figures, "living costs"
+  assert.match(head(o.message).split("\n")[0]!, /^By the official figures, Canada costs less to live in: about ₹15\.1 lakh for the first year, against about ₹17\.9 lakh for Australia\. Tuition varies, so compare it course by course\. After the degree you can work for up to 3 years in both\.$/u); // 31 Dec (w28, changed on purpose): a verdict with its figures, "living costs"
   const u = await guest("Compare masters in computer science in the UK and Canada for an Indian student", []);
   assert.match(head(u.message).split("\n")[0]!, /After the degree you can work longer in Canada: up to 3 years, against 18 months in the UK\.$/u, u.message);
   assert.match(head(u.message), /\nUK: many master's courses are 1 year of full-time study; then a Graduate visa of 18 months\.\n/u, u.message);
   const ie = await guest("Compare masters in Ireland and Australia", []);
-  assert.match(head(ie.message).split("\n")[0]!, /^Ireland costs less to live in: .* After the degree you can work longer in Australia: 3 years, against up to 24 months in Ireland\.$/u, ie.message);
+  assert.match(head(ie.message).split("\n")[0]!, /^By the official figures, Ireland costs less to live in: .* After the degree you can work longer in Australia: 3 years, against up to 24 months in Ireland\.$/u, ie.message);
   assert.match(head(ie.message), /Ireland: a master's takes 1 to 2 years; then Stamp 1G for up to 24 months\./u, ie.message);
 });
 test("w19 T-12: no length for a bachelor's, and none for either country when Germany is one of them", async () => {
@@ -112,7 +112,7 @@ test("w19 T-12: the Australia fee cell says no range once, and is shorter", asyn
 });
 test("w19 T-12: a degree the code line does not cover keeps the old path", async () => {
   const o = await guest("Compare phd in Canada and Australia", []);
-  assert.doesNotMatch(o.message, /The real differences between the two|costs less to live in: you show/u, o.message);
+  assert.doesNotMatch(o.message, /The real differences between the two|By the official figures, /u, o.message);
 });
 
 // ---- T-23 ----
@@ -252,9 +252,9 @@ const w28Card = (a: string, b: string, level: "bachelor" | "master", lang: (type
   assert.ok(c, ask); return c.message.split("\n")[0]!;
 };
 test("w28 T-12: Canada and Australia, the opening line in three languages", () => {
-  assert.equal(w28Card("ca", "au", "master", "en"), "Canada costs less to live in: you show about ₹15.1 lakh for the first year's living costs there, against about ₹17.9 lakh for Australia. Tuition varies, so compare it course by course. After the degree you can work for up to 3 years in both.");
-  assert.equal(w28Card("ca", "au", "master", "hi-Latn"), "Canada mein rehna sasta hai: wahan pehle saal ke rehne ke kharche ke liye lagbhag ₹15.1 lakh dikhane hote hain, Australia mein lagbhag ₹17.9 lakh. Tuition fee har course mein alag hoti hai, isliye course dekhkar compare kijiye. Degree ke baad dono mein 3 saal tak kaam kar sakte hain.");
-  assert.equal(w28Card("ca", "au", "master", "hi"), "कनाडा में रहना सस्ता है: वहाँ पहले साल के रहने के खर्च के लिए लगभग ₹15.1 लाख दिखाने होते हैं, ऑस्ट्रेलिया में लगभग ₹17.9 लाख। ट्यूशन फीस हर कोर्स में अलग होती है, इसलिए कोर्स देखकर तुलना कीजिए। डिग्री के बाद दोनों में 3 साल तक काम कर सकते हैं।");
+  assert.equal(w28Card("ca", "au", "master", "en"), "By the official figures, Canada costs less to live in: about ₹15.1 lakh for the first year, against about ₹17.9 lakh for Australia. Tuition varies, so compare it course by course. After the degree you can work for up to 3 years in both.");
+  assert.equal(w28Card("ca", "au", "master", "hi-Latn"), "Official figures ke hisaab se Canada mein rehna sasta hai: pehle saal ke liye lagbhag ₹15.1 lakh, jabki Australia mein lagbhag ₹17.9 lakh. Tuition fee har course mein alag hoti hai, isliye course dekhkar compare kijiye. Degree ke baad dono mein 3 saal tak kaam kar sakte hain.");
+  assert.equal(w28Card("ca", "au", "master", "hi"), "सरकारी आँकड़ों के हिसाब से कनाडा में रहना सस्ता है: पहले साल के लिए लगभग ₹15.1 लाख, जबकि ऑस्ट्रेलिया में लगभग ₹17.9 लाख। ट्यूशन फीस हर कोर्स में अलग होती है, इसलिए कोर्स देखकर तुलना कीजिए। डिग्री के बाद दोनों में 3 साल तक काम कर सकते हैं।");
 });
 test("w28 T-12: every pair, level and language: no odd phrase, no tuition verdict but Germany's, every figure stands in the table, the same figures in all languages", async () => {
   const keys = Object.keys(W28_ID);
@@ -280,6 +280,8 @@ test("w28 T-12: every pair, level and language: no odd phrase, no tuition verdic
   for (const x of head(o.message).split("\n")[0]!.match(/₹[\d.]+/gu)!) assert.ok(table.includes(x), `${x}\n${o.message}`);
 });
 test("w28 T-12: Germany's line puts the tuition first and its living amount beside the other's", () => {
-  assert.equal(w28Card("de", "ie", "master", "en"), "Germany is strong on cost: its state universities mostly charge no tuition. For the first year's living costs you show about ₹11.8 lakh there, against about ₹9.9 lakh in Ireland. After the degree you can work longer in Ireland: up to 24 months, against up to 18 months in Germany.");
+  assert.equal(w28Card("de", "ie", "master", "en"), "Germany is strong on tuition: its state universities mostly charge no tuition. For living costs Ireland asks you to show less: about ₹9.9 lakh for the first year, against about ₹11.8 lakh for Germany. After the degree you can work longer in Ireland: up to 24 months, against up to 18 months in Germany.");
+  assert.match(w28Card("de", "ca", "master", "en"), /^Germany is strong on cost: its state universities mostly charge no tuition\. For the first year's living costs you show about ₹11\.8 lakh there, against about ₹15\.1 lakh in Canada\./u);
+  for (const lang of LANGS) assert.doesNotMatch(w28Card("ie", "de", "master", lang), /strong on cost|Kharche ke hisaab se|^खर्च के हिसाब से/u);
   assert.match(w28Card("de", "uk", "master", "en"), /After the degree you can work for up to 18 months in both\.$/u);
 });

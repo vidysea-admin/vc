@@ -1172,8 +1172,10 @@ export function namesTheTwo(message: string, lang: ReplyLang): string {
 export function withoutStrayWahi(message: string, lang: ReplyLang): string {
   return lang !== "hi-Latn" ? message : message.replace(/(^|[.!?]\s+|\n)Wahi\s+(science|commerce|arts)(?=\s+(?:stream\s+)?(?:mein|me|se)\s(?!jo\s))/gu, (_m, lead: string, w: string) => `${lead}${w[0]!.toUpperCase()}${w.slice(1)}`);
 }
-export function mathsNeedLine(question: string, lang: ReplyLang): string {
-  if (streamLean(question) !== undefined) return ""; // 31 Dec (w28): the checked card says the same fact itself
+/** `shown` is the reply this line would follow: under the checked science-or-commerce card (w28), which says how the streams differ itself, there is no such line. */
+export function mathsNeedLine(question: string, lang: ReplyLang, shown = ""): string {
+  const card = shown === "" ? undefined : streamLeanReply(question, lang);
+  if (card !== undefined && shown.includes(card.text)) return "";
   // Devanagari: "साइंस लूँ या कॉमर्स?" (the closed subject words of the shared reader are Latin only).
   const SC = "(?:साइंस|विज्ञान)", CO = "(?:कॉमर्स|कामर्स|वाणिज्य)", OR = "(?:या|बनाम)";
   const HI_CHOICE = new RegExp(`${SC}(?:\\s+[\\p{L}\\p{M}]+){0,2}\\s+${OR}\\s+${CO}|${CO}(?:\\s+[\\p{L}\\p{M}]+){0,2}\\s+${OR}\\s+${SC}`, "u");
@@ -1212,11 +1214,16 @@ const LEAN_INTERESTS: ReadonlyArray<{ kind: LeanKind; words: ReadonlySet<string>
   { kind: "bio", words: wordSet("medicine medical mbbs doctor nursing pharmacy मेडिकल मेडिसिन डॉक्टर डाक्टर नर्सिंग फार्मेसी"), label: { en: "medicine", hl: "medicine", hi: "मेडिसिन" } },
 ];
 type LeanMaths = "good" | "okay" | "weak" | "unsaid";
+const LEAN_IN_11 = /(?<![\p{L}\p{M}\d])(?:(?:i\s?a?'?m|already|studying|currently)\s+(?:already\s+)?(?:in\s+)?(?:an?\s+)?(?:class\s+)?11(?:th)?|after\s+(?:class\s+)?11(?:th)?|(?:class\s+)?11(?:th)?(?:\s+class)?\s+(?:(?:mein|me|main|ka|ki)\s+(?:student\s+)?(?:hoon|hun|hu|hoo|hon|padh\w*)|ke\s+baad)|(?:कक्षा\s+)?11(?:वीं|वी)?(?:\s+कक्षा)?\s+(?:(?:में|का|की)\s+(?:छात्र\s+|छात्रा\s+)?(?:हूँ|हूं|हू|पढ[\p{L}\p{M}]*)|के\s+बाद))(?![\p{L}\p{M}\d])/u;
+/** A part that asks about maths ("kya business ke liye maths chahiye") instead of telling something about the student. */
+const LEAN_ASKS = wordSet("kya is do does should will can chahiye क्या चाहिए");
 /** What a science-or-commerce message says about the student: the one kind of interest, its names, and how they put their maths. undefined = not this ask, or not sure. */
 function streamLean(question: string): { kind: LeanKind; labels: Words[]; maths: LeanMaths } | undefined {
   if (question.length > 200) return undefined;
   const t = leanNorm(question).replace(/जीव\s+विज्ञान/gu, "जीवविज्ञान").replace(/b\.\s?tech/gu, "btech").replace(/\//gu, " or ").replace(/&/gu, " and ").replace(/[-–—]/gu, " ").replace(/[?!.,;:।()"“”\n]/gu, " | ").replace(/\s+/gu, " ").trim()
     .replace(/not sure|dont know|pata nahi|samajh nahi aa rah[ai]|पता नहीं|समझ नहीं आ रह[ाी]/gu, "unsure").replace(/(?:after )?(?:class |कक्षा )?(?<![\d])(?:1[01](?: ?(?:th|वीं|वी))?|tenth|दसवीं)(?![\p{L}\p{M}\d%])(?: class)?(?: ke baad| के बाद)?/gu, " ");
+  // 31 Dec (review): already in class 11, or past it, is a change of stream, not this first choice ("11th mein science lun ya commerce" still is the first choice).
+  if (LEAN_IN_11.test(question.toLowerCase())) return undefined;
   const w = t.split(" ").filter((x) => x !== "");
   // The choice itself: one science word and one commerce word with "or" between them ("and" only when the message says it is torn between the two), nothing else in between.
   const s = w.findIndex((x) => LEAN_SCI.has(x)), c = w.findIndex((x) => LEAN_COM.has(x));
@@ -1238,6 +1245,7 @@ function streamLean(question: string): { kind: LeanKind; labels: Words[]; maths:
       if ((no && weak) || !saysMaths || liked.length > 0) return undefined;
       maths = "weak"; negated = true; continue;
     }
+    if (saysMaths && !okay && !good && !p.some((y) => LEAN_WANT.has(y)) && p.some((y) => LEAN_ASKS.has(y))) return undefined;
     if (saysMaths && maths !== "weak") maths = okay ? "okay" : good || p.some((y) => LEAN_WANT.has(y)) ? "good" : maths;
     if ((saysMaths || liked.length > 0) && !okay && !good && !p.some((y) => LEAN_WANT.has(y))) bare = true;
     for (const i of liked) found.add(i);
@@ -1258,7 +1266,7 @@ const LEAN_TEXT = {
     bio: (x: string) => `From what you say, Science with Biology (PCB) looks like the more direct path: you feel drawn to ${x}, and this is the usual way into medicine, nursing, pharmacy and biotech`,
     toScience: "Science (PCM) is the better fit if you feel drawn to engineering or technology, because it has maths and physics every day",
     toCommerce: "Commerce is the better fit if business interests you more; with maths and Informatics Practices it also leads to BCA and business-tech courses",
-    bioToCommerce: "Commerce is the better fit if business interests you more; there you study accountancy, business studies and economics", pcmb: "To keep engineering open as well, PCMB has maths along with biology",
+    bioToCommerce: "Commerce is the better fit if business interests you more; there you study accountancy, business studies and economics", pcmb: "To keep engineering open as well, PCMB has maths along with biology", pcb: "PCB is physics, chemistry and biology: maths is not one of its subjects, though physics uses some calculation",
     closes: "Leaving maths closes some doors: " },
   hl: { and: " aur ", yours: "Faisla aapka hai, bas yeh do baatein dekh lein:",
     commerce: (x: string, m: LeanMaths) => m === "weak" ? `Aapki baaton se Commerce zyada seedha raasta lagta hai: ${x} mein interest hai, aur kai schools mein commerce bina maths ke bhi milta hai`
@@ -1267,7 +1275,7 @@ const LEAN_TEXT = {
     bio: (x: string) => `Aapki baaton se Science with Biology (PCB) zyada seedha raasta lagta hai: aapka mann ${x} ki taraf hai, aur medicine, nursing, pharmacy aur biotech ka aam raasta yahi hai`,
     toScience: "Science (PCM) tab behtar hai jab engineering ya technology ki taraf mann ho, kyunki usme roz maths aur physics hota hai",
     toCommerce: "Commerce tab behtar hai jab business mein zyada interest ho; maths aur Informatics Practices ke saath wahan se BCA aur business-tech courses bhi khulte hain",
-    bioToCommerce: "Commerce tab behtar hai jab business mein zyada interest ho; wahan accountancy, business studies aur economics padhte hain", pcmb: "Engineering ka raasta bhi khula rakhna ho to PCMB mein biology ke saath maths bhi hota hai",
+    bioToCommerce: "Commerce tab behtar hai jab business mein zyada interest ho; wahan accountancy, business studies aur economics padhte hain", pcmb: "Engineering ka raasta bhi khula rakhna ho to PCMB mein biology ke saath maths bhi hota hai", pcb: "PCB mein physics, chemistry aur biology hote hain: maths alag subject nahi hai, bas physics mein thodi calculation hoti hai",
     closes: "Maths chhodne se kuch raaste band hote hain: " },
   hi: { and: " और ", yours: "फ़ैसला आपका है, बस ये दो बातें देख लें:",
     commerce: (x: string, m: LeanMaths) => m === "weak" ? `आपकी बातों से कॉमर्स ज़्यादा सीधा रास्ता लगता है: ${x} में रुचि है, और कई स्कूलों में कॉमर्स बिना गणित के भी मिलता है`
@@ -1276,7 +1284,7 @@ const LEAN_TEXT = {
     bio: (x: string) => `आपकी बातों से साइंस विद बायोलॉजी (पीसीबी) ज़्यादा सीधा रास्ता लगता है: आपका मन ${x} की तरफ़ है, और मेडिसिन, नर्सिंग, फार्मेसी और बायोटेक का आम रास्ता यही है`,
     toScience: "साइंस (पीसीएम) तब बेहतर है जब इंजीनियरिंग या टेक्नोलॉजी की तरफ़ मन हो, क्योंकि उसमें रोज़ गणित और फ़िज़िक्स होता है",
     toCommerce: "कॉमर्स तब बेहतर है जब बिज़नेस में ज़्यादा रुचि हो; गणित और इन्फॉर्मेटिक्स प्रैक्टिसेस के साथ वहाँ से बीसीए और बिज़नेस-टेक कोर्स भी खुलते हैं",
-    bioToCommerce: "कॉमर्स तब बेहतर है जब बिज़नेस में ज़्यादा रुचि हो; वहाँ अकाउंटेंसी, बिज़नेस स्टडीज़ और अर्थशास्त्र पढ़ते हैं", pcmb: "इंजीनियरिंग का रास्ता भी खुला रखना हो तो पीसीएमबी में बायोलॉजी के साथ गणित भी होता है",
+    bioToCommerce: "कॉमर्स तब बेहतर है जब बिज़नेस में ज़्यादा रुचि हो; वहाँ अकाउंटेंसी, बिज़नेस स्टडीज़ और अर्थशास्त्र पढ़ते हैं", pcmb: "इंजीनियरिंग का रास्ता भी खुला रखना हो तो पीसीएमबी में बायोलॉजी के साथ गणित भी होता है", pcb: "पीसीबी में फ़िज़िक्स, केमिस्ट्री और बायोलॉजी होते हैं: गणित अलग विषय नहीं है, बस फ़िज़िक्स में थोड़ी गणना होती है",
     closes: "गणित छोड़ने से कुछ रास्ते बंद होते हैं: " },
 } as const;
 /** The one question that would change the lean, with the buttons that answer it; each button's own message moves on and never brings the card back. */
@@ -1303,7 +1311,7 @@ export function streamLeanReply(question: string, lang: ReplyLang): FixedGuestRe
   if (said === undefined) return undefined;
   const l = lng(lang), t = LEAN_TEXT[l], x = said.labels.map((y) => y[l]).join(t.and), next = LEAN_ASK[said.kind][l];
   const lead = said.kind === "business" ? t.commerce(x, said.maths) : t[said.kind](x);
-  const rows = said.kind === "bio" ? [t.bioToCommerce, t.pcmb] : said.kind === "tech" ? [t.toCommerce, cap(commerceMaths(l))]
+  const rows = said.kind === "bio" ? [t.bioToCommerce, said.maths === "weak" ? t.pcb : t.pcmb] : said.kind === "tech" ? [t.toCommerce, cap(commerceMaths(l))]
     : said.maths === "weak" ? [`${t.closes}${COMMERCE_MATHS[l].ask}`, t.toScience] : [t.toScience, cap(commerceMaths(l))];
   return { text: [`${lead}${l === "hi" ? "।" : "."} ${t.yours}`, ...rows.map((r) => `- ${r}`)].join("\n"), ask: next.ask, chips: next.chips.map(([label, ask]) => ({ label, ask })), sources: withSources([LEAN_SRC]), general: false };
 }
