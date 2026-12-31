@@ -1,0 +1,115 @@
+// 31 Dec (w24 lines): the UK stay rule drops the "2 years if you apply by 31 December 2026" half from 1 Jan 2027; exam ask keeps one earlier country; Offline, made-up fakes only.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
+import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { detectLanguageOffline } from "../src/student/lang.js";
+import { fieldChoiceHint } from "../src/student/lang.js";
+import { examAsk, examAskCountry, withoutStrayWahi } from "../src/student/career-facts.js";
+import { STAY_RULES, setStayClock } from "../src/tools/catalog.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
+
+type Opt = { context?: { q: string; a: string }[]; model?: string; web?: string; judge?: "general" | "fail"; decide?: boolean; page?: unknown; guidance?: unknown; partner?: string };
+type Out = { message: string; state: string; sources: string[]; seen: string[] };
+/** A guest turn the way the live API builds it. `seen` = every text the model, the web and the library were given. */
+async function guest(text: string, o: Opt = {}): Promise<Out> {
+  const seen: string[] = [];
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const search = kb.searchKb.bind(kb);
+  (kb as unknown as { searchKb: (q: string) => unknown }).searchKb = (q: string) => { seen.push(q); return search(q); };
+  const real: LlmProvider = new MockProvider({ responses: { "kb-general-guidance": (o.guidance ?? { answer: o.model ?? "It depends on the course.", inScope: true }) as never } });
+  const provider: LlmProvider = { kind: "mock", model: "m", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => { seen.push(JSON.stringify(req.input)); return real.generate(req); } };
+  const judge: LlmProvider = { kind: "mock", model: "judge-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
+    if (o.judge === "fail") throw new Error("judge down");
+    const q = (req.input as { question: string }).question;
+    return { verdict: "general", masked: q.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length), reason: "test" } as T;
+  } };
+  const screenProvider = { kind: "mock", model: "s", generate: async <T,>(): Promise<T> => ({ severity: "none", likelyBenign: true, rationale: "fixture" }) as T } as LlmProvider;
+  const d = { kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
+    detectLanguage: async (t: string) => detectLanguageOffline(t),
+    careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
+    ...(o.guidance ? {} : { grounding: new MockGroundedAnswerer(async (r) => { seen.push(JSON.stringify(r)); return { text: o.web ?? "It varies by university.", sources: [] }; }) }),
+    // The live site runs with the decide call on: it points at the earlier answer, and the turn carries that question behind the words.
+    ...(o.decide ? { understand: { provider: { kind: "mock", model: "decide-fake", generate: async () => ({ intent: "general_question", readers: ["web"], page: "none", refersTo: "last_answer", lang: "en", move: "answer", searchText: text, countries: [], question: "", options: [], picks: [] }) }, env: { VC_UNDERSTAND_MODE: "decide" }, onTurn: () => undefined } } : {}),
+    guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: true, provider: screenProvider } } as unknown as StudentGraphDeps;
+  const { response: r } = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: o.partner ?? "vidysea-dev", ...(o.context ? { context: o.context } : {}), ...(o.page ? { page: o.page } : {}) } as never);
+  return { message: r.message ?? "", state: r.state, sources: r.sources.map((x) => x.url ?? ""), seen };
+}
+
+const uk = () => STAY_RULES.find((r) => r.id === "uk_stay")!;
+const at = (iso: string) => setStayClock(() => new Date(iso));
+
+test("w24 lines: until the end of 31 Dec 2026 the UK rule still names the 2 years", () => {
+  at("2026-12-31T23:59:59Z");
+  try { for (const l of ["en", "hi-Latn", "hi"] as const) assert.ok(/31 (December|दिसंबर)/u.test(uk().lines[l]) || /31 December/u.test(uk().lines[l]), l); assert.match(uk().fact, /2 years/u); } finally { setStayClock(); }
+});
+test("w24 lines: from 1 Jan 2027 the UK rule says only 18 months (3 years after a PhD), in all three languages", () => {
+  at("2027-01-01T00:00:00Z");
+  try {
+    for (const l of ["en", "hi-Latn", "hi"] as const) { assert.doesNotMatch(uk().lines[l], /31 (December|दिसंबर)|2 saal|2 साल|2 years/u, l); assert.match(uk().lines[l], /18/u, l); assert.match(uk().lines[l], /3/u, l); }
+    assert.doesNotMatch(uk().fact, /2 years|31 December/u);
+  } finally { setStayClock(); }
+});
+test("w24 lines: a whole guest turn on the UK stay shows the new text after the change, and the old one before it", async () => {
+  at("2027-01-05T10:00:00Z");
+  try { const o = await guest("Can I stay in the UK after my degree?"); assert.doesNotMatch(o.message, /31 December|2 years if/u, o.message); assert.match(o.message, /18 months/u, o.message); } finally { setStayClock(); }
+  at("2026-12-30T10:00:00Z");
+  try { const o = await guest("Can I stay in the UK after my degree?"); assert.match(o.message, /2 years if you apply by 31 December 2026/u, o.message); } finally { setStayClock(); }
+});
+
+// ---- fault 2: an exam ask after a chat about one country keeps that country ----
+const PAGE = { v: 1, at: "other", state: "unreadable" };
+const CTX_DE = [{ q: "Tell me about studying in Germany", a: "Germany has public universities with low tuition. Many master's courses are taught in English." }];
+const CTX_TWO = [{ q: "Compare Germany and Canada for a master's", a: "Germany has low tuition; Canada has longer work permits." }];
+const EXAM_ASKS = ["Which exams do I need?", "Kaun si exam deni hogi?", "Is IELTS required?", "कौन सी परीक्षा देनी होगी?"];
+for (const decide of [false, true]) for (const text of EXAM_ASKS) test(`w24 lines: "${text}" after a Germany chat names Germany (decide ${decide}, live page)`, async () => {
+  const o = await guest(text, { context: CTX_DE, decide, page: PAGE });
+  assert.match(o.seen.join("\n"), /Germany/iu, `the exam ask went out without the country: ${o.seen.join(" | ").slice(0, 600)}`);
+});
+test("w24 lines: two earlier countries are carried both or not at all, never one; a new country in the ask or a hard moment before: no earlier country", async () => {
+  for (const [text, context] of [["Which exams do I need?", CTX_TWO], ["Which exams do I need for Canada?", CTX_DE], ["Which exams do I need?", [{ q: "I feel hopeless about my future, I want to die", a: "I am sorry you feel this way." }, ...CTX_DE]]] as const) {
+    const o = await guest(text, { context: context as never, decide: true, page: PAGE });
+    const sent = o.seen.join("\n");
+    if (text.includes("Canada")) assert.doesNotMatch(sent, /Germany/iu, text);
+    else if (context === CTX_TWO) assert.equal(/Germany/iu.test(sent), /Canada/iu.test(sent), sent.slice(0, 400));
+    else assert.doesNotMatch(sent, /Germany|Canada/iu, text);
+  }
+});
+test("w24 lines: close misses stay bare (no exam ask)", async () => {
+  const o = await guest("What is a good hobby for stress?", { context: CTX_DE, decide: true, page: PAGE });
+  assert.doesNotMatch(o.seen.join("\n"), /Germany/iu);
+});
+test("w24 lines: examAsk fires on the exam ask only, examAskCountry on one country only", () => {
+  for (const t of [...EXAM_ASKS, "Kaun kaun si exams deni hongi?", "Do I need to take the IELTS exam?"]) assert.equal(examAsk(t), true, t);
+  for (const t of ["What is IELTS?", "Which exam is the easiest?", "I need IELTS 7 for Germany", "Which exams do I need for Canada?", "How do I prepare for the exam?", "मुझे परीक्षा से डर लगता है", "Is my IELTS score of 6 enough?"]) assert.equal(examAsk(t), false, t);
+  assert.equal(examAskCountry([{ q: "Tell me about studying in Germany" }]), "germany");
+  assert.equal(examAskCountry([{ q: "Studying in Germany?" }, { q: "And Canada?" }]), undefined);
+  assert.equal(examAskCountry([{ q: "What should I study?" }]), undefined);
+});
+
+// ---- fault 3: science or commerce, first reply even-handed ----
+test("w24 lines: the science-or-commerce hint leans to neither; other pairs keep the lean", () => {
+  const sc = fieldChoiceHint(["science", "commerce"], ["maths", "business"]);
+  assert.doesNotMatch(sc, /leans gently towards/u); assert.match(sc, /lean to neither/u); assert.match(sc, /what science keeps open/u);
+  assert.match(fieldChoiceHint(["engineering", "medicine"], []), /leans gently towards/u);
+});
+test("w24 lines: a stray Wahi before a stream name is taken off, nothing else is touched", () => {
+  assert.equal(withoutStrayWahi("Commerce theek hai. Wahi science stream mein engineering ke raste hain.", "hi-Latn"), "Commerce theek hai. Science stream mein engineering ke raste hain.");
+  assert.equal(withoutStrayWahi("Wahi commerce mein business padhte hain.", "hi-Latn"), "Commerce mein business padhte hain.");
+  for (const t of ["Wahi rakam rupaye me hai.", "Wahi kaam commerce mein bhi hota hai.", "Yeh wahi science hai.", "Wahi science jo aapko pasand hai", "Wahi commerce stream jo aapne chuni thi.", "Wahi science mein jo aapko pasand tha."]) assert.equal(withoutStrayWahi(t, "hi-Latn"), t);
+  assert.equal(withoutStrayWahi("Wahi science stream.", "en"), "Wahi science stream.");
+});
+test("w24 lines: a whole Hinglish science-or-commerce turn loses the stray Wahi and keeps the maths line once", async () => {
+  const guidance = { answer: "Commerce mein business aur accounts padhte hain. Wahi science stream mein engineering ke raste khulte hain.", ask: "Aapko in dono mein se sabse zyada kya pasand hai?", inScope: true };
+  const o = await guest("Science lu ya commerce? mujhe maths theek-thaak aata hai aur business mein interest hai", { guidance, partner: "pathlynks-preprod", decide: true, page: PAGE });
+  assert.doesNotMatch(o.message, /Wahi science/u, o.message);
+  assert.match(o.message, /Science stream mein engineering/u, o.message);
+  assert.equal((o.message.match(/Maths ke baare mein:/gu) ?? []).length, 1);
+});
+
+// ---- fault 5: the sports coaching institute is named in Hindi before its short form ----
+test("w24 lines: the Hindi sports reply names the coaching institute in full beside NSNIS", async () => {
+  const o = await guest("खेल में करियर कैसे बनाएं?", { partner: "pathlynks-preprod", decide: true, page: PAGE });
+  assert.match(o.message, /नेताजी सुभाष राष्ट्रीय खेल संस्थान, पटियाला \(NSNIS\)/u, o.message);
+});

@@ -647,6 +647,11 @@
       compare: 'इनकी तुलना करने के लिए पेज पर इनके कार्ड का "+ Compare" बटन दबाइए।'
     }
   };
+  // 31 Dec (w24): the lines a Hinglish chat shows in Hinglish (the rest of the page lines stay English as before). Not human-vetted.
+  PAGE_LINES["hi-Latn"] = Object.assign({}, PAGE_LINES.en, {
+    opened: "Site par khola: ", kept: "Aapke baaki filters waise hi rakhe: ", openedPage: "Site par khola. Baat jaari rakhne ke liye tap karein.",
+    compare: 'Inhe compare karne ke liye page par inke cards ka "+ Compare" button dabaiye.'
+  });
   // The filters of the site's own filter window, a closed list: the only address keys that are read or kept. Ids, paging, menu state, click tracking
   // and the MBBS form's own keys are never in it, and a key nobody has looked at yet is not either.
   var FILTER_KEYS = /^(?:countries|country|states?|cities|city|locations|degree_level|programme_level|programs|durations?|university_type|qs_ranking|acceptance_rate|intakes|medium_of_instruction|post_study_work|work_while_study|scholarships_available|living_cost|on_campus_accommodation_cost)$/;
@@ -4023,7 +4028,7 @@
           try { loc.assign(u.href); done = true; hostLeaving = true; } catch (e) { done = false; tabRemove(win, REOPEN_KEY); }
         }
       }
-      if (done && bubbleEl) bubbleEl.appendChild(el(doc, "p", "uitext caption opened", (/[ऀ-ॿ]/.test(message || "") ? "साइट पर खोला: " : "Opened on the site: ") + h.label));
+      if (done && bubbleEl) bubbleEl.appendChild(el(doc, "p", "uitext caption opened", pageLinesOf(message || "").opened + h.label));
       return done;
     }
     // ---- side by side (22 Dec 2026) ----
@@ -4038,8 +4043,13 @@
     function later(fn, ms) { var t = setTimeout(fn, ms); if (t && typeof t.unref === "function") t.unref(); return t; }
     function voiceActive() { return !!voiceCtl && typeof voiceCtl.state === "function" && voiceCtl.state() !== "idle"; }
     // The language of the newest line in the chat: these lines are drawn here, without a reply to follow.
+    // 31 Dec (w24): Devanagari is Hindi; two or more Hinglish words (or the student's own last line in Hinglish) is Hinglish; else English.
+    function pageLinesOf(text) {
+      if (/[ऀ-ॿ]/.test(text)) return PAGE_LINES.hi;
+      return hinglishCount(text) >= 2 || lastSaidHinglish() ? PAGE_LINES["hi-Latn"] : PAGE_LINES.en;
+    }
     function sideText() {
-      for (var i = hist.length - 1; i >= 0; i--) if (hist[i].cls === "bot" || hist[i].cls === "me" || hist[i].cls === "note") return /[ऀ-ॿ]/.test(hist[i].text || "") ? PAGE_LINES.hi : PAGE_LINES.en;
+      for (var i = hist.length - 1; i >= 0; i--) if (hist[i].cls === "bot" || hist[i].cls === "me" || hist[i].cls === "note") return pageLinesOf(hist[i].text || "");
       return guestHindi ? PAGE_LINES.hi : PAGE_LINES.en;
     }
     // The page holds work of the student's: text in a field, or something typed or chosen on this page. A click alone is not work: a student who looked
@@ -4226,7 +4236,7 @@
       p.rows.map(function (x) { return x.name; }).sort(function (a, b) { return b.length - a.length; }).forEach(function (n) { if (left.indexOf(n) >= 0) { named += 1; left = left.split(n).join(" "); } });
       if (named < 2 || !says(doc, "[data-search-university-card] button", /^\+?\s*Compare$/i)) return;
       comparePointed = words;
-      bubbleEl.appendChild(el(doc, "p", "uitext caption", (/[ऀ-ॿ]/.test(r.message) ? PAGE_LINES.hi : PAGE_LINES.en).compare));
+      bubbleEl.appendChild(el(doc, "p", "uitext caption", pageLinesOf(r.message).compare));
       showEnd(true);
     }
     // The chat was closed when the page settled (a phone, or the student closed it): opening it is asking.
@@ -4563,7 +4573,7 @@
         var h = hist[i];
         if (h.cls === "me") return false; // the newest line is a question: no reply to put it under
         if (h.cls === "bot" || h.cls === "note") {
-          var line = (/[ऀ-ॿ]/.test(h.text || "") ? "साइट पर खोला: " : "Opened on the site: ") + q;
+          var line = pageLinesOf(h.text || "").opened + q;
           h.node.appendChild(el(doc, "p", "uitext caption opened", line));
           // G4 (15 Dec): the cards were skipped when the reply moved the page; draw them here once, from this page's own search address.
           if (pageOrigin && !sideBySide) showProgrammeCards({ url: pageOrigin + "/search" + search }, h.node, h.text);

@@ -8781,6 +8781,23 @@ test("compare: a reply that names universities on the page points once to the si
   assert.match(hi.q.log.textContent, /"\+ Compare"/); assert.doesNotMatch(hi.q.log.textContent, /To compare them/); hi.q.h.destroy();
 });
 
+// 31 Dec (w24): a Hinglish chat gets the two fixed lines in Hinglish, an English chat stays English.
+test("w24 lines: in a Hinglish chat the compare line and the Opened line are Hinglish; English stays English", async () => {
+  const hl = sideTab({ auth: true, path: "/search", search: "?q=btech", page: () => cardsPage(3), turn: () => okReply("Page par University 1 aur University 2 dikh rahi hain, aap dekh sakte hain.") });
+  await askSide(hl, "kaun si hain batao?");
+  assert.match(hl.q.log.textContent, /"\+ Compare"/); assert.doesNotMatch(hl.q.log.textContent, /To compare them|इनकी तुलना/); assert.match(hl.q.log.textContent, /Inhe compare karne ke liye/); hl.q.h.destroy();
+  const en = sideTab({ auth: true, path: "/search", search: "?q=btech", page: () => cardsPage(3), turn: () => okReply("University 1 and University 2 both teach it.") });
+  await askSide(en, "which ones teach it?");
+  assert.match(en.q.log.textContent, /To compare them, press "\+ Compare"/); assert.doesNotMatch(en.q.log.textContent, /Inhe compare/); en.q.h.destroy();
+});
+test("w24 lines: the Opened-on-the-site line follows the language of the chat", async () => {
+  for (const [ask, say, re] of [["germany mein btech karna hai, kya kar sakta hoon", "Germany mein kai sarkari university hain aur aap wahan padh sakte hain.", /Site par khola: Bachelor engineering programmes in Germany/], ["i want btech from germany", "Germany has many public universities.", /Opened on the site: Bachelor engineering programmes in Germany/]]) {
+    const page = sitePage("/search"); const q = siteSetup(page, async () => actReply(DE_ACT, { message: say }));
+    q.h.open(); await sendText(q, ask);
+    assert.match(q.log.textContent, re, ask); q.h.destroy();
+  }
+});
+
 // The same in a real browser. Every request is answered here, so nothing leaves this machine: the page only carries the site's name.
 test("dock and events (real browser): the page gets narrower without a sideways scroll bar, nothing of the site is covered, and a window of the site stays open", async (t) => {
   const browser = await rbLaunch(t); if (!browser) return;

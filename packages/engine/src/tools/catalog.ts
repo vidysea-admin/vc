@@ -2225,6 +2225,22 @@ export function workNextChips(ruleId: string, lang: Lang): { question: string; c
 
 // 27 Dec (T-20, both graders): "and can I stay after graduating?" for the Netherlands rested on three blogs. The official stay-after-study
 // rule per country, each read on that government's own page on 27 Dec 2026. The ids start with the country (STAY_COUNTRY below).
+/** 31 Dec: the UK Graduate visa text before and after the change of 1 Jan 2027 (GOV.UK, checked 27 Dec 2026). `setStayClock` lets tests fix the date. */
+let stayNow: () => Date = () => new Date();
+export const setStayClock = (f?: () => Date): void => { stayNow = f ?? (() => new Date()); };
+const ukGraduateStillTwoYears = (): boolean => stayNow().getTime() < Date.UTC(2027, 0, 1); // UK is on GMT in winter, so midnight UTC is midnight in the UK
+const UK_STAY_TEXT = Object.freeze({
+  before: Object.freeze({ fact: "the UK Graduate visa lasts 18 months for applications from 1 January 2027 (2 years if applied for by 31 December 2026), and 3 years after a PhD; the graduate applies from inside the UK before the Student visa expires", lines: Object.freeze({ en: "Official rule (GOV.UK, checked 27 Dec 2026): the Graduate visa lasts 18 months if you apply from 1 January 2027 (2 years if you apply by 31 December 2026), and 3 years after a PhD. You apply inside the UK before your Student visa expires.", "hi-Latn": "Official rule (GOV.UK, 27 Dec 2026 ko check kiya): 1 January 2027 se apply karne par Graduate visa 18 mahine ka hota hai (31 December 2026 tak apply karne par 2 saal), aur PhD ke baad 3 saal ka. Student visa khatam hone se pehle UK ke andar se apply karna hota hai.", hi: "आधिकारिक नियम (GOV.UK, 27 दिसंबर 2026 को जाँचा): 1 जनवरी 2027 से आवेदन करने पर ग्रेजुएट वीज़ा 18 महीने का होता है (31 दिसंबर 2026 तक आवेदन करने पर 2 साल), और पीएचडी के बाद 3 साल का। स्टूडेंट वीज़ा खत्म होने से पहले यूके के अंदर से आवेदन करना होता है।" }) }),
+  after: Object.freeze({
+    fact: "the UK Graduate visa lasts 18 months, and 3 years after a PhD; the graduate applies from inside the UK before the Student visa expires",
+    lines: Object.freeze({
+      en: "Official rule (GOV.UK, checked 27 Dec 2026): the Graduate visa lasts 18 months, and 3 years after a PhD. You apply inside the UK before your Student visa expires.",
+      "hi-Latn": "Official rule (GOV.UK, 27 Dec 2026 ko check kiya): Graduate visa 18 mahine ka hota hai, aur PhD ke baad 3 saal ka. Student visa khatam hone se pehle UK ke andar se apply karna hota hai.",
+      hi: "आधिकारिक नियम (GOV.UK, 27 दिसंबर 2026 को जाँचा): ग्रेजुएट वीज़ा 18 महीने का होता है, और पीएचडी के बाद 3 साल का। स्टूडेंट वीज़ा खत्म होने से पहले यूके के अंदर से आवेदन करना होता है।",
+    }),
+  }),
+});
+
 export const STAY_RULES: readonly CuratedFigure[] = Object.freeze([
   Object.freeze({
     id: "nl_stay", asOf: "2026-12-27",
@@ -2249,12 +2265,9 @@ export const STAY_RULES: readonly CuratedFigure[] = Object.freeze([
   Object.freeze({
     id: "uk_stay", asOf: "2026-12-27",
     source: Object.freeze({ title: "GOV.UK: Graduate visa", url: "https://www.gov.uk/graduate-visa" }),
-    fact: "the UK Graduate visa lasts 18 months for applications from 1 January 2027 (2 years if applied for by 31 December 2026), and 3 years after a PhD; the graduate applies from inside the UK before the Student visa expires",
-    lines: Object.freeze({
-      en: "Official rule (GOV.UK, checked 27 Dec 2026): the Graduate visa lasts 18 months if you apply from 1 January 2027 (2 years if you apply by 31 December 2026), and 3 years after a PhD. You apply inside the UK before your Student visa expires.",
-      "hi-Latn": "Official rule (GOV.UK, 27 Dec 2026 ko check kiya): 1 January 2027 se apply karne par Graduate visa 18 mahine ka hota hai (31 December 2026 tak apply karne par 2 saal), aur PhD ke baad 3 saal ka. Student visa khatam hone se pehle UK ke andar se apply karna hota hai.",
-      hi: "आधिकारिक नियम (GOV.UK, 27 दिसंबर 2026 को जाँचा): 1 जनवरी 2027 से आवेदन करने पर ग्रेजुएट वीज़ा 18 महीने का होता है (31 दिसंबर 2026 तक आवेदन करने पर 2 साल), और पीएचडी के बाद 3 साल का। स्टूडेंट वीज़ा खत्म होने से पहले यूके के अंदर से आवेदन करना होता है।",
-    }),
+    // 31 Dec: the 2-year half of the rule ends with 31 Dec 2026 (UK time); the text is chosen by the date when it is read, so nothing stale shows from 1 Jan 2027.
+    get fact(): string { return ukGraduateStillTwoYears() ? UK_STAY_TEXT.before.fact : UK_STAY_TEXT.after.fact; },
+    get lines() { return ukGraduateStillTwoYears() ? UK_STAY_TEXT.before.lines : UK_STAY_TEXT.after.lines; },
   }),
   Object.freeze({
     id: "ca_stay", asOf: "2026-12-27",

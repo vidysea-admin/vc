@@ -7,6 +7,7 @@
  * whose ranges overlap are called "about the same". Never name a source in the student's reply.
  */
 import { isNextStepAsk, LIKING_RE, ORDINAL_POSITIONS, TALK_OTHER_PERSON_RE, fieldOptionItems, pathlynksSubjectWords, personalMatter, fieldChoice, fieldHint, childWordIn } from "./classify.js";
+import { distressAsk, sourceTurnUnsafe } from "./classify.js";
 import { stressSignal, crisisGuard } from "../guards/crisis.js";
 import { countriesInLocalized, type ReplyLang, HARD_LINE_RE } from "./lang.js";
 import type { Source } from "@vc/schemas";
@@ -608,7 +609,7 @@ const SPORTS_REPLY = {
   hi: {
     text: "खेल में करियर के कई रास्ते हैं, खेल के आसपास भी:\n" +
       "- खिलाड़ी: खेलो इंडिया के स्काउट नेशनल स्कूल गेम्स जैसे मुकाबलों में खिलाड़ी चुनते हैं (सीधे आवेदन नहीं कर सकते)\n" +
-      "- कोच: स्पोर्ट्स कोचिंग डिप्लोमा, पटियाला (NSNIS); आमतौर पर डिग्री और राष्ट्रीय या यूनिवर्सिटी स्तर का रिकॉर्ड चाहिए\n" +
+      "- कोच: नेताजी सुभाष राष्ट्रीय खेल संस्थान, पटियाला (NSNIS) का स्पोर्ट्स कोचिंग डिप्लोमा; आमतौर पर डिग्री और राष्ट्रीय या यूनिवर्सिटी स्तर का रिकॉर्ड चाहिए\n" +
       "- फ़िज़ियो / फिज़िकल एजुकेशन: फ़िज़ियोथेरेपी और फिज़िकल एजुकेशन की पढ़ाई\n" +
       "- मैनेजमेंट / मीडिया: स्पोर्ट्स मैनेजमेंट और स्पोर्ट्स जर्नलिज़्म\n\n" +
       "भारतीय खेल प्राधिकरण (SAI) के ट्रेनिंग सेंटर 10 से 18 साल के खिलाड़ियों को सेलेक्शन ट्रायल से लेते हैं। कोचिंग डिप्लोमा के लिए 12वीं पास होना सिर्फ़ शीर्ष (ओलंपिक या विश्व स्तर) के खिलाड़ियों के लिए काफ़ी है; उम्र 21 से 45 साल।",
@@ -635,7 +636,7 @@ const SPORTS_COACH = {
     ask: "Aap kaunsa sport sabse zyada khelte ya follow karte hain?",
   },
   hi: {
-    text: "एक राष्ट्रीय कोर्स NSNIS पटियाला का स्पोर्ट्स कोचिंग डिप्लोमा है: इसके लिए आमतौर पर डिग्री और राष्ट्रीय या यूनिवर्सिटी स्तर के मुकाबलों का रिकॉर्ड चाहिए; 12वीं पास होना सिर्फ़ शीर्ष (ओलंपिक या विश्व स्तर) के खिलाड़ियों के लिए काफ़ी है; उम्र 21 से 45 साल\n" +
+    text: "एक राष्ट्रीय कोर्स नेताजी सुभाष राष्ट्रीय खेल संस्थान, पटियाला (NSNIS) का स्पोर्ट्स कोचिंग डिप्लोमा है: इसके लिए आमतौर पर डिग्री और राष्ट्रीय या यूनिवर्सिटी स्तर के मुकाबलों का रिकॉर्ड चाहिए; 12वीं पास होना सिर्फ़ शीर्ष (ओलंपिक या विश्व स्तर) के खिलाड़ियों के लिए काफ़ी है; उम्र 21 से 45 साल\n" +
       "तब तक: स्कूल, यूनिवर्सिटी और राज्य के मुकाबलों में खेलते रहें, क्योंकि कोर्स यही रिकॉर्ड माँगता है, और अपने स्कूल या क्लब के कोच की मदद करके देखें कि यह काम पसंद आता है या नहीं",
     ask: "आप कौन सा खेल सबसे ज़्यादा खेलते या देखते हैं?",
   },
@@ -1114,6 +1115,10 @@ const MATHS_NEED = {
 export function namesTheTwo(message: string, lang: ReplyLang): string {
   return lang === "hi-Latn" ? message.replace(/(?<![\p{L}\p{M}])([Ii])n\s+dono\s+mein\s+se(?![\p{L}\p{M}])/u, (_m, c: string) => c === "I" ? "Science aur Commerce mein se" : "science aur commerce mein se")
     : lang === "hi" ? message.replace(/इन\s+दोनों\s+में\s+से/u, "साइंस और कॉमर्स में से") : message;
+}
+/** 31 Dec (w24 T-09): "Wahi science stream mein ..." opening a sentence of a science-or-commerce answer means "on the other hand" and reads as "the same science"; it is taken off (Hinglish only, only before "<stream> (stream) mein/se"; "Wahi science jo aapko pasand hai" stays). */
+export function withoutStrayWahi(message: string, lang: ReplyLang): string {
+  return lang !== "hi-Latn" ? message : message.replace(/(^|[.!?]\s+|\n)Wahi\s+(science|commerce|arts)(?=\s+(?:stream\s+)?(?:mein|me|se)\s(?!jo\s))/gu, (_m, lead: string, w: string) => `${lead}${w[0]!.toUpperCase()}${w.slice(1)}`);
 }
 export function mathsNeedLine(question: string, lang: ReplyLang): string {
   // Devanagari: "साइंस लूँ या कॉमर्स?" (the closed subject words of the shared reader are Latin only).
@@ -1959,4 +1964,29 @@ export function signedStreamReply(text: string, lang: ReplyLang, facts: readonly
     return { say: [`${lead}\n${ordered.join("\n")}`, t.ask].join("\n\n"), chips: t.chips.map((label, k) => ({ label, ask: t.chipAsk(label, k === 0) })) };
   }
   return { say: [`${t.open}\n${t.lines.join("\n")}`, ...note, t.ask].join("\n\n"), chips: t.chips.map((label, i) => ({ label, ask: t.chipAsk(label, i === 0) })) };
+}
+
+// ---- 31 Dec (w24 lines): "Which exams do I need?" after a chat about ONE country keeps that country ----
+/** The closed frame of a short exam ask in English, Hinglish and Hindi: every word is a frame word, an exam word or a need word. */
+const EXAM_ASK_WORDS: ReadonlySet<string> = new Set(("which what do does i we need needed must have has to take give is are it required require compulsory mandatory any exam exams test tests ielts toefl pte gre gmat sat duolingo there for the " +
+  "kaun kaunsi kaunsa kaunse konsi konsa konse si se kya hai hain hogi hoga honge hongi deni dena dene padega padegi padenge chahiye chahie zaroori zaruri lagega lagegi mujhe hame hamein me mein ka ki ke aur and also " +
+  "कौन कौनसी कौनसा कौनसे कौन-सी सी से सा क्या है हैं होगी होगा होंगे देनी देना देने पड़ेगा पड़ेगी पड़ेंगे चाहिए ज़रूरी जरूरी मुझे हमें परीक्षा परीक्षाएं परीक्षाएँ एग्ज़ाम एग्जाम टेस्ट आईईएलटीएस").split(" ").map((w) => w.normalize("NFC")));
+const EXAM_ASK_NAME_RE = /(?<![\p{L}\p{M}])(?:exams?|tests?|ielts|toefl|pte|gre|gmat|sat|duolingo)(?![\p{L}\p{M}])|परीक्षा|परीक्षाएं|परीक्षाएँ|एग्ज़ाम|एग्जाम|टेस्ट|आईईएलटीएस/iu;
+const EXAM_ASK_NEED_RE = /(?<![\p{L}\p{M}])(?:need(?:ed)?|must|required?|compulsory|mandatory|have\s+to|has\s+to|chahiye|chahie|deni|dena|dene|padeg[ai]|padenge|zaroori|zaruri)(?![\p{L}\p{M}])|देनी|देना|देने|पड़ेग|चाहिए|ज़रूरी|जरूरी/iu;
+/** True for a short, closed "which exams do I need / is IELTS required" ask that names no country. */
+export function examAsk(own: string): boolean {
+  const t = own.normalize("NFC");
+  if (t.trim().split(/\s+/u).length > 9 || countriesInLocalized(t).length > 0 || distressAsk(t) || sourceTurnUnsafe(t) || /[\d@[]|https?:/iu.test(t)) return false;
+  if (!EXAM_ASK_NAME_RE.test(t) || !EXAM_ASK_NEED_RE.test(t)) return false;
+  return (t.toLowerCase().match(/[\p{L}\p{M}-]+/gu) ?? []).every((w) => EXAM_ASK_WORDS.has(w.normalize("NFC")));
+}
+/**
+ * The ONE country (closed list, in the engine's own spelling) of the last four earlier questions, for an exam ask. Two or more countries, none,
+ * or any hard-moment turn among them: undefined, and the ask goes on its own. Only the closed country name ever crosses, never the earlier words.
+ */
+export function examAskCountry(context: readonly { q: string }[]): string | undefined {
+  const recent = context.slice(-4);
+  if (recent.some((t) => sourceTurnUnsafe(t.q) || distressAsk(t.q))) return undefined;
+  const places = [...new Set(recent.flatMap((t) => countriesInLocalized(t.q)).filter((c) => c !== "india"))];
+  return places.length === 1 ? places[0] : undefined;
 }
