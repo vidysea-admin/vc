@@ -85,7 +85,7 @@ for (const lang of LANGS) for (const [dn, decide] of DEC) test(`w19 T-12: ${lang
 });
 test("w19 T-12: the lead is true for the pair and derived from the tables", async () => {
   const o = await guest(OPEN.en, []);
-  assert.match(head(o.message).split("\n")[0]!, /^The real differences between the two are cost and how long you can work after the degree\. Canada has the lower living money, and the work period can be as long in both\.$/u);
+  assert.match(head(o.message).split("\n")[0]!, /^The main difference between the two is cost\. Canada has the lower living money, and the work period can be as long in both\.$/u);
   const u = await guest("Compare masters in computer science in the UK and Canada for an Indian student", []);
   assert.match(head(u.message).split("\n")[0]!, /UK has the lower living money; Canada has the longer work period\./u, u.message);
   assert.match(head(u.message), /\nUK: many master's courses are 1 year of full-time study; then a Graduate visa of 18 months\.\n/u, u.message);
@@ -201,4 +201,27 @@ test("w19 review: an MBA compare of another pair is not given a plain master's l
   const o = await guest("Compare MBA in Canada and Australia", []);
   assert.doesNotMatch(o.message, /a master's takes/u, o.message);
   assert.match(o.message, /post-graduation work permit of up to 3 years/u, o.message);
+});
+
+// ---- 31 Dec (w24, T-12): the opening line, the kind of each tuition figure and the work period in the table ----
+test("w24 T-12: the opening line does not call the work period a difference when it is the same; the tuition label names the kinds; the table has the stay row", async () => {
+  for (const lang of LANGS) {
+    const o = await guest(OPEN[lang], []);
+    const first = head(o.message).split("\n")[0]!;
+    assert.doesNotMatch(first, lang === "en" ? /real differences/u : lang === "hi-Latn" ? /asli fark do/u : /असली फर्क दो/u, first);
+    const lines = o.message.split("\n");
+    if (lang === "en") {
+      const label = lines.find((l) => l.startsWith("Official tuition for one year"))!;
+      assert.equal(label, "Official tuition for one year, international master's students (Canada: an average; Australia: examples only):", label);
+      const at = lines.indexOf("After the degree, how long you can work:");
+      assert.ok(at > lines.indexOf(label), o.message);
+      assert.match(lines[at + 1]!, /^Canada: a post-graduation work permit of up to 3 years, set by the length of your programme$/u, lines[at + 1]);
+      assert.match(lines[at + 2]!, /^Australia: a Temporary Graduate visa of 3 years/u, lines[at + 2]);
+      assert.ok(at < lines.findIndex((l) => l.startsWith("Your ")) || !lines.some((l) => l.startsWith("Your ")), "the stay row sits inside the table, before the budget rows");
+    }
+  }
+  // close misses: a pair whose fee lines are the same kind gets the old label, and a pair with a longer work period keeps its old opening line
+  const uk = await guest("Compare masters in computer science in the UK and Canada for an Indian student", []);
+  assert.match(uk.message, /^The real differences between the two are cost and how long you can work after the degree\. UK has the lower living money; Canada has the longer work period\./u, uk.message);
+  assert.match(uk.message, /\nOfficial tuition for one year, international master's students:\n/u, uk.message);
 });
