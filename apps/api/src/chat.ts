@@ -1457,9 +1457,23 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const head = one.slice(0, max - 3), back = one[max - 3] === " " ? head : head.slice(0, Math.max(head.lastIndexOf(" "), 0));
       return `${(back.length > 0 ? back : head).replace(/[\s,;:]+$/u, "")}...`;
     };
+    // 31 Dec (w22, S-31; w28): a part that starts like a whole sentence ("I built ...", "Interned ...").
+    const sentenceLike = (t: string): boolean => /^(?:i|i'm|we|he|she|main|maine|mera|meri|mere|hum|humne)\b|^\p{L}+ed\b|^(?:built|made|won|led|ran|taught|wrote|did|was|am|working|doing|making|building)\b(?!\s+(?:club|team|project))/iu.test(t) || /^(?:मैं|मैंने|मेरा|मेरी|मेरे|हम|हमने)(?![\p{L}\p{M}])/u.test(t);
+    // 31 Dec (w28, S-31): a project, activity or work line told as a short name and then a whole sentence of the student's own is shown as the name, then their words in quotes. Display only: the saved value is as told.
+    // One entry, or a short list of entries ("drone project, line follower robot"), stays as told; so does a line that starts like a sentence, or one that is private or hard.
+    const OWN_WORDS_KEYS: readonly string[] = ["projects", "activities", "work_experience"];
+    const ownWords = (key: string, value: string): string | undefined => {
+      if (!OWN_WORDS_KEYS.includes(key)) return undefined;
+      const p = toldParts(value.replace(/^\s*(?:(?:my|our|the|an?|your)\s+)+/iu, ""));
+      if (!p.detail || p.rest === undefined || sentenceLike(p.name) || !mayQuoteBack(p.rest) || p.name.length > 60) return undefined;
+      if (!sentenceLike(p.rest) && !p.rest.split(/[,;।]\s+/u).some((x) => x.trim().split(" ").length >= 5)) return undefined;
+      const rest = cut(p.rest.replace(/"/gu, "'"), 100), name = cut(p.name, 50);
+      return say(DRAFT_LINES.listOwn, { name, rest });
+    };
     const row = ({ key, value }: DraftValue): string => {
       const shown = value === "" ? say(DRAFT_LINES.emptied) : (DRAFT_DOCUMENTS as readonly string[]).includes(key) ? say(DRAFT_DOCUMENT_STATUS[value === "ready" ? "ready" : "missing"]) : value;
-      return `${say(DRAFT_LABELS[key])}: ${cut(shown, 120)}`;
+      const own = value === "" ? undefined : ownWords(key, value);
+      return `${say(DRAFT_LABELS[key])}: ${own ?? cut(shown, 120)}`;
     };
     // 30 Dec (w17, S-31): the lines past the sixth are named (up to three labels), so "and 1 more on the sheet" no longer leaves the student guessing.
     const moreList = (rows: DraftAsk["values"]): string => { const names = rows.map((r) => say(DRAFT_LABELS[r.key])); return names.length <= 3 ? names.join(", ") : say(DRAFT_LINES.moreRest, { list: names.slice(0, 3).join(", "), n: names.length - 3 }); };
@@ -1497,7 +1511,6 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       // 30 Dec (w16, X7): a value echoed in the outline loses "?" and braces and is cut short, so the reply keeps one question and no outline line passes 160 characters (the widget folds longer ones).
       const tidy = (s: string, max: number): string => cut(s.replace(/[?\uFF1F{}]/gu, "").replace(/\s+/gu, " ").trim(), max);
       // 31 Dec (w22, S-31): a told project with details after its name reads "your <name>. You told me: "<details>"" (the student's own words in quotes); a sentence-like or one-part line stays as told.
-      const sentenceLike = (t: string): boolean => /^(?:i|i'm|we|he|she|main|maine|mera|meri|mere|hum|humne)\b|^\p{L}+ed\b|^(?:built|made|won|led|ran|taught|wrote|did|was|am|working|doing|making|building)\b(?!\s+(?:club|team|project))/iu.test(t) || /^(?:मैं|मैंने|मेरा|मेरी|मेरे|हम|हमने)(?![\p{L}\p{M}])/u.test(t);
       const toldLine = (value: string, max: number): string => {
         const p = toldParts(value.replace(/^\s*(?:(?:my|our|the|an?|your)\s+)+/iu, ""));
         if (!p.detail || p.rest === undefined || sentenceLike(p.name)) return tidy(value, max);

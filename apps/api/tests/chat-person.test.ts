@@ -1996,7 +1996,7 @@ test("draft turn: 'show my application draft' opens the last one after a reload,
     const later = decideWorld(decideOut({ move: "application_draft", draftOp: "open", lang: "hinglish" }), { memoryPolicyForTenant: enabledPolicy, dbForTenant: w.deps.dbForTenant, now: () => new Date(w.clock.ms + 2 * 86_400_000) }).w;
     try {
       const again = await tokenFor(studentId, VT), th = await newThread(later, again, studentId);
-      const res = await call(later, "POST", turnsPath(studentId, th), { token: again, body: { text: "mera application draft dikhao" } });
+      const res = await call(later, "POST", turnsPath(studentId, th), { token: again, body: { text: "mera application form ka draft taiyar karo, TU Munich ke liye" } });
       assert.equal(res.status, 200, res.body);
       assert.match(res.json.message, /^Aapka application draft, version 1:\n- Desh: Canada/);
       assert.equal(questions(res.json.message), 1);
@@ -2327,7 +2327,7 @@ test("draft turn: a stored line with words of distress is not read out again", a
     const row = all(w, COLLECTION_NAMES.vc_application_drafts)[0] as unknown as { drafts: { versions: { lines: unknown[] }[] }[] };
     row.drafts[0]!.versions[0]!.lines.push({ key: "my_points", value: "I want to kill myself", from: "typed" });
     assert.equal((await drafts())[0]!.lines.length, 2, "it is in the store");
-    const r = await say("show my application draft", { draftOp: "open" });
+    const r = await say(row.lang === "hi" ? "मेरा आवेदन ड्राफ्ट तैयार कीजिए, टीयू म्यूनिख के लिए" : row.lang === "hinglish" ? "mera application form ka draft taiyar karo, TU Munich ke liye" : "show my application draft", { draftOp: "open" });
     assert.match(r.message, /- Projects: drone project/); assert.doesNotMatch(r.message, /kill/);
   } finally { w.cleanup(); }
 });
@@ -3118,6 +3118,32 @@ test("w22 draft: the outline says the project's short name, quotes what the stud
         const before = m[1]!, tail = before.split(" ").pop()!;
         assert.ok(row.project.split(/\s+/u).some((x) => x === tail || x === `${tail},`) || tail.length === 0, `cut inside a word: ${m[0]}`);
       }
+    } finally { w.cleanup(); }
+  }
+});
+
+// 31 Dec (w28, S-31): a list line whose second part is the student's own sentence reads "name. In your words: "sentence"" (display only: the saved value is as told); short entries stay a comma list.
+test("w28 draft: a project told as a name and a sentence is listed as the name, then the student's own words in quotes; a short list and one entry stay as told", async () => {
+  const sentence = "The battery died after 2 minutes, so I used a lighter frame";
+  const table: { project: string; lang?: string; has: RegExp[]; not?: RegExp[] }[] = [
+    { project: `drone building project, ${sentence}`, has: [/- Projects: drone building project\. In your words: "The battery died after 2 minutes, so I used a lighter frame"\n/], not: [/project, The/] },
+    { project: "drone project, line follower robot", has: [/- Projects: drone project, line follower robot\n/], not: [/In your words/] },
+    { project: "drone building project", has: [/- Projects: drone building project\n/], not: [/In your words/] },
+    { project: "I built a robot that follows a black line on the floor", has: [/- Projects: I built a robot that follows a black line on the floor\n/], not: [/In your words/] },
+    { project: "drone project, battery died so I changed the frame to a lighter one", lang: "hinglish", has: [/Projects: drone project\. Aapke shabdon mein: "battery died so I changed the frame to a lighter one"\n/] },
+    { project: "ड्रोन बनाने का प्रोजेक्ट, बैटरी दो मिनट ही चली, इसलिए मैंने हल्का फ्रेम इस्तेमाल किया", lang: "hi", has: [/: ड्रोन बनाने का प्रोजेक्ट। आपके शब्दों में: "बैटरी दो मिनट ही चली, इसलिए मैंने हल्का फ्रेम इस्तेमाल किया"\n/] },
+  ];
+  for (const row of table) {
+    const { w, say, known } = await draftWorld();
+    try {
+      await known("target_country", "Germany");
+      await say("Help me draft my application for computer science at TU Munich", { draftOp: "change", draftValues: [{ key: "course", value: "computer science" }, { key: "university", value: "TU Munich" }], ...(row.lang ? { lang: row.lang } : {}) } as never);
+      await say(`${row.lang === "hi" ? "मेरे ड्राफ्ट में प्रोजेक्ट जोड़ें:" : row.lang === "hinglish" ? "mera project add karo:" : "add my project:"} ${row.project}`, { draftOp: "change", draftValues: [{ key: "projects", value: row.project }], ...(row.lang ? { lang: row.lang } : {}) } as never);
+      const r = await say(row.lang === "hi" ? "मेरा आवेदन ड्राफ्ट तैयार कीजिए, टीयू म्यूनिख के लिए" : row.lang === "hinglish" ? "mera application form ka draft taiyar karo, TU Munich ke liye" : "show my application draft", { draftOp: "open", ...(row.lang ? { lang: row.lang } : {}) });
+      assert.equal(r.status, 200, r.body);
+      for (const re of row.has) assert.match(r.message, re, r.message);
+      for (const re of row.not ?? []) assert.doesNotMatch(r.message, re, r.message);
+      assert.equal(asks(r.message), 1, r.message);
     } finally { w.cleanup(); }
   }
 });

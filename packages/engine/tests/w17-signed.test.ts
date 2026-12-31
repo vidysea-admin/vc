@@ -131,3 +131,39 @@ test("w17 S-HI review: a career goal of the profile is never called an interest,
   for (const key of ["career_goal", "aspiration", "dream_career"]) assert.doesNotMatch(of(key, "software engineer"), /interest in software engineer/u, key);
   for (const list of ["Mathematics, Physics, Chemistry", "Mathematics and Physics", "Mathematics; Art"]) assert.match(of("favourite_subjects", list), /your interest in Mathematics and your class 10/u, list);
 });
+
+// ---- w28 (S-13): one question under the steps and the documents, and a saved intake is never asked again ----
+// A saved level that differs from the question's makes the plan unusable as a whole, yet the saved intake still must not be asked for.
+const W28_FACTS = [told("intake_season", "Winter"), told("degree_level", "bachelor's"), told("target_country", "Germany")];
+const ONE_Q = (m: string): number => (m.match(/[?？]/gu) ?? []).length;
+test("w28 S-13: a saved Winter intake is never asked again and the apply steps ask for the APS certificate next, three languages", async () => {
+  const model = { answer: "Applying takes a few steps.", inScope: true, ask: "Which intake are you planning to target for your master's program?", options: ["Winter intake", "Summer intake", "Not sure yet"] };
+  for (const [lang, text, want, notWant] of [["en", STEPS, /APS certificate, or has it not been started yet\?$/u, /Which intake/u],
+    ["hi-Latn", "Germany mein masters ke liye apply kaise karun?", /APS certificate hai, ya abhi shuru nahi kiya\?$/u, /Which intake|kaun se intake/u],
+    ["hi", "जर्मनी में मास्टर्स के लिए आवेदन कैसे करूँ?", /APS सर्टिफ़िकेट है, या अभी शुरू नहीं किया\?$/u, /Which intake|किस इनटेक/u]] as const) {
+    const r = await say({ text, facts: W28_FACTS, lang, model });
+    assert.doesNotMatch(r.message, notWant, `${lang}\n${r.message}`);
+    assert.match(r.message, want, `${lang}\n${r.message}`);
+    assert.equal(ONE_Q(r.message), 1, `${lang}\n${r.message}`);
+    assert.doesNotMatch(r.ui, /Winter intake|Summer intake|Not sure yet/u, `${lang} chips ${r.ui}`);
+    assert.match(r.ui, /APS/u, `${lang} chips ${r.ui}`);
+  }
+});
+test("w28 S-13: no saved intake keeps the intake question", async () => {
+  const model = { answer: "Applying takes a few steps.", inScope: true, ask: "Which intake are you planning to target for your master's program?", options: ["Winter intake", "Summer intake", "Not sure yet"] };
+  const r = await say({ text: STEPS, facts: [told("target_country", "Germany")], model });
+  assert.match(r.message, /Which intake/u, r.message);
+});
+test("w28 S-13: the documents list never leaves the language-test buttons without their question", async () => {
+  // the student has spoken of a test before, so the fixed "have you taken it" card is not used and only the model's question could close the reply
+  const msgs = [{ role: "user" as const, text: `${STEPS} I may take IELTS.` }, { role: "assistant" as const, text: "Applying to a German university from India, step by step: 1. Pick the course." }];
+  const ask = "Which language test are you planning?";
+  for (const [lang, text, want, chip] of [["en", "What documents do I need?", /Which language test are you planning: English \(IELTS or TOEFL\) or German\?$/u, /IELTS or TOEFL/u],
+    ["hi-Latn", "Germany ke liye kaunse documents chahiye masters ke liye?", /language test dene ka plan bana rahe hain: English \(IELTS ya TOEFL\) ya German\?$/u, /IELTS ya TOEFL/u],
+    ["hi", "जर्मनी में मास्टर्स की पढ़ाई के लिए कौन से दस्तावेज़ चाहिए", /भाषा टेस्ट देने की सोच रहे हैं: अंग्रेज़ी \(आईईएलटीएस या टोफेल\) या जर्मन\?$/u, /आईईएलटीएस/u]] as const) {
+    const r = await say({ text, facts: W28_FACTS, messages: msgs, lang, model: { answer: `${ask} You need transcripts and a language score.`, inScope: true, ask, options: ["IELTS or TOEFL", "German language test", "Not decided yet"] } });
+    assert.match(r.message, want, `${lang}\n${r.message}`);
+    assert.equal(ONE_Q(r.message), 1, `${lang}\n${r.message}`);
+    assert.match(r.ui, chip, `${lang} ${r.ui}`);
+  }
+});

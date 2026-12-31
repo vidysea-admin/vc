@@ -356,7 +356,8 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
     async (op) => {
       // A dropped offer leaves the memory revision alone, as the restated value below does: nothing saved changed, and the answer being written stays valid.
       // The saved row itself is never touched: it is not offered again when it is old, and another change waiting on it stays.
-      if (target.wrong && restated) { await removeTwins(db, input.studentId, target.wrong.drop, target.wrong.clear, op); return; }
+      // 31 Dec (w28): when the saved row changed between the two reads (`restated` is false then), nothing is proposed either: the right value is already saved, and offering it again would be a second, wrong change.
+      if (target.wrong) { if (restated) await removeTwins(db, input.studentId, target.wrong.drop, target.wrong.clear, op); return; }
       const res = await factsOf(db).updateOne(
         { _id: factId, studentId: input.studentId } as never,
         { $setOnInsert: { factId, key, value, ...source, status: "proposed", source: "chat", ...(target.additional ? { additional: true } : {}), proposedAt: at, pendingChange, proposalToken, proposalPending: true, ...origin } } as never,

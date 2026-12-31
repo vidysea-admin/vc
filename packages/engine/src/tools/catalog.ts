@@ -3368,6 +3368,25 @@ export function docsLanguageAsk(modelAsk: string | undefined, told: string, lang
     hi: [["हाँ, टेस्ट हो गया", "हाँ, मेरा भाषा का टेस्ट हो गया"], ["अभी तैयारी चल रही है", "अभी भाषा के टेस्ट की तैयारी चल रही है"], ["कौन सा टेस्ट बेहतर है?", "जर्मनी के लिए कौन सा भाषा टेस्ट बेहतर है?"]] } as const)[lang].map(([label, a]) => ({ label, ask: a }));
   return { ask, chips };
 }
+/** 31 Dec (w28, S-13): the documents reply named a language test and the buttons (IELTS or TOEFL, German test, not decided) stayed, but the model's own question under them was cut (the answer already held it, or the reply was too long
+ *  for it). This is the one question that fits those buttons, with the buttons. */
+export function docsTestChoiceAsk(lang: Lang): { ask: string; chips: { label: string; ask: string }[] } {
+  const ask = dmy("Which language test are you planning: English (IELTS or TOEFL) or German?", "Aap kaun sa language test dene ka plan bana rahe hain: English (IELTS ya TOEFL) ya German?", "आप कौन सा भाषा टेस्ट देने की सोच रहे हैं: अंग्रेज़ी (आईईएलटीएस या टोफेल) या जर्मन?", lang);
+  const chips = ({ en: [["IELTS or TOEFL", "I am planning IELTS or TOEFL"], ["German language test", "I am planning a German language test"], ["Not decided yet", "I have not decided on a language test yet"]],
+    "hi-Latn": [["IELTS ya TOEFL", "Main IELTS ya TOEFL ka plan bana raha hoon"], ["German language test", "Main German language test ka plan bana raha hoon"], ["Abhi tay nahi kiya", "Maine abhi language test tay nahi kiya"]],
+    hi: [["आईईएलटीएस या टोफेल", "मैं आईईएलटीएस या टोफेल की सोच रहा हूँ"], ["जर्मन भाषा टेस्ट", "मैं जर्मन भाषा टेस्ट की सोच रहा हूँ"], ["अभी तय नहीं किया", "मैंने अभी भाषा का टेस्ट तय नहीं किया"]] } as const)[lang].map(([label, a]) => ({ label, ask: a }));
+  return { ask, chips };
+}
+/** 31 Dec (w28, S-13): the question that asks for the intake (a saved intake is never asked again, whatever the model wrote). */
+export const ASKS_INTAKE = /intake|इनटेक|(?:which|what)\s+(?:month|semester|term|season)|kis\s+(?:month|semester)|kab\s+(?:se\s+)?(?:start|shuru)|कब\s+(?:से\s+)?(?:शुरू|स्टार्ट)/iu;
+/** The next useful question once the intake is known: whether the APS certificate is in hand (it takes weeks), with its buttons. */
+export function apsReadyAsk(lang: Lang): { ask: string; chips: { label: string; ask: string }[] } {
+  const ask = dmy("Do you already have the APS certificate, or has it not been started yet?", "Kya aapke paas APS certificate hai, ya abhi shuru nahi kiya?", "क्या आपके पास APS सर्टिफ़िकेट है, या अभी शुरू नहीं किया?", lang);
+  const chips = ({ en: [["I have the APS certificate", "I already have the APS certificate"], ["APS is in progress", "My APS certificate is in progress"], ["Not started yet", "I have not started the APS certificate yet"]],
+    "hi-Latn": [["APS certificate hai", "Mere paas APS certificate hai"], ["APS chal raha hai", "Mera APS certificate process mein hai"], ["Abhi shuru nahi kiya", "Maine APS certificate abhi shuru nahi kiya"]],
+    hi: [["APS सर्टिफ़िकेट है", "मेरे पास APS सर्टिफ़िकेट है"], ["APS प्रक्रिया में है", "मेरा APS सर्टिफ़िकेट प्रक्रिया में है"], ["अभी शुरू नहीं किया", "मैंने APS सर्टिफ़िकेट अभी शुरू नहीं किया"]] } as const)[lang].map(([label, a]) => ({ label, ask: a }));
+  return { ask, chips };
+}
 /** The student asks to hear it again: nothing is left out of that reply. */
 const REPEAT_ASK = /(?<![\p{L}\p{M}])(?:again|repeat|once\s+more|one\s+more\s+time|dobara|dubara|phir\s+se|fir\s+se|ek\s+baar\s+aur)(?![\p{L}\p{M}])|फिर\s*से|फ़िर\s*से|दोबारा|दुबारा|एक\s+बार\s+और|फिर\s+बताइए/iu;
 /** A warning, correction, negation or safety line is never dropped as a repeat. */
