@@ -124,3 +124,48 @@ test("w24 f2: why the first one names the learning style the profile holds and w
   const hi = await ask("मेरा पहला मैच मुझे क्यों फिट है?", [MATCHES, DONE, STYLE]);
   assert.match(hi, /आपका Learning Style नतीजा Visual है।/u, hi);
 });
+
+// ---- fault 3: Germany steps with the field saved in the signed Vidysea profile (live shape: source "vidysea", page sent with every turn) ----
+const vy = (key: string, value: string): Fact => ({ key, value, source: "vidysea" });
+async function vsay(text: string, facts: Fact[], model: unknown, messages: Msg[] = [], lang: "en" | "hi-Latn" | "hi" = "en") {
+  const provider = fake((r) => (r.skillName === "kb-general-guidance" ? model : {}));
+  const understand = { provider: fake(() => decided({})), env: { [UNDERSTAND_MODE_ENV]: "decide" } };
+  const d = { kb: fakeKb({ anonymous: true, search: { status: "ok", hits: [], dropped: 0 } }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async () => undefined, understand,
+    detectLanguage: async () => ({ lang, script: lang === "hi" ? "devanagari" : "latin", confidence: 0.9, source: "model" }) } as unknown as StudentGraphDeps;
+  const out = await runStudentTurn(d, { mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text, page: PAGE,
+    memory: { revision: "r1", messages, facts } } as never);
+  return { message: out.response.message ?? "", ui: JSON.stringify(out.response.ui ?? {}) };
+}
+const FIELD_ASK = { answer: "Applying takes a few steps.", inScope: true, ask: "Which field or subject area are you planning to study for your master's degree?", options: ["Engineering and Technology", "Business and Management", "Pure Sciences and Mathematics"] };
+const VY_PLAN = [vy("name", "Test Student"), vy("academic_level", "Bachelor's"), vy("interest", "Computer Science"), vy("target_country", "Germany"), vy("target_intake", "Winter 2027"), vy("preferred_courses", "MS Computer Science")];
+test("w24 f3: Germany steps for a signed Vidysea student with the field saved: the saved field is said and the field is not asked", async () => {
+  const r = await vsay("How do I apply for a masters in Germany?", VY_PLAN, FIELD_ASK);
+  assert.doesNotMatch(r.message, /Which field|subject area|Engineering and Technology|Pure Sciences/u, r.message);
+  assert.match(r.message, /You saved [^\n]*(?:computer science|Computer Science)/u, r.message);
+});
+test("w24 f3: with the saved field used and nothing else to ask, the steps end by offering to change it (en, hi-Latn, hi)", async () => {
+  const full = [...VY_PLAN];
+  const en = await vsay("How do I apply for a masters in Germany?", full, FIELD_ASK);
+  assert.match(en.message, /\n\nWant another field instead\? Tell me, and the steps can be shown for that one\.$/u, en.message);
+  const hl = await vsay("Germany mein masters ke liye apply kaise karun?", full, FIELD_ASK, [], "hi-Latn");
+  assert.match(hl.message, /Koi aur field chahiye\?/u, hl.message);
+  const hi = await vsay("जर्मनी में मास्टर्स के लिए आवेदन कैसे करूँ?", full, FIELD_ASK, [], "hi");
+  assert.match(hi.message, /कोई और विषय चाहिए\?/u, hi.message);
+  // nothing saved: no offer; a saved subject with the intake missing keeps its one question and no offer
+  const bare = await vsay("How do I apply for a masters in Germany?", [], FIELD_ASK);
+  assert.doesNotMatch(bare.message, /Want another field/u, bare.message);
+  const noIntake = await vsay("How do I apply for a masters in Germany?", full.filter((f) => f.key !== "target_intake"), FIELD_ASK);
+  assert.match(noIntake.message, /Which intake are you aiming for\?$/u, noIntake.message);
+  assert.doesNotMatch(noIntake.message, /Want another field/u, noIntake.message);
+});
+test("w24 f3: the saved field is used also when the signed profile lists other countries beside Germany, and when the field is only told (student-confirmed)", async () => {
+  const many = VY_PLAN.map((f) => (f.key === "target_country" ? vy("target_country", "Germany, Canada") : f));
+  const a = await vsay("How do I apply for a masters in Germany?", many, FIELD_ASK);
+  assert.doesNotMatch(a.message, /Which field|subject area|Engineering and Technology/u, a.message);
+  assert.match(a.message, /You saved [^\n]*[Cc]omputer [Ss]cience/u, a.message);
+  const mixed = [told("subject_to_study", "computer science"), told("degree_level", "masters"), told("target_country", "Germany"), told("intake_season", "Winter"), vy("target_country", "Germany, UK")];
+  const b = await vsay("How do I apply for a masters in Germany?", mixed, FIELD_ASK);
+  assert.doesNotMatch(b.message, /Which field|subject area|Engineering and Technology/u, b.message);
+  assert.match(b.message, /You saved computer science/u, b.message);
+});

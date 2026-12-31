@@ -177,6 +177,7 @@ export type { PathlynksResult, PathlynksPort, VidyseaReadonlyPort, VidyseaToolNa
 import { soundingHint, childWordIn, unnamedTwoAsk as unnamedTwoAskW16 } from "./classify.js";
 import { girlFieldReply, toldFactsSentence, toldGoalWhy } from "./career-facts.js";
 import { toldPlanNames, toldWhyMore } from "./career-facts.js";
+import { savedPlanChange } from "../tools/catalog.js";
 import { classNumbersIn, gapLengthSaid, isLengthLabel, withoutAssumedClass, withoutTakenGapQuestion } from "../tools/catalog.js";
 import { COUNTRY_OWN_ASK_RES, COUNTRY_VALUE_BAD_RE, PROFILE_ASK_FACT_VETO, TARGET_COUNTRY_KEYS, isLibraryQuestion, isProfileAsk, ASKS_TO_BE_TOLD_RE, NAMES_FACT_RE, asksUnnamedInterest, asksLivingCost, asksCareersOnly, careerFitHint, OTHER_FIELD_QUALIFIERS, WANTS_PICK_RE, fieldChoice, fieldHint, likingBefore, listedOptions } from "./classify.js";
 import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, talkAspect, talkLabel, talkPoints, fitsPage, pageEvidence, pageFiltersLine, pageSummaryText, type SiteSearch } from "../tools/navigate.js";
@@ -4533,7 +4534,9 @@ const savedPlanOf = (input: StudentTurnInput): SavedPlan | undefined => {
   if (input.mode !== "authenticated" || toldDoubt(input.text)) return undefined;
   const facts = allowedFacts(input).filter((f) => f.value.trim() !== "");
   // 30 Dec (w16 X2 repair): the line is said only when nothing saved contradicts the question: no saved target country other than Germany, no saved level other than the one asked, no other subject in the question.
-  if (facts.some((f) => /countr|destination|target|abroad|place|city|prefer/iu.test(f.key) && countriesInLocalized(f.value).some((c) => c.toLowerCase() !== "germany"))) return undefined;
+  // 31 Dec (w24 S-13): a saved list of targets that includes Germany ("Germany, Canada") is not another place; only a list without Germany contradicts a Germany question.
+  const placeFacts = facts.filter((f) => /countr|destination|target|abroad|place|city|prefer/iu.test(f.key));
+  if (placeFacts.some((f) => countriesInLocalized(f.value).some((c) => c.toLowerCase() !== "germany")) && !placeFacts.some((f) => countriesInLocalized(f.value).some((c) => c.toLowerCase() === "germany"))) return undefined;
   const asked = degreeLevelOf([input.text], []), kept = degreeLevelOf([], facts);
   const level = asked ?? givenLevel(input);
   if (asked !== undefined && kept !== undefined && asked !== kept) return level !== undefined ? { level } : undefined;
@@ -6819,7 +6822,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (known ? ask !== asks : asks === undefined && s.input.mode === "anonymous") nextChips = guideAskChips(ask, s.replyLang ?? "en");
           const own = universityCountries(s.input.text).length === 0 ? "" : withoutNoSourceText(asks === undefined ? message : message.slice(0, message.length - asks.length).trimEnd());
           const { answerBasis: _was, ...rest } = result.response;
-          result = { ...result, response: { ...rest, message: [known ? savedPlanLead(plan, s.replyLang ?? "en") ?? "" : "", own, steps.message, ask ?? ""].filter((x) => x !== "").join("\n\n"),
+          // 31 Dec (w24 S-13): with a saved subject and no other question, the reply ends by offering to change it.
+          result = { ...result, response: { ...rest, message: [known ? savedPlanLead(plan, s.replyLang ?? "en") ?? "" : "", own, steps.message, ask ?? (known && plan.subject !== undefined ? savedPlanChange(s.replyLang ?? "en") : "")].filter((x) => x !== "").join("\n\n"),
             sources: own === "" ? steps.sources : withOfficialFirst(rest.sources, steps.sources.filter((y) => !rest.sources.some((x) => x.id === y.id || x.url === y.url))), answerBasis: "web" as const, ...(own === "" ? { state: "ok" as const } : {}) } };
         }
         const visaCard = hasVisaFundsCard(message);
