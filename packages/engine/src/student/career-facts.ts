@@ -1197,7 +1197,7 @@ const LEAN_MATHS = wordSet("math maths mathematics गणित मैथ मै
 const LEAN_NEG = wordSet("not dont no never nahi nahin nhi नहीं नही"), LEAN_WEAK = wordSet("weak kamzor kamjor hard difficult tough mushkil kathin bad poor hate कमज़ोर कमजोर मुश्किल कठिन");
 const LEAN_GOOD = wordSet("good strong great love like enjoy best achha accha achhi acchi acha pasand psand अच्छा अच्छी अच्छे पसंद"), LEAN_OKAY = wordSet("okay ok fine average decent theek thik thaak thak aata aati ठीक ठाक आता आती");
 const LEAN_WANT = wordSet("likes loves enjoying interest interests interested intrest intrested passion passionate fond keen drawn want wanna become becoming be pasnd shauk shouk ruchi banna banne chahta chahti chahte रुचि रूचि शौक दिलचस्पी इंटरेस्ट बनना बनने चाहता चाहती चाहते");
-const LEAN_FILL = wordSet("can easily i im ive am me my a an the to of in at on for is are it do does have has which what one should would shall take choose pick go select opt stream streams subject subjects better right help please pls hi hello so very really quite also too more most feel think own start run study work career " +
+const LEAN_FILL = wordSet("can easily padhne padhna i im ive am me my a an the to of in at on for is are it do does have has which what one should would shall take choose pick go select opt stream streams subject subjects better right help please pls hi hello so very really quite also too more most feel think own start run study work career " +
   "mujhe mujhko muje main mai mein me mere mera meri ko ka ki ke k hai h hain hoon hun hu hoo ho lu lun loon lo le lena leni lene chunu chunun chunna chuno chunna kya kaun kaunsa kaunsi konsa konsi kon si sa sahi rahega rahegi chahiye karu karun karna karne karni hota hoti lagta lagti lagte bahut bohot bahot bht thoda thodi zyada jyada bhi hi toh to apna apni khud shuru batao bataiye bata do liye se whether unsure " +
   "मैं मै मुझे मुझको मेरा मेरी मेरे को का की के में है हैं हूँ हूं हू हो से लूँ लूं लू लेना लेनी लेने ले लो चुनूँ चुनूं चुनना क्या कौन कौनसा कौनसी सा सी सही रहेगा रहेगी चाहिए करूँ करूं करना करने करनी होता होती लगता लगती बहुत थोड़ा थोड़ी ज़्यादा ज्यादा भी ही तो अपना अपनी खुद शुरू बताओ बताइए लिए");
 type LeanKind = "business" | "tech" | "bio";
@@ -2061,10 +2061,11 @@ export function toldGoalStraight(name: string, lang: ReplyLang, facts: readonly 
  * (told or signed). When no detail connects to the goal, the text says that only the goal is known and names the one next step; `onlyGoal` tells the caller to attach the page.
  * `reason` = the line's own reason from the list: when it already names a told detail beside the goal ("..., and you take part in coding club"), the goal is not the only link (review).
  */
-export function toldWhyMore(name: string, lang: ReplyLang, facts: readonly { key: string; value: string; source?: string }[], reason?: string): { text: string; onlyGoal: boolean; straight?: true } {
+export function toldWhyMore(name: string, lang: ReplyLang, facts: readonly { key: string; value: string; source?: string }[], reason?: string): { text: string; onlyGoal: boolean; straight?: true; sources?: readonly Source[] } {
   // 31 Dec (w24 S-WN): the student's own goal line is answered straight (see toldGoalStraight); the Know Yourself page stands under it as the first step.
   const straight = reason === undefined ? undefined : toldGoalStraight(name, lang, facts, reason);
-  if (straight !== undefined) return { text: straight, onlyGoal: true, straight: true };
+  // The pilot caution carries checked figures, so its two official pages go with it.
+  if (straight !== undefined) return { text: straight, onlyGoal: true, straight: true, ...(straight.includes("IGRUA") ? { sources: PILOT_COST_SOURCES } : {}) };
   const work = toldWorkOf(name, lang);
   if (work !== undefined) return { text: work, onlyGoal: false };
   const why = toldGoalWhy(name, lang, facts), bare = toldGoalWhy(name, lang, []);
