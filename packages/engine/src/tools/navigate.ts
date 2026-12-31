@@ -2512,9 +2512,14 @@ export const SITE_SEARCH_TIMEOUT_MS = 4_000; // a slow search may not hold today
 export const SHORTLIST_SEARCH_TIMEOUT_MS = 10_000;
 const SITE_SEARCH_MAX_BYTES = 2 * 1024 * 1024;
 const SITE_SEARCH_ROWS = 8;
+const COURSE_LOOKUP_API = "https://devapinew.vidysea.com/api/v1";
+const COURSE_LOOKUP_MAX_BYTES = 1024 * 1024;
+export interface CourseLookupAsk { readonly university: string; readonly subject: string; readonly level?: StudyLevel }
 export interface SiteSearchClient {
   /** The raw reply of the site's public search for a search `siteSearchFor` built. Throws on any failure. */
   search(search: SiteSearch, o?: { timeoutMs?: number }): Promise<unknown>;
+  /** 31 Dec: the two small public requests of the site's own compare page (university by name, then its programmes). Optional: a client without it keeps the search path only. Throws on any failure; [] = no certain answer. */
+  courseLookup?(ask: CourseLookupAsk, o?: { timeoutMs?: number }): Promise<ShortlistPick[]>;
 }
 /** Sends the closed-list words of the search address only (q, country, level); no student text, login or cookie. The address is fixed. */
 export function createSiteSearchClient(opts: { fetch?: typeof fetch; timeoutMs?: number } = {}): SiteSearchClient {
@@ -2535,6 +2540,30 @@ export function createSiteSearchClient(opts: { fetch?: typeof fetch; timeoutMs?:
         const body = await res.text();
         if (body.length > SITE_SEARCH_MAX_BYTES) throw new Error("site search response too large");
         return JSON.parse(body) as unknown;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    async courseLookup(ask: CourseLookupAsk, o: { timeoutMs?: number } = {}): Promise<ShortlistPick[]> {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), o.timeoutMs ?? opts.timeoutMs ?? SITE_SEARCH_TIMEOUT_MS);
+      // 31 Dec: GET only, fixed address, no cookie, no redirect; only the university and subject words go out.
+      const get = async (path: string, params: Record<string, string>): Promise<unknown> => {
+        const url = new URL(COURSE_LOOKUP_API + path);
+        for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+        const res = await doFetch(url.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "error", credentials: "omit", signal: ctrl.signal });
+        if (!res.ok) throw new Error("course lookup status " + res.status);
+        if (Number(res.headers.get("content-length") ?? "0") > COURSE_LOOKUP_MAX_BYTES) throw new Error("course lookup response too large");
+        const body = await res.text();
+        if (body.length > COURSE_LOOKUP_MAX_BYTES) throw new Error("course lookup response too large");
+        return JSON.parse(body) as unknown;
+      };
+      try {
+        const list = (await get("/university/compare/autocomplete", { query: ask.university }) as { universities?: unknown } | null)?.universities;
+        const uni = pickLookupUniversity(ask.university, Array.isArray(list) ? (list.slice(0, 20) as { id?: unknown; university_name?: unknown }[]) : []);
+        if (!uni) return [];
+        const got = (await get("/university/programmes-lite", { id: uni.id, query: ask.subject }) as { programmes?: unknown } | null)?.programmes;
+        return lookupPicks(uni, Array.isArray(got) ? (got.slice(0, 60) as unknown[]) : [], ask.level);
       } finally {
         clearTimeout(timer);
       }
@@ -2851,6 +2880,107 @@ export function shortlistUniversityWords(item: string): string | undefined {
   return tail.split(/\s+/u).filter(Boolean).length > (/^of\s/iu.test(tail) ? 5 : 3) ? undefined : m[2]!;
 }
 const NOT_IN_A_NAME_RE = /(?<![\p{L}\p{M}'’])(?:at|from|in|on|to|with|without|by|i|i['’]?m|me|my|mine|we|us|our|you|your|he|she|his|her|they|them|their|it|its|this|that|is|are|am|was|were|be|been|have|has|had|having|do|does|did|can|cannot|can['’]?t|could|will|would|want|need|feel|feeling|because|but|so|if|when|who|which|what|where|how|why|not|no|please|also|too|now|then|as|main|mai|mein|hum|mera|meri|mere|mujhe|hai|hain|hoon|hu|tha|ka|ki|ke|ko|se|par|kyunki|lekin|nahi|nahin|sab|bhi)(?![\p{L}\p{M}])/iu;
+// ---- 31 Dec (S-26): "Add Master of Science in Computer Science at Friedrich-Alexander University Erlangen-Nuremberg to my shortlist" waited 23 s for the big search. The site's own compare
+// page finds a programme with two small requests; the client method `courseLookup` does the same and its picks are read by the same matcher as the big search's. ----
+const KIND_WORD = /^(?:universit\p{L}*|institut\p{L}*|college|hochschule)$/iu;
+const KIND_IN = /(?<![\p{L}\p{M}])(?:universit\p{L}*|institut\p{L}*|college|hochschule)(?![\p{L}\p{M}])/iu;
+/** 31 Dec: words that mean more than a university name was written. Joiners that a place may hold ("of", "at", "the") are taken out first. */
+const NOT_A_UNIVERSITY_WORD = /(?<![\p{L}\p{M}])(?:for|near|with|because|my|our|his|her|friend|friends|school|vidyalaya|coaching|class|classes|tuition|home|house|ke|ki|ka|ko|se|mein|me|mai|par|aur|hai)(?![\p{L}\p{M}])/iu;
+const PLACE_JOINER = /(?<![\p{L}\p{M}])(?:of|at|in|the|de|la|du)(?![\p{L}\p{M}])/giu;
+/** The shape of a university phrase: up to five name words, then University / Universität / College / Institute / Hochschule, then nothing, or "of / at / in" and a place, or a short place (at most six words). */
+function universityShape(u: string): boolean {
+  const tokens = u.split(" ");
+  const k = tokens.findIndex((x) => KIND_WORD.test(x));
+  if (k < 0 || k > 5 || tokens.length > 10 || !tokens.every((x) => /^[\p{L}.'’-]+$/u.test(x))) return false;
+  const rest = tokens.slice(k + 1);
+  if (rest.length > 6) return false;
+  if (u.replace(PLACE_JOINER, " ").split(" ").some((x) => NOT_A_UNIVERSITY_WORD.test(x)) || NOT_IN_A_NAME_RE.test(u.replace(PLACE_JOINER, " "))) return false;
+  // a joiner only stands inside the place, never first among the name words after nothing ("at Austin" is fine after "of Texas")
+  return rest.length === 0 || /^(?:of|at|in)$/iu.test(rest[0]!) ? rest.length === 0 || rest.length >= 2 : rest.length <= 3;
+}
+/** The words a programme may be written in for the lookup: the field names of the site search plus common course words. Anything else (a number, "scored", an illness, a name) = no lookup. */
+const SUBJECT_WORDS: ReadonlySet<string> = new Set(([...FIELD_WORDS.map((f) => f[1])].join(" ") + " " + ("computer science data engineering mechanical business administration management analytics finance economics informatics applied artificial intelligence law public health psychology " +
+  "design architecture biotechnology electrical electronics civil chemical aerospace software cyber security machine learning information technology accounting marketing medicine nursing pharmacy physics mathematics statistics biology chemistry " +
+  "environmental sustainability international relations political politics sociology education media communication communications journalism hospitality tourism supply chain logistics energy materials robotics networks systems arts fine " +
+  "computing human resource resources entrepreneurship innovation global digital quantitative financial studies science sciences technology")).split(/\s+/u).filter(Boolean));
+/** The one university and the subject an add item writes after "at" or "from", for the small lookup. Closed shapes only: the university is a name, a university word and at most a place; the subject holds only course words. Anything else = undefined (the old path runs). */
+export function courseLookupWords(item: string): (CourseLookupAsk & { programme: string }) | undefined {
+  const t = item.normalize("NFC").replace(/\s+/gu, " ").trim();
+  if (t.length > 200 || /[,;|&\n]|(?<![\p{L}\p{M}])(?:and|or|plus|aur|ya)(?![\p{L}\p{M}])/iu.test(t)) return undefined;
+  // The split is the LAST "at"/"from" whose rest holds a university word ("University of Texas at Austin" splits at the first).
+  const cuts = [...t.matchAll(/\s(?:at|from)\s/giu)].map((m) => ({ at: m.index!, end: m.index! + m[0].length }));
+  const cut = [...cuts].reverse().find((c) => KIND_IN.test(t.slice(c.end)));
+  if (!cut) return undefined;
+  const programme = t.slice(0, cut.at), university = t.slice(cut.end).replace(/^the\s+/iu, "");
+  if (!namesAPick(programme) || !universityShape(university)) return undefined;
+  const read = readPick(programme);
+  const subjectWords = [...read.words, ...read.degrees.filter(saysSubject).flatMap((d) => (d.own ?? "").split(" "))].filter((w, i, all) => w !== "" && all.indexOf(w) === i);
+  if (subjectWords.length === 0 || !subjectWords.every((w) => SUBJECT_WORDS.has(w))) return undefined;
+  return { university, subject: subjectWords.join(" "), programme, ...(read.level ? { level: read.level } : {}) };
+}
+const NAME_FILLER = new Set(["of", "the", "and", "at", "de", "der", "für", "for"]);
+/** A university name as plain words in their order: case, accents, hyphens and "of"/"the" do not count. */
+const nameWords = (name: string): string[] => pickText(name).split(" ").filter((w) => w !== "" && !NAME_FILLER.has(w));
+const nameOrder = (name: string): string => nameWords(name).join(" ");
+/** Is the text in a listed name's closing brackets only its short form ("(LMU)", "(UoW)")? Its letters must follow the first letters of the name's words; a campus or a mode ("(Dubai)", "(UAE)", "(Online)") does not, so it stays a part of the name. */
+const isShortForm = (bracket: string, plain: string): boolean => {
+  if (!/^\p{L}{2,8}$/u.test(bracket)) return false;
+  const first = pickText(plain).split(" ").map((w) => w[0] ?? "").join("");
+  let at = 0;
+  for (const ch of bracket.toLowerCase()) { at = first.indexOf(ch, at) + 1; if (at === 0) return false; }
+  return true;
+};
+/** The site's university the student wrote, only when exactly one listed name is the same name in the same order (or the short form in its own brackets). "University of X" and "X University" are often two
+ *  different places (York, Richmond, Manchester), so a swapped form is never taken here: the ordinary search answers then. Anything uncertain = undefined. */
+export function pickLookupUniversity(typed: string, list: readonly { id?: unknown; university_name?: unknown }[]): { id: string; name: string } | undefined {
+  const want = nameOrder(typed);
+  if (want === "") return undefined;
+  const hits = new Map<string, string>();
+  for (const u of list) {
+    const name = cleanLibraryText(u?.university_name, 160);
+    if (typeof u?.id !== "string" || !/^[a-f0-9]{24}$/.test(u.id) || !name) continue;
+    const [, plain, bracket] = /^(.*?)\s*\(([^()]*)\)\s*$/u.exec(name) ?? [];
+    const short = plain !== undefined && bracket !== undefined && isShortForm(bracket.trim(), plain);
+    if (nameOrder(name) === want || (short && (nameOrder(plain) === want || nameOrder(bracket) === want))) hits.set(u.id, name);
+  }
+  if (hits.size !== 1) return undefined;
+  const [[id, name]] = [...hits];
+  return { id: id!, name: name! };
+}
+/** 31 Dec (w24): universities named after a person. In an add ask's university words such a name, directly before "University" and the like, is no person's name; only for the person check (see `searchWordsAreSafe`). */
+const PERSON_NAMED_UNIVERSITIES = ["Ludwig Maximilians?", "Friedrich[- ]Alexander", "Johannes Gutenberg", "Goethe", "Humboldt", "Heinrich[- ]Heine", "Martin[- ]Luther", "Otto[- ]von[- ]Guericke", "Ernst[- ]Moritz[- ]Arndt",
+  "Justus[- ]Liebig", "Philipps", "Albert[- ]Ludwigs?", "Eberhard[- ]Karls?", "Julius[- ]Maximilians?", "Friedrich[- ]Schiller", "Christian[- ]Albrechts?", "Carl[- ]von[- ]Ossietzky", "Leibniz", "Ruprecht[- ]Karls?",
+  "Georg[- ]August", "Erasmus", "Radboud", "Simon Fraser", "Wilfrid Laurier", "McGill", "McMaster", "Charles Sturt", "Charles Darwin", "Edith Cowan", "James Cook", "John Cabot", "Johns Hopkins", "George Washington",
+  "George Mason", "James Madison", "Thomas Jefferson", "Carnegie Mellon", "Robert Gordon", "Queen Mary", "Heriot[- ]Watt", "Liverpool John Moores", "Edge Hill", "Keele", "Brunel", "De Montfort", "Trinity", "Maynooth"];
+const PERSON_NAMED_RE = new RegExp(`(?<=^(?:the\\s+|universit\\p{L}*\\s+of\\s+(?:the\\s+)?)?|(?<![\\p{L}\\p{M}])(?:at|from)\\s+(?:the\\s+)?)(?:${PERSON_NAMED_UNIVERSITIES.map((n) => n.replace(/ /gu, "\\s+")).join("|")})(?=\\s+(?:universit\\p{L}*|college|institut\\p{L}*)(?![\\p{L}\\p{M}]))`, "iu");
+/** The text with such a name (only at the very start of the university phrase: at the start of the text, after "at"/"from", "the" or "University of"; and only when "University", "Universität", "College" or "Institute" follows) replaced by a neutral word. A word before it (a first name) keeps the text refused. */
+export const withoutOwnUniversityNames = (text: string): string => text.replace(PERSON_NAMED_RE, "the");
+// 31 Dec: anchored, so "Pre-Masters", "Postgraduate Certificate", "Undergraduate Certificate", "Associate" and "Foundation" are no Master or Bachelor.
+const LEVEL_TYPE: Readonly<Record<StudyLevel, RegExp>> = { Bachelor: /^(?:bachelor(?:s|['’]s)?(?: of [\p{L} .&]+)?|undergraduate)$/iu, Master: /^master(?:s|['’]s)?(?: of [\p{L} .&]+)?$/iu, Doctorate: /^(?:doctorate|doctoral|ph\.?d|doctor of philosophy)$/iu };
+/** The programmes of the lite reply that can be saved: 24-hex id, a clean name, the level the student wrote agreeing with the site's type. Rows that print the same name and type once. */
+export function lookupPicks(uni: { id: string; name: string }, rows: readonly unknown[], level?: StudyLevel): ShortlistPick[] {
+  const out: ShortlistPick[] = [];
+  const seen = new Set<string>();
+  for (const r of rows as { id?: unknown; programme_name?: unknown; program_type?: unknown }[]) {
+    const programmeId = typeof r?.id === "string" && /^[a-f0-9]{24}$/.test(r.id) ? r.id : undefined, programme = cleanLibraryText(r?.programme_name, 120);
+    if (!programmeId || !programme) continue;
+    const type = typeof r.program_type === "string" ? r.program_type : "";
+    if (level !== undefined && !LEVEL_TYPE[level].test(type.trim())) continue;
+    const key = `${pickText(programme)}|${pickText(type)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ programme, university: uni.name, programmeId, universityId: uni.id });
+  }
+  return out;
+}
+/** What fits `programme` among a certain university's programmes: at most three (as `matchShortlist`), and whether more fitted. The university is the site's own, so the programme is read with its name. */
+export function matchLookup(programme: string, rows: readonly ShortlistPick[]): { found: ShortlistPick[]; more: boolean } {
+  const uni = rows[0]?.university;
+  if (uni === undefined) return { found: [], more: false };
+  const fits = pickFits(`${programme} ${uni}`, rows), full = fits.filter((f) => f.full), whole = fits.filter((f) => f.whole);
+  const best = full.length > 0 ? full : whole.length > 0 ? whole : fits;
+  return { found: best.slice(0, 3).map((f) => f.row), more: best.length > 3 };
+}
 /** VY-G-097: the site answered and lists nothing (total 0, no rows), as opposed to a failed or malformed reply. */
 export function isEmptySiteSearch(body: unknown): boolean {
   const data = (body as { data?: unknown } | null | undefined)?.data as { total?: unknown; universities?: unknown } | null | undefined;

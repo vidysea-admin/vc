@@ -181,6 +181,7 @@ import { examAsk, examAskCountry, withoutStrayWahi } from "./career-facts.js";
 import { classNumbersIn, gapLengthSaid, isLengthLabel, withoutAssumedClass, withoutTakenGapQuestion } from "../tools/catalog.js";
 import { COUNTRY_OWN_ASK_RES, COUNTRY_VALUE_BAD_RE, PROFILE_ASK_FACT_VETO, TARGET_COUNTRY_KEYS, isLibraryQuestion, isProfileAsk, ASKS_TO_BE_TOLD_RE, NAMES_FACT_RE, asksUnnamedInterest, asksLivingCost, asksCareersOnly, careerFitHint, OTHER_FIELD_QUALIFIERS, WANTS_PICK_RE, fieldChoice, fieldHint, likingBefore, listedOptions } from "./classify.js";
 import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, talkAspect, talkLabel, talkPoints, fitsPage, pageEvidence, pageFiltersLine, pageSummaryText, type SiteSearch } from "../tools/navigate.js";
+import { courseLookupWords, matchLookup, withoutOwnUniversityNames } from "../tools/navigate.js";
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
 export const withProductionVidyseaLinks = (text: string): string => text.replace(DEV_VIDYSEA_ORIGIN, VIDYSEA_PRODUCTION);
@@ -4615,7 +4616,7 @@ const waitingLevel = (input: StudentTurnInput): "bachelor" | "master" | undefine
  * May these words go into the address of the site's search page? Latin script, at most 200 characters, and no link, address, placeholder, long digit run,
  * personal detail or statement, crisis phrase or name the chat knows the student by. A destination country or city is not a personal detail.
  */
-export function searchWordsAreSafe(text: string, input: StudentTurnInput): boolean {
+export function searchWordsAreSafe(text: string, input: StudentTurnInput, universityName = false): boolean {
   const t = text.trim();
   if (t === "" || t.length > 200 || hasHiddenChars(t) || !/^[\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]*$/u.test(t)) return false;
   if (/[[\]<>{}\\|]/u.test(t) || LINK_RE.test(t) || hasExplicitLink(t) || ADDRESS_OR_SECRET_RE.test(t)) return false;
@@ -4623,7 +4624,7 @@ export function searchWordsAreSafe(text: string, input: StudentTurnInput): boole
   const amounts = t.replace(/(?<!\d[^\p{L}\p{N}]{0,3})[1-9]\d{1,4}000(?:\s?(?:[-–/]|to|se)\s?[1-9]\d{1,4}000)?(?![^\p{L}\p{N}]{0,3}\d)/gu, " 5 lakh ").replace(/\b20\d\d\s?[-–/]\s?(?:20)?\d\d\b/gu, " ")
     .replace(/(?<![\d,])\d{1,3}(?:,\d{2,3})+(?![\d,]*\d)/gu, (n) => (n.replace(/,/gu, "").length < 10 ? " 5 lakh " : n));
   if (/(?:\d[^\p{L}\p{N}]{0,3}){7,}/u.test(amounts)) return false;
-  if (crisisGuard(t).level !== "none" || personalSpanIn(amounts) || ownDetailsIn(amounts) || personNameIn(t)) return false;
+  if (crisisGuard(t).level !== "none" || personalSpanIn(amounts) || ownDetailsIn(amounts) || personNameIn(universityName ? withoutOwnUniversityNames(t) : t)) return false;
   const words = exploreWords(t);
   const names = (input.mode === "authenticated" ? input.memory?.facts ?? [] : []).filter((f) => NAME_FACT_RE.test(factKeyForm(f.key)));
   return !names.some((f) => exploreWords(f.value).trim().split(" ").some((n) => n.length > 2 && words.includes(` ${n} `)));
@@ -5197,7 +5198,7 @@ export interface StudentTurnProbe {
 }
 const turnProbeScope = new AsyncLocalStorage<StudentTurnProbe>();
 /** 26 Dec (speed): this turn's early guest screen and early signed-in library search, each with its text. Set per run by `runStudentTurn`: the compiled graph is shared by all students. */
-const turnScreenScope = new AsyncLocalStorage<{ ahead?: { text: string; run: Promise<SafetyScreenVerdict> }; kb?: { query: string; run: Promise<SearchToolOutput> }; shortlist?: { uni: string; search: SiteSearch; run: Promise<ShortlistPick[] | undefined>; refused: () => boolean } }>();
+const turnScreenScope = new AsyncLocalStorage<{ ahead?: { text: string; run: Promise<SafetyScreenVerdict> }; kb?: { query: string; run: Promise<SearchToolOutput> }; shortlist?: { uni: string; search: SiteSearch; run: Promise<ShortlistPick[] | undefined>; refused: () => boolean }; lookup?: { programme: string; university: string; run: Promise<ShortlistPick[] | undefined> } }>();
 /** B2-1 step 1: the runs that already sent their one lead line. */
 const leadSent = new WeakSet<StudentTurnProbe>();
 /** Runs one step and reports its duration to the run's probe (when it listens). The step's result and errors pass through unchanged. */
@@ -5821,6 +5822,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (signedDecision && turnStore && redactPersonalIdentifiers(input.text, deps.speakers, []) === input.text) {
         const quick = quickShortlistSearch(input);
         if (quick) { quick.run.catch(() => undefined); turnStore.shortlist = quick; }
+        // 31 Dec (w24 S-26): the site's two small compare requests, beside the decision and the quick search; the big search is only the way back.
+        const lookup = quickCourseLookup(input);
+        if (lookup) turnStore.lookup = lookup;
       }
       const matchText = textForMatching(input.text);
       const directGuidance = input.mode !== "anonymous" ? undefined
@@ -8729,7 +8733,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (!site || input.mode !== "authenticated" || deps.blockPortalJourney || !(deps.siteSearchTenants ?? []).includes(input.auth.tenantId) || plainAdd(undefined, input.auth.tenantId, input.text) === undefined ||
       stressSignal(input.text) || refusesChange(input.text) || addLeadKind(input.text) !== "programme") return undefined;
     const uni = shortlistUniversityWords(tidyWords(shortlistItem(input.text) ?? ""));
-    const search = uni !== undefined && searchWordsAreSafe(uni, input) ? buildSiteSearch({ words: uni, context: uni, countries: [] }) : undefined;
+    const search = uni !== undefined && searchWordsAreSafe(uni, input, true) ? buildSiteSearch({ words: uni, context: uni, countries: [] }) : undefined;
     const timeoutMs = Math.min(SHORTLIST_SEARCH_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS);
     if (uni === undefined || !search || timeoutMs < SITE_SEARCH_TIMEOUT_MS) return undefined;
     // 30 Dec (w21): a refusal (4xx/5xx) or a bad body is told apart from "not in yet": it is not asked again.
@@ -8737,6 +8741,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const run = timedStage("site_search", async () => shortlistRows(await site.search(search, { timeoutMs })))
       .then((rows) => { refused = rows === undefined; return rows; }, (e: unknown) => { refused = !waitRanOut(e); return undefined; });
     return { uni, search, run, refused: () => refused };
+  }
+  /** 31 Dec (w24 S-26): the university and the programme of a plain add looked up with the site's compare requests (`courseLookup`). Same checks as the quick search; the words are those of the address rules.
+   *  Never rejects: a failure or no certain answer is undefined and the search path stands. A client without the method gives nothing. */
+  const universityHead = (u: string): string => { const t = u.split(" "), k = t.findIndex((x) => /^(?:universit\p{L}*|institut\p{L}*|college|hochschule)$/iu.test(x)); return k < 0 ? u : t.slice(0, k + 1).join(" "); };
+  function quickCourseLookup(input: StudentTurnInput): { programme: string; university: string; run: Promise<ShortlistPick[] | undefined> } | undefined {
+    const site = deps.siteSearch;
+    if (!site?.courseLookup || input.mode !== "authenticated" || deps.blockPortalJourney || !(deps.siteSearchTenants ?? []).includes(input.auth.tenantId) || plainAdd(undefined, input.auth.tenantId, input.text) === undefined ||
+      stressSignal(input.text) || refusesChange(input.text) || addLeadKind(input.text) !== "programme") return undefined;
+    const ask = courseLookupWords(tidyWords(shortlistItem(input.text) ?? ""));
+    const timeoutMs = Math.min(4_000, turnRemainingMs() - TURN_BUDGET_MARGIN_MS);
+    // 31 Dec (w24 review): the name part of the university (up to its university word), the subject alone and both together must pass; any one false sends nothing. (The place after the university word is read with the joined text: "Erlangen-Nuremberg" alone at the end of a text is taken for a person.)
+    if (!ask || !searchWordsAreSafe(universityHead(ask.university), input, true) || !searchWordsAreSafe(ask.subject, input) || !searchWordsAreSafe(`${ask.university} ${ask.subject}`, input, true) || timeoutMs < 1_500) return undefined;
+    const run = timedStage("site_search", async () => site.courseLookup!(ask, { timeoutMs })).then((rows) => (rows.length > 0 ? rows : undefined), () => undefined);
+    return { programme: ask.programme, university: ask.university, run };
   }
   /** 23 Dec: "add <programme / university> to my shortlist" on Vidysea. The site's own search finds the programme; up to three that fit come as cards whose Shortlist button the
    *  student presses (the widget saves it with their own session, and reads the list back). Nothing is saved here and no name comes from the model. A guest is asked to
@@ -8752,7 +8770,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const names = shortlistNames(d, t);
     // "McGill ka MBA": the guest name rule takes the university for a person; such a text gives the search only the words the closed lists know.
     const known = guest && maskGuestIdentifiers(t.typed).spans.length > 0;
-    const safe = names.find((n) => searchWordsAreSafe(n, input) && (!known || onlyKnownSearchWords(n)));
+    const safe = names.find((n) => searchWordsAreSafe(n, input, true) && (!known || onlyKnownSearchWords(n)));
     const context = names.join(" ");
     const searchFor = (q: string | undefined, about: string): SiteSearch | undefined => buildSiteSearch({ ...(q === undefined ? {} : { words: q }), context: about, countries: [...new Set(countriesInLocalized(about))].slice(0, 3) });
     const search = names.length === 0 ? undefined : searchFor(safe, context);
@@ -8785,7 +8803,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // not cut at its page size; anything else, or no answer, goes on to the full search below.
     const early = guest ? undefined : turnScreenScope.getStore()?.shortlist;
     const quickAsked = early !== undefined && names.length > 0 && names.every((n) => exploreWords(n).includes(exploreWords(early.uni)));
-    const quickRows = quickAsked ? await withinMs(early.run, QUICK_SEARCH_WAIT_MS) : undefined;
+    // 31 Dec (w24): the small lookup answers first; its programmes stand only when one to three clearly fit (same matcher), else the search path below runs as before.
+    // The lookup counts only for the university it asked for (the one this card is for). Whichever certain answer comes first stands: the quick search's, the lookup's or, later, the full search's; a lookup with nothing never holds anything back.
+    const looked = guest || names.length !== 1 || !exploreWords(names[0]!).includes(exploreWords(turnScreenScope.getStore()?.lookup?.university ?? "\u0000")) ? undefined : turnScreenScope.getStore()?.lookup;
+    const never = new Promise<never>(() => undefined);
+    const lookWin: Promise<{ rows: ShortlistPick[]; seen: SeveralPicks }> = looked ? looked.run.then((got) => {
+      const fit = got ? matchLookup(looked.programme, got) : undefined;
+      return got && fit && fit.found.length > 0 && !fit.more ? { rows: got, seen: { found: fit.found, missed: [] as string[], more: false, sure: false } as SeveralPicks } : never;
+    }, () => never) : never;
+    const firstIn = await Promise.race([lookWin.then((x) => ({ look: x })), (quickAsked ? withinMs(early.run, QUICK_SEARCH_WAIT_MS) : Promise.resolve(undefined)).then((r) => ({ quick: r }))]);
+    const lookStands = "look" in firstIn ? firstIn.look : undefined;
+    const quickRows = "quick" in firstIn ? firstIn.quick : undefined;
     // 30 Dec (w17 S-26): "University of Göttingen" is listed as "Georg August University of Göttingen": the longer name stands too when the site gave no other university, it ENDS in the words written and what stands before is no word for another kind of place ("Delhi University of Technology", "Technical University of Berlin" are others). The card shows it.
     const quickStands = (got: ShortlistPick[] | undefined): { rows: ShortlistPick[]; seen: SeveralPicks } | undefined => {
       const quick = got && look(got);
@@ -8793,10 +8821,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const isNamed = (r: ShortlistPick): boolean => exploreWords(early!.uni).includes(exploreWords(r.university)) || (onlyOne && exploreWords(r.university).endsWith(exploreWords(early!.uni)) && !OTHER_PLACE_RE.test(exploreWords(r.university).slice(0, -exploreWords(early!.uni).length)));
       return got && quick && quick.found.length > 0 && quick.missed.length === 0 && !quick.more && quick.found.every((r) => isNamed(r) && got.filter((x) => x.universityId === r.universityId).length < 20) ? { rows: got, seen: quick } : undefined;
     };
-    const stands = quickStands(quickRows);
+    const stands = lookStands ?? quickStands(quickRows);
     const timedOut = { timedOut: false };
-    let rows = stands ? stands.rows : await ask(search, timedOut);
-    let seen = stands ? stands.seen : look(rows ?? []);
+    // The full search starts as late as before (after the quick wait); if the lookup's certain answer comes while it runs, that one is taken.
+    let rows: ShortlistPick[] | undefined, seen: SeveralPicks;
+    if (stands) { rows = stands.rows; seen = stands.seen; }
+    else {
+      const full = ask(search, timedOut);
+      const won = looked ? await Promise.race([full.then((r) => ({ full: r })), lookWin.then((x) => ({ look: x }))]) : { full: await full };
+      if ("look" in won) { rows = won.look.rows; seen = won.look.seen; } else { rows = won.full; seen = look(rows ?? []); }
+    }
     // 30 Dec (w20 search): the site's first search for a university can take 8 s or more and then answers in about a second. When the wait ran out and time is left, the quick search's own
     // answer (it may have come meanwhile) is read by the same rules, else the same search is asked ONE more time with what is left of the turn. A refusal or a bad body is not asked again.
     // The second wait ends 3 s before the turn does, so that the reply (also "did not answer") is still finished and sent in time.
