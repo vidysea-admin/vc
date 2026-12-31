@@ -2738,6 +2738,8 @@ export const DRAFT_LINES = Object.freeze({
   startWith: lines("Start with point 2: tell me the hardest part of your {told} and what you changed.", "बिंदु 2 से शुरू कीजिए: {told} का सबसे मुश्किल हिस्सा और आपने क्या बदला, यह बताइए।", "Point 2 se shuru kijiye: {told} ka sabse mushkil hissa aur aapne kya badla, yeh bataiye."),
   /** 31 Dec (w22, S-31): point 2 when the student told a project and then details of it: the short name, then their own words in quotes. No sentence of the essay is written. */
   toldOwn: lines("your {name}. You told me: \"{rest}\"", "{name}। आपने बताया: \"{rest}\"", "{name}. Aapne bataya: \"{rest}\""),
+  /** 31 Dec (w28, S-31): a list line told as a short name and a whole sentence: the name, then the student's own words in quotes (display only). */
+  listOwn: lines("{name}. In your words: \"{rest}\"", "{name}। आपके शब्दों में: \"{rest}\"", "{name}. Aapke shabdon mein: \"{rest}\""),
   /** 31 Dec (w22): the student already told a difficulty and a change, so the close asks only for what is still missing. */
   startLearnt: lines("Start with point 2: say in two lines what you learnt from that change.", "बिंदु 2 से शुरू कीजिए: दो लाइनों में बताइए कि उस बदलाव से आपने क्या सीखा।", "Point 2 se shuru kijiye: do lines mein bataiye ki us badlav se aapne kya seekha."),
   /** 30 Dec (w16, S-31): the signed profile says the class; it is offered as the likely last qualification, to be confirmed. {grade} is the class as the profile holds it. */

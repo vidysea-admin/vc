@@ -179,7 +179,7 @@ import { soundingHint, childWordIn, unnamedTwoAsk as unnamedTwoAskW16 } from "./
 import { girlFieldReply, toldFactsSentence, toldGoalWhy } from "./career-facts.js";
 import { toldPlanNames, toldWhyMore } from "./career-facts.js";
 import { examAsk, examAskCountry, withoutStrayWahi } from "./career-facts.js";
-import { savedPlanChange } from "../tools/catalog.js";
+import { savedPlanChange, ASKS_INTAKE, apsReadyAsk, docsTestChoiceAsk } from "../tools/catalog.js";
 import { classNumbersIn, gapLengthSaid, isLengthLabel, withoutAssumedClass, withoutTakenGapQuestion } from "../tools/catalog.js";
 import { COUNTRY_OWN_ASK_RES, COUNTRY_VALUE_BAD_RE, PROFILE_ASK_FACT_VETO, TARGET_COUNTRY_KEYS, isLibraryQuestion, isProfileAsk, ASKS_TO_BE_TOLD_RE, NAMES_FACT_RE, asksUnnamedInterest, asksLivingCost, asksCareersOnly, careerFitHint, OTHER_FIELD_QUALIFIERS, WANTS_PICK_RE, fieldChoice, fieldHint, likingBefore, listedOptions } from "./classify.js";
 import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, talkAspect, talkLabel, talkPoints, fitsPage, pageEvidence, pageFiltersLine, pageSummaryText, type SiteSearch } from "../tools/navigate.js";
@@ -4554,6 +4554,9 @@ const savedPlanOf = (input: StudentTurnInput): SavedPlan | undefined => {
   const otherIntake = intake === undefined && facts.some((f) => /intake/iu.test(f.key) && plainSaved(f.key, f.value) && countriesInLocalized(f.value).length === 0);
   return { ...(subject !== undefined ? { subject } : {}), ...(intake !== undefined ? { intake } : {}), ...(otherIntake ? { intakeSaved: true as const } : {}), ...(level !== undefined ? { level } : {}) };
 };
+/** 31 Dec (w28, S-13): an intake the student saved that the plan above did not take (the plan is dropped when another saved detail disagrees with the question); it is still never asked for again. */
+const anySavedIntake = (input: StudentTurnInput): string | undefined => input.mode !== "authenticated" || toldDoubt(input.text) || MIND_CHANGED_RE.test(input.text) ? undefined
+  : allowedFacts(input).find((f) => /intake/iu.test(f.key) && /^[^\n<>]{1,40}$/u.test(f.value.trim()) && GERMAN_INTAKE_RE.test(f.value) && countriesInLocalized(f.value).every((c) => c.toLowerCase() === "germany"))?.value.trim();
 /** A question that only sounds like a saved detail: preparing, comparing, where the student lives, a year of the course, an exam, a visa, money help. */
 const NOT_THE_SAVED_DETAIL_RE = /(?<![\p{L}\p{M}])(?:prepar\w*|compar\w*|better|best|live|living|from|citizen\w*|(?:first|second|third|final|last|next)\s+year|scholarships?|exams?|ielts|toefl|tests?|visas?|loans?|taiyari|tayari|tulna|behtar|rehte|rahte|rehti|rahti)(?![\p{L}\p{M}])|तैयारी|तुलना|बेहतर|रहते|रहती|परीक्षा|वीज़ा|वीजा|लोन|स्कॉलरशिप/iu;
 /** The student's own words say that the plan is another one now. */
@@ -6841,10 +6844,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             : asks ?? (s.input.mode === "anonymous" ? guideNextAsk(s.input.text, s.replyLang ?? "en", fieldIn(s.input.text) !== undefined) : undefined);
           // 30 Dec (w16): the question is ours (the level), so are its buttons; the model's buttons went with the question they answered.
           if (known ? ask !== asks : asks === undefined && s.input.mode === "anonymous") nextChips = guideAskChips(ask, s.replyLang ?? "en");
+          // 31 Dec (w28, S-13): a saved intake is said in one clause and not asked again, also when the plan was not taken whole: the next useful question is the APS certificate, with its buttons.
+          const intakeSaved = anySavedIntake(s.input);
+          const intakeAgain = intakeSaved !== undefined && ask === asks && (ask === undefined ? !known : ASKS_INTAKE.test(ask));
+          const aps = intakeAgain ? apsReadyAsk(s.replyLang ?? "en") : undefined;
+          if (aps) nextChips = aps.chips;
           const own = universityCountries(s.input.text).length === 0 ? "" : withoutNoSourceText(asks === undefined ? message : message.slice(0, message.length - asks.length).trimEnd());
           const { answerBasis: _was, ...rest } = result.response;
           // 31 Dec (w24 S-13): with a saved subject and no other question, the reply ends by offering to change it.
-          result = { ...result, response: { ...rest, message: [known ? savedPlanLead(plan, s.replyLang ?? "en") ?? "" : "", own, steps.message, ask ?? (known && plan.subject !== undefined ? savedPlanChange(s.replyLang ?? "en") : "")].filter((x) => x !== "").join("\n\n"),
+          result = { ...result, response: { ...rest, message: [known ? savedPlanLead(plan, s.replyLang ?? "en") ?? "" : "", own, steps.message, aps?.ask ?? ask ?? (known && plan.subject !== undefined ? savedPlanChange(s.replyLang ?? "en") : "")].filter((x) => x !== "").join("\n\n"),
             sources: own === "" ? steps.sources : withOfficialFirst(rest.sources, steps.sources.filter((y) => !rest.sources.some((x) => x.id === y.id || x.url === y.url))), answerBasis: "web" as const, ...(own === "" ? { state: "ok" as const } : {}) } };
         }
         const visaCard = hasVisaFundsCard(message);
@@ -6884,12 +6892,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const talkSaid = [s.input.text, ...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((x) => x.role === "user").map((x) => x.text)), ...allowedFacts(s.input).filter((f) => /ielts|toefl|pte|test|exam|score/iu.test(f.key)).map((f) => `${f.key}: ${f.value}`)].join("\n");
             const langAsk = docsLanguageAsk(asks, talkSaid, s.replyLang ?? "en");
             // 29 Dec (w11, S-13): the model's question stood inside the text the list replaces: its buttons go with it.
+            const modelChips = nextChips;
             if (langAsk) nextChips = langAsk.chips; else if (asks === undefined) nextChips = undefined;
             const plan = savedPlanOf(s.input), known = plan !== undefined && savedPlanKnown(plan);
             const ask = langAsk?.ask ?? (known ? savedPlanAsk(plan, s.replyLang ?? "en") ?? (asks !== undefined && !asksSavedDetail(asks, plan) ? asks : undefined)
               : asks ?? (s.input.mode === "anonymous" ? guideNextAsk(s.input.text, s.replyLang ?? "en", fieldIn(s.input.text) !== undefined) : undefined));
             if (langAsk === undefined && (known ? ask !== asks : asks === undefined && s.input.mode === "anonymous")) nextChips = guideAskChips(ask, s.replyLang ?? "en");
-            result = { ...result, response: { ...result.response, message: [known ? savedPlanLead(plan, s.replyLang ?? "en") ?? "" : "", docs.message, ask ?? ""].filter((x) => x !== "").join("\n\n"),
+            // 31 Dec (w28, S-13): a documents reply never ends without a question (the model's was cut: it was in the text already, or the reply was too long, or the paragraph that held it was a repeat).
+            // The question fits the buttons the model had (a language test) or, with none, asks about the APS certificate the list names; its buttons are ours.
+            const lost = ask === undefined && langAsk === undefined && s.input.mode === "authenticated" ? (modelChips?.some((c) => /ielts|toefl|german|language|test|आईईएलटीएस|टोफेल|जर्मन|भाषा/iu.test(`${c.label} ${c.ask}`)) ? docsTestChoiceAsk : apsReadyAsk)(s.replyLang ?? "en") : undefined;
+            if (lost) nextChips = lost.chips;
+            result = { ...result, response: { ...result.response, message: [known ? savedPlanLead(plan, s.replyLang ?? "en") ?? "" : "", docs.message, ask ?? lost?.ask ?? ""].filter((x) => x !== "").join("\n\n"),
               // 29 Dec (S-13): the list is our own text from official pages, so only those pages are shown; the model's web pages belonged to the text it wrote, which is gone.
               sources: docs.sources } };
           } }

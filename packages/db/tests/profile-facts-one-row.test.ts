@@ -238,6 +238,25 @@ test("31 Dec: both saved is still a change to confirm, and a wrong value that wa
   assert.equal(next?.status, "proposed"); assert.equal(next?.value, "coding club");
 });
 
+// 31 Dec (w28): the saved row changes between the two reads of one proposal; the correction then proposes nothing and leaves the memory revision alone.
+test("w28: a correction whose saved row changed between two reads proposes nothing and keeps the memory revision", async () => {
+  const base = createFakeDb().db, fake = tenantScopedDb(base, "pathlynks-preprod");
+  await save(fake, "extracurricular", "coding club");
+  const before = await readStudentMemoryRevision(fake, studentId);
+  // The second read of the saved row (findOne) sees another value than the first (find): the race.
+  const racy = tenantScopedDb(new Proxy(base, { get: (t, k, r) => k !== "collection" ? Reflect.get(t, k, r) : (name: string) => {
+    const c = (t as unknown as { collection: (n: string) => Record<string, unknown> }).collection(name);
+    return new Proxy(c, { get: (ct, ck, cr) => ck !== "findOne" ? Reflect.get(ct, ck, cr) : async (...a: unknown[]) => {
+      const doc = await (ct.findOne as (...x: unknown[]) => Promise<{ value?: string } | null>).apply(ct, a);
+      return doc !== null && doc?.value === "coding club" ? { ...doc, value: "debate society" } : doc;
+    } });
+  } }) as typeof base, "pathlynks-preprod");
+  const row = await proposeProfileFact(racy, { studentId, key: "extracurricular", value: "coding club", replaces: "school robotics club" }, { now: tick() });
+  assert.equal(row?.pendingChange, undefined, "the saved value is not proposed again");
+  assert.deepEqual(await waits(fake), []);
+  assert.deepEqual(await shown(fake), ["coding club"]);
+  assert.equal(await readStudentMemoryRevision(fake, studentId), before, "nothing saved changed");
+});
 // 31 Dec (review): the saved row the correction points at is never touched, however old it is and whatever else waits on it.
 test("31 Dec: an old saved value is not offered again by such a correction, and another change waiting on it stays", async () => {
   const db = site();
