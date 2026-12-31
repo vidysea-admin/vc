@@ -719,6 +719,10 @@ function recordLevel(facts: readonly { key: string; value: string }[]): "bachelo
 }
 /** A class before 11 that is saved as the student's class NOW ("Class 10", "9th"); "10+2" is class 12. */
 const YOUNG_CLASS = /^(?!.*(?:10\s*\+\s*2|\b(?:11|12|xii?)(?:th)?\b))\s*(?:class|grade|std|standard|\u0915\u0915\u094d\u0937\u093e)?\s*(?:[6-9]|10|vi{1,3}|ix|x)\s*(?:th|\u0935\u0940\u0902)?(?![\p{L}\p{N}]|\s*[./]\s*\d|\s*(?:%|cgpa|gpa|sgpa|percent|marks?|points?|out\s+of))/iu;
+/** The key under which the level of the student's own application sheet is passed to `degreeLevelOf`. */
+export const DRAFT_LEVEL_KEY = "application_sheet_level";
+/** "Study Level", "study-level" and "study_level" are one key. */
+const plainKey = (k: string): string => k.toLowerCase().replace(/[\s_-]+/gu, "");
 /** The study level the student gave: their own first-person words first (newest first, this message before the talk), then the saved facts. Words about a brother, a friend or anyone else never count; a held degree means the next level. */
 export function degreeLevelOf(said: readonly string[], facts: readonly { key: string; value: string }[]): "bachelor" | "master" | undefined {
   for (const t of said) {
@@ -732,19 +736,21 @@ export function degreeLevelOf(said: readonly string[], facts: readonly { key: st
   // courses; then the level they are at now ("academic_level: Undergraduate"); a bare "course" or "degree" is the one they hold or are doing, so it comes last.
   const rank = (f: { key: string; value: string }): number => {
     const wanted = /prefer|target|intended|planned|desired/iu.test(f.key), now = /^(?:academic_level|education_level|grade|class|standard|current\w*)$/iu.test(f.key);
-    if (/^(?:study|degree)_?level$/iu.test(f.key) || (wanted && /level|degree/iu.test(f.key))) return 0;
+    if (/^(?:studylevel|degreelevel|levelofstudy)$/u.test(plainKey(f.key)) || (wanted && /level|degree/iu.test(f.key))) return 0;
     return now ? (AT_SCHOOL.test(f.value.normalize("NFC").toLowerCase()) ? 1 : 3) : wanted ? 2 : 4;
   };
-  const own = facts.filter((f) => /level|degree|study|class|grade|course|programme|program/iu.test(f.key));
+  // 31 Dec (w24, S-24): the level of the student's own application sheet (`DRAFT_LEVEL_KEY`, a closed word set by the route) counts right after a named study level.
+  const own = facts.filter((f) => f.key !== DRAFT_LEVEL_KEY && /level|degree|study|class|grade|course|programme|program/iu.test(f.key));
   // 31 Dec (S-24): the student's own shortlist, applications and journey plans name programmes: their level comes before the class; so does a wanted course that spells "master's" out.
   const record = (f: { key: string; value: string }): boolean => RECORD_KEY.test(f.key);
   const young = facts.some((f) => /^(?:academic_level|education_level|grade|class|standard|current_?(?:class|grade|standard|level|year|education\w*|stud\w*|academic\w*|qualification))$/iu.test(f.key) && YOUNG_CLASS.test(f.value.normalize("NFC")));
   const spelled = (f: { key: string; value: string }): boolean => /prefer|target|intended|planned|desired/iu.test(f.key) && /(?<![\p{L}\p{M}])(?:masters?|master['\u2019]s|postgraduate|post-graduate)(?![\p{L}\p{M}])/iu.test(f.value) && !RELATIVE.test(f.value) && !OTHER_PERSON.test(f.value) && feesLevel(f.value) === "master";
-  for (const r of [0, 0.5, 0.8, 1, 2, 3, 4]) {
+  for (const r of [0, 0.4, 0.5, 0.8, 1, 2, 3, 4]) {
     // a class 9 or 10 student's next degree is a bachelor's, whatever master's a list of theirs holds
-    const l = r === 0.5 ? recordLevel(facts) : own.filter((f) => !record(f) && (r === 0.8 ? spelled(f) : rank(f) === r)).map((f) => feesLevel(f.value)).find((x) => x !== undefined);
+    const l = r === 0.4 ? facts.filter((f) => f.key === DRAFT_LEVEL_KEY).map((f) => feesLevel(f.value)).find((x) => x !== undefined) : r === 0.5 ? recordLevel(facts) : own.filter((f) => !record(f) && (r === 0.8 ? spelled(f) : rank(f) === r)).map((f) => feesLevel(f.value)).find((x) => x !== undefined);
     // 31 Dec (w24, S-24): the level the profile itself names as the student's level ("masters") is no lower than a course or a list row that spells a bachelor's: a master's student does not shop for one.
-    if (l === "bachelor" && !young && own.some((f) => /^(?:academic_level|education_level|study_?level|degree_?level)$/iu.test(f.key) && f.value.trim().length <= 24 && feesLevel(f.value) === "master")) return "master";
+    // A bachelor's the student named as the wanted level (rank 0) stands.
+    if (l === "bachelor" && r > 0.4 && !young && own.some((f) => /^(?:academiclevel|educationlevel|studylevel|degreelevel|levelofstudy|level)$/u.test(plainKey(f.key)) && f.value.trim().length <= 24 && feesLevel(f.value) === "master")) return "master";
     if (l !== undefined) return r > 0 && young ? "bachelor" : l;
   }
   return undefined;

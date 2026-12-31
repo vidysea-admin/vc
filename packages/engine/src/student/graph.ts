@@ -68,7 +68,7 @@ import { afterOfferReply, offerTurnLikely, offersReadInput, ModelOffersSchema, O
 import { asksOneLine, ONE_LINE_PICK_HINT, oneLinePickCut } from "./lang.js";
 import { pairPickTidy } from "./lang.js";
 import { GUESSED_LEVEL_NOTE, budgetFitWords, apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
-import { withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, SAVED_LEVEL_NOTE, addressedToYou, leaningCountry, germanyFirstStep, withoutChangeFiller, settledCountry } from "../tools/catalog.js";
+import { DRAFT_LEVEL_KEY, withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, SAVED_LEVEL_NOTE, addressedToYou, leaningCountry, germanyFirstStep, withoutChangeFiller, settledCountry } from "../tools/catalog.js";
 import { withoutTakenLevelQuestion, withoutRedundantLevelQuestion } from "../tools/catalog.js";
 import { splitQuestionTail, finderLine, handsToSites, holdsRealStep, fundsRupeeLine, germanyCostSigned, germanyDocumentList, germanyDocumentsFirst, siteHandOffAsk } from "../tools/catalog.js";
 import { type CatalogTool, pageOpensLine, pairMissingPart, pairOpenCompare, asksCheaperOf, asksOnlyCheaper, pairCostVerdict, askWithLevel, studyBudgetFor, germanyApplySteps, GERMANY_APPLY_LEADS, indiaScholarships, guideNextAsk, docsLanguageAsk, feesShownBelow, dollarNamed, IRELAND_SCHOLARSHIPS, IRELAND_SCHOLARSHIP_SOURCES, isOtherMission, studyCostLine, figureSources, TOOL_CATALOG, catalogTool, confirmCardUi, counsellorPackagesPage, sopCheckerPage, ownPageAsk, examBodiesIn, isExamOfficialSource, withFileNote, openableTools, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, officialRuleFor, workLine, workNextChips, workSource, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, bareCostAsk, studyBudgetOf, rupeeFollowUp, budgetRupeesFor, type StudyBudget, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, isUploadAsk, openOrder, pageToOpen, renderSubjectChoice, ownSubjectQuestion, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, asksToExplain, pairSources, pairFigureLines, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, questionChips, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines, guideAskChips, plainHindiMoney, irelandScholarshipsFor, pairBudgetLean, pairOpenStayRows, savedPlanLead, savedPlanAsk, savedPlanKnown, asksSavedDetail, type SavedPlan, workFollowRuleFor } from "../tools/catalog.js";
@@ -4582,12 +4582,14 @@ const restsOnOwnDetails = (message: string, input: StudentTurnInput): boolean =>
   const said = (input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text);
   return (YOU_SAID_RE.test(message) && said.length > 0) || (SAVED_BUDGET_RE.test(message) && (allowedFacts(input).some((f) => f.key === "budget") || said.some((t) => talkBudget(t) !== undefined)));
 };
+/** 31 Dec (S-24): the level the student's own application sheet names, as a fact for `degreeLevelOf`. */
+const sheetLevel = (input: StudentTurnInput): { key: string; value: string }[] => (input.mode === "authenticated" && input.draftLevel !== undefined ? [{ key: DRAFT_LEVEL_KEY, value: input.draftLevel === "master" ? "masters" : "bachelors" }] : []);
 /** 28 Dec (signed): the study level the student gave: this message, then their earlier words (newest first), then the saved facts. Undefined when none is known. */
 const givenLevel = (input: StudentTurnInput): "bachelor" | "master" | undefined => {
   const talk = input.mode === "anonymous" ? (input.context ?? []).map((c) => c.q) : (input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text);
   // 31 Dec (S-24): the student's own shortlist, applications and journey plans are kept out of `allowedFacts` (live records); only the closed word they name (bachelor or master) is read here, never the text.
   const own = input.mode === "authenticated" ? (input.memory?.facts ?? []).filter((f) => /^(?:shortlist|applications|journey_plans)$/iu.test(f.key) && f.source === "vidysea") : [];
-  return degreeLevelOf([input.text, ...[...talk].reverse()], [...allowedFacts(input), ...own]);
+  return degreeLevelOf([input.text, ...[...talk].reverse()], [...allowedFacts(input), ...own, ...sheetLevel(input)]);
 };
 /** 31 Dec (S-24): the level the student's saved PLAN names (wanted courses, target level, shortlist), when nothing said in this chat gives one; the class or the level they are at now is no plan. */
 const savedPlanLevel = (input: StudentTurnInput): "bachelor" | "master" | undefined => {
@@ -4595,7 +4597,7 @@ const savedPlanLevel = (input: StudentTurnInput): "bachelor" | "master" | undefi
   const said = [input.text, ...(input.memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text).reverse()];
   if (degreeLevelOf(said, []) !== undefined) return undefined;
   const records = (input.memory?.facts ?? []).filter((f) => /^(?:shortlist|applications|journey_plans)$/iu.test(f.key) && f.source === "vidysea");
-  return degreeLevelOf([], [...allowedFacts(input), ...records].filter((f) => !/^(?:academic_level|education_level|grade|class|standard|current\w*)$/iu.test(f.key)));
+  return degreeLevelOf([], [...allowedFacts(input), ...records, ...sheetLevel(input)].filter((f) => !/^(?:academic_level|education_level|grade|class|standard|current\w*)$/iu.test(f.key)));
 };
 /** 30 Dec (w16 T-13, T-14): a guest ask whose whole answer is a checked list (the Ireland scholarships, the Germany steps or documents). It needs no library search, web or model call; the crisis
  *  screen and the out-of-scope check still run in noAnswer. Same gates as the finish step that puts the list in: a first telling, no university named, no hard-moment words. */

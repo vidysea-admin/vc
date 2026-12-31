@@ -4,15 +4,16 @@ import assert from "node:assert/strict";
 import { MockProvider } from "@vc/providers";
 import { runStudentTurn } from "../src/student/graph.js";
 import { pairPickTidy } from "../src/student/lang.js";
+import { DRAFT_LEVEL_KEY, degreeLevelOf } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Fact = { key: string; value: string; source: string };
 const PAGE = { v: 1, at: "other", state: "unreadable" } as const;
 // The live turn: signed profile facts (source vidysea) next to the facts the chat saved (source student-confirmed), and the page the widget sends with every turn.
-async function signed(text: string, answer: string, facts: Fact[], messages: { role: "user" | "assistant"; text: string }[] = []) {
+async function signed(text: string, answer: string, facts: Fact[], messages: { role: "user" | "assistant"; text: string }[] = [], more: Record<string, unknown> = {}) {
   const provider = new MockProvider({ responses: { "kb-general-guidance": { answer, ask: "Which matters more: English or low fees?" } as never } });
   const d = { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, rankable: false } as never;
-  const out = await runStudentTurn(d, { mode: "authenticated", auth: { role: "student", studentId: "syn-stu-24", tenantId: "vidysea-dev" }, threadId: "th", turnId: "tu", text, page: PAGE, memory: { messages, facts, revision: "r1" } } as never);
+  const out = await runStudentTurn(d, { mode: "authenticated", auth: { role: "student", studentId: "syn-stu-24", tenantId: "vidysea-dev" }, threadId: "th", turnId: "tu", text, page: PAGE, memory: { messages, facts, revision: "r1" }, ...more } as never);
   return out.response.message ?? "";
 }
 const S24 = "Germany or Ireland for computer science? I prefer English-taught programmes and my budget is 25 lakh. Which is better for me?";
@@ -74,4 +75,41 @@ test("w24 S-24: pairPickTidy on the walked phone paragraph itself (the live word
   assert.equal(pairPickTidy("I would lean towards Ireland, because English-taught courses are the norm there.", places, false, true, false), undefined);
   assert.equal(pairPickTidy("Germany and Ireland differ a lot.", places, true, true, false), undefined);
   assert.equal(pairPickTidy(WALKED, ["germany"], true, true, false), undefined, "only a two-country ask");
+});
+// ---- Review repairs (31 Dec): keys written another way, an explicit wanted bachelor's, warnings kept, short forms, and the level of the student's own application sheet ----
+const lv = (...f: [string, string][]): "bachelor" | "master" | undefined => degreeLevelOf([], f.map(([key, value]) => ({ key, value })));
+test("w24 S-24 repair: a level key in any spelling counts, and a wanted bachelor's is never overruled", () => {
+  for (const k of ["study_level", "Study Level", "study-level", "studyLevel", "level_of_study", "Degree Level"]) assert.equal(lv(["academic_level", "Class 12"], [k, "masters"]), "master", k);
+  assert.equal(lv(["study_level", "bachelors"], ["academic_level", "masters"]), "bachelor");
+  assert.equal(lv(["target_degree", "Bachelor's"], ["academic_level", "masters"]), "bachelor");
+  assert.equal(lv(["level", "masters"], ["preferred_courses", "B.Tech Computer Science"]), "master");
+  assert.equal(lv(["English level", "B2"], ["academic_level", "Class 12"]), "bachelor", "a language level is no study level");
+});
+test("w24 S-24 repair: the level of the student's own application sheet comes after a named study level and before the class; class 9 or 10 stays a bachelor's", async () => {
+  assert.equal(lv([DRAFT_LEVEL_KEY, "masters"], ["academic_level", "Class 12"]), "master");
+  assert.equal(lv([DRAFT_LEVEL_KEY, "masters"], ["study_level", "bachelors"]), "bachelor");
+  assert.equal(lv([DRAFT_LEVEL_KEY, "bachelors"], ["shortlist", "MSc Computer Science (at Test University)"]), "bachelor");
+  assert.equal(lv([DRAFT_LEVEL_KEY, "masters"], ["class", "Class 10"]), "bachelor");
+  const class12: Fact[] = [{ key: "academic_level", value: "Class 12", source: "vidysea" }];
+  const without = await signed(S24, LEAN, class12);
+  assert.match(without, /international bachelor's students/u, without);
+  const m = await signed(S24, LEAN, class12, [], { draftLevel: "master" });
+  assert.match(m, /international master's students/u, m);
+  assert.doesNotMatch(m, /bachelor's students/iu, m);
+  assert.match(m, /your saved plan says a master's/u, m);
+  const said = await signed(S24.replace("computer science", "a bachelor's in computer science"), LEAN, class12, [], { draftLevel: "master" });
+  assert.match(said, /international bachelor's students/u, said);
+});
+test("w24 S-24 repair: a warning in the pick is never cut, the fixed line needs the reply's own English reason, and a short form ends no sentence", () => {
+  const places = ["germany", "ireland"];
+  const refusal = "I would lean towards Ireland, because its courses are taught in English, but a visa refusal is possible if your funds are not shown.";
+  assert.match(pairPickTidy(refusal, places, true, true, false) ?? refusal, /visa refusal is possible/u);
+  const deadline = "I would lean towards Ireland, because English-taught courses are the norm there. It also has a friendly student life. Apply early, since the deadline for the visa papers is in July.";
+  const d = pairPickTidy(deadline, places, true, true, false) ?? deadline;
+  assert.match(d, /Apply early/u, d); assert.match(d, /deadline/u, d);
+  const other = "I would lean towards Ireland, because your saved plan names Dublin and the budget fits there.";
+  assert.doesNotMatch(pairPickTidy(other, places, true, true, false) ?? other, /English-taught preference/u);
+  const abbr = "I would lean towards Ireland, because St. Patrick's College and approx. Three other colleges teach it. The budget fits. A third line goes.";
+  const a = pairPickTidy(abbr, places, false, true, false)!;
+  assert.match(a, /teach it\. The budget fits\.$/u, a);
 });

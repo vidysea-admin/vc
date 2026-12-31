@@ -936,20 +936,25 @@ export function oneLinePickCut(message: string): string | undefined {
  *  is never added to a total budget; the pick and its reason stay in two sentences and about 45 words. Where English-taught courses were wanted, a budget was given and a country other than Germany is picked,
  *  the one line says both sides: the wish for that country, and Germany's state universities (their no-tuition rule stands in the table below, DAAD). English text only; undefined when nothing changes. */
 const PICK_UNSOURCED = /(?<![\p{L}\p{M}])(?:post-?\s?study\s+work|work\s+(?:permission|permits?|rights?|visas?)|stay-?\s?back|visas?|psw|pgwp|courses\s+run|years?\s+against)(?![\p{L}\p{M}])/iu;
+/** A part that warns the student (a deadline, a refusal, something to confirm) is never cut, whatever else it names. */
+const PICK_WARNS = /(?<![\p{L}\p{M}])(?:deadlines?|confirm|apply\s+early|early\s+application|refus\w*|reject\w*|careful|beware|risk\w*|must|make\s+sure|not\s+guaranteed|(?<!worth\s)check(?:\s+(?:the|with|each|that|whether|your|its|if))?)(?![\p{L}\p{M}])/iu;
+/** A full stop after a short form ("St. Gallen", "approx. ₹10 lakh", "U.K.") ends no sentence. */
+const PICK_SENTENCE = /(?<=[.!?])(?<!(?<![\p{L}\p{M}])(?:St|Dr|Mr|Ms|Mrs|Prof|No|approx|vs|e\.g|i\.e|U\.K|U\.S|U\.S\.A)\.)\s+(?=\p{Lu})/u;
 export function pairPickTidy(message: string, rawPlaces: readonly string[], englishWanted: boolean, budgetGiven: boolean, workAsked: boolean): string | undefined {
   const places = rawPlaces.map((c) => c.replace(/(^|\s)\p{Ll}/gu, (x) => x.toUpperCase())); // countriesInLocalized gives them in lower case
   const paras = message.split(/\n{2,}/u), first = (paras[0] ?? "").trim();
   const pick = places.length === 2 ? places.find((p) => new RegExp(`^I would lean towards (?:the )?${p}(?![\\p{L}\\p{M}])`, "u").test(first)) : undefined;
   if (pick === undefined || /\(.*checked/iu.test(first)) return undefined;
   let line: string;
-  if (englishWanted && budgetGiven && pick !== "Germany" && places.includes("Germany")) line = `I would lean towards ${pick}: it fits your English-taught preference best, while Germany's state universities mostly charge no tuition.`;
+  if (englishWanted && budgetGiven && pick !== "Germany" && places.includes("Germany") && /english/iu.test(first) && !PICK_WARNS.test(first)) line = `I would lean towards ${pick}: it fits your English-taught preference best, while Germany's state universities mostly charge no tuition.`;
   else {
     const t = first.replace(/(?<![\p{L}\p{M}])(lakh|crore)\s+(?:a|per|each|every)\s+year(?![\p{L}\p{M}])/giu, "$1");
-    const sentences = t.split(/(?<=[.!?])\s+(?=\p{Lu})/u).map((x) => workAsked ? x : x.split(/,\s+/u).filter((c, i) => i === 0 || !PICK_UNSOURCED.test(c)).join(", ").replace(/[,;]\s*$/u, ""));
-    let kept = sentences.slice(0, 2).map((x) => (/[.!?]$/u.test(x) ? x : `${x}.`));
+    const sentences = t.split(PICK_SENTENCE).map((x) => workAsked ? x : x.split(/,\s+/u).filter((c, i) => i === 0 || PICK_WARNS.test(c) || !PICK_UNSOURCED.test(c)).join(", ").replace(/[,;]\s*$/u, ""));
+    const warned = sentences.slice(1).filter((x) => PICK_WARNS.test(x)), rest = sentences.slice(1).filter((x) => !PICK_WARNS.test(x));
+    let kept = [sentences[0]!, ...(warned.length > 0 ? warned : rest.slice(0, 1))].map((x) => (/[.!?]$/u.test(x) ? x : `${x}.`));
     const count = (a: readonly string[]): number => a.join(" ").trim().split(/\s+/u).length;
-    if (count(kept) > 45 && kept.length === 2) kept = [kept[0]!];
-    if (count(kept) > 45) { const clauses = kept[0]!.replace(/[.!?]$/u, "").split(/,\s+/u); while (clauses.length > 2 && count([clauses.join(", ")]) > 45) clauses.pop(); kept = [`${clauses.join(", ")}.`]; }
+    if (count(kept) > 45 && kept.length === 2 && warned.length === 0) kept = [kept[0]!];
+    if (count(kept) > 45 && !PICK_WARNS.test(kept[0]!)) { const clauses = kept[0]!.replace(/[.!?]$/u, "").split(/,\s+/u); while (clauses.length > 2 && count([clauses.join(", ")]) > 45) clauses.pop(); kept = [`${clauses.join(", ")}.`, ...kept.slice(1)]; }
     line = kept.join(" ");
   }
   const out = [line, ...paras.slice(1)].join("\n\n");
