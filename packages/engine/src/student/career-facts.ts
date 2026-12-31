@@ -1006,14 +1006,21 @@ const careerRow = (name: string): Career => CAREERS.find((c) => c.name === name)
 /** The usual way in of a table career, in the student's language, from the one table every figure comes from. */
 const wayIn = (name: string, l: Lang3): string => ROUTES[careerRow(name).route][l];
 /** The actuary's way in in one short line: the table's route and its own figure. */
-const actuaryStudy = (l: Lang3): string => `${l === "en" ? "a degree, then 13 papers and 3 years of work experience" : l === "hl" ? "degree, phir 13 papers aur 3 saal ka kaam ka experience" : "डिग्री, फिर 13 पेपर और 3 साल का कार्य अनुभव"} (${careerRow("actuary").say![l]})`;
+const actuaryStudy = (l: Lang3): string => `${l === "en" ? "a degree, then 13 institute exam papers and 3 years of work experience" : l === "hl" ? "degree, phir institute ke 13 exam papers aur 3 saal ka experience" : "डिग्री, फिर संस्था के 13 परीक्षा पेपर और 3 साल का कार्य अनुभव"} (${careerRow("actuary").say![l]})`;
 const STUDY: Words = { en: "study", hl: "padhai", hi: "पढ़ाई" };
 interface ListRow { readonly career: string; readonly name: Words; readonly what: Words; readonly study?: Words; readonly chip: Words; readonly ask: Words }
-const row = (r: ListRow, l: Lang3): string => `- ${r.name[l]}: ${r.what[l]}; ${STUDY[l]}: ${r.study?.[l] ?? wayIn(r.career, l)}`;
+const row = (r: ListRow, l: Lang3, like?: Words): string => `- ${r.name[l]}: ${r.what[l]}; ${like !== undefined ? `${like[l]}; ` : ""}${STUDY[l]}: ${r.study?.[l] ?? wayIn(r.career, l)}`;
+/** 31 Dec (w30 T-11): the economics list says what each career suits, in the student's words ("good if you like ..."), so the student can hear which one sounds like them. */
+const ECON_LIKE: Readonly<Record<string, Words>> = {
+  economist: { en: "good if you like asking why prices change", hl: "achha hai agar prices ki wajah jaanna pasand ho", hi: "अच्छा है अगर कीमतों की वजह जानना पसंद हो" },
+  "financial analyst": { en: "good if you like judging companies", hl: "achha hai agar companies parakhna pasand ho", hi: "अच्छा है अगर कंपनियाँ परखना पसंद हो" },
+  actuary: { en: "good if you like maths and weighing risks", hl: "achha hai agar maths aur risks tolna pasand ho", hi: "अच्छा है अगर गणित और जोखिम तौलना पसंद हो" },
+  "data analyst": { en: "good if you like spotting patterns in numbers", hl: "achha hai agar numbers mein patterns dhoondhna pasand ho", hi: "अच्छा है अगर आँकड़ों में पैटर्न ढूँढना पसंद हो" },
+};
 interface ListReply { readonly lead: Words; readonly rows: readonly ListRow[]; readonly ask: Words; readonly sources: readonly Source[]; readonly general: boolean }
 const LIST_REPLIES: Readonly<Record<ListTopic, ListReply>> = {
   economics: {
-    lead: { en: "Here are four careers to look at, with how to study for each", hl: "Yeh chaar careers dekhne laayak hain, har ek ki padhai ke saath", hi: "ये चार करियर देखने लायक हैं, हर एक की पढ़ाई के साथ" },
+    lead: { en: "Here are four careers to look at, with how to study for each", hl: "Yeh chaar careers dekhein, har ek ki padhai ke saath", hi: "ये चार करियर देखने लायक हैं, हर एक की पढ़ाई के साथ" },
     rows: [
       { career: "economist", name: { en: "Economist / policy analyst", hl: "Economist / policy analyst", hi: "अर्थशास्त्री / पॉलिसी एनालिस्ट" }, what: { en: "advises on how markets and policies work; the UPSC Indian Economic Service exam is one government route", hl: "markets aur policies par salaah deta hai; UPSC ki Indian Economic Service exam ek sarkari raasta hai", hi: "बाज़ार और नीतियों पर सलाह देता है; यूपीएससी की भारतीय आर्थिक सेवा परीक्षा एक सरकारी रास्ता है" },
         study: { en: "BA/BSc Economics, then a master's (about 5 years)", hl: "BA/BSc Economics, phir master (lagbhag 5 saal)", hi: "बीए/बीएससी इकोनॉमिक्स, फिर मास्टर (लगभग 5 साल)" }, chip: { en: "Economist", hl: "Economist", hi: "अर्थशास्त्री" }, ask: { en: "What does an economist do?", hl: "Economist kya kaam karta hai?", hi: "अर्थशास्त्री क्या काम करता है?" } },
@@ -1021,7 +1028,7 @@ const LIST_REPLIES: Readonly<Record<ListTopic, ListReply>> = {
       { career: "actuary", name: { en: "Actuary", hl: "Actuary", hi: "एक्चुअरी" }, what: { en: "works out what future risks will cost insurers and pension funds", hl: "insurers aur pension funds ke liye aage ke risks ki keemat nikaalta hai", hi: "बीमा कंपनियों और पेंशन फ़ंड के लिए आगे के जोखिमों की कीमत निकालता है" }, study: { en: actuaryStudy("en"), hl: actuaryStudy("hl"), hi: actuaryStudy("hi") }, chip: { en: "Actuary", hl: "Actuary", hi: "एक्चुअरी" }, ask: { en: "What does an actuary do?", hl: "Actuary kya kaam karta hai?", hi: "एक्चुअरी क्या काम करता है?" } },
       { career: "data analyst", name: { en: "Data analyst / market researcher", hl: "Data analyst / market researcher", hi: "डेटा एनालिस्ट / मार्केट रिसर्चर" }, what: { en: "turns surveys and numbers into findings a business can use", hl: "surveys aur numbers ko aise nateeje banata hai jo business use kar sake", hi: "सर्वे और आँकड़ों को ऐसे नतीजों में बदलता है जिन्हें बिज़नेस इस्तेमाल कर सके" }, chip: { en: "Data analyst", hl: "Data analyst", hi: "डेटा एनालिस्ट" }, ask: { en: "What does a data analyst do?", hl: "Data analyst kya kaam karta hai?", hi: "डेटा एनालिस्ट क्या काम करता है?" } },
     ],
-    ask: { en: "Which daily work sounds most like you: researching policy, judging companies, working out risks, or finding patterns in data?", hl: "Rozmarra ka kaun sa kaam aapko sabse zyada pasand aayega: policy ki research, companies ko parakhna, risks nikaalna, ya data mein patterns dhoondhna?", hi: "रोज़ का कौन सा काम आपको सबसे ज़्यादा पसंद आएगा: नीति पर रिसर्च, कंपनियों को परखना, जोखिम निकालना, या डेटा में पैटर्न ढूँढना?" },
+    ask: { en: "Which of these four sounds most like you?", hl: "Inmein se kaun sa aapko sabse achha lagta hai?", hi: "इनमें से कौन सा आपको सबसे अच्छा लगता है?" },
     sources: [UPSC_SRC, IAI_SRC, IAI_CRED_SRC], general: false,
   },
   drawing: {
@@ -1053,21 +1060,21 @@ const LIST_REPLIES: Readonly<Record<ListTopic, ListReply>> = {
 };
 function listReply(topic: ListTopic, lang: ReplyLang): FixedGuestReply {
   const l = lng(lang), r = LIST_REPLIES[topic];
-  return { text: [`${r.lead[l]}:`, ...r.rows.map((x) => row(x, l))].join("\n"), ask: r.ask[l], chips: r.rows.map((x) => ({ label: x.chip[l], ask: x.ask[l] })), sources: withSources(r.sources), general: r.general };
+  return { text: [`${r.lead[l]}:`, ...r.rows.map((x) => row(x, l, topic === "economics" ? ECON_LIKE[x.career] : undefined))].join("\n"), ask: r.ask[l], chips: r.rows.map((x) => ({ label: x.chip[l], ask: x.ask[l] })), sources: withSources(r.sources), general: r.general };
 }
 
 const WORK_REPLY: Readonly<Record<"actuary" | "data scientist", { text: Words; ask: Words; sources: readonly Source[]; general: boolean }>> = {
   actuary: {
     text: {
-      en: "An actuary works out how likely uncertain future events are and what they would cost, using data and financial models; most work in insurance, with pensions, health schemes and banks too\n" +
-        `- What to study: ACET after class 12, then ${actuaryStudy("en")}; maths, statistics and finance matter most\n` +
-        "- The hard part: the exam papers come one after another over many years, alongside a job",
-      hl: "Actuary yeh nikaalta hai ki aage ki anishchit ghatnayein kitni sambhav hain aur unki keemat kya hogi, data aur financial models se; zyadatar insurance mein kaam karte hain, pension, health schemes aur banks mein bhi\n" +
-        `- Kya padhein: 12th ke baad ACET, phir ${actuaryStudy("hl")}; maths, statistics aur finance sabse zaroori hain\n` +
-        "- Mushkil hissa: exam ke papers kai saal tak ek ke baad ek aate hain, job ke saath",
-      hi: "एक्चुअरी डेटा और फ़ाइनेंशियल मॉडल से यह निकालता है कि आगे की अनिश्चित घटनाओं की कितनी संभावना है और उनकी कीमत क्या होगी; ज़्यादातर बीमा में काम करते हैं, पेंशन, स्वास्थ्य योजनाओं और बैंकों में भी\n" +
-        `- क्या पढ़ें: 12वीं के बाद एसीईटी, फिर ${actuaryStudy("hi")}; गणित, सांख्यिकी और फाइनेंस सबसे ज़रूरी हैं\n` +
-        "- मुश्किल हिस्सा: परीक्षा के पेपर कई साल तक एक के बाद एक आते हैं, नौकरी के साथ",
+      en: "An actuary works out how likely uncertain future events are and what they would cost, using data and financial models; most work in insurance, with pensions, health schemes and banks too; in an ordinary day that means pricing insurance products, valuing what the company will owe later (its reserves) and researching the numbers behind both\n" +
+        `- What to study: after class 12 the ACET (the entrance test of the Institute of Actuaries of India), then ${actuaryStudy("en")}; maths, statistics and finance matter most\n` +
+        "- The hard part: the exam papers (the institute's own exams) come one after another over many years, alongside a job",
+      hl: "Actuary yeh nikaalta hai ki aage ki anishchit ghatnayein kitni sambhav hain aur unki keemat kya hogi, data aur financial models se; zyadatar insurance mein kaam karte hain, pension, health schemes aur banks mein bhi; roz ke kaam mein insurance products ki keemat tay karna, company ko aage jo dena hai (reserves) uska hisaab lagana aur dono ke peeche ke numbers par research karna shaamil hai\n" +
+        `- Kya padhein: 12th ke baad ACET (Institute of Actuaries of India ka entrance test), phir ${actuaryStudy("hl")}; maths, statistics aur finance sabse zaroori hain\n` +
+        "- Mushkil hissa: institute ke apne exam papers kai saal tak ek ke baad ek aate hain, job ke saath",
+      hi: "एक्चुअरी डेटा और फ़ाइनेंशियल मॉडल से यह निकालता है कि आगे की अनिश्चित घटनाओं की कितनी संभावना है और उनकी कीमत क्या होगी; ज़्यादातर बीमा में काम करते हैं, पेंशन, स्वास्थ्य योजनाओं और बैंकों में भी; रोज़ के काम में बीमा उत्पादों की कीमत तय करना, कंपनी को आगे जो चुकाना है उसका (रिज़र्व) हिसाब लगाना और दोनों के पीछे के आँकड़ों पर रिसर्च करना शामिल है\n" +
+        `- क्या पढ़ें: 12वीं के बाद एसीईटी (भारतीय एक्चुअरी संस्था की प्रवेश परीक्षा), फिर ${actuaryStudy("hi")}; गणित, सांख्यिकी और फाइनेंस सबसे ज़रूरी हैं\n` +
+        "- मुश्किल हिस्सा: संस्था की अपनी परीक्षा के पेपर कई साल तक एक के बाद एक आते हैं, नौकरी के साथ",
     },
     ask: { en: "Does working out risks with numbers sound like work you would enjoy?", hl: "Kya numbers se risks nikaalna aapko pasand aayega?", hi: "क्या आँकड़ों से जोखिम निकालने का काम आपको पसंद आएगा?" },
     sources: [IAI_SRC, IAI_CRED_SRC], general: false,

@@ -119,26 +119,31 @@ test("w19 T-12: a degree the code line does not cover keeps the old path", async
 const MBA: Record<(typeof LANGS)[number], (b: string) => string> = { en: (b) => `UK or Canada for an MBA? My budget is ${b} lakh`, "hi-Latn": (b) => `UK ya Canada, MBA ke liye kaunsa better hai mere liye? budget ${b} lakh hai`, hi: (b) => `यूके या कनाडा, एमबीए के लिए कौन सा बेहतर है? बजट ${b} लाख है` };
 const STIFF = /jhukaav|bache hue paise|baki bachi|झुकाव|बची हुई रकम|no separate official MBA|MBA ka alag official|I have no MBA|nahi hai\. MBA/u;
 const CASES: [string, RegExp][] = [
-  ["20", /^On this budget I would not lean towards either\.\nA one-year MBA in the UK costs about ₹32\.9–34 lakh for the whole course with living, at least about ₹12\.9 lakh more than the ₹20 lakh\.\nWhat could help: a scholarship, a higher budget, or a lower-fee course\.\n/u],
-  ["30", /^With ₹30 lakh the UK is closer, but it falls a little short\.\nA one-year MBA there costs about ₹32\.9–34 lakh for the whole course with living: at least about ₹2\.9 lakh more\.\n/u],
-  ["25", /^With ₹25 lakh the UK is closer, but it falls well short\.\nA one-year MBA there costs about ₹32\.9–34 lakh for the whole course with living: at least about ₹7\.9 lakh more\.\n/u],
-  ["33.5", /^With ₹33\.5 lakh, the UK is just within reach\.\nThe lower example costs about ₹32\.9 lakh with living, which fits; the higher one about ₹34 lakh, a little over\.\n/u],
-  ["40", /^With ₹40 lakh, the UK fits\.\nA one-year MBA there costs about ₹32\.9–34 lakh for the whole course, with living\.\n/u],
-  ["34", /^With ₹34 lakh, the UK is just within reach\.\nThe lower example costs about ₹32\.9 lakh with living, which fits; the higher one about ₹34 lakh, right at your budget\.\n/u],
-  ["46", /^With ₹46 lakh, the UK fits\.\n/u],
-  ["95", /^Your ₹95 lakh covers both, so the money does not decide between them\.\n/u],
-  ["46.5", /^Your ₹46\.5 lakh covers the whole UK course, and in Canada the first year\.\n/u],
-  ["60", /^Your ₹60 lakh covers the whole UK course, and in Canada the first year\.\nThe whole one-year UK MBA is about ₹32\.9–34 lakh, and Canada's first year about ₹46\.3 lakh\.\n/u],
+  ["20", /^On this budget I would not lean towards either\. A one-year MBA in the UK costs about ₹32\.9–34 lakh for the whole course with living, at least about ₹12\.9 lakh more than the ₹20 lakh; these are two lower-fee examples, and many schools charge more\. In Canada the first year alone /u],
+  ["30", /^With ₹30 lakh the UK is closer, but it falls a little short\. A one-year MBA there costs about ₹32\.9–34 lakh for the whole course with living, which is at least about ₹2\.9 lakh more; these are two lower-fee examples, and many schools charge more\. In Canada the first year alone /u],
+  ["25", /^With ₹25 lakh the UK is closer, but it falls well short\. A one-year MBA there costs about ₹32\.9–34 lakh for the whole course with living, which is at least about ₹7\.9 lakh more; these are two lower-fee examples, and many schools charge more\. In Canada /u],
+  ["33.5", /^With ₹33\.5 lakh, the UK is just within reach\. Of the two lower-fee examples, the lower costs about ₹32\.9 lakh with living, which fits, and the higher about ₹34 lakh, a little over; many schools charge more\. In Canada /u],
+  ["40", /^With ₹40 lakh, the UK fits\. A one-year MBA there costs about ₹32\.9–34 lakh for the whole course, with living; these are two lower-fee examples, and many schools charge more\. In Canada /u],
+  ["34", /^With ₹34 lakh, the UK is just within reach\. Of the two lower-fee examples, the lower costs about ₹32\.9 lakh with living, which fits, and the higher about ₹34 lakh, right at your budget; many schools charge more\. In Canada /u],
+  ["46", /^With ₹46 lakh, the UK fits\. /u],
+  ["95", /^Your ₹95 lakh covers both, so the money does not decide between them\. The whole one-year UK MBA is about ₹32\.9–34 lakh \(these are two lower-fee examples, and many schools charge more\), and Canada's first year about ₹46\.3 lakh\. /u],
+  ["46.5", /^Your ₹46\.5 lakh covers the whole UK course, and in Canada the first year\. /u],
+  ["60", /^Your ₹60 lakh covers the whole UK course, and in Canada the first year\. The whole one-year UK MBA is about ₹32\.9–34 lakh \(these are two lower-fee examples, and many schools charge more\), and Canada's first year about ₹46\.3 lakh\. /u],
 ];
 for (const [b, re] of CASES) for (const [dn, decide] of DEC.slice(0, 2)) test(`w19 T-23: budget ${b} lakh, decide ${dn}: the verdict, the table and no stiff words`, async () => {
   for (const model of ["Tuition varies by university.", "I lean towards Canada, it is better.", ""]) {
     const o = await guest(MBA.en(b), [], { decide, model });
     assert.match(o.message, re, o.message);
     assert.doesNotMatch(o.message, STIFF, o.message);
-    assert.match(o.message, /\nCanada: the first year alone is about ₹46\.3 lakh \(average fee ₹31\.2 lakh plus living ₹15\.1 lakh\)(?:, above your ₹[\d.]+ lakh)?\.\nIf the course runs a second year, its cost is extra\.\n/u, o.message);
-    assert.match(o.message, /\nCanada's good side: after the course, a post-graduation work permit of up to 3 years, set by the length of your programme\.\nIn the UK: a Graduate visa of 18 months \(official rules, checked 27 Dec 2026\)\.\n\n/u, o.message);
+    assert.match(o.message, / In Canada the first year alone is about ₹46\.3 lakh \(average fee ₹31\.2 lakh plus living ₹15\.1 lakh\)(?:, above your ₹[\d.]+ lakh)?; after the course it offers a post-graduation work permit of up to 3 years, set by the length of your programme\.\nIf the course runs a second year, its cost is extra\. /u, o.message);
+    assert.match(o.message, /\nIf the course runs a second year, its cost is extra\. In the UK: a Graduate visa of 18 months \(official rules, checked 27 Dec 2026\)\.\n(?:What could help: a scholarship, a higher budget, or a lower-fee course\.\n)?\n/u, o.message);
     assert.match(o.message.split("\n\n")[1]!.split("\n")[0]!, /^Is the ₹\d+(?:\.\d)? lakh for the whole course, or could a scholarship or loan add to it\?$/u, o.message);
-    assert.ok(Math.max(...o.message.split("\n\n")[0]!.split("\n").map((l) => l.length)) <= 160, o.message);
+    // 31 Dec (w30 T-23): the opening is one paragraph of three connected sentences (the verdict, the UK money, Canada), and says plainly that the UK figures are two lower-fee examples; the other lines stay short
+    const top = o.message.split("\n\n")[0]!.split("\n"), sentences = top[0]!.split(/(?<=[.।])\s+/u);
+    assert.equal(sentences.length, 3, top[0]);
+    assert.ok(sentences.every((s) => s.length <= 330), top[0]);
+    assert.match(top[0]!, /two lower-fee examples/u, top[0]);
+    assert.ok(Math.max(...top.slice(1).map((l) => l.length)) <= 160, o.message);
     assert.equal((o.message.match(/\?/gu) ?? []).length, 1, "one question");
     // the table: the same three rows for both countries, never "no MBA figure"
     for (const row of ["- Tuition: about ₹20.1–21.3 lakh", "- Living: about ₹12.8 lakh", "- Total: about ₹32.9–34 lakh", "- Tuition: average ₹31.2 lakh", "- Living: about ₹15.1 lakh", "- Total: about ₹46.3 lakh for the first year alone"]) assert.ok(o.message.includes(row), `${row}\n${o.message}`);
@@ -151,9 +156,9 @@ test("w19 T-23: the same question in English, Hinglish and Hindi gives the same 
   for (const lang of LANGS) {
     const o = await guest(MBA[lang]("30"), []);
     assert.doesNotMatch(o.message, STIFF, o.message);
-    assert.match(o.message, lang === "hi" ? /^₹30 लाख में यूके ज़्यादा पास है, पर वहाँ भी थोड़ा कम पड़ेगा।\nएक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ₹32\.9–34 लाख पड़ता है, यानी कम से कम लगभग ₹2\.9 लाख और चाहिए।\n/u : lang === "hi-Latn" ? /^₹30 lakh mein UK zyada paas hai, par wahan bhi thoda kam padega\.\nEk saal ka MBA rehne ke saath poore course ke liye lagbhag ₹32\.9–34 lakh padta hai, yaani kam se kam lagbhag ₹2\.9 lakh aur chahiye\.\n/u : /^With ₹30 lakh the UK/u, o.message);
-    assert.ok(Math.max(...o.message.split("\n\n")[0]!.split("\n").map((l) => l.length)) <= 160, o.message);
-    if (lang !== "en") assert.match(o.message, lang === "hi" ? /\nऔर दूसरा साल हो तो उसका खर्च अलग।\n/u : /\nAur doosra saal ho to uska kharcha alag\.\n/u, o.message);
+    assert.match(o.message, lang === "hi" ? /^₹30 लाख में यूके ज़्यादा पास है, पर वहाँ भी थोड़ा कम पड़ेगा। एक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ₹32\.9–34 लाख पड़ता है, यानी कम से कम लगभग ₹2\.9 लाख और चाहिए; ये कम फीस वाले दो उदाहरण हैं, और कई स्कूल इससे ज़्यादा फीस लेते हैं। कनाडा में /u : lang === "hi-Latn" ? /^₹30 lakh mein UK zyada paas hai, par wahan bhi thoda kam padega\. Ek saal ka MBA rehne ke saath poore course ke liye lagbhag ₹32\.9–34 lakh padta hai, yaani kam se kam lagbhag ₹2\.9 lakh aur chahiye; yeh kam fees wale do udaharan hain, aur kai schools isse zyada fees lete hain\. Canada mein /u : /^With ₹30 lakh the UK/u, o.message);
+    assert.ok(Math.max(...o.message.split("\n\n")[0]!.split("\n").slice(1).map((l) => l.length)) <= 160, o.message);
+    if (lang !== "en") assert.match(o.message, lang === "hi" ? /\nऔर दूसरा साल हो तो उसका खर्च अलग। यूके में: /u : /\nAur doosra saal ho to uska kharcha alag\. UK mein: /u, o.message);
     const top = o.message.split("\n\n")[0]!;
     nums.push(digits(top).filter((d) => d !== "2026" && d !== "27"));
     assert.ok(o.message.includes("₹20.1–21.3"), lang);

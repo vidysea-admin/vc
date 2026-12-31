@@ -44,7 +44,7 @@ import { cleanTitle, feeLimitAsked } from "./lang.js";
 import { isLeftAssessmentsAsk } from "./classify.js";
 import { trimSources } from "./classify.js"; // 30 Dec (w19)
 import { pickReplyFor, SEE_COURSES, pickTold, type PickTold } from "../tools/catalog.js"; // 30 Dec (w21)
-import { studyGuideFor, guideChipSuffix, guideCostFor, guideCostPlace, examPairCard, examPairOf, type GuideCostPlace, withoutUnsaidAsk, namesListedSites, guestRuleAsk, ruleNextChips, earlierRulePlace, toldHomeHarm, askedKinds, rulesSaidIn } from "../tools/catalog.js"; // 30 Dec (w19)
+import { mastersWhereCard, studyGuideFor, guideChipSuffix, guideCostFor, guideCostPlace, examPairCard, examPairOf, type GuideCostPlace, withoutUnsaidAsk, namesListedSites, guestRuleAsk, ruleNextChips, earlierRulePlace, toldHomeHarm, askedKinds, rulesSaidIn } from "../tools/catalog.js"; // 30 Dec (w19)
 import { visaFundsReply, hasVisaFundsCard, visaFundsEarlier, visaFundsPlain } from "../tools/catalog.js"; // 30 Dec (w21 visa)
 import { vidyseaNextSteps, pathlynksNextStep, assessmentsLeftText, SAVED_CAREERS_IN_PAGE, cheapestOnPage, CHEAPER_ASK_RE, CHEAPER_WORDS, FIRST_TWO_RE, type VyNextFacts } from "./lang.js";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -5060,6 +5060,8 @@ const guestGuide = (input: StudentTurnInput, lang: ReplyLang, typed?: string): {
     if (exam) return exam;
     if (told.cost !== undefined && !told.held && bareCostAsk(own)) { const c = guideCostFor(told.cost, vl, told.level); return { message: c.message, sources: c.sources, chips: guideAskChips(c.ask, vl) ?? questionChips("find", vl, undefined, guideChipSuffix(told.cost, vl)) }; }
   }
+  // 31 Dec (w30 T-22): a master's with no subject, country or budget told, and no idea where: the field-neutral card, then the subject question.
+  if (told.unsafe !== true && !told.held) { const mw = mastersWhereCard(input.text.replace(/\s*\((?:for studying in\b|follow-up to:|about\b)[\s\S]*\)\s*$/u, ""), l); if (mw) return mw; }
   if (told.held) return undefined;
   const g = studyGuideFor(input.text, l, told.level);
   if (g === undefined) return undefined;

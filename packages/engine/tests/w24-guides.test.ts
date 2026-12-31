@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline } from "../src/student/lang.js";
-import { GUIDE_LENGTHS, guideCostFor, setStayClock, studyGuideFor, STUDY_BUDGETS } from "../src/tools/catalog.js";
+import { GUIDE_LENGTHS, guideCostFor, mastersWhereCard, setStayClock, studyGuideFor, STUDY_BUDGETS } from "../src/tools/catalog.js";
+import { guestFixedReply } from "../src/student/career-facts.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Lang = "en" | "hi-Latn" | "hi";
@@ -203,4 +204,80 @@ test("w25 cost: a stay rule asked in between keeps the country; other talk in be
     assert.doesNotMatch(o.message, /41,746/u, `${JSON.stringify(ctx.map((c) => c.q))}: ${o.message}`);
   }
   for (const t of ["how much does the flight cost?", "how much does a room cost?"]) assert.doesNotMatch((await turn(t, [{ q: ASK.ca.en, a: A }])).message, /41,746/u, t);
+});
+
+// ---------------------------------------------------------------- 31 Dec (w30 T-22): "I want a master's but I don't know where": a field-neutral card, then one question about the subject
+const WHERE_ASK: Record<Lang, string[]> = { en: ["I want to do a masters but I don't know where", "i want to do a master's but i dont know where."], "hi-Latn": ["masters karna hai par pata nahi kahan", "Masters karna hai lekin pata nahi kahan?"], hi: ["मास्टर्स करना है पर पता नहीं कहाँ", "मास्टर्स करना है पर पता नहीं कहां"] };
+test("w30 T-22: a master's with no subject, country or budget told gets the field-neutral card: what decides, one checked contrast with its sources, one question, three neutral chips, in three languages", () => {
+  for (const l of LANGS) for (const q of WHERE_ASK[l]) {
+    const c = mastersWhereCard(q, l)!;
+    assert.ok(c, q);
+    assert.equal((c.message.match(/[?？]/gu) ?? []).length, 1, c.message);
+    assert.ok(c.message.trim().endsWith("?"), c.message);
+    assert.equal(bullets(c.message).length, 2, c.message);
+    for (const b of bullets(c.message)) assert.ok((b.match(/[\p{L}\p{M}\d][\p{L}\p{M}\d/-]*/gu) ?? []).length <= 22, b);
+    assert.match(c.message, /11,904/u);
+    assert.match(c.message, l === "hi" ? /₹11\.8 लाख/u : /₹11\.8 lakh/u);
+    assert.match(c.message, l === "en" ? /subject, .*money.*work/u : l === "hi-Latn" ? /subject, .*paisa.* kaam/u : /विषय.*पैसा.*काम/u);
+    assert.ok(c.sources.length >= 3 && c.sources.every((s) => /^https:\/\//u.test(s.url ?? "")), JSON.stringify(c.sources));
+    assert.equal(c.chips.length, 3);
+    assert.deepEqual(new Set(c.chips.map((x) => x.ask)).size, 3);
+    if (l === "hi") { assert.deepEqual(latin(c.message), [], c.message); for (const k of c.chips) assert.deepEqual(latin(k.label), [], k.label); }
+    assert.doesNotMatch(c.message, /engineer|इंजीनियर|technical leadership/iu);
+  }
+  assert.deepEqual(mastersWhereCard(WHERE_ASK.en[0]!, "en")!.chips.map((x) => x.label), ["Computer science", "Business", "Not sure yet"]);
+});
+test("w30 T-22: a message with a subject, a country, a budget, a number, a feeling or anything else keeps today's path", () => {
+  for (const q of ["I want to do a masters in computer science but I don't know where", "I want to do a masters in Canada but I don't know where", "I want to do a masters but I don't know where, my budget is 20 lakh", "I want to do a masters but I don't know where. I am scared",
+    "I want to do a masters but I don't know where or how", "I want to do an MBA but I don't know where", "I want to do a bachelors but I don't know where", "masters karna hai par pata nahi kahan, budget 20 lakh hai", "मास्टर्स करना है पर पता नहीं कहाँ, कंप्यूटर साइंस में", "Where should I do a masters?", "I want to do a masters but I want to die"])
+    assert.equal(mastersWhereCard(q, "en"), undefined, q);
+});
+test("w30 T-22: through the whole turn the card comes with no model or web call, on both sites; each chip leads to a sensible next reply, not the same card", async () => {
+  for (const site of ["vidysea-dev", "pathlynks-preprod"]) for (const l of LANGS) {
+    const calls = { n: 0 }, want = mastersWhereCard(WHERE_ASK[l][0]!, l)!;
+    const o = await turn(WHERE_ASK[l][0]!, [], { site, calls });
+    assert.ok(o.message.startsWith(want.message), `${l}: ${o.message}`);
+    assert.equal(calls.n, 0, `${site} ${l}: a model or web call was made`);
+    assert.doesNotMatch(o.message, /Tuition varies/u);
+    assert.deepEqual(o.chips.slice(0, 3), want.chips);
+    for (const k of want.chips) {
+      const n = await turn(k.ask, [{ q: WHERE_ASK[l][0]!, a: want.message }], { site });
+      assert.ok(n.message.length > 10, `${l} ${k.label}: ${n.message}`); // the press goes to the usual answer path, as the old chips did
+      assert.ok(!n.message.startsWith(want.message.slice(0, 60)), `${l} ${k.label}: the card again`);
+      assert.doesNotMatch(n.message, /11,904.*11,904/su);
+    }
+  }
+});
+
+// ---------------------------------------------------------------- 31 Dec (w30 T-11): the economics list says what each career suits; the actuary card says what ACET and the papers are and what a day holds
+const ECON_Q: Record<Lang, string> = { en: "Which careers are good for someone who likes economics?", "hi-Latn": "economics se kaun se careers achhe hain, mujhe economics pasand hai", hi: "मुझे अर्थशास्त्र पसंद है, कौन से करियर अच्छे हैं?" };
+const ACT_Q: Record<Lang, string> = { en: "What does an actuary do?", "hi-Latn": "actuary kya kaam karta hai", hi: "एक्चुअरी क्या काम करता है?" };
+test("w30 T-11: each line of the economics list says what the career suits, and the closing question is short", () => {
+  for (const l of LANGS) {
+    const r = guestFixedReply(ECON_Q[l], l)!, rows = bullets(r.text);
+    assert.equal(rows.length, 4, r.text);
+    for (const x of rows) assert.match(x, l === "en" ? /; good if you like [^;]+; study: / : l === "hi-Latn" ? /; achha hai agar [^;]+ pasand ho; padhai: / : /; अच्छा है अगर [^;]+ पसंद हो; पढ़ाई: /u, x);
+    assert.ok(r.text.length + r.ask.length <= 1000, `${l}: ${r.text.length + r.ask.length}`);
+    assert.equal((r.ask.match(/[?？]/gu) ?? []).length, 1);
+    assert.ok((r.ask.match(/[\p{L}\p{M}]+/gu) ?? []).length <= 11, r.ask);
+    assert.doesNotMatch(r.ask, /:/u);
+    assert.doesNotMatch(r.text, /13 papers|13 पेपर|13 exam papers aur 3 saal ka kaam/u);
+    assert.match(rows[2]!, l === "en" ? /13 institute exam papers/u : l === "hi-Latn" ? /institute ke 13 exam papers/u : /संस्था के 13 परीक्षा पेपर/u);
+  }
+});
+test("w30 T-11: the actuary card says what ACET is, that the papers are the institute's exams, and what an ordinary day holds, in three languages", () => {
+  const want: Record<Lang, RegExp[]> = {
+    en: [/ACET \(the entrance test of the Institute of Actuaries of India\)/u, /the institute's own exams/u, /in an ordinary day that means pricing insurance products, valuing what the company will owe later \(its reserves\)/u],
+    "hi-Latn": [/ACET \(Institute of Actuaries of India ka entrance test\)/u, /institute ke apne exam papers/u, /roz ke kaam mein insurance products ki keemat tay karna/u],
+    hi: [/एसीईटी \(भारतीय एक्चुअरी संस्था की प्रवेश परीक्षा\)/u, /संस्था की अपनी परीक्षा के पेपर/u, /रोज़ के काम में बीमा उत्पादों की कीमत तय करना/u],
+  };
+  for (const l of LANGS) {
+    const r = guestFixedReply(ACT_Q[l], l)!;
+    for (const re of want[l]) assert.match(r.text, re, `${l}: ${r.text}`);
+    assert.equal(bullets(r.text).length, 2, r.text);
+    assert.equal((r.ask.match(/[?？]/gu) ?? []).length, 1);
+    assert.ok(r.text.length + r.ask.length <= 1000, `${l}: ${r.text.length + r.ask.length}`);
+    if (l === "hi") assert.deepEqual(latin(r.text), [], r.text);
+    assert.ok(r.sources.some((s) => s.url === "https://www.actuariesindia.org/what-does-actuaries-do") && r.sources.some((s) => s.url === "https://www.actuariesindia.org/actuarial-credentials"));
+  }
 });

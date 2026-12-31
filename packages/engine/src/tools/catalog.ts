@@ -1764,34 +1764,43 @@ function mbaLean(lang: Lang, own: number, text: string): PairLean {
   const [uLow, uHigh] = m.ukTot, ukR = uLow === uHigh ? rs(uLow) : rr(uLow, uHigh), gap = uLow - own, small = gap <= 500_000;
   const ukCase = own >= m.caTot ? "both" : own >= uHigh ? "uk" : own >= uLow ? "edge" : gap > 1_000_000 ? "far" : "short";
   const bothFull = span === "year" || own >= 2 * m.caTot, atHigh = lakhs(uHigh) === lakhs(own);
+  // 31 Dec (w30 T-23): the opening is two or three connected sentences (the verdict, the UK money with the plain note that its two examples are lower-fee ones, then Canada with what it offers after the course), not note-like lines; every figure is the same.
+  const note = dmy("these are two lower-fee examples, and many schools charge more", "yeh kam fees wale do udaharan hain, aur kai schools isse zyada fees lete hain", "ये कम फीस वाले दो उदाहरण हैं, और कई स्कूल इससे ज़्यादा फीस लेते हैं", lang);
   const first = {
-    both: dmy(`${bothFull ? `Your ${B} covers both, so the money does not decide between them.` : `Your ${B} covers the whole UK course, and in Canada the first year.`}\nThe whole one-year UK MBA is about ${ukR}, and Canada's first year about ${rs(m.caTot)}.`,
-      `${bothFull ? `${B} mein dono aa jaate hain, isliye paisa dono mein se ek chunne ki wajah nahi banta.` : `${B} mein UK ka poora course aa jaata hai, aur Canada ka pehla saal.`}\nUK ka poora ek saal ka MBA lagbhag ${ukR} aur Canada ka pehla saal lagbhag ${rs(m.caTot)} hai.`,
-      `${bothFull ? `${B} में दोनों आ जाते हैं, इसलिए पैसा दोनों में से एक चुनने की वजह नहीं बनता।` : `${B} में यूके का पूरा कोर्स आ जाता है, और कनाडा का पहला साल।`}\nयूके का पूरा एक साल का MBA लगभग ${ukR} और कनाडा का पहला साल लगभग ${rs(m.caTot)} है।`, lang),
-    uk: dmy(`With ${B}, the UK fits.\nA one-year MBA there costs about ${ukR} for the whole course, with living.`,
-      `${B} mein UK aa jaata hai.\nWahan ek saal ka MBA rehne ke saath poore course ke liye lagbhag ${ukR} padta hai.`,
-      `${B} में यूके आ जाता है।\nवहाँ एक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ${ukR} पड़ता है।`, lang),
-    edge: dmy(`With ${B}, the UK is just within reach.\nThe lower example costs about ${rs(uLow)} with living, which fits; the higher one about ${rs(uHigh)}, ${atHigh ? "right at your budget" : "a little over"}.`,
-      `${B} mein UK lagbhag haath mein hai.\nKam fees wala udaharan rehne ke saath lagbhag ${rs(uLow)} padta hai, jo aa jaata hai; zyada fees wala lagbhag ${rs(uHigh)}, ${atHigh ? "bilkul aapke budget jitna" : "thoda upar"}.`,
-      `${B} में यूके लगभग पहुँच में है।\nकम फीस वाला उदाहरण रहने के साथ लगभग ${rs(uLow)} पड़ता है, जो आ जाता है; ज़्यादा फीस वाला लगभग ${rs(uHigh)}, ${atHigh ? "ठीक आपके बजट जितना" : "थोड़ा ऊपर"}।`, lang),
-    short: dmy(`With ${B} the UK is closer, but it falls ${small ? "a little" : "well"} short.\nA one-year MBA there costs about ${ukR} for the whole course with living: at least about ${rs(gap)} more.`,
-      `${B} mein UK zyada paas hai, par wahan bhi ${small ? "thoda" : "kaafi"} kam padega.\nEk saal ka MBA rehne ke saath poore course ke liye lagbhag ${ukR} padta hai, yaani kam se kam lagbhag ${rs(gap)} aur chahiye.`,
-      `${B} में यूके ज़्यादा पास है, पर वहाँ भी ${small ? "थोड़ा" : "काफ़ी"} कम पड़ेगा।\nएक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ${ukR} पड़ता है, यानी कम से कम लगभग ${rs(gap)} और चाहिए।`, lang),
-    far: dmy(`On this budget I would not lean towards either.\nA one-year MBA in the UK costs about ${ukR} for the whole course with living, at least about ${rs(gap)} more than the ${B}.\nWhat could help: a scholarship, a higher budget, or a lower-fee course.`,
-      `Is budget par dono mein se kisi ek ko behtar kehna mushkil hai.\nUK mein ek saal ka MBA rehne ke saath poore course ke liye lagbhag ${ukR} padta hai, ${B} se kam se kam lagbhag ${rs(gap)} zyada.\nKya madad karega: scholarship, zyada budget ya kam fees wala course.`,
-      `इस बजट पर दोनों में से किसी एक को बेहतर कहना मुश्किल है।\nयूके में एक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ${ukR} पड़ता है, ${B} से कम से कम लगभग ${rs(gap)} ज़्यादा।\nक्या मदद करेगा: स्कॉलरशिप, ज़्यादा बजट या कम फीस वाला कोर्स।`, lang),
+    both: [dmy(`${bothFull ? `Your ${B} covers both, so the money does not decide between them.` : `Your ${B} covers the whole UK course, and in Canada the first year.`}`,
+      `${bothFull ? `${B} mein dono aa jaate hain, isliye paisa dono mein se ek chunne ki wajah nahi banta.` : `${B} mein UK ka poora course aa jaata hai, aur Canada ka pehla saal.`}`,
+      `${bothFull ? `${B} में दोनों आ जाते हैं, इसलिए पैसा दोनों में से एक चुनने की वजह नहीं बनता।` : `${B} में यूके का पूरा कोर्स आ जाता है, और कनाडा का पहला साल।`}`, lang),
+    dmy(`The whole one-year UK MBA is about ${ukR} (${note}), and Canada's first year about ${rs(m.caTot)}.`,
+      `UK ka poora ek saal ka MBA lagbhag ${ukR} hai (${note}) aur Canada ka pehla saal lagbhag ${rs(m.caTot)} hai.`,
+      `यूके का पूरा एक साल का MBA लगभग ${ukR} है (${note}) और कनाडा का पहला साल लगभग ${rs(m.caTot)} है।`, lang)],
+    uk: [dmy(`With ${B}, the UK fits.`, `${B} mein UK aa jaata hai.`, `${B} में यूके आ जाता है।`, lang),
+      dmy(`A one-year MBA there costs about ${ukR} for the whole course, with living; ${note}.`,
+        `Wahan ek saal ka MBA rehne ke saath poore course ke liye lagbhag ${ukR} padta hai; ${note}.`,
+        `वहाँ एक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ${ukR} पड़ता है; ${note}।`, lang)],
+    edge: [dmy(`With ${B}, the UK is just within reach.`, `${B} mein UK lagbhag haath mein hai.`, `${B} में यूके लगभग पहुँच में है।`, lang),
+      dmy(`Of the two lower-fee examples, the lower costs about ${rs(uLow)} with living, which fits, and the higher about ${rs(uHigh)}, ${atHigh ? "right at your budget" : "a little over"}; many schools charge more.`,
+        `Kam fees wale do udaharanon mein se kam wala rehne ke saath lagbhag ${rs(uLow)} padta hai, jo aa jaata hai, aur zyada wala lagbhag ${rs(uHigh)}, ${atHigh ? "bilkul aapke budget jitna" : "thoda upar"}; kai schools isse zyada fees lete hain.`,
+        `कम फीस वाले दो उदाहरणों में से कम वाला रहने के साथ लगभग ${rs(uLow)} पड़ता है, जो आ जाता है, और ज़्यादा वाला लगभग ${rs(uHigh)}, ${atHigh ? "ठीक आपके बजट जितना" : "थोड़ा ऊपर"}; कई स्कूल इससे ज़्यादा फीस लेते हैं।`, lang)],
+    short: [dmy(`With ${B} the UK is closer, but it falls ${small ? "a little" : "well"} short.`, `${B} mein UK zyada paas hai, par wahan bhi ${small ? "thoda" : "kaafi"} kam padega.`, `${B} में यूके ज़्यादा पास है, पर वहाँ भी ${small ? "थोड़ा" : "काफ़ी"} कम पड़ेगा।`, lang),
+      dmy(`A one-year MBA there costs about ${ukR} for the whole course with living, which is at least about ${rs(gap)} more; ${note}.`,
+        `Ek saal ka MBA rehne ke saath poore course ke liye lagbhag ${ukR} padta hai, yaani kam se kam lagbhag ${rs(gap)} aur chahiye; ${note}.`,
+        `एक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ${ukR} पड़ता है, यानी कम से कम लगभग ${rs(gap)} और चाहिए; ${note}।`, lang)],
+    far: [dmy(`On this budget I would not lean towards either.`, `Is budget par dono mein se kisi ek ko behtar kehna mushkil hai.`, `इस बजट पर दोनों में से किसी एक को बेहतर कहना मुश्किल है।`, lang),
+      dmy(`A one-year MBA in the UK costs about ${ukR} for the whole course with living, at least about ${rs(gap)} more than the ${B}; ${note}.`,
+        `UK mein ek saal ka MBA rehne ke saath poore course ke liye lagbhag ${ukR} padta hai, ${B} se kam se kam lagbhag ${rs(gap)} zyada; ${note}.`,
+        `यूके में एक साल का MBA रहने के साथ पूरे कोर्स के लिए लगभग ${ukR} पड़ता है, ${B} से कम से कम लगभग ${rs(gap)} ज़्यादा; ${note}।`, lang)],
   }[ukCase];
+  const help = ukCase !== "far" ? "" : dmy("What could help: a scholarship, a higher budget, or a lower-fee course.", "Kya madad karega: scholarship, zyada budget ya kam fees wala course.", "क्या मदद करेगा: स्कॉलरशिप, ज़्यादा बजट या कम फीस वाला कोर्स।", lang);
   const next = span === "year" ? dmy("A second year, if the course has one, is paid again from the same yearly budget.", "Agar doosra saal ho to uska kharcha usi saalana budget se alag dena hoga.", "अगर दूसरा साल हो तो उसका खर्च उसी सालाना बजट से अलग देना होगा।", lang) : dmy("If the course runs a second year, its cost is extra.", "Aur doosra saal ho to uska kharcha alag.", "और दूसरा साल हो तो उसका खर्च अलग।", lang);
   const above = ukCase === "both" ? "" : dmy(`, above your ${B}`, `, jo aapke ${B} se zyada hai`, `, जो आपके ${B} से ज़्यादा है`, lang);
-  const caLine = dmy(`Canada: the first year alone is about ${rs(m.caTot)} (average fee ${rs(m.caFee)} plus living ${rs(m.caLive)})${above}.`,
-    `Canada mein sirf pehla saal hi lagbhag ${rs(m.caTot)} hai (average fee ${rs(m.caFee)} aur rehna ${rs(m.caLive)})${above}.`,
-    `कनाडा में सिर्फ़ पहला साल ही लगभग ${rs(m.caTot)} है (औसत फीस ${rs(m.caFee)} और रहना ${rs(m.caLive)})${above}।`, lang);
   const ca = STAY_RULES.find((r) => r.id === "ca_stay")!, uk = STAY_RULES.find((r) => r.id === "uk_stay")!, cs = STAY_SHORT.ca_stay!.master[lang], us = STAY_SHORT.uk_stay!.master[lang];
-  const good = [dmy(`Canada's good side: after the course, ${cs}.`, `Canada ki achhi baat: course ke baad ${cs}.`, `कनाडा की अच्छी बात: कोर्स के बाद ${cs}।`, lang),
-    dmy(`In the UK: ${us} (official rules, checked 27 Dec 2026).`, `UK mein: ${us} (official rules, 27 Dec 2026 ko dekha).`, `यूके में: ${us} (आधिकारिक नियम, 27 दिसंबर 2026 को देखा)।`, lang)];
+  const caLine = dmy(`In Canada the first year alone is about ${rs(m.caTot)} (average fee ${rs(m.caFee)} plus living ${rs(m.caLive)})${above}; after the course it offers ${cs}.`,
+    `Canada mein sirf pehla saal hi lagbhag ${rs(m.caTot)} hai (average fee ${rs(m.caFee)} aur rehna ${rs(m.caLive)})${above}; course ke baad wahan ${cs}.`,
+    `कनाडा में सिर्फ़ पहला साल ही लगभग ${rs(m.caTot)} है (औसत फीस ${rs(m.caFee)} और रहना ${rs(m.caLive)})${above}; कोर्स के बाद वहाँ ${cs}।`, lang);
+  const ukStay = dmy(`In the UK: ${us} (official rules, checked 27 Dec 2026).`, `UK mein: ${us} (official rules, 27 Dec 2026 ko dekha).`, `यूके में: ${us} (आधिकारिक नियम, 27 दिसंबर 2026 को देखा)।`, lang);
   const ask = span === undefined ? dmy(`Is the ${plain} for the whole course, or could a scholarship or loan add to it?`, `Kya ye ${plain} poore course ke liye hain, ya scholarship ya loan se isme kuch aur jud sakta hai?`, `क्या ये ${plain} पूरे कोर्स के लिए हैं, या स्कॉलरशिप या लोन से इसमें कुछ और जुड़ सकता है?`, lang)
     : dmy("Could a scholarship or an education loan add to it?", "Kya scholarship ya education loan se isme kuch aur jud sakta hai?", "क्या स्कॉलरशिप या एजुकेशन लोन से इसमें कुछ और जुड़ सकता है?", lang);
-  return { message: [first, caLine, next, ...good, "", ask].join("\n"), ...(ukCase === "both" || ukCase === "far" ? {} : { lean: "uk_living_funds" }), sources: [workSource(ca), workSource(uk)], asksLevel: false, ownQuestion: true, chips: [ukScholarshipChip(lang), ...questionChips("fund", lang).slice(1)] };
+  return { message: [[...first, caLine].join(" "), [next, ukStay].join(" "), ...(help === "" ? [] : [help]), "", ask].join("\n"), ...(ukCase === "both" || ukCase === "far" ? {} : { lean: "uk_living_funds" }), sources: [workSource(ca), workSource(uk)], asksLevel: false, ownQuestion: true, chips: [ukScholarshipChip(lang), ...questionChips("fund", lang).slice(1)] };
 }
 /** 31 Dec (live T-23): the scholarship button of the MBA answer names the country nearer the budget and the level, so the checked UK list answers; the general wording was answered with school scholarships in India. */
 const ukScholarshipChip = (lang: Lang): { label: string; ask: string } => ({
@@ -3299,6 +3308,34 @@ export function examPairCard(pair: readonly [string, string], own: string, lang:
   const ask = dmy("Which country’s application steps do you want to see first?", "Pehle kis country ke application steps dekhna chahenge?", "पहले किस देश में आवेदन के कदम देखना चाहेंगे?", lang);
   return { message: `${greFirst ? `${gre}\n\n` : ""}${english}\n${lines.join("\n")}${greFirst ? "" : `\n- ${gre}`}\n\n${ask}`, sources: [...a.sources, ...b.sources].map((s) => ({ ...s })),
     chips: [a, b].map((c) => ({ label: lang === "en" ? c.name.en.replace(/^the /u, "") : c.name[lang], ask: dmy(`How do I apply to universities in ${c.name.en}?`, `${c.name["hi-Latn"]} ki universities mein apply kaise karun?`, `${c.name.hi} की यूनिवर्सिटी में आवेदन कैसे करूँ?`, lang) })) };
+}
+/**
+ * 31 Dec (w30 T-22): "I want to do a masters but I don't know where" (closed form, three languages) with no subject, country or budget in it. The counsellor rule is to ask before recommending, so the card names what usually
+ * decides (the subject, the total money, work after the degree), gives ONE contrast from the checked tables (Germany's blocked account and mostly no tuition; the UK's one-year master's with the course fee on top), and asks the
+ * subject. The three chips are field-neutral. Any other word in the message (a subject, a country, a number, a feeling) is undefined and keeps its own path. No model, web or library call.
+ */
+const MASTERS_WHERE_RE: readonly RegExp[] = [
+  /^(?:i want to|i wanna|i would like to|id like to) (?:do|study|pursue|take) (?:a )?(?:masters?|masters? degree) but (?:i )?(?:do ?not|dont) know where$/u,
+  /^(?:mujhe )?masters? karna hai (?:par|lekin|magar|but) pata nahi (?:kahan|kaha|kahaan)$/u,
+  /^(?:मुझे )?मास्टर्स करना है (?:पर|लेकिन|मगर) पता नहीं (?:कहाँ|कहां)$/u,
+];
+const MASTERS_WHERE_CHIPS: Readonly<Record<Lang, readonly { label: string; ask: string }[]>> = Object.freeze({
+  en: [{ label: "Computer science", ask: "I want to do a master's in computer science. Which countries should I look at?" }, { label: "Business", ask: "I want to do a master's in business. Which countries should I look at?" }, { label: "Not sure yet", ask: "I am not sure about my subject yet. How do I decide?" }],
+  "hi-Latn": [{ label: "Computer science", ask: "Mujhe computer science mein master's karna hai. Kaun se countries dekhun?" }, { label: "Business", ask: "Mujhe business mein master's karna hai. Kaun se countries dekhun?" }, { label: "Abhi pakka nahi", ask: "Mujhe abhi apna subject pakka nahi pata. Kaise tay karun?" }],
+  hi: [{ label: "कंप्यूटर साइंस", ask: "मुझे कंप्यूटर साइंस में मास्टर्स करना है। कौन से देश देखूँ?" }, { label: "बिज़नेस", ask: "मुझे बिज़नेस में मास्टर्स करना है। कौन से देश देखूँ?" }, { label: "अभी पक्का नहीं", ask: "मुझे अभी अपना विषय पक्का नहीं पता। कैसे तय करूँ?" }],
+});
+export function mastersWhereCard(text: string, lang: Lang): { message: string; sources: Source[]; chips: { label: string; ask: string }[] } | undefined {
+  const t = text.normalize("NFC").toLowerCase().replace(/['’`]/gu, "").replace(/[.!?।\s]+$/u, "").replace(/\s+/gu, " ").trim();
+  if (!MASTERS_WHERE_RE.some((re) => re.test(t))) return undefined;
+  const de = FIGURES.find((f) => f.id === "de_blocked_account")!, uk = FIGURES.find((f) => f.id === "uk_living_funds")!;
+  const rs = `₹${lakhs(11904 * RUPEES.EUR!)}`;
+  const message = dmy(
+    `Three things usually decide where a master's fits: the subject, the total money, and work after the degree.\n- Germany: mostly no tuition at state universities, but the visa asks for about ${rs} lakh (€11,904) in a blocked account\n- The UK: many master's courses are 1 year, but the course fee comes on top of living money\nWhich subject are you thinking of?`,
+    `Master's kahan fit hoga, yeh aam taur par teen baaton se tay hota hai: subject, kul paisa aur degree ke baad kaam.\n- Germany: state universities mein zyadatar tuition fee nahi, par visa ke liye lagbhag ${rs} lakh (€11,904) blocked account mein chahiye\n- UK: kai master's courses 1 saal ke hote hain, par rehne ke paise ke upar course fee alag lagti hai\nAap kaun sa subject sochte hain?`,
+    `मास्टर्स कहाँ ठीक रहेगा, यह आमतौर पर तीन बातों से तय होता है: विषय, कुल पैसा और डिग्री के बाद काम।\n- जर्मनी: सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं, पर वीज़ा के लिए लगभग ${rs} लाख (€11,904) ब्लॉक्ड अकाउंट में चाहिए\n- यूके: कई मास्टर्स कोर्स 1 साल के होते हैं, पर रहने के पैसे के ऊपर कोर्स फीस अलग लगती है\nआप कौन सा विषय सोच रहे हैं?`, lang);
+  const ukLen = PAIR_LENGTH.uk_living_funds!;
+  const sources: Source[] = [figureSource(de), ...DE_FEES_SOURCES, figureSource(uk), { id: "len-uk_living_funds", kind: "web" as const, title: ukLen.title, url: ukLen.url }].map((s) => ({ ...s }));
+  return { message, sources, chips: MASTERS_WHERE_CHIPS[lang].map((c) => ({ ...c })) };
 }
 /** The place words that end the guide's chip asks, in the guest's language (the English name in brackets outside English, as before). */
 export const guideChipSuffix = (place: GuidePlace, lang: Lang): string => lang === "en" ? ` in ${GUIDE_NAME[place][0]}` : ` (${GUIDE_NAME[place][1]})`;
