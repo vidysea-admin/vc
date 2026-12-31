@@ -715,7 +715,9 @@ test("Vidysea language preference: compare first, then give a different concrete
       assert.doesNotMatch(JSON.stringify(response), /PrivateAnswer|hostAction/);
       if (field === "card") {
         assert.match(response.message!, ask === preference ? /^Ireland fits that better[\s\S]*Germany stays a real option; the decision is yours/ : /^Your next step: make a first list of 3 to 5 [\s\S]*courses in Ireland[\s\S]*\?$/);
-        assert.ok(response.sources.length > 1);
+        // 31 Dec (T-24): the next step is one action with one official page; the comparison keeps its several.
+        if (ask === preference) assert.ok(response.sources.length > 1);
+        else assert.deepEqual(response.sources.map(s => new URL(s.url!).hostname), ["www.educationinireland.com"]);
         messages.push(response.message);
         ctx.push({ q: ask, a: "PrivateAnswerB" });
         continue;
