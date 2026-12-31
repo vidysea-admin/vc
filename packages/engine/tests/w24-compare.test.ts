@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { MockProvider } from "@vc/providers";
 import { runStudentTurn } from "../src/student/graph.js";
+import { pairPickTidy } from "../src/student/lang.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Fact = { key: string; value: string; source: string };
@@ -37,4 +38,40 @@ test("w24 S-24: close misses keep their order (a level typed in the question win
   assert.match(none, /international bachelor's students/u, none);
   const later = await signed(S24, LEAN, [{ key: "academic_level", value: "Undergraduate", source: "vidysea" }, { key: "shortlist", value: "MSc Computer Science (at Test University, decision: interested)", source: "vidysea" }]);
   assert.match(later, /international master's students/u, later);
+});
+// ---- Faults 2 and 3: the walked phone reply of S-24 (one 90-word sentence, claims with no source, "a year" added) ----
+const WALKED = "I would lean towards Ireland, because you asked for English-taught courses and Ireland teaches its courses in English, and for your bachelor's your ₹25 lakh a year budget fits the lower-fee courses there, while most German state universities fit it as they charge no tuition. A tighter budget would turn the pick towards Germany, which also has English-taught courses worth checking, and its state universities mostly charge no tuition; Ireland's courses run typically three to four years against Germany's three, and Ireland's post-study work permission is generally more open, though Ireland charges tuition every year.";
+const firstPara = (m: string): string => m.split(/\n\n/u)[0]!;
+const words = (t: string): number => t.trim().split(/\s+/u).length;
+test("w24 S-24 phone: the pick is one short plain line that names both sides, with no unsourced work, visa or length claim and no 'a year' on a total budget", async () => {
+  const m = await signed(S24, WALKED.replace("your ₹25 lakh a year budget", "your budget"), [{ key: "study_level", value: "masters", source: "student-confirmed" }]);
+  const p = firstPara(m);
+  assert.ok(words(p) <= 45, `${words(p)} words: ${p}`);
+  assert.ok((p.match(/[.!?](?=\s|$)/gu) ?? []).length <= 2, p);
+  assert.doesNotMatch(p, /post-study|work permission|work permit|visa|courses run|years against/iu, p);
+  assert.match(p, /I would lean towards Ireland/u, p);
+  assert.match(p, /English-taught/u, p);
+  assert.match(p, /Germany/u, p);
+  assert.match(p, /no tuition/u, p);
+});
+test("w24 S-24: close misses keep their words (a pick that is short, a Germany pick, a reply that names a work permit as the student's own question)", async () => {
+  const short = await signed(S24, "I would lean towards Ireland, because English-taught courses are the norm there and the budget fits its lower-fee courses.", []);
+  assert.match(firstPara(short), /I would lean towards Ireland/u, short);
+  const work = await signed("Germany or Ireland for computer science? I care most about post-study work. Which is better for me?", "I would lean towards Ireland, since its post-study work permission is generally more open.", []);
+  assert.match(firstPara(work), /post-study work permission/u, work);
+});
+test("w24 S-24: pairPickTidy on the walked phone paragraph itself (the live words): cut to the plain line, 'a year' never added, work clauses kept when the student asked for work", () => {
+  const places = ["germany", "ireland"];
+  const english = pairPickTidy(WALKED, places, true, true, false)!;
+  assert.match(english, /^I would lean towards Ireland: it fits your English-taught preference best, while Germany's state universities mostly charge no tuition\.$/u, english);
+  const plain = pairPickTidy(WALKED, places, false, true, false)!;
+  assert.ok(words(plain) <= 45, `${words(plain)}: ${plain}`);
+  assert.doesNotMatch(plain, /post-study|work permission|courses run|lakh a year/iu, plain);
+  assert.match(plain, /^I would lean towards Ireland/u, plain);
+  const workLine = "I would lean towards Ireland, since its post-study work permission is generally more open, while Germany is cheaper.";
+  assert.equal(pairPickTidy(workLine, places, false, true, true), undefined, "a student who asked about work keeps the work clause");
+  assert.doesNotMatch(pairPickTidy(workLine, places, false, true, false)!, /work permission/u);
+  assert.equal(pairPickTidy("I would lean towards Ireland, because English-taught courses are the norm there.", places, false, true, false), undefined);
+  assert.equal(pairPickTidy("Germany and Ireland differ a lot.", places, true, true, false), undefined);
+  assert.equal(pairPickTidy(WALKED, ["germany"], true, true, false), undefined, "only a two-country ask");
 });

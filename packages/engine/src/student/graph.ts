@@ -66,6 +66,7 @@ import { RUPEES, toolForAsk, toolKnownFrom, toolAskLines, isToolOrder, stepLeadF
 import { addLeadFor } from "../tools/catalog.js";
 import { afterOfferReply, offerTurnLikely, offersReadInput, ModelOffersSchema, OFFERS_SKILL, OFFERS_PROMPT, type ModelOffers } from "../tools/after-offer.js";
 import { asksOneLine, ONE_LINE_PICK_HINT, oneLinePickCut } from "./lang.js";
+import { pairPickTidy } from "./lang.js";
 import { GUESSED_LEVEL_NOTE, budgetFitWords, apsInDocuments, withoutSaidParagraphs, degreeLevelOf, levelHint, withoutAssumedLevel } from "../tools/catalog.js";
 import { withoutKnownLevelQuestion, LIKELY_LEVEL_NOTE, SAVED_LEVEL_NOTE, addressedToYou, leaningCountry, germanyFirstStep, withoutChangeFiller, settledCountry } from "../tools/catalog.js";
 import { withoutTakenLevelQuestion, withoutRedundantLevelQuestion } from "../tools/catalog.js";
@@ -6890,6 +6891,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         { const m0 = result.response.message ?? "", said = [...(s.input.mode === "anonymous" ? (s.input.context ?? []).map((c) => c.q) : (s.input.memory?.messages ?? []).filter((x) => x.role === "user").map((x) => x.text)), s.input.text].join(" ");
           const m1 = nextAsk !== undefined && m0.endsWith(nextAsk) ? withoutRedundantLevelQuestion(m0, givenLevel(s.input), s.replyLang ?? "en", fieldIn(said) !== undefined || allowedFacts(s.input).some((f) => /subject|course|field|major|stream|interest|programme|program/iu.test(f.key) && fieldIn(f.value) !== undefined)) : m0; // only the model's own closing question, never a fixed list's level question
           if (m1 !== m0) { nextChips = undefined; result = { ...result, response: { ...result.response, message: m1 } }; } }
+        { const places = countriesInLocalized(s.input.text), tidy = places.length === 2 && !fig && !visaCard && !oneLineAsk && !/\(follow-up to:/u.test(s.input.text) ? pairPickTidy(result.response.message ?? "", places, wantsEnglishTaught(s.input.text) === true, pickBudget(s.input.text) !== undefined, PICK_OTHER_WISH.test(s.input.text)) : undefined; if (tidy !== undefined) result = { ...result, response: { ...result.response, message: tidy } }; } // 31 Dec (w24, S-24): two countries: the pick stays short, plain and about what the reply can source
         const pair = fig || visaCard || oneLineAsk ? [] : figuresForCompare(s.input.text);
         // 30 Dec (w16, X1): a pick on the budget alone is decided in code and the model's lean never reaches the student; its closing question stays when it is a plain one.
         let leanBudget: string | undefined;

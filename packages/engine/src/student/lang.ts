@@ -932,6 +932,29 @@ export function oneLinePickCut(message: string): string | undefined {
   if (kept === m || kept.split(/\s+/u).length < 8 || /[?？]\s*$/u.test(kept) || /[.!।](?=\s+\S)/u.test(kept)) return undefined;
   return /[.!।]$/u.test(kept) ? kept : `${kept}.`;
 }
+/** 31 Dec (w24, S-24): the pick between two countries, kept to what the reply can stand behind. A claim about work permits, visas or course length has no source in this reply, so its clause goes; "a year"
+ *  is never added to a total budget; the pick and its reason stay in two sentences and about 45 words. Where English-taught courses were wanted, a budget was given and a country other than Germany is picked,
+ *  the one line says both sides: the wish for that country, and Germany's state universities (their no-tuition rule stands in the table below, DAAD). English text only; undefined when nothing changes. */
+const PICK_UNSOURCED = /(?<![\p{L}\p{M}])(?:post-?\s?study\s+work|work\s+(?:permission|permits?|rights?|visas?)|stay-?\s?back|visas?|psw|pgwp|courses\s+run|years?\s+against)(?![\p{L}\p{M}])/iu;
+export function pairPickTidy(message: string, rawPlaces: readonly string[], englishWanted: boolean, budgetGiven: boolean, workAsked: boolean): string | undefined {
+  const places = rawPlaces.map((c) => c.replace(/(^|\s)\p{Ll}/gu, (x) => x.toUpperCase())); // countriesInLocalized gives them in lower case
+  const paras = message.split(/\n{2,}/u), first = (paras[0] ?? "").trim();
+  const pick = places.length === 2 ? places.find((p) => new RegExp(`^I would lean towards (?:the )?${p}(?![\\p{L}\\p{M}])`, "u").test(first)) : undefined;
+  if (pick === undefined || /\(.*checked/iu.test(first)) return undefined;
+  let line: string;
+  if (englishWanted && budgetGiven && pick !== "Germany" && places.includes("Germany")) line = `I would lean towards ${pick}: it fits your English-taught preference best, while Germany's state universities mostly charge no tuition.`;
+  else {
+    const t = first.replace(/(?<![\p{L}\p{M}])(lakh|crore)\s+(?:a|per|each|every)\s+year(?![\p{L}\p{M}])/giu, "$1");
+    const sentences = t.split(/(?<=[.!?])\s+(?=\p{Lu})/u).map((x) => workAsked ? x : x.split(/,\s+/u).filter((c, i) => i === 0 || !PICK_UNSOURCED.test(c)).join(", ").replace(/[,;]\s*$/u, ""));
+    let kept = sentences.slice(0, 2).map((x) => (/[.!?]$/u.test(x) ? x : `${x}.`));
+    const count = (a: readonly string[]): number => a.join(" ").trim().split(/\s+/u).length;
+    if (count(kept) > 45 && kept.length === 2) kept = [kept[0]!];
+    if (count(kept) > 45) { const clauses = kept[0]!.replace(/[.!?]$/u, "").split(/,\s+/u); while (clauses.length > 2 && count([clauses.join(", ")]) > 45) clauses.pop(); kept = [`${clauses.join(", ")}.`]; }
+    line = kept.join(" ");
+  }
+  const out = [line, ...paras.slice(1)].join("\n\n");
+  return out === message ? undefined : out;
+}
 export const asksOneLine = (ask: string): boolean => {
   const m = ONE_LINE_ASK.exec(ask);
   if (m === null) return false;
