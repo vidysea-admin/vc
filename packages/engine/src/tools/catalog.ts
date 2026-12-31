@@ -1795,8 +1795,8 @@ function mbaLean(lang: Lang, own: number, text: string): PairLean {
   const above = ukCase === "both" ? "" : dmy(`, above your ${B}`, `, jo aapke ${B} se zyada hai`, `, जो आपके ${B} से ज़्यादा है`, lang);
   const ca = STAY_RULES.find((r) => r.id === "ca_stay")!, uk = STAY_RULES.find((r) => r.id === "uk_stay")!, cs = STAY_SHORT.ca_stay!.master[lang], us = STAY_SHORT.uk_stay!.master[lang];
   const caLine = dmy(`In Canada the first year alone is about ${rs(m.caTot)} (average fee ${rs(m.caFee)} plus living ${rs(m.caLive)})${above}; after the course it offers ${cs}.`,
-    `Canada mein sirf pehla saal hi lagbhag ${rs(m.caTot)} hai (average fee ${rs(m.caFee)} aur rehna ${rs(m.caLive)})${above}; course ke baad wahan ${cs}.`,
-    `कनाडा में सिर्फ़ पहला साल ही लगभग ${rs(m.caTot)} है (औसत फीस ${rs(m.caFee)} और रहना ${rs(m.caLive)})${above}; कोर्स के बाद वहाँ ${cs}।`, lang);
+    `Canada mein sirf pehla saal hi lagbhag ${rs(m.caTot)} hai (average fee ${rs(m.caFee)} aur rehna ${rs(m.caLive)})${above}; course ke baad wahan yeh milta hai: ${cs}.`,
+    `कनाडा में सिर्फ़ पहला साल ही लगभग ${rs(m.caTot)} है (औसत फीस ${rs(m.caFee)} और रहना ${rs(m.caLive)})${above}; कोर्स के बाद वहाँ यह मिलता है: ${cs}।`, lang);
   const ukStay = dmy(`In the UK: ${us} (official rules, checked 27 Dec 2026).`, `UK mein: ${us} (official rules, 27 Dec 2026 ko dekha).`, `यूके में: ${us} (आधिकारिक नियम, 27 दिसंबर 2026 को देखा)।`, lang);
   const ask = span === undefined ? dmy(`Is the ${plain} for the whole course, or could a scholarship or loan add to it?`, `Kya ye ${plain} poore course ke liye hain, ya scholarship ya loan se isme kuch aur jud sakta hai?`, `क्या ये ${plain} पूरे कोर्स के लिए हैं, या स्कॉलरशिप या लोन से इसमें कुछ और जुड़ सकता है?`, lang)
     : dmy("Could a scholarship or an education loan add to it?", "Kya scholarship ya education loan se isme kuch aur jud sakta hai?", "क्या स्कॉलरशिप या एजुकेशन लोन से इसमें कुछ और जुड़ सकता है?", lang);
@@ -3315,9 +3315,9 @@ export function examPairCard(pair: readonly [string, string], own: string, lang:
  * subject. The three chips are field-neutral. Any other word in the message (a subject, a country, a number, a feeling) is undefined and keeps its own path. No model, web or library call.
  */
 const MASTERS_WHERE_RE: readonly RegExp[] = [
-  /^(?:i want to|i wanna|i would like to|id like to) (?:do|study|pursue|take) (?:a )?(?:masters?|masters? degree) but (?:i )?(?:do ?not|dont) know where$/u,
-  /^(?:mujhe )?masters? karna hai (?:par|lekin|magar|but) pata nahi (?:kahan|kaha|kahaan)$/u,
-  /^(?:मुझे )?मास्टर्स करना है (?:पर|लेकिन|मगर) पता नहीं (?:कहाँ|कहां)$/u,
+  /^(?:i want to|i wanna|i would like to|id like to) (?:do|study|pursue|take) (?:a |my )?(?:masters?|masters? degree)(?: abroad| in another country)?,? but (?:(?:i )?(?:do ?not|dont) know where|(?:i )?(?:have |ive )?no idea where|(?:i am |im )?not sure where)(?: to (?:go|do it|study|apply))?(?: yet)?$/u,
+  /^(?:mujhe )?(?:(?:abroad|videsh|bahar) (?:se |mein |me |jakar |jaake )?)?masters? karn[ai] hai,? (?:par|lekin|magar|but) (?:(?:mujhe )?(?:pata|samajh) nahin? (?:kahan|kaha|kahaan)|nahin? pata (?:kahan|kaha|kahaan)|no idea (?:kahan|kaha|kahaan))(?: se)?(?: karu| karun| karoon| jau| jaun)?$/u,
+  /^(?:मुझे )?(?:विदेश (?:से |में )?)?मास्टर्स करन[ाी] है,? (?:पर|लेकिन|मगर) (?:पता नहीं|नहीं पता) (?:कहाँ|कहां)(?: से)?(?: करूँ| करूं| जाऊँ| जाऊं)?$/u,
 ];
 const MASTERS_WHERE_CHIPS: Readonly<Record<Lang, readonly { label: string; ask: string }[]>> = Object.freeze({
   en: [{ label: "Computer science", ask: "I want to do a master's in computer science. Which countries should I look at?" }, { label: "Business", ask: "I want to do a master's in business. Which countries should I look at?" }, { label: "Not sure yet", ask: "I am not sure about my subject yet. How do I decide?" }],

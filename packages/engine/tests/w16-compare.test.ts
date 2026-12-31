@@ -43,7 +43,7 @@ test("w16 A: the lean of a budget-only pick is the same for every model text, an
     const h = head(o.message);
     assert.match(h, /^₹30 lakh mein UK zyada paas hai, par wahan bhi thoda kam padega/u, `${name}: ${o.message}`);
     assert.doesNotMatch(h, /Canada ki taraf/u, name);
-    assert.match(o.message, /course ke baad wahan post-graduation work permit 3 saal tak/u, `${name}: ${o.message}`);
+    assert.match(o.message, /course ke baad wahan yeh milta hai: post-graduation work permit 3 saal tak/u, `${name}: ${o.message}`);
     assert.match(o.message, /- Kul: lagbhag ₹32\.9–34 lakh/u, "the table is still there");
     assert.equal(o.state, "ok", name);
     seen.add(h);

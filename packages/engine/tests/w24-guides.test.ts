@@ -207,7 +207,7 @@ test("w25 cost: a stay rule asked in between keeps the country; other talk in be
 });
 
 // ---------------------------------------------------------------- 31 Dec (w30 T-22): "I want a master's but I don't know where": a field-neutral card, then one question about the subject
-const WHERE_ASK: Record<Lang, string[]> = { en: ["I want to do a masters but I don't know where", "i want to do a master's but i dont know where."], "hi-Latn": ["masters karna hai par pata nahi kahan", "Masters karna hai lekin pata nahi kahan?"], hi: ["मास्टर्स करना है पर पता नहीं कहाँ", "मास्टर्स करना है पर पता नहीं कहां"] };
+const WHERE_ASK: Record<Lang, string[]> = { en: ["I want to do a masters but I don't know where", "i want to do a master's but i dont know where.", "I want to do a master's abroad but no idea where", "I want to do my masters but I am not sure where to go"], "hi-Latn": ["masters karna hai par pata nahi kahan", "Masters karna hai lekin pata nahi kahan?", "mujhe abroad masters karna hai par nahi pata kahan se karu", "videsh se masters karna hai lekin samajh nahi kahan"], hi: ["मास्टर्स करना है पर पता नहीं कहाँ", "मास्टर्स करना है पर पता नहीं कहां", "मुझे विदेश से मास्टर्स करना है पर नहीं पता कहाँ"] };
 test("w30 T-22: a master's with no subject, country or budget told gets the field-neutral card: what decides, one checked contrast with its sources, one question, three neutral chips, in three languages", () => {
   for (const l of LANGS) for (const q of WHERE_ASK[l]) {
     const c = mastersWhereCard(q, l)!;

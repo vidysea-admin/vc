@@ -165,6 +165,12 @@ test("w21 ca-4: the second time no result is said, it is short and names where t
   }
   // the first time stays whole
   const full = noResultsLine("en", undefined);
+  // 31 Dec (w30 review): with nothing told, the third time does not speak of "what you told me".
+  for (const l of ["en", "hi-Latn", "hi"] as const) {
+    const start = noResultsLine(l, undefined), second = noResultsAgain([{ role: "user", text: "a" }, { role: "assistant", text: start }], l, start, "", "b"), talk = [{ role: "user", text: "a" }, { role: "assistant", text: second }];
+    assert.match(noResultsAgain(talk, l, start, "", "c", false), /Career Interest/u);
+    assert.doesNotMatch(noResultsAgain(talk, l, start, "", "c", true), /Career Interest/u);
+  }
   assert.equal(noResultsAgain([], "en", full, ""), full);
 });
 test("w21 ca-4 through the turn: the second answer about results is short, names Career Interest and does not bring the Know Yourself card twice in a row", async () => {

@@ -669,7 +669,7 @@ const LAW_SOURCES: readonly Source[] = Object.freeze([
 ] as Source[]);
 const LAW_CARD = {
   en: {
-    text: "There are two routes to become a lawyer in India:\n" +
+    text: "To become a lawyer in India you take a law degree, then a Bar exam:\n" +
       "- After class 12: a 5-year law degree (BA LLB), usually through the CLAT entrance test\n" +
       "- CLAT 2027: class 12 with 45% marks (40% for SC/ST/PwD); no upper age limit, and students writing class 12 in 2027 can apply too\n" +
       "- After any degree: a 3-year LLB, with its own entrance tests\n" +
@@ -678,16 +678,16 @@ const LAW_CARD = {
     chips: [{ label: "Court arguments", ask: "I like arguing cases in court. What should I do next?" }, { label: "Advice and contracts", ask: "I like giving advice and working on contracts. What should I do next?" }, { label: "Not sure yet", ask: "I am not sure yet which kind of law work I would like." }],
   },
   hl: {
-    text: "India mein vakil banne ke do raaste hain:\n" +
+    text: "India mein vakil banne ke liye pehle law degree, phir Bar exam hota hai:\n" +
       "- 12th ke baad: 5 saal ki law degree (BA LLB), aam taur par CLAT entrance test se\n" +
-      "- CLAT 2027: 12th mein 45% marks (SC/ST/PwD ke liye 40%); umar ki upar seema nahi, aur 2027 mein 12th de rahe students bhi apply kar sakte hain\n" +
+      "- CLAT 2027: 12th mein 45% marks (SC/ST/PwD ke liye 40%); umar ki koi upari seema nahi hai, aur 2027 mein 12th de rahe students bhi apply kar sakte hain\n" +
       "- Kisi bhi degree ke baad: 3 saal ki LLB, uske entrance tests alag hote hain\n" +
       "- Law degree ke baad: Bar Council of India ki All India Bar Examination, jo recognised law colleges ke LL.B students aur graduates ke liye hai",
     ask: "Aapko kya zyada pasand hai: court mein bahas karna, ya logon aur companies ko salah aur contracts mein madad dena?",
     chips: [{ label: "Court mein bahas", ask: "Mujhe court mein bahas karna pasand hai. Aage kya karun?" }, { label: "Salah aur contracts", ask: "Mujhe salah dena aur contracts par kaam karna pasand hai. Aage kya karun?" }, { label: "Abhi pata nahi", ask: "Mujhe abhi pata nahi ki law ka kaunsa kaam pasand aayega." }],
   },
   hi: {
-    text: "भारत में वकील बनने के दो रास्ते हैं:\n" +
+    text: "भारत में वकील बनने के लिए पहले लॉ की डिग्री, फिर बार परीक्षा होती है:\n" +
       "- 12वीं के बाद: 5 साल की लॉ डिग्री (बीए एलएलबी), आमतौर पर क्लैट प्रवेश परीक्षा से\n" +
       "- क्लैट 2027: 12वीं में 45% अंक (अनुसूचित जाति, जनजाति और दिव्यांग श्रेणी के लिए 40%); उम्र की ऊपरी सीमा नहीं है, और 2027 में 12वीं दे रहे विद्यार्थी भी आवेदन कर सकते हैं\n" +
       "- किसी भी डिग्री के बाद: 3 साल की एलएलबी, उसकी प्रवेश परीक्षाएँ अलग होती हैं\n" +
@@ -1889,10 +1889,18 @@ const EXCL_STOP = new Set(["please", "about", "careers", "career", "which", "wha
 const stemsOf = (t: string): string[] => t.toLowerCase().split(/[^\p{L}\p{M}]+/u).filter((w) => w.length >= 4 && !EXCL_STOP.has(w)).map((w) => w.slice(0, 4));
 /** What the student rules out in THIS message ("not drones", "other than pilot", "pilot ke alawa"): the fragments after or before the cue. */
 const ruledOut = (said: string | undefined): string[] => said === undefined ? [] : [...said.normalize("NFC").matchAll(EXCL_BEFORE_RE), ...said.normalize("NFC").matchAll(EXCL_AFTER_RE)].map((m) => m[1]!.trim());
-const isRuledOut = (said: string | undefined, parts: readonly string[]): boolean => ruledOut(said).some((frag) => {
+const fragHits = (frags: readonly string[], parts: readonly string[]): boolean => frags.some((frag) => {
   const c = careerOf(frag), d = directionOf(frag), mine = new Set(parts.flatMap(stemsOf));
   return (c !== undefined && parts.some((p) => careerOf(p)?.name === c.name)) || (d !== undefined && parts.some((p) => directionOf(p) === d)) || stemsOf(frag).some((w) => mine.has(w));
 });
+const isRuledOut = (said: string | undefined, parts: readonly string[]): boolean => fragHits(ruledOut(said), parts);
+/**
+ * 31 Dec (w30 review): what the student took back EARLIER in this chat ("actually I don't like drones anymore", "mujhe pilot nahi banna"): a saved detail or goal that names it is not said back or built on.
+ * Only words of dislike or "no longer" count; "careers other than pilot" asked for others and took nothing back. A later change of mind only hides one line, never adds one.
+ */
+const TAKEN_BACK_RE = /(?<![\p{L}\p{M}])(?:bored\s+of|tired\s+of|sick\s+of|hate|dislike|stopped\s+liking|no\s+longer\s+(?:like|enjoy|want|interested\s+in)|not\s+interested\s+in|(?:do\s+not|don['’]?t)\s+(?:like|enjoy|want))\s+(?:to\s+(?:be(?:come)?|do|study)\s+)?(?:the\s+|any\s+|about\s+|a\s+|an\s+)*([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+){0,2})/giu;
+const TAKEN_BACK_AFTER_RE = /([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)\s+(?:(?:ab|अब)\s+)?(?:pasand\s+nahin?|nahin?\s+(?:pasand|chahiye|banna|karna)|पसंद\s+नहीं|नहीं\s+(?:पसंद|चाहिए|बनना|करना))(?![\p{L}\p{M}])/giu;
+const isTakenBack = (earlier: readonly string[], parts: readonly string[]): boolean => earlier.some((t) => { const s = t.normalize("NFC").slice(0, 600); return fragHits([...s.matchAll(TAKEN_BACK_RE), ...s.matchAll(TAKEN_BACK_AFTER_RE)].map((m) => m[1]!.trim()), parts); });
 /** The saved detail keys that may lead to a direction: never a budget, country, health, family, money or name detail (CAREER_DETAIL_KEY), and not a level, an intake, a class or a test. */
 const TOLD_KEY_RE = /^(?!.*(?:budget|countr|health|medical|name|income|fee|famil|loan|(?:^|_)rate|level|intake|destination|city|school|class|grade|board|exam|test)).*(?:interest|hobb|passion|activit|curricular|club|skill|strength|subject|major|career|goal|course|study|programme|program|field|stream|degree)/iu;
 const kindOfKey = (key: string): ReasonKind => /interest|hobb|passion/iu.test(key) ? "interest" : /activit|curricular|club/iu.test(key) ? "activity" : /subject/iu.test(key) ? "subject" : /course|study|programme|program|major|field|stream|degree/iu.test(key) ? "study" : /skill|strength/iu.test(key) ? "strength" : "other";
@@ -1902,7 +1910,7 @@ const HI_WORDS: Readonly<Record<string, string>> = {
   computers: "कंप्यूटर", computer: "कंप्यूटर", "computer science": "कंप्यूटर साइंस", coding: "कोडिंग", programming: "प्रोग्रामिंग", maths: "गणित", math: "गणित", mathematics: "गणित",
   science: "विज्ञान", physics: "भौतिकी", chemistry: "रसायन विज्ञान", biology: "जीव विज्ञान", commerce: "कॉमर्स", economics: "अर्थशास्त्र", business: "बिज़नेस", drawing: "ड्रॉइंग",
   design: "डिज़ाइन", music: "संगीत", dance: "नृत्य", sports: "खेल", cricket: "क्रिकेट", reading: "पढ़ना", writing: "लिखना", robotics: "रोबोटिक्स", drones: "ड्रोन",
-  "building drones": "ड्रोन बनाना", gaming: "गेमिंग", photography: "फ़ोटोग्राफ़ी", "coding club": "कोडिंग क्लब", "robotics club": "रोबोटिक्स क्लब",
+  medicine: "मेडिकल", medical: "मेडिकल", "building drones": "ड्रोन बनाना", gaming: "गेमिंग", photography: "फ़ोटोग्राफ़ी", "coding club": "कोडिंग क्लब", "robotics club": "रोबोटिक्स क्लब",
 };
 /** A Hindi word that is a verb noun ("reading") reads oddly in "you take part in ..." or "... is a subject you named"; a few nouns (sports) read oddly as a subject. These keep the "Label: value" form. */
 const HI_VERBISH: ReadonlySet<string> = new Set(["reading", "writing", "building drones"]);
@@ -1975,12 +1983,12 @@ export const toldCanon = (name: string): string => {
  * The two or three lines of the careers list, from the saved goal (line 1, always the student's own) and the saved details the student told (student-confirmed, the closed key list above,
  * no digit, no country), by direction. Two details that lead to the same direction share a line. `undefined` when fewer than two lines come out.
  */
-export function toldCareerItems(facts: readonly { key: string; value: string; source?: string }[], goal0: string | undefined, lang: ReplyLang, said?: string): ToldItem[] | undefined {
+export function toldCareerItems(facts: readonly { key: string; value: string; source?: string }[], goal0: string | undefined, lang: ReplyLang, said?: string, earlier: readonly string[] = []): ToldItem[] | undefined {
   const l = lng(lang);
   if (said !== undefined && (toldDoubt(said) || MONEY_RE.test(said) || ruledOut(said).some((frag) => ORDINAL_POSITIONS.some(([re]) => frag.toLowerCase().split(/[^\p{L}\p{M}]+/u).some((w) => re.test(w)))))) return undefined;
-  const goal = goalName(goal0) !== undefined && !isRuledOut(said, [goal0!, ...(careerOf(goal0!) ? [careerOf(goal0!)!.name] : [])]) ? goal0 : undefined;
+  const goal = goalName(goal0) !== undefined && !isRuledOut(said, [goal0!, ...(careerOf(goal0!) ? [careerOf(goal0!)!.name] : [])]) && !isTakenBack(earlier, [goal0!]) ? goal0 : undefined;
   const details = facts.filter((f) => f.source === "student-confirmed" && TOLD_KEY_RE.test(f.key) && !/goal/iu.test(f.key) && f.value.trim() !== "" && f.value.trim().length <= 50 && !/\d/u.test(f.value) && countriesInLocalized(f.value).length === 0
-    && plainSaved(f.key, f.value) && plainPhrase(f.value) && !isRuledOut(said, [f.value, directionOf(f.value)?.name.en ?? ""]))
+    && plainSaved(f.key, f.value) && plainPhrase(f.value) && !isRuledOut(said, [f.value, directionOf(f.value)?.name.en ?? ""]) && !isTakenBack(earlier, [f.value, directionOf(f.value)?.name.en ?? ""]))
     .map((f) => ({ kind: kindOfKey(f.key), value: f.value.trim().replace(/\s+/gu, " ") }))
     .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
   const lines: { key: string; name: string; reasons: string[] }[] = [];
@@ -2019,17 +2027,17 @@ const CAREER_SUBJECTS: Readonly<Record<string, readonly SubjectId[]>> = {
  * The sentence of the Subject Selection reply that comes from what the student told: "You told me you like building drones and want computer science. For those, look at Physics, Maths and Computer Science first."
  * Only the saved goal and the student-confirmed details of the closed key list, each with a mapped direction or career; a suggestion, never "required". undefined when nothing mapped is told (the general reply stands).
  */
-export function subjectChoiceNote(facts: readonly { key: string; value: string; source?: string }[], goal0: string | undefined, lang: ReplyLang, said?: string): string | undefined {
+export function subjectChoiceNote(facts: readonly { key: string; value: string; source?: string }[], goal0: string | undefined, lang: ReplyLang, said?: string, earlier: readonly string[] = []): string | undefined {
   if (said !== undefined && (toldDoubt(said) || MONEY_RE.test(said))) return undefined;
   const l = lng(lang);
   const picks: { reason: string; subjects: readonly SubjectId[] }[] = [];
-  const goal = goalName(goal0) !== undefined && !isRuledOut(said, [goal0!, ...(careerOf(goal0!) ? [careerOf(goal0!)!.name] : [])]) ? goal0!.trim().replace(/\s+/gu, " ") : undefined;
+  const goal = goalName(goal0) !== undefined && !isRuledOut(said, [goal0!, ...(careerOf(goal0!) ? [careerOf(goal0!)!.name] : [])]) && !isTakenBack(earlier, [goal0!]) ? goal0!.trim().replace(/\s+/gu, " ") : undefined;
   if (goal !== undefined) {
     const row = careerOf(goal), subjects = (row !== undefined ? CAREER_SUBJECTS[row.name] : undefined) ?? DIRECTION_SUBJECTS[directionOf(goal)?.name.en ?? ""];
     if (subjects !== undefined) picks.push({ reason: GOAL_IS[l](l === "hi" ? PATH_HI[row?.name ?? ""] ?? hiWord(goal) : goal), subjects });
   }
   const details = facts.filter((f) => f.source === "student-confirmed" && TOLD_KEY_RE.test(f.key) && !/goal/iu.test(f.key) && f.value.trim() !== "" && f.value.trim().length <= 50 && !/\d/u.test(f.value) && countriesInLocalized(f.value).length === 0
-    && plainSaved(f.key, f.value) && plainPhrase(f.value) && !isRuledOut(said, [f.value, directionOf(f.value)?.name.en ?? ""]))
+    && plainSaved(f.key, f.value) && plainPhrase(f.value) && !isRuledOut(said, [f.value, directionOf(f.value)?.name.en ?? ""]) && !isTakenBack(earlier, [f.value, directionOf(f.value)?.name.en ?? ""]))
     .map((f) => ({ kind: kindOfKey(f.key), value: f.value.trim().replace(/\s+/gu, " ") })).filter((f) => f.kind !== "other")
     .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
   for (const f of details) {

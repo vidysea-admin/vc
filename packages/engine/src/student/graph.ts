@@ -879,12 +879,14 @@ function signedAssessments(memory: ExploreMemory): { done: number; started: numb
 }
 /** The career goal the student confirmed, when it is short and safe to say back. */
 const savedGoal = (memory: ExploreMemory): string | undefined => { const v = confirmedValue(memory?.facts ?? [], "career_goal"); return v && v.length <= 40 && !sourceTurnUnsafe(v) ? v : undefined; };
+/** The student's own earlier messages of this chat. */
+const studentTurns = (memory: ExploreMemory): string[] => (memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text);
 /** 31 Dec (w30): the Subject Selection reply for this student: short when the chat just gave it, else with a line from what they told (when the closed map has subjects for it). */
 const subjectShown = (input: StudentTurnInput, page: CatalogTool, lang: ReplyLang): { message: string; sources: Source[] } => {
   if (input.mode !== "authenticated") return renderSubjectChoice(page, lang);
   const last = [...(input.memory?.messages ?? [])].reverse().find((m) => m.role !== "user")?.text;
   if (subjectChoiceGiven(last)) return renderSubjectChoice(page, lang, { again: true });
-  const note = stressSignal(input.text) ? undefined : subjectChoiceNote((input.memory?.facts ?? []).filter((f) => !sourceTurnUnsafe(f.value)), savedGoal(input.memory), lang, input.text);
+  const note = stressSignal(input.text) ? undefined : subjectChoiceNote((input.memory?.facts ?? []).filter((f) => !sourceTurnUnsafe(f.value)), savedGoal(input.memory), lang, input.text, studentTurns(input.memory));
   return renderSubjectChoice(page, lang, note === undefined ? {} : { note });
 };
 /** With no result yet: what the student told, as one line. */
@@ -966,7 +968,7 @@ async function whatResultsMean(text: string, of: "results" | "report", studentId
   if (zero) {
     const open = Math.max(signed?.started ?? 0, isRow(live) && typeof live.inProgress === "number" ? live.inProgress : 0);
     const w = TOLD_CAREERS[lang], told = toldLine(memory, lang, flagged);
-    const said = noResultsAgain(memory?.messages, lang, noResultsLine(lang, open > 0 ? { count: open } : undefined) + told, "", text);
+    const said = noResultsAgain(memory?.messages, lang, noResultsLine(lang, open > 0 ? { count: open } : undefined) + told, "", text, told !== "");
     // 31 Dec (w22 S-25): the repeat has no question back; the one button opens the page.
     // 31 Dec (w24 S-25): the repeat shows the one button, or nothing when the page was shown in the reply before; never the card beside it.
     const repeat = noResultsRepeated(said);
@@ -7605,7 +7607,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const at = given.length > 0 ? toldLinePicked(input.text, given) : undefined;
       // 30 Dec (w16 X2 repair): a "why" about the list that is not read with certainty (a negation, another topic) goes to the model, never to a rebuilt list; the reason is built again in the language of THIS question.
       const unclear = given.length > 0 && at === undefined && toldAsksWhy(input.text);
-      const now = unclear ? undefined : toldCareerItems((input.memory?.facts ?? []).filter((f) => !sourceTurnUnsafe(f.value)), savedGoal(input.memory), lang, input.text);
+      const now = unclear ? undefined : toldCareerItems((input.memory?.facts ?? []).filter((f) => !sourceTurnUnsafe(f.value)), savedGoal(input.memory), lang, input.text, studentTurns(input.memory));
       const mine = typeof at === "number" && now !== undefined ? now.find((x) => toldCanon(x.name) === toldCanon(given[at]!.name)) : undefined;
       // 30 Dec (w21 S-WN): the goal's why-answer uses every told detail and the signed subjects; with only the goal known it says so and the Know Yourself page stands under it.
       const why = mine === undefined ? undefined : toldWhyMore(mine.name, lang, input.memory?.facts?.filter((f) => (f.source === "student-confirmed" && !sourceTurnUnsafe(f.value)) || (f.source === "pathlynks" && f.key === "chosen_subjects")) ?? [], mine.reason);
@@ -7848,7 +7850,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // 31 Dec (w28 S-25): the page address stands right under the step it opens, then one line of what the student told and one question; the ideas list belongs to "which careers match me best?".
         const end = tail + told + (told && "\n\n" + TOLD_CAREERS[lang].ask);
         // the short "nothing has changed" reply has no card text above it, so it keeps the page line with its name
-        const message = noResultsAgain(input.memory?.messages, lang, (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - end.length) + end, "", input.text);
+        const message = noResultsAgain(input.memory?.messages, lang, (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - end.length) + end, "", input.text, told !== "");
         const again = evidence.none && noResultsRepeated(message), shownBefore = knowYourselfShown(input.memory?.messages);
         const check = input.auth.tenantId === "pathlynks-preprod" && evidence.assessmentCheck;
         const liveAssessment = input.auth.tenantId==="pathlynks-preprod" && evidence.verified;

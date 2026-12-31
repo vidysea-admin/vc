@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockProvider, type LlmProvider } from "@vc/providers";
 import { runStudentTurn, UNDERSTAND_MODE_ENV, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
-import { signedStreamReply } from "../src/student/career-facts.js";
+import { signedStreamReply, subjectChoiceNote } from "../src/student/career-facts.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Fact = { key: string; value: string; source: string };
@@ -241,4 +241,26 @@ test("w30 subject: the second ask in a row is shorter, says the page is open and
   const second = (await say({ text: "help me with subject selection", facts: [], tenant: PL, messages: [{ role: "assistant", text: first }] })).message;
   const third = (await say({ text: "help me with subject selection", facts: [], tenant: PL, messages: [{ role: "assistant", text: second }] })).message;
   assert.doesNotMatch(third, GENERAL, third);
+});
+
+// ---- 31 Dec (w30 review): what the student took back earlier in the chat is not said back ----
+test("w30 review: a detail or goal taken back earlier in this chat is not named in the subject reply", async () => {
+  const facts = [told("interest", "building drones"), told("study_plan", "computer science"), told("career_goal", "pilot")];
+  const talk = (text: string) => [{ role: "user" as const, text }, { role: "assistant" as const, text: "Okay, noted." }];
+  for (const text of ["actually I don't like drones anymore", "I am tired of drones", "mujhe drones ab pasand nahi", "मुझे ड्रोन अब पसंद नहीं"]) {
+    const m = (await say({ text: "I want to do subject selection", facts, tenant: PL, messages: talk(text) })).message;
+    assert.doesNotMatch(m, /drone/iu, `${text}: ${m}`);
+    assert.match(m, /computer science/iu, `${text}: ${m}`);
+  }
+  for (const text of ["what other careers are there besides drones?", "I like drones a lot", "drones kitne mehnge hain?"]) {
+    const m = (await say({ text: "I want to do subject selection", facts, tenant: PL, messages: talk(text) })).message;
+    assert.match(m, /you like building drones/u, `${text}: ${m}`);
+  }
+  const goal = [told("career_goal", "doctor"), told("study_plan", "computer science")];
+  assert.match((await say({ text: "help me with subject selection", facts: goal, tenant: PL })).message, /your goal is doctor/u);
+  for (const text of ["I don't want to be a doctor", "mujhe doctor nahi banna"]) assert.doesNotMatch((await say({ text: "help me with subject selection", facts: goal, tenant: PL, messages: talk(text) })).message, /doctor/iu, text);
+});
+test("w30 review: the Hindi subject reply has no English word for an interest in medicine", () => {
+  const m = subjectChoiceNote([told("interest", "medicine")], "doctor", "hi", "मुझे अपने सब्जेक्ट चुनने हैं")!;
+  assert.doesNotMatch(m, /[A-Za-z]/u, m);
 });

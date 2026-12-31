@@ -1543,15 +1543,15 @@ export function resultsJustTold(messages: readonly { role: string; text: string 
     && (ask === undefined || (RESULTS_MEANT_RE.test(first) && RESULTS_MEANT_RE.test(ask) && [ONE_ASSESSMENT_RE, REPORT_NAMED_RE].every((re) => !re.test(ask) || re.test(first))));
 }
 /** 25 Dec (S-25): the student asks for the results again and still has none. The last reply stands above, so the same block is not printed twice. `tail` = the page link and the question back. */
-export function noResultsAgain(messages: readonly { role: string; text: string }[] | undefined, lang: "en" | "hi-Latn" | "hi", full: string, tail: string, now?: string): string {
+export function noResultsAgain(messages: readonly { role: string; text: string }[] | undefined, lang: "en" | "hi-Latn" | "hi", full: string, tail: string, now?: string, told = true): string {
   const none = noResultsLine(lang, undefined), said = noneSaid((messages ?? []).filter((m) => m.role === "assistant").at(-1)?.text ?? "") || resultsJustTold(messages);
   if (!(full.startsWith(none) && said)) return full;
   // 29 Dec (S-25): "since I last checked" only when the very same question was asked before in this chat; a different ask gets the plain short line.
   const plain = (t: string | undefined): string => (t ?? "").normalize("NFC").toLowerCase().replace(/[\s?.!।]+/gu, " ").trim();
   const asked = (messages ?? []).filter((m) => m.role === "user").map((m) => plain(m.text));
   // 30 Dec (w21 S-25): the second time says it short and moves on: where to start (the page card stands under the reply).
-  // 31 Dec (w30 S-25): the third time in a row the start line is not said a third time; the one new thing there is: careers from what the student told. Hindi and Hinglish not human-vetted.
-  const go = noResultsRepeated((messages ?? []).filter((m) => m.role === "assistant").at(-1)?.text ?? "") ? NO_RESULTS_THIRD[lang] : NO_RESULTS_START[lang];
+  // 31 Dec (w30 S-25): the third time in a row the start line is not said a third time; the one new thing there is: careers from what the student told (`told`: false when nothing was told, or it is not shown, so the start line stays). Hindi and Hinglish not human-vetted.
+  const go = told && noResultsRepeated((messages ?? []).filter((m) => m.role === "assistant").at(-1)?.text ?? "") ? NO_RESULTS_THIRD[lang] : NO_RESULTS_START[lang];
   return now !== undefined && !asked.includes(plain(now)) ? `${NO_RESULTS_PLAIN[lang]} ${go}${tail}` : `${NOTHING_NEW[lang]} ${go}${tail}`;
 }
 const NO_RESULTS_THIRD: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({

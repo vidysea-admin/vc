@@ -432,3 +432,11 @@ test("w30 why: the goal why-answer links what was told to the work, names one ch
   const t = await say({ text: "Why does the first one fit me?", facts: teach, over: WHY, messages: m2 });
   if (/comes first because you saved it as your goal/u.test(t.message)) { assert.doesNotMatch(t.message, /Be ready for this|IGRUA/u, t.message); assert.match(t.message, /What draws you to [^\n]*\?$/u, t.message); assert.equal((t.message.match(/\?/gu) ?? []).length, 1, t.message); }
 });
+
+test("w30 review: the careers list leaves out what the student took back earlier, and keeps what was only passed over", () => {
+  const names = (earlier: string[]) => toldCareerItems(LIVE, "pilot", "en", "Which careers match me best?", earlier)?.map((i) => i.name) ?? [];
+  assert.ok(names([]).includes("Pilot"));
+  assert.ok(!names(["I don't want to be a pilot anymore"]).includes("Pilot"));
+  assert.ok(!names(["mujhe pilot nahi banna"]).includes("Pilot"));
+  assert.ok(names(["which careers other than pilot suit me?"]).includes("Pilot"));
+});

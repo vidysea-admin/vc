@@ -109,7 +109,7 @@ test("29 Dec w7 T-05: a guest's how-to-become ask is answered from the table wit
   };
   const out = await runStudentTurn(d, { mode: "anonymous", text: "वकील कैसे बनते हैं?", publicPartner: "pathlynks-preprod" } as never);
   assert.equal(out.response.state, "ok");
-  assert.match(out.response.message ?? "", /वकील बनने के दो रास्ते हैं/u, out.response.message); // 31 Dec (w30): the lawyer ask is a checked card
+  assert.match(out.response.message ?? "", /वकील बनने के लिए पहले लॉ की डिग्री/u, out.response.message); // 31 Dec (w30): the lawyer ask is a checked card
   assert.equal(out.response.answerBasis, "web"); // 31 Dec (w30): the lawyer card carries its two official pages
   assert.ok(out.response.sources.every((x) => x.url?.startsWith("https://preprodpathlynks.vidysea.com/") || x.url?.startsWith("https://consortiumofnlus.ac.in/") || x.url === "https://www.allindiabarexamination.com/"), "only the site's own tool links, no web page");
   assert.equal(calls, 0, "no web call was awaited for the answer");
@@ -358,7 +358,7 @@ test("w8 T-05: a Hindi how-to-become ask never goes to the library, the English 
     hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined, grounding: grounded, guestPrivacyJudge: { provider: judge },
   };
   const out = await runStudentTurn(d, { mode: "anonymous", text: "वकील कैसे बनते हैं?", publicPartner: "pathlynks-preprod" } as never);
-  assert.match(out.response.message ?? "", /वकील बनने के दो रास्ते हैं/u, out.response.message); // 31 Dec (w30): the lawyer ask is a checked card
+  assert.match(out.response.message ?? "", /वकील बनने के लिए पहले लॉ की डिग्री/u, out.response.message); // 31 Dec (w30): the lawyer ask is a checked card
   assert.equal(kb.calls.length, 0, "no library search");
   assert.equal(provider.calls.length, 0, "no model call (rewrite or answer)");
   assert.equal(grounded.calls.length, 0, "no web call");
