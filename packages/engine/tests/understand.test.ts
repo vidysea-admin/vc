@@ -1464,7 +1464,7 @@ test("28 Dec (S-25, 13 s live): career ideas that take too long are not waited f
   const started = Date.now();
   const { result } = await askOwn("Which careers match me best?", { readers: ["pathlynks_career_fit"] } as never, { pathlynks: EMPTY_PORT, waitMs: 60, model: new Promise(() => undefined), memory: { ...MEM, facts: [...MEM.facts, ZERO] } });
   assert.ok(Date.now() - started < 4_000, `took ${Date.now() - started} ms`);
-  assert.match(result.response.message!, /^You haven't finished any PathLynks assessment yet\.[\s\S]*What I can go on for now is what you told me: you like building drones\.[\s\S]*Shall I try once more\?$/u, result.response.message!);
+  assert.match(result.response.message!, /^You haven't finished any PathLynks assessment yet, so there are no results to show\.[^\n]*\n\n[^\n]*\/know-yourself[^\n]*\n\nSo far you told me: you like building drones\.[\s\S]*Shall I try once more\?$/u, result.response.message!);
   assert.equal(result.response.state, "ok");
 });
 test("24 Dec: no finished assessment, careers asked: what the student told the chat answers, and it is never called a result", async () => {
@@ -1479,12 +1479,12 @@ test("24 Dec: no finished assessment, careers asked: what the student told the c
     assert.match(next, /^This is still only from what you told me, not from an assessment:\n\nSince you enjoy/u, next);
     // Nothing told about interests: only the honest line, and no model call.
     const bare = await askOwn(text, over as never, { pathlynks: EMPTY_PORT, memory: { ...MEM, facts: [{ key: "budget_inr", value: "2500000", source: "student-confirmed" }, ZERO] } });
-    assert.match(bare.result.response.message!, /^You haven't finished any PathLynks assessment yet\. Assessments appear/u, text); assert.equal(bare.asked.length, 0);
+    assert.match(bare.result.response.message!, /^You haven't finished any PathLynks assessment yet, so there are no results to show\. Start with Career Interest: [^\n]* Assessments appear/u, text); assert.equal(bare.asked.length, 0);
     // The model could not answer: the honest line stays.
     const down = await askOwn(text, over as never, { pathlynks: EMPTY_PORT, model: { inScope: false }, memory: { ...MEM, facts: [...MEM.facts, ZERO] } });
-    assert.match(down.result.response.message!, /^You haven't finished any PathLynks assessment yet\. Assessments appear/u, text);
+    assert.match(down.result.response.message!, /^You haven't finished any PathLynks assessment yet, so there are no results to show\. Start with Career Interest: [^\n]* Assessments appear/u, text);
     // 27 Dec (S-25 live): after a long wait that line stood alone. What the student told is still there, and one tap tries again.
-    assert.match(down.result.response.message!, /What I can go on for now is what you told me: you like building drones\.[\s\S]*I couldn't put career ideas together this time\. Shall I try once more\?$/u, text);
+    assert.match(down.result.response.message!, /So far you told me: you like building drones\.[\s\S]*I couldn't put career ideas together this time\. Shall I try once more\?$/u, text);
     assert.doesNotMatch(down.result.response.message!, /lakh|2500000/u); assert.match(JSON.stringify(down.result.response.ui), /Suggest careers for me/u);
     assert.doesNotMatch(bare.result.response.message!, /try once more/u);
   }
@@ -1498,7 +1498,7 @@ test("24 Dec: no finished assessment, careers asked: what the student told the c
 });
 test("24 Dec review: no made-up result, no lost question, no unasked web text, and nothing from told details on a flagged thread", async () => {
   const zero = { ...MEM, facts: [...MEM.facts, ZERO] }, ASK = "Which careers match me best?", over = { readers: ["pathlynks_career_fit"] } as never;
-  const HONEST = /^You haven't finished any PathLynks assessment yet\. Assessments appear/u;
+  const HONEST = /^You haven't finished any PathLynks assessment yet, so there are no results to show\. Start with Career Interest: [^\n]* Assessments appear/u;
   for (const answer of ["Your assessment results show a 92% match with Robotics Engineering. It is your number one career match.", "Robotics is your top match. It suits you.", "According to your assessment, engineering suits you.", "Robotics is a 92 percent match for you.", "Robotics has a fit of 92 out of 100.", "Aapke assessment ke hisaab se robotics sahi hai."])
     assert.match((await askOwn(ASK, over, { pathlynks: EMPTY_PORT, memory: zero, model: { answer, inScope: true } })).result.response.message!, HONEST, answer);
   for (const answer of ["Medicine suits your biology interest. Your NEET score decides the college.", "Law fits your debating. Improve your board results to keep good colleges open.", "Sports journalism fits you: write about your cricket match this weekend.", "Architecture is about half drawing. It suits you."])
@@ -1517,19 +1517,19 @@ test("24 Dec review: no made-up result, no lost question, no unasked web text, a
     assert.doesNotMatch(m, /drones|you told me/u, text);
   }
   const club = await askOwn("What do my results mean?", {}, { pathlynks: EMPTY_PORT, memory: { ...MEM, facts: [{ key: "extracurricular_activity", value: "robotics", source: "student-confirmed" }, { key: "career_budget", value: "secret sum", source: "student-confirmed" }, ZERO] } });
-  assert.match(club.result.response.message!, /what you told me: you take part in robotics\./u); assert.doesNotMatch(club.result.response.message!, /undefined|secret sum/u);
+  assert.match(club.result.response.message!, /^[^\n]+\n\nhttps:\/\/\S+\/know-yourself\n\nSo far you told me: you take part in robotics\.\n\n[^\n]+\?$/u); assert.doesNotMatch(club.result.response.message!, /undefined|secret sum/u);
 });
 test("24 Dec: 'what do my results mean' with none finished lists what the student told, asks once and offers the next step", async () => {
   const { result, asked } = await askOwn("What do my results mean?", {}, { pathlynks: EMPTY_PORT, memory: { ...MEM, facts: [...MEM.facts, ZERO] } });
   const m = result.response.message!;
-  assert.match(m, /^You haven't finished any PathLynks assessment yet\./u); assert.match(m, /What I can go on for now is what you told me: you like building drones\./u);
+  assert.match(m, /^You haven't finished any PathLynks assessment yet, so there are no results to show\./u); assert.match(m, /^[^\n]+\n\nhttps:\/\/\S+\/know-yourself\n\nSo far you told me: you like building drones\./u, m);
   assert.match(m, /Shall I suggest careers that fit what you have shared\?$/u); assert.doesNotMatch(m, /lakh|2500000|77/u); assert.equal(asked.length, 0);
   assert.match(JSON.stringify(result.response.ui), /Suggest careers for me/u);
   // S-25: the plain "show my results" ask says the same, and never on a thread with a distress flag.
-  for (const [text, says, chip] of [["Show my assessment results", /What I can go on for now is what you told me: you like building drones\./u, /Suggest careers for me/u],
-    ["What do my PathLynks records say about me? List my assessment results and what they mean for my career choice.", /what you told me: you like building drones\./u, /Suggest careers for me/u]] as const) {
+  for (const [text, says, chip] of [["Show my assessment results", /So far you told me: you like building drones\./u, /Suggest careers for me/u],
+    ["What do my PathLynks records say about me? List my assessment results and what they mean for my career choice.", /So far you told me: you like building drones\./u, /Suggest careers for me/u]] as const) {
     const r = (await askOwn(text, {}, { pathlynks: EMPTY_PORT, memory: { ...MEM, facts: [...MEM.facts, ZERO] } })).result.response;
-    assert.match(r.message!, /^You haven't finished any PathLynks assessment yet\./u, text); assert.match(r.message!, says, text); assert.match(r.message!, /Shall I suggest careers that fit what you have shared\?$/u, text);
+    assert.match(r.message!, /^You haven't finished any PathLynks assessment yet, so there are no results to show\./u, text); assert.match(r.message!, says, text); assert.match(r.message!, /Shall I suggest careers that fit what you have shared\?$/u, text);
     assert.equal(r.message!.split("told me").length, 2, text); assert.doesNotMatch(r.message!, /lakh|2500000|77/u, text); assert.match(JSON.stringify(r.ui), chip, text);
     const flagged = (await askOwn(text, {}, { pathlynks: EMPTY_PORT, memory: { ...MEM, facts: [...MEM.facts, ZERO] }, flagged: true })).result.response.message!;
     assert.doesNotMatch(flagged, /drones|you told me/u, text);
@@ -2294,7 +2294,7 @@ test("28 Dec: a careers ask that names no interest is asked first, never told ca
 test("25 Dec (S-25): 'what do my results mean' asked again with nothing finished gets the short line, not the same block", async () => {
   const opts = (said: string) => ({ pathlynks: EMPTY_PORT, memory: { ...MEM, facts: [...MEM.facts, ZERO], messages: [{ role: "user", text: "Show my assessment results" }, { role: "assistant", text: said }] } }) as never;
   const first = (await askOwn("What do my results mean?", {}, opts("Hello."))).result.response.message!;
-  assert.match(first, /^You haven't finished any PathLynks assessment yet\./u);
+  assert.match(first, /^You haven't finished any PathLynks assessment yet, so there are no results to show\./u);
   const again = (await askOwn("What do my results mean?", {}, opts(first))).result.response.message!;
   assert.match(again, /^No assessment is finished yet, so there are no results to show\./u); assert.doesNotMatch(again, /drones|haven't finished any|since I last checked/u); // 29 Dec: another way of asking, so no "since I last checked"
   assert.doesNotMatch(again, /Shall I suggest careers/u); // 31 Dec (w22 S-25): the repeat has no question back; one button opens the page (tests/w22-results.test.ts)

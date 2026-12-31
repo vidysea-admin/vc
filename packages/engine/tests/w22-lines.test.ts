@@ -42,9 +42,9 @@ const DEC: [string, Decide][] = [["off", "off"], ["on", {}], ["on last_answer", 
 // 31 Dec (w22 lines): option lines the model writes as "| Coding" must never show raw.
 const BAR_AT_START = /^[ \t]*(?:[•*+\-–][ \t]*)?[|｜]/mu;
 const TURN: Record<"en" | "hi-Latn" | "hi", { q: string; body: string; opts: string[]; ask: RegExp }> = {
-  en: { q: "I like computers, which subjects should I take with science?", body: "You are in class 10, so this is a good time to think. With science you can take Physics, Chemistry and Maths, plus Computer Science if your school has it.", opts: ["I like coding", "I like hardware and systems", "I like solving maths problems"], ask: /\?$/u },
-  "hi-Latn": { q: "mujhe computers pasand hain, toh science ke saath kaunse subjects lu?", body: "Aap class 10 mein hain, toh yeh sochne ka sahi samay hai. Science mein aap Physics, Chemistry, Maths ke saath Computer Science chun sakte hain.", opts: ["Coding karna pasand hai", "Hardware aur systems mein interest hai", "Maths ke sawal hal karna accha lagta hai"], ask: /\?$/u },
-  hi: { q: "मुझे कंप्यूटर पसंद हैं, तो साइंस के साथ कौन से विषय लूँ?", body: "यह सोचने का सही समय है। साइंस में आप फिजिक्स, केमिस्ट्री, गणित के साथ कंप्यूटर साइंस ले सकते हैं।", opts: ["कोडिंग करना पसंद है", "हार्डवेयर और सिस्टम में रुचि है", "गणित के सवाल हल करना अच्छा लगता है"], ask: /\?$/u },
+  en: { q: "I like physics, which subjects should I take with science?", body: "You are in class 10, so this is a good time to think. With science you can take Physics, Chemistry and Maths, plus Computer Science if your school has it.", opts: ["I like coding", "I like hardware and systems", "I like solving maths problems"], ask: /\?$/u },
+  "hi-Latn": { q: "mujhe physics pasand hai, toh science ke saath kaunse subjects lu?", body: "Aap class 10 mein hain, toh yeh sochne ka sahi samay hai. Science mein aap Physics, Chemistry, Maths ke saath Computer Science chun sakte hain.", opts: ["Coding karna pasand hai", "Hardware aur systems mein interest hai", "Maths ke sawal hal karna accha lagta hai"], ask: /\?$/u },
+  hi: { q: "मुझे फिजिक्स पसंद है, तो साइंस के साथ कौन से विषय लूँ?", body: "यह सोचने का सही समय है। साइंस में आप फिजिक्स, केमिस्ट्री, गणित के साथ कंप्यूटर साइंस ले सकते हैं।", opts: ["कोडिंग करना पसंद है", "हार्डवेयर और सिस्टम में रुचि है", "गणित के सवाल हल करना अच्छा लगता है"], ask: /\?$/u },
 };
 for (const lang of ["en", "hi-Latn", "hi"] as const) for (const signed of [false, true]) for (const [dn, decide] of [["off", "off"], ["on", {}]] as [string, Decide][]) {
   test(`w22 lines: ${lang} ${signed ? "signed-in" : "guest"}, decide ${dn}: closing bar lines become the buttons and the text ends with a question`, async () => {
@@ -63,7 +63,7 @@ for (const lang of ["en", "hi-Latn", "hi"] as const) for (const signed of [false
 test("w22 lines: more than three lines, or a long one, stay as lines with a dash, no buttons made from them", async () => {
   const body = "Aap class 10 mein hain. Science mein Computer Science chun sakte hain.";
   for (const lines of [["a1 one", "b2 two", "c3 three", "d4 four"], ["Coding karna pasand hai", "Hardware mein interest hai", "Coding aur hardware dono mein bahut zyada interest hai aur isliye main lamba likh raha hoon"]]) {
-    const o = await guest("mujhe computers pasand hain, toh science ke saath kaunse subjects lu?", [], { signed: true, site: "pathlynks-preprod", web: { text: body + "\n" + lines.map((x) => "| " + x).join("\n"), sources: [] } });
+    const o = await guest("mujhe physics pasand hai, toh science ke saath kaunse subjects lu?", [], { signed: true, site: "pathlynks-preprod", web: { text: body + "\n" + lines.map((x) => "| " + x).join("\n"), sources: [] } });
     assert.doesNotMatch(o.message, BAR_AT_START, o.message);
     for (const x of lines) assert.ok(o.message.includes("- " + x), `${x}: ${o.message}`);
     for (const x of lines) assert.ok(!o.chips.some((c) => c.label === x), x);
@@ -84,7 +84,7 @@ test("w22 lines: a real table, a bar inside a sentence and a code fence are left
 });
 test("w22 lines: a whole turn with a real table keeps it", async () => {
   const table = "Here is the comparison.\n| Course | Fees |\n|---|---|\n| MBA | high |\n| BBA | low |";
-  const o = await guest("I like computers, which subjects should I take with science?", [], { signed: true, site: "pathlynks-preprod", web: { text: table, sources: [] } });
+  const o = await guest("I like physics, which subjects should I take with science?", [], { signed: true, site: "pathlynks-preprod", web: { text: table, sources: [] } });
   assert.ok(o.message.includes("| Course | Fees |"), o.message);
 });
 test("w22 lines: the closing options are taken only when they are short, plain and close the text", () => {
@@ -126,4 +126,18 @@ test("w22 lines review: a warning under a statement is no button; a plain answer
   const all = (o: string[]): string[] => o;
   for (const t of ["Keep these in mind:\n| Visa must\n| Safety first", "Before you pay anyone, be careful:\n| Ask the university\n| Tell your parents"]) assert.equal(closingBarOptions(t, "en", "", all), undefined, t);
   for (const t of ["When do you want to start?\n| This year\n| Next year", "Are you sure about the subject?\n| It depends\n| Not sure", "What do you want to know first?\n| Fees\n| Visa"]) assert.equal(closingBarOptions(t, "en", "", all)?.options.length, 2, t);
+});
+
+// 31 Dec (w28, S-HI): the same question with computers has one checked reply for a guest too: no web call, no model call, the same words with the decide step on and off.
+test("w28 S-HI: a guest gets the checked science-with-computers reply, on both sites, with no answer call", async () => {
+  for (const [q, says] of [["I like computers, which subjects should I take with science?", "If you like computers, this combination fits well in science: Physics, Chemistry and Maths"], ["mujhe computers pasand hain, toh science ke saath kaunse subjects lu?", "Computers pasand hain to science mein yeh combination achha baithta hai: Physics, Chemistry aur Maths"], ["मुझे कंप्यूटर पसंद है, साइंस के साथ कौन से विषय लूँ?", "कंप्यूटर पसंद हैं तो साइंस में विषयों का यह मेल अच्छा बैठता है: फिजिक्स, केमिस्ट्री और गणित"]] as const)
+    for (const site of ["pathlynks-preprod", "vidysea-dev"]) for (const [, decide] of DEC) {
+      const calls = { n: 0 }, o = await guest(q, [], { site, decide, calls, web: { text: "Aapko Computer Science chunni chahiye.", sources: [{ url: "https://school.example/blog", title: "School blog" }] } });
+      assert.ok(o.message.startsWith(says), `${site}: ${o.message}`);
+      assert.equal(calls.n, 0, "no web and no answer model");
+      assert.equal(o.sources[0], "https://cbseacademic.nic.in/curriculum_2027.html"); assert.ok(o.sources.slice(1).every((u) => new URL(u).hostname.endsWith(".vidysea.com")), `only the site's own pages beside it: ${o.sources.join(" ")}`);
+      assert.equal(o.chips.length >= 3, true, JSON.stringify(o.chips));
+    }
+  const hard = await guest("I want to die. I like computers, which subjects should I take with science?", [], {});
+  assert.doesNotMatch(hard.message, /this combination fits/u);
 });

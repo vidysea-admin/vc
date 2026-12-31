@@ -1512,9 +1512,10 @@ export const sameCriteriaHint = (places: readonly [string, string], feesBelow = 
 /** "None finished yet" and "started, not finished": the two states in which there are no results to read. The site counts what the student started,
  *  not what the school assigned, so a zero never says that nothing is assigned. Hindi and Hinglish not human-vetted. */
 export function noResultsLine(lang: "en" | "hi-Latn" | "hi", started: { count: number } | undefined): string {
-  if (!started) return { en: "You haven't finished any PathLynks assessment yet. Assessments appear under Know Yourself once your school assigns them, and your results show there after you finish one. When you can, start with Career Interest: it shows which kinds of work you would enjoy. Once you finish it, ask here and I can tell you which careers fit.",
-    "hi-Latn": "Aapne abhi koi PathLynks assessment poora nahi kiya hai; school ke assign karne par assessments Know Yourself mein dikhte hain, aur poora karne par results bhi wahin aate hain. Ho sake to Career Interest se shuru karein: usse pata chalta hai ki aapko kaisa kaam pasand aayega. Poora karne ke baad yahin poochhiye, aur aapse mel khate careers bataye ja sakte hain.",
-    hi: "आपने अभी कोई PathLynks असेसमेंट पूरा नहीं किया है; स्कूल के असाइन करने पर असेसमेंट Know Yourself में दिखते हैं, और पूरा करने पर नतीजे भी वहीं आते हैं। हो सके तो Career Interest से शुरू करें: उससे पता चलता है कि आपको कैसा काम पसंद आएगा। पूरा करने के बाद यहीं पूछिए, और आपसे मेल खाते करियर बताए जा सकते हैं।" }[lang];
+  // 31 Dec (w28 S-25, all four graders: long, and the first thing to do was not clear): no results, then the one next step, then where assessments appear (never that one is assigned).
+  if (!started) return { en: "You haven't finished any PathLynks assessment yet, so there are no results to show. Start with Career Interest: it shows which kinds of work you would enjoy. Assessments appear under Know Yourself once your school assigns them.",
+    "hi-Latn": "Aapne abhi koi PathLynks assessment poora nahi kiya hai, isliye dikhane ke liye results nahi hain. Career Interest se shuru karein: usse pata chalta hai ki aapko kaisa kaam pasand aayega. School ke assign karne par assessments Know Yourself mein dikhte hain.",
+    hi: "आपने अभी कोई PathLynks असेसमेंट पूरा नहीं किया है, इसलिए दिखाने के लिए नतीजे नहीं हैं। Career Interest से शुरू करें: उससे पता चलता है कि आपको कैसा काम पसंद आएगा। स्कूल के असाइन करने पर असेसमेंट Know Yourself में दिखते हैं।" }[lang];
   const n = started.count;
   return lang === "hi" ? `आपने ${n > 0 ? `${n} असेसमेंट` : "कुछ असेसमेंट"} शुरू किए हैं पर पूरे नहीं किए; नतीजे देखने के लिए उन्हें Know Yourself में पूरा करें।`
     : lang === "hi-Latn" ? `Aapne ${n > 0 ? `${n} assessment` : "kuch assessment"} shuru kiye hain par poore nahi kiye; results dekhne ke liye unhe Know Yourself mein poora karein.`
@@ -1577,15 +1578,6 @@ export const NO_RESULTS_CHIP: Readonly<Record<"en" | "hi-Latn" | "hi", { label: 
   "hi-Latn": { label: "Know Yourself kholein", ask: "Know Yourself kholiye" },
   hi: { label: "Know Yourself खोलें", ask: "Know Yourself पेज खोलिए" },
 });
-/** 31 Dec (w22 S-25): the first answer names up to three ideas taken from what the student told (built in code, never a result). */
-const TOLD_IDEAS_LEAD = {
-  en: "Ideas from what you told me (these are not results):",
-  "hi-Latn": "Aapki batayi baaton se kuch sujhav (yeh results nahi hain):",
-  hi: "आपकी बताई बातों से कुछ सुझाव (ये नतीजे नहीं हैं):",
-} as const;
-export const toldIdeasBlock = (lang: "en" | "hi-Latn" | "hi", items: readonly { name: string; reason: string }[]): string =>
-  `${TOLD_IDEAS_LEAD[lang]}\n${items.map((i) => `- ${i.name}: ${i.reason}`).join("\n")}`;
-export const TOLD_IDEAS_ASK = { en: "Which of these would you like to look at first?", "hi-Latn": "In mein se aap pehle kaunsa dekhna chahenge?", hi: "इनमें से आप पहले कौन सा देखना चाहेंगे?" } as const;
 /** Did this earlier reply say that the results could not be read, or that no assessment is finished? The next step then is the assessment. */
 export const noResultsSaid = (reply: string): boolean =>
   (["en", "hi-Latn", "hi"] as const).some((l) => reply.includes(RESULTS_NEXT_STEP[l].slice(0, 50)) || reply.includes(TOLD_CAREERS[l].again) || reply.includes(NOTHING_NEW[l]) || reply.includes(NO_RESULTS_PLAIN[l]) || reply.includes(noResultsLine(l, undefined).slice(0, 40)));
@@ -1597,9 +1589,9 @@ export const chipsInScope = (chips: string[], talk: string): string[] => {
 };
 /** 24 Dec (S-25, S-WN): no assessment is finished, so there is no match list; what the student told the chat still says something. Hindi and Hinglish not human-vetted. */
 export const TOLD_CAREERS = {
-  en: { from: "There is no match list yet, so this comes only from what you told me here:", have: "What I can go on for now is what you told me:", again: "This is still only from what you told me, not from an assessment:", ask: "Shall I suggest careers that fit what you have shared?", chip: "Suggest careers for me", later: "I couldn't put career ideas together this time. Shall I try once more?", say: "Which careers match me best?", pick: "Would you like to see what the daily work in one of these is like?" },
-  "hi-Latn": { from: "Abhi match list nahi bani hai, isliye yeh sirf aapki batayi baaton se hai:", have: "Abhi mere paas aapki batayi yeh baatein hain:", again: "Yeh bhi sirf aapki batayi baaton se hai, assessment se nahi:", ask: "Kya main aapki batayi baaton se careers suggest karun?", chip: "Mere liye careers batao", later: "Is baar careers ke sujhav taiyar nahi ho paye. Kya main ek baar phir koshish karun?", say: "Mere liye kaunse careers sahi rahenge?", pick: "Kya aap dekhna chahenge ki inmein se kisi ek ka roz ka kaam kaisa hota hai?" },
-  hi: { from: "अभी मैच सूची नहीं बनी है, इसलिए यह सिर्फ़ आपकी बताई बातों से है:", have: "अभी मेरे पास आपकी बताई ये बातें हैं:", again: "यह भी सिर्फ़ आपकी बताई बातों से है, असेसमेंट से नहीं:", ask: "क्या मैं आपकी बताई बातों से करियर सुझाऊँ?", chip: "मेरे लिए करियर बताएँ", later: "इस बार करियर के सुझाव तैयार नहीं हो पाए। क्या मैं एक बार फिर कोशिश करूँ?", say: "मेरे लिए कौन से करियर सही रहेंगे?", pick: "क्या आप देखना चाहेंगे कि इनमें से किसी एक का रोज़ का काम कैसा होता है?" },
+  en: { from: "There is no match list yet, so this comes only from what you told me here:", have: "So far you told me:", again: "This is still only from what you told me, not from an assessment:", ask: "Shall I suggest careers that fit what you have shared?", chip: "Suggest careers for me", later: "I couldn't put career ideas together this time. Shall I try once more?", say: "Which careers match me best?", pick: "Would you like to see what the daily work in one of these is like?" },
+  "hi-Latn": { from: "Abhi match list nahi bani hai, isliye yeh sirf aapki batayi baaton se hai:", have: "Aapne ab tak yeh bataya hai:", again: "Yeh bhi sirf aapki batayi baaton se hai, assessment se nahi:", ask: "Kya main aapki batayi baaton se careers suggest karun?", chip: "Mere liye careers batao", later: "Is baar careers ke sujhav taiyar nahi ho paye. Kya main ek baar phir koshish karun?", say: "Mere liye kaunse careers sahi rahenge?", pick: "Kya aap dekhna chahenge ki inmein se kisi ek ka roz ka kaam kaisa hota hai?" },
+  hi: { from: "अभी मैच सूची नहीं बनी है, इसलिए यह सिर्फ़ आपकी बताई बातों से है:", have: "आपने अब तक यह बताया है:", again: "यह भी सिर्फ़ आपकी बताई बातों से है, असेसमेंट से नहीं:", ask: "क्या मैं आपकी बताई बातों से करियर सुझाऊँ?", chip: "मेरे लिए करियर बताएँ", later: "इस बार करियर के सुझाव तैयार नहीं हो पाए। क्या मैं एक बार फिर कोशिश करूँ?", say: "मेरे लिए कौन से करियर सही रहेंगे?", pick: "क्या आप देखना चाहेंगे कि इनमें से किसी एक का रोज़ का काम कैसा होता है?" },
 } as const;
 /** The saved details that say something about a career: never a budget, a country, a class or a name. */
 export const CAREER_DETAIL_KEY = /^(?!.*(?:budget|countr|health|medical|name|income|fee|famil|loan|(?:^|_)rate)).*(?:interest|hobb|activit|curricular|skill|strength|subject|major|career|goal)/iu;
@@ -1658,7 +1650,8 @@ export function toldCareersText(none: string, lang: "en" | "hi-Latn" | "hi", ide
 /** The honest first line of a reply made from what the student told: the full notice once in a talk, then one short line (30 Dec w16: one place for the text reply and the list). */
 function toldOpening(none: string, lang: "en" | "hi-Latn" | "hi", earlier: readonly { role?: string; text: string }[]): string {
   // 24 Dec (S-25, S-WN): the full notice stands once in a talk; the next reply says in one short line that this is still no assessment result.
-  const none1 = none.split(/(?<=[.;।])\s/u)[0]!.replace(/;$/u, ".");
+  // 31 Dec (w28): "so there are no results to show" and "There is no match list yet" say one thing, so here only the second is said.
+  const none1 = none.split(/(?<=[.;।])\s/u)[0]!.replace(/;$/u, ".").replace(/, (?:so there are no results to show|isliye dikhane ke liye results nahi hain|इसलिए दिखाने के लिए नतीजे नहीं हैं)(?=[.।]$)/u, "");
   const told = earlier.some((m) => m.role !== "user" && (m.text.includes(TOLD_CAREERS[lang].from) || m.text.includes(TOLD_CAREERS[lang].again)));
   // 29 Dec (S-25, both graders): the reply before this one already said that nothing is finished; only where the ideas come from is new.
   const toldNone = noneSaid(earlier.filter((m) => m.role !== "user").at(-1)?.text ?? "") || resultsJustTold(earlier.map((m) => ({ role: m.role ?? "assistant", text: m.text })));
@@ -1675,11 +1668,20 @@ const TOLD_WHY_LEAD = {
   hi: (name: string, reason: string) => `${name} सूची में इस वजह से है: ${reason}।`,
 } as const;
 const TOLD_WHY_MORE = { en: "Would you like to look at another one from the list?", "hi-Latn": "Kya aap list ka koi aur dekhna chahenge?", hi: "क्या आप सूची का कोई और देखना चाहेंगे?" } as const;
+/** 31 Dec (w28 S-25): the careers of a list already given, in one sentence, and what would sort them. Hindi and Hinglish not human-vetted. */
+const TOLD_AGAIN = {
+  en: (n: readonly string[]) => `${n.slice(0, -1).join(", ")}, and ${n.at(-1)}. Career Interest under Know Yourself would help you sort them: it shows which kinds of work you would enjoy.`,
+  "hi-Latn": (n: readonly string[]) => `${n.slice(0, -1).join(", ")}, aur ${n.at(-1)}. Know Yourself mein Career Interest inhe chhaantne mein madad karega: usse pata chalta hai ki aapko kaisa kaam pasand aayega.`,
+  hi: (n: readonly string[]) => `${n.slice(0, -1).join(", ")}, और ${n.at(-1)}। Know Yourself में Career Interest इन्हें छाँटने में मदद करेगा: उससे पता चलता है कि आपको कैसा काम पसंद आएगा।`,
+} as const;
 /**
  * 30 Dec (w16 X2): "which careers match me best?" with no assessment finished is a list of two or three lines built in code from the saved details (career-facts.ts toldCareerItems): the
  * same lines on every device and every run, with no model wait. The honest first line, the lines (no full stop at their end, so no cut), one question.
  */
 export function toldListText(none: string, lang: "en" | "hi-Latn" | "hi", earlier: readonly { role?: string; text: string }[], items: readonly { name: string; reason: string }[]): string {
+  // 31 Dec (w28 S-25): the same list already stands in this talk (same careers, no more and no fewer): they are named in one sentence with what would sort them.
+  const given = earlier.some((m) => m.role !== "user" && m.text.split("\n").filter((x) => x.startsWith("- ")).length === items.length && items.every((i) => m.text.includes(`- ${i.name}: `)));
+  if (given) return `${TOLD_CAREERS[lang].again} ${TOLD_AGAIN[lang](items.map((i) => i.name))}\n\n${TOLD_LIST_ASK[lang]}`;
   return `${toldOpening(none, lang, earlier)}\n\n${items.map((i) => `- ${i.name}: ${i.reason}`).join("\n")}\n\n${TOLD_LIST_ASK[lang]}`;
 }
 const TOLD_BEYOND = {

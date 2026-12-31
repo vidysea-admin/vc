@@ -26,7 +26,7 @@ test("w19 S-25: with none finished the page description is not repeated in the t
     assert.doesNotMatch(m, /Check your assessments and open each completed report|Apne assessments dekhein|अपने असेसमेंट/u, `${lang}\n${m}`);
     assert.match(m, /know-yourself/u, `${lang}: the address stays so the card opens\n${m}`);
     assert.equal((m.match(/Know Yourself/gu) ?? []).length <= 1, true, `${lang}: the page name is said once\n${m}`);
-    assert.match(m, lang === "en" ? /Career Interest[^\n]*Once you finish it, ask here and I can tell you which careers fit\./u : lang === "hi-Latn" ? /Career Interest[^\n]*Poora karne ke baad yahin poochhiye/u : /Career Interest[^\n]*पूरा करने के बाद यहीं पूछिए/u, `${lang}\n${m}`);
+    assert.match(m, lang === "en" ? /Start with Career Interest: it shows which kinds of work you would enjoy\./u : lang === "hi-Latn" ? /Career Interest se shuru karein: usse pata chalta hai ki aapko kaisa kaam pasand aayega\./u : /Career Interest से शुरू करें: उससे पता चलता है कि आपको कैसा काम पसंद आएगा।/u, `${lang}\n${m}`);
     assert.ok((out.response.sources ?? []).length === 1, "the card still has its source");
   }
 });

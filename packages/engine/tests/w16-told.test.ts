@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockProvider, type LlmProvider } from "@vc/providers";
 import { runStudentTurn, UNDERSTAND_MODE_ENV, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
-import { signedStreamReply, toldCareerItems, toldLinesOf, toldLinePicked } from "../src/student/career-facts.js";
+import { scienceComputersReply, signedStreamReply, toldCareerItems, toldLinesOf, toldLinePicked } from "../src/student/career-facts.js";
+import { toldListText } from "../src/student/lang.js";
 import { savedPlanAsk, savedPlanLead, asksSavedDetail } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
@@ -95,9 +96,32 @@ test("w16 A: 'why does the first one fit me?' and the second read the lines of t
   assert.equal(toldLinePicked("Why does that fit me?", toldLinesOf(first.message)), undefined);
   assert.equal(toldLinePicked("pehla wala mere liye kyun sahi hai?", toldLinesOf(first.message)), 0);
   assert.equal(toldLinePicked("दूसरा वाला क्यों सही है", toldLinesOf(first.message)), 1);
-  // the same ask again keeps the same list
-  const again = await say({ text: "Which careers match me best?", facts: LIVE, over: CAREERS, messages });
-  assert.equal(again.message.split("\n\n")[1], first.message.split("\n\n")[1]);
+});
+
+test("w28 S-25: the list is given once in a talk; asked again, the careers are named in one sentence with what would sort them, and the list comes back when it changes", async () => {
+  for (const [lang, text, short] of [
+    ["en", "Which careers match me best?", "This is still only from what you told me, not from an assessment: Pilot, Drone and robotics engineering, and Software development. Career Interest under Know Yourself would help you sort them: it shows which kinds of work you would enjoy.\n\nWhich of these would you like to look at first?"],
+    ["hi-Latn", "mere liye kaunse careers sahi rahenge?", "Yeh bhi sirf aapki batayi baaton se hai, assessment se nahi: Pilot, Drone aur robotics engineering, aur Software development. Know Yourself mein Career Interest inhe chhaantne mein madad karega: usse pata chalta hai ki aapko kaisa kaam pasand aayega.\n\nIn mein se aap pehle kaunsa dekhna chahenge?"],
+  ] as const) {
+    const first = await say({ text, facts: LIVE, over: CAREERS, lang });
+    assert.match(first.message, /\n- Pilot: /u, first.message);
+    const messages = [{ role: "user" as const, text }, { role: "assistant" as const, text: first.message }];
+    const again = await say({ text, facts: LIVE, over: CAREERS, lang, messages });
+    assert.equal(again.message, short);
+    assert.deepEqual([...again.chips.matchAll(/"label":"([^"]+)"/gu)].map((x) => x[1]).slice(0, 3), [...first.chips.matchAll(/"label":"([^"]+)"/gu)].map((x) => x[1]).slice(0, 3));
+    // "why the first one" after the short form still reads the list that was given
+    const later = [...messages, { role: "user" as const, text }, { role: "assistant" as const, text: again.message }];
+    if (lang === "en") {
+      assert.match((await say({ text: "Why does the second one fit me?", facts: LIVE, over: WHY, messages: later })).message, /Drone and robotics engineering is on the list for this reason/u);
+      // another list (one career ruled out, or a new detail) is a new list
+      assert.match((await say({ text: "Which careers match me best, other than pilot?", facts: LIVE, over: CAREERS, messages })).message, /\n- Drone and robotics engineering: /u);
+      // names said in a sentence, or the list in the student's own message, are no list that was given
+      assert.match((await say({ text, facts: LIVE, over: CAREERS, messages: [{ role: "assistant", text: "Pilot, Drone and robotics engineering and Software development are careers." }, { role: "user", text: first.message }] })).message, /\n- Pilot: /u);
+    }
+  }
+  const hi = toldCareerItems(LIVE, "pilot", "hi")!, none = "आपने अभी कोई PathLynks असेसमेंट पूरा नहीं किया है, इसलिए दिखाने के लिए नतीजे नहीं हैं।", list = toldListText(none, "hi", [], hi);
+  assert.ok(list.startsWith("आपने अभी कोई PathLynks असेसमेंट पूरा नहीं किया है। अभी मैच सूची नहीं बनी है"), list);
+  assert.equal(toldListText(none, "hi", [{ role: "assistant", text: list }], hi), "यह भी सिर्फ़ आपकी बताई बातों से है, असेसमेंट से नहीं: पायलट, ड्रोन और रोबोटिक्स इंजीनियरिंग, और सॉफ्टवेयर डेवलपमेंट। Know Yourself में Career Interest इन्हें छाँटने में मदद करेगा: उससे पता चलता है कि आपको कैसा काम पसंद आएगा।\n\nइनमें से आप पहले कौन सा देखना चाहेंगे?");
 });
 
 test("w16 A: the month plan names line 1 and line 2 of the list just given", async () => {
@@ -335,4 +359,47 @@ test("x2r probes: superlative, money, 'science nahi' for streams; ordinal exclus
   const model = { answer: "Documents for a master's.", inScope: true };
   const mba = await say({ text: "What documents do I need to apply in Germany for MBA?", facts: [told("study_subject", "computer science"), told("intake", "Winter 2027")], tenant: "vidysea-dev", pathlynks: false, model });
   assert.doesNotMatch(mba.message, /You saved/u, mba.message);
+});
+
+// ---- 31 Dec (w28, S-HI): "which subjects with Science?" from a student who likes computers: one checked reply, in code ----
+const SCI_COMP = [
+  ["en", "I like computers, which subjects should I take with science?"], ["en", "Which subjects should I choose with science if I am interested in coding?"], ["en", "I love programming and maths. What subjects should I take with science in class 11?"],
+  ["hi-Latn", "mujhe computers pasand hain, toh science ke saath kaunse subjects lu?"], ["hi-Latn", "Mujhe computer mein interest hai, science stream mein kaun se subjects lene chahiye?"], ["hi-Latn", "coding pasand hai mujhe, 10th ke baad science ke saath konse subject chunun"],
+  ["hi", "मुझे कंप्यूटर पसंद है, साइंस के साथ कौन से विषय लूँ?"], ["hi", "मुझे कंप्यूटर पसंद हैं, तो विज्ञान के साथ कौन-से विषय लेने चाहिए?"], ["hi", "मुझे कोडिंग में रुचि है। साइंस के साथ कौन से सब्जेक्ट चुनूँ?"],
+] as const;
+test("w28 S-HI: science with a liking for computers gets the checked combination: a suggestion, one question, the board's page, no school blog", () => {
+  for (const [lang, q] of SCI_COMP) {
+    const r = scienceComputersReply(q, lang)!;
+    assert.ok(r, q);
+    const all = `${r.text}\n\n${r.ask}`;
+    assert.match(all, { en: /Physics, Chemistry and Maths, with Computer Science or Informatics Practices/u, "hi-Latn": /Physics, Chemistry aur Maths, saath mein Computer Science ya Informatics Practices/u, hi: /फिजिक्स, केमिस्ट्री और गणित, साथ में कंप्यूटर साइंस या इन्फॉर्मेटिक्स प्रैक्टिसेज़/u }[lang], all);
+    assert.doesNotMatch(all, /\bmust\b|have to|zaroori|chunn?i chahiye|lene chahiye|ज़रूरी|चाहिए|guarantee/iu, all);
+    assert.equal((all.match(/\?/gu) ?? []).length, 1, all);
+    assert.ok(all.length <= 900, String(all.length));
+    if (lang === "hi") assert.doesNotMatch(all, /[A-Za-z]/u, all);
+    assert.equal(r.chips.length, 3);
+    assert.deepEqual(r.sources.map((x) => x.url), ["https://cbseacademic.nic.in/curriculum_2027.html"]);
+  }
+});
+test("w28 S-HI: biology, medicine, commerce, arts, colleges, family pressure, a hard moment, a negation, another person or any other word keeps today's path", () => {
+  for (const q of ["I like biology, which subjects should I take with science?", "mujhe biology aur computers pasand hain, science ke saath kaunse subjects lu?", "mujhe doctor banna hai, computers bhi pasand hain, science ke saath kaunse subjects lu?", "computers pasand hain, PCB ke saath kaunse subjects lu?",
+    "mujhe computers pasand hain, commerce ke saath kaunse subjects lu?", "I like computers, which subjects should I take with arts?", "I like computers, science or commerce, which subjects should I take?", "मुझे कंप्यूटर पसंद है, कॉमर्स के साथ कौन से विषय लूँ?",
+    "papa keh rahe hain science lo, mujhe computers pasand hain, kaunse subjects lu?", "my parents want science, I like computers, which subjects should I take?", "पापा कह रहे हैं साइंस लो, मुझे कंप्यूटर पसंद है, कौन से विषय लूँ?",
+    "mujhe computers pasand hain, science ke saath kaunse colleges?", "I like computers, which colleges are good with science subjects?", "mujhe computers pasand hain, science ke saath kaunse career hain?", "I like computers, which subjects should I take with science in Canada?",
+    "I like computers but I feel hopeless, which subjects should I take with science?", "mujhe computers pasand hain par darr lagta hai, science ke saath kaunse subjects lu?", "I want to die. I like computers, which subjects should I take with science?", "मुझे कंप्यूटर पसंद है पर डर लगता है, साइंस के साथ कौन से विषय लूँ?",
+    "mujhe computers pasand nahi hain, science ke saath kaunse subjects lu?", "I don't like computers, which subjects should I take with science?", "My brother likes computers, which subjects should he take with science?", "मेरे भाई को कंप्यूटर पसंद है, साइंस के साथ कौन से विषय ले?",
+    "Which subjects should I take with science?", "I like computers. Which stream should I take?", "I like computer science, which subjects should I take?", "मुझे कंप्यूटर साइंस पसंद है, कौन से विषय लूँ?", "I like computers, can I take science subjects?", "I got 60% and I like computers, which subjects should I take with science?",
+    "I like science, which subjects should I take with computers?", "is it hard? I like computers, which subjects should I take with science?", `I like computers, ${"very ".repeat(40)}which subjects should I take with science?`, ""]) assert.equal(scienceComputersReply(q, "en"), undefined, q);
+  const t0 = performance.now(); for (const seed of ["computers ", "like ", "computers mein ", "pasand ", "कंप्यूटर ", " "]) for (const n of [18, 5000]) scienceComputersReply(seed.repeat(n), "en"); assert.ok(performance.now() - t0 < 300);
+});
+test("w28 S-HI: the signed-in turn gives that reply in every language, whatever the decide step chose, with no model call; a class 10 said keeps its own lines", async () => {
+  for (const [lang, q] of [SCI_COMP[0], SCI_COMP[3], SCI_COMP[6]]) for (const over of [{}, { move: "ask_why", question: "Why computers?" }, { move: "suggest_alternatives", options: ["A", "B"] }] as Partial<DecideOutput>[]) {
+    const r = await say({ text: q, facts: [], lang, over, model: { answer: "Aapko Computer Science chunni chahiye.", inScope: true } }), want = scienceComputersReply(q, lang)!;
+    assert.equal(r.message, `${want.text}\n\n${want.ask}`);
+    assert.equal(r.asked, 0);
+    assert.deepEqual(r.out.response.sources.map((x) => x.url), ["https://cbseacademic.nic.in/curriculum_2027.html"]);
+    for (const c of want.chips) assert.ok(r.chips.includes(`"label":"${c.label}"`), r.chips);
+    assert.match(r.chips, /subject-selection/u, "the Subject Selection card stays");
+  }
+  assert.match((await say({ text: "main 10th mein hoon, mujhe computers pasand hain, toh science ke saath kaunse subjects lu?", facts: [], lang: "hi-Latn" })).message, /\n- Computer Science ya Informatics Practices: /u);
 });
