@@ -225,3 +225,16 @@ test("w24 T-12: the opening line does not call the work period a difference when
   assert.match(uk.message, /^The real differences between the two are cost and how long you can work after the degree\. UK has the lower living money; Canada has the longer work period\./u, uk.message);
   assert.match(uk.message, /\nOfficial tuition for one year, international master's students:\n/u, uk.message);
 });
+// ---- 31 Dec (w24, T-23): the table header says how long the Canadian course is, beside "first year" ----
+test("w24 T-23: UK or Canada MBA: both course lengths are in the table headers, and the page behind the Canadian length is a source", async () => {
+  const ask = { en: "UK or Canada for an MBA? My budget is 30 lakh", "hi-Latn": "UK ya Canada, MBA ke liye kaunsa better hai mere liye? budget 30 lakh hai", hi: "यूके या कनाडा, एमबीए के लिए कौन सा बेहतर है? बजट 30 लाख है" } as const;
+  for (const lang of LANGS) {
+    const o = await guest(ask[lang], []);
+    const lines = o.message.split("\n");
+    const uk = lines.find((l) => /^(?:UK|यूके) \(/u.test(l))!, ca = lines.find((l) => /^(?:Canada|कनाडा) \(/u.test(l))!;
+    assert.ok(uk && ca, `${lang}: ${o.message}`);
+    assert.match(uk, lang === "en" ? /one-year MBA/u : lang === "hi-Latn" ? /ek saal ka MBA/u : /एक साल का MBA/u, uk);
+    assert.match(ca, lang === "en" ? /first year; a master's takes 1 or 2 years/u : lang === "hi-Latn" ? /pehla saal; master's 1 ya 2 saal/u : /पहला साल; मास्टर्स 1 या 2 साल/u, ca);
+    assert.ok(o.sources.includes("https://www.educanada.ca/study-plan-etudes/graduate-studies-etudes-superieures.aspx?lang=eng"), o.sources.join(" "));
+  }
+});

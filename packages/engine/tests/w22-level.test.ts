@@ -90,7 +90,7 @@ for (const lang of ["en", "hi-Latn", "hi"] as const) test(`w22 T-23 (${lang}): b
   const a = await guest(T23[lang]), b = await guest(T23[lang]);
   const m = a.message, lines = m.split("\n").filter((l) => l.trim() !== "");
   assert.match(m, lang === "en" ? /UK \(a one-year MBA, so its first year is the whole course; many schools charge more than the two examples below\):/u : lang === "hi-Latn" ? /UK \(ek saal ka MBA, isliye pehla saal hi poora course hai; kai schools/u : /यूके \(एक साल का MBA, इसलिए पहला साल ही पूरा कोर्स है; कई स्कूल/u, m);
-  assert.match(m, lang === "en" ? /Canada \(the first year\):/u : lang === "hi-Latn" ? /Canada \(pehla saal\):/u : /कनाडा \(पहला साल\):/u, m);
+  assert.match(m, lang === "en" ? /Canada \(the first year; a master's takes 1 or 2 years, so a second year may add to this\):/u : lang === "hi-Latn" ? /Canada \(pehla saal; master's 1 ya 2 saal ka hota hai, isliye doosra saal bhi lag sakta hai\):/u : /कनाडा \(पहला साल; मास्टर्स 1 या 2 साल का होता है, इसलिए दूसरा साल भी लग सकता है\):/u, m);
   const note = lines.findIndex((l) => /^\((?:Rupee amounts are rounded|Rupaye |रुपये )[^()]*\)$/u.test(l));
   assert.ok(note > 0, `the rate note stands alone on its line\n${m}`);
   assert.match(lines[note - 1]!, /^- (?:Total|Kul|कुल): /u, "the note follows the last table row, with no sentence between");

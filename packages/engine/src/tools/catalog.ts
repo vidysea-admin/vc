@@ -1632,14 +1632,15 @@ function mbaTableLines(lang: Lang): string {
     `- ${dmy("Tuition", "Tuition", "ट्यूशन", lang)}: ${about} ${rr(Math.min(...m.ukFee), Math.max(...m.ukFee))} (${ex}; ${dmy("each university's own page", "har university ka apna page", "हर यूनिवर्सिटी का अपना पेज", lang)}, ${chk})`,
     `- ${dmy("Living", "Rehna", "रहना", lang)}: ${about} ${rs(m.ukLive)} (${dmy("£1,203 a month for 9 months, outside London", "London ke bahar £1,203 mahina, 9 mahine ke liye", "लंदन के बाहर £1,203 महीना, 9 महीने के लिए", lang)}, GOV.UK, ${chkOn("uk_living_funds")})`,
     `- ${dmy("Total", "Kul", "कुल", lang)}: ${about} ${rr(m.ukTot[0], m.ukTot[1])}`,
-    dmy("Canada (the first year):", "Canada (pehla saal):", "कनाडा (पहला साल):", lang),
+    // 31 Dec (w24, T-23): the header says how long the Canadian course is (the checked EduCanada line), so "first year" is not read as the whole course.
+    dmy(`Canada (the first year; ${PAIR_LENGTH.ca_living_funds!.say.en}, so a second year may add to this):`, `Canada (pehla saal; ${PAIR_LENGTH.ca_living_funds!.say["hi-Latn"]}, isliye doosra saal bhi lag sakta hai):`, `कनाडा (पहला साल; ${PAIR_LENGTH.ca_living_funds!.say.hi}, इसलिए दूसरा साल भी लग सकता है):`, lang),
     `- ${dmy("Tuition", "Tuition", "ट्यूशन", lang)}: ${dmy("average", "average", "औसत", lang)} ${rs(m.caFee)} (CAN$${MBA_CA_FEE.toLocaleString("en-US")} ${dmy("for a regular MBA, Statistics Canada, released 16 Sep 2026", "regular MBA ke liye, Statistics Canada, 16 Sep 2026 ko jaari", "सामान्य MBA के लिए, Statistics Canada, 16 सितंबर 2026 को जारी", lang)}, ${chk})`,
     `- ${dmy("Living", "Rehna", "रहना", lang)}: ${about} ${rs(m.caLive)} (${PAIR_SHORT.ca_living_funds!.text[lang]}, Canada.ca, ${chkOn("ca_living_funds")})`,
     `- ${dmy("Total", "Kul", "कुल", lang)}: ${about} ${rs(m.caTot)} ${dmy("for the first year alone", "sirf pehle saal ka", "सिर्फ़ पहले साल का", lang)}`,
     dmy("(Rupee amounts are rounded, at 22 Dec 2026 rates.)", "(Rupaye 22 Dec 2026 ke rate par, round kiye hue.)", "(रुपये 22 दिसंबर 2026 की दर पर, लगभग।)", lang),
   ].join("\n");
 }
-const mbaSources = (): Source[] => [{ id: "mba-ca-statcan", kind: "web", title: "Statistics Canada: tuition fees, international students (table 37-10-0006-01)", url: MBA_CA_URL },
+const mbaSources = (): Source[] => [{ id: "len-ca_living_funds", kind: "web", title: PAIR_LENGTH.ca_living_funds!.title, url: PAIR_LENGTH.ca_living_funds!.url }, { id: "mba-ca-statcan", kind: "web", title: "Statistics Canada: tuition fees, international students (table 37-10-0006-01)", url: MBA_CA_URL },
   ...MBA_UK_EXAMPLES.map((x, i): Source => ({ id: `mba-uk-${i}`, kind: "web", title: `${x.at}: MBA fees`, url: x.url }))];
 /** Did the student say whether the budget is per year or for the whole course? */
 const BUDGET_PER_YEAR = /(?<![\p{L}\p{M}])(?:(?:lakhs?|crores?|rupees?|rs\.?|inr|लाख|करोड़)\s*(?:(?:per|a|each|every|ek|har|prati|प्रति|हर|एक)\s*)?(?:year|yr|saal|sal|साल|वर्ष)|(?:per|each|every|har|प्रति|हर)\s+(?:year|saal|साल|वर्ष)|yearly|annual\w*|salana|saalana|सालाना)(?![\p{L}\p{M}])/iu;
