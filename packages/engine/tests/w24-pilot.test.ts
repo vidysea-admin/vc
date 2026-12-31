@@ -55,7 +55,7 @@ test("w24pilot: three languages, shape, length, no figure for other schools, no 
     const r = guestFixedReply(q, lang)!;
     assert.ok(r, q);
     assert.equal(r.general, false);
-    assert.equal(r.sources.length, 1);
+    assert.equal(r.sources.length, 2);
     assert.ok(r.text.split("\n").filter((l) => l.startsWith("- ")).length <= 4);
     assert.match(r.text, /2\.5|२\.५/u);
     assert.match(r.text, /2,000/u);
@@ -77,4 +77,23 @@ const MISSES = [
 ];
 for (const q of MISSES) test(`w24pilot: stays silent: ${q}`, () => {
   assert.equal(pilotCostReply(q, "en"), undefined, q);
+});
+
+// ---- review repair (31 Dec): more wordings fire, helicopter stays silent, two sources, the text says IGRUA first ----
+const FIRES = ["how much money is needed to be a pilot", "how expensive is it to become a pilot", "is pilot course costly", "how much for pilot course", "pilot fees", "pilot ki fees kitni hai", "pilot bnne me kitna kharch",
+  "pilot license kitne ka hota hai", "pilot lisence cost", "piolt course fees", "CPL course fees", "पायलट की फीस कितनी है", "पायलट कोर्स कितना महंगा है", "pilot course kitna mehenga hai", "pilot course mehnga hai kya"];
+for (const q of FIRES) test(`w24pilot: fires: ${q}`, () => { assert.ok(pilotCostReply(q, "en"), q); });
+const SILENT2 = ["helicopter pilot course fees", "How much does it cost to become a helicopter pilot?", "chopper pilot banne ka kharcha", "हेलीकॉप्टर पायलट बनने का खर्च कितना है?", "rotary wing pilot licence cost", "CPL tickets price", "cpl", "how much is CPL", "Caribbean Premier League CPL ticket cost", "pilot hostel fees", "flying school fees india",
+  "How much does a pilot cost the airline?", "what is the cost of a pilot light", "how much money does a pilot make"];
+for (const q of SILENT2) test(`w24pilot: stays silent (repair): ${q}`, () => { assert.equal(pilotCostReply(q, "en"), undefined, q); });
+test("w24pilot repair: texts say IGRUA first, carry the entry rules, two sources, under 750 characters", () => {
+  for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    const r = pilotCostReply("pilot fees", lang)!;
+    assert.deepEqual(r.sources.map((s) => s.url), ["https://www.igrua.gov.in/approved-courses", "https://www.igrua.gov.in/selection-procedure"]);
+    assert.ok(r.text.length < 750, `${lang} ${r.text.length}`);
+    assert.match(r.text, /17/u); assert.match(r.text, /15,000/u); assert.match(r.text, /55/u);
+    assert.doesNotMatch(r.text, /type rating|टाइप रेटिंग|likhit/u);
+  }
+  assert.match(pilotCostReply("pilot fees", "hi-Latn")!.text, /poore pilot course ki fee/u);
+  assert.match(pilotCostReply("pilot fees", "hi")!.text, /दो लोगों का कमरा/u);
 });
