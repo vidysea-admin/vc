@@ -37,10 +37,10 @@ const listOf = async (facts: Fact[], lang?: "hi-Latn" | "hi"): Promise<Msg[]> =>
 };
 test("w24 f1: the goal line is answered straight: the goal put it first, one true link, the first real step (en)", async () => {
   const r = await say({ text: "Why does the first one fit me?", facts: LIVE, over: CAREERS, messages: await listOf(LIVE) });
-  assert.match(r.message, /Pilot comes first because you saved it as your goal, not because of an assessment result\./u, r.message);
+  assert.match(r.message, /Pilot comes first because you saved it as your goal\./u, r.message);
   assert.match(r.message, /You like building drones, which is hands-on work with flying machines\./u, r.message);
   assert.doesNotMatch(r.message, /on the list for this reason|coding club/u, "the circular lead and a second loose link are gone");
-  assert.match(r.message, /finish an assessment in Know Yourself/u, r.message);
+  assert.match(r.message, /Be ready for this: flying training/u, r.message);
   assert.match(r.message, /know-yourself/u, "the page stands under the step");
 });
 test("w24 f1: a detail that does not fit the goal is left out; no link at all, step still given", async () => {
@@ -48,20 +48,20 @@ test("w24 f1: a detail that does not fit the goal is left out; no link at all, s
   const r = await say({ text: "Why does the first one fit me?", facts, over: CAREERS, messages: await listOf(facts) });
   assert.match(r.message, /Pilot comes first because you saved it as your goal/u, r.message);
   assert.doesNotMatch(r.message, /cooking|chess|flying machines/iu, r.message);
-  assert.match(r.message, /finish an assessment/u, r.message);
+  assert.match(r.message, /Be ready for this: flying training/u, r.message);
 });
 test("w24 f1: Hinglish and Hindi say the same, no Latin words in Hindi but product names", async () => {
   const hl = await say({ text: "pehla wala mere liye kyun sahi hai?", facts: LIVE, over: CAREERS, messages: await listOf(LIVE), lang: "hi-Latn" });
-  assert.match(hl.message, /Pilot sabse upar isliye hai kyunki aapne ise apna goal save kiya hai, kisi assessment ke result ki wajah se nahi\./u, hl.message);
-  assert.match(hl.message, /Pehla kadam: Know Yourself mein/u, hl.message);
+  assert.match(hl.message, /Pilot sabse upar isliye hai kyunki aapne ise apna goal save kiya hai\./u, hl.message);
+  assert.match(hl.message, /Dhyan rakhiye: pilot training/u, hl.message);
   const hi = await say({ text: "पहला मुझे क्यों सूट करता है?", facts: LIVE, over: CAREERS, messages: await listOf(LIVE), lang: "hi" });
   assert.match(hi.message, /पायलट सबसे ऊपर इसलिए है क्योंकि आपने इसे अपना लक्ष्य सेव किया है/u, hi.message);
-  assert.match(hi.message, /पहला कदम: Know Yourself में/u, hi.message);
+  assert.match(hi.message, /ध्यान रखिए: पायलट ट्रेनिंग/u, hi.message);
 });
 test("w24 f1: a goal with no checked way in keeps the detail the list already named, as one plain link", async () => {
   const facts = [told("career_goal", "software engineer"), told("extracurricular_activity", "coding club"), told("interest", "building drones"), ZERO];
   const r = await say({ text: "Why does the first one fit me?", facts, over: CAREERS, messages: await listOf(facts) });
-  assert.match(r.message, /Software developer comes first because you saved it as your goal, not because of an assessment result\. You take part in coding club\./u, r.message);
+  assert.match(r.message, /Software developer comes first because you saved it as your goal\. You take part in coding club\./u, r.message);
 });
 
 // ---- fault 2: the "nearly level" remark once per chat; the why-the-first reply uses what VC holds ----

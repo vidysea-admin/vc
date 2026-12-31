@@ -2022,12 +2022,12 @@ const ONLY_GOAL = {
   hi: "अभी मुझे बस यही एक जुड़ाव पता है; Know Yourself में Career Interest असेसमेंट इससे और बता सकता है।",
 } as const;
 const STRAIGHT = {
-  en: { lead: (n: string) => `${n} comes first because you saved it as your goal, not because of an assessment result.`, flying: "which is hands-on work with flying machines",
-    step: "A good first step is to finish an assessment in Know Yourself; your career matches come from them.", also: (c: string) => `And ${c}.` },
-  hl: { lead: (n: string) => `${n} sabse upar isliye hai kyunki aapne ise apna goal save kiya hai, kisi assessment ke result ki wajah se nahi.`, flying: "jo flying machines ke saath hands-on kaam hai",
-    step: "Pehla kadam: Know Yourself mein ek assessment poora kijiye; aapke career matches usi se aate hain.", also: (c: string) => `Aur ${c}.` },
-  hi: { lead: (n: string) => `${n} सबसे ऊपर इसलिए है क्योंकि आपने इसे अपना लक्ष्य सेव किया है, किसी असेसमेंट के नतीजे की वजह से नहीं।`, flying: "जो उड़ने वाली मशीनों के साथ हाथ से किया जाने वाला काम है",
-    step: "पहला कदम: Know Yourself में एक असेसमेंट पूरा कीजिए; आपके करियर मैच उसी से आते हैं।", also: (c: string) => `और ${c}।` },
+  en: { lead: (n: string) => `${n} comes first because you saved it as your goal.`, flying: "which is hands-on work with flying machines",
+    care: "Be ready for this: flying training asks for class 12 with physics and maths and a medical check, and the full course at IGRUA costs ₹55 lakh.", ask: (n: string, pilot: boolean) => pilot ? "What draws you to flying: the machines, the travel, or something else?" : `What draws you to ${n}?`, also: (c: string) => `And ${c}.` },
+  hl: { lead: (n: string) => `${n} sabse upar isliye hai kyunki aapne ise apna goal save kiya hai.`, flying: "jo flying machines ke saath hands-on kaam hai",
+    care: "Dhyan rakhiye: pilot training ke liye 12th mein physics aur maths aur medical check chahiye, aur IGRUA mein poora course ₹55 lakh ka hai.", ask: (n: string, pilot: boolean) => pilot ? "Aapko flying mein kya khinchta hai: machines, safar, ya kuch aur?" : `Aapko ${n} mein kya khinchta hai?`, also: (c: string) => `Aur ${c}.` },
+  hi: { lead: (n: string) => `${n} सबसे ऊपर इसलिए है क्योंकि आपने इसे अपना लक्ष्य सेव किया है।`, flying: "जो उड़ने वाली मशीनों के साथ हाथ से किया जाने वाला काम है",
+    care: "ध्यान रखिए: पायलट ट्रेनिंग के लिए 12वीं में भौतिकी और गणित और मेडिकल जाँच चाहिए, और IGRUA में पूरा कोर्स ₹55 लाख का है।", ask: (n: string, pilot: boolean) => pilot ? "उड़ान में आपको क्या खींचता है: मशीनें, सफ़र, या कुछ और?" : `आपको ${n} में क्या खींचता है?`, also: (c: string) => `और ${c}।` },
 } as const;
 const FLYING_RE = nb("drones?|ड्रोन");
 /**
@@ -2048,7 +2048,9 @@ export function toldGoalStraight(name: string, lang: ReplyLang, facts: readonly 
     const rest = reason.slice(goalText.length).replace(l === "hi" ? /^[,\s]*और\s*/u : /^[,\s]*(?:and|aur)\s+/iu, "").trim();
     if (rest !== "") link = sentenceCase(rest) + (l === "hi" ? "।" : ".");
   }
-  return `${t.lead(name)}${link ? ` ${link}` : ""}\n\n${t.step}`;
+  // 31 Dec (w30 why): the link between what they told and the work, ONE checked point to be ready for (pilot only: the IGRUA facts of this file), and one question about their own reason; the Know Yourself card stands under it, once.
+  const pilot = c?.name === "pilot";
+  return `${t.lead(name)}${link ? ` ${link}` : ""}${pilot ? `\n\n${t.care}` : ""}\n\n${t.ask(name, pilot)}`;
 }
 /**
  * 30 Dec (w21 S-WN): what follows "X is on the list for this reason: ..." for a listed line. A direction line says what that work is; the goal line gives the checked way in with the details that stand beside it
@@ -2067,6 +2069,12 @@ export function toldWhyMore(name: string, lang: ReplyLang, facts: readonly { key
 }
 /** 30 Dec (w21 S-WN): the two careers a plan names: the names the student saw in the list when there was one, else the table careers the talk named. */
 export const toldPlanNames = (replies: readonly string[]): string[] => { const heads = toldListHeads(replies); return heads.length > 0 ? heads : careersOfTalk(replies); };
+/** 31 Dec (w30 why): the Know Yourself page line goes under the answer; a straight answer ends with its one question, so the page line goes before that last paragraph. */
+export const toldWithPage = (text: string, page: string | undefined, straight?: boolean): string => {
+  if (!page) return text;
+  const cut = straight ? text.lastIndexOf("\n\n") : -1;
+  return cut < 0 ? `${text}\n\n${page}` : `${text.slice(0, cut)}\n\n${page}${text.slice(cut)}`;
+};
 /** The first two names of the last reply that held a list, for the month plan ("for example Pilot and Robotics Engineer"). */
 export const toldListHeads = (replies: readonly string[]): string[] => {
   const last = [...replies].reverse().map(toldLinesOf).find((x) => x.length > 0);

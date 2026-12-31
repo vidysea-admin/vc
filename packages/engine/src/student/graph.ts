@@ -177,7 +177,7 @@ import { withoutHindiToolBrackets, withHindiStreamNames, platformOfPartner as pl
 export type { PathlynksResult, PathlynksPort, VidyseaReadonlyPort, VidyseaToolName, PathlynksToolName, StudentToolName, StudentTool, UnderstandOutput, DecideOutput, UnderstandTurnInput, DecideTurnInput, UnderstandRun, DecideRun, UnderstandMode, UnderstandEvent, StudentGraphConfig, CrisisFlagRecord, GapRecord, AnonymousCounterKind, GuestJudgeVerdict, GuestGateEvent, GuestJudgeReason, GuestContextTurn, StudentWriteKind, StudentAuth, StudentTurnInput, DraftAsk, TurnStage, LinkedSiteFact } from "./classify.js";
 import { soundingHint, childWordIn, unnamedTwoAsk as unnamedTwoAskW16 } from "./classify.js";
 import { girlFieldReply, scienceComputersReply, toldFactsSentence, toldGoalWhy } from "./career-facts.js";
-import { toldPlanNames, toldWhyMore } from "./career-facts.js";
+import { toldPlanNames, toldWhyMore, toldWithPage } from "./career-facts.js";
 import { examAsk, examAskCountry, withoutStrayWahi } from "./career-facts.js";
 import { savedPlanChange, ASKS_INTAKE, docsOpenAsk } from "../tools/catalog.js";
 import { classNumbersIn, gapLengthSaid, isLengthLabel, withoutAssumedClass, withoutTakenGapQuestion } from "../tools/catalog.js";
@@ -7592,7 +7592,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const fixed = unclear || now === undefined ? undefined
         : at === undefined ? toldListText(line, lang, talk, now)
         : at === "beyond" ? (now.length === given.length ? toldBeyondText(line, lang, talk, now) : undefined)
-        : mine !== undefined ? toldWhyText(line, lang, talk, mine.name, mine.reason, why!.text + (whyLink ? "\n\n" + whyLink.line : ""), why!.straight) : undefined;
+        : mine !== undefined ? toldWhyText(line, lang, talk, mine.name, mine.reason, toldWithPage(why!.text, whyLink?.line, why!.straight), why!.straight) : undefined;
       if (fixed !== undefined) return { response: { ...emptyResponse(input, "ok", fixed), ...(whyLink ? { sources: whyLink.sources } : {}) }, selectedTool: tool, claimSourceKinds: [], liveCareerRanking: false, nextChips: toldChips(now!, lang) };
       const own = await within(expertGuidance({ ...input, ownAdvice: true }, priorFlag, resolveReplyLang(detectLanguageOffline(input.text), replyLangs, input.text), false, NO_WEB), Math.min(deps.expertTimeoutMs ?? TOLD_CAREERS_WAIT_MS, TOLD_CAREERS_WAIT_MS));
       if (own === undefined || own === "declined" || own.sources.length > 0) return undefined;
@@ -7835,7 +7835,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         return { response: { ...emptyResponse(input, "ok", message), sources: (again ? undefined : link?.sources) ?? [], ...(check ? {assessmentCheck:check} : {}) },
           ...(liveAssessment ? {livePortalResult:"assessment" as const} : {}), selectedTool: tool, claimSourceKinds: [],
           // Nothing was read, or no assessment is finished yet, so no chip asks about a result again.
-          ...(evidence.verified && !evidence.none ? {} : {nextChips:again ? (shownBefore ? [] : [NO_RESULTS_CHIP[lang]]) : told ? [{ label: TOLD_CAREERS[lang].chip, ask: TOLD_CAREERS[lang].say }] : questionChips("career",ownLang(input.text))}) };
+          ...(evidence.verified && !evidence.none ? {} : {nextChips:again ? (shownBefore ? (told ? [{ label: TOLD_CAREERS[lang].chip, ask: TOLD_CAREERS[lang].say }] : []) : [NO_RESULTS_CHIP[lang]]) : told ? [{ label: TOLD_CAREERS[lang].chip, ask: TOLD_CAREERS[lang].say }] : questionChips("career",ownLang(input.text))}) };
       }
       const choice = tool === "pathlynks_year_plan" && /extra[ -]?curricular/i.test(input.text)
         ? ["quest_extracurriculars","Saved activities","Saved activities","सहेजी गई गतिविधियाँ"]

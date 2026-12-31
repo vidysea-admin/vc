@@ -98,3 +98,19 @@ test("w22 S-25 review: an own injury or illness is private, an interest in surge
   for (const v of ["My father is ill and I want to earn money soon", "I was in hospital so the work stopped", "I feel like a failure after it broke"]) assert.equal(mayQuoteBack(v), false, v);
   for (const v of ["The battery died after 2 minutes, so I used a lighter frame", "we met every Friday after the last class", "motor garam ho raha tha isliye chhota gear lagaya", "बैटरी दो मिनट ही चली, इसलिए मैंने हल्का फ्रेम इस्तेमाल किया"]) assert.equal(mayQuoteBack(v), true, v);
 });
+
+test("w30 S-25: three wordings of the results question: reply 1 has the page card first, replies 2 and 3 are shorter and each adds a new idea", async () => {
+  const qs = ["What do my results say about me?", "So what do my assessment results tell about me?", "Please show me what my assessment results say about me."];
+  const messages: Msg[] = [];
+  const outs: { m: string; chips: { label: string; ask: string }[]; sources: unknown[] }[] = [];
+  for (const q of qs) { const a = await turn(q, FACTS, messages); outs.push(a); messages.push({ role: "user", text: q }, { role: "assistant", text: a.m }); }
+  assert.equal(outs[0]!.sources.length, 1, outs[0]!.m);
+  assert.ok(outs[0]!.m.indexOf("know-yourself") >= 0 && outs[0]!.m.indexOf("know-yourself") < outs[0]!.m.indexOf("So far you told me"), outs[0]!.m);
+  for (const i of [1, 2]) { assert.ok(outs[i]!.m.length < outs[0]!.m.length, `reply ${i + 1} shorter\n${outs[i]!.m}`); assert.notEqual(outs[i]!.m, outs[i - 1]!.m); }
+  assert.notEqual(outs[2]!.m, outs[1]!.m, outs.map((o) => o.m).join("\n---\n"));
+  // w30: the page card stood in reply 1, so reply 2 offers the one new thing there is: careers from what the student told
+  assert.equal(outs[1]!.chips.length, 1, JSON.stringify(outs[1]!.chips)); assert.equal(outs[1]!.chips[0]!.ask, "Which careers match me best?");
+  assert.match(outs[2]!.m, /careers from what you told me/u, outs[2]!.m); assert.equal((outs[2]!.m.match(/\?/gu) ?? []).length, 0, outs[2]!.m);
+  assert.equal(outs[2]!.chips.length, 1); assert.match(outs[2]!.chips[0]!.label, /Know Yourself/u);
+
+});
