@@ -875,7 +875,7 @@ function signedAssessments(memory: ExploreMemory): { done: number; started: numb
 const savedGoal = (memory: ExploreMemory): string | undefined => { const v = confirmedValue(memory?.facts ?? [], "career_goal"); return v && v.length <= 40 && !sourceTurnUnsafe(v) ? v : undefined; };
 /** With no result yet: what the student told, as one line. */
 const toldLine = (memory: ExploreMemory, lang: ReplyLang, hide: boolean): string => {
-  const told = hide ? "" : toldFactsSentence(toldCareerFacts(memory).filter((f) => !sourceTurnUnsafe(f.value)).map((f) => ({ key: f.key, value: factValueText(f.key, f.value), label: memoryLabel(f.key, f.source, lang) ?? f.key })), lang).slice(0, 900);
+  const told = hide ? "" : toldFactsSentence(toldCareerFacts(memory).filter((f) => !toldDoubt(f.value) && plainSaved(f.key, "music")).map((f) => ({ key: f.key, value: factValueText(f.key, f.value), label: memoryLabel(f.key, f.source, lang) ?? f.key })), lang).slice(0, 900);
   return told && `\n\n${TOLD_CAREERS[lang].have} ${told}.`;
 };
 
@@ -2618,7 +2618,7 @@ function budgetAfter(context: readonly { q: string; a: string }[] | undefined, r
     const key = studyBudgetOf(q, true) ?? studyBudgetOf(q);
     // The turn the card goes on from must be one the privacy check passed (a rejected, masked or answerless turn never is; a silent check passes on the closed rule).
     // 31 Dec (w22, live T-20): the newest earlier turn is itself a closed-word study ask (no private part, no stress above): the card answers whatever either judge said, unless a page is open (relaxed is false then).
-    if (key !== undefined && relaxed && turn === turns.at(-1)) return turn.a.trim() !== "" ? key : undefined;
+    if (key !== undefined && relaxed && turn === turns.at(-1)) return turn.a.trim() !== "" && crisisGuard(q).level === "none" && !isSavedDataAsk(q) ? key : undefined;
     if (key !== undefined) return turn.a.trim() !== "" && cleared.some((c) => c.q === q && (turn !== turns.at(-1) || c.adjacentGeneral === true)) ? key : undefined; // the newest turn must have a plain "general" verdict, not site help
     const place = q.replace(/\benglish\b/giu, " "); // "is English enough?" names a language, not England
     if (rupees || countriesIn(place).length > 0 || singleDestination(place) !== undefined || !BUDGET_STUDY_TALK.test(q) || BUDGET_OTHER_COST.test(q) || !cleared.some((c) => c.q === q)) return undefined;
@@ -5003,7 +5003,7 @@ const guestGuide = (input: StudentTurnInput, lang: ReplyLang, typed?: string): {
     const ownOf = (x: string): string => x.split(/\s*\((?:follow-up to: "|about the earlier question: )/iu)[0]!;
     // The typed words are read too: the privacy mask can turn an unusual spelling of a subject into a name tag.
     const pk = pickReplyFor(input.text, l, told.pick, isNextStepAsk(own, true), told.level) ?? (typed !== undefined && typed !== input.text ? pickReplyFor(typed, l, told.pick, isNextStepAsk(ownOf(typed), true), told.level) : undefined);
-    if (pk) return { message: pk.message, sources: pk.sources, chips: pk.guide === "ie" ? questionChips("find", l, undefined, " (Ireland)") : pk.chips, pick: true };
+    if (pk) return { message: pk.message, sources: pk.sources, chips: input.publicPartner === "vidysea-dev" ? pk.chips : pk.chips.filter((c) => !/^(?:(?:master|bachelor)'s )?.+ programmes in (?:Ireland|Germany)$/iu.test(c.ask)), pick: true };
   }
   // 30 Dec (w20): the plain closed-word "can I work there?" / "can I stay after graduating?" answers from the checked rule of the one country (from the ask, else the guest's earlier questions); a subject or number said earlier does not matter here.
   const ruled = guestRuleAsk(input.text, told.place);
@@ -6025,7 +6025,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
           // 31 Dec (w22, live T-20): a bare cost or rupee ask has only closed words, so a stored_data verdict on it is wrong when the question before it is a study ask with a card.
           if (judged?.verdict === "stored_data" && floor.spans.length === 0 && input.page === undefined && !distressAsk(input.text) && (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") &&
-              (bareCostAsk(input.text) || rupeeFollowUp(input.text)) && budgetFollowUp(input.text, input.context, await (earlyTurns ?? guestContext(guestTurns, input.text, input.publicPartner)).catch(() => []), true) !== undefined) {
+              (bareCostAsk(input.text) || rupeeFollowUp(input.text)) && budgetFollowUp(input.text, input.context, [], true) !== undefined) { // only the newest turn counts here, and it needs no verdict, so no extra judge call
             judged = { ...judged, verdict: "general", masked: input.text };
           }
           if (judged?.verdict === "stored_data") {

@@ -1347,13 +1347,20 @@ export function pickPreference(text: string): PickPref | undefined {
   }
   return undefined;
 }
+/** 31 Dec (review): subjects the pick list takes but `fieldIn` does not read, or reads as another one. Used only on a question that already matched the open pick, so "IT" there is the subject. */
+const PICK_FIELDS: readonly (readonly [RegExp, string])[] = [
+  [/(?<!\p{L})data\s+analytics(?!\p{L})/iu, "data analytics"], [/(?<!\p{L})computer\s+engineering(?!\p{L})/iu, "computer engineering"], [/(?<!\p{L})automotive\s+engineering(?!\p{L})/iu, "automotive engineering"],
+  [/(?<!\p{L})cse?(?!\p{L})|क(?:ं|म्)प्यूटर\s*साइंस/iu, "computer science"], [/(?<!\p{L})AI(?!\p{L})/iu, "artificial intelligence"], [/(?<!\p{L})IT(?!\p{L})|(?<!\p{L})(?:for|in|of)\s+it(?!\p{L})/u, "information technology"],
+  [/डेटा\s*साइंस/u, "data science"], [/डिज़ाइन|डिज़ाइन|डिजाइन/u, "design"],
+];
+const pickField = (q: string): string | undefined => { const t = q.normalize("NFC"); return PICK_FIELDS.find(([re]) => re.test(t))?.[1] ?? fieldIn(q); };
 /** From the guest's earlier questions (newest last): the pair of an open pick and, when the question after it states what matters, that. Answers are never read. */
 export function pickTold(earlier: readonly string[]): PickTold | undefined {
   const qs = (earlier ?? []).map((q) => q ?? "");
   let at = qs.length - 1, pref: PickPref | undefined;
   while (at >= 0) { const p = pickPreference(qs[at]!); if (p === undefined) break; pref ??= p; at--; }
   const pair = at >= 0 ? pickOpenAsk(qs[at]!) : undefined;
-  const field = pair ? fieldIn(qs[at]!) : undefined; // 31 Dec: from the question only, never free text
+  const field = pair ? pickField(qs[at]!) : undefined; // 31 Dec: from the question only, never free text
   return pair ? { ids: [pair[0]!.id, pair[1]!.id], ...(pref === undefined ? {} : { pref }), ...(field === undefined ? {} : { field }) } : undefined;
 }
 const PICK_MONTHS = (id: string): Record<PairLevel, number> => STAY_MONTHS[LEAN_STAY_RULE[id]!]!;
@@ -1488,7 +1495,7 @@ function pickLean(pair: readonly CuratedFigure[], pref: PickPref, lang: Lang): {
   return { message: [head, keep, ask].join("\n\n"), sources, chips: [...(guide ? [PICK_NEXT[lang]] : []), ...others].slice(0, 3), lean: lean.id };
 }
 /** 31 Dec (T-24 step 3): the study fields (the closed list of `fieldIn`) with their Hindi name; a field without one is left out of the action's words, never guessed. */
-const FIELD_HI: Readonly<Record<string, string>> = Object.freeze({ "computer science": "कंप्यूटर साइंस", "data science": "डेटा साइंस", "artificial intelligence": "आर्टिफिशियल इंटेलिजेंस", "machine learning": "मशीन लर्निंग", "cyber security": "साइबर सिक्योरिटी", "software engineering": "सॉफ्टवेयर इंजीनियरिंग", "mechanical engineering": "मैकेनिकल इंजीनियरिंग", "civil engineering": "सिविल इंजीनियरिंग", "electrical engineering": "इलेक्ट्रिकल इंजीनियरिंग", "electronics engineering": "इलेक्ट्रॉनिक्स इंजीनियरिंग", "aerospace engineering": "एयरोस्पेस इंजीनियरिंग", "chemical engineering": "केमिकल इंजीनियरिंग", "biomedical engineering": "बायोमेडिकल इंजीनियरिंग", "information technology": "इन्फॉर्मेशन टेक्नोलॉजी", "business analytics": "बिज़नेस एनालिटिक्स", hospitality: "हॉस्पिटैलिटी", journalism: "पत्रकारिता", "public health": "पब्लिक हेल्थ", "fine arts": "फाइन आर्ट्स", archaeology: "पुरातत्व", engineering: "इंजीनियरिंग", business: "बिज़नेस", management: "मैनेजमेंट", finance: "फाइनेंस", accounting: "अकाउंटिंग", economics: "अर्थशास्त्र", marketing: "मार्केटिंग", medicine: "मेडिसिन", nursing: "नर्सिंग", pharmacy: "फार्मेसी", dentistry: "डेंटिस्ट्री", law: "कानून", psychology: "मनोविज्ञान", design: "डिज़ाइन", architecture: "आर्किटेक्चर", biotechnology: "बायोटेक्नोलॉजी", physics: "भौतिकी", chemistry: "रसायन विज्ञान", mathematics: "गणित", biology: "जीव विज्ञान", fashion: "फैशन", agriculture: "कृषि", education: "शिक्षा", commerce: "कॉमर्स" });
+const FIELD_HI: Readonly<Record<string, string>> = Object.freeze({ "data analytics": "डेटा एनालिटिक्स", "computer engineering": "कंप्यूटर इंजीनियरिंग", "automotive engineering": "ऑटोमोटिव इंजीनियरिंग", "computer science": "कंप्यूटर साइंस", "data science": "डेटा साइंस", "artificial intelligence": "आर्टिफिशियल इंटेलिजेंस", "machine learning": "मशीन लर्निंग", "cyber security": "साइबर सिक्योरिटी", "software engineering": "सॉफ्टवेयर इंजीनियरिंग", "mechanical engineering": "मैकेनिकल इंजीनियरिंग", "civil engineering": "सिविल इंजीनियरिंग", "electrical engineering": "इलेक्ट्रिकल इंजीनियरिंग", "electronics engineering": "इलेक्ट्रॉनिक्स इंजीनियरिंग", "aerospace engineering": "एयरोस्पेस इंजीनियरिंग", "chemical engineering": "केमिकल इंजीनियरिंग", "biomedical engineering": "बायोमेडिकल इंजीनियरिंग", "information technology": "इन्फॉर्मेशन टेक्नोलॉजी", "business analytics": "बिज़नेस एनालिटिक्स", hospitality: "हॉस्पिटैलिटी", journalism: "पत्रकारिता", "public health": "पब्लिक हेल्थ", "fine arts": "फाइन आर्ट्स", archaeology: "पुरातत्व", engineering: "इंजीनियरिंग", business: "बिज़नेस", management: "मैनेजमेंट", finance: "फाइनेंस", accounting: "अकाउंटिंग", economics: "अर्थशास्त्र", marketing: "मार्केटिंग", medicine: "मेडिसिन", nursing: "नर्सिंग", pharmacy: "फार्मेसी", dentistry: "डेंटिस्ट्री", law: "कानून", psychology: "मनोविज्ञान", design: "डिज़ाइन", architecture: "आर्किटेक्चर", biotechnology: "बायोटेक्नोलॉजी", physics: "भौतिकी", chemistry: "रसायन विज्ञान", mathematics: "गणित", biology: "जीव विज्ञान", fashion: "फैशन", agriculture: "कृषि", education: "शिक्षा", commerce: "कॉमर्स" });
 /**
  * 31 Dec (T-24 step 3): the next-step reply for the leaned country (Ireland, Germany): ONE concrete action first, then a short "After that" line and one question. The action names the subject of the earlier
  * question (closed list) and the level only when the student said it; a level not said is asked, never assumed. Germany keeps its application steps below the action. Same on every device, no model call.
@@ -1499,7 +1506,7 @@ function pickNextCard(id: "ie_living_funds" | "de_blocked_account", field: strin
   const fhi = field === undefined ? undefined : FIELD_HI[field], subj = lang === "hi" ? fhi : field;
   const lv = level === undefined ? undefined : ({ bachelor: { en: "bachelor's", "hi-Latn": "bachelor's", hi: "बैचलर्स" }, master: { en: "master's", "hi-Latn": "master's", hi: "मास्टर्स" } })[level][lang];
   const head = [lv, subj].filter((x) => x !== undefined).join(" ");
-  const test = ie ? dmy("the English test it asks for", "jo English test woh maangta hai", "अंग्रेज़ी का जो टेस्ट वह माँगता है", lang) : dmy("the language test it asks for", "jo language test woh maangta hai", "भाषा का जो टेस्ट वह माँगता है", lang);
+  const test = ie ? dmy("the English test it asks for", "English test", "अंग्रेज़ी का टेस्ट", lang) : dmy("the language test it asks for", "bhasha ka test", "भाषा का टेस्ट", lang);
   const action = dmy(`Your next step: make a first list of 3 to 5 ${head === "" ? "" : head + " "}courses in ${place}, and for each write down the entry marks, ${test} and the last date to apply.`,
     `Aapka agla kadam: ${place} mein ${head === "" ? "" : head + " ke "}3 se 5 courses ki pehli list banaiye, aur har course ke liye entry marks, ${test} aur apply karne ki aakhri tareekh likh lijiye.`,
     `आपका अगला कदम: ${place} में ${head === "" ? "" : head + " के "}3 से 5 कोर्स की पहली सूची बनाइए, और हर कोर्स के लिए दाखिले के अंक, ${test} और आवेदन की आख़िरी तारीख़ लिख लीजिए।`, lang);

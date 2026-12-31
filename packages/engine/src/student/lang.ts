@@ -1519,9 +1519,9 @@ const NO_RESULTS_PLAIN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Obje
 export const noResultsRepeated = (reply: string): boolean => (["en", "hi-Latn", "hi"] as const).some((l) => reply.startsWith(NOTHING_NEW[l]) || reply.startsWith(NO_RESULTS_PLAIN[l]));
 /** 31 Dec (w22 S-25): the one button of the repeated answer: it says what it opens. Hindi and Hinglish not human-vetted. */
 export const NO_RESULTS_CHIP: Readonly<Record<"en" | "hi-Latn" | "hi", { label: string; ask: string }>> = Object.freeze({
-  en: { label: "Open Know Yourself", ask: "Open the Know Yourself page so I can start Career Interest" },
-  "hi-Latn": { label: "Know Yourself kholein", ask: "Know Yourself page kholiye, mujhe Career Interest shuru karna hai" },
-  hi: { label: "Know Yourself खोलें", ask: "Know Yourself पेज खोलिए, मुझे Career Interest शुरू करना है" },
+  en: { label: "Open Know Yourself", ask: "Open Know Yourself" },
+  "hi-Latn": { label: "Know Yourself kholein", ask: "Know Yourself kholiye" },
+  hi: { label: "Know Yourself खोलें", ask: "Know Yourself पेज खोलिए" },
 });
 /** 31 Dec (w22 S-25): the first answer names up to three ideas taken from what the student told (built in code, never a result). */
 const TOLD_IDEAS_LEAD = {
