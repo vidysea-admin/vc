@@ -44,7 +44,7 @@ import { cleanTitle, feeLimitAsked } from "./lang.js";
 import { isLeftAssessmentsAsk } from "./classify.js";
 import { trimSources } from "./classify.js"; // 30 Dec (w19)
 import { pickReplyFor, SEE_COURSES, pickTold, type PickTold } from "../tools/catalog.js"; // 30 Dec (w21)
-import { studyGuideFor, withoutUnsaidAsk, namesListedSites, guestRuleAsk, ruleNextChips, earlierRulePlace, toldHomeHarm, askedKinds, rulesSaidIn } from "../tools/catalog.js"; // 30 Dec (w19)
+import { studyGuideFor, guideChipSuffix, withoutUnsaidAsk, namesListedSites, guestRuleAsk, ruleNextChips, earlierRulePlace, toldHomeHarm, askedKinds, rulesSaidIn } from "../tools/catalog.js"; // 30 Dec (w19)
 import { visaFundsReply, hasVisaFundsCard, visaFundsEarlier, visaFundsPlain } from "../tools/catalog.js"; // 30 Dec (w21 visa)
 import { vidyseaNextSteps, pathlynksNextStep, assessmentsLeftText, SAVED_CAREERS_IN_PAGE, cheapestOnPage, CHEAPER_ASK_RE, CHEAPER_WORDS, FIRST_TWO_RE, type VyNextFacts } from "./lang.js";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -5039,8 +5039,7 @@ const guestGuide = (input: StudentTurnInput, lang: ReplyLang, typed?: string): {
   if (told.held) return undefined;
   const g = studyGuideFor(input.text, l, told.level);
   if (g === undefined) return undefined;
-  const name = g.place === "nl" ? "the Netherlands" : "Ireland";
-  return { message: g.message, sources: g.sources, chips: questionChips("find", l, undefined, l === "en" ? ` in ${name}` : ` (${g.place === "nl" ? "Netherlands" : "Ireland"})`) };
+  return { message: g.message, sources: g.sources, chips: questionChips("find", l, undefined, guideChipSuffix(g.place, l)) }; // 31 Dec (w24): the name of each guide place comes from one table
 };
 const checkedGuestReply = (input: StudentTurnInput, lang: ReplyLang, typed: string | undefined): boolean => input.mode === "anonymous" && (careerPathReply(input.text, lang, entranceCtx(input)) !== undefined || guestFieldNextStep(input, lang) !== undefined ||
   guestFixedReply(input.text, lang, talkOf(input).state) !== undefined || careerYearsReply(input.text, lang) !== undefined || girlFieldReply(typed ?? input.text, lang) !== undefined || unnamedTwoNow(input) || guestGuide(input, lang, typed) !== undefined);
