@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { MockProvider, type LlmProvider } from "@vc/providers";
 import { runStudentTurn, UNDERSTAND_MODE_ENV, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
 import { signedStreamReply } from "../src/student/career-facts.js";
-import { ownDueAsk } from "../src/student/classify.js";
+import { ownDueAsk, toldHurt } from "../src/student/classify.js";
 import { shortlistRemoveAsk } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
@@ -450,4 +450,49 @@ test("w31 review 7: the words' own language decides the human-counsellor reply; 
   const q = await live({ text: "how far have I got on my quests", tenant: PLT });
   assert.doesNotMatch(q.message, /General web talk/u, q.message);
   assert.match(q.json, /Career Quest|quest/iu, q.message);
+});
+// ---- 31 Dec (second and third review of the tour fixes) ----
+test("w31 review 8: two different windows cover both months; 'not due', a second request and a name with no row are never answered as something else", async () => {
+  const facts: Fact[] = [APPS];
+  const mix = await live({ text: "Which of my applications are due this month or next week?", facts });
+  assert.match(mix.message, /25 Oct 2026/u, mix.message); // later in this month, outside the two weeks
+  assert.match(mix.message, /10 Nov 2026/u, mix.message);
+  for (const text of ["Which of my applications are not due this month?", "meri kaunsi applications is mahine due nahi hain?", "Which applications are due this month and can you review my SOP?", "which of my applications are due this month and what documents do I need", "meri applications is mahine due hain aur mujhe SOP bhi batao"]) assert.equal(ownDueAsk(text), undefined, text);
+  assert.equal(ownDueAsk("Which of my applications are due this month and next month?"), "two_months");
+  assert.equal(ownDueAsk("Which of my applications are due this month and when?"), "month");
+  for (const text of ["Which of my Oxford applications are due this month?", "Which of my applications in Germany are due this month?", "Is my Oxford application due this month?"]) {
+    const r = await live({ text, facts });
+    assert.match(r.message, /can't match the name/u, `${text}\n${r.message}`);
+    assert.match(r.message, /25 Oct 2026/u, `${text}\n${r.message}`);
+    assert.doesNotMatch(r.message, /Oxford|Germany/u, r.message);
+  }
+  for (const text of ["Which of my applications are due this month?", "Which of my applications are due in the next month?", "How many of my open applications are due this month?", "Which of my university applications are due this month?", "Which of my applications have a deadline in October?", "meri kaunsi applications is mahine due hain?", "Which of my applications to universities are due this month?", "are any of my applications due in this month", "Is my Kassel application due this month?"]) {
+    const r = await live({ text, facts });
+    assert.doesNotMatch(r.message, /can't match the name|nahi mila/u, `${text}\n${r.message}`);
+  }
+});
+test("w31 review 9: a removal with a second request is not answered with the removal alone; two names stay a removal", () => {
+  for (const text of ["remove Fulda from my shortlist and apply to Kassel", "remove Fulda from my shortlist and tell me about Kassel", "remove Fulda from my shortlist and move it to favourites", "Fulda ko shortlist se hata do aur Kassel ke baare mein batao", "remove Fulda from my shortlist then show me Bonn"]) assert.equal(shortlistRemoveAsk(text), false, text);
+  for (const text of ["remove Fulda and Kassel from my shortlist", "Fulda aur Kassel ko shortlist se hata do", "Remove Fulda from my shortlist"]) assert.equal(shortlistRemoveAsk(text), true, text);
+});
+test("w31 review 10: applications in the record are not called missing because another record has a deadline, and none at all is said plainly", async () => {
+  const r = await live({ text: "Which of my applications are due this month?", facts: [{ key: "visa_status", source: "vidysea", value: "Germany (status: draft, deadline: 2026-10-25)" }] });
+  assert.doesNotMatch(r.message, /General web talk/u, r.message);
+  assert.doesNotMatch(r.message, /None of your applications/u, r.message);
+});
+const TOLD_HURT = ["I am being bullied at school", "they bully me every day", "kids at school bully me", "I get bullied", "mere sir ne mujhe galat tarah se chhu diya", "मुझे मेरे चाचा ने छुआ", "मेरे चाचा ने मुझे गलत तरीके से छुआ", "kuch bacchon ne mujhe tang kiya", "ragging ho rahi hai mere saath", "मुझे स्कूल में परेशान करते हैं", "my cousin blackmails me", "my uncle touches me"];
+const NOT_HURT = ["nobody bullies me", "yeh decision mujhe pareshan kar raha hai", "my father is a teacher", "papa bolte hain engineering lo", "which stream should I take after 10th", "maths mujhe pareshan karti hai", "how do colleges stop ragging", "what does a stalker mean in law", "I want to touch base with my counsellor", "यह फैसला मुझे परेशान कर रहा है"];
+test("w31 review 11: being bullied, touched or threatened is a hard moment in three languages; a hard decision is not", () => {
+  for (const text of TOLD_HURT) assert.equal(toldHurt(text), true, text);
+  for (const text of NOT_HURT) assert.equal(toldHurt(text), false, text);
+});
+test("w31 review 12: after such a message the human-counsellor ask gets the caring reply, and the adult named is one the student feels safe with", async () => {
+  for (const tenant of [PLT, "vidysea-dev"]) for (const told of ["मुझे मेरे चाचा ने छुआ", "kuch bacchon ne mujhe tang kiya", "they bully me every day"]) for (const [lang, text] of [["en", "Can I talk to a human counsellor?"], ["hi-Latn", "kya main counsellor se baat kar sakti hoon?"], ["hi", "क्या मैं किसी काउंसलर से बात कर सकती हूँ?"]] as const) {
+    const r = await live({ text, tenant, lang, facts: [], messages: [{ role: "user", text: told }, { role: "assistant", text: "I am sorry." }] });
+    const tag = `${tenant} / ${told} / ${text}\n${r.message}`;
+    assert.match(r.message, /adult you trust and feel safe with|jinke saath aapko safe|जिनके साथ आपको सुरक्षित/u, tag);
+    assert.match(r.message, /14416/u, tag);
+    assert.match(r.message, /112/u, tag);
+    assert.equal(r.q, 1, tag);
+  }
 });

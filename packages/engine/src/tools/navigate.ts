@@ -172,6 +172,8 @@ export function shortlistChangeAsk(text: unknown): "add" | "remove" | undefined 
   if (refusesChange(bounded)) return undefined;
   return SHORTLIST_ADD_RE.test(bounded) ? "add" : SHORTLIST_REMOVE_RE.test(bounded) ? "remove" : undefined;
 }
+/** 31 Dec (second review): "… and tell me about Kassel", "… और बताओ": a second request in the same sentence. A fixed reply to the first part would lose it. */
+export const SECOND_ASK = /(?<![\p{L}\p{M}])(?:and|also|then|aur|phir|और|फिर)\s+(?:(?:also|then|i|you|we|main|mujhe|मुझे|मैं)\s+){0,2}(?:can|could|will|would|want|need|please|tell|show|help|review|what|how|give|apply|move|open|find|search|book|start|go|check|send|write|make|compare|explain|suggest|batao|batai\w*|bata|dikha\w*|khol\w*|kya|kaise|बता\p{M}*\p{L}*|दिखा\p{M}*\p{L}*|खोल\p{M}*|क्या|कैसे)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:aur|phir|और|फिर)\s+(?!agle|is\s|iss\s|next|this|अगले|इस\s)[^.?!।]{2,60}?\s(?:batao|batai\w*|bata\s+do|dikhao|dikha\s+do|kholo|khol\s+do|बताओ|बताइए|बता\s+दो|दिखाओ|दिखा\s+दो|खोलो|खोल\s+दो)(?![\p{L}\p{M}])/iu;
 /** 31 Dec (review): the other ways to ask the chat to take something off the shortlist ("I want to remove Fulda from my shortlist", "Please take Fulda out of my shortlist",
  * "unshortlist Fulda", "I don't want Fulda on my shortlist", "Fulda hata do meri shortlist se", "क्या मैं Fulda को शॉर्टलिस्ट से हटा सकता हूँ"). One sentence with the list and a plain removing
  * word; an add word, a question about whether / why / when, a comparison or a second sentence is not this. It changes nothing: the caller only names the page. */
@@ -183,7 +185,7 @@ const REMOVE_NOT = /(?<![\p{L}\p{M}])(?:add|adding|put|save|include|replace|swap
 export function shortlistRemoveAsk(text: unknown): boolean {
   if (typeof text !== "string" || text.length > 200) return false;
   const t = text.normalize("NFC").trim().replace(/^(?:hi|hii|hello|hey|ok|okay|please|pls|namaste|नमस्ते|कृपया)[\s,!.]+/iu, "").replace(/[\s,]+(?:please|pls|thanks|thank\s+you)\s*[?.!]*$/iu, "");
-  if (/[?!;।]\s*\S|\.\s+\p{Lu}/u.test(t) || refusesChange(t)) return false;
+  if (/[?!;।]\s*\S|\.\s+\p{Lu}/u.test(t) || refusesChange(t) || SECOND_ASK.test(t)) return false;
   if (UNWANTED.test(t) || UNSHORTLIST.test(t)) return !REMOVE_NOT.test(t);
   return REMOVE_LIST.test(t) && REMOVE_WORD.test(t) && !REMOVE_NOT.test(t);
 }
