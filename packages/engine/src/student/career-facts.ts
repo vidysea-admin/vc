@@ -1841,6 +1841,13 @@ const FITS_GOAL: Readonly<Record<string, RegExp>> = {
   "chartered accountant": nb("accounts?|accounting|commerce|maths?|mathematics|economics|अकाउंट\\p{L}*|कॉमर्स|गणित|मैथ्स|अर्थशास्त्र|इकोनॉमिक्स"),
   actuary: nb("maths?|mathematics|statistics|economics|गणित|मैथ्स|सांख्यिकी|स्टैटिस्टिक्स|अर्थशास्त्र|इकोनॉमिक्स"),
 };
+/** 31 Dec: the told details (and the signed subject lines) that stand beside a checked goal; one place for the why-answer and the straight why-answer. */
+const goalBesides = (fits: RegExp, l: "en" | "hl" | "hi", facts: readonly { key: string; value: string; source?: string }[]) => {
+  const own = facts.filter((f) => (f.source === undefined || f.source === "student-confirmed") && !isGoalKey(f.key) && kindOfKey(f.key) !== "other" && TOLD_KEY_RE.test(f.key) && plainPhrase(f.value) && plainSaved(f.key, f.value) && fits.test(f.value.normalize("NFKC")));
+  const said = new Set(own.map((f) => f.value.trim().toLowerCase()));
+  const signed = signedSubjects(facts).filter((s) => fits.test(s.normalize("NFKC")) && !said.has(s.toLowerCase())).map((s) => SIGNED_SUBJECT[l](inLang(s, l)));
+  return { own, signed };
+};
 /**
  * The why-answer for the saved goal. For a career whose way in is a CHECKED fact of this repo (doctor, chartered accountant, actuary, pilot): that one fact with its source, and a told detail beside it
  * only when the detail is a plain phrase on the closed list of that goal; with none, the fact alone. Any other goal: the plain way-in offer. The way-in is never offered again after the fact is given.
@@ -1851,9 +1858,7 @@ export const toldGoalWhy = (name: string, lang: ReplyLang, facts: readonly { key
   if (c === undefined || source === undefined) return toldGoalMore(name, lang);
   const route = ROUTES[c.route][l], art = /^[aeiou]/iu.test(c.name) ? "an" : "a", fits = FITS_GOAL[c.name]!;
   // 30 Dec (w21 S-WN): up to two details stand beside the fact: what the student told, and the subjects the signed profile holds (a subject name only, never a mark).
-  const own = facts.filter((f) => (f.source === undefined || f.source === "student-confirmed") && !isGoalKey(f.key) && kindOfKey(f.key) !== "other" && TOLD_KEY_RE.test(f.key) && plainPhrase(f.value) && plainSaved(f.key, f.value) && fits.test(f.value.normalize("NFKC")));
-  const said = new Set(own.map((f) => f.value.trim().toLowerCase()));
-  const signed = signedSubjects(facts).filter((s) => fits.test(s.normalize("NFKC")) && !said.has(s.toLowerCase())).map((s) => SIGNED_SUBJECT[l](inLang(s, l)));
+  const { own, signed } = goalBesides(fits, l, facts);
   const both = [...own.map((f) => reasonOf(kindOfKey(f.key) as ReasonKind, l, f.value.trim().replace(/\s+/gu, " "))), ...signed].slice(0, 2);
   const beside = both.length === 0 ? undefined : both.map((x, i) => (i === 0 ? sentenceCase(x) : x)).join(", ");
   return l === "en" ? `${beside ? `${beside}, and for ${art} ${c.name}` : `For ${art} ${c.name},`} the usual way in is ${route} (source: ${source}).`
@@ -1871,12 +1876,44 @@ const ONLY_GOAL = {
   hl: "Abhi mujhe bas yahi ek judaav pata hai; Know Yourself mein Career Interest assessment isse zyada bata sakta hai.",
   hi: "अभी मुझे बस यही एक जुड़ाव पता है; Know Yourself में Career Interest असेसमेंट इससे और बता सकता है।",
 } as const;
+const STRAIGHT = {
+  en: { lead: (n: string) => `${n} comes first because you saved it as your goal, not because of an assessment result.`, flying: "which is hands-on work with flying machines",
+    step: "A good first step is to finish an assessment in Know Yourself; your career matches come from them.", also: (c: string) => `And ${c}.` },
+  hl: { lead: (n: string) => `${n} sabse upar isliye hai kyunki aapne ise apna goal save kiya hai, kisi assessment ke result ki wajah se nahi.`, flying: "jo flying machines ke saath hands-on kaam hai",
+    step: "Pehla kadam: Know Yourself mein ek assessment poora kijiye; aapke career matches usi se aate hain.", also: (c: string) => `Aur ${c}.` },
+  hi: { lead: (n: string) => `${n} सबसे ऊपर इसलिए है क्योंकि आपने इसे अपना लक्ष्य सेव किया है, किसी असेसमेंट के नतीजे की वजह से नहीं।`, flying: "जो उड़ने वाली मशीनों के साथ हाथ से किया जाने वाला काम है",
+    step: "पहला कदम: Know Yourself में एक असेसमेंट पूरा कीजिए; आपके करियर मैच उसी से आते हैं।", also: (c: string) => `और ${c}।` },
+} as const;
+const FLYING_RE = nb("drones?|ड्रोन");
+/**
+ * 31 Dec (w24 S-WN): the why-answer for the line that is the student's own goal when no assessment is finished. It says straight that the goal, not a result, put it first; then ONE link to a saved
+ * detail, only when a detail really stands beside the goal (a closed list for a checked goal, or the clause the list line already named); then the first real step. Nothing is invented.
+ * `reason` = the list line's reason. Returns undefined when the line is not the goal line.
+ */
+export function toldGoalStraight(name: string, lang: ReplyLang, facts: readonly { key: string; value: string; source?: string }[], reason: string): string | undefined {
+  const l = lng(lang), goalText = REASONS.goal[l]();
+  if (!reason.startsWith(goalText)) return undefined;
+  const c = careerOf(name) ?? CAREERS.find((x) => PATH_HI[x.name] === name), t = STRAIGHT[l];
+  let link = "";
+  if (c !== undefined && FITS_GOAL[c.name] !== undefined) {
+    const { own, signed } = goalBesides(FITS_GOAL[c.name]!, l, facts), first = own[0];
+    if (first !== undefined) { const v = first.value.trim().replace(/\s+/gu, " "), r = sentenceCase(reasonOf(kindOfKey(first.key) as ReasonKind, l, v)); link = FLYING_RE.test(v.normalize("NFKC")) ? `${r}, ${t.flying}.` : `${r}.`; }
+    else if (signed[0] !== undefined) link = `${sentenceCase(signed[0])}.`;
+  } else {
+    const rest = reason.slice(goalText.length).replace(l === "hi" ? /^[,\s]*और\s*/u : /^[,\s]*(?:and|aur)\s+/iu, "").trim();
+    if (rest !== "") link = sentenceCase(rest) + (l === "hi" ? "।" : ".");
+  }
+  return `${t.lead(name)}${link ? ` ${link}` : ""}\n\n${t.step}`;
+}
 /**
  * 30 Dec (w21 S-WN): what follows "X is on the list for this reason: ..." for a listed line. A direction line says what that work is; the goal line gives the checked way in with the details that stand beside it
  * (told or signed). When no detail connects to the goal, the text says that only the goal is known and names the one next step; `onlyGoal` tells the caller to attach the page.
  * `reason` = the line's own reason from the list: when it already names a told detail beside the goal ("..., and you take part in coding club"), the goal is not the only link (review).
  */
-export function toldWhyMore(name: string, lang: ReplyLang, facts: readonly { key: string; value: string; source?: string }[], reason?: string): { text: string; onlyGoal: boolean } {
+export function toldWhyMore(name: string, lang: ReplyLang, facts: readonly { key: string; value: string; source?: string }[], reason?: string): { text: string; onlyGoal: boolean; straight?: true } {
+  // 31 Dec (w24 S-WN): the student's own goal line is answered straight (see toldGoalStraight); the Know Yourself page stands under it as the first step.
+  const straight = reason === undefined ? undefined : toldGoalStraight(name, lang, facts, reason);
+  if (straight !== undefined) return { text: straight, onlyGoal: true, straight: true };
   const work = toldWorkOf(name, lang);
   if (work !== undefined) return { text: work, onlyGoal: false };
   const why = toldGoalWhy(name, lang, facts), bare = toldGoalWhy(name, lang, []);

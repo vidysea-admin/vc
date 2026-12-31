@@ -184,7 +184,9 @@ test("S-28: the memory reply names the saved facts, then one line says how many 
 test("S-28: with nothing waiting the old closing line stays; an unsaved detail asks the student to tell it now", async () => {
   assert.match(await runWaiting("What do you remember about me?", [{ key: "grade", value: "10", source: "pathlynks" }], []), /Items still waiting for your OK are under/u);
   const said = await run("what was my budget?", MANY.slice(1));
-  assert.match(said, /What would you like me to note\?/u, said);
+  // 31 Dec (w24 S-28): the reply says nothing is kept and gives one next step; it does not ask what to note.
+  assert.match(said, /I have nothing saved yet for[^\n]*\. If you want it kept, tell me here and I will ask before saving it/u, said);
+  assert.doesNotMatch(said, /What would you like me to note/u, said);
 });
 test("S-28: a guest turn cannot carry the waiting list", async () => {
   const { StudentTurnInputSchema } = await import("../src/student/classify.js");

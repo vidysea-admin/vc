@@ -160,14 +160,14 @@ import {
   DEVANAGARI_CHAR_CLASS,
   scriptRuleFor,
   foreignScriptForHi,
-  CAREER_FIT_QUESTION, careerFitReason, careerTrial, nearLevel, nearLine, budgetSpanSaved, SPAN_ASKED,
+  CAREER_FIT_QUESTION, careerFitReason, careerTrial, nearLevel, nearLine, budgetSpanSaved, SPAN_ASKED, nearSaidBefore, ownStyleLine,
 } from "./lang.js";
 import { answersCareerWhy, isFindForMeAsk, likedPair } from "./classify.js";
 import { OWN_PROGRAMME_UNIVERSITIES, REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isNextStepAsk, isSavedDataAsk, isStoredDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, fieldOptionItems, firstFieldOptions, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, isGreetingReply, greetingChips, type StudentIntentTool } from "./classify.js";
 export { isProfileAsk } from "./classify.js";
 import { utsFormAsk, ownDraftOnForm, ownDraftGap, unnamedTwoAsk } from "./classify.js"; // 28 Dec: the form ask guard
 import { asksCombinedProject, asksStudyYears, careerFieldHits, namesTheTwo, careerFieldList, careerNamesIn, labelledCareers, careerOf, careersOfTalk, careerPathReply, sportsCareerReply, fieldChoiceReply, likesBoth, opensStream, streamLikingReply, streamWhyReply, withKnownBasis, withSubjectNames, entranceAsk, projectFault, reasonAsk, reasonState, withEntrance, withoutCareerFiller, yearsReplyFixed, streamKnownHint, withoutOwnedSubjects, toldCareerItems, toldChips, toldLinesOf, toldLinePicked, toldWorkOf, toldListHeads, signedStreamReply, toldDoubt, toldAsksWhy, toldCanon, plainSaved, privateValue, careerYearsReply, fixedListItems, guestFixedReply, mathsNeedLine, nextStepReply } from "./career-facts.js";
-import { noResultsRepeated, NO_RESULTS_CHIP, toldIdeasBlock, TOLD_IDEAS_ASK } from "./lang.js";
+import { knowYourselfShown, noResultsRepeated, NO_RESULTS_CHIP, toldIdeasBlock, TOLD_IDEAS_ASK } from "./lang.js";
 import { HI_L, HI_PART, HI_RELATION, HI_REC, HI_PRONOUN, HI_JI_RE, CLOSE_PERSON, ENGLISH_RECORD, STUDENT_GROUP, STUDENT_NOUN, OWN_STUDENT, STUDENT_AND_RECORD, SOME_STUDENT, SELF_STUDENT, COUNTED, LONG_NUMBER, OF_CLOSE_PERSON, OTHER_ID, OF_STUDENT, namesStudent, PATHLYNKS_HIDDEN_KEYS, PATHLYNKS_VALUE_MAX_CHARS, PATHLYNKS_MAX_ROWS_SHOWN, isRow, fitText, PATHLYNKS_MESSAGE_MAX, fieldInt, joinParts, signedLearningResult, ownLang, dataPageLang, PATHLYNKS_LIST_FACT, MISSING_ASSESSMENT_NAMES, MISSING_LEARNING_STYLE, BIOLOGY_PRACTICE, FACT_LIST_MAX_ROWS, DEADLINE_FACT_KEYS, DEADLINE_ROWS_SHOWN, MONTHS, signedCategoryRanks, pathlynksCategoryFit, recordLines, signedMatches, sourceTurnUnsafe, toldCareerFacts, ownRead, fitOf, styleMeaning, plural, textOf, listOf, idOf, ABOUT, INTENTS, READER_IDS, PAGE_IDS, REFERS_TO, UNDERSTAND_LANGS, draftFields, DecideStrictSchema, UNDERSTAND_HISTORY_CHARS, DECIDE_KNOWN_MAX, DECIDE_PAGE_CHARS, UNDERSTAND_SKILL, UNDERSTAND_PROMPT, UnderstandOutputSchema, UNDERSTAND_TIMEOUT_MS, DECIDE_SKILL, DECIDE_PROMPT, UNDERSTAND_DECIDE_TIMEOUT_MS, STUDENT_TOOLS, CAPABILITY_MANIFEST_SKILL, NEGATION_BEFORE, GUARANTEE_WORD, NOBODY_BEFORE, CONFUSABLE_RE, foldConfusable, NEGATION_AFTER, PAGEANT_TEXT, ADULT_TEXT, GOSSIP_TEXT, withoutPromptNotes, HI_TWO_DIGIT_LATN, HI_TWO_DIGIT_DEVA, PHONE_BASE_WORDS, PHONE_SEP, PHONE_SEP_SPLIT_RE, PHONE_TEEN_RE, PHONE_TENS_RE, SAATH_RE, PHONE_UNIT_RE, last, EMAIL_STOP_RE, maskHashHandles, WEB_QUESTION_MAX_CHARS, GUEST_QUESTION_OPEN, GUEST_QUESTION_CLOSE, cityComesBack, CATALOG_NO_TOOL_TOPIC, GUEST_JUDGE_TIMEOUT_MS, GUEST_PRIVACY_JUDGE_SKILL, GuestJudgeOutputSchema, GUEST_JUDGE_HEDGE_MS, WISH_LEAD, WISH_TAIL, fixListTypos, osaDistance, ORDINAL_POSITIONS, INDIA_NAMED_RE, BARE_SCORE_TARGET, distressAsk, newTermAsk, listReference, FOLLOW_UP_RE, BUDGET_FIT_RE, PRONOUN_ASK_RE, PRONOUN_REF_RE, BARE_COST_ASK_RE, bareWhereOrWay, PRONOUN_COST_ASK_RE, OWN_POSSESSIVE_RE, SITE_NAMED_RE, TOPIC_ASK_RE, TOPIC_SCORE_RE, TOPIC_WORK_RE, LENDING_PERSONAL_RE, EXAM_WORD_RE, ENGLISH_TEST_RE, identityCue, FOLLOW_UP_TOPIC_MAX, BUDGET_FOLLOW_UP_RE, careerTestHint, scoreHint, residencyHint, TALK_CHOICE_RE, KNOWN_UNIVERSITIES, PROGRAMME_PAIR_RE, SIGNED_IN_CARRY, ENGLISH_TAUGHT_RE, STUDY_FACT_RE, TALK_ASKS_RE, asksWhatNext, WANTS_LEAN_RE, MONEY_ASK, SITE_TOOL_ASK, ABROAD_WORDS, comparisonOptions, LIST_REF_ASK_RE, CHEAPEST_ASK, FEE_COST_ASK, DOCS_ASK, LIVING_ASK, TUITION_WORD, FEE_RANGE_MARK, INDIA_LOCAL_RE, SCHOLARSHIP_ASK_RE, SCHOLARSHIP_NAME_RULE, NON_OPTION_NOUN_RE, BETTER_PICK_RE, WHICH_PICK_NOUN_RE, WHICH_PICK_RE, OWN_PLACE_RE, PICK_REF_RE, NAMED_ITEM_WORDS, NAMED_ITEM_BAD_RE, SAME_AS_FULL, SITE_TOOL_TAIL_RE, INSTITUTION_RE, ownCueBefore, SHORT_INSTITUTION_RE, NAMED_ITEM_MAX, OPTION_ASK_RE, PAIR_CUE_RE, NAMED_ADDED_MAX, LIVE_SHORTLIST_TAIL_RE, MAX_STUDENT_TEXT, SHORTLIST_HINT_ROOM, LIVE_RECEIPT_RE, SHORTLIST_WORD_RE, OTHER_RECORD_RE, GUEST_CONTEXT_Q_MAX, LIVE_SHORTLIST_MARK, GUEST_CONTEXT_A_MAX, ACTIVITY_TOPICS, APPLICATION_DOC_RE, APPLICATION_OTHER_PLACE_RE, APPLICATION_NOT_STUDY_RE, APPLICATION_CHANGE_RE, APPLICATION_THIRD_PARTY_RE, isPathlynksTool, PLACE_REF_RE, TALK_JOIN_RE, TALK_OUT_BEFORE_RE, TALK_UNSURE_RE, TALK_OUT_NO_FIRST_RE, TALK_OUT_OVER_RE, TALK_OUT_AFTER_RE, TALK_KIND_AFTER_RE, TALK_HINDI_WORDS, talkParts, TALK_OWN_BUDGET_RE, TALK_MINE_RE, TALK_LIMIT_RE, TALK_NEED_RE, TALK_OTHER_MONEY_RE, TALK_KIND_RE, namesUniversity, TALK_DEFINITION_RE, asksFinalPick, TALK_PICK_WORDS, TALK_PLAN_RE, TALK_NO_RE, TALK_LEAN_SAID_RE, TALK_LEAN_RE, TALK_ALSO_RE, TALK_WISH_RE, TALK_GOOD_RE, COLLEGE_WISH_RE, TALK_FIELD_CHANGE_RE, TALK_GOES_ON_RE, TALK_REPLY_WORDS_RE, DEGREE_WORD_RE, wantsEnglishTaught, GUEST_CONTEXT_MAX_TURNS, carriesEarlierQuestion, COMPARE_Q_RE, CONTINUE_LEAD_RE, PERSONAL_EARLIER_RE, lendingUnsafe, SINGULAR_REF_RE, QUESTION_SHAPE_RE, BARE_REF_RE, PICK_STEP_RE, PICK_CUE_RE, STEP_REF_RE, STEP_ASK_RE, STUDY_SUBJECT_Q_RE, PREP_ASK_RE, hardExamAsk, PREP_DISTRESS_RE, PREP_NOT_EXAM_Q_RE, PREP_EXAM_RE, CARRY_BAD_RE, sensitiveMatter, PREV_Q_CARRY_MAX, STREAM_FRAME_RE, LIST_REF_COMPARE_MAX, LIST_REF_MAX_WORDS, WHICH_ONE_RE, listFrameNoun, listItemsInOrder, HI_DURATION_ASK_RE, SIGN_IN_MENTION, OUTSIDE_FACT, PERSONAL_PROMISE, OUTSIDE_FACT_ALL, INVITE_TEASER, guestNoInviteText, GUEST_GENERAL_PROMPT_TEXT, OWN_NUMBER_DETAIL, joinNames, VIDYSEA_LIST_KEYS, RECALL_TOPICS, SITE_KEPT_RE, askedBack, OWN_DETAIL_RE, hasHiddenChars, EXPLORE_STEER_RE, EXPLORE_QUESTION_FACT_RE, LINK_RE, EXPLORE_PREMISE_RE, EXPLORE_PREMISE_MARK_RE, hasPremiseComma, HINGLISH_MARKER_RE, budgetWordForm, factTopicOf, MESSAGE_TOPICS, QUESTION_TOPICS, EXPLORE_FACT_VALUE_BAD_RE, exploreReasonKnown, EXPLORE_ASKS_WHY_RE, EXPLORE_NAME_OK_RE, EXPLORE_NAME_BAD_RE, EXPLORE_NAME_VERB_RE, EXPLORE_REASON_BAD_RE, HERE_CUE_RE, HERE_AFTER_RE, STUDY_PLACE_RE, INTAKE_NAME_RE, OWN_FIGURE_RE, SENSITIVE_WORD_RE, OWN_OTHER_VERB_RE, ADDRESS_OR_SECRET_RE, NAME_FACT_RE, ownWords, DRAFT_DOCUMENT_SAID, plainStem, SUBJECT_FORM_RE, ASK_PART_RE, COUNTRY_RULED_OUT_RE, ABOVE_SAID_RE, saysBudget, namesProgramme, CONDITION_RE, TALK_CLAUSE_RE, TALK_OTHER_PERSON_RE, TALK_ASKED_OF_ME_RE, TALK_REFUSED_RE, TALK_STAY_RE, TALK_SUBJECT_NO_RE, TALK_DEFINE_RE, TALK_HINDI_LEVELS, INDIA_COLLEGE_RE, TALK_INDIA_CITY_RE, TALK_ABROAD_RE, TALK_INDIA_MOVE_RE, violatesCrisisRules, PERSONAL_ASK_RE, BUDGET_DETAIL_RE, BUDGET_PHRASE_RE, PAGE_FILTER_RE, contactInFigure, COURSE_CONTENT_RE, COURSE_CLAIM_RE, COURSE_PRAISE_RE, COURSE_SECOND_CLAUSE_RE, UNSOURCED_CLAIM_RE, COUNTRY_CLAIM_RE, REASON_CLAIM_RE, OWN_CLAIM_RE, NAME_COMMON_RE, CLASS_SAID_RES, classNumber, CLASS_FACT_RE, searchSeen, asksWhyNothing, THIS_PAGE_RE, PAGE_POINT_RE, ASKS_OF_CARDS_RE, PAGE_FACT_RE, NAMES_CARDS_RE, THING_OF_FACT_RE, FACT_OF_THING_RE, LIST_ASK_RE, SHOW_WORD_RE, WORD_STARTS, SEARCH_THING, WORD_ENDS, SEARCH_WISH, FACT_ASKED_RE, NO_DECISION, LOW_WORDS_RE, POINTS_BACK_RE, PAPERS_QUESTION_RE, PAPER_PLACE_RE, NO_NAME_RE, SAVE_SHORTLIST_ASK, DEFAULT_CONFIG, KB_ANSWER_SKILL, EXPLORE_SKILL, emptyResponse, withoutUnbackedSaveClaims, STUDENT_MESSAGE_MAX, withoutCalmingOpener, resolveUnderstandMode, TURN_BUDGET_MARGIN_MS, DECIDE_MIN_CALL_MS, UNDERSTAND_TURN_TIMEOUT_MS, STUDENT_NODES, StudentTurnInputSchema, salvageCrisisInput, invalidInputError, outcomeLanguage, memoryTurns, lastStudentWords, linkedShortlist, withoutLiveShortlist, siteHelpInScript, plainAdd, guestSignInCopy, guestGateLine, askLang, isStoreOrChangeAsk, GOING_WORDS, SITE_NAMES, bareListReference, ordinalClarifyText, listRefClarifyText, isOwnDeadlineAsk, RECORD_CUE_RE, PATHLYNKS_OWN_DATA_ONLY_TEXT, OWN_APPLICATION_RE, APPLICATION_RECORD_RE, SAVE_ASK_RE, bareNextStep, RECORD_WORD_RE, OWN_VIDYSEA_ONLY_TEXT, OWN_SHORTLIST_RE, TOOL_MESSAGES, guestInviteLines, withOfficialFirst, FEES_ONLY_BUDGET_RE, fewerWeb, trimAtBoundary, balancedParentheses, PATHLYNKS_DEFAULT_TIMEOUT_MS, factListMoreLine, PATHLYNKS_UNAVAILABLE_TEXT, NO_WEB, isQuestTool, QUEST_ON_VIDYSEA_TEXT, NATIVE_LIST_FACT, universityCount, listCountLine, nextStage, SHORTLIST_SEARCH_ADD_TEXT, SHORTLIST_CHAT_CHANGE_TEXT, EXPLICIT_PAGE_REQUEST_RE, SHORTLIST_PROGRAMME_KB_HINT, SHORTLIST_PROGRAMME_HINT, isOfficialWebSource, isForumSource, WEB_SOURCES_MAX, isCompetitorSource, isSearchResultsUrl, isDraftLike, withoutPlatformClaims, EXAM_DATES_CUE, GROUNDED_MIN_CALL_MS, profileAskWithFacts, GROUNDED_TIMEOUT_MAX_MS, onlyALiking, questionsInARow, ownShortlistMeant, DRAFT_SAID_RE, lineShown, NEXT_STEPS, stepShown, SAVING_WORDS, wordsLang, ownShortlist, COST_ASK_RE, pageChips, asksSchoolChoice, ASKS_TO_SEE_RE, GENERAL_MIN_REMAINING_MS, GUEST_WEB_RETRY_MAX_MS, deniesStudent, TYPED_RANGE_KEY, FOLLOW_UP_MAX_CHARS, KbAnswerOutputSchema, MEMORY_DATA_RULE, CoachOutputSchema, EXPLORE_TIMEOUT_MS, EXPLORE_MIN_CALL_MS, ExploreOutputSchema, LINKED_FACTS_DEADLINE_MS, linkedAssessment, type PathlynksToolName, type VidyseaToolName, type NativeListTool, type NativeRead, type ExploreMemory, type PathlynksPort, type PathlynksResult, type RecordRows, type OwnLang, type OwnExplained, type DecideOutput, type UnderstandTurnInput, type DecideTurnInput, type TypedRun, type UnderstandRun, type DecideRun, type UnderstandOutput, type StudentGraphConfig, type GapRecord, type CrisisFlagRecord, type AnonymousCounterKind, type StudentWriteKind, type GuestGateEvent, type UnderstandEvent, type VidyseaReadonlyPort, type GuestJudgeVerdict, type GuestJudgeOutcome, type GuestContextTurn, type NamedKind, type StudyTalk, type TalkTurn, type StudentTurnInput, type DraftAsk, type StudentToolName, type ExploreDraft, type FactTopic, type ExploreVerdict, type MoveTurn, type SeenTurn, type TurnStage, type GuestJudgeReason, type EarlyGuestWork, type FirstWeb, type GuidanceAnswer, type GuidanceNextStep, type LinkedSiteFact, namesPeriod, personalMatter } from "./classify.js";
 import { applicationAskNamesNoEssay } from "./classify.js";
 export { CRISIS_FORBIDDEN_PATTERNS, GUEST_WEB_RETRY_MAX_MS, SHORTLIST_CHAT_CHANGE_TEXT, SHORTLIST_SEARCH_ADD_TEXT, PATHLYNKS_UNAVAILABLE_TEXT, PATHLYNKS_OWN_DATA_ONLY_TEXT, dataPageLang, isOwnDeadlineAsk, pathlynksCategoryFit, STUDENT_TOOLS, EXTRA_INTENTS, INTENTS, RECORDS, UNDERSTAND_TIMEOUT_MS, UNDERSTAND_TURN_TIMEOUT_MS, UNDERSTAND_SKILL, READER_IDS, PAGE_IDS, REFERS_TO, UnderstandOutputSchema, DECIDE_SKILL, UNDERSTAND_DECIDE_TIMEOUT_MS, MOVES, ABOUT, DRAFT_OPS, DRAFT_HOWS, UNDERSTAND_PROMPT, DECIDE_PROMPT, UNDERSTAND_MODE_ENV, resolveUnderstandMode, CAPABILITY_MANIFEST_SKILL, KB_ANSWER_SKILL, isDraftLike, DEFAULT_SEARCH_SCORE_THRESHOLD, PAGEANT_TEXT, GOSSIP_TEXT, ADULT_TEXT, COMPETITOR_SOURCE, isCompetitorSource, GUEST_PRIVACY_JUDGE_SKILL, GUEST_JUDGE_TIMEOUT_MS, GUEST_JUDGE_HEDGE_MS, guestGateLine, guestInviteLines, guestOwnDataSignInText, SITE_HELP_LEAD, siteHelpInScript, isSearchResultsUrl, isStoreOrChangeAsk, isForumSource, signInCopy, guestSignInCopy, GUEST_NO_INVITE_TEXT, GUEST_GENERAL_PROMPT_TEXT, guestNoInviteText, GUEST_CONTEXT_MAX_TURNS, GUEST_CONTEXT_Q_MAX, GUEST_CONTEXT_A_MAX, LIST_REF_CLARIFY_TEXT, fixListTypos, ORDINAL_CLARIFY_TEXT, ordinalClarifyText, bareListReference, listRefClarifyText, FEE_RANGE_MARK, withoutLiveShortlist, withoutPlatformClaims, withoutCalmingOpener, keepAsk, opensWithCorrection, withoutSaveOffer, withoutUnbackedSaveClaims, trimAtBoundary, MAX_STUDENT_TEXT, StudentAuthRequiredError, StudentInputInvalidError, EXPLORE_SKILL, deniesStudent, TURN_STAGES, STUDENT_NODES, LINKED_FACTS_DEADLINE_MS } from "./classify.js";
@@ -178,6 +178,7 @@ import { soundingHint, childWordIn, unnamedTwoAsk as unnamedTwoAskW16 } from "./
 import { girlFieldReply, toldFactsSentence, toldGoalWhy } from "./career-facts.js";
 import { toldPlanNames, toldWhyMore } from "./career-facts.js";
 import { examAsk, examAskCountry, withoutStrayWahi } from "./career-facts.js";
+import { savedPlanChange } from "../tools/catalog.js";
 import { classNumbersIn, gapLengthSaid, isLengthLabel, withoutAssumedClass, withoutTakenGapQuestion } from "../tools/catalog.js";
 import { COUNTRY_OWN_ASK_RES, COUNTRY_VALUE_BAD_RE, PROFILE_ASK_FACT_VETO, TARGET_COUNTRY_KEYS, isLibraryQuestion, isProfileAsk, ASKS_TO_BE_TOLD_RE, NAMES_FACT_RE, asksUnnamedInterest, asksLivingCost, asksCareersOnly, careerFitHint, OTHER_FIELD_QUALIFIERS, WANTS_PICK_RE, fieldChoice, fieldHint, likingBefore, listedOptions } from "./classify.js";
 import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, talkAspect, talkLabel, talkPoints, fitsPage, pageEvidence, pageFiltersLine, pageSummaryText, type SiteSearch } from "../tools/navigate.js";
@@ -932,14 +933,18 @@ async function whyMatchFits(text: string, wanted: ExplainRequest | undefined, st
     : { en: "Your top matches on PathLynks are ", "hi-Latn": "PathLynks par aapke top matches hain: ", hi: "PathLynks पर आपके सबसे ऊपर के मैच हैं: " }[lang] + rows.slice(0, 3).map(([n, d]) => (d === "fit score unavailable" ? n : `${n} (${d})`)).join(", ") + (lang === "hi" ? "।" : ".");
   const under = careers ? [{ en: `PathLynks lists these careers under it: ${careers}.`, "hi-Latn": `PathLynks iske neeche yeh careers dikhata hai: ${careers}.`, hi: `PathLynks इसके नीचे ये करियर दिखाता है: ${careers}।` }[lang]] : [];
   // 26 Dec: how many finished assessments the match rests on, with their names when the site gives all of them.
+  const styleFact = memory?.facts.find((f) => f.source === "pathlynks" && f.key === "assessment_learning_style")?.value;
   const signed = one ? signedAssessments(memory) : undefined, rests = signed && isRow(live) && typeof live.completed === "number" && live.completed !== signed.done ? undefined : signed;
   const reason = matchReason(lang, { one: asksOne, scored, strong, done: rests?.done ?? 0, names: rests && rests.names.length === rests.done ? rests.names : [] });
   // 26 Dec: with many matches at nearly one score the place says little, and one step to try comes with it.
-  const near = one && nearLevel(rows.map(([, d]) => fitOf(d))), trial = one ? "\n" + careerTrial(lang, careersUnder(memory, one[0])[0] ?? one[0]) : "";
+  // 31 Dec (w24 S-25x): the near-level remark is said once in a chat; later replies leave it out.
+  const near = one && !nearSaidBefore(memory?.messages) && nearLevel(rows.map(([, d]) => fitOf(d))), trial = one ? "\n" + careerTrial(lang, careersUnder(memory, one[0])[0] ?? one[0]) : "";
   // 28 Dec: the saved goal is never a reason; it only stands beside the match, and in the question back.
   const place = one && goal ? matchNamed(names, memory, goal) : undefined;
   const q = one ? matchQuestion(lang, one[0], goal, place === undefined ? undefined : place === at ? "same" : { name: names[place]!, place: place + 1 }) : undefined;
-  return { message: [first, ...(near && at! < near.n ? [nearLine(lang, near)] : []), ...under, ...(q?.line ? [q.line] : []), reason].join(" ") + trial, ask: q?.ask ?? CAREER_FIT_QUESTION[lang], page: "pathlynks_career_fit", shown: true, chips: questionChips("results", lang, text) };
+  // 31 Dec (w24 S-25x): with finished assessments, the one result the signed profile holds (the learning style) and where the other findings are.
+  const ownBits = rests && rests.done > 0 ? "\n" + [styleFact !== undefined && rests.names.includes("Learning Style") && Object.prototype.hasOwnProperty.call(LEARNING_STEPS, styleFact) ? ownStyleLine(lang, styleFact) : "", viewReport(lang, false)].filter(Boolean).join(" ") : "";
+  return { message: [first, ...(near && at! < near.n ? [nearLine(lang, near)] : []), ...under, ...(q?.line ? [q.line] : []), reason].join(" ") + trial + ownBits, ask: q?.ask ?? CAREER_FIT_QUESTION[lang], page: "pathlynks_career_fit", shown: true, chips: questionChips("results", lang, text) };
 }
 
 /** What the results or the report mean: each record in plain words and one step to try, all from what was read. */
@@ -954,8 +959,10 @@ async function whatResultsMean(text: string, of: "results" | "report", studentId
     const w = TOLD_CAREERS[lang], told = toldLine(memory, lang, flagged);
     const said = noResultsAgain(memory?.messages, lang, noResultsLine(lang, open > 0 ? { count: open } : undefined) + told, "", text);
     // 31 Dec (w22 S-25): the repeat has no question back; the one button opens the page.
+    // 31 Dec (w24 S-25): the repeat shows the one button, or nothing when the page was shown in the reply before; never the card beside it.
+    const repeat = noResultsRepeated(said);
     return { message: said, page: "pathlynks_assessment", shown: true,
-      ...(noResultsRepeated(said) ? { chips: [NO_RESULTS_CHIP[lang]] } : told ? { ask: w.ask, chips: [{ label: w.chip, ask: w.say }] } : { chips: questionChips("career", lang) }) };
+      ...(repeat ? { chips: knowYourselfShown(memory?.messages) ? [] : [NO_RESULTS_CHIP[lang]] } : told ? { ask: w.ask, chips: [{ label: w.chip, ask: w.say }] } : { chips: questionChips("career", lang) }) };
   }
   const agrees = liveDone === undefined || signed === undefined || liveDone === signed.done;
   const body = isRow(report) ? { summary: shown(report.summary, 500), strengths: shownList(report.strengths, 3).join(", "), grow: shownList(report.areasToGrow, 3).join(", "), next: shown(report.recommendation, 300) } : undefined;
@@ -971,7 +978,8 @@ async function whatResultsMean(text: string, of: "results" | "report", studentId
   let best = "";
   if (top) {
     const close = numbers.length > 1 && top.fit !== undefined && numbers[1]!.fit !== undefined && Number(top.fit) - Number(numbers[1]!.fit) <= 2;
-    best = top.fit !== undefined ? careerFitReason(lang, { name: top.name, fit: top.fit }, close, nearLevel(numbers.map((n) => n.fit))) : { en: `Your first career match is ${top.name}.`, "hi-Latn": `Aapka pehla career match ${top.name} hai.`, hi: `आपका पहला करियर मैच ${top.name} है।` }[lang];
+    const said = nearSaidBefore(memory?.messages); // 31 Dec (w24 S-25x): said once per chat
+    best = top.fit !== undefined ? careerFitReason(lang, { name: top.name, fit: top.fit }, close && !said, said ? undefined : nearLevel(numbers.map((n) => n.fit))) : { en: `Your first career match is ${top.name}.`, "hi-Latn": `Aapka pehla career match ${top.name} hai.`, hi: `आपका पहला करियर मैच ${top.name} है।` }[lang];
     lines.push(best + { en: " It is a place to start exploring, not a verdict.", "hi-Latn": " Yeh dekhna shuru karne ki jagah hai, faisla nahi.", hi: " यह देखना शुरू करने की जगह है, फ़ैसला नहीं।" }[lang]);
   }
   if (step) lines.push(`${lang === "hi" ? "सीखने की शैली" : "Learning style"}: ${styleFact}${lang === "hi" ? "।" : "."} ${styleMeaning(lang, step[0])}`);
@@ -4530,7 +4538,9 @@ const savedPlanOf = (input: StudentTurnInput): SavedPlan | undefined => {
   if (input.mode !== "authenticated" || toldDoubt(input.text)) return undefined;
   const facts = allowedFacts(input).filter((f) => f.value.trim() !== "");
   // 30 Dec (w16 X2 repair): the line is said only when nothing saved contradicts the question: no saved target country other than Germany, no saved level other than the one asked, no other subject in the question.
-  if (facts.some((f) => /countr|destination|target|abroad|place|city|prefer/iu.test(f.key) && countriesInLocalized(f.value).some((c) => c.toLowerCase() !== "germany"))) return undefined;
+  // 31 Dec (w24 S-13): a saved list of targets that includes Germany ("Germany, Canada") is not another place; only a list without Germany contradicts a Germany question.
+  const placeFacts = facts.filter((f) => /countr|destination|target|abroad|place|city|prefer/iu.test(f.key));
+  if (placeFacts.some((f) => countriesInLocalized(f.value).some((c) => c.toLowerCase() !== "germany")) && !placeFacts.some((f) => countriesInLocalized(f.value).some((c) => c.toLowerCase() === "germany"))) return undefined;
   const asked = degreeLevelOf([input.text], []), kept = degreeLevelOf([], facts);
   const level = asked ?? givenLevel(input);
   if (asked !== undefined && kept !== undefined && asked !== kept) return level !== undefined ? { level } : undefined;
@@ -6820,7 +6830,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (known ? ask !== asks : asks === undefined && s.input.mode === "anonymous") nextChips = guideAskChips(ask, s.replyLang ?? "en");
           const own = universityCountries(s.input.text).length === 0 ? "" : withoutNoSourceText(asks === undefined ? message : message.slice(0, message.length - asks.length).trimEnd());
           const { answerBasis: _was, ...rest } = result.response;
-          result = { ...result, response: { ...rest, message: [known ? savedPlanLead(plan, s.replyLang ?? "en") ?? "" : "", own, steps.message, ask ?? ""].filter((x) => x !== "").join("\n\n"),
+          // 31 Dec (w24 S-13): with a saved subject and no other question, the reply ends by offering to change it.
+          result = { ...result, response: { ...rest, message: [known ? savedPlanLead(plan, s.replyLang ?? "en") ?? "" : "", own, steps.message, ask ?? (known && plan.subject !== undefined ? savedPlanChange(s.replyLang ?? "en") : "")].filter((x) => x !== "").join("\n\n"),
             sources: own === "" ? steps.sources : withOfficialFirst(rest.sources, steps.sources.filter((y) => !rest.sources.some((x) => x.id === y.id || x.url === y.url))), answerBasis: "web" as const, ...(own === "" ? { state: "ok" as const } : {}) } };
         }
         const visaCard = hasVisaFundsCard(message);
@@ -7550,7 +7561,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const fixed = unclear || now === undefined ? undefined
         : at === undefined ? toldListText(line, lang, talk, now)
         : at === "beyond" ? (now.length === given.length ? toldBeyondText(line, lang, talk, now) : undefined)
-        : mine !== undefined ? toldWhyText(line, lang, talk, mine.name, mine.reason, why!.text + (whyLink ? "\n\n" + whyLink.line : "")) : undefined;
+        : mine !== undefined ? toldWhyText(line, lang, talk, mine.name, mine.reason, why!.text + (whyLink ? "\n\n" + whyLink.line : ""), why!.straight) : undefined;
       if (fixed !== undefined) return { response: { ...emptyResponse(input, "ok", fixed), ...(whyLink ? { sources: whyLink.sources } : {}) }, selectedTool: tool, claimSourceKinds: [], liveCareerRanking: false, nextChips: toldChips(now!, lang) };
       const own = await within(expertGuidance({ ...input, ownAdvice: true }, priorFlag, resolveReplyLang(detectLanguageOffline(input.text), replyLangs, input.text), false, NO_WEB), Math.min(deps.expertTimeoutMs ?? TOLD_CAREERS_WAIT_MS, TOLD_CAREERS_WAIT_MS));
       if (own === undefined || own === "declined" || own.sources.length > 0) return undefined;
@@ -7784,15 +7795,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const ideas = told ? toldCareerItems((input.memory?.facts ?? []).filter((f) => !sourceTurnUnsafe(f.value)), savedGoal(input.memory), lang, input.text) : undefined;
         const end = told + (ideas ? "\n\n" + toldIdeasBlock(lang, ideas) : "") + tail + (told && "\n\n" + (ideas ? TOLD_IDEAS_ASK[lang] : TOLD_CAREERS[lang].ask));
         // the short "nothing has changed" reply has no card text above it, so it keeps the page line with its name
-        const message = noResultsAgain(input.memory?.messages, lang, (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - end.length) + end, (link ? "\n\n" + link.line : ""), input.text);
-        const again = evidence.none && noResultsRepeated(message);
+        const message = noResultsAgain(input.memory?.messages, lang, (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - end.length) + end, "", input.text);
+        const again = evidence.none && noResultsRepeated(message), shownBefore = knowYourselfShown(input.memory?.messages);
         const check = input.auth.tenantId === "pathlynks-preprod" && evidence.assessmentCheck;
         const liveAssessment = input.auth.tenantId==="pathlynks-preprod" && evidence.verified;
         if (liveAssessment && deps.blockPortalJourney) return done("I couldn't verify this student session. Please sign in again.");
-        return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [], ...(check ? {assessmentCheck:check} : {}) },
+        return { response: { ...emptyResponse(input, "ok", message), sources: (again ? undefined : link?.sources) ?? [], ...(check ? {assessmentCheck:check} : {}) },
           ...(liveAssessment ? {livePortalResult:"assessment" as const} : {}), selectedTool: tool, claimSourceKinds: [],
           // Nothing was read, or no assessment is finished yet, so no chip asks about a result again.
-          ...(evidence.verified && !evidence.none ? {} : {nextChips:again ? [NO_RESULTS_CHIP[lang]] : ideas ? toldChips(ideas, lang) : told ? [{ label: TOLD_CAREERS[lang].chip, ask: TOLD_CAREERS[lang].say }] : questionChips("career",ownLang(input.text))}) };
+          ...(evidence.verified && !evidence.none ? {} : {nextChips:again ? (shownBefore ? [] : [NO_RESULTS_CHIP[lang]]) : ideas ? toldChips(ideas, lang) : told ? [{ label: TOLD_CAREERS[lang].chip, ask: TOLD_CAREERS[lang].say }] : questionChips("career",ownLang(input.text))}) };
       }
       const choice = tool === "pathlynks_year_plan" && /extra[ -]?curricular/i.test(input.text)
         ? ["quest_extracurriculars","Saved activities","Saved activities","सहेजी गई गतिविधियाँ"]
@@ -7820,7 +7831,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const moreLine = factListMoreLine(list, lang);
         const link = page ? renderDataPageLink(page, lang) : undefined;
         // 15 Dec (reply shape): the own career-match list gets one reason from its rows, one question and the top names as chips; never on a stress or crisis turn.
-        const shape = pageTool === "pathlynks_career_fit" && !stressSignal(input.text) && crisisGuard(input.text).level === "none" ? careerFitShape(list.rows, lang) : undefined;
+        const shape = pageTool === "pathlynks_career_fit" && !stressSignal(input.text) && crisisGuard(input.text).level === "none" ? careerFitShape(list.rows, lang, nearSaidBefore(input.memory?.messages)) : undefined;
         const head = [factCfg.title[lang], ...list.rows.map((r) => `- ${r}`), ...moreLine].join("\n");
         // The page link comes before the reason and the question, so the question is the last line.
         const linkPart = link ? `\n\n${link.line}` : "";
@@ -8631,7 +8642,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const savedRead = port && !deps.blockPortalJourney ? await within(Promise.resolve().then(() => port.getSavedCareers(input.auth.studentId)).catch(() => undefined), deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS) : undefined;
     const saved = !port ? undefined : savedRead?.status === "ok" ? savedRead.data.length : "unread" as const;
     const ids = activityFirst ? ["page_quest", done ? "my_matches" : "page_assessments"] : ["career_library", done ? "my_matches" : "page_assessments"];
-    const pages = openableTools("pathlynks").filter((p) => ids.includes(p.id)).sort((a, b) => (activityFirst ? ids.indexOf(a.id) - ids.indexOf(b.id) : ids.indexOf(b.id) - ids.indexOf(a.id)));
+    const pages = openableTools("pathlynks").filter((p) => ids.includes(p.id) && !(p.id === "page_assessments" && knowYourselfShown(input.memory?.messages))).sort((a, b) => (activityFirst ? ids.indexOf(a.id) - ids.indexOf(b.id) : ids.indexOf(b.id) - ids.indexOf(a.id)));
     const card = toolCardsUi(pages, lang, false);
     return { result: movedReply(input, monthPlanText(lang, first, signed?.done, activity === true, recent.map((x) => x.a), { activityFirst, period: namesPeriod(t.typed), ...(saved === undefined ? {} : { saved }), named: toldPlanNames(recent.map((x) => x.a)) }),
       { selectedTool: "navigate_steps", livePortalResult: "activity", ...(savedRead?.status === "ok" ? { recordRead: true as const } : {}), ...(card ? { cardUi: card } : {}) }) };
@@ -9308,7 +9319,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * 15 Dec (reply shape): the reason line and the top-name chips of the own career-match list. Only rows with a name that passes `safeNextStep` as an option
    * and a numeric fit count; undefined when none does. The names are the chips (label = ask), at most 3.
    */
-  function careerFitShape(rows: readonly string[], lang: "en" | "hi-Latn" | "hi"): { reason?: string; chips: { label: string; ask: string }[] } | undefined {
+  function careerFitShape(rows: readonly string[], lang: "en" | "hi-Latn" | "hi", said = false): { reason?: string; chips: { label: string; ask: string }[] } | undefined {
     const seen = new Set<string>();
     const parsed = rows.map((r) => {
       const name = r.split(" — ")[0]!.trim();
@@ -9325,7 +9336,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const top = parsed[0]!;
     const topOk = safeNextStep({ options: [top.name] }, lang, opts).options.length > 0;
     const close = parsed.length > 1 && Number(top.fit) - Number(parsed[1]!.fit) <= 2;
-    return { ...(topOk ? { reason: careerFitReason(lang, top, close, nearLevel(parsed.map((r) => r.fit))) } : {}), chips: ok.map((r) => ({ label: r.name, ask: r.name })) };
+    return { ...(topOk ? { reason: careerFitReason(lang, top, close && !said, said ? undefined : nearLevel(parsed.map((r) => r.fit))) } : {}), chips: ok.map((r) => ({ label: r.name, ask: r.name })) };
   }
 
   /**

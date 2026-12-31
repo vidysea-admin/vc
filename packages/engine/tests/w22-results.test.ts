@@ -65,7 +65,7 @@ test("w22 S-25 turn 2: the repeat is short, has no question back, and carries on
     assert.ok(b.m.length < first.m.length, `${lang} shorter`);
     assert.equal(b.chips.length, 1, `${lang}: ${JSON.stringify(b.chips)}`);
     assert.match(b.chips[0]!.label, /Know Yourself/u);
-    assert.equal(b.sources.length, 1);
+    assert.equal(b.sources.length, 0, "w24: the button, not the page card as well");
   }
 });
 

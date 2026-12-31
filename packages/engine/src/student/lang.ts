@@ -1295,6 +1295,12 @@ export function nearLevel(fits: readonly (string | undefined)[]): NearLevel | un
   return n >= 4 ? { n, low: fits[n - 1]!, high: fits[0]! } : undefined;
 }
 const nearRange = ({ low, high }: NearLevel, to: string): string => (low === high ? high : `${low} ${to} ${high}`);
+/** 31 Dec (w24 S-25x): the "nearly level" remark is said once in a chat; true when an earlier reply of this chat already said it (any of the three languages). */
+export const nearSaidBefore = (messages: readonly { role?: string; text: string }[] | undefined): boolean =>
+  (messages ?? []).some((m) => m.role !== "user" && /nearly level|lagbhag barabar hain|लगभग बराबर हैं/u.test(m.text));
+/** 31 Dec (w24 S-25x): the learning style the signed profile holds, as one line for the "why this match" reply; the other reports' findings are only in My Report. */
+export const ownStyleLine = (lang: "en" | "hi-Latn" | "hi", style: string): string =>
+  ({ en: `Your Learning Style result is ${style}.`, "hi-Latn": `Aapka Learning Style result ${style} hai.`, hi: `आपका Learning Style नतीजा ${style} है।` })[lang];
 /** Beside one match of such a list: its place is no reason. */
 export const nearLine = (lang: "en" | "hi-Latn" | "hi", near: NearLevel): string => ({
   en: `Your top ${near.n} matches are nearly level (fit ${nearRange(near, "to")}), so its place says little.`,
@@ -1530,6 +1536,13 @@ const NO_RESULTS_PLAIN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Obje
 });
 /** 31 Dec (w22 S-25): the repeat of the "none finished" answer (the short forms above), so the question back can go and the one button can come instead. */
 export const noResultsRepeated = (reply: string): boolean => (["en", "hi-Latn", "hi"] as const).some((l) => reply.startsWith(NOTHING_NEW[l]) || reply.startsWith(NO_RESULTS_PLAIN[l]));
+/** 31 Dec (w24 S-25): did the reply before this one already show the Know Yourself page, as a card (its address is in the text) or as the one button of a repeated "none finished" answer? Read back through the chat, so the page is never shown twice in a row. */
+export function knowYourselfShown(messages: readonly { role: string; text: string }[] | undefined): boolean {
+  const replies = (messages ?? []).filter((m) => m.role === "assistant").map((m) => m.text);
+  let shown = false;
+  for (const r of replies) shown = /https?:\/\/\S*\/know-yourself/i.test(r) || (noResultsRepeated(r) && !shown);
+  return shown;
+}
 /** 31 Dec (w22 S-25): the one button of the repeated answer: it says what it opens. Hindi and Hinglish not human-vetted. */
 export const NO_RESULTS_CHIP: Readonly<Record<"en" | "hi-Latn" | "hi", { label: string; ask: string }>> = Object.freeze({
   en: { label: "Open Know Yourself", ask: "Open Know Yourself" },
@@ -1651,7 +1664,9 @@ export function toldBeyondText(none: string, lang: "en" | "hi-Latn" | "hi", earl
   return `${toldOpening(none, lang, earlier)}\n\n${TOLD_BEYOND[lang](items.length)}\n\n${items.map((i) => `- ${i.name}: ${i.reason}`).join("\n")}\n\n${TOLD_LIST_ASK[lang]}`;
 }
 /** "Why does the first one fit me?" answered from the line itself: the name and the reason the list gave, then what that work is (when the table has it) and one question. */
-export function toldWhyText(none: string, lang: "en" | "hi-Latn" | "hi", earlier: readonly { role?: string; text: string }[], name: string, reason: string, more: string | undefined): string {
+export function toldWhyText(none: string, lang: "en" | "hi-Latn" | "hi", earlier: readonly { role?: string; text: string }[], name: string, reason: string, more: string | undefined, straight?: boolean): string {
+  // 31 Dec (w24 S-WN): a straight answer (the goal line) carries its own lead; the circular "is on the list for this reason: this is the goal you saved" is not said.
+  if (straight && more) return `${toldOpening(none, lang, earlier)}\n\n${more}\n\n${TOLD_WHY_MORE[lang]}`;
   return `${toldOpening(none, lang, earlier)}\n\n${TOLD_WHY_LEAD[lang](name, reason)}${more ? ` ${more}` : ""}\n\n${TOLD_WHY_MORE[lang]}`;
 }
 export const TOLD_CAREERS_HINT =
@@ -2650,9 +2665,10 @@ export const REMEMBER_LINES = Object.freeze({
 });
 /** 23 Dec: "what was my budget?" when it is not among the saved details. */
 const DETAIL_NOT_SAVED: ByLang = lines(
-  "I have nothing saved yet for {label}. What would you like me to note? Tell me here and I will ask before saving it. If it already waits for your OK, it is under \"What I remember\".",
-  "{label} के लिए अभी कुछ सेव नहीं है। आप क्या नोट करवाना चाहेंगे? यहीं बताइए, सेव करने से पहले आपसे पूछा जाएगा। अगर वह आपकी मंज़ूरी के इंतज़ार में है, तो \"What I remember\" में देखिए।",
-  "{label} ke liye abhi kuch save nahi hai. Aap kya note karwana chahenge? Yahin bataiye, save karne se pehle aapse poocha jayega. Agar woh aapke OK ke intezaar mein hai, to \"What I remember\" mein dekhiye.");
+  // 31 Dec (w24 S-28): it says plainly that nothing is kept, then gives one next step; it no longer asks the student what to note.
+  "I have nothing saved yet for {label}. If you want it kept, tell me here and I will ask before saving it; anything that waits for your OK is under \"What I remember\".",
+  "{label} के लिए अभी कुछ सेव नहीं है। अगर इसे रखना चाहते हैं, तो यहीं बताइए, सेव करने से पहले आपसे पूछा जाएगा; जो आपकी मंज़ूरी के इंतज़ार में है, वह \"What I remember\" में है।",
+  "{label} ke liye abhi kuch save nahi hai. Agar ise rakhna chahte hain, to yahin bataiye, save karne se pehle aapse poocha jayega; jo aapke OK ka intezaar kar raha hai, woh \"What I remember\" mein hai.");
 const THAT_DETAIL: ByLang = lines("that detail", "उस जानकारी", "Us detail");
 const OTHER_DETAIL: ByLang = lines(" and the other detail", " और दूसरी जानकारी", " aur doosri detail");
 /** One line for every asked detail that is not saved (24 Dec, S-28: two almost equal lines stood under each other). A detail with no label of its own is "the other detail" beside a named one. */
