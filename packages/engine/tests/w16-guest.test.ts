@@ -261,6 +261,10 @@ test("w28 T-09 (review): a student already in class 11, or one who asks whether 
     for (const lang of L3) assert.equal(streamLeanReply(q, lang), undefined, q);
   for (const q of ["11th mein science lu ya commerce, mujhe business pasand hai", "Science or commerce in class 11? I like business", "11वीं में साइंस लूँ या कॉमर्स? मुझे बिज़नेस में रुचि है"]) for (const lang of L3) assert.ok(streamLeanReply(q, lang), q);
 });
+test("w28 T-09 (second review): class 11 as the class to come and a plain word about maths still get the card; a question about maths does not", () => {
+  for (const q of ["11th mein padhne ke liye science ya commerce, mujhe biology pasand hai", "I can do maths easily and like engineering, science or commerce?", "I like engineering, can I do science or commerce?"]) for (const lang of L3) assert.ok(streamLeanReply(q, lang), q);
+  for (const q of ["main 11th mein padhta hoon, science ya commerce, mujhe biology pasand hai", "11th mein padh rahi hoon, science ya commerce, mujhe biology pasand hai", "I like business, science or commerce? can I do maths", "I like business, science or commerce? is maths needed"]) for (const lang of L3) assert.equal(streamLeanReply(q, lang), undefined, q);
+});
 test("w28 T-09 (review): biology with hard maths is not sent towards maths", () => {
   for (const lang of L3) { const r = streamLeanReply("Science or commerce, I like biology but maths is hard for me", lang)!; assert.doesNotMatch(r.text, /PCMB|पीसीएमबी/u, r.text); assert.match(r.text, /PCB is physics|PCB mein physics|पीसीबी में फ़िज़िक्स/u, r.text); assert.equal(lines(r.text).length, 2); }
   assert.match(streamLeanReply("Science or commerce? I love biology", "en")!.text, /PCMB/u);

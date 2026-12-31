@@ -3489,8 +3489,8 @@ function apsReadyAsk(lang: Lang): { ask: string; chips: { label: string; ask: st
   return { ask, chips };
 }
 /** 31 Dec (w28 review, S-13): a test the student has named; "language requirements" alone names none. */
-const NAMED_TEST = /(?<![\p{L}\p{M}])(?:ielts|toefl|pte|duolingo|testdaf|goethe|dsh|dsd|(?:english|german)\s+(?:language\s+)?test)(?![\p{L}\p{M}])|आईईएलटीएस|टोफेल|(?:अंग्रेज़ी|अंग्रेजी|जर्मन)\s+(?:भाषा\s+)?(?:का\s+)?टेस्ट/iu;
-const NAMED_APS = /(?<![\p{L}\p{M}])aps(?![\p{L}\p{M}])|एपीएस/iu;
+const NAMED_TEST = /(?<![\p{L}\p{M}])(?:ielts|toefl|pte|duolingo|testdaf|telc|oet|cambridge|goethe|dsh|dsd|german\s+[abc][12]|(?:english|german)\s+(?:language\s+)?test)(?![\p{L}\p{M}])|आईईएलटीएस|टोफेल|(?:अंग्रेज़ी|अंग्रेजी|जर्मन)\s+(?:भाषा\s+)?(?:का\s+)?टेस्ट/iu;
+const NAMED_APS = /(?<![\p{L}\p{M}])a[.\s]?p[.\s]?s(?![\p{L}\p{M}])|ए\.?\s?पी\.?\s?एस/iu;
 /** The one question still open under our own Germany documents or steps, never one the student has already answered: which test (only when the model's buttons were about a test), else the APS certificate; undefined when both were
  *  spoken of. `told` = the student's own messages and saved details. */
 export function docsOpenAsk(told: string, testButtons: boolean, lang: Lang): { ask: string; chips: { label: string; ask: string }[] } | undefined {

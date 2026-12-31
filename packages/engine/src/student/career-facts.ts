@@ -1197,7 +1197,7 @@ const LEAN_MATHS = wordSet("math maths mathematics गणित मैथ मै
 const LEAN_NEG = wordSet("not dont no never nahi nahin nhi नहीं नही"), LEAN_WEAK = wordSet("weak kamzor kamjor hard difficult tough mushkil kathin bad poor hate कमज़ोर कमजोर मुश्किल कठिन");
 const LEAN_GOOD = wordSet("good strong great love like enjoy best achha accha achhi acchi acha pasand psand अच्छा अच्छी अच्छे पसंद"), LEAN_OKAY = wordSet("okay ok fine average decent theek thik thaak thak aata aati ठीक ठाक आता आती");
 const LEAN_WANT = wordSet("likes loves enjoying interest interests interested intrest intrested passion passionate fond keen drawn want wanna become becoming be pasnd shauk shouk ruchi banna banne chahta chahti chahte रुचि रूचि शौक दिलचस्पी इंटरेस्ट बनना बनने चाहता चाहती चाहते");
-const LEAN_FILL = wordSet("i im ive am me my a an the to of in at on for is are it do does have has which what one should would shall take choose pick go select opt stream streams subject subjects better right help please pls hi hello so very really quite also too more most feel think own start run study work career " +
+const LEAN_FILL = wordSet("can easily i im ive am me my a an the to of in at on for is are it do does have has which what one should would shall take choose pick go select opt stream streams subject subjects better right help please pls hi hello so very really quite also too more most feel think own start run study work career " +
   "mujhe mujhko muje main mai mein me mere mera meri ko ka ki ke k hai h hain hoon hun hu hoo ho lu lun loon lo le lena leni lene chunu chunun chunna chuno chunna kya kaun kaunsa kaunsi konsa konsi kon si sa sahi rahega rahegi chahiye karu karun karna karne karni hota hoti lagta lagti lagte bahut bohot bahot bht thoda thodi zyada jyada bhi hi toh to apna apni khud shuru batao bataiye bata do liye se whether unsure " +
   "मैं मै मुझे मुझको मेरा मेरी मेरे को का की के में है हैं हूँ हूं हू हो से लूँ लूं लू लेना लेनी लेने ले लो चुनूँ चुनूं चुनना क्या कौन कौनसा कौनसी सा सी सही रहेगा रहेगी चाहिए करूँ करूं करना करने करनी होता होती लगता लगती बहुत थोड़ा थोड़ी ज़्यादा ज्यादा भी ही तो अपना अपनी खुद शुरू बताओ बताइए लिए");
 type LeanKind = "business" | "tech" | "bio";
@@ -1214,9 +1214,13 @@ const LEAN_INTERESTS: ReadonlyArray<{ kind: LeanKind; words: ReadonlySet<string>
   { kind: "bio", words: wordSet("medicine medical mbbs doctor nursing pharmacy मेडिकल मेडिसिन डॉक्टर डाक्टर नर्सिंग फार्मेसी"), label: { en: "medicine", hl: "medicine", hi: "मेडिसिन" } },
 ];
 type LeanMaths = "good" | "okay" | "weak" | "unsaid";
-const LEAN_IN_11 = /(?<![\p{L}\p{M}\d])(?:(?:i\s?a?'?m|already|studying|currently)\s+(?:already\s+)?(?:in\s+)?(?:an?\s+)?(?:class\s+)?11(?:th)?|after\s+(?:class\s+)?11(?:th)?|(?:class\s+)?11(?:th)?(?:\s+class)?\s+(?:(?:mein|me|main|ka|ki)\s+(?:student\s+)?(?:hoon|hun|hu|hoo|hon|padh\w*)|ke\s+baad)|(?:कक्षा\s+)?11(?:वीं|वी)?(?:\s+कक्षा)?\s+(?:(?:में|का|की)\s+(?:छात्र\s+|छात्रा\s+)?(?:हूँ|हूं|हू|पढ[\p{L}\p{M}]*)|के\s+बाद))(?![\p{L}\p{M}\d])/u;
+const LEAN_IN_11 = /(?<![\p{L}\p{M}\d])(?:(?:i\s?a?'?m|already|studying|currently)\s+(?:already\s+)?(?:in\s+)?(?:an?\s+)?(?:class\s+)?11(?:th)?|after\s+(?:class\s+)?11(?:th)?|(?:class\s+)?11(?:th)?(?:\s+class)?\s+(?:(?:mein|me|main|ka|ki)\s+(?:student\s+)?(?:hoon|hun|hu|hoo|hon|padh(?:t[aie]|\s+(?:rah|rh)[aie]))|ke\s+baad)|(?:कक्षा\s+)?11(?:वीं|वी)?(?:\s+कक्षा)?\s+(?:(?:में|का|की)\s+(?:छात्र\s+|छात्रा\s+)?(?:हूँ|हूं|हू|पढ[\p{L}\p{M}]*)|के\s+बाद))(?![\p{L}\p{M}\d])/u;
 /** A part that asks about maths ("kya business ke liye maths chahiye") instead of telling something about the student. */
-const LEAN_ASKS = wordSet("kya is do does should will can chahiye क्या चाहिए");
+const LEAN_ASKS = wordSet("kya chahiye क्या चाहिए"), LEAN_AUX = wordSet("is do does should will can"), LEAN_SAYER = wordSet("i we math maths mathematics");
+function leanAsks(p: readonly string[]): boolean {
+  const k = p.findIndex((y) => LEAN_AUX.has(y));
+  return p.some((y) => LEAN_ASKS.has(y)) || (k >= 0 && !(k > 0 && LEAN_SAYER.has(p[k - 1]!)));
+}
 /** What a science-or-commerce message says about the student: the one kind of interest, its names, and how they put their maths. undefined = not this ask, or not sure. */
 function streamLean(question: string): { kind: LeanKind; labels: Words[]; maths: LeanMaths } | undefined {
   if (question.length > 200) return undefined;
@@ -1245,7 +1249,7 @@ function streamLean(question: string): { kind: LeanKind; labels: Words[]; maths:
       if ((no && weak) || !saysMaths || liked.length > 0) return undefined;
       maths = "weak"; negated = true; continue;
     }
-    if (saysMaths && !okay && !good && !p.some((y) => LEAN_WANT.has(y)) && p.some((y) => LEAN_ASKS.has(y))) return undefined;
+    if (saysMaths && !okay && !good && !p.some((y) => LEAN_WANT.has(y)) && leanAsks(p)) return undefined;
     if (saysMaths && maths !== "weak") maths = okay ? "okay" : good || p.some((y) => LEAN_WANT.has(y)) ? "good" : maths;
     if ((saysMaths || liked.length > 0) && !okay && !good && !p.some((y) => LEAN_WANT.has(y))) bare = true;
     for (const i of liked) found.add(i);

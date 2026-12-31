@@ -6905,7 +6905,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             // The question fits the buttons the model had (a language test) or, with none, asks about the APS certificate the list names; its buttons are ours. A test or an APS certificate already spoken of is not asked about (review).
             const intakeAgain = langAsk === undefined && ask !== undefined && ask === asks && ASKS_INTAKE.test(ask) && anySavedIntake(s.input) !== undefined;
             const lost = intakeAgain || ask === undefined && langAsk === undefined && s.input.mode === "authenticated" ? docsOpenAsk(allTold(s.input), !intakeAgain && (modelChips?.some((c) => /ielts|toefl|german|language|test|आईईएलटीएस|टोफेल|जर्मन|भाषा/iu.test(`${c.label} ${c.ask}`)) ?? false), s.replyLang ?? "en") : undefined;
-            if (lost || intakeAgain) nextChips = lost?.chips;
+            // 31 Dec (review): a reply that ends without a question has no buttons left over from the question that was cut.
+            if (lost || intakeAgain || (ask === undefined && langAsk === undefined)) nextChips = lost?.chips;
             result = { ...result, response: { ...result.response, message: [known ? savedPlanLead(plan, s.replyLang ?? "en") ?? "" : "", docs.message, (intakeAgain ? undefined : ask) ?? lost?.ask ?? ""].filter((x) => x !== "").join("\n\n"),
               // 29 Dec (S-13): the list is our own text from official pages, so only those pages are shown; the model's web pages belonged to the text it wrote, which is gone.
               sources: docs.sources } };
