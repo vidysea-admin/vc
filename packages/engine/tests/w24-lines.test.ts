@@ -106,3 +106,9 @@ test("w24 lines: a whole Hinglish science-or-commerce turn loses the stray Wahi 
   assert.match(o.message, /Science stream mein engineering/u, o.message);
   assert.equal((o.message.match(/Maths ke baare mein:/gu) ?? []).length, 1);
 });
+
+// ---- fault 5: the sports coaching institute is named in Hindi before its short form ----
+test("w24 lines: the Hindi sports reply names the coaching institute in full beside NSNIS", async () => {
+  const o = await guest("खेल में करियर कैसे बनाएं?", { partner: "pathlynks-preprod", decide: true, page: PAGE });
+  assert.match(o.message, /नेताजी सुभाष राष्ट्रीय खेल संस्थान, पटियाला \(NSNIS\)/u, o.message);
+});
