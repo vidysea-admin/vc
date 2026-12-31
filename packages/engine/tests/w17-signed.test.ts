@@ -483,13 +483,13 @@ test("w31 review 8: two different windows cover both months; 'not due', a second
   assert.equal(ownDueAsk("Which of my applications are due this month and when?"), "month");
   for (const text of ["Which of my Oxford applications are due this month?", "Which of my applications in Germany are due this month?", "Is my Oxford application due this month?"]) {
     const r = await live({ text, facts });
-    assert.match(r.message, /can't match the name/u, `${text}\n${r.message}`);
+    assert.match(r.message, /couldn't match your words/u, `${text}\n${r.message}`);
     assert.match(r.message, /25 Oct 2026/u, `${text}\n${r.message}`);
     assert.doesNotMatch(r.message, /Oxford|Germany/u, r.message);
   }
   for (const text of ["Which of my applications are due this month?", "Which of my applications are due in the next month?", "How many of my open applications are due this month?", "Which of my university applications are due this month?", "Which of my applications have a deadline in October?", "meri kaunsi applications is mahine due hain?", "Which of my applications to universities are due this month?", "are any of my applications due in this month", "Is my Kassel application due this month?"]) {
     const r = await live({ text, facts });
-    assert.doesNotMatch(r.message, /can't match the name|nahi mila/u, `${text}\n${r.message}`);
+    assert.doesNotMatch(r.message, /couldn't match your words|nahi mili/u, `${text}\n${r.message}`);
   }
 });
 test("w31 review 9: a removal with a second request is not answered with the removal alone; two names stay a removal", () => {
@@ -516,4 +516,23 @@ test("w31 review 12: after such a message the human-counsellor ask gets the cari
     assert.match(r.message, /112/u, tag);
     assert.equal(r.q, 1, tag);
   }
+});
+test("w31 review 13: threats, beating, teasing and mocking are told harm in three languages; pressure, a worry, a subject or thanks is not", () => {
+  for (const text of ["someone is threatening to leak my photos", "he leaked my photos", "bullies keep hitting me", "I am being cyberbullied", "they body shame me", "mujhe roz maarte hain", "mujhe chidhate hain", "mujhe sab chidate hain", "mujhe classmates sata rahe hain", "mujhe touch kiya", "mera bullying hota hai", "मेरे साथ बुलिंग होती है", "मुझे सब चिढ़ाते हैं", "मुझे मारते हैं", "मुझे डराते हैं", "मेरा मज़ाक उड़ाते हैं",
+    "exam ke time bacche mujhe tang karte hain", "ghar wale mujhse zabardasti shaadi karwa rahe hain", "I was touched by a teacher", "I got beaten at school"]) assert.equal(toldHurt(text), true, text);
+  for (const text of ["mere parents mujhe zabardasti doctor banana chahte hain", "मुझे जबरदस्ती इंजीनियरिंग में डाल रहे हैं", "mujhe zabardasti padhna padta hai", "mujhe homework pareshan karta hai", "mujhe physics tang karti hai", "mujhe yeh topic pareshan kar raha hai", "mujhe ielts ka tension pareshan karta hai", "mujhe maths ki chinta tang karti hai", "mujhe fees ki chinta pareshan karti hai", "mujhe scholarship chhoot ke baare mein batao", "exam mujhe darata hai",
+    "I am touched by your help", "I feel touched, thank you", "I feel threatened by the competition in JEE", "I am teased by the idea of studying abroad", "I am getting harassed by exam stress", "I keep getting bullied by my own doubts", "it hit me that I like biology", "my friend beat me in the race", "mujhe chhuti chahiye", "मुझे मार्क्स की चिंता है", "मुझे मार्गदर्शन चाहिए", "mujhe marketing pasand hai", "mere marks kam hain", "mujhe march mein apply karna hai"]) assert.equal(toldHurt(text), false, text);
+});
+test("w31 review 14: an adjective is no name, a two-letter country is, and a university that starts with a verb stays a removal", async () => {
+  const facts: Fact[] = [APPS];
+  for (const text of ["Which of my incomplete applications are due this month?", "which of my urgent applications are due this month", "which of my shortlisted applications are due this month", "which of my applications are due for submission this month"]) {
+    const r = await live({ text, facts });
+    assert.doesNotMatch(r.message, /couldn't match your words/u, `${text}\n${r.message}`);
+    assert.match(r.message, /25 Oct 2026/u, `${text}\n${r.message}`);
+  }
+  const uk = await live({ text: "Which of my UK applications are due this month?", facts });
+  assert.match(uk.message, /couldn't match your words/u, uk.message);
+  assert.equal(ownDueAsk("which of my applications are due this month and the next?"), "two_months");
+  assert.equal(ownDueAsk("my applications due this month and then some advice"), undefined);
+  for (const text of ["remove Fulda and Open University from my shortlist", "remove Open University from my shortlist"]) assert.equal(shortlistRemoveAsk(text), true, text);
 });
