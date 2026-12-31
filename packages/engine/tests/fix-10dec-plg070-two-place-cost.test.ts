@@ -207,7 +207,7 @@ test("24 Dec: a comparison that names a level gets the official yearly tuition; 
   assert.match(done, /master's students:\nUK: £9,000–£30,000/u, done);
   const none = await guest()("Compare the cost of a masters in Germany and Australia");
   assert.match(none.response.message ?? "", /Germany: state universities mostly charge no tuition, only a semester contribution of €70–€430;[^\n]*€1,500 a semester[^\n]*\(DAAD, checked 24 Dec 2026\)\nAustralia: no range is published; two examples/u);
-  assert.deepEqual(none.response.sources.filter((x) => x.id.startsWith("fees-")).map((x) => new URL(x.url!).hostname), ["www.daad.de", "search.studyaustralia.gov.au", "search.studyaustralia.gov.au"]);
+  assert.deepEqual(none.response.sources.filter((x) => x.id.startsWith("fees-")).map((x) => new URL(x.url!).hostname), ["www.daad.de", "eurydice.eacea.ec.europa.eu", "search.studyaustralia.gov.au", "search.studyaustralia.gov.au"]);
   // 28 Dec: a bachelor's ask gets its own example, a Hinglish ask gets the same line in Hinglish, and an MBA ask gets no IT degree as a stand-in.
   assert.match((await guest()("Compare the cost of a bachelor's in Canada and Australia")).response.message ?? "", /Australia: no range is published; one example for a Bachelor of IT \(other subjects differ\): University of Canberra AUD 38,000 /u);
   assert.match((await guest()("Canada ya Australia, masters ka kharcha kahan kam hai?")).response.message ?? "", /Australia: koi range nahi hai; Master of IT ke do udaharan \(doosre subjects ki fees alag\): Southern Cross University AUD 26,000 /u);
@@ -231,7 +231,7 @@ test("28 Dec (S-24): an ask with no level, answered for one level, gets that lev
   const one = await guest("I would lean towards Ireland, since most bachelor's degrees there are taught in English. Germany has strong technical universities.")(ask), m = one.response.message ?? "";
   assert.match(m, /bachelor's students \(not medicine\):\nGermany: state universities mostly charge no tuition[^\n]*\nIreland: €10,300–€29,000/u, m);
   assert.match(m, /\nGermany: about ₹[\d.]+ lakh; most state universities fit[^\n]*\nIreland: about ₹[\d.]+ lakh; /u, m);
-  assert.deepEqual(one.response.sources.filter((x) => x.id.startsWith("fees-")).map((x) => new URL(x.url!).hostname), ["www.daad.de", "www.educationinireland.com"]);
+  assert.deepEqual(one.response.sources.filter((x) => x.id.startsWith("fees-")).map((x) => new URL(x.url!).hostname), ["www.daad.de", "eurydice.eacea.ec.europa.eu", "www.educationinireland.com"]);
   assert.match((await guest("I would lean towards Ireland. Germany is still worth comparing for your bachelor's. Have you checked which Irish universities offer the course you want at bachelor's level?")(ask)).response.message ?? "", /bachelor's students \(not medicine\)/u);
   assert.match((await guest("I would lean towards Ireland for a master's in computer science. Germany has strong technical universities.")(ask)).response.message ?? "", /master's students:\nGermany: [^\n]*\nIreland: €12,000–€40,000/u);
   for (const reply of ["I would lean towards Ireland. Germany has strong technical universities.", "Ireland teaches most bachelor's and master's degrees in English. Germany has strong technical universities.",
@@ -324,7 +324,7 @@ test("25 Dec: a budget with a level says per country whether one year's fees fit
   // 27 Dec (T-23, both graders: too dense): the sum and the fit stand in one block after the fees, one line per country, and nothing is said twice.
   const t23 = await say(T23);
   // 30 Dec (w19, T-23): the MBA ask of the UK and Canada has its verdict first and one table of tuition, living and total; the old fit block (17.2 and 14.9 lakh left for fees) is gone.
-  assert.match(t23, /- Kul: lagbhag ₹32\.9–34 lakh\nCanada \(pehla saal\):/u, t23);
+  assert.match(t23, /- Kul: lagbhag ₹32\.9–34 lakh\nCanada \(pehla saal; master's 1 ya 2 saal ka hota hai, isliye doosra saal bhi lag sakta hai\):/u, t23);
   assert.doesNotMatch(t23, /₹17\.2 lakh|₹14\.9 lakh|fees ke liye:/u, t23);
   assert.equal(t23.match(/₹32\.9–34 lakh/gu)?.length, 2, "the verdict and the table's total, once each");
   assert.match((await guest("दोनों अच्छे हैं।")("यूके या कनाडा, मास्टर्स के लिए कौन सा बेहतर है? मेरा बजट 30 लाख है")).response.message ?? "", /₹30 लाख में से पहले साल का रहना निकालने के बाद फीस के लिए:\nयूके: लगभग ₹17\.2 लाख; कम फीस वाले कोर्स इसमें आते हैं, महंगे नहीं\n/u);

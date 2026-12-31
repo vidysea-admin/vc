@@ -73,20 +73,22 @@ test("G6 end to end: the model question for 'कितना खर्चा आ
 });
 
 test("F12 intermittent: a stalled first context judge call is hedged, so the earlier question still carries, well before the judge timeout", async () => {
+  // 31 Dec: a pilot cost ask has a checked answer now, so another career shows what the model is asked.
+  const ARCHI = { q: "How do I become an architect?", a: "Take Physics and Maths in 11th and 12th, clear NATA, then a five-year B.Arch." };
   const seen = new Map<string, number>();
   const stalling = judge(async (question) => {
     const n = (seen.get(question) ?? 0) + 1;
     seen.set(question, n);
     // The first attempt on the earlier question never answers in time; the hedge (second attempt) answers at once.
-    if (question === PILOT.q && n === 1) await new Promise((r) => setTimeout(r, 5_000).unref());
+    if (question === ARCHI.q && n === 1) await new Promise((r) => setTimeout(r, 5_000).unref());
   });
   const started = Date.now();
-  const { sent } = await guest("kitna kharcha aayega?", "Pilot training costs about 40 to 50 lakh rupees.", [PILOT], stalling,
+  const { sent } = await guest("kitna kharcha aayega?", "A five-year B.Arch costs about 5 to 20 lakh rupees.", [ARCHI], stalling,
     { provider: stalling, timeoutMs: 3_000, hedgeMs: 50 });
   const took = Date.now() - started;
-  assert.match(sent, /pilot/i, sent.slice(0, 600));
+  assert.match(sent, /architect/i, sent.slice(0, 600));
   assert.ok(took < 2_000, `took ${took} ms`);
-  assert.ok((seen.get(PILOT.q) ?? 0) >= 2, `context judge attempts: ${seen.get(PILOT.q)}`);
+  assert.ok((seen.get(ARCHI.q) ?? 0) >= 2, `context judge attempts: ${seen.get(ARCHI.q)}`);
 });
 
 test("G8: Hindi and Hinglish off-topic asks are caught by rule; study and career asks about the same thing are not", () => {

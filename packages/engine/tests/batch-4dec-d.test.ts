@@ -72,9 +72,13 @@ test("F12: a bare Hinglish cost ask after a career question carries that questio
   }
 });
 
-test("F12 end to end: the model question for 'kitna kharcha aayega?' holds the pilot question", async () => {
-  const { sent } = await guest("kitna kharcha aayega?", "Pilot training costs about 40 to 50 lakh rupees.", { context: [PILOT] });
-  assert.match(sent, /pilot/i, sent.slice(0, 600));
+test("F12 end to end: the model question for 'kitna kharcha aayega?' holds the earlier career question; the pilot one has its own checked answer", async () => {
+  const { sent } = await guest("kitna kharcha aayega?", "A five-year B.Arch costs about 5 to 20 lakh rupees.", { context: [ARCHI] });
+  assert.match(sent, /architect/i, sent.slice(0, 600));
+  // 31 Dec (w24, pilot cost): after a pilot question the checked IGRUA figures are said, without the model.
+  const pilot = await guest("kitna kharcha aayega?", "unused model answer", { context: [PILOT] });
+  assert.match(pilot.response.message ?? "", /IGRUA/u);
+  assert.doesNotMatch(pilot.response.message ?? "", /unused model answer/u);
 });
 
 test("F3: a site_help verdict on a cost follow-up is downgraded; the answer is about the earlier question, not the site's prices", async () => {

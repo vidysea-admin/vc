@@ -167,13 +167,15 @@ test("w21 ca-4: the second time no result is said, it is short and names where t
   const full = noResultsLine("en", undefined);
   assert.equal(noResultsAgain([], "en", full, ""), full);
 });
-test("w21 ca-4 through the turn: the second answer about results is short, names Career Interest and brings the Know Yourself card", async () => {
+test("w21 ca-4 through the turn: the second answer about results is short, names Career Interest and does not bring the Know Yourself card twice in a row", async () => {
   const first = await say({ text: "What do my PathLynks records say about me? List my assessment results and what they mean for my career choice.", facts: LIVE, over: { readers: ["pathlynks_report", "pathlynks_career_fit"] } });
   assert.match(first.message, /^You haven't finished any PathLynks assessment yet\./u);
   const messages = [{ role: "user" as const, text: "What do my PathLynks records say about me?" }, { role: "assistant" as const, text: first.message }];
   const second = await say({ text: "Show my assessment results", facts: LIVE, over: { readers: ["pathlynks_assessment"] }, messages });
   assert.match(second.message, /^No assessment is finished yet, so there are no results to show\. To get results, start with Career Interest under Know Yourself\./u, second.message);
   assert.doesNotMatch(second.message, /Assessments appear under Know Yourself once your school/u);
-  assert.match(second.ui, /Know Yourself/u, "the page is a card with a button");
+  // 31 Dec (w24, fault 5): the first answer already brought the way to that page, so the next one names it in words only.
+  assert.match(first.message + first.ui, /Know Yourself/u);
+  assert.doesNotMatch(second.ui, /Know Yourself/u);
   assert.doesNotMatch(first.message, /\n{3,}/u);
 });

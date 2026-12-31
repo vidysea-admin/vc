@@ -2190,6 +2190,8 @@ test("24 Dec: a choice with reasons hands the model every closed detail and asks
     const hint = fieldRule(text);
     assert.ok(hint.includes(`choosing between ${pair}.`), hint);
     assert.ok(hint.includes(`They also spoke of ${said.join(", ")}:`), hint);
+    // 31 Dec (w24, T-09): the first answer to science or commerce leans to neither; any other pair still gets a gentle lean.
+    if (pair === "science and commerce") { assert.match(hint, /lean to neither and never say that one fits them better/u); assert.doesNotMatch(hint, /leans gently/u); assert.match(hint, /language and script of the student's message/u); continue; }
     assert.match(hint, /leans gently[\s\S]*every detail they gave[\s\S]*real advantage of the other one/u);
     assert.match(hint, /never that it is right, perfect or best/u);
     assert.match(hint, /language and script of the student's message/u);
