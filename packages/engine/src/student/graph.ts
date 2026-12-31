@@ -203,6 +203,7 @@ import { withoutClosedOffers } from "./lang.js";
 import { assessmentListHint, guidanceNextOptions } from "./classify.js";
 import { fitsAskOnSite, siteFollowUps, testAskTools } from "../tools/catalog.js";
 import { offersClosedScheme } from "./lang.js";
+import { closingBarOptions, loneBarsAsBullets } from "./lang.js";
 import { pairPickHint, LEVEL_RULE, budgetInLakh } from "./lang.js";
 import { namesOtherSite, otherSiteWithPoints, asksWhereWeWere, saysGoOn, namesOwnSubject, broughtTopicReply, studyAsks, SECOND_ASK_RE, BIOLOGY_TRIALS, COACH_FALLBACK, germanyFeesHint, livingCostHint, GUEST_OWN_DATA_SIGN_IN_TEXT, GUEST_OWN_DATA_REPEAT_TEXT, GUEST_OWN_DATA_THIRD_TEXT, GUEST_SAVED_UNIS_SIGN_IN_TEXT, LEARNING_STEPS, LEARNING_TRIALS, MATTERS_CHIPS, MOVE_WORDS, NOTHING_REMOVED_BY_LANG, NO_DETAIL_BY_LANG, PAGE_CHIPS_BY_LANG, PUBLIC_SEARCH_BY_LANG, SAVE_WORDS, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, SHORTLIST_WORDS, STYLE_UNREAD, SWITCH_WORDS, UNSAVED_OFFER_BY_LANG, VAULT_ON_VIDYSEA, OWN_RESULTS_ASK_RE, ASKED_BEFORE_RE, HARD_LINE_RE, STUDY_WORD_RE, UNI_WORD_RE, type AnalystAsk, analystAsk, analystPay, canadaExams, canadaScores, QUESTION_ABOVE, lastQuestionLine, payHint, workdayHint } from "./lang.js";
 import { EXAM_NEXT, EXAM_LEVEL_CHIPS, examLevelScoreAsk, NO_REPORT_LINE, MISSING_ASSESSMENT_NAMES_BY_LANG, MISSING_LEARNING_STYLE_BY_LANG, REPORT_WORDS } from "./lang.js";
@@ -5461,7 +5462,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (response.state !== "escalated" && response.message) {
       const guestAnswer = input.mode === "anonymous" && (response.state === "ok" || response.state === "no_sourced_answer") &&
         response.message.includes("|") && !stressSignal(typed);
-      response = { ...response, message: plainReplyText(response.message, guestAnswer) };
+      // 31 Dec (w22 lines): a line that starts with a lone "|" and is no part of a real table is a "- " line (closing options were taken out as buttons before this).
+      { const plain = plainReplyText(response.message, guestAnswer), dashed = loneBarsAsBullets(plain); response = { ...response, message: dashed === plain ? plain : withoutStrayBlanks(dashed) }; }
       // The one automatic outcome turn tells what the site's page now shows ("your profile has been updated"); it is no claim of the chat's own.
       if (input.mode === "authenticated" && input.outcome !== true && (response.state === "ok" || response.state === "no_sourced_answer")) {
         response = { ...response, message: withoutUnbackedSaveClaims(response.message ?? "", typed) };
@@ -7098,6 +7100,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // 29 Dec (T-01): the model writes the Hinglish verb as two words; a Hinglish reply spells it "jaanna".
       if (replyLangIs(s.replyLang, "hi-Latn") && /\bjaan na\b/iu.test(result.response.message ?? "")) result = { ...result, response: { ...result.response, message: (result.response.message ?? "").replace(/\bjaan na\b/giu, (m) => m.replace(/\s/u, "")) } };
       const outside =s.detectedLang !== undefined && isOutsideAllowList({ lang: s.detectedLang }, replyLangs);
+      // 31 Dec (w22 lines): 2-3 short option lines that close the reply ("| Coding karna pasand hai") are the model's answer buttons: out of the text, into the chips (same guard as the model's own
+      // options), with the neutral question when the text then ends without one. A reply that has chips or a card of its own, or any other shape, keeps them as "- " lines (plainReplyText).
+      if ((result.response.state === "ok" || result.response.state === "no_sourced_answer") && (result.response.message ?? "").includes("|") && !(nextChips && nextChips.length > 0) && !cardUi && !finderUi && !countryChips && !oneLineAsk && !recordRows
+        && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text) && !/14416|Tele-MANAS/.test(result.response.message ?? "")) {
+        const said = result.response.message ?? "", rl = s.replyLang ?? "en";
+        // A guest reply ends with the sign-in invite after the model's text: the options before it are the closing ones, and the invite stays last.
+        const invite = guestInviteLines(rl).join("\n"), tail = said.endsWith("\n" + invite) ? invite : "";
+        const moved = closingBarOptions(tail ? said.slice(0, said.length - invite.length).trimEnd() : said, rl, tail, (opts) => guidanceNextOptions(undefined, said, chipsInScope(safeNextStep({ options: opts }, rl, { texts: [GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT], labels: [] }).options, [said, s.input.text].join(" "))));
+        if (moved) { result = { ...result, response: { ...result.response, message: moved.text } }; nextChips = moved.options.map((o) => ({ label: o, ask: o })); }
+      }
       let done = finish(s.input, result, outside, s.typedText);
       // Unit C1 (3 Dec): the catalog tools the reply already names come as cards with an Open button (A2UI). Only on an answered or no-source
       // reply; never on crisis, concern, sign-in or error replies, a stress turn, or a reply that carries the helpline.

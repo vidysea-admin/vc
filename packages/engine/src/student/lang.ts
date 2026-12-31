@@ -3379,4 +3379,60 @@ export function toldParts(value: string): { name: string; rest?: string; detail:
   if (name === "" || rest === "") return { name: name || one, detail: false, change: false };
   const detail = rest.split(" ").length >= 5;
   return { name, rest, detail, change: detail && TOLD_DETAIL_CHANGE_RE.test(rest) };
+// ---- 31 Dec (w22 lines): the model's answer options written as raw "| Coding" lines ----
+// A phone reply ended with "| Coding karna pasand hai" lines on screen. A line that starts with one bar and is no part of a real table (two rows or more with a cell break
+// inside) is the model's option: with 2-3 short ones closing the reply they become answer buttons, otherwise "- " lines. Text inside a code fence is never touched.
+const BAR_LINE_RE = /^[ \t]*(?:[•*+\-–][ \t]*)?[|｜]/u;
+const BAR_CELLS = (line: string): string[] => line.replace(BAR_LINE_RE, "").replace(/[ \t]*[|｜][ \t]*$/u, "").split(/[|｜]/u).map((c) => c.trim()).filter((c) => c !== "");
+interface BarScan { rows: string[]; lone: number[]; eols: string[] }
+function scanBarLines(text: string): BarScan | undefined {
+  if (!/[|｜]/u.test(text)) return undefined;
+  const parts = text.split(/(\r?\n)/u);
+  const rows: string[] = [], eols: string[] = [];
+  for (let i = 0; i < parts.length; i += 2) { rows.push(parts[i]!); eols.push(parts[i + 1] ?? ""); }
+  const lone: number[] = [];
+  let fence = false, i = 0;
+  while (i < rows.length) {
+    if (/^[ \t]*(?:```|~~~)/u.test(rows[i]!)) { fence = !fence; i += 1; continue; }
+    if (fence || !BAR_LINE_RE.test(rows[i]!)) { i += 1; continue; }
+    let end = i;
+    while (end < rows.length && BAR_LINE_RE.test(rows[end]!)) end += 1;
+    const cellRows = rows.slice(i, end).filter((r) => BAR_CELLS(r).length >= 2).length;
+    if (cellRows < 2) for (let k = i; k < end; k += 1) lone.push(k);
+    i = end;
+  }
+  return lone.length > 0 ? { rows, lone, eols } : undefined;
+}
+/** Every lone-bar line becomes a "- " line (a line that holds only bars goes). A real table, a bar inside a sentence and a code fence stay as they are. */
+export function loneBarsAsBullets(text: string): string {
+  const scan = scanBarLines(text);
+  if (!scan) return text;
+  const out: string[] = [];
+  scan.rows.forEach((row, k) => {
+    if (!scan.lone.includes(k)) { out.push(row + scan.eols[k]!); return; }
+    const cells = BAR_CELLS(row);
+    if (cells.length > 0) out.push("- " + cells.join(", ") + scan.eols[k]!);
+  });
+  return out.join("");
+}
+const NEUTRAL_BAR_ASK = CAREER_FIT_QUESTION;
+/**
+ * The 2-3 lone-bar lines that close the reply, taken out of the text as the model's answer options. `safe` is the guard the model's own options pass (it returns the ones it keeps):
+ * one that fails, or a line that is long, holds a figure, a link or a question, gives undefined and the caller turns the lines into "- " lines. The text then ends with a question
+ * (the neutral one of the reply language when it ends without one).
+ */
+export function closingBarOptions(text: string, lang: string, tail: string, safe: (options: string[]) => string[]): { text: string; options: string[] } | undefined {
+  const scan = scanBarLines(text);
+  if (!scan || scan.lone.length < 2 || scan.lone.length > 3) return undefined;
+  const first = scan.lone[0]!, last = scan.lone[scan.lone.length - 1]!;
+  if (scan.rows.slice(last + 1).some((r) => r.trim() !== "")) return undefined;
+  if (scan.rows.slice(first, last + 1).some((r, k) => !scan.lone.includes(first + k) && r.trim() !== "")) return undefined;
+  const options = scan.lone.map((k) => { const c = BAR_CELLS(scan.rows[k]!); return c.length === 1 ? c[0]! : ""; });
+  if (options.some((o) => o.length < 2 || o.length > 60 || /[?？]|\p{N}|https?:|www\.|:\/\//u.test(o))) return undefined;
+  const kept = safe(options);
+  if (kept.length !== options.length || kept.some((o, k) => o !== options[k])) return undefined;
+  const head = scan.rows.slice(0, first).map((r, k) => r + scan.eols[k]!).join("").trimEnd();
+  if (head === "") return undefined;
+  const ask = lang === "hi" ? NEUTRAL_BAR_ASK.hi : lang === "hi-Latn" ? NEUTRAL_BAR_ASK["hi-Latn"] : NEUTRAL_BAR_ASK.en;
+  return { text: (/[?？]\s*$/u.test(head) ? head : head + "\n\n" + ask) + (tail === "" ? "" : "\n\n" + tail), options };
 }
