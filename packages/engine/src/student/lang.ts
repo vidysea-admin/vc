@@ -3229,6 +3229,8 @@ export function examLevelScoreAsk(text: string): "bachelor" | "master" | "any" |
   for (const a of Object.values(EXAM_LEVEL_ASKS)) { if (t === a.bachelor) return "bachelor"; if (t === a.master) return "master"; if (t === a.score.normalize("NFC")) return "any"; }
   return undefined;
 }
+/** 31 Dec (w30): the overall IELTS minimums of the three universities, as the pages read on 23 Dec 2026 say (bachelor's and master's). The scores shown and the bottom line both come from here. */
+const CA_IELTS_OVERALL = Object.freeze({ T: { ug: 6.5, pg: 7.0 }, U: { ug: 6.5, pg: 6.5 }, M: { ug: 6.5, pg: 6.5 } });
 export function canadaScores(exams: string, lang: ReplyLang, masters = false, level?: "bachelor" | "master"): { message: string; chips: { label: string; ask: string }[]; sources: { id: string; kind: "web"; title: string; url: string }[] } | undefined {
   const ielts = /IELTS/iu.test(exams), toefl = /TOEFL/iu.test(exams);
   if (!ielts && !toefl) return undefined;
@@ -3254,20 +3256,32 @@ export function canadaScores(exams: string, lang: ReplyLang, masters = false, le
   const eachSets = ({ en: "each programme sets its own score", "hi-Latn": "har programme apna score khud tay karta hai", hi: "हर प्रोग्राम अपना स्कोर खुद तय करता है" })[lang];
   // 30 Dec (w18, T-15): each TOEFL line says its own scale. Read on future.utoronto.ca and the UTM, UTSC and international-guide pages (bachelor's only): from 21 Jan 2026 the TOEFL iBT is on a 1 to 6 scale. The UBC and McGill pages do not name a scale, so theirs stay "/120" only.
   const torontoNew = ({ en: "4.5 out of 6 overall, 4.5 Writing, 4.0 Speaking", "hi-Latn": "overall 4.5 (6 me se), Writing 4.5, Speaking 4.0", hi: "कुल 4.5 (6 में से), Writing 4.5, Speaking 4.0" })[lang];
-  const newScale = ({ en: "new scale, tests from 21 Jan 2026", "hi-Latn": "nayi scale, 21 Jan 2026 se diye tests", hi: "नई स्केल, 21 जनवरी 2026 से दिए टेस्ट" })[lang];
   const torontoOlder = ({ en: [`${T}, older tests`, `89/120 overall, 22 in Speaking and Writing (${ug}; checked 29 Dec 2026)`], "hi-Latn": [`${T}, purane tests`, `overall 89/120, Speaking aur Writing mein 22 (${ug}; 29 Dec 2026 ko dekha)`], hi: [`${T}, पुराने टेस्ट`, `कुल 89/120, Speaking और Writing में 22 (${ug}; 29 दिसंबर 2026 को देखा)`] })[lang];
   const gradSays = `${pg}: ${eachSets}`;
-  const ieltsRows = !ielts ? [] : level === "bachelor" ? [row(T, "IELTS", `6.5 (${part} 6.0)`), row(U, "IELTS", `6.5 (${part} 6.0)`), row(M, "IELTS", "6.5")]
-    : level === "master" ? [row(T, "IELTS", `7.0 (${part} 6.5)`), row(U, "IELTS", `6.5 (${part} 6.0)`), row(M, "IELTS", "6.5")]
-    : [row(T, "IELTS", `6.5 (${ug}, ${part} 6.0), 7.0 (${pg}, ${part} 6.5)`), row(U, "IELTS", `6.5 (${ug} / ${pg}, ${part} 6.0)`), row(M, "IELTS", `6.5 (${ug} / ${pg})`)];
-  const tT = level === "master" ? row(T, "TOEFL iBT", eachSets, true) : row(T, "TOEFL iBT", level === "bachelor" ? `${torontoNew} (${newScale})` : `${torontoNew} (${ug}; ${newScale}); ${gradSays}`);
+  // 31 Dec (w30): the overall IELTS minimums, in one table; the rows and the bottom line both read it.
+  const I = CA_IELTS_OVERALL, f1 = (n: number): string => n.toFixed(1);
+  const ieltsRows = !ielts ? [] : level === "bachelor" ? [row(T, "IELTS", `${f1(I.T.ug)} (${part} 6.0)`), row(U, "IELTS", `${f1(I.U.ug)} (${part} 6.0)`), row(M, "IELTS", f1(I.M.ug))]
+    : level === "master" ? [row(T, "IELTS", `${f1(I.T.pg)} (${part} 6.5)`), row(U, "IELTS", `${f1(I.U.pg)} (${part} 6.0)`), row(M, "IELTS", f1(I.M.pg))]
+    : [row(T, "IELTS", `${f1(I.T.ug)} (${ug}, ${part} 6.0), ${f1(I.T.pg)} (${pg}, ${part} 6.5)`), row(U, "IELTS", `${f1(I.U.ug)} (${ug} / ${pg}, ${part} 6.0)`), row(M, "IELTS", `${f1(I.M.ug)} (${ug} / ${pg})`)];
+  // The one plain bottom line: the usual overall minimum (the lowest figure shown) and the university that asks for more, found from the table.
+  const shownIelts = (level === "bachelor" ? [I.T.ug, I.U.ug, I.M.ug] : level === "master" ? [I.T.pg, I.U.pg, I.M.pg] : [I.T.ug, I.T.pg, I.U.ug, I.U.pg, I.M.ug, I.M.pg]), usual = Math.min(...shownIelts);
+  const higher = level === "bachelor" ? I.T.ug : level === "master" ? I.T.pg : I.T.pg;
+  const bottom = !ielts ? "" : ({
+    en: `IELTS ${f1(usual)} overall is the usual minimum at these three universities${higher > usual ? `; ${level === undefined ? `Toronto's ${pg}` : "Toronto"} asks ${f1(higher)}` : ""}.`,
+    "hi-Latn": `In teeno universities mein IELTS overall ${f1(usual)} aam minimum hai${higher > usual ? `; ${level === undefined ? `Toronto ke ${pg} ke liye` : "Toronto ke liye"} ${f1(higher)} chahiye` : ""}.`,
+    hi: `इन तीनों यूनिवर्सिटी में IELTS कुल ${f1(usual)} आम न्यूनतम स्कोर है${higher > usual ? `; ${level === undefined ? `टोरंटो के ${pg} के लिए` : "टोरंटो के लिए"} ${f1(higher)} चाहिए` : ""}.`,
+  })[lang].replace(/\.$/u, lang === "hi" ? "।" : ".");
+  const scaleNote = ({ en: "TOEFL changed its scale on 21 January 2026: new scores are out of 6, older ones out of 120.", "hi-Latn": "TOEFL ne 21 January 2026 ko apni scale badli: naye scores 6 mein se hain, purane 120 mein se.", hi: "TOEFL ने 21 जनवरी 2026 को अपनी स्केल बदली: नए स्कोर 6 में से हैं, पुराने 120 में से।" })[lang];
+  // 31 Dec (w30): the scale is said once, in a line before the TOEFL rows, so each Toronto row is one short fact; the master's part is its own row.
+  const tT = level === "master" ? row(T, "TOEFL iBT", eachSets, true) : row(`${T}, ${({ en: "new scale", "hi-Latn": "nayi scale", hi: "नई स्केल" })[lang]}`, "TOEFL iBT", level === "bachelor" ? torontoNew : `${torontoNew} (${ug})`);
+  const tG = row(`${T}, ${pg}`, "TOEFL iBT", eachSets, true);
   const tU = row(U, "TOEFL iBT", level === undefined ? `90/120 (${ug} / ${pg})` : "90/120"), tM = row(M, "TOEFL iBT", level === undefined ? `86/120 (${pg})` : "86/120");
   const tOld = row(torontoOlder[0]!, "TOEFL iBT", torontoOlder[1]!);
-  const toeflRows = !toefl ? [] : level === "bachelor" ? [tT, tOld, tU] : level === "master" ? [tU, tM, tT] : pgFirst ? [tU, tM, tT, tOld] : [tT, tOld, tU, tM];
-  const shown = [...(both ? ["IELTS:"] : []), ...ieltsRows, ...(both ? ["TOEFL iBT:"] : []), ...toeflRows];
+  const toeflRows = !toefl ? [] : level === "bachelor" ? [tT, tOld, tU] : level === "master" ? [tU, tM, tT] : pgFirst ? [tU, tM, tG, tT, tOld] : [tT, tOld, tG, tU, tM];
+  const shown = [...(both ? ["IELTS:"] : []), ...ieltsRows, ...(both ? ["TOEFL iBT:"] : []), ...(toefl && level !== "master" ? [scaleNote] : []), ...toeflRows];
   const head = level === undefined ? words.head : words.headLevel(level === "master" ? pg : ug);
   return {
-    message: `${head}\n${shown.join("\n")}\n\n${words.tail}\n\n${words.ask}`,
+    message: `${bottom ? `${bottom}\n\n` : ""}${head}\n${shown.join("\n")}\n\n${words.tail}\n\n${words.ask}`,
     // 29 Dec (T-15): the score reply gets next steps for Canada (fixed asks that name the place).
     // 29 Dec (steps repair): when the level is known the finder text carries it, so the ask opens the right finder.
     chips: words.next.map(([label, ask], i) => ({ label, ask: i === 2 && level !== undefined ? ({ en: `Help me find ${level === "master" ? "master's" : "bachelor's"} programs in Canada`, "hi-Latn": `Canada mein ${level === "master" ? "master's" : "bachelor's"} programs dhundhne mein madad karo`, hi: `कनाडा में ${level === "master" ? "मास्टर्स" : "बैचलर्स"} प्रोग्राम खोजने में मदद करो` } as const)[lang] : ask })),

@@ -47,7 +47,7 @@ test("S-28: the details that wait for a yes say where they come from and what th
 });
 
 test("T-14: three options in Ireland, each open to Indian students, with the official page of each", () => {
-  for (const [lang, open] of [["en", /all open to Indian students/u], ["hi-Latn", /teeno Indian students ke liye khule/u], ["hi", /तीनों भारतीय छात्रों के लिए खुले/u]] as const) {
+  for (const [lang, open] of [["en", /are open to Indian students/u], ["hi-Latn", /Indian students ke liye khule/u], ["hi", /भारतीय छात्रों के लिए खुले/u]] as const) {
     const t = IRELAND_SCHOLARSHIPS[lang], lines = t.split("\n");
     assert.match(lines[0]!, open, lang);
     assert.deepEqual(lines.filter((l) => /^\d\. /u.test(l)).map((l) => l[0]), ["1", "2", "3"], lang);

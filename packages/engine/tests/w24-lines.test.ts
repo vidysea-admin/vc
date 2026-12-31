@@ -6,7 +6,8 @@ import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from
 import { detectLanguageOffline } from "../src/student/lang.js";
 import { fieldChoiceHint } from "../src/student/lang.js";
 import { examAsk, examAskCountry, withoutStrayWahi } from "../src/student/career-facts.js";
-import { examPairCard, examPairOf, STAY_RULES, setStayClock } from "../src/tools/catalog.js";
+import { canadaScores } from "../src/student/lang.js";
+import { IRELAND_SCHOLARSHIPS, examPairCard, examPairOf, STAY_RULES, setStayClock } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Opt = { context?: { q: string; a: string }[]; model?: string; web?: string; judge?: "general" | "fail"; decide?: boolean; page?: unknown; guidance?: unknown; partner?: string };
@@ -162,4 +163,59 @@ test("w25 exams (review): the order is the guest's own, a country settled on lat
     assert.doesNotMatch(m, /both tests|dono test|दोनों टेस्ट/u, `${l} ${pair}`);
     assert.match(m, /bachelor[^\n]*Toronto|Toronto[^\n]*bachelor|टोरंटो[^\n]*बैचलर्स/u, `${l} ${pair}`);
   }
+});
+
+// ---------------------------------------------------------------- 31 Dec (w30 polish): small text faults named in near-9 conversations
+const QM = (s: string): number => (s.match(/[?？]/gu) ?? []).length;
+test("w30 polish 1: 'Is PathLynks free?' names the public Packages & Pricing page without its address, keeps the prices, ends with one short question", async () => {
+  for (const [q, re, ask] of [["Is PathLynks free?", /public Packages & Pricing page/u, /Which class are you in\?$/u], ["Kya PathLynks free hai?", /public Packages & Pricing page/u, /Aap kaun si class mein hain\?$/u], ["क्या PathLynks मुफ़्त है?", /पब्लिक Packages & Pricing पेज/u, /आप किस कक्षा में हैं\?$/u]] as const) {
+    const o = await guest(q, { partner: "pathlynks-preprod" });
+    assert.doesNotMatch(o.message, /https?:\/\//u, o.message);
+    assert.match(o.message, re, o.message); assert.match(o.message, ask, o.message);
+    assert.equal(QM(o.message), 1, o.message);
+    assert.deepEqual(o.message.match(/₹[\d,]*\d \+ \d+% GST/gu), ["₹4,000 + 18% GST", "₹8,000 + 18% GST", "₹11,000 + 18% GST"], o.message);
+    assert.ok(o.sources.some((u) => u.includes("/packages?tab=counselling")), "the page stays a source");
+  }
+});
+test("w30 polish 2: 'How do I sign up?' ends with a next step in three languages", async () => {
+  for (const [q, ask] of [["How do I sign up?", /Want to look at a few careers before you sign up\?$/u], ["Sign up kaise karu?", /Sign up se pehle kuch careers dekhna chahenge\?$/u], ["साइन अप कैसे करूँ?", /साइन अप से पहले कुछ करियर देखना चाहेंगे\?$/u]] as const) {
+    const o = await guest(q, { partner: "pathlynks-preprod" });
+    assert.match(o.message, ask, o.message); assert.equal(QM(o.message), 1, o.message);
+    assert.match(o.message, /\/signup|sign-up|साइन-अप|Sign-up/u, o.message);
+  }
+});
+test("w30 polish 3: Canada scores: one bottom line first, derived from the table; the TOEFL scale said once before the TOEFL rows; Toronto rows short; every figure kept", () => {
+  for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    const m = canadaScores("IELTS / TOEFL", lang)!.message, lines = m.split("\n");
+    assert.match(lines[0]!, /6\.5/u, m); assert.match(lines[0]!, /7\.0/u, m); assert.doesNotMatch(lines[0]!, /90|120|4\.5/u, m);
+    assert.ok(m.indexOf(lines[0]!) < m.indexOf("IELTS:"), m);
+    const toefl = lines.indexOf("TOEFL iBT:"); assert.ok(toefl > 0, m);
+    assert.match(lines[toefl + 1]!, /21 (?:January|Jan|जनवरी)/u, m); assert.match(lines[toefl + 1]!, /6/u); assert.match(lines[toefl + 1]!, /120/u);
+    assert.equal((m.match(/21 (?:January|Jan|जनवरी)/gu) ?? []).length, 1, m);
+    for (const f of ["4.5", "4.0", "89/120", "90/120", "86/120", "29 Dec 2026|29 दिसंबर 2026", "7.0"]) assert.match(m, new RegExp(f.replace(/\./gu, "\\."), "u"), f + m);
+    assert.ok(lines.filter((l) => l.startsWith("- ")).every((l) => l.length <= 150), m);
+    assert.equal(QM(m), 1, m);
+  }
+  const ug = canadaScores("IELTS / TOEFL", "en", false, "bachelor")!.message, pg = canadaScores("IELTS / TOEFL", "en", true, "master")!.message;
+  assert.match(ug.split("\n")[0]!, /6\.5/u); assert.doesNotMatch(ug.split("\n")[0]!, /7\.0/u);
+  assert.match(pg.split("\n")[0]!, /6\.5/u); assert.match(pg.split("\n")[0]!, /7\.0/u); assert.match(pg.split("\n")[0]!, /Toronto/u);
+  assert.doesNotMatch(canadaScores("TOEFL", "en")!.message.split("\n")[0]!, /IELTS/u);
+});
+test("w30 polish 4: a guest asking how to shortlist is told to sign in first, in three short numbered steps, then the offer to search here; signed-in text is untouched", async () => {
+  for (const [q, first] of [["how do I shortlist a university here?", /^1\. First sign in \(or create a free account\)\./u], ["main yahan university shortlist kaise karu", /^1\. Pehle sign in karein \(ya free account banayein\)\./u], ["मैं यहाँ यूनिवर्सिटी कैसे शॉर्टलिस्ट करूँ", /^1\. पहले साइन इन करें \(या मुफ़्त अकाउंट बनाएँ\)।/u]] as const) {
+    const o = await guest(q);
+    assert.match(o.message, first, o.message);
+    assert.match(o.message, /\n2\. [^\n]*Shortlist/u, o.message); assert.match(o.message, /\n3\. [^\n]*Shortlisted/u, o.message);
+    assert.doesNotMatch(o.message, /\n4\. /u); assert.ok(o.message.length < 520, String(o.message.length));
+  }
+});
+test("w30 polish 5: Ireland: one plain first sentence; the Government of Ireland award says who may apply (from the 2026 call document)", () => {
+  for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    const m = IRELAND_SCHOLARSHIPS[lang], first = m.split("\n")[0]!;
+    assert.equal((first.match(/[.।]/gu) ?? []).length, 1, first);
+    assert.match(first, /UCD/u); assert.match(first, /DCU/u);
+    const goi = m.split("\n\n")[2]!;
+    assert.match(goi, /EU\/EEA/u, goi); assert.match(goi, lang === "en" ? /Switzerland/u : lang === "hi-Latn" ? /Switzerland/u : /स्विट्ज़रलैंड/u, goi);
+  }
+  assert.ok(IRELAND_SCHOLARSHIPS.en.length <= 1281, String(IRELAND_SCHOLARSHIPS.en.length));
 });

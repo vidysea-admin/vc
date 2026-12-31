@@ -163,7 +163,7 @@ test("T-15 step 2: the Toronto TOEFL minimums for an undergraduate programme are
   for (const lang of ["en", "hi-Latn", "hi"] as const) {
     const r = canadaScores("IELTS / TOEFL", lang)!;
     // 30 Dec (w16): the Toronto row holds the new-scale figures; the old-scale figures stand once, in the one note line under the rows.
-    const lines = r.message.split("\n"), row = lines[lines.indexOf("TOEFL iBT:") + 1] ?? "", note = lines.find((l) => /89/u.test(l)) ?? "";
+    const lines = r.message.split("\n"), row = lines[lines.indexOf("TOEFL iBT:") + 2] ?? "" /* 31 Dec (w30): the scale note stands on the line before the rows */, note = lines.find((l) => /89/u.test(l)) ?? "";
     assert.match(row, /4\.5/u, `${lang}: ${row}`);
     assert.match(row, /4\.0/u);
     assert.match(note, /22/u, `${lang}: ${note}`);
@@ -187,15 +187,16 @@ test("29 Dec (w11, T-15): the Canada scores stand by exam, IELTS first, then TOE
     const lines = canadaScores("IELTS / TOEFL", lang, masters)!.message.split("\n");
     const i = lines.indexOf("IELTS:"), t = lines.indexOf("TOEFL iBT:");
     // 30 Dec (w18): the Toronto old-scale figures are a fourth TOEFL row of their own (no separate paragraph).
-    assert.ok(i === 1 && t === 5 && lines[9]!.startsWith("- ") && lines[10] === "", lines.join("\n"));
-    assert.ok(lines.slice(6, 10).some((l) => /^- University of Toronto, [^:]+: [^\n]*89\/120/u.test(l)), lines.join("\n"));
-    assert.deepEqual(lines.slice(2, 5).map((l) => l.replace(/:.*/u, "")), ["- University of Toronto", "- University of British Columbia", "- McGill University"]);
-    assert.ok(lines.slice(2, 5).every((l) => /^- [^:]+: \d\.\d/u.test(l)), "the score follows the name");
-    assert.deepEqual(lines.slice(2, 5).map((l) => l.match(/\d\.\d/gu)), [["6.5", "6.0", "7.0", "6.5"], ["6.5", "6.0"], ["6.5"]], "no figure moves");
-    const toefl = lines.slice(6, 10), of = (name: string): string => toefl.find((l) => l.startsWith(`- ${name}: `)) ?? "";
+    // 31 Dec (w30): the bottom line first (lines 0-1), the head, the IELTS rows, then one scale-note line before five TOEFL rows (the Toronto master's part is its own row).
+    assert.ok(i === 3 && t === 7 && /21 (?:January|Jan|जनवरी)/u.test(lines[8]!) && lines[13]!.startsWith("- ") && lines[14] === "", lines.join("\n"));
+    assert.ok(lines.slice(9, 14).some((l) => /^- University of Toronto, [^:]+: [^\n]*89\/120/u.test(l)), lines.join("\n"));
+    assert.deepEqual(lines.slice(4, 7).map((l) => l.replace(/:.*/u, "")), ["- University of Toronto", "- University of British Columbia", "- McGill University"]);
+    assert.ok(lines.slice(4, 7).every((l) => /^- [^:]+: \d\.\d/u.test(l)), "the score follows the name");
+    assert.deepEqual(lines.slice(4, 7).map((l) => l.match(/\d\.\d/gu)), [["6.5", "6.0", "7.0", "6.5"], ["6.5", "6.0"], ["6.5"]], "no figure moves");
+    const toefl = lines.slice(9, 14), of = (name: string): string => toefl.find((l) => l.startsWith(`- ${name}: `)) ?? "";
     assert.match(of("University of British Columbia"), /: 90\/120 \(/u);
     assert.match(of("McGill University"), /: 86\/120 \(/u);
-    assert.match(of("University of Toronto"), /4\.5.*4\.0/u); // 30 Dec (w16): the old-scale figures stand once, in the note line
+    assert.ok(toefl.some((l) => /^- University of Toronto, [^:]+: [^\n]*4\.5[^\n]*4\.0/u.test(l)), toefl.join("\n")); // 31 Dec (w30): the new-scale row of its own
   }
   for (const one of ["IELTS", "TOEFL"]) assert.doesNotMatch(canadaScores(one, "en")!.message, /^(?:IELTS|TOEFL iBT):$/mu);
 });
@@ -295,7 +296,7 @@ test("Canada TOEFL scores: Toronto page is a source; a master's student does not
   const { canadaScores } = await import("../src/student/lang.js");
   const ug = canadaScores("TOEFL", "en")!;
   assert.ok(ug.sources.some((x) => /future\.utoronto\.ca/u.test(x.url)), JSON.stringify(ug.sources));
-  assert.match(ug.message.split("\n")[1]!, /Toronto/u);
+  assert.match(ug.message.split("\n")[2]!, /Toronto/u); // line 1 is the scale note
   const pg = canadaScores("TOEFL", "en", true)!;
   assert.ok(pg.sources.some((x) => /future\.utoronto\.ca/u.test(x.url)));
   const rows = pg.message.split("\n").filter((l) => l.startsWith("- "));

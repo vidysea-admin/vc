@@ -1177,7 +1177,7 @@ const ASSESSMENT_PACKAGES: Readonly<Record<PriceLang, string>> = Object.freeze({
     `• Pro: ${PACKAGE_PRICE.pro} + 18% GST, the assessment and 1 counselling session`,
     `• Premium: ${PACKAGE_PRICE.premium} + 18% GST, the assessment and 2 counselling sessions`,
     "",
-    `These prices are from the public Packages & Pricing page (${pathlynksPackages.url}). After you sign in (/signin), View packages on your dashboard shows the price that applies to you.`,
+    `These prices are from the public Packages & Pricing page, listed under Sources. After you sign in (/signin), View packages on your dashboard shows the price that applies to you.`,
   ].join("\n"),
   "hi-Latn": [
     "Paid packages, Class 6 ya usse aage ke liye:",
@@ -1185,7 +1185,7 @@ const ASSESSMENT_PACKAGES: Readonly<Record<PriceLang, string>> = Object.freeze({
     `• Pro: ${PACKAGE_PRICE.pro} + 18% GST, assessment aur 1 counselling session`,
     `• Premium: ${PACKAGE_PRICE.premium} + 18% GST, assessment aur 2 counselling sessions`,
     "",
-    `Yeh prices public Packages & Pricing page (${pathlynksPackages.url}) se hain. Sign in (/signin) ke baad dashboard par View packages mein jo keemat dikhti hai, wahi aap par laagu hoti hai.`,
+    `Yeh prices public Packages & Pricing page se hain (Sources mein diya hai). Sign in (/signin) ke baad dashboard par View packages mein jo keemat dikhti hai, wahi aap par laagu hoti hai.`,
   ].join("\n"),
   hi: [
     "पेड पैकेज, कक्षा 6 या उससे आगे के लिए:",
@@ -1193,7 +1193,7 @@ const ASSESSMENT_PACKAGES: Readonly<Record<PriceLang, string>> = Object.freeze({
     `• Pro: ${PACKAGE_PRICE.pro} + 18% GST, असेसमेंट और 1 काउंसलिंग सेशन`,
     `• Premium: ${PACKAGE_PRICE.premium} + 18% GST, असेसमेंट और 2 काउंसलिंग सेशन`,
     "",
-    `ये कीमतें पब्लिक Packages & Pricing पेज (${pathlynksPackages.url}) से हैं। साइन इन (/signin) के बाद डैशबोर्ड पर View packages में जो कीमत दिखती है, वही आप पर लागू होती है।`,
+    `ये कीमतें पब्लिक Packages & Pricing पेज से हैं (Sources में दिया है)। साइन इन (/signin) के बाद डैशबोर्ड पर View packages में जो कीमत दिखती है, वही आप पर लागू होती है।`,
   ].join("\n"),
 });
 const pathlynksAbout: Source = { id: "pathlynks-about", kind: "web", title: "About PathLynks", url: PATHLYNKS_PREPROD + "/about-us" };
@@ -1302,6 +1302,7 @@ const libraryMessage = "Career Library (/career-library) is public. Pick a categ
 const discoveryMessage = "Try the public, picture-based Career Discovery quiz (/discover) to explore possible career areas.";
 const questMessage = "Career Quest is the student journey for discovering your strengths, choosing a career, and building your profile. Sign in to use Career Quest.";
 const signUpMessage = "Create a PathLynks account on the sign-up page (/signup). If you already have an account, sign in (/signin). You can browse Career Library as a guest.";
+const signUpAskMessage = signUpMessage + " Want to look at a few careers before you sign up?";
 const signInMessage = "Sign in to your PathLynks student account on the sign-in page (/signin). New to PathLynks? Create an account (/signup).";
 const overviewMessage = "PathLynks is Vidysea's career discovery platform. Browse careers in Career Library (/career-library) or try the public Career Discovery quiz (/discover). Sign in to use Career Quest, where you discover your strengths, choose a career and build your profile.";
 // score-pl-guest-8 (8 Dec, PL-G-051): "Is PathLynks free?" got the overview twice and no answer on cost. Read from the PathLynks frontend
@@ -1341,7 +1342,7 @@ const assessCostMessagePl = "The Career Discovery quiz (/discover) is free and n
 const costMessagePl = "You can start PathLynks for free: Career Library (/career-library) and the Career Discovery quiz (/discover) are free and need no account, and an account you create yourself starts on the Free Plan.\n\n" + ASSESSMENT_PACKAGES.en;
 const COST_HOW_RE = /\b(?:how\s+much|pricing|prices?|fees?|charges?|kitn[aei])\b|कितन|कीमत/iu;
 const YES_NO_LEAD_RE = /^\s*(?:is|are|does|do|can|will|kya)\b|^\s*क्या|\bfree\b|फ्री|फ़्री|मुफ़्त|मुफ्त/iu;
-const pricingMessagePl = "Yes, you can start for free. Career Library (/career-library) and the Career Discovery quiz (/discover) are free and need no account. If you sign up yourself, your account starts on the Free Plan.\n\n" + ASSESSMENT_PACKAGES.en;
+const pricingMessagePl = "Yes, you can start for free. Career Library (/career-library) and the Career Discovery quiz (/discover) are free and need no account. If you sign up yourself, your account starts on the Free Plan.\n\n" + ASSESSMENT_PACKAGES.en + "\n\nWhich class are you in?";
 // r35 (12 Dec, site help 7.7): "How is PathLynks different from a counsellor?" got the home-page template. Fixed facts only, from the pricing
 // answer above (paid packages add counselling sessions, under View packages after sign-in); the question is never echoed.
 const PL_A_COUNSELLOR = String.raw`(?:an?\s+|my\s+)?(?:human\s+|real\s+|college\s+|school\s+|career\s+)?counsell?ors?`;
@@ -1402,7 +1403,7 @@ export function pathlynksPublicGuidance(text: string, page?: PathLynksPublicPage
   if (pathlynksCounsellorDiff.test(text.normalize("NFC"))) return { message: counsellorDiffMessagePl, sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery, pathlynksSignIn] };
   if (pathlynksWhatsHere.test(text.normalize("NFC"))) return { message: overviewMessage, sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery] };
   if (pathlynksSignUpAndAssessments.test(text)) return { message: [signUpMessage, discoveryMessage, questMessage].join(" "), sources: [pathlynksSignUp, pathlynksSignIn, pathlynksDiscovery, pathlynksLibrary] };
-  if (pathlynksSignUpAsk.test(text)) return { message: signUpMessage, sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] };
+  if (pathlynksSignUpAsk.test(text)) return { message: signUpAskMessage, sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] };
   if (pathlynksSignInAsk.test(text)) return { message: signInMessage, sources: [pathlynksSignIn, pathlynksSignUp] };
   if (pathlynksCareersAsk.test(text)) return { message: libraryMessage, sources: [pathlynksLibrary] };
   if (pathlynksAssessCostAsk.test(text.normalize("NFC"))) return { message: assessCostMessagePl, sources: [pathlynksDiscovery, pathlynksPackages, pathlynksSignIn] };
@@ -1917,6 +1918,10 @@ const PL_SITE_HELP_IN_LANG: ReadonlyMap<string, Readonly<Record<"hi" | "hi-Latn"
     hi: "Career Library (/career-library) पब्लिक है। कोई कैटेगरी चुनिए और किसी करियर को खोलकर देखिए कि उसमें क्या काम होता है।",
   }],
   // r38 (13 Dec, r36 grade: language 3): the rest of the PathLynks site-help answers, whole. Not human-vetted yet.
+  [signUpAskMessage, {
+    "hi-Latn": "Sign-up page (/signup) par apna PathLynks account banaiye. Agar account pehle se hai to sign in kijiye (/signin). Career Library aap bina account ke bhi dekh sakte hain. Sign up se pehle kuch careers dekhna chahenge?",
+    hi: "साइन-अप पेज (/signup) पर अपना PathLynks अकाउंट बनाइए। अगर अकाउंट पहले से है, तो साइन इन कीजिए (/signin)। Career Library आप बिना अकाउंट के भी देख सकते हैं। साइन अप से पहले कुछ करियर देखना चाहेंगे?",
+  }],
   [signUpMessage, {
     "hi-Latn": "Sign-up page (/signup) par apna PathLynks account banaiye. Agar account pehle se hai to sign in kijiye (/signin). Career Library aap bina account ke bhi dekh sakte hain.",
     hi: "साइन-अप पेज (/signup) पर अपना PathLynks अकाउंट बनाइए। अगर अकाउंट पहले से है, तो साइन इन कीजिए (/signin)। Career Library आप बिना अकाउंट के भी देख सकते हैं।",
@@ -1938,8 +1943,8 @@ const PL_SITE_HELP_IN_LANG: ReadonlyMap<string, Readonly<Record<"hi" | "hi-Latn"
     hi: "आप PathLynks मुफ़्त में शुरू कर सकते हैं: Career Library (/career-library) और Career Discovery क्विज़ (/discover) मुफ़्त हैं और इनके लिए अकाउंट नहीं चाहिए, और खुद बनाया गया अकाउंट Free Plan पर शुरू होता है।\n\n" + ASSESSMENT_PACKAGES.hi,
   }],
   [pricingMessagePl, {
-    "hi-Latn": "Haan, aap free mein shuru kar sakte hain. Career Library (/career-library) aur Career Discovery quiz (/discover) free hain aur inke liye account nahi chahiye. Khud sign up karne par aapka account Free Plan par shuru hota hai.\n\n" + ASSESSMENT_PACKAGES["hi-Latn"],
-    hi: "हाँ, आप मुफ़्त में शुरू कर सकते हैं। Career Library (/career-library) और Career Discovery क्विज़ (/discover) मुफ़्त हैं और इनके लिए अकाउंट नहीं चाहिए। खुद साइन अप करने पर आपका अकाउंट Free Plan पर शुरू होता है।\n\n" + ASSESSMENT_PACKAGES.hi,
+    "hi-Latn": "Haan, aap free mein shuru kar sakte hain. Career Library (/career-library) aur Career Discovery quiz (/discover) free hain aur inke liye account nahi chahiye. Khud sign up karne par aapka account Free Plan par shuru hota hai.\n\n" + ASSESSMENT_PACKAGES["hi-Latn"] + "\n\nAap kaun si class mein hain?",
+    hi: "हाँ, आप मुफ़्त में शुरू कर सकते हैं। Career Library (/career-library) और Career Discovery क्विज़ (/discover) मुफ़्त हैं और इनके लिए अकाउंट नहीं चाहिए। खुद साइन अप करने पर आपका अकाउंट Free Plan पर शुरू होता है।\n\n" + ASSESSMENT_PACKAGES.hi + "\n\nआप किस कक्षा में हैं?",
   }],
   [guestActionsMessagePl, {
     "hi-Latn": "Bina account ke aap Career Library (/career-library) mein careers dekh sakte hain aur kisi bhi career ko kholkar jaan sakte hain ki usmein kya kaam hota hai, Career Discovery quiz (/discover) de sakte hain, aur yahan mujhse careers, streams, courses aur entrance exams ke baare mein pooch sakte hain. Career Quest, yaani apni khoobiyan pehchanne aur career chunne ki student journey, ke liye sign in (/signin) karein. PathLynks par naye hain? Account banaiye (/signup).",
@@ -2135,7 +2140,7 @@ export function pathlynksSiteHelp(text: string, page?: PathLynksPublicPageId): {
   // r38: "without signing in / bina login ke / बिना साइन इन" asks what a guest can do; it is never the sign-in answer.
   // Review: only a "what can I do / kya kar sakta" ask; "I cannot sign in without the OTP" keeps the sign-in answer below.
   if (/\b(?:without|bina)\s+(?:an?\s+)?(?:sign|log|account)|बिना\s+(?:साइन|लॉग|अकाउंट|अकाउन्ट)/iu.test(t) && /\bwhat\s+(?:all\s+)?(?:can|could)\b|\bkya\s+(?:kya\s+)?(?:kar|dekh|use|mil)|क्या\s+(?:क्या\s+)?(?:कर|देख|मिल)/iu.test(t)) return { message: guestActionsMessagePl, sources: GUEST_ACTIONS_SOURCES };
-  if (/sign[\s-]*up|register|create\s+(?:an?\s+)?account|account\s+kaise|साइन\s*अप|रजिस्टर|(?:अकाउंट|अकाउन्ट|खाता)\s+(?:कैसे\s+)?बना/iu.test(t)) return { message: signUpMessage, sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] };
+  if (/sign[\s-]*up|register|create\s+(?:an?\s+)?account|account\s+kaise|साइन\s*अप|रजिस्टर|(?:अकाउंट|अकाउन्ट|खाता)\s+(?:कैसे\s+)?बना/iu.test(t)) return { message: signUpAskMessage, sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] };
   if (/sign[\s-]*in|log[\s-]*in|साइन\s*इन|लॉग\s*इन|लॉगिन/iu.test(t)) return { message: signInMessage, sources: [pathlynksSignIn, pathlynksSignUp] };
   const parts: { message: string; sources: Source[] }[] = [];
   if (/career\s+library|library|लाइब्रेरी/iu.test(t)) parts.push({ message: libraryMessage, sources: [pathlynksLibrary] });
