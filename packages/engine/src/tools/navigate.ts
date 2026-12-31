@@ -2882,17 +2882,41 @@ export function shortlistUniversityWords(item: string): string | undefined {
 const NOT_IN_A_NAME_RE = /(?<![\p{L}\p{M}'’])(?:at|from|in|on|to|with|without|by|i|i['’]?m|me|my|mine|we|us|our|you|your|he|she|his|her|they|them|their|it|its|this|that|is|are|am|was|were|be|been|have|has|had|having|do|does|did|can|cannot|can['’]?t|could|will|would|want|need|feel|feeling|because|but|so|if|when|who|which|what|where|how|why|not|no|please|also|too|now|then|as|main|mai|mein|hum|mera|meri|mere|mujhe|hai|hain|hoon|hu|tha|ka|ki|ke|ko|se|par|kyunki|lekin|nahi|nahin|sab|bhi)(?![\p{L}\p{M}])/iu;
 // ---- 31 Dec (S-26): "Add Master of Science in Computer Science at Friedrich-Alexander University Erlangen-Nuremberg to my shortlist" waited 23 s for the big search. The site's own compare
 // page finds a programme with two small requests; the client method `courseLookup` does the same and its picks are read by the same matcher as the big search's. ----
-/** The one university and the subject an add item writes after "at" or "from", for the small lookup. The university needs no "university" word (the site's name must match it exactly, see `pickLookupUniversity`). */
+const KIND_WORD = /^(?:universit\p{L}*|institut\p{L}*|college|hochschule)$/iu;
+const KIND_IN = /(?<![\p{L}\p{M}])(?:universit\p{L}*|institut\p{L}*|college|hochschule)(?![\p{L}\p{M}])/iu;
+/** 31 Dec: words that mean more than a university name was written. Joiners that a place may hold ("of", "at", "the") are taken out first. */
+const NOT_A_UNIVERSITY_WORD = /(?<![\p{L}\p{M}])(?:for|near|with|because|my|our|his|her|friend|friends|school|vidyalaya|coaching|class|classes|tuition|home|house|ke|ki|ka|ko|se|mein|me|mai|par|aur|hai)(?![\p{L}\p{M}])/iu;
+const PLACE_JOINER = /(?<![\p{L}\p{M}])(?:of|at|in|the|de|la|du)(?![\p{L}\p{M}])/giu;
+/** The shape of a university phrase: up to five name words, then University / Universität / College / Institute / Hochschule, then nothing, or "of / at / in" and a place, or a short place (at most six words). */
+function universityShape(u: string): boolean {
+  const tokens = u.split(" ");
+  const k = tokens.findIndex((x) => KIND_WORD.test(x));
+  if (k < 0 || k > 5 || tokens.length > 10 || !tokens.every((x) => /^[\p{L}.'’-]+$/u.test(x))) return false;
+  const rest = tokens.slice(k + 1);
+  if (rest.length > 6) return false;
+  if (u.replace(PLACE_JOINER, " ").split(" ").some((x) => NOT_A_UNIVERSITY_WORD.test(x)) || NOT_IN_A_NAME_RE.test(u.replace(PLACE_JOINER, " "))) return false;
+  // a joiner only stands inside the place, never first among the name words after nothing ("at Austin" is fine after "of Texas")
+  return rest.length === 0 || /^(?:of|at|in)$/iu.test(rest[0]!) ? rest.length === 0 || rest.length >= 2 : rest.length <= 3;
+}
+/** The words a programme may be written in for the lookup: the field names of the site search plus common course words. Anything else (a number, "scored", an illness, a name) = no lookup. */
+const SUBJECT_WORDS: ReadonlySet<string> = new Set(([...FIELD_WORDS.map((f) => f[1])].join(" ") + " " + ("computer science data engineering mechanical business administration management analytics finance economics informatics applied artificial intelligence law public health psychology " +
+  "design architecture biotechnology electrical electronics civil chemical aerospace software cyber security machine learning information technology accounting marketing medicine nursing pharmacy physics mathematics statistics biology chemistry " +
+  "environmental sustainability international relations political politics sociology education media communication communications journalism hospitality tourism supply chain logistics energy materials robotics networks systems arts fine " +
+  "computing human resource resources entrepreneurship innovation global digital quantitative financial studies science sciences technology")).split(/\s+/u).filter(Boolean));
+/** The one university and the subject an add item writes after "at" or "from", for the small lookup. Closed shapes only: the university is a name, a university word and at most a place; the subject holds only course words. Anything else = undefined (the old path runs). */
 export function courseLookupWords(item: string): (CourseLookupAsk & { programme: string }) | undefined {
   const t = item.normalize("NFC").replace(/\s+/gu, " ").trim();
   if (t.length > 200 || /[,;|&\n]|(?<![\p{L}\p{M}])(?:and|or|plus|aur|ya)(?![\p{L}\p{M}])/iu.test(t)) return undefined;
-  const m = /^(.{3,110})\s+(?:at|from)\s+(?:the\s+)?(.{3,80})$/iu.exec(t);
-  if (!m || !namesAPick(m[1]!) || !/^[\p{L}.'’-]+(?:\s+[\p{L}.'’-]+){0,7}$/u.test(m[2]!)) return undefined;
-  if (NOT_IN_A_NAME_RE.test(m[2]!.replace(/(?<![\p{L}\p{M}])(?:universit\p{L}*|institut\p{L}*|college)\s+of\b/giu, " "))) return undefined;
-  const read = readPick(m[1]!);
-  const subject = [...read.words, ...read.degrees.filter(saysSubject).flatMap((d) => (d.own ?? "").split(" "))].filter((w, i, all) => w !== "" && all.indexOf(w) === i).join(" ");
-  if (subject === "") return undefined;
-  return { university: m[2]!, subject, programme: m[1]!, ...(read.level ? { level: read.level } : {}) };
+  // The split is the LAST "at"/"from" whose rest holds a university word ("University of Texas at Austin" splits at the first).
+  const cuts = [...t.matchAll(/\s(?:at|from)\s/giu)].map((m) => ({ at: m.index!, end: m.index! + m[0].length }));
+  const cut = [...cuts].reverse().find((c) => KIND_IN.test(t.slice(c.end)));
+  if (!cut) return undefined;
+  const programme = t.slice(0, cut.at), university = t.slice(cut.end).replace(/^the\s+/iu, "");
+  if (!namesAPick(programme) || !universityShape(university)) return undefined;
+  const read = readPick(programme);
+  const subjectWords = [...read.words, ...read.degrees.filter(saysSubject).flatMap((d) => (d.own ?? "").split(" "))].filter((w, i, all) => w !== "" && all.indexOf(w) === i);
+  if (subjectWords.length === 0 || !subjectWords.every((w) => SUBJECT_WORDS.has(w))) return undefined;
+  return { university, subject: subjectWords.join(" "), programme, ...(read.level ? { level: read.level } : {}) };
 }
 const NAME_FILLER = new Set(["of", "the", "and", "at", "de", "der", "für", "for"]);
 /** A university name as plain words in their order: case, accents, hyphens and "of"/"the" do not count. */
@@ -2927,10 +2951,11 @@ const PERSON_NAMED_UNIVERSITIES = ["Ludwig Maximilians?", "Friedrich[- ]Alexande
   "Justus[- ]Liebig", "Philipps", "Albert[- ]Ludwigs?", "Eberhard[- ]Karls?", "Julius[- ]Maximilians?", "Friedrich[- ]Schiller", "Christian[- ]Albrechts?", "Carl[- ]von[- ]Ossietzky", "Leibniz", "Ruprecht[- ]Karls?",
   "Georg[- ]August", "Erasmus", "Radboud", "Simon Fraser", "Wilfrid Laurier", "McGill", "McMaster", "Charles Sturt", "Charles Darwin", "Edith Cowan", "James Cook", "John Cabot", "Johns Hopkins", "George Washington",
   "George Mason", "James Madison", "Thomas Jefferson", "Carnegie Mellon", "Robert Gordon", "Queen Mary", "Heriot[- ]Watt", "Liverpool John Moores", "Edge Hill", "Keele", "Brunel", "De Montfort", "Trinity", "Maynooth"];
-const PERSON_NAMED_RE = new RegExp(`(?<![\\p{L}\\p{M}])(?:${PERSON_NAMED_UNIVERSITIES.map((n) => n.replace(/ /gu, "\\s+")).join("|")})(?=\\s+(?:universit\\p{L}*|college|institut\\p{L}*)(?![\\p{L}\\p{M}]))`, "giu");
-/** The text with each such name (only when "University", "Universität", "College" or "Institute" follows) replaced by a neutral word. Nothing else changes. */
+const PERSON_NAMED_RE = new RegExp(`(?<=^(?:the\\s+|universit\\p{L}*\\s+of\\s+(?:the\\s+)?)?|(?<![\\p{L}\\p{M}])(?:at|from)\\s+(?:the\\s+)?)(?:${PERSON_NAMED_UNIVERSITIES.map((n) => n.replace(/ /gu, "\\s+")).join("|")})(?=\\s+(?:universit\\p{L}*|college|institut\\p{L}*)(?![\\p{L}\\p{M}]))`, "iu");
+/** The text with such a name (only at the very start of the university phrase: at the start of the text, after "at"/"from", "the" or "University of"; and only when "University", "Universität", "College" or "Institute" follows) replaced by a neutral word. A word before it (a first name) keeps the text refused. */
 export const withoutOwnUniversityNames = (text: string): string => text.replace(PERSON_NAMED_RE, "the");
-const LEVEL_TYPE: Readonly<Record<StudyLevel, RegExp>> = { Bachelor: /bachelor|undergrad/iu, Master: /master|postgrad/iu, Doctorate: /doctor|ph\.?d/iu };
+// 31 Dec: anchored, so "Pre-Masters", "Postgraduate Certificate", "Undergraduate Certificate", "Associate" and "Foundation" are no Master or Bachelor.
+const LEVEL_TYPE: Readonly<Record<StudyLevel, RegExp>> = { Bachelor: /^(?:bachelor(?:s|['’]s)?(?: of [\p{L} .&]+)?|undergraduate)$/iu, Master: /^master(?:s|['’]s)?(?: of [\p{L} .&]+)?$/iu, Doctorate: /^(?:doctorate|doctoral|ph\.?d|doctor of philosophy)$/iu };
 /** The programmes of the lite reply that can be saved: 24-hex id, a clean name, the level the student wrote agreeing with the site's type. Rows that print the same name and type once. */
 export function lookupPicks(uni: { id: string; name: string }, rows: readonly unknown[], level?: StudyLevel): ShortlistPick[] {
   const out: ShortlistPick[] = [];
@@ -2939,7 +2964,7 @@ export function lookupPicks(uni: { id: string; name: string }, rows: readonly un
     const programmeId = typeof r?.id === "string" && /^[a-f0-9]{24}$/.test(r.id) ? r.id : undefined, programme = cleanLibraryText(r?.programme_name, 120);
     if (!programmeId || !programme) continue;
     const type = typeof r.program_type === "string" ? r.program_type : "";
-    if (level !== undefined && !LEVEL_TYPE[level].test(type)) continue;
+    if (level !== undefined && !LEVEL_TYPE[level].test(type.trim())) continue;
     const key = `${pickText(programme)}|${pickText(type)}`;
     if (seen.has(key)) continue;
     seen.add(key);

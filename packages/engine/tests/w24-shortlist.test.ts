@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type GenerateRequest } from "@vc/providers";
 import { runStudentTurn, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
-import { courseLookupWords, createSiteSearchClient, pickLookupUniversity } from "../src/tools/navigate.js";
+import { courseLookupWords, createSiteSearchClient, lookupPicks, pickLookupUniversity } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 const vy = "vidysea-dev";
@@ -18,15 +18,15 @@ const student = (text: string, over: Partial<StudentGraphDeps>) =>
   runStudentTurn(world(over), { mode: "authenticated", auth: { role: "student", tenantId: vy, studentId: "syn-owner" }, threadId: "t", turnId: "r", text, page: { v: 1, at: "other", state: "unreadable" }, memory: { revision: "r", messages: [], facts: [] } } as never);
 
 type Uni = { id: string; university_name: string };
-interface Site { unis: (q: string) => Uni[] | Error; lite: (id: string, q: string) => { id: string; programme_name: string; program_type: string }[] | Error; big?: () => unknown; bigDelayMs?: number }
+interface Site { unis: (q: string) => Uni[] | Error; lite: (id: string, q: string) => { id: string; programme_name: string; program_type: string }[] | Error; big?: () => unknown; bigDelayMs?: number; autoDelayMs?: number }
 /** The site's three public addresses behind one fake fetch. */
 function routed(s: Site) {
   const calls: string[] = [];
   const f = (async (url: string | URL, init?: RequestInit) => {
     const u = new URL(String(url));
-    calls.push(`${init?.method ?? "GET"} ${u.pathname}${u.search}`);
+    calls.push(`${init?.method ?? "GET"} ${u.pathname}${u.search} ${typeof init?.body === "string" ? init.body : ""}`);
     const reply = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
-    if (u.pathname.endsWith("/university/compare/autocomplete")) { const r = s.unis(u.searchParams.get("query") ?? ""); return r instanceof Error ? reply({}, 500) : reply({ universities: r.map((x) => ({ ...x, logo_url: null })) }); }
+    if (u.pathname.endsWith("/university/compare/autocomplete")) { await new Promise((r) => setTimeout(r, s.autoDelayMs ?? 0)); const r = s.unis(u.searchParams.get("query") ?? ""); return r instanceof Error ? reply({}, 500) : reply({ universities: r.map((x) => ({ ...x, logo_url: null })) }); }
     if (u.pathname.endsWith("/university/programmes-lite")) { const r = s.lite(u.searchParams.get("id") ?? "", u.searchParams.get("query") ?? ""); return r instanceof Error ? reply({}, 500) : reply({ programmes: r }); }
     if (u.pathname.endsWith("/college_results_v2")) { await new Promise((r) => setTimeout(r, s.bigDelayMs ?? 0)); return reply(s.big ? s.big() : { data: { total: 0, universities: [] } }); }
     return reply({}, 404);
@@ -149,4 +149,62 @@ test("w24 person-named universities pass the name check only as a university's o
     out = await student(text, { ...r.deps, ...deciding(dec()) });
     assert.ok(!r.calls.some((c) => /autocomplete/.test(c) && /rahul|ludwig/i.test(c)), `${text}: ${r.calls.join(" ; ")}`);
   }
+});
+
+const BIG_FAU = () => ({ data: { total: 1, universities: [{ id: hex(1), name: "Friedrich-Alexander University Erlangen-Nuremberg", city: "Erlangen", country: "Germany", courses: [{ course_id: hex(91), course_name: "Master of Science in Computer Science" }] }] } });
+
+test("w24 repair: a first name before a person-named university, or words after the university, send nothing", async () => {
+  const names = ["Aarav", "Anita", "Sneha", "Maria", "Meera", "Raj", "Kavya", "Neha", "Isha", "Rohan", "Priya", "Sharma", "Karan", "Sunita", "Suresh", "Rahul", "Verma"];
+  for (const text of ["Add MBA at Aarav Humboldt University to my shortlist", "Add MBA at Anita Erasmus University to my shortlist", "Add MBA at Sneha McGill University to my shortlist", "Add MBA at Maria Keele University to my shortlist",
+    "Add MBA at Meera Georg August University to my shortlist", "Add MBA at Raj Heriot Watt University to my shortlist", "Add MBA at Kavya Carnegie Mellon University to my shortlist", "Add MBA at Neha De Montfort University to my shortlist",
+    "Add MBA at Isha Brunel Institute to my shortlist", "Add MBA at Priya Sharma University to my shortlist", "Add MBA at McGill University for Sneha to my shortlist",
+    "Add MBA at my friend Rohan Goethe University to my shortlist", "Add MBA at Goethe University my friend Suresh to my shortlist", "Add MBA at Goethe University near my home to my shortlist"]) {
+    const r = routed({ unis: () => [{ id: hex(5), university_name: "Goethe University Frankfurt" }], lite: () => [msc(51)] });
+    await student(text, { ...r.deps, ...deciding(dec()) });
+    const sent = r.calls.join("\n");
+    assert.ok(!names.some((n) => new RegExp(n, "i").test(sent)), `${text}\n${sent}`);
+    assert.ok(!r.calls.some((c) => /autocomplete|programmes-lite/.test(c)), `${text}: no lookup\n${sent}`);
+  }
+  // words after a university that are no place: the lookup sends nothing (the old path reads the text as it did before)
+  for (const text of ["Add MBA at Radboud University Delhi Public School to my shortlist", "Add MBA at Goethe University from Mumbai St Xaviers school to my shortlist"]) {
+    const r = routed({ unis: () => [{ id: hex(5), university_name: "Radboud University" }], lite: () => [msc(51)] });
+    await student(text, { ...r.deps, ...deciding(dec()) });
+    assert.ok(!r.calls.some((c) => /autocomplete|programmes-lite/.test(c)), `${text}: ${r.calls.join(" ; ")}`);
+  }
+});
+
+test("w24 repair: only course words go out; numbers, marks, an illness or an unknown word send no lookup", () => {
+  for (const t of ["MBA 85 percent at Radboud University", "MBA scored 85 at Goethe University", "MBA rank 4500 at Goethe University", "MBA diabetes at Goethe University", "Mast Sci at Leibniz University Hannover",
+    "MBA at Goethe University with 92 percent in class 12", "MBA at Goethe University 98765", "MBA at Goethe University, my email x@y.z"]) assert.equal(courseLookupWords(t), undefined, t);
+  assert.equal(courseLookupWords("MSc Computing at Imperial College London")?.university, "Imperial College London");
+  assert.equal(courseLookupWords("Master of Science in Computer Science at Clausthal University of Technology")?.university, "Clausthal University of Technology");
+  assert.equal(courseLookupWords("Master of Science in Computer Science at Leibniz University Hannover")?.university, "Leibniz University Hannover");
+  assert.equal(courseLookupWords("Master of Science in Computer Science at University of Erlangen-Nuremberg")?.university, "University of Erlangen-Nuremberg");
+  assert.equal(courseLookupWords("Master of Science in Computer Science at Technical University of Munich")?.university, "Technical University of Munich");
+  assert.equal(courseLookupWords("MSc Data Science at University of Glasgow")?.university, "University of Glasgow");
+  assert.equal(courseLookupWords("Master of Science in Computer Science at TU Munich"), undefined, "no university word: the old path");
+  // the university is the part after the LAST at/from that holds a university word
+  assert.equal(courseLookupWords("MS Computer Science at University of Texas at Austin")?.university, "University of Texas at Austin");
+});
+
+test("w24 repair: levels are anchored: Pre-Masters, certificates, associate and foundation rows are no Master or Bachelor", () => {
+  const uni = { id: hex(1), name: "Test University" };
+  const rows = ["Pre-Masters", "Postgraduate Certificate", "Postgraduate Diploma", "Masters", "Master of Science"].map((type, i) => ({ id: hex(10 + i), programme_name: "Computer Science", program_type: type }));
+  assert.deepEqual(lookupPicks(uni, rows, "Master").map((p) => p.programmeId), [hex(13), hex(14)], "Masters and 'Master of Science' count; Pre-Masters and certificates are out");
+  const b = ["Undergraduate Certificate", "Foundation", "Associate", "Bachelors"].map((type, i) => ({ id: hex(20 + i), programme_name: "Computer Science " + i, program_type: type }));
+  assert.deepEqual(lookupPicks(uni, b, "Bachelor").map((p) => p.programmeId), [hex(23)]);
+});
+
+test("w24 repair: a slow lookup never holds back the quick search's certain answer, and never delays the big search", async () => {
+  let r = routed({ unis: () => [FAU], lite: () => [msc(11)], autoDelayMs: 3_500, big: BIG_FAU });
+  let t = Date.now();
+  let out = await student(ASK, { ...r.deps, ...deciding(dec()) });
+  assert.deepEqual(ids(out.response.ui), [hex(91)], out.response.message);
+  assert.ok(Date.now() - t < 2_500, `quick answer waited ${Date.now() - t} ms`);
+  // quick search gives nothing certain, big search answers at once: the lookup (slow) is not waited for
+  r = routed({ unis: () => [FAU], lite: () => [msc(11)], autoDelayMs: 3_500, big: () => ({ data: { total: 1, universities: [{ id: hex(1), name: "Friedrich-Alexander University Erlangen-Nuremberg", city: "Erlangen", country: "Germany", courses: [{ course_id: hex(92), course_name: "Master of Science in Computer Science International" }, { course_id: hex(91), course_name: "Master of Science in Computer Science" }] }] } }) });
+  t = Date.now();
+  out = await student("Add Master of Science in Computer Science at Friedrich-Alexander University Erlangen-Nuremberg to my shortlist", { ...r.deps, ...deciding(dec()) });
+  assert.ok(cards(out.response.ui).length > 0, out.response.message);
+  assert.ok(Date.now() - t < 3_000, `took ${Date.now() - t} ms`);
 });
