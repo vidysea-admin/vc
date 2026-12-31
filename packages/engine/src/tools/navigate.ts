@@ -2895,24 +2895,41 @@ export function courseLookupWords(item: string): (CourseLookupAsk & { programme:
   return { university: m[2]!, subject, programme: m[1]!, ...(read.level ? { level: read.level } : {}) };
 }
 const NAME_FILLER = new Set(["of", "the", "and", "at", "de", "der", "für", "for"]);
-/** A university name as a set of plain words: case, accents, hyphens and "of"/"the" do not count, so "University of X" and "X University" are the same. */
-const nameKey = (name: string): string => [...new Set(pickText(name).split(" ").filter((w) => w !== "" && !NAME_FILLER.has(w)))].sort().join(" ");
-/** The site's university the student wrote, only when exactly one listed name is the same name (or the official short form in its own brackets). Anything uncertain = undefined. */
+/** A university name as plain words in their order: case, accents, hyphens and "of"/"the" do not count. */
+const nameWords = (name: string): string[] => pickText(name).split(" ").filter((w) => w !== "" && !NAME_FILLER.has(w));
+const nameKey = (name: string): string => [...new Set(nameWords(name))].sort().join(" ");
+const nameOrder = (name: string): string => nameWords(name).join(" ");
+/** 31 Dec: places where "University of X" and "X University" are two different universities (York UK / York Toronto, Miami, Washington ...), and the state names ("X State University" differs by its word "state" anyway). A swapped form of these is never taken as the same. */
+const SWAP_DIFFERENT = new Set(("york miami washington lincoln newcastle ottawa victoria indiana houston georgia boston dallas birmingham lancaster charleston western northern southern eastern central columbia " +
+  "oregon michigan arizona texas kansas iowa ohio colorado florida oklahoma utah montana idaho").split(" "));
+const swapDifferent = (name: string): boolean => { const w = nameWords(name); return w.some((x) => SWAP_DIFFERENT.has(x)) || w.join(" ").includes("st thomas"); };
+/** The site's university the student wrote, only when exactly one listed name is the same name (or the official short form in its own brackets). Written in the same order always wins; the swapped
+ *  form ("University of X" against "X University") counts only when no other listed name is the exact one and the place is no known pair of different universities. Anything uncertain = undefined. */
 export function pickLookupUniversity(typed: string, list: readonly { id?: unknown; university_name?: unknown }[]): { id: string; name: string } | undefined {
-  const want = nameKey(typed);
+  const want = nameKey(typed), order = nameOrder(typed);
   if (want === "") return undefined;
-  const hits = new Map<string, string>();
+  const exact = new Map<string, string>(), swapped = new Map<string, string>();
   for (const u of list) {
     const name = cleanLibraryText(u?.university_name, 160);
     if (typeof u?.id !== "string" || !/^[a-f0-9]{24}$/.test(u.id) || !name) continue;
+    const plain = name.replace(/\([^()]*\)/gu, " ");
     const bracket = /\(([^()]{2,12})\)\s*$/u.exec(name)?.[1];
-    const keys = [nameKey(name.replace(/\([^()]*\)/gu, " ")), ...(bracket !== undefined && !/\s/u.test(bracket.trim()) ? [nameKey(bracket)] : [])];
-    if (keys.includes(want)) hits.set(u.id, name);
+    if (nameOrder(plain) === order || (bracket !== undefined && !/\s/u.test(bracket.trim()) && nameKey(bracket) === want)) exact.set(u.id, name);
+    else if (nameKey(plain) === want && !swapDifferent(plain)) swapped.set(u.id, name);
   }
+  const hits = exact.size > 0 ? exact : swapped;
   if (hits.size !== 1) return undefined;
   const [[id, name]] = [...hits];
   return { id: id!, name: name! };
 }
+/** 31 Dec (w24): universities named after a person. In an add ask's university words such a name, directly before "University" and the like, is no person's name; only for the person check (see `searchWordsAreSafe`). */
+const PERSON_NAMED_UNIVERSITIES = ["Ludwig Maximilians?", "Friedrich[- ]Alexander", "Johannes Gutenberg", "Goethe", "Humboldt", "Heinrich[- ]Heine", "Martin[- ]Luther", "Otto[- ]von[- ]Guericke", "Ernst[- ]Moritz[- ]Arndt",
+  "Justus[- ]Liebig", "Philipps", "Albert[- ]Ludwigs?", "Eberhard[- ]Karls?", "Julius[- ]Maximilians?", "Friedrich[- ]Schiller", "Christian[- ]Albrechts?", "Carl[- ]von[- ]Ossietzky", "Leibniz", "Ruprecht[- ]Karls?",
+  "Georg[- ]August", "Erasmus", "Radboud", "Simon Fraser", "Wilfrid Laurier", "McGill", "McMaster", "Charles Sturt", "Charles Darwin", "Edith Cowan", "James Cook", "John Cabot", "Johns Hopkins", "George Washington",
+  "George Mason", "James Madison", "Thomas Jefferson", "Carnegie Mellon", "Robert Gordon", "Queen Mary", "Heriot[- ]Watt", "Liverpool John Moores", "Edge Hill", "Keele", "Brunel", "De Montfort", "Trinity", "Maynooth"];
+const PERSON_NAMED_RE = new RegExp(`(?<![\\p{L}\\p{M}])(?:${PERSON_NAMED_UNIVERSITIES.map((n) => n.replace(/ /gu, "\\s+")).join("|")})(?=\\s+(?:universit\\p{L}*|college|institut\\p{L}*)(?![\\p{L}\\p{M}]))`, "giu");
+/** The text with each such name (only when "University", "Universität", "College" or "Institute" follows) replaced by a neutral word. Nothing else changes. */
+export const withoutOwnUniversityNames = (text: string): string => text.replace(PERSON_NAMED_RE, "the");
 const LEVEL_TYPE: Readonly<Record<StudyLevel, RegExp>> = { Bachelor: /bachelor|undergrad/iu, Master: /master|postgrad/iu, Doctorate: /doctor|ph\.?d/iu };
 /** The programmes of the lite reply that can be saved: 24-hex id, a clean name, the level the student wrote agreeing with the site's type. Rows that print the same name and type once. */
 export function lookupPicks(uni: { id: string; name: string }, rows: readonly unknown[], level?: StudyLevel): ShortlistPick[] {

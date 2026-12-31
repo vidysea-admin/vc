@@ -180,7 +180,7 @@ import { toldPlanNames, toldWhyMore } from "./career-facts.js";
 import { classNumbersIn, gapLengthSaid, isLengthLabel, withoutAssumedClass, withoutTakenGapQuestion } from "../tools/catalog.js";
 import { COUNTRY_OWN_ASK_RES, COUNTRY_VALUE_BAD_RE, PROFILE_ASK_FACT_VETO, TARGET_COUNTRY_KEYS, isLibraryQuestion, isProfileAsk, ASKS_TO_BE_TOLD_RE, NAMES_FACT_RE, asksUnnamedInterest, asksLivingCost, asksCareersOnly, careerFitHint, OTHER_FIELD_QUALIFIERS, WANTS_PICK_RE, fieldChoice, fieldHint, likingBefore, listedOptions } from "./classify.js";
 import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, talkAspect, talkLabel, talkPoints, fitsPage, pageEvidence, pageFiltersLine, pageSummaryText, type SiteSearch } from "../tools/navigate.js";
-import { courseLookupWords, matchLookup } from "../tools/navigate.js";
+import { courseLookupWords, matchLookup, withoutOwnUniversityNames } from "../tools/navigate.js";
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
 export const withProductionVidyseaLinks = (text: string): string => text.replace(DEV_VIDYSEA_ORIGIN, VIDYSEA_PRODUCTION);
@@ -4615,7 +4615,7 @@ const waitingLevel = (input: StudentTurnInput): "bachelor" | "master" | undefine
  * May these words go into the address of the site's search page? Latin script, at most 200 characters, and no link, address, placeholder, long digit run,
  * personal detail or statement, crisis phrase or name the chat knows the student by. A destination country or city is not a personal detail.
  */
-export function searchWordsAreSafe(text: string, input: StudentTurnInput): boolean {
+export function searchWordsAreSafe(text: string, input: StudentTurnInput, universityName = false): boolean {
   const t = text.trim();
   if (t === "" || t.length > 200 || hasHiddenChars(t) || !/^[\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]*$/u.test(t)) return false;
   if (/[[\]<>{}\\|]/u.test(t) || LINK_RE.test(t) || hasExplicitLink(t) || ADDRESS_OR_SECRET_RE.test(t)) return false;
@@ -4623,7 +4623,7 @@ export function searchWordsAreSafe(text: string, input: StudentTurnInput): boole
   const amounts = t.replace(/(?<!\d[^\p{L}\p{N}]{0,3})[1-9]\d{1,4}000(?:\s?(?:[-–/]|to|se)\s?[1-9]\d{1,4}000)?(?![^\p{L}\p{N}]{0,3}\d)/gu, " 5 lakh ").replace(/\b20\d\d\s?[-–/]\s?(?:20)?\d\d\b/gu, " ")
     .replace(/(?<![\d,])\d{1,3}(?:,\d{2,3})+(?![\d,]*\d)/gu, (n) => (n.replace(/,/gu, "").length < 10 ? " 5 lakh " : n));
   if (/(?:\d[^\p{L}\p{N}]{0,3}){7,}/u.test(amounts)) return false;
-  if (crisisGuard(t).level !== "none" || personalSpanIn(amounts) || ownDetailsIn(amounts) || personNameIn(t)) return false;
+  if (crisisGuard(t).level !== "none" || personalSpanIn(amounts) || ownDetailsIn(amounts) || personNameIn(universityName ? withoutOwnUniversityNames(t) : t)) return false;
   const words = exploreWords(t);
   const names = (input.mode === "authenticated" ? input.memory?.facts ?? [] : []).filter((f) => NAME_FACT_RE.test(factKeyForm(f.key)));
   return !names.some((f) => exploreWords(f.value).trim().split(" ").some((n) => n.length > 2 && words.includes(` ${n} `)));
@@ -8731,7 +8731,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (!site || input.mode !== "authenticated" || deps.blockPortalJourney || !(deps.siteSearchTenants ?? []).includes(input.auth.tenantId) || plainAdd(undefined, input.auth.tenantId, input.text) === undefined ||
       stressSignal(input.text) || refusesChange(input.text) || addLeadKind(input.text) !== "programme") return undefined;
     const uni = shortlistUniversityWords(tidyWords(shortlistItem(input.text) ?? ""));
-    const search = uni !== undefined && searchWordsAreSafe(uni, input) ? buildSiteSearch({ words: uni, context: uni, countries: [] }) : undefined;
+    const search = uni !== undefined && searchWordsAreSafe(uni, input, true) ? buildSiteSearch({ words: uni, context: uni, countries: [] }) : undefined;
     const timeoutMs = Math.min(SHORTLIST_SEARCH_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS);
     if (uni === undefined || !search || timeoutMs < SITE_SEARCH_TIMEOUT_MS) return undefined;
     // 30 Dec (w21): a refusal (4xx/5xx) or a bad body is told apart from "not in yet": it is not asked again.
@@ -8748,7 +8748,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       stressSignal(input.text) || refusesChange(input.text) || addLeadKind(input.text) !== "programme") return undefined;
     const ask = courseLookupWords(tidyWords(shortlistItem(input.text) ?? ""));
     const timeoutMs = Math.min(5_000, turnRemainingMs() - TURN_BUDGET_MARGIN_MS);
-    if (!ask || !searchWordsAreSafe(`${ask.university} ${ask.subject}`, input) || timeoutMs < 1_500) return undefined;
+    if (!ask || !searchWordsAreSafe(`${ask.university} ${ask.subject}`, input, true) || timeoutMs < 1_500) return undefined;
     const run = timedStage("site_search", async () => site.courseLookup!(ask, { timeoutMs })).then((rows) => (rows.length > 0 ? rows : undefined), () => undefined);
     return { programme: ask.programme, run };
   }
@@ -8766,7 +8766,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const names = shortlistNames(d, t);
     // "McGill ka MBA": the guest name rule takes the university for a person; such a text gives the search only the words the closed lists know.
     const known = guest && maskGuestIdentifiers(t.typed).spans.length > 0;
-    const safe = names.find((n) => searchWordsAreSafe(n, input) && (!known || onlyKnownSearchWords(n)));
+    const safe = names.find((n) => searchWordsAreSafe(n, input, true) && (!known || onlyKnownSearchWords(n)));
     const context = names.join(" ");
     const searchFor = (q: string | undefined, about: string): SiteSearch | undefined => buildSiteSearch({ ...(q === undefined ? {} : { words: q }), context: about, countries: [...new Set(countriesInLocalized(about))].slice(0, 3) });
     const search = names.length === 0 ? undefined : searchFor(safe, context);

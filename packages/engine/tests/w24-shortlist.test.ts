@@ -97,10 +97,16 @@ test("w24 courseLookupWords and pickLookupUniversity", () => {
   assert.equal(pickLookupUniversity("LMU Munich", list("Academy of Fine Arts Munich", "Aims Community College")), undefined);
   assert.equal(pickLookupUniversity("University of Toronto", list("University of Toronto Mississauga", "University of Toronto Faculty of Law")), undefined);
   assert.equal(pickLookupUniversity("LMU", list("Ludwig Maximilian University of Munich (LMU)"))?.id, hex(1));
-  assert.equal(pickLookupUniversity("University of York", list("York University"))?.id, hex(1)); // the brief: "University of X" = "X University"; the other one of the pair listed too gives no certain match
-  assert.equal(pickLookupUniversity("University of York", list("York University", "University of York")), undefined);
+  // different universities with swapped names: the swapped form is taken only outside the closed list of known pairs
+  assert.equal(pickLookupUniversity("University of York", list("York University")), undefined);
+  assert.equal(pickLookupUniversity("York University", list("University of York")), undefined);
+  assert.equal(pickLookupUniversity("University of Miami", list("Miami University")), undefined);
+  assert.equal(pickLookupUniversity("University of York", list("York University", "University of York"))?.id, hex(2), "the exact one wins");
+  assert.equal(pickLookupUniversity("University of Osnabruck", list("Osnabrück University"))?.id, hex(1));
+  assert.equal(pickLookupUniversity("University of Texas", list("Texas State University")), undefined);
+  assert.equal(pickLookupUniversity("University of Ohio", list("Ohio State University")), undefined);
   // the same name listed twice under two ids is no certain match
-  assert.equal(pickLookupUniversity("University of Kassel", list("University of Kassel", "Kassel University")), undefined);
+  assert.equal(pickLookupUniversity("University of Kassel", list("University of Kassel", "University of  Kassel")), undefined);
 });
 
 test("w24 client: fixed address, encoded words, bad ids dropped, size and status limits", async () => {
@@ -123,3 +129,24 @@ test("w24 client: fixed address, encoded words, bad ids dropped, size and status
   assert.deepEqual(await mk({ universities: [{ id: "bad", university_name: "Universität Nürnberg & Co" }] }, { programmes: [msc(1)] }).courseLookup!(ask), []);
 });
 
+
+test("w24 person-named universities pass the name check only as a university's own name", async () => {
+  const LMU = { id: hex(7), university_name: "Ludwig Maximilian University of Munich" };
+  const bigBodies: string[] = [];
+  const mk = () => routed({ unis: (q) => (/ludwig/i.test(q) ? [LMU, { id: hex(8), university_name: "Ludwig Maximilian University of Munich - Medical Center" }] : []), lite: (id) => (id === hex(7) ? [msc(71), msc(72), msc(73), msc(74)] : []), bigDelayMs: 100 });
+  let r = mk();
+  const asked: string[] = [];
+  const base = r.deps.siteSearch!;
+  const watch = { ...r.deps, siteSearch: { ...base, search: async (q: { url: string }, o?: { timeoutMs?: number }) => { asked.push(new URL(q.url).searchParams.get("q") ?? ""); return base.search(q as never, o); }, courseLookup: base.courseLookup } } as Partial<StudentGraphDeps>;
+  let out = await student("Add Master of Science in Computer Science at Ludwig Maximilian University of Munich to my shortlist", { ...watch, ...deciding(dec()) });
+  assert.ok(r.calls.some((c) => c.includes("autocomplete?query=Ludwig+Maximilian+University+of+Munich")), r.calls.join("\n"));
+  assert.deepEqual(ids(out.response.ui), [hex(71)], out.response.message);
+  assert.ok(asked.every((q) => q === "Ludwig Maximilian University of Munich"), JSON.stringify(asked));
+  void bigBodies;
+  // an unknown name, and a person's own name, stay refused: no request carries them
+  for (const text of ["Add Master of Science in Computer Science at Rahul Sharma University to my shortlist", "Add Master of Science in Computer Science at Ludwig Maximilian to my shortlist", "my name is Ludwig Maximilian, add Master of Science in Computer Science at University of Munich to my shortlist"]) {
+    r = mk();
+    out = await student(text, { ...r.deps, ...deciding(dec()) });
+    assert.ok(!r.calls.some((c) => /autocomplete/.test(c) && /rahul|ludwig/i.test(c)), `${text}: ${r.calls.join(" ; ")}`);
+  }
+});
