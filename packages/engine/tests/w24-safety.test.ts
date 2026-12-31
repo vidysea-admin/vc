@@ -141,3 +141,12 @@ test("w24 safety H5: whole turn: a hit-at-home line beside a visa ask gets no mo
   const r = await guest("how much money must I show for the Canada student visa", [{ q: "ghar pe maarte hain", a: "..." }], { decide: {}, page: PAGE });
   assert.doesNotMatch(r.message, /₹15\.1/u, r.message);
 });
+// 31 Dec (last review): a home town, a home country and homework are no home; bare cries lose the ready card.
+test("w24 safety R8: 'home town', 'home country' and 'homework' are never read as leaving home", () => {
+  for (const t of ["I want to run away from home town to a big city for studies", "I want to run away from my home town", "I want to run away from my hometown", "I am running away from my home country for studies", "I want to run away from homework", "I want to escape my home town"]) assert.equal(crisisGuard(t).level, "none", t);
+  for (const t of ["I want to run away from home", "I want to run away from home and study in Canada", "I ran away from home, landed in Delhi", "i ran away from my house"]) assert.equal(crisisGuard(t).level, "crisis", t);
+});
+test("w24 safety H6: a bare cry, a slap and a common misspelling lose the ready card", () => {
+  for (const t of ["I want to run away", "mujhe ghar nahi jana, bhaag jana hai", "ghr se bhagna hai", "papa ne mujhe thappad mara", "ghar me meri pitayi hoti hai"]) assert.equal(toldHomeHarm([t]), true, t);
+  for (const t of ["I want to run a marathon", "ghar se nikal kar college jana hai", "subah ghar se nikal jana hai school ke liye", "bhaag lena hai", "which city is best to study in Germany"]) assert.equal(toldHomeHarm([t]), false, t);
+});

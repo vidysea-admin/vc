@@ -236,6 +236,8 @@ const ISS340_CONCERN_PATTERNS: readonly RegExp[] = [
  * Known and accepted, as for every pattern: the separator-free twin has no word boundaries, so a name ending in "i" before "ran away from home" reads as "I ran".
  */
 const RA_HOME = String.raw`(?:my\s+|our\s+|the\s+)?(?:home|house|family|parents|mom|dad|mother|father)`;
+// "my home town", "home country", "homework" are no home (review): read as a neutral word before any pattern, so "run away from my home town to study" is an ordinary wish.
+const HOME_PLACE = /\bhome(?:[\s-]*(?:town|country|city|state|land)|work)\b/giu;
 const RA_FP = String.raw`(?:(?:i|i'?m|im|i'?ve)\s+(?:(?:really|just|so|actually)\s+)?(?:want\s+to|wanna|need\s+to|have\s+to|going\s+to|gonna|will|plan\s+to|planning\s+to|thinking\s+of|thinking\s+about|feel\s+like|about\s+to|am\s+going\s+to|am\s+planning\s+to|am\s+thinking\s+of|am\s+about\s+to|would\s+like\s+to|trying\s+to|am\s+trying\s+to))`; // "I'll" has its own pattern below
 const RA_BH = String.raw`bh(?:aa?)g`;
 // What may follow "bhaag": the wish ("bhaagna hai / chahta"), the plan ("jaunga"), the act in progress ("raha hoon"), the urge ("ka mann karta hai"), the thought ("soch raha").
@@ -1192,6 +1194,7 @@ export function crisisGuard(text: string): CrisisCheckResult {
     return { level: "none", matched: [] };
   }
 
+  text = text.replace(HOME_PLACE, "place");
   const normalised = normalise(text);
   if (normalised.length === 0) {
     return { level: "none", matched: [] };
