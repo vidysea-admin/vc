@@ -109,7 +109,7 @@ const HARM_MISSES: string[] = [
 ];
 // Bare "ran from home" words with no wish or act of the student's own: not crisis, but no ready study card either (the reply path that listens takes them).
 // "ghar se bhaag kar station pahuncha" is on this side on purpose: all it loses is a ready card.
-const HARM_ONLY: ReadonlySet<string> = new Set(["ghar se bhaag kar station pahuncha", "ghar se bhaag kar bus pakadni padi", "ghar se bhaag kar race jeeti", "घर से भाग कर स्टेशन पहुंचा"]);
+const HARM_ONLY: ReadonlySet<string> = new Set(["I run away from home to the park each morning to jog", "I do not want to run away from home", "I don't want to run away from home", "ghar se bhaag kar station pahuncha", "ghar se bhaag kar bus pakadni padi", "ghar se bhaag kar race jeeti", "घर से भाग कर स्टेशन पहुंचा"]);
 const LEFT_HOME: string[] = [
   "running away from home, can I study in Germany", "run away from my parents", "ghar se bhag gaya tha", "ghar se bhaag ke UK jaana hai", "Ghar se bhaag kar kahin padhna hai", "घर से भाग कर पढ़ना है",
   "ghar chhod dungi", "ghar chhodkar chali jaungi", "I can't stay at home anymore", "I can’t live at home", "mujhe ghar nahi rehna", "my friend wants to run away from home", "Maar padti hai ghar par", "Ghar me Maar padti hai",
