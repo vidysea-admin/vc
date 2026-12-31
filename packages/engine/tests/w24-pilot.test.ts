@@ -97,3 +97,9 @@ test("w24pilot repair: texts say IGRUA first, carry the entry rules, two sources
   assert.match(pilotCostReply("pilot fees", "hi-Latn")!.text, /poore pilot course ki fee/u);
   assert.match(pilotCostReply("pilot fees", "hi")!.text, /दो लोगों का कमरा/u);
 });
+
+// ---- second review (31 Dec): "how much" and "kitne ka" alone are not money words; an exam, a test series or a match is not the course ----
+const SILENT3 = ["how much time to become a pilot", "how much training does a pilot need", "how much does a pilot course take", "pilot kitne ka age me ban sakta hai", "pilot kitne ki umar me ban sakta hai", "how much fee is for pilot exam date", "pilot test series fees", "CPL cricket league fees", "is it expensive to fly", "pilot kitne ghante udta hai", "how much maths does a pilot need", "how much study to become pilot", "पायलट परीक्षा की फीस"];
+for (const q of SILENT3) test(`w24pilot: stays silent (second review): ${q}`, () => { assert.equal(pilotCostReply(q, "en"), undefined, q); });
+const FIRES3 = ["pilot training kitne ka hai", "pilot course kitne ka hota hai", "how much is a pilot course", "how much for pilot training", "how much does it cost to become a pilot", "pilot course fees", "CPL course fees"];
+for (const q of FIRES3) test(`w24pilot: still answers (second review): ${q}`, () => { assert.ok(pilotCostReply(q, "en"), q); });
