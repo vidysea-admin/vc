@@ -147,17 +147,17 @@ test("w24 f3: Germany steps for a signed Vidysea student with the field saved: t
 test("w24 f3: with the saved field used and nothing else to ask, the steps end by offering to change it (en, hi-Latn, hi)", async () => {
   const full = [...VY_PLAN];
   const en = await vsay("How do I apply for a masters in Germany?", full, FIELD_ASK);
-  assert.match(en.message, /\n\nWant another field instead\? Tell me, and the steps can be shown for that one\.$/u, en.message);
+  assert.match(en.message, /\n\nHas your subject changed\? Tell me the new one\.$/u, en.message);
   const hl = await vsay("Germany mein masters ke liye apply kaise karun?", full, FIELD_ASK, [], "hi-Latn");
-  assert.match(hl.message, /Koi aur field chahiye\?/u, hl.message);
+  assert.match(hl.message, /Naya subject bataiye\./u, hl.message);
   const hi = await vsay("जर्मनी में मास्टर्स के लिए आवेदन कैसे करूँ?", full, FIELD_ASK, [], "hi");
-  assert.match(hi.message, /कोई और विषय चाहिए\?/u, hi.message);
+  assert.match(hi.message, /नया विषय बताइए।/u, hi.message);
   // nothing saved: no offer; a saved subject with the intake missing keeps its one question and no offer
   const bare = await vsay("How do I apply for a masters in Germany?", [], FIELD_ASK);
-  assert.doesNotMatch(bare.message, /Want another field/u, bare.message);
+  assert.doesNotMatch(bare.message, /Has your subject changed/u, bare.message);
   const noIntake = await vsay("How do I apply for a masters in Germany?", full.filter((f) => f.key !== "target_intake"), FIELD_ASK);
   assert.match(noIntake.message, /Which intake are you aiming for\?$/u, noIntake.message);
-  assert.doesNotMatch(noIntake.message, /Want another field/u, noIntake.message);
+  assert.doesNotMatch(noIntake.message, /Has your subject changed/u, noIntake.message);
 });
 test("w24 f3: the saved field is used also when the signed profile lists other countries beside Germany, and when the field is only told (student-confirmed)", async () => {
   const many = VY_PLAN.map((f) => (f.key === "target_country" ? vy("target_country", "Germany, Canada") : f));

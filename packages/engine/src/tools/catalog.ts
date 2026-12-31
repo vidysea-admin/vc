@@ -3049,8 +3049,8 @@ export function savedPlanLead(p: SavedPlan, lang: Lang): string | undefined {
   if (i !== undefined) return dmy(`You saved ${intakeName(i)}, so check each deadline against it.`, `Aapne ${i} intake save kiya hai, isliye har deadline ko usi se milaiye.`, `आपने ${i} इनटेक सेव किया है, इसलिए हर तारीख़ को उसी से मिलाइए।`, lang);
   return undefined;
 }
-/** 31 Dec (w24 S-13): the closing line when the saved subject is used and nothing else is asked: the student may change it. No first-person verb, so no gender is chosen. */
-export const savedPlanChange = (lang: Lang): string => dmy("Want another field instead? Tell me, and the steps can be shown for that one.", "Koi aur field chahiye? Bataiye, steps usi ke hisaab se dikha diye jayenge.", "कोई और विषय चाहिए? बताइए, चरण उसी के हिसाब से दिखा दिए जाएँगे।", lang);
+/** 31 Dec (w24 S-13): the closing line when the saved subject is used and nothing else is asked: the student may say it changed; the steps are the same for every field, so no other steps are promised. No first-person verb, so no gender is chosen. */
+export const savedPlanChange = (lang: Lang): string => dmy("Has your subject changed? Tell me the new one.", "Kya aapka subject badal gaya hai? Naya subject bataiye.", "क्या आपका विषय बदल गया है? नया विषय बताइए।", lang);
 /** The question back for a signed-in student with a saved plan: the next detail that is not saved (level, subject, intake), or undefined when all three are. */
 export function savedPlanAsk(p: SavedPlan, lang: Lang): string | undefined {
   if (p.level === undefined) return dmy("Are you planning a bachelor's or a master's?", "Aap bachelor's plan kar rahe hain ya master's?", "आप बैचलर्स की सोच रहे हैं या मास्टर्स की?", lang);
