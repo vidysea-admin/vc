@@ -192,3 +192,29 @@ test("w24 f4: a detail that IS saved is still said back; a second student's deta
   const other = await say({ text: "What did I tell you about drones and the robotics club?", facts: [GRADE], over: { about: "recall", details: ["extracurricular"] } as never });
   assert.doesNotMatch(other.message, /building drones|Interest:/u, other.message);
 });
+
+// ---- fault 5: the Know Yourself card or the button, never both, never twice in a row ----
+const chipsIn = (ui: string): string[] => [...ui.matchAll(/"label":"([^"]*)","ask"/gu)].map((m) => m[1]!);
+const KY_ASK = { en: ["Show my assessment results", "Show my assessment results again"], "hi-Latn": ["mere assessment results dikhao", "mere assessment results phir se dikhao"], hi: ["मेरे असेसमेंट के नतीजे दिखाओ", "मेरे असेसमेंट के नतीजे फिर से दिखाओ"] } as const;
+test("w24 f5: card or button, not both, and not again right after it was shown (en, hi-Latn, hi)", async () => {
+  for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    const over = { readers: ["pathlynks_report"] } as Partial<DecideOutput>, [q1, q2] = KY_ASK[lang];
+    const a = await say({ text: q1, facts: [ZERO], over, lang });
+    const cardA = /know-yourself/u.test(JSON.stringify(a.out.response.sources ?? []));
+    const btnA = chipsIn(a.ui).some((l) => /Know Yourself/u.test(l));
+    assert.ok(cardA && !btnA, `${lang} first: card ${cardA} button ${btnA}\n${a.message}`);
+    const msgs: Msg[] = [{ role: "user", text: q1 }, { role: "assistant", text: a.message }];
+    const b = await say({ text: q2, facts: [ZERO], over, lang, messages: msgs });
+    const cardB = (b.out.response.sources ?? []).length > 0, btnB = chipsIn(b.ui).some((l) => /Know Yourself/u.test(l));
+    assert.ok(!cardB && !btnB, `${lang} second right after the card: card ${cardB} button ${btnB}\n${b.message}`);
+    const c = await say({ text: q1, facts: [ZERO], over, lang, messages: [...msgs, { role: "user", text: q2 }, { role: "assistant", text: b.message }] });
+    const cardC = (c.out.response.sources ?? []).length > 0, btnC = chipsIn(c.ui).some((l) => /Know Yourself/u.test(l));
+    assert.ok(cardC !== btnC || (cardC && !btnC), `${lang} third: one of them, card ${cardC} button ${btnC}\n${c.message}`);
+    assert.ok(cardC || btnC, `${lang} third shows one`);
+  }
+});
+test("w24 f5: a reply after a different page still shows the card", async () => {
+  const over = { readers: ["pathlynks_report"] } as Partial<DecideOutput>;
+  const r = await say({ text: "Show my assessment results again", facts: [ZERO], over, messages: [{ role: "user", text: "open my profile" }, { role: "assistant", text: "Your profile page: https://example.test/profile" }] });
+  assert.ok((r.out.response.sources ?? []).length > 0 || chipsIn(r.ui).some((l) => /Know Yourself/u.test(l)), r.message);
+});

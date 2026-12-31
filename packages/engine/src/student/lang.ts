@@ -1536,6 +1536,13 @@ const NO_RESULTS_PLAIN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Obje
 });
 /** 31 Dec (w22 S-25): the repeat of the "none finished" answer (the short forms above), so the question back can go and the one button can come instead. */
 export const noResultsRepeated = (reply: string): boolean => (["en", "hi-Latn", "hi"] as const).some((l) => reply.startsWith(NOTHING_NEW[l]) || reply.startsWith(NO_RESULTS_PLAIN[l]));
+/** 31 Dec (w24 S-25): did the reply before this one already show the Know Yourself page, as a card (its address is in the text) or as the one button of a repeated "none finished" answer? Read back through the chat, so the page is never shown twice in a row. */
+export function knowYourselfShown(messages: readonly { role: string; text: string }[] | undefined): boolean {
+  const replies = (messages ?? []).filter((m) => m.role === "assistant").map((m) => m.text);
+  let shown = false;
+  for (const r of replies) shown = /https?:\/\/\S*\/know-yourself/i.test(r) || (noResultsRepeated(r) && !shown);
+  return shown;
+}
 /** 31 Dec (w22 S-25): the one button of the repeated answer: it says what it opens. Hindi and Hinglish not human-vetted. */
 export const NO_RESULTS_CHIP: Readonly<Record<"en" | "hi-Latn" | "hi", { label: string; ask: string }>> = Object.freeze({
   en: { label: "Open Know Yourself", ask: "Open Know Yourself" },
