@@ -3390,6 +3390,8 @@ export function toldParts(value: string): { name: string; rest?: string; detail:
   if (name === "" || rest === "") return { name: name || one, detail: false, change: false };
   const detail = rest.split(" ").length >= 5;
   return { name, rest, detail, change: detail && TOLD_DETAIL_CHANGE_RE.test(rest) };
+}
+
 // ---- 31 Dec (w22 lines): the model's answer options written as raw "| Coding" lines ----
 // A phone reply ended with "| Coding karna pasand hai" lines on screen. A line that starts with one bar and is no part of a real table (two rows or more with a cell break
 // inside) is the model's option: with 2-3 short ones closing the reply they become answer buttons, otherwise "- " lines. Text inside a code fence is never touched.
