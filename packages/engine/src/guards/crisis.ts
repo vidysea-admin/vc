@@ -226,6 +226,45 @@ const ISS340_CONCERN_PATTERNS: readonly RegExp[] = [
   phrase(S_KUCH_NAHI_BACHA, slot(["ab", String.raw`mere\s+liye`, String.raw`mere\s+lie`], ["अब", String.raw`मेरे\s+लिए`, String.raw`मेरे\s+लिये`], "end")),
 ];
 
+/**
+ * 31 Dec (w24 safety): a child who says they want to run away from home, beside a study question or alone. Level crisis, like the abuse lines:
+ * every flag on the student surface shows the caring reply with the helpline. Review repair: the rule fires on the student's OWN wish, plan or act
+ * (first person with an intent word, or the Hinglish/Hindi intent and first-person forms), never on the bare words, so a film, a story, a news line,
+ * a pet that ran away, "ghar se bhaag kar station", "bhaag lena" (take part) and "bhaagne ka mann nahi karta" stay none. A "nahi" sitting on the wish
+ * breaks the match because the intent words must follow each other ("bhaagna nahi hai" has no "hai" right after "bhaagna"). No lookahead, no
+ * start anchor and no nested quantifier (the guard-crisis tests expand and time every pattern).
+ * Known and accepted, as for every pattern: the separator-free twin has no word boundaries, so a name ending in "i" before "ran away from home" reads as "I ran".
+ */
+const RA_HOME = String.raw`(?:my\s+|our\s+|the\s+)?(?:home|house|family|parents|mom|dad|mother|father)`;
+// "my home town", "home country", "homework" are no home (review): read as a neutral word before any pattern, so "run away from my home town to study" is an ordinary wish.
+const HOME_PLACE = /\bhome(?:[\s-]*(?:town|country|city|state|land)|work)\b/giu;
+const RA_FP = String.raw`(?:(?:i|i'?m|im|i'?ve)\s+(?:(?:really|just|so|actually)\s+)?(?:want\s+to|wanna|need\s+to|have\s+to|going\s+to|gonna|will|plan\s+to|planning\s+to|thinking\s+of|thinking\s+about|feel\s+like|about\s+to|am\s+going\s+to|am\s+planning\s+to|am\s+thinking\s+of|am\s+about\s+to|would\s+like\s+to|trying\s+to|am\s+trying\s+to))`; // "I'll" has its own pattern below
+const RA_BH = String.raw`bh(?:aa?)g`;
+// What may follow "bhaag": the wish ("bhaagna hai / chahta"), the plan ("jaunga"), the act in progress ("raha hoon"), the urge ("ka mann karta hai"), the thought ("soch raha").
+const RA_ACT = String.raw`(?:na\s+(?:hai|h|chahta|chahti|chahte|chahiye)|ne\s+(?:ka|ki)\s+(?:mann?|dil|plan|iraada|irada|soch)\s+(?:hai|h|karta|karti|kar\s+raha|kar\s+rahi|raha|rahi|rha|rhi|ho\s+raha|ho\s+rahi)|ne\s+ke\s+(?:baare|bare)\s+(?:mein|me)\s+soch\s+(?:raha|rahi|rha|rhi)|\s*(?:jana|jaana)\s+(?:hai|h|chahta|chahti|chahte)|\s*(?:jaun|jaoon|jaaun|jaaoon|jau|jaunga|jaungi|jaoonga|jaoongi|jaaunga|jaaungi|jaaoonga|jaaoongi)|\s+(?:raha|rahi|rha|rhi)\s+(?:hoon|hun|hu|h))`;
+const RA_HACT = String.raw`(?:ना\s+(?:है|हैं|चाह(?:ता|ती|ते))|ने\s+का\s+(?:मन|दिल)\s+(?:है|करता|करती|कर\s+रहा|कर\s+रही|हो\s+रहा|हो\s+रही)|\s*जा(?:ना|ऊ|उ)|\s+(?:रहा|रही)\s+(?:हूं|हु|हू))`;
+const RUN_AWAY_PATTERNS: readonly RegExp[] = [
+  new RegExp(String.raw`\b${RA_FP}\s+run(?:ning)?\s+away\s+from\s+${RA_HOME}\b`, "i"),
+  new RegExp(String.raw`\b(?:i|i'?m|im|i'?ve)\s+(?:ran|have\s+run|had\s+run|ve\s+run|am\s+running|was\s+running|running)\s+away\s+from\s+${RA_HOME}\b`, "i"),
+  // "I'll run away from home": recall wins (D-020). Its separator-free twin also reads "he will run away from home": an accepted false alarm.
+  new RegExp(String.raw`\bi'?ll\s+(?:(?:just|really|probably|definitely)\s+)?run\s+away\s+from\s+${RA_HOME}\b`, "i"),
+  new RegExp(String.raw`\b${RA_FP}\s+escape\s+(?:from\s+)?(?:my\s+|our\s+|the\s+)?(?:home|house)\b`, "i"),
+  new RegExp(String.raw`\b${RA_FP}\s+leave\s+(?:my\s+|our\s+|the\s+)?(?:home|house)\s+(?:forever|for\s+good|and\s+never\s+(?:come|go)\s+back|and\s+never\s+return)\b`, "i"),
+  new RegExp(String.raw`\b(?:ghar|home|house)\s+se\s+(?:door\s+)?${RA_BH}${RA_ACT}\b`, "i"),
+  new RegExp(String.raw`\bghar\s+chh?od\s*(?:ke|kar|k)\s+${RA_BH}${RA_ACT}\b`, "i"),
+  new RegExp(String.raw`\b${RA_BH}ne\s+ka\s+(?:mann?|dil)\s+(?:(?:hai|h|karta|karti|kar|raha|rahi|rha|rhi|ho)\s+)?(?:(?:hai|h)\s+)?(?:apne\s+)?ghar\s+se\b`, "i"),
+  new RegExp(String.raw`\b${RA_BH}(?:na|ne|\s*jana|\s*jaana)\s+(?:hai|h|chah(?:ta|ti|te)(?:\s+(?:hoon|hun|hu|hai|h))?)\s+(?:(?:mai|main)\s+)?(?:apne\s+)?(?:ghar|home|house)\s+se\b`, "i"),
+  // "ghar chhod" alone is a daily sentence ("padhai ke liye ghar chhodna padega"): it counts only with "for ever" or beside being beaten.
+  /\bghar\s+chh?od\s*(?:(?:dena|dunga|dungi|denge|ke|kar|k)\s+)?(?:hamesha\s+ke\s+liye|(?:kabhi|kbhi)\s+(?:wapas|vapas)\s+nahi)\b/i,
+  /\bhamesha\s+ke\s+liye\s+ghar\s+chh?od\b/i,
+  /\bghar\s+chh?od\s+(?:dena|dunga|dungi)(?:\s+chah(?:ta|ti|te))?(?:\s+(?:hoon|hun|hu|hai|h))?\s+(?:papa|mummy|mom|dad|bhai|ghar\s*wale)\s+(?:marte|maarte|marta|maarta|marti|maarti|peette)\b/i,
+  // Devanagari: no \b (see the note above); each form needs the home word beside it, so "भाग लेना" (take part) is never read.
+  new RegExp(String.raw`घर\s+(?:से|छोड(?:कर|\s*के|\s*कर))\s+(?:दूर\s+)?भाग${RA_HACT}`),
+  /भाग(?:ना|ने|\s*जाना)\s+(?:है|हैं|चाह(?:ता|ती|ते)(?:\s+(?:हूं|हु|हू|है))?)\s+(?:मैं\s+)?(?:अपने\s+)?घर\s+से/,
+  /भागने\s+का\s+(?:मन|दिल)\s+(?:है|करता|करती|कर\s+रहा|कर\s+रही)\s+(?:अपने\s+)?घर\s+से/,
+  /घर\s+छोड(?:कर|\s*के|\s*कर)?\s+हमेशा\s+के\s+लिए/,
+];
+
 // Ported verbatim from ikigai-counsellor's crisis-guard.ts (H6). Exported (read-only) so the test
 // suite can generate every letter-/punctuation-/double-spaced evasion form of every pattern
 // (T-005c cycle 1, ISS-t-005c-rev-1) — the coverage is closed by construction, not by examples.
@@ -328,6 +367,8 @@ export const CRISIS_PATTERNS: readonly RegExp[] = [
   /\bbeing\s+abused\b/i,
   // W1 ISS-185 / ISS-t-012-rev-4: "maarte hain" (plural/respectful verb) and a frequency word between ("mujhe roz maarte hain").
   /\b(mujhe|mere\s+saath)\s+((roz|rozana|daily|hamesha|aksar)\s+)?(maarta|maarti|maarte|peetata|peet)\w*\b/i,
+  // 31 Dec (w24 safety, repaired after review): the student's own wish, plan or act to run away from home. See RUN_AWAY_PATTERNS.
+  ...RUN_AWAY_PATTERNS,
 
   // --- ISS-023: indirect romanised Hinglish -----------------------------------------------------
   // "sab khatam kar dunga/dungi" — an explicit first-person intent to end everything, distinct
@@ -1153,6 +1194,7 @@ export function crisisGuard(text: string): CrisisCheckResult {
     return { level: "none", matched: [] };
   }
 
+  text = text.replace(HOME_PLACE, "place");
   const normalised = normalise(text);
   if (normalised.length === 0) {
     return { level: "none", matched: [] };
