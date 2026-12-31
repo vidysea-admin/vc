@@ -1889,18 +1889,45 @@ const EXCL_STOP = new Set(["please", "about", "careers", "career", "which", "wha
 const stemsOf = (t: string): string[] => t.toLowerCase().split(/[^\p{L}\p{M}]+/u).filter((w) => w.length >= 4 && !EXCL_STOP.has(w)).map((w) => w.slice(0, 4));
 /** What the student rules out in THIS message ("not drones", "other than pilot", "pilot ke alawa"): the fragments after or before the cue. */
 const ruledOut = (said: string | undefined): string[] => said === undefined ? [] : [...said.normalize("NFC").matchAll(EXCL_BEFORE_RE), ...said.normalize("NFC").matchAll(EXCL_AFTER_RE)].map((m) => m[1]!.trim());
+/** The fragment names the detail itself: the same career, or a shared word. */
+const namesIt = (frag: string, part: string): boolean => {
+  const c = careerOf(frag), mine = new Set(stemsOf(part));
+  return (c !== undefined && careerOf(part)?.name === c.name) || stemsOf(frag).some((w) => mine.has(w));
+};
 const fragHits = (frags: readonly string[], parts: readonly string[]): boolean => frags.some((frag) => {
-  const c = careerOf(frag), d = directionOf(frag), mine = new Set(parts.flatMap(stemsOf));
-  return (c !== undefined && parts.some((p) => careerOf(p)?.name === c.name)) || (d !== undefined && parts.some((p) => directionOf(p) === d)) || stemsOf(frag).some((w) => mine.has(w));
+  const d = directionOf(frag);
+  return parts.some((p) => namesIt(frag, p) || (d !== undefined && directionOf(p) === d));
 });
 const isRuledOut = (said: string | undefined, parts: readonly string[]): boolean => fragHits(ruledOut(said), parts);
 /**
  * 31 Dec (w30 review): what the student took back EARLIER in this chat ("actually I don't like drones anymore", "mujhe pilot nahi banna"): a saved detail or goal that names it is not said back or built on.
- * Only words of dislike or "no longer" count; "careers other than pilot" asked for others and took nothing back. A later change of mind only hides one line, never adds one.
+ * Only words of dislike or "no longer" count; "careers other than pilot" asked for others and took nothing back. The LAST word on a thing counts, so "I love drones again" brings it back.
+ * A dislike of a teacher, a class time or a competition takes back nothing, and a dislike of a neighbour ("not drones") hides a detail of the same direction only when the student said nothing about that detail itself.
  */
-const TAKEN_BACK_RE = /(?<![\p{L}\p{M}])(?:bored\s+of|tired\s+of|sick\s+of|hate|dislike|stopped\s+liking|no\s+longer\s+(?:like|enjoy|want|interested\s+in)|not\s+interested\s+in|(?:do\s+not|don['’]?t)\s+(?:like|enjoy|want))\s+(?:to\s+(?:be(?:come)?|do|study)\s+)?(?:the\s+|any\s+|about\s+|a\s+|an\s+)*([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+){0,2})/giu;
-const TAKEN_BACK_AFTER_RE = /([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)\s+(?:(?:ab|अब)\s+)?(?:pasand\s+nahin?|nahin?\s+(?:pasand|chahiye|banna|karna)|पसंद\s+नहीं|नहीं\s+(?:पसंद|चाहिए|बनना|करना))(?![\p{L}\p{M}])/giu;
-const isTakenBack = (earlier: readonly string[], parts: readonly string[]): boolean => earlier.some((t) => { const s = t.normalize("NFC").slice(0, 600); return fragHits([...s.matchAll(TAKEN_BACK_RE), ...s.matchAll(TAKEN_BACK_AFTER_RE)].map((m) => m[1]!.trim()), parts); });
+const TAKEN_BACK_RE = /(?<![\p{L}\p{M}])(?:bored\s+(?:of|with|by)|tired\s+of|sick\s+of|hate|dislike|stopped\s+liking|no\s+longer\s+(?:like|enjoy|want|into|interested\s+in)|not\s+(?:interested\s+in|into)|never\s+(?:really\s+)?liked|used\s+to\s+(?:like|love|enjoy)|(?:do\s+not|don['’]?t)\s+(?:really\s+|even\s+)?(?:like|love|enjoy|want))\s+(?:to\s+(?:be(?:come)?|do|study)\s+)?(?:the\s+|any\s+|about\s+|my\s+|a\s+|an\s+)*([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+){0,2})/giu;
+const TAKEN_BACK_AFTER_RE = /([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)\s+(?:(?:ab|अब)\s+)?(?:pasand\s+nahin?|nahin?\s+(?:pasand|chahiye|banna|karna)|se\s+(?:ab\s+)?bore|(?:is|are)\s+(?:(?:so|now|too|really|just|very)\s+)*boring|पसंद\s+नहीं|नहीं\s+(?:पसंद|चाहिए|बनना|करना)|से\s+(?:अब\s+)?बोर)(?![\p{L}\p{M}])/giu;
+const LIKED_RE = /(?<![\p{L}\p{M}])(?:love|like|enjoy|interested\s+in|fond\s+of)\s+(?:the\s+|my\s+|a\s+|an\s+)*([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+){0,2})/giu;
+const LIKED_AFTER_RE = /([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)\s+(?:(?:ab|phir\s+se|bahut|अब|फिर\s+से|बहुत)\s+)*(?:pasand\s+hain?|पसंद\s+हैं?)(?![\p{L}\p{M}])/giu;
+/** "not", "never" or "used to" right before a liking word. */
+const NEGATED_BEFORE_RE = /(?:n['’]?t|(?<![\p{L}\p{M}])(?:not|never|no\s+longer|used\s+to|nahin?|नहीं))\s+(?:[\p{L}\p{M}]+\s+)?$/iu;
+const CLAUSE_END_RE = /\s+(?:but|because|since|though|par|lekin|magar|लेकिन|पर|and\s+(?:i|love|like|enjoy|want))(?![\p{L}\p{M}]).*$/iu;
+const ABOUT_ANOTHER_RE = /(?<![\p{L}\p{M}])(?:teachers?|sir|madam|class(?:es)?|timings?|competitions?|exams?|tests?|homework|tuitions?|coaching|periods?|marks|fees?|books?|syllabus|school|college)(?![\p{L}\p{M}])/iu;
+const isTakenBack = (earlier: readonly string[], parts: readonly string[]): boolean => {
+  let last: "no" | "yes" | undefined, near = false;
+  for (const t of earlier) {
+    const s = t.normalize("NFC").slice(0, 600), says: { at: number; end: number; frag: string; yes: boolean }[] = [];
+    for (const m of s.matchAll(TAKEN_BACK_RE)) { const frag = m[1]!.replace(CLAUSE_END_RE, ""); says.push({ at: m.index, end: m.index + m[0].length - m[1]!.length + frag.length, frag, yes: false }); }
+    for (const m of s.matchAll(TAKEN_BACK_AFTER_RE)) says.push({ at: m.index, end: m.index + m[0].length, frag: m[1]!, yes: false });
+    const no = [...says];
+    for (const m of [...s.matchAll(LIKED_RE), ...s.matchAll(LIKED_AFTER_RE)]) if (!no.some((n) => m.index >= n.at && m.index < n.end) && !NEGATED_BEFORE_RE.test(s.slice(Math.max(0, m.index - 40), m.index))) says.push({ at: m.index, end: 0, frag: m[1]!.replace(CLAUSE_END_RE, ""), yes: true });
+    for (const x of says.sort((a, b) => a.at - b.at)) {
+      if (!x.yes && ABOUT_ANOTHER_RE.test(x.frag)) continue;
+      if (parts[0] !== undefined && namesIt(x.frag, parts[0])) last = x.yes ? "yes" : "no";
+      else if (!x.yes && fragHits([x.frag], parts)) near = true;
+    }
+  }
+  return last === "no" || (last === undefined && near);
+};
 /** The saved detail keys that may lead to a direction: never a budget, country, health, family, money or name detail (CAREER_DETAIL_KEY), and not a level, an intake, a class or a test. */
 const TOLD_KEY_RE = /^(?!.*(?:budget|countr|health|medical|name|income|fee|famil|loan|(?:^|_)rate|level|intake|destination|city|school|class|grade|board|exam|test)).*(?:interest|hobb|passion|activit|curricular|club|skill|strength|subject|major|career|goal|course|study|programme|program|field|stream|degree)/iu;
 const kindOfKey = (key: string): ReasonKind => /interest|hobb|passion/iu.test(key) ? "interest" : /activit|curricular|club/iu.test(key) ? "activity" : /subject/iu.test(key) ? "subject" : /course|study|programme|program|major|field|stream|degree/iu.test(key) ? "study" : /skill|strength/iu.test(key) ? "strength" : "other";

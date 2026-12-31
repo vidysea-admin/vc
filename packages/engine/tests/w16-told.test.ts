@@ -246,6 +246,20 @@ test("x2r 1: the goal line only for a plain career name", () => {
   for (const [goal, lang, name] of [["pilot", "en", "Pilot"], ["software developer", "en", "Software developer"], ["पायलट", "hi", "पायलट"]] as const) assert.equal(items(GOOD, goal, undefined, lang)![0]!.name, name, goal);
 });
 
+// ---- 31 Dec (w30 review 2): a dislike takes back the thing it names, not its neighbour, its teacher or a later change of mind ----
+test("w30 review 2: what counts as taken back earlier in the chat", () => {
+  const kept = (value: string, ...earlier: string[]): boolean => (toldCareerItems([told("interest", value), told("study_plan", "commerce"), told("activity", "football club")], undefined, "en", "careers for me", earlier) ?? []).some((x) => x.reason.toLowerCase().includes(value));
+  for (const [value, ...earlier] of [
+    ["robotics", "I don't like drones but I love robotics"], ["robotics", "I love robotics but I don't like drones"], ["robotics", "I hate drones and love robotics"],
+    ["robotics", "I don't like drones", "but I love robotics"], ["coding", "I don't like coding competitions"], ["music", "I hate the music class timing"],
+    ["chemistry", "I don't like my chemistry teacher but chemistry is fine"], ["drones", "I don't like drones anymore", "actually I love drones again"], ["drones", "drones pasand nahi", "nahi nahi, mujhe drones pasand hai"],
+  ] as const) assert.ok(kept(value, ...earlier), `kept: ${value} | ${earlier.join(" / ")}`);
+  for (const [value, ...earlier] of [
+    ["drones", "I don't like drones but I love robotics"], ["drones", "I love drones", "I don't like drones anymore"], ["drones", "drones are boring now"], ["drones", "I'm not into drones anymore"], ["drones", "I used to like drones but not anymore"],
+    ["drones", "I don't really like drones"], ["drones", "drones se bore ho gaya hoon"], ["drones", "I never liked drones"], ["drones", "mujhe drones ab pasand nahi"], ["drones", "I like drones less now, I am tired of drones"],
+  ] as const) assert.ok(!kept(value, ...earlier), `taken back: ${value} | ${earlier.join(" / ")}`);
+});
+
 test("x2r 1: a career the student rules out in this message is left out, and the list is given again without it", async () => {
   for (const said of ["Not drones, I am bored of it", "drones nahi chahiye, bore ho gaya"]) {
     const r = items(LIVE, "pilot", said)!;
