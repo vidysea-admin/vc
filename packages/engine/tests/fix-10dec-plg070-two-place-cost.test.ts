@@ -169,7 +169,7 @@ test("23 Dec: a stated budget is set against each country's first-year living mo
   // 30 Dec (w19, T-23): the UK or Canada MBA ask has its own table (tuition, living, total) and its verdict from code, not the all-subjects living lines and the fit block.
   assert.match(m, /- Rehna: lagbhag ₹12\.8 lakh \(London ke bahar £1,203 mahina, 9 mahine ke liye, GOV\.UK, 5 Dec 2026 ko dekha\)/u, m);
   assert.match(m, /- Rehna: lagbhag ₹15\.1 lakh \(Quebec ke bahar CAN\$23,448, Canada\.ca, 7 Dec 2026 ko dekha\)/u, m);
-  assert.match(m, /^₹30 lakh mein UK zyada paas hai, par wahan bhi thoda kam padega\. [^\n]*₹32\.9–34 lakh[^\n]*\. Canada mein sirf pehla saal hi lagbhag ₹46\.3 lakh hai/u, m);
+  assert.match(m, /^₹30 lakh mein UK zyada paas hai, par wahan bhi thoda kam padega\.\n[^\n]*₹32\.9–34 lakh[^\n]*\.\nCanada mein sirf pehla saal hi lagbhag ₹46\.3 lakh hai/u, m);
   assert.match(m, /22 Dec 2026 ke rate par/u, m);
   const en = (await guest(LEANS)("Germany or Ireland for a master's in computer science, which is better? My budget is 10 lakh")).response.message ?? "";
   assert.match(en, /leaves this for fees:\nGermany: nothing\nIreland: almost nothing\nA second year adds/u, en);
