@@ -743,6 +743,8 @@ export function degreeLevelOf(said: readonly string[], facts: readonly { key: st
   for (const r of [0, 0.5, 0.8, 1, 2, 3, 4]) {
     // a class 9 or 10 student's next degree is a bachelor's, whatever master's a list of theirs holds
     const l = r === 0.5 ? recordLevel(facts) : own.filter((f) => !record(f) && (r === 0.8 ? spelled(f) : rank(f) === r)).map((f) => feesLevel(f.value)).find((x) => x !== undefined);
+    // 31 Dec (w24, S-24): the level the profile itself names as the student's level ("masters") is no lower than a course or a list row that spells a bachelor's: a master's student does not shop for one.
+    if (l === "bachelor" && !young && own.some((f) => /^(?:academic_level|education_level|study_?level|degree_?level)$/iu.test(f.key) && f.value.trim().length <= 24 && feesLevel(f.value) === "master")) return "master";
     if (l !== undefined) return r > 0 && young ? "bachelor" : l;
   }
   return undefined;
