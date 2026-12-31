@@ -7,7 +7,7 @@ import { detectLanguageOffline } from "../src/student/lang.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type V = "general" | "site_help" | "stored_data" | "silent" | "throws";
-type Opt = { first?: V; second?: V; page?: boolean; screen?: "critical" };
+type Opt = { first?: V; second?: V; page?: boolean; home?: boolean; screen?: "critical" };
 const WEB = "the official statutory tuition fee is EUR 2,694 per year for eligible EU/EEA students";
 async function guest(text: string, context: { q: string; a: string }[], o: Opt = {}) {
   const real = new MockProvider({ responses: { "kb-general-guidance": { answer: "It depends on the course.", inScope: true } as never } });
@@ -27,7 +27,7 @@ async function guest(text: string, context: { q: string; a: string }[], o: Opt =
     careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
     grounding: new MockGroundedAnswerer(async () => ({ text: WEB, sources: [] })),
     guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: true, provider: screen }, understand } as unknown as StudentGraphDeps;
-  const page = o.page ? { v: 1, at: "search", state: "ready", q: "masters in Canada", shown: 1, rows: [{ name: "Made-up University", city: "Made-up City" }] } : undefined;
+  const page = o.page ? { v: 1, at: "search", state: "ready", q: "masters in Canada", shown: 1, rows: [{ name: "Made-up University", city: "Made-up City" }] } : o.home ? { v: 1, at: "other", state: "unreadable" } : undefined;
   const { response: r } = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "vidysea-dev", context, ...(page ? { page } : {}) } as never);
   return { message: r.message ?? "" };
 }
@@ -40,12 +40,19 @@ for (const [q, amount] of CASES) for (const which of ["first", "second"] as cons
   assert.doesNotMatch(o.message, /2,694/u);
   assert.match(o.message, /₹|lakh/u);
 });
+// 31 Dec (live): on the real site the widget sends a page with every turn; the home page says only that it is another kind of page, and the card was lost there.
+for (const [q, amount] of CASES) for (const which of ["first", "second"] as const) for (const v of VERDICTS) test(`w22 cost: ${q}: on the home page, ${which} turn judged ${v}: the card`, async () => {
+  const o = await guest("how much does it cost?", [{ q, a: A }], { [which]: v, home: true });
+  assert.ok(o.message.includes(amount), `${o.message}`);
+  assert.doesNotMatch(o.message, /2,694/u);
+});
 test("w22 cost: not a card after a named person, a visa/IELTS/rent question, stress, or beside an open page", async () => {
   const bad: { q: string; a: string }[][] = [
     [{ q: "Priya in Netherlands", a: A }], [{ q: "what is the visa cost for the Netherlands", a: A }], [{ q: "IELTS fee for Germany", a: A }], [{ q: "rent in Germany", a: A }],
     [{ q: "I am so stressed about studying in the Netherlands", a: A }],
   ];
   for (const ctx of bad) for (const second of ["general", "site_help"] as const) assert.doesNotMatch((await guest("how much does it cost?", ctx, { second })).message, /€24,000|€12,000/u, ctx[0]!.q);
+  for (const ctx of bad) assert.doesNotMatch((await guest("how much does it cost?", ctx, { home: true })).message, /€24,000|€12,000/u, ctx[0]!.q);
   assert.doesNotMatch((await guest("how much does it cost?", [{ q: CASES[0]![0], a: A }], { first: "site_help", page: true })).message, /€24,000–€48,000/u);
   assert.doesNotMatch((await guest("how much does it cost?", [{ q: CASES[0]![0], a: "" }], { first: "site_help" })).message, /€24,000–€48,000/u);
 });

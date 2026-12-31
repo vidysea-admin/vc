@@ -1661,8 +1661,13 @@ function mbaLean(lang: Lang, own: number, text: string): PairLean {
     dmy(`In the UK: ${us} (official rules, checked 27 Dec 2026).`, `UK mein: ${us} (official rules, 27 Dec 2026 ko dekha).`, `यूके में: ${us} (आधिकारिक नियम, 27 दिसंबर 2026 को देखा)।`, lang)];
   const ask = span === undefined ? dmy(`Is the ${plain} for the whole course, or could a scholarship or loan add to it?`, `Kya ye ${plain} poore course ke liye hain, ya scholarship ya loan se isme kuch aur jud sakta hai?`, `क्या ये ${plain} पूरे कोर्स के लिए हैं, या स्कॉलरशिप या लोन से इसमें कुछ और जुड़ सकता है?`, lang)
     : dmy("Could a scholarship or an education loan add to it?", "Kya scholarship ya education loan se isme kuch aur jud sakta hai?", "क्या स्कॉलरशिप या एजुकेशन लोन से इसमें कुछ और जुड़ सकता है?", lang);
-  return { message: [first, caLine, next, ...good, "", ask].join("\n"), ...(ukCase === "both" || ukCase === "far" ? {} : { lean: "uk_living_funds" }), sources: [workSource(ca), workSource(uk)], asksLevel: false, ownQuestion: true, chips: questionChips("fund", lang) };
+  return { message: [first, caLine, next, ...good, "", ask].join("\n"), ...(ukCase === "both" || ukCase === "far" ? {} : { lean: "uk_living_funds" }), sources: [workSource(ca), workSource(uk)], asksLevel: false, ownQuestion: true, chips: [ukScholarshipChip(lang), ...questionChips("fund", lang).slice(1)] };
 }
+/** 31 Dec (live T-23): the scholarship button of the MBA answer names the country nearer the budget and the level, so the checked UK list answers; the general wording was answered with school scholarships in India. */
+const ukScholarshipChip = (lang: Lang): { label: string; ask: string } => ({
+  label: dmy("Scholarships in the UK", "UK ki scholarships", "यूके की स्कॉलरशिप", lang),
+  ask: dmy("What scholarships are there for Indian students for a master's in the UK?", "UK mein master's ke liye Indian students ko kaun si scholarships mil sakti hain?", "यूके में मास्टर्स के लिए भारतीय छात्रों को कौन सी स्कॉलरशिप मिल सकती है?", lang),
+});
 /** The fixed topic words each curated figure answers, for the "if you mention it" hint. */
 const FIGURE_TOPIC: Readonly<Record<string, string>> = Object.freeze({
   de_blocked_account: "the German blocked account (Sperrkonto) or proof of funds",
@@ -1898,7 +1903,7 @@ const scholarshipPage = (place: string, placeHi: string, body: string, title: st
   title, url, asOf: "2026-12-10", names,
   lines: {
     en: `Official scholarships page for study in ${place} (${body}, checked 10 Dec 2026): ${url}`,
-    "hi-Latn": `${place} mein padhai ke liye official scholarships page (${body}, 10 Dec 2026 ko check kiya): ${url}`,
+    "hi-Latn": `${place.replace(/^the /u, "")} mein padhai ke liye official scholarships page (${body}, 10 Dec 2026 ko check kiya): ${url}`,
     hi: `${placeHi} में पढ़ाई के लिए आधिकारिक स्कॉलरशिप पेज (${body}, 10 दिसंबर 2026 को जाँचा): ${url}`,
   },
 });
@@ -3367,8 +3372,8 @@ const NEXT_QUESTIONS: Readonly<Record<ChipGroup, Readonly<Record<Lang, readonly 
   },
   fund: {
     en: [["Scholarships", "Which scholarships can an international student get{p}?"], ["Education loan", "How does an education loan for studying abroad work{p}?"]],
-    "hi-Latn": [["Scholarship", "International student ko kaun si scholarship mil sakti hai{p}?"], ["Education loan", "Videsh mein padhai ke liye education loan kaise kaam karta hai{p}?"]],
-    hi: [["स्कॉलरशिप", "अंतरराष्ट्रीय छात्र को कौन सी स्कॉलरशिप मिल सकती है{p}?"], ["एजुकेशन लोन", "विदेश में पढ़ाई के लिए एजुकेशन लोन कैसे काम करता है{p}?"]],
+    "hi-Latn": [["Scholarship", "Videsh mein padhai ke liye Indian student ko kaun si scholarship mil sakti hai{p}?"], ["Education loan", "Videsh mein padhai ke liye education loan kaise kaam karta hai{p}?"]],
+    hi: [["स्कॉलरशिप", "विदेश में पढ़ाई के लिए भारतीय छात्र को कौन सी स्कॉलरशिप मिल सकती है{p}?"], ["एजुकेशन लोन", "विदेश में पढ़ाई के लिए एजुकेशन लोन कैसे काम करता है{p}?"]],
   },
   apply: {
     en: [["Documents", "What documents do I need to apply to a university{p}?"], ["Deadlines", "What are the usual application deadlines{p}?"]],
@@ -3382,8 +3387,8 @@ const NEXT_QUESTIONS: Readonly<Record<ChipGroup, Readonly<Record<Lang, readonly 
   },
   find: {
     en: [["Costs", "How much does it cost to study abroad{p}?"], ["Scholarships", "Which scholarships can an international student get{p}?"], ["Documents", "What documents do I need to apply to a university{p}?"]],
-    "hi-Latn": [["Kharcha", "Videsh mein padhai ka kharcha kitna aata hai{p}?"], ["Scholarship", "International student ko kaun si scholarship mil sakti hai{p}?"], ["Documents", "University mein apply karne ke liye kaun se documents chahiye{p}?"]],
-    hi: [["खर्च", "विदेश में पढ़ाई का खर्च कितना आता है{p}?"], ["स्कॉलरशिप", "अंतरराष्ट्रीय छात्र को कौन सी स्कॉलरशिप मिल सकती है{p}?"], ["दस्तावेज़", "विश्वविद्यालय में आवेदन के लिए कौन से दस्तावेज़ चाहिए{p}?"]],
+    "hi-Latn": [["Kharcha", "Videsh mein padhai ka kharcha kitna aata hai{p}?"], ["Scholarship", "Videsh mein padhai ke liye Indian student ko kaun si scholarship mil sakti hai{p}?"], ["Documents", "University mein apply karne ke liye kaun se documents chahiye{p}?"]],
+    hi: [["खर्च", "विदेश में पढ़ाई का खर्च कितना आता है{p}?"], ["स्कॉलरशिप", "विदेश में पढ़ाई के लिए भारतीय छात्र को कौन सी स्कॉलरशिप मिल सकती है{p}?"], ["दस्तावेज़", "विश्वविद्यालय में आवेदन के लिए कौन से दस्तावेज़ चाहिए{p}?"]],
   },
   // 23 Dec: the student's own records on PathLynks. Each ask reaches a record reader in its language (Hindi and Hinglish not human-vetted).
   results: {

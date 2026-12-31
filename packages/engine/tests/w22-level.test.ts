@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, choiceHint, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { detectLanguageOffline, oneLinePickCut } from "../src/student/lang.js";
-import { degreeLevelOf } from "../src/tools/catalog.js";
+import { degreeLevelOf, indiaScholarships } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const chipsOf = (ui: unknown): { label: string; ask: string }[] => {
@@ -97,6 +97,9 @@ for (const lang of ["en", "hi-Latn", "hi"] as const) test(`w22 T-23 (${lang}): b
   for (const l of lines) assert.ok(l.length <= 160 || l.includes("https://"), `no long line: ${l}`);
   assert.deepEqual(a.chips, b.chips, "same chips on a second run (desktop and phone)");
   assert.ok(a.chips.length >= 2 && a.chips.length <= 3, JSON.stringify(a.chips));
+  // 31 Dec (live): the scholarship button was answered with school scholarships in India; its question now names the UK and the level and the checked UK list answers it.
+  const uk = indiaScholarships(a.chips[0]!.ask, lang);
+  assert.match(uk?.message ?? "", /£1,712/u, a.chips[0]!.ask);
   for (const c of a.chips) assert.match(c.ask, /[?？]$/u, `a chip is a question: ${c.ask}`);
   assert.ok(!a.chips.some((c) => /shaamil nahi|Thoda aur budget/u.test(`${c.label} ${c.ask}`)), JSON.stringify(a.chips));
 });

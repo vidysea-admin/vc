@@ -4846,6 +4846,8 @@ function guestSearchIsKnown(q: string, input: StudentTurnInput): boolean {
 /** A phone number, an e-mail address or an ID in the name or the city of a card, also one written with brackets. A guessed name, school or city is not one: a card is made of those. */
 const contactIn = (v: string): boolean => /[\p{L}\p{N}]@[\p{L}\p{N}]/u.test(v.normalize("NFKC")) || /\p{Nd}{10}/u.test(v.normalize("NFKC").replace(/(?<=\p{Nd})[^\p{L}\p{N}]{1,3}(?=\p{Nd})/gu, "")) ||
   maskGuestIdentifiers(v.normalize("NFKC")).spans.some((s) => s.tag === "CONTACT" || s.tag === "ID");
+/** 31 Dec (live T-20): the widget sends a page with every turn; on a page it cannot read (the home page, an article) that is only `at: "other"` with no words, rows or list. Such a page says nothing a cost ask could be about, so it counts as no page. */
+const noPageToRead = (p: PageState | undefined): boolean => p === undefined || (p.at === "other" && p.q === undefined && !p.rows?.length && !p.compare?.length && !p.filters?.length);
 function cleanPage(page: PageState, input: StudentTurnInput): PageState {
   const bad = (v: string): boolean => crisisGuard(v).level !== "none" || hasExplicitLink(v);
   const guest = input.mode === "anonymous";
@@ -6039,7 +6041,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             judged = { ...judged, verdict: "general", masked: judged.masked !== "" ? judged.masked : input.text };
           }
           // 31 Dec (w22, live T-20): a bare cost or rupee ask has only closed words, so a stored_data verdict on it is wrong when the question before it is a study ask with a card.
-          if (judged?.verdict === "stored_data" && floor.spans.length === 0 && input.page === undefined && !distressAsk(input.text) && (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") &&
+          if (judged?.verdict === "stored_data" && floor.spans.length === 0 && noPageToRead(input.page) && !distressAsk(input.text) && (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") &&
               (bareCostAsk(input.text) || rupeeFollowUp(input.text)) && budgetFollowUp(input.text, input.context, [], true) !== undefined) { // only the newest turn counts here, and it needs no verdict, so no extra judge call
             judged = { ...judged, verdict: "general", masked: input.text };
           }
@@ -6110,9 +6112,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             // 30 Dec (w17): a bare cost ask after a country with a fixed card, or the same money in rupees, never goes to the decide call: nothing it picks can beat the card.
             // 30 Dec (w19, live T-20): the judge reads the bare "how much does it cost?" as site help in some runs; a verdict put back to "general" above (its mask guard passed) counts here too, for the key still comes only from a study ask before it. Beside an open page it stays with the decide call, which reads that page.
             // 31 Dec (w22, live T-20): with no page open, the card does not wait for a "general" verdict of this turn or of the one before.
-            const costFollow = (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") && ((judged.verdict === "general" && (judgeOwnVerdict === "general" || (judgeOwnVerdict === "site_help" && input.page === undefined))) || input.page === undefined) &&
+            const costFollow = (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") && ((judged.verdict === "general" && (judgeOwnVerdict === "general" || (judgeOwnVerdict === "site_help" && noPageToRead(input.page)))) || noPageToRead(input.page)) &&
               // every word of such an ask is on a closed list, so a mask that adds the earlier question or drops the "?" changes nothing here
-              !floor.spans.length && !distressAsk(input.text) && (bareCostAsk(input.text) || rupeeFollowUp(input.text)) ? budgetFollowUp(input.text, input.context, await budgetChecked(), input.page === undefined) : undefined;
+              !floor.spans.length && !distressAsk(input.text) && (bareCostAsk(input.text) || rupeeFollowUp(input.text)) ? budgetFollowUp(input.text, input.context, await budgetChecked(), noPageToRead(input.page)) : undefined;
             if (costFollow?.rupees) { const r = budgetRupeesFor(costFollow.key, langState.replyLang ?? "en"); return budgetReply(r.message, r.sources, ownMasked); }
             if (!costFollow && guestDecides && (judgeOwnVerdict === "general" || input.page !== undefined) && !personalSpanIn(said)) {
               // 26 Dec (speed): a move, a search and a web answer all wait for this text's screen, so it runs beside the decide call.
@@ -6318,7 +6320,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
           // 30 Dec (w17): the judge is silent: a bare cost ask or a rupee ask has only closed words, so the card still answers (the key comes from the student's own earlier questions).
           if ((input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") && (floor.spans.length === 0 || visaOnly) && !distressAsk(input.text)) {
-            const follow = bareCostAsk(input.text) || rupeeFollowUp(input.text) ? budgetFollowUp(input.text, input.context, await budgetChecked(), input.page === undefined) : undefined;
+            const follow = bareCostAsk(input.text) || rupeeFollowUp(input.text) ? budgetFollowUp(input.text, input.context, await budgetChecked(), noPageToRead(input.page)) : undefined;
             if (follow?.rupees) { const r = budgetRupeesFor(follow.key, langState.replyLang ?? "en"); return budgetReply(r.message, r.sources, input.text); }
             if (follow) return { ...langState, tool: "search_kb" as const, guestMasked: true, guestNoTool: true, studyBudget: follow.key };
             // 30 Dec (w19, live T-20): the same for a plain study-cost ask and the open "tell me about studying in the Netherlands": every word is on a closed list, so the checked card or guide answers, not a web text.
