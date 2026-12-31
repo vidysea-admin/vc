@@ -7,6 +7,7 @@ import { A2UI_VC_CATALOG_V1, A2UI_VERSION, UiComponentSchema, UiSurfaceSchema, t
 import { crisisGuard, stressSignal } from "../guards/crisis.js";
 import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, recipeLink, programmeKeysIn, fieldIn, type SiteSearch } from "./navigate.js";
 import { countriesInLocalized, type ReplyLang } from "../student/lang.js";
+import { siteSearchFor } from "./navigate.js"; // 31 Dec (w22 next)
 
 export const CATALOG_INTENTS = ["find", "compare", "apply", "fund", "test-prep", "visa", "career", "stream"] as const;
 export type CatalogIntent = (typeof CATALOG_INTENTS)[number];
@@ -1306,7 +1307,7 @@ export function pairOpenCompare(question: string, pair: readonly CuratedFigure[]
  * source), the same on every device and with no model call. What the second and third step need comes from the guest's earlier QUESTIONS only (`pickTold`), never from an earlier answer.
  */
 export type PickPref = "english" | "cost" | "work";
-export interface PickTold { readonly ids: readonly [string, string]; readonly pref?: PickPref }
+export interface PickTold { readonly ids: readonly [string, string]; readonly pref?: PickPref; /** 31 Dec: the one study field of the earlier open ask (closed list, `fieldIn`), for the next-step action. */ readonly field?: string }
 const PICK_SUBJECT = String.raw`(?:${OPEN_SUBJECT}|कंप्यूटर\s*साइंस|कम्प्यूटर\s*साइंस|इंजीनियरिंग|बिज़नेस|बिजनेस|डेटा\s*साइंस|डिज़ाइन|डिजाइन)`;
 const PICK_TWO = String.raw`(?:(?:in|study\s+in|studying\s+in)\s+)?(?:the\s+)?@\s*(?:or|vs\.?|versus|ya|या)\s*(?:the\s+)?@`;
 const PICK_TAIL = String.raw`(?:\s+(?:degree|course|courses|programme|programmes|program|programs|studies|study))?(?:\s+please)?\s*[?.!।]*\s*$`;
@@ -1352,7 +1353,8 @@ export function pickTold(earlier: readonly string[]): PickTold | undefined {
   let at = qs.length - 1, pref: PickPref | undefined;
   while (at >= 0) { const p = pickPreference(qs[at]!); if (p === undefined) break; pref ??= p; at--; }
   const pair = at >= 0 ? pickOpenAsk(qs[at]!) : undefined;
-  return pair ? { ids: [pair[0]!.id, pair[1]!.id], ...(pref === undefined ? {} : { pref }) } : undefined;
+  const field = pair ? fieldIn(qs[at]!) : undefined; // 31 Dec: from the question only, never free text
+  return pair ? { ids: [pair[0]!.id, pair[1]!.id], ...(pref === undefined ? {} : { pref }), ...(field === undefined ? {} : { field }) } : undefined;
 }
 const PICK_MONTHS = (id: string): Record<PairLevel, number> => STAY_MONTHS[LEAN_STAY_RULE[id]!]!;
 /** English-speaking countries; only Ireland has a source page that says English is the everyday language, so only Ireland is told that way. */
@@ -1485,6 +1487,32 @@ function pickLean(pair: readonly CuratedFigure[], pref: PickPref, lang: Lang): {
   const ask = guide ? dmy(`Would you like the next step for ${ln}, or to weigh something else that matters to you?`, `Kya aap ${ln} ke liye agla kadam dekhna chahenge, ya kuch aur tolna chahenge jo aapke liye zaruri hai?`, `क्या आप ${ln} के लिए अगला कदम देखना चाहेंगे, या कुछ और तौलना चाहेंगे जो आपके लिए ज़रूरी है?`, lang) : dmy(`Would you like to weigh something else that matters to you?`, `Kya aap kuch aur tolna chahenge jo aapke liye zaruri hai?`, `क्या आप कुछ और तौलना चाहेंगे जो आपके लिए ज़रूरी है?`, lang);
   return { message: [head, keep, ask].join("\n\n"), sources, chips: [...(guide ? [PICK_NEXT[lang]] : []), ...others].slice(0, 3), lean: lean.id };
 }
+/** 31 Dec (T-24 step 3): the study fields (the closed list of `fieldIn`) with their Hindi name; a field without one is left out of the action's words, never guessed. */
+const FIELD_HI: Readonly<Record<string, string>> = Object.freeze({ "computer science": "कंप्यूटर साइंस", "data science": "डेटा साइंस", "artificial intelligence": "आर्टिफिशियल इंटेलिजेंस", "machine learning": "मशीन लर्निंग", "cyber security": "साइबर सिक्योरिटी", "software engineering": "सॉफ्टवेयर इंजीनियरिंग", "mechanical engineering": "मैकेनिकल इंजीनियरिंग", "civil engineering": "सिविल इंजीनियरिंग", "electrical engineering": "इलेक्ट्रिकल इंजीनियरिंग", "electronics engineering": "इलेक्ट्रॉनिक्स इंजीनियरिंग", "aerospace engineering": "एयरोस्पेस इंजीनियरिंग", "chemical engineering": "केमिकल इंजीनियरिंग", "biomedical engineering": "बायोमेडिकल इंजीनियरिंग", "information technology": "इन्फॉर्मेशन टेक्नोलॉजी", "business analytics": "बिज़नेस एनालिटिक्स", hospitality: "हॉस्पिटैलिटी", journalism: "पत्रकारिता", "public health": "पब्लिक हेल्थ", "fine arts": "फाइन आर्ट्स", archaeology: "पुरातत्व", engineering: "इंजीनियरिंग", business: "बिज़नेस", management: "मैनेजमेंट", finance: "फाइनेंस", accounting: "अकाउंटिंग", economics: "अर्थशास्त्र", marketing: "मार्केटिंग", medicine: "मेडिसिन", nursing: "नर्सिंग", pharmacy: "फार्मेसी", dentistry: "डेंटिस्ट्री", law: "कानून", psychology: "मनोविज्ञान", design: "डिज़ाइन", architecture: "आर्किटेक्चर", biotechnology: "बायोटेक्नोलॉजी", physics: "भौतिकी", chemistry: "रसायन विज्ञान", mathematics: "गणित", biology: "जीव विज्ञान", fashion: "फैशन", agriculture: "कृषि", education: "शिक्षा", commerce: "कॉमर्स" });
+/**
+ * 31 Dec (T-24 step 3): the next-step reply for the leaned country (Ireland, Germany): ONE concrete action first, then a short "After that" line and one question. The action names the subject of the earlier
+ * question (closed list) and the level only when the student said it; a level not said is asked, never assumed. Germany keeps its application steps below the action. Same on every device, no model call.
+ * The first chip is the University Finder search for that subject and country (a button: the page moves only if the student taps it); then Costs and Scholarships where there is room.
+ */
+function pickNextCard(id: "ie_living_funds" | "de_blocked_account", field: string | undefined, lang: Lang, level?: "bachelor" | "master"): { message: string; sources: Source[]; chips: { label: string; ask: string }[] } | undefined {
+  const ie = id === "ie_living_funds", fig = FIGURES.find((f) => f.id === id)!, place = nameOf(fig, lang), placeEn = ie ? "Ireland" : "Germany";
+  const fhi = field === undefined ? undefined : FIELD_HI[field], subj = lang === "hi" ? fhi : field;
+  const lv = level === undefined ? undefined : ({ bachelor: { en: "bachelor's", "hi-Latn": "bachelor's", hi: "बैचलर्स" }, master: { en: "master's", "hi-Latn": "master's", hi: "मास्टर्स" } })[level][lang];
+  const head = [lv, subj].filter((x) => x !== undefined).join(" ");
+  const test = ie ? dmy("the English test it asks for", "jo English test woh maangta hai", "अंग्रेज़ी का जो टेस्ट वह माँगता है", lang) : dmy("the language test it asks for", "jo language test woh maangta hai", "भाषा का जो टेस्ट वह माँगता है", lang);
+  const action = dmy(`Your next step: make a first list of 3 to 5 ${head === "" ? "" : head + " "}courses in ${place}, and for each write down the entry marks, ${test} and the last date to apply.`,
+    `Aapka agla kadam: ${place} mein ${head === "" ? "" : head + " ke "}3 se 5 courses ki pehli list banaiye, aur har course ke liye entry marks, ${test} aur apply karne ki aakhri tareekh likh lijiye.`,
+    `आपका अगला कदम: ${place} में ${head === "" ? "" : head + " के "}3 से 5 कोर्स की पहली सूची बनाइए, और हर कोर्स के लिए दाखिले के अंक, ${test} और आवेदन की आख़िरी तारीख़ लिख लीजिए।`, lang);
+  const after = dmy("After that: get your documents ready, then apply on each university's own page.", "Uske baad: apna documents taiyaar kijiye, phir har university ke apne page par apply kijiye.", "उसके बाद: अपने दस्तावेज़ तैयार कीजिए, फिर हर यूनिवर्सिटी के अपने पेज पर आवेदन कीजिए।", lang);
+  const ask = level === undefined ? guideNextAsk("", lang)
+    : subj === undefined ? guideNextAsk(level === "master" ? "master's" : "bachelor's", lang)
+    : dmy("Would you like to know about costs or scholarships next?", "Kya aap agle kadam mein kharcha ya scholarship ke baare mein jaanna chahenge?", "क्या आप अगले कदम में खर्च या स्कॉलरशिप के बारे में जानना चाहेंगे?", lang);
+  const search = siteSearchFor(`${level === undefined ? "" : level === "master" ? "master's " : "bachelor's "}${field ?? ""} programmes in ${placeEn}`, placeEn.toLowerCase());
+  const open = field === undefined || search === undefined ? [] : [{ label: dmy("See these courses", "Yeh courses dekhein", "ये कोर्स देखें", lang), ask: `${level === undefined ? "" : level === "master" ? "Master's " : "Bachelor's "}${field} programmes in ${placeEn}` }];
+  const chips = [...open, ...questionChips("find", lang, undefined, ` (${placeEn})`).slice(0, 2)].slice(0, 3);
+  if (!ie) { const g = germanyApplyFacts("How do I apply to a university in Germany from India?", lang); return g ? { message: [action, g.message].join("\n\n"), sources: g.sources, chips } : undefined; }
+  return { message: [action, after, ask].join("\n\n"), sources: [PICK_IE_LANG], chips };
+}
 /**
  * The checked reply of the three steps, or undefined (the present path then runs). Step 1: `text` is the open ask (a different pair after an earlier one gets its own card). Step 2: `text` states what matters
  * and `told` holds the pair of the earlier question; a changed wish leans again. Step 3: `nextStep` and `told` holds the pair and the wish: the study guide of the leaned country (Ireland: its guide, with the level
@@ -1502,8 +1530,7 @@ export function pickReplyFor(text: string, lang: Lang, told: PickTold | undefine
     const i = pickLeanIndex(pair, told.pref);
     if (i === undefined) return undefined;
     const id = pair[i]!.id;
-    if (id === "ie_living_funds") { const g = studyGuideFor("Tell me about studying in Ireland", lang, level); return g ? { message: g.message, sources: g.sources, chips: [], guide: "ie" } : undefined; }
-    if (id === "de_blocked_account") { const g = germanyApplyFacts("How do I apply to a university in Germany from India?", lang); return g ? { message: g.message, sources: g.sources, chips: [] } : undefined; }
+    if (id === "ie_living_funds" || id === "de_blocked_account") return pickNextCard(id, told.field, lang, level);
   }
   return undefined;
 }

@@ -79,8 +79,8 @@ test("w21 pick A: a stated wish is read only when the whole message says it", ()
     assert.equal(pickPreference(q), undefined, q);
 });
 test("w21 pick A: the pair and the wish come from earlier QUESTIONS; an answer is never read", () => {
-  assert.deepEqual(pickTold(["Germany or Ireland for computer science?"]), { ids: ["de_blocked_account", "ie_living_funds"] });
-  assert.deepEqual(pickTold(["Germany or Ireland for computer science?", "I prefer English-speaking countries"]), { ids: ["de_blocked_account", "ie_living_funds"], pref: "english" });
+  assert.deepEqual(pickTold(["Germany or Ireland for computer science?"]), { ids: ["de_blocked_account", "ie_living_funds"], field: "computer science" }); // 31 Dec (w22 next): the subject of the question is kept for the next-step action
+  assert.deepEqual(pickTold(["Germany or Ireland for computer science?", "I prefer English-speaking countries"]), { ids: ["de_blocked_account", "ie_living_funds"], pref: "english", field: "computer science" });
   assert.equal(pickTold(["Germany or Ireland for computer science?", "tell me a joke"]), undefined);
   assert.equal(pickTold(["I prefer English-speaking countries"]), undefined);
   assert.equal(pickTold([]), undefined);
@@ -127,7 +127,9 @@ test("w21 pick B: 'cheaper' is never said, and the lean for cost between two fee
 });
 test("w21 pick B: the next step goes to the guide of the leaned country, the level question last", () => {
   const ie = pickReplyFor(NEXT.en, "en", { ids: ["de_blocked_account", "ie_living_funds"], pref: "english" }, true)!;
-  assert.equal(ie.guide, "ie");
+  // 31 Dec (w22 next, changed on purpose): the third reply opens with one action and no longer carries the guide's money and stay facts; the level question stays last.
+  assert.equal(ie.guide, undefined);
+  assert.match(ie.message, /^Your next step: /u);
   assert.match(ie.message, /Are you planning a bachelor's or a master's\?$/u);
   assert.equal((ie.message.match(/\?/gu) ?? []).length, 1);
   assert.equal(pickReplyFor(NEXT.en, "en", { ids: ["de_blocked_account", "ie_living_funds"], pref: "english" }, false), undefined);
@@ -156,8 +158,9 @@ for (const [dn, decide] of DEC) for (const lang of LANGS) {
       const r3 = await guest(decide === "off" ? q3 : `${q3} (follow-up to: "${q2}")`, asCtx([{ q: q1, a: r1.message }, { q: q2, a: r2.message }]), o());
       assert.match(r3.message, /Ireland|आयरलैंड/u, r3.message);
       assert.match(r3.message, /(?:bachelor's or a master's\?|plan kar rahe hain ya master.s\?|बैचलर्स की सोच रहे हैं या मास्टर्स की\?)$/u, "the level question is last: " + r3.message);
-      assert.ok(r3.message.length > 150 && /1 (?:to|se|से) 2/u.test(r3.message), "the guide comes first: " + r3.message);
-      sourcesOfficial(r3.sources, "step 3");
+      // 31 Dec (w22 next, changed on purpose): the action comes first; the guide's lengths and money left this reply, so it has no source of its own.
+      assert.match(r3.message, /^(?:Your next step|Aapka agla kadam|आपका अगला कदम): /u, "the action comes first: " + r3.message);
+      assert.doesNotMatch(r3.message, /1 (?:to|se|से) 2/u);
       assert.equal(calls.n, 0, "no model or web call in three steps");
     }
   });
