@@ -1515,6 +1515,23 @@ const NO_RESULTS_PLAIN: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Obje
   "hi-Latn": "Abhi koi assessment poora nahi hua hai, isliye dikhane ke liye results nahi hain.",
   hi: "अभी कोई असेसमेंट पूरा नहीं हुआ है, इसलिए दिखाने के लिए नतीजे नहीं हैं।",
 });
+/** 31 Dec (w22 S-25): the repeat of the "none finished" answer (the short forms above), so the question back can go and the one button can come instead. */
+export const noResultsRepeated = (reply: string): boolean => (["en", "hi-Latn", "hi"] as const).some((l) => reply.startsWith(NOTHING_NEW[l]) || reply.startsWith(NO_RESULTS_PLAIN[l]));
+/** 31 Dec (w22 S-25): the one button of the repeated answer: it says what it opens. Hindi and Hinglish not human-vetted. */
+export const NO_RESULTS_CHIP: Readonly<Record<"en" | "hi-Latn" | "hi", { label: string; ask: string }>> = Object.freeze({
+  en: { label: "Open Know Yourself", ask: "Open the Know Yourself page so I can start Career Interest" },
+  "hi-Latn": { label: "Know Yourself kholein", ask: "Know Yourself page kholiye, mujhe Career Interest shuru karna hai" },
+  hi: { label: "Know Yourself खोलें", ask: "Know Yourself पेज खोलिए, मुझे Career Interest शुरू करना है" },
+});
+/** 31 Dec (w22 S-25): the first answer names up to three ideas taken from what the student told (built in code, never a result). */
+const TOLD_IDEAS_LEAD = {
+  en: "Ideas from what you told me (these are not results):",
+  "hi-Latn": "Aapki batayi baaton se kuch sujhav (yeh results nahi hain):",
+  hi: "आपकी बताई बातों से कुछ सुझाव (ये नतीजे नहीं हैं):",
+} as const;
+export const toldIdeasBlock = (lang: "en" | "hi-Latn" | "hi", items: readonly { name: string; reason: string }[]): string =>
+  `${TOLD_IDEAS_LEAD[lang]}\n${items.map((i) => `- ${i.name}: ${i.reason}`).join("\n")}`;
+export const TOLD_IDEAS_ASK = { en: "Which of these would you like to look at first?", "hi-Latn": "In mein se aap pehle kaunsa dekhna chahenge?", hi: "इनमें से आप पहले कौन सा देखना चाहेंगे?" } as const;
 /** Did this earlier reply say that the results could not be read, or that no assessment is finished? The next step then is the assessment. */
 export const noResultsSaid = (reply: string): boolean =>
   (["en", "hi-Latn", "hi"] as const).some((l) => reply.includes(RESULTS_NEXT_STEP[l].slice(0, 50)) || reply.includes(TOLD_CAREERS[l].again) || reply.includes(NOTHING_NEW[l]) || reply.includes(NO_RESULTS_PLAIN[l]) || reply.includes(noResultsLine(l, undefined).slice(0, 40)));

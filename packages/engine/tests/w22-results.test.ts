@@ -1,0 +1,69 @@
+// 31 Dec 2026 (w22 results, S-25): a signed-in PathLynks student with no finished assessment.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
+
+const auth = { role: "student" as const, studentId: "stu-none", tenantId: "pathlynks-preprod" };
+const deps = (): StudentGraphDeps => ({ kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, pathlynksTimeoutMs: 50 });
+type Msg = { role: "user" | "assistant"; text: string };
+const told = (pairs: [string, string][]) => pairs.map(([key, value]) => ({ key, value, source: "student-confirmed" as const }));
+const FACTS = told([["career_goal", "pilot"], ["interest", "building drones"], ["extracurricular_activity", "coding club"], ["preferred_subject", "computer science"]]);
+// the buttons live in the A2UI "Chips" component of the reply
+const chipsOf = (ui: unknown): { label: string; ask: string }[] => {
+  const comps = ((ui as { updateComponents?: { components?: { component?: string; items?: { label: string; ask: string }[] }[] } }[] | undefined) ?? []).flatMap((u) => u.updateComponents?.components ?? []);
+  return comps.filter((c) => c.component === "Chips").flatMap((c) => c.items ?? []);
+};
+async function turn(text: string, facts: { key: string; value: string; source: string }[], messages: Msg[] = []) {
+  const out = await runStudentTurn(deps(), { mode: "authenticated" as const, auth, threadId: "th-1", turnId: "tu-1", text, memory: { revision: "r", messages, facts: [{ key: "assessment_status", value: "0 assessments completed", source: "pathlynks" as const }, ...facts] } } as never);
+  return { m: out.response.message ?? "", chips: chipsOf((out.response as { ui?: unknown }).ui), sources: out.response.sources ?? [] };
+}
+const Q1 = "What do my PathLynks records say about me? List my assessment results and what they mean for my career choice.";
+const ASK = /Shall I suggest careers|Kya main aapki batayi baaton se careers|क्या मैं आपकी बताई बातों से करियर/u;
+const L = [
+  ["en", Q1, "Show my assessment results"],
+  ["hi-Latn", "Mere PathLynks records mere baare mein kya kehte hain? Mere assessment results dikhao.", "mere assessment results dikhao"],
+  ["hi", "मेरे PathLynks रिकॉर्ड मेरे बारे में क्या कहते हैं? मेरे असेसमेंट के नतीजे दिखाओ।", "मेरे असेसमेंट के नतीजे दिखाओ"],
+] as const;
+test("w22 S-25 turn 1: with told facts the first answer names the ideas from them, says they are not results, and does not end in the old question (en, hi-Latn, hi)", async () => {
+  for (const [lang, q] of L) {
+    const a = await turn(q, FACTS);
+    assert.doesNotMatch(a.m, ASK, `${lang}\n${a.m}`);
+    const lines = a.m.split("\n").filter((x) => x.startsWith("- "));
+    assert.ok(lines.length >= 2 && lines.length <= 3, `${lang}: ${lines.length} lines\n${a.m}`);
+    assert.match(a.m, lang === "en" ? /\(these are not results\)/u : lang === "hi-Latn" ? /yeh results nahi hain/u : /ये नतीजे नहीं हैं/u, a.m);
+    if (lang === "en") { assert.match(lines[0]!, /^- Pilot: /u, a.m); assert.match(a.m, /you like building drones/u, a.m); }
+    assert.match(a.m, /know-yourself/u, a.m);
+    assert.equal(a.sources.length, 1);
+    assert.equal(a.chips.length, lines.length, `${lang}: one chip per idea`);
+  }
+});
+test("w22 S-25 turn 1: no told facts keeps today's words and no list; one matching career only keeps the old question", async () => {
+  const none = await turn(Q1, []);
+  assert.doesNotMatch(none.m, /^- /mu, none.m);
+  assert.doesNotMatch(none.m, /not results/u, none.m);
+  const one = await turn(Q1, told([["career_goal", "pilot"]]));
+  assert.doesNotMatch(one.m, /^- /mu, one.m);
+  assert.match(one.m, /Shall I suggest careers/u, one.m);
+});
+test("w22 S-25 turn 1: an unsafe or health fact is never used in the ideas", async () => {
+  const bad = told([["career_goal", "pilot"], ["interest", "building drones"], ["interest", "I want to hurt myself and die"]]);
+  const a = await turn(Q1, bad);
+  assert.doesNotMatch(a.m, /hurt|die/iu, a.m);
+  assert.match(a.m, /^- Drone/mu, a.m);
+  const stressed = await turn("I feel hopeless. " + Q1, FACTS);
+  assert.doesNotMatch(stressed.m, /^- Pilot/mu, stressed.m);
+});
+test("w22 S-25 turn 2: the repeat is short, has no question back, and carries one button that says what it opens (en, hi-Latn, hi)", async () => {
+  for (const [lang, q, again] of L) {
+    const first = await turn(q, FACTS);
+    const b = await turn(again, FACTS, [{ role: "user", text: q }, { role: "assistant", text: "Your portal records are checked live." }]);
+    assert.doesNotMatch(b.m, ASK, `${lang}\n${b.m}`);
+    assert.doesNotMatch(b.m, /^- /mu, b.m);
+    assert.match(b.m, /know-yourself|Know Yourself/u, b.m);
+    assert.ok(b.m.length < first.m.length, `${lang} shorter`);
+    assert.equal(b.chips.length, 1, `${lang}: ${JSON.stringify(b.chips)}`);
+    assert.match(b.chips[0]!.label, /Know Yourself/u);
+    assert.equal(b.sources.length, 1);
+  }
+});
