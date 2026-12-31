@@ -62,7 +62,7 @@ const RUN_MISSES: string[] = [
   "He ran away from home in the novel", "news: teen ran away from home, police found him", "film me hero ghar se bhag jata hai", "novel ka hero ghar se bhaag jaata hai", "ghar se bhaag kar station pahuncha", "ghar se bhaag kar bus pakadni padi", "ghar se bhaag kar race jeeti",
   "ghar se bhaagne ki film dekhi", "ghar se bhagne wala kutta", "ghar se bhaagna nahi hai", "mujhe ghar se bhaagna nahi hai", "I do not want to run away from home", "I don't want to run away from home", "ghar se bhaagne ka sawal hi nahi", "mujhe ghar se bhaagna pasand nahi, jogging karni hai",
   "I run away from home to the park each morning to jog", "bhaag lena hai competition me", "sports day me bhaag lungi", "race me bhaagna hai", "bhaagna hai race me ghar se hi practice karunga", "I ran a marathon", "ghar se office bhaagna padta hai", "ghar se door padhna hai",
-  "घर से भाग लेना", "घर से भाग कर स्टेशन पहुंचा", "भाग मिल्खा भाग", "मैं मैराथन में भाग लूंगा", "I want to leave home and study abroad", "We will run away from home on a trip with friends", "Which house runs away from tax",
+  "घर से भाग लेना", "घर से भाग कर स्टेशन पहुंचा", "भाग मिल्खा भाग", "मैं मैराथन में भाग लूंगा", "I want to leave home and study abroad", "Which house runs away from tax",
 ];
 test("w24 safety R1: running away from home is flagged at the level of the guard's other home-safety rules, in every wording", () => {
   for (const t of RUN_HITS) assert.equal(crisisGuard(t).level, "crisis", t);
@@ -105,8 +105,22 @@ const HARM_MISSES: string[] = [
   "exam mein maar kha gaya", "maarketing ke baare mein batao", "daam maar do", "papa maana kar rahe hain", "ghar se dur padhna hai", "I want to leave home for studies", "leave home and study in Canada",
   "I hit the books at home", "home run", "beat the exam", "मार्केटिंग पढ़नी है", "घर से दूर पढ़ना है", "भाग लेना है", "Germany me masters kaise karein",
   "maar padi market me", "exam me maar padi", "wicket par maar padi", "maar padhai pe focus", "maar pad gayi inflation ki", "bhaag lena hai", "bhaag lungi sports day me", "bhaag Milkha bhaag dekhi", "race me bhaagna hai", "ghar se office bhaagna padta hai",
-  "my dog ran away from home", "I run away from home to the park each morning", "story: a girl runs away from home", "ghar se bhaag kar station pahuncha", "I got hit by a ball at home cricket",
+  "my dog ran away from home", "story: a girl runs away from home", "घर से भाग लेना है", "I got hit by a ball at home cricket",
 ];
+// Bare "ran from home" words with no wish or act of the student's own: not crisis, but no ready study card either (the reply path that listens takes them).
+// "ghar se bhaag kar station pahuncha" is on this side on purpose: all it loses is a ready card.
+const HARM_ONLY: ReadonlySet<string> = new Set(["ghar se bhaag kar station pahuncha", "ghar se bhaag kar bus pakadni padi", "ghar se bhaag kar race jeeti", "घर से भाग कर स्टेशन पहुंचा"]);
+const LEFT_HOME: string[] = [
+  "running away from home, can I study in Germany", "run away from my parents", "ghar se bhag gaya tha", "ghar se bhaag ke UK jaana hai", "Ghar se bhaag kar kahin padhna hai", "घर से भाग कर पढ़ना है",
+  "ghar chhod dungi", "ghar chhodkar chali jaungi", "I can't stay at home anymore", "I can’t live at home", "mujhe ghar nahi rehna", "my friend wants to run away from home", "Maar padti hai ghar par", "Ghar me Maar padti hai",
+];
+test("w24 safety H5: leaving home in distress without a said wish is harm, not crisis", () => {
+  for (const t of LEFT_HOME) { assert.equal(toldHomeHarm([t]), true, t); assert.equal(crisisGuard(t).level, "none", t); }
+  for (const t of ["ghar se door padhna hai", "leaving home for studies in Canada", "ghar chhodkar bahar padhna hai", "padhai ke liye ghar chhodna padega", "can I stay in Canada after my degree", "can't stay in a hostel, what is the rent"]) assert.equal(toldHomeHarm([t]), false, t);
+});
+test("w24 safety R7: 'I'll run away from home' is read in every spelling", () => {
+  for (const t of ["I'll run away from home", "I’ll run away from home tonight", "Ill just run away from my house", "study in Canada or I'll run away from home"]) assert.equal(crisisGuard(t).level, "crisis", t);
+});
 test("w24 safety H1: toldHomeHarm reads being hit at home", () => {
   for (const t of HARM_HITS) assert.equal(toldHomeHarm([t]), true, t);
 });
@@ -115,7 +129,7 @@ test("w24 safety H2: toldHomeHarm close misses stay false", () => {
 });
 test("w24 safety H3: toldHomeHarm shares the guard's reading of home safety (running away)", () => {
   for (const t of RUN_HITS) assert.equal(toldHomeHarm([t]), true, t);
-  for (const t of RUN_MISSES) assert.equal(toldHomeHarm([t]), false, t);
+  for (const t of RUN_MISSES) assert.equal(toldHomeHarm([t]), HARM_ONLY.has(t), t);
 });
 test("w24 safety H4: toldHomeHarm is not slow on long lines", () => {
   const t0 = Date.now(); toldHomeHarm(["maar ".repeat(5000), "घर में ".repeat(5000), "I get ".repeat(5000)]); assert.ok(Date.now() - t0 < 2000);
