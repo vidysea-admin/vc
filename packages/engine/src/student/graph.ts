@@ -160,7 +160,7 @@ import {
   DEVANAGARI_CHAR_CLASS,
   scriptRuleFor,
   foreignScriptForHi,
-  CAREER_FIT_QUESTION, careerFitReason, careerTrial, nearLevel, nearLine, budgetSpanSaved, SPAN_ASKED,
+  CAREER_FIT_QUESTION, careerFitReason, careerTrial, nearLevel, nearLine, budgetSpanSaved, SPAN_ASKED, nearSaidBefore, ownStyleLine,
 } from "./lang.js";
 import { answersCareerWhy, isFindForMeAsk, likedPair } from "./classify.js";
 import { OWN_PROGRAMME_UNIVERSITIES, REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isNextStepAsk, isSavedDataAsk, isStoredDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, fieldOptionItems, firstFieldOptions, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, isGreetingReply, greetingChips, type StudentIntentTool } from "./classify.js";
@@ -930,14 +930,18 @@ async function whyMatchFits(text: string, wanted: ExplainRequest | undefined, st
     : { en: "Your top matches on PathLynks are ", "hi-Latn": "PathLynks par aapke top matches hain: ", hi: "PathLynks पर आपके सबसे ऊपर के मैच हैं: " }[lang] + rows.slice(0, 3).map(([n, d]) => (d === "fit score unavailable" ? n : `${n} (${d})`)).join(", ") + (lang === "hi" ? "।" : ".");
   const under = careers ? [{ en: `PathLynks lists these careers under it: ${careers}.`, "hi-Latn": `PathLynks iske neeche yeh careers dikhata hai: ${careers}.`, hi: `PathLynks इसके नीचे ये करियर दिखाता है: ${careers}।` }[lang]] : [];
   // 26 Dec: how many finished assessments the match rests on, with their names when the site gives all of them.
+  const styleFact = memory?.facts.find((f) => f.source === "pathlynks" && f.key === "assessment_learning_style")?.value;
   const signed = one ? signedAssessments(memory) : undefined, rests = signed && isRow(live) && typeof live.completed === "number" && live.completed !== signed.done ? undefined : signed;
   const reason = matchReason(lang, { one: asksOne, scored, strong, done: rests?.done ?? 0, names: rests && rests.names.length === rests.done ? rests.names : [] });
   // 26 Dec: with many matches at nearly one score the place says little, and one step to try comes with it.
-  const near = one && nearLevel(rows.map(([, d]) => fitOf(d))), trial = one ? "\n" + careerTrial(lang, careersUnder(memory, one[0])[0] ?? one[0]) : "";
+  // 31 Dec (w24 S-25x): the near-level remark is said once in a chat; later replies leave it out.
+  const near = one && !nearSaidBefore(memory?.messages) && nearLevel(rows.map(([, d]) => fitOf(d))), trial = one ? "\n" + careerTrial(lang, careersUnder(memory, one[0])[0] ?? one[0]) : "";
   // 28 Dec: the saved goal is never a reason; it only stands beside the match, and in the question back.
   const place = one && goal ? matchNamed(names, memory, goal) : undefined;
   const q = one ? matchQuestion(lang, one[0], goal, place === undefined ? undefined : place === at ? "same" : { name: names[place]!, place: place + 1 }) : undefined;
-  return { message: [first, ...(near && at! < near.n ? [nearLine(lang, near)] : []), ...under, ...(q?.line ? [q.line] : []), reason].join(" ") + trial, ask: q?.ask ?? CAREER_FIT_QUESTION[lang], page: "pathlynks_career_fit", shown: true, chips: questionChips("results", lang, text) };
+  // 31 Dec (w24 S-25x): with finished assessments, the one result the signed profile holds (the learning style) and where the other findings are.
+  const ownBits = rests && rests.done > 0 ? "\n" + [styleFact !== undefined && rests.names.includes("Learning Style") && Object.prototype.hasOwnProperty.call(LEARNING_STEPS, styleFact) ? ownStyleLine(lang, styleFact) : "", viewReport(lang, false)].filter(Boolean).join(" ") : "";
+  return { message: [first, ...(near && at! < near.n ? [nearLine(lang, near)] : []), ...under, ...(q?.line ? [q.line] : []), reason].join(" ") + trial + ownBits, ask: q?.ask ?? CAREER_FIT_QUESTION[lang], page: "pathlynks_career_fit", shown: true, chips: questionChips("results", lang, text) };
 }
 
 /** What the results or the report mean: each record in plain words and one step to try, all from what was read. */
@@ -969,7 +973,8 @@ async function whatResultsMean(text: string, of: "results" | "report", studentId
   let best = "";
   if (top) {
     const close = numbers.length > 1 && top.fit !== undefined && numbers[1]!.fit !== undefined && Number(top.fit) - Number(numbers[1]!.fit) <= 2;
-    best = top.fit !== undefined ? careerFitReason(lang, { name: top.name, fit: top.fit }, close, nearLevel(numbers.map((n) => n.fit))) : { en: `Your first career match is ${top.name}.`, "hi-Latn": `Aapka pehla career match ${top.name} hai.`, hi: `आपका पहला करियर मैच ${top.name} है।` }[lang];
+    const said = nearSaidBefore(memory?.messages); // 31 Dec (w24 S-25x): said once per chat
+    best = top.fit !== undefined ? careerFitReason(lang, { name: top.name, fit: top.fit }, close && !said, said ? undefined : nearLevel(numbers.map((n) => n.fit))) : { en: `Your first career match is ${top.name}.`, "hi-Latn": `Aapka pehla career match ${top.name} hai.`, hi: `आपका पहला करियर मैच ${top.name} है।` }[lang];
     lines.push(best + { en: " It is a place to start exploring, not a verdict.", "hi-Latn": " Yeh dekhna shuru karne ki jagah hai, faisla nahi.", hi: " यह देखना शुरू करने की जगह है, फ़ैसला नहीं।" }[lang]);
   }
   if (step) lines.push(`${lang === "hi" ? "सीखने की शैली" : "Learning style"}: ${styleFact}${lang === "hi" ? "।" : "."} ${styleMeaning(lang, step[0])}`);
@@ -7814,7 +7819,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const moreLine = factListMoreLine(list, lang);
         const link = page ? renderDataPageLink(page, lang) : undefined;
         // 15 Dec (reply shape): the own career-match list gets one reason from its rows, one question and the top names as chips; never on a stress or crisis turn.
-        const shape = pageTool === "pathlynks_career_fit" && !stressSignal(input.text) && crisisGuard(input.text).level === "none" ? careerFitShape(list.rows, lang) : undefined;
+        const shape = pageTool === "pathlynks_career_fit" && !stressSignal(input.text) && crisisGuard(input.text).level === "none" ? careerFitShape(list.rows, lang, nearSaidBefore(input.memory?.messages)) : undefined;
         const head = [factCfg.title[lang], ...list.rows.map((r) => `- ${r}`), ...moreLine].join("\n");
         // The page link comes before the reason and the question, so the question is the last line.
         const linkPart = link ? `\n\n${link.line}` : "";
@@ -9272,7 +9277,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * 15 Dec (reply shape): the reason line and the top-name chips of the own career-match list. Only rows with a name that passes `safeNextStep` as an option
    * and a numeric fit count; undefined when none does. The names are the chips (label = ask), at most 3.
    */
-  function careerFitShape(rows: readonly string[], lang: "en" | "hi-Latn" | "hi"): { reason?: string; chips: { label: string; ask: string }[] } | undefined {
+  function careerFitShape(rows: readonly string[], lang: "en" | "hi-Latn" | "hi", said = false): { reason?: string; chips: { label: string; ask: string }[] } | undefined {
     const seen = new Set<string>();
     const parsed = rows.map((r) => {
       const name = r.split(" — ")[0]!.trim();
@@ -9289,7 +9294,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const top = parsed[0]!;
     const topOk = safeNextStep({ options: [top.name] }, lang, opts).options.length > 0;
     const close = parsed.length > 1 && Number(top.fit) - Number(parsed[1]!.fit) <= 2;
-    return { ...(topOk ? { reason: careerFitReason(lang, top, close, nearLevel(parsed.map((r) => r.fit))) } : {}), chips: ok.map((r) => ({ label: r.name, ask: r.name })) };
+    return { ...(topOk ? { reason: careerFitReason(lang, top, close && !said, said ? undefined : nearLevel(parsed.map((r) => r.fit))) } : {}), chips: ok.map((r) => ({ label: r.name, ask: r.name })) };
   }
 
   /**

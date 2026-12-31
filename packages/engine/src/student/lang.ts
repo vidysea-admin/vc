@@ -1295,6 +1295,12 @@ export function nearLevel(fits: readonly (string | undefined)[]): NearLevel | un
   return n >= 4 ? { n, low: fits[n - 1]!, high: fits[0]! } : undefined;
 }
 const nearRange = ({ low, high }: NearLevel, to: string): string => (low === high ? high : `${low} ${to} ${high}`);
+/** 31 Dec (w24 S-25x): the "nearly level" remark is said once in a chat; true when an earlier reply of this chat already said it (any of the three languages). */
+export const nearSaidBefore = (messages: readonly { role?: string; text: string }[] | undefined): boolean =>
+  (messages ?? []).some((m) => m.role !== "user" && /nearly level|lagbhag barabar hain|लगभग बराबर हैं/u.test(m.text));
+/** 31 Dec (w24 S-25x): the learning style the signed profile holds, as one line for the "why this match" reply; the other reports' findings are only in My Report. */
+export const ownStyleLine = (lang: "en" | "hi-Latn" | "hi", style: string): string =>
+  ({ en: `Your Learning Style result is ${style}.`, "hi-Latn": `Aapka Learning Style result ${style} hai.`, hi: `आपका Learning Style नतीजा ${style} है।` })[lang];
 /** Beside one match of such a list: its place is no reason. */
 export const nearLine = (lang: "en" | "hi-Latn" | "hi", near: NearLevel): string => ({
   en: `Your top ${near.n} matches are nearly level (fit ${nearRange(near, "to")}), so its place says little.`,

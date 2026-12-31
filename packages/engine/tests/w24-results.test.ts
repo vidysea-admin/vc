@@ -63,3 +63,64 @@ test("w24 f1: a goal with no checked way in keeps the detail the list already na
   const r = await say({ text: "Why does the first one fit me?", facts, over: CAREERS, messages: await listOf(facts) });
   assert.match(r.message, /Software developer comes first because you saved it as your goal, not because of an assessment result\. You take part in coding club\./u, r.message);
 });
+
+// ---- fault 2: the "nearly level" remark once per chat; the why-the-first reply uses what VC holds ----
+import { runStudentTurn as runTurn, type PathlynksPort } from "../src/student/graph.js";
+import { studentProvider } from "./student-fixtures.js";
+import { nearSaidBefore } from "../src/student/lang.js";
+const unavailable = async () => ({ status: "unavailable" as const });
+const MATCHES = { key: "career_matches", source: "pathlynks" as const, value: ["Healthcare (fit: 97, careers: Doctor, Nurse)", "Design (fit: 97, careers: Illustrator)", "Technology (fit: 96, careers: Tester)", "Finance (fit: 95, careers: Auditor)", "Law (fit: 70, careers: Lawyer)"].join("; ") };
+const DONE = { key: "assessment_status", source: "pathlynks" as const, value: "3 assessments completed; Learning Style; Personality; Multiple Intelligence" };
+const STYLE = { key: "assessment_learning_style", source: "pathlynks" as const, value: "Visual" };
+const GOAL = { key: "career_goal", source: "student-confirmed" as const, value: "doctor" };
+async function ask(text: string, facts: { key: string; value: string; source: string }[], messages: Msg[] = [], ports: Partial<PathlynksPort> = { getAssessmentStatus: unavailable, getCombinedReportSummary: unavailable }) {
+  const pathlynks = { getStudentProfile: unavailable, getSavedCareers: unavailable, getCompareList: unavailable, ...ports };
+  const out = await runTurn({ kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, pathlynks, pathlynksTimeoutMs: 100 } as never,
+    { mode: "authenticated", auth: { role: "student", studentId: "syn-owner", tenantId: "pathlynks-preprod" }, threadId: "t", turnId: "r", text, page: PAGE, memory: { revision: "r1", messages, facts } } as never);
+  return out.response.message ?? "";
+}
+const NEAR = /nearly level|lagbhag barabar|लगभग बराबर|its place says little/u;
+test("w24 f2: the near-level remark is said once in a chat, then never again (results, matches, why the first)", async () => {
+  const facts = [MATCHES, DONE, STYLE, GOAL];
+  const msgs: Msg[] = [];
+  const say1 = async (q: string) => { const a = await ask(q, facts, msgs); msgs.push({ role: "user", text: q }, { role: "assistant", text: a }); return a; };
+  const a1 = await say1("Show my assessment results.");
+  assert.match(a1, /nearly level/u, a1);
+  const a2 = await say1("Which careers match me best?");
+  const a3 = await say1("why does my first match fit me?");
+  const a4 = await say1("Show my assessment results.");
+  for (const a of [a2, a3, a4]) assert.doesNotMatch(a, NEAR, a);
+  assert.match(a3, /number 1 .*fit score of 97/u, a3);
+  // a fresh chat says it again
+  assert.match(await ask("Show my assessment results.", facts, []), /nearly level/u);
+  // the student's own words do not count as "said"
+  assert.equal(nearSaidBefore([{ role: "user", text: "they are nearly level" }]), false);
+  assert.equal(nearSaidBefore([{ role: "assistant", text: "Your top 4 matches are nearly level (fit 95 to 97)" }]), true);
+  assert.equal(nearSaidBefore([{ role: "assistant", text: "Aapke upar ke 4 matches lagbhag barabar hain" }]), true);
+  assert.equal(nearSaidBefore([{ role: "assistant", text: "आपके ऊपर के 4 मैच लगभग बराबर हैं" }]), true);
+  assert.equal(nearSaidBefore([{ role: "assistant", text: "Your strongest match is Healthcare (fit 97)." }]), false);
+});
+test("w24 f2: Hinglish and Hindi say it once too", async () => {
+  const facts = [MATCHES, DONE, STYLE];
+  for (const [q1, q2, re] of [["mere assessment results dikhao", "mera pehla match mere liye kyun fit hai", /lagbhag barabar/u], ["मेरे असेसमेंट के नतीजे दिखाओ", "मेरा पहला मैच मुझे क्यों फिट है?", /लगभग बराबर/u]] as const) {
+    const a1 = await ask(q1, facts, []);
+    assert.match(a1, re, a1);
+    const a2 = await ask(q2, facts, [{ role: "user", text: q1 }, { role: "assistant", text: a1 }]);
+    assert.doesNotMatch(a2, re, a2);
+    assert.doesNotMatch(a2, /nearly level/u);
+  }
+});
+test("w24 f2: why the first one names the learning style the profile holds and where the other findings are; nothing more is invented", async () => {
+  const a = await ask("why does my first match fit me?", [MATCHES, DONE, STYLE, GOAL]);
+  assert.match(a, /\nYour Learning Style result is Visual\. What each one found about you is in its own report: open My Report/u, a);
+  assert.match(a, /Your saved career goal, doctor, is in this group\./u, a);
+  const noStyle = await ask("why does my first match fit me?", [MATCHES, DONE, GOAL]);
+  assert.doesNotMatch(noStyle, /Learning Style result/u, noStyle);
+  assert.match(noStyle, /open My Report/u, noStyle);
+  const none = await ask("why does my first match fit me?", [MATCHES, GOAL]);
+  assert.doesNotMatch(none, /Learning Style result|open My Report/u, none);
+  const hl = await ask("mera pehla match mere liye kyun fit hai", [MATCHES, DONE, STYLE]);
+  assert.match(hl, /Aapka Learning Style result Visual hai\./u, hl);
+  const hi = await ask("मेरा पहला मैच मुझे क्यों फिट है?", [MATCHES, DONE, STYLE]);
+  assert.match(hi, /आपका Learning Style नतीजा Visual है।/u, hi);
+});
