@@ -677,6 +677,49 @@ export function dronePilotReply(question: string, lang: ReplyLang): FixedGuestRe
   return undefined;
 }
 
+// ---- 31 Dec (w24): "how much does it cost to become a pilot?" ----
+// Read by the dispatcher on 31 Dec 2026 on https://www.igrua.gov.in/approved-courses (IGRUA, the Government of India flying academy): course fee ₹55 lakh for the full course to a
+// Commercial Pilot Licence with instrument rating and multi-engine, no GST at present; about ₹2.5 lakh more for uniform and study material; hostel ₹2,000 a month (twin sharing), food on actual use.
+// DGCA exam and licence fees are paid by the trainee; the airline type rating is not priced there. No figure for private academies was checked, so none is given.
+const PILOT_COST_SOURCES: readonly Source[] = Object.freeze([
+  { id: "igrua-approved-courses", kind: "web", title: "IGRUA · Approved courses (fee, hostel)", url: "https://www.igrua.gov.in/approved-courses" },
+  { id: "igrua-selection-procedure", kind: "web", title: "IGRUA · Selection procedure (eligibility)", url: "https://www.igrua.gov.in/selection-procedure" },
+] as Source[]);
+const PILOT_COST = {
+  en: { text: "At IGRUA, the Government of India's flying academy, the full pilot course costs ₹55 lakh (no GST at present). Other flying schools set their own fees\n- The course goes up to a Commercial Pilot Licence with instrument rating and multi-engine\n- Extra: about ₹2.5 lakh for uniform, study material and equipment; hostel ₹2,000 a month (room for two); food about ₹15,000 a month\n- You also pay the DGCA exam and licence fees yourself\n- To join: at least 17 years old, class 12 with physics, maths and English (at least 50% in each; 45% for SC/ST/OBC/EWS), an entrance test and a medical check\nSource: IGRUA approved courses and selection procedure", ask: "Are you taking physics and maths in class 11 and 12?" },
+  hl: { text: "IGRUA, Government of India ki flying academy, mein poore pilot course ki fee ₹55 lakh hai (abhi GST nahi lagta). Dusre flying schools apni fee khud tay karte hain\n- Course Commercial Pilot Licence tak jaata hai, instrument rating aur multi-engine ke saath\n- Upar se: uniform, study material aur equipment ke liye lagbhag ₹2.5 lakh; hostel ₹2,000 mahina (do logon ka kamra); khana lagbhag ₹15,000 mahina\n- DGCA exam aur licence fee aapko khud bharni hoti hai\n- Join karne ke liye: umar kam se kam 17 saal, 12th mein physics, maths aur English (har ek mein kam se kam 50%; SC/ST/OBC/EWS ke liye 45%), entrance test aur medical check\nSource: IGRUA approved courses aur selection procedure", ask: "Kya aapke paas 11th aur 12th mein physics aur maths hai?" },
+  hi: { text: "IGRUA, भारत सरकार की उड़ान अकादमी, में पूरे पायलट कोर्स की फ़ीस ₹55 लाख है (अभी जीएसटी नहीं लगता)। दूसरे उड़ान स्कूल अपनी फ़ीस खुद तय करते हैं\n- कोर्स कमर्शियल पायलट लाइसेंस तक जाता है, इंस्ट्रूमेंट रेटिंग और मल्टी-इंजन के साथ\n- ऊपर से: यूनिफ़ॉर्म, पढ़ाई की सामग्री और उपकरण के लिए लगभग ₹2.5 लाख; हॉस्टल ₹2,000 महीना (दो लोगों का कमरा); खाना लगभग ₹15,000 महीना\n- डीजीसीए की परीक्षा और लाइसेंस की फ़ीस आपको खुद भरनी होती है\n- शामिल होने के लिए: उम्र कम से कम 17 साल, 12वीं में भौतिकी, गणित और अंग्रेज़ी (हर एक में कम से कम 50%; अनुसूचित जाति, जनजाति, ओबीसी और ईडब्ल्यूएस के लिए 45%), प्रवेश परीक्षा और मेडिकल जाँच\nस्रोत: IGRUA के मान्य कोर्स और चयन प्रक्रिया", ask: "क्या आपके पास 11वीं और 12वीं में भौतिकी और गणित है?" },
+} as const;
+const PILOT_WORD_RE = /(?<![\p{L}\p{M}])(?:pilots?|piolts?|pilott?s?)(?![\p{L}\p{M}])|पायलट|पाइलट/iu;
+// 31 Dec (w24 review): the course words; "cpl" counts as a pilot word only beside one of them (not alone: tickets of a cricket league).
+const PILOT_COURSE_RE = /(?<![\p{L}\p{M}])(?:courses?|fees?|licen[cs]es?|lis[ae]nces?|training)(?![\p{L}\p{M}])|kitne\s+k[aei]\s+(?:hai|hain|hota|hoti|hoga|hogi|pad\p{L}*)(?![\p{L}\p{M}])|फीस|फ़ीस|कोर्स|लाइसेंस|ट्रेनिंग/iu;
+const pilotWord = (t: string): boolean => PILOT_WORD_RE.test(t) || (/(?<![\p{L}\p{M}])cpl(?![\p{L}\p{M}])/iu.test(t) && PILOT_COURSE_RE.test(t));
+const PILOT_BAD_RE = new RegExp([
+  String.raw`(?<![\p{L}\p{M}])(?:drones?|pay|paid|salar(?:y|ies)|earn\p{L}*|income|kamai|kamaa?t[aei]|packages?|projects?|studies|study|programs?|programmes?|ppl|private|helicopters?|choppers?|rotary|ticket|tickets|fares?|airfare|scholarships?|loans?|emi|nda|afcat|army|navy|air\s*force|airforce|defen[cs]e|abroad|overseas|foreign|videsh|usa|us|uk|america|canada|australia|germany|ireland|dubai|singapore|zealand|england|france|europe|compare|compared|versus|vs|or|better|safe|safety|hostel|food|mess|exams?|tests?|series|match(?:es)?|cricket|leagues?|dates?|age|umar|umr)(?![\p{L}\p{M}])`,
+  "ड्रोन|हेली\\s*(?:कॉप्टर|काप्टर)|हेलिकॉप्टर|हेलिकाप्टर|रोटरी|सैलरी|वेतन|कमाई|कमाता|कमाते|पैकेज|प्रोजेक्ट|स्कॉलरशिप|छात्रवृत्ति|लोन|वायुसेना|वायु\\s*सेना|एयर\\s*फ़?ोर्स|सेना|एनडीए|विदेश|अमेरिका|कनाडा|ऑस्ट्रेलिया|जर्मनी|आयरलैंड|दुबई|बनाम|टिकट|किराया|परीक्षा|टेस्ट|मैच|क्रिकेट|उम्र|\\s(?:या|ya)\\s",
+].join("|"), "iu");
+const PILOT_MONEY_RE = /(?<![\p{L}\p{M}])(?:costs?|fees?|expenses?|expenditure|budget|kharch\p{L}*|kharcha|lagat|price|prices|paisa|paise|rupay[ea]?|rupees|lakhs?|money|expensive|costly|mehe?n?ga|mehe?n?gi|how\s+much\s+(?:is|for)|kitne\s+k[aei]\s+(?:hai|hain|hota|hoti|hoga|hogi|pad\p{L}*))(?![\p{L}\p{M}])|खर्च|खर्चा|खर्चे|लागत|फीस|फ़ीस|पैसा|पैसे|रुपये|लाख|महँगा|महंगा|महंगी|महँगी/iu;
+const PILOT_BECOME_RE = /(?<![\p{L}\p{M}])(?:becom\p{L}*|be|bn\p{L}*|ban\p{L}*|bann\p{L}*|train\p{L}*|courses?|licen[cs]es?|flying|academy|school|schools|institute|study|padh\p{L}*|learn\p{L}*|seekh\p{L}*|join\p{L}*)(?![\p{L}\p{M}])|बन\p{M}*\p{L}*|ट्रेनिंग|कोर्स|लाइसेंस|अकादमी|पढ\p{M}*\p{L}*|सीख\p{L}*/iu;
+/** The words a bare cost follow-up ("how much does it cost?", "iska kharcha kitna hai?") may hold; any other word means it is about something else. */
+const PILOT_FOLLOW_WORDS: ReadonlySet<string> = new Set(("and aur also how much what is are the does do will would it its this that all cost costs fee fees expense expenses kharch kharcha kharche lagat price prices money expensive costly mehenga mehnga to come comes aata aati aate aayega aayegi kitna kitni kitne hai hain hoga hogi ka ki ke iska iski isme isse kya ye yeh me mein total about paisa paise lagega lagegi lagenge " +
+  "और भी कितना कितनी कितने क्या है हैं होगा होगी इसका इसकी इसके इसमें इसमे यह ये खर्च खर्चा फीस फ़ीस लागत आता आती आएगा आएगी लगेगा लगेगी कुल का की के में").split(" "));
+/** The checked reply to "how much does it cost to become a pilot in India?" (also a bare cost follow-up after such a talk); undefined for any other ask. */
+export function pilotCostReply(question: string, lang: ReplyLang): FixedGuestReply | undefined {
+  const m = /^([\s\S]*?)(?: \((?:follow-up to: "([\s\S]*)"|about the earlier question: ([\s\S]*))\))?$/u.exec(question.normalize("NFC").replace(/\u093C/gu, ""));
+  if (m === null) return undefined;
+  const own = m[1]!.replace(/[’']/gu, "").trim(), carried = (m[2] ?? m[3] ?? "").trim();
+  if (crisisGuard(question).level !== "none" || stressSignal(question) || HARD_LINE_RE.test(own)) return undefined;
+  if (own.length === 0 || own.length > 120 || !PILOT_MONEY_RE.test(own) || PILOT_BAD_RE.test(own) || careerNamesIn(own).some((c) => c !== "pilot")) return undefined;
+  if (pilotWord(own)) { if (!(PILOT_BECOME_RE.test(own) || PILOT_COURSE_RE.test(own)) || carried !== "") return undefined; }
+  else {
+    // A bare cost follow-up: only filler words, and the one earlier question is itself a pilot ask without any of the other words.
+    const words = own.toLowerCase().replace(/[?!.,;:।()"]/gu, " ").split(/\s+/u).filter((w) => w !== "");
+    if (carried === "" || words.length > 9 || !words.every((w) => PILOT_FOLLOW_WORDS.has(w))) return undefined;
+    if (!pilotWord(carried) || !PILOT_BECOME_RE.test(carried) || PILOT_BAD_RE.test(carried) || careerNamesIn(carried).some((c) => c !== "pilot")) return undefined;
+  }
+  return { ...PILOT_COST[lng(lang)], chips: [], sources: withSources(PILOT_COST_SOURCES), general: false };
+}
+
 // ---- 30 Dec (w17): a checked next step for a guest who has settled on, or is choosing between, fields the chat knows ----
 // Same words on every device, never the model. The field is read only from closed words of the ask itself and of the one earlier question it follows; nothing else crosses.
 // Every line is a plain suggestion from general knowledge (no figure, no company or site name); the one page named is the Career Library that this site shows beside every answer.
@@ -1135,6 +1178,8 @@ export function guestFixedReply(question: string, lang: ReplyLang, state: Reason
   if (sports !== undefined) return { ...sports, general: false };
   const drone = dronePilotReply(question, lang);
   if (drone !== undefined) return drone;
+  const pilotCost = pilotCostReply(question, lang);
+  if (pilotCost !== undefined) return pilotCost;
   const stream = streamGuide(question, state, lang);
   if (stream !== undefined) return stream;
   const topic = careerListTopic(question);
