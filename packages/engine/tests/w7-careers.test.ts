@@ -145,7 +145,7 @@ test("29 Dec w7 T-02: end to end the guest gets the why question and three butto
   };
   const out = await runStudentTurn(d, { mode: "anonymous", text: "Which stream should I choose after 10th if I like computers?", publicPartner: "pathlynks-preprod" } as never);
   const msg = out.response.message ?? "";
-  assert.match(msg, /What do you enjoy most about it\?/u, msg);
+  assert.match(msg, /What do you like most about computers: building things, solving problems, or finding out how they work\?/u, msg);
   assert.doesNotMatch(msg, /Science with Mathematics/u);
   assert.equal((JSON.stringify(out.response.ui ?? null).match(/"ask"/gu) ?? []).length >= 3, true, JSON.stringify(out.response.ui));
 });

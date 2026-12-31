@@ -1089,25 +1089,26 @@ const WORK_REPLY: Readonly<Record<"actuary" | "data scientist", { text: Words; a
   },
 };
 
+// 31 Dec (w28 T-02): the lead says what the choice depends on, a line is at most 20 words, and the question names the thing and the three choices its buttons offer.
 const STREAM_GUIDE = {
-  en: { lead: "Science with Maths is the widest door to computers, but commerce, arts and a diploma lead there too",
-    rows: ["- Science with Maths (PCM + Computer Science): fits you if you like maths and building things; leads to BTech, BSc Computer Science and BCA",
-      "- Commerce with Maths (+ Informatics Practices): fits you if you like business as well as computers; leads to BCA, BBA and business-tech courses",
-      "- Arts/Humanities (with Informatics Practices or Computer Science where the school offers it): fits the creative side; leads to design, digital media and BCA at colleges that take any stream",
+  en: { lead: "The right stream depends on what you enjoy. Science with Maths is the widest door to computers, but commerce, arts and a diploma lead there too",
+    rows: ["- Science with Maths (PCM + Computer Science): if you like maths and building things; leads to BTech, BSc Computer Science, BCA",
+      "- Commerce with Maths (+ Informatics Practices): if you also like business; leads to BCA, BBA and business-tech courses",
+      "- Arts/Humanities (plus a computer subject where offered): for creative work; leads to design, digital media and BCA at some colleges",
       "- Diploma (polytechnic) after 10th: computer engineering, usually three years, then lateral entry to the second year of BTech"],
-    ask: "What do you enjoy most about it?" },
-  hl: { lead: "Computers ke liye Science with Maths sabse khula raasta hai, par commerce, arts aur diploma se bhi wahan pahunch sakte hain",
-    rows: ["- Science with Maths (PCM + Computer Science): jinhe maths aur cheezein banana pasand hai; BTech, BSc Computer Science aur BCA tak",
-      "- Commerce with Maths (+ Informatics Practices): jinhe business ke saath computers bhi pasand hain; BCA, BBA aur business-tech courses tak",
-      "- Arts/Humanities (Informatics Practices ya Computer Science ke saath, jahan school de): creative side ke liye; design, digital media aur un colleges mein BCA jo koi bhi stream lete hain",
+    ask: "What do you like most about computers: building things, solving problems, or finding out how they work?" },
+  hl: { lead: "Sahi stream aapki pasand par depend karti hai. Computers ke liye Science with Maths sabse khula raasta hai, par commerce, arts aur diploma se bhi wahan pahunch sakte hain",
+    rows: ["- Science with Maths (PCM + Computer Science): agar maths aur cheezein banana pasand hai; BTech, BSc Computer Science aur BCA tak",
+      "- Commerce with Maths (+ Informatics Practices): agar business bhi pasand hai; BCA, BBA aur business-tech courses tak",
+      "- Arts/Humanities (computer subject ke saath, jahan mile): creative kaam ke liye; design, digital media aur kuch colleges mein BCA tak",
       "- Diploma (polytechnic) 10th ke baad: computer engineering, aam taur par teen saal, phir BTech ke doosre saal mein lateral entry"],
-    ask: "Aapko ismein sabse zyada kya pasand hai?" },
-  hi: { lead: "कंप्यूटर के लिए गणित के साथ साइंस सबसे खुला रास्ता है, पर कॉमर्स, आर्ट्स और डिप्लोमा से भी वहाँ पहुँच सकते हैं",
-    rows: ["- साइंस विद मैथ्स (पीसीएम + कंप्यूटर साइंस): जिन्हें गणित और चीज़ें बनाना पसंद है; बीटेक, बीएससी कंप्यूटर साइंस और बीसीए तक",
-      "- कॉमर्स विद मैथ्स (+ इन्फॉर्मेटिक्स प्रैक्टिसेस): जिन्हें बिज़नेस के साथ कंप्यूटर भी पसंद है; बीसीए, बीबीए और बिज़नेस-टेक कोर्स तक",
-      "- आर्ट्स/ह्यूमैनिटीज़ (जहाँ स्कूल दे, वहाँ इन्फॉर्मेटिक्स प्रैक्टिसेस या कंप्यूटर साइंस के साथ): रचनात्मक पसंद के लिए; डिज़ाइन, डिजिटल मीडिया और उन कॉलेजों में बीसीए जो किसी भी स्ट्रीम को लेते हैं",
+    ask: "Computers mein aapko sabse zyada kya pasand hai: cheezein banana, problems solve karna, ya yeh samajhna ki woh kaise kaam karte hain?" },
+  hi: { lead: "सही स्ट्रीम आपकी पसंद पर निर्भर करती है। कंप्यूटर के लिए गणित के साथ साइंस सबसे खुला रास्ता है, पर कॉमर्स, आर्ट्स और डिप्लोमा से भी वहाँ पहुँच सकते हैं",
+    rows: ["- साइंस विद मैथ्स (पीसीएम + कंप्यूटर साइंस): अगर गणित और चीज़ें बनाना पसंद है; बीटेक, बीएससी कंप्यूटर साइंस और बीसीए तक",
+      "- कॉमर्स विद मैथ्स (+ इन्फॉर्मेटिक्स प्रैक्टिसेस): अगर बिज़नेस भी पसंद है; बीसीए, बीबीए और बिज़नेस-टेक कोर्स तक",
+      "- आर्ट्स/ह्यूमैनिटीज़ (कंप्यूटर विषय के साथ, जहाँ मिले): रचनात्मक काम के लिए; डिज़ाइन, डिजिटल मीडिया और कुछ कॉलेजों में बीसीए तक",
       "- डिप्लोमा (पॉलिटेक्निक) 10वीं के बाद: कंप्यूटर इंजीनियरिंग, आमतौर पर तीन साल, फिर बीटेक के दूसरे साल में लेटरल एंट्री"],
-    ask: "आपको इसमें सबसे ज़्यादा क्या पसंद है?" },
+    ask: "कंप्यूटर में आपको सबसे ज़्यादा क्या पसंद है: चीज़ें बनाना, समस्याएँ हल करना, या यह समझना कि वे कैसे काम करते हैं?" },
 } as const;
 /** The first answer to an open "which stream after 10th if I like computers?": the four ways in with who each fits and where it leads, then ONE question. undefined for any other ask. */
 export function streamGuide(text: string, state: ReasonState, lang: ReplyLang): FixedGuestReply | undefined {
@@ -1151,10 +1152,16 @@ export function careerYearsReply(question: string, lang: ReplyLang): { text: str
  * PCM is maths every day and JEE tests it; commerce can be taken without maths in many schools, but many courses (economics, some BCom programmes) ask for it. No page is named for the
  * courses, so they are worded as "many"; the student is told to check each college's own page.
  */
+const COMMERCE_MATHS = {
+  en: { free: "commerce can be taken without maths in many schools", but: "but", ask: "many courses, such as economics and some BCom programmes, ask for maths in class 12, so check each college’s own page" },
+  hl: { free: "commerce kai schools mein bina maths ke bhi le sakte hain", but: "par", ask: "kai courses, jaise economics aur kuch BCom programmes, 12th mein maths maangte hain, isliye har college ka apna page dekhein" },
+  hi: { free: "कॉमर्स कई स्कूलों में बिना गणित के भी लिया जा सकता है", but: "पर", ask: "कई कोर्स, जैसे अर्थशास्त्र और कुछ बीकॉम प्रोग्राम, 12वीं में गणित माँगते हैं, इसलिए हर कॉलेज का अपना पेज देखें" },
+} as const;
+const commerceMaths = (l: "en" | "hl" | "hi"): string => `${COMMERCE_MATHS[l].free}, ${COMMERCE_MATHS[l].but} ${COMMERCE_MATHS[l].ask}`;
 const MATHS_NEED = {
-  en: "On maths: science with PCM means maths every day and JEE tests it; commerce can be taken without maths in many schools, but many courses, such as economics and some BCom programmes, ask for maths in class 12, so check each college’s own page.",
-  hl: "Maths ke baare mein: PCM wale science mein roz maths hota hai aur JEE mein bhi maths aata hai; commerce kai schools mein bina maths ke bhi le sakte hain, par kai courses, jaise economics aur kuch BCom programmes, 12th mein maths maangte hain, isliye har college ka apna page dekhein.",
-  hi: "गणित के बारे में: पीसीएम वाले साइंस में रोज़ गणित होता है और जेईई में भी गणित आता है; कॉमर्स कई स्कूलों में बिना गणित के भी लिया जा सकता है, पर कई कोर्स, जैसे अर्थशास्त्र और कुछ बीकॉम प्रोग्राम, 12वीं में गणित माँगते हैं, इसलिए हर कॉलेज का अपना पेज देखें।",
+  en: `On maths: science with PCM means maths every day and JEE tests it; ${commerceMaths("en")}.`,
+  hl: `Maths ke baare mein: PCM wale science mein roz maths hota hai aur JEE mein bhi maths aata hai; ${commerceMaths("hl")}.`,
+  hi: `गणित के बारे में: पीसीएम वाले साइंस में रोज़ गणित होता है और जेईई में भी गणित आता है; ${commerceMaths("hi")}।`,
 } as const;
 /** 30 Dec (w17 T-09): a closing question that says "in dono mein se" (of these two) under a science-or-commerce answer names the two. Only the vague phrase changes. */
 export function namesTheTwo(message: string, lang: ReplyLang): string {
@@ -1166,6 +1173,7 @@ export function withoutStrayWahi(message: string, lang: ReplyLang): string {
   return lang !== "hi-Latn" ? message : message.replace(/(^|[.!?]\s+|\n)Wahi\s+(science|commerce|arts)(?=\s+(?:stream\s+)?(?:mein|me|se)\s(?!jo\s))/gu, (_m, lead: string, w: string) => `${lead}${w[0]!.toUpperCase()}${w.slice(1)}`);
 }
 export function mathsNeedLine(question: string, lang: ReplyLang): string {
+  if (streamLean(question) !== undefined) return ""; // 31 Dec (w28): the checked card says the same fact itself
   // Devanagari: "साइंस लूँ या कॉमर्स?" (the closed subject words of the shared reader are Latin only).
   const SC = "(?:साइंस|विज्ञान)", CO = "(?:कॉमर्स|कामर्स|वाणिज्य)", OR = "(?:या|बनाम)";
   const HI_CHOICE = new RegExp(`${SC}(?:\\s+[\\p{L}\\p{M}]+){0,2}\\s+${OR}\\s+${CO}|${CO}(?:\\s+[\\p{L}\\p{M}]+){0,2}\\s+${OR}\\s+${SC}`, "u");
@@ -1174,7 +1182,132 @@ export function mathsNeedLine(question: string, lang: ReplyLang): string {
   if (choice === undefined || !choice.pair.some((w) => /^(?:science|विज्ञान|साइंस)$/iu.test(w)) || !choice.pair.some((w) => /^(?:commerce|कॉमर्स)$/iu.test(w)) || fieldHint(question) === "") return "";
   return MATHS_NEED[lng(lang)];
 }
-/** The checked fixed reply of a guest ask, in the student's language, or undefined: sports career, the stream guide for computers, a careers list for economics, drawing or maths, the work of an actuary or a data scientist. */
+// ---- 31 Dec (w28 T-09): "science or commerce?" with something said about the student's own interest ----
+// A gentle lean from what they said, what would change it, one fact and one question. The closed word list decides: EVERY word must be known, so a parent, a fear, a mark, a fee, a country, a third stream or a
+// stream already taken leaves the message to the model, and so do two interests that pull apart, a negated interest, and maths alone (it fits both streams).
+const leanNorm = (t: string): string => t.normalize("NFC").replace(/\u093C/gu, "").toLowerCase().replace(/[’'`]/gu, "");
+const wordSet = (t: string): ReadonlySet<string> => new Set(leanNorm(t).split(/\s+/u));
+const LEAN_SCI = wordSet("science sciences pcm pcb साइंस साइन्स विज्ञान"), LEAN_COM = wordSet("commerce कॉमर्स कामर्स वाणिज्य");
+const LEAN_OR = wordSet("or ya vs versus या बनाम"), LEAN_AND = wordSet("and aur और"), LEAN_CONFUSED = wordSet("between confused confuse confusion beech बीच कन्फ्यूज कन्फ्यूज़ कन्फ्यूजन दुविधा उलझन");
+/** Words that open a new part of the sentence; each part is read on its own. */
+const LEAN_SPLIT = wordSet("| and aur but par lekin magar because kyunki kyuki since as if agar isliye so और पर लेकिन मगर क्योंकि अगर इसलिए");
+const LEAN_MATHS = wordSet("math maths mathematics गणित मैथ मैथ्स");
+const LEAN_NEG = wordSet("not dont no never nahi nahin nhi नहीं नही"), LEAN_WEAK = wordSet("weak kamzor kamjor hard difficult tough mushkil kathin bad poor hate कमज़ोर कमजोर मुश्किल कठिन");
+const LEAN_GOOD = wordSet("good strong great love like enjoy best achha accha achhi acchi acha pasand psand अच्छा अच्छी अच्छे पसंद"), LEAN_OKAY = wordSet("okay ok fine average decent theek thik thaak thak aata aati ठीक ठाक आता आती");
+const LEAN_WANT = wordSet("likes loves enjoying interest interests interested intrest intrested passion passionate fond keen drawn want wanna become becoming be pasnd shauk shouk ruchi banna banne chahta chahti chahte रुचि रूचि शौक दिलचस्पी इंटरेस्ट बनना बनने चाहता चाहती चाहते");
+const LEAN_FILL = wordSet("i im ive am me my a an the to of in at on for is are it do does have has which what one should would shall take choose pick go select opt stream streams subject subjects better right help please pls hi hello so very really quite also too more most feel think own start run study work career " +
+  "mujhe mujhko muje main mai mein me mere mera meri ko ka ki ke k hai h hain hoon hun hu hoo ho lu lun loon lo le lena leni lene chunu chunun chunna chuno chunna kya kaun kaunsa kaunsi konsa konsi kon si sa sahi rahega rahegi chahiye karu karun karna karne karni hota hoti lagta lagti lagte bahut bohot bahot bht thoda thodi zyada jyada bhi hi toh to apna apni khud shuru batao bataiye bata do liye se whether unsure " +
+  "मैं मै मुझे मुझको मेरा मेरी मेरे को का की के में है हैं हूँ हूं हू हो से लूँ लूं लू लेना लेनी लेने ले लो चुनूँ चुनूं चुनना क्या कौन कौनसा कौनसी सा सी सही रहेगा रहेगी चाहिए करूँ करूं करना करने करनी होता होती लगता लगती बहुत थोड़ा थोड़ी ज़्यादा ज्यादा भी ही तो अपना अपनी खुद शुरू बताओ बताइए लिए");
+type LeanKind = "business" | "tech" | "bio";
+const LEAN_INTERESTS: ReadonlyArray<{ kind: LeanKind; words: ReadonlySet<string>; label: Words }> = [
+  { kind: "business", words: wordSet("business entrepreneurship entrepreneur startup बिज़नेस बिजनेस व्यापार"), label: { en: "business", hl: "business", hi: "बिज़नेस" } },
+  { kind: "business", words: wordSet("account accounts accounting accountancy अकाउंट अकाउंट्स अकाउंटेंसी"), label: { en: "accounts", hl: "accounts", hi: "अकाउंट्स" } },
+  { kind: "business", words: wordSet("finance banking फाइनेंस बैंकिंग"), label: { en: "finance", hl: "finance", hi: "फाइनेंस" } },
+  { kind: "business", words: wordSet("economics अर्थशास्त्र इकोनॉमिक्स"), label: { en: "economics", hl: "economics", hi: "अर्थशास्त्र" } },
+  { kind: "tech", words: wordSet("engineering engineer btech इंजीनियरिंग इंजीनियर बीटेक"), label: { en: "engineering", hl: "engineering", hi: "इंजीनियरिंग" } },
+  { kind: "tech", words: wordSet("computer computers coding programming software कंप्यूटर कम्प्यूटर कोडिंग प्रोग्रामिंग"), label: { en: "computers", hl: "computers", hi: "कंप्यूटर" } },
+  { kind: "tech", words: wordSet("technology tech robotics टेक्नोलॉजी तकनीक रोबोटिक्स"), label: { en: "technology", hl: "technology", hi: "टेक्नोलॉजी" } },
+  { kind: "tech", words: wordSet("physics फिजिक्स फ़िज़िक्स भौतिकी"), label: { en: "physics", hl: "physics", hi: "फ़िज़िक्स" } },
+  { kind: "bio", words: wordSet("biology bio biotech biotechnology बायोलॉजी बायो जीवविज्ञान"), label: { en: "biology", hl: "biology", hi: "बायोलॉजी" } },
+  { kind: "bio", words: wordSet("medicine medical mbbs doctor nursing pharmacy मेडिकल मेडिसिन डॉक्टर डाक्टर नर्सिंग फार्मेसी"), label: { en: "medicine", hl: "medicine", hi: "मेडिसिन" } },
+];
+type LeanMaths = "good" | "okay" | "weak" | "unsaid";
+/** What a science-or-commerce message says about the student: the one kind of interest, its names, and how they put their maths. undefined = not this ask, or not sure. */
+function streamLean(question: string): { kind: LeanKind; labels: Words[]; maths: LeanMaths } | undefined {
+  if (question.length > 200) return undefined;
+  const t = leanNorm(question).replace(/जीव\s+विज्ञान/gu, "जीवविज्ञान").replace(/b\.\s?tech/gu, "btech").replace(/\//gu, " or ").replace(/&/gu, " and ").replace(/[-–—]/gu, " ").replace(/[?!.,;:।()"“”\n]/gu, " | ").replace(/\s+/gu, " ").trim()
+    .replace(/not sure|dont know|pata nahi|samajh nahi aa rah[ai]|पता नहीं|समझ नहीं आ रह[ाी]/gu, "unsure").replace(/(?:after )?(?:class |कक्षा )?(?<![\d])(?:1[01](?: ?(?:th|वीं|वी))?|tenth|दसवीं)(?![\p{L}\p{M}\d%])(?: class)?(?: ke baad| के बाद)?/gu, " ");
+  const w = t.split(" ").filter((x) => x !== "");
+  // The choice itself: one science word and one commerce word with "or" between them ("and" only when the message says it is torn between the two), nothing else in between.
+  const s = w.findIndex((x) => LEAN_SCI.has(x)), c = w.findIndex((x) => LEAN_COM.has(x));
+  if (s < 0 || c < 0 || Math.abs(s - c) > 7) return undefined;
+  const from = Math.min(s, c), to = Math.max(s, c), between = w.slice(from + 1, to);
+  const joined = between.some((x) => LEAN_OR.has(x)) || (between.some((x) => LEAN_AND.has(x)) && w.some((x) => LEAN_CONFUSED.has(x)));
+  if (!joined || !between.every((x) => LEAN_FILL.has(x) || LEAN_OR.has(x) || LEAN_AND.has(x) || x === "|") || (s > 0 && /^(?:computers?|कंप्यूटर|कम्प्यूटर)$/u.test(w[s - 1]!))) return undefined;
+  const rest = [...w.slice(0, from), "|", ...w.slice(to + 1)];
+  const found = new Set<(typeof LEAN_INTERESTS)[number]>();
+  let maths: LeanMaths = "unsaid", bare = false, negated = false, part: string[] = [];
+  for (const x of [...rest, "|"]) {
+    if (!LEAN_SPLIT.has(x)) { part.push(x); continue; }
+    const p = part; part = [];
+    const liked = LEAN_INTERESTS.filter((i) => p.some((y) => i.words.has(y))), saysMaths = p.some((y) => LEAN_MATHS.has(y));
+    if (!p.every((y) => LEAN_FILL.has(y) || LEAN_CONFUSED.has(y) || LEAN_MATHS.has(y) || LEAN_NEG.has(y) || LEAN_WEAK.has(y) || LEAN_GOOD.has(y) || LEAN_OKAY.has(y) || LEAN_WANT.has(y) || liked.some((i) => i.words.has(y)))) return undefined;
+    const no = p.some((y) => LEAN_NEG.has(y)), weak = p.some((y) => LEAN_WEAK.has(y)), okay = p.some((y) => LEAN_OKAY.has(y)), good = p.some((y) => LEAN_GOOD.has(y));
+    if (no || weak) {
+      // "not weak", "business nahi" and a "no" about nothing named are never guessed at: only maths may be the thing that is hard.
+      if ((no && weak) || !saysMaths || liked.length > 0) return undefined;
+      maths = "weak"; negated = true; continue;
+    }
+    if (saysMaths && maths !== "weak") maths = okay ? "okay" : good || p.some((y) => LEAN_WANT.has(y)) ? "good" : maths;
+    if ((saysMaths || liked.length > 0) && !okay && !good && !p.some((y) => LEAN_WANT.has(y))) bare = true;
+    for (const i of liked) found.add(i);
+  }
+  const kinds = new Set([...found].map((i) => i.kind));
+  // "physics and maths nahi pasand": a bare word beside a "no" may belong to it. Two kinds pull apart; hard maths and a wish for engineering need a talk, not a card.
+  if (kinds.size !== 1 || (bare && negated)) return undefined;
+  const kind = [...kinds][0]!;
+  if ((kind === "tech" && maths === "weak") || toldDoubt(question) || HARD_LINE_RE.test(question)) return undefined;
+  return { kind, labels: [...found].slice(0, 2).map((i) => i.label), maths };
+}
+const LEAN_SRC = src("w28-cbse-curriculum", "CBSE Academic · Curriculum 2026-27", CBSE_SRC.url!);
+const LEAN_TEXT = {
+  en: { and: " and ", yours: "The choice is yours; two things to weigh:",
+    commerce: (x: string, m: LeanMaths) => m === "weak" ? `From what you say, Commerce looks like the more direct path: you are interested in ${x}, and many schools let you take it without maths`
+      : `From what you say, Commerce with Maths looks like the more direct path: you are interested in ${x}, and ${m === "okay" ? "if maths feels okay, the maths in commerce is usually manageable" : m === "good" ? "your maths will be useful there too" : "keeping maths with it leaves finance, data and economics courses open"}`,
+    tech: (x: string) => `From what you say, Science with Maths (PCM) looks like the more direct path: you feel drawn to ${x}, and this is the usual way into engineering and technology, with maths and physics every day`,
+    bio: (x: string) => `From what you say, Science with Biology (PCB) looks like the more direct path: you feel drawn to ${x}, and this is the usual way into medicine, nursing, pharmacy and biotech`,
+    toScience: "Science (PCM) is the better fit if you feel drawn to engineering or technology, because it has maths and physics every day",
+    toCommerce: "Commerce is the better fit if business interests you more; with maths and Informatics Practices it also leads to BCA and business-tech courses",
+    bioToCommerce: "Commerce is the better fit if business interests you more; there you study accountancy, business studies and economics", pcmb: "To keep engineering open as well, PCMB has maths along with biology",
+    closes: "Leaving maths closes some doors: " },
+  hl: { and: " aur ", yours: "Faisla aapka hai, bas yeh do baatein dekh lein:",
+    commerce: (x: string, m: LeanMaths) => m === "weak" ? `Aapki baaton se Commerce zyada seedha raasta lagta hai: ${x} mein interest hai, aur kai schools mein commerce bina maths ke bhi milta hai`
+      : `Aapki baaton se Commerce with Maths zyada seedha raasta lagta hai: ${x} mein interest hai, aur ${m === "okay" ? "maths theek-thaak ho to commerce ka maths sambhal jaata hai" : m === "good" ? "achha maths wahan bhi kaam aata hai" : "maths saath rakhne se finance, data aur economics ke courses khule rehte hain"}`,
+    tech: (x: string) => `Aapki baaton se Science with Maths (PCM) zyada seedha raasta lagta hai: aapka mann ${x} ki taraf hai, aur engineering ya technology ka aam raasta yahi hai, jisme roz maths aur physics hota hai`,
+    bio: (x: string) => `Aapki baaton se Science with Biology (PCB) zyada seedha raasta lagta hai: aapka mann ${x} ki taraf hai, aur medicine, nursing, pharmacy aur biotech ka aam raasta yahi hai`,
+    toScience: "Science (PCM) tab behtar hai jab engineering ya technology ki taraf mann ho, kyunki usme roz maths aur physics hota hai",
+    toCommerce: "Commerce tab behtar hai jab business mein zyada interest ho; maths aur Informatics Practices ke saath wahan se BCA aur business-tech courses bhi khulte hain",
+    bioToCommerce: "Commerce tab behtar hai jab business mein zyada interest ho; wahan accountancy, business studies aur economics padhte hain", pcmb: "Engineering ka raasta bhi khula rakhna ho to PCMB mein biology ke saath maths bhi hota hai",
+    closes: "Maths chhodne se kuch raaste band hote hain: " },
+  hi: { and: " और ", yours: "फ़ैसला आपका है, बस ये दो बातें देख लें:",
+    commerce: (x: string, m: LeanMaths) => m === "weak" ? `आपकी बातों से कॉमर्स ज़्यादा सीधा रास्ता लगता है: ${x} में रुचि है, और कई स्कूलों में कॉमर्स बिना गणित के भी मिलता है`
+      : `आपकी बातों से कॉमर्स विद मैथ्स ज़्यादा सीधा रास्ता लगता है: ${x} में रुचि है, और ${m === "okay" ? "गणित ठीक-ठाक हो तो कॉमर्स का गणित सँभल जाता है" : m === "good" ? "अच्छा गणित वहाँ भी काम आता है" : "गणित साथ रखने से फाइनेंस, डेटा और अर्थशास्त्र के कोर्स खुले रहते हैं"}`,
+    tech: (x: string) => `आपकी बातों से साइंस विद मैथ्स (पीसीएम) ज़्यादा सीधा रास्ता लगता है: आपका मन ${x} की तरफ़ है, और इंजीनियरिंग या टेक्नोलॉजी का आम रास्ता यही है, जिसमें रोज़ गणित और फ़िज़िक्स होता है`,
+    bio: (x: string) => `आपकी बातों से साइंस विद बायोलॉजी (पीसीबी) ज़्यादा सीधा रास्ता लगता है: आपका मन ${x} की तरफ़ है, और मेडिसिन, नर्सिंग, फार्मेसी और बायोटेक का आम रास्ता यही है`,
+    toScience: "साइंस (पीसीएम) तब बेहतर है जब इंजीनियरिंग या टेक्नोलॉजी की तरफ़ मन हो, क्योंकि उसमें रोज़ गणित और फ़िज़िक्स होता है",
+    toCommerce: "कॉमर्स तब बेहतर है जब बिज़नेस में ज़्यादा रुचि हो; गणित और इन्फॉर्मेटिक्स प्रैक्टिसेस के साथ वहाँ से बीसीए और बिज़नेस-टेक कोर्स भी खुलते हैं",
+    bioToCommerce: "कॉमर्स तब बेहतर है जब बिज़नेस में ज़्यादा रुचि हो; वहाँ अकाउंटेंसी, बिज़नेस स्टडीज़ और अर्थशास्त्र पढ़ते हैं", pcmb: "इंजीनियरिंग का रास्ता भी खुला रखना हो तो पीसीएमबी में बायोलॉजी के साथ गणित भी होता है",
+    closes: "गणित छोड़ने से कुछ रास्ते बंद होते हैं: " },
+} as const;
+/** The one question that would change the lean, with the buttons that answer it; each button's own message moves on and never brings the card back. */
+const LEAN_ASK = {
+  business: {
+    en: { ask: "Do you also feel drawn to engineering or technology, or is it mainly business?", chips: [["Engineering or technology too", "I feel drawn to engineering and technology as well as business. Which stream keeps both open?"], ["Mainly business", "It is mainly business for me. Which subjects should I take in commerce?"], ["Not sure yet", "How do I find out which stream suits me?"]] },
+    hl: { ask: "Kya aapka mann engineering ya technology ki taraf bhi hai, ya zyada business ki taraf?", chips: [["Engineering ya technology bhi", "Mera mann engineering aur technology ki taraf bhi hai aur business ki taraf bhi. Kaun si stream mein dono raaste khule rahenge?"], ["Zyada business", "Mera mann zyada business ki taraf hai. Commerce mein kaun se subjects lun?"], ["Abhi pakka nahi", "Kaise pata karun ki mere liye kaun si stream sahi rahegi?"]] },
+    hi: { ask: "क्या आपका मन इंजीनियरिंग या टेक्नोलॉजी की तरफ़ भी है, या ज़्यादा बिज़नेस की तरफ़?", chips: [["इंजीनियरिंग या टेक्नोलॉजी भी", "मेरा मन इंजीनियरिंग और टेक्नोलॉजी की तरफ़ भी है और बिज़नेस की तरफ़ भी। किस स्ट्रीम में दोनों रास्ते खुले रहेंगे?"], ["ज़्यादा बिज़नेस", "मेरा मन ज़्यादा बिज़नेस की तरफ़ है। कॉमर्स में कौन से विषय लूँ?"], ["अभी पक्का नहीं", "कैसे पता करूँ कि मेरे लिए कौन सी स्ट्रीम सही रहेगी?"]] },
+  },
+  tech: {
+    en: { ask: "Would you enjoy maths and physics every day, or does business interest you more?", chips: [["Maths and physics every day", "I would enjoy maths and physics every day. What can I study after science with maths?"], ["Business more", "Business interests me more. Which subjects should I take in commerce?"], ["Not sure yet", "How do I find out which stream suits me?"]] },
+    hl: { ask: "Kya roz maths aur physics padhna achha lagega, ya business mein zyada interest hai?", chips: [["Roz maths aur physics", "Mujhe roz maths aur physics padhna achha lagega. Science with maths ke baad kya padh sakte hain?"], ["Business zyada", "Mera interest business mein zyada hai. Commerce mein kaun se subjects lun?"], ["Abhi pakka nahi", "Kaise pata karun ki mere liye kaun si stream sahi rahegi?"]] },
+    hi: { ask: "क्या रोज़ गणित और फ़िज़िक्स पढ़ना अच्छा लगेगा, या बिज़नेस में ज़्यादा रुचि है?", chips: [["रोज़ गणित और फ़िज़िक्स", "मुझे रोज़ गणित और फ़िज़िक्स पढ़ना अच्छा लगेगा। साइंस विद मैथ्स के बाद क्या पढ़ सकते हैं?"], ["बिज़नेस ज़्यादा", "मेरी रुचि बिज़नेस में ज़्यादा है। कॉमर्स में कौन से विषय लूँ?"], ["अभी पक्का नहीं", "कैसे पता करूँ कि मेरे लिए कौन सी स्ट्रीम सही रहेगी?"]] },
+  },
+  bio: {
+    en: { ask: "Would you enjoy studying biology every day, or does business interest you more?", chips: [["Biology every day", "I would enjoy biology every day. What can I study after science with biology?"], ["Business more", "Business interests me more. Which subjects should I take in commerce?"], ["Not sure yet", "How do I find out which stream suits me?"]] },
+    hl: { ask: "Kya roz biology padhna achha lagega, ya business mein zyada interest hai?", chips: [["Roz biology", "Mujhe roz biology padhna achha lagega. Science with biology ke baad kya padh sakte hain?"], ["Business zyada", "Mera interest business mein zyada hai. Commerce mein kaun se subjects lun?"], ["Abhi pakka nahi", "Kaise pata karun ki mere liye kaun si stream sahi rahegi?"]] },
+    hi: { ask: "क्या रोज़ बायोलॉजी पढ़ना अच्छा लगेगा, या बिज़नेस में ज़्यादा रुचि है?", chips: [["रोज़ बायोलॉजी", "मुझे रोज़ बायोलॉजी पढ़ना अच्छा लगेगा। साइंस विद बायोलॉजी के बाद क्या पढ़ सकते हैं?"], ["बिज़नेस ज़्यादा", "मेरी रुचि बिज़नेस में ज़्यादा है। कॉमर्स में कौन से विषय लूँ?"], ["अभी पक्का नहीं", "कैसे पता करूँ कि मेरे लिए कौन सी स्ट्रीम सही रहेगी?"]] },
+  },
+} as const;
+/** The checked reply to "science or commerce?" when the message also says what the student likes (T-09); undefined for a bare choice and for anything else. One full stop only: the two-sentence cut keeps every line. */
+export function streamLeanReply(question: string, lang: ReplyLang): FixedGuestReply | undefined {
+  const said = streamLean(question);
+  if (said === undefined) return undefined;
+  const l = lng(lang), t = LEAN_TEXT[l], x = said.labels.map((y) => y[l]).join(t.and), next = LEAN_ASK[said.kind][l];
+  const lead = said.kind === "business" ? t.commerce(x, said.maths) : t[said.kind](x);
+  const rows = said.kind === "bio" ? [t.bioToCommerce, t.pcmb] : said.kind === "tech" ? [t.toCommerce, cap(commerceMaths(l))]
+    : said.maths === "weak" ? [`${t.closes}${COMMERCE_MATHS[l].ask}`, t.toScience] : [t.toScience, cap(commerceMaths(l))];
+  return { text: [`${lead}${l === "hi" ? "।" : "."} ${t.yours}`, ...rows.map((r) => `- ${r}`)].join("\n"), ask: next.ask, chips: next.chips.map(([label, ask]) => ({ label, ask })), sources: withSources([LEAN_SRC]), general: false };
+}
+/** The checked fixed reply of a guest ask, in the student's language, or undefined: sports career, the stream guide for computers, science or commerce with an interest told, a careers list for economics, drawing or maths, the work of an actuary or a data scientist. */
 export function guestFixedReply(question: string, lang: ReplyLang, state: ReasonState = { told: false, asked: false }): FixedGuestReply | undefined {
   const sports = sportsCareerReply(question, lang);
   if (sports !== undefined) return { ...sports, general: false };
@@ -1184,6 +1317,8 @@ export function guestFixedReply(question: string, lang: ReplyLang, state: Reason
   if (pilotCost !== undefined) return pilotCost;
   const stream = streamGuide(question, state, lang);
   if (stream !== undefined) return stream;
+  const lean = streamLeanReply(question, lang);
+  if (lean !== undefined) return lean;
   const topic = careerListTopic(question);
   if (topic !== undefined) return listReply(topic, lang);
   const work = careerWorkTopic(question);
@@ -1512,7 +1647,7 @@ export function withoutOwnedSubjects(text: string, given: readonly string[]): st
 /** One plain sentence naming the entrance test, added only when the reply does not name it already. */
 export function withEntrance(question: string, text: string, lang: ReplyLang, ctx: EntranceCtx = {}): string {
   const c = entranceCareer(question, ctx);
-  if (c?.exam === undefined || c.exam.re.test(text)) return text;
+  if (c?.exam === undefined || c.exam.re.test(text) || text === streamLeanReply(question, lang)?.text) return text;
   const l = lng(lang);
   const line = entranceSentences(c.exam, l);
   return `${text.trimEnd()} ${line}`;
