@@ -36,7 +36,7 @@ async function guest(text: string, context: { q: string; a: string }[], o: Opt =
     grounding: new MockGroundedAnswerer(async () => { if (o.calls) o.calls.n++; if (o.modelFails) throw new Error("web down"); return o.web ?? { text: "Tuition varies by university.", sources: [] }; }),
     siteSearchTenants: ["vidysea-dev"], guestPrivacyJudge: { provider: judge }, safetyScreen: { anonymous: true, provider: screen }, ...(decide === "off" ? {} : { understand }) } as unknown as StudentGraphDeps;
   const input = o.signed ? { mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: o.site ?? "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text, memory: { revision: "r1", messages: context.flatMap((c) => [{ role: "user", text: c.q }, { role: "assistant", text: c.a }]), facts: [] } }
-    : { mode: "anonymous", text, publicPartner: o.site ?? "vidysea-dev", context, ...(o.page === undefined ? {} : { page: o.page }) };
+    : { mode: "anonymous", text, publicPartner: o.site ?? "vidysea-dev", context: context?.map((c) => ({ ...c, a: c.a.slice(0, 1000) })) /* 31 Dec (w28): cut as the widget cuts it (CONTEXT_A_MAX) */, ...(o.page === undefined ? {} : { page: o.page }) };
   const res = await runStudentTurn(d, input as never), r = res.response;
   return { message: r.message ?? "", state: r.state, invite: r.signInSuggested === true, chips: chipsOf(r.ui), sources: r.sources.map((x) => x.url ?? ""), ui: JSON.stringify([r.ui ?? null, (r as { hostAction?: unknown }).hostAction ?? null]) };
 }

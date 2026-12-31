@@ -346,7 +346,7 @@ for (const text of [
   } else {
     assert.deepEqual(evidence.map((s) => new URL(s.url!).hostname).sort(),
       ["immi.homeaffairs.gov.au", "search.studyaustralia.gov.au", "search.studyaustralia.gov.au", "www.canada.ca", "www.canada.ca", "www.educanada.ca", "www.educanada.ca", "www.legislation.gov.au", "www.studyaustralia.gov.au"]);
-    assert.ok(response.message?.startsWith("The main difference between the two is cost"), response.message);
+    assert.ok(response.message?.startsWith("Canada costs less to live in: you show about ₹15.1 lakh"), response.message);
     assert.ok(!response.message?.includes(answer), "the model's own lines are not shown");
   }
 });

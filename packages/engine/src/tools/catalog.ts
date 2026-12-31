@@ -1000,6 +1000,7 @@ const SUBJECT_COURSE = /(?<![\p{L}\p{M}])(?:business|management|finance|marketin
 const COMPUTING = /(?<![\p{L}\p{M}])(?:comput\w*|cse?|ai|artificial\s+intelligence|data|machine\s+learning|cyber\w*|software|information\s+technology)(?![\p{L}\p{M}])|कंप्यूटर|कम्प्यूटर|डेटा\s*साइंस|सॉफ\u093C?्टवेयर|आई\s?टी(?![\p{L}\p{M}])/iu;
 const showsAuFees = (level: "bachelor" | "master", text: string): boolean => { const t = text.normalize("NFC").replaceAll("’", "'"); return !asksMba(level, text) && (COMPUTING.test(t) || /\bIT\b/.test(t) || ![OTHER_SUBJECT, COURSE_IN, SUBJECT_COURSE].some((re) => re.test(t))); };
 const asksMba = (level: string, text: string): boolean => level === "master" && /(?<![\p{L}\p{M}])mba(?![\p{L}\p{M}])|एमबीए/iu.test(text);
+const NO_FEE_FIGURE: Readonly<Record<Lang, string>> = { en: "I have no official figure for this yet, so check the fee on the programme's own page", "hi-Latn": "iska official figure abhi mere paas nahi hai, programme ke apne page par fee dekhiye", hi: "इसका आधिकारिक आँकड़ा अभी मेरे पास नहीं है, कोर्स के अपने पेज पर फीस देखिए" };
 function pairFeeLines(pair: readonly CuratedFigure[], lang: Lang, text: string): string[] {
   const level = feesLevel(text);
   if (level === undefined) return [];
@@ -1017,7 +1018,7 @@ function pairFeeLines(pair: readonly CuratedFigure[], lang: Lang, text: string):
     const name = PAIR_SHORT[f.id]!.name[lang], fees = PAIR_FEES[f.id];
     if (f.id === "de_blocked_account") return `${name}: ${DE_FEES_SAY[lang]}`;
     if (f.id === "au_living_funds" && showsAuFees(level, text)) return `${name}: ${auFees(level, lang)}`;
-    if (!fees) return `${name}: ${{ en: "I have no official figure for this yet, so check the fee on the programme's own page", "hi-Latn": "iska official figure abhi mere paas nahi hai, programme ke apne page par fee dekhiye", hi: "इसका आधिकारिक आँकड़ा अभी मेरे पास नहीं है, कोर्स के अपने पेज पर फीस देखिए" }[lang]}`;
+    if (!fees) return `${name}: ${NO_FEE_FIGURE[lang]}`;
     const amounts = fees[level], money = amounts.map((a) => `${fees.sign}${a.toLocaleString("en-US")}`).join("–"), rupees = amounts.map((a) => lakhs(a * RUPEES[fees.cur]!)).join("–");
     return `${name}: ${amounts.length === 1 ? average : ""}${money}, ${about} ₹${rupees} ${lakh} (${fees.by}, ${{ en: "checked ", "hi-Latn": "", hi: "" }[lang]}${readOn(FEES_READ, lang)}${{ en: "", "hi-Latn": " ko dekha", hi: " को देखा" }[lang]})`;
   }), ...(mba ? [{ en: "These figures are for master's courses in general, not for an MBA alone. MBA fees can be higher, so check the programme page.", "hi-Latn": "Ye figures master's courses ke liye hain, sirf MBA ke liye nahi. MBA ki fees zyada ho sakti hai, programme page par dekhiye.", hi: "ये आँकड़े आम तौर पर मास्टर्स कोर्स के हैं, सिर्फ़ MBA के नहीं। MBA की फीस ज़्यादा हो सकती है, कोर्स का पेज देखिए।" }[lang]] : [])];
@@ -1204,7 +1205,12 @@ export const feesShownBelow = (text: string): boolean => feesLevel(text) !== und
 export function pairSources(pair: readonly CuratedFigure[], shown: readonly CuratedFigure[], text: string): Source[] {
   const level = feesLevel(text);
   if (isUkCaMba(pair, text)) return [...pair.map(figureSource), ...mbaSources()];
-  return [...shown.map(figureSource), ...(level === undefined ? [] : pair.flatMap((f): Source[] => { const x = PAIR_FEES[f.id]; return f.id === "de_blocked_account" ? [...DE_FEES_SOURCES] : f.id === "au_living_funds" && showsAuFees(level, text) ? AU_EXAMPLES[level].map((e, i) => ({ id: `fees-${f.id}-${level}-${i}`, kind: "web", title: `Study Australia: ${level === "master" ? "Master" : "Bachelor"} of IT, ${e.at}`, url: e.url })) : x ? [{ id: `fees-${f.id}-${level}`, kind: "web", title: `${x.by}: tuition fees`, url: x.url[level] }] : []; }))];
+  return [...shown.map(figureSource), ...(level === undefined ? [] : pair.flatMap((f) => feeSourcesOf(f, level, showsAuFees(level, text))))];
+}
+/** The pages behind one country's tuition line at one level; `auShown`: Australia's named examples stand in the line. */
+function feeSourcesOf(f: CuratedFigure, level: "bachelor" | "master", auShown: boolean): Source[] {
+  const x = PAIR_FEES[f.id];
+  return f.id === "de_blocked_account" ? [...DE_FEES_SOURCES] : f.id === "au_living_funds" && auShown ? AU_EXAMPLES[level].map((e, i) => ({ id: `fees-${f.id}-${level}-${i}`, kind: "web", title: `Study Australia: ${level === "master" ? "Master" : "Bachelor"} of IT, ${e.at}`, url: e.url })) : x ? [{ id: `fees-${f.id}-${level}`, kind: "web", title: `${x.by}: tuition fees`, url: x.url[level] }] : [];
 }
 const lakhs = (rupees: number): string => String(Math.round(rupees / 10_000) / 10);
 /** "30 lakh", "1 crore" in rupees; undefined for a range or anything else, which gets no sum. */
@@ -1305,7 +1311,7 @@ export function pairMissingPart(question: string, pair: readonly CuratedFigure[]
 /**
  * 30 Dec (w19, T-12): the two country lines of an open degree comparison come from code, the same points in the same order for both countries: how long the degree takes (master's only,
  * and only when every country of the pair has a checked length), then the work period after it, from STAY_RULES through a short per-level phrase beside each rule (`STAY_SHORT`; a test
- * checks that every number in it stands in the rule's own line). The lead sentence compares only what the tables hold: the living money and the longest work period.
+ * checks that every number in it stands in the rule's own line). The lead (`pairOpenLead`) compares only what the tables hold: the living costs and the longest work period.
  */
 type PairLevel = "bachelor" | "master";
 const L3 = (en: string, hiLatn: string, hi: string): Readonly<Record<Lang, string>> => Object.freeze({ en, "hi-Latn": hiLatn, hi });
@@ -1338,23 +1344,52 @@ const PAIR_LENGTH: Readonly<Record<string, { readonly say: Readonly<Record<Lang,
 });
 export const PAIR_LENGTH_FIGURES: readonly string[] = Object.keys(PAIR_LENGTH);
 export const PAIR_OPEN_QUESTION: Readonly<Record<Lang, string>> = L3("What is your budget, and which intake are you aiming for?", "Aapka budget kitna hai, aur aap kaun se intake ke liye soch rahe hain?", "आपका बजट कितना है, और आप किस इनटेक के लिए सोच रहे हैं?");
+/** How long the stay is, cut from the STAY_SHORT phrase itself ("up to 3 years"), so a lead never says another length than the table. */
+const STAY_LEN: Readonly<Record<Lang, RegExp>> = { en: /(?:up to )?\d+ (?:months|years)/u, "hi-Latn": /\d+ (?:mahine|saal)(?: tak)?/u, hi: /\d+ (?:महीने|साल)(?: तक)?/u };
+const stayLen = (f: CuratedFigure, level: PairLevel, lang: Lang): string => STAY_LEN[lang].exec(STAY_SHORT[LEAN_STAY_RULE[f.id]!]![level][lang])![0];
+/** The length when both allow the same; "up to" stays when either country says it. */
+const stayLenBoth = (pair: readonly CuratedFigure[], level: PairLevel, lang: Lang): string => { const [x, y] = [stayLen(pair[0]!, level, lang), stayLen(pair[1]!, level, lang)]; return x.length >= y.length ? x : y; };
+/**
+ * 31 Dec (w28, T-12): the opening line of the open comparison: which country costs less to live in, with the two amounts, then the work period. Tuition is never called lower or higher (an average, a range and single
+ * examples do not compare), except that Germany's state universities mostly charge none. The UK's amount is for nine months outside London, so a pair where it is the lower one speaks of the amount to show, not of living there.
+ */
+function pairOpenLead(pair: readonly CuratedFigure[], level: PairLevel, lang: Lang): string {
+  const n = (f: CuratedFigure): string => lang === "en" ? theCountry(nameOf(f, lang)) : nameOf(f, lang);
+  const amt = (f: CuratedFigure): string => `${{ en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang]} ₹${lakhs(livingOf(f))} ${lang === "hi" ? "लाख" : "lakh"}`;
+  const nine = (f: CuratedFigure): string => f.id === "uk_living_funds" ? dmy(" (9 months, outside London)", " (9 mahine, London ke bahar)", " (9 महीने, लंदन के बाहर)", lang) : "";
+  const de = pair.findIndex((f) => f.id === "de_blocked_account"), i = de >= 0 ? de : lowerLiving(pair), a = pair[i]!, b = pair[1 - i]!;
+  const cost = de >= 0 ? dmy(`${n(a)} is strong on cost: its state universities mostly charge no tuition. For the first year's living costs you show ${amt(a)} there, against ${amt(b)} in ${n(b)}${nine(b)}.`,
+      `Kharche ke hisaab se ${n(a)} achha hai: wahan ki state universities mein zyadatar tuition fee nahi lagti. Pehle saal ke rehne ke kharche ke liye wahan ${amt(a)} dikhane hote hain, ${n(b)} mein ${amt(b)}${nine(b)}.`,
+      `खर्च के हिसाब से ${n(a)} अच्छा है: वहाँ की सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं लगती। पहले साल के रहने के खर्च के लिए वहाँ ${amt(a)} दिखाने होते हैं, ${n(b)} में ${amt(b)}${nine(b)}।`, lang)
+    : livingAlike(pair) ? dmy(`Living costs are about the same: you show ${amt(pair[0]!)} for the first year in ${n(pair[0]!)}${nine(pair[0]!)} and ${amt(pair[1]!)} in ${n(pair[1]!)}${nine(pair[1]!)}.`,
+      `Rehne ka kharcha lagbhag barabar hai: pehle saal ke liye ${n(pair[0]!)} mein ${amt(pair[0]!)}${nine(pair[0]!)} dikhane hote hain aur ${n(pair[1]!)} mein ${amt(pair[1]!)}${nine(pair[1]!)}.`,
+      `रहने का खर्च लगभग बराबर है: पहले साल के लिए ${n(pair[0]!)} में ${amt(pair[0]!)}${nine(pair[0]!)} दिखाने होते हैं और ${n(pair[1]!)} में ${amt(pair[1]!)}${nine(pair[1]!)}।`, lang)
+    : a.id === "uk_living_funds" ? dmy(`The UK asks you to show less for living costs: ${amt(a)}${nine(a)}, against ${amt(b)} for the first year in ${n(b)}.`,
+      `${n(a)} mein rehne ke kharche ke liye kam dikhana hota hai: ${amt(a)}${nine(a)}, jabki ${n(b)} mein pehle saal ke liye ${amt(b)}.`,
+      `${n(a)} में रहने के खर्च के लिए कम दिखाना होता है: ${amt(a)}${nine(a)}, जबकि ${n(b)} में पहले साल के लिए ${amt(b)}।`, lang)
+    : dmy(`${n(a)} costs less to live in: you show ${amt(a)} for the first year's living costs there, against ${amt(b)} for ${n(b)}${nine(b)}.`,
+      `${n(a)} mein rehna sasta hai: wahan pehle saal ke rehne ke kharche ke liye ${amt(a)} dikhane hote hain, ${n(b)} mein ${amt(b)}${nine(b)}.`,
+      `${n(a)} में रहना सस्ता है: वहाँ पहले साल के रहने के खर्च के लिए ${amt(a)} दिखाने होते हैं, ${n(b)} में ${amt(b)}${nine(b)}।`, lang);
+  const tuition = de >= 0 ? "" : dmy("Tuition varies, so compare it course by course.", "Tuition fee har course mein alag hoti hai, isliye course dekhkar compare kijiye.", "ट्यूशन फीस हर कोर्स में अलग होती है, इसलिए कोर्स देखकर तुलना कीजिए।", lang);
+  // 31 Dec (w24, T-12): where the work period is the same in both, it is said as the same, never as a difference.
+  const months = pair.map((f) => PICK_MONTHS(f.id)[level]), both = stayLenBoth(pair, level, lang), [x, y] = months[0]! > months[1]! ? [pair[0]!, pair[1]!] : [pair[1]!, pair[0]!];
+  const work = months[0] === months[1] ? dmy(`After the degree you can work for ${both} in both.`, `Degree ke baad dono mein ${both} kaam kar sakte hain.`, `डिग्री के बाद दोनों में ${both} काम कर सकते हैं।`, lang)
+    : dmy(`After the degree you can work longer in ${n(x)}: ${stayLen(x, level, lang)}, against ${stayLen(y, level, lang)} in ${n(y)}.`, `Degree ke baad ${n(x)} mein zyada samay kaam kar sakte hain: ${stayLen(x, level, lang)}, jabki ${n(y)} mein ${stayLen(y, level, lang)}.`,
+      `डिग्री के बाद ${n(x)} में ज़्यादा समय काम कर सकते हैं: ${stayLen(x, level, lang)}, जबकि ${n(y)} में ${stayLen(y, level, lang)}।`, lang);
+  return [cost, tuition, work].filter((s) => s !== "").join(" ");
+}
 export function pairOpenCompare(question: string, pair: readonly CuratedFigure[], feeText: string, lang: Lang): { message: string; question: string; sources: Source[] } | undefined {
   const t = (question ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, ""), level = feesLevel(feeText);
   if (pair.length !== 2 || level === undefined || !openDegreeCompare(t) || pair.some((f) => PAIR_SHORT[f.id] === undefined || LEAN_STAY_RULE[f.id] === undefined)) return undefined;
   const rules = pair.map((f) => STAY_RULES.find((r) => r.id === LEAN_STAY_RULE[f.id])), lengths = level === "master" && !asksMba(level, t) && pair.every((f) => PAIR_LENGTH[f.id] !== undefined) ? pair.map((f) => PAIR_LENGTH[f.id]!) : undefined;
   if (rules.some((r) => r === undefined)) return undefined;
-  const rows = pair.map((f, i) => ({ name: PAIR_SHORT[f.id]!.name[lang], live: PAIR_SHORT[f.id]!.year * RUPEES[PAIR_SHORT[f.id]!.cur]!, months: STAY_MONTHS[rules[i]!.id]![level], phrase: STAY_SHORT[rules[i]!.id]![level][lang] }));
-  const low = rows[0]!.live <= rows[1]!.live ? rows[0]! : rows[1]!, longer = rows[0]!.months === rows[1]!.months ? undefined : rows[0]!.months > rows[1]!.months ? rows[0]! : rows[1]!;
-  // 31 Dec (w24, T-12): where the work period is the same in both, the opening line must not name it as a difference.
-  const lead = longer === undefined ? dmy("The main difference between the two is cost.", "Dono mein mukhya fark kharche ka hai.", "दोनों में मुख्य फर्क खर्च का है।", lang) : dmy("The real differences between the two are cost and how long you can work after the degree.", "Dono mein asli fark do hain: kharcha, aur degree ke baad kitne samay tak kaam kar sakte hain.", "दोनों में असली फर्क दो हैं: खर्च, और डिग्री के बाद कितने समय तक काम कर सकते हैं।", lang);
-  const why = longer === undefined ? dmy(`${low.name} has the lower living money, and the work period can be as long in both.`, `${low.name} mein rehna sasta hai, aur kaam karne ka samay dono mein utna hi lamba ho sakta hai.`, `${low.name} में रहना सस्ता है, और काम करने का समय दोनों में उतना ही लंबा हो सकता है।`, lang)
-    : longer === low ? dmy(`${low.name} has the lower living money and the longer work period.`, `${low.name} mein rehna sasta hai aur kaam karne ka samay bhi lamba hai.`, `${low.name} में रहना सस्ता है और काम करने का समय भी लंबा है।`, lang)
-    : dmy(`${low.name} has the lower living money; ${longer.name} has the longer work period.`, `${low.name} mein rehna sasta hai; ${longer.name} mein kaam karne ka samay lamba hai.`, `${low.name} में रहना सस्ता है; ${longer.name} में काम करने का समय लंबा है।`, lang);
+  const rows = pair.map((f, i) => ({ name: PAIR_SHORT[f.id]!.name[lang], phrase: STAY_SHORT[rules[i]!.id]![level][lang] }));
   const then = dmy("then", "uske baad", "उसके बाद", lang);
   const lines = rows.map((r, i) => `${r.name}: ${lengths === undefined ? "" : `${lengths[i]!.say[lang]}; ${then} `}${r.phrase}${lang === "hi" ? "।" : "."}`);
   const sources: Source[] = [...(lengths === undefined ? [] : pair.map((f, i): Source => ({ id: `len-${f.id}`, kind: "web", title: lengths[i]!.title, url: lengths[i]!.url }))), ...rules.map((r) => workSource(r!))];
-  return { message: [`${lead} ${why}`, ...lines].join("\n"), question: PAIR_OPEN_QUESTION[lang], sources };
+  return { message: [pairOpenLead(pair, level, lang), ...lines].join("\n"), question: PAIR_OPEN_QUESTION[lang], sources };
 }
+const STAY_ROW_HEAD: Readonly<Record<Lang, string>> = L3("After the degree, how long you can work:", "Degree ke baad kitne samay tak kaam kar sakte hain:", "डिग्री के बाद कितने समय तक काम कर सकते हैं:");
 /** 31 Dec (w24, T-12): under an open degree comparison the table carries the checked stay rule of each country as its own row (STAY_SHORT, from STAY_RULES), so the work period is in the table too. Same gate as
  *  `pairOpenCompare`; an empty list when that card is not drawn. */
 export function pairOpenStayRows(question: string, pair: readonly CuratedFigure[], feeText: string, lang: Lang): string[] {
@@ -1362,7 +1397,7 @@ export function pairOpenStayRows(question: string, pair: readonly CuratedFigure[
   if (pair.length !== 2 || level === undefined || !openDegreeCompare(t) || pair.some((f) => PAIR_SHORT[f.id] === undefined || LEAN_STAY_RULE[f.id] === undefined)) return [];
   const rules = pair.map((f) => STAY_RULES.find((r) => r.id === LEAN_STAY_RULE[f.id]));
   if (rules.some((r) => r === undefined)) return [];
-  return [dmy("After the degree, how long you can work:", "Degree ke baad kitne samay tak kaam kar sakte hain:", "डिग्री के बाद कितने समय तक काम कर सकते हैं:", lang), ...pair.map((f, i) => `${PAIR_SHORT[f.id]!.name[lang]}: ${STAY_SHORT[rules[i]!.id]![level][lang]}`)];
+  return [STAY_ROW_HEAD[lang], ...pair.map((f, i) => `${PAIR_SHORT[f.id]!.name[lang]}: ${STAY_SHORT[rules[i]!.id]![level][lang]}`)];
 }
 /**
  * 30 Dec (w21, T-24): "Germany or Ireland for computer science?" is a checked open-pick card, then "I prefer English-speaking countries" (or lower cost, or work after the degree) a checked lean
@@ -1465,7 +1500,7 @@ const PICK_NEXT: Readonly<Record<Lang, { label: string; ask: string }>> = { en: 
 const nameOf = (f: CuratedFigure, lang: Lang): string => PAIR_SHORT[f.id]!.name[lang];
 /** The sentence about English for the card's lead; the lean says it with `pickEnglishWhy`. Ireland: its source page. Canada: English outside mainly French Quebec. The others: only that they are English-speaking. */
 function pickEnglishBit(f: CuratedFigure, lang: Lang): string {
-  const n = nameOf(f, lang);
+  const n = f.id === "uk_living_funds" && lang === "en" ? "The UK" : nameOf(f, lang); // the bit opens a sentence of the card
   if (f.id === "ie_living_funds") return dmy(`English is the everyday language in ${n}`, `${n} mein roz ki bhasha English hai`, `${n} में रोज़ की भाषा अंग्रेज़ी है`, lang);
   if (f.id === "ca_living_funds") return dmy(`${n} is English-speaking outside mainly French-speaking Quebec`, `${n} Quebec ko chhodkar (wahan zyadatar French boli jaati hai) English bolne wala desh hai`, `${n} क्यूबेक को छोड़कर (जहाँ ज़्यादातर फ्रेंच बोली जाती है) अंग्रेज़ी बोलने वाला देश है`, lang);
   return dmy(`${n} is an English-speaking country`, `${n} ek English bolne wala desh hai`, `${n} अंग्रेज़ी बोलने वाला देश है`, lang);
@@ -1497,18 +1532,79 @@ function pickDiffBits(pair: readonly CuratedFigure[], lang: Lang): { bits: strin
   else if (!stayEqual(pair)) { bits.push(dmy(`how long you may stay on after the degree depends on the level`, `degree ke baad kitna rukne dena hai, yeh level par depend karta hai`, `डिग्री के बाद कितना रुक सकते हैं, यह स्तर पर निर्भर करता है`, lang)); sources.push(...workSources(pair)); }
   return { bits, sources };
 }
-/** The open-pick card: one lead that says what separates the two (never which to choose), the two-country table, one question. */
-function pickCard(pair: readonly CuratedFigure[], lang: Lang): { message: string; sources: Source[]; chips: { label: string; ask: string }[] } {
-  const sources: Source[] = pair.map(figureSource), bits: string[] = [];
-  const diff = pickDiffBits(pair, lang);
-  bits.push(...diff.bits.slice(0, diff.bits.length > 0 && !livingAlike(pair) ? 1 : 0));
-  const eng = pair.findIndex((f) => ENGLISH_DAILY.has(f.id));
-  if (eng >= 0 && !bothEnglish(pair)) { bits.push(pickEnglishBit(pair[eng]!, lang)); if (pair[eng]!.id === "ie_living_funds") sources.push(PICK_IE_LANG); }
-  bits.push(...diff.bits.slice(!livingAlike(pair) ? 1 : 0));
-  sources.push(...diff.sources);
-  const head = bits.length > 0 ? dmy(`What separates the two, from the official figures: ${bits.join("; ")}. The choice is yours.`, `Dono mein fark, official figures ke hisaab se: ${bits.join("; ")}. Faisla aapka hai.`, `दोनों में फर्क, आधिकारिक आंकड़ों के हिसाब से: ${bits.join("; ")}। फैसला आपका है।`, lang)
-    : dmy(`The official figures do not separate the two much. The choice is yours.`, `Official figures dono mein zyada fark nahi dikhate. Faisla aapka hai.`, `आधिकारिक आंकड़े दोनों में ज़्यादा फर्क नहीं दिखाते। फैसला आपका है।`, lang);
-  return { message: [head, pairFigureLines(pair, pair, lang), (bothEnglish(pair) ? PICK_QUESTION_NOENG : PICK_QUESTION)[lang]].join("\n\n"), sources, chips: pickChips(pair, lang) };
+/**
+ * 31 Dec (w28, T-24): the open pick names no level, so its tuition and stay rows say both levels in one short cell each (about 110 characters: two columns on a phone), from the figures the long lines use. Every cell ends
+ * in "(page, checked date)", which the widget moves into its closed "Where these figures are from" part.
+ */
+const PICK_STAY_AU = L3("Indian citizens: 2 years after a bachelor's, 3 years after a master's; most applicants must be 35 or under", "Indian citizens: bachelor's ke baad 2 saal, master's ke baad 3 saal; zyadatar applicants ki umar 35 ya kam ho", "भारतीय नागरिक: बैचलर्स के बाद 2 साल, मास्टर्स के बाद 3 साल; ज़्यादातर आवेदकों की उम्र 35 या उससे कम हो");
+const PICK_FEE_DE = L3("mostly none at state universities (semester contribution €70–€430); Baden-Württemberg charges €1,500 a semester", "state universities mein zyadatar nahi (semester contribution €70–€430); Baden-Württemberg mein har semester €1,500", "सरकारी यूनिवर्सिटी में ज़्यादातर नहीं (सेमेस्टर योगदान €70–€430); बाडेन-वुर्टेमबर्ग में हर सेमेस्टर €1,500");
+const PICK_STAY_BY: Readonly<Record<string, Readonly<Record<Lang, string>>>> = Object.freeze({
+  de_stay: L3("Make it in Germany", "Make it in Germany", "मेक इट इन जर्मनी"), uk_stay: L3("GOV.UK", "GOV.UK", "यूके सरकार"), ca_stay: L3("Canada.ca", "Canada.ca", "कनाडा सरकार"), ie_stay: L3("Irish Immigration Service", "Irish Immigration Service", "आयरिश इमिग्रेशन सर्विस"),
+  au_stay: L3("Australian Home Affairs", "Australian Home Affairs", "ऑस्ट्रेलिया का गृह विभाग"), nz_stay: L3("Immigration New Zealand", "Immigration New Zealand", "इमिग्रेशन न्यूज़ीलैंड"),
+});
+/** Australia's two IT examples stand only beside a computing subject. */
+const pickAuShown = (text: string): boolean => { const t = text.normalize("NFC"); return COMPUTING.test(t) || /\bIT\b/u.test(t); };
+function pickRows(pair: readonly CuratedFigure[], lang: Lang, text: string): string[] {
+  const about = { en: "about", "hi-Latn": "lagbhag", hi: "लगभग" }[lang], lakh = lang === "hi" ? "लाख" : "lakh", au = pickAuShown(text), lv = { bachelor: dmy("bachelor's", "bachelor's", "बैचलर्स", lang), master: dmy("master's", "master's", "मास्टर्स", lang) };
+  const seen = (by: string, asOf: string): string => ` (${by}, ${dmy(`checked ${readOn(asOf, lang)}`, `${readOn(asOf, lang)} ko dekha`, `${readOn(asOf, lang)} को देखा`, lang)})`;
+  const levels = (say: (l: PairLevel) => string): string => (["bachelor", "master"] as const).map((l) => `${lv[l]}${say(l)}`).join("; ");
+  const fee = (f: CuratedFigure): string => {
+    if (f.id === "de_blocked_account") return PICK_FEE_DE[lang] + seen("DAAD", FEES_READ);
+    if (f.id === "au_living_funds" && au) return dmy("IT examples: ", "IT mein: ", "आईटी में: ", lang) + levels((l) => { const a = AU_EXAMPLES[l].map((x) => x.total / x.years), or = dmy(" or ", " ya ", " या ", lang); return ` AUD ${a.map((x) => x.toLocaleString("en-US")).join(or)} (${about} ₹${a.map((x) => lakhs(x * RUPEES.AUD!)).join(or)} ${lakh})`; }) + seen("Study Australia", "2026-12-28");
+    const x = PAIR_FEES[f.id];
+    if (x === undefined) return NO_FEE_FIGURE[lang];
+    return (x.master.length === 1 ? dmy("average: ", "average: ", "औसत: ", lang) : "") + levels((l) => ` ${x[l].map((a) => `${x.sign}${a.toLocaleString("en-US")}`).join("–")} (${about} ₹${x[l].map((a) => lakhs(a * RUPEES[x.cur]!)).join("–")} ${lakh})`) + seen(x.by, FEES_READ);
+  };
+  const stay = (f: CuratedFigure): string => {
+    const id = LEAN_STAY_RULE[f.id]!, s = STAY_SHORT[id]!, m = PICK_MONTHS(f.id);
+    return (id === "au_stay" ? PICK_STAY_AU[lang] : m.bachelor === m.master ? s.master[lang] : levels((l) => `: ${s[l][lang]}`)) + seen(PICK_STAY_BY[id]![lang], STAY_RULES.find((r) => r.id === id)!.asOf);
+  };
+  const kind = au && pair.some((f) => f.id === "au_living_funds") ? dmy("; Australia: examples only", "; Australia: sirf udaharan", "; ऑस्ट्रेलिया: सिर्फ़ उदाहरण", lang) : "";
+  const feeHead = dmy(`Official tuition for one year, international students (not medicine${kind}):`, `Ek saal ki official tuition fee, international students ke liye (medicine nahi${kind}):`, `एक साल की आधिकारिक ट्यूशन फीस, अंतरराष्ट्रीय छात्रों के लिए (मेडिसिन नहीं${kind}):`, lang);
+  return [feeHead, ...pair.map((f) => `${nameOf(f, lang)}: ${fee(f)}`), STAY_ROW_HEAD[lang], ...pair.map((f) => `${nameOf(f, lang)}: ${stay(f)}`)];
+}
+/** The cost sentence of the card: Germany's tuition, who asks to show less for living, and never a tuition verdict between two countries that charge. */
+function pickCostSay(pair: readonly CuratedFigure[], lang: Lang): string {
+  const n = (f: CuratedFigure): string => lang === "en" ? theCountry(nameOf(f, lang)) : nameOf(f, lang);
+  const de = pair.findIndex((f) => f.id === "de_blocked_account"), low = pair[lowerLiving(pair)]!, alike = livingAlike(pair);
+  if (de >= 0) {
+    const none = dmy("Germany's state universities mostly charge no tuition", "Germany ki state universities mein zyadatar tuition fee nahi lagti", "जर्मनी की सरकारी यूनिवर्सिटी में ज़्यादातर ट्यूशन फीस नहीं लगती", lang);
+    if (alike) return none;
+    return low.id === "de_blocked_account" ? dmy(`${none}, and it asks you to show less for the first year's living costs`, `${none}, aur pehle saal ke rehne ke kharche ke liye bhi wahan kam dikhana hota hai`, `${none}, और पहले साल के रहने के खर्च के लिए भी वहाँ कम दिखाना होता है`, lang)
+      : dmy(`${none}, while ${n(low)} asks you to show less for the first year's living costs`, `${none}, jabki pehle saal ke rehne ke kharche ke liye ${n(low)} mein kam dikhana hota hai`, `${none}, जबकि पहले साल के रहने के खर्च के लिए ${n(low)} में कम दिखाना होता है`, lang);
+  }
+  const tuition = dmy("; tuition has to be compared course by course", "; tuition fee ko har course ke hisaab se compare karna hoga", "; ट्यूशन फीस की तुलना हर कोर्स के हिसाब से करनी होगी", lang);
+  return (alike ? dmy("Living costs are about the same", "Rehne ka kharcha lagbhag barabar hai", "रहने का खर्च लगभग बराबर है", lang)
+    : low.id === "uk_living_funds" ? dmy("The UK asks you to show less for living costs (9 months, outside London)", "UK mein rehne ke kharche ke liye kam dikhana hota hai (9 mahine, London ke bahar)", "यूके में रहने के खर्च के लिए कम दिखाना होता है (9 महीने, लंदन के बाहर)", lang)
+    : dmy(`${n(low)} asks you to show less for the first year's living costs`, `${n(low)} mein pehle saal ke rehne ke kharche ke liye kam dikhana hota hai`, `${n(low)} में पहले साल के रहने के खर्च के लिए कम दिखाना होता है`, lang)) + tuition;
+}
+/** The stay sentence of the card, from STAY_MONTHS and the lengths of STAY_SHORT: one country only where it is longer at both levels, else said by level. */
+function pickStaySay(pair: readonly CuratedFigure[], lang: Lang): string {
+  const n = (f: CuratedFigure): string => lang === "en" ? theCountry(nameOf(f, lang)) : nameOf(f, lang), len = (f: CuratedFigure, l: PairLevel): string => stayLen(f, l, lang);
+  if (stayEqual(pair)) { const b = stayLenBoth(pair, "bachelor", lang), m = stayLenBoth(pair, "master", lang), x = b === m ? b : dmy(`${b} or ${m}`, `${b} ya ${m}`, `${b} या ${m}`, lang); return dmy(`After the degree you can stay and work for ${x} in both`, `Degree ke baad dono mein ${x} rukkar kaam kar sakte hain`, `डिग्री के बाद दोनों में ${x} रुककर काम कर सकते हैं`, lang); }
+  const long = longerStay(pair);
+  if (long !== undefined) {
+    const a = pair[long]!, b = pair[1 - long]!, one = (f: CuratedFigure): boolean => len(f, "bachelor") === len(f, "master");
+    const more = one(a) ? len(a, "master") : dmy(`${len(a, "bachelor")} after a bachelor's and ${len(a, "master")} after a master's`, `bachelor's ke baad ${len(a, "bachelor")} aur master's ke baad ${len(a, "master")}`, `बैचलर्स के बाद ${len(a, "bachelor")} और मास्टर्स के बाद ${len(a, "master")}`, lang);
+    const less = one(b) ? len(b, "master") : one(a) ? dmy(`${len(b, "bachelor")} after a bachelor's and ${len(b, "master")} after a master's`, `bachelor's ke baad ${len(b, "bachelor")} aur master's ke baad ${len(b, "master")}`, `बैचलर्स के बाद ${len(b, "bachelor")} और मास्टर्स के बाद ${len(b, "master")}`, lang) : dmy(`${len(b, "bachelor")} and ${len(b, "master")}`, `${len(b, "bachelor")} aur ${len(b, "master")}`, `${len(b, "bachelor")} और ${len(b, "master")}`, lang);
+    return dmy(`After the degree you can stay and work longer in ${n(a)} (${more}, against ${less})`, `Degree ke baad kaam ke liye ${n(a)} mein zyada samay ruk sakte hain (${more}; ${n(b)} mein ${less})`, `डिग्री के बाद काम के लिए ${n(a)} में ज़्यादा समय रुक सकते हैं (${more}; ${n(b)} में ${less})`, lang);
+  }
+  const at = (l: PairLevel): string => {
+    const [p, q] = pair.map((f) => PICK_MONTHS(f.id)[l]), first = l === "bachelor";
+    if (p === q) { const x = stayLenBoth(pair, l, lang); return first ? dmy(`After a bachelor's you can stay and work for ${x} in both`, `Bachelor's ke baad kaam ke liye dono mein ${x} ruk sakte hain`, `बैचलर्स के बाद काम के लिए दोनों में ${x} रुक सकते हैं`, lang) : dmy(`after a master's, ${x} in both`, `master's ke baad dono mein ${x}`, `मास्टर्स के बाद दोनों में ${x}`, lang); }
+    const [a, b] = p! > q! ? [pair[0]!, pair[1]!] : [pair[1]!, pair[0]!];
+    const vs = dmy(`(${len(a, l)}, against ${len(b, l)})`, `(${len(a, l)}, ${n(b)} mein ${len(b, l)})`, `(${len(a, l)}, ${n(b)} में ${len(b, l)})`, lang);
+    return first ? dmy(`After a bachelor's you can stay and work longer in ${n(a)} ${vs}`, `Bachelor's ke baad kaam ke liye ${n(a)} mein zyada samay ruk sakte hain ${vs}`, `बैचलर्स के बाद काम के लिए ${n(a)} में ज़्यादा समय रुक सकते हैं ${vs}`, lang) : dmy(`after a master's, longer in ${n(a)} ${vs}`, `master's ke baad ${n(a)} mein ${vs}`, `मास्टर्स के बाद ${n(a)} में ${vs}`, lang);
+  };
+  return `${at("bachelor")}; ${at("master")}`;
+}
+/** The open-pick card: a lead with one verdict per difference (never which to choose), the two-country table, one question. */
+function pickCard(pair: readonly CuratedFigure[], lang: Lang, text: string): { message: string; sources: Source[]; chips: { label: string; ask: string }[] } {
+  const eng = bothEnglish(pair) ? undefined : pair.find((f) => ENGLISH_DAILY.has(f.id)), stop = lang === "hi" ? "।" : ".";
+  const head = [pickCostSay(pair, lang), ...(eng === undefined ? [] : [pickEnglishBit(eng, lang)]), pickStaySay(pair, lang), dmy("The choice is yours", "Faisla aapka hai", "फैसला आपका है", lang)].map((x) => x + stop).join(" ");
+  const all: Source[] = [...pair.map(figureSource), ...(eng?.id === "ie_living_funds" ? [PICK_IE_LANG] : []), ...pair.flatMap((f) => (["bachelor", "master"] as const).flatMap((l) => feeSourcesOf(f, l, pickAuShown(text)))), ...workSources(pair)];
+  const sources = all.filter((x, i) => all.findIndex((y) => y.url === x.url) === i);
+  return { message: [head, pairFigureLines(pair, pair, lang, undefined, "", pickRows(pair, lang, text)), (bothEnglish(pair) ? PICK_QUESTION_NOENG : PICK_QUESTION)[lang]].join("\n\n"), sources, chips: pickChips(pair, lang) };
 }
 /** The reply for a stated wish between the same two countries: a lean with its reason where the checked facts decide it, else an honest statement of what they say. It always ends in "the decision is yours" and stays the student's choice. */
 function pickLean(pair: readonly CuratedFigure[], pref: PickPref, lang: Lang): { message: string; sources: Source[]; chips: { label: string; ask: string }[]; lean?: string } {
@@ -1595,7 +1691,7 @@ function pickNextCard(id: "ie_living_funds" | "de_blocked_account", field: strin
  */
 export function pickReplyFor(text: string, lang: Lang, told: PickTold | undefined, nextStep: boolean, level?: "bachelor" | "master"): { message: string; sources: Source[]; chips: { label: string; ask: string }[]; guide?: "ie" } | undefined {
   const own = pickOpenAsk(text);
-  if (own) return pickCard(own, lang);
+  if (own) return pickCard(own, lang, text);
   if (told === undefined) return undefined;
   const pair = told.ids.map((id) => FIGURES.find((f) => f.id === id)!);
   if (pair.some((f) => f === undefined)) return undefined;
@@ -3372,7 +3468,8 @@ export function docsLanguageAsk(modelAsk: string | undefined, told: string, lang
 const REPEAT_ASK = /(?<![\p{L}\p{M}])(?:again|repeat|once\s+more|one\s+more\s+time|dobara|dubara|phir\s+se|fir\s+se|ek\s+baar\s+aur)(?![\p{L}\p{M}])|फिर\s*से|फ़िर\s*से|दोबारा|दुबारा|एक\s+बार\s+और|फिर\s+बताइए/iu;
 /** A warning, correction, negation or safety line is never dropped as a repeat. */
 const NEVER_DROP = /(?<![\p{L}\p{M}])(?:not|no|never|don'?t|doesn'?t|isn'?t|aren'?t|without|instead|unless|if|but|only|wrong|correct\w*|sorry|helpline|emergency|unsafe|safe|safety|scam|fraud|pay|nahi|nahin|mat|galat|नहीं|मत|गलत)(?![\p{L}\p{M}])/iu;
-const wordsOf = (x: string): string[] => x.normalize("NFC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+/** 31 Dec (w28): vowel signs belong to the word; without them a Hindi line fell into single letters, matched any longer Hindi paragraph and lost its verdict as "already said". */
+const wordsOf = (x: string): string[] => x.normalize("NFC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 /** 28 Dec (signed, S-13, S-31): a paragraph that is nearly the same text as one of our own earlier replies (most of its words, the same figures) is not said again; what is new stays.
  *  Never when the student asks to hear it again; never a warning, a correction or a safety line; source, table and fixed lines stay; a reply that is only repeats is left whole.
  *  30 Dec: so is one where only questions or source notes would stay ("how many hours per week?" got a question back and no hours). */
